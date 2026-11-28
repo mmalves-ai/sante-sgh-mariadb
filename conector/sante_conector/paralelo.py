@@ -429,7 +429,52 @@ def _delta(cm, base):
     return ops
 
 
-def _juntar(cm, ops, somar=frozenset()):
+# junção da onda em partes (T4, execuções 29 a 31): o estado grande de um gravador fazia o coordenador ficar minutos
+# sem batimento e sem ler a pausa. O gravador manda a diferença em partes de até PARTE_JUNCAO elementos; o coordenador
+# junta em partes do mesmo tamanho e pulsa (o batimento lê o pedido de pausa) entre elas. O resultado não muda.
+PARTE_JUNCAO = int(os.environ.get("CONECTOR_PARTE_JUNCAO", "50000"))
+
+
+def _tam(op, x):
+    return len(x) if op in ("upd", "ext", "uni") and type(x) in (dict, list, set) else 1
+
+
+def _partir(ops, n=None):
+    """As operações em listas de até `n` elementos: `upd`, `ext` e `uni` grandes (dicionário, lista ou conjunto
+    comuns) viram fatias em ordem, de efeito igual ao da operação inteira; as demais seguem inteiras."""
+    n = n or PARTE_JUNCAO
+    parte, cont = [], 0
+    for quem, nome, op, k, x in ops:
+        if _tam(op, x) > n:
+            itens = list(x.items()) if type(x) is dict else list(x)
+            for i in range(0, len(itens), n):
+                fatia = itens[i:i + n]
+                fatia = dict(fatia) if type(x) is dict else (set(fatia) if type(x) is set else fatia)
+                if parte:
+                    yield parte
+                    parte, cont = [], 0
+                yield [(quem, nome, op, k, fatia)]
+            continue
+        parte.append((quem, nome, op, k, x))
+        cont += _tam(op, x)
+        if cont >= n:
+            yield parte
+            parte, cont = [], 0
+    if parte:
+        yield parte
+
+
+def _juntar(cm, ops, somar=frozenset(), entre=None):
+    """Aplica a diferença de um gravador; `entre()` (batimento) a cada PARTE_JUNCAO elementos juntados."""
+    if entre is not None:
+        cont = 0
+        for parte in _partir(ops):
+            _juntar(cm, parte, somar)
+            cont += sum(_tam(o[2], o[4]) for o in parte)
+            if cont >= PARTE_JUNCAO:
+                entre()
+                cont = 0
+        return
     for quem, n, op, k, x in ops:
         dono = cm.prop if quem == "prop" else cm
         if op == "set":
@@ -870,7 +915,9 @@ def _gravador(cm, con):
             if isinstance(tarefa, int):  # tabela inteira: volta compactada pelo canal
                 _compactar_tabela(cm, p)
             feito = tarefa if isinstance(tarefa, int) else (i, tarefa[2])
-        con.send((0, "fim", (_delta(cm, base),)))
+        for parte in _partir(_delta(cm, base)):  # em partes: o coordenador pulsa entre elas (T4)
+            con.send((0, "parte", (parte,)))
+        con.send((0, "fim", ([],)))
     except _pausa() as e:  # pausa pedida: parou depois de um commit; o estado em memória não volta (a carga para)
         try:
             con.send((0, "pausa", (tabela,)))
@@ -909,7 +956,11 @@ def _servir(cm, filhos, fila, ao_feito, somar=frozenset()):
     destino da tabela dividida e o resultado."""
     fluxos, vivos, sid, prox = {}, dict(filhos), itertools.count(1), {}
     pulsar, lidas = getattr(getattr(cm, "progresso", None), "pulsar", None), [0]  # batimento da onda (carga.Batimento), só aqui
-    pl, pausados = _placar(cm), []
+    pl, pausados, partes = _placar(cm), [], {}
+
+    def batida():  # batimento durante a junção: o progresso lê o pedido de pausa da plataforma
+        if pulsar is not None:
+            pulsar(lidas[0])
     while vivos:
         if pulsar is not None:
             pulsar(lidas[0])
@@ -975,10 +1026,13 @@ def _servir(cm, filhos, fila, ao_feito, somar=frozenset()):
                 prox[dt] += q
             elif op == "compacto":  # conteúdo de um `_Longe` do gravador
                 con.send((rid, True, getattr(cm, a[0]).get(a[1])))
+            elif op == "parte":  # parte da diferença do gravador: guardada até o "fim" (a junção é por gravador)
+                partes.setdefault(con, []).extend(a[0])
+                batida()
             elif op == "fim":
                 del vivos[con]
                 _esperar_fim(pid)
-                _juntar(cm, a[0], somar)
+                _juntar(cm, partes.pop(con, []) + list(a[0]), somar, entre=batida)
             elif op == "erro":
                 del vivos[con]
                 try:
