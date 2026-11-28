@@ -583,7 +583,8 @@ def _gravador(cm, con):
     try:
         _ATIVO[0] = True
         from . import carga as _carga
-        _carga.EM_GRAVADOR[0] = True  # o gravador não dobra as pendências: devolve a cauda da lista
+        _carga.EM_GRAVADOR[0] = True  # o gravador dobra só a cauda dele (acima do tamanho herdado)
+        _carga.GRAVADOR_BASE_PEND[0] = len(cm.pend)
         cr0 = cm.cr  # a conexão herdada do coordenador nunca é usada nem fechada aqui
         db = cr0.db.decode() if isinstance(cr0.db, bytes) else cr0.db
         cm.cr = pymysql.connect(host=cr0.host, port=cr0.port, user=cr0.user, password=cr0.password,

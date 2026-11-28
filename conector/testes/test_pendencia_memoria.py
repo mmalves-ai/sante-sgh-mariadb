@@ -62,14 +62,21 @@ class DobraDasPendencias(unittest.TestCase):
             self.assertEqual(_resumo(dobrada), _resumo(inteira))  # total, por regra e por detalhe
             self.assertEqual(dobrada.cr.conta["linhas"], self.N * self.K)  # toda pendência gravada uma vez
 
-    def test_gravador_nao_dobra(self):
-        carga.EM_GRAVADOR[0] = True
+    def test_gravador_dobra_so_a_cauda(self):
+        """Execução 29 (28/11/2026): o gravador que não dobrava guardou 31,8 M pendências reemitidas. Agora dobra só
+        a cauda dele; a lista herdada do coordenador (até o tamanho do fork) fica intacta."""
+        cg = _carga()
+        herdadas = [(T, "h%d" % i, "regra_a", "baixa", None) for i in range(30)]
+        cg.pend.extend(herdadas)
+        carga.EM_GRAVADOR[0], carga.GRAVADOR_BASE_PEND[0] = True, len(cg.pend)
         try:
-            cg = self._rodar(50)
+            with mock.patch.dict(os.environ, {"CONECTOR_PEND_MEMORIA": "50"}):
+                _lotes(cg, self.N, self.K)
         finally:
-            carga.EM_GRAVADOR[0] = False
-        self.assertEqual(len(cg.pend), self.N * self.K)  # a diferença devolvida é a cauda da lista
-        self.assertFalse(cg.__dict__.get("pend_dobradas"))
+            carga.EM_GRAVADOR[0], carga.GRAVADOR_BASE_PEND[0] = False, 0
+        self.assertEqual(cg.pend[:30], herdadas)  # a herança fica
+        self.assertLessEqual(len(cg.pend) - 30, 50)
+        self.assertEqual(cg._pend_total(), 30 + self.N * self.K)
 
     def test_lista_esvaziada_no_lugar(self):
         cg = _carga()
@@ -170,6 +177,44 @@ class DiferencaDoGravador(unittest.TestCase):
         paralelo._juntar(destino, ops)
         self.assertEqual(len(destino.pend), n)
         self.assertEqual(destino._reemitidas_fim, {(T, "1", "pai_pendente"): 1})
+
+
+class GravadorDobraPeloCanal(unittest.TestCase):
+    def _cm(self):
+        cm = object.__new__(carga_mapa.CargaMapa)
+        cm.prop = mock.Mock(_pend={}, _filhos={})
+        cm.cr, cm.ctl, cm.eid = _Con(), "`ctl`", 1
+        cm.pend, cm.pend_repetidas, cm.pend_dobradas = [], [], {(T, "regra_a", "baixa", None): 7}
+        cm._buf, cm._diario, cm._fila, cm._esvaziando = [], [], [], False
+        cm._avisos_ant, cm._reemitidas, cm._reemitidas_fim = {}, {}, {}
+        cm.cont, cm.existente, cm.vistas = {}, {}, {}
+        return cm
+
+    def test_contagens_somadas_no_coordenador(self):
+        coord = self._cm()
+        coord.pend.extend([(T, "c%d" % i, "regra_b", "baixa", None) for i in range(5)])
+        inteira = self._cm()
+        paralelo._rastrear(coord)
+        paralelo._ATIVO[0] = True
+        try:
+            base = paralelo._base(coord)
+            filho = coord  # o gravador nasce do fork com o mesmo estado
+            carga.EM_GRAVADOR[0], carga.GRAVADOR_BASE_PEND[0] = True, len(filho.pend)
+            with mock.patch.dict(os.environ, {"CONECTOR_PEND_MEMORIA": "40"}):
+                _lotes(filho, 6, 40)
+            ops = paralelo._delta(filho, base)
+        finally:
+            paralelo._ATIVO[0] = False
+            carga.EM_GRAVADOR[0], carga.GRAVADOR_BASE_PEND[0] = False, 0
+        with mock.patch.dict(os.environ, {"CONECTOR_PEND_MEMORIA": "10000000"}):
+            inteira.pend.extend([(T, "c%d" % i, "regra_b", "baixa", None) for i in range(5)])
+            _lotes(inteira, 6, 40)
+        destino = self._cm()
+        destino.pend.extend([(T, "c%d" % i, "regra_b", "baixa", None) for i in range(5)])
+        paralelo._rastrear(destino)
+        paralelo._juntar(destino, ops)
+        self.assertEqual(destino._pend_total(), inteira._pend_total())  # 7 dobradas + 5 herdadas + 240 do gravador
+        self.assertEqual(_resumo(destino), _resumo(inteira))
 
 
 if __name__ == "__main__":

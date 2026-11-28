@@ -172,6 +172,7 @@ HASH_ZERO = b"\0" * 16
 # que ele devolve é a cauda da lista, sobre o tamanho que herdou do coordenador).
 PEND_MEMORIA = 200000
 EM_GRAVADOR = [False]  # paralelo._gravador liga no processo filho
+GRAVADOR_BASE_PEND = [0]  # no gravador: tamanho da lista `pend` herdada no fork (a cauda é dele)
 # Decisão 65 (27/11/2026): o aviso de gravidade baixa que não pede ação do hospital vira UMA linha agregada por tabela,
 # regra e execução (detalhe junto), com a quantidade e até AMOSTRA_AGREGADA chaves de amostra. A linha agregada tem
 # `amostra` preenchida e a chave `*<execução>` (nunca igual entre execuções: a contagem pela cadeia não a junta com a
@@ -801,15 +802,20 @@ class Carga:
 
     def _dobrar_pend(self):
         """Depois do commit (as pendências já estão na base de controle e nenhum índice de desfazer está aberto: o
-        diário e o buffer acabaram de esvaziar), o coordenador dobra a lista em contagens quando ela passa do limite.
-        A lista é esvaziada no lugar (a mesma lista: a diferença do gravador é a cauda sobre o tamanho herdado)."""
-        if EM_GRAVADOR[0] or len(self.pend) <= pend_memoria():
+        diário e o buffer acabaram de esvaziar), a lista é dobrada em contagens quando passa do limite. A lista é
+        esvaziada no lugar (a mesma lista). No gravador, só a CAUDA dele (acima do tamanho herdado no fork) é dobrada:
+        as contagens voltam ao coordenador por `pend_dobradas` (contador rastreado, somado por chave) e a cauda que
+        sobra pela diferença da lista. Importação inteira da ProntoCardio, execução 29 (28/11/2026): a tabela das
+        respostas do registro clínico (14 M linhas, todas recusadas antes) reemitiu 31,8 M pendências; no gravador,
+        que não dobrava, a lista inteira ficou na memória e voltou pelo canal, e a VM foi à troca."""
+        base = GRAVADOR_BASE_PEND[0] if EM_GRAVADOR[0] else 0
+        if len(self.pend) - base <= pend_memoria():
             return
         d = self.__dict__.setdefault("pend_dobradas", {})
-        for p in self.pend:
+        for p in self.pend[base:]:
             k = (p[0], p[2], p[3], p[4] if len(p) > 4 else None)
             d[k] = d.get(k, 0) + 1
-        del self.pend[:]
+        del self.pend[base:]
 
     def _placar_rebase(self):
         """Base do placar no estado atual, sem contar: depois de juntar o estado dos gravadores (paralelo._juntar), que
