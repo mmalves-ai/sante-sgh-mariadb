@@ -33,6 +33,15 @@ services:
         '--character-set-server=utf8mb4',
         '--collation-server=utf8mb4_uca1400_ai_ci',
         '--default-time-zone=+00:00',
+        # Desenvolvimento com a carga completa da ProntoCardio (166 mi de linhas), decisão 68: cache de 8 GB, log de 2 GB e
+        # E/S de SSD. flush=2 grava o log por segundo; em queda da VM perde-se até 1 s, e a carga é retomável. Produção
+        # tem a sua própria configuração em deploy/ (não muda aqui).
+        '--innodb-buffer-pool-size=8G',
+        '--innodb-log-file-size=2G',
+        '--innodb-log-buffer-size=64M',
+        '--innodb-io-capacity=2000',
+        '--innodb-io-capacity-max=4000',
+        '--innodb-flush-log-at-trx-commit=2',
       ]
     volumes:
       - sante-sgh-mariadb-data-2:/var/lib/mysql
