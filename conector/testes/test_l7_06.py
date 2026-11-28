@@ -280,8 +280,11 @@ class Sintetica(unittest.TestCase):
             presumidas = sum(1 for c in primeira.values() if c["coluna"].startswith("=~"))
             # valor_presumido: uma por coluna presumida em cada linha que chega à gravação (inclusive a recusada)
             # a linha recusada por pai_pendente não chega aos valores: sem valor_presumido
+            # recusas fase 3 (L7-06.tsv:140 e 142): a linha sintética sem nome da unidade de resposta, antes recusada
+            # (1048), grava com as DUAS concorrentes presumidas (descrição e sigla): +2 nessa tabela, medido
+            concorrentes = {"PRPARVARUNIRESP": 2}.get(t, 0)
             self.assertEqual(e["pendencias"].get("valor_presumido", 0),
-                             (cont[t] - e["pendencias"].get("pai_pendente", 0)) * presumidas, t)
+                             (cont[t] - e["pendencias"].get("pai_pendente", 0)) * presumidas + concorrentes, t)
         for t in l7_06.DESCARTADAS:
             self.assertEqual(cont[t], 3 if t == "TBDISPON" else 2, t)
 

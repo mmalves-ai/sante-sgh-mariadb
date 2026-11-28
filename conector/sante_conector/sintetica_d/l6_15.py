@@ -322,12 +322,16 @@ def linhas(r, ins):
         q("RILEITOS", ID=i, BLOCO=b, ACOMOD=a, LEITO=l, ANDAR=1, REG=0, STATUS=st, RAMAL=200 + i, ORDEM=i,
           INAMPS="0%d" % i)
     # quartos completados: 1 tipo internação, 2 'E' sem significado confirmado (fica o padrão), 3 nunca visto
-    for i, b, a, tp in ((1, "A", "101", "I"), (2, "A", "102", "E"), (3, "Q", "999", "I")):
+    # (recusas fase 3, R2a: tenta criar o quarto e cai pelo bloco nunca visto, 1048), 4 (recusas fase 3) o quarto do
+    # leito 201A, para TBLEITO achá-lo pela chave composta bloco + quarto + código
+    for i, b, a, tp in ((1, "A", "101", "I"), (2, "A", "102", "E"), (3, "Q", "999", "I"), (4, "B", "201", "I")):
         q("TBACOMODLEITO", ID=i, ID_RIBLOCOS=b, COD_ACOMODACAO=a, TP_ATENDIMENTO=tp, QTD_LEITO=2, TP_CONVENIO=0,
           ID_TBSEXO=1, ID_TBTIPOACOMOD=1)
-    # leitos completados pelo código: 1 código único (201A), 2 código repetido (102B: recusa), 3 nunca visto
-    for i, cod, at in ((1, "201A", "N"), (2, "102B", "S"), (3, "777A", "S")):
-        q("TBLEITO", ID=i, ID_TBACOMODLEITO=1, COD_LEITO=cod, ATIVO=at, DATA_VIGENCIA=d)
+    # leitos completados pela chave composta bloco + quarto (do quarto do leito) + código (recusas fase 3, R2a: o
+    # quarto de cada leito é o dele): 1 B/201/201A único; 2 A/102/102B repetido em RILEITOS (4 e 6: ambíguo, recusa);
+    # 3 nunca visto no quarto A/101 (criado, complementa_ou_cria)
+    for i, qt, cod, at in ((1, 4, "201A", "N"), (2, 2, "102B", "S"), (3, 1, "777A", "S")):
+        q("TBLEITO", ID=i, ID_TBACOMODLEITO=qt, COD_LEITO=cod, ATIVO=at, DATA_VIGENCIA=d)
     # histórico do leito: 1 do leito completado, 2 de leito recusado (pai_pendente), 3 de leito nunca visto (NULL)
     for i, lt in ((1, 1), (2, 2), (3, 99)):
         q("HTLEITO", ID=i, ID_TBLEITO=lt, DATA_HORA_HISTORICO=H(2026, 1, i, 9), NOME_BLOCO="Bloco A",
@@ -432,15 +436,23 @@ def linhas(r, ins):
                                                       "pai_pendente": 1, "pai_inexistente": 1,
                                                       "restricao_destino_1048": 2, "hora_sem_data": 2,
                                                       "data_sentinela": 1, "valor_presumido": 10}},
-        "TBACOMODLEITO": {"gravados": 2, "pendencias": {"pai_inexistente": 1, "valor_fora_do_dominio": 1}},
+        # recusas fase 3 (R2a, complementa_ou_cria, L6-15.tsv:66): 4 (B/201) completa o quarto; 3 (bloco Q nunca visto)
+        # tenta criar: pai_inexistente_criado na referência ao quarto, pai_inexistente da unidade e do bloco, 1048
+        "TBACOMODLEITO": {"gravados": 3, "pendencias": {"pai_inexistente": 2, "pai_inexistente_criado": 1,
+                                                        "restricao_destino_1048": 1, "valor_fora_do_dominio": 1}},
         # =~livre: valor_presumido só onde a sigla não deu a situação (resíduo r4: presumida concorrente só quando gravada)
         # recusas fase 3: 8 grava com o quarto implícito (+1 gravado, +1 pai_inexistente do quarto); 7 tenta o quarto
         # implícito (+2 pai_inexistente: unidade e bloco do quarto) e segue recusado
+        # recusas fase 3: 7 sem o quarto implícito deixa quarto_inexistente_na_origem (pendencia_se_nulo, L6-15.tsv:84)
         "RILEITOS": {"gravados": 6, "pendencias": {"pai_inexistente": 6, "restricao_destino_1048": 1,
+                                                   "quarto_inexistente_na_origem": 1,
                                                    "restricao_destino_1062": 1, "valor_fora_do_dominio": 1,
                                                    "valor_presumido": 2}},
         # complementa: o código repetido (pai_ambiguo na chave alternativa) recusa a linha como pai_inexistente
-        "TBLEITO": {"gravados": 1, "pendencias": {"pai_inexistente": 2}},
+        # recusas fase 3 (R2a, L6-15.tsv:92): chave composta; 2 ambíguo segue recusado; 3 nunca visto é CRIADO no quarto
+        # A/101 (pai_inexistente_criado) com a situação bloqueado presumida (valor_presumido)
+        "TBLEITO": {"gravados": 2, "pendencias": {"pai_inexistente": 1, "pai_inexistente_criado": 1,
+                                                  "valor_presumido": 1}},
         # recusas fase 2 (C1, R9): o histórico do leito recusado (2) grava sem a ligação (entidade anulável, como o
         # pai nunca visto); a pendência pai_pendente fica aberta e
         # a ligação é refeita quando o pai for corrigido (M15, _readiar_anulaveis; test_motor_recusas_ref m15)

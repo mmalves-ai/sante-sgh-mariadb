@@ -284,6 +284,8 @@ class Sintetica(unittest.TestCase):
                 recusas -= e["pendencias"]["pai_pendente"]
             if t in ("SIWEBPARPERFIL", "SIVARFORMULA"):  # complemento / por_pai sem pai: recusa (pai_inexistente)
                 recusas += e["pendencias"].get("pai_inexistente", 0)
+            if t == "SITABELE":  # recusas fase 3 (por_pai): ZZZ/1 sem exame recusa pela referência (pai_inexistente);
+                recusas += 1     # as outras 2 pai_inexistente (método, grupo) gravam com a coluna nula
             self.assertEqual(cont[t], e["gravados"] + recusas, t)
 
     def test_colunas_da_origem(self):

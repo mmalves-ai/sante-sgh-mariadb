@@ -241,7 +241,8 @@ def linhas(r, ins):
           LAB=3, FATOR={1: 100.0, 2: 0.0}.get(i), UNI_CON="CX" if i == 6 else None,
           REGISTRO_ANVISA="10000000001" if i == 1 else None, REF_TISS=70000001 if i == 1 else 0)
     # r4: equivalência TUSS: 1 material (tabela 19), 2 medicamento (tabela 20, sem vigência: data da carga),
-    # 3 licenciada (grava no item ligado ao espelho), 4 item inexistente (1048), 5 termo inexistente (1048)
+    # 3 licenciada (grava no item ligado ao espelho), 4 item inexistente (1048), 5 termo inexistente (recusas fase 3,
+    # R3a: grava com o código preservado e termo nulo só no migrado, termo_tuss_edicao_anterior)
     for i, tab, cod, tuss, ini in ((1, 2, 100, 70000001, d(2025, 1, 1)), (2, 2, 101, 90000001, None),
                                    (3, 1, 100, 70000001, None), (4, 2, 999, 70000001, None), (5, 2, 103, 11111111, None)):
         q("TBREFMEMTUSS", ID=i, TAB_FCREFUND=tab, COD_FCREFUND=cod, CLASSIF_FCREFUND=1, COD_TUSS=tuss,
@@ -272,10 +273,11 @@ def linhas(r, ins):
     q("TBCONVEN", COD=1, NOME="Convênio exemplo um", THM=1)
     q("TBCONVEN", COD=2, NOME="Convênio exemplo dois", THM=2)
     for con, contas, thm, tipo, tab, procto, kw in (
-            (1, "I", 30, 1, 1, 10, dict(NOME="Honorário exemplo", QTDE=D("1.00"), ATO=1, QTDE_DIARIA="N", CDC=5)),
-            (1, "I", 30, 3, 2, 101, dict(QTDE=D("0.00"), ATO=0, QTDE_DIARIA="S")),
-            (1, "I", 30, 1, 1, 77, dict(NOME="Honorário sem preço", ATO=7, QTDE_DIARIA="N")),
-            (2, "A", 99, 1, 1, 10, dict(NOME="Honorário exemplo", ATO=1, QTDE_DIARIA="N"))):
+            # recusas fase 3: domínio do TIPO medido na origem (3 honorário, 4 mat/med; mapa L8-03.tsv:203)
+            (1, "I", 30, 3, 1, 10, dict(NOME="Honorário exemplo", QTDE=D("1.00"), ATO=1, QTDE_DIARIA="N", CDC=5)),
+            (1, "I", 30, 4, 2, 101, dict(QTDE=D("0.00"), ATO=0, QTDE_DIARIA="S")),
+            (1, "I", 30, 3, 1, 77, dict(NOME="Honorário sem preço", ATO=7, QTDE_DIARIA="N")),
+            (2, "A", 99, 3, 1, 10, dict(NOME="Honorário exemplo", ATO=1, QTDE_DIARIA="N"))):
         q("TBPACTHM", CON=con, CONTAS=contas, THM=thm, TIPO=tipo, TABELA=tab, PROCTO=procto, **kw)
     return {
         # r6: a1 (honorário, centro de custo 5) e a2 (mat/med da tabela própria, conferidor r6) gravados sob o pacote A (a2 adota o acordo do convênio que a1 criou); a3 recusada pelo CHECK do alvo (4025); B recusada pelo NOT
@@ -311,8 +313,10 @@ def linhas(r, ins):
         # a 3 é ligada ao espelho pela primeira (a concorrente nem é avaliada, V3b); a 4 (item inexistente) não tem
         # item próprio com o código: codigo_inexistente_destino. Termo: a tabela 20 só é tentada quando a 19 não
         # achou (2: 19 sem par e 20 acha; 5: as duas sem par): catalogo_codigo_inexistente 3
-        "TBREFMEMTUSS": {"gravados": 3, "pendencias": {"catalogo_codigo_inexistente": 3, "codigo_inexistente_destino": 1,
-                                                       "pai_inexistente": 1, "restricao_destino_1048": 2,
+        # recusas fase 3 (R3a, mapa L8-03.tsv:308-310): a 5 (termo fora da edição) grava com o termo nulo no migrado
+        "TBREFMEMTUSS": {"gravados": 4, "pendencias": {"catalogo_codigo_inexistente": 3, "codigo_inexistente_destino": 1,
+                                                       "pai_inexistente": 1, "restricao_destino_1048": 1,
+                                                       "termo_tuss_edicao_anterior": 1,
                                                        # rodada 5 (ADR 0007, 16): a linha com data própria de
                                                        # evidência não é mais "sem fonte"
                                                        "vigencia_sem_fonte": 4}},

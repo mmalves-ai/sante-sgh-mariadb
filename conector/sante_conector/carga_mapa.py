@@ -737,7 +737,22 @@ def _marcar_coluna(pend, n0, dt, dc):
         if pend[i][0] == "pai_inexistente" and getattr(pend[i], "col", None) is None:
             x = _PendCol(pend[i])
             x.col = (dt, dc)
+            x.dest = getattr(pend[i], "dest", None)
             pend[i] = x
+
+
+def _marcar_destino(pend, n0, dt):
+    """recusas fase 3 (motor da suíte): as pendências acrescentadas a `pend` a partir de `n0` ganham o destino que as
+    gerou (`dest`); o `senao_destino` descartado tira as do alternativo (nunca gravado)."""
+    for i in range(n0, len(pend)):
+        if getattr(pend[i], "dest", None) is None:
+            x = _PendCol(pend[i])
+            x.col = getattr(pend[i], "col", None)
+            x.dest = dt
+            pend[i] = x
+
+
+_ID_CRIADO = object()  # recusas fase 3: posição `id` do resumo da linha criada (`complementa_ou_cria`), trocada pelo id
 
 
 def _data_sentinela(v):
@@ -1523,6 +1538,9 @@ class CargaMapa(carga.Carga):
                     continue
             if achou is None or achou[1] != alt:
                 vals[alt], campos[alt] = [], []
+                # recusas fase 3 (motor da suíte): o alternativo nunca grava: as pendências das colunas dele saem
+                # (ex.: `vigencia_sem_fonte` do #vigencia da trilha numa linha que grava no principal)
+                pend[:] = [x for x in pend if getattr(x, "dest", None) != alt]
         return achou
 
     def _ent_registrada(self, t, chave):
@@ -1988,6 +2006,9 @@ class CargaMapa(carga.Carga):
         t = p["tabela"]
         vals, campos, pend, adiadas = {}, {}, [], []
         self._presumidas = set()  # (destino, coluna) gravada por valor presumido (`=~x`) nesta linha
+        # recusas fase 3 (motor da suíte): (destino, coluna) cujo valor veio de constante ou presumida da declaração
+        # (`=x`, `=~x`, `presumida`): não é valor da origem e nunca entra na mescla da adoção
+        self._fixas = set()
         for dt in p["destinos"]:
             info = self._info(dt)
             op = (p.get("opcoes") or {}).get(dt) or {}
@@ -2207,10 +2228,14 @@ class CargaMapa(carga.Carga):
                             self._presumidas.add((dt, dc))
                         if c.get("senao"):  # o valor veio por outro caminho: a recusa de domínio anterior sai
                             apagar.update(i for i in fora[dc] if i < n0)
+                        if nome.startswith("=") or c.get("presumida"):
+                            self._fixas.add((dt, dc))
                     continue
                 if c.get("presumida") and x is not None:  # recusas-fase2: também a primeira (ou única) declaração
                     pend.append(("valor_presumido", "baixa"))
                     self._presumidas.add((dt, dc))
+                if x is not None and (nome.startswith("=") or c.get("presumida")):
+                    self._fixas.add((dt, dc))
                 pos[dc] = len(modelo)
                 modelo.append((dc, x))
             sem_pai = cria = False             # recusas-fase3 (R2a): complemento cujo `id` nenhuma declaração achou
@@ -2233,7 +2258,9 @@ class CargaMapa(carga.Carga):
                         and not (c.get("se") and not self._cond(linha, c["se"])) \
                         and not (c.get("pendencia_se") and not self._cond(linha, c["pendencia_se"])):
                     # R2g: só onde o `se:` da coluna e o `pendencia_se:` (condição só da pendência) valem
-                    pend.append((c["pendencia_se_nulo"], "media"))
+                    x = _PendCol((c["pendencia_se_nulo"], "media"))
+                    x.col, x.dest = (dt, c["destino"]), dt  # recusas fase 3: o `@id:` com `senao` ainda preenche
+                    pend.append(x)
             sufixo = [] if getattr(self, "_atualizar", None) is not None else list(dict.fromkeys(
                 c["destino"] for c in p["colunas"][dt] if c.get("sufixo_colisao")
                 and c["destino"] not in (op.get("adotar") or ())))
@@ -2299,11 +2326,18 @@ class CargaMapa(carga.Carga):
                     del pend[len(pend) - 1 - pend[::-1].index(y)]
             vals[dt], campos[dt] = [], []
             atualiza = op.get("complementa") and not cria
+            # recusas fase 3 (motor da suíte): coluna só da criação (todas as declarações `so_criacao`) fica fora do
+            # resumo dos dois lados (a linha completada não a tem; o _destino não a relê): vai só no INSERT
+            so_cri = {c["destino"] for c in p["colunas"][dt] if c.get("so_criacao")} - {
+                c["destino"] for c in p["colunas"][dt] if not c.get("so_criacao")}
             for rot, item in itens:
                 v, cs, nomes = {}, [], []
                 for dc, x in modelo:
                     if cria and dc == "id":
-                        continue  # recusas-fase3 (R2a): linha nova, o id é do destino
+                        # recusas-fase3 (R2a): linha nova, o id é do destino; no resumo, o id gravado (como o relido)
+                        nomes.append(dc)
+                        cs.append(_ID_CRIADO)
+                        continue
                     if atualiza and dc in fora_se and x is None:
                         continue  # recusas-fase3 (R2a): coluna com a condição fora não entra no UPDATE do complemento
                     if isinstance(x, _Marca) and x.startswith("#codigo_item:"):
@@ -2325,6 +2359,10 @@ class CargaMapa(carga.Carga):
                     if x is NAO_NUMERICO:
                         x = None
                         pend.append(("valor_fora_do_dominio", "media"))
+                    if dc in so_cri:
+                        if x is not None or not ic[3]:
+                            v[dc] = _truncar(x, ic[2])
+                        continue
                     nomes.append(dc)
                     if x is None and ic[3]:  # NOT NULL com padrão: o destino decide; o resumo usa o valor relido
                         cs.append(_PADRAO(dc))
@@ -2343,6 +2381,15 @@ class CargaMapa(carga.Carga):
                                         {c["destino"] for c in p["colunas"][dt] if c.get("periodo_invertido")})
                 vals[dt].append((rot, v))
                 campos[dt].append((nomes, cs))
+            _marcar_destino(pend, n_dt, dt)
+        # recusas fase 3 (motor da suíte): `pendencia_se_nulo` de coluna que um `@id:<secundário>` com `senao` (ou
+        # `presumida`) ainda preenche na gravação (o secundário tem o que gravar): marcada `adia`, a pendência só é
+        # registrada se a coluna ficar nula na gravação, ou se a linha for recusada (como antes)
+        sai = {(dt, c["destino"]) for dt in p["destinos"] for c in p["colunas"][dt]
+               if c["coluna"].startswith("@id:") and (c.get("senao") or c.get("presumida")) and vals.get(c["coluna"][4:])}
+        for x in pend:
+            if getattr(x, "col", None) in sai and any(c.get("pendencia_se_nulo") == x[0] for c in p["colunas"][x.col[0]]):
+                x.adia = True
         return vals, campos, pend, None, adiadas
 
     def _codigo_item(self, c, nome, crus):
@@ -2959,9 +3006,10 @@ class CargaMapa(carga.Carga):
                         pend.append(("valor_presumido_retirado", "media"))
         return None
 
-    def _gravar_ou_adotar(self, dt, v, adotar, complementa=False, maior=(), ativo=()):
+    def _gravar_ou_adotar(self, dt, v, adotar, complementa=False, maior=(), ativo=(), fixas=()):
         """(id, adotado): com `adotar`, a linha do destino que já tem as mesmas colunas (uma só) é adotada; com
-        `complementa`, a linha do pai (`id` resolvido pela referência) recebe as colunas por UPDATE."""
+        `complementa`, a linha do pai (`id` resolvido pela referência) recebe as colunas por UPDATE. `fixas`:
+        (destino, coluna) de constante ou presumida da declaração, fora da mescla da adoção (não é valor da origem)."""
         if complementa:
             rid = v["id"]
             cols = [c for c in v if c != "id"]
@@ -2987,7 +3035,7 @@ class CargaMapa(carga.Carga):
                         c.execute("UPDATE `%s` SET %s WHERE id=%%s" % (dt, ", ".join(
                             "`%s`=GREATEST(COALESCE(`%s`, %%s), %%s)" % (m, m) for m in maiores)),
                             [x for m in maiores for x in (v[m], v[m])] + [ids[0][0]])
-                self._mesclar(dt, ids[0][0], {k: x for k, x in v.items() if k not in maiores})
+                self._mesclar(dt, ids[0][0], {k: x for k, x in v.items() if k not in maiores and (dt, k) not in fixas})
                 return ids[0][0], True
         return self._inserir(dt, v), False
 
@@ -3080,6 +3128,9 @@ class CargaMapa(carga.Carga):
                         # recusas-fase3: concorrente (presumido ou `senao`): só sem valor e com o secundário gravado
                         if v.get(c["destino"]) is None and ids.get(c["coluna"][4:]) is not None:
                             v[c["destino"]] = ids[c["coluna"][4:]]
+                            if c["destino"] in nomes:  # recusas fase 3: o resumo com o valor gravado
+                                cs = list(cs)
+                                cs[nomes.index(c["destino"])] = v[c["destino"]]
                     elif c["coluna"].startswith("@id:"):
                         v[c["destino"]] = ids.get(c["coluna"][4:])
                 self._linha = (t, chave)
@@ -3106,6 +3157,7 @@ class CargaMapa(carga.Carga):
                 if adotado:
                     self._pendencia(t, chave, "adotado_existente", "baixa")
                     self.cont["adotadas"] = self.cont.get("adotadas", 0) + 1
+                cs = [rid if x is _ID_CRIADO else x for x in cs]  # recusas fase 3: a linha criada, com o id gravado
                 if nomes and (adotado or releitura or any(isinstance(x, _PADRAO) for x in cs)):
                     cs = list(self._todas("SELECT %s FROM `%s` WHERE id=%%s" % (
                         ", ".join("`%s`" % c for c in nomes), dt), (rid,))[0])
@@ -3571,12 +3623,19 @@ class CargaMapa(carga.Carga):
                     self._linha_adiada(t, chave, ents[0], h, lambda: self._recusar(t, chave, ents[0], h, *recusa))
                 self.prop.registrar(t, chave, *recusa)
                 continue
+            dif = [x for x in pend if getattr(x, "adia", False)]  # recusas fase 3: `pendencia_se_nulo` adiada
             for x in pend:
-                self._pendencia(t, chave, *x)
+                if not getattr(x, "adia", False):
+                    self._pendencia(t, chave, *x)
             hds, cabs, desf = [], [], self._desfeito
 
-            def gravar(aplicar=aplicar, sd=sd):
+            def gravar(aplicar=aplicar, sd=sd, fixas=frozenset(getattr(self, "_fixas", ())), dif=tuple(dif)):
                 ids, adot = {}, {}  # adot: destino adotado nesta linha (R2b, somar_na_adocao)
+                dif_feitas = set()
+                for x in dif:  # destino da coluna sem linha a gravar: a coluna fica nula (pendência como antes)
+                    if not vals.get(x.col[0]):
+                        dif_feitas.add(id(x))
+                        self._pendencia(t, chave, *x)
                 ids_rot = {}        # R4: (destino desdobrado, rótulo) -> id do item gravado ou adotado
 
                 def id_de(ref, suf):
@@ -3606,6 +3665,8 @@ class CargaMapa(carga.Carga):
                                 # com o secundário gravado/adotado nesta linha
                                 if v.get(c["destino"]) is None and id_de(c["coluna"][4:], suf) is not None:
                                     v[c["destino"]] = id_de(c["coluna"][4:], suf)
+                                    if c["destino"] in nomes:  # recusas fase 3: o resumo com o valor gravado
+                                        cs[nomes.index(c["destino"])] = v[c["destino"]]
                                     if c.get("presumida"):
                                         self._pendencia(t, chave, "valor_presumido", "baixa")
                             elif c["coluna"].startswith("@id:"):
@@ -3624,7 +3685,7 @@ class CargaMapa(carga.Carga):
                                 if op.get("adotar"):  # rodada 6: contador que já existe é adotado (maior vence)
                                     self._linha = (t, chave)
                                     rid, adotado = self._gravar_ou_adotar(dt, v, op["adotar"], False,
-                                                                          op.get("adotar_maior") or ())
+                                                                          op.get("adotar_maior") or (), fixas=fixas)
                                 else:
                                     rid = self._inserir(dt, v)
                                 cabs.append(((t, self._grp[0]), rid))
@@ -3665,7 +3726,13 @@ class CargaMapa(carga.Carga):
                                 if rid is None:
                                     rid, adotado = self._gravar_ou_adotar(
                                         dt, v, op.get("adotar"), op.get("complementa") and v.get("id") is not None,
-                                        ativo=op.get("adotar_ativo") or ())  # R2a: sem id, `complementa_ou_cria` cria
+                                        ativo=op.get("adotar_ativo") or (), fixas=fixas)  # R2a: sem id, cria
+                        for x in dif:  # recusas fase 3: a coluna ficou nula mesmo com o `@id:` (senao): a pendência
+                            if x.col[0] == dt and v.get(x.col[1]) is None and id(x) not in dif_feitas:
+                                dif_feitas.add(id(x))
+                                self._pendencia(t, chave, *x)
+                        if "id" in nomes and cs[nomes.index("id")] is _ID_CRIADO:
+                            cs[nomes.index("id")] = rid  # recusas fase 3: a linha criada, com o id gravado
                         adot[dt] = adot.get(dt) or adotado
                         for c in p["colunas"][dt]:  # filho -> pai de código derivado (ADR 0007, 19)
                             if c.get("pai_derivado") and v.get(c["destino"]) is not None and not adotado:
@@ -3720,9 +3787,13 @@ class CargaMapa(carga.Carga):
                     ids[dt] = primeiro
                 return [ids.get(dt) for dt in dts]
             self._adiar_linha = (adiavel and sit == "nova" and self._atualizar is None and completar is None
-                                 and not any(isinstance(x, _PADRAO) for dt in dts for _, cs in campos[dt] for x in cs))
+                                 and not any(isinstance(x, _PADRAO) for dt in dts for _, cs in campos[dt] for x in cs)
+                                 and not dif)  # recusas fase 3: a adiada se registra pelo resultado da linha
             try:
                 ids = self._linha_nova(t, chave, ents[0], h, gravar)
+                if not ids:  # recusas fase 3: linha recusada (restrição): a `pendencia_se_nulo` adiada fica, como antes
+                    for x in dif:
+                        self._pendencia(t, chave, *x)
             finally:
                 self._adiar_linha = False
             if ids:
@@ -4197,8 +4268,12 @@ class CargaMapa(carga.Carga):
     def _destino(self, p, dt, ent, principal):
         info = self._info(dt)
         cols, vistos = [], set()
+        # recusas fase 3 (motor da suíte): coluna só da criação fora do resumo (como no _valores)
+        so_cri = {c["destino"] for c in p["colunas"][dt] if c.get("so_criacao")} - {
+            c["destino"] for c in p["colunas"][dt] if not c.get("so_criacao")}
         for c in p["colunas"][dt]:
-            if c["coluna"].startswith("@id") or c["coluna"].startswith("#item@") or c["destino"] in vistos or (
+            if c["coluna"].startswith("@id") or c["coluna"].startswith("#item@") or c["destino"] in vistos or \
+                    c["destino"] in so_cri or (
                     _passos_em_duas_fases(c, p) and (info.get(c["destino"]) or (True,))[0]) or (
                     not _especial(c["coluna"]) and (c["regra"] == "chave_origem" and c["referencia"] in p["duas_fases"]
                                                     and not c.get("passos") and not depara.conhecido(c["depara"]))):

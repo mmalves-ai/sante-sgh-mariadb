@@ -229,7 +229,7 @@ def linhas(r, ins):
     for v in [(1, "Almoxarifado exemplo"), (2, "Farmácia exemplo"), (3, "Posto exemplo")]:
         ins("GELOCARM", _por_nome("GELOCARM", v[0], NOME=v[1], LOCAL_ORIGEM=None))
     # local padrão: almox|1 já criado por GELOCUSU (adotado) e farm|3 com S/N inválido gravam padrao=1; novo sem
-    # LOC_ARM vai ao ARM1 com padrao=0 (CONFERIR_DESTINO confere os três valores)
+    # LOC_ARM: recusas fase 3 (R2b), sem o ARM1 concorrente, recusa (1048) (CONFERIR_DESTINO confere os três)
     ins("GEUSERS", _por_nome("GEUSERS", 1, USUARIO="almox.exemplo", LOC_ARM=1))
     ins("GEUSERS", _por_nome("GEUSERS", 2, USUARIO="farm.exemplo", LOC_ARM=3, VISUAL_PRECO="X"))
     ins("GEUSERS", _por_nome("GEUSERS", 3, USUARIO="novo.exemplo", LOC_ARM=None))
@@ -335,26 +335,35 @@ def linhas(r, ins):
         # adota as duas linhas de usuário_local que já existem
         # recusas fase 2 (A08): o local 9 nunca visto é criado inativo (secundário) e a linha grava; sobra o usuário
         # nunca visto (pai_inexistente + 1048). valor_presumido: as 2 presumidas do local secundário em cada linha (6)
-        "GELOCUSU": {"gravados": 5, "pendencias": {"adotado_existente": 3, "pai_inexistente": 1,
-                                                   "restricao_destino_1048": 1, "valor_presumido": 12}},
+        # recusas fase 3 (R2b): o par nasce com as 4 permissões do usuário (ref:GEUSERS>...): o usuário nunca visto
+        # soma 4 pai_inexistente (colunas no padrão falso) e o S/N 'X' do farm vai ao par dele (valor_fora_do_dominio)
+        "GELOCUSU": {"gravados": 5, "pendencias": {"adotado_existente": 3, "pai_inexistente": 5,
+                                                   "restricao_destino_1048": 1, "valor_presumido": 12,
+                                                   "valor_fora_do_dominio": 1}},
         # recusas fase 2 (A10): sem LOC_ARM o usuário 3 vai ao ARM1 (concorrente, padrão falso) e grava; a condição
         # se:LOC_ARM>GELOCARM>COD acha o local na origem (ORIGEM_PAIS) nas 2 linhas com LOC_ARM: nenhuma pendência dela
-        "GEUSERS": {"gravados": 3, "pendencias": {"valor_fora_do_dominio": 1}},
+        # recusas fase 3 (R2b): o ARM1 deixou de ser concorrente do local; o novo sem LOC_ARM (nulo, não 0: fora do
+        # aplicar_em) fica sem local e recusa pelo NOT NULL, visível
+        "GEUSERS": {"gravados": 2, "pendencias": {"valor_fora_do_dominio": 1, "restricao_destino_1048": 1}},
         # recusas fase 2 (A05): o código vem de GRU+COD (único na tabela toda): o nome repetido entre grupos e o nome
         # comprido gravam (sem 1062 nem codigo_derivado)
         "GESUBGRU": {"gravados": 4, "pendencias": {"pai_inexistente": 1, "restricao_destino_1048": 2}},
-        "PRPARVARUNIRESP": {"gravados": 2, "pendencias": {"texto_resumido": 1, "restricao_destino_1048": 1}},
+        # recusas fase 3: sem nome grava com descrição e sigla presumidas
+        "PRPARVARUNIRESP": {"gravados": 3, "pendencias": {"texto_resumido": 1, "valor_presumido": 2}},
         # documento_invalido: a regra cruzada CPF x CNPJ da mesma coluna (6) + o CNPJ errado da linha 5 na empresa e
         # no titular da conta (2); catálogo: município da linha 6 e banco 999 da linha 6 (sem conta: nada gravado)
-        "TBFORNEC": {"gravados": 4, "pendencias": {"documento_invalido": 8, "adotado_existente": 1,
+        # recusas fase 3 (S2b, 99zw_fornecedor_documento_migrado): o CNPJ errado grava no migrado (sem 4025)
+        "TBFORNEC": {"gravados": 5, "pendencias": {"documento_invalido": 8, "adotado_existente": 1,
                                                    "mescla_conflito_origem_guardada": 1,
                                                    # r6: disponibilidade 3 sem linha na lista do cliente (TBDISPON):
                                                    # pai_inexistente pela encadeada (antes valor_fora_do_dominio)
                                                    "pai_inexistente": 1, "valor_fora_do_dominio": 1, "restricao_destino_1048": 1,
-                                                   "restricao_destino_4025": 1, "catalogo_codigo_inexistente": 2}},
-        "TBCATFOR": {"gravados": 2, "pendencias": {"adotado_existente": 1, "pai_pendente": 2, "pai_inexistente": 1,
+                                                   "catalogo_codigo_inexistente": 2}},
+        # recusas fase 3: o fornecedor 5 grava agora (S2b): a 5|3 grava, fica a categoria 2 pendente
+        "TBCATFOR": {"gravados": 3, "pendencias": {"adotado_existente": 1, "pai_pendente": 1, "pai_inexistente": 1,
                                                    "restricao_destino_1048": 1}},
-        "TBFORNECTEL": {"gravados": 3, "pendencias": {"valor_presumido": 4, "pai_inexistente": 1, "pai_pendente": 1,
+        # recusas fase 3: o fornecedor 5 grava agora (S2b): o contato 4 grava (mais uma finalidade presumida)
+        "TBFORNECTEL": {"gravados": 4, "pendencias": {"valor_presumido": 5, "pai_inexistente": 1,
                                                       "restricao_destino_4025": 1}},
         "GEBARRAS": {"gravados": 0, "pendencias": {"pai_inexistente": 4, "restricao_destino_1048": 3}},
         "GESALDOS": {"gravados": 2, "pendencias": {"valor_fora_do_dominio": 1, "restricao_destino_1048": 1,
@@ -407,7 +416,8 @@ CONFERIR_DESTINO = [
      _PADRAO % (1, "TBUSERS", "almox.exemplo", "GELOCARM", "1")),
     ("farm.exemplo no local 3 (LOC_ARM existente): padrao=1",
      _PADRAO % (1, "TBUSERS", "farm.exemplo", "GELOCARM", "3")),
-    ("novo.exemplo sem LOC_ARM: uma linha só, pelo ARM1, com padrao=0",
-     "SELECT COUNT(*) = 1 AND MAX(padrao) = 0 FROM local_estoque_usuario WHERE usuario_id = "
+    # recusas fase 3 (R2b): o ARM1 não é mais concorrente do local: sem LOC_ARM (nulo) e sem par, nenhuma linha
+    ("novo.exemplo sem LOC_ARM: nenhuma linha de local (recusa visível pelo NOT NULL)",
+     "SELECT COUNT(*) = 0 FROM local_estoque_usuario WHERE usuario_id = "
      + _O % ("TBUSERS", "novo.exemplo")),
 ]

@@ -564,12 +564,16 @@ ESPERADO = {
     "PREVOLPACTMP": {"gravados": 5, "pendencias": {"pai_inexistente": 1, "pai_pendente": 1}},
     # recusas-fase2 (R9): a 3 (rascunho recusado) segue sem a ligação (pai_pendente no registro e no evento), o autor
     # nunca visto sai pai_inexistente e rascunho_sem_autor, e o CHECK do autor do rascunho recusa (4025)
-    "PRALERGIAPACTMP": {"gravados": 2, "pendencias": {"pai_inexistente": 2, "pai_pendente": 2, "rascunho_sem_autor": 1,
-                                                    "restricao_destino_4025": 2, "retirada_proposta_aguarda_modelo": 1}},
+    # recusas fase 3: a 2 (retirada proposta) grava com alergia_paciente.retirada_proposta (L6-12.tsv:280, migração
+    # 99zw_alergia_retirada_proposta); some a pendência retirada_proposta_aguarda_modelo
+    "PRALERGIAPACTMP": {"gravados": 3, "pendencias": {"pai_inexistente": 2, "pai_pendente": 2, "rascunho_sem_autor": 1,
+                                                    "restricao_destino_4025": 2}},
     # recusas-fase2 P3b (A06): o princípio vai ao cadastro próprio do hospital pela chave da origem; o código ausente
     # no catálogo oficial (3) grava (o oficial fica só como ligação do cadastro próprio)
     "PRALERGIAPACTMP_TBPRINC": {"gravados": 2, "pendencias": {"pai_pendente": 1}},
-    "PRCABEC_MONITORIZACAO": {"gravados": 1, "pendencias": {"restricao_destino_1048": 1, "restricao_destino_4025": 1}},
+    # recusas fase 3: a 2 (atendimento sem assistente) grava no migrado sem responsável (99zw_monitorizacao_migrada:
+    # CHECK responsável OU origem migracao no lugar do NOT NULL)
+    "PRCABEC_MONITORIZACAO": {"gravados": 2, "pendencias": {"restricao_destino_4025": 1}},
     "PRPLANPRESC": {"gravados": 2, "pendencias": {"pai_inexistente": 2, "restricao_destino_1048": 1, "restricao_destino_4025": 1}},
     "PRASS_DOC_PREXAMEASS": {"gravados": 1, "pendencias": {"pai_inexistente": 2, "restricao_destino_1048": 1}},
     "PRCONTEVOL": {"gravados": 2, "pendencias": {"pai_pendente": 1, "pai_inexistente": 1}},
@@ -594,7 +598,9 @@ ESPERADO = {
     # recusas-fase2 K1 (06_PEP/99z): o documento migrado sem texto (4) grava com o texto nulo
     "PRATESTREQIMP": {"gravados": 5, "pendencias": {"valor_presumido": 6, "restricao_destino_4025": 1}},
     # rodada 4: o documento é do cabeçalho (ref:PRASSINATURA_CAB): 3 cabeçalho nunca visto (pai_inexistente + 1048)
-    "PRASSINATURA_DOC": {"gravados": 3, "pendencias": {"pai_inexistente": 1, "restricao_destino_1048": 2}},
+    # recusas fase 3 (F05): a 4 (sem momento do evento) grava com a data da gravação, presumida (L6-12.tsv:119)
+    "PRASSINATURA_DOC": {"gravados": 4, "pendencias": {"pai_inexistente": 1, "restricao_destino_1048": 1,
+                                                       "valor_presumido": 1}},
 }
 
 

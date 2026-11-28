@@ -213,8 +213,13 @@ def linhas(r, ins):
               (5, "0a1b2c3d-0000-4000-8000-000000000005", dt(2025, 6, 5, 8, 0, 0), "USR_L7_A", None, None, 505.0)]:
         ins("SIASSLAUDO_IMPRESSAO", list(v))
     return {
-        "PRHEMOTLAN": {"gravados": 3, "pendencias": {"valor_presumido": 8, "restricao_destino_1048": 1}},
-        "SHCLIENT": {"gravados": 1, "pendencias": {"pai_inexistente": 1, "restricao_destino_1048": 2}},
+        # recusas fase 3: o cadastro só com a chave (11, sem sigla) é lixo provado (so_se:CODALF!descartada_lixo):
+        # sai do 1048 e das 2 presumidas da linha
+        "PRHEMOTLAN": {"gravados": 3, "pendencias": {"valor_presumido": 6, "descartada_lixo": 1}},
+        # recusas fase 3: empresa pelo secundário empresa_fornecedora (adotada pela razão social; sem par, criada com
+        # tipo presumido): o Hemocentro (sem empresa) grava; o 1 adota; só o nome nulo recusa (1048)
+        "SHCLIENT": {"gravados": 2, "pendencias": {"adotado_existente": 1, "restricao_destino_1048": 1,
+                                                  "valor_presumido": 3}},
         # r6: desdobrado, um valor por coluna preenchida (10 itens); sem chave mestra na conferência o cofre falha
         # fechado e a credencial (destino opcional) não grava: só segredo_aguarda_cofre, sem recusar os parâmetros
         "SHPARAM": {"gravados": 10, "pendencias": {"segredo_aguarda_cofre": 1, "vigencia_sem_fonte": 1}},
@@ -222,11 +227,15 @@ def linhas(r, ins):
         # até a aresta SHREQUISICAO -> SHCLIENT; depois, só a do fornecedor 77
         "SHREQUISICAO": {"gravados": 3, "pendencias": {"pai_inexistente": 1, "vigencia_sem_fonte": 1}},
         "SHINTER": {"gravados": 2, "pendencias": {"restricao_destino_1048": 1}},
+        # recusas fase 3: a 5 (sem doador) é lixo provado (so_se:~CODDOADOR=,0!descartada_lixo), não 1048
         "SHDOACAO": {"gravados": 4, "pendencias": {"pai_inexistente": 1, "valor_fora_do_dominio": 4,
-                                                  "restricao_destino_1048": 2, "restricao_destino_4025": 1}},
+                                                  "restricao_destino_1048": 1, "restricao_destino_4025": 1,
+                                                  "descartada_lixo": 1}},
         "SHLOCAL": {"gravados": 2, "pendencias": {"valor_presumido": 9, "restricao_destino_1048": 1}},
-        "SHRESPOSTA": {"gravados": 3, "pendencias": {"adotado_existente": 1, "pai_inexistente": 1,
-                                                    "restricao_destino_1048": 2}},
+        # recusas fase 3: sem a descrição da pergunta (3 sem texto, 9 nunca vista), o grupo leva a descrição
+        # derivada (valor_presumido) e grava; a 9 segue com o pai_inexistente visível
+        "SHRESPOSTA": {"gravados": 5, "pendencias": {"adotado_existente": 1, "pai_inexistente": 1,
+                                                    "valor_presumido": 2}},
         # R9 (recusas fase 2): a 7 (doação recusada) não recusa antes pelo pai pendente (coluna anulável): chega ao
         # CHECK do destino (4025), com o aviso pai_pendente, e é religada no reprocessamento
         "SHBOLSA": {"gravados": 3, "pendencias": {"pai_pendente": 1, "pai_inexistente": 1,
@@ -236,7 +245,9 @@ def linhas(r, ins):
         "SIASSLAUDO_IMPRESSAO": {"gravados": 4, "pendencias": {"pai_inexistente": 1, "restricao_destino_1048": 1,
                                                                 "valor_presumido": 1}},
         "SHCONDUTA": {"gravados": 3, "pendencias": {"restricao_destino_1048": 1}},
-        "SHESTFINAL": {"gravados": 2, "pendencias": {"valor_fora_do_dominio": 1, "restricao_destino_1048": 2}},
+        # recusas fase 3: descrição sem par leva a situação presumida 'descartada' (=~descartada, senao): a 4 grava;
+        # a 3 (nula) também recebe a presumida e recusa pela descrição (1048)
+        "SHESTFINAL": {"gravados": 3, "pendencias": {"valor_presumido": 2, "restricao_destino_1048": 1}},
         "SHEXAME": {"gravados": 4, "pendencias": {"restricao_destino_4025": 1, "valor_fora_do_dominio": 2}},
         "SHREACAO": {"gravados": 3, "pendencias": {"valor_presumido": 8, "restricao_destino_1048": 1}},
         "SHMOTDEV": {"gravados": 2, "pendencias": {"valor_presumido": 3, "restricao_destino_1048": 1}},

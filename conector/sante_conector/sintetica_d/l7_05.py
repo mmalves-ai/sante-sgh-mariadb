@@ -379,7 +379,12 @@ def linhas(r, ins):
     esp["GEESTINI"] = {"gravados": 3, "pendencias": {"restricao_destino_1048": 1, "pai_pendente": 1,
                                                      "valor_fora_do_dominio": 1}} if loc_inv else \
         {"gravados": 0, "pendencias": {"pai_inexistente": 5, "restricao_destino_1048": 5, "valor_fora_do_dominio": 1}}
-    esp["GELIMLOC"] = {"gravados": 3, "pendencias": {"pai_pendente": 1, "restricao_destino_4025": 1,
+    # recusas fase 3: local pelo secundário local_estoque (@id:local_estoque; adotar:estabelecimento_id,codigo): o
+    # cadastrado é ADOTADO (3) e o recusado (3) é criado inativo, a (1,3) grava sem pai_pendente; 2 presumidas (nome,
+    # tipo) em cada linha avaliada (12). Sem mescla_conflito: a constante/presumida do local criado não é valor da
+    # origem (correção do motor pedida em GC.saida.json)
+    esp["GELIMLOC"] = {"gravados": 4, "pendencias": {"adotado_existente": 3, "valor_presumido": 12,
+                                                     "restricao_destino_4025": 1,
                                                      "pai_inexistente": 1, "restricao_destino_1048": 1,
                                                      "valor_fora_do_dominio": 1}} if loc_rep else \
         {"gravados": 0, "pendencias": {"pai_inexistente": 7, "restricao_destino_1048": 6, "valor_fora_do_dominio": 1}}

@@ -211,14 +211,16 @@ class ConferenciaL501(unittest.TestCase):
         r = self._cenario(externo=True)
         self.assertEqual(r["erros"], [])
         e = r["entidades"]
-        # 4 recortes gravados (1 cria o tipo de escopo, 3 adotam); ambíguo, inexistente e login inexistente recusados
-        self.assertEqual((e["usuario_escopo"]["registros_destino"], e["usuario_escopo"]["recusados"]), (4, 3))
+        # 4 recortes gravados (1 cria o tipo de escopo, 3 adotam); ambíguo e login inexistente recusados
+        # recusas fase 3: o prestador que nunca existiu fecha como descartada_lixo (não é recusa; pendência no esperado)
+        self.assertEqual((e["usuario_escopo"]["registros_destino"], e["usuario_escopo"]["recusados"]), (4, 2))
         self.assertNotIn("prestador_terceiro", e)
 
     def test_recorte_com_a_aresta_de_ordem(self):
         r = self._cenario(pai_antes=True)
         self.assertEqual(r["erros"], [])
-        self.assertEqual(r["entidades"]["usuario_escopo"]["recusados"], 7)
+        # recusas fase 3: 6, o prestador que nunca existiu fecha como descartada_lixo (pendência no esperado)
+        self.assertEqual(r["entidades"]["usuario_escopo"]["recusados"], 6)
 
 
 

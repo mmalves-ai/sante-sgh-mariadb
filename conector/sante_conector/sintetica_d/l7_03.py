@@ -189,7 +189,10 @@ def linhas(r, ins):
     # (pai_inexistente e NOT NULL); sem nome (NOT NULL); nome com espaços repetidos e sigla com preenchimento
     for cod, exa, ato, nome, sigla in [(1, "GLI", 1, "Diâmetro", "DIA"), (2, "GLI", 1, "  Fração   de ejeção ", "FE  "),
                                        (1, "RX1", 2, "Área", "AR"), (1, "GLI", 2, "Sem exame", "X"),
-                                       (1, "ZZZ", 1, "Inexistente", None), (3, "GLI", 1, None, "S")]:
+                                       (1, "ZZZ", 1, "Inexistente", None), (3, "GLI", 1, None, "S"),
+                                       # recusas fase 3: as grandezas das fórmulas URI/1 e HMG/4 (a fórmula é da
+                                       # grandeza do laudo: ref:SITBGRAN(CODELE,EXAME,ATO))
+                                       (1, "URI", 1, "Densidade", "DEN"), (4, "HMG", 1, "Hematócrito", "HT")]:
         linha("SITBGRAN", COD=cod, EXAME=exa, ATO=ato, NOME=nome, SIGLA=sigla)
     # resultados padrão (ordem da chave EXAME,COD,TIPO,ATO; exame pela chave composta ATO,EXAME): HMG sem nome (1048);
     # 2|GLI é exame recusado (pai_pendente); ZZZ não existe (pai_inexistente e 1048); RX1 só com o texto antigo (HTML
@@ -255,20 +258,24 @@ def linhas(r, ins):
                                                    "restricao_destino_1048": 1}},
         "SISTATUS_AMOSTRA": {"gravados": 6, "pendencias": {"valor_fora_do_dominio": 1, "restricao_destino_1048": 1,
                                                            "pai_pendente": 1}},
-        "SITABELE": {"gravados": 8, "pendencias": {"restricao_destino_1048": 2, "restricao_destino_1062": 1,
+        # recusas fase 3 (R2b, por_pai): GLI/1 (mnemônico de dois exames) grava um exame_analito por exame; ZZZ/1
+        # (sem exame) recusa pela referência (pai_inexistente) antes do 1062 do código repetido
+        "SITABELE": {"gravados": 9, "pendencias": {"restricao_destino_1048": 1,
                                                    "restricao_destino_4025": 2, "pai_inexistente": 3,
-                                                   "pai_ambiguo": 1, "valor_fora_do_dominio": 1,
+                                                   "valor_fora_do_dominio": 1,
                                                    "adotado_existente": 1,
                                                    # faixa_referencia (pedido 103): só URI/3 tem referência (texto);
                                                    # as demais não gravam faixa (opcional) nem a pendência da vigência
                                                    "vigencia_sem_fonte": 1}},
-        "SITABPRO": {"gravados": 10, "pendencias": {"valor_presumido": 24, "restricao_destino_1062": 1,
+        # recusas fase 3 (sufixo_colisao): 2/GLI grava com a sigla sufixada (sufixo_na_colisao), sem 1062
+        "SITABPRO": {"gravados": 11, "pendencias": {"valor_presumido": 24, "sufixo_na_colisao": 1,
                                                    "restricao_destino_1048": 1, "codigo_colisao_caixa": 2,
                                                    "valor_fora_do_dominio": 2}},
         # P4: ZZZ (exame excluído na origem) grava com o exame inativo de migração criado (5 presumidas; as 6
         # referências ao exame real dão pai_inexistente); os 3 de exame real ADOTAM o exame
-        "SIRESPAD": {"gravados": 4, "pendencias": {"vigencia_sem_fonte": 5, "restricao_destino_1048": 1,
-                                                   "pai_pendente": 1, "pai_inexistente": 6, "adotado_existente": 3,
+        # recusas fase 3: o exame 2/GLI grava (sufixo_colisao): GLI/1/N/2 adota o exame e grava (sem pai_pendente)
+        "SIRESPAD": {"gravados": 5, "pendencias": {"vigencia_sem_fonte": 6, "restricao_destino_1048": 1,
+                                                   "pai_inexistente": 6, "adotado_existente": 4,
                                                    "valor_presumido": 5}},
         "SITPEQVMODELO": {"gravados": 3, "pendencias": {"valor_presumido": 4, "restricao_destino_1048": 1}},
         "SIWEBCADPERFIL": {"gravados": 2, "pendencias": {"valor_presumido": 3, "restricao_destino_1048": 1}},
@@ -283,7 +290,9 @@ def linhas(r, ins):
         "SITPEQV_SITPEQVMODELO": {"gravados": 6, "pendencias": {"pai_inexistente": 1, "vigencia_sem_fonte": 6}},
         "SIWEBPARLAUDO": {"gravados": 3, "pendencias": {"restricao_destino_4025": 1, "pai_inexistente": 1,
                                                         "restricao_destino_1048": 1}},
-        "SITBGRAN": {"gravados": 3, "pendencias": {"pai_pendente": 1, "pai_inexistente": 1,
+        # recusas fase 3: 1|GLI|2 grava (exame 2/GLI gravado pelo sufixo); ZZZ: pai_inexistente também na rede pelo
+        # mnemônico (ref:SITABPRO.CODALF;presumida); +2 grandezas das fórmulas (URI/1, HMG/4)
+        "SITBGRAN": {"gravados": 6, "pendencias": {"pai_inexistente": 2,
                                                    "restricao_destino_1048": 2}},
         "SIWEBPARPERFIL": {"gravados": 2, "pendencias": {"pai_pendente": 1, "pai_inexistente": 1}},
         "SIWEBVISULIMG": {"gravados": 2, "pendencias": {"valor_presumido": 6, "restricao_destino_1048": 1}},

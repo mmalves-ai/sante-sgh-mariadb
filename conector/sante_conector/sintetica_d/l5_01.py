@@ -119,13 +119,16 @@ def _h(s):
 
 # recorte por prestador: esperado por cenário (ver _cenario_prestador)
 _ESPERADO_DIPERMPS = {
-    "externo": {"gravados": 4, "pendencias": {"adotado_existente": 3, "pai_ambiguo": 1, "pai_inexistente": 2,
-                                              "restricao_destino_1048": 3, "valor_fora_do_dominio": 1,
-                                              "vigencia_sem_fonte": 7}},
+    # recusas fase 3: a linha 5 (prestador que nunca existiu na origem) fecha como descartada_lixo
+    # (pai_inexistente_lixo no ATO, colunas.d/L5-01.tsv) em vez de pai_inexistente + NOT NULL + vigencia_sem_fonte
+    "externo": {"gravados": 4, "pendencias": {"adotado_existente": 3, "descartada_lixo": 1, "pai_ambiguo": 1,
+                                              "pai_inexistente": 1, "restricao_destino_1048": 2,
+                                              "valor_fora_do_dominio": 1, "vigencia_sem_fonte": 6}},
     "pai_depois": {"gravados": 0, "pendencias": {"pai_ambiguo": 1, "pai_inexistente": 7, "restricao_destino_1048": 7,
                                                 "valor_fora_do_dominio": 1, "vigencia_sem_fonte": 7}},
-    "pai_antes": {"gravados": 0, "pendencias": {"pai_ambiguo": 1, "pai_inexistente": 1, "pai_pendente": 5,
-                                                "restricao_destino_1048": 2, "vigencia_sem_fonte": 2}},
+    # recusas fase 3: idem, a linha 5 fecha como descartada_lixo
+    "pai_antes": {"gravados": 0, "pendencias": {"descartada_lixo": 1, "pai_ambiguo": 1, "pai_pendente": 5,
+                                                "restricao_destino_1048": 1, "vigencia_sem_fonte": 1}},
 }
 
 
@@ -196,7 +199,7 @@ def linhas(r, ins):
     for i, ato, cod, mod in [(1, 1, 10, "L"), (2, 2, 10, "L"), (3, 3, 30, "I"), (4, 3, 30, "I")]:
         ins("TBPRESER", [{"ID": i, "ATO": ato, "COD": cod, "MODULO": mod}.get(c) for c in _COLS_PRESER])
     # recorte por prestador: 1 cria o tipo de escopo; 2, 3 e 7 adotam; 4 prestador ambíguo; 5 prestador inexistente;
-    # 6 login inexistente (os três recusados: NOT NULL); 7 permissão de gravar fora do domínio (padrão: só consulta)
+    # 6 login inexistente (4 e 6 recusados: NOT NULL; 5 fecha como descartada_lixo, recusas fase 3); 7 permissão de gravar fora do domínio (padrão: só consulta)
     for u, ato, ps, mod, gra, exc in [("ana", 1, 10, "L", "S", "S"), ("bia", 1, 10, "L", "N", "N"),
                                       ("ana", 2, 10, "L", "S", "N"), ("caio", 3, 30, "I", "S", "S"),
                                       ("ana", 9, 99, "L", "S", "S"), ("zeca", 1, 10, "L", "S", "S"),

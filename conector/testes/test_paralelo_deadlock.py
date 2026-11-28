@@ -83,7 +83,11 @@ class MapaReal(unittest.TestCase):
         w = _onda(plano, depois)
         self.assertNotEqual(w["RPLANEVE_TBCBOPRO"], w["RPLANEVE_COMPOSICAOBASE"])
         # o paralelismo continua: a regra nova só separa pares complemento x filho (medida, não teto arbitrário)
-        self.assertLessEqual(len(depois), len(antes) + 10, (len(antes), len(depois)))
+        # recusas fase 3: medido 208 -> 218 no mapa de 401a1899 e 209 -> 220 no da fase 3 (rodada 1, mesmo código);
+        # arquivo a arquivo, só a L6-11.tsv muda a diferença: as referências novas da PRASSINATURA_CAB ao registro
+        # clínico (PRCABEVOL, linhas 205-219) e da PRRESPOSTA à PRPERGUNTA (194) alongam a cadeia que a regra do
+        # complemento já separava (PRCONTEVOL atualiza registro_assistencial): 208 -> 219; a L8-09 soma 1 nas duas
+        self.assertLessEqual(len(depois), len(antes) + 11, (len(antes), len(depois)))
 
 
 class Defesa(unittest.TestCase):

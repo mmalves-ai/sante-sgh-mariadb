@@ -306,12 +306,13 @@ class ConferenciaL612(unittest.TestCase):
         # a hora '0830' grava (hora_hhmm decodifica o texto cru); só a '2575' sai hora_invalida. recusas-fase2 (R1): a
         # resposta 5 (pergunta em dois modelos) grava no campo do modelo do registro: 5 respostas, todas com opção
         self.assertEqual(list(lido["resp"]), [("opcao", 5, 5, 1)])
-        # documento do prontuário pelo primeiro evento de cada cabeçalho (agrupado): o documento 1 tem dois eventos
-        # gravados (o terceiro, sem momento, recusa); o cabeçalho nunca visto não cria documento
+        # documento do prontuário pelo primeiro evento de cada cabeçalho (agrupado): o documento 1 tem três eventos
+        # gravados (recusas fase 3, F05: o sem momento grava com a data da gravação, presumida); o cabeçalho nunca
+        # visto não cria documento
         T0 = datetime.datetime(2026, 3, 2, 8, 30)
         self.assertEqual([tuple(x) for x in lido["docpront"]],
                          [(ext[("RICADPAC", "1")], ext[("ATCABECATEND", "1")], "documento_migrado", 1,
-                           T0 + datetime.timedelta(hours=1), "Tipo de assinatura falso", 2),
+                           T0 + datetime.timedelta(hours=1), "Tipo de assinatura falso", 3),
                           (ext[("RICADPAC", "2")], None, "documento_migrado", 2, T0 + datetime.timedelta(hours=2),
                            "Tipo de assinatura falso", 1)])
         # rodada 4: as opções da origem (PRRESPOSTA) carregam pela L6-11 (por_pai: uma por campo de cada modelo da

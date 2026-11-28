@@ -206,7 +206,8 @@ class L701(unittest.TestCase):
         for t, e in esp.items():
             recusas = sum(n for r, n in e["pendencias"].items()
                           if r.startswith("restricao_destino_")
-                          or (r == "pai_pendente" and t not in PAI_PENDENTE_AVISO))
+                          or (r == "pai_pendente" and t not in PAI_PENDENTE_AVISO)
+                          or r == "descartada_lixo")  # recusas fase 3: lixo provado (so_se:...!descartada_lixo) não grava
             if t == "SHPARAM":  # r6: desdobrado, "gravados" conta itens (um por coluna preenchida da linha única)
                 self.assertEqual((lidas.count(t), e["gravados"]), (1, 10))
                 continue
