@@ -28,8 +28,7 @@ services:
       - '127.0.0.1:${MARIADB_PORTA:-3410}:3306'
     environment:
       MARIADB_ROOT_PASSWORD: ${MARIADB_SENHA}
-    command:
-      [
+    command: [
         '--character-set-server=utf8mb4',
         '--collation-server=utf8mb4_uca1400_ai_ci',
         '--default-time-zone=+00:00',
