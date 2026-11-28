@@ -192,6 +192,7 @@ import pymysql
 from . import sincronizar as sincronizar_mod
 from . import carga, continuar, continuidade, depara, mapa, paralelo, sentinela
 from .carga import AGORA, ErroCarga, chave_txt, soma
+from .depara_compacto import DePara, ResumoOrigem, tabela
 from .leitor import hash_bloco, hash_linha
 from .pendencia import GRAVIDADES, Propagador
 from .texto import texto_para_cp1252
@@ -2832,7 +2833,7 @@ class CargaMapa(carga.Carga):
             return super()._registrar(tab, chave, entidade, id_destino, h, hd, recusa)
         regra, grav = recusa or (None, None)
         self._fila[-1]["reg"].append((tab, chave, entidade, id_destino, h, hd, regra, grav, self.img))
-        t = self.existente.setdefault(tab, {})
+        t = tabela(self.existente, tab, DePara)
         self._diario.append((tab, chave, t.get(chave)))
         t[chave] = (id_destino, h, hd, regra, grav)
 
@@ -3163,7 +3164,7 @@ class CargaMapa(carga.Carga):
                         ", ".join("`%s`" % c for c in nomes), dt), (rid,))[0])
                 hd = hashlib.sha256("|".join(canon(x) for x in cs).encode()).digest()
                 self._registrar(t, kx, dt, rid, h, hd)
-                self.origem.setdefault(ents[i], {})[chave + ("/" + suf if suf else "")] = hd.hex()
+                tabela(self.origem, ents[i], ResumoOrigem)[chave + ("/" + suf if suf else "")] = hd.hex()
                 primeiro = primeiro or rid
             ids[dt] = primeiro
         k = "secundarias_completadas" if so is not None else "secundarias_ligadas_espelho"
@@ -3575,7 +3576,7 @@ class CargaMapa(carga.Carga):
                         ligar()
                     else:
                         self._linha_adiada(t, chave, ents[0], h, ligar)
-                    self.origem.setdefault(ents[0], {})[chave] = hd.hex()
+                    tabela(self.origem, ents[0], ResumoOrigem)[chave] = hd.hex()
                     if self._fila and self._fila[-1]["linha"][:2] == (t, chave):
                         self._fila[-1]["origem"] = [(ents[0], chave)]
                     continue
@@ -3615,7 +3616,8 @@ class CargaMapa(carga.Carga):
                     self.existente[t][chave] = prov
                     self._pendencia(t, chave, *recusa, recusa=True)
                     self.cont["provisorios_nao_completados"] = self.cont.get("provisorios_nao_completados", 0) + 1
-                    self.origem.setdefault(ents[0], {})[chave] = prov[2].hex() if prov[2] else "sem_resumo_gravado"
+                    tabela(self.origem, ents[0], ResumoOrigem)[chave] = (prov[2].hex() if prov[2]
+                                                                         else "sem_resumo_gravado")
                     continue
                 if os.environ.get("CONECTOR_SEM_LOTE") == "1":
                     self._recusar(t, chave, ents[0], h, *recusa)
@@ -3801,7 +3803,7 @@ class CargaMapa(carga.Carga):
                     self._marcar_gemeas(p, linha)
                 self._cab.update(cabs)
                 for ent, k, hd in hds:
-                    self.origem.setdefault(ent, {})[k] = hd.hex()
+                    tabela(self.origem, ent, ResumoOrigem)[k] = hd.hex()
                 a0 = len(self.adiadas)
                 for dt, dc, ref, cpai in adiadas:
                     if ids[dts.index(dt)] is not None:
@@ -3816,7 +3818,7 @@ class CargaMapa(carga.Carga):
             elif completar is not None:  # restrição do destino ao completar: o provisório fica como estava
                 self._registrar(t, chave, ents[0], prov[0], prov[1], prov[2])
                 self.cont["provisorios_nao_completados"] = self.cont.get("provisorios_nao_completados", 0) + 1
-                self.origem.setdefault(ents[0], {})[chave] = prov[2].hex() if prov[2] else "sem_resumo_gravado"
+                tabela(self.origem, ents[0], ResumoOrigem)[chave] = prov[2].hex() if prov[2] else "sem_resumo_gravado"
             else:
                 self.prop.registrar(t, chave, self.existente[t][chave][3] or "recusada", "critica")
         self._atualizar = None

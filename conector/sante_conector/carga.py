@@ -40,6 +40,7 @@ import time
 
 import pymysql
 
+from .depara_compacto import DePara, ResumoOrigem, tabela
 from .leitor import hash_linha
 from .texto import cp1252_para_texto, texto_para_cp1252
 
@@ -925,7 +926,7 @@ class Carga:
         """De-para da tabela, lido em fluxo (cursor sem buffer, em blocos): a leitura inteira de uma vez (`fetchall`)
         punha na memória, ao mesmo tempo, todas as tuplas do driver e o dicionário (32,9 milhões de linhas na tabela de
         auditoria da ProntoCardio, execução 26). Regra e gravidade da recusa: um objeto por valor."""
-        d, nomes = {}, {None: None}
+        d, nomes = DePara(), {None: None}
         c = self.cr.cursor(pymysql.cursors.SSCursor) if isinstance(self.cr, pymysql.connections.Connection) \
             else self._c()
         try:
@@ -953,7 +954,7 @@ class Carga:
                       " gravidade_recusa=VALUES(gravidade_recusa), imagem_id=VALUES(imagem_id), alterado_em=%s,"
                       " versao=versao+1" % (self.ctl, AGORA, AGORA),
                       (tab, chave, entidade, id_destino, h, hd, regra, grav, self.img))
-        t = self.existente.setdefault(tab, {})
+        t = tabela(self.existente, tab, DePara)
         self._diario.append((tab, chave, t.get(chave)))
         t[chave] = (id_destino, h, hd, regra, grav)
 
@@ -1189,11 +1190,11 @@ class Carga:
         if sit == "alterada":
             self.aguardam.setdefault(ent, set()).add(chave)
         else:
-            self.origem.setdefault(ent, {})[chave] = ant[2].hex() if ant[2] is not None else "sem_resumo_gravado"
+            tabela(self.origem, ent, ResumoOrigem)[chave] = ant[2].hex() if ant[2] is not None else "sem_resumo_gravado"
 
     def _resumir(self, ent, chave, *campos):
         hd = resumo(campos)
-        self.origem.setdefault(ent, {})[chave] = hd.hex()
+        tabela(self.origem, ent, ResumoOrigem)[chave] = hd.hex()
         return hd
 
     # ----- catálogos -----
@@ -1239,7 +1240,7 @@ class Carga:
             chave, h, sit, ant = self._ciclo("TBTPEMP", l)
             if sit == "nova":
                 self._registrar("TBTPEMP", chave, "tipo_empresa", None, h)
-            self.origem.setdefault("tipo_empresa", {})[chave] = ""
+            tabela(self.origem, "tipo_empresa", ResumoOrigem)[chave] = ""
         self._commit()
 
     def _estabelecimentos(self, linhas):
@@ -1283,7 +1284,7 @@ class Carga:
                 self._registrar("TBHOSPIT", chave, "estabelecimento", self._inserir("estabelecimento", v), h, hd)
                 return True
             if self._linha_nova("TBHOSPIT", chave, "estabelecimento", h, gravar):
-                self.origem.setdefault("estabelecimento", {})[chave] = hd.hex()
+                tabela(self.origem, "estabelecimento", ResumoOrigem)[chave] = hd.hex()
         self._commit()
 
     def _usuarios(self, linhas):
@@ -1321,7 +1322,7 @@ class Carga:
             hd = resumo((login, doc, situacao, bruto(l["NOMEC"], 150) or bruto(l["NOME"], 150), nasc))
             if self._linha_nova("TBUSERS", chave, "usuario", h, lambda: self._registrar(
                     "TBUSERS", chave, "usuario", self._inserir("usuario", v), h, hd) or True):
-                self.origem.setdefault("usuario", {})[chave] = hd.hex()
+                tabela(self.origem, "usuario", ResumoOrigem)[chave] = hd.hex()
         self._commit()
 
     def _pacientes(self, linhas):
@@ -1380,12 +1381,12 @@ class Carga:
                 subs.extend(self._sub_paciente(chave, l, pfid, h))
                 return True
             if self._linha_nova("RICADPAC", chave, "paciente", h, gravar):
-                self.origem.setdefault("paciente", {})[chave] = hd.hex()
+                tabela(self.origem, "paciente", ResumoOrigem)[chave] = hd.hex()
                 for ent, k, v in subs:
                     if ent == ADIAR_ENDERECO:
                         self._enderecos_adiados.append(v)
                         continue
-                    self.origem.setdefault(ent, {})[k] = v
+                    tabela(self.origem, ent, ResumoOrigem)[k] = v
                 pronts.add(pront)
                 if doc:
                     cpfs.add(doc)
@@ -1444,7 +1445,7 @@ class Carga:
                     self._pendencia("RICADPAC", k, ant[3] or "recusa_sem_regra_registrada", ant[4] or "baixa")
             else:
                 v = ant[2].hex() if ant[2] is not None else "sem_resumo_gravado"
-            self.origem.setdefault(ent, {})[k] = v
+            tabela(self.origem, ent, ResumoOrigem)[k] = v
 
     def _refazer(self, chave, l, h, sub, ent, k):
         """Refaz uma subentidade do paciente já gravado, sob o SAVEPOINT dela, ligada à pessoa do paciente e na
@@ -1462,14 +1463,14 @@ class Carga:
             out[:] = self._sub_paciente(chave, l, pfid, h, so={sub}, seq=int(seq))
             return True
         if not self._linha_nova("RICADPAC", k, ent, h, fazer):
-            self.origem.setdefault(ent, {})[k] = RECUSADO
+            tabela(self.origem, ent, ResumoOrigem)[k] = RECUSADO
             return
         for e, kk, v in out:
             if e == ADIAR_ENDERECO:
                 self._enderecos_adiados = getattr(self, "_enderecos_adiados", [])
                 self._enderecos_adiados.append(v)
             else:
-                self.origem.setdefault(e, {})[kk] = v
+                tabela(self.origem, e, ResumoOrigem)[kk] = v
 
     def _sub_paciente(self, chave, l, pfid, h, so=None, seq=0):
         """Documento, endereço e telefones da pessoa (dentro do SAVEPOINT do paciente). Devolve as linhas da soma da
@@ -1630,7 +1631,7 @@ class Carga:
                     return True
                 if not self._linha_nova("RICADPAC", k, "endereco_pessoa", h, fazer):
                     feitos[:] = [RECUSADO]
-            self.origem.setdefault("endereco_pessoa", {})[k] = feitos[-1] if feitos else RECUSADO
+            tabela(self.origem, "endereco_pessoa", ResumoOrigem)[k] = feitos[-1] if feitos else RECUSADO
         self._commit()
 
     BASE_CEP_ORIGEM = "TBSUSCEP"  # base de CEP da origem (catálogo da origem: só lido, nunca carregado)
@@ -1789,7 +1790,7 @@ class Carga:
                 return True
             cat_antes = dict(categoria)
             if self._linha_nova("ATCABECATEND", chave, "atendimento", h, gravar):
-                self.origem.setdefault("atendimento", {})[chave] = hd.hex()
+                tabela(self.origem, "atendimento", ResumoOrigem)[chave] = hd.hex()
                 numeros.add(numero)
                 self.atend_novos.add(chave)
             else:
@@ -1821,7 +1822,7 @@ class Carga:
                     continue
                 hd = resumo((pai,))
                 self._registrar(tab, k, "atendimento", aid, h, hd)
-                self.origem.setdefault(ent, {})[k] = hd.hex()
+                tabela(self.origem, ent, ResumoOrigem)[k] = hd.hex()
                 if tab == "RECADATE":
                     com_atend.append((k, l, h, aid))
         self._commit()
@@ -1863,7 +1864,7 @@ class Carga:
         if int(self._um("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME"
                         " IN ('cobertura_paciente','cobertura_atendimento')") or 0) < 2:
             return
-        ex = self.existente.setdefault("RECADATE", {})
+        ex = tabela(self.existente, "RECADATE", DePara)
 
         def por_fazer(k):
             out = []

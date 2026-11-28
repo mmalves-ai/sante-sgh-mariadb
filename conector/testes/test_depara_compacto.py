@@ -1,0 +1,154 @@
+"""De-para compacto (carga única, T2): mesmo comportamento do dicionário e memória por linha medida.
+
+Medida (1 M de linhas sintéticas, mesma forma da carga do zero: a chave lida vai a `vistas`, ao de-para e à origem):
+o conjunto `existente` + `vistas` + `origem` com dicionários custava ~650 B por linha; com `DePara` e `ResumoOrigem`
+tem de ficar em até 250 B. O teste usa 200 mil linhas (a mesma conta, em segundos); `CONECTOR_MEDIR_1M=1` mede 1 M."""
+import gc
+import hashlib
+import os
+import pickle
+import random
+import tracemalloc
+import unittest
+
+from sante_conector import paralelo
+from sante_conector.depara_compacto import DePara, ResumoOrigem, tabela
+
+
+def _linha(i):
+    h = hashlib.blake2b(str(i).encode(), digest_size=16).digest()
+    hd = hashlib.sha256(str(i).encode()).digest()
+    return h, hd
+
+
+def _valor_ex(rnd, i):
+    h, hd = _linha(i)
+    regra = rnd.choice([None, None, "pai_pendente", "pai_inexistente"])
+    return (None if regra else rnd.randrange(1, 1 << 40), h, rnd.choice([hd, hd, None]), regra,
+            "critica" if regra else None)
+
+
+def _medir(n, compacto):
+    gc.collect()
+    tracemalloc.start()
+    a = tracemalloc.get_traced_memory()[0]
+    vistas, existente, origem = {}, {}, {}
+    for i in range(n):
+        chave = str(1000000 + i)
+        h, hd = _linha(i)
+        vistas.setdefault("TAB", set()).add(chave)
+        ex = tabela(existente, "TAB", DePara) if compacto else existente.setdefault("TAB", {})
+        ex[chave] = (i + 1, h, hd, None, None)
+        og = tabela(origem, "ent", ResumoOrigem) if compacto else origem.setdefault("ent", {})
+        og[chave] = hd.hex()
+        del chave, h, hd
+    gc.collect()
+    b = tracemalloc.get_traced_memory()[0]
+    tracemalloc.stop()
+    return (b - a) / n
+
+
+class TestDeParaCompacto(unittest.TestCase):
+    def _comparar(self, cls, valor, n_ops=6000):
+        rnd = random.Random(7)
+        d, c = {}, cls()
+        chaves = [str(i) for i in range(400)] + ["a/1", "", "x" * 30]
+        for _ in range(n_ops):
+            k = rnd.choice(chaves)
+            op = rnd.randrange(9)
+            if op < 3:
+                v = valor(rnd, rnd.randrange(10 ** 6))
+                d[k] = v
+                c[k] = v
+            elif op == 3:
+                self.assertEqual(d.pop(k, "nada"), c.pop(k, "nada"))
+            elif op == 4:
+                if k in d:
+                    del d[k]
+                    del c[k]
+                else:
+                    with self.assertRaises(KeyError):
+                        del c[k]
+            elif op == 5:
+                v = valor(rnd, rnd.randrange(10 ** 6))
+                self.assertEqual(d.setdefault(k, v), c.setdefault(k, v))
+            elif op == 6:
+                self.assertEqual(d.get(k), c.get(k))
+                self.assertEqual(k in d, k in c)
+            elif op == 7:
+                if k in d:
+                    self.assertEqual(d[k], c[k])
+                else:
+                    with self.assertRaises(KeyError):
+                        c[k]
+            else:
+                outro = {rnd.choice(chaves): valor(rnd, rnd.randrange(10 ** 6)) for _ in range(5)}
+                d.update(outro)
+                c.update(outro)
+            self.assertEqual(len(d), len(c))
+        self.assertEqual(list(d.items()), list(c.items()))  # mesma ordem de inserção
+        self.assertEqual(list(d), list(c))
+        self.assertEqual(list(d.values()), list(c.values()))
+        self.assertEqual(set(d.keys()), set(c.keys()))
+        self.assertTrue(c == d and d == c and not (c != d))
+        self.assertEqual(dict(c), d)
+        p = pickle.loads(pickle.dumps(c, protocol=pickle.HIGHEST_PROTOCOL))
+        self.assertIs(type(p), cls)
+        self.assertEqual(list(p.items()), list(d.items()))
+        cp = paralelo.Compacto(c).abrir()
+        self.assertEqual(list(cp.items()), list(d.items()))
+        self.assertEqual(list(c.copy().items()), list(d.items()))
+        f = type(c)(x for x in c.items() if x[0] < "2")  # filtro da tabela dividida (paralelo._delta)
+        self.assertEqual(dict(f), {k: v for k, v in d.items() if k < "2"})
+        self.assertIsInstance(c, dict)
+
+    def test_de_para_igual_ao_dicionario(self):
+        def valor(rnd, i):
+            if rnd.random() < 0.05:  # fora do formato: guardado como veio
+                return rnd.choice([(i, b"curto", None, None, None), ("RECUSADO",), None, [i], (True, b"x" * 16,
+                                                                                               None, None, None)])
+            return _valor_ex(rnd, i)
+        self._comparar(DePara, valor)
+
+    def test_origem_igual_ao_dicionario(self):
+        def valor(rnd, i):
+            r = rnd.random()
+            if r < 0.04:
+                return rnd.choice(["", "sem_resumo_gravado", "RECUSADO", "AB" * 32, ("x", 1)])
+            return _linha(i)[1].hex()
+        self._comparar(ResumoOrigem, valor)
+
+    def test_valores_exatos(self):
+        h, hd = _linha(1)
+        d = DePara()
+        d["1"] = (None, h, None, "pai_pendente", "critica")
+        d["2"] = (-5, h, hd, None, None)
+        self.assertEqual(d["1"], (None, h, None, "pai_pendente", "critica"))
+        self.assertEqual(d["2"], (-5, h, hd, None, None))
+        self.assertIs(type(d["2"][1]), bytes)
+        self.assertEqual(d.get("3", (None,)), (None,))
+        self.assertFalse(DePara())
+        self.assertTrue(d)
+
+    def test_tabela_no_rastreado(self):
+        r = paralelo._Rastreado()
+        paralelo._ATIVO[0] = True
+        try:
+            t = tabela(r, "X", DePara)
+            t["k"] = (1, _linha(1)[0], None, None, None)
+            self.assertIs(tabela(r, "X", DePara), t)
+            self.assertIn("X", r.ant)
+        finally:
+            paralelo._ATIVO[0] = False
+
+    def test_memoria_por_linha(self):
+        n = 1000000 if os.environ.get("CONECTOR_MEDIR_1M") == "1" else 200000
+        compacto = _medir(n, True)
+        print("de-para compacto: %d linhas, %.0f B por linha (existente+vistas+origem)" % (n, compacto))
+        if os.environ.get("CONECTOR_MEDIR_1M") == "1":
+            print("dicionários: %.0f B por linha" % _medir(n, False))
+        self.assertLessEqual(compacto, 250)
+
+
+if __name__ == "__main__":
+    unittest.main()
