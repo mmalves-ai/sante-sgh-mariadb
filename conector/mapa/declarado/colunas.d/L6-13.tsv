@@ -6,7 +6,11 @@ PRITENSGLICEMIA	INTERVALO_FINAL_DOSE	prescricao_item_glicemia.glicemia_maxima	in
 PRITENSGLICEMIA	ID_PRITEMNAOPAD	prescricao_item_glicemia.item_nao_padronizado_id				L6-13: item não padronizado
 PRITENSGLICEMIA	JUSTIFICATIVA_NAO_PADRONIZ	prescricao_item_glicemia.justificativa_nao_padronizado	texto			L6-13: justificativa do não padronizado
 PRITENSGLICEMIA	QTDE_DOSE	prescricao_item_glicemia.dose	decimal			L6-13: dose da faixa; negativa recusa (CHECK)
-PRITENSGLICEMIA	ID_TBUNICON_UNI_PRESC	prescricao_item_glicemia.unidade_prescricao_id			ref:TBUNIDADEMEDIDA.SIGLA_API	L6-13: unidade de prescrição pela sigla de integração da unidade (mesma chave da L6-10 e L6-11; decisão em F4-decisoes-destino.md); sem par: pai_inexistente e recusa (NOT NULL)
+PRITENSGLICEMIA	ID_TBUNICON_UNI_PRESC	unidade_prescricao.codigo	codigo_char		unidade_prescricao;antes;adotar:codigo	recusas fase 3 (A2, G7/G8): unidade de prescrição pelo código da unidade da origem (TBUNICON), padrão da L6-11 r3 (PRKITMED): criada antes e adotada pelo código; a sigla de integração não casava (material 1.088.148 de 1.240.202 e medicamento 725.763 de 740.789 sem par, contagem na origem)
+PRITENSGLICEMIA	ID_TBUNICON_UNI_PRESC	unidade_prescricao.sigla	codigo_char		unidade_prescricao	recusas fase 3 (A2): a origem usa o próprio código como sigla (como a L6-11 r3)
+PRITENSGLICEMIA	ID_TBUNICON_UNI_PRESC	unidade_prescricao.descricao	texto_nome		unidade_prescricao;ref:TBUNICON>NOME	recusas fase 3 (A2): descrição = nome da unidade na origem; sem nome: recusa (NOT NULL)
+PRITENSGLICEMIA	ID_TBUNICON_UNI_PRESC	unidade_prescricao.unidade_medida_id	chave_origem		unidade_prescricao;ref:TBUNICON	recusas fase 3 (A2): unidade de medida de estoque equivalente (TBUNICON grava unidade_medida, L7-07); recusada: pai_pendente
+PRITENSGLICEMIA	@id:unidade_prescricao	prescricao_item_glicemia.unidade_prescricao_id				recusas fase 3 (A2): unidade de prescrição gravada ou adotada nesta linha (substitui a chave pela sigla de integração)
 PRITENSGLICEMIA	ID_GETABVIA	prescricao_item_glicemia.via_de_uso_id			ref:GETABVIA	L6-13: via de uso pelo código (chave do pai)
 PRITENSGLICEMIA	JUSTIFICATIVA_ITEM_ALERGICO	prescricao_item_glicemia.justificativa_alergia	texto			L6-13: justificativa de item com alergia
 PRITENSGLICEMIA	ID		chave_origem			L6-13: não aproveitada: chave da origem: fica em conector_origem
@@ -27,7 +31,11 @@ PRITENSGLICEMIA	ID_DIGITAL		texto			L6-13: descartada: identificador de integra�
 PRPRESCSOL	ID_PRLANGERAL	prescricao_item_solucao.prescricao_item_id				L6-13: item prescrito (um detalhe de solução por item)
 PRPRESCSOL	VOLUME_KG	prescricao_item_solucao.volume_por_kg	decimal			L6-13: volume por kg
 PRPRESCSOL	VOLUME_TOTAL	prescricao_item_solucao.volume_total	decimal			L6-13: volume total; sem unidade recusa (CHECK)
-PRPRESCSOL	ID_TBUNICON_UNI_PRESC	prescricao_item_solucao.unidade_prescricao_id			ref:TBUNIDADEMEDIDA.SIGLA_API	L6-13: unidade do volume pela sigla de integração (como L6-10/L6-11)
+PRPRESCSOL	ID_TBUNICON_UNI_PRESC	unidade_prescricao.codigo	codigo_char		unidade_prescricao;antes;adotar:codigo	recusas fase 3 (A2, G7/G8): unidade de prescrição pelo código da unidade da origem (TBUNICON), padrão da L6-11 r3 (PRKITMED): criada antes e adotada pelo código; a sigla de integração não casava (material 1.088.148 de 1.240.202 e medicamento 725.763 de 740.789 sem par, contagem na origem)
+PRPRESCSOL	ID_TBUNICON_UNI_PRESC	unidade_prescricao.sigla	codigo_char		unidade_prescricao	recusas fase 3 (A2): a origem usa o próprio código como sigla (como a L6-11 r3)
+PRPRESCSOL	ID_TBUNICON_UNI_PRESC	unidade_prescricao.descricao	texto_nome		unidade_prescricao;ref:TBUNICON>NOME	recusas fase 3 (A2): descrição = nome da unidade na origem; sem nome: recusa (NOT NULL)
+PRPRESCSOL	ID_TBUNICON_UNI_PRESC	unidade_prescricao.unidade_medida_id	chave_origem		unidade_prescricao;ref:TBUNICON	recusas fase 3 (A2): unidade de medida de estoque equivalente (TBUNICON grava unidade_medida, L7-07); recusada: pai_pendente
+PRPRESCSOL	@id:unidade_prescricao	prescricao_item_solucao.unidade_prescricao_id				recusas fase 3 (A2): unidade de prescrição gravada ou adotada nesta linha (substitui a chave pela sigla de integração)
 PRPRESCSOL	ID_PRTPINFUSAO	prescricao_item_solucao.tipo_infusao_id				L6-13: tipo de infusão
 PRPRESCSOL	ID_PRKITSOL	prescricao_item_solucao.kit_prescricao_id				L6-13: kit de solução
 PRPRESCSOL	INICIAR_ADM_AGORA	prescricao_item_solucao.iniciar_agora	booleano_sn			L6-13: S/N
@@ -42,7 +50,11 @@ PRITENSESQ	JUSTIFICATIVA_NAO_PADRONIZ	prescricao_item_solucao_etapa.justificativ
 PRITENSESQ	ITEM_PRINCIPAL	prescricao_item_solucao_etapa.componente_principal	booleano_01			L6-13: componente principal
 PRITENSESQ	QTDE	prescricao_item_solucao_etapa.quantidade	decimal_positivo			L6-13: quantidade; zero vira NULL com pendência (CHECK > 0)
 PRITENSESQ	QTDE_DOSE	prescricao_item_solucao_etapa.dose	decimal			L6-13: dose; zero recusa (CHECK > 0)
-PRITENSESQ	ID_TBUNICON_UNI_PRESC	prescricao_item_solucao_etapa.unidade_prescricao_id			ref:TBUNIDADEMEDIDA.SIGLA_API	L6-13: unidade pela sigla de integração (como L6-10/L6-11)
+PRITENSESQ	ID_TBUNICON_UNI_PRESC	unidade_prescricao.codigo	codigo_char		unidade_prescricao;antes;adotar:codigo	recusas fase 3 (A2, G7/G8): unidade de prescrição pelo código da unidade da origem (TBUNICON), padrão da L6-11 r3 (PRKITMED): criada antes e adotada pelo código; a sigla de integração não casava (material 1.088.148 de 1.240.202 e medicamento 725.763 de 740.789 sem par, contagem na origem)
+PRITENSESQ	ID_TBUNICON_UNI_PRESC	unidade_prescricao.sigla	codigo_char		unidade_prescricao	recusas fase 3 (A2): a origem usa o próprio código como sigla (como a L6-11 r3)
+PRITENSESQ	ID_TBUNICON_UNI_PRESC	unidade_prescricao.descricao	texto_nome		unidade_prescricao;ref:TBUNICON>NOME	recusas fase 3 (A2): descrição = nome da unidade na origem; sem nome: recusa (NOT NULL)
+PRITENSESQ	ID_TBUNICON_UNI_PRESC	unidade_prescricao.unidade_medida_id	chave_origem		unidade_prescricao;ref:TBUNICON	recusas fase 3 (A2): unidade de medida de estoque equivalente (TBUNICON grava unidade_medida, L7-07); recusada: pai_pendente
+PRITENSESQ	@id:unidade_prescricao	prescricao_item_solucao_etapa.unidade_prescricao_id				recusas fase 3 (A2): unidade de prescrição gravada ou adotada nesta linha (substitui a chave pela sigla de integração)
 PRITENSESQ	ID_PRFORMULA	prescricao_item_solucao_etapa.formula_calculo_dose_id				L6-13: fórmula de cálculo
 PRITENSESQ	ID_PRKITSOL	prescricao_item_solucao_etapa.kit_prescricao_id				L6-13: kit
 PRITENSESQ	DOSE_EXTRA_ANTIMICROBIANO	prescricao_item_solucao_etapa.dose_extra_antimicrobiano	booleano_sn			L6-13: S/N
@@ -94,7 +106,7 @@ PRPRESCVNI	PRESSAO_EXPIRATORIA		inteiro			L6-13: não vai para a coluna em cmH2O
 PRCHKGERAL	@estabelecimento	horario_administracao.estabelecimento_id				L6-13: estabelecimento do cliente
 PRCHKGERAL	ID_PRLANGERAL	horario_administracao.atendimento_id			ref:PRLANGERAL>ID_PRPRESC>PRPRESC>ID_HTATENDIMENTO>HTATENDIMENTO>ID_ATCABECATEND>ATCABECATEND	L6-13: atendimento: item -> prescrição -> histórico do atendimento -> atendimento, pela origem
 PRCHKGERAL	ID_PRLANGERAL	horario_administracao.prescricao_id			ref:PRLANGERAL>ID_PRPRESC>PRPRESC	L6-13: prescrição do item
-PRCHKGERAL	ID_PRLANGERAL	horario_administracao.prescricao_item_id				L6-13: item prescrito; o mesmo horário duas vezes no item recusa (1062)
+PRCHKGERAL	ID_PRLANGERAL	horario_administracao.prescricao_item_id				L6-13: item prescrito; o mesmo horário duas vezes no mesmo item E componente recusa (1062, decisão 70)
 PRCHKGERAL	DATA_HORA_CHECAR	horario_administracao.previsto_em	data_hora			L6-13: horário previsto
 PRCHKGERAL	SITUACAO_CHECAGEM	horario_administracao.situacao_checagem_id			ref:PRSITUACAOCHECAGEM	L6-13: situação pelo código
 PRCHKGERAL	DATA_HORA_SITUACAO_CHECAGEM	horario_administracao.situacao_checagem_em	data_hora			L6-13: momento da situação
@@ -109,23 +121,24 @@ PRCHKGERAL	JUSTIFICATIVA_LANC_RETROATIVO	horario_administracao.justificativa_ret
 PRCHKGERAL	JUSTIFICATIVA_LANC_RETROATIVO	horario_administracao.lancamento_retroativo	preenchido	valores		L6-13: retroativo quando há justificativa (vazio = sem valor, valores.d, para a concorrente da suspensão retroativa valer)
 PRCHKGERAL	OBS_MONITORIZACAO	horario_administracao.observacao_monitorizacao	texto			L6-13: observação de monitorização
 PRCHKGERAL	ID		chave_origem			L6-13: não aproveitada: chave da origem: fica em conector_origem
-PRCHKGERAL	ID_PRITENSGERAL		chave_origem			L6-13: não aproveitada: sem coluna equivalente no destino do produto
-PRCHKGERAL	ID_PRITENSESQ		chave_origem			L6-13: não aproveitada: sem coluna equivalente no destino do produto
-PRCHKGERAL	ID_PRPRESCPROCED		chave_origem			L6-13: não aproveitada: sem coluna equivalente no destino do produto
-PRCHKGERAL	ID_PRITENSGLICEMIA		chave_origem			L6-13: não aproveitada: sem coluna equivalente no destino do produto
+PRCHKGERAL	ID_PRITENSGERAL	horario_administracao.prescricao_item_material_id				recusas fase 3 (decisão 70): componente do item a que o horário se refere; entra na chave única (item, componente, previsto_em): a origem tem um horário por componente no mesmo instante; nulo: horário do item inteiro
+PRCHKGERAL	ID_PRITENSESQ	horario_administracao.prescricao_item_solucao_etapa_id				recusas fase 3 (decisão 70): componente do item a que o horário se refere; entra na chave única (item, componente, previsto_em): a origem tem um horário por componente no mesmo instante; nulo: horário do item inteiro
+PRCHKGERAL	ID_PRPRESCPROCED	horario_administracao.prescricao_item_procedimento_id				recusas fase 3 (decisão 70): componente do item a que o horário se refere; entra na chave única (item, componente, previsto_em): a origem tem um horário por componente no mesmo instante; nulo: horário do item inteiro
+PRCHKGERAL	ID_PRITENSGLICEMIA	horario_administracao.prescricao_item_glicemia_id				recusas fase 3 (decisão 70): componente do item a que o horário se refere; entra na chave única (item, componente, previsto_em): a origem tem um horário por componente no mesmo instante; nulo: horário do item inteiro
 PRCHKGERAL	ID_PRITENSSINAIS		chave_origem			L6-13: não aproveitada: sem coluna equivalente no destino do produto
 PRCHKGERAL	ID_PRPRESCRESPIR		chave_origem			L6-13: não aproveitada: sem coluna equivalente no destino do produto
-PRCHKGERAL	ID_PRPRESCVNI		chave_origem			L6-13: não aproveitada: sem coluna equivalente no destino do produto
-PRCHKGERAL	ID_PRPRESCVI		chave_origem			L6-13: não aproveitada: sem coluna equivalente no destino do produto
-PRCHKGERAL	ID_PRPRESCDIETA		chave_origem			L6-13: não aproveitada: sem coluna equivalente no destino do produto
-PRCHKGERAL	ID_PRPRESCMED		chave_origem			L6-13: não aproveitada: sem coluna equivalente no destino do produto
+PRCHKGERAL	ID_PRPRESCVNI	horario_administracao.prescricao_item_ventilacao_id				recusas fase 3 (decisão 70): componente do item a que o horário se refere (ventilação não invasiva primeiro; a invasiva é concorrente); entra na chave única (item, componente, previsto_em): a origem tem um horário por componente no mesmo instante; nulo: horário do item inteiro
+PRCHKGERAL	ID_PRPRESCVI	horario_administracao.prescricao_item_ventilacao_id				recusas fase 3 (decisão 70): componente do item a que o horário se refere (concorrente da não invasiva: a mesma tabela de componente); entra na chave única (item, componente, previsto_em): a origem tem um horário por componente no mesmo instante; nulo: horário do item inteiro
+PRCHKGERAL	ID_PRPRESCDIETA	horario_administracao.prescricao_item_dieta_id				recusas fase 3 (decisão 70): componente do item a que o horário se refere; entra na chave única (item, componente, previsto_em): a origem tem um horário por componente no mesmo instante; nulo: horário do item inteiro
+PRCHKGERAL	ID_PRPRESCMED	horario_administracao.prescricao_item_medicamento_id				recusas fase 3 (decisão 70): componente do item a que o horário se refere; entra na chave única (item, componente, previsto_em): a origem tem um horário por componente no mesmo instante; nulo: horário do item inteiro
 PRCHKGERAL	ID_PRPRESCATIV		chave_origem			L6-13: não aproveitada: sem coluna equivalente no destino do produto
-PRCHKGERAL	ID_PRPRESCHEMO		chave_origem			L6-13: não aproveitada: sem coluna equivalente no destino do produto
+PRCHKGERAL	ID_PRPRESCHEMO	horario_administracao.prescricao_item_hemocomponente_id				recusas fase 3 (decisão 70): componente do item a que o horário se refere; entra na chave única (item, componente, previsto_em): a origem tem um horário por componente no mesmo instante; nulo: horário do item inteiro
 PRCHKGERAL	ID_PRPRESC_PROD_LEITE		chave_origem			L6-13: não aproveitada: sem coluna equivalente no destino do produto
-PRCHKGERAL	@id	horario_administracao_evento.horario_administracao_id			horario_administracao_evento;opcional	L6-13: evento da situação atual do horário (quem registrou a situação e quando), para nenhum 'quem checou' se perder: o horário gravado. Opcional: horário sem quem/quando da situação (prescrito ou omisso, medido na imagem de referência, só contagem, 2026-11-21: 0 de 6.089.567) não gera evento
+PRCHKGERAL	@id	horario_administracao_evento.horario_administracao_id			horario_administracao_evento;opcional;exige:ocorrido_em	L6-13: evento da situação atual do horário (quem registrou a situação e quando), para nenhum 'quem checou' se perder: o horário gravado. Opcional: horário sem quem/quando da situação (prescrito ou omisso, medido na imagem de referência, só contagem, 2026-11-21: 0 de 6.089.567) não gera evento
 PRCHKGERAL	=inclusao	horario_administracao_evento.operacao			horario_administracao_evento	L6-13: o evento é um registro
 PRCHKGERAL	SITUACAO_CHECAGEM	horario_administracao_evento.evento	codigo_char	valores	horario_administracao_evento	L6-13: evento derivado da situação (valores.d): A administrado = checagem, N não administrado = nao_administrado, S suspenso = suspensao; P prescrito e O omisso sem evento (vazio). Sem par: valor_fora_do_dominio e a linha recusada (NOT NULL), visível (0 na referência)
 PRCHKGERAL	DATA_HORA_SITUACAO_CHECAGEM	horario_administracao_evento.ocorrido_em	data_hora		horario_administracao_evento	L6-13: momento da situação (medido na imagem de referência, só contagem, 2026-11-21: preenchido em 194.417 de 194.417 horários A, N e S)
+PRCHKGERAL	DATA_HORA_GRAVACAO	horario_administracao_evento.ocorrido_em	data_hora		horario_administracao_evento;senao;presumida	recusas fase 3 (A2, G6): concorrente: 446 horários A/N/S sem o momento da situação (contagem na origem): o momento presumido é a gravação do horário (valor_presumido visível); 274 sem as duas: o evento não grava (exige:ocorrido_em, secundario_sem_pai visível) e o horário grava com a situação, em vez de recusar (1048)
 PRCHKGERAL	ID_TBCBOPRO_SITUACAO_CHECAGEM	horario_administracao_evento.profissional_id			ref:TBCBOPRO>ID_TBPROFIS>TBPROFIS;horario_administracao_evento	L6-13: quem registrou a situação: administrou (A), não administrou (N) ou suspendeu (S); administrado_por/administrado_em do horário seguem esperando a regra de valor condicionado (pedido); até lá o fato fica no evento
 PRCHKGERAL	JUSTIFICATIVA_SUSP_RETROATIVA	horario_administracao_evento.motivo	texto		horario_administracao_evento	L6-13: justificativa da suspensão retroativa (medido na imagem de referência, só contagem, 2026-11-21: 151.887, todas em horário S)
 PRCHKGERAL	=sem motivo próprio na origem (ver a justificativa do horário)	horario_administracao_evento.motivo			horario_administracao_evento	L6-13: concorrente: o evento não administrado exige motivo (CHECK) e a justificativa da situação fica no horário; texto verdadeiro, não presunção

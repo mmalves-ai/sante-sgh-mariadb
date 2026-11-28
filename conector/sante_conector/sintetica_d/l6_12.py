@@ -210,12 +210,12 @@ FORMAS = {
 _TIPOS_FB = {"DOUBLE": "DOUBLE PRECISION", "BLOB": "BLOB SUB_TYPE 0"}
 INTERMEDIARIAS = ("HTPACIENTE", "HTATENDIMENTO", "TBCBOPRO", "TBPROFIS", "PRRESPOSTA", "PRPADEVOL", "PRHEMOTLAN",
                   "TBUNIDADEMEDIDA", "TBPRINC", "PREVOLUCAO", "PRPERGUNTA", "PRCADRESP", "PRASSINATURA_CAB",
-                  "PRTPASSINATURA", "ATCABECATEND")  # r5: ATCABECATEND só lida (saída do atendimento)
+                  "PRTPASSINATURA", "ATCABECATEND", "TBUNICON")  # r5: ATCABECATEND só lida (saída do atendimento)
 # chave das intermediárias (as demais: ID). PRHEMOTLAN, TBUNIDADEMEDIDA (L7-01, L6-10), PREVOLUCAO, PRPADEVOL e
 # PRRESPOSTA (L6-11, rodada 3) são carregadas pela declaração das outras fatias: o campo do modelo e a opção da
 # resposta saem do destino que elas gravam. PRPERGUNTA e PRCADRESP só são lidas (título do campo e rótulo da opção)
 CHAVE_INTER = {"PRRESPOSTA": "ID_RESPOSTA", "PRHEMOTLAN": "ID_HEMOTLAN", "TBPRINC": "COD", "PREVOLUCAO": "ID_EVOLUCAO",
-               "PRCADRESP": "COD"}
+               "PRCADRESP": "COD", "TBUNICON": "COD"}
 
 
 def _dicionario():
@@ -379,6 +379,8 @@ def linhas(r, ins):
     # pergunta (pergunta 12 em dois modelos: pai_ambiguo)
     for i, sig in ((1, "ML"), (2, "MG"), (3, "UN")):
         linha("TBUNIDADEMEDIDA", ID=i, NOME="Unidade falsa %d" % i, SIMBOLO="u%d" % i, SIGLA_API=sig, SITUACAO="A")
+        # recusas fase 3 (A2, G7): a unidade de prescrição vem do código da unidade da origem (TBUNICON, L7-07)
+        linha("TBUNICON", COD=sig, NOME="Unidade falsa %d" % i, SITUACAO="A", SEQ=i)
     linha("PRHEMOTLAN", ID_HEMOTLAN=1, ATO=1, CODALF="HM01")
     # modelos 1 e 2 (tipo de documento 1, pai externo), perguntas 10 a 12 e textos de resposta 1 a 3 (só lidos)
     for i in (1, 2):
@@ -538,8 +540,9 @@ ESPERADO = {
     "PRPRESC": {"gravados": 2, "pendencias": {"data_sentinela": 1, "pai_inexistente": 1, "restricao_destino_1048": 2,
                                               "restricao_destino_4025": 2, "valor_fora_do_dominio": 1}},
     # rodada 5: o item 8 (do planejamento) liga à prescrição futura e grava
-    "PRLANGERAL": {"gravados": 5, "pendencias": {"pai_inexistente": 1, "pai_pendente": 1,
-                                                 "restricao_destino_1048": 1, "restricao_destino_1406": 1}},
+    # recusas fase 3 (A2, G1): o item sem data de inclusão grava com o início presumido (gravação), valor_presumido
+    "PRLANGERAL": {"gravados": 6, "pendencias": {"pai_inexistente": 1, "pai_pendente": 1, "valor_presumido": 1,
+                                                 "restricao_destino_1406": 1}},
     "PRPRESCPROCED": {"gravados": 2, "pendencias": {"pai_inexistente": 1, "pai_pendente": 1,
                                                     "restricao_destino_1062": 1, "restricao_destino_4025": 1,
                                                     "valor_fora_do_dominio": 1}},
@@ -548,9 +551,11 @@ ESPERADO = {
     "PRCARACTLAN": {"gravados": 2, "pendencias": {"pai_pendente": 1}},
     "PRPRESCHEMO": {"gravados": 1, "pendencias": {"pai_pendente": 1, "pai_inexistente": 2,
                                                   "restricao_destino_1048": 3}},
-    "PRPRESCMED": {"gravados": 1, "pendencias": {"pai_pendente": 1, "pai_inexistente": 1,
+    # recusas fase 3 (A2, G7): unidade ZZ sem par em TBUNICON: pai_inexistente da descrição e da unidade de medida
+    "PRPRESCMED": {"gravados": 1, "pendencias": {"pai_pendente": 1, "pai_inexistente": 2,
                                                  "restricao_destino_1048": 1, "restricao_destino_4025": 2}},
-    "PRITENSGERAL": {"gravados": 2, "pendencias": {"pai_pendente": 1, "pai_inexistente": 1,
+    # recusas fase 3 (A2, G7): a unidade UN já criada pelo medicamento é adotada pelo código (adotado_existente)
+    "PRITENSGERAL": {"gravados": 2, "pendencias": {"pai_pendente": 1, "pai_inexistente": 1, "adotado_existente": 1,
                                                    "restricao_destino_4025": 2}},
     "PRCABEVOL": {"gravados": 2, "pendencias": {"pai_inexistente": 3, "restricao_destino_1048": 2,
                                                 "valor_presumido": 4}},

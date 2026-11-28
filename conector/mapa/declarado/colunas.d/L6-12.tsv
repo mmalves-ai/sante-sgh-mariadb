@@ -29,7 +29,10 @@ PRLANGERAL	ID_PRFREQUENCIA	prescricao_item.frequencia_administracao_id				frequ�
 PRLANGERAL	ID_GETABVIA	prescricao_item.via_de_uso_id			ref:GETABVIA	via de uso pelo código (chave COD do pai)
 PRLANGERAL	ID_PRPROTGERAL	prescricao_item.protocolo_prescricao_id				protocolo de origem do item
 PRLANGERAL	ID_TBCBOPRO_LANCAMENTO	prescricao_item.lancamento_profissional_id			ref:TBCBOPRO>ID_TBPROFIS>TBPROFIS	profissional pela inscrição no conselho (referência encadeada)
-PRLANGERAL	DATA_HORA_INCLUSAO	prescricao_item.inicio_em	data_hora			inclusão do item = início; nula recusa (NOT NULL), pendência para o cliente
+PRLANGERAL	DATA_HORA_INCLUSAO	prescricao_item.inicio_em	data_hora			inclusão do item = início (a coluna original); nula: as concorrentes abaixo, com valor presumido visível
+PRLANGERAL	DATA_HORA_GRAVACAO	prescricao_item.inicio_em	data_hora		senao;presumida	recusas fase 3 (A2, G1): 1.717.798 itens sem data de inclusão na origem (contagem, execução 32); concorrente 1: o início presumido é a gravação do item (valor_presumido visível, o cliente revisa); sobram 647.277 sem data
+PRLANGERAL	ID_PRPRESC	prescricao_item.inicio_em	data_hora		ref:PRPRESC>DATA_HORA_INICIAL_VIGENCIA;senao;presumida	recusas fase 3 (A2, G1): 1.717.798 itens sem data de inclusão na origem (contagem, execução 32); concorrente 2: o início da vigência da prescrição do item (valor_presumido visível); sobram 8.634 (os itens sem prescrição)
+PRLANGERAL	ID_PRPLANPRESC	prescricao_item.inicio_em	data_hora		ref:PRPLANPRESC>DATA_HORA_INICIAL_VIGENCIA;senao;presumida	recusas fase 3 (A2, G1): 1.717.798 itens sem data de inclusão na origem (contagem, execução 32); concorrente 3: item de planejamento, o início da vigência do planejamento (valor_presumido visível); os 8.496 sem prescrição nem planejamento são os itens dos 377 protocolos (ID_PRPROTGERAL em todos), seguem recusados e visíveis (prescricao_id NOT NULL): não são lixo (pedido do destino protocolo_prescricao_item)
 PRLANGERAL	OBS_ENFERMAGEM	prescricao_item.observacao_enfermagem	texto			observação para a enfermagem
 PRLANGERAL	OBS_MEDICA_PARA_CHECAGEM_ENF	prescricao_item.observacao_aprazamento	texto_longo			observação médica para aprazamento; acima de 2000 recusa (1406)
 PRLANGERAL	DATA_HORA_SUSP_CORRECAO	prescricao_item.suspenso_em	data_hora			suspensão por correção; a situação suspenso_correcao espera o valor condicional (pedido 4): o item fica ativo numa prescrição vencida
@@ -126,7 +129,11 @@ PRPRESCHEMO	ID_PRLANGERAL	prescricao_item_hemocomponente.prescricao_item_id				i
 PRPRESCHEMO	CODALF_SITABPRO	prescricao_item_hemocomponente.hemocomponente_id			ref:PRHEMOTLAN.CODALF	hemocomponente pela sigla (chave alternativa, como SHBOLSA); sigla sem cadastro: pai_inexistente e recusa (NOT NULL). Na referência 0 de 910 casam (o cadastro tem 1 sigla): o cliente cadastra os hemocomponentes e sincroniza
 PRPRESCHEMO	ATO_SITABPRO		inteiro			não aproveitada: o ato do procedimento não identifica o hemocomponente
 PRPRESCHEMO	QTDE_DOSE	prescricao_item_hemocomponente.quantidade	decimal			quantidade; zero ou negativa recusa (CHECK)
-PRPRESCHEMO	ID_TBUNICON_UNI_PRESC	prescricao_item_hemocomponente.unidade_prescricao_id			ref:TBUNIDADEMEDIDA.SIGLA_API	unidade de prescrição pela sigla (como PRITEMNAOPAD e PRKITMED); na referência a sigla casa melhor que o símbolo (9 x 0 de 910); sem par: pai_inexistente e recusa (NOT NULL); fonte da unidade pedida (saida/L6-12.json)
+PRPRESCHEMO	ID_TBUNICON_UNI_PRESC	unidade_prescricao.codigo	codigo_char		unidade_prescricao;antes;adotar:codigo	recusas fase 3 (A2, G7/G8): unidade de prescrição pelo código da unidade da origem (TBUNICON), padrão da L6-11 r3 (PRKITMED): criada antes e adotada pelo código; a sigla de integração não casava (material 1.088.148 de 1.240.202 e medicamento 725.763 de 740.789 sem par, contagem na origem)
+PRPRESCHEMO	ID_TBUNICON_UNI_PRESC	unidade_prescricao.sigla	codigo_char		unidade_prescricao	recusas fase 3 (A2): a origem usa o próprio código como sigla (como a L6-11 r3)
+PRPRESCHEMO	ID_TBUNICON_UNI_PRESC	unidade_prescricao.descricao	texto_nome		unidade_prescricao;ref:TBUNICON>NOME	recusas fase 3 (A2): descrição = nome da unidade na origem; sem nome: recusa (NOT NULL)
+PRPRESCHEMO	ID_TBUNICON_UNI_PRESC	unidade_prescricao.unidade_medida_id	chave_origem		unidade_prescricao;ref:TBUNICON	recusas fase 3 (A2): unidade de medida de estoque equivalente (TBUNICON grava unidade_medida, L7-07); recusada: pai_pendente
+PRPRESCHEMO	@id:unidade_prescricao	prescricao_item_hemocomponente.unidade_prescricao_id				recusas fase 3 (A2): unidade de prescrição gravada ou adotada nesta linha (substitui a chave pela sigla de integração)
 PRPRESCHEMO	VELOCIDADE_INFUSAO	prescricao_item_hemocomponente.velocidade_infusao	decimal			velocidade de infusão
 PRPRESCHEMO	ID_PRUNIDINFUSAO	prescricao_item_hemocomponente.unidade_infusao_id				unidade de infusão
 PRPRESCHEMO	ID_PRTPINFUSAO	prescricao_item_hemocomponente.tipo_infusao_id				tipo de infusão
@@ -141,7 +148,11 @@ PRPRESCMED	ID_HTCID_NAO_PADRONIZ		chave_origem			não aproveitada: indicação d
 PRPRESCMED	QTDE	prescricao_item_medicamento.quantidade_calculada	decimal			quantidade a dispensar calculada
 PRPRESCMED	ID_PRFORMULA	prescricao_item_medicamento.formula_calculo_dose_id				fórmula de cálculo de dose
 PRPRESCMED	QTDE_DOSE	prescricao_item_medicamento.dose	decimal			dose; zero ou negativa recusa (CHECK)
-PRPRESCMED	ID_TBUNICON_UNI_PRESC	prescricao_item_medicamento.unidade_prescricao_id			ref:TBUNIDADEMEDIDA.SIGLA_API	unidade pela sigla (na referência ~2% casam pela sigla e 0% pelo símbolo); sem par: pai_inexistente e recusa (NOT NULL); fonte da unidade pedida (saida/L6-12.json)
+PRPRESCMED	ID_TBUNICON_UNI_PRESC	unidade_prescricao.codigo	codigo_char		unidade_prescricao;antes;adotar:codigo	recusas fase 3 (A2, G7/G8): unidade de prescrição pelo código da unidade da origem (TBUNICON), padrão da L6-11 r3 (PRKITMED): criada antes e adotada pelo código; a sigla de integração não casava (material 1.088.148 de 1.240.202 e medicamento 725.763 de 740.789 sem par, contagem na origem)
+PRPRESCMED	ID_TBUNICON_UNI_PRESC	unidade_prescricao.sigla	codigo_char		unidade_prescricao	recusas fase 3 (A2): a origem usa o próprio código como sigla (como a L6-11 r3)
+PRPRESCMED	ID_TBUNICON_UNI_PRESC	unidade_prescricao.descricao	texto_nome		unidade_prescricao;ref:TBUNICON>NOME	recusas fase 3 (A2): descrição = nome da unidade na origem; sem nome: recusa (NOT NULL)
+PRPRESCMED	ID_TBUNICON_UNI_PRESC	unidade_prescricao.unidade_medida_id	chave_origem		unidade_prescricao;ref:TBUNICON	recusas fase 3 (A2): unidade de medida de estoque equivalente (TBUNICON grava unidade_medida, L7-07); recusada: pai_pendente
+PRPRESCMED	@id:unidade_prescricao	prescricao_item_medicamento.unidade_prescricao_id				recusas fase 3 (A2): unidade de prescrição gravada ou adotada nesta linha (substitui a chave pela sigla de integração)
 PRPRESCMED	INICIAR_ADM_AGORA	prescricao_item_medicamento.iniciar_agora	booleano_sn			S/N
 PRPRESCMED	NAO_AJUSTAR_ESQUEMA_ENF	prescricao_item_medicamento.nao_ajustar_horario	booleano_sn			S/N
 PRPRESCMED	TEMPO_INFUSAO	prescricao_item_medicamento.tempo_infusao_minutos	minutos_em_timestamp			duração da infusão guardada como hora (TIME) em minutos
@@ -158,7 +169,11 @@ PRITENSGERAL	ID_HTCID_NAO_PADRONIZ		chave_origem			não aproveitada: indicação
 PRITENSGERAL	QTDE		decimal			não aproveitada: total calculado; o destino guarda a quantidade por dose
 PRITENSGERAL	ID_PRFORMULA	prescricao_item_material.formula_calculo_dose_id				fórmula de cálculo de dose
 PRITENSGERAL	QTDE_DOSE	prescricao_item_material.quantidade	decimal			quantidade; zero ou negativa recusa (CHECK; 302 na referência)
-PRITENSGERAL	ID_TBUNICON_UNI_PRESC	prescricao_item_material.unidade_prescricao_id			ref:TBUNIDADEMEDIDA.SIGLA_API	unidade pela sigla (mesmo critério do medicamento); sem par: pai_inexistente e recusa (NOT NULL); fonte da unidade pedida
+PRITENSGERAL	ID_TBUNICON_UNI_PRESC	unidade_prescricao.codigo	codigo_char		unidade_prescricao;antes;adotar:codigo	recusas fase 3 (A2, G7/G8): unidade de prescrição pelo código da unidade da origem (TBUNICON), padrão da L6-11 r3 (PRKITMED): criada antes e adotada pelo código; a sigla de integração não casava (material 1.088.148 de 1.240.202 e medicamento 725.763 de 740.789 sem par, contagem na origem)
+PRITENSGERAL	ID_TBUNICON_UNI_PRESC	unidade_prescricao.sigla	codigo_char		unidade_prescricao	recusas fase 3 (A2): a origem usa o próprio código como sigla (como a L6-11 r3)
+PRITENSGERAL	ID_TBUNICON_UNI_PRESC	unidade_prescricao.descricao	texto_nome		unidade_prescricao;ref:TBUNICON>NOME	recusas fase 3 (A2): descrição = nome da unidade na origem; sem nome: recusa (NOT NULL)
+PRITENSGERAL	ID_TBUNICON_UNI_PRESC	unidade_prescricao.unidade_medida_id	chave_origem		unidade_prescricao;ref:TBUNICON	recusas fase 3 (A2): unidade de medida de estoque equivalente (TBUNICON grava unidade_medida, L7-07); recusada: pai_pendente
+PRITENSGERAL	@id:unidade_prescricao	prescricao_item_material.unidade_prescricao_id				recusas fase 3 (A2): unidade de prescrição gravada ou adotada nesta linha (substitui a chave pela sigla de integração)
 PRITENSGERAL	JUSTIFICATIVA_INC_ITEM_ENF	prescricao_item_material.justificativa_inclusao_enfermagem	texto			justificativa de inclusão pela enfermagem
 PRITENSGERAL	OBS_ENFERMAGEM	prescricao_item_material.observacao_enfermagem	texto			observação para a enfermagem
 PRITENSGERAL	IMPRIMIR_FOLHA_SALA	prescricao_item_material.imprimir_folha_sala	booleano_sn			S/N

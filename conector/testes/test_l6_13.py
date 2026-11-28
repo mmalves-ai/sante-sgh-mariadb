@@ -65,8 +65,14 @@ class L6_13(unittest.TestCase):
         self.assertTrue(self.plano["PRPRESC_AUTOPREENCHIDO"]["opcoes"]["prescricao_item"]["complementa"])
 
     def test_unidade_pela_mesma_chave_das_outras_fatias(self):
-        refs = {c["via"] for c in self.decl if (c.get("destino") or "").endswith(".unidade_prescricao_id")}
-        self.assertEqual(refs, {"ref:TBUNIDADEMEDIDA.SIGLA_API"})
+        # recusas fase 3 (A2, G8): padrão da L6-11 r3: unidade criada antes e adotada pelo código da origem (TBUNICON)
+        dec = [c for c in self.decl if (c.get("destino") or "").endswith(".unidade_prescricao_id")]
+        self.assertTrue(dec)
+        self.assertEqual({c["coluna"] for c in dec}, {"@id:unidade_prescricao"})
+        for t in {c["tabela"] for c in dec}:
+            v = {c["destino"]: c["via"] for c in self.decl if c["tabela"] == t and c.get("destino")}
+            self.assertEqual(v.get("unidade_prescricao.codigo"), "unidade_prescricao;antes;adotar:codigo", t)
+            self.assertEqual(v.get("unidade_prescricao.descricao"), "unidade_prescricao;ref:TBUNICON>NOME", t)
 
     def test_alta_uma_por_atendimento_pelo_estado_vigente(self):
         self.assertEqual(self.plano["HTATENDALTA"]["opcoes"]["alta_medica"]["adotar"], ["atendimento_id"])
