@@ -174,7 +174,11 @@ linhas aparecerem como alteradas (ficam para o Sincronizar), nunca regravadas em
 import datetime
 import decimal
 import hashlib
+import heapq
+import pickle
 import re
+import tempfile
+import zlib
 import os
 import json
 import time
@@ -190,6 +194,70 @@ from .texto import texto_para_cp1252
 
 VERSAO = "mapa-2026-11-21"
 LOTE_COMMIT = 2000
+# Ordenação da tabela lida inteira (sem chave inteira de faixa) com transbordo em disco (importação inteira da
+# ProntoCardio, execução 27, 28/11/2026): a tabela de auditoria sem chave (17 milhões de linhas) era ordenada por
+# `sorted` com todas as linhas e resumos na memória e levou o container ao teto (24 GB) e a VM à troca. Passado o
+# limite (CONECTOR_ORDENAR_MEMORIA, em linhas), cada bloco é ordenado e gravado comprimido num arquivo temporário
+# anônimo (CONECTOR_TRABALHO_DIR; apagado ao fechar), e os blocos são fundidos (heapq.merge): a mesma ordem total do
+# `sorted`, logo as mesmas chaves e a mesma numeração por pai da execução anterior.
+ORDENAR_MEMORIA = 300000
+_DESPEJO_LOTE = 5000
+
+
+def _ordenar_memoria():
+    try:
+        return max(1, int(os.environ.get("CONECTOR_ORDENAR_MEMORIA") or ORDENAR_MEMORIA))
+    except ValueError:
+        return ORDENAR_MEMORIA
+
+
+def _despejar(f, itens):
+    """Grava um bloco ordenado no fim do arquivo de trabalho, em lotes comprimidos; devolve a faixa [início, fim)."""
+    f.seek(0, 2)
+    ini = f.tell()
+    for i in range(0, len(itens), _DESPEJO_LOTE):
+        b = zlib.compress(pickle.dumps(itens[i:i + _DESPEJO_LOTE], protocol=pickle.HIGHEST_PROTOCOL), 1)
+        f.write(len(b).to_bytes(8, "big"))
+        f.write(b)
+    return ini, f.tell()
+
+
+def _ler_despejo(f, ini, fim):
+    """Um bloco do arquivo, lote a lote (posição própria: os blocos são lidos intercalados na fusão)."""
+    pos = ini
+    while pos < fim:
+        f.seek(pos)
+        n = int.from_bytes(f.read(8), "big")
+        lote = pickle.loads(zlib.decompress(f.read(n)))
+        pos += 8 + n
+        yield from lote
+
+
+def ordenar(itens, key=None):
+    """`sorted(itens, key=key)` em fluxo: até o limite, na memória (igual ao `sorted`); passado o limite, blocos
+    ordenados num único arquivo temporário anônimo e fundidos na mesma ordem (estável: empate segue a ordem de
+    entrada, e os blocos entram na fusão na ordem em que foram lidos)."""
+    lim, bloco, f, faixas = _ordenar_memoria(), [], None, []
+    try:
+        for x in itens:
+            bloco.append(x)
+            if len(bloco) >= lim:
+                bloco.sort(key=key)
+                if f is None:
+                    f = tempfile.TemporaryFile(dir=os.environ.get("CONECTOR_TRABALHO_DIR") or None)
+                faixas.append(_despejar(f, bloco))
+                bloco = []
+        bloco.sort(key=key)
+        if f is None:
+            yield from bloco
+            return
+        if bloco:
+            faixas.append(_despejar(f, bloco))
+        bloco = None
+        yield from heapq.merge(*(_ler_despejo(f, i, j) for i, j in faixas), key=key)
+    finally:
+        if f is not None:
+            f.close()
 
 
 def salto_ligado(ambiente=None):
@@ -911,14 +979,16 @@ class CargaMapa(carga.Carga):
         nomes, it = self.lt.ler_tudo(t, colunas=p["lidas"])
         if ch:  # ordem fixa pela chave: decisões de duplicidade estáveis
             ix = [nomes.index(c) for c in ch]
-            for x in sorted(it, key=lambda x: tuple(self._chave(x[i]) for i in ix)):
+            for x in ordenar(it, key=lambda x: tuple(self._chave(x[i]) for i in ix)):
                 yield dict(zip(nomes, x)), None
             return
-        # sem chave: a chave é o hash da linha mais a ocorrência (multiconjunto de hashes)
-        vistos = {}
-        for h, x in sorted(((hash_linha(list(x)), x) for x in it), key=lambda y: y[0]):
-            vistos[h] = vistos.get(h, 0) + 1
-            yield dict(zip(nomes, x)), "h:%s#%d" % (h, vistos[h])
+        # sem chave: a chave é o hash da linha mais a ocorrência (multiconjunto de hashes). Na ordem do hash, as
+        # ocorrências do mesmo hash vêm juntas: basta contar a sequência corrente (não um dicionário por linha)
+        ant, n = None, 0
+        for h, x in ordenar(((hash_linha(list(x)), x) for x in it), key=lambda y: y[0]):
+            n = n + 1 if h == ant else 1
+            ant = h
+            yield dict(zip(nomes, x)), "h:%s#%d" % (h, n)
 
     def _faixas_divisao(self, p):
         """Faixas de chave da tabela inteira (ordem da chave), para dividir entre gravadores (paralelo.py)."""
