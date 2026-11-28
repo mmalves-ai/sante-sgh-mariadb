@@ -385,6 +385,35 @@ describe.skipIf(SEM_BANCO)('favorecidos e prestadores terceiros do repasse (Mari
     );
   });
 
+  it('conta do prestador terceiro migrado sem CPF nem CNPJ: recusa com prestador-sem-documento, sem gravar', async () => {
+    const p = await porta.incluirPrestador(c(), {
+      codigo: `${P}MIG`,
+      nome: 'CLINICA SINTETICA MIGRADA',
+      tipoPessoa: 'juridica',
+      cnpj: '37110492000269',
+    });
+    // O cadastro migrado sem documento válido é simulado pela gravação direta (o CHECK do documento fica de fora só
+    // nesta instrução: a massa reproduz a linha que o conector traria).
+    await nucleo.escrever({ cliente: CLIENTE, correlacao: 't-f3711' }, (e) =>
+      e.executar(
+        "SET STATEMENT check_constraint_checks = 0 FOR UPDATE prestador_terceiro SET origem = 'migracao', cnpj = NULL, cpf = NULL WHERE id = ?",
+        [p.id],
+      ),
+    );
+    expect(
+      await recusa(
+        porta.incluirContaPrestador(c(), p.id, { tipoChavePix: 'email', chavePix: 'mig@exemplo.com' }),
+      ),
+    ).toBe('prestador-sem-documento');
+    expect(
+      Number(
+        (await um('SELECT COUNT(*) AS n FROM conta_bancaria_credor WHERE prestador_terceiro_id = ?', [
+          p.id,
+        ]))!['n'],
+      ),
+    ).toBe(0);
+  });
+
   it('enquadramento do fornecedor: o novo termina o anterior no dia de antes; mesmo início, recusa; nada apagado', async () => {
     const a = await porta.incluirEnquadramento(c(), ids.fornecedor, {
       regime: 'lucro_presumido',

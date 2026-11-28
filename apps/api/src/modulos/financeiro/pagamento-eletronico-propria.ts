@@ -611,6 +611,16 @@ export async function montarRemessaPix(
       `A remessa por Pix paga fornecedores e profissionais: o(s) título(s) ${semCredor.map((x) => numero(x['id'])).join(', ')} são de outro tipo de credor.`,
     );
   const chaves = await chavesDosCredores(l, est, linhas);
+  const semDocumento = linhas.flatMap((x) => {
+    const escolhida = escolherChavePix(chaves.candidatas(x));
+    return escolhida && chaves.titular.get(escolhida.conta) == null ? [escolhida.conta] : [];
+  });
+  if (semDocumento.length > 0)
+    throw recusa(
+      'conta-credor-sem-documento',
+      `A conta bancária do credor ${[...new Set(semDocumento)].join(', ')} não tem o documento do titular (conta migrada): corrija o CPF ou CNPJ do titular no cadastro bancário do credor antes da remessa.`,
+      { campos: ['parcelas'] },
+    );
   const titulos: TituloRemessaPix[] = linhas.map((x) => {
     const escolhida = escolherChavePix(chaves.candidatas(x));
     return {
@@ -675,7 +685,14 @@ async function chavesDosCredores(l: Leitor, est: number, linhas: readonly Record
   );
   const igual = (a: unknown, b: unknown) => a !== null && b !== null && numero(a) === numero(b);
   return {
-    titular: new Map(contas.map((c) => [numero(c['id']), texto(c['titular_documento'])])),
+    // Conta migrada com documento do titular inválido (nulo só no migrado) fica na escolha: se for a escolhida, a
+    // remessa é recusada com conta-credor-sem-documento, apontando a conta a corrigir (nunca some em silêncio).
+    titular: new Map(
+      contas.map((c) => [
+        numero(c['id']),
+        c['titular_documento'] == null ? null : texto(c['titular_documento']),
+      ]),
+    ),
     candidatas: (x: Record<string, unknown>): ChaveCandidata[] =>
       contas.flatMap((c) => {
         const doCredor =

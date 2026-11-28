@@ -474,6 +474,42 @@ describe.skipIf(SEM_BANCO)('porta própria da conta do paciente (MariaDB, client
     expect(await porta.hoje(c)).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
+  it('conta migrada sem paciente nem atendimento (nula só no migrado): aparece na lista e no detalhe com o rótulo', async () => {
+    const migrada = await nucleo.escrever({ cliente: CLIENTE, correlacao: 'preparo-teste-02-08' }, (e) =>
+      e.inserir(
+        `INSERT INTO conta_hospitalar (estabelecimento_id, numero, atendimento_id, paciente_id, fonte_pagadora_id,
+           tipo_conta_id, tabela_preco_id, natureza, competencia, inicio_em, origem, criado_em)
+         VALUES (?, ?, NULL, NULL, ?, ?, ?, 'internacao', ?, ?, 'migracao', ?)`,
+        [ids.est, `${P}-CM`, ids.fonte, ids.tipoConta, ids.tabela, competencia, new Date(), new Date()],
+      ),
+    );
+    try {
+      const l = await porta.contas(
+        c,
+        {
+          situacao: null,
+          convenios: null,
+          ano: null,
+          mes: null,
+          tipoConta: 'I',
+          termo: '',
+          sus: false,
+          altaAte: null,
+          pagina: 0,
+          porPagina: 50,
+        },
+        hoje,
+      );
+      expect(l.contas.find((x) => x.id === migrada)?.paciente).toBe('(conta migrada sem paciente)');
+      expect(await porta.conta(c, migrada, hoje)).toMatchObject({
+        id: migrada,
+        paciente: '(conta migrada sem paciente)',
+      });
+    } finally {
+      await escrever('DELETE FROM conta_hospitalar WHERE id = ?', [migrada]);
+    }
+  });
+
   it('lançar item: preço da tabela, total da conta recalculado, versão, trilha e outbox; sem preço e manual fora da faixa recusados', async () => {
     const antes = Number((await contaLida())?.['versao']);
     const base = {

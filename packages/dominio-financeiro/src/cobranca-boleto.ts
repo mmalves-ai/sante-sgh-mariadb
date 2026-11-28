@@ -205,6 +205,8 @@ export interface ParcelaParaBoleto {
   readonly boletoAtivo: boolean;
   readonly pagadorDocumento: string;
   readonly pagadorNome: string;
+  /** Tipo do devedor do título; 'nao_identificado' só no título migrado cujo devedor a origem não identifica. */
+  readonly tipoDevedor?: string;
 }
 
 const DOCUMENTO = /^(\d{11}|\d{14})$/;
@@ -218,6 +220,13 @@ export function conferirEmissao(p: ParcelaParaBoleto, dataEmissao: string): Recu
     return {
       codigo: 'parcela-nao-aberta',
       mensagem: `A parcela ${p.parcela} não está em aberto.`,
+      campos: ['parcelas'],
+    };
+  // Título migrado sem devedor identificado: não há pagador para o boleto até o título ganhar devedor.
+  if (p.tipoDevedor === 'nao_identificado')
+    return {
+      codigo: 'devedor-nao-identificado',
+      mensagem: `O título da parcela ${p.parcela} veio da migração sem devedor identificado: informe o devedor antes do boleto.`,
       campos: ['parcelas'],
     };
   if (!(p.saldo > 0))

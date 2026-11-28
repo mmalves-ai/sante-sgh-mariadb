@@ -221,7 +221,7 @@ const emitirBoletos = definirOperacao<z.infer<typeof esquemaEmitirBoletos>, Resu
     const banco = bancoDa(c);
     const parcelas = await tx.consultarParaAtualizar(
       `SELECT p.id, p.versao, p.situacao, p.saldo, p.vencimento, p.sequencia, p.nosso_numero, p.carteira_cobranca_id,
-              t.numero, t.situacao AS titulo_situacao, pac.pessoa_fisica_id, t.cliente_financeiro_id,
+              t.numero, t.situacao AS titulo_situacao, t.tipo_devedor, pac.pessoa_fisica_id, t.cliente_financeiro_id,
               fp.pessoa_juridica_id, COALESCE(pf.nome, cf.nome, pj.razao_social, fp.nome) AS pagador_nome,
               COALESCE(pf.cpf, cf.cpf, cf.cnpj, pj.cnpj) AS pagador_documento,
               (SELECT COUNT(*) FROM boleto b WHERE b.carteira_cobranca_id = p.carteira_cobranca_id
@@ -268,6 +268,7 @@ const emitirBoletos = definirOperacao<z.infer<typeof esquemaEmitirBoletos>, Resu
           boletoAtivo: numero(p['boletos_ativos']) > 0,
           pagadorDocumento: documento,
           pagadorNome: nome,
+          tipoDevedor: texto(p['tipo_devedor']),
         },
         hoje,
       );

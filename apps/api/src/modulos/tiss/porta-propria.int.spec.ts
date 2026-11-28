@@ -432,6 +432,55 @@ describe.skipIf(SEM_BANCO)('porta própria do pós-fechamento (MariaDB, cliente 
     ).toEqual([]);
   });
 
+  it('conta migrada sem paciente nem atendimento (nula só no migrado): fora das contas prontas, presente no acompanhamento com o rótulo e recusada no lote com conta-sem-paciente', async () => {
+    const agora = new Date().toISOString().slice(0, 19).replace('T', ' ');
+    const migrada = await nucleo.escrever({ cliente: CLIENTE, correlacao: 'preparo-teste-03-16' }, (e) =>
+      e.inserir(
+        `INSERT INTO conta_hospitalar (estabelecimento_id, numero, atendimento_id, paciente_id, fonte_pagadora_id,
+           tipo_conta_id, natureza, competencia, inicio_em, fim_em, situacao, valor_itens, valor_total, fechada_em,
+           fechada_por_usuario_id, origem, criado_em)
+         VALUES (?, ?, NULL, NULL, ?, ?, 'internacao', ?, ?, ?, 'fechada', 0, 0, ?, ?, 'migracao', ?)`,
+        [ids.est, `${P}-CM`, ids.fonte, ids.tipoConta, competencia, agora, agora, agora, ids.usuario, agora],
+      ),
+    );
+    try {
+      const prontas = await porta.contasProntas(c, {
+        convenio: ids.fonte,
+        tipoGuia: 3,
+        ano: null,
+        mes: null,
+        convenios: null,
+      });
+      expect(prontas.map((x) => x.conta)).not.toContain(migrada);
+      const guias = await porta.guias(c, { convenio: ids.fonte, ano: null, mes: null, convenios: null });
+      expect(guias.find((g) => g.conta === migrada)?.beneficiario).toBe('(conta migrada sem paciente)');
+      const e = await erroDe(
+        porta.executar(
+          c,
+          'faturamento.gerarLote',
+          {
+            convenio: ids.fonte,
+            tipoGuia: 3,
+            contas: [{ id: migrada, versao: await versaoDaConta(migrada) }],
+          },
+          op(),
+        ),
+      );
+      expect(codigo(e)).toBe('conta-sem-paciente');
+      expect(
+        Number(
+          (
+            await lerUma('SELECT COUNT(*) AS q FROM lote_tiss_conta WHERE conta_hospitalar_id = ?', [migrada])
+          )?.['q'],
+        ),
+      ).toBe(0);
+    } finally {
+      await nucleo.escrever({ cliente: CLIENTE, correlacao: 'limpeza-teste-03-16' }, (e) =>
+        e.executar('DELETE FROM conta_hospitalar WHERE id = ?', [migrada]),
+      );
+    }
+  }, 60_000);
+
   it('gerar o lote: cadastro incompleto (CNES, executante, saída) e guia divergente recusam sem gravar nada', async () => {
     const versao = await versaoDaConta(ids.conta);
     const entrada = { convenio: ids.fonte, tipoGuia: 3, contas: [{ id: ids.conta, versao }] };

@@ -116,7 +116,7 @@ class Plano(unittest.TestCase):
         cs = self.cols("PSBENEFI", "beneficiario_plano")
         decl = {c["destino"]: (c["coluna"], c.get("via") or "") for c in self.mapa["colunas_decl"]
                 if c["tabela"] == "PSBENEFI" and c.get("destino")}
-        self.assertEqual(decl["beneficiario_plano.contrato_plano_id"], ("EMP", "ref:PSEMPBEN"))
+        self.assertEqual(decl["beneficiario_plano.contrato_plano_id"], ("EMP", "ref:PSEMPBEN;pai_inexistente_lixo;lixo_se:PLANO=,0;lixo_se:ADESAO=~sentinela"))  # R3a (correção: a prova por linha)
         self.assertEqual(decl["beneficiario_plano.plano_comercializado_id"], ("PLANO", "ref:PSPLANOS"))
         self.assertEqual(decl["beneficiario_plano.pessoa_fisica_id"], ("@id:pessoa_fisica", ""))
         # obrigatórias do destino todas com fonte; situação presumida, nunca afirmada

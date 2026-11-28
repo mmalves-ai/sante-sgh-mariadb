@@ -73,7 +73,7 @@ class Plano(unittest.TestCase):
         self.assertEqual(cs["estabelecimento_id"]["coluna"], "@estabelecimento")
         self.assertEqual(cs["tipo_uti_dominio_sus_id"]["coluna"], "ID_FHLEITOUTITP")
         self.assertEqual(cs["tipo_uti_dominio_sus_id"]["referencia"], "FHLEITOUTITP")
-        self.assertEqual((cs["quantidade_leitos"]["coluna"], cs["quantidade_leitos"]["regra"]), ("QTDE_LEITO", "inteiro"))
+        self.assertEqual((cs["quantidade_leitos"]["coluna"], cs["quantidade_leitos"]["regra"]), ("QTDE_LEITO", "inteiro_zero_nulo"))  # R3a: 0 fecha por linha
         self.assertEqual(cs["vigencia_inicio"]["coluna"], "@vigencia_carga")
         # a unidade da origem é a assistencial; a de internação não tem alimentadora: nula (habilitação do estabelecimento)
         self.assertNotIn("unidade_internacao_id", cs)

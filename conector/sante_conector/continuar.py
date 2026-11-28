@@ -53,6 +53,9 @@ Regra das tabelas concluídas da execução interrompida Y (tabela de controle `
    resumo da imagem dela (sha256 do arquivo) como o da mesma base. Prova que difere (ODS, página, data de criação)
    recusa a herança; sem prova, vale a declaração, que fica no evento do cliente. Sem declaração: como sempre.
 """
+import os
+import sys
+
 from .carga import AGORA, ORDEM
 
 
@@ -350,18 +353,71 @@ def _vigencia(c, ctl, origem):
     return cond, vig
 
 
-def _agregar_tabela(c, ctl, cond, vig, t, excluir_regras=()):
-    """Contagem agregada (tabela, regra, gravidade, detalhe, n) das pendências vigentes de UMA tabela pulada: uma
-    consulta por tabela (pelo ix_pendencia_mesma, que começa pela tabela), com batimento e pausa entre elas."""
-    from . import carga, controle
-    cv = controle.condicao_vigente(ctl, {t: vig[t]}, "p", excluir_regras)
-    # decisão 65: o aviso agregável (agregada ou antigo por linha) conta por agregadas_da_cadeia, de toda a cadeia
+# recusas-fase3 (R3b): teto, em segundos, da contagem exata (cadeia sem a execução que carregou a tabela); passado o
+# teto, a contagem cai na aproximada (chaves distintas abertas da cadeia). 0 desliga o teto.
+TETO_HERDADAS_S = int(os.environ.get("CONECTOR_HERDADAS_TETO_S", "600"))
+ERRO_TETO = 1969  # MariaDB: max_statement_time excedido
+
+
+def _filtro_herdadas(ctl, excluir_regras):
+    """Filtro comum das contagens herdadas: aberta por linha (sem a agregada nem o aviso agregável, que contam por
+    agregadas_da_cadeia) e sem as regras que a execução refaz."""
+    from . import carga
     agreg = ",".join("'%s'" % r for r in sorted(carga.AGREGADAS))
-    c.execute("SELECT p.tabela_origem, p.regra, p.gravidade, p.detalhe, COUNT(*) FROM %s.pendencia p WHERE %s"
-              " AND p.tabela_origem=%%s AND p.amostra IS NULL AND NOT (p.gravidade='baixa' AND p.regra IN (%s))"
-              " AND %s GROUP BY p.tabela_origem, p.regra, p.gravidade, p.detalhe"
-              % (controle._b(ctl), cond, agreg, cv), (t,))
+    regras = [r for r in excluir_regras if r.isidentifier()]
+    f = " AND p.amostra IS NULL AND NOT (p.gravidade='baixa' AND p.regra IN (%s))" % agreg
+    if regras:
+        f += " AND p.regra NOT IN (%s)" % ",".join("'%s'" % r for r in regras)
+    return f
+
+
+def _agregar_tabela(c, ctl, cond, vig, t, excluir_regras=(), aproximadas=None):
+    """Contagem agregada (tabela, regra, gravidade, detalhe, n) das pendências vigentes de UMA tabela pulada: uma
+    consulta por tabela, com batimento e pausa entre elas.
+
+    recusas-fase3 (R3b, importações 29 e 30): a condição exata da cadeia (NOT EXISTS e situação da ocorrência mais
+    recente, por subconsulta correlacionada) levou mais de 43 min sobre 5 execuções, com 322 M linhas examinadas.
+    - Tabela com a execução que a CARREGOU (vigentes de uma execução só, o caso de toda execução com a marca): a
+      vigente é a pendência aberta dessa execução (a repetição noutra execução da cadeia é a mesma pendência, contada
+      uma vez); conta-se direto, agrupado por regra, gravidade e detalhe, sem subconsulta.
+    - Sem a marca (vigentes da cadeia inteira): a condição exata de sempre, com teto (TETO_HERDADAS_S); passado o teto,
+      as chaves distintas abertas da cadeia por regra, gravidade e detalhe (aproximação só do resumo da execução).
+      A aproximada nunca passa por exata: linha no log da execução com a tabela e a palavra "aproximada", e a tabela
+      entra em `aproximadas` (o chamador a leva a `cm.herdadas_aproximadas` e ao resumo da execução)."""
+    from . import controle
+    b, filtro = controle._b(ctl), _filtro_herdadas(ctl, excluir_regras)
+    ids = sorted({int(x) for x in vig.get(t) or ()})
+    if len(ids) == 1:
+        c.execute("SELECT p.tabela_origem, p.regra, p.gravidade, p.detalhe, COUNT(*) FROM %s.pendencia p"
+                  " WHERE p.tabela_origem=%%s AND p.execucao_id=%d AND p.situacao='aberta'%s"
+                  " GROUP BY p.tabela_origem, p.regra, p.gravidade, p.detalhe" % (b, ids[0], filtro), (t,))
+        return [tuple(x[:4]) + (int(x[4]),) for x in c.fetchall()]
+    cv = controle.condicao_vigente(ctl, {t: vig[t]}, "p", excluir_regras)
+    teto = "SET STATEMENT max_statement_time=%d FOR " % TETO_HERDADAS_S if TETO_HERDADAS_S > 0 else ""
+    try:
+        c.execute(teto + "SELECT p.tabela_origem, p.regra, p.gravidade, p.detalhe, COUNT(*) FROM %s.pendencia p"
+                  " WHERE %s AND p.tabela_origem=%%s%s AND %s GROUP BY p.tabela_origem, p.regra, p.gravidade, p.detalhe"
+                  % (b, cond, filtro, cv), (t,))
+    except Exception as e:  # noqa: BLE001 - só o teto cai na aproximada; o resto sobe
+        if not (getattr(e, "args", None) and e.args[0] == ERRO_TETO) or not ids:
+            raise
+        print("pendências herdadas de %s: contagem aproximada (passou do teto de %d s)" % (t, TETO_HERDADAS_S),
+              file=sys.stderr, flush=True)
+        if aproximadas is not None:
+            aproximadas.append(t)
+        c.execute("SELECT p.tabela_origem, p.regra, p.gravidade, p.detalhe, COUNT(DISTINCT p.chave_original)"
+                  " FROM %s.pendencia p WHERE p.tabela_origem=%%s AND p.execucao_id IN (%s) AND p.situacao='aberta'%s"
+                  " GROUP BY p.tabela_origem, p.regra, p.gravidade, p.detalhe"
+                  % (b, ",".join(str(x) for x in ids), filtro), (t,))
     return [tuple(x[:4]) + (int(x[4]),) for x in c.fetchall()]
+
+
+def _aproximadas(cm):
+    """Lista das tabelas com a contagem herdada aproximada (passou do teto), no `cm`, para o resumo da execução."""
+    a = cm.__dict__.get("herdadas_aproximadas")
+    if a is None:
+        a = cm.__dict__["herdadas_aproximadas"] = []
+    return a
 
 
 def _ids_anteriores(c, cm):
@@ -441,7 +497,7 @@ def repetir_pendencias(cm, origem, progresso=None, excluir_regras=(), entre_tabe
     with cm._c() as c:
         cond, vig = _vigencia(c, cm.ctl, origem)
         for t in tabelas:
-            agg.extend(_agregar_tabela(c, cm.ctl, cond, vig, t, excluir_regras))
+            agg.extend(_agregar_tabela(c, cm.ctl, cond, vig, t, excluir_regras, _aproximadas(cm)))
             if progresso:
                 progresso(sum(x[4] for x in agg))
             if entre_tabelas:
@@ -475,6 +531,7 @@ class PendenciasHerdadas:
         self.conectar = conectar or (lambda: _conexao_irma(cm.cr))
         self.agg, self.feitas, self.erro, self.cancelada = [], 0, None, False
         self._linha = self._cn = self._id = None
+        self.aproximadas = []  # tabelas cuja contagem passou do teto (aproximada): vão ao resumo no esperar
 
     def iniciar(self):
         import threading
@@ -498,7 +555,7 @@ class PendenciasHerdadas:
                 for t in sorted(self.origem):
                     if self.cancelada:
                         return
-                    self.agg.extend(_agregar_tabela(c, self.cm.ctl, cond, vig, t, self.excluir))
+                    self.agg.extend(_agregar_tabela(c, self.cm.ctl, cond, vig, t, self.excluir, self.aproximadas))
                     self.feitas += 1
                 self.agg.extend(agregadas_da_cadeia(self.cm, self.tabelas, cur=c, parar=lambda: self.cancelada))
                 if self.cancelada:
@@ -536,6 +593,7 @@ class PendenciasHerdadas:
             self.cm.pend_repetidas.extend(ag)
             return n + sum(x[4] for x in ag)
         self.cm.pend_repetidas.extend(self.agg)
+        _aproximadas(self.cm).extend(self.aproximadas)
         return sum(x[4] for x in self.agg)
 
     def cancelar(self):

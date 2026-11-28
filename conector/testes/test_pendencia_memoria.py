@@ -125,10 +125,12 @@ class JanelaDasReemitidas(unittest.TestCase):
             def __exit__(self, *a):
                 return False
 
-            def execute(self, *a):
-                pass
+            def execute(self, sql, *a):
+                self.marca = "conector_tabela_concluida" in sql
 
             def fetchall(self):
+                if self.marca:  # sem marca de tabela concluída: a cadeia inteira
+                    return [(None,)]
                 return [(str(i), "adotado_existente", "baixa") for i in range(1000)] + [("7", "pai_pendente", "media")]
 
         cg._c = lambda: _CurAvisos()

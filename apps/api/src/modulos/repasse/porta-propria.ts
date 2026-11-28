@@ -1169,7 +1169,7 @@ export class PortaRepassePropria implements PortaRepasse {
            JOIN conta_hospitalar ch ON ch.id = p.conta_hospitalar_id
            JOIN conta_hospitalar_item chi ON chi.id = p.conta_hospitalar_item_id
            JOIN item_faturavel ifa ON ifa.id = chi.item_faturavel_id
-           JOIN atendimento at ON at.id = ch.atendimento_id
+           LEFT JOIN atendimento at ON at.id = ch.atendimento_id
            LEFT JOIN profissional pr ON pr.id = p.profissional_id
           WHERE p.estabelecimento_id = ? AND p.excluido_em IS NULL AND p.situacao NOT IN ('cancelado', 'estornado')
             AND ch.competencia = ? AND p.id > ?
@@ -1331,8 +1331,8 @@ export class PortaRepassePropria implements PortaRepasse {
            JOIN conta_hospitalar ch ON ch.id = p.conta_hospitalar_id
            JOIN conta_hospitalar_item chi ON chi.id = p.conta_hospitalar_item_id
            JOIN item_faturavel ifa ON ifa.id = chi.item_faturavel_id
-           JOIN atendimento at ON at.id = ch.atendimento_id
-           JOIN paciente pa ON pa.id = ch.paciente_id
+           LEFT JOIN atendimento at ON at.id = ch.atendimento_id
+           LEFT JOIN paciente pa ON pa.id = ch.paciente_id
            LEFT JOIN profissional pr ON pr.id = x.profissional_id
            LEFT JOIN pessoa_fisica pfp ON pfp.id = pr.pessoa_fisica_id
           WHERE x.apuracao_repasse_id = ? AND x.excluido_em IS NULL AND x.pendencia IS NOT NULL${filtro}

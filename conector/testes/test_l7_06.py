@@ -24,6 +24,8 @@ DESTINOS = {
 TRILHA = "trilha_auditoria"
 SECUNDARIOS = {"TBFORNEC": ["conta_bancaria_credor", TRILHA], "GEREFER": [TRILHA], "GESALDOS": [TRILHA],
                "GESALCON": [TRILHA],
+               # recusas fase 3 (R3a): o usuário sem nenhum local vai à trilha (senao_destino)
+               "GEUSERS": [TRILHA],
                # recusas fase 2 (A08): o local pelo código, adotado do cadastro ou criado inativo de migração
                "GELOCUSU": ["local_estoque"]}
 # âncora no insumo sem coluna alterada (`complementa`): insumo nunca visto recusa a linha com pai_inexistente
@@ -109,7 +111,7 @@ class Plano(unittest.TestCase):
         # cria par: aplica as permissões a todas as linhas do usuário (aplicar_em:usuario_id), sem o ARM1
         self.assertEqual([c["via"] for c in self.decl if c["tabela"] == "GEUSERS"
                           and c["destino"] == "local_estoque_usuario.usuario_id"],
-                         ["ref:TBUSERS;aplicar_em:usuario_id;aplicar_se:LOC_ARM=0;aplicar_fonte:GELOCUSU.USUARIO"])
+                         ["ref:TBUSERS;aplicar_em:usuario_id;aplicar_se:LOC_ARM=0;aplicar_fonte:GELOCUSU.USUARIO;senao_destino:trilha_auditoria"])
         for t, cols in (("GELOCUSU", ["@id:local_estoque"]), ("GEUSERS", ["LOC_ARM"])):
             self.assertEqual(todas(t, "local_estoque_id"), cols, t)
             self.assertIn("adotar:local_estoque_id,usuario_id", self.via(t, "local_estoque_id"))

@@ -217,8 +217,8 @@ async function contextoDaConta(l: Consulta, est: number, conta: number): Promise
     `SELECT c.id, c.atendimento_id, c.paciente_id, c.fonte_pagadora_id, c.plano_fonte_pagadora_id, c.natureza,
             c.senha_autorizacao, c.guia_fonte_pagadora_id, pf.data_nascimento, cp.empresa_pessoa_juridica_id
        FROM conta_hospitalar c
-       JOIN paciente p ON p.id = c.paciente_id
-       JOIN pessoa_fisica pf ON pf.id = p.pessoa_fisica_id
+       LEFT JOIN paciente p ON p.id = c.paciente_id
+       LEFT JOIN pessoa_fisica pf ON pf.id = p.pessoa_fisica_id
        LEFT JOIN cobertura_paciente cp ON cp.id = c.cobertura_paciente_id
       WHERE c.id = ? AND c.estabelecimento_id = ?`,
     [conta, est],

@@ -1200,4 +1200,128 @@ describe.skipIf(SEM_BANCO)('documentos-propria-operacoes contra o MariaDB (clien
       'sumario-finalizado',
     );
   });
+
+  it('rascunho de alergia (recusas da carga, fase 3): retirar, retirada sem alergia, confirmar, duplicada e outro autor', async () => {
+    const agora = new Date();
+    const rr = await nucleo.escrever({ cliente: CLIENTE, correlacao: `${P}-rr` }, (e) =>
+      garantir(
+        e,
+        'SELECT id FROM alergeno WHERE codigo = ?',
+        [`${P}rr`],
+        "INSERT INTO alergeno (codigo, descricao, natureza, criado_em) VALUES (?, 'Agente sintético do rascunho', 'medicamento', ?)",
+        [`${P}rr`, agora],
+      ),
+    );
+    let n = 0;
+    // O rascunho sintético nasce como alergia livre e vira rascunho do alérgeno, como o migrado (só a massa do lote).
+    const rascunho = async (retirada: boolean, autor?: number) => {
+      n += 1;
+      const r = await ops()['pep.registrarAlergia']!(
+        C(),
+        { ...baseAlergia(), descricaoLivre: `Rascunho sintético ${P} ${n}`, versao: await versao() },
+        ctx(`rr${n}`),
+      );
+      const id = Number(r['alergia']);
+      await nucleo.escrever({ cliente: CLIENTE, correlacao: `${P}-rr${n}` }, (e) =>
+        e.executar(
+          `UPDATE alergia_paciente SET alergeno_id = ?, descricao_livre = NULL, situacao_registro = 'rascunho',
+                  retirada_proposta = ?, registrado_profissional_id = COALESCE(?, registrado_profissional_id)
+            WHERE id = ?`,
+          [rr, retirada, autor ?? null, id],
+        ),
+      );
+      return id;
+    };
+    const finalizar = async (id: number, v?: string) =>
+      ops()['pep.finalizarRascunhoAlergia']!(
+        C(),
+        { paciente: ids.paciente, rascunho: id, versao: v ?? (await versao()) },
+        ctx(`fr${id}`),
+      );
+    const ativasDoAgente = async () =>
+      Number(
+        (
+          await uma(
+            `SELECT COUNT(*) AS n FROM alergia_paciente WHERE paciente_id = ? AND alergeno_id = ? AND ativa = TRUE
+                AND situacao_registro = 'confirmado' AND excluido_em IS NULL`,
+            [ids.paciente, rr],
+          )
+        )?.['n'],
+      );
+
+    // A confirmada do alérgeno que o rascunho migrado propõe retirar.
+    const confirmada = Number(
+      (
+        await ops()['pep.registrarAlergia']!(
+          C(),
+          { ...baseAlergia(), agente: rr, versao: await versao() },
+          ctx('rr-conf'),
+        )
+      )['alergia'],
+    );
+    expect(await ativasDoAgente()).toBe(1);
+
+    // Retirar: inativa a confirmada (nova versão, motivo e evento 'inativacao') e descarta o rascunho.
+    const retirar = await rascunho(true);
+    const r = await finalizar(retirar);
+    expect(Number(r['alergia'])).toBe(confirmada);
+    const c = await uma(
+      'SELECT ativa, motivo_inativacao, inativado_em, versao FROM alergia_paciente WHERE id = ?',
+      [confirmada],
+    );
+    expect(Number(c?.['ativa'])).toBe(0);
+    expect(String(c?.['motivo_inativacao'] ?? '').length).toBeGreaterThan(0);
+    expect(c?.['inativado_em']).not.toBeNull();
+    expect(Number(c?.['versao'])).toBe(2);
+    const ev = await uma(
+      `SELECT COUNT(*) AS n FROM alergia_paciente_evento WHERE alergia_paciente_id = ? AND evento = 'inativacao'`,
+      [confirmada],
+    );
+    expect(Number(ev?.['n'])).toBe(1);
+    const d = await uma('SELECT situacao_registro, encerrado_em FROM alergia_paciente WHERE id = ?', [retirar]);
+    expect(d?.['situacao_registro']).toBe('descartado');
+    expect(d?.['encerrado_em']).not.toBeNull();
+    expect(await ativasDoAgente()).toBe(0);
+
+    // Retirada sem a alergia ativa: recusada, e o rascunho fica como estava.
+    const semAlergia = await rascunho(true);
+    expect(await codigo(finalizar(semAlergia))).toBe('retirada-sem-alergia');
+    expect(
+      (await uma('SELECT situacao_registro FROM alergia_paciente WHERE id = ?', [semAlergia]))?.[
+        'situacao_registro'
+      ],
+    ).toBe('rascunho');
+
+    // Rascunho de outro autor: só o autor finaliza.
+    const outro = await uma(
+      'SELECT id FROM profissional WHERE id <> ? AND excluido_em IS NULL ORDER BY id LIMIT 1',
+      [ids.prof],
+    );
+    expect(outro).toBeDefined();
+    const deOutro = await rascunho(false, Number(outro?.['id']));
+    expect(await codigo(finalizar(deOutro))).toBe('rascunho-de-outro-autor');
+
+    // Versão velha da lista: conflito, nada gravado.
+    const confirmar = await rascunho(false);
+    expect(await codigo(finalizar(confirmar, 'versao-velha'))).toBe('conflito-versao');
+
+    // Confirmar: o rascunho comum vira a alergia ativa, com o evento 'confirmacao'.
+    await finalizar(confirmar);
+    const k = await uma('SELECT situacao_registro, ativa, encerrado_em FROM alergia_paciente WHERE id = ?', [
+      confirmar,
+    ]);
+    expect(k?.['situacao_registro']).toBe('confirmado');
+    expect(Number(k?.['ativa'])).toBe(1);
+    expect(k?.['encerrado_em']).not.toBeNull();
+    const evc = await uma(
+      `SELECT COUNT(*) AS n FROM alergia_paciente_evento WHERE alergia_paciente_id = ? AND evento = 'confirmacao'`,
+      [confirmar],
+    );
+    expect(Number(evc?.['n'])).toBe(1);
+    expect(await ativasDoAgente()).toBe(1);
+
+    // Duplicada: o alérgeno já está ativo, o segundo rascunho comum é recusado.
+    const dup = await rascunho(false);
+    expect(await codigo(finalizar(dup))).toBe('duplicada');
+  });
 });

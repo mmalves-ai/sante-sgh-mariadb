@@ -100,6 +100,10 @@ describe('emissão', () => {
     );
     expect(conferirEmissao(P, '2030-02-01')?.codigo).toBe('vencimento-passado');
     expect(conferirEmissao({ ...P, saldo: 0 }, '2030-01-01')?.codigo).toBe('parcela-sem-saldo');
+    expect(conferirEmissao({ ...P, tipoDevedor: 'nao_identificado' }, '2030-01-01')?.codigo).toBe(
+      'devedor-nao-identificado',
+    );
+    expect(conferirEmissao({ ...P, tipoDevedor: 'paciente' }, '2030-01-01')).toBeNull();
   });
 });
 

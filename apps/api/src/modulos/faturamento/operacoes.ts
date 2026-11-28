@@ -442,7 +442,7 @@ async function atendimentoDoItem(
   const f = await tx.uma<Linha>('SELECT tipo FROM fonte_pagadora WHERE id = ?', [conta.fonte]);
   const at = await tx.uma<Linha>(
     `SELECT a.profissional_id, ha.agenda_servico_id, m.id AS marcacao_id
-       FROM conta_hospitalar c JOIN atendimento a ON a.id = c.atendimento_id
+       FROM conta_hospitalar c LEFT JOIN atendimento a ON a.id = c.atendimento_id
        LEFT JOIN marcacao_horario m ON m.id = a.marcacao_horario_id
        LEFT JOIN horario_agenda ha ON ha.id = m.horario_agenda_id
       WHERE c.id = ?`,

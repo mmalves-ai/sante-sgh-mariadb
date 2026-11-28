@@ -610,7 +610,7 @@ function gerarLote(montador: MontadorLoteTiss | null, assinaturaNoDia: Assinatur
         const [ct] = await tx.consultarParaAtualizar<Linha>(
           `SELECT id, versao, numero, fonte_pagadora_id, natureza, situacao, competencia, inicio_em, fim_em,
                   senha_autorizacao, cobertura_paciente_id, valor_total, atendimento_id, guia_fonte_pagadora_id,
-                  tipo_cobranca, tipo_conta_id, plano_fonte_pagadora_id
+                  tipo_cobranca, tipo_conta_id, plano_fonte_pagadora_id, paciente_id
              FROM conta_hospitalar WHERE id = ? AND estabelecimento_id = ? AND excluido_em IS NULL`,
           [it.id, est],
         );
@@ -636,6 +636,7 @@ function gerarLote(montador: MontadorLoteTiss | null, assinaturaNoDia: Assinatur
             situacao: texto(ct['situacao']),
             emLote: n(emLote?.['q']) > 0,
             competenciaFechada: fechada !== null,
+            semPaciente: ct['paciente_id'] == null,
           },
           e,
         );

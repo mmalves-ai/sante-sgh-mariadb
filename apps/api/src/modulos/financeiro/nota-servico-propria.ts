@@ -386,12 +386,21 @@ async function tomadorDaNota(
   } else {
     const c = await tx.uma<Record<string, unknown>>(
       `SELECT c.id, c.atendimento_id, f.nome, f.cpf, f.id AS pf
-         FROM conta_hospitalar c JOIN paciente p ON p.id = c.paciente_id
-         JOIN pessoa_fisica f ON f.id = p.pessoa_fisica_id
+         FROM conta_hospitalar c LEFT JOIN paciente p ON p.id = c.paciente_id
+         LEFT JOIN pessoa_fisica f ON f.id = p.pessoa_fisica_id
         WHERE c.id = ? AND c.estabelecimento_id = ?`,
       [n.conta, est],
     );
     if (!c) throw recusa('conta-inexistente', `${rotulo}a conta não existe.`, { campos: [campo] });
+    // Conta migrada sem paciente (nulo só no migrado): sem tomador para a nota; informe o tomador pelo título.
+    if (c['pf'] == null)
+      throw recusa(
+        'conta-sem-paciente',
+        `${rotulo}a conta migrada não tem paciente; informe o tomador pelo título.`,
+        {
+          campos: [campo],
+        },
+      );
     pessoa = { nome: c['nome'], cpf: c['cpf'], cnpj: null, pf: c['pf'], pj: null };
     base = {
       fontePagadora: null,

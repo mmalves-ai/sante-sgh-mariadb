@@ -26,6 +26,7 @@ DESCARTES = {}  # r6: FCPROCUNIBHMED carrega como opções de parâmetro de list
 # r4: FCREFUND carrega (preço das tabelas próprias; as de referência comercial são puladas pelo filtro de linha)
 BLOQUEADAS = set()
 EXTRAS = {"RPLANEVE": ["favorecido_repasse"],
+          "RECONTAS": ["trilha_auditoria"],  # recusas fase 3 (R3a): conta excluída na origem (senao_destino)
           "FCREFUND": ["fonte_referencia_matmed", "edicao_referencia_matmed",  # destinos secundários declarados pela via
                        "item_referencia_matmed"],  # recusas fase 2 (P6): o preço cria ou adota o item de referência
           "FCEMPAUDPLANSERV": ["modulo_sistema", "parametro_definicao"],

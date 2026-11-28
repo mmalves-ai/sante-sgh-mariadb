@@ -407,7 +407,14 @@ def posicao_item(nome):
 def eh_item(nome):
     return bool(_ITEM.fullmatch(nome or "") or _ROTULO.fullmatch(nome or ""))
 OPCOES_DESTINO = ("opcional", "adotar:", "adotar_maior:", "adotar_ativo:", "identidade", "desdobrar:", "complementa", "antes", "agrupar:", "com_falso", "destino_se:",
-                  "por_pai", "sem_vazios_iguais", "destino_se_sem_ref:", "exige:", "complementa_ou_cria")
+                  "por_pai", "sem_vazios_iguais", "destino_se_sem_ref:", "exige:", "complementa_ou_cria", "senao_destino:")
+# recusas-fase3 (R3a): `senao_destino:<destino>` na declaração da coluna obrigatória de um destino: quando a linha não
+# tem como gravar esse destino (a coluna ficou NULL só por `pai_inexistente` de todas as referências declaradas dela,
+# ou, no principal com `aplicar_em`, a recusa `aplicar_em_sem_linha`), a linha grava SÓ no <destino> alternativo (um
+# secundário da mesma tabela, ex.: o evento na trilha de auditoria), com a pendência baixa `destino_alternativo`; no
+# principal, a linha fica registrada como gravada no alternativo (não é retentada, não conta como recusada e entra na
+# conciliação). Sem o gatilho, o alternativo nunca grava. O alternativo sem valor obrigatório (`exige:` dele) não
+# grava: a linha segue como antes (recusa visível)
 # recusas-fase3 (R2a): `complementa_ou_cria` (complementa; sem o pai na origem, a linha é CRIADA com as colunas
 # declaradas, inclusive as `so_criacao`, e a pendência baixa `pai_inexistente_criado`; pai ambíguo segue recusado). O
 # `complementa` com `opcional` (secundário) sem o pai não grava e não recusa a linha; com concorrente do `id`, a
@@ -445,6 +452,13 @@ OPCOES_COLUNA = ("exige_dominio", "senao", "marca", "autor", "presumida", "zero_
 # chave_normalizada)
 # recusas-fase3 (R2a): `so_criacao` na coluna de destino `complementa_ou_cria`: usada só quando a linha é criada (o
 # `id` vem declarado antes dela); no complemento fica fora do UPDATE
+# recusas-fase3 (R3a): `lixo_se:<condição>` (uma ou mais, todas valem) limita o `pai_inexistente_lixo` às linhas com a
+# PROVA de lixo conferida na própria linha (ex.: `~COL@cod:<tabela>.<coluna>`, o código também não acha o catálogo do
+# destino); sem a prova, o pai inexistente segue visível e retentável
+# recusas-fase3 (R3a, correção): na condição, `COL=~sentinela` casa a data sentinela da origem (1899-12-30, 1900-01-01,
+# ano < 1800); `cod_depois:<tabela>.<coluna_fk>` depois de um `cod:` acha, pelo id que o código achou, a ÚNICA linha
+# de `<tabela>` com `<coluna_fk>` igual (ex.: código -> termo da terminologia -> item faturável do termo); ausente ou
+# repetido: NULL com a pendência, como o `cod:`
 # recusas-fase3: `pai_inexistente_lixo` na referência: pai que nunca existiu na origem fecha a linha como lixo
 # (descartada_lixo, baixa) em vez de recusá-la; o pai pendente ou ambíguo segue como antes
 _PENDENCIA_SE_NULO = re.compile(r"pendencia_se_nulo:[a-z][a-z0-9_]{0,59}")
@@ -514,6 +528,8 @@ def opcoes_destino(colunas):
                 o["se"] = condicao(x[11:]) or {"invalida": x[11:]}
             elif x == "opcional":
                 o["opcional"] = True
+            elif x.startswith("senao_destino:"):  # recusas-fase3 (R3a): destino alternativo da linha sem este destino
+                o["senao_destino"] = {"destino": x[14:], "coluna": (c.get("destino") or "").partition(".")[2]}
             elif x.startswith("aplicar_em:"):  # recusas-fase3 (R2b): a linha atualiza TODAS as linhas do destino com
                 # a mesma <coluna> (sem criar), quando o `aplicar_se:<condição>` da mesma declaração vale (sem ele,
                 # sempre); a coluna da declaração segue gravada como sempre
@@ -599,7 +615,7 @@ def erros_especiais_e_opcoes(colunas_decl, tabelas, ddl):
                 erros.append("ligar_espelho: mal formado: %s.%s -> %s" % (c["tabela"], n, x))
             if x.startswith("espelho:") and espelho_spec(x) is None:
                 erros.append("espelho: mal formado ou catálogo desconhecido: %s.%s -> %s" % (c["tabela"], n, x))
-            for pre in ("se:", "so_se:", "destino_se:", "aplicar_se:", "pendencia_se:", "redundante_se:"):
+            for pre in ("se:", "so_se:", "destino_se:", "aplicar_se:", "pendencia_se:", "redundante_se:", "lixo_se:"):
                 if x.startswith(pre):
                     cd = condicao(x[len(pre):])
                     if cd is None or (cd["regra"] and pre != "so_se:"):
@@ -611,6 +627,14 @@ def erros_especiais_e_opcoes(colunas_decl, tabelas, ddl):
         if any(x.startswith(("redundante_se:", "redundante_gemea:")) for x in via) \
                 and "pai_inexistente_redundante" not in via:
             erros.append("redundante_se/redundante_gemea sem pai_inexistente_redundante: %s.%s" % (c["tabela"], n))
+        for x in via:  # recusas-fase3 (R3a, correção): `cod_depois:<tabela>.<coluna_fk>` só depois de um `cod:`
+            if x.startswith("cod_depois:"):
+                cs = cod_spec(x[11:])
+                if not cs or len(cs) != 2 or not any(y.startswith("cod:") for y in via) or (
+                        ddl and (cs[0] not in ddl or cs[1] not in ddl[cs[0]]["colunas"])):
+                    erros.append("cod_depois mal formado, sem cod: ou fora do DDL: %s.%s -> %s" % (c["tabela"], n, x))
+        if any(x.startswith("lixo_se:") for x in via) and "pai_inexistente_lixo" not in via:
+            erros.append("lixo_se sem pai_inexistente_lixo: %s.%s" % (c["tabela"], n))
         for x in via:
             if x.startswith("redundante_gemea:") and not re.fullmatch(r"[A-Z0-9_$]+(?:,[A-Z0-9_$]+)*", x[17:]):
                 erros.append("redundante_gemea mal formada: %s.%s" % (c["tabela"], n))

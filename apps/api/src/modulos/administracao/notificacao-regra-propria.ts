@@ -396,7 +396,7 @@ export class NotificacaoRegraPropria {
                 r.notifica_tela, r.notifica_email, r.notifica_sms, r.notifica_aplicativo,
                 r.descricao, r.bloqueante, r.exige_justificativa, r.sexo_aplicavel, r.idade_minima_anos, r.idade_maxima_anos,
                 r.intervalo_repeticao_minutos, (r.estabelecimento_id IS NULL) AS global
-           FROM regra_alerta r JOIN cenario_alerta ca ON ca.id = r.cenario_alerta_id
+           FROM regra_alerta r LEFT JOIN cenario_alerta ca ON ca.id = r.cenario_alerta_id
            LEFT JOIN regra_consolidacao_notificacao rc ON rc.id = r.regra_consolidacao_notificacao_id
            LEFT JOIN regra_alerta_estabelecimento rae ON rae.regra_alerta_id = r.id AND rae.estabelecimento_id = ?
           WHERE r.estabelecimento_id IS NULL OR r.estabelecimento_id = ? ORDER BY r.nome, r.id`,
@@ -445,7 +445,8 @@ export class NotificacaoRegraPropria {
           versao: num(x['versao']),
           codigo: String(x['codigo']),
           nome: String(x['nome']),
-          cenario: String(x['cenario']),
+          // Regra migrada sem cenário (nulo só no migrado): cenário vazio, o hospital escolhe pela pendência.
+          cenario: x['cenario'] == null ? '' : String(x['cenario']),
           mensagem: String(x['mensagem']),
           gravidade: String(x['gravidade']),
           repeticao: String(x['repeticao']),

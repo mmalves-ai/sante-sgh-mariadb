@@ -277,7 +277,8 @@ GRAVIDADE_REGRA.update({"adocao_por_valor_presumido": "alta"})
 # recusas-fase3: o presumido retirado para não fundir pessoas; o secundário que não grava sem a coluna exigida
 GRAVIDADE_REGRA.update({"valor_presumido_retirado": "media", "secundario_sem_pai": "media"})
 GRAVIDADE_REGRA.update({"idade_sem_limite": "baixa"})
-GRAVIDADE_REGRA.update({"periodo_invertido": "media", "pai_inexistente_criado": "baixa",
+GRAVIDADE_REGRA.update({"periodo_invertido": "media", "destino_alternativo": "baixa",
+                        "destino_alternativo_principal_mantido": "media", "pai_inexistente_criado": "baixa",
                         "periodo_aproximado": "baixa", "unidade_ausente": "media", "virada_de_dia": "baixa",
                         "sem_item_a_gravar": "baixa"})
 GRAVIDADE_REGRA.update({"grupo_divergente_aguarda_sincronizar": "media"})
@@ -550,6 +551,9 @@ def planejar(mapa_exec, presentes, excluir=frozenset(carga.ORDEM)):
             cod = [x[4:] for x in via if x.startswith("cod:")]
             if cod:
                 col["cod"] = mapa.cod_spec(cod[0])
+            cdp = [x[11:] for x in via if x.startswith("cod_depois:")]
+            if cdp:  # recusas-fase3 (R3a, correção): o id achado pelo `cod:` acha a linha de outra tabela pela FK
+                col["cod_depois"] = mapa.cod_spec(cdp[0])
             psn = [x[18:] for x in via if x.startswith("pendencia_se_nulo:")]
             if psn:  # recusas-fase2: valor final NULL deixa a pendência nomeada (o destino continua NULL)
                 col["pendencia_se_nulo"] = psn[0]
@@ -562,6 +566,9 @@ def planejar(mapa_exec, presentes, excluir=frozenset(carga.ORDEM)):
             rse = [mapa.condicao(x[14:]) for x in via if x.startswith("redundante_se:")]
             if rse:  # correção R2b: prova do redundante por linha (todas valem)
                 col["redundante_se"] = [x or {"invalida": True} for x in rse]
+            lse = [mapa.condicao(x[8:]) for x in via if x.startswith("lixo_se:")]
+            if lse:  # R3a: prova do lixo por linha (todas valem)
+                col["lixo_se"] = [x or {"invalida": True} for x in lse]
             rg = [x[17:] for x in via if x.startswith("redundante_gemea:")]
             if rg:  # correção R2b: outra linha desta tabela com os mesmos valores já gravada
                 col["redundante_gemea"] = tuple(y for y in rg[0].split(",") if y)
@@ -603,7 +610,7 @@ def planejar(mapa_exec, presentes, excluir=frozenset(carga.ORDEM)):
                         ler(x)
                 if c.get("se"):
                     _ler_cond(c["se"], ler)
-                for cd in c.get("redundante_se") or ():  # correção R2b
+                for cd in list(c.get("redundante_se") or ()) + list(c.get("lixo_se") or ()):  # R2b, R3a
                     if "coluna" in cd:
                         _ler_cond(cd, ler)
                 for x in c.get("redundante_gemea") or ():
@@ -705,6 +712,33 @@ def _ler_cond(cond, ler):
 
 # recusas-fase3: regras de coluna em que o zero é "sem valor"; o `so_se:` sem lista da mesma coluna as aplica antes
 ZERO_NULO = frozenset(("inteiro_zero_nulo",))
+
+
+class _PendCol(tuple):
+    """recusas-fase3 (R3a, correção): pendência (regra, gravidade) com `col` = (destino, coluna) da declaração que a
+    gerou. Igual à tupla comum em todo o resto (comparação, `in`, desempacotar no _pendencia)."""
+
+
+def _marcar_coluna(pend, n0, dt, dc):
+    """recusas-fase3 (R3a, correção): as `pai_inexistente` acrescentadas a `pend` a partir de `n0` pela declaração da
+    coluna `dc` de `dt` ganham a identidade da coluna (o `senao_destino` olha só as da coluna declarada)."""
+    for i in range(n0, len(pend)):
+        if pend[i][0] == "pai_inexistente" and getattr(pend[i], "col", None) is None:
+            x = _PendCol(pend[i])
+            x.col = (dt, dc)
+            pend[i] = x
+
+
+def _data_sentinela(v):
+    """recusas-fase3 (R3a, correção): o valor é a data sentinela da origem (1899-12-30, 1900-01-01 ou ano < 1800)."""
+    if isinstance(v, datetime.datetime):
+        v = v.date()
+    if isinstance(v, str):
+        try:
+            v = datetime.date.fromisoformat(v.strip()[:10])
+        except ValueError:
+            return False
+    return isinstance(v, datetime.date) and (v in sentinela.SENTINELAS_DATA or v.year < 1800)
 
 
 def _fecho(c):
@@ -921,14 +955,17 @@ class CargaMapa(carga.Carga):
                 v = sentinela.aplicar(cond["regra_coluna"], v)[0]
             except Exception:  # noqa: BLE001 - valor que a regra não converte segue cru (a coluna o recusa adiante)
                 pass
+        if cond["valores"] == ["~sentinela"]:  # R3a (correção): `COL=~sentinela`, a data sentinela da origem
+            return _data_sentinela(v) != bool(cond.get("negar"))
         if isinstance(v, (str, bytes, bytearray)):
             v = sentinela.aplicar("texto", v)[0]
         s = None if v is None else self._chave(v).strip()
         if cond.get("cod"):  # `@cod:`: o valor acha uma linha do destino (sem pendência: a coluna do `cod:` a deixa)
+            ng = bool(cond.get("negar"))  # R3a: `~COL@cod:t.c` = o valor NÃO acha a linha (ambíguo acha)
             if not s or s == "0" or (cond["valores"] is not None and s not in cond["valores"]):
-                return False
+                return ng
             r = self._id_por_codigo(cond["cod"][0], cond["cod"][1], s)
-            return r is not None and r is not _AMBIGUO
+            return (r is None) if ng else (r is not None and r is not _AMBIGUO)
         if cond["valores"] is None:
             return bool(s) != bool(cond.get("negar"))
         return ((s or "") in cond["valores"]) != bool(cond.get("negar"))
@@ -1401,11 +1438,52 @@ class CargaMapa(carga.Carga):
         ks = idx[ref].get(self._chave(raw).strip().upper(), [])
         return ks[0] if len(ks) == 1 else None
 
+    @staticmethod
+    def _senao_destino(p, dts, vals, campos, pend, recusa):
+        """recusas-fase3 (R3a, `senao_destino:<alt>`): (destino que ficou sem gravar, alt) ou None. Gatilho: todas as
+        linhas do destino com a coluna declarada NULL e a pendência `pai_inexistente` DA COLUNA (marcada por
+        `_marcar_coluna`: as referências declaradas dela não acharam o pai na origem; a de outra coluna não conta), ou,
+        no principal, a recusa `aplicar_em_sem_linha`; e o alternativo com o que gravar (o `exige:` dele já resolvido).
+        Com o gatilho: o destino sai (no principal, todos os outros também), SÓ as `pai_inexistente` da coluna saem da
+        linha (pela identidade) e fica a pendência baixa `destino_alternativo`. Sem o gatilho: o alternativo sai (nunca
+        grava junto com o destino)."""
+        ops = p.get("opcoes") or {}
+        achou = None
+        for dt in dts:
+            sd = (ops.get(dt) or {}).get("senao_destino")
+            if not sd or sd["destino"] not in vals or sd["destino"] == dt:
+                continue
+            alt = sd["destino"]
+            if achou is None and vals.get(alt):
+                da_col = [x for x in pend if x[0] == "pai_inexistente" and getattr(x, "col", None) == (dt, sd["coluna"])]
+                if recusa is not None:
+                    sem = recusa[0] == "aplicar_em_sem_linha" and dt == dts[0]
+                else:
+                    sem = bool(vals[dt]) and all(v.get(sd["coluna"]) is None for _, v in vals[dt]) and bool(da_col)
+                if sem:
+                    for d in ([x for x in dts if x != alt] if dt == dts[0] else [dt]):
+                        vals[d], campos[d] = [], []
+                    pend[:] = [x for x in pend if not any(x is y for y in da_col)]
+                    pend.append(("destino_alternativo", "baixa"))
+                    achou = (dt, alt)
+                    continue
+            if achou is None or achou[1] != alt:
+                vals[alt], campos[alt] = [], []
+        return achou
+
+    def _ent_registrada(self, t, chave):
+        """recusas-fase3 (R3a, correção): entidade de destino em que a linha está registrada no controle (ou None)."""
+        r = self._todas("SELECT entidade_destino FROM %s.conector_origem WHERE tabela_origem=%%s AND chave_original=%%s"
+                        % self.ctl, (t, chave))
+        return r[0][0] if r else None
+
     def _fecho_l(self, t, chave, linha, c):
         """recusas-fase3 (R2b, correção): o fechamento do pai inexistente com a PROVA conferida na linha. Lixo vale como
         antes; o redundante só com todas as `redundante_se:` verdadeiras e, com `redundante_gemea:`, a linha gêmea já
         gravada. Sem a prova: None (o pai inexistente segue visível e retentável, nunca fechado em silêncio)."""
         f = _fecho(c)
+        if f == carga.DESCARTADA_LIXO:  # R3a: `lixo_se:` (todas valem); sem ela, o lixo vale como antes
+            return f if all("invalida" not in cd and self._cond(linha, cd) for cd in c.get("lixo_se") or ()) else None
         if f != carga.DESCARTADA_REDUNDANTE:
             return f
         for cd in c.get("redundante_se") or ():
@@ -2016,6 +2094,7 @@ class CargaMapa(carga.Carga):
                     x, recusa, adiada = self._converter(t, chave, p, linha, c, linha[nome], pend,
                                                         pode_adiar=(info.get(dc) or (True,))[0],
                                                         anulavel=(info.get(dc) or (False,))[0])
+                    _marcar_coluna(pend, n0, dt, dc)  # R3a (correção): o pai inexistente desta coluna
                     if recusa:
                         return None, None, pend, recusa, []
                     if adiada is not None:
@@ -2047,6 +2126,8 @@ class CargaMapa(carga.Carga):
                             pend.append((pr, GRAVIDADE_REGRA.get(pr, "media")))
                 if c.get("cod") and x is not None:  # id pelo código no cadastro do destino
                     x = self._resolver_cod(c["cod"], x, pend)
+                    if c.get("cod_depois") and x is not None:  # R3a (correção): segundo passo do código
+                        x = self._resolver_cod(c["cod_depois"], x, pend)
                 if c.get("espelho") and x is not None:  # ligação ao espelho padrão da base (ADR 0006, 3)
                     x = self._ligar_espelho(c["espelho"], x, linha, pend)
                 if c.get("autor") and x is None:  # rascunho: o autor pelo login/chave; sem autor, pendência própria
@@ -3238,6 +3319,7 @@ class CargaMapa(carga.Carga):
         t, dts = p["tabela"], p["destinos"]
         self._tab_atual = t  # batimento com as linhas processadas da tabela (carga.Batimento)
         ents = [self._nome_ent(t, dt) for dt in dts]
+        self._rotulo_tab = (t, dts[0] if dts else "a tabela em carga")  # etapa "lendo as pendências anteriores"
         if t not in self.existente:  # de-para sob demanda (liberado depois da última onda que o usa)
             self._carregar_existente(t)
         self._preparar(p)
@@ -3373,6 +3455,11 @@ class CargaMapa(carga.Carga):
             if not recusa and chave not in colide and vals is not None:
                 aplicar, ra = self._alvos_aplicar(p, linha, vals)
                 recusa = recusa or ra
+            sd = None  # recusas-fase3 (R3a): `senao_destino:<dt>` (a linha sem o destino grava só no alternativo)
+            if vals is not None and (not recusa or recusa[0] == "aplicar_em_sem_linha"):
+                sd = self._senao_destino(p, dts, vals, campos, pend, recusa)
+                if sd is not None:
+                    recusa, aplicar = None, []
             if recusa and self._atualizar is not None:  # a linha antiga fica como estava, à espera da correção
                 self._pendencia(t, chave, *recusa, recusa=True)
                 self._pendencia(t, chave, "alteracao_recusada_aguarda_correcao", "media")
@@ -3395,8 +3482,15 @@ class CargaMapa(carga.Carga):
                 self._pendencia(t, chave, *x)
             hds, cabs, desf = [], [], self._desfeito
 
-            def gravar(aplicar=aplicar):
+            def gravar(aplicar=aplicar, sd=sd):
                 ids, adot = {}, {}  # adot: destino adotado nesta linha (R2b, somar_na_adocao)
+                alt_p = sd[1] if sd and sd[0] == dts[0] else None  # R3a: o alternativo faz as vezes do principal
+                alts = {(o or {}).get("senao_destino", {}).get("destino") for o in (p.get("opcoes") or {}).values()}
+                alts.discard(None)
+                # R3a (correção): no Sincronizar, a entidade em que a linha está registrada (principal ou alternativo)
+                ent_ant = self._ent_registrada(t, chave) if alts and self._atualizar is not None else None
+                if alt_p and ent_ant is not None and ent_ant != alt_p and self._atualizar[0] is not None:
+                    self._pendencia(t, chave, "destino_alternativo_principal_mantido", "media")
                 del hds[:], cabs[:]
                 ops = p.get("opcoes") or {}
                 ordem = p.get("ordem_gravacao")  # recusas-fase2 (M4): `antes` pela dependência de @id:
@@ -3442,11 +3536,16 @@ class CargaMapa(carga.Carga):
                             kx = chave if i == 0 and not itens_principal else "%s/%s%s" % (
                                 chave, dt, "/" + suf if suf else "")
                             manter = False
-                            if i == 0:
+                            if dt == alt_p:  # R3a (correção): desviada no Sincronizar: o MESMO id do alternativo
+                                kx = chave
+                                alvo = self._atualizar[0] if self._atualizar is not None and ent_ant == dt else None
+                            elif i == 0:
                                 alvo = sincronizar_mod.alvo(self, t, kx, dt, op) if self._atualizar is not None else None
                                 if alvo is None and op.get("cria") and v.get("id") is None \
                                         and self._atualizar is not None:
                                     alvo = self._atualizar[0]  # R2a: a linha que a migração CRIOU segue a origem
+                                if ent_ant in alts:  # R3a (correção): estava desviada: o principal nasce agora,
+                                    alvo = None      # nunca UPDATE do principal com o id do alternativo
                             else:  # secundário: também na ligação desfeita (o mesmo id, nunca um segundo com a chave)
                                 alvo, manter = self._alvo_secundario(t, kx, dt, op, v, desf)
                             if manter:  # dono de um secundário que outra linha adotou: fica como está, visível
@@ -3511,12 +3610,12 @@ class CargaMapa(carga.Carga):
                                 ", ".join("`%s`" % c for c in pad), dt), (rid,))[0]))
                             cs = [lido[x] if isinstance(x, _PADRAO) else x for x in cs]
                         hd = hashlib.sha256("|".join(canon(x) for x in cs).encode()).digest()
-                        k = chave if i == 0 and not itens_principal else "%s/%s%s" % (
+                        k = chave if (i == 0 and not itens_principal) or dt == alt_p else "%s/%s%s" % (
                             chave, dt, "/" + suf if suf else "")
-                        self._registrar(t, k, dts[i] if i else ents[0], rid, h, hd)
+                        self._registrar(t, k, dts[i] if i else ents[0], rid, h, hd)  # R3a: alt_p, chave da linha
                         hds.append((ents[i], chave + ("/" + suf if suf else ""), hd))
                         primeiro = primeiro or rid
-                    if itens_principal:  # a linha: id do primeiro item, resumo dos itens (fora da soma)
+                    if itens_principal and not alt_p:  # a linha: id do primeiro item, resumo dos itens (fora da soma)
                         self._registrar(t, chave, ents[0], primeiro, h, hashlib.sha256(
                             b"".join(x[2] for x in hds if x[0] == ents[0])).digest())
                     ids[dt] = primeiro

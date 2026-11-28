@@ -585,6 +585,44 @@ describe.skipIf(SEM_BANCO)('pagamento eletrônico a credores (MariaDB)', () => {
       expect(await codigo(montar([p]))).toBe('titulo-ja-baixado');
     }, 120_000);
 
+    it('conta do credor migrada sem documento do titular: a remessa recusa com conta-credor-sem-documento e nada é gravado', async () => {
+      const p = await parcela(45);
+      const ativas = await varias(
+        'SELECT id, origem FROM conta_bancaria_credor WHERE empresa_fornecedora_id = ? AND ativo = TRUE AND chave_pix IS NOT NULL',
+        [m.fornecedor],
+      );
+      const mexer = (sql: string, q: unknown[]) =>
+        m.nucleo.escrever({ cliente: CLIENTE, correlacao: 'preparo-pe-02-07' }, (e) => e.executar(sql, q));
+      const guardadas = await varias(
+        'SELECT id, origem, titular_documento AS d FROM conta_bancaria_credor WHERE empresa_fornecedora_id = ? AND ativo = TRUE AND chave_pix IS NOT NULL',
+        [m.fornecedor],
+      );
+      expect(ativas.length).toBeGreaterThan(0);
+      for (const a of ativas)
+        await mexer(
+          "UPDATE conta_bancaria_credor SET origem = 'migracao', titular_documento = NULL WHERE id = ?",
+          [a['id']],
+        );
+      try {
+        const antes = await contar(
+          'SELECT COUNT(*) AS n FROM remessa_bancaria WHERE estabelecimento_id = ?',
+          [m.est],
+        );
+        expect(await codigo(montar([p]))).toBe('conta-credor-sem-documento');
+        expect(await codigo(registrar([p], 'c'.repeat(64)))).toBe('conta-credor-sem-documento');
+        expect(
+          await contar('SELECT COUNT(*) AS n FROM remessa_bancaria WHERE estabelecimento_id = ?', [m.est]),
+        ).toBe(antes);
+      } finally {
+        for (const g of guardadas)
+          await mexer('UPDATE conta_bancaria_credor SET titular_documento = ?, origem = ? WHERE id = ?', [
+            g['d'],
+            g['origem'],
+            g['id'],
+          ]);
+      }
+    }, 120_000);
+
     it('credor sem chave Pix ativa recusa a remessa inteira e nada é gravado', async () => {
       const p = await parcela(40);
       const ativas = await varias(

@@ -1027,19 +1027,7 @@ class Carga:
         copiadas para esta execução, para o relatório não as dar como resolvidas só porque a linha foi pulada.
         `ja`: regra já reemitida pela recusa."""
         if tab not in self._avisos_ant:
-            av = {}
-            with self._c() as c:
-                c.execute("SELECT chave_original, regra, gravidade FROM %s.pendencia WHERE tabela_origem=%%s"
-                          " AND situacao='aberta' AND execucao_id<%%s AND chave_original IS NOT NULL AND amostra IS NULL"
-                          " AND chave_original<>'*' GROUP BY BINARY chave_original, regra, gravidade"
-                          % self.ctl, (tab, int(self.eid)))
-                for k, r, g in c.fetchall():
-                    av.setdefault(k, set()).add((r, g))
-            iguais = {}  # poucas combinações de (regra, gravidade): um objeto só para cada uma (6,2 milhões de chaves)
-            for k, s in av.items():
-                f = frozenset(s)
-                av[k] = iguais.setdefault(f, f)
-            self._avisos_ant[tab] = av
+            self._avisos_ant[tab] = self._ler_avisos_anteriores(tab)
         ck = str(chave)[:500]
         for r, g in sorted(self._avisos_ant[tab].get(ck, ())):
             if r in self.NAO_REEMITIR or r == ja:
@@ -1050,6 +1038,95 @@ class Carga:
             self.pend.append(p)
             self._buf.append(p)
             self._reemitidas[(tab, ck, r)] = self._reemitidas.get((tab, ck, r), 0) + 1
+
+    # recusas-fase3 (R3b): lote da leitura em fluxo das pendências anteriores (batimento entre os lotes)
+    LOTE_AVISOS_ANT = 50000
+
+    def _desde_avisos(self, tab):
+        """Primeira execução cujas pendências abertas de `tab` ainda valem para a reemissão: a última anterior que
+        CARREGOU a tabela inteira (marca `carregada` em conector_tabela_concluida), inclusive ela. Ela já reemitiu
+        todas as abertas das anteriores (a linha pulada reemite; a reprocessada recalcula); as posteriores que pararam
+        no meio da tabela entram pela faixa (execução > ela). Sem marca (execução anterior à marca): 0, a cadeia
+        inteira, como antes. Importações 29 e 30 da ProntoCardio: a releitura de toda a cadeia examinava 260 M linhas
+        por tabela grande (21 min)."""
+        try:
+            with self._c() as c:
+                c.execute("SELECT MAX(execucao_id) FROM %s.conector_tabela_concluida WHERE tabela_origem=%%s"
+                          " AND origem='carregada' AND execucao_id<%%s" % self.ctl, (tab, int(self.eid)))
+                r = c.fetchall()
+        except pymysql.err.ProgrammingError:  # controle sem a tabela da marca (versão antiga): a cadeia inteira
+            return 0
+        return int(r[0][0]) if r and r[0] and r[0][0] is not None else 0
+
+    def _c_fluxo(self):
+        """Cursor sem buffer (as linhas chegam em fluxo, sem levar o resultado inteiro à memória). A conexão falsa dos
+        testes, ou o `_c` trocado, usa o cursor de sempre."""
+        if "_c" in self.__dict__ or not isinstance(getattr(self, "cr", None), pymysql.connections.Connection):
+            return self._c()
+        return self.cr.cursor(pymysql.cursors.SSCursor)
+
+    def _rotulo_destino(self, tab):
+        """Nome do destino de `tab` para a etapa na tela (nunca o nome da origem)."""
+        r = self.__dict__.get("_rotulo_tab")
+        if r and r[0] == tab:
+            return r[1]
+        return (MAPA.get(tab) or {}).get("entidade") or "a tabela em carga"
+
+    def _etapa_leitura(self, tab, n, forcar=False):
+        """Etapa na tela durante a leitura das pendências anteriores, com batimento (no máximo a cada
+        Batimento.INTERVALO). Não troca a etapa guardada: o próximo batimento da carga volta à dela."""
+        b = getattr(self, "progresso", None)
+        texto = "lendo as pendências anteriores de %s (%d linhas)" % (self._rotulo_destino(tab), n)
+        if not isinstance(b, Batimento):
+            # gravador paralelo (paralelo._gravador): sem Batimento, a etapa vai ao coordenador pelo canal, que a
+            # mostra no Batimento dele e volta à etapa da onda (`_etapa_envio(None)`)
+            envio = getattr(self, "_etapa_envio", None)
+            if envio is None:
+                return False
+            agora = time.monotonic()
+            if not forcar and agora - self.__dict__.get("_etapa_ultimo", 0.0) < Batimento.INTERVALO:
+                return False
+            self._etapa_ultimo = agora
+            envio(texto)
+            return True
+        if not forcar and time.monotonic() - b.ultimo < b.INTERVALO:
+            return False
+        b.ultimo = time.monotonic()
+        b.fn(b.frac, texto)
+        return True
+
+    def _ler_avisos_anteriores(self, tab):
+        """{chave: frozenset((regra, gravidade))} das pendências abertas de `tab` desde `_desde_avisos` (recusas-fase3,
+        R3b). Lidas em fluxo (sem GROUP BY: o conjunto por chave já tira a repetição, com a chave exata, como o BINARY
+        de antes), com a etapa "lendo as pendências anteriores" e o batimento entre os lotes. A faixa de execuções deixa
+        o otimizador escolher entre o índice da tabela (ix_pendencia_mesma) e o da execução (ix_pendencia_execucao)."""
+        desde = self._desde_avisos(tab)
+        av, n = {}, 0
+        mostrou = self._etapa_leitura(tab, 0, forcar=True)
+        with self._c_fluxo() as c:
+            c.execute("SELECT chave_original, regra, gravidade FROM %s.pendencia WHERE tabela_origem=%%s"
+                      " AND situacao='aberta' AND execucao_id>=%%s AND execucao_id<%%s AND chave_original IS NOT NULL"
+                      " AND amostra IS NULL AND chave_original<>'*'" % self.ctl, (tab, int(desde), int(self.eid)))
+            lote = getattr(c, "fetchmany", None)
+            while True:
+                rs = lote(self.LOTE_AVISOS_ANT) if lote else c.fetchall()
+                for k, r, g in rs:
+                    av.setdefault(k, set()).add((r, g))
+                n += len(rs)
+                if rs and lote:
+                    mostrou = self._etapa_leitura(tab, n) or mostrou
+                if not lote or not rs:
+                    break
+        iguais = {}  # poucas combinações de (regra, gravidade): um objeto só para cada uma (6,2 milhões de chaves)
+        for k, s in av.items():
+            f = frozenset(s)
+            av[k] = iguais.setdefault(f, f)
+        b = getattr(self, "progresso", None)
+        if mostrou and isinstance(b, Batimento) and b.etapa is not None:
+            b.fn(b.frac, b.etapa)  # a tela volta à etapa da carga
+        elif mostrou and getattr(self, "_etapa_envio", None) is not None:
+            self._etapa_envio(None)  # gravador paralelo: o coordenador volta à etapa da onda
+        return av
 
     def _situacao(self, tab, chave, h):
         """'nova', 'igual' ou 'alterada', contra o estado guardado. Linha já vista e recusada: reemite a regra da
@@ -1962,6 +2039,7 @@ class Carga:
         pl = getattr(self, "placar", None)
         for i, t in enumerate(self.tabelas):
             self._tab_atual = t
+            self._rotulo_tab = (t, MAPA[t]["entidade"])
             self.progresso(i / len(self.tabelas), "carregando %s" % MAPA[t]["entidade"])
             if t in pulados:
                 self._reconstruir(t)
@@ -2123,6 +2201,9 @@ class Carga:
         aplicar_limite_recusa(res)
         pend = resumo_pendencias(self.pend, self.pend_repetidas, lambda t: ENTIDADE_DA_TABELA.get(t, "outra"),
                                  self.__dict__.get("pend_dobradas"))
+        aprox = self.__dict__.get("herdadas_aproximadas")
+        if aprox:  # contagem herdada que passou do teto: aproximada (continuar._agregar_tabela), nunca como exata
+            pend["herdadas_aproximadas"] = sorted(aprox)
         with self._c() as c:
             for ent, r in res.items():
                 c.execute("INSERT INTO %s.conciliacao (execucao_id, entidade, registros_origem, registros_destino,"

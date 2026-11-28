@@ -46,6 +46,7 @@ import re
 import pickle
 import signal
 import sys
+import time
 import traceback
 import zlib
 from multiprocessing.connection import Pipe, wait
@@ -67,7 +68,7 @@ _FORA = frozenset({"lt", "cr", "progresso", "_tab_atual", "mapa_exec", "plano", 
                    "_prox_id", "_bloco", "_atualizar", "_linha", "_grp", "_grupos", "tipos", "seq", "_adiando",
                    "_esvaziando", "_adiar_linha", "_cab_varrido", "chave_cofre", "prop", "_leit", "_filhos", "_col_dest",
                    "_faixas_so", "_faixa_lim", "_faixa_dts", "_reservar", "pular", "continuar_de", "memoria",
-                   "_carregar_existente", "_registrar", "placar", "_placar_envio", "_pl_base", "_parando",
+                   "_carregar_existente", "_registrar", "placar", "_placar_envio", "_etapa_envio", "_etapa_ultimo", "_pl_base", "_parando",
                    "_salto", "_salto_armado", "_h_salto",
                    # avisos anteriores (relidos da base de controle por tabela) e a janela das reemitidas (vazia a
                    # cada commit; o que a fase 2 ainda usa volta por `_reemitidas_fim`): na tabela "igual" de 6,2
@@ -595,6 +596,8 @@ def _gravador(cm, con):
         cm.progresso = lambda *a: None
         # placar ao vivo (carga.Placar): a diferença de cada commit vai ao coordenador pelo canal, sem resposta
         cm._placar_envio = lambda d: con.send((0, "placar", (d,)))
+        # etapa da leitura das pendências anteriores (carga._etapa_leitura): ao coordenador, sem resposta; None volta
+        cm._etapa_envio = lambda texto: con.send((0, "etapa", (texto,)))
         cm._prox_id, cm._fila, cm._buf, cm._diario = {}, [], [], []
         cm._agreg = {}  # decisão 65: as linhas agregadas do coordenador nunca são atualizadas por um gravador
         reserva = {}
@@ -721,6 +724,12 @@ def _servir(cm, filhos, fila, ao_feito, somar=frozenset()):
                 if prox_t is not None and pl is not None:
                     pl.inicio(cm.plano[prox_t if isinstance(prox_t, int) else prox_t[0]]["tabela"])
                 con.send((rid, True, prox_t))
+            elif op == "etapa":  # etapa de leitura de um gravador (sem resposta); None: volta à etapa da onda
+                from .carga import Batimento
+                b = getattr(cm, "progresso", None)
+                if isinstance(b, Batimento):
+                    b.ultimo = time.monotonic()  # o batimento da onda não a cobre antes do próximo intervalo
+                    b.fn(b.frac, b.etapa if a[0] is None else a[0])
             elif op == "placar":  # diferença de um commit do gravador (sem resposta)
                 if pl is not None:
                     pl.somar(a[0])

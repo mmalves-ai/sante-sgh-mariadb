@@ -170,7 +170,8 @@ class PlanoL504(unittest.TestCase):
         self.assertEqual(sentinela.aplicar("competencia_aaaamm", 202013), (None, "valor_fora_do_dominio"))
 
     def test_especialidade_procedimento_pelo_codigo(self):
-        c = self.cols("TBESPPRO")
+        c = {x["destino"]: x for x in reversed(self.plano["TBESPPRO"]["colunas"]["especialidade_procedimento"])}
+        # recusas-fase3 (R3a): a primeira declaração segue o procedimento; a concorrente (honorários) vem depois
         # recusas-fase2 P1a (R2): código em mais de uma tabela de honorários escolhe o de menor ID (>min:ID)
         self.assertEqual(c["item_faturavel_id"]["passos"], [{"tabela": "TBPROCTO", "modo": "alt", "arg": "COD_PROCEDIMENTO",
                                                              "escolha": ("min", "ID")}])

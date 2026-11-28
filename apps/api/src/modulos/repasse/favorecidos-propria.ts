@@ -733,6 +733,14 @@ export class PortaFavorecidosRepassePropria extends PortaEstabelecimentoPropria 
         [prestador, est.id],
       );
       if (!p) throw naoEncontrado('Prestador');
+      // Prestador migrado sem CPF nem CNPJ válido: a conta de repasse exige o documento do titular.
+      if (p['cnpj'] == null && p['cpf'] == null)
+        throw new ErroOperacao(
+          422,
+          'prestador-sem-documento',
+          'Prestador sem documento',
+          'O prestador não tem CPF nem CNPJ no cadastro: complete o documento antes de cadastrar a conta de repasse.',
+        );
       const novo = await tx.incluir('conta_bancaria_credor', {
         prestador_terceiro_id: prestador,
         banco_id: x.banco,

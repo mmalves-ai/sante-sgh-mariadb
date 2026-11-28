@@ -272,7 +272,7 @@ export const TABELAS_GRAVACAO_DIRETA = [
 const SELECAO_CONTA = `
   SELECT ch.id, ch.numero, ch.competencia, ch.natureza, ch.situacao, ch.fonte_pagadora_id,
          fp.nome AS fonte_nome, fp.tipo AS fonte_tipo,
-         COALESCE(NULLIF(p.nome_social, ''), pf.nome) AS paciente_nome, p.numero_prontuario,
+         COALESCE(NULLIF(p.nome_social, ''), pf.nome, IF(ch.paciente_id IS NULL, '(conta migrada sem paciente)', NULL)) AS paciente_nome, p.numero_prontuario,
          ch.valor_total, ch.fechada_em, ch.versao, ch.inicio_em, a.alta_medica_em, a.numero AS atendimento_numero,
          (SELECT COUNT(*) FROM pendencia_conta pc WHERE pc.conta_hospitalar_id = ch.id AND pc.excluido_em IS NULL
              AND pc.situacao IN ${PENDENCIA_ABERTA}) AS pendencias,
@@ -282,9 +282,9 @@ const SELECAO_CONTA = `
              AND cp.excluido_em IS NULL) AS pacotes
     FROM conta_hospitalar ch
     JOIN fonte_pagadora fp ON fp.id = ch.fonte_pagadora_id
-    JOIN paciente p ON p.id = ch.paciente_id
-    JOIN pessoa_fisica pf ON pf.id = p.pessoa_fisica_id
-    JOIN atendimento a ON a.id = ch.atendimento_id`;
+    LEFT JOIN paciente p ON p.id = ch.paciente_id
+    LEFT JOIN pessoa_fisica pf ON pf.id = p.pessoa_fisica_id
+    LEFT JOIN atendimento a ON a.id = ch.atendimento_id`;
 
 function diasEntre(desde: string, ate: string): number {
   return Math.round((Date.parse(`${ate}T00:00:00Z`) - Date.parse(`${desde}T00:00:00Z`)) / 86_400_000);
@@ -548,8 +548,8 @@ export class PortaFaturamentoPropria implements PortaFaturamento {
       const where = onde.join(' AND ');
       const total = await l.uma<Linha>(
         `SELECT COUNT(*) AS n FROM conta_hospitalar ch JOIN fonte_pagadora fp ON fp.id = ch.fonte_pagadora_id
-           JOIN paciente p ON p.id = ch.paciente_id JOIN pessoa_fisica pf ON pf.id = p.pessoa_fisica_id
-           JOIN atendimento a ON a.id = ch.atendimento_id WHERE ${where}`,
+           LEFT JOIN paciente p ON p.id = ch.paciente_id LEFT JOIN pessoa_fisica pf ON pf.id = p.pessoa_fisica_id
+           LEFT JOIN atendimento a ON a.id = ch.atendimento_id WHERE ${where}`,
         p,
       );
       const linhas = await l.consultar<Linha>(
@@ -1297,7 +1297,7 @@ export class PortaFaturamentoPropria implements PortaFaturamento {
         por.set(s, v);
       }
       const prazo = await l.uma<Linha>(
-        `SELECT COUNT(*) AS n FROM conta_hospitalar ch JOIN atendimento a ON a.id = ch.atendimento_id
+        `SELECT COUNT(*) AS n FROM conta_hospitalar ch LEFT JOIN atendimento a ON a.id = ch.atendimento_id
           WHERE ch.estabelecimento_id = ? AND ch.excluido_em IS NULL
             AND ch.situacao IN ('aberta','em_conferencia','em_auditoria')${conv}
             AND (a.alta_medica_em IS NULL OR a.alta_medica_em >= DATE_SUB(?, INTERVAL ? DAY))`,

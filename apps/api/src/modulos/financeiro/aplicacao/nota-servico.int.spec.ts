@@ -396,6 +396,57 @@ describe.skipIf(SEM_BANCO)('ciclo da nota de serviço: lote, cancelamento e subs
     expect(await ler((l) => notasServico(l, outroEst))).toEqual([]);
   });
 
+  it('conta migrada sem paciente nem atendimento (nula só no migrado): a nota pela conta recusa com conta-sem-paciente e nada é gravado', async () => {
+    const conta = await m.nucleo.escrever({ cliente: CLIENTE, correlacao: 'preparo-ns-113' }, async (e) => {
+      const agora = new Date();
+      const fonte = Number(
+        (await e.uma<{ id: number }>('SELECT id FROM fonte_pagadora WHERE codigo = ?', [`${P}-NSPJ`]))?.id,
+      );
+      const tipoConta = Number(
+        (await e.uma<{ id: number }>('SELECT id FROM tipo_conta ORDER BY id LIMIT 1'))?.id,
+      );
+      return e.inserir(
+        `INSERT INTO conta_hospitalar (estabelecimento_id, numero, atendimento_id, paciente_id, fonte_pagadora_id,
+           tipo_conta_id, natureza, competencia, inicio_em, origem, criado_em)
+         VALUES (?, ?, NULL, NULL, ?, ?, 'ambulatorial', '2026-10-01', '2026-10-05', 'migracao', ?)`,
+        [est, `${P}-NSCM`, fonte, tipoConta, agora],
+      );
+    });
+    try {
+      const antes = Number(
+        (await consultar('SELECT COUNT(*) AS n FROM nota_servico WHERE estabelecimento_id = ?', [est]))[0]?.[
+          'n'
+        ],
+      );
+      expect(
+        await codigoDaGravacao(
+          emitir([
+            {
+              tituloReceber: null,
+              conta,
+              classificacao: '010101',
+              itemServico: '4.03',
+              valorServicos: 100,
+              aliquotaIss: 2,
+              deducoes: [],
+            },
+          ]),
+        ),
+      ).toBe('conta-sem-paciente');
+      expect(
+        Number(
+          (
+            await consultar('SELECT COUNT(*) AS n FROM nota_servico WHERE estabelecimento_id = ?', [est])
+          )[0]?.['n'],
+        ),
+      ).toBe(antes);
+    } finally {
+      await m.nucleo.escrever({ cliente: CLIENTE, correlacao: 'limpeza-ns-113' }, (e) =>
+        e.executar('DELETE FROM conta_hospitalar WHERE id = ?', [conta]),
+      );
+    }
+  });
+
   it('cancela com motivo do catálogo e justificativa: a nota fica, cancelada, e a fatura volta a poder ter nota', async () => {
     const id = await notaDaFatura(fat['NS1'] as number);
     const cancelar = (motivoId: number, justificativa: string, e0 = est) =>

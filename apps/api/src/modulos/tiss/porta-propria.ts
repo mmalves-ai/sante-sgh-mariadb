@@ -394,14 +394,16 @@ export class PortaTissPropria implements PortaTiss {
       const p: unknown[] = [est, f.convenio];
       let sql = `
         SELECT ch.id, ch.versao, ch.numero, ch.fonte_pagadora_id, ch.natureza, ch.competencia, ch.valor_total,
-               ch.fechada_em, pf.nome AS beneficiario,
+               ch.fechada_em, COALESCE(pf.nome, IF(ch.paciente_id IS NULL, '(conta migrada sem paciente)', NULL)) AS beneficiario,
                (SELECT COUNT(*) FROM conta_hospitalar_item ci WHERE ci.conta_hospitalar_id = ch.id
                   AND ci.excluido_em IS NULL AND ci.situacao NOT IN ('sem_cobranca','transferido','estornado')) AS itens
           FROM conta_hospitalar ch
-          JOIN paciente pa ON pa.id = ch.paciente_id
-          JOIN pessoa_fisica pf ON pf.id = pa.pessoa_fisica_id
+          LEFT JOIN paciente pa ON pa.id = ch.paciente_id
+          LEFT JOIN pessoa_fisica pf ON pf.id = pa.pessoa_fisica_id
          WHERE ch.estabelecimento_id = ? AND ch.excluido_em IS NULL AND ch.situacao = 'fechada'
            AND ch.fonte_pagadora_id = ?
+           -- Conta migrada sem paciente não vai ao lote (recusa conta-sem-paciente): aparece no acompanhamento.
+           AND ch.paciente_id IS NOT NULL
            AND NOT EXISTS (SELECT 1 FROM lote_tiss_conta ltc JOIN lote_tiss lt ON lt.id = ltc.lote_tiss_id
                             WHERE ltc.conta_hospitalar_id = ch.id AND ltc.excluido_em IS NULL
                               AND lt.excluido_em IS NULL AND lt.situacao <> 'cancelado')`;
@@ -445,15 +447,15 @@ export class PortaTissPropria implements PortaTiss {
       const p: unknown[] = [est];
       let sql = `
         SELECT ch.id, ch.versao, ch.numero, ch.fonte_pagadora_id, fp.nome AS fonte, ch.natureza, ch.situacao,
-               ch.fechada_em, ch.valor_total, pf.nome AS beneficiario, g.tipo_guia, g.numero_guia_prestador,
+               ch.fechada_em, ch.valor_total, COALESCE(pf.nome, IF(ch.paciente_id IS NULL, '(conta migrada sem paciente)', NULL)) AS beneficiario, g.tipo_guia, g.numero_guia_prestador,
                g.data_emissao, g.valor_total AS valor_guia,
                (SELECT MAX(ltc.lote_tiss_id) FROM lote_tiss_conta ltc JOIN lote_tiss lt ON lt.id = ltc.lote_tiss_id
                  WHERE ltc.conta_hospitalar_id = ch.id AND ltc.excluido_em IS NULL AND lt.excluido_em IS NULL
                    AND lt.situacao <> 'cancelado') AS lote
           FROM conta_hospitalar ch
           JOIN fonte_pagadora fp ON fp.id = ch.fonte_pagadora_id
-          JOIN paciente pa ON pa.id = ch.paciente_id
-          JOIN pessoa_fisica pf ON pf.id = pa.pessoa_fisica_id
+          LEFT JOIN paciente pa ON pa.id = ch.paciente_id
+          LEFT JOIN pessoa_fisica pf ON pf.id = pa.pessoa_fisica_id
           LEFT JOIN guia_tiss g ON g.conta_hospitalar_id = ch.id AND g.excluido_em IS NULL
                 AND g.guia_tiss_principal_id IS NULL AND g.situacao <> 'cancelada'
          WHERE ch.estabelecimento_id = ? AND ch.excluido_em IS NULL
@@ -608,11 +610,11 @@ export class PortaTissPropria implements PortaTiss {
       const [lote] = await this.lotesLidos(l, est, ' AND lt.id = ?', [id], hoje);
       if (!lote) return null;
       const contas = await l.consultar<Linha>(
-        `SELECT ch.id, ch.numero, ch.valor_total, ch.situacao, pf.nome AS beneficiario
+        `SELECT ch.id, ch.numero, ch.valor_total, ch.situacao, COALESCE(pf.nome, IF(ch.paciente_id IS NULL, '(conta migrada sem paciente)', NULL)) AS beneficiario
            FROM lote_tiss_conta ltc
            JOIN conta_hospitalar ch ON ch.id = ltc.conta_hospitalar_id
-           JOIN paciente pa ON pa.id = ch.paciente_id
-           JOIN pessoa_fisica pf ON pf.id = pa.pessoa_fisica_id
+           LEFT JOIN paciente pa ON pa.id = ch.paciente_id
+           LEFT JOIN pessoa_fisica pf ON pf.id = pa.pessoa_fisica_id
           WHERE ltc.lote_tiss_id = ? AND ltc.excluido_em IS NULL AND ch.estabelecimento_id = ?
           ORDER BY ch.numero`,
         [id, est],
@@ -949,7 +951,7 @@ export class PortaTissPropria implements PortaTiss {
         p.push(f.convenio);
       }
       const linhas = await l.consultar<Linha>(
-        `SELECT ch.id, ch.numero, ch.fonte_pagadora_id, ch.competencia, ch.valor_total, pf.nome AS beneficiario,
+        `SELECT ch.id, ch.numero, ch.fonte_pagadora_id, ch.competencia, ch.valor_total, COALESCE(pf.nome, IF(ch.paciente_id IS NULL, '(conta migrada sem paciente)', NULL)) AS beneficiario,
                 COALESCE(SUM(gi.valor_apresentado - gi.valor_glosado), 0) AS pago,
                 COALESCE(SUM(gi.valor_glosado), 0) AS glosa,
                 SUM(gi.valor_glosado > 0) AS glosados,
@@ -957,8 +959,8 @@ export class PortaTissPropria implements PortaTiss {
                 SUM(ci.id IS NOT NULL AND gi.id IS NULL) AS nao_conciliados,
                 MIN(CASE WHEN gi.decisao = 'pendente' AND gi.valor_glosado > 0 THEN gl.data_limite_recurso END) AS prazo
            FROM conta_hospitalar ch
-           JOIN paciente pa ON pa.id = ch.paciente_id
-           JOIN pessoa_fisica pf ON pf.id = pa.pessoa_fisica_id
+           LEFT JOIN paciente pa ON pa.id = ch.paciente_id
+           LEFT JOIN pessoa_fisica pf ON pf.id = pa.pessoa_fisica_id
            LEFT JOIN conta_hospitalar_item ci ON ci.conta_hospitalar_id = ch.id AND ci.excluido_em IS NULL
                  AND ci.situacao NOT IN ('sem_cobranca','transferido','estornado')
            LEFT JOIN glosa_item gi ON gi.id = ${glosaVivaDoItem('ci.id')}

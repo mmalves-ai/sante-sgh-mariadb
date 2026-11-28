@@ -249,7 +249,7 @@ async function feriadosDe(l: Consulta, est: number, datas: string[]): Promise<Se
 async function contaDeUrgencia(l: Consulta, conta: number): Promise<boolean> {
   const r = await l.uma<Linha>(
     `SELECT ct.urgencia FROM conta_hospitalar c
-       JOIN atendimento a ON a.id = c.atendimento_id
+       LEFT JOIN atendimento a ON a.id = c.atendimento_id
        LEFT JOIN carater_atendimento_tiss ct ON ct.id = a.carater_atendimento_tiss_id
       WHERE c.id = ?`,
     [conta],

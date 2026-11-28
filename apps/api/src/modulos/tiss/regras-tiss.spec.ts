@@ -34,6 +34,7 @@ const conta = {
   situacao: 'fechada',
   emLote: false,
   competenciaFechada: false,
+  semPaciente: false,
 };
 
 describe('conta para o lote (modelo)', () => {
@@ -52,6 +53,8 @@ describe('conta para o lote (modelo)', () => {
     expect(c({ natureza: 'internacao' }, 3)).toBeUndefined();
     expect(c({ natureza: 'internacao' }, 2)).toBe('tipo-guia-incompativel');
     expect(c({ competenciaFechada: true })).toBe('competencia-fechada');
+    expect(c({ semPaciente: true })).toBe('conta-sem-paciente');
+    expect(c({ semPaciente: false })).toBeUndefined();
   });
 });
 

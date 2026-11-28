@@ -151,7 +151,7 @@ class LinhaAgregada(unittest.TestCase):
         cg._avisos_ant = {}
         cg._c = lambda: _C(cg.cr)
         cg._reemitir_avisos(T, "1")
-        self.assertIn("amostra IS NULL", sql[0])
+        self.assertIn("amostra IS NULL", [x for x in sql if "conector_tabela_concluida" not in x][0])
 
 
 class LinhaJaVista(unittest.TestCase):

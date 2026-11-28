@@ -231,7 +231,7 @@ export async function aplicarAcordoNoItem(
   const ctx = await tx.uma<Linha>(
     `SELECT c.tipo_conta_id, a.regime_atendimento_id, ra.codigo_tiss AS regime, ct.urgencia
        FROM conta_hospitalar c
-       JOIN atendimento a ON a.id = c.atendimento_id
+       LEFT JOIN atendimento a ON a.id = c.atendimento_id
        LEFT JOIN regime_atendimento ra ON ra.id = a.regime_atendimento_id
        LEFT JOIN carater_atendimento_tiss ct ON ct.id = a.carater_atendimento_tiss_id
       WHERE c.id = ?`,
