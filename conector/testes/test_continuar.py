@@ -95,6 +95,36 @@ def _sujo_no_filho(cm):
     return kb / 1024
 
 
+def _medir_gravador(cm, con):
+    """Alvo da matriz no teste: nasce como o gravador (mensagem, rastreio, _pre_tocar, _base), percorre o estado e
+    devolve o Private_Dirty em kB e o que recebeu."""
+    try:
+        paralelo._ATIVO[0] = True
+        nomes = paralelo._receber_estado(cm, con)
+        paralelo._pre_tocar(cm, frozenset(), tudo_pequeno=True)
+        paralelo._base(cm)
+        comp = [v for d in (cm.vistas, cm.origem) for v in dict.values(d) if isinstance(v, paralelo._Longe)]
+        for d in (cm.vistas, cm.origem):
+            for v in dict.values(d):
+                if isinstance(v, (set, dict)):
+                    for _ in v:
+                        pass
+        with open("/proc/self/smaps_rollup") as f:
+            kb = sum(int(x.split()[1]) for x in f if x.startswith("Private_Dirty:"))
+        con.send((kb, {"existente": sorted(nomes), "compactos": len(comp), "tamanhos": [len(v) for v in comp]}))
+    finally:
+        os._exit(0)
+
+
+def _sujo_pela_matriz(mz, cm):
+    pai, pid = mz.gravador()
+    pai.send_bytes(paralelo._estado_gravador(cm))
+    kb, est = pai.recv()
+    pai.close()
+    paralelo._esperar_fim(pid)
+    return kb / 1024, est
+
+
 class Memoria(unittest.TestCase):
     def setUp(self):
         self._env = os.environ.get("CONECTOR_ESTADO_MIN")
@@ -154,6 +184,34 @@ class Memoria(unittest.TestCase):
               % (cru, comp))
         self.assertGreater(cru, 20)
         self.assertLess(comp, cru / 4, (cru, comp))
+
+    @unittest.skipUnless(os.path.exists("/proc/self/smaps_rollup"), "precisa de /proc/self/smaps_rollup")
+    def test_gravador_da_matriz_independe_do_estado_do_coordenador(self):
+        """carga-unica T1: o gravador nasce da MATRIZ (fork no começo da carga, estado pequeno) e recebe só a mensagem;
+        o Private_Dirty dele não cresce com o estado do coordenador (de-para relido do banco, compactado à distância)."""
+        cm = _CM(3, 200)
+        mz = paralelo._Matriz(cm, alvo=_medir_gravador)
+        try:
+            paralelo._rastrear(cm)
+            pequeno, est_p = _sujo_pela_matriz(mz, cm)
+            grande_cm = _CM(3, 150000)  # estado grande no coordenador DEPOIS da matriz (como a carga real)
+            for n in ("existente", "vistas", "origem", "aguardam", "pend"):
+                setattr(cm, n, getattr(grande_cm, n))
+            del grande_cm
+            for k in range(3):  # de-para fica (usado depois); chaves vistas e origem compactadas, como na carga
+                paralelo._fim_onda(cm, k, [k], [9, 9, 9], log=False)
+            paralelo._rastrear(cm)
+            grande, est_g = _sujo_pela_matriz(mz, cm)
+        finally:
+            mz.fechar()
+        herdado = _sujo_no_filho(cm)  # o fork do coordenador, como era
+        print("\nMEMORIA gravador da matriz: Private_Dirty com estado pequeno %.1f MB, com 3 x 150 mil linhas %.1f MB"
+              " (fork do coordenador: %.1f MB)" % (pequeno, grande, herdado))
+        self.assertEqual(est_g["existente"], ["T0", "T1", "T2"])        # só os nomes; o gravador relê do banco
+        self.assertEqual(est_g["compactos"], 6)                          # vistas e origem: marcadores
+        self.assertEqual(est_g["tamanhos"], [150000] * 6)
+        self.assertGreater(herdado, 20)
+        self.assertLess(grande - pequeno, 3, (pequeno, grande, herdado))
 
 
 # ------------------------------------------------------------------ regra das concluídas (MariaDB)

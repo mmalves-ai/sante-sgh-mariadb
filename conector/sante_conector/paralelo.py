@@ -33,9 +33,35 @@ Memória (rodada retomar-importacao, 2026-11-23; a carga real chegou a 34 GB no 
 - o gravador não devolve o de-para que só LEU do banco (`_SO_CACHE`): o coordenador relê se precisar;
 - `medir` (RSS e linhas do estado) vai ao stderr do worker a cada onda e ao resumo da carga (`carga.memoria`).
 
-Estado em memória: o gravador nasce do fork com todo o estado do coordenador e devolve só a diferença (chaves tocadas
-dos dicionários, cauda das listas, soma dos contadores); o coordenador junta e segue com a fase 2, o Sincronizar, a
-conciliação e o relatório exatamente como antes. `CONECTOR_GRAVADORES=1` é a carga de um processo só, sem mudança.
+Estado em memória: o gravador devolve só a diferença (chaves tocadas dos dicionários, cauda das listas, soma dos
+contadores); o coordenador junta e segue com a fase 2, o Sincronizar, a conciliação e o relatório exatamente como antes.
+`CONECTOR_GRAVADORES=1` é a carga de um processo só, sem mudança.
+
+MATRIZ (carga-unica T1, 2026-11-28): na carga da ProntoCardio (27-28/11) o gravador nascia do `os.fork()` do coordenador
+em cada onda e herdava o estado inteiro; a contagem de referências copiava as páginas e cada um de 6 gravadores ficou
+com 21 GB de RSS. Agora, LOGO no começo da carga paralela (antes de qualquer de-para grande), o coordenador cria por fork
+um processo `_Matriz`, que congela o próprio estado pequeno (`gc.freeze`) e fica esperando pedidos; cada gravador nasce
+do fork DA MATRIZ e recebe pela primeira mensagem (`_estado_gravador`, um `bytes` por onda) o estado de que precisa. O
+canal do gravador é criado pelo coordenador e a ponta do filho vai à matriz por passagem de descritor
+(`multiprocessing.reduction`). O gravador termina e é recolhido pela matriz (SIGCHLD ignorado); o coordenador espera o
+fim por `_esperar_fim` e mata com SIGKILL como antes.
+
+Estado do coordenador que o gravador usava (herdado do fork) e de onde vem agora (nada sumiu):
+- `existente` (de-para de toda tabela já lida): do BANCO. A mensagem leva só os NOMES das tabelas que o coordenador tem
+  em memória (as da onda e as ligadas a ela continuam carregadas no coordenador antes da onda); no gravador
+  `_DeParaSobDemanda` relê do conector_origem (`_carregar_existente`, igual à memória depois do commit que precede a
+  onda) a tabela de um desses nomes no primeiro acesso (`in`, `[]`, `get`, `setdefault`, `pop`), e o que só foi lido
+  não volta (`_SO_CACHE`, agora também para os nomes do coordenador);
+- `vistas`, `origem`, `aguardam` compactados (`Compacto`, só a conciliação lê): MENSAGEM com um marcador `_Longe`
+  (mesmo tamanho; `abrir` pede o conteúdo ao coordenador pelo canal, op `compacto`); os não compactados: MENSAGEM;
+- todo o resto de `vars(cm)` (contadores, `pend`, `pend_dobradas`, `pend_repetidas`, `_pl_base` do placar, caches de
+  referência `_origem_pai`/`_alt`/`_alt_lista`/`_idx_*`/`_cod`/`_esp`, `divididas`, `por_tabela`, `plano`,
+  `mapa_exec`, `_reemitidas_fim`, `chave_cofre` etc.) e `prop._pend`/`prop._filhos` (propagador de pendências):
+  MENSAGEM, por atributo; atributo que o coordenador apagou também é apagado no gravador;
+- conexões e objetos do processo (`lt`, `cr`, `progresso`, `placar`, `_carregar_existente`, `_registrar`,
+  `_placar_envio`, `_etapa_envio`, `_reservar`): refeitos no gravador como antes (`_gravador`); o atributo que não
+  serializa (função guardada no estado) fica o da matriz, igual ao do começo da carga, e o nome vai ao stderr;
+- código e constantes dos módulos: da MATRIZ (o mesmo do coordenador no começo da carga).
 """
 import gc
 import inspect
@@ -49,7 +75,8 @@ import sys
 import time
 import traceback
 import zlib
-from multiprocessing.connection import Pipe, wait
+from multiprocessing import reduction
+from multiprocessing.connection import Connection, Pipe, wait
 
 import pymysql
 
@@ -512,6 +539,189 @@ def ondas(plano, mapa_exec, fks=None, refs=None):
     return saida
 
 
+# ----- matriz: o gravador nasce dela, com estado pequeno -----
+_CLI = [None]  # no gravador: o canal com o coordenador (pedido do conteúdo de um `_Longe`)
+_HERDADO = []  # no gravador: valores herdados da matriz trocados pelo estado da mensagem (nunca liberados: liberar
+#                percorreria e copiaria as páginas herdadas)
+# não vão na mensagem: conexões e objetos do processo (refeitos no gravador) e o de-para (relido do banco)
+_NAO_ENVIA = frozenset({"lt", "cr", "progresso", "placar", "prop", "existente", "_carregar_existente", "_registrar",
+                        "_placar_envio", "_etapa_envio", "_reservar"})
+_COMPACTAVEIS = ("vistas", "origem", "aguardam")
+_AVISADOS = set()
+
+
+class _Longe(Compacto):
+    """No gravador, no lugar de um `Compacto` do coordenador: mesmo tamanho; `abrir` pede o conteúdo pelo canal."""
+    __slots__ = ("nome", "chave")
+
+    def __init__(self, nome, chave, n):
+        self.nome, self.chave, self.n, self.dados = nome, chave, n, b""
+
+    def __reduce__(self):
+        return _Longe, (self.nome, self.chave, self.n)
+
+    def abrir(self):
+        v = _CLI[0].chamar("compacto", self.nome, self.chave)
+        return v.abrir() if isinstance(v, Compacto) else v
+
+
+class _DeParaSobDemanda(_Rastreado):
+    """`existente` do gravador: a tabela que o coordenador tem em memória (`nomes`) é relida do banco no 1º acesso."""
+    __slots__ = ("nomes", "carregar")
+
+    def __init__(self, nomes, carregar):
+        super().__init__()
+        self.nomes, self.carregar = set(nomes), carregar
+
+    def _garantir(self, k):
+        if k in self.nomes and not dict.__contains__(self, k):
+            self.nomes.discard(k)
+            self.carregar(k)
+
+    def __contains__(self, k):
+        return dict.__contains__(self, k) or k in self.nomes
+
+    def __getitem__(self, k):
+        self._garantir(k)
+        return dict.__getitem__(self, k)
+
+    def get(self, k, d=None):
+        self._garantir(k)
+        return dict.get(self, k, d)
+
+    def setdefault(self, k, v=None):
+        self._garantir(k)
+        return super().setdefault(k, v)
+
+    def pop(self, k, *d):
+        self._garantir(k)
+        return super().pop(k, *d)
+
+
+def _estado_gravador(cm):
+    """Estado do coordenador que o gravador precisa (ver MATRIZ no docstring do módulo), num `bytes` por onda."""
+    attrs, fora = {}, []
+    for n, v in list(vars(cm).items()):
+        if n in _NAO_ENVIA:
+            continue
+        if n in _COMPACTAVEIS and isinstance(v, dict):
+            v = {k: (_Longe(n, k, len(x)) if isinstance(x, Compacto) else x) for k, x in dict.items(v)}
+        try:
+            attrs[n] = pickle.dumps(v, protocol=pickle.HIGHEST_PROTOCOL)
+        except Exception:  # noqa: BLE001 - função ou objeto do processo: fica o da matriz
+            fora.append(n)
+    prop = getattr(cm, "prop", None)
+    pr = {n: pickle.dumps(getattr(prop, n), protocol=pickle.HIGHEST_PROTOCOL) for n in ("_pend", "_filhos")
+          if hasattr(prop, n)}
+    ex = getattr(cm, "existente", None)
+    novos = [n for n in fora if n not in _AVISADOS]
+    if novos:
+        _AVISADOS.update(novos)
+        print("conector matriz: atributos que ficam os da matriz: %s" % ", ".join(sorted(novos)), file=sys.stderr,
+              flush=True)
+    return pickle.dumps({"cm": attrs, "prop": pr, "todos": list(vars(cm)), "fora": fora,
+                         "existente": list(ex) if isinstance(ex, dict) else None}, protocol=pickle.HIGHEST_PROTOCOL)
+
+
+def _receber_estado(cm, con):
+    """No gravador: lê a 1ª mensagem e põe no `cm` herdado da matriz o estado do coordenador; devolve os nomes do
+    de-para do coordenador."""
+    est = pickle.loads(con.recv_bytes())
+    prop = getattr(cm, "prop", None)
+    _HERDADO.append((dict(vars(cm)), dict(vars(prop)) if hasattr(prop, "__dict__") else None))
+    manter = set(est["cm"]) | set(est["fora"]) | _NAO_ENVIA
+    for n in [n for n in vars(cm) if n not in manter and n not in est["todos"]]:
+        delattr(cm, n)  # apagado no coordenador depois do começo da carga
+    for n, b in est["cm"].items():
+        setattr(cm, n, pickle.loads(b))
+    for n, b in est["prop"].items():
+        setattr(prop, n, pickle.loads(b))
+    nomes = est["existente"] or ()
+    if est["existente"] is not None:
+        cm.existente = _DeParaSobDemanda(nomes, lambda t: cm._carregar_existente(t))
+    _rastrear(cm)
+    return set(nomes)
+
+
+def _esperar_fim(pid):
+    """Fim do gravador: filho da matriz (recolhido por ela), ou deste processo (teste)."""
+    try:
+        os.waitpid(pid, 0)
+        return
+    except ChildProcessError:
+        pass
+    while True:
+        try:
+            os.kill(pid, 0)
+        except (ProcessLookupError, PermissionError):
+            return
+        time.sleep(0.01)
+
+
+def _matriz(cm, con, alvo):
+    try:
+        signal.signal(signal.SIGCHLD, signal.SIG_IGN)  # o gravador terminado é recolhido sozinho
+        gc.collect()
+        gc.freeze()  # o coletor não percorre (nem copia) o estado herdado, aqui e nos gravadores
+        while True:
+            try:
+                op = con.recv()
+            except EOFError:
+                break
+            if op != "gravador":
+                break
+            fd = reduction.recv_handle(con)
+            pid = os.fork()
+            if pid == 0:
+                try:
+                    con.close()
+                    signal.signal(signal.SIGCHLD, signal.SIG_DFL)
+                    alvo(cm, Connection(fd))
+                finally:
+                    os._exit(0)
+            os.close(fd)
+            con.send(pid)
+    finally:
+        os._exit(0)
+
+
+class _Matriz:
+    """Processo criado no começo da carga paralela; cria os gravadores por fork do próprio estado pequeno."""
+
+    def __init__(self, cm, alvo=None):
+        self.ctl, filho = Pipe()
+        sys.stdout.flush()
+        sys.stderr.flush()
+        pid = os.fork()
+        if pid == 0:
+            self.ctl.close()
+            _matriz(cm, filho, alvo or _gravador)
+        filho.close()
+        self.pid = pid
+
+    def gravador(self):
+        """(canal do coordenador, pid) de um gravador novo."""
+        pai, filho = Pipe()
+        try:
+            self.ctl.send("gravador")
+            reduction.send_handle(self.ctl, filho.fileno(), self.pid)
+            pid = self.ctl.recv()
+        finally:
+            filho.close()
+        return pai, pid
+
+    def fechar(self):
+        try:
+            self.ctl.send(None)
+        except (OSError, ValueError):
+            pass
+        self.ctl.close()
+        try:
+            os.waitpid(self.pid, 0)
+        except ChildProcessError:
+            pass
+
+
 # ----- gravador (processo filho) -----
 class _Cliente:
     def __init__(self, con):
@@ -591,9 +801,11 @@ def _resumo_erro(e, tabela):
 
 def _gravador(cm, con):
     cli = _Cliente(con)
+    _CLI[0] = cli
     tabela = None
     try:
         _ATIVO[0] = True
+        nomes_coord = _receber_estado(cm, con)  # estado do coordenador (MATRIZ no docstring do módulo)
         from . import carga as _carga
         _carga.EM_GRAVADOR[0] = True  # o gravador dobra só a cauda dele (acima do tamanho herdado)
         _carga.GRAVADOR_BASE_PEND[0] = len(cm.pend)
@@ -626,7 +838,7 @@ def _gravador(cm, con):
 
         def carregar_existente(tab):
             carregar0(tab)
-            if tab in do_plano:
+            if tab in do_plano or tab in nomes_coord:
                 _SO_CACHE.add(tab)
 
         def registrar(tab, *a, **kw):
@@ -749,7 +961,7 @@ def _servir(cm, filhos, fila, ao_feito, somar=frozenset()):
             elif op == "pausa":  # o gravador parou depois de um commit (pedido de pausa)
                 del vivos[con]
                 try:
-                    os.waitpid(pid, 0)
+                    _esperar_fim(pid)
                 except OSError:
                     pass
                 pausados.append(a[0] if a else None)
@@ -761,20 +973,22 @@ def _servir(cm, filhos, fila, ao_feito, somar=frozenset()):
                         prox[dt] = int(c.fetchone()[0]) + 1
                 con.send((rid, True, (prox[dt], prox[dt] + q)))
                 prox[dt] += q
+            elif op == "compacto":  # conteúdo de um `_Longe` do gravador
+                con.send((rid, True, getattr(cm, a[0]).get(a[1])))
             elif op == "fim":
                 del vivos[con]
-                os.waitpid(pid, 0)
+                _esperar_fim(pid)
                 _juntar(cm, a[0], somar)
             elif op == "erro":
                 del vivos[con]
                 try:
-                    os.waitpid(pid, 0)
+                    _esperar_fim(pid)
                 except OSError:
                     pass
                 for p in vivos.values():
-                    try:  # SIGKILL: o gravador parado na espera de uma leitura não trata SIGTERM e o waitpid travaria
+                    try:  # SIGKILL: o gravador parado na espera de uma leitura não trata SIGTERM e a espera travaria
                         os.kill(p, signal.SIGKILL)
-                        os.waitpid(p, 0)
+                        _esperar_fim(p)
                     except OSError:
                         pass
                 raise GravadorFalhou(pid, a[0], a[1] if len(a) > 1 else "")
@@ -827,110 +1041,109 @@ def carregar(cm, contagens):
                 if pl.pausa_pedida:  # fim da tabela, commitada e marcada: ponto seguro
                     _parar_na_pausa(cm, i, ())
         return
-    feitos = [sum(1 for p in cm.plano if p["tabela"] in pular)]
-    ws = ondas(cm.plano, cm.mapa_exec, fks_banco(cm.cr), refs)
-    pos = [0] * total
-    for k, onda in enumerate(ws):
-        for i in onda:
-            pos[i] = k
-    uso = ultimo_uso(total, refs, pos)
+    # MATRIZ: antes de qualquer de-para grande da carga paralela; os gravadores nascem dela, não deste processo
+    mz = _Matriz(cm)
+    try:
+        feitos = [sum(1 for p in cm.plano if p["tabela"] in pular)]
+        ws = ondas(cm.plano, cm.mapa_exec, fks_banco(cm.cr), refs)
+        pos = [0] * total
+        for k, onda in enumerate(ws):
+            for i in onda:
+                pos[i] = k
+        uso = ultimo_uso(total, refs, pos)
 
-    partes_feitas, completas = {}, set()
+        partes_feitas, completas = {}, set()
 
-    def ao_feito(f):
-        i = f if isinstance(f, int) else f[0]
-        feitos[0] += 1 if isinstance(f, int) else 1 / f[1]
-        if not isinstance(f, int):
-            partes_feitas[i] = partes_feitas.get(i, 0) + 1
-        if isinstance(f, int) or partes_feitas[i] >= f[1]:
-            completas.add(i)
+        def ao_feito(f):
+            i = f if isinstance(f, int) else f[0]
+            feitos[0] += 1 if isinstance(f, int) else 1 / f[1]
+            if not isinstance(f, int):
+                partes_feitas[i] = partes_feitas.get(i, 0) + 1
+            if isinstance(f, int) or partes_feitas[i] >= f[1]:
+                completas.add(i)
+                if pl is not None:
+                    pl.fim(cm.plano[i]["tabela"])
+            cm.progresso(feitos[0] / total, "carregando %s (onda %d de %d)" % (cm.plano[i]["destinos"][0], k + 1,
+                                                                                 len(ws)))
+        cm.divididas = getattr(cm, "divididas", {})
+        for k, onda in enumerate(ws):
+            onda = [i for i in onda if cm.plano[i]["tabela"] not in pular]
+            if not onda:
+                continue
+            # de-para da onda e das tabelas ligadas a ela no coordenador: os gravadores (da matriz) recebem só os nomes e
+            # releem do banco no 1º acesso; o que só leram não volta (`_SO_CACHE`), porque o coordenador já tem
+            for t in sorted({cm.plano[j]["tabela"] for i in onda for j in [i] + sorted(refs.get(i, ()))}):
+                if t not in cm.existente:
+                    cm._carregar_existente(t)
+            tarefas = []  # (linhas estimadas, posição no plano, tarefa: índice ou (índice, parte, partes, lo, hi, faixas))
+            for i in onda:
+                p, est = cm.plano[i], int(contagens.get(cm.plano[i]["tabela"], 0) or 0)
+                fx = cm._faixas_divisao(p) if divisivel(cm, p, contagens) else []
+                q = min(n, len(fx))
+                if q > 1:
+                    partes = [fx[j * len(fx) // q:(j + 1) * len(fx) // q] for j in range(q)]
+                    for j, pt in enumerate(partes):
+                        lo, hi = (None if j == 0 else pt[0][0]), (None if j == q - 1 else partes[j + 1][0][0])
+                        tarefas.append((est / q, i, j, (i, j, q, lo, hi, pt)))
+                    cm.divididas[p["tabela"]] = q
+                else:
+                    tarefas.append((est, i, 0, i))
             if pl is not None:
-                pl.fim(cm.plano[i]["tabela"])
-        cm.progresso(feitos[0] / total, "carregando %s (onda %d de %d)" % (cm.plano[i]["destinos"][0], k + 1,
-                                                                             len(ws)))
-    cm.divididas = getattr(cm, "divididas", {})
-    for k, onda in enumerate(ws):
-        onda = [i for i in onda if cm.plano[i]["tabela"] not in pular]
-        if not onda:
-            continue
-        # de-para da onda e das tabelas ligadas a ela no coordenador ANTES do fork: os gravadores herdam (sem reler)
-        for t in sorted({cm.plano[j]["tabela"] for i in onda for j in [i] + sorted(refs.get(i, ()))}):
-            if t not in cm.existente:
-                cm._carregar_existente(t)
-        tarefas = []  # (linhas estimadas, posição no plano, tarefa: índice ou (índice, parte, partes, lo, hi, faixas))
-        for i in onda:
-            p, est = cm.plano[i], int(contagens.get(cm.plano[i]["tabela"], 0) or 0)
-            fx = cm._faixas_divisao(p) if divisivel(cm, p, contagens) else []
-            q = min(n, len(fx))
-            if q > 1:
-                partes = [fx[j * len(fx) // q:(j + 1) * len(fx) // q] for j in range(q)]
-                for j, pt in enumerate(partes):
-                    lo, hi = (None if j == 0 else pt[0][0]), (None if j == q - 1 else partes[j + 1][0][0])
-                    tarefas.append((est / q, i, j, (i, j, q, lo, hi, pt)))
-                cm.divididas[p["tabela"]] = q
-            else:
-                tarefas.append((est, i, 0, i))
-        if pl is not None:
-            pl.onda, pl.ondas = k + 1, len(ws)
-        if len(tarefas) == 1:
-            p = cm.plano[onda[0]]
+                pl.onda, pl.ondas = k + 1, len(ws)
+            if len(tarefas) == 1:
+                p = cm.plano[onda[0]]
+                if pl is not None:
+                    pl.inicio(p["tabela"])
+                cm.progresso(feitos[0] / total, "carregando %s (onda %d de %d)" % (p["destinos"][0], k + 1, len(ws)))
+                cm._tabela(p)
+                feitos[0] += 1
+                _fim_onda(cm, k, onda, uso)
+                if pl is not None:
+                    pl.fim(p["tabela"])
+                    if pl.pausa_pedida:  # fim da onda, commitada e marcada
+                        _parar_na_pausa(cm, k, ())
+                continue
+            cm._commit()  # o que a onda anterior gravou fica visível aos gravadores
+            _rastrear(cm)
+            fila = [x[3] for x in sorted(tarefas, key=lambda x: (-x[0], x[1], x[2]))]
+            somar = frozenset(cm.plano[x[0]]["tabela"] for x in fila if not isinstance(x, int))
+            cm.progresso(feitos[0] / total, "carregando %d tabelas em paralelo (onda %d de %d)" % (len(onda), k + 1,
+                                                                                                   len(ws)))
+            filhos = {}
+            try:
+                estado = _estado_gravador(cm)
+                for _ in range(min(n, len(fila))):
+                    pai, pid = mz.gravador()
+                    filhos[pai] = pid
+                    pai.send_bytes(estado)
+                del estado
+                completas.clear()
+                pausados = _servir(cm, filhos, fila, ao_feito, somar)
+            except BaseException:
+                # qualquer saída com erro (gravador morto sem "erro", falha no coordenador): nenhum gravador fica vivo
+                # gravando no cliente depois da execução marcada como falha, nem como zumbi
+                for pid in filhos.values():
+                    try:
+                        os.kill(pid, signal.SIGKILL)
+                    except OSError:
+                        pass
+                    try:
+                        _esperar_fim(pid)
+                    except OSError:
+                        pass
+                raise
+            finally:
+                for con in filhos:
+                    con.close()
             if pl is not None:
-                pl.inicio(p["tabela"])
-            cm.progresso(feitos[0] / total, "carregando %s (onda %d de %d)" % (p["destinos"][0], k + 1, len(ws)))
-            cm._tabela(p)
-            feitos[0] += 1
+                if pausados or pl.pausa_pedida and len(completas) < len(onda):
+                    _parar_na_pausa(cm, k, completas)  # no meio da onda: marca só as tabelas terminadas
+                cm._placar_rebase()  # o estado juntado dos gravadores já foi contado pelo canal
+                if pl.pausa_pedida:  # onda inteira terminada: o commit e a marca seguem; a pausa vem depois deles
+                    cm._parando = True
+            cm._commit()
             _fim_onda(cm, k, onda, uso)
-            if pl is not None:
-                pl.fim(p["tabela"])
-                if pl.pausa_pedida:  # fim da onda, commitada e marcada
-                    _parar_na_pausa(cm, k, ())
-            continue
-        cm._commit()  # o que a onda anterior gravou fica visível aos gravadores
-        _rastrear(cm)
-        fila = [x[3] for x in sorted(tarefas, key=lambda x: (-x[0], x[1], x[2]))]
-        somar = frozenset(cm.plano[x[0]]["tabela"] for x in fila if not isinstance(x, int))
-        cm.progresso(feitos[0] / total, "carregando %d tabelas em paralelo (onda %d de %d)" % (len(onda), k + 1,
-                                                                                               len(ws)))
-        filhos = {}
-        gc.collect()
-        gc.freeze()  # o coletor não toca nos objetos herdados (menos cópia de página nos filhos)
-        try:
-            for _ in range(min(n, len(fila))):
-                pai, filho = Pipe()
-                pid = os.fork()
-                if pid == 0:
-                    pai.close()
-                    _gravador(cm, filho)
-                filho.close()
-                filhos[pai] = pid
-        finally:
-            gc.unfreeze()
-        completas.clear()
-        try:
-            pausados = _servir(cm, filhos, fila, ao_feito, somar)
-        except BaseException:
-            # qualquer saída com erro (gravador morto sem "erro", falha no coordenador): nenhum gravador fica vivo
-            # gravando no cliente depois da execução marcada como falha, nem como zumbi
-            for pid in filhos.values():
-                try:
-                    os.kill(pid, signal.SIGKILL)
-                except OSError:
-                    pass
-                try:
-                    os.waitpid(pid, 0)
-                except OSError:
-                    pass
-            raise
-        finally:
-            for con in filhos:
-                con.close()
-        if pl is not None:
-            if pausados or pl.pausa_pedida and len(completas) < len(onda):
-                _parar_na_pausa(cm, k, completas)  # no meio da onda: marca só as tabelas terminadas
-            cm._placar_rebase()  # o estado juntado dos gravadores já foi contado pelo canal
-            if pl.pausa_pedida:  # onda inteira terminada: o commit e a marca seguem; a pausa vem depois deles
-                cm._parando = True
-        cm._commit()
-        _fim_onda(cm, k, onda, uso)
-        if pl is not None and pl.pausa_pedida:  # fim da onda: commitada e marcada
-            _parar_na_pausa(cm, k, ())
+            if pl is not None and pl.pausa_pedida:  # fim da onda: commitada e marcada
+                _parar_na_pausa(cm, k, ())
+    finally:
+        mz.fechar()
