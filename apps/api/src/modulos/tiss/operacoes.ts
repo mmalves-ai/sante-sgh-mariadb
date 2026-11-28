@@ -637,6 +637,7 @@ function gerarLote(montador: MontadorLoteTiss | null, assinaturaNoDia: Assinatur
             emLote: n(emLote?.['q']) > 0,
             competenciaFechada: fechada !== null,
             semPaciente: ct['paciente_id'] == null,
+            semAtendimento: ct['atendimento_id'] == null,
           },
           e,
         );

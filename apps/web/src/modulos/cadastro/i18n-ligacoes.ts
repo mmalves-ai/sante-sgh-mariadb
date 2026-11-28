@@ -39,6 +39,7 @@ export const mensagensLigacoes = {
     sus: 'Atende pelo SUS',
     repasse: 'Gera repasse',
     resumo: '{est} · {un} · {cbo} · {h} h/semana · desde {ini}',
+    semOcupacao: 'Ocupação não informada na origem: indique a ocupação (CBO)',
     incluir: 'Incluir lotação',
     cargaAlta:
       'Atenção: {n} h por semana somadas nas lotações vigentes, acima de 60 h. A gravação passa; confira se a jornada é praticável.',

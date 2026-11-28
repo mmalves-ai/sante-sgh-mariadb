@@ -65,7 +65,10 @@ export function criticarProfissionalCnes(p: ProfissionalParaExportacaoCnes): str
   if (!cpfValido(digitos(p.cpf))) m.push('CPF ausente ou inválido.');
   if (p.cns !== null && p.cns.trim() !== '' && !cnsValido(digitos(p.cns)))
     m.push('Cartão de saúde inválido.');
-  if (!/^\d{6}$/.test(digitos(p.cbo))) m.push('Sem ocupação (CBO) de 6 dígitos.');
+  // Lotação migrada sem ocupação (nula só no migrado): aparece como inconsistência visível, não some do arquivo.
+  if (p.cbo === null || p.cbo.trim() === '')
+    m.push('Ocupação (CBO) não informada na origem: complete a lotação antes de exportar.');
+  else if (!/^\d{6}$/.test(digitos(p.cbo))) m.push('Sem ocupação (CBO) de 6 dígitos.');
   if (!p.vinculo) m.push('Sem vínculo de trabalho do cadastro nacional.');
   const total = p.cargaAmbulatorial + p.cargaHospitalar + p.cargaOutros;
   if (total <= 0) m.push('Sem carga horária semanal.');

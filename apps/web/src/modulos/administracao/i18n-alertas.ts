@@ -22,6 +22,8 @@ export const mensagensRegrasAlerta = {
   versao: 'versão {n}',
   todos: 'Todos os estabelecimentos',
   doProduto: 'Regra padrão do sistema',
+  // Regra migrada sem cenário (nulo só no migrado): o hospital escolhe onde dispara antes de ativar.
+  cenarioMigradoVazio: 'Cenário não informado na origem — complete antes de ativar',
   destinatariosN: '{p} perfil(is), {u} usuário(s)',
   col: {
     regra: 'Regra',

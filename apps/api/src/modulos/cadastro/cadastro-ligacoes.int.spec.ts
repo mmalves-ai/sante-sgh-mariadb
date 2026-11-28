@@ -359,6 +359,21 @@ describe.skipIf(SEM_BANCO)('ligações do cadastro no banco próprio (f22_o1)', 
     expect(await trilhaDe('lotacao_profissional', id)).toEqual(['alteracao', null, m!.estabelecimento]);
   });
 
+  it('lotação migrada sem ocupação: a leitura da aba mostra a linha, com a ocupação nula (nunca some pelo JOIN)', async () => {
+    let id = 0;
+    await nucleo.escrever({ cliente: CLIENTE_F22, correlacao: COR }, async (e) => {
+      await e.executar('DELETE FROM lotacao_profissional WHERE profissional_id = ?', [m!.profissional]);
+      id = await e.inserir(
+        `INSERT INTO lotacao_profissional (profissional_id, estabelecimento_id, ocupacao_cbo_id, vigencia_inicio,
+           origem, criado_em) VALUES (?, ?, NULL, '2026-01-01', 'migracao', UTC_TIMESTAMP(3))`,
+        [m!.profissional, m!.estabelecimento],
+      );
+    });
+    const lida = (await s.lotacoes(c(), m!.profissional)).itens.find((x) => x.id === id);
+    expect(lida).toBeDefined();
+    expect([lida!.ocupacao, lida!.ocupacaoCodigo, lida!.ocupacaoDescricao]).toEqual([null, null, null]);
+  });
+
   it('solicitante: altera, inativa com motivo e reativa, código por fonte; a ficha mostra parecidos e o que falta', async () => {
     const [a, b] = solicitantes as [number, number];
     await s.alterarSolicitante(

@@ -145,6 +145,10 @@ Mecanismos da rodada 4 de cobertura (pedidos das fatias; prova em `sintetica_d/e
 - agregados das tabelas FILHAS da origem: `#filhos_min|max|somar|contar:T1.C1|T2.C2@FK` (linhas de T com FK = chave
   desta linha; min/max sem valor: NULL com `sem_filho_com_valor`; somar sem filho: 0);
 - `#codigo_derivado:C1+C2:<n>[:prefixo]` (valores unidos por '_'; com a opção `juntar_nao_vazios`, só os com valor);
+- recusas-fase3 (R4): item do `desdobrar` condicionado, `COLS?P1+P2!A1=rótulo` (`mapa.desdobrar_cond`: existe se
+  alguma P tem valor, mesmo com as colunas do item nulas, e só com todas as A vazias); `#codigo_item:<n>[:prefixo]`
+  (o código das colunas CRUAS do item, como o `#codigo_derivado:A+B`); e o `@id:<secundário desdobrado>` no item
+  do principal desdobrado pega o item do secundário com o MESMO rótulo (nunca o de outro lado);
 - referência: literal na chave alternativa composta, `max:`/`min:` (escolha entre vários pais, pendência baixa
   `escolha_pelo_maior`/`escolha_pelo_menor`), chave composta num passo seguinte `>(C1,C2)>U`, e vários pais da chave
   alternativa que apontam para a MESMA linha do destino (parcelas do mesmo título agrupado) não são `pai_ambiguo`.
@@ -289,6 +293,7 @@ GRAVIDADE_REGRA.update({carga.DESCARTADA_LIXO: "baixa", "sem_conteudo_util": "ba
                         "unidade_cirurgica_indefinida": "media"})  # recusas-fase3
 GRAVIDADE_REGRA.update({"formula_sem_expressao": "baixa", "diaria_nao_informada": "media",
                         "ocupacao_nao_informada": "media"})  # recusas-fase3 (R2d)
+GRAVIDADE_REGRA.update({"item_faturavel_criado_do_termo": "media"})  # recusas-fase3 (R4): item próprio do termo
 GRAVIDADE_REGRA.update({"ligado_espelho": "baixa", "ligacao_espelho_desfeita": "media",
                         "espelho_nao_carregado": "alta", "personalizacao_hospital_sem_destino": "media"})
 
@@ -554,6 +559,9 @@ def planejar(mapa_exec, presentes, excluir=frozenset(carga.ORDEM)):
             cdp = [x[11:] for x in via if x.startswith("cod_depois:")]
             if cdp:  # recusas-fase3 (R3a, correção): o id achado pelo `cod:` acha a linha de outra tabela pela FK
                 col["cod_depois"] = mapa.cod_spec(cdp[0])
+            ctiss = [x[9:] for x in via if x.startswith("cod_tiss:")]
+            if ctiss:  # recusas-fase3 (R4, correção): o termo só na terminologia de número TISS declarado
+                col["cod_tiss"] = ctiss[0]
             psn = [x[18:] for x in via if x.startswith("pendencia_se_nulo:")]
             if psn:  # recusas-fase2: valor final NULL deixa a pendência nomeada (o destino continua NULL)
                 col["pendencia_se_nulo"] = psn[0]
@@ -624,6 +632,9 @@ def planejar(mapa_exec, presentes, excluir=frozenset(carga.ORDEM)):
                 _ler_cond(ae, ler)
             for spec, _ in opcoes.get(dt, {}).get("desdobrar", []):
                 for col in spec.split("+"):
+                    ler(col)
+            for pres, aus in (opcoes.get(dt, {}).get("desdobrar_cond") or {}).values():  # R4
+                for col in pres + aus:
                     ler(col)
             for col in opcoes.get(dt, {}).get("agrupar", []):
                 ler(col)
@@ -922,6 +933,49 @@ class CargaMapa(carga.Carga):
         if r is None or r is _AMBIGUO:
             pend.append(("pai_ambiguo" if r is _AMBIGUO else "codigo_inexistente_destino", "media"))
             return None
+        return r
+
+    def _resolver_termo_tiss(self, numero, x, pend):
+        """`cod:termo_terminologia.codigo_termo` com `cod_tiss:<n>` (R4): o termo só na terminologia de número TISS
+        <n>; ausente ou repetido: NULL com a pendência, como o `cod:`."""
+        if x is None:
+            return None
+        x = x if not isinstance(x, bool) else int(x)
+        k = ("termo_terminologia#tiss", numero, x)
+        if k not in self._cod:
+            ids = self._todas("SELECT t.id FROM termo_terminologia t JOIN terminologia g ON g.id = t.terminologia_id"
+                              " WHERE g.numero_tabela_tiss = %s AND t.codigo_termo = %s LIMIT 2", (numero, x))
+            self._cod[k] = ids[0][0] if len(ids) == 1 else (_AMBIGUO if ids else None)
+        r = self._cod[k]
+        if r is None or r is _AMBIGUO:
+            pend.append(("pai_ambiguo" if r is _AMBIGUO else "codigo_inexistente_destino", "media"))
+            return None
+        return r
+
+    GRUPO_ITEM_DO_TERMO = "migracao_termo_sem_item"
+
+    def _criar_item_do_termo(self, termo, pend):
+        """`cria_item_do_termo` (R4): o item faturável PRÓPRIO ativo do termo que não tem item (código `tuss_<código>`,
+        descrição do termo, tipo procedimento, grupo de migração para o cliente reclassificar), com a pendência visível
+        `item_faturavel_criado_do_termo`. Idempotente: o código único devolve o item já criado (outra execução ou outro
+        gravador paralelo), e a execução seguinte o acha pelo termo (`cod_depois`)."""
+        t = self._todas("SELECT codigo_termo, descricao FROM termo_terminologia WHERE id = %s", (termo,))
+        if not t:
+            pend.append(("codigo_inexistente_destino", "media"))
+            return None
+        codigo, descricao = str(t[0][0]), (t[0][1] or "")
+        with self._c() as c:
+            c.execute("INSERT INTO grupo_faturamento (codigo, descricao, tipo_grupo, criado_em) VALUES (%s, %s,"
+                      " 'honorario', UTC_TIMESTAMP(3)) ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)",
+                      (self.GRUPO_ITEM_DO_TERMO, "Itens criados na migração a partir do termo (reclassificar)"))
+            grupo = c.lastrowid
+            c.execute("INSERT INTO item_faturavel (codigo, descricao, tipo_item, grupo_faturamento_id,"
+                      " termo_terminologia_id, situacao, origem, criado_em) VALUES (%s, %s, 'procedimento', %s, %s,"
+                      " 'ativo', 'migracao', UTC_TIMESTAMP(3)) ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)",
+                      (("tuss_" + codigo)[:20], (descricao.strip() or "Procedimento " + codigo)[:250], grupo, termo))
+            r = c.lastrowid
+        self._cod[("item_faturavel", "termo_terminologia_id", termo)] = r
+        pend.append(("item_faturavel_criado_do_termo", "media"))
         return r
 
     def _cond(self, linha, cond, pend=None):
@@ -1955,7 +2009,7 @@ class CargaMapa(carga.Carga):
                 nome, dc = c["coluna"], c["destino"]
                 if nome == "@id" or nome.startswith("@id:") or nome.startswith("#item@"):
                     continue  # preenchido na gravação (id do principal ou do secundário `antes`); fora do resumo
-                if mapa.eh_item(nome):
+                if mapa.eh_item(nome) or nome.startswith("#codigo_item:"):  # R4: código pelas colunas do item
                     pos[dc] = len(modelo)
                     modelo.append((dc, _Marca(nome)))
                     marcas[nome] = c
@@ -2125,9 +2179,18 @@ class CargaMapa(carga.Carga):
                         if pr:
                             pend.append((pr, GRAVIDADE_REGRA.get(pr, "media")))
                 if c.get("cod") and x is not None:  # id pelo código no cadastro do destino
-                    x = self._resolver_cod(c["cod"], x, pend)
+                    x = (self._resolver_termo_tiss(c["cod_tiss"], x, pend) if c.get("cod_tiss")
+                         else self._resolver_cod(c["cod"], x, pend))
                     if c.get("cod_depois") and x is not None:  # R3a (correção): segundo passo do código
+                        termo, n1 = x, len(pend)
                         x = self._resolver_cod(c["cod_depois"], x, pend)
+                        # R4 (correção): termo sem item (nunca o repetido) e sem valor da concorrente anterior: o
+                        # item faturável próprio ativo do termo é criado, com a pendência visível
+                        if x is None and c.get("cria_item_do_termo") and pend[n1:] == [
+                                ("codigo_inexistente_destino", "media")] and not (
+                                dc in pos and modelo[pos[dc]][1] is not None):
+                            del pend[n1:]
+                            x = self._criar_item_do_termo(termo, pend)
                 if c.get("espelho") and x is not None:  # ligação ao espelho padrão da base (ADR 0006, 3)
                     x = self._ligar_espelho(c["espelho"], x, linha, pend)
                 if c.get("autor") and x is None:  # rascunho: o autor pelo login/chave; sem autor, pendência própria
@@ -2175,15 +2238,21 @@ class CargaMapa(carga.Carga):
                 c["destino"] for c in p["colunas"][dt] if c.get("sufixo_colisao")
                 and c["destino"] not in (op.get("adotar") or ())))
             itens = [("", None)]
+            crus = {}                          # R4: rótulo -> colunas CRUAS do item (`#codigo_item`)
             if pp_itens is not None:
                 itens = pp_itens
             elif op.get("desdobrar"):
                 itens = []
+                conds = op.get("desdobrar_cond") or {}
                 cis = {mapa.posicao_item(c["coluna"]): c for c in p["colunas"][dt]
                        if c["coluna"].startswith("#item") and not c["coluna"].startswith("#item@")}
                 # conferidor r4: `#item@<COLUNA>` dá ao item daquela coluna a própria regra, de-para e referência
                 cis_col = {c["coluna"][6:]: c for c in p["colunas"][dt] if c["coluna"].startswith("#item@")}
                 for spec, rot in op["desdobrar"]:
+                    cd = conds.get(rot)
+                    if cd and (any(mapa.presente(linha.get(a)) for a in cd[1])
+                               or (cd[0] and not any(mapa.presente(linha.get(a)) for a in cd[0]))):
+                        continue  # R4: a condição do item decide antes da conversão (nenhuma pendência de ruído)
                     xs = []
                     for j, col in enumerate(spec.split("+")):
                         # rodada 4: a referência do #item (encadeada ou composta) e o `cod:` valem para o item
@@ -2200,8 +2269,14 @@ class CargaMapa(carga.Carga):
                             and all(x == xs[0] for x in xs):  # recusas-fase3: início = fim, dia sem expediente
                         pend.append(("item_sem_intervalo", "baixa"))
                         continue
-                    if any(x is not None and (x is not False or op.get("com_falso")) for x in xs):
+                    if (cd and cd[0]) or any(x is not None and (x is not False or op.get("com_falso")) for x in xs):
                         itens.append((rot, xs))
+                        crus[rot] = [linha.get(col) for col in spec.split("+")]
+                if conds and not itens and dt != p["destinos"][0]:
+                    # R4: secundário desdobrado por condição sem nenhum item: não grava, e as pendências das colunas
+                    # dele (ex.: o tipo presumido) saem com ele
+                    del pend[n_dt:]
+                    adiadas[:] = [a for a in adiadas if a[0] != dt]
             elif sem_pai:
                 # recusas-fase3 (R2a): secundário `opcional;complementa` sem o pai: não grava e a linha fica; com a
                 # ligação na origem sem par, aviso visível (sem ligação nenhuma na origem, nada a avisar)
@@ -2231,7 +2306,11 @@ class CargaMapa(carga.Carga):
                         continue  # recusas-fase3 (R2a): linha nova, o id é do destino
                     if atualiza and dc in fora_se and x is None:
                         continue  # recusas-fase3 (R2a): coluna com a condição fora não entra no UPDATE do complemento
-                    if isinstance(x, _Marca):
+                    if isinstance(x, _Marca) and x.startswith("#codigo_item:"):
+                        x, mudou = self._codigo_item(marcas.get(str(x)) or {}, str(x), crus.get(rot))
+                        if mudou:
+                            pend.append(("codigo_derivado", "baixa"))
+                    elif isinstance(x, _Marca):
                         k = mapa.posicao_item(x)
                         if x.startswith("#item"):
                             x = item[k] if k < len(item) else None
@@ -2265,6 +2344,20 @@ class CargaMapa(carga.Carga):
                 vals[dt].append((rot, v))
                 campos[dt].append((nomes, cs))
         return vals, campos, pend, None, adiadas
+
+    def _codigo_item(self, c, nome, crus):
+        """recusas-fase3 (R4): `#codigo_item:<n>[:prefixo]`: as colunas CRUAS do item do desdobrar, pela regra da
+        declaração (padrão: texto), unidas por '_' como o `#codigo_derivado:A+B+C` (nulo vira vazio; todas nulas:
+        NULL), com o prefixo e o limite dele: o mesmo código que outra tabela deriva das mesmas colunas (ex.: a conta
+        encerrada `migracao_<banco>_<agência>_<conta>` adotada por código). (código, mudou)."""
+        if not crus:
+            return None, False
+        partes = nome.split(":", 2)
+        n, pre = int(partes[1]), (partes[2] if len(partes) > 2 else "")
+        xs = [sentinela.aplicar(sentinela.regra_efetiva(c.get("regra") or "texto", 0), y)[0] for y in crus]
+        if all(x is None for x in xs):
+            return None, False
+        return codigo_derivado("_".join("" if x is None else str(x) for x in xs), n, pre)
 
     @staticmethod
     def _periodo_invertido(info, v, nomes, cs, pend, declaradas):
@@ -3484,6 +3577,10 @@ class CargaMapa(carga.Carga):
 
             def gravar(aplicar=aplicar, sd=sd):
                 ids, adot = {}, {}  # adot: destino adotado nesta linha (R2b, somar_na_adocao)
+                ids_rot = {}        # R4: (destino desdobrado, rótulo) -> id do item gravado ou adotado
+
+                def id_de(ref, suf):
+                    return self._id_por_rotulo(p, ids, ids_rot, ref, suf)
                 alt_p = sd[1] if sd and sd[0] == dts[0] else None  # R3a: o alternativo faz as vezes do principal
                 alts = {(o or {}).get("senao_destino", {}).get("destino") for o in (p.get("opcoes") or {}).values()}
                 alts.discard(None)
@@ -3507,12 +3604,12 @@ class CargaMapa(carga.Carga):
                             elif c["coluna"].startswith("@id:") and (c.get("presumida") or c.get("senao")):
                                 # recusas-fase3: concorrente presumido (ou `senao`, sem presunção): só sem valor e
                                 # com o secundário gravado/adotado nesta linha
-                                if v.get(c["destino"]) is None and ids.get(c["coluna"][4:]) is not None:
-                                    v[c["destino"]] = ids[c["coluna"][4:]]
+                                if v.get(c["destino"]) is None and id_de(c["coluna"][4:], suf) is not None:
+                                    v[c["destino"]] = id_de(c["coluna"][4:], suf)
                                     if c.get("presumida"):
                                         self._pendencia(t, chave, "valor_presumido", "baixa")
                             elif c["coluna"].startswith("@id:"):
-                                v[c["destino"]] = ids.get(c["coluna"][4:])
+                                v[c["destino"]] = id_de(c["coluna"][4:], suf)
                         op = (p.get("opcoes") or {}).get(dt) or {}
                         agrupado = anterior = False
                         if i == 0 and completar is not None:
@@ -3615,6 +3712,8 @@ class CargaMapa(carga.Carga):
                         self._registrar(t, k, dts[i] if i else ents[0], rid, h, hd)  # R3a: alt_p, chave da linha
                         hds.append((ents[i], chave + ("/" + suf if suf else ""), hd))
                         primeiro = primeiro or rid
+                        if suf:
+                            ids_rot[(dt, suf)] = rid
                     if itens_principal and not alt_p:  # a linha: id do primeiro item, resumo dos itens (fora da soma)
                         self._registrar(t, chave, ents[0], primeiro, h, hashlib.sha256(
                             b"".join(x[2] for x in hds if x[0] == ents[0])).digest())
@@ -3721,6 +3820,15 @@ class CargaMapa(carga.Carga):
         sx["linhas"] += len(hs)
         self._commit()  # ponto seguro a cada bloco pulado: placar, batimento e pausa como no laço da tabela
         return True
+
+    @classmethod
+    def _id_por_rotulo(cls, p, ids, ids_rot, ref, suf):
+        """recusas-fase3 (R4): `@id:<ref>` no item `suf` do principal desdobrado: com o secundário `ref` também
+        desdobrado, o id do item dele com o MESMO rótulo (sem item desse rótulo: None, nunca o do outro lado); senão,
+        o id do secundário (o primeiro item, como antes)."""
+        if suf and cls._desdobrado(p, ref):
+            return ids_rot.get((ref, suf))
+        return ids.get(ref)
 
     @staticmethod
     def _desdobrado(p, dt):

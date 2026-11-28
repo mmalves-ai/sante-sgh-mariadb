@@ -718,9 +718,10 @@ export interface LotacaoLida {
   estabelecimentoNome: string;
   unidade: number | null;
   unidadeNome: string | null;
-  ocupacao: number;
-  ocupacaoCodigo: string;
-  ocupacaoDescricao: string;
+  /** Nula só na lotação migrada sem a ocupação informada na origem (o hospital a indica pela pendência). */
+  ocupacao: number | null;
+  ocupacaoCodigo: string | null;
+  ocupacaoDescricao: string | null;
   inscricao: number | null;
   tipoVinculo: number | null;
   tipoVinculoDescricao: string | null;
@@ -957,7 +958,7 @@ export class CadastroLigacoesProprio {
       const rs = await l.consultar(
         `SELECT lp.*, e.nome_fantasia AS est_nome, u.nome AS un_nome, o.codigo_cbo, o.descricao AS cbo_desc, tv.descricao AS tv_desc
            FROM lotacao_profissional lp JOIN estabelecimento e ON e.id = lp.estabelecimento_id
-           JOIN ocupacao_cbo o ON o.id = lp.ocupacao_cbo_id
+           LEFT JOIN ocupacao_cbo o ON o.id = lp.ocupacao_cbo_id
            LEFT JOIN unidade_assistencial u ON u.id = lp.unidade_assistencial_id
            LEFT JOIN tipo_vinculo_trabalho tv ON tv.id = lp.tipo_vinculo_trabalho_id
           WHERE lp.profissional_id = ? AND lp.ativo AND lp.excluido_em IS NULL${restrito === null ? '' : ' AND lp.estabelecimento_id = ?'}
@@ -981,9 +982,9 @@ export class CadastroLigacoesProprio {
             estabelecimentoNome: String(r['est_nome']),
             unidade: num(r['unidade_assistencial_id']),
             unidadeNome: texto(r['un_nome']),
-            ocupacao: Number(r['ocupacao_cbo_id']),
-            ocupacaoCodigo: String(r['codigo_cbo']),
-            ocupacaoDescricao: String(r['cbo_desc']),
+            ocupacao: num(r['ocupacao_cbo_id']),
+            ocupacaoCodigo: texto(r['codigo_cbo']),
+            ocupacaoDescricao: texto(r['cbo_desc']),
             inscricao: num(r['inscricao_conselho_id']),
             tipoVinculo: num(r['tipo_vinculo_trabalho_id']),
             tipoVinculoDescricao: texto(r['tv_desc']),

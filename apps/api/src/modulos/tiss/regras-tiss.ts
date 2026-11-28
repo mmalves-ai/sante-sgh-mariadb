@@ -54,6 +54,8 @@ export interface ContaParaLoteModelo {
   readonly competenciaFechada: boolean;
   /** Conta migrada sem paciente (nulo só no migrado): sem beneficiário nem carteira para a guia. */
   readonly semPaciente?: boolean;
+  /** Conta migrada sem atendimento (nulo só no migrado): sem os dados do atendimento que a guia exige. */
+  readonly semAtendimento?: boolean;
 }
 
 /** A conta entra no lote? (mesmo convênio, fechada, fora de outro lote, tipo de guia compatível, competência aberta.) */
@@ -85,6 +87,11 @@ export function conferirContaParaLoteModelo(
     return recusaTiss(
       'conta-sem-paciente',
       `A conta ${c.id} foi migrada sem paciente: informe o paciente na conta antes de montar o lote (a guia exige beneficiário e carteira).`,
+    );
+  if (c.semAtendimento)
+    return recusaTiss(
+      'conta-sem-atendimento',
+      `A conta ${c.id} foi migrada sem atendimento: ligue a conta ao atendimento antes de montar o lote (a guia exige os dados do atendimento, como datas, caráter e tipo).`,
     );
   return null;
 }

@@ -82,7 +82,10 @@ const incluir = () =>
           t('ligacoes.lotacao.resumo', {
             est: l.estabelecimentoNome,
             un: l.unidadeNome ?? '—',
-            cbo: `${l.ocupacaoCodigo} ${l.ocupacaoDescricao}`,
+            cbo:
+              l.ocupacaoCodigo === null
+                ? t('ligacoes.lotacao.semOcupacao')
+                : `${l.ocupacaoCodigo} ${l.ocupacaoDescricao ?? ''}`.trim(),
             h: l.cargaSemanal,
             ini: l.vigenciaInicio,
           })

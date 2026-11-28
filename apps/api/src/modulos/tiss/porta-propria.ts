@@ -402,8 +402,9 @@ export class PortaTissPropria implements PortaTiss {
           LEFT JOIN pessoa_fisica pf ON pf.id = pa.pessoa_fisica_id
          WHERE ch.estabelecimento_id = ? AND ch.excluido_em IS NULL AND ch.situacao = 'fechada'
            AND ch.fonte_pagadora_id = ?
-           -- Conta migrada sem paciente não vai ao lote (recusa conta-sem-paciente): aparece no acompanhamento.
-           AND ch.paciente_id IS NOT NULL
+           -- Conta migrada sem paciente ou sem atendimento não vai ao lote (recusas conta-sem-paciente e
+           -- conta-sem-atendimento): aparece no acompanhamento.
+           AND ch.paciente_id IS NOT NULL AND ch.atendimento_id IS NOT NULL
            AND NOT EXISTS (SELECT 1 FROM lote_tiss_conta ltc JOIN lote_tiss lt ON lt.id = ltc.lote_tiss_id
                             WHERE ltc.conta_hospitalar_id = ch.id AND ltc.excluido_em IS NULL
                               AND lt.excluido_em IS NULL AND lt.situacao <> 'cancelado')`;

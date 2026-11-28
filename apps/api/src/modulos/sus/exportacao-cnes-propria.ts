@@ -115,7 +115,9 @@ export class PortaExportacaoCnesPropria extends PortaEstabelecimentoPropria {
            FROM lotacao_profissional lp
            JOIN profissional p ON p.id = lp.profissional_id AND p.excluido_em IS NULL AND p.situacao = 'ativo'
            JOIN pessoa_fisica pf ON pf.id = p.pessoa_fisica_id
-           JOIN ocupacao_cbo oc ON oc.id = lp.ocupacao_cbo_id
+           -- Lotação migrada sem ocupação (nula só no migrado): entra na leitura e sai como pendência visível
+           -- ('ocupação não informada na origem'), em vez de sumir pelo JOIN interno.
+           LEFT JOIN ocupacao_cbo oc ON oc.id = lp.ocupacao_cbo_id
            LEFT JOIN tipo_vinculo_trabalho tv ON tv.id = lp.tipo_vinculo_trabalho_id
            LEFT JOIN inscricao_conselho ic ON ic.id = lp.inscricao_conselho_id AND ic.excluido_em IS NULL
            LEFT JOIN conselho_classe cc ON cc.id = ic.conselho_classe_id

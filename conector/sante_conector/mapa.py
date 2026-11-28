@@ -370,6 +370,8 @@ _ESPECIAIS = re.compile(r"@id|@id:[a-z][a-z0-9_]*|@estabelecimento|@unico:[a-z][
                         r"|#grupo_seq@(?:\*|[A-Z0-9_$]+(?:,[A-Z0-9_$]+)*)|#grupo_razao:[A-Z0-9_$]+@[A-Z0-9_$]+(?:,[A-Z0-9_$]+)*"
                         r"|#filhos_(?:min|max|somar|contar):[A-Z0-9_$]+\.[A-Z0-9_$]+(?:\|[A-Z0-9_$]+\.[A-Z0-9_$]+)*"
                         r"@[A-Z0-9_$]+"
+                        # recusas-fase3 (R4): código derivado das colunas CRUAS do item do desdobrar
+                        r"|#codigo_item:[1-9][0-9]*(?::[^:\t]{1,80})?"
                         # rodada 4, resíduo do motor: aritmética entre colunas da linha
                         r"|#dif:[A-Z0-9_$]+,[A-Z0-9_$]+|#soma:[A-Z0-9_$]+(?:,[A-Z0-9_$]+)+"
                         # rodada 5 (ADR 0007): vigência pela evidência e senha de login
@@ -434,7 +436,13 @@ OPCOES_DESTINO = ("opcional", "adotar:", "adotar_maior:", "adotar_ativo:", "iden
 # que a condição vale, sem limitar o valor da coluna (o `se:` limitaria os dois)
 OPCOES_COLUNA = ("exige_dominio", "senao", "marca", "autor", "presumida", "zero_e_chave", "sufixo_colisao",
                  "pai_inexistente_lixo", "so_criacao", "pai_inexistente_redundante", "normalizar", "concorrente",
-                 "juntar_nao_vazios", "periodo_invertido")
+                 "juntar_nao_vazios", "periodo_invertido", "cria_item_do_termo")
+# recusas-fase3 (R4, correção): `cod_tiss:<n>` junto do `cod:termo_terminologia.codigo_termo` restringe o termo à
+# terminologia de número TISS <n> (ex.: 22, procedimentos), sem o falso ambíguo do mesmo código em outra terminologia;
+# `cria_item_do_termo` junto do `cod_depois:item_faturavel.termo_terminologia_id`: o termo achado SEM item faturável
+# (ausente, nunca o repetido) ganha o item faturável PRÓPRIO ativo do termo (código `tuss_<código>`, descrição do termo,
+# tipo procedimento, grupo de migração `migracao_termo_sem_item`), com a pendência visível
+# `item_faturavel_criado_do_termo`; só quando a declaração anterior concorrente não deu valor
 # recusas-fase3 (R2a, correção): `periodo_invertido` só na coluna `<x>fim_em` anulável que a declara: o fim antes do
 # `<x>inicio_em` vira NULL (período aberto) com a pendência `periodo_invertido`. Sem a opção, o destino fica como
 # estava (o CHECK do período recusa, visível): nos destinos em que fim NULL quer dizer "vigente", nada é presumido
@@ -500,6 +508,31 @@ def espelho_spec(x):
     e = m.group(2) or ""
     return {"catalogo": m.group(1), "edicao_coluna": "" if e.startswith("=") else e,
             "edicao": e[1:] if e.startswith("=") else ""}
+
+
+def desdobrar_cond(spec):
+    """recusas-fase3 (R4): item do `desdobrar` com condição de presença e ausência, `COLS[?P1+P2][!A1+A2]`:
+    - `?P1+P2`: o item existe se ALGUMA das colunas P tem valor na origem (nem nulo, nem vazio, nem zero), mesmo que
+      as colunas do item fiquem nulas (ex.: o lado do lançamento só com banco, agência e conta, sem a chave da conta);
+      substitui o teste "alguma coluna do item com valor";
+    - `!A1+A2`: e TODAS as colunas A estão vazias (ex.: a conta encerrada criada só no lado sem a chave da conta).
+    (spec das colunas do item, (presença, ausência)) ou (spec, None) sem condição."""
+    m = re.fullmatch(r"([^?!]*)(?:\?([^?!]*))?(?:!([^?!]*))?", spec or "")
+    if not m or (m.group(2) is None and m.group(3) is None):
+        return spec, None
+    pres = [x for x in (m.group(2) or "").split("+") if x]
+    aus = [x for x in (m.group(3) or "").split("+") if x]
+    return m.group(1), (pres, aus)
+
+
+def presente(x):
+    """Valor da origem presente para o `desdobrar` condicionado (`?`/`!`): nem nulo, nem texto vazio, nem zero."""
+    if x is None:
+        return False
+    if isinstance(x, (int, float)) and not isinstance(x, bool):
+        return x != 0
+    t = str(x).strip()
+    return t not in ("", "0")
 
 
 def opcoes_destino(colunas):
@@ -571,7 +604,17 @@ def opcoes_destino(colunas):
             elif x.startswith("desdobrar:"):
                 # item: COLUNA ou COL1+COL2 (par: #item e #item2); rótulo com partes separadas por '|' (#rotulo,
                 # #rotulo2; parte vazia = NULL)
-                o["desdobrar"] = [tuple(y.split("=", 1)) if "=" in y else (y, y) for y in x[10:].split(",") if y]
+                o["desdobrar"] = []
+                for y in x[10:].split(","):
+                    if not y:
+                        continue
+                    spec, rot = tuple(y.split("=", 1)) if "=" in y else (y, y)
+                    spec, cond = desdobrar_cond(spec)
+                    if "=" not in y:
+                        rot = spec
+                    o["desdobrar"].append((spec, rot))
+                    if cond:  # recusas-fase4 (R4): presença/ausência que decidem o item
+                        o.setdefault("desdobrar_cond", {})[rot] = cond
     return saida
 
 
@@ -633,6 +676,13 @@ def erros_especiais_e_opcoes(colunas_decl, tabelas, ddl):
                 if not cs or len(cs) != 2 or not any(y.startswith("cod:") for y in via) or (
                         ddl and (cs[0] not in ddl or cs[1] not in ddl[cs[0]]["colunas"])):
                     erros.append("cod_depois mal formado, sem cod: ou fora do DDL: %s.%s -> %s" % (c["tabela"], n, x))
+        for x in via:  # recusas-fase3 (R4, correção): `cod_tiss:<n>` só com o `cod:` do termo da terminologia
+            if x.startswith("cod_tiss:") and (not re.fullmatch(r"[0-9]{1,5}", x[9:]) or
+                                              "cod:termo_terminologia.codigo_termo" not in via):
+                erros.append("cod_tiss mal formado ou sem cod:termo_terminologia.codigo_termo: %s.%s" % (c["tabela"], n))
+        if "cria_item_do_termo" in via and "cod_depois:item_faturavel.termo_terminologia_id" not in via:
+            erros.append("cria_item_do_termo sem cod_depois:item_faturavel.termo_terminologia_id: %s.%s"
+                         % (c["tabela"], n))
         if any(x.startswith("lixo_se:") for x in via) and "pai_inexistente_lixo" not in via:
             erros.append("lixo_se sem pai_inexistente_lixo: %s.%s" % (c["tabela"], n))
         for x in via:
@@ -754,6 +804,12 @@ def erros_especiais_e_opcoes(colunas_decl, tabelas, ddl):
                             _COL_ORIGEM.fullmatch(x) for x in spec.split("+")):
                         erros.append("desdobrar com colunas sem #item correspondente (#item, #item2..): %s -> %s (%s)"
                                      % (t, dt, spec))
+                for rot, (pres, aus) in (o.get("desdobrar_cond") or {}).items():  # R4
+                    if not (pres or aus) or not all(_COL_ORIGEM.fullmatch(x) for x in pres + aus):
+                        erros.append("desdobrar com condição ?/! mal formada: %s -> %s (%s)" % (t, dt, rot))
+            if any(c["destino"].startswith(dt + ".") and c["coluna"].startswith("#codigo_item:") for c in cols) \
+                    and not o["desdobrar"]:
+                erros.append("#codigo_item em destino não desdobrado: %s -> %s" % (t, dt))
         if sum(1 for o in ops.values() if o["agrupar"]) > 1:
             erros.append("mais de um destino agrupado na mesma tabela: %s" % t)
         if any(c["coluna"].startswith("#grupo_") and "@" not in c["coluna"] for c in cols) and \

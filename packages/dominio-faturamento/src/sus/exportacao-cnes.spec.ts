@@ -25,7 +25,7 @@ describe('exportação dos profissionais para o cadastro nacional', () => {
       codigoCnes: '1234567',
       cnpj: '11.222.333/0001-81',
       competencia: '202611',
-      profissionais: [ok, { ...ok, nome: 'Sem CBO', cbo: null }],
+      profissionais: [ok, { ...ok, nome: 'Sem CBO', cbo: null }, { ...ok, nome: 'CBO curto', cbo: '2251' }],
     });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
@@ -36,7 +36,12 @@ describe('exportação dos profissionais para o cadastro nacional', () => {
     expect(r.xml).toContain('A &amp; B');
     expect(r.xml).toContain('cbo="225125" vinculo="01" tipo="01" subtipo="00"');
     expect(r.pendencias).toEqual([
-      { sequencia: 2, nome: 'Sem CBO', motivos: ['Sem ocupação (CBO) de 6 dígitos.'] },
+      {
+        sequencia: 2,
+        nome: 'Sem CBO',
+        motivos: ['Ocupação (CBO) não informada na origem: complete a lotação antes de exportar.'],
+      },
+      { sequencia: 3, nome: 'CBO curto', motivos: ['Sem ocupação (CBO) de 6 dígitos.'] },
     ]);
   });
 

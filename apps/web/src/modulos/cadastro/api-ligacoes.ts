@@ -33,8 +33,9 @@ export interface Lotacao {
   versao: number;
   estabelecimentoNome: string;
   unidadeNome: string | null;
-  ocupacaoCodigo: string;
-  ocupacaoDescricao: string;
+  /** Nulos só na lotação migrada sem a ocupação informada na origem. */
+  ocupacaoCodigo: string | null;
+  ocupacaoDescricao: string | null;
   tipoVinculoDescricao: string | null;
   cargaAmbulatorial: number;
   cargaHospitalar: number;

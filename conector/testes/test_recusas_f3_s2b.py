@@ -110,13 +110,13 @@ class CorretorS2b(unittest.TestCase):
         self.assertEqual([(c[1], c[5]) for c in dev][:2], [("=~nao_identificado", "se:DEV=T,O"), ("DEV", "exige_dominio")])
         obs = declaracoes("L8-11.tsv", "MFCTAREC", "titulo_receber.observacao")
         self.assertEqual([c[1].split(":")[0] for c in obs], ["#codigo_derivado", "OBS"])
-        self.assertEqual(obs[0][5], "se:DEV=T,O")
+        self.assertEqual(obs[0][5], "se:DEV=T,O;juntar_nao_vazios")  # R2g: só as colunas com valor
         pares = {v[3]: v[4] for v in declaracoes("L8-11.tsv", "MFCTAREC", "titulo_receber.tipo_devedor", "valores.d")}
         p = {"tabela": "MFCTAREC", "destinos": ["titulo_receber"], "opcoes": {}, "duas_fases": set(),
              "colunas": {"titulo_receber": [
                  _col(dev[0][1], "tipo_devedor", via=dev[0][5]),
                  _col("DEV", "tipo_devedor", "codigo_char", "exige_dominio", valores=pares),
-                 _col(obs[0][1], "observacao", "texto", obs[0][5]),
+                 _col(obs[0][1], "observacao", "texto", via=obs[0][5]),
                  _col("OBS", "observacao", "texto")]}}
         info = {"tipo_devedor": (False, "varchar", None, False, None), "observacao": (True, "varchar", None, False, None)}
         cm = _cm_valores(info)
@@ -138,9 +138,9 @@ class CorretorS2b(unittest.TestCase):
         self.assertEqual([c[1] for c in dts], ["PAC", "CONTA", "ID"])
         p = {"tabela": "GECADSAI", "destinos": ["documento_estoque"], "opcoes": {}, "duas_fases": set(),
              "colunas": {"documento_estoque": [
-                 _col("PAC", "atendimento_id", "chave_origem", passos=mapa.passos_ref(dts[0][5][4:])),
+                 _col("PAC", "atendimento_id", "chave_origem", passos=mapa.passos_ref(dts[0][5].split(";")[0][4:])),
                  _col("CONTA", "atendimento_id", "chave_origem", referencia="RECADATE"),
-                 _col("ID", "atendimento_id", "chave_origem", passos=mapa.passos_ref(dts[2][5][4:]))]}}
+                 _col("ID", "atendimento_id", "chave_origem", passos=mapa.passos_ref(dts[2][5].split(";")[0][4:]))]}}
         self.assertTrue(all(c.get("passos") for c in p["colunas"]["documento_estoque"][::2]))
         info = {"atendimento_id": (True, "bigint", None, False, None)}
         vals, _, pend, recusa, _ = _cm_valores(info)._valores(p, {"PAC": 11, "CONTA": 22, "ID": 33, "DEST": 1}, "1")

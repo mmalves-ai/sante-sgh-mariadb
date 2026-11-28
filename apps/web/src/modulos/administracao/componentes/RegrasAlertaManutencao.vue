@@ -197,7 +197,12 @@ async function trocarSituacao(r: RegraLida): Promise<void> {
                   <template v-else-if="r.global"> · {{ t('regrasAlerta.todos') }}</template>
                 </small>
               </th>
-              <td>{{ descricaoCenario(r.cenario) }}</td>
+              <td>
+                <template v-if="r.cenario">{{ descricaoCenario(r.cenario) }}</template>
+                <strong v-else :data-testid="`regra-cenario-vazio-${r.codigo}`">{{
+                  t('regrasAlerta.cenarioMigradoVazio')
+                }}</strong>
+              </td>
               <td>{{ t(`regrasAlerta.gravidades.${r.gravidade}`) }}</td>
               <td>{{ canaisDe(r) || '—' }}</td>
               <td>{{ destinatariosDe(r) }}</td>
@@ -275,6 +280,12 @@ async function trocarSituacao(r: RegraLida): Promise<void> {
             :desabilitado="travado"
             obrigatorio
             data-testid="regra-cenario"
+          />
+          <SanteAlerta
+            v-if="form.id !== null && form.cenario === ''"
+            :texto="t('regrasAlerta.cenarioMigradoVazio')"
+            variante="aviso"
+            data-testid="regra-cenario-migrado-vazio"
           />
           <div class="campo">
             <label for="regra-mensagem">{{ t('regrasAlerta.form.mensagem') }}</label>

@@ -49,7 +49,7 @@ class Plano(unittest.TestCase):
         self.assertEqual(set(self.plano), TABELAS)
         for t, dt in DESTINO.items():
             self.assertEqual(self.plano[t]["destinos"], [dt] + (["tipo_lancamento_bancario"] if t == "MFLANCTO" else [])
-                             + (["conta_bancaria"] if t in ("MFSALDOS", "MFSALATU") else []),
+                             + (["conta_bancaria"] if t in ("MFSALDOS", "MFSALATU", "MFLANCTO") else []),
                              t)
 
     def test_obrigatorias_do_destino_cobertas(self):

@@ -335,8 +335,8 @@ class MapaDeclarado(unittest.TestCase):
         self.assertIn("lixo_se:~PROCTO>TBVLRTHM.COD>COD", e[1]["via"].split(";"))
         cd = mapa.condicao("~PROCTO>TBVLRTHM.COD>COD")
         self.assertTrue(cd and cd.get("negar") and cd["passos"])
-        self.assertEqual(e[2]["via"], "concorrente;cod:termo_terminologia.codigo_termo;"
-                                      "cod_depois:item_faturavel.termo_terminologia_id")
+        self.assertEqual(e[2]["via"], "concorrente;cod:termo_terminologia.codigo_termo;cod_tiss:22;"
+                                      "cod_depois:item_faturavel.termo_terminologia_id;cria_item_do_termo")
 
     def test_tuss_preservada(self):
         r = _decl("L8-03.tsv", "TBREFMEMTUSS")
