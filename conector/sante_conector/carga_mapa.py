@@ -4012,7 +4012,8 @@ class CargaMapa(carga.Carga):
         (mapa.assinatura_tabela) mudou desde a guardada. Sem reprocessar, a mudança fica visível (pendência baixa
         mapa_alterado_aguarda_reprocessar, por tabela) e a assinatura antiga fica. A primeira vez só guarda."""
         from . import controle
-        ddl = next(st for st in controle.DDL.format(b="`%s`" % self.ctl).split(";\n")
+        ctl = self.ctl if str(self.ctl).startswith("`") else "`%s`" % self.ctl  # self.ctl já vem entre crases
+        ddl = next(st for st in controle.DDL.format(b=ctl).split(";\n")
                    if "conector_mapa_assinatura (" in st)
         self._garantir("conector_mapa_assinatura", ddl)
         ant = {r[0]: r[1] for r in self._todas(

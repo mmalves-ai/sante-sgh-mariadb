@@ -226,3 +226,4 @@ GEITENS	TBCTRMEM	recusas fase 2 (L7-07, ADR 0011): condição se:TIPO_REF>TBCTRM
 GEUSERS	GELOCARM	recusas fase 2 (L7-06): condição se:LOC_ARM>GELOCARM do local padrão do usuário; o fecho do recorte puxa o local de estoque
 SIHISTVLREFELEMENTO	SITABELE	recusas fase 3: faixa do analito gravada pela SITABELE
 SIFORMUL	SITBGRAN	recusas fase 3: fórmula da grandeza (SITBGRAN, ordem 463, vinha depois da SIFORMUL, 462)
+FCDIAINT	FCCTAEXT	recusas fase 3: o diagnóstico completa a conta pela FCCTAEXT (ref composta ANOPRO, MESPRO, TIPO_CTA, COD); a conta carrega antes

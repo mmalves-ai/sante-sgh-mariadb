@@ -637,7 +637,8 @@ ORIGEM_ESPELHO_CLIENTE = {
         (6, 502, datetime.date(2025, 3, 1), 11.0, "F", 1, 4, 0.0, 0.0),
         (6, 503, datetime.date(2025, 3, 1), 12.0, None, 1, 1, 0.0, 0.0),
         (6, 501, datetime.date(2025, 4, 1), 10.5, "T", 1, 3, 0.0, 0.0),
-        # tabela 7 (duas marcas): 501 repete o código na mesma data (codigo_repetido); 504 entra
+        # tabela 7 (duas marcas): 501 repete o código na mesma data com OUTRO preço (codigo_repetido_preco_divergente,
+        # aberta por linha: só um preço cabe no espelho, recusas fase 3 R2c); 504 entra
         (7, 501, datetime.date(2025, 3, 1), 9.0, "F", 1, 3, 0.0, 0.0),
         (7, 504, datetime.date(2025, 4, 1), 8.0, "F", 1, 2, 0.0, 0.0)]),
     # recusas fase 3 (ADR 0011): a lista de referência do hospital é a SEGUNDA fonte dos dois catálogos. 601 (Simpro,
@@ -651,5 +652,5 @@ ORIGEM_ESPELHO_CLIENTE = {
 # por catálogo e edição: (linhas da origem, válidas, recusadas por motivo)
 ESPERADO_ESPELHO_CLIENTE = {
     "brasindice": {"0": (1, 1, {}), "101": (2, 2, {}), "2025-05-01": (1, 1, {})},  # 2025-05-01: só a FCREFUND
-    "simpro": {"2025-03-01": (5, 4, {"codigo_repetido": 1}), "2025-04-01": (2, 2, {})},  # 03-01: TBVLRMEM 4 + FCREFUND 1
+    "simpro": {"2025-03-01": (5, 4, {"codigo_repetido_preco_divergente": 1}), "2025-04-01": (2, 2, {})},  # 03-01: TBVLRMEM 4 + FCREFUND 1
 }
