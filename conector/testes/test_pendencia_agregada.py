@@ -172,6 +172,32 @@ class LinhaJaVista(unittest.TestCase):
         self.assertEqual(cg.pend_dobradas, {(T, "valor_presumido", "baixa", None): 1})  # só a nova
 
 
+class MarcasDaLinha(unittest.TestCase):
+    def test_recusada_antes_conta_como_nova(self):
+        k = (T, "1")
+        self.assertEqual(carga._marcas_linha(T, "1", None), (k, None))
+        self.assertEqual(carga._marcas_linha(T, "1", (None, b"h", None, "pai_inexistente", "media")), (k, None))
+        self.assertEqual(carga._marcas_linha(T, "1", (9, b"h", None, None, None)), (None, k))
+        self.assertEqual(carga._marcas_linha(T, "1", (None, b"h", None, None, None)), (None, k))  # sem destino
+
+    def test_cadeia_da_carga_propria_pelo_pular(self):
+        from sante_conector import continuar, controle
+        vistos = []
+
+        def cadeia(c, ctl, e, *a):
+            vistos.append(e)
+            return [e, e - 1]
+        cg = _carga()
+        cg.pular = {"RICADPAC": 5}
+        orig = controle.cadeia_cur
+        controle.cadeia_cur = cadeia
+        try:
+            self.assertEqual(continuar._ids_anteriores(None, cg), [4, 5])
+        finally:
+            controle.cadeia_cur = orig
+        self.assertEqual(vistos, [5])
+
+
 class LinhaSumida(unittest.TestCase):
     def test_update_sem_linha_grava_outra_sem_perder_a_contagem(self):
         cg = _carga()

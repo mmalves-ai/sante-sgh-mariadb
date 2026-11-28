@@ -193,9 +193,13 @@ def agregavel(regra, grav):
 
 
 def _marcas_linha(tab, chave, ant):
-    """(linha nova, linha já vista) da linha em `_situacao`: a nova agrega; a vista não grava o agregável de novo."""
+    """(linha nova, linha já vista) da linha em `_situacao`: a nova agrega; a vista não grava o agregável de novo.
+    A recusada antes (sem destino, com a regra da recusa) nunca deixou aviso agregável (a recusa não grava os avisos da
+    linha, e a recusa pelo destino os desfaz): retentada, conta como nova.
+    Limite conhecido: a linha alterada no Sincronizar que passa a ter um aviso agregável que a versão anterior não tinha
+    não o grava (o informativo baixo não comanda nada; os dados da linha são gravados normalmente)."""
     k = (tab, str(chave)[:500])
-    return (k, None) if ant is None else (None, k)
+    return (k, None) if ant is None or (ant[0] is None and ant[3]) else (None, k)
 
 
 class Agregada(tuple):

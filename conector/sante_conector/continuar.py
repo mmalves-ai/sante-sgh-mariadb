@@ -368,8 +368,10 @@ def _ids_anteriores(c, cm):
     """Execuções anteriores da cadeia desta continuação: a cadeia da continuada (e das que concluíram as puladas); a
     desta execução pode ainda não ter o elo."""
     from . import controle
+    pul = getattr(cm, "pular", None)  # a carga própria guarda {tabela: execução que a concluiu} em `pular`
     raiz = {int(x) for x in [getattr(cm, "continuar_de", None)] + list((getattr(cm, "pular_de", None) or {})
-                                                                        .values()) if x}
+                                                                        .values())
+            + list(pul.values() if isinstance(pul, dict) else ()) if x}
     return sorted({int(x) for r in raiz for x in controle.cadeia_cur(c, cm.ctl, r)} - {int(cm.eid)})
 
 
