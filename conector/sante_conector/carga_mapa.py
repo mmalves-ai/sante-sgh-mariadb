@@ -3400,7 +3400,7 @@ class CargaMapa(carga.Carga):
             if ant[0] is None and ant[3] not in carga.FECHADAS:  # recusas-fase3: fechada (lixo ou redundante)
                 ja = ant[3] or "recusa_sem_regra_registrada"
                 self._pendencia(tab, chave, ja, ant[4] or "alta", recusa=True)
-            self._reemitir_avisos(tab, chave, ja)  # linha igual não é reprocessada: as pendências dela continuam
+            self._reemitir_avisos(tab, chave, ja, recusada=ant[0] is None)  # linha igual não é reprocessada
             self.cont["puladas_iguais"] += 1
             return "igual", ant
         if ant[0] is None:  # recusada antes e mudou na origem: tenta de novo, como linha nova

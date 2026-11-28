@@ -143,12 +143,7 @@ def _fim_onda(cm, k, onda, uso, log=True):
     if not all(hasattr(cm, n) for n in ("vistas", "origem", "aguardam", "existente", "_nome_ent")):
         return  # carga de teste sem o estado completo
     for i in onda:
-        p = cm.plano[i]
-        ents = [cm._nome_ent(p["tabela"], dt) for dt in p["destinos"]]
-        for d, kk in [(cm.vistas, p["tabela"])] + [(cm.origem, e) for e in ents] + [(cm.aguardam, e) for e in ents]:
-            v = d.get(kk)
-            if isinstance(v, (set, dict)) and len(v) >= lim:
-                d[kk] = Compacto(v)
+        _compactar_tabela(cm, cm.plano[i], lim)
     livres = set()
     for j, p in enumerate(cm.plano):
         t = p["tabela"]
@@ -168,6 +163,22 @@ def _fim_onda(cm, k, onda, uso, log=True):
         mem["pico"] = dict(m, onda=k + 1)
     if log:
         print("conector memoria onda %d: %s" % (k + 1, json.dumps(m, sort_keys=True)), file=sys.stderr, flush=True)
+
+
+def _compactar_tabela(cm, p, lim=None):
+    """Chaves vistas, resumo da origem e aguardando da tabela (só a conciliação os lê) num `Compacto`, quando grandes.
+    No fim da onda (coordenador) e, no gravador, no fim de cada tabela INTEIRA: execuções 29 e 30 da ProntoCardio
+    (28/11/2026), as 14 M respostas do registro clínico voltavam do gravador como conjuntos inteiros pelo canal e o
+    coordenador os juntava antes de compactar, e a VM foi à troca. A tabela dividida não compacta no gravador (as
+    partes se unem no coordenador)."""
+    lim = estado_min() if lim is None else lim
+    if not all(hasattr(cm, n) for n in ("vistas", "origem", "aguardam", "_nome_ent")):
+        return
+    ents = [cm._nome_ent(p["tabela"], dt) for dt in p["destinos"]]
+    for d, kk in [(cm.vistas, p["tabela"])] + [(cm.origem, e) for e in ents] + [(cm.aguardam, e) for e in ents]:
+        v = d.get(kk)
+        if isinstance(v, (set, dict)) and len(v) >= lim:
+            d[kk] = Compacto(v)
 
 
 def gravadores():
@@ -644,6 +655,8 @@ def _gravador(cm, con):
                 cm._commit()
             finally:
                 cm._faixas_so, cm._faixa_lim, cm._faixa_dts = None, None, frozenset()
+            if isinstance(tarefa, int):  # tabela inteira: volta compactada pelo canal
+                _compactar_tabela(cm, p)
             feito = tarefa if isinstance(tarefa, int) else (i, tarefa[2])
         con.send((0, "fim", (_delta(cm, base),)))
     except _pausa() as e:  # pausa pedida: parou depois de um commit; o estado em memória não volta (a carga para)

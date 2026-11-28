@@ -1021,11 +1021,14 @@ class Carga:
     NAO_REEMITIR = frozenset(("alteracao_aguarda_sincronizar", "conflito_origem_venceu",
                               "mescla_conflito_origem_guardada"))
 
-    def _reemitir_avisos(self, tab, chave, ja=None):
+    def _reemitir_avisos(self, tab, chave, ja=None, recusada=False):
         """L10: linha da origem que esta execução NÃO reprocessa (igual; ou alterada no Importar, que não regrava)
         mantém as pendências abertas da execução anterior (ex.: segredo_aguarda_cofre, vigencia_sem_fonte): são
         copiadas para esta execução, para o relatório não as dar como resolvidas só porque a linha foi pulada.
-        `ja`: regra já reemitida pela recusa."""
+        `ja`: regra já reemitida pela recusa. `recusada`: a linha pulada é uma recusada (nada foi gravado): nenhuma
+        fase desta execução a recalcula, então a reemitida não entra na janela das reemitidas (`_reemitidas` e, dela,
+        `_reemitidas_fim`). Execuções 29 e 30 da ProntoCardio (28/11/2026): 14 M respostas recusadas guardavam uma
+        entrada cada na janela da fase 2, que voltava inteira do gravador ao coordenador e levou a VM à troca."""
         if tab not in self._avisos_ant:
             self._avisos_ant[tab] = self._ler_avisos_anteriores(tab)
         ck = str(chave)[:500]
@@ -1037,7 +1040,8 @@ class Carga:
             p = (tab, ck, r, g, None)
             self.pend.append(p)
             self._buf.append(p)
-            self._reemitidas[(tab, ck, r)] = self._reemitidas.get((tab, ck, r), 0) + 1
+            if not recusada:
+                self._reemitidas[(tab, ck, r)] = self._reemitidas.get((tab, ck, r), 0) + 1
 
     # recusas-fase3 (R3b): lote da leitura em fluxo das pendências anteriores (batimento entre os lotes)
     LOTE_AVISOS_ANT = 50000
@@ -1142,7 +1146,7 @@ class Carga:
         if ant[0] is None and not MAPA.get(tab, {}).get("sem_destino") and ant[3] not in FECHADAS:
             ja = ant[3] or "recusa_sem_regra_registrada"
             self._pendencia(tab, chave, ja, ant[4] or "alta", recusa=True)
-        self._reemitir_avisos(tab, chave, ja)  # no Importar a linha já vista nunca é regravada
+        self._reemitir_avisos(tab, chave, ja, recusada=ant[0] is None)  # no Importar a linha já vista nunca é regravada
         if ant[1] == h:
             self.cont["puladas_iguais"] += 1
             return "igual", ant
