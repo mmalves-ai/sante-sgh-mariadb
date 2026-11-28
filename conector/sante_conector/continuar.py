@@ -353,43 +353,66 @@ def _vigencia(c, ctl, origem):
 def _agregar_tabela(c, ctl, cond, vig, t, excluir_regras=()):
     """Contagem agregada (tabela, regra, gravidade, detalhe, n) das pendências vigentes de UMA tabela pulada: uma
     consulta por tabela (pelo ix_pendencia_mesma, que começa pela tabela), com batimento e pausa entre elas."""
-    from . import controle
+    from . import carga, controle
     cv = controle.condicao_vigente(ctl, {t: vig[t]}, "p", excluir_regras)
-    c.execute("SELECT p.tabela_origem, p.regra, p.gravidade, p.detalhe, SUM(p.quantidade) FROM %s.pendencia p WHERE %s"
-              " AND p.tabela_origem=%%s AND p.amostra IS NULL AND %s GROUP BY p.tabela_origem, p.regra, p.gravidade, p.detalhe"
-              % (controle._b(ctl), cond, cv), (t,))
+    # decisão 65: o aviso agregável (agregada ou antigo por linha) conta por agregadas_da_cadeia, de toda a cadeia
+    agreg = ",".join("'%s'" % r for r in sorted(carga.AGREGADAS))
+    c.execute("SELECT p.tabela_origem, p.regra, p.gravidade, p.detalhe, COUNT(*) FROM %s.pendencia p WHERE %s"
+              " AND p.tabela_origem=%%s AND p.amostra IS NULL AND NOT (p.gravidade='baixa' AND p.regra IN (%s))"
+              " AND %s GROUP BY p.tabela_origem, p.regra, p.gravidade, p.detalhe"
+              % (controle._b(ctl), cond, agreg, cv), (t,))
     return [tuple(x[:4]) + (int(x[4]),) for x in c.fetchall()]
 
 
-def agregadas_da_cadeia(cm, tabelas):
-    """Decisão 65: avisos agregáveis das execuções ANTERIORES da cadeia, em contagem (tabela, regra, gravidade,
-    detalhe, n) para o resumo, de toda tabela do plano. A linha da origem que uma execução da cadeia já gravou volta
-    "igual" na seguinte e não reconta nem reemite o aviso agregável: a carga parcial interrompida (a parte já gravada)
-    e a que a terminou (o resto) somam.
-    - tabela pulada: só as linhas agregadas (o aviso por linha vem de `_agregar_tabela`, pela execução que a carregou);
-    - tabela refeita: as agregadas e os avisos agregáveis por linha (de antes desta versão), abertos e sem dupla
-      contagem pela cadeia (controle.pendencias_da_cadeia), como no relatório.
-    Uma consulta por tabela pelo ix_pendencia_mesma (tabela, regra)."""
+def _ids_anteriores(c, cm):
+    """Execuções anteriores da cadeia desta continuação: a cadeia da continuada (e das que concluíram as puladas); a
+    desta execução pode ainda não ter o elo."""
+    from . import controle
+    raiz = {int(x) for x in [getattr(cm, "continuar_de", None)] + list((getattr(cm, "pular_de", None) or {})
+                                                                        .values()) if x}
+    return sorted({int(x) for r in raiz for x in controle.cadeia_cur(c, cm.ctl, r)} - {int(cm.eid)})
+
+
+def _agregaveis_tabela(c, ctl, ids, t):
+    """Decisão 65, uma tabela: (tabela, regra, gravidade, detalhe, n) dos avisos agregáveis abertos das execuções
+    `ids`: a soma das linhas agregadas e, do aviso agregável antigo (linha a linha, de antes desta versão), as chaves
+    DISTINTAS (as continuações antigas o repetiam por chave). Sem subconsulta correlacionada: faixa do
+    ix_pendencia_mesma (tabela, regra)."""
     from . import carga, controle
     regras = sorted(carga.AGREGADAS)
-    with cm._c() as c:
-        # a cadeia da execução continuada (e das que concluíram as puladas): a desta execução pode ainda não ter o elo
-        raiz = {int(x) for x in [getattr(cm, "continuar_de", None)] + list((getattr(cm, "pular_de", None) or {})
-                                                                            .values()) if x}
-        ids = sorted({int(x) for r in raiz for x in controle.cadeia_cur(c, cm.ctl, r)} - {int(cm.eid)})
-        if not ids:
-            return []
-        cadeia = controle.pendencias_da_cadeia(cm.ctl, ids, "p", "aberta")
-        pul = set(getattr(cm, "pular", None) or ())
+    marcas, lista = ",".join(["%s"] * len(regras)), ",".join(str(int(x)) for x in ids)
+    c.execute("SELECT regra, gravidade, detalhe, SUM(quantidade) FROM %s.pendencia WHERE tabela_origem=%%s"
+              " AND regra IN (%s) AND chave_original LIKE '*%%%%' AND amostra IS NOT NULL AND gravidade='baixa'"
+              " AND execucao_id IN (%s) AND situacao='aberta' GROUP BY regra, gravidade, detalhe"
+              % (controle._b(ctl), marcas, lista), [t] + regras)
+    saida = [(t, r, g, d, int(n)) for r, g, d, n in c.fetchall()]
+    c.execute("SELECT regra, gravidade, detalhe, COUNT(DISTINCT chave_original) FROM %s.pendencia"
+              " WHERE tabela_origem=%%s AND regra IN (%s) AND amostra IS NULL AND gravidade='baixa'"
+              " AND execucao_id IN (%s) AND situacao='aberta' GROUP BY regra, gravidade, detalhe"
+              % (controle._b(ctl), marcas, lista), [t] + regras)
+    return saida + [(t, r, g, d, int(n)) for r, g, d, n in c.fetchall()]
+
+
+def agregadas_da_cadeia(cm, tabelas, cur=None, parar=None):
+    """Decisão 65: avisos agregáveis das execuções ANTERIORES da cadeia, de toda tabela do plano (pulada ou refeita),
+    em contagem para o resumo. Esta execução nunca os grava de novo (a linha já vista não regrava o agregável; só a
+    linha nova agrega), e `_agregar_tabela` os deixa de fora: cada aviso conta uma vez, onde nasceu. A carga parcial
+    interrompida (a parte já gravada) e a que a terminou (o resto) somam. Uma consulta por tabela; `parar()` entre
+    elas (cancelamento da contagem em segundo plano)."""
+    def _rodar(c):
+        ids = _ids_anteriores(c, cm)
         saida = []
-        for t in sorted(set(tabelas)):
-            so_agregada = "AND p.amostra IS NOT NULL AND p.chave_original LIKE '*%%%%'" if t in pul else ""
-            c.execute("SELECT p.regra, p.gravidade, p.detalhe, SUM(p.quantidade) FROM %s.pendencia p"
-                      " WHERE p.tabela_origem=%%s AND p.regra IN (%s) AND p.gravidade='baixa' %s AND %s"
-                      " GROUP BY p.regra, p.gravidade, p.detalhe"
-                      % (controle._b(cm.ctl), ",".join(["%s"] * len(regras)), so_agregada, cadeia), [t] + regras)
-            saida.extend((t, r, g, d, int(n)) for r, g, d, n in c.fetchall())
-    return saida
+        for t in sorted(set(tabelas)) if ids else ():
+            if parar and parar():
+                break
+            saida.extend(_agregaveis_tabela(c, cm.ctl, ids, t))
+        return saida
+    if not tabelas:
+        return []
+    if cur is not None:
+        return _rodar(cur)
+    with cm._c() as c:
+        return _rodar(c)
 
 
 def repetir_pendencias(cm, origem, progresso=None, excluir_regras=(), entre_tabelas=None):
@@ -444,8 +467,9 @@ class PendenciasHerdadas:
     gravado: a execução que pausa no meio não deixa contagem pela metade (a próxima continuação refaz tudo).
     Sem conexão própria (teste com conexão falsa), a contagem roda no `esperar`, na própria conexão."""
 
-    def __init__(self, cm, origem, excluir_regras=(), conectar=None):
+    def __init__(self, cm, origem, excluir_regras=(), conectar=None, tabelas=()):
         self.cm, self.origem, self.excluir = cm, dict(origem), tuple(excluir_regras)
+        self.tabelas = tuple(tabelas)  # decisão 65: tabelas do plano para agregadas_da_cadeia (depois das puladas)
         self.conectar = conectar or (lambda: _conexao_irma(cm.cr))
         self.agg, self.feitas, self.erro, self.cancelada = [], 0, None, False
         self._linha = self._cn = self._id = None
@@ -474,6 +498,9 @@ class PendenciasHerdadas:
                         return
                     self.agg.extend(_agregar_tabela(c, self.cm.ctl, cond, vig, t, self.excluir))
                     self.feitas += 1
+                self.agg.extend(agregadas_da_cadeia(self.cm, self.tabelas, cur=c, parar=lambda: self.cancelada))
+                if self.cancelada:
+                    return
         except Exception as e:  # noqa: BLE001 - registrada; o esperar refaz na conexão da carga
             self.erro = e
         finally:
@@ -502,7 +529,10 @@ class PendenciasHerdadas:
                 feitas[0] += 1
                 if progresso:
                     progresso(feitas[0], tot)
-            return repetir_pendencias(self.cm, self.origem, _bat, self.excluir)
+            n = repetir_pendencias(self.cm, self.origem, _bat, self.excluir)
+            ag = agregadas_da_cadeia(self.cm, self.tabelas)
+            self.cm.pend_repetidas.extend(ag)
+            return n + sum(x[4] for x in ag)
         self.cm.pend_repetidas.extend(self.agg)
         return sum(x[4] for x in self.agg)
 

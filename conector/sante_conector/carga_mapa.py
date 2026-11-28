@@ -2785,6 +2785,7 @@ class CargaMapa(carga.Carga):
             return super()._situacao(tab, chave, h)
         self.vistas.setdefault(tab, set()).add(chave)
         ant = self.existente.get(tab, {}).get(chave)
+        self._nova_atual, self._vista_atual = carga._marcas_linha(tab, chave, ant)  # decisão 65
         if ant is None:
             return "nova", None
         if chave in self._excluidas.get(tab, ()):
@@ -2852,7 +2853,6 @@ class CargaMapa(carga.Carga):
                 completar = prov[0]
                 del self.existente[t][chave]
             sit, ant = self._situacao(t, chave, h)
-            self._nova_atual = (t, str(chave)[:500]) if sit == "nova" else None  # decisão 65
             self._atualizar = self._desfeito = None
             if sit == "alterada" and self.sinc:
                 if suporta:
@@ -3383,7 +3383,8 @@ class CargaMapa(carga.Carga):
             # pendências herdadas: nada é copiado (ficam na execução em que nasceram e todo leitor segue a cadeia;
             # a marca `continuada` não as leva); só a CONTAGEM para o resumo, em segundo plano até a conciliação
             # (rodada retomada-rapida: a agregação das 41 M herdadas da execução 24 segurava a carga 17 min)
-            self._herdadas = continuar.PendenciasHerdadas(self, {t: self.pular_de[t] for t in pul}).iniciar()
+            self._herdadas = continuar.PendenciasHerdadas(self, {t: self.pular_de[t] for t in pul},
+                                                          tabelas=[p["tabela"] for p in self.plano]).iniciar()
             continuar.marcar(self, pul, None, "continuada")
             # de-para oficial usado pelas puladas: carregado como na leitura delas (a pendência global de catálogo
             # ausente, tabela '-', sai uma vez por execução, também quando só uma tabela pulada o usa)
@@ -3541,7 +3542,8 @@ class CargaMapa(carga.Carga):
         if h is not None:  # contagem das pendências herdadas (segundo plano desde o início da carga)
             self.cont["pendencias_repetidas"] = h.esperar(lambda f, n: self.progresso(
                 1.0, "conciliação: pendências herdadas das tabelas já concluídas (%d de %d tabelas)" % (f, n)))
-        if self.pular or getattr(self, "continuar_de", None):  # decisão 65: agregadas das anteriores da cadeia
+        if (h is None or not h.origem) and (self.pular or getattr(self, "continuar_de", None)):
+            # decisão 65: agregáveis das anteriores da cadeia (com puladas, já contados em segundo plano pela `h`)
             ag = continuar.agregadas_da_cadeia(self, [p["tabela"] for p in self.plano])
             self.pend_repetidas.extend(ag)
             self.cont["pendencias_repetidas"] = self.cont.get("pendencias_repetidas", 0) + sum(x[4] for x in ag)

@@ -175,8 +175,9 @@ EM_GRAVADOR = [False]  # paralelo._gravador liga no processo filho
 # regra e execução (detalhe junto), com a quantidade e até AMOSTRA_AGREGADA chaves de amostra. A linha agregada tem
 # `amostra` preenchida e a chave `*<execução>` (nunca igual entre execuções: a contagem pela cadeia não a junta com a
 # de outra execução); nunca é reemitida por chave nem resolvida por ausência (a linha igual de uma execução seguinte não
-# a recalcula). Só a linha NOVA nesta execução agrega (`_nova_atual`): a já vista (alterada no Sincronizar, refeita
-# na continuação) segue linha a linha, deduplicável pela cadeia como sempre. A pendência acionável (pai pendente, pai
+# a recalcula). Só a linha NOVA nesta execução (sem de-para: `_nova_atual`, marcada em `_situacao`) agrega; na linha
+# já vista (igual, alterada no Sincronizar, recusada retentada) o aviso agregável não é gravado de novo: já está contado
+# onde nasceu e nunca é resolvido (sem dupla contagem pela cadeia). A pendência acionável (pai pendente, pai
 # inexistente, regra violada que recusa a linha, e as baixas que pedem ação ou comandam o Sincronizar) segue linha a
 # linha. O aviso agregável antigo (linha a linha, de antes desta versão) nunca é reemitido pela linha igual nem
 # resolvido (relatorio.resolver): fica aberto na execução em que nasceu (sem UPDATE de centenas de milhões de linhas).
@@ -189,6 +190,12 @@ AMOSTRA_AGREGADA = 20
 
 def agregavel(regra, grav):
     return grav == "baixa" and regra in AGREGADAS
+
+
+def _marcas_linha(tab, chave, ant):
+    """(linha nova, linha já vista) da linha em `_situacao`: a nova agrega; a vista não grava o agregável de novo."""
+    k = (tab, str(chave)[:500])
+    return (k, None) if ant is None else (None, k)
 
 
 class Agregada(tuple):
@@ -645,9 +652,13 @@ class Carga:
             if r.get(k):  # a linha recalculou a mesma pendência que já foi reemitida: conta uma vez só
                 r[k] -= 1
                 return
-        if agregavel(regra, grav) and not recusa and self.__dict__.get("_nova_atual") == (tab, p[1]):
-            self._buf.append(Agregada(p))
-            return
+        if agregavel(regra, grav) and not recusa:
+            if self.__dict__.get("_nova_atual") == (tab, p[1]):
+                self._buf.append(Agregada(p))
+                return
+            if self.__dict__.get("_vista_atual") == (tab, p[1]):
+                return  # linha já vista: o aviso está contado onde nasceu
+            # fora da linha marcada por `_situacao` (carregador especial): linha a linha, como antes
         self.pend.append(p)
         self._buf.append(p)
 
@@ -1003,6 +1014,7 @@ class Carga:
         recusa (todo recusado tem regra no resumo de toda execução). Alterada: pendência, e nada é regravado."""
         self.vistas.setdefault(tab, set()).add(chave)
         ant = self.existente.get(tab, {}).get(chave)
+        self._nova_atual, self._vista_atual = _marcas_linha(tab, chave, ant)
         if ant is None:
             return "nova", None
         if self._retentar(tab, ant):
@@ -1033,7 +1045,6 @@ class Carga:
         chave = chave_txt(linha[m["chave"]])
         h = bytes.fromhex(hash_linha([linha[c] for c in m["colunas"]]))
         sit, ant = self._situacao(tab, chave, h)
-        self._nova_atual = (tab, str(chave)[:500]) if sit == "nova" else None  # decisão 65
         return chave, h, sit, ant
 
     def _ja_carregada(self, ent, chave, sit, ant):
@@ -1599,7 +1610,6 @@ class Carga:
             ent = ENT_FILHA[tab]
             for k, l, h in self.pre.get(tab, []):
                 sit, ant = self._situacao(tab, k, h)
-                self._nova_atual = (tab, str(k)[:500]) if sit == "nova" else None  # decisão 65
                 if sit != "nova":
                     if ant[0] is not None:
                         self._ja_carregada(ent, k, sit, ant)
@@ -1793,6 +1803,7 @@ class Carga:
         vig = g["min"]
         if vig is None:  # sem atendimento datado: vigente desde a carga, à vista
             vig = hoje
+            self._nova_atual = ("RECADATE", str(kc)[:500])  # decisão 65: a cobertura é criada agora (linha nova)
             self._pendencia("RECADATE", kc, "valor_presumido", "baixa", "vigencia_inicio")
         vencida = g["max"] is not None and (hoje - g["max"]).days > antiga
         idc = self._inserir("cobertura_paciente", dict(
@@ -1832,6 +1843,11 @@ class Carga:
                 lambda n: self.progresso(0, "pendências herdadas do atendimento já concluído (%d)" % n),
                 excluir_regras=continuar.CONCILIACAO_PROPRIA, entre_tabelas=self._entre_tabelas_pausa)
             continuar.marcar(self, pulados, None, "continuada")
+        if getattr(self, "pular", None):  # decisão 65: avisos agregáveis das anteriores da cadeia (resumo)
+            ag = continuar.agregadas_da_cadeia(self, self.tabelas)
+            if ag:
+                self.pend_repetidas.extend(ag)
+                self.cont["pendencias_repetidas"] = self.cont.get("pendencias_repetidas", 0) + sum(x[4] for x in ag)
         pl = getattr(self, "placar", None)
         for i, t in enumerate(self.tabelas):
             self._tab_atual = t

@@ -154,6 +154,24 @@ class LinhaAgregada(unittest.TestCase):
         self.assertIn("amostra IS NULL", sql[0])
 
 
+class LinhaJaVista(unittest.TestCase):
+    def test_vista_nao_grava_o_agregavel_de_novo_e_a_desconhecida_segue_por_linha(self):
+        cg = _carga()
+        cg.existente = {T: {"v": (5, b"h", None, None, None)}}
+        cg.vistas, cg._avisos_ant, cg.cont = {}, {T: {}}, {"puladas_iguais": 0, "alteradas_aguardam": 0}
+        cg._situacao(T, "v", b"outro")  # alterada (Sincronizar): o agregável já está contado onde nasceu
+        cg._pendencia(T, "v", "valor_presumido", "baixa")
+        cg._pendencia(T, "v", "telefone_invalido", "baixa")  # pede ação: segue por linha
+        cg._situacao(T, "n", b"h")  # nova
+        cg._pendencia(T, "n", "valor_presumido", "baixa")
+        cg._nova_atual = cg._vista_atual = None  # carregador especial, fora de `_situacao`
+        cg._pendencia(T, "x", "valor_presumido", "baixa")
+        cg._commit()
+        self.assertEqual(sorted((p[1], p[2]) for p in cg.cr.por_linha),
+                         [("v", "alteracao_aguarda_sincronizar"), ("v", "telefone_invalido"), ("x", "valor_presumido")])
+        self.assertEqual(cg.pend_dobradas, {(T, "valor_presumido", "baixa", None): 1})  # só a nova
+
+
 class LinhaSumida(unittest.TestCase):
     def test_update_sem_linha_grava_outra_sem_perder_a_contagem(self):
         cg = _carga()
