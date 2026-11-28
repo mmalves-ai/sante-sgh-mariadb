@@ -8,7 +8,7 @@ import {
   FACHADA_TOKEN_E2E,
   PRODUTO_NOME_E2E,
 } from './e2e/ambiente.js';
-import { ambienteDoNavegador } from './e2e/navegador.js';
+import { lancamentoDoNavegador } from './e2e/navegador.js';
 
 const raiz = resolve(import.meta.dirname, '../..');
 // E2E_PORTAS=<web>:<api> (ex.: 5312:3312): sobe api e web nessas portas e o worker à parte (abaixo), para rodar o E2E
@@ -116,7 +116,8 @@ export default defineConfig({
     // isso, o navegador mínimo roda em UTC e, das 21 h às 24 h, a data padrão das telas já é a do dia seguinte.
     timezoneId: 'America/Sao_Paulo',
     // Ambiente mínimo, HOME/XDG_* em .tmp/ e TMPDIR curto o bastante para o socket do Chrome.
-    launchOptions: { env: ambienteDoNavegador(raiz) },
+    // Com E2E_REDE_ISOLADA=1, numa rede própria (e2e/chrome-rede-isolada.mjs).
+    launchOptions: lancamentoDoNavegador(raiz, portaWeb),
   },
   webServer: [
     {

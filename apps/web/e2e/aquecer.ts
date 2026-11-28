@@ -11,7 +11,7 @@
 import { readdirSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { chromium, type FullConfig } from '@playwright/test';
-import { ambienteDoNavegador } from './navegador.js';
+import { lancamentoDoNavegador } from './navegador.js';
 
 const raiz = resolve(import.meta.dirname, '../../..');
 const raizWeb = resolve(import.meta.dirname, '..');
@@ -66,7 +66,7 @@ async function renderizarEntrada(base: string): Promise<void> {
   const navegador = await chromium.launch({
     channel: 'chrome',
     headless: true,
-    env: ambienteDoNavegador(raiz),
+    ...lancamentoDoNavegador(raiz, new URL(base).port),
   });
   try {
     const pagina = await navegador.newPage({ baseURL: base });

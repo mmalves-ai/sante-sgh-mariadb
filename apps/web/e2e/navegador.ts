@@ -54,3 +54,21 @@ export function limparTmpDoNavegador(raiz: string): void {
     rmSync(caminho, { recursive: true, force: true });
   }
 }
+
+/**
+ * Opções de lançamento do Chrome do E2E. Com E2E_REDE_ISOLADA=1 (VM: e2e-vm.sh e ci-sim.sh), o Chrome roda num
+ * namespace de rede próprio pelo e2e/chrome-rede-isolada.mjs: as mudanças de rede da máquina (contêiner que sobe ou
+ * cai) não derrubam mais as conexões dele com net::ERR_NETWORK_CHANGED (causa medida no e2e-estavel, 28/11/2026).
+ */
+export function lancamentoDoNavegador(
+  raiz: string,
+  portaWeb: string | number,
+  origem: NodeJS.ProcessEnv = process.env,
+): { env: Record<string, string>; executablePath?: string } {
+  const env = ambienteDoNavegador(raiz, origem);
+  if (origem['E2E_REDE_ISOLADA'] !== '1') return { env };
+  return {
+    env: { ...env, E2E_PORTA_WEB: String(portaWeb) },
+    executablePath: resolve(import.meta.dirname, 'chrome-rede-isolada.mjs'),
+  };
+}

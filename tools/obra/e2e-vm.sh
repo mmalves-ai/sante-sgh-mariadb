@@ -127,7 +127,7 @@ fi  # o cliente é criado na rodada, depois da instalação (o catálogo de aç�
 # de heap por processo.
 PARAR_GB="${PARAR_GB:-5}"
 NODE_HEAP_MB="${NODE_HEAP_MB:-2048}"
-E=(env -i PATH="$NODE_BIN:/usr/local/bin:/usr/bin:/bin" HOME="$HOME" CI=true TERM=dumb
+E=(env -i PATH="$NODE_BIN:/usr/local/bin:/usr/bin:/bin" HOME="$HOME" CI=true E2E_REDE_ISOLADA=1 TERM=dumb
    NX_LOAD_DOT_ENV_FILES=false NX_NO_CLOUD=true NX_DAEMON=false
    GOTENBERG_URL=http://127.0.0.1:3318 AMBIENTE=ci E2E_PORTAS="$PORTAS" E2E_WORKER=completo
    NODE_OPTIONS=--max-old-space-size="$NODE_HEAP_MB"

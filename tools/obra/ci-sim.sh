@@ -12,7 +12,7 @@ cd "$R"
 git worktree remove --force "$W" 2>/dev/null; rm -rf "$W"
 git worktree add --detach "$W" "$C" >/dev/null 2>&1 || { echo "RESULTADO: worktree falhou"; exit 1; }
 cd "$W"
-E=(env -i PATH="$N:/usr/local/bin:/usr/bin:/bin" HOME="$HOME" CI=true NX_LOAD_DOT_ENV_FILES=false NX_NO_CLOUD=true
+E=(env -i PATH="$N:/usr/local/bin:/usr/bin:/bin" HOME="$HOME" CI=true E2E_REDE_ISOLADA=1 NX_LOAD_DOT_ENV_FILES=false NX_NO_CLOUD=true
    NX_DAEMON=false SGH_NUCLEO_SEM_BANCO=1 GOTENBERG_URL=http://127.0.0.1:3318 TERM=dumb
    SGH_MEM_ALTA="${SGH_MEM_ALTA:-9G}" SGH_MEM_MAX="${SGH_MEM_MAX:-12G}")
 # Os passos rodam em 4 CPUs (taskset), como o runner do GitHub de 4 vCPU: tempo e concorrência dos testes ficam iguais.
