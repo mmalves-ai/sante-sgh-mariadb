@@ -121,7 +121,7 @@ def _consultas(cc, ctl):
         c.execute("SELECT tabela_origem, COALESCE(regra_recusa,'-'), COUNT(*), COUNT(id_destino) FROM `%s`.conector_origem"
                   " GROUP BY 1,2 ORDER BY 1,2" % ctl)
         out["conector_origem"] = ["%s|%s|%d|%d" % (t, r, n, d) for t, r, n, d in c.fetchall()]
-        c.execute("SELECT tabela_origem, regra, gravidade, COUNT(*) FROM `%s`.pendencia GROUP BY 1,2,3 ORDER BY 1,2"
+        c.execute("SELECT tabela_origem, regra, gravidade, SUM(quantidade) FROM `%s`.pendencia GROUP BY 1,2,3 ORDER BY 1,2"
                   % ctl)
         out["pendencias"] = ["%s|%s|%s|%d" % tuple(x) for x in c.fetchall()]
         dest = {}

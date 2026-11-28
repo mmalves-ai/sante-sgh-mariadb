@@ -135,6 +135,13 @@ ALTER TABLE {b}.pendencia
   ADD COLUMN IF NOT EXISTS resolvida_execucao_id BIGINT UNSIGNED NULL
     COMMENT 'Execução que não repetiu a pendência (origem corrigida ou destino decidido)',
   ADD INDEX IF NOT EXISTS ix_pendencia_resolvida (resolvida_execucao_id);
+-- decisão 65 (27/11/2026): aviso baixo sem ação do hospital numa linha agregada por tabela, regra e execução (chave
+-- '*<execução>'); as colunas novas entram sem reescrever a tabela (INSTANT)
+ALTER TABLE {b}.pendencia
+  ADD COLUMN IF NOT EXISTS quantidade INT UNSIGNED NOT NULL DEFAULT 1
+    COMMENT 'Linhas da origem que a pendência representa: 1 na pendência por linha; a contagem na agregada',
+  ADD COLUMN IF NOT EXISTS amostra TEXT NULL
+    COMMENT 'Agregada (decisão 65): até 20 chaves originais de amostra, em JSON; NULL na pendência por linha';
 -- rodada pendencia-cadeia (2026-11-24): a mesma pendência noutra execução da cadeia (dupla contagem, situação mais
 -- recente, resolução, descarte) por ix_pendencia_mesma, que contém o antigo ix_pendencia_regra (sai depois de o novo
 -- existir). A leitura por execução e situação em janelas de id (resolução da cadeia, descarte) usa o

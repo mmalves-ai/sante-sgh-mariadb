@@ -60,7 +60,7 @@ _FILTRO = {}  # no gravador: (atributo, chave) da tabela dividida -> faixas [lo,
 _FALTA = object()
 # contadores somados entre gravadores (a chave criada no gravador também soma); nos outros dicionários (caches de id)
 # o inteiro novo substitui
-_CONTADORES = frozenset({"cont", "sinc_res"})
+_CONTADORES = frozenset({"cont", "sinc_res", "pend_dobradas"})  # pend_dobradas: o gravador soma as agregadas
 _ATIVO = [False]  # só o gravador anota as chaves alteradas (no coordenador o dicionário é comum)
 # atributos que são do processo (conexões, fila do bloco, linha atual) ou caches por tabela: nunca voltam
 _FORA = frozenset({"lt", "cr", "progresso", "_tab_atual", "mapa_exec", "plano", "tabelas", "chaves", "_fila", "_diario", "_buf",
@@ -72,7 +72,9 @@ _FORA = frozenset({"lt", "cr", "progresso", "_tab_atual", "mapa_exec", "plano", 
                    # avisos anteriores (relidos da base de controle por tabela) e a janela das reemitidas (vazia a
                    # cada commit; o que a fase 2 ainda usa volta por `_reemitidas_fim`): na tabela "igual" de 6,2
                    # milhões de linhas eram dezenas de milhões de objetos devolvidos ao coordenador (execução 25)
-                   "_avisos_ant", "_reemitidas"})
+                   "_avisos_ant", "_reemitidas",
+                   # linhas agregadas do processo (decisão 65): o gravador grava as dele (consolidar_agregadas junta)
+                   "_agreg"})
 _SO_CACHE = set()  # no gravador: tabelas do plano cujo de-para só foi LIDO do banco (não volta ao coordenador)
 ESTADO_MIN = 20000
 
@@ -593,6 +595,7 @@ def _gravador(cm, con):
         # placar ao vivo (carga.Placar): a diferença de cada commit vai ao coordenador pelo canal, sem resposta
         cm._placar_envio = lambda d: con.send((0, "placar", (d,)))
         cm._prox_id, cm._fila, cm._buf, cm._diario = {}, [], [], []
+        cm._agreg = {}  # decisão 65: as linhas agregadas do coordenador nunca são atualizadas por um gravador
         reserva = {}
 
         def reservar(dt):

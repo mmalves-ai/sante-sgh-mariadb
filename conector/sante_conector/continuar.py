@@ -355,10 +355,36 @@ def _agregar_tabela(c, ctl, cond, vig, t, excluir_regras=()):
     consulta por tabela (pelo ix_pendencia_mesma, que começa pela tabela), com batimento e pausa entre elas."""
     from . import controle
     cv = controle.condicao_vigente(ctl, {t: vig[t]}, "p", excluir_regras)
-    c.execute("SELECT p.tabela_origem, p.regra, p.gravidade, p.detalhe, COUNT(*) FROM %s.pendencia p WHERE %s"
-              " AND p.tabela_origem=%%s AND %s GROUP BY p.tabela_origem, p.regra, p.gravidade, p.detalhe"
+    c.execute("SELECT p.tabela_origem, p.regra, p.gravidade, p.detalhe, SUM(p.quantidade) FROM %s.pendencia p WHERE %s"
+              " AND p.tabela_origem=%%s AND p.amostra IS NULL AND %s GROUP BY p.tabela_origem, p.regra, p.gravidade, p.detalhe"
               % (controle._b(ctl), cond, cv), (t,))
     return [tuple(x[:4]) + (int(x[4]),) for x in c.fetchall()]
+
+
+def agregadas_da_cadeia(cm, tabelas):
+    """Decisão 65: as linhas agregadas que as execuções ANTERIORES da cadeia gravaram, de toda tabela do plano
+    (pulada ou refeita), em contagem (tabela, regra, gravidade, detalhe, n) para o resumo. A linha da origem que uma
+    execução da cadeia já gravou volta "igual" na seguinte e não reconta: a carga parcial interrompida (a parte já
+    gravada) e a que a terminou (o resto) somam. A agregada nunca é resolvida nem juntada com a de outra execução
+    (chave '*<execução>'). Uma consulta por tabela pelo ix_pendencia_mesma (tabela, regra, chave '*')."""
+    from . import carga, controle
+    regras = sorted(carga.AGREGADAS)
+    with cm._c() as c:
+        # a cadeia da execução continuada (e das que concluíram as puladas): a desta execução pode ainda não ter o elo
+        raiz = {int(x) for x in [getattr(cm, "continuar_de", None)] + list((getattr(cm, "pular_de", None) or {})
+                                                                            .values()) if x}
+        ids = sorted({int(x) for r in raiz for x in controle.cadeia_cur(c, cm.ctl, r)} - {int(cm.eid)})
+        if not ids:
+            return []
+        saida = []
+        for t in sorted(set(tabelas)):
+            c.execute("SELECT regra, gravidade, detalhe, SUM(quantidade) FROM %s.pendencia WHERE tabela_origem=%%s"
+                      " AND regra IN (%s) AND chave_original LIKE '*%%%%' AND amostra IS NOT NULL"
+                      " AND execucao_id IN (%s) GROUP BY regra, gravidade, detalhe"
+                      % (controle._b(cm.ctl), ",".join(["%s"] * len(regras)), ",".join(str(x) for x in ids)),
+                      [t] + regras)
+            saida.extend((t, r, g, d, int(n)) for r, g, d, n in c.fetchall())
+    return saida
 
 
 def repetir_pendencias(cm, origem, progresso=None, excluir_regras=(), entre_tabelas=None):

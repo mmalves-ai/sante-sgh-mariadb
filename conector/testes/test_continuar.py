@@ -623,6 +623,8 @@ class ContinuacaoPontaAPonta(unittest.TestCase):
                 r[(t, regra)] = r.get((t, regra), 0) + 1
             for t, regra, _, _, n in getattr(cm, "pend_repetidas", ()):
                 r[(t, regra)] = r.get((t, regra), 0) + n
+            for (t, regra, _, _), n in (cm.__dict__.get("pend_dobradas") or {}).items():  # agregadas (decisão 65)
+                r[(t, regra)] = r.get((t, regra), 0) + n
             return r
         try:
             preparar("f4rc_ref")

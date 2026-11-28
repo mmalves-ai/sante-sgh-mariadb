@@ -33,6 +33,7 @@ Regras (plano F4, seções 6, 6.1 e 7):
 import datetime
 import decimal
 import hashlib
+import json
 import os
 import re
 import time
@@ -170,6 +171,27 @@ HASH_ZERO = b"\0" * 16
 # que ele devolve é a cauda da lista, sobre o tamanho que herdou do coordenador).
 PEND_MEMORIA = 200000
 EM_GRAVADOR = [False]  # paralelo._gravador liga no processo filho
+# Decisão 65 (27/11/2026): o aviso de gravidade baixa que não pede ação do hospital vira UMA linha agregada por tabela,
+# regra e execução (detalhe junto), com a quantidade e até AMOSTRA_AGREGADA chaves de amostra. A linha agregada tem
+# `amostra` preenchida e a chave `*<execução>` (nunca igual entre execuções: a contagem pela cadeia não a junta com a
+# de outra execução); nunca é reemitida por chave nem resolvida por ausência (a linha igual de uma execução seguinte não
+# a recalcula). A pendência acionável (pai pendente, pai inexistente, regra violada que recusa a linha, e as baixas
+# que pedem ação ou comandam o Sincronizar) segue linha a linha. A linha "igual" que reemitiria um aviso agregável
+# antigo (linha a linha, de antes desta versão) soma na agregada desta execução em vez de gerar outra linha.
+AGREGADAS = frozenset(("valor_presumido", "adotado_existente", "data_sentinela", "hora_com_data", "codigo_derivado",
+                       "valor_elevado_ao_minimo", "texto_resumido", "ligado_espelho", "sequencia_renumerada",
+                       "sufixo_na_colisao", "escolha_pelo_menor", "virada_de_dia"))
+AMOSTRA_AGREGADA = 20
+
+
+def agregavel(regra, grav):
+    return grav == "baixa" and regra in AGREGADAS
+
+
+class Agregada(tuple):
+    """Pendência agregável no buffer: a mesma tupla (tabela, chave, regra, gravidade, detalhe), marcada pelo tipo. Vai
+    ao buffer (desfeita com a linha, como as outras) e, no commit, à linha agregada; nunca à lista `pend`."""
+    __slots__ = ()
 RECUSADO = "-"
 # erros de restrição do banco que recusam só a linha (o resto, como conexão perdida, derruba a execução)
 ERROS_LINHA = {1048, 1062, 1264, 1292, 1364, 1366, 1406, 1452, 3819, 4025}
@@ -613,18 +635,22 @@ class Carga:
     def _c(self):
         return self.cr.cursor()
 
-    def _pendencia(self, tab, chave, regra, grav, detalhe=None):
+    def _pendencia(self, tab, chave, regra, grav, detalhe=None, recusa=False):
         p = (tab, None if chave is None else str(chave)[:500], regra, grav, detalhe)
         k = (tab, p[1], regra)
         for r in (self._reemitidas, self.__dict__.get("_reemitidas_fim") or {}):
             if r.get(k):  # a linha recalculou a mesma pendência que já foi reemitida: conta uma vez só
                 r[k] -= 1
                 return
+        if agregavel(regra, grav) and not recusa:
+            self._buf.append(Agregada(p))
+            return
         self.pend.append(p)
         self._buf.append(p)
 
     def _commit(self):
         """Pendências e linhas na MESMA transação: uma falha depois deste ponto não perde nenhum motivo."""
+        self._gravar_agregadas()
         if self._buf:
             with self._c() as c:
                 c.executemany("INSERT INTO %s.pendencia (execucao_id, tabela_origem, chave_original, regra, gravidade,"
@@ -640,6 +666,69 @@ class Carga:
         if pl is not None and pl.pausa_pedida and not getattr(self, "_parando", False):
             self._parando = True  # depois do commit: nada pela metade; os commits seguintes (marca) não levantam
             raise PausaPedida()
+
+    def _gravar_agregadas(self):
+        """Decisão 65: as agregáveis do buffer somam na linha agregada da execução (tabela, regra, gravidade, detalhe),
+        na mesma transação das linhas, e nas contagens do resumo (`pend_dobradas`). Cada processo (coordenador ou
+        gravador) tem as suas linhas agregadas (`_agreg`, fora da diferença do gravador: nenhuma trava disputada entre
+        gravadores); `consolidar_agregadas` junta as de mesma chave no fim da carga."""
+        if not any(type(p) is Agregada for p in self._buf):
+            return
+        grupos = {}
+        resto = []
+        for p in self._buf:
+            if type(p) is not Agregada:
+                resto.append(p)
+                continue
+            g = grupos.setdefault((p[0], p[2], p[3], p[4]), [0, []])
+            g[0] += 1
+            if p[1] is not None and len(g[1]) < AMOSTRA_AGREGADA and p[1] not in g[1]:
+                g[1].append(p[1])
+        self._buf[:] = resto
+        ids = self.__dict__.setdefault("_agreg", {})
+        dob = self.__dict__.setdefault("pend_dobradas", {})
+        with self._c() as c:
+            for k in sorted(grupos, key=lambda x: tuple("" if v is None else str(v) for v in x)):
+                n, am = grupos[k]
+                atual = ids.get(k)
+                if atual is None:
+                    c.execute("INSERT INTO %s.pendencia (execucao_id, tabela_origem, chave_original, regra, gravidade,"
+                              " detalhe, quantidade, amostra, criado_em) VALUES (%s, %%s, %%s, %%s, %%s, %%s, %%s, %%s,"
+                              " %s)" % (self.ctl, int(self.eid), AGORA),
+                              (k[0], "*%d" % int(self.eid), k[1], k[2], k[3], n, json.dumps(am)))
+                    ids[k] = [c.lastrowid, list(am)]
+                else:
+                    rid, amostra = atual
+                    novas = [x for x in am if x not in amostra][:max(0, AMOSTRA_AGREGADA - len(amostra))]
+                    amostra.extend(novas)
+                    c.execute("UPDATE %s.pendencia SET quantidade=quantidade+%%s, amostra=%%s, alterado_em=%s,"
+                              " versao=versao+1 WHERE id=%%s" % (self.ctl, AGORA), (n, json.dumps(amostra), rid))
+                dob[k] = dob.get(k, 0) + n
+
+    def consolidar_agregadas(self):
+        """Fim da carga (coordenador): as linhas agregadas da execução com a mesma chave (tabela, regra, gravidade,
+        detalhe), uma por processo que gravou, viram uma: a primeira fica com a soma e a amostra juntada (até
+        AMOSTRA_AGREGADA), as outras saem. Devolve o número de linhas removidas."""
+        with self._c() as c:
+            c.execute("SELECT id, tabela_origem, regra, gravidade, detalhe, quantidade, amostra FROM %s.pendencia"
+                      " WHERE execucao_id=%%s AND amostra IS NOT NULL ORDER BY id" % self.ctl, (int(self.eid),))
+            grupos = {}
+            for i, t, r, g, d, n, am in c.fetchall():
+                grupos.setdefault((t, r, g, d), []).append((i, int(n), json.loads(am or "[]")))
+            fora = 0
+            for linhas in grupos.values():
+                if len(linhas) < 2:
+                    continue
+                amostra = []
+                for _, _, am in linhas:
+                    amostra.extend(x for x in am if x not in amostra)
+                c.execute("UPDATE %s.pendencia SET quantidade=%%s, amostra=%%s, alterado_em=%s, versao=versao+1"
+                          " WHERE id=%%s" % (self.ctl, AGORA),
+                          (sum(x[1] for x in linhas), json.dumps(amostra[:AMOSTRA_AGREGADA]), linhas[0][0]))
+                c.execute("DELETE FROM %s.pendencia WHERE id IN (%s)"
+                          % (self.ctl, ",".join(str(int(x[0])) for x in linhas[1:])))
+                fora += len(linhas) - 1
+        return fora
 
     def _pend_total(self):
         """Pendências desta execução na memória: a lista mais as já dobradas em contagens."""
@@ -762,11 +851,25 @@ class Carga:
             return c.lastrowid
 
     def _carregar_existente(self, tab):
-        with self._c() as c:
+        """De-para da tabela, lido em fluxo (cursor sem buffer, em blocos): a leitura inteira de uma vez (`fetchall`)
+        punha na memória, ao mesmo tempo, todas as tuplas do driver e o dicionário (32,9 milhões de linhas na tabela de
+        auditoria da ProntoCardio, execução 26). Regra e gravidade da recusa: um objeto por valor."""
+        d, nomes = {}, {None: None}
+        c = self.cr.cursor(pymysql.cursors.SSCursor) if isinstance(self.cr, pymysql.connections.Connection) \
+            else self._c()
+        try:
             c.execute("SELECT chave_original, id_destino, hash_linha, hash_destino, regra_recusa, gravidade_recusa"
                       " FROM %s.conector_origem WHERE tabela_origem=%%s" % self.ctl, (tab,))
-            self.existente[tab] = {k: (i, bytes(h), bytes(hd) if hd is not None else None, r, g)
-                                   for k, i, h, hd, r, g in c.fetchall()}
+            while True:
+                bloco = c.fetchmany(50000)
+                if not bloco:
+                    break
+                for k, i, h, hd, r, g in bloco:
+                    d[k] = (i, bytes(h), bytes(hd) if hd is not None else None, nomes.setdefault(r, r),
+                            nomes.setdefault(g, g))
+        finally:
+            c.close()
+        self.existente[tab] = d
 
     def _registrar(self, tab, chave, entidade, id_destino, h, hd=None, recusa=None):
         regra, grav = recusa or (None, None)
@@ -784,7 +887,7 @@ class Carga:
         t[chave] = (id_destino, h, hd, regra, grav)
 
     def _recusar(self, tab, chave, entidade, h, regra, grav, detalhe=None):
-        self._pendencia(tab, chave, regra, grav, detalhe)
+        self._pendencia(tab, chave, regra, grav, detalhe, recusa=True)
         self._registrar(tab, chave, entidade, None, h, recusa=(regra, grav))
 
     def _linha_nova(self, tab, chave, entidade, h, fazer):
@@ -856,7 +959,7 @@ class Carga:
             av = {}
             with self._c() as c:
                 c.execute("SELECT chave_original, regra, gravidade FROM %s.pendencia WHERE tabela_origem=%%s"
-                          " AND situacao='aberta' AND execucao_id<%%s AND chave_original IS NOT NULL"
+                          " AND situacao='aberta' AND execucao_id<%%s AND chave_original IS NOT NULL AND amostra IS NULL"
                           " AND chave_original<>'*' GROUP BY BINARY chave_original, regra, gravidade"
                           % self.ctl, (tab, int(self.eid)))
                 for k, r, g in c.fetchall():
@@ -871,8 +974,11 @@ class Carga:
             if r in self.NAO_REEMITIR or r == ja:
                 continue
             p = (tab, ck, r, g, None)
-            self.pend.append(p)
-            self._buf.append(p)
+            if agregavel(r, g):  # decisão 65: soma na agregada desta execução
+                self._buf.append(Agregada(p))
+            else:
+                self.pend.append(p)
+                self._buf.append(p)
             self._reemitidas[(tab, ck, r)] = self._reemitidas.get((tab, ck, r), 0) + 1
 
     def _situacao(self, tab, chave, h):
@@ -887,7 +993,7 @@ class Carga:
         ja = None
         if ant[0] is None and not MAPA.get(tab, {}).get("sem_destino"):
             ja = ant[3] or "recusa_sem_regra_registrada"
-            self._pendencia(tab, chave, ja, ant[4] or "alta")
+            self._pendencia(tab, chave, ja, ant[4] or "alta", recusa=True)
         self._reemitir_avisos(tab, chave, ja)  # no Importar a linha já vista nunca é regravada
         if ant[1] == h:
             self.cont["puladas_iguais"] += 1

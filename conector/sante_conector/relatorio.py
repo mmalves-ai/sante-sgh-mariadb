@@ -146,13 +146,15 @@ def resolver(cr, ctl, eid, cadeia=None, pular=None):
         outras = [x for x in cad if x != int(eid)]
         if outras:
             vig = controle.vigentes_cur(c, ctl, {t: e for t, e in (pular or {}).items()})
-            c.execute(sets + " WHERE p.execucao_id IN ({o}) AND p.situacao='aberta' AND NOT {v} AND NOT EXISTS"
+            c.execute(sets + " WHERE p.execucao_id IN ({o}) AND p.situacao='aberta' AND p.amostra IS NULL"
+                      " AND NOT {v} AND NOT EXISTS"
                       " (SELECT 1 FROM `{b}`.pendencia n WHERE n.execucao_id=%s AND {m})".format(
                           b=ctl, o=",".join(str(x) for x in outras),
                           v=controle.condicao_vigente(ctl, vig, "p", continuar.CONCILIACAO_PROPRIA),
                           m=controle._MESMA.format(q="n", a="p")), (eid, eid))
             n += c.rowcount
         c.execute(sets + " WHERE p.execucao_id < %s AND p.execucao_id NOT IN ({ids}) AND p.situacao='aberta'"
+                  " AND p.amostra IS NULL"
                   " AND NOT EXISTS (SELECT 1 FROM `{b}`.pendencia n WHERE n.execucao_id IN ({ids})"
                   " AND (n.execucao_id=%s OR n.situacao='aberta') AND n.tabela_origem=p.tabela_origem"
                   " AND n.regra=p.regra AND n.chave_original <=> p.chave_original)".format(b=ctl, ids=ids),
@@ -167,7 +169,7 @@ def _contar(cr, ctl, eid, cadeia=None):
     ids = sorted(set(cadeia or ()) | {int(eid)})
     lista = ",".join(str(x) for x in ids)  # a linha da própria cadeia resolvida é interna à importação: não conta
     with cr.cursor() as c:
-        c.execute("SELECT p.tabela_origem, p.regra, p.gravidade, COUNT(*) FROM `%s`.pendencia p WHERE %s"
+        c.execute("SELECT p.tabela_origem, p.regra, p.gravidade, SUM(p.quantidade) FROM `%s`.pendencia p WHERE %s"
                   " GROUP BY p.tabela_origem, p.regra, p.gravidade" % (ctl, pendencias_da_cadeia(ctl, ids, "p", "aberta")))
         abertas = c.fetchall()
         c.execute("SELECT tabela_origem, regra, gravidade,"

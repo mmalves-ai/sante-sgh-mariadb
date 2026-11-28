@@ -99,6 +99,8 @@ class SincronizarF4r6L9(unittest.TestCase):
             regras = {}
             for _, _, regra, _, _ in cm.pend:
                 regras[regra] = regras.get(regra, 0) + 1
+            for (_, regra, _, _), n in (cm.__dict__.get("pend_dobradas") or {}).items():  # agregadas (decisão 65)
+                regras[regra] = regras.get(regra, 0) + n
             return cm, res, regras
 
         def um(sql, args=()):
@@ -120,6 +122,10 @@ class SincronizarF4r6L9(unittest.TestCase):
             # 1) importação da versão 1
             _, r1, reg1 = rodar(1, 1, False)
             self.assertEqual(reg1.get("adotado_existente"), 1, reg1)      # o aluno 1 adota a pessoa do profissional 1
+            # decisão 65: o aviso baixo informativo é UMA linha agregada (chave '*<execução>', quantidade e amostra)
+            ag = um("SELECT quantidade, chave_original, JSON_LENGTH(amostra) FROM `%s`.pendencia"
+                    " WHERE amostra IS NOT NULL AND regra='adotado_existente'" % ctl)
+            self.assertEqual([(int(n), k[:1], int(a)) for n, k, a in ag], [(1, "*", 1)])
             self.assertEqual((r1["entidades"]["ex9_paciente"]["registros_destino"],
                               r1["entidades"]["ex9_consulta"]["registros_destino"]), (2010, 6000))
             self.assertEqual(r1["sincronizar"]["sequencias"], {"consulta": 24001})

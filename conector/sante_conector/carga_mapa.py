@@ -2141,6 +2141,7 @@ class CargaMapa(carga.Carga):
 
     def _commit(self):
         self._esvaziar()
+        self._gravar_agregadas()  # decisão 65: antes do INSERT linha a linha, na mesma transação
         if self._buf:  # INSERT de várias linhas (o executemany não junta linhas com a função de data no VALUES)
             with self._c() as c:
                 self._sql_lote(c, "INSERT INTO %s.pendencia (execucao_id, tabela_origem, chave_original, regra,"
@@ -2794,7 +2795,7 @@ class CargaMapa(carga.Carga):
             ja = None
             if ant[0] is None:
                 ja = ant[3] or "recusa_sem_regra_registrada"
-                self._pendencia(tab, chave, ja, ant[4] or "alta")
+                self._pendencia(tab, chave, ja, ant[4] or "alta", recusa=True)
             self._reemitir_avisos(tab, chave, ja)  # linha igual não é reprocessada: as pendências dela continuam
             self.cont["puladas_iguais"] += 1
             return "igual", ant
@@ -2933,14 +2934,14 @@ class CargaMapa(carga.Carga):
                 if not recusa and self._desdobrado(p, dts[0]) and not vals[dts[0]]:
                     recusa = ("sem_item_a_gravar", "baixa")  # nada a gravar: visível, conta como recusada
             if recusa and self._atualizar is not None:  # a linha antiga fica como estava, à espera da correção
-                self._pendencia(t, chave, *recusa)
+                self._pendencia(t, chave, *recusa, recusa=True)
                 self._pendencia(t, chave, "alteracao_recusada_aguarda_correcao", "media")
                 self._secundarias_ja_carregadas(p, ents, chave, "alterada", self._atualizar)
                 continue
             if recusa:
                 if completar is not None:  # o provisório fica como estava, com a regra da linha real
                     self.existente[t][chave] = prov
-                    self._pendencia(t, chave, *recusa)
+                    self._pendencia(t, chave, *recusa, recusa=True)
                     self.cont["provisorios_nao_completados"] = self.cont.get("provisorios_nao_completados", 0) + 1
                     self.origem.setdefault(ents[0], {})[chave] = prov[2].hex() if prov[2] else "sem_resumo_gravado"
                     continue
@@ -3395,6 +3396,8 @@ class CargaMapa(carga.Carga):
         try:
             paralelo.carregar(self, contagens)  # um leitor e N gravadores (CONECTOR_GRAVADORES; 1 = ordem do plano)
             self._fase2()
+            self._commit()
+            self.cont["pendencias_agregadas_juntadas"] = self.consolidar_agregadas()  # decisão 65
             with self._c() as c:  # M14 (R18): o titular (L5) entra na cobertura do atendimento na mesma execução
                 self.cont["cobertura_atendimento_titular_ligado"] = carga.ligar_titular_cobertura(c)
             if self.sinc:
@@ -3537,6 +3540,10 @@ class CargaMapa(carga.Carga):
         if h is not None:  # contagem das pendências herdadas (segundo plano desde o início da carga)
             self.cont["pendencias_repetidas"] = h.esperar(lambda f, n: self.progresso(
                 1.0, "conciliação: pendências herdadas das tabelas já concluídas (%d de %d tabelas)" % (f, n)))
+        if self.pular or getattr(self, "continuar_de", None):  # decisão 65: agregadas das anteriores da cadeia
+            ag = continuar.agregadas_da_cadeia(self, [p["tabela"] for p in self.plano])
+            self.pend_repetidas.extend(ag)
+            self.cont["pendencias_repetidas"] = self.cont.get("pendencias_repetidas", 0) + sum(x[4] for x in ag)
         pend = carga.resumo_pendencias(self.pend, self.pend_repetidas, lambda t: principal.get(t, "outra"),
                                        self.__dict__.get("pend_dobradas"))
         with self._c() as c:
