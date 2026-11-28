@@ -219,6 +219,15 @@ export interface FaixaNormal {
   readonly linha: Omit<LinhaEscalaPlanejada, 'duracao'>;
 }
 
+/**
+ * Fim da faixa: "24:00" ("2400" ou "24:00:00") é o fim do dia, como a faixa migrada que termina à meia-noite (a origem
+ * gravava 0000 com o início maior). Qualquer outra hora segue a regra de sempre (00:00 a 23:59).
+ */
+export const FIM_DO_DIA = '24:00';
+function fimDaFaixa(h: string): string {
+  return /^24:?00(:00)?$/.test(h.trim()) ? FIM_DO_DIA : normalizarHora(h);
+}
+
 function normalizarFaixa(f: FaixaEscala, duracao: number, permitidas: readonly number[]): FaixaNormal {
   if (!Number.isInteger(f.semana) || f.semana < 1 || f.semana > 7)
     throw new VetoGrade('faixa-invalida', 'Dia da semana inválido (1 = domingo … 7 = sábado).');
@@ -231,12 +240,12 @@ function normalizarFaixa(f: FaixaEscala, duracao: number, permitidas: readonly n
   let fim: string;
   try {
     inicio = normalizarHora(f.inicio);
-    fim = normalizarHora(f.fim);
+    fim = fimDaFaixa(f.fim);
   } catch (e) {
     throw new VetoGrade('faixa-invalida', e instanceof ErroTempo ? e.message : 'Faixa inválida.');
   }
   const ini = paraMinutos(inicio);
-  const fi = paraMinutos(fim);
+  const fi = fim === FIM_DO_DIA ? 24 * 60 : paraMinutos(fim);
   if (fi <= ini) throw new VetoGrade('faixa-invalida', 'O fim da faixa vem antes do início.');
   if (fi - ini < duracao)
     throw new VetoGrade('faixa-invalida', 'A faixa é menor que a duração de um atendimento.');

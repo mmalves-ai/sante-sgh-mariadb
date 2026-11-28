@@ -106,6 +106,53 @@ export function conferirNovaAlergia(
   return { ok: true, codigo: null, motivo: null };
 }
 
+/** Rascunho de alergia a finalizar pelo autor (situação rascunho). */
+export interface RascunhoAlergia {
+  /** Alérgeno do catálogo; null na descrição livre. */
+  readonly agenteId: number | null;
+  /** O rascunho propõe retirar a alergia confirmada de mesmo alérgeno, em vez de registrar uma nova. */
+  readonly retiradaProposta: boolean;
+}
+
+export type FinalizacaoRascunhoAlergia =
+  | { readonly ok: true; readonly acao: 'confirmar'; readonly inativar: null }
+  | { readonly ok: true; readonly acao: 'retirar'; readonly inativar: number }
+  | {
+      readonly ok: false;
+      readonly codigo: 'retirada-sem-alergia' | 'duplicada';
+      readonly motivo: string;
+    };
+
+/** Rótulo da ação do rascunho na tela do autor. */
+export const ACAO_RASCUNHO_ALERGIA: Readonly<Record<'confirmar' | 'retirar', string>> = {
+  confirmar: 'Confirmar alergia',
+  retirar: 'Retirar alergia',
+};
+
+/**
+ * O que finalizar o rascunho de alergia faz (recusas da carga, fase 3): o rascunho que propõe retirar INATIVA a
+ * alergia ativa do mesmo paciente e alérgeno (nunca cria outra) e é recusado quando ela não existe; o rascunho comum
+ * confirma a alergia, recusado se o alérgeno já está ativo. `ativas`: as alergias do paciente do rascunho.
+ */
+export function conferirFinalizacaoRascunhoAlergia(
+  r: RascunhoAlergia,
+  ativas: readonly AlergiaLida[],
+): FinalizacaoRascunhoAlergia {
+  const mesma = r.agenteId === null ? undefined : ativas.find((a) => a.ativa && a.agenteId === r.agenteId);
+  if (r.retiradaProposta) {
+    return mesma === undefined
+      ? {
+          ok: false,
+          codigo: 'retirada-sem-alergia',
+          motivo: 'O rascunho propõe retirar uma alergia que não está ativa para o paciente. Descarte o rascunho.',
+        }
+      : { ok: true, acao: 'retirar', inativar: mesma.id };
+  }
+  if (mesma !== undefined)
+    return { ok: false, codigo: 'duplicada', motivo: 'Este agente já está na lista de alergias ativas.' };
+  return { ok: true, acao: 'confirmar', inativar: null };
+}
+
 /** Agentes das alergias ativas, para a prescrição (M24: alergia ativa bloqueia o item). */
 export function agentesAtivos(alergias: readonly AlergiaLida[]): number[] {
   const ids = alergias.filter((a) => a.ativa).flatMap((a) => (a.agenteId === null ? [] : [a.agenteId]));

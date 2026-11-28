@@ -127,6 +127,13 @@
       "esfera": "federal",
       "forma_apuracao": "mensal",
       "incidencia": "ambos"
+    },
+    {
+      "codigo": "CSRF",
+      "descricao": "Contribuições retidas na fonte (PIS, COFINS e CSLL)",
+      "esfera": "federal",
+      "forma_apuracao": "por_pagamento",
+      "incidencia": "retido"
     }
   ]
 }

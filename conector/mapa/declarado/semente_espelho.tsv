@@ -15,3 +15,17 @@ simpro	TBVLRMEM	VALOR;se:PFB=F,	preco_maximo_consumidor	R16 (ADR 0011): PFB=F ou
 simpro	TBVLRMEM	DATA	#edicao	R16 (ADR 0011): a origem não tem edição do Simpro; cada data de preço é uma edição (guarda o histórico sem codigo_repetido)
 simpro	TBVLRMEM	DATA	#vigencia	R16 (ADR 0011): vigência = a data do preço
 simpro	TBVLRMEM	TAB>TBCTRMEM>REF_SIMP=S,T	#so_se	R16 (ADR 0011, verificação): tabelas com marca Simpro, inclusive as de duas marcas (361.407 linhas); condição única, sem extensão do motor
+brasindice	FCREFUND	COD;se:TAB>TBCTRMEM>REF_SIMP=N,F,	codigo	recusas fase 3 (ADR 0011): preço da tabela Brasíndice do hospital pela lista de referência (FCREFUND): tabela de duas marcas fica só no Simpro (código vazio invalida a linha aqui)
+brasindice	FCREFUND	NOME	descricao	recusas fase 3 (ADR 0011): preço da tabela Brasíndice do hospital pela lista de referência (FCREFUND)
+brasindice	FCREFUND	=outro	tipo_produto	recusas fase 3 (ADR 0011): preço da tabela Brasíndice do hospital pela lista de referência (FCREFUND): a origem não separa material de medicamento
+brasindice	FCREFUND	VALOR	preco_maximo_consumidor	recusas fase 3 (ADR 0011): preço da tabela Brasíndice do hospital pela lista de referência (FCREFUND)
+brasindice	FCREFUND	DATA	#edicao	recusas fase 3 (ADR 0011): preço da tabela Brasíndice do hospital pela lista de referência (FCREFUND): edição pela data (junto da TBVLRMEM quando a data coincide)
+brasindice	FCREFUND	DATA	#vigencia	recusas fase 3 (ADR 0011): preço da tabela Brasíndice do hospital pela lista de referência (FCREFUND)
+brasindice	FCREFUND	TAB>TBCTRMEM>REF_BRA=S,T	#so_se	recusas fase 3 (ADR 0011): preço da tabela Brasíndice do hospital pela lista de referência (FCREFUND): só as tabelas com a marca
+simpro	FCREFUND	COD	codigo	recusas fase 3 (ADR 0011): preço da tabela Simpro do hospital pela lista de referência (FCREFUND)
+simpro	FCREFUND	NOME	descricao	recusas fase 3 (ADR 0011): preço da tabela Simpro do hospital pela lista de referência (FCREFUND)
+simpro	FCREFUND	=outro	tipo_produto	recusas fase 3 (ADR 0011): preço da tabela Simpro do hospital pela lista de referência (FCREFUND): a origem não separa material de medicamento
+simpro	FCREFUND	VALOR	preco_maximo_consumidor	recusas fase 3 (ADR 0011): preço da tabela Simpro do hospital pela lista de referência (FCREFUND)
+simpro	FCREFUND	DATA	#edicao	recusas fase 3 (ADR 0011): preço da tabela Simpro do hospital pela lista de referência (FCREFUND): edição pela data (junto da TBVLRMEM quando a data coincide)
+simpro	FCREFUND	DATA	#vigencia	recusas fase 3 (ADR 0011): preço da tabela Simpro do hospital pela lista de referência (FCREFUND)
+simpro	FCREFUND	TAB>TBCTRMEM>REF_SIMP=S,T	#so_se	recusas fase 3 (ADR 0011): preço da tabela Simpro do hospital pela lista de referência (FCREFUND): só as tabelas com a marca

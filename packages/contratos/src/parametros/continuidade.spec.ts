@@ -3,9 +3,10 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { PARAMETROS_CONTINUIDADE } from './continuidade.js';
 
-const SEMENTE = fileURLToPath(
-  new URL('../../../../db/migracoes/02_ADM/99za_parametros_continuidade_chaves.sql', import.meta.url),
-);
+const SEMENTES = [
+  '../../../../db/migracoes/02_ADM/99za_parametros_continuidade_chaves.sql',
+  '../../../../db/migracoes/02_ADM/99zw_parametros_escrituracao_chaves.sql',
+].map((u) => fileURLToPath(new URL(u, import.meta.url)));
 
 /** Literais SQL de uma linha `SELECT ... AS chave, ...` da semente: texto, NULL ou número, na ordem. */
 function literais(linha: string): (string | number | null)[] {
@@ -21,7 +22,8 @@ function literais(linha: string): (string | number | null)[] {
 }
 
 describe('parâmetros de continuidade da importação: contrato e semente do banco', () => {
-  const linhas = readFileSync(SEMENTE, 'utf8')
+  const linhas = SEMENTES.map((f) => readFileSync(f, 'utf8'))
+    .join('\n')
     .split('\n')
     .filter((l) => / AS chave, /.test(l));
   const semente = new Map(linhas.map((l) => [literais(l)[0] as string, literais(l)]));

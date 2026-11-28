@@ -26,6 +26,12 @@ Regras de leitura (documentadas no pacote ou no leiaute do DATASUS):
 Troca de competência: as linhas de vigência aberta de competências anteriores ganham vigencia_fim = véspera da
 nova; procedimento ausente do pacote fica ativo = FALSE; vigencia_inicio de procedimento existente é preservada;
 a competência anterior fica 'substituida'.
+Ocupações de edições anteriores (recusas-fase3, S3): os pacotes históricos em catalogos/cache/cbo_historico/
+(TabelaUnificada_AAAAMM*.zip, baixados por `python3 -I catalogos/baixar.py cbo_historico`; hoje 200801, o mais antigo
+do DATASUS, ainda com as famílias 2231 a 2236 reorganizadas depois) dão as ocupações ausentes do pacote vigente: entram
+em ocupacao_cbo inativas, com a vigência da competência histórica até a véspera da vigente e versao_fonte = competência
+histórica, para o de-para cbo do conector achar o código antigo que o hospital registrou. Ocupação que volta ao pacote
+vigente fica ativa de novo; item próprio do hospital nunca é alterado.
 O que não tem destino no modelo fica fora e é devolvido em AVISOS (ver carregar()).
 """
 import codecs
@@ -36,6 +42,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
 PASTA = RAIZ / "catalogos/cache/sigtap"
+PASTA_HISTORICO = RAIZ / "catalogos/cache/cbo_historico"
 LOTE = 1000
 AVISOS = []
 
@@ -195,6 +202,24 @@ def _dec(s):
     return round(int(s or "0") / 100, 2)
 
 
+def ocupacoes_historicas(pacotes, atuais, comp):
+    """[(codigo, nome, area_saude, competência)] das ocupações dos pacotes históricos (mais novo primeiro) ausentes
+    do pacote vigente; pacote de competência igual ou mais nova que a vigente é ignorado."""
+    saida, vistos = [], set(atuais)
+    for z in sorted(pacotes, key=lambda p: Path(p).name, reverse=True):
+        m = re.match(r"TabelaUnificada_(\d{6})", Path(z).name)
+        if not m or m.group(1) >= comp:
+            continue
+        with zipfile.ZipFile(z) as zf:
+            ocup = _ler(zf, "tb_ocupacao")
+            uso = {r["cbo"] for r in _ler(zf, "rl_procedimento_ocupacao")}
+        for r in ocup:
+            if re.fullmatch(r"\d{6}", r["cod"]) and r["cod"] not in vistos and r["nome"]:
+                vistos.add(r["cod"])
+                saida.append((r["cod"], r["nome"], r["cod"] in uso, m.group(1)))
+    return saida
+
+
 def _ids(banco, q):
     return {tuple(r[:-1]) if len(r) > 2 else r[0]: int(r[-1]) for r in _consulta(banco, q)}
 
@@ -288,7 +313,20 @@ def carregar(banco: str) -> dict:
     _upsert(banco, "ocupacao_cbo",
             ["codigo_cbo", "descricao", "familia_cbo", "area_saude", "versao_fonte", "criado_em", "versao"],
             [[r["cod"], r["nome"], r["cod"][:4], r["cod"] in cbo_uso, ver, AGORA, 1] for r in d["tb_ocupacao"]],
-            ["descricao", "familia_cbo", "area_saude", "versao_fonte"])
+            ["descricao", "familia_cbo", "area_saude", "versao_fonte"],
+            antes=["ativo = IF(item_hospital, ativo, TRUE)", "vigencia_fim = IF(item_hospital, vigencia_fim, NULL)"])
+    hist = ocupacoes_historicas(sorted(PASTA_HISTORICO.glob("TabelaUnificada_*.zip")),
+                                {r["cod"] for r in d["tb_ocupacao"]}, comp)
+    _upsert(banco, "ocupacao_cbo",
+            ["codigo_cbo", "descricao", "familia_cbo", "area_saude", "ativo", "vigencia_inicio", "vigencia_fim",
+             "versao_fonte", "criado_em", "versao"],
+            [[c, nome, c[:4], saude, False, f"{hc[:4]}-{hc[4:]}-01", _Raw(f"DATE_SUB('{vig}', INTERVAL 1 DAY)"), hc,
+              AGORA, 1] for c, nome, saude, hc in hist],
+            [], antes=["ativo = IF(item_hospital, ativo, FALSE)",
+                       "vigencia_fim = IF(item_hospital OR vigencia_fim IS NOT NULL, vigencia_fim, VALUES(vigencia_fim))"])
+    if hist:
+        AVISOS.append(f"ocupacao_cbo: {len(hist)} ocupações de edições anteriores, ausentes da competência {comp}, "
+                      "gravadas inativas")
     oid = _ids(banco, "SELECT codigo_cbo, id FROM ocupacao_cbo")
 
     # ---------- procedimentos ----------

@@ -24,7 +24,7 @@ CARREGADAS = {"SHCONDUTA": "conduta_reacao_transfusional", "SHESTFINAL": "destin
               "SHPARAM": "parametro_valor", "SHREQUISICAO": "trilha_auditoria"}
 DESCARTADAS = {}
 # prefixos de motivo aceitos nas declarações da fatia: a fatia original e as correções das recusas da carga (fase 2)
-PREFIXOS = ("L7-01: ", "recusas fase 2 (P4): ", "recusas-fase2 C1c (pedido 2 do K2): ")
+PREFIXOS = ("L7-01: ", "recusas fase 2 (P4): ", "recusas-fase2 C1c (pedido 2 do K2): ", "recusas fase 3: ")
 
 
 def _decl():
@@ -88,7 +88,10 @@ class L701(unittest.TestCase):
         # nada presumido que mexa no estoque: situação e natureza pelo de-para do NOME (a primeira declarada)
         for t, d in (("SHESTFINAL", "situacao_bolsa"), ("SHMOV", "natureza")):
             self.assertEqual(self.decl(t, d)[0]["depara"], "valores", t)
-        self.assertEqual(self.cols("SHESTFINAL")["situacao_bolsa"]["valores"]["DESCARTE"], "descartada")
+        self.assertEqual(self.decl("SHESTFINAL", "situacao_bolsa")[0]["valores"]["DESCARTE"], "descartada")
+        # recusas fase 3: descrição sem par no de-para: situação presumida (como o SHMOV), não recusa
+        self.assertEqual([(c["coluna"], c.get("senao")) for c in self.decl("SHESTFINAL", "situacao_bolsa")][1:],
+                         [("=~descartada", True)])
         nat = self.decl("SHMOV", "natureza")
         self.assertEqual(nat[0]["valores"]["Transfusão"], "transfusao")
         self.assertNotIn("Estranho exemplo", nat[0]["valores"])
@@ -147,7 +150,11 @@ class L701(unittest.TestCase):
                        ("local_guarda_hemocomponente_id", "SHLOCAL"), ("recebida_por_usuario_id", "TBUSERS")):
             self.assertEqual(b[d]["referencia"], ref, d)
         self.assertEqual(self.cols("SHDOACAO")["doador_pessoa_fisica_id"]["referencia"], "SHDOADOR")
-        self.assertEqual(self.cols("SHCLIENT")["empresa_fornecedora_id"]["referencia"], "TBFORNEC.NOME")
+        self.assertEqual(self.cols("SHCLIENT")["empresa_fornecedora_id"]["coluna"], "@id:empresa_fornecedora")
+        ef = {c["destino"]: c for c in self.plano["SHCLIENT"]["colunas"]["empresa_fornecedora"]}
+        self.assertEqual(ef["razao_social"]["coluna"], "NOME")
+        self.assertEqual(ef["tipo_pessoa"]["coluna"], "=~juridica")
+        self.assertEqual(ef["origem"]["coluna"], "=migracao")
         self.assertEqual(self.cols("SIASSLAUDO_IMPRESSAO")["usuario_id"]["referencia"], "TBUSERS")
         self.assertEqual(self.cols("SIASSLAUDO_IMPRESSAO")["acao"]["coluna"], "=impressao")
 
@@ -162,7 +169,10 @@ class L701(unittest.TestCase):
     def test_opcoes_de_resposta_em_grupo_por_pergunta(self):
         p = self.plano["SHRESPOSTA"]
         self.assertEqual(p["opcoes"]["grupo_resposta"]["adotar"], ["codigo"])
-        g = {c["destino"]: c for c in p["colunas"]["grupo_resposta"]}
+        g = {c["destino"]: c for c in reversed(p["colunas"]["grupo_resposta"])}  # a primeira declarada
+        # recusas fase 3: rede da descrição (derivada da pergunta, presumida) só quando a referência dá nulo
+        self.assertEqual([c["coluna"] for c in p["colunas"]["grupo_resposta"] if c["destino"] == "descricao"],
+                         ["COD_PERGUNTA", "#codigo_derivado:COD_PERGUNTA:150:Respostas da pergunta "])
         self.assertEqual(g["descricao"]["referencia"], "SHPERGUN>DESCRICAO")
         r = {c["destino"]: c["coluna"] for c in p["colunas"]["resposta_padrao"]}
         self.assertEqual((r["grupo_resposta_id"], r["sequencia"]), ("@id", "#seq:COD_PERGUNTA"))

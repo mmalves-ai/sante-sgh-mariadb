@@ -29,7 +29,8 @@ EXTRAS = {"RPLANEVE": ["favorecido_repasse"],
           "FCREFUND": ["fonte_referencia_matmed", "edicao_referencia_matmed",  # destinos secundários declarados pela via
                        "item_referencia_matmed"],  # recusas fase 2 (P6): o preço cria ou adota o item de referência
           "FCEMPAUDPLANSERV": ["modulo_sistema", "parametro_definicao"],
-          "FCPROCUNIBHMED": ["modulo_sistema", "parametro_definicao"]}  # r6: lista de opções (módulo e parâmetro adotados)
+          "FCPROCUNIBHMED": ["modulo_sistema", "parametro_definicao"],
+          "FCHORATE": ["tabela_preco"]}  # recusas fase 3: a tabela de honorários é adotada pelo código ou criada inativa  # r6: lista de opções (módulo e parâmetro adotados)
 CONTA = "FCCTAEXT.(ANOPRO,MESPRO,TIPO_CTA,COD)=(ANOPRO,MESPRO,TIPO_CTA,CONTA)"
 PROF = "TBCBOPRO>ID_TBPROFIS>TBPROFIS"
 
@@ -129,7 +130,13 @@ class L801(unittest.TestCase):
         self.assertEqual(op[0][0], "DOM_I+DOM_F")
         c = self.cols("FCHORATE")
         self.assertEqual((c["hora_inicio"]["regra"], c["hora_fim"]["regra"]), ("hora_hhmm", "hora_hhmm"))
-        self.assertEqual(c["tabela_preco_id"]["referencia"], "TBCTRTHM")
+        # recusas fase 3: a tabela vem do destino secundário (adotada pelo código da tabela de honorários ou criada
+        # inativa quando foi excluída na origem), nunca recusa por pai inexistente
+        decl = {x["destino"]: x for x in self.m["colunas_decl"] if x["tabela"] == "FCHORATE"}
+        self.assertEqual(decl["horario_normal_tabela.tabela_preco_id"]["coluna"], "@id:tabela_preco")
+        self.assertEqual(decl["tabela_preco.codigo"]["coluna"], "#codigo_derivado:TAB:30:honorario_")
+        self.assertIn("adotar:codigo", decl["tabela_preco.codigo"]["via"])
+        self.assertEqual(decl["tabela_preco.situacao"]["coluna"], "=inativa")
 
     def test_guia_pela_conta_composta(self):
         decl = [r for r in csv.DictReader(_decl(), delimiter="\t") if r["tabela"] == "FCGUIAS"]

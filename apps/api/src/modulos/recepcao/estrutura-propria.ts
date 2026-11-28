@@ -336,6 +336,8 @@ export class EstruturaRecepcaoPropria implements PortaEstruturaRecepcao {
 
   // ── serviço de senha ─────────────────────────────────────────────────────────────────────────────────
 
+  // Todos os serviços do ponto, ativos ou não e inclusive os migrados: a letra do gerador novo é conferida contra
+  // eles (o índice único do banco ignora a letra do gerador migrado).
   private async servicosDoPonto(l: Leitor, ponto: number) {
     return (
       await l.consultar('SELECT id, prefixo, descricao FROM gerador_senha WHERE ponto_recepcao_id = ?', [
@@ -407,6 +409,7 @@ export class EstruturaRecepcaoPropria implements PortaEstruturaRecepcao {
           await this.servicosDoPonto(t.e, ponto),
           [...aceitos],
           id,
+          txt(atual['prefixo']),
         ),
       );
       const tipo = tipoAGravar(s.tipo, tipoAtual);

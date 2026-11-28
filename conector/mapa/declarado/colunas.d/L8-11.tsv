@@ -165,10 +165,12 @@ MFCTAREC	TIPO_DOC	tipo_documento_financeiro.descricao	texto			L8-11 r4: título 
 MFCTAREC	=Documento sem tipo na origem	tipo_documento_financeiro.descricao				L8-11 r4: título a receber agrupado (antes;agrupar:EMPRESA,DEV,COD,DOC,SERIE) e a parcela como principal, como MFCONPAG (L8-12)
 MFCTAREC	@estabelecimento	titulo_receber.estabelecimento_id			antes;agrupar:EMPRESA,DEV,COD,DOC,SERIE	L8-11 r4: EMPRESA é a mantenedora: estabelecimento único; título = grupo das parcelas do mesmo documento
 MFCTAREC	#grupo_min:ID	titulo_receber.numero	texto			L8-11 r4: título a receber agrupado (antes;agrupar:EMPRESA,DEV,COD,DOC,SERIE) e a parcela como principal, como MFCONPAG (L8-12)
+MFCTAREC	=~nao_identificado	titulo_receber.tipo_devedor			se:DEV=T,O	L8-11 recusas-fase3 (corretor S2b): devedor T e O (191 títulos) que a origem não identifica: tipo nao_identificado PRESUMIDO (valor_presumido, pendência visível ao financeiro só nessas linhas), só no migrado; concorrente ANTES do de-para do DEV; o código da origem vai à observação (linha da observação)
 MFCTAREC	DEV	titulo_receber.tipo_devedor	codigo_char	valores	exige_dominio	L8-11 r4: E fonte pagadora, I paciente, C cliente; T, L e O sem sentido medido: recusa visível (valor_fora_do_dominio)
-MFCTAREC	COD	titulo_receber.fonte_pagadora_id	inteiro		ref:TBCONVEN;se:DEV=E	L8-11 r4: devedor exclusivo pelo MESMO código conforme DEV (se:)
-MFCTAREC	COD	titulo_receber.paciente_id	inteiro		ref:RICADPAC.PRONT;se:DEV=I	L8-11 r4: paciente pelo prontuário (a confirmar na medição, pedido 14)
-MFCTAREC	COD	titulo_receber.cliente_financeiro_id	inteiro		ref:TBCLIENT;se:DEV=C	L8-11 r4: cliente financeiro
+MFCTAREC	DOC	titulo_receber.fonte_pagadora_id	inteiro		ref:FCCTAEXT.COD>CONV>TBCONVEN;se:DEV=E	L8-11 recusas-fase3: DEV=E: o COD é o número do documento (= DOC) e casa com o número da conta: devedor = convênio da conta; número de conta repetido: pai_ambiguo visível
+MFCTAREC	COD	titulo_receber.fonte_pagadora_id	inteiro		ref:TBCONVEN;se:DEV=C	L8-11 recusas-fase3: DEV=C: o COD é o convênio (todos casam com o cadastro de convênios)
+MFCTAREC	DOC	titulo_receber.paciente_id	inteiro		ref:FCCTAEXT.COD>REG_ATE>RECADATE>PRONT>RICADPAC.PRONT;se:DEV=I	L8-11 recusas-fase3: DEV=I: o COD é o número do documento (= DOC) e casa com o número da conta: devedor = paciente do atendimento da conta; número de conta repetido: pai_ambiguo visível
+MFCTAREC	COD	titulo_receber.cliente_financeiro_id	inteiro		ref:TBCLIENT;se:DEV=L	L8-11 r4: cliente financeiro (recusas-fase3: DEV=L; o C vai ao convênio)
 MFCTAREC	=~avulso	titulo_receber.tipo_origem				L8-11 r4: origem do título PRESUMIDA avulso (a origem não liga o título à fatura ou à conta)
 MFCTAREC	@id:tipo_documento_financeiro	titulo_receber.tipo_documento_financeiro_id				L8-11 r4: título a receber agrupado (antes;agrupar:EMPRESA,DEV,COD,DOC,SERIE) e a parcela como principal, como MFCONPAG (L8-12)
 MFCTAREC	DOC	titulo_receber.numero_documento	texto			L8-11 r4: título a receber agrupado (antes;agrupar:EMPRESA,DEV,COD,DOC,SERIE) e a parcela como principal, como MFCONPAG (L8-12)
@@ -183,19 +185,40 @@ MFCTAREC	EMPRESA	titulo_receber.natureza_financeira_id	inteiro		ref:MFLANGSI.(EM
 MFCTAREC	=~a_classificar_receita	titulo_receber.natureza_financeira_id			cod:natureza_financeira.codigo	L8-11 recusas-fase2 P7 (A09, C9): título sem rateio (194): natureza nativa a_classificar PRESUMIDA (valor_presumido visível ao financeiro), nunca recusa do título
 MFCTAREC	ID_MFCABECLANC	titulo_receber.grupo_lancamento_financeiro_id	chave_origem		ref:MFCABECLANC	L8-11 r4: agrupador da operação (L8-10, modelo 14_FIN/14)
 MFCTAREC	REFERENTE	titulo_receber.referente	texto			L8-11 r4: título a receber agrupado (antes;agrupar:EMPRESA,DEV,COD,DOC,SERIE) e a parcela como principal, como MFCONPAG (L8-12)
+MFCTAREC	#codigo_derivado:COD+OBS:2000:Devedor não identificado na origem, código e observação 	titulo_receber.observacao	texto		se:DEV=T,O	L8-11 recusas-fase3 (corretor S2b): devedor T e O: o código do devedor na origem (única pista: 188 dos 190 T casam com prontuário) e a observação, unidos por '_', na observação do título; nas demais linhas a observação é só a da origem (linha seguinte)
 MFCTAREC	OBS	titulo_receber.observacao	texto			L8-11 r4: título a receber agrupado (antes;agrupar:EMPRESA,DEV,COD,DOC,SERIE) e a parcela como principal, como MFCONPAG (L8-12)
 MFCTAREC	=migracao	titulo_receber.origem				L8-11 r4: título a receber agrupado (antes;agrupar:EMPRESA,DEV,COD,DOC,SERIE) e a parcela como principal, como MFCONPAG (L8-12)
 MFCTAREC	=migracao	parcela_receber.origem				L8-11 r4: título a receber agrupado (antes;agrupar:EMPRESA,DEV,COD,DOC,SERIE) e a parcela como principal, como MFCONPAG (L8-12)
 MFSALDOS	ID_TBCTABAN	saldo_diario_conta.conta_bancaria_id	chave_origem			L8-11 (cobertura): conta pela chave ID (medido 581 de 581; 7 nulas: NOT NULL recusa)
+MFSALDOS	@id:conta_bancaria	saldo_diario_conta.conta_bancaria_id			se:ID_TBCTABAN=;senao	L8-11 recusas-fase3: saldo da conta encerrada criada nesta linha
 MFSALDOS	DATA	saldo_diario_conta.data_saldo	data			L8-11 (cobertura): dia do saldo; repetido na conta (medido 1): a chave única recusa
 MFSALDOS	DATA	saldo_diario_conta.ocorrido_em	data			L8-11 (cobertura): o registro do saldo ocorreu no dia do saldo (meia-noite)
 MFSALDOS	SALDO	saldo_diario_conta.saldo_final	decimal			L8-11 (cobertura): saldo no fim do dia; entradas e saídas do dia não existem na origem: padrão 0
 MFSALDOS	=inclusao	saldo_diario_conta.operacao				L8-11 (cobertura): operação de inclusão (carga)
+MFSALDOS	#codigo_derivado:BANCO+AGENCIA+CONTA:30:migracao_	conta_bancaria.codigo			conta_bancaria;antes;adotar:codigo;destino_se:ID_TBCTABAN=	L8-11 recusas-fase3: conta apagada do cadastro: encerrada a conferir
+MFSALDOS	#codigo_derivado:BANCO+AGENCIA+CONTA:150:Conta encerrada 	conta_bancaria.descricao			presumida	L8-11 recusas-fase3: conta apagada do cadastro: encerrada a conferir: descrição derivada (presumida)
+MFSALDOS	=~corrente	conta_bancaria.tipo				L8-11 recusas-fase3: conta apagada do cadastro: encerrada a conferir: tipo presumido
+MFSALDOS	=encerrada	conta_bancaria.situacao				L8-11 recusas-fase3: conta apagada do cadastro: encerrada a conferir
+MFSALDOS	=migracao	conta_bancaria.origem				L8-11 recusas-fase3: conta apagada do cadastro: encerrada a conferir
+MFSALDOS	@estabelecimento	conta_bancaria.estabelecimento_id				L8-11 recusas-fase3: conta apagada do cadastro: encerrada a conferir
+MFSALDOS	BANCO	conta_bancaria.banco_id		banco	ref:TBBANCOS(EMPRESA,BANCO)>CODBCOCENTRAL	L8-11 recusas-fase3: conta apagada do cadastro: encerrada a conferir: banco pelo código de compensação; sem banco: nulo com pai_inexistente
+MFSALDOS	AGENCIA	conta_bancaria.numero_agencia	texto			L8-11 recusas-fase3: conta apagada do cadastro: encerrada a conferir: agência
+MFSALDOS	CONTA	conta_bancaria.numero_conta	texto			L8-11 recusas-fase3: conta apagada do cadastro: encerrada a conferir: número da conta
 MFSALATU	ID_TBCTABAN	saldo_diario_conta.conta_bancaria_id	chave_origem			L8-11 (cobertura): conta pela chave ID (medido 260 de 260; 132 nulas: NOT NULL recusa)
+MFSALATU	@id:conta_bancaria	saldo_diario_conta.conta_bancaria_id			se:ID_TBCTABAN=;senao	L8-11 recusas-fase3: saldo da conta encerrada criada nesta linha
 MFSALATU	=@data_carga	saldo_diario_conta.data_saldo				L8-11 (cobertura): saldo atual = saldo do dia da carga (decisão em F4-decisoes-destino.md)
 MFSALATU	=@data_carga	saldo_diario_conta.ocorrido_em				L8-11 (cobertura): idem
 MFSALATU	SALDO	saldo_diario_conta.saldo_final	decimal			L8-11 (cobertura): saldo atual
 MFSALATU	=inclusao	saldo_diario_conta.operacao				L8-11 (cobertura): operação de inclusão (carga)
+MFSALATU	#codigo_derivado:BANCO+AGENCIA+CONTA:30:migracao_	conta_bancaria.codigo			conta_bancaria;antes;adotar:codigo;destino_se:ID_TBCTABAN=	L8-11 recusas-fase3: conta apagada do cadastro: encerrada a conferir
+MFSALATU	#codigo_derivado:BANCO+AGENCIA+CONTA:150:Conta encerrada 	conta_bancaria.descricao			presumida	L8-11 recusas-fase3: conta apagada do cadastro: encerrada a conferir: descrição derivada (presumida)
+MFSALATU	=~corrente	conta_bancaria.tipo				L8-11 recusas-fase3: conta apagada do cadastro: encerrada a conferir: tipo presumido
+MFSALATU	=encerrada	conta_bancaria.situacao				L8-11 recusas-fase3: conta apagada do cadastro: encerrada a conferir
+MFSALATU	=migracao	conta_bancaria.origem				L8-11 recusas-fase3: conta apagada do cadastro: encerrada a conferir
+MFSALATU	@estabelecimento	conta_bancaria.estabelecimento_id				L8-11 recusas-fase3: conta apagada do cadastro: encerrada a conferir
+MFSALATU	BANCO	conta_bancaria.banco_id		banco	ref:TBBANCOS(EMPRESA,BANCO)>CODBCOCENTRAL	L8-11 recusas-fase3: conta apagada do cadastro: encerrada a conferir: banco pelo código de compensação; sem banco: nulo com pai_inexistente
+MFSALATU	AGENCIA	conta_bancaria.numero_agencia	texto			L8-11 recusas-fase3: conta apagada do cadastro: encerrada a conferir: agência
+MFSALATU	CONTA	conta_bancaria.numero_conta	texto			L8-11 recusas-fase3: conta apagada do cadastro: encerrada a conferir: número da conta
 MFSALDOS	ID		inteiro			L8-11 r3: sem destino: chave da origem (fica no conector_origem)
 MFSALDOS	EMPRESA		inteiro			L8-11 r3: sem destino: mantenedora; a conta (ID_TBCTABAN) já é da empresa
 MFSALDOS	BANCO		inteiro			L8-11 r3: sem destino: banco, agência, conta e dígito vêm da conta (ID_TBCTABAN)
@@ -214,6 +237,7 @@ MFADIFOR	DOC	adiantamento.observacao	texto			L8-11 r3: número do documento da o
 MFADIFOR	TIPO_CREDOR	adiantamento.tipo_credor	codigo_char	valores		L8-11 r3: F fornecedor, M profissional (valores.d/L8-11.tsv; medido F 3926, M 395, E 7); E sem par no modelo: NULL com valor_fora_do_dominio e o NOT NULL recusa (visível, decisão do dono pendente)
 MFADIFOR	COD	adiantamento.empresa_fornecedora_id	chave_origem		ref:TBFORNEC	L8-11 r3: credor fornecedor pela chave COD do fornecedor. Sem regra condicional no motor (pedido 2) a referência é tentada em toda linha: na linha de profissional o código que não é fornecedor fica NULL com pai_inexistente, e o que coincide com um fornecedor faz a CHECK do credor recusar a linha (restricao_destino_4025, visível; nunca credor trocado)
 MFADIFOR	ID_MFADIFOR	adiantamento.profissional_id			ref:MFADIFOR_TBCBOPRO>ID_TBCBOPRO>TBCBOPRO>ID_TBPROFIS>TBPROFIS	L8-11 r3: credor profissional pela inscrição ligada ao adiantamento (MFADIFOR_TBCBOPRO, uma por adiantamento, 395 = as linhas M) e dela o profissional; adiantamento de fornecedor fica NULL com pai_inexistente (ruído até a regra condicional, pedido 2); depende de TBPROFIS carregar antes (dependência pedida)
+MFADIFOR	COD	adiantamento.profissional_id			ref:TBPRESER>ID_TBCBOPRO>TBCBOPRO>ID_TBPROFIS>TBPROFIS;se:TIPO_CREDOR=E	L8-11 recusas-fase3: credor E: profissional do prestador terceiro pessoa física (COD = chave do prestador); sem prestador: nulo e o CHECK do credor recusa (visível)
 MFADIFOR	EMISSAO	adiantamento.data_emissao	data			L8-11 r3: emissão; sem data: o NOT NULL recusa
 MFADIFOR	VENC	adiantamento.data_vencimento	data			L8-11 r3: prazo para compensar; antes da emissão: a CHECK recusa
 MFADIFOR	DATA_PREVISTA_PGTO	adiantamento.data_prevista_pagamento	data			L8-11 r3: previsão de pagamento

@@ -403,6 +403,10 @@ def _carregar(conn, eid, ex, ctl, usuario, senha, iid, tabelas, contagens, sha_a
                 cont["conta_migracao"] = publicar_modelos.garantir_conta(cc)
             except Exception as e:  # noqa: BLE001 - só o tipo do erro
                 cont["conta_migracao"] = {"falhou": type(e).__name__}
+            try:  # recusas-fase3 (L7-08): o local de estoque de migração, presumido pelo mapa sem documento
+                cont["local_migracao"] = publicar_modelos.garantir_local_migracao(cc)
+            except Exception as e:  # noqa: BLE001 - só o tipo do erro
+                cont["local_migracao"] = {"falhou": type(e).__name__}
             resumo = carga.Carga(lt, cc, ctl, eid, iid, painel.carga, pular=pular_p,
                                  placar=painel.placar).executar(carregar, contagens) or {
                 "versao_mapa": carga.VERSAO_MAPA, "entidades": {},

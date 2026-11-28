@@ -640,9 +640,16 @@ ORIGEM_ESPELHO_CLIENTE = {
         # tabela 7 (duas marcas): 501 repete o código na mesma data (codigo_repetido); 504 entra
         (7, 501, datetime.date(2025, 3, 1), 9.0, "F", 1, 3, 0.0, 0.0),
         (7, 504, datetime.date(2025, 4, 1), 8.0, "F", 1, 2, 0.0, 0.0)]),
+    # recusas fase 3 (ADR 0011): a lista de referência do hospital é a SEGUNDA fonte dos dois catálogos. 601 (Simpro,
+    # tabela 6) cai na edição 2025-03-01, comum à TBVLRMEM: uma gravação, contagem = soma das fontes; 701 (Brasíndice,
+    # tabela 3) abre a edição 2025-05-01; 703 (tabela própria) fica fora das duas marcas
+    "FCREFUND": (["TAB", "COD", "DATA"], ["TAB", "COD", "NOME", "VALOR", "DATA"], [
+        (6, 601, "Item exemplo referencia seis", 20.0, datetime.date(2025, 3, 1)),
+        (3, 701, "Item exemplo referencia sete", 30.0, datetime.date(2025, 5, 1)),
+        (1, 703, "Item exemplo proprio", 40.0, datetime.date(2025, 5, 1))]),
 }
 # por catálogo e edição: (linhas da origem, válidas, recusadas por motivo)
 ESPERADO_ESPELHO_CLIENTE = {
-    "brasindice": {"0": (1, 1, {}), "101": (2, 2, {})},
-    "simpro": {"2025-03-01": (4, 3, {"codigo_repetido": 1}), "2025-04-01": (2, 2, {})},
+    "brasindice": {"0": (1, 1, {}), "101": (2, 2, {}), "2025-05-01": (1, 1, {})},  # 2025-05-01: só a FCREFUND
+    "simpro": {"2025-03-01": (5, 4, {"codigo_repetido": 1}), "2025-04-01": (2, 2, {})},  # 03-01: TBVLRMEM 4 + FCREFUND 1
 }

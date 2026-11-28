@@ -77,6 +77,19 @@ describe('guichê', () => {
 });
 
 describe('serviço de senha (botão do totem)', () => {
+  it('letra de gerador migrado: o novo é recusado; o migrado editado mantém a própria letra repetida', () => {
+    const migrados = [
+      { id: 7, prefixo: 'A', descricao: 'Guiche A' },
+      { id: 8, prefixo: 'A', descricao: 'Guiche A prioridade' },
+    ];
+    expect(codigos(recusasDoServico(servico({ prefixo: 'A', descricao: 'Novo' }), migrados, []))).toEqual([
+      'prefixo-repetido',
+    ]);
+    expect(recusasDoServico(servico({ prefixo: 'A', descricao: 'Guiche A' }), migrados, [], 7, 'A')).toEqual([]);
+    expect(
+      codigos(recusasDoServico(servico({ prefixo: 'A', descricao: 'Guiche A' }), migrados, [], 7, 'B')),
+    ).toEqual(['prefixo-repetido']);
+  });
   const existentes = [{ id: 5, prefixo: 'CO', descricao: 'Consultas' }];
   const grupos = ['gestante', 'idoso_80'];
   it('aceita o serviço válido e a alteração do próprio serviço', () => {

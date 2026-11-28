@@ -48,7 +48,8 @@ class Plano(unittest.TestCase):
     def test_tabelas_e_destino_principal(self):
         self.assertEqual(set(self.plano), TABELAS)
         for t, dt in DESTINO.items():
-            self.assertEqual(self.plano[t]["destinos"], [dt] + (["tipo_lancamento_bancario"] if t == "MFLANCTO" else []),
+            self.assertEqual(self.plano[t]["destinos"], [dt] + (["tipo_lancamento_bancario"] if t == "MFLANCTO" else [])
+                             + (["conta_bancaria"] if t in ("MFSALDOS", "MFSALATU") else []),
                              t)
 
     def test_obrigatorias_do_destino_cobertas(self):
@@ -124,12 +125,18 @@ class Plano(unittest.TestCase):
 
     def test_adiantamento_credor_pelo_tipo(self):
         a = self.cols("MFADIFOR")
-        self.assertEqual(self.pares("MFADIFOR", "TIPO_CREDOR"), {("F", "fornecedor"), ("M", "profissional")})
+        self.assertEqual(self.pares("MFADIFOR", "TIPO_CREDOR"),
+                         {("F", "fornecedor"), ("M", "profissional"), ("E", "profissional")})
         self.assertEqual((a["empresa_fornecedora_id"]["coluna"], a["empresa_fornecedora_id"]["referencia"]),
                          ("COD", "TBFORNEC"))
         # profissional pela inscrição ligada ao adiantamento, e dela o profissional (encadeada)
-        self.assertEqual([x.get("tabela") or x.get("coluna") for x in a["profissional_id"]["passos"]],
+        p1, p2 = [c for c in self.plano["MFADIFOR"]["colunas"]["adiantamento"] if c["destino"] == "profissional_id"]
+        self.assertEqual([x.get("tabela") or x.get("coluna") for x in p1["passos"]],
                          ["MFADIFOR_TBCBOPRO", "ID_TBCBOPRO", "TBCBOPRO", "ID_TBPROFIS", "TBPROFIS"])
+        # recusas-fase3: credor E = profissional do prestador terceiro (concorrente só nessa condição)
+        self.assertEqual(p2["coluna"], "COD")
+        self.assertEqual([x.get("tabela") or x.get("coluna") for x in p2["passos"]],
+                         ["TBPRESER", "ID_TBCBOPRO", "TBCBOPRO", "ID_TBPROFIS", "TBPROFIS"])
         self.assertEqual(a["conta_bancaria_id"]["passos"], [{"tabela": "TBCTABAN", "modo": "alt", "arg": "ID_CTABAN"}])
         # a conta vem primeiro: conta recusada recusa a linha antes das outras colunas
         self.assertEqual(self.plano["MFADIFOR"]["colunas"]["adiantamento"][0]["destino"], "conta_bancaria_id")
@@ -170,7 +177,9 @@ class Plano(unittest.TestCase):
         for t in ("MFSALDOS", "MFSALATU"):
             c = {x["destino"]: x for x in self.plano[t]["colunas"]["saldo_diario_conta"]}
             self.assertEqual(c["operacao"]["coluna"], "=inclusao", t)
-            self.assertEqual(c["conta_bancaria_id"]["referencia"], "TBCTABAN", t)
+            contas = [x for x in self.plano[t]["colunas"]["saldo_diario_conta"] if x["destino"] == "conta_bancaria_id"]
+            self.assertEqual(contas[0]["referencia"], "TBCTABAN", t)
+            self.assertEqual(contas[-1]["coluna"], "@id:conta_bancaria", t)  # recusas-fase3: conta encerrada criada
         c = {x["destino"]: x["coluna"] for x in self.plano["MFSALATU"]["colunas"]["saldo_diario_conta"]}
         self.assertEqual((c["data_saldo"], c["ocorrido_em"]), ("=@data_carga", "=@data_carga"))
         self.assertEqual(c["saldo_anterior"], "=~0")

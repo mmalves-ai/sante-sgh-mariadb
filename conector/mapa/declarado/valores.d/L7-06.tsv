@@ -43,3 +43,5 @@ GPPARAMG	#item@CONSIDERA_VALOR_RESIDUAL	parametro_valor.valor	S	sim	L7-06 r5c: m
 GPPARAMG	#item@CONSIDERA_VALOR_RESIDUAL	parametro_valor.valor	s	sim	L7-06 r5c: marcação S/N -> convenção sim/nao do parâmetro booleano
 GPPARAMG	#item@CONSIDERA_VALOR_RESIDUAL	parametro_valor.valor	N	nao	L7-06 r5c: marcação S/N -> convenção sim/nao do parâmetro booleano
 GPPARAMG	#item@CONSIDERA_VALOR_RESIDUAL	parametro_valor.valor	n	nao	L7-06 r5c: marcação S/N -> convenção sim/nao do parâmetro booleano
+GEBARRAS	#seq:BARRA	insumo_codigo_barras.conflito_migracao	1	0	L7-06 (recusas fase 3): primeiro insumo do código: sem conflito
+GEBARRAS	#seq:BARRA	insumo_codigo_barras.conflito_migracao	2	1	L7-06 (recusas fase 3): segundo insumo do mesmo código: em conflito, o hospital escolhe o dono

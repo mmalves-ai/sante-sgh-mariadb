@@ -24,7 +24,7 @@ CHTPLIMPEZA_GEITENS	ID_CHTPLIMPEZA	material_modalidade_limpeza.modalidade_limpez
 CHTPLIMPEZA_GEITENS	ID_GEITENS	material_modalidade_limpeza.insumo_id	chave_origem			L6-18: item de estoque (L7, ordem 599; destino principal insumo); nunca visto: pai_inexistente e recusa (NOT NULL)
 CHTPLIMPEZA_GEITENS	QTDE	material_modalidade_limpeza.quantidade	decimal			L6-18: quantidade zero ou negativa recusa a linha (ck quantidade > 0)
 PRHORPAD	@estabelecimento	horario_refeicao.estabelecimento_id				L6-18 cobertura: horário padrão do estabelecimento (a origem não tem unidade); nenhum ou vários: estabelecimento_indefinido
-PRHORPAD	CODREF	horario_refeicao.refeicao_do_dia_id			ref:PRTPREFEIC	L6-18 cobertura: código da refeição do dia (chave de PRTPREFEIC); recusada: pai_pendente; nunca vista: pai_inexistente e recusa (NOT NULL)
+PRHORPAD	CODREF	horario_refeicao.refeicao_do_dia_id			zero_e_chave;ref:PRTPREFEIC	L6-18 cobertura: código da refeição do dia (chave de PRTPREFEIC); recusada: pai_pendente; nunca vista: pai_inexistente e recusa (NOT NULL); recusas fase 3: código 0 é chave da refeição 0 gravada (zero_e_chave)
 PRHORPAD	ID_TBDIETAS	horario_refeicao.modalidade_dieta_id	chave_origem			L6-18 cobertura: dieta do horário; recusada: pai_pendente
 PRHORPAD	HORARIO	horario_refeicao.horario_inicio	hora_hhmm			L6-18 cobertura: HHMM em texto vira TIME; inválido: hora_invalida e recusa (NOT NULL)
 PRHORPAD	HORARIO	horario_refeicao.horario_corte_mapa	hora_hhmm			L6-18 cobertura: INTERINO: a origem tem um só horário por refeição e dieta; o corte igual ao início é o corte MAIS permissivo (prescrição até a hora da refeição ainda entra no mapa, sem tempo de preparo). Definitivo: início menos 120 min presumido (regra pedida no L6-18.json); o cliente ajusta no painel

@@ -20,8 +20,8 @@ GEGRUPOMP	ID_GEGRUPOMP	grupo_manipulacao.codigo	inteiro			L7-05: código de neg�
 GEGRUPOMP	NOME	grupo_manipulacao.descricao	texto_nome			L7-05: descrição; vazia recusa (NOT NULL); área de preparo fica com o padrão do destino (geral)
 GEGRUPOMP	OLD_ID_GECAPELAMP		inteiro			L7-05: não aproveitada: coluna antiga substituída pela associativa capela x grupo (GECAPELAMP_GEGRUPOMP)
 GEGRUPOMP	OLD_ID_GECAPELAMPORIGEM		inteiro			L7-05: não aproveitada: coluna antiga substituída pela associativa capela x grupo
-GECAPELAMP_GEGRUPOMP	ID_GECAPELAMP	capela_manipulacao_grupo.capela_manipulacao_id	chave_origem			L7-05: capela (mesma fatia, ordem 537): pai recusado pai_pendente; nunca visto pai_inexistente e recusa (NOT NULL)
-GECAPELAMP_GEGRUPOMP	ID_GEGRUPOMP	capela_manipulacao_grupo.grupo_manipulacao_id	chave_origem			L7-05: grupo (mesma fatia, ordem 546): pai recusado pai_pendente; nunca visto pai_inexistente e recusa (NOT NULL)
+GECAPELAMP_GEGRUPOMP	ID_GECAPELAMP	capela_manipulacao_grupo.capela_manipulacao_id	chave_origem		ref:GECAPELAMP;zero_e_chave	L7-05: capela (mesma fatia, ordem 537): pai recusado pai_pendente; nunca visto pai_inexistente e recusa (NOT NULL); recusas fase 3: chave 0 é chave do pai gravado (zero_e_chave)
+GECAPELAMP_GEGRUPOMP	ID_GEGRUPOMP	capela_manipulacao_grupo.grupo_manipulacao_id	chave_origem		ref:GEGRUPOMP;zero_e_chave	L7-05: grupo (mesma fatia, ordem 546): pai recusado pai_pendente; nunca visto pai_inexistente e recusa (NOT NULL); recusas fase 3: chave 0 é chave do pai gravado (zero_e_chave)
 GEGRUPOS	COD	grupo_insumo.codigo	inteiro			L7-05: código de negócio (número como texto)
 GEGRUPOS	NOME	grupo_insumo.descricao	texto_nome			L7-05: descrição; vazia recusa (NOT NULL)
 GEGRUPOS	=~outro	grupo_insumo.natureza				L7-05: PRESUMIDO (pendência valor_presumido por linha): a origem não traz a natureza do grupo (medicamento, material, dieta...); de-para de valores por código pedido em saida/L7-05.json
@@ -115,6 +115,7 @@ GEESTINI	DATA	inventario_estoque_contagem.aberta_em	data		inventario_estoque_con
 GEESTINI	USUARIO	inventario_estoque_contagem.contador_usuario_id	chave_origem		inventario_estoque_contagem;ref:TBUSERS	L7-05: quem lançou o estoque inicial
 GEGERSEQ	@estabelecimento	sequencia_documento_estoque.estabelecimento_id				L7-05: único estabelecimento do cliente
 GEGERSEQ	COD	sequencia_documento_estoque.tipo_movimento_estoque_id	chave_origem		ref:GETPLANCTO	L7-05: tipo de movimento da sequência (aresta de ordem pedida: GETPLANCTO antes)
+GEGERSEQ	=nunca	sequencia_documento_estoque.reinicio			se:ANO=0	L7-05 (recusas fase 3): contador sem ano (ANO 0, MES 0) nunca reinicia (1 medido)
 GEGERSEQ	MES	sequencia_documento_estoque.reinicio	inteiro	valores		L7-05 r3: MES 0 = sequência do ano (pedido de compra), 1-12 = do mês (valores.d/L7-05.tsv); antes era 'mensal' fixo e a sequência anual recusava pelo CHECK
 GEGERSEQ	ANO	sequencia_documento_estoque.ano	inteiro			L7-05: ano do contador; antes de 2000 recusa pelo CHECK
 GEGERSEQ	MES	sequencia_documento_estoque.mes	inteiro			L7-05: mês do contador (0 na sequência do ano)
@@ -122,7 +123,13 @@ GEGERSEQ	SEQ	sequencia_documento_estoque.proximo_numero	piso:1			L7-05 r3: SEQ �
 GEGERSEQ	NOME		texto_nome			L7-05: sem destino: repete o nome do tipo de movimento
 GELIMLOC	@estabelecimento	parametro_reposicao.estabelecimento_id				L7-05: único estabelecimento do cliente
 GELIMLOC	ITEM	parametro_reposicao.insumo_id	chave_origem		ref:GEITENS	L7-05: insumo (aresta de ordem pedida: GEITENS antes); nunca visto recusa (NOT NULL)
-GELIMLOC	LOCAL	parametro_reposicao.local_estoque_id	chave_origem		ref:GELOCARM	L7-05: local (aresta de ordem pedida: GELOCARM antes)
+GELIMLOC	@id:local_estoque	parametro_reposicao.local_estoque_id				L7-05 (recusas fase 3): local pelo código (secundário local_estoque); sem cadastro: criado inativo (205 na origem, 4 códigos)
+GELIMLOC	@estabelecimento	local_estoque.estabelecimento_id			local_estoque;antes;adotar:estabelecimento_id,codigo	L7-05 (recusas fase 3): local pelo código: o cadastrado (GELOCARM) é ADOTADO; sem cadastro é criado INATIVO; um só local por código com GELANPAC e GELOCUSU
+GELIMLOC	LOCAL	local_estoque.codigo	inteiro		local_estoque	L7-05 (recusas fase 3): código do local (número como texto, como a GELOCARM)
+GELIMLOC	=~Local de estoque sem cadastro na origem	local_estoque.nome			local_estoque	L7-05 (recusas fase 3): nome presumido (valor_presumido) do local criado; o cliente renomeia
+GELIMLOC	=~outro	local_estoque.tipo			local_estoque	L7-05 (recusas fase 3): tipo presumido (valor_presumido) do local criado
+GELIMLOC	=0	local_estoque.ativo			local_estoque	L7-05 (recusas fase 3): local sem cadastro entra inativo (não recebe movimento novo)
+GELIMLOC	=migracao	local_estoque.origem			local_estoque	L7-05 (recusas fase 3): local vindo da migração
 GELIMLOC	MINIMO	parametro_reposicao.estoque_minimo	decimal_nao_negativo			L7-05: negativo: padrão 0 com valor_fora_do_dominio
 GELIMLOC	MAXIMO	parametro_reposicao.estoque_maximo	decimal_zero_nulo			L7-05 (recusas fase 2, A06): 0 é sem máximo (NULL); máximo positivo menor que o mínimo recusa pelo CHECK, visível
 GELANTRA	ID_GECADTRA	documento_estoque_item.documento_estoque_id	chave_origem		ref:GECADTRA	L7-05: documento de transferência; recusado: pai_pendente

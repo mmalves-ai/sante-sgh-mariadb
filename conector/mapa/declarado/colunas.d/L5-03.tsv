@@ -11,7 +11,7 @@ TBTPACAOAUDIT	NOME	tipo_acao_auditavel.descricao	texto_nome			L5-03
 TBTPACAOAUDIT	=administracao	tipo_acao_auditavel.categoria				L5-03: a origem não classifica; categoria genérica revista pelo cliente no cadastro
 TBTPACAOAUDIT	=operacao	tipo_acao_auditavel.acao_trilha				L5-03: ação genérica da trilha; revista pelo cliente no cadastro
 TBUNIUSE	USUARIO	usuario_unidade.usuario_id			ref:TBUSERS	L5-03: login (chave do pai); inexistente recusa (NOT NULL)
-TBUNIUSE	UNID	usuario_unidade.unidade_assistencial_id			ref:TBUNIDAD	L5-03: código da unidade (chave do pai)
+TBUNIUSE	UNID	usuario_unidade.unidade_assistencial_id			ref:TBUNIDAD;zero_e_chave	L5-03: código da unidade (chave do pai); recusas-fase3 F01: zero_e_chave: UNID=0 liga à unidade de chave 0 que existe na origem e no destino (2 vínculos), como TBUSERCON
 TBUSERCON	USUARIO	usuario_fonte_pagadora.usuario_id			ref:TBUSERS	L5-03: modelo antigo de convênios do usuário
 TBUSERCON	CONV	usuario_fonte_pagadora.fonte_pagadora_id			ref:TBCONVEN;zero_e_chave	L5-03: código do convênio (chave do pai); recusas-fase2 P1a: zero_e_chave: o código 0 da origem liga ao pai de chave 0 quando ele existe (M5 do motor) (48 com CONV=0; a origem tem o convênio de código 0)
 TBUSERS_TBCONVEN	ID_TBUSER	usuario_fonte_pagadora.usuario_id			ref:TBUSERS;adotar:usuario_id,fonte_pagadora_id	L5-03: vínculo atual; o par que o modelo antigo já gravou é adotado (adotado_existente), sem duplicar nem recusar
@@ -24,7 +24,7 @@ TBUSERS_TBPAPEL	@vigencia_carga	usuario_papel_seguranca.vigencia_inicio				L5-03
 TBUSERS_TBPAPEL	ATIVO	usuario_papel_seguranca.vigencia_fim	booleano_sn	valores		L5-03: papel inativo termina na data da carga (S: sem fim); fora do domínio: valor_fora_do_dominio e sem fim
 TBALERTA	ID	regra_alerta.codigo	texto			L5-03: chave inteira como código
 TBALERTA	NOME	regra_alerta.nome	texto_nome			L5-03
-TBALERTA	ID_TBCENARIO	regra_alerta.cenario_alerta_id				L5-03: cenário (referência gerada); ausente recusa (NOT NULL)
+TBALERTA	ID_TBCENARIO	regra_alerta.cenario_alerta_id			pendencia_se_nulo:alerta_sem_cenario	L5-03: cenário (referência gerada); recusas-fase3: ausente entra nulo na regra migrada (CHECK só do migrado) com pendência para o hospital escolher o cenário
 TBALERTA	DESCRICAO_ALERTA	regra_alerta.mensagem	texto_resumo:1000			L5-03: maior que o destino: resumida com texto_resumido
 TBALERTA	IDADE_INICIAL	regra_alerta.idade_minima_anos	inteiro			L5-03
 TBALERTA	IDADE_FINAL	regra_alerta.idade_maxima_anos	inteiro_zero_nulo			L5-03: 0 no limite superior é faixa aberta (decisão em F4-decisoes-destino.md); faixa invertida recusa pelo CHECK
@@ -79,6 +79,7 @@ TBUSUCPL	@vigencia_carga	usuario_vinculo_profissional.vigencia_inicio				L5-03
 TBCABTRILHA	DATA_HORA_ACAO	evento_auditoria.ocorrido_em	data_hora			L5-03
 TBCABTRILHA	ID_TBOPCOES	evento_auditoria.tela_sistema_id				L5-03: tela (destino principal do pai)
 TBCABTRILHA	USUARIO	evento_auditoria.usuario_id			ref:TBUSERS	L5-03: sem usuário: o CHECK do autor recusa. Autor de reserva pelo papel logado (ref:TBUSERS_TBPAPEL>USUARIO>TBUSERS quando USUARIO é nulo) é pedido ao motor (L5-03.json); decisão em F4-decisoes-destino.md
+TBCABTRILHA	ID_TBUSERS_TBPAPEL_LOGADO	evento_auditoria.usuario_id			ref:TBUSERS_TBPAPEL>USUARIO>TBUSERS	recusas-fase3: autor pelo papel logado quando USUARIO é nulo ou login nunca visto (o papel é a sessão do usuário); sem nenhum dos dois entra sem autor (CHECK só do migrado) com a pendência pai_inexistente
 TBCABTRILHA	MAQUINA_USUARIO	evento_auditoria.nome_maquina	texto			L5-03
 TBCABTRILHA	ID_ATCABECATEND	evento_auditoria.atendimento_id				L5-03
 TBCABTRILHA	ID_TBNVLCRITICID	evento_auditoria.nivel_criticidade_auditoria_id				L5-03

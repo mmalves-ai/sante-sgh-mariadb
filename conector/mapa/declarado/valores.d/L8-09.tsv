@@ -94,18 +94,7 @@ COSPEDHSTSEMP	ID_COSPEDSITEMP	situacao_especial_empresa.situacao	4	incorporacao_
 COSPEDHSTSEMP	ID_COSPEDSITEMP	situacao_especial_empresa.situacao	5	cisao_total	L8-09: código oficial público da situação especial; ativo na rodada 3
 COSPEDHSTSEMP	ID_COSPEDSITEMP	situacao_especial_empresa.situacao	6	cisao_parcial	L8-09: código oficial público da situação especial; ativo na rodada 3
 COSPEDHSTSEMP	ID_COSPEDSITEMP	situacao_especial_empresa.situacao	7	transformacao	L8-09: código oficial público da situação especial; ativo na rodada 3
-COPERIODESCRIT	NOME	periodo_escrituracao.forma	Mensal	mensal	L8-09 r3: forma pela descrição
-COPERIODESCRIT	NOME	periodo_escrituracao.forma	MENSAL	mensal	L8-09 r3: forma pela descrição
-COPERIODESCRIT	NOME	periodo_escrituracao.forma	mensal	mensal	L8-09 r3: forma pela descrição
-COPERIODESCRIT	NOME	periodo_escrituracao.forma	Trimestral	trimestral	L8-09 r3: forma pela descrição
-COPERIODESCRIT	NOME	periodo_escrituracao.forma	TRIMESTRAL	trimestral	L8-09 r3: forma pela descrição
-COPERIODESCRIT	NOME	periodo_escrituracao.forma	trimestral	trimestral	L8-09 r3: forma pela descrição
-COPERIODESCRIT	NOME	periodo_escrituracao.forma	Semestral	semestral	L8-09 r3: forma pela descrição
-COPERIODESCRIT	NOME	periodo_escrituracao.forma	SEMESTRAL	semestral	L8-09 r3: forma pela descrição
-COPERIODESCRIT	NOME	periodo_escrituracao.forma	semestral	semestral	L8-09 r3: forma pela descrição
-COPERIODESCRIT	NOME	periodo_escrituracao.forma	Anual	anual	L8-09 r3: forma pela descrição
-COPERIODESCRIT	NOME	periodo_escrituracao.forma	ANUAL	anual	L8-09 r3: forma pela descrição
-COPERIODESCRIT	NOME	periodo_escrituracao.forma	anual	anual	L8-09 r3: forma pela descrição
+COSPEDHSTSEMP	ID_COSPEDSITEMP	situacao_especial_empresa.situacao	0	normal	código oficial 0: situação normal
 CTCTARECEITANCI	GRUPO	conta_receita_custeio.grupo	H	servico	L8-09 r3: serviços hospitalares (lista fechada da tela do programa antigo)
 CTCTARECEITANCI	GRUPO	conta_receita_custeio.grupo	S	servico	L8-09 r3: serviços de diagnóstico e terapia (lista fechada da tela do programa antigo)
 CTCTARECEITANCI	GRUPO	conta_receita_custeio.grupo	M	honorario	L8-09 r3: honorários médicos (lista fechada da tela do programa antigo)
@@ -120,3 +109,5 @@ FCRECIBO	CANCELADO	recibo.motivo_cancelamento			L8-09 r3: emitido
 COTP_ORIGEM_LANCAMENTO	DESCRICAO	origem_lancamento_contabil.modulo	CONVENIO	faturamento	recusas fase 2 (P7) (A08): faturamento de convênio (descrição provada por contagem de igualdade: 1 linha)
 COTP_ORIGEM_LANCAMENTO	DESCRICAO	origem_lancamento_contabil.automatico	CONVENIO	1	recusas fase 2 (P7) (A08): faturamento de convênio (descrição provada por contagem de igualdade: 1 linha)
 COTP_ORIGEM_LANCAMENTO	DESCRICAO	origem_lancamento_contabil.permite_lancamento_manual	CONVENIO	0	recusas fase 2 (P7) (A08): faturamento de convênio (descrição provada por contagem de igualdade: 1 linha)
+COTP_ORIGEM_LANCAMENTO	ID	origem_lancamento_contabil.modulo	3	faturamento	recusas-fase3: descrição fora do de-para por texto; pelo padrão medido é de faturamento
+COTP_ORIGEM_LANCAMENTO	ID	origem_lancamento_contabil.modulo	8	folha	recusas-fase3: descrição fora do de-para por texto; pelo padrão medido é de folha

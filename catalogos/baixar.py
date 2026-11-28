@@ -47,6 +47,9 @@ FONTES = {
     "bcb_bancos": ("https://www.bcb.gov.br/content/estabilidadefinanceira/str1/ParticipantesSTR.csv", 5, None),
     "cid10": ("http://www2.datasus.gov.br/cid10/V2008/downloads/CID10CSV.zip", 10, "2008"),
     "sigtap": (sigtap_url, 200, None),
+    # Ocupações de edições anteriores (recusas-fase3): o pacote mais antigo da tabela unificada publicado pelo DATASUS,
+    # lido pelo carregador sigtap só para as ocupações ausentes do pacote vigente (o código antigo que o hospital usou).
+    "cbo_historico": ("ftp://ftp2.datasus.gov.br/pub/sistemas/tup/downloads/TabelaUnificada_200801.zip", 10, "200801"),
     # Tipos de logradouro: Tabela 20 das tabelas do leiaute vigente do eSocial (a versão é a do leiaute).
     "logradouro": ("https://www.gov.br/esocial/pt-br/documentacao-tecnica/leiautes-esocial-versao-s-1-3-nt-08-2026/"
                    "tabelas.html", 5, "esocial-s-1.3-nt-08-2026"),
@@ -113,15 +116,18 @@ def baixar(nome: str) -> dict:
 
 
 # fontes oficiais sem endereço fixo: só por --registrar (o carregador lê o arquivo registrado)
-MANUAIS = {"cfop", "tiss", "ciap2", "taco", "rol_ans"}
+MANUAIS = {"cfop", "tiss", "tuss", "ciap2", "taco", "rol_ans"}
+# limite do arquivo registrado, em MB (a planilha da TUSS 19, materiais, vem em partes de até cerca de 80 MB)
+LIMITE_MANUAL_MB = {"tuss": 150}
 
 
 def registrar(nome: str, origem: str, versao: str | None = None) -> dict:
     if nome not in MANUAIS:
         raise SystemExit(f"{nome}: fonte não é de registro manual ({', '.join(sorted(MANUAIS))})")
     org = Path(origem)
-    if not org.is_file() or org.stat().st_size > 20 * 1024 * 1024:
-        raise SystemExit(f"{origem}: arquivo ausente ou maior que 20 MB")
+    lim = LIMITE_MANUAL_MB.get(nome, 20)
+    if not org.is_file() or org.stat().st_size > lim * 1024 * 1024:
+        raise SystemExit(f"{origem}: arquivo ausente ou maior que {lim} MB")
     pasta = CACHE / nome
     pasta.mkdir(parents=True, exist_ok=True)
     arq = pasta / org.name

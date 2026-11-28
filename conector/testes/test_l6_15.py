@@ -46,7 +46,7 @@ class PlanoL615(unittest.TestCase):
                     "RELOCLEITO": ["local_observacao"],
                     "RELEITO": ["leito_observacao"], "REOCUPLEITO": ["ocupacao_leito_observacao"],
                     "TBTISSREGINT": ["regime_atendimento_internacao"],
-                    "RILEITOS": ["leito_hospitalar"], "TBLEITO": ["leito_hospitalar"],
+                    "RILEITOS": ["leito_hospitalar", "acomodacao"], "TBLEITO": ["leito_hospitalar"],
                     "TBACOMODLEITO": ["acomodacao"], "RICADINT": ["internacao", "trilha_auditoria"],
                     "RIPREINT": ["agendamento_internacao", "trilha_auditoria"], "RITRANSF": ["transferencia_leito"],
                     "RIALTA_EXCLUSAO": ["trilha_auditoria"], "RIEXCINT": ["trilha_auditoria"],

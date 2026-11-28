@@ -134,18 +134,24 @@ export interface ServicoJaCadastrado {
   readonly descricao: string;
 }
 
-/** Recusas do serviço de senha. `gruposAtivos`: códigos dos grupos de prioridade legal ativos. */
+/**
+ * Recusas do serviço de senha. `gruposAtivos`: códigos dos grupos de prioridade legal ativos. `prefixoAtual`: letra já
+ * gravada no serviço editado (mantê-la não é recusada, como no gerador migrado de letra repetida na recepção).
+ */
 export function recusasDoServico(
   s: ServicoProposto,
   existentes: readonly ServicoJaCadastrado[],
   gruposAtivos: readonly string[],
   id: number | null = null,
+  prefixoAtual: string | null = null,
 ): RecusaEstrutura[] {
   const r: RecusaEstrutura[] = [];
   const outros = existentes.filter((x) => x.id !== id);
   if (!/^[A-Z]{1,3}$/.test(s.prefixo))
     r.push(recusar('prefixo', 'prefixo-invalido', 'O prefixo da senha tem de 1 a 3 letras maiúsculas.'));
-  else if (outros.some((x) => x.prefixo.toUpperCase() === s.prefixo))
+  // A letra é única entre TODOS os serviços da recepção, ativos ou não, inclusive os migrados (a origem permitia
+  // letra repetida e o banco só a garante entre os do sistema). Só o serviço que já tinha a letra a mantém ao editar.
+  else if (s.prefixo !== prefixoAtual && outros.some((x) => x.prefixo.toUpperCase() === s.prefixo))
     r.push(recusar('prefixo', 'prefixo-repetido', 'Outro serviço desta recepção já usa este prefixo.'));
   const d = s.descricao.trim();
   if (d.length < 3 || d.length > 150)

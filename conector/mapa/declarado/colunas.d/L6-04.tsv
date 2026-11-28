@@ -50,7 +50,14 @@ SIAGENDA_TBCONVEN	ID_SIAGENDA	agenda_fonte_pagadora.agenda_servico_id	chave_orig
 SIAGENDA_TBCONVEN	ID_TBCONVEN	agenda_fonte_pagadora.fonte_pagadora_id	chave_origem			agenda de exames (L6-04): fonte pagadora pelo conector_origem (L5); par repetido recusa pela chave única do destino
 SIAGENDA_TBCONVEN	OBS_AGEND_ONLINE	agenda_fonte_pagadora.observacao_marcacao_online	texto_longo			agenda de exames (L6-04): aviso ao paciente da marcação online, BLOB de texto sem mexer em quebras nem espaços; aceita na marcação online fica com o padrão do destino (TRUE), como a agenda de consultas
 SIAGECRI	@estabelecimento	geracao_grade.estabelecimento_id				grade de horários da agenda de exames (L6-04): único estabelecimento
+SIAGECRI	#codigo_derivado:NOME:150:Agenda excluída na origem - 	agenda_servico.nome			agenda_servico;antes;adotar:nome;destino_se:~NOME>SIAGENDA.(NOME,CRM,EXAME)=(NOME,CRM,EXAME)>NOME	recusas fase 3: agenda que a origem excluiu e as gerações/horários ainda citam: recriada INATIVA pelo nome (adota a de mesmo nome derivado)
+SIAGECRI	@estabelecimento	agenda_servico.estabelecimento_id			agenda_servico	recusas fase 3: agenda excluída recriada: único estabelecimento do cliente
+SIAGECRI	=exame	agenda_servico.categoria_agenda_id			cod:categoria_agenda.natureza;agenda_servico	recusas fase 3: agenda excluída recriada: categoria pela natureza
+SIAGECRI	=~15	agenda_servico.duracao_horario_minutos			agenda_servico	recusas fase 3: agenda excluída recriada: sem duração, 15 minutos presumidos (valor_presumido)
+SIAGECRI	=0	agenda_servico.ativo			agenda_servico	recusas fase 3: agenda excluída recriada entra inativa
+SIAGECRI	=migracao	agenda_servico.origem			agenda_servico	recusas fase 3: agenda excluída recriada pela migração
 SIAGECRI	NOME	geracao_grade.agenda_servico_id			ref:SIAGENDA.(NOME,CRM,EXAME)=(NOME,CRM,EXAME)	grade de horários da agenda de exames (L6-04): agenda pelo nome e número do conselho (chave alternativa composta: é a junção que o próprio sistema antigo usa entre agenda, grade e horários, medida na cópia pelo código de leitura do new-sgh, repositorios/exame.ts; o EXAME da grade é atributo, não identidade); repetida: pai_ambiguo; recusada: pai_pendente; ausente: pai_inexistente e recusa pelo NOT NULL
+SIAGECRI	@id:agenda_servico	geracao_grade.agenda_servico_id			presumida	recusas fase 3: agenda excluída na origem: a recriada inativa (valor_presumido)
 SIAGECRI	PERINI	geracao_grade.periodo_inicio	data			grade de horários da agenda de exames (L6-04): início do período gerado
 SIAGECRI	PERFIN	geracao_grade.periodo_fim	data			grade de horários da agenda de exames (L6-04): fim do período; antes do início recusa pela restrição do destino
 SIAGECRI	DURACAO	geracao_grade.duracao_horario_minutos	minutos_hhmm			grade de horários da agenda de exames (L6-04): duração usada na geração (HHMM em minutos); vazio usa a da agenda
@@ -71,10 +78,18 @@ RECANAGE	#retrato:*	registro_excluido.dados			registro_excluido	cancelamento de 
 RECANAGE	#data_hora:DT_CAN,HR_CAN	registro_excluido.ocorrido_em			registro_excluido	cancelamento de marcação de consulta (L6-04): data e hora HHMM do cancelamento; data sentinela ou hora inválida recusa pelo NOT NULL
 RECANAGE	USU_CAN	registro_excluido.usuario_id			ref:TBUSERS;registro_excluido	cancelamento de marcação de consulta (L6-04): quem cancelou, pelo login (L3); desconhecido ou vazio recusa pelo NOT NULL
 SIPACAGI	@estabelecimento	horario_agenda.estabelecimento_id				L6-04 r4: único estabelecimento do cliente
+SIPACAGI	#codigo_derivado:NOME:150:Agenda excluída na origem - 	agenda_servico.nome			agenda_servico;antes;adotar:nome;destino_se:~NOME>SIAGENDA.(NOME,CRM,EXAME)=(NOME,CRM,EXAME)>NOME	recusas fase 3: agenda que a origem excluiu e as gerações/horários ainda citam: recriada INATIVA pelo nome (adota a de mesmo nome derivado)
+SIPACAGI	@estabelecimento	agenda_servico.estabelecimento_id			agenda_servico	recusas fase 3: agenda excluída recriada: único estabelecimento do cliente
+SIPACAGI	=exame	agenda_servico.categoria_agenda_id			cod:categoria_agenda.natureza;agenda_servico	recusas fase 3: agenda excluída recriada: categoria pela natureza
+SIPACAGI	=~15	agenda_servico.duracao_horario_minutos			agenda_servico	recusas fase 3: agenda excluída recriada: sem duração, 15 minutos presumidos (valor_presumido)
+SIPACAGI	=0	agenda_servico.ativo			agenda_servico	recusas fase 3: agenda excluída recriada entra inativa
+SIPACAGI	=migracao	agenda_servico.origem			agenda_servico	recusas fase 3: agenda excluída recriada pela migração
 SIPACAGI	NOME	horario_agenda.agenda_servico_id			ref:SIAGENDA.(NOME,CRM,EXAME)=(NOME,CRM,EXAME)	L6-04 r4: agenda de exames pelo nome e o número do conselho (a junção do sistema anterior)
+SIPACAGI	@id:agenda_servico	horario_agenda.agenda_servico_id			presumida	recusas fase 3: agenda excluída na origem: a recriada inativa (valor_presumido)
 SIPACAGI	DATA	horario_agenda.data_referencia	data			L6-04 r4: data do horário
 SIPACAGI	#data_hora:DATA,HORA	horario_agenda.inicio_em				L6-04 r4: início: data + hora HHMM
 SIPACAGI	#data_hora_mais:DATA,HORA,DATA	horario_agenda.fim_em	data_fim_aberta:1801		ref:SIAGENDA.(NOME,CRM,EXAME)=(NOME,CRM,EXAME)@duracao_horario_minutos	L6-04 r4 (decisão em F4-decisoes-destino.md): fim = início + duração da agenda (o horário de exame não guarda duração): a coluna de minutos é a própria DATA anulada por data_fim_aberta:1801 (toda data válida vira NULL sem pendência), e a duração vem da agenda pela via; pedido da forma de dois argumentos em saida/L6-04.json
+SIPACAGI	#data_hora_mais:DATA,HORA,=15	horario_agenda.fim_em			presumida	recusas fase 3: sem duração da agenda: 15 minutos presumidos (valor_presumido)
 SIPACAGI	PACIENTE	horario_agenda.situacao	preenchido	valores		L6-04 r4: com paciente o horário está ocupado; sem paciente vale a concorrente seguinte
 SIPACAGI	SITUACAO	horario_agenda.situacao	codigo_char	valores		L6-04 r4: concorrente: sem paciente, situação de reservado, feriado ou manutenção (HR, Q, P) -> bloqueado, com o bloqueio da agenda criado pela linha; situações de marcação -> nulo (vale LIVRE)
 SIPACAGI	LIVRE	horario_agenda.situacao	codigo_char	valores		L6-04 r4b: concorrente: S -> livre; N (sem paciente e sem situação de bloqueio HR, Q, P) -> cancelado: horário fechado à marcação sem motivo registrado, carregado e indisponível (decisão em F4-decisoes-destino.md)
@@ -85,9 +100,11 @@ SIPACAGI	SITUACAO	motivo_bloqueio_agenda.codigo	codigo_char	valores	motivo_bloqu
 SIPACAGI	SITUACAO	motivo_bloqueio_agenda.descricao	codigo_char	valores	motivo_bloqueio_agenda	L6-04 r4 (decisão em F4-decisoes-destino.md): descrição do motivo
 SIPACAGI	@estabelecimento	bloqueio_agenda.estabelecimento_id			bloqueio_agenda;antes;destino_se:SITUACAO=HR,Q,P	L6-04 r4 (decisão em F4-decisoes-destino.md): o horário bloqueado na origem (HR, Q, P) vira um bloqueio da agenda no intervalo do horário (o CHECK do horário exige o bloqueio)
 SIPACAGI	NOME	bloqueio_agenda.agenda_servico_id			ref:SIAGENDA.(NOME,CRM,EXAME)=(NOME,CRM,EXAME)	L6-04 r4 (decisão em F4-decisoes-destino.md): agenda do horário
+SIPACAGI	@id:agenda_servico	bloqueio_agenda.agenda_servico_id			presumida	recusas fase 3: agenda excluída na origem: a recriada inativa (valor_presumido)
 SIPACAGI	@id:motivo_bloqueio_agenda	bloqueio_agenda.motivo_bloqueio_agenda_id				L6-04 r4 (decisão em F4-decisoes-destino.md): motivo criado ou adotado pela linha
 SIPACAGI	#data_hora:DATA,HORA	bloqueio_agenda.inicio_em				L6-04 r4 (decisão em F4-decisoes-destino.md): início do bloqueio = início do horário
 SIPACAGI	#data_hora_mais:DATA,HORA,DATA	bloqueio_agenda.fim_em	data_fim_aberta:1801		ref:SIAGENDA.(NOME,CRM,EXAME)=(NOME,CRM,EXAME)@duracao_horario_minutos	L6-04 r4 (decisão em F4-decisoes-destino.md): fim do bloqueio = fim do horário (duração da agenda)
+SIPACAGI	#data_hora_mais:DATA,HORA,=15	bloqueio_agenda.fim_em			presumida	recusas fase 3: sem duração da agenda: 15 minutos presumidos (valor_presumido)
 SIPACAGI	NOME	bloqueio_agenda.responsavel_usuario_id			ref:SIAGENDA.(NOME,CRM,EXAME)=(NOME,CRM,EXAME)>USUARIO>TBUSERS	L6-04 r4 (decisão em F4-decisoes-destino.md): o horário de exame não guarda usuário: responsável pelo bloqueio é quem criou a agenda; sem ele, recusa visível (1048)
 SIPACAGI	@id:bloqueio_agenda	horario_agenda.bloqueio_agenda_id				L6-04 r4 (decisão em F4-decisoes-destino.md): bloqueio que fechou o horário
 SIPACAGI	HORA					L6-04 r4: lida por #data_hora
@@ -100,7 +117,18 @@ SIPACAGI	PROCED					L6-04 r4b: o procedimento marcado carrega pela marcação (S
 SIPACAGI	ATENDIDO					L6-04 r4: atendimento da marcação: situação da marcação (SITUACAO) e o atendimento aberto na chegada
 SIPACAGD	@estabelecimento	marcacao_horario.estabelecimento_id				L6-04 r4: único estabelecimento do cliente
 SIPACAGD	#codigo_derivado:ID:30:exame_	marcacao_horario.numero				L6-04 r4: protocolo da marcação pelo id da origem (prefixo exame_: não colide com o da consulta)
+SIPACAGD	@estabelecimento	horario_agenda.estabelecimento_id			horario_agenda;antes;destino_se:~NOME>SIPACAGI.(NOME,CRM,DATA,HORA)=(NOME,CRM,DATA,HORA)>NOME	recusas fase 3: horário que a origem excluiu e a marcação cita: recriado como horário extra ocupado
+SIPACAGD	NOME	horario_agenda.agenda_servico_id			ref:SIAGENDA.(NOME,CRM,EXAME)=(NOME,CRM,EXAME);horario_agenda	recusas fase 3: horário recriado: agenda pela chave alternativa
+SIPACAGD	DATA	horario_agenda.data_referencia	data		horario_agenda	recusas fase 3: horário recriado: data
+SIPACAGD	#data_hora:DATA,HORA	horario_agenda.inicio_em			horario_agenda	recusas fase 3: horário recriado: início
+SIPACAGD	#data_hora_mais:DATA,HORA,DATA	horario_agenda.fim_em	data_fim_aberta:1801		ref:SIAGENDA.(NOME,CRM,EXAME)=(NOME,CRM,EXAME)@duracao_horario_minutos;horario_agenda	recusas fase 3: horário recriado: fim pela duração da agenda
+SIPACAGD	#data_hora_mais:DATA,HORA,=15	horario_agenda.fim_em			presumida;horario_agenda	recusas fase 3: horário recriado sem duração da agenda: 15 minutos presumidos (valor_presumido)
+SIPACAGD	=ocupado	horario_agenda.situacao			horario_agenda	recusas fase 3: horário recriado: ocupado pela marcação
+SIPACAGD	=1	horario_agenda.vagas_ocupadas			horario_agenda	recusas fase 3: horário recriado: uma vaga ocupada
+SIPACAGD	=~extra	horario_agenda.tipo_horario			horario_agenda	recusas fase 3: horário recriado: extra presumido (valor_presumido)
+SIPACAGD	=migracao	horario_agenda.origem			horario_agenda	recusas fase 3: horário recriado pela migração
 SIPACAGD	NOME	marcacao_horario.horario_agenda_id			ref:SIPACAGI.(NOME,CRM,DATA,HORA)=(NOME,CRM,DATA,HORA)	L6-04 r4: horário pela agenda, data e hora (a junção do sistema anterior)
+SIPACAGD	@id:horario_agenda	marcacao_horario.horario_agenda_id			presumida	recusas fase 3: horário excluído na origem: o recriado (valor_presumido)
 SIPACAGD	HORA	marcacao_horario.situacao_marcacao_id			ref:SIPACAGI.(NOME,CRM,DATA,HORA)=(NOME,CRM,DATA,HORA)>SITUACAO>TBSITAGE	L6-04 r4: situação da marcação: a do horário da origem, pela legenda da agenda
 SIPACAGD	=~nao_informada_origem	marcacao_horario.situacao_marcacao_id			cod:situacao_marcacao.codigo	recusas-fase2 (P2a) (decisão 3): concorrente da situação: horário sem situação na origem (10.036 marcações) entra na situação fixa nao_informada_origem pelo código, PRESUMIDA (valor_presumido); o hospital reclassifica pela tela
 SIPACAGD	@id:tipo_marcacao	marcacao_horario.tipo_marcacao_id				L6-04 causa da recusa 1048 em toda marcação na carga real (23.881 de consulta): o cliente novo não tem tipo de marcação cadastrado (nem semente nem origem); a própria linha cria ou ADOTA pelo código o seu tipo antes do principal, como a categoria da agenda em AGCADAGENDA: marcação de exame, o id do tipo criado ou adotado
@@ -156,7 +184,25 @@ SIPACAGD	PROCED	marcacao_horario_item.item_faturavel_id	inteiro_zero_nulo		ref:T
 SIPACAGD	TELEFONE_CONTATO					L6-04 r4b: guardada no retrato completo da marcação (trilha_auditoria.dados_depois por #retrato:*, entidade marcacao_horario, id da marcação): consulta e auditoria sem perda; coluna própria no modelo quando o produto precisar (decisão em F4-decisoes-destino.md)
 REPACAGD	@estabelecimento	marcacao_horario.estabelecimento_id				L6-04 r4: único estabelecimento do cliente
 REPACAGD	#codigo_derivado:ID:30	marcacao_horario.numero				L6-04 r4: protocolo da marcação pelo id da origem
+REPACAGD	#codigo_derivado:NOME:150:Agenda excluída na origem - 	agenda_servico.nome			agenda_servico;antes;adotar:nome;destino_se:~NOME>REAGENDA.NOME>NOME	recusas fase 3: agenda que a origem excluiu e as gerações/horários ainda citam: recriada INATIVA pelo nome (adota a de mesmo nome derivado)
+REPACAGD	@estabelecimento	agenda_servico.estabelecimento_id			agenda_servico	recusas fase 3: agenda excluída recriada: único estabelecimento do cliente
+REPACAGD	=consulta	agenda_servico.categoria_agenda_id			cod:categoria_agenda.natureza;agenda_servico	recusas fase 3: agenda excluída recriada: categoria pela natureza
+REPACAGD	=~15	agenda_servico.duracao_horario_minutos			agenda_servico	recusas fase 3: agenda excluída recriada: sem duração, 15 minutos presumidos (valor_presumido)
+REPACAGD	=0	agenda_servico.ativo			agenda_servico	recusas fase 3: agenda excluída recriada entra inativa
+REPACAGD	=migracao	agenda_servico.origem			agenda_servico	recusas fase 3: agenda excluída recriada pela migração
+REPACAGD	@estabelecimento	horario_agenda.estabelecimento_id			horario_agenda;antes;destino_se:~NOME>REPACAGI.(NOME,CRM,DATA,HORA)=(NOME,CRM,DATA,HORA)>NOME	recusas fase 3: horário que a origem excluiu e a marcação cita: recriado como horário extra ocupado
+REPACAGD	NOME	horario_agenda.agenda_servico_id			ref:REAGENDA.(NOME,CRM)=(NOME,CRM);horario_agenda	recusas fase 3: horário recriado: agenda pela chave alternativa
+REPACAGD	DATA	horario_agenda.data_referencia	data		horario_agenda	recusas fase 3: horário recriado: data
+REPACAGD	#data_hora:DATA,HORA	horario_agenda.inicio_em			horario_agenda	recusas fase 3: horário recriado: início
+REPACAGD	#data_hora_mais:DATA,HORA,DATA	horario_agenda.fim_em	data_fim_aberta:1801		ref:REAGENDA.(NOME,CRM)=(NOME,CRM)@duracao_horario_minutos;horario_agenda	recusas fase 3: horário recriado: fim pela duração da agenda
+REPACAGD	#data_hora_mais:DATA,HORA,=15	horario_agenda.fim_em			presumida;horario_agenda	recusas fase 3: horário recriado sem duração da agenda: 15 minutos presumidos (valor_presumido)
+REPACAGD	=ocupado	horario_agenda.situacao			horario_agenda	recusas fase 3: horário recriado: ocupado pela marcação
+REPACAGD	=1	horario_agenda.vagas_ocupadas			horario_agenda	recusas fase 3: horário recriado: uma vaga ocupada
+REPACAGD	=~extra	horario_agenda.tipo_horario			horario_agenda	recusas fase 3: horário recriado: extra presumido (valor_presumido)
+REPACAGD	=migracao	horario_agenda.origem			horario_agenda	recusas fase 3: horário recriado pela migração
+REPACAGD	@id:agenda_servico	horario_agenda.agenda_servico_id			presumida;horario_agenda	recusas fase 3: agenda excluída na origem: a recriada inativa (valor_presumido)
 REPACAGD	NOME	marcacao_horario.horario_agenda_id			ref:REPACAGI.(NOME,CRM,DATA,HORA)=(NOME,CRM,DATA,HORA)	L6-04 r4: horário pela agenda, data e hora (a junção do sistema anterior)
+REPACAGD	@id:horario_agenda	marcacao_horario.horario_agenda_id			presumida	recusas fase 3: horário excluído na origem: o recriado (valor_presumido)
 REPACAGD	HORA	marcacao_horario.situacao_marcacao_id			ref:REPACAGI.(NOME,CRM,DATA,HORA)=(NOME,CRM,DATA,HORA)>SITUACAO>RESITAGE	L6-04 r4: situação da marcação: a do horário da origem, pela legenda da agenda
 REPACAGD	=~nao_informada_origem	marcacao_horario.situacao_marcacao_id			cod:situacao_marcacao.codigo	recusas-fase2 (P2a) (decisão 3): concorrente da situação: marcação sem situação no horário (20.771) entra na situação fixa nao_informada_origem pelo código (único), PRESUMIDA (valor_presumido); nunca pelo significado; as 85 sem horário ficam recusa visível (dado inválido)
 REPACAGD	@id:tipo_marcacao	marcacao_horario.tipo_marcacao_id				L6-04 causa da recusa 1048 em toda marcação na carga real (23.881 de consulta): o cliente novo não tem tipo de marcação cadastrado (nem semente nem origem); a própria linha cria ou ADOTA pelo código o seu tipo antes do principal, como a categoria da agenda em AGCADAGENDA: o id do tipo criado ou adotado
@@ -287,7 +333,7 @@ AGCADEIRA	COD_IDENT	recurso_agendavel.descricao	texto			L6-04 r5 (ADR 0006): cad
 AGCADEIRA	=Cadeira	recurso_agendavel.descricao				L6-04 r5 (ADR 0006): cadeira da agenda de cadeiras: recurso agendável tipo cadeira, ligado à agenda (agenda_recurso); sem identificação: descrição fixa
 AGCADEIRA	TIPO	recurso_agendavel.tipo	inteiro	valores		L6-04 r5 (ADR 0006): cadeira da agenda de cadeiras: recurso agendável tipo cadeira, ligado à agenda (agenda_recurso); r5 (revisão, ADR 0007 18): tipo numérico da cadeira estimado pelo rótulo da tela de origem ('cadeiras/poltronas' da quimioterapia e terapias): 0 e 1 cadeira, 2 poltrona (valores.d/L6-04.tsv); sem par: valor_fora_do_dominio e a presumida abaixo
 AGCADEIRA	=~cadeira	recurso_agendavel.tipo				L6-04 r5 (ADR 0006): cadeira da agenda de cadeiras: recurso agendável tipo cadeira, ligado à agenda (agenda_recurso); r5 (revisão): sem tipo na origem ou sem par: cadeira presumida (valor_presumido por linha)
-AGCADEIRA	ID_CADAGENDA	recurso_agendavel.setor_funcional_id	chave_origem		ref:AGCADAGENDA/setor_funcional	L6-04 r5 (ADR 0006): cadeira da agenda de cadeiras: recurso agendável tipo cadeira, ligado à agenda (agenda_recurso); setor dono: o da agenda de cadeiras
+AGCADEIRA	ID_CADAGENDA	recurso_agendavel.setor_funcional_id	chave_origem		ref:AGCADAGENDA/setor_funcional;zero_e_chave	L6-04 r5 (ADR 0006): cadeira da agenda de cadeiras: recurso agendável tipo cadeira, ligado à agenda (agenda_recurso); setor dono: o da agenda de cadeiras; recusas-fase3 F03: zero_e_chave: a agenda de cadeiras de chave 0 existe na origem e está gravada com o setor
 AGCADEIRA	PRIORIDADE	recurso_agendavel.prioridade	inteiro			L6-04 r5 (ADR 0006): cadeira da agenda de cadeiras: recurso agendável tipo cadeira, ligado à agenda (agenda_recurso)
 AGCADEIRA	FAIXA_INICIAL	recurso_agendavel.faixa_inicial	inteiro			L6-04 r5 (ADR 0006): cadeira da agenda de cadeiras: recurso agendável tipo cadeira, ligado à agenda (agenda_recurso)
 AGCADEIRA	FAIXA_FINAL	recurso_agendavel.faixa_final	inteiro			L6-04 r5 (ADR 0006): cadeira da agenda de cadeiras: recurso agendável tipo cadeira, ligado à agenda (agenda_recurso)
@@ -295,15 +341,15 @@ AGCADEIRA	ID_COMPLEXIDADE	recurso_agendavel.complexidade_sessao_id	chave_origem	
 AGCADEIRA	ID_DURACAO	recurso_agendavel.duracao_sessao_id	chave_origem		ref:AGDURACAO	L6-04 r5 (ADR 0006): cadeira da agenda de cadeiras: recurso agendável tipo cadeira, ligado à agenda (agenda_recurso)
 AGCADEIRA	STATUS	recurso_agendavel.ativo	booleano_ai			L6-04 r5 (ADR 0006): cadeira da agenda de cadeiras: recurso agendável tipo cadeira, ligado à agenda (agenda_recurso); A ativa, I inativa
 AGCADEIRA	=migracao	recurso_agendavel.origem				L6-04 r5 (ADR 0006): cadeira da agenda de cadeiras: recurso agendável tipo cadeira, ligado à agenda (agenda_recurso)
-AGCADEIRA	ID_CADAGENDA	agenda_recurso.agenda_servico_id	chave_origem		ref:AGCADAGENDA;agenda_recurso	L6-04 r5 (ADR 0006): cadeira da agenda de cadeiras: recurso agendável tipo cadeira, ligado à agenda (agenda_recurso)
+AGCADEIRA	ID_CADAGENDA	agenda_recurso.agenda_servico_id	chave_origem		ref:AGCADAGENDA;agenda_recurso;zero_e_chave	L6-04 r5 (ADR 0006): cadeira da agenda de cadeiras: recurso agendável tipo cadeira, ligado à agenda (agenda_recurso); recusas-fase3 F03: zero_e_chave: liga a cadeira à agenda de chave 0
 AGCADEIRA	@id	agenda_recurso.recurso_agendavel_id				L6-04 r5 (ADR 0006): cadeira da agenda de cadeiras: recurso agendável tipo cadeira, ligado à agenda (agenda_recurso)
 AGCADEIRA	PRIORIDADE	agenda_recurso.prioridade	inteiro			L6-04 r5 (ADR 0006): cadeira da agenda de cadeiras: recurso agendável tipo cadeira, ligado à agenda (agenda_recurso)
 AGCADEIRA	ID_COMPLEXIDADE	agenda_recurso.complexidade_sessao_id	chave_origem		ref:AGCOMPLEXIDADE	L6-04 r5 (ADR 0006): cadeira da agenda de cadeiras: recurso agendável tipo cadeira, ligado à agenda (agenda_recurso)
 AGCADEIRA	ID_DURACAO	agenda_recurso.duracao_sessao_id	chave_origem		ref:AGDURACAO	L6-04 r5 (ADR 0006): cadeira da agenda de cadeiras: recurso agendável tipo cadeira, ligado à agenda (agenda_recurso)
 AGDIASINDISP	ID_DIASINDISP		chave_origem			L6-04 r5 (ADR 0006): indisponibilidade da agenda de cadeiras: bloqueio da agenda e da cadeira no período, com o motivo de migração; chave da origem
 AGDIASINDISP	@estabelecimento	bloqueio_agenda.estabelecimento_id				L6-04 r5 (ADR 0006): indisponibilidade da agenda de cadeiras: bloqueio da agenda e da cadeira no período, com o motivo de migração
-AGDIASINDISP	ID_CADAGENDA	bloqueio_agenda.agenda_servico_id	chave_origem		ref:AGCADAGENDA	L6-04 r5 (ADR 0006): indisponibilidade da agenda de cadeiras: bloqueio da agenda e da cadeira no período, com o motivo de migração
-AGDIASINDISP	ID_CADEIRA	bloqueio_agenda.recurso_agendavel_id	chave_origem		ref:AGCADEIRA	L6-04 r5 (ADR 0006): indisponibilidade da agenda de cadeiras: bloqueio da agenda e da cadeira no período, com o motivo de migração
+AGDIASINDISP	ID_CADAGENDA	bloqueio_agenda.agenda_servico_id	chave_origem		ref:AGCADAGENDA;zero_e_chave	L6-04 r5 (ADR 0006): indisponibilidade da agenda de cadeiras: bloqueio da agenda e da cadeira no período, com o motivo de migração; recusas-fase3 F03: zero_e_chave: agenda de chave 0 existe na origem (alvo do CHECK)
+AGDIASINDISP	ID_CADEIRA	bloqueio_agenda.recurso_agendavel_id	chave_origem		ref:AGCADEIRA;zero_e_chave	L6-04 r5 (ADR 0006): indisponibilidade da agenda de cadeiras: bloqueio da agenda e da cadeira no período, com o motivo de migração; recusas-fase3 F03: zero_e_chave: cadeira de chave 0 existe na origem
 AGDIASINDISP	@id:motivo_bloqueio_agenda	bloqueio_agenda.motivo_bloqueio_agenda_id				L6-04 r5 (ADR 0006): indisponibilidade da agenda de cadeiras: bloqueio da agenda e da cadeira no período, com o motivo de migração
 AGDIASINDISP	=indisponibilidade_cadeira	motivo_bloqueio_agenda.codigo			motivo_bloqueio_agenda;antes;adotar:codigo	L6-04 r5 (ADR 0006): indisponibilidade da agenda de cadeiras: bloqueio da agenda e da cadeira no período, com o motivo de migração; motivo criado ou adotado (o texto livre vai na observação)
 AGDIASINDISP	=Indisponibilidade da agenda de cadeiras	motivo_bloqueio_agenda.descricao			motivo_bloqueio_agenda	L6-04 r5 (ADR 0006): indisponibilidade da agenda de cadeiras: bloqueio da agenda e da cadeira no período, com o motivo de migração

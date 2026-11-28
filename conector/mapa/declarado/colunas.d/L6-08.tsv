@@ -93,6 +93,7 @@ TBDIGITAL_VIAACESSO	=Prescrição digital: equivalência das vias de uso do hosp
 TBDIGITAL_VIAACESSO	=via_de_uso	tipo_mapeamento_codigo.codigo			antes;adotar:codigo	L6-08 (rodada 5, ADR 0006): domínio via de uso
 TBDIGITAL_VIAACESSO	=Via de uso	tipo_mapeamento_codigo.descricao				L6-08 (rodada 5, ADR 0006): descrição do domínio
 TBDIGITAL_VIAACESSO	=via_de_uso	tipo_mapeamento_codigo.entidade_interna				L6-08 (rodada 5, ADR 0006): tabela interna
+TBDIGITAL_VIAACESSO	=migracao	mapeamento_codigo_externo.origem				recusas-fase3: equivalência do parceiro sem via do hospital entra a ligar (entidade_id NULL só no migrado)
 PRTPREQUISICAO	ID	parametro_opcao.valor	texto		principal;parametro_opcao	L6-08 r5 (ADR 0006, 1): lista do hospital como opções do parâmetro de lista 'migracao.modo_requisicao_farmacia' (padrão L8-14/L8-18, F4-decisoes-destino.md); a consumidora segue com o de-para ao domínio do produto: valor = código da origem
 PRTPREQUISICAO	ID	parametro_opcao.sequencia	inteiro		parametro_opcao	L6-08 r5 (ADR 0006, 1): lista do hospital como opções do parâmetro de lista 'migracao.modo_requisicao_farmacia' (padrão L8-14/L8-18, F4-decisoes-destino.md); a consumidora segue com o de-para ao domínio do produto: ordem = código da origem
 PRTPREQUISICAO	NOME	parametro_opcao.rotulo	texto_nome		parametro_opcao	L6-08 r5 (ADR 0006, 1): lista do hospital como opções do parâmetro de lista 'migracao.modo_requisicao_farmacia' (padrão L8-14/L8-18, F4-decisoes-destino.md); a consumidora segue com o de-para ao domínio do produto: rótulo da origem

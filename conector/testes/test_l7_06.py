@@ -174,7 +174,9 @@ class Plano(unittest.TestCase):
         self.assertEqual(self.cols("GESUBGRU")["grupo_insumo_id"]["referencia"], "GEGRUPOS")
         u = self.cols("PRPARVARUNIRESP")
         self.assertEqual(u["codigo"]["coluna"], "#codigo_derivado:ID:30:var_")
-        self.assertEqual(u["sigla"]["regra"], "texto_resumo:20")
+        sig = [c for c in self.plano["PRPARVARUNIRESP"]["colunas"][DESTINOS["PRPARVARUNIRESP"]] if c["destino"] == "sigla"]
+        self.assertEqual(sig[0]["regra"], "texto_resumo:20")
+        self.assertEqual(sig[1]["coluna"], "=~?")  # recusas fase 3: sem nome, sigla presumida (concorrente)
         self.assertEqual(self.cols("TBFORNECTEL")["finalidade"]["coluna"], "=~outro")
         self.assertIn("adotar:empresa_fornecedora_id,categoria_fornecimento_id", self.via("TBCATFOR",
                                                                                          "empresa_fornecedora_id"))
@@ -263,8 +265,13 @@ class Sintetica(unittest.TestCase):
             recusas = sum(n for k, n in e["pendencias"].items() if k.startswith(pref))
             if t != "GPPARAMG":  # desdobrado no principal: "gravados" conta os itens (17 de uma linha)
                 self.assertEqual(cont[t], e["gravados"] + recusas, t)
-            presumidas = sum(1 for c in mapa.carregar_execucao()["colunas_decl"]
-                             if c["tabela"] == t and c["destino"] and c["coluna"].startswith("=~"))
+            # só a primeira declaração do destino: o literal concorrente (recusas fase 3) só vale quando a anterior
+            # dá nulo, e a imagem sintética traz as colunas preenchidas
+            decl_t = [c for c in mapa.carregar_execucao()["colunas_decl"] if c["tabela"] == t and c["destino"]]
+            primeira = {}
+            for c in decl_t:
+                primeira.setdefault(c["destino"], c)
+            presumidas = sum(1 for c in primeira.values() if c["coluna"].startswith("=~"))
             # valor_presumido: uma por coluna presumida em cada linha que chega à gravação (inclusive a recusada)
             # a linha recusada por pai_pendente não chega aos valores: sem valor_presumido
             self.assertEqual(e["pendencias"].get("valor_presumido", 0),

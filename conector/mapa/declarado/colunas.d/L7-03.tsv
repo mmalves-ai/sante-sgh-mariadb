@@ -31,7 +31,7 @@ SITABELE	REFINI		decimal			L7-03 (rodada 3, revisão): vai a faixa_referencia na
 SITABELE	REFFIN		decimal			L7-03 (rodada 3, revisão): vai a faixa_referencia na declaração pronta abaixo (#SITABELE). Trava única: o verificador (mapa.py) só aceita @id:<destino> de secundário 'antes', e exame_analito não pode ser 'antes' (precisa do analito, o principal); a gravação já preenche os ids na ordem dos destinos. Pedido 15 de saida/L7-03.json
 SITABELE	VLRREF		texto_longo			L7-03 (rodada 3, revisão): vai a faixa_referencia na declaração pronta abaixo (#SITABELE). Trava única: o verificador (mapa.py) só aceita @id:<destino> de secundário 'antes', e exame_analito não pode ser 'antes' (precisa do analito, o principal); a gravação já preenche os ids na ordem dos destinos. Pedido 15 de saida/L7-03.json
 SITABPRO	ID	exame.codigo	texto			L7-03: código do exame: identificador inteiro da origem (único); a chave da origem (ATO,CODALF) fica no conector_origem
-SITABPRO	CODALF	exame.sigla	codigo_char			L7-03: mnemônico do exame (código: caixa preservada); uq_exame_sigla não distingue caixa: siglas que só diferem pela caixa são recusadas TODAS com codigo_colisao_caixa (nenhuma vence pela ordem de leitura); o mesmo mnemônico em dois atos recusa o segundo pela chave única (pedido de código composto em saida/L7-03.json)
+SITABPRO	CODALF	exame.sigla	codigo_char		sufixo_colisao	L7-03: mnemônico do exame (código: caixa preservada); uq_exame_sigla não distingue caixa: siglas que só diferem pela caixa são recusadas TODAS com codigo_colisao_caixa (nenhuma vence pela ordem de leitura); o mesmo mnemônico em dois atos recusa o segundo pela chave única (pedido de código composto em saida/L7-03.json); recusas fase 3: mnemônico repetido entre atos (4 colisões) entra com sufixo da chave (sufixo_na_colisao, o cliente renomeia)
 SITABPRO	#codigo_derivado:ID:10:s	exame.sigla			presumida	recusas fase 2 (P4): concorrente: exame sem mnemônico (1 na origem) recebe sigla derivada do código (valor_presumido); as 4 colisões de mnemônico entre atos esperam o sufixo na colisão (M11 do C1)
 SITABPRO	NOME	exame.nome	texto_nome			L7-03: nome; vazio recusa a linha (NOT NULL)
 SITABPRO	NCOMUM	exame.nome_popular	texto			L7-03: nome comum mostrado ao paciente
@@ -79,6 +79,7 @@ SIWEBPARLAUDO	ALTURA_ESPACAMENTO_LAUDO	modelo_impressao_laudo.espacamento_vertic
 SIWEBPARLAUDO	LARGURA_ESPACAMENTO_LAUDO	modelo_impressao_laudo.espacamento_horizontal	inteiro_nao_negativo			L7-03: espaçamento horizontal
 SIWEBPARLAUDO	ARQUIVO_LAUDO		blob			L7-03: não migra: layout binário do gerador de relatório da origem é refeito no destino (motivo do mapa)
 SITBGRAN	ATO	grandeza_laudo.exame_id			ref:SITABPRO(ATO,EXAME)	L7-03 (cobertura): exame pela chave composta do pai (ATO,EXAME na ordem da chave ATO,CODALF); pai recusado: pai_pendente; inexistente: NULL e recusa (NOT NULL)
+SITBGRAN	EXAME	grandeza_laudo.exame_id			ref:SITABPRO.CODALF;presumida	recusas fase 3: sem par por (ATO, mnemônico), o exame pelo mnemônico único (19 na origem; repetido: pai_ambiguo); valor_presumido
 SITBGRAN	COD	grandeza_laudo.codigo	texto			L7-03 (cobertura): código da grandeza no exame (chave da origem, único com o exame)
 SITBGRAN	COD	grandeza_laudo.ordem	inteiro_nao_negativo			L7-03 (cobertura): ordem de exibição = código da origem
 SITBGRAN	NOME	grandeza_laudo.descricao	texto_nome			L7-03 (cobertura): descrição; vazia recusa (NOT NULL)
@@ -183,9 +184,9 @@ SIVARFORMULA	=~digitado	variavel_formula.fonte				L7-03 (rodada 3, revisão): a 
 SIVARFORMULA	CODIGO		inteiro			L7-03 (rodada 3, revisão): chave da origem (conector_origem); a ordem vem de #seq:EXAME
 SIVARFORMULA	ATO		inteiro			L7-03 (rodada 3, revisão): usada na referência à fórmula
 SIFORMUL	#codigo_derivado:ATO+EXAME+CODELE:30	formula_calculo.codigo				L7-03 r4 (conferidor): fórmula do analito no exame; passou da L7-02 (a imagem da L7-03 tem a SITABELE que grava exame_analito)
-SIFORMUL	=analito	formula_calculo.alvo				L7-03 r4 (conferidor): fórmula do analito no exame; passou da L7-02 (a imagem da L7-03 tem a SITABELE que grava exame_analito)
-SIFORMUL	CODELE	formula_calculo.exame_analito_id	chave_origem		ref:SITABELE(EXAME,CODELE)/exame_analito	L7-03 r4 (conferidor): fórmula do analito no exame; passou da L7-02 (a imagem da L7-03 tem a SITABELE que grava exame_analito)
-SIFORMUL	CODELE	formula_calculo.descricao	texto_nome		ref:SITABELE(EXAME,CODELE)>NOME	L7-03 r4 (conferidor): fórmula do analito no exame; passou da L7-02 (a imagem da L7-03 tem a SITABELE que grava exame_analito)
+SIFORMUL	=grandeza	formula_calculo.alvo				recusas fase 3: a fórmula é da grandeza do laudo (10 de 10 casam com SITBGRAN, 0 com SITABELE)
+SIFORMUL	CODELE	formula_calculo.grandeza_laudo_id	chave_origem		ref:SITBGRAN(CODELE,EXAME,ATO)	recusas fase 3: a fórmula é da grandeza do laudo (10 de 10 casam com SITBGRAN)
+SIFORMUL	CODELE	formula_calculo.descricao	texto_nome		ref:SITBGRAN(CODELE,EXAME,ATO)>NOME	recusas fase 3: descrição = nome da grandeza do laudo; o texto da fórmula segue como concorrente
 SIFORMUL	FORMULA	formula_calculo.descricao	texto_resumo:150		presumida	recusas fase 2 (P4): concorrente: o nome do analito não casa (10 de 10); a descrição é o texto da fórmula (valor_presumido)
 SIFORMUL	FORMULA	formula_calculo.expressao	texto_longo			L7-03 r4 (conferidor): fórmula do analito no exame; passou da L7-02 (a imagem da L7-03 tem a SITABELE que grava exame_analito)
 SIFORMUL	@vigencia_carga	formula_calculo.vigencia_inicio				L7-03 r4 (conferidor): fórmula do analito no exame; passou da L7-02 (a imagem da L7-03 tem a SITABELE que grava exame_analito)

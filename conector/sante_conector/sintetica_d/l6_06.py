@@ -249,14 +249,14 @@ def linhas(r, ins):
     txt = "Dipirona 500 mg\r\n  tomar 1 comprimido  se dor\r\n"
     for (i, desc, rec, geral, usu, vi, vf) in [
             (1, "Receita  gripe", txt, "S", "medico.exemplo", ini, None),                  # gravada, geral
-            (2, "Receita dor", "Paracetamol € “dose”", "N", "usuario.inexistente", ini, fim),  # pai_inexistente + 4025
+            (2, "Receita dor", "Paracetamol € “dose”", "N", "usuario.inexistente", ini, fim),  # pai_inexistente; ~sem_pai: geral presumida (gravada)
             (3, None, txt, "S", "medico.exemplo", ini, None),                              # nome NULL: 1048
             (4, "Receita sem texto", None, "N", "enf.exemplo", ini, None),                 # CHECK texto: 4025
             (5, "Receita vigência sentinela", txt, "S", "enf.exemplo", TS(1899, 12, 30), None),  # data_sentinela; gravada (P3a: @vigencia_carga)
             (6, "Receita fim antes", txt, "N", "enf.exemplo", fim, ini),                   # CHECK vigência: 4025
             (7, "Receita vigente", txt.encode("cp1252"), "N", "enf.exemplo", ini, fim),    # gravada, pessoal
             (8, "Receita ambígua", txt, "N", "dup.exemplo", ini, None),                    # pai_ambiguo + 4025 (dono)
-            (9, "Receita da recepção", txt, "S", "recep.exemplo", ini, None),              # geral sem profissional
+            (9, "Receita da recepção", txt, "S", "recep.exemplo", ini, None),              # geral sem profissional (~sem_pai: presumida)
             (10, "Receita sem marca", txt, None, "medico.exemplo", ini, None),             # padrão profissional
             (11, "Receita marca errada", txt, "X", "medico.exemplo", ini, None)]:          # fora do domínio
         ins("PRPADRECEITA", [i, desc, rec, geral, usu, i, vi, -3, "2024-01-10T12:30:00Z", vf,
@@ -306,9 +306,12 @@ def linhas(r, ins):
         "PROFTTPACUID": {"gravados": 4, "pendencias": {}},
         "PROPCAOPERIODO": {"gravados": 5, "pendencias": {"valor_fora_do_dominio": 2, "valor_presumido": 1}},
         "PROXIGENOTERAPIA": {"gravados": 3, "pendencias": {"restricao_destino_1048": 1}},
-        "PRPADRECEITA": {"gravados": 6, "pendencias": {"pai_inexistente": 3, "pai_ambiguo": 1,
-                                                       "restricao_destino_1048": 1, "restricao_destino_4025": 4,
-                                                       "data_sentinela": 1, "valor_fora_do_dominio": 1}},
+        # recusas fase 3 (`~sem_pai`): 2 e 9, login sem profissional na origem, ficam com a abrangência geral presumida
+        # (valor_presumido); a 2 deixa de cair no CHECK do dono; a 8 (pai ambíguo) continua recusada
+        "PRPADRECEITA": {"gravados": 7, "pendencias": {"pai_inexistente": 3, "pai_ambiguo": 1,
+                                                       "restricao_destino_1048": 1, "restricao_destino_4025": 3,
+                                                       "data_sentinela": 1, "valor_fora_do_dominio": 1,
+                                                       "valor_presumido": 2}},
         "PRPROTGERAL": {"gravados": 4, "pendencias": {"restricao_destino_1048": 1, "restricao_destino_4025": 1,
                                                       "restricao_destino_1264": 1, "valor_fora_do_dominio": 2}},
         "PRREAV_MEDICA": {"gravados": 4, "pendencias": {"valor_fora_do_dominio": 1}},

@@ -1440,3 +1440,25 @@ TBSTATUSPROCEDIMENTO	NOME	situacao_procedimento_prescrito.etapa	entrada com erro
 TBSTATUSPROCEDIMENTO	NOME	situacao_procedimento_prescrito.final	Entrada com erro	1	recusas-fase2 V4 (V-D4): rótulo do domínio da origem medido sem par na primeira carga; registro lançado por erro: cancelado (final)
 TBSTATUSPROCEDIMENTO	NOME	situacao_procedimento_prescrito.final	ENTRADA COM ERRO	1	recusas-fase2 V4 (V-D4): rótulo do domínio da origem medido sem par na primeira carga; registro lançado por erro: cancelado (final)
 TBSTATUSPROCEDIMENTO	NOME	situacao_procedimento_prescrito.final	entrada com erro	1	recusas-fase2 V4 (V-D4): rótulo do domínio da origem medido sem par na primeira carga; registro lançado por erro: cancelado (final)
+TBREFERENCIA	NOME	referencia_dose.base_calculo	PERÍODO	periodo	recusas-fase3: dose referida ao período (dose diária)
+TBREFERENCIA	NOME	referencia_dose.base_calculo	Período	periodo	recusas-fase3: dose referida ao período (dose diária)
+TBREFERENCIA	NOME	referencia_dose.base_calculo	período	periodo	recusas-fase3: dose referida ao período (dose diária)
+TBREFERENCIA	NOME	referencia_dose.base_calculo	PERIODO	periodo	recusas-fase3: dose referida ao período (dose diária)
+TBREFERENCIA	NOME	referencia_dose.base_calculo	Periodo	periodo	recusas-fase3: dose referida ao período (dose diária)
+TBREFERENCIA	NOME	referencia_dose.base_calculo	periodo	periodo	recusas-fase3: dose referida ao período (dose diária)
+TBREFERENCIA	NOME	referencia_dose.unidade_base	PERÍODO		recusas-fase3: dose referida ao período (dose diária): sem unidade de base
+TBREFERENCIA	NOME	referencia_dose.unidade_base	Período		recusas-fase3: dose referida ao período (dose diária): sem unidade de base
+TBREFERENCIA	NOME	referencia_dose.unidade_base	período		recusas-fase3: dose referida ao período (dose diária): sem unidade de base
+TBREFERENCIA	NOME	referencia_dose.unidade_base	PERIODO		recusas-fase3: dose referida ao período (dose diária): sem unidade de base
+TBREFERENCIA	NOME	referencia_dose.unidade_base	Periodo		recusas-fase3: dose referida ao período (dose diária): sem unidade de base
+TBREFERENCIA	NOME	referencia_dose.unidade_base	periodo		recusas-fase3: dose referida ao período (dose diária): sem unidade de base
+TBGRAUGRAVINT	NOME	gravidade_interacao.nivel	Pouco	1	recusas-fase3: pouco grave = menor nível
+TBGRAUGRAVINT	NOME	gravidade_interacao.nivel	POUCO	1	recusas-fase3: pouco grave = menor nível
+TBGRAUGRAVINT	NOME	gravidade_interacao.nivel	pouco	1	recusas-fase3: pouco grave = menor nível
+TBGRAUGRAVINT	NOME	gravidade_interacao.nivel	Pouca	1	recusas-fase3: pouco grave = menor nível
+TBPRINC_VALIDACAO	NOME	tipo_validacao_dose.base_calculo	QTDE/PESO	peso	recusas-fase3: quantidade por peso
+TBPRINC_VALIDACAO	NOME	tipo_validacao_dose.base_calculo	Qtde/PESO	peso	recusas-fase3: quantidade por peso
+TBPRINC_VALIDACAO	NOME	tipo_validacao_dose.base_calculo	qtde/PESO	peso	recusas-fase3: quantidade por peso
+TBPRINC_VALIDACAO	NOME	tipo_validacao_dose.base_calculo	QTDE/SC	superficie_corporal	recusas-fase3: quantidade por superfície corporal
+TBPRINC_VALIDACAO	NOME	tipo_validacao_dose.base_calculo	Qtde/SC	superficie_corporal	recusas-fase3: quantidade por superfície corporal
+TBPRINC_VALIDACAO	NOME	tipo_validacao_dose.base_calculo	qtde/SC	superficie_corporal	recusas-fase3: quantidade por superfície corporal

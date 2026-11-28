@@ -127,7 +127,7 @@ GENOMCOM	COD		inteiro			L7-07: sem destino: sequência do nome comercial no item
 GENOMCOM	TIPO_REF		inteiro			L7-07 (recusas fase 2, ADR 0011): sem destino: tabela de preço da apresentação (0 com valor na referência); o código vai em codigo_referencia_preco
 GEUNIPRESC	ITEM	insumo_unidade.insumo_id	chave_origem		ref:GEITENS	L7-07: insumo (mesma fatia); recusado: pai_pendente
 GEUNIPRESC	UNI_PRESC	insumo_unidade.unidade_medida_id	chave_origem		ref:TBUNICON	L7-07: unidade (mesma fatia); nunca vista: pai_inexistente e recusa (NOT NULL); repetida no insumo: 1062
-GEUNIPRESC	FATOR_CONV	insumo_unidade.fator_conversao	decimal			L7-07: nulo recusa (NOT NULL); zero recusa (CHECK > 0)
+GEUNIPRESC	FATOR_CONV	insumo_unidade.fator_conversao	decimal		so_se:~FATOR_CONV=0!fator_conversao_zero	L7-07: nulo recusa (NOT NULL); zero recusa (CHECK > 0); recusas fase 3: fator zero torna a conversão impossível (nunca presumido: risco de dose): fica fora com a pendência para o farmacêutico cadastrar a unidade
 GEUNIPRESC	ORDEM	insumo_unidade.ordem	inteiro			L7-07: ordem de exibição
 GEUNIPRESC	DOSE_MINIMA	insumo_unidade.dose_minima	decimal			L7-07: máxima menor que a mínima recusa (CHECK)
 GEUNIPRESC	DOSE_MAXIMA	insumo_unidade.dose_maxima	decimal			L7-07: ver DOSE_MINIMA

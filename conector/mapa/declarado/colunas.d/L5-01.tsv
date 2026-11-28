@@ -17,7 +17,7 @@ TBCENARIO	ID	cenario_alerta.codigo	texto			código = id da origem em texto
 TBCENARIO	NOME	cenario_alerta.descricao	texto_nome			descrição do cenário
 TBCENARIO	=migracao	cenario_alerta.verificador				a origem não tem o verificador do domínio: marca migracao até o cliente associar
 PREMAILCFG	ID	servidor_email.codigo	texto			código do servidor = id da origem em texto
-PREMAILCFG	SERVIDOR_SMTP	servidor_email.nome	texto			a origem não tem nome próprio: o endereço do servidor identifica a configuração
+PREMAILCFG	SERVIDOR_SMTP	servidor_email.nome	texto		so_se:SERVIDOR_SMTP!descartada_lixo	recusas fase 3: configuração sem servidor de saída é lixo (fechada como descartada_lixo, a senha nunca é migrada); a origem não tem nome próprio: o endereço do servidor identifica a configuração
 PREMAILCFG	SERVIDOR_SMTP	servidor_email.host	texto			endereço do servidor de saída
 PREMAILCFG	PORTA	servidor_email.porta	faixa:1,65535			porta fora de 1..65535 vira NULL com valor_fora_do_dominio (NOT NULL: a linha recusa)
 PREMAILCFG	CONEXAO_SSL	servidor_email.seguranca	booleano_sn	valores		ligado: ssl_tls; desligado ou vazio: nenhuma (o sistema antigo conectava sem criptografia); par em valores.d/L5-01.tsv
@@ -87,7 +87,7 @@ TBDICIONARIO_TBUSERS	FONETICA	dicionario_usuario.fonetica	texto			chave fonétic
 DIPERMPS	USUARIO	usuario_escopo.usuario_id			ref:TBUSERS	L5-01 rodada 3: usuário pelo login (chave de TBUSERS); inexistente: NULL e recusa (NOT NULL)
 DIPERMPS	@id:tipo_escopo_acesso	usuario_escopo.tipo_escopo_acesso_id				L5-01 rodada 3: o recorte é por prestador de serviço do setor de exame; o tipo de escopo é criado na primeira linha e adotado nas seguintes (destino secundário gravado antes)
 DIPERMPS	@estabelecimento	usuario_escopo.estabelecimento_id				L5-01 rodada 3: a origem não tem unidade: estabelecimento único do cliente (vários: estabelecimento_indefinido)
-DIPERMPS	ATO	usuario_escopo.entidade_id			ref:TBPRESER.(ATO,COD,MODULO)=(ATO,PS,MODULO)	L5-01 rodada 3: prestador de serviço liberado pela chave alternativa composta do prestador (setor, código e módulo); repetido: pai_ambiguo; inexistente: pai_inexistente; os dois recusam a linha (NOT NULL). A carga real pede a aresta de ordem DIPERMPS -> TBPRESER (pedido em saida/L5-01.json)
+DIPERMPS	ATO	usuario_escopo.entidade_id			ref:TBPRESER.(ATO,COD,MODULO)=(ATO,PS,MODULO);pai_inexistente_lixo	L5-01 rodada 3 (recusas fase 3: liberação de prestador que nunca existiu na origem fecha como descartada_lixo): prestador de serviço liberado pela chave alternativa composta do prestador (setor, código e módulo); repetido: pai_ambiguo; inexistente: pai_inexistente; os dois recusam a linha (NOT NULL). A carga real pede a aresta de ordem DIPERMPS -> TBPRESER (pedido em saida/L5-01.json)
 DIPERMPS	=1	usuario_escopo.pode_consultar				L5-01 rodada 3: a linha da origem libera o prestador ao usuário: consulta sempre
 DIPERMPS	PERM_GRA	usuario_escopo.pode_operar	booleano_sn			L5-01 rodada 3: permissão de gravar = operar no recorte; fora do domínio fica o padrão (falso) com pendência
 DIPERMPS	@vigencia_carga	usuario_escopo.vigencia_inicio				L5-01 rodada 3: a origem não tem vigência: começa na data da carga (vigencia_sem_fonte, baixa)

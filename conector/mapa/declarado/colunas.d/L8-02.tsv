@@ -109,12 +109,14 @@ SIEXAORC	ATO		inteiro			L8-02: setor (chave da origem)
 SIEXAORC	DATA		data			L8-02: data (chave da origem)
 SIREFCON	CONV	equivalencia_item_fonte_pagadora.fonte_pagadora_id			ref:TBCONVEN	L8-02 r4: código de cobrança do exame por fonte pagadora
 SIREFCON	EXAME	equivalencia_item_fonte_pagadora.item_faturavel_id			ref:SITABPRO(ATO,EXAME)>CODAMB>TBPROCTO.COD_PROCEDIMENTO>min:ID	L8-02 r4 (revisão): item faturável = o do procedimento do exame (SITABPRO.CODAMB) pelo código; código em várias tabelas de honorários: vale a menor chave (escolha_pelo_menor, visível). Decisão registrada em F4-decisoes-destino.md (L8-02/03/04 r4 revisão); pedido de resolver pela tabela de honorários do próprio convênio (ref:T(ref:U>X,C)) em saida/L8-02.json
+SIREFCON	CODAMB	equivalencia_item_fonte_pagadora.item_faturavel_id			ref:TBPROCTO.(ID_TBCTRTHM,COD_PROCEDIMENTO)=(CONV>TBCONVEN>THM,CODAMB)	recusas fase 3: exame sem código de procedimento: item pelo código de cobrança desta linha na tabela de honorários do convênio (via de TBINDPRO.PROCTO); 22.752 de 24.847
+SIREFCON	CODAMB	equivalencia_item_fonte_pagadora.item_faturavel_id			ref:TBPROCTO.COD_PROCEDIMENTO>min:ID	recusas fase 3: código de cobrança fora da tabela do convênio: o procedimento pelo código, menor chave (escolha_pelo_menor, visível), como a via do exame
 SIREFCON	CODAMB	equivalencia_item_fonte_pagadora.codigo_cobranca	inteiro_zero_nulo			L8-02 r4: código de cobrança do exame por fonte pagadora
 SIREFCON	TIPO_CTA	equivalencia_item_fonte_pagadora.tipo_atendimento	codigo_char	valores	exige_dominio	L8-02 r4 (revisão): tipo de conta A, E, U, I (T = todos) pelo de-para; valor sem par RECUSA a linha (valor_fora_do_dominio), nunca vira 'todos' (ampliaria o código de cobrança a todas as contas)
 SIREFCON	@vigencia_carga	equivalencia_item_fonte_pagadora.vigencia_inicio				L8-02 r4: código de cobrança do exame por fonte pagadora
 SIREFCON	ATO		inteiro			L8-02 r4: código de cobrança do exame por fonte pagadora: parte da chave do exame (setor), lida na referência
 TBCOOPER	NOME	cooperativa_medica.nome	texto_nome			L8-02 r3: nome de exibição; vazio recusa (NOT NULL)
-TBCOOPER	@id:pessoa_juridica	cooperativa_medica.pessoa_juridica_id				L8-02 r3: a pessoa jurídica gravada ou adotada antes da cooperativa (CNPJ único)
+TBCOOPER	@id:pessoa_juridica	cooperativa_medica.pessoa_juridica_id			adotar:pessoa_juridica_id	L8-02 r3 + recusas fase 3: a mesma pessoa jurídica com dois códigos na origem é UMA cooperativa: o 2º código adota a 1ª (adotado_existente) e complementa sem sobrescrever
 TBCOOPER	REPASSE	cooperativa_medica.percentual_repasse	faixa:0,100			L8-02 r3: percentual de repasse
 TBCOOPER	BANCO	cooperativa_medica.banco_id	inteiro	banco		L8-02 r3: banco pelo código de compensação (catálogo oficial); ausente: catalogo_codigo_*
 TBCOOPER	AGENCIA	cooperativa_medica.agencia	texto			L8-02 r3: agência
@@ -138,7 +140,8 @@ TBCOOPER	PERCENTUAL_FIXO	cooperativa_medica.aliquota_fixa	booleano_sn			L8-02 r3
 TBCOOPER	IMPOSTOS10REAIS	cooperativa_medica.dispensa_retencao_minima	booleano_sn			L8-02 r3: não retém tributo abaixo do mínimo legal (R$ 10)
 TBCOOPER	DIGITARIMPOSTOS	cooperativa_medica.digita_impostos	booleano_sn			L8-02 r3: impostos informados à mão no repasse
 TBCOOPER	ATIVO	cooperativa_medica.ativo	booleano_sn			L8-02 r3: situação; vazio fica com o padrão (ativa)
-TBCOOPER	CGC	pessoa_juridica.cnpj	cnpj		pessoa_juridica;antes;adotar:cnpj	L8-02 r3: pessoa jurídica da cooperativa gravada ANTES dela e adotada pelo CNPJ se já existir; sem CNPJ válido o CHECK recusa a linha
+TBCOOPER	CGC	pessoa_juridica.cnpj	cnpj		pessoa_juridica;antes;adotar:cnpj;pendencia_se_nulo:cnpj_ausente	L8-02 r3: pessoa jurídica da cooperativa gravada ANTES dela e adotada pelo CNPJ se já existir; recusas-fase3: CNPJ ausente ou inválido entra nulo no registro migrado (CHECK relaxado só com origem migracao) com a pendência cnpj_ausente para o hospital informar
+TBCOOPER	=migracao	pessoa_juridica.origem			pessoa_juridica	recusas-fase3: pessoa jurídica trazida pela migração (o CHECK do CNPJ só aceita nulo no registro migrado)
 TBCOOPER	NOME	pessoa_juridica.razao_social	texto_nome		pessoa_juridica	L8-02 r3: razão social
 TBCOOPER	CNES	pessoa_juridica.cnes	inteiro_zeros_esquerda:7		pessoa_juridica	L8-02 r3: CNES
 TBCOOPER	CEP	pessoa_juridica.cep	inteiro_zeros_esquerda:8		pessoa_juridica	L8-02 r3: CEP
@@ -169,7 +172,12 @@ TBINDPRO	CONV	valor_indice_item.fonte_pagadora_id			ref:TBCONVEN	L8-02 r3: fonte
 TBINDPRO	PROCTO	valor_indice_item.item_faturavel_id			ref:TBPROCTO.(ID_TBCTRTHM,COD_PROCEDIMENTO)=(CONV>TBCONVEN>THM,PROCTO)	recusas fase 2 (P6) (R3): procedimento pela tabela de honorários do convênio (TBCONVEN.THM) e o código PROCTO: par único em 5 de 5 (o código sozinho repete entre tabelas: pai_ambiguo); componente encadeado na chave composta (M2 do C1)
 TBINDPRO	DATA	valor_indice_item.vigencia_inicio	data			L8-02 r3: início da vigência do valor
 TBINDPRO	VALOR	valor_indice_item.valor_indice	decimal_nao_negativo			L8-02 r3: valor do índice do procedimento (índice principal do acordo: indice_cobranca_id nulo); vazio ou negativo recusa
-FCPORANE	TAB	valor_porte_anestesico.tabela_preco_id			ref:TBCTRTHM	L8-02 r3: tabela de honorários pela chave (TBCTRTHM.COD)
+FCPORANE	@id:tabela_preco	valor_porte_anestesico.tabela_preco_id				L8-02 (recusas fase 3): tabela de honorários pelo mesmo código da TBCTRTHM (L8-03.tsv): a existente é adotada; a excluída na origem é criada inativa (destino secundário abaixo)
+FCPORANE	#codigo_derivado:TAB:30:honorario_	tabela_preco.codigo	texto		tabela_preco;antes;adotar:codigo	L8-02 (recusas fase 3): tabela de honorários do porte; existente é adotada; excluída na origem é criada inativa
+FCPORANE	=~Tabela de honorários excluída na origem	tabela_preco.descricao			tabela_preco	L8-02 (recusas fase 3): descrição presumida (valor_presumido) da tabela excluída na origem; a adotada mantém o nome
+FCPORANE	=honorario	tabela_preco.tipo_item			tabela_preco	L8-02 (recusas fase 3): tabela de honorários
+FCPORANE	=~propria	tabela_preco.referencia			tabela_preco	L8-02 (recusas fase 3): referência própria presumida
+FCPORANE	=inativa	tabela_preco.situacao			tabela_preco	L8-02 (recusas fase 3): criada inativa (não entra em conta nova); a adotada não muda
 FCPORANE	PORTE	valor_porte_anestesico.porte_anestesico	texto			L8-02 r3: porte anestésico da tabela (0 a 8)
 FCPORANE	DATA_PORTE	valor_porte_anestesico.vigencia_inicio	data			L8-02 r3: início de vigência do valor
 FCPORANE	DATA_PORTE	valor_porte_anestesico.ocorrido_em	data			L8-02 r3: a origem só guarda a vigência: a inclusão é registrada nela (DATE em DATETIME pelo tipar)

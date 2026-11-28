@@ -50,6 +50,7 @@ TBREGUL_VLR_TABELAS	DESCRICAO	valor_codigo_regulacao.descricao	texto			L8-16 (ro
 TBREGUL_VLR_TABELAS	VALOR	valor_codigo_regulacao.descricao	texto			L8-16 (rodada 3): sem descrição, o próprio valor (concorrente); registro e código internos ficam nulos para o cliente ligar na tela
 TBREGUL_VLR_TABELAS	=migracao	valor_codigo_regulacao.origem				L8-16 (rodada 3): origem da linha
 TBDIGITAL_ESPECIALIDADE	ID	mapeamento_codigo_externo.entidade_id	inteiro		ref:TBESPEC.ID_TBDIGITAL_ESPECIALIDADE;por_pai	L8-16: especialidade do hospital que aponta este código do parceiro (TBESPEC.ID_TBDIGITAL_ESPECIALIDADE): uma equivalência por especialidade; código sem especialidade ligada: pai_inexistente (catálogo do parceiro sem uso no hospital)
+TBDIGITAL_ESPECIALIDADE	=migracao	mapeamento_codigo_externo.origem				recusas-fase3: origem da linha (o código do parceiro sem especialidade do hospital entra sem par, só no migrado)
 TBDIGITAL_ESPECIALIDADE	=especialidade_medica	mapeamento_codigo_externo.entidade				L8-16: tabela interna do código mapeado
 TBDIGITAL_ESPECIALIDADE	ID_DIGITAL	mapeamento_codigo_externo.codigo_externo	texto			L8-16: código da especialidade no parceiro de prescrição digital
 TBDIGITAL_ESPECIALIDADE	NOME	mapeamento_codigo_externo.descricao_externa	texto_nome			L8-16: nome da especialidade no parceiro

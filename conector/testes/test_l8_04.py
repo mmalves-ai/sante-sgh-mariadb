@@ -80,8 +80,8 @@ class Plano(unittest.TestCase):
         self.assertEqual((nat["coluna"], nat["regra"], rep["coluna"], rep["regra"]),
                          ("CODIGO", "codigo_char", "CODIGO", "codigo_char"))
         self.assertEqual(nat["valores"], {"SH": "servico_hospitalar", "SP": "servico_profissional",
-                                          "MM": "material_medicamento"})
-        self.assertEqual(rep["valores"], {"SH": "0", "SP": "1", "MM": "0"})
+                                          "MM": "material_medicamento", "RC": "servico_complementar"})
+        self.assertEqual(rep["valores"], {"SH": "0", "SP": "1", "MM": "0", "RC": "0"})   # recusas-fase3: RC = SADT
         self.assertNotIn("mm", nat["valores"])
 
     def test_referencias_e_complemento(self):

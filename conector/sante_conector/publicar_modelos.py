@@ -89,6 +89,41 @@ def garantir_conta(conn):
     return {"conta_criada": criada}
 
 
+LOCAL_CODIGO = "migracao"
+LOCAL_NOME = "Local de migração (conector)"
+
+
+class LocalMigracaoOcupado(RuntimeError):
+    pass
+
+
+def garantir_local_migracao(conn):
+    """recusas-fase3 (L7-08): antes da carga do mapa, cada estabelecimento do cliente tem o local de estoque INATIVO de
+    código 'migracao' (origem 'migracao'), que o mapa presume onde a origem não diz o local (saída sem documento).
+    Local 'migracao' de outra origem não é adotado (falha visível, como a conta). Devolve só contagens; banco sem a
+    tabela de locais: nada."""
+    try:
+        with conn.cursor() as c:
+            if not _q(c, "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()"
+                         " AND TABLE_NAME = 'local_estoque'")[0][0]:
+                return {"pulado": "banco sem a tabela de locais de estoque"}
+            if _q(c, "SELECT COUNT(*) FROM local_estoque WHERE codigo = %s AND origem <> 'migracao'",
+                  (LOCAL_CODIGO,))[0][0]:
+                raise LocalMigracaoOcupado("o código do local de migração pertence a outro local")  # sem valor
+            criados = 0
+            for (eid,) in _q(c, "SELECT e.id FROM estabelecimento e WHERE NOT EXISTS (SELECT 1 FROM local_estoque l"
+                                " WHERE l.estabelecimento_id = e.id AND l.codigo = %s) ORDER BY e.id", (LOCAL_CODIGO,)):
+                c.execute("INSERT INTO local_estoque (estabelecimento_id, codigo, nome, tipo, ativo, origem, criado_em)"
+                          " VALUES (%%s, %%s, %%s, 'outro', FALSE, 'migracao', %s)" % AGORA,
+                          (eid, LOCAL_CODIGO, LOCAL_NOME))
+                criados += 1
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    return {"locais_criados": criados}
+
+
 def _evento(c, versao_id, usuario, h, texto):
     c.execute("INSERT INTO modelo_documento_evento (modelo_documento_versao_id, tipo_evento, usuario_id, ocorrido_em,"
               " hash_definicao, texto, criado_em, criado_por) VALUES (%%s, 'publicado', %%s, %s, %%s, %%s, %s, %%s)"

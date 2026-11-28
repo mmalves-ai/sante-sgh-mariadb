@@ -151,8 +151,8 @@ TBSGHINTEGRADOR_PARAM	=Liga e desliga do integrador da origem (ativo = ligado); 
 TBSGHINTEGRADOR_PARAM	=lista	parametro_definicao.tipo				L8-17 r5 (ADR 0006): lista de valores do hospital (F4-decisoes-destino.md, rodada 5)
 PRCABNEXODATA	@estabelecimento	envio_prescricao_plataforma.estabelecimento_id			principal	L8-17 r5 (ADR 0006): envio à plataforma de receita digital
 PRCABNEXODATA	ID_HTATENDIMENTO	envio_prescricao_plataforma.atendimento_id			ref:HTATENDIMENTO>ID_ATCABECATEND>ATCABECATEND	L8-17 r5 (ADR 0006): atendimento pelo histórico
-PRCABNEXODATA	ID_HTPACIENTE	envio_prescricao_plataforma.paciente_id			ref:HTPACIENTE/paciente_versao@paciente_id	L8-17 r5 (ADR 0006): paciente pela versão
-PRCABNEXODATA	ID_TBCBOPRO_TMP	envio_prescricao_plataforma.profissional_id			ref:TBCBOPRO/inscricao_conselho@profissional_id	L8-17 r5 (ADR 0006): prescritor pela inscrição
+PRCABNEXODATA	ID_HTPACIENTE	envio_prescricao_plataforma.paciente_id			ref:HTPACIENTE>ID_RICADPAC>RICADPAC	L8-17 r5 (ADR 0006): paciente pela versão
+PRCABNEXODATA	ID_TBCBOPRO_TMP	envio_prescricao_plataforma.profissional_id			ref:TBCBOPRO>ID_TBPROFIS>TBPROFIS	L8-17 r5 (ADR 0006): prescritor pela inscrição
 PRCABNEXODATA	@id:sistema_externo	envio_prescricao_plataforma.sistema_externo_id				L8-17 r5 (ADR 0006): plataforma
 PRCABNEXODATA	IDPRESCRICAO_NEXODATA	envio_prescricao_plataforma.identificador_externo	texto			L8-17 r5 (ADR 0006): identificador na plataforma
 PRCABNEXODATA	REFERENCIA_NEXODATA	envio_prescricao_plataforma.referencia_externa	texto			L8-17 r5 (ADR 0006): referência

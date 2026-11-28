@@ -129,8 +129,14 @@ class PlanoL504(unittest.TestCase):
     def test_solicitante_do_sus_completa_o_solicitante(self):
         p = self.plano["FAMEDSOL"]
         self.assertTrue(p["opcoes"]["solicitante_externo"]["complementa"])
+        p0 = self.plano["FAMEDSOL"]
+        ids = [x for x in p0["colunas"][p0["destinos"][0]] if x["destino"] == "id"]
+        self.assertEqual([x["passos"] for x in ids], [
+            [{"tabela": "TBMEDSOL", "modo": "alt", "arg": "COD_CONSELHO_PROFISSIONAL"}],
+            # recusas-fase3: concorrente pelo nome e número juntos (o número 0 se repete entre solicitantes)
+            [{"tabela": "TBMEDSOL", "modo": "alt_composta", "arg": ["NOME", "COD_CONSELHO_PROFISSIONAL"],
+              "cols": ["NOME", "CRM"]}]])
         c = self.cols("FAMEDSOL")
-        self.assertEqual(c["id"]["passos"], [{"tabela": "TBMEDSOL", "modo": "alt", "arg": "COD_CONSELHO_PROFISSIONAL"}])
         self.assertEqual(c["cns"]["regra"], "inteiro_zeros_esquerda:15")
 
     def test_feriado_recorrente_pelo_ano_marca(self):

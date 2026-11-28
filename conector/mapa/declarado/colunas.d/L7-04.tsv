@@ -94,6 +94,7 @@ SICADATE	ID	requisicao_exame.setor_diagnostico_id			ref:SILANEXA.ID_SICADATE>ATO
 SICADATE	ID_TBCBOPRO_SOLICITANTE	requisicao_exame.solicitante_profissional_id			ref:TBCBOPRO>ID_TBPROFIS>TBPROFIS	L7-04 (cobertura): profissional da inscrição no conselho do solicitante (encadeada); solicitante só externo (TBMEDSOL) recusa a linha (NOT NULL), visível ao cliente
 SICADATE	UNIDADE	requisicao_exame.unidade_assistencial_id			ref:TBUNIDAD	L7-04 (cobertura): unidade de onde partiu o pedido
 SICADATE	CONV	requisicao_exame.fonte_pagadora_id			ref:TBCONVEN	L7-04 (cobertura): convênio do pedido
+SICADATE	ID_ATCABECATEND	requisicao_exame.fonte_pagadora_id			ref:ATCABECATEND>ID_TBCONVEN>TBCONVEN;presumida	recusas fase 3: pedido sem convênio (CONV 0, 1 na origem): a fonte pagadora do atendimento do pedido (valor_presumido)
 SICADATE	DATA_HORA_INCLUSAO	requisicao_exame.solicitado_em	data_hora			L7-04 (cobertura): momento do pedido (inclusão); vazio ou sentinela recusa (NOT NULL). DATA (DATE) com HORA entra quando o motor gravar DATE em DATETIME sem divergir a soma (pedido em saida/L7-04.json)
 SICADATE	SENHACONV	requisicao_exame.senha_autorizacao	texto			L7-04 (cobertura): senha de autorização da operadora (não é credencial de sistema)
 SICADATE	VALSENHA	requisicao_exame.autorizacao_valida_ate	data			L7-04 (cobertura): validade da senha

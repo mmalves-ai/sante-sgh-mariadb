@@ -91,7 +91,7 @@ class L604(unittest.TestCase):
         self.assertEqual(c["dias_retorno"]["regra"], "inteiro_zero_nulo")
         self.assertEqual(c["estabelecimento_id"]["coluna"], "@estabelecimento")
         # a agenda de exames é identificada por nome e número do conselho (chave alternativa composta)
-        self.assertEqual(self.cols("SIAGECRI")["agenda_servico_id"]["passos"], AGENDA_EXAME)
+        self.assertEqual(self.todas("SIAGECRI", "agenda_servico_id")[0]["passos"], AGENDA_EXAME)
 
     def test_grade_gerada(self):
         c = self.cols("SIAGECRI")
@@ -137,14 +137,15 @@ class L604(unittest.TestCase):
     def test_horario_e_marcacao_carregam(self):
         self.assertEqual(_prontas(), {})
         self.assertEqual(set(self.plano["SIPACAGI"]["destinos"]),
-                         {"horario_agenda", "bloqueio_agenda", "motivo_bloqueio_agenda"})
+                         {"horario_agenda", "bloqueio_agenda", "motivo_bloqueio_agenda", "agenda_servico"})
         # causa da recusa 1048 em todas as marcações da carga real: o cliente novo não tem tipo de marcação; a linha
         # cria ou adota pelo código o seu ANTES do principal, e o principal aponta para ele (@id:tipo_marcacao)
         for t in ("SIPACAGD", "REPACAGD"):
             # recusas-fase2 P2a: a agenda de exames cria (ou adota) o seu canal de marcação pelo TP_AGE
             self.assertEqual(set(self.plano[t]["destinos"]),
                              {"marcacao_horario", "pre_cadastro", "marcacao_horario_item", "trilha_auditoria",
-                              "tipo_marcacao"} | ({"canal_marcacao"} if t == "SIPACAGD" else set()))
+                              "tipo_marcacao", "horario_agenda"} | ({"canal_marcacao"} if t == "SIPACAGD" else
+                                                                    {"agenda_servico"}))  # recusas-fase3: recriados
             op = self.plano[t]["opcoes"]["tipo_marcacao"]
             self.assertTrue(op["antes"])
             self.assertEqual(op["adotar"], ["codigo"])
@@ -160,7 +161,10 @@ class L604(unittest.TestCase):
         self.assertEqual(dc[0]["via"], "ref:SIAGENDA.(NOME,CRM,EXAME)=(NOME,CRM,EXAME)@duracao_horario_minutos")
         # a coluna de minutos anulada sem pendência: a duração vem da agenda
         self.assertEqual(sentinela.aplicar("data_fim_aberta:1801", datetime.date(2026, 3, 2)), (None, None))
-        via = {(c["tabela"], c["destino"]): c["via"] for c in self.m["colunas_decl"] if c["destino"]}
+        via = {}  # a primeira declaração (recusas-fase3: os concorrentes presumidos vêm depois)
+        for c in self.m["colunas_decl"]:
+            if c["destino"]:
+                via.setdefault((c["tabela"], c["destino"]), c["via"])
         self.assertEqual(via[("SIPACAGI", "horario_agenda.agenda_servico_id")],
                          "ref:SIAGENDA.(NOME,CRM,EXAME)=(NOME,CRM,EXAME)")
         # a marcação não traz EXAME e acha o horário como o sistema antigo: NOME, CRM, DATA e HORA

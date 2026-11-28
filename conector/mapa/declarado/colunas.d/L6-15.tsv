@@ -69,6 +69,12 @@ RILEITOS	@estabelecimento	leito_hospitalar.estabelecimento_id				L6-15 r3: o ún
 RILEITOS	BLOCO	leito_hospitalar.unidade_internacao_id			ref:RIBLOCOS/unidade_internacao	L6-15 r3: a unidade de internação do bloco
 RILEITOS	BLOCO	leito_hospitalar.bloco_internacao_id			ref:RIBLOCOS	L6-15 r3: o bloco do leito
 RILEITOS	ACOMOD	leito_hospitalar.acomodacao_id			ref:RIACOMOD(BLOCO,ACOMOD)	L6-15 r3: o quarto pela chave composta bloco + código
+RILEITOS	@estabelecimento	acomodacao.estabelecimento_id			acomodacao;antes;destino_se_sem_ref:RIACOMOD(BLOCO,ACOMOD);adotar:estabelecimento_id,unidade_internacao_id,codigo	recusas-fase3: quarto implícito do leito cujo quarto não existe na origem
+RILEITOS	BLOCO	acomodacao.unidade_internacao_id			ref:RIBLOCOS/unidade_internacao;acomodacao;antes	recusas-fase3: unidade do bloco
+RILEITOS	BLOCO	acomodacao.bloco_internacao_id			ref:RIBLOCOS;acomodacao;antes	recusas-fase3: bloco
+RILEITOS	#codigo_derivado:BLOCO+ACOMOD:20	acomodacao.codigo			acomodacao;antes	recusas-fase3: mesmo código derivado da RIACOMOD
+RILEITOS	ACOMOD	acomodacao.nome	texto		acomodacao;antes	recusas-fase3: nome = número do quarto
+RILEITOS	@id:acomodacao	leito_hospitalar.acomodacao_id			senao;pendencia_se_nulo:quarto_inexistente_na_origem	recusas-fase3: quarto implícito quando o quarto não existe na origem
 RILEITOS	LEITO	leito_hospitalar.codigo	codigo_char			L6-15 r3: código do leito no mapa
 RILEITOS	ANDAR	leito_hospitalar.andar	inteiro			L6-15 r3: andar
 RILEITOS	STATUS	leito_hospitalar.situacao_leito_id	codigo_char	valores	cod:situacao_leito.codigo	L6-15 r3b: medido na referência: STATUS só A (61) e I (48): A ativo = livre (a ocupação vem das internações), I inativo = 'inativo' do catálogo-base; decisão em F4-decisoes-destino.md, seção L6-15 (rodada 3, achados)

@@ -51,6 +51,8 @@ def norm_uf(v):
 def norm_conselho(v):
     """Conselho profissional pela sigla (CRM, COREN...): só letras, em maiúsculas, como o CHECK do catálogo."""
     s = re.sub(r"[\s.\-]", "", _s(v))
+    # recusas-fase3: apelidos da origem; CRB (biblioteconomia) não está no catálogo oficial (só CRBIO e CRBM)
+    s = {"OUT": "OUTROS", "OUTRO": "OUTROS", "CRB": "OUTROS"}.get(s, s)
     return s if re.fullmatch(r"[A-Z]{2,10}", s) else None
 
 

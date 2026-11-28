@@ -496,8 +496,9 @@ def linhas(r, ins):
              QTDE=D("2"), VALIDADE=dt(2027, 1, 1), VLRMED=D("12.34"), SEQ=i,
              DATA_HORA_INCLUSAO=ts(2025, 3, i, 12, 0))
     # itens de saída (movimento + item do documento, ligados ao documento por ANO, MES, DOC): 1, 2 e 5 gravam (5 sem
-    # momento próprio: o do documento); 3 insumo sem unidade (1048 no movimento); 4 documento inexistente (pai_inexistente
-    # nas cadeias, 1048); 6 quantidade zero (CHECK 4025). 1 com prescritor de controlado (TBCBOPRO 70 > TBPROFIS 60)
+    # momento próprio: o do documento); 3 insumo sem unidade (1048 no movimento); 4 documento inexistente (recusas fase
+    # 3: grava o MOVIMENTO no local e na conta de migração, presumidos (valor_presumido 2), e NÃO grava o item do
+    # documento (`exige:`: secundario_sem_pai; o pai_inexistente do item sai com ele); 6 quantidade zero (CHECK 4025). 1 com prescritor de controlado (TBCBOPRO 70 > TBPROFIS 60)
     for i, doc, seq, item, q, dhi in [(1, 1, 1, 100, D("3"), True), (2, 1, 2, 100, D("1"), True),
                                       (3, 2, 1, 101, D("2"), True), (4, 77, 1, 100, D("1"), True),
                                       (5, 5, 1, 100, D("4"), False), (6, 5, 2, 100, D("0"), True)]:
@@ -627,7 +628,9 @@ def linhas(r, ins):
         "GECTRLENTREGADOCSAIDA": {"gravados": 1, "pendencias": {"codigo_inexistente_destino": 1, r48: 2}},
         "GELANDISPENSACAO": {"gravados": 2, "pendencias": {pi: 1, "pai_pendente": 1, r48: 1}},
         # V3b (recusas-fase2): pai_inexistente só da concorrente usada
-        "GELANSAI": {"gravados": 3, "pendencias": {pi: 6, r48: 2, r25: 1}},
+        # recusas fase 3: a 4 (sem documento) grava o movimento sem o item: local e conta de migração presumidos
+        "GELANSAI": {"gravados": 4, "pendencias": {pi: 5, r48: 1, r25: 1, "valor_presumido": 2,
+                                                   "secundario_sem_pai": 1}},
         "GELANSAIREQ": {"gravados": 2, "pendencias": {pi: 6, r48: 1, r25: 1}},
         "GERASVALDEVLOTE": {"gravados": 1, "pendencias": {pi: 1, r48: 2}},
         "PREXTRATOITEM_SUBST": {"gravados": 1, "pendencias": {r48: 1, r25: 1}},

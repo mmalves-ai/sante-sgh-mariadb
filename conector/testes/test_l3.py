@@ -195,7 +195,7 @@ class C8Contatos(unittest.TestCase):
         c, b = self._carga()
         out = c._sub_paciente("3", self._linha(cel="12"), 9, b"h" * 16)
         self.assertEqual([v for _, _, v in out], [carga.RECUSADO])
-        self.assertEqual(self._regras(c), ["telefone_invalido"])
+        self.assertEqual(self._regras(c), [carga.DESCARTADA_LIXO])  # recusas-fase3: a nota é a prova; fecha como lixo
         self.assertTrue(any(x.startswith("UPDATE pessoa_fisica SET observacao") for x in b.log))
 
     def test_municipio_pelo_cep_e_pela_faixa(self):

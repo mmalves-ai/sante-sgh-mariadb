@@ -27,10 +27,11 @@ TBTPLANC	NOME	tipo_lancamento.descricao	texto_nome			L8-04: nome do tipo; vazio:
 TBTPLANC	=~servico_hospitalar	tipo_lancamento.natureza				L8-04: natureza PRESUMIDA (valor_presumido por linha): a origem só tem o nome livre, sem código de natureza. A terminologia ligada (TBTISSTERMO_TBTPLANC) não serve de evidência: 24 ligações para 5 tipos na imagem, vários termos por tipo (diária, material, medicamento e procedimento no mesmo tipo); decisão em F4-decisoes-destino.md; gravidade média do presumido que decide cobrança e repasse pedida (pedido 20)
 TBTPLANC	=~0	tipo_lancamento.gera_repasse				L8-04: fora da base de repasse PRESUMIDO (valor_presumido por linha): o cliente marca os tipos de honorário no painel; gravidade média pedida (pedido 20)
 TBPRESER	@estabelecimento	prestador_terceiro.estabelecimento_id				L8-04: a origem não tem unidade: estabelecimento único do cliente (vários: estabelecimento_indefinido)
+TBPRESER	=migracao	prestador_terceiro.origem				prestador migrado (unicidade do documento só no cadastro novo)
 TBPRESER	ID	prestador_terceiro.codigo	inteiro			L8-04: código do prestador = chave da origem gravada como texto (COD repete entre atos e módulos)
 TBPRESER	NOME	prestador_terceiro.nome	texto_nome			L8-04: nome; vazio recusa a linha (NOT NULL)
 TBPRESER	CGC_CPF	prestador_terceiro.tipo_pessoa	tipo_pessoa_documento			recusas fase 2 (P6) (A05): tipo de pessoa pelo documento (11 dígitos física, 14 jurídica; regra genérica)
-TBPRESER	CGC_CPF	prestador_terceiro.cnpj	cnpj_de_documento		adotar:estabelecimento_id,cnpj	recusas fase 2 (P6) (A05, R14): CNPJ só quando o documento é de pessoa jurídica; o mesmo CNPJ do mesmo profissional (mesma pessoa jurídica por ato ou módulo) ADOTA o prestador (adotado_existente)
+TBPRESER	CGC_CPF	prestador_terceiro.cnpj	cnpj_de_documento			recusas fase 2 (P6) (A05, R14): CNPJ só quando o documento é de pessoa jurídica; recusas-fase3: um prestador por linha da origem (sem adotar: juntava prestadores com repasse e centro de custo diferentes)
 TBPRESER	CGC_CPF	prestador_terceiro.cpf	cpf_de_documento			recusas fase 2 (P6) (A05): CPF quando o documento é de pessoa física; inválido: NULL com documento_invalido
 TBPRESER	CNES	prestador_terceiro.cnes	inteiro_zeros_esquerda:7			L8-04: CNES do prestador, 7 dígitos com zeros à esquerda
 TBPRESER	ID_TBRPATPREPASSE	prestador_terceiro.tipo_prestador_repasse_id	chave_origem			L8-04: tipo do prestador no repasse (mesma fatia, antes)
@@ -67,7 +68,7 @@ TBSUBDES	GRUPO	subgrupo_natureza_financeira.classificacao	texto		ref:TBGRUDES@ti
 TBSUBDES	CODCONT					L8-04: sem destino: nenhuma origem do mapa carrega o plano de contas (conta_contabil é configurado no produto na implantação contábil); a conta sugerida do subgrupo é refeita lá (decisão em F4-decisoes-destino.md)
 TBSUBDES	CDC	subgrupo_natureza_financeira.centro_custo_id	chave_origem		ref:TBCENCUS;subgrupo_natureza_financeira	L8-04: centro de custo sugerido do subgrupo (TBCENCUS, carregado antes); inexistente: NULL com pai_inexistente
 TBSUBDES	DESCONTO					L8-04: sem destino: marca S/N da origem; o desconto por grupo é regra do acordo (regra_desconto_grupo), cadastrada no produto
-TBTABTHM	TAB	preco_procedimento.tabela_preco_id			ref:TBCTRTHM	L8-04: tabela de honorários (TBCTRTHM, L8-03); inexistente: pai_inexistente e a linha cai no NOT NULL
+TBTABTHM	TAB	preco_procedimento.tabela_preco_id			ref:TBCTRTHM;zero_e_chave	L8-04: tabela de honorários (TBCTRTHM, L8-03); inexistente: pai_inexistente e a linha cai no NOT NULL; recusas fase 3: a tabela de honorários 0 é registro real (zero_e_chave, como TBPROCTO.ID_TBCTRTHM no L8-03)
 TBTABTHM	COD	preco_procedimento.sequencia	inteiro			L8-04: sequência do procedimento na tabela = código (TAB,COD é a chave)
 TBTABTHM	COD	preco_procedimento.codigo_cobranca	inteiro			L8-04: código cobrado nesta tabela (gravado como texto)
 TBTABTHM	ID_TBPROCTO	preco_procedimento.item_faturavel_id	chave_origem			L8-04: item faturável do procedimento (TBPROCTO -> item_faturavel, decisão em F4-decisoes-destino.md)

@@ -63,8 +63,17 @@ REAGENDA	PERFIN	agenda_servico.vigencia_fim	data			ADR 0009 (API de compatibilid
 REAGENDA	TIPO					tipo de agenda da recepção (0 em todas as agendas da imagem de referência pelo perfil do sistema anterior); a categoria vem de EXAME
 REAGENDA	PLANEJA					marca de planejamento do sistema anterior (programação de terapia) sem equivalente na agenda; a fase do tratamento entra pela marcação
 REAGECRI	@estabelecimento	geracao_grade.estabelecimento_id				único estabelecimento do cliente
+REAGECRI	#codigo_derivado:NOME:150:Agenda excluída na origem - 	agenda_servico.nome			agenda_servico;antes;adotar:nome;destino_se:~NOME>REAGENDA.(NOME,CRM)=(NOME,CRM)>NOME	recusas fase 3: agenda que a origem excluiu e as gerações/horários ainda citam: recriada INATIVA pelo nome (adota a de mesmo nome derivado)
+REAGECRI	@estabelecimento	agenda_servico.estabelecimento_id			agenda_servico	recusas fase 3: agenda excluída recriada: único estabelecimento do cliente
+REAGECRI	=consulta	agenda_servico.categoria_agenda_id			cod:categoria_agenda.natureza;agenda_servico	recusas fase 3: agenda excluída recriada: categoria pela natureza
+REAGECRI	DURACAO	agenda_servico.duracao_horario_minutos	minutos_hhmm		agenda_servico	recusas fase 3: agenda excluída recriada: duração da geração
+REAGECRI	=~15	agenda_servico.duracao_horario_minutos			agenda_servico	recusas fase 3: agenda excluída recriada: sem duração, 15 minutos presumidos (valor_presumido)
+REAGECRI	=0	agenda_servico.ativo			agenda_servico	recusas fase 3: agenda excluída recriada entra inativa
+REAGECRI	=migracao	agenda_servico.origem			agenda_servico	recusas fase 3: agenda excluída recriada pela migração
 REAGECRI	NOME	geracao_grade.agenda_servico_id			ref:REAGENDA.(NOME,CRM)=(NOME,CRM)	agenda pela chave alternativa NOME+CRM da agenda; a agenda tem de carregar antes (aresta REAGECRI -> REAGENDA pedida em saida/L6-03.json)
+REAGECRI	@id:agenda_servico	geracao_grade.agenda_servico_id			presumida	recusas fase 3: agenda excluída na origem: a recriada inativa (valor_presumido)
 REAGECRI	PERINI	geracao_grade.periodo_inicio	data			início do período gerado
+REAGECRI	DT_CRIACAO	geracao_grade.periodo_inicio	data		presumida	recusas fase 3: início do período sentinela: a data do pedido de geração (valor_presumido)
 REAGECRI	PERFIN	geracao_grade.periodo_fim	data			fim do período gerado
 REAGECRI	DURACAO	geracao_grade.duracao_horario_minutos	minutos_hhmm			duração HHMM usada na geração, em minutos
 REAGECRI	STATUS	geracao_grade.situacao	codigo_char	valores		C (geração) -> concluida; E -> revertida. A linha E NÃO é uma geração: é o registro que o sistema anterior insere ao reverter a geração C do mesmo NOME+CRM+PERINI+PERFIN (decisão L6-03 r3b: a E complementa a C, situacao revertida, revertida_em e reversao_usuario_id pela E). Sem gravação condicional ou complemento da própria tabela no motor (pedido), a linha E é recusada pelo CHECK ck_geracao_grade_reversao, VISÍVEL como restricao_destino_4025, e a geração C continua concluida
@@ -87,6 +96,7 @@ REAGECRI	DT_CRIACAO					lida pela chave alternativa, por #data_hora ou guardada 
 RECTRAGE	AGENDA	agenda_escala.agenda_servico_id			ref:REAGENDA.(NOME,CRM)=(AGENDA,CRM)	agenda pela chave alternativa NOME+CRM (REAGENDA tem de carregar antes: aresta pedida em saida/L6-03.json)
 RECTRAGE	SEMANA	agenda_escala.dia_semana	inteiro_faixa:1,7			1 = domingo ... 7 = sábado, como o destino; fora de 1..7: valor_fora_do_dominio e recusa (NOT NULL)
 RECTRAGE	HOR_INC	agenda_escala.hora_inicio	hora_hhmm			hora inicial HHMM
+RECTRAGE	=24:00:00	agenda_escala.hora_fim			se:HOR_FIN=0000	L6-03 (recusas-fase3): faixa que termina à meia-noite (0000 com início maior) grava 24:00:00
 RECTRAGE	HOR_FIN	agenda_escala.hora_fim	hora_hhmm			hora final HHMM
 RECTRAGE	DURACAO	agenda_escala.duracao_horario_minutos	minutos_hhmm			duração HHMM da faixa, em minutos
 RECTRAGE	@vigencia_carga	agenda_escala.vigencia_inicio				a origem não guarda a vigência da escala: data da carga com pendência vigencia_sem_fonte

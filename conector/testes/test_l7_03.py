@@ -192,7 +192,7 @@ class Plano(unittest.TestCase):
 
 
     def test_cobertura_referencia_composta_e_complementos(self):
-        decl = {(c["tabela"], c["destino"]): c for c in self.mapa["colunas_decl"] if c.get("destino")}
+        decl = {(c["tabela"], c["destino"]): c for c in reversed(self.mapa["colunas_decl"]) if c.get("destino")}
         self.assertEqual(decl[("SITBGRAN", "grandeza_laudo.exame_id")]["via"], "ref:SITABPRO(ATO,EXAME)")
         self.assertEqual(mapa.passos_ref("SITABPRO(ATO,EXAME)"),
                          [{"tabela": "SITABPRO", "modo": "composta", "arg": ["ATO", "EXAME"]}])

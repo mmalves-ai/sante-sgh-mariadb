@@ -200,7 +200,8 @@ DADOS = [
     # anulável) e S/N fora do domínio (padrão ativo); 7 mesmo número do 1 em outra UF (gravado); 8 sem conselho na
     # origem (ID_TBCONSPROF nulo): CRM presumido pela evidência (ADR 0007, 18; causa de 3.680 recusas 1048 na carga real);
     # 9 sem conselho na origem com o número e a UF do CRM do 1, outro nome: o CRM presumido NÃO adota o 1 (valor
-    # presumido nunca é chave de identidade): recusa adocao_por_valor_presumido para revisão
+    # presumido nunca é chave de identidade): recusas-fase3, o presumido é RETIRADO (conselho nulo, só no migrado) e a
+    # linha própria é gravada com a pendência valor_presumido_retirado
     ("TBMEDSOL", [[1, 1001, "Solicitante exemplo um", "C1", "SP", 1, 501, "S"],
                   [2, 1002, "Solicitante  exemplo   dois", None, "RJ", 2, None, "N"],
                   [3, 1003, "Solicitante exemplo três", None, "SP", 3, 501, "S"],
@@ -210,10 +211,10 @@ DADOS = [
                   [7, 1001, "Solicitante exemplo sete", None, "RJ", 1, 502, None],
                   [8, 1008, "Solicitante exemplo oito", None, "SP", None, None, "S"],
                   [9, 1001, "Solicitante exemplo nove", None, "SP", None, None, "S"]],
-     {"gravados": 7, "pendencias": {"catalogo_codigo_inexistente": 1, "pai_inexistente": 1, "valor_fora_do_dominio": 1,
+     {"gravados": 8, "pendencias": {"catalogo_codigo_inexistente": 1, "pai_inexistente": 1, "valor_fora_do_dominio": 1,
                                     "valor_presumido": 1,
                                     "restricao_destino_1048": 1, "adotado_existente": 1,
-                                    "mescla_conflito_origem_guardada": 1, "adocao_por_valor_presumido": 1}}),
+                                    "mescla_conflito_origem_guardada": 1, "valor_presumido_retirado": 1}}),
 ]
 
 # pais de outras fatias: só as colunas da referência encadeada (inscrição -> CBO, profissional; CBO -> código oficial)

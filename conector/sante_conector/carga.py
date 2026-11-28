@@ -64,7 +64,8 @@ MAPA = {
     "ATCABECATEND": {"entidade": "atendimento", "chave": "ID",
                      "colunas": ["ID", "COD_ATENDIMENTO", "ID_RICADPAC", "DATA_HORA_ENTRADA", "DATA_HORA_SAIDA_EFETIVA",
                                  "DATA_HORA_ALTA_MEDICA", "TP_ATENDIMENTO", "CARATER_ATEND", "ID_TBCONVEN",
-                                 "ID_TBCBOPRO_ATENDIMENTO", "ATIVO"]},
+                                 "ID_TBCBOPRO_ATENDIMENTO", "ATIVO"],
+                     "extras": ["DATA_HORA_INCLUSAO"]},  # recusas-fase3: entrada presumida (fora do hash da linha)
 }
 ORDEM = ["TBTPEMP", "TBHOSPIT", "TBUSERS", "RICADPAC", "REALTA", "RECADATE", "ATCABECATEND"]
 # M14 (R18, contrato do P0): a cobertura cujo último atendimento passou deste número de dias (contado da data da carga)
@@ -186,6 +187,12 @@ AGREGADAS = frozenset(("valor_presumido", "adotado_existente", "data_sentinela",
                        "valor_elevado_ao_minimo", "texto_resumido", "ligado_espelho", "sufixo_na_colisao",
                        "escolha_pelo_menor", "virada_de_dia"))
 AMOSTRA_AGREGADA = 20
+# recusas-fase3 (28/11/2026): regra de FECHAMENTO da linha provada lixo (sem dado útil, ou só existe pela chave de um pai
+# lixo). Gravada em conector_origem.regra_recusa no lugar da recusa (id_destino nulo), gravidade baixa, agregada como
+# a decisão 65; conta como fechada (nunca aberta nem reemitida) e a linha nunca é apagada da origem. O filho cujo pai
+# fechou assim fecha também (carga_mapa._referencia_chave).
+DESCARTADA_LIXO = "descartada_lixo"
+AGREGADAS = AGREGADAS | {DESCARTADA_LIXO}
 
 
 def agregavel(regra, grav):
@@ -316,6 +323,9 @@ def bruto(b, limite=None):
         b = b[:limite].rstrip(b" ")
     return b or None
 
+
+# recusas-fase3: município achado pelo CEP na base de CEP da própria origem (pendência baixa, visível)
+MUNICIPIO_PELA_BASE_CEP = "municipio_pelo_cep_da_base_do_hospital"
 
 def municipio_ibge(cod, por7, por6):
     """C8: id do município pelo código IBGE da origem: 7 dígitos (com verificador) direto; 6 dígitos (sem o
@@ -656,7 +666,7 @@ class Carga:
             if r.get(k):  # a linha recalculou a mesma pendência que já foi reemitida: conta uma vez só
                 r[k] -= 1
                 return
-        if agregavel(regra, grav) and not recusa:
+        if agregavel(regra, grav) and (not recusa or regra == DESCARTADA_LIXO):
             if self.__dict__.get("_nova_atual") == (tab, p[1]):
                 self._buf.append(Agregada(p))
                 return
@@ -1024,7 +1034,7 @@ class Carga:
         if self._retentar(tab, ant):
             return "nova", None
         ja = None
-        if ant[0] is None and not MAPA.get(tab, {}).get("sem_destino"):
+        if ant[0] is None and not MAPA.get(tab, {}).get("sem_destino") and ant[3] != DESCARTADA_LIXO:
             ja = ant[3] or "recusa_sem_regra_registrada"
             self._pendencia(tab, chave, ja, ant[4] or "alta", recusa=True)
         self._reemitir_avisos(tab, chave, ja)  # no Importar a linha já vista nunca é regravada
@@ -1039,7 +1049,8 @@ class Carga:
         """Recusada já vista que esta passada tenta de novo (reprocessar_recusadas): id_destino nulo COM regra de recusa
         (a linha sem destino por natureza nunca é recusa). Gravando, nenhuma pendência dela se repete nesta execução, e
         a antiga fica resolvida (relatorio.resolver); recusada de novo, a pendência é a recalculada agora."""
-        if not (self.reprocessar and ant[0] is None and ant[3]) or MAPA.get(tab, {}).get("sem_destino"):
+        if not (self.reprocessar and ant[0] is None and ant[3]) or MAPA.get(tab, {}).get("sem_destino") \
+                or ant[3] == DESCARTADA_LIXO:  # recusas-fase3: a linha fechada como lixo não é retentada
             return False
         self.cont["recusadas_reprocessadas"] = self.cont.get("recusadas_reprocessadas", 0) + 1
         return True
@@ -1164,6 +1175,8 @@ class Carga:
                 continue  # recusada antes: segue recusada (a regra foi reemitida; o Sincronizar reavalia)
             login = login_de(l["NOME"])
             nome = txt(l["NOMEC"], 150) or txt(l["NOME"], 150)
+            if not login and not txt(l["NOMEC"]) and not txt(l["CPF"]):  # recusas-fase3: sem login, nome nem documento
+                self._recusar("TBUSERS", chave, "usuario", h, DESCARTADA_LIXO, "baixa"); continue
             if not login or not nome:
                 self._recusar("TBUSERS", chave, "usuario", h, "login_ausente", "alta"); continue
             if self._existe("usuario", "login", login):  # 'JOÃO' = 'joao' na collation do índice único
@@ -1265,7 +1278,8 @@ class Carga:
     def _presente(col, v):
         """C8: a subentidade existe na origem. Telefone só com dígitos: a máscara vazia da origem (só pontuação e
         espaço; 33.158 de 33.161 telefones "inválidos" na cópia real, agregado) não é telefone, e não gera recusa."""
-        return bool(digitos(v)) if col in ("FONE", "CELULAR") else bool(txt(v))
+        # recusas-fase3: telefone só de zeros (com ou sem máscara) é a máscara vazia, como a sem dígito
+        return bool(digitos(v).strip("0")) if col in ("FONE", "CELULAR") else bool(txt(v))
 
     AGUARDA_EVIDENCIA = "endereco_aguarda_evidencia"
 
@@ -1276,7 +1290,7 @@ class Carga:
         `endereco_aguarda_evidencia`, ou sem registro nenhum)."""
         if sub == "endereco" and (ant is None or ant[0] is None and ant[3] == self.AGUARDA_EVIDENCIA):
             return True
-        return bool(self.reprocessar and ant is not None and ant[0] is None and ant[3])
+        return bool(self.reprocessar and ant is not None and ant[0] is None and ant[3] and ant[3] != DESCARTADA_LIXO)
 
     def _subs_ja_carregadas(self, chave, l, somar=True, h=None):
         """Paciente já carregado: reemite a regra das subentidades recusadas e os avisos abertos das gravadas (L10:
@@ -1289,10 +1303,14 @@ class Carga:
             if ant is not None and ant[0] is not None:
                 self._reemitir_avisos("RICADPAC", k)
             if not somar:
-                if ant is not None and ant[0] is None:
+                if ant is not None and ant[0] is None and ant[3] != DESCARTADA_LIXO:
                     self._pendencia("RICADPAC", k, ant[3] or "recusa_sem_regra_registrada", ant[4] or "baixa")
                 continue
             if not self._presente(col, l[col]):
+                if h is not None and self.reprocessar and ant is not None and ant[0] is None and ant[3] \
+                        and ant[3] not in (DESCARTADA_LIXO, self.AGUARDA_EVIDENCIA):  # recusas-fase3: a subentidade
+                    self._pendencia("RICADPAC", k, DESCARTADA_LIXO, "baixa", recusa=True)  # recusada que deixou de
+                    self._registrar("RICADPAC", k, ent, None, h, recusa=(DESCARTADA_LIXO, "baixa"))  # existir fecha
                 continue
             if h is not None and self._refazer_sub(chave, l, h, col, sub, ant):
                 self._refazer(chave, l, h, sub, ent, k)
@@ -1301,7 +1319,8 @@ class Carga:
                 v = "sem_registro"
             elif ant[0] is None:
                 v = RECUSADO
-                self._pendencia("RICADPAC", k, ant[3] or "recusa_sem_regra_registrada", ant[4] or "baixa")
+                if ant[3] != DESCARTADA_LIXO:
+                    self._pendencia("RICADPAC", k, ant[3] or "recusa_sem_regra_registrada", ant[4] or "baixa")
             else:
                 v = ant[2].hex() if ant[2] is not None else "sem_resumo_gravado"
             self.origem.setdefault(ent, {})[k] = v
@@ -1386,7 +1405,9 @@ class Carga:
                 tel = local_com_ddd(l[col], ddd_linha)
                 estimado = tel is not None
             if ruim and not estimado or not tel:
-                sub(nome, "telefone_pessoa", None, None, ("telefone_invalido", "baixa"))
+                # recusas-fase3: o número não reconhecido fica como nota na observação da pessoa (a prova de não
+                # perda) e a subentidade fecha como lixo
+                sub(nome, "telefone_pessoa", None, None, (DESCARTADA_LIXO, "baixa"))
                 notas.append("Telefone da origem não reconhecido (%s): %s" % (col, txt(l[col], 40)))
                 continue
             if estimado:
@@ -1447,16 +1468,26 @@ class Carga:
         """C8 (ADR 0007, 18): endereço com CEP e sem município do catálogo. Município pela evidência do cliente: o
         único do mesmo CEP (pendência baixa `municipio_estimado_pelo_cep`) ou o único da faixa de 5 dígitos
         (`municipio_estimado_pela_faixa_do_cep`). Sem evidência: recusa `endereco_sem_cep_ou_municipio` e o endereço
-        como veio fica na observação da pessoa (ADR 0006)."""
+        como veio fica na observação da pessoa (ADR 0006).
+        recusas-fase3: ANTES da evidência, o município pelo CEP na base de CEP da própria origem (leitura só da origem;
+        CEP com mais de um código: ignorado), pendência baixa `municipio_pelo_cep_da_base_do_hospital`."""
         adiados, self._enderecos_adiados = getattr(self, "_enderecos_adiados", []), []
         if not adiados:
             return
         por_cep, por_faixa = self._evidencia_cep()
+        base_cep = self._cep_base_origem({cep_origem(l["CEP"]) for _, l, _, _ in adiados} - {None})
         for chave, l, pfid, h in adiados:
             cep = cep_origem(l["CEP"])
             k = "%s/endereco" % chave
-            mun, regra = por_cep.get(cep), "municipio_estimado_pelo_cep"
+            ibge = digitos(l["IBGE"])
+            mun, regra = None, None
+            if cep and cep in base_cep:
+                mun = municipio_ibge(base_cep[cep], self.municipio, self.municipio6)
+                if mun is not None:
+                    ibge, regra = base_cep[cep], MUNICIPIO_PELA_BASE_CEP
             if mun is None:
+                mun, regra = por_cep.get(cep), "municipio_estimado_pelo_cep"
+            if mun is None and cep:
                 mun, regra = por_faixa.get(cep[:5]), "municipio_estimado_pela_faixa_do_cep"
             feitos = []
 
@@ -1472,14 +1503,44 @@ class Carga:
                 sub("endereco", "endereco_pessoa", None, None, ("endereco_sem_cep_ou_municipio", "media"))
                 self._anotar_pessoa(pfid, [nota_endereco(l)])
             else:
-                def fazer():
-                    self._gravar_endereco(chave, l, pfid, h, cep, mun, digitos(l["IBGE"]), sub)
+                def fazer(mun=mun, regra=regra, ibge=ibge):
+                    self._gravar_endereco(chave, l, pfid, h, cep, mun, ibge, sub)
                     self._pendencia("RICADPAC", k, regra, "baixa")
                     return True
                 if not self._linha_nova("RICADPAC", k, "endereco_pessoa", h, fazer):
                     feitos[:] = [RECUSADO]
             self.origem.setdefault("endereco_pessoa", {})[k] = feitos[-1] if feitos else RECUSADO
         self._commit()
+
+    BASE_CEP_ORIGEM = "TBSUSCEP"  # base de CEP da origem (catálogo da origem: só lido, nunca carregado)
+
+    def _cep_base_origem(self, ceps):
+        """recusas-fase3: {CEP: código IBGE} da base de CEP da própria origem, só para os `ceps` pedidos (a base tem
+        perto de 900 mil linhas: lida em fluxo, guardado só o que interessa). CEP com mais de um código: fora. Tabela
+        ou colunas ausentes: vazio (segue o caminho da evidência)."""
+        tab, lt = self.BASE_CEP_ORIGEM, getattr(self, "lt", None)
+        if not ceps or lt is None or tab not in set(lt.tabelas()):
+            return {}
+        nomes_col = [c["nome"] for c in self.lt.colunas(tab)]
+        col_cep = "CEP" if "CEP" in nomes_col else None
+        col_ibge = next((x for x in ("IBGE", "COD_IBGE", "CODIGO_IBGE", "CD_IBGE") if x in nomes_col), None) or \
+            next((x for x in nomes_col if "IBGE" in x), None)
+        if not col_cep or not col_ibge:
+            return {}
+        achados, amb = {}, set()
+        nomes, it = self.lt.ler_tudo(tab, colunas=[col_cep, col_ibge])
+        ic, ii = nomes.index(col_cep), nomes.index(col_ibge)
+        for r in it:
+            cep = cep_origem(r[ic])
+            if cep not in ceps:
+                continue
+            cod = digitos(r[ii])
+            if not cod or set(cod) == {"0"}:
+                continue
+            if cep in achados and achados[cep] != cod:
+                amb.add(cep)
+            achados.setdefault(cep, cod)
+        return {k: v for k, v in achados.items() if k not in amb}
 
     def _estab_principal(self):
         """O estabelecimento do atendimento: o de menor código entre os carregados da origem (a origem medida tem
@@ -1550,6 +1611,10 @@ class Carga:
             tp = (txt(l["TP_ATENDIMENTO"]) or "").upper()
             car, car_pend = carater_do_atendimento(l["CARATER_ATEND"], tp)
             entrada, s0 = momento(l["DATA_HORA_ENTRADA"])
+            entrada_presumida = False
+            if entrada is None and s0 and l.get("DATA_HORA_INCLUSAO") is not None:
+                entrada, _ = momento(l["DATA_HORA_INCLUSAO"])  # recusas-fase3: entrada sentinela, a inclusão vale
+                entrada_presumida = entrada is not None
             regra = None
             if not estab:
                 regra = ("estabelecimento_ausente", "critica")
@@ -1565,6 +1630,8 @@ class Carga:
                 regra = ("entrada_sentinela" if s0 else "entrada_ausente", "critica")
             if regra:
                 self._recusar("ATCABECATEND", chave, "atendimento", h, *regra); continue
+            if entrada_presumida:
+                self._pendencia("ATCABECATEND", chave, "entrada_presumida_pela_inclusao", "media")
             if car_pend:
                 self._pendencia("ATCABECATEND", chave, car_pend,
                                 "baixa" if car_pend == "carater_estimado" else "media")

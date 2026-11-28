@@ -18,6 +18,10 @@ filtro opcional `#so_se` (condição `COL[>T>X]=v1,v2`, como na via). A coluna p
 (ex.: a edição pela versão da publicação; a descrição pelo cadastro do item). Campo com `;se:<condição>` (M13, R16): a
 coluna vale só quando a condição vale (ex.: `VALOR;se:PFB=T` em preco_fabrica). Destino: o espelho padrão da base ou,
 pelo ADR 0011, o espelho do CLIENTE (ver `semear`). Só contagens saem daqui.
+
+recusas-fase3 (ADR 0011): um catálogo pode ter VÁRIAS fontes (tabelas da origem), cada uma com a própria declaração
+completa; as linhas das fontes entram na MESMA edição quando a edição coincide (gravada uma vez, com as linhas de
+todas), e a conferência por edição compara a soma das válidas das fontes com o espelho.
 """
 import datetime
 import importlib.util
@@ -49,12 +53,26 @@ def licenciados():
 
 
 def ler_declaracao(d=None):
+    """{catalogo: {"tabela", "campos", "fontes": [{"tabela", "campos"}]}}: as fontes na ordem da declaração
+    (recusas-fase3: agrupadas por catálogo e tabela); `tabela` e `campos` são os da primeira fonte."""
     d = Path(d or os.environ.get("CONECTOR_MAPA_DIR") or mapa.DIR_PACOTE)
     f = d / DECLARACAO
     por = {}
     for r in (mapa.ler_tsv(f) if f.exists() else []):
-        por.setdefault(r["catalogo"], {"tabela": r["tabela"], "campos": {}})["campos"][r["campo"]] = r["coluna"]
+        x = por.setdefault(r["catalogo"], {"fontes": []})
+        fonte = next((y for y in x["fontes"] if y["tabela"] == r["tabela"]), None)
+        if fonte is None:
+            fonte = {"tabela": r["tabela"], "campos": {}}
+            x["fontes"].append(fonte)
+        fonte["campos"][r["campo"]] = r["coluna"]
+    for x in por.values():
+        x["tabela"], x["campos"] = x["fontes"][0]["tabela"], x["fontes"][0]["campos"]
     return por
+
+
+def fontes(x):
+    """As fontes de um catálogo da declaração (a forma antiga, uma tabela só, vira uma fonte)."""
+    return x.get("fontes") or [{"tabela": x["tabela"], "campos": x["campos"]}]
 
 
 def erros_declaracao(decl, lic):
@@ -64,10 +82,13 @@ def erros_declaracao(decl, lic):
             erros.append("semente: catálogo desconhecido: %s" % cat)
             continue
         lay = lic.LAYOUTS[lic.FONTES[cat][0]]
-        faltam = [c for c in lay["obrigatorias"] if c not in x["campos"]]
-        fora = [c for c in x["campos"] if not c.startswith("#") and c not in lay["obrigatorias"] + lay["opcionais"]]
-        if faltam or fora or "#edicao" not in x["campos"] or "#vigencia" not in x["campos"]:
-            erros.append("semente %s: faltam %s, fora do formato %s (exige #edicao e #vigencia)" % (cat, faltam, fora))
+        for fo in fontes(x):
+            faltam = [c for c in lay["obrigatorias"] if c not in fo["campos"]]
+            fora = [c for c in fo["campos"]
+                    if not c.startswith("#") and c not in lay["obrigatorias"] + lay["opcionais"]]
+            if faltam or fora or "#edicao" not in fo["campos"] or "#vigencia" not in fo["campos"]:
+                erros.append("semente %s (%s): faltam %s, fora do formato %s (exige #edicao e #vigencia)"
+                             % (cat, fo["tabela"], faltam, fora))
     return erros
 
 
@@ -227,32 +248,35 @@ def semear(lt, conexao, decl=None, lic=None, ressemear=()):
         presentes = set(lt.tabelas())
         for cat, x in sorted(decl.items()):
             layout, nome = lic.FONTES[cat]
-            campos, tab = x["campos"], x["tabela"]
-            if tab not in presentes:
+            fs = [fo for fo in fontes(x) if fo["tabela"] in presentes]
+            if not fs:
                 res[cat] = {"situacao": "tabela_ausente_na_origem"}
                 continue
             if modo == "cliente" and layout != "matmed":
                 res[cat] = {"situacao": "fora_do_espelho_do_cliente"}
                 continue
-            cols = sorted({_base(c) for c in campos.values() if not c.startswith("=")}
-                          | {_base(c.partition(";se:")[2]) for c in campos.values() if ";se:" in c})
             pais = {}
-            nomes, it = lt.ler_tudo(tab, colunas=cols)
-            edicoes = {}
-            for bruta in it:
-                linha = dict(zip(nomes, bruta))
-                if "#so_se" in campos and not _cond(campos["#so_se"], linha, lt, pais):
-                    continue
-                ce, cv = campos["#edicao"], campos["#vigencia"]
-                ed = ce[1:] if ce.startswith("=") else _txt(_valor(lt, pais, linha, ce))
-                if not ed:
-                    continue
-                e = edicoes.setdefault(ed, {"linhas": [], "vig": None})
-                v = datetime.date.fromisoformat(cv[1:]) if cv.startswith("=") else data_valida(
-                    _valor(lt, pais, linha, cv))
-                if v and (e["vig"] is None or v < e["vig"]):
-                    e["vig"] = v
-                e["linhas"].append({k: _campo(lt, pais, linha, c) for k, c in campos.items() if not k.startswith("#")})
+            edicoes = {}  # recusas-fase3: edição comum às fontes (mesma edição: as linhas de todas, gravadas uma vez)
+            for fo in fs:
+                campos, tab = fo["campos"], fo["tabela"]
+                cols = sorted({_base(c) for c in campos.values() if not c.startswith("=")}
+                              | {_base(c.partition(";se:")[2]) for c in campos.values() if ";se:" in c})
+                nomes, it = lt.ler_tudo(tab, colunas=cols)
+                for bruta in it:
+                    linha = dict(zip(nomes, bruta))
+                    if "#so_se" in campos and not _cond(campos["#so_se"], linha, lt, pais):
+                        continue
+                    ce, cv = campos["#edicao"], campos["#vigencia"]
+                    ed = ce[1:] if ce.startswith("=") else _txt(_valor(lt, pais, linha, ce))
+                    if not ed:
+                        continue
+                    e = edicoes.setdefault(ed, {"linhas": [], "vig": None})
+                    v = datetime.date.fromisoformat(cv[1:]) if cv.startswith("=") else data_valida(
+                        _valor(lt, pais, linha, cv))
+                    if v and (e["vig"] is None or v < e["vig"]):
+                        e["vig"] = v
+                    e["linhas"].append({k: _campo(lt, pais, linha, c) for k, c in campos.items()
+                                        if not k.startswith("#")})
             res[cat] = {}
             apagou = False
             # na ordem da VIGÊNCIA (o texto põe '10' antes de '9'): a edição mais nova é gravada por último

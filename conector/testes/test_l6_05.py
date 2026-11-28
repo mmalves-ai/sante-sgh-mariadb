@@ -220,15 +220,18 @@ class Plano(unittest.TestCase):
         67 tirou a presumida do papel de quem assina): a coluna tem uma só declaração, a do de-para."""
         for t, d in POR_VALORES:
             c = self._col(t, d)
-            self.assertEqual(len(c), 1, (t, d))
-            self.assertIsNotNone(c[0]["valores"], (t, d))
-            self.assertFalse(c[0]["coluna"].startswith("="), (t, d))
+            # recusas-fase3: o papel tem também o de-para pelo id da origem (concorrente senao), nunca um literal
+            self.assertEqual(len(c), 2 if (t, d) == ("PRASSINANTE", "papel") else 1, (t, d))
+            for x in c:
+                self.assertIsNotNone(x["valores"], (t, d))
+                self.assertFalse(x["coluna"].startswith("="), (t, d))
         tipo = self._col("PRFREQUENCIA", "tipo")[0]["valores"]
         self.assertEqual({tipo[str(i)] for i in range(1, 49)}, {"vezes_ao_dia"})
         self.assertEqual(tipo[""], "a_criterio_medico")
         self.assertNotIn("49", tipo)
         papel = self._col("PRASSINANTE", "papel")[0]["valores"]
         self.assertEqual((papel["Paciente"], papel["Testemunha"]), ("paciente", "testemunha"))
+        self.assertEqual(self._col("PRASSINANTE", "papel")[1]["valores"].get("1"), "paciente")
         grupo = self._col("PRAGRUPBALANCO", "tipo")[0]["valores"]
         self.assertEqual((grupo["GANHOS"], grupo["PERDAS"], grupo["PERDAS INSENSÍVEIS"]),
                          ("ganho", "perda", "perda_insensivel"))

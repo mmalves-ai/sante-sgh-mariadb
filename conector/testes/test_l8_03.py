@@ -347,11 +347,11 @@ class Pacote(unittest.TestCase):
 
     def test_item_incluso_condicionado_ao_tipo(self):
         self.assertEqual(self._via("pacote_item_incluso.item_faturavel_id"),
-                         ["ref:TBTABTHM(TABELA,PROCTO)@item_faturavel_id;se:TIPO=1",
+                         ["ref:TBTABTHM(TABELA,PROCTO)@item_faturavel_id;se:TIPO=3",
                           "ref:TBTABDTH.(TAB,OPE)=(TABELA,PROCTO)/item_faturavel;se:TIPO=2"])
-        # conferidor r6: o mat/med (TIPO 3) tem destino próprio, nunca fica sem alvo
+        # recusas fase 3 (medido na origem): 3 é honorário e 4 é mat/med; o mat/med tem destino próprio
         self.assertEqual(self._via("pacote_item_incluso.item_referencia_matmed_id"),
-                         ["ref:TBMATMED.(TAB,COD)=(TABELA,PROCTO);se:TIPO=3"])
+                         ["ref:TBMATMED.(TAB,COD)=(TABELA,PROCTO);se:TIPO=4"])
         self.assertEqual(self._via("pacote_item_incluso.centro_custo_id"), ["ref:TBCENCUS"])
 
     def test_agrupado_e_vigencia_pela_evidencia(self):

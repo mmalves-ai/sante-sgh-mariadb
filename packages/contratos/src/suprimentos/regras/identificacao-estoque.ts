@@ -262,6 +262,24 @@ export interface CodigoBarrasConhecido {
   readonly codigo: string;
   readonly insumoId: number;
   readonly quantidadeRepresentada: number;
+  /** Código migrado que a origem também ligava a outro insumo: vale a linha sem a marca (o hospital escolhe o dono). */
+  readonly conflitoMigracao?: boolean;
+}
+
+export const AVISO_CODIGO_EM_CONFLITO = 'Código também ligado a outro insumo: confira o insumo no cadastro.';
+
+/**
+ * Escolhe a linha do código de barras: a sem conflito primeiro; havendo também a marcada em conflito (código migrado
+ * ligado a dois insumos), devolve o aviso. Só linhas em conflito: a primeira, com o aviso.
+ */
+export function escolherCodigoItem(
+  achados: CodigoBarrasConhecido | readonly CodigoBarrasConhecido[] | undefined,
+): { readonly codigo: CodigoBarrasConhecido; readonly aviso: string | null } | undefined {
+  const linhas: readonly CodigoBarrasConhecido[] = achados === undefined ? [] : Array.isArray(achados) ? achados : [achados as CodigoBarrasConhecido];
+  if (linhas.length === 0) return undefined;
+  const limpa = linhas.find((x) => !x.conflitoMigracao);
+  const conflito = linhas.some((x) => x.conflitoMigracao) || (limpa === undefined && linhas.length > 1);
+  return { codigo: limpa ?? linhas[0]!, aviso: conflito ? AVISO_CODIGO_EM_CONFLITO : null };
 }
 
 export type LeituraResolvida =
@@ -273,6 +291,8 @@ export type LeituraResolvida =
       readonly validade: string | null;
       readonly identificador: string | null;
       readonly origem: 'etiqueta' | 'codigo-item';
+      /** Aviso que não impede a leitura (ex.: código também ligado a outro insumo). */
+      readonly aviso?: string;
     }
   | { readonly ok: false; readonly recusa: RecusaSuprimentos };
 
@@ -285,7 +305,8 @@ export function resolverLeitura(
   lido: CodigoLido,
   cadastro: {
     readonly etiqueta: (identificador: string) => EtiquetaConhecida | undefined;
-    readonly codigoItem: (codigo: string) => CodigoBarrasConhecido | undefined;
+    /** Uma linha ou todas as linhas do código (o código migrado em conflito pode ter duas). */
+    readonly codigoItem: (codigo: string) => CodigoBarrasConhecido | readonly CodigoBarrasConhecido[] | undefined;
   },
 ): LeituraResolvida {
   const candidato = [lido.serie, lido.produto].find((x): x is string => !!x && identificadorValido(x));
@@ -326,12 +347,12 @@ export function resolverLeitura(
   if (!lido.produto)
     return { ok: false, recusa: recusa('codigo-vazio', 'Leia ou digite o código.', ['codigo']) };
   const g = gtin14(lido.produto);
-  const c =
-    (g ? cadastro.codigoItem(g) : undefined) ??
-    cadastro.codigoItem(lido.produto) ??
-    (g ? cadastro.codigoItem(g.replace(/^0+(?=.)/, '')) : undefined);
-  if (!c)
+  const buscar = (codigo: string) => escolherCodigoItem(cadastro.codigoItem(codigo));
+  const achado =
+    (g ? buscar(g) : undefined) ?? buscar(lido.produto) ?? (g ? buscar(g.replace(/^0+(?=.)/, '')) : undefined);
+  if (!achado)
     return { ok: false, recusa: recusa('codigo-desconhecido', 'Código sem item cadastrado.', ['codigo']) };
+  const c = achado.codigo;
   return {
     ok: true,
     insumoId: c.insumoId,
@@ -340,6 +361,7 @@ export function resolverLeitura(
     validade: lido.validade,
     identificador: null,
     origem: 'codigo-item',
+    ...(achado.aviso ? { aviso: achado.aviso } : {}),
   };
 }
 

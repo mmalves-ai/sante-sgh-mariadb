@@ -53,11 +53,13 @@ PRFORMULA	=~peso	formula_calculo_dose.base_calculo				base de cálculo não exis
 PRFORMULA	=~0	formula_calculo_dose.ativo				fórmula migrada sem validação da expressão nem da base de cálculo: entra inativa (presumido falso, pendência valor_presumido) e só é ativada depois da revisão
 PRAGRUPBALANCO	ID	grupo_balanco_hidrico.codigo	texto			a origem só tem o id: vira o código de negócio
 PRAGRUPBALANCO	NOME	grupo_balanco_hidrico.descricao	texto_nome			descrição do grupo; vazia recusa a linha
-PRAGRUPBALANCO	NOME	grupo_balanco_hidrico.tipo	texto_nome	valores		lado do balanço pelo nome do grupo (valores.d/L6-05.tsv: ganho, perda, perda insensível); nome sem par recusa a linha (valor_fora_do_dominio + NOT NULL) em vez de presumir um lado e inverter o total; o cliente acrescenta o par no painel
+PRAGRUPBALANCO	NOME	grupo_balanco_hidrico.tipo	texto_nome	valores		lado do balanço pelo nome do grupo (valores.d/L6-05.tsv: ganho, perda, perda insensível); sem par: nulo com valor_fora_do_dominio, o hospital classifica no painel (recusas-fase3; nunca presume o lado)
+PRAGRUPBALANCO	=migracao	grupo_balanco_hidrico.origem				recusas-fase3: grupo trazido pelo conector (tipo nulo só no migrado)
 PRAGRUPBALANCO	ID	grupo_balanco_hidrico.ordem	inteiro			ordem de exibição pela chave da origem (estável no diferencial)
 PRASSINANTE	ID	tipo_assinante.codigo	texto			a origem só tem o id: vira o código de negócio
 PRASSINANTE	NOME	tipo_assinante.descricao	texto_nome			descrição; vazia recusa a linha (NOT NULL)
 PRASSINANTE	NOME	tipo_assinante.papel	texto_nome	valores		papel de quem assina pelo nome (valores.d/L6-05.tsv); nome sem par recusa a linha (valor_fora_do_dominio + NOT NULL) em vez de presumir o papel; o cliente acrescenta o par no painel
+PRASSINANTE	ID	tipo_assinante.papel	texto	valores	senao	recusas-fase3 F05: tipo cujo nome não casa o de-para: papel pelo id do catálogo da origem (valores.d); tipo novo continua exigindo papel
 PRASSINANTE	ATIVO	tipo_assinante.ativo	booleano_sn			S/N; vazio fica com o padrão (ativo)
 PRBHTIPOFECHAMENTO	ID	tipo_fechamento_balanco.codigo	texto			a origem só tem o id: vira o código de negócio
 PRBHTIPOFECHAMENTO	NOME	tipo_fechamento_balanco.descricao	texto_nome			descrição; vazia recusa a linha
@@ -88,6 +90,7 @@ PRDADOSENVIOOPERADORA	=Informações enviadas à operadora	grupo_informacao_clin
 GECADANTIMI	=migracao	ficha_antimicrobiano.origem				L6-05 r4: ficha migrada: campos clínicos que a origem não tem ficam nulos, avaliação pendente
 GECADANTIMI	REG	ficha_antimicrobiano.atendimento_id			ref:RECADATE	L6-05 r4: atendimento pelo registro; inexistente: pai_inexistente e recusa (NOT NULL)
 GECADANTIMI	REG	ficha_antimicrobiano.paciente_id			ref:RECADATE>PRONT>RICADPAC.PRONT	L6-05 r4: paciente pelo prontuário do atendimento (como CCCADCIR)
+GECADANTIMI	REG	ficha_antimicrobiano.paciente_id			ref:RICADINT>PRONT>RICADPAC.PRONT	L6-05 r5 (recusas-fase3 F05): ficha de internação (REG fora dos atendimentos, presente nas internações: 45): paciente pelo prontuário da internação
 GECADANTIMI	@estabelecimento	ficha_antimicrobiano.estabelecimento_id				L6-05 r4: estabelecimento da carga
 GECADANTIMI	ID_TBCBOPRO	ficha_antimicrobiano.prescritor_profissional_id			ref:TBCBOPRO>ID_TBPROFIS>TBPROFIS	L6-05 r4: prescritor pelo conselho e CBO; profissional nunca carregado: NULL com pai_inexistente (ficha migrada aceita)
 GECADANTIMI	CONV	ficha_antimicrobiano.fonte_pagadora_id			ref:TBCONVEN	L6-05 r4: convênio da ficha (pode diferir do atendimento: fica o da ficha)

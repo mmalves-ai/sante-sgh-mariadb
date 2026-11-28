@@ -134,7 +134,9 @@ GEUSERS	PERMITIR_DESBLOQUEIO_FECHAMENTO	local_estoque_usuario.pode_desbloquear_f
 PRPARVARUNIRESP	ID		chave_origem			L7-06 (cobertura): chave da origem; identidade pelo conector_origem (variavel_calculo_dose da L6-10 a resolve)
 PRPARVARUNIRESP	#codigo_derivado:ID:30:var_	unidade_resposta.codigo	inteiro		unidade_resposta	L7-06 (cobertura): destino decidido: unidade_resposta (unidade de resposta da variável de cálculo de dose, não de estoque; F4-decisoes-destino.md); código com prefixo de domínio, sem colidir com PRUNIDRESPOSTA
 PRPARVARUNIRESP	NOME	unidade_resposta.descricao	texto_nome		unidade_resposta	L7-06 (cobertura): descrição; vazia recusa a linha
+PRPARVARUNIRESP	=~não informada na origem	unidade_resposta.descricao			unidade_resposta	recusas fase 3: sem nome (1, usada por 1 variável de dose): presumido com valor_presumido
 PRPARVARUNIRESP	NOME	unidade_resposta.sigla	texto_resumo:20		unidade_resposta	L7-06 (cobertura): a origem só tem o nome: a sigla é o nome resumido a 20 (texto_resumido)
+PRPARVARUNIRESP	=~?	unidade_resposta.sigla			unidade_resposta	recusas fase 3: sem nome: sigla presumida
 TBFORNEC	COD		inteiro			L7-06 (cobertura): chave da origem; identidade pelo conector_origem (o fornecedor não tem código próprio no destino)
 TBFORNEC	NOME	empresa_fornecedora.razao_social	texto_nome			L7-06 (cobertura): razão social; vazia recusa a linha (NOT NULL)
 TBFORNEC	EMAIL	empresa_fornecedora.email	texto_resumo:254			L7-06 (cobertura): e-mail; maior que a coluna fica resumido (texto_resumido)
@@ -235,6 +237,7 @@ GEBARRAS	ITEM	insumo_codigo_barras.insumo_id	chave_origem		ref:GEITENS	L7-06 (co
 GEBARRAS	ITEM	insumo_codigo_barras.unidade_medida_id	chave_origem		ref:GEITENS>UNI_ARM>TBUNICON	L7-06 (cobertura): a origem não diz a embalagem do código: a unidade é a de estoque do insumo (referência encadeada), com quantidade 1; F4-decisoes-destino.md
 GEBARRAS	#seq:ITEM	insumo_codigo_barras.sequencia				L7-06 (cobertura): sequência do código dentro do insumo, na ordem da chave
 GEBARRAS	BARRA	insumo_codigo_barras.codigo_barras	texto			L7-06 (cobertura; recusas fase 2, R6): código de barras; repetido entre insumos recusa com 1062 (UNIQUE): dado inválido da origem, 7 códigos em dois insumos; a pendência fica para o hospital escolher o insumo dono do código (o código continua no insumo já gravado)
+GEBARRAS	#seq:BARRA	insumo_codigo_barras.conflito_migracao	inteiro	valores		L7-06 (recusas fase 3): o 2º insumo do mesmo código entra marcado em conflito (7 medidos); a leitura prefere o não marcado
 GEBARRAS	FORN	insumo_codigo_barras.empresa_fornecedora_id	chave_origem		ref:TBFORNEC	L7-06 (cobertura): fornecedor do código
 GEBARRAS	LAB	insumo_codigo_barras.fabricante_id	chave_origem		ref:TBLABORA	L7-06 (cobertura): fabricante do código
 GEUSERS	=1	local_estoque_usuario.padrao			se:LOC_ARM>GELOCARM>COD	L7-06 (cobertura; recusas fase 2): LOC_ARM existente é o local padrão do usuário: o indicador é certo, não presumido

@@ -133,7 +133,8 @@ class FatiaL611(unittest.TestCase):
                       "entidade_id": "PRFILTROCLASSIF",
                       "classificacao_filtro_painel_id": "PRFILTROCLASSIF",  # r6: vínculo filtro x classificação
                       "classificacao_despesa_id": "TBCLASSI",
-                      "principio_ativo_cliente_id": "TBPRINC"}  # r6: princípio do hospital (L7-07)  # r5: trilha do filtro do painel  # PRPAREVOLIMG (conferidor r4)
+                      "principio_ativo_cliente_id": "TBPRINC",
+                      "modelo_campo_id": "PRPERGUNTA"}  # recusas-fase3: opção de pergunta fora de modelo  # r6: princípio do hospital (L7-07)  # r5: trilha do filtro do painel  # PRPAREVOLIMG (conferidor r4)
         for (t, d), r in novas.items():
             esperado = {"PRITENSKITMED": "PRKITMED", "PRKITSOLITENS": "PRKITSOL"}.get(t) \
                 if d == "kit_prescricao_id" else por_coluna[d]
@@ -267,7 +268,15 @@ class FatiaL611(unittest.TestCase):
         self.assertEqual(prof[1], ("ID_HTATENDIMENTO", "ref:HTATENDIMENTO>ID_TBCBOPRO_ASSISTENTE>TBCBOPRO>ID_TBPROFIS>TBPROFIS"))
         for d in ("referencia_em", "lancado_em"):
             vs = ordem["documento_prontuario." + d]
-            self.assertEqual([c for c, _ in vs], ["ID", "ID_HTATENDIMENTO"], d)
+            self.assertEqual([c for c, _ in vs], ["ID", "ID_HTATENDIMENTO", "ID_TABELA"], d)
+        # recusas-fase3: sem evento e sem assistente, o tipo 36 (ID_TABELA = registro clínico do mesmo paciente) dá
+        # autor, datas e atendimento do registro assinado; os tipos 37/57 não (o ID_TABELA não é registro clínico)
+        for d in ("profissional_id", "referencia_em", "lancado_em", "atendimento_id"):
+            ult = ordem["documento_prontuario." + d][-1] if d != "profissional_id" else prof[2]
+            self.assertEqual(ult[0], "ID_TABELA", d)
+            self.assertTrue(ult[1].startswith("ref:PRCABEVOL>"), d)
+            self.assertIn(";se:ID_PRTPASSINATURA=36", ult[1], d)
+            self.assertIsNotNone(mapa.condicao(ult[1].split(";se:")[1]), d)
         for _, v in sum(ordem.values(), []):
             for x in v.split(";"):
                 if x.startswith("ref:"):

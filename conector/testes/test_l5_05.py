@@ -205,8 +205,9 @@ class SolicitanteExterno(unittest.TestCase):
                          ["conselho_classe_id", "conselho_unidade_federativa_id", "numero_conselho"])
 
     def test_conselho_presumido_nao_adota(self):
-        # ADR 0007 (18 e 20): o CRM presumido nunca é chave de identidade: com a chave já gravada, recusa para revisão
-        # (adocao_por_valor_presumido), nunca funde o solicitante sem conselho com o CRM verdadeiro
+        # ADR 0007 (18 e 20): o CRM presumido nunca é chave de identidade: com a chave já gravada, recusas-fase3 o
+        # presumido é RETIRADO (conselho nulo, só no migrado) e a linha própria é gravada, com a pendência média
+        # valor_presumido_retirado; nunca funde o solicitante sem conselho com o CRM verdadeiro
         c = object.__new__(carga_mapa.CargaMapa)
         achou = []
         c._todas = lambda sql, args=(): achou
@@ -214,9 +215,16 @@ class SolicitanteExterno(unittest.TestCase):
         vals = {"solicitante_externo": [("", v)]}
         c._presumidas = {("solicitante_externo", "conselho_classe_id")}
         self.assertTrue(self.p["opcoes"]["solicitante_externo"]["identidade"])
-        self.assertIsNone(c._adocao_presumida(self.p, vals))  # sem colisão: linha própria
+        self.assertIsNone(c._adocao_presumida(self.p, vals))  # sem colisão: linha própria com o presumido
+        self.assertEqual(v["conselho_classe_id"], 1)
         achou.append((7,))
-        self.assertEqual(c._adocao_presumida(self.p, vals), ("adocao_por_valor_presumido", "alta"))
+        pend = [("valor_presumido", "baixa")]
+        campos = {"solicitante_externo": [(["conselho_classe_id", "numero_conselho"], [1, "1001"])]}
+        self.assertIsNone(c._adocao_presumida(self.p, vals, campos, pend))
+        self.assertIsNone(v["conselho_classe_id"])
+        self.assertEqual(campos["solicitante_externo"][0][1], [None, "1001"])
+        self.assertEqual(pend, [("valor_presumido_retirado", "media")])
+        v["conselho_classe_id"] = 1
         c._presumidas = set()  # conselho da origem: a adoção normal (mesma pessoa) segue
         self.assertIsNone(c._adocao_presumida(self.p, vals))
         c._presumidas = {("solicitante_externo", "conselho_classe_id")}  # sem `identidade` (configuração): adota
@@ -259,8 +267,7 @@ class Sintetica(unittest.TestCase):
         self.assertEqual(sorted(esp), sorted(CARREGADAS))
         for t, e in esp.items():
             recusas = sum(n for r, n in e["pendencias"].items()
-                          if r.startswith("restricao_destino_") or r in ("codigo_colisao_caixa",
-                                                                          "adocao_por_valor_presumido"))
+                          if r.startswith("restricao_destino_") or r in ("codigo_colisao_caixa",))
             self.assertEqual(cont[t], e["gravados"] + recusas, t)
         for t in AGUARDAM + list(DESCARTE):
             self.assertNotIn("CREATE TABLE %s " % t, l5_05.DDL)

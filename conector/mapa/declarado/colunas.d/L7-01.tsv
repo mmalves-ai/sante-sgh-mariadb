@@ -4,6 +4,7 @@ SHCONDUTA	DESCRICAO	conduta_reacao_transfusional.descricao	texto			L7-01: descri
 SHESTFINAL	COD_ESTFINAL	destino_final_bolsa.codigo	inteiro			L7-01: destino final da bolsa: código de negócio (número como texto)
 SHESTFINAL	DESCRICAO	destino_final_bolsa.descricao	texto			L7-01: descrição do destino final; sem descrição a linha é recusada
 SHESTFINAL	DESCRICAO	destino_final_bolsa.situacao_bolsa	texto	valores		L7-01: situação da bolsa pelo NOME do destino (de-para de valores por grafias comuns em valores.d/L7-01.tsv, como L6-05); nome sem par: valor_fora_do_dominio e a linha é recusada (NOT NULL), visível ao cliente, que acrescenta o par no painel; nada presumido que mexa no estoque
+SHESTFINAL	=~descartada	destino_final_bolsa.situacao_bolsa			senao	recusas fase 3: descrição sem par no de-para (1 na origem): situação presumida 'descartada' (valor_presumido, visível), como o SHMOV (P4); nenhuma bolsa real usa o destino; o cliente corrige no cadastro
 SHEXAME	COD_EXAME	tipo_teste_imuno_hematologico.codigo	inteiro			L7-01: teste imuno-hematológico: código de negócio (número como texto)
 SHEXAME	DESCRICAO	tipo_teste_imuno_hematologico.descricao	texto			L7-01: descrição do teste; sem descrição a linha é recusada
 SHEXAME	UNIDADE	tipo_teste_imuno_hematologico.unidade	texto			L7-01: unidade do resultado
@@ -50,13 +51,16 @@ SICOLETE	COD	dispositivo_coleta.codigo	inteiro			L7-01: dispositivo de coleta: c
 SICOLETE	NOME	dispositivo_coleta.descricao	texto_nome			L7-01: nome do dispositivo; sem nome a linha é recusada
 SICOLETE	SITUACAO	dispositivo_coleta.ativo	booleano_ai			L7-01: situação A (ativo)/I (inativo); vazio: padrão do destino (TRUE); outro valor: valor_fora_do_dominio
 PRHEMOTLAN	ID_HEMOTLAN	hemocomponente.codigo	inteiro			L7-01: tipo de hemocomponente: a chave do hospital vira o código de negócio
-PRHEMOTLAN	CODALF	hemocomponente.sigla	texto			L7-01: sigla da etiqueta e da entrada da bolsa (CH, PFC...); nula recusa a linha; repetida recusa pela chave única (1062)
+PRHEMOTLAN	CODALF	hemocomponente.sigla	texto		so_se:CODALF!descartada_lixo	L7-01: sigla da etiqueta e da entrada da bolsa (CH, PFC...); nula recusa a linha; repetida recusa pela chave única (1062); recusas fase 3: cadastro só com a chave (sem sigla) é lixo provado: nenhuma tabela aponta para ele pela chave e a bolsa liga pela sigla
 PRHEMOTLAN	CODALF	hemocomponente.descricao	texto			L7-01: a origem só tem a sigla: a descrição é a sigla (o cliente detalha no painel)
 PRHEMOTLAN	=~1	hemocomponente.validade_dias				L7-01: validade sem fonte: PRESUMIDA em 1 dia (a mais restritiva: nunca estende o uso de uma bolsa) com valor_presumido por linha até o cliente revisar; decisão em F4-decisoes-destino.md
 PRHEMOTLAN	=~0	hemocomponente.faturavel				L7-01: sem item faturável na origem (ATO é código de procedimento sem par): PRESUMIDO não faturável (CHECK faturavel exige o item) até o vínculo no painel
 PRHEMOTLAN	ATO		inteiro			L7-01: código do ato de cobrança sem de-para para item faturável; sem destino
 SHCLIENT	@estabelecimento	servico_hemoterapia_fornecedor.estabelecimento_id				L7-01: estabelecimento único do cliente
-SHCLIENT	NOME	servico_hemoterapia_fornecedor.empresa_fornecedora_id			ref:TBFORNEC.NOME	L7-01: empresa do cadastro único de fornecedores pelo nome (chave alternativa); sem par: pai_inexistente e recusa (NOT NULL); nome repetido no cadastro: pai_ambiguo; dependência SHCLIENT -> TBFORNEC pedida no L7-01.json
+SHCLIENT	@id:empresa_fornecedora	servico_hemoterapia_fornecedor.empresa_fornecedora_id				recusas fase 3: empresa do serviço fornecedor pelo nome (secundário empresa_fornecedora): a do cadastro de fornecedores com a mesma razão social é ADOTADA; sem par, é criada com tipo presumido
+SHCLIENT	NOME	empresa_fornecedora.razao_social	texto_nome		empresa_fornecedora;antes;adotar:razao_social	recusas fase 3: razão social da empresa do serviço fornecedor (nome da origem); uma só razão social igual no cadastro: adotada; nenhuma ou repetida: criada
+SHCLIENT	=~juridica	empresa_fornecedora.tipo_pessoa			empresa_fornecedora	recusas fase 3: tipo presumido (valor_presumido) da empresa criada: serviço de hemoterapia é pessoa jurídica; o documento fica nulo, permitido só no migrado
+SHCLIENT	=migracao	empresa_fornecedora.origem			empresa_fornecedora	recusas fase 3: empresa vinda da migração
 SHCLIENT	CODCLIENTE	servico_hemoterapia_fornecedor.codigo	inteiro			L7-01: código de negócio (número como texto)
 SHCLIENT	NOME	servico_hemoterapia_fornecedor.nome	texto_nome			L7-01: nome do serviço; nulo recusa a linha
 SHINTER	#codigo_derivado:CODINTER:30:intercorrencia_	tipo_reacao_transfusional.codigo	texto			L7-01: intercorrência da DOAÇÃO no catálogo de reações com a natureza própria 'intercorrencia' (CHECK do modelo); o prefixo de domínio separa o código das reações (SHREACAO), sem colisão na chave única
@@ -64,7 +68,7 @@ SHINTER	DESCRICAO	tipo_reacao_transfusional.descricao	texto			L7-01: descrição
 SHINTER	=intercorrencia	tipo_reacao_transfusional.natureza				L7-01: natureza fixa: a tabela é a lista de intercorrências (não é presunção)
 SHDOACAO	@estabelecimento	doacao_sangue.estabelecimento_id				L7-01: estabelecimento único do cliente
 SHDOACAO	REGISTRO	doacao_sangue.numero	inteiro			L7-01: número da doação (chave do hospital, número como texto)
-SHDOACAO	CODDOADOR	doacao_sangue.doador_pessoa_fisica_id			ref:SHDOADOR	L7-01: doador pela chave do cadastro de doadores (vazio nesta origem e fora do mapa): sem pai, pai_inexistente e recusa (NOT NULL); a doação nunca entra sem doador
+SHDOACAO	CODDOADOR	doacao_sangue.doador_pessoa_fisica_id			ref:SHDOADOR;so_se:~CODDOADOR=,0!descartada_lixo	L7-01: doador pela chave do cadastro de doadores (vazio nesta origem e fora do mapa): sem pai, pai_inexistente e recusa (NOT NULL); a doação nunca entra sem doador; recusas fase 3: doação sem doador (nulo ou 0) é lixo provado (marcador do módulo sem uso; nenhuma doação real existe sem doador)
 SHDOACAO	DATA	doacao_sangue.doada_em	data			L7-01: data da doação (a HORA em texto fica fora até a regra data+hora pedida no L6-04)
 SHDOACAO	CRM_TECNICO	doacao_sangue.coletor_profissional_id			ref:SHTECNIC	L7-01: técnico da coleta pela chave do cadastro de técnicos (L5)
 SHDOACAO	RETORNO	doacao_sangue.retorno_previsto	data			L7-01: retorno previsto do doador
@@ -94,6 +98,7 @@ SHLOCAL	=~2	local_guarda_hemocomponente.temperatura_minima				L7-01: faixa sem f
 SHLOCAL	=~6	local_guarda_hemocomponente.temperatura_maxima				L7-01: ver temperatura_minima
 SHRESPOSTA	#codigo_derivado:COD_PERGUNTA:30:triagem_	grupo_resposta.codigo	texto		grupo_resposta;adotar:codigo	L7-01: as opções de resposta de cada pergunta da triagem formam um grupo de respostas do produto (um por pergunta: a primeira opção cria, as outras ADOTAM o grupo, adotado_existente)
 SHRESPOSTA	COD_PERGUNTA	grupo_resposta.descricao	texto		ref:SHPERGUN>DESCRICAO;grupo_resposta	L7-01: descrição do grupo = texto da pergunta (referência encadeada à origem); pergunta inexistente: pai_inexistente e recusa
+SHRESPOSTA	#codigo_derivado:COD_PERGUNTA:150:Respostas da pergunta 	grupo_resposta.descricao			grupo_resposta;presumida	recusas fase 3: rede: se a descrição da pergunta não vier, descrição derivada (valor_presumido)
 SHRESPOSTA	@id	resposta_padrao.grupo_resposta_id			resposta_padrao	L7-01: opção no grupo da pergunta
 SHRESPOSTA	#seq:COD_PERGUNTA	resposta_padrao.sequencia			resposta_padrao	L7-01: ordem da opção dentro da pergunta, pela chave
 SHRESPOSTA	COD_RESPOSTA	resposta_padrao.codigo	inteiro		resposta_padrao	L7-01: código da opção (chave do hospital)
@@ -151,7 +156,7 @@ SHPARAM	=senha	credencial_integracao.tipo			credencial_integracao;opcional;desti
 SHPARAM	@estabelecimento	credencial_integracao.estabelecimento_id			credencial_integracao;opcional;destino_se:SENHA_MASTER	L7-01: r5 achado: senha mestra da hemoterapia (ADR 0007, 17: segredo ao cofre cifrado do cliente, nunca em coluna comum nem no valor do parâmetro). Destino OPCIONAL e separado: só o #cofre conta como valor, então sem chave mestra (conferência, homologação) a credencial não grava e fica só segredo_aguarda_cofre, sem recusar os parâmetros; código = id do primeiro valor de parâmetro gravado da linha (@id, único)
 SHPARAM	IMPRELATORIO		blob			L7-01: r5 achado: modelo de relatório (binário do gerador de relatórios antigo); entra quando o motor aceitar #arquivo no item desdobrado (pedido em saida/L7-01.json: chave sadt.hemoterapia.modeloRelatorio, valor = id do arquivo); lido e no hash da linha, nunca perdido sem pendência
 SHREQUISICAO	=servico_hemoterapia_fornecedor	trilha_auditoria.entidade			trilha_auditoria;principal	L7-01: r5 ADR 0006: pedido ao serviço fornecedor (sem paciente) como registro histórico na trilha do fornecedor, com o retrato completo
-SHREQUISICAO	COD_FORNEC	trilha_auditoria.entidade_id			ref:SHCLIENT;trilha_auditoria	L7-01: r5 ADR 0006: pedido ao serviço fornecedor (sem paciente) como registro histórico na trilha do fornecedor, com o retrato completo; fornecedor pela chave
+SHREQUISICAO	COD_FORNEC	trilha_auditoria.entidade_id			ref:SHCLIENT;trilha_auditoria;so_se:~COD_FORNEC=,0!descartada_lixo	L7-01: r5 ADR 0006: pedido ao serviço fornecedor (sem paciente) como registro histórico na trilha do fornecedor, com o retrato completo; fornecedor pela chave; recusas fase 3: pedido ao fornecedor sem fornecedor (nulo ou 0) é lixo provado (marcador do módulo sem uso)
 SHREQUISICAO	@estabelecimento	trilha_auditoria.estabelecimento_id			trilha_auditoria	L7-01: r5 ADR 0006: pedido ao serviço fornecedor (sem paciente) como registro histórico na trilha do fornecedor, com o retrato completo
 SHREQUISICAO	=operacao	trilha_auditoria.acao			trilha_auditoria	L7-01: r5 ADR 0006: pedido ao serviço fornecedor (sem paciente) como registro histórico na trilha do fornecedor, com o retrato completo
 SHREQUISICAO	DATA_HORA	trilha_auditoria.ocorrido_em	data_hora		trilha_auditoria	L7-01: r5 ADR 0006: pedido ao serviço fornecedor (sem paciente) como registro histórico na trilha do fornecedor, com o retrato completo; data do pedido; sem data vale a concorrente abaixo

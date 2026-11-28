@@ -48,6 +48,7 @@ GECADSAI	MES		inteiro			L7-08: não carregada por ora: ver ANO (pedido 10)
 GECADSAI	DOC		inteiro			L7-08: não carregada por ora: ver ANO (pedido 10)
 GECADSAI	EMIT		codigo_char			L7-08: não carregada: marca de impressão do documento (estado de tela)
 GECADSAI	CONTA	documento_estoque.atendimento_id	chave_origem		ref:RECADATE	L7-08 (rodada 3, revisão): 2ª fonte do atendimento: saída a paciente em atendimento (destino 3: CONTA guarda o registro do atendimento, igual a PAC em 65.394 de 65.396; casa com o atendimento em 65.376). Medido: nenhum PAC do destino 1 casa com atendimento, nenhum do destino 3 com internação, CONTA 0 nos destinos 2 e 5. No destino 1 CONTA é o número da conta, não carregado (o lançamento na conta é do faturamento): a fonte que não casa deixa pai_inexistente até o pedido 15
+GECADSAI	ID	documento_estoque.atendimento_id	chave_origem		ref:GECADSAI>PAC>RECADATE	L7-08 (recusas fase 3): 3ª fonte do atendimento: PAC como registro do atendimento (2 medidos), pela autorreferência da chave (a coluna PAC já tem a 1ª fonte); sem nenhuma fonte a saída migrada entra sem atendimento, com a pendência da referência visível
 GECADSAI	CONS		inteiro			L7-08: não carregada: local de consumo; setor_funcional não é carregado (decisão do pedido 5)
 GECADSAI	CONV		inteiro			L7-08: não carregada: convênio do paciente na saída; pertence à conta (faturamento)
 GECADSAI	EMP		inteiro			L7-08: não carregada: empresa; o banco é de um cliente com um estabelecimento
@@ -115,7 +116,7 @@ GELANDEV	ITEM	documento_estoque_item.insumo_id	chave_origem		ref:GEITENS	L7-08: 
 GELANDEV	ITEM	documento_estoque_item.unidade_medida_id	texto		ref:GEITENS>UNI_ARM>TBUNICON	L7-08: unidade de estoque do insumo (encadeada); sem unidade: NOT NULL recusa
 GELANDEV	QTDE	documento_estoque_item.quantidade	decimal			L7-08: quantidade devolvida; zero ou negativa: CHECK recusa
 GELANDEV	VALIDADE	documento_estoque_item.data_validade	data			L7-08: validade do lote devolvido
-GELANDEV	VLRMED	documento_estoque_item.valor_total	decimal			L7-08: valor da linha ao custo médio (escala 2)
+GELANDEV	VLRMED	documento_estoque_item.valor_total	decimal_nao_negativo			L7-08 (recusas fase 3): valor da linha ao custo médio; negativo: padrão 0 com valor_fora_do_dominio
 GELANDEV	LOTE		texto			L7-08: não carregada: o lote da devolução vem de GERASVALDEVLOTE (lote por movimento)
 GELANDEV	ID_GELANSAI		chave_origem			L7-08: não carregada por ora: a saída devolvida liga ao movimento de estoque, que aguarda GELANSAI (pedidos 2 e 4)
 GELANDEV	OLD_MES		inteiro			L7-08: não carregada: ver OLD_ANO
@@ -154,7 +155,7 @@ PREXTRATOITEM_TBSITFARM	FUSO_HORARIO_HISTORICO		inteiro			L7-08: não carregada:
 GERASVALSAIDLOTE	ID_GELANSAI	movimento_lote.movimento_estoque_id	chave_origem			L7-08: movimento da saída (GELANSAI, principal movimento_estoque); enquanto GELANSAI não carregar: NOT NULL recusa (tabela bloqueada pelo pai)
 GERASVALSAIDLOTE	#seq:ID_GELANSAI	movimento_lote.sequencia				L7-08: ordem do lote no movimento
 GERASVALSAIDLOTE	ID_GEVALMEM	movimento_lote.lote_insumo_id	chave_origem			L7-08: lote; sem lote: NOT NULL recusa
-GERASVALSAIDLOTE	QTDE	movimento_lote.quantidade	decimal			L7-08: quantidade no lote, ÚNICA fonte da coluna (GEQTDELOTEVALLOTEDOCSAIDA descartada); zero ou negativa: CHECK recusa
+GERASVALSAIDLOTE	QTDE	movimento_lote.quantidade	decimal		so_se:~QTDE=0!lote_quantidade_zero	L7-08: quantidade no lote, ÚNICA fonte da coluna (GEQTDELOTEVALLOTEDOCSAIDA descartada); zero ou negativa: CHECK recusa; recusas fase 3: lote com quantidade zero na saída não movimenta nada: fica fora com pendência baixa (a saída do item segue gravada)
 GERASVALSAIDLOTE	LOTE		texto			L7-08: não carregada: número do lote repetido do cadastro (o lote vem por ID_GEVALMEM)
 GERASVALSAIDLOTE	DATA		data			L7-08: não carregada: validade repetida do cadastro do lote
 GERASVALSAIDLOTE	ID_GERASVALFINAL		chave_origem			L7-08: não carregada: saldo vigente do lote (não é dado do movimento)
@@ -181,6 +182,7 @@ PRINTEGRACAOESTOQUE	ID_TBUNICON		texto			L7-08: não carregada: unidade da dose 
 GELANSAI	@estabelecimento	movimento_estoque.estabelecimento_id				L7-08: único estabelecimento do cliente
 GELANSAI	DOC	movimento_estoque.documento_estoque_id	chave_origem		ref:GECADSAI.(ANO,MES,DOC)=(ANO,MES,DOC)	L7-08: documento de saída (GECADSAI) pela chave alternativa composta ANO, MES, DOC; repetida: pai_ambiguo
 GELANSAI	ANO	movimento_estoque.local_estoque_id	chave_origem		ref:GECADSAI.(ANO,MES,DOC)=(ANO,MES,DOC)>ARM>GELOCARM	L7-08: local que baixou = armazém do documento (encadeada); sem armazém: NOT NULL recusa
+GELANSAI	=~migracao	movimento_estoque.local_estoque_id			cod:local_estoque.codigo	L7-08 (recusas fase 3): saída sem documento na origem (4): local de migração, valor_presumido
 GELANSAI	DATA_HORA_INCLUSAO	movimento_estoque.ocorrido_em	data_hora			L7-08: momento da saída (1ª fonte)
 GELANSAI	MES	movimento_estoque.ocorrido_em	data_hora		ref:GECADSAI.(ANO,MES,DOC)=(ANO,MES,DOC)>DATA_HORA_INCLUSAO	L7-08: sem momento no item: o do documento (2ª fonte, coluna concorrente)
 GELANSAI	SEQ	movimento_estoque.ocorrido_em	data		ref:GECADSAI.(ANO,MES,DOC)=(ANO,MES,DOC)>DATA	L7-08: sem momento no item nem no documento: a data do documento à meia-noite (3ª fonte, tipar)
@@ -192,18 +194,19 @@ GELANSAI	ITEM	movimento_estoque.unidade_medida_id	texto		ref:GEITENS>UNI_ARM>TBU
 GELANSAI	QTDE	movimento_estoque.quantidade	decimal			L7-08: quantidade baixada; zero ou negativa: CHECK recusa
 GELANSAI	QTDE	movimento_estoque.quantidade_estoque	decimal			L7-08: a quantidade já está na unidade de estoque
 GELANSAI	VLR_UNI	movimento_estoque.custo_unitario	decimal			L7-08: custo unitário da saída
-GELANSAI	VLRMED	movimento_estoque.valor_total	decimal			L7-08: valor da saída ao custo médio
+GELANSAI	VLRMED	movimento_estoque.valor_total	decimal_nao_negativo			L7-08 (recusas fase 3): valor ao custo médio; negativo: padrão 0 com valor_fora_do_dominio (o razão não fica negativo)
 GELANSAI	DOC	movimento_estoque.usuario_id	chave_origem		ref:GECADSAI.(ANO,MES,DOC)=(ANO,MES,DOC)>USUARIO>TBUSERS	L7-08: quem lançou = usuário do documento; sem usuário: NOT NULL recusa
+GELANSAI	=~migracao	movimento_estoque.usuario_id			cod:usuario.login	L7-08 (recusas fase 3): sem documento: conta de migração, valor_presumido
 GELANSAI	DOC	movimento_estoque.centro_custo_id	chave_origem		ref:GECADSAI.(ANO,MES,DOC)=(ANO,MES,DOC)>CDC>TBCENCUS	L7-08: centro de custo do documento (pelo código)
 GELANSAI	DOC	movimento_estoque.paciente_id	chave_origem		ref:GECADSAI.(ANO,MES,DOC)=(ANO,MES,DOC)>ID_RICADPAC>RICADPAC	L7-08: paciente do documento
 GELANSAI	ID_TBCBOPRO_MAT_MED_CONTROLADO	movimento_estoque.solicitante_profissional_id	chave_origem		ref:TBCBOPRO>ID_TBPROFIS>TBPROFIS	L7-08: prescritor do medicamento controlado (0 = sem prescritor, sem pendência)
-GELANSAI	DOC	documento_estoque_item.documento_estoque_id	chave_origem		ref:GECADSAI.(ANO,MES,DOC)=(ANO,MES,DOC);documento_estoque_item	L7-08: item do documento de saída (como GELANDEV na devolução)
+GELANSAI	DOC	documento_estoque_item.documento_estoque_id	chave_origem		ref:GECADSAI.(ANO,MES,DOC)=(ANO,MES,DOC);documento_estoque_item;exige:documento_estoque_id	L7-08: item do documento de saída (como GELANDEV na devolução)
 GELANSAI	#seq_livre:ANO+MES+DOC:SEQ	documento_estoque_item.sequencia			documento_estoque_item	L7-08 (recusas fase 2, A05 e M3 do C1): linha do documento: o SEQ único no documento é preservado; só os repetidos (10.443) ganham o próximo livre, com pendência que guarda o SEQ original
 GELANSAI	ITEM	documento_estoque_item.insumo_id	chave_origem		ref:GEITENS;documento_estoque_item	L7-08: insumo pelo código
 GELANSAI	ITEM	documento_estoque_item.unidade_medida_id	texto		ref:GEITENS>UNI_ARM>TBUNICON;documento_estoque_item	L7-08: unidade de estoque do insumo
 GELANSAI	QTDE	documento_estoque_item.quantidade	decimal		documento_estoque_item	L7-08: quantidade do item
 GELANSAI	VLR_UNI	documento_estoque_item.custo_unitario	decimal		documento_estoque_item	L7-08: custo unitário
-GELANSAI	VLRMED	documento_estoque_item.valor_total	decimal		documento_estoque_item	L7-08: valor da linha ao custo médio
+GELANSAI	VLRMED	documento_estoque_item.valor_total	decimal_nao_negativo		documento_estoque_item	L7-08 (recusas fase 3): valor ao custo médio; negativo: padrão 0 com valor_fora_do_dominio
 GELANSAI	@id	documento_estoque_item.movimento_estoque_id			documento_estoque_item	L7-08: o item aponta o movimento que o baixou
 GELANSAI	CONSOL		codigo_char			L7-08: não carregada: consolidação (é a do documento GECADSAI)
 GELANSAI	HM		inteiro			L7-08: não carregada: horário da prescrição atendida: o horário vem por GEDISPHOR/PRINTEGRACAOESTOQUE
@@ -287,7 +290,7 @@ GELANDEV	ITEM	movimento_estoque.insumo_id	chave_origem		ref:GEITENS	L7-08: insum
 GELANDEV	ITEM	movimento_estoque.unidade_medida_id	texto		ref:GEITENS>UNI_ARM>TBUNICON	L7-08: unidade de estoque do insumo
 GELANDEV	QTDE	movimento_estoque.quantidade	decimal			L7-08: quantidade devolvida
 GELANDEV	QTDE	movimento_estoque.quantidade_estoque	decimal			L7-08: já na unidade de estoque
-GELANDEV	VLRMED	movimento_estoque.valor_total	decimal			L7-08: valor ao custo médio
+GELANDEV	VLRMED	movimento_estoque.valor_total	decimal_nao_negativo			L7-08 (recusas fase 3): valor ao custo médio; negativo: padrão 0 com valor_fora_do_dominio (coerência do razão)
 GELANDEV	ID_GECADDEV	movimento_estoque.documento_estoque_id	chave_origem			L7-08: documento de devolução
 GELANDEV	@id	movimento_estoque.documento_estoque_item_id				L7-08: item do documento que o movimento lança
 GELANDEV	ID_GECADDEV	movimento_estoque.usuario_id	chave_origem		ref:GECADDEV>USUARIO>TBUSERS	L7-08: usuário do documento; sem usuário: NOT NULL recusa

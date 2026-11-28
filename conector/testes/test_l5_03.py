@@ -46,7 +46,12 @@ class Plano(unittest.TestCase):
         for t, col in [("TBUNIUSE", "usuario_unidade"), ("TBUSERCON", "usuario_fonte_pagadora"),
                        ("TBUSERS_TBPAPEL", "usuario_papel_seguranca"), ("TBLOCAL_TBUSERS", "usuario_local_atendimento"),
                        ("TBCABTRILHA", "evento_auditoria"), ("TBUSUCPL", "usuario_vinculo_profissional")]:
-            self.assertEqual(self.cols(t, col)["usuario_id"]["referencia"], "TBUSERS", t)
+            refs = [c["referencia"] for c in self.plano[t]["colunas"][col] if c["destino"] == "usuario_id"]
+            self.assertEqual(refs[0], "TBUSERS", t)
+        # recusas-fase3: na trilha, o autor de reserva é o usuário do papel logado (concorrente, na ordem declarada)
+        refs = [c["referencia"] for c in self.plano["TBCABTRILHA"]["colunas"]["evento_auditoria"]
+                if c["destino"] == "usuario_id"]
+        self.assertEqual(refs, ["TBUSERS", "TBUSERS_TBPAPEL>USUARIO>TBUSERS"])
 
     def test_adocao_sem_duplicar(self):
         self.assertEqual(self.plano["TBUSERS_TBCONVEN"]["opcoes"]["usuario_fonte_pagadora"]["adotar"],

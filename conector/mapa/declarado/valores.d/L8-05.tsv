@@ -10,6 +10,7 @@ TBSEGUIA	TIPO_GUIA	sequencial_guia.tipo_guia	2	sp_sadt	L8-05: tipo de guia do ca
 TBSEGUIA	TIPO_GUIA	sequencial_guia.tipo_guia	3	resumo_internacao	L8-05: tipo de guia do cadastro de tipos da origem (TBTISSTPGUIA); evidência: código antigo do lote TISS
 TBSEGUIA	TIPO_GUIA	sequencial_guia.tipo_guia	4	honorario	L8-05: tipo de guia do cadastro de tipos da origem (TBTISSTPGUIA); evidência: código antigo do lote TISS
 TBSEGUIA	TIPO_GUIA	sequencial_guia.tipo_guia	0	lote	L8-05 r4: tipo 0 = contador geral do lote e do recurso (evidência: código antigo do lote TISS); tipo lote do modelo (12_FAT/12)
+TBSEGUIA	TIPO_GUIA	sequencial_guia.tipo_guia	16	nao_identificado	recusas-fase3: tipo sem cadastro na origem: contador preservado para o cliente reclassificar
 FCCTAEXT	TIPO_CTA	conta_hospitalar.tipo_conta_id	A	ambulatorial	L8-05 r3: tipo de conta ambulatorial (código do catálogo-base)
 FCCTAEXT	TIPO_CTA	conta_hospitalar.tipo_conta_id	E	externa	L8-05 r3: tipo de conta externa (código do catálogo-base)
 FCCTAEXT	TIPO_CTA	conta_hospitalar.tipo_conta_id	U	urgencia	L8-05 r3: tipo de conta urgência (código do catálogo-base)

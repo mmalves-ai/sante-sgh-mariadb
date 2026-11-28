@@ -53,6 +53,7 @@ PRASSINANTE	NOME	tipo_assinante.papel	Responsável Legal	responsavel_legal	L6-05
 PRASSINANTE	NOME	tipo_assinante.papel	RESPONSAVEL LEGAL	responsavel_legal	L6-05: papel de quem assina pelo nome; nome sem par recusa a linha (revisão do cliente no painel)
 PRASSINANTE	NOME	tipo_assinante.papel	TESTEMUNHA	testemunha	L6-05: papel de quem assina pelo nome; nome sem par recusa a linha (revisão do cliente no painel)
 PRASSINANTE	NOME	tipo_assinante.papel	Testemunha	testemunha	L6-05: papel de quem assina pelo nome; nome sem par recusa a linha (revisão do cliente no painel)
+PRASSINANTE	ID	tipo_assinante.papel	1	paciente	recusas-fase3 F05: tipo de assinante cujo nome termina em PACIENTE (medido por contagem)
 PRBHTIPOFECHAMENTO	NOME	tipo_fechamento_balanco.periodo_horas	24 HORAS	24	L6-05: duração e parcialidade do fechamento pelo nome; nome sem duração recusa a linha (revisão do cliente no painel)
 PRBHTIPOFECHAMENTO	NOME	tipo_fechamento_balanco.periodo_horas	24 Horas	24	L6-05: duração e parcialidade do fechamento pelo nome; nome sem duração recusa a linha (revisão do cliente no painel)
 PRBHTIPOFECHAMENTO	NOME	tipo_fechamento_balanco.periodo_horas	24 horas	24	L6-05: duração e parcialidade do fechamento pelo nome; nome sem duração recusa a linha (revisão do cliente no painel)

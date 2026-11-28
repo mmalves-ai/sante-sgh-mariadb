@@ -161,6 +161,7 @@ class EspelhoDoCliente(unittest.TestCase):
                              {"2025-03-01": "semeada", "2025-04-01": "semeada"})
             self.assertEqual({(c, e): v["situacao"] for c in ("brasindice", "simpro") for e, v in r3[c].items()},
                              {("brasindice", "0"): "ja_semeada", ("brasindice", "101"): "ja_semeada",
+                              ("brasindice", "2025-05-01"): "ja_semeada",
                               ("simpro", "2025-03-01"): "ja_semeada", ("simpro", "2025-04-01"): "ja_semeada"})
             with root.cursor() as c:
                 c.execute("USE `%s`" % self.BANCO)
@@ -168,9 +169,10 @@ class EspelhoDoCliente(unittest.TestCase):
                           " FROM preco_referencia_matmed p JOIN item_referencia_matmed i ON i.id=p.item_referencia_matmed_id"
                           " JOIN edicao_referencia_matmed e ON e.id=p.edicao_referencia_matmed_id WHERE"
                           " i.fonte_referencia='simpro' AND e.numero_edicao='2025-03-01' ORDER BY 1")
-                self.assertEqual([tuple(x) for x in c.fetchall()], [("501", 0, 1), ("502", 1, 0), ("503", 1, 0)])
+                self.assertEqual([tuple(x) for x in c.fetchall()], [("501", 0, 1), ("502", 1, 0), ("503", 1, 0),
+                                                                  ("601", 1, 0)])  # 601: a segunda fonte
                 c.execute("SELECT COUNT(*) FROM edicao_referencia_matmed WHERE dados LIKE '%base_do_cliente%'")
-                self.assertEqual(c.fetchone()[0], 4)
+                self.assertEqual(c.fetchone()[0], 5)  # + a edição 2025-05-01 do Brasíndice (só a FCREFUND)
                 c.execute("SELECT COUNT(*) FROM item_referencia_matmed WHERE origem='migracao'")
                 self.assertEqual(c.fetchone()[0], 0)  # o _espelho_carregado reconhece os itens da semente
         finally:

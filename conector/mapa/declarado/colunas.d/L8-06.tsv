@@ -17,7 +17,7 @@ FCFAIPAC	ID_FCCTAEXT	conta_hospitalar_periodo.conta_hospitalar_id				L8-06: cont
 FCFAIPAC	TIPO_LAN	conta_hospitalar_periodo.tipo_lancamento_id			ref:TBTPLANC	L8-06: tipo de lançamento do período (parte da chave da origem; TBTPLANC, L8-04, chave ID): o período parcial vale só para esse tipo (nulo no destino = todos os tipos, que a origem nunca quis dizer); nunca visto: NULL com pai_inexistente
 FCFAIPAC	#seq:ID_FCCTAEXT	conta_hospitalar_periodo.sequencia				L8-06: 1..n por conta na ordem da chave (tipo de lançamento, SEQ): SEQ sozinho repete entre tipos e colidiria no UNIQUE (conta, sequencia)
 FCFAIPAC	#data_hora:DATAI,HORAI	conta_hospitalar_periodo.inicio_em				L8-06: início do período: data + hora HHMM (rodada 3; antes a hora se perdia)
-FCFAIPAC	#data_hora:DATAF,HORAF	conta_hospitalar_periodo.fim_em				L8-06: fim do período (data + hora HHMM); sem fim a linha é recusada (NOT NULL) e fim antes do início pelo CHECK, visíveis
+FCFAIPAC	#data_hora:DATAF,HORAF	conta_hospitalar_periodo.fim_em				L8-06: fim do período (data + hora HHMM); sem fim válido (sentinela): NULL com data_sentinela só no migrado e fim antes do início pelo CHECK, visíveis
 FCFAIPAC	DATAI	conta_hospitalar_periodo.competencia	data_primeiro_dia_mes			L8-06: competência do período = mês do início: a origem não guarda a competência do período (OLD_ANOPRO/OLD_MESPRO/OLD_CONTAS/OLD_CONTA são a chave antiga da conta, substituída por ID_FCCTAEXT; decisão em F4-decisoes-destino.md)
 FCIRREGULARID	@estabelecimento	pendencia_conta.estabelecimento_id				L8-06: o único estabelecimento do cliente (vários: estabelecimento_indefinido)
 FCIRREGULARID	ID_FCCTAEXT	pendencia_conta.conta_hospitalar_id				L8-06: conta externa
@@ -86,10 +86,12 @@ RICONTAS	=internacao	conta_hospitalar.natureza				L8-06: a tabela da origem só 
 RICONTAS	#data:ANOPRO,MESPRO	conta_hospitalar.competencia				L8-06: competência = ano e mês de processamento (1º dia do mês); inválida: NULL e NOT NULL recusa, visível
 RICONTAS	#data_hora:DATAINI,HORAINI	conta_hospitalar.inicio_em				L8-06: início do período da conta (data + hora HHMM em texto)
 RICONTAS	DATA	conta_hospitalar.inicio_em	data			L8-06: sem início do período: a data da conta (concorrente; data em DATETIME à meia-noite pelo tipar)
-RICONTAS	#data_hora:DATAFIN,HORAFIN	conta_hospitalar.fim_em				L8-06: fim do período da conta; fim antes do início: CHECK recusa, visível
+RICONTAS	#data_hora:DATAFIN,HORAFIN	conta_hospitalar.fim_em			senao	L8-06: fim do período; antes do início: NULL com pendência valor_fora_do_dominio (período aberto) depende da regra periodo_invertido do motor (pendente); até lá o CHECK recusa
 RICONTAS	@id	atendimento_conta.conta_hospitalar_id			atendimento_conta;opcional	L8-06 (pedido L6-02): a conta de internação gravada nesta linha liga-se ao atendimento da internação
 RICONTAS	REG	atendimento_conta.atendimento_id			ref:RICADINT>ID_ATCABECATEND>ATCABECATEND;atendimento_conta;opcional	L8-06 (pedido L6-02): o mesmo atendimento de conta_hospitalar.atendimento_id
 FCDIAINT	COD	conta_hospitalar_segurado.conta_hospitalar_id			ref:RICONTAS.(ANOPRO,MESPRO,COD)=(ANOPRO,MESPRO,COD)	L8-06: conta de internação pela competência e o código da conta (chave alternativa composta de RICONTAS; repetida: pai_ambiguo)
+FCDIAINT	ANOPRO	conta_hospitalar_segurado.conta_hospitalar_id			ref:FCCTAEXT.(ANOPRO,MESPRO,TIPO_CTA,COD)=(ANOPRO,MESPRO,=I,COD)	recusas fase 3: a conta do formulário do órgão é a conta do faturamento de internação (FCCTAEXT tipo I; 13.787 de 13.851), concorrente da RICONTAS
+FCDIAINT	MESPRO	conta_hospitalar_segurado.conta_hospitalar_id			ref:FCCTAEXT.(ANOPRO,MESPRO,TIPO_CTA,COD)=(ANOPRO,MESPRO,=E,COD)	recusas fase 3: conta externa (2 linhas)
 FCDIAINT	#seq:COD	conta_hospitalar_segurado.sequencia				L8-06: 1 por conta (a chave da origem é a própria conta)
 FCDIAINT	ANOPRO	conta_hospitalar_segurado.numero_carteira	texto		ref:RICONTAS.(ANOPRO,MESPRO,COD)=(ANOPRO,MESPRO,COD)>MATRIC	L8-06: carteira/matrícula do segurado na conta (RICONTAS.MATRIC, encadeada terminada em coluna); sem matrícula: NOT NULL recusa, visível
 FCDIAINT	VAL_CAR	conta_hospitalar_segurado.validade_carteira	data			L8-06: validade da carteira
@@ -100,6 +102,7 @@ FCDIAINT	UND_ADM	conta_hospitalar_segurado.unidade_administrativa	texto			L8-06:
 FCDIAINT	AFINIDADE	conta_hospitalar_segurado.parentesco_titular	texto			L8-06: parentesco com o titular
 FCDIAINT	N_ORDEM	conta_hospitalar_segurado.numero_ordem	texto			L8-06: ordem do dependente no cadastro do órgão
 FCDIAINT	MESPRO	conta_hospitalar.id	chave_origem		ref:RICONTAS.(ANOPRO,MESPRO,COD)=(ANOPRO,MESPRO,COD);conta_hospitalar;complementa	L8-06: o diagnóstico do formulário do órgão completa a conta de internação (UPDATE da observação; a conta da origem não tem observação própria)
+FCDIAINT	COD	conta_hospitalar.id	chave_origem		ref:FCCTAEXT.(ANOPRO,MESPRO,TIPO_CTA,COD)=(ANOPRO,MESPRO,=I,COD);conta_hospitalar;complementa	recusas fase 3: o diagnóstico completa a conta do faturamento de internação
 FCDIAINT	DIAG	conta_hospitalar.observacao	texto_longo		conta_hospitalar	L8-06: diagnóstico informado ao órgão, sem mexer no texto
 RICGUIAS	@estabelecimento	guia_fonte_pagadora.estabelecimento_id				L8-06: o único estabelecimento do cliente
 RICGUIAS	GUIA	guia_fonte_pagadora.numero	texto		adotar:estabelecimento_id,fonte_pagadora_id,numero	recusas fase 2 (P6) (A05): a mesma guia (fonte, número) em várias contas da internação: a primeira grava, as outras ADOTAM (adotado_existente); 8 sem número: NOT NULL recusa (dado inválido, visível)
@@ -214,11 +217,27 @@ FCLANEXT	@id	trilha_auditoria.entidade_id			trilha_auditoria	L8-06: o item grava
 FCLANEXT	MOTREA	trilha_auditoria.motivo	inteiro_zero_nulo		trilha_auditoria	L8-06: motivo da reapresentação (recurso); 0 = nenhum
 FCLANEXT	N_PROCES	trilha_auditoria.correlacao	texto		trilha_auditoria	L8-06: número do processo do recurso (junta os eventos do mesmo recurso)
 FCLANEXT	#retrato:GLOSADO,MOTGLO,MOTREA,VLR_PG,QTD_PG,DT_PG,VLR_RE,QTD_RE,DT_RE,VLR_RP,QTD_RP,DT_RP,N_PROCES,COD_AUTORIZ,NFS,COBRADO,GLOSA_PLS,DATA_FATURADO,SEQUENCIAL_ITEM_FATURADO	trilha_auditoria.dados_depois			trilha_auditoria	L8-06: retrato JSON do resultado financeiro do item (glosa, pagamento, recurso e recebimento com valores, quantidades e datas, autorização, nota de serviço e faturamento): nada do recurso se perde até glosa_item carregar
-REPROEXT	ID_FCLANEXT	conta_hospitalar_item.id	chave_origem		ref:FCLANEXT;complementa	L8-06: o item da conta que este procedimento da recepção repete; sem item: pai_inexistente, visível
-REPROEXT	LOTE	conta_hospitalar_item.numero_lote	texto			L8-06: lote do imunobiológico aplicado (rastreabilidade)
-REPROEXT	TECNICA	conta_hospitalar_item.tecnica_termo_terminologia_id	inteiro	tiss:48		L8-06: técnica utilizada (terminologia TISS 48); código ausente: catalogo_codigo_inexistente, NULL
-RIPROEXT	ID_FCLANEXT	conta_hospitalar_item.id	chave_origem		ref:FCLANEXT;complementa	L8-06: o item da conta que este procedimento da internação repete
-RIPROEXT	TECNICA	conta_hospitalar_item.tecnica_termo_terminologia_id	inteiro	tiss:48		L8-06: técnica utilizada (terminologia TISS 48)
+REPROEXT	REG	atendimento_procedimento.atendimento_id	chave_origem		ref:RECADATE;principal	recusas fase 3: procedimento do atendimento da recepção
+REPROEXT	PROCTO	atendimento_procedimento.item_faturavel_id			ref:TBPROCTO.(ID_TBCTRTHM,COD_PROCEDIMENTO)=(CONV>TBCONVEN>THM,PROCTO)	recusas fase 3: procedimento pela tabela do convênio (via de TBINDPRO.PROCTO; 133.909 de 133.909 casam)
+REPROEXT	#seq:REG	atendimento_procedimento.sequencia				recusas fase 3: sequência do procedimento no atendimento
+REPROEXT	QTD_PROC	atendimento_procedimento.quantidade	decimal_positivo			recusas fase 3: quantidade do procedimento
+REPROEXT	=~1	atendimento_procedimento.quantidade				recusas fase 3: sem quantidade: 1 presumido (valor_presumido)
+REPROEXT	=0	atendimento_procedimento.principal				recusas fase 3: procedimento adicional do atendimento
+REPROEXT	=migracao	atendimento_procedimento.origem				recusas fase 3: origem migracao
+REPROEXT	ID_FCLANEXT	atendimento_procedimento.conta_hospitalar_item_id	chave_origem		ref:FCLANEXT	recusas fase 3: item da conta que este procedimento repete, quando a origem o liga
+REPROEXT	#retrato:CRM,ID_TBCBOPROCRM,ESPEC,ATO,VLR_PROC,VLR_CRM,VLR_ANE	atendimento_procedimento.observacao				recusas fase 3: profissional executante, especialidade e valores da origem no retrato limitado (JSON abaixo de 500 caracteres; o modelo não tem executante no procedimento do atendimento)
+REPROEXT	ID_FCLANEXT	conta_hospitalar_item.id	chave_origem		ref:FCLANEXT;conta_hospitalar_item;opcional;complementa	L8-06: o item da conta que este procedimento da recepção repete; recusas fase 3: complemento: só com a ligação ao item da conta (secundário opcional)
+REPROEXT	LOTE	conta_hospitalar_item.numero_lote	texto		conta_hospitalar_item;opcional	L8-06: lote do imunobiológico aplicado (rastreabilidade)
+REPROEXT	TECNICA	conta_hospitalar_item.tecnica_termo_terminologia_id	inteiro	tiss:48	conta_hospitalar_item;opcional	L8-06: técnica utilizada (terminologia TISS 48); código ausente: catalogo_codigo_inexistente, NULL
+RIPROEXT	REG	atendimento_procedimento.atendimento_id			ref:RICADINT>ID_ATCABECATEND>ATCABECATEND;principal	recusas fase 3: procedimento do atendimento da internação (via de RICONTAS.REG)
+RIPROEXT	PROCTO	atendimento_procedimento.item_faturavel_id			ref:TBPROCTO.(ID_TBCTRTHM,COD_PROCEDIMENTO)=(CONV>TBCONVEN>THM,PROCTO)	recusas fase 3: procedimento pela tabela do convênio
+RIPROEXT	#seq:REG	atendimento_procedimento.sequencia				recusas fase 3: sequência do procedimento no atendimento
+RIPROEXT	=~1	atendimento_procedimento.quantidade				recusas fase 3: sem quantidade na origem: 1 presumido (valor_presumido)
+RIPROEXT	=0	atendimento_procedimento.principal				recusas fase 3: procedimento adicional do atendimento
+RIPROEXT	=migracao	atendimento_procedimento.origem				recusas fase 3: origem migracao
+RIPROEXT	ID_FCLANEXT	atendimento_procedimento.conta_hospitalar_item_id	chave_origem		ref:FCLANEXT	recusas fase 3: item da conta que este procedimento repete, quando a origem o liga
+RIPROEXT	ID_FCLANEXT	conta_hospitalar_item.id	chave_origem		ref:FCLANEXT;conta_hospitalar_item;opcional;complementa	L8-06: o item da conta que este procedimento da internação repete; recusas fase 3: complemento: só com a ligação ao item da conta (secundário opcional)
+RIPROEXT	TECNICA	conta_hospitalar_item.tecnica_termo_terminologia_id	inteiro	tiss:48	conta_hospitalar_item;opcional	L8-06: técnica utilizada (terminologia TISS 48)
 FCINTEGRPA	@estabelecimento	producao_repasse.estabelecimento_id				L8-06: o único estabelecimento do cliente
 FCINTEGRPA	ID_FCLANEXT	producao_repasse.conta_hospitalar_item_id	chave_origem			L8-06: item da conta enviado ao repasse (FCLANEXT, mesma fatia)
 FCINTEGRPA	ID_FCLANEXT	producao_repasse.conta_hospitalar_id			ref:FCLANEXT>ID_FCCTAEXT>FCCTAEXT	L8-06: conta do item (encadeada pelo lançamento)

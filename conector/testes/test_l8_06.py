@@ -127,7 +127,7 @@ class Plano(unittest.TestCase):
         lt = self.cols("FCTISSLOTEPROT", "lote_tiss")
         self.assertEqual(lt["versao_padrao_tiss_id"]["depara"], "versao_tiss")
         self.assertEqual(set(lt["tipo_guia"]["valores"].values()),
-                         {"consulta", "sp_sadt", "resumo_internacao", "honorario_individual"})
+                         {"consulta", "sp_sadt", "resumo_internacao", "honorario_individual", "recurso_glosa"})
         for t in ("TBHISTTABDTH", "TBHISTTABMM", "TBHISTTABTHME", "TBHISTTABTHMI"):
             self.assertEqual(self.plano[t]["destinos"], ["contrato_tabela_vigencia", "contrato_fonte_pagadora"], t)
             op = mapa.opcoes_destino([x for x in self.mapa["colunas_decl"] if x["tabela"] == t])
@@ -156,6 +156,21 @@ class Plano(unittest.TestCase):
             self.assertEqual(self.cols(t, "trilha_auditoria")["dados_depois"]["coluna"], "#retrato:*", t)
         for t in ("REPROEXT", "RIPROEXT"):
             self.assertEqual(self.cols(t, "conta_hospitalar_item")["tecnica_termo_terminologia_id"]["depara"], "tiss:48")
+
+    def test_procedimento_externo_principal_e_retrato(self):
+        # recusas fase 3: o principal da REPROEXT e da RIPROEXT é o procedimento do atendimento (opção `principal`
+        # na via), nunca o item da conta (secundário opcional); o retrato não leva todas as colunas (VARCHAR(500))
+        decl = mapa.ler_colunas_declaradas(RAIZ / "mapa")
+        for t in ("REPROEXT", "RIPROEXT"):
+            cs = [c for c in decl if c["tabela"] == t]
+            ds = mapa.principal_e_destinos("conta_hospitalar_item", cs)
+            self.assertEqual(ds[0], "atendimento_procedimento", t)
+            self.assertIn("conta_hospitalar_item", ds[1:], t)
+        r = [c["coluna"] for c in decl if c["tabela"] == "REPROEXT"
+             and c.get("destino") == "atendimento_procedimento.observacao"]
+        self.assertEqual(len(r), 1)
+        self.assertNotEqual(r[0], "#retrato:*")
+        self.assertLessEqual(len(r[0].split(":", 1)[1].split(",")), 8)
 
 class Regras(unittest.TestCase):
     def test_conversoes_da_fatia(self):

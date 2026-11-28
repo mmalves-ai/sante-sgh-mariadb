@@ -152,7 +152,8 @@ class FatiaL802(unittest.TestCase):
         # cooperativa: pessoa jurídica gravada ANTES e adotada pelo CNPJ; o principal liga pelo @id
         self.assertEqual(self.plano["TBCOOPER"]["destinos"][0], "cooperativa_medica")
         self.assertIn("pessoa_juridica", self.plano["TBCOOPER"]["destinos"])
-        self.assertEqual(self._via("TBCOOPER", "pessoa_juridica.cnpj"), "pessoa_juridica;antes;adotar:cnpj")
+        self.assertEqual(self._via("TBCOOPER", "pessoa_juridica.cnpj"), "pessoa_juridica;antes;adotar:cnpj;pendencia_se_nulo:cnpj_ausente")
+        self.assertEqual(self._via("TBCOOPER", "pessoa_juridica.origem"), "pessoa_juridica")
         self.assertEqual(self._col("TBCOOPER", "pessoa_juridica_id")["coluna"], "@id:pessoa_juridica")
         self.assertEqual(self._col("TBCOOPER", "municipio_ibge_id")["depara"], "ibge_municipio")
         self.assertEqual(self._col("TBCOOPER", "banco_id")["depara"], "banco")

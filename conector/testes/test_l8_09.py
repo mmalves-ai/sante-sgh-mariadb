@@ -32,8 +32,9 @@ class Plano(unittest.TestCase):
             self.assertEqual(self.plano[t]["destinos"], ["contexto_trabalho_usuario"], t)
 
     def test_obrigatorias_do_destino_cobertas(self):
-        obrig = {("COPERIODESCRIT", "periodo_escrituracao"): {"estabelecimento_id", "descricao", "forma",
-                                                               "vigencia_inicio"},
+        obrig = {("COPERIODESCRIT", "parametro_opcao"): {"parametro_definicao_id", "sequencia", "valor", "rotulo",
+                                                         "origem"},
+                 ("COPERIODESCRIT", "parametro_definicao"): {"chave", "modulo_sistema_id", "descricao", "tipo"},
                  ("COTP_ORIGEM_LANCAMENTO", "origem_lancamento_contabil"): {"codigo", "descricao", "modulo"},
                  ("CTCTARECEITANCI", "conta_receita_custeio"): {"codigo", "descricao", "grupo"},
                  ("CTTIPODADO", "tipo_dado_estatistico"): {"codigo", "descricao", "unidade_medida"},
@@ -45,19 +46,19 @@ class Plano(unittest.TestCase):
         for (t, dt), cs in obrig.items():
             self.assertTrue(cs <= set(self.cols(t, dt)), (t, cs - set(self.cols(t, dt))))
 
-    def test_estabelecimento_unico(self):
-        self.assertEqual(self.cols("COPERIODESCRIT", "periodo_escrituracao")["estabelecimento_id"]["coluna"],
-                         "@estabelecimento")
+    def test_lista_de_periodos_vira_parametro_de_lista(self):
+        # recusas-fase3: as linhas não são períodos (lista de opções do hospital): parâmetro de lista (ADR 0006)
+        self.assertNotIn("periodo_escrituracao", self.plano["COPERIODESCRIT"]["colunas"])
+        d = self.cols("COPERIODESCRIT", "parametro_definicao")
+        self.assertEqual((d["chave"]["coluna"], d["tipo"]["coluna"]), ("=contabil.periodoEscrituracao", "=lista"))
+        o = self.cols("COPERIODESCRIT", "parametro_opcao")
+        self.assertEqual((o["rotulo"]["coluna"], o["valor"]["coluna"], o["origem"]["coluna"]),
+                         ("NOME", "ID", "=migracao"))
 
     def decl(self, t, dt, dc):
         return [c for c in self.plano[t]["colunas"][dt] if c["destino"] == dc]
 
     def test_forma_e_grupo_pelo_de_para_nunca_presumidos(self):
-        # forma do período pela descrição (sem par: recusa visível, nunca presumida)
-        (f,) = self.decl("COPERIODESCRIT", "periodo_escrituracao", "forma")
-        self.assertEqual((f["coluna"], f["depara"]), ("NOME", "valores"))
-        self.assertEqual(set(f["valores"].values()), {"mensal", "trimestral", "semestral", "anual"})
-        self.assertEqual(f["valores"]["ANUAL"], "anual")
         # grupo do custeio pelo código H/M/S do programa antigo; o código sem par cai na classe 'outro' (concorrente)
         g1, g2 = self.decl("CTCTARECEITANCI", "conta_receita_custeio", "grupo")
         self.assertEqual((g1["coluna"], g1["regra"], g2["coluna"]), ("GRUPO", "codigo_char", "=outro"))
@@ -93,6 +94,11 @@ class Plano(unittest.TestCase):
         # módulo, automático e digitação vêm do MESMO de-para da descrição (nada presumido): só 'manual' aceita
         # digitação e não é automático; sem par, o módulo recusa e os booleanos ficam no padrão seguro do DDL
         cs = self.cols("COTP_ORIGEM_LANCAMENTO", "origem_lancamento_contabil")
+        m1, m2, m3 = self.decl("COTP_ORIGEM_LANCAMENTO", "origem_lancamento_contabil", "modulo")
+        cs["modulo"] = m1
+        # recusas-fase3: descrição sem par: módulo pelo código (3 e 8) e, sem nenhum, contábil PRESUMIDO
+        self.assertEqual((m2["coluna"], m2["valores"], m3["coluna"]),
+                         ("ID", {"3": "faturamento", "8": "folha"}, "=~contabil"))
         mod, aut, man = (cs[k]["valores"] for k in ("modulo", "automatico", "permite_lancamento_manual"))
         self.assertTrue(mod and set(mod) == set(aut) == set(man))
         self.assertTrue(all(c["coluna"] == "DESCRICAO" and c["depara"] == "valores"
@@ -121,7 +127,7 @@ class Plano(unittest.TestCase):
             self.assertFalse([l for l in f if l.startswith("#")])
         with open(os.path.join(RAIZ, "valores.d", "L8-09.tsv"), encoding="utf-8") as f:
             pares = [l.split("\t") for l in f if l.startswith("COSPEDHSTSEMP\t")]
-        self.assertEqual({p[3] for p in pares}, {str(n) for n in range(1, 8)})   # códigos oficiais públicos 1 a 7
+        self.assertEqual({p[3] for p in pares}, {str(n) for n in range(0, 8)})   # códigos oficiais públicos 0 (normal, recusas-fase3) a 7
 
     def test_descartes_com_causa_de_produto(self):
         with open(os.path.join(RAIZ, "sem_carga.tsv"), encoding="utf-8") as f:

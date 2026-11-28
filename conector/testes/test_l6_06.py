@@ -38,9 +38,12 @@ R5 = {"PROFTGABARITO", "PROFTGRADUACAO", "PROFTTPARQUIV", "PRPARAM_CHECAGEM", "P
 # (nunca 'pendente': não há neutro no CHECK); o período sem par segue atendimento inteiro (o 1 é verdadeiro na janela
 # de busca do sumário de alta: não é situação nem papel, não gera trabalho e não omite nada).
 PRESUMIDAS_PEDIDO_67 = {("PROPCAOPERIODO", "periodo_consulta_sumario_alta.atendimento_inteiro"): "=~1",
-                        ("PRSITAPRAZAM", "situacao_aprazamento.categoria"): "=~suspenso"}
+                        ("PRSITAPRAZAM", "situacao_aprazamento.categoria"): "=~suspenso",
+                        # recusas-fase3: receita cujo login não tem profissional na origem: geral presumida
+                        ("PRPADRECEITA", "modelo_receita.abrangencia"): "=~geral"}
 # linhas da sintética que caem na presumida (nome sem par; a de nome nulo também, recusada depois pelo 1048)
-PRESUMIDAS_NA_SINTETICA = {"PROPCAOPERIODO": 1, "PRSITAPRAZAM": 2}
+PRESUMIDAS_NA_SINTETICA = {"PROPCAOPERIODO": 1, "PRSITAPRAZAM": 2,
+                           "PRPADRECEITA": 2}  # recusas fase 3: abrangência geral presumida (`~sem_pai`)
 
 class L6_06(unittest.TestCase):
     @classmethod
@@ -126,7 +129,10 @@ class L6_06(unittest.TestCase):
                                ("PRPADRECEITA", "USUARIO", "modelo_receita.criado_por", "ref:TBUSERS"),
                                ("PRPADRECEITA", "USUARIO", "modelo_receita.profissional_id", "ref:TBPROFIS.ID_TBUSERS"),
                                # pedido 67 (pendente): a presumida só preenche quando o de-para não deu valor (senao)
-                               ("PROPCAOPERIODO", "=~1", "periodo_consulta_sumario_alta.atendimento_inteiro", "senao")})
+                               ("PROPCAOPERIODO", "=~1", "periodo_consulta_sumario_alta.atendimento_inteiro", "senao"),
+                               # recusas-fase3: login sem profissional na origem (`~sem_pai`): abrangência geral
+                               ("PRPADRECEITA", "=~geral", "modelo_receita.abrangencia",
+                                "se:USUARIO>TBPROFIS.ID_TBUSERS>ID=~sem_pai")})
         self.assertEqual(set(l6_06.PAIS_EXTERNOS), {"TBUSERS", "TBPESSOA"})
 
     def test_vigencia_do_protocolo_suspensa_ate_o_pedido(self):
@@ -214,7 +220,8 @@ class L6_06(unittest.TestCase):
         self.assertEqual(self.esp["PROFTEXAME"]["pendencias"],
                          {"pai_pendente": 1, "pai_inexistente": 1, "restricao_destino_1048": 2})
         # 6: a receita de vigência sentinela entra pela vigência da carga (recusas-fase2 P3a, @vigencia_carga)
-        self.assertEqual(self.esp["PRPADRECEITA"]["gravados"], 6)
+        # recusas fase 3: 7, a receita pessoal cujo login não tem profissional entra geral presumida (`~sem_pai`)
+        self.assertEqual(self.esp["PRPADRECEITA"]["gravados"], 7)
         self.assertEqual(self.esp["PRPADRECEITA"]["pendencias"]["pai_ambiguo"], 1)
 
 

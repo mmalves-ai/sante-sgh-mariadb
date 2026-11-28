@@ -313,10 +313,12 @@ def linhas(r, ins):
     # leitos (STATUS medido na referência: só A ativo e I inativo): 1 e 2 ativos (livre), 3 sem situação (livre
     # presumida), 4 sigla sem par (livre + valor_fora_do_dominio), 5 inativo
     # (código único 201A: TBLEITO o acha), 6 repete bloco+quarto+leito do 4 (1062 e chave alternativa ambígua), 7 bloco
-    # nunca visto (unidade, bloco e quarto: pai_inexistente; 1048)
+    # nunca visto (unidade, bloco e quarto: pai_inexistente; 1048; recusas fase 3: o quarto implícito também é tentado
+    # e cai pela unidade e pelo bloco nunca vistos), 8 (recusas fase 3) bloco conhecido e quarto que não existe na
+    # origem: grava com o quarto implícito (acomodacao migrada, sem categoria), pai_inexistente da referência ao quarto
     for i, b, a, l, st in ((1, "A", "101", "101A", "A"), (2, "A", "101", "101B", "A"), (3, "A", "102", "102A", None),
                            (4, "A", "102", "102B", "X"), (5, "B", "201", "201A", "I"), (6, "A", "102", "102B", "A"),
-                           (7, "Z", "999", "999A", "A")):
+                           (7, "Z", "999", "999A", "A"), (8, "A", "109", "109A", "A")):
         q("RILEITOS", ID=i, BLOCO=b, ACOMOD=a, LEITO=l, ANDAR=1, REG=0, STATUS=st, RAMAL=200 + i, ORDEM=i,
           INAMPS="0%d" % i)
     # quartos completados: 1 tipo internação, 2 'E' sem significado confirmado (fica o padrão), 3 nunca visto
@@ -432,7 +434,9 @@ def linhas(r, ins):
                                                       "data_sentinela": 1, "valor_presumido": 10}},
         "TBACOMODLEITO": {"gravados": 2, "pendencias": {"pai_inexistente": 1, "valor_fora_do_dominio": 1}},
         # =~livre: valor_presumido só onde a sigla não deu a situação (resíduo r4: presumida concorrente só quando gravada)
-        "RILEITOS": {"gravados": 5, "pendencias": {"pai_inexistente": 3, "restricao_destino_1048": 1,
+        # recusas fase 3: 8 grava com o quarto implícito (+1 gravado, +1 pai_inexistente do quarto); 7 tenta o quarto
+        # implícito (+2 pai_inexistente: unidade e bloco do quarto) e segue recusado
+        "RILEITOS": {"gravados": 6, "pendencias": {"pai_inexistente": 6, "restricao_destino_1048": 1,
                                                    "restricao_destino_1062": 1, "valor_fora_do_dominio": 1,
                                                    "valor_presumido": 2}},
         # complementa: o código repetido (pai_ambiguo na chave alternativa) recusa a linha como pai_inexistente

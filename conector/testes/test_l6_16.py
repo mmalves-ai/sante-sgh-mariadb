@@ -243,7 +243,8 @@ class Plano(unittest.TestCase):
     def test_historico_liga_a_agenda_com_o_registro(self):
         refs = [c["referencia"] for c in self.plano["CCHISAGE"]["colunas"]["reagendamento_cirurgico"]
                 if c["destino"] == "agendamento_cirurgico_id"]
-        self.assertEqual(refs[0], "CCAGENDA.(SALA,DATA_HORA,REG)=(SALA_R,DATA_HORA_R,REG)")
+        # recusas-fase3: o histórico guarda o registro zerado; o novo horário (sala, data e hora) acha uma só agenda
+        self.assertEqual(refs[0], "CCAGENDA.(SALA,DATA_HORA)=(SALA_R,DATA_HORA_R)")
         self.assertEqual(refs[1], "CCAGENDA.REG")
 
     def test_dependencias_de_ordem_declaradas(self):

@@ -20,7 +20,12 @@ Destino (idempotente; rodar de novo não duplica):
 - versao_padrao_tiss (tabela 69: versões do componente de comunicação, componente 'troca'; o código 'MM.mm.pp' da
   planilha vira 'M.mm.pp', a forma do de-para versao_tiss do conector; vigência da planilha).
 As tabelas 18, 19, 20 e 22 (TUSS de diárias e taxas, materiais, medicamentos e procedimentos) não estão nesta planilha:
-vêm em arquivos próprios do pacote da ANS e ainda não têm carregador.
+vêm em arquivos próprios do pacote da ANS, pelo carregador tuss.
+Toda tabela "Tab N" da planilha entra como terminologia, inclusive as de número acima de 82 quando a edição as trouxer.
+Domínio oficial "tipo de tabela" (dm_tabela do esquema de comunicação TISS 4.03.00: 00, 18, 19, 20, 22, 90 e 98): os
+códigos que não são terminologia com termos (00 tabela própria das operadoras, 90 tabela própria de pacote odontológico,
+98 tabela própria de pacotes) entram em terminologia sem termos (tipo outro), para a referência pelo número da tabela
+(de-para terminologia do conector) achar a tabela; o nome não é sobrescrito se o cliente já o tiver.
 Linha sem código ou sem termo fica de fora (aviso com o número da linha); vigência com fim antes do início fica sem fim
 (aviso). Lida só com a biblioteca padrão (zipfile + XML).
 """
@@ -47,6 +52,10 @@ _EXCEL_ZERO = datetime.date(1899, 12, 30)
 SIGLA_SEM_OFICIAL = {"10": "OUTROS"}
 # caráter da admissão: o código do produto que o de-para do conector usa para cada código da tabela 23
 CARATER_CODIGO = {"1": "eletiva", "2": "urgencia"}
+# domínio "tipo de tabela" (dm_tabela, esquema tissSimpleTypes V4_03_00) sem termos oficiais: número -> nome oficial
+TABELAS_PROPRIAS = {"00": "Tabela própria das operadoras", "90": "Tabela própria pacote odontológico",
+                    "98": "Tabela própria de pacotes"}
+VERSAO_DOMINIO_TABELA = "4.03.00"
 
 
 def _col(ref):
@@ -193,6 +202,14 @@ def gerar_sql(tabelas, versao, sha):
     """Script SQL idempotente da carga (sem acesso ao banco: testável)."""
     vig = f"{versao[:4]}-{versao[4:6]}-01" if re.fullmatch(r"\d{6}", versao) else None
     p = ["SET NAMES utf8mb4;", "START TRANSACTION;"]
+    for num, nome in sorted(TABELAS_PROPRIAS.items()):
+        p.append(
+            "INSERT INTO terminologia (codigo, nome, tipo, numero_tabela_tiss, orgao_responsavel, url_fonte, idioma, "
+            f"emitir_em_guia, origem, criado_em, versao) VALUES ({_q('tiss_' + num)}, {_q(nome)}, 'outro', {_q(num)}, "
+            f"{_q(ORGAO + ', domínio tipo de tabela ' + VERSAO_DOMINIO_TABELA)}, {_q(URL)}, 'pt-BR', TRUE, 'sistema', "
+            "UTC_TIMESTAMP(3), 1) ON DUPLICATE KEY UPDATE "
+            "alterado_em = IF(emitir_em_guia AND ativo, alterado_em, UTC_TIMESTAMP(3)), emitir_em_guia = TRUE, "
+            "ativo = TRUE;")
     for num, t in sorted(tabelas.items(), key=lambda x: int(x[0])):
         p.append(
             "INSERT INTO terminologia (codigo, nome, tipo, numero_tabela_tiss, orgao_responsavel, url_fonte, idioma, "
@@ -282,6 +299,8 @@ def carregar(banco: str) -> dict:
         # catalogo_oficial_ausente_* visível no painel
         AVISOS.append(f"fonte {FONTE} não registrada: registre a planilha oficial com "
                       f"`python3 -I catalogos/baixar.py --registrar tiss <xlsx> <AAAAMM>` e rode de novo")
+        # o domínio "tipo de tabela" não depende da planilha: as tabelas próprias entram mesmo sem ela
+        _sql(banco, gerar_sql({}, "", ""))
         return {"termo_terminologia": 0, "carater_atendimento_tiss": 0, "conselho_classe": 0, "carater_admissao": 0,
                 "via_acesso_cirurgico": 0, "versao_padrao_tiss": 0}
     arquivo, versao = reg

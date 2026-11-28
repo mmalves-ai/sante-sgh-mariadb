@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   agentesAtivos,
+  conferirFinalizacaoRascunhoAlergia,
   conferirNovaAlergia,
   hashDaAlergia,
   situacaoDasAlergias,
@@ -71,5 +72,31 @@ describe('alergias (regra 4)', () => {
       await hashDaAlergia({ ...base, principios: [4, 5] }),
     );
     expect(await hashDaAlergia({ ...base, principios: [4] })).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+describe('finalizar rascunho de alergia (recusas da carga, fase 3)', () => {
+  const ativas = [a(1, 10, true), a(2, 20, false)];
+  it('retirada proposta inativa a alergia ativa do mesmo alérgeno, sem criar outra', () => {
+    expect(conferirFinalizacaoRascunhoAlergia({ agenteId: 10, retiradaProposta: true }, ativas)).toEqual({
+      ok: true,
+      acao: 'retirar',
+      inativar: 1,
+    });
+  });
+  it('retirada proposta sem alergia ativa do alérgeno é recusada', () => {
+    const r1 = conferirFinalizacaoRascunhoAlergia({ agenteId: 20, retiradaProposta: true }, ativas);
+    const r2 = conferirFinalizacaoRascunhoAlergia({ agenteId: null, retiradaProposta: true }, ativas);
+    expect(r1.ok ? null : r1.codigo).toBe('retirada-sem-alergia');
+    expect(r2.ok ? null : r2.codigo).toBe('retirada-sem-alergia');
+  });
+  it('rascunho comum confirma; alérgeno já ativo é duplicado', () => {
+    expect(conferirFinalizacaoRascunhoAlergia({ agenteId: 20, retiradaProposta: false }, ativas)).toEqual({
+      ok: true,
+      acao: 'confirmar',
+      inativar: null,
+    });
+    const d = conferirFinalizacaoRascunhoAlergia({ agenteId: 10, retiradaProposta: false }, ativas);
+    expect(d.ok ? null : d.codigo).toBe('duplicada');
   });
 });

@@ -1,13 +1,24 @@
 tabela	coluna	destino	regra	depara	via	motivo
-COPERIODESCRIT	@estabelecimento	periodo_escrituracao.estabelecimento_id				L8-09: a origem não traz o estabelecimento do período: id do único estabelecimento do cliente (vários: estabelecimento_indefinido)
-COPERIODESCRIT	NOME	periodo_escrituracao.descricao	texto_nome			L8-09: descrição; vazia recusa a linha (NOT NULL)
-COPERIODESCRIT	NOME	periodo_escrituracao.forma	texto_nome	valores		L8-09 r3: forma pela descrição (valores.d/L8-09.tsv: mensal, trimestral, semestral, anual, com e sem caixa alta); descrição fora da lista: valor_fora_do_dominio e recusa (NOT NULL), visível na conciliação até o cliente acrescentar o par no painel; nunca presumida (trocaria o significado do período)
-COPERIODESCRIT	DATA_VIGENCIA_INICIAL	periodo_escrituracao.vigencia_inicio	data			L8-09: início da vigência; ausente ou sentinela recusa a linha (NOT NULL); repetida no estabelecimento: restricao_destino_1062
-COPERIODESCRIT	DATA_VIGENCIA_FINAL	periodo_escrituracao.vigencia_fim	data			L8-09: fim da vigência; antes do início: CHECK recusa a linha
-COPERIODESCRIT	ID		chave_origem			L8-09: não aproveitada: chave da origem (conector_origem)
+COPERIODESCRIT	ID		chave_origem			L8-09 recusas-fase3 (ADR 0006): chave da origem (conector_origem)
+COPERIODESCRIT	DATA_VIGENCIA_INICIAL		data			L8-09 recusas-fase3 (ADR 0006): não aproveitada: a mesma vigência nas 4 linhas, sem coluna no parâmetro de lista
+COPERIODESCRIT	DATA_VIGENCIA_FINAL		data			L8-09 recusas-fase3 (ADR 0006): não aproveitada: a mesma vigência (em aberto) nas 4 linhas, sem coluna no parâmetro de lista
+COPERIODESCRIT	=contabil	modulo_sistema.codigo			modulo_sistema;antes;adotar:codigo	L8-09 recusas-fase3 (ADR 0006): as linhas não são períodos (nenhum nome de forma; mesma vigência nas 4; nenhuma referência): lista de opções do hospital; módulo do parâmetro, criado na 1ª linha e adotado nas seguintes
+COPERIODESCRIT	=Contábil	modulo_sistema.descricao				L8-09 recusas-fase3 (ADR 0006): nome do módulo quando criado pela migração
+COPERIODESCRIT	=contabil.periodoEscrituracao	parametro_definicao.chave			parametro_definicao;antes;adotar:chave	L8-09 recusas-fase3 (ADR 0006): a lista do hospital vira um parâmetro de lista do produto (criado na 1ª linha, adotado nas seguintes); periodo_escrituracao fica para o cadastro do cliente
+COPERIODESCRIT	@id:modulo_sistema	parametro_definicao.modulo_sistema_id				L8-09 recusas-fase3 (ADR 0006): módulo gravado ou adotado acima
+COPERIODESCRIT	=Período de escrituração (lista do sistema anterior)	parametro_definicao.descricao				L8-09 recusas-fase3 (ADR 0006): descrição do parâmetro
+COPERIODESCRIT	=lista	parametro_definicao.tipo				L8-09 recusas-fase3 (ADR 0006): parâmetro de lista
+COPERIODESCRIT	=lista de opções do sistema anterior, preservada na migração (ADR 0006)	parametro_definicao.fundamento				L8-09 recusas-fase3 (ADR 0006): origem da lista, visível na tela de parâmetros
+COPERIODESCRIT	@id:parametro_definicao	parametro_opcao.parametro_definicao_id			parametro_opcao;principal	L8-09 recusas-fase3 (ADR 0006): opção da lista (destino principal: uma linha da origem = uma opção); a vigência comum das 4 (a mesma em todas, em aberto) não tem coluna no parâmetro
+COPERIODESCRIT	ID	parametro_opcao.sequencia	inteiro			L8-09 recusas-fase3 (ADR 0006): ordem da opção = código da origem
+COPERIODESCRIT	ID	parametro_opcao.valor	inteiro			L8-09 recusas-fase3 (ADR 0006): valor da opção = código da origem
+COPERIODESCRIT	NOME	parametro_opcao.rotulo	texto_nome			L8-09 recusas-fase3 (ADR 0006): rótulo da opção = nome da origem; vazio recusa (NOT NULL)
+COPERIODESCRIT	=migracao	parametro_opcao.origem				L8-09 recusas-fase3 (ADR 0006): opção trazida pela migração
 COTP_ORIGEM_LANCAMENTO	ID	origem_lancamento_contabil.codigo	inteiro			L8-09: código de negócio (número gravado como texto)
 COTP_ORIGEM_LANCAMENTO	DESCRICAO	origem_lancamento_contabil.descricao	texto			L8-09: descrição; vazia recusa a linha (NOT NULL)
 COTP_ORIGEM_LANCAMENTO	DESCRICAO	origem_lancamento_contabil.modulo	texto	valores		L8-09: módulo pelo nome genérico do módulo na descrição (valores.d/L8-09.tsv); descrição fora da lista: valor_fora_do_dominio e recusa (NOT NULL), visível na conciliação até o cliente acrescentar o par no painel
+COTP_ORIGEM_LANCAMENTO	ID	origem_lancamento_contabil.modulo	inteiro	valores	senao	L8-09 recusas-fase3: módulo pelo código quando a descrição não casa (valores.d/L8-09.tsv: 3 faturamento, 8 folha)
+COTP_ORIGEM_LANCAMENTO	=~contabil	origem_lancamento_contabil.modulo			senao	L8-09 recusas-fase3: sem módulo identificável: contábil PRESUMIDO (valor_presumido), o cliente reclassifica
 COTP_ORIGEM_LANCAMENTO	DESCRICAO	origem_lancamento_contabil.automatico	texto	valores		L8-09: derivado do mesmo de-para do módulo (manual: 0; módulo integrado: 1); sem par: padrão do DDL (TRUE), o lado seguro
 COTP_ORIGEM_LANCAMENTO	DESCRICAO	origem_lancamento_contabil.permite_lancamento_manual	texto	valores		L8-09: derivado do mesmo de-para do módulo (só a origem manual aceita digitação); sem par: padrão do DDL (FALSE), o lado seguro
 CTCTARECEITANCI	ID	conta_receita_custeio.codigo	inteiro			L8-09: código de negócio (número gravado como texto)

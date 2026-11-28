@@ -425,6 +425,8 @@ PROPCAOPERIODO	NOME	periodo_consulta_sumario_alta.atendimento_inteiro	Últimas 1
 PROPCAOPERIODO	NOME	periodo_consulta_sumario_alta.horas_retroativas	Últimas 168 Horas	168	L6-06: janela do sumário de alta pelo nome do período; nome sem par recusa a linha (revisão do cliente no painel)
 PRPARAM_CHECAGEM	#item	parametro_valor.valor	S	true	L6-06 r5 (revisão): S/N da origem -> formato canônico do parâmetro booleano do produto ('true'/'false', contrato K2)
 PRPARAM_CHECAGEM	#item	parametro_valor.valor	N	false	L6-06 r5 (revisão): S/N da origem -> formato canônico do parâmetro booleano do produto ('true'/'false', contrato K2)
+PRPARAM_CHECAGEM	#item	parametro_valor.valor	T	true	recusas-fase3: a origem grava T/F
+PRPARAM_CHECAGEM	#item	parametro_valor.valor	F	false	recusas-fase3: a origem grava T/F
 PROPCAOPERIODO	NOME	periodo_consulta_sumario_alta.atendimento_inteiro	Todos	1	recusas-fase2 (P3a): todo o atendimento
 PROPCAOPERIODO	NOME	periodo_consulta_sumario_alta.horas_retroativas	Todos		recusas-fase2 (P3a): todo o atendimento: sem janela em horas
 PRPADRECEITA	GERAL	modelo_receita.abrangencia	T	geral	recusas-fase2 (P3a): T/F da origem: T -> geral

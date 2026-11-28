@@ -108,7 +108,12 @@ class Plano(unittest.TestCase):
 
     def test_responsavel_do_laboratorio(self):
         c = self.cols("SIPARGER")
-        via = {x["destino"]: x["via"] for x in self.mapa["colunas_decl"] if x["tabela"] == "SIPARGER"}
+        sip = [x for x in self.mapa["colunas_decl"] if x["tabela"] == "SIPARGER"]
+        via = {x["destino"]: x["via"] for x in reversed(sip)}  # a primeira declarada
+        # recusas fase 3: LAB 0 é "não configurado" (inteiro_zero_nulo); o setor do laboratório presumido pelo código
+        lab = [x for x in sip if x["destino"] == "responsavel_laudo_setor.setor_diagnostico_id"]
+        self.assertEqual([(x["coluna"], x["regra"]) for x in lab], [("LAB", "inteiro_zero_nulo"), ("=~15", "")])
+        self.assertTrue(lab[1]["via"].startswith("cod:setor_diagnostico.codigo;"))
         self.assertTrue(via["responsavel_laudo_setor.setor_diagnostico_id"].startswith("ref:SIMODULO;"))
         self.assertIn("adotar:setor_diagnostico_id,profissional_id",
                       via["responsavel_laudo_setor.setor_diagnostico_id"].split(";"))
@@ -138,8 +143,13 @@ class Plano(unittest.TestCase):
                 via.setdefault(x["destino"], []).append((x["coluna"], x["via"]))
         self.assertEqual(via["kit_exame_item.kit_exame_id"], [("KIT", "ref:SIKITEXA")])
         # pela chave composta (ATO, mnemônico) e, sem par, concorrente pelo mnemônico único (recusas fase 2, P4)
-        self.assertEqual(via["kit_exame_item.exame_id"], [("ATO", "ref:SITABPRO(ATO,EXAME)"),
-                                                          ("EXAME", "ref:SITABPRO.CODALF;presumida")])
+        # recusas fase 3: o exame vem do secundário exame (padrão do SIKITHISTITE): o real pela chave (ATO, mnemônico),
+        # o do mnemônico único em outro ato (presumido) ou o exame excluído da origem, criado inativo
+        self.assertEqual(via["kit_exame_item.exame_id"], [("@id:exame", "")])
+        self.assertEqual(via["exame.codigo"], [("ATO", "ref:SITABPRO(ATO,EXAME)@codigo;antes;adotar:codigo"),
+                                               ("EXAME", "ref:SITABPRO.CODALF@codigo;presumida"),
+                                               ("#codigo_derivado:ATO+EXAME:30:exame_excluido_", "presumida")])
+        self.assertEqual(via["exame.origem"], [("=migracao", "")])
         self.assertEqual(c["sequencia"]["coluna"], "#seq:KIT")
         self.assertEqual(c["quantidade"]["regra"], "piso:1")
         # o exame (SITABPRO) vem antes do item pela dependência declarada (o gerador do mapa a põe na ordem)

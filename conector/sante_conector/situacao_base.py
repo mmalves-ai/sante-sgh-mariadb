@@ -201,7 +201,8 @@ class SituacaoBase:
                     with cn.cursor() as c:
                         c.execute("SET STATEMENT max_statement_time=%.1f FOR SELECT tabela_origem, COUNT(*) FROM `%s`."
                                   "conector_origem FORCE INDEX (ix_conector_origem_destino) WHERE entidade_destino=%%s"
-                                  " AND id_destino IS NULL AND regra_recusa IS NOT NULL GROUP BY tabela_origem"
+                                  " AND id_destino IS NULL AND regra_recusa IS NOT NULL AND regra_recusa<>'descartada_lixo'"
+                                  " GROUP BY tabela_origem"
                                   % (lim, self.ctl), (e,))
                         r = c.fetchall()
                 except Exception:  # noqa: BLE001 - estourou o limite (ou falhou): as tabelas dela ficam aproximadas

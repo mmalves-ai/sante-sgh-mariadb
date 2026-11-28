@@ -30,6 +30,7 @@ PRPADRECEITA	USUARIO	modelo_receita.profissional_id			ref:TBPROFIS.ID_TBUSERS	L6
 PRPADRECEITA	DATA_HORA_VIGENCIA_INICIAL	modelo_receita.vigencia_inicio	data_hora			L6-06: início da vigência; sentinela recusa (NOT NULL)
 PRPADRECEITA	@vigencia_carga	modelo_receita.vigencia_inicio				recusas-fase2 (P3a): início da vigência sentinela: vigência sem fonte pela evidência (ADR 0007), com pendência
 PRPADRECEITA	DATA_HORA_VIGENCIA_FINAL	modelo_receita.vigencia_fim	data_hora			L6-06: fim da vigência; fim antes do início recusa (CHECK)
+PRPADRECEITA	=~geral	modelo_receita.abrangencia			se:USUARIO>TBPROFIS.ID_TBUSERS>ID=~sem_pai	recusas-fase3: receita cujo login não tem profissional na origem (604 de 628, 40 logins): abrangência geral presumida (valor_presumido); o criador fica em criado_por; com profissional vale o de-para de GERAL
 PRPADRECEITA	GERAL	modelo_receita.abrangencia	codigo_char	valores		L6-06: S -> geral (todos os prescritores), N -> profissional (receita pessoal do dono); nulo fica com o padrão do destino (profissional); fora do domínio: NULL com valor_fora_do_dominio e o padrão (profissional). Receita pessoal sem profissional ligado ao login recusa pelo CHECK de dono (pendência na linha), em vez de abrir a receita pessoal a todos (decisão em F4-decisoes-destino.md)
 PRPADRECEITA	AGRUPAMENTO		inteiro			L6-06: não aproveitada: agrupamento de tela sem destino no modelo
 PRPADRECEITA	FUSO_HORARIO_VIGENCIA_INICIAL		inteiro			L6-06: não aproveitada: fuso e texto UTC redundantes com a data e hora local gravada
