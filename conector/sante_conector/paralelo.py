@@ -342,9 +342,10 @@ def _rastrear(cm):
 def _base(cm):
     # cópia rasa dos dicionários pequenos: o contador refeito por atribuição (self.cont = marca, na recusa por
     # restrição) volta como soma por chave, e não como o dicionário inteiro (que apagaria a soma dos outros gravadores)
+    # no nível de dict: o `_DeParaSobDemanda` leria do banco toda tabela ainda não lida em len/iteração
     return {(id(dono), n): (id(v), len(v) if isinstance(v, (list, set)) else None,
                             v if not isinstance(v, (dict, list, set)) else None,
-                            dict(v) if isinstance(v, dict) and len(v) <= 256 else None)
+                            dict(dict.items(v)) if isinstance(v, dict) and dict.__len__(v) <= 256 else None)
             for dono, n, v in _alvos(cm)}
 
 
@@ -374,7 +375,7 @@ def _pre_tocar(cm, chaves_proprias, tudo_pequeno=False):
     """Chave alterada no lugar sem passar pelo dicionário de cima (existente[t][chave] = ...): as chaves da tabela em
     gravação (origem, entidade, destino) e, no início, toda entrada pequena ficam anotadas antes da gravação."""
     for _, _, v in _alvos(cm):
-        if not isinstance(v, _Rastreado) or len(v) > 50000:
+        if not isinstance(v, _Rastreado) or dict.__len__(v) > 50000:
             continue
         for k, x in list(dict.items(v)):
             if k in chaves_proprias or (isinstance(k, tuple) and any(isinstance(e, str) and e in chaves_proprias
@@ -436,20 +437,21 @@ PARTE_JUNCAO = int(os.environ.get("CONECTOR_PARTE_JUNCAO", "50000"))
 
 
 def _tam(op, x):
-    return len(x) if op in ("upd", "ext", "uni") and type(x) in (dict, list, set) else 1
+    # isinstance: o de-para compacto (`DePara`, `ResumoOrigem`, subclasses de dict) também é partido
+    return len(x) if op in ("upd", "ext", "uni") and isinstance(x, (dict, list, set)) else 1
 
 
 def _partir(ops, n=None):
-    """As operações em listas de até `n` elementos: `upd`, `ext` e `uni` grandes (dicionário, lista ou conjunto
-    comuns) viram fatias em ordem, de efeito igual ao da operação inteira; as demais seguem inteiras."""
+    """As operações em listas de até `n` elementos: `upd`, `ext` e `uni` grandes (dicionário, lista ou conjunto, de
+    qualquer subclasse) viram fatias em ordem, de efeito igual ao da operação inteira; a fatia é recriada com a classe
+    do original (`type(x)(fatia)`), e o de-para compacto continua compacto; as demais seguem inteiras."""
     n = n or PARTE_JUNCAO
     parte, cont = [], 0
     for quem, nome, op, k, x in ops:
         if _tam(op, x) > n:
-            itens = list(x.items()) if type(x) is dict else list(x)
+            itens = list(x.items()) if isinstance(x, dict) else list(x)
             for i in range(0, len(itens), n):
-                fatia = itens[i:i + n]
-                fatia = dict(fatia) if type(x) is dict else (set(fatia) if type(x) is set else fatia)
+                fatia = type(x)(itens[i:i + n])
                 if parte:
                     yield parte
                     parte, cont = [], 0
@@ -611,7 +613,11 @@ class _Longe(Compacto):
 
 
 class _DeParaSobDemanda(_Rastreado):
-    """`existente` do gravador: a tabela que o coordenador tem em memória (`nomes`) é relida do banco no 1º acesso."""
+    """`existente` do gravador: a tabela que o coordenador tem em memória (`nomes`) é relida do banco no 1º acesso.
+
+    Coerente em todas as operações: `in` diz True para a tabela ainda não lida, e por isso `len`, a iteração, `keys`,
+    `items`, `values`, `copy` e `==` leem antes as que faltam (o mesmo conteúdo que a leitura por chave daria). A
+    maquinaria da onda (`_base`, `_anotar`, `_delta`) usa só o nível de dict e não força essa leitura."""
     __slots__ = ("nomes", "carregar")
 
     def __init__(self, nomes, carregar):
@@ -623,8 +629,50 @@ class _DeParaSobDemanda(_Rastreado):
             self.nomes.discard(k)
             self.carregar(k)
 
+    def _tudo(self):
+        for k in sorted(self.nomes, key=str):
+            self._garantir(k)
+        self.nomes.clear()  # nomes já presentes (gravados no gravador antes da 1ª leitura) não se releem
+
     def __contains__(self, k):
         return dict.__contains__(self, k) or k in self.nomes
+
+    def __len__(self):
+        self._tudo()
+        return dict.__len__(self)
+
+    def __iter__(self):
+        self._tudo()
+        return dict.__iter__(self)
+
+    def keys(self):
+        self._tudo()
+        return dict.keys(self)
+
+    def items(self):
+        self._tudo()
+        return dict.items(self)
+
+    def values(self):
+        self._tudo()
+        return dict.values(self)
+
+    def copy(self):
+        self._tudo()
+        return dict(dict.items(self))
+
+    def __eq__(self, o):
+        self._tudo()
+        return dict.__eq__(self, o)
+
+    def __ne__(self, o):
+        self._tudo()
+        return dict.__ne__(self, o)
+
+    __hash__ = None
+
+    def __bool__(self):
+        return dict.__len__(self) > 0 or bool(self.nomes)
 
     def __getitem__(self, k):
         self._garantir(k)
@@ -957,6 +1005,15 @@ def _servir(cm, filhos, fila, ao_feito, somar=frozenset()):
     fluxos, vivos, sid, prox = {}, dict(filhos), itertools.count(1), {}
     pulsar, lidas = getattr(getattr(cm, "progresso", None), "pulsar", None), [0]  # batimento da onda (carga.Batimento), só aqui
     pl, pausados, partes = _placar(cm), [], {}
+    juntadas = set()  # (atributo, chave) compactável juntado nesta onda; chave None: o atributo inteiro trocado
+    # tabela dividida: vários gravadores da onda têm a mesma chave (cada um devolve só as suas faixas); fica fora da trava
+    divididas = set(somar)
+    for p in getattr(cm, "plano", None) or ():
+        if isinstance(p, dict) and p.get("tabela") in somar and hasattr(cm, "_nome_ent"):
+            divididas.update(cm._nome_ent(p["tabela"], dt) for dt in p.get("destinos") or ())
+
+    def da_dividida(k):
+        return k in divididas or (isinstance(k, tuple) and any(e in divididas for e in k if isinstance(e, str)))
 
     def batida():  # batimento durante a junção: o progresso lê o pedido de pausa da plataforma
         if pulsar is not None:
@@ -1024,15 +1081,29 @@ def _servir(cm, filhos, fila, ao_feito, somar=frozenset()):
                         prox[dt] = int(c.fetchone()[0]) + 1
                 con.send((rid, True, (prox[dt], prox[dt] + q)))
                 prox[dt] += q
-            elif op == "compacto":  # conteúdo de um `_Longe` do gravador
-                con.send((rid, True, getattr(cm, a[0]).get(a[1])))
+            elif op == "compacto":
+                # conteúdo de um `_Longe` do gravador. O valor servido aqui é o do começo da onda, o mesmo que o
+                # gravador teria herdado: as tabelas de uma onda são disjuntas (`ondas`: tabelas ligadas por chave
+                # estrangeira ou por estado comum vão a ondas diferentes), e nenhum outro gravador desta onda altera
+                # a entrada pedida; a junção só a mudaria se a chave fosse de outra tabela da mesma onda. A trava
+                # barata abaixo recusa (o gravador levanta) se a chave, ou o atributo inteiro, já foi juntada nesta
+                # onda, em vez de servir um valor diferente do que o gravador herdaria. Exceção: a chave da tabela
+                # dividida, que cada gravador da onda filtra pelas suas faixas (`_FILTRO`).
+                if (a[0], a[1]) in juntadas or (a[0], None) in juntadas:
+                    con.send((rid, False, "compacto %s[%r] já juntado nesta onda: tabelas da onda não são disjuntas"
+                              % (a[0], a[1])))
+                else:
+                    con.send((rid, True, getattr(cm, a[0]).get(a[1])))
             elif op == "parte":  # parte da diferença do gravador: guardada até o "fim" (a junção é por gravador)
                 partes.setdefault(con, []).extend(a[0])
                 batida()
             elif op == "fim":
                 del vivos[con]
                 _esperar_fim(pid)
-                _juntar(cm, partes.pop(con, []) + list(a[0]), somar, entre=batida)
+                ops = partes.pop(con, []) + list(a[0])
+                juntadas.update((o[1], o[3]) for o in ops if o[0] == "" and o[1] in _COMPACTAVEIS
+                                and (o[3] is not None or o[2] == "set") and not da_dividida(o[3]))
+                _juntar(cm, ops, somar, entre=batida)
             elif op == "erro":
                 del vivos[con]
                 try:

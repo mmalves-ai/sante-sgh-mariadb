@@ -275,8 +275,12 @@ class _Compacto(dict):
         self._limpar()
 
     def copy(self):
-        f, a = self.__reduce__()
-        return f(*a)
+        # as colunas (`array`/`bytearray`) são copiadas: o estado do `__reduce__` as reaproveita (o pickle as serializa
+        # e não precisa de cópia), e a cópia rasa que as dividisse mudaria o original ao ser alterada
+        f, (cls, ks, col, fora) = self.__reduce__()
+        return f(cls, ks, tuple(c[:] if isinstance(c, (array, bytearray)) else c for c in col), fora)
+
+    __copy__ = copy
 
     def __eq__(self, o):
         if not isinstance(o, Mapping):

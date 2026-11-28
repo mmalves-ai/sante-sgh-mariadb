@@ -130,6 +130,27 @@ class TestDeParaCompacto(unittest.TestCase):
         self.assertFalse(DePara())
         self.assertTrue(d)
 
+    def test_copia_nao_muda_o_original(self):
+        import copy
+        rnd = random.Random(5)
+        ex = DePara({str(i): _valor_ex(rnd, i) for i in range(50)})
+        og = ResumoOrigem({str(i): _linha(i)[1].hex() for i in range(50)})
+        ref_ex, ref_og = dict(ex.items()), dict(og.items())
+        h, hd = _linha(999)
+        for c in (ex.copy(), copy.copy(ex)):
+            c["0"] = (77, h, hd, None, None)
+            c["novo"] = (78, h, None, None, None)
+            del c["1"]
+            self.assertEqual(c["0"], (77, h, hd, None, None))
+        for c in (og.copy(), copy.copy(og)):
+            c["0"] = hd.hex()
+            c["novo"] = hd.hex()
+        self.assertEqual(dict(ex.items()), ref_ex)
+        self.assertEqual(dict(og.items()), ref_og)
+        self.assertEqual(pickle.loads(pickle.dumps(ex, protocol=pickle.HIGHEST_PROTOCOL)), ref_ex)
+        self.assertEqual(pickle.loads(pickle.dumps(og, protocol=pickle.HIGHEST_PROTOCOL)), ref_og)
+        self.assertEqual(copy.deepcopy(ex), ref_ex)
+
     def test_tabela_no_rastreado(self):
         r = paralelo._Rastreado()
         paralelo._ATIVO[0] = True
