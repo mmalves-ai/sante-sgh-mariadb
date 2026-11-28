@@ -2,9 +2,11 @@
 // com os marcadores PENDENTE listados para que nenhum seja lido como verde.
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
 import {
   logsDoNpmDoRepositorio,
+  logsNovosDoNpm,
   mudancas,
   pastasVigiadasComSubpastas,
   retratar,
@@ -134,6 +136,7 @@ const portoes: { nome: string; comando: string; args: string[] }[] = [
 
 const vigiadas = pastasVigiadasComSubpastas();
 const antes = retratar(vigiadas);
+const inicioMs = Date.now();
 
 const resultados = portoes.map((p) => {
   console.log(`\n▶ ${p.nome}`);
@@ -146,7 +149,16 @@ const resultados = portoes.map((p) => {
 });
 
 if (tudo) {
-  const mudou = mudancas(antes, retratar(vigiadas));
+  const pastaLogs = join(homedir(), '.npm/_logs');
+  const novos = logsNovosDoNpm(raiz, inicioMs, pastaLogs);
+  // Decisão 71: ~/.npm/_logs mudar só por logs de OUTRO projeto da VM não é violação deste repositório.
+  const mudou = mudancas(antes, retratar(vigiadas)).filter(
+    (p) => !(p === pastaLogs && novos.deste.length === 0 && novos.alheios.length > 0),
+  );
+  if (novos.alheios.length)
+    console.log(
+      `[POL-4] ~/.npm/_logs: ${novos.alheios.length} log(s) novo(s) de outro projeto da VM (não contam)`,
+    );
   for (const p of mudou) console.error(`[POL-4] pasta fora do repositório mudou durante a execução: ${p}`);
   resultados.push({
     nome: `nada escrito fora do repositório (${vigiadas.length} pastas globais vigiadas por mtime)`,

@@ -34,3 +34,21 @@ describe('prova de escrita fora do repositório (POL-4)', () => {
     }
   });
 });
+
+describe('logsNovosDoNpm (decisão 71)', () => {
+  it('separa os logs novos deste repositório dos de outro projeto e ignora os antigos', async () => {
+    const { mkdtempSync, writeFileSync, utimesSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join: j } = await import('node:path');
+    const { logsNovosDoNpm } = await import('./fora-do-repositorio.ts');
+    const pasta = mkdtempSync(j(tmpdir(), 'logs-npm-'));
+    writeFileSync(j(pasta, 'a.log'), '13 verbose cwd /repo/apps/web\n');
+    writeFileSync(j(pasta, 'b.log'), '13 verbose cwd /outro/projeto\n');
+    writeFileSync(j(pasta, 'c.log'), 'sem cwd\n');
+    writeFileSync(j(pasta, 'velho.log'), '13 verbose cwd /repo\n');
+    utimesSync(j(pasta, 'velho.log'), new Date(1000), new Date(1000));
+    const r = logsNovosDoNpm('/repo', 5000, pasta);
+    expect(r.deste.sort()).toEqual(['a.log', 'c.log']);
+    expect(r.alheios).toEqual(['b.log']);
+  });
+});

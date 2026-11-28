@@ -63,6 +63,40 @@ export function logsDoNpmDoRepositorio(
   });
 }
 
+/**
+ * Logs do npm criados em `pasta` desde `desdeMs`, separados pelo `cwd`: deste repositório ou de outro projeto da VM.
+ * Decisão 71 (dono, 28/11/2026): a data de ~/.npm/_logs muda quando QUALQUER projeto da máquina roda o npm; a
+ * mudança só conta como violação da POL-4 quando algum log novo é deste repositório (ou sem cwd legível).
+ */
+export function logsNovosDoNpm(
+  raiz: string,
+  desdeMs: number,
+  pasta: string = join(homedir(), '.npm/_logs'),
+): { deste: string[]; alheios: string[] } {
+  const deste: string[] = [];
+  const alheios: string[] = [];
+  let arquivos: string[];
+  try {
+    arquivos = readdirSync(pasta).filter((f) => f.endsWith('.log'));
+  } catch {
+    return { deste, alheios };
+  }
+  const raizEsc = raiz.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const doRepo = new RegExp(`\\bverbose cwd ${raizEsc}(?:/|$)`, 'm');
+  const temCwd = /\bverbose cwd \S/m;
+  for (const f of arquivos) {
+    try {
+      const c = join(pasta, f);
+      if (statSync(c).mtimeMs < desdeMs) continue;
+      const texto = readFileSync(c, 'utf8');
+      (temCwd.test(texto) && !doRepo.test(texto) ? alheios : deste).push(f);
+    } catch {
+      deste.push(f);
+    }
+  }
+  return { deste, alheios };
+}
+
 export type Retrato = Record<string, number | null>;
 
 export function retratar(pastas: string[]): Retrato {
