@@ -68,19 +68,35 @@ const opcoesUnidade = computed(() =>
   (aguardandoUnidade.value?.unidades ?? []).map((u) => ({ valor: String(u.codigo), rotulo: u.nome })),
 );
 
-onMounted(async () => {
-  try {
-    const r = await buscarEstabelecimentos();
-    estabelecimentos.value = r.estabelecimentos;
-    rede.value = r.rede;
-    const pedida = typeof rota.query['estabelecimento'] === 'string' ? rota.query['estabelecimento'] : null;
-    escolhido.value = escolhaInicial(disponiveis.value, pedida, ultimaEscolha());
-  } catch {
-    estabelecimentos.value = [];
-  } finally {
-    carregou.value = true;
+// Falha passageira da API (reinício, rede) não pode deixar a entrada presa em "nenhum estabelecimento": tenta de novo
+// sozinha (1 s, 2 s, 4 s) e, se ainda falhar, mostra o serviço indisponível com o botão de tentar de novo. "Nenhum
+// estabelecimento" só quando a API respondeu e a rede não tem estabelecimento disponível.
+const falhouCarga = ref(false);
+const ESPERAS_MS = [1000, 2000, 4000];
+async function carregarEstabelecimentos(): Promise<void> {
+  falhouCarga.value = false;
+  for (let tentativa = 0; ; tentativa++) {
+    try {
+      const r = await buscarEstabelecimentos();
+      estabelecimentos.value = r.estabelecimentos;
+      rede.value = r.rede;
+      const pedida = typeof rota.query['estabelecimento'] === 'string' ? rota.query['estabelecimento'] : null;
+      escolhido.value = escolhaInicial(disponiveis.value, pedida, ultimaEscolha());
+      carregou.value = true;
+      return;
+    } catch {
+      const espera = ESPERAS_MS[tentativa];
+      if (espera === undefined) {
+        estabelecimentos.value = [];
+        falhouCarga.value = true;
+        carregou.value = true;
+        return;
+      }
+      await new Promise((r) => setTimeout(r, espera));
+    }
   }
-});
+}
+onMounted(carregarEstabelecimentos);
 
 /**
  * 01-ADM L62: a conta escolheu a chave do dispositivo; a recusa traz o desafio (opcoesDispositivo). O navegador pede a
@@ -300,7 +316,11 @@ async function confirmarUnidade(): Promise<void> {
       <h1 id="entrar-titulo">{{ t('entrar.titulo') }}</h1>
       <p v-if="rede" class="entrar__rede">{{ t('entrar.rede', { rede }) }}</p>
 
-      <p v-if="carregou && disponiveis.length === 0" role="alert" data-testid="sem-estabelecimentos">
+      <div v-if="falhouCarga" role="alert" data-testid="entrar-servico-indisponivel">
+        <p>{{ t('entrar.indisponivelServico') }}</p>
+        <SanteBotao :rotulo="t('casca.tentarDeNovo')" tipo="button" @acionar="carregarEstabelecimentos" />
+      </div>
+      <p v-else-if="carregou && disponiveis.length === 0" role="alert" data-testid="sem-estabelecimentos">
         {{ t('entrar.semEstabelecimentos') }}
       </p>
 
