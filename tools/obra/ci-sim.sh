@@ -7,6 +7,7 @@ C=${1:?commit}
 R=/home/mmalves/workspace/redesante/sante-sgh
 W=/home/mmalves/workspace/redesante/sante-sgh-wt/ci-sim
 N=$HOME/.nvm/versions/node/v24.22.0/bin
+REDE_ESTAVEL="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/rede-estavel.sh"
 cd "$R"
 git worktree remove --force "$W" 2>/dev/null; rm -rf "$W"
 git worktree add --detach "$W" "$C" >/dev/null 2>&1 || { echo "RESULTADO: worktree falhou"; exit 1; }
@@ -20,6 +21,7 @@ passo instalar "${E[@]}" ./pnpm install --frozen-lockfile
 passo verificar-tudo "${E[@]}" ./pnpm verificar:tudo
 passo fronteiras "${E[@]}" ./pnpm fronteiras:provar
 passo trava "${E[@]}" ./pnpm ambiente:verificar
+passo rede-estavel "$REDE_ESTAVEL"
 passo e2e "${E[@]}" AMBIENTE=ci ./pnpm e2e -- --grep "@M00|@jornada"
 passo seguranca "${E[@]}" ./pnpm seguranca:verificar
 echo "RESULTADO: VERDE ($C)"

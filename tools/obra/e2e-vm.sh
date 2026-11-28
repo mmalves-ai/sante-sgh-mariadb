@@ -89,6 +89,8 @@ while :; do
   [[ "$a" -ge "$MIN_GB" ]] && break
   echo "e2e-vm: livre=${a}G < ${MIN_GB}G, esperando 30s" >&2; sleep 30
 done
+# Rede da máquina parada (contêiner em laço de reinício derruba as conexões do Chrome): tools/obra/rede-estavel.sh.
+"$RAIZ/tools/obra/rede-estavel.sh" || exit 3
 
 # Árvore própria do commit, reaproveitada (só troca o commit e reinstala pelo lockfile, com a store da pasta).
 if git -C "$RAIZ" worktree list --porcelain | grep -qx "worktree $WT"; then
