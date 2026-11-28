@@ -87,7 +87,9 @@ class MapaReal(unittest.TestCase):
         # arquivo a arquivo, só a L6-11.tsv muda a diferença: as referências novas da PRASSINATURA_CAB ao registro
         # clínico (PRCABEVOL, linhas 205-219) e da PRRESPOSTA à PRPERGUNTA (194) alongam a cadeia que a regra do
         # complemento já separava (PRCONTEVOL atualiza registro_assistencial): 208 -> 219; a L8-09 soma 1 nas duas
-        self.assertLessEqual(len(depois), len(antes) + 11, (len(antes), len(depois)))
+        # carga única, decisão 70 (28/11): o horário de administração passa a depender das 9 tabelas de componente da
+        # prescrição (L6-12/L6-13, chave por componente): medido 213 -> 226 (+13)
+        self.assertLessEqual(len(depois), len(antes) + 13, (len(antes), len(depois)))
 
 
 class Defesa(unittest.TestCase):

@@ -1100,7 +1100,7 @@ def _servir(cm, filhos, fila, ao_feito, somar=frozenset()):
             elif op == "fim":
                 del vivos[con]
                 _esperar_fim(pid)
-                ops = partes.pop(con, []) + list(a[0])
+                ops = partes.pop(con, []) + list(a[0] or ())  # "fim" sem diferença: só as partes
                 juntadas.update((o[1], o[3]) for o in ops if o[0] == "" and o[1] in _COMPACTAVEIS
                                 and (o[3] is not None or o[2] == "set") and not da_dividida(o[3]))
                 _juntar(cm, ops, somar, entre=batida)
