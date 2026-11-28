@@ -140,7 +140,11 @@ export interface PortaDocumentos {
   ): Promise<{ registro: number; modelo: string; dataHora: string | null }[]>;
   versaoAlergias(c: ContextoDocs, paciente: number): Promise<string>;
   /** Rascunhos de alergia que só o autor (o profissional da sessão) vê, com a ação "Confirmar" ou "Retirar". */
-  rascunhosAlergia(c: ContextoDocs, paciente: number, profissional: number): Promise<RascunhoAlergiaDoAutor[]>;
+  rascunhosAlergia(
+    c: ContextoDocs,
+    paciente: number,
+    profissional: number,
+  ): Promise<RascunhoAlergiaDoAutor[]>;
   /** Linha do tempo e manifestações da alergia do paciente (03-PEP L100); 404 se a alergia não é dele. */
   historicoAlergia(c: ContextoDocs, paciente: number, alergia: number): Promise<HistoricoAlergia>;
   /** Catálogo de manifestações ativas, por nome. */

@@ -275,7 +275,8 @@ export const AVISO_CODIGO_EM_CONFLITO = 'Código também ligado a outro insumo: 
 export function escolherCodigoItem(
   achados: CodigoBarrasConhecido | readonly CodigoBarrasConhecido[] | undefined,
 ): { readonly codigo: CodigoBarrasConhecido; readonly aviso: string | null } | undefined {
-  const linhas: readonly CodigoBarrasConhecido[] = achados === undefined ? [] : Array.isArray(achados) ? achados : [achados as CodigoBarrasConhecido];
+  const linhas: readonly CodigoBarrasConhecido[] =
+    achados === undefined ? [] : Array.isArray(achados) ? achados : [achados as CodigoBarrasConhecido];
   if (linhas.length === 0) return undefined;
   const limpa = linhas.find((x) => !x.conflitoMigracao);
   const conflito = linhas.some((x) => x.conflitoMigracao) || (limpa === undefined && linhas.length > 1);
@@ -306,7 +307,9 @@ export function resolverLeitura(
   cadastro: {
     readonly etiqueta: (identificador: string) => EtiquetaConhecida | undefined;
     /** Uma linha ou todas as linhas do código (o código migrado em conflito pode ter duas). */
-    readonly codigoItem: (codigo: string) => CodigoBarrasConhecido | readonly CodigoBarrasConhecido[] | undefined;
+    readonly codigoItem: (
+      codigo: string,
+    ) => CodigoBarrasConhecido | readonly CodigoBarrasConhecido[] | undefined;
   },
 ): LeituraResolvida {
   const candidato = [lido.serie, lido.produto].find((x): x is string => !!x && identificadorValido(x));
@@ -349,7 +352,9 @@ export function resolverLeitura(
   const g = gtin14(lido.produto);
   const buscar = (codigo: string) => escolherCodigoItem(cadastro.codigoItem(codigo));
   const achado =
-    (g ? buscar(g) : undefined) ?? buscar(lido.produto) ?? (g ? buscar(g.replace(/^0+(?=.)/, '')) : undefined);
+    (g ? buscar(g) : undefined) ??
+    buscar(lido.produto) ??
+    (g ? buscar(g.replace(/^0+(?=.)/, '')) : undefined);
   if (!achado)
     return { ok: false, recusa: recusa('codigo-desconhecido', 'Código sem item cadastrado.', ['codigo']) };
   const c = achado.codigo;

@@ -289,7 +289,11 @@ describe('vetos', () => {
   });
   it('faixa até o fim do dia (24:00, a da origem): horários até 23:xx; fim antes do início segue recusado', () => {
     const p = planejarGrade(
-      pedido({ ate: '2026-10-26', duracaoMinutos: 30, faixas: [{ semana: 2, inicio: '23:00', fim: '24:00' }] }),
+      pedido({
+        ate: '2026-10-26',
+        duracaoMinutos: 30,
+        faixas: [{ semana: 2, inicio: '23:00', fim: '24:00' }],
+      }),
       ctx(),
     );
     expect(p.porDia.flatMap((d) => d.horarios)).toEqual(['23:00', '23:30']);

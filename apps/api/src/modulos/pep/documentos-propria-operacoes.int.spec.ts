@@ -1278,7 +1278,9 @@ describe.skipIf(SEM_BANCO)('documentos-propria-operacoes contra o MariaDB (clien
       [confirmada],
     );
     expect(Number(ev?.['n'])).toBe(1);
-    const d = await uma('SELECT situacao_registro, encerrado_em FROM alergia_paciente WHERE id = ?', [retirar]);
+    const d = await uma('SELECT situacao_registro, encerrado_em FROM alergia_paciente WHERE id = ?', [
+      retirar,
+    ]);
     expect(d?.['situacao_registro']).toBe('descartado');
     expect(d?.['encerrado_em']).not.toBeNull();
     expect(await ativasDoAgente()).toBe(0);

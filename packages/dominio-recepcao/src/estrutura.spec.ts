@@ -85,7 +85,9 @@ describe('serviço de senha (botão do totem)', () => {
     expect(codigos(recusasDoServico(servico({ prefixo: 'A', descricao: 'Novo' }), migrados, []))).toEqual([
       'prefixo-repetido',
     ]);
-    expect(recusasDoServico(servico({ prefixo: 'A', descricao: 'Guiche A' }), migrados, [], 7, 'A')).toEqual([]);
+    expect(recusasDoServico(servico({ prefixo: 'A', descricao: 'Guiche A' }), migrados, [], 7, 'A')).toEqual(
+      [],
+    );
     expect(
       codigos(recusasDoServico(servico({ prefixo: 'A', descricao: 'Guiche A' }), migrados, [], 7, 'B')),
     ).toEqual(['prefixo-repetido']);

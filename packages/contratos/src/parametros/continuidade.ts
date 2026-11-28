@@ -2472,7 +2472,8 @@ export const PARAMETROS_CONTINUIDADE: readonly DefinicaoParametro[] = [
     niveis: ['estabelecimento', 'rede'],
     critico: false,
     dono: 'financeiro',
-    origem: 'continuidade do hospital migrado (ADR 0006; recusas da carga, fase 3; semente 99zw_parametros_escrituracao_chaves.sql)',
+    origem:
+      'continuidade do hospital migrado (ADR 0006; recusas da carga, fase 3; semente 99zw_parametros_escrituracao_chaves.sql)',
   },
   {
     chave: 'fiscal.escrituracao.mesProcessamento',
@@ -2485,6 +2486,7 @@ export const PARAMETROS_CONTINUIDADE: readonly DefinicaoParametro[] = [
     niveis: ['estabelecimento', 'rede'],
     critico: false,
     dono: 'financeiro',
-    origem: 'continuidade do hospital migrado (ADR 0006; recusas da carga, fase 3; semente 99zw_parametros_escrituracao_chaves.sql)',
+    origem:
+      'continuidade do hospital migrado (ADR 0006; recusas da carga, fase 3; semente 99zw_parametros_escrituracao_chaves.sql)',
   },
 ];

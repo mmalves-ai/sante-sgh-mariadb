@@ -144,7 +144,8 @@ export function conferirFinalizacaoRascunhoAlergia(
       ? {
           ok: false,
           codigo: 'retirada-sem-alergia',
-          motivo: 'O rascunho propõe retirar uma alergia que não está ativa para o paciente. Descarte o rascunho.',
+          motivo:
+            'O rascunho propõe retirar uma alergia que não está ativa para o paciente. Descarte o rascunho.',
         }
       : { ok: true, acao: 'retirar', inativar: mesma.id };
   }

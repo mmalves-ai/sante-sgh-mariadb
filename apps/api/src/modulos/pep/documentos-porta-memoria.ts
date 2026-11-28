@@ -55,7 +55,10 @@ import {
   loginDaOperacao,
 } from './tipos-pep.js';
 import type { RegistradorTrilha } from '../../autorizacao/trilha.js';
-import { esquemaFinalizacaoRascunhoAlergia, MOTIVO_RETIRADA_PELO_RASCUNHO } from './documentos-propria-operacoes.js';
+import {
+  esquemaFinalizacaoRascunhoAlergia,
+  MOTIVO_RETIRADA_PELO_RASCUNHO,
+} from './documentos-propria-operacoes.js';
 import { planoNovaViaProntuario } from '@sgh/dominio-documento';
 import {
   recusaNovaVia,
@@ -1136,7 +1139,13 @@ export class PortaDocumentosMemoria implements PortaDocumentos {
       .rascunhosAlergia.filter((r) => r.paciente === paciente && r.profissional === profissional)
       .map((r) => {
         const acao: 'confirmar' | 'retirar' = r.retiradaProposta ? 'retirar' : 'confirmar';
-        return { id: r.id, agente: r.agente, retiradaProposta: r.retiradaProposta, acao, rotulo: ACAO_RASCUNHO_ALERGIA[acao] };
+        return {
+          id: r.id,
+          agente: r.agente,
+          retiradaProposta: r.retiradaProposta,
+          acao,
+          rotulo: ACAO_RASCUNHO_ALERGIA[acao],
+        };
       });
   }
   /** Fonte sintética: um rascunho de alergia do autor (como o que a carga traz), devolvendo o id. */
@@ -1481,7 +1490,13 @@ export class PortaDocumentosMemoria implements PortaDocumentos {
         const ativas = e.alergias.filter((y) => y.paciente === x.paciente && y.ativa);
         const f = conferirFinalizacaoRascunhoAlergia(
           { agenteId: r.agenteId, retiradaProposta: r.retiradaProposta },
-          ativas.map((y) => ({ id: y.id, agenteId: y.agenteId, agente: '', ativa: true, registradaEm: null })),
+          ativas.map((y) => ({
+            id: y.id,
+            agenteId: y.agenteId,
+            agente: '',
+            ativa: true,
+            registradaEm: null,
+          })),
         );
         if (!f.ok) throw new ErroOperacao(409, f.codigo, 'Rascunho não finalizado', f.motivo);
         // Finalizado, o rascunho sai da lista do autor (descartado na retirada, confirmado na confirmação).

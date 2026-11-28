@@ -1038,9 +1038,9 @@ FCLANEXTSEQITEM	TABELA	conta_hospitalar_item_autorizacao	conta_hospitalar_item_a
 FCORCAME	TABELA	orcamento_particular	orcamento_particular		FAT	L8	1037	1	COD	S		hash_linha	RICADPAC,TBCONVEN,TBTIPOACOMOD,TBUSERS		
 FCORLAME	TABELA	modelo_orcamento_item	modelo_orcamento_item		FAT	L8	1038	1	COD,PROCTO,TIPO,SUBTIPO	N		hash_linha	FCORCAME,TBPROCTO		
 RECONTAS	TABELA	conta_hospitalar	conta_hospitalar		FAT	L8	1039	201857	REG,CONTA	N		hash_bloco_chave	FCCTAEXT,TBCBOPRO,TBUSERS		
-REPROEXT	TABELA	conta_hospitalar_item	conta_hospitalar_item		FAT	L8	1040	133979	REG,PROCTO,CRM,SEQ	N		hash_bloco_chave	FCLANEXT,TBCBOPRO,TBESPEC	ATTISSAUTLANC	
+REPROEXT	TABELA	atendimento_procedimento;conta_hospitalar_item	atendimento_procedimento;conta_hospitalar_item		FAT	L8	1040	133979	REG,PROCTO,CRM,SEQ	N		hash_bloco_chave	FCLANEXT,TBCBOPRO,TBESPEC	ATTISSAUTLANC	
 RICGUIAS	TABELA	guia_fonte_pagadora	guia_fonte_pagadora		FAT	L8	1041	11592		N		hash_linha_sem_chave	FCGUIAS,RICONTAS,TBCBOPRO,TBUSERS		
-RIPROEXT	TABELA	conta_hospitalar_item	conta_hospitalar_item		FAT	L8	1042	103	REG,CONTA,PROCTO,SEQ	N		hash_linha	FCLANEXT,RICONTAS,TBCBOPRO,TBESPEC		
+RIPROEXT	TABELA	atendimento_procedimento;conta_hospitalar_item	atendimento_procedimento;conta_hospitalar_item		FAT	L8	1042	103	REG,CONTA,PROCTO,SEQ	N		hash_linha	FCLANEXT,RICONTAS,TBCBOPRO,TBESPEC		
 FCCTRLANCIHA	TABELA	equivalencia_sigtap_item;registro_ciha_procedimento	equivalencia_sigtap_item;registro_ciha_procedimento		SUS	L8	1043	660776	ID_FCLANEXT	S		faixa_id_hash_bloco	FCLANEXT	TBPROSUS	
 FCRECIBO	TABELA	recibo	recibo		FIN	L8	1044	1748	ID	S		hash_linha	FCCTAEXT,TBCBOPRO,TBMOTEXC,TBUSERS		
 TBSGHINTEGRADOR_PARAM	TABELA	assinatura_evento_parceiro	assinatura_evento_parceiro		INTG	L8	1045	1	ID	S		hash_linha			liga e desliga vira situação da assinatura de eventos

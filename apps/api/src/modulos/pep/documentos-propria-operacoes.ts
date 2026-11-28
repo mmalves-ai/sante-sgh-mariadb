@@ -128,7 +128,8 @@ export const esquemaFinalizacaoRascunhoAlergia = z
   .strict();
 
 /** Motivo gravado na alergia inativada pelo rascunho que propunha retirá-la. */
-export const MOTIVO_RETIRADA_PELO_RASCUNHO = 'Retirada proposta no rascunho do autor, confirmada na finalização.';
+export const MOTIVO_RETIRADA_PELO_RASCUNHO =
+  'Retirada proposta no rascunho do autor, confirmada na finalização.';
 
 /** Validade da receita: a data LOCAL da emissão (fuso do estabelecimento) somada dos dias de validade. */
 export function validadeLocal(emitida: Date, fuso: string, dias: number): string {
@@ -1252,7 +1253,10 @@ export function operacoesDocumentosPropria(
         const { versao, linhas } = await versaoTravada(tx, x.paciente);
         if (versao !== x.versao) throw conflitoAlergias();
         const f = conferirFinalizacaoRascunhoAlergia(
-          { agenteId: numOuNull(r['alergeno_id']), retiradaProposta: Boolean(Number(r['retirada_proposta'])) },
+          {
+            agenteId: numOuNull(r['alergeno_id']),
+            retiradaProposta: Boolean(Number(r['retirada_proposta'])),
+          },
           linhas.map((l) => ({
             id: num(l['id']),
             agenteId: numOuNull(l['alergeno_id']),

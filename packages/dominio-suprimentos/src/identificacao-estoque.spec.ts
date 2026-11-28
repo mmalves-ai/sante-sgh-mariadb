@@ -258,10 +258,10 @@ describe('código de barras migrado ligado a dois insumos (recusas da carga, fas
     expect(escolherCodigoItem(undefined)).toBeUndefined();
   });
   it('a leitura pelo código do item devolve o insumo da linha sem marca e o aviso', () => {
-    const res = resolverLeitura(
-      lerCodigo('7890000000001', []),
-      { etiqueta: () => undefined, codigoItem: (c) => (c.endsWith('7890000000001') ? [marcada, limpa] : undefined) },
-    );
+    const res = resolverLeitura(lerCodigo('7890000000001', []), {
+      etiqueta: () => undefined,
+      codigoItem: (c) => (c.endsWith('7890000000001') ? [marcada, limpa] : undefined),
+    });
     expect(res.ok && res.insumoId).toBe(10);
     expect(res.ok && res.aviso).toBe(AVISO_CODIGO_EM_CONFLITO);
   });

@@ -139,7 +139,8 @@ export const mensagensDocumentos = {
     titulo: 'Alergias e reações adversas',
     ativas: 'Alergias ativas',
     rascunhos: 'Seus rascunhos de alergia',
-    rascunhosNota: 'Só você vê estes rascunhos. Confirme ou, no que propõe retirar, retire a alergia da lista ativa.',
+    rascunhosNota:
+      'Só você vê estes rascunhos. Confirme ou, no que propõe retirar, retire a alergia da lista ativa.',
     retirarPergunta: 'Retirar {agente} da lista de alergias ativas?',
     historico: 'Histórico',
     nova: 'Informar alergia',

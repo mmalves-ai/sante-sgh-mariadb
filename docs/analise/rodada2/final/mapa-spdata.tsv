@@ -797,7 +797,7 @@ SPDATA	REPACAGI	TABELA	horario_agenda	N	AGE	F3
 SPDATA	REPACAGN	TABELA	pre_cadastro	N	CAD	F3	
 SPDATA	REPARAM	MECANISMO	parametro	N	REC	F3	
 SPDATA	REPARATE	TABELA	regra_heranca_campo	N	REC	F3	
-SPDATA	REPROEXT	TABELA	conta_hospitalar_item	N	FAT	F3	
+SPDATA	REPROEXT	TABELA	atendimento_procedimento;conta_hospitalar_item	N	FAT	F3	
 SPDATA	RESEGUR	TABELA	titular_cobertura	N	CAD	F3	
 SPDATA	RESITAGE	TABELA	situacao_marcacao	N	AGE	F3	
 SPDATA	RETIPAGE	TABELA	canal_marcacao	N	AGE	F3	
@@ -827,7 +827,7 @@ SPDATA	RIMOTIVO	NAO		N	INT		obsoleto: inativa pelo fornecedor, 3 valores sem ref
 SPDATA	RIPARAM	MECANISMO	parametro	N	INT	F3	
 SPDATA	RIPREINT	TABELA	agendamento_internacao	N	INT	F3	
 SPDATA	RIPROCFMRPUSP	NAO		N			obsoleto: tabela de procedimento legada; procedimento usa terminologia oficial
-SPDATA	RIPROEXT	TABELA	conta_hospitalar_item	N	FAT	F3	
+SPDATA	RIPROEXT	TABELA	atendimento_procedimento;conta_hospitalar_item	N	FAT	F3	
 SPDATA	RIPROTOC	NAO		N	HOT		obsoleto: registro unico legado; o negocio fica em protocolo_tramite e movimento_prontuario
 SPDATA	RISETOR	TABELA	setor_tramite	N	HOT	F3	
 SPDATA	RISITREGLEITO	TABELA	situacao_pedido_leito	N	INT	F3	

@@ -85,7 +85,10 @@ describe('rascunho de alergia do autor (porta em memória)', () => {
     expect(depois!.ativa).toBe(false);
     expect(depois!.motivoInativacao).toBe(MOTIVO_RETIRADA_PELO_RASCUNHO);
     const h = await porta.historicoAlergia(c, PACIENTE, ativa!.id);
-    expect(h.passos.map((p) => [p.titulo, p.motivo])).toContainEqual(['Retirada da lista', MOTIVO_RETIRADA_PELO_RASCUNHO]);
+    expect(h.passos.map((p) => [p.titulo, p.motivo])).toContainEqual([
+      'Retirada da lista',
+      MOTIVO_RETIRADA_PELO_RASCUNHO,
+    ]);
     expect(await porta.rascunhosAlergia(c, PACIENTE, AUTOR)).toEqual([]);
     // Nunca cria outra alergia: só a que existia, agora inativa.
     expect(await porta.alergias(c, PACIENTE)).toHaveLength(1);
