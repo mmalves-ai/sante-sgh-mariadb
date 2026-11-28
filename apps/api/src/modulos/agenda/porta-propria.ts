@@ -232,7 +232,7 @@ const MARCACAO_NA_GRADE = "(s.significado <> 'cancelada' OR cm.horario_liberado 
 const SELECT_MARCACAO = `SELECT m.id, m.paciente_id, m.retorno, m.encaixe, m.marcado_em, m.observacao, m.motivo_encaixe,
   m.remarcada_marcacao_horario_id, m.horario_agenda_id, h.agenda_servico_id, h.data_referencia, h.inicio_em,
   a.nome AS nome_agenda, s.significado, c.codigo AS canal, fp.codigo AS convenio, fp.nome AS nome_convenio,
-  COALESCE(pf.nome, pc.nome) AS paciente, p.numero_prontuario, p.pessoa_fisica_id, pc.telefone AS pc_telefone,
+  COALESCE(pf.nome, pc.nome, IF(pc.id IS NOT NULL, '(sem nome na origem)', NULL)) AS paciente, p.numero_prontuario, p.pessoa_fisica_id, pc.telefone AS pc_telefone,
   pc.celular AS pc_celular, u.login AS marcado_por, gpl.descricao AS prioridade_legal,
   gpl.peso AS prioridade_legal_peso, m.pre_cadastro_id, pc.situacao AS pre_cadastro_situacao
 FROM marcacao_horario m
@@ -914,7 +914,7 @@ export class PortaAgendaPropria implements PortaAgenda {
       const [t] = await l.consultar(`SELECT COUNT(*) AS n ${base}`, params);
       const linhas = await l.consultar(
         `SELECT cm.id, cm.cancelado_em, cm.complemento, cm.solicitante, mc.codigo AS motivo_codigo, mc.descricao,
-           u.login, h.agenda_servico_id, a.nome, h.data_referencia, h.inicio_em, COALESCE(pf.nome, pc.nome) AS paciente
+           u.login, h.agenda_servico_id, a.nome, h.data_referencia, h.inicio_em, COALESCE(pf.nome, pc.nome, IF(pc.id IS NOT NULL, '(sem nome na origem)', NULL)) AS paciente
          ${base} ORDER BY cm.id DESC LIMIT ? OFFSET ?`,
         [...params, f.porPagina, (f.pagina - 1) * f.porPagina],
       );

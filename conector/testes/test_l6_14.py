@@ -28,7 +28,8 @@ class Plano(unittest.TestCase):
         self.assertEqual(self.plano["RIBLOCOS"]["destinos"], ["bloco_internacao", "unidade_internacao"])
         self.assertEqual(self.plano["RICTRLOC"]["destinos"], ["ocupacao_leito"])
         self.assertEqual(self.plano["RIACOMOD"]["destinos"], ["acomodacao"])
-        self.assertEqual(self.plano["RILEITOS"]["destinos"], ["leito_hospitalar"])
+        # recusas-fase3: o quarto implícito do leito cujo quarto não existe na origem (secundário `antes`)
+        self.assertEqual(self.plano["RILEITOS"]["destinos"], ["leito_hospitalar", "acomodacao"])
         self.assertEqual(self.plano["RIPARAM"]["destinos"], ["sequencia_negocio"])
         self.assertEqual(self.plano["RISITREGLEITO"]["destinos"], ["situacao_pedido_leito"])
         self.assertEqual(self.plano["TBALTARN"]["destinos"], ["desfecho_recem_nascido"])
@@ -124,18 +125,22 @@ class Plano(unittest.TestCase):
         # nome concorrente: sem NOME, o código do quarto (nada se perde, o quarto e os leitos carregam)
         nomes = [c["coluna"] for c in self.plano["RIACOMOD"]["colunas"]["acomodacao"] if c["destino"] == "nome"]
         self.assertEqual(nomes, ["NOME", "ACOMOD"])
-        # alimentadora única de acomodacao: a outra tabela que escreve nela (TBACOMODLEITO, L6-15) só COMPLETA o
-        # quarto de RIACOMOD (`complementa` na via do id: UPDATE da linha resolvida por ref:RIACOMOD, nunca linha nova)
+        # alimentadora principal de acomodacao: TBACOMODLEITO (L6-15) COMPLETA o quarto de RIACOMOD (UPDATE da linha
+        # resolvida por ref:RIACOMOD) e só cria o quarto sem par na origem (recusas-fase3 R2a: `complementa_ou_cria`);
+        # RILEITOS cria o quarto implícito só quando o quarto do leito não existe (`destino_se_sem_ref:`)
         decl = [c for c in self.mapa["colunas_decl"] if (c.get("destino") or "").startswith("acomodacao.")]
-        complementa = {c["tabela"] for c in decl if "complementa" in (c.get("via") or "").split(";")}
-        self.assertEqual({c["tabela"] for c in decl} - complementa, {"RIACOMOD"})
+        complementa = {c["tabela"] for c in decl if {"complementa", "complementa_ou_cria"} & set(
+            (c.get("via") or "").split(";"))}
+        implicito = {c["tabela"] for c in decl if "destino_se_sem_ref:RIACOMOD(BLOCO,ACOMOD)" in (c.get("via") or "")}
+        self.assertEqual({c["tabela"] for c in decl} - complementa - implicito, {"RIACOMOD"})
         for t in complementa:
             via = next(c["via"] for c in decl if c["tabela"] == t and c["destino"] == "acomodacao.id")
             self.assertTrue(via.startswith("ref:RIACOMOD("), t)
             # nenhuma coluna que RIACOMOD grava é escrita pela complementar (duas fontes divergiriam na conciliação)
             proprias = {c["destino"] for c in decl if c["tabela"] == "RIACOMOD"}
-            self.assertFalse({c["destino"] for c in decl if c["tabela"] == t and c["destino"] != "acomodacao.id"}
-                             & proprias, t)
+            # (as `so_criacao` só valem no quarto criado, sem par em RIACOMOD: nunca entram no UPDATE)
+            self.assertFalse({c["destino"] for c in decl if c["tabela"] == t and c["destino"] != "acomodacao.id"
+                              and "so_criacao" not in (c.get("via") or "").split(";")} & proprias, t)
 
     def test_ordem_de_carga(self):
         """Referência declarada a pai que carrega DEPOIS fica NULL (pai_inexistente). Em regra_documento_internacao NULL

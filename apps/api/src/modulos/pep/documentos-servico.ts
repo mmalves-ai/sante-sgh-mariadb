@@ -1079,6 +1079,11 @@ export class ServicoDocumentos {
   }
 
   /** Linha do tempo e manifestações da alergia (03-PEP L100): nada é apagado, a retirada mostra o histórico. */
+  /** Os rascunhos de alergia do autor (vazio para quem não é profissional): a tela oferece confirmar ou retirar. */
+  async rascunhosAlergia(c: ContextoDocs, paciente: number, prof: ProfissionalPep | null) {
+    if (prof === null) return [];
+    return this.porta.rascunhosAlergia(c, paciente, prof.idProfissional);
+  }
   historicoAlergia(c: ContextoDocs, paciente: number, alergia: number): Promise<HistoricoAlergia> {
     return this.porta.historicoAlergia(c, paciente, alergia);
   }

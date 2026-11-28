@@ -147,7 +147,14 @@ describe('execução: lista branca dos contadores do motor', () => {
       }),
     });
     expect(e.entidades).toEqual([
-      { entidade: 'paciente', registrosOrigem: 320, registrosDestino: 318, recusados: 2, conferido: true },
+      {
+        entidade: 'paciente',
+        registrosOrigem: 320,
+        registrosDestino: 318,
+        recusados: 2,
+        descartadosProvados: 0,
+        conferido: true,
+      },
     ]);
     expect(JSON.stringify(e)).not.toContain('TABELA_DA_ORIGEM');
     expect(e.pendencias).toEqual({

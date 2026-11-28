@@ -201,7 +201,7 @@ class SituacaoBase:
                     with cn.cursor() as c:
                         c.execute("SET STATEMENT max_statement_time=%.1f FOR SELECT tabela_origem, COUNT(*) FROM `%s`."
                                   "conector_origem FORCE INDEX (ix_conector_origem_destino) WHERE entidade_destino=%%s"
-                                  " AND id_destino IS NULL AND regra_recusa IS NOT NULL AND regra_recusa<>'descartada_lixo'"
+                                  " AND id_destino IS NULL AND regra_recusa IS NOT NULL AND regra_recusa NOT IN ('descartada_lixo','descartada_redundante','coberto_pelo_espelho')"
                                   " GROUP BY tabela_origem"
                                   % (lim, self.ctl), (e,))
                         r = c.fetchall()

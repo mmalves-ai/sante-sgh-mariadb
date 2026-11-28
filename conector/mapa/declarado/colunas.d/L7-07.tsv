@@ -13,9 +13,11 @@ TBUNICON	ID_TBTISSUNIDMED		chave_origem			L7-07: sem destino: termo TISS de unid
 TBUNICON	REF_UNIMED		inteiro			L7-07: sem destino: código de unidade de operadora, sem coluna no modelo
 GEITENS	COD	insumo.codigo	texto			L7-07: chave inteira da origem gravada como código (texto)
 GEITENS	NOME	insumo.nome	texto_nome			L7-07: sem nome recusa a linha (NOT NULL)
+GEITENS	COD	insumo.nome	texto		presumida	L7-07 (recusas fase 3): sem nome, o código como nome (1 medido), valor_presumido
 GEITENS	=~outro	insumo.tipo				L7-07: o tipo vem de várias marcas da origem (MAT, MEDGERAL, SOLUCAO, DIET*): entra 'outro' com valor_presumido por linha (de-para por marcas pedido no L7-07.json)
 GEITENS	GRU	insumo.grupo_insumo_id	chave_origem		ref:GEGRUPOS	L7-07: grupo do insumo (L7, ordem 548); nunca visto: pai_inexistente e recusa (NOT NULL)
-GEITENS	UNI_ARM	insumo.estoque_unidade_medida_id	chave_origem		ref:TBUNICON	L7-07: unidade de estoque (mesma fatia); recusada: pai_pendente; nunca vista: pai_inexistente e recusa (NOT NULL)
+GEITENS	UNI_ARM	insumo.estoque_unidade_medida_id	chave_origem		ref:TBUNICON;normalizar	L7-07: unidade de estoque (mesma fatia); recusada: pai_pendente; nunca vista: pai_inexistente e recusa (NOT NULL); recusas fase 3 (R2b): sem par exato, a chave da unidade com maiúsculas e sem espaços nas pontas (par único, chave_normalizada)
+GEITENS	UNI_CON	insumo.estoque_unidade_medida_id	chave_origem		ref:TBUNICON;presumida	L7-07 (recusas fase 3): sem unidade de estoque válida, a de consumo (514 medidos), valor_presumido
 GEITENS	UNI_COMP	insumo.compra_unidade_medida_id	chave_origem		ref:TBUNICON	L7-07: unidade de compra; nunca vista: NULL com pai_inexistente
 GEITENS	UNI_CON	insumo.consumo_unidade_medida_id	chave_origem		ref:TBUNICON	L7-07: unidade de consumo; nunca vista: NULL com pai_inexistente
 GEITENS	COD_DCB	insumo.codigo_dcb	texto			L7-07: código DCB informado
@@ -127,7 +129,7 @@ GENOMCOM	COD		inteiro			L7-07: sem destino: sequência do nome comercial no item
 GENOMCOM	TIPO_REF		inteiro			L7-07 (recusas fase 2, ADR 0011): sem destino: tabela de preço da apresentação (0 com valor na referência); o código vai em codigo_referencia_preco
 GEUNIPRESC	ITEM	insumo_unidade.insumo_id	chave_origem		ref:GEITENS	L7-07: insumo (mesma fatia); recusado: pai_pendente
 GEUNIPRESC	UNI_PRESC	insumo_unidade.unidade_medida_id	chave_origem		ref:TBUNICON	L7-07: unidade (mesma fatia); nunca vista: pai_inexistente e recusa (NOT NULL); repetida no insumo: 1062
-GEUNIPRESC	FATOR_CONV	insumo_unidade.fator_conversao	decimal		so_se:~FATOR_CONV=0!fator_conversao_zero	L7-07: nulo recusa (NOT NULL); zero recusa (CHECK > 0); recusas fase 3: fator zero torna a conversão impossível (nunca presumido: risco de dose): fica fora com a pendência para o farmacêutico cadastrar a unidade
+GEUNIPRESC	FATOR_CONV	insumo_unidade.fator_conversao	decimal		so_se:FATOR_CONV>0!fator_conversao_zero	L7-07: nulo recusa (NOT NULL); zero recusa (CHECK > 0); recusas fase 3: fator zero torna a conversão impossível (nunca presumido: risco de dose): fica fora com a pendência para o farmacêutico cadastrar a unidade; R2b: comparador numérico (zero, negativo ou nulo ficam fora com a pendência)
 GEUNIPRESC	ORDEM	insumo_unidade.ordem	inteiro			L7-07: ordem de exibição
 GEUNIPRESC	DOSE_MINIMA	insumo_unidade.dose_minima	decimal			L7-07: máxima menor que a mínima recusa (CHECK)
 GEUNIPRESC	DOSE_MAXIMA	insumo_unidade.dose_maxima	decimal			L7-07: ver DOSE_MINIMA
@@ -153,8 +155,8 @@ GEVALMEM	ID_GENOMCOM		chave_origem			L7-07: sem destino: apresentação comercia
 GEVALMEM	@estabelecimento	saldo_lote.estabelecimento_id			saldo_lote	L7-07: saldo ATUAL do lote no local (mesmo grão de uq_saldo_lote: local x lote); destino fora do mapa pela via
 GEVALMEM	@id	saldo_lote.lote_insumo_id				L7-07: o lote gravado (ou adotado) por esta linha
 GEVALMEM	LOCAL	saldo_lote.local_estoque_id	chave_origem		ref:GELOCARM	L7-07: local do saldo
-GEVALMEM	QTDE	saldo_lote.quantidade	decimal_nao_negativo			L7-07: saldo do lote no local
-GEVALMEM	QTDE_KIT	saldo_lote.quantidade_em_kit	decimal_nao_negativo			L7-07: parte do saldo dentro de kits
+GEVALMEM	QTDE	saldo_lote.quantidade	decimal_nao_negativo		somar_na_adocao:local_estoque_id,lote_insumo_id	L7-07: saldo do lote no local; recusas fase 3 (R2b): lote ADOTADO (variante de grafia) com o saldo do mesmo local já gravado: SOMA na linha existente (lote_variante_grafia), sem 1062
+GEVALMEM	QTDE_KIT	saldo_lote.quantidade_em_kit	decimal_nao_negativo		somar_na_adocao:local_estoque_id,lote_insumo_id	L7-07: parte do saldo dentro de kits; recusas fase 3 (R2b): lote ADOTADO (variante de grafia) com o saldo do mesmo local já gravado: SOMA na linha existente (lote_variante_grafia), sem 1062
 GEVALMEM	=@data_carga	saldo_lote.competencia	data_primeiro_dia_mes			L7-07: mês corrente do saldo = mês da carga (regra sobre =@data_carga, rodada 4)
 GEVALMEM	=migracao	saldo_lote.origem				L7-07 r4: saldo vindo da migração
 GEITEMKITRAS	ID_GEKITRAS	kit_rastreavel_item.kit_rastreavel_id	chave_origem		ref:GEKITRAS;adotar:kit_rastreavel_id,insumo_id	L7-07 r3 (correção): kit rastreável (L7, ordem 560); nunca visto: pai_inexistente e recusa (NOT NULL). A origem tem uma linha por insumo E LOTE do kit (1795 pares kit+insumo repetidos em 4216 linhas, todos com lotes distintos, na referência): o par repetido ADOTA o item já gravado (adotado_existente, baixa) e grava o seu lote em kit_rastreavel_lote
@@ -181,8 +183,10 @@ GEKITITE	ITEM	kit_material_item.insumo_id	chave_origem		ref:GEITENS	L7-07 cobert
 GEKITITE	ITEM	kit_material_item.unidade_medida_id			ref:GEITENS>UNI_ARM>TBUNICON	L7-07 cobertura: a origem não guarda a unidade do kit; quantidade na unidade de estoque do insumo (UNI_ARM), pela referência encadeada ao insumo; decisão em F4-decisoes-destino.md
 GEKITITE	QTDE	kit_material_item.quantidade	decimal			L7-07 cobertura: nula recusa (NOT NULL); zero ou negativa recusa (CHECK > 0)
 GEKITITE	ITEM_OBRIG_KIT_RASTREAVEL	kit_material_item.obrigatorio_kit_rastreavel	booleano_sn			L7-07 cobertura: S/N; fora do domínio: valor_fora_do_dominio e fica o padrão (FALSE)
-GESALDOKITRAS	ID_GEITEMKITRAS	kit_rastreavel_lote.id	chave_origem		ref:GEITEMKITRAS/kit_rastreavel_lote;complementa	L7-07 r3 (correção): o saldo é do LOTE no kit (kit_rastreavel_lote: 'saldo do kit por lote'): UPDATE do lote gravado pela linha (complementa pelo destino secundário do pai); linha sem lote ou com lote não gravado: pai_inexistente; item recusado: pai_pendente. O saldo do item (kit_rastreavel_item.saldo_atual) é a soma dos lotes: sobrescrever por linha deixaria o do último lote (pedido kit_quantidade_soma)
+GESALDOKITRAS	ID_GEITEMKITRAS	kit_rastreavel_lote.id	chave_origem		ref:GEITEMKITRAS/kit_rastreavel_lote;complementa;destino_se:ID_GEITEMKITRAS>GEITEMKITRAS>ID_GEVALMEM	L7-07 r3 (correção): o saldo é do LOTE no kit (kit_rastreavel_lote: 'saldo do kit por lote'): UPDATE do lote gravado pela linha (complementa pelo destino secundário do pai); linha sem lote ou com lote não gravado: pai_inexistente; item recusado: pai_pendente. O saldo do item (kit_rastreavel_item.saldo_atual) é a soma dos lotes: sobrescrever por linha deixaria o do último lote (pedido kit_quantidade_soma); recusas fase 3 (R2a): só o item com lote (destino_se); o item sem lote guarda o saldo no próprio item (abaixo)
 GESALDOKITRAS	QTDE_SALDO	kit_rastreavel_lote.quantidade	decimal_nao_negativo			L7-07 r3 (correção): saldo atual do lote no kit; negativo vira NULL com valor_fora_do_dominio e fica o gravado
+GESALDOKITRAS	ID_GEITEMKITRAS	kit_rastreavel_item.id	chave_origem		ref:GEITEMKITRAS;complementa;principal	recusas fase 3 (R2a): o saldo completa o item do kit gravado (ou adotado) pela linha do item; item recusado: pai_pendente
+GESALDOKITRAS	QTDE_SALDO	kit_rastreavel_item.saldo_atual	decimal_nao_negativo		se:ID_GEITEMKITRAS>GEITEMKITRAS>ID_GEVALMEM=	recusas fase 3 (R2a): saldo atual do item SEM lote (2.686); com lote a condição fica fora e o UPDATE não toca o saldo do item (vários lotes por item: o saldo fica em cada lote)
 GECADBAL	@estabelecimento	inventario_estoque.estabelecimento_id				L7-07 r3: balanço do estoque = inventário do local
 GECADBAL	#codigo_derivado:ANO+MES+DOC:20:balanco_	inventario_estoque.numero				L7-07 (recusas fase 2, A04): número com prefixo de domínio pelo ANO, MES e DOC (o mesmo DOC aparece em meses e anos diferentes: 173 recusas 1062)
 GECADBAL	ARM	inventario_estoque.local_estoque_id	chave_origem		ref:GELOCARM	L7-07 r3: local inventariado

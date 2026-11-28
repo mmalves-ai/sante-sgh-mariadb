@@ -16,9 +16,9 @@ COPERIODESCRIT	NOME	parametro_opcao.rotulo	texto_nome			L8-09 recusas-fase3 (ADR
 COPERIODESCRIT	=migracao	parametro_opcao.origem				L8-09 recusas-fase3 (ADR 0006): opção trazida pela migração
 COTP_ORIGEM_LANCAMENTO	ID	origem_lancamento_contabil.codigo	inteiro			L8-09: código de negócio (número gravado como texto)
 COTP_ORIGEM_LANCAMENTO	DESCRICAO	origem_lancamento_contabil.descricao	texto			L8-09: descrição; vazia recusa a linha (NOT NULL)
-COTP_ORIGEM_LANCAMENTO	DESCRICAO	origem_lancamento_contabil.modulo	texto	valores		L8-09: módulo pelo nome genérico do módulo na descrição (valores.d/L8-09.tsv); descrição fora da lista: valor_fora_do_dominio e recusa (NOT NULL), visível na conciliação até o cliente acrescentar o par no painel
-COTP_ORIGEM_LANCAMENTO	ID	origem_lancamento_contabil.modulo	inteiro	valores	senao	L8-09 recusas-fase3: módulo pelo código quando a descrição não casa (valores.d/L8-09.tsv: 3 faturamento, 8 folha)
-COTP_ORIGEM_LANCAMENTO	=~contabil	origem_lancamento_contabil.modulo			senao	L8-09 recusas-fase3: sem módulo identificável: contábil PRESUMIDO (valor_presumido), o cliente reclassifica
+COTP_ORIGEM_LANCAMENTO	DESCRICAO	origem_lancamento_contabil.modulo	texto	valores		L8-09 (concorrente 1ª de 3, ordem de preferência: descrição, código, contábil presumido; as seguintes com `senao`): módulo pelo nome genérico do módulo na descrição (valores.d/L8-09.tsv); descrição fora da lista: valor_fora_do_dominio e recusa (NOT NULL), visível na conciliação até o cliente acrescentar o par no painel
+COTP_ORIGEM_LANCAMENTO	ID	origem_lancamento_contabil.modulo	inteiro	valores	senao	L8-09 recusas-fase3 (concorrente 2ª de 3, só se a descrição não deu o módulo): módulo pelo código quando a descrição não casa (valores.d/L8-09.tsv: 3 faturamento, 8 folha)
+COTP_ORIGEM_LANCAMENTO	=~contabil	origem_lancamento_contabil.modulo			senao	L8-09 recusas-fase3 (concorrente 3ª de 3, a última): sem módulo identificável: contábil PRESUMIDO (valor_presumido), o cliente reclassifica
 COTP_ORIGEM_LANCAMENTO	DESCRICAO	origem_lancamento_contabil.automatico	texto	valores		L8-09: derivado do mesmo de-para do módulo (manual: 0; módulo integrado: 1); sem par: padrão do DDL (TRUE), o lado seguro
 COTP_ORIGEM_LANCAMENTO	DESCRICAO	origem_lancamento_contabil.permite_lancamento_manual	texto	valores		L8-09: derivado do mesmo de-para do módulo (só a origem manual aceita digitação); sem par: padrão do DDL (FALSE), o lado seguro
 CTCTARECEITANCI	ID	conta_receita_custeio.codigo	inteiro			L8-09: código de negócio (número gravado como texto)
@@ -230,7 +230,7 @@ DMCADLEIAUTE	=lista	parametro_definicao.tipo				L8-09 r5 (ADR 0006): parâmetro 
 DMCADLEIAUTE	=lista de opções do sistema anterior, preservada na migração (ADR 0006)	parametro_definicao.fundamento				L8-09 r5 (ADR 0006): origem da lista, visível na tela de parâmetros
 DMCADLEIAUTE	@id:parametro_definicao	parametro_opcao.parametro_definicao_id			parametro_opcao;principal	L8-09 r5 (ADR 0006): opção da lista (destino principal: uma linha da origem = uma opção); leiaute por ano-calendário (sem carregador oficial; ADR 0006, 4: item do hospital): ordem e rótulo = ano
 DMCADLEIAUTE	ANO_REFERENCIA_LEIAUTE	parametro_opcao.sequencia	inteiro			L8-09 r5 (ADR 0006): ordem da opção = código da origem
-DMCADLEIAUTE	COD_IDENT_ESTRUTURA_LEIAUTE	parametro_opcao.valor	texto			L8-09 r5 (ADR 0006): valor da opção (o que as colunas consumidoras guardavam)
+DMCADLEIAUTE	COD_IDENT_ESTRUTURA_LEIAUTE	parametro_opcao.valor	texto		so_se:COD_IDENT_ESTRUTURA_LEIAUTE!sem_conteudo_util	L8-09 r5 (ADR 0006): valor da opção (o que as colunas consumidoras guardavam); recusas-fase3: ano sem código de leiaute (linha só com a chave) fica fora, com pendência baixa agregada
 DMCADLEIAUTE	ANO_REFERENCIA_LEIAUTE	parametro_opcao.rotulo	texto			L8-09 r5 (ADR 0006): rótulo da opção; vazio recusa (NOT NULL) salvo presumido abaixo
 DMCADLEIAUTE	=migracao	parametro_opcao.origem				L8-09 r5 (ADR 0006): opção trazida pela migração
 ESTPCODAJUSTE	ID		chave_origem			L8-09 r5 (ADR 0006): chave da origem (conector_origem)

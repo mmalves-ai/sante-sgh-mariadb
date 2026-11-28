@@ -192,7 +192,29 @@ AMOSTRA_AGREGADA = 20
 # a decisão 65; conta como fechada (nunca aberta nem reemitida) e a linha nunca é apagada da origem. O filho cujo pai
 # fechou assim fecha também (carga_mapa._referencia_chave).
 DESCARTADA_LIXO = "descartada_lixo"
-AGREGADAS = AGREGADAS | {DESCARTADA_LIXO}
+# recusas-fase3 (R2b): linha REDUNDANTE com prova (a informação já está no destino por outra linha): fecha como o lixo,
+# sem retentar nem contar como sobra
+DESCARTADA_REDUNDANTE = "descartada_redundante"
+# recusas-fase3 (R2c): linha de preço licenciado da tabela do hospital pulada pela carga (`!licenca_nao_comprovada`) cujo
+# (código, edição) a semente do espelho do cliente gravou (semente_espelho.semear): o preço está no espelho, fecha como
+# coberta (informativa, agregada), nunca recusa
+COBERTO_PELO_ESPELHO = "coberto_pelo_espelho"
+FECHADAS = frozenset({DESCARTADA_LIXO, DESCARTADA_REDUNDANTE, COBERTO_PELO_ESPELHO})
+
+
+def contar_recusadas(existente, vistas):
+    """recusas-fase3 (R2c): (recusadas abertas, descartadas provadas) entre as chaves vistas: id_destino nulo; a regra
+    em FECHADAS (lixo, redundante, coberta pelo espelho) é descarte provado, nunca recusa. A conciliação soma as duas."""
+    rec = desc = 0
+    for k in vistas:
+        a = existente.get(k, (None,))
+        if a[0] is None:
+            if len(a) > 3 and a[3] in FECHADAS:
+                desc += 1
+            else:
+                rec += 1
+    return rec, desc
+AGREGADAS = AGREGADAS | FECHADAS
 
 
 def agregavel(regra, grav):
@@ -666,7 +688,7 @@ class Carga:
             if r.get(k):  # a linha recalculou a mesma pendência que já foi reemitida: conta uma vez só
                 r[k] -= 1
                 return
-        if agregavel(regra, grav) and (not recusa or regra == DESCARTADA_LIXO):
+        if agregavel(regra, grav) and (not recusa or regra in FECHADAS):
             if self.__dict__.get("_nova_atual") == (tab, p[1]):
                 self._buf.append(Agregada(p))
                 return
@@ -1031,10 +1053,10 @@ class Carga:
         self._nova_atual, self._vista_atual = _marcas_linha(tab, chave, ant)
         if ant is None:
             return "nova", None
-        if self._retentar(tab, ant):
+        if self._retentar(tab, ant) or self._cobertura_desfeita(tab, chave, ant):
             return "nova", None
         ja = None
-        if ant[0] is None and not MAPA.get(tab, {}).get("sem_destino") and ant[3] != DESCARTADA_LIXO:
+        if ant[0] is None and not MAPA.get(tab, {}).get("sem_destino") and ant[3] not in FECHADAS:
             ja = ant[3] or "recusa_sem_regra_registrada"
             self._pendencia(tab, chave, ja, ant[4] or "alta", recusa=True)
         self._reemitir_avisos(tab, chave, ja)  # no Importar a linha já vista nunca é regravada
@@ -1045,12 +1067,24 @@ class Carga:
         self._pendencia(tab, chave, "alteracao_aguarda_sincronizar", "baixa")
         return "alterada", ant
 
+    def _cobertura_desfeita(self, tab, chave, ant):
+        """recusas-fase3 (corretor do R2c): `coberto_pelo_espelho` depende do espelho do cliente, não da origem. Se a
+        semente DESTA execução não cobre mais a chave (ex.: ressemeadura que apagou os preços da edição), a linha é
+        reaberta e passa de novo pela carga, que a recusa com a regra da semente (nunca fica como descarte provado).
+        Sem a semente nesta execução, nada muda."""
+        if ant[0] is not None or ant[3] != COBERTO_PELO_ESPELHO or not self.__dict__.get("_semente_rodou"):
+            return False
+        if chave in self.__dict__.get("_cobertos_espelho", {}).get(tab, ()):
+            return False
+        self.cont["cobertas_reabertas"] = self.cont.get("cobertas_reabertas", 0) + 1
+        return True
+
     def _retentar(self, tab, ant):
         """Recusada já vista que esta passada tenta de novo (reprocessar_recusadas): id_destino nulo COM regra de recusa
         (a linha sem destino por natureza nunca é recusa). Gravando, nenhuma pendência dela se repete nesta execução, e
         a antiga fica resolvida (relatorio.resolver); recusada de novo, a pendência é a recalculada agora."""
         if not (self.reprocessar and ant[0] is None and ant[3]) or MAPA.get(tab, {}).get("sem_destino") \
-                or ant[3] == DESCARTADA_LIXO:  # recusas-fase3: a linha fechada como lixo não é retentada
+                or ant[3] in FECHADAS:  # recusas-fase3: a linha fechada como lixo não é retentada
             return False
         self.cont["recusadas_reprocessadas"] = self.cont.get("recusadas_reprocessadas", 0) + 1
         return True
@@ -1290,7 +1324,7 @@ class Carga:
         `endereco_aguarda_evidencia`, ou sem registro nenhum)."""
         if sub == "endereco" and (ant is None or ant[0] is None and ant[3] == self.AGUARDA_EVIDENCIA):
             return True
-        return bool(self.reprocessar and ant is not None and ant[0] is None and ant[3] and ant[3] != DESCARTADA_LIXO)
+        return bool(self.reprocessar and ant is not None and ant[0] is None and ant[3] and ant[3] not in FECHADAS)
 
     def _subs_ja_carregadas(self, chave, l, somar=True, h=None):
         """Paciente já carregado: reemite a regra das subentidades recusadas e os avisos abertos das gravadas (L10:
@@ -1303,7 +1337,7 @@ class Carga:
             if ant is not None and ant[0] is not None:
                 self._reemitir_avisos("RICADPAC", k)
             if not somar:
-                if ant is not None and ant[0] is None and ant[3] != DESCARTADA_LIXO:
+                if ant is not None and ant[0] is None and ant[3] not in FECHADAS:
                     self._pendencia("RICADPAC", k, ant[3] or "recusa_sem_regra_registrada", ant[4] or "baixa")
                 continue
             if not self._presente(col, l[col]):
@@ -1319,7 +1353,7 @@ class Carga:
                 v = "sem_registro"
             elif ant[0] is None:
                 v = RECUSADO
-                if ant[3] != DESCARTADA_LIXO:
+                if ant[3] not in FECHADAS:
                     self._pendencia("RICADPAC", k, ant[3] or "recusa_sem_regra_registrada", ant[4] or "baixa")
             else:
                 v = ant[2].hex() if ant[2] is not None else "sem_resumo_gravado"
@@ -2034,11 +2068,12 @@ class Carga:
                 destino[r[0]] = (resumo(r[1:-1]).hex(), bool(r[-1]))
             aguardam = self.aguardam.get(ent, set())
             so, sd, editados = self._conferir(ent, tab, destino, vistas, aguardam)
-            recusadas = sum(1 for k in vistas if self.existente.get(tab, {}).get(k, (None,))[0] is None)
+            recusadas, descartadas = contar_recusadas(self.existente.get(tab, {}), vistas)
             lidos = int(contagens.get(tab, 0))
-            ok = conciliacao_conferida(lidos, len(vistas), len(destino), recusadas, so, sd)
+            ok = conciliacao_conferida(lidos, len(vistas), len(destino), recusadas + descartadas, so, sd)
             res[ent] = {"tabela_origem": tab, "registros_origem": lidos, "registros_destino": len(destino),
-                        "recusados": recusadas, "aguardam_sincronizar": len(aguardam),
+                        "recusados": recusadas, "descartados_provados": descartadas,
+                        "aguardam_sincronizar": len(aguardam),
                         "editados_no_destino": editados, "apagados_na_origem": apagadas,
                         "soma_origem": so, "soma_destino": sd, "conferido": ok}
         if "RICADPAC" in self.tabelas:

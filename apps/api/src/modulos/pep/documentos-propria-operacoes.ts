@@ -6,6 +6,8 @@
 //     livre (duplicidade da livre pela descrição normalizada: sem acento, sem caixa, espaços colapsados), ou a
 //     declaração "nega alergias" (nega repetida sem alergia depois dela: 409);
 //   - pep.inativarAlergia: nova versão da linha (ativa = falso, quem, quando e o motivo); nunca apagada;
+//   - pep.finalizarRascunhoAlergia: o autor finaliza o rascunho (confirma a alergia ou, no que propõe retirar,
+//     inativa a confirmada do mesmo alérgeno e descarta o rascunho), pela regra do domínio;
 //   - pep.emitirDocumento: receita (receita_medica, número pela sequencia_negocio "receita_medica" do estabelecimento,
 //     conteúdo e resumo na própria linha, migração 06_PEP/93_receita_conteudo) e atestado, declaração ou requerimento
 //     (documento_emitido + documento_emitido_versao "emissao");
@@ -24,6 +26,7 @@ import {
 } from '@sgh/nucleo';
 import {
   alteracaoDaAlergia,
+  conferirFinalizacaoRascunhoAlergia,
   conferirEstadoLido,
   conferirReativacao,
   type AlergiaParaMudanca,
@@ -57,6 +60,7 @@ export const OPERACOES_PEP_RESTO: readonly string[] = [
   'pep.registrarAlergia',
   'pep.inativarAlergia',
   'pep.reativarAlergia',
+  'pep.finalizarRascunhoAlergia',
   'pep.alterarAlergia',
   'pep.emitirDocumento',
   'pep.lancarExameExterno',
@@ -113,6 +117,18 @@ export const esquemaEmissaoPropria = esquemaEmissaoDocumento;
 
 /** Inativação da alergia: motivo até 500 caracteres, como a memória (coluna alargada na 06_PEP/99_alergia_motivo). */
 export const esquemaInativacaoPropria = esquemaInativacaoAlergia;
+
+/** Finalização do rascunho de alergia (pep.finalizarRascunhoAlergia): paciente, rascunho e a versão da lista lida. */
+export const esquemaFinalizacaoRascunhoAlergia = z
+  .object({
+    paciente: z.number().int().positive(),
+    rascunho: z.number().int().positive(),
+    versao: z.string().max(200),
+  })
+  .strict();
+
+/** Motivo gravado na alergia inativada pelo rascunho que propunha retirá-la. */
+export const MOTIVO_RETIRADA_PELO_RASCUNHO = 'Retirada proposta no rascunho do autor, confirmada na finalização.';
 
 /** Validade da receita: a data LOCAL da emissão (fuso do estabelecimento) somada dos dias de validade. */
 export function validadeLocal(emitida: Date, fuso: string, dias: number): string {
@@ -1196,10 +1212,112 @@ export function operacoesDocumentosPropria(
     );
   };
 
+  /**
+   * Finalização do rascunho de alergia pelo autor (recusas da carga, fase 3). A decisão é do domínio
+   * (conferirFinalizacaoRascunhoAlergia): o rascunho que propõe retirar INATIVA a alergia ativa do mesmo alérgeno (nova
+   * versão da linha e evento "inativacao" com o motivo) e fica descartado, sem criar alergia nova; sem ela ativa, é
+   * recusado. O rascunho comum vira a alergia confirmada (evento "confirmacao"), recusado se o alérgeno já está ativo.
+   */
+  const finalizarRascunhoAlergia: GravacaoDocumentos = async (c, entrada, ctx) => {
+    const x = entradaValida(esquemaFinalizacaoRascunhoAlergia, entrada);
+    let acao: 'confirmar' | 'retirar' = 'confirmar';
+    return gravar(
+      c,
+      ctx,
+      'pep.alergia.finalizarRascunho',
+      x,
+      ['alergia_paciente', 'alergia_paciente_evento'],
+      async (tx, est) => {
+        const s = await sessao(tx, est, null, false);
+        const [r] = await tx.consultarParaAtualizar(
+          `SELECT id, versao, alergeno_id, retirada_proposta, registrado_profissional_id FROM alergia_paciente
+            WHERE id = ? AND paciente_id = ? AND excluido_em IS NULL AND situacao_registro = 'rascunho'
+              AND tipo_registro IN ('alergia','intolerancia')`,
+          [x.rascunho, x.paciente],
+        );
+        if (!r)
+          throw new ErroOperacao(
+            404,
+            'registro-inexistente',
+            'Rascunho não encontrado',
+            'O rascunho de alergia não é deste paciente ou já foi finalizado.',
+          );
+        if (s.profissional === null || num(r['registrado_profissional_id']) !== s.profissional)
+          throw new ErroOperacao(
+            403,
+            'rascunho-de-outro-autor',
+            'Rascunho de outro autor',
+            'Só o autor finaliza o rascunho de alergia.',
+          );
+        const { versao, linhas } = await versaoTravada(tx, x.paciente);
+        if (versao !== x.versao) throw conflitoAlergias();
+        const f = conferirFinalizacaoRascunhoAlergia(
+          { agenteId: numOuNull(r['alergeno_id']), retiradaProposta: Boolean(Number(r['retirada_proposta'])) },
+          linhas.map((l) => ({
+            id: num(l['id']),
+            agenteId: numOuNull(l['alergeno_id']),
+            agente: '',
+            ativa: true,
+            registradaEm: null,
+          })),
+        );
+        if (!f.ok) throw new ErroOperacao(409, f.codigo, 'Rascunho não finalizado', f.motivo);
+        acao = f.acao;
+        const em = new Date();
+        const encerrar = { encerrado_em: em, encerrado_por_profissional_id: s.profissional };
+        if (f.acao === 'retirar') {
+          const alvo = await alergiaTravada(tx, x.paciente, f.inativar);
+          await tx.alterar('alergia_paciente', alvo.alvo.id, num(alvo.linha['versao']), {
+            ativa: false,
+            inativado_em: em,
+            inativado_por_usuario_id: s.usuario,
+            inativado_profissional_id: s.profissional,
+            motivo_inativacao: MOTIVO_RETIRADA_PELO_RASCUNHO,
+          });
+          await gravarEventoAlergia(
+            tx,
+            s,
+            alvo.alvo.id,
+            'inativacao',
+            estadoDepois(alvo.linha, alvo.alvo, alvo.principios, false),
+            {
+              motivo: MOTIVO_RETIRADA_PELO_RASCUNHO,
+              registro: numOuNull(alvo.linha['registro_assistencial_id']),
+              em,
+            },
+          );
+          // O rascunho cumpriu o que propunha: fica descartado (nunca vira alergia confirmada).
+          await tx.alterar('alergia_paciente', num(r['id']), num(r['versao']), {
+            situacao_registro: 'descartado',
+            ...encerrar,
+          });
+          return { tabela: 'alergia_paciente', id: alvo.alvo.id, alergia: alvo.alvo.id, trilha: null };
+        }
+        await tx.alterar('alergia_paciente', num(r['id']), num(r['versao']), {
+          situacao_registro: 'confirmado',
+          ativa: true,
+          ...encerrar,
+        });
+        const conf = await alergiaTravada(tx, x.paciente, num(r['id']));
+        await gravarEventoAlergia(
+          tx,
+          s,
+          conf.alvo.id,
+          'confirmacao',
+          estadoDepois(conf.linha, conf.alvo, conf.principios, true),
+          { registro: numOuNull(conf.linha['registro_assistencial_id']), em },
+        );
+        return { tabela: 'alergia_paciente', id: conf.alvo.id, alergia: conf.alvo.id, trilha: null };
+      },
+      () => ({ evento: 'pep.alergia.rascunhoFinalizado', paciente: x.paciente, acao }),
+    );
+  };
+
   return {
     'pep.registrarAlergia': registrarAlergia,
     'pep.inativarAlergia': inativarAlergia,
     'pep.reativarAlergia': reativarAlergia,
+    'pep.finalizarRascunhoAlergia': finalizarRascunhoAlergia,
     'pep.alterarAlergia': alterarAlergia,
     'pep.emitirDocumento': emitirDocumento,
     'pep.lancarExameExterno': lancarExameExterno,

@@ -210,7 +210,9 @@ class L801(unittest.TestCase):
         refs = [c["referencia"] for c in self.plano["RECONTAS"]["colunas"]["conta_hospitalar_etapa"]
                 if c["destino"] == "conta_hospitalar_id"]
         self.assertEqual(refs, ["FCCTAEXT.(REG_ATE,COD)=(REG,CONTA)",
-                                "FCCTAEXT.(REG_ATE,COD,ANOPRO,MESPRO)=(REG,CONTA,ANOPRO,MESPRO)"])
+                                "FCCTAEXT.(REG_ATE,COD,ANOPRO,MESPRO)=(REG,CONTA,ANOPRO,MESPRO)",
+                                # recusas fase 3 (R2a): conta refeita ou transferida, pela competência e número
+                                "FCCTAEXT.(ANOPRO,MESPRO,TIPO_CTA,COD)=(ANOPRO,MESPRO,=E,CONTA)"])
         self.assertEqual((e["situacao_nova"]["coluna"], e["operacao"]["coluna"]), ("=aberta", "=inclusao"))
         self.assertEqual(e["dados"]["coluna"], "#retrato:*")
 
@@ -243,7 +245,8 @@ class L801(unittest.TestCase):
         for r in rows:
             self.assertIn(r["tabela"], CARREGADAS)
             # a origem de cada linha fica no motivo: a fatia (L8-01) ou a rodada das recusas da carga (P6)
-            self.assertTrue(r["motivo"].startswith(("L8-01", "recusas fase 2 (P6)")), (r["tabela"], r["coluna"]))
+            self.assertTrue(r["motivo"].startswith(("L8-01", "recusas fase 2 (P6)", "recusas fase 3")),
+                            (r["tabela"], r["coluna"]))
 
     def test_imagem_sintetica_cobre_as_carregadas(self):
         lidas = []

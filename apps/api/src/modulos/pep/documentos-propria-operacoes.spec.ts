@@ -106,6 +106,9 @@ describe('documentos-propria-operacoes (unidade)', () => {
   it('recusas antes do banco: entrada inválida (atestado sem os dias) e exame no futuro (o CID vem depois da sessão, como a memória)', async () => {
     expect(await codigo(ops['pep.registrarAlergia']!(C, alergia, CTX))).toBe('entrada-invalida');
     expect(await codigo(ops['pep.inativarAlergia']!(C, { paciente: 1 }, CTX))).toBe('entrada-invalida');
+    expect(await codigo(ops['pep.finalizarRascunhoAlergia']!(C, { paciente: 1, versao: '1' }, CTX))).toBe(
+      'entrada-invalida',
+    );
     // CID sem autorização e atestado sem dias já não recusam antes da sessão: o núcleo intocável é alcançado.
     expect(
       await codigo(ops['pep.emitirDocumento']!(C, { ...atestado, diasAfastamento: 1, cid: 'A09' }, CTX)),

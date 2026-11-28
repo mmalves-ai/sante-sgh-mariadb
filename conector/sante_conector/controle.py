@@ -106,6 +106,13 @@ CREATE TABLE IF NOT EXISTS {b}.conector_bloco (
   alterado_em DATETIME(3) NULL, alterado_por BIGINT UNSIGNED NULL, versao INT UNSIGNED NOT NULL DEFAULT 1,
   UNIQUE KEY uq_conector_bloco (tabela_origem, bloco)
 ) COMMENT='Hash por bloco de ids do diferencial (estado da última execução)';
+CREATE TABLE IF NOT EXISTS {b}.conector_mapa_assinatura (
+  tabela_origem VARCHAR(63) NOT NULL PRIMARY KEY,
+  assinatura CHAR(64) NOT NULL COMMENT 'sha256 das linhas declaradas do mapa da tabela (mapa.assinatura_tabela)',
+  execucao_id BIGINT UNSIGNED NULL COMMENT 'Execução que regravou (ou registrou) a tabela com esta assinatura',
+  criado_em DATETIME(3) NOT NULL, criado_por BIGINT UNSIGNED NULL,
+  alterado_em DATETIME(3) NULL, alterado_por BIGINT UNSIGNED NULL, versao INT UNSIGNED NOT NULL DEFAULT 1
+) COMMENT='Assinatura do mapa por tabela da origem: mudou, a passada com reprocessar regrava as linhas carregadas';
 CREATE TABLE IF NOT EXISTS {b}.conector_generator (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   nome VARCHAR(63) NOT NULL,

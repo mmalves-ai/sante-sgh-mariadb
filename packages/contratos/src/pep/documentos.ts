@@ -418,6 +418,13 @@ export type InativarAlergia = z.infer<typeof esquemaInativarAlergia>;
 export const esquemaReativarAlergia = esquemaInativarAlergia;
 export type ReativarAlergia = InativarAlergia;
 
+/**
+ * Finalização do rascunho de alergia pelo autor: só a versão da lista lida. O que acontece (confirmar a alergia ou,
+ * no rascunho que propõe retirar, inativar a confirmada do mesmo alérgeno) é regra do domínio.
+ */
+export const esquemaFinalizarRascunhoAlergia = z.object({ versao: z.string().max(200) }).strict();
+export type FinalizarRascunhoAlergia = z.infer<typeof esquemaFinalizarRascunhoAlergia>;
+
 /** O estado da alergia como a tela o leu (gravidade, reação, origem, observação e manifestações). */
 export const esquemaEstadoLidoAlergia = z
   .object({

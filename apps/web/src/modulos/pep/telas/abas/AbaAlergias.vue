@@ -15,7 +15,14 @@ import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import MensagemErro from '../../../../casca/MensagemErro.vue';
-import { inativarAlergia, lerAlergias, reativarAlergia, registrarAlergia } from '../../api-documentos.js';
+import {
+  finalizarRascunhoAlergia,
+  inativarAlergia,
+  lerAlergias,
+  lerRascunhosAlergia,
+  reativarAlergia,
+  registrarAlergia,
+} from '../../api-documentos.js';
 import AlterarAlergia from './AlterarAlergia.vue';
 import AvisoConsulta from '../../componentes/documentos/AvisoConsulta.vue';
 import HistoricoDaAlergia from './HistoricoDaAlergia.vue';
@@ -27,6 +34,11 @@ const cliente = useQueryClient();
 const dados = useQuery({
   queryKey: computed(() => ['pep', 'doc', 'alergias', props.paciente, props.atendimento ?? null]),
   queryFn: () => lerAlergias(props.paciente, fetch, props.atendimento),
+});
+// Os rascunhos do autor (o migrado pode propor retirar): só o autor os vê e finaliza.
+const rascunhos = useQuery({
+  queryKey: computed(() => ['pep', 'doc', 'alergias-rascunhos', props.paciente]),
+  queryFn: () => lerRascunhosAlergia(props.paciente, fetch),
 });
 const versao = computed(() =>
   (dados.data.value?.ativas.map((a) => a.id) ?? []).sort((a, b) => a - b).join(','),
@@ -110,6 +122,16 @@ async function reativar(id: number): Promise<void> {
     erro.value = e;
   }
 }
+async function finalizarRascunho(id: number): Promise<void> {
+  erro.value = null;
+  try {
+    await finalizarRascunhoAlergia(props.paciente, id, versao.value);
+    mensagem.value = t('pep.doc.gravado');
+    await atualizar();
+  } catch (e) {
+    erro.value = e;
+  }
+}
 async function inativar(id: number): Promise<void> {
   erro.value = null;
   try {
@@ -167,6 +189,33 @@ async function inativar(id: number): Promise<void> {
           </div>
         </li>
       </ul>
+      <template v-if="rascunhos.data.value?.rascunhos.length">
+        <h3>{{ t('pep.doc.alergias.rascunhos') }}</h3>
+        <p class="nota">{{ t('pep.doc.alergias.rascunhosNota') }}</p>
+        <ul class="lista" data-testid="rascunhos-alergia">
+          <li
+            v-for="r in rascunhos.data.value.rascunhos"
+            :key="r.id"
+            class="cartao"
+            :data-testid="`rascunho-alergia-${r.id}`"
+          >
+            <p>
+              <strong>{{ r.agente }}</strong>
+            </p>
+            <AvisoConsulta :acao="rascunhos.data.value.finalizar" />
+            <SanteBotao
+              v-if="rascunhos.data.value.finalizar.pode"
+              :variante="r.acao === 'retirar' ? 'destrutivo' : 'primario'"
+              :rotulo="r.rotulo"
+              :confirmacao="
+                r.acao === 'retirar' ? t('pep.doc.alergias.retirarPergunta', { agente: r.agente }) : ''
+              "
+              :data-testid="`finalizar-rascunho-${r.id}`"
+              @acionar="finalizarRascunho(r.id)"
+            />
+          </li>
+        </ul>
+      </template>
       <details v-if="dados.data.value.historico.length">
         <summary>{{ t('pep.doc.alergias.historico') }} ({{ dados.data.value.historico.length }})</summary>
         <ul class="lista">

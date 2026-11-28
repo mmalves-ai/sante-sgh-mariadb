@@ -171,6 +171,9 @@ const exportar = computed(() =>
           })
         }}
       </li>
+      <li data-testid="onb-rel-descartados">
+        {{ t('onboarding.relatorio.descartadosProvados', { n: n(rel.totais.descartadosProvados ?? 0) }) }}
+      </li>
       <li>{{ t('onboarding.relatorio.semMapa', rel.naoCarregado.semMapa) }}</li>
       <li>{{ t('onboarding.relatorio.bloqueadas', rel.naoCarregado.bloqueadas) }}</li>
     </ul>

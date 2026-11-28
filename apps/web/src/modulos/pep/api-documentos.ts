@@ -186,6 +186,21 @@ export const reativarAlergia = (p: number, id: number, motivo: string, versao: s
   enviar<{ ok: true }>(`${pac(p)}/alergias/${id}/reativar`, { motivo, versao }, novaChave('alergia'));
 export const alterarAlergia = (p: number, id: number, e: AlterarAlergia) =>
   enviar<{ ok: true }>(`${pac(p)}/alergias/${id}/alterar`, e, novaChave('alergia'));
+/** Rascunho de alergia do autor: a ação que finalizá-lo faz (o migrado pode propor retirar a confirmada). */
+export interface RascunhoAlergiaDoAutor {
+  readonly id: number;
+  readonly agente: string;
+  readonly retiradaProposta: boolean;
+  readonly acao: 'confirmar' | 'retirar';
+  readonly rotulo: string;
+}
+export const lerRascunhosAlergia = (p: number, b: typeof fetch = fetch) =>
+  ler<{ rascunhos: RascunhoAlergiaDoAutor[]; finalizar: { pode: boolean; motivo: string | null } }>(
+    `${pac(p)}/alergias/rascunhos`,
+    b,
+  );
+export const finalizarRascunhoAlergia = (p: number, id: number, versao: string) =>
+  enviar<{ ok: true }>(`${pac(p)}/alergias/${id}/finalizar-rascunho`, { versao }, novaChave('alergia'));
 
 export const lerProblemas = (p: number, b: typeof fetch = fetch) =>
   ler<{ problemas: ProblemaPep[]; criar: AcaoLiberada }>(`${pac(p)}/problemas`, b);

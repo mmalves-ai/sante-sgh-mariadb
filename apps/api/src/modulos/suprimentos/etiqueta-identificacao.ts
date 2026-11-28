@@ -122,7 +122,8 @@ export interface LeituraCodigo {
   readonly identificador: string | null;
   readonly origem: 'etiqueta' | 'codigo-item';
   readonly padrao: number | null;
-  /** vencido, vence-30-dias, lote-bloqueado, validade-divergente (a lida difere da cadastrada). */
+  /** vencido, vence-30-dias, lote-bloqueado, validade-divergente (a lida difere da cadastrada), codigo-em-conflito
+   * (código migrado também ligado a outro insumo). */
   readonly alertas: readonly string[];
 }
 export interface BaixaEtiquetasEntrada {
@@ -593,7 +594,9 @@ export class PortaEtiquetaIdentificacaoPropria implements PortaEtiquetaIdentific
             situacao: t(e['situacao']) as EtiquetaConhecida['situacao'],
           });
       }
-      const codigos = new Map<string, CodigoBarrasConhecido>();
+      // Todas as linhas de cada código: o código migrado ligado a dois insumos tem a linha marcada em conflito, e a
+      // escolha (a sem marca primeiro, com o aviso) é do domínio (escolherCodigoItem).
+      const codigos = new Map<string, CodigoBarrasConhecido[]>();
       if (lido.produto) {
         const g = gtin14(lido.produto);
         const cands = [
@@ -601,28 +604,36 @@ export class PortaEtiquetaIdentificacaoPropria implements PortaEtiquetaIdentific
         ];
         const marcas = cands.map(() => '?').join(', ');
         const porCodigo = await l.consultar<Linha>(
-          `SELECT b.codigo_barras, b.insumo_id, b.quantidade_representada FROM insumo_codigo_barras b
+          `SELECT b.codigo_barras, b.insumo_id, b.quantidade_representada, b.conflito_migracao FROM insumo_codigo_barras b
              JOIN insumo i ON i.id = b.insumo_id AND i.excluido_em IS NULL
             WHERE b.excluido_em IS NULL AND b.codigo_barras IN (${marcas})`,
           cands,
         );
-        for (const r of porCodigo)
-          codigos.set(t(r['codigo_barras']), {
-            codigo: t(r['codigo_barras']),
-            insumoId: n(r['insumo_id']),
-            quantidadeRepresentada: n(r['quantidade_representada']) || 1,
-          });
+        for (const r of porCodigo) {
+          const cod = t(r['codigo_barras']);
+          codigos.set(cod, [
+            ...(codigos.get(cod) ?? []),
+            {
+              codigo: cod,
+              insumoId: n(r['insumo_id']),
+              quantidadeRepresentada: n(r['quantidade_representada']) || 1,
+              conflitoMigracao: b(r['conflito_migracao']),
+            },
+          ]);
+        }
         const porGtin = await l.consultar<Linha>(
           `SELECT id, codigo_gtin FROM insumo WHERE excluido_em IS NULL AND codigo_gtin IN (${marcas})`,
           cands,
         );
         for (const r of porGtin)
           if (!codigos.has(t(r['codigo_gtin'])))
-            codigos.set(t(r['codigo_gtin']), {
-              codigo: t(r['codigo_gtin']),
-              insumoId: n(r['id']),
-              quantidadeRepresentada: 1,
-            });
+            codigos.set(t(r['codigo_gtin']), [
+              {
+                codigo: t(r['codigo_gtin']),
+                insumoId: n(r['id']),
+                quantidadeRepresentada: 1,
+              },
+            ]);
       }
       const res = resolverLeitura(lido, {
         etiqueta: (id) => etiquetas.get(id),
@@ -653,6 +664,8 @@ export class PortaEtiquetaIdentificacaoPropria implements PortaEtiquetaIdentific
       else if (validade && validade <= em30) alertas.push('vence-30-dias');
       if (lote && t(lote['situacao']) !== 'liberado') alertas.push('lote-bloqueado');
       if (res.validade && validadeLote && res.validade !== validadeLote) alertas.push('validade-divergente');
+      // Código migrado também ligado a outro insumo: a leitura segue, com o aviso para conferir o cadastro.
+      if (res.ok && res.aviso) alertas.push('codigo-em-conflito');
       return {
         item: {
           codigo: n(item['id']),

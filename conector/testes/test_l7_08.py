@@ -60,7 +60,8 @@ class FatiaL708(unittest.TestCase):
         at = [c for c in self.decl if c["tabela"] == "GECADSAI" and c.get("destino") == "documento_estoque.atendimento_id"]
         self.assertEqual([(c["coluna"], c["via"]) for c in at],
                          [("PAC", "ref:RICADINT>ID_ATCABECATEND>ATCABECATEND"), ("CONTA", "ref:RECADATE"),
-                          ("ID", "ref:GECADSAI>PAC>RECADATE")])  # recusas-fase3: 3ª fonte
+                          ("ID", "ref:GECADSAI>PAC>RECADATE;pendencia_se_nulo:saida_paciente_sem_atendimento;"
+                                 "pendencia_se:DEST=1,3")])  # recusas-fase3: 3ª fonte
         self.assertTrue(self._d("GECADDEV", "=devolucao_interna", "documento_estoque.tipo"))
 
     def test_complementos(self):

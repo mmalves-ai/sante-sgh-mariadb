@@ -102,7 +102,13 @@ const linha = (relatorio: unknown) => ({
   estado: 'concluida',
   contadores: JSON.stringify({
     entidades: {
-      paciente: { registros_origem: 10, registros_destino: 9, recusados: 1, conferido: true },
+      paciente: {
+        registros_origem: 10,
+        registros_destino: 9,
+        recusados: 1,
+        descartados_provados: 2,
+        conferido: true,
+      },
       consulta: { registros_origem: 5, registros_destino: 5, recusados: 0, conferido: true },
     },
     relatorio,
@@ -136,8 +142,8 @@ describe('relatório de conciliação (L10)', () => {
     const e = execucaoDaLinha(linha(RELATORIO));
     const csv = relatorioCsv(e);
     expect(csv.startsWith('﻿')).toBe(true);
-    expect(csv).toContain('totais;2;2;15;14;1;6;1;2;5;0');
-    expect(csv).toContain('entidade;paciente;10;9;1;sim');
+    expect(csv).toContain('totais;2;2;15;14;1;0;6;1;2;5;0');
+    expect(csv).toContain('entidade;paciente;10;9;1;2;sim');
     expect(csv).toContain("pendencia;paciente;cpf_duplicado;alta;1;2;cliente;'=corrigir");
     expect(csv).toContain('nao_carregado;fora_do_mapa;1;6');
     expect(csv).toContain('prova;sequencia_negocio;mecanismo_do_produto;mecanismo;3;3;0;0;0;sim');
@@ -145,6 +151,6 @@ describe('relatório de conciliação (L10)', () => {
     expect(filtrado).not.toContain('entidade;consulta');
     expect(filtrado).not.toContain('pendencia;consulta');
     // execução sem relatório (anterior ao L10): só a conciliação por entidade
-    expect(relatorioCsv(execucaoDaLinha(linha(undefined)))).toContain('entidade;consulta;5;5;0;sim');
+    expect(relatorioCsv(execucaoDaLinha(linha(undefined)))).toContain('entidade;consulta;5;5;0;0;sim');
   });
 });

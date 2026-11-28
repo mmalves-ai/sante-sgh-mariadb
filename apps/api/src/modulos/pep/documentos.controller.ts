@@ -10,6 +10,8 @@
 //   GET|POST /api/pep/paciente/:p/alergias[/:id/inativar]         alergias (executor)
 //   GET  /api/pep/paciente/:p/alergias/:id/historico               linha do tempo e manifestações da alergia
 //   POST /api/pep/paciente/:p/alergias/:id/reativar|alterar        reativação (motivo) e alteração da alergia
+//   GET  /api/pep/paciente/:p/alergias/rascunhos                  rascunhos de alergia do autor (confirmar ou retirar)
+//   POST /api/pep/paciente/:p/alergias/:id/finalizar-rascunho      o autor finaliza o rascunho (confirmar ou retirar)
 //   GET|POST /api/pep/paciente/:p/problemas[/:id/situacao]        lista de problemas (só do novo)
 //   GET|POST /api/pep/paciente/:p/exames                          pedidos de exame (executor), avisos
 //   GET  /api/pep/paciente/:p/resultados                          resultados, tendência, críticos
@@ -71,6 +73,7 @@ import {
   esquemaAlterarAlergia,
   esquemaInativarAlergia,
   esquemaReativarAlergia,
+  esquemaFinalizarRascunhoAlergia,
   esquemaRegistrarAlergia,
   esquemaRelatorioTransferencia,
   esquemaSalvarSumario,
@@ -149,6 +152,7 @@ import { ESTADO_PRONTUARIO } from './prontuario.controller.js';
 import type { EstadoProntuario } from './sessao-prontuario.js';
 import { PORTA_SUMARIO_SECOES, type PortaSumarioSecoesPropria } from './sumario-alta-secoes-propria.js';
 import { PORTA_GRUPOS_RESULTADO, type PortaGruposResultadoPropria } from './resultados-grupos-propria.js';
+import type { RascunhoAlergiaDoAutor } from './alergias-propria.js';
 
 export const SERVICO_DOCUMENTOS = Symbol('SERVICO_DOCUMENTOS');
 /** M47 (etapa 3): quem lê os estudos de imagem do paciente (a lista de trabalho DICOM do SADT). */
@@ -775,6 +779,28 @@ export class DocumentosPepController {
     return r;
   }
 
+  /** Os rascunhos de alergia do autor (o migrado pode propor retirar): a tela oferece "Confirmar" ou "Retirar". */
+  @Get('paciente/:p/alergias/rascunhos')
+  @Permissao('pep.alergia.ler')
+  @Auditar('pep.cabecalho.lido')
+  async rascunhosAlergia(
+    @Param('p') p: string,
+    @Req() req: RequisicaoAutorizada,
+  ): Promise<{ rascunhos: RascunhoAlergiaDoAutor[]; finalizar: AcaoLiberada }> {
+    const s = sessaoDe(req);
+    const paciente = await this.paciente(s, p, 'pep.alergia.ler', true);
+    const [rascunhos, finalizar] = await Promise.all([
+      this.servico.rascunhosAlergia(this.c(s), paciente, await this.prof(s)),
+      this.acao(s, 'pep.alergia.criar', RECURSOS_M23.alergia, 'pep.finalizarRascunhoAlergia'),
+    ]);
+    req.sghAlvo = {
+      paciente,
+      tabelaAlvo: 'alergia_paciente',
+      chaveNaturalAlvo: `parte:alergia-rascunhos;n:${rascunhos.length}`,
+    };
+    return { rascunhos, finalizar };
+  }
+
   @Get('paciente/:p/alergias/:id/historico')
   @Permissao('pep.alergia.ler')
   @Auditar('pep.cabecalho.lido')
@@ -858,6 +884,32 @@ export class DocumentosPepController {
       s,
       'pep.reativarAlergia',
       { paciente, alergia: idDaRota(i), motivo: e.motivo, versao: e.versao },
+      'alergia',
+    );
+    return { ok: true };
+  }
+
+  /** O autor finaliza o rascunho de alergia: confirma ou, no que propõe retirar, inativa a confirmada (domínio). */
+  @Post('paciente/:p/alergias/:id/finalizar-rascunho')
+  @HttpCode(200)
+  @Permissao('pep.alergia.criar')
+  @AuditadoNoHandler(
+    'pep.finalizarRascunhoAlergia: trilha, alergia_paciente e alergia_paciente_evento na mesma transação (executor)',
+  )
+  async finalizarRascunhoAlergia(
+    @Param('p') p: string,
+    @Param('id') i: string,
+    @Body() corpo: unknown,
+    @Req() req: RequisicaoAutorizada,
+  ): Promise<{ ok: true }> {
+    const s = sessaoDe(req);
+    await this.liberacao.exigir(s, RECURSOS_M23.alergia);
+    const e = validar(esquemaFinalizarRascunhoAlergia, corpo);
+    const paciente = await this.paciente(s, p, 'pep.alergia.criar', false);
+    await this.executar(
+      s,
+      'pep.finalizarRascunhoAlergia',
+      { paciente, rascunho: idDaRota(i), versao: e.versao },
       'alergia',
     );
     return { ok: true };

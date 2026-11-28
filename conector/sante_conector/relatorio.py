@@ -316,6 +316,9 @@ def montar(abertas, resolvidas, entidades, contagens=None, plano=(), carga_propr
             "registrosOrigem": sum(int(v.get("registros_origem") or 0) for v in ents.values()),
             "registrosDestino": sum(int(v.get("registros_destino") or 0) for v in ents.values()),
             "recusados": sum(x["recusados"] for x in recusados),
+            # recusas-fase3 (R2c): linha fechada com prova (lixo, redundante, coberta pelo espelho): descarte provado,
+            # nunca recusa (a conciliação já a tira de `recusados`)
+            "descartadosProvados": sum(int(v.get("descartados_provados") or 0) for v in ents.values()),
             # pendências por LINHA; os itens contados por tabela (sem prova, bloqueada) ficam à parte
             "abertas": sum(g["abertas"] for g in por_regra if g["unidade"] == "linha"),
             "tabelasAbertas": sum(g["abertas"] for g in por_regra if g["unidade"] == "tabela"),

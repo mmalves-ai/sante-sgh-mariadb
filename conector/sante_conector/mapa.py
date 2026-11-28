@@ -293,6 +293,9 @@ _COND = re.compile(r"([A-Z0-9_$]+)((?:>(?:[^=!@>(]+|\([^)]*\)(?:=\([^)]*\))?)+)*
                    r"(?:!([a-z][a-z0-9_]*))?")
 
 
+_COMPARA = re.compile(r"([A-Z0-9_$]+)(>=|<=|>|<)(-?[0-9]+(?:\.[0-9]+)?)(?:!([a-z][a-z0-9_]*))?")
+
+
 def condicao(spec):
     """Condição de linha (rodada 4, `se:`, `destino_se:` e `so_se:` na via): `COL[>T>X..][=v1,v2][!regra]`. A coluna
     desta linha (ou, pela encadeada terminada em coluna, a do pai) tem um dos valores (texto aparado; inteiro sem
@@ -307,6 +310,10 @@ def condicao(spec):
     encadeada conta como DENTRO, com a pendência baixa pai_inexistente. A encadeada aceita chave alternativa composta
     `T.(K1,K2)=(C1,C2)` no passo."""
     spec = spec or ""
+    mc = _COMPARA.fullmatch(spec)  # recusas-fase3 (R2b): comparador numérico `COL>0` (o passo da encadeada nunca
+    if mc:                          # é só número): nulo ou não numérico fica FORA
+        return {"coluna": mc.group(1), "passos": None, "valores": None, "regra": mc.group(4) or "", "cod": None,
+                "comparar": (mc.group(2), mc.group(3))}
     negar = spec.startswith("~")
     dentro = "?pai_ausente=dentro" in spec
     spec = spec[1:] if negar else spec
@@ -400,7 +407,11 @@ def posicao_item(nome):
 def eh_item(nome):
     return bool(_ITEM.fullmatch(nome or "") or _ROTULO.fullmatch(nome or ""))
 OPCOES_DESTINO = ("opcional", "adotar:", "adotar_maior:", "adotar_ativo:", "identidade", "desdobrar:", "complementa", "antes", "agrupar:", "com_falso", "destino_se:",
-                  "por_pai", "sem_vazios_iguais", "destino_se_sem_ref:", "exige:")
+                  "por_pai", "sem_vazios_iguais", "destino_se_sem_ref:", "exige:", "complementa_ou_cria")
+# recusas-fase3 (R2a): `complementa_ou_cria` (complementa; sem o pai na origem, a linha é CRIADA com as colunas
+# declaradas, inclusive as `so_criacao`, e a pendência baixa `pai_inexistente_criado`; pai ambíguo segue recusado). O
+# `complementa` com `opcional` (secundário) sem o pai não grava e não recusa a linha; com concorrente do `id`, a
+# declaração seguinte é tentada antes de recusar
 # recusas-fase3: `destino_se_sem_ref:<TABELA>(<COLS>)` (o secundário só grava quando a referência, resolvida como o
 # `ref:` da mesma forma, não acha o pai na origem: ex.: o quarto implícito do leito cujo quarto não existe) e
 # `exige:<coluna>[,..]` (o secundário com alguma dessas colunas NULL, depois de resolver as referências, não grava:
@@ -412,8 +423,28 @@ OPCOES_DESTINO = ("opcional", "adotar:", "adotar_maior:", "adotar_ativo:", "iden
 # recusas-fase2 (C1): `zero_e_chave` (M5: o valor 0 liga ao pai de chave 0 quando ele existe na origem; sem a opção o
 # 0 é vazio), `sufixo_colisao` (M11: o texto que colide numa chave única do destino ganha ' (<chave da origem>)', com a
 # pendência baixa `sufixo_na_colisao`) e `pendencia_se_nulo:<regra>` (valor final NULL deixa a pendência <regra>)
+# recusas-fase3 (R2g, correção): `pendencia_se:<condição>` limita SÓ a pendência do `pendencia_se_nulo` às linhas em
+# que a condição vale, sem limitar o valor da coluna (o `se:` limitaria os dois)
 OPCOES_COLUNA = ("exige_dominio", "senao", "marca", "autor", "presumida", "zero_e_chave", "sufixo_colisao",
-                 "pai_inexistente_lixo")
+                 "pai_inexistente_lixo", "so_criacao", "pai_inexistente_redundante", "normalizar", "concorrente",
+                 "juntar_nao_vazios", "periodo_invertido")
+# recusas-fase3 (R2a, correção): `periodo_invertido` só na coluna `<x>fim_em` anulável que a declara: o fim antes do
+# `<x>inicio_em` vira NULL (período aberto) com a pendência `periodo_invertido`. Sem a opção, o destino fica como
+# estava (o CHECK do período recusa, visível): nos destinos em que fim NULL quer dizer "vigente", nada é presumido
+# recusas-fase3 (R2g): `juntar_nao_vazios` no `#codigo_derivado:A+B:n` une por '_' só as colunas com valor (sem '_'
+# solto no fim quando uma está vazia); só nessa coluna especial com mais de uma fonte
+# recusas-fase3 (R2c): `concorrente` marca a declaração repetida de propósito (mesma tabela, coluna e destino, com
+# OUTRA via: outra referência tentada quando a anterior não deu valor). Sem a marca, ou com a via igual a uma anterior,
+# a repetição continua sendo "coluna declarada duas vezes" (conflitos_declarados)
+# recusas-fase3 (R2b, correção): a PROVA do redundante é conferida por linha: `redundante_se:<condição>` (uma ou mais,
+# todas valem; ex.: pela encadeada, o pai principal existe e não tem o conteúdo) e `redundante_gemea:<C1>,<C2>` (outra
+# linha DESTA tabela com os mesmos valores já está gravada). Sem a prova, o pai inexistente segue visível e retentável
+# recusas-fase3 (R2b): `pai_inexistente_redundante` na referência: o pai que não existe fecha a linha como REDUNDANTE
+# (descartada_redundante, baixa), com a prova no motivo da linha do mapa; `normalizar` na referência simples: sem par
+# exato, procura a chave do pai com maiúsculas e sem espaços nas pontas dos dois lados (só par único; pendência baixa
+# chave_normalizada)
+# recusas-fase3 (R2a): `so_criacao` na coluna de destino `complementa_ou_cria`: usada só quando a linha é criada (o
+# `id` vem declarado antes dela); no complemento fica fora do UPDATE
 # recusas-fase3: `pai_inexistente_lixo` na referência: pai que nunca existiu na origem fecha a linha como lixo
 # (descartada_lixo, baixa) em vez de recusá-la; o pai pendente ou ambíguo segue como antes
 _PENDENCIA_SE_NULO = re.compile(r"pendencia_se_nulo:[a-z][a-z0-9_]{0,59}")
@@ -468,7 +499,9 @@ def opcoes_destino(colunas):
         o = saida.setdefault(dt, {"opcional": False, "adotar": [], "desdobrar": [], "complementa": False,
                                   "antes": False, "agrupar": [], "com_falso": False, "se": None,
                                   "por_pai": False, "adotar_maior": [], "adotar_ativo": [], "identidade": False,
-                                  "sem_vazios_iguais": False, "se_sem_ref": None, "exige": []})
+                                  "sem_vazios_iguais": False, "se_sem_ref": None, "exige": [], "cria": False,
+                                  "aplicar_em": None, "somar": [], "somar_chave": []})
+        via_c = (c.get("via") or "").split(";")
         for x in (c.get("via") or "").split(";"):
             if x.startswith("destino_se_sem_ref:"):  # recusas-fase3: só quando a referência não acha o pai
                 ps = passos_ref(x[19:])
@@ -481,6 +514,22 @@ def opcoes_destino(colunas):
                 o["se"] = condicao(x[11:]) or {"invalida": x[11:]}
             elif x == "opcional":
                 o["opcional"] = True
+            elif x.startswith("aplicar_em:"):  # recusas-fase3 (R2b): a linha atualiza TODAS as linhas do destino com
+                # a mesma <coluna> (sem criar), quando o `aplicar_se:<condição>` da mesma declaração vale (sem ele,
+                # sempre); a coluna da declaração segue gravada como sempre
+                se = [condicao(y[11:]) or {"invalida": y[11:]} for y in via_c if y.startswith("aplicar_se:")]
+                # correção R2b: `aplicar_fonte:<TABELA>.<COLUNA>`: sem linha no destino AGORA, mas com linha da origem
+                # de <TABELA> (carregada depois) que leva as colunas pela referência a esta tabela: redundante
+                fo = [y[14:].split(".", 1) for y in via_c if y.startswith("aplicar_fonte:")]
+                o["aplicar_em"] = {"coluna": x[11:], "se": se[0] if se else None, "origem": c.get("coluna"),
+                                   "fonte": tuple(fo[0]) if fo and len(fo[0]) == 2 and all(fo[0]) else None}
+            elif x.startswith("somar_na_adocao:"):  # recusas-fase3 (R2b): com o principal ADOTADO e a chave única
+                # do secundário já gravada, a coluna é SOMADA na linha existente (variantes de grafia do mesmo lote)
+                o["somar_chave"] = [y for y in x[16:].split(",") if y]
+                o["somar"].append((c.get("destino") or "").partition(".")[2])
+                # correção R2b: coluna da origem e regra de cada coluna somada (o Sincronizar refaz a soma)
+                o.setdefault("somar_fonte", {})[(c.get("destino") or "").partition(".")[2]] = (
+                    c.get("coluna"), c.get("regra") or "decimal")
             elif x == "sem_vazios_iguais":  # recusas-fase3: desdobrar sem o item de valores todos iguais
                 o["sem_vazios_iguais"] = True
             elif x == "por_pai":       # uma linha do destino por pai da chave alternativa repetida (resíduo r4)
@@ -493,6 +542,8 @@ def opcoes_destino(colunas):
                 o["antes"] = True
             elif x == "complementa":
                 o["complementa"] = True
+            elif x == "complementa_ou_cria":  # recusas-fase3 (R2a)
+                o["complementa"] = o["cria"] = True
             elif x.startswith("adotar:"):
                 o["adotar"] = [y for y in x[7:].split(",") if y]
             elif x == "identidade":  # a chave de adoção identifica uma PESSOA: valor presumido nunca adota
@@ -548,7 +599,7 @@ def erros_especiais_e_opcoes(colunas_decl, tabelas, ddl):
                 erros.append("ligar_espelho: mal formado: %s.%s -> %s" % (c["tabela"], n, x))
             if x.startswith("espelho:") and espelho_spec(x) is None:
                 erros.append("espelho: mal formado ou catálogo desconhecido: %s.%s -> %s" % (c["tabela"], n, x))
-            for pre in ("se:", "so_se:", "destino_se:"):
+            for pre in ("se:", "so_se:", "destino_se:", "aplicar_se:", "pendencia_se:", "redundante_se:"):
                 if x.startswith(pre):
                     cd = condicao(x[len(pre):])
                     if cd is None or (cd["regra"] and pre != "so_se:"):
@@ -557,6 +608,18 @@ def erros_especiais_e_opcoes(colunas_decl, tabelas, ddl):
         for x in via:
             if x.startswith("pendencia_se_nulo") and not _PENDENCIA_SE_NULO.fullmatch(x):
                 erros.append("pendencia_se_nulo mal formada: %s.%s" % (c["tabela"], n))
+        if any(x.startswith(("redundante_se:", "redundante_gemea:")) for x in via) \
+                and "pai_inexistente_redundante" not in via:
+            erros.append("redundante_se/redundante_gemea sem pai_inexistente_redundante: %s.%s" % (c["tabela"], n))
+        for x in via:
+            if x.startswith("redundante_gemea:") and not re.fullmatch(r"[A-Z0-9_$]+(?:,[A-Z0-9_$]+)*", x[17:]):
+                erros.append("redundante_gemea mal formada: %s.%s" % (c["tabela"], n))
+            if x.startswith("aplicar_fonte:") and not re.fullmatch(r"[A-Z0-9_$]+\.[A-Z0-9_$]+", x[14:]):
+                erros.append("aplicar_fonte mal formada: %s.%s" % (c["tabela"], n))
+        if "periodo_invertido" in via and not (c.get("destino") or "").endswith("fim_em"):
+            erros.append("periodo_invertido fora de coluna fim_em: %s.%s" % (c["tabela"], n))
+        if "juntar_nao_vazios" in via and not (n.startswith("#codigo_derivado:") and "+" in n.split(":")[1]):
+            erros.append("juntar_nao_vazios fora de #codigo_derivado com várias colunas: %s.%s" % (c["tabela"], n))
         if "zero_e_chave" in via and not referencia_declarada(c) and not (c.get("referencia") or ""):
             erros.append("zero_e_chave sem ref: %s.%s" % (c["tabela"], n))
         if "autor" in via and not (referencia_declarada(c) or any(x.startswith("cod:") for x in via)):
@@ -591,8 +654,9 @@ def erros_especiais_e_opcoes(colunas_decl, tabelas, ddl):
         for dt, o in opcoes_destino(cols).items():
             if o.get("sem_vazios_iguais") and not o["desdobrar"]:
                 erros.append("sem_vazios_iguais só com desdobrar: %s -> %s" % (t, dt))
-            if o.get("por_pai") and (not dts or dt != dts[0] or o["desdobrar"] or o["agrupar"] or o["complementa"]):
-                erros.append("por_pai só no destino principal, sem desdobrar, agrupar nem complementa: %s -> %s"
+            # recusas-fase3 (R2b): também no secundário (uma linha do secundário por pai que casa)
+            if o.get("por_pai") and (not dts or o["desdobrar"] or o["agrupar"] or o["complementa"]):
+                erros.append("por_pai só sem desdobrar, agrupar nem complementa: %s -> %s"
                              % (t, dt))
             if dts and dt == dts[0] and (o["opcional"] or o["antes"] or o["se"] or o.get("se_sem_ref")
                                          or o.get("exige")):
@@ -640,6 +704,15 @@ def erros_especiais_e_opcoes(colunas_decl, tabelas, ddl):
             for a in o["adotar"] + o["adotar_maior"] + o["adotar_ativo"]:
                 if dt in ddl and a not in ddl[dt]["colunas"]:
                     erros.append("coluna de adoção inexistente no DDL: %s -> %s.%s" % (t, dt, a))
+            if o.get("cria") and o["opcional"]:
+                erros.append("complementa_ou_cria não combina com opcional: %s -> %s" % (t, dt))
+            so_cria = [c for c in cols if c["destino"].startswith(dt + ".")
+                       and "so_criacao" in (c.get("via") or "").split(";")]
+            if so_cria and not o.get("cria"):
+                erros.append("so_criacao só em destino complementa_ou_cria: %s -> %s" % (t, dt))
+            ids_ = [i for i, c in enumerate(cols) if c["destino"] == dt + ".id"]
+            if so_cria and ids_ and any(cols.index(c) < ids_[0] for c in so_cria):
+                erros.append("so_criacao declarada antes do id: %s -> %s" % (t, dt))
             if o["complementa"] and not any(c["destino"] == dt + ".id" and referencia_declarada(c) for c in cols):
                 erros.append("destino complementado sem coluna de referência ao pai em %s.id: %s" % (dt, t))
             itens = [c for c in cols if c["destino"].startswith(dt + ".") and eh_item(c["coluna"])]
@@ -781,6 +854,12 @@ def conflitos_declarados(colunas_decl):
             vistos[k + ("concorrente",)] = arq  # recusas-fase3: UMA concorrente do `por_pai` (vale só sem a ligação
             continue                            # por pai); a partir da segunda, é duplicata
         vistos.setdefault(k + ("por_pai",), por_pai)
+        via = c.get("via") or ""
+        vias = vistos.setdefault(k + ("vias",), set())
+        if k in vistos and "concorrente" in via.split(";") and via not in vias:
+            vias.add(via)  # recusas-fase3 (R2c): concorrente declarada (outra via), não duplicata
+            continue
+        vias.add(via)
         if k in vistos:
             erros.append("coluna declarada duas vezes: %s.%s -> %s (%s e %s)" % (k[0], k[1], k[2], vistos[k], arq))
         vistos.setdefault(k, arq)
@@ -1246,7 +1325,27 @@ def carregar_execucao(d=None):
     return {"tabelas": ler_tsv(d / "tabelas.tsv"), "descartes": ler_tsv(d / "declarado/descartes.tsv"),
             "colunas": ler("colunas.tsv"), "colunas_decl": ler_colunas_declaradas(d), "deps": ler("dependencias.tsv"),
             "valores": ler_valores(d), "provas": ler_provas(d), "evidencia_origem": ler(EVIDENCIA_ORIGEM),
-            "sequencias": ler(SEQUENCIAS), "sem_carga": ler("declarado/sem_carga.tsv")}
+            "sequencias": ler(SEQUENCIAS), "sem_carga": ler("declarado/sem_carga.tsv"),
+            "remapear": ler(REMAPEAR)}
+
+
+# recusas-fase3 (R2c): tabelas da origem cuja linha JÁ carregada é regravada no lugar (mesmo id do destino, colunas do
+# mapa atual) numa passada com reprocessar_recusadas, mesmo com o hash da origem igual (tabela, motivo)
+REMAPEAR = "declarado/remapear.tsv"
+
+
+def assinatura_tabela(mapa_exec, tabela):
+    """recusas-fase3 (R2c): assinatura do mapa de UMA tabela da origem (sha256 das linhas declaradas dela em colunas.d
+    e valores.d, sem o motivo nem o arquivo): muda quando o mapa da tabela muda, e só então (o texto do motivo não
+    conta). O motor guarda a última no controle e, numa passada com reprocessar, regrava as linhas já carregadas."""
+    import hashlib
+    import json
+    linhas = []
+    for nome in ("colunas_decl", "valores"):
+        for r in (mapa_exec or {}).get(nome) or ():
+            if r.get("tabela") == tabela:
+                linhas.append([nome] + [r.get(k) or "" for k in sorted(r) if k not in ("motivo", "_arquivo")])
+    return hashlib.sha256(json.dumps(sorted(linhas), ensure_ascii=False).encode()).hexdigest()
 
 
 # L9 (F4.7): generator da origem -> `sequencia_negocio.tipo` (o Sincronizar avança a sequência própria, nunca recua)

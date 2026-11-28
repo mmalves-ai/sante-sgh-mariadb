@@ -1120,6 +1120,9 @@ export class PortaDocumentosPropria implements PortaDocumentos {
   versaoAlergias(...a: Parameters<PortaDocumentos['versaoAlergias']>) {
     return Alergias.versaoAlergias(this.nucleo, this.cliente, ...a);
   }
+  rascunhosAlergia(...a: Parameters<PortaDocumentos['rascunhosAlergia']>) {
+    return Alergias.rascunhosAlergia(this.nucleo, this.cliente, ...a);
+  }
   historicoAlergia(...a: Parameters<PortaDocumentos['historicoAlergia']>) {
     return HistoricoAlergias.historicoDaAlergia(this.nucleo, this.cliente, ...a);
   }

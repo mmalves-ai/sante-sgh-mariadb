@@ -5,7 +5,9 @@
 // adaptador gravaria, por estabelecimento; nada vai à cópia. Marca "SINTETICO".
 import {
   alteracaoDaAlergia,
+  ACAO_RASCUNHO_ALERGIA,
   conferirEstadoLido,
+  conferirFinalizacaoRascunhoAlergia,
   conferirReativacao,
   linhaDoTempoDaAlergia,
   manifestacoesDoPedido,
@@ -53,6 +55,7 @@ import {
   loginDaOperacao,
 } from './tipos-pep.js';
 import type { RegistradorTrilha } from '../../autorizacao/trilha.js';
+import { esquemaFinalizacaoRascunhoAlergia, MOTIVO_RETIRADA_PELO_RASCUNHO } from './documentos-propria-operacoes.js';
 import { planoNovaViaProntuario } from '@sgh/dominio-documento';
 import {
   recusaNovaVia,
@@ -252,7 +255,19 @@ type CampoAlergiaCompleta =
   | 'motivoInativacao'
   | 'estabelecimentoId';
 
+/** Rascunho de alergia da fonte sintética (o migrado pode propor retirar a confirmada do mesmo agente). */
+interface RascunhoAlergiaMemoria {
+  readonly id: number;
+  readonly paciente: number;
+  /** O autor: só ele vê e finaliza o rascunho. */
+  readonly profissional: number;
+  readonly agenteId: number | null;
+  readonly agente: string;
+  readonly retiradaProposta: boolean;
+}
+
 interface Estado {
+  rascunhosAlergia: RascunhoAlergiaMemoria[];
   alergias: (Omit<AlergiaDoProntuarioLida, CampoAlergiaCompleta> &
     Partial<Pick<AlergiaDoProntuarioLida, CampoAlergiaCompleta>> & {
       paciente: number;
@@ -306,6 +321,7 @@ interface Estado {
 
 function semear(): Estado {
   const e: Estado = {
+    rascunhosAlergia: [],
     alergias: [],
     documentos: [],
     supervisoes: [],
@@ -1114,6 +1130,22 @@ export class PortaDocumentosMemoria implements PortaDocumentos {
       .sort((x, y) => x - y)
       .join(',');
   }
+  /** Os rascunhos de alergia do autor para o paciente, com a ação que finalizá-los faz (como a porta própria). */
+  async rascunhosAlergia(c: ContextoDocs, paciente: number, profissional: number) {
+    return this.est(c.hospital)
+      .rascunhosAlergia.filter((r) => r.paciente === paciente && r.profissional === profissional)
+      .map((r) => {
+        const acao: 'confirmar' | 'retirar' = r.retiradaProposta ? 'retirar' : 'confirmar';
+        return { id: r.id, agente: r.agente, retiradaProposta: r.retiradaProposta, acao, rotulo: ACAO_RASCUNHO_ALERGIA[acao] };
+      });
+  }
+  /** Fonte sintética: um rascunho de alergia do autor (como o que a carga traz), devolvendo o id. */
+  semearRascunhoAlergia(hospital: string, r: Omit<RascunhoAlergiaMemoria, 'id'>): number {
+    const e = this.est(hospital);
+    const id = e.proximo++;
+    e.rascunhosAlergia.push({ ...r, id });
+    return id;
+  }
   async catalogoExames(_c: ContextoDocs, termo: string | null) {
     const t = termo?.toUpperCase() ?? null;
     return EXAMES.filter((x) => !t || x.nome.includes(t) || x.codigo === t);
@@ -1419,6 +1451,81 @@ export class PortaDocumentosMemoria implements PortaDocumentos {
           paciente: x.paciente,
         });
         return { alergia: a.id, trilha: null };
+      }
+      case 'pep.finalizarRascunhoAlergia': {
+        // A mesma regra da porta própria (dominio-pep conferirFinalizacaoRascunhoAlergia) sobre o estado em memória.
+        const x = parse(esquemaFinalizacaoRascunhoAlergia);
+        const r = e.rascunhosAlergia.find((y) => y.id === x.rascunho && y.paciente === x.paciente);
+        if (!r)
+          throw new ErroOperacao(
+            404,
+            'registro-inexistente',
+            'Rascunho não encontrado',
+            'O rascunho de alergia não é deste paciente ou já foi finalizado.',
+          );
+        const prof = await this.profissional(c, login);
+        if (prof === null || prof.idProfissional !== r.profissional)
+          throw new ErroOperacao(
+            403,
+            'rascunho-de-outro-autor',
+            'Rascunho de outro autor',
+            'Só o autor finaliza o rascunho de alergia.',
+          );
+        if ((await this.versaoAlergias(c, x.paciente)) !== x.versao)
+          throw new ErroOperacao(
+            409,
+            'conflito-versao',
+            'A lista mudou',
+            'A lista de alergias mudou desde a leitura.',
+          );
+        const ativas = e.alergias.filter((y) => y.paciente === x.paciente && y.ativa);
+        const f = conferirFinalizacaoRascunhoAlergia(
+          { agenteId: r.agenteId, retiradaProposta: r.retiradaProposta },
+          ativas.map((y) => ({ id: y.id, agenteId: y.agenteId, agente: '', ativa: true, registradaEm: null })),
+        );
+        if (!f.ok) throw new ErroOperacao(409, f.codigo, 'Rascunho não finalizado', f.motivo);
+        // Finalizado, o rascunho sai da lista do autor (descartado na retirada, confirmado na confirmação).
+        e.rascunhosAlergia.splice(e.rascunhosAlergia.indexOf(r), 1);
+        if (f.acao === 'retirar') {
+          const a = e.alergias.find((y) => y.id === f.inativar)!;
+          const i = e.alergias.indexOf(a);
+          e.alergias[i] = {
+            ...a,
+            ativa: false,
+            inativadaEm: agora,
+            motivoInativacao: MOTIVO_RETIRADA_PELO_RASCUNHO,
+            passos: [
+              ...(a.passos ?? []),
+              { evento: 'inativacao', em: agora, motivo: MOTIVO_RETIRADA_PELO_RASCUNHO },
+            ],
+          };
+          await this.auditar(c, login, 'pep.alergia.finalizarRascunho', {
+            tabela: 'alergia_paciente',
+            id: a.id,
+            paciente: x.paciente,
+          });
+          return { tabela: 'alergia_paciente', id: a.id, alergia: a.id, acao: 'retirar', trilha: null };
+        }
+        const ag = r.agenteId === null ? undefined : AGENTES.find((y) => y.id === r.agenteId);
+        e.alergias.push({
+          id: r.id,
+          paciente: x.paciente,
+          agenteId: r.agenteId,
+          agente: ag?.nome ?? r.agente,
+          tipo: ag?.tipo ?? null,
+          observacao: null,
+          ativa: true,
+          registro: null,
+          registradaEm: agora,
+          profissional: `PROFISSIONAL ${M}`,
+          principios: [],
+        });
+        await this.auditar(c, login, 'pep.alergia.finalizarRascunho', {
+          tabela: 'alergia_paciente',
+          id: r.id,
+          paciente: x.paciente,
+        });
+        return { tabela: 'alergia_paciente', id: r.id, alergia: r.id, acao: 'confirmar', trilha: null };
       }
       case 'pep.reativarAlergia':
       case 'pep.alterarAlergia': {

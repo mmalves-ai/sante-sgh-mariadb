@@ -251,9 +251,13 @@ class Declaracoes(unittest.TestCase):
         self.assertNotIn(VINCULO, self.sem_carga)
 
     def test_bloqueadas_com_decisao(self):
-        for t, causa in BLOQUEADAS.items():
-            self.assertEqual((self.sem_carga[t]["situacao"], self.sem_carga[t]["causa"]), ("bloqueada", causa), t)
-            self.assertIn("decisão", self.sem_carga[t]["motivo"], t)
+        # recusas fase 3: desbloqueada (a SITABELE grava a faixa; a versão sem faixa fecha como redundante, R2b)
+        for t in BLOQUEADAS:
+            self.assertNotIn(t, self.sem_carga, t)
+            self.assertIn("pai_inexistente_redundante", self._via_bruta(t, "faixa_referencia_id"), t)
+
+    def _via_bruta(self, t, dc):
+        return next(l["via"] for l in self.linhas if l["tabela"] == t and l["destino"].endswith("." + dc))
 
     def test_sem_motivo_generico(self):
         for l in self.linhas:

@@ -154,6 +154,97 @@ def _campo(lt, pais, linha, spec):
     return _txt(_valor(lt, pais, linha, col))
 
 
+def _chave_origem(v):
+    """Chave da linha da origem no texto do conector_origem (o 1.0 inteiro vira 1, como carga_mapa._chave)."""
+    import decimal
+    if isinstance(v, float) and v.is_integer():
+        v = int(v)
+    if isinstance(v, decimal.Decimal) and v == v.to_integral_value():
+        v = int(v)
+    return _txt(v)
+
+
+def _com_preco(n):
+    """recusas-fase3 (R2c): a linha normalizada tem algum preço maior que zero."""
+    for k in ("preco_fabrica", "preco_maximo_consumidor"):
+        try:
+            if n.get(k) is not None and float(str(n.get(k))) > 0:
+                return True
+        except ValueError:
+            pass
+    return False
+
+
+PRECOS = ("preco_fabrica", "preco_maximo_consumidor")
+REPETIDO_DIVERGENTE = "codigo_repetido_preco_divergente"
+DIVERGENTE_DO_ESPELHO = "preco_divergente_do_espelho"
+
+
+def _precos(n):
+    """recusas-fase3 (R2c, corretor): preços normalizados da linha, para comparar (4 casas, como o espelho)."""
+    out = []
+    for k in PRECOS:
+        v = n.get(k)
+        try:
+            out.append(None if v is None or str(v).strip() == "" else round(float(str(v)), 4))
+        except ValueError:
+            out.append(None)
+    return tuple(out)
+
+
+def _validar(lic, layout, linhas):
+    """recusas-fase3 (R2c): (válidas, {regra: n}, {código: [(tabela, chave)]}, [(tabela, chave, regra)],
+    {(tabela, chave): (código, preços)}) da edição. Código repetido na edição: fica a linha com preço maior que zero
+    (a primeira lida só vence entre iguais). A repetida é coberta (código no espelho, contada em `codigo_repetido`) só
+    quando é redundante: preço igual ao da mantida, ou sem preço maior que zero. Com preço maior que zero e diferente,
+    vai por linha com `codigo_repetido_preco_divergente` (aberta, média): só um preço cabe no espelho e o outro não é
+    redundante (corretor do R2c). A linha inválida vai por linha. O último elemento serve à conferência da edição já
+    semeada (`_divergentes_do_espelho`)."""
+    validas, recusadas, pos, donos, por_linha, precos = [], {}, {}, {}, [], {}
+    for tab, ko, r in linhas:
+        try:
+            n = lic.NORMALIZAR[layout](r)
+        except lic.LinhaInvalida as err:
+            recusadas[str(err)] = recusadas.get(str(err), 0) + 1
+            por_linha.append((tab, ko, str(err)))
+            continue
+        precos[(tab, ko)] = (n.get("codigo", n["_chave"]), _precos(n))
+        j = pos.get(n["_chave"])
+        if j is not None:
+            if _com_preco(n) and _com_preco(validas[j]) and _precos(n) != _precos(validas[j]):
+                recusadas[REPETIDO_DIVERGENTE] = recusadas.get(REPETIDO_DIVERGENTE, 0) + 1
+                por_linha.append((tab, ko, REPETIDO_DIVERGENTE))
+                continue
+            recusadas["codigo_repetido"] = recusadas.get("codigo_repetido", 0) + 1
+            if not _com_preco(validas[j]) and _com_preco(n):
+                validas[j] = n
+            donos[n["_chave"]].append((tab, ko))
+            continue
+        pos[n["_chave"]] = len(validas)
+        validas.append(n)
+        donos[n["_chave"]] = [(tab, ko)]
+    return validas, recusadas, donos, por_linha, precos
+
+
+def _divergentes_do_espelho(cur, cat, ed, donos, precos):
+    """recusas-fase3 (R2c, corretor): edição JÁ semeada (nada é regravado): as linhas de preço maior que zero cujo preço
+    difere do gravado no espelho do cliente para o código na edição (ex.: o preço 0 que uma repetida gravou antes da
+    regra do preço maior que zero). Elas não são cobertas: ficam abertas com `semente_preco_divergente_do_espelho`, até
+    a ressemeadura da edição. Devolve {(tabela, chave)}."""
+    cur.execute("SELECT i.codigo_referencia, p.preco_fabrica, p.preco_maximo_consumidor FROM preco_referencia_matmed p"
+                " JOIN item_referencia_matmed i ON i.id=p.item_referencia_matmed_id JOIN edicao_referencia_matmed e ON"
+                " e.id=p.edicao_referencia_matmed_id JOIN fonte_referencia_matmed f ON f.id=e.fonte_referencia_matmed_id"
+                " WHERE f.codigo=%s AND e.numero_edicao=%s", (cat, ed))
+    gravado = {_txt(r[0]): _precos(dict(zip(PRECOS, r[1:]))) for r in cur.fetchall()}
+    out = set()
+    for ls in donos.values():
+        for tk in ls:
+            cod, pr = precos.get(tk, (None, (None, None)))
+            if any(x for x in pr) and gravado.get(_txt(cod)) != pr:
+                out.add(tk)
+    return out
+
+
 def _contar(cur, layout, fonte, edicao):
     if layout == "matmed":
         cur.execute("SELECT COUNT(*) FROM preco_referencia_matmed p JOIN edicao_referencia_matmed e ON"
@@ -210,19 +301,20 @@ def _gravar(cur, lic, layout, cat, nome, ed, vig, validas):
 def _uma_ativa(cur, cat, ed, vig):
     """Espelho do cliente: a gravação da edição a deixa 'ativa' sem condição. Edição ANTIGA (há outra mais nova da mesma
     fonte, fora de 'falha') volta a 'substituida', com o fim da vigência na véspera da seguinte: uma só ativa por
-    fonte, também na ressemeadura de uma edição antiga (corretor do C1)."""
+    fonte, também na ressemeadura de uma edição antiga (corretor do C1). recusas-fase3 (R2c, corretor): vigência igual
+    desempata pela edição (a de número maior é a seguinte), para nunca ficarem duas ativas; o fim nunca antes do início."""
     cur.execute("SELECT MIN(n.vigencia_inicio) FROM edicao_referencia_matmed n JOIN fonte_referencia_matmed f ON"
                 " f.id=n.fonte_referencia_matmed_id WHERE f.codigo=%s AND n.numero_edicao<>%s AND n.situacao<>'falha'"
-                " AND n.vigencia_inicio>%s", (cat, ed, vig))
+                " AND (n.vigencia_inicio>%s OR (n.vigencia_inicio=%s AND n.numero_edicao>%s))", (cat, ed, vig, vig, ed))
     prox = cur.fetchone()[0]
     if prox is not None:
         cur.execute("UPDATE edicao_referencia_matmed e JOIN fonte_referencia_matmed f ON f.id=e.fonte_referencia_matmed_id"
-                    " SET e.situacao='substituida', e.vigencia_fim=DATE_SUB(%s, INTERVAL 1 DAY),"
+                    " SET e.situacao='substituida', e.vigencia_fim=GREATEST(DATE_SUB(%s, INTERVAL 1 DAY), %s),"
                     " e.alterado_em=UTC_TIMESTAMP(3), e.versao=e.versao+1 WHERE f.codigo=%s AND e.numero_edicao=%s",
-                    (prox, cat, ed))
+                    (prox, vig, cat, ed))
 
 
-def semear(lt, conexao, decl=None, lic=None, ressemear=()):
+def semear(lt, conexao, decl=None, lic=None, ressemear=(), chaves=False):
     """Lê as edições do catálogo licenciado na cópia da origem (`lt`, só leitura) e grava no espelho (`conexao`,
     com várias instruções por chamada). Devolve {catalogo: {edicao: {origem, validas, recusadas, espelho, conferido,
     situacao}}}; só contagens.
@@ -235,7 +327,14 @@ def semear(lt, conexao, decl=None, lic=None, ressemear=()):
       de novo (`ressemeada`: a semente mudou, ex.: o filtro da marca da tabela); a que veio do espelho padrão da base
       é adotada sem mudança (`adotada_do_espelho_padrao`, conferido falso: visível), salvo se pedida em `ressemear`
       (`catalogo` ou `catalogo:edicao`). Só os PREÇOS da edição são apagados; o item do espelho, que o hospital
-      referencia, fica (contagem dos itens que ficaram sem preço em `_itens_sem_preco`)."""
+      referencia, fica (contagem dos itens que ficaram sem preço em `_itens_sem_preco`).
+    recusas-fase3 (R2c): edição sem data válida (sentinela) recebe a vigência da evidência mais antiga do catálogo (a
+    menor vigência válida das outras edições menos 1 dia, para não empatar com ela; `vigencia_presumida` e
+    `tabelas_origem` no resultado, e a carga emite a pendência `vigencia_edicao_presumida`), em vez de ficar inteira fora. Com
+    `chaves` (só a carga, em memória; nunca no resumo): `_cobertos` {tabela: [chave da origem]} das linhas cujo código
+    está na edição gravada e conferida, e `_recusas_linhas` {tabela: {chave: regra}} das que ficaram fora (linha
+    inválida, ou edição não gravada pela semente: `semente_<situação>`; edição já semeada com o preço da linha diferente
+    do gravado: `semente_preco_divergente_do_espelho`)."""
     lic = lic or licenciados()
     decl = decl if decl is not None else ler_declaracao()
     erros = erros_declaracao(decl, lic)
@@ -243,6 +342,7 @@ def semear(lt, conexao, decl=None, lic=None, ressemear=()):
         raise RuntimeError("; ".join(erros))
     ress = _ressemear(ressemear)
     res = {}
+    cobertos, fora = {}, {}
     with conexao.cursor() as cur:
         modo = _modo(cur)
         presentes = set(lt.tabelas())
@@ -259,8 +359,9 @@ def semear(lt, conexao, decl=None, lic=None, ressemear=()):
             edicoes = {}  # recusas-fase3: edição comum às fontes (mesma edição: as linhas de todas, gravadas uma vez)
             for fo in fs:
                 campos, tab = fo["campos"], fo["tabela"]
+                pk = lt.chave_primaria(tab) if chaves else []
                 cols = sorted({_base(c) for c in campos.values() if not c.startswith("=")}
-                              | {_base(c.partition(";se:")[2]) for c in campos.values() if ";se:" in c})
+                              | {_base(c.partition(";se:")[2]) for c in campos.values() if ";se:" in c} | set(pk))
                 nomes, it = lt.ler_tudo(tab, colunas=cols)
                 for bruta in it:
                     linha = dict(zip(nomes, bruta))
@@ -275,23 +376,22 @@ def semear(lt, conexao, decl=None, lic=None, ressemear=()):
                         _valor(lt, pais, linha, cv))
                     if v and (e["vig"] is None or v < e["vig"]):
                         e["vig"] = v
-                    e["linhas"].append({k: _campo(lt, pais, linha, c) for k, c in campos.items()
-                                        if not k.startswith("#")})
+                    e["linhas"].append((tab, "|".join(_chave_origem(linha.get(c)) for c in pk),
+                                        {k: _campo(lt, pais, linha, c) for k, c in campos.items()
+                                         if not k.startswith("#")}))
             res[cat] = {}
+            vmin = min((e["vig"] for e in edicoes.values() if e["vig"]), default=None)
+            for e in edicoes.values():  # recusas-fase3 (R2c): data sentinela: a evidência mais antiga do catálogo
+                if not e["vig"] and vmin:  # corretor: menos 1 dia, para não empatar com a edição mais antiga
+                    e["vig"], e["presumida"] = vmin - datetime.timedelta(days=1), True
             apagou = False
             # na ordem da VIGÊNCIA (o texto põe '10' antes de '9'): a edição mais nova é gravada por último
             for ed, e in sorted(edicoes.items(), key=lambda y: (y[1]["vig"] or datetime.date.min, y[0])):
-                validas, recusadas, vistos = [], {}, set()
-                for r in e["linhas"]:
-                    try:
-                        n = lic.NORMALIZAR[layout](r)
-                        if n["_chave"] in vistos:
-                            raise lic.LinhaInvalida("codigo_repetido")
-                        vistos.add(n["_chave"])
-                        validas.append(n)
-                    except lic.LinhaInvalida as err:
-                        recusadas[str(err)] = recusadas.get(str(err), 0) + 1
+                validas, recusadas, donos, por_linha, precos = _validar(lic, layout, e["linhas"])
                 r = {"origem": len(e["linhas"]), "validas": len(validas), "recusadas": recusadas}
+                if e.get("presumida"):
+                    r["vigencia_presumida"] = "evidencia_mais_antiga_do_catalogo"
+                    r["tabelas_origem"] = sorted({tb for tb, _k, _l in e["linhas"]})
                 if modo == "espelho":
                     cur.execute("SELECT situacao FROM edicao_espelho WHERE catalogo=%s AND edicao=%s", (cat, ed))
                     ja = cur.fetchone()
@@ -347,11 +447,30 @@ def semear(lt, conexao, decl=None, lic=None, ressemear=()):
                                              .strftime("%Y-%m-%dT%H:%M:%SZ"), "linhas": r["espelho"],
                                              "recusadas": sum(recusadas.values())}), r["conferido"], cat, ed))
                 res[cat][ed] = r
+                if chaves:  # recusas-fase3 (R2c): por linha, para a carga fechar a coberta e mostrar a de fora
+                    gravada = r["situacao"] in ("semeada", "ressemeada", "ja_semeada") and r["conferido"]
+                    diverge = set()
+                    if gravada and r["situacao"] == "ja_semeada" and modo == "cliente" and layout == "matmed":
+                        diverge = _divergentes_do_espelho(cur, cat, ed, donos, precos)
+                        if diverge:
+                            r["divergentes_do_espelho"] = len(diverge)
+                    for ls in donos.values():
+                        for tb, ko in ls:
+                            if (tb, ko) in diverge:
+                                fora.setdefault(tb, {})[ko] = "semente_" + DIVERGENTE_DO_ESPELHO
+                            elif gravada:
+                                cobertos.setdefault(tb, []).append(ko)
+                            else:
+                                fora.setdefault(tb, {})[ko] = "semente_" + r["situacao"]
+                    for tb, ko, regra in por_linha:
+                        fora.setdefault(tb, {})[ko] = "semente_" + regra
             if apagou:
                 cur.execute("SELECT COUNT(*) FROM item_referencia_matmed i WHERE i.fonte_referencia=%s AND NOT EXISTS"
                             " (SELECT 1 FROM preco_referencia_matmed p WHERE p.item_referencia_matmed_id=i.id)", (cat,))
                 res.setdefault("_itens_sem_preco", {})[cat] = int(cur.fetchone()[0])
             conexao.commit()
+    if chaves:
+        res["_cobertos"], res["_recusas_linhas"] = cobertos, fora
     return res
 
 
@@ -361,6 +480,6 @@ def semear_no_cliente(lt, banco_cliente, usuario=None, senha=None, ressemear=())
     from . import banco
     cx = banco.conectar(banco.nome_seguro(banco_cliente), usuario=usuario, senha=senha, autocommit=False, multi=True)
     try:
-        return semear(lt, cx, ressemear=ressemear)
+        return semear(lt, cx, ressemear=ressemear, chaves=True)
     finally:
         cx.close()

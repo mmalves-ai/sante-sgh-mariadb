@@ -117,7 +117,7 @@ const SQL_AGENDAS = `
 const SQL_MARCACOES = `
   SELECT m.id, h.agenda_servico_id, a.nome AS nome_agenda, a.categoria_agenda_id, h.data_referencia, h.inicio_em,
          h.situacao AS situacao_horario, h.tipo_horario, m.id AS marcacao, s.significado,
-         COALESCE(pf.nome, pc.nome) AS paciente, m.paciente_id, p.numero_prontuario, m.fonte_pagadora_id,
+         COALESCE(pf.nome, pc.nome, IF(pc.id IS NOT NULL, '(sem nome na origem)', NULL)) AS paciente, m.paciente_id, p.numero_prontuario, m.fonte_pagadora_id,
          m.atendido_em, m.chegada_em, u.login AS usuario, m.marcado_em, m.observacao,
          p.pessoa_fisica_id, m.pre_cadastro_id
     FROM marcacao_horario m
@@ -343,7 +343,7 @@ export class PortaExamePropria implements PortaExame {
       const fuso = await this.fuso(l, est);
       const linhas = await l.consultar(
         `SELECT h.id, h.data_referencia, h.inicio_em, h.situacao AS situacao_horario, h.tipo_horario,
-                m.id AS marcacao, m.fonte_pagadora_id, s.significado, COALESCE(pf.nome, pc.nome) AS paciente
+                m.id AS marcacao, m.fonte_pagadora_id, s.significado, COALESCE(pf.nome, pc.nome, IF(pc.id IS NOT NULL, '(sem nome na origem)', NULL)) AS paciente
            FROM horario_agenda h
            JOIN agenda_servico a ON a.id = h.agenda_servico_id
            LEFT JOIN marcacao_horario m ON m.horario_agenda_id = h.id AND m.excluido_em IS NULL
@@ -483,7 +483,7 @@ export class PortaExamePropria implements PortaExame {
       const porPagina = Math.max(1, Math.min(f.porPagina, 200));
       const pular = Math.max(0, (Math.max(1, f.pagina) - 1) * porPagina);
       const linhas = await l.consultar(
-        `SELECT a.nome AS nome_agenda, h.data_referencia, h.inicio_em, COALESCE(pf.nome, pc.nome) AS paciente,
+        `SELECT a.nome AS nome_agenda, h.data_referencia, h.inicio_em, COALESCE(pf.nome, pc.nome, IF(pc.id IS NOT NULL, '(sem nome na origem)', NULL)) AS paciente,
                 mc.descricao AS motivo, cm.complemento, cm.cancelado_em, uc.login AS cancelado_por,
                 um.login AS marcado_por, m.fonte_pagadora_id
            ${base}

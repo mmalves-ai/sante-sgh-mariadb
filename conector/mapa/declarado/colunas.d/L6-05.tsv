@@ -1,6 +1,6 @@
 tabela	coluna	destino	regra	depara	via	motivo
 GETABVIA	COD	via_de_uso.codigo	codigo_char		adotar:codigo	código de 2 caracteres, caixa preservada; colisão de caixa na chave única vira codigo_colisao_caixa nas duas linhas
-GETABVIA	NOME	via_de_uso.descricao	texto_nome			descrição; vazia recusa a linha (NOT NULL)
+GETABVIA	NOME	via_de_uso.descricao	texto_nome		adotar_ativo:descricao	descrição; vazia recusa a linha (NOT NULL); recusas-fase3: a via sem código adota a via ativa de mesma descrição (colação sem caixa nem acento)
 GETABVIA	ATIVO	via_de_uso.ativo	booleano_sn			S/N; vazio ou fora do domínio fica com o padrão do destino (ativo)
 GETABVIA	ID_DIGITAL	via_de_uso.codigo_interoperabilidade	texto			código da via na prescrição digital (36 posições, igual ao destino); pedido da L6-08, que descartou TBDIGITAL_VIAACESSO como duplicado por ele
 GETABVIA	ID_TBTISSVIAADMIN		chave_origem			não gravada por ora: via na terminologia TISS vai para via_tiss_termo_terminologia_id pelo termo oficial, mas a terminologia TISS não tem carregador (catalogos.tsv tiss_ans) nem de-para em depara.CATALOGOS; pedido no L6-05.json
@@ -47,7 +47,7 @@ PRFINALIDADETRAT	NOME	intencao_tratamento_oncologico.descricao	texto_nome			desc
 PRFINALIDADETRAT	ID_TBTISSFINTRAT		chave_origem			não gravada por ora: finalidade na terminologia TISS vai para codigo_tiss e termo_terminologia_id pelo termo oficial, mas a terminologia TISS não tem carregador (catalogos.tsv tiss_ans) nem de-para em depara.CATALOGOS; pedido no L6-05.json
 PRFORMULA	COD	formula_calculo_dose.codigo	texto			código numérico da origem gravado como texto
 PRFORMULA	NOME	formula_calculo_dose.nome	texto_nome			nome da fórmula; vazio recusa a linha
-PRFORMULA	FORMULA	formula_calculo_dose.expressao	texto			expressão como está na origem (só as pontas); NÃO validada contra as variáveis do modelo: a fórmula migrada entra inativa (ativo presumido) até a revisão; vazia recusa a linha (NOT NULL)
+PRFORMULA	FORMULA	formula_calculo_dose.expressao	texto		so_se:FORMULA!formula_sem_expressao	expressão como está na origem (só as pontas); NÃO validada contra as variáveis do modelo: a fórmula migrada entra inativa (ativo presumido) até a revisão; vazia recusa a linha (NOT NULL); recusas-fase3: a fórmula sem expressão não é carregada e fica a pendência baixa formula_sem_expressao, visível
 PRFORMULA	ATIVO		booleano_sn			não gravada (L6-05): a fórmula migrada entra sempre inativa até a revisão da expressão e da base de cálculo
 PRFORMULA	=~peso	formula_calculo_dose.base_calculo				base de cálculo não existe na origem: presumida peso com pendência valor_presumido; a fórmula fica inativa até a revisão (ativo presumido falso)
 PRFORMULA	=~0	formula_calculo_dose.ativo				fórmula migrada sem validação da expressão nem da base de cálculo: entra inativa (presumido falso, pendência valor_presumido) e só é ativada depois da revisão
@@ -90,7 +90,7 @@ PRDADOSENVIOOPERADORA	=Informações enviadas à operadora	grupo_informacao_clin
 GECADANTIMI	=migracao	ficha_antimicrobiano.origem				L6-05 r4: ficha migrada: campos clínicos que a origem não tem ficam nulos, avaliação pendente
 GECADANTIMI	REG	ficha_antimicrobiano.atendimento_id			ref:RECADATE	L6-05 r4: atendimento pelo registro; inexistente: pai_inexistente e recusa (NOT NULL)
 GECADANTIMI	REG	ficha_antimicrobiano.paciente_id			ref:RECADATE>PRONT>RICADPAC.PRONT	L6-05 r4: paciente pelo prontuário do atendimento (como CCCADCIR)
-GECADANTIMI	REG	ficha_antimicrobiano.paciente_id			ref:RICADINT>PRONT>RICADPAC.PRONT	L6-05 r5 (recusas-fase3 F05): ficha de internação (REG fora dos atendimentos, presente nas internações: 45): paciente pelo prontuário da internação
+GECADANTIMI	REG	ficha_antimicrobiano.paciente_id			ref:RICADINT>PRONT>RICADPAC.PRONT;concorrente	L6-05 r5 (recusas-fase3 F05): ficha de internação (REG fora dos atendimentos, presente nas internações: 45): paciente pelo prontuário da internação
 GECADANTIMI	@estabelecimento	ficha_antimicrobiano.estabelecimento_id				L6-05 r4: estabelecimento da carga
 GECADANTIMI	ID_TBCBOPRO	ficha_antimicrobiano.prescritor_profissional_id			ref:TBCBOPRO>ID_TBPROFIS>TBPROFIS	L6-05 r4: prescritor pelo conselho e CBO; profissional nunca carregado: NULL com pai_inexistente (ficha migrada aceita)
 GECADANTIMI	CONV	ficha_antimicrobiano.fonte_pagadora_id			ref:TBCONVEN	L6-05 r4: convênio da ficha (pode diferir do atendimento: fica o da ficha)

@@ -203,6 +203,8 @@ export interface RecebimentoEquipamento {
 }
 
 const TABELAS_CADASTRO = ['interface_equipamento', 'equipamento_analitico'] as const;
+/** Nome mostrado na interface migrada que veio sem modelo de comunicação (o hospital escolhe antes de ativar). */
+export const MODELO_NAO_CONFIGURADO = 'Modelo não configurado';
 const TABELAS_DE_PARA = ['de_para_exame_equipamento', 'de_para_analito_equipamento'] as const;
 const TABELAS_TRAFEGO = ['integracao_mensagem', 'resultado_exame', 'resultado_analito'] as const;
 
@@ -225,7 +227,7 @@ const SQL_INTERFACE = `
          (SELECT MAX(g.processada_em) FROM integracao_mensagem g
            WHERE g.entidade = '${ENTIDADE}' AND g.entidade_id = i.id AND g.direcao = 'entrada' AND g.situacao = 'processada') AS ultimo
     FROM interface_equipamento i
-    JOIN modelo_comunicacao m ON m.id = i.modelo_comunicacao_id
+    LEFT JOIN modelo_comunicacao m ON m.id = i.modelo_comunicacao_id
     LEFT JOIN equipamento_analitico e ON e.id = i.equipamento_analitico_id
     LEFT JOIN setor_diagnostico sd ON sd.id = e.setor_diagnostico_id
    WHERE i.estabelecimento_id = ? AND i.laboratorio_apoio_id IS NULL`;
@@ -237,7 +239,9 @@ function interfaceDe(r: Linha): InterfaceLida {
     codigo: texto(r['codigo']),
     descricao: texto(r['descricao']),
     modelo: n(r['modelo_comunicacao_id']),
-    modeloNome: texto(r['modelo_nome']),
+    // A interface migrada inativa pode vir sem modelo (o CHECK só a aceita inativa): ativar exige escolher um, porque a
+    // gravação pede o modelo (esquemaInterfaceEquipamento.modelo).
+    modeloNome: tn(r['modelo_nome']) ?? MODELO_NAO_CONFIGURADO,
     protocolo: texto(r['protocolo']),
     sentido: texto(r['sentido']),
     host: tn(r['endereco_host']),

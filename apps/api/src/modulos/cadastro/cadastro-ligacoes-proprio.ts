@@ -469,13 +469,21 @@ const opAlterarSolicitante = (t: RegistroTrilhaTela) =>
       const atual = await tx.uma(
         `SELECT s.conselho_classe_id, s.conselho_unidade_federativa_id, s.numero_conselho, cc.sigla AS conselho,
                 uf.sigla AS uf
-           FROM solicitante_externo s JOIN conselho_classe cc ON cc.id = s.conselho_classe_id
+           FROM solicitante_externo s LEFT JOIN conselho_classe cc ON cc.id = s.conselho_classe_id
            LEFT JOIN unidade_federativa uf ON uf.id = s.conselho_unidade_federativa_id
           WHERE s.id = ? AND s.excluido_em IS NULL`,
         [e.id],
       );
       if (!atual) throw naoAchado('Solicitante');
-      const sigla = (e.conselho ?? String(atual['conselho'])).toUpperCase();
+      // O solicitante migrado pode vir sem conselho: alterar exige informá-lo (o registro continua obrigatório).
+      const conselhoAtual = texto(atual['conselho']);
+      if (!e.conselho && conselhoAtual === null)
+        throw recusaCampo(
+          'conselho-obrigatorio',
+          'Informe o conselho: o cadastro veio da origem sem ele.',
+          'conselho',
+        );
+      const sigla = (e.conselho ?? conselhoAtual ?? '').toUpperCase();
       // O solicitante migrado pode vir sem UF do conselho: alterar exige informá-la (o registro continua obrigatório).
       const ufAtual = texto(atual['uf']);
       if (!e.uf && ufAtual === null)
@@ -502,7 +510,7 @@ const opAlterarSolicitante = (t: RegistroTrilhaTela) =>
           id: Number(r['id']),
           sucessor: num(r['sucessor']),
           registro: {
-            conselho: String(r['conselho']),
+            conselho: texto(r['conselho']) ?? '',
             uf: String(r['uf']),
             numero: String(r['numero_conselho']),
           },
@@ -510,7 +518,7 @@ const opAlterarSolicitante = (t: RegistroTrilhaTela) =>
       const registro = registroNaAlteracao({
         id: e.id,
         anterior: {
-          conselho: String(atual['conselho']),
+          conselho: conselhoAtual ?? '',
           uf: ufAtual ?? '',
           numero: String(atual['numero_conselho']),
         },
@@ -771,7 +779,7 @@ export interface FichaSolicitante {
 
 const SQL_SOLICITANTES = `SELECT s.id, s.nome, cc.sigla AS conselho, uf.sigla AS uf, s.numero_conselho, o.codigo_cbo, s.ativo, s.versao,
        s.sucessor_solicitante_externo_id AS sucessor
-  FROM solicitante_externo s JOIN conselho_classe cc ON cc.id = s.conselho_classe_id
+  FROM solicitante_externo s LEFT JOIN conselho_classe cc ON cc.id = s.conselho_classe_id
   LEFT JOIN unidade_federativa uf ON uf.id = s.conselho_unidade_federativa_id
   LEFT JOIN ocupacao_cbo o ON o.id = s.ocupacao_cbo_id WHERE s.excluido_em IS NULL`;
 const comparavel = (
@@ -1094,7 +1102,7 @@ export class CadastroLigacoesProprio {
     const f = await this.ler(c, async (l) => {
       const s = await l.uma(
         `SELECT s.*, cc.sigla AS conselho, uf.sigla AS uf, o.codigo_cbo FROM solicitante_externo s
-           JOIN conselho_classe cc ON cc.id = s.conselho_classe_id
+           LEFT JOIN conselho_classe cc ON cc.id = s.conselho_classe_id
            LEFT JOIN unidade_federativa uf ON uf.id = s.conselho_unidade_federativa_id
            LEFT JOIN ocupacao_cbo o ON o.id = s.ocupacao_cbo_id WHERE s.id = ? AND s.excluido_em IS NULL`,
         [id],
@@ -1136,7 +1144,8 @@ export class CadastroLigacoesProprio {
       id,
       versao: Number(s['versao']),
       nome: String(s['nome']),
-      conselho: String(s['conselho']),
+      // Migrado sem conselho: o campo vem vazio para ser informado (nunca "null").
+      conselho: texto(s['conselho']) ?? '',
       // Migrado sem UF do conselho: o campo vem vazio para ser informado (nunca "null").
       uf: texto(s['uf']) ?? '',
       numero: String(s['numero_conselho']),

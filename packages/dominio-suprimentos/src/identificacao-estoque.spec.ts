@@ -2,7 +2,9 @@
 // resolvida contra a etiqueta do hospital e o código de barras do item.
 import { describe, expect, it } from 'vitest';
 import {
+  AVISO_CODIGO_EM_CONFLITO,
   type CodigoBarrasConhecido,
+  escolherCodigoItem,
   conferirEtiqueta,
   dataPeloFormato,
   digitoGs1,
@@ -238,5 +240,29 @@ describe('resolução contra o cadastro', () => {
       ok: false,
       recusa: { codigo: 'codigo-desconhecido' },
     });
+  });
+});
+
+describe('código de barras migrado ligado a dois insumos (recusas da carga, fase 3)', () => {
+  const limpa: CodigoBarrasConhecido = { codigo: '7890000000001', insumoId: 10, quantidadeRepresentada: 1 };
+  const marcada: CodigoBarrasConhecido = { ...limpa, insumoId: 20, conflitoMigracao: true };
+  it('vale a linha sem a marca, com o aviso, qualquer que seja a ordem lida', () => {
+    expect(escolherCodigoItem([marcada, limpa])).toEqual({ codigo: limpa, aviso: AVISO_CODIGO_EM_CONFLITO });
+    expect(escolherCodigoItem([limpa, marcada])).toEqual({ codigo: limpa, aviso: AVISO_CODIGO_EM_CONFLITO });
+  });
+  it('linha única sem marca: sem aviso; só a marcada: ela mesma, com aviso; nada: undefined', () => {
+    expect(escolherCodigoItem([limpa])).toEqual({ codigo: limpa, aviso: null });
+    expect(escolherCodigoItem(limpa)).toEqual({ codigo: limpa, aviso: null });
+    expect(escolherCodigoItem([marcada])).toEqual({ codigo: marcada, aviso: AVISO_CODIGO_EM_CONFLITO });
+    expect(escolherCodigoItem([])).toBeUndefined();
+    expect(escolherCodigoItem(undefined)).toBeUndefined();
+  });
+  it('a leitura pelo código do item devolve o insumo da linha sem marca e o aviso', () => {
+    const res = resolverLeitura(
+      lerCodigo('7890000000001', []),
+      { etiqueta: () => undefined, codigoItem: (c) => (c.endsWith('7890000000001') ? [marcada, limpa] : undefined) },
+    );
+    expect(res.ok && res.insumoId).toBe(10);
+    expect(res.ok && res.aviso).toBe(AVISO_CODIGO_EM_CONFLITO);
   });
 });

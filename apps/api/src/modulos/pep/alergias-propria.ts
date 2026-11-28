@@ -24,6 +24,7 @@
 // nome de um princípio ativo (oficial ou do cadastro do cliente), comparação exata na colação utf8mb4_uca1400_ai_ci
 // (sem diferença de maiúsculas e acentos; explícita porque principio_ativo_cliente tem colação própria). Nada é
 // inferido por semelhança.
+import { ACAO_RASCUNHO_ALERGIA } from '@sgh/dominio-pep';
 import { ErroOperacao, type Leitor } from '@sgh/nucleo';
 import type { AlergiaDoProntuarioLida, AlergiaLida } from './tipos-pep.js';
 import { dataHora, fusoValido, type NucleoLeituraPep } from './registro-porta-propria.js';
@@ -371,6 +372,50 @@ export function alergiasDaPrescricao(
         alergia: id,
         nome: textoOuNull(x['nome']) ?? AGENTE_NAO_INFORMADO,
         principios: [...new Set(ids)],
+      };
+    });
+  });
+}
+
+/** Rascunho de alergia do autor, com a ação que finalizá-lo faz (o rascunho migrado pode propor retirar). */
+export interface RascunhoAlergiaDoAutor {
+  readonly id: number;
+  readonly agente: string;
+  readonly retiradaProposta: boolean;
+  readonly acao: 'confirmar' | 'retirar';
+  /** "Confirmar alergia" ou "Retirar alergia" (ACAO_RASCUNHO_ALERGIA do domínio). */
+  readonly rotulo: string;
+}
+
+/**
+ * Os rascunhos de alergia do paciente que só o autor vê (recusas da carga, fase 3): o que propõe retirar aparece como
+ * "Retirar alergia", e finalizá-lo (pep.finalizarRascunhoAlergia) inativa a confirmada do mesmo alérgeno.
+ */
+export function rascunhosAlergia(
+  nucleo: NucleoLeituraPep,
+  cliente: string,
+  c: ContextoAlergias,
+  paciente: number,
+  profissional: number,
+): Promise<RascunhoAlergiaDoAutor[]> {
+  return ler(nucleo, cliente, c, 'rascunhos', async (l) => {
+    const linhas = await l.consultar(
+      `SELECT ap.id, ap.descricao_livre, ap.retirada_proposta, ag.descricao AS agente_nome
+         FROM alergia_paciente ap LEFT JOIN alergeno ag ON ag.id = ap.alergeno_id
+        WHERE ap.paciente_id = ? AND ap.registrado_profissional_id = ? AND ap.excluido_em IS NULL
+          AND ap.tipo_registro IN ('alergia','intolerancia') AND ap.situacao_registro = 'rascunho'
+        ORDER BY ap.id`,
+      [paciente, profissional],
+    );
+    return linhas.map((x): RascunhoAlergiaDoAutor => {
+      const retirada = verdade(x['retirada_proposta']);
+      const acao = retirada ? 'retirar' : 'confirmar';
+      return {
+        id: num(x['id']),
+        agente: textoOuNull(x['agente_nome']) ?? textoOuNull(x['descricao_livre']) ?? AGENTE_NAO_INFORMADO,
+        retiradaProposta: retirada,
+        acao,
+        rotulo: ACAO_RASCUNHO_ALERGIA[acao],
       };
     });
   });

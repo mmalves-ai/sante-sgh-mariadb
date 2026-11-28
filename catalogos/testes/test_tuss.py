@@ -100,7 +100,8 @@ class TestTuss(unittest.TestCase):
 
     def test_sql_idempotente_preserva_item_do_hospital_e_inativa_o_que_saiu(self):
         termos = [("70000001", "MATERIAL FALSO A", None, "2016-10-01", None),
-                  ("70000002", "MATERIAL O'FALSO", "Modelo: M", "2016-10-01", "2020-01-01")]
+                  ("70000002", "MATERIAL O'FALSO", "Modelo: M", "2016-10-01", "2020-01-01"),
+                  ("70000003", "MATERIAL FALSO C", None, "2016-10-01", "2999-12-31")]
         sql = "\n".join(self.tuss.gerar_sql([("19", iter(termos)), ("22", [])], "202609", "abc"))
         self.assertIn("'tiss_19'", sql)
         self.assertIn("'material_medicamento'", sql)
@@ -108,14 +109,15 @@ class TestTuss(unittest.TestCase):
         self.assertIn("'procedimento'", sql)
         self.assertIn("O''FALSO", sql)
         self.assertEqual(sql.count("INSERT INTO termo_terminologia"), 1)  # a 22 sem termos não gera lote vazio
-        self.assertIn("total_termos = 2", sql)
+        self.assertIn("total_termos = 3", sql)
         self.assertIn("descricao = IF(item_hospital, descricao, VALUES(descricao))", sql)
         self.assertRegex(sql, r"UPDATE termo_terminologia SET ativo = FALSE.*NOT item_hospital AND ativo AND "
                               r"NOT \(versao_fonte <=> '202609'\)")
         self.assertEqual(sql.count("START TRANSACTION;"), sql.count("COMMIT;"))
-        # ativo = sem fim de vigência
+        # ativo = sem fim de vigência ou com o fim hoje ou adiante (fim futuro: ainda vigente)
         self.assertIn("(@t, '70000001', 'MATERIAL FALSO A', NULL, @e, TRUE,", sql)
         self.assertIn("(@t, '70000002', 'MATERIAL O''FALSO', 'Modelo: M', @e, FALSE,", sql)
+        self.assertIn("(@t, '70000003', 'MATERIAL FALSO C', NULL, @e, TRUE,", sql)
 
     def test_sem_registro_nada_carrega(self):
         self.tuss.REGISTRO = self.d / "registro.tsv"

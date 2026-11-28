@@ -31,6 +31,7 @@ export const mensagensEtiqueta = {
     'vence-30-dias': 'Vence em até 30 dias.',
     'lote-bloqueado': 'Lote não liberado.',
     'validade-divergente': 'A validade lida difere da cadastrada.',
+    'codigo-em-conflito': 'Código também ligado a outro insumo: confira o insumo no cadastro.',
   } as Record<string, string>,
   quantidadeInvalida: 'Informe uma quantidade maior que zero.',
   etiquetasInvalidas: 'De 1 a 200 etiquetas por vez.',

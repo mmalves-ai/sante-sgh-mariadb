@@ -18,6 +18,7 @@ SISTATUS_AMOSTRA	ATO		inteiro			L7-03: não aproveitada: módulo da origem (labo
 SISTATUS_AMOSTRA	ID_SISTATUS_PEP		chave_origem			L7-03: não aproveitada: situação equivalente do prontuário (tabela fora do mapa); o destino não tem a correspondência
 SITABELE	COD	analito.codigo	texto			L7-03: código do analito: identificador inteiro da origem (único); a chave da origem (exame + elemento) fica no conector_origem
 SITABELE	NOME	analito.nome	texto_nome			L7-03: nome do analito; vazio recusa a linha (NOT NULL)
+SITABELE	CODALFA	analito.nome	texto_nome		presumida	recusas fase 3: analito sem nome leva o código alfabético (valor_presumido)
 SITABELE	NUMERICO	analito.tipo_resultado	codigo_char	valores		L7-03: S numérico, N texto (pares em valores.d/L7-03.tsv); vazio fica o padrão do destino (numerico); fora do domínio: padrão com pendência
 SITABELE	CASAS	analito.casas_decimais	inteiro_nao_negativo			L7-03: casas decimais; acima de 6 recusa pela restrição do destino (ck_analito_casas_decimais)
 SITABELE	MIN_ABE	analito.limite_minimo_aceito	decimal_zero_nulo			L7-03: limite de valor absurdo (abaixo, recusado na digitação); 0 em NUMERIC nulável é 'não informado' (com MAX_ABE 0, um mínimo 0 recusaria resultados negativos válidos): vira nulo; perder o limite só deixa a digitação mais permissiva, nunca recusa resultado válido
@@ -95,7 +96,7 @@ SIWEBVISULIMG	@estabelecimento	visualizador_imagem.estabelecimento_id				L7-03 (
 SIWEBVISULIMG	NOME	visualizador_imagem.nome	texto_nome			L7-03 (cobertura): nome; vazio recusa (NOT NULL)
 SIWEBVISULIMG	=~about:blank	visualizador_imagem.url_base				L7-03 (cobertura): a origem não tem o endereço: about:blank presumido (não abre nada, nunca um visualizador errado), pendência valor_presumido para o cliente completar
 SIWEBVISULIMG	=~0	visualizador_imagem.ativo				L7-03 (cobertura): entra INATIVO (presumido, valor_presumido) até o cliente cadastrar o endereço: nunca é oferecido sem endereço
-SITABELE	CODPRC	exame_analito.exame_id			ref:SITABPRO.CODALF	L7-03 (cobertura): exame do analito pela chave alternativa CODALF de SITABPRO (a origem não tem o ATO aqui); mnemônico repetido em dois atos: pai_ambiguo e recusa (NOT NULL); inexistente: pai_inexistente e recusa
+SITABELE	CODPRC	exame_analito.exame_id			ref:SITABPRO.CODALF;por_pai	L7-03 (cobertura): exame do analito pela chave alternativa CODALF de SITABPRO (a origem não tem o ATO aqui); mnemônico repetido em dois atos: pai_ambiguo e recusa (NOT NULL); inexistente: pai_inexistente e recusa; recusas fase 3 (R2b): mnemônico de dois exames: uma linha de exame_analito por exame (por_pai no secundário)
 SITABELE	@id	exame_analito.analito_id				L7-03 (cobertura): o analito gravado nesta linha (destino principal)
 SITABELE	CODELE	exame_analito.ordem	inteiro_nao_negativo			L7-03 (cobertura): ordem de digitação e impressão = número do elemento no exame (parte da chave da origem: única no exame)
 SITABELE	TITULO	exame_analito.titulo	booleano_sn			L7-03 (cobertura): S: linha-título de seção no laudo (sem valor); o título é atributo da linha no exame, não do analito

@@ -1,0 +1,4 @@
+tabela	motivo
+GECADTRA	recusas fase 2 A05: número com prefixo de domínio 3; a transferência já carregada regrava o número no lugar antes da saída e da devolução (mesmo id, sem colisão no único por estabelecimento)
+CCTPURGENCIA	recusas fase 3: natureza do caráter da cirurgia pelo nome ('Acidente' deixa de ser eletiva) regravada antes da agenda cirúrgica
+SITABELE	recusas fase 3 (R2b, correção): o analito regravado no lugar grava a faixa de referência (opcional) antes do histórico de versões (SIHISTVLREFELEMENTO), que a referencia; sem isso a versão ficaria sem a faixa

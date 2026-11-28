@@ -16,7 +16,7 @@ Destino (idempotente; rodar de novo não duplica):
   edição em terminologia_edicao (uma por versão, com o hash das planilhas e o total de termos) e a edição vigente;
 - termo_terminologia: código e termo oficiais, a descrição completa (descrição detalhada da 18 e da 22; modelo,
   fabricante, registro na Anvisa e classe de risco da 19; apresentação, laboratório e registro na Anvisa da 20) e a
-  vigência da planilha (ativo = sem fim de vigência). Termo oficial ausente da edição nova fica inativo; item próprio do
+  vigência da planilha (ativo = sem fim de vigência ou com o fim hoje ou adiante, na data da carga). Termo oficial ausente da edição nova fica inativo; item próprio do
   hospital (item_hospital) nunca é alterado.
 Leitura em fluxo (a planilha da 19 passa de 300 MB de XML): uma passada no XML da aba, outra só nas strings usadas.
 Linha sem código ou sem termo fica de fora; código repetido vale o primeiro; vigência com fim antes do início fica sem
@@ -247,13 +247,13 @@ def gerar_sql(tabelas, versao, sha):
                "ON DUPLICATE KEY UPDATE situacao_carga = 'carregando', hash_sha256 = VALUES(hash_sha256), "
                "alterado_em = UTC_TIMESTAMP(3);")
         yield f"SET @e = (SELECT id FROM terminologia_edicao WHERE terminologia_id = @t AND versao_edicao = {_q(versao)});"
-        total, lote = 0, []
+        total, lote, hoje = 0, [], datetime.date.today().isoformat()
         for termo in itertools.chain(termos, [None]):
             if termo is not None:
                 lote.append(termo)
                 total += 1
             if lote and (termo is None or len(lote) >= LOTE):
-                vals = ",\n".join(f"(@t, {_q(c)}, {_q(d)}, {_q(x)}, @e, {_q(not f)}, {_q(a)}, {_q(f)}, {_q(versao)}, "
+                vals = ",\n".join(f"(@t, {_q(c)}, {_q(d)}, {_q(x)}, @e, {_q(f is None or f >= hoje)}, {_q(a)}, {_q(f)}, {_q(versao)}, "
                                   "UTC_TIMESTAMP(3), 1)" for c, d, x, a, f in lote)
                 lote = []
                 yield ("INSERT INTO termo_terminologia (terminologia_id, codigo_termo, descricao, descricao_completa, "

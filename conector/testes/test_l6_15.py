@@ -224,7 +224,8 @@ class PlanoL615(unittest.TestCase):
 
     def test_complementos_e_leitos_por_chave_composta(self):
         self.assertEqual(self.cols("TBACOMODLEITO", "acomodacao")["id"]["passos"][0]["modo"], "composta")
-        self.assertEqual(self.cols("TBLEITO", "leito_hospitalar")["id"]["passos"][0]["modo"], "alt")
+        # recusas-fase3 (R2a): bloco + quarto (pelo quarto do leito em TBACOMODLEITO) + código
+        self.assertEqual(self.cols("TBLEITO", "leito_hospitalar")["id"]["passos"][0]["modo"], "alt_composta")
         t = self.cols("RITRANSF", "transferencia_leito")
         for dc, cols in [("origem_leito_hospitalar_id", ["BLOCOO", "ACOMODO", "LEITOO"]),
                          ("destino_leito_hospitalar_id", ["BLOCOD", "ACOMODD", "LEITOD"])]:

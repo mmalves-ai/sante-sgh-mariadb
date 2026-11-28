@@ -43,7 +43,7 @@ class PlanoL707(unittest.TestCase):
                     "GEITENS": ["insumo"], "GENOMCOM": ["apresentacao_comercial"], "GEUNIPRESC": ["insumo_unidade"],
                     "GEVALMEM": ["lote_insumo", "saldo_lote"], "GEITEMKITRAS": ["kit_rastreavel_item", "kit_rastreavel_lote"],
                     "GERASVALESTINI": ["inventario_estoque_lote"], "GEVIASITEM": ["insumo_via"],
-                    "GEKITITE": ["kit_material_item"], "GESALDOKITRAS": ["kit_rastreavel_lote"],
+                    "GEKITITE": ["kit_material_item"], "GESALDOKITRAS": ["kit_rastreavel_item", "kit_rastreavel_lote"],
                     "GECADBAL": ["inventario_estoque", "inventario_estoque_contagem"],
                     "GELANBAL": ["inventario_estoque_item"], "GECADPED": ["pedido_compra"],
                     "GELANNFS": ["nota_entrada_item", "nota_entrada", "movimento_estoque"],

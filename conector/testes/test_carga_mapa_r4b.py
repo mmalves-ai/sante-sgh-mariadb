@@ -65,8 +65,9 @@ class Verificador(unittest.TestCase):
         ruim = [dict(c, via="ref:EX5_PER;por_pai") if c["coluna"] == "PERG" else c for c in self._decl(ex.RES)]
         self.assertTrue(any("por_pai sem referência" in e for e in self._erros(ruim)))
         ruim = [dict(c, via="por_pai") if c["coluna"] == "TXT" else c for c in self._decl(ex.RES)] + \
-            [dict(self._decl(ex.RES)[0], destino="ex5_estado.situacao", via="ref:EX5_PER.PERG;por_pai")]
-        self.assertTrue(any("por_pai só no destino principal" in e for e in self._erros(ruim)))
+            [dict(self._decl(ex.RES)[0], destino="ex5_estado.situacao", via="ref:EX5_PER.PERG;por_pai;complementa")]
+        # recusas-fase3 (R2b): por_pai vale no secundário, mas nunca com desdobrar, agrupar nem complementa
+        self.assertTrue(any("por_pai só sem desdobrar" in e for e in self._erros(ruim)))
         ruim = [dict(c, depara="") for c in self._decl(ex.EST)]
         self.assertTrue(any("exige_dominio sem depara=valores" in e for e in self._erros(ruim)))
         self.assertTrue(any("especial desconhecida" in e for e in

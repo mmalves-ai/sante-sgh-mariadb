@@ -78,6 +78,7 @@ export function execucaoDaLinha(l: Record<string, unknown>): ExecucaoConector {
         registrosOrigem: num(e['registros_origem']),
         registrosDestino: num(e['registros_destino']),
         recusados: num(e['recusados']),
+        descartadosProvados: num(e['descartados_provados']),
         conferido: e['conferido'] === true,
       }))
       .sort((a, b) => a.entidade.localeCompare(b.entidade)),
@@ -154,6 +155,7 @@ export function relatorioCsv(e: ExecucaoConector, f: FiltroRelatorio = {}): stri
       'registros_origem',
       'registros_destino',
       'recusados',
+      'descartados_provados',
       'pendencias_abertas',
       'criticas',
       'resolvidas',
@@ -167,6 +169,7 @@ export function relatorioCsv(e: ExecucaoConector, f: FiltroRelatorio = {}): stri
       t.registrosOrigem,
       t.registrosDestino,
       t.recusados,
+      t.descartadosProvados ?? 0,
       t.abertas,
       t.criticas,
       t.resolvidas,
@@ -175,7 +178,15 @@ export function relatorioCsv(e: ExecucaoConector, f: FiltroRelatorio = {}): stri
     ]);
   }
   linhas.push([]);
-  linhas.push(['secao', 'entidade', 'registros_origem', 'registros_destino', 'recusados', 'conferido']);
+  linhas.push([
+    'secao',
+    'entidade',
+    'registros_origem',
+    'registros_destino',
+    'recusados',
+    'descartados_provados',
+    'conferido',
+  ]);
   for (const x of e.entidades.filter((x) => !f.entidade || x.entidade === f.entidade))
     linhas.push([
       'entidade',
@@ -183,6 +194,7 @@ export function relatorioCsv(e: ExecucaoConector, f: FiltroRelatorio = {}): stri
       x.registrosOrigem,
       x.registrosDestino,
       x.recusados,
+      x.descartadosProvados ?? 0,
       x.conferido ? 'sim' : 'não',
     ]);
   if (r) {

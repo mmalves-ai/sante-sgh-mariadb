@@ -63,8 +63,15 @@ REOCUPLEITO	TIPO		codigo_char			L6-15: não carregada por ora: tipo da ocupaçã
 REOCUPLEITO	=~observacao	ocupacao_leito_observacao.finalidade				L6-15: finalidade sem de-para do tipo: entra 'observacao' com valor_presumido por linha
 REOCUPLEITO	DATA_HORA_SAIDA	ocupacao_leito_observacao.situacao	preenchido	valores		L6-15: saída preenchida na origem (inclusive data sentinela, que a outra coluna anula) = 'encerrada'; sem saída = 'ativa' (pares em valores.d/L6-15.tsv)
 REOCUPLEITO	COD		inteiro			L6-15: não carregada: número sequencial técnico da origem
-TBACOMODLEITO	ID_RIBLOCOS	acomodacao.id			ref:RIACOMOD(ID_RIBLOCOS,COD_ACOMODACAO);complementa	L6-15 r3: completa o quarto de RIACOMOD pela chave composta bloco + código; sem par: pai_inexistente (recusada, visível)
+TBACOMODLEITO	ID_RIBLOCOS	acomodacao.id			ref:RIACOMOD(ID_RIBLOCOS,COD_ACOMODACAO);complementa_ou_cria	L6-15 r3: completa o quarto de RIACOMOD pela chave composta bloco + código; recusas fase 3 (R2a): sem par, o quarto é CRIADO (complementa_ou_cria: 3 quartos só nesta tabela) com as colunas so_criacao abaixo e a pendência baixa pai_inexistente_criado
 TBACOMODLEITO	TP_ATENDIMENTO	acomodacao.tipo_atendimento	codigo_char	valores		L6-15 r3b: medido: I (10) e E (2); I = internação; E sem significado confirmado: valor_fora_do_dominio e o quarto fica com o que tinha (revisar com o dono); decisão em F4-decisoes-destino.md, seção L6-15 (rodada 3, achados)
+TBACOMODLEITO	@estabelecimento	acomodacao.estabelecimento_id			so_criacao	recusas fase 3 (R2a): só na criação do quarto sem par em RIACOMOD: o único estabelecimento do cliente
+TBACOMODLEITO	ID_RIBLOCOS	acomodacao.unidade_internacao_id			ref:RIBLOCOS/unidade_internacao;so_criacao	recusas fase 3 (R2a): só na criação do quarto sem par em RIACOMOD: a unidade de internação do bloco
+TBACOMODLEITO	ID_RIBLOCOS	acomodacao.bloco_internacao_id			ref:RIBLOCOS;so_criacao	recusas fase 3 (R2a): só na criação do quarto sem par em RIACOMOD: o bloco
+TBACOMODLEITO	#codigo_derivado:ID_RIBLOCOS+COD_ACOMODACAO:20	acomodacao.codigo			so_criacao	recusas fase 3 (R2a): só na criação do quarto sem par em RIACOMOD: o mesmo código derivado de RIACOMOD (bloco + quarto)
+TBACOMODLEITO	NOME	acomodacao.nome	texto_nome		so_criacao	recusas fase 3 (R2a): só na criação do quarto sem par em RIACOMOD: nome do quarto
+TBACOMODLEITO	QTD_LEITO	acomodacao.quantidade_leitos	faixa:1,999		so_criacao	recusas fase 3 (R2a): só na criação do quarto sem par em RIACOMOD: capacidade; fora da faixa: padrão com valor_fora_do_dominio
+TBACOMODLEITO	ID_TBTIPOACOMOD	acomodacao.categoria_acomodacao_id			ref:TBTIPOACOMOD;so_criacao	recusas fase 3 (R2a): só na criação do quarto sem par em RIACOMOD: categoria da acomodação
 RILEITOS	@estabelecimento	leito_hospitalar.estabelecimento_id				L6-15 r3: o único estabelecimento do cliente
 RILEITOS	BLOCO	leito_hospitalar.unidade_internacao_id			ref:RIBLOCOS/unidade_internacao	L6-15 r3: a unidade de internação do bloco
 RILEITOS	BLOCO	leito_hospitalar.bloco_internacao_id			ref:RIBLOCOS	L6-15 r3: o bloco do leito
@@ -82,7 +89,7 @@ RILEITOS	=~livre	leito_hospitalar.situacao_leito_id			cod:situacao_leito.codigo	
 RILEITOS	RAMAL	leito_hospitalar.ramal	inteiro			L6-15 r3: ramal
 RILEITOS	INAMPS	leito_hospitalar.codigo_leito_aih	texto			L6-15 r3: código do leito na AIH
 RILEITOS	ORDEM	leito_hospitalar.ordem_exibicao	inteiro_nao_negativo			L6-15 r3: ordem no mapa de leitos
-TBLEITO	COD_LEITO	leito_hospitalar.id			ref:RILEITOS.LEITO;complementa	L6-15 r3b: completa o leito de RILEITOS pelo código; código repetido entre quartos: pai_ambiguo e a linha recusada (nunca o leito errado). Medido: 26 códigos repetidos em TBLEITO; a chave composta com coluna encadeada (bloco e quarto de TBACOMODLEITO) ainda não existe no motor: pedido M4b reiterado
+TBLEITO	COD_LEITO	leito_hospitalar.id			ref:RILEITOS.(BLOCO,ACOMOD,LEITO)=(ID_TBACOMODLEITO>TBACOMODLEITO>ID_RIBLOCOS,ID_TBACOMODLEITO>TBACOMODLEITO>COD_ACOMODACAO,COD_LEITO);complementa_ou_cria	L6-15 r3b; recusas fase 3 (R2a): completa o leito de RILEITOS pela chave alternativa composta bloco + quarto + código (bloco e quarto pelo quarto do leito em TBACOMODLEITO; o código sozinho se repete entre quartos); sem par (leitos só nesta tabela), o leito é CRIADO com as colunas so_criacao abaixo e a pendência baixa pai_inexistente_criado; ambíguo segue recusado
 TBLEITO	ATIVO	leito_hospitalar.ativo	booleano_sn			L6-15 r3: leito ativo (S/N); fora do domínio: valor_fora_do_dominio, fica o que tinha
 TBLEITO	DATA_VIGENCIA	leito_hospitalar.data_ativacao	data			L6-15 r3: início de vigência do leito
 RICADINT	@estabelecimento	internacao.estabelecimento_id				L6-15 r3: o único estabelecimento do cliente
@@ -226,7 +233,12 @@ RIPREINT	=@data_carga	trilha_auditoria.ocorrido_em			trilha_auditoria	L6-15 r3b:
 RIPREINT	USERINT	trilha_auditoria.usuario_id			ref:TBUSERS;trilha_auditoria	L6-15 r3b: quem registrou, pelo login
 RIPREINT	=dados_da_origem_sem_coluna_propria	trilha_auditoria.motivo			trilha_auditoria	L6-15 r3b: o que o retrato guarda
 RIPREINT	#retrato:*	trilha_auditoria.dados_depois			trilha_auditoria	L6-15 r3b: retrato COMPLETO da pré-internação (sem segredo): responsável, STATUS, dados da AIH; decisão em F4-decisoes-destino.md, seção L6-15 (rodada 3, achados)
-TBLEITO	ID_TBACOMODLEITO		chave_origem			L6-15 r3b: não carregada: o quarto do leito vem de RILEITOS (BLOCO, ACOMOD); entra na chave composta do complemento quando o M4b existir
+TBLEITO	@estabelecimento	leito_hospitalar.estabelecimento_id			so_criacao	recusas fase 3 (R2a): só na criação do leito sem par em RILEITOS: o único estabelecimento do cliente
+TBLEITO	ID_TBACOMODLEITO	leito_hospitalar.acomodacao_id			ref:TBACOMODLEITO;so_criacao	recusas fase 3 (R2a): só na criação do leito sem par em RILEITOS: o quarto do leito (completado ou criado por TBACOMODLEITO)
+TBLEITO	ID_TBACOMODLEITO	leito_hospitalar.unidade_internacao_id			ref:TBACOMODLEITO>ID_RIBLOCOS>RIBLOCOS/unidade_internacao;so_criacao	recusas fase 3 (R2a): só na criação do leito sem par em RILEITOS: a unidade de internação do bloco do quarto
+TBLEITO	ID_TBACOMODLEITO	leito_hospitalar.bloco_internacao_id			ref:TBACOMODLEITO>ID_RIBLOCOS>RIBLOCOS;so_criacao	recusas fase 3 (R2a): só na criação do leito sem par em RILEITOS: o bloco do quarto
+TBLEITO	COD_LEITO	leito_hospitalar.codigo	codigo_char		so_criacao	recusas fase 3 (R2a): só na criação do leito sem par em RILEITOS: código do leito
+TBLEITO	=~bloqueado	leito_hospitalar.situacao_leito_id			cod:situacao_leito.codigo;so_criacao	recusas fase 3 (R2a): só na criação do leito sem par em RILEITOS: leito inativo na origem, situação bloqueado PRESUMIDA (valor_presumido)
 TBLEITO	NUM_RAMAL		inteiro			L6-15 r3b: não carregada: duplicado de RILEITOS.RAMAL (medido: 0 divergências nos leitos que casam)
 TBLEITO	COD_LEITO_AIH		texto			L6-15 r3b: não carregada: duplicado de RILEITOS.INAMPS (código do leito na AIH; medido: 0 divergências)
 TBLEITO	ID_CHCRITICIDADE		chave_origem			L6-15 r3b: não carregada por ora: é a criticidade de LIMPEZA da área (criticidade_area, classe sanitária), não a criticidade clínica do leito (baixa a intensiva); o leito não tem vínculo com criticidade_area: pedido de modelo LEITO_CRITICIDADE_AREA (F2.2); medido 65 de 134; decisão em F4-decisoes-destino.md, seção L6-15 (rodada 3, achados)

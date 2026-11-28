@@ -47,7 +47,8 @@ export async function preCadastroDaMarcacao(
     p.hoje,
     pendentes.map((x) => ({
       id: Number(x['id']),
-      nome: String(x['nome']),
+      // Pré-cadastro migrado pode vir sem nome: nunca casa por nome (texto vazio), só pelo nascimento e o telefone.
+      nome: String(x['nome'] ?? ''),
       nascimento: iso(x['data_nascimento']),
       telefone: textoOuNulo(x['telefone']),
       celular: textoOuNulo(x['celular']),

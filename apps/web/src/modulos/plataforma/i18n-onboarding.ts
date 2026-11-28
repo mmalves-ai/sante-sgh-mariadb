@@ -122,6 +122,8 @@ export const mensagensOnboarding = {
     decisao: 'Quem decide',
     naoCarregado: 'O que não carregou',
     recusados: '{n} registros recusados com pendência ({entidades} entidades).',
+    descartadosProvados:
+      '{n} registros descartados com prova (lixo, redundantes ou com o preço no espelho): não são recusa.',
     semMapa: '{tabelas} tabelas da origem fora do mapa ({registros} registros).',
     bloqueadas: '{tabelas} tabelas da origem sem carga declarada ({registros} registros).',
     causa: 'Não copiado por',

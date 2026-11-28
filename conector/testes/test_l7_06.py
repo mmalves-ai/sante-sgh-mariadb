@@ -105,8 +105,12 @@ class Plano(unittest.TestCase):
     def test_par_local_usuario_adotado_entre_as_duas_origens(self):
         def todas(t, dc):
             return [c["coluna"] for c in self.plano[t]["colunas"][DESTINOS[t]] if c["destino"] == dc]
-        # recusas fase 2: GELOCUSU pelo secundário local_estoque (A08); GEUSERS com LOC_ARM 0 vai ao ARM1 (A10)
-        for t, cols in (("GELOCUSU", ["@id:local_estoque"]), ("GEUSERS", ["LOC_ARM", "ARM1"])):
+        # recusas fase 2: GELOCUSU pelo secundário local_estoque (A08); recusas fase 3 (R2b): GEUSERS com LOC_ARM 0 não
+        # cria par: aplica as permissões a todas as linhas do usuário (aplicar_em:usuario_id), sem o ARM1
+        self.assertEqual([c["via"] for c in self.decl if c["tabela"] == "GEUSERS"
+                          and c["destino"] == "local_estoque_usuario.usuario_id"],
+                         ["ref:TBUSERS;aplicar_em:usuario_id;aplicar_se:LOC_ARM=0;aplicar_fonte:GELOCUSU.USUARIO"])
+        for t, cols in (("GELOCUSU", ["@id:local_estoque"]), ("GEUSERS", ["LOC_ARM"])):
             self.assertEqual(todas(t, "local_estoque_id"), cols, t)
             self.assertIn("adotar:local_estoque_id,usuario_id", self.via(t, "local_estoque_id"))
             self.assertEqual(self.cols(t)["usuario_id"]["referencia"], "TBUSERS")

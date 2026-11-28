@@ -68,6 +68,8 @@ export const esquemaConciliacaoEntidade = z.object({
   registrosOrigem: z.number().int(),
   registrosDestino: z.number().int(),
   recusados: z.number().int(),
+  /** Linhas fechadas com prova (lixo, redundante, coberta pelo espelho): descarte provado, nunca recusa. */
+  descartadosProvados: z.number().int().optional(),
   conferido: z.boolean(),
 });
 export type ConciliacaoEntidade = z.infer<typeof esquemaConciliacaoEntidade>;
@@ -92,6 +94,8 @@ export const esquemaRelatorioConector = z.object({
     registrosOrigem: inteiro,
     registrosDestino: inteiro,
     recusados: inteiro,
+    /** Linhas fechadas com prova (lixo, redundante, coberta pelo espelho): descarte provado, fora de `recusados`. */
+    descartadosProvados: inteiro.optional(),
     /** Pendências abertas por LINHA da origem (os itens contados por tabela ficam em `tabelasAbertas`). */
     abertas: inteiro,
     /** Itens contados por TABELA (sem prova de não copiar, bloqueada): nunca somados a `abertas`. */

@@ -287,6 +287,18 @@ describe('vetos', () => {
       ),
     ).toBe('faixa-invalida');
   });
+  it('faixa até o fim do dia (24:00, a da origem): horários até 23:xx; fim antes do início segue recusado', () => {
+    const p = planejarGrade(
+      pedido({ ate: '2026-10-26', duracaoMinutos: 30, faixas: [{ semana: 2, inicio: '23:00', fim: '24:00' }] }),
+      ctx(),
+    );
+    expect(p.porDia.flatMap((d) => d.horarios)).toEqual(['23:00', '23:30']);
+    const f = (fim: string) =>
+      veto(() => planejarGrade(pedido({ faixas: [{ semana: 2, inicio: '23:00', fim }] }), ctx()));
+    expect(f('22:00')).toBe('faixa-invalida');
+    expect(f('00:00')).toBe('faixa-invalida');
+    expect(f('24:30')).toBe('faixa-invalida');
+  });
   it('nada a criar e teto de horários', () => {
     expect(
       veto(() =>
