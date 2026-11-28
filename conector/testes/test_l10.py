@@ -118,6 +118,7 @@ class ResolucaoF4r6L10(unittest.TestCase):
         from sante_conector import banco, controle
         cliente, ctl = "cliente_" + CODIGO, controle.nome_ctl(CODIGO)
         root = banco.conectar(None, multi=True)
+        cr = None
         try:
             with root.cursor() as c:
                 for b in (cliente, ctl):
@@ -133,7 +134,7 @@ class ResolucaoF4r6L10(unittest.TestCase):
                                   [(eid,) + x for x in linhas])
                 cr.commit()
             pend(1, [("TA", "1", "cpf_duplicado", "alta"), ("TA", "2", "cpf_duplicado", "alta"),
-                     ("TX", None, "tabela_sem_mapa", "alta"), ("TB", "9", "virada_de_dia", "baixa")])
+                     ("TX", None, "tabela_sem_mapa", "alta"), ("TB", "9", "telefone_invalido", "baixa")])
             r1 = relatorio.gerar(cr, ctl, 1, ENTIDADES)
             self.assertEqual((r1["totais"]["abertas"], r1["totais"]["resolvidas"]), (4, 0))
             # 2: a chave 2 foi corrigida na origem; a tabela fora do mapa e a 1 continuam
@@ -143,7 +144,7 @@ class ResolucaoF4r6L10(unittest.TestCase):
             g = {(x["entidade"], x["regra"]): x for x in r2["porRegra"]}
             self.assertEqual((g[("paciente", "cpf_duplicado")]["abertas"],
                               g[("paciente", "cpf_duplicado")]["resolvidas"]), (1, 1))
-            self.assertEqual(g[("consulta", "virada_de_dia")]["resolvidas"], 1)
+            self.assertEqual(g[("consulta", "telefone_invalido")]["resolvidas"], 1)
             # 3: nada mais; a chave 1 aberta em 1 e em 2 conta UMA resolução
             r3 = relatorio.gerar(cr, ctl, 3, ENTIDADES)
             self.assertEqual((r3["totais"]["abertas"], r3["totais"]["resolvidas"]), (0, 2))
@@ -181,8 +182,23 @@ class ResolucaoF4r6L10(unittest.TestCase):
             # resolvidas em 8: a 5 (falhou antes, não repetida) e o conflito (fato da 7); os avisos continuam
             self.assertEqual(r8["totais"]["resolvidas"], 2)
             self.assertEqual(r8["totais"]["abertas"], 3)
-            cr.close()
+            # decisão 65: o aviso agregável antigo (linha a linha) e a linha agregada nunca são resolvidos por
+            # ausência (a linha igual não os recalcula; resolver centenas de milhões de linhas num UPDATE, nunca)
+            with cr.cursor() as c:
+                c.execute("INSERT INTO pendencia (execucao_id, tabela_origem, chave_original, regra, gravidade,"
+                          " quantidade, amostra, criado_em) VALUES (9, 'TB', '*9', 'valor_presumido', 'baixa', 40,"
+                          " '[\"1\"]', UTC_TIMESTAMP(3))")
+            pend(9, [("TB", "8", "virada_de_dia", "baixa")])
+            r10 = relatorio.gerar(cr, ctl, 10, ENTIDADES)
+            self.assertNotIn("valor_presumido", {x["regra"] for x in r10["porRegra"] if x["resolvidas"]})
+            with cr.cursor() as c:
+                c.execute("SELECT regra, situacao FROM pendencia WHERE execucao_id=9 ORDER BY regra")
+                self.assertEqual(c.fetchall(), (("valor_presumido", "aberta"), ("virada_de_dia", "aberta")))
         finally:
+            try:
+                cr.close()  # a transação aberta de uma asserção falha segurava o DROP (trava de metadados)
+            except Exception:  # noqa: BLE001 - sem conexão (falhou antes) ou já fechada
+                pass
             with root.cursor() as c:
                 for b in (cliente, ctl):
                     c.execute("DROP DATABASE IF EXISTS `%s`" % b)

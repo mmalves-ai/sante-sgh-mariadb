@@ -362,11 +362,14 @@ def _agregar_tabela(c, ctl, cond, vig, t, excluir_regras=()):
 
 
 def agregadas_da_cadeia(cm, tabelas):
-    """Decisão 65: as linhas agregadas que as execuções ANTERIORES da cadeia gravaram, de toda tabela do plano
-    (pulada ou refeita), em contagem (tabela, regra, gravidade, detalhe, n) para o resumo. A linha da origem que uma
-    execução da cadeia já gravou volta "igual" na seguinte e não reconta: a carga parcial interrompida (a parte já
-    gravada) e a que a terminou (o resto) somam. A agregada nunca é resolvida nem juntada com a de outra execução
-    (chave '*<execução>'). Uma consulta por tabela pelo ix_pendencia_mesma (tabela, regra, chave '*')."""
+    """Decisão 65: avisos agregáveis das execuções ANTERIORES da cadeia, em contagem (tabela, regra, gravidade,
+    detalhe, n) para o resumo, de toda tabela do plano. A linha da origem que uma execução da cadeia já gravou volta
+    "igual" na seguinte e não reconta nem reemite o aviso agregável: a carga parcial interrompida (a parte já gravada)
+    e a que a terminou (o resto) somam.
+    - tabela pulada: só as linhas agregadas (o aviso por linha vem de `_agregar_tabela`, pela execução que a carregou);
+    - tabela refeita: as agregadas e os avisos agregáveis por linha (de antes desta versão), abertos e sem dupla
+      contagem pela cadeia (controle.pendencias_da_cadeia), como no relatório.
+    Uma consulta por tabela pelo ix_pendencia_mesma (tabela, regra)."""
     from . import carga, controle
     regras = sorted(carga.AGREGADAS)
     with cm._c() as c:
@@ -376,13 +379,15 @@ def agregadas_da_cadeia(cm, tabelas):
         ids = sorted({int(x) for r in raiz for x in controle.cadeia_cur(c, cm.ctl, r)} - {int(cm.eid)})
         if not ids:
             return []
+        cadeia = controle.pendencias_da_cadeia(cm.ctl, ids, "p", "aberta")
+        pul = set(getattr(cm, "pular", None) or ())
         saida = []
         for t in sorted(set(tabelas)):
-            c.execute("SELECT regra, gravidade, detalhe, SUM(quantidade) FROM %s.pendencia WHERE tabela_origem=%%s"
-                      " AND regra IN (%s) AND chave_original LIKE '*%%%%' AND amostra IS NOT NULL"
-                      " AND execucao_id IN (%s) GROUP BY regra, gravidade, detalhe"
-                      % (controle._b(cm.ctl), ",".join(["%s"] * len(regras)), ",".join(str(x) for x in ids)),
-                      [t] + regras)
+            so_agregada = "AND p.amostra IS NOT NULL AND p.chave_original LIKE '*%%%%'" if t in pul else ""
+            c.execute("SELECT p.regra, p.gravidade, p.detalhe, SUM(p.quantidade) FROM %s.pendencia p"
+                      " WHERE p.tabela_origem=%%s AND p.regra IN (%s) AND p.gravidade='baixa' %s AND %s"
+                      " GROUP BY p.regra, p.gravidade, p.detalhe"
+                      % (controle._b(cm.ctl), ",".join(["%s"] * len(regras)), so_agregada, cadeia), [t] + regras)
             saida.extend((t, r, g, d, int(n)) for r, g, d, n in c.fetchall())
     return saida
 

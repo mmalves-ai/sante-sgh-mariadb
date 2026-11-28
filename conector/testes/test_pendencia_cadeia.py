@@ -4,7 +4,10 @@ Sintoma: a continuação copiava as pendências abertas da interrompida (a execu
 linhas da 11; a 14 levaria mais de um dia). Agora a continuação não copia: o controle guarda a cadeia
 (`conector_execucao_cadeia`), `controle.cadeia` a devolve e todo leitor (relatório L10, resolução, resumo herdado,
 carga própria) conta a mesma pendência uma vez, na execução mais antiga em que aparece, com a situação mais recente.
-Só dados falsos."""
+Só dados falsos.
+Decisão 65: os avisos usam `telefone_invalido` (baixa que pede ação, segue linha a linha e é resolvida pela
+cadeia); o agregável antigo nunca é resolvido por ausência (test_l10).
+"""
 import unittest
 
 from sante_conector import continuar, controle, relatorio
@@ -24,8 +27,8 @@ TEM_BANCO = _mariadb()
 # importação inteira (referência): o que a cadeia 10 → 11 → 12 tem de dar, sem dupla contagem
 INTEIRA = ([("TAB_A", "a%d" % i, "pai_pendente", "alta", None) for i in range(5)]
            + [("TAB_B", "b%d" % i, "restricao_destino_1048", "critica", "coluna_x") for i in range(3)]
-           + [("TAB_C", "c%d" % i, "valor_presumido", "baixa", None) for i in range(2)]
-           + [("TAB_C", "c0", "valor_presumido", "baixa", None)]          # repetição legítima dentro da execução
+           + [("TAB_C", "c%d" % i, "telefone_invalido", "baixa", None) for i in range(2)]
+           + [("TAB_C", "c0", "telefone_invalido", "baixa", None)]          # repetição legítima dentro da execução
            + [("TAB_X", None, "tabela_sem_mapa", "alta", None)])
 
 
@@ -49,13 +52,13 @@ class Cadeia(unittest.TestCase):
         # 10: carregou A inteira e B pela metade; caiu
         linhas += [(10,) + x + ("aberta",) for x in INTEIRA if x[0] == "TAB_A" or x[1] in ("b0", "b1")]
         linhas += [(10, "TAB_X", None, "tabela_sem_mapa", "alta", None, "aberta"),
-                   (10, "TAB_D", "d1", "valor_presumido", "baixa", None, "aberta")]
+                   (10, "TAB_D", "d1", "telefone_invalido", "baixa", None, "aberta")]
         # 11 (continua a 10): A pulada (sem cópia); B refeita (b0, b1 reemitidas pela linha "igual", b2 nova); caiu na C
         linhas += [(11,) + x + ("aberta",) for x in INTEIRA if x[0] == "TAB_B"]
-        linhas += [(11, "TAB_C", "c0", "valor_presumido", "baixa", None, "aberta")] * 2   # a repetição legítima
+        linhas += [(11, "TAB_C", "c0", "telefone_invalido", "baixa", None, "aberta")] * 2   # a repetição legítima
         linhas += [
                    (11, "TAB_X", None, "tabela_sem_mapa", "alta", None, "aberta"),
-                   (11, "TAB_D", "d1", "valor_presumido", "baixa", None, "resolvida")]   # situação mais recente
+                   (11, "TAB_D", "d1", "telefone_invalido", "baixa", None, "resolvida")]   # situação mais recente
         # 12 (continua a 11): A e B puladas; C refeita (c0 duas vezes reemitida, c1 nova)
         linhas += [(12,) + x + ("aberta",) for x in INTEIRA if x[0] == "TAB_C"]
         linhas += [(12, "TAB_X", None, "tabela_sem_mapa", "alta", None, "aberta")]
@@ -278,11 +281,11 @@ class DescartarCopiadas(unittest.TestCase):
         self.cn = banco.conectar(None, autocommit=False)
         k = [("TAB_A", "k%d" % i, "pai_pendente", "alta", None) for i in range(3)] + \
             [("TAB_B", "k9", "restricao_destino_1048", "critica", "coluna_x"), ("TAB_X", None, "tabela_sem_mapa", "alta", None)]
-        n1 = ("TAB_A", "n1", "valor_presumido", "baixa", None)
+        n1 = ("TAB_A", "n1", "telefone_invalido", "baixa", None)
         linhas = [(10,) + x for x in k]                                   # a que carregou
         linhas += [(11,) + x for x in k] + [(11,) + n1]                   # cópia (continuação antiga) + própria
         linhas += [(12,) + x for x in k] + [(12,) + n1]                   # cópia da 11 (inclui a n1 da 11)
-        linhas += [(12, "TAB_A", "n2", "valor_presumido", "baixa", None),  # só na 12
+        linhas += [(12, "TAB_A", "n2", "telefone_invalido", "baixa", None),  # só na 12
                    (12, "TAB_B", "k9", "restricao_destino_1048", "critica", "coluna_y"),   # outro detalhe: não é cópia
                    (12, "TAB_A", "k0", "pai_pendente", "media", None)]                    # outra gravidade: idem
         linhas += [(30,) + x for x in k]                                  # outra importação, fora da cadeia
@@ -291,7 +294,7 @@ class DescartarCopiadas(unittest.TestCase):
                           " detalhe, criado_em) VALUES (%%s,%%s,%%s,%%s,%%s,%%s,NOW())" % self.ctl, linhas)
             # r1: resolvida na 10 (por outra execução concluída) e reemitida aberta pela 12: não é cópia (preservada)
             c.executemany("INSERT INTO `%s`.pendencia (execucao_id, tabela_origem, chave_original, regra, gravidade,"
-                          " situacao, criado_em) VALUES (%%s,'TAB_A','r1','valor_presumido','baixa',%%s,NOW())"
+                          " situacao, criado_em) VALUES (%%s,'TAB_A','r1','telefone_invalido','baixa',%%s,NOW())"
                           % self.ctl, [(10, "resolvida"), (12, "aberta")])
         self.cn.commit()
         controle.gravar_cadeia(self.cn, self.ctl, 11, 10)

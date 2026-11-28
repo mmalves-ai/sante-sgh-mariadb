@@ -2852,6 +2852,7 @@ class CargaMapa(carga.Carga):
                 completar = prov[0]
                 del self.existente[t][chave]
             sit, ant = self._situacao(t, chave, h)
+            self._nova_atual = (t, str(chave)[:500]) if sit == "nova" else None  # decisão 65
             self._atualizar = self._desfeito = None
             if sit == "alterada" and self.sinc:
                 if suporta:

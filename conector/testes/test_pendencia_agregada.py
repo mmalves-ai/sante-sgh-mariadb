@@ -33,8 +33,10 @@ class _Cur:
             self.con.agregadas[self.lastrowid] = list(args)
         elif sql.startswith("UPDATE `ctl`.pendencia SET quantidade=quantidade+"):
             n, am, rid = args
-            self.con.agregadas[rid][5] += n
-            self.con.agregadas[rid][6] = am
+            self.rowcount = int(rid in self.con.agregadas)
+            if self.rowcount:
+                self.con.agregadas[rid][5] += n
+                self.con.agregadas[rid][6] = am
         elif sql.startswith("INSERT INTO `ctl`.pendencia"):  # carga_mapa: INSERT de várias linhas, 5 campos cada
             a = list(args)
             self.con.por_linha.extend(tuple(a[i:i + 5]) for i in range(0, len(a), 5))
@@ -57,6 +59,12 @@ class _Con:
         self.commits += 1
 
 
+def _nova(cg, chave, regra, grav="baixa", **kw):
+    """A linha `chave` é nova nesta execução (como depois de `_situacao`) e deixa a pendência."""
+    cg._nova_atual = (T, chave)
+    cg._pendencia(T, chave, regra, grav, **kw)
+
+
 def _carga(cls=carga.Carga):
     cg = object.__new__(cls)
     cg.cr, cg.ctl, cg.eid = _Con(), "`ctl`", 7
@@ -71,7 +79,7 @@ class LinhaAgregada(unittest.TestCase):
         cg = _carga()
         for lote in range(3):
             for i in range(30):
-                cg._pendencia(T, "%d-%d" % (lote, i), "valor_presumido", "baixa")
+                _nova(cg, "%d-%d" % (lote, i), "valor_presumido")
             cg._commit()
         self.assertEqual(cg.pend, [])  # nunca na lista por linha
         self.assertEqual(cg.cr.por_linha, [])
@@ -84,20 +92,23 @@ class LinhaAgregada(unittest.TestCase):
 
     def test_acionavel_e_recusa_seguem_linha_a_linha(self):
         cg = _carga()
-        cg._pendencia(T, "1", "pai_pendente", "media")
-        cg._pendencia(T, "2", "pai_inexistente", "media")
-        cg._pendencia(T, "3", "alteracao_aguarda_sincronizar", "baixa")  # comanda o Sincronizar
-        cg._pendencia(T, "4", "telefone_invalido", "baixa")  # pede correção do hospital
-        cg._pendencia(T, "5", "valor_presumido", "media")  # a mesma regra com outra gravidade
-        cg._pendencia(T, "6", "valor_presumido", "baixa", recusa=True)  # regra que recusa a linha
+        _nova(cg, "1", "pai_pendente", "media")
+        _nova(cg, "2", "pai_inexistente", "media")
+        _nova(cg, "3", "alteracao_aguarda_sincronizar")  # comanda o Sincronizar
+        _nova(cg, "4", "telefone_invalido")  # pede correção do hospital
+        _nova(cg, "5", "valor_presumido", "media")  # a mesma regra com outra gravidade
+        _nova(cg, "6", "valor_presumido", recusa=True)  # regra que recusa a linha
+        _nova(cg, "7", "sequencia_renumerada")  # detalhe diferente a cada linha: nunca agregada
+        cg._nova_atual = (T, "outra")
+        cg._pendencia(T, "8", "valor_presumido", "baixa")  # linha já vista (alterada, refeita): deduplicável
         cg._commit()
-        self.assertEqual([p[1] for p in cg.cr.por_linha], ["1", "2", "3", "4", "5", "6"])
+        self.assertEqual([p[1] for p in cg.cr.por_linha], ["1", "2", "3", "4", "5", "6", "7", "8"])
         self.assertEqual(cg.cr.agregadas, {})
 
     def test_mapa_grava_a_agregada_no_mesmo_commit(self):
         cg = _carga(carga_mapa.CargaMapa)
-        cg._pendencia(T, "1", "adotado_existente", "baixa")
-        cg._pendencia(T, "2", "pai_pendente", "media")
+        _nova(cg, "1", "adotado_existente")
+        _nova(cg, "2", "pai_pendente", "media")
         cg._commit()
         self.assertEqual(len(cg.cr.agregadas), 1)
         self.assertEqual([p[2] for p in cg.pend], ["pai_pendente"])
@@ -106,24 +117,25 @@ class LinhaAgregada(unittest.TestCase):
 
     def test_linha_desfeita_leva_a_agregada_junto(self):
         cg = _carga()
-        cg._pendencia(T, "1", "valor_presumido", "baixa")
+        _nova(cg, "1", "valor_presumido")
         marca = len(cg._buf)
-        cg._pendencia(T, "2", "valor_presumido", "baixa")
+        _nova(cg, "2", "valor_presumido")
         del cg._buf[marca:]  # _linha_nova: a linha recusada pela restrição do destino desfaz o buffer dela
         cg._commit()
         self.assertEqual(cg.pend_dobradas, {(T, "valor_presumido", "baixa", None): 1})
         self.assertEqual(json.loads(cg.cr.agregadas[1][6]), ["1"])
 
-    def test_igual_soma_o_aviso_antigo_na_agregada(self):
+    def test_igual_nao_reemite_o_aviso_agregavel_antigo(self):
         cg = _carga(carga_mapa.CargaMapa)
         cg._avisos_ant = {T: {str(i): frozenset({("valor_presumido", "baixa"), ("segredo_aguarda_cofre", "media")})
                               for i in range(5)}}
         for i in range(5):
             cg._reemitir_avisos(T, str(i))
         cg._commit()
-        self.assertEqual(cg.pend_dobradas, {(T, "valor_presumido", "baixa", None): 5})  # nenhuma linha por chave
-        self.assertEqual([p[2] for p in cg.pend], ["segredo_aguarda_cofre"] * 5)  # a acionável segue por chave
-        self.assertEqual(len(cg.cr.agregadas), 1)
+        # o agregável antigo fica aberto na execução em que nasceu (nem reemitido nem resolvido); a acionável segue
+        self.assertFalse(cg.__dict__.get("pend_dobradas"))
+        self.assertEqual([p[2] for p in cg.pend], ["segredo_aguarda_cofre"] * 5)
+        self.assertEqual(cg.cr.agregadas, {})
 
     def test_aviso_antigo_agregado_nunca_volta_por_chave(self):
         sql = []
@@ -142,6 +154,18 @@ class LinhaAgregada(unittest.TestCase):
         self.assertIn("amostra IS NULL", sql[0])
 
 
+class LinhaSumida(unittest.TestCase):
+    def test_update_sem_linha_grava_outra_sem_perder_a_contagem(self):
+        cg = _carga()
+        _nova(cg, "1", "valor_presumido")
+        cg._commit()
+        del cg.cr.agregadas[1]  # (nunca esperado) a linha agregada saiu
+        _nova(cg, "2", "valor_presumido")
+        cg._commit()
+        self.assertEqual([v[5] for v in cg.cr.agregadas.values()], [1])
+        self.assertEqual(cg.pend_dobradas, {(T, "valor_presumido", "baixa", None): 2})
+
+
 class Consolidar(unittest.TestCase):
     def test_uma_linha_por_chave_no_fim(self):
         feitos = []
@@ -156,11 +180,17 @@ class Consolidar(unittest.TestCase):
                         (12, T, "valor_presumido", "baixa", None, 3, json.dumps(["b", "c"]))]
 
         cg = _carga()
+        cg.pend_dobradas = {(T, "valor_presumido", "baixa", None): 7, (T, "adotado_existente", "baixa", None): 2,
+                            ("OUTRA", "pai_pendente", "media", None): 1}
         cg._c = lambda: _C(cg.cr)
         self.assertEqual(cg.consolidar_agregadas(), 1)
+        sel = [a for s, a in feitos if s == "SELECT"]
+        self.assertEqual(len(sel), 1)  # uma consulta por tabela com agregada, pela chave '*<execução>'
+        self.assertEqual((sel[0][0], sel[0][-2:]), (T, ("*7", 7)))
         upd = [a for s, a in feitos if s == "UPDATE"]
         self.assertEqual(upd, [(7, json.dumps(["a", "b", "c"]), 10)])
         self.assertEqual([s for s, _ in feitos], ["SELECT", "UPDATE", "DELETE"])
+        self.assertEqual(cg._agreg[(T, "valor_presumido", "baixa", None)][0], 10)  # o aviso seguinte soma na que ficou
 
 
 class DeParaEmFluxo(unittest.TestCase):

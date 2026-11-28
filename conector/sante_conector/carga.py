@@ -175,12 +175,15 @@ EM_GRAVADOR = [False]  # paralelo._gravador liga no processo filho
 # regra e execução (detalhe junto), com a quantidade e até AMOSTRA_AGREGADA chaves de amostra. A linha agregada tem
 # `amostra` preenchida e a chave `*<execução>` (nunca igual entre execuções: a contagem pela cadeia não a junta com a
 # de outra execução); nunca é reemitida por chave nem resolvida por ausência (a linha igual de uma execução seguinte não
-# a recalcula). A pendência acionável (pai pendente, pai inexistente, regra violada que recusa a linha, e as baixas
-# que pedem ação ou comandam o Sincronizar) segue linha a linha. A linha "igual" que reemitiria um aviso agregável
-# antigo (linha a linha, de antes desta versão) soma na agregada desta execução em vez de gerar outra linha.
+# a recalcula). Só a linha NOVA nesta execução agrega (`_nova_atual`): a já vista (alterada no Sincronizar, refeita
+# na continuação) segue linha a linha, deduplicável pela cadeia como sempre. A pendência acionável (pai pendente, pai
+# inexistente, regra violada que recusa a linha, e as baixas que pedem ação ou comandam o Sincronizar) segue linha a
+# linha. O aviso agregável antigo (linha a linha, de antes desta versão) nunca é reemitido pela linha igual nem
+# resolvido (relatorio.resolver): fica aberto na execução em que nasceu (sem UPDATE de centenas de milhões de linhas).
+# `sequencia_renumerada` fica de fora: o detalhe dela muda a cada linha (uma agregada por linha).
 AGREGADAS = frozenset(("valor_presumido", "adotado_existente", "data_sentinela", "hora_com_data", "codigo_derivado",
-                       "valor_elevado_ao_minimo", "texto_resumido", "ligado_espelho", "sequencia_renumerada",
-                       "sufixo_na_colisao", "escolha_pelo_menor", "virada_de_dia"))
+                       "valor_elevado_ao_minimo", "texto_resumido", "ligado_espelho", "sufixo_na_colisao",
+                       "escolha_pelo_menor", "virada_de_dia"))
 AMOSTRA_AGREGADA = 20
 
 
@@ -642,7 +645,7 @@ class Carga:
             if r.get(k):  # a linha recalculou a mesma pendência que já foi reemitida: conta uma vez só
                 r[k] -= 1
                 return
-        if agregavel(regra, grav) and not recusa:
+        if agregavel(regra, grav) and not recusa and self.__dict__.get("_nova_atual") == (tab, p[1]):
             self._buf.append(Agregada(p))
             return
         self.pend.append(p)
@@ -703,25 +706,40 @@ class Carga:
                     amostra.extend(novas)
                     c.execute("UPDATE %s.pendencia SET quantidade=quantidade+%%s, amostra=%%s, alterado_em=%s,"
                               " versao=versao+1 WHERE id=%%s" % (self.ctl, AGORA), (n, json.dumps(amostra), rid))
+                    if c.rowcount != 1:  # a linha sumiu (nunca esperado): a contagem não se perde, entra noutra
+                        c.execute("INSERT INTO %s.pendencia (execucao_id, tabela_origem, chave_original, regra,"
+                                  " gravidade, detalhe, quantidade, amostra, criado_em) VALUES (%s, %%s, %%s, %%s,"
+                                  " %%s, %%s, %%s, %%s, %s)" % (self.ctl, int(self.eid), AGORA),
+                                  (k[0], "*%d" % int(self.eid), k[1], k[2], k[3], n, json.dumps(amostra)))
+                        ids[k] = [c.lastrowid, amostra]
                 dob[k] = dob.get(k, 0) + n
 
     def consolidar_agregadas(self):
         """Fim da carga (coordenador): as linhas agregadas da execução com a mesma chave (tabela, regra, gravidade,
         detalhe), uma por processo que gravou, viram uma: a primeira fica com a soma e a amostra juntada (até
-        AMOSTRA_AGREGADA), as outras saem. Devolve o número de linhas removidas."""
+        AMOSTRA_AGREGADA), as outras saem. Uma consulta por tabela com agregada (as chaves de `pend_dobradas`), pelo
+        ix_pendencia_mesma (tabela, regra, chave '*<execução>'). `_agreg` passa a apontar a linha que ficou (um aviso
+        agregável depois daqui soma nela). Devolve o número de linhas removidas."""
+        tabs = sorted({k[0] for k in (self.__dict__.get("pend_dobradas") or {}) if agregavel(k[1], k[2])})
+        regras = sorted(AGREGADAS)
+        grupos = {}
         with self._c() as c:
-            c.execute("SELECT id, tabela_origem, regra, gravidade, detalhe, quantidade, amostra FROM %s.pendencia"
-                      " WHERE execucao_id=%%s AND amostra IS NOT NULL ORDER BY id" % self.ctl, (int(self.eid),))
-            grupos = {}
-            for i, t, r, g, d, n, am in c.fetchall():
-                grupos.setdefault((t, r, g, d), []).append((i, int(n), json.loads(am or "[]")))
+            for t in tabs:
+                c.execute("SELECT id, tabela_origem, regra, gravidade, detalhe, quantidade, amostra FROM %s.pendencia"
+                          " WHERE tabela_origem=%%s AND regra IN (%s) AND chave_original=%%s AND execucao_id=%%s"
+                          " AND amostra IS NOT NULL ORDER BY id" % (self.ctl, ",".join(["%s"] * len(regras))),
+                          [t] + regras + ["*%d" % int(self.eid), int(self.eid)])
+                for i, t2, r, g, d, n, am in c.fetchall():
+                    grupos.setdefault((t2, r, g, d), []).append((i, int(n), json.loads(am or "[]")))
             fora = 0
-            for linhas in grupos.values():
-                if len(linhas) < 2:
-                    continue
+            ids = self.__dict__.setdefault("_agreg", {})
+            for k, linhas in grupos.items():
                 amostra = []
                 for _, _, am in linhas:
                     amostra.extend(x for x in am if x not in amostra)
+                ids[k] = [linhas[0][0], amostra[:AMOSTRA_AGREGADA]]
+                if len(linhas) < 2:
+                    continue
                 c.execute("UPDATE %s.pendencia SET quantidade=%%s, amostra=%%s, alterado_em=%s, versao=versao+1"
                           " WHERE id=%%s" % (self.ctl, AGORA),
                           (sum(x[1] for x in linhas), json.dumps(amostra[:AMOSTRA_AGREGADA]), linhas[0][0]))
@@ -973,12 +991,11 @@ class Carga:
         for r, g in sorted(self._avisos_ant[tab].get(ck, ())):
             if r in self.NAO_REEMITIR or r == ja:
                 continue
+            if agregavel(r, g):  # decisão 65: o agregável antigo fica aberto onde nasceu (nunca resolvido)
+                continue
             p = (tab, ck, r, g, None)
-            if agregavel(r, g):  # decisão 65: soma na agregada desta execução
-                self._buf.append(Agregada(p))
-            else:
-                self.pend.append(p)
-                self._buf.append(p)
+            self.pend.append(p)
+            self._buf.append(p)
             self._reemitidas[(tab, ck, r)] = self._reemitidas.get((tab, ck, r), 0) + 1
 
     def _situacao(self, tab, chave, h):
@@ -1016,6 +1033,7 @@ class Carga:
         chave = chave_txt(linha[m["chave"]])
         h = bytes.fromhex(hash_linha([linha[c] for c in m["colunas"]]))
         sit, ant = self._situacao(tab, chave, h)
+        self._nova_atual = (tab, str(chave)[:500]) if sit == "nova" else None  # decisão 65
         return chave, h, sit, ant
 
     def _ja_carregada(self, ent, chave, sit, ant):
@@ -1581,6 +1599,7 @@ class Carga:
             ent = ENT_FILHA[tab]
             for k, l, h in self.pre.get(tab, []):
                 sit, ant = self._situacao(tab, k, h)
+                self._nova_atual = (tab, str(k)[:500]) if sit == "nova" else None  # decisão 65
                 if sit != "nova":
                     if ant[0] is not None:
                         self._ja_carregada(ent, k, sit, ant)

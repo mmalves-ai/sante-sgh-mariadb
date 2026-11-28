@@ -136,8 +136,11 @@ def resolver(cr, ctl, eid, cadeia=None, pular=None):
        da cadeia a repete.
 
     Devolve o número de linhas marcadas."""
-    from . import continuar, controle
+    from . import carga, continuar, controle
     cad = sorted(set(int(x) for x in (cadeia or ())) | {int(eid)})
+    # decisão 65: a agregada e o aviso agregável antigo (linha a linha) nunca são resolvidos por ausência
+    nao_agreg = " AND NOT (p.gravidade='baixa' AND p.regra IN (%s))" % ",".join(
+        "'%s'" % r for r in sorted(carga.AGREGADAS))
     ids = ",".join(str(x) for x in cad)
     sets = ("UPDATE `{b}`.pendencia p SET p.situacao='resolvida', p.resolvida_execucao_id=%s,"
             " p.alterado_em=UTC_TIMESTAMP(3), p.versao=p.versao+1").format(b=ctl)
@@ -146,18 +149,18 @@ def resolver(cr, ctl, eid, cadeia=None, pular=None):
         outras = [x for x in cad if x != int(eid)]
         if outras:
             vig = controle.vigentes_cur(c, ctl, {t: e for t, e in (pular or {}).items()})
-            c.execute(sets + " WHERE p.execucao_id IN ({o}) AND p.situacao='aberta' AND p.amostra IS NULL"
-                      " AND NOT {v} AND NOT EXISTS"
-                      " (SELECT 1 FROM `{b}`.pendencia n WHERE n.execucao_id=%s AND {m})".format(
+            c.execute((sets + " WHERE p.execucao_id IN ({o}) AND p.situacao='aberta' AND p.amostra IS NULL" + nao_agreg +
+                       " AND NOT {v} AND NOT EXISTS"
+                       " (SELECT 1 FROM `{b}`.pendencia n WHERE n.execucao_id=%s AND {m})").format(
                           b=ctl, o=",".join(str(x) for x in outras),
                           v=controle.condicao_vigente(ctl, vig, "p", continuar.CONCILIACAO_PROPRIA),
                           m=controle._MESMA.format(q="n", a="p")), (eid, eid))
             n += c.rowcount
-        c.execute(sets + " WHERE p.execucao_id < %s AND p.execucao_id NOT IN ({ids}) AND p.situacao='aberta'"
-                  " AND p.amostra IS NULL"
-                  " AND NOT EXISTS (SELECT 1 FROM `{b}`.pendencia n WHERE n.execucao_id IN ({ids})"
-                  " AND (n.execucao_id=%s OR n.situacao='aberta') AND n.tabela_origem=p.tabela_origem"
-                  " AND n.regra=p.regra AND n.chave_original <=> p.chave_original)".format(b=ctl, ids=ids),
+        c.execute((sets + " WHERE p.execucao_id < %s AND p.execucao_id NOT IN ({ids}) AND p.situacao='aberta'"
+                   " AND p.amostra IS NULL" + nao_agreg +
+                   " AND NOT EXISTS (SELECT 1 FROM `{b}`.pendencia n WHERE n.execucao_id IN ({ids})"
+                   " AND (n.execucao_id=%s OR n.situacao='aberta') AND n.tabela_origem=p.tabela_origem"
+                   " AND n.regra=p.regra AND n.chave_original <=> p.chave_original)").format(b=ctl, ids=ids),
                   (eid, eid, eid))
         n += c.rowcount
     return n
