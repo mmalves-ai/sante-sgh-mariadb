@@ -33,7 +33,7 @@ def _sem_fk(create):
 _MATMED = ["item_referencia_matmed", "preco_referencia_matmed", "edicao_referencia_matmed", "fonte_referencia_matmed"]
 ESPELHO_CONSULTA = {"brasindice": _MATMED, "simpro": _MATMED,
                     "cbhpm": ["tabela_referencia_procedimento", "tabela_referencia_procedimento_item"],
-                    "cep": ["logradouro_cep"]}
+                    "cep": ["logradouro_cep"], "tuss": ["terminologia", "termo_terminologia"]}
 
 
 def _tabelas_cod(x, saida):

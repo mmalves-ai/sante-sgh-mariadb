@@ -28,6 +28,7 @@ PLATAFORMA = {
     "sequencia_sem_tabela": "declarar a sequência do produto que continua a numeração da origem",
     "espelho_codigo_inexistente": "atualizar a edição do espelho padrão do catálogo licenciado",
     "espelho_nao_carregado": "carregar o espelho padrão do catálogo licenciado no cliente e Sincronizar",
+    "tuss_nao_carregado": "carregar a TUSS de materiais e medicamentos (tabelas TISS 19 e 20) no cliente e Sincronizar",
     "personalizacao_hospital_sem_destino": "dar destino à personalização do hospital sobre o item licenciado"
                                            " (situação, fator, unidade)",
     "ligacao_espelho_desfeita": "conferir o item que deixou de ligar ao espelho padrão (código ou tabela mudou)",

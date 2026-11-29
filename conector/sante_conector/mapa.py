@@ -358,7 +358,7 @@ def ref_simples(spec):
 
 
 # colunas especiais da carga dirigida pelo mapa (carga_mapa.py); `=<texto>` é literal (e `=~<texto>`, presumido)
-_ESPECIAIS = re.compile(r"@id|@id:[a-z][a-z0-9_]*|@estabelecimento|@unico:[a-z][a-z0-9_]*|@vigencia_carga|#item[2-9]?|#item@[A-Z0-9_$]+|#rotulo[2-9]?|#retrato|#seq:[A-Z0-9_$]+|#sha256:[A-Z0-9_$]+"
+_ESPECIAIS = re.compile(r"@id|@id:[a-z][a-z0-9_]*|@estabelecimento|@tuss|@tuss_codigo|@unico:[a-z][a-z0-9_]*|@vigencia_carga|#item[2-9]?|#item@[A-Z0-9_$]+|#rotulo[2-9]?|#retrato|#seq:[A-Z0-9_$]+|#sha256:[A-Z0-9_$]+"
                         r"|#cofre:[A-Z0-9_$]+|#arquivo:[A-Z0-9_$]+(?::[a-z][a-z0-9_]{0,59})?|#data:[A-Z0-9_$]+,[A-Z0-9_$]+(?:,[A-Z0-9_$]+)?|#data_hora:[A-Z0-9_$]+,[A-Z0-9_$]+(?:,[A-Z0-9_$]+)?|#codigo_derivado:[A-Z0-9_$]+:[1-9][0-9]*(?::[^:\t]{1,80})?"
                         r"|#dias:[A-Z0-9_$]+,(?:[A-Z0-9_$]+|=[a-z]+)"
                         r"|(?:#sha256:)?#retrato:(?:\*(?:-[A-Z0-9_$]+(?:,[A-Z0-9_$]+)*)?|[A-Z0-9_$]+(?:,[A-Z0-9_$]+)*)"
@@ -492,13 +492,24 @@ _ESPELHO = re.compile(r"espelho:([a-z]+)(?:@([A-Z0-9_$]+|=[A-Za-z0-9._/-]{1,30})
 # código acha o item no espelho: o conector_origem da linha aponta para ele (pendência baixa `ligado_espelho`), nada é
 # gravado nem sobrescrito. Não acha: a linha segue como item PRÓPRIO do hospital (o que a declaração grava) com a
 # pendência do `espelho:` (`espelho_codigo_inexistente`/`espelho_ambiguo`): nada fica fora (importação é continuidade).
+#
+# recusas-e2 (Y1): várias ligações na via são tentadas NA ORDEM DECLARADA. Vale a primeira cuja condição é verdadeira e
+# cujo código acha o item; a que não acha o código (`espelho_codigo_inexistente`) passa à PRÓXIMA ligação de condição
+# verdadeira (ex.: tabela de duas marcas, Brasíndice e depois Simpro). Sem nenhuma que ache: a pendência da primeira
+# tentada (como antes). Quem achava na primeira não muda.
+# Catálogo `tuss` (catálogo público, regra 7): o código é o termo da TUSS de materiais (tabela TISS 19) ou de
+# medicamentos (20) no banco do cliente; não há item licenciado a ligar. Achado: a linha segue como item PRÓPRIO do
+# hospital (sem a pendência das tentativas anteriores), com a pendência baixa `ligado_tuss`, e as colunas especiais
+# `@tuss` (id do termo) e `@tuss_codigo` (código do termo) dão o valor às declarações que gravam o termo. Não achado:
+# a pendência da primeira tentada; sem a TUSS no cliente: `tuss_nao_carregado`.
 _LIGAR = re.compile(r"ligar_espelho:([a-z]+):([A-Z0-9_$]+):(.+)")
+LIGAR_CATALOGOS = ("brasindice", "simpro", "tuss")
 
 
 def ligar_espelho_spec(x):
     """`ligar_espelho:<catalogo>:<COLUNA>:<condição>` -> {"espelho", "coluna", "cond"} ou None."""
     m = _LIGAR.fullmatch(x or "")
-    if not m or m.group(1) not in ("brasindice", "simpro"):
+    if not m or m.group(1) not in LIGAR_CATALOGOS:
         return None
     cd = condicao(m.group(3))
     if cd is None or cd["regra"]:

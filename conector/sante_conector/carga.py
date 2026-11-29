@@ -186,7 +186,8 @@ GRAVADOR_BASE_PEND = [0]  # no gravador: tamanho da lista `pend` herdada no fork
 # resolvido (relatorio.resolver): fica aberto na execução em que nasceu (sem UPDATE de centenas de milhões de linhas).
 # `sequencia_renumerada` fica de fora: o detalhe dela muda a cada linha (uma agregada por linha).
 AGREGADAS = frozenset(("valor_presumido", "adotado_existente", "data_sentinela", "hora_com_data", "codigo_derivado",
-                       "valor_elevado_ao_minimo", "texto_resumido", "ligado_espelho", "sufixo_na_colisao",
+                       "valor_elevado_ao_minimo", "texto_resumido", "ligado_espelho", "ligado_tuss",
+                       "sufixo_na_colisao",
                        "escolha_pelo_menor", "virada_de_dia", "carater_nao_informado"))
 AMOSTRA_AGREGADA = 20
 # recusas-fase3 (28/11/2026): regra de FECHAMENTO da linha provada lixo (sem dado útil, ou só existe pela chave de um pai

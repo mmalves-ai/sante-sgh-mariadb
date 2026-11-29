@@ -302,6 +302,7 @@ GRAVIDADE_REGRA.update({"formula_sem_expressao": "baixa", "diaria_nao_informada"
 GRAVIDADE_REGRA.update({"item_faturavel_criado_do_termo": "media"})  # recusas-fase3 (R4): item próprio do termo
 GRAVIDADE_REGRA.update({"ligado_espelho": "baixa", "ligacao_espelho_desfeita": "media",
                         "espelho_nao_carregado": "alta", "personalizacao_hospital_sem_destino": "media"})
+GRAVIDADE_REGRA.update({"ligado_tuss": "baixa", "tuss_nao_carregado": "media", "tuss_ambiguo": "media"})  # Y1
 
 # conta-itens-2: colunas que o hospital personaliza sobre o item licenciado (o item do espelho não as guarda)
 PERSONALIZACAO_HOSPITAL = ("situacao", "fator_divisao", "unidade_medida_id")
@@ -994,6 +995,8 @@ _CONCORRENTE_COM_EFEITO = ("#cofre:", "#arquivo:", "#seq_livre:")
 (_K_CONV, _K_PULA, _K_ITEM, _K_PRES, _K_POR_PAI, _K_CONST, _K_VIG, _K_ESTAB, _K_UNICO, _K_SEQ, _K_SEQ_LIVRE,
  _K_SEQ_FAIXA, _K_RETRATO, _K_GRUPO_LEIT, _K_GRUPO, _K_FILHOS, _K_DH_MAIS, _K_SHA, _K_COD_DER, _K_DATA, _K_DATA_HORA,
  _K_DIAS, _K_ARIT, _K_ARQ, _K_COFRE, _K_SENHA, _K_SENHA_HASH) = range(27)
+_K_TUSS = 27  # recusas-e2 (Y1): `@tuss` / `@tuss_codigo`, o termo TUSS achado pela ligação `ligar_espelho:tuss:`
+_TUSS_COD = re.compile(r"[0-9]{8,10}")
 
 
 _SEM_DESP = {}  # V1-b: leitura só (instância sem `__init__`, nos testes)
@@ -1004,6 +1007,8 @@ def _tipo_declaracao(c):
     nome = c["coluna"]
     if nome == "@id" or nome.startswith("@id:") or nome.startswith("#item@"):
         return _K_PULA
+    if nome in ("@tuss", "@tuss_codigo"):
+        return _K_TUSS
     if mapa.eh_item(nome) or nome.startswith("#codigo_item:"):
         return _K_ITEM
     if nome.startswith("=~"):
@@ -2400,6 +2405,9 @@ class CargaMapa(carga.Carga):
                     continue
                 elif k == _K_CONST:
                     x = nome[1:]
+                elif k == _K_TUSS:  # Y1: o termo TUSS da ligação (linha que não ligou ao espelho licenciado)
+                    tu = self._tentar_ligacoes(p, linha)[3]
+                    x = None if tu is None else tu[0] if nome == "@tuss" else tu[1]
                 elif k == _K_VIG:
                     # recusas-fase2 (U2): a vigência é derivada (evidência ou data estimada), não valor da origem: não
                     # conta para o `opcional`; se o secundário não grava, as pendências dela saem com ele
@@ -3773,6 +3781,66 @@ class CargaMapa(carga.Carga):
                          "espelho_ambiguo" if motivo == "ambiguo" else "espelho_codigo_inexistente", "media"))
         return rid
 
+    def _tentar_ligacoes(self, p, linha):
+        """(ligado, sem_esp, pendências, tuss) das ligações `ligar_espelho:` da linha, NA ORDEM DECLARADA (Y1). A
+        primeira de condição verdadeira (e código não nulo) é tentada como antes: espelho vazio recusa
+        (`espelho_nao_carregado`), achado liga. Só a que não acha o CÓDIGO (`espelho_codigo_inexistente`) passa à
+        próxima de condição verdadeira; ambíguo ou código só em outra edição encerra, como antes. Uma tentativa seguinte
+        com o espelho vazio é pulada (o resultado da linha que já não ligava não muda). Nenhuma acha: as pendências da
+        primeira (mais `tuss_nao_carregado` quando a TUSS seguinte não está no cliente). `tuss`: o termo TUSS (id, código) quando acha; a linha segue própria, com `ligado_tuss` no lugar das
+        pendências anteriores. Sem estado: a mesma linha dá o mesmo resultado (cache das consultas)."""
+        pl, primeira = [], True
+        for lg in p.get("ligacoes") or ():
+            if not (self._cond(linha, lg["cond"], []) and linha.get(lg["coluna"]) is not None):
+                continue
+            cat, pt = lg["espelho"]["catalogo"], []
+            if cat == "tuss":
+                tu = self._termo_tuss(linha.get(lg["coluna"]), pt)
+                if tu is not None:
+                    return None, None, [("ligado_tuss", "baixa")], tu
+            elif not self._espelho_carregado(cat):
+                if primeira:  # espelho do catálogo vazio no cliente: nunca vira cópia "própria" do licenciado
+                    return None, ("espelho_nao_carregado", "alta"), [], None
+                continue
+            else:
+                ligado = self._ligar_espelho(lg["espelho"], linha.get(lg["coluna"]), linha, pt)
+                if ligado is not None:
+                    return ligado, None, [], None
+            if primeira:
+                pl = pt
+            elif pt == [("tuss_nao_carregado", "media")]:
+                pl = pl + pt  # código com a forma TUSS e a TUSS fora do cliente: a causa fica visível também
+            primeira = False
+            if pt != [("espelho_codigo_inexistente", "media")]:
+                break  # ambíguo, outra edição ou TUSS sem catálogo: encerra (só o código inexistente segue)
+        return None, None, pl, None
+
+    def _termo_tuss(self, codigo, pend):
+        """Y1: (id, código) do termo da TUSS de materiais (TISS 19) ou medicamentos (20) no cliente pelo código; nunca
+        cria item. Código que não é TUSS (8 a 10 dígitos) ou ausente: None com `espelho_codigo_inexistente`; repetido:
+        `tuss_ambiguo`; TUSS não carregada no cliente: `tuss_nao_carregado`. Uma consulta por código (cache)."""
+        cache = self.__dict__.setdefault("_tuss", {})
+        cod = self._chave(codigo).strip()
+        if not _TUSS_COD.fullmatch(cod):  # sem ida ao banco: o código nem tem a forma do código TUSS
+            pend.append(("espelho_codigo_inexistente", "media"))
+            return None
+        if "#carregada" not in cache:
+            cache["#carregada"] = bool(self._todas(
+                "SELECT 1 FROM termo_terminologia t JOIN terminologia g ON g.id=t.terminologia_id"
+                " WHERE g.numero_tabela_tiss IN ('19','20') LIMIT 1"))
+        if not cache["#carregada"]:
+            pend.append(("tuss_nao_carregado", "media"))
+            return None
+        if cod not in cache:
+            ids = self._todas("SELECT t.id FROM termo_terminologia t JOIN terminologia g ON g.id=t.terminologia_id"
+                              " WHERE g.numero_tabela_tiss IN ('19','20') AND t.codigo_termo=%s LIMIT 2", (cod,))
+            cache[cod] = (ids[0][0], cod) if len(ids) == 1 else ("ambiguo" if ids else None)
+        r = cache[cod]
+        if r is None or r == "ambiguo":
+            pend.append(("tuss_ambiguo" if r else "espelho_codigo_inexistente", "media"))
+            return None
+        return r
+
     def _esp_pre(self, cat, cod, ed):
         """carga-velocidade V6: ids do item do espelho (brasindice/simpro) pelo código, e pela edição, sem uma ida ao
         banco por linha: (código -> ids) numa consulta por catálogo e (ids com preço na edição) numa por edição. Mesmo
@@ -4066,15 +4134,8 @@ class CargaMapa(carga.Carga):
             if chave in colide:
                 vals, campos, pend, recusa, adiadas = None, None, [], ("codigo_colisao_caixa", "media"), []
             else:
-                pl, ligado, sem_esp = [], None, None  # conta-itens-2: item de tabela licenciada liga ao espelho
-                for lg in p.get("ligacoes") or ():
-                    if self._cond(linha, lg["cond"], []) and linha.get(lg["coluna"]) is not None:
-                        if not self._espelho_carregado(lg["espelho"]["catalogo"]):
-                            # espelho do catálogo vazio no cliente: nunca vira cópia "própria" do licenciado
-                            sem_esp = ("espelho_nao_carregado", "alta")
-                            break
-                        ligado = self._ligar_espelho(lg["espelho"], linha.get(lg["coluna"]), linha, pl)
-                        break
+                # conta-itens-2: item de tabela licenciada liga ao espelho; Y1: na ordem declarada, com a TUSS
+                ligado, sem_esp, pl, _tu = self._tentar_ligacoes(p, linha)
                 self._desfazer_ligacao(t, chave, p, dts[0], ligado)
                 if ligado is not None and (self._atualizar is None or self._atualizar[0] == ligado):
                     _v, cl, _p, rv, _a = self._valores(p, linha, chave)
