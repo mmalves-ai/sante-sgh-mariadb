@@ -28,9 +28,21 @@ class TravaEdicao(unittest.TestCase):
         self.assertIn("0 linhas", self.m.conferir_edicao("cid10", "2026-01", {}, True))
         self.assertIsNone(self.m.conferir_edicao("cid10", "2026-01", {"cid10_categoria": 3, "x": 0}, True))
 
-    def test_carregadores_com_cache_detectados(self):
+    def test_cache_declarado_explicitamente(self):
+        self.assertTrue(self.m.usa_cache("cid10"))
+        self.assertFalse(self.m.usa_cache("ddd"))
         self.assertTrue(self.m.usa_cache(RAIZ / "catalogos/carregadores/cid10.py"))
-        self.assertFalse(self.m.usa_cache(RAIZ / "catalogos/carregadores/ddd.py"))
+        with self.assertRaises(SystemExit):  # fonte sem declaração: recusada, nunca decidida pelo texto
+            self.m.usa_cache("fonte_nova")
+        self.assertFalse(self.m.COM_CACHE & self.m.SEM_CACHE)
+        self.assertEqual(self.m.COM_CACHE | self.m.SEM_CACHE, set(self.m.ORDEM))
+
+    def test_declaracao_bate_com_o_caminho_do_cache_no_carregador(self):
+        import re
+        for f in self.m.ORDEM:  # o caminho catalogos/cache em código (não em comentário/docstring) do carregador
+            txt = (RAIZ / "catalogos/carregadores" / f"{f}.py").read_text(encoding="utf-8")
+            codigo = [ln for ln in txt.splitlines() if re.match(r"^[A-Z_]+\s*=.*catalogos/cache", ln)]
+            self.assertEqual(bool(codigo), f in self.m.COM_CACHE, f)
 
 
 if __name__ == "__main__":

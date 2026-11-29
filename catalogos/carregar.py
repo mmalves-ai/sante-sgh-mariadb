@@ -37,9 +37,22 @@ def _modulo(nome, arq):
     return mod
 
 
-def usa_cache(arq):
-    """O carregador lê o cache baixado (catalogos/cache): a edição só existe se o cache dela foi registrado."""
-    return "cache" in Path(arq).read_text(encoding="utf-8")
+# S1.4 (revisão R4): declaração explícita de quais carregadores leem o cache baixado (catalogos/cache, registrado em
+# catalogos/cache/registro.tsv) e quais não (dados no próprio carregador). Toda fonte de ORDEM está em uma das duas;
+# fonte nova sem declaração é recusada (nunca decidida pelo texto do carregador).
+COM_CACHE = frozenset({"ibge", "logradouro", "esocial", "etnia", "idioma", "bcb", "cid10", "ciap2", "sigtap", "cfop",
+                       "tiss", "tuss", "rol_ans", "curvas", "taco", "snomed", "cnes"})
+SEM_CACHE = frozenset({"ddd"})
+
+
+def usa_cache(fonte):
+    """O carregador da fonte lê o cache baixado: a edição só existe se o cache dela foi registrado."""
+    fonte = Path(fonte).stem  # aceita o nome da fonte ou o caminho do carregador
+    if fonte in COM_CACHE:
+        return True
+    if fonte in SEM_CACHE:
+        return False
+    raise SystemExit(f"fonte {fonte} sem declaração de cache: inclua-a em COM_CACHE ou SEM_CACHE (catalogos/carregar.py)")
 
 
 def conferir_edicao(fonte, versao, linhas=None, com_cache=True):
@@ -71,7 +84,7 @@ def carregar_espelho(banco, fontes):
                 versoes[c[0]] = v  # fonte com "_" no nome do carregador (rol_ans)
     for f in sorted(fontes, key=ORDEM.index):
         arq = RAIZ / "catalogos/carregadores" / f"{f}.py"
-        cc = usa_cache(arq)
+        cc = usa_cache(f)
         erro = conferir_edicao(f, versoes.get(f), None, cc)
         if erro:
             raise SystemExit(erro)
