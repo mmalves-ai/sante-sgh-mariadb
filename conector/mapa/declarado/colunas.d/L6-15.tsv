@@ -222,7 +222,7 @@ RIPREINT	VALSENHA	agendamento_internacao.autorizacao_validade	data			L6-15 r3b: 
 RIPREINT	#data_hora:DATACIR,HORACIR	agendamento_internacao.cirurgia_prevista_em				L6-15 r3b: cirurgia prevista: data + hora HHMM (4 na referência)
 RIPREINT	CODACOMOD	agendamento_internacao.categoria_acomodacao_id			ref:TBTIPOACOMOD	L6-15 r3b: acomodação desejada pela categoria (medido: 1066 casam com TBTIPOACOMOD)
 RIPREINT	LEITO	agendamento_internacao.leito_hospitalar_id			ref:RILEITOS.(BLOCO,ACOMOD,LEITO)=(BLOCO,ACOMOD,LEITO)	L6-15 r3b: leito reservado pela chave composta (11 de 11 casam na referência); vazio: sem leito
-RIPREINT	PLANO	agendamento_internacao.plano_fonte_pagadora_id	inteiro_zero_nulo		ref:TBTIPPLANO	L6-15 r3b: plano da fonte pagadora pelo ID de TBTIPPLANO (como CODPLANO da internação); 0 = sem plano (medido: 0 preenchidos)
+RIPREINT	PLANO	agendamento_internacao.plano_fonte_pagadora_id			ref:TBTIPPLANO	L6-15 r3b: plano da fonte pagadora pelo ID de TBTIPPLANO (como CODPLANO da internação); 0 = sem plano (medido: 0 preenchidos) | recusas-e2 R1: sem a regra 'inteiro_zero_nulo' (com ela o motor ignorava a referência e gravava o código cru da origem como id); a referência resolve pelo de-para, e o 0 continua sem pai
 RIPREINT	REGIME	agendamento_internacao.regime_atendimento_internacao_id	inteiro	valores	cod:regime_atendimento_internacao.codigo_tiss	L6-15 r3b: regime pelo código TISS (1 hospitalar, 2 hospital-dia, 3 domiciliar)
 RIPREINT	TELRESP	agendamento_internacao.contato_telefone	texto			L6-15 r3b: telefone de contato do responsável para a convocação (897 na referência)
 RIPREINT	@estabelecimento	trilha_auditoria.estabelecimento_id			trilha_auditoria	L6-15 r3b: trilha da pré-internação migrada

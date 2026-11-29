@@ -392,6 +392,8 @@ def carregar(fonte, edicao, arquivo: Path, vigencia, espelho=None, publicacao=No
         raise SystemExit(f"{banco} não é um espelho: o licenciado só entra no espelho padrão da base (ADR 0006)")
     layout, nome = FONTES[fonte]
     linhas, avisos, total = ler(arquivo, layout)
+    if not linhas:  # recusas-e2 R1: arquivo da edição sem linha válida nunca é registrado como carregado
+        raise SystemExit(f"edição {edicao} de {fonte} com 0 linhas válidas ({total} no arquivo): não registrada")
     sha = hashlib.sha256(arquivo.read_bytes()).hexdigest()
     extra = {"uco": dec(uco, "valor_uco", 0), "filme": dec(filme, "valor_filme", 0)} if layout == "cbhpm" else {}
     corpo, contagem = GERAR[layout](fonte, nome, edicao, vigencia, publicacao, linhas, completa, **extra)

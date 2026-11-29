@@ -643,6 +643,53 @@ def _especial_decl(nome):
     return (nome or "")[:1] in ("=", "@", "#")
 
 
+def _fk_destino(ddl, destino):
+    """A coluna `tabela.coluna` do destino é chave estrangeira no DDL (FOREIGN KEY no CREATE ou em ALTER)."""
+    dt, _, dc = (destino or "").partition(".")
+    t = (ddl or {}).get(dt)
+    if not t or not dc:
+        return False
+    txt = "\n".join([t.get("create") or ""] + list(t.get("fks") or ()))
+    return any(dc in [x.strip(" `") for x in m.group(1).split(",")]
+               for m in re.finditer(r"FOREIGN KEY\s*\(([^)]*)\)", txt))
+
+
+def regra_desliga_referencia(c, gerada=None, ddl=None):
+    """recusas-e2 R1: a regra explícita que faz o motor ignorar a referência simples da coluna e gravar o código cru da
+    origem como id (carga_mapa._converter só resolve a referência simples com a regra `chave_origem`, que
+    `planejar` só põe quando a declaração não traz regra). Devolve a regra culpada ou "" (coluna sã).
+    - `ref:T` simples declarado com qualquer regra que não `chave_origem` (inteiro, inteiro_zero_nulo, texto...);
+    - referência gerada (sem `ref:` declarado) com regra declarada, sem de-para nem `cod:`, quando a coluna do destino
+      é chave estrangeira no DDL (a regra explícita sobre referência gerada é o código da origem por decisão, ex.:
+      `codigo_rais`, `sequencia`; numa FK é o id cru). Referência composta, alternativa ou encadeada (passos) não
+      depende da regra, e a coluna especial (`=`, `@`, `#`) não passa pela referência."""
+    n = c.get("coluna") or ""
+    regra = c.get("regra") or ""
+    if _especial_decl(n) or not regra or regra == "chave_origem" or (c.get("destino") or "").count(".") != 1:
+        return ""
+    via = (c.get("via") or "").split(";")
+    rd = referencia_declarada(c)
+    if rd:
+        return regra if ref_simples(rd) or not passos_ref(rd) else ""  # sem passos: o motor a trata como simples
+    g = gerada or {}
+    if not g.get("referencia") or c.get("depara") or g.get("depara") or any(x.startswith("cod:") for x in via):
+        return ""
+    return regra if _fk_destino(ddl, c.get("destino")) else ""
+
+
+def erros_regra_desliga_referencia(colunas_decl, colunas, ddl):
+    """recusas-e2 R1: toda linha do mapa em que a regra explícita desliga a tradução pela referência (ver
+    `regra_desliga_referencia`): recusada com tabela.coluna, destino e regra."""
+    ger = {(c["tabela"], c["coluna"]): c for c in colunas or ()}
+    erros = []
+    for c in colunas_decl:
+        r = regra_desliga_referencia(c, ger.get((c["tabela"], c.get("coluna"))), ddl)
+        if r:
+            erros.append("regra '%s' desliga a referência (o motor gravaria o código cru da origem como id; tire a regra "
+                         "ou use chave_origem): %s.%s -> %s" % (r, c["tabela"], c["coluna"], c["destino"]))
+    return erros
+
+
 def erros_especiais_e_opcoes(colunas_decl, tabelas, ddl):
     """Coluna especial conhecida; opções de destino (opcional, adotar, desdobrar) nunca no destino principal, colunas
     de adoção existentes no DDL, `#item`/`#rotulo` só em destino desdobrado. Só nomes."""
@@ -1391,6 +1438,7 @@ def verificar_dados(analise, volume, ddl, tabelas, deps, ciclos_decl, descartes,
         oc.setdefault(c["tabela"], set()).add(c["coluna"])
     erros += erros_provas(provas, oc)
     erros += erros_especiais_e_opcoes(colunas_decl, tabelas, ddl)
+    erros += erros_regra_desliga_referencia(colunas_decl, colunas, ddl)
     sc = {d["tabela"] for d in sem_carga if d.get("situacao") == "descarte"}
     for t in sorted({c["tabela"] for c in colunas_decl if c.get("destino")} & sc):
         erros.append("tabela com colunas declaradas e também descartada em declarado/sem_carga.tsv: %s" % t)

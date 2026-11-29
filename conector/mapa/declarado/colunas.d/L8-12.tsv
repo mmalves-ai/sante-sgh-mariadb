@@ -158,7 +158,7 @@ MFCONPAG	TP_DOCTO	tipo_documento_financeiro.descricao	texto			L8-12: a origem s�
 MFCONPAG	=Documento sem tipo na origem	tipo_documento_financeiro.descricao				L8-12: descrição do tipo presumido (concorrente)
 MFCONPAG	@estabelecimento	titulo_pagar.estabelecimento_id			antes;agrupar:EMPRESA,FORN,DOC,SERIE,TIPO	L8-12: estabelecimento único do cliente: EMPRESA = 1 nas 71.267 parcelas, 1 hospital e 1 empresa no cadastro (medição na referência 2026-11-21, só contagens) ; título = grupo das parcelas por empresa, credor, documento, série e tipo (sem parcela repetida no grupo)
 MFCONPAG	#grupo_min:ID	titulo_pagar.numero	texto			L8-12: número de negócio do título migrado = menor chave das parcelas
-MFCONPAG	FORN	titulo_pagar.empresa_fornecedora_id	inteiro		ref:TBFORNEC	L8-12: credor pelo cadastro de credores (F e P; o profissional do prestador vai como beneficiário); ausente: pai_inexistente e a CHECK de credor recusa
+MFCONPAG	FORN	titulo_pagar.empresa_fornecedora_id			ref:TBFORNEC	L8-12: credor pelo cadastro de credores (F e P; o profissional do prestador vai como beneficiário); ausente: pai_inexistente e a CHECK de credor recusa | recusas-e2 R1: sem a regra 'inteiro' (com ela o motor ignorava a referência e gravava o código cru da origem como id); a referência resolve pelo de-para
 MFCONPAG	ID_MFTIPOLANC	titulo_pagar.tipo_credor_id	chave_origem		ref:MFTIPOLANC	L8-12: tipo de lançamento = tipo de credor (L8-10)
 MFCONPAG	ID_MFCABECLANC	titulo_pagar.grupo_lancamento_financeiro_id	chave_origem		ref:MFCABECLANC	L8-12: grupo de lançamentos (DDL 14_FIN/14); grupo ainda não carregado: pai_inexistente com a coluna nula
 MFCONPAG	@id:tipo_documento_financeiro	titulo_pagar.tipo_documento_financeiro_id				L8-12: tipo de documento do título

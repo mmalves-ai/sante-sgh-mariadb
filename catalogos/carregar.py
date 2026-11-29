@@ -37,6 +37,24 @@ def _modulo(nome, arq):
     return mod
 
 
+def usa_cache(arq):
+    """O carregador lê o cache baixado (catalogos/cache): a edição só existe se o cache dela foi registrado."""
+    return "cache" in Path(arq).read_text(encoding="utf-8")
+
+
+def conferir_edicao(fonte, versao, linhas=None, com_cache=True):
+    """recusas-e2 R1 (trava do espelho): motivo de recusa da edição, ou None. Recusa o cache da edição ausente (fonte
+    que lê o cache sem linha no registro.tsv) e a edição com 0 linhas, em vez de registrá-la como carregada. Com
+    `linhas` None confere só o cache (antes da carga)."""
+    if com_cache and not versao:
+        return f"cache da edição de {fonte} não existe (sem registro em catalogos/cache/registro.tsv): baixe antes"
+    if linhas is not None:
+        total = sum(v for v in (linhas.values() if isinstance(linhas, dict) else ()) if isinstance(v, int))
+        if total <= 0:
+            return f"edição de {fonte} com 0 linhas: não é registrada como carregada"
+    return None
+
+
 def carregar_espelho(banco, fontes):
     """Carrega as fontes oficiais no espelho e registra cada edição (versão: a do cache registrado)."""
     espelho = _modulo("espelho_mod", RAIZ / "tools/db/espelho.py")
@@ -52,9 +70,17 @@ def carregar_espelho(banco, fontes):
                 versoes[c[0].split("_")[0]] = v
                 versoes[c[0]] = v  # fonte com "_" no nome do carregador (rol_ans)
     for f in sorted(fontes, key=ORDEM.index):
-        mod = _modulo(f"carregador_{f}", RAIZ / "catalogos/carregadores" / f"{f}.py")
+        arq = RAIZ / "catalogos/carregadores" / f"{f}.py"
+        cc = usa_cache(arq)
+        erro = conferir_edicao(f, versoes.get(f), None, cc)
+        if erro:
+            raise SystemExit(erro)
+        mod = _modulo(f"carregador_{f}", arq)
         res = mod.carregar(banco)
         avisos = list(getattr(mod, "AVISOS", []))
+        erro = conferir_edicao(f, versoes.get(f), res, cc)
+        if erro:
+            raise SystemExit(erro)
         r = espelho.registrar_carga(banco, f, "oficial", versoes.get(f) or "sem_versao", res, avisos)
         print(json.dumps({"fonte": f, "linhas": res, **r}, ensure_ascii=False))
 

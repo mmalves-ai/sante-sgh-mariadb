@@ -110,9 +110,10 @@ class Plano(unittest.TestCase):
         c = self.cols("SIPARGER")
         sip = [x for x in self.mapa["colunas_decl"] if x["tabela"] == "SIPARGER"]
         via = {x["destino"]: x["via"] for x in reversed(sip)}  # a primeira declarada
-        # recusas fase 3: LAB 0 é "não configurado" (inteiro_zero_nulo); o setor do laboratório presumido pelo código
+        # recusas fase 3: LAB 0 é "não configurado"; o setor do laboratório presumido pelo código. recusas-e2 R1: sem
+        # a regra inteiro_zero_nulo (desligava a referência e gravava o código cru); pela referência o 0 é sem pai
         lab = [x for x in sip if x["destino"] == "responsavel_laudo_setor.setor_diagnostico_id"]
-        self.assertEqual([(x["coluna"], x["regra"]) for x in lab], [("LAB", "inteiro_zero_nulo"), ("=~15", "")])
+        self.assertEqual([(x["coluna"], x["regra"]) for x in lab], [("LAB", ""), ("=~15", "")])
         self.assertTrue(lab[1]["via"].startswith("cod:setor_diagnostico.codigo;"))
         self.assertTrue(via["responsavel_laudo_setor.setor_diagnostico_id"].startswith("ref:SIMODULO;"))
         self.assertIn("adotar:setor_diagnostico_id,profissional_id",

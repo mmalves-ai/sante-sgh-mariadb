@@ -576,6 +576,7 @@ def planejar(mapa_exec, presentes, excluir=frozenset(carga.ORDEM)):
     quebras = {(d["tabela"], d["depende_de"]) for d in mapa_exec.get("deps", []) if d.get("quebra")}
     derivados = {c["tabela"] for c in mapa_exec.get("colunas_decl", []) if c["coluna"].startswith("#codigo_derivado:")}
     plano = []
+    desliga = []  # recusas-e2 R1
     for r in sorted(mapa_exec["tabelas"], key=lambda r: int(r["ordem"]) if (r.get("ordem") or "").isdigit() else 10**9):
         t = r["tabela"]
         if not r.get("tabelas_destino") or t in excluir or t not in presentes or t not in decl:
@@ -588,6 +589,9 @@ def planejar(mapa_exec, presentes, excluir=frozenset(carga.ORDEM)):
             g = geradas.get(t, {}).get(c["coluna"], {})
             rd = mapa.referencia_declarada(c)
             passos = mapa.passos_ref(rd) if rd and not mapa.ref_simples(rd) else None
+            rx = mapa.regra_desliga_referencia(c, g, mapa_exec.get("ddl"))
+            if rx:  # recusas-e2 R1: a regra explícita desligaria a referência (código cru gravado como id): recusa
+                desliga.append("%s.%s -> %s (regra %s)" % (t, c["coluna"], c["destino"], rx))
             dp = c.get("depara") or g.get("depara") or ""
             termina_em_coluna = bool(passos) and "coluna" in passos[-1]
             # terminada em coluna, o valor vem do pai: a regra gerada da coluna desta tabela não vale para ele
@@ -727,6 +731,10 @@ def planejar(mapa_exec, presentes, excluir=frozenset(carga.ORDEM)):
                       "duas_fases": {p for f, p in quebras if f == t} | {t},
                       "gemeas": sorted({c["redundante_gemea"] for dt in dts for c in cols[dt]
                                         if c.get("redundante_gemea")})})
+    if desliga:  # recusas-e2 R1: nunca grava o código cru da origem no lugar do id; o mapa é corrigido antes
+        raise ErroCarga("mapa recusado no preparo do plano: regra explícita desliga a referência em %d coluna(s) "
+                        "(o motor gravaria o código cru da origem como id; tire a regra ou use chave_origem): %s"
+                        % (len(desliga), "; ".join(desliga[:20])))
     return plano
 
 
