@@ -1,6 +1,7 @@
 """recusas-e2 S1 (revisão R4 da trava "regra explícita desliga a referência"): o ler_ddl via só as FKs do CREATE (125
 colunas) e perdia as dos NN_chaves.sql (lidos antes do NN_tabelas.sql na ordem do nome) e as `FOREIGN KEY IF NOT
-EXISTS (`. Agora todos os CREATE e depois os ALTER: as 14.428 colunas FK das migrações são vistas."""
+EXISTS (`. Agora todos os CREATE e depois os ALTER: as 14.424 colunas FK das migrações são vistas (14.428 declaradas,
+menos as 4 derrubadas por DROP FOREIGN KEY, recusas-e2 T1)."""
 import re
 import tempfile
 import unittest
@@ -143,7 +144,7 @@ class CaminhosQueResolvemOId(unittest.TestCase):
     def test_ref_declarada_ou_gerada_com_caminho_proprio_passa(self):
         fks = {("filho", "pai_id")}
         for extra in ({"via": "cod:PAI.COD"}, {"via": "espelho:simpro"}, {"via": "ref:PAI;espelho:simpro"},
-                      {"via": "ref:PAI;cod:PAI.COD"}, {"depara": "valores"}, {"via": "ref:PAI", "depara": "valores"}):
+                      {"via": "ref:PAI;cod:PAI.COD"}, {"depara": "valores"}):
             m = _mapa_ref_gerada("filho.pai_id", **extra)
             self.assertEqual(mapa.erros_regra_desliga_referencia(m["colunas_decl"], m["colunas"], fks), [], extra)
         g = _mapa_ref_gerada("filho.pai_id")
@@ -152,6 +153,16 @@ class CaminhosQueResolvemOId(unittest.TestCase):
         for extra in ({}, {"via": "ref:PAI"}, {"depara": "inexistente_x"}):  # sem caminho próprio: segue recusada
             m = _mapa_ref_gerada("filho.pai_id", **extra)
             self.assertEqual(len(mapa.erros_regra_desliga_referencia(m["colunas_decl"], m["colunas"], fks)), 1, extra)
+
+    def test_ref_declarada_com_depara_valores_so_recusa_em_fk(self):
+        """recusas-e2 U1: o de-para `valores` grava o CÓDIGO traduzido, não o id: num `ref:T` declarado em coluna que é
+        chave estrangeira no destino a regra explícita segue recusada; fora de FK passa como antes."""
+        m = _mapa_ref_gerada("filho.pai_id", via="ref:PAI", depara="valores")
+        self.assertEqual(len(mapa.erros_regra_desliga_referencia(m["colunas_decl"], m["colunas"], {("filho", "pai_id")})),
+                         1)
+        self.assertEqual(mapa.erros_regra_desliga_referencia(m["colunas_decl"], m["colunas"], set()), [])
+        self.assertEqual(mapa.erros_regra_desliga_referencia(m["colunas_decl"], m["colunas"], {("filho", "outra_id")}),
+                         [])
 
 
 if __name__ == "__main__":

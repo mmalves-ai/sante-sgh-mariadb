@@ -666,7 +666,8 @@ def regra_desliga_referencia(c, gerada=None, ddl=None):
       é chave estrangeira no DDL (a regra explícita sobre referência gerada é o código da origem por decisão, ex.:
       `codigo_rais`, `sequencia`; numa FK é o id cru). Referência composta, alternativa ou encadeada (passos) não
       depende da regra, e a coluna especial (`=`, `@`, `#`) não passa pela referência.
-    - nunca quando a coluna tem de-para (declarado ou gerado) ou a via traz `cod:`/`espelho:` (o motor resolve o id)."""
+    - nunca quando a coluna tem de-para (declarado ou gerado) ou a via traz `cod:`/`espelho:` (o motor resolve o id),
+      salvo o de-para `valores` num `ref:T` declarado em coluna FK (recusas-e2 U1: `valores` grava o código, não o id)."""
     n = c.get("coluna") or ""
     regra = c.get("regra") or ""
     if _especial_decl(n) or not regra or regra == "chave_origem" or (c.get("destino") or "").count(".") != 1:
@@ -675,10 +676,14 @@ def regra_desliga_referencia(c, gerada=None, ddl=None):
     g = gerada or {}
     # S1.3: o id vem por outro caminho que o motor resolve (de-para conhecido, `cod:` ou `espelho:`): a regra não desliga
     dps = (c.get("depara") or "", g.get("depara") or "")
-    if any(d == "valores" or (d and depara.conhecido(d)) for d in dps) or any(
+    rd = referencia_declarada(c)
+    if any(d and d != "valores" and depara.conhecido(d) for d in dps) or any(
             x.startswith(("cod:", "espelho:")) for x in via):
         return ""
-    rd = referencia_declarada(c)
+    # recusas-e2 U1: o de-para 'valores' grava o CÓDIGO traduzido, não o id: não isenta o `ref:T` declarado numa coluna
+    # que é chave estrangeira no destino (lá o código cru viraria id); fora de FK (ou sem `ref:`) isenta como antes
+    if "valores" in dps and not (rd and _fk_destino(ddl, c.get("destino"))):
+        return ""
     if rd:
         return regra if ref_simples(rd) or not passos_ref(rd) else ""  # sem passos: o motor a trata como simples
     if not g.get("referencia"):
