@@ -4344,6 +4344,8 @@ class CargaMapa(carga.Carga):
                 self._herdadas.cancelar()
             raise
         res["carga"]["memoria"] = self.memoria
+        if getattr(self, "divisao", None):  # V2-a: decisão da divisão por tabela grande (dividida s/n e o motivo)
+            res["carga"]["divisao"] = dict(self.divisao)
         res["sincronizar"] = sincronizar_mod.resumo(self)
         res["filho_pai"] = self._conferir_filho_pai()
         res["provas"] = self._provas(presentes)

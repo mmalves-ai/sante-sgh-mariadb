@@ -14,8 +14,10 @@ Ordem do plano:
 - dentro da onda, as tarefas vão para os gravadores livres, das maiores para as menores;
 - tabela GRANDE (CONECTOR_FAIXA_MIN linhas, padrão 500 mil; CONECTOR_FAIXA=0 desliga) e SEGURA (`divisivel`: chave
   primária inteira de uma coluna, gravação em bloco permitida (sem agrupar, adotar, complementar nem autorreferência),
-  sem `#seq:`/`#grupo_*` (posição ou soma que dependem das outras linhas), sem índice único no destino além da
-  chave primária, sem `id` declarado e fora dos provisórios) é dividida por FAIXA DE CHAVE: as faixas de 10 mil
+  sem `#seq:`/`#seq_faixa:`/`#grupo_*` (posição ou soma que dependem das outras linhas), sem `id` declarado e fora
+  dos provisórios; o índice único do destino além da chave primária só se ele não colide entre linhas da tabela por
+  construção ou se a contagem prévia na origem não acha grupo repetido entre faixas: `motivo_divisao`, carga-velocidade
+  V2-a; a decisão de cada tabela grande vai ao log da carga e a `carga.divisao`) é dividida por FAIXA DE CHAVE: as faixas de 10 mil
   chaves do leitor vão em N partes contíguas, uma tarefa cada, ao lado das tabelas pequenas da mesma onda. O id do
   destino vem de um bloco reservado pelo coordenador a cada gravador (`reservar`), nunca do MAX+1; o hash por bloco
   do Sincronizar só apaga os blocos sumidos dentro da faixa do gravador. Só a 1ª carga da tabela se divide
@@ -236,7 +238,7 @@ def divisivel_spec(p, linhas):
         if op.get("agrupar") or op.get("adotar") or op.get("complementa"):
             return False
         for c in p["colunas"][dt]:
-            if c["coluna"].startswith(("#seq:", "#grupo_")) or c.get("destino") == "id":
+            if c["coluna"].startswith(("#seq:", "#seq_faixa:", "#grupo_")) or c.get("destino") == "id":
                 return False
     return not re.search(r"(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])" % re.escape(t), json.dumps(p["colunas"], default=str))
 
@@ -253,25 +255,155 @@ def primeira_carga(cm, t):
     return not getattr(cm, "sinc", False) and not cm.existente.get(t)
 
 
-def divisivel(cm, p, contagens):
-    """A tabela pode ser dividida por faixa de chave entre gravadores sem mudar o resultado: nenhuma decisão da linha
-    depende de outra linha da mesma tabela nem da ordem de gravação no destino (ver o cabeçalho do módulo)."""
+BLOCO_FAIXA = 10000  # chaves por faixa do leitor (`Leitor.faixas`): a faixa nunca se parte entre gravadores
+_TIPOS_CONTAVEIS = (7, 8, 16, 12)  # inteiro de escala 0 e data: o valor do destino é o da origem (sem caixa nem acento)
+_CHAVES_SIMPLES = frozenset({"coluna", "destino", "regra", "referencia"})
+_IDENT = re.compile(r"^[A-Z0-9_$]+$")
+
+
+def _registrar_divisao(cm, t, dividida, motivo):
+    """Decisão da divisão por tabela grande no log da carga (stderr do worker) e no resumo (`carga.divisao`)."""
+    d = cm.__dict__.setdefault("divisao", {})
+    d[t] = {"dividida": bool(dividida), "motivo": motivo}
+    print("conector divisao %s: dividida %s (%s)" % (t, "s" if dividida else "n", motivo), file=sys.stderr, flush=True)
+
+
+def _unicos_destino(cm, dt):
+    """{índice único além da PK: [colunas na ordem]} do destino (information_schema, só metadados)."""
+    with cm.cr.cursor() as c:
+        c.execute("SELECT INDEX_NAME, COLUMN_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND"
+                  " TABLE_NAME=%s AND NON_UNIQUE=0 AND INDEX_NAME<>'PRIMARY' ORDER BY INDEX_NAME, SEQ_IN_INDEX", (dt,))
+        out = {}
+        for ix, col in c.fetchall():
+            out.setdefault(ix, []).append(col)
+        return out
+
+
+def _colunas_destino(cm, dt):
+    """{coluna: (anulável, padrão, gerada, precisão de data e hora)} do destino."""
+    with cm.cr.cursor() as c:
+        c.execute("SELECT COLUMN_NAME, IS_NULLABLE, COLUMN_DEFAULT, EXTRA, DATETIME_PRECISION FROM"
+                  " information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=%s", (dt,))
+        return {n: (nl == "YES", None if df in (None, "NULL") else df,
+                    bool(re.search(r"VIRTUAL|PERSISTENT|STORED|GENERATED", ex or "", re.I)), pr)
+                for n, nl, df, ex, pr in c.fetchall()}
+
+
+def _indice_por_linha(cm, p, dt, cols, ddest, corig):
+    """Índice único `cols` do destino `dt` diante da divisão (carga-velocidade V2-a). Devolve:
+    - ("livre", motivo): nenhuma linha da tabela colide com outra pelo índice, por construção: uma coluna fica sempre
+      nula (fora do mapa, anulável, sem padrão e não gerada; o índice único ignora o nulo) ou vem da própria chave
+      inteira da origem;
+    - ("contar", [colunas da origem]): o valor do destino é o da origem (constante, coluna inteira ou data sem regra que
+      a mude, referência simples ao pai pela chave inteira, com id próprio por chave): a colisão entre linhas da
+      tabela é a repetição das colunas da origem, que a contagem prévia mede;
+    - ("nao", motivo): o valor do destino não se mede na origem (texto, que o banco compara sem caixa nem acento;
+      coluna gerada; `#`, `@`, referência encadeada ou alternativa, de-para, condição; mais de uma declaração).
+    Colisão com linha que já estava no destino (outra tabela, onda anterior) não depende da ordem: é igual em série."""
+    ch = p["chave"][0]
+    por = {col: [c for c in p["colunas"][dt] if c.get("destino") == col] for col in cols}
+
+    def simples(s):
+        return not [k for k, v in s.items() if v not in (None, "", False, [], {}) and k not in _CHAVES_SIMPLES]
+    for col in cols:  # 1ª passada: uma coluna que, sozinha, já impede a colisão
+        info, specs = ddest.get(col), por[col]
+        if not specs and info is not None and not info[2] and info[0] and info[1] is None:
+            return "livre", "%s.%s sempre nula na carga" % (dt, col)
+        if len(specs) == 1 and simples(specs[0]) and not specs[0].get("referencia") and specs[0].get("coluna") == ch \
+                and (specs[0].get("regra") or "") in ("", "inteiro"):
+            return "livre", "%s.%s vem da chave da origem" % (dt, col)
+    origem = []
+    for col in cols:
+        specs, info = por[col], ddest.get(col)
+        if not specs:
+            if info is None:
+                return "nao", "%s.%s fora do catálogo" % (dt, col)
+            if info[2]:
+                return "nao", "%s.%s é coluna gerada" % (dt, col)
+            continue  # padrão fixo: igual em toda linha
+        if len(specs) > 1:
+            return "nao", "%s.%s com mais de uma declaração" % (dt, col)
+        s = specs[0]
+        nome, regra, ref = s.get("coluna") or "", s.get("regra") or "", s.get("referencia") or ""
+        if not simples(s):
+            return "nao", "%s.%s com %s" % (dt, col, ",".join(sorted(
+                k for k, v in s.items() if v not in (None, "", False, [], {}) and k not in _CHAVES_SIMPLES)))
+        if nome.startswith("=") and not ref:
+            continue  # constante
+        if not _IDENT.match(nome) or nome not in corig:
+            return "nao", "%s.%s calculada na carga" % (dt, col)
+        tipo, escala = corig[nome]["codigo_tipo"], corig[nome].get("escala") or 0
+        if tipo not in _TIPOS_CONTAVEIS or escala:
+            return "nao", "%s.%s de origem não inteira nem data" % (dt, col)
+        if ref:
+            if not (_IDENT.match(ref) and regra == "chave_origem" and tipo != 12):
+                return "nao", "%s.%s por referência não simples" % (dt, col)
+        elif regra not in ("", "inteiro", "data"):
+            return "nao", "%s.%s com a regra %s" % (dt, col, regra)
+        origem.append(nome)
+    if not origem:
+        return "nao", "%s: índice sem coluna da origem" % dt
+    return "contar", sorted(set(origem))
+
+
+def _repetidas_entre_faixas(cm, t, ch, cols):
+    """Contagem prévia na origem (uma consulta, só contagem): grupos das colunas `cols` repetidos em faixas diferentes
+    (ou em chave negativa). Repetição dentro da mesma faixa vai ao mesmo gravador, na ordem da chave, como em série."""
+    from .leitor import _q
+    q, k = ", ".join(_q(c) for c in cols), _q(ch)
+    nn = " AND ".join("%s IS NOT NULL" % _q(c) for c in cols)
+    sql = ("SELECT COUNT(*) FROM (SELECT %s FROM %s WHERE %s GROUP BY %s HAVING COUNT(*) > 1 AND (MIN(%s) < 0 OR"
+           " MIN(%s) - MOD(MIN(%s), %d) <> MAX(%s) - MOD(MAX(%s), %d))) x"
+           % (q, _q(t), nn, q, k, k, k, BLOCO_FAIXA, k, k, BLOCO_FAIXA))
+    return int(cm.lt.consultar(sql)[0][0] or 0)
+
+
+def motivo_divisao(cm, p, contagens):
+    """(divide, motivo): a tabela pode ser dividida por faixa de chave entre gravadores sem mudar o resultado: nenhuma
+    decisão da linha depende de outra linha da mesma tabela nem da ordem de gravação no destino (ver o cabeçalho)."""
     from .carga_mapa import TIPOS_INT
     t, ch = p["tabela"], p["chave"]
-    if not divisivel_spec(p, contagens.get(t, 0)) or not primeira_carga(cm, t):
-        return False
-    if not cm._adiavel(p) or cm.lt.chave_primaria(t) != ch:
-        return False
+    if not divisivel_spec(p, contagens.get(t, 0)):
+        return False, "especificação (tamanho, chave, agrupar/adotar/complementa, #seq, id, autorreferência)"
+    if not primeira_carga(cm, t):
+        return False, "não é a 1ª carga da tabela"
+    if not cm._adiavel(p):
+        return False, "não adiável (destino sem id autoincremento ou sem lote)"
+    if list(cm.lt.chave_primaria(t)) != list(ch):
+        return False, "chave do mapa diferente da PK da origem"
     cols = {c["nome"]: c for c in cm.lt.colunas(t)}
-    if ch[0] not in cols or cols[ch[0]]["codigo_tipo"] not in TIPOS_INT:
-        return False
-    with cm.cr.cursor() as c:
-        for dt in p["destinos"]:
-            c.execute("SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND"
-                      " TABLE_NAME=%s AND NON_UNIQUE=0 AND INDEX_NAME<>'PRIMARY'", (dt,))
-            if c.fetchone()[0]:
-                return False
-    return True
+    if ch[0] not in cols or cols[ch[0]]["codigo_tipo"] not in TIPOS_INT or (cols[ch[0]].get("escala") or 0):
+        return False, "chave da origem não inteira"
+    contar, livres = [], []
+    for dt in p["destinos"]:
+        unicos = _unicos_destino(cm, dt)
+        if not unicos:
+            continue
+        ddest = _colunas_destino(cm, dt)
+        for ix, ixc in sorted(unicos.items()):
+            r, x = _indice_por_linha(cm, p, dt, ixc, ddest, cols)
+            if r == "nao":
+                return False, "índice único %s: %s" % (ix, x)
+            if r == "contar":
+                contar.append((ix, x))
+            elif r == "livre":
+                livres.append("%s: %s" % (ix, x))
+    for ix, oc in contar:
+        n = _repetidas_entre_faixas(cm, t, ch[0], oc)
+        if n:
+            return False, "índice único %s: %d grupos de %s repetidos entre faixas" % (ix, n, "+".join(oc))
+    partes = (["índices únicos sem repetição entre faixas (%s)" % ", ".join(ix for ix, _ in contar)] if contar else []) \
+        + (["índices únicos que não colidem (%s)" % "; ".join(livres)] if livres else [])
+    return True, "; ".join(partes) or "segura"
+
+
+def divisivel(cm, p, contagens):
+    """Decisão da divisão; a da tabela grande vai ao log da carga e ao resumo (`_registrar_divisao`)."""
+    ok, motivo = motivo_divisao(cm, p, contagens)
+    m = _faixa_min()
+    if m is not None and int(contagens.get(p["tabela"], 0) or 0) >= m:
+        _registrar_divisao(cm, p["tabela"], ok, motivo)
+    return ok
 
 
 def _na_faixa(k, lims):
