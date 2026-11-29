@@ -177,6 +177,14 @@ def aplicar(cliente: str, espelho: str = None) -> dict:
                                              f"where table_schema={q(cliente)}")}
     faltam = [t for t in manifesto if t not in cli_tabs]
     manifesto = [t for t in manifesto if t in cli_tabs]
+    # Semente das migrações (catálogo 'migracoes', ensaio da carga única, 28/11/2026): o cliente recebe as MESMAS
+    # migrações e já tem essas linhas, mas o id depende da ORDEM em que as migrações entraram (no espelho, ao longo do
+    # tempo; no cliente novo, na ordem dos arquivos) e uma semente nova num módulo anterior desloca todos os ids
+    # seguintes. Copiar por id dava divergência em todo cliente novo. Elas não são copiadas: a prova é pela chave
+    # única (toda chave do espelho existe no cliente). Nenhum catálogo do espelho aponta para elas (só entre si).
+    sementes = {t for (t,) in consulta(espelho, "select tabela from tabela_espelho where catalogo='migracoes'")}
+    sementes = [t for t in manifesto if t in sementes]
+    manifesto = [t for t in manifesto if t not in sementes]
     ce, cc = _colunas(espelho, manifesto), _colunas(cliente, manifesto)
     unicas = _unicas(cliente, manifesto)
     fks = [f for f in _fks(cliente) if f[0] in manifesto]
@@ -242,6 +250,17 @@ def aplicar(cliente: str, espelho: str = None) -> dict:
         if n != "0":
             orfaos.append(f"{filho}.{col} -> {pai}: {n}")
     divergentes = [t for t, v in tabelas.items() if v["espelho"] - v["nao_copiadas"] != v["no_cliente"]]
+    for t, k in ((t, (_unicas(cliente, [t]).get(t) or [None])[0]) for t in sementes):
+        if not k:
+            divergentes.append(t)  # semente sem chave única: não há como provar pela chave
+            continue
+        on = " AND ".join(f"c.`{c}` <=> e.`{c}`" for c in k)
+        falta = int(consulta(None, f"select count(*) from `{espelho}`.`{t}` e where not exists (select 1 from "
+                                   f"`{cliente}`.`{t}` c where {on})")[0][0])
+        n = int(consulta(espelho, f"select count(*) from `{t}`")[0][0])
+        tabelas[t] = {"espelho": n, "no_cliente": n - falta, "nao_copiadas": 0, "pela_chave": True}
+        if falta:
+            divergentes.append(t)
     edicoes = consulta(espelho, "select catalogo, edicao from edicao_espelho where situacao='carregada' order by id")
     return {"espelho": espelho, "cliente": cliente, "tabelas": tabelas, "conflitos": conflitos,
             "linhas_espelho": sum(v["espelho"] for v in tabelas.values()),
