@@ -273,7 +273,7 @@ class DominiosW1NoMapa(unittest.TestCase):
     def test_zero_fora_pela_condicao(self):
         cm = motor()
         cond = mapa.condicao("CNS>0")
-        self.assertEqual([cm._cond({"CNS": x}, cond) for x in (0, None, 898001160660003)], [False, False, True])
+        self.assertEqual([cm._cond({"CNS": x}, cond) for x in (0, None, 900000000000001)], [False, False, True])
 
     def test_vazio_no_de_para_vira_nulo_sem_pendencia(self):
         v, pend, recusa, _ = PresumidaESeNulo._valores(
