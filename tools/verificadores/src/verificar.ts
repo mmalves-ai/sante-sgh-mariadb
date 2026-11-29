@@ -6,6 +6,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
   logsDoNpmDoRepositorio,
+  cacheDoNodeNoRepositorio,
   logsNovosDoNpm,
   mudancas,
   pastasVigiadasComSubpastas,
@@ -170,6 +171,15 @@ if (tudo) {
       `[POL-4] log do npm com cwd neste repositório (execução fora do ./pnpm): ~/.npm/_logs/${f}`,
     );
   resultados.push({ nome: 'nenhum log do npm deste repositório em ~/.npm/_logs', ok: logs.length === 0 });
+  const cacheOk = cacheDoNodeNoRepositorio(raiz);
+  if (!cacheOk)
+    console.error(
+      '[POL-4] NODE_COMPILE_CACHE fora do repositório (rode pelo ./pnpm, que lê tools/ambiente.sh)',
+    );
+  resultados.push({
+    nome: 'cache de compilação do Node dentro do repositório (NODE_COMPILE_CACHE)',
+    ok: cacheOk,
+  });
 }
 
 const pacote = JSON.parse(readFileSync(resolve(raiz, 'package.json'), 'utf8')) as {

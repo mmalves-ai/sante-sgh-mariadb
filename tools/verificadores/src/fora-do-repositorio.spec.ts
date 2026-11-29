@@ -52,3 +52,18 @@ describe('logsNovosDoNpm (decisão 71)', () => {
     expect(r.alheios).toEqual(['b.log']);
   });
 });
+
+describe('cacheDoNodeNoRepositorio (decisão 73)', () => {
+  it('aceita só NODE_COMPILE_CACHE dentro do repositório; /tmp e prefixo parecido não', async () => {
+    const { cacheDoNodeNoRepositorio, pastasVigiadas: pv } = await import('./fora-do-repositorio.ts');
+    expect(
+      cacheDoNodeNoRepositorio('/w/repo', { NODE_COMPILE_CACHE: '/w/repo/.nx/node-compile-cache' }),
+    ).toBe(true);
+    expect(cacheDoNodeNoRepositorio('/w/repo', { NODE_COMPILE_CACHE: '/tmp/node-compile-cache' })).toBe(
+      false,
+    );
+    expect(cacheDoNodeNoRepositorio('/w/repo', { NODE_COMPILE_CACHE: '/w/repo-wt/x' })).toBe(false);
+    expect(cacheDoNodeNoRepositorio('/w/repo', {})).toBe(false);
+    expect(pv('/home/x', 1000)).not.toContain('/tmp/node-compile-cache');
+  });
+});

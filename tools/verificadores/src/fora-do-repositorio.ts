@@ -22,7 +22,6 @@ export function pastasVigiadas(casa: string = homedir(), uid: number = process.g
     join(casa, '.nx'),
     join(casa, '.docker'),
     '/tmp/.nx',
-    '/tmp/node-compile-cache',
     `/run/user/${uid}/pnpm-store-operation-locks-${uid}`,
   ];
 }
@@ -31,7 +30,9 @@ export function pastasVigiadas(casa: string = homedir(), uid: number = process.g
 export function pastasVigiadasComSubpastas(casa: string = homedir(), uid?: number): string[] {
   const base = pastasVigiadas(casa, uid);
   const sub: string[] = [];
-  for (const p of ['/tmp/node-compile-cache']) {
+  // Decisão 73 (dono, 28/11/2026): /tmp/node-compile-cache saiu da vigia por data. É compartilhada com os outros
+  // projetos da VM e não diz de quem é a gravação. A prova passa a ser direta: cacheDoNodeNoRepositorio.
+  for (const p of [] as string[]) {
     try {
       for (const d of readdirSync(p, { withFileTypes: true })) if (d.isDirectory()) sub.push(join(p, d.name));
     } catch {
@@ -95,6 +96,12 @@ export function logsNovosDoNpm(
     }
   }
   return { deste, alheios };
+}
+
+/** Decisão 73: o cache de compilação do Node deste processo (e dos filhos) aponta para dentro do repositório. */
+export function cacheDoNodeNoRepositorio(raiz: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  const c = env['NODE_COMPILE_CACHE']?.trim();
+  return !!c && (c === raiz || c.startsWith(raiz.endsWith('/') ? raiz : `${raiz}/`));
 }
 
 export type Retrato = Record<string, number | null>;
