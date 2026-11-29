@@ -84,7 +84,7 @@ class Plano(unittest.TestCase):
         # mesma agência em outra empresa grava outra linha (a sintética prova: 8 gravadas, 1 adotada, 3 pendências)
         from sante_conector.sintetica_d import l8_11
         self.assertEqual(self.plano["TBAGEBAN"]["opcoes"]["agencia_bancaria"]["adotar"], ["banco_id", "codigo_agencia"])
-        self.assertNotIn("adotar_se_nulo", self.plano["TBAGEBAN"]["opcoes"]["agencia_bancaria"])
+        self.assertEqual(self.plano["TBAGEBAN"]["opcoes"]["agencia_bancaria"].get("adotar_nulo") or [], [])
         esp = l8_11.ESPERADO["TBAGEBAN"]
         self.assertEqual((esp["gravados"], esp["pendencias"]["adotado_existente"],
                           esp["pendencias"]["agencia_sem_banco_identificado"]), (8, 1, 3))

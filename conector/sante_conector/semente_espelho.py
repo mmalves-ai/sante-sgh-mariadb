@@ -238,7 +238,7 @@ def _completar(r, descr):
     zerou = False
     for k in PRECOS:
         if _zero(r.get(k)):
-            r[k], zerou = None, True
+            r[k], zerou, pres = None, True, True  # preço 0 vira "não informado": sempre com a pendência
     if zerou and not any(str(r.get(k) or "").strip() for k in PRECOS):
         r["_preco_nao_informado"], pres = True, True
     return r, pres

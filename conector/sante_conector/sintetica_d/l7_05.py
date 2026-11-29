@@ -370,7 +370,7 @@ def linhas(r, ins):
         # o movimento de saída (secundário) repete as referências pelo documento e pela unidade: 2 na linha 100 e
         # 9 na linha 102 (documento nunca visto: documento, locais, data, competência, usuário e as duas unidades)
         # carga única: a unidade pela de consumo (concorrente presumida, ref:GEITENS>UNI_CON, recusas f3 E2) é mais
-        # uma referência pelo insumo; com o GEITENS fora desta imagem a condição dela (se:ITEM>GEITENS>UNI_CON) deixa
+        # uma referência pelo insumo; com o GEITENS fora desta imagem a condição dela (unidade de estoque fora do cadastro ou vazia) deixa
         # o seu pai_inexistente no item e no movimento das linhas 100 e 102 (+4). Nenhuma linha nova grava aqui (o
         # insumo não é lido): a recuperação é a do ensaio 1 (4.708 com UNI_ARM fora do cadastro e UNI_CON válida).
         # A condição não tem forma "fora sem pendência" para o pai ausente pela encadeada (`_cond`)
