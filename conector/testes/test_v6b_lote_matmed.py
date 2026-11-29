@@ -37,7 +37,80 @@ def _linhas_real(r, ins):
     return esp
 
 
+# recusas-e2 (Y3): a TUSS de materiais (TISS 19) e medicamentos (20) na fatia, termos sintéticos. Linha i da tabela
+# licenciada 1 com o código TUSS[i]: 0 achado; 1 achado com REF_TISS diferente do termo; 2 termo inativo; 3 vigência
+# vencida; 4 termo de edição que não é a vigente; 5 código também no espelho Brasíndice (ambíguo); 6 achado na TUSS 20.
+TUSS = ["70000011", "70000012", "70000013", "70000014", "70000015", "70000016", "90000017"]  # a fatia já tem 70000001
+
+
+def _prep_tuss():
+    agora = "UTC_TIMESTAMP(3)"
+    termos = [(1, 19, 2, 1, "NULL"), (2, 19, 2, 1, "NULL"), (3, 19, 2, 0, "NULL"), (4, 19, 2, 1, "'2020-12-31'"),
+              (5, 19, 1, 1, "NULL"), (6, 19, 2, 1, "NULL"), (7, 20, 3, 1, "NULL")]
+    sql = (" INSERT IGNORE INTO terminologia (id, codigo, nome, tipo, numero_tabela_tiss, criado_em) VALUES"
+           " (990019, 'tuss_teste_19', 'TUSS materiais (teste)', 'material_medicamento', '19', %(a)s),"
+           " (990020, 'tuss_teste_20', 'TUSS medicamentos (teste)', 'material_medicamento', '20', %(a)s);"
+           " SET @t19=(SELECT id FROM terminologia WHERE numero_tabela_tiss='19'),"
+           " @t20=(SELECT id FROM terminologia WHERE numero_tabela_tiss='20');"
+           " INSERT IGNORE INTO terminologia_edicao (id, terminologia_id, ocorrido_em, versao_edicao, vigencia_inicio,"
+           " criado_em) VALUES (990101, @t19, %(a)s, 'antiga', '2020-01-01', %(a)s),"
+           " (990102, @t19, %(a)s, 'vigente', '2026-01-01', %(a)s), (990103, @t20, %(a)s, 'vigente', '2026-01-01', %(a)s);"
+           " UPDATE terminologia SET edicao_vigente_terminologia_edicao_id=990102 WHERE id=@t19;"
+           " UPDATE terminologia SET edicao_vigente_terminologia_edicao_id=990103 WHERE id=@t20;"
+           " INSERT IGNORE INTO termo_terminologia (id, terminologia_id, codigo_termo, descricao,"
+           " terminologia_edicao_id, ativo, vigencia_fim, criado_em) VALUES %(t)s;"
+           " INSERT IGNORE INTO item_referencia_matmed (id, fonte_referencia, codigo_referencia, descricao, tipo_produto,"
+           " criado_em) VALUES (980006, 'brasindice', '%(amb)s', 'Item sintético do espelho (TUSS)', 'outro', %(a)s);"
+           ) % {"a": agora, "amb": TUSS[5], "t": ", ".join(
+               "(%d, @t%d, '%s', 'Termo sintético %d', %d, %d, %s, %s)" % (990200 + i, tb, TUSS[i - 1], i, 990100 + ed,
+                                                                           at, fim, agora)
+               for i, tb, ed, at, fim in termos)}
+    p = v6._prep()
+    assert p.count(" SET FOREIGN_KEY_CHECKS=1") == 1
+    return p.replace(" SET FOREIGN_KEY_CHECKS=1", sql + " SET FOREIGN_KEY_CHECKS=1")
+
+
+def _linhas_tuss(r, ins):
+    """A fatia do V6 mais as linhas da tabela licenciada com código TUSS (a tabela 100 da origem real)."""
+    esp = v6._linhas(r, ins)
+    cols = l8_03.COLUNAS["TBMATMED"]
+    for i, cod in enumerate(TUSS):
+        kw = dict(ID=20000 + i, TAB=1, COD=int(cod), CLASSIF=1, NOME="Item TUSS %d" % i, OPM="N", SITUACAO="A",
+                  FATOR_Q=1.0, LAB=3, REF_TISS=12345678 if i == 1 else None)
+        ins("TBMATMED", [kw.get(c) for c in cols])
+    return esp
+
+
 class LoteMatmed(unittest.TestCase):
+    def test_tuss_caminho_real_lote_igual(self):
+        """Y3: a TUSS pelo caminho real (`_valores` com @tuss/@tuss_codigo, REF_TISS diferente do termo), os filtros
+        do termo (inativo, vencido, outra edição), o ambíguo com o Brasíndice visível, e lote = linha a linha."""
+        self._rodar(_linhas_tuss, "TUSS", prep=_prep_tuss())
+        f = self._fotos["novo"]
+
+        def linhas(tb):
+            return [dict(zip(f[tb + "#colunas"], x)) for x in f[tb]]
+        refs = {x["id"]: x for x in linhas("item_referencia_matmed")}
+        fat = {x["descricao"]: x for x in linhas("item_faturavel") if str(x["descricao"]).startswith("Item TUSS")}
+        termo = {d: (x["termo_terminologia_id"], refs[x["item_referencia_matmed_id"]]["codigo_tuss"],
+                     refs[x["item_referencia_matmed_id"]]["fonte_referencia"]) for d, x in fat.items()}
+        self.assertEqual(termo, {
+            "Item TUSS 0": (990201, TUSS[0], "outra"), "Item TUSS 1": (990202, "12345678", "outra"),
+            "Item TUSS 2": (None, None, "outra"), "Item TUSS 3": (None, None, "outra"),
+            "Item TUSS 4": (None, None, "outra"), "Item TUSS 5": (None, None, "outra"),
+            "Item TUSS 6": (990207, TUSS[6], "outra")})
+        pend = {}
+        for x in f["pendencia"]:
+            if x[0] == "TBMATMED":
+                pend.setdefault(x[1], set()).add((x[2], x[4]))
+        for i in (2, 3, 4):
+            self.assertIn("espelho_codigo_inexistente", {r for r, _ in pend.get(str(20000 + i), ())}, i)
+        self.assertIn(("ligacao_catalogo_ambiguo", "brasindice+tuss"), pend.get("20005", ()))
+        for i in (0, 1, 5, 6):
+            self.assertNotIn("espelho_codigo_inexistente", {r for r, _ in pend.get(str(20000 + i), ())}, i)
+        self.assertTrue(any(r == "ligado_tuss" for v in pend.values() for r, _ in v))
+
+
     def test_lote_igual_ao_linha_a_linha(self):
         """Fatia do V6 (1 em 6 linhas adota: blocos curtos, o pior caso)."""
         self._rodar(v6._linhas, "fatia V6")
@@ -47,7 +120,7 @@ class LoteMatmed(unittest.TestCase):
         res = self._rodar(_linhas_real, "mistura real")
         self.assertGreater(res["novo"][2], N * 3 // 4)
 
-    def _rodar(self, linhas, rot):
+    def _rodar(self, linhas, rot, prep=None):
         ctl = controle.nome_ctl("cf" + sintetica.nome_modulo("l8_03"))
         cls = carga_mapa.CargaMapa
         orig = {k: getattr(cls, k) for k in ("_tabela", "_grupo_pronto", "_ligado_adiavel", "_esvaziar")}
@@ -96,7 +169,7 @@ class LoteMatmed(unittest.TestCase):
         fotos, res = {}, {}
         ant = (os.environ.get("CONECTOR_SEM_LOTE"), os.environ.get("CONECTOR_GRAVADORES"))
         os.environ["CONECTOR_GRAVADORES"] = "1"
-        l8_03.linhas, l8_03.PREPARO_DESTINO = linhas, v6._prep()
+        l8_03.linhas, l8_03.PREPARO_DESTINO = linhas, prep or v6._prep()
         cls._tabela, cls._esvaziar = tabela, esvaziar
         try:
             for modo, sem in (("novo", ""), ("v6", ""), ("antigo", "1")):
@@ -119,6 +192,7 @@ class LoteMatmed(unittest.TestCase):
                 else:
                     os.environ[nome] = x
         n = N + 8
+        self._fotos = fotos
         print("V6B %s diag %s" % (rot, sorted(diag.items())))
         for modo in res:
             print("V6B " + rot + " %s: TBMATMED %d linhas em %.2f s (%.0f linhas/s); %d linhas adiadas em %d blocos" % (

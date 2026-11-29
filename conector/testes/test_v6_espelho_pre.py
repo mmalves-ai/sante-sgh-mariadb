@@ -116,6 +116,7 @@ class EquivalenciaEspelho(unittest.TestCase):
                           " TABLE_NAME=%s AND COLUMN_NAME NOT IN ('criado_em', 'alterado_em') ORDER BY"
                           " ORDINAL_POSITION", (tb,))
                 cols = [x[0] for x in c.fetchall()]
+                foto[tb + "#colunas"] = cols  # recusas-e2 Y3: o teste da TUSS lê a foto pelo nome da coluna
                 c.execute("SELECT %s FROM `%s` ORDER BY 1" % (", ".join("`%s`" % x for x in cols), tb))
                 foto[tb] = [tuple(x) for x in c.fetchall()]
             c.execute("SELECT tabela_origem, chave_original, entidade_destino, id_destino, hash_linha, hash_destino,"
