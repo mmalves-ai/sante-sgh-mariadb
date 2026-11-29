@@ -59,8 +59,10 @@ _REABRE = "({t}.situacao='resolvida' AND x.visto>{t}.resolvido_em)".format(t=TAB
 
 
 def _mudou():
-    return ("(NOT ({t}.gravidade<=>VALUES(gravidade) AND {t}.tabela_origem<=>VALUES(tabela_origem)"
-            " AND {t}.chave_original<=>VALUES(chave_original)) OR {re})").format(t=TABELA, re=_REABRE)
+    # revisão W4R (nit 5): a linha nao_se_aplica é do hospital: a carga não a toca (nem versão, nem rastreio)
+    return ("({t}.situacao<>'nao_se_aplica' AND (NOT ({t}.gravidade<=>VALUES(gravidade)"
+            " AND {t}.tabela_origem<=>VALUES(tabela_origem) AND {t}.chave_original<=>VALUES(chave_original)) OR {re}))"
+            ).format(t=TABELA, re=_REABRE)
 
 
 def publicar(cr, banco, ctl, tabelas=None, lista=None):
@@ -89,6 +91,8 @@ def publicar(cr, banco, ctl, tabelas=None, lista=None):
             " tabela_origem, MIN(LEFT(p.chave_original, 200)) chave_original, MAX(p.criado_em) visto"
             " FROM {k}.pendencia p JOIN {k}.conector_origem o ON o.tabela_origem=p.tabela_origem"
             " AND o.chave_original=p.chave_original"
+            # revisão W4R (2): só paciente que existe no destino (a chave estrangeira da coluna gerada derrubaria o INSERT inteiro)
+            " JOIN {b}.paciente pa ON pa.id=o.id_destino"
             " WHERE p.regra IN ({r}){ft} AND p.chave_original IS NOT NULL AND {ab}"
             " AND o.entidade_destino=%s AND o.id_destino IS NOT NULL AND o.excluido_em IS NULL"
             " GROUP BY p.regra, o.id_destino) x"
@@ -97,7 +101,9 @@ def publicar(cr, banco, ctl, tabelas=None, lista=None):
             " alterado_em=IF({m}, {agora}, {t}.alterado_em), versao=IF({m}, {t}.versao+1, {t}.versao),"
             " resolvido_por=IF({re}, NULL, {t}.resolvido_por), situacao=IF({re}, 'aberta', {t}.situacao),"
             " resolvido_em=IF({t}.situacao='aberta', NULL, {t}.resolvido_em),"
-            " gravidade=VALUES(gravidade), tabela_origem=VALUES(tabela_origem), chave_original=VALUES(chave_original)"
+            " gravidade=IF({t}.situacao='nao_se_aplica', {t}.gravidade, VALUES(gravidade)),"
+            " tabela_origem=IF({t}.situacao='nao_se_aplica', {t}.tabela_origem, VALUES(tabela_origem)),"
+            " chave_original=IF({t}.situacao='nao_se_aplica', {t}.chave_original, VALUES(chave_original))"
         ).format(b=b, t=TABELA, k=k, gv=_GRAV, agora=AGORA, r=ph_r, ft=filtro_t, ab=_aberta_ctl(k, "p"), m=_mudou(),
                  re=_REABRE)
         c.execute(sql_ins, [ENTIDADE] + list(lista) + args_t + [ENTIDADE])
@@ -121,13 +127,29 @@ def ao_fim_das_tabelas(cm, tabelas):
     A falha não derruba a carga: fica só o tipo do erro em `cm.pend_cadastro` (o fim da execução publica de novo)."""
     tot = cm.__dict__.setdefault("pend_cadastro", {"inseridas_ou_atualizadas": 0, "resolvidas": 0})
     try:
+        lista = regras()
+        tabs = sorted(set(tabelas or ()))
+        if not lista or not tabs:
+            return tot
         with cm.cr.cursor() as c:
+            # revisão W4R (4): só publica quando uma das tabelas concluídas emitiu alguma regra da lista (a maioria
+            # das ~1.185 tabelas não emite); (1) leitura confirmada nesta transação: sem trava de intervalo no controle
+            # enquanto os gravadores das outras tabelas inserem nele
+            c.execute("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
+            c.execute(("SELECT 1 FROM {k}.pendencia WHERE tabela_origem IN ({t}) AND regra IN ({r}) LIMIT 1").format(
+                k=_q(cm.ctl), t=",".join(["%s"] * len(tabs)), r=",".join(["%s"] * len(lista))), tabs + list(lista))
+            if c.fetchone() is None:
+                cm.cr.commit()
+                return tot
             c.execute("SELECT DATABASE()")
             banco = c.fetchone()[0]
-        r = publicar(cm.cr, banco, cm.ctl, tabelas)
+        r = publicar(cm.cr, banco, cm.ctl, tabs, lista)
         cm.cr.commit()
     except Exception as e:  # noqa: BLE001 - só o tipo do erro (a mensagem pode citar valores)
-        cm.cr.rollback()
+        try:  # revisão W4R (3): com a conexão caída o rollback também falha, e o gancho não pode derrubar a carga
+            cm.cr.rollback()
+        except Exception:  # noqa: BLE001
+            pass
         tot["falhou"] = type(e).__name__
         return tot
     for k in ("inseridas_ou_atualizadas", "resolvidas"):
@@ -143,5 +165,8 @@ def no_fim_da_execucao(cr, banco, ctl):
         cr.commit()
         return r
     except Exception as e:  # noqa: BLE001 - só o tipo do erro
-        cr.rollback()
+        try:
+            cr.rollback()
+        except Exception:  # noqa: BLE001
+            pass
         return {"falhou": type(e).__name__}

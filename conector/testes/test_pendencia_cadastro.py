@@ -52,6 +52,9 @@ class Publicacao(unittest.TestCase):
             c.execute(next(ddl).read_text(encoding="utf-8"))
             while c.nextset():
                 pass
+            # revisão W4R (2): o paciente do destino (só o id); 104 não existe no destino (recusado depois do de-para)
+            c.execute("CREATE TABLE paciente (id BIGINT PRIMARY KEY)")
+            c.executemany("INSERT INTO paciente (id) VALUES (%s)", [(101,), (102,), (103,)])
             # de-para: P1..P4 pacientes 101..104; U1 é usuário (fora da entidade); P5 sem destino (recusada)
             c.executemany("INSERT INTO `%s`.conector_origem (tabela_origem, chave_original, entidade_destino,"
                           " id_destino, hash_linha, imagem_id, criado_em) VALUES (%%s,%%s,%%s,%%s,"
@@ -128,7 +131,8 @@ class Publicacao(unittest.TestCase):
         self._pend(2, [("PACS", "P1", "cns_invalido", "media")], quando="UTC_TIMESTAMP(3) + INTERVAL 1 MINUTE")
         self._pub()
         l = [x for x in self._linhas() if x[2] == 101][0]
-        self.assertEqual((l[4], l[7], l[8], l[9], l[10]), ("media", "nao_se_aplica", "paciente sem CNS", 1, 7))
+        # revisão W4R (nit 5): a linha nao_se_aplica é do hospital: a carga não muda gravidade, rastreio nem versão
+        self.assertEqual((l[4], l[7], l[8], l[9], l[10]), ("baixa", "nao_se_aplica", "paciente sem CNS", 1, 7))
         # nem a resolução pela carga a toca
         with self.cn.cursor() as c:
             c.execute("UPDATE `%s`.pendencia SET situacao='resolvida' WHERE chave_original='P1'" % self.ctl)
@@ -158,6 +162,12 @@ class Publicacao(unittest.TestCase):
         self._pub()
         l = [x for x in self._linhas() if x[0] == "cpf_invalido"][0]
         self.assertEqual((l[4], l[7], l[9], l[10]), ("alta", "aberta", 0, None))
+
+    def test_paciente_ausente_no_destino_nao_derruba_as_outras(self):
+        self._pend(1, [("PACS", "P4", "cns_invalido", "baixa"), ("PACS", "P1", "cns_invalido", "baixa")])
+        r = self._pub()
+        self.assertEqual(r["inseridas_ou_atualizadas"], 1)
+        self.assertEqual([x[2] for x in self._linhas()], [101])
 
     def test_sem_tabela_no_cliente(self):
         with self.cn.cursor() as c:
