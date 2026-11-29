@@ -19,6 +19,7 @@ import {
   resolverPendencia,
 } from '../api-faturamento.js';
 import AvisoFaturamento from '../componentes/AvisoFaturamento.vue';
+import CaraterAtendimentoConta from '../componentes/CaraterAtendimentoConta.vue';
 import ErroFaturamento from '../componentes/ErroFaturamento.vue';
 import MensagemFaturamento from '../componentes/MensagemFaturamento.vue';
 import { competenciaTexto, data, quando, reais, usarFaturamento } from '../usar-faturamento.js';
@@ -141,6 +142,7 @@ const emConferencia = computed(
         </button>
       </div>
       <AvisoFaturamento :motivo="motivoFuncionalidade('contas')" />
+      <CaraterAtendimentoConta :conta-id="id" />
       <ErroFaturamento v-if="erro" :erro="erro" />
       <MensagemFaturamento :texto="mensagem" :avisos="avisos" testid="cta-mensagem" />
 

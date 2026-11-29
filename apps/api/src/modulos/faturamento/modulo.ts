@@ -2,6 +2,8 @@
 // manual e o particular (M30). A porta é a própria sobre o banco do cliente quando o núcleo existe; sem núcleo, a
 // memória sintética só em dev/ci; fora disso, a indisponível (503, falha fechada). Os testes passam a porta pelas
 // opções. A liberação das funcionalidades vem da FONTE_CONFIGURACAO do módulo de configuração (global), quando montado.
+import { CaraterAtendimentoController } from './carater-atendimento.controller.js';
+import { CARATER_ATENDIMENTO, PortaCaraterAtendimentoPropria } from './carater-atendimento.js';
 import { type DynamicModule, Module } from '@nestjs/common';
 import { fontesSinteticas } from '../../sessao/montar.js';
 import { arquivosDoAmbiente } from '../arquivos-locais.js';
@@ -112,9 +114,18 @@ export function modulo(ctx: ContextoModulo, opcoes: OpcoesModuloFaturamento = {}
       SimulacaoReceitaController,
       ReceitaContabilController,
       CoberturaController,
+      CaraterAtendimentoController,
     ],
     providers: [
       { provide: PORTA_FATURAMENTO, useValue: porta },
+      // Decisão 72: o faturista informa o caráter do atendimento migrado sem caráter (banco próprio).
+      {
+        provide: CARATER_ATENDIMENTO,
+        useValue:
+          !opcoes.porta && ctx.nucleo && ctx.configuracao.clientePadrao
+            ? new PortaCaraterAtendimentoPropria(ctx.nucleo, ctx.configuracao.clientePadrao)
+            : null,
+      },
       // 06-FAT linhas 10 e 12: período da conta parcial, segurado na conta e campo adicional da guia (banco próprio).
       {
         provide: SERVICO_COMPLEMENTOS_CONTA,

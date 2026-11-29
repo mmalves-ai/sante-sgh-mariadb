@@ -41,6 +41,7 @@ import { mensagensFaturamento } from '../modulos/faturamento/i18n.js';
 import { mensagensContratualizacao } from '../modulos/faturamento/i18n-contratualizacao.js';
 import { mensagensAuditoriaTramite } from '../modulos/faturamento/i18n-auditoria-tramite.js';
 import { mensagensMovimentosConta } from '../modulos/faturamento/i18n-movimentos.js';
+import { mensagensCaraterAtendimento } from '../modulos/faturamento/i18n-carater-atendimento.js';
 import { mensagensTransferenciaConta } from '../modulos/faturamento/i18n-transferencia-conta.js';
 import { mensagensParametrosFaturamento } from '../modulos/faturamento/i18n-parametros-faturamento.js';
 import { mensagensOpmeLiberacao } from '../modulos/faturamento/i18n-opme-liberacao.js';
@@ -2460,6 +2461,7 @@ export const mensagensWeb = {
   // M55 (etapa 5): contratualização SUS (contratos com o gestor, metas, apuração e repasse estimado).
   contratualizacaoSus: mensagensContratualizacao,
   movimentosConta: mensagensMovimentosConta,
+  caraterAtendimento: mensagensCaraterAtendimento,
   transferenciaConta: mensagensTransferenciaConta,
   parametrosFaturamento: mensagensParametrosFaturamento,
   opmeLiberacao: mensagensOpmeLiberacao,
