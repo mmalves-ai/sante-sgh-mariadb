@@ -345,6 +345,9 @@ def _chave_adocao(vs):
     linha a linha; None no conjunto do destino (linha já gravada assim) põe toda linha do destino linha a linha."""
     out = []
     for v in vs:
+        if v is None:  # G1 (`adotar_nulo:`): NULA casa só com NULA (`<=>`); a marca não sai de texto normalizado
+            out.append("\x00nulo")
+            continue
         if isinstance(v, (bytes, bytearray)):
             v = bytes(v).decode("latin-1")
         if isinstance(v, bool):
@@ -616,6 +619,9 @@ def planejar(mapa_exec, presentes, excluir=frozenset(carga.ORDEM)):
             psn = [x[18:] for x in via if x.startswith("pendencia_se_nulo:")]
             if psn:  # recusas-fase2: valor final NULL deixa a pendência nomeada (o destino continua NULL)
                 col["pendencia_se_nulo"] = psn[0]
+            ppd = [x[20:] for x in via if x.startswith("presumida_pendencia:")]
+            if ppd:  # G1: a presumida que grava deixa também esta pendência média (ver mapa._PRESUMIDA_PENDENCIA)
+                col["presumida_pendencia"] = ppd[0]
             pse = [mapa.condicao(x[13:]) for x in via if x.startswith("pendencia_se:")]
             if pse and pse[0]:  # recusas-fase3 (R2g, correção): condição só da pendência, não do valor
                 col["pendencia_se"] = pse[0]
@@ -984,7 +990,7 @@ class CargaMapa(carga.Carga):
         self._adiar_linha = False           # a linha atual pode ser adiada (decidido em _tabela)
         self._prox_id = {}                  # destino -> próximo id reservado no bloco
         self._conv_desp = {}  # V1-b: id(declaração) -> (declaração, subtipo, regra efetiva, de-para conhecido)
-        self._ad_lote, self._ad_chaves = {}, {}  # V1-a: destino adotado em bloco -> colunas / chaves normalizadas
+        self._ad_lote, self._ad_chaves, self._ad_nulo = {}, {}, {}  # V1-a: destino adotado em bloco -> colunas / chaves normalizadas
         # tabela grande dividida por faixa de chave entre gravadores (paralelo.py): as faixas deste gravador, os
         # limites [lo, hi) da chave (None = aberto), os destinos e a reserva de id por bloco do coordenador
         self._faixas_so, self._faixa_lim, self._faixa_dts, self._reservar = None, None, frozenset(), None
@@ -2370,6 +2376,8 @@ class CargaMapa(carga.Carga):
                         modelo[pos[dc]] = (dc, x)
                         if c.get("presumida"):  # valor ESTIMADO por outro caminho: visível ao cliente (ADR 0007)
                             pend.append(("valor_presumido", "baixa"))
+                            if c.get("presumida_pendencia"):
+                                pend.append((c["presumida_pendencia"], "media"))
                             self._presumidas.add((dt, dc))
                         if c.get("senao"):  # o valor veio por outro caminho: a recusa de domínio anterior sai
                             apagar.update(i for i in fora[dc] if i < n0)
@@ -2378,6 +2386,8 @@ class CargaMapa(carga.Carga):
                     continue
                 if c.get("presumida") and x is not None:  # recusas-fase2: também a primeira (ou única) declaração
                     pend.append(("valor_presumido", "baixa"))
+                    if c.get("presumida_pendencia"):
+                        pend.append((c["presumida_pendencia"], "media"))
                     self._presumidas.add((dt, dc))
                 if x is not None and (igual or c.get("presumida")):
                     self._fixas.add((dt, dc))
@@ -2924,10 +2934,10 @@ class CargaMapa(carga.Carga):
         {destino: colunas da adoção}."""
         t, ops = p["tabela"], p.get("opcoes") or {}
         if adotar:
-            self._ad_lote = {}
+            self._ad_lote, self._ad_nulo = {}, {}
         if os.environ.get("CONECTOR_SEM_LOTE") == "1":  # chave de segurança: volta à gravação linha a linha
             return False
-        ad = {}
+        ad, nul = {}, {}
         for dt in p["destinos"]:
             op = ops.get(dt) or {}
             if op.get("agrupar") or op.get("complementa"):
@@ -2939,6 +2949,7 @@ class CargaMapa(carga.Carga):
                         for c in p["colunas"][dt]):
                     return False
                 ad[dt] = tuple(op["adotar"])
+                nul[dt] = frozenset(op.get("adotar_nulo") or ())
             if dt not in self._autoinc:
                 with self.cr.cursor() as c:
                     c.execute("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()"
@@ -2949,8 +2960,14 @@ class CargaMapa(carga.Carga):
         if re.search(r"(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])" % re.escape(t), json.dumps(p["colunas"], default=str)):
             return False
         if adotar:
-            self._ad_lote = ad
+            self._ad_lote, self._ad_nulo = ad, nul
         return True
+
+    def _ad_completa(self, dt, v, cols):
+        """A linha tem a chave de adoção inteira: toda coluna preenchida, menos as de `adotar_nulo:` (G1), que casam
+        também NULA com NULA."""
+        nul = (getattr(self, "_ad_nulo", None) or {}).get(dt) or ()
+        return all(v.get(a) is not None or a in nul for a in cols)
 
     def _ad_carregar(self):
         """V1-a: as chaves de adoção (normalizadas) de todo o destino, numa consulta por destino no começo da tabela
@@ -2960,8 +2977,9 @@ class CargaMapa(carga.Carga):
         self._ad_chaves = {}
         for dt, cols in self._ad_lote.items():
             with self.cr.cursor() as c:
+                nul = (getattr(self, "_ad_nulo", None) or {}).get(dt) or ()
                 c.execute("SELECT %s FROM `%s` WHERE %s" % (", ".join("`%s`" % a for a in cols), dt, " AND ".join(
-                    "`%s` IS NOT NULL" % a for a in cols)))
+                    ["`%s` IS NOT NULL" % a for a in cols if a not in nul] or ["1"])))
                 self._ad_chaves[dt] = {_chave_adocao(r) for r in c.fetchall()}
 
     def _ad_livre(self, vals):
@@ -2972,7 +2990,7 @@ class CargaMapa(carga.Carga):
             if ja is None or None in ja:  # revisão W1: linha do destino sem chave segura: tudo linha a linha
                 return False
             for _, v in vals.get(dt) or ():
-                if all(v.get(a) is not None for a in cols):
+                if self._ad_completa(dt, v, cols):
                     k = _chave_adocao([v[a] for a in cols])
                     if k is None or k in ja or k in vis:
                         return False
@@ -2983,7 +3001,7 @@ class CargaMapa(carga.Carga):
         ach = getattr(self, "_ad_chaves", None)
         if ach and tabela in ach:  # V1-a: a chave de adoção da linha nova (no bloco ou linha a linha)
             cols = self._ad_lote[tabela]
-            if all(valores.get(a) is not None for a in cols):
+            if self._ad_completa(tabela, valores, cols):
                 ach[tabela].add(_chave_adocao([valores[a] for a in cols]))
         if self._faixa_lim is not None and tabela in self._faixa_dts and valores.get("id") is None:
             # tabela dividida por faixa: o id vem do bloco reservado a este gravador pelo coordenador (sem colisão
@@ -3199,7 +3217,7 @@ class CargaMapa(carga.Carga):
                         pend.append(("valor_presumido_retirado", "media"))
         return None
 
-    def _gravar_ou_adotar(self, dt, v, adotar, complementa=False, maior=(), ativo=(), fixas=()):
+    def _gravar_ou_adotar(self, dt, v, adotar, complementa=False, maior=(), ativo=(), fixas=(), nulo=()):
         """(id, adotado): com `adotar`, a linha do destino que já tem as mesmas colunas (uma só) é adotada; com
         `complementa`, a linha do pai (`id` resolvido pela referência) recebe as colunas por UPDATE. `fixas`:
         (destino, coluna) de constante ou presumida da declaração, fora da mescla da adoção (não é valor da origem)."""
@@ -3218,15 +3236,16 @@ class CargaMapa(carga.Carga):
                 dt, " AND ".join("`%s`=%%s" % a for a in ativo)), tuple(v[a] for a in ativo))
             if ids:
                 return ids[0][0], True
-        if adotar and all(v.get(a) is not None for a in adotar):
+        if adotar and all(v.get(a) is not None or a in nulo for a in adotar):
             if getattr(self, "_adiando", False) and dt in (getattr(self, "_ad_chaves", None) or {}):
                 # V1-a: linha adiada só quando `_ad_livre` provou que nenhuma linha do destino casa: cria, sem SELECT
                 k = _chave_adocao([v[a] for a in adotar])
                 if k is None or k in self._ad_chaves[dt] or None in self._ad_chaves[dt]:
                     raise ErroCarga("adoção em bloco com chave já presente em %s" % dt)
                 return self._inserir(dt, v), False
-            ids = self._todas("SELECT id FROM `%s` WHERE %s LIMIT 2" % (dt, " AND ".join("`%s`=%%s" % a for a in adotar)),
-                              tuple(v[a] for a in adotar))
+            # G1: coluna de `adotar_nulo:` compara com `<=>` (NULA casa com NULA, como a chave única que a trata)
+            ids = self._todas("SELECT id FROM `%s` WHERE %s LIMIT 2" % (dt, " AND ".join(
+                "`%s`%s%%s" % (a, "<=>" if a in nulo else "=") for a in adotar)), tuple(v.get(a) for a in adotar))
             if len(ids) == 1:
                 maiores = [m for m in maior if v.get(m) is not None]
                 if maiores:  # rodada 6: `adotar_maior:` o contador adotado fica com o MAIOR (nunca recua)
@@ -3339,7 +3358,7 @@ class CargaMapa(carga.Carga):
                     rid, _anterior = self._cabecalho(t, dt, chave)
                     adotado, releitura = False, rid is not None
                     if rid is None:
-                        rid, adotado = self._gravar_ou_adotar(dt, v, op.get("adotar"))
+                        rid, adotado = self._gravar_ou_adotar(dt, v, op.get("adotar"), nulo=op.get("adotar_nulo") or ())
                         self._cab[(t, self._grp[0])] = rid
                 else:
                     alvo, manter = self._alvo_secundario(t, kx, dt, op, v, desf)
@@ -3352,7 +3371,8 @@ class CargaMapa(carga.Carga):
                             self, dt, alvo, v, [str(x) for x in cs if isinstance(x, _PADRAO)]), False
                     else:
                         rid, adotado = self._gravar_ou_adotar(dt, v, op.get("adotar"), op.get("complementa"),
-                                                              ativo=op.get("adotar_ativo") or ())
+                                                              ativo=op.get("adotar_ativo") or (),
+                                                              nulo=op.get("adotar_nulo") or ())
                 if adotado:
                     self._pendencia(t, chave, "adotado_existente", "baixa")
                     self.cont["adotadas"] = self.cont.get("adotadas", 0) + 1
@@ -3889,7 +3909,8 @@ class CargaMapa(carga.Carga):
                                 if op.get("adotar"):  # rodada 6: contador que já existe é adotado (maior vence)
                                     self._linha = (t, chave)
                                     rid, adotado = self._gravar_ou_adotar(dt, v, op["adotar"], False,
-                                                                          op.get("adotar_maior") or (), fixas=fixas)
+                                                                          op.get("adotar_maior") or (), fixas=fixas,
+                                                                          nulo=op.get("adotar_nulo") or ())
                                 else:
                                     rid = self._inserir(dt, v)
                                 cabs.append(((t, self._grp[0]), rid))
@@ -3930,7 +3951,8 @@ class CargaMapa(carga.Carga):
                                 if rid is None:
                                     rid, adotado = self._gravar_ou_adotar(
                                         dt, v, op.get("adotar"), op.get("complementa") and v.get("id") is not None,
-                                        ativo=op.get("adotar_ativo") or (), fixas=fixas)  # R2a: sem id, cria
+                                        ativo=op.get("adotar_ativo") or (), fixas=fixas,
+                                        nulo=op.get("adotar_nulo") or ())  # R2a: sem id, cria
                         for x in dif:  # recusas fase 3: a coluna ficou nula mesmo com o `@id:` (senao): a pendência
                             if x.col[0] == dt and v.get(x.col[1]) is None and id(x) not in dif_feitas:
                                 dif_feitas.add(id(x))

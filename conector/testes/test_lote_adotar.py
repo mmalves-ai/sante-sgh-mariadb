@@ -120,5 +120,76 @@ class EquivalenciaLoteAdotar(unittest.TestCase):
             self.assertEqual(fotos["lote"][tb], fotos["linha"][tb], tb)
 
 
+class AdotarNulo(unittest.TestCase):
+    """G1: `adotar_nulo:<coluna>` (lote_insumo.validade nula do lote SEM_LOTE de data sentinela): a coluna casa também
+    NULA com NULA (`<=>`), no caminho linha a linha e no bloco."""
+    def test_chave_com_nulo(self):
+        k = carga_mapa._chave_adocao
+        self.assertEqual(k([None, "Ana"]), k([None, "ANA "]))
+        self.assertNotEqual(k([None, "Ana"]), k(["", "Ana"]))
+        self.assertNotEqual(k([None, "1"]), k(["none", "1"]))
+        self.assertIsNotNone(k([None, "Ana"]))
+
+    def test_livre_com_nulo(self):
+        cm = carga_mapa.CargaMapa.__new__(carga_mapa.CargaMapa)
+        cm._ad_lote, cm._ad_nulo = {"d": ("validade", "lote")}, {"d": frozenset({"validade"})}
+        cm._ad_chaves = {"d": {carga_mapa._chave_adocao([None, "SEM_LOTE"])}}
+        self.assertFalse(cm._ad_livre({"d": [("", {"validade": None, "lote": "sem_lote"})]}))  # adotaria
+        self.assertTrue(cm._ad_livre({"d": [("", {"validade": None, "lote": "L1"})]}))
+        self.assertFalse(cm._ad_livre({"d": [("", {"validade": None, "lote": "L2"}), ("", {"validade": None,
+                                                                                           "lote": "L2"})]}))
+        cm._ad_nulo = {}  # sem a opção: a linha com a coluna nula não tem chave (cria, como antes)
+        self.assertTrue(cm._ad_livre({"d": [("", {"validade": None, "lote": "sem_lote"})]}))
+
+    def test_mapa_valida(self):
+        from sante_conector import mapa
+        cols = [{"tabela": "T", "coluna": "A", "destino": "d.a", "via": "adotar:a,b;adotar_nulo:b"}]
+        self.assertEqual(mapa.opcoes_destino(cols)["d"]["adotar_nulo"], ["b"])
+
+    def test_bloco_igual_ao_linha_a_linha_com_nulo(self):
+        """exemplo_r2 com `adotar:cpf;adotar_nulo:cpf` (a chave de adoção cobre a chave única, como no lote_insumo):
+        as linhas sem CPF adotam a primeira pessoa sem CPF (antes: uma pessoa por linha) e o profissional repete a
+        pessoa (1062); bloco e linha a linha iguais."""
+        import copy
+        from sante_conector import conferencia
+        ctl = controle.nome_ctl("cf" + sintetica.nome_modulo("exemplo_r2"))
+        mapa_orig = exemplo_r2.MAPA_TESTE
+        m = copy.deepcopy(mapa_orig)
+        for c in m["colunas_decl"]:
+            if c["tabela"] == exemplo_r2.R and c["coluna"] == "CPF":
+                c["via"] = "antes;adotar:cpf;adotar_nulo:cpf"
+
+        def linhas(r, ins):
+            esp = _orig(r, ins)
+            for i in range(EXTRA):
+                ins(exemplo_r2.R, [200 + i, "Sem Cpf %d" % i, None, "S%d" % i])
+            e = esp[exemplo_r2.R]
+            e["gravados"] += 1  # a primeira sem CPF cria; as outras adotam a pessoa e o profissional dá 1062
+            e["pendencias"]["restricao_destino_1062"] += EXTRA - 1
+            return esp
+        fotos, ant = {}, (os.environ.get("CONECTOR_SEM_LOTE"), os.environ.get("CONECTOR_GRAVADORES"))
+        os.environ["CONECTOR_GRAVADORES"] = "1"
+        exemplo_r2.linhas, exemplo_r2.MAPA_TESTE = linhas, m
+        try:
+            for modo, sem in (("lote", ""), ("linha", "1")):
+                os.environ["CONECTOR_SEM_LOTE"] = sem
+                fotos[modo] = {}
+                r = conferencia.conferir("exemplo_r2", depois_da_primeira=lambda cc, f=fotos[modo]:
+                                         EquivalenciaLoteAdotar._foto(self, cc, ctl, f))
+                self.assertEqual(r["erros"], [], modo)
+        finally:
+            exemplo_r2.linhas, exemplo_r2.MAPA_TESTE = _orig, mapa_orig
+            for nome, x in zip(("CONECTOR_SEM_LOTE", "CONECTOR_GRAVADORES"), ant):
+                if x is None:
+                    os.environ.pop(nome, None)
+                else:
+                    os.environ[nome] = x
+        sem_cpf = [x for x in fotos["linha"]["exr_pessoa"] if x[1] is None]
+        self.assertEqual(len(sem_cpf), 1)  # sem a opção: EXTRA
+        self.assertEqual(sorted(fotos["lote"]), sorted(fotos["linha"]))
+        for tb in fotos["lote"]:
+            self.assertEqual(fotos["lote"][tb], fotos["linha"][tb], tb)
+
+
 if __name__ == "__main__":
     unittest.main()

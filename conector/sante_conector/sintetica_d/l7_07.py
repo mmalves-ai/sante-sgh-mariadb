@@ -165,7 +165,7 @@ def linhas(r, ins):
               ("cp", "Comprimido menor", "A", 5), ("CP", "Comprimido", "A", 6), ("UN", None, "A", 7),
               ("X", "Unidade xis", "Z", None)]:
         ins("TBUNICON", [x[0], x[1], x[2], None, r.choice([None, 1]), x[3]])
-    for cod in range(101, 113):
+    for cod in range(101, 114):
         nome, gru, arm, comp, emin, emax, cobrar = "Insumo exemplo %d" % cod, 1 + cod % 2, "CX", "AMP", D(2), D(20), "S"
         if cod == 102:
             arm = "AMP"
@@ -181,6 +181,8 @@ def linhas(r, ins):
             cobrar = "X"                     # valor_fora_do_dominio
         if cod == 112:
             comp = "ZZ"                      # unidade de compra nunca vista: NULL com pai_inexistente
+        if cod == 113:
+            arm = "QQ"  # G1: unidade de estoque fora do cadastro, a de consumo (ML) válida: a concorrente presumida
         # fatores: CONVER 0 = 'sem conversão' (fica o padrão 1); estoque -> consumo presumido; rastreável por lote
         conver = D(0) if cod % 3 == 0 else (D(10) if cod == 105 else D(1))
         presc = "ZZ" if cod == 104 else "ML"   # unidade de prescrição nunca vista: NULL com pai_inexistente
@@ -242,7 +244,9 @@ def linhas(r, ins):
               (9, 101, D(1), "S"),                                 # kit nunca visto: pai_inexistente e 1048
               (1, 104, None, "S"),                                 # 1048 (quantidade)
               (2, 105, D(1), "X"),                                 # valor_fora_do_dominio, fica FALSE
-              (1, 199, D(1), "S")]:                                # insumo nunca visto: pai_inexistente x2 e 1048
+              (1, 199, D(1), "S"),                                 # insumo nunca visto: pai_inexistente x2 e 1048
+              (1, 113, D(1), "S")]:                                # G1: unidade de estoque fora do cadastro: a de
+        #                                                            consumo, valor_presumido e quantidade na de estoque
         ins("GEKITITE", list(x))
     # saldo do LOTE no kit: complementa o kit_rastreavel_lote gravado pela linha (lotes gravados: 1, 4, 10)
     for x in [(1, D(5)), (4, D("2.5")), (10, D(-1)),               # -1: valor_fora_do_dominio, fica o gravado
@@ -294,7 +298,8 @@ def linhas(r, ins):
               (4, 2, 1, 10, 101, D(1), "T"),                       # balanço do mesmo DOC em outro mês (A04)
               (5, 9, 1, 99, 101, D(1), "T"),                       # balanço nunca visto: pai_inexistente e 1048
               (6, 2, 1, 11, 103, D(-1), "T"),                      # contagem negativa: 4025
-              (7, 2, 2, 11, 107, D(1), "T")]:                      # insumo recusado: pai_pendente
+              (7, 2, 2, 11, 107, D(1), "T"),                       # insumo recusado: pai_pendente
+              (8, 2, 3, 11, 113, D(1), "T")]:                      # G1: unidade de estoque fora do cadastro
         _l(ins, "GELANBAL", ID=x[0], ANO=2026, MES=x[1], SEQ=x[2], DOC=x[3], ITEM=x[4], QTDE=x[5], VLR_UNI=D(2),
            CONSOL=x[6], DIFER=D(0), ID_NOMCOM=1)
     # centro de custo pela chave do pai, o COD (A08, recusas-fase2: na origem ID_TBCENCUS casa com o COD)
@@ -363,9 +368,12 @@ def linhas(r, ins):
         "GECADBAL": {"gravados": 4, "pendencias": {"valor_presumido": 6,
                                                    "restricao_destino_1048": 2, "pai_inexistente": 1,
                                                    "valor_fora_do_dominio": 1}},
-        "GELANBAL": {"gravados": 3, "pendencias": {"restricao_destino_1062": 1, "pai_pendente": 1,
-                                                   "pai_inexistente": 4, "restricao_destino_1048": 1,
-                                                   "restricao_destino_4025": 1}},
+        # G1: a linha 8 (unidade de estoque QQ fora do cadastro) grava com a de consumo: pai_inexistente da de estoque,
+        # valor_presumido e quantidade_na_unidade_de_estoque (a origem não traz o fator estoque -> consumo)
+        "GELANBAL": {"gravados": 4, "pendencias": {"restricao_destino_1062": 1, "pai_pendente": 1,
+                                                   "pai_inexistente": 5, "restricao_destino_1048": 1,
+                                                   "restricao_destino_4025": 1, "valor_presumido": 1,
+                                                   "quantidade_na_unidade_de_estoque": 1}},
         "GECADPED": {"gravados": 3, "pendencias": {"restricao_destino_1048": 1, "pai_inexistente": 1,
                                                    "data_sentinela": 1, "restricao_destino_4025": 2,
                                                    "valor_fora_do_dominio": 1}},
@@ -384,16 +392,19 @@ def linhas(r, ins):
                                                    "valor_presumido": 12}},
         # carga única: a unidade pela de consumo (concorrente presumida, recusas f3 E2) é mais uma referência pelo
         # insumo: o insumo nunca visto (199) deixa também o pai_inexistente da condição dela (3 -> 4)
-        "GEKITITE": {"gravados": 4, "pendencias": {"pai_pendente": 1, "restricao_destino_4025": 1,
-                                                   "pai_inexistente": 4, "restricao_destino_1048": 3,
-                                                   "valor_fora_do_dominio": 1}},
+        # G1: o insumo 113 (unidade de estoque fora do cadastro) grava com a de consumo, como no GELANBAL
+        "GEKITITE": {"gravados": 5, "pendencias": {"pai_pendente": 1, "restricao_destino_4025": 1,
+                                                   "pai_inexistente": 5, "restricao_destino_1048": 3,
+                                                   "valor_fora_do_dominio": 1, "valor_presumido": 1,
+                                                   "quantidade_na_unidade_de_estoque": 1}},
         "GESALDOKITRAS": {"gravados": 3, "pendencias": {"valor_fora_do_dominio": 1, "pai_inexistente": 2,
                                                         "pai_pendente": 1}},
         "TBTP_ENV_LISTA_AVAL_FARM": {"gravados": 2, "pendencias": {"valor_presumido": 3, "restricao_destino_1048": 1}},
         "TBUNICON": {"gravados": 5, "pendencias": {"codigo_colisao_caixa": 2, "restricao_destino_1048": 1,
                                                    "valor_fora_do_dominio": 1}},
-        "GEITENS": {"gravados": 8, "pendencias": {"valor_presumido": 22, "restricao_destino_1048": 2,
-                                                  "pai_pendente": 1, "pai_inexistente": 3,
+        # G1: o insumo 113 (UNI_ARM fora do cadastro): pai_inexistente e a unidade de estoque pela de consumo (+3)
+        "GEITENS": {"gravados": 9, "pendencias": {"valor_presumido": 25, "restricao_destino_1048": 2,
+                                                  "pai_pendente": 1, "pai_inexistente": 4,
                                                   "restricao_destino_4025": 1, "valor_fora_do_dominio": 4}},
         "GENOMCOM": {"gravados": 3, "pendencias": {"pai_pendente": 1, "restricao_destino_1048": 1,
                                                    "restricao_destino_1406": 1, "pai_inexistente": 1}},

@@ -408,7 +408,7 @@ def posicao_item(nome):
 
 def eh_item(nome):
     return bool(_ITEM.fullmatch(nome or "") or _ROTULO.fullmatch(nome or ""))
-OPCOES_DESTINO = ("opcional", "adotar:", "adotar_maior:", "adotar_ativo:", "identidade", "desdobrar:", "complementa", "antes", "agrupar:", "com_falso", "destino_se:",
+OPCOES_DESTINO = ("opcional", "adotar:", "adotar_nulo:", "adotar_maior:", "adotar_ativo:", "identidade", "desdobrar:", "complementa", "antes", "agrupar:", "com_falso", "destino_se:",
                   "por_pai", "sem_vazios_iguais", "destino_se_sem_ref:", "exige:", "complementa_ou_cria", "senao_destino:")
 # recusas-fase3 (R3a): `senao_destino:<destino>` na declaração da coluna obrigatória de um destino: quando a linha não
 # tem como gravar esse destino (a coluna ficou NULL só por `pai_inexistente` de todas as referências declaradas dela,
@@ -470,6 +470,10 @@ OPCOES_COLUNA = ("exige_dominio", "senao", "marca", "autor", "presumida", "zero_
 # recusas-fase3: `pai_inexistente_lixo` na referência: pai que nunca existiu na origem fecha a linha como lixo
 # (descartada_lixo, baixa) em vez de recusá-la; o pai pendente ou ambíguo segue como antes
 _PENDENCIA_SE_NULO = re.compile(r"pendencia_se_nulo:[a-z][a-z0-9_]{0,59}")
+# G1 (revisor): `presumida_pendencia:<regra>` junto de `presumida`: quando a concorrente presumida grava, a linha deixa
+# também a pendência média <regra> (ex.: a unidade de consumo presumida com a quantidade ainda na unidade de estoque,
+# sem fator estoque -> consumo na origem: quantidade_na_unidade_de_estoque)
+_PRESUMIDA_PENDENCIA = re.compile(r"presumida_pendencia:[a-z][a-z0-9_]{0,59}")
 # rodada 5 (ADR 0006, item 3): ligação ao ESPELHO PADRÃO DA BASE pelo código (e pela edição): `espelho:<catalogo>`
 # ou `espelho:<catalogo>@<COLUNA>` / `espelho:<catalogo>@=<edição>` na via. Catálogo -> tabela que a ligação acha.
 ESPELHO_CATALOGOS = {"brasindice": "item_referencia_matmed", "simpro": "item_referencia_matmed",
@@ -545,7 +549,7 @@ def opcoes_destino(colunas):
             continue
         o = saida.setdefault(dt, {"opcional": False, "adotar": [], "desdobrar": [], "complementa": False,
                                   "antes": False, "agrupar": [], "com_falso": False, "se": None,
-                                  "por_pai": False, "adotar_maior": [], "adotar_ativo": [], "identidade": False,
+                                  "por_pai": False, "adotar_maior": [], "adotar_ativo": [], "adotar_nulo": [], "identidade": False,
                                   "sem_vazios_iguais": False, "se_sem_ref": None, "exige": [], "cria": False,
                                   "aplicar_em": None, "somar": [], "somar_chave": []})
         via_c = (c.get("via") or "").split(";")
@@ -597,6 +601,8 @@ def opcoes_destino(colunas):
                 o["adotar"] = [y for y in x[7:].split(",") if y]
             elif x == "identidade":  # a chave de adoção identifica uma PESSOA: valor presumido nunca adota
                 o["identidade"] = True
+            elif x.startswith("adotar_nulo:"):  # G1: coluna da adoção que casa também NULA com NULA (`<=>`)
+                o["adotar_nulo"] = [y for y in x[12:].split(",") if y]
             elif x.startswith("adotar_ativo:"):  # adota antes o ATIVO de menor id com estas colunas (o do produto)
                 o["adotar_ativo"] = [y for y in x[13:].split(",") if y]
             elif x.startswith("adotar_maior:"):  # rodada 6: na adoção, a coluna guarda o MAIOR (contador)
@@ -667,6 +673,9 @@ def erros_especiais_e_opcoes(colunas_decl, tabelas, ddl):
         for x in via:
             if x.startswith("pendencia_se_nulo") and not _PENDENCIA_SE_NULO.fullmatch(x):
                 erros.append("pendencia_se_nulo mal formada: %s.%s" % (c["tabela"], n))
+            if x.startswith("presumida_pendencia") and (not _PRESUMIDA_PENDENCIA.fullmatch(x)
+                                                        or "presumida" not in via):
+                erros.append("presumida_pendencia mal formada ou sem presumida: %s.%s" % (c["tabela"], n))
         if any(x.startswith(("redundante_se:", "redundante_gemea:")) for x in via) \
                 and "pai_inexistente_redundante" not in via:
             erros.append("redundante_se/redundante_gemea sem pai_inexistente_redundante: %s.%s" % (c["tabela"], n))
@@ -773,6 +782,8 @@ def erros_especiais_e_opcoes(colunas_decl, tabelas, ddl):
                 erros.append("identidade sem adotar: %s -> %s" % (t, dt))
             if o["adotar_ativo"] and not o["adotar"]:
                 erros.append("adotar_ativo sem adotar: %s -> %s" % (t, dt))
+            if any(a not in o["adotar"] for a in o["adotar_nulo"]):
+                erros.append("adotar_nulo fora das colunas de adotar: %s -> %s" % (t, dt))
             if o["adotar_ativo"] and dt in ddl and "ativo" not in ddl[dt]["colunas"]:
                 erros.append("adotar_ativo em destino sem coluna ativo: %s -> %s" % (t, dt))
             for a in o["adotar"] + o["adotar_maior"] + o["adotar_ativo"]:
