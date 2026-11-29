@@ -8,6 +8,7 @@ import {
   ErroPendenciaMemoria,
   lerPendenciaParaTratar,
   listarPendenciasCadastro,
+  type PortaPendenciasCadastro,
   PortaPendenciasCadastroMemoria,
   trechoPendencias,
 } from './porta.js';
@@ -78,7 +79,10 @@ describe('pendências de cadastro da migração', () => {
   });
 
   it('memória: "não se aplica" tira da lista; recusa a inexistente, a já tratada e o motivo vazio', async () => {
-    const p = new PortaPendenciasCadastroMemoria([linha(1, 'Carla'), linha(2, 'Ana')]);
+    const p: PortaPendenciasCadastro = new PortaPendenciasCadastroMemoria([
+      linha(1, 'Carla'),
+      linha(2, 'Ana'),
+    ]);
     const ctx = { usuario: 1, estabelecimento: 1, correlacao: 't' };
     await expect(p.naoSeAplica(101, ' ', ctx)).rejects.toMatchObject({ codigo: 'motivo-obrigatorio' });
     await p.naoSeAplica(101, 'Paciente sem CNS', ctx);

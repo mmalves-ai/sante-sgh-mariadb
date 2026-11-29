@@ -9,6 +9,7 @@ import {
 } from '@sgh/contratos';
 import { expect, type Page, type Route, test } from '@playwright/test';
 import { semViolacaoAxe } from './ajuda.js';
+import { escolher } from './combos.js';
 
 const SENHA = 'Sintetico#2026';
 
@@ -35,7 +36,11 @@ const item = (id: number, nome: string, regra: 'cns_invalido' | 'cpf_invalido' =
 });
 
 async function simular(page: Page, marcados: { id: number; motivo: string }[]): Promise<void> {
-  const abertas = [item(1, 'ANA SINTETICA'), item(2, 'BRUNO SINTETICO'), item(3, 'CARLA SINTETICA', 'cpf_invalido')];
+  const abertas = [
+    item(1, 'ANA SINTETICA'),
+    item(2, 'BRUNO SINTETICO'),
+    item(3, 'CARLA SINTETICA', 'cpf_invalido'),
+  ];
   await page.route('**/api/cadastros/pendencias-migracao?*', (rota) => {
     const q = new URL(rota.request().url()).searchParams;
     const regra = (q.get('regra') ?? 'cns_invalido') as 'cns_invalido' | 'cpf_invalido';
@@ -79,10 +84,10 @@ test.describe('Cadastros > Pacientes > Pendências da migração', () => {
       '/cadastros/pacientes/7401',
     );
 
-    await page.getByTestId('pendencias-regra').selectOption('cpf_invalido');
+    await escolher(page.getByTestId('pendencias-regra'), { rotulo: /CPF/ });
     await expect(lista).toContainText('CARLA SINTETICA');
     await expect(lista).not.toContainText('ANA SINTETICA');
-    await page.getByTestId('pendencias-regra').selectOption('cns_invalido');
+    await escolher(page.getByTestId('pendencias-regra'), { rotulo: /CNS/ });
     await expect(lista).toContainText('ANA SINTETICA');
 
     await page.getByTestId('pendencia-nao-se-aplica').first().click();

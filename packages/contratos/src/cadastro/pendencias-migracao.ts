@@ -46,9 +46,7 @@ export const SITUACOES_PENDENCIA_CADASTRO = ['aberta', 'resolvida', 'nao_se_apli
 export type SituacaoPendenciaCadastro = (typeof SITUACOES_PENDENCIA_CADASTRO)[number];
 
 /** POST /api/cadastros/pendencias-migracao/:id/nao-se-aplica: o motivo é obrigatório (ex.: paciente sem CNS). */
-export const esquemaNaoSeAplicaPendencia = z
-  .object({ motivo: z.string().trim().min(3).max(500) })
-  .strict();
+export const esquemaNaoSeAplicaPendencia = z.object({ motivo: z.string().trim().min(3).max(500) }).strict();
 export type NaoSeAplicaPendencia = z.infer<typeof esquemaNaoSeAplicaPendencia>;
 
 export const esquemaRespostaNaoSeAplicaPendencia = z.object({

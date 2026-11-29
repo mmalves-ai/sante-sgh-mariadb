@@ -8,6 +8,7 @@ import {
   REGRAS_PENDENCIA_CADASTRO,
   type RegraPendenciaCadastro,
 } from '@sgh/contratos';
+import { SanteSelecao } from '@sgh/ui';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import MensagemErro from '../../../casca/MensagemErro.vue';
@@ -17,6 +18,21 @@ import { lerPendenciasMigracao, marcarNaoSeAplica } from '../api-pendencias-migr
 const { t } = useI18n();
 const TAMANHO = 50;
 const regra = ref<RegraPendenciaCadastro>('cns_invalido');
+const regraTexto = computed({
+  get: () => regra.value,
+  set: (v: string) => {
+    if ((REGRAS_PENDENCIA_CADASTRO as readonly string[]).includes(v))
+      regra.value = v as RegraPendenciaCadastro;
+  },
+});
+const opcoesRegra = computed(() =>
+  REGRAS_PENDENCIA_CADASTRO.map((r) => ({
+    valor: r,
+    rotulo: dados.value
+      ? `${t(`pendenciasMigracao.regras.${r}`)} (${dados.value.porRegra[r] ?? 0})`
+      : t(`pendenciasMigracao.regras.${r}`),
+  })),
+);
 const pagina = ref(1);
 const dados = ref<PaginaPendenciasCadastro | null>(null);
 const erro = ref<unknown>(null);
@@ -73,15 +89,12 @@ watch([regra, pagina], carregar, { immediate: true });
     <h1>{{ t('pendenciasMigracao.titulo') }}</h1>
     <p>{{ t('pendenciasMigracao.explicacao') }}</p>
     <MensagemErro v-if="erro" :erro="erro" />
-    <label>
-      {{ t('pendenciasMigracao.regra') }}
-      <select v-model="regra" data-testid="pendencias-regra">
-        <option v-for="r in REGRAS_PENDENCIA_CADASTRO" :key="r" :value="r">
-          {{ t(`pendenciasMigracao.regras.${r}`) }}
-          <template v-if="dados">({{ dados.porRegra[r] ?? 0 }})</template>
-        </option>
-      </select>
-    </label>
+    <SanteSelecao
+      v-model="regraTexto"
+      :rotulo="t('pendenciasMigracao.regra')"
+      :opcoes="opcoesRegra"
+      data-testid="pendencias-regra"
+    />
     <template v-if="dados">
       <p data-testid="pendencias-total">{{ t('pendenciasMigracao.total', { n: dados.total }) }}</p>
       <p v-if="dados.itens.length === 0" data-testid="pendencias-vazia">

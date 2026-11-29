@@ -7,7 +7,10 @@ export const MOTIVO_NAO_SE_APLICA_MIN = 3;
 export const MOTIVO_NAO_SE_APLICA_MAX = 500;
 
 /** Erros para marcar a pendência como "não se aplica" (lista vazia: pode). */
-export function errosNaoSeAplica(situacao: string, motivo: string | null | undefined): ErroPendenciaMigracao[] {
+export function errosNaoSeAplica(
+  situacao: string,
+  motivo: string | null | undefined,
+): ErroPendenciaMigracao[] {
   const erros: ErroPendenciaMigracao[] = [];
   if (situacao !== 'aberta') erros.push('pendencia-nao-aberta');
   const m = (motivo ?? '').trim();

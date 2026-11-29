@@ -21,7 +21,15 @@ describe('api das pendências da migração', () => {
         total: 11,
         porRegra: { cns_invalido: 0, cpf_invalido: 11 },
         itens: [
-          { id: 9, regra: 'cpf_invalido', gravidade: 'media', pacienteId: 3, prontuario: null, nome: 'A', apontadaEm: null },
+          {
+            id: 9,
+            regra: 'cpf_invalido',
+            gravidade: 'media',
+            pacienteId: 3,
+            prontuario: null,
+            nome: 'A',
+            apontadaEm: null,
+          },
         ],
       });
     });
@@ -49,7 +57,10 @@ describe('api das pendências da migração', () => {
   it('recusa da API vira erro', async () => {
     await expect(
       marcarNaoSeAplica(9, 'x', async () =>
-        json({ type: 'about:blank', title: 'Recusado', status: 409, detail: 'A pendência já foi tratada.' }, 409),
+        json(
+          { type: 'about:blank', title: 'Recusado', status: 409, detail: 'A pendência já foi tratada.' },
+          409,
+        ),
       ),
     ).rejects.toBeTruthy();
   });

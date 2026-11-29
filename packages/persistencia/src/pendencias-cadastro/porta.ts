@@ -95,8 +95,12 @@ export async function lerPendenciaParaTratar(
   e: Pick<Leitor, 'uma'>,
   id: number,
 ): Promise<{ situacao: SituacaoPendenciaCadastro; versao: number } | null> {
-  const x = await e.uma(`SELECT situacao, versao FROM ${TABELA_PENDENCIA_CADASTRO} WHERE id = ? FOR UPDATE`, [id]);
-  return x ? { situacao: String(x['situacao']) as SituacaoPendenciaCadastro, versao: Number(x['versao']) } : null;
+  const x = await e.uma(`SELECT situacao, versao FROM ${TABELA_PENDENCIA_CADASTRO} WHERE id = ? FOR UPDATE`, [
+    id,
+  ]);
+  return x
+    ? { situacao: String(x['situacao']) as SituacaoPendenciaCadastro, versao: Number(x['versao']) }
+    : null;
 }
 
 /** Linha da porta em memória: o paciente com a pendência e se o cadastro ainda tem o problema. */
@@ -118,17 +122,15 @@ export class PortaPendenciasCadastroMemoria implements PortaPendenciasCadastro {
       .filter((x) => x.regra === c.regra)
       .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR') || a.pacienteId - b.pacienteId);
     const inicio = (c.pagina - 1) * c.tamanho;
-    const itens = daRegra
-      .slice(inicio, inicio + c.tamanho)
-      .map((x): PendenciaCadastro => ({
-        id: x.id,
-        regra: x.regra,
-        gravidade: x.gravidade,
-        pacienteId: x.pacienteId,
-        prontuario: x.prontuario,
-        nome: x.nome,
-        apontadaEm: x.apontadaEm,
-      }));
+    const itens = daRegra.slice(inicio, inicio + c.tamanho).map((x): PendenciaCadastro => ({
+      id: x.id,
+      regra: x.regra,
+      gravidade: x.gravidade,
+      pacienteId: x.pacienteId,
+      prontuario: x.prontuario,
+      nome: x.nome,
+      apontadaEm: x.apontadaEm,
+    }));
     return { regra: c.regra, pagina: c.pagina, tamanho: c.tamanho, total: daRegra.length, porRegra, itens };
   }
 

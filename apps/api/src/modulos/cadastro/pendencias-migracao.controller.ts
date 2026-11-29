@@ -54,7 +54,8 @@ export const opNaoSeAplica = definirOperacao({
   acao: 'alteracao',
   async gravar(tx, e, ctx) {
     const p = await lerPendenciaParaTratar(tx, e.id);
-    if (!p) throw new ErroOperacao(404, 'pendencia-inexistente', 'Não encontrado', 'Pendência não encontrada.');
+    if (!p)
+      throw new ErroOperacao(404, 'pendencia-inexistente', 'Não encontrado', 'Pendência não encontrada.');
     const erros = errosNaoSeAplica(p.situacao, e.motivo);
     if (erros.length)
       throw recusa(erros[0]!, erros.map((x) => MENSAGENS[x] ?? x).join(' '), { campos: ['motivo'] });
@@ -103,7 +104,12 @@ export class PendenciasMigracaoPropria implements PortaPendenciasCadastro {
 }
 
 const indisponivel = () =>
-  new ErroProblema('indisponivel', 503, 'Indisponível', 'As pendências da migração só existem sobre o banco do cliente.');
+  new ErroProblema(
+    'indisponivel',
+    503,
+    'Indisponível',
+    'As pendências da migração só existem sobre o banco do cliente.',
+  );
 
 @Controller('cadastros')
 export class PendenciasMigracaoController {

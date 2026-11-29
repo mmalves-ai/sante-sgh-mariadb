@@ -49,7 +49,9 @@ describe('PendenciasMigracaoController', () => {
     const c = new PendenciasMigracaoController(new PortaPendenciasCadastroMemoria([linha(1, 'Ana')]));
     await expect(c.naoSeAplica('1', { motivo: '  ' }, req())).rejects.toMatchObject({ status: 400 });
     await expect(c.naoSeAplica('1', {}, req())).rejects.toMatchObject({ status: 400 });
-    await expect(c.naoSeAplica('1', { motivo: 'ok ok', extra: 1 }, req())).rejects.toMatchObject({ status: 400 });
+    await expect(c.naoSeAplica('1', { motivo: 'ok ok', extra: 1 }, req())).rejects.toMatchObject({
+      status: 400,
+    });
   });
 
   it('passa o usuário e o estabelecimento da sessão à porta', async () => {
@@ -85,13 +87,15 @@ describe('operação "não se aplica"', () => {
       4,
       { situacao: 'nao_se_aplica', motivo: 'Sem CNS', resolvido_por: 5 },
     ]);
-    expect(JSON.stringify(opNaoSeAplica.trilha?.({ id: 7, motivo: 'Sem CNS' }, { id: 7 }, ctx))).not.toContain(
-      'Sem CNS',
-    );
+    expect(
+      JSON.stringify(opNaoSeAplica.trilha?.({ id: 7, motivo: 'Sem CNS' }, { id: 7 }, ctx)),
+    ).not.toContain('Sem CNS');
   });
 
   it('recusa a já tratada (409) e a inexistente (404)', async () => {
-    await expect(opNaoSeAplica.gravar(tx('resolvida').t, { id: 7, motivo: 'Sem CNS' }, ctx)).rejects.toMatchObject({
+    await expect(
+      opNaoSeAplica.gravar(tx('resolvida').t, { id: 7, motivo: 'Sem CNS' }, ctx),
+    ).rejects.toMatchObject({
       problema: { status: 409 },
     });
     await expect(opNaoSeAplica.gravar(tx(null).t, { id: 7, motivo: 'Sem CNS' }, ctx)).rejects.toMatchObject({
