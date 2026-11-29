@@ -10,7 +10,11 @@ from sante_conector import carga, carga_mapa, mapa
 
 DECL = os.path.join(os.path.dirname(__file__), "..", "mapa")
 LIXO_EXAME = "lixo_se:EXAME>SITABPRO(ATO,EXAME)>CODAMB=,0"
-LIXO_TUSS = "lixo_se:~CODAMB@cod:termo_terminologia.codigo_termo"
+# U1: a TUSS de procedimentos do espelho é o rol (termo_terminologia não a guarda: 0 termos de 8 dígitos, 29/11)
+LIXO_TUSS = "lixo_se:~CODAMB@cod:rol_procedimento_ans.codigo_tuss"
+# U1: as tabelas de código da origem que a decisão 76 cita e o conector lê, cada uma conferida na carga
+LIXO_ORIGEM = {"TBTABTHM.COD": "COD", "TBTABTHM.PROC_REF_TUSS": "COD", "TBTABDTH.COD": "OPE",
+               "TBTABDTH.OPE": "OPE", "TBMATMED.COD": "COD"}
 
 
 class SirefconLixoProvado(unittest.TestCase):
@@ -34,10 +38,28 @@ class SirefconLixoProvado(unittest.TestCase):
         self.assertEqual((ex["coluna"], ex["valores"], ex["passos"][0]["tabela"]), ("EXAME", ["", "0"], "SITABPRO"))
         tu = mapa.condicao(LIXO_TUSS[8:])
         self.assertEqual((tu["coluna"], tu["cod"], tu.get("negar")),
-                         ("CODAMB", ("termo_terminologia", "codigo_termo"), True))
+                         ("CODAMB", ("rol_procedimento_ans", "codigo_tuss"), True))
+        self.assertNotIn("termo_terminologia", com[0]["via"])
+        lixo = [x for x in via if x.startswith("lixo_se:")]
+        self.assertEqual(len(lixo), 2 + len(LIXO_ORIGEM))
+        for alt, col in LIXO_ORIGEM.items():
+            spec = "lixo_se:~CODAMB>%s>%s" % (alt, col)
+            self.assertIn(spec, via)
+            cd = mapa.condicao(spec[8:])
+            tab, k = alt.split(".")
+            self.assertTrue(cd.get("negar"))
+            self.assertEqual((cd["coluna"], cd["passos"][0]["tabela"], cd["passos"][-1]["coluna"]), ("CODAMB", tab, col))
 
-    def test_fecho_so_com_as_duas_provas(self):
+    def test_fecho_so_com_todas_as_provas(self):
+        origem = [mapa.condicao("~CODAMB>%s>%s" % (a, c)) for a, c in LIXO_ORIGEM.items()]
         c = {"pai_inexistente_lixo": True, "lixo_se": [mapa.condicao(LIXO_EXAME[8:]), mapa.condicao(LIXO_TUSS[8:])]}
+        cm = carga_mapa.CargaMapa.__new__(carga_mapa.CargaMapa)
+        # U1: código achado (ou ambíguo) em qualquer tabela de código da origem: não fecha
+        for i in range(len(origem) + 1):
+            cm._cond = lambda linha, cd, i=i: not (cd in origem and origem.index(cd) == i)
+            esperado = carga.DESCARTADA_LIXO if i == len(origem) else None
+            self.assertEqual(cm._fecho_l("SIREFCON", "1|URI|1|A", {}, dict(c, lixo_se=c["lixo_se"] + origem)),
+                             esperado, i)
         cm = carga_mapa.CargaMapa.__new__(carga_mapa.CargaMapa)
         for exame0, fora_tuss, esperado in [(True, True, carga.DESCARTADA_LIXO), (False, True, None),
                                             (True, False, None), (False, False, None)]:

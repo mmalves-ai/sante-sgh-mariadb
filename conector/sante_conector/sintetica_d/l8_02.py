@@ -126,9 +126,11 @@ COLUNAS = {t: cols for t, (_, cols) in FORMAS.items()}
 
 # intermediárias das referências encadeadas (de outras fatias): todas as colunas do dicionário
 _TIPOS_FB = {"DOUBLE": "DOUBLE PRECISION", "BLOB": "BLOB SUB_TYPE 0"}
-INTERMEDIARIAS = {"TBCBOPRO": "ID", "SITABPRO": "ATO,CODALF", "RICADPAC": "ID", "TBPROCTO": "ID"}
+INTERMEDIARIAS = {"TBCBOPRO": "ID", "SITABPRO": "ATO,CODALF", "RICADPAC": "ID", "TBPROCTO": "ID",
+                  # recusas-e2 U1 (decisão 76): tabelas de código da origem só LIDAS pela prova do lixo da SIREFCON
+                  "TBTABTHM": "TAB,COD", "TBTABDTH": "ID", "TBMATMED": "ID"}
 # só LIDAS pela chave alternativa (pais já carregados em PAIS_EXTERNOS): fora do plano da conferência
-SO_LIDAS = ("TBPROCTO",)
+SO_LIDAS = ("TBPROCTO", "TBTABTHM", "TBTABDTH", "TBMATMED")
 DO_DICIONARIO = dict(INTERMEDIARIAS, **NOVAS_R3)
 _MAPA = os.path.join(os.path.dirname(__file__), "..", "..", "mapa")
 
@@ -338,15 +340,25 @@ def linhas(r, ins):
     # procedimento)
     for i, ato, cod, nome, amb in [(1, 1, "HEM", "Hemograma exemplo", 10101), (2, 1, "GLI", "Glicose exemplo", 10102),
                                    (3, 2, "HEM", "Hemograma setor dois exemplo", 99999),
-                                   (4, 1, "URI", "Urina exemplo", 0)]:  # recusas-e2 T1: exame sem procedimento (0)
+                                   (4, 1, "URI", "Urina exemplo", 0),
+                                   (5, 1, "UR2", "Urina dois exemplo", 0)]:  # recusas-e2 T1/U1: exame sem procedimento (0)
         _ins(ins, "SITABPRO", ID=i, ATO=ato, CODALF=cod, NOME=nome, CODAMB=amb)
     # r4: código de cobrança do exame por fonte pagadora: 1 completo; 2 procedimento em duas tabelas (menor chave,
     # escolha_pelo_menor); 3 exame sem procedimento (1048); 4 tipo de conta fora do domínio (RECUSADA, exige_dominio); 5 exame inexistente (1048)
     # recusas-e2 T1 (decisão 76): 6 exame de procedimento 0 e código de cobrança sem procedimento nem termo TUSS
     # (descartada_lixo); a 3 (exame com procedimento 99999) e a 5 (exame inexistente) seguem recusadas (4025)
+    # recusas-e2 U1: 7 a 11 como a 6, mas o código existe numa tabela de código da origem (TBTABTHM.COD,
+    # TBTABTHM.PROC_REF_TUSS, TBTABDTH.COD, TBTABDTH.OPE, TBMATMED.COD): não é lixo, segue recusada (4025)
     for ato, ex, conv, tc, amb in [(1, "HEM", 1, "A", 501), (1, "GLI", 1, "I", 502), (2, "HEM", 1, "T", 503),
-                                   (1, "HEM", 1, "X", 504), (9, "ZZZ", 1, "A", 505), (1, "URI", 1, "A", 506)]:
+                                   (1, "HEM", 1, "X", 504), (9, "ZZZ", 1, "A", 505), (1, "URI", 1, "A", 506),
+                                   (1, "URI", 1, "I", 507), (1, "URI", 1, "T", 508), (1, "UR2", 1, "A", 509),
+                                   (1, "UR2", 1, "I", 510), (1, "UR2", 1, "T", 511)]:
         _ins(ins, "SIREFCON", ATO=ato, EXAME=ex, CONV=conv, TIPO_CTA=tc, CODAMB=amb)
+    _ins(ins, "TBTABTHM", TAB=10, COD=507, PROC_REF_TUSS=None)
+    _ins(ins, "TBTABTHM", TAB=10, COD=1, PROC_REF_TUSS=508)
+    _ins(ins, "TBTABDTH", ID=1, COD="509", OPE=1)
+    _ins(ins, "TBTABDTH", ID=2, COD=None, OPE=510)
+    _ins(ins, "TBMATMED", ID=1, COD=511)
     # cooperativas: 1 completa (pessoa jurídica nova); 2 CNPJ já cadastrado (adotada), conta e ISS fora do domínio;
     # 3 sem CNPJ (CHECK da pessoa jurídica: recusa); 4 município e banco fora do catálogo (gravada, NULL); 5 mesmo
     # CNPJ da 1 (adota a mesma pessoa: a cooperativa repetida recusa por 1062); 6 sem nome (1048)
@@ -423,9 +435,12 @@ def esperado():
     # r4: sem item (exame inexistente ou sem procedimento) o CHECK do alvo (item ou grupo) recusa (4025)
     # r4 (revisão): tipo de conta fora do domínio recusa a linha (exige_dominio): nunca vira 'todos'
     # recusas-e2 T1 (decisão 76): a 6 (exame de procedimento 0, código sem procedimento nem termo) é lixo provado
-    e["SIREFCON"] = {"gravados": 2, "pendencias": {"escolha_pelo_menor": 1, "pai_inexistente": 2, "descartada_lixo": 1,
-                                                   "restricao_destino_4025": 2, "valor_fora_do_dominio": 1,
-                                                   "vigencia_sem_fonte": 4}}
+    # recusas-e2 U1: a 7 a 11 (código numa tabela de código da origem: não é lixo) seguem recusadas, medido no
+    # conferir-fatia: +5 recusas 4025, +5 vigência sem fonte e +14 pai inexistente (as vias do exame e do código de
+    # cobrança sem item deixam a pendência; na 6, lixo, a linha fecha só com descartada_lixo)
+    e["SIREFCON"] = {"gravados": 2, "pendencias": {"escolha_pelo_menor": 1, "pai_inexistente": 16, "descartada_lixo": 1,
+                                                   "restricao_destino_4025": 7, "valor_fora_do_dominio": 1,
+                                                   "vigencia_sem_fonte": 9}}
     # R5 (ADR 0006): cada lista grava 2 opções; a 3 só espaços recusa (1048). O módulo faturamento e a definição
     # do parâmetro: a 1ª lista na ordem do mapa cria os dois na 1ª linha e a 2ª linha os adota (2); as outras adotam
     # o módulo já na 1ª linha (3)
