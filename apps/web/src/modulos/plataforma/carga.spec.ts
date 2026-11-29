@@ -285,6 +285,7 @@ describe('api da tela de carga', () => {
       gravadas: 0,
       puladasIguais: 10,
       recusadas: 0,
+      descartadasProvadas: 0,
       pendenciasAviso: 0,
       base: {
         linhasOrigem: 1000,
