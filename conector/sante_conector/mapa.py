@@ -856,7 +856,7 @@ def erros_especiais_e_opcoes(colunas_decl, tabelas, ddl):
     return sorted(set(erros))
 
 
-def erros_referencia_e_valores(colunas_decl, valores, origem):
+def erros_referencia_e_valores(colunas_decl, valores, origem, cols_origem=None):
     """Referência declarada (`ref:<spec>` na via, `passos_ref`) bem formada e só com tabelas da origem; coluna com
     depara `valores` tem pares em declarado/valores.tsv e todo par tem coluna declarada; valor de origem sem
     repetição. Só nomes."""
@@ -872,6 +872,10 @@ def erros_referencia_e_valores(colunas_decl, valores, origem):
             erros.append("referência declarada mal formada: %s.%s" % (c["tabela"], c["coluna"]))
         elif any(x not in origem for x in tabelas_dos_passos(passos)):
             erros.append("referência declarada a tabela inexistente na origem: %s.%s" % (c["tabela"], c["coluna"]))
+        elif cols_origem:
+            for falta in colunas_inexistentes_dos_passos(c["tabela"], passos, cols_origem):
+                erros.append("referência declarada a coluna inexistente na origem: %s.%s (%s)" % (
+                    c["tabela"], c["coluna"], falta))
     for k in sorted(dv - com_par):
         erros.append("de-para de valores sem par em declarado/valores.tsv: %s.%s -> %s" % k)
     vistos = set()
@@ -883,6 +887,37 @@ def erros_referencia_e_valores(colunas_decl, valores, origem):
             erros.append("declarado/valores.tsv com valor de origem repetido: %s.%s -> %s" % k)
         vistos.add((k, v["valor_origem"]))
     return erros
+
+
+def colunas_inexistentes_dos_passos(tabela, passos, cols_origem):
+    """Colunas citadas na corrente que não existem na origem (`cols_origem`: tabela -> conjunto de colunas do
+    dicionário). Ensaio da carga única (29/11/2026): `ref:FCCTAEXT.COD>CONV>TBCONVEN` citava a coluna CONV, que não
+    existe (a do convênio é CON); a leitura do pai falhou no meio da carga e derrubou a execução inteira. Só confere
+    tabela presente no dicionário; literal (`=x`) e o passo composto depois do primeiro (colunas da linha anterior)
+    ficam de fora."""
+    out, anterior = [], None
+    for i, p in enumerate(passos):
+        if "coluna" in p:
+            cs = cols_origem.get(anterior)
+            if cs is not None and p["coluna"] not in cs:
+                out.append("%s.%s" % (anterior, p["coluna"]))
+            continue
+        t, modo = p.get("tabela"), p.get("modo")
+        cs = cols_origem.get(t)
+        if modo == "alt" and cs is not None and p.get("arg") and p["arg"] not in cs:
+            out.append("%s.%s" % (t, p["arg"]))
+        elif modo == "alt_composta":
+            if cs is not None:
+                out += ["%s.%s" % (t, k) for k in p.get("arg") or () if k not in cs]
+            da_linha = cols_origem.get(tabela)
+            if da_linha is not None:
+                out += ["%s.%s" % (tabela, k) for k in p.get("cols") or () if not str(k).startswith("=") and k not in da_linha]
+        elif modo == "composta" and i == 0:
+            da_linha = cols_origem.get(tabela)
+            if da_linha is not None:
+                out += ["%s.%s" % (tabela, k) for k in p.get("arg") or () if not str(k).startswith("=") and k not in da_linha]
+        anterior = t
+    return out
 
 
 def referencia_declarada(c):
@@ -1336,7 +1371,10 @@ def verificar_dados(analise, volume, ddl, tabelas, deps, ciclos_decl, descartes,
                 elif regra in sentinela.REGRAS_TIME and tipo and tipo != "TIME":
                     erros.append("regra %s com destino %s (esperado TIME): %s.%s -> %s" % (regra, tipo, t, c["coluna"],
                                                                                          dest))
-    erros += erros_referencia_e_valores(colunas_decl, valores, vol)
+    cols_origem = {}
+    for x in colunas:
+        cols_origem.setdefault(x["tabela"], set()).add(x["coluna"])
+    erros += erros_referencia_e_valores(colunas_decl, valores, vol, cols_origem)
     oc = {}
     for c in colunas:
         oc.setdefault(c["tabela"], set()).add(c["coluna"])

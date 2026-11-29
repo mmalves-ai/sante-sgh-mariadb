@@ -158,7 +158,8 @@ class L604(unittest.TestCase):
         fim = self.todas("SIPACAGI", "fim_em")[0]
         self.assertEqual((fim["coluna"], fim["regra"]), ("#data_hora_mais:DATA,HORA,DATA", "data_fim_aberta:1801"))
         dc = [c for c in self.m["colunas_decl"] if (c["tabela"], c["destino"]) == ("SIPACAGI", "horario_agenda.fim_em")]
-        self.assertEqual(dc[0]["via"], "ref:SIAGENDA.(NOME,CRM,EXAME)=(NOME,CRM,EXAME)@duracao_horario_minutos")
+        # carga única (29/11): a marcação da origem não tem a coluna EXAME (só a agenda tem); a ligação é por nome e CRM
+        self.assertEqual(dc[0]["via"], "ref:SIAGENDA.(NOME,CRM)=(NOME,CRM)@duracao_horario_minutos")
         # a coluna de minutos anulada sem pendência: a duração vem da agenda
         self.assertEqual(sentinela.aplicar("data_fim_aberta:1801", datetime.date(2026, 3, 2)), (None, None))
         via = {}  # a primeira declaração (recusas-fase3: os concorrentes presumidos vêm depois)

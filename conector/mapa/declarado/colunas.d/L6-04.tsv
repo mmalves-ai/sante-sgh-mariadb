@@ -88,7 +88,7 @@ SIPACAGI	NOME	horario_agenda.agenda_servico_id			ref:SIAGENDA.(NOME,CRM,EXAME)=(
 SIPACAGI	@id:agenda_servico	horario_agenda.agenda_servico_id			presumida	recusas fase 3: agenda excluída na origem: a recriada inativa (valor_presumido)
 SIPACAGI	DATA	horario_agenda.data_referencia	data			L6-04 r4: data do horário
 SIPACAGI	#data_hora:DATA,HORA	horario_agenda.inicio_em				L6-04 r4: início: data + hora HHMM
-SIPACAGI	#data_hora_mais:DATA,HORA,DATA	horario_agenda.fim_em	data_fim_aberta:1801		ref:SIAGENDA.(NOME,CRM,EXAME)=(NOME,CRM,EXAME)@duracao_horario_minutos	L6-04 r4 (decisão em F4-decisoes-destino.md): fim = início + duração da agenda (o horário de exame não guarda duração): a coluna de minutos é a própria DATA anulada por data_fim_aberta:1801 (toda data válida vira NULL sem pendência), e a duração vem da agenda pela via; pedido da forma de dois argumentos em saida/L6-04.json
+SIPACAGI	#data_hora_mais:DATA,HORA,DATA	horario_agenda.fim_em	data_fim_aberta:1801		ref:SIAGENDA.(NOME,CRM)=(NOME,CRM)@duracao_horario_minutos	L6-04 r4 (decisão em F4-decisoes-destino.md): fim = início + duração da agenda (o horário de exame não guarda duração): a coluna de minutos é a própria DATA anulada por data_fim_aberta:1801 (toda data válida vira NULL sem pendência), e a duração vem da agenda pela via; pedido da forma de dois argumentos em saida/L6-04.json
 SIPACAGI	#data_hora_mais:DATA,HORA,=15	horario_agenda.fim_em			presumida	recusas fase 3: sem duração da agenda: 15 minutos presumidos (valor_presumido)
 SIPACAGI	PACIENTE	horario_agenda.situacao	preenchido	valores		L6-04 r4: com paciente o horário está ocupado; sem paciente vale a concorrente seguinte
 SIPACAGI	SITUACAO	horario_agenda.situacao	codigo_char	valores		L6-04 r4: concorrente: sem paciente, situação de reservado, feriado ou manutenção (HR, Q, P) -> bloqueado, com o bloqueio da agenda criado pela linha; situações de marcação -> nulo (vale LIVRE)
@@ -103,7 +103,7 @@ SIPACAGI	NOME	bloqueio_agenda.agenda_servico_id			ref:SIAGENDA.(NOME,CRM,EXAME)=
 SIPACAGI	@id:agenda_servico	bloqueio_agenda.agenda_servico_id			presumida	recusas fase 3: agenda excluída na origem: a recriada inativa (valor_presumido)
 SIPACAGI	@id:motivo_bloqueio_agenda	bloqueio_agenda.motivo_bloqueio_agenda_id				L6-04 r4 (decisão em F4-decisoes-destino.md): motivo criado ou adotado pela linha
 SIPACAGI	#data_hora:DATA,HORA	bloqueio_agenda.inicio_em				L6-04 r4 (decisão em F4-decisoes-destino.md): início do bloqueio = início do horário
-SIPACAGI	#data_hora_mais:DATA,HORA,DATA	bloqueio_agenda.fim_em	data_fim_aberta:1801		ref:SIAGENDA.(NOME,CRM,EXAME)=(NOME,CRM,EXAME)@duracao_horario_minutos	L6-04 r4 (decisão em F4-decisoes-destino.md): fim do bloqueio = fim do horário (duração da agenda)
+SIPACAGI	#data_hora_mais:DATA,HORA,DATA	bloqueio_agenda.fim_em	data_fim_aberta:1801		ref:SIAGENDA.(NOME,CRM)=(NOME,CRM)@duracao_horario_minutos	L6-04 r4 (decisão em F4-decisoes-destino.md): fim do bloqueio = fim do horário (duração da agenda)
 SIPACAGI	#data_hora_mais:DATA,HORA,=15	bloqueio_agenda.fim_em			presumida	recusas fase 3: sem duração da agenda: 15 minutos presumidos (valor_presumido)
 SIPACAGI	NOME	bloqueio_agenda.responsavel_usuario_id			ref:SIAGENDA.(NOME,CRM,EXAME)=(NOME,CRM,EXAME)>USUARIO>TBUSERS	L6-04 r4 (decisão em F4-decisoes-destino.md): o horário de exame não guarda usuário: responsável pelo bloqueio é quem criou a agenda; sem ele, recusa visível (1048)
 SIPACAGI	@id:bloqueio_agenda	horario_agenda.bloqueio_agenda_id				L6-04 r4 (decisão em F4-decisoes-destino.md): bloqueio que fechou o horário
@@ -118,10 +118,10 @@ SIPACAGI	ATENDIDO					L6-04 r4: atendimento da marcação: situação da marcaç
 SIPACAGD	@estabelecimento	marcacao_horario.estabelecimento_id				L6-04 r4: único estabelecimento do cliente
 SIPACAGD	#codigo_derivado:ID:30:exame_	marcacao_horario.numero				L6-04 r4: protocolo da marcação pelo id da origem (prefixo exame_: não colide com o da consulta)
 SIPACAGD	@estabelecimento	horario_agenda.estabelecimento_id			horario_agenda;antes;destino_se:~NOME>SIPACAGI.(NOME,CRM,DATA,HORA)=(NOME,CRM,DATA,HORA)>NOME	recusas fase 3: horário que a origem excluiu e a marcação cita: recriado como horário extra ocupado
-SIPACAGD	NOME	horario_agenda.agenda_servico_id			ref:SIAGENDA.(NOME,CRM,EXAME)=(NOME,CRM,EXAME);horario_agenda	recusas fase 3: horário recriado: agenda pela chave alternativa
+SIPACAGD	NOME	horario_agenda.agenda_servico_id			ref:SIAGENDA.(NOME,CRM)=(NOME,CRM)>max:ID;horario_agenda	recusas fase 3: horário recriado: agenda pela chave alternativa (nome e CRM; a marcação não tem o exame: 40 agendas, 39 pares distintos, o par repetido fica com a de maior id e a pendência escolha_pelo_maior)
 SIPACAGD	DATA	horario_agenda.data_referencia	data		horario_agenda	recusas fase 3: horário recriado: data
 SIPACAGD	#data_hora:DATA,HORA	horario_agenda.inicio_em			horario_agenda	recusas fase 3: horário recriado: início
-SIPACAGD	#data_hora_mais:DATA,HORA,DATA	horario_agenda.fim_em	data_fim_aberta:1801		ref:SIAGENDA.(NOME,CRM,EXAME)=(NOME,CRM,EXAME)@duracao_horario_minutos;horario_agenda	recusas fase 3: horário recriado: fim pela duração da agenda
+SIPACAGD	#data_hora_mais:DATA,HORA,DATA	horario_agenda.fim_em	data_fim_aberta:1801		ref:SIAGENDA.(NOME,CRM)=(NOME,CRM)@duracao_horario_minutos;horario_agenda	recusas fase 3: horário recriado: fim pela duração da agenda
 SIPACAGD	#data_hora_mais:DATA,HORA,=15	horario_agenda.fim_em			presumida;horario_agenda	recusas fase 3: horário recriado sem duração da agenda: 15 minutos presumidos (valor_presumido)
 SIPACAGD	=ocupado	horario_agenda.situacao			horario_agenda	recusas fase 3: horário recriado: ocupado pela marcação
 SIPACAGD	=1	horario_agenda.vagas_ocupadas			horario_agenda	recusas fase 3: horário recriado: uma vaga ocupada
