@@ -652,10 +652,9 @@ def _fk_destino(ddl, destino):
     if isinstance(ddl, (set, frozenset)):  # S1.2: {(tabela, coluna)} das FKs do banco de destino (motor, sem DDL)
         return (dt, dc) in ddl
     t = (ddl or {}).get(dt)
-    if not t or not dc:
+    if not t or not dc or t.get("removida"):
         return False
-    txt = re.sub(r"--[^\n]*", "", "\n".join([t.get("create") or ""] + list(t.get("fks") or ())))
-    return any(dc in [x.strip(" `") for x in m.group(1).split(",")] for m in re.finditer(_RX_FK, txt))
+    return dc in _fks_tabela(dt, t)  # recusas-e2 T1 (b1): com o DROP FOREIGN KEY aplicado
 
 
 def regra_desliga_referencia(c, gerada=None, ddl=None):
@@ -1090,6 +1089,12 @@ def ler_ddl(raiz=RAIZ):
                 if p and p[0].strip("`").upper() not in _RESERV and re.fullmatch(r"`?\w+`?", p[0]):
                     cols.append(p[0].strip("`"))
             ddl[m.group(1)] = {"colunas": cols, "arquivo": rel, "create": m.group(0), "alter": [], "fks": []}
+        # recusas-e2 T1 (b1): a tabela derrubada (DROP TABLE, não a temporária) depois do seu CREATE fica marcada e sai
+        # das chaves estrangeiras (fks_ddl); um CREATE posterior a recria
+        for m in re.finditer(r"^DROP TABLE (?:IF EXISTS )?`?(\w+)`?\s*;", txt, re.M):
+            t = ddl.get(m.group(1))
+            if t is not None and t["arquivo"] <= rel and not (t["arquivo"] == rel and txt.find(t["create"]) > m.start()):
+                t["removida"] = True
     for txt in textos:
         for m in re.finditer(r"^ALTER TABLE `?(\w+)`?\s((?:[^;']|'[^']*')*?);", txt, re.M | re.S):
             t = ddl.get(m.group(1))
@@ -1112,15 +1117,32 @@ def ler_ddl(raiz=RAIZ):
     return ddl
 
 
+# recusas-e2 T1 (b1): a FK nomeada (CONSTRAINT x FOREIGN KEY (..)) e o DROP FOREIGN KEY x, na ordem do texto
+_RX_FK_OU_DROP = re.compile(r"\bDROP FOREIGN KEY\s+(?:IF EXISTS\s+)?`?(\w+)`?|(?:\bCONSTRAINT\s+(?:IF NOT EXISTS\s+)?`?(\w+)`?\s+)?"
+                            + _RX_FK)
+
+
+def _fks_tabela(tab, t):
+    """Colunas da tabela que são chave estrangeira no DDL: o CREATE e os ALTER na ordem, com o DROP FOREIGN KEY
+    aplicado (a FK derrubada sai; a sem nome recebe o nome automático do MariaDB, `<tabela>_ibfk_<n>`)."""
+    txt = re.sub(r"--[^\n]*", "", "\n".join([t.get("create") or ""] + list(t.get("fks") or ())))
+    vivas, n = {}, 0
+    for m in _RX_FK_OU_DROP.finditer(txt):
+        if m.group(1):
+            vivas.pop(m.group(1), None)
+            continue
+        nome = m.group(2)
+        if not nome:
+            n += 1
+            nome = "%s_ibfk_%d" % (tab, n)
+        vivas[nome] = [x.strip(" `") for x in m.group(3).split(",")]
+    return {c for cs in vivas.values() for c in cs}
+
+
 def fks_ddl(ddl):
-    """{(tabela, coluna)} das colunas que são chave estrangeira no DDL (CREATE ou ALTER, com ou sem IF NOT EXISTS)."""
-    out = set()
-    for tab, t in (ddl or {}).items():
-        txt = "\n".join([t.get("create") or ""] + list(t.get("fks") or ()))
-        txt = re.sub(r"--[^\n]*", "", txt)
-        for m in re.finditer(_RX_FK, txt):
-            out.update((tab, x.strip(" `")) for x in m.group(1).split(","))
-    return out
+    """{(tabela, coluna)} das colunas que são chave estrangeira no DDL (CREATE ou ALTER, com ou sem IF NOT EXISTS),
+    menos as derrubadas por DROP FOREIGN KEY."""
+    return {(tab, c) for tab, t in (ddl or {}).items() if not t.get("removida") for c in _fks_tabela(tab, t)}
 
 
 def oficiais(ddl, declarados=()):

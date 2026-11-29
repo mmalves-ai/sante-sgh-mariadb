@@ -53,7 +53,10 @@ class LerDdlChaves(unittest.TestCase):
                     pares.update((st.group(1), x.strip(" `")) for x in m.group(1).split(","))
         vistas = mapa.fks_ddl(mapa.ler_ddl(raiz))
         self.assertGreater(len(pares), 10000)
-        self.assertEqual(vistas, pares)
+        # recusas-e2 T1 (b1): o fks_ddl aplica o DROP FOREIGN KEY e o DROP TABLE; aqui só as ADD/CREATE contam, então
+        # as vistas são as daqui menos as derrubadas (conta exata em test_recusas_e2_ddl_fk.py)
+        self.assertTrue(vistas <= pares, sorted(vistas - pares)[:5])
+        self.assertLess(len(pares - vistas), 20)
 
 
 class _Cursor:
