@@ -280,7 +280,7 @@ async function contaTiss(
             ca.codigo_tiss AS carater, ra.codigo_tiss AS regime, me.codigo_tiss AS motivo_saida,
             cl.codigo_tiss_tipo_internacao AS tipo_internacao, ia.codigo_termo AS indicador_acidente
        FROM atendimento a
-       JOIN carater_atendimento_tiss ca ON ca.id = a.carater_atendimento_tiss_id
+       LEFT JOIN carater_atendimento_tiss ca ON ca.id = a.carater_atendimento_tiss_id
        LEFT JOIN regime_atendimento ra ON ra.id = a.regime_atendimento_id
        LEFT JOIN motivo_encerramento_atendimento me ON me.id = a.motivo_encerramento_atendimento_id
        LEFT JOIN clinica_assistencial cl ON cl.id = a.clinica_assistencial_id
