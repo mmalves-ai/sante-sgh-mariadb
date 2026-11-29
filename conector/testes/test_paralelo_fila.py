@@ -109,6 +109,11 @@ def _foto(cc, ctl, fatia=""):
         if fatia == "exemplo_k1":  # L1: a chave estrangeira do filho preenchida (quantas e a soma dos pais)
             c.execute("SELECT COUNT(pai_id), COALESCE(SUM(pai_id), 0) FROM exk_filho")
             foto["exk_filho_pai"] = tuple(int(x) for x in c.fetchone())
+        if fatia == "exemplo_v7":  # V7: a chave do filho fica NULL; o complemento do pai, todo
+            c.execute("SELECT COUNT(*), COUNT(pai_id) FROM exv_filho")
+            foto["exv_filho"] = tuple(int(x) for x in c.fetchone())
+            c.execute("SELECT COUNT(*), COUNT(titulo) FROM exv_pai")
+            foto["exv_pai"] = tuple(int(x) for x in c.fetchone())
         c.execute("SELECT tabela_origem, chave_original, entidade_destino, id_destino, hash_linha, hash_destino,"
                   " regra_recusa, gravidade_recusa FROM `%s`.conector_origem ORDER BY 1, 2, 3" % ctl)
         foto["conector_origem"] = [tuple(x) for x in c.fetchall()]
@@ -269,7 +274,8 @@ class Equivalencia(unittest.TestCase):
                         a, b = ivs[i], ivs[j]
                         self.assertTrue(a[1] < b[0] or b[1] < a[0], (m, i, j, a, b))
         self.assertNotIn("precedencia", seguidas)
-        self.assertEqual("fila" in seguidas, encadeia)  # CONECTOR_FILA_PRECEDENCIA=1: nada encadeado
+        if encadeia is not None:  # None (V7): o encadeamento PAI -> COMP depende do tempo; não se confere
+            self.assertEqual("fila" in seguidas, encadeia)  # CONECTOR_FILA_PRECEDENCIA=1: nada encadeado
         self.assertLessEqual(gravs["fila"], gravs["por_tabela"])
         ls = {m: round(len(fotos["fila"]["conector_origem"]) / t) for m, t in tempos.items()}
         print("fila x precedencia x ondas %s: %d linhas no conector_origem, %d divididas, %d seguidas, segundos %s, "
@@ -300,6 +306,22 @@ class Equivalencia(unittest.TestCase):
                 a, b = ivs[(m, f)].get(comp), ivs[(m, f)].get(filho)
                 if a and b and m != "fila":
                     self.assertTrue(a[1] < b[0] if m == "comp_primeiro" else b[1] < a[0], (m, a, b))
+
+    def test_exemplo_v7(self):  # V7 (L1+): filho sem coluna para o pai; as duas ordens forçadas e a fila, a mesma foto
+        from sante_conector.sintetica_d import exemplo_v7 as v7
+        _g, ivs, pares = self._rodar("exemplo_v7", encadeia=None, forcadas=(("comp_primeiro", (v7.COMP, v7.FILHO)),
+                                                                          ("filho_primeiro", (v7.FILHO, v7.COMP))))
+        comp, filho = v7.TABS.index(v7.COMP), v7.TABS.index(v7.FILHO)
+        for m in ("fila", "comp_primeiro", "filho_primeiro"):
+            cargas = [f for (mm, f) in pares if mm == m and filho in pares[(mm, f)].get(comp, ())]
+            self.assertTrue(cargas, m)  # o par é conflito (exclusão), não precedência
+            for f in cargas:
+                a, b = ivs[(m, f)].get(comp), ivs[(m, f)].get(filho)
+                if a and b and m != "fila":
+                    self.assertTrue(a[1] < b[0] if m == "comp_primeiro" else b[1] < a[0], (m, a, b))
+        with mock.patch.dict(os.environ, {"CONECTOR_L1_SEM_COLUNA": "0"}):  # a regra anterior: precedência
+            _g, ivs, pares = self._rodar("exemplo_v7", encadeia=None)
+        self.assertFalse([f for (mm, f) in pares if mm == "fila" and filho in pares[(mm, f)].get(comp, ())])
 
     def test_exemplo_k2(self):  # K2: cadeia de 10 e cadeia de 2 ao lado; um gravador por vaga, não um por tabela
         gravs = self._rodar("exemplo_k2")[0]

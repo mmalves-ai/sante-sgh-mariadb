@@ -791,7 +791,11 @@ def _ordem_indiferente(plano, idx, por_dest, fks, filho, d):
       (do plano) grava `d`: o id vem do conector_origem de T, que o complemento não toca;
     - nenhuma coluna desses destinos busca `d` no banco por colunas que o complemento/adotar pode preencher:
       `cod:`/`cod_depois:` em `d`, `@id:d`, referência encadeada/composta (passos) ou espelho de catálogo.
-    Sem as colunas no plano (não se sabe como o filho acha o pai), False: fica a precedência."""
+    Sem as colunas no plano (não se sabe como o filho acha o pai), False: fica a precedência.
+
+    V7 (L1+): também True quando todos os destinos do filho com chave estrangeira para `d` têm as colunas no plano e
+    nenhuma delas pode apontar para `d` (`_cita_destino`): a chave estrangeira fica NULL e a ordem não muda nada (caso
+    TBPROCTO/TBTABDTH x FCREFUND). CONECTOR_L1_SEM_COLUNA=0 volta à regra anterior (equivalência)."""
     from .mapa import passos_ref, ref_simples
     # revisão L3: condição com `@cod:` (se:, so_se:, opções do destino) busca linha de destino no banco; se ela cair num
     # destino que o complemento/adotar preenche, a ordem muda o resultado. Conservador: qualquer `@cod:` no filho
@@ -799,11 +803,14 @@ def _ordem_indiferente(plano, idx, por_dest, fks, filho, d):
     if "@cod:" in json.dumps({k: plano[filho].get(k) for k in ("colunas", "opcoes", "filtro", "so_se", "se")},
                              default=str, ensure_ascii=False):
         return False
-    achou = False
+    achou, cita, sem_colunas = False, False, False
     for dt in plano[filho]["destinos"]:
         if d not in (fks or {}).get(dt, ()):
             continue
-        for c in ((plano[filho].get("colunas") or {}).get(dt) or ()):
+        cols = (plano[filho].get("colunas") or {}).get(dt) or ()
+        sem_colunas = sem_colunas or not cols
+        for c in cols:
+            cita = cita or _cita_destino(c, d, idx, por_dest)
             if any(isinstance(c.get(k), (tuple, list)) and c[k] and c[k][0] == d for k in ("cod", "cod_depois")):
                 return False
             if c.get("passos") or c.get("espelho") or (c.get("coluna") or "") == "@id:" + d:
@@ -812,7 +819,30 @@ def _ordem_indiferente(plano, idx, por_dest, fks, filho, d):
             if rd and c.get("regra") == "chave_origem" and ref_simples(rd):
                 t = passos_ref(rd)[0]["tabela"]
                 achou = achou or (t in idx and idx[t] in por_dest.get(d, ()))
-    return achou
+    if achou:
+        return True
+    return not cita and not sem_colunas and os.environ.get("CONECTOR_L1_SEM_COLUNA") != "0"
+
+
+def _cita_destino(c, d, idx, por_dest):
+    """V7: a coluna `c` (de um destino com chave estrangeira para `d`) pode apontar para uma linha de `d`. Conservador:
+    cita quando o nome `d` aparece em qualquer parte da coluna (destino `d_id`, `@id:d`, `cod:`), quando a referência
+    passa por tabela do plano que grava `d`, e quando o destino termina em `_id` sem referência resolvida por outra
+    tabela nem `@id:` de outro destino (valor cru que pode ser id de `d`). `passos`/`espelho` já devolvem False antes."""
+    from .mapa import passos_ref
+    if d in json.dumps(c, default=str, ensure_ascii=False):
+        return True
+    rd = c.get("referencia") or ""
+    if rd:
+        try:
+            tabs = {x.get("tabela") for x in passos_ref(rd) if isinstance(x, dict) and x.get("tabela")}
+        except Exception:  # spec que não se lê: conservador
+            return True
+        return not tabs or any(t in idx and idx[t] in por_dest.get(d, ()) for t in tabs)
+    col = c.get("coluna") or ""
+    if col.startswith("@id:"):
+        return False  # id de outro destino (o nome `d` não apareceu)
+    return (c.get("destino") or "").endswith("_id") and col not in ("", "=", "=null", "=NULL")
 
 
 def ondas(plano, mapa_exec, fks=None, refs=None, conflitos=None):

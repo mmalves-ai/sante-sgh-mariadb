@@ -174,3 +174,31 @@ class CondicaoComCod(unittest.TestCase):
                                          "se": "@cod:pai.codigo=X"}]}}]
         idx = {"PAI": 0, "FILHO": 1}
         self.assertFalse(paralelo._ordem_indiferente(plano, idx, {"pai": {0}}, {"filho": {"pai"}}, 1, "pai"))
+
+
+class SemColunaParaOPai(unittest.TestCase):
+    """V7 (L1+): com as colunas no plano e nenhuma podendo apontar para o pai, a chave fica NULL: ordem indiferente."""
+
+    def _ind(self, *cols):
+        from sante_conector import paralelo
+        plano = [{"tabela": "PAI", "destinos": ["pai"], "colunas": {"pai": []}},
+                 {"tabela": "OUTRA", "destinos": ["grupo"], "colunas": {"grupo": []}},
+                 {"tabela": "FILHO", "destinos": ["filho"], "colunas": {"filho": list(cols)}}]
+        idx = {"PAI": 0, "OUTRA": 1, "FILHO": 2}
+        return paralelo._ordem_indiferente(plano, idx, {"pai": {0}, "grupo": {1}}, {"filho": {"pai", "grupo"}}, 2, "pai")
+
+    def test_sem_coluna_para_o_pai_e_indiferente(self):
+        nome = {"coluna": "NOME", "destino": "descricao", "regra": "texto", "referencia": ""}
+        grupo = {"coluna": "@id:grupo", "destino": "grupo_id", "regra": "", "referencia": ""}
+        ref_outra = {"coluna": "G", "destino": "grupo_id", "regra": "chave_origem", "referencia": "OUTRA"}
+        self.assertTrue(self._ind(nome, grupo, ref_outra))
+        from unittest import mock
+        import os
+        with mock.patch.dict(os.environ, {"CONECTOR_L1_SEM_COLUNA": "0"}):  # a regra anterior
+            self.assertFalse(self._ind(nome, grupo))
+        for col in ({"coluna": "P", "destino": "pai_id", "regra": "inteiro", "referencia": ""},  # o nome do pai
+                    {"coluna": "P", "destino": "dono_id", "regra": "inteiro", "referencia": ""},  # id cru
+                    {"coluna": "P", "destino": "dono_id", "regra": "inteiro", "referencia": "PAI"},  # sem de-para
+                    {"coluna": "P", "destino": "x", "regra": "", "referencia": "PAI>K>NOME"}):  # encadeada pelo pai
+            self.assertFalse(self._ind(nome, col), col)
+        self.assertFalse(self._ind())  # sem colunas: não se sabe
