@@ -3,8 +3,10 @@
 1. Grafo sintético (sem banco): a tabela lenta não bloqueia as irmãs independentes nem os filhos delas; o filho só fica
    pronto depois que o pai foi JUNTADO (relatado não basta); a tabela dividida libera o filho só com todas as partes
    juntadas; a liberação do de-para espera a tabela e todas as ligadas a ela.
+   K1: o conflito de trava (complemento/adotar x chave estrangeira) é exclusão, não precedência; as pequenas do mesmo
+   destino seguem no mesmo gravador (test_paralelo_k1.py tem o grafo).
 2. Equivalência na carga sintética (dados falsos, fatias `exemplo`, `exemplo_v2` e `exemplo_w2` com 3 gravadores): fila x
-   CONECTOR_ONDAS=1 dão o mesmo conector_origem (fora o id), as mesmas pendências e as mesmas marcas de continuação
+   CONECTOR_FILA_PRECEDENCIA=1 (a fila de antes da K1) x CONECTOR_ONDAS=1 dão o mesmo conector_origem (fora o id), as mesmas pendências e as mesmas marcas de continuação
    (tabela e onda); em toda tarefa entregue pela fila, as tabelas ligadas antes dela já estavam juntadas."""
 import os
 import time
@@ -130,11 +132,12 @@ def _comparavel(foto, divididas):
 
 
 class Equivalencia(unittest.TestCase):
-    def _rodar(self, fatia, env_extra=None, divide=False):
+    def _rodar(self, fatia, env_extra=None, divide=False, encadeia=False):
         from sante_conector import conferencia
         ctl = controle.nome_ctl("cf" + sintetica.nome_modulo(fatia))
         fotos, tempos, entregues, divididas = {}, {}, [], set()
-        pegar0, divisivel0 = paralelo._Fila.pegar, paralelo.divisivel
+        pegar0, divisivel0, seguir0 = paralelo._Fila.pegar, paralelo.divisivel, paralelo._Fila.seguir
+        seguidas = {}
 
         def divisivel(cm, p, contagens):
             r = divisivel0(cm, p, contagens)
@@ -147,9 +150,20 @@ class Equivalencia(unittest.TestCase):
             if r is not None:
                 entregues.append((r[0][0], self_.refs[r[0][0]] <= self_.feitas))
             return r
-        for modo, env in (("ondas", {"CONECTOR_ONDAS": "1"}), ("fila", {"CONECTOR_ONDAS": ""})):
+
+        def seguir(self_, i, base, feitas_aqui, m=None):  # K1: a seguida dependia só do juntado ou do feito ali
+            s = seguir0(self_, i, base, feitas_aqui)
+            if s is not None:
+                ok = self_.refs[s] <= set(base) | set(feitas_aqui) and self_.grupo[s] == self_.grupo[i]
+                entregues.append((s, ok))
+                seguidas[modo] = seguidas.get(modo, 0) + 1
+            return s
+        for modo, env in (("ondas", {"CONECTOR_ONDAS": "1"}),
+                          ("precedencia", {"CONECTOR_ONDAS": "", "CONECTOR_FILA_PRECEDENCIA": "1"}),
+                          ("fila", {"CONECTOR_ONDAS": "", "CONECTOR_FILA_PRECEDENCIA": ""})):
             with mock.patch.dict(os.environ, dict(env, CONECTOR_GRAVADORES="3", **(env_extra or {}))), \
                     mock.patch.object(paralelo._Fila, "pegar", pegar), \
+                    mock.patch.object(paralelo._Fila, "seguir", seguir), \
                     mock.patch.object(paralelo, "divisivel", divisivel):
                 t0 = time.monotonic()
                 r = conferencia.conferir(fatia, depois_da_primeira=lambda cc, m=modo: fotos.__setitem__(
@@ -163,8 +177,12 @@ class Equivalencia(unittest.TestCase):
         self.assertTrue(fotos["ondas"]["ids_por_destino"])
         for k in fotos["ondas"]:
             self.assertEqual(fotos["fila"][k], fotos["ondas"][k], k)
-        print("fila x ondas %s: %d linhas no conector_origem, %d divididas, segundos %s" % (
-            fatia, len(fotos["fila"]["conector_origem"]), len(divididas), tempos))
+            self.assertEqual(fotos["precedencia"][k], fotos["ondas"][k], k)
+        self.assertNotIn("precedencia", seguidas)
+        self.assertEqual("fila" in seguidas, encadeia)  # CONECTOR_FILA_PRECEDENCIA=1: nada encadeado
+        print("fila x precedencia x ondas %s: %d linhas no conector_origem, %d divididas, %d seguidas, segundos %s, "
+              "linhas/s %s" % (fatia, len(fotos["fila"]["conector_origem"]), len(divididas), seguidas.get("fila", 0),
+                               tempos, {m: round(len(fotos["fila"]["conector_origem"]) / t) for m, t in tempos.items()}))
 
     def test_exemplo(self):
         self._rodar("exemplo")
@@ -174,6 +192,9 @@ class Equivalencia(unittest.TestCase):
 
     def test_exemplo_w2(self):  # tabela lenta e duas cadeias independentes (perfil da W2)
         self._rodar("exemplo_w2")
+
+    def test_exemplo_k1(self):  # K1: conflito de trava (complemento x chave estrangeira) e pequenas do mesmo destino
+        self._rodar("exemplo_k1", encadeia=True)
 
     def test_exemplo_w2_com_a_lenta_dividida(self):  # a lenta (300 linhas) dividida entre os gravadores
         self._rodar("exemplo_w2", {"CONECTOR_FAIXA_MIN": "100"}, divide=True)
