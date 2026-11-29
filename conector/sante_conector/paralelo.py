@@ -736,13 +736,22 @@ def _juntar(cm, ops, somar=frozenset(), entre=None):
 def fks_banco(cr):
     """{tabela: tabelas que as chaves estrangeiras dela referenciam} no banco de destino (information_schema)."""
     with cr.cursor() as c:
-        c.execute("SELECT DISTINCT TABLE_NAME, REFERENCED_TABLE_NAME FROM information_schema.KEY_COLUMN_USAGE"
+        c.execute("SELECT DISTINCT TABLE_NAME, COLUMN_NAME, REFERENCED_TABLE_NAME FROM information_schema.KEY_COLUMN_USAGE"
                   " WHERE TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_SCHEMA=DATABASE()"
                   " AND REFERENCED_TABLE_NAME IS NOT NULL")
-        fks = {}
-        for t, r in c.fetchall():
+        fks = _Fks()
+        for t, col, r in c.fetchall():
             fks.setdefault(t, set()).add(r)
+            fks.colunas.setdefault((t, r), set()).add(col)
     return fks
+
+
+class _Fks(dict):
+    """{tabela: tabelas referenciadas}, com `colunas[(tabela, referenciada)]` = colunas da chave estrangeira (V8, achado 5:
+    o L1+ precisa saber se uma coluna de valor cru que não termina em `_id` — encerrado_por, lido_por — é chave)."""
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self.colunas = {}
 
 
 def fk_colunas_banco(cr):
@@ -809,8 +818,9 @@ def _ordem_indiferente(plano, idx, por_dest, fks, filho, d):
             continue
         cols = (plano[filho].get("colunas") or {}).get(dt) or ()
         sem_colunas = sem_colunas or not cols
+        fkcol = getattr(fks, "colunas", {}).get((dt, d))
         for c in cols:
-            cita = cita or _cita_destino(c, d, idx, por_dest)
+            cita = cita or _cita_destino(c, d, idx, por_dest, fkcol)
             if any(isinstance(c.get(k), (tuple, list)) and c[k] and c[k][0] == d for k in ("cod", "cod_depois")):
                 return False
             if c.get("passos") or c.get("espelho") or (c.get("coluna") or "") == "@id:" + d:
@@ -824,7 +834,7 @@ def _ordem_indiferente(plano, idx, por_dest, fks, filho, d):
     return not cita and not sem_colunas and os.environ.get("CONECTOR_L1_SEM_COLUNA") != "0"
 
 
-def _cita_destino(c, d, idx, por_dest):
+def _cita_destino(c, d, idx, por_dest, fkcol=None):
     """V7: a coluna `c` (de um destino com chave estrangeira para `d`) pode apontar para uma linha de `d`. Conservador:
     cita quando o nome `d` aparece em qualquer parte da coluna (destino `d_id`, `@id:d`, `cod:`), quando a referência
     passa por tabela do plano que grava `d`, e quando o destino termina em `_id` sem referência resolvida por outra
@@ -842,7 +852,10 @@ def _cita_destino(c, d, idx, por_dest):
     col = c.get("coluna") or ""
     if col.startswith("@id:"):
         return False  # id de outro destino (o nome `d` não apareceu)
-    return (c.get("destino") or "").endswith("_id") and col not in ("", "=", "=null", "=NULL")
+    dest = c.get("destino") or ""
+    # V8 (achado 5): com as colunas da chave conhecidas (banco), a coluna da chave com valor cru também cita, mesmo sem
+    # terminar em `_id` (encerrado_por, lido_por, solicitado_por)
+    return (dest.endswith("_id") or dest in (fkcol or ())) and col not in ("", "=", "=null", "=NULL")
 
 
 def ondas(plano, mapa_exec, fks=None, refs=None, conflitos=None):

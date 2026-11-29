@@ -3092,6 +3092,9 @@ class CargaMapa(carga.Carga):
         d0 = p["destinos"][0]
         op0 = ops.get(d0) or {}
         fresco = not (op0.get("adotar") or op0.get("agrupar") or op0.get("complementa"))  # `@id`: sempre id novo
+        # V8 (revisão, achado 1): as duas aberturas do V6B (cabeçalho agrupado secundário e `@id` novo no bloco) valem só
+        # nas tabelas com equivalência lote x linha a linha provada (test_v6b_lote_matmed); as outras seguem como antes
+        v6b = t in frozenset(x for x in os.environ.get("CONECTOR_V6B_TABELAS", "TBMATMED").split(",") if x)
         fora = any((o or {}).get("aplicar_em") or (o or {}).get("senao_destino") for o in ops.values())
         for dt in p["destinos"]:
             op = ops.get(dt) or {}
@@ -3101,14 +3104,14 @@ class CargaMapa(carga.Carga):
                 # V6B: cabeçalho de grupo secundário (sem `adotar_maior:` e afins): a linha que o cria ou adota segue
                 # linha a linha, como antes (mesma ordem, mesmos ids); as outras do grupo, com o cabeçalho já resolvido
                 # nesta execução (`_cab`), vão ao bloco (`_grupo_pronto`)
-                if not adotar or dt == d0 or fora or t in PROVISORIO or any(
+                if not v6b or not adotar or dt == d0 or fora or t in PROVISORIO or any(
                         op.get(o) for o in _ADOTAR_FORA_DO_LOTE if o != "agrupar"):
                     return False
                 grp.add(dt)
             elif op.get("adotar"):
                 if not adotar or t in PROVISORIO or any(op.get(o) for o in _ADOTAR_FORA_DO_LOTE) or fora or any(
                         c["destino"] in op["adotar"] and c["coluna"].startswith(("@", "#item@"))
-                        and not (c["coluna"] == "@id" and fresco and self._fk_para(dt, c["destino"], d0))
+                        and not (v6b and c["coluna"] == "@id" and fresco and self._fk_para(dt, c["destino"], d0))
                         for c in p["colunas"][dt]):
                     # V6B: `@id` do principal criado na linha (id novo, maior que todos os já citados no destino:
                     # nenhuma linha do destino o cita) não impede o bloco; na linha ligada, o id do espelho é conferido
