@@ -79,6 +79,23 @@ class Plano(unittest.TestCase):
         self.assertIn("DROP CONSTRAINT IF EXISTS ck_agencia_bancaria_banco_migrado", ddl)
         self.assertIn("CHECK (banco_id IS NOT NULL OR origem = 'migracao')", ddl)
 
+    def test_agencia_sem_banco_nao_adotada_entre_empresas(self):
+        # decisão 75 (divergência intencional): a adoção é só por (banco_id, codigo_agencia) preenchidos; sem banco, a
+        # mesma agência em outra empresa grava outra linha (a sintética prova: 8 gravadas, 1 adotada, 3 pendências)
+        from sante_conector.sintetica_d import l8_11
+        self.assertEqual(self.plano["TBAGEBAN"]["opcoes"]["agencia_bancaria"]["adotar"], ["banco_id", "codigo_agencia"])
+        self.assertNotIn("adotar_se_nulo", self.plano["TBAGEBAN"]["opcoes"]["agencia_bancaria"])
+        esp = l8_11.ESPERADO["TBAGEBAN"]
+        self.assertEqual((esp["gravados"], esp["pendencias"]["adotado_existente"],
+                          esp["pendencias"]["agencia_sem_banco_identificado"]), (8, 1, 3))
+        self.assertNotIn("restricao_destino_1048", esp["pendencias"])
+        self.assertNotIn("pai_pendente", l8_11.ESPERADO["TBCTABAN"]["pendencias"])
+        raiz = next((r for r in (Path(__file__).resolve().parents[2], Path("/app")) if (r / "db/migracoes").is_dir()), None)
+        if raiz is None:
+            self.skipTest("DDL fora do container de testes")
+        ddl = (raiz / "db/migracoes/14_FIN/99zy_agencia_bancaria_migrada_sem_banco_tabelas.sql").read_text(encoding="utf-8")
+        self.assertIn("Divergência intencional (decisão 75)", ddl)
+
     def test_conta(self):
         c = self.cols("TBCTABAN")
         self.assertEqual(c["agencia_bancaria_id"]["passos"][0]["arg"], ["EMPRESA", "BANCO", "AGENCIA"])

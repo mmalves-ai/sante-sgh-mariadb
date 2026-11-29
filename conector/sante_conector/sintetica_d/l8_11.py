@@ -3,8 +3,9 @@ da origem com a forma do dicionário e dados 100% falsos.
 
 Carregadas (CARREGADAS), com as anomalias:
 - TBAGEBAN (agência): banco pelo código de compensação guardado na tabela de bancos da origem (TBBANCOS, só lida);
-  banco sem código e banco fora do catálogo (o NOT NULL recusa), a mesma agência em outra empresa (adotada), CEP zero
-  e com 9 dígitos (NULL com pendência);
+  banco sem código e banco fora do catálogo (migração 99zy: a agência migrada entra com banco nulo e a pendência
+  agencia_sem_banco_identificado), a mesma agência em outra empresa (adotada), a agência sem banco repetida em outra
+  empresa (NÃO adotada: divergência intencional da 99zy, decisão 75), CEP zero e com 9 dígitos (NULL com pendência);
 - TBCTABAN (conta): tipo e situação pelo de-para; sem descrição (recusa), agência recusada (pai_pendente), limite,
   último cheque e sequência negativos (NULL ou padrão), situação fora do de-para (padrão), conta de outra empresa
   na agência adotada; o número interno ID_CTABAN DIFERENTE do ID (como na origem real);
@@ -264,7 +265,8 @@ def linhas(r, ins):
     for e, b, c, n, cep in [(1, 1, 1234, "Agência  Centro", 1234567), (1, 237, 55, "Agência Norte", 80000000),
                             (2, 237, 55, "Agência Norte da filial", 80000000), (1, 999, 10, "Agência sem banco", None),
                             (1, 104, 20, "Agência Sul", 0), (1, 341, 30, "Agência Leste", 123456789),
-                            (1, 500, 40, "Agência banco fora do catálogo", 1000000)]:
+                            (1, 500, 40, "Agência banco fora do catálogo", 1000000),
+                            (2, 999, 10, "Agência sem banco", None)]:  # sem banco nas duas empresas: não adotada
         put("TBAGEBAN", EMPRESA=e, BANCO=b, COD=c, DESCRICAO=n, ENDERECO="Rua Inventada %d" % c, BAIRRO="Bairro falso",
             CIDADE="Cidade falsa", UF="SP", FONE="1100000000", CEP=cep, DV_AGENCIA="0", MOD_CHEQUE=1)
     # contas: (id, empresa, banco, agência, conta, descrição, tipo, limite, situação)
@@ -438,11 +440,16 @@ ESPERADO = {
                                                "restricao_destino_1048": 1, "sem_item_a_gravar": 1,
                                                "restricao_destino_4025": 1}},
     "MFPARAM": {"gravados": 2, "pendencias": {"vigencia_sem_fonte": 2, "restricao_destino_1062": 1}},
-    "TBAGEBAN": {"gravados": 5, "pendencias": {"adotado_existente": 1, "catalogo_codigo_inexistente": 1,
-                                               "mescla_conflito_origem_guardada": 1,
-                                               "restricao_destino_1048": 2, "valor_fora_do_dominio": 2}},
-    "TBCTABAN": {"gravados": 7, "pendencias": {"pai_pendente": 1, "restricao_destino_1048": 1,
-                                               "valor_fora_do_dominio": 4}},
+    # migração 99zy (recusas f3, ensaio 1): banco sem código (999) e fora do catálogo (500) entram com banco nulo e a
+    # pendência agencia_sem_banco_identificado (antes: 1048); a agência sem banco da empresa 2 (mesmo código e nome da
+    # empresa 1) grava OUTRA linha (sem banco não há chave de adoção: divergência intencional, decisão 75); o banco
+    # 999 não existe no cadastro da empresa 2 (pai_inexistente: banco ausente na origem)
+    "TBAGEBAN": {"gravados": 8, "pendencias": {"adotado_existente": 1, "agencia_sem_banco_identificado": 3,
+                                               "catalogo_codigo_inexistente": 1, "pai_inexistente": 1,
+                                               "mescla_conflito_origem_guardada": 1, "valor_fora_do_dominio": 2}},
+    # a conta 4 (agência sem banco) deixa de ficar pai_pendente (99zy); a conta 3 sem descrição grava com a descrição
+    # derivada do código (recusas-fase2 P7: valor_presumido, antes 1048)
+    "TBCTABAN": {"gravados": 9, "pendencias": {"valor_fora_do_dominio": 4, "valor_presumido": 1}},
     "MFBORDER": {"gravados": 5, "pendencias": {"data_sentinela": 1, "pai_inexistente": 1, "pai_pendente": 1,
                                                "restricao_destino_1048": 2, "restricao_destino_1062": 1,
                                                "restricao_destino_4025": 1, "valor_fora_do_dominio": 1,
