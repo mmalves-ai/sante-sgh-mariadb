@@ -784,6 +784,12 @@ def _ordem_indiferente(plano, idx, por_dest, fks, filho, d):
       `cod:`/`cod_depois:` em `d`, `@id:d`, referência encadeada/composta (passos) ou espelho de catálogo.
     Sem as colunas no plano (não se sabe como o filho acha o pai), False: fica a precedência."""
     from .mapa import passos_ref, ref_simples
+    # revisão L3: condição com `@cod:` (se:, so_se:, opções do destino) busca linha de destino no banco; se ela cair num
+    # destino que o complemento/adotar preenche, a ordem muda o resultado. Conservador: qualquer `@cod:` no filho
+    # devolve a precedência
+    if "@cod:" in json.dumps({k: plano[filho].get(k) for k in ("colunas", "opcoes", "filtro", "so_se", "se")},
+                             default=str, ensure_ascii=False):
+        return False
     achou = False
     for dt in plano[filho]["destinos"]:
         if d not in (fks or {}).get(dt, ()):

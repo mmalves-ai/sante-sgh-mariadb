@@ -161,3 +161,16 @@ class LinhaDoLog(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CondicaoComCod(unittest.TestCase):
+    """Revisão L3: condição com @cod: no filho devolve a precedência (a busca no banco depende da ordem)."""
+
+    def test_cod_na_condicao_volta_a_precedencia(self):
+        from sante_conector import paralelo
+        plano = [{"tabela": "PAI", "destinos": ["pai"], "colunas": {"pai": []}},
+                 {"tabela": "FILHO", "destinos": ["filho"],
+                  "colunas": {"filho": [{"coluna": "X", "destino": "pai_id", "referencia": "PAI", "regra": "chave_origem",
+                                         "se": "@cod:pai.codigo=X"}]}}]
+        idx = {"PAI": 0, "FILHO": 1}
+        self.assertFalse(paralelo._ordem_indiferente(plano, idx, {"pai": {0}}, {"filho": {"pai"}}, 1, "pai"))
