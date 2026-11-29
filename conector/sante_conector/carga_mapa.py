@@ -333,6 +333,206 @@ TXT_DESTINO = {"char", "varchar", "text", "tinytext", "mediumtext", "longtext"}
 PROVISORIO = {"TBCONVEN": "fonte_pagadora", "TBCBOPRO": "profissional"}
 
 # carga-velocidade V1-a: opções do destino que tiram a tabela com `adotar:` da gravação em bloco (fica linha a linha)
+class _CheckOutro(Exception):
+    """M2: CHECK fora da gramática simples (função, tipo misto): avaliada no servidor."""
+
+
+_NAO_NULO, _NAO_SEI = object(), object()  # M2: coluna preenchida depois (id); avaliação em Python impossível
+_CHECK_TOK = re.compile(r"\s*(?:(`[^`]+`)|('(?:[^']|'')*')|(-?\d+(?:\.\d+)?)|(<>|!=|>=|<=|=|<|>|\(|\)|,)|([A-Za-z_]+))")
+
+
+def _check_tokens(cl):
+    """M2: os símbolos da CHECK do MariaDB (colunas entre crases, textos, números, operadores, palavras), ou None.
+    A CHECK das colunas JSON (`json_valid(coluna)`) vira o símbolo único ("json", coluna)."""
+    m = re.fullmatch(r"\s*json_valid\(`([^`]+)`\)\s*", cl, re.I)
+    if m:
+        return [("json", m.group(1))]
+    toks, i = [], 0
+    while i < len(cl):
+        if not cl[i:].strip():
+            break
+        m = _CHECK_TOK.match(cl, i)
+        if not m:
+            return None
+        col, txt, num, op, pal = m.groups()
+        if col:
+            toks.append(("col", col[1:-1]))
+        elif txt:
+            toks.append(("lit", txt[1:-1].replace("''", "'")))
+        elif num:
+            toks.append(("lit", decimal.Decimal(num)))
+        elif op:
+            toks.append(("op", op))
+        elif pal.upper() in ("OR", "AND", "NOT", "IS", "NULL", "IN", "BETWEEN", "TRUE", "FALSE"):
+            toks.append(("op", pal.upper()))
+        else:
+            return None  # função ou palavra fora da gramática: avaliada no servidor
+        i = m.end()
+    return toks
+
+
+def _check_igual(a, b):
+    """Igualdade de três valores; texto pela colação (sem acento, sem caixa, sem espaço à direita): só o certo."""
+    if a is _NAO_SEI or b is _NAO_SEI or a is _NAO_NULO or b is _NAO_NULO:
+        return _NAO_SEI
+    if a is None or b is None:
+        return None
+    if isinstance(a, str) and isinstance(b, str):
+        if a == b:
+            return True
+
+        def n(x):
+            return "".join(ch for ch in unicodedata.normalize("NFKD", x) if not unicodedata.combining(ch)).casefold().rstrip()
+        return _NAO_SEI if n(a) == n(b) else False
+    if not _check_numeros(a, b):
+        return _NAO_SEI
+    return a == b
+
+
+def _check_numeros(a, b):
+    """Comparáveis em Python como no servidor: dois números (não booleanos) ou duas datas do mesmo tipo."""
+    num = (int, float, decimal.Decimal)
+    if isinstance(a, bool) or isinstance(b, bool):
+        return False
+    return isinstance(a, num) and isinstance(b, num) or type(a) is type(b) and isinstance(a, (datetime.date, datetime.time, datetime.timedelta))
+
+
+def _check_ou(r, b):
+    return True if r is True or b is True else _NAO_SEI if r is _NAO_SEI or b is _NAO_SEI else (
+        None if r is None or b is None else False)
+
+
+def _check_e(r, b):
+    return False if r is False or b is False else _NAO_SEI if r is _NAO_SEI or b is _NAO_SEI else (
+        None if r is None or b is None else True)
+
+
+def _check_avaliar(toks, vals):
+    """M2: avalia a CHECK (OR, AND, NOT, IS [NOT] NULL, [NOT] IN, BETWEEN, comparação) com a lógica de três valores do
+    SQL; `_NAO_SEI` quando o resultado depende do que o Python não sabe dizer (a CHECK vai ao servidor)."""
+    if toks and toks[0][0] == "json":  # JSON válido no Python estrito (sem NaN): válido no servidor; senão, ele decide
+        x = vals[toks[0][1]]
+        if x is None:
+            return None
+        if not isinstance(x, str):
+            return _NAO_SEI
+        try:
+            json.loads(x, parse_constant=lambda c: (_ for _ in ()).throw(ValueError(c)))
+            return True
+        except ValueError:
+            return _NAO_SEI
+    pos = [0]
+
+    def ver():
+        return toks[pos[0]] if pos[0] < len(toks) else ("fim", None)
+
+    def tomar(x=None):
+        t = ver()
+        if x is not None and t != ("op", x):
+            raise _CheckOutro()
+        pos[0] += 1
+        return t
+
+    def ou():
+        r = e()
+        while ver() == ("op", "OR"):
+            tomar()
+            r = _check_ou(r, e())
+        return r
+
+    def e():
+        r = nao()
+        while ver() == ("op", "AND"):
+            tomar()
+            r = _check_e(r, nao())
+        return r
+
+    def nao():
+        if ver() == ("op", "NOT"):
+            tomar()
+            r = nao()
+            return r if r is None or r is _NAO_SEI else not r
+        return pred()
+
+    def termo():
+        t = tomar()
+        if t[0] == "col":
+            return vals[t[1]]
+        if t[0] == "lit":
+            return t[1]
+        if t == ("op", "NULL"):
+            return None
+        if t == ("op", "("):
+            r = ou()
+            tomar(")")
+            return r
+        raise _CheckOutro()
+
+    def comparar(a, op, b):
+        if op in ("=", "<>", "!="):
+            r = _check_igual(a, b)
+            return r if op == "=" or r is None or r is _NAO_SEI else not r
+        if a is _NAO_SEI or b is _NAO_SEI or a is _NAO_NULO or b is _NAO_NULO:
+            return _NAO_SEI
+        if a is None or b is None:
+            return None
+        if not _check_numeros(a, b):
+            return _NAO_SEI
+        return {">=": a >= b, "<=": a <= b, "<": a < b, ">": a > b}[op]
+
+    def pred():
+        a = termo()
+        t = ver()
+        if t == ("op", "IS"):
+            tomar()
+            neg = ver() == ("op", "NOT") and tomar() is not None
+            tomar("NULL")
+            if a is _NAO_SEI:
+                return _NAO_SEI
+            return (a is not None) if neg else (a is None)
+        neg = ver() == ("op", "NOT") and tomar() is not None
+        if ver() == ("op", "IN"):
+            tomar()
+            tomar("(")
+            xs = [termo()]
+            while ver() == ("op", ","):
+                tomar()
+                xs.append(termo())
+            tomar(")")
+            r = False
+            for x in xs:
+                r = _check_ou(r, _check_igual(a, x))
+        elif ver() == ("op", "BETWEEN"):
+            tomar()
+            lo = termo()
+            tomar("AND")
+            r = _check_e(comparar(a, ">=", lo), comparar(a, "<=", termo()))
+        elif neg:
+            raise _CheckOutro()
+        elif t[0] == "op" and t[1] in ("=", "<>", "!=", ">=", "<=", "<", ">"):
+            tomar()
+            return comparar(a, t[1], termo())
+        else:
+            return a if a is True or a is False or a is None or a is _NAO_SEI else _NAO_SEI
+        return r if not neg or r is None or r is _NAO_SEI else not r
+    r = ou()
+    if pos[0] != len(toks):
+        raise _CheckOutro()
+    return r
+
+
+def _check_padrao(z):
+    """O padrão da coluna (COLUMN_DEFAULT do MariaDB): None (NULL), o literal (texto ou número) ou `_NAO_SEI`."""
+    if z is None or z == "NULL":
+        return None
+    m = re.fullmatch(r"'((?:[^'\\]|'')*)'", z)
+    if m:
+        return m.group(1).replace("''", "'")
+    if re.fullmatch(r"-?\d+(\.\d+)?", z):
+        return decimal.Decimal(z)
+    return _NAO_SEI
+
+
 _ADOTAR_FORA_DO_LOTE = ("agrupar", "complementa", "adotar_ativo", "adotar_maior", "aplicar_em", "somar_chave",
                         "senao_destino")
 
@@ -3100,7 +3300,7 @@ class CargaMapa(carga.Carga):
         {destino: colunas da adoção}."""
         t, ops = p["tabela"], p.get("opcoes") or {}
         if adotar:
-            self._ad_lote, self._ad_nulo, self._ad_grupo = {}, {}, set()
+            self._ad_lote, self._ad_nulo, self._ad_grupo, self._ad_cabeca = {}, {}, set(), {}
         if os.environ.get("CONECTOR_SEM_LOTE") == "1":  # chave de segurança: volta à gravação linha a linha
             return False
         ad, nul, grp = {}, {}, set()
@@ -3109,7 +3309,7 @@ class CargaMapa(carga.Carga):
         fresco = not (op0.get("adotar") or op0.get("agrupar") or op0.get("complementa"))  # `@id`: sempre id novo
         # V8 (revisão, achado 1): as duas aberturas do V6B (cabeçalho agrupado secundário e `@id` novo no bloco) valem só
         # nas tabelas com equivalência lote x linha a linha provada (test_v6b_lote_matmed); as outras seguem como antes
-        v6b = t in frozenset(x for x in os.environ.get("CONECTOR_V6B_TABELAS", "TBMATMED").split(",") if x)
+        v6b = t in frozenset(x for x in os.environ.get("CONECTOR_V6B_TABELAS", "TBMATMED,FCREFUND").split(",") if x)
         fora = any((o or {}).get("aplicar_em") or (o or {}).get("senao_destino") for o in ops.values())
         for dt in p["destinos"]:
             op = ops.get(dt) or {}
@@ -3145,6 +3345,10 @@ class CargaMapa(carga.Carga):
             return False
         if adotar:
             self._ad_lote, self._ad_nulo, self._ad_grupo = ad, nul, grp
+            # M2 (FCREFUND): o destino adotado que o cabeçalho agrupado cita por `@id:` (a fonte da edição) é cabeçalho
+            # também: a 1ª linha do grupo o cria ou adota linha a linha; as outras o adotam no bloco (`_ad_livre`)
+            self._ad_cabeca = {dt: {} for dt in ad if v6b and dt != d0 and any(
+                c["coluna"] == "@id:" + dt for g in grp for c in p["colunas"][g])}
         return True
 
     def _fk_para(self, dt, col, ref):
@@ -3203,6 +3407,59 @@ class CargaMapa(carga.Carga):
                         return False
                     if lim is not None and isinstance(x, str) and len(x) > lim:
                         return False
+                if not self._cabe_check(dt, v, tardias):
+                    return False
+        return True
+
+    def _cabe_check(self, dt, v, tardias):
+        """M2 (causa da divergência lote x linha a linha na FCREFUND): a recusa por CHECK (4025, `algum preço` sem preço)
+        também é do servidor antes da gravação e não consome o autoincremento. A linha cuja CHECK do destino é
+        certamente FALSE (avaliada em Python, lógica de três valores do SQL; senão no servidor, sem esvaziar o bloco)
+        segue linha a linha. Coluna preenchida depois (`@id`) ou ausente com padrão: linha a linha, por segurança."""
+        chk = self.__dict__.setdefault("_meta_check", {})
+        if dt not in chk:
+            with self.cr.cursor() as c:
+                c.execute("SELECT CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS WHERE"
+                          " CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME=%s", (dt,))
+                cls = [x[0] for x in c.fetchall()]
+                c.execute("SELECT COLUMN_NAME, COLUMN_DEFAULT FROM information_schema.COLUMNS WHERE"
+                          " TABLE_SCHEMA=DATABASE() AND TABLE_NAME=%s", (dt,))
+                nulo = {n: (z, _check_padrao(z)) for n, z in c.fetchall()}
+            chk[dt] = ([(cl, _check_tokens(cl)) for cl in cls], nulo)
+        cls, nulo = chk[dt]
+        for cl, toks in cls:
+            vals = {}
+            for n in {x[1] for x in toks or () if x[0] in ("col", "json")} if toks is not None else set(re.findall(r"`([^`]+)`", cl)):
+                if n in tardias:
+                    vals[n] = _NAO_NULO
+                elif n in v:
+                    vals[n] = v[n]
+                elif n in nulo:  # o padrão da coluna: o literal, ou a expressão avaliada no servidor (`_NAO_SEI`)
+                    vals[n] = nulo[n][1]
+                else:
+                    return False
+            r = _NAO_SEI
+            if toks is not None:
+                try:
+                    r = _check_avaliar(toks, vals)
+                except _CheckOutro:
+                    r = _NAO_SEI
+            if r is _NAO_SEI:
+                if any(x is _NAO_NULO for x in vals.values()):
+                    return False
+                self.cont["lote_check_no_servidor"] = self.cont.get("lote_check_no_servidor", 0) + 1
+                args = []
+
+                def troca(m):
+                    if vals[m.group(1)] is _NAO_SEI:
+                        return "(%s)" % nulo[m.group(1)][0].replace("%", "%%")
+                    args.append(vals[m.group(1)])
+                    return "%s"
+                sql = re.sub(r"`([^`]+)`", troca, cl.replace("%", "%%"))
+                r = self._sem_esvaziar("SELECT (%s) IS NOT FALSE" % sql, args)[0][0]
+                r = None if r else False
+            if r is False:
+                return False
         return True
 
     def _ad_completa(self, dt, v, cols):
@@ -3226,7 +3483,9 @@ class CargaMapa(carga.Carga):
 
     def _ad_livre(self, vals):
         """V1-a: nenhuma adoção possível na linha (chave fora do destino e não repetida entre os itens dela): pode ir
-        ao bloco. Senão vai linha a linha, e o banco decide a adoção como antes."""
+        ao bloco. Senão vai linha a linha, e o banco decide a adoção como antes. M2: a adoção do cabeçalho
+        (`_ad_cabeca`) já resolvido nesta execução, com a mescla nula, vai ao bloco."""
+        cab = getattr(self, "_ad_cabeca", None) or {}
         for dt, cols in self._ad_lote.items():
             ja, vis = self._ad_chaves.get(dt), set()
             if ja is None or None in ja:  # revisão W1: linha do destino sem chave segura: tudo linha a linha
@@ -3234,10 +3493,29 @@ class CargaMapa(carga.Carga):
             for _, v in vals.get(dt) or ():
                 if self._ad_completa(dt, v, cols):
                     k = _chave_adocao([v[a] for a in cols])
+                    if k is not None and k in ja and k not in vis and dt in cab and k in cab[dt] \
+                            and self._mescla_nula(dt, cab[dt][k], v):
+                        vis.add(k)
+                        continue
                     if k is None or k in ja or k in vis:
                         return False
                     vis.add(k)
         return True
+
+    def _mescla_nula(self, dt, rid, v):
+        """M2: a adoção do cabeçalho `rid` não mudaria nada (`_mesclar`): toda coluna preenchida da linha já está igual
+        e preenchida no destino (sem UPDATE, sem conflito). Lido sem esvaziar: o cabeçalho foi gravado linha a linha."""
+        cols = tuple(sorted(k for k in v if k not in ("id", "origem") and v[k] is not None))
+        if not cols:
+            return True
+        cache = self.__dict__.setdefault("_lido_cab", {})
+        x = cache.get((dt, rid), {}).get(cols)
+        if x is None:
+            x = tuple(self._sem_esvaziar("SELECT %s FROM `%s` WHERE id=%%s" % (
+                ", ".join("`%s`" % c for c in cols), dt), (rid,))[0])
+            cache.setdefault((dt, rid), {})[cols] = x
+        return all(a is not None and not (isinstance(a, str) and not a.strip()) and canon(a) == canon(v[c])
+                   for c, a in zip(cols, x))
 
     def _inserir(self, tabela, valores):
         if tabela in ("item_referencia_matmed", "preco_referencia_matmed"):
@@ -3507,15 +3785,24 @@ class CargaMapa(carga.Carga):
             if ids:
                 return ids[0][0], True
         if adotar and all(v.get(a) is not None or a in nulo for a in adotar):
+            cab = (getattr(self, "_ad_cabeca", None) or {}).get(dt)
             if getattr(self, "_adiando", False) and dt in (getattr(self, "_ad_chaves", None) or {}):
                 # V1-a: linha adiada só quando `_ad_livre` provou que nenhuma linha do destino casa: cria, sem SELECT
                 k = _chave_adocao([v[a] for a in adotar])
+                if cab is not None and k in cab:  # M2: o cabeçalho desta execução, mescla nula provada (`_ad_livre`)
+                    return cab[k], True
                 if k is None or k in self._ad_chaves[dt] or None in self._ad_chaves[dt]:
                     raise ErroCarga("adoção em bloco com chave já presente em %s" % dt)
                 return self._inserir(dt, v), False
             # G1: coluna de `adotar_nulo:` compara com `<=>` (NULA casa com NULA, como a chave única que a trata)
             ids = self._todas("SELECT id FROM `%s` WHERE %s LIMIT 2" % (dt, " AND ".join(
                 "`%s`%s%%s" % (a, "<=>" if a in nulo else "=") for a in adotar)), tuple(v.get(a) for a in adotar))
+            if cab is not None and len(ids) <= 1:
+                # M2: o cabeçalho resolvido por esta linha (adotado o único, ou criado sem outro com a chave), valendo
+                # para as outras linhas do grupo só com a linha gravada (`_cab_novo`, aplicado como o `_cab`)
+                k = _chave_adocao([v[a] for a in adotar])
+                if k is not None:
+                    self.__dict__.setdefault("_cab_novo", []).append((dt, k, ids[0][0] if ids else None))
             if len(ids) == 1:
                 maiores = [m for m in maior if v.get(m) is not None]
                 if maiores:  # rodada 6: `adotar_maior:` o contador adotado fica com o MAIOR (nunca recua)
@@ -3525,7 +3812,11 @@ class CargaMapa(carga.Carga):
                             [x for m in maiores for x in (v[m], v[m])] + [ids[0][0]])
                 self._mesclar(dt, ids[0][0], {k: x for k, x in v.items() if k not in maiores and (dt, k) not in fixas})
                 return ids[0][0], True
-        return self._inserir(dt, v), False
+        rid = self._inserir(dt, v)
+        novo = self.__dict__.get("_cab_novo")
+        if novo and novo[-1][0] == dt and novo[-1][2] is None:
+            novo[-1] = (dt, novo[-1][1], rid)
+        return rid, False
 
     # ----- rodada 5: continuidade (ADR 0006 e 0007) -----
     def _garantir(self, nome, ddl):
@@ -4103,7 +4394,7 @@ class CargaMapa(carga.Carga):
     def _tabela(self, p):
         t, dts = p["tabela"], p["destinos"]
         self._lido_cab = {}  # V6: cabeçalho relido só dentro da tabela
-        self._ad_lote, self._ad_chaves, self._ad_grupo = {}, {}, set()  # revisão W1: nada da tabela anterior
+        self._ad_lote, self._ad_chaves, self._ad_grupo, self._ad_cabeca = {}, {}, set(), {}  # revisão W1: nada da tabela anterior
         self._tab_atual = t  # batimento com as linhas processadas da tabela (carga.Batimento)
         ents = [self._nome_ent(t, dt) for dt in dts]
         self._rotulo_tab = (t, dts[0] if dts else "a tabela em carga")  # etapa "lendo as pendências anteriores"
@@ -4416,7 +4707,9 @@ class CargaMapa(carga.Carga):
                         elif adotado:  # nada é sobrescrito: o resumo é o que está no destino
                             self._pendencia(t, chave, "adotado_existente", "baixa")
                             self.cont["adotadas"] = self.cont.get("adotadas", 0) + 1
-                            if nomes:
+                            if nomes and self._adiando and dt in (getattr(self, "_ad_cabeca", None) or {}):
+                                cs = self._lido_cabecalho(dt, rid, nomes, ())  # M2: o cabeçalho, sem esvaziar
+                            elif nomes:
                                 cs = list(self._todas("SELECT %s FROM `%s` WHERE id=%%s" % (
                                     ", ".join("`%s`" % c for c in nomes), dt), (rid,))[0])
                         elif pad:
@@ -4443,6 +4736,7 @@ class CargaMapa(carga.Carga):
                                  and (not self._ad_lote or self._ad_livre(vals))  # V1-a: adoção só linha a linha
                                  and self._grupo_pronto(t)  # V6B: o cabeçalho do grupo é criado linha a linha
                                  and self._cabe_no_bloco(p, dts, vals))  # V6B: a recusa de campo, linha a linha
+            self._cab_novo = []  # M2: cabeçalho adotado resolvido pela linha (vale só com a linha gravada)
             try:
                 ids = self._linha_nova(t, chave, ents[0], h, gravar)
                 if not ids:  # recusas fase 3: linha recusada (restrição): a `pendencia_se_nulo` adiada fica, como antes
@@ -4454,6 +4748,9 @@ class CargaMapa(carga.Carga):
                 if p.get("gemeas") and ids[0] is not None:
                     self._marcar_gemeas(p, linha)
                 self._cab.update(cabs)
+                for dt, k, rid in self._cab_novo:  # M2
+                    if rid is not None and dt in (getattr(self, "_ad_cabeca", None) or {}):
+                        self._ad_cabeca[dt][k] = rid
                 for ent, k, hd in hds:
                     tabela(self.origem, ent, ResumoOrigem)[k] = hd.hex()
                 a0 = len(self.adiadas)
