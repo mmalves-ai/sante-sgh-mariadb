@@ -651,9 +651,8 @@ def _fk_destino(ddl, destino):
     t = (ddl or {}).get(dt)
     if not t or not dc:
         return False
-    txt = "\n".join([t.get("create") or ""] + list(t.get("fks") or ()))
-    return any(dc in [x.strip(" `") for x in m.group(1).split(",")]
-               for m in re.finditer(r"FOREIGN KEY\s*\(([^)]*)\)", txt))
+    txt = re.sub(r"--[^\n]*", "", "\n".join([t.get("create") or ""] + list(t.get("fks") or ())))
+    return any(dc in [x.strip(" `") for x in m.group(1).split(",")] for m in re.finditer(_RX_FK, txt))
 
 
 def regra_desliga_referencia(c, gerada=None, ddl=None):
@@ -1063,12 +1062,18 @@ def _arquivos_ddl(raiz):
     return sorted(Path(raiz, "db/migracoes").glob("*/*.sql"))
 
 
+_RX_FK = r"FOREIGN KEY\s*(?:IF NOT EXISTS\s*)?\(([^)]*)\)"
+
+
 def ler_ddl(raiz=RAIZ):
-    """{tabela: {"colunas": [..], "arquivo": rel, "create": texto, "alter": [textos], "fks": [textos]}}."""
-    ddl = {}
+    """{tabela: {"colunas": [..], "arquivo": rel, "create": texto, "alter": [textos], "fks": [textos]}}.
+    Todos os CREATE primeiro e depois os ALTER, na ordem dos arquivos: o NN_chaves.sql vem antes do NN_tabelas.sql na
+    ordem do nome e só se aplica depois de todos os tabelas.sql (S1, revisão R4: as FKs dos chaves.sql se perdiam)."""
+    ddl, textos = {}, []
     for arq in _arquivos_ddl(raiz):
         txt = arq.read_text(encoding="utf-8")
         rel = str(arq.relative_to(raiz))
+        textos.append(txt)
         for m in re.finditer(r"^CREATE TABLE (?:IF NOT EXISTS )?`?(\w+)`? \((.*?)^\)(?:[^;']|'[^']*')*;", txt, re.M | re.S):
             cols = []
             for linha in m.group(2).splitlines():
@@ -1076,6 +1081,7 @@ def ler_ddl(raiz=RAIZ):
                 if p and p[0].strip("`").upper() not in _RESERV and re.fullmatch(r"`?\w+`?", p[0]):
                     cols.append(p[0].strip("`"))
             ddl[m.group(1)] = {"colunas": cols, "arquivo": rel, "create": m.group(0), "alter": [], "fks": []}
+    for txt in textos:
         for m in re.finditer(r"^ALTER TABLE `?(\w+)`?\s((?:[^;']|'[^']*')*?);", txt, re.M | re.S):
             t = ddl.get(m.group(1))
             if t is None:
@@ -1095,6 +1101,17 @@ def ler_ddl(raiz=RAIZ):
                 if c in t["colunas"]:
                     t["colunas"].remove(c)
     return ddl
+
+
+def fks_ddl(ddl):
+    """{(tabela, coluna)} das colunas que são chave estrangeira no DDL (CREATE ou ALTER, com ou sem IF NOT EXISTS)."""
+    out = set()
+    for tab, t in (ddl or {}).items():
+        txt = "\n".join([t.get("create") or ""] + list(t.get("fks") or ()))
+        txt = re.sub(r"--[^\n]*", "", txt)
+        for m in re.finditer(_RX_FK, txt):
+            out.update((tab, x.strip(" `")) for x in m.group(1).split(","))
+    return out
 
 
 def oficiais(ddl, declarados=()):
