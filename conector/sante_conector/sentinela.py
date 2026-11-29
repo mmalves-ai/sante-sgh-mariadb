@@ -43,6 +43,9 @@ REGRAS = {
     "blob": "BLOB binário (SUB_TYPE 0): bytes originais, nunca convertidos, com sha256 guardado para a conciliação",
     "chave_origem": "id de outra tabela da origem: resolvido pelo conector_origem; pai ausente ou pendente: pai_pendente",
     "preenchido": "texto ou valor presente vira TRUE, vazio (só espaços) FALSE; nulo fica nulo (padrão do destino)",
+    "data_preenchida": "DATE/TIMESTAMP presente vira TRUE; data sentinela (1899-12-30, 1900-01-01, ano < 1800: a origem "
+                       "marca 'sem data' assim) vira FALSE, sem pendência (a coluna da data já registra data_sentinela); "
+                       "nulo fica nulo (recusas-e2 X2: parcela com pagamento na data sentinela é aberta, não recebida)",
     "decimal_positivo": "NUMERIC que só tem sentido maior que zero (CHECK > 0): zero ou negativo vira NULL com "
                         "valor_fora_do_dominio (linha gravada, fica o padrão do destino)",
     "cnpj": "documento de pessoa jurídica (inteiro ou texto): só dígitos, 14 com zeros à esquerda; dígito verificador "
@@ -467,6 +470,8 @@ def aplicar(regra, v):
         if not d or len(d) > n or int(d) == 0:
             return None, (None if d == "" else "valor_fora_do_dominio")
         return d.zfill(n), None
+    if regra == "data_preenchida":
+        return not _data(v), None
     if regra == "preenchido":
         return bool(_str(v).strip()) if isinstance(v, (str, bytes, bytearray)) else True, None
     if regra == "decimal_positivo":

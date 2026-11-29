@@ -130,7 +130,7 @@ class CorretorS2b(unittest.TestCase):
             self.assertIn(("valor_presumido", "baixa"), pend)
         vals, _, pend, recusa, _ = cm._valores(p, {"DEV": "I", "COD": 4321, "OBS": "obs falsa"}, "1")
         ((_, v),) = vals["titulo_receber"]
-        self.assertEqual((v["tipo_devedor"], v["observacao"]), ("paciente", "obs falsa"))
+        self.assertEqual((v["tipo_devedor"], v["observacao"]), ("fonte_pagadora", "obs falsa"))  # recusas-e2 X2: I = conta de internação
         self.assertNotIn(("valor_presumido", "baixa"), pend)
 
     def test_saida_a_paciente_sem_fonte_de_atendimento_grava_nulo_com_pendencia(self):

@@ -25,7 +25,7 @@ TBINTIMP	TIPO	aliquota_tributo_vigencia.tipo_pessoa	E	juridica	L8-11 r4: E = emp
 MFCTAREC	PGTO	parcela_receber.situacao	1	recebida	L8-11 r4: com data de pagamento
 MFCTAREC	PGTO	parcela_receber.situacao	0	aberta	L8-11 r4: sem data de pagamento
 MFCTAREC	DEV	titulo_receber.tipo_devedor	E	fonte_pagadora	L8-11 r4: E = convênio (fonte pagadora)
-MFCTAREC	DEV	titulo_receber.tipo_devedor	I	paciente	L8-11 r4: I = paciente (particular)
+MFCTAREC	DEV	titulo_receber.tipo_devedor	I	fonte_pagadora	recusas-e2 X2: I = conta de internação (TIPO_CTA I), devedor = convênio da conta, como o E (antes paciente: 5.096 recusas ck_titulo_receber_devedor)
 MFCTAREC	DEV	titulo_receber.tipo_devedor	L	cliente	recusas-fase3: L = cliente financeiro (83 medidos, todos do cadastro de clientes)
 MFCTAREC	DEV	titulo_receber.tipo_devedor	T	nao_identificado	recusas-fase3: devedor que a origem não identifica: só no migrado, pendência visível para o financeiro identificar
 MFCTAREC	DEV	titulo_receber.tipo_devedor	O	nao_identificado	recusas-fase3: devedor que a origem não identifica: só no migrado, pendência visível para o financeiro identificar

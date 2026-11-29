@@ -28,12 +28,13 @@ class MapaM4(unittest.TestCase):
 
     def test_titulo_receber_devedor_pela_conta_do_documento(self):
         e, c = self.linhas("MFCTAREC", "titulo_receber.fonte_pagadora_id")
-        # carga única: a coluna do convênio na FCCTAEXT é CON (CONV não existe na origem)
-        self.assertEqual((e["coluna"], e["via"]), ("DOC", "ref:FCCTAEXT.COD>CON>TBCONVEN;se:DEV=E"))
+        # carga única: a coluna do convênio na FCCTAEXT é CON (CONV não existe na origem); recusas-e2 X2: E e I são o
+        # tipo da conta (TIPO_CTA), devedor = convênio da conta pelo tipo e número; sem paciente pela conta
+        self.assertEqual((e["coluna"], e["via"]), ("DOC", "ref:FCCTAEXT.(TIPO_CTA,COD)=(DEV,DOC)>CON>TBCONVEN;se:DEV=E,I"))
         self.assertEqual((c["coluna"], c["via"]), ("COD", "ref:TBCONVEN;se:DEV=C"))
-        (i,) = self.linhas("MFCTAREC", "titulo_receber.paciente_id")
-        self.assertTrue(i["via"].startswith("ref:FCCTAEXT.COD>REG_ATE>RECADATE>") and i["via"].endswith(";se:DEV=I"))
-        self.assertIsNotNone(mapa.passos_ref(i["via"].split(";")[0][4:]))
+        self.assertEqual(self.linhas("MFCTAREC", "titulo_receber.paciente_id"), [])
+        self.assertIsNotNone(mapa.passos_ref(e["via"].split(";")[0][4:]))
+        self.assertEqual(self.pares("MFCTAREC", "DEV", "titulo_receber.tipo_devedor")["I"], "fonte_pagadora")
         self.assertEqual(self.pares("MFCTAREC", "DEV", "titulo_receber.tipo_devedor")["C"], "fonte_pagadora")
 
     def test_item_gerencial_sem_grupo_presumido(self):
