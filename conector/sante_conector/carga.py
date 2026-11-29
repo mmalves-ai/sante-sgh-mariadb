@@ -552,7 +552,9 @@ class Placar:
     - O pedido de pausa fica em memória compartilhada (`multiprocessing.Value`, criada antes do fork): todo gravador
       vê o pedido e para no próximo commit.
     Só contagens e nomes de tabela e de regra (regra 5)."""
-    CAMPOS = ("processadas", "gravadas", "puladas_iguais", "recusadas", "pendencias_aviso")
+    # descartadas_provadas: linhas não copiadas COM prova (FECHADAS: descartada_redundante, descartada_lixo,
+    # coberto_pelo_espelho), contadas à parte e fora de recusadas, recusas_por_regra e recusas_por_tabela
+    CAMPOS = ("processadas", "gravadas", "puladas_iguais", "recusadas", "pendencias_aviso", "descartadas_provadas")
 
     def __init__(self, ao_evento=None):
         import multiprocessing
@@ -599,8 +601,8 @@ class Placar:
             self._evento("fim", t)
 
     def somar(self, delta):
-        """Soma a diferença de um commit: {"t": {tabela: [processadas, gravadas, puladas, recusadas, avisos]},
-        "r": {regra: n}}."""
+        """Soma a diferença de um commit: {"t": {tabela: [processadas, gravadas, puladas, recusadas, avisos,
+        descartadas_provadas]}, "r": {regra: n}} (lista mais curta: os campos que faltam valem 0)."""
         for t, v in (delta.get("t") or {}).items():
             a = self.por_tabela.setdefault(t, [0] * len(self.CAMPOS))
             for i, x in enumerate(v):
@@ -645,6 +647,7 @@ class Placar:
             "tabelas_feitas": len(self.feitas & set(self.contagens)), "tabelas_total": len(self.contagens),
             "linhas_total": self.linhas_total(), "linhas_processadas": self.linhas_processadas(),
             "gravadas": tot[1], "puladas_iguais": tot[2], "recusadas": recusadas, "pendencias_aviso": tot[4],
+            "descartadas_provadas": tot[5],
             "recusas_por_regra": dict(sorted(self.regras.items())),
             "recusas_por_tabela": [{"tabela": t, "recusadas": n} for t, n in rec_tab],
             "atualizado_em": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
@@ -848,8 +851,10 @@ class Carga:
             vs = vistas.get(tab)
             if not isinstance(vs, (set, dict)) or chave not in vs:
                 continue
-            a = d.setdefault(tab, [0, 0, 0, 0, 0])
-            if r[0] is None:
+            a = d.setdefault(tab, [0, 0, 0, 0, 0, 0])
+            if r[0] is None and r[3] in FECHADAS:  # não copiada com prova: à parte, nunca recusa
+                a[5] += 1
+            elif r[0] is None:
                 a[3] += 1
                 regras[r[3] or "recusada"] = regras.get(r[3] or "recusada", 0) + 1
             else:
@@ -858,7 +863,7 @@ class Carga:
         pend, pul = self._pend_total(), int(self.cont.get("puladas_iguais", 0))
         bv = dict(b["vistas"])
         if t is not None:
-            a = d.setdefault(t, [0, 0, 0, 0, 0])
+            a = d.setdefault(t, [0, 0, 0, 0, 0, 0])
             vs = vistas.get(t)
             n = len(vs) if isinstance(vs, (set, dict)) else bv.get(t, 0)
             a[0] += max(0, n - bv.get(t, 0))

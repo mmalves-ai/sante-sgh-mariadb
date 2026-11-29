@@ -1206,6 +1206,14 @@ def _servir(cm, filhos, fila, ao_feito, somar=frozenset(), agenda=None):
         divididas = div[1]
         return k in divididas or (isinstance(k, tuple) and any(e in divididas for e in k if isinstance(e, str)))
 
+    def fechar(con):  # gravador terminado ("fim", "pausa" ou "erro"): o canal fecha já, não só no fim da carga
+        try:
+            con.close()
+        except OSError:
+            pass
+        if agenda is not None:
+            agenda.fechou(con)
+
     def batida():  # batimento durante a junção: o progresso lê o pedido de pausa da plataforma
         if pulsar is not None:
             pulsar(lidas[0])
@@ -1268,6 +1276,7 @@ def _servir(cm, filhos, fila, ao_feito, somar=frozenset(), agenda=None):
                 pausados.append(a[0] if a else None)
                 if agenda is not None:
                     agenda.parou(con)
+                fechar(con)
             elif op == "reservar":  # bloco de ids do destino: começa no MAX+1 do início da onda, nunca repete
                 dt, q = a
                 if dt not in prox:
@@ -1300,10 +1309,12 @@ def _servir(cm, filhos, fila, ao_feito, somar=frozenset(), agenda=None):
                 juntadas.update(((o[1], o[3]), cont.seq) for o in ops if o[0] == "" and o[1] in _COMPACTAVEIS
                                 and (o[3] is not None or o[2] == "set") and not da_dividida(o[3]))
                 _juntar(cm, ops, somar, entre=batida)
+                fechar(con)  # antes da junção da agenda (ela cria gravadores novos)
                 if agenda is not None:
                     agenda.juntou(con)
             elif op == "erro":
                 del vivos[con]
+                fechar(con)
                 try:
                     _esperar_fim(pid)
                 except OSError:
@@ -1630,6 +1641,9 @@ class _Agenda:
             pl.onda, pl.ondas = max(pl.onda or 0, self.pos[i] + 1), self.nondas
             pl.inicio(cm.plano[i]["tabela"])
         return r[1]
+
+    def fechou(self, con):  # canal do gravador terminado, já fechado por _servir
+        self.cons = [c for c in self.cons if c is not con]
 
     def parou(self, con):  # pausa no meio: o estado do gravador não volta (as relatadas são marcadas no fim)
         self.do_grav.pop(con, None)

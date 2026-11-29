@@ -76,13 +76,45 @@ class PlacarTeste(unittest.TestCase):
         c._tab_atual = "T"
         c._commit()
         self.assertEqual(pl.tabela("T"), {"processadas": 3, "gravadas": 2, "puladas_iguais": 4, "recusadas": 1,
-                                          "pendencias_aviso": 1})
+                                          "pendencias_aviso": 1, "descartadas_provadas": 0})
         self.assertEqual(pl.regras, {"regra_x": 1})
         c._commit()  # nada novo: nada somado
         self.assertEqual(pl.tabela("T")["processadas"], 3)
         pl.pedir_pausa()
         self.assertRaises(carga.PausaPedida, c._commit)  # depois do commit
         c._commit()  # o commit seguinte (marca) não levanta de novo
+
+    def test_descartadas_provadas_fora_das_recusas(self):
+        """As linhas não copiadas com prova (carga.FECHADAS) contam em descartadas_provadas e ficam fora de
+        recusadas, recusas_por_regra e recusas_por_tabela; padrão 0."""
+        self.assertEqual(carga.Placar().json()["descartadas_provadas"], 0)
+        pl = carga.Placar()
+
+        class _Cr:
+            def commit(self):
+                pass
+
+        c = carga.Carga.__new__(carga.Carga)
+        c.cr, c._buf, c.cont, c.placar = _Cr(), [], {"puladas_iguais": 0}, pl
+        c.vistas = {"T": {"1", "2", "3", "4", "5"}, "U": {"9"}}
+        c.existente = {"T": {"1": (10, b"", None, None, None), "2": (None, b"", None, "regra_x", "alta"),
+                             "3": (None, b"", None, carga.DESCARTADA_LIXO, "baixa"),
+                             "4": (None, b"", None, carga.DESCARTADA_REDUNDANTE, "baixa"),
+                             "5": (None, b"", None, carga.COBERTO_PELO_ESPELHO, "baixa")},
+                       "U": {"9": (None, b"", None, carga.DESCARTADA_LIXO, "baixa")}}
+        c._diario = [("T", k, None) for k in "12345"] + [("U", "9", None)]
+        c.pend = [("T", "2", "regra_x", "alta", None)]
+        c._tab_atual = "T"
+        c._commit()
+        self.assertEqual(pl.tabela("T"), {"processadas": 5, "gravadas": 1, "puladas_iguais": 0, "recusadas": 1,
+                                          "pendencias_aviso": 0, "descartadas_provadas": 3})
+        self.assertEqual(pl.regras, {"regra_x": 1})
+        j = pl.json()
+        self.assertEqual((j["recusadas"], j["descartadas_provadas"]), (1, 4))
+        self.assertEqual(j["recusas_por_regra"], {"regra_x": 1})
+        self.assertEqual(j["recusas_por_tabela"], [{"tabela": "T", "recusadas": 1}])
+        pl.somar({"t": {"U": [1, 0, 0, 0, 0]}, "r": {}})  # lista antiga (5 campos): descartadas 0
+        self.assertEqual(pl.json()["descartadas_provadas"], 4)
 
 
 class VelocidadeTeste(unittest.TestCase):
@@ -459,8 +491,9 @@ class PlacarEPausaNaCarga(unittest.TestCase):
             for p in plano:
                 cond, args = continuar._sql_principal(p["destinos"])
                 g, rc = um("SELECT COALESCE(SUM(id_destino IS NOT NULL), 0), COALESCE(SUM(id_destino IS NULL AND"
-                           " regra_recusa IS NOT NULL), 0) FROM `%s`.conector_origem WHERE tabela_origem=%%s AND %s"
-                           % (ctl, cond), [p["tabela"]] + args)[0]
+                           " regra_recusa IS NOT NULL AND regra_recusa NOT IN %s), 0) FROM `%s`.conector_origem WHERE tabela_origem=%%s AND %s"
+                           % ("(%s)" % ",".join("'%s'" % x for x in sorted(carga.FECHADAS)), ctl, cond),
+                           [p["tabela"]] + args)[0]
                 r[p["tabela"]] = (int(g), int(rc))
             return r
 
@@ -471,7 +504,7 @@ class PlacarEPausaNaCarga(unittest.TestCase):
         def resumo(pl):
             j = pl.json()
             return {k: j[k] for k in ("linhas_total", "linhas_processadas", "gravadas", "puladas_iguais", "recusadas",
-                                      "pendencias_aviso", "recusas_por_regra", "tabelas_feitas", "tabelas_total")}
+                                      "pendencias_aviso", "descartadas_provadas", "recusas_por_regra", "tabelas_feitas", "tabelas_total")}
         try:
             # 1) placar: 1 gravador x 3 gravadores (contagem pelo canal entre processos) e x conector_origem
             _, res1, pl1, plano, contagens = (preparar("pnl_seq"), rodar("pnl_seq", 1, 1))[1]

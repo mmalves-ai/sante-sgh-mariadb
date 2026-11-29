@@ -104,7 +104,7 @@ class GrafoSintetico(unittest.TestCase):
 def _foto(cc, ctl):
     foto = {}
     with cc.cursor() as c:
-        c.execute("SELECT tabela_origem, chave_original, entidade_destino, id_destino IS NULL, hash_linha, hash_destino,"
+        c.execute("SELECT tabela_origem, chave_original, entidade_destino, id_destino, hash_linha, hash_destino,"
                   " regra_recusa, gravidade_recusa FROM `%s`.conector_origem ORDER BY 1, 2, 3" % ctl)
         foto["conector_origem"] = [tuple(x) for x in c.fetchall()]
         c.execute("SELECT tabela_origem, chave_original, regra, gravidade, detalhe FROM `%s`.pendencia"
@@ -115,12 +115,32 @@ def _foto(cc, ctl):
     return foto
 
 
+def _comparavel(foto, divididas):
+    """O id_destino entra na comparação, fora o da tabela dividida (o bloco de ids reservado por parte depende da ordem
+    dos gravadores: só nulo ou não); mais a contagem e a soma dos ids por destino, sem as divididas."""
+    co, agreg = [], {}
+    for x in foto["conector_origem"]:
+        div = x[0] in divididas
+        co.append(x[:3] + ((x[3] is None) if div else x[3],) + x[4:])
+        if not div and x[3] is not None:
+            a = agreg.setdefault(x[2], [0, 0])
+            a[0] += 1
+            a[1] += int(x[3])
+    return dict(foto, conector_origem=co, ids_por_destino=agreg)
+
+
 class Equivalencia(unittest.TestCase):
-    def _rodar(self, fatia):
+    def _rodar(self, fatia, env_extra=None, divide=False):
         from sante_conector import conferencia
         ctl = controle.nome_ctl("cf" + sintetica.nome_modulo(fatia))
-        fotos, tempos, entregues = {}, {}, []
-        pegar0 = paralelo._Fila.pegar
+        fotos, tempos, entregues, divididas = {}, {}, [], set()
+        pegar0, divisivel0 = paralelo._Fila.pegar, paralelo.divisivel
+
+        def divisivel(cm, p, contagens):
+            r = divisivel0(cm, p, contagens)
+            if r:
+                divididas.add(p["tabela"])
+            return r
 
         def pegar(self_, elegiveis=None):  # toda tarefa entregue: as tabelas ligadas antes já juntadas
             r = pegar0(self_, elegiveis)
@@ -128,8 +148,9 @@ class Equivalencia(unittest.TestCase):
                 entregues.append((r[0][0], self_.refs[r[0][0]] <= self_.feitas))
             return r
         for modo, env in (("ondas", {"CONECTOR_ONDAS": "1"}), ("fila", {"CONECTOR_ONDAS": ""})):
-            with mock.patch.dict(os.environ, dict(env, CONECTOR_GRAVADORES="3")), \
-                    mock.patch.object(paralelo._Fila, "pegar", pegar):
+            with mock.patch.dict(os.environ, dict(env, CONECTOR_GRAVADORES="3", **(env_extra or {}))), \
+                    mock.patch.object(paralelo._Fila, "pegar", pegar), \
+                    mock.patch.object(paralelo, "divisivel", divisivel):
                 t0 = time.monotonic()
                 r = conferencia.conferir(fatia, depois_da_primeira=lambda cc, m=modo: fotos.__setitem__(
                     m, _foto(cc, ctl)))
@@ -137,10 +158,13 @@ class Equivalencia(unittest.TestCase):
             self.assertEqual(r["erros"], [], modo)
         self.assertTrue(entregues)
         self.assertEqual([i for i, ok in entregues if not ok], [])
+        self.assertEqual(bool(divididas), divide)
+        fotos = {m: _comparavel(f, divididas) for m, f in fotos.items()}
+        self.assertTrue(fotos["ondas"]["ids_por_destino"])
         for k in fotos["ondas"]:
             self.assertEqual(fotos["fila"][k], fotos["ondas"][k], k)
-        print("fila x ondas %s: %d linhas no conector_origem, segundos %s" % (
-            fatia, len(fotos["fila"]["conector_origem"]), tempos))
+        print("fila x ondas %s: %d linhas no conector_origem, %d divididas, segundos %s" % (
+            fatia, len(fotos["fila"]["conector_origem"]), len(divididas), tempos))
 
     def test_exemplo(self):
         self._rodar("exemplo")
@@ -150,6 +174,124 @@ class Equivalencia(unittest.TestCase):
 
     def test_exemplo_w2(self):  # tabela lenta e duas cadeias independentes (perfil da W2)
         self._rodar("exemplo_w2")
+
+    def test_exemplo_w2_com_a_lenta_dividida(self):  # a lenta (300 linhas) dividida entre os gravadores
+        self._rodar("exemplo_w2", {"CONECTOR_FAIXA_MIN": "100"}, divide=True)
+
+
+class PausaNaFila(unittest.TestCase):
+    def test_pausa_no_meio_de_exemplo_w2_continua_igual_as_ondas(self):
+        """Pausa no meio de um nível da cadeia (a lenta correndo ao lado, modo fila) e continuação: o resultado fica
+        igual à carga inteira na barreira de onda (CONECTOR_ONDAS=1)."""
+        import shutil
+        from sante_conector import abridor, banco, carga, carga_mapa, continuar
+        from sante_conector.leitor import Leitor
+        from sante_conector.sintetica_d import exemplo_w2 as ex
+        self.maxDiff = None
+        d = os.path.join(os.environ.get("CONECTOR_TRABALHO_DIR", "/trabalho"), "fila-pausa")
+        shutil.rmtree(d, ignore_errors=True)
+        os.makedirs(d)
+        arq = os.path.join(d, "v1.fdb")
+        sintetica.gerar(arq, versao=1, fatias=["exemplo_w2"])
+        root = banco.conectar(None, multi=True)
+        sha = "e" * 64
+
+        def um(sql, args=()):
+            with root.cursor() as c:
+                c.execute(sql, args)
+                return c.fetchall()
+
+        def preparar(cod):
+            cli = "cliente_" + cod
+            with root.cursor() as c:
+                for b in (cli, controle.nome_ctl(cod)):
+                    c.execute("DROP DATABASE IF EXISTS `%s`" % b)
+                c.execute("CREATE DATABASE `%s` CHARACTER SET utf8mb4 COLLATE utf8mb4_uca1400_ai_ci" % cli)
+            controle.preparar(root, cod, cli)
+            root.select_db(cli)
+            banco.aplicar_script(root, ex.DDL_DESTINO)
+
+        def rodar(cod, eid, ondas, pausar=None, continuar_de=None):
+            cli, ctl = "cliente_" + cod, controle.nome_ctl(cod)
+            pl = carga.Placar()
+            env = {"CONECTOR_GRAVADORES": "3", "CONECTOR_ONDAS": "1" if ondas else ""}
+            with mock.patch.dict(os.environ, env), abridor.abrir(arq, modo="snapshot", cow_mb=64) as ab, \
+                    Leitor(ab.dispositivo) as lt:
+                presentes = set(lt.tabelas())
+                contagens = {t: lt.contar(t) for t in presentes}
+                with root.cursor() as c:
+                    c.execute("INSERT INTO `%s`.imagem (execucao_id, arquivo, tamanho_bytes, sha256, corte_em,"
+                              " ods_versao, pagina_bytes, tabelas, registros_total, generators, somente_leitura,"
+                              " criado_em) VALUES (%%s, 'v1.fdb', 1, %%s, UTC_TIMESTAMP(), 12, 8192, %%s, %%s, 0, 1,"
+                              " UTC_TIMESTAMP(3))" % ctl, (eid, sha, len(contagens), sum(contagens.values())))
+                    img = c.lastrowid
+                    c.executemany("INSERT INTO `%s`.imagem_tabela (imagem_id, tabela_origem, registros, criado_em)"
+                                  " VALUES (%%s, %%s, %%s, UTC_TIMESTAMP(3))" % ctl,
+                                  [(img, t, n) for t, n in contagens.items()])
+                root.commit()
+                plano = carga_mapa.planejar(ex.MAPA_TESTE, presentes)
+                pl.planejar({p["tabela"]: contagens.get(p["tabela"], 0) for p in plano},
+                            {p["tabela"]: p["destinos"][0] for p in plano})
+                kw = {}
+                if continuar_de:
+                    kw["pular"] = continuar.concluidas(root, ctl, continuar_de, plano, contagens, sha)["tabelas"]
+                    kw["continuar_de"] = continuar_de
+                    for t in kw["pular"]:
+                        pl.fim(t, evento=False)
+                cc = banco.conectar(cli, autocommit=False)
+                try:
+                    cm = carga_mapa.CargaMapa(lt, cc, ctl, eid, img, ex.MAPA_TESTE, placar=pl, **kw)
+                    if not pausar:
+                        res = cm.executar(presentes, contagens)
+                        return cm, res, ctl
+                    orig = carga_mapa.CargaMapa._linhas_mapa
+
+                    def linhas(self_, p):
+                        for n, x in enumerate(orig(self_, p)):
+                            if p["tabela"] == pausar[0] and n == pausar[1]:
+                                self_.placar.pedir_pausa()  # memória compartilhada: vale em todo gravador
+                            yield x
+                    with mock.patch.object(carga_mapa.CargaMapa, "_linhas_mapa", linhas):
+                        with self.assertRaises(carga.PausaPedida):
+                            cm.executar(presentes, contagens)
+                    return cm, None, ctl
+                finally:
+                    cc.close()
+
+        def destino(cli):
+            return {t: um("SELECT COUNT(*) FROM `%s`.`%s`" % (cli, t))[0][0]
+                    for (t,) in um("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=%s", (cli,))}
+
+        def origem(ctl):  # conector_origem sem o id (os blocos reservados antes da pausa não se repetem)
+            return [x[:3] + (x[3] is None,) + x[4:] for x in _foto(root, ctl)["conector_origem"]]
+        cods = ("fw_ondas", "fw_pausa")
+        try:
+            preparar(cods[0])
+            _, res_o, ctl_o = rodar(cods[0], 1, True)
+            preparar(cods[1])
+            alvo = "EXW_A3"
+            cm_p, _, ctl_p = rodar(cods[1], 1, False, pausar=(alvo, ex.NC // 2))
+            marcadas = {r[0] for r in um("SELECT tabela_origem FROM `%s`.conector_tabela_concluida WHERE"
+                                         " execucao_id=1" % ctl_p)}
+            self.assertNotIn(alvo, marcadas)
+            self.assertIn("EXW_A2", marcadas)  # o pai juntado antes do filho começar
+            self.assertLess(len(marcadas), len(ex.TABS))
+            cm_c, res_c, _ = rodar(cods[1], 2, False, continuar_de=1)
+            self.assertTrue(cm_c.pular)
+            self.assertEqual([k for k, r in res_c["entidades"].items() if not r["conferido"]], [])
+            chave = ("registros_origem", "registros_destino", "recusados", "soma_destino")
+            self.assertEqual({k: [r[x] for x in chave] for k, r in res_c["entidades"].items()},
+                             {k: [r[x] for x in chave] for k, r in res_o["entidades"].items()})
+            self.assertEqual(destino("cliente_" + cods[1]), destino("cliente_" + cods[0]))
+            self.assertEqual(origem(ctl_p), origem(ctl_o))
+            print("\nPAUSA NA FILA: %d de %d tabelas marcadas antes da pausa" % (len(marcadas), len(ex.TABS)))
+        finally:
+            with root.cursor() as c:
+                for cod in cods:
+                    for b in ("cliente_" + cod, controle.nome_ctl(cod)):
+                        c.execute("DROP DATABASE IF EXISTS `%s`" % b)
+            root.close()
+            shutil.rmtree(d, ignore_errors=True)
 
 
 if __name__ == "__main__":
