@@ -145,7 +145,7 @@ class _Grava(carga_mapa.CargaMapa):
     def _montar_leituras(self, p): pass
     def _preparar_completar(self, p): pass
     def _preparar_seq_livre(self, p): return None
-    def _adiavel(self, p): return False
+    def _adiavel(self, p, adotar=False): return False
     def _nulas_duas_fases(self, p): return ()
     def _preparar_salto(self, *a): return None
     def _linhas_mapa(self, p): yield {"ID": 1, "CONTA": None}, "1"

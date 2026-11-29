@@ -338,12 +338,46 @@ def _indice_por_linha(cm, p, dt, cols, ddest, corig):
         if ref:
             if not (_IDENT.match(ref) and regra == "chave_origem" and tipo != 12):
                 return "nao", "%s.%s por referência não simples" % (dt, col)
+            mot = _pai_sem_id_proprio(cm, ref)
+            if mot:  # revisão W1: duas chaves do pai com o mesmo id: a contagem na origem não mede a colisão
+                return "nao", "%s.%s pelo pai %s (%s)" % (dt, col, ref, mot)
         elif regra not in ("", "inteiro", "data"):
             return "nao", "%s.%s com a regra %s" % (dt, col, regra)
         origem.append(nome)
     if not origem:
         return "nao", "%s: índice sem coluna da origem" % dt
     return "contar", sorted(set(origem))
+
+
+_PAI_JUNTA = ("adotar", "adotar_maior", "adotar_ativo", "agrupar", "complementa")
+
+
+def _pai_sem_id_proprio(cm, ref):
+    """Motivo (texto) de o destino principal do pai `ref` NÃO dar um id próprio a cada chave da origem (revisão W1 da
+    V2-a), ou "" quando dá. Adotar, agrupar e complementar juntam chaves numa linha que já existe; o de-para (catálogo
+    oficial) liga a chave a um id do catálogo; `id` declarado e provisório idem. Sem o mapa do pai: não dá (seguro)."""
+    from . import mapa as mapa_mod
+    from .carga_mapa import PROVISORIO
+    me = getattr(cm, "mapa_exec", None) or {}
+    r = next((r for r in me.get("tabelas", []) if r.get("tabela") == ref), None)
+    if r is None:
+        return "pai fora do mapa"
+    if (r.get("estrategia") or "") == "depara_catalogo_oficial":
+        return "pai por de-para"
+    if ref in PROVISORIO:
+        return "pai com provisório"
+    decl = [c for c in me.get("colunas_decl", []) if c.get("tabela") == ref and (c.get("destino") or "").count(".") == 1]
+    dts = mapa_mod.principal_e_destinos(r.get("tabelas_destino") or "", decl) if decl else []
+    if not dts:
+        return "pai sem destino declarado"
+    dt = dts[0]
+    op = mapa_mod.opcoes_destino(decl).get(dt) or {}
+    juntas = [o for o in _PAI_JUNTA if op.get(o)]
+    if juntas:
+        return "pai com %s" % ",".join(juntas)
+    if any(c["destino"] == dt + ".id" for c in decl):
+        return "pai com id declarado"
+    return ""
 
 
 def _repetidas_entre_faixas(cm, t, ch, cols):

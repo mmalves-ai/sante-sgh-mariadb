@@ -34,10 +34,28 @@ class Classificacao(unittest.TestCase):
     COLS = {"ID": {"codigo_tipo": 8, "escala": 0}, "COD": {"codigo_tipo": 8, "escala": 0},
             "TXT": {"codigo_tipo": 37, "escala": 0}, "PAI": {"codigo_tipo": 16, "escala": 0}}
 
-    def _r(self, specs, cols, ddest=None):
+    @staticmethod
+    def _cm(via_pai="", estrategia="", tabela_pai="P"):
+        """Mapa mínimo do pai `P` (destino `pai`), com a `via` dada na coluna dele."""
+        return type("CM", (), {"mapa_exec": {
+            "tabelas": [{"tabela": tabela_pai, "tabelas_destino": "pai", "estrategia": estrategia}],
+            "colunas_decl": [{"tabela": tabela_pai, "coluna": "COD", "destino": "pai.codigo", "via": via_pai}]}})()
+
+    def _r(self, specs, cols, ddest=None, cm=None):
         p = {"tabela": "T", "chave": ["ID"], "colunas": {"d": specs}}
         ddest = ddest or {c: (True, None, False, None) for c in cols}
-        return paralelo._indice_por_linha(None, p, "d", cols, ddest, self.COLS)[0]
+        return paralelo._indice_por_linha(cm or self._cm(), p, "d", cols, ddest, self.COLS)[0]
+
+    def test_pai_que_junta_chaves_nao_conta(self):
+        """Revisão W1: pai adotado/agrupado/complementado/de-para dá o mesmo id a duas chaves: 'nao'."""
+        sp = [{"coluna": "PAI", "destino": "a", "regra": "chave_origem", "referencia": "P"}]
+        self.assertEqual(self._r(sp, ["a"], cm=self._cm()), "contar")
+        for via in ("adotar:codigo", "agrupar:COD", "complementa", "complementa_ou_cria", "adotar_maior:codigo",
+                    "adotar_ativo:codigo"):
+            self.assertEqual(self._r(sp, ["a"], cm=self._cm(via)), "nao", via)
+        self.assertEqual(self._r(sp, ["a"], cm=self._cm(estrategia="depara_catalogo_oficial")), "nao")
+        self.assertEqual(self._r(sp, ["a"], cm=self._cm(tabela_pai="OUTRA")), "nao")  # pai fora do mapa
+        self.assertEqual(self._r(sp, ["a"], cm=type("CM", (), {})()), "nao")  # sem mapa: seguro
 
     def test_casos(self):
         sp = lambda c, d, **k: dict({"coluna": c, "destino": d}, **k)  # noqa: E731

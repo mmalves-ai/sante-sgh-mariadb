@@ -22,6 +22,29 @@ class ChaveAdocao(unittest.TestCase):
         self.assertEqual(k([True]), k([1]))
         self.assertNotEqual(k(["ab"]), k(["ac"]))
 
+    def test_talvez_case_sem_chave(self):
+        """Revisão W1: None (a linha vai linha a linha) onde a normalização não acompanha o banco."""
+        k = carga_mapa._chave_adocao
+        self.assertIsNone(k(["Øster"]))                     # sobra não ASCII depois da normalização
+        self.assertIsNone(k(["a", "Ægir"]))                   # idem, em qualquer coluna da chave
+        self.assertIsNone(k(["2026-01-02"]))                 # texto com formato de data
+        self.assertIsNone(k([" 02/01/2026 10:00"]))         # data e hora em texto
+        self.assertIsNone(k(["10:30"]))                      # hora em texto
+        self.assertIsNone(k([datetime.timedelta(hours=10)]))  # TIME do banco
+        self.assertIsNone(k([datetime.time(10, 30)]))
+        self.assertEqual(k(["Conceição"]), k(["CONCEICAO"]))   # acento latino segue com chave
+        self.assertEqual(k(["12"]), ("12",))                 # número em texto segue com chave
+
+    def test_none_no_destino_vai_linha_a_linha(self):
+        cm = carga_mapa.CargaMapa.__new__(carga_mapa.CargaMapa)
+        cm._ad_lote = {"d": ["nome"]}
+        cm._ad_chaves = {"d": {("ana",)}}
+        self.assertTrue(cm._ad_livre({"d": [("", {"nome": "Bia"})]}))
+        self.assertFalse(cm._ad_livre({"d": [("", {"nome": "Ana"})]}))
+        self.assertFalse(cm._ad_livre({"d": [("", {"nome": "2026-01-02"})]}))  # a linha sem chave
+        cm._ad_chaves["d"].add(None)  # linha do destino sem chave segura
+        self.assertFalse(cm._ad_livre({"d": [("", {"nome": "Bia"})]}))
+
 
 def _linhas_amp(r, ins):
     esp = _orig(r, ins)

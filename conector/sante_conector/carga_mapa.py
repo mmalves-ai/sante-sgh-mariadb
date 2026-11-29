@@ -331,17 +331,26 @@ _ADOTAR_FORA_DO_LOTE = ("agrupar", "complementa", "adotar_ativo", "adotar_maior"
                         "senao_destino")
 
 
+# revisão W1: texto com formato de data ou hora (o MariaDB compara com DATE/DATETIME/TIME convertendo o texto)
+_TEXTO_DATA_HORA = re.compile(r"\s*[+-]?\d{1,4}\s*[-/.:]\s*\d{1,2}")
+
+
 def _chave_adocao(vs):
     """Chave de adoção NORMALIZADA (carga-velocidade V1-a), mais larga que a igualdade do MariaDB: dois valores que o
     `coluna=%s` da adoção acha iguais (caixa, acento, espaço no fim, número em texto, data e data e hora) dão sempre
     a mesma chave. Chave ausente do conjunto = nenhuma linha do destino casa (a linha vai ao bloco); chave presente =
-    talvez case (a linha vai linha a linha e o banco decide, como antes)."""
+    talvez case (a linha vai linha a linha e o banco decide, como antes).
+    None = "talvez case" sem chave (revisão W1): sobrou caractere fora do ASCII depois da normalização (a colação do
+    banco pode igualá-lo a outro), texto com formato de data ou hora, ou TIME (timedelta/time). A linha com None vai
+    linha a linha; None no conjunto do destino (linha já gravada assim) põe toda linha do destino linha a linha."""
     out = []
     for v in vs:
         if isinstance(v, (bytes, bytearray)):
             v = bytes(v).decode("latin-1")
         if isinstance(v, bool):
             v = int(v)
+        if isinstance(v, (datetime.timedelta, datetime.time)):
+            return None
         if isinstance(v, (int, float, decimal.Decimal)):
             try:
                 out.append(format(decimal.Decimal(repr(v) if isinstance(v, float) else v).normalize(), "f"))
@@ -357,8 +366,13 @@ def _chave_adocao(vs):
             continue
         except (decimal.InvalidOperation, ValueError):
             pass
+        if _TEXTO_DATA_HORA.match(s):
+            return None
         s = unicodedata.normalize("NFKD", s).casefold()
-        out.append("".join(ch for ch in s if ch.isalnum() and not unicodedata.combining(ch)))
+        k = "".join(ch for ch in s if ch.isalnum() and not unicodedata.combining(ch))
+        if not k.isascii():
+            return None
+        out.append(k)
     return tuple(out)
 
 
@@ -869,6 +883,47 @@ def _truncar(v, precisao):
 # ao cofre, o arquivo ao armazenamento, o número livre é reservado)
 _CONCORRENTE_COM_EFEITO = ("#cofre:", "#arquivo:", "#seq_livre:")
 
+# carga-velocidade V1-b: o tipo de cada declaração em `_valores` (antes uma cadeia de `startswith` a cada linha),
+# classificado uma vez por (tabela, destino) em `_plano_colunas`, na MESMA ordem de prioridade da cadeia antiga
+(_K_CONV, _K_PULA, _K_ITEM, _K_PRES, _K_POR_PAI, _K_CONST, _K_VIG, _K_ESTAB, _K_UNICO, _K_SEQ, _K_SEQ_LIVRE,
+ _K_SEQ_FAIXA, _K_RETRATO, _K_GRUPO_LEIT, _K_GRUPO, _K_FILHOS, _K_DH_MAIS, _K_SHA, _K_COD_DER, _K_DATA, _K_DATA_HORA,
+ _K_DIAS, _K_ARIT, _K_ARQ, _K_COFRE, _K_SENHA, _K_SENHA_HASH) = range(27)
+
+
+_SEM_DESP = {}  # V1-b: leitura só (instância sem `__init__`, nos testes)
+
+
+def _tipo_declaracao(c):
+    """V1-b: o ramo de `_valores` da declaração `c` (só depende do nome e das chaves fixas da declaração)."""
+    nome = c["coluna"]
+    if nome == "@id" or nome.startswith("@id:") or nome.startswith("#item@"):
+        return _K_PULA
+    if mapa.eh_item(nome) or nome.startswith("#codigo_item:"):
+        return _K_ITEM
+    if nome.startswith("=~"):
+        return _K_PRES
+    if c.get("por_pai"):
+        return _K_POR_PAI
+    if nome.startswith("="):
+        return _K_CONST
+    if c.get("vigencia", False) is not False and "vigencia" in c:
+        return _K_VIG
+    for k, pre in ((_K_ESTAB, None), (_K_UNICO, "@unico:"), (_K_SEQ, "#seq:"), (_K_SEQ_LIVRE, "#seq_livre:"),
+                   (_K_SEQ_FAIXA, "#seq_faixa:"), (_K_RETRATO, None), (_K_GRUPO_LEIT, ("#grupo_seq@", "#grupo_razao:")),
+                   (_K_GRUPO, "#grupo_"), (_K_FILHOS, "#filhos_"), (_K_DH_MAIS, "#data_hora_mais:"),
+                   (_K_SHA, "#sha256:"), (_K_COD_DER, "#codigo_derivado:"), (_K_DATA, "#data:"),
+                   (_K_DATA_HORA, "#data_hora:"), (_K_DIAS, "#dias:"), (_K_ARIT, ("#dif:", "#soma:")),
+                   (_K_ARQ, "#arquivo:"), (_K_COFRE, "#cofre:"), (_K_SENHA, "#senha:"), (_K_SENHA_HASH, "#senha_hash:")):
+        if k == _K_ESTAB:
+            if nome == "@estabelecimento":
+                return k
+        elif k == _K_RETRATO:
+            if mapa.spec_retrato(nome) is not None:
+                return k
+        elif nome.startswith(pre):
+            return k
+    return _K_CONV
+
 class CargaMapa(carga.Carga):
     def __init__(self, leitor, cr, ctl, eid, imagem_id, mapa_exec, progresso=None, entidades_usadas=(),
                  sincronizar=False, limite_exclusao=None, confirmar_exclusao_em_massa=False, limite_global=None,
@@ -928,6 +983,7 @@ class CargaMapa(carga.Carga):
         self._adiando = self._esvaziando = False
         self._adiar_linha = False           # a linha atual pode ser adiada (decidido em _tabela)
         self._prox_id = {}                  # destino -> próximo id reservado no bloco
+        self._conv_desp = {}  # V1-b: id(declaração) -> (declaração, subtipo, regra efetiva, de-para conhecido)
         self._ad_lote, self._ad_chaves = {}, {}  # V1-a: destino adotado em bloco -> colunas / chaves normalizadas
         # tabela grande dividida por faixa de chave entre gravadores (paralelo.py): as faixas deste gravador, os
         # limites [lo, hi) da chave (None = aberto), os destinos e a reserva de id por bloco do coordenador
@@ -1463,7 +1519,15 @@ class CargaMapa(carga.Carga):
         """Uma coluna da origem pela referência (simples, composta, alternativa ou encadeada), de-para oficial ou de
         valores e regra. (valor, recusa ou None, chave do pai adiada ou None)."""
         nome = c["coluna"]
-        regra = sentinela.regra_efetiva(c["regra"] or "texto", self.subtipo.get(nome, 0))
+        cd = self.__dict__.get("_conv_desp") or _SEM_DESP
+        e = cd.get(id(c))  # V1-b: regra efetiva e de-para conhecido da declaração do plano
+        if e is not None and e[0] is c and e[1] is self.subtipo:
+            regra, dp_ok = e[2], e[3]
+        else:
+            regra = sentinela.regra_efetiva(c["regra"] or "texto", self.subtipo.get(nome, 0))
+            dp_ok = bool(c["depara"]) and depara.conhecido(c["depara"])
+            if e is not None and e[0] is c:  # declaração do plano com o subtipo de outra tabela/execução: refeita
+                cd[id(c)] = (c, self.subtipo, regra, dp_ok)
         if regra == "codigo_maiusculo" and (nome, chave) in getattr(self, "_colide_maiusculo", ()):
             pend.append(("codigo_colisao_reserva", "media"))
             return None, None, None  # decisão 61: o código repetido não grava; a concorrente (reserva) preenche
@@ -1494,7 +1558,7 @@ class CargaMapa(carga.Carga):
             if regra == "chave_origem":
                 regra = "texto"
         pr = None
-        if c["depara"] and depara.conhecido(c["depara"]):
+        if dp_ok:
             x, pr = self._depara(c["depara"]).resolver(raw)
             if pr:
                 pend.append((pr, GRAVIDADE_REGRA.get(pr, "media")))
@@ -2064,8 +2128,18 @@ class CargaMapa(carga.Carga):
                  c["destino"] for c in cols if not c.get("so_criacao")}),
              "periodo": frozenset(c["destino"] for c in cols if c.get("periodo_invertido")),
              "sai": [(c["destino"], c["coluna"][4:]) for c in cols
-                     if c["coluna"].startswith("@id:") and (c.get("senao") or c.get("presumida"))]}
+                     if c["coluna"].startswith("@id:") and (c.get("senao") or c.get("presumida"))],
+             # V1-b: o ramo de cada declaração, se ela tem efeito fora da coluna (concorrente avaliada) e se é `=`
+             "tipos": [(_tipo_declaracao(c), c["coluna"].startswith(_CONCORRENTE_COM_EFEITO),
+                        c["coluna"].startswith("=")) for c in cols]}
         cache[(p["tabela"], dt)] = r
+        sub = getattr(self, "subtipo", None)
+        if sub is not None:  # V1-b: o despacho de `_converter` por declaração (conferido pela identidade em uso)
+            cd = self.__dict__.setdefault("_conv_desp", {})
+            for c in cols:
+                if "regra" in c and "depara" in c:
+                    cd[id(c)] = (c, sub, sentinela.regra_efetiva(c["regra"] or "texto", sub.get(
+                        c["coluna"], 0)), bool(c["depara"]) and depara.conhecido(c["depara"]))
         return r
 
     def _valores(self, p, linha, chave):
@@ -2095,18 +2169,20 @@ class CargaMapa(carga.Carga):
             pend_id = []                       # recusas-fase3 (R2a): pendências das declarações de `id` sem pai
             pos = {}                           # coluna destino -> posição no modelo (colunas concorrentes)
             marcas = {}                        # marca de item -> declaração (`cod:` no #item/#rotulo)
+            tipos = self._plano_colunas(p, dt, op)["tipos"]  # V1-b
             for ic_, c in enumerate(p["colunas"][dt]):
                 nome, dc = c["coluna"], c["destino"]
-                if nome == "@id" or nome.startswith("@id:") or nome.startswith("#item@"):
+                k, efeito, igual = tipos[ic_]
+                if k == _K_PULA:
                     continue  # preenchido na gravação (id do principal ou do secundário `antes`); fora do resumo
-                if mapa.eh_item(nome) or nome.startswith("#codigo_item:"):  # R4: código pelas colunas do item
+                if k == _K_ITEM:  # R4: código pelas colunas do item
                     pos[dc] = len(modelo)
                     modelo.append((dc, _Marca(nome)))
                     marcas[nome] = c
                     continue
                 n0 = len(pend)
                 if dc in pos and modelo[pos[dc]][1] is not None and not c.get("marca") \
-                        and not nome.startswith(_CONCORRENTE_COM_EFEITO):
+                        and not efeito:
                     # V3b (recusas-fase2): concorrente com a coluna já preenchida por declaração anterior não é
                     # avaliada: vale a primeira com valor, e a conversão, o `cod:`, o espelho e o de-para desta não
                     # deixam pendência de ruído (ex.: codigo_inexistente_destino ou valor_fora_do_dominio de um
@@ -2120,121 +2196,7 @@ class CargaMapa(carga.Carga):
                 if c.get("se") and not self._cond(linha, c["se"], pend):
                     x = None  # condição da coluna fora: NULL sem pendência (a próxima concorrente é tentada)
                     fora_se.add(dc)
-                elif nome.startswith("=~"):
-                    x = nome[2:]
-                    # presumida só quando é a gravada (`marca`: em toda linha, aviso deliberado da fatia)
-                    gravada = not (dc in pos and modelo[pos[dc]][1] is not None)
-                    if c.get("marca") or gravada:
-                        pend.append(("valor_presumido", "baixa"))
-                    if gravada:
-                        self._presumidas.add((dt, dc))
-                elif c.get("por_pai"):
-                    pp_itens, recusa = self._por_pai(t, chave, linha, c, pend)
-                    if recusa and recusa[0] == "pai_inexistente" and not pp_itens:
-                        if any(o["destino"] == dc for o in p["colunas"][dt][ic_ + 1:]):
-                            # recusas-fase3: sem pai pela ligação, a declaração seguinte da mesma coluna decide
-                            pend.append(("pai_inexistente", "media"))
-                            pp_itens = None
-                            continue
-                        if (info.get(dc) or (False,))[0]:
-                            # recusas-fase3: coluna que aceita nulo: um item com a coluna nula, aviso visível
-                            pend.append(("pai_inexistente", "baixa"))
-                            pp_itens, recusa = [(POR_PAI_SEM_PAI, [None])], None
-                    if recusa:
-                        return None, None, pend, recusa, []
-                    pos[dc] = len(modelo)
-                    modelo.append((dc, _Marca("#item")))
-                    continue
-                elif nome.startswith("="):
-                    x = nome[1:]
-                elif c.get("vigencia", False) is not False and "vigencia" in c:
-                    # recusas-fase2 (U2): a vigência é derivada (evidência ou data estimada), não valor da origem: não
-                    # conta para o `opcional`; se o secundário não grava, as pendências dela saem com ele
-                    pv = []
-                    x = self._vigencia(p, linha, chave, c["vigencia"], pv)
-                    pend.extend(pv)
-                    pend_vig.extend(pv)
-                elif nome == "@estabelecimento":
-                    x = self._estabelecimento()
-                    if x is None:
-                        return None, None, pend, ("estabelecimento_indefinido", "alta"), []
-                elif nome.startswith("@unico:"):
-                    x = self._unica(nome[7:])
-                    if x is None and not c.get("pendencia_se_nulo"):
-                        return None, None, pend, ("cadastro_unico_indefinido", "alta"), []
-                    # recusas-fase3: com `pendencia_se_nulo:<regra>`, nenhuma ou várias: NULL com a pendência
-                elif nome.startswith("#seq:"):
-                    x = self.seq[nome[5:]]
-                elif nome.startswith("#seq_livre:"):
-                    x = self._seq_livre_valor(nome, linha, chave, pend)
-                elif nome.startswith("#seq_faixa:"):
-                    # concorrente: só consome um número quando nenhuma declaração anterior deu o valor
-                    x = None if (dc in pos and modelo[pos[dc]][1] is not None) else self._seq_faixa_valor(
-                        p, dt, dc, nome, linha)
-                elif mapa.spec_retrato(nome) is not None:  # `#retrato...` e `#sha256:#retrato...`
-                    j = self._retrato(p, linha, nome[8:] if nome.startswith("#sha256:") else nome)
-                    x = hashlib.sha256(j.encode("utf-8")).hexdigest() if nome.startswith("#sha256:") else j
-                elif nome.startswith("#grupo_seq@") or nome.startswith("#grupo_razao:"):
-                    x = self._leitura(nome, chave, (info.get(dc) or (None,) * 5)[4], pend)
-                    algum = algum or x is not None
-                elif nome.startswith("#grupo_"):
-                    x = self._agregado(nome)
-                    algum = algum or x is not None
-                elif nome.startswith("#filhos_"):
-                    x = self._filhos_agregado(p, chave, c, pend)
-                    algum = algum or x is not None
-                elif nome.startswith("#data_hora_mais:"):
-                    x = self._data_hora_mais(t, chave, linha, c, pend)
-                    algum = algum or x is not None
-                elif nome.startswith("#sha256:"):
-                    y = self._texto_fonte(c, linha)
-                    x = None if y is None else hashlib.sha256(
-                        y if isinstance(y, (bytes, bytearray)) else str(y).encode("utf-8")).hexdigest()
-                    algum = algum or x is not None
-                elif nome.startswith("#codigo_derivado:"):
-                    y = self._texto_fonte(c, linha)
-                    _, _, n, pre = (nome.split(":") + [""])[:4]
-                    x, mudou = codigo_derivado(None if y is None else str(y), int(n), pre)
-                    if mudou:
-                        pend.append(("codigo_derivado", "baixa"))
-                    algum = algum or x is not None
-                elif nome.startswith("#data:"):
-                    x, pr = data_composta(*[linha[y] for y in nome[6:].split(",")])
-                    if pr:
-                        pend.append((pr, "media"))
-                    algum = algum or x is not None
-                elif nome.startswith("#data_hora:"):
-                    xs = [linha[y] for y in nome[11:].split(",")]
-                    x, pr = data_hora_composta(*xs, com_ref=len(xs) == 3)
-                    if pr:
-                        pend.append((pr, GRAVIDADE_REGRA.get(pr, "media")))
-                    algum = algum or x is not None
-                elif nome.startswith("#dias:"):
-                    x = self._em_dias(linha, c, pend)
-                    algum = algum or x is not None
-                elif nome.startswith("#dif:") or nome.startswith("#soma:"):
-                    x = self._aritmetica(linha, c, pend)
-                    algum = algum or x is not None
-                elif nome.startswith("#arquivo:"):
-                    x = self._arquivo(t, chave, dt, linha, nome, pend)
-                    algum = algum or x is not None
-                elif nome.startswith("#cofre:"):
-                    # ADR 0007 (17): o segredo vai CIFRADO ao cofre do cliente; a coluna recebe a referência. Sem
-                    # chave mestra ou sem a biblioteca de cifra: NULL e a pendência (falha fechada), nunca em claro
-                    x = self._cofre(t, chave, dt, dc, linha[fonte_especial(nome)], pend)
-                    algum = algum or x is not None
-                elif nome.startswith("#senha:"):  # senha legível ou reversível na origem: argon2id já na carga
-                    y = sentinela.aplicar("texto", linha[fonte_especial(nome)])[0]
-                    x = None if y is None else continuidade.argon2id(str(y))
-                    if y is not None and x is None:
-                        pend.append(("senha_aguarda_argon2", "media"))
-                    algum = algum or x is not None
-                elif nome.startswith("#senha_hash:"):  # hash conhecido: importado, a API regrava no 1º login
-                    x, pr = continuidade.hash_importado(linha[fonte_especial(nome)], nome.split(":")[2])
-                    if pr:
-                        pend.append((pr, "media"))
-                    algum = algum or x is not None
-                else:
+                elif k == _K_CONV:  # V1-b: o caso comum primeiro
                     x, recusa, adiada = self._converter(t, chave, p, linha, c, linha[nome], pend,
                                                         pode_adiar=(info.get(dc) or (True,))[0],
                                                         anulavel=(info.get(dc) or (False,))[0])
@@ -2257,6 +2219,120 @@ class CargaMapa(carga.Carga):
                         if not (any(o["destino"] == "id" for o in p["colunas"][dt][ic_ + 1:])
                                 or op.get("cria") or op.get("opcional")):
                             return None, None, pend, ("pai_inexistente", "media"), []
+                elif k == _K_PRES:
+                    x = nome[2:]
+                    # presumida só quando é a gravada (`marca`: em toda linha, aviso deliberado da fatia)
+                    gravada = not (dc in pos and modelo[pos[dc]][1] is not None)
+                    if c.get("marca") or gravada:
+                        pend.append(("valor_presumido", "baixa"))
+                    if gravada:
+                        self._presumidas.add((dt, dc))
+                elif k == _K_POR_PAI:
+                    pp_itens, recusa = self._por_pai(t, chave, linha, c, pend)
+                    if recusa and recusa[0] == "pai_inexistente" and not pp_itens:
+                        if any(o["destino"] == dc for o in p["colunas"][dt][ic_ + 1:]):
+                            # recusas-fase3: sem pai pela ligação, a declaração seguinte da mesma coluna decide
+                            pend.append(("pai_inexistente", "media"))
+                            pp_itens = None
+                            continue
+                        if (info.get(dc) or (False,))[0]:
+                            # recusas-fase3: coluna que aceita nulo: um item com a coluna nula, aviso visível
+                            pend.append(("pai_inexistente", "baixa"))
+                            pp_itens, recusa = [(POR_PAI_SEM_PAI, [None])], None
+                    if recusa:
+                        return None, None, pend, recusa, []
+                    pos[dc] = len(modelo)
+                    modelo.append((dc, _Marca("#item")))
+                    continue
+                elif k == _K_CONST:
+                    x = nome[1:]
+                elif k == _K_VIG:
+                    # recusas-fase2 (U2): a vigência é derivada (evidência ou data estimada), não valor da origem: não
+                    # conta para o `opcional`; se o secundário não grava, as pendências dela saem com ele
+                    pv = []
+                    x = self._vigencia(p, linha, chave, c["vigencia"], pv)
+                    pend.extend(pv)
+                    pend_vig.extend(pv)
+                elif k == _K_ESTAB:
+                    x = self._estabelecimento()
+                    if x is None:
+                        return None, None, pend, ("estabelecimento_indefinido", "alta"), []
+                elif k == _K_UNICO:
+                    x = self._unica(nome[7:])
+                    if x is None and not c.get("pendencia_se_nulo"):
+                        return None, None, pend, ("cadastro_unico_indefinido", "alta"), []
+                    # recusas-fase3: com `pendencia_se_nulo:<regra>`, nenhuma ou várias: NULL com a pendência
+                elif k == _K_SEQ:
+                    x = self.seq[nome[5:]]
+                elif k == _K_SEQ_LIVRE:
+                    x = self._seq_livre_valor(nome, linha, chave, pend)
+                elif k == _K_SEQ_FAIXA:
+                    # concorrente: só consome um número quando nenhuma declaração anterior deu o valor
+                    x = None if (dc in pos and modelo[pos[dc]][1] is not None) else self._seq_faixa_valor(
+                        p, dt, dc, nome, linha)
+                elif k == _K_RETRATO:  # `#retrato...` e `#sha256:#retrato...`
+                    j = self._retrato(p, linha, nome[8:] if nome.startswith("#sha256:") else nome)
+                    x = hashlib.sha256(j.encode("utf-8")).hexdigest() if nome.startswith("#sha256:") else j
+                elif k == _K_GRUPO_LEIT:
+                    x = self._leitura(nome, chave, (info.get(dc) or (None,) * 5)[4], pend)
+                    algum = algum or x is not None
+                elif k == _K_GRUPO:
+                    x = self._agregado(nome)
+                    algum = algum or x is not None
+                elif k == _K_FILHOS:
+                    x = self._filhos_agregado(p, chave, c, pend)
+                    algum = algum or x is not None
+                elif k == _K_DH_MAIS:
+                    x = self._data_hora_mais(t, chave, linha, c, pend)
+                    algum = algum or x is not None
+                elif k == _K_SHA:
+                    y = self._texto_fonte(c, linha)
+                    x = None if y is None else hashlib.sha256(
+                        y if isinstance(y, (bytes, bytearray)) else str(y).encode("utf-8")).hexdigest()
+                    algum = algum or x is not None
+                elif k == _K_COD_DER:
+                    y = self._texto_fonte(c, linha)
+                    _, _, n, pre = (nome.split(":") + [""])[:4]
+                    x, mudou = codigo_derivado(None if y is None else str(y), int(n), pre)
+                    if mudou:
+                        pend.append(("codigo_derivado", "baixa"))
+                    algum = algum or x is not None
+                elif k == _K_DATA:
+                    x, pr = data_composta(*[linha[y] for y in nome[6:].split(",")])
+                    if pr:
+                        pend.append((pr, "media"))
+                    algum = algum or x is not None
+                elif k == _K_DATA_HORA:
+                    xs = [linha[y] for y in nome[11:].split(",")]
+                    x, pr = data_hora_composta(*xs, com_ref=len(xs) == 3)
+                    if pr:
+                        pend.append((pr, GRAVIDADE_REGRA.get(pr, "media")))
+                    algum = algum or x is not None
+                elif k == _K_DIAS:
+                    x = self._em_dias(linha, c, pend)
+                    algum = algum or x is not None
+                elif k == _K_ARIT:
+                    x = self._aritmetica(linha, c, pend)
+                    algum = algum or x is not None
+                elif k == _K_ARQ:
+                    x = self._arquivo(t, chave, dt, linha, nome, pend)
+                    algum = algum or x is not None
+                elif k == _K_COFRE:
+                    # ADR 0007 (17): o segredo vai CIFRADO ao cofre do cliente; a coluna recebe a referência. Sem
+                    # chave mestra ou sem a biblioteca de cifra: NULL e a pendência (falha fechada), nunca em claro
+                    x = self._cofre(t, chave, dt, dc, linha[fonte_especial(nome)], pend)
+                    algum = algum or x is not None
+                elif k == _K_SENHA:  # senha legível ou reversível na origem: argon2id já na carga
+                    y = sentinela.aplicar("texto", linha[fonte_especial(nome)])[0]
+                    x = None if y is None else continuidade.argon2id(str(y))
+                    if y is not None and x is None:
+                        pend.append(("senha_aguarda_argon2", "media"))
+                    algum = algum or x is not None
+                elif k == _K_SENHA_HASH:  # hash conhecido: importado, a API regrava no 1º login
+                    x, pr = continuidade.hash_importado(linha[fonte_especial(nome)], nome.split(":")[2])
+                    if pr:
+                        pend.append((pr, "media"))
+                    algum = algum or x is not None
                 if x == "@data_carga" and "vigencia" in c:  # vigência: nunca a data da carga (ADR 0007, 16)
                     pv = []  # T2 (corretor): como a `#vigencia`, sai com o secundário opcional que não grava
                     x = self._vigencia(p, linha, chave, None, pv)
@@ -2297,13 +2373,13 @@ class CargaMapa(carga.Carga):
                             self._presumidas.add((dt, dc))
                         if c.get("senao"):  # o valor veio por outro caminho: a recusa de domínio anterior sai
                             apagar.update(i for i in fora[dc] if i < n0)
-                        if nome.startswith("=") or c.get("presumida"):
+                        if igual or c.get("presumida"):
                             self._fixas.add((dt, dc))
                     continue
                 if c.get("presumida") and x is not None:  # recusas-fase2: também a primeira (ou única) declaração
                     pend.append(("valor_presumido", "baixa"))
                     self._presumidas.add((dt, dc))
-                if x is not None and (nome.startswith("=") or c.get("presumida")):
+                if x is not None and (igual or c.get("presumida")):
                     self._fixas.add((dt, dc))
                 pos[dc] = len(modelo)
                 modelo.append((dc, x))
@@ -2893,12 +2969,12 @@ class CargaMapa(carga.Carga):
         ao bloco. Senão vai linha a linha, e o banco decide a adoção como antes."""
         for dt, cols in self._ad_lote.items():
             ja, vis = self._ad_chaves.get(dt), set()
-            if ja is None:
+            if ja is None or None in ja:  # revisão W1: linha do destino sem chave segura: tudo linha a linha
                 return False
             for _, v in vals.get(dt) or ():
                 if all(v.get(a) is not None for a in cols):
                     k = _chave_adocao([v[a] for a in cols])
-                    if k in ja or k in vis:
+                    if k is None or k in ja or k in vis:
                         return False
                     vis.add(k)
         return True
@@ -3143,9 +3219,10 @@ class CargaMapa(carga.Carga):
             if ids:
                 return ids[0][0], True
         if adotar and all(v.get(a) is not None for a in adotar):
-            if self._adiando and dt in (getattr(self, "_ad_chaves", None) or {}):
+            if getattr(self, "_adiando", False) and dt in (getattr(self, "_ad_chaves", None) or {}):
                 # V1-a: linha adiada só quando `_ad_livre` provou que nenhuma linha do destino casa: cria, sem SELECT
-                if _chave_adocao([v[a] for a in adotar]) in self._ad_chaves[dt]:
+                k = _chave_adocao([v[a] for a in adotar])
+                if k is None or k in self._ad_chaves[dt] or None in self._ad_chaves[dt]:
                     raise ErroCarga("adoção em bloco com chave já presente em %s" % dt)
                 return self._inserir(dt, v), False
             ids = self._todas("SELECT id FROM `%s` WHERE %s LIMIT 2" % (dt, " AND ".join("`%s`=%%s" % a for a in adotar)),
@@ -3584,6 +3661,7 @@ class CargaMapa(carga.Carga):
 
     def _tabela(self, p):
         t, dts = p["tabela"], p["destinos"]
+        self._ad_lote, self._ad_chaves = {}, {}  # revisão W1: nada da tabela anterior (nem do Sincronizar, sem lote)
         self._tab_atual = t  # batimento com as linhas processadas da tabela (carga.Batimento)
         ents = [self._nome_ent(t, dt) for dt in dts]
         self._rotulo_tab = (t, dts[0] if dts else "a tabela em carga")  # etapa "lendo as pendências anteriores"
