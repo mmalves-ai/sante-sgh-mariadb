@@ -77,11 +77,11 @@ SEXOS = {"M": ("masculino", "Masculino"), "F": ("feminino", "Feminino"), "I": ("
 CATEGORIAS = {"A": ("ambulatorio", "Ambulatório"), "I": ("internacao", "Internação"),
               "E": ("externo", "Externo"), "U": ("pronto_atendimento", "Pronto atendimento")}
 CARATER = {1: "1", 2: "2"}  # domínio TISS 23 (caráter do atendimento): o catálogo oficial é que diz se existe
-# C1 (2026-11-22): caráter vazio ou 0 (57% e 42,6% na amostra; "não informado" na origem) não recusa o atendimento
-# (ADR 0006: continuidade; ADR 0007, 18: melhor estimativa com pendência). A evidência é a categoria do próprio
-# atendimento: pronto atendimento é urgência/emergência (TISS 23, código 2); as demais, eletivo (código 1).
-CARATER_ESTIMADO = {"U": "2"}
-CARATER_ESTIMADO_PADRAO = "1"
+# C1 (2026-11-22): caráter vazio ou 0 ("não informado" na origem) não recusa o atendimento (ADR 0006: continuidade).
+# Decisão 72 (29/11/2026): também não é estimado pela categoria. O caráter vai à guia TISS e mexe na cobrança (decisão
+# 47: nada de estado acionável presumido); na ProntoCardio são 204.945 de 209.147 (119.727 vazios e 85.218 zero; 0 fora
+# do domínio). O atendimento migrado entra com o caráter nulo (migração 04_REC/99zz_carater_atendimento_migrado: CHECK
+# só do migrado); a guia aponta a falta ao faturar e o hospital completa pela correção do atendimento.
 
 
 def conciliacao_conferida(lidos, vistas, gravados, recusadas, soma_origem, soma_destino):
@@ -150,13 +150,13 @@ def reprocessar_recusadas(ambiente=None):
     return (ambiente.get("CONECTOR_REPROCESSAR_RECUSADAS") or "").strip().lower() in ("1", "s", "sim", "true")
 
 
-def carater_do_atendimento(valor, categoria):
-    """(código TISS 23, regra de pendência ou None). 1 e 2 valem como vieram; vazio ou 0 (não informado): estimado
-    pela categoria (carater_estimado, baixa); outro número: estimado do mesmo modo, com carater_fora_do_dominio."""
+def carater_do_atendimento(valor):
+    """(código TISS 23 ou None, regra de pendência ou None). 1 e 2 valem como vieram; vazio ou 0: None (não
+    informado, nunca estimado: decisão 72) com carater_nao_informado (baixa, agregada: decisão 65); outro número: None
+    com carater_fora_do_dominio (média, linha a linha: o valor da origem não tem par no domínio)."""
     if valor in CARATER:
         return CARATER[valor], None
-    est = CARATER_ESTIMADO.get(categoria, CARATER_ESTIMADO_PADRAO)
-    return est, ("carater_estimado" if valor in (None, 0) else "carater_fora_do_dominio")
+    return None, ("carater_nao_informado" if valor in (None, 0) else "carater_fora_do_dominio")
 TIPOS_PROPRIOS = {
     "tipo_documento_identificacao": [("rg", "Registro geral (identidade)")],
     "tipo_endereco": [("residencial", "Residencial")],
@@ -187,7 +187,7 @@ GRAVADOR_BASE_PEND = [0]  # no gravador: tamanho da lista `pend` herdada no fork
 # `sequencia_renumerada` fica de fora: o detalhe dela muda a cada linha (uma agregada por linha).
 AGREGADAS = frozenset(("valor_presumido", "adotado_existente", "data_sentinela", "hora_com_data", "codigo_derivado",
                        "valor_elevado_ao_minimo", "texto_resumido", "ligado_espelho", "sufixo_na_colisao",
-                       "escolha_pelo_menor", "virada_de_dia"))
+                       "escolha_pelo_menor", "virada_de_dia", "carater_nao_informado"))
 AMOSTRA_AGREGADA = 20
 # recusas-fase3 (28/11/2026): regra de FECHAMENTO da linha provada lixo (sem dado útil, ou só existe pela chave de um pai
 # lixo). Gravada em conector_origem.regra_recusa no lugar da recusa (id_destino nulo), gravidade baixa, agregada como
@@ -1740,7 +1740,7 @@ class Carga:
             pac_chave = str(l["ID_RICADPAC"])
             pac, pac_existe = self._de_para("RICADPAC", pac_chave)
             tp = (txt(l["TP_ATENDIMENTO"]) or "").upper()
-            car, car_pend = carater_do_atendimento(l["CARATER_ATEND"], tp)
+            car, car_pend = carater_do_atendimento(l["CARATER_ATEND"])
             entrada, s0 = momento(l["DATA_HORA_ENTRADA"])
             entrada_presumida = False
             if entrada is None and s0 and l.get("DATA_HORA_INCLUSAO") is not None:
@@ -1755,7 +1755,7 @@ class Carga:
                 regra = ("numero_duplicado" if numero else "numero_ausente", "critica")
             elif tp not in CATEGORIAS:
                 regra = ("categoria_desconhecida", "alta")
-            elif car not in self.carater:
+            elif car is not None and car not in self.carater:
                 regra = ("catalogo_oficial_ausente_carater_tiss", "critica")
             elif entrada is None:  # depois de momento(): sentinela (1899-12-30, ano < 1800) também não serve
                 regra = ("entrada_sentinela" if s0 else "entrada_ausente", "critica")
@@ -1765,7 +1765,7 @@ class Carga:
                 self._pendencia("ATCABECATEND", chave, "entrada_presumida_pela_inclusao", "media")
             if car_pend:
                 self._pendencia("ATCABECATEND", chave, car_pend,
-                                "baixa" if car_pend == "carater_estimado" else "media")
+                                "baixa" if car_pend == "carater_nao_informado" else "media")
             saida, s1 = momento(l["DATA_HORA_SAIDA_EFETIVA"])
             if saida and saida < entrada:
                 self._pendencia("ATCABECATEND", chave, "saida_antes_entrada", "media"); saida = None
@@ -1791,7 +1791,7 @@ class Carga:
                     cod, desc = CATEGORIAS[tp]
                     categoria[tp] = self._catalogo("categoria_atendimento", cod, {"descricao": desc, "tipo_base": cod})
                 v = dict(estabelecimento_id=estab, numero=numero, paciente_id=pac,
-                         categoria_atendimento_id=categoria[tp], carater_atendimento_tiss_id=self.carater[car],
+                         categoria_atendimento_id=categoria[tp], carater_atendimento_tiss_id=self.carater[car] if car else None,
                          fonte_pagadora_id=self._fonte(l["ID_TBCONVEN"]),
                          profissional_id=self._profissional(l["ID_TBCBOPRO_ATENDIMENTO"]), entrada_em=entrada,
                          saida_em=saida, alta_medica_em=alta, situacao=situacao, desfecho=desfecho, origem="migracao")

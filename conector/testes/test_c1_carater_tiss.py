@@ -1,6 +1,6 @@
 """Grupo 1 da liberação da ProntoCardio (C1 a C4), com dados sintéticos (nenhum valor da cópia real).
 
-C1: caráter do atendimento vazio ou 0 não recusa o atendimento (melhor estimativa pela categoria, com pendência) e a
+C1: caráter do atendimento vazio ou 0 não recusa o atendimento (nulo, sem estimativa, com pendência agregada: decisão 72) e a
     conciliação nunca dá conferido quando tudo foi recusado; o catálogo oficial TISS 23 vem do carregador tiss.
 C2: efeito de C1 (a ficha e a alta entram com o atendimento): coberto pela ausência de recusa em C1.
 C3: conselho profissional (TISS 26) carregado pelo carregador oficial: teste em catalogos/testes/test_tiss.py.
@@ -13,22 +13,33 @@ from pathlib import Path
 from sante_conector import carga, sentinela
 
 class CaraterDoAtendimento(unittest.TestCase):
-    def test_vazio_e_zero_estimados_pela_categoria_com_pendencia(self):
-        self.assertEqual(carga.carater_do_atendimento(None, "U"), ("2", "carater_estimado"))
-        self.assertEqual(carga.carater_do_atendimento(0, "U"), ("2", "carater_estimado"))
-        for cat in ("A", "I", "E"):
-            self.assertEqual(carga.carater_do_atendimento(None, cat), ("1", "carater_estimado"))
-            self.assertEqual(carga.carater_do_atendimento(0, cat), ("1", "carater_estimado"))
+    """Decisão 72 (29/11/2026): o caráter vazio ou 0 não é estimado pela categoria (vai à guia TISS e mexe na
+    cobrança): entra nulo, com pendência agregada; o CHECK do destino só aceita o nulo no registro migrado."""
+
+    def test_vazio_e_zero_nao_informados_sem_estimativa(self):
+        for v in (None, 0):
+            self.assertEqual(carga.carater_do_atendimento(v), (None, "carater_nao_informado"))
+        self.assertIn("carater_nao_informado", carga.AGREGADAS)
 
     def test_informado_vale_como_veio_e_fora_do_dominio_tem_pendencia_propria(self):
-        self.assertEqual(carga.carater_do_atendimento(1, "U"), ("1", None))
-        self.assertEqual(carga.carater_do_atendimento(2, "A"), ("2", None))
-        self.assertEqual(carga.carater_do_atendimento(7, "A"), ("1", "carater_fora_do_dominio"))
+        self.assertEqual(carga.carater_do_atendimento(1), ("1", None))
+        self.assertEqual(carga.carater_do_atendimento(2), ("2", None))
+        for v in (7, 3, -1):
+            self.assertEqual(carga.carater_do_atendimento(v), (None, "carater_fora_do_dominio"))
+        self.assertNotIn("carater_fora_do_dominio", carga.AGREGADAS)
 
-    def test_nenhum_caso_fica_sem_codigo_do_catalogo_23(self):
+    def test_nada_estimado_pela_categoria(self):
+        self.assertFalse(hasattr(carga, "CARATER_ESTIMADO"))
         for v in (None, 0, 1, 2, 3, -1):
-            for cat in ("A", "I", "E", "U", ""):
-                self.assertIn(carga.carater_do_atendimento(v, cat)[0], {"1", "2"})
+            self.assertIn(carga.carater_do_atendimento(v)[0], {None, "1", "2"})
+
+    def test_destino_relaxa_so_no_migrado(self):
+        rel = "db/migracoes/04_REC/99zz_carater_atendimento_migrado_tabelas.sql"
+        arq = next(p for p in (Path(__file__).resolve().parents[2] / rel, Path("/app") / rel) if p.is_file())
+        sql = arq.read_text(encoding="utf-8")
+        self.assertIn("MODIFY COLUMN carater_atendimento_tiss_id BIGINT UNSIGNED NULL", sql)
+        self.assertIn("DROP CONSTRAINT IF EXISTS ck_atendimento_carater_migrado", sql)
+        self.assertIn("CHECK (carater_atendimento_tiss_id IS NOT NULL OR origem = 'migracao')", sql)
 
 
 class Conciliacao(unittest.TestCase):

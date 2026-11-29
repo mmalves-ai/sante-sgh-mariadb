@@ -190,7 +190,7 @@ def _gerar_mapa(r, ins):
         if n == 32:
             pac = recusado_pac                      # paciente recusado (pai pendente)
         tp = "AIEU"[n % 4] if n != 33 else "Z"
-        car = 1 + n % 2 if n != 34 else None       # vazio: estimado pela categoria (carater_estimado), não recusa
+        car = 1 + n % 2 if n != 34 else None       # vazio: não informado (nulo, carater_nao_informado; decisão 72), não recusa
         entrada = base + datetime.timedelta(minutes=37 * n, microseconds=123456)
         saida = entrada + datetime.timedelta(hours=1 + n % 30) if n % 5 else None
         if n == 35:
