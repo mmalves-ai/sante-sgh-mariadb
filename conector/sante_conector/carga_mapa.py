@@ -335,6 +335,9 @@ _ADOTAR_FORA_DO_LOTE = ("agrupar", "complementa", "adotar_ativo", "adotar_maior"
                         "senao_destino")
 
 
+# carga-velocidade V6: código do espelho em que a igualdade `_ci` do banco é a do lower() (atalho do pré-carregado)
+_COD_ESPELHO = re.compile(r"[0-9A-Za-z]+")
+
 # revisão W1: texto com formato de data ou hora (o MariaDB compara com DATE/DATETIME/TIME convertendo o texto)
 _TEXTO_DATA_HORA = re.compile(r"\s*[+-]?\d{1,4}\s*[-/.:]\s*\d{1,2}")
 
@@ -3146,6 +3149,8 @@ class CargaMapa(carga.Carga):
         return True
 
     def _inserir(self, tabela, valores):
+        if tabela in ("item_referencia_matmed", "preco_referencia_matmed"):
+            self._esp_inval(tabela, valores)
         ach = getattr(self, "_ad_chaves", None)
         if ach and tabela in ach:  # V1-a: a chave de adoção da linha nova (no bloco ou linha a linha)
             cols = self._ad_lote[tabela]
@@ -3365,6 +3370,25 @@ class CargaMapa(carga.Carga):
                         pend.append(("valor_presumido_retirado", "media"))
         return None
 
+    def _lido_cabecalho(self, dt, rid, nomes, maiores):
+        """carga-velocidade V6: o cabeçalho agrupado relido para o resumo da linha, uma vez por cabeçalho e colunas na
+        tabela (antes, uma ida por linha do grupo). Só o UPDATE do `adotar_maior:` (sem cache), a mescla e o
+        Sincronizar mudam o cabeçalho, e descartam o relido; `CONECTOR_SEM_LOTE=1` desliga (caminho antigo)."""
+        if not nomes:
+            return []
+        cache = self.__dict__.setdefault("_lido_cab", {})
+        if maiores or os.environ.get("CONECTOR_SEM_LOTE") == "1":
+            cache.pop((dt, rid), None)
+        else:
+            x = cache.get((dt, rid), {}).get(tuple(nomes))
+            if x is not None:
+                return list(x)
+        lido = list(self._todas("SELECT %s FROM `%s` WHERE id=%%s" % (
+            ", ".join("`%s`" % c for c in nomes), dt), (rid,))[0])
+        if not maiores:
+            cache.setdefault((dt, rid), {})[tuple(nomes)] = tuple(lido)
+        return lido
+
     def _gravar_ou_adotar(self, dt, v, adotar, complementa=False, maior=(), ativo=(), fixas=(), nulo=()):
         """(id, adotado): com `adotar`, a linha do destino que já tem as mesmas colunas (uma só) é adotada; com
         `complementa`, a linha do pai (`id` resolvido pela referência) recebe as colunas por UPDATE. `fixas`:
@@ -3415,6 +3439,7 @@ class CargaMapa(carga.Carga):
     def _mesclar(self, dt, rid, v):
         """Mescla NÃO destrutiva (ADR 0007, 20): coluna vazia no destino recebe a da origem; conflito mantém o
         destino e guarda o valor da origem em `historico_mescla_migracao` (pendência baixa, sem valor)."""
+        self.__dict__.get("_lido_cab", {}).pop((dt, rid), None)  # V6: o cabeçalho relido não vale mais
         cols = [k for k in v if k not in ("id", "origem") and v[k] is not None]
         if not cols:
             return
@@ -3628,7 +3653,10 @@ class CargaMapa(carga.Carga):
             cod = re.sub(r"\D", "", cod)
         k = (cat, cod, ed)
         if k not in self._esp:
-            if cat in ("brasindice", "simpro"):
+            pre = self._esp_pre(cat, cod, ed) if cat in ("brasindice", "simpro") else None
+            if pre is not None:  # V6: espelho pré-carregado (uma consulta por catálogo e uma por edição)
+                sql = None
+            elif cat in ("brasindice", "simpro"):
                 sql = "SELECT i.id FROM item_referencia_matmed i WHERE i.fonte_referencia=%s AND i.codigo_referencia=%s"
                 args = [cat, cod]
                 if ed:
@@ -3648,7 +3676,7 @@ class CargaMapa(carga.Carga):
                     sql += " ORDER BY tr.vigencia_inicio DESC, tr.id DESC LIMIT 1"
             else:
                 sql, args = "SELECT id FROM logradouro_cep WHERE codigo_cep=%s", [cod]
-            ids = [r[0] for r in self._todas(sql, tuple(args))]
+            ids = pre if sql is None else [r[0] for r in self._todas(sql, tuple(args))]
             if not ids and ed:  # o código existe em outra edição?
                 sem = self._ligar_espelho(dict(esp, edicao="", edicao_coluna=""), codigo, linha, [])
                 self._esp[k] = ("edicao", None) if sem is not None else (None, None)
@@ -3659,6 +3687,52 @@ class CargaMapa(carga.Carga):
             pend.append(("espelho_edicao_inexistente" if motivo == "edicao" else
                          "espelho_ambiguo" if motivo == "ambiguo" else "espelho_codigo_inexistente", "media"))
         return rid
+
+    def _esp_pre(self, cat, cod, ed):
+        """carga-velocidade V6: ids do item do espelho (brasindice/simpro) pelo código, e pela edição, sem uma ida ao
+        banco por linha: (código -> ids) numa consulta por catálogo e (ids com preço na edição) numa por edição. Mesmo
+        resultado da consulta por código: só vale com código e coluna `_ci` e só com caracteres ASCII alfanuméricos
+        (nos dois lados), em que a igualdade do banco é a do `lower()`; senão None (a consulta por linha, como antes).
+        Inserção no espelho invalida o pré-carregado (`_esp_inval`); `CONECTOR_SEM_LOTE=1` desliga (caminho antigo)."""
+        if os.environ.get("CONECTOR_SEM_LOTE") == "1" or not _COD_ESPELHO.fullmatch(cod):
+            return None
+        pre = self.__dict__.setdefault("_esp_cod", {})
+        if cat not in pre:
+            col = self._todas("SELECT COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()"
+                              " AND TABLE_NAME='item_referencia_matmed' AND COLUMN_NAME='codigo_referencia'")
+            mapa_cod = {} if col and (col[0][0] or "").endswith("_ci") else False
+            if mapa_cod is not False:
+                for rid, c in self._todas("SELECT id, codigo_referencia FROM item_referencia_matmed"
+                                          " WHERE fonte_referencia=%s", (cat,)):
+                    if c is None:
+                        continue
+                    if not isinstance(c, str) or not _COD_ESPELHO.fullmatch(c):
+                        mapa_cod = False  # código que a igualdade do banco compara de outro jeito: sem atalho
+                        break
+                    mapa_cod.setdefault(c.lower(), []).append(rid)
+            pre[cat] = mapa_cod
+        if pre[cat] is False:
+            return None
+        ids = pre[cat].get(cod.lower(), [])
+        if ed and ids:
+            eds = self.__dict__.setdefault("_esp_ed", {})
+            if ed not in eds:
+                eds[ed] = {r[0] for r in self._todas(
+                    "SELECT DISTINCT pr.item_referencia_matmed_id FROM preco_referencia_matmed pr JOIN"
+                    " edicao_referencia_matmed e ON e.id=pr.edicao_referencia_matmed_id WHERE e.numero_edicao=%s",
+                    (ed,))}
+            ids = [i for i in ids if i in eds[ed]]
+        return list(ids)
+
+    def _esp_inval(self, tabela, valores):
+        """V6: a inserção que muda o que a consulta por código acharia descarta o pré-carregado (refeito na próxima)."""
+        if tabela == "item_referencia_matmed" and self.__dict__.get("_esp_cod"):
+            fonte = valores.get("fonte_referencia")
+            for cat in list(self._esp_cod):
+                if not isinstance(fonte, str) or fonte.strip().lower() == cat:
+                    del self._esp_cod[cat]
+        elif tabela == "preco_referencia_matmed" and self.__dict__.get("_esp_ed"):
+            self._esp_ed.clear()
 
     def _evidencia(self, tab, cols):
         """({chave: data mais antiga da linha}, data mais antiga da tabela) nas colunas de evidência (cache)."""
@@ -3829,6 +3903,7 @@ class CargaMapa(carga.Carga):
 
     def _tabela(self, p):
         t, dts = p["tabela"], p["destinos"]
+        self._lido_cab = {}  # V6: cabeçalho relido só dentro da tabela
         self._ad_lote, self._ad_chaves = {}, {}  # revisão W1: nada da tabela anterior (nem do Sincronizar, sem lote)
         self._tab_atual = t  # batimento com as linhas processadas da tabela (carga.Batimento)
         ents = [self._nome_ent(t, dt) for dt in dts]
@@ -4126,11 +4201,11 @@ class CargaMapa(carga.Carga):
                                     c.execute("UPDATE `%s` SET %s WHERE id=%%s" % (dt, ", ".join(
                                         "`%s`=GREATEST(COALESCE(`%s`, %%s), %%s)" % (m, m) for m in maiores)),
                                         [x for m in maiores for x in (v[m], v[m])] + [rid])
-                            lido = list(self._todas("SELECT %s FROM `%s` WHERE id=%%s" % (
-                                ", ".join("`%s`" % c for c in nomes), dt), (rid,))[0]) if nomes else []
+                            lido = self._lido_cabecalho(dt, rid, nomes, maiores)
                             if anterior and any(not isinstance(a, _PADRAO) and n not in maiores and canon(a) != canon(b)
                                                 for n, a, b in zip(nomes, cs, lido)):
                                 if self.sinc:  # a origem vence: agregados recalculados de todas as linhas lidas do grupo
+                                    self._lido_cab.pop((dt, rid), None)
                                     sincronizar_mod.atualizar(self, dt, rid, {
                                         n: x for n, x in v.items() if n not in maiores and n != "id"},
                                         [str(x) for x in cs if isinstance(x, _PADRAO)])
