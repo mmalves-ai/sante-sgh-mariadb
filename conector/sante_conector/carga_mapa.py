@@ -3085,19 +3085,34 @@ class CargaMapa(carga.Carga):
         {destino: colunas da adoção}."""
         t, ops = p["tabela"], p.get("opcoes") or {}
         if adotar:
-            self._ad_lote, self._ad_nulo = {}, {}
+            self._ad_lote, self._ad_nulo, self._ad_grupo = {}, {}, set()
         if os.environ.get("CONECTOR_SEM_LOTE") == "1":  # chave de segurança: volta à gravação linha a linha
             return False
-        ad, nul = {}, {}
+        ad, nul, grp = {}, {}, set()
+        d0 = p["destinos"][0]
+        op0 = ops.get(d0) or {}
+        fresco = not (op0.get("adotar") or op0.get("agrupar") or op0.get("complementa"))  # `@id`: sempre id novo
+        fora = any((o or {}).get("aplicar_em") or (o or {}).get("senao_destino") for o in ops.values())
         for dt in p["destinos"]:
             op = ops.get(dt) or {}
-            if op.get("agrupar") or op.get("complementa"):
+            if op.get("complementa"):
                 return False
-            if op.get("adotar"):
-                if not adotar or t in PROVISORIO or any(op.get(o) for o in _ADOTAR_FORA_DO_LOTE) or any(
-                        (o or {}).get("aplicar_em") or (o or {}).get("senao_destino") for o in ops.values()) or any(
+            if op.get("agrupar"):
+                # V6B: cabeçalho de grupo secundário (sem `adotar_maior:` e afins): a linha que o cria ou adota segue
+                # linha a linha, como antes (mesma ordem, mesmos ids); as outras do grupo, com o cabeçalho já resolvido
+                # nesta execução (`_cab`), vão ao bloco (`_grupo_pronto`)
+                if not adotar or dt == d0 or fora or t in PROVISORIO or any(
+                        op.get(o) for o in _ADOTAR_FORA_DO_LOTE if o != "agrupar"):
+                    return False
+                grp.add(dt)
+            elif op.get("adotar"):
+                if not adotar or t in PROVISORIO or any(op.get(o) for o in _ADOTAR_FORA_DO_LOTE) or fora or any(
                         c["destino"] in op["adotar"] and c["coluna"].startswith(("@", "#item@"))
+                        and not (c["coluna"] == "@id" and fresco and self._fk_para(dt, c["destino"], d0))
                         for c in p["colunas"][dt]):
+                    # V6B: `@id` do principal criado na linha (id novo, maior que todos os já citados no destino:
+                    # nenhuma linha do destino o cita) não impede o bloco; na linha ligada, o id do espelho é conferido
+                    # antes (`_ligado_adiavel`)
                     return False
                 ad[dt] = tuple(op["adotar"])
                 nul[dt] = frozenset(op.get("adotar_nulo") or ())
@@ -3111,7 +3126,65 @@ class CargaMapa(carga.Carga):
         if re.search(r"(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])" % re.escape(t), json.dumps(p["colunas"], default=str)):
             return False
         if adotar:
-            self._ad_lote, self._ad_nulo = ad, nul
+            self._ad_lote, self._ad_nulo, self._ad_grupo = ad, nul, grp
+        return True
+
+    def _fk_para(self, dt, col, ref):
+        """V6B: nenhuma linha de `dt` cita, em `col`, um id que `ref` ainda vá criar: o maior valor de `col` é menor que o
+        próximo id de `ref` (o maior entre MAX(id)+1 e o AUTO_INCREMENT), conferido no começo da tabela. Daí em diante
+        os ids novos de `ref` só crescem e `col` só recebe esses ids ou os do espelho (já existentes)."""
+        with self.cr.cursor() as c:
+            c.execute("SELECT (SELECT COALESCE(MAX(`%s`), 0) FROM `%s`) < GREATEST((SELECT COALESCE(MAX(id), 0) + 1 FROM"
+                      " `%s`), COALESCE((SELECT AUTO_INCREMENT FROM information_schema.TABLES WHERE"
+                      " TABLE_SCHEMA=DATABASE() AND TABLE_NAME=%%s), 0))" % (col, dt, ref), (ref,))
+            return bool(c.fetchone()[0])
+
+    def _grupo_pronto(self, t):
+        """V6B: sem cabeçalho agrupado no bloco, ou o do grupo da linha já gravado ou adotado nesta execução."""
+        return not getattr(self, "_ad_grupo", None) or (self._grp is not None and (t, self._grp[0]) in self._cab)
+
+    def _ligado_adiavel(self, t, p, dts, ligado, vals, campos):
+        """V6B: a linha ligada ao espelho com secundários (item faturável do item) vai ao bloco quando nada nela
+        conversa com o banco: linha nova, cabeçalho do grupo já resolvido, nenhum padrão do destino e nenhuma adoção
+        possível (o `@id` é o item do espelho, conferido contra as chaves do destino e do bloco)."""
+        if (self._atualizar is not None or getattr(self, "_desfeito", None) is not None or not self._grupo_pronto(t)
+                or any(isinstance(x, _PADRAO) for dt in dts[1:] for _, cs in campos[dt] for x in cs)):
+            return False
+        sub = {}
+        for dt in self._ad_lote:
+            if dt not in vals:
+                return False
+            ids = [c["destino"] for c in p["colunas"][dt] if c["coluna"] == "@id"]
+            if any(c["coluna"].startswith(("@id:", "#item@")) and c["destino"] in self._ad_lote[dt]
+                   for c in p["colunas"][dt]):
+                return False
+            sub[dt] = [(suf, dict(v, **{k: ligado for k in ids})) for suf, v in vals[dt]]
+        return self._cabe_no_bloco(p, dts[1:], vals) and self._ad_livre(sub)
+
+    def _cabe_no_bloco(self, p, dts, vals):
+        """V6B (causa da divergência lote x linha a linha no FCPARAM da l8_03): a recusa de CAMPO (1048 coluna NOT NULL
+        com NULL, 1364 sem valor nem padrão, 1406 texto longo demais) acontece antes da gravação no MariaDB e não
+        consome o autoincremento; na linha adiada o id já estava reservado, e as linhas seguintes do bloco ficavam com
+        o id deslocado. A linha que certamente cairia numa delas segue linha a linha (mesmos ids e mesma recusa)."""
+        meta = self.__dict__.setdefault("_meta_campos", {})
+        for dt in dts:
+            if dt not in meta:
+                with self.cr.cursor() as c:
+                    c.execute("SELECT COLUMN_NAME, IS_NULLABLE='NO' AND COLUMN_DEFAULT IS NULL AND EXTRA NOT LIKE"
+                              " '%%auto_increment%%' AND EXTRA NOT LIKE '%%GENERATED%%', IS_NULLABLE='NO',"
+                              " CHARACTER_MAXIMUM_LENGTH FROM information_schema.COLUMNS WHERE"
+                              " TABLE_SCHEMA=DATABASE() AND TABLE_NAME=%s", (dt,))
+                    meta[dt] = [(n, bool(o), bool(nn), lim) for n, o, nn, lim in c.fetchall() if n != "criado_em"]
+            tardias = {c["destino"] for c in p["colunas"][dt] if c["coluna"].startswith(("@", "#item@"))}
+            for _, v in vals.get(dt) or ():
+                for n, obrig, nn, lim in meta[dt]:
+                    if n in tardias:
+                        continue
+                    x = v.get(n)
+                    if x is None and (nn and n in v or obrig and n not in v):
+                        return False
+                    if lim is not None and isinstance(x, str) and len(x) > lim:
+                        return False
         return True
 
     def _ad_completa(self, dt, v, cols):
@@ -3370,6 +3443,12 @@ class CargaMapa(carga.Carga):
                         pend.append(("valor_presumido_retirado", "media"))
         return None
 
+    def _sem_esvaziar(self, sql, args=()):
+        """V6B: leitura de linha que já estava no banco antes do bloco aberto (o bloco só INSERE linhas novas)."""
+        with self.cr.cursor() as c:
+            c.execute(sql, args)
+            return c.fetchall()
+
     def _lido_cabecalho(self, dt, rid, nomes, maiores):
         """carga-velocidade V6: o cabeçalho agrupado relido para o resumo da linha, uma vez por cabeçalho e colunas na
         tabela (antes, uma ida por linha do grupo). Só o UPDATE do `adotar_maior:` (sem cache), a mescla e o
@@ -3383,8 +3462,9 @@ class CargaMapa(carga.Carga):
             x = cache.get((dt, rid), {}).get(tuple(nomes))
             if x is not None:
                 return list(x)
-        lido = list(self._todas("SELECT %s FROM `%s` WHERE id=%%s" % (
-            ", ".join("`%s`" % c for c in nomes), dt), (rid,))[0])
+        # V6B: dentro da linha adiada, o cabeçalho (gravado antes, fora do bloco, que só tem INSERT) é lido sem esvaziar
+        ler = self._sem_esvaziar if getattr(self, "_adiando", False) else self._todas
+        lido = list(ler("SELECT %s FROM `%s` WHERE id=%%s" % (", ".join("`%s`" % c for c in nomes), dt), (rid,))[0])
         if not maiores:
             cache.setdefault((dt, rid), {})[tuple(nomes)] = tuple(lido)
         return lido
@@ -3550,7 +3630,9 @@ class CargaMapa(carga.Carga):
                     self._pendencia(t, chave, "adotado_existente", "baixa")
                     self.cont["adotadas"] = self.cont.get("adotadas", 0) + 1
                 cs = [rid if x is _ID_CRIADO else x for x in cs]  # recusas fase 3: a linha criada, com o id gravado
-                if nomes and (adotado or releitura or any(isinstance(x, _PADRAO) for x in cs)):
+                if nomes and releitura and not adotado and not any(isinstance(x, _PADRAO) for x in cs):
+                    cs = self._lido_cabecalho(dt, rid, nomes, ())  # V6B: o cabeçalho relido uma vez
+                elif nomes and (adotado or releitura or any(isinstance(x, _PADRAO) for x in cs)):
                     cs = list(self._todas("SELECT %s FROM `%s` WHERE id=%%s" % (
                         ", ".join("`%s`" % c for c in nomes), dt), (rid,))[0])
                 hd = hashlib.sha256("|".join(canon(x) for x in cs).encode()).digest()
@@ -3904,7 +3986,7 @@ class CargaMapa(carga.Carga):
     def _tabela(self, p):
         t, dts = p["tabela"], p["destinos"]
         self._lido_cab = {}  # V6: cabeçalho relido só dentro da tabela
-        self._ad_lote, self._ad_chaves = {}, {}  # revisão W1: nada da tabela anterior (nem do Sincronizar, sem lote)
+        self._ad_lote, self._ad_chaves, self._ad_grupo = {}, {}, set()  # revisão W1: nada da tabela anterior
         self._tab_atual = t  # batimento com as linhas processadas da tabela (carga.Batimento)
         ents = [self._nome_ent(t, dt) for dt in dts]
         self._rotulo_tab = (t, dts[0] if dts else "a tabela em carga")  # etapa "lendo as pendências anteriores"
@@ -3998,7 +4080,8 @@ class CargaMapa(carga.Carga):
                 if ligado is not None and (self._atualizar is None or self._atualizar[0] == ligado):
                     # o resumo é o relido do item do espelho (como na adoção): a conciliação confere a ligação
                     nomes = cl[dts[0]][0][0]
-                    cs = list(self._todas("SELECT %s FROM `%s` WHERE id=%%s" % (
+                    # V6B: o item do espelho já está no banco e o bloco só tem INSERT de linhas novas: lido sem esvaziar
+                    cs = list(self._sem_esvaziar("SELECT %s FROM `%s` WHERE id=%%s" % (
                         ", ".join("`%s`" % c for c in nomes), dts[0]), (ligado,))[0])
                     hd = hashlib.sha256("|".join(canon(x) for x in cs).encode()).digest()
 
@@ -4017,13 +4100,17 @@ class CargaMapa(carga.Carga):
                                 self._pendencia(t, chave, *_pa(x))
                             self._secundarias_ligado(t, chave, h, p, dts, ents, ligado, vs, cl)
                     self.cont["ligadas_espelho"] = self.cont.get("ligadas_espelho", 0) + 1
-                    if os.environ.get("CONECTOR_SEM_LOTE") == "1" or len(dts) > 1:
+                    if os.environ.get("CONECTOR_SEM_LOTE") == "1" or len(dts) > 1 and not (
+                            adiavel and sit == "nova" and completar is None
+                            and self._ligado_adiavel(t, p, dts, ligado, _v, cl)):
                         ligar()
                     else:
                         self._linha_adiada(t, chave, ents[0], h, ligar)
                     tabela(self.origem, ents[0], ResumoOrigem)[chave] = hd.hex()
                     if self._fila and self._fila[-1]["linha"][:2] == (t, chave):
-                        self._fila[-1]["origem"] = [(ents[0], chave)]
+                        self._fila[-1]["origem"] = [(ents[0], chave)] + [
+                            (ents[i], chave + ("/" + suf if suf else "")) for i in range(1, len(dts))
+                            for suf, _ in _v.get(dts[i]) or ()]
                     continue
                 pf = []  # pai do filtro inexistente/ambíguo: recusada pela regra do pai (média), nunca gravada
                 fora = next((f for f in p.get("filtros") or [] if not self._cond(linha, f, pf)), None)
@@ -4243,7 +4330,9 @@ class CargaMapa(carga.Carga):
             self._adiar_linha = (adiavel and sit == "nova" and self._atualizar is None and completar is None
                                  and not any(isinstance(x, _PADRAO) for dt in dts for _, cs in campos[dt] for x in cs)
                                  and not dif  # recusas fase 3: a adiada se registra pelo resultado da linha
-                                 and (not self._ad_lote or self._ad_livre(vals)))  # V1-a: adoção só linha a linha
+                                 and (not self._ad_lote or self._ad_livre(vals))  # V1-a: adoção só linha a linha
+                                 and self._grupo_pronto(t)  # V6B: o cabeçalho do grupo é criado linha a linha
+                                 and self._cabe_no_bloco(p, dts, vals))  # V6B: a recusa de campo, linha a linha
             try:
                 ids = self._linha_nova(t, chave, ents[0], h, gravar)
                 if not ids:  # recusas fase 3: linha recusada (restrição): a `pendencia_se_nulo` adiada fica, como antes
