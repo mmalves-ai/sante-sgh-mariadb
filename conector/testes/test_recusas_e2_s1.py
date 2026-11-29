@@ -133,5 +133,22 @@ class MotorPelasFksDoBanco(unittest.TestCase):
         self.assertEqual(vistos["fks"], {("filho", "pai_id")})
 
 
+class CaminhosQueResolvemOId(unittest.TestCase):
+    """S1.3: com de-para conhecido ou via `cod:`/`espelho:` o motor resolve o id: a regra explícita não é recusada."""
+
+    def test_ref_declarada_ou_gerada_com_caminho_proprio_passa(self):
+        fks = {("filho", "pai_id")}
+        for extra in ({"via": "cod:PAI.COD"}, {"via": "espelho:simpro"}, {"via": "ref:PAI;espelho:simpro"},
+                      {"via": "ref:PAI;cod:PAI.COD"}, {"depara": "valores"}, {"via": "ref:PAI", "depara": "valores"}):
+            m = _mapa_ref_gerada("filho.pai_id", **extra)
+            self.assertEqual(mapa.erros_regra_desliga_referencia(m["colunas_decl"], m["colunas"], fks), [], extra)
+        g = _mapa_ref_gerada("filho.pai_id")
+        g["colunas"][0]["depara"] = "valores"  # de-para da coluna gerada
+        self.assertEqual(mapa.erros_regra_desliga_referencia(g["colunas_decl"], g["colunas"], fks), [])
+        for extra in ({}, {"via": "ref:PAI"}, {"depara": "inexistente_x"}):  # sem caminho próprio: segue recusada
+            m = _mapa_ref_gerada("filho.pai_id", **extra)
+            self.assertEqual(len(mapa.erros_regra_desliga_referencia(m["colunas_decl"], m["colunas"], fks)), 1, extra)
+
+
 if __name__ == "__main__":
     unittest.main()

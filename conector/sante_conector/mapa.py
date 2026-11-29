@@ -666,17 +666,23 @@ def regra_desliga_referencia(c, gerada=None, ddl=None):
     - referência gerada (sem `ref:` declarado) com regra declarada, sem de-para nem `cod:`, quando a coluna do destino
       é chave estrangeira no DDL (a regra explícita sobre referência gerada é o código da origem por decisão, ex.:
       `codigo_rais`, `sequencia`; numa FK é o id cru). Referência composta, alternativa ou encadeada (passos) não
-      depende da regra, e a coluna especial (`=`, `@`, `#`) não passa pela referência."""
+      depende da regra, e a coluna especial (`=`, `@`, `#`) não passa pela referência.
+    - nunca quando a coluna tem de-para (declarado ou gerado) ou a via traz `cod:`/`espelho:` (o motor resolve o id)."""
     n = c.get("coluna") or ""
     regra = c.get("regra") or ""
     if _especial_decl(n) or not regra or regra == "chave_origem" or (c.get("destino") or "").count(".") != 1:
         return ""
     via = (c.get("via") or "").split(";")
+    g = gerada or {}
+    # S1.3: o id vem por outro caminho que o motor resolve (de-para conhecido, `cod:` ou `espelho:`): a regra não desliga
+    dps = (c.get("depara") or "", g.get("depara") or "")
+    if any(d == "valores" or (d and depara.conhecido(d)) for d in dps) or any(
+            x.startswith(("cod:", "espelho:")) for x in via):
+        return ""
     rd = referencia_declarada(c)
     if rd:
         return regra if ref_simples(rd) or not passos_ref(rd) else ""  # sem passos: o motor a trata como simples
-    g = gerada or {}
-    if not g.get("referencia") or c.get("depara") or g.get("depara") or any(x.startswith("cod:") for x in via):
+    if not g.get("referencia"):
         return ""
     return regra if _fk_destino(ddl, c.get("destino")) else ""
 
