@@ -22,7 +22,18 @@ Ordem do plano:
   destino vem de um bloco reservado pelo coordenador a cada gravador (`reservar`), nunca do MAX+1; o hash por bloco
   do Sincronizar só apaga os blocos sumidos dentro da faixa do gravador. Só a 1ª carga da tabela se divide
   (`primeira_carga`): no Sincronizar e na reexecução a tabela vai inteira a um gravador, como antes;
-- onda de uma tabela só, sem divisão, roda no próprio coordenador, como antes.
+- onda de uma tabela só, sem divisão, roda no próprio coordenador, como antes (só no modo CONECTOR_ONDAS=1).
+
+FILA SEM BARREIRA (carga-velocidade W2, 2026-11-29): no ensaio 1 as ondas rodavam em série e cada uma esperava a tabela
+mais lenta; com uma só tabela grande não dividida na onda os outros 5 gravadores ficavam parados (200 a 470 linhas/s).
+Agora (`_Fila`, `_Agenda`) uma tabela (ou cada parte da dividida) entra na fila de prontas quando TODAS as tabelas
+ligadas a ela antes no plano (o mesmo grafo de `ondas`: dependências, menções, chaves estrangeiras do DDL, complemento
+x filho, duas fases) terminaram e foram JUNTADAS no coordenador; os gravadores pegam sempre a maior pronta. O que o fim
+da onda fazia (`_fim_onda`: marca de continuação, compactação, liberação do de-para, medição) é feito por tabela
+concluída, com a liberação quando a tabela e todas as ligadas a ela estão concluídas. O gravador só pega tarefa que já
+estava pronta quando ele nasceu (o estado herdado contém os pais dela) e devolve o estado (termina) logo depois de uma
+tabela que tem filho esperando; o coordenador cria gravadores novos (até N) com o estado atual. Duas tarefas
+simultâneas nunca são ligadas, como as tabelas de uma onda. `CONECTOR_ONDAS=1` volta à barreira de onda (comparação).
 
 Memória (rodada retomar-importacao, 2026-11-23; a carga real chegou a 34 GB no coordenador e o par a 70 GB):
 - o de-para (`existente[t]`) é carregado sob demanda e, se grande (CONECTOR_ESTADO_MIN linhas, padrão 20 mil), é
@@ -76,6 +87,7 @@ import signal
 import sys
 import time
 import traceback
+import types
 import zlib
 from multiprocessing import reduction
 from multiprocessing.connection import Connection, Pipe, wait
@@ -157,8 +169,10 @@ def ultimo_uso(n, refs, pos):
     return u
 
 
-def _fim_onda(cm, k, onda, uso, log=True):
-    """Onda commitada: marca de tabela concluída (continuação), estado grande compactado ou liberado e medição."""
+def _fim_onda(cm, k, onda, uso, log=True, livre=None):
+    """Onda commitada: marca de tabela concluída (continuação), estado grande compactado ou liberado e medição.
+    Na fila sem barreira (`_Agenda`) é chamada por tabela concluída (`onda` = [i], `k` = a onda dela) e `livre(j)` (a
+    tabela j e todas as ligadas a ela concluídas) troca `uso[j] <= k`."""
     tabs = [cm.plano[i]["tabela"] for i in onda]
     if isinstance(getattr(cm, "cr", None), pymysql.connections.Connection) and not getattr(cm, "_sem_marca", False):
         from . import continuar
@@ -176,7 +190,7 @@ def _fim_onda(cm, k, onda, uso, log=True):
     livres = set()
     for j, p in enumerate(cm.plano):
         t = p["tabela"]
-        if uso[j] <= k and len(cm.existente.get(t) or ()) >= lim:
+        if (livre(j) if livre is not None else uso[j] <= k) and len(cm.existente.get(t) or ()) >= lim:
             del cm.existente[t]
             livres.add(t)
     if livres:
@@ -190,8 +204,11 @@ def _fim_onda(cm, k, onda, uso, log=True):
     mem["ultima"] = m
     if m["rss_mb"] is not None and m["rss_mb"] >= (mem.get("pico") or {}).get("rss_mb", -1):
         mem["pico"] = dict(m, onda=k + 1)
+        if livre is not None:
+            mem["pico"]["tabela"] = tabs[0]
     if log:
-        print("conector memoria onda %d: %s" % (k + 1, json.dumps(m, sort_keys=True)), file=sys.stderr, flush=True)
+        print("conector memoria onda %d%s: %s" % (k + 1, "" if livre is None else " tabela " + tabs[0],
+                                                  json.dumps(m, sort_keys=True)), file=sys.stderr, flush=True)
 
 
 def _compactar_tabela(cm, p, lim=None):
@@ -1165,20 +1182,28 @@ class GravadorFalhou(RuntimeError):
         super().__init__("gravador %d falhou: %s" % (pid, resumo))
         self.detalhe = detalhe
 
-def _servir(cm, filhos, fila, ao_feito, somar=frozenset()):
+def _servir(cm, filhos, fila, ao_feito, somar=frozenset(), agenda=None):
     """Atende os gravadores até todos devolverem o estado: leituras da origem, próxima tarefa, reserva de ids do
-    destino da tabela dividida e o resultado."""
-    fluxos, vivos, sid, prox = {}, dict(filhos), itertools.count(1), {}
+    destino da tabela dividida e o resultado. Com `agenda` (fila sem barreira), `filhos` é o dicionário vivo da agenda
+    (ela cria gravadores durante o atendimento), a próxima tarefa e o fim de cada gravador vão a ela e `somar` cresce."""
+    fluxos, sid = {}, itertools.count(1)
+    vivos, prox = (dict(filhos), {}) if agenda is None else (filhos, agenda.prox)
+    cont = agenda if agenda is not None else types.SimpleNamespace(seq=0, nasc={})
     pulsar, lidas = getattr(getattr(cm, "progresso", None), "pulsar", None), [0]  # batimento da onda (carga.Batimento), só aqui
     pl, pausados, partes = _placar(cm), [], {}
-    juntadas = set()  # (atributo, chave) compactável juntado nesta onda; chave None: o atributo inteiro trocado
+    # (atributo, chave) compactável juntado: nº da junção (`cont.seq`); chave None: o atributo inteiro trocado. O gravador
+    # nascido na junção `cont.nasc[con]` herdou tudo o que foi juntado até ela (na onda: 0, nada juntado antes)
+    juntadas = {}
     # tabela dividida: vários gravadores da onda têm a mesma chave (cada um devolve só as suas faixas); fica fora da trava
-    divididas = set(somar)
-    for p in getattr(cm, "plano", None) or ():
-        if isinstance(p, dict) and p.get("tabela") in somar and hasattr(cm, "_nome_ent"):
-            divididas.update(cm._nome_ent(p["tabela"], dt) for dt in p.get("destinos") or ())
+    div = [-1, set()]
 
     def da_dividida(k):
+        if div[0] != len(somar):  # a agenda acrescenta a tabela dividida quando ela fica pronta
+            div[0], div[1] = len(somar), set(somar)
+            for p in getattr(cm, "plano", None) or ():
+                if isinstance(p, dict) and p.get("tabela") in somar and hasattr(cm, "_nome_ent"):
+                    div[1].update(cm._nome_ent(p["tabela"], dt) for dt in p.get("destinos") or ())
+        divididas = div[1]
         return k in divididas or (isinstance(k, tuple) and any(e in divididas for e in k if isinstance(e, str)))
 
     def batida():  # batimento durante a junção: o progresso lê o pedido de pausa da plataforma
@@ -1215,6 +1240,8 @@ def _servir(cm, filhos, fila, ao_feito, somar=frozenset()):
                 g = fluxos.pop(a[0], None)
                 if g is not None:
                     g.close()
+            elif op == "tabela" and agenda is not None:
+                con.send((rid, True, agenda.proxima(con, a[0])))
             elif op == "tabela":
                 if a[0] is not None:
                     ao_feito(a[0])
@@ -1239,6 +1266,8 @@ def _servir(cm, filhos, fila, ao_feito, somar=frozenset()):
                 except OSError:
                     pass
                 pausados.append(a[0] if a else None)
+                if agenda is not None:
+                    agenda.parou(con)
             elif op == "reservar":  # bloco de ids do destino: começa no MAX+1 do início da onda, nunca repete
                 dt, q = a
                 if dt not in prox:
@@ -1255,7 +1284,7 @@ def _servir(cm, filhos, fila, ao_feito, somar=frozenset()):
                 # barata abaixo recusa (o gravador levanta) se a chave, ou o atributo inteiro, já foi juntada nesta
                 # onda, em vez de servir um valor diferente do que o gravador herdaria. Exceção: a chave da tabela
                 # dividida, que cada gravador da onda filtra pelas suas faixas (`_FILTRO`).
-                if (a[0], a[1]) in juntadas or (a[0], None) in juntadas:
+                if max(juntadas.get((a[0], a[1]), 0), juntadas.get((a[0], None), 0)) > cont.nasc.get(con, 0):
                     con.send((rid, False, "compacto %s[%r] já juntado nesta onda: tabelas da onda não são disjuntas"
                               % (a[0], a[1])))
                 else:
@@ -1267,9 +1296,12 @@ def _servir(cm, filhos, fila, ao_feito, somar=frozenset()):
                 del vivos[con]
                 _esperar_fim(pid)
                 ops = partes.pop(con, []) + list(a[0] or ())  # "fim" sem diferença: só as partes
-                juntadas.update((o[1], o[3]) for o in ops if o[0] == "" and o[1] in _COMPACTAVEIS
+                cont.seq += 1
+                juntadas.update(((o[1], o[3]), cont.seq) for o in ops if o[0] == "" and o[1] in _COMPACTAVEIS
                                 and (o[3] is not None or o[2] == "set") and not da_dividida(o[3]))
                 _juntar(cm, ops, somar, entre=batida)
+                if agenda is not None:
+                    agenda.juntou(con)
             elif op == "erro":
                 del vivos[con]
                 try:
@@ -1335,8 +1367,11 @@ def carregar(cm, contagens):
     # MATRIZ: antes de qualquer de-para grande da carga paralela; os gravadores nascem dela, não deste processo
     mz = _Matriz(cm)
     try:
-        feitos = [sum(1 for p in cm.plano if p["tabela"] in pular)]
         ws = ondas(cm.plano, cm.mapa_exec, fks_banco(cm.cr), refs)
+        if not modo_ondas():
+            _carregar_fila(cm, contagens, mz, n, refs, ws, pular)
+            return
+        feitos = [sum(1 for p in cm.plano if p["tabela"] in pular)]
         pos = [0] * total
         for k, onda in enumerate(ws):
             for i in onda:
@@ -1438,3 +1473,233 @@ def carregar(cm, contagens):
                 _parar_na_pausa(cm, k, ())
     finally:
         mz.fechar()
+
+
+# ----- fila sem barreira de onda (carga-velocidade W2) -----
+def modo_ondas():
+    """CONECTOR_ONDAS=1: a barreira de onda antiga (comparação); senão a fila por dependência."""
+    return os.environ.get("CONECTOR_ONDAS") == "1"
+
+
+class _Fila:
+    """Estado puro do escalonamento por dependência (sem processos; testado com grafo sintético).
+    `refs` ({i: tabelas ligadas a i antes no plano}, de `ondas`) é o grafo; `partes_de(i)` devolve as tarefas da
+    tabela i quando ela fica pronta: [(linhas estimadas, chave (i, parte), tarefa)]. Uma tabela fica PRONTA quando todas
+    as de `refs[i]` estão concluídas e JUNTADAS (`juntar`); relatada (`relatar`) não basta: o estado dela ainda está no
+    gravador. `pegar` dá a maior pronta livre (empate: ordem do plano e da parte, como a fila da onda)."""
+
+    def __init__(self, refs, total, puladas, partes_de):
+        self.total, self.partes_de = total, partes_de
+        self.refs = {j: set(refs.get(j, ())) for j in range(total)}
+        self.suc = {j: set() for j in range(total)}
+        for j, ds in self.refs.items():
+            for d in ds:
+                self.suc[d].add(j)
+        self.feitas = set(puladas)  # concluídas e juntadas (ou concluídas pela execução interrompida)
+        self.preparadas, self.relatadas, self.juntas, self.nparte, self.tarefa = set(), {}, {}, {}, {}
+        self.livres = set()  # chaves das tarefas prontas que nenhum gravador pegou
+        self.preparar(j for j in range(total) if j not in self.feitas and self.refs[j] <= self.feitas)
+
+    def preparar(self, novas):
+        for i in sorted(set(novas)):
+            if i in self.preparadas or i in self.feitas:
+                continue
+            self.preparadas.add(i)
+            ps = list(self.partes_de(i))
+            self.nparte[i] = len(ps)
+            for est, ch, t in ps:
+                self.tarefa[ch] = (est, t)
+                self.livres.add(ch)
+
+    def pegar(self, elegiveis=None):
+        cs = self.livres if elegiveis is None else self.livres & elegiveis
+        if not cs:
+            return None
+        ch = min(cs, key=lambda c: (-self.tarefa[c][0], c))
+        self.livres.discard(ch)
+        return ch, self.tarefa[ch][1]
+
+    def relatar(self, i):
+        """Parte (ou tabela) i terminada e commitada pelo gravador; True quando todas as partes terminaram."""
+        self.relatadas[i] = self.relatadas.get(i, 0) + 1
+        return self.relatadas[i] == self.nparte[i]
+
+    def espera(self, i):
+        """Há tabela ligada a i depois dela ainda não concluída (o gravador deve devolver o estado já)."""
+        return any(s not in self.feitas for s in self.suc[i])
+
+    def juntar(self, feitas):
+        """Partes juntadas no coordenador (uma entrada por parte): (tabelas concluídas agora, tabelas que ficaram
+        prontas). A agenda faz o fim da tabela e depois `preparar` as prontas."""
+        concl = []
+        for i in feitas:
+            self.juntas[i] = self.juntas.get(i, 0) + 1
+            if self.juntas[i] == self.nparte[i]:
+                self.feitas.add(i)
+                concl.append(i)
+        novas = sorted({s for i in concl for s in self.suc[i]
+                        if s not in self.preparadas and s not in self.feitas and self.refs[s] <= self.feitas})
+        return concl, novas
+
+    def livre(self, j):
+        """O de-para da tabela j já não é usado: ela e todas as ligadas a ela (antes e depois) concluídas."""
+        return j in self.feitas and self.refs[j] <= self.feitas and self.suc[j] <= self.feitas
+
+    def acabou(self):
+        return len(self.feitas) >= self.total
+
+
+class _Agenda:
+    """Coordenador da fila sem barreira: cria os gravadores (da matriz) com o estado atual, dá a próxima tarefa, junta
+    e faz o fim de cada tabela concluída (`_fim_onda` por tabela)."""
+
+    def __init__(self, cm, contagens, mz, n, refs, ws, pular):
+        self.cm, self.contagens, self.mz, self.n, self.refs = cm, contagens, mz, n, refs
+        self.pos = {i: k for k, o in enumerate(ws) for i in o}
+        self.nondas = len(ws)
+        self.vivos, self.nasc, self.eleg, self.do_grav, self.cons = {}, {}, {}, {}, []
+        self.prox, self.somar, self.seq = {}, set(), 0
+        self.completas, self.marcadas = set(), set()
+        self.feitos = [sum(1 for p in cm.plano if p["tabela"] in pular)]
+        self.criados = 0
+        cm.divididas = getattr(cm, "divididas", {})
+        puladas = {i for i, p in enumerate(cm.plano) if p["tabela"] in pular}
+        self.fila = _Fila(refs, len(cm.plano), puladas, self._partes)
+
+    def _partes(self, i):
+        """Tarefas da tabela i que ficou pronta. Antes: o de-para dela e das ligadas a ela no coordenador (os gravadores
+        recebem só os nomes e releem do banco), como no começo da onda."""
+        cm, p = self.cm, self.cm.plano[i]
+        for t in sorted({cm.plano[j]["tabela"] for j in [i] + sorted(self.refs.get(i, ()))}):
+            if t not in cm.existente:
+                cm._carregar_existente(t)
+        est = int(self.contagens.get(p["tabela"], 0) or 0)
+        fx = cm._faixas_divisao(p) if divisivel(cm, p, self.contagens) else []
+        q = min(self.n, len(fx))
+        if q <= 1:
+            return [(est, (i, 0), i)]
+        partes = [fx[j * len(fx) // q:(j + 1) * len(fx) // q] for j in range(q)]
+        cm.divididas[p["tabela"]] = q
+        self.somar.add(p["tabela"])
+        return [(est / q, (i, j), (i, j, q, None if j == 0 else pt[0][0], None if j == q - 1 else partes[j + 1][0][0],
+                                    pt)) for j, pt in enumerate(partes)]
+
+    def _texto(self, i):
+        return "carregando %s (onda %d de %d)" % (self.cm.plano[i]["destinos"][0], self.pos[i] + 1, self.nondas)
+
+    def lancar(self):
+        """Gravadores novos (até N vivos) para as tarefas prontas livres, com o estado atual do coordenador."""
+        cm, pl = self.cm, _placar(self.cm)
+        if pl is not None and pl.pausa_pedida:
+            return
+        q = min(self.n - len(self.vivos), len(self.fila.livres))
+        if q <= 0:
+            return
+        cm._commit()  # o que os gravadores juntados gravaram fica visível aos novos
+        _rastrear(cm)
+        estado = _estado_gravador(cm)
+        eleg = frozenset(self.fila.livres)
+        for _ in range(q):
+            pai, pid = self.mz.gravador()
+            self.cons.append(pai)
+            self.vivos[pai], self.nasc[pai], self.eleg[pai], self.do_grav[pai] = pid, self.seq, eleg, []
+            pai.send_bytes(estado)
+            self.criados += 1
+        cm.progresso(self.feitos[0] / len(cm.plano), "carregando %d tabelas em paralelo" % len(self.vivos))
+
+    def proxima(self, con, feito):
+        cm, pl = self.cm, _placar(self.cm)
+        if feito is not None:
+            i = feito if isinstance(feito, int) else feito[0]
+            self.do_grav[con].append(i)
+            self.feitos[0] += 1 if isinstance(feito, int) else 1 / feito[1]
+            if self.fila.relatar(i):
+                self.completas.add(i)
+                if pl is not None:
+                    pl.fim(cm.plano[i]["tabela"])
+            cm.progresso(self.feitos[0] / len(cm.plano), self._texto(i))
+            if self.fila.espera(i):  # filho esperando por esta: o estado vai ao coordenador agora
+                return None
+        if pl is not None and pl.pausa_pedida:  # nenhuma tarefa nova; o gravador devolve o estado e termina
+            return None
+        r = self.fila.pegar(self.eleg[con])
+        if r is None:
+            return None
+        i = r[0][0]
+        if pl is not None:
+            pl.onda, pl.ondas = max(pl.onda or 0, self.pos[i] + 1), self.nondas
+            pl.inicio(cm.plano[i]["tabela"])
+        return r[1]
+
+    def parou(self, con):  # pausa no meio: o estado do gravador não volta (as relatadas são marcadas no fim)
+        self.do_grav.pop(con, None)
+
+    def juntou(self, con):
+        """Estado do gravador juntado: fim de cada tabela concluída e gravadores novos para as que ficaram prontas."""
+        cm, pl = self.cm, _placar(self.cm)
+        self.eleg.pop(con, None)
+        if pl is not None:
+            cm._placar_rebase()  # o estado juntado já foi contado pelo canal
+        concl, novas = self.fila.juntar(self.do_grav.pop(con, []))
+        if concl:
+            cm._commit()
+            for i in concl:
+                for dt in cm.plano[i]["destinos"]:  # o próximo bloco do destino começa do MAX+1 de novo
+                    self.prox.pop(dt, None)
+                _fim_onda(cm, self.pos[i], [i], None, livre=self.fila.livre)
+                self.marcadas.add(i)
+        self.fila.preparar(novas)
+        self.lancar()
+
+    def marcar_relatadas(self):
+        """Pausa: as tabelas terminadas e commitadas ainda sem marca (gravador parado antes de devolver o estado)."""
+        from . import continuar
+        cm, faltam = self.cm, sorted(self.completas - self.marcadas)
+        if not faltam or not isinstance(getattr(cm, "cr", None), pymysql.connections.Connection) or \
+                getattr(cm, "_sem_marca", False):
+            return
+        por_onda = {}
+        for i in faltam:
+            por_onda.setdefault(self.pos[i], []).append(cm.plano[i]["tabela"])
+        try:
+            for k, tabs in sorted(por_onda.items()):
+                continuar.marcar(cm, tabs, k)
+        except pymysql.err.ProgrammingError as e:
+            if not (e.args and e.args[0] == 1146):
+                raise
+        self.marcadas.update(faltam)
+
+
+def _carregar_fila(cm, contagens, mz, n, refs, ws, pular):
+    """Carga paralela pela fila sem barreira de onda (ver FILA SEM BARREIRA no docstring do módulo)."""
+    pl = _placar(cm)
+    ag = _Agenda(cm, contagens, mz, n, refs, ws, pular)
+    try:
+        ag.lancar()
+        pausados = _servir(cm, ag.vivos, [], None, ag.somar, agenda=ag)
+    except BaseException:
+        # qualquer saída com erro: nenhum gravador fica vivo gravando no cliente, nem como zumbi
+        for pid in ag.vivos.values():
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except OSError:
+                pass
+            try:
+                _esperar_fim(pid)
+            except OSError:
+                pass
+        raise
+    finally:
+        for con in ag.cons:
+            con.close()
+    if pl is not None and (pausados or pl.pausa_pedida):
+        cm._parando = True  # o commit e a marca seguem; a pausa vem depois deles
+        cm._commit()
+        ag.marcar_relatadas()
+        _parar_na_pausa(cm, max([ag.pos[i] for i in ag.completas] or [0]), ())
+    if not ag.fila.acabou():
+        raise RuntimeError("fila sem barreira terminou com %d tabelas sem concluir"
+                           % (ag.fila.total - len(ag.fila.feitas)))
+    cm._commit()
+    print("conector fila sem barreira: %d tabelas, %d gravadores criados" % (len(cm.plano), ag.criados),
+          file=sys.stderr, flush=True)
