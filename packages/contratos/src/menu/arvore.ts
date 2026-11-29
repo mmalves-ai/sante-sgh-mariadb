@@ -3,6 +3,8 @@
 // que o usuário vê, de tools/matriz/src/rotulos-de-produto.ts.
 import type { ContagemMenu, ItemMenu } from './tipos.js';
 
+// Decisão 77 (29/11): o item "Pendências da migração" do cadastro de pacientes entrou à mão (mesmo motivo); a contagem
+// acompanha.
 // C1-051 (06-SUS L53, F7): o item "Configuração do faturamento SUS" (permissão por usuário e setor e parâmetros por
 // instrumento) entrou à mão (mesmo motivo); a contagem acompanha.
 // C2-072 (07-FIN L149, F8): os itens "Imobilizado em andamento" e "Seguro dos bens" do patrimônio entraram à mão
@@ -191,7 +193,7 @@ import type { ContagemMenu, ItemMenu } from './tipos.js';
 // mão (mesmo motivo); a contagem acompanha.
 // Decisão 53 do dono: o item "Integrações externas" da administração (central de simulador e real, parâmetros e
 // credenciais) entrou à mão (mesmo motivo; F7); a contagem acompanha.
-export const CONTAGEM_DO_CABECALHO: ContagemMenu = {"total":534,"M":198,"P":57,"N":279};
+export const CONTAGEM_DO_CABECALHO: ContagemMenu = {"total":535,"M":198,"P":57,"N":280};
 
 export const ARVORE_MENU: readonly ItemMenu[] = [
   {"id":"inicio.minha-fila-de-trabalho-worklist-do-perfil","area":"INÍCIO","grupo":null,"caminho":["Início","Minha fila de trabalho"],"titulo":"Minha fila de trabalho","selo":"N","fase":2,"rota":"/inicio","permissao":"acesso.inicio.ler"},
