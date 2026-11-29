@@ -176,7 +176,7 @@ class CargaK3(unittest.TestCase):
         cm, filtro = self._cm(), ("licenca_nao_comprovada", "baixa")
         self.assertEqual(cm._licenca_espelho("LR", "2", filtro), (carga.COBERTO_PELO_ESPELHO, "baixa"))
         self.assertIn(carga.COBERTO_PELO_ESPELHO, carga.FECHADAS)
-        self.assertEqual(cm.pend, [("LR", "2", "semente_valor_presumido", "baixa", False)])
+        self.assertEqual(cm.pend, [("LR", "2", "semente_valor_presumido", "media", False)])
         cm.pend.clear()
         self.assertEqual(cm._licenca_espelho("LR", "1", filtro), (carga.COBERTO_PELO_ESPELHO, "baixa"))
         self.assertEqual(cm._licenca_espelho("LR", "9", filtro), ("semente_codigo_repetido", "media"))

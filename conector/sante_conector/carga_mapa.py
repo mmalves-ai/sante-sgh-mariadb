@@ -4319,10 +4319,10 @@ class CargaMapa(carga.Carga):
         do cliente fecha como coberto_pelo_espelho (baixa, agregada, descarte provado); a que a semente recusou fica
         aberta com a regra da semente (média); fora da semente, a regra do filtro. K3: a coberta que a semente gravou com
         valor presumido (G3: descrição presumida ou sem preço informado) fecha como coberta e deixa a pendência de aviso
-        `semente_valor_presumido` (baixa), nunca recusa."""
+        `semente_valor_presumido` (média, a gravidade da semente: o rebaixamento a baixa não tem decisão), nunca recusa."""
         if chave in self.__dict__.get("_cobertos_espelho", {}).get(t, ()):
             if chave in self.__dict__.get("_presumidos_espelho", {}).get(t, ()):  # K3: coberta, com o aviso (G3)
-                self._pendencia(t, chave, "semente_valor_presumido", "baixa")
+                self._pendencia(t, chave, "semente_valor_presumido", "media")
             return (carga.COBERTO_PELO_ESPELHO, "baixa")
         r = self.__dict__.get("_recusas_semente", {}).get(t, {}).get(chave)
         return (r, "media") if r else recusa
