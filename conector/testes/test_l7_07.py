@@ -90,8 +90,12 @@ class PlanoL707(unittest.TestCase):
         self.assertEqual((r["ativo"]["coluna"], r["ativo"]["regra"]), ("ATIVO", "booleano_sn"))
 
     def test_referencias_encadeadas(self):
-        u = self.cols("GEKITITE", "kit_material_item")["unidade_medida_id"]
-        self.assertEqual([x.get("tabela") or x.get("coluna") for x in u["passos"]], ["GEITENS", "UNI_ARM", "TBUNICON"])
+        # recusas f3 E2 (ensaio 1): a unidade de estoque primeiro; a de consumo (concorrente presumida) quando a de
+        # estoque está fora do cadastro de unidades
+        us = [c for c in self.plano["GEKITITE"]["colunas"]["kit_material_item"] if c["destino"] == "unidade_medida_id"]
+        self.assertEqual([[x.get("tabela") or x.get("coluna") for x in u["passos"]] for u in us],
+                         [["GEITENS", "UNI_ARM", "TBUNICON"], ["GEITENS", "UNI_CON", "TBUNICON"]])
+        self.assertTrue(us[1].get("presumida"))
 
     def test_complementos_sem_linha_nova(self):
         # o saldo é do LOTE no kit: UPDATE do kit_rastreavel_lote que a linha do pai gravou (secundário do pai)

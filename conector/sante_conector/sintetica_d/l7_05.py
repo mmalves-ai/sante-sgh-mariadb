@@ -369,7 +369,12 @@ def linhas(r, ins):
                                                          "pai_inexistente": 2, "valor_fora_do_dominio": 2}}
         # o movimento de saída (secundário) repete as referências pelo documento e pela unidade: 2 na linha 100 e
         # 9 na linha 102 (documento nunca visto: documento, locais, data, competência, usuário e as duas unidades)
-        esp["GELANTRA"] = {"gravados": 0, "pendencias": {"pai_inexistente": 11, "restricao_destino_1048": 2,
+        # carga única: a unidade pela de consumo (concorrente presumida, ref:GEITENS>UNI_CON, recusas f3 E2) é mais
+        # uma referência pelo insumo; com o GEITENS fora desta imagem a condição dela (se:ITEM>GEITENS>UNI_CON) deixa
+        # o seu pai_inexistente no item e no movimento das linhas 100 e 102 (+4). Nenhuma linha nova grava aqui (o
+        # insumo não é lido): a recuperação é a do ensaio 1 (4.708 com UNI_ARM fora do cadastro e UNI_CON válida).
+        # A condição não tem forma "fora sem pendência" para o pai ausente pela encadeada (`_cond`)
+        esp["GELANTRA"] = {"gravados": 0, "pendencias": {"pai_inexistente": 15, "restricao_destino_1048": 2,
                                                          "pai_pendente": 1}}
     else:  # local ainda não carregado: o local de origem é NOT NULL e toda transferência recusa (1048)
         esp["GECADTRA"] = {"gravados": 0, "pendencias": {"pai_inexistente": 15,

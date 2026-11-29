@@ -137,6 +137,7 @@ GELANTRA	#seq:ID_GECADTRA	documento_estoque_item.sequencia				L7-05 (recusas fas
 GELANTRA	SEQ		inteiro			L7-05 (recusas fase 2): sem destino: numeração da origem repetida no documento; a sequência vem de #seq:ID_GECADTRA e o SEQ fica no hash
 GELANTRA	ITEM	documento_estoque_item.insumo_id	chave_origem		ref:GEITENS	L7-05: insumo (aresta de ordem pedida: GEITENS antes)
 GELANTRA	ITEM	documento_estoque_item.unidade_medida_id	chave_origem		ref:GEITENS>UNI_ARM>TBUNICON	L7-05: unidade de estoque do insumo (a transferência é na unidade de estoque), encadeada pelo insumo
+GELANTRA	ITEM	documento_estoque_item.unidade_medida_id	chave_origem		ref:GEITENS>UNI_CON>TBUNICON;se:ITEM>GEITENS>UNI_CON;presumida;concorrente	recusas f3 E2 (ensaio 1): unidade de estoque do insumo ausente no cadastro de unidades: a de consumo, como o próprio insumo (valor_presumido)
 GELANTRA	QTDE	documento_estoque_item.quantidade	decimal			L7-05: quantidade transferida; zero ou negativa recusa pelo CHECK
 GELANTRA	VLRMED	documento_estoque_item.custo_unitario	decimal_nao_negativo			L7-05: custo médio unitário; negativo: padrão 0 com pendência
 GELANTRA	QTDE_REQUISITADA		decimal			L7-05: sem destino: quantidade pedida na requisição, sem coluna no item do documento
@@ -157,6 +158,7 @@ GELANTRA	=migracao_saida	movimento_estoque.tipo_movimento_estoque_id			cod:tipo_
 GELANTRA	=saida	movimento_estoque.natureza			movimento_estoque	L7-05 r3: FATO da tabela: o item de transferência baixa o local de origem
 GELANTRA	ITEM	movimento_estoque.insumo_id	chave_origem		ref:GEITENS;movimento_estoque	L7-05 r3: insumo
 GELANTRA	ITEM	movimento_estoque.unidade_medida_id	chave_origem		ref:GEITENS>UNI_ARM>TBUNICON;movimento_estoque	L7-05 r3: unidade de estoque do insumo (encadeada)
+GELANTRA	ITEM	movimento_estoque.unidade_medida_id	chave_origem		ref:GEITENS>UNI_CON>TBUNICON;movimento_estoque;se:ITEM>GEITENS>UNI_CON;presumida;concorrente	recusas f3 E2 (ensaio 1): unidade de estoque do insumo ausente no cadastro de unidades: a de consumo, como o próprio insumo (valor_presumido)
 GELANTRA	QTDE	movimento_estoque.quantidade	decimal		movimento_estoque	L7-05 r3: quantidade transferida; zero ou negativa: CHECK recusa
 GELANTRA	QTDE	movimento_estoque.quantidade_estoque	decimal		movimento_estoque	L7-05 r3: a transferência já é na unidade de estoque
 GELANTRA	VLRMED	movimento_estoque.custo_unitario	decimal_nao_negativo		movimento_estoque	L7-05 r3: custo médio unitário; valor_total fica para o recálculo (o motor não multiplica; pedido #razao)

@@ -382,8 +382,10 @@ def linhas(r, ins):
                                                    "restricao_destino_1048": 2, "pai_pendente": 1,
                                                    "restricao_destino_4025": 1, "adotado_existente": 2,
                                                    "valor_presumido": 12}},
+        # carga única: a unidade pela de consumo (concorrente presumida, recusas f3 E2) é mais uma referência pelo
+        # insumo: o insumo nunca visto (199) deixa também o pai_inexistente da condição dela (3 -> 4)
         "GEKITITE": {"gravados": 4, "pendencias": {"pai_pendente": 1, "restricao_destino_4025": 1,
-                                                   "pai_inexistente": 3, "restricao_destino_1048": 3,
+                                                   "pai_inexistente": 4, "restricao_destino_1048": 3,
                                                    "valor_fora_do_dominio": 1}},
         "GESALDOKITRAS": {"gravados": 3, "pendencias": {"valor_fora_do_dominio": 1, "pai_inexistente": 2,
                                                         "pai_pendente": 1}},
