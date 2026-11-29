@@ -735,6 +735,31 @@ def precedencia():
     return os.environ.get("CONECTOR_FILA_PRECEDENCIA") == "1"
 
 
+def _ordem_indiferente(plano, idx, por_dest, fks, filho, d):
+    """L1: o filho (índice do plano) acha a linha do destino `d` (que outra tabela complementa/adota) SÓ pelo de-para
+    do conector, e a ordem entre o complemento e o filho não muda o resultado:
+    - alguma coluna dele, num destino com chave estrangeira para `d`, é `ref:T` simples com regra chave_origem e T
+      (do plano) grava `d`: o id vem do conector_origem de T, que o complemento não toca;
+    - nenhuma coluna desses destinos busca `d` no banco por colunas que o complemento/adotar pode preencher:
+      `cod:`/`cod_depois:` em `d`, `@id:d`, referência encadeada/composta (passos) ou espelho de catálogo.
+    Sem as colunas no plano (não se sabe como o filho acha o pai), False: fica a precedência."""
+    from .mapa import passos_ref, ref_simples
+    achou = False
+    for dt in plano[filho]["destinos"]:
+        if d not in (fks or {}).get(dt, ()):
+            continue
+        for c in ((plano[filho].get("colunas") or {}).get(dt) or ()):
+            if any(isinstance(c.get(k), (tuple, list)) and c[k] and c[k][0] == d for k in ("cod", "cod_depois")):
+                return False
+            if c.get("passos") or c.get("espelho") or (c.get("coluna") or "") == "@id:" + d:
+                return False
+            rd = c.get("referencia") or ""
+            if rd and c.get("regra") == "chave_origem" and ref_simples(rd):
+                t = passos_ref(rd)[0]["tabela"]
+                achou = achou or (t in idx and idx[t] in por_dest.get(d, ()))
+    return achou
+
+
 def ondas(plano, mapa_exec, fks=None, refs=None, conflitos=None):
     """Lista de ondas (índices do plano). B depois de A (A antes no plano) quando uma menciona a outra, as duas
     gravam o mesmo destino ou uma ATUALIZA (`complementa`/`adotar`) linhas de um destino que a outra referencia por
@@ -746,7 +771,12 @@ def ondas(plano, mapa_exec, fks=None, refs=None, conflitos=None):
     lancamento_repasse enquanto RPLANEVE_COMPOSICAOBASE grava lancamento_repasse_base, filho dele, na mesma onda).
     Essa regra só pede EXCLUSÃO (as duas nunca ao mesmo tempo), não ordem: com `conflitos` (um dicionário), as arestas
     que vêm só dela vão para `conflitos` ({i: {j}}, simétrico) e ficam fora de `refs`; a fila (`_Fila`) não roda as duas
-    juntas, mas qualquer uma vai primeiro. As ondas continuam separando as duas (a barreira já é exclusão)."""
+    juntas, mas qualquer uma vai primeiro. As ondas continuam separando as duas (a barreira já é exclusão).
+
+    L1 (revisão da rodada 3): a exclusão só vale quando a ordem não muda o resultado (`_ordem_indiferente`): o filho
+    acha o pai só pelo de-para do conector (`ref:T` simples, T do plano grava o destino do pai) e nenhuma coluna dele
+    busca o pai no banco (`cod:`/`cod_depois:` no pai, `@id:` do pai, referência encadeada, espelho), que o
+    complemento/adotar poderia preencher. Nos outros casos a aresta de trava volta a ser precedência (em `refs`)."""
     idx = {p["tabela"]: i for i, p in enumerate(plano)}
     por_dest, por_ref = {}, {}
     for i, p in enumerate(plano):
@@ -759,26 +789,31 @@ def ondas(plano, mapa_exec, fks=None, refs=None, conflitos=None):
         deps.setdefault(d.get("tabela"), set()).add(d.get("depende_de"))
     ligados = [set() for _ in plano]
     trava = [set() for _ in plano]  # só pela regra de trava (complemento/adotar x chave estrangeira)
+    ordem = [set() for _ in plano]  # L1: pares de trava em que a ordem muda o resultado (ficam precedência)
     for i, p in enumerate(plano):
         txt = json.dumps(p, default=str, sort_keys=True)
         nomes = set(re.findall(r"[A-Za-z_][A-Za-z0-9_$]*", txt)) | deps.get(p["tabela"], set())
         outros = {idx[x] for x in nomes if x in idx} | {j for x in nomes for j in por_dest.get(x, ())}
-        tv = {j for dt in _atualiza(p) for j in por_ref.get(dt, ())}  # filho de linha que esta atualiza
-        tv |= {j for dt in p["destinos"] for r in (fks or {}).get(dt, ())
+        tv = {(j, j, dt) for dt in _atualiza(p) for j in por_ref.get(dt, ())}  # filho de linha que esta atualiza
+        tv |= {(j, i, r) for dt in p["destinos"] for r in (fks or {}).get(dt, ())
                for j in por_dest.get(r, ()) if r in _atualiza(plano[j])}  # pai que outra atualiza
         for j in outros - {i}:
             ligados[max(i, j)].add(min(i, j))
-        for j in tv - outros - {i}:
-            trava[max(i, j)].add(min(i, j))
+        for j, filho, d in tv:
+            if j != i and j not in outros:
+                trava[max(i, j)].add(min(i, j))
+                if not _ordem_indiferente(plano, idx, por_dest, fks, filho, d):
+                    ordem[max(i, j)].add(min(i, j))
     for i, tv in enumerate(trava):
         tv -= ligados[i]  # a ligação real (pela outra ponta) já ordena as duas
+        ordem[i] &= tv
     if conflitos is not None:
         for i, tv in enumerate(trava):
-            for j in tv:
+            for j in tv - ordem[i]:
                 conflitos.setdefault(i, set()).add(j)
                 conflitos.setdefault(j, set()).add(i)
     if refs is not None:  # quem usa o estado de quem (liberação do de-para depois da última onda que o usa)
-        refs.update({i: set(x) | (set() if conflitos is not None else trava[i]) for i, x in enumerate(ligados)})
+        refs.update({i: set(x) | (ordem[i] if conflitos is not None else trava[i]) for i, x in enumerate(ligados)})
     onda = []
     for i in range(len(plano)):
         onda.append(max((onda[j] + 1 for j in ligados[i] | trava[i]), default=0))
@@ -1426,6 +1461,18 @@ def _parar_na_pausa(cm, k, completas):
     raise PausaPedida()
 
 
+def _linha_log(cm, texto):
+    """L1: uma linha no log da execução (o do painel do motor, o mesmo do `_tempo_preparo` do carga_mapa); sem
+    painel, nada. O log nunca derruba a carga. Só nomes e segundos."""
+    lg = getattr(getattr(getattr(cm, "placar", None), "ao_evento", None), "__self__", None)
+    lg = getattr(lg, "log", None)
+    if lg is not None and hasattr(lg, "linha"):
+        try:
+            lg.linha(texto)
+        except Exception:  # noqa: BLE001
+            pass
+
+
 def carregar(cm, contagens):
     """Executa as tabelas do plano (cm.plano). Com um gravador (ou leitor/conexão que não sejam os reais), a ordem do
     plano num processo só, como antes."""
@@ -1455,10 +1502,16 @@ def carregar(cm, contagens):
                     _parar_na_pausa(cm, i, ())
         return
     # MATRIZ: antes de qualquer de-para grande da carga paralela; os gravadores nascem dela, não deste processo
+    t0 = time.monotonic()
     mz = _Matriz(cm)
     try:
+        t1 = time.monotonic()
         conflitos = None if modo_ondas() or precedencia() else {}
-        ws = ondas(cm.plano, cm.mapa_exec, fks_banco(cm.cr), refs, conflitos)
+        fb = fks_banco(cm.cr)
+        t2 = time.monotonic()
+        ws = ondas(cm.plano, cm.mapa_exec, fb, refs, conflitos)
+        _linha_log(cm, "preparo da fila: matriz %.1f s, fks_banco %.1f s, ondas %.1f s"
+                   % (t1 - t0, t2 - t1, time.monotonic() - t2))
         if not modo_ondas():
             _carregar_fila(cm, contagens, mz, n, refs, ws, pular, conflitos)
             return

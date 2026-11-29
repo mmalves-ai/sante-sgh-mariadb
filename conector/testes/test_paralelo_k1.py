@@ -18,19 +18,48 @@ def _fila(refs, total, conflitos=None, grupo=None, grandes=None):
 
 class Conflitos(unittest.TestCase):
     # 0 cria x; 1 complementa x; 2 grava y, com chave estrangeira para x
+    # L1: B acha o pai pelo de-para de C (`ref:C` simples): a ordem entre A e B não muda o resultado
+    REF_C = {"coluna": "X", "destino": "x_id", "regra": "chave_origem", "referencia": "C"}
     PLANO = [{"tabela": "C", "destinos": ["x"]},
              {"tabela": "A", "destinos": ["x"], "opcoes": {"x": {"complementa": True}}},
-             {"tabela": "B", "destinos": ["y"]}]
+             {"tabela": "B", "destinos": ["y"], "colunas": {"y": [REF_C]}}]
     FKS = {"y": {"x"}}
+
+    def _com_b(self, *cols):
+        return self.PLANO[:2] + [{"tabela": "B", "destinos": ["y"], "colunas": {"y": list(cols)}}]
+
+    def test_so_pelo_depara_e_conflito_senao_precedencia(self):
+        # L1: busca do pai no banco (cod:, @id:, referência encadeada, espelho) ou sem saber como acha: precedência
+        casos = {"cod": dict(self.REF_C, cod=("x", "codigo")), "cod_depois": dict(self.REF_C, cod_depois=("x", "c")),
+                 "passos": {"coluna": "X", "destino": "x_id", "regra": "chave_origem", "referencia": "C>K>C",
+                            "passos": [{"tabela": "C"}]},
+                 "espelho": dict(self.REF_C, espelho={"catalogo": "tuss"}),
+                 "@id": {"coluna": "@id:x", "destino": "x_id", "regra": "", "referencia": ""}}
+        for nome, col in casos.items():
+            plano = self._com_b(self.REF_C, col) if nome != "passos" else self._com_b(col)
+            refs, conf = {}, {}
+            self.assertEqual(paralelo.ondas(plano, {}, self.FKS, refs, conf), [[0], [1], [2]], nome)
+            self.assertEqual(conf, {}, nome)
+            self.assertEqual(refs[2], {0, 1}, nome)
+        for nome, plano in (("sem colunas", self._com_b()),
+                            ("ref de tabela fora do plano", self._com_b(dict(self.REF_C, referencia="Z"))),
+                            ("regra sem de-para", self._com_b(dict(self.REF_C, regra="inteiro")))):
+            refs, conf = {}, {}
+            paralelo.ondas(plano, {}, self.FKS, refs, conf)
+            self.assertEqual(conf, {}, nome)
+            self.assertIn(1, refs[2], nome)
+        refs, conf = {}, {}  # cod: em outra tabela (não o pai) não atrapalha
+        paralelo.ondas(self._com_b(self.REF_C, dict(self.REF_C, cod=("w", "codigo"))), {}, self.FKS, refs, conf)
+        self.assertEqual(conf, {1: {2}, 2: {1}})
 
     def test_trava_vira_conflito_e_as_ondas_nao_mudam(self):
         antes, refs0 = paralelo.ondas(self.PLANO, {}, self.FKS, {}), {}
         paralelo.ondas(self.PLANO, {}, self.FKS, refs0)
-        self.assertEqual(refs0, {0: set(), 1: {0}, 2: {1}})  # CONECTOR_FILA_PRECEDENCIA=1 / ondas: precedência
+        self.assertEqual(refs0, {0: set(), 1: {0}, 2: {0, 1}})  # CONECTOR_FILA_PRECEDENCIA=1 / ondas: precedência
         refs, conf = {}, {}
         self.assertEqual(paralelo.ondas(self.PLANO, {}, self.FKS, refs, conf), antes)
         self.assertEqual(antes, [[0], [1], [2]])
-        self.assertEqual(refs, {0: set(), 1: {0}, 2: set()})
+        self.assertEqual(refs, {0: set(), 1: {0}, 2: {0}})
         self.assertEqual(conf, {1: {2}, 2: {1}})
 
     def test_conflito_nao_roda_junto_em_qualquer_ordem(self):
@@ -105,6 +134,30 @@ class PequenasDoMesmoDestino(unittest.TestCase):
         f.relatar(0)
         self.assertIsNone(f.seguir(0, set(), [0]))
 
+
+
+class LinhaDoLog(unittest.TestCase):
+    def test_linha_no_log_do_painel_e_sem_painel_nada(self):
+        class Log:
+            linhas = []
+
+            def linha(self, t):
+                self.linhas.append(t)
+
+        class Painel:
+            log = Log()
+
+            def evento(self, *a):
+                pass
+
+        class Placar:
+            ao_evento = Painel().evento
+
+        cm = type("Cm", (), {"placar": Placar()})()
+        paralelo._linha_log(cm, "preparo da fila: matriz 0.1 s, fks_banco 0.0 s, ondas 0.0 s")
+        self.assertEqual(Log.linhas, ["preparo da fila: matriz 0.1 s, fks_banco 0.0 s, ondas 0.0 s"])
+        paralelo._linha_log(type("Cm", (), {})(), "x")  # sem painel: nada, sem erro
+        self.assertEqual(len(Log.linhas), 1)
 
 if __name__ == "__main__":
     unittest.main()
