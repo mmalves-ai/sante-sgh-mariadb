@@ -192,7 +192,64 @@ def _precos(n):
     return tuple(out)
 
 
-def _validar(lic, layout, linhas):
+PRESUMIDO = "valor_presumido"
+
+
+def _zero(v):
+    """O texto do preço é zero (0, 0,00, 0.0000)."""
+    try:
+        return v is not None and str(v).strip() != "" and float(str(v).strip().replace(",", ".")) == 0
+    except ValueError:
+        return False
+
+
+def _sem_descricao(linhas):
+    """Códigos (texto) das linhas de mat/med com código e sem descrição."""
+    return {_txt(r.get("codigo")) for _t, _k, r in linhas if _txt(r.get("codigo")) and not _txt(r.get("descricao"))}
+
+
+def _descricoes_do_espelho(cur, cat, codigos):
+    """{código: descrição} dos itens do espelho da fonte `cat` (o mesmo código, de edição já gravada)."""
+    out, cs = {}, sorted(codigos)
+    for i in range(0, len(cs), 1000):
+        bloco = cs[i:i + 1000]
+        cur.execute("SELECT codigo_referencia, descricao FROM item_referencia_matmed WHERE fonte_referencia=%s AND"
+                    " codigo_referencia IN (" + ",".join(["%s"] * len(bloco)) + ")", (cat, *bloco))
+        out.update({_txt(r[0]): r[1] for r in cur.fetchall() if len(r) > 1 and _txt(r[1])})
+    return out
+
+
+def _completar(r, descr):
+    """recusas-fase3 (G3, FCREFUND): a linha de mat/med com código e sem nome recebe a descrição do item do espelho pelo
+    código; sem item no espelho, a descrição presumida 'Item sem descrição na origem (código X)'. Preço 0 é preço não
+    informado (nulo), nunca 0 como preço: sem preço restante, o item entra sem linha de preço. Devolve (linha,
+    presumido): presumido quando a descrição foi presumida ou a linha ficou sem preço (pendência `valor_presumido`).
+    Só a linha SEM NOME (antes recusada com `obrigatoria_vazia`) passa por aqui: a linha com nome e preço 0 segue como
+    antes (0 gravado), para não mudar o resultado já conferido (361 mil linhas da lista de preços com os dois preços 0
+    ou nulos na origem); a extensão da regra a elas é decisão à parte."""
+    cod, pres = _txt(r.get("codigo")), False
+    if not cod or _txt(r.get("descricao")):
+        return r, False
+    r = dict(r)
+    if descr.get(cod):
+        r["descricao"] = descr[cod]
+    else:
+        r["descricao"], pres = "Item sem descrição na origem (código %s)" % cod, True
+    zerou = False
+    for k in PRECOS:
+        if _zero(r.get(k)):
+            r[k], zerou = None, True
+    if zerou and not any(str(r.get(k) or "").strip() for k in PRECOS):
+        r["_preco_nao_informado"], pres = True, True
+    return r, pres
+
+
+def _com_linha_de_preco(validas):
+    """Válidas que deixam linha de preço no espelho (o item sem preço informado entra só no cadastro de itens)."""
+    return sum(1 for n in validas if not n.get("_preco_nao_informado"))
+
+
+def _validar(lic, layout, linhas, descr=None):
     """recusas-fase3 (R2c): (válidas, {regra: n}, {código: [(tabela, chave)]}, [(tabela, chave, regra)],
     {(tabela, chave): (código, preços)}) da edição. Código repetido na edição: fica a linha com preço maior que zero
     (a primeira lida só vence entre iguais). A repetida é coberta (código no espelho, contada em `codigo_repetido`) só
@@ -202,8 +259,15 @@ def _validar(lic, layout, linhas):
     semeada (`_divergentes_do_espelho`)."""
     validas, recusadas, pos, donos, por_linha, precos = [], {}, {}, {}, [], {}
     for tab, ko, r in linhas:
+        pres = False
+        if descr is not None:  # G3: só mat/med
+            r, pres = _completar(r, descr)
         try:
             n = lic.NORMALIZAR[layout](r)
+            if r.get("_preco_nao_informado"):
+                n["_preco_nao_informado"] = True
+            if pres:
+                n["_presumido"] = True
         except lic.LinhaInvalida as err:
             recusadas[str(err)] = recusadas.get(str(err), 0) + 1
             por_linha.append((tab, ko, str(err)))
@@ -387,8 +451,18 @@ def semear(lt, conexao, decl=None, lic=None, ressemear=(), chaves=False):
             apagou = False
             # na ordem da VIGÊNCIA (o texto põe '10' antes de '9'): a edição mais nova é gravada por último
             for ed, e in sorted(edicoes.items(), key=lambda y: (y[1]["vig"] or datetime.date.min, y[0])):
-                validas, recusadas, donos, por_linha, precos = _validar(lic, layout, e["linhas"])
+                descr = None
+                if layout == "matmed":  # G3: a descrição do item do espelho pelo código (a edição anterior já gravada)
+                    faltam = _sem_descricao(e["linhas"])
+                    descr = _descricoes_do_espelho(cur, cat, faltam) if faltam else {}
+                validas, recusadas, donos, por_linha, precos = _validar(lic, layout, e["linhas"], descr)
+                n_preco = _com_linha_de_preco(validas)
                 r = {"origem": len(e["linhas"]), "validas": len(validas), "recusadas": recusadas}
+                presumidas = sum(1 for n in validas if n.get("_presumido"))
+                if presumidas:
+                    r["presumidas"] = presumidas
+                if n_preco != len(validas):
+                    r["sem_preco_informado"] = len(validas) - n_preco
                 if e.get("presumida"):
                     r["vigencia_presumida"] = "evidencia_mais_antiga_do_catalogo"
                     r["tabelas_origem"] = sorted({tb for tb, _k, _l in e["linhas"]})
@@ -408,7 +482,7 @@ def semear(lt, conexao, decl=None, lic=None, ressemear=(), chaves=False):
                                 (cat, ed))
                     ja = cur.fetchone()
                     propria = bool(ja) and ORIGEM_CLIENTE in str(ja[1] or "")
-                    if ja and _contar(cur, layout, cat, ed) == len(validas):
+                    if ja and _contar(cur, layout, cat, ed) == n_preco:
                         r["situacao"] = "ja_semeada"
                     elif ja and not (propria or cat in ress or (cat, ed) in ress):
                         r["situacao"] = "adotada_do_espelho_padrao"
@@ -423,7 +497,7 @@ def semear(lt, conexao, decl=None, lic=None, ressemear=(), chaves=False):
                         _uma_ativa(cur, cat, ed, e["vig"])
                         r["situacao"] = "ressemeada" if ja else "semeada"
                 r["espelho"] = _contar(cur, layout, cat, ed)
-                r["conferido"] = r["espelho"] == len(validas)
+                r["conferido"] = r["espelho"] == n_preco
                 if r["situacao"] in ("semeada", "ressemeada") and modo == "espelho":
                     for tb in TABELAS[layout]:  # manifesto do espelho: as tabelas que ele leva ao cliente
                         cur.execute("INSERT IGNORE INTO tabela_espelho (tabela, catalogo, tipo, criado_em) VALUES"
@@ -454,10 +528,13 @@ def semear(lt, conexao, decl=None, lic=None, ressemear=(), chaves=False):
                         diverge = _divergentes_do_espelho(cur, cat, ed, donos, precos)
                         if diverge:
                             r["divergentes_do_espelho"] = len(diverge)
-                    for ls in donos.values():
+                    pres_chave = {n["_chave"] for n in validas if n.get("_presumido")}
+                    for ch, ls in donos.items():
                         for tb, ko in ls:
                             if (tb, ko) in diverge:
                                 fora.setdefault(tb, {})[ko] = "semente_" + DIVERGENTE_DO_ESPELHO
+                            elif gravada and ch in pres_chave:  # G3: gravada com valor presumido: visível
+                                fora.setdefault(tb, {})[ko] = "semente_" + PRESUMIDO
                             elif gravada:
                                 cobertos.setdefault(tb, []).append(ko)
                             else:

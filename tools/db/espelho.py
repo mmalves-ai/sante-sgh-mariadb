@@ -108,13 +108,95 @@ def tabelas_com_linhas(banco: str) -> list[str]:
     return [t for t, tem in consulta(banco, uniao) if tem == "1"]
 
 
-def tabelas_semeadas_por_migracao() -> set[str]:
-    """Tabelas que as próprias migrações semeiam (alvo de INSERT em db/migracoes)."""
-    out = set()
-    for arq in (RAIZ / "db/migracoes").glob("*/*.sql"):
-        out |= {m.group(1) for m in re.finditer(r"INSERT\s+(?:IGNORE\s+)?INTO\s+`?(\w+)`?",
-                                                 arq.read_text(encoding="utf-8"), re.I)}
-    return out
+def sem_comentarios(texto: str) -> str:
+    """O SQL sem os comentários (`-- `, `#` e `/* */`) fora de texto entre aspas; as aspas ficam como estão."""
+    out, i, n = [], 0, len(texto)
+    while i < n:
+        c = texto[i]
+        if c in "'\"`":
+            j = i + 1
+            while j < n:
+                if texto[j] == "\\" and c != "`":
+                    j += 2
+                    continue
+                if texto[j] == c:
+                    if j + 1 < n and texto[j + 1] == c:  # aspas dobradas
+                        j += 2
+                        continue
+                    break
+                j += 1
+            out.append(texto[i:j + 1])
+            i = j + 1
+        elif texto.startswith("/*", i):
+            j = texto.find("*/", i + 2)
+            i = n if j < 0 else j + 2
+            out.append(" ")
+        elif c == "#" or (texto.startswith("--", i) and (i + 2 >= n or texto[i + 2] in " \t\r\n")):
+            j = texto.find("\n", i)
+            i = n if j < 0 else j
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
+
+
+def _comandos(texto: str) -> list[str]:
+    """Os comandos do SQL sem comentários, separados por `;` fora de aspas."""
+    out, ini, i, n, aspa = [], 0, 0, len(texto), None
+    while i < n:
+        c = texto[i]
+        if aspa:
+            if c == "\\" and aspa != "`":
+                i += 1
+            elif c == aspa:
+                aspa = None
+        elif c in "'\"`":
+            aspa = c
+        elif c == ";":
+            out.append(texto[ini:i])
+            ini = i + 1
+        i += 1
+    out.append(texto[ini:])
+    return [x.strip() for x in out if x.strip()]
+
+
+INSERT_SQL = re.compile(r"^\s*(?:INSERT|REPLACE)\s+(?:IGNORE\s+)?(?:INTO\s+)?`?(\w+)`?\s*(?:\([^()]*\))?\s*(VALUES\b|SELECT\b|WITH\b|\()",
+                        re.I)
+FONTE_SQL = re.compile(r"\b(?:FROM|JOIN)\s+`?(\w+)`?", re.I)
+CTE_SQL = re.compile(r"(?:\bWITH(?:\s+RECURSIVE)?|,)\s*`?(\w+)`?\s*(?:\([^()]*\))?\s+AS\s*\(", re.I)
+TEMPORARIA_SQL = re.compile(r"CREATE\s+TEMPORARY\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?`?(\w+)`?", re.I)
+AGREGADO_SQL = re.compile(r"(?:(?!\bSELECT\b).)*\bSELECT\b(?:(?!\bFROM\b|\(\s*SELECT\b).)*?\b(?:COUNT|MAX|MIN|SUM)\s*\(", re.I | re.S)
+SEM_TABELA = re.compile(r"^(?:dual|json_table|seq_\d+_to_\d+(?:_step_\d+)?|select|lateral)$", re.I)
+
+
+def tabelas_semeadas_por_migracao(raiz: Path = None) -> set[str]:
+    """Tabelas que as próprias migrações semeiam (revisor do G3, 29/11/2026): alvo de INSERT ... VALUES fora de
+    comentário, ou de INSERT ... SELECT cujas fontes (FROM/JOIN) são só literais (derivada, JSON_TABLE, sequência) ou
+    tabelas também semeadas (até o ponto fixo: parametro_opcao lê parametro_definicao). O INSERT ... SELECT de
+    correção (lê tabela de dados, vazia no banco novo), a linha comentada e a tabela temporária não semeiam. Conferido
+    contra o banco só das migrações (validar_migracoes --manter): as mesmas tabelas com linhas."""
+    insercoes, temporarias = [], set()
+    for arq in sorted(((raiz or RAIZ) / "db/migracoes").glob("*/*.sql")):
+        texto = sem_comentarios(arq.read_text(encoding="utf-8"))
+        temporarias |= {m.group(1).lower() for m in TEMPORARIA_SQL.finditer(texto)}
+        for cmd in _comandos(texto):
+            m = INSERT_SQL.match(cmd)
+            if not m:
+                continue
+            alvo, corpo = m.group(1).lower(), cmd[m.end(1):]
+            ctes = {x.group(1).lower() for x in CTE_SQL.finditer(cmd)} | {alvo}  # o alvo: o NOT EXISTS da idempotência
+            agrega = AGREGADO_SQL.match(corpo) and not re.search(r"\bGROUP\s+BY\b", corpo, re.I)  # uma linha sempre
+            fontes = set() if m.group(2).upper() == "VALUES" or agrega else {
+                f.group(1).lower() for f in FONTE_SQL.finditer(corpo)} - ctes
+            insercoes.append((alvo, {f for f in fontes if not SEM_TABELA.match(f)}))
+    semeadas, mudou = set(), True
+    while mudou:
+        mudou = False
+        for alvo, fontes in insercoes:
+            if alvo not in semeadas and fontes <= semeadas:
+                semeadas.add(alvo)
+                mudou = True
+    return semeadas - temporarias
 
 
 def registrar_tabelas(banco: str, catalogo: str, tipo: str) -> list[str]:
@@ -181,6 +263,9 @@ def _ids(banco: str, texto: str) -> set[int]:
     return {int(r[0]) for r in consulta(banco, texto)}
 
 
+NULO = "char(0, 78, 85, 76, 79, 0)"  # marcador do NULL na chave composta da prova (não ocorre em dado de catálogo)
+
+
 def aplicar(cliente: str, espelho: str = None) -> dict:
     """Leva o espelho ao banco do cliente (novo ou existente). Devolve as contagens por tabela, os conflitos e os
     órfãos de FK (a prova). Recusa (SystemExit) se o espelho não existir ou tiver id na faixa local."""
@@ -200,6 +285,12 @@ def aplicar(cliente: str, espelho: str = None) -> dict:
     sementes = {t for (t,) in consulta(espelho, "select tabela from tabela_espelho where catalogo='migracoes'")}
     sementes = [t for t in manifesto if t in sementes]
     manifesto = [t for t in manifesto if t not in sementes]
+    # revisor do G3: a semente não é copiada por id; uma tabela copiada por id com FK para ela levaria o id do espelho,
+    # que no cliente aponta OUTRA linha (ou nenhuma). Recusa antes de gravar qualquer coisa.
+    presas = sorted(f"{f[0]}.{f[1]} -> {f[2]}" for f in _fks(espelho) if f[0] in manifesto and f[2] in sementes)
+    if presas:
+        raise SystemExit("espelho com tabela copiada por id apontando para tabela semeada pelas migrações (o id copiado"
+                         " apontaria outra linha no cliente): " + ", ".join(presas))
     ce, cc = _colunas(espelho, manifesto), _colunas(cliente, manifesto)
     unicas = _unicas(cliente, manifesto)
     fks = [f for f in _fks(cliente) if f[0] in manifesto]
@@ -274,7 +365,9 @@ def aplicar(cliente: str, espelho: str = None) -> dict:
         pai = fks_cli.get((t, c))
         if pai and pai[0] in sementes and uq_sem.get(pai[0]):
             kp = uq_sem[pai[0]][0]
-            return (f"(select concat_ws('|', {', '.join(f'p.`{x}`' for x in kp)}) from `{banco}`.`{pai[0]}` p "
+            # COALESCE com marcador: o concat_ws pula o NULL e ('a', NULL, 'b') empataria com ('a', 'b', NULL)
+            return (f"(select concat_ws('|', {', '.join(f'coalesce(p.`{x}`, {NULO})' for x in kp)}) "
+                    f"from `{banco}`.`{pai[0]}` p "
                     f"where p.`{pai[1]}` = {alias}.`{c}`)")
         return f"{alias}.`{c}`"
 

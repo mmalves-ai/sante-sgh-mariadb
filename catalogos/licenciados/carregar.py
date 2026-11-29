@@ -161,7 +161,8 @@ def norm_matmed(r):
     for c in ("quantidade_embalagem", "fator_divisao"):
         if out[c] is not None and out[c] <= 0:
             raise LinhaInvalida(f"{c}_fora_da_faixa")
-    if out["preco_fabrica"] is None and out["preco_maximo_consumidor"] is None and alt != "exclusao":
+    if out["preco_fabrica"] is None and out["preco_maximo_consumidor"] is None and alt != "exclusao" \
+            and not r.get("_preco_nao_informado"):  # a semente da origem (G3): item sem preço informado, sem linha de preço
         raise LinhaInvalida("sem_preco")
     return out
 
@@ -263,6 +264,7 @@ INSERT INTO preco_referencia_matmed (item_referencia_matmed_id, operacao, ocorri
 SELECT i.id, IF(t.tipo_alteracao = 'exclusao', 'exclusao', 'inclusao'), {agora}, @e, {q(vig)}, t.preco_fabrica,
   t.preco_maximo_consumidor, t.aliquota_icms, t.valor_ipi, {agora}
 FROM tmp_item_licenciado t JOIN item_referencia_matmed i ON i.fonte_referencia = {q(fonte)} AND i.codigo_referencia = t.codigo
+WHERE t.tipo_alteracao = 'exclusao' OR t.preco_fabrica IS NOT NULL OR t.preco_maximo_consumidor IS NOT NULL
 ON DUPLICATE KEY UPDATE preco_referencia_matmed.operacao = VALUES(operacao), preco_referencia_matmed.preco_fabrica = VALUES(preco_fabrica),
   preco_referencia_matmed.preco_maximo_consumidor = VALUES(preco_maximo_consumidor), preco_referencia_matmed.aliquota_icms = VALUES(aliquota_icms),
   preco_referencia_matmed.valor_ipi = VALUES(valor_ipi), preco_referencia_matmed.alterado_em = {agora}, preco_referencia_matmed.versao = preco_referencia_matmed.versao + 1;""")
