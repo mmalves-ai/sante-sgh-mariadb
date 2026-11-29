@@ -34,10 +34,10 @@ REGRAS = {
                          "é usada e fica pendência hora_com_data",
     "hora": "TIME, sem conversão",
     "hora_hhmm": "inteiro HHMM (ou texto 'HHMM'/'HH:MM') vira TIME; fora de 0..2359 ou minuto >= 60: pendência hora_invalida",
-    "inteiro_nao_negativo": "inteiro em que negativo não tem sentido: negativo vira NULL com valor_fora_do_dominio (linha gravada)",
+    "inteiro_nao_negativo": "inteiro em que negativo não tem sentido: negativo vira NULL com valor_fora_do_dominio (linha gravada); texto em branco vira NULL",
     "decimal_zero_nulo": "NUMERIC em que 0 é a convenção de 'sem valor': 0 vira NULL, sem pendência",
-    "inteiro": "inteiro, sem conversão",
-    "inteiro_zero_nulo": "inteiro em que 0 é a convenção de 'sem valor' (ex.: sem limite): 0 vira NULL, sem pendência",
+    "inteiro": "inteiro, sem conversão; texto vazio ou só de espaços vira NULL",
+    "inteiro_zero_nulo": "inteiro em que 0 é a convenção de 'sem valor' (ex.: sem limite): 0 (ou texto vazio ou só de espaços) vira NULL, sem pendência",
     "decimal": "NUMERIC com a escala da origem, sem perda",
     "flutuante": "DOUBLE/FLOAT vira DECIMAL pelo texto do valor (sem ruído binário)",
     "blob": "BLOB binário (SUB_TYPE 0): bytes originais, nunca convertidos, com sha256 guardado para a conciliação",
@@ -86,6 +86,9 @@ REGRAS = {
 }
 # regras cujo destino é coluna TIME / DATETIME (o verificador confere contra o tipo da coluna declarada no DDL)
 REGRAS_TIME = {"hora", "hora_hhmm", "hora_em_timestamp"}
+# D3 (carga-memoria, ensaio 5): regras de código/inteiro em que o texto só de espaços (CHAR/VARCHAR em branco na
+# origem) é NULL sem pendência, antes da conversão; o de-para (`depara=valores`) recebe então o NULL (par '').
+REGRAS_BRANCO_NULO = frozenset(("inteiro", "inteiro_zero_nulo", "inteiro_nao_negativo"))
 
 # Regras com parâmetro (`nome:parametro` no mapa): validadas por `regra_conhecida`.
 REGRAS_PARAMETRO = {
@@ -368,6 +371,8 @@ def aplicar(regra, v):
         raise KeyError("regra de coluna desconhecida: %s" % regra)
     if v is None:
         return None, None
+    if regra in REGRAS_BRANCO_NULO and isinstance(v, (str, bytes, bytearray)) and not _str(v).strip():
+        return None, None  # D3 (carga-memoria): texto só de espaços (ou vazio) num código ou inteiro é sem valor
     if par and par[0] in ("faixa", "piso"):
         try:
             x = v if isinstance(v, decimal.Decimal) else decimal.Decimal(_str(v).strip() if isinstance(

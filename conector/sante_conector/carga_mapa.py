@@ -337,7 +337,8 @@ class _CheckOutro(Exception):
     """M2: CHECK fora da gramática simples (função, tipo misto): avaliada no servidor."""
 
 
-_NAO_NULO, _NAO_SEI = object(), object()  # M2: coluna preenchida depois (id); avaliação em Python impossível
+# M2: coluna preenchida depois (id); avaliação em Python impossível; D3: coluna ausente da linha (chave da memória)
+_NAO_NULO, _NAO_SEI, _SEM_VALOR = object(), object(), object()
 _CHECK_TOK = re.compile(r"\s*(?:(`[^`]+`)|('(?:[^']|'')*')|(-?\d+(?:\.\d+)?)|(<>|!=|>=|<=|=|<|>|\(|\)|,)|([A-Za-z_]+))")
 
 
@@ -1920,7 +1921,10 @@ class CargaMapa(carga.Carga):
             if pr:
                 pend.append((pr, GRAVIDADE_REGRA.get(pr, "media")))
         if c.get("valores") is not None and not pr:
-            k = "" if x is None else ("1" if x is True else "0" if x is False else str(x))
+            k = "" if x is None else ("1" if x is True else "0" if x is False
+                                      else chave_txt(x) if isinstance(x, (bytes, bytearray)) else str(x))
+            if not k.strip():  # D3: o texto da origem em bytes era lido por str() ("b''": txt(3) sem par); branco é ''
+                k = ""
             if k in c["valores"]:
                 x = c["valores"][k] or None
             elif x is not None:
@@ -3427,40 +3431,71 @@ class CargaMapa(carga.Carga):
                 nulo = {n: (z, _check_padrao(z)) for n, z in c.fetchall()}
             chk[dt] = ([(cl, _check_tokens(cl)) for cl in cls], nulo)
         cls, nulo = chk[dt]
-        for cl, toks in cls:
-            vals = {}
-            for n in {x[1] for x in toks or () if x[0] in ("col", "json")} if toks is not None else set(re.findall(r"`([^`]+)`", cl)):
-                if n in tardias:
-                    vals[n] = _NAO_NULO
-                elif n in v:
-                    vals[n] = v[n]
-                elif n in nulo:  # o padrão da coluna: o literal, ou a expressão avaliada no servidor (`_NAO_SEI`)
-                    vals[n] = nulo[n][1]
-                else:
+        memo = self.__dict__.setdefault("_memo_check", {})  # D3: resultado por tupla de valores das colunas da CHECK
+        for i, (cl, toks) in enumerate(cls):
+            nomes = memo.get((dt, i))
+            if nomes is None:
+                nomes = memo[(dt, i)] = (tuple(sorted({x[1] for x in toks or () if x[0] in ("col", "json")}
+                                                      if toks is not None else set(re.findall(r"`([^`]+)`", cl)))), {})
+            nomes, vistos = nomes
+            try:  # o tipo entra na chave (1 x '1' x True); o decimal pelo texto (1.50 x 1.5); a ausência também
+                ch = (tuple(n in tardias for n in nomes),
+                      tuple(_SEM_VALOR if n not in v else (type(v[n]), str(v[n]) if isinstance(v[n], decimal.Decimal)
+                                                           else v[n]) for n in nomes))
+                hash(ch)
+            except TypeError:
+                ch = None
+            if ch is not None and ch in vistos:
+                r, serv = vistos[ch]
+                if serv:
+                    self.cont["lote_check_no_servidor"] = self.cont.get("lote_check_no_servidor", 0) + 1
+                if r is False:
                     return False
-            r = _NAO_SEI
-            if toks is not None:
-                try:
-                    r = _check_avaliar(toks, vals)
-                except _CheckOutro:
-                    r = _NAO_SEI
-            if r is _NAO_SEI:
-                if any(x is _NAO_NULO for x in vals.values()):
-                    return False
-                self.cont["lote_check_no_servidor"] = self.cont.get("lote_check_no_servidor", 0) + 1
-                args = []
-
-                def troca(m):
-                    if vals[m.group(1)] is _NAO_SEI:
-                        return "(%s)" % nulo[m.group(1)][0].replace("%", "%%")
-                    args.append(vals[m.group(1)])
-                    return "%s"
-                sql = re.sub(r"`([^`]+)`", troca, cl.replace("%", "%%"))
-                r = self._sem_esvaziar("SELECT (%s) IS NOT FALSE" % sql, args)[0][0]
-                r = None if r else False
+                continue
+            r, serv = self._cabe_check_uma(cl, toks, nomes, v, tardias, nulo)
+            if ch is not None and not (serv and any(nulo.get(n, (None, None))[1] is _NAO_SEI
+                                                    for n in nomes if n not in v and n not in tardias)):
+                if len(vistos) >= 65536:  # teto de memória: recomeça (a tabela de valores de um bloco cabe folgada)
+                    vistos.clear()
+                vistos[ch] = (r, serv)
             if r is False:
                 return False
         return True
+
+    def _cabe_check_uma(self, cl, toks, nomes, v, tardias, nulo):
+        """Uma CHECK do destino para os valores da linha: (False | outro, avaliada_no_servidor)."""
+        vals = {}
+        for n in nomes:
+            if n in tardias:
+                vals[n] = _NAO_NULO
+            elif n in v:
+                vals[n] = v[n]
+            elif n in nulo:  # o padrão da coluna: o literal, ou a expressão avaliada no servidor (`_NAO_SEI`)
+                vals[n] = nulo[n][1]
+            else:
+                return False, False
+        r = _NAO_SEI
+        if toks is not None:
+            try:
+                r = _check_avaliar(toks, vals)
+            except _CheckOutro:
+                r = _NAO_SEI
+        if r is _NAO_SEI:
+            if any(x is _NAO_NULO for x in vals.values()):
+                return False, False
+            self.cont["lote_check_no_servidor"] = self.cont.get("lote_check_no_servidor", 0) + 1
+            args = []
+
+            def troca(m):
+                if vals[m.group(1)] is _NAO_SEI:
+                    return "(%s)" % nulo[m.group(1)][0].replace("%", "%%")
+                args.append(vals[m.group(1)])
+                return "%s"
+            sql = re.sub(r"`([^`]+)`", troca, cl.replace("%", "%%"))
+            r = self._sem_esvaziar("SELECT (%s) IS NOT FALSE" % sql, args)[0][0]
+            r = None if r else False
+            return r, True
+        return r, False
 
     def _ad_completa(self, dt, v, cols):
         """A linha tem a chave de adoção inteira: toda coluna preenchida, menos as de `adotar_nulo:` (G1), que casam
