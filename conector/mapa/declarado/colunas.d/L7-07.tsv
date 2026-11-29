@@ -211,6 +211,7 @@ GELANBAL	MES	inventario_estoque_item.inventario_estoque_contagem_id	chave_origem
 GELANBAL	#seq:DOC	inventario_estoque_item.sequencia				L7-07 r3: SEQ da origem repete dentro do balanço (391 grupos medidos): sequência própria pela ordem da chave
 GELANBAL	ITEM	inventario_estoque_item.insumo_id	chave_origem		ref:GEITENS	L7-07 r3: insumo contado
 GELANBAL	ITEM	inventario_estoque_item.unidade_medida_id	chave_origem		ref:GEITENS>UNI_ARM>TBUNICON	L7-07 r3: unidade de estoque do insumo
+GELANBAL	ITEM	inventario_estoque_item.unidade_medida_id	chave_origem		ref:GEITENS>UNI_CON>TBUNICON;se:ITEM>GEITENS>UNI_CON;presumida;concorrente	recusas f3 E2 (ensaio 1): unidade de estoque do insumo ausente no cadastro de unidades: a de consumo, como o próprio insumo (valor_presumido)
 GELANBAL	QTDE	inventario_estoque_item.quantidade_contada	decimal			L7-07 r3: quantidade contada
 GELANBAL	VLR_UNI	inventario_estoque_item.custo_medio_unitario	decimal_nao_negativo			L7-07 r3: custo unitário na data do balanço
 GELANBAL	CONSOL	inventario_estoque_item.situacao	codigo_char	valores		L7-07 r3: consolidado T/S = ok; F/N = pendente (valores.d)
