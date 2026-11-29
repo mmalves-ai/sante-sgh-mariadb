@@ -374,6 +374,8 @@ _ESPECIAIS = re.compile(r"@id|@id:[a-z][a-z0-9_]*|@estabelecimento|@unico:[a-z][
                         r"|#codigo_item:[1-9][0-9]*(?::[^:\t]{1,80})?"
                         # rodada 4, resíduo do motor: aritmética entre colunas da linha
                         r"|#dif:[A-Z0-9_$]+,[A-Z0-9_$]+|#soma:[A-Z0-9_$]+(?:,[A-Z0-9_$]+)+"
+                        # recusas-e2 (R2): texto composto, a parte do pai pela chave desta linha (COL>TABELA>COLUNA)
+                        r"|#texto_junto:[A-Z0-9_$]+(?:>[A-Z0-9_$]+>[A-Z0-9_$]+)?(?:,[A-Z0-9_$]+(?:>[A-Z0-9_$]+>[A-Z0-9_$]+)?)+"
                         # rodada 5 (ADR 0007): vigência pela evidência e senha de login
                         r"|#vigencia(?::[A-Z0-9_$]+(?:,[A-Z0-9_$]+)*)?|#senha:[A-Z0-9_$]+"
                         r"|#senha_hash:[A-Z0-9_$]+:(?:md5|sha1|sha256|sha512|bcrypt|scrypt|argon2id)"

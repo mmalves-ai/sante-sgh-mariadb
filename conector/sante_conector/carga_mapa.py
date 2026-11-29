@@ -158,6 +158,9 @@ Resíduo do motor da rodada 4 (pedidos que ainda bloqueavam tabelas; prova em `s
   `data_primeiro_dia_mes` = competência do mês da carga; estável no diferencial dentro do mês);
 - `#dif:A,B` (A - B) e `#soma:A,B,..`: aritmética entre colunas da linha (nulo = 0; todas nulas: NULL; texto não
   numérico: NULL com valor_fora_do_dominio); a regra declarada vale para o RESULTADO (ex.: `piso:0`);
+- `#texto_junto:A,B,..` (recusas-e2 R2): texto composto pelas colunas da linha, na ordem, sem separador; a parte
+  pode vir do pai pela chave (`COL>TABELA>COLUNA`, ex.: o DDD do telefone `ID_TBDDD>TBDDD>COD_DDD`); parte vazia
+  fica de fora; pai ausente: a parte fica de fora com `pai_inexistente` (média, visível); todas vazias: NULL;
 - opção de coluna `exige_dominio` (com `depara=valores`): valor sem par recusa a linha (valor_fora_do_dominio) em vez
   de cair no padrão do destino;
 - coluna concorrente (várias declarações do mesmo destino): vale a primeira com valor; as seguintes nem são avaliadas
@@ -476,6 +479,8 @@ def fontes_especial(nome):
         return [x for x in nome[16:].split(",") if not x.startswith("=")]
     if nome.startswith("#dif:") or nome.startswith("#soma:"):
         return nome.split(":", 1)[1].split(",")
+    if nome.startswith("#texto_junto:"):  # recusas-e2 R2: a parte do pai (`COL>T>X`) lê a COL desta linha
+        return [x.split(">")[0] for x in nome[13:].split(",")]
     if nome.startswith("#seq_livre:"):  # recusas-fase2 (M3): colunas do grupo + a coluna numerada
         _, g, col = nome.split(":")
         return g.split("+") + [col]
@@ -605,7 +610,7 @@ def planejar(mapa_exec, presentes, excluir=frozenset(carga.ORDEM)):
                 col["regra"] = c.get("regra") or ""
             if c["coluna"].startswith("#data_hora_mais:"):  # a regra declarada vale para os MINUTOS
                 col["regra"] = c.get("regra") or ""
-            if c["coluna"].startswith(("#dif:", "#soma:")):  # a regra declarada vale para o RESULTADO
+            if c["coluna"].startswith(("#dif:", "#soma:", "#texto_junto:")):  # a regra vale para o RESULTADO
                 col["regra"] = c.get("regra") or ""
             via = (c.get("via") or "").split(";")
             for o in mapa.OPCOES_COLUNA + ("por_pai",):
@@ -926,7 +931,7 @@ def _tipo_declaracao(c):
                    (_K_SEQ_FAIXA, "#seq_faixa:"), (_K_RETRATO, None), (_K_GRUPO_LEIT, ("#grupo_seq@", "#grupo_razao:")),
                    (_K_GRUPO, "#grupo_"), (_K_FILHOS, "#filhos_"), (_K_DH_MAIS, "#data_hora_mais:"),
                    (_K_SHA, "#sha256:"), (_K_COD_DER, "#codigo_derivado:"), (_K_DATA, "#data:"),
-                   (_K_DATA_HORA, "#data_hora:"), (_K_DIAS, "#dias:"), (_K_ARIT, ("#dif:", "#soma:")),
+                   (_K_DATA_HORA, "#data_hora:"), (_K_DIAS, "#dias:"), (_K_ARIT, ("#dif:", "#soma:", "#texto_junto:")),
                    (_K_ARQ, "#arquivo:"), (_K_COFRE, "#cofre:"), (_K_SENHA, "#senha:"), (_K_SENHA_HASH, "#senha_hash:")):
         if k == _K_ESTAB:
             if nome == "@estabelecimento":
@@ -1819,6 +1824,38 @@ class CargaMapa(carga.Carga):
                 pend.append((pr, GRAVIDADE_REGRA.get(pr, "media")))
         return x
 
+    def _texto_junto(self, linha, c, pend):
+        """`#texto_junto:A,B,..` (recusas-e2 R2): as partes em texto, na ordem, sem separador (ex.: DDD + número do
+        telefone). `COL>T>X`: a coluna X do pai T pela chave COL desta linha. Parte vazia fica de fora; pai ausente
+        também, com `pai_inexistente` (média, visível); todas vazias: NULL. A regra declarada vale para o resultado."""
+        partes = []
+        for comp in c["coluna"][13:].split(","):
+            col, _, resto = comp.partition(">")
+            v = linha.get(col)
+            if resto and v is not None and self._chave(v).strip():
+                tab, xc = resto.split(">")
+                m = self._coluna_pai(tab, xc)
+                if self._chave(v) not in m:
+                    pend.append(("pai_inexistente", "media"))
+                    v = None
+                else:
+                    v = m[self._chave(v)]
+            elif resto:
+                v = None
+            if isinstance(v, (bytes, bytearray)):
+                v = v.decode("cp1252", "replace")
+            v = None if v is None else str(v).strip()
+            if v:
+                partes.append(v)
+        if not partes:
+            return None
+        x = "".join(partes)
+        if c.get("regra"):
+            x, pr = sentinela.aplicar(c["regra"], x)
+            if pr:
+                pend.append((pr, GRAVIDADE_REGRA.get(pr, "media")))
+        return x
+
     def _sem_ref(self, linha, spec):
         """recusas-fase3 (`destino_se_sem_ref:`): a referência declarada, resolvida como o `ref:` da mesma forma, não
         acha o pai na origem (nunca visto no controle). Sem valor nenhum: falso (não há o que criar)."""
@@ -2336,7 +2373,8 @@ class CargaMapa(carga.Carga):
                     x = self._em_dias(linha, c, pend)
                     algum = algum or x is not None
                 elif k == _K_ARIT:
-                    x = self._aritmetica(linha, c, pend)
+                    x = self._texto_junto(linha, c, pend) if nome.startswith("#texto_junto:") else \
+                        self._aritmetica(linha, c, pend)
                     algum = algum or x is not None
                 elif k == _K_ARQ:
                     x = self._arquivo(t, chave, dt, linha, nome, pend)
