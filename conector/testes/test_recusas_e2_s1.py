@@ -56,7 +56,8 @@ class LerDdlChaves(unittest.TestCase):
         # recusas-e2 T1 (b1): o fks_ddl aplica o DROP FOREIGN KEY e o DROP TABLE; aqui só as ADD/CREATE contam, então
         # as vistas são as daqui menos as derrubadas (conta exata em test_recusas_e2_ddl_fk.py)
         self.assertTrue(vistas <= pares, sorted(vistas - pares)[:5])
-        self.assertLess(len(pares - vistas), 20)
+        # recusas-e2 U1: a diferença exata medida em 29/11 (14.428 pares das ADD/CREATE, 14.424 vistos: 4 derrubadas)
+        self.assertEqual(len(pares - vistas), 4, sorted(pares - vistas))
 
 
 class _Cursor:
