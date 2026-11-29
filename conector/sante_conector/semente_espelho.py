@@ -378,6 +378,58 @@ def _uma_ativa(cur, cat, ed, vig):
                     (prox, vig, cat, ed))
 
 
+def _ler_fonte(lt, tab, uso, cols):
+    """Uma leitura da fonte `tab` (colunas `cols`, a união do que os catálogos pedem) e cada linha distribuída aos
+    catálogos de `uso` [(catálogo, campos, pais, pk)] cujo `#so_se` a aceita. Devolve {catálogo: {edição: [vigência
+    mínima, [(tabela, chave, campos)]]}}, na ordem de leitura: o mesmo que a leitura por catálogo dava."""
+    saida = {cat: {} for cat, _c, _p, _k in uso}
+    nomes, it = lt.ler_tudo(tab, colunas=cols)
+    for bruta in it:
+        linha = dict(zip(nomes, bruta))
+        for cat, campos, pais, pk in uso:
+            if "#so_se" in campos and not _cond(campos["#so_se"], linha, lt, pais):
+                continue
+            ce, cv = campos["#edicao"], campos["#vigencia"]
+            ed = ce[1:] if ce.startswith("=") else _txt(_valor(lt, pais, linha, ce))
+            if not ed:
+                continue
+            e = saida[cat].setdefault(ed, [None, []])
+            v = datetime.date.fromisoformat(cv[1:]) if cv.startswith("=") else data_valida(_valor(lt, pais, linha, cv))
+            if v and (e[0] is None or v < e[0]):
+                e[0] = v
+            e[1].append((tab, "|".join(_chave_origem(linha.get(c)) for c in pk),
+                         {k: _campo(lt, pais, linha, c) for k, c in campos.items() if not k.startswith("#")}))
+    return saida
+
+
+def _cols_fonte(campos, pk):
+    return {_base(c) for c in campos.values() if not c.startswith("=")} \
+        | {_base(c.partition(";se:")[2]) for c in campos.values() if ";se:" in c} | set(pk)
+
+
+def leitura_unica():
+    """CONECTOR_SEMENTE_LEITURA_UNICA=0: cada catálogo lê as suas fontes inteiras (antes da V7), para comparar."""
+    return os.environ.get("CONECTOR_SEMENTE_LEITURA_UNICA") != "0"
+
+
+def _ler_fontes(lt, consumidores, pais_de, pk_de):
+    """V7 (d): {(catálogo, tabela): {edição: (vigência mínima, linhas)}}. Cada fonte é lida UMA vez para todos os
+    catálogos que a declaram (brasindice e simpro leem FCREFUND e TBVLRMEM: antes, 14,5 M linhas lidas para 7,26 M
+    distintas); com CONECTOR_SEMENTE_LEITURA_UNICA=0, uma leitura por catálogo, como antes."""
+    por_tab = {}
+    for cat, fs in sorted(consumidores.items()):
+        for fo in fs:
+            por_tab.setdefault(fo["tabela"], []).append((cat, fo["campos"], pais_de[cat], pk_de[fo["tabela"]]))
+    lidas = {}
+    for tab, uso in por_tab.items():
+        grupos = [uso] if leitura_unica() else [[u] for u in uso]
+        for g in grupos:
+            cols = sorted(set().union(*(_cols_fonte(campos, pk) for _c, campos, _p, pk in g)))
+            for cat, eds in _ler_fonte(lt, tab, g, cols).items():
+                lidas[(cat, tab)] = {ed: tuple(x) for ed, x in eds.items()}
+    return lidas
+
+
 def semear(lt, conexao, decl=None, lic=None, ressemear=(), chaves=False):
     """Lê as edições do catálogo licenciado na cópia da origem (`lt`, só leitura) e grava no espelho (`conexao`,
     com várias instruções por chamada). Devolve {catalogo: {edicao: {origem, validas, recusadas, espelho, conferido,
@@ -412,39 +464,35 @@ def semear(lt, conexao, decl=None, lic=None, ressemear=(), chaves=False):
     with conexao.cursor() as cur:
         modo = _modo(cur)
         presentes = set(lt.tabelas())
+        consumidores, saltos = {}, {}  # V7 (d): os catálogos que leem cada fonte
         for cat, x in sorted(decl.items()):
-            layout, nome = lic.FONTES[cat]
+            layout = lic.FONTES[cat][0]
             fs = [fo for fo in fontes(x) if fo["tabela"] in presentes]
             if not fs:
-                res[cat] = {"situacao": "tabela_ausente_na_origem"}
-                continue
-            if modo == "cliente" and layout != "matmed":
-                res[cat] = {"situacao": "fora_do_espelho_do_cliente"}
-                continue
-            pais = {}
-            edicoes = {}  # recusas-fase3: edição comum às fontes (mesma edição: as linhas de todas, gravadas uma vez)
+                saltos[cat] = "tabela_ausente_na_origem"
+            elif modo == "cliente" and layout != "matmed":
+                saltos[cat] = "fora_do_espelho_do_cliente"
+            else:
+                consumidores[cat] = fs
+        pk_de = {}
+        for fs in consumidores.values():
             for fo in fs:
-                campos, tab = fo["campos"], fo["tabela"]
-                pk = lt.chave_primaria(tab) if chaves else []
-                cols = sorted({_base(c) for c in campos.values() if not c.startswith("=")}
-                              | {_base(c.partition(";se:")[2]) for c in campos.values() if ";se:" in c} | set(pk))
-                nomes, it = lt.ler_tudo(tab, colunas=cols)
-                for bruta in it:
-                    linha = dict(zip(nomes, bruta))
-                    if "#so_se" in campos and not _cond(campos["#so_se"], linha, lt, pais):
-                        continue
-                    ce, cv = campos["#edicao"], campos["#vigencia"]
-                    ed = ce[1:] if ce.startswith("=") else _txt(_valor(lt, pais, linha, ce))
-                    if not ed:
-                        continue
+                if fo["tabela"] not in pk_de:
+                    pk_de[fo["tabela"]] = lt.chave_primaria(fo["tabela"]) if chaves else []
+        pais_de = {cat: {} for cat in consumidores}  # o mapa dos pais é de cada catálogo, como antes
+        lidas = _ler_fontes(lt, consumidores, pais_de, pk_de)
+        for cat in sorted(decl):  # a ordem do resultado é a de antes (os saltados no seu lugar)
+            if cat in saltos:
+                res[cat] = {"situacao": saltos[cat]}
+                continue
+            fs, (layout, nome) = consumidores[cat], lic.FONTES[cat]
+            edicoes = {}  # recusas-fase3: edição comum às fontes (mesma edição: as linhas de todas, gravadas uma vez)
+            for fo in fs:  # as linhas de cada fonte na ordem da declaração do catálogo (a ordem de antes)
+                for ed, (vig, ls) in lidas.pop((cat, fo["tabela"]), {}).items():
                     e = edicoes.setdefault(ed, {"linhas": [], "vig": None})
-                    v = datetime.date.fromisoformat(cv[1:]) if cv.startswith("=") else data_valida(
-                        _valor(lt, pais, linha, cv))
-                    if v and (e["vig"] is None or v < e["vig"]):
-                        e["vig"] = v
-                    e["linhas"].append((tab, "|".join(_chave_origem(linha.get(c)) for c in pk),
-                                        {k: _campo(lt, pais, linha, c) for k, c in campos.items()
-                                         if not k.startswith("#")}))
+                    if vig and (e["vig"] is None or vig < e["vig"]):
+                        e["vig"] = vig
+                    e["linhas"].extend(ls)
             res[cat] = {}
             vmin = min((e["vig"] for e in edicoes.values() if e["vig"]), default=None)
             for e in edicoes.values():  # recusas-fase3 (R2c): data sentinela: a evidência mais antiga do catálogo
