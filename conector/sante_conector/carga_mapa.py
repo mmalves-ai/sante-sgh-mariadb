@@ -303,6 +303,7 @@ GRAVIDADE_REGRA.update({"item_faturavel_criado_do_termo": "media"})  # recusas-f
 GRAVIDADE_REGRA.update({"ligado_espelho": "baixa", "ligacao_espelho_desfeita": "media",
                         "espelho_nao_carregado": "alta", "personalizacao_hospital_sem_destino": "media"})
 GRAVIDADE_REGRA.update({"ligado_tuss": "baixa", "tuss_nao_carregado": "media", "tuss_ambiguo": "media"})  # Y1
+GRAVIDADE_REGRA.update({"ligacao_catalogo_ambiguo": "media", "ligacao_espelho_disponivel": "media"})  # Y3
 
 # conta-itens-2: colunas que o hospital personaliza sobre o item licenciado (o item do espelho não as guarda)
 PERSONALIZACAO_HOSPITAL = ("situacao", "fator_divisao", "unidade_medida_id")
@@ -997,6 +998,12 @@ _CONCORRENTE_COM_EFEITO = ("#cofre:", "#arquivo:", "#seq_livre:")
  _K_DIAS, _K_ARIT, _K_ARQ, _K_COFRE, _K_SENHA, _K_SENHA_HASH) = range(27)
 _K_TUSS = 27  # recusas-e2 (Y1): `@tuss` / `@tuss_codigo`, o termo TUSS achado pela ligação `ligar_espelho:tuss:`
 _TUSS_COD = re.compile(r"[0-9]{8,10}")
+# Y3: o termo TUSS que a ligação aceita: terminologia ativa (não excluída), termo oficial (não item do hospital) ativo,
+# sem fim de vigência vencido e da edição vigente da terminologia (quando ela está registrada)
+_TUSS_UTIL = (" AND g.ativo AND g.excluido_em IS NULL AND t.ativo AND NOT t.item_hospital"
+              " AND (t.vigencia_fim IS NULL OR t.vigencia_fim >= CURDATE())"
+              " AND (g.edicao_vigente_terminologia_edicao_id IS NULL"
+              " OR t.terminologia_edicao_id = g.edicao_vigente_terminologia_edicao_id)")
 
 
 _SEM_DESP = {}  # V1-b: leitura só (instância sem `__init__`, nos testes)
@@ -3735,6 +3742,17 @@ class CargaMapa(carga.Carga):
         self._atualizar, self._desfeito = None, a  # os secundários registrados seguem no mesmo id (_alvo_secundario)
         return True
 
+    def _ligacao_no_sincronizar(self, t, chave, p, dt, ligado, pl):
+        """(ligado, pendências) da linha no Sincronizar. A ligada que deixou de ligar ao mesmo item: desfeita
+        (`_desfazer_ligacao`). Y3: a que entrou PRÓPRIA e agora acha o item do espelho (ou a TUSS achou outro
+        licenciado) não troca o item próprio calado (as personalizações e o que já o cita ficam nele): segue própria,
+        reaplicada, com `ligacao_espelho_disponivel` (média, detalhe = o catálogo achado) no lugar das anteriores."""
+        if (self._desfazer_ligacao(t, chave, p, dt, ligado) or ligado is None or self._atualizar is None
+                or self._atualizar[0] == ligado):
+            return ligado, pl
+        self.cont["ligacoes_espelho_disponiveis"] = self.cont.get("ligacoes_espelho_disponiveis", 0) + 1
+        return None, [("ligacao_espelho_disponivel", "media", self.__dict__.get("_lig_cat"))]
+
     def _ligar_espelho(self, esp, codigo, linha, pend):
         """Id da linha do espelho (copiada no cliente com os mesmos ids) pelo código e, com edição, pela edição;
         nunca copia conteúdo licenciado. Ausente: NULL com `espelho_codigo_inexistente`/`espelho_edicao_inexistente`."""
@@ -3787,25 +3805,46 @@ class CargaMapa(carga.Carga):
         (`espelho_nao_carregado`), achado liga. Só a que não acha o CÓDIGO (`espelho_codigo_inexistente`) passa à
         próxima de condição verdadeira; ambíguo ou código só em outra edição encerra, como antes. Uma tentativa seguinte
         com o espelho vazio é pulada (o resultado da linha que já não ligava não muda). Nenhuma acha: as pendências da
-        primeira (mais `tuss_nao_carregado` quando a TUSS seguinte não está no cliente). `tuss`: o termo TUSS (id, código) quando acha; a linha segue própria, com `ligado_tuss` no lugar das
-        pendências anteriores. Sem estado: a mesma linha dá o mesmo resultado (cache das consultas)."""
-        pl, primeira = [], True
+        primeira (mais `tuss_nao_carregado` quando a TUSS seguinte não está no cliente). `tuss`: o termo TUSS (id,
+        código) quando acha; a linha segue própria, com `ligado_tuss` no lugar das pendências anteriores. Sem estado: a
+        mesma linha dá o mesmo resultado (cache das consultas).
+        Y3: o mesmo catálogo em mais de uma ligação (condições diferentes, ex.: a TUSS pela marca Brasíndice ou Simpro)
+        é tentado uma vez só. Achado num catálogo, o código ainda é procurado nas ligações seguintes do OUTRO tipo
+        (licenciado x TUSS; a ordem entre os licenciados segue a declarada): achado também lá, nada é escolhido calado:
+        a linha segue própria com `ligacao_catalogo_ambiguo` (média, detalhe `<catálogo>+<catálogo>`). O catálogo
+        do achado fica em `_lig_cat` (pendência `ligacao_espelho_disponivel` do Sincronizar)."""
+        pl, primeira, achado, vistos = [], True, None, set()
+        self._lig_cat = None
         for lg in p.get("ligacoes") or ():
             if not (self._cond(linha, lg["cond"], []) and linha.get(lg["coluna"]) is not None):
                 continue
-            cat, pt = lg["espelho"]["catalogo"], []
+            cat, pt, cod = lg["espelho"]["catalogo"], [], linha.get(lg["coluna"])
+            if cat in vistos:
+                continue
+            vistos.add(cat)
+            if achado is not None:  # Y3: o código achado ainda acha no catálogo do outro tipo?
+                if (cat == "tuss") == (achado[0] == "tuss"):
+                    continue
+                outro = (self._termo_tuss(cod, pt) if cat == "tuss" else
+                         self._ligar_espelho(lg["espelho"], cod, linha, pt) if self._espelho_carregado(cat) else None)
+                if outro is not None:
+                    self._lig_cat = achado[0] + "+" + cat
+                    return None, None, [("ligacao_catalogo_ambiguo", "media", self._lig_cat)], None
+                continue
             if cat == "tuss":
-                tu = self._termo_tuss(linha.get(lg["coluna"]), pt)
+                tu = self._termo_tuss(cod, pt)
                 if tu is not None:
-                    return None, None, [("ligado_tuss", "baixa")], tu
+                    achado = (cat, None, tu)
+                    continue
             elif not self._espelho_carregado(cat):
                 if primeira:  # espelho do catálogo vazio no cliente: nunca vira cópia "própria" do licenciado
                     return None, ("espelho_nao_carregado", "alta"), [], None
                 continue
             else:
-                ligado = self._ligar_espelho(lg["espelho"], linha.get(lg["coluna"]), linha, pt)
+                ligado = self._ligar_espelho(lg["espelho"], cod, linha, pt)
                 if ligado is not None:
-                    return ligado, None, [], None
+                    achado = (cat, ligado, None)
+                    continue
             if primeira:
                 pl = pt
             elif pt == [("tuss_nao_carregado", "media")]:
@@ -3813,7 +3852,12 @@ class CargaMapa(carga.Carga):
             primeira = False
             if pt != [("espelho_codigo_inexistente", "media")]:
                 break  # ambíguo, outra edição ou TUSS sem catálogo: encerra (só o código inexistente segue)
-        return None, None, pl, None
+        if achado is None:
+            return None, None, pl, None
+        self._lig_cat = achado[0]
+        if achado[0] == "tuss":
+            return None, None, [("ligado_tuss", "baixa")], achado[2]
+        return achado[1], None, [], None
 
     def _termo_tuss(self, codigo, pend):
         """Y1: (id, código) do termo da TUSS de materiais (TISS 19) ou medicamentos (20) no cliente pelo código; nunca
@@ -3832,8 +3876,10 @@ class CargaMapa(carga.Carga):
             pend.append(("tuss_nao_carregado", "media"))
             return None
         if cod not in cache:
+            # Y3: só o termo oficial utilizável: terminologia ativa, termo ativo e no prazo, da edição vigente
             ids = self._todas("SELECT t.id FROM termo_terminologia t JOIN terminologia g ON g.id=t.terminologia_id"
-                              " WHERE g.numero_tabela_tiss IN ('19','20') AND t.codigo_termo=%s LIMIT 2", (cod,))
+                              " WHERE g.numero_tabela_tiss IN ('19','20') AND t.codigo_termo=%s" + _TUSS_UTIL
+                              + " LIMIT 2", (cod,))
             cache[cod] = (ids[0][0], cod) if len(ids) == 1 else ("ambiguo" if ids else None)
         r = cache[cod]
         if r is None or r == "ambiguo":
@@ -4136,7 +4182,7 @@ class CargaMapa(carga.Carga):
             else:
                 # conta-itens-2: item de tabela licenciada liga ao espelho; Y1: na ordem declarada, com a TUSS
                 ligado, sem_esp, pl, _tu = self._tentar_ligacoes(p, linha)
-                self._desfazer_ligacao(t, chave, p, dts[0], ligado)
+                ligado, pl = self._ligacao_no_sincronizar(t, chave, p, dts[0], ligado, pl)
                 if ligado is not None and (self._atualizar is None or self._atualizar[0] == ligado):
                     _v, cl, _p, rv, _a = self._valores(p, linha, chave)
                     if rv:  # linha inválida: segue o caminho normal (recusada pela regra dela), nunca ligada

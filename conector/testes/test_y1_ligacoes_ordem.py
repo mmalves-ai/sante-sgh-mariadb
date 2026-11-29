@@ -121,9 +121,51 @@ class Tuss(unittest.TestCase):
         cm = _cm({}, termos={"70012345": [501]})
         self.assertEqual(cm._tentar_ligacoes(self.P, {"COD": 90099999}), (None, None, INEX, None))
 
-    def test_licenciado_vem_antes(self):
-        cm = _cm({("brasindice", "70012345"): 9001}, termos={"70012345": [501]})
+    def test_licenciado_sem_termo_tuss_liga(self):
+        cm = _cm({("brasindice", "70012345"): 9001}, termos={"70099999": [501]})
         self.assertEqual(cm._tentar_ligacoes(self.P, {"COD": 70012345}), (9001, None, [], None))
+        self.assertEqual(cm._lig_cat, "brasindice")
+        cm = _cm({("brasindice", "123456"): 9001})  # código sem forma TUSS: nem vai ao banco
+        self.assertEqual((cm._tentar_ligacoes(self.P, {"COD": 123456}), cm._todas.idas), ((9001, None, [], None), 0))
+
+    def test_codigo_no_licenciado_e_na_tuss_ambiguo_visivel(self):
+        """Y3: o código que acha no licenciado e na TUSS não é escolhido calado (nem pela ordem declarada)."""
+        for P in (self.P, {"ligacoes": [_lg("tuss"), _lg("brasindice"), _lg("simpro")]}):
+            cm = _cm({("simpro", "70012345"): 9002}, termos={"70012345": [501]})
+            r = cm._tentar_ligacoes(P, {"COD": 70012345})
+            self.assertEqual(r[:2] + (r[3],), (None, None, None))
+            self.assertEqual(len(r[2]), 1)
+            self.assertEqual(r[2][0][:2], ("ligacao_catalogo_ambiguo", "media"))
+            self.assertEqual(set(r[2][0][2].split("+")), {"simpro", "tuss"})
+        self.assertEqual(carga_mapa.GRAVIDADE_REGRA["ligacao_catalogo_ambiguo"], "media")
+
+    def test_entre_licenciados_segue_a_ordem_declarada(self):
+        cm = _cm({("brasindice", "123456"): 9001, ("simpro", "123456"): 9002})
+        self.assertEqual(cm._tentar_ligacoes(self.P, {"COD": 123456}), (9001, None, [], None))
+
+    def test_tuss_de_duas_condicoes_tentada_uma_vez(self):
+        """Y3: a TUSS pela marca Brasíndice e pela Simpro (tabela só Simpro também chega à TUSS); uma tentativa."""
+        p = {"ligacoes": [_lg("brasindice", False), _lg("simpro"), _lg("tuss", False), _lg("tuss")]}
+        cm = _cm({}, termos={"70012345": [501]})
+        self.assertEqual(cm._tentar_ligacoes(p, {"COD": 70012345}),
+                         (None, None, [("ligado_tuss", "baixa")], (501, "70012345")))
+        p = {"ligacoes": [_lg("brasindice"), _lg("simpro"), _lg("tuss"), _lg("tuss")]}
+        cm = _cm({}, termos={}, tuss_carregada=False)
+        self.assertEqual(cm._tentar_ligacoes(p, {"COD": 70012345}),
+                         (None, None, INEX + [("tuss_nao_carregado", "media")], None))
+
+    def test_busca_do_termo_so_o_utilizavel(self):
+        """Y3: a busca do termo filtra terminologia ativa, termo oficial ativo, vigência e a edição vigente."""
+        cm = _cm({}, termos={"70012345": [501]})
+        sqls = []
+        orig = cm._todas
+        cm._todas = lambda sql, args=(): (sqls.append(sql), orig(sql, args))[1]
+        cm._termo_tuss("70012345", [])
+        sql = sqls[-1]
+        for x in ("g.ativo", "g.excluido_em IS NULL", "t.ativo", "NOT t.item_hospital", "t.vigencia_fim IS NULL",
+                  "t.vigencia_fim >= CURDATE()", "t.terminologia_edicao_id = g.edicao_vigente_terminologia_edicao_id"):
+            self.assertIn(x, sql)
+
 
     def test_ambiguo_e_nao_carregada(self):
         cm = _cm({}, termos={"70012345": [501, 502]})
@@ -163,7 +205,32 @@ class Tuss(unittest.TestCase):
         linhas = [x.split("\t") for x in arq.read_text(encoding="utf-8").splitlines() if x.startswith("TBMATMED\t")]
         vias = ";".join(x[5] for x in linhas if len(x) > 5)
         self.assertLess(vias.index("ligar_espelho:simpro:"), vias.index("ligar_espelho:tuss:"))
+        self.assertIn("ligar_espelho:tuss:COD:TAB>TBCTRMEM>REF_SIMP=S,T", vias)  # Y3: tabela só Simpro
         self.assertTrue({"@tuss", "@tuss_codigo"} <= {x[1] for x in linhas})
+
+class Sincronizar(unittest.TestCase):
+    """Y3: no Sincronizar, a linha que entrou PRÓPRIA e agora acha o espelho não perde a pendência calada."""
+    def test_propria_que_agora_acha_fica_visivel(self):
+        from testes.test_conta_itens_2_ligacao import PLANO, _carga
+        c, b = _carga((9700, b"h", b"d", None, None))
+        c._lig_cat = "simpro"
+        r = c._ligacao_no_sincronizar("TBMATMED", "3", PLANO[0], "item_referencia_matmed", 9601, [])
+        self.assertEqual(r, (None, [("ligacao_espelho_disponivel", "media", "simpro")]))
+        self.assertEqual((c._atualizar[0], b.pend, c.cont["ligacoes_espelho_disponiveis"]), (9700, [], 1))
+        self.assertEqual(carga_mapa.GRAVIDADE_REGRA["ligacao_espelho_disponivel"], "media")
+
+    def test_como_antes(self):
+        from testes.test_conta_itens_2_ligacao import PLANO, _carga
+        for atual, ligado, pl in ((None, 9601, []), ((9601, b"h", b"d", None, None), 9601, []),
+                                  ((9700, b"h", b"d", None, None), None, INEX)):
+            c, b = _carga(atual)
+            self.assertEqual(c._ligacao_no_sincronizar("TBMATMED", "3", PLANO[0], "item_referencia_matmed", ligado,
+                                                       pl), (ligado, pl))
+        c, b = _carga((9601, b"h", b"d", None, None))  # ligada que liga a outro: desfeita e religa
+        self.assertEqual(c._ligacao_no_sincronizar("TBMATMED", "3", PLANO[0], "item_referencia_matmed", 9602, []),
+                         (9602, []))
+        self.assertEqual(b.pend, [("TBMATMED", "3", "ligacao_espelho_desfeita", "media")])
+
 
 if __name__ == "__main__":
     unittest.main()
