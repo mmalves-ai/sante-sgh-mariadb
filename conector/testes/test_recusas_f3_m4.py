@@ -28,7 +28,8 @@ class MapaM4(unittest.TestCase):
 
     def test_titulo_receber_devedor_pela_conta_do_documento(self):
         e, c = self.linhas("MFCTAREC", "titulo_receber.fonte_pagadora_id")
-        self.assertEqual((e["coluna"], e["via"]), ("DOC", "ref:FCCTAEXT.COD>CONV>TBCONVEN;se:DEV=E"))
+        # carga única: a coluna do convênio na FCCTAEXT é CON (CONV não existe na origem)
+        self.assertEqual((e["coluna"], e["via"]), ("DOC", "ref:FCCTAEXT.COD>CON>TBCONVEN;se:DEV=E"))
         self.assertEqual((c["coluna"], c["via"]), ("COD", "ref:TBCONVEN;se:DEV=C"))
         (i,) = self.linhas("MFCTAREC", "titulo_receber.paciente_id")
         self.assertTrue(i["via"].startswith("ref:FCCTAEXT.COD>REG_ATE>RECADATE>") and i["via"].endswith(";se:DEV=I"))

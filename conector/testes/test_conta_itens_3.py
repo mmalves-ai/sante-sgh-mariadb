@@ -27,7 +27,7 @@ def _carga(adotar_item=False, existente=None, cabecalho=None, codigo="matmed_3")
     c._atualizar = c._desfeito = None
     c._grp, c._cab = ("1", 1), {}
 
-    def gravar(dt, v, adotar, complementa=False, ativo=()):
+    def gravar(dt, v, adotar, complementa=False, ativo=(), **_kw):  # carga única: nulo= (adotar_nulo)
         c.gravados.append((dt, dict(v)))
         if dt == "item_faturavel" and adotar_item:
             return 77, True

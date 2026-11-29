@@ -227,12 +227,15 @@ class SementeEspelho(unittest.TestCase):
             e1, e2 = r1["simpro"]["E1"], r1["simpro"]["E2"]
             self.assertEqual((e1["origem"], e1["validas"], e1["espelho"], e1["conferido"], e1["situacao"]),
                              (2, 2, 2, True, "semeada"))
-            self.assertEqual((e2["origem"], e2["validas"], e2["espelho"], e2["conferido"]), (2, 1, 1, True))
-            self.assertEqual(sum(e2["recusadas"].values()), 1)
+            # carga única (G3, 29/11): a linha com código e sem nome entra com a descrição presumida (pendência visível),
+            # não é mais recusada
+            self.assertEqual((e2["origem"], e2["validas"], e2["espelho"], e2["conferido"]), (2, 2, 2, True))
+            self.assertEqual(sum(e2["recusadas"].values()), 0)
             self.assertEqual({k: v["situacao"] for k, v in r2["simpro"].items()}, {"E1": "ja_semeada", "E2": "ja_semeada"})
             with root.cursor() as c:
                 c.execute("SELECT COUNT(*) FROM `%s`.item_referencia_matmed" % self.BANCO)
-                self.assertEqual(c.fetchone()[0], 2)  # B-1 nas duas edições é um item só, com dois preços
+                # B-1 nas duas edições é um item só, com dois preços; carga única (G3): + o item sem nome, com descrição presumida
+                self.assertEqual(c.fetchone()[0], 3)
                 c.execute("SELECT catalogo, edicao, situacao FROM `%s`.edicao_espelho ORDER BY edicao" % self.BANCO)
                 self.assertEqual([list(x) for x in c.fetchall()], [["simpro", "E1", "carregada"],
                                                                    ["simpro", "E2", "carregada"]])
