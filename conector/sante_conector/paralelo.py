@@ -745,6 +745,15 @@ def fks_banco(cr):
     return fks
 
 
+def fk_colunas_banco(cr):
+    """{(tabela, coluna)} das colunas que são chave estrangeira no banco de destino (information_schema): a fonte da
+    trava da referência gerada com regra explícita no motor, que não tem o DDL (S1.2)."""
+    with cr.cursor() as c:
+        c.execute("SELECT DISTINCT TABLE_NAME, COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE"
+                  " WHERE TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_NAME IS NOT NULL")
+        return frozenset((t, col) for t, col in c.fetchall())
+
+
 def fks_ddl(raiz):
     """O mesmo de `fks_banco`, pelos scripts do modelo (db/migracoes), para a previsão e os testes sem banco. Lê os
     arquivos direto: o ALTER de chaves de um arquivo que vem antes do CREATE na ordem dos nomes também conta."""

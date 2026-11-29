@@ -594,7 +594,7 @@ def planejar(mapa_exec, presentes, excluir=frozenset(carga.ORDEM)):
             g = geradas.get(t, {}).get(c["coluna"], {})
             rd = mapa.referencia_declarada(c)
             passos = mapa.passos_ref(rd) if rd and not mapa.ref_simples(rd) else None
-            rx = mapa.regra_desliga_referencia(c, g, mapa_exec.get("ddl"))
+            rx = mapa.regra_desliga_referencia(c, g, mapa_exec.get("ddl") or mapa_exec.get("fks_colunas"))
             if rx:  # recusas-e2 R1: a regra explícita desligaria a referência (código cru gravado como id): recusa
                 desliga.append("%s.%s -> %s (regra %s)" % (t, c["coluna"], c["destino"], rx))
             dp = c.get("depara") or g.get("depara") or ""
@@ -4462,6 +4462,10 @@ class CargaMapa(carga.Carga):
     # ----- execução -----
     def executar(self, presentes, contagens):
         t0 = time.monotonic()
+        if not self.mapa_exec.get("ddl") and "fks_colunas" not in self.mapa_exec and getattr(self, "cr", None):
+            # S1.2: sem DDL no container, as FKs do banco de destino (information_schema) para a trava da referência
+            # gerada com regra explícita (regra_desliga_referencia) recusar também no motor
+            self.mapa_exec["fks_colunas"] = paralelo.fk_colunas_banco(self.cr)
         self.plano = planejar(self.mapa_exec, presentes)
         self.tabelas = [p["tabela"] for p in self.plano]
         self._adiar_dependentes(presentes, contagens)

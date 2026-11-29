@@ -646,8 +646,11 @@ def _especial_decl(nome):
 
 
 def _fk_destino(ddl, destino):
-    """A coluna `tabela.coluna` do destino é chave estrangeira no DDL (FOREIGN KEY no CREATE ou em ALTER)."""
+    """A coluna `tabela.coluna` do destino é chave estrangeira no DDL (FOREIGN KEY no CREATE ou em ALTER) ou, com um
+    conjunto {(tabela, coluna)} no lugar do DDL, no banco de destino."""
     dt, _, dc = (destino or "").partition(".")
+    if isinstance(ddl, (set, frozenset)):  # S1.2: {(tabela, coluna)} das FKs do banco de destino (motor, sem DDL)
+        return (dt, dc) in ddl
     t = (ddl or {}).get(dt)
     if not t or not dc:
         return False

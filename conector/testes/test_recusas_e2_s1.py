@@ -6,7 +6,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from sante_conector import conferencia, mapa
+from sante_conector import carga_mapa, conferencia, mapa, paralelo
+from sante_conector.carga import ErroCarga
 
 CHAVES = """-- chaves (aplicadas depois de todos os tabelas.sql)
 ALTER TABLE filho
@@ -53,6 +54,83 @@ class LerDdlChaves(unittest.TestCase):
         vistas = mapa.fks_ddl(mapa.ler_ddl(raiz))
         self.assertGreater(len(pares), 10000)
         self.assertEqual(vistas, pares)
+
+
+class _Cursor:
+    def __init__(self, linhas):
+        self.linhas, self.sql = linhas, None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def execute(self, sql, *a):
+        self.sql = sql
+
+    def fetchall(self):
+        return self.linhas
+
+
+class _Conexao:
+    def __init__(self, linhas):
+        self.cur = _Cursor(linhas)
+
+    def cursor(self):
+        return self.cur
+
+
+def _mapa_ref_gerada(destino, **extra):
+    decl = {"tabela": "FILHO", "coluna": "PAI", "destino": destino, "regra": "inteiro", "depara": "", "via": ""}
+    decl.update(extra)
+    m = {"tabelas": [{"tabela": "FILHO", "tabelas_destino": "filho", "ordem": "2", "chave": "ID"},
+                     {"tabela": "PAI", "tabelas_destino": "pai", "ordem": "1", "chave": "ID"}],
+         "colunas": [{"tabela": "FILHO", "coluna": "PAI", "referencia": "PAI", "regra": "chave_origem", "depara": ""}],
+         "colunas_decl": [{"tabela": "FILHO", "coluna": "ID", "destino": "filho.codigo", "regra": "inteiro",
+                           "depara": "", "via": ""}, decl], "deps": [], "valores": []}
+    return m
+
+
+class MotorPelasFksDoBanco(unittest.TestCase):
+    """S1.2: o motor não tem DDL (carregar_execucao); a trava da referência gerada usa as FKs do banco de destino."""
+
+    def test_fk_colunas_banco(self):
+        cr = _Conexao([("filho", "pai_id"), ("filho", "outro_id")])
+        self.assertEqual(paralelo.fk_colunas_banco(cr), {("filho", "pai_id"), ("filho", "outro_id")})
+        self.assertIn("KEY_COLUMN_USAGE", cr.cur.sql)
+
+    def test_planejar_recusa_referencia_gerada_em_fk_do_banco(self):
+        fks = paralelo.fk_colunas_banco(_Conexao([("filho", "pai_id")]))
+        m = _mapa_ref_gerada("filho.pai_id")
+        self.assertTrue(carga_mapa.planejar(m, {"FILHO", "PAI"}, frozenset()))  # sem FKs conhecidas: passa (antes)
+        m["fks_colunas"] = fks
+        with self.assertRaises(ErroCarga) as e:
+            carga_mapa.planejar(m, {"FILHO", "PAI"}, frozenset())
+        self.assertIn("FILHO.PAI -> filho.pai_id", str(e.exception))
+        cod = _mapa_ref_gerada("filho.codigo")  # coluna que não é FK: o código da origem por decisão
+        cod["fks_colunas"] = fks
+        self.assertTrue(carga_mapa.planejar(cod, {"FILHO", "PAI"}, frozenset()))
+
+    def test_executar_preenche_fks_do_banco_antes_do_plano(self):
+        vistos = {}
+
+        class Parar(Exception):
+            pass
+
+        def planejar_falso(mapa_exec, presentes, *a):
+            vistos["fks"] = mapa_exec.get("fks_colunas")
+            raise Parar()
+
+        cm = carga_mapa.CargaMapa.__new__(carga_mapa.CargaMapa)
+        cm.mapa_exec, cm.cr = _mapa_ref_gerada("filho.pai_id"), _Conexao([("filho", "pai_id")])
+        orig = carga_mapa.planejar
+        carga_mapa.planejar = planejar_falso
+        try:
+            self.assertRaises(Parar, cm.executar, {"FILHO", "PAI"}, {})
+        finally:
+            carga_mapa.planejar = orig
+        self.assertEqual(vistos["fks"], {("filho", "pai_id")})
 
 
 if __name__ == "__main__":
