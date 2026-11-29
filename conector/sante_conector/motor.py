@@ -334,6 +334,12 @@ def _carregar(conn, eid, ex, ctl, usuario, senha, iid, tabelas, contagens, sha_a
         rel["so"] = cont["so"] = sorted(so & set(tabelas))
     if carga.reprocessar_recusadas():  # CONECTOR_REPROCESSAR_RECUSADAS: recusadas já vistas tentadas de novo
         rel["reprocessar_recusadas"] = cont["reprocessar_recusadas"] = True
+    if not mapa_exec.get("ddl") and "fks_colunas" not in mapa_exec:  # recusas-e2 U1: a trava da referência gerada
+        fc = banco.conectar(ex["banco_nome"], usuario=usuario, senha=senha)  # já no plano (antes só no executar)
+        try:
+            carga_mapa.preparar_fks(mapa_exec, fc)
+        finally:
+            fc.close()
     plano = carga_mapa.planejar(mapa_exec, carregar)
     rel["plano"] = [p["tabela"] for p in plano]
     # tela de carga: o total de linhas (as contagens da origem das tabelas que esta execução carrega)

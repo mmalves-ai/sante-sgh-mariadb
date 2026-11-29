@@ -189,7 +189,11 @@ def conferir(fatia, trabalho=None, manter=False, depois_da_primeira=None):
             with Leitor(ab.dispositivo) as lt:
                 presentes = set(lt.tabelas())
                 contagens = {t: lt.contar(t) for t in presentes}
-                plano = carga_mapa.planejar(mapa_exec, presentes)
+                # recusas-e2 U1: o banco do cliente ainda não tem as tabelas (o DDL sai do plano): a trava da referência
+                # gerada confere no plano as FKs do modelo (db/migracoes); a carga (executar) segue lendo as do banco
+                fks_modelo = mapa.fks_ddl(mapa.ler_ddl(RAIZ_APP))
+                plano = carga_mapa.planejar(dict(mapa_exec, fks_colunas=frozenset(fks_modelo)) if fks_modelo
+                                            else mapa_exec, presentes)
                 root.select_db(cliente)
                 # com PREPARO_DOS_REQUERIDOS = True na fatia, o preparo das fatias de REQUER roda antes do dela (rodada
                 # 2, pedido da L7-01); opcional porque preparos diferentes que criam o estabelecimento colidiriam

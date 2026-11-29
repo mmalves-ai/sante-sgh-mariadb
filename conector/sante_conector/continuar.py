@@ -642,7 +642,9 @@ def medir_preparo(codigo, anterior, sha256=None):
             c.execute("SELECT tabela_origem, registros FROM `%s`.imagem_tabela WHERE imagem_id=%%s" % ctl, (img,))
             contagens = {t: int(n) for t, n in c.fetchall()}
         _, _, carregar = motor.tabelas_da_passada(contagens)
-        plano = carga_mapa.planejar(mapa.carregar_execucao(), carregar)
+        with conn.cursor() as c:  # recusas-e2 U1: as FKs do banco do cliente para a trava da referência gerada
+            esquema = plataforma._cliente(c, codigo, travar=False)["banco_nome"]
+        plano = carga_mapa.planejar(carga_mapa.preparar_fks(mapa.carregar_execucao(), conn, esquema), carregar)
         cad = lambda e: (plataforma.consultar(conn, e) or {}).get("contadores")  # noqa: E731
         cache, batidas = {}, []
         t0 = time.monotonic()

@@ -188,6 +188,7 @@ import tempfile
 import zlib
 import os
 import json
+import sys
 import time
 import unicodedata
 
@@ -565,9 +566,34 @@ def codigo_derivado(texto, n, prefixo=""):
     return (prefixo + texto)[:max(0, n - 9)].rstrip() + "~" + h, True
 
 
+class _TodasFk(frozenset):
+    """recusas-e2 U1: conjunto de FKs que contém toda coluna (conta o que a trava conferiria se soubesse as FKs)."""
+    def __contains__(self, _):
+        return True
+
+
+def preparar_fks(mapa_exec, cr, esquema=None):
+    """recusas-e2 U1: sem DDL no container, as FKs do banco de destino (information_schema) entram em
+    `mapa_exec["fks_colunas"]` antes do `planejar`, para a trava da referência gerada com regra explícita
+    (regra_desliga_referencia) valer também no plano de quem tem conexão. `cr` no banco do cliente ou, com `esquema`,
+    em qualquer banco (o do cliente pelo nome). Sem `cr` ou com a fonte já presente: nada."""
+    if cr is None or mapa_exec.get("ddl") or "fks_colunas" in mapa_exec:
+        return mapa_exec
+    if esquema is None:
+        mapa_exec["fks_colunas"] = paralelo.fk_colunas_banco(cr)
+    else:
+        with cr.cursor() as c:
+            c.execute("SELECT DISTINCT TABLE_NAME, COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE"
+                      " WHERE TABLE_SCHEMA=%s AND REFERENCED_TABLE_NAME IS NOT NULL", (esquema,))
+            mapa_exec["fks_colunas"] = frozenset((t, col) for t, col in c.fetchall())
+    return mapa_exec
+
+
 def planejar(mapa_exec, presentes, excluir=frozenset(carga.ORDEM)):
     """Plano de carga em ordem do mapa: uma entrada por tabela carregável PRESENTE na origem com coluna declarada.
-    Sem banco e sem Firebird (teste de unidade)."""
+    Sem banco e sem Firebird (teste de unidade). recusas-e2 U1: sem DDL e sem `fks_colunas` (ver `preparar_fks`), a
+    trava da referência gerada não sabe quais colunas são FK: as colunas que ela deixaria de conferir saem num AVISO
+    explícito no stderr (log do worker), nunca caladas."""
     geradas = {}
     for c in mapa_exec.get("colunas", []):
         geradas.setdefault(c["tabela"], {})[c["coluna"]] = c
@@ -582,6 +608,8 @@ def planejar(mapa_exec, presentes, excluir=frozenset(carga.ORDEM)):
     derivados = {c["tabela"] for c in mapa_exec.get("colunas_decl", []) if c["coluna"].startswith("#codigo_derivado:")}
     plano = []
     desliga = []  # recusas-e2 R1
+    sem_fk = not mapa_exec.get("ddl") and "fks_colunas" not in mapa_exec  # U1: a trava gerada sem fonte de FKs
+    nao_conferidas = []
     for r in sorted(mapa_exec["tabelas"], key=lambda r: int(r["ordem"]) if (r.get("ordem") or "").isdigit() else 10**9):
         t = r["tabela"]
         if not r.get("tabelas_destino") or t in excluir or t not in presentes or t not in decl:
@@ -597,6 +625,8 @@ def planejar(mapa_exec, presentes, excluir=frozenset(carga.ORDEM)):
             rx = mapa.regra_desliga_referencia(c, g, mapa_exec.get("ddl") or mapa_exec.get("fks_colunas"))
             if rx:  # recusas-e2 R1: a regra explícita desligaria a referência (código cru gravado como id): recusa
                 desliga.append("%s.%s -> %s (regra %s)" % (t, c["coluna"], c["destino"], rx))
+            elif sem_fk and mapa.regra_desliga_referencia(c, g, _TodasFk()):
+                nao_conferidas.append("%s.%s -> %s" % (t, c["coluna"], c["destino"]))
             dp = c.get("depara") or g.get("depara") or ""
             termina_em_coluna = bool(passos) and "coluna" in passos[-1]
             # terminada em coluna, o valor vem do pai: a regra gerada da coluna desta tabela não vale para ele
@@ -736,6 +766,10 @@ def planejar(mapa_exec, presentes, excluir=frozenset(carga.ORDEM)):
                       "duas_fases": {p for f, p in quebras if f == t} | {t},
                       "gemeas": sorted({c["redundante_gemea"] for dt in dts for c in cols[dt]
                                         if c.get("redundante_gemea")})})
+    if nao_conferidas:  # U1: a trava não some calada
+        print("AVISO planejar: sem DDL e sem as FKs do banco (fks_colunas), a trava da referência gerada com regra "
+              "explícita NÃO conferiu %d coluna(s): %s" % (len(nao_conferidas), "; ".join(nao_conferidas[:20])),
+              file=sys.stderr, flush=True)
     if desliga:  # recusas-e2 R1: nunca grava o código cru da origem no lugar do id; o mapa é corrigido antes
         raise ErroCarga("mapa recusado no preparo do plano: regra explícita desliga a referência em %d coluna(s) "
                         "(o motor gravaria o código cru da origem como id; tire a regra ou use chave_origem): %s"
@@ -4462,10 +4496,9 @@ class CargaMapa(carga.Carga):
     # ----- execução -----
     def executar(self, presentes, contagens):
         t0 = time.monotonic()
-        if not self.mapa_exec.get("ddl") and "fks_colunas" not in self.mapa_exec and getattr(self, "cr", None):
-            # S1.2: sem DDL no container, as FKs do banco de destino (information_schema) para a trava da referência
-            # gerada com regra explícita (regra_desliga_referencia) recusar também no motor
-            self.mapa_exec["fks_colunas"] = paralelo.fk_colunas_banco(self.cr)
+        # S1.2: sem DDL no container, as FKs do banco de destino (information_schema) para a trava da referência
+        # gerada com regra explícita (regra_desliga_referencia) recusar também no motor
+        preparar_fks(self.mapa_exec, getattr(self, "cr", None))
         self.plano = planejar(self.mapa_exec, presentes)
         self.tabelas = [p["tabela"] for p in self.plano]
         self._adiar_dependentes(presentes, contagens)
