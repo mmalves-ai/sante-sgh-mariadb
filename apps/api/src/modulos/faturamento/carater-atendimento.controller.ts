@@ -34,10 +34,12 @@ export class CaraterAtendimentoController {
 
   @Get(':id/carater-atendimento')
   @Permissao('faturamento.conta.ler')
-  async ler(@Param('id') id: string): Promise<CaraterAtendimentoConta> {
+  async ler(@Param('id') id: string, @Req() req: RequisicaoAutorizada): Promise<CaraterAtendimentoConta> {
     if (!this.p) throw indisponivel();
     const n = idDaRota(id);
-    const r = await this.p.ler(n);
+    const est = sessaoDe(req).porta.estabelecimento;
+    if (est === null) throw naoEncontrada();
+    const r = await this.p.ler(n, est);
     if (!r) throw naoEncontrada();
     return r;
   }

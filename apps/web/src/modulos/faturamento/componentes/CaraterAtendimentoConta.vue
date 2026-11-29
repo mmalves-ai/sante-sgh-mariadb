@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Caráter do atendimento da conta (decisão 72): o atendimento migrado sem caráter não monta a guia TISS. Mostra o aviso
 // "não informado (migração)" e, para quem lança na conta, o diálogo para escolher o caráter da terminologia TISS e
-// confirmar. Informado, o aviso some (a API nunca troca um caráter já gravado).
+// confirmar. Informado, o aviso some (a API nunca troca um caráter já gravado). Falha na leitura aparece (não some calada).
 import { SanteAlerta, SanteSelecao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
@@ -92,6 +92,7 @@ async function confirmar(): Promise<void> {
       </div>
     </form>
   </div>
+  <ErroFaturamento v-else-if="q.isError.value" :erro="q.error.value" data-testid="cta-carater-falha" />
   <p v-else-if="informado" role="status" data-testid="cta-carater-informado">
     {{ t('caraterAtendimento.informado') }}
   </p>

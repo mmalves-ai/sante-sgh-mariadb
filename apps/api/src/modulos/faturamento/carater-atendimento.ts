@@ -27,8 +27,8 @@ export interface ContextoInformarCarater {
 }
 
 export interface PortaCaraterAtendimento {
-  /** O caráter do atendimento da conta e as opções; null quando a conta não existe. */
-  ler(contaId: number): Promise<CaraterAtendimentoConta | null>;
+  /** O caráter do atendimento da conta do estabelecimento da sessão e as opções; null quando a conta não existe nele. */
+  ler(contaId: number, estabelecimento: number): Promise<CaraterAtendimentoConta | null>;
   informar(contaId: number, codigo: string, c: ContextoInformarCarater): Promise<RespostaInformarCarater>;
 }
 
@@ -50,20 +50,32 @@ export const OPCOES_CARATER_PADRAO: readonly OpcaoCaraterAtendimento[] = [
 /** Porta em memória (testes e fonte sintética): conta -> atendimento e caráter. */
 export class PortaCaraterAtendimentoMemoria implements PortaCaraterAtendimento {
   readonly informados: { contaId: number; codigo: string; usuario: number | null }[] = [];
-  private readonly contas: Map<number, { atendimentoId: number; codigo: string | null }>;
+  private readonly contas: Map<
+    number,
+    { atendimentoId: number; codigo: string | null; estabelecimento: number }
+  >;
 
   constructor(
-    contas: readonly { contaId: number; atendimentoId: number; codigo: string | null }[],
+    contas: readonly {
+      contaId: number;
+      atendimentoId: number;
+      codigo: string | null;
+      /** Estabelecimento da conta (padrão 1). */
+      estabelecimento?: number;
+    }[],
     private readonly opcoes: readonly OpcaoCaraterAtendimento[] = OPCOES_CARATER_PADRAO,
   ) {
     this.contas = new Map(
-      contas.map((c) => [c.contaId, { atendimentoId: c.atendimentoId, codigo: c.codigo }]),
+      contas.map((c) => [
+        c.contaId,
+        { atendimentoId: c.atendimentoId, codigo: c.codigo, estabelecimento: c.estabelecimento ?? 1 },
+      ]),
     );
   }
 
-  async ler(contaId: number): Promise<CaraterAtendimentoConta | null> {
+  async ler(contaId: number, estabelecimento: number): Promise<CaraterAtendimentoConta | null> {
     const c = this.contas.get(contaId);
-    if (!c) return null;
+    if (!c || c.estabelecimento !== estabelecimento) return null;
     const carater = c.codigo === null ? null : (this.opcoes.find((o) => o.codigo === c.codigo) ?? null);
     return { contaId, atendimentoId: c.atendimentoId, carater, opcoes: [...this.opcoes] };
   }
@@ -74,7 +86,8 @@ export class PortaCaraterAtendimentoMemoria implements PortaCaraterAtendimento {
     ctx: ContextoInformarCarater,
   ): Promise<RespostaInformarCarater> {
     const c = this.contas.get(contaId);
-    if (!c) throw new ErroCaraterMemoria(404, 'conta-inexistente');
+    if (!c || c.estabelecimento !== ctx.estabelecimento)
+      throw new ErroCaraterMemoria(404, 'conta-inexistente');
     const erros = errosInformarCarater(
       c.codigo,
       codigo,
@@ -105,15 +118,19 @@ export const opInformarCarater = definirOperacao({
     .object({ contaId: z.number().int().positive(), codigo: z.string().trim().min(1).max(10) })
     .strict(),
   acao: 'alteracao',
-  async gravar(tx, e) {
+  async gravar(tx, e, ctx) {
+    // Só a conta do estabelecimento da sessão (como as demais operações sobre a conta): a de outro estabelecimento do
+    // mesmo cliente responde como inexistente.
+    if (ctx.estabelecimento === null)
+      throw recusa('sem-estabelecimento', 'Escolha o estabelecimento da sessão.', { campos: [] });
     const a = await tx.uma(
       `SELECT a.id, a.versao, ca.codigo_tiss AS codigo
          FROM conta_hospitalar c
          JOIN atendimento a ON a.id = c.atendimento_id AND a.excluido_em IS NULL
          LEFT JOIN carater_atendimento_tiss ca ON ca.id = a.carater_atendimento_tiss_id
-        WHERE c.id = ? AND c.excluido_em IS NULL
+        WHERE c.id = ? AND c.estabelecimento_id = ? AND c.excluido_em IS NULL
         FOR UPDATE`,
-      [e.contaId],
+      [e.contaId, ctx.estabelecimento],
     );
     if (!a)
       throw new ErroOperacao(
@@ -159,15 +176,15 @@ export class PortaCaraterAtendimentoPropria implements PortaCaraterAtendimento {
     private readonly cliente: string,
   ) {}
 
-  ler(contaId: number): Promise<CaraterAtendimentoConta | null> {
+  ler(contaId: number, estabelecimento: number): Promise<CaraterAtendimentoConta | null> {
     return this.nucleo.lerSomente({ cliente: this.cliente, correlacao: 'carater-atendimento' }, async (l) => {
       const a = await l.uma(
         `SELECT a.id, ca.codigo_tiss AS codigo, ca.descricao
            FROM conta_hospitalar c
            JOIN atendimento a ON a.id = c.atendimento_id AND a.excluido_em IS NULL
            LEFT JOIN carater_atendimento_tiss ca ON ca.id = a.carater_atendimento_tiss_id
-          WHERE c.id = ? AND c.excluido_em IS NULL`,
-        [contaId],
+          WHERE c.id = ? AND c.estabelecimento_id = ? AND c.excluido_em IS NULL`,
+        [contaId, estabelecimento],
       );
       if (!a) return null;
       return {

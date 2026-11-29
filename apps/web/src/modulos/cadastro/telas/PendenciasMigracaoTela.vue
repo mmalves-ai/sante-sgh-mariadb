@@ -39,12 +39,23 @@ const erro = ref<unknown>(null);
 const paginas = computed(() => Math.max(1, Math.ceil((dados.value?.total ?? 0) / TAMANHO)));
 const quando = (v: string | null) => (v ? v.slice(0, 10).split('-').reverse().join('/') : '');
 
+// Pedido em voo: só a resposta do último vale (trocas seguidas de regra ou de página não mostram a lista velha).
+let pedido = 0;
 async function carregar(): Promise<void> {
+  const meu = ++pedido;
   erro.value = null;
   try {
-    dados.value = await lerPendenciasMigracao(regra.value, pagina.value, TAMANHO);
+    const r = await lerPendenciasMigracao(regra.value, pagina.value, TAMANHO);
+    if (meu !== pedido) return;
+    // Depois de tratar a última da página, ela pode ficar além do fim: volta para a última página que existe.
+    const ultima = Math.max(1, Math.ceil(r.total / TAMANHO));
+    if (r.itens.length === 0 && pagina.value > ultima) {
+      pagina.value = ultima;
+      return;
+    }
+    dados.value = r;
   } catch (e) {
-    erro.value = e;
+    if (meu === pedido) erro.value = e;
   }
 }
 const podeTratar = computed(() => pode('cadastro.pendenciaMigracao.tratar'));
