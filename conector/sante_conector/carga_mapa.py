@@ -186,6 +186,7 @@ import zlib
 import os
 import json
 import time
+import unicodedata
 
 import pymysql
 
@@ -324,6 +325,41 @@ TXT_DESTINO = {"char", "varchar", "text", "tinytext", "mediumtext", "longtext"}
 # cadastro provisório do L3 (carga._provisorio): tabela da origem -> tabela do destino do provisório. Só é completado
 # pela linha real quando o destino principal declarado é o mesmo (TBCBOPRO cria profissional, mas carrega inscrição)
 PROVISORIO = {"TBCONVEN": "fonte_pagadora", "TBCBOPRO": "profissional"}
+
+# carga-velocidade V1-a: opções do destino que tiram a tabela com `adotar:` da gravação em bloco (fica linha a linha)
+_ADOTAR_FORA_DO_LOTE = ("agrupar", "complementa", "adotar_ativo", "adotar_maior", "aplicar_em", "somar_chave",
+                        "senao_destino")
+
+
+def _chave_adocao(vs):
+    """Chave de adoção NORMALIZADA (carga-velocidade V1-a), mais larga que a igualdade do MariaDB: dois valores que o
+    `coluna=%s` da adoção acha iguais (caixa, acento, espaço no fim, número em texto, data e data e hora) dão sempre
+    a mesma chave. Chave ausente do conjunto = nenhuma linha do destino casa (a linha vai ao bloco); chave presente =
+    talvez case (a linha vai linha a linha e o banco decide, como antes)."""
+    out = []
+    for v in vs:
+        if isinstance(v, (bytes, bytearray)):
+            v = bytes(v).decode("latin-1")
+        if isinstance(v, bool):
+            v = int(v)
+        if isinstance(v, (int, float, decimal.Decimal)):
+            try:
+                out.append(format(decimal.Decimal(repr(v) if isinstance(v, float) else v).normalize(), "f"))
+            except (decimal.InvalidOperation, ValueError):
+                out.append(str(v))
+            continue
+        if isinstance(v, (datetime.date, datetime.datetime)):
+            out.append(v.strftime("%Y%m%d"))
+            continue
+        s = str(v).strip()
+        try:
+            out.append(format(decimal.Decimal(s).normalize(), "f"))
+            continue
+        except (decimal.InvalidOperation, ValueError):
+            pass
+        s = unicodedata.normalize("NFKD", s).casefold()
+        out.append("".join(ch for ch in s if ch.isalnum() and not unicodedata.combining(ch)))
+    return tuple(out)
 
 
 # recusas-fase3: rótulo do item `por_pai` sem pai numa coluna que aceita nulo (nunca chave de pai: as chaves da
@@ -791,6 +827,12 @@ def _comparar(v, op, lim):
 def canon(v, precisao=None):
     """Forma canônica de um campo na soma (mesma dos dois lados): texto em bytes CP1252, decimal normalizado, hora
     como TIME, data e hora truncadas à precisão do destino."""
+    tv = type(v)  # carga-velocidade V1-b: os tipos mais comuns pelo tipo exato, antes da cadeia de isinstance
+    if tv is str or v is None:
+        return carga.fmt(v)
+    if tv is int or tv is decimal.Decimal:
+        d = decimal.Decimal(v).normalize()
+        return format(d, "f") if d else "0"
     if isinstance(v, datetime.timedelta):  # TIME relido do MariaDB
         s = int(v.total_seconds())
         v = datetime.time(s // 3600 % 24, s // 60 % 60, s % 60, v.microseconds)
@@ -886,6 +928,7 @@ class CargaMapa(carga.Carga):
         self._adiando = self._esvaziando = False
         self._adiar_linha = False           # a linha atual pode ser adiada (decidido em _tabela)
         self._prox_id = {}                  # destino -> próximo id reservado no bloco
+        self._ad_lote, self._ad_chaves = {}, {}  # V1-a: destino adotado em bloco -> colunas / chaves normalizadas
         # tabela grande dividida por faixa de chave entre gravadores (paralelo.py): as faixas deste gravador, os
         # limites [lo, hi) da chave (None = aberto), os destinos e a reserva de id por bloco do coordenador
         self._faixas_so, self._faixa_lim, self._faixa_dts, self._reservar = None, None, frozenset(), None
@@ -2000,6 +2043,31 @@ class CargaMapa(carga.Carga):
         return x.quantize(decimal.Decimal(1).scaleb(-int(escala)), rounding=decimal.ROUND_HALF_UP) \
             if escala is not None else x
 
+    def _plano_colunas(self, p, dt, op=None):
+        """carga-velocidade V1-b: o que `_valores` tirava das declarações do destino a cada linha (só depende do plano
+        da tabela), calculado uma vez por (tabela, destino); refeito se a lista de colunas do plano mudar."""
+        cache = self.__dict__.setdefault("_plano_col", {})
+        cols = p["colunas"][dt]
+        r = cache.get((p["tabela"], dt))
+        if r is not None and r["cols"] is cols:
+            return r
+        if op is None:
+            op = (p.get("opcoes") or {}).get(dt) or {}
+        r = {"cols": cols, "psn": [c for c in cols if c.get("pendencia_se_nulo")],
+             "psn_regras": [c.get("pendencia_se_nulo") for c in cols],
+             "sufixo": tuple(dict.fromkeys(c["destino"] for c in cols if c.get("sufixo_colisao")
+                                           and c["destino"] not in (op.get("adotar") or ()))),
+             "cis": {mapa.posicao_item(c["coluna"]): c for c in cols
+                     if c["coluna"].startswith("#item") and not c["coluna"].startswith("#item@")},
+             "cis_col": {c["coluna"][6:]: c for c in cols if c["coluna"].startswith("#item@")},
+             "so_cri": frozenset({c["destino"] for c in cols if c.get("so_criacao")} - {
+                 c["destino"] for c in cols if not c.get("so_criacao")}),
+             "periodo": frozenset(c["destino"] for c in cols if c.get("periodo_invertido")),
+             "sai": [(c["destino"], c["coluna"][4:]) for c in cols
+                     if c["coluna"].startswith("@id:") and (c.get("senao") or c.get("presumida"))]}
+        cache[(p["tabela"], dt)] = r
+        return r
+
     def _valores(self, p, linha, chave):
         """{dt: [(sufixo, {coluna destino: valor})]}, {dt: [(colunas, resumo)]}, pendências [(regra, grav)], recusa
         (regra, grav) ou None, adiadas [(dt, coluna, ref, chave_pai)]. Sufixo '' é a linha única do destino; o
@@ -2253,7 +2321,8 @@ class CargaMapa(carga.Carga):
                 pend[:] = [x for i, x in enumerate(pend) if i not in apagar]
             if cria:
                 pend.append(("pai_inexistente_criado", "baixa"))
-            for c in p["colunas"][dt]:  # recusas-fase2: `pendencia_se_nulo:<regra>` pelo valor FINAL da coluna
+            pc = self._plano_colunas(p, dt, op)
+            for c in pc["psn"]:  # recusas-fase2: `pendencia_se_nulo:<regra>` pelo valor FINAL da coluna
                 if c.get("pendencia_se_nulo") and c["destino"] in pos and modelo[pos[c["destino"]]][1] is None \
                         and (c["pendencia_se_nulo"], "media") not in pend \
                         and not (c.get("se") and not self._cond(linha, c["se"])) \
@@ -2262,9 +2331,7 @@ class CargaMapa(carga.Carga):
                     x = _PendCol((c["pendencia_se_nulo"], "media"))
                     x.col, x.dest = (dt, c["destino"]), dt  # recusas fase 3: o `@id:` com `senao` ainda preenche
                     pend.append(x)
-            sufixo = [] if getattr(self, "_atualizar", None) is not None else list(dict.fromkeys(
-                c["destino"] for c in p["colunas"][dt] if c.get("sufixo_colisao")
-                and c["destino"] not in (op.get("adotar") or ())))
+            sufixo = [] if getattr(self, "_atualizar", None) is not None else list(pc["sufixo"])
             itens = [("", None)]
             crus = {}                          # R4: rótulo -> colunas CRUAS do item (`#codigo_item`)
             if pp_itens is not None:
@@ -2272,10 +2339,9 @@ class CargaMapa(carga.Carga):
             elif op.get("desdobrar"):
                 itens = []
                 conds = op.get("desdobrar_cond") or {}
-                cis = {mapa.posicao_item(c["coluna"]): c for c in p["colunas"][dt]
-                       if c["coluna"].startswith("#item") and not c["coluna"].startswith("#item@")}
+                cis = pc["cis"]
                 # conferidor r4: `#item@<COLUNA>` dá ao item daquela coluna a própria regra, de-para e referência
-                cis_col = {c["coluna"][6:]: c for c in p["colunas"][dt] if c["coluna"].startswith("#item@")}
+                cis_col = pc["cis_col"]
                 for spec, rot in op["desdobrar"]:
                     cd = conds.get(rot)
                     if cd and (any(mapa.presente(linha.get(a)) for a in cd[1])
@@ -2329,8 +2395,7 @@ class CargaMapa(carga.Carga):
             atualiza = op.get("complementa") and not cria
             # recusas fase 3 (motor da suíte): coluna só da criação (todas as declarações `so_criacao`) fica fora do
             # resumo dos dois lados (a linha completada não a tem; o _destino não a relê): vai só no INSERT
-            so_cri = {c["destino"] for c in p["colunas"][dt] if c.get("so_criacao")} - {
-                c["destino"] for c in p["colunas"][dt] if not c.get("so_criacao")}
+            so_cri = pc["so_cri"]
             for rot, item in itens:
                 v, cs, nomes = {}, [], []
                 for dc, x in modelo:
@@ -2378,18 +2443,16 @@ class CargaMapa(carga.Carga):
                         cs[nomes.index(dc)] = x
                 if "origem" in info and "origem" not in v and not atualiza:
                     v["origem"] = "migracao"
-                self._periodo_invertido(info, v, nomes, cs, pend,
-                                        {c["destino"] for c in p["colunas"][dt] if c.get("periodo_invertido")})
+                self._periodo_invertido(info, v, nomes, cs, pend, pc["periodo"])
                 vals[dt].append((rot, v))
                 campos[dt].append((nomes, cs))
             _marcar_destino(pend, n_dt, dt)
         # recusas fase 3 (motor da suíte): `pendencia_se_nulo` de coluna que um `@id:<secundário>` com `senao` (ou
         # `presumida`) ainda preenche na gravação (o secundário tem o que gravar): marcada `adia`, a pendência só é
         # registrada se a coluna ficar nula na gravação, ou se a linha for recusada (como antes)
-        sai = {(dt, c["destino"]) for dt in p["destinos"] for c in p["colunas"][dt]
-               if c["coluna"].startswith("@id:") and (c.get("senao") or c.get("presumida")) and vals.get(c["coluna"][4:])}
+        sai = {(dt, dc) for dt in p["destinos"] for dc, ref in self._plano_colunas(p, dt)["sai"] if vals.get(ref)}
         for x in pend:
-            if getattr(x, "col", None) in sai and any(c.get("pendencia_se_nulo") == x[0] for c in p["colunas"][x.col[0]]):
+            if getattr(x, "col", None) in sai and x[0] in self._plano_colunas(p, x.col[0])["psn_regras"]:
                 x.adia = True
         return vals, campos, pend, None, adiadas
 
@@ -2777,16 +2840,29 @@ class CargaMapa(carga.Carga):
         finally:  # também na pausa (PausaPedida sai do commit já feito)
             self._podar_reemitidas()
 
-    def _adiavel(self, p):
-        """A tabela pode ter linhas adiadas: destinos com `id` autoincremento, nenhum destino agrupado, adotado ou
-        complementado, e nenhuma menção à própria tabela nas colunas (autorreferência fica linha a linha)."""
+    def _adiavel(self, p, adotar=False):
+        """A tabela pode ter linhas adiadas: destinos com `id` autoincremento, nenhum destino agrupado ou
+        complementado, e nenhuma menção à própria tabela nas colunas (autorreferência fica linha a linha). Destino com
+        `adotar:` só com `adotar=True` (carga-velocidade V1-a, a carga em `_tabela`; a divisão por faixa chama sem) e
+        sem as opções de `_ADOTAR_FORA_DO_LOTE` nem coluna da adoção preenchida na gravação (`@id`): grava `_ad_lote`
+        {destino: colunas da adoção}."""
         t, ops = p["tabela"], p.get("opcoes") or {}
+        if adotar:
+            self._ad_lote = {}
         if os.environ.get("CONECTOR_SEM_LOTE") == "1":  # chave de segurança: volta à gravação linha a linha
             return False
+        ad = {}
         for dt in p["destinos"]:
             op = ops.get(dt) or {}
-            if op.get("agrupar") or op.get("adotar") or op.get("complementa"):
+            if op.get("agrupar") or op.get("complementa"):
                 return False
+            if op.get("adotar"):
+                if not adotar or t in PROVISORIO or any(op.get(o) for o in _ADOTAR_FORA_DO_LOTE) or any(
+                        (o or {}).get("aplicar_em") or (o or {}).get("senao_destino") for o in ops.values()) or any(
+                        c["destino"] in op["adotar"] and c["coluna"].startswith(("@", "#item@"))
+                        for c in p["colunas"][dt]):
+                    return False
+                ad[dt] = tuple(op["adotar"])
             if dt not in self._autoinc:
                 with self.cr.cursor() as c:
                     c.execute("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()"
@@ -2794,10 +2870,45 @@ class CargaMapa(carga.Carga):
                     self._autoinc[dt] = bool(c.fetchone()[0])
             if not self._autoinc[dt]:
                 return False
-        return not re.search(r"(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])" % re.escape(t),
-                             json.dumps(p["colunas"], default=str))
+        if re.search(r"(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])" % re.escape(t), json.dumps(p["colunas"], default=str)):
+            return False
+        if adotar:
+            self._ad_lote = ad
+        return True
+
+    def _ad_carregar(self):
+        """V1-a: as chaves de adoção (normalizadas) de todo o destino, numa consulta por destino no começo da tabela
+        (bloco vazio). Daí em diante toda inserção no destino passa por `_inserir`, que acrescenta a chave dela; as
+        ondas não juntam duas tabelas que gravam o mesmo destino, e os UPDATE da tabela (só a mescla, que preenche
+        coluna vazia da linha que já casou) não mudam a chave."""
+        self._ad_chaves = {}
+        for dt, cols in self._ad_lote.items():
+            with self.cr.cursor() as c:
+                c.execute("SELECT %s FROM `%s` WHERE %s" % (", ".join("`%s`" % a for a in cols), dt, " AND ".join(
+                    "`%s` IS NOT NULL" % a for a in cols)))
+                self._ad_chaves[dt] = {_chave_adocao(r) for r in c.fetchall()}
+
+    def _ad_livre(self, vals):
+        """V1-a: nenhuma adoção possível na linha (chave fora do destino e não repetida entre os itens dela): pode ir
+        ao bloco. Senão vai linha a linha, e o banco decide a adoção como antes."""
+        for dt, cols in self._ad_lote.items():
+            ja, vis = self._ad_chaves.get(dt), set()
+            if ja is None:
+                return False
+            for _, v in vals.get(dt) or ():
+                if all(v.get(a) is not None for a in cols):
+                    k = _chave_adocao([v[a] for a in cols])
+                    if k in ja or k in vis:
+                        return False
+                    vis.add(k)
+        return True
 
     def _inserir(self, tabela, valores):
+        ach = getattr(self, "_ad_chaves", None)
+        if ach and tabela in ach:  # V1-a: a chave de adoção da linha nova (no bloco ou linha a linha)
+            cols = self._ad_lote[tabela]
+            if all(valores.get(a) is not None for a in cols):
+                ach[tabela].add(_chave_adocao([valores[a] for a in cols]))
         if self._faixa_lim is not None and tabela in self._faixa_dts and valores.get("id") is None:
             # tabela dividida por faixa: o id vem do bloco reservado a este gravador pelo coordenador (sem colisão
             # com os outros gravadores do mesmo destino; o MAX+1 não vale com dois gravadores no destino)
@@ -2817,8 +2928,13 @@ class CargaMapa(carga.Carga):
         else:
             if tabela not in self._prox_id:  # sem conversa pelo _c: a reserva não esvazia o bloco
                 with self.cr.cursor() as c:
-                    c.execute("SELECT COALESCE(MAX(id), 0) FROM `%s`" % tabela)
-                    self._prox_id[tabela] = int(c.fetchone()[0]) + 1
+                    # carga-velocidade V1-a: o maior entre MAX(id)+1 e o AUTO_INCREMENT do destino. A linha refeita
+                    # linha a linha que a restrição recusou consome o autoincremento (como sem o bloco): o id seguinte
+                    # do bloco é o mesmo da gravação linha a linha (antes, MAX+1 reaproveitava o id consumido)
+                    c.execute("SELECT GREATEST(COALESCE(MAX(id), 0) + 1, COALESCE((SELECT AUTO_INCREMENT FROM"
+                              " information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=%%s), 0))"
+                              " FROM `%s`" % tabela, (tabela,))
+                    self._prox_id[tabela] = int(c.fetchone()[0])
             rid = self._prox_id[tabela]
             valores = dict(valores, id=rid)
         self._prox_id[tabela] = max(self._prox_id.get(tabela, 0), rid + 1)
@@ -3027,6 +3143,11 @@ class CargaMapa(carga.Carga):
             if ids:
                 return ids[0][0], True
         if adotar and all(v.get(a) is not None for a in adotar):
+            if self._adiando and dt in (getattr(self, "_ad_chaves", None) or {}):
+                # V1-a: linha adiada só quando `_ad_livre` provou que nenhuma linha do destino casa: cria, sem SELECT
+                if _chave_adocao([v[a] for a in adotar]) in self._ad_chaves[dt]:
+                    raise ErroCarga("adoção em bloco com chave já presente em %s" % dt)
+                return self._inserir(dt, v), False
             ids = self._todas("SELECT id FROM `%s` WHERE %s LIMIT 2" % (dt, " AND ".join("`%s`=%%s" % a for a in adotar)),
                               tuple(v[a] for a in adotar))
             if len(ids) == 1:
@@ -3483,7 +3604,10 @@ class CargaMapa(carga.Carga):
         if suporta:
             sincronizar_mod.estado_destino(self, p, ents)
         blocos = {}
-        adiavel = self._adiavel(p)
+        adiavel = self._adiavel(p, adotar=not suporta)
+        self._ad_chaves = {}
+        if adiavel and self._ad_lote:
+            self._ad_carregar()
         nulas = self._nulas_duas_fases(p)
         self._salto = self._salto_armado = self._preparar_salto(p, ents, blocos, seqs, nulas)
         for linha, ch_sem in self._linhas_mapa(p):
@@ -3790,7 +3914,8 @@ class CargaMapa(carga.Carga):
                 return [ids.get(dt) for dt in dts]
             self._adiar_linha = (adiavel and sit == "nova" and self._atualizar is None and completar is None
                                  and not any(isinstance(x, _PADRAO) for dt in dts for _, cs in campos[dt] for x in cs)
-                                 and not dif)  # recusas fase 3: a adiada se registra pelo resultado da linha
+                                 and not dif  # recusas fase 3: a adiada se registra pelo resultado da linha
+                                 and (not self._ad_lote or self._ad_livre(vals)))  # V1-a: adoção só linha a linha
             try:
                 ids = self._linha_nova(t, chave, ents[0], h, gravar)
                 if not ids:  # recusas fase 3: linha recusada (restrição): a `pendencia_se_nulo` adiada fica, como antes
@@ -3822,6 +3947,7 @@ class CargaMapa(carga.Carga):
             else:
                 self.prop.registrar(t, chave, self.existente[t][chave][3] or "recusada", "critica")
         self._atualizar = None
+        self._ad_chaves, self._ad_lote = {}, {}
         if self._salto is not None:
             n += self._salto["linhas"]
         self._salto = self._h_salto = self._salto_armado = None
