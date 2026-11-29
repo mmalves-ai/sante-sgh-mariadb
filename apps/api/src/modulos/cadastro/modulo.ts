@@ -33,6 +33,12 @@ import { REPRESENTACAO_PACIENTE, RepresentacaoPacientePropria } from './represen
 import { CadastroVinculosProprio } from './paciente-vinculos-proprio.js';
 import { PacienteVinculosController, VINCULOS_CADASTRO } from './paciente-vinculos.controller.js';
 import { PacientesController } from './pacientes.controller.js';
+import {
+  PENDENCIAS_MIGRACAO,
+  PendenciasMigracaoController,
+  PendenciasMigracaoPropria,
+} from './pendencias-migracao.controller.js';
+import { PortaPendenciasCadastroMemoria } from '@sgh/persistencia';
 import { PORTA_CADASTRO, type PortaCadastro, portaCadastroIndisponivel } from './porta.js';
 import { lembrarCadastroMemoria, PortaCadastroMemoria } from './porta-memoria.js';
 import { PortaCadastroPropria } from './porta-propria.js';
@@ -106,6 +112,13 @@ export async function modulo(ctx: ContextoModulo, opcoes: OpcoesModuloCadastro =
   const equipes = ctx.nucleo && cliente ? new EquipesCooperativasPropria(ctx.nucleo, cliente) : null;
   // F8 (02-CAD linha 10): paciente com acesso restrito e o filtro comum das rotas clínicas, só no banco do cliente.
   const restrito = ctx.nucleo && cliente ? new AcessoRestritoProprio(ctx.nucleo, cliente) : null;
+  // Pendências da migração: sobre o banco do cliente; na fonte sintética, a porta em memória (lista vazia).
+  const pendencias =
+    ctx.nucleo && cliente
+      ? new PendenciasMigracaoPropria(ctx.nucleo, cliente)
+      : !ctx.nucleo && fontesSinteticas(ctx.env)
+        ? new PortaPendenciasCadastroMemoria()
+        : null;
   return {
     module: ModuloCadastro,
     controllers: [
@@ -125,6 +138,7 @@ export async function modulo(ctx: ContextoModulo, opcoes: OpcoesModuloCadastro =
       ProfissionalProvisorioController,
       EquipesCooperativasController,
       AcessoRestritoController,
+      PendenciasMigracaoController,
     ],
     providers: [
       { provide: PORTA_CADASTRO, useValue: porta },
@@ -143,6 +157,7 @@ export async function modulo(ctx: ContextoModulo, opcoes: OpcoesModuloCadastro =
       { provide: PROFISSIONAL_PROVISORIO, useValue: provisorio },
       { provide: EQUIPES_COOPERATIVAS, useValue: equipes },
       { provide: ACESSO_RESTRITO, useValue: restrito },
+      { provide: PENDENCIAS_MIGRACAO, useValue: pendencias },
       { provide: APP_INTERCEPTOR, useClass: InterceptadorAcessoRestrito },
     ],
     exports: [PORTA_CADASTRO],

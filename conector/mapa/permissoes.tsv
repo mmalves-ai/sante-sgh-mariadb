@@ -3429,6 +3429,7 @@ opcao_menu	2347	cadastro.paciente.ler
 opcao_menu	2347	recepcao.internacoesManutencaoCadastroDePacientes.acessar
 opcao_menu	2348	cadastro.historico.ler
 opcao_menu	2348	cadastro.paciente.editar
+opcao_menu	2348	cadastro.pendenciaMigracao.ler
 opcao_menu	2348	cadastro.paciente.ler
 opcao_menu	2348	cadastro.paciente.verDocumento
 opcao_menu	2348	recepcao.internacoesManutencaoCadastroDePacientes.editar
@@ -4968,6 +4969,7 @@ opcao_menu	3253	cadastro.paciente.ler
 opcao_menu	3253	recepcao.cadastrosAtendimentosCadastroDePacientes.acessar
 opcao_menu	3254	cadastro.historico.ler
 opcao_menu	3254	cadastro.paciente.editar
+opcao_menu	3254	cadastro.pendenciaMigracao.ler
 opcao_menu	3254	cadastro.paciente.ler
 opcao_menu	3254	cadastro.paciente.verDocumento
 opcao_menu	3254	recepcao.cadastrosAtendimentosCadastroDePacientes.editar
@@ -5006,6 +5008,7 @@ opcao_menu	3270	recepcao.utilitarios.liberarHorariosBloqueadosAgenda
 opcao_menu	3271	recepcao.utilitarios.atualizacaoProcedimentosAgendamentosus
 opcao_menu	3272	cadastro.duplicidade.decidir
 opcao_menu	3272	cadastro.duplicidade.ler
+opcao_menu	3272	cadastro.pendenciaMigracao.ler
 opcao_menu	3272	cadastro.historico.ler
 opcao_menu	3272	cadastro.paciente.ler
 opcao_menu	3272	cadastro.paciente.unificar

@@ -63,6 +63,7 @@ export * from './suporte/suporte.js';
 // M11: pacientes e profissionais (chaves de busca, telas, permissões).
 export * from './cadastro/chaves.js';
 export * from './cadastro/telas.js';
+export * from './cadastro/pendencias-migracao.js';
 export * from './cadastro/profissional.js';
 export * from './permissoes/cadastro.js';
 // M12: convênios, contratos e tabelas de preço.

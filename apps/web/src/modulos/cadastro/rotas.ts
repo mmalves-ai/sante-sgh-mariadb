@@ -62,6 +62,16 @@ export const rotasCadastro: RouteRecordRaw[] = [
     },
   },
   {
+    // Pendências de cadastro apontadas pela migração (CNS e CPF inválidos), para o hospital corrigir na ficha.
+    path: '/cadastros/pacientes/pendencias-migracao',
+    name: 'cadastro.pendenciasMigracao',
+    component: () => import('./telas/PendenciasMigracaoTela.vue'),
+    meta: {
+      permissao: 'cadastro.pendenciaMigracao.ler',
+      menu: 'Cadastros > Pacientes (cadastro único) > Pendências da migração',
+    },
+  },
+  {
     // F8 (02-CAD linha 11): painel e catálogo dos programas de saúde e linhas de cuidado; lista nominal com coordenar.
     path: '/cadastros/pacientes/linhas-cuidado',
     name: 'cadastro.linhasCuidado',

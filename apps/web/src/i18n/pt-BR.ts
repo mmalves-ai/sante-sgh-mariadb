@@ -67,6 +67,7 @@ import { mensagensEquipesCooperativas } from '../modulos/cadastro/i18n-equipes.j
 import { mensagensVinculos } from '../modulos/cadastro/i18n-vinculos.js';
 import { mensagensLinhasCuidado } from '../modulos/cadastro/i18n-linhas-cuidado.js';
 import { mensagensAcessoRestrito } from '../modulos/cadastro/i18n-acesso-restrito.js';
+import { mensagensPendenciasMigracao } from '../modulos/cadastro/i18n-pendencias-migracao.js';
 import { mensagensDemografia } from '../modulos/cadastro/i18n-demografia.js';
 import { mensagensFotoIdentificacao } from '../modulos/cadastro/i18n-foto-identificacao.js';
 import { mensagensComplementoProfissional } from '../modulos/cadastro/i18n-complemento-profissional.js';
@@ -2495,6 +2496,7 @@ export const mensagensWeb = {
   // F8 (02-CAD linha 11): programas de saúde e linhas de cuidado do paciente.
   linhasCuidado: mensagensLinhasCuidado,
   acessoRestrito: mensagensAcessoRestrito,
+  pendenciasMigracao: mensagensPendenciasMigracao,
   demografia: mensagensDemografia,
   // F3.1 (02-CAD linha 5): foto do paciente para a identificação positiva.
   fotoIdentificacao: mensagensFotoIdentificacao,

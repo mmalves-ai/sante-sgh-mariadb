@@ -79,6 +79,17 @@ export const PERMISSOES_CADASTRO_M11 = [
     categoria: 'administrativa',
     criticidade: 'sensivel',
   },
+  // Pendências da migração que o hospital corrige no cadastro (CNS e CPF inválidos): quem altera o cadastro do paciente
+  // (as mesmas opções de origem de cadastro.paciente.editar, recepção externa 3254 e interna 2348) e o SAME (3272).
+  {
+    codigo: 'cadastro.pendenciaMigracao.ler',
+    descricao:
+      'Ver as pendências de cadastro apontadas pela migração (CNS e CPF inválidos) e abrir o paciente para corrigir',
+
+    concessaoPorPerfil: null,
+    categoria: 'administrativa',
+    criticidade: 'sensivel',
+  },
   {
     codigo: 'cadastro.duplicidade.ler',
     descricao: 'Ver a fila de duplicidades e comparar cadastros lado a lado',

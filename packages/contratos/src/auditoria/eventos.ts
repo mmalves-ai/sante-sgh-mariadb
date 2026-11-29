@@ -451,6 +451,12 @@ export const EVENTOS_AUDITAVEIS = {
       'Consulta da fila de duplicidades (situação e quantidade de pares; nunca o dado dos pacientes)',
     legado: null,
   },
+  pendenciaMigracaoListada: {
+    codigo: 'cadastro.pendenciaMigracao.listada',
+    descricao:
+      'Consulta das pendências de cadastro da migração (regra, página e quantidade; nunca o dado dos pacientes)',
+    legado: null,
+  },
   duplicidadeFilaAtualizada: {
     codigo: 'cadastro.duplicidade.fila',
     descricao: 'Fila de duplicidades atualizada (pares novos pela regra do escore)',
