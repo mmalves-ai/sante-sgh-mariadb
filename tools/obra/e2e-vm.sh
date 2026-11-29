@@ -70,11 +70,11 @@ SHA="$(git -C "$RAIZ" rev-parse --verify "$REF^{commit}")" || { echo "e2e-vm: re
 
 # Uma execução pesada de cada vez (VM caiu por memória em 22/11) e folga de memória antes de subir.
 # Chamado já debaixo de `flock pesado.lock` (algum ancestral segura a trava): não pega de novo, senão o processo
-# espera o próprio pai para sempre (impasse de 24/11 18h).
+# espera o próprio pai para sempre (impasse de 24/11 18h). Aceita opções antes do arquivo (`flock -o ...`, impasse de 29/11).
 ja_travado() {
   local p=$PPID
   while [[ "$p" -gt 1 ]]; do
-    if tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null | grep -q "^flock [^ ]*pesado\.lock "; then return 0; fi
+    if tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null | grep -qE "^flock( [^ ]+)* [^ ]*pesado\.lock "; then return 0; fi
     p=$(awk '{print $4}' "/proc/$p/stat" 2>/dev/null || echo 1)
   done
   return 1
