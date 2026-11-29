@@ -337,12 +337,15 @@ def linhas(r, ins):
     # r4: CODAMB = código do procedimento do exame (10101 numa tabela; 10102 em duas: vale a menor chave; 99999 sem
     # procedimento)
     for i, ato, cod, nome, amb in [(1, 1, "HEM", "Hemograma exemplo", 10101), (2, 1, "GLI", "Glicose exemplo", 10102),
-                                   (3, 2, "HEM", "Hemograma setor dois exemplo", 99999)]:
+                                   (3, 2, "HEM", "Hemograma setor dois exemplo", 99999),
+                                   (4, 1, "URI", "Urina exemplo", 0)]:  # recusas-e2 T1: exame sem procedimento (0)
         _ins(ins, "SITABPRO", ID=i, ATO=ato, CODALF=cod, NOME=nome, CODAMB=amb)
     # r4: código de cobrança do exame por fonte pagadora: 1 completo; 2 procedimento em duas tabelas (menor chave,
     # escolha_pelo_menor); 3 exame sem procedimento (1048); 4 tipo de conta fora do domínio (RECUSADA, exige_dominio); 5 exame inexistente (1048)
+    # recusas-e2 T1 (decisão 76): 6 exame de procedimento 0 e código de cobrança sem procedimento nem termo TUSS
+    # (descartada_lixo); a 3 (exame com procedimento 99999) e a 5 (exame inexistente) seguem recusadas (4025)
     for ato, ex, conv, tc, amb in [(1, "HEM", 1, "A", 501), (1, "GLI", 1, "I", 502), (2, "HEM", 1, "T", 503),
-                                   (1, "HEM", 1, "X", 504), (9, "ZZZ", 1, "A", 505)]:
+                                   (1, "HEM", 1, "X", 504), (9, "ZZZ", 1, "A", 505), (1, "URI", 1, "A", 506)]:
         _ins(ins, "SIREFCON", ATO=ato, EXAME=ex, CONV=conv, TIPO_CTA=tc, CODAMB=amb)
     # cooperativas: 1 completa (pessoa jurídica nova); 2 CNPJ já cadastrado (adotada), conta e ISS fora do domínio;
     # 3 sem CNPJ (CHECK da pessoa jurídica: recusa); 4 município e banco fora do catálogo (gravada, NULL); 5 mesmo
@@ -419,7 +422,8 @@ def esperado():
     e["FCPORANE"] = {"gravados": 3, "pendencias": {"pai_inexistente": 1, "restricao_destino_1048": 2}}
     # r4: sem item (exame inexistente ou sem procedimento) o CHECK do alvo (item ou grupo) recusa (4025)
     # r4 (revisão): tipo de conta fora do domínio recusa a linha (exige_dominio): nunca vira 'todos'
-    e["SIREFCON"] = {"gravados": 2, "pendencias": {"escolha_pelo_menor": 1, "pai_inexistente": 2,
+    # recusas-e2 T1 (decisão 76): a 6 (exame de procedimento 0, código sem procedimento nem termo) é lixo provado
+    e["SIREFCON"] = {"gravados": 2, "pendencias": {"escolha_pelo_menor": 1, "pai_inexistente": 2, "descartada_lixo": 1,
                                                    "restricao_destino_4025": 2, "valor_fora_do_dominio": 1,
                                                    "vigencia_sem_fonte": 4}}
     # R5 (ADR 0006): cada lista grava 2 opções; a 3 só espaços recusa (1048). O módulo faturamento e a definição
