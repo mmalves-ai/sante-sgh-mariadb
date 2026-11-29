@@ -29,3 +29,4 @@ export * from './profissional/provisorio.js';
 export * from './profissional/equipe.js';
 export * from './acesso-restrito/acesso-restrito.js';
 export * from './identificacao/foto-identificacao.js';
+export * from './paciente/pendencia-migracao.js';

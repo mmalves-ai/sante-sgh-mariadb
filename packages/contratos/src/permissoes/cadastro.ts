@@ -91,6 +91,15 @@ export const PERMISSOES_CADASTRO_M11 = [
     criticidade: 'sensivel',
   },
   {
+    codigo: 'cadastro.pendenciaMigracao.tratar',
+    descricao:
+      'Marcar a pendência de cadastro da migração como "não se aplica", com motivo (ex.: paciente sem CNS)',
+
+    concessaoPorPerfil: null,
+    categoria: 'administrativa',
+    criticidade: 'sensivel',
+  },
+  {
     codigo: 'cadastro.duplicidade.ler',
     descricao: 'Ver a fila de duplicidades e comparar cadastros lado a lado',
 

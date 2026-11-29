@@ -18,6 +18,8 @@ export const esquemaConsultaPendenciasCadastro = z.object({
 export type ConsultaPendenciasCadastro = z.infer<typeof esquemaConsultaPendenciasCadastro>;
 
 export const esquemaPendenciaCadastro = z.object({
+  /** Id da pendência (pendencia_cadastro_migracao.id), para marcar "não se aplica". */
+  id: z.number().int().positive(),
   regra: z.enum(REGRAS_PENDENCIA_CADASTRO),
   gravidade: z.enum(['critica', 'alta', 'media', 'baixa']),
   pacienteId: z.number().int().positive(),
@@ -38,3 +40,19 @@ export const esquemaPaginaPendenciasCadastro = z.object({
   itens: z.array(esquemaPendenciaCadastro),
 });
 export type PaginaPendenciasCadastro = z.infer<typeof esquemaPaginaPendenciasCadastro>;
+
+/** Situações da pendência no banco do cliente (decisão 77). */
+export const SITUACOES_PENDENCIA_CADASTRO = ['aberta', 'resolvida', 'nao_se_aplica'] as const;
+export type SituacaoPendenciaCadastro = (typeof SITUACOES_PENDENCIA_CADASTRO)[number];
+
+/** POST /api/cadastros/pendencias-migracao/:id/nao-se-aplica: o motivo é obrigatório (ex.: paciente sem CNS). */
+export const esquemaNaoSeAplicaPendencia = z
+  .object({ motivo: z.string().trim().min(3).max(500) })
+  .strict();
+export type NaoSeAplicaPendencia = z.infer<typeof esquemaNaoSeAplicaPendencia>;
+
+export const esquemaRespostaNaoSeAplicaPendencia = z.object({
+  id: z.number().int().positive(),
+  situacao: z.literal('nao_se_aplica'),
+});
+export type RespostaNaoSeAplicaPendencia = z.infer<typeof esquemaRespostaNaoSeAplicaPendencia>;

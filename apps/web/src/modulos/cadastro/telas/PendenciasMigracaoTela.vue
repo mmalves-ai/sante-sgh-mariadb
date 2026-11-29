@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Pendências de cadastro da migração (`/cadastros/pacientes/pendencias-migracao`): a lista paginada no servidor dos
 // pacientes que a carga apontou (CNS inválido primeiro), com o filtro por regra e o atalho para a ficha. Corrigido o
-// cadastro, a pendência sai da lista na próxima leitura (a API confere o próprio cadastro).
+// cadastro, a pendência sai da lista na próxima leitura (a API confere o próprio cadastro). Quem tem
+// cadastro.pendenciaMigracao.tratar marca "não se aplica" com motivo obrigatório (diálogo); a lista é relida.
 import {
   type PaginaPendenciasCadastro,
   REGRAS_PENDENCIA_CADASTRO,
@@ -10,7 +11,8 @@ import {
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import MensagemErro from '../../../casca/MensagemErro.vue';
-import { lerPendenciasMigracao } from '../api-pendencias-migracao.js';
+import { pode } from '../../../casca/sessao/pode.js';
+import { lerPendenciasMigracao, marcarNaoSeAplica } from '../api-pendencias-migracao.js';
 
 const { t } = useI18n();
 const TAMANHO = 50;
@@ -29,6 +31,37 @@ async function carregar(): Promise<void> {
     erro.value = e;
   }
 }
+const podeTratar = computed(() => pode('cadastro.pendenciaMigracao.tratar'));
+const marcando = ref<{ id: number; nome: string } | null>(null);
+const motivo = ref('');
+const motivoInvalido = ref(false);
+const gravando = ref(false);
+
+function abrirNaoSeAplica(id: number, nome: string): void {
+  marcando.value = { id, nome };
+  motivo.value = '';
+  motivoInvalido.value = false;
+}
+
+async function confirmarNaoSeAplica(): Promise<void> {
+  if (!marcando.value) return;
+  if (motivo.value.trim().length < 3) {
+    motivoInvalido.value = true;
+    return;
+  }
+  gravando.value = true;
+  erro.value = null;
+  try {
+    await marcarNaoSeAplica(marcando.value.id, motivo.value.trim());
+    marcando.value = null;
+    await carregar();
+  } catch (e) {
+    erro.value = e;
+  } finally {
+    gravando.value = false;
+  }
+}
+
 watch(regra, () => {
   pagina.value = 1;
 });
@@ -66,7 +99,7 @@ watch([regra, pagina], carregar, { immediate: true });
           </tr>
         </thead>
         <tbody>
-          <tr v-for="p in dados.itens" :key="p.pacienteId" data-testid="pendencia-linha">
+          <tr v-for="p in dados.itens" :key="p.id" data-testid="pendencia-linha">
             <td>{{ p.nome }}</td>
             <td>{{ p.prontuario ?? '' }}</td>
             <td>{{ quando(p.apontadaEm) }}</td>
@@ -74,6 +107,14 @@ watch([regra, pagina], carregar, { immediate: true });
               <RouterLink :to="`/cadastros/pacientes/${p.pacienteId}`" data-testid="pendencia-corrigir">
                 {{ t('pendenciasMigracao.corrigir') }}
               </RouterLink>
+              <button
+                v-if="podeTratar"
+                type="button"
+                data-testid="pendencia-nao-se-aplica"
+                @click="abrirNaoSeAplica(p.id, p.nome)"
+              >
+                {{ t('pendenciasMigracao.naoSeAplica') }}
+              </button>
             </td>
           </tr>
         </tbody>
@@ -93,5 +134,38 @@ watch([regra, pagina], carregar, { immediate: true });
         </button>
       </nav>
     </template>
+    <form
+      v-if="marcando"
+      class="formulario"
+      role="dialog"
+      aria-labelledby="pm-nao-se-aplica-titulo"
+      data-testid="pendencia-nao-se-aplica-dialogo"
+      @submit.prevent="confirmarNaoSeAplica"
+    >
+      <h2 id="pm-nao-se-aplica-titulo">
+        {{ t('pendenciasMigracao.naoSeAplicaTitulo', { nome: marcando.nome }) }}
+      </h2>
+      <p>{{ t('pendenciasMigracao.naoSeAplicaExplicacao') }}</p>
+      <label>
+        {{ t('pendenciasMigracao.motivo') }}
+        <textarea
+          v-model="motivo"
+          maxlength="500"
+          :aria-invalid="motivoInvalido"
+          data-testid="pendencia-motivo"
+        ></textarea>
+      </label>
+      <p v-if="motivoInvalido" role="alert" data-testid="pendencia-motivo-erro">
+        {{ t('pendenciasMigracao.motivoObrigatorio') }}
+      </p>
+      <div class="filtros">
+        <button type="submit" :disabled="gravando" data-testid="pendencia-confirmar">
+          {{ t('pendenciasMigracao.confirmar') }}
+        </button>
+        <button type="button" data-testid="pendencia-cancelar" @click="marcando = null">
+          {{ t('pendenciasMigracao.cancelar') }}
+        </button>
+      </div>
+    </form>
   </section>
 </template>
