@@ -135,6 +135,9 @@ def conflito(cm, t, kx, dt, rid, nomes, v):
 def atualizar(cm, dt, rid, v, padrao=()):
     """A origem vence: UPDATE do mesmo id com as colunas declaradas; `alterado_em` e `versao` contam a reaplicação.
     Coluna NOT NULL com padrão que ficou sem valor na origem (`padrao`) volta ao padrão do destino, como no INSERT."""
+    # revisão M3 (achado 1): a linha atualizada não vale mais no cabeçalho relido em cache (V6/M2): a linha seguinte do
+    # bloco julgaria a mescla nula com o valor velho e perderia o conflito e o histórico
+    (getattr(cm, "__dict__", {}).get("_lido_cab") or {}).pop((dt, rid), None)
     info = cm._info(dt)
     cols = [c for c in v if c not in ("id", "origem", "criado_em")]
     sets = ["`%s`=%%s" % c for c in cols] + ["`%s`=DEFAULT(`%s`)" % (c, c) for c in padrao if c not in v]
