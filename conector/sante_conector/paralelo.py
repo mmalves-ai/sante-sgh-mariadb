@@ -175,10 +175,46 @@ def ultimo_uso(n, refs, pos):
     return u
 
 
-def _fim_onda(cm, k, onda, uso, log=True, livre=None):
+def depara_antigo():
+    """CONECTOR_DEPARA_ANTIGO=1: o de-para no coordenador como antes da D1 (liberado só com a tabela e TODAS as ligadas
+    a ela no grafo concluídas; o `_partes` recarrega no coordenador o de-para dos pais). Para comparar."""
+    return os.environ.get("CONECTOR_DEPARA_ANTIGO") == "1"
+
+
+def leitores(plano, mapa_exec):
+    """D1: {j: tabelas (índices) que LEEM o de-para de j}, um subconjunto do grafo de `ondas`, sem as arestas só de
+    ordem (o mesmo destino), de exclusão (trava) ou de menção ao próprio destino. i lê o de-para de j quando o plano de
+    i, fora dos próprios destinos, cita o nome de j (`ref:`/referência, adotar/complementa por `ref:`, duas fases) ou
+    um destino de j (`@cod:`, `cod:`, `@id:`), quando i depende de j (`deps`) ou quando i atualiza (complementa/adotar)
+    um destino que j grava. Conservador: na dúvida, lê."""
+    idx = {p["tabela"]: i for i, p in enumerate(plano)}
+    por_dest = {}
+    for i, p in enumerate(plano):
+        for dt in p["destinos"]:
+            por_dest.setdefault(dt, set()).add(i)
+    deps = {}
+    for d in mapa_exec.get("deps", []):
+        deps.setdefault(d.get("tabela"), set()).add(d.get("depende_de"))
+    out = {j: set() for j in range(len(plano))}
+    for i, p in enumerate(plano):
+        q = {k: (list(v.values()) if k in ("colunas", "opcoes") and isinstance(v, dict) else v)
+             for k, v in p.items() if k not in ("tabela", "destinos", "ordem_gravacao")}
+        nomes = set(re.findall(r"[A-Za-z_][A-Za-z0-9_$]*", json.dumps(q, default=str, sort_keys=True)))
+        nomes = (nomes - set(p["destinos"])) | deps.get(p["tabela"], set())
+        js = {idx[x] for x in nomes if x in idx} | {j for x in nomes for j in por_dest.get(x, ())}
+        js |= {j for dt in _atualiza(p) for j in por_dest.get(dt, ())}
+        for j in js - {i}:
+            out[j].add(i)
+    return out
+
+
+def _fim_onda(cm, k, onda, uso, log=True, livre=None, propria=None, banco=None):
     """Onda commitada: marca de tabela concluída (continuação), estado grande compactado ou liberado e medição.
     Na fila sem barreira (`_Agenda`) é chamada por tabela concluída (`onda` = [i], `k` = a onda dela) e `livre(j)` (a
-    tabela j e todas as ligadas a ela concluídas) troca `uso[j] <= k`."""
+    tabela j e todas as ligadas a ela concluídas) troca `uso[j] <= k`.
+    D1 (`banco`, conjunto de nomes da `_Agenda`): `livre(j)` espera só os leitores do de-para de j; o de-para grande de
+    j sai do coordenador já no fim da própria tabela (`propria(j)`) e o NOME fica em `banco` (o gravador relê do
+    conector_origem no 1º acesso, como fazia com o nome do de-para em memória) até `livre(j)`."""
     tabs = [cm.plano[i]["tabela"] for i in onda]
     if isinstance(getattr(cm, "cr", None), pymysql.connections.Connection) and not getattr(cm, "_sem_marca", False):
         from . import continuar
@@ -196,9 +232,14 @@ def _fim_onda(cm, k, onda, uso, log=True, livre=None):
     livres = set()
     for j, p in enumerate(cm.plano):
         t = p["tabela"]
-        if (livre(j) if livre is not None else uso[j] <= k) and len(cm.existente.get(t) or ()) >= lim:
+        lv = livre(j) if livre is not None else uso[j] <= k
+        if banco is not None and lv:
+            banco.discard(t)
+        if (lv or (banco is not None and propria(j))) and len(cm.existente.get(t) or ()) >= lim:
             del cm.existente[t]
             livres.add(t)
+            if banco is not None and not lv:
+                banco.add(t)
     if livres:
         for nome in ("_idx_por_pai", "_origem_pai", "_alt", "_alt_lista"):
             d = getattr(cm, nome, None)
@@ -1038,7 +1079,15 @@ class _DeParaSobDemanda(_Rastreado):
         return super().pop(k, *d)
 
 
-def _estado_gravador(cm):
+def _nomes_depara(ex, banco=()):
+    """Nomes do de-para que o gravador relê do banco sob demanda: os em memória no coordenador e (D1) os só no banco."""
+    if not isinstance(ex, dict):
+        return None
+    nomes = list(dict.keys(ex))
+    return nomes + sorted(set(banco) - set(nomes))
+
+
+def _estado_gravador(cm, banco=()):
     """Estado do coordenador que o gravador precisa (ver MATRIZ no docstring do módulo), num `bytes` por onda."""
     attrs, fora = {}, []
     for n, v in list(vars(cm).items()):
@@ -1060,7 +1109,7 @@ def _estado_gravador(cm):
         print("conector matriz: atributos que ficam os da matriz: %s" % ", ".join(sorted(novos)), file=sys.stderr,
               flush=True)
     return pickle.dumps({"cm": attrs, "prop": pr, "todos": list(vars(cm)), "fora": fora,
-                         "existente": list(ex) if isinstance(ex, dict) else None}, protocol=pickle.HIGHEST_PROTOCOL)
+                         "existente": _nomes_depara(ex, banco)}, protocol=pickle.HIGHEST_PROTOCOL)
 
 
 def _receber_estado(cm, con):
@@ -1424,6 +1473,8 @@ def _servir(cm, filhos, fila, ao_feito, somar=frozenset(), agenda=None):
             pulsar(lidas[0])
     def aplicar(con, ops):  # diferença de um gravador juntada no coordenador (no "fim" e na junção do reutilizado)
         cont.seq += 1
+        if agenda is not None:
+            ops = agenda.sem_depara_grande(ops)
         juntadas.update(((o[1], o[3]), cont.seq) for o in ops if o[0] == "" and o[1] in _COMPACTAVEIS
                         and (o[3] is not None or o[2] == "set") and not da_dividida(o[3]))
         _juntar(cm, ops, somar, entre=batida)
@@ -1864,6 +1915,15 @@ class _Agenda:
         self.feitos = [sum(1 for p in cm.plano if p["tabela"] in pular)]
         self.criados = 0
         cm.divididas = getattr(cm, "divididas", {})
+        # D1: o de-para pelo leitor real e o de-para grande fora do coordenador (`banco`: só os nomes, relidos do
+        # conector_origem pelo gravador); CONECTOR_DEPARA_ANTIGO=1 volta ao anterior
+        self.antigo = depara_antigo()
+        self.banco = None if self.antigo else set()
+        self.leit = None if self.antigo else leitores(cm.plano, cm.mapa_exec)
+        lim = estado_min()
+        self.grandes = frozenset() if self.antigo else frozenset(
+            p["tabela"] for p in cm.plano if int(contagens.get(p["tabela"], 0) or 0) >= lim)
+        self.tocadas = {}  # tabela grande -> chaves do de-para que a diferença trouxe (e o coordenador não guardou)
         puladas = {i for i, p in enumerate(cm.plano) if p["tabela"] in pular}
         self.fila = _Fila(refs, len(cm.plano), puladas, self._partes, conflitos, self._grupo())
         self.seguidas = 0
@@ -1871,6 +1931,47 @@ class _Agenda:
         # ainda não recebeu; `sinc`: a última junção que cada gravador já tem; `ociosos`: (canal, pedido) sem resposta
         self.reusar = not gravador_por_tabela()
         self.diario, self.sinc, self.ociosos, self.sincronizacoes, self.a_pegar = [], {}, [], 0, set()
+
+    def _livre(self, j):
+        """O de-para de j já não é lido: j e (D1) os leitores dele concluídos; antes, todas as ligadas a j."""
+        if self.antigo:
+            return self.fila.livre(j)
+        f = self.fila.feitas
+        return j in f and self.leit[j] <= f
+
+    def _propria(self, j):
+        return j in self.fila.feitas
+
+    def _pais_no_coordenador(self, i, js):
+        """Antes da D1: o de-para de i e das ligadas a ela carregado no coordenador (o gravador recebe os nomes e relê
+        do banco). D1: só o de i; o das ligadas que não está em memória vai só pelo NOME (`banco`)."""
+        cm = self.cm
+        for t in sorted({cm.plano[j]["tabela"] for j in js}):
+            if t in cm.existente:
+                continue
+            if self.antigo or t == cm.plano[i]["tabela"]:
+                cm._carregar_existente(t)
+            else:
+                self.banco.add(t)
+
+    def sem_depara_grande(self, ops):
+        """D1: a diferença do de-para de tabela grande (CONECTOR_ESTADO_MIN linhas estimadas ou mais) não entra no
+        coordenador: o gravador já gravou no conector_origem (commit antes da junção), e o coordenador fica só com o
+        nome (`banco`); o que ele tinha da tabela sai (ficaria velho)."""
+        if self.antigo or not self.grandes:
+            return ops
+        fora = {o[3] for o in ops if o[0] == "" and o[1] == "existente" and o[3] in self.grandes}
+        if not fora:
+            return ops
+        ex = self.cm.existente
+        for t in fora:
+            if dict.__contains__(ex, t):
+                del ex[t]
+            self.banco.add(t)
+        for o in ops:
+            if o[0] == "" and o[1] == "existente" and o[3] in fora:
+                self.tocadas[o[3]] = self.tocadas.get(o[3], 0) + (len(o[4]) if isinstance(o[4], dict) else 1)
+        return [o for o in ops if not (o[0] == "" and o[1] == "existente" and o[3] in fora)]
 
     def _grupo(self):
         """Pequenas do mesmo destino que um gravador encadeia (`_Fila.seguir`): abaixo de CONECTOR_SEGUIR_MAX linhas
@@ -1889,9 +1990,7 @@ class _Agenda:
         """Tarefas da tabela i que ficou pronta. Antes: o de-para dela e das ligadas a ela no coordenador (os gravadores
         recebem só os nomes e releem do banco), como no começo da onda."""
         cm, p = self.cm, self.cm.plano[i]
-        for t in sorted({cm.plano[j]["tabela"] for j in [i] + sorted(self.refs.get(i, ()))}):
-            if t not in cm.existente:
-                cm._carregar_existente(t)
+        self._pais_no_coordenador(i, [i] + sorted(self.refs.get(i, ())))
         est = int(self.contagens.get(p["tabela"], 0) or 0)
         fx = cm._faixas_divisao(p) if divisivel(cm, p, self.contagens) else []
         q = min(self.n, len(fx))
@@ -1916,7 +2015,7 @@ class _Agenda:
             return
         cm._commit()  # o que os gravadores juntados gravaram fica visível aos novos
         _rastrear(cm)
-        estado = _estado_gravador(cm)
+        estado = _estado_gravador(cm, self.banco or ())
         eleg = frozenset(self.fila.livres)
         for _ in range(q):
             pai, pid = self.mz.gravador()
@@ -1962,10 +2061,8 @@ class _Agenda:
                     return self._sem_tarefa(con, rid)
                 # a pequena seguinte do mesmo destino, no mesmo gravador (o estado de i está nele): o de-para dela e das
                 # ligadas já juntadas no coordenador, como em `_partes`; as feitas aqui voltam na junção deste gravador
-                for t in sorted({cm.plano[j]["tabela"] for j in [s] + sorted(self.refs.get(s, ()))
-                                 if j == s or j in self.fila.feitas}):
-                    if t not in cm.existente:
-                        cm._carregar_existente(t)
+                self._pais_no_coordenador(s, [j for j in [s] + sorted(self.refs.get(s, ()))
+                                              if j == s or j in self.fila.feitas])
                 self.seguidas += 1
                 if pl is not None:
                     pl.onda, pl.ondas = max(pl.onda or 0, self.pos[s] + 1), self.nondas
@@ -2040,11 +2137,11 @@ class _Agenda:
         self.juntou(con, vivo=True)
         s0 = self.sinc.get(con, 0)
         ex = getattr(cm, "existente", None)
-        livres = [p["tabela"] for j, p in enumerate(cm.plano) if self.fila.livre(j)
-                  and isinstance(ex, dict) and p["tabela"] not in ex]
+        livres = [p["tabela"] for j, p in enumerate(cm.plano) if self._livre(j)
+                  and isinstance(ex, dict) and p["tabela"] not in ex and p["tabela"] not in (self.banco or ())]
         est = {"ops": [b for s, c, b in self.diario if s > s0 and c is not con], "somar": set(self.somar),
                "divididas": dict(getattr(cm, "divididas", {})), "livres": livres,
-               "existente": list(ex) if isinstance(ex, dict) else []}
+               "existente": _nomes_depara(ex, self.banco or ()) or []}
         self.sinc[con] = self.nasc[con] = self.seq
         self.base[con] = frozenset(self.fila.feitas)
         self.eleg[con] = frozenset(self.fila.livres)
@@ -2084,7 +2181,14 @@ class _Agenda:
             for i in concl:
                 for dt in cm.plano[i]["destinos"]:  # o próximo bloco do destino começa do MAX+1 de novo
                     self.prox.pop(dt, None)
-                _fim_onda(cm, self.pos[i], [i], None, livre=self.fila.livre)
+                t = cm.plano[i]["tabela"]
+                # D1: estimada grande, mas a diferença trouxe menos de CONECTOR_ESTADO_MIN chaves: o coordenador teria
+                # guardado o de-para (pequeno); relido do banco (igual à memória depois do commit), como antes
+                if self.tocadas.get(t, estado_min()) < estado_min() and t not in cm.existente:
+                    self.banco.discard(t)
+                    cm._carregar_existente(t)
+                self.tocadas.pop(t, None)
+                _fim_onda(cm, self.pos[i], [i], None, livre=self._livre, propria=self._propria, banco=self.banco)
                 self.marcadas.add(i)
         self.fila.preparar(novas)
         if not vivo:
