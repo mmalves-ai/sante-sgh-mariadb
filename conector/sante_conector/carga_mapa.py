@@ -1271,7 +1271,15 @@ class CargaMapa(carga.Carga):
             self._bloco = None
             return
         self._bloco = None
-        nomes, it = self.lt.ler_tudo(t, colunas=p["lidas"])
+        if not ch and getattr(self, "_faixa_lim", None) is not None:
+            # L2 (carga-velocidade): parte de tabela sem chave dividida pela faixa do pai (`paralelo.coluna_pai`): só as
+            # linhas dos pais da faixa (a 1ª parte leva também o pai nulo); a ordem do hash e a ocorrência abaixo são
+            # as da tabela inteira, porque as linhas idênticas têm o mesmo pai
+            from .paralelo import coluna_pai
+            lo, hi = self._faixa_lim
+            nomes, it = self.lt.ler_faixa_pai(t, coluna_pai(p), lo, hi, colunas=p["lidas"])
+        else:
+            nomes, it = self.lt.ler_tudo(t, colunas=p["lidas"])
         if ch:  # ordem fixa pela chave: decisões de duplicidade estáveis
             ix = [nomes.index(c) for c in ch]
             for x in ordenar(it, key=lambda x: tuple(self._chave(x[i]) for i in ix)):
@@ -1287,7 +1295,8 @@ class CargaMapa(carga.Carga):
 
     def _faixas_divisao(self, p):
         """Faixas de chave da tabela inteira (ordem da chave), para dividir entre gravadores (paralelo.py)."""
-        return list(self.lt.faixas(p["tabela"], p["chave"][0]))
+        from .paralelo import coluna_divisao
+        return list(self.lt.faixas(p["tabela"], coluna_divisao(p)))
 
     @staticmethod
     def _chave(v):

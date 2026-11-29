@@ -159,6 +159,28 @@ class Leitor:
                 yield from c
         return nomes, linhas()
 
+    def ler_faixa_pai(self, tabela, coluna, inicio, fim, colunas=None):
+        """Linhas com inicio <= coluna < fim (None: sem limite daquele lado; sem limite inferior também a coluna
+        nula), sem ordem (carga-velocidade L2: parte de tabela sem chave dividida pela coluna do pai)."""
+        nomes, sel = self._select(tabela, colunas)
+        conds, args = [], []
+        if inicio is not None:
+            conds.append("%s >= ?" % _q(coluna))
+            args.append(inicio)
+        if fim is not None:
+            conds.append("%s < ?" % _q(coluna))
+            args.append(fim)
+        where = " AND ".join(conds) or "1=1"
+        if inicio is None:
+            where = "(%s OR %s IS NULL)" % (where, _q(coluna))
+        sql = "SELECT %s FROM %s WHERE %s" % (sel, _q(tabela), where)
+
+        def linhas():
+            with self._cur() as c:
+                c.execute(sql, tuple(args))
+                yield from c
+        return nomes, linhas()
+
     def faixas(self, tabela, pk, bloco=10000):
         mn, mx = self.limites(tabela, pk)
         if mn is None:

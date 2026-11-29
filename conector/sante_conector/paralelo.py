@@ -21,7 +21,10 @@ Ordem do plano:
   chaves do leitor vão em N partes contíguas, uma tarefa cada, ao lado das tabelas pequenas da mesma onda. O id do
   destino vem de um bloco reservado pelo coordenador a cada gravador (`reservar`), nunca do MAX+1; o hash por bloco
   do Sincronizar só apaga os blocos sumidos dentro da faixa do gravador. Só a 1ª carga da tabela se divide
-  (`primeira_carga`): no Sincronizar e na reexecução a tabela vai inteira a um gravador, como antes;
+  (`primeira_carga`): no Sincronizar e na reexecução a tabela vai inteira a um gravador, como antes. A tabela SEM chave
+  com `#seq:<PAI>` de uma coluna e nenhuma outra posição/unicidade por linha (`coluna_pai`, carga-velocidade L2) se
+  divide do mesmo jeito pela faixa da coluna do pai: cada parte lê só os seus pais (a 1ª também o pai nulo) e numera
+  `h:<hash>#n` e a sequência por pai como a tabela inteira;
 - onda de uma tabela só, sem divisão, roda no próprio coordenador, como antes (só no modo CONECTOR_ONDAS=1).
 
 FILA SEM BARREIRA (carga-velocidade W2, 2026-11-29): no ensaio 1 as ondas rodavam em série e cada uma esperava a tabela
@@ -243,19 +246,46 @@ def _faixa_min():
         return FAIXA_MIN
 
 
+def coluna_pai(p):
+    """Coluna do pai pela qual a tabela SEM chave se divide (carga-velocidade L2), ou None. A tabela sem chave (chave
+    `h:<hash>#n`, ocorrência na ordem do hash) se divide pela faixa do pai quando tem `#seq:<C>` de uma coluna só e
+    nenhuma outra coluna `#`/`@unico:` (posição, soma, retrato ou unicidade que dependem das outras linhas): todas as
+    linhas do mesmo C (e todas as idênticas, que têm o mesmo C) caem na mesma parte, e a parte ordena pelo hash como a
+    tabela inteira; logo a chave `h:<hash>#n` e a sequência por pai são as mesmas da carga inteira."""
+    if p.get("chave"):
+        return None
+    seqs, outras = set(), False
+    for dt in p["destinos"]:
+        for c in p["colunas"][dt]:
+            n = c["coluna"]
+            if n.startswith("#seq:"):
+                seqs.add(n[5:])
+            elif (n.startswith("#") and not n.startswith("#sha256:")) or n.startswith("@unico:"):
+                outras = True
+    return next(iter(seqs)) if len(seqs) == 1 and not outras and _IDENT.match(next(iter(seqs))) else None
+
+
+def coluna_divisao(p):
+    """Coluna das faixas da divisão: a chave inteira de uma coluna ou, na tabela sem chave, a do pai (`coluna_pai`)."""
+    return p["chave"][0] if len(p.get("chave") or ()) == 1 else coluna_pai(p)
+
+
 def divisivel_spec(p, linhas):
-    """Parte da especificação (também usada na previsão): grande, chave de uma coluna, sem posição/soma de grupo,
-    sem `id` declarado, sem agrupar/adotar/complementar, sem autorreferência e fora dos provisórios."""
+    """Parte da especificação (também usada na previsão): grande, chave de uma coluna (ou sem chave com `#seq:` por
+    pai, `coluna_pai`), sem posição/soma de grupo, sem `id` declarado, sem agrupar/adotar/complementar, sem
+    autorreferência e fora dos provisórios."""
     from .carga_mapa import PROVISORIO
     m, t, ch = _faixa_min(), p["tabela"], p["chave"]
-    if m is None or int(linhas or 0) < m or len(ch) != 1 or t in PROVISORIO:
+    pai = coluna_pai(p)
+    if m is None or int(linhas or 0) < m or (len(ch) != 1 and pai is None) or t in PROVISORIO:
         return False
     for dt in p["destinos"]:
         op = (p.get("opcoes") or {}).get(dt) or {}
         if op.get("agrupar") or op.get("adotar") or op.get("complementa"):
             return False
         for c in p["colunas"][dt]:
-            if c["coluna"].startswith(("#seq:", "#seq_faixa:", "#grupo_")) or c.get("destino") == "id":
+            if c.get("destino") == "id" or (c["coluna"].startswith(("#seq:", "#seq_faixa:", "#grupo_"))
+                                            and not (pai and c["coluna"] == "#seq:" + pai)):
                 return False
     return not re.search(r"(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])" % re.escape(t), json.dumps(p["colunas"], default=str))
 
@@ -317,7 +347,7 @@ def _indice_por_linha(cm, p, dt, cols, ddest, corig):
     - ("nao", motivo): o valor do destino não se mede na origem (texto, que o banco compara sem caixa nem acento;
       coluna gerada; `#`, `@`, referência encadeada ou alternativa, de-para, condição; mais de uma declaração).
     Colisão com linha que já estava no destino (outra tabela, onda anterior) não depende da ordem: é igual em série."""
-    ch = p["chave"][0]
+    ch, pai = coluna_divisao(p), coluna_pai(p)
     por = {col: [c for c in p["colunas"][dt] if c.get("destino") == col] for col in cols}
 
     def simples(s):
@@ -329,6 +359,11 @@ def _indice_por_linha(cm, p, dt, cols, ddest, corig):
         if len(specs) == 1 and simples(specs[0]) and not specs[0].get("referencia") and specs[0].get("coluna") == ch \
                 and (specs[0].get("regra") or "") in ("", "inteiro"):
             return "livre", "%s.%s vem da chave da origem" % (dt, col)
+        if pai and len(specs) == 1 and simples(specs[0]) and specs[0].get("coluna") == pai \
+                and _IDENT.match(specs[0].get("referencia") or "") and specs[0].get("regra") == "chave_origem" \
+                and not _pai_sem_id_proprio(cm, specs[0]["referencia"]):
+            # L2: o pai (id próprio por chave) é a coluna da divisão: linhas de partes diferentes têm pais diferentes
+            return "livre", "%s.%s vem do pai %s (coluna da divisão)" % (dt, col, pai)
     origem = []
     for col in cols:
         specs, info = por[col], ddest.get(col)
@@ -403,9 +438,10 @@ def _repetidas_entre_faixas(cm, t, ch, cols):
     from .leitor import _q
     q, k = ", ".join(_q(c) for c in cols), _q(ch)
     nn = " AND ".join("%s IS NOT NULL" % _q(c) for c in cols)
+    # COUNT(k) < COUNT(*): coluna da divisão nula no grupo (L2: pai nulo vai à 1ª parte), conta como repetida
     sql = ("SELECT COUNT(*) FROM (SELECT %s FROM %s WHERE %s GROUP BY %s HAVING COUNT(*) > 1 AND (MIN(%s) < 0 OR"
-           " MIN(%s) - MOD(MIN(%s), %d) <> MAX(%s) - MOD(MAX(%s), %d))) x"
-           % (q, _q(t), nn, q, k, k, k, BLOCO_FAIXA, k, k, BLOCO_FAIXA))
+           " MIN(%s) - MOD(MIN(%s), %d) <> MAX(%s) - MOD(MAX(%s), %d) OR COUNT(%s) < COUNT(*))) x"
+           % (q, _q(t), nn, q, k, k, k, BLOCO_FAIXA, k, k, BLOCO_FAIXA, k))
     return int(cm.lt.consultar(sql)[0][0] or 0)
 
 
@@ -420,11 +456,13 @@ def motivo_divisao(cm, p, contagens):
         return False, "não é a 1ª carga da tabela"
     if not cm._adiavel(p):
         return False, "não adiável (destino sem id autoincremento ou sem lote)"
-    if list(cm.lt.chave_primaria(t)) != list(ch):
+    pai = coluna_pai(p)
+    if pai is None and list(cm.lt.chave_primaria(t)) != list(ch):
         return False, "chave do mapa diferente da PK da origem"
+    cd = coluna_divisao(p)
     cols = {c["nome"]: c for c in cm.lt.colunas(t)}
-    if ch[0] not in cols or cols[ch[0]]["codigo_tipo"] not in TIPOS_INT or (cols[ch[0]].get("escala") or 0):
-        return False, "chave da origem não inteira"
+    if cd not in cols or cols[cd]["codigo_tipo"] not in TIPOS_INT or (cols[cd].get("escala") or 0):
+        return False, ("coluna do pai %s não inteira" % cd) if pai else "chave da origem não inteira"
     contar, livres = [], []
     for dt in p["destinos"]:
         unicos = _unicos_destino(cm, dt)
@@ -440,11 +478,13 @@ def motivo_divisao(cm, p, contagens):
             elif r == "livre":
                 livres.append("%s: %s" % (ix, x))
     for ix, oc in contar:
-        n = _repetidas_entre_faixas(cm, t, ch[0], oc)
+        n = _repetidas_entre_faixas(cm, t, cd, oc)
         if n:
             return False, "índice único %s: %d grupos de %s repetidos entre faixas" % (ix, n, "+".join(oc))
     partes = (["índices únicos sem repetição entre faixas (%s)" % ", ".join(ix for ix, _ in contar)] if contar else []) \
         + (["índices únicos que não colidem (%s)" % "; ".join(livres)] if livres else [])
+    if pai:
+        partes.insert(0, "sem chave, por faixa do pai %s" % pai)
     return True, "; ".join(partes) or "segura"
 
 

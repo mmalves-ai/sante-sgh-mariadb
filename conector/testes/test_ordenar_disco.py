@@ -73,6 +73,10 @@ class _Lt:
     def ler_tudo(self, t, colunas=None):
         return ["A", "B"], iter(self.linhas)
 
+    def ler_faixa_pai(self, t, col, lo, hi, colunas=None):  # carga-velocidade L2: A é a coluna do pai
+        return ["A", "B"], iter([x for x in self.linhas if (x[0] is None and lo is None) or (
+            x[0] is not None and (lo is None or x[0] >= lo) and (hi is None or x[0] < hi))])
+
 
 class LinhasSemChave(unittest.TestCase):
     def _ler(self, linhas, lim):
@@ -97,6 +101,24 @@ class LinhasSemChave(unittest.TestCase):
             vistos[h] = vistos.get(h, 0) + 1
             esperado.append("h:%s#%d" % (h, vistos[h]))
         self.assertEqual(chaves, esperado)
+
+    def test_partes_pelo_pai_dao_as_mesmas_chaves(self):
+        """L2: a tabela sem chave lida em partes pela faixa do pai (A) dá as mesmas chaves `h:<hash>#n` de cada linha
+        e a mesma ordem dentro de cada pai que a leitura inteira (as linhas idênticas têm o mesmo pai)."""
+        r = random.Random(5)
+        linhas = [(r.choice([None, 3, 15000, 15001, 29999, 41000]), "w%d" % r.randrange(3)) for _ in range(400)]
+        inteira = self._ler(linhas, "9")
+        partes = []
+        for lim in ((None, 10000), (10000, 30000), (30000, None)):
+            cm = object.__new__(carga_mapa.CargaMapa)
+            cm.lt, cm._faixa_lim = _Lt(linhas), lim
+            p = {"tabela": "TFALSA", "lidas": ["A", "B"], "chave": [], "destinos": ["d"],
+                 "colunas": {"d": [{"coluna": "#seq:A", "destino": "s"}, {"coluna": "B", "destino": "b"}]}}
+            with mock.patch.dict(os.environ, {"CONECTOR_ORDENAR_MEMORIA": "9"}):
+                partes += [(tuple(d.values()), ch) for d, ch in cm._linhas_mapa(p)]
+        self.assertEqual(sorted(partes, key=lambda x: x[1]), sorted(inteira, key=lambda x: x[1]))
+        por_pai = lambda xs: {a: [ch for (x, ch) in xs if x[0] == a] for a in {x[0][0] for x in xs}}
+        self.assertEqual(por_pai(partes), por_pai(inteira))  # mesma ordem por pai: a mesma sequência `#seq:A`
 
 
 if __name__ == "__main__":
