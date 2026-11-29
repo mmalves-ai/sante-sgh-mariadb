@@ -837,6 +837,10 @@ class Carga:
         b = self.__dict__.get("_pl_base") or {"pend": 0, "pul": 0, "vistas": {}}
         vistas = self.vistas if isinstance(getattr(self, "vistas", None), dict) else {}
         finais, rec_todas = {}, 0
+        # recusas que ENTRARAM em self.pend neste commit (a cauda desde a base): a fechada agregada foi ao _buf, e a
+        # reemitida não entrou; descontar essas comeria avisos verdadeiros da diferença `pend - base`.
+        n_cauda = min(len(self.pend), max(0, self._pend_total() - b["pend"]))
+        na_pend = {(p[0], p[1], p[2]) for p in self.pend[len(self.pend) - n_cauda:]} if n_cauda else set()
         for tab, chave, _ in self._diario:
             if (tab, chave) in finais:
                 continue
@@ -846,7 +850,7 @@ class Carga:
         for (tab, chave), r in finais.items():
             if r is None:
                 continue
-            if r[0] is None and r[3]:
+            if r[0] is None and r[3] and (tab, None if chave is None else str(chave)[:500], r[3]) in na_pend:
                 rec_todas += 1
             vs = vistas.get(tab)
             if not isinstance(vs, (set, dict)) or chave not in vs:

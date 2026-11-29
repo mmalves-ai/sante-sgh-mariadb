@@ -264,7 +264,26 @@ class PausaNaFila(unittest.TestCase):
 
         def origem(ctl):  # conector_origem sem o id (os blocos reservados antes da pausa não se repetem)
             return [x[:3] + (x[3] is None,) + x[4:] for x in _foto(root, ctl)["conector_origem"]]
+
+        def ids_por_destino(ctl):  # contagem de ids (total e distintos) por destino, fora as tabelas divididas
+            r = {}
+            for t, e, i in um("SELECT tabela_origem, entidade_destino, id_destino FROM `%s`.conector_origem WHERE"
+                              " id_destino IS NOT NULL" % ctl):
+                if t not in divididas:
+                    r.setdefault(e, [0, set()])
+                    r[e][0] += 1
+                    r[e][1].add(int(i))
+            return {e: (n, len(v)) for e, (n, v) in r.items()}
+        divididas, divisivel0 = set(), paralelo.divisivel
+
+        def divisivel(cm, p, contagens):
+            r = divisivel0(cm, p, contagens)
+            if r:
+                divididas.add(p["tabela"])
+            return r
         cods = ("fw_ondas", "fw_pausa")
+        mock.patch.object(paralelo, "divisivel", divisivel).start()
+        self.addCleanup(mock.patch.stopall)
         try:
             preparar(cods[0])
             _, res_o, ctl_o = rodar(cods[0], 1, True)
@@ -284,6 +303,10 @@ class PausaNaFila(unittest.TestCase):
                              {k: [r[x] for x in chave] for k, r in res_o["entidades"].items()})
             self.assertEqual(destino("cliente_" + cods[1]), destino("cliente_" + cods[0]))
             self.assertEqual(origem(ctl_p), origem(ctl_o))
+            self.assertEqual(_foto(root, ctl_p)["pendencia"], _foto(root, ctl_o)["pendencia"])
+            ids_o = ids_por_destino(ctl_o)
+            self.assertTrue(ids_o)
+            self.assertEqual(ids_por_destino(ctl_p), ids_o)
             print("\nPAUSA NA FILA: %d de %d tabelas marcadas antes da pausa" % (len(marcadas), len(ex.TABS)))
         finally:
             with root.cursor() as c:

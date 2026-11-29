@@ -103,11 +103,13 @@ class PlacarTeste(unittest.TestCase):
                              "5": (None, b"", None, carga.COBERTO_PELO_ESPELHO, "baixa")},
                        "U": {"9": (None, b"", None, carga.DESCARTADA_LIXO, "baixa")}}
         c._diario = [("T", k, None) for k in "12345"] + [("U", "9", None)]
-        c.pend = [("T", "2", "regra_x", "alta", None)]
+        # 1 aviso verdadeiro (não recusa) junto dos 3 descartes: as fechadas agregadas foram ao _buf, não à lista, e
+        # não podem comer o aviso na diferença da lista
+        c.pend = [("T", "2", "regra_x", "alta", None), ("T", "1", "aviso_y", "baixa", None)]
         c._tab_atual = "T"
         c._commit()
         self.assertEqual(pl.tabela("T"), {"processadas": 5, "gravadas": 1, "puladas_iguais": 0, "recusadas": 1,
-                                          "pendencias_aviso": 0, "descartadas_provadas": 3})
+                                          "pendencias_aviso": 1, "descartadas_provadas": 3})
         self.assertEqual(pl.regras, {"regra_x": 1})
         j = pl.json()
         self.assertEqual((j["recusadas"], j["descartadas_provadas"]), (1, 4))
@@ -497,6 +499,16 @@ class PlacarEPausaNaCarga(unittest.TestCase):
                 r[p["tabela"]] = (int(g), int(rc))
             return r
 
+        def descartadas_banco(ctl, plano):
+            n = 0
+            for p in plano:
+                cond, args = continuar._sql_principal(p["destinos"])
+                n += int(um("SELECT COUNT(*) FROM `%s`.conector_origem WHERE tabela_origem=%%s AND %s AND id_destino IS"
+                            " NULL AND regra_recusa IN %s"
+                            % (ctl, cond, "(%s)" % ",".join("'%s'" % x for x in sorted(carga.FECHADAS))),
+                            [p["tabela"]] + args)[0][0])
+            return n
+
         def destino(cli):
             return {t: um("SELECT COUNT(*) FROM `%s`.`%s`" % (cli, t))[0][0]
                     for (t,) in um("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=%s", (cli,))}
@@ -517,6 +529,7 @@ class PlacarEPausaNaCarga(unittest.TestCase):
             self.assertEqual(sum(r1["recusas_por_regra"].values()), r1["recusadas"])
             banco_t = por_tabela_banco(controle.nome_ctl("pnl_par"), plano)
             self.assertEqual({t: (pl3.tabela(t)["gravadas"], pl3.tabela(t)["recusadas"]) for t in banco_t}, banco_t)
+            self.assertEqual(r3["descartadas_provadas"], descartadas_banco(controle.nome_ctl("pnl_par"), plano))
             # 2) reexecução (diferencial): as iguais são puladas pelo hash, nada regravado
             _, _, pl_re, _, _ = rodar("pnl_par", 2, 3)
             rr = resumo(pl_re)
