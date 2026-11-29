@@ -66,6 +66,19 @@ class Plano(unittest.TestCase):
         self.assertEqual(self.plano["TBAGEBAN"]["opcoes"]["agencia_bancaria"]["adotar"], ["banco_id", "codigo_agencia"])
         self.assertEqual(self.cols("TBAGEBAN")["cep"]["regra"], "inteiro_zeros_esquerda:8")
 
+    def test_agencia_migrada_sem_banco_identificado(self):
+        # recusas f3 (ensaio 1): banco ausente na origem ou sem código de compensação: a agência entra com banco nulo
+        # e pendência visível, só no registro migrado (migração 99zy; a agência nova continua exigindo o banco)
+        c = self.cols("TBAGEBAN")["banco_id"]
+        self.assertEqual(c["pendencia_se_nulo"], "agencia_sem_banco_identificado")
+        raiz = next((r for r in (Path(__file__).resolve().parents[2], Path("/app")) if (r / "db/migracoes").is_dir()), None)
+        if raiz is None:
+            self.skipTest("DDL fora do container de testes")
+        ddl = (raiz / "db/migracoes/14_FIN/99zy_agencia_bancaria_migrada_sem_banco_tabelas.sql").read_text(encoding="utf-8")
+        self.assertIn("MODIFY COLUMN banco_id BIGINT UNSIGNED NULL COMMENT", ddl)
+        self.assertIn("DROP CONSTRAINT IF EXISTS ck_agencia_bancaria_banco_migrado", ddl)
+        self.assertIn("CHECK (banco_id IS NOT NULL OR origem = 'migracao')", ddl)
+
     def test_conta(self):
         c = self.cols("TBCTABAN")
         self.assertEqual(c["agencia_bancaria_id"]["passos"][0]["arg"], ["EMPRESA", "BANCO", "AGENCIA"])
