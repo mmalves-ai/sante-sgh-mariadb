@@ -276,6 +276,8 @@ def marcar(cm, tabelas, onda=None, origem="carregada"):
                       " origem=VALUES(origem), alterado_em=%s, versao=versao+1" % (cm.ctl, AGORA, AGORA),
                       [(cm.eid, cm.img, t, onda, origem) for t in tabelas])
     cm._commit()
+    from . import pendencia_cadastro  # decisão 77: pendências de cadastro no banco do cliente, por tabela concluída
+    pendencia_cadastro.ao_fim_das_tabelas(cm, tabelas)
 
 
 

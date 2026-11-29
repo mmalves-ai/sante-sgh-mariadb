@@ -33,7 +33,7 @@ import pymysql
 
 from . import (banco, caminho, carga, carga_mapa, continuar, controle, disco, imagem, mapa, origem, plataforma,
                situacao_base,
-               preco_origem, publicar_modelos, registro_log, relatorio)
+               pendencia_cadastro, preco_origem, publicar_modelos, registro_log, relatorio)
 from .leitor import Leitor
 from .servico_abridor import abrir_remoto
 
@@ -76,6 +76,8 @@ def _relatorio(eid, usuario, rel, cont, mapa_exec, resolver_pendencias=True):
             carga_propria=[t for t in contagens if t in carga.MAPA], mapa_exec=mapa_exec,
             provas=rel.get("provas"), sem_mapa=cont.get("tabelas_sem_mapa"),
             resolver_pendencias=resolver_pendencias, cadeia=rel.get("cadeia"), pular=rel.get("pular"))
+        if rel.get("banco"):  # decisão 77: depois da resolução do controle, Importar e Sincronizar
+            cont["pendencias_cadastro"] = pendencia_cadastro.no_fim_da_execucao(cr, rel["banco"], rel["ctl"])
     finally:
         cr.close()
 
@@ -578,7 +580,7 @@ def executar(trab, eid):
         host = controle.host_do_motor(conn)
         usuario = "sscon_e%d_%s" % (eid, banco.ficha_plataforma())
         senha = controle.criar_usuario(conn, usuario, ex["banco_nome"], ctl, host)
-        rel.update(ctl=ctl, senha=senha)
+        rel.update(ctl=ctl, senha=senha, banco=ex["banco_nome"])
         if servidor:
             # UMA conexão e UMA transação SNAPSHOT READ: contagem, identidade e leitura na mesma fotografia
             with origem.abrir_leitor_servidor(org) as lt:
