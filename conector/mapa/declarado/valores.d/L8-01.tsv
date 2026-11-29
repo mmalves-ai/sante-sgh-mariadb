@@ -14,3 +14,4 @@ FCREFUND	COD_DESPESA_TISS	item_referencia_matmed.tipo_produto	3	material	recusas
 FCREFUND	COD_DESPESA_TISS	item_referencia_matmed.tipo_produto	5	outro	recusas fase 2 (P6): código de despesa TISS (terminologia pública da ANS) diárias
 FCREFUND	COD_DESPESA_TISS	item_referencia_matmed.tipo_produto	7	outro	recusas fase 2 (P6): código de despesa TISS (terminologia pública da ANS) taxas e aluguéis
 FCREFUND	COD_DESPESA_TISS	item_referencia_matmed.tipo_produto	8	opme	recusas fase 2 (P6): código de despesa TISS (terminologia pública da ANS) órteses, próteses e materiais especiais
+FCREFUND	COD_DESPESA_TISS	item_referencia_matmed.tipo_produto			W1 (recusas-e2, execução 35): código de despesa vazio (as 1.077.674 linhas da origem; 122.531 pendências valor_fora_do_dominio na execução 35) não é código: NULL, e a concorrente =~outro preenche com valor_presumido

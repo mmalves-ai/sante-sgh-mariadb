@@ -834,6 +834,54 @@ class _PendCol(tuple):
     gerou. Igual à tupla comum em todo o resto (comparação, `in`, desempacotar no _pendencia)."""
 
 
+def _classe_valor(v, dominio=False):
+    """W1 (diagnóstico): a classe do valor da origem para o detalhe da pendência, nunca o dado de pessoa: `vazio`,
+    `num(N)` (N dígitos), `txt(N)` (N caracteres), `data`, `bin(N)`; o próprio valor (`cod=X`) só em coluna de domínio
+    (com de-para) e código curto (até 3 caracteres alfanuméricos), que não identifica ninguém."""
+    if isinstance(v, (bytes, bytearray, memoryview)):
+        return "bin(%d)" % len(v)
+    if isinstance(v, (datetime.date, datetime.time)):
+        return "data"
+    s = "" if v is None else ("1" if v is True else "0" if v is False else str(v)).strip()
+    if not s:
+        return "vazio"
+    if dominio and len(s) <= 3 and s.isalnum():
+        return "cod=%s" % s
+    if isinstance(v, (int, float, decimal.Decimal)) or re.fullmatch(r"[+-]?\d+([.,]\d+)?", s):
+        return "num(%d)" % sum(ch.isdigit() for ch in s)
+    return "txt(%d)" % len(s)
+
+
+def _detalhe_coluna(nome, dt, dc, cls):
+    """W1: `<coluna da origem>><destino>.<coluna>:<classe>` no limite do `detalhe` (VARCHAR(80)); corta a origem."""
+    cauda = ">%s.%s:%s" % (dt, dc, cls)
+    return (str(nome)[:max(8, 80 - len(cauda))] + cauda)[:80]
+
+
+def _detalhar(pend, n0, col):
+    """W1: as pendências acrescentadas a `pend` a partir de `n0` pela declaração `col` = (destino, coluna, nome da
+    origem, valor cru, de domínio) ganham o detalhe (`det`); a classe vem do valor que a regra testou (`val`, posto
+    no ponto da pendência) ou do valor cru da coluna."""
+    if col is None:
+        return
+    dt, dc, nome, raw, dom = col
+    for i in range(n0, len(pend)):
+        x = pend[i]
+        if len(x) != 2 or getattr(x, "det", None) is not None:
+            continue
+        if not isinstance(x, _PendCol):
+            x = _PendCol(x)
+            pend[i] = x
+        v = getattr(x, "val", None)
+        x.det = _detalhe_coluna(nome, dt, dc, v if v is not None else _classe_valor(raw, dom))
+
+
+def _pa(x):
+    """W1: os argumentos do `_pendencia` de uma pendência (regra, gravidade[, detalhe])."""
+    d = getattr(x, "det", None)
+    return (x[0], x[1], d) if d is not None and len(x) == 2 else x
+
+
 def _marcar_coluna(pend, n0, dt, dc):
     """recusas-fase3 (R3a, correção): as `pai_inexistente` acrescentadas a `pend` a partir de `n0` pela declaração da
     coluna `dc` de `dt` ganham a identidade da coluna (o `senao_destino` olha só as da coluna declarada)."""
@@ -842,6 +890,7 @@ def _marcar_coluna(pend, n0, dt, dc):
             x = _PendCol(pend[i])
             x.col = (dt, dc)
             x.dest = getattr(pend[i], "dest", None)
+            x.det, x.val = getattr(pend[i], "det", None), getattr(pend[i], "val", None)
             pend[i] = x
 
 
@@ -853,6 +902,7 @@ def _marcar_destino(pend, n0, dt):
             x = _PendCol(pend[i])
             x.col = getattr(pend[i], "col", None)
             x.dest = dt
+            x.det, x.val = getattr(pend[i], "det", None), getattr(pend[i], "val", None)
             pend[i] = x
 
 
@@ -1659,10 +1709,12 @@ class CargaMapa(carga.Carga):
             if k in c["valores"]:
                 x = c["valores"][k] or None
             elif x is not None:
+                fd = _PendCol(("valor_fora_do_dominio", "media"))
+                fd.val = _classe_valor(k, True)  # W1: o código sem par (curto) ou a classe dele
                 if c.get("exige_dominio"):  # o código tem sentido de estado: sem par, a linha é recusada
-                    return None, ("valor_fora_do_dominio", "media"), None
+                    return None, fd, None
                 x = None
-                pend.append(("valor_fora_do_dominio", "media"))
+                pend.append(fd)
         return x, None, None
 
     def _chave_normalizada(self, ref, raw):
@@ -2265,8 +2317,12 @@ class CargaMapa(carga.Carga):
             pos = {}                           # coluna destino -> posição no modelo (colunas concorrentes)
             marcas = {}                        # marca de item -> declaração (`cod:` no #item/#rotulo)
             tipos = self._plano_colunas(p, dt, op)["tipos"]  # V1-b
+            n_col, self._col_atual = len(pend), None  # W1: a declaração em avaliação (detalhe das pendências)
             for ic_, c in enumerate(p["colunas"][dt]):
+                _detalhar(pend, n_col, self._col_atual)
                 nome, dc = c["coluna"], c["destino"]
+                n_col, self._col_atual = len(pend), (dt, dc, nome, linha.get(nome), bool(c.get("depara")) or
+                                                     c.get("valores") is not None)
                 k, efeito, igual = tipos[ic_]
                 if k == _K_PULA:
                     continue  # preenchido na gravação (id do principal ou do secundário `antes`); fora do resumo
@@ -2483,6 +2539,8 @@ class CargaMapa(carga.Carga):
                     self._fixas.add((dt, dc))
                 pos[dc] = len(modelo)
                 modelo.append((dc, x))
+            _detalhar(pend, n_col, self._col_atual)
+            self._col_atual = None
             sem_pai = cria = False             # recusas-fase3 (R2a): complemento cujo `id` nenhuma declaração achou
             if op.get("complementa") and "id" in pos:
                 if modelo[pos["id"]][1] is None:
@@ -3881,7 +3939,7 @@ class CargaMapa(carga.Carga):
                         self._registrar(t, chave, ents[0], ligado, h, hd)
                         if len(dts) > 1:  # conta-itens-3: os secundários são do cliente (item faturável do item)
                             for x in pl:
-                                self._pendencia(t, chave, *x)
+                                self._pendencia(t, chave, *_pa(x))
                             self._secundarias_ligado(t, chave, h, p, dts, ents, ligado, vs, cl)
                     self.cont["ligadas_espelho"] = self.cont.get("ligadas_espelho", 0) + 1
                     if os.environ.get("CONECTOR_SEM_LOTE") == "1" or len(dts) > 1:
@@ -3902,7 +3960,12 @@ class CargaMapa(carga.Carga):
                         recusa = self._licenca_espelho(t, chave, recusa)
                     vals, campos, pend, adiadas = None, None, [], []
                 else:
+                    self._col_atual = None
                     vals, campos, pend, recusa, adiadas = self._valores(p, linha, chave)
+                    if recusa is not None and self.__dict__.get("_col_atual") is not None:
+                        rc = [recusa]  # W1: recusa de coluna (ex.: `exige_dominio`) com o detalhe da coluna
+                        _detalhar(rc, 0, self._col_atual)
+                        recusa, self._col_atual = rc[0], None
                     pend = list(pend) + pl  # licenciado sem item no espelho: entra como próprio, com a pendência
                     pend += [x for x in dict.fromkeys(pf) if x not in pend]  # recusas-fase3: `?pai_ausente=dentro`
                     if not recusa:
@@ -3919,28 +3982,28 @@ class CargaMapa(carga.Carga):
                 if sd is not None:
                     recusa, aplicar = None, []
             if recusa and self._atualizar is not None:  # a linha antiga fica como estava, à espera da correção
-                self._pendencia(t, chave, *recusa, recusa=True)
+                self._pendencia(t, chave, *_pa(recusa), recusa=True)
                 self._pendencia(t, chave, "alteracao_recusada_aguarda_correcao", "media")
                 self._secundarias_ja_carregadas(p, ents, chave, "alterada", self._atualizar)
                 continue
             if recusa:
                 if completar is not None:  # o provisório fica como estava, com a regra da linha real
                     self.existente[t][chave] = prov
-                    self._pendencia(t, chave, *recusa, recusa=True)
+                    self._pendencia(t, chave, *_pa(recusa), recusa=True)
                     self.cont["provisorios_nao_completados"] = self.cont.get("provisorios_nao_completados", 0) + 1
                     tabela(self.origem, ents[0], ResumoOrigem)[chave] = (prov[2].hex() if prov[2]
                                                                          else "sem_resumo_gravado")
                     continue
                 if os.environ.get("CONECTOR_SEM_LOTE") == "1":
-                    self._recusar(t, chave, ents[0], h, *recusa)
+                    self._recusar(t, chave, ents[0], h, *_pa(recusa))
                 else:  # o registro da recusa vai no lote do bloco (nenhuma inserção no destino)
-                    self._linha_adiada(t, chave, ents[0], h, lambda: self._recusar(t, chave, ents[0], h, *recusa))
+                    self._linha_adiada(t, chave, ents[0], h, lambda: self._recusar(t, chave, ents[0], h, *_pa(recusa)))
                 self.prop.registrar(t, chave, *recusa)
                 continue
             dif = [x for x in pend if getattr(x, "adia", False)]  # recusas fase 3: `pendencia_se_nulo` adiada
             for x in pend:
                 if not getattr(x, "adia", False):
-                    self._pendencia(t, chave, *x)
+                    self._pendencia(t, chave, *_pa(x))
             hds, cabs, desf = [], [], self._desfeito
 
             def gravar(aplicar=aplicar, sd=sd, fixas=frozenset(getattr(self, "_fixas", ())), dif=tuple(dif)):
@@ -3949,7 +4012,7 @@ class CargaMapa(carga.Carga):
                 for x in dif:  # destino da coluna sem linha a gravar: a coluna fica nula (pendência como antes)
                     if not vals.get(x.col[0]):
                         dif_feitas.add(id(x))
-                        self._pendencia(t, chave, *x)
+                        self._pendencia(t, chave, *_pa(x))
                 ids_rot = {}        # R4: (destino desdobrado, rótulo) -> id do item gravado ou adotado
 
                 def id_de(ref, suf):
@@ -4046,7 +4109,7 @@ class CargaMapa(carga.Carga):
                         for x in dif:  # recusas fase 3: a coluna ficou nula mesmo com o `@id:` (senao): a pendência
                             if x.col[0] == dt and v.get(x.col[1]) is None and id(x) not in dif_feitas:
                                 dif_feitas.add(id(x))
-                                self._pendencia(t, chave, *x)
+                                self._pendencia(t, chave, *_pa(x))
                         if "id" in nomes and cs[nomes.index("id")] is _ID_CRIADO:
                             cs[nomes.index("id")] = rid  # recusas fase 3: a linha criada, com o id gravado
                         adot[dt] = adot.get(dt) or adotado
@@ -4110,7 +4173,7 @@ class CargaMapa(carga.Carga):
                 ids = self._linha_nova(t, chave, ents[0], h, gravar)
                 if not ids:  # recusas fase 3: linha recusada (restrição): a `pendencia_se_nulo` adiada fica, como antes
                     for x in dif:
-                        self._pendencia(t, chave, *x)
+                        self._pendencia(t, chave, *_pa(x))
             finally:
                 self._adiar_linha = False
             if ids:

@@ -214,3 +214,68 @@ class DependenciaNaoCarregada(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DetalheDaPendenciaDeColuna(PresumidaESeNulo):
+    """W1: toda pendência que nasce de coluna leva no detalhe a coluna da origem, a do destino e a classe do valor;
+    o próprio valor só como código curto de domínio (de-para), nunca o dado de pessoa."""
+
+    def test_classe_do_valor(self):
+        cv = carga_mapa._classe_valor
+        self.assertEqual([cv(None), cv("  "), cv(12345), cv("00123"), cv("Maria da Silva"), cv(b"\x00\x01"),
+                          cv(D("1.50")), cv("UN", True), cv("UNIDADE", True), cv("Ana")],
+                         ["vazio", "vazio", "num(5)", "num(5)", "txt(14)", "bin(2)", "num(3)", "cod=UN", "txt(7)",
+                          "txt(3)"])
+
+    def test_fora_do_dominio_com_coluna_e_codigo(self):
+        v, pend, recusa, _ = self._valores([_col("UNID", "a", valores={"CX": "caixa"})], {"UNID": "XY"})
+        self.assertEqual((v["a"], recusa, pend), (None, None, [("valor_fora_do_dominio", "media")]))
+        self.assertEqual(carga_mapa._pa(pend[0]), ("valor_fora_do_dominio", "media", "UNID>d.a:cod=XY"))
+
+    def test_texto_de_pessoa_nunca_sai(self):
+        v, pend, _, _ = self._valores([_col("NOME", "a", valores={"CX": "caixa"})], {"NOME": "Maria Souza"})
+        self.assertEqual(carga_mapa._pa(pend[0])[2], "NOME>d.a:txt(11)")
+        self.assertNotIn("Maria", carga_mapa._pa(pend[0])[2])
+
+    def test_outra_pendencia_de_coluna_pelo_valor_cru(self):
+        v, pend, _, _ = self._valores([_col("A", "a", presumida=True)], {"A": "x"})
+        self.assertEqual(carga_mapa._pa(pend[0]), ("valor_presumido", "baixa", "A>d.a:txt(1)"))
+        self.assertEqual(pend, [("valor_presumido", "baixa")])  # a comparação com a tupla comum não muda
+
+    def test_recusa_exige_dominio_com_detalhe_e_limite(self):
+        cm = motor()
+        cm.info = {"d": {"a": (True, "varchar", None, False, None)}}
+        nome = "COLUNA_DE_NOME_MUITO_COMPRIDO_" * 4
+        cols = [_col(nome, "a", valores={"1": "x"}, exige_dominio=True)]
+        p = {"tabela": "T", "destinos": ["d"], "opcoes": {"d": {}}, "colunas": {"d": cols}, "duas_fases": {"T"}}
+        _, _, _, recusa, _ = cm._valores(p, {nome: 1234}, "1")
+        rc = [recusa]
+        carga_mapa._detalhar(rc, 0, cm._col_atual)
+        d = carga_mapa._pa(rc[0])
+        self.assertEqual(d[:2], ("valor_fora_do_dominio", "media"))
+        self.assertTrue(d[2].endswith(">d.a:num(4)") and len(d[2]) <= 80)
+
+
+class DominiosW1NoMapa(unittest.TestCase):
+    """W1 (execução 35): código de despesa vazio (FCREFUND) e T da consolidação (GECADTRA) no de-para; zero de PIS e
+    CNS do profissional (TBPROFIS) é "sem valor" (`se:COL>0`): NULL sem pendência."""
+
+    def test_pares_e_condicoes(self):
+        raiz = mapa.DIR_PACOTE
+        v = {(r["tabela"], r["coluna"], r["valor_origem"]): r["valor_destino"] for r in mapa.ler_valores(raiz)}
+        self.assertEqual(v[("FCREFUND", "COD_DESPESA_TISS", "")], "")
+        self.assertEqual(v[("GECADTRA", "CONSOL", "T")], "concluido")
+        vias = {(c["tabela"], c["coluna"]): c.get("via") or "" for c in mapa.ler_colunas_declaradas(raiz)
+                if c["tabela"] == "TBPROFIS"}
+        self.assertIn("se:NUM_PIS>0", vias[("TBPROFIS", "NUM_PIS")])
+        self.assertIn("se:CNS>0", vias[("TBPROFIS", "CNS")])
+
+    def test_zero_fora_pela_condicao(self):
+        cm = motor()
+        cond = mapa.condicao("CNS>0")
+        self.assertEqual([cm._cond({"CNS": x}, cond) for x in (0, None, 898001160660003)], [False, False, True])
+
+    def test_vazio_no_de_para_vira_nulo_sem_pendencia(self):
+        v, pend, recusa, _ = PresumidaESeNulo._valores(
+            self, [_col("COD", "a", regra="inteiro_zero_nulo", valores={"": "", "2": "medicamento"})], {"COD": ""})
+        self.assertEqual((v["a"], pend, recusa), (None, [], None))

@@ -39,7 +39,7 @@ TBPROFIS	ID_TBCOOPER	profissional.cooperativa_medica_id	chave_origem			cooperati
 TBPROFIS	@id	profissional_dado_fiscal.profissional_id			opcional	dado fiscal do profissional (destino opcional: sem nenhum dado fiscal na origem, não grava)
 TBPROFIS	=1	profissional_dado_fiscal.sequencia				a origem tem um único dado fiscal por profissional
 TBPROFIS	=@data_carga	profissional_dado_fiscal.vigencia_inicio				a origem não versiona o dado fiscal: vigente desde a carga (data da carga sem pendência, para não marcar profissional sem dado fiscal)
-TBPROFIS	NUM_PIS	profissional_dado_fiscal.pis_pasep	inteiro_zeros_esquerda:11			PIS/PASEP com 11 dígitos; mais dígitos ou zero: NULL com valor_fora_do_dominio
+TBPROFIS	NUM_PIS	profissional_dado_fiscal.pis_pasep	inteiro_zeros_esquerda:11		se:NUM_PIS>0	PIS/PASEP com 11 dígitos; mais dígitos ou zero: NULL com valor_fora_do_dominio; W1 (recusas-e2, execução 35): zero é a marca de "sem PIS" da coluna inteira da origem (858 de 870 preenchidos são 0; nenhum PIS válido é 0): `se:NUM_PIS>0` deixa NULL sem pendência (mesmo resultado)
 TBPROFIS	INSS	profissional_dado_fiscal.inscricao_inss	texto			inscrição no INSS do autônomo
 TBPROFIS	ISS	profissional_dado_fiscal.inscricao_municipal	texto			inscrição municipal (ISS)
 TBPROFIS	ALIQ_ISS	profissional_dado_fiscal.aliquota_iss	faixa:0,100			alíquota de ISS em %; fora de 0..100: NULL com pendência (a regra do modelo recusaria o profissional)
@@ -161,7 +161,7 @@ TBPROFIS	NASC	pessoa_fisica.data_nascimento	data		pessoa_fisica	r3 (revisão): n
 TBPROFIS	SEXO	pessoa_fisica.sexo_id	codigo_char		pessoa_fisica;cod:sexo.sigla	r3 (revisão): sexo pela sigla do cadastro de sexo do produto (M 362, F 504, vazio 5 na imagem de referência); sigla sem par: NULL com codigo_inexistente_destino
 TBPROFIS	NOME_MAE	pessoa_fisica.nome_mae	texto_nome		pessoa_fisica	r3 (revisão): nome da mãe (525 na imagem de referência)
 TBPROFIS	NOME_PAI	pessoa_fisica.nome_pai	texto_nome		pessoa_fisica	r3 (revisão): nome do pai
-TBPROFIS	CNS	pessoa_fisica.cns	inteiro_zeros_esquerda:15		pessoa_fisica	r3 (revisão): Cartão Nacional de Saúde do profissional (BPA e APAC); mais de 15 dígitos ou zero: NULL com valor_fora_do_dominio (nenhum preenchido na imagem de referência)
+TBPROFIS	CNS	pessoa_fisica.cns	inteiro_zeros_esquerda:15		pessoa_fisica;se:CNS>0	r3 (revisão): Cartão Nacional de Saúde do profissional (BPA e APAC); mais de 15 dígitos ou zero: NULL com valor_fora_do_dominio (nenhum preenchido na imagem de referência); W1 (recusas-e2, execução 35): zero é a marca de "sem CNS" da coluna inteira da origem (871 de 871 são 0): `se:CNS>0` deixa NULL sem pendência (mesmo resultado)
 TBPROFIS	ID_TBUSERS	usuario_profissional.usuario_id			usuario_profissional;opcional;adotar:usuario_id;ref:TBUSERS	r3 (revisão): conta de acesso que assina como o profissional (456 na imagem de referência), pelo login (chave de TBUSERS); sem login ou login nunca visto: não grava (opcional, pai_inexistente); conta já ligada a outro profissional (6 logins repetidos): ADOTA o vínculo vigente (adotado_existente), nunca recusa o profissional
 TBPROFIS	@id	usuario_profissional.profissional_id			usuario_profissional	r3 (revisão): o próprio profissional
 TBPROFIS	=@data_carga	usuario_profissional.vigencia_inicio			usuario_profissional	r3 (revisão): a origem não data o vínculo: vigente desde a carga

@@ -10,6 +10,7 @@ GEESTINI	CONS	inventario_estoque.situacao		aberto	L7-05: sem marca de consolida�
 GECADTRA	CONSOL	documento_estoque.situacao	S	concluido	L7-05: documento lançado no saldo
 GECADTRA	CONSOL	documento_estoque.situacao	N	aberto	L7-05: não consolidado: fica aberto e visível
 GECADTRA	CONSOL	documento_estoque.situacao		aberto	L7-05: sem marca de consolidação
+GECADTRA	CONSOL	documento_estoque.situacao	T	concluido	W1 (recusas-e2, execução 35): a origem marca a consolidação com T (26.767 de 26.767 linhas; nenhuma S ou N), o mesmo T que a declaração booleano_sn de documento_estoque.consolidado já lê como lançado no saldo; 26.767 pendências valor_fora_do_dominio na execução 35
 GELANESI	CONS	inventario_estoque_item.situacao	S	ok	L7-05: item consolidado
 GELANESI	CONS	inventario_estoque_item.situacao	N	pendente	L7-05: não consolidado
 GELANESI	CONS	inventario_estoque_item.situacao		pendente	L7-05: sem marca de consolidação
