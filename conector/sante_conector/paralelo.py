@@ -97,6 +97,8 @@ from multiprocessing.connection import Connection, Pipe, wait
 
 import pymysql
 
+from . import memoria
+
 PADRAO = 6
 LOTE_LINHAS = 1000
 FAIXA_MIN = 500000
@@ -158,7 +160,8 @@ def medir(cm):
     except (OSError, ValueError):
         rss = None
     return {"rss_mb": rss, "existente_tabelas": len(ext), "existente_linhas": soma(ext),
-            "vistas_linhas": soma(vistas), "origem_linhas": soma(origem), "pendencias": len(getattr(cm, "pend", ()))
+            "vistas_linhas": soma(vistas), "origem_linhas": soma(origem), "pendencias_lista": len(getattr(cm, "pend", ())),
+            "pendencias": len(getattr(cm, "pend", ()))
             + sum((cm.__dict__.get("pend_dobradas") or {}).values()),
             "compactado_mb": round(comp / 2 ** 20, 1)}
 
@@ -201,6 +204,7 @@ def _fim_onda(cm, k, onda, uso, log=True, livre=None):
             d = getattr(cm, nome, None)
             for kk in [x for x in (d or {}) if isinstance(x, tuple) and x and x[0] in livres]:
                 del d[kk]
+        memoria.liberar()  # M1: o de-para grande solto volta ao sistema (senão o RSS só cresce)
     m = medir(cm)
     mem = cm.__dict__.setdefault("memoria", {})
     mem["ondas"] = mem.get("ondas", 0) + 1
@@ -1268,6 +1272,8 @@ def _gravador(cm, con):
     try:
         _ATIVO[0] = True
         nomes_coord = _receber_estado(cm, con)  # estado do coordenador (MATRIZ no docstring do módulo)
+        if memoria._DETALHE:
+            memoria.marco("gravador nasce")
         from . import carga as _carga
         _carga.EM_GRAVADOR[0] = True  # o gravador dobra só a cauda dele (acima do tamanho herdado)
         _carga.GRAVADOR_BASE_PEND[0] = len(cm.pend)
@@ -1599,8 +1605,11 @@ def carregar(cm, contagens):
                 if pl.pausa_pedida:  # fim da tabela, commitada e marcada: ponto seguro
                     _parar_na_pausa(cm, i, ())
         return
-    # MATRIZ: antes de qualquer de-para grande da carga paralela; os gravadores nascem dela, não deste processo
+    # MATRIZ: antes de qualquer de-para grande da carga paralela; os gravadores nascem dela, não deste processo. M1
+    # (carga-unica): antes do fork, o que o preparo soltou volta ao sistema (a matriz e os gravadores herdam o RSS)
     t0 = time.monotonic()
+    memoria.liberar()
+    memoria.marco("fila comeca (coordenador, antes da matriz)")
     mz = _Matriz(cm)
     try:
         t1 = time.monotonic()

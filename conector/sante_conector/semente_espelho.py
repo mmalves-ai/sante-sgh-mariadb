@@ -605,8 +605,16 @@ def semear_no_cliente(lt, banco_cliente, usuario=None, senha=None, ressemear=())
     """M13 (ADR 0011): o passo da execução que semeia o espelho do cliente pela origem, ANTES do L8-03 (TBMATMED,
     `ligar_espelho:`) e do L8-05 (`espelho:`). Conexão própria com várias instruções por chamada."""
     from . import banco
+    from . import memoria
+    memoria.marco("semente inicio")
     cx = banco.conectar(banco.nome_seguro(banco_cliente), usuario=usuario, senha=senha, autocommit=False, multi=True)
     try:
-        return semear(lt, cx, ressemear=ressemear, chaves=True)
+        res = [semear(lt, cx, ressemear=ressemear, chaves=True)]
     finally:
         cx.close()
+    # M1 (carga-unica): as chaves devolvidas são as cadeias da leitura das fontes e prendiam todas as arenas dela
+    # (~5 GB no ensaio 4, herdados pela matriz e pelos gravadores): refeitas em objetos novos, com a leitura solta
+    memoria.marco("semente fim (antes de soltar)")
+    res = memoria.recompactar(res)
+    memoria.marco("semente fim (solta)")
+    return res
