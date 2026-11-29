@@ -398,7 +398,9 @@ def semear(lt, conexao, decl=None, lic=None, ressemear=(), chaves=False):
     `chaves` (só a carga, em memória; nunca no resumo): `_cobertos` {tabela: [chave da origem]} das linhas cujo código
     está na edição gravada e conferida, e `_recusas_linhas` {tabela: {chave: regra}} das que ficaram fora (linha
     inválida, ou edição não gravada pela semente: `semente_<situação>`; edição já semeada com o preço da linha diferente
-    do gravado: `semente_preco_divergente_do_espelho`)."""
+    do gravado: `semente_preco_divergente_do_espelho`). K3: a linha gravada com valor presumido (G3: descrição presumida
+    ou sem preço informado) está no espelho: entra em `_cobertos` e também em `_presumidos` {tabela: [chave]}, para a
+    carga fechá-la como coberta com a pendência de aviso `semente_valor_presumido` (nunca recusa)."""
     lic = lic or licenciados()
     decl = decl if decl is not None else ler_declaracao()
     erros = erros_declaracao(decl, lic)
@@ -406,7 +408,7 @@ def semear(lt, conexao, decl=None, lic=None, ressemear=(), chaves=False):
         raise RuntimeError("; ".join(erros))
     ress = _ressemear(ressemear)
     res = {}
-    cobertos, fora = {}, {}
+    cobertos, fora, presumidos = {}, {}, {}
     with conexao.cursor() as cur:
         modo = _modo(cur)
         presentes = set(lt.tabelas())
@@ -533,9 +535,9 @@ def semear(lt, conexao, decl=None, lic=None, ressemear=(), chaves=False):
                         for tb, ko in ls:
                             if (tb, ko) in diverge:
                                 fora.setdefault(tb, {})[ko] = "semente_" + DIVERGENTE_DO_ESPELHO
-                            elif gravada and ch in pres_chave:  # G3: gravada com valor presumido: visível
-                                fora.setdefault(tb, {})[ko] = "semente_" + PRESUMIDO
-                            elif gravada:
+                            elif gravada:  # K3: a presumida (G3) também está no espelho: coberta, com o aviso
+                                if ch in pres_chave:
+                                    presumidos.setdefault(tb, []).append(ko)
                                 cobertos.setdefault(tb, []).append(ko)
                             else:
                                 fora.setdefault(tb, {})[ko] = "semente_" + r["situacao"]
@@ -547,7 +549,7 @@ def semear(lt, conexao, decl=None, lic=None, ressemear=(), chaves=False):
                 res.setdefault("_itens_sem_preco", {})[cat] = int(cur.fetchone()[0])
             conexao.commit()
     if chaves:
-        res["_cobertos"], res["_recusas_linhas"] = cobertos, fora
+        res["_cobertos"], res["_recusas_linhas"], res["_presumidos"] = cobertos, fora, presumidos
     return res
 
 

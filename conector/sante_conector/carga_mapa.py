@@ -985,6 +985,7 @@ class CargaMapa(carga.Carga):
         self._assin = {}                    # recusas-fase3 (R2c): tabela -> assinatura do mapa a guardar no fim
         self._cobertos_espelho = {}         # recusas-fase3 (R2c): tabela -> chaves cujo preço a semente gravou
         self._recusas_semente = {}          # recusas-fase3 (R2c): tabela -> {chave: regra da semente}
+        self._presumidos_espelho = {}       # K3: tabela -> chaves cobertas gravadas pela semente com valor presumido
         self._fila = []                     # linhas novas com a gravação adiada (bloco), na ordem
         self._adiando = self._esvaziando = False
         self._adiar_linha = False           # a linha atual pode ser adiada (decidido em _tabela)
@@ -4299,8 +4300,12 @@ class CargaMapa(carga.Carga):
     def _licenca_espelho(self, t, chave, recusa):
         """recusas-fase3 (R2c): linha pulada por `!licenca_nao_comprovada`: o preço dela gravado pela semente do espelho
         do cliente fecha como coberto_pelo_espelho (baixa, agregada, descarte provado); a que a semente recusou fica
-        aberta com a regra da semente (média); fora da semente, a regra do filtro."""
+        aberta com a regra da semente (média); fora da semente, a regra do filtro. K3: a coberta que a semente gravou com
+        valor presumido (G3: descrição presumida ou sem preço informado) fecha como coberta e deixa a pendência de aviso
+        `semente_valor_presumido` (baixa), nunca recusa."""
         if chave in self.__dict__.get("_cobertos_espelho", {}).get(t, ()):
+            if chave in self.__dict__.get("_presumidos_espelho", {}).get(t, ()):  # K3: coberta, com o aviso (G3)
+                self._pendencia(t, chave, "semente_valor_presumido", "baixa")
             return (carga.COBERTO_PELO_ESPELHO, "baixa")
         r = self.__dict__.get("_recusas_semente", {}).get(t, {}).get(chave)
         return (r, "media") if r else recusa
@@ -4368,6 +4373,7 @@ class CargaMapa(carga.Carga):
         # por linha (a que ela não gravou fica aberta com essa regra); só em memória, nunca no resumo
         self._cobertos_espelho = {tb: set(ks) for tb, ks in (res.pop("_cobertos", None) or {}).items()}
         self._recusas_semente = res.pop("_recusas_linhas", None) or {}
+        self._presumidos_espelho = {tb: set(ks) for tb, ks in (res.pop("_presumidos", None) or {}).items()}
         self._semente_rodou = True  # corretor do R2c: a cobertura vale só como a semente desta execução a calculou
         for cat, x in sorted((res or {}).items()):  # corretor do R2c: a vigência presumida fica visível (baixa)
             for ed, e in sorted(x.items()) if isinstance(x, dict) and "situacao" not in x else ():
@@ -4384,11 +4390,27 @@ class CargaMapa(carga.Carga):
                     self.cont[k] = self.cont.get(k, 0) + 1
         self.__dict__.pop("_esp_carregado", None)
 
+    def _tempo_preparo(self, etapa, t0):
+        """K3: linha de tempo do preparo antes da fila, no log da execução (o mesmo de "tabela inicio"): uma linha por
+        etapa com a duração (`t0` None: só o marco, sem duração). O log é o do painel do motor (Placar.ao_evento -> Painel.log); sem painel, nada. Devolve o
+        relógio para a próxima etapa. Só nomes de etapa e segundos."""
+        agora = time.monotonic()
+        lg = getattr(getattr(getattr(self, "placar", None), "ao_evento", None), "__self__", None)
+        lg = getattr(lg, "log", None)
+        if lg is not None and hasattr(lg, "linha"):
+            try:
+                lg.linha("preparo do mapa: %s%s" % (etapa, "" if t0 is None else " %.1f s" % (agora - t0)))
+            except Exception:  # noqa: BLE001 - o log nunca derruba a carga
+                pass
+        return agora
+
     # ----- execução -----
     def executar(self, presentes, contagens):
+        t0 = time.monotonic()
         self.plano = planejar(self.mapa_exec, presentes)
         self.tabelas = [p["tabela"] for p in self.plano]
         self._adiar_dependentes(presentes, contagens)
+        t0 = self._tempo_preparo("plano (planejar e adiar dependentes)", t0)
         if not self.plano:  # tudo adiado (M1) ou nada a carregar: as pendências gravadas e o resumo completo
             self._commit()
             return {"versao_mapa": VERSAO, "entidades": {},
@@ -4407,8 +4429,10 @@ class CargaMapa(carga.Carga):
         # uma linha, apagaria o SAVEPOINT dela (rodada 6: recusa de restrição virava "SAVEPOINT does not exist")
         self._garantir("historico_mescla_migracao", continuidade.DDL_MESCLA)
         self._garantir("segredo_cofre", continuidade.DDL_COFRE)
+        t0 = self._tempo_preparo("nomes, de-para das excluídas e tabelas de continuidade", t0)
         self._regravar, self._assin = self._tabelas_a_regravar()
         self.cr.commit()
+        t0 = self._tempo_preparo("regravar (assinaturas do mapa)", t0)
         self._herdadas = None
         if self.pular:  # continuação: as concluídas pela interrompida ficam marcadas também nesta
             pul = [t for t in self.tabelas if t in self.pular]
@@ -4426,8 +4450,11 @@ class CargaMapa(carga.Carga):
                         for c in cs:
                             if c.get("depara") and depara.conhecido(c["depara"]):
                                 self._depara(c["depara"])
+        t0 = self._tempo_preparo("continuação (herdadas e de-para das puladas)", t0)
         self._semear_espelho_cliente()
+        t0 = self._tempo_preparo("semente do espelho", t0)
         try:
+            self._tempo_preparo("fila começa (matriz, fks_banco e ondas: até a primeira tabela inicio)", None)
             paralelo.carregar(self, contagens)  # um leitor e N gravadores (CONECTOR_GRAVADORES; 1 = ordem do plano)
             self._fase2()
             self._commit()

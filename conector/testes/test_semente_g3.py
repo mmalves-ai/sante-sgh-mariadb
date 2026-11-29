@@ -132,10 +132,68 @@ class SementeG3(unittest.TestCase):
         ed = res["simpro"]["2025-05-01"]
         self.assertEqual((ed["validas"], ed["espelho"], ed["conferido"], ed["situacao"]), (4, 3, True, "semeada"))
         self.assertEqual((ed["presumidas"], ed["sem_preco_informado"]), (2, 1))
-        self.assertEqual(sorted(res["_cobertos"]["LR"]), ["1", "4"])
-        self.assertEqual(res["_recusas_linhas"], {"LR": {"2": "semente_valor_presumido", "3": "semente_valor_presumido"}})
+        # K3: a presumida está no espelho: coberta (descarte provado) e marcada para o aviso, nunca recusa
+        self.assertEqual(sorted(res["_cobertos"]["LR"]), ["1", "2", "3", "4"])
+        self.assertEqual(sorted(res["_presumidos"]["LR"]), ["2", "3"])
+        self.assertEqual(res["_recusas_linhas"], {})
         self.assertEqual({v["codigo"]: v["descricao"] for v in gravadas[("simpro", "2025-05-01")]}["100"],
                          "Descrição do espelho")
+
+
+
+class _Log:
+    def __init__(self):
+        self.linhas = []
+
+    def linha(self, texto):
+        self.linhas.append(texto)
+
+
+class _Painel:  # o motor: Placar(ao_evento=Painel._evento) e Painel.log
+    def __init__(self):
+        self.log = _Log()
+
+    def _evento(self, tipo, t):
+        pass
+
+
+class CargaK3(unittest.TestCase):
+    """K3: a linha da origem coberta pela semente com valor presumido fecha como coberto_pelo_espelho com o aviso
+    semente_valor_presumido; e a linha de tempo do preparo vai ao log da execução."""
+
+    def _cm(self):
+        from sante_conector import carga_mapa
+        cm = object.__new__(carga_mapa.CargaMapa)
+        cm.pend = []
+        cm._pendencia = lambda t, ch, regra, grav, *a, **k: cm.pend.append((t, ch, regra, grav, k.get("recusa", False)))
+        cm._cobertos_espelho = {"LR": {"1", "2"}}
+        cm._presumidos_espelho = {"LR": {"2"}}
+        cm._recusas_semente = {"LR": {"9": "semente_codigo_repetido"}}
+        return cm
+
+    def test_presumida_coberta_com_aviso_nunca_recusa(self):
+        from sante_conector import carga
+        cm, filtro = self._cm(), ("licenca_nao_comprovada", "baixa")
+        self.assertEqual(cm._licenca_espelho("LR", "2", filtro), (carga.COBERTO_PELO_ESPELHO, "baixa"))
+        self.assertIn(carga.COBERTO_PELO_ESPELHO, carga.FECHADAS)
+        self.assertEqual(cm.pend, [("LR", "2", "semente_valor_presumido", "baixa", False)])
+        cm.pend.clear()
+        self.assertEqual(cm._licenca_espelho("LR", "1", filtro), (carga.COBERTO_PELO_ESPELHO, "baixa"))
+        self.assertEqual(cm._licenca_espelho("LR", "9", filtro), ("semente_codigo_repetido", "media"))
+        self.assertEqual(cm._licenca_espelho("LR", "7", filtro), filtro)
+        self.assertEqual(cm.pend, [])
+
+    def test_linha_de_tempo_do_preparo_no_log(self):
+        from sante_conector import carga
+        cm, painel = self._cm(), _Painel()
+        cm.placar = carga.Placar(ao_evento=painel._evento)
+        t = cm._tempo_preparo("semente do espelho", 0.0)
+        self.assertGreater(t, 0)
+        cm._tempo_preparo("fila começa", None)
+        self.assertRegex(painel.log.linhas[0], r"^preparo do mapa: semente do espelho \d+\.\d s$")
+        self.assertEqual(painel.log.linhas[1], "preparo do mapa: fila começa")
+        cm.placar = None  # sem painel: nada, sem erro
+        cm._tempo_preparo("x", 0.0)
 
 
 if __name__ == "__main__":
