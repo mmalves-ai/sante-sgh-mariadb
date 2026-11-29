@@ -108,14 +108,29 @@ def tabelas_com_linhas(banco: str) -> list[str]:
     return [t for t, tem in consulta(banco, uniao) if tem == "1"]
 
 
+def tabelas_semeadas_por_migracao() -> set[str]:
+    """Tabelas que as próprias migrações semeiam (alvo de INSERT em db/migracoes)."""
+    out = set()
+    for arq in (RAIZ / "db/migracoes").glob("*/*.sql"):
+        out |= {m.group(1) for m in re.finditer(r"INSERT\s+(?:IGNORE\s+)?INTO\s+`?(\w+)`?",
+                                                 arq.read_text(encoding="utf-8"), re.I)}
+    return out
+
+
 def registrar_tabelas(banco: str, catalogo: str, tipo: str) -> list[str]:
-    """Põe no manifesto toda tabela com linhas que ainda não está nele (a primeira fonte que a preencheu)."""
+    """Põe no manifesto toda tabela com linhas que ainda não está nele (a primeira fonte que a preencheu). A tabela que
+    as migrações semeiam entra sempre como 'migracoes' (copiada por chave, não por id; ver aplicar), qualquer que seja a
+    carga que a encontrou com linhas. Ensaio da carga única (29/11/2026): migrações novas aplicadas ao espelho deixaram
+    sementes em 39 tabelas, e a carga seguinte (eSocial) as registrou como dela; o criar novo cliente voltaria a
+    divergir."""
     ja = {t for (t,) in consulta(banco, "select tabela from tabela_espelho")}
     novas = [t for t in tabelas_com_linhas(banco) if t not in ja]
-    if novas:
+    semeadas = tabelas_semeadas_por_migracao() if catalogo != "migracoes" else set()
+    linhas = [(t, "migracoes", "semente_migracao") if t in semeadas else (t, catalogo, tipo) for t in novas]
+    if linhas:
         executar(banco, "INSERT INTO tabela_espelho (tabela, catalogo, tipo, criado_em) VALUES "
-                 + ",".join(f"({q(t)}, {q(catalogo)}, {q(tipo)}, UTC_TIMESTAMP(3))" for t in novas) + ";")
-    return novas
+                 + ",".join(f"({q(t)}, {q(c)}, {q(tp)}, UTC_TIMESTAMP(3))" for t, c, tp in linhas) + ";")
+    return [t for t, c, _ in linhas if c == catalogo]
 
 
 def registrar_carga(banco: str, catalogo: str, tipo: str, edicao: str, linhas: dict, avisos=None,
@@ -250,11 +265,24 @@ def aplicar(cliente: str, espelho: str = None) -> dict:
         if n != "0":
             orfaos.append(f"{filho}.{col} -> {pai}: {n}")
     divergentes = [t for t, v in tabelas.items() if v["espelho"] - v["nao_copiadas"] != v["no_cliente"]]
-    for t, k in ((t, (_unicas(cliente, [t]).get(t) or [None])[0]) for t in sementes):
+    fks_cli = {(f[0], f[1]): (f[2], f[3]) for f in _fks(cliente)}
+    uq_sem = _unicas(cliente, sementes)
+
+    def lado(alias, banco, t, c):
+        """Valor da coluna para comparar pela chave: a FK para outra tabela de semente vira a chave única do pai (o id
+        difere entre espelho e cliente; ex.: parametro_opcao.parametro_definicao_id -> parametro_definicao.chave)."""
+        pai = fks_cli.get((t, c))
+        if pai and pai[0] in sementes and uq_sem.get(pai[0]):
+            kp = uq_sem[pai[0]][0]
+            return (f"(select concat_ws('|', {', '.join(f'p.`{x}`' for x in kp)}) from `{banco}`.`{pai[0]}` p "
+                    f"where p.`{pai[1]}` = {alias}.`{c}`)")
+        return f"{alias}.`{c}`"
+
+    for t, k in ((t, (uq_sem.get(t) or [None])[0]) for t in sementes):
         if not k:
             divergentes.append(t)  # semente sem chave única: não há como provar pela chave
             continue
-        on = " AND ".join(f"c.`{c}` <=> e.`{c}`" for c in k)
+        on = " AND ".join(f"{lado('c', cliente, t, c)} <=> {lado('e', espelho, t, c)}" for c in k)
         falta = int(consulta(None, f"select count(*) from `{espelho}`.`{t}` e where not exists (select 1 from "
                                    f"`{cliente}`.`{t}` c where {on})")[0][0])
         n = int(consulta(espelho, f"select count(*) from `{t}`")[0][0])
