@@ -104,6 +104,7 @@ export const mensagensCarga = {
     conferidasIguais: 'Conferidas iguais: {n}',
     gravadasNovas: 'Gravadas (novas ou alteradas): {n}',
     recusadasExec: 'Recusadas: {n}',
+    descartadasProvadas: 'Não copiadas com prova (redundantes, lixo ou já no espelho): {n}',
     avisosExec: 'Avisos: {n}',
     velocidade: 'Velocidade: {n} linhas/s',
     previsao: 'Previsão de término da conferência: {quando}',

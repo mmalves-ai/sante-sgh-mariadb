@@ -103,7 +103,7 @@ export const cargaAtiva = (estado: EstadoExecucaoConector | null | undefined): b
   !!estado && ESTADOS_EXECUCAO_ATIVOS.includes(estado);
 
 export interface SegmentosCarga {
-  /** Percentual geral processado (linhas processadas / total), de 0 a 100, sem casas. */
+  /** Percentual geral processado (linhas processadas / total), de 0 a 100: uma casa abaixo de 10%, inteiro acima. */
   readonly percentual: number;
   /** Larguras dos segmentos da barra, em %, somando no máximo 100. */
   readonly gravado: number;
@@ -113,6 +113,8 @@ export interface SegmentosCarga {
   readonly linhasGravadas: number;
   readonly linhasRecusadas: number;
   readonly linhasRestantes: number;
+  /** Linhas não copiadas com prova (redundante, lixo, coberta pelo espelho): resolvidas, fora das recusas. */
+  readonly linhasDescartadas: number;
   /** Recusas sobre o total de linhas, em %, com até uma casa. */
   readonly percentualErros: number;
   /** A barra é a SITUAÇÃO DA BASE (na base, recusadas, faltam), não o andamento desta execução. */
@@ -120,6 +122,11 @@ export interface SegmentosCarga {
 }
 
 const limitar = (v: number) => Math.min(100, Math.max(0, Number.isFinite(v) ? v : 0));
+/** Abaixo de 10%, uma casa (0,9% não vira "1%" parado por horas); acima, inteiro. Sempre para baixo. */
+export const percentualTela = (v: number): number => {
+  const x = limitar(v);
+  return x < 10 ? Math.floor(x * 10) / 10 : Math.floor(x);
+};
 
 /**
  * Segmentos da barra de evolução: gravado (gravadas + iguais puladas), recusado e restante, por linhas. Sem total de
@@ -135,20 +142,21 @@ export function segmentosCarga(p: ProgressoCarga | null, percentualExecucao = 0)
     const gravado = limitar((naBase / origem) * 100);
     const recusado = Math.min(limitar((rec / origem) * 100), 100 - gravado);
     return {
-      percentual: Math.floor(gravado),
+      percentual: percentualTela(gravado),
       gravado,
       recusado,
       restante: Math.max(0, 100 - gravado - recusado),
       linhasGravadas: naBase,
       linhasRecusadas: rec,
       linhasRestantes: Math.max(0, origem - naBase - rec),
+      linhasDescartadas: 0,
       percentualErros: Math.round(limitar((rec / origem) * 100) * 10) / 10,
       daBase: true,
     };
   }
   const total = p?.linhasTotal ?? 0;
   if (!p || total <= 0) {
-    const pc = Math.floor(limitar(percentualExecucao));
+    const pc = percentualTela(percentualExecucao);
     return {
       percentual: pc,
       gravado: pc,
@@ -157,22 +165,26 @@ export function segmentosCarga(p: ProgressoCarga | null, percentualExecucao = 0)
       linhasGravadas: (p?.gravadas ?? 0) + (p?.puladasIguais ?? 0),
       linhasRecusadas: p?.recusadas ?? 0,
       linhasRestantes: 0,
+      linhasDescartadas: p?.descartadasProvadas ?? 0,
       percentualErros: 0,
       daBase: false,
     };
   }
-  const ok = p.gravadas + p.puladasIguais;
+  // descartadas com prova contam como resolvidas (segmento verde), não como erro
+  const descartadas = (p.descartadasProvadas as number | undefined) ?? 0; // motor antigo não envia
+  const ok = p.gravadas + p.puladasIguais + descartadas;
   const gravado = limitar((ok / total) * 100);
   const recusado = Math.min(limitar((p.recusadas / total) * 100), 100 - gravado);
   const processadas = Math.max(p.linhasProcessadas, ok + p.recusadas);
   return {
-    percentual: Math.floor(limitar((processadas / total) * 100)),
+    percentual: percentualTela((processadas / total) * 100),
     gravado,
     recusado,
     restante: Math.max(0, 100 - gravado - recusado),
-    linhasGravadas: ok,
+    linhasGravadas: ok - descartadas,
     linhasRecusadas: p.recusadas,
     linhasRestantes: Math.max(0, total - processadas),
+    linhasDescartadas: descartadas,
     percentualErros: Math.round(limitar((p.recusadas / total) * 100) * 10) / 10,
     daBase: false,
   };

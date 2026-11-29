@@ -637,3 +637,33 @@ describe('guarda da tela (rota pública, como as da conta da plataforma)', () =>
     w.unmount();
   });
 });
+
+describe('percentual da tela e descartes com prova', () => {
+  it('uma casa abaixo de 10% (0,93% não vira 1%), inteiro acima', async () => {
+    const { percentualTela } = await import('./api-carga.js');
+    expect(percentualTela(0.93)).toBe(0.9);
+    expect(percentualTela(9.99)).toBe(9.9);
+    expect(percentualTela(42.7)).toBe(42);
+    expect(percentualTela(100)).toBe(100);
+  });
+  it('descartadas com prova contam como resolvidas e ficam fora das recusas', async () => {
+    const { segmentosCarga } = await import('./api-carga.js');
+    const { esquemaProgressoCarga } = await import('@sgh/contratos');
+    const p = esquemaProgressoCarga.parse({
+      linhasTotal: 1000,
+      linhasProcessadas: 500,
+      gravadas: 400,
+      puladasIguais: 0,
+      recusadas: 50,
+      descartadasProvadas: 50,
+    });
+    const s = segmentosCarga(p);
+    expect(s).toMatchObject({
+      linhasGravadas: 400,
+      linhasDescartadas: 50,
+      linhasRecusadas: 50,
+      gravado: 45,
+      recusado: 5,
+    });
+  });
+});

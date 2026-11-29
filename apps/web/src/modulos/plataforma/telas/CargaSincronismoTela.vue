@@ -600,7 +600,9 @@ onBeforeUnmount(() => {
             data-testid="seg-recusado"
           />
         </div>
-        <strong class="carga__percentual" data-testid="carga-percentual">{{ seg.percentual }}%</strong>
+        <strong class="carga__percentual" data-testid="carga-percentual"
+          >{{ seg.percentual.toLocaleString('pt-BR') }}%</strong
+        >
       </div>
       <ul class="carga__legenda">
         <li>
@@ -615,6 +617,11 @@ onBeforeUnmount(() => {
             seg.daBase
               ? t('carga.progresso.baseRecusadas', { n: n(seg.linhasRecusadas) })
               : t('carga.progresso.recusado', { n: n(seg.linhasRecusadas) })
+          }}
+        </li>
+        <li v-if="seg.linhasDescartadas" data-testid="carga-descartadas">
+          <span class="carga__amostra carga__seg--gravado" aria-hidden="true" />{{
+            t('carga.progresso.descartadasProvadas', { n: n(seg.linhasDescartadas) })
           }}
         </li>
         <li>

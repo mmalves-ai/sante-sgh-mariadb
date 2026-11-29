@@ -61,6 +61,9 @@ export const esquemaProgressoCarga = z.object({
   gravadas: contagem.default(0),
   puladasIguais: contagem.default(0),
   recusadas: contagem.default(0),
+  /** Linhas não copiadas COM PROVA registrada (redundante, lixo, coberta pelo espelho): resolvidas, fora de
+   * `recusadas`. Ausente no motor antigo (vale 0). */
+  descartadasProvadas: contagem.default(0),
   pendenciasAviso: contagem.default(0),
   /** Recusas por regra (ex.: `restricao_destino_1048`). */
   recusasPorRegra: z.record(z.string(), contagem).optional(),
