@@ -796,6 +796,14 @@ _HERDADO = []  # no gravador: valores herdados da matriz trocados pelo estado da
 _NAO_ENVIA = frozenset({"lt", "cr", "progresso", "placar", "prop", "existente", "_carregar_existente", "_registrar",
                         "_placar_envio", "_etapa_envio", "_reservar"})
 _COMPACTAVEIS = ("vistas", "origem", "aguardam")
+# K2 (gravador reutilizado): resposta de "tabela" que pede ao gravador a diferença do que fez e a sincronização
+_JUNTAR = "__juntar__"
+_OCIOSO = object()  # no coordenador: o pedido fica sem resposta até haver tarefa (ou o fim)
+
+
+def gravador_por_tabela():
+    """CONECTOR_GRAVADOR_POR_TABELA=1: o gravador termina sempre que devolve o estado (antes da K2)."""
+    return os.environ.get("CONECTOR_GRAVADOR_POR_TABELA") == "1"
 _AVISADOS = set()
 
 
@@ -936,6 +944,32 @@ def _receber_estado(cm, con):
         cm.existente = _DeParaSobDemanda(nomes, lambda t: cm._carregar_existente(t))
     _rastrear(cm)
     return set(nomes)
+
+
+def _sincronizar(cm, est, nomes_coord):
+    """No gravador reutilizado (K2), depois de devolver a diferença: aplica o que os OUTROS gravadores juntaram desde a
+    última sincronização (as operações da junção, sem o de-para) e fica como o gravador que nascesse agora: o de-para
+    vira o do nascimento (nomes do coordenador, relidos do banco sob demanda), os caches das tabelas que o coordenador
+    liberou saem, e a reserva de ids recomeça (o coordenador recomeça o destino do MAX+1)."""
+    _ATIVO[0] = False  # nada aplicado aqui volta ao coordenador
+    try:
+        somar = frozenset(est["somar"])
+        for b in est["ops"]:
+            _juntar(cm, pickle.loads(b), somar)
+        cm.divididas = est["divididas"]
+        livres = set(est["livres"])
+        if livres:
+            for nome in ("_idx_por_pai", "_origem_pai", "_alt", "_alt_lista"):
+                d = getattr(cm, nome, None)
+                for kk in [x for x in (d or {}) if isinstance(x, tuple) and x and x[0] in livres]:
+                    del d[kk]
+        nomes_coord.clear()
+        nomes_coord.update(est["existente"])
+        _SO_CACHE.clear()
+        cm.existente = _DeParaSobDemanda(est["existente"], lambda t: cm._carregar_existente(t))
+        cm._prox_id = {}
+    finally:
+        _ATIVO[0] = True
 
 
 def _esperar_fim(pid):
@@ -1147,6 +1181,19 @@ def _gravador(cm, con):
             tarefa = cli.chamar("tabela", feito)
             if tarefa is None:
                 break
+            if tarefa == _JUNTAR:  # K2: a diferença vai ao coordenador e o gravador continua, sincronizado
+                for parte in _partir(_delta(cm, base)):
+                    con.send((0, "parte", (parte,)))
+                _sincronizar(cm, pickle.loads(cli.chamar("juntar")), nomes_coord)
+                reserva.clear()
+                _carga.GRAVADOR_BASE_PEND[0] = len(cm.pend)
+                if hasattr(cm, "_placar_rebase"):  # o que veio dos outros já foi contado pelo canal deles
+                    cm._placar_rebase()
+                _rastrear(cm)
+                _pre_tocar(cm, frozenset(), tudo_pequeno=True)
+                base = _base(cm)
+                feito = None
+                continue
             i = tarefa if isinstance(tarefa, int) else tarefa[0]
             p = cm.plano[i]
             tabela = p["tabela"]
@@ -1236,9 +1283,18 @@ def _servir(cm, filhos, fila, ao_feito, somar=frozenset(), agenda=None):
     def batida():  # batimento durante a junção: o progresso lê o pedido de pausa da plataforma
         if pulsar is not None:
             pulsar(lidas[0])
+    def aplicar(con, ops):  # diferença de um gravador juntada no coordenador (no "fim" e na junção do reutilizado)
+        cont.seq += 1
+        juntadas.update(((o[1], o[3]), cont.seq) for o in ops if o[0] == "" and o[1] in _COMPACTAVEIS
+                        and (o[3] is not None or o[2] == "set") and not da_dividida(o[3]))
+        _juntar(cm, ops, somar, entre=batida)
+        if agenda is not None:
+            agenda.registrar(con, ops)
     while vivos:
         if pulsar is not None:
             pulsar(lidas[0])
+        if agenda is not None:
+            agenda.vigiar()
         for con in wait(list(vivos), 5):  # com tempo: o batimento (e a leitura do pedido de pausa) não para
             pid = vivos[con]
             try:
@@ -1268,7 +1324,14 @@ def _servir(cm, filhos, fila, ao_feito, somar=frozenset(), agenda=None):
                 if g is not None:
                     g.close()
             elif op == "tabela" and agenda is not None:
-                con.send((rid, True, agenda.proxima(con, a[0])))
+                r = agenda.proxima(con, a[0], rid)
+                if r is not _OCIOSO:  # ocioso: a resposta vai quando houver tarefa (ou o fim)
+                    con.send((rid, True, r))
+            elif op == "juntar" and agenda is not None:  # K2: o gravador reutilizado devolveu a diferença e continua
+                ops = partes.pop(con, [])
+                if ops:
+                    aplicar(con, ops)
+                con.send((rid, True, agenda.sincronizar(con)))
             elif op == "tabela":
                 if a[0] is not None:
                     ao_feito(a[0])
@@ -1324,10 +1387,7 @@ def _servir(cm, filhos, fila, ao_feito, somar=frozenset(), agenda=None):
                 del vivos[con]
                 _esperar_fim(pid)
                 ops = partes.pop(con, []) + list(a[0] or ())  # "fim" sem diferença: só as partes
-                cont.seq += 1
-                juntadas.update(((o[1], o[3]), cont.seq) for o in ops if o[0] == "" and o[1] in _COMPACTAVEIS
-                                and (o[3] is not None or o[2] == "set") and not da_dividida(o[3]))
-                _juntar(cm, ops, somar, entre=batida)
+                aplicar(con, ops)
                 fechar(con)  # antes da junção da agenda (ela cria gravadores novos)
                 if agenda is not None:
                     agenda.juntou(con)
@@ -1625,7 +1685,13 @@ class _Fila:
 
 class _Agenda:
     """Coordenador da fila sem barreira: cria os gravadores (da matriz) com o estado atual, dá a próxima tarefa, junta
-    e faz o fim de cada tabela concluída (`_fim_onda` por tabela)."""
+    e faz o fim de cada tabela concluída (`_fim_onda` por tabela).
+
+    K2 (gravador reutilizado): o gravador que devolveria o estado (filho esperando, ou sem tarefa) recebe `_JUNTAR`,
+    manda a diferença, que o coordenador junta (`sincronizar`), e recebe só o que os outros juntaram desde a última
+    sincronização dele (`diario`, sem o de-para, relido do banco sob demanda); segue pegando tarefas. Sem tarefa e sem
+    nada a devolver, fica ocioso até `distribuir` (acordado antes de nascer outro) ou o fim. Só termina no fim, na pausa
+    ou no erro. CONECTOR_GRAVADOR_POR_TABELA=1 volta ao anterior (um gravador novo a cada devolução)."""
 
     def __init__(self, cm, contagens, mz, n, refs, ws, pular, conflitos=None):
         self.cm, self.contagens, self.mz, self.n, self.refs = cm, contagens, mz, n, refs
@@ -1641,6 +1707,10 @@ class _Agenda:
         puladas = {i for i, p in enumerate(cm.plano) if p["tabela"] in pular}
         self.fila = _Fila(refs, len(cm.plano), puladas, self._partes, conflitos, self._grupo())
         self.seguidas = 0
+        # K2: gravador reutilizado (`sincronizar`); `diario`: diferenças juntadas (seq, gravador, bytes) que algum vivo
+        # ainda não recebeu; `sinc`: a última junção que cada gravador já tem; `ociosos`: (canal, pedido) sem resposta
+        self.reusar = not gravador_por_tabela()
+        self.diario, self.sinc, self.ociosos, self.sincronizacoes, self.a_pegar = [], {}, [], 0, set()
 
     def _grupo(self):
         """Pequenas do mesmo destino que um gravador encadeia (`_Fila.seguir`): abaixo de CONECTOR_SEGUIR_MAX linhas
@@ -1676,12 +1746,12 @@ class _Agenda:
     def _texto(self, i):
         return "carregando %s (onda %d de %d)" % (self.cm.plano[i]["destinos"][0], self.pos[i] + 1, self.nondas)
 
-    def lancar(self):
+    def lancar(self, limite=None):
         """Gravadores novos (até N vivos) para as tarefas prontas livres, com o estado atual do coordenador."""
         cm, pl = self.cm, _placar(self.cm)
         if pl is not None and pl.pausa_pedida:
             return
-        q = min(self.n - len(self.vivos), len(self.fila.pegaveis()))
+        q = min(self.n - len(self.vivos), len(self.fila.pegaveis()), len(self.cm.plano) if limite is None else limite)
         if q <= 0:
             return
         cm._commit()  # o que os gravadores juntados gravaram fica visível aos novos
@@ -1693,12 +1763,27 @@ class _Agenda:
             self.cons.append(pai)
             self.vivos[pai], self.nasc[pai], self.eleg[pai], self.do_grav[pai] = pid, self.seq, eleg, []
             self.base[pai] = frozenset(self.fila.feitas)
+            self.sinc[pai] = self.seq
+            self.a_pegar.add(pai)
             pai.send_bytes(estado)
             self.criados += 1
         cm.progresso(self.feitos[0] / len(cm.plano), "carregando %d tabelas em paralelo" % len(self.vivos))
 
-    def proxima(self, con, feito):
+    def _sem_tarefa(self, con, rid):
+        """O gravador não tem tarefa agora. Antes da K2 (ou na pausa): termina (None). Reutilizado: devolve o que fez
+        e se sincroniza (`_JUNTAR`) quando tem tabela não devolvida ou há tarefa pronta mais nova que ele; senão fica
+        ocioso (sem resposta) até `distribuir` ou o fim."""
+        pl = _placar(self.cm)
+        if not self.reusar or rid is None or (pl is not None and pl.pausa_pedida):
+            return None
+        if self.do_grav.get(con) or self.fila.pegaveis():
+            return _JUNTAR
+        self.ociosos.append((con, rid))
+        return _OCIOSO
+
+    def proxima(self, con, feito, rid=None):
         cm, pl = self.cm, _placar(self.cm)
+        self.a_pegar.discard(con)
         if feito is not None:
             i = feito if isinstance(feito, int) else feito[0]
             self.do_grav[con].append(i)
@@ -1714,7 +1799,7 @@ class _Agenda:
                 if isinstance(feito, int) and not (pl is not None and pl.pausa_pedida):
                     s = self.fila.seguir(i, self.base.get(con, ()), self.do_grav[con])
                 if s is None:
-                    return None
+                    return self._sem_tarefa(con, rid)
                 # a pequena seguinte do mesmo destino, no mesmo gravador (o estado de i está nele): o de-para dela e das
                 # ligadas já juntadas no coordenador, como em `_partes`; as feitas aqui voltam na junção deste gravador
                 for t in sorted({cm.plano[j]["tabela"] for j in [s] + sorted(self.refs.get(s, ()))
@@ -1730,7 +1815,7 @@ class _Agenda:
             return None
         r = self.fila.pegar(self.eleg[con])
         if r is None:
-            return None
+            return self._sem_tarefa(con, rid)
         i = r[0][0]
         if pl is not None:
             pl.onda, pl.ondas = max(pl.onda or 0, self.pos[i] + 1), self.nondas
@@ -1738,23 +1823,99 @@ class _Agenda:
         return r[1]
 
     def _liberadas(self, con):
-        """Conflito relatado: as tarefas que ele segurava ganham gravador novo (se houver vaga além deste)."""
+        """Conflito relatado: as tarefas que ele segurava vão a um gravador ocioso ou novo (se houver vaga além deste)."""
         pl = _placar(self.cm)
-        if self.fila.conf and len(self.vivos) < self.n and not (pl is not None and pl.pausa_pedida) and \
-                self.fila.pegaveis() - self.fila.pegaveis(self.eleg.get(con, frozenset())):
-            self.lancar()
+        if self.fila.conf and not (pl is not None and pl.pausa_pedida):
+            meu = self.fila.pegaveis(self.eleg.get(con, frozenset()))
+            if self.fila.pegaveis() - meu:
+                self.distribuir(reservar=len(meu))
+
+    def distribuir(self, reservar=0):
+        """Tarefas prontas: primeiro aos gravadores ociosos (acordados com `_JUNTAR`: sincronizam e pegam), depois a
+        gravadores novos nas vagas. Descontadas as que vão pegar os gravadores já avisados que ainda não pediram tarefa
+        (`a_pegar`: nascidos, acordados ou recém-sincronizados) e `reservar` (as que o gravador que pediu vai pegar)."""
+        pl = _placar(self.cm)
+        if pl is not None and pl.pausa_pedida:
+            return
+        k = len(self.fila.pegaveis()) - reservar - (len(self.a_pegar) if self.reusar else 0)
+        while k > 0 and self.ociosos:
+            con, rid = self.ociosos.pop(0)
+            self.a_pegar.add(con)
+            con.send((rid, True, _JUNTAR))
+            k -= 1
+        if k > 0:
+            self.lancar(k)
+
+    def vigiar(self):
+        """A cada volta do atendimento: na pausa, ou com todos os vivos ociosos e nada pronto, os ociosos terminam."""
+        if not self.ociosos:
+            return
+        pl = _placar(self.cm)
+        if (pl is not None and pl.pausa_pedida) or (len(self.ociosos) >= len(self.vivos) and not self.fila.pegaveis()):
+            for con, rid in self.ociosos:
+                con.send((rid, True, None))
+            self.ociosos = []
+
+    def registrar(self, con, ops):
+        """Diferença juntada: guardada (sem o de-para, que se relê do banco; `Compacto` como `_Longe`) para os
+        outros gravadores vivos, que a recebem na próxima sincronização. Serializada já: a junção seguinte altera no
+        lugar os objetos guardados no coordenador."""
+        if not self.reusar or not ops or not any(c is not con for c in self.vivos):
+            return
+        fora = []
+        for quem, n, op, k, x in ops:
+            if quem == "" and n == "existente":
+                continue
+            if quem == "" and n in _COMPACTAVEIS and k is not None and isinstance(x, Compacto) and \
+                    not isinstance(x, _Longe):
+                x = _Longe(n, k, len(x))
+            fora.append((quem, n, op, k, x))
+        if fora:
+            self.diario.append((self.seq, con, pickle.dumps(fora, protocol=pickle.HIGHEST_PROTOCOL)))
+
+    def sincronizar(self, con):
+        """Junção do gravador reutilizado (K2): fim das tabelas dele, e a resposta com o que os outros juntaram desde a
+        última sincronização dele; ele passa a ser como um gravador nascido agora (`nasc`, `base`, `eleg`)."""
+        cm = self.cm
+        self.juntou(con, vivo=True)
+        s0 = self.sinc.get(con, 0)
+        ex = getattr(cm, "existente", None)
+        livres = [p["tabela"] for j, p in enumerate(cm.plano) if self.fila.livre(j)
+                  and isinstance(ex, dict) and p["tabela"] not in ex]
+        est = {"ops": [b for s, c, b in self.diario if s > s0 and c is not con], "somar": set(self.somar),
+               "divididas": dict(getattr(cm, "divididas", {})), "livres": livres,
+               "existente": list(ex) if isinstance(ex, dict) else []}
+        self.sinc[con] = self.nasc[con] = self.seq
+        self.base[con] = frozenset(self.fila.feitas)
+        self.eleg[con] = frozenset(self.fila.livres)
+        self.do_grav[con] = []
+        self.sincronizacoes += 1
+        m = min((self.sinc.get(c, self.seq) for c in self.vivos), default=self.seq)
+        self.diario = [e for e in self.diario if e[0] > m]
+        self.a_pegar.add(con)
+        self.distribuir()
+        return pickle.dumps(est, protocol=pickle.HIGHEST_PROTOCOL)
+
+    def _esquecer(self, con):
+        self.ociosos = [o for o in self.ociosos if o[0] is not con]
+        self.sinc.pop(con, None)
+        self.a_pegar.discard(con)
 
     def fechou(self, con):  # canal do gravador terminado, já fechado por _servir
         self.cons = [c for c in self.cons if c is not con]
+        self._esquecer(con)
 
     def parou(self, con):  # pausa no meio: o estado do gravador não volta (as relatadas são marcadas no fim)
         self.do_grav.pop(con, None)
+        self._esquecer(con)
 
-    def juntou(self, con):
-        """Estado do gravador juntado: fim de cada tabela concluída e gravadores novos para as que ficaram prontas."""
+    def juntou(self, con, vivo=False):
+        """Estado do gravador juntado: fim de cada tabela concluída e as que ficaram prontas a gravadores (`vivo`: o
+        gravador reutilizado, que segue; quem distribui é `sincronizar`)."""
         cm, pl = self.cm, _placar(self.cm)
-        self.eleg.pop(con, None)
-        self.base.pop(con, None)
+        if not vivo:
+            self.eleg.pop(con, None)
+            self.base.pop(con, None)
         if pl is not None:
             cm._placar_rebase()  # o estado juntado já foi contado pelo canal
         concl, novas = self.fila.juntar(self.do_grav.pop(con, []))
@@ -1766,7 +1927,8 @@ class _Agenda:
                 _fim_onda(cm, self.pos[i], [i], None, livre=self.fila.livre)
                 self.marcadas.add(i)
         self.fila.preparar(novas)
-        self.lancar()
+        if not vivo:
+            self.distribuir()
 
     def marcar_relatadas(self):
         """Pausa: as tabelas terminadas e commitadas ainda sem marca (gravador parado antes de devolver o estado)."""
@@ -1818,6 +1980,7 @@ def _carregar_fila(cm, contagens, mz, n, refs, ws, pular, conflitos=None):
         raise RuntimeError("fila sem barreira terminou com %d tabelas sem concluir"
                            % (ag.fila.total - len(ag.fila.feitas)))
     cm._commit()
-    print("conector fila sem barreira: %d tabelas, %d gravadores criados, %d seguidas no mesmo gravador, %d pares em"
-          " conflito" % (len(cm.plano), ag.criados, ag.seguidas, sum(map(len, ag.fila.conf.values())) // 2),
+    print("conector fila sem barreira: %d tabelas, %d gravadores criados, %d sincronizações, %d seguidas no mesmo"
+          " gravador, %d pares em conflito" % (len(cm.plano), ag.criados, ag.sincronizacoes, ag.seguidas,
+                                               sum(map(len, ag.fila.conf.values())) // 2),
           file=sys.stderr, flush=True)

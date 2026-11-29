@@ -137,7 +137,12 @@ class Equivalencia(unittest.TestCase):
         ctl = controle.nome_ctl("cf" + sintetica.nome_modulo(fatia))
         fotos, tempos, entregues, divididas = {}, {}, [], set()
         pegar0, divisivel0, seguir0 = paralelo._Fila.pegar, paralelo.divisivel, paralelo._Fila.seguir
-        seguidas = {}
+        seguidas, gravs = {}, {}
+        gravador0 = paralelo._Matriz.gravador
+
+        def gravador(self_):  # K2: gravadores criados por modo
+            gravs[modo] = gravs.get(modo, 0) + 1
+            return gravador0(self_)
 
         def divisivel(cm, p, contagens):
             r = divisivel0(cm, p, contagens)
@@ -160,11 +165,15 @@ class Equivalencia(unittest.TestCase):
             return s
         for modo, env in (("ondas", {"CONECTOR_ONDAS": "1"}),
                           ("precedencia", {"CONECTOR_ONDAS": "", "CONECTOR_FILA_PRECEDENCIA": "1"}),
-                          ("fila", {"CONECTOR_ONDAS": "", "CONECTOR_FILA_PRECEDENCIA": ""})):
+                          ("fila", {"CONECTOR_ONDAS": "", "CONECTOR_FILA_PRECEDENCIA": ""}),
+                          # K2: o caminho anterior (um gravador novo a cada devolução do estado)
+                          ("por_tabela", {"CONECTOR_ONDAS": "", "CONECTOR_FILA_PRECEDENCIA": "",
+                                          "CONECTOR_GRAVADOR_POR_TABELA": "1"})):
             with mock.patch.dict(os.environ, dict(env, CONECTOR_GRAVADORES="3", **(env_extra or {}))), \
                     mock.patch.object(paralelo._Fila, "pegar", pegar), \
                     mock.patch.object(paralelo._Fila, "seguir", seguir), \
-                    mock.patch.object(paralelo, "divisivel", divisivel):
+                    mock.patch.object(paralelo, "divisivel", divisivel), \
+                    mock.patch.object(paralelo._Matriz, "gravador", gravador):
                 t0 = time.monotonic()
                 r = conferencia.conferir(fatia, depois_da_primeira=lambda cc, m=modo: fotos.__setitem__(
                     m, _foto(cc, ctl)))
@@ -178,11 +187,15 @@ class Equivalencia(unittest.TestCase):
         for k in fotos["ondas"]:
             self.assertEqual(fotos["fila"][k], fotos["ondas"][k], k)
             self.assertEqual(fotos["precedencia"][k], fotos["ondas"][k], k)
+            self.assertEqual(fotos["por_tabela"][k], fotos["ondas"][k], k)
         self.assertNotIn("precedencia", seguidas)
         self.assertEqual("fila" in seguidas, encadeia)  # CONECTOR_FILA_PRECEDENCIA=1: nada encadeado
+        self.assertLessEqual(gravs["fila"], gravs["por_tabela"])
+        ls = {m: round(len(fotos["fila"]["conector_origem"]) / t) for m, t in tempos.items()}
         print("fila x precedencia x ondas %s: %d linhas no conector_origem, %d divididas, %d seguidas, segundos %s, "
-              "linhas/s %s" % (fatia, len(fotos["fila"]["conector_origem"]), len(divididas), seguidas.get("fila", 0),
-                               tempos, {m: round(len(fotos["fila"]["conector_origem"]) / t) for m, t in tempos.items()}))
+              "linhas/s %s, gravadores criados %s" % (fatia, len(fotos["fila"]["conector_origem"]), len(divididas),
+                                                         seguidas.get("fila", 0), tempos, ls, gravs))
+        return gravs
 
     def test_exemplo(self):
         self._rodar("exemplo")
@@ -195,6 +208,13 @@ class Equivalencia(unittest.TestCase):
 
     def test_exemplo_k1(self):  # K1: conflito de trava (complemento x chave estrangeira) e pequenas do mesmo destino
         self._rodar("exemplo_k1", encadeia=True)
+
+    def test_exemplo_k2(self):  # K2: cadeia de 10 e cadeia de 2 ao lado; um gravador por vaga, não um por tabela
+        gravs = self._rodar("exemplo_k2")
+        # a conferência carrega duas vezes (a primeira carga e a reexecução): por carga, as duas cadeias ocupam duas
+        # vagas e cada gravador segue a sua cadeia (2, não 12); antes, um gravador novo por tabela (12 ou mais)
+        self.assertEqual(gravs["fila"], 2 * 2)
+        self.assertGreaterEqual(gravs["por_tabela"], 2 * 12)
 
     def test_exemplo_w2_com_a_lenta_dividida(self):  # a lenta (300 linhas) dividida entre os gravadores
         self._rodar("exemplo_w2", {"CONECTOR_FAIXA_MIN": "100"}, divide=True)
