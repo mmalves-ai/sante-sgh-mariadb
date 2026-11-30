@@ -83,7 +83,10 @@ export function conferirExcecaoUrgencia(
 ): { campo: string; mensagem: string }[] {
   const p: { campo: string; mensagem: string }[] = [];
   if (!s.tipoCobertura)
-    p.push({ campo: 'agendamento', mensagem: 'Informe a cobertura da cirurgia (convênio, particular ou SUS) antes.' });
+    p.push({
+      campo: 'agendamento',
+      mensagem: 'Informe a cobertura da cirurgia (convênio, particular ou SUS) antes.',
+    });
   else if (s.tipoCobertura !== 'convenio')
     p.push({ campo: 'agendamento', mensagem: 'Só a cirurgia de convênio pede autorização à operadora.' });
   else if (senhaDaCirurgia(s) !== null)
@@ -187,7 +190,8 @@ export function conferirConfirmacaoCirurgia(
     return {
       ok: false,
       codigo: 'autorizacao-pendente',
-      mensagem: 'A cobertura da cirurgia não foi informada (agendamento migrado): informe convênio, particular ou SUS antes de confirmar.',
+      mensagem:
+        'A cobertura da cirurgia não foi informada (agendamento migrado): informe convênio, particular ou SUS antes de confirmar.',
     };
   if (s.tipoCobertura !== 'convenio') return { ok: true, comunicarDepois: false };
   // Autorizada em parte: a senha existe, mas a cirurgia só segue com a conferência registrada (o que foi autorizado e
