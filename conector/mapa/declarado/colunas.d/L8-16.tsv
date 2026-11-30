@@ -158,7 +158,7 @@ TBENDPOINT	=migracao	ponto_integracao.origem				L8-16 r5 (ADR 0006): origem do r
 TBENDPOINTURI	ID_TBIDENTIFICACAOENDPOINT	operacao_ponto_integracao.ponto_integracao_id			ref:TBIDENTIFICACAOENDPOINT/ponto_integracao	L8-16 r5 (ADR 0006): rota no ponto do serviço
 TBENDPOINTURI	#grupo_seq@ID_TBIDENTIFICACAOENDPOINT	operacao_ponto_integracao.sequencia				L8-16 r5 (ADR 0006): ordem da rota no serviço (pela chave)
 TBENDPOINTURI	#codigo_derivado:ID:60:rota_	operacao_ponto_integracao.codigo	texto			L8-16 r5 (ADR 0006): código da operação
-TBENDPOINTURI	URI	operacao_ponto_integracao.descricao	texto_resumo:150			L8-16 r5 (ADR 0006): descrição = a rota
+TBENDPOINTURI	URI	operacao_ponto_integracao.descricao	texto_resumo:150		so_se:URI!descartada_lixo	L8-16 r5 (ADR 0006): descrição = a rota; L5 (decisão nova): rota vazia (8 de 30 na origem; a tabela só tem a chave, o ponto e a rota) é registro vazio: lixo
 TBENDPOINTURI	URI	operacao_ponto_integracao.rota	texto			L8-16 r5 (ADR 0006): rota relativa
 TBENDPOINTURI	ID		chave_origem			L8-16 r5 (ADR 0006): chave interna da origem
 TBENDPOINTURI	=0	operacao_ponto_integracao.ativo				L8-16 r5 (ADR 0006): inativa até o cliente conferir
