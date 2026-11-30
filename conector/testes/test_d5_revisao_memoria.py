@@ -74,7 +74,7 @@ class CachesDePaiSoSemLeitor(unittest.TestCase):
 class TravaComDeParaDosPais(unittest.TestCase):
     def test_pais_somam_a_estimativa(self):
         t = paralelo.Trava(lambda: [], limite=16384, medir=lambda ps: 10000)
-        self.assertAlmostEqual(t.depara_mb(14_000_000), 14_000_000 * 290 / 1048576)
+        self.assertAlmostEqual(t.depara_mb(14_000_000), 14_000_000 * 360 / 1048576)
         cabe = t.cabe()
         self.assertTrue(cabe(1000))
         self.assertTrue(cabe(1000, 0))
@@ -92,9 +92,11 @@ class TravaComDeParaDosPais(unittest.TestCase):
                                    cm=types.SimpleNamespace(plano=[{"tabela": "P"}, {"tabela": "Q"}, {"tabela": "F"}]),
                                    contagens={"P": 14_000_000, "Q": 10}, pais={2: {0, 1}}, tem={"g": {1}})
         ag._linhas = lambda j: paralelo._Agenda._linhas(ag, j)
+        ag.n_depara = {}
+        ag._n_depara = lambda j: paralelo._Agenda._n_depara(ag, j)
         mb = paralelo._Agenda._pais_mb(ag, 2)
-        self.assertAlmostEqual(mb, (14_000_010) * 290 / 1048576)
-        self.assertAlmostEqual(paralelo._Agenda._pais_mb(ag, 2, "g"), 14_000_000 * 290 / 1048576)
+        self.assertAlmostEqual(mb, (14_000_010) * 360 / 1048576)
+        self.assertAlmostEqual(paralelo._Agenda._pais_mb(ag, 2, "g"), 14_000_000 * 360 / 1048576)
         self.assertEqual(paralelo._Agenda._pais_mb(ag, 0, "g"), 0)
 
 
