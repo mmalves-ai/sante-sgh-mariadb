@@ -297,6 +297,8 @@ GRAVIDADE_REGRA.update({"duracao_ausente": "media", "escolha_pelo_maior": "baixa
                         "sem_filho_com_valor": "media", "fora_do_filtro_da_carga": "baixa"})
 GRAVIDADE_REGRA.update({carga.DESCARTADA_LIXO: "baixa", "sem_conteudo_util": "baixa", "item_sem_intervalo": "baixa",
                         "unidade_cirurgica_indefinida": "media"})  # recusas-fase3
+GRAVIDADE_REGRA.update({"preferencia_sem_usuario_na_origem": "media",  # rodada K (decisão do orquestrador)
+                        "evento_repasse_inexistente_na_origem": "media"})
 GRAVIDADE_REGRA.update({"agenda_web_sem_janela": "baixa", "sala_nao_informada_na_origem": "media",
                         "fonte_pagadora_nao_informada": "media",
                         "lote_tiss_numero_reemitido": "baixa",

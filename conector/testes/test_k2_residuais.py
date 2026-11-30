@@ -29,7 +29,7 @@ def _plano(tabs):
 class Comportamento(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.plano = _plano({"FPRESP", "FPPARAM", "RPEVENTOESOC", "RPEVENTO", "TBCTRPRTUSU", "TBUSERS", "TBALERTA"})
+        cls.plano = _plano({"FPRESP", "FPPARAM", "RPEVENTOESOC", "RPINTEVE", "RPEVENTO", "TBCTRPRTUSU", "TBUSERS", "TBALERTA"})
 
     def col(self, t, dt, dc, coluna=None, **flag):
         return [c for c in self.plano[t]["colunas"][dt] if c["destino"] == dc and c["coluna"] == (coluna or c["coluna"])
@@ -57,15 +57,17 @@ class Comportamento(unittest.TestCase):
         x, recusa, _ = g._converter("FPPARAM", "1", p, {"ID_RESP_EMP": 7}, c, 7, pend, anulavel=False)
         self.assertEqual(recusa, (carga.DESCARTADA_LIXO, "baixa"))
 
-    def test_incidencia_liga_pelo_codigo_e_sem_evento_fecha_como_lixo(self):
-        cs = self.col("RPEVENTOESOC", "evento_repasse_incidencia", "evento_repasse_id")
-        self.assertEqual(len(cs), 2)
-        self.assertFalse(cs[0].get("pai_inexistente_lixo"))  # pela chave: sem lixo, a concorrente é tentada
-        self.assertTrue(cs[1].get("concorrente") and cs[1].get("presumida") and cs[1].get("pai_inexistente_lixo"))
-        self.assertEqual(cs[1]["passos"][-1]["tabela"], "RPEVENTO")
+    def test_incidencia_sem_evento_entra_nula_com_aviso(self):
+        # rodada K (decisão do orquestrador, revisão K3-1/2): sem ligação presumida pelo código (chave e código nunca
+        # coincidem na origem) e sem lixo (as rubricas são do hospital): evento nulo com o aviso, só no migrado
         g = _Falso({"RPEVENTO": {}})
-        self.assertEqual(g._fecho_l("RPEVENTOESOC", "1", {"ID_RPEVENTO": 999}, cs[1]), carga.DESCARTADA_LIXO)
-        self.assertIsNone(g._fecho_l("RPEVENTOESOC", "1", {"ID_RPEVENTO": 999}, cs[0]))
+        for t, dt, col in (("RPEVENTOESOC", "evento_repasse_incidencia", "ID_RPEVENTO"),
+                           ("RPINTEVE", "evento_repasse_contabil", "EVENTO")):
+            cs = self.col(t, dt, "evento_repasse_id")
+            self.assertEqual(len(cs), 1, t)
+            self.assertFalse(cs[0].get("pai_inexistente_lixo") or cs[0].get("concorrente"), t)
+            self.assertEqual(cs[0].get("pendencia_se_nulo"), "evento_repasse_inexistente_na_origem", t)
+            self.assertIsNone(g._fecho_l(t, "1", {col: 999}, cs[0]), t)
 
     def test_usuario_em_branco_de_pai_lixo_e_filho_de_lixo(self):
         p = self.plano["TBCTRPRTUSU"]

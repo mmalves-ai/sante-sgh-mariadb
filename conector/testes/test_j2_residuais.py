@@ -23,9 +23,9 @@ class Plano(unittest.TestCase):
 
     def test_pai_inexistente_fecha_como_lixo(self):
         g = _Falso()
-        for t, dt, dc, col in (("RPEVENTOESOC", "evento_repasse_incidencia", "evento_repasse_id", "ID_RPEVENTO"),
-                               ("RPINTEVE", "evento_repasse_contabil", "evento_repasse_id", "EVENTO"),
-                               ("TBSGHCONEXAO", "ultimo_acesso_usuario", "modulo_sistema_id", "MODULO")):
+        # rodada K (decisão do orquestrador): RPEVENTOESOC e RPINTEVE não são lixo (rubricas próprias): ver
+        # test_k2_residuais.test_incidencia_sem_evento_entra_nula_com_aviso; fica o acesso a módulo inexistente
+        for t, dt, dc, col in (("TBSGHCONEXAO", "ultimo_acesso_usuario", "modulo_sistema_id", "MODULO"),):
             (c,) = [x for x in self.conc(t, dt, dc) if x["coluna"] == col and x.get("pai_inexistente_lixo")]
             self.assertTrue(c.get("pai_inexistente_lixo"), t)
             self.assertFalse(c.get("lixo_se"), t)

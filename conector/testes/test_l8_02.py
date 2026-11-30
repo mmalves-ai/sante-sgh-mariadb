@@ -69,7 +69,8 @@ class FatiaL802(unittest.TestCase):
     def test_mecanismos_da_cobertura(self):
         self.assertEqual(self._col("RPEMPCALCIMP", "vigencia_inicio")["coluna"], "@vigencia_carga")
         self.assertEqual(self._col("RPEMPCALCIMP", "considerado_estabelecimento_id")["coluna"], "@estabelecimento")
-        self.assertEqual(self._via("RPINTEVE", "evento_repasse_contabil.evento_repasse_id"), "ref:RPEVENTO.COD")
+        self.assertEqual(self._via("RPINTEVE", "evento_repasse_contabil.evento_repasse_id"),
+                         "ref:RPEVENTO.COD;pendencia_se_nulo:evento_repasse_inexistente_na_origem")  # rodada K
         self.assertEqual(self._via("RPINTEVE", "evento_repasse_contabil.natureza_financeira_id"),
                          "ref:TBITEDES(GRUPO,SUBGRUPO,ITEM)")
         self.assertEqual(self._col("RPPARUSUEMP", "competencia")["coluna"], "#data:ANO_PROCESSAMENTO,MES_PROCESSAMENTO")

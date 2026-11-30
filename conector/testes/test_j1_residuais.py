@@ -3,7 +3,7 @@
   gêmea segue visível (o presumido pelo mnemônico saiu: batia na chave única e recusava a gêmea que as fórmulas usam);
 - TBHORARIODOSE: posição acima do número de doses do pai não grava (`COL<=[OUTRA>T>X]`, pendência baixa);
 - PRSAE_LIKERT: ponto fora de 1..5 não grava (pendência baixa ponto_fora_da_escala);
-- SIPAROUT/SIPAREND: login em branco é a preferência padrão do setor (nível rede, presumido);
+- SIPAROUT/SIPAREND: login em branco entra no nível usuário sem usuário, só no migrado (rodada K, sem escopo presumido);
 - SITPEQV: apoio com nome e sem código recebe o código derivado da interface; GESUBGRU: grupo 0 é chave;
 - GEITENS_TBPRINC: a ligação repetida pelo princípio de mesmo nome ADOTA a primeira;
 - TBUNIDMEDIDA_PRINC_VALID: a unidade pela unidade de medida que a unidade de prescrição gravou (adota ou cria)."""
@@ -98,9 +98,10 @@ class PreferenciaPadraoDoSetor(unittest.TestCase):
             cols = _col(_plano(tab), "parametro_valor", "nivel")
             c = _cm()
             vale = lambda linha: [x["coluna"] for x in cols if c._cond(linha, x["se"])]  # noqa: E731
-            self.assertEqual(vale({"USUARIO": "ANA"}), ["=usuario"], tab)
-            self.assertEqual(vale({"USUARIO": "  "}), ["=~rede"], tab)
-            self.assertEqual(vale({"USUARIO": None}), ["=~rede"], tab)
+            self.assertEqual([x["coluna"] for x in cols], ["=usuario"], tab)  # rodada K: sem o =~rede presumido
+            self.assertFalse(cols[0].get("se"), tab)  # vale com e sem login
+            u = _col(_plano(tab), "parametro_valor", "usuario_id")
+            self.assertEqual(u[0].get("pendencia_se_nulo"), "preferencia_sem_usuario_na_origem", tab)
 
 
 class CodigosEReferencias(unittest.TestCase):
