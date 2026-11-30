@@ -294,6 +294,8 @@ _COND = re.compile(r"([A-Z0-9_$]+)((?:>(?:[^=!@>(]+|\([^)]*\)(?:=\([^)]*\))?)+)*
 
 
 _COMPARA = re.compile(r"([A-Z0-9_$]+)(>=|<=|>|<)(-?[0-9]+(?:\.[0-9]+)?)(?:!([a-z][a-z0-9_]*))?")
+# rodada F (C2): `COL<>OUTRA`, duas colunas da mesma linha com valores diferentes (alguma nula: dentro)
+_DIFERE = re.compile(r"([A-Z0-9_$]+)<>([A-Z0-9_$]+)(?:!([a-z][a-z0-9_]*))?")
 
 
 def condicao(spec):
@@ -308,8 +310,14 @@ def condicao(spec):
     recusas-fase3: `~COL>T...` nega a EXISTÊNCIA do pai pela encadeada (pai inexistente: verdadeira, sem pendência;
     achado: falsa; ambíguo: falsa com a pendência); `?pai_ausente=dentro` (antes do `!regra`): pai inexistente pela
     encadeada conta como DENTRO, com a pendência baixa pai_inexistente. A encadeada aceita chave alternativa composta
-    `T.(K1,K2)=(C1,C2)` no passo."""
+    `T.(K1,K2)=(C1,C2)` no passo.
+    rodada F (C2): `COL<>OUTRA` compara duas colunas da própria linha: dentro quando os valores diferem ou algum é
+    nulo; iguais ficam FORA (ex.: a janela da agenda web com início = fim não grava nenhum dos dois)."""
     spec = spec or ""
+    md = _DIFERE.fullmatch(spec)  # rodada F (C2): `COL<>OUTRA` (janela vazia: início = fim)
+    if md:
+        return {"coluna": md.group(1), "passos": None, "valores": None, "regra": md.group(3) or "", "cod": None,
+                "difere": md.group(2)}
     mc = _COMPARA.fullmatch(spec)  # recusas-fase3 (R2b): comparador numérico `COL>0` (o passo da encadeada nunca
     if mc:                          # é só número): nulo ou não numérico fica FORA
         return {"coluna": mc.group(1), "passos": None, "valores": None, "regra": mc.group(4) or "", "cod": None,

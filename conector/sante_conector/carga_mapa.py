@@ -297,6 +297,8 @@ GRAVIDADE_REGRA.update({"duracao_ausente": "media", "escolha_pelo_maior": "baixa
                         "sem_filho_com_valor": "media", "fora_do_filtro_da_carga": "baixa"})
 GRAVIDADE_REGRA.update({carga.DESCARTADA_LIXO: "baixa", "sem_conteudo_util": "baixa", "item_sem_intervalo": "baixa",
                         "unidade_cirurgica_indefinida": "media"})  # recusas-fase3
+GRAVIDADE_REGRA.update({"agenda_web_sem_janela": "baixa", "sala_inexistente_na_origem": "media",
+                        "fonte_pagadora_nao_informada": "media"})  # rodada F (C2)
 GRAVIDADE_REGRA.update({"formula_sem_expressao": "baixa", "diaria_nao_informada": "media",
                         "ocupacao_nao_informada": "media"})  # recusas-fase3 (R2d)
 GRAVIDADE_REGRA.update({"item_faturavel_criado_do_termo": "media"})  # recusas-fase3 (R4): item próprio do termo
@@ -1043,6 +1045,8 @@ def _passos_em_duas_fases(c, p):
 
 def _ler_cond(cond, ler):
     ler(cond["coluna"])
+    if cond.get("difere"):  # rodada F (C2): a outra coluna do `COL<>OUTRA`
+        ler(cond["difere"])
     if cond.get("passos"):
         for x in mapa.colunas_da_linha(cond["passos"][0]):
             ler(x)
@@ -1148,6 +1152,13 @@ def _fecho(c):
     """recusas-fase3: regra de fechamento do pai inexistente declarada na coluna (lixo ou redundante) ou None."""
     return carga.DESCARTADA_LIXO if c.get("pai_inexistente_lixo") else \
         carga.DESCARTADA_REDUNDANTE if c.get("pai_inexistente_redundante") else None
+
+
+def _texto_cmp(v):
+    """rodada F (C2): valor comparável do `COL<>OUTRA` (texto aparado; bytes decodificados; hora e data pelo ISO)."""
+    if isinstance(v, (bytes, bytearray)):
+        v = bytes(v).decode("utf-8", "replace")
+    return v.isoformat() if hasattr(v, "isoformat") else str(v).strip()
 
 
 def _comparar(v, op, lim):
@@ -1436,6 +1447,9 @@ class CargaMapa(carga.Carga):
         `REF_BRA=N,F,` e a linha de tabela licenciada fora do recorte passava como própria): a condição fica FORA e a
         regra do pai vai para `pend` (visível; ADR 0007, 19)."""
         v = linha.get(cond["coluna"])
+        if cond.get("difere"):  # rodada F (C2): `COL<>OUTRA`; alguma nula: dentro; iguais: fora
+            w = linha.get(cond["difere"])
+            return v is None or w is None or _texto_cmp(v) != _texto_cmp(w)
         if cond.get("comparar"):  # recusas-fase3 (R2b): `COL>0`; nulo ou não numérico: fora
             return _comparar(v, *cond["comparar"])
         if cond.get("passos"):

@@ -85,6 +85,7 @@ FCREFUND	=propria	fonte_referencia_matmed.tipo_fonte				L8-01 r4: tabela própri
 FCREFUND	@id:fonte_referencia_matmed	edicao_referencia_matmed.fonte_referencia_matmed_id			edicao_referencia_matmed;antes;agrupar:TAB	L8-01 r4: uma edição de MIGRAÇÃO por tabela (os preços de datas diferentes cabem nela: a chave do preço tem a vigência)
 FCREFUND	=migracao	edicao_referencia_matmed.numero_edicao				L8-01 r4: edição de migração
 FCREFUND	#grupo_min:DATA	edicao_referencia_matmed.vigencia_inicio	data			L8-01 r4: a vigência mais antiga dos preços da tabela
+FCREFUND	@vigencia_carga	edicao_referencia_matmed.vigencia_inicio				rodada F (C2): concorrente: sem o mínimo do grupo (206 recusas 1048 no ensaio 7, preços de tabela fora da TBCTRMEM), a vigência pela evidência ou desde o registro mais antigo da origem, com vigencia_sem_fonte visível (o mesmo do preço, X3/R2); nunca a data da carga
 FCREFUND	#grupo_contar	edicao_referencia_matmed.quantidade_itens				L8-01 r4: preços da tabela na origem
 FCREFUND	=ativa	edicao_referencia_matmed.situacao				L8-01 r4: edição vigente
 FCREFUND	=inclusao	edicao_referencia_matmed.operacao				L8-01 r4: inclusão pela migração

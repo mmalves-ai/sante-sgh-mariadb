@@ -131,8 +131,8 @@ CCSALAS	COD	sala_cirurgica.codigo	texto			L6-16 r3: código da sala
 CCSALAS	NOME	sala_cirurgica.descricao	texto_nome			L6-16 r3: sem nome recusa (NOT NULL)
 CCSALAS	CDC	sala_cirurgica.centro_custo_id			ref:TBCENCUS	L6-16 r3: centro de custo da sala (TBCENCUS carrega depois na ordem atual: dependência pedida em saida/L6-16.json; até lá pai_inexistente e NULL, coluna opcional)
 CCSALAS	OLD_SITUACAO		codigo_char			L6-16 r3: sem destino (sem_valor): coluna antiga (OLD_) substituída na origem, sem uso
-CCSALAS	HORARIO_INICIAL_AGENDA_WEB	sala_cirurgica.agenda_web_inicio	hora			L6-16 r3: início da agenda pela web
-CCSALAS	HORARIO_FINAL_AGENDA_WEB	sala_cirurgica.agenda_web_fim	hora			L6-16 r3: fim da agenda pela web; fim <= início recusa (CHECK, restricao_destino_4025)
+CCSALAS	HORARIO_INICIAL_AGENDA_WEB	sala_cirurgica.agenda_web_inicio	hora		se:HORARIO_INICIAL_AGENDA_WEB<>HORARIO_FINAL_AGENDA_WEB;pendencia_se_nulo:agenda_web_sem_janela	L6-16 r3: início da agenda pela web; rodada F (C2): início = fim na origem (4 de 4 salas na ProntoCardio) é janela vazia, agenda web não configurada: os dois nulos (sem janela), com o aviso agenda_web_sem_janela; o CHECK fim > início fica
+CCSALAS	HORARIO_FINAL_AGENDA_WEB	sala_cirurgica.agenda_web_fim	hora		se:HORARIO_INICIAL_AGENDA_WEB<>HORARIO_FINAL_AGENDA_WEB	L6-16 r3: fim da agenda pela web; fim <= início recusa (CHECK, restricao_destino_4025); rodada F (C2): início = fim na origem (4 de 4 salas na ProntoCardio) é janela vazia, agenda web não configurada: os dois nulos (sem janela), com o aviso agenda_web_sem_janela; o CHECK fim > início fica
 CCSALAS_TBUSERS	ID_CCSALAS	permissao_sala_usuario.sala_cirurgica_id	chave_origem		ref:CCSALAS	L6-16 r3: sala liberada ao usuário
 CCSALAS_TBUSERS	USUARIO	permissao_sala_usuario.usuario_id			ref:TBUSERS	L6-16 r3: usuário pelo login (L3); pode_agendar e pode_registrar ficam com o padrão TRUE: a origem só lista as salas liberadas
 CCCADCIR	@estabelecimento	ato_cirurgico.estabelecimento_id				L6-16 r3: o único estabelecimento do cliente
@@ -213,15 +213,16 @@ CCCADCIR	TIPO_CIR_COPIA		codigo_char			L6-16 r3: sem destino (sem_valor): cópia
 CCCADCIR	AXREG_ID_PROCEDURE		inteiro			L6-16 r3: sem destino (sem_valor): marca técnica de auditoria do sistema anterior
 CCAGENDA	@estabelecimento	agendamento_cirurgico.estabelecimento_id				L6-16 r3: o único estabelecimento do cliente
 CCAGENDA	ID	agendamento_cirurgico.numero	texto			L6-16 r3: número do agendamento no sistema anterior
+CCAGENDA	=migracao	agendamento_cirurgico.origem				rodada F (C2): agendamento trazido pela migração (origem = migracao): é nele que o CHECK aceita a sala e o convênio ausentes na origem (08_CC/99zx, decisão 72)
 CCAGENDA	PRONT	agendamento_cirurgico.paciente_id			ref:RICADPAC.PRONT	L6-16 r3: paciente pelo prontuário (chave alternativa do cadastro, L3); sem paciente recusa (NOT NULL)
 CCAGENDA	CPF	agendamento_cirurgico.paciente_id			ref:RICADPAC.CPF	L6-16 r3b: concorrente: sem prontuário (agenda feita antes do cadastro), o paciente pelo CPF no cadastro (chave alternativa; repetido: pai_ambiguo). Sem os dois a linha é recusada (NOT NULL) com a pendência visível
 CCAGENDA	REG	agendamento_cirurgico.atendimento_id			ref:RECADATE	L6-16 r3: atendimento opcional; nunca visto: pai_inexistente e NULL
-CCAGENDA	SALA	agendamento_cirurgico.sala_cirurgica_id			ref:CCSALAS	L6-16 r3: sala reservada
+CCAGENDA	SALA	agendamento_cirurgico.sala_cirurgica_id			ref:CCSALAS;pendencia_se_nulo:sala_inexistente_na_origem	L6-16 r3: sala reservada; rodada F (C2): sala que não existe na origem (39 agendas na ProntoCardio): NULL com o aviso, só no registro migrado (08_CC/99zx)
 CCAGENDA	ID_CRM	agendamento_cirurgico.cirurgiao_profissional_id	chave_origem		ref:TBCBOPRO>ID_TBPROFIS>TBPROFIS	L6-16 r3: cirurgião pela inscrição no conselho (encadeada até o profissional); sem cirurgião recusa (NOT NULL)
 CCAGENDA	ESP	agendamento_cirurgico.especialidade_medica_id			ref:TBESPEC	L6-16 r3: especialidade da cirurgia
 CCAGENDA	=~eletiva	agendamento_cirurgico.carater_cirurgia_id			cod:carater_cirurgia.natureza	L6-16 r3: a agenda da origem não registra o caráter: presumido eletivo (a agenda é o fluxo eletivo; urgência entra direto no ato), pelo caráter do cliente de natureza eletiva (valor_presumido por linha; nenhum ou vários: codigo_inexistente_destino ou pai_ambiguo e recusa). Decisão em F4-decisoes-destino.md
 CCAGENDA	ANESTESIA	agendamento_cirurgico.tipo_anestesia_id			ref:TBANESTESIA	L6-16 r3: técnica anestésica prevista
-CCAGENDA	CONV	agendamento_cirurgico.fonte_pagadora_id			ref:TBCONVEN	L6-16 r3: convênio; sem convênio a cobertura padrão convenio recusa (CHECK, restricao_destino_4025)
+CCAGENDA	CONV	agendamento_cirurgico.fonte_pagadora_id			ref:TBCONVEN;pendencia_se_nulo:fonte_pagadora_nao_informada	L6-16 r3: convênio; sem convênio a cobertura padrão convenio recusa (CHECK, restricao_destino_4025); rodada F (C2): CONV 0 = convênio não informado (2 na ProntoCardio): NULL com o aviso, sem cobertura presumida (decisão 72), só no registro migrado (08_CC/99zx)
 CCAGENDA	ATEND	agendamento_cirurgico.regime_paciente	codigo_char	valores		L6-16 r3: I internado, E externo (de-para em valores.d/L6-16.tsv); fora do domínio: NULL com valor_fora_do_dominio e fica o padrão internado
 CCAGENDA	DATA_HORA_INCLUSAO	agendamento_cirurgico.solicitado_em	data_hora			L6-16 r3: pedido = inclusão na agenda; vazia: a data e hora marcada (concorrente a seguir)
 CCAGENDA	DATA_HORA	agendamento_cirurgico.solicitado_em	data_hora			L6-16 r3: concorrente: sem a inclusão, a data e hora marcada

@@ -65,7 +65,7 @@ REAGENDA	PLANEJA					marca de planejamento do sistema anterior (programação de
 REAGECRI	@estabelecimento	geracao_grade.estabelecimento_id				único estabelecimento do cliente
 REAGECRI	#codigo_derivado:NOME:150:Agenda excluída na origem - 	agenda_servico.nome			agenda_servico;antes;adotar:nome;destino_se:~NOME>REAGENDA.(NOME,CRM)=(NOME,CRM)>NOME	recusas fase 3: agenda que a origem excluiu e as gerações/horários ainda citam: recriada INATIVA pelo nome (adota a de mesmo nome derivado)
 REAGECRI	@estabelecimento	agenda_servico.estabelecimento_id			agenda_servico	recusas fase 3: agenda excluída recriada: único estabelecimento do cliente
-REAGECRI	=consulta	agenda_servico.categoria_agenda_id			cod:categoria_agenda.natureza;agenda_servico	recusas fase 3: agenda excluída recriada: categoria pela natureza
+REAGECRI	=consulta	agenda_servico.categoria_agenda_id			cod:categoria_agenda.codigo;agenda_servico	recusas fase 3: agenda excluída recriada: categoria pela natureza; rodada F (C2): pela natureza era ambíguo (45 recusas: o cliente tem mais de uma categoria de natureza consulta); pelo código único consulta, a categoria que a REAGENDA cria ou adota (EXAME F)
 REAGECRI	DURACAO	agenda_servico.duracao_horario_minutos	minutos_hhmm		agenda_servico	recusas fase 3: agenda excluída recriada: duração da geração
 REAGECRI	=~15	agenda_servico.duracao_horario_minutos			agenda_servico	recusas fase 3: agenda excluída recriada: sem duração, 15 minutos presumidos (valor_presumido)
 REAGECRI	=0	agenda_servico.ativo			agenda_servico	recusas fase 3: agenda excluída recriada entra inativa
