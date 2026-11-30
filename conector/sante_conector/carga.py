@@ -40,6 +40,7 @@ import time
 
 import pymysql
 
+from . import depara_bloco
 from .depara_compacto import DePara, ResumoOrigem, tabela
 from .leitor import hash_linha
 from .texto import cp1252_para_texto, texto_para_cp1252
@@ -241,10 +242,11 @@ class Agregada(tuple):
 RECUSADO = "-"
 # erros de restrição do banco que recusam só a linha (o resto, como conexão perdida, derruba a execução)
 ERROS_LINHA = {1048, 1062, 1264, 1292, 1364, 1366, 1406, 1452, 3819, 4025}
+_DEPARA_GRANDE = {}  # D7: por banco de controle, as tabelas com o de-para grande (CONECTOR_DEPARA_BLOCO_MIN)
 
 # C7: de cada erro de linha só sai o METADADO (nome da coluna, da restrição ou da chave), nunca o valor: a mensagem do
 # MariaDB traz o valor em 1062 ("Duplicate entry '<valor>' for key ...") e em 1292/1366; por isso a extração só aceita
-# um identificador ([A-Za-z0-9_.]) nas posições de nome, nunca o trecho entre aspas do valor.
+
 _DETALHE_ERRO = (
     re.compile(r"CONSTRAINT `([A-Za-z0-9_.]{1,64})` failed"),           # 4025/3819 CHECK
     re.compile(r"FOREIGN KEY \(`([A-Za-z0-9_]{1,64})`\)"),               # 1452 coluna da FK
@@ -933,6 +935,66 @@ class Carga:
             return c.lastrowid
 
     def _carregar_existente(self, tab):
+        """De-para da tabela (D7: pai gigante no gravador por bloco, `depara_bloco`; senão inteiro em fluxo)."""
+        if getattr(self.existente, "depara_bloco", False) and tab != self.__dict__.get("_tab_atual") \
+                and self._depara_grande(tab):
+            self.existente[tab] = depara_bloco.DeParaBloco(
+                tab, lambda ks: self._depara_ler(tab, ks), lambda: self._depara_inteiro(tab),
+                lambda: self._depara_contar(tab))
+            return
+        self.existente[tab] = self._depara_inteiro(tab)
+
+    def _depara_cur(self):
+        return self.cr.cursor() if isinstance(self.cr, pymysql.connections.Connection) else self._c()
+
+    def _depara_grande(self, tab):
+        """D7: o conector_origem tem CONECTOR_DEPARA_BLOCO_MIN entradas ou mais da tabela (pelo índice, sem contar
+        tudo: a linha de posição mínimo-1). Positivo memorizado no processo (as entradas não diminuem)."""
+        m = depara_bloco.minimo()
+        if m <= 0:
+            return False
+        memo = _DEPARA_GRANDE.setdefault(self.ctl, set())
+        if tab in memo:
+            return True
+        c = self._depara_cur()
+        try:
+            c.execute("SELECT 1 FROM %s.conector_origem WHERE tabela_origem=%%s ORDER BY tabela_origem, chave_original"
+                      " LIMIT 1 OFFSET %d" % (self.ctl, m - 1), (tab,))
+            ok = c.fetchone() is not None
+        finally:
+            c.close()
+        if ok:
+            memo.add(tab)
+        return ok
+
+    def _depara_ler(self, tab, chaves):
+        """D7: as entradas das chaves pedidas (lote), como a leitura inteira as guardaria."""
+        if not chaves:
+            return []
+        c = self._depara_cur()
+        try:
+            c.execute("SELECT chave_original, id_destino, hash_linha, hash_destino, regra_recusa, gravidade_recusa"
+                      " FROM %s.conector_origem WHERE tabela_origem=%%s AND chave_original IN (%s)"
+                      % (self.ctl, ",".join(["%s"] * len(chaves))), [tab] + list(chaves))
+            return [(k, (i, bytes(h), bytes(hd) if hd is not None else None, r, g)) for k, i, h, hd, r, g in c.fetchall()]
+        finally:
+            c.close()
+
+    def _depara_contar(self, tab):
+        c = self._depara_cur()
+        try:
+            c.execute("SELECT COUNT(*) FROM %s.conector_origem WHERE tabela_origem=%%s" % self.ctl, (tab,))
+            return int(c.fetchone()[0])
+        finally:
+            c.close()
+
+    def prefetch_depara(self, tab, chaves):
+        """D7: junta as chaves do bloco de linhas antes (uma consulta por lote, não por linha). Só no pai por bloco."""
+        d = dict.get(self.existente, tab) if isinstance(self.existente, dict) else None
+        if isinstance(d, depara_bloco.DeParaBloco):
+            d.prefetch(chaves)
+
+    def _depara_inteiro(self, tab):
         """De-para da tabela, lido em fluxo (cursor sem buffer, em blocos): a leitura inteira de uma vez (`fetchall`)
         punha na memória, ao mesmo tempo, todas as tuplas do driver e o dicionário (32,9 milhões de linhas na tabela de
         auditoria da ProntoCardio, execução 26). Regra e gravidade da recusa: um objeto por valor."""
@@ -951,7 +1013,7 @@ class Carga:
                             nomes.setdefault(g, g))
         finally:
             c.close()
-        self.existente[tab] = d
+        return d
 
     def _registrar(self, tab, chave, entidade, id_destino, h, hd=None, recusa=None):
         regra, grav = recusa or (None, None)

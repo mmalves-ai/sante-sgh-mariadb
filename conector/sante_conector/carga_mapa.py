@@ -195,7 +195,7 @@ import unicodedata
 import pymysql
 
 from . import sincronizar as sincronizar_mod
-from . import carga, continuar, continuidade, depara, mapa, paralelo, sentinela
+from . import carga, continuar, continuidade, depara, depara_bloco, mapa, paralelo, sentinela
 from .carga import AGORA, ErroCarga, chave_txt, soma
 from .depara_compacto import DePara, ResumoOrigem, tabela
 from .leitor import hash_bloco, hash_linha
@@ -1569,6 +1569,64 @@ class CargaMapa(carga.Carga):
         return self.deparas[cat]
 
     # ----- leitura -----
+    def _refs_bloco(self, p):
+        """D7: (tabela, [(pai, colunas)]) das referências simples da tabela em curso a pais por bloco
+        (`depara_bloco.DeParaBloco`, só no gravador), ou None. O pai entra agora (por bloco ou inteiro), como entraria
+        na 1ª linha que o cita."""
+        if not getattr(self.existente, "depara_bloco", False):
+            return None
+        refs = {}
+        for dt in p["destinos"]:
+            for c in p["colunas"][dt]:
+                if c.get("referencia") and not c.get("passos") and c["referencia"] != p["tabela"]:
+                    refs.setdefault(c["referencia"], set()).add(c["coluna"])
+        for r in sorted(refs):
+            if dict.get(self.existente, r) is None:
+                if r in self.existente:
+                    self.existente.get(r)  # relido sob demanda (`_DeParaSobDemanda`)
+                else:
+                    self._carregar_existente(r)
+        refs = [(r, sorted(cs)) for r, cs in sorted(refs.items())
+                if isinstance(dict.get(self.existente, r), depara_bloco.DeParaBloco)]
+        return (p["tabela"], refs) if refs else None
+
+    def _d7_iter(self, t, nomes, it, n=2000):
+        """D7: as tuplas da leitura da tabela em curso em blocos de `n`; antes de cada bloco, as chaves dos pais por
+        bloco que as referências simples citam vão ao banco numa consulta por lote (as mesmas chaves que `_referencia`
+        montaria; o resto segue chave a chave, com a mesma resposta). Só lê adiante dentro do mesmo iterador da faixa
+        (nada do estado por linha muda); sem pai por bloco, passa direto."""
+        rf = self.__dict__.get("_d7_refs")
+        if not rf or rf[0] != t:
+            yield from it
+            return
+        ix = [(r, [nomes.index(c) for c in cs if c in nomes]) for r, cs in rf[1]]
+        buf = []
+        for x in it:
+            buf.append(x)
+            if len(buf) >= n:
+                self._prefetch_bloco(ix, buf)
+                yield from buf
+                buf = []
+        if buf:
+            self._prefetch_bloco(ix, buf)
+            yield from buf
+
+    def _prefetch_bloco(self, ix, buf):
+        for r, cols in ix:
+            ks = []
+            for x in buf:
+                for i in cols:
+                    v = x.get(i) if isinstance(x, dict) else x[i]
+                    if v is None:
+                        continue
+                    if _eh_zero(v):
+                        ks.append("0")
+                        continue
+                    k = self._chave(v)
+                    if k.strip():
+                        ks.append(k)
+            self.prefetch_depara(r, ks)
+
     def _linhas_mapa(self, p):
         t = p["tabela"]
         cols = {c["nome"]: c for c in self.lt.colunas(t)}
@@ -1586,7 +1644,7 @@ class CargaMapa(carga.Carga):
                 nomes, it = self.lt.ler_faixa(t, ch[0], ini, fim, colunas=p["lidas"])
                 self._bloco = ini
                 if salto is None:
-                    for x in it:
+                    for x in self._d7_iter(t, nomes, it):
                         yield dict(zip(nomes, x)), None
                     continue
                 # diferencial: o bloco inteiro é lido, resumido e comparado com o guardado antes de qualquer linha
@@ -1594,6 +1652,10 @@ class CargaMapa(carga.Carga):
                 hs = [bytes.fromhex(hash_linha([d[c] for c in p["lidas"]])) for d in ls]
                 if self._saltar_bloco(p, ini, ls, hs):
                     continue
+                rf = self.__dict__.get("_d7_refs")
+                if rf and rf[0] == t:  # D7: as chaves do bloco que não saltou, numa consulta por lote
+                    for k in range(0, len(ls), 2000):
+                        self._prefetch_bloco([(r, cs) for r, cs in rf[1]], ls[k:k + 2000])
                 for d, h in zip(ls, hs):
                     self._h_salto = h  # o hash já calculado (o laço da tabela não recalcula)
                     yield d, None
@@ -1612,7 +1674,7 @@ class CargaMapa(carga.Carga):
             nomes, it = self.lt.ler_tudo(t, colunas=p["lidas"])
         if ch:  # ordem fixa pela chave: decisões de duplicidade estáveis
             ix = [nomes.index(c) for c in ch]
-            for x in ordenar(it, key=lambda x: tuple(self._chave(x[i]) for i in ix)):
+            for x in self._d7_iter(t, nomes, ordenar(it, key=lambda x: tuple(self._chave(x[i]) for i in ix))):
                 yield dict(zip(nomes, x)), None
             return
         # sem chave: a chave é o hash da linha mais a ocorrência (multiconjunto de hashes). Na ordem do hash, as
@@ -4475,6 +4537,7 @@ class CargaMapa(carga.Carga):
             self._ad_carregar()
         nulas = self._nulas_duas_fases(p)
         self._salto = self._salto_armado = self._preparar_salto(p, ents, blocos, seqs, nulas)
+        self._d7_refs = self._refs_bloco(p)
         for linha, ch_sem in self._linhas_mapa(p):
             if n and n % LOTE_COMMIT == 0:
                 # commit do lote ENTRE linhas, no começo da seguinte: vale também para a linha que sai pelo `continue`
@@ -4829,6 +4892,7 @@ class CargaMapa(carga.Carga):
         if self._salto is not None:
             n += self._salto["linhas"]
         self._salto = self._h_salto = self._salto_armado = None
+        self._d7_refs = None
         if blocos:
             sincronizar_mod.blocos(self, t, blocos)
         self._commit()

@@ -1,0 +1,241 @@
+"""D7 (carga-memoria): de-para de pai gigante resolvido por bloco, sem ler a tabela inteira.
+
+No gravador, o de-para de um pai com CONECTOR_DEPARA_BLOCO_MIN entradas ou mais no conector_origem (padrão 1.000.000)
+não é relido inteiro: `DeParaBloco` responde chave a chave pelo banco (consulta por lote de até 5 mil chaves, pelo
+índice único `uq_conector_origem_chave`), com um LRU limitado em MB (CONECTOR_DEPARA_LRU_MB, padrão 256) que guarda
+também as ausências. O laço das linhas junta antes as chaves do bloco (`prefetch`), para não virar uma consulta por
+linha.
+
+Coerência com o dicionário inteiro (`DePara` lido em fluxo):
+- `in`, `get`, `[]`: a mesma resposta (o banco, pela mesma conexão, é o que a leitura inteira leria);
+- gravação (`[k] = v`, `del`, `pop`, `setdefault`): fica em `_loc` / `_fora`, por cima do banco, nunca sai do LRU;
+- `len`: COUNT no banco, corrigido pelas gravações locais que o banco não tem (sem ler a tabela);
+- `bool`: verdadeiro (o banco tem ao menos o mínimo de entradas);
+- iteração, `keys`, `items`, `values`, `copy`, `==`, pickle: leem a tabela inteira uma vez (`_cheio`) e daí em diante
+  tudo vai ao dicionário inteiro, como antes. Os chamadores que iteram (normalizar, somar na adoção, contar as
+  recusadas da tabela em curso) são raros e não acontecem no pai de uma filha comum.
+"""
+import os
+from collections import OrderedDict
+
+from .depara_compacto import DePara
+
+LOTE = 5000
+_AUSENTE = object()
+_POR_ENTRADA = 360  # bytes por entrada do LRU (nó do OrderedDict, chave, tupla, hashes), medido por tracemalloc
+
+
+def _rastro(tab, pedidas, achadas):
+    """Teste (CONECTOR_D7_RASTRO=<arquivo>): uma linha por consulta em lote, só tabela e contagens."""
+    p = os.environ.get("CONECTOR_D7_RASTRO")
+    if p:
+        with open(p, "a") as f:
+            f.write("%s %d %d\n" % (tab, pedidas, achadas))
+
+
+def minimo():
+    """Entradas a partir das quais o pai vai por bloco (0 desliga)."""
+    try:
+        return int(os.environ.get("CONECTOR_DEPARA_BLOCO_MIN") or 1000000)
+    except ValueError:
+        return 1000000
+
+
+def lru_mb():
+    try:
+        return max(1, int(os.environ.get("CONECTOR_DEPARA_LRU_MB") or 256))
+    except ValueError:
+        return 256
+
+
+class DeParaBloco(DePara):
+    """existente[pai] no gravador, para pai gigante. `ler(chaves)` -> [(chave, valor)] do banco;
+    `tudo()` -> DePara inteiro; `contar()` -> COUNT do banco."""
+    __slots__ = ("tab", "ler", "tudo", "contar", "_lru", "_lru_b", "_lim_b", "_loc", "_apag", "_cheio", "consultas",
+                 "lidas")
+
+    def __init__(self, tab, ler, tudo, contar, mb=None):
+        super().__init__()
+        self.tab, self.ler, self.tudo, self.contar = tab, ler, tudo, contar
+        self._lru, self._lru_b, self._lim_b = OrderedDict(), 0, (mb or lru_mb()) * 1024 * 1024
+        self._loc, self._apag, self._cheio = DePara(), set(), None
+        self.consultas = self.lidas = 0
+
+    # ----- banco + LRU -----
+    def _guardar(self, k, v):
+        lru = self._lru
+        if k in lru:
+            lru.move_to_end(k)
+            lru[k] = v
+            return
+        lru[k] = v
+        self._lru_b += _POR_ENTRADA + len(k)
+        while self._lru_b > self._lim_b and lru:
+            kk, _ = lru.popitem(last=False)
+            self._lru_b -= _POR_ENTRADA + len(kk)
+
+    def _esquecer(self, k):
+        if self._lru.pop(k, None) is not None:
+            self._lru_b -= _POR_ENTRADA + len(k)
+
+    def prefetch(self, chaves):
+        """Lê do banco, em lotes de LOTE, as chaves que ainda não estão no LRU nem gravadas aqui."""
+        if self._cheio is not None:
+            return
+        lru, loc, fora = self._lru, self._loc, self._apag
+        faltam = list(dict.fromkeys(k for k in chaves if k not in lru and k not in fora and not DePara.__contains__(loc, k)))
+        for i in range(0, len(faltam), LOTE):
+            parte = faltam[i:i + LOTE]
+            achou = dict(self.ler(parte))
+            self.consultas += 1
+            self.lidas += len(parte)
+            _rastro(self.tab, len(parte), len(achou))
+            for k in parte:
+                self._guardar(k, achou.get(k, _AUSENTE))
+
+    def _base(self, k):
+        """Valor do banco (pelo LRU) ou _AUSENTE."""
+        lru = self._lru
+        v = lru.get(k, None)
+        if v is None:
+            self.prefetch((k,))
+            v = lru.get(k, _AUSENTE)  # LRU mínimo: a chave recém-lida pode já ter saído
+            if k not in lru:
+                achou = dict(self.ler([k]))
+                v = achou.get(k, _AUSENTE)
+        else:
+            lru.move_to_end(k)
+        return v
+
+    def _valor_de(self, k):
+        if k in self._apag:
+            return _AUSENTE
+        v = DePara.get(self._loc, k, _AUSENTE)
+        return v if v is not _AUSENTE else self._base(k)
+
+    def _encher(self):
+        if self._cheio is None:
+            d = self.tudo()
+            for k in self._apag:
+                d.pop(k, None)
+            for k, v in DePara._itens(self._loc):
+                d[k] = v
+            self._cheio = d
+            self._lru.clear()
+            self._lru_b, self._loc, self._apag = 0, DePara(), set()
+        return self._cheio
+
+    # ----- interface do dicionário -----
+    def __contains__(self, k):
+        if self._cheio is not None:
+            return k in self._cheio
+        return self._valor_de(k) is not _AUSENTE
+
+    def __getitem__(self, k):
+        if self._cheio is not None:
+            return self._cheio[k]
+        v = self._valor_de(k)
+        if v is _AUSENTE:
+            raise KeyError(k)
+        return v
+
+    def get(self, k, d=None):
+        if self._cheio is not None:
+            return self._cheio.get(k, d)
+        v = self._valor_de(k)
+        return d if v is _AUSENTE else v
+
+    def __setitem__(self, k, v):
+        if self._cheio is not None:
+            self._cheio[k] = v
+            return
+        self._apag.discard(k)
+        self._esquecer(k)
+        self._loc[k] = v
+
+    def __delitem__(self, k):
+        if self._cheio is not None:
+            del self._cheio[k]
+            return
+        if self._valor_de(k) is _AUSENTE:
+            raise KeyError(k)
+        self._loc.pop(k, None)
+        self._esquecer(k)
+        self._apag.add(k)
+
+    def setdefault(self, k, d=None):
+        v = self.get(k, _AUSENTE)
+        if v is _AUSENTE:
+            self[k] = d
+            return d
+        return v
+
+    def pop(self, k, *d):
+        v = self.get(k, _AUSENTE)
+        if v is _AUSENTE:
+            if d:
+                return d[0]
+            raise KeyError(k)
+        del self[k]
+        return v
+
+    def __len__(self):
+        if self._cheio is not None:
+            return len(self._cheio)
+        n = self.contar()
+        ks = list(self._loc) + list(self._apag)
+        no_banco = set()
+        for i in range(0, len(ks), LOTE):
+            no_banco.update(k for k, _v in self.ler(ks[i:i + LOTE]))
+        return n + sum(1 for k in self._loc if k not in no_banco) - sum(1 for k in self._apag if k in no_banco)
+
+    def __bool__(self):
+        return True if self._cheio is None else bool(self._cheio)
+
+    def __iter__(self):
+        return iter(self._encher())
+
+    def __reversed__(self):
+        return reversed(self._encher())
+
+    def _itens(self):
+        return self._encher()._itens()
+
+    def keys(self):
+        return self._encher().keys()
+
+    def items(self):
+        return self._encher().items()
+
+    def values(self):
+        return self._encher().values()
+
+    def popitem(self):
+        return self._encher().popitem()
+
+    def clear(self):
+        self._cheio = DePara()
+        self._lru.clear()
+        self._lru_b, self._loc, self._apag = 0, DePara(), set()
+
+    def copy(self):
+        return self._encher().copy()
+
+    __copy__ = copy
+
+    def __eq__(self, o):
+        return self._encher().__eq__(o)
+
+    def __ne__(self, o):
+        return self._encher().__ne__(o)
+
+    __hash__ = None
+
+    def __repr__(self):
+        return "DeParaBloco(%r)" % self.tab
+
+    def __reduce__(self):
+        return self._encher().__reduce__()
+
+    def __reduce_ex__(self, protocolo):
+        return self.__reduce__()

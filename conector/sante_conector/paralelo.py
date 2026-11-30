@@ -1011,6 +1011,7 @@ class _DeParaSobDemanda(_Rastreado):
     `items`, `values`, `copy` e `==` leem antes as que faltam (o mesmo conteúdo que a leitura por chave daria). A
     maquinaria da onda (`_base`, `_anotar`, `_delta`) usa só o nível de dict e não força essa leitura."""
     __slots__ = ("nomes", "carregar")
+    depara_bloco = True  # D7: no gravador, o pai gigante vai por bloco (`carga._carregar_existente`, `depara_bloco`)
 
     def __init__(self, nomes, carregar):
         super().__init__()
