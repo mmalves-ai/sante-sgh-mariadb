@@ -12,3 +12,10 @@ ALTER TABLE pedido_compra
 ALTER TABLE pedido_compra DROP CONSTRAINT IF EXISTS ck_pedido_compra_fornecedor;
 ALTER TABLE pedido_compra
   ADD CONSTRAINT ck_pedido_compra_fornecedor CHECK (empresa_fornecedora_id IS NOT NULL OR situacao IN ('rascunho','em_cotacao','cancelado') OR origem = 'migracao');
+-- Rodada G (G1-6, decisão 83): item do pedido migrado sem produto nem serviço na origem (ITEM 0: 47 na ProntoCardio,
+-- 7 com valor e 38 em pedidos com outros itens reais; não é lixo provado) entra com insumo e serviço nulos, só no
+-- registro migrado, para ficarem a quantidade, o valor e a marca; o aviso item_sem_objeto_na_origem é do conector. O
+-- item novo continua exigindo exatamente um dos dois.
+ALTER TABLE pedido_compra_item DROP CONSTRAINT IF EXISTS ck_pedido_compra_item_objeto;
+ALTER TABLE pedido_compra_item
+  ADD CONSTRAINT ck_pedido_compra_item_objeto CHECK ((insumo_id IS NULL) <> (servico_contratavel_id IS NULL) OR (origem = 'migracao' AND insumo_id IS NULL AND servico_contratavel_id IS NULL));

@@ -101,6 +101,19 @@ class PedidoMigradoEntra(unittest.TestCase):
                     self.assertEqual(e.exception.args[0], 4025)
                 c.execute("SELECT COUNT(*) FROM pedido_compra WHERE origem='migracao'")
                 self.assertEqual(c.fetchone()[0], 3)
+                # rodada G (G1-6, decisão 83): item sem produto nem serviço só no migrado
+                c.execute(conferencia._sem_fk(ddl["pedido_compra_item"]["create"]))
+                for _ in range(2):  # idempotente
+                    for a in ddl["pedido_compra_item"]["alter"]:
+                        if "FOREIGN KEY" not in a:
+                            c.execute(a)
+                it = ("INSERT INTO pedido_compra_item (pedido_compra_id, sequencia, insumo_id, servico_contratavel_id,"
+                      " quantidade, valor_unitario, origem, criado_em) VALUES (1, %s, NULL, NULL, 1, 0, %s,"
+                      " UTC_TIMESTAMP(3))")
+                c.execute(it, (1, "migracao"))
+                with self.assertRaises(pymysql.err.OperationalError) as e:
+                    c.execute(it, (2, "sistema"))
+                self.assertEqual(e.exception.args[0], 4025)
         finally:
             with root.cursor() as c:
                 c.execute("DROP DATABASE IF EXISTS `%s`" % self.BANCO)

@@ -40,6 +40,7 @@ const { t } = useI18n({
         autorizada_parcial: 'Autorizada em parte',
         negada: 'Negada',
         nao_exigida: 'Não exigida (não é convênio)',
+        cobertura_nao_informada: 'Cobertura não informada (agendamento migrado): informe antes de confirmar',
       },
       senha: 'Senha: {senha}',
       semSenha: 'Sem senha: a cirurgia eletiva não entra no bloco até a operadora autorizar.',

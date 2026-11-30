@@ -14,6 +14,7 @@ export const ETAPAS_AUTORIZACAO_CIRURGIA = [
   'autorizada_parcial',
   'negada',
   'nao_exigida',
+  'cobertura_nao_informada',
 ] as const;
 export type EtapaAutorizacaoCirurgia = (typeof ETAPAS_AUTORIZACAO_CIRURGIA)[number];
 
@@ -24,7 +25,9 @@ export interface GuiaDaCirurgia {
 }
 
 export interface SituacaoAutorizacaoCirurgia {
-  tipoCobertura: 'convenio' | 'particular' | 'sus' | string;
+  /** Nula só no agendamento migrado sem o convênio na origem (decisão 72): a cobertura não foi informada, e nada
+   * pode presumir que a autorização é dispensada. */
+  tipoCobertura: 'convenio' | 'particular' | 'sus' | string | null;
   /** Natureza do caráter da cirurgia (eletiva, urgencia, emergencia, acidente, outro). */
   natureza: string;
   /** Senha já gravada no agendamento (digitada ou trazida pela resposta da operadora). */
@@ -79,7 +82,9 @@ export function conferirExcecaoUrgencia(
   justificativa: string,
 ): { campo: string; mensagem: string }[] {
   const p: { campo: string; mensagem: string }[] = [];
-  if (s.tipoCobertura !== 'convenio')
+  if (!s.tipoCobertura)
+    p.push({ campo: 'agendamento', mensagem: 'Informe a cobertura da cirurgia (convênio, particular ou SUS) antes.' });
+  else if (s.tipoCobertura !== 'convenio')
     p.push({ campo: 'agendamento', mensagem: 'Só a cirurgia de convênio pede autorização à operadora.' });
   else if (senhaDaCirurgia(s) !== null)
     p.push({ campo: 'agendamento', mensagem: 'A cirurgia já tem a senha da operadora.' });
@@ -113,6 +118,7 @@ function preenchido(s: string | null | undefined): s is string {
 
 /** A etapa em que a autorização da cirurgia está, para a agenda e a tela da autorização. */
 export function etapaAutorizacaoCirurgia(s: SituacaoAutorizacaoCirurgia): EtapaAutorizacaoCirurgia {
+  if (!s.tipoCobertura) return 'cobertura_nao_informada';
   if (s.tipoCobertura !== 'convenio') return 'nao_exigida';
   // A guia autorizada em parte vem antes da senha do agendamento: a senha da resposta parcial também vai a ele, e a
   // etapa não pode parecer autorização total.
@@ -163,6 +169,7 @@ const TEXTO_ETAPA: Record<EtapaAutorizacaoCirurgia, string> = {
   autorizada_parcial: 'autorizada em parte',
   negada: 'a operadora negou a guia',
   nao_exigida: 'não exigida',
+  cobertura_nao_informada: 'a cobertura da cirurgia não foi informada',
 };
 
 /**
@@ -176,6 +183,12 @@ export function conferirConfirmacaoCirurgia(
 ): ConferenciaConfirmacao {
   if (!(SITUACOES_QUE_EXIGEM_SENHA as readonly string[]).includes(nova))
     return { ok: true, comunicarDepois: false };
+  if (!s.tipoCobertura)
+    return {
+      ok: false,
+      codigo: 'autorizacao-pendente',
+      mensagem: 'A cobertura da cirurgia não foi informada (agendamento migrado): informe convênio, particular ou SUS antes de confirmar.',
+    };
   if (s.tipoCobertura !== 'convenio') return { ok: true, comunicarDepois: false };
   // Autorizada em parte: a senha existe, mas a cirurgia só segue com a conferência registrada (o que foi autorizado e
   // o que foi retirado ou complementado), na eletiva e na urgência.

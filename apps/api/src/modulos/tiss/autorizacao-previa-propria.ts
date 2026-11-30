@@ -310,7 +310,7 @@ export class PortaAutorizacaoPreviaPropria extends PortaEstabelecimentoPropria {
         const vigente = atual.guias.find((g) => g.situacao !== 'cancelada') ?? null;
         const problemas = conferirExcecaoUrgencia(
           {
-            tipoCobertura: String(a?.['tipo_cobertura']),
+            tipoCobertura: a?.['tipo_cobertura'] == null ? null : String(a['tipo_cobertura']),
             natureza: atual.natureza,
             senha: atual.senha,
             guia: vigente ? { situacao: vigente.situacao, senha: vigente.senha } : null,
@@ -352,7 +352,7 @@ export class PortaAutorizacaoPreviaPropria extends PortaEstabelecimentoPropria {
       const vigente = atual.guias.find((g) => g.situacao !== 'cancelada') ?? null;
       const problemas = conferirConferenciaParcial(
         {
-          tipoCobertura: String(a?.['tipo_cobertura']),
+          tipoCobertura: a?.['tipo_cobertura'] == null ? null : String(a['tipo_cobertura']),
           natureza: atual.natureza,
           senha: atual.senha,
           guia: vigente ? { situacao: vigente.situacao, senha: vigente.senha } : null,
@@ -416,7 +416,7 @@ export class PortaAutorizacaoPreviaPropria extends PortaEstabelecimentoPropria {
       cirurgiao: num(a['cirurgiao_profissional_id']),
       senha: txtOuNull(a['senha_autorizacao']),
       etapa: etapaAutorizacaoCirurgia({
-        tipoCobertura: String(a['tipo_cobertura']),
+        tipoCobertura: a['tipo_cobertura'] == null ? null : String(a['tipo_cobertura']),
         natureza: String(a['natureza']),
         senha: txtOuNull(a['senha_autorizacao']),
         guia,

@@ -1,7 +1,7 @@
 -- Recusas da carga (rodada F, C2; rodada G, G1; precedente da decisão 72, 04_REC/99zz): o agendamento cirúrgico
 -- MIGRADO pode entrar sem a sala (a sala citada não existe na origem: 39 agendas na ProntoCardio) e, com o convênio
 -- não informado na origem (convênio 0: 2 agendas), sem a cobertura (tipo_cobertura nulo) e sem a fonte pagadora,
--- com os avisos agregados do conector (sala_inexistente_na_origem, fonte_pagadora_nao_informada). Nada é
+-- com os avisos agregados do conector (sala_nao_informada_na_origem, fonte_pagadora_nao_informada). Nada é
 -- presumido: nem sala, nem cobertura convênio ou particular. Só relaxa no registro migrado (origem = 'migracao'); o
 -- agendamento novo continua exigindo sala, início e duração para agendar, a cobertura e a fonte pagadora no
 -- convênio (ck_agendamento_cirurgico_fonte volta a ser a de 01_tabelas.sql). Idempotente e válida em qualquer

@@ -57,9 +57,9 @@ class AgendaMigrada(unittest.TestCase):
         self.assertTrue(any(r["coluna"] == "=migracao" and r["destino"] == "agendamento_cirurgico.origem" for r in ls))
         via = {r["coluna"]: r["via"] for r in ls if r["destino"] in ("agendamento_cirurgico.sala_cirurgica_id",
                                                                      "agendamento_cirurgico.fonte_pagadora_id")}
-        self.assertIn("pendencia_se_nulo:sala_inexistente_na_origem", via["SALA"])
+        self.assertIn("pendencia_se_nulo:sala_nao_informada_na_origem", via["SALA"])
         self.assertIn("pendencia_se_nulo:fonte_pagadora_nao_informada", via["CONV"])
-        self.assertIn("pendencia_se:~SALA>CCSALAS.COD>COD", via["SALA"].split(";"))  # rodada G (F3-2)
+        self.assertIn("pendencia_se:SALA=0,", via["SALA"].split(";"))  # rodada G (F3-2, G3-1: SALA 0 = não informada)
         self.assertIn("pendencia_se:CONV=0,", via["CONV"].split(";"))  # rodada G (F3-3)
 
     def test_migracao_relaxa_so_no_migrado(self):

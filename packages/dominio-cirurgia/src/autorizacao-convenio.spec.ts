@@ -39,6 +39,12 @@ describe('autorização prévia da cirurgia eletiva (04-CC linha 102)', () => {
     expect(etapaAutorizacaoCirurgia({ ...base, tipoCobertura: 'particular' })).toBe('nao_exigida');
   });
 
+  it('cobertura nula (agendamento migrado sem convênio na origem, decisão 72) nunca vira autorização dispensada', () => {
+    const migrado = { ...base, tipoCobertura: null };
+    expect(etapaAutorizacaoCirurgia(migrado)).toBe('cobertura_nao_informada');
+    expect(conferirConfirmacaoCirurgia(migrado, 'confirmado', null)).toMatchObject({ ok: false, codigo: 'autorizacao-pendente' });
+  });
+
   it('a senha vale a do agendamento ou a da guia autorizada; a da guia negada não vale', () => {
     expect(senhaDaCirurgia({ senha: ' A1 ', guia: null })).toBe('A1');
     expect(senhaDaCirurgia({ senha: null, guia: { situacao: 'autorizada_parcial', senha: 'B2' } })).toBe(

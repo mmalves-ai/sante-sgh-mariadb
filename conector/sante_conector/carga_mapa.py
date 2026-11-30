@@ -297,8 +297,10 @@ GRAVIDADE_REGRA.update({"duracao_ausente": "media", "escolha_pelo_maior": "baixa
                         "sem_filho_com_valor": "media", "fora_do_filtro_da_carga": "baixa"})
 GRAVIDADE_REGRA.update({carga.DESCARTADA_LIXO: "baixa", "sem_conteudo_util": "baixa", "item_sem_intervalo": "baixa",
                         "unidade_cirurgica_indefinida": "media"})  # recusas-fase3
-GRAVIDADE_REGRA.update({"agenda_web_sem_janela": "baixa", "sala_inexistente_na_origem": "media",
-                        "fonte_pagadora_nao_informada": "media"})  # rodada F (C2)
+GRAVIDADE_REGRA.update({"agenda_web_sem_janela": "baixa", "sala_nao_informada_na_origem": "media",
+                        "fonte_pagadora_nao_informada": "media",
+                        "lote_tiss_numero_reemitido": "baixa",
+                        "item_sem_objeto_na_origem": "media"})  # rodada F (C2); rodada G (G3-3)
 GRAVIDADE_REGRA.update({"formula_sem_expressao": "baixa", "diaria_nao_informada": "media",
                         "ocupacao_nao_informada": "media"})  # recusas-fase3 (R2d)
 GRAVIDADE_REGRA.update({"item_faturavel_criado_do_termo": "media"})  # recusas-fase3 (R4): item próprio do termo
@@ -880,6 +882,9 @@ def planejar(mapa_exec, presentes, excluir=frozenset(carga.ORDEM)):
             ctiss = [x[9:] for x in via if x.startswith("cod_tiss:")]
             if ctiss:  # recusas-fase3 (R4, correção): o termo só na terminologia de número TISS declarado
                 col["cod_tiss"] = ctiss[0]
+            psq = [x[23:] for x in via if x.startswith("pendencia_se_reemissao:")]
+            if psq:  # rodada G (G3-3): `#grupo_seq@` maior que 1 (o mesmo número reemitido na origem) deixa o aviso
+                col["pendencia_se_reemissao"] = psq[0]
             psn = [x[18:] for x in via if x.startswith("pendencia_se_nulo:")]
             if psn:  # recusas-fase2: valor final NULL deixa a pendência nomeada (o destino continua NULL)
                 col["pendencia_se_nulo"] = psn[0]
@@ -2831,6 +2836,8 @@ class CargaMapa(carga.Carga):
                     x = hashlib.sha256(j.encode("utf-8")).hexdigest() if nome.startswith("#sha256:") else j
                 elif k == _K_GRUPO_LEIT:
                     x = self._leitura(nome, chave, (info.get(dc) or (None,) * 5)[4], pend)
+                    if c.get("pendencia_se_reemissao") and isinstance(x, int) and x > 1:
+                        pend.append((c["pendencia_se_reemissao"], GRAVIDADE_REGRA.get(c["pendencia_se_reemissao"], "baixa")))
                     algum = algum or x is not None
                 elif k == _K_GRUPO:
                     x = self._agregado(nome)

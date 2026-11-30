@@ -2,7 +2,8 @@
 (`_valores` com as declarações reais de L6-16.tsv e L6-04.tsv). Sem banco, só dados falsos.
 - `COL==OUTRA` e o `pendencia_se:` que governa a pendência no lugar do `se:` da coluna: a sala com início = fim da
   agenda web grava os dois nulos COM o aviso agenda_web_sem_janela;
-- sala_inexistente_na_origem só com a sala que não existe na origem; a sala existente e recusada segue pai_pendente;
+- sala_nao_informada_na_origem só com SALA 0 ou vazia na origem (G3-1: as 39 da ProntoCardio são 0); a sala
+  inexistente de outro número fica com o pai_inexistente do motor; a sala existente e recusada segue pai_pendente;
 - convênio 0 (não informado): tipo_cobertura e fonte pagadora nulos, com fonte_pagadora_nao_informada (decisão 72);
 - REPACAGD pela categoria de código único consulta, como a REAGECRI."""
 import csv
@@ -99,21 +100,30 @@ class JanelaVaziaComAviso(unittest.TestCase):
 
 
 class SalaDaAgenda(unittest.TestCase):
-    """F3-2: sala_inexistente_na_origem só quando a sala não existe na origem."""
+    """F3-2 e G3-1: sala_nao_informada_na_origem com SALA 0 ou vazia (o caso real); a inexistente de outro número sai
+    com o pai_inexistente do motor; a existente recusada segue pai_pendente."""
     def _agenda(self, sala):
         cm = motor(dados={"CCSALAS": (["COD"], [(1,), (2,)])}, existente={"CCSALAS": {"1": recusada(
             "restricao_destino_4025"), "2": gravada(72)}})
         cols = _decl("L6-16.tsv", "CCAGENDA", ("agendamento_cirurgico.sala_cirurgica_id",))
         return _rodar(cm, "CCAGENDA", "agendamento_cirurgico", cols, {"SALA": sala})
 
-    def test_sala_inexistente_na_origem_entra_com_aviso(self):
+    def test_sala_zero_entra_nula_com_o_aviso(self):
+        for sala in (0, None):
+            v, pend, recusa = self._agenda(sala)
+            self.assertIsNone(v["sala_cirurgica_id"])
+            self.assertIn("sala_nao_informada_na_origem", pend)
+            self.assertIsNone(recusa)
+
+    def test_sala_de_outro_numero_inexistente_fica_com_pai_inexistente(self):
         v, pend, recusa = self._agenda(9)
         self.assertIsNone(v["sala_cirurgica_id"])
-        self.assertIn("sala_inexistente_na_origem", pend)
+        self.assertNotIn("sala_nao_informada_na_origem", pend)
+        self.assertIn("pai_inexistente", pend)
 
     def test_sala_existente_recusada_fica_pai_pendente_sem_o_aviso(self):
         v, pend, recusa = self._agenda(1)
-        self.assertNotIn("sala_inexistente_na_origem", pend)
+        self.assertNotIn("sala_nao_informada_na_origem", pend)
         self.assertIn("pai_pendente", pend + [recusa[0] if recusa else None])
 
     def test_sala_gravada(self):
