@@ -99,7 +99,6 @@ RICADINT	PRONT	internacao.paciente_id			ref:RICADPAC.PRONT	L6-15 r3: paciente pe
 RICADINT	#data_hora:ENTRADA,HORAENT	internacao.data_hora_entrada				L6-15 r3: data + hora HHMM da entrada; sem data recusa (NOT NULL)
 RICADINT	CARINT	internacao.carater_admissao_id	codigo_char	valores	cod:carater_admissao.codigo	L6-15 r3b: caráter de atendimento pelo código da AIH/TISS (1 eletivo, 2 urgência/emergência), medido na referência: 1 (4090), 2 (5070); código do catálogo-base; decisão em F4-decisoes-destino.md, seção L6-15 (rodada 3, achados)
 RICADINT	=~eletiva	internacao.carater_admissao_id			cod:carater_admissao.codigo	L6-15 r3b: sem caráter ou código sem par (valor_fora_do_dominio na linha): eletiva PRESUMIDA (valor_presumido por linha); medido: CARINT só 1 (4090) e 2 (5070), sem vazio; decisão em F4-decisoes-destino.md, seção L6-15 (rodada 3, achados)
-RICADINT	=~clinica	internacao.modalidade_internacao_id			cod:modalidade_internacao.codigo	L6-15 r3: a origem não classifica a modalidade: clínica presumida (valor_presumido por linha) para o cliente revisar
 RICADINT	BLOCO	internacao.unidade_internacao_id			ref:RIBLOCOS/unidade_internacao	L6-15 r3: a unidade de internação do bloco
 RICADINT	ID_RILEITOS	internacao.leito_hospitalar_id			ref:RILEITOS	L6-15 r3: o leito atual
 RICADINT	ACOMOD	internacao.acomodacao_id			ref:RIACOMOD(BLOCO,ACOMOD)	L6-15 r3: o quarto pela chave composta
@@ -121,7 +120,7 @@ RICADINT	#data_hora:ALTA,HORASAI	internacao.data_hora_alta				L6-15 r3: data + h
 RICADINT	MOTIVO	internacao.motivo_saida_hospitalar_id			ref:TBMOTALT	L6-15 r3: motivo de saída
 RICADINT	OBS	internacao.observacao	texto_longo			L6-15 r3: observação
 RIPREINT	@estabelecimento	agendamento_internacao.estabelecimento_id				L6-15 r3: o único estabelecimento do cliente
-RIPREINT	#codigo_derivado:REG:20:pre_	agendamento_internacao.numero				L6-15 r3: número de negócio derivado do registro da pré-internação (prefixo pre_)
+RIPREINT	#codigo_derivado:PRONT+TIPOPAC+OTMU:20:pre_	agendamento_internacao.numero				L6 (rodada L, decisão L6-3): número de negócio derivado da CHAVE da pré-internação (PRONT, TIPOPAC, OTMU; prefixo pre_); o REG é 0 em 1.066 de 1.066 na origem e repetia o número
 RIPREINT	PRONT	agendamento_internacao.paciente_id			ref:RICADPAC.PRONT	L6-15 r3: paciente pelo prontuário
 RIPREINT	=~@data_carga	agendamento_internacao.solicitado_em				L6-15 r3: a origem não guarda quando foi pedida: data da carga presumida (valor_presumido)
 RIPREINT	#data_hora:ENTRADA,HORAENT	agendamento_internacao.previsto_para				L6-15 r3: data + hora previstas; sem data recusa (NOT NULL)
@@ -182,7 +181,7 @@ RITRFESP	USUARIO	troca_internacao.usuario_id			ref:TBUSERS	L6-15 r3: quem trocou
 RITRFESP	ESPO	troca_internacao.anterior_especialidade_medica_id			ref:TBESPEC	L6-15 r3: valor anterior
 RITRFESP	ESPD	troca_internacao.nova_especialidade_medica_id			ref:TBESPEC	L6-15 r3: valor novo; ausente: sem valor novo, recusa pelo CHECK do destino
 RITRFMED	REG	troca_internacao.internacao_id			ref:RICADINT	L6-15 r3: a internação
-RITRFMED	=profissional	troca_internacao.tipo_troca_internacao_id			cod:tipo_troca_internacao.codigo	L6-15 r3: tipo da troca pelo código do catálogo-base
+RITRFMED	=profissional_responsavel	troca_internacao.tipo_troca_internacao_id			cod:tipo_troca_internacao.codigo	L6-15 r3: tipo da troca pelo código do catálogo-base | L6 (rodada L): o código do catálogo-base é o do dado trocado (profissional_responsavel), semeado em 07_INT/99zv_l6
 RITRFMED	#data_hora:DATA,HORA	troca_internacao.ocorrido_em				L6-15 r3: data + hora HHMM; sem data recusa (NOT NULL)
 RITRFMED	USUARIO	troca_internacao.usuario_id			ref:TBUSERS	L6-15 r3: quem trocou, pelo login
 RITRFMED	CPFO	troca_internacao.anterior_profissional_id			ref:TBPROFIS.CNPJ_CPF	L6-15 r3: valor anterior pelo CPF (chave alternativa de TBPROFIS)
@@ -352,7 +351,7 @@ RICADINT	SACADO		texto			L6-15 r3b: não carregada: caução e depósito (banco,
 RICADINT	PAGOCOM		codigo_char			L6-15 r3b: não carregada: caução e depósito (banco, agência, conta, cheque, sacado): financeiro do contas a receber (fatia L8); medido: 0 preenchidos; guardada no retrato JSON da trilha de auditoria da linha (#retrato:*, nada se perde)
 RICADINT	ESPASS		inteiro			L6-15 r3b: não carregada: especialidade do assistente e da alta, clínica e centro de custo da internação: sem coluna na internação (a especialidade da internação é ESPEC); guardada no retrato JSON da trilha de auditoria da linha (#retrato:*, nada se perde)
 RICADINT	ESPALTA		inteiro			L6-15 r3b: não carregada: especialidade do assistente e da alta, clínica e centro de custo da internação: sem coluna na internação (a especialidade da internação é ESPEC); guardada no retrato JSON da trilha de auditoria da linha (#retrato:*, nada se perde)
-RICADINT	CLINICA		codigo_char			L6-15 r3b: não carregada: especialidade do assistente e da alta, clínica e centro de custo da internação: sem coluna na internação (a especialidade da internação é ESPEC); guardada no retrato JSON da trilha de auditoria da linha (#retrato:*, nada se perde)
+RICADINT	CLINICA	internacao.modalidade_internacao_id			ref:TBCLINICA>ID_TBTISSTPINTER;cod:modalidade_internacao.codigo_tiss	L6 (rodada L, decisão L6-1): a modalidade é o tipo de internação da TISS da clínica da internação (TBCLINICA.ID_TBTISSTPINTER, medido: 9.160 de 9.160 com clínica de tipo TISS; 4.888 clínica, 4.268 cirúrgica); catálogo-base com o código TISS (07_INT/99zv_l6); nada presumido
 RICADINT	CDC		inteiro			L6-15 r3b: não carregada: especialidade do assistente e da alta, clínica e centro de custo da internação: sem coluna na internação (a especialidade da internação é ESPEC); guardada no retrato JSON da trilha de auditoria da linha (#retrato:*, nada se perde)
 RICADINT	CONDICAO		codigo_char			L6-15 r3b: não carregada: marcas internas da origem sem significado de negócio confirmado (medido: CONDICAO só 8, VINCULO só 0, TIPOOCOR só A, OTMU só F, TIPOPAC só I, PACPLANO só F, ISOLACAO só F, TPSAIDA só -1/0); guardada no retrato JSON da trilha de auditoria da linha (#retrato:*, nada se perde)
 RICADINT	VINCULO		codigo_char			L6-15 r3b: não carregada: marcas internas da origem sem significado de negócio confirmado (medido: CONDICAO só 8, VINCULO só 0, TIPOOCOR só A, OTMU só F, TIPOPAC só I, PACPLANO só F, ISOLACAO só F, TPSAIDA só -1/0); guardada no retrato JSON da trilha de auditoria da linha (#retrato:*, nada se perde)

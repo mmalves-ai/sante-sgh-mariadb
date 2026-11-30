@@ -184,5 +184,66 @@
       "cor_exibicao": "#424242",
       "ordem_exibicao": 8
     }
+  ],
+  "modalidade_internacao": [
+    {
+      "codigo": "clinica",
+      "descricao": "Clínica",
+      "codigo_tiss": "1",
+      "classificacao": "clinica"
+    },
+    {
+      "codigo": "cirurgica",
+      "descricao": "Cirúrgica",
+      "codigo_tiss": "2",
+      "classificacao": "cirurgica"
+    },
+    {
+      "codigo": "obstetrica",
+      "descricao": "Obstétrica",
+      "codigo_tiss": "3",
+      "classificacao": "obstetrica"
+    },
+    {
+      "codigo": "pediatrica",
+      "descricao": "Pediátrica",
+      "codigo_tiss": "4",
+      "classificacao": "pediatrica"
+    },
+    {
+      "codigo": "psiquiatrica",
+      "descricao": "Psiquiátrica",
+      "codigo_tiss": "5",
+      "classificacao": "psiquiatrica"
+    }
+  ],
+  "tipo_troca_internacao": [
+    {
+      "codigo": "clinica",
+      "descricao": "Troca de clínica",
+      "dado_trocado": "clinica"
+    },
+    {
+      "codigo": "fonte_pagadora",
+      "descricao": "Troca de fonte pagadora",
+      "dado_trocado": "fonte_pagadora"
+    },
+    {
+      "codigo": "especialidade",
+      "descricao": "Troca de especialidade",
+      "dado_trocado": "especialidade"
+    },
+    {
+      "codigo": "profissional_responsavel",
+      "descricao": "Troca de médico responsável",
+      "dado_trocado": "profissional_responsavel"
+    }
+  ],
+  "motivo_troca_leito": [
+    {
+      "codigo": "migracao",
+      "descricao": "Não informado na origem (migração)",
+      "ativo": false
+    }
   ]
 }
