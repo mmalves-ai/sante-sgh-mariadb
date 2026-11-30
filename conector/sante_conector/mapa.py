@@ -296,6 +296,8 @@ _COND = re.compile(r"([A-Z0-9_$]+)((?:>(?:[^=!@>(]+|\([^)]*\)(?:=\([^)]*\))?)+)*
 _COMPARA = re.compile(r"([A-Z0-9_$]+)(>=|<=|>|<)(-?[0-9]+(?:\.[0-9]+)?)(?:!([a-z][a-z0-9_]*))?")
 # rodada F (C2): `COL<>OUTRA`, duas colunas da mesma linha com valores diferentes (alguma nula: dentro)
 _DIFERE = re.compile(r"([A-Z0-9_$]+)<>([A-Z0-9_$]+)(?:!([a-z][a-z0-9_]*))?")
+# rodada G (G1): `COL==OUTRA`, duas colunas da mesma linha, as duas não nulas e iguais (o contrário do `<>`)
+_IGUAL = re.compile(r"([A-Z0-9_$]+)==([A-Z0-9_$]+)(?:!([a-z][a-z0-9_]*))?")
 
 
 def condicao(spec):
@@ -312,8 +314,14 @@ def condicao(spec):
     encadeada conta como DENTRO, com a pendência baixa pai_inexistente. A encadeada aceita chave alternativa composta
     `T.(K1,K2)=(C1,C2)` no passo.
     rodada F (C2): `COL<>OUTRA` compara duas colunas da própria linha: dentro quando os valores diferem ou algum é
-    nulo; iguais ficam FORA (ex.: a janela da agenda web com início = fim não grava nenhum dos dois)."""
+    nulo; iguais ficam FORA (ex.: a janela da agenda web com início = fim não grava nenhum dos dois).
+    rodada G (G1): `COL==OUTRA`: dentro só quando as duas têm valor e são iguais (alguma nula: fora); serve ao
+    `pendencia_se:` do aviso da janela vazia (início = fim), que o `se:<>` da coluna não pode governar."""
     spec = spec or ""
+    mi = _IGUAL.fullmatch(spec)  # rodada G (G1): `COL==OUTRA`
+    if mi:
+        return {"coluna": mi.group(1), "passos": None, "valores": None, "regra": mi.group(3) or "", "cod": None,
+                "igual": mi.group(2)}
     md = _DIFERE.fullmatch(spec)  # rodada F (C2): `COL<>OUTRA` (janela vazia: início = fim)
     if md:
         return {"coluna": md.group(1), "passos": None, "valores": None, "regra": md.group(3) or "", "cod": None,
@@ -444,6 +452,8 @@ OPCOES_DESTINO = ("opcional", "adotar:", "adotar_nulo:", "adotar_maior:", "adota
 # pendência baixa `sufixo_na_colisao`) e `pendencia_se_nulo:<regra>` (valor final NULL deixa a pendência <regra>)
 # recusas-fase3 (R2g, correção): `pendencia_se:<condição>` limita SÓ a pendência do `pendencia_se_nulo` às linhas em
 # que a condição vale, sem limitar o valor da coluna (o `se:` limitaria os dois)
+# rodada G (G1): com `pendencia_se:`, ELE governa a pendência no lugar do `se:` da coluna (o `se:` segue limitando o
+# valor): `se:A<>B;pendencia_se_nulo:r;pendencia_se:A==B` avisa justamente onde o `se:` deixou a coluna nula
 OPCOES_COLUNA = ("exige_dominio", "senao", "marca", "autor", "presumida", "zero_e_chave", "sufixo_colisao",
                  "pai_inexistente_lixo", "so_criacao", "pai_inexistente_redundante", "normalizar", "concorrente",
                  "juntar_nao_vazios", "periodo_invertido", "cria_item_do_termo")

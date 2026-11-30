@@ -186,7 +186,7 @@ REPACAGD	@estabelecimento	marcacao_horario.estabelecimento_id				L6-04 r4: únic
 REPACAGD	#codigo_derivado:ID:30	marcacao_horario.numero				L6-04 r4: protocolo da marcação pelo id da origem
 REPACAGD	#codigo_derivado:NOME:150:Agenda excluída na origem - 	agenda_servico.nome			agenda_servico;antes;adotar:nome;destino_se:~NOME>REAGENDA.NOME>NOME	recusas fase 3: agenda que a origem excluiu e as gerações/horários ainda citam: recriada INATIVA pelo nome (adota a de mesmo nome derivado)
 REPACAGD	@estabelecimento	agenda_servico.estabelecimento_id			agenda_servico	recusas fase 3: agenda excluída recriada: único estabelecimento do cliente
-REPACAGD	=consulta	agenda_servico.categoria_agenda_id			cod:categoria_agenda.natureza;agenda_servico	recusas fase 3: agenda excluída recriada: categoria pela natureza
+REPACAGD	=consulta	agenda_servico.categoria_agenda_id			cod:categoria_agenda.codigo;agenda_servico	recusas fase 3: agenda excluída recriada: categoria pela natureza; rodada G (G1): pela natureza é o caso da REAGECRI (45 pai_ambiguo no ensaio 7: o cliente tem mais de uma categoria de natureza consulta); pelo código único consulta, a categoria que a REAGENDA cria ou adota (EXAME F), como a REAGECRI (L6-03)
 REPACAGD	=~15	agenda_servico.duracao_horario_minutos			agenda_servico	recusas fase 3: agenda excluída recriada: sem duração, 15 minutos presumidos (valor_presumido)
 REPACAGD	=0	agenda_servico.ativo			agenda_servico	recusas fase 3: agenda excluída recriada entra inativa
 REPACAGD	=migracao	agenda_servico.origem			agenda_servico	recusas fase 3: agenda excluída recriada pela migração

@@ -939,6 +939,8 @@ def planejar(mapa_exec, presentes, excluir=frozenset(carga.ORDEM)):
                         ler(x)
                 if c.get("se"):
                     _ler_cond(c["se"], ler)
+                if c.get("pendencia_se") and "coluna" in c["pendencia_se"]:  # rodada G (G1): as colunas do aviso
+                    _ler_cond(c["pendencia_se"], ler)
                 for cd in list(c.get("redundante_se") or ()) + list(c.get("lixo_se") or ()):  # R2b, R3a
                     if "coluna" in cd:
                         _ler_cond(cd, ler)
@@ -1047,6 +1049,8 @@ def _ler_cond(cond, ler):
     ler(cond["coluna"])
     if cond.get("difere"):  # rodada F (C2): a outra coluna do `COL<>OUTRA`
         ler(cond["difere"])
+    if cond.get("igual"):  # rodada G (G1): a outra coluna do `COL==OUTRA`
+        ler(cond["igual"])
     if cond.get("passos"):
         for x in mapa.colunas_da_linha(cond["passos"][0]):
             ler(x)
@@ -1450,6 +1454,9 @@ class CargaMapa(carga.Carga):
         if cond.get("difere"):  # rodada F (C2): `COL<>OUTRA`; alguma nula: dentro; iguais: fora
             w = linha.get(cond["difere"])
             return v is None or w is None or _texto_cmp(v) != _texto_cmp(w)
+        if cond.get("igual"):  # rodada G (G1): `COL==OUTRA`; as duas com valor e iguais: dentro; alguma nula: fora
+            w = linha.get(cond["igual"])
+            return v is not None and w is not None and _texto_cmp(v) == _texto_cmp(w)
         if cond.get("comparar"):  # recusas-fase3 (R2b): `COL>0`; nulo ou não numérico: fora
             return _comparar(v, *cond["comparar"])
         if cond.get("passos"):
@@ -2957,9 +2964,10 @@ class CargaMapa(carga.Carga):
             for c in pc["psn"]:  # recusas-fase2: `pendencia_se_nulo:<regra>` pelo valor FINAL da coluna
                 if c.get("pendencia_se_nulo") and c["destino"] in pos and modelo[pos[c["destino"]]][1] is None \
                         and (c["pendencia_se_nulo"], "media") not in pend \
-                        and not (c.get("se") and not self._cond(linha, c["se"])) \
+                        and not (c.get("se") and not c.get("pendencia_se") and not self._cond(linha, c["se"])) \
                         and not (c.get("pendencia_se") and not self._cond(linha, c["pendencia_se"])):
-                    # R2g: só onde o `se:` da coluna e o `pendencia_se:` (condição só da pendência) valem
+                    # R2g: só onde o `se:` da coluna e o `pendencia_se:` (condição só da pendência) valem; rodada G
+                    # (G1): com `pendencia_se:`, ele governa a pendência no lugar do `se:` (aviso onde o `se:` anulou)
                     x = _PendCol((c["pendencia_se_nulo"], "media"))
                     x.col, x.dest = (dt, c["destino"]), dt  # recusas fase 3: o `@id:` com `senao` ainda preenche
                     pend.append(x)

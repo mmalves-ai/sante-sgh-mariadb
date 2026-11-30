@@ -59,6 +59,8 @@ class AgendaMigrada(unittest.TestCase):
                                                                      "agendamento_cirurgico.fonte_pagadora_id")}
         self.assertIn("pendencia_se_nulo:sala_inexistente_na_origem", via["SALA"])
         self.assertIn("pendencia_se_nulo:fonte_pagadora_nao_informada", via["CONV"])
+        self.assertIn("pendencia_se:~SALA>CCSALAS.COD>COD", via["SALA"].split(";"))  # rodada G (F3-2)
+        self.assertIn("pendencia_se:CONV=0,", via["CONV"].split(";"))  # rodada G (F3-3)
 
     def test_migracao_relaxa_so_no_migrado(self):
         arq = next(x for x in (os.path.join(RAIZ, MIG), os.path.join(RAIZ, "..", MIG)) if os.path.exists(x))
@@ -67,6 +69,9 @@ class AgendaMigrada(unittest.TestCase):
         self.assertIn("DROP CONSTRAINT IF EXISTS ck_agendamento_cirurgico_fonte", sql)
         self.assertIn("OR origem = 'migracao')", sql)
         self.assertNotIn("particular'", sql.split("CHECK", 1)[1].split("ck_agendamento_cirurgico_fonte")[0])
+        # rodada G (G1, F3-3): a fonte volta à regra original; o migrado sem convênio fica sem cobertura (nulo)
+        self.assertIn("CHECK (tipo_cobertura <> 'convenio' OR fonte_pagadora_id IS NOT NULL);", sql)
+        self.assertIn("CHECK (tipo_cobertura IS NOT NULL OR origem = 'migracao');", sql)
 
 
 class CategoriaEVigencia(unittest.TestCase):
@@ -111,14 +116,21 @@ class AgendaMigradaNoBanco(unittest.TestCase):
                 banco.aplicar_script(root, sql)
             ins = ("INSERT INTO agendamento_cirurgico (estabelecimento_id, numero, paciente_id,"
                    " cirurgiao_profissional_id, carater_cirurgia_id, solicitado_em, criado_em, situacao, origem,"
-                   " sala_cirurgica_id, fonte_pagadora_id, inicio_previsto_em, duracao_prevista_minutos)"
-                   " VALUES (1, %s, 1, 1, 1, NOW(), NOW(), 'agendado', %s, %s, %s, NOW(), 60)")
+                   " sala_cirurgica_id, fonte_pagadora_id, tipo_cobertura, inicio_previsto_em,"
+                   " duracao_prevista_minutos)"
+                   " VALUES (1, %s, 1, 1, 1, NOW(), NOW(), 'agendado', %s, %s, %s, %s, NOW(), 60)")
             with root.cursor() as c:
-                c.execute(ins, ("M1", "migracao", None, 5))  # sala inexistente na origem
-                c.execute(ins, ("M2", "migracao", 3, None))  # convênio não informado
-                for numero, sala, fonte in (("S1", None, 5), ("S2", 3, None)):
-                    with self.assertRaises(Exception):  # o agendamento novo continua recusado
-                        c.execute(ins, (numero, "sistema", sala, fonte))
+                c.execute(ins, ("M1", "migracao", None, 5, "convenio"))  # sala inexistente na origem
+                c.execute(ins, ("M2", "migracao", 3, None, None))  # convênio não informado: sem cobertura (G1)
+                # rodada G (F3-3, F3-4): nem o migrado presume a cobertura convênio sem a fonte; o novo exige sala,
+                # cobertura e fonte (recusa pelo CHECK, erro 4025)
+                for numero, origem, sala, fonte, cob in (("S1", "sistema", None, 5, "convenio"),
+                                                         ("S2", "sistema", 3, None, "convenio"),
+                                                         ("S3", "sistema", 3, None, None),
+                                                         ("M3", "migracao", 3, None, "convenio")):
+                    with self.assertRaises(Exception) as e:
+                        c.execute(ins, (numero, origem, sala, fonte, cob))
+                    self.assertEqual(e.exception.args[0], 4025, numero)
                 c.execute("SELECT COUNT(*) FROM agendamento_cirurgico")
                 self.assertEqual(c.fetchone()[0], 2)
         finally:
