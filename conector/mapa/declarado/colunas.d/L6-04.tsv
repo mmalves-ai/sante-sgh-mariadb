@@ -138,7 +138,7 @@ SIPACAGD	=exame	tipo_marcacao.natureza			tipo_marcacao	L6-04 causa da recusa 104
 SIPACAGD	@id:canal_marcacao	marcacao_horario.canal_marcacao_id				recusas-fase2 (P2a): canal próprio da agenda de exames (o TP_AGE desta agenda não é o cadastro de canais da agenda de consultas): gravado ou adotado pela própria linha
 SIPACAGD	#codigo_derivado:TP_AGE:30:exame_canal_	canal_marcacao.codigo			canal_marcacao;antes;adotar:codigo	recusas-fase2 (P2a): canal da agenda de exames criado uma vez por código e adotado depois (como o tipo_marcacao); o canal novo herda os padrões exige_confirmacao=1 e ativo=1; 47.892 marcações
 SIPACAGD	#codigo_derivado:TP_AGE:60:Canal da agenda de exames 	canal_marcacao.descricao			canal_marcacao;presumida	recusas-fase2 (P2a): descrição do canal derivada do código, PRESUMIDA (valor_presumido): o hospital dá o nome pela tela
-SIPACAGD	CONV	marcacao_horario.fonte_pagadora_id			ref:TBCONVEN	L6-04 r4: fonte pagadora
+SIPACAGD	CONV	marcacao_horario.fonte_pagadora_id			ref:TBCONVEN;zero_e_chave	L6-04 r4: fonte pagadora; recusas L2: CONV 0 é a fonte pagadora de código 0 do cadastro (existe na origem e é migrada): 2.632 marcações recusadas no ensaio 8 pelo 0 tomado por vazio
 SIPACAGD	ID_RICADPAC	marcacao_horario.paciente_id	chave_origem			L6-04 r4: paciente cadastrado
 SIPACAGD	@id:pre_cadastro	marcacao_horario.pre_cadastro_id				L6-04 r4 (decisão em F4-decisoes-destino.md): sem paciente cadastrado: o pré-cadastro criado pela linha (vira paciente na chegada)
 SIPACAGD	@estabelecimento	pre_cadastro.estabelecimento_id			pre_cadastro;antes;destino_se:ID_RICADPAC=	L6-04 r4 (decisão em F4-decisoes-destino.md): marcação sem paciente cadastrado: pré-cadastro com os dados da marcação (o produto o converte na chegada)
@@ -151,12 +151,12 @@ SIPACAGD	EMAIL	pre_cadastro.email	email			L6-04 r4 (decisão em F4-decisoes-dest
 SIPACAGD	ENDERECO	pre_cadastro.logradouro	texto			L6-04 r4 (decisão em F4-decisoes-destino.md): endereço
 SIPACAGD	COMPL	pre_cadastro.complemento	texto			L6-04 r4 (decisão em F4-decisoes-destino.md): complemento
 SIPACAGD	BAIRRO	pre_cadastro.bairro	texto			L6-04 r4 (decisão em F4-decisoes-destino.md): bairro
-SIPACAGD	CONV	pre_cadastro.fonte_pagadora_id			ref:TBCONVEN	L6-04 r4 (decisão em F4-decisoes-destino.md): fonte pagadora da marcação
+SIPACAGD	CONV	pre_cadastro.fonte_pagadora_id			ref:TBCONVEN;zero_e_chave	L6-04 r4 (decisão em F4-decisoes-destino.md): fonte pagadora da marcação; recusas L2: CONV 0 é a fonte pagadora de código 0 do cadastro (existe na origem e é migrada): 2.632 marcações recusadas no ensaio 8 pelo 0 tomado por vazio
 SIPACAGD	DATA_HORA_AGENDAMENTO	marcacao_horario.marcado_em	data_hora			L6-04 r4: instante da marcação
 SIPACAGD	USUARIO	marcacao_horario.responsavel_usuario_id			ref:TBUSERS	L6-04 r4: quem marcou, pelo login
 SIPACAGD	RETORNO	marcacao_horario.retorno	booleano_sn			L6-04 r4: S/N
 SIPACAGD	OBS	marcacao_horario.observacao	texto_resumo:600			L6-04 r4: observação da marcação (resumo em 600)
-SIPACAGD	NOME	marcacao_horario.duracao_minutos			ref:SIAGENDA.(NOME,CRM)=(NOME,CRM)@duracao_horario_minutos	L6-04 r4: duração reservada: a da agenda de exames
+SIPACAGD	NOME	marcacao_horario.duracao_minutos	minutos_hhmm		ref:SIAGENDA.(NOME,CRM)=(NOME,CRM)>max:ID>DURACAO	L6-04 r4: duração reservada: a da agenda de exames, pela duração HHMM da origem; recusas L2: o par (nome, CRM) repetido em 2 agendas (mesma duração nas duas, contado na origem) dava pai_ambiguo e recusava 2.035 marcações no ensaio 8: vale a de maior id (escolha_pelo_maior), sem presumir valor
 SIPACAGD	ESPEC	marcacao_horario.especialidade_medica_id			ref:TBESPEC	L6-04 r4: especialidade da marcação
 SIPACAGD	CRM_ATEND	marcacao_horario.executante_profissional_id			ref:TBCBOPRO.COD>ID_TBPROFIS>TBPROFIS	L6-04 r4: profissional que atende, pelo número do conselho
 SIPACAGD	CRM_SOL	marcacao_horario.solicitante_profissional_id			ref:TBCBOPRO.COD>ID_TBPROFIS>TBPROFIS	L6-04 r4: profissional que pediu, pelo número do conselho
