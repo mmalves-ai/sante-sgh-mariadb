@@ -141,7 +141,8 @@ PRPRESCHEMO	INDICACAO_CLINICA	prescricao_item_hemocomponente.indicacao_clinica	t
 PRPRESCHEMO	INICIAR_ADM_AGORA	prescricao_item_hemocomponente.iniciar_agora	booleano_sn			S/N
 PRPRESCHEMO	NAO_AJUSTAR_ESQUEMA_ENF	prescricao_item_hemocomponente.nao_ajustar_horario	booleano_sn			S/N
 PRPRESCMED	ID_PRLANGERAL	prescricao_item_medicamento.prescricao_item_id				item da prescrição (mesma fatia); item recusado: pai_pendente
-PRPRESCMED	ID_GEITENS	prescricao_item_medicamento.insumo_id				apresentação (insumo, destino principal de GEITENS). O CHECK exige item prescritível OU não padronizado: o item prescritível do insumo (destino secundário de GEITENS) ainda não é gravado (pedido L7-07); até lá o padronizado recusa (4025) com pendência
+PRPRESCMED	ID_GEITENS	prescricao_item_medicamento.insumo_id				apresentação (insumo, destino principal de GEITENS). O item prescritível do insumo vem da linha abaixo (L1, 30/11)
+PRPRESCMED	ID_GEITENS	prescricao_item_medicamento.item_prescritivel_id			ref:PRITEM_GEITENS/item_prescritivel;se:ID_PRITEMNAOPAD=,0	L1 (30/11): item prescritível do insumo (PRITEM_GEITENS, um por insumo), como a solução, a glicemia e a receita; só sem item não padronizado (CHECK: um dos dois). Na origem, de 740.789: 666 não padronizados, nenhum com os dois, 737.941 padronizados com par e 2.182 cujo insumo não tem PRITEM_GEITENS (pai_inexistente, sobra)
 PRPRESCMED	ID_PRITEMNAOPAD	prescricao_item_medicamento.item_nao_padronizado_id				item não padronizado (L6-11)
 PRPRESCMED	JUSTIFICATIVA_NAO_PADRONIZ	prescricao_item_medicamento.justificativa_nao_padronizado	texto			justificativa; não padronizado sem ela recusa (CHECK)
 PRPRESCMED	ID_HTCID_NAO_PADRONIZ		chave_origem			não aproveitada: indicação do não padronizado sem coluna no destino

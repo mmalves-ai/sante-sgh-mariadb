@@ -70,6 +70,8 @@ PRMODOVENT	ID	modo_ventilacao_mecanica.codigo	texto			L6-07: chave inteira vira 
 PRMODOVENT	NOME	modo_ventilacao_mecanica.descricao	texto_nome			L6-07: descrição do modo de ventilação
 PRMODOVENT	ID_PRTPLAN	modo_ventilacao_mecanica.tipo_ventilacao	inteiro	valores		L6-07: tipo de ventilação pelo código do tipo de item (código fixo do programa antigo: 11 = ventilação não invasiva, 12 = ventilação mecânica invasiva; evidência no contrato da prescrição do sistema de partida); outro código vira valor_fora_do_dominio (pendência média) e fica o padrão (invasiva)
 PRMODOVENT	ID_DIGITAL		texto			L6-07: descartada: identificador de integração do sistema de origem
+PRMODOVENT	NOME	modo_ventilatorio.codigo	texto		modo_ventilatorio;antes;adotar:codigo	L1 (30/11): o modo também vai ao catálogo de modos ventilatórios do produto (o que a prescrição referencia); código = nome (10 nomes distintos, até 30 caracteres, na origem); mesmo código adota
+PRMODOVENT	NOME	modo_ventilatorio.descricao	texto_nome		modo_ventilatorio	L1 (30/11): descrição do modo
 PRTPLAN_GETABVIA	ID_PRTPLAN	tipo_item_prescricao_via.tipo_item_prescricao_id	chave_origem			L6-07: tipo de item pelo conector_origem
 PRTPLAN_GETABVIA	ID_GETABVIA	tipo_item_prescricao_via.via_de_uso_id			ref:GETABVIA	L6-07: via de uso pela chave textual do pai (referência declarada: a gerada não liga coluna de texto)
 PRTPLAN_GETABVIA	VISIVEL	tipo_item_prescricao_via.visivel	booleano_sn			L6-07: S/N; nulo fica com o padrão (visível)

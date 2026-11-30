@@ -2,7 +2,7 @@ tabela	coluna	destino	regra	depara	via	motivo
 PRITENSGLICEMIA	ID_PRPRESCPROCED	prescricao_item_glicemia.prescricao_item_id			ref:PRPRESCPROCED>ID_PRLANGERAL>PRLANGERAL	L6-13: item prescrito: o controle glicêmico (PRPRESCPROCED) leva ao item (PRLANGERAL) pela origem; NOT NULL
 PRITENSGLICEMIA	#seq:ID_PRPRESCPROCED	prescricao_item_glicemia.sequencia				L6-13: ordem da faixa na escala
 PRITENSGLICEMIA	INTERVALO_INICIAL_DOSE	prescricao_item_glicemia.glicemia_minima	inteiro			L6-13: início da faixa
-PRITENSGLICEMIA	INTERVALO_FINAL_DOSE	prescricao_item_glicemia.glicemia_maxima	inteiro			L6-13: fim da faixa; menor que o início recusa (CHECK)
+PRITENSGLICEMIA	INTERVALO_FINAL_DOSE	prescricao_item_glicemia.glicemia_maxima	inteiro_zero_nulo			L1 (30/11): fim da faixa; 0 = faixa sem limite superior (na origem, 45.897 de 330.314: todos com fim 0 e início > 0), vira NULL (CHECK máxima >= mínima)
 PRITENSGLICEMIA	ID_PRITEMNAOPAD	prescricao_item_glicemia.item_nao_padronizado_id				L6-13: item não padronizado
 PRITENSGLICEMIA	JUSTIFICATIVA_NAO_PADRONIZ	prescricao_item_glicemia.justificativa_nao_padronizado	texto			L6-13: justificativa do não padronizado
 PRITENSGLICEMIA	QTDE_DOSE	prescricao_item_glicemia.dose	decimal			L6-13: dose da faixa; negativa recusa (CHECK)
@@ -60,7 +60,7 @@ PRITENSESQ	ID_PRKITSOL	prescricao_item_solucao_etapa.kit_prescricao_id				L6-13:
 PRITENSESQ	DOSE_EXTRA_ANTIMICROBIANO	prescricao_item_solucao_etapa.dose_extra_antimicrobiano	booleano_sn			L6-13: S/N
 PRITENSESQ	JUSTIFICATIVA_ITEM_ALERGICO	prescricao_item_solucao_etapa.justificativa_item_alergico	texto			L6-13: alergia
 PRITENSESQ	ID		chave_origem			L6-13: não aproveitada: chave da origem: fica em conector_origem
-PRITENSESQ	ID_GEITENS	prescricao_item_solucao_etapa.item_prescritivel_id			ref:PRITEM_GEITENS/item_prescritivel	L6-13: item prescritível do insumo: o que a L6-11 grava (ou adota) pela linha de parâmetros do insumo, um por insumo (PRITEM_GEITENS, chave ID_GEITENS); sem item: pai_inexistente e, com dose, recusa pelo CHECK (medido na imagem de referência, só contagem, 2026-11-21: 166.900 de 166.974 componentes com insumo, todos em PRITEM_GEITENS)
+PRITENSESQ	ID_GEITENS	prescricao_item_solucao_etapa.item_prescritivel_id			ref:PRITEM_GEITENS/item_prescritivel;se:ID_PRITEMNAOPAD=,0	L1 (30/11): só sem item não padronizado (CHECK: exatamente um; na origem 2.367 com os dois, todos com o insumo igual ao ITEM do não padronizado: nada se perde). L6-13: item prescritível do insumo: o que a L6-11 grava (ou adota) pela linha de parâmetros do insumo, um por insumo (PRITEM_GEITENS, chave ID_GEITENS); sem item: pai_inexistente e, com dose, recusa pelo CHECK (medido na imagem de referência, só contagem, 2026-11-21: 166.900 de 166.974 componentes com insumo, todos em PRITEM_GEITENS)
 PRITENSESQ	ID_GENOMCOM		chave_origem			L6-13: não aproveitada: apresentação comercial (licenciado no destino de-para do cliente); o item é o prescritível
 PRITENSESQ	ID_HTCID_NAO_PADRONIZ		chave_origem			L6-13: não aproveitada: indicação do não padronizado aponta histórico de CID (termo vigente), sem coluna equivalente
 PRITENSESQ	OLD_ID_GERAL		inteiro			L6-13: descartada: coluna da versão antiga do sistema de origem, sem uso
@@ -74,7 +74,7 @@ PRITENSESQ	OLD_ID_GELANSAI		inteiro			L6-13: descartada: coluna da versão antig
 PRPRESCVI	ID_PRLANGERAL	prescricao_item_ventilacao.prescricao_item_id				L6-13: item prescrito
 PRPRESCVI	=invasiva	prescricao_item_ventilacao.modalidade				L6-13: a tabela da origem é a da ventilação invasiva
 PRPRESCVI	ID_PRVIAAEREA	prescricao_item_ventilacao.via_aerea_id				L6-13: via aérea
-PRPRESCVI	ID_PRMODOVENT	prescricao_item_ventilacao.modo_ventilatorio_id			ref:PRMODOVENT>NOME>PRFA_CAD_MODO_RESPIR.DESCRICAO	L6-13: modo ventilatório pelo nome do modo da origem (decisão); sem par: pai_inexistente e recusa (CHECK do modo)
+PRPRESCVI	ID_PRMODOVENT	prescricao_item_ventilacao.modo_ventilatorio_id			ref:PRMODOVENT/modo_ventilatorio	L1 (30/11): o modo da prescrição (PRMODOVENT) no catálogo de modos ventilatórios do produto, gravado pela própria PRMODOVENT; pelo nome no cadastro respiratório nenhum dos 10 modos achava par (0 de 10), e as 19.757 prescrições de ventilação recusavam pelo CHECK do modo
 PRPRESCVI	FIO2	prescricao_item_ventilacao.fracao_inspirada_oxigenio	faixa:21,100			L6-13: FiO2 em %: a unidade da origem é % (medido na imagem de referência, só contagem, 2026-11-21: 4.610 de 4.610 FiO2 com a unidade 5 de PRUNIDRESPOSTA, nome '%'); fora de 21..100 vira NULL com pendência
 PRPRESCVI	FREQUENCIA_RESPIRATORIA	prescricao_item_ventilacao.frequencia_respiratoria	inteiro			L6-13: frequência
 PRPRESCVI	PEEP	prescricao_item_ventilacao.peep_cmh2o	inteiro			L6-13: PEEP (cmH2O)
@@ -92,7 +92,7 @@ PRPRESCVI	PRESSAO		inteiro			L6-13: não vai para a coluna em cmH2O (unidade mmH
 PRPRESCVNI	ID_PRLANGERAL	prescricao_item_ventilacao.prescricao_item_id				L6-13: item prescrito
 PRPRESCVNI	=nao_invasiva	prescricao_item_ventilacao.modalidade				L6-13: a tabela da origem é a da ventilação nao invasiva
 PRPRESCVNI	ID_PRVIAAEREA	prescricao_item_ventilacao.via_aerea_id				L6-13: via aérea
-PRPRESCVNI	ID_PRMODOVENT	prescricao_item_ventilacao.modo_ventilatorio_id			ref:PRMODOVENT>NOME>PRFA_CAD_MODO_RESPIR.DESCRICAO	L6-13: modo ventilatório pelo nome do modo da origem (decisão); sem par: pai_inexistente e recusa (CHECK do modo)
+PRPRESCVNI	ID_PRMODOVENT	prescricao_item_ventilacao.modo_ventilatorio_id			ref:PRMODOVENT/modo_ventilatorio	L1 (30/11): o modo da prescrição (PRMODOVENT) no catálogo de modos ventilatórios do produto, gravado pela própria PRMODOVENT; pelo nome no cadastro respiratório nenhum dos 10 modos achava par (0 de 10), e as 19.757 prescrições de ventilação recusavam pelo CHECK do modo
 PRPRESCVNI	FIO2	prescricao_item_ventilacao.fracao_inspirada_oxigenio	faixa:21,100			L6-13: FiO2 em %: a unidade da origem é % (medido na imagem de referência, só contagem, 2026-11-21: 830 de 830 FiO2 com a unidade 5 de PRUNIDRESPOSTA); fora de 21..100 vira NULL com pendência
 PRPRESCVNI	#codigo_derivado:PRESSAO_INSPIRATORIA:1000:ipap_mmhg_	prescricao_item_ventilacao.observacao	inteiro			L6-13: IPAP NÃO vai para pressao_inspiratoria_cmh2o: a unidade da origem é mmHg (medido na imagem de referência, só contagem, 2026-11-21: 356 de 356 com a unidade 4 de PRUNIDRESPOSTA) e o motor não converte (pedido #medida); o valor fica na observação com a unidade
 PRPRESCVNI	#codigo_derivado:PRESSAO_EXPIRATORIA:1000:epap_mmhg_	prescricao_item_ventilacao.observacao	inteiro			L6-13: EPAP: mesma regra da IPAP, concorrente na observação (vale a primeira com valor; medido na imagem de referência, só contagem, 2026-11-21: 1 EPAP preenchida, na mesma linha de uma IPAP: essa EPAP espera o pedido #medida, perda registrada)
@@ -401,6 +401,7 @@ HTCHKGERAL	DATA_HORA_CHECAR	horario_administracao_evento.previsto_anterior_em	da
 HTCHKGERAL	ID_PRSITUACAOCHECAGEM	horario_administracao_evento.situacao_checagem_id			ref:PRSITUACAOCHECAGEM	L6-13: situação pelo código
 HTCHKGERAL	QTDE_ADMINISTRADA	horario_administracao_evento.quantidade_administrada	decimal_nao_negativo			L6-13: quantidade
 HTCHKGERAL	JUSTIFICATIVA_SITUACAO_CHECAGEM	horario_administracao_evento.motivo	texto			L6-13: justificativa
+HTCHKGERAL	=sem motivo registrado na origem	horario_administracao_evento.motivo				L5: concorrente: o evento não administrado exige motivo (CHECK) e a origem não tem justificativa em 21 de 23 históricos N (só contagem, 30/11); texto verdadeiro, não presunção (como PRCHKGERAL e PREXTRATOITEM_PRCHKGERAL)
 HTCHKGERAL	JUSTIFICATIVA_LANC_RETROATIVO	horario_administracao_evento.lancamento_retroativo	preenchido			L6-13: retroativo quando há justificativa
 HTCHKGERAL	ID_TBCBOPRO_SITUACAO_CHECAGEM	horario_administracao_evento.profissional_id			ref:TBCBOPRO>ID_TBPROFIS>TBPROFIS	L6-13: profissional
 HTCHKGERAL	ID		chave_origem			L6-13: não aproveitada: chave da origem: fica em conector_origem

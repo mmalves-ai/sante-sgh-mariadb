@@ -35,7 +35,7 @@ class L6_13(unittest.TestCase):
                 self.assertEqual(c["via"].split(";")[0], "ref:TBCBOPRO>ID_TBPROFIS>TBPROFIS", c["coluna"])
 
     def test_item_prescritivel_pela_linha_de_parametros_do_insumo(self):
-        refs = {c["via"] for c in self.decl if (c.get("destino") or "").endswith(".item_prescritivel_id")}
+        refs = {c["via"].split(";")[0] for c in self.decl if (c.get("destino") or "").endswith(".item_prescritivel_id")}
         self.assertEqual(refs, {"ref:PRITEM_GEITENS/item_prescritivel"})
 
     def test_evento_derivado_da_situacao(self):
