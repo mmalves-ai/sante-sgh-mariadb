@@ -1698,8 +1698,11 @@ def _servir(cm, filhos, fila, ao_feito, somar=frozenset(), agenda=None):
                 # `diario` (cada parte com o seu `seq`), como o reutilizado (K2)
                 if agenda is not None and con not in juntando and agenda.trava.ativa():  # reserva o que o coordenador vai crescer na junção
                     juntando.add(con)
-                    agenda.trava.reservar_mb(("juncao", con), os.getpid(),
-                                             agenda.trava.medir([pid]) - agenda.trava.base_grav)
+                    # H2-2: o que o gravador cresceu desde que pegou a tarefa (sem o estado herdado no nascimento ou
+                    # na sincronização, que o coordenador já tem); sem reserva da tarefa, desde a base
+                    rv = agenda.trava.reservas.get(con)
+                    agenda.trava.reservar_mb(("juncao", con), os.getpid(), agenda.trava.medir([pid]) - (
+                        rv[2] if rv is not None and rv[1] == pid else agenda.trava.base_grav))
                 aplicar(con, a[0])
                 batida()
             elif op == "fim":
@@ -1966,8 +1969,16 @@ class Trava:
         """D8: limite - folga - privado de agora - o que as tarefas em curso ainda vão crescer (max(0, projeção - já
         crescido desde o pegar))."""
         vivos = set(self.pids()) | {os.getpid()}
-        falta = sum(max(0.0, pj - max(0.0, self.medir([pid]) - b)) for pj, pid, b in self.reservas.values()
-                    if pid in vivos)
+        # H1 (revisão H2-1): somada POR PROCESSO. Várias reservas no mesmo pid (as junções simultâneas no coordenador;
+        # a base e a tarefa do gravador) descontavam cada uma o crescimento inteiro dele, e a junção A consumia a
+        # reserva da B. Por pid: o total reservado menos o que ele cresceu desde a reserva mais antiga (para a base e a
+        # tarefa do gravador, o mesmo valor de antes, que as encadeava pela base).
+        por = {}
+        for pj, pid, b in self.reservas.values():
+            if pid in vivos:
+                t, b0 = por.get(pid, (0.0, b))
+                por[pid] = (t + pj, min(b0, b))
+        falta = sum(max(0.0, t - max(0.0, self.medir([pid]) - b0)) for pid, (t, b0) in por.items())
         return self.limite - self.folga - self.atual() - falta
 
     def reservar(self, chave, pid, est, pais_mb=0):
@@ -1989,10 +2000,25 @@ class Trava:
         self.reservar_mb(("base", chave), pid, self.base_grav)
 
     def soltar(self, chave, tudo=False):
-        self.reservas.pop(chave, None)
+        self._soltar_uma(chave)
         if tudo:  # o gravador terminou: a base e a junção dele saem (o que cresceu já está medido)
-            self.reservas.pop(("base", chave), None)
-            self.reservas.pop(("juncao", chave), None)
+            self._soltar_uma(("base", chave))
+            self._soltar_uma(("juncao", chave))
+
+    def _soltar_uma(self, chave):
+        """H1 (revisão H2-1): a reserva que sai leva o que o processo cresceu por ela; as outras do mesmo pid passam a
+        medir o crescimento só dali em diante (a junção A que terminou não cobre a falta da B)."""
+        r = self.reservas.pop(chave, None)
+        if r is None:
+            return
+        pj, pid, b = r
+        outras = [k for k, v in self.reservas.items() if v[1] == pid]
+        if not outras:
+            return
+        gasto = min(pj, max(0.0, self.medir([pid]) - b))
+        for k in outras:
+            pj2, _, b2 = self.reservas[k]
+            self.reservas[k] = (pj2, pid, b2 + gasto)
 
     def mb(self, est, pais_mb=0):
         return (est or 0) * self.kb / 1024 + (pais_mb or 0)

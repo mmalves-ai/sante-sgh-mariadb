@@ -97,7 +97,7 @@ class TravaH1(unittest.TestCase):
         livre0 = t.livre()
         t.nascer("g", 101)
         self.assertEqual(livre0 - t.livre(), 2048)
-        self.assertEqual(t.novos(5), int(t.livre() // 2048))
+        self.assertEqual(t.novos(5), min(5, int(t.livre() // 2048)))
         med[101] = 100 + 1500  # recebeu parte do estado: a reserva cai o que ele cresceu, a medida sobe o mesmo
         self.assertEqual(livre0 - t.livre(), 2048)
         t.reservar("g", 101, 2048 * 1024 / t.kb)  # tarefa de 2 GB: conta só o que ele crescer depois da base
@@ -118,6 +118,21 @@ class TravaH1(unittest.TestCase):
         self.assertEqual(livre0 - t.livre(), 6000)
         t.soltar("g", tudo=True)
         self.assertEqual(livre0 - t.livre(), 3000)
+
+
+    def test_duas_juncoes_no_mesmo_coordenador_nao_se_consomem(self):
+        """Revisão H2-1: A e B reservam 6 GB cada no coordenador; A junta 6 GB; a falta de B continua inteira."""
+        med = {os.getpid(): 1000, 101: 9000}
+        t = self._trava(med)
+        t.folga = 0
+        livre0 = t.livre()
+        t.reservar_mb(("juncao", "a"), os.getpid(), 6000)
+        t.reservar_mb(("juncao", "b"), os.getpid(), 6000)
+        self.assertEqual(livre0 - t.livre(), 12000)
+        med[os.getpid()] = 7000  # A juntou tudo: a medida subiu 6000, a falta cai 6000 (a de B fica)
+        self.assertEqual(livre0 - t.livre(), 12000)
+        t.soltar("a", tudo=True)
+        self.assertEqual(livre0 - t.livre(), 6000 + 6000)
 
 
 if __name__ == "__main__":
