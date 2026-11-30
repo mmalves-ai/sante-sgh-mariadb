@@ -2044,6 +2044,12 @@ class CargaMapa(carga.Carga):
             return None, "pai_pendente", self.prop.gravidade_pai(ref, cpai, ant[4])
         return ant[0], None, None
 
+    def _prop_recusa(self, t, chave, regra, gravidade):
+        """Recusa da linha no propagador. Carga-m M3 (decisão 89, achados ALTA da revisão M2): a recusa em cascata
+        (`pai_pendente`, sempre de pai recusado) não guarda nada por filha (`prop._pend` cresce só com as raízes); o
+        neto lê a gravidade da filha no de-para dela (`gravidade_pai`), igual ao que o registro dava."""
+        if regra != "pai_pendente":
+            self.prop.registrar(t, chave, regra, gravidade)
     def _principal(self, tab):
         """Destino principal de uma tabela da origem (o de `planejar`; sem declaração, o primeiro do mapa)."""
         if tab not in self._princ:
@@ -4736,7 +4742,7 @@ class CargaMapa(carga.Carga):
                     if sit == "igual":
                         self._readiar_anulaveis(p, linha, chave, ant)
                 elif ant[3]:
-                    self.prop.registrar(t, chave, ant[3], ant[4] or "alta")
+                    self._prop_recusa(t, chave, ant[3], ant[4] or "alta")
                 continue
             if chave in colide:
                 vals, campos, pend, recusa, adiadas = None, None, [], ("codigo_colisao_caixa", "media"), []
@@ -4831,7 +4837,7 @@ class CargaMapa(carga.Carga):
                     self._recusar(t, chave, ents[0], h, *_pa(recusa))
                 else:  # o registro da recusa vai no lote do bloco (nenhuma inserção no destino)
                     self._linha_adiada(t, chave, ents[0], h, lambda: self._recusar(t, chave, ents[0], h, *_pa(recusa)))
-                self.prop.registrar(t, chave, *recusa)
+                self._prop_recusa(t, chave, *recusa)
                 continue
             dif = [x for x in pend if getattr(x, "adia", False)]  # recusas fase 3: `pendencia_se_nulo` adiada
             for x in pend:
