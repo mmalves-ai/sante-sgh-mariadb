@@ -370,7 +370,7 @@ PREXTRATOITEM_SUBST	FUSO_HORARIO_HISTORICO		inteiro			L7-08: não carregada: fus
 GELANPED	ID_GECADPED	pedido_compra_item.pedido_compra_id	chave_origem			L7-08: pedido de compra (GECADPED, L7-07); cabeçalho que não virou pedido (cotação, licitação): pai_inexistente e NOT NULL recusa
 GELANPED	#seq:ID_GECADPED	pedido_compra_item.sequencia				L7-08: linha do pedido (ordem da chave)
 GELANPED	ITEM	pedido_compra_item.insumo_id	chave_origem		ref:GEITENS	L7-08: insumo pelo código
-GELANPED	ITEM	pedido_compra_item.unidade_medida_id	texto		ref:GEITENS>UNI_ARM>TBUNICON	L7-08: unidade de estoque do insumo; sem unidade: CHECK recusa
+GELANPED	ITEM	pedido_compra_item.unidade_medida_id			ref:GEITENS@estoque_unidade_medida_id	L7-08: unidade de estoque do insumo; sem unidade: CHECK recusa; rodada F (C1): a unidade é a de estoque que o insumo gravou no destino (UNI_ARM normalizada ou, sem ela, a de consumo presumida), nunca a UNI_ARM crua
 GELANPED	FATOR	pedido_compra_item.fator_conversao	decimal_zero_nulo			L7-08: fator da unidade de compra; vazio ou 0: padrão do destino
 GELANPED	QTDE	pedido_compra_item.quantidade	decimal			L7-08: quantidade pedida; zero: CHECK recusa
 GELANPED	VLR_UNI	pedido_compra_item.valor_unitario	decimal			L7-08: valor unitário

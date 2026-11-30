@@ -15,7 +15,7 @@ GEITENS	COD	insumo.codigo	texto			L7-07: chave inteira da origem gravada como c�
 GEITENS	NOME	insumo.nome	texto_nome			L7-07: sem nome recusa a linha (NOT NULL)
 GEITENS	COD	insumo.nome	texto		presumida	L7-07 (recusas fase 3): sem nome, o código como nome (1 medido), valor_presumido
 GEITENS	=~outro	insumo.tipo				L7-07: o tipo vem de várias marcas da origem (MAT, MEDGERAL, SOLUCAO, DIET*): entra 'outro' com valor_presumido por linha (de-para por marcas pedido no L7-07.json)
-GEITENS	GRU	insumo.grupo_insumo_id	chave_origem		ref:GEGRUPOS	L7-07: grupo do insumo (L7, ordem 548); nunca visto: pai_inexistente e recusa (NOT NULL)
+GEITENS	GRU	insumo.grupo_insumo_id	chave_origem		ref:GEGRUPOS;zero_e_chave	L7-07: grupo do insumo (L7, ordem 548); nunca visto: pai_inexistente e recusa (NOT NULL); rodada F (C1): zero_e_chave: o grupo 0 existe na origem e é carregado (2 insumos com GRU 0)
 GEITENS	UNI_ARM	insumo.estoque_unidade_medida_id	chave_origem		ref:TBUNICON;normalizar	L7-07: unidade de estoque (mesma fatia); recusada: pai_pendente; nunca vista: pai_inexistente e recusa (NOT NULL); recusas fase 3 (R2b): sem par exato, a chave da unidade com maiúsculas e sem espaços nas pontas (par único, chave_normalizada)
 GEITENS	UNI_CON	insumo.estoque_unidade_medida_id	chave_origem		ref:TBUNICON;presumida	L7-07 (recusas fase 3): sem unidade de estoque válida, a de consumo (514 medidos), valor_presumido
 GEITENS	UNI_COMP	insumo.compra_unidade_medida_id	chave_origem		ref:TBUNICON	L7-07: unidade de compra; nunca vista: NULL com pai_inexistente
@@ -238,7 +238,7 @@ GELANPAC	DATA	movimento_estoque.competencia	data_primeiro_dia_mes			L7-07 r3: co
 GELANPAC	=migracao_saida	movimento_estoque.tipo_movimento_estoque_id			cod:tipo_movimento_estoque.codigo	L7-07 r3: tipo nativo de migração (07_chaves.sql), achado pelo código; a origem não tem coluna de tipo
 GELANPAC	=saida	movimento_estoque.natureza				L7-07 r3: consumo do paciente: saída (quantidades medidas todas positivas)
 GELANPAC	ITEM	movimento_estoque.insumo_id	chave_origem		ref:GEITENS	L7-07 r3: insumo consumido
-GELANPAC	ITEM	movimento_estoque.unidade_medida_id	chave_origem		ref:GEITENS>UNI_ARM>TBUNICON	L7-07 r3: unidade de estoque do insumo
+GELANPAC	ITEM	movimento_estoque.unidade_medida_id			ref:GEITENS@estoque_unidade_medida_id	L7-07 r3: unidade de estoque do insumo; rodada F (C1): a unidade é a de estoque que o insumo gravou no destino (UNI_ARM normalizada ou, sem ela, a de consumo presumida), nunca a UNI_ARM crua
 GELANPAC	QTDE	movimento_estoque.quantidade	decimal			L7-07 r3: quantidade lançada
 GELANPAC	QTDE	movimento_estoque.quantidade_estoque	decimal			L7-07 r3: lançada na unidade de estoque
 GELANPAC	VALOR	movimento_estoque.valor_total	decimal_nao_negativo			L7-07 r3: valor do lançamento
@@ -297,7 +297,7 @@ GELANNFS	@id:nota_entrada	nota_entrada_item.nota_entrada_id				L7-07 r3: cabeça
 GELANNFS	#seq_livre:ANO+MES+DOC:SEQ	nota_entrada_item.sequencia				L7-07 (recusas fase 2, A04 e M3 do C1): sequência do item na nota: o SEQ único no grupo ANO, MES, DOC é preservado; só o repetido (2 medidos) ganha o próximo livre, com pendência que guarda o original
 GELANNFS	ITEM_NOTA_ENTRADA	nota_entrada_item.numero_item_documento	inteiro			L7-07 r3: número do item no documento
 GELANNFS	ITEM	nota_entrada_item.insumo_id	chave_origem		ref:GEITENS	L7-07 r3: insumo
-GELANNFS	ITEM	nota_entrada_item.unidade_medida_id	chave_origem		ref:GEITENS>UNI_ARM>TBUNICON	L7-07 r3: unidade de estoque do insumo
+GELANNFS	ITEM	nota_entrada_item.unidade_medida_id			ref:GEITENS@estoque_unidade_medida_id	L7-07 r3: unidade de estoque do insumo; rodada F (C1): a unidade é a de estoque que o insumo gravou no destino (UNI_ARM normalizada ou, sem ela, a de consumo presumida), nunca a UNI_ARM crua
 GELANNFS	FATOR	nota_entrada_item.fator_conversao	decimal_zero_nulo			L7-07 r3: 0 = sem conversão: fica o padrão 1
 GELANNFS	QTDE	nota_entrada_item.quantidade	decimal			L7-07 r3: quantidade comprada
 GELANNFS	QTDE_ARM	nota_entrada_item.quantidade_estoque	decimal_zero_nulo			L7-07 r3: na unidade de estoque (8.901 vazias ou zero medidas: vale QTDE, coluna concorrente)
@@ -326,7 +326,7 @@ GELANNFS	#data:ANO,MES	movimento_estoque.competencia			movimento_estoque	L7-07 r
 GELANNFS	=migracao_entrada	movimento_estoque.tipo_movimento_estoque_id			movimento_estoque;cod:tipo_movimento_estoque.codigo	L7-07 r3: tipo nativo de migração
 GELANNFS	=entrada	movimento_estoque.natureza			movimento_estoque	L7-07 r3: entrada por nota
 GELANNFS	ITEM	movimento_estoque.insumo_id	chave_origem		movimento_estoque;ref:GEITENS	L7-07 r3: insumo
-GELANNFS	ITEM	movimento_estoque.unidade_medida_id	chave_origem		movimento_estoque;ref:GEITENS>UNI_ARM>TBUNICON	L7-07 r3: unidade de estoque
+GELANNFS	ITEM	movimento_estoque.unidade_medida_id			movimento_estoque;ref:GEITENS@estoque_unidade_medida_id	L7-07 r3: unidade de estoque; rodada F (C1): a unidade é a de estoque que o insumo gravou no destino (UNI_ARM normalizada ou, sem ela, a de consumo presumida), nunca a UNI_ARM crua
 GELANNFS	QTDE	movimento_estoque.quantidade	decimal		movimento_estoque	L7-07 r3: quantidade
 GELANNFS	QTDE_ARM	movimento_estoque.quantidade_estoque	decimal_zero_nulo		movimento_estoque	L7-07 r3: na unidade de estoque; vazia: QTDE (concorrente)
 GELANNFS	QTDE	movimento_estoque.quantidade_estoque	decimal		movimento_estoque	L7-07 r3: concorrente de QTDE_ARM
