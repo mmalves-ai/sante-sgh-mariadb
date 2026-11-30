@@ -36,11 +36,14 @@ def _rastro(tab, pedidas, achadas):
 
 
 def minimo():
-    """Entradas a partir das quais o pai vai por bloco (0 desliga)."""
+    """Entradas a partir das quais o pai vai por bloco (0 desliga). Padrão DESLIGADO (29/11, revisão D11): a 1 M o bloco
+    não reduziu a memória do gravador (privado 1.764 x 1.763 MB, LRU de 256 MB guarda ~75% do pai), lê o conector_origem
+    vivo em READ COMMITTED (o inteiro é uma foto) e ainda tem consulta pontual no caminho com passos. Liga-se só com a
+    medida que prove ganho (pai de 5 M ou mais) e esses dois pontos resolvidos."""
     try:
-        return int(os.environ.get("CONECTOR_DEPARA_BLOCO_MIN") or 1000000)
+        return int(os.environ.get("CONECTOR_DEPARA_BLOCO_MIN") or 0)
     except ValueError:
-        return 1000000
+        return 0
 
 
 def lru_mb():
