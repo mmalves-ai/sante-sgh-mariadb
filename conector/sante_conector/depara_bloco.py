@@ -26,20 +26,25 @@ _POR_ENTRADA = 360  # bytes por entrada do LRU (nó do OrderedDict, chave, tupla
 ROTULO = ["-"]  # D10 (rastro): a tabela em curso que pediu (ou "fase2")
 
 
-def _rastro(tab, pedidas, achadas):
-    """Teste (CONECTOR_D7_RASTRO=<arquivo>): uma linha por consulta em lote, só tabelas e contagens (pai, chaves
-    pedidas, achadas, tabela em curso); `pedidas` = -1 marca a leitura inteira (`_encher`)."""
+def _rastro(tab, pedidas, achadas, tipo="lote"):
+    """Teste (CONECTOR_D7_RASTRO=<arquivo>): uma linha por consulta ao banco, só tabelas e contagens (pai, chaves
+    pedidas, achadas, tabela em curso, tipo); `pedidas` = -1 marca a leitura inteira (`_encher`). E2: o tipo separa a
+    consulta em lote (`lote`, o prefetch do bloco) da pontual (`pontual`, a chave que o prefetch não trouxe) e da
+    conferência do `len` (`len`): toda ida ao banco entra na contagem."""
     p = os.environ.get("CONECTOR_D7_RASTRO")
     if p:
         with open(p, "a") as f:
-            f.write("%s %d %d %s\n" % (tab, pedidas, achadas, ROTULO[0]))
+            f.write("%s %d %d %s %s\n" % (tab, pedidas, achadas, ROTULO[0], tipo))
 
 
 def minimo():
-    """Entradas a partir das quais o pai vai por bloco (0 desliga). Padrão DESLIGADO (29/11, revisão D11): a 1 M o bloco
-    não reduziu a memória do gravador (privado 1.764 x 1.763 MB, LRU de 256 MB guarda ~75% do pai), lê o conector_origem
-    vivo em READ COMMITTED (o inteiro é uma foto) e ainda tem consulta pontual no caminho com passos. Liga-se só com a
-    medida que prove ganho (pai de 5 M ou mais) e esses dois pontos resolvidos."""
+    """Entradas a partir das quais o pai vai por bloco (0 desliga). Padrão DESLIGADO (30/11, revisão E4): o ganho de
+    memória a 5 M ou mais não foi medido (a medida prendia a foto do teste, ~15 GB), e a regra D11 só liga com a prova.
+    Com CONECTOR_DEPARA_BLOCO_MIN=10000000 vale o desenho do E2 (29/11): só o pai gigante (na
+    ProntoCardio, a TBCABTRILHA, 32,9 M, lida pela TBLANTRILHASGH; o de-para inteiro dela custa ~11,8 GB no gravador).
+    A 1 M (D11) o LRU de 256 MB guardava ~75% do pai e não havia ganho. As duas garantias da revisão D11: o bloco só vale
+    com o pai CONCLUÍDO nesta execução (`carga._pai_concluido`: a leitura viva é uma foto estável) e sem consulta
+    pontual escondida no caminho com passos (`_d7_coletar` até o ponto fixo; toda ida ao banco contada aqui)."""
     try:
         return int(os.environ.get("CONECTOR_DEPARA_BLOCO_MIN") or 0)
     except ValueError:
@@ -89,7 +94,15 @@ class DeParaBloco(DePara):
         if self._cheio is not None:
             return
         lru, loc, fora = self._lru, self._loc, self._apag
-        faltam = list(dict.fromkeys(k for k in chaves if k not in lru and k not in fora and not DePara.__contains__(loc, k)))
+        # E2: a chave do bloco que já está no LRU é renovada (vai ao fim): sem isso, com o pai maior que o LRU, as
+        # chaves novas deste lote (e do seguinte, no mesmo bloco) despejavam a antiga antes de a linha usá-la, e ela
+        # voltava pontual (EXE_F3 a 1 M com LRU de 256 MB: 3.562 consultas pontuais, ~18 por bloco)
+        faltam = []
+        for k in dict.fromkeys(chaves):
+            if k in lru:
+                lru.move_to_end(k)
+            elif k not in fora and not DePara.__contains__(loc, k):
+                faltam.append(k)
         for i in range(0, len(faltam), LOTE):
             parte = faltam[i:i + LOTE]
             achou = dict(self.ler(parte))
@@ -106,12 +119,13 @@ class DeParaBloco(DePara):
         if v is None and self._coleta is not None:
             self._coleta.append(k)
             return _AUSENTE
-        if v is None:
-            self.prefetch((k,))
-            v = lru.get(k, _AUSENTE)  # LRU mínimo: a chave recém-lida pode já ter saído
-            if k not in lru:
-                achou = dict(self.ler([k]))
-                v = achou.get(k, _AUSENTE)
+        if v is None:  # E2: a chave que o prefetch do bloco não trouxe: uma consulta, contada como pontual
+            achou = dict(self.ler([k]))
+            self.consultas += 1
+            self.lidas += 1
+            _rastro(self.tab, 1, len(achou), "pontual")
+            v = achou.get(k, _AUSENTE)
+            self._guardar(k, v)
         else:
             lru.move_to_end(k)
         return v
@@ -196,7 +210,10 @@ class DeParaBloco(DePara):
         ks = list(self._loc) + list(self._apag)
         no_banco = set()
         for i in range(0, len(ks), LOTE):
-            no_banco.update(k for k, _v in self.ler(ks[i:i + LOTE]))
+            ach = [k for k, _v in self.ler(ks[i:i + LOTE])]
+            self.consultas += 1
+            _rastro(self.tab, len(ks[i:i + LOTE]), len(ach), "len")
+            no_banco.update(ach)
         return n + sum(1 for k in self._loc if k not in no_banco) - sum(1 for k in self._apag if k in no_banco)
 
     def __bool__(self):

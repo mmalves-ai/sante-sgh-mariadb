@@ -72,6 +72,27 @@ class Equivalencia(unittest.TestCase):
             self.assertLessEqual(por[("EXE_PAI", cam)], 2, cam)
         self.assertLessEqual(por.get(("EXE_F1", "EXE_NETO"), 0), 2)
         self.assertLessEqual(len(pai), 10)
+        # E2: nenhuma ida ao banco fora do lote do bloco (a pontual do caminho com passos agora é contada)
+        self.assertFalse([x for x in lb if len(x) > 4 and x[4] != "lote"], "consulta pontual ao pai por bloco")
+
+    def test_pai_nao_concluido_le_inteiro(self):
+        """E2 (revisão D11): sem a marca de tabela concluída nesta execução, o pai não vai por bloco (a leitura viva
+        não seria uma foto): lê inteiro, com o mesmo resultado."""
+        from sante_conector import continuar
+        with mock.patch.object(continuar, "marcar", lambda *a, **k: None):
+            rb = _modo(True, "exemplo_d7")
+        ri = _modo(False, "exemplo_d7")
+        self.assertEqual(rb[0]["erros"], [])
+        self.assertEqual(rb[2], [], "pai por bloco sem a marca de concluída")
+        fi, fb = (_comparavel(x[1], set()) for x in (ri, rb))
+        self.assertEqual(fb["marcas"], [])  # a marca desligada (o resto igual)
+        for k in fi:
+            if k != "marcas":
+                self.assertEqual(fb[k], fi[k], k)
+
+    def test_padrao_so_pai_gigante(self):
+        with mock.patch.dict(os.environ, {"CONECTOR_DEPARA_BLOCO_MIN": ""}):
+            self.assertEqual(depara_bloco.minimo(), 0)  # E4: desligado até a medida a 5 M ou mais
 
     def test_outras_fatias(self):
         for fatia in ("exemplo_d1", "exemplo", "exemplo_w2", "exemplo_k1", "exemplo_v7"):
@@ -88,10 +109,14 @@ class Equivalencia(unittest.TestCase):
                          "medição: CONECTOR_SO=d7_medir:<linhas do pai e de cada filho>")
     def test_medir(self):
         from sante_conector.sintetica_d import exemplo_d7
-        n = int(os.environ["CONECTOR_SO"].split(":")[1])
+        # E2: d7_medir:<linhas>[:<LRU MB>[:<modo>]]: um modo por processo (o outro não deixa páginas no seguinte)
+        arg = os.environ["CONECTOR_SO"].split(":")[1:]
+        n = int(arg[0])
+        lru = arg[1] if len(arg) > 1 and arg[1] else "256"
+        modos = [arg[2]] if len(arg) > 2 and arg[2] else ["inteiro", "bloco"]
         out = {}
         with mock.patch.object(exemplo_d7, "NP", n), mock.patch.object(exemplo_d7, "NF", n):
-            for m in ("inteiro", "bloco"):
+            for m in modos:
                 # D10: a foto do modo anterior (centenas de MB de tuplas no processo do teste) ficava viva durante o
                 # seguinte; os gravadores nascem por fork e o VmHWM conta as páginas herdadas (443 x 304 MB a 100 mil
                 # era isso: o bloco corria depois). Solta antes e mede também o privado (smaps_rollup), por processo.
@@ -101,7 +126,8 @@ class Equivalencia(unittest.TestCase):
                 th = threading.Thread(target=_vigiar_filhos, args=(pico, parar, priv), daemon=True)
                 th.start()
                 try:
-                    r, foto, l, dt = _modo(m == "bloco", "exemplo_d7", {"CONECTOR_SO": "", "CONECTOR_GRAVADORES": "2"})
+                    r, foto, l, dt = _modo(m == "bloco", "exemplo_d7", {"CONECTOR_SO": "", "CONECTOR_GRAVADORES": "2",
+                                                                       "CONECTOR_DEPARA_LRU_MB": lru})
                     del foto
                 finally:
                     parar.set()
@@ -113,10 +139,21 @@ class Equivalencia(unittest.TestCase):
                 if m == "bloco":  # D10: leituras inteiras (-1) e consultas por (pai, caminho)
                     por = {}
                     for x in l:
-                        k = (x[0], x[3] if len(x) > 3 else "-", "inteira" if int(x[1]) < 0 else "lote")
+                        k = (x[0], x[3] if len(x) > 3 else "-", "inteira" if int(x[1]) < 0 else
+                             (x[4] if len(x) > 4 else "lote"))
                         por[k] = por.get(k, 0) + 1
                     print("D10 medida bloco, consultas por (pai, caminho, tipo): %s" % sorted(por.items()))
+                    # E2: em escala, só lotes do bloco: por (pai, caminho) no máximo 2 por bloco de LOTE linhas
+                    # (a encadeada lê o pai intermediário numa volta e o último na seguinte), nenhuma pontual
+                    teto = 2 * (-(-n // depara_bloco.LOTE)) + 2
+                    self.assertFalse([k for k in por if k[2] != "lote"], por)
+                    self.assertFalse([(k, v) for k, v in por.items() if v > teto], (teto, por))
         total = n * 5 + n // 50 + exemplo_d7.NN  # pai, F1, F2, F3, SC (+ repetidas), neto
+        for m in out:
+            print("E2 medida %s (pai %d, LRU %s MB): %.1f s, %.0f linhas/s, privado %d MB, VmHWM %d MB, %d lotes" % (
+                m, n, lru, out[m][0], total / out[m][0], out[m][3], out[m][2], out[m][1]))
+        if len(out) < 2:
+            return
         print("D7 medida pai %d, filhos 4 x %d: inteiro %.1f s (%.0f linhas/s, pico do maior filho %d MB, privado %d MB)"
               " x bloco %.1f s (%.0f linhas/s, pico %d MB, privado %d MB, %d lotes)" % (
                   n, n, out["inteiro"][0], total / out["inteiro"][0], out["inteiro"][2], out["inteiro"][3],

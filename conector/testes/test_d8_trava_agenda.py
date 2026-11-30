@@ -7,6 +7,7 @@
 import os
 import types
 import unittest
+from unittest import mock
 
 from sante_conector import paralelo
 
@@ -40,6 +41,7 @@ def _agenda(ests, mem, limite=16384):
     ag.feitos, ag.completas, ag.seguidas, ag.seq, ag.somar, ag.banco = [0], set(), 0, 0, set(), set()
     ag.diario, ag.ociosos, ag.sincronizacoes, ag.a_pegar, ag.reusar = [], [], 0, set(), True
     ag.esperam, ag.segura, ag.repede = [], set(), set()
+    ag.parado, ag.saindo, ag.encerrados = {}, set(), 0  # E1
     ag.n = 8
     ag.juntou = lambda con, vivo=False: ag.do_grav.update({con: []})
     ag._livre = lambda j: False
@@ -175,6 +177,65 @@ class SoltarManter(unittest.TestCase):
                                    contagens={"P": 9_000_000, "Q": 50, "R": 70}, n_depara={"P": 7_000_000})
         ag._linhas = lambda j: paralelo._Agenda._linhas(ag, j)
         self.assertEqual([paralelo._Agenda._n_depara(ag, j) for j in range(3)], [7_000_000, 2, 70])
+
+
+
+class OciosoTermina(unittest.TestCase):
+    """E1: o gravador parado (ocioso ou esperando memória) há CONECTOR_GRAVADOR_OCIOSO_S termina (resposta None);
+    fica pelo menos um vivo; antes do tempo, nada; negativo desliga; a pausa e o fim seguem como antes."""
+
+    def _tres_parados(self, mem):
+        ag, (g1, g2, g3) = _agenda([20_000_000, 10_000_000, 9_000_000], mem)
+        self.assertEqual(ag.proxima(g1, None, 1), 0)
+        self.assertIs(ag.proxima(g2, None, 2), paralelo._OCIOSO)  # esperam memória
+        self.assertIs(ag.proxima(g3, None, 3), paralelo._OCIOSO)
+        return ag, g1, g2, g3
+
+    def test_parado_alem_do_tempo_termina_e_o_correndo_fica(self):
+        mem = {os.getpid(): 1000}
+        ag, g1, g2, g3 = self._tres_parados(mem)
+        t0 = paralelo.time.monotonic()
+        with mock.patch.object(paralelo.time, "monotonic", lambda: t0 + 29):
+            ag.vigiar()
+        self.assertEqual((g2.msgs, g3.msgs), ([], []))  # 29 s < 30 s: histerese
+        with mock.patch.object(paralelo.time, "monotonic", lambda: t0 + 31):
+            ag.vigiar()
+            ag.vigiar()  # uma vez só
+        self.assertEqual((g2.msgs, g3.msgs, g1.msgs), ([(2, True, None)], [(3, True, None)], []))
+        self.assertEqual((ag.saindo, ag.esperam, ag.encerrados), ({g2, g3}, [], 2))
+        ag._esquecer(g2)  # o "fim" dele (fechou): sai de `saindo` e de `parado`
+        self.assertEqual((ag.saindo, set(ag.parado)), ({g3}, {g3}))
+
+    def test_fica_um_vivo(self):
+        mem = {os.getpid(): 1000}
+        ag, g1, g2, g3 = self._tres_parados(mem)
+        ag.fila.relatar(0)
+        ag._esquecer(g1)
+        del ag.vivos[g1]
+        ag.fila.pegaveis = lambda *a: set()  # nada pronto, mas ainda não é o fim (sem o ramo de fim do vigiar)
+        with mock.patch.dict(os.environ, {"CONECTOR_GRAVADOR_OCIOSO_S": "0"}):
+            ag.parado[g3] = (3, 0.0)
+            ag._encerrar_ociosos()
+            ag._encerrar_ociosos()
+        self.assertEqual(ag.encerrados, 1)  # o mais antigo (G3) sai; G2 fica: a carga nunca fica sem gravador
+        self.assertEqual((g3.msgs, g2.msgs), ([(3, True, None)], []))
+
+    def test_negativo_desliga(self):
+        mem = {os.getpid(): 1000}
+        ag, g1, g2, g3 = self._tres_parados(mem)
+        with mock.patch.dict(os.environ, {"CONECTOR_GRAVADOR_OCIOSO_S": "-1"}), \
+                mock.patch.object(paralelo.time, "monotonic", lambda: 1e12):
+            ag.vigiar()
+        self.assertEqual((g2.msgs, g3.msgs, ag.encerrados), ([], [], 0))
+
+    def test_ociosa_vinda_da_espera_conta_o_tempo_desde_a_espera(self):
+        mem = {os.getpid(): 1000}
+        ag, g1, g2, g3 = self._tres_parados(mem)
+        antes = dict(ag.parado)
+        ag.fila.pegaveis = lambda *a: set()
+        ag._acordar()  # nada pegável: passam a ociosos com o mesmo pedido
+        self.assertEqual({c for c, _ in ag.ociosos}, {g2, g3})
+        self.assertEqual(ag.parado, antes)
 
 
 if __name__ == "__main__":

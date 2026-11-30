@@ -1873,6 +1873,11 @@ def memoria_limite_mb():
         return 16384
 
 
+def ocioso_s():
+    """E1: segundos parado até o gravador ocioso terminar (CONECTOR_GRAVADOR_OCIOSO_S, padrão 30; negativo: nunca)."""
+    return _num_env("CONECTOR_GRAVADOR_OCIOSO_S", 30)
+
+
 def _num_env(nome, padrao):
     try:
         return float(os.environ.get(nome) or padrao)
@@ -2094,8 +2099,13 @@ class _Agenda:
     K2 (gravador reutilizado): o gravador que devolveria o estado (filho esperando, ou sem tarefa) recebe `_JUNTAR`,
     manda a diferença, que o coordenador junta (`sincronizar`), e recebe só o que os outros juntaram desde a última
     sincronização dele (`diario`, sem o de-para, relido do banco sob demanda); segue pegando tarefas. Sem tarefa e sem
-    nada a devolver, fica ocioso até `distribuir` (acordado antes de nascer outro) ou o fim. Só termina no fim, na pausa
-    ou no erro. CONECTOR_GRAVADOR_POR_TABELA=1 volta ao anterior (um gravador novo a cada devolução)."""
+    nada a devolver, fica ocioso até `distribuir` (acordado antes de nascer outro) ou o fim.
+    E1 (gravador ocioso): parado (ocioso ou esperando memória) há CONECTOR_GRAVADOR_OCIOSO_S segundos ou mais (padrão
+    30; negativo desliga), já sincronizado (nada a devolver além da diferença pendente), ele termina e devolve a memória
+    ao sistema (~1,85 GB cada na projeção); a vaga volta a `lancar`, que faz nascer outro da matriz quando houver tarefa
+    que caiba. Histerese: o tempo parado e pelo menos um gravador vivo fica (o que cede a maior sem nada correndo).
+    Termina também no fim, na pausa ou no erro. CONECTOR_GRAVADOR_POR_TABELA=1 volta ao anterior (um gravador novo a
+    cada devolução)."""
 
     def __init__(self, cm, contagens, mz, n, refs, ws, pular, conflitos=None):
         self.cm, self.contagens, self.mz, self.n, self.refs = cm, contagens, mz, n, refs
@@ -2136,6 +2146,8 @@ class _Agenda:
         # fim de uma tarefa ou no `vigiar`); `segura`: gravadores que ainda guardam o da última tarefa (soltam ao saber
         # a próxima, ou com `_SOLTAR` antes de esperar); `n_depara`: entradas do de-para de cada tabela concluída
         self.esperam, self.segura, self.n_depara, self.repede = [], set(), {}, set()
+        # E1: `parado` {canal: (pedido, desde)} dos ociosos e dos que esperam; `saindo`: mandados terminar (até o "fim")
+        self.parado, self.saindo, self.encerrados = {}, set(), 0
 
     def _livre(self, j):
         """O de-para de j já não é lido: j e (D1) os leitores dele concluídos; antes, todas as ligadas a j."""
@@ -2255,7 +2267,33 @@ class _Agenda:
             self.esperam.append((con, rid))
         else:
             self.ociosos.append((con, rid))
+        self._parou_em(con, rid)
         return _OCIOSO
+
+    def _parou_em(self, con, rid):
+        """E1: o instante em que o pedido `rid` do gravador ficou sem resposta (passar de esperar a ocioso não zera)."""
+        if self.parado.get(con, (None,))[0] != rid:
+            self.parado[con] = (rid, time.monotonic())
+
+    def _encerrar_ociosos(self):
+        """E1: os gravadores parados há CONECTOR_GRAVADOR_OCIOSO_S ou mais terminam (resposta None: mandam a diferença
+        pendente, o "fim", e a memória volta ao sistema); fica pelo menos um vivo. Os mais antigos primeiro."""
+        lim = ocioso_s()
+        if lim < 0 or not self.reusar:
+            return
+        agora, fora = time.monotonic(), set()
+        for con, rid in sorted(self.ociosos + self.esperam, key=lambda o: self.parado.get(o[0], (None, 0))[1]):
+            if len(self.vivos) - len(self.saindo) - len(fora) <= 1:
+                break
+            r, t = self.parado.get(con, (None, agora))
+            if r == rid and agora - t >= lim:
+                fora.add(con)
+                con.send((rid, True, None))
+        if fora:
+            self.ociosos = [o for o in self.ociosos if o[0] not in fora]
+            self.esperam = [o for o in self.esperam if o[0] not in fora]
+            self.saindo |= fora
+            self.encerrados += len(fora)
 
     def _soltou(self, con):
         """D8: o gravador soltou o de-para grande que tinha: fica só o pequeno."""
@@ -2306,6 +2344,7 @@ class _Agenda:
                 con.send((rid, True, _JUNTAR))
             else:
                 self.ociosos.append((con, rid))
+                self._parou_em(con, rid)
         self.esperam = fica
 
     def proxima(self, con, feito, rid=None):
@@ -2425,6 +2464,8 @@ class _Agenda:
             for con, rid in self.ociosos + self.esperam:
                 con.send((rid, True, None))
             self.ociosos, self.esperam = [], []
+            return
+        self._encerrar_ociosos()
 
     def registrar(self, con, ops):
         """Diferença juntada: guardada (sem o de-para, que se relê do banco; `Compacto` como `_Longe`) para os
@@ -2477,6 +2518,8 @@ class _Agenda:
         self.trava.soltar(con)
         self.sinc.pop(con, None)
         self.a_pegar.discard(con)
+        self.parado.pop(con, None)
+        self.saindo.discard(con)
 
     def fechou(self, con):  # canal do gravador terminado, já fechado por _servir
         self.cons = [c for c in self.cons if c is not con]
@@ -2570,6 +2613,7 @@ def _carregar_fila(cm, contagens, mz, n, refs, ws, pular, conflitos=None):
                            % (ag.fila.total - len(ag.fila.feitas)))
     cm._commit()
     print("conector fila sem barreira: %d tabelas, %d gravadores criados, %d sincronizações, %d seguidas no mesmo"
-          " gravador, %d pares em conflito" % (len(cm.plano), ag.criados, ag.sincronizacoes, ag.seguidas,
-                                               sum(map(len, ag.fila.conf.values())) // 2),
+          " gravador, %d pares em conflito, %d ociosos encerrados" % (
+              len(cm.plano), ag.criados, ag.sincronizacoes, ag.seguidas, sum(map(len, ag.fila.conf.values())) // 2,
+              ag.encerrados),
           file=sys.stderr, flush=True)

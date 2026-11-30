@@ -330,6 +330,12 @@ class Equivalencia(unittest.TestCase):
         self.assertEqual(gravs["fila"], 2 * 2)
         self.assertGreaterEqual(gravs["por_tabela"], 2 * 12)
 
+    def test_exemplo_w2_ocioso_encerra(self):  # E1: o ocioso termina já (0 s) e nasce outro da matriz: a mesma foto
+        self._rodar("exemplo_w2", {"CONECTOR_GRAVADOR_OCIOSO_S": "0"})
+
+    def test_exemplo_k2_ocioso_encerra(self):  # E1: com as duas cadeias e a junção do reutilizado
+        self._rodar("exemplo_k2", {"CONECTOR_GRAVADOR_OCIOSO_S": "0"}, encadeia=None)
+
     def test_exemplo_w2_com_a_lenta_dividida(self):  # a lenta (300 linhas) dividida entre os gravadores
         self._rodar("exemplo_w2", {"CONECTOR_FAIXA_MIN": "100"}, divide=True)
 

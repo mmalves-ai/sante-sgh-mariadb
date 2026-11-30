@@ -1645,8 +1645,20 @@ class CargaMapa(carga.Carga):
         `_desambiguar` pediria ao de-para do pai é anotado pelo próprio dicionário em modo coleta (nada vai ao banco
         nem muda: a ausência anotada não fica no LRU). A chave `pai/destino` leva também a do pai (o pai recusado da
         `_referencia_chave`). Falha do coletor não muda nada: a linha segue chave a chave, com a mesma resposta."""
+        # E2: até o ponto fixo. A chave que um passo intermediário pediu a um pai por bloco (a encadeada
+        # `ref:EXE_F1>PAI>EXE_PAI` pede a de EXE_F1 antes) só dá a chave do passo seguinte depois de lida: uma volta
+        # só deixava a do último pai para a linha, uma consulta pontual por linha (EXE_F3 a 1 M: 3.809 consultas para
+        # ~400). Cada volta lê, em lote, o que a anterior anotou; para quando nada mais falta (no máximo uma volta
+        # por passo da referência mais longa, mais uma).
+        voltas = 1 + max((len(c.get("passos") or ()) for c in comp), default=0)
+        for _v in range(voltas):
+            if not self._d7_coletar_volta(buf, nomes, comp):
+                break
+
+    def _d7_coletar_volta(self, buf, nomes, comp):
+        """Uma volta do coletor (`_d7_coletar`); devolve se o modo coleta anotou chave que faltava (outra volta)."""
         bl = [d for d in dict.values(self.existente) if isinstance(d, depara_bloco.DeParaBloco)]
-        ks = {}
+        ks, novas = {}, False
         for d in bl:
             d._coleta = []
         try:
@@ -1668,10 +1680,12 @@ class CargaMapa(carga.Carga):
                             ks[tab].append(k.split("/", 1)[0])
         finally:
             for d in bl:
+                novas = novas or bool(d._coleta)
                 ks.setdefault(d.tab, []).extend(d._coleta)
                 d._coleta = None
         for tab, lst in ks.items():
             self.prefetch_depara(tab, lst)
+        return novas
 
     def _d7_pais_por_pai(self, linha, c):
         """D10: [(tabela, chave do pai)] que `_por_pai` vai consultar (a mesma montagem, sem pendência)."""

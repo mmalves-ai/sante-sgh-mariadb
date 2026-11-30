@@ -243,6 +243,7 @@ RECUSADO = "-"
 # erros de restrição do banco que recusam só a linha (o resto, como conexão perdida, derruba a execução)
 ERROS_LINHA = {1048, 1062, 1264, 1292, 1364, 1366, 1406, 1452, 3819, 4025}
 _DEPARA_GRANDE = {}  # D7: por banco de controle, as tabelas com o de-para grande (CONECTOR_DEPARA_BLOCO_MIN)
+_DEPARA_CONCLUIDO = {}  # E2: por (banco de controle, execução), os pais com a marca de concluída (bloco permitido)
 _DEPARA_PEQUENO = {}  # D10: por banco de controle, (tabela, mínimo) sondadas abaixo do mínimo
 # C7: de cada erro de linha só sai o METADADO (nome da coluna, da restrição ou da chave), nunca o valor: a mensagem do
 # MariaDB traz o valor em 1062 ("Duplicate entry '<valor>' for key ...") e em 1292/1366; por isso a extração só aceita
@@ -937,7 +938,7 @@ class Carga:
     def _carregar_existente(self, tab):
         """De-para da tabela (D7: pai gigante no gravador por bloco, `depara_bloco`; senão inteiro em fluxo)."""
         if getattr(self.existente, "depara_bloco", False) and tab != self.__dict__.get("_tab_atual") \
-                and self._depara_grande(tab):
+                and self._depara_grande(tab) and self._pai_concluido(tab):
             self.existente[tab] = depara_bloco.DeParaBloco(
                 tab, lambda ks: self._depara_ler(tab, ks), lambda: self._depara_inteiro(tab),
                 lambda: self._depara_contar(tab))
@@ -972,6 +973,31 @@ class Carga:
             memo.add(tab)
         else:
             neg.add((tab, m))
+        return ok
+
+    def _pai_concluido(self, tab):
+        """E2 (revisão D11): o pai só vai por bloco com a marca de tabela concluída NESTA execução
+        (conector_tabela_concluida, gravada no commit do fim da tabela, `paralelo._fim_onda`; `continuada` também: a
+        tabela pulada não muda nesta execução). Concluído, o conector_origem dele não muda mais, e a leitura viva por
+        bloco em READ COMMITTED responde o mesmo que a foto da leitura inteira. Sem a marca (pai ainda crescendo, ciclo
+        em duas fases, controle sem a tabela da marca): lê inteiro, como antes. Positivo memorizado por execução."""
+        eid = getattr(self, "eid", None)
+        if eid is None:
+            return False
+        memo = _DEPARA_CONCLUIDO.setdefault((self.ctl, eid), set())
+        if tab in memo:
+            return True
+        c = self._depara_cur()
+        try:
+            c.execute("SELECT 1 FROM %s.conector_tabela_concluida WHERE execucao_id=%%s AND tabela_origem=%%s LIMIT 1"
+                      % self.ctl, (int(eid), tab))
+            ok = c.fetchone() is not None
+        except pymysql.err.ProgrammingError:  # controle sem a tabela da marca: inteiro
+            ok = False
+        finally:
+            c.close()
+        if ok:
+            memo.add(tab)
         return ok
 
     def _depara_ler(self, tab, chaves):
