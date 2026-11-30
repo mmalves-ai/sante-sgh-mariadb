@@ -42,6 +42,7 @@ def _agenda(ests, mem, limite=16384):
     ag.diario, ag.ociosos, ag.sincronizacoes, ag.a_pegar, ag.reusar = [], [], 0, set(), True
     ag.esperam, ag.segura, ag.repede = [], set(), set()
     ag.parado, ag.saindo, ag.encerrados = {}, set(), 0  # E1
+    ag.nomes = {}  # ensaio 6: atributos que cada gravador já tem
     ag.n = 8
     ag.juntou = lambda con, vivo=False: ag.do_grav.update({con: []})
     ag._livre = lambda j: False

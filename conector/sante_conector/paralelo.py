@@ -1145,8 +1145,14 @@ def _sincronizar(cm, est, nomes_coord):
     _ATIVO[0] = False  # nada aplicado aqui volta ao coordenador
     try:
         somar = frozenset(est["somar"])
+        novos = est.get("novos") or {}
         for b in est["ops"]:
-            _juntar(cm, pickle.loads(b), somar)
+            ops = pickle.loads(b)
+            if novos:  # o atributo que chega inteiro: as operações dele já estão no valor do coordenador
+                ops = [o for o in ops if not (o[0] == "" and o[1] in novos)]
+            _juntar(cm, ops, somar)
+        for n, b in novos.items():
+            setattr(cm, n, pickle.loads(b))
         cm.divididas = est["divididas"]
         livres = set(est["livres"])
         if livres:
@@ -2148,6 +2154,9 @@ class _Agenda:
         self.esperam, self.segura, self.n_depara, self.repede = [], set(), {}, set()
         # E1: `parado` {canal: (pedido, desde)} dos ociosos e dos que esperam; `saindo`: mandados terminar (até o "fim")
         self.parado, self.saindo, self.encerrados = {}, set(), 0
+        # ensaio 6 (30/11): nomes dos atributos do coordenador que cada gravador já tem (no nascimento ou na última
+        # sincronização); o atributo criado depois no coordenador vai inteiro na sincronização (`_novos_para`)
+        self.nomes = {}
 
     def _livre(self, j):
         """O de-para de j já não é lido: j e (D1) os leitores dele concluídos; antes, todas as ligadas a j."""
@@ -2236,6 +2245,7 @@ class _Agenda:
         cm._commit()  # o que os gravadores juntados gravaram fica visível aos novos
         _rastrear(cm)
         estado = _estado_gravador(cm, self.banco or ())
+        nomes = frozenset(vars(cm))
         eleg = frozenset(self.fila.livres)
         for _ in range(q):
             pai, pid = self.mz.gravador()
@@ -2243,6 +2253,7 @@ class _Agenda:
             self.vivos[pai], self.nasc[pai], self.eleg[pai], self.do_grav[pai] = pid, self.seq, eleg, []
             self.base[pai] = frozenset(self.fila.feitas)
             self.sinc[pai] = self.seq
+            self.nomes[pai] = nomes
             self.a_pegar.add(pai)
             pai.send_bytes(estado)
             self.criados += 1
@@ -2484,6 +2495,32 @@ class _Agenda:
         if fora:
             self.diario.append((self.seq, con, pickle.dumps(fora, protocol=pickle.HIGHEST_PROTOCOL)))
 
+    def _novos_para(self, con):
+        """Ensaio 6 (30/11, execução 38: AttributeError do gravador na sincronização, tabela MFCABECLANC): o atributo de
+        estado que o coordenador ganhou depois do nascimento ou da última sincronização do gravador vai INTEIRO, com o
+        valor do coordenador (que já tem tudo o que foi juntado, inclusive o do próprio gravador). O diário só traz as
+        operações por chave dele, e o gravador que não o tem (nasceu antes; o que o coordenador cria por conta própria
+        nunca vira "set" no diário) quebrava no getattr de `_juntar`. Com o gravador ocioso que termina (E1), os
+        nascimentos no meio da carga ficaram frequentes e a janela apareceu. {nome: bytes}; o gravador ignora as
+        operações desses nomes e fica com o valor inteiro."""
+        cm, conhecidos = self.cm, self.nomes.get(con)
+        atual = frozenset(vars(cm))
+        self.nomes[con] = atual
+        if conhecidos is None:
+            return {}
+        out = {}
+        for n in atual - conhecidos:
+            if n in _NAO_ENVIA or n in _FORA:
+                continue
+            v = getattr(cm, n)
+            if n in _COMPACTAVEIS and isinstance(v, dict):
+                v = {k: (_Longe(n, k, len(x)) if isinstance(x, Compacto) else x) for k, x in dict.items(v)}
+            try:
+                out[n] = pickle.dumps(v, protocol=pickle.HIGHEST_PROTOCOL)
+            except Exception:  # noqa: BLE001 - função ou objeto do processo: não vai (como no nascimento)
+                continue
+        return out
+
     def sincronizar(self, con):
         """Junção do gravador reutilizado (K2): fim das tabelas dele, e a resposta com o que os outros juntaram desde a
         última sincronização dele; ele passa a ser como um gravador nascido agora (`nasc`, `base`, `eleg`)."""
@@ -2495,7 +2532,7 @@ class _Agenda:
                   and isinstance(ex, dict) and p["tabela"] not in ex and p["tabela"] not in (self.banco or ())]
         est = {"ops": [b for s, c, b in self.diario if s > s0 and c is not con], "somar": set(self.somar),
                "divididas": dict(getattr(cm, "divididas", {})), "livres": livres,
-               "existente": _nomes_depara(ex, self.banco or ()) or []}
+               "existente": _nomes_depara(ex, self.banco or ()) or [], "novos": self._novos_para(con)}
         self.sinc[con] = self.nasc[con] = self.seq
         self.base[con] = frozenset(self.fila.feitas)
         self.eleg[con] = frozenset(self.fila.livres)
@@ -2520,6 +2557,7 @@ class _Agenda:
         self.a_pegar.discard(con)
         self.parado.pop(con, None)
         self.saindo.discard(con)
+        self.nomes.pop(con, None)
 
     def fechou(self, con):  # canal do gravador terminado, já fechado por _servir
         self.cons = [c for c in self.cons if c is not con]
