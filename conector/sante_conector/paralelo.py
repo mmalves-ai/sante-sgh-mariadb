@@ -1314,6 +1314,45 @@ def _resumo_erro(e, tabela):
     return "tabela %s: %s" % (tabela or "?", txt)
 
 
+_CACHES_PAI = ("_idx_por_pai", "_origem_pai", "_alt", "_alt_lista")
+
+
+def _soltar_pos_tarefa(cm, tabela):
+    """D2 (carga-memoria): no gravador, depois de cada tarefa, solta o que só servia a ela. Ensaio 5 (29/11/2026): o
+    gravador nascia com o de-para dos pais relido do banco (a TBVLRMEM com ~7 M entradas da TBMATMED e da FCREFUND, ~2,4
+    GB) e o guardava até o fim, ocioso ou com outra tabela; os caches da origem inteira dos pais (`_origem_pai`, `_alt`,
+    `_idx_por_pai`) idem, e voltavam ao coordenador pela diferença.
+    - de-para só LIDO do banco (`_SO_CACHE`) com CONECTOR_ESTADO_MIN entradas ou mais: sai e volta a ser relido sob
+      demanda (`_DeParaSobDemanda`: o mesmo conteúdo do banco, que é o que a leitura daria);
+    - cache de pai grande (CONECTOR_ESTADO_MIN ou mais): sai (relido da origem se outra tabela precisar); vai ao
+      coordenador como `del`;
+    - os grupos da tabela agrupada (`_grupos`, refeitos no começo de cada tabela).
+    O resultado não muda (só caches e o de-para que o banco já tem); a memória volta ao sistema."""
+    lim = estado_min()
+    ex = getattr(cm, "existente", None)
+    soltos = set()
+    if isinstance(ex, _DeParaSobDemanda):
+        for t in sorted(_SO_CACHE, key=str):
+            v = dict.get(ex, t)
+            if t != tabela and v is not None and len(v) >= lim:
+                dict.__delitem__(ex, t)
+                ex.nomes.add(t)
+                soltos.add(t)
+    for nome in _CACHES_PAI:
+        d = getattr(cm, nome, None)
+        if not isinstance(d, dict):
+            continue
+        for kk in [x for x, v in dict.items(d) if isinstance(x, tuple) and x and (
+                x[0] in soltos or (hasattr(v, "__len__") and len(v) >= lim))]:
+            del d[kk]
+            soltos.add(kk[0])
+    if getattr(cm, "_grupos", None) is not None:
+        cm._grupos = None
+    if soltos:
+        memoria.liberar()
+    return soltos
+
+
 def _gravador(cm, con):
     cli = _Cliente(con)
     _CLI[0] = cli
@@ -1400,6 +1439,7 @@ def _gravador(cm, con):
             if isinstance(tarefa, int):  # tabela inteira: volta compactada pelo canal
                 _compactar_tabela(cm, p)
             feito = tarefa if isinstance(tarefa, int) else (i, tarefa[2])
+            _soltar_pos_tarefa(cm, tabela)
         for parte in _partir(_delta(cm, base)):  # em partes: o coordenador pulsa entre elas (T4)
             con.send((0, "parte", (parte,)))
         con.send((0, "fim", ([],)))
@@ -1777,6 +1817,73 @@ def carregar(cm, contagens):
         mz.fechar()
 
 
+# ----- trava de memória (D2, carga-memoria) -----
+def memoria_limite_mb():
+    """CONECTOR_MEMORIA_LIMITE_MB (padrão 16384; 0 desliga a trava)."""
+    try:
+        return max(0, int(os.environ.get("CONECTOR_MEMORIA_LIMITE_MB") or 16384))
+    except ValueError:
+        return 16384
+
+
+def _num_env(nome, padrao):
+    try:
+        return float(os.environ.get(nome) or padrao)
+    except ValueError:
+        return padrao
+
+
+def _privado_mb(pid):
+    """Memória privada do processo (Private_Clean + Private_Dirty de smaps_rollup), em MB; 0 se não dá para ler."""
+    try:
+        with open("/proc/%d/smaps_rollup" % pid) as f:
+            kb = 0
+            for ln in f:
+                if ln.startswith(("Private_Clean:", "Private_Dirty:")):
+                    kb += int(ln.split()[1])
+        return kb / 1024
+    except (OSError, ValueError, IndexError):
+        return 0
+
+
+class Trava:
+    """Projeção da memória da carga para o `pegar` (D2). Ensaio 5 (29/11/2026): os gravadores pegavam a maior pronta
+    sem olhar a memória, e a projeção juntava PREVOLPAC, PRASSINAT_DOC_PRCHKGERAL e outras com a TBCABTRILHA em curso
+    (58 a 77 GB, acima dos 48 GiB do contêiner com a troca). Projeção = memória privada atual do coordenador e dos
+    gravadores vivos + linhas estimadas da tarefa x CONECTOR_MEMORIA_KB_LINHA (padrão 0,5 KB: 0,32 a 0,5 medidos no
+    ensaio 5); cabe se não passa de CONECTOR_MEMORIA_LIMITE_MB menos CONECTOR_MEMORIA_FOLGA_MB (padrão 1024). Gravador
+    novo: + CONECTOR_MEMORIA_GRAVADOR_MB (padrão 2048, a base medida de 1,6 a 2,3 GB)."""
+
+    def __init__(self, pids, limite=None, medir=None):
+        self.limite = memoria_limite_mb() if limite is None else limite
+        self.folga = _num_env("CONECTOR_MEMORIA_FOLGA_MB", 1024)
+        self.kb = _num_env("CONECTOR_MEMORIA_KB_LINHA", 0.5)
+        self.base_grav = _num_env("CONECTOR_MEMORIA_GRAVADOR_MB", 2048)
+        self.pids, self.medir = pids, medir or (lambda ps: sum(_privado_mb(p) for p in ps))
+        self.espera = 0  # vezes em que um gravador esperou por memória
+
+    def ativa(self):
+        return self.limite > 0
+
+    def atual(self):
+        return self.medir([os.getpid()] + list(self.pids()))
+
+    def cabe(self):
+        """Função (linhas estimadas -> cabe) com a medida de agora; None com a trava desligada."""
+        if not self.ativa():
+            return None
+        livre = self.limite - self.folga - self.atual()
+        return lambda est: (est or 0) * self.kb / 1024 <= livre
+
+    def novos(self, q, menor_est=0):
+        """Quantos dos `q` gravadores novos cabem (cada um com a base e a menor tarefa pronta)."""
+        if not self.ativa():
+            return q
+        livre = self.limite - self.folga - self.atual()
+        um = self.base_grav + (menor_est or 0) * self.kb / 1024
+        return max(0, min(q, int(livre // um))) if um > 0 else q
+
+
 # ----- fila sem barreira de onda (carga-velocidade W2) -----
 def modo_ondas():
     """CONECTOR_ONDAS=1: a barreira de onda antiga (comparação); senão a fila por dependência."""
@@ -1832,10 +1939,20 @@ class _Fila:
         cs = self.livres if elegiveis is None else self.livres & elegiveis
         return {c for c in cs if not self.bloqueada(c[0])} if self.conf else set(cs)
 
-    def pegar(self, elegiveis=None):
+    def pegar(self, elegiveis=None, cabe=None):
+        """A maior pronta livre. D2 (trava de memória): com `cabe(linhas estimadas)`, só a que cabe na memória (a maior
+        que cabe); nenhuma cabendo, espera (None) enquanto outra corre (ela termina e solta memória); com nada correndo,
+        a maior (a carga nunca para por memória)."""
         cs = self.pegaveis(elegiveis)
         if not cs:
             return None
+        if cabe is not None:
+            ok = {c for c in cs if cabe(self.tarefa[c][0])}
+            if ok:
+                cs = ok
+            elif self.em_curso:
+                self.esperou_memoria = getattr(self, "esperou_memoria", 0) + 1
+                return None
         ch = min(cs, key=lambda c: (-self.tarefa[c][0], c))
         self.livres.discard(ch)
         self.em_curso[ch[0]] = self.em_curso.get(ch[0], 0) + 1
@@ -1930,6 +2047,7 @@ class _Agenda:
         # K2: gravador reutilizado (`sincronizar`); `diario`: diferenças juntadas (seq, gravador, bytes) que algum vivo
         # ainda não recebeu; `sinc`: a última junção que cada gravador já tem; `ociosos`: (canal, pedido) sem resposta
         self.reusar = not gravador_por_tabela()
+        self.trava = Trava(lambda: self.vivos.values())  # D2: memória no `pegar`
         self.diario, self.sinc, self.ociosos, self.sincronizacoes, self.a_pegar = [], {}, [], 0, set()
 
     def _livre(self, j):
@@ -2011,6 +2129,8 @@ class _Agenda:
         if pl is not None and pl.pausa_pedida:
             return
         q = min(self.n - len(self.vivos), len(self.fila.pegaveis()), len(self.cm.plano) if limite is None else limite)
+        if q > 0 and self.vivos:  # D2: gravador novo só se cabe (sem nenhum vivo, nasce um: a carga nunca para)
+            q = self.trava.novos(q, min(self.fila.tarefa[c][0] for c in self.fila.pegaveis()))
         if q <= 0:
             return
         cm._commit()  # o que os gravadores juntados gravaram fica visível aos novos
@@ -2028,16 +2148,16 @@ class _Agenda:
             self.criados += 1
         cm.progresso(self.feitos[0] / len(cm.plano), "carregando %d tabelas em paralelo" % len(self.vivos))
 
-    def _sem_tarefa(self, con, rid):
+    def _sem_tarefa(self, con, rid, memoria=False):
         """O gravador não tem tarefa agora. Antes da K2 (ou na pausa): termina (None). Reutilizado: devolve o que fez
         e se sincroniza (`_JUNTAR`) quando tem tabela não devolvida ou há tarefa pronta mais nova que ele; senão fica
         ocioso (sem resposta) até `distribuir` ou o fim."""
         pl = _placar(self.cm)
         if not self.reusar or rid is None or (pl is not None and pl.pausa_pedida):
             return None
-        if self.do_grav.get(con) or self.fila.pegaveis():
+        if self.do_grav.get(con) or (self.fila.pegaveis() and not memoria):
             return _JUNTAR
-        self.ociosos.append((con, rid))
+        self.ociosos.append((con, rid))  # D2: sem memória, espera ocioso que outro termine (sem sincronizar à toa)
         return _OCIOSO
 
     def proxima(self, con, feito, rid=None):
@@ -2070,8 +2190,12 @@ class _Agenda:
                 return s
         if pl is not None and pl.pausa_pedida:  # nenhuma tarefa nova; o gravador devolve o estado e termina
             return None
-        r = self.fila.pegar(self.eleg[con])
+        cabe = self.trava.cabe()
+        r = self.fila.pegar(self.eleg[con], cabe)
         if r is None:
+            if cabe is not None and self.fila.pegaveis(self.eleg[con]):  # D2: esperou por memória
+                self.trava.espera += 1
+                return self._sem_tarefa(con, rid, memoria=True)
             return self._sem_tarefa(con, rid)
         i = r[0][0]
         if pl is not None:
@@ -2108,6 +2232,10 @@ class _Agenda:
         if not self.ociosos:
             return
         pl = _placar(self.cm)
+        if not (pl is not None and pl.pausa_pedida) and len(self.ociosos) >= len(self.vivos) and self.fila.pegaveis() \
+                and not self.a_pegar:  # D2: todos esperando memória e nada correndo: acorda (o `pegar` cede a maior)
+            self.distribuir()
+            return
         if (pl is not None and pl.pausa_pedida) or (len(self.ociosos) >= len(self.vivos) and not self.fila.pegaveis()):
             for con, rid in self.ociosos:
                 con.send((rid, True, None))
