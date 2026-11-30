@@ -51,7 +51,7 @@ FPREMESSA	FECHADA	competencia_folha.situacao	codigo_char	valores		L5-12: S fecha
 FPREMESSA	DESCRICAO_MOTIVO		texto			L5-12: não carregada: motivo da remessa ao eSocial (retificação), não reabertura da competência; o evento do eSocial é do produto
 FPRESP	@estabelecimento	responsavel_legal_empregador.estabelecimento_id				L5-12: único estabelecimento do cliente (a origem traz a empresa)
 FPRESP	=~outro	responsavel_legal_empregador.papel				L5-12: a origem não diz o papel (é referenciada como responsável pela empresa e pela ficha); presumido outro, o cliente reclassifica no painel
-FPRESP	NOME	responsavel_legal_empregador.nome	texto_nome			L5-12: nome do responsável
+FPRESP	NOME	responsavel_legal_empregador.nome	texto_nome		so_se:NOME|RESPONS!descartada_lixo	L5-12: nome do responsável | rodada K (K2): sem nome em nenhum dos dois leiautes (NOME e RESPONS vazios) o registro é vazio e fecha como descartada_lixo (contagem do ensaio 8: a única linha também tem CPF sentinela, nascimento e vigências sentinela e todos os outros campos vazios); a ligação CPF -> nome do profissional foi desfeita (o CPF sentinela casava 871 profissionais)
 FPRESP	CPF	responsavel_legal_empregador.cpf	cpf			L5-12: CPF validado (inválido: documento_invalido, NOT NULL recusa)
 FPRESP	DTA_NASC	responsavel_legal_empregador.data_nascimento	data			L5-12: nascimento
 FPRESP	DESC_FUNCAO	responsavel_legal_empregador.cargo_funcao	texto			L5-12: cargo ou função
@@ -66,7 +66,6 @@ FPRESP	VIGENCIA_FINAL	responsavel_legal_empregador.vigencia_fim	data			L5-12: fi
 FPRESP	PIS		texto			L5-12: não carregada por ora: nis CHAR(11) pede regra de NIS com verificador (pedido em saida/L5-12.json)
 FPRESP	SITUACAO	responsavel_legal_empregador.ativo	booleano_ai			L5-12: situação do responsável (A ativo, I inativo; vazio: padrão TRUE)
 FPRESP	RESPONS	responsavel_legal_empregador.nome	texto_nome			L5-12 (recusas-fase2 P1b): concorrente de NOME: o nome no leiaute antigo vale quando NOME está vazio
-FPRESP	CPF	responsavel_legal_empregador.nome	texto_nome		ref:TBPROFIS.CPF>NOME;concorrente	rodada J (J2): concorrente de NOME e RESPONS: sem nome na origem, o nome civil do profissional de mesmo CPF (pessoa identificada pelo CPF, sem presumir); CPF sem profissional ou repetido: segue a recusa (1048, visível)
 FPRUBRICAFGTS_FPEVENTO	ID_FPEVENTO	incidencia_rubrica.rubrica_id				L5-12: rubrica da incidência (FPEVENTO)
 FPRUBRICAINSS_FPEVENTO	ID_FPEVENTO	incidencia_rubrica.rubrica_id				L5-12: rubrica da incidência (FPEVENTO)
 FPRUBRICAIRRF_FPEVENTO	ID_FPEVENTO	incidencia_rubrica.rubrica_id				L5-12: rubrica da incidência (FPEVENTO)
@@ -93,7 +92,7 @@ FPTPEVENTOAUT_TBEMPHOS	ID_FPTPEVENTOAUT		chave_origem			L5-12: tipo do lançamen
 FPTPEVENTOAUT_TBEMPHOS	LANCAR_TP_EVENTO_AUTOM_FOLHA	lancamento_automatico_rubrica.lancar	booleano_sn			L5-12: lançar automaticamente na folha (S/N; nulo: padrão do destino)
 FPTPEVENTOAUT_TBEMPHOS	@vigencia_carga	lancamento_automatico_rubrica.vigencia_inicio				L5-12: a origem não dá vigência: data da carga com vigencia_sem_fonte
 FPTPEVENTOAUT_TBEMPHOS	ID_TBEMPHOS		chave_origem			L5-12: a empresa vira @estabelecimento. AGUARDA MODELO (pedido 8 à F2.2): rubrica_id (NOT NULL) não existe na origem (a habilitação é por tipo, sem rubrica); decisão: rubrica_id NULL até o cliente escolher a rubrica no painel. Até lá a linha é recusada com 1364
-FPPARAM	ID_RESP_EMP	cadastro_empregador.responsavel_legal_empregador_id			ref:FPRESP	L5-12: responsável pela empresa (FPRESP)
+FPPARAM	ID_RESP_EMP	cadastro_empregador.responsavel_legal_empregador_id			ref:FPRESP;pai_lixo_nulo	L5-12: responsável pela empresa (FPRESP) | rodada K (K2): responsável descartado como lixo (registro vazio): o cadastro do empregador é gravado sem responsável, com a pendência baixa pai_descartado_lixo para o hospital informar
 FPPARAM	@estabelecimento	cadastro_empregador.estabelecimento_id				L5-12: único estabelecimento do cliente (a origem traz a empresa)
 FPPARAM	@vigencia_carga	cadastro_empregador.vigencia_inicio				L5-12: o cadastro vigente não tem início na origem (as versões ficam na trilha, por FPPARAMVIG): data da carga com vigencia_sem_fonte; decisão em F4-decisoes-destino.md
 FPPARAM	COD_EMP	cadastro_empregador.tributaria_codigo_esocial_id	texto	codigo_esocial:8	ref:TBEMPHOS>ID_FPCLASSIFTRIB	L5-12: classificação tributária da empresa (TBEMPHOS.ID_FPCLASSIFTRIB) pelo código oficial (tabela 08 do eSocial)

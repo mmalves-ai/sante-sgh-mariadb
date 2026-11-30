@@ -58,7 +58,8 @@ export interface RegraAvisoClinicoGravada {
   readonly mensagem: string;
   readonly canais: CanalAvisoClinico[];
   readonly alvos: { tipo: AlvoAvisoClinico; id: number }[];
-  readonly vigenciaInicio: string;
+  /** Nulo só na regra migrada sem data (pendência alerta_sem_vigencia): não vale até ser informado. */
+  readonly vigenciaInicio: string | null;
   readonly vigenciaFim: string | null;
   readonly ativo: boolean;
   readonly numeroVersao: number;
@@ -137,7 +138,7 @@ export async function lerRegrasAvisoClinico(
       alvos: alvos
         .filter((a) => num(a['regra_alerta_id']) === num(r['id']))
         .map((a) => ({ tipo: String(a['tipo_destinatario']) as AlvoAvisoClinico, id: num(a['destino_id']) })),
-      vigenciaInicio: diaIso(r['vigencia_inicio'])!,
+      vigenciaInicio: diaIso(r['vigencia_inicio']),
       vigenciaFim: diaIso(r['vigencia_fim']),
       ativo: bool(r['ativo']),
       numeroVersao: num(r['numero_versao_vigente']),

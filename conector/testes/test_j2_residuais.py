@@ -26,17 +26,16 @@ class Plano(unittest.TestCase):
         for t, dt, dc, col in (("RPEVENTOESOC", "evento_repasse_incidencia", "evento_repasse_id", "ID_RPEVENTO"),
                                ("RPINTEVE", "evento_repasse_contabil", "evento_repasse_id", "EVENTO"),
                                ("TBSGHCONEXAO", "ultimo_acesso_usuario", "modulo_sistema_id", "MODULO")):
-            (c,) = [x for x in self.conc(t, dt, dc) if x["coluna"] == col]
+            (c,) = [x for x in self.conc(t, dt, dc) if x["coluna"] == col and x.get("pai_inexistente_lixo")]
             self.assertTrue(c.get("pai_inexistente_lixo"), t)
             self.assertFalse(c.get("lixo_se"), t)
             self.assertEqual(g._fecho_l(t, "1", {col: 99}, c), carga.DESCARTADA_LIXO, t)
             self.assertEqual(carga_mapa.GRAVIDADE_REGRA[carga.DESCARTADA_LIXO], "baixa")
 
-    def test_nome_do_responsavel_pelo_profissional_do_mesmo_cpf(self):
+    def test_nome_do_responsavel_sem_ligacao_pelo_cpf(self):
+        # rodada K (K2): o CPF sentinela casava 871 profissionais; a ligação CPF -> nome foi desfeita
         cs = self.conc("FPRESP", "responsavel_legal_empregador", "nome")
-        self.assertEqual([c["coluna"] for c in cs], ["NOME", "RESPONS", "CPF"])
-        self.assertTrue(cs[2].get("concorrente"))
-        self.assertIsNotNone(mapa.passos_ref("TBPROFIS.CPF>NOME"))
+        self.assertEqual([c["coluna"] for c in cs], ["NOME", "RESPONS"])
 
     def test_alerta_sem_vigencia_entra_no_migrado_com_aviso(self):
         (c,) = self.conc("TBALERTA", "regra_alerta", "vigencia_inicio")

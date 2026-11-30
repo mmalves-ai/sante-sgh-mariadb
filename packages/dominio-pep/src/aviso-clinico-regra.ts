@@ -108,7 +108,8 @@ export interface RegraAvisoClinicoAplicavel {
   /** Só eventos desta especialidade (nulo: qualquer especialidade). */
   readonly especialidadeEvento: number | null;
   readonly ativa: boolean;
-  readonly vigenciaInicio: string;
+  /** Início da vigência; nulo só na regra migrada sem data: não vale até o hospital informá-la. */
+  readonly vigenciaInicio: string | null;
   readonly vigenciaFim: string | null;
   readonly canais: readonly CanalAvisoClinico[];
   readonly alvos: readonly AlvoRegraAvisoClinico[];
@@ -125,6 +126,7 @@ export interface EventoAvisoClinico {
 /** A regra cobre o evento: mesmo tipo, ativa, vigente no dia e, se restrita, no setor e na especialidade do evento. */
 export function regraValeParaEvento(r: RegraAvisoClinicoAplicavel, e: EventoAvisoClinico): boolean {
   if (!r.ativa || r.tipoAviso !== e.tipoAviso) return false;
+  if (r.vigenciaInicio === null) return false; // regra migrada sem início: não vale até ser informado
   if (e.dia < r.vigenciaInicio || (r.vigenciaFim !== null && e.dia > r.vigenciaFim)) return false;
   if (r.setorEvento !== null && r.setorEvento !== e.setor) return false;
   if (r.especialidadeEvento !== null && r.especialidadeEvento !== e.especialidade) return false;

@@ -296,6 +296,9 @@ _COND = re.compile(r"([A-Z0-9_$]+)((?:>(?:[^=!@>(]+|\([^)]*\)(?:=\([^)]*\))?)+)*
 _COMPARA = re.compile(r"([A-Z0-9_$]+)(>=|<=|>|<)(-?[0-9]+(?:\.[0-9]+)?)(?:!([a-z][a-z0-9_]*))?")
 # rodada F (C2): `COL<>OUTRA`, duas colunas da mesma linha com valores diferentes (alguma nula: dentro)
 _DIFERE = re.compile(r"([A-Z0-9_$]+)<>([A-Z0-9_$]+)(?:!([a-z][a-z0-9_]*))?")
+# rodada K (K2): `COL|OUTRA`, dentro quando ALGUMA das duas colunas da mesma linha tem valor (texto aparado não vazio);
+# as duas vazias ficam fora (ex.: `so_se:NOME|RESPONS!descartada_lixo`, o registro sem nome em nenhum leiaute é vazio)
+_ALGUMA = re.compile(r"([A-Z0-9_$]+)\|([A-Z0-9_$]+)(?:!([a-z][a-z0-9_]*))?")
 # rodada G (G1): `COL==OUTRA`, duas colunas da mesma linha, as duas não nulas e iguais (o contrário do `<>`)
 _IGUAL = re.compile(r"([A-Z0-9_$]+)==([A-Z0-9_$]+)(?:!([a-z][a-z0-9_]*))?")
 # rodada J (J1): `COL<=[OUTRA>T>X]`, a coluna da linha comparada (numérica) ao valor da encadeada (ex.: a ordem da dose
@@ -323,6 +326,10 @@ def condicao(spec):
     rodada G (G1): `COL==OUTRA`: dentro só quando as duas têm valor e são iguais (alguma nula: fora); serve ao
     `pendencia_se:` do aviso da janela vazia (início = fim), que o `se:<>` da coluna não pode governar."""
     spec = spec or ""
+    ma = _ALGUMA.fullmatch(spec)  # rodada K (K2): `COL|OUTRA`
+    if ma:
+        return {"coluna": ma.group(1), "passos": None, "valores": None, "regra": ma.group(3) or "", "cod": None,
+                "alguma": ma.group(2)}
     mi = _IGUAL.fullmatch(spec)  # rodada G (G1): `COL==OUTRA`
     if mi:
         return {"coluna": mi.group(1), "passos": None, "valores": None, "regra": mi.group(3) or "", "cod": None,
@@ -468,7 +475,10 @@ OPCOES_DESTINO = ("opcional", "adotar:", "adotar_nulo:", "adotar_maior:", "adota
 # valor): `se:A<>B;pendencia_se_nulo:r;pendencia_se:A==B` avisa justamente onde o `se:` deixou a coluna nula
 OPCOES_COLUNA = ("exige_dominio", "senao", "marca", "autor", "presumida", "zero_e_chave", "sufixo_colisao",
                  "pai_inexistente_lixo", "so_criacao", "pai_inexistente_redundante", "normalizar", "concorrente",
-                 "juntar_nao_vazios", "periodo_invertido", "cria_item_do_termo")
+                 "juntar_nao_vazios", "periodo_invertido", "cria_item_do_termo", "pai_lixo_nulo")
+# rodada K (K2): `pai_lixo_nulo` na referência simples de coluna ANULÁVEL: o pai descartado como lixo (registro vazio
+# provado) deixa a coluna NULL com a pendência baixa `pai_descartado_lixo`, e a linha do filho é gravada; sem a opção,
+# o filho de pai lixo continua lixo (recusas-fase3)
 # recusas-fase3 (R4, correção): `cod_tiss:<n>` junto do `cod:termo_terminologia.codigo_termo` restringe o termo à
 # terminologia de número TISS <n> (ex.: 22, procedimentos), sem o falso ambíguo do mesmo código em outra terminologia;
 # `cria_item_do_termo` junto do `cod_depois:item_faturavel.termo_terminologia_id`: o termo achado SEM item faturável

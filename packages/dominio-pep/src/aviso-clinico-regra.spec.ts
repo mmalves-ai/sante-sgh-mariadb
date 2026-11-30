@@ -76,6 +76,9 @@ describe('regraValeParaEvento', () => {
     expect(regraValeParaEvento(regra({ tipoAviso: 'resultado' }), evento)).toBe(false);
     expect(regraValeParaEvento(regra({ ativa: false }), evento)).toBe(false);
     expect(regraValeParaEvento(regra({ vigenciaInicio: '2026-12-01' }), evento)).toBe(false);
+    // regra migrada sem início de vigência: não vale (nem "desde sempre") até o hospital informar a data
+    expect(regraValeParaEvento(regra({ vigenciaInicio: null }), evento)).toBe(false);
+    expect(regraValeParaEvento(regra({ vigenciaInicio: null, vigenciaFim: null }), evento)).toBe(false);
     expect(regraValeParaEvento(regra({ vigenciaFim: '2026-11-24' }), evento)).toBe(false);
     expect(regraValeParaEvento(regra({ setorEvento: 10 }), evento)).toBe(true);
     expect(regraValeParaEvento(regra({ setorEvento: 11 }), evento)).toBe(false);

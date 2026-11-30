@@ -1056,6 +1056,8 @@ def _ler_cond(cond, ler):
         ler(cond["difere"])
     if cond.get("igual"):  # rodada G (G1): a outra coluna do `COL==OUTRA`
         ler(cond["igual"])
+    if cond.get("alguma"):  # rodada K (K2): a outra coluna do `COL|OUTRA`
+        ler(cond["alguma"])
     if cond.get("comparar_pai"):  # rodada J (J1): a coluna da encadeada do `COL<=[OUTRA>T>X]`
         ler(cond["comparar_pai"][1])
     if cond.get("passos"):
@@ -1461,6 +1463,8 @@ class CargaMapa(carga.Carga):
         if cond.get("difere"):  # rodada F (C2): `COL<>OUTRA`; alguma nula: dentro; iguais: fora
             w = linha.get(cond["difere"])
             return v is None or w is None or _texto_cmp(v) != _texto_cmp(w)
+        if cond.get("alguma"):  # rodada K (K2): `COL|OUTRA`; alguma com valor (aparado): dentro; as duas vazias: fora
+            return any(x is not None and _texto_cmp(x) != "" for x in (v, linha.get(cond["alguma"])))
         if cond.get("igual"):  # rodada G (G1): `COL==OUTRA`; as duas com valor e iguais: dentro; alguma nula: fora
             w = linha.get(cond["igual"])
             return v is not None and w is not None and _texto_cmp(v) == _texto_cmp(w)
@@ -1837,6 +1841,19 @@ class CargaMapa(carga.Carga):
             return self._referencia_chave(t, chave, coluna, ref, "0")
         return self._referencia_chave(t, chave, coluna, ref, self._chave(raw))
 
+    def _pai_branco_lixo(self, ref, raw):
+        """rodada K (K2): a referência em branco (só espaços) cujo pai de chave em branco foi descartado como lixo
+        (ex.: o usuário sem login, nome nem documento) é filho de lixo; sem esse pai, o branco segue "sem pai"."""
+        if not isinstance(raw, (str, bytes, bytearray)) or self._chave(raw).strip():
+            return False
+        if ref not in self.existente:
+            self._carregar_existente(ref)
+        for k in dict.fromkeys((self._chave(raw), self._chave(raw).strip())):
+            ant = self.existente[ref].get(k)
+            if ant is not None and ant[0] is None and ant[3] == carga.DESCARTADA_LIXO:
+                return True
+        return False
+
     def _chave_zero(self, tab, alt=None):
         """A chave 0 (ou o valor 0 da chave alternativa `alt`) existe na origem do pai (recusas-fase2, M5)."""
         k = (tab, alt)
@@ -2108,6 +2125,8 @@ class CargaMapa(carga.Carga):
                     return None, None, "0"  # recusas-fase2 (R4, M5): a chave 0 do pai também na fase 2
                 return None, None, ""  # sem pai: nada a adiar, mas a coluna segue fora do resumo
             x, pr, g = self._referencia(t, chave, nome, c["referencia"], raw, zero=bool(c.get("zero_e_chave")))
+            if x is None and not pr and not anulavel and self._pai_branco_lixo(c["referencia"], raw):
+                return None, (carga.DESCARTADA_LIXO, "baixa"), None  # rodada K (K2): branco -> pai em branco lixo
             if pr == "pai_inexistente" and c.get("normalizar"):  # recusas-fase3 (R2b): UPPER/TRIM, par único
                 kn = self._chave_normalizada(c["referencia"], raw)
                 if kn is not None:
@@ -2119,6 +2138,9 @@ class CargaMapa(carga.Carga):
                 return None, None, None
             if pr == "pai_pendente":
                 return None, (pr, g), None
+            if pr == carga.DESCARTADA_LIXO and anulavel and c.get("pai_lixo_nulo"):
+                pend.append(("pai_descartado_lixo", "baixa"))  # rodada K (K2): o pai vazio (lixo) não leva o filho
+                return None, None, None
             if pr == carga.DESCARTADA_LIXO or (pr == "pai_inexistente" and self._fecho_l(t, chave, linha, c)):
                 return None, (self._fecho_l(t, chave, linha, c) if pr == "pai_inexistente" else carga.DESCARTADA_LIXO, "baixa"), None  # recusas-fase3
             if pr:

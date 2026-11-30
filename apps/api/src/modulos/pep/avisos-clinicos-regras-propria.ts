@@ -141,7 +141,8 @@ export interface RegraAvisoClinicoLida {
   readonly mensagem: string;
   readonly canais: CanalAvisoClinico[];
   readonly alvos: { tipo: AlvoAvisoClinico; id: number }[];
-  readonly vigenciaInicio: string;
+  /** Nulo só na regra migrada sem data (pendência alerta_sem_vigencia): a tela pede a data ao salvar. */
+  readonly vigenciaInicio: string | null;
   readonly vigenciaFim: string | null;
   readonly ativo: boolean;
   readonly numeroVersao: number;
