@@ -208,8 +208,8 @@ class Equivalencia(unittest.TestCase):
                 divididas.add(p["tabela"])
             return r
 
-        def pegar(self_, elegiveis=None, cabe=None):  # toda tarefa entregue: as tabelas ligadas antes já juntadas
-            r = pegar0(self_, elegiveis, cabe)
+        def pegar(self_, elegiveis=None, cabe=None, pais_mb=None):  # toda tarefa entregue: as tabelas ligadas antes já juntadas
+            r = pegar0(self_, elegiveis, cabe, pais_mb)
             if r is not None:
                 entregues.append((r[0][0], self_.refs[r[0][0]] <= self_.feitas))
                 marca(self_, r[0][0], 0)

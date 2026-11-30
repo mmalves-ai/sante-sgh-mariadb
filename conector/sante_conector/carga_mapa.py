@@ -338,7 +338,24 @@ class _CheckOutro(Exception):
 
 
 # M2: coluna preenchida depois (id); avaliação em Python impossível; D3: coluna ausente da linha (chave da memória)
-_NAO_NULO, _NAO_SEI, _SEM_VALOR = object(), object(), object()
+class _Sentinela:
+    """D5: sentinela que sobrevive ao pickle com a identidade (volta como o objeto do módulo, pelo nome)."""
+    __slots__ = ("nome",)
+
+    def __init__(self, nome):
+        self.nome = nome
+
+    def __reduce__(self):
+        return self.nome
+
+    def __repr__(self):
+        return self.nome
+
+
+_NAO_NULO, _NAO_SEI, _SEM_VALOR = _Sentinela("_NAO_NULO"), _Sentinela("_NAO_SEI"), _Sentinela("_SEM_VALOR")
+# D5: CHECK avaliada no servidor com função de tempo ou não determinística: o resultado não se memoriza
+_CHECK_VOLATIL = re.compile(r"\b(?:CURDATE|CURTIME|NOW|SYSDATE|CURRENT_[A-Z_]+|LOCALTIME[A-Z_]*|UTC_[A-Z_]+|UNIX_TIMESTAMP"
+                            r"|RAND|UUID[A-Z_]*|CONNECTION_ID|USER|DATABASE)\b", re.I)
 _CHECK_TOK = re.compile(r"\s*(?:(`[^`]+`)|('(?:[^']|'')*')|(-?\d+(?:\.\d+)?)|(<>|!=|>=|<=|=|<|>|\(|\)|,)|([A-Za-z_]+))")
 
 
@@ -3424,18 +3441,20 @@ class CargaMapa(carga.Carga):
         if dt not in chk:
             with self.cr.cursor() as c:
                 c.execute("SELECT CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS WHERE"
-                          " CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME=%s", (dt,))
+                          " CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME=%s ORDER BY CONSTRAINT_NAME", (dt,))
                 cls = [x[0] for x in c.fetchall()]
                 c.execute("SELECT COLUMN_NAME, COLUMN_DEFAULT FROM information_schema.COLUMNS WHERE"
                           " TABLE_SCHEMA=DATABASE() AND TABLE_NAME=%s", (dt,))
                 nulo = {n: (z, _check_padrao(z)) for n, z in c.fetchall()}
             chk[dt] = ([(cl, _check_tokens(cl)) for cl in cls], nulo)
         cls, nulo = chk[dt]
-        memo = self.__dict__.setdefault("_memo_check", {})  # D3: resultado por tupla de valores das colunas da CHECK
-        for i, (cl, toks) in enumerate(cls):
-            nomes = memo.get((dt, i))
+        # D3: resultado por tupla de valores das colunas da CHECK; D5: indexada pelo texto da cláusula (a ordem do
+        # information_schema não é garantida) e local ao processo (fora do estado: `_FORA`/`_NAO_ENVIA` do paralelo)
+        memo = self.__dict__.setdefault("_memo_check", {})
+        for cl, toks in cls:
+            nomes = memo.get((dt, cl))
             if nomes is None:
-                nomes = memo[(dt, i)] = (tuple(sorted({x[1] for x in toks or () if x[0] in ("col", "json")}
+                nomes = memo[(dt, cl)] = (tuple(sorted({x[1] for x in toks or () if x[0] in ("col", "json")}
                                                       if toks is not None else set(re.findall(r"`([^`]+)`", cl)))), {})
             nomes, vistos = nomes
             try:  # o tipo entra na chave (1 x '1' x True); o decimal pelo texto (1.50 x 1.5); a ausência também
@@ -3453,7 +3472,7 @@ class CargaMapa(carga.Carga):
                     return False
                 continue
             r, serv = self._cabe_check_uma(cl, toks, nomes, v, tardias, nulo)
-            if ch is not None and not (serv and any(nulo.get(n, (None, None))[1] is _NAO_SEI
+            if ch is not None and not (serv and _CHECK_VOLATIL.search(cl)) and not (serv and any(nulo.get(n, (None, None))[1] is _NAO_SEI
                                                     for n in nomes if n not in v and n not in tardias)):
                 if len(vistos) >= 65536:  # teto de memória: recomeça (a tabela de valores de um bloco cabe folgada)
                     vistos.clear()
