@@ -142,7 +142,7 @@ class Plano(unittest.TestCase):
         com = [l.split("\t") for l in pronta if l.split("\t")[0] in ("SITPEQV", "SITBEXHP") and l.split("\t")[2]]
         self.assertIn("SITPEQV", self.plano)
         self.assertIn("SITBEXHP", self.plano)
-        dest = {(c[0], c[2]): c for c in com}
+        dest = {(c[0], c[2]): c for c in com if not c[1].startswith("#codigo_derivado:CODIGO")}  # J1: concorrente
         self.assertIn("antes;opcional;adotar:codigo", dest[("SITPEQV", "laboratorio_apoio.codigo")][5])
         self.assertEqual(dest[("SITPEQV", "interface_equipamento.laboratorio_apoio_id")][1], "@id:laboratorio_apoio")
         self.assertEqual(dest[("SITPEQV", "laboratorio_apoio.ativo")][1], "=~0")
@@ -193,7 +193,9 @@ class Plano(unittest.TestCase):
 
     def test_cobertura_referencia_composta_e_complementos(self):
         decl = {(c["tabela"], c["destino"]): c for c in reversed(self.mapa["colunas_decl"]) if c.get("destino")}
-        self.assertEqual(decl[("SITBGRAN", "grandeza_laudo.exame_id")]["via"], "ref:SITABPRO(ATO,EXAME)")
+        self.assertEqual(decl[("SITBGRAN", "grandeza_laudo.exame_id")]["via"],  # rodada J (J1): órfã com gêmea
+                         "ref:SITABPRO(ATO,EXAME);pai_inexistente_redundante;"
+                         "redundante_se:COD>SITBGRAN(COD,EXAME,EXAME>SITABPRO.CODALF>ATO)>NOME")
         self.assertEqual(mapa.passos_ref("SITABPRO(ATO,EXAME)"),
                          [{"tabela": "SITABPRO", "modo": "composta", "arg": ["ATO", "EXAME"]}])
         self.assertEqual(decl[("SIWEBPARPERFIL", "perfil_portal_resultado.id")]["via"], "ref:SIWEBCADPERFIL;complementa")

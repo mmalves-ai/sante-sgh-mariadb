@@ -48,7 +48,8 @@ class L6_10(unittest.TestCase):
 
     def test_plano_so_com_as_carregadas_e_destinos(self):
         self.assertEqual(set(self.plano), set(l6_10.CARREGADAS))
-        self.assertEqual(self.plano["TBUNIDADEMEDIDA"]["destinos"], ["unidade_prescricao", "unidade_resultado"])
+        self.assertEqual(self.plano["TBUNIDADEMEDIDA"]["destinos"],  # rodada J (J1): + a unidade de medida (dose)
+                         ["unidade_prescricao", "unidade_resultado", "unidade_medida"])
         # a resposta pontuada é opção da variável, não escala nem variável nova
         self.assertEqual(self.plano["PRGLASGOW"]["destinos"], ["escala_clinica_opcao"])
         self.assertEqual(self.plano["PRINDICEPONTUACAO"]["destinos"], ["escala_clinica_opcao"])
@@ -67,7 +68,9 @@ class L6_10(unittest.TestCase):
                  if c["coluna"].startswith("=") and not c["coluna"].startswith("=~")
                  and not c["destino"].startswith(("modelo_campo.origem", "tipo_documento_clinico.",
                                                   "modelo_documento_clinico.", "modelo_documento_versao."))]
-        self.assertEqual(fixos, [("regra_transicao_situacao_prescricao.qualquer_origem", "=1")])
+        # rodada J (J1): o uso em dose da unidade de medida que a unidade de PRESCRIÇÃO cria é o significado da linha
+        self.assertEqual(fixos, [("unidade_medida.uso_dose", "=1"),
+                                 ("regra_transicao_situacao_prescricao.qualquer_origem", "=1")])
 
     def test_regra_de_situacao_vale_vinda_de_qualquer_origem(self):
         dest = {c["destino"]: c for c in self.decl if c["tabela"] == "TBTPSITUACAOMP" and c["destino"]}
@@ -160,8 +163,9 @@ class L6_10(unittest.TestCase):
     def test_referencias_no_dominio_certo(self):
         via = {(c["tabela"], c["destino"]): c["via"] for c in self.decl if c["destino"]}
         # unidade de medida pela sigla casada com o código da unidade (TBUNICON), nunca o id da unidade de prescrição
+        # rodada J (J1): pela unidade de medida que a unidade de prescrição gravou (adota a de TBUNICON ou cria)
         self.assertEqual(via[("TBUNIDMEDIDA_PRINC_VALID", "tipo_validacao_dose_unidade.unidade_medida_id")],
-                         "ref:TBUNIDADEMEDIDA>SIGLA_API>TBUNICON")
+                         "ref:TBUNIDADEMEDIDA/unidade_medida")
         # a unidade de prescrição do tipo de item: adotada ou criada pelo código de TBUNICON (como na L6-11)
         self.assertFalse(via.get(("PRUNITPLAN", "tipo_item_prescricao_unidade.unidade_prescricao_id")))  # só @id, sem via
         self.assertEqual(via[("PRUNITPLAN", "unidade_prescricao.codigo")], "unidade_prescricao;antes;adotar:codigo")
@@ -196,8 +200,7 @@ class L6_10(unittest.TestCase):
 
     def test_carga_parcial_da_unidade_declarada(self):
         # a unidade casa pela sigla de integração só em parte das linhas: o motivo traz a medição e o pedido
-        for t, c in (("TBUNIDMEDIDA_PRINC_VALID", "ID_TBUNIDADEMEDIDA"),
-                     ("PRPARAMSUMARIOALTA", "ID_PROPCAOPERIODO_PROC"), ("PRPARAMSUMARIOALTA", "ID_PRPERGUNTA_PLANO")):
+        for t, c in (("PRPARAMSUMARIOALTA", "ID_PROPCAOPERIODO_PROC"), ("PRPARAMSUMARIOALTA", "ID_PRPERGUNTA_PLANO")):
             m = next(x["motivo"] for x in self.decl if (x["tabela"], x["coluna"]) == (t, c))
             self.assertIn("CARGA PARCIAL", m, t)
             self.assertIn("pedido", m, t)

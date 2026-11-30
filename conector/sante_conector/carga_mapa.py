@@ -1056,6 +1056,8 @@ def _ler_cond(cond, ler):
         ler(cond["difere"])
     if cond.get("igual"):  # rodada G (G1): a outra coluna do `COL==OUTRA`
         ler(cond["igual"])
+    if cond.get("comparar_pai"):  # rodada J (J1): a coluna da encadeada do `COL<=[OUTRA>T>X]`
+        ler(cond["comparar_pai"][1])
     if cond.get("passos"):
         for x in mapa.colunas_da_linha(cond["passos"][0]):
             ler(x)
@@ -1462,6 +1464,18 @@ class CargaMapa(carga.Carga):
         if cond.get("igual"):  # rodada G (G1): `COL==OUTRA`; as duas com valor e iguais: dentro; alguma nula: fora
             w = linha.get(cond["igual"])
             return v is not None and w is not None and _texto_cmp(v) == _texto_cmp(w)
+        if cond.get("comparar_pai"):  # rodada J (J1): `COL<=[OUTRA>T>X]`; nulo, não numérico ou sem pai: fora
+            op, outra, passos = cond["comparar_pai"]
+            w, _, pr = self._seguir(linha, outra, passos)
+            if pr and pend is not None:
+                pend.append((pr, "media"))
+            if pr or w is None or isinstance(w, bool):
+                return False
+            try:
+                lim = decimal.Decimal(str(w).strip().replace(",", "."))
+            except (decimal.InvalidOperation, ValueError):
+                return False
+            return lim.is_finite() and _comparar(v, op, lim)
         if cond.get("comparar"):  # recusas-fase3 (R2b): `COL>0`; nulo ou não numérico: fora
             return _comparar(v, *cond["comparar"])
         if cond.get("passos"):

@@ -71,7 +71,7 @@ GELOCUSU	=~outro	local_estoque.tipo			local_estoque	L7-06 (recusas fase 2, A08):
 GELOCUSU	=0	local_estoque.ativo			local_estoque	L7-06 (recusas fase 2, A08): local sem cadastro entra inativo (não recebe movimento novo)
 GELOCUSU	=migracao	local_estoque.origem			local_estoque	L7-06 (recusas fase 2, A08): local vindo da migração
 GELOCUSU	TIPO_MOV		texto			L7-06 (cobertura): tipo de movimento permitido: as permissões do destino (pode_requisitar, pode_atender...) ficam FALSE (menor privilégio) até o pivô do código em permissão (pedido em saida/L7-06.json); sem evidência do significado de cada código, nenhum par presumido
-GESUBGRU	GRU	subgrupo_insumo.grupo_insumo_id	chave_origem		ref:GEGRUPOS	L7-06 (cobertura): grupo do subgrupo
+GESUBGRU	GRU	subgrupo_insumo.grupo_insumo_id	chave_origem		ref:GEGRUPOS;zero_e_chave	L7-06 (cobertura): grupo do subgrupo; rodada J (J1): o grupo 0 existe na origem (GEGRUPOS COD 0): GRU 0 liga a ele (1 subgrupo)
 GESUBGRU	COD		inteiro			L7-06 (cobertura): chave da origem (só única dentro do grupo); identidade pelo conector_origem; o código composto GRU.COD espera o mecanismo pedido em saida/L7-06.json
 GESUBGRU	#codigo_derivado:GRU+COD:30	subgrupo_insumo.codigo	texto_nome			L7-06 (recusas fase 2, A05): código único na tabela toda derivado do grupo e do código (COD só é único no grupo; o nome repete entre grupos)
 GESUBGRU	NOME	subgrupo_insumo.descricao	texto_nome			L7-06 (cobertura): descrição; vazia recusa a linha (NOT NULL)

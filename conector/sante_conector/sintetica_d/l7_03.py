@@ -292,7 +292,8 @@ def linhas(r, ins):
                                                         "restricao_destino_1048": 1}},
         # recusas fase 3: 1|GLI|2 grava (exame 2/GLI gravado pelo sufixo); ZZZ: pai_inexistente também na rede pelo
         # mnemônico (ref:SITABPRO.CODALF;presumida); +2 grandezas das fórmulas (URI/1, HMG/4)
-        "SITBGRAN": {"gravados": 6, "pendencias": {"pai_inexistente": 2,
+        # rodada J (J1): sem o presumido pelo mnemônico, ZZZ deixa um pai_inexistente só (o da chave composta)
+        "SITBGRAN": {"gravados": 6, "pendencias": {"pai_inexistente": 1,
                                                    "restricao_destino_1048": 2}},
         "SIWEBPARPERFIL": {"gravados": 2, "pendencias": {"pai_pendente": 1, "pai_inexistente": 1}},
         "SIWEBVISULIMG": {"gravados": 2, "pendencias": {"valor_presumido": 6, "restricao_destino_1048": 1}},

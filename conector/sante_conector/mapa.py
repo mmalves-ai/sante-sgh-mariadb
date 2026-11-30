@@ -298,6 +298,9 @@ _COMPARA = re.compile(r"([A-Z0-9_$]+)(>=|<=|>|<)(-?[0-9]+(?:\.[0-9]+)?)(?:!([a-z
 _DIFERE = re.compile(r"([A-Z0-9_$]+)<>([A-Z0-9_$]+)(?:!([a-z][a-z0-9_]*))?")
 # rodada G (G1): `COL==OUTRA`, duas colunas da mesma linha, as duas não nulas e iguais (o contrário do `<>`)
 _IGUAL = re.compile(r"([A-Z0-9_$]+)==([A-Z0-9_$]+)(?:!([a-z][a-z0-9_]*))?")
+# rodada J (J1): `COL<=[OUTRA>T>X]`, a coluna da linha comparada (numérica) ao valor da encadeada (ex.: a ordem da dose
+# até o número de doses do pai); nulo, não numérico ou pai que não acha: FORA
+_COMPARA_PAI = re.compile(r"([A-Z0-9_$]+)(>=|<=|>|<)\[([A-Z0-9_$]+)>([^\]]+)\](?:!([a-z][a-z0-9_]*))?")
 
 
 def condicao(spec):
@@ -326,6 +329,13 @@ def condicao(spec):
     if md:
         return {"coluna": md.group(1), "passos": None, "valores": None, "regra": md.group(3) or "", "cod": None,
                 "difere": md.group(2)}
+    mp = _COMPARA_PAI.fullmatch(spec)  # rodada J (J1): `COL<=[OUTRA>T>X]`
+    if mp:
+        pp = passos_ref(mp.group(4))
+        if not pp or "coluna" not in pp[-1]:
+            return None
+        return {"coluna": mp.group(1), "passos": None, "valores": None, "regra": mp.group(5) or "", "cod": None,
+                "comparar_pai": (mp.group(2), mp.group(3), pp)}
     mc = _COMPARA.fullmatch(spec)  # recusas-fase3 (R2b): comparador numérico `COL>0` (o passo da encadeada nunca
     if mc:                          # é só número): nulo ou não numérico fica FORA
         return {"coluna": mc.group(1), "passos": None, "valores": None, "regra": mc.group(4) or "", "cod": None,

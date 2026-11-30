@@ -132,7 +132,10 @@ class L6_06(unittest.TestCase):
                                ("PROPCAOPERIODO", "=~1", "periodo_consulta_sumario_alta.atendimento_inteiro", "senao"),
                                # recusas-fase3: login sem profissional na origem (`~sem_pai`): abrangência geral
                                ("PRPADRECEITA", "=~geral", "modelo_receita.abrangencia",
-                                "se:USUARIO>TBPROFIS.ID_TBUSERS>ID=~sem_pai")})
+                                "se:USUARIO>TBPROFIS.ID_TBUSERS>ID=~sem_pai"),
+                               # rodada J (J1): ponto fora de 1..5 não grava (pendência baixa)
+                               ("PRSAE_LIKERT", "PONTO_LIKERT", "escala_resultado_enfermagem.ponto",
+                                "so_se:PONTO_LIKERT=1,2,3,4,5!ponto_fora_da_escala")})
         self.assertEqual(set(l6_06.PAIS_EXTERNOS), {"TBUSERS", "TBPESSOA"})
 
     def test_vigencia_do_protocolo_suspensa_ate_o_pedido(self):
