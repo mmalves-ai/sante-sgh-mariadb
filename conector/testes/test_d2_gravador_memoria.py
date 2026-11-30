@@ -102,6 +102,7 @@ class TravaNoPegar(unittest.TestCase):
     def test_projecao(self):
         med = {"mb": 14000.0}
         t = paralelo.Trava(lambda: [1, 2], limite=16384, medir=lambda ps: med["mb"])
+        t.frac_grav = 0  # H1: a medida falsa dá o mesmo total para qualquer pid; aqui vale só a base fixa
         self.assertEqual((t.folga, t.kb, t.base_grav), (1024, 0.5, 2048))
         cabe = t.cabe()
         self.assertTrue(cabe(2_000_000))   # 14000 + ~977 MB <= 15360

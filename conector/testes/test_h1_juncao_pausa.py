@@ -135,5 +135,18 @@ class TravaH1(unittest.TestCase):
         self.assertEqual(livre0 - t.livre(), 6000 + 6000)
 
 
+    def test_base_do_nascimento_acompanha_o_coordenador(self):
+        """Ensaio 7: um gravador nasceu com 3,4 GB com o coordenador em 4,7 GB; a base fixa de 2 GB reservava de menos."""
+        med = {os.getpid(): 4700, 101: 100}
+        t = self._trava(med)
+        t.folga, t.base_grav = 0, 2048
+        self.assertAlmostEqual(t.base(), 0.75 * 4700)
+        livre0 = t.livre()
+        t.nascer("g", 101)
+        self.assertAlmostEqual(livre0 - t.livre(), 0.75 * 4700)
+        med[os.getpid()] = 1000  # coordenador pequeno: vale o piso
+        self.assertEqual(t.base(), 2048)
+
+
 if __name__ == "__main__":
     unittest.main()

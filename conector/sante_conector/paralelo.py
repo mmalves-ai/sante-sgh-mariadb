@@ -1953,6 +1953,10 @@ class Trava:
         # D5: bytes por entrada do de-para de um pai relido do banco pelo gravador; D8: 343 a 368 B medidos (padrão 360)
         self.b_depara = _num_env("CONECTOR_MEMORIA_B_DEPARA", 360)
         self.base_grav = _num_env("CONECTOR_MEMORIA_GRAVADOR_MB", 2048)
+        # H1 (ensaio 7): o gravador nasce com o estado do coordenador (um nasceu com 3,4 GB com o coordenador em 4,7 GB:
+        # 0,72); a base do nascimento acompanha o coordenador (CONECTOR_MEMORIA_GRAVADOR_FRAC, padrão 0,75), com o
+        # piso de CONECTOR_MEMORIA_GRAVADOR_MB
+        self.frac_grav = _num_env("CONECTOR_MEMORIA_GRAVADOR_FRAC", 0.75)
         self.pids, self.medir = pids, medir or (lambda ps: sum(_privado_mb(p) for p in ps))
         self.espera = 0  # vezes em que um gravador esperou por memória
         # D8: tarefa em curso -> (projeção em MB, pid do gravador, privado dele ao pegar): o que ela ainda vai crescer
@@ -1964,6 +1968,10 @@ class Trava:
 
     def atual(self):
         return self.medir([os.getpid()] + list(self.pids()))
+
+    def base(self):
+        """H1: MB com que um gravador nasce: a fração do privado do coordenador, com o piso fixo."""
+        return max(self.base_grav, self.frac_grav * self.medir([os.getpid()]))
 
     def livre(self):
         """D8: limite - folga - privado de agora - o que as tarefas em curso ainda vão crescer (max(0, projeção - já
@@ -1997,7 +2005,7 @@ class Trava:
     def nascer(self, chave, pid):
         """H1: o gravador que nasce é medido pequeno (o estado chega depois): a base dele (CONECTOR_MEMORIA_GRAVADOR_MB)
         fica reservada até ele crescer (ensaio 7: um gravador nasceu e chegou a 3,4 GB enquanto a trava não o via)."""
-        self.reservar_mb(("base", chave), pid, self.base_grav)
+        self.reservar_mb(("base", chave), pid, self.base())
 
     def soltar(self, chave, tudo=False):
         self._soltar_uma(chave)
@@ -2040,7 +2048,7 @@ class Trava:
         if not self.ativa():
             return q
         livre = self.livre()
-        um = self.base_grav + self.mb(menor_est, menor_pais_mb)
+        um = self.base() + self.mb(menor_est, menor_pais_mb)
         return max(0, min(q, int(livre // um))) if um > 0 else q
 
 
