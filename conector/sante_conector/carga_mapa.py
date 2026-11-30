@@ -2040,11 +2040,8 @@ class CargaMapa(carga.Carga):
             return None, "pai_inexistente", "media"
         if ant[0] is None and ant[3] == carga.DESCARTADA_LIXO:  # recusas-fase3: filho de pai lixo é lixo
             return None, carga.DESCARTADA_LIXO, "baixa"
-        if ant[0] is None and ant[3]:
-            if not self.prop.pendente(ref, cpai):
-                self.prop.registrar(ref, cpai, ant[3], ant[4] or "alta")
-            ps = self.prop.avaliar(t, chave, [(coluna, ref, cpai)])
-            return None, "pai_pendente", (ps[0]["gravidade"] if ps else "alta")
+        if ant[0] is None and ant[3]:  # decisão 89: nada por filha no propagador (cresce só com as raízes)
+            return None, "pai_pendente", self.prop.gravidade_pai(ref, cpai, ant[4])
         return ant[0], None, None
 
     def _principal(self, tab):
@@ -3519,6 +3516,7 @@ class CargaMapa(carga.Carga):
     def _commit(self):
         self._esvaziar()
         self._gravar_agregadas()  # decisão 65: antes do INSERT linha a linha, na mesma transação
+        self._contar_cascata()  # decisão 89: a cascata só nas contagens (a linha da pendência vai abaixo)
         if self._buf:  # INSERT de várias linhas (o executemany não junta linhas com a função de data no VALUES)
             with self._c() as c:
                 self._sql_lote(c, "INSERT INTO %s.pendencia (execucao_id, tabela_origem, chave_original, regra,"

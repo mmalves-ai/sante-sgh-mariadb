@@ -44,6 +44,14 @@ class Propagador:
             return None
         return max(ps.values(), key=lambda p: (_g(p["gravidade"]), p["raiz"]))
 
+    def gravidade_pai(self, tabela_pai, chave_pai, gravidade):
+        """Decisão 89 (carga-m M1): gravidade da `pai_pendente` da filha de um pai recusado, SEM guardar nada por filha
+        (nem a filha em `_pend`, nem a ligação em `_filhos`): a do registro do pai neste propagador, se houver, ou a da
+        recusa do pai no de-para (`gravidade`). Igual à de `registrar` + `avaliar` (que guardavam a filha); o neto lê a
+        gravidade da filha no de-para dela (a recusa grava a mesma gravidade)."""
+        p = self._mais_grave((tabela_pai, str(chave_pai)))
+        return p["gravidade"] if p is not None else (gravidade or "alta")
+
     def avaliar(self, tabela, chave, referencias):
         """`referencias`: [(coluna, tabela_pai, chave_pai)] da linha. Para cada pai pendente, devolve a pendência
         `pai_pendente` do filho (com a raiz da cadeia e a gravidade da pendência mais grave do pai) e a acrescenta

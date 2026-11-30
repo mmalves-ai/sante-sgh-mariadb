@@ -239,6 +239,14 @@ class Agregada(tuple):
     """Pendência agregável no buffer: a mesma tupla (tabela, chave, regra, gravidade, detalhe), marcada pelo tipo. Vai
     ao buffer (desfeita com a linha, como as outras) e, no commit, à linha agregada; nunca à lista `pend`."""
     __slots__ = ()
+
+
+class Cascata(tuple):
+    """Decisão 89 (carga-m M1): pendência `pai_pendente` da linha RECUSADA por pai recusado (a cascata). Vai ao buffer
+    (desfeita com a linha, gravada linha a linha na base de controle como antes) e, no commit, só às contagens
+    (`pend_dobradas`, por tabela, regra, gravidade e detalhe); nunca à lista `pend`: a memória do coordenador e do
+    gravador não cresce com o número de filhas. O conector_origem segue por linha (controle do diferencial)."""
+    __slots__ = ()
 RECUSADO = "-"
 # erros de restrição do banco que recusam só a linha (o resto, como conexão perdida, derruba a execução)
 ERROS_LINHA = {1048, 1062, 1264, 1292, 1364, 1366, 1406, 1452, 3819, 4025}
@@ -704,12 +712,28 @@ class Carga:
             if self.__dict__.get("_vista_atual") == (tab, p[1]):
                 return  # linha já vista: o aviso está contado onde nasceu
             # fora da linha marcada por `_situacao` (carregador especial): linha a linha, como antes
+        if recusa and regra == "pai_pendente":  # decisão 89: a cascata não fica na lista por chave
+            self._buf.append(Cascata(p))
+            return
         self.pend.append(p)
         self._buf.append(p)
+
+    def _contar_cascata(self):
+        """Decisão 89: as pendências da cascata deste commit somam em `pend_dobradas`; as chaves (tabela, chave, regra)
+        ficam só até o placar deste commit (`_placar_commit`), que as conta como recusas e não como avisos."""
+        cas = [p for p in self._buf if type(p) is Cascata]
+        if cas:
+            n, ks = self.__dict__.get("_cascata_commit") or (0, set())
+            self.__dict__["_cascata_commit"] = (n + len(cas), ks | {(p[0], p[1], p[2]) for p in cas})
+            dob = self.__dict__.setdefault("pend_dobradas", {})
+            for p in cas:
+                k = (p[0], p[2], p[3], p[4])
+                dob[k] = dob.get(k, 0) + 1
 
     def _commit(self):
         """Pendências e linhas na MESMA transação: uma falha depois deste ponto não perde nenhum motivo."""
         self._gravar_agregadas()
+        self._contar_cascata()
         if self._buf:
             with self._c() as c:
                 c.executemany("INSERT INTO %s.pendencia (execucao_id, tabela_origem, chave_original, regra, gravidade,"
@@ -835,6 +859,7 @@ class Carga:
     def _placar_commit(self):
         """Diferença do que este commit gravou (Placar): só chave principal (a vista nesta execução), cada chave
         uma vez pelo estado final; puladas e pendências pela diferença dos contadores desde o commit anterior."""
+        n_cas, cas = self.__dict__.pop("_cascata_commit", None) or (0, set())  # decisão 89: só nas contagens
         pl = getattr(self, "placar", None)
         if pl is None:
             return
@@ -843,8 +868,9 @@ class Carga:
         finais, rec_todas = {}, 0
         # recusas que ENTRARAM em self.pend neste commit (a cauda desde a base): a fechada agregada foi ao _buf, e a
         # reemitida não entrou; descontar essas comeria avisos verdadeiros da diferença `pend - base`.
-        n_cauda = min(len(self.pend), max(0, self._pend_total() - b["pend"]))
+        n_cauda = min(len(self.pend), max(0, self._pend_total() - b["pend"] - n_cas))
         na_pend = {(p[0], p[1], p[2]) for p in self.pend[len(self.pend) - n_cauda:]} if n_cauda else set()
+        na_pend |= cas
         for tab, chave, _ in self._diario:
             if (tab, chave) in finais:
                 continue
