@@ -300,7 +300,9 @@ _DIFERE = re.compile(r"([A-Z0-9_$]+)<>([A-Z0-9_$]+)(?:!([a-z][a-z0-9_]*))?")
 _IGUAL = re.compile(r"([A-Z0-9_$]+)==([A-Z0-9_$]+)(?:!([a-z][a-z0-9_]*))?")
 # rodada J (J1): `COL<=[OUTRA>T>X]`, a coluna da linha comparada (numérica) ao valor da encadeada (ex.: a ordem da dose
 # até o número de doses do pai); nulo, não numérico ou pai que não acha: FORA
-_COMPARA_PAI = re.compile(r"([A-Z0-9_$]+)(>=|<=|>|<)\[([A-Z0-9_$]+)>([^\]]+)\](?:!([a-z][a-z0-9_]*))?")
+# rodada K (K1): `COL==[OUTRA>T>X]` e `COL<>[OUTRA>T>X]` comparam o TEXTO aparado (nulo e vazio são iguais entre si):
+# a duplicata exata pela gêmea (mesmo nome e sigla) e o seu contrário; pai que não acha: FORA nos dois
+_COMPARA_PAI = re.compile(r"([A-Z0-9_$]+)(==|<>|>=|<=|>|<)\[([A-Z0-9_$]+)>([^\]]+)\](?:!([a-z][a-z0-9_]*))?")
 
 
 def condicao(spec):

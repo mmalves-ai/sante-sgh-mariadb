@@ -1467,9 +1467,14 @@ class CargaMapa(carga.Carga):
         if cond.get("comparar_pai"):  # rodada J (J1): `COL<=[OUTRA>T>X]`; nulo, não numérico ou sem pai: fora
             op, outra, passos = cond["comparar_pai"]
             w, _, pr = self._seguir(linha, outra, passos)
-            if pr and pend is not None:
+            if pr and pend is not None and op not in ("==", "<>"):  # K1: a guarda de texto não gera pendência
                 pend.append((pr, "media"))
-            if pr or w is None or isinstance(w, bool):
+            if pr:
+                return False
+            if op in ("==", "<>"):  # rodada K (K1): texto aparado; nulo e vazio iguais entre si
+                igual = ("" if v is None else _texto_cmp(v)) == ("" if w is None else _texto_cmp(w))
+                return igual if op == "==" else not igual
+            if w is None or isinstance(w, bool):
                 return False
             try:
                 lim = decimal.Decimal(str(w).strip().replace(",", "."))

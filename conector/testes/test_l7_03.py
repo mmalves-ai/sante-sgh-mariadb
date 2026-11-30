@@ -195,7 +195,8 @@ class Plano(unittest.TestCase):
         decl = {(c["tabela"], c["destino"]): c for c in reversed(self.mapa["colunas_decl"]) if c.get("destino")}
         self.assertEqual(decl[("SITBGRAN", "grandeza_laudo.exame_id")]["via"],  # rodada J (J1): órfã com gêmea
                          "ref:SITABPRO(ATO,EXAME);pai_inexistente_redundante;"
-                         "redundante_se:COD>SITBGRAN(COD,EXAME,EXAME>SITABPRO.CODALF>ATO)>NOME")
+                         "redundante_se:NOME==[COD>SITBGRAN(COD,EXAME,EXAME>SITABPRO.CODALF>ATO)>NOME];"  # K1: exata
+                         "redundante_se:SIGLA==[COD>SITBGRAN(COD,EXAME,EXAME>SITABPRO.CODALF>ATO)>SIGLA]")
         self.assertEqual(mapa.passos_ref("SITABPRO(ATO,EXAME)"),
                          [{"tabela": "SITABPRO", "modo": "composta", "arg": ["ATO", "EXAME"]}])
         self.assertEqual(decl[("SIWEBPARPERFIL", "perfil_portal_resultado.id")]["via"], "ref:SIWEBCADPERFIL;complementa")

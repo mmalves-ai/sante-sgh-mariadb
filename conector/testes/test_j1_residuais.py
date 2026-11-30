@@ -42,7 +42,7 @@ class GrandezaSemExameNoAto(unittest.TestCase):
         self.p = _plano("SITBGRAN")
         self.col = _col(self.p, "grandeza_laudo", "exame_id", "ATO")[0]
         # SITBGRAN chave COD|EXAME|ATO: a gêmea no ato 9 (onde o exame GLI existe); a órfã no ato 3
-        self.c = _cm(pais={("SITBGRAN", "NOME"): {"1|GLI|9": "Glicose"}},
+        self.c = _cm(pais={("SITBGRAN", "NOME"): {"1|GLI|9": "Glicose"}, ("SITBGRAN", "SIGLA"): {"1|GLI|9": None}},
                      alternativas={("SITABPRO", "CODALF"): {"GLI": "9|GLI"}})
         self.c.__dict__["_sitabpro_ato"] = None
         pais = {("SITABPRO", "ATO"): {"9|GLI": 9}}
@@ -50,7 +50,9 @@ class GrandezaSemExameNoAto(unittest.TestCase):
         self.c._coluna_pai = lambda t, col: pais.get((t, col)) or orig(t, col)
 
     def test_sem_presumido_pelo_mnemonico(self):
-        self.assertEqual(_col(self.p, "grandeza_laudo", "exame_id"), [self.col])
+        # rodada K (K1): o presumido pelo mnemônico só vale com nome ou sigla diferente da gêmea (test_k1_residuais)
+        outras = [x for x in _col(self.p, "grandeza_laudo", "exame_id") if x is not self.col]
+        self.assertTrue(outras and all(x.get("se") for x in outras))
 
     def test_orfa_com_gemea_fecha_redundante(self):
         self.assertTrue(self.col.get("pai_inexistente_redundante"))
