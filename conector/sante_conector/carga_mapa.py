@@ -1599,7 +1599,7 @@ class CargaMapa(carga.Carga):
             depara_bloco.ROTULO[0] = p["tabela"]
         return (p["tabela"], refs, comp) if refs or comp else None
 
-    def _d7_iter(self, t, nomes, it, n=2000, sel=None):
+    def _d7_iter(self, t, nomes, it, n=depara_bloco.LOTE, sel=None):
         """D7: as tuplas da leitura da tabela em curso em blocos de `n`; antes de cada bloco, as chaves dos pais por
         bloco que as referências citam vão ao banco numa consulta por lote (as mesmas chaves que `_referencia` e
         `_seguir` montariam; o resto segue chave a chave, com a mesma resposta). Só lê adiante dentro do mesmo iterador
@@ -1721,8 +1721,9 @@ class CargaMapa(carga.Carga):
                     continue
                 rf = self.__dict__.get("_d7_refs")
                 if rf and rf[0] == t:  # D7: as chaves do bloco que não saltou, numa consulta por lote
-                    for k in range(0, len(ls), 2000):
-                        self._prefetch_bloco([(r, cs) for r, cs in rf[1]], ls[k:k + 2000], p["lidas"], rf[2])
+                    for k in range(0, len(ls), depara_bloco.LOTE):
+                        self._prefetch_bloco([(r, cs) for r, cs in rf[1]], ls[k:k + depara_bloco.LOTE], p["lidas"],
+                                             rf[2])
                 for d, h in zip(ls, hs):
                     self._h_salto = h  # o hash já calculado (o laço da tabela não recalcula)
                     yield d, None

@@ -981,7 +981,11 @@ class Carga:
         c = self._depara_cur()
         try:
             c.execute("SELECT chave_original, id_destino, hash_linha, hash_destino, regra_recusa, gravidade_recusa"
-                      " FROM %s.conector_origem WHERE tabela_origem=%%s AND chave_original IN (%s)"
+                      # D10: FORCE INDEX: com mais de eq_range_index_dive_limit (200) valores no IN o otimizador estima
+                      # pela estatística (cardinalidade 1 sem ANALYZE) e escolhe a varredura inteira (EXPLAIN: ALL);
+                      # forçado, range no índice único com rows = chaves pedidas
+                      " FROM %s.conector_origem FORCE INDEX (uq_conector_origem_chave)"
+                      " WHERE tabela_origem=%%s AND chave_original IN (%s)"
                       % (self.ctl, ",".join(["%s"] * len(chaves))), [tab] + list(chaves))
             return [(k, (i, bytes(h), bytes(hd) if hd is not None else None, r, g)) for k, i, h, hd, r, g in c.fetchall()]
         finally:

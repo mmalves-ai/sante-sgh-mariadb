@@ -8,6 +8,7 @@
 - medida (CONECTOR_SO=d7_medir:<linhas>): linhas/s da carga e memória do de-para (inteiro x bloco) com pai e filho de
   <linhas>.
 """
+import gc
 import os
 import tempfile
 import threading
@@ -91,25 +92,38 @@ class Equivalencia(unittest.TestCase):
         out = {}
         with mock.patch.object(exemplo_d7, "NP", n), mock.patch.object(exemplo_d7, "NF", n):
             for m in ("inteiro", "bloco"):
-                pico, parar = {}, threading.Event()
-                th = threading.Thread(target=_vigiar_filhos, args=(pico, parar), daemon=True)
+                # D10: a foto do modo anterior (centenas de MB de tuplas no processo do teste) ficava viva durante o
+                # seguinte; os gravadores nascem por fork e o VmHWM conta as páginas herdadas (443 x 304 MB a 100 mil
+                # era isso: o bloco corria depois). Solta antes e mede também o privado (smaps_rollup), por processo.
+                r = l = None
+                gc.collect()
+                pico, priv, parar = {}, {}, threading.Event()
+                th = threading.Thread(target=_vigiar_filhos, args=(pico, parar, priv), daemon=True)
                 th.start()
                 try:
-                    r, _f, l, dt = _modo(m == "bloco", "exemplo_d7", {"CONECTOR_SO": "", "CONECTOR_GRAVADORES": "2"})
+                    r, foto, l, dt = _modo(m == "bloco", "exemplo_d7", {"CONECTOR_SO": "", "CONECTOR_GRAVADORES": "2"})
+                    del foto
                 finally:
                     parar.set()
                     th.join()
-                print("\nD7 medida %s erros: %s; picos dos filhos (MB): %s" % (
-                    m, r["erros"], sorted((v // 1024 for v in pico.values()), reverse=True)[:6]))
-                out[m] = (dt, len(l), max(pico.values() or [0]) // 1024)
-        total = n * 3 + exemplo_d7.NN
-        print("D7 medida pai %d, filhos 2 x %d: inteiro %.1f s (%.0f linhas/s, pico do maior filho %d MB) x bloco %.1f s"
-              " (%.0f linhas/s, pico %d MB, %d lotes)" % (
-                  n, n, out["inteiro"][0], total / out["inteiro"][0], out["inteiro"][2], out["bloco"][0],
-                  total / out["bloco"][0], out["bloco"][2], out["bloco"][1]))
+                print("\nD7 medida %s erros: %s; picos dos filhos (MB) VmHWM %s, privado %s" % (
+                    m, r["erros"], sorted((v // 1024 for v in pico.values()), reverse=True)[:6],
+                    sorted((v // 1024 for v in priv.values()), reverse=True)[:6]))
+                out[m] = (dt, len(l), max(pico.values() or [0]) // 1024, max(priv.values() or [0]) // 1024)
+                if m == "bloco":  # D10: leituras inteiras (-1) e consultas por (pai, caminho)
+                    por = {}
+                    for x in l:
+                        k = (x[0], x[3] if len(x) > 3 else "-", "inteira" if int(x[1]) < 0 else "lote")
+                        por[k] = por.get(k, 0) + 1
+                    print("D10 medida bloco, consultas por (pai, caminho, tipo): %s" % sorted(por.items()))
+        total = n * 5 + n // 50 + exemplo_d7.NN  # pai, F1, F2, F3, SC (+ repetidas), neto
+        print("D7 medida pai %d, filhos 4 x %d: inteiro %.1f s (%.0f linhas/s, pico do maior filho %d MB, privado %d MB)"
+              " x bloco %.1f s (%.0f linhas/s, pico %d MB, privado %d MB, %d lotes)" % (
+                  n, n, out["inteiro"][0], total / out["inteiro"][0], out["inteiro"][2], out["inteiro"][3],
+                  out["bloco"][0], total / out["bloco"][0], out["bloco"][2], out["bloco"][3], out["bloco"][1]))
 
 
-def _vigiar_filhos(pico, parar):
+def _vigiar_filhos(pico, parar, priv=None):
     """Pico de memória (VmHWM, kB) de cada processo descendente deste (matriz e gravadores), a cada 0,5 s."""
     eu = os.getpid()
     while not parar.wait(0.5):
@@ -135,7 +149,11 @@ def _vigiar_filhos(pico, parar):
                     for ln in f:
                         if ln.startswith("VmHWM:"):
                             pico[pid] = max(pico.get(pid, 0), int(ln.split()[1]))
-            except OSError:
+                if priv is not None:  # D10: privado (Private_Clean + Private_Dirty), sem as páginas herdadas do fork
+                    with open("/proc/%d/smaps_rollup" % pid) as f:
+                        kb = sum(int(ln.split()[1]) for ln in f if ln.startswith(("Private_Clean:", "Private_Dirty:")))
+                    priv[pid] = max(priv.get(pid, 0), kb)
+            except (OSError, ValueError, IndexError):
                 pass
 
 
