@@ -66,6 +66,7 @@ FPRESP	VIGENCIA_FINAL	responsavel_legal_empregador.vigencia_fim	data			L5-12: fi
 FPRESP	PIS		texto			L5-12: não carregada por ora: nis CHAR(11) pede regra de NIS com verificador (pedido em saida/L5-12.json)
 FPRESP	SITUACAO	responsavel_legal_empregador.ativo	booleano_ai			L5-12: situação do responsável (A ativo, I inativo; vazio: padrão TRUE)
 FPRESP	RESPONS	responsavel_legal_empregador.nome	texto_nome			L5-12 (recusas-fase2 P1b): concorrente de NOME: o nome no leiaute antigo vale quando NOME está vazio
+FPRESP	CPF	responsavel_legal_empregador.nome	texto_nome		ref:TBPROFIS.CPF>NOME;concorrente	rodada J (J2): concorrente de NOME e RESPONS: sem nome na origem, o nome civil do profissional de mesmo CPF (pessoa identificada pelo CPF, sem presumir); CPF sem profissional ou repetido: segue a recusa (1048, visível)
 FPRUBRICAFGTS_FPEVENTO	ID_FPEVENTO	incidencia_rubrica.rubrica_id				L5-12: rubrica da incidência (FPEVENTO)
 FPRUBRICAINSS_FPEVENTO	ID_FPEVENTO	incidencia_rubrica.rubrica_id				L5-12: rubrica da incidência (FPEVENTO)
 FPRUBRICAIRRF_FPEVENTO	ID_FPEVENTO	incidencia_rubrica.rubrica_id				L5-12: rubrica da incidência (FPEVENTO)

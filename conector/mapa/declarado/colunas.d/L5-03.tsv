@@ -28,7 +28,7 @@ TBALERTA	ID_TBCENARIO	regra_alerta.cenario_alerta_id			pendencia_se_nulo:alerta_
 TBALERTA	DESCRICAO_ALERTA	regra_alerta.mensagem	texto_resumo:1000			L5-03: maior que o destino: resumida com texto_resumido
 TBALERTA	IDADE_INICIAL	regra_alerta.idade_minima_anos	inteiro			L5-03
 TBALERTA	IDADE_FINAL	regra_alerta.idade_maxima_anos	inteiro_zero_nulo			L5-03: 0 no limite superior é faixa aberta (decisão em F4-decisoes-destino.md); faixa invertida recusa pelo CHECK
-TBALERTA	DATA_CAD_INICIO	regra_alerta.vigencia_inicio	data			L5-03: sem data recusa (NOT NULL)
+TBALERTA	DATA_CAD_INICIO	regra_alerta.vigencia_inicio	data		pendencia_se_nulo:alerta_sem_vigencia	L5-03: sem data recusa (NOT NULL) | rodada J (J2): sem data (ou sentinela) entra nula só na regra migrada (CHECK do migrado, 99zw_j2) com a pendência alerta_sem_vigencia para o hospital informar
 TBALERTA	ATIVO	regra_alerta.ativo	booleano_sn			L5-03
 TBALERTA	ID_TBSEXO	regra_alerta.sexo_aplicavel		valores	ref:TBSEXO>SIGLA	L5-03: sexo pela sigla do cadastro de sexo (F/M); sem par: valor_fora_do_dominio e 'todos' (padrão)
 TBALERTA	=~sempre	regra_alerta.repeticao				L5-03: a repetição a cada REPETIR_HORAS*60+REPETIR_MINUTOS pede a regra genérica de minutos de duas colunas (pedido no L5-03.json); até lá presumida (valor_presumido) e o Sincronizar corrige
