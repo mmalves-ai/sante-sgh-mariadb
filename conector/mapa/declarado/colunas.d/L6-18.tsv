@@ -38,7 +38,7 @@ CHSOLICITLIMP	ID	solicitacao_limpeza.numero	inteiro			L6-18 cobertura: número d
 CHSOLICITLIMP	ID	solicitacao_limpeza.situacao_limpeza_id			ref:CHEXECLIMPEZA.ID_CHSOLICITLIMP>ID_CHSITUACAO>CHSITUACAO	L6-18 cobertura: a origem guarda a situação só na execução (uma por solicitação): situação da execução pela chave alternativa; sem execução (pai_inexistente) ou com várias (pai_ambiguo) a solicitação é recusada (NOT NULL) e fica visível na triagem; decisão em F4-decisoes-destino.md
 CHSOLICITLIMP	=~manual	solicitacao_limpeza.motivo_geracao				L6-18 cobertura: a origem não diz o que gerou o pedido: 'manual' presumido (valor_presumido), que não exige atendimento no ck
 CHSOLICITLIMP	ID_ATCABECATEND	solicitacao_limpeza.atendimento_id	chave_origem			L6-18 cobertura: atendimento da alta ou transferência; nunca visto: pai_inexistente (coluna aceita NULL)
-CHSOLICITLIMP	ID_CHTPLIMPEZA	solicitacao_limpeza.modalidade_limpeza_id	chave_origem			L6-18 cobertura: tipo de limpeza; nulo ou nunca visto recusa (NOT NULL)
+CHSOLICITLIMP	ID_CHTPLIMPEZA	solicitacao_limpeza.modalidade_limpeza_id	chave_origem		pendencia_se_nulo:modalidade_limpeza_nao_informada	L6-18 + L3 (rodada L): tipo de limpeza; a origem não informa (6.868 de 6.868 na ProntoCardio): nulo só no migrado (09_HOT/99zv_l3), aviso modalidade_limpeza_nao_informada, nada presumido
 CHSOLICITLIMP	USUARIO_SOLICITANTE	solicitacao_limpeza.solicitante_usuario_id			ref:TBUSERS	L6-18 cobertura: login do solicitante (chave de TBUSERS); nunca visto: pai_inexistente e recusa (NOT NULL)
 CHSOLICITLIMP	DATA_HORA_SOLICITACAO	solicitacao_limpeza.solicitada_em	data_hora			L6-18 cobertura: data e hora do pedido
 CHEXECLIMPEZA	@estabelecimento	execucao_limpeza.estabelecimento_id				L6-18 cobertura: único estabelecimento do cliente

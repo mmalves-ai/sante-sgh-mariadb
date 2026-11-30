@@ -308,8 +308,11 @@ GERASVALDEVLOTE	ID_TBLABORA		chave_origem			L7-08: não carregada: fabricante re
 GECADDISPENSACAO	@estabelecimento	dispensacao.estabelecimento_id				L7-08: único estabelecimento do cliente
 GECADDISPENSACAO	ID	dispensacao.numero	inteiro			L7-08: número da dispensação = ID da origem (único)
 GECADDISPENSACAO	=horario	dispensacao.tipo				L7-08: dispensação por prescrição (COD_PRESCRI obrigatório na origem): tipo horario; sem prescrição carregada: CHECK recusa
-GECADDISPENSACAO	REG	dispensacao.atendimento_id	chave_origem		ref:RECADATE	L7-08: atendimento; inexistente: NOT NULL recusa
+GECADDISPENSACAO	REG	dispensacao.atendimento_id	chave_origem		ref:RICADINT>ID_ATCABECATEND>ATCABECATEND	L3 (rodada L): o REG da dispensação é o da internação (73.550 de 73.554 na ProntoCardio; 4 no atendimento): atendimento da internação (1ª fonte)
+GECADDISPENSACAO	REG	dispensacao.atendimento_id	chave_origem		ref:RECADATE;concorrente	L7-08 + L3: atendimento do REG no cadastro de atendimentos (2ª fonte, concorrente: os 4 que não são internação)
 GECADDISPENSACAO	ID_RICADPAC	dispensacao.paciente_id	chave_origem			L7-08: paciente
+GECADDISPENSACAO	REG	dispensacao.paciente_id			ref:RICADINT>PRONT>RICADPAC.PRONT	L3 (rodada L): sem paciente na dispensação (21.942 na ProntoCardio): o paciente da internação do REG (21.940; 2ª fonte, concorrente)
+GECADDISPENSACAO	REG	dispensacao.paciente_id			ref:RECADATE>PRONT>RICADPAC.PRONT;concorrente	L3 (rodada L): o paciente do atendimento do REG (os 2 restantes; 3ª fonte, concorrente)
 GECADDISPENSACAO	COD_PRESCRI	dispensacao.prescricao_id	chave_origem		ref:PRPRESC	L7-08: prescrição atendida
 GECADDISPENSACAO	LOC_ARM	dispensacao.local_estoque_id	chave_origem		ref:GELOCARM	L7-08: armazém que dispensou
 GECADDISPENSACAO	@id:setor_funcional	dispensacao.setor_funcional_id				L7-08: setor funcional do local de consumo (cabeçalho agrupado por LOC_CONS)
