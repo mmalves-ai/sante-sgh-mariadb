@@ -94,10 +94,18 @@ class TravaComDeParaDosPais(unittest.TestCase):
         ag._linhas = lambda j: paralelo._Agenda._linhas(ag, j)
         ag.n_depara = {}
         ag._n_depara = lambda j: paralelo._Agenda._n_depara(ag, j)
-        mb = paralelo._Agenda._pais_mb(ag, 2)
-        self.assertAlmostEqual(mb, (14_000_010) * 360 / 1048576)
-        self.assertAlmostEqual(paralelo._Agenda._pais_mb(ag, 2, "g"), 14_000_000 * 360 / 1048576)
-        self.assertEqual(paralelo._Agenda._pais_mb(ag, 0, "g"), 0)
+        from unittest import mock
+        with mock.patch.dict(os.environ, {"CONECTOR_DEPARA_BLOCO_MIN": "0"}):  # pai inteiro (D7 desligado)
+            mb = paralelo._Agenda._pais_mb(ag, 2)
+            self.assertAlmostEqual(mb, (14_000_010) * 360 / 1048576)
+            self.assertAlmostEqual(paralelo._Agenda._pais_mb(ag, 2, "g"), 14_000_000 * 360 / 1048576)
+            self.assertEqual(paralelo._Agenda._pais_mb(ag, 0, "g"), 0)
+        # D10: o pai por bloco (>= CONECTOR_DEPARA_BLOCO_MIN entradas) custa no máximo o LRU dele; o pequeno, inteiro
+        with mock.patch.dict(os.environ, {"CONECTOR_DEPARA_BLOCO_MIN": "1000000", "CONECTOR_DEPARA_LRU_MB": "256"}):
+            self.assertAlmostEqual(paralelo._Agenda._pais_mb(ag, 2), 256 + 10 * 360 / 1048576)
+            self.assertAlmostEqual(paralelo._Agenda._pais_mb(ag, 2, "g"), 256)
+        with mock.patch.dict(os.environ, {"CONECTOR_DEPARA_BLOCO_MIN": "1000000", "CONECTOR_DEPARA_LRU_MB": "9000"}):
+            self.assertAlmostEqual(paralelo._Agenda._pais_mb(ag, 2, "g"), 14_000_000 * 360 / 1048576)  # LRU > tabela
 
 
 if __name__ == "__main__":

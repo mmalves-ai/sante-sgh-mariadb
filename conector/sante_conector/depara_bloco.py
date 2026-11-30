@@ -23,14 +23,16 @@ from .depara_compacto import DePara
 LOTE = 5000
 _AUSENTE = object()
 _POR_ENTRADA = 360  # bytes por entrada do LRU (nó do OrderedDict, chave, tupla, hashes), medido por tracemalloc
+ROTULO = ["-"]  # D10 (rastro): a tabela em curso que pediu (ou "fase2")
 
 
 def _rastro(tab, pedidas, achadas):
-    """Teste (CONECTOR_D7_RASTRO=<arquivo>): uma linha por consulta em lote, só tabela e contagens."""
+    """Teste (CONECTOR_D7_RASTRO=<arquivo>): uma linha por consulta em lote, só tabelas e contagens (pai, chaves
+    pedidas, achadas, tabela em curso); `pedidas` = -1 marca a leitura inteira (`_encher`)."""
     p = os.environ.get("CONECTOR_D7_RASTRO")
     if p:
         with open(p, "a") as f:
-            f.write("%s %d %d\n" % (tab, pedidas, achadas))
+            f.write("%s %d %d %s\n" % (tab, pedidas, achadas, ROTULO[0]))
 
 
 def minimo():
@@ -52,7 +54,7 @@ class DeParaBloco(DePara):
     """existente[pai] no gravador, para pai gigante. `ler(chaves)` -> [(chave, valor)] do banco;
     `tudo()` -> DePara inteiro; `contar()` -> COUNT do banco."""
     __slots__ = ("tab", "ler", "tudo", "contar", "_lru", "_lru_b", "_lim_b", "_loc", "_apag", "_cheio", "consultas",
-                 "lidas")
+                 "lidas", "_coleta")
 
     def __init__(self, tab, ler, tudo, contar, mb=None):
         super().__init__()
@@ -60,6 +62,7 @@ class DeParaBloco(DePara):
         self._lru, self._lru_b, self._lim_b = OrderedDict(), 0, (mb or lru_mb()) * 1024 * 1024
         self._loc, self._apag, self._cheio = DePara(), set(), None
         self.consultas = self.lidas = 0
+        self._coleta = None  # D10: lista = modo coleta (a chave que faltaria é anotada, sem ir ao banco)
 
     # ----- banco + LRU -----
     def _guardar(self, k, v):
@@ -97,6 +100,9 @@ class DeParaBloco(DePara):
         """Valor do banco (pelo LRU) ou _AUSENTE."""
         lru = self._lru
         v = lru.get(k, None)
+        if v is None and self._coleta is not None:
+            self._coleta.append(k)
+            return _AUSENTE
         if v is None:
             self.prefetch((k,))
             v = lru.get(k, _AUSENTE)  # LRU mínimo: a chave recém-lida pode já ter saído
@@ -116,6 +122,7 @@ class DeParaBloco(DePara):
     def _encher(self):
         if self._cheio is None:
             d = self.tudo()
+            _rastro(self.tab, -1, len(d))
             for k in self._apag:
                 d.pop(k, None)
             for k, v in DePara._itens(self._loc):

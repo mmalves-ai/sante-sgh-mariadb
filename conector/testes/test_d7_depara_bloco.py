@@ -58,6 +58,19 @@ class Equivalencia(unittest.TestCase):
         print("D7 exemplo_d7: %d consultas em lote ao pai (%d chaves pedidas, %d achadas); regras %s" % (
             len(pai), pedidas, sum(int(x[2]) for x in pai), sorted(regras.items())))
         self.assertLess(len(pai), 20)  # por bloco de linhas, nunca uma consulta por linha (1.200 filhos)
+        # D10: por caminho (tabela em curso que pediu), as consultas ao pai: por bloco de 2.000 linhas (600 a 612
+        # linhas por filho: 1 bloco), nunca por linha: simples (F1, F2), passos com chave alternativa e encadeada (F3,
+        # coletor), sem chave (SC, hash + ocorrência); o neto pelo pai EXE_F1. Nenhuma leitura inteira (-1).
+        self.assertFalse([x for x in lb if int(x[1]) < 0], "leitura inteira de pai por bloco")
+        por = {}
+        for x in lb:
+            por[(x[0], x[3])] = por.get((x[0], x[3]), 0) + 1
+        print("D10 consultas por (pai, caminho): %s" % sorted(por.items()))
+        for cam in ("EXE_F1", "EXE_F2", "EXE_F3", "EXE_SC"):
+            self.assertIn(("EXE_PAI", cam), por, cam)
+            self.assertLessEqual(por[("EXE_PAI", cam)], 2, cam)
+        self.assertLessEqual(por.get(("EXE_F1", "EXE_NETO"), 0), 2)
+        self.assertLessEqual(len(pai), 10)
 
     def test_outras_fatias(self):
         for fatia in ("exemplo_d1", "exemplo", "exemplo_w2", "exemplo_k1", "exemplo_v7"):

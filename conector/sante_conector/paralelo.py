@@ -1322,6 +1322,13 @@ def _resumo_erro(e, tabela):
 _CACHES_PAI = ("_idx_por_pai", "_origem_pai", "_alt", "_alt_lista")
 
 
+def _grande(v, lim):
+    """D10: o de-para (ou cache) tem `lim` entradas ou mais. O pai por bloco (`depara_bloco.DeParaBloco`) é grande por
+    definição e sai sem o `len`, que nele é um COUNT(*) no banco a cada fim de tarefa."""
+    from .depara_bloco import DeParaBloco
+    return isinstance(v, DeParaBloco) or len(v) >= lim
+
+
 def _soltar_pos_tarefa(cm, tabela, manter=(), dts=None):
     """D2 (carga-memoria): no gravador, depois de cada tarefa, solta o que só servia a ela. Ensaio 5 (29/11/2026): o
     gravador nascia com o de-para dos pais relido do banco (a TBVLRMEM com ~7 M entradas da TBMATMED e da FCREFUND, ~2,4
@@ -1343,7 +1350,7 @@ def _soltar_pos_tarefa(cm, tabela, manter=(), dts=None):
     if isinstance(ex, _DeParaSobDemanda):
         for t in sorted(_SO_CACHE, key=str):
             v = dict.get(ex, t)
-            if t != tabela and t not in manter and v is not None and len(v) >= lim:
+            if t != tabela and t not in manter and v is not None and _grande(v, lim):
                 dict.__delitem__(ex, t)
                 ex.nomes.add(t)
                 soltos.add(t)
@@ -1352,7 +1359,7 @@ def _soltar_pos_tarefa(cm, tabela, manter=(), dts=None):
         if not isinstance(d, dict):
             continue
         for kk in [x for x, v in dict.items(d) if isinstance(x, tuple) and x and x[0] not in manter and (
-                x[0] in soltos or (hasattr(v, "__len__") and len(v) >= lim))]:
+                x[0] in soltos or (hasattr(v, "__len__") and _grande(v, lim)))]:
             del d[kk]
             soltos.add(kk[0])
     if getattr(cm, "_grupos", None) is not None:
@@ -2331,6 +2338,9 @@ class _Agenda:
                 self._pais_no_coordenador(s, [j for j in [s] + sorted(self.refs.get(s, ()))
                                               if j == s or j in self.fila.feitas])
                 self.seguidas += 1
+                # D10: a seguida também reserva a projeção (soltar no fim dela), como a pegada em `_pegar`
+                self.trava.reservar(con, self.vivos.get(con), max(self.fila.tarefa.get((s, 0), (0,))[0] or 0,
+                                                                  self._linhas(s)), self._pais_mb(s, con))
                 self._passa_a_ter(con, s)
                 if pl is not None:
                     pl.onda, pl.ondas = max(pl.onda or 0, self.pos[s] + 1), self.nondas
@@ -2361,9 +2371,18 @@ class _Agenda:
 
     def _pais_mb(self, i, con=None):
         """D5: MB do de-para dos pais que a tarefa da tabela i relê do banco no gravador (`_carregar_existente`, em
-        fluxo, inteiro na 1ª consulta): as linhas da origem de cada pai, menos os pais que o gravador `con` já tem."""
+        fluxo, inteiro na 1ª consulta): as linhas da origem de cada pai, menos os pais que o gravador `con` já tem.
+        D10: o pai por bloco (`depara_bloco`, CONECTOR_DEPARA_BLOCO_MIN entradas ou mais) custa no máximo o LRU dele
+        (CONECTOR_DEPARA_LRU_MB), nunca a tabela inteira."""
+        from . import depara_bloco
         tem = self.tem.get(con, ()) if con is not None else ()
-        return self.trava.depara_mb(sum(self._n_depara(j) for j in self.pais.get(i, ()) if j not in tem))
+        mn, lru = depara_bloco.minimo(), depara_bloco.lru_mb()
+        mb = 0.0
+        for j in self.pais.get(i, ()):
+            if j not in tem:
+                n = self._n_depara(j)
+                mb += min(self.trava.depara_mb(n), lru) if 0 < mn <= n else self.trava.depara_mb(n)
+        return mb
 
     def _liberadas(self, con):
         """Conflito relatado: as tarefas que ele segurava vão a um gravador ocioso ou novo (se houver vaga além deste)."""

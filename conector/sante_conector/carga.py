@@ -243,10 +243,10 @@ RECUSADO = "-"
 # erros de restrição do banco que recusam só a linha (o resto, como conexão perdida, derruba a execução)
 ERROS_LINHA = {1048, 1062, 1264, 1292, 1364, 1366, 1406, 1452, 3819, 4025}
 _DEPARA_GRANDE = {}  # D7: por banco de controle, as tabelas com o de-para grande (CONECTOR_DEPARA_BLOCO_MIN)
-
+_DEPARA_PEQUENO = {}  # D10: por banco de controle, (tabela, mínimo) sondadas abaixo do mínimo
 # C7: de cada erro de linha só sai o METADADO (nome da coluna, da restrição ou da chave), nunca o valor: a mensagem do
 # MariaDB traz o valor em 1062 ("Duplicate entry '<valor>' for key ...") e em 1292/1366; por isso a extração só aceita
-
+# um identificador ([A-Za-z0-9_.]) nas posições de nome, nunca o trecho entre aspas do valor.
 _DETALHE_ERRO = (
     re.compile(r"CONSTRAINT `([A-Za-z0-9_.]{1,64})` failed"),           # 4025/3819 CHECK
     re.compile(r"FOREIGN KEY \(`([A-Za-z0-9_]{1,64})`\)"),               # 1452 coluna da FK
@@ -949,13 +949,18 @@ class Carga:
 
     def _depara_grande(self, tab):
         """D7: o conector_origem tem CONECTOR_DEPARA_BLOCO_MIN entradas ou mais da tabela (pelo índice, sem contar
-        tudo: a linha de posição mínimo-1). Positivo memorizado no processo (as entradas não diminuem)."""
+        tudo: a linha de posição mínimo-1). Positivo memorizado no processo (as entradas não diminuem). D10: o negativo
+        também, por tabela e mínimo (o pai que um filho lê já terminou; num ciclo em duas fases com o pai ainda
+        crescendo, o que muda é só o modo da leitura, inteira, com as mesmas respostas), sem a sonda por recarga."""
         m = depara_bloco.minimo()
         if m <= 0:
             return False
         memo = _DEPARA_GRANDE.setdefault(self.ctl, set())
         if tab in memo:
             return True
+        neg = _DEPARA_PEQUENO.setdefault(self.ctl, set())
+        if (tab, m) in neg:
+            return False
         c = self._depara_cur()
         try:
             c.execute("SELECT 1 FROM %s.conector_origem WHERE tabela_origem=%%s ORDER BY tabela_origem, chave_original"
@@ -965,6 +970,8 @@ class Carga:
             c.close()
         if ok:
             memo.add(tab)
+        else:
+            neg.add((tab, m))
         return ok
 
     def _depara_ler(self, tab, chaves):

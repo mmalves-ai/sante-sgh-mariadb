@@ -78,6 +78,21 @@ class ReservaDaProjecao(unittest.TestCase):
         self.assertEqual([ag.proxima(g, None, k) for k, g in enumerate(gs)], [0, 1, 2])
 
 
+    def test_seguida_reserva_a_projecao(self):
+        """D10: a pequena seguinte no mesmo gravador (`_Fila.seguir`) reserva a projeção dela até o fim, como a pegada."""
+        mem = {0: 0}
+        ag, (g1, _g2, _g3) = _agenda([1000, 400_000], mem)
+        ag.fila.espera = lambda i: True
+        ag.fila.relatar = lambda i: False
+        ag.fila.seguir = lambda i, base, feitas: 1
+        ag._pais_no_coordenador = lambda *a: None
+        ag._liberadas = lambda con: None
+        ag._texto = lambda i: ""
+        self.assertEqual(ag.proxima(g1, 0), 1)
+        self.assertIn(g1, ag.trava.reservas)
+        self.assertAlmostEqual(ag.trava.reservas[g1][0], _mb(400_000))
+
+
 class EsperaSemCiclo(unittest.TestCase):
     def test_espera_nao_sincroniza_no_distribuir_e_acorda_no_fim(self):
         mem = {os.getpid(): 1000}

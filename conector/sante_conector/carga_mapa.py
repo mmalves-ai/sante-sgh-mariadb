@@ -1570,31 +1570,41 @@ class CargaMapa(carga.Carga):
 
     # ----- leitura -----
     def _refs_bloco(self, p):
-        """D7: (tabela, [(pai, colunas)]) das referências simples da tabela em curso a pais por bloco
-        (`depara_bloco.DeParaBloco`, só no gravador), ou None. O pai entra agora (por bloco ou inteiro), como entraria
-        na 1ª linha que o cita."""
+        """D7: (tabela, [(pai, colunas)], [colunas com passos]) das referências da tabela em curso a pais por bloco
+        (`depara_bloco.DeParaBloco`, só no gravador), ou None. As simples dão a chave pela coluna; as com passos (chave
+        alternativa, composta, encadeada, destino secundário `/`, `por_pai`) vão pelo coletor (`_d7_coletar`). O pai
+        entra agora (por bloco ou inteiro), como entraria na 1ª linha que o cita."""
         if not getattr(self.existente, "depara_bloco", False):
             return None
-        refs = {}
+        refs, comp = {}, []
         for dt in p["destinos"]:
             for c in p["colunas"][dt]:
-                if c.get("referencia") and not c.get("passos") and c["referencia"] != p["tabela"]:
+                if c.get("passos"):
+                    tabs = [s["tabela"] for s in c["passos"] if "tabela" in s]
+                    alvo = c["passos"][0]["tabela"] if c.get("por_pai") else (tabs[-1] if tabs else None)
+                    if alvo is not None and alvo != p["tabela"]:
+                        comp.append((alvo, c))
+                elif c.get("referencia") and c["referencia"] != p["tabela"]:
                     refs.setdefault(c["referencia"], set()).add(c["coluna"])
-        for r in sorted(refs):
+        for r in sorted(set(refs) | {a for a, _c in comp}):
             if dict.get(self.existente, r) is None:
                 if r in self.existente:
                     self.existente.get(r)  # relido sob demanda (`_DeParaSobDemanda`)
                 else:
                     self._carregar_existente(r)
-        refs = [(r, sorted(cs)) for r, cs in sorted(refs.items())
-                if isinstance(dict.get(self.existente, r), depara_bloco.DeParaBloco)]
-        return (p["tabela"], refs) if refs else None
+        eh = lambda r: isinstance(dict.get(self.existente, r), depara_bloco.DeParaBloco)
+        refs = [(r, sorted(cs)) for r, cs in sorted(refs.items()) if eh(r)]
+        comp = [c for a, c in comp if eh(a)]
+        if refs or comp:
+            depara_bloco.ROTULO[0] = p["tabela"]
+        return (p["tabela"], refs, comp) if refs or comp else None
 
-    def _d7_iter(self, t, nomes, it, n=2000):
+    def _d7_iter(self, t, nomes, it, n=2000, sel=None):
         """D7: as tuplas da leitura da tabela em curso em blocos de `n`; antes de cada bloco, as chaves dos pais por
-        bloco que as referências simples citam vão ao banco numa consulta por lote (as mesmas chaves que `_referencia`
-        montaria; o resto segue chave a chave, com a mesma resposta). Só lê adiante dentro do mesmo iterador da faixa
-        (nada do estado por linha muda); sem pai por bloco, passa direto."""
+        bloco que as referências citam vão ao banco numa consulta por lote (as mesmas chaves que `_referencia` e
+        `_seguir` montariam; o resto segue chave a chave, com a mesma resposta). Só lê adiante dentro do mesmo iterador
+        da faixa (nada do estado por linha muda); sem pai por bloco, passa direto. `sel`: a tupla da linha está nessa
+        posição do item (o caminho sem chave, com o hash)."""
         rf = self.__dict__.get("_d7_refs")
         if not rf or rf[0] != t:
             yield from it
@@ -1604,14 +1614,14 @@ class CargaMapa(carga.Carga):
         for x in it:
             buf.append(x)
             if len(buf) >= n:
-                self._prefetch_bloco(ix, buf)
+                self._prefetch_bloco(ix, buf if sel is None else [y[sel] for y in buf], nomes, rf[2])
                 yield from buf
                 buf = []
         if buf:
-            self._prefetch_bloco(ix, buf)
+            self._prefetch_bloco(ix, buf if sel is None else [y[sel] for y in buf], nomes, rf[2])
             yield from buf
 
-    def _prefetch_bloco(self, ix, buf):
+    def _prefetch_bloco(self, ix, buf, nomes=None, comp=()):
         for r, cols in ix:
             ks = []
             for x in buf:
@@ -1626,6 +1636,63 @@ class CargaMapa(carga.Carga):
                     if k.strip():
                         ks.append(k)
             self.prefetch_depara(r, ks)
+        if comp:
+            self._d7_coletar(buf, nomes, comp)
+
+    def _d7_coletar(self, buf, nomes, comp):
+        """D10: as chaves dos pais por bloco que as referências com passos do bloco vão pedir, juntadas antes numa
+        consulta por lote. Segue os mesmos passos (`_seguir`, sem pendência) ou monta os pais de `por_pai`; o que
+        `_desambiguar` pediria ao de-para do pai é anotado pelo próprio dicionário em modo coleta (nada vai ao banco
+        nem muda: a ausência anotada não fica no LRU). A chave `pai/destino` leva também a do pai (o pai recusado da
+        `_referencia_chave`). Falha do coletor não muda nada: a linha segue chave a chave, com a mesma resposta."""
+        bl = [d for d in dict.values(self.existente) if isinstance(d, depara_bloco.DeParaBloco)]
+        ks = {}
+        for d in bl:
+            d._coleta = []
+        try:
+            for x in buf:
+                linha = x if isinstance(x, dict) else dict(zip(nomes, x))
+                for c in comp:
+                    try:
+                        if c.get("por_pai"):
+                            alvos = self._d7_pais_por_pai(linha, c)
+                        else:
+                            _v, alvo, pr = self._seguir(linha, c["coluna"], c["passos"], None,
+                                                        zero=bool(c.get("zero_e_chave")))
+                            alvos = [alvo] if alvo is not None and not pr else []
+                    except Exception:  # noqa: BLE001 — só a coleta antecipada; a linha refaz o caminho
+                        continue
+                    for tab, k in alvos:
+                        ks.setdefault(tab, []).append(k)
+                        if "/" in k:
+                            ks[tab].append(k.split("/", 1)[0])
+        finally:
+            for d in bl:
+                ks.setdefault(d.tab, []).extend(d._coleta)
+                d._coleta = None
+        for tab, lst in ks.items():
+            self.prefetch_depara(tab, lst)
+
+    def _d7_pais_por_pai(self, linha, c):
+        """D10: [(tabela, chave do pai)] que `_por_pai` vai consultar (a mesma montagem, sem pendência)."""
+        s = c["passos"][0]
+        if s["modo"] == "alt":
+            v = linha.get(c["coluna"])
+            if v is None or (isinstance(v, (str, bytes)) and not self._chave(v).strip()):
+                return []
+            if _eh_zero(v) and not (c.get("zero_e_chave") and self._chave_zero(s["tabela"], s["arg"])):
+                return []
+            k, va = (s["tabela"], s["arg"]), self._chave(v).strip()
+        else:
+            partes = [x[1:] if x.startswith("=") else linha[x] for x in (s.get("cols") or s["arg"])]
+            if all(x is None for x in partes):
+                return []
+            k, va = (s["tabela"], tuple(s["arg"])), "|".join(self._chave(x).strip() for x in partes)
+        cp = self._chave_alternativa(*k).get(va)
+        cands = (getattr(self, "_alt_lista", None) or {}).get(k, {}).get(va, []) if cp is _AMBIGUO else \
+            ([cp] if cp is not None else [])
+        suf = "/" + s["destino"] if s.get("destino") else ""
+        return [(s["tabela"], x + suf) for x in cands]
 
     def _linhas_mapa(self, p):
         t = p["tabela"]
@@ -1655,7 +1722,7 @@ class CargaMapa(carga.Carga):
                 rf = self.__dict__.get("_d7_refs")
                 if rf and rf[0] == t:  # D7: as chaves do bloco que não saltou, numa consulta por lote
                     for k in range(0, len(ls), 2000):
-                        self._prefetch_bloco([(r, cs) for r, cs in rf[1]], ls[k:k + 2000])
+                        self._prefetch_bloco([(r, cs) for r, cs in rf[1]], ls[k:k + 2000], p["lidas"], rf[2])
                 for d, h in zip(ls, hs):
                     self._h_salto = h  # o hash já calculado (o laço da tabela não recalcula)
                     yield d, None
@@ -1680,7 +1747,8 @@ class CargaMapa(carga.Carga):
         # sem chave: a chave é o hash da linha mais a ocorrência (multiconjunto de hashes). Na ordem do hash, as
         # ocorrências do mesmo hash vêm juntas: basta contar a sequência corrente (não um dicionário por linha)
         ant, n = None, 0
-        for h, x in ordenar(((hash_linha(list(x)), x) for x in it), key=lambda y: y[0]):
+        for h, x in self._d7_iter(t, nomes, ordenar(((hash_linha(list(x)), x) for x in it), key=lambda y: y[0]),
+                                  sel=1):
             n = n + 1 if h == ant else 1
             ant = h
             yield dict(zip(nomes, x)), "h:%s#%d" % (h, n)
@@ -5111,7 +5179,21 @@ class CargaMapa(carga.Carga):
     def _fase2(self):
         """Referências adiadas (autorreferência e ciclo declarado em duas fases): gravadas por UPDATE no fim."""
         feitas = set()  # colunas concorrentes adiadas: vale a primeira resolvida, na ordem declarada
-        for x in self.adiadas:
+        ad = self.adiadas if isinstance(self.adiadas, list) else list(self.adiadas)
+        for j, x in enumerate(ad):
+            if j % depara_bloco.LOTE == 0 and getattr(self.existente, "depara_bloco", False):
+                ks = {}  # D10: as chaves dos pais por bloco deste lote de adiadas, numa consulta por lote
+                for y in ad[j:j + depara_bloco.LOTE]:
+                    if y[3] is not None and isinstance(y[4], str):
+                        ks.setdefault(y[3], []).extend([y[4], y[4].split("/", 1)[0]] if "/" in y[4] else [y[4]])
+                depara_bloco.ROTULO[0] = "fase2"
+                for r in sorted(ks):
+                    if dict.get(self.existente, r) is None:  # entra agora, como entraria na 1ª adiada que o cita
+                        if r in self.existente:
+                            self.existente.get(r)
+                        else:
+                            self._carregar_existente(r)
+                    self.prefetch_depara(r, ks[r])
             dt, dc, rid, ref, cpai, t, chave = x[:7]
             so_nulo = len(x) > 7  # refeita de linha "igual" (_readiar): só preenche a coluna que ficou NULL
             if (dt, dc, rid) in feitas:
