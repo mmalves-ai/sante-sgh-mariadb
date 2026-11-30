@@ -1521,6 +1521,17 @@ def _placar(cm):
 
 
 # ----- coordenador -----
+def _enviar(con, msg):
+    """H1 (ensaio 7, execução 39: BrokenPipeError na pausa): resposta a um gravador. O que já saiu (parou na pausa
+    depois de pedir o próximo lote adiantado, ou terminou) tem o canal fechado: a resposta se perde e a carga segue; o
+    que ele deixou no canal ("pausa", "fim" ou "erro") ainda é lido, e o que morreu sem "fim" é falha no `recv`."""
+    try:
+        con.send(msg)
+        return True
+    except (OSError, EOFError):  # BrokenPipeError, ConnectionResetError, canal já fechado
+        return False
+
+
 class GravadorFalhou(RuntimeError):
     """Falha de um gravador: a mensagem é o resumo (tabela, tipo, código, arquivo:linha) e `detalhe` o fim da pilha
     do gravador (arquivos, linhas e código, sem a mensagem da exceção)."""
@@ -1537,7 +1548,7 @@ def _servir(cm, filhos, fila, ao_feito, somar=frozenset(), agenda=None):
     vivos, prox = (dict(filhos), {}) if agenda is None else (filhos, agenda.prox)
     cont = agenda if agenda is not None else types.SimpleNamespace(seq=0, nasc={})
     pulsar, lidas = getattr(getattr(cm, "progresso", None), "pulsar", None), [0]  # batimento da onda (carga.Batimento), só aqui
-    pl, pausados, partes = _placar(cm), [], {}
+    pl, pausados, juntando = _placar(cm), [], set()
     # (atributo, chave) compactável juntado: nº da junção (`cont.seq`); chave None: o atributo inteiro trocado. O gravador
     # nascido na junção `cont.nasc[con]` herdou tudo o que foi juntado até ela (na onda: 0, nada juntado antes)
     juntadas = {}
@@ -1573,6 +1584,19 @@ def _servir(cm, filhos, fila, ao_feito, somar=frozenset(), agenda=None):
         _juntar(cm, ops, somar, entre=batida)
         if agenda is not None:
             agenda.registrar(con, ops)
+
+    def derrubar():
+        for p in vivos.values():
+            try:  # SIGKILL: o gravador parado na espera de uma leitura não trata SIGTERM e a espera travaria
+                os.kill(p, signal.SIGKILL)
+                _esperar_fim(p)
+            except OSError:
+                pass
+
+    def juntou_partes(con):  # H1: a diferença do gravador já entrou parte a parte; a reserva da junção sai
+        juntando.discard(con)
+        if agenda is not None:
+            agenda.trava.soltar(("juncao", con))
     while vivos:
         if pulsar is not None:
             pulsar(lidas[0])
@@ -1582,8 +1606,11 @@ def _servir(cm, filhos, fila, ao_feito, somar=frozenset(), agenda=None):
             pid = vivos[con]
             try:
                 rid, op, a = con.recv()
-            except EOFError:
-                raise RuntimeError("gravador %d terminou sem devolver o resultado" % pid)
+            except (EOFError, OSError):  # morreu sem "fim", "pausa" nem "erro": falha (o resultado dele se perdeu)
+                del vivos[con]
+                fechar(con)
+                derrubar()
+                raise GravadorFalhou(pid, "terminou sem devolver o resultado")
             if op == "chamar":
                 try:
                     v = getattr(cm.lt, a[0])(*a[1], **a[2])
@@ -1592,16 +1619,16 @@ def _servir(cm, filhos, fila, ao_feito, somar=frozenset(), agenda=None):
                         tem = isinstance(v, tuple)
                         fluxos[s] = v[1] if tem else v
                         v = ("__fluxo__", s, tem, v[0] if tem else None)
-                    con.send((rid, True, v))
+                    _enviar(con, (rid, True, v))
                 except Exception as e:  # noqa: BLE001 - devolvido ao gravador, que levanta
-                    con.send((rid, False, "%s: %s" % (type(e).__name__, e)))
+                    _enviar(con, (rid, False, "%s: %s" % (type(e).__name__, e)))
             elif op == "prox":
                 g = fluxos.get(a[0])
                 lote = list(itertools.islice(g, LOTE_LINHAS)) if g is not None else []
                 lidas[0] += len(lote)
                 if not lote:
                     fluxos.pop(a[0], None)
-                con.send((rid, True, lote or None))
+                _enviar(con, (rid, True, lote or None))
             elif op == "fechar":
                 g = fluxos.pop(a[0], None)
                 if g is not None:
@@ -1609,12 +1636,10 @@ def _servir(cm, filhos, fila, ao_feito, somar=frozenset(), agenda=None):
             elif op == "tabela" and agenda is not None:
                 r = agenda.proxima(con, a[0], rid)
                 if r is not _OCIOSO:  # ocioso: a resposta vai quando houver tarefa (ou o fim)
-                    con.send((rid, True, r))
+                    _enviar(con, (rid, True, r))
             elif op == "juntar" and agenda is not None:  # K2: o gravador reutilizado devolveu a diferença e continua
-                ops = partes.pop(con, [])
-                if ops:
-                    aplicar(con, ops)
-                con.send((rid, True, agenda.sincronizar(con)))
+                juntou_partes(con)  # H1: as partes já foram juntadas ao chegar
+                _enviar(con, (rid, True, agenda.sincronizar(con)))
             elif op == "tabela":
                 if a[0] is not None:
                     ao_feito(a[0])
@@ -1622,7 +1647,7 @@ def _servir(cm, filhos, fila, ao_feito, somar=frozenset(), agenda=None):
                 prox_t = fila.pop(0) if fila and not (pl is not None and pl.pausa_pedida) else None
                 if prox_t is not None and pl is not None:
                     pl.inicio(cm.plano[prox_t if isinstance(prox_t, int) else prox_t[0]]["tabela"])
-                con.send((rid, True, prox_t))
+                _enviar(con, (rid, True, prox_t))
             elif op == "etapa":  # etapa de leitura de um gravador (sem resposta); None: volta à etapa da onda
                 from .carga import Batimento
                 b = getattr(cm, "progresso", None)
@@ -1639,6 +1664,7 @@ def _servir(cm, filhos, fila, ao_feito, somar=frozenset(), agenda=None):
                 except OSError:
                     pass
                 pausados.append(a[0] if a else None)
+                juntou_partes(con)
                 if agenda is not None:
                     agenda.parou(con)
                 fechar(con)
@@ -1648,7 +1674,7 @@ def _servir(cm, filhos, fila, ao_feito, somar=frozenset(), agenda=None):
                     with cm.cr.cursor() as c:
                         c.execute("SELECT COALESCE(MAX(id), 0) FROM `%s`" % dt)
                         prox[dt] = int(c.fetchone()[0]) + 1
-                con.send((rid, True, (prox[dt], prox[dt] + q)))
+                _enviar(con, (rid, True, (prox[dt], prox[dt] + q)))
                 prox[dt] += q
             elif op == "compacto":
                 # conteúdo de um `_Longe` do gravador. O valor servido aqui é o do começo da onda, o mesmo que o
@@ -1659,18 +1685,28 @@ def _servir(cm, filhos, fila, ao_feito, somar=frozenset(), agenda=None):
                 # onda, em vez de servir um valor diferente do que o gravador herdaria. Exceção: a chave da tabela
                 # dividida, que cada gravador da onda filtra pelas suas faixas (`_FILTRO`).
                 if max(juntadas.get((a[0], a[1]), 0), juntadas.get((a[0], None), 0)) > cont.nasc.get(con, 0):
-                    con.send((rid, False, "compacto %s[%r] já juntado nesta onda: tabelas da onda não são disjuntas"
+                    _enviar(con, (rid, False, "compacto %s[%r] já juntado nesta onda: tabelas da onda não são disjuntas"
                               % (a[0], a[1])))
                 else:
-                    con.send((rid, True, getattr(cm, a[0]).get(a[1])))
-            elif op == "parte":  # parte da diferença do gravador: guardada até o "fim" (a junção é por gravador)
-                partes.setdefault(con, []).extend(a[0])
+                    _enviar(con, (rid, True, getattr(cm, a[0]).get(a[1])))
+            elif op == "parte":
+                # H1 (ensaio 7: a TBVLRMEM, 6,2 M linhas, levou o coordenador de 4,7 a ~14 GB na junção): cada parte da
+                # diferença é juntada ao chegar, não guardada até o "fim" (o estado da tabela ficava duas vezes no
+                # coordenador). Equivalente: `_juntar` aplica as operações em ordem, e a soma das partes é a diferença
+                # inteira; a tabela só fica concluída (`agenda.juntou`, fila, marca) no "fim"/"juntar"; o gravador que
+                # nasce entre duas partes herda as já juntadas (`nasc` = `seq` dele) e recebe as seguintes pelo
+                # `diario` (cada parte com o seu `seq`), como o reutilizado (K2)
+                if agenda is not None and con not in juntando and agenda.trava.ativa():  # reserva o que o coordenador vai crescer na junção
+                    juntando.add(con)
+                    agenda.trava.reservar_mb(("juncao", con), os.getpid(),
+                                             agenda.trava.medir([pid]) - agenda.trava.base_grav)
+                aplicar(con, a[0])
                 batida()
             elif op == "fim":
                 del vivos[con]
                 _esperar_fim(pid)
-                ops = partes.pop(con, []) + list(a[0] or ())  # "fim" sem diferença: só as partes
-                aplicar(con, ops)
+                aplicar(con, list(a[0] or ()))  # H1: as partes já entraram; o "fim" fecha a junção do gravador
+                juntou_partes(con)
                 fechar(con)  # antes da junção da agenda (ela cria gravadores novos)
                 if agenda is not None:
                     agenda.juntou(con)
@@ -1681,12 +1717,7 @@ def _servir(cm, filhos, fila, ao_feito, somar=frozenset(), agenda=None):
                     _esperar_fim(pid)
                 except OSError:
                     pass
-                for p in vivos.values():
-                    try:  # SIGKILL: o gravador parado na espera de uma leitura não trata SIGTERM e a espera travaria
-                        os.kill(p, signal.SIGKILL)
-                        _esperar_fim(p)
-                    except OSError:
-                        pass
+                derrubar()
                 raise GravadorFalhou(pid, a[0], a[1] if len(a) > 1 else "")
     for g in fluxos.values():
         g.close()
@@ -1934,17 +1965,34 @@ class Trava:
     def livre(self):
         """D8: limite - folga - privado de agora - o que as tarefas em curso ainda vão crescer (max(0, projeção - já
         crescido desde o pegar))."""
-        vivos = set(self.pids())
-        falta = sum(max(0.0, pj - (self.medir([pid]) - b)) for pj, pid, b in self.reservas.values() if pid in vivos)
+        vivos = set(self.pids()) | {os.getpid()}
+        falta = sum(max(0.0, pj - max(0.0, self.medir([pid]) - b)) for pj, pid, b in self.reservas.values()
+                    if pid in vivos)
         return self.limite - self.folga - self.atual() - falta
 
     def reservar(self, chave, pid, est, pais_mb=0):
         """D8: guarda a projeção da tarefa pegada pelo gravador `pid` até ela terminar (`soltar`)."""
         if self.ativa() and pid is not None:
-            self.reservas[chave] = (self.mb(est, pais_mb), pid, self.medir([pid]))
+            b, nb = self.medir([pid]), self.reservas.get(("base", chave))
+            if nb is not None and nb[1] == pid:  # H1: o que ele cresce primeiro é a base (já reservada), depois a tarefa
+                b = max(b, nb[2] + nb[0])
+            self.reservas[chave] = (self.mb(est, pais_mb), pid, b)
 
-    def soltar(self, chave):
+    def reservar_mb(self, chave, pid, mb):
+        """H1: projeção em MB do processo `pid` até `soltar` (o que ele já cresceu desde agora sai dela)."""
+        if self.ativa() and pid is not None and mb > 0:
+            self.reservas[chave] = (float(mb), pid, self.medir([pid]))
+
+    def nascer(self, chave, pid):
+        """H1: o gravador que nasce é medido pequeno (o estado chega depois): a base dele (CONECTOR_MEMORIA_GRAVADOR_MB)
+        fica reservada até ele crescer (ensaio 7: um gravador nasceu e chegou a 3,4 GB enquanto a trava não o via)."""
+        self.reservar_mb(("base", chave), pid, self.base_grav)
+
+    def soltar(self, chave, tudo=False):
         self.reservas.pop(chave, None)
+        if tudo:  # o gravador terminou: a base e a junção dele saem (o que cresceu já está medido)
+            self.reservas.pop(("base", chave), None)
+            self.reservas.pop(("juncao", chave), None)
 
     def mb(self, est, pais_mb=0):
         return (est or 0) * self.kb / 1024 + (pais_mb or 0)
@@ -2254,6 +2302,7 @@ class _Agenda:
             self.base[pai] = frozenset(self.fila.feitas)
             self.sinc[pai] = self.seq
             self.nomes[pai] = nomes
+            self.trava.nascer(pai, pid)
             self.a_pegar.add(pai)
             pai.send_bytes(estado)
             self.criados += 1
@@ -2299,7 +2348,7 @@ class _Agenda:
             r, t = self.parado.get(con, (None, agora))
             if r == rid and agora - t >= lim:
                 fora.add(con)
-                con.send((rid, True, None))
+                _enviar(con, (rid, True, None))
         if fora:
             self.ociosos = [o for o in self.ociosos if o[0] not in fora]
             self.esperam = [o for o in self.esperam if o[0] not in fora]
@@ -2347,12 +2396,12 @@ class _Agenda:
         for con, rid in self.esperam:
             r = self._pegar(con)
             if r is not None:
-                con.send((rid, True, r))
+                _enviar(con, (rid, True, r))
             elif self.fila.pegaveis(self.eleg[con]):
                 fica.append((con, rid))
             elif self.fila.pegaveis():
                 self.a_pegar.add(con)
-                con.send((rid, True, _JUNTAR))
+                _enviar(con, (rid, True, _JUNTAR))
             else:
                 self.ociosos.append((con, rid))
                 self._parou_em(con, rid)
@@ -2453,7 +2502,7 @@ class _Agenda:
         while k > 0 and self.ociosos:
             con, rid = self.ociosos.pop(0)
             self.a_pegar.add(con)
-            con.send((rid, True, _JUNTAR))
+            _enviar(con, (rid, True, _JUNTAR))
             k -= 1
         if k > 0:
             self.lancar(k)
@@ -2473,7 +2522,7 @@ class _Agenda:
             return
         if (pl is not None and pl.pausa_pedida) or (parados >= len(self.vivos) and not self.fila.pegaveis()):
             for con, rid in self.ociosos + self.esperam:
-                con.send((rid, True, None))
+                _enviar(con, (rid, True, None))
             self.ociosos, self.esperam = [], []
             return
         self._encerrar_ociosos()
@@ -2552,7 +2601,7 @@ class _Agenda:
         self.esperam = [o for o in self.esperam if o[0] is not con]
         self.segura.discard(con)
         self.repede.discard(con)
-        self.trava.soltar(con)
+        self.trava.soltar(con, tudo=True)
         self.sinc.pop(con, None)
         self.a_pegar.discard(con)
         self.parado.pop(con, None)
@@ -2576,7 +2625,7 @@ class _Agenda:
             self.tem.pop(con, None)
             self.base.pop(con, None)
             self.segura.discard(con)
-            self.trava.soltar(con)
+            self.trava.soltar(con, tudo=True)
         if pl is not None:
             cm._placar_rebase()  # o estado juntado já foi contado pelo canal
         concl, novas = self.fila.juntar(self.do_grav.pop(con, []))
