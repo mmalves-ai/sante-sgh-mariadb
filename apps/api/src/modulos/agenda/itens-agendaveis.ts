@@ -776,6 +776,13 @@ export class ItensAgendaveisPropria {
         'marcacao-encerrada',
         'A marcação está cancelada, com falta ou migrada sem situação na origem: não recebe itens.',
       );
+    // Recusas L'2 (05_AGE/99zv_l2): marcação migrada sem a duração na origem (agenda excluída lá): "duração não
+    // informada"; sem ela não há janela para conferir os recursos, então não recebe itens até a duração ser informada.
+    if (m['duracao_minutos'] === null || m['duracao_minutos'] === undefined)
+      throw recusa(
+        'duracao-nao-informada',
+        'A marcação foi migrada sem a duração reservada (a agenda dela foi excluída no sistema anterior): informe a duração antes de incluir itens.',
+      );
     const inicio = instante(m['inicio_em']);
     const fim = new Date(inicio.getTime() + num(m['duracao_minutos']) * 60_000);
     const unicos = [...new Set(pedidos)];
@@ -923,7 +930,8 @@ export class ItensAgendaveisPropria {
          JOIN situacao_marcacao s ON s.id = mh.situacao_marcacao_id AND s.significado NOT IN ('cancelada', 'falta', 'nao_informada')
          JOIN horario_agenda ha ON ha.id = mh.horario_agenda_id
         WHERE x.excluido_em IS NULL AND x.recurso_agendavel_id IN (${marc(Math.max(recursos.length, 1))})
-          AND ha.inicio_em < ? AND DATE_ADD(ha.inicio_em, INTERVAL mh.duracao_minutos MINUTE) > ?`;
+          AND ha.inicio_em < ? AND COALESCE(DATE_ADD(ha.inicio_em, INTERVAL mh.duracao_minutos MINUTE), ha.fim_em) > ?`;
+    // Marcação migrada sem duração (05_AGE/99zv_l2) ocupa só o próprio horário (fim do horário).
     // Só as marcações da mesma unidade: o item usa, em cada unidade, os recursos dela.
     const pOcup = [marcacao, est, ...recursos, fim, inicio];
     const usos =

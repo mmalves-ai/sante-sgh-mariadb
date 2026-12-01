@@ -4,7 +4,10 @@
   quando a chave 0 existe no pai);
 - duração (2.035 marcações): o par (nome, CRM) repetido em 2 agendas de mesma duração dava `pai_ambiguo`; vale a de
   maior id (`escolha_pelo_maior`), pela duração HHMM da origem;
-- preferência de login em branco (SIPAR*): gravada como registro migrado, que é o que o CHECK da rodada K relaxa.
+- duração sem agenda (L'2: 133 marcações cuja agenda a origem excluiu): nula só na marcação migrada, com o aviso
+  `duracao_ausente` (05_AGE/99zv_l2); nada presumido;
+- preferência de login em branco (SIPAR*): o motor grava origem='migracao' sozinho (coluna origem não declarada), que é
+  o que o CHECK da rodada K relaxa; a linha `=migracao` declarada era redundante (revisão R1-4) e saiu.
 Sem banco: o plano real do mapa e o motor com o pai falso."""
 import unittest
 
@@ -43,12 +46,31 @@ class Comportamento(unittest.TestCase):
         passos = mapa.passos_ref("SIAGENDA.(NOME,CRM)=(NOME,CRM)>max:ID>DURACAO")
         self.assertEqual(passos[0]["escolha"], ("max", "ID"))
         self.assertEqual(passos[-1], {"coluna": "DURACAO"})
-        self.assertIn("max:ID>DURACAO", str(c))
+        # comportamento do motor: dois pais pelo (NOME, CRM) -> vale o de maior ID, com a pendência baixa
+        f = _Falso({})
+        f._alt_lista = {"k": {"EXAME X|0": ["7", "10"]}}
+        f._coluna_pai = lambda tab, col: {"7": 7, "10": 10} if (tab, col) == ("SIAGENDA", "ID") else {}
+        pend = []
+        cp = f._desambiguar({"tabela": "SIAGENDA", "escolha": ("max", "ID")}, "k", "EXAME X|0", False, pend)
+        self.assertEqual(cp, "10")
+        self.assertEqual(pend, [("escolha_pelo_maior", "baixa")])
+        # valor sem lista de repetidos: o motor não escolhe (só chama a escolha quando o par se repete)
+        pend = []
+        self.assertIs(f._desambiguar({"tabela": "SIAGENDA", "escolha": ("max", "ID")}, "k", "OUTRA|0", False, pend),
+                      carga_mapa._AMBIGUO)
+
+    def test_duracao_sem_agenda_nula_so_no_migrado_com_aviso(self):
+        (c,) = self.col("SIPACAGD", "marcacao_horario", "duracao_minutos")
+        self.assertEqual(c.get("pendencia_se_nulo"), "duracao_ausente")
+        self.assertEqual(carga_mapa.GRAVIDADE_REGRA.get("duracao_ausente"), "media")
+        import pathlib
+        sql = (pathlib.Path(__file__).resolve().parents[2] / "db/migracoes/05_AGE/99zv_l2_marcacao_sem_duracao_migrada_tabelas.sql").read_text()
+        self.assertIn("duracao_minutos IS NULL AND origem = 'migracao'", sql)
+        self.assertIn("DROP CONSTRAINT IF EXISTS ck_marcacao_horario_duracao", sql)
 
     def test_preferencia_sem_usuario_entra_como_migrada(self):
         for t in SIPAR:
-            (c,) = self.col(t, "parametro_valor", "origem")
-            self.assertEqual(c["coluna"], "=migracao", t)
+            self.assertEqual(self.col(t, "parametro_valor", "origem"), [], t)  # o motor preenche (carga_mapa: origem)
             (u,) = self.col(t, "parametro_valor", "usuario_id")
             self.assertEqual(u.get("pendencia_se_nulo"), "preferencia_sem_usuario_na_origem", t)
 

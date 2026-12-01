@@ -368,6 +368,7 @@ SILIBERACAOEXAME	ID_SILANEXA	liberacao_exame.exame_item_id			ref:SILANEXA	L7-04 
 SILIBERACAOEXAME	DATA_HORA_LIBERACAO	liberacao_exame.ocorrido_em	data_hora			L7-04 (cobertura): momento da liberação; vazio ou sentinela recusa (NOT NULL)
 SILIBERACAOEXAME	ID_TBUSERS	liberacao_exame.usuario_id			ref:TBUSERS	L7-04 (cobertura): usuário que liberou (login); nunca visto: NULL com pai_inexistente
 SILIBERACAOEXAME	SITUACAO	liberacao_exame.etapa	inteiro	valores		L7-04 (rodada 3, revisão): etapa pelo código de situação (valores.d/L7-04.tsv): sem código, o próprio registro de liberação (data e usuário) é a evidência: liberacao_clinica; QUALQUER código sem par confirmado (pode ser revogação) vira valor_fora_do_dominio e recusa (NOT NULL): nunca expõe um resultado revogado; o cliente confirma os pares e reprocessa
+SILIBERACAOEXAME	SITUACAO	liberacao_exame.etapa_informada	texto		se:SITUACAO=2	recusas L'2 (G2): código de situação sem etapa provada (2: 77.058 eventos) guardado no evento migrado; a etapa fica nula com valor_fora_do_dominio (10_SADT/99zv_l2)
 SILIBERACAOEXAME	LOTE	liberacao_exame.lote	inteiro			L7-04 (cobertura): lote da liberação em massa
 SILIBERACAOEXAME	DATA_HORA_VISUALIZACAO	liberacao_exame.visualizado_portal_em	data_hora			L7-04 (cobertura): visualização no portal
 SILIBERACAOEXAME	IP_VIZUALIZACAO	liberacao_exame.visualizado_endereco_ip	texto			L7-04 (cobertura): endereço da visualização (texto maior que 45 é resumido pelo destino)
