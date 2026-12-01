@@ -137,7 +137,7 @@ PRPRESCHEMO	@id:unidade_prescricao	prescricao_item_hemocomponente.unidade_prescr
 PRPRESCHEMO	VELOCIDADE_INFUSAO	prescricao_item_hemocomponente.velocidade_infusao	decimal			velocidade de infusão
 PRPRESCHEMO	ID_PRUNIDINFUSAO	prescricao_item_hemocomponente.unidade_infusao_id				unidade de infusão
 PRPRESCHEMO	ID_PRTPINFUSAO	prescricao_item_hemocomponente.tipo_infusao_id				tipo de infusão
-PRPRESCHEMO	INDICACAO_CLINICA	prescricao_item_hemocomponente.indicacao_clinica	texto_longo			indicação clínica (NOT NULL no produto): sem indicação recusa com pendência
+PRPRESCHEMO	INDICACAO_CLINICA	prescricao_item_hemocomponente.indicacao_clinica	texto_longo		pendencia_se_nulo:indicacao_clinica_nao_informada_na_origem	indicação clínica; L'1a (rodada L, decisão 72): vazia na origem (774 de 910 na ProntoCardio): nula só no migrado (06_PEP/99zv_l1a), com o aviso; a requisição transfusional continua exigindo a sua própria indicação (contrato sadt/transfusao)
 PRPRESCHEMO	INICIAR_ADM_AGORA	prescricao_item_hemocomponente.iniciar_agora	booleano_sn			S/N
 PRPRESCHEMO	NAO_AJUSTAR_ESQUEMA_ENF	prescricao_item_hemocomponente.nao_ajustar_horario	booleano_sn			S/N
 PRPRESCMED	ID_PRLANGERAL	prescricao_item_medicamento.prescricao_item_id				item da prescrição (mesma fatia); item recusado: pai_pendente
@@ -169,7 +169,7 @@ PRITENSGERAL	JUSTIFICATIVA_NAO_PADRONIZ	prescricao_item_material.justificativa_n
 PRITENSGERAL	ID_HTCID_NAO_PADRONIZ		chave_origem			não aproveitada: indicação do não padronizado sem coluna no destino
 PRITENSGERAL	QTDE		decimal			não aproveitada: total calculado; o destino guarda a quantidade por dose
 PRITENSGERAL	ID_PRFORMULA	prescricao_item_material.formula_calculo_dose_id				fórmula de cálculo de dose
-PRITENSGERAL	QTDE_DOSE	prescricao_item_material.quantidade	decimal			quantidade; zero ou negativa recusa (CHECK; 302 na referência)
+PRITENSGERAL	QTDE_DOSE	prescricao_item_material.quantidade	decimal_zero_nulo		pendencia_se_nulo:quantidade_nao_informada_na_origem	L'1a (rodada L, decisão 72): quantidade 0 ou vazia = não informada na origem (302 de 1.240.202 na ProntoCardio, nenhuma negativa): nula só no migrado (06_PEP/99zv_l1a), com o aviso; negativa recusa (CHECK)
 PRITENSGERAL	ID_TBUNICON_UNI_PRESC	unidade_prescricao.codigo	codigo_char		unidade_prescricao;antes;adotar:codigo	recusas fase 3 (A2, G7/G8): unidade de prescrição pelo código da unidade da origem (TBUNICON), padrão da L6-11 r3 (PRKITMED): criada antes e adotada pelo código; a sigla de integração não casava (material 1.088.148 de 1.240.202 e medicamento 725.763 de 740.789 sem par, contagem na origem)
 PRITENSGERAL	ID_TBUNICON_UNI_PRESC	unidade_prescricao.sigla	codigo_char		unidade_prescricao	recusas fase 3 (A2): a origem usa o próprio código como sigla (como a L6-11 r3)
 PRITENSGERAL	ID_TBUNICON_UNI_PRESC	unidade_prescricao.descricao	texto_nome		unidade_prescricao;ref:TBUNICON>NOME	recusas fase 3 (A2): descrição = nome da unidade na origem; sem nome: recusa (NOT NULL)
