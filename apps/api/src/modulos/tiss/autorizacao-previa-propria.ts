@@ -31,11 +31,13 @@
 import {
   avaliarLimiteOpme,
   casarAutorizacaoComConta,
+  conferirDadosOncologicos,
   conferirDiagnosticosAutorizacao,
   conferirPedidoAutorizacao,
   conferirPedidoDeLiberacao,
   conferirProcedimentoDaOpme,
   type DadosMensagemSolicitacao,
+  ehOncologico,
   faltasParaMensagem,
   type ItemPedidoAutorizacao,
   lerRespostaAutorizacao,
@@ -83,6 +85,13 @@ import {
   TABELAS_OPME_AUTORIZADA,
 } from './opme-guia-propria.js';
 import { solicitanteQueRespondeHoje } from '../cadastro/solicitante-vigente.js';
+import {
+  esquemaOncologia,
+  gravarOncologia,
+  lerOncologia,
+  oncologiaDaEntrada,
+  TABELAS_ONCOLOGIA,
+} from './autorizacao-oncologia-propria.js';
 import { diaCivil } from './elegibilidade-propria.js';
 
 export const PORTA_AUTORIZACAO_PREVIA = Symbol('PORTA_AUTORIZACAO_PREVIA');
@@ -93,6 +102,7 @@ const TABELAS = [
   'solicitacao_autorizacao',
   'solicitacao_autorizacao_item',
   'solicitacao_autorizacao_diagnostico',
+  ...TABELAS_ONCOLOGIA,
   'conta_hospitalar_item_autorizacao',
   'conta_hospitalar_item',
   'resposta_autorizacao',
@@ -165,6 +175,8 @@ const esquemaCriar = z
       )
       .max(10)
       .default([]),
+    /** Dados oncológicos da quimioterapia ou da radioterapia (anexo clínico da TISS, C2-081). */
+    oncologia: esquemaOncologia.nullable().default(null),
   })
   .strict();
 const esquemaUrgencia = z
@@ -531,6 +543,10 @@ export class PortaAutorizacaoPreviaPropria extends PortaEstabelecimentoPropria {
       numero: String(s['numero']),
       tipo: String(s['tipo']) as TipoSolicitacaoAutorizacao,
       diagnosticos,
+      // Dados oncológicos do pedido, com a idade na data do pedido (no envio, a da data da mensagem) e a superfície corporal.
+      oncologia: ehOncologico(String(s['tipo']) as TipoSolicitacaoAutorizacao)
+        ? await lerOncologia(l, solicitacao, num(s['paciente_id']), dataIso(s['solicitada_em']) ?? '')
+        : null,
       itensDaContaCobertos: num(ligadosConta?.['n'] ?? 0),
       situacao: String(s['situacao']) as SituacaoSolicitacaoAutorizacao,
       canal: String(s['canal']),
@@ -565,6 +581,7 @@ export class PortaAutorizacaoPreviaPropria extends PortaEstabelecimentoPropria {
         'solicitacao_autorizacao',
         'solicitacao_autorizacao_item',
         'solicitacao_autorizacao_diagnostico',
+        ...TABELAS_ONCOLOGIA,
         'sequencia_negocio',
         ...TABELAS_LIBERACAO_OPME,
       ],
@@ -591,6 +608,19 @@ export class PortaAutorizacaoPreviaPropria extends PortaEstabelecimentoPropria {
           itens,
         });
         problemas.push(...conferirDiagnosticosAutorizacao(e.tipo, e.diagnosticos));
+        // Quimioterapia e radioterapia guardam os dados oncológicos do anexo clínico; os demais tipos não os levam.
+        if (ehOncologico(e.tipo)) {
+          if (!e.oncologia)
+            problemas.push({
+              campo: 'oncologia',
+              mensagem: 'Quimioterapia e radioterapia pedem os dados oncológicos (anexo clínico).',
+            });
+          else problemas.push(...conferirDadosOncologicos(e.tipo, oncologiaDaEntrada(e.oncologia)));
+        } else if (e.oncologia)
+          problemas.push({
+            campo: 'oncologia',
+            mensagem: 'Os dados oncológicos são só da quimioterapia e da radioterapia.',
+          });
         // O CID vem do catálogo oficial carregado (categoria ou subcategoria ativa), nunca digitado solto.
         const cids: number[] = [];
         for (const [n, d] of e.diagnosticos.entries()) {
@@ -757,6 +787,7 @@ export class PortaAutorizacaoPreviaPropria extends PortaEstabelecimentoPropria {
             tempo_doenca: d.tempo,
             unidade_tempo_doenca: d.unidadeTempo,
           });
+        if (e.oncologia && ehOncologico(e.tipo)) await gravarOncologia(tx, novo, e.oncologia);
         const liberacao = retencao
           ? await abrirLiberacaoOpme(tx, {
               est: est.id,
@@ -876,8 +907,13 @@ export class PortaAutorizacaoPreviaPropria extends PortaEstabelecimentoPropria {
       (i) => !i.opme && i.codigoTabela === '22' && i.codigoProcedimento.startsWith('3'),
     );
     const t = (v: unknown) => (v === null || v === undefined ? '' : String(v).trim());
+    const tipo = String(s['tipo']) as TipoSolicitacaoAutorizacao;
+    // A idade do anexo oncológico é a da data do pedido montado (a do envio), do cadastro do paciente.
+    const oncologia = ehOncologico(tipo)
+      ? await lerOncologia(l, num(s['id']), num(s['paciente_id']), diaCivil(quando, fuso))
+      : null;
     return {
-      tipo: String(s['tipo']) as TipoSolicitacaoAutorizacao,
+      tipo,
       sequencialTransacao: sequencial,
       data: diaCivil(quando, fuso),
       hora: horaCivil(quando, fuso),
@@ -907,6 +943,7 @@ export class PortaAutorizacaoPreviaPropria extends PortaEstabelecimentoPropria {
       acidente: (txtOuNull(s['indicacao_acidente']) as DadosMensagemSolicitacao['acidente']) ?? null,
       observacao: txtOuNull(s['observacao']),
       itens,
+      oncologia,
     };
   }
 

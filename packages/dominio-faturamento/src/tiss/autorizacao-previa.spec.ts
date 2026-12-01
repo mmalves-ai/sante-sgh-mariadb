@@ -57,7 +57,11 @@ describe('pedido de autorização prévia', () => {
       expect.arrayContaining(['regime', 'diarias', 'indicacaoClinica']),
     );
     expect(campos(pedido({ tipo: 'prorrogacao', canal: 'portal', diarias: 2 }))).toContain('principal');
-    expect(campos(pedido({ tipo: 'quimioterapia', ligado: true }))).toContain('canal');
+    // Quimioterapia e radioterapia têm mensagem eletrônica (anexo clínico oncológico, C2-081); a OPME isolada não.
+    expect(campos(pedido({ tipo: 'quimioterapia', ligado: true }))).not.toContain('canal');
+    expect(
+      campos(pedido({ tipo: 'opme', ligado: true, itens: [item({ opme: true, registroAnvisa: '8' })] })),
+    ).toContain('canal');
     expect(campos(pedido({ itens: [item({ opme: true })] }))).toContain('itens.0');
     expect(
       campos(
@@ -322,9 +326,10 @@ describe('mensagem SOLICITACAO_PROCEDIMENTOS (TISS 04.03.00)', () => {
     const soOpme = dados().itens.map((i) => ({ ...i, opme: true, registroAnvisa: '80000000001' }));
     expect(faltasParaMensagem(dados({ itens: soOpme }))).toContain('ao menos um procedimento além da OPME');
     expect(() => mensagemSolicitacaoAutorizacao(dados({ itens: soOpme }))).toThrow(/Faltam dados/);
-    expect(faltasParaMensagem(dados({ tipo: 'radioterapia' }))).toContain(
+    expect(faltasParaMensagem(dados({ tipo: 'opme' }))).toContain(
       'tipo sem mensagem eletrônica (use o portal)',
     );
+    expect(faltasParaMensagem(dados({ tipo: 'radioterapia' }))).toContain('dados oncológicos do pedido');
   });
 });
 

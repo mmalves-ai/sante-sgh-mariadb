@@ -41,6 +41,13 @@ async function limpar(e: Escritor): Promise<void> {
     `DELETE FROM solicitacao_autorizacao_diagnostico WHERE solicitacao_autorizacao_id IN ${sol}`,
     [P],
   );
+  await e.executar(`DELETE FROM solicitacao_autorizacao_droga WHERE solicitacao_autorizacao_id IN ${sol}`, [
+    P,
+  ]);
+  await e.executar(
+    `DELETE FROM solicitacao_autorizacao_oncologia WHERE solicitacao_autorizacao_id IN ${sol}`,
+    [P],
+  );
   await e.executar(`DELETE FROM consulta_situacao_autorizacao WHERE estabelecimento_id IN ${est}`, [P]);
   await e.executar(
     `DELETE FROM resposta_autorizacao_item WHERE resposta_autorizacao_id IN (SELECT id FROM resposta_autorizacao WHERE estabelecimento_id IN ${est})`,
@@ -636,5 +643,128 @@ describe.skipIf(SEM_BANCO)('PortaAutorizacaoPreviaPropria contra o MariaDB (cont
     expect(guia).toContain(det.diagnosticos[0]!.cid);
     expect(guia).toContain(det.itens[0]!.codigoProcedimento);
     if (det.carteira.length > 4) expect(guia).not.toContain(det.carteira);
+  });
+
+  it('quimioterapia e radioterapia: dados oncológicos gravados e anexo clínico no XML guardado (C2-081)', async () => {
+    const principal = await porta.criar(ctx(), {
+      tipo: 'sp_sadt',
+      cobertura: m.cobertura,
+      solicitanteExterno: m.externo,
+      itens: [item({ quantidade: 1 })],
+    });
+    const oncologia = {
+      pesoKg: 64.5,
+      alturaCm: 162,
+      dataDiagnostico: '2026-10-02',
+      estadio: 'III',
+      finalidade: 'adjuvante',
+      ecog: 1,
+      tumor: 'T2',
+      nodulo: 'N1',
+      metastase: 'M0',
+      linhaTratamento: 1,
+      planoTerapeutico: 'Protocolo sintético a cada 21 dias',
+      numeroCiclos: 6,
+      cicloAtual: 1,
+      diasCicloAtual: 1,
+      intervaloCiclos: 21,
+      drogas: [
+        {
+          dataProvavel: '2026-12-05',
+          codigoTabela: '20',
+          codigo: '90000001',
+          descricao: 'Droga sintética',
+          dose: 120.5,
+          unidadeMedida: '036',
+          viaAdministracao: '10',
+          frequencia: 1,
+        },
+      ],
+    };
+    const quimio = (x: Record<string, unknown> = {}) => ({
+      tipo: 'quimioterapia',
+      cobertura: m.cobertura,
+      principal: principal.id,
+      solicitanteExterno: m.externo,
+      diagnosticos: [{ cid: m.cid }],
+      itens: [item({ quantidade: 6 })],
+      oncologia,
+      ...x,
+    });
+    // Sem os dados oncológicos, com TNM incompleto ou com oncologia num tipo que não a leva: recusado, nada gravado.
+    await expect(porta.criar(ctx(), quimio({ oncologia: null }))).rejects.toMatchObject(recusa);
+    await expect(
+      porta.criar(ctx(), quimio({ oncologia: { ...oncologia, tumor: null } })),
+    ).rejects.toMatchObject(recusa);
+    await expect(porta.criar(ctx(), { ...quimio(), tipo: 'sp_sadt', principal: null })).rejects.toMatchObject(
+      recusa,
+    );
+    const q = await porta.criar(ctx(), quimio());
+    const o = await um(
+      'SELECT * FROM solicitacao_autorizacao_oncologia WHERE solicitacao_autorizacao_id = ?',
+      [q.id],
+    );
+    expect(o).toMatchObject({
+      estadio: 'III',
+      finalidade: 'adjuvante',
+      tumor: 'T2',
+      nodulo: 'N1',
+      metastase: 'M0',
+    });
+    expect([Number(o['peso_kg']), Number(o['altura_cm']), Number(o['numero_ciclos'])]).toEqual([
+      64.5, 162, 6,
+    ]);
+    const dr = await todos(
+      'SELECT sequencia, codigo, dose, unidade_medida_codigo, via_administracao_codigo FROM solicitacao_autorizacao_droga WHERE solicitacao_autorizacao_id = ?',
+      [q.id],
+    );
+    expect(dr).toHaveLength(1);
+    expect(dr[0]).toMatchObject({
+      codigo: '90000001',
+      unidade_medida_codigo: '036',
+      via_administracao_codigo: '10',
+    });
+    const det = await porta.detalhe(ctx(), q.id);
+    expect(det.oncologia).toMatchObject({ superficieCorporal: 1.7, drogas: [{ codigo: '90000001' }] });
+
+    // Envio: sem sexo ou nascimento no cadastro do paciente o anexo não sai (sem dado presumido); com eles, o XML
+    // guardado leva o anexo de quimioterapia, validado no XSD.
+    const cadastro = await um(
+      `SELECT pf.data_nascimento, sx.sigla FROM paciente p JOIN pessoa_fisica pf ON pf.id = p.pessoa_fisica_id
+         LEFT JOIN sexo sx ON sx.id = pf.sexo_id WHERE p.id = ?`,
+      [m.paciente],
+    );
+    const completo = cadastro?.['data_nascimento'] && ['M', 'F'].includes(String(cadastro?.['sigla']));
+    if (!completo) {
+      await expect(porta.enviar(ctx(), q.id, { versao: 1 })).rejects.toMatchObject(recusa);
+      return;
+    }
+    expect(await porta.enviar(ctx(), q.id, { versao: 1 })).toMatchObject({ situacao: 'pronta_envio' });
+    const xq = (await porta.xml(ctx(), q.id)).xml;
+    expect(xq).toContain('<ans:solicitacaoSP-SADT>');
+    expect(xq).toContain('<ans:solicitacaoQuimioterapia>');
+    expect(xq).toContain('<ans:superficieCorporal>1.70</ans:superficieCorporal>');
+    expect(xq).toContain('<ans:numeroCiclos>6</ans:numeroCiclos>');
+
+    const r = await porta.criar(ctx(), {
+      ...quimio(),
+      tipo: 'radioterapia',
+      oncologia: {
+        estadio: 'II',
+        finalidade: 'curativa',
+        ecog: 0,
+        diagnosticoImagem: 'ressonancia',
+        numeroCampos: 2,
+        doseCampo: 200,
+        doseTotal: 5000,
+        numeroDias: 25,
+        dataPrevistaInicio: '2026-12-10',
+      },
+    });
+    expect(await porta.enviar(ctx(), r.id, { versao: 1 })).toMatchObject({ situacao: 'pronta_envio' });
+    const xr = (await porta.xml(ctx(), r.id)).xml;
+    expect(xr).toContain('<ans:solicitacaoRadioterapia>');
+    expect(xr).toContain('<ans:doseTotal>5000</ans:doseTotal>');
+    expect(xr).not.toContain('drogaSolicitada');
   });
 });

@@ -47,6 +47,7 @@ export * from './conta/ajustes.js';
 export * from './tiss/configuracao.js';
 export * from './tiss/elegibilidade.js';
 export * from './tiss/elegibilidade-transmissao.js';
+export * from './tiss/anexo-oncologico.js';
 export * from './tiss/autorizacao-previa.js';
 export * from './tiss/opme-guia.js';
 export * from './tiss/apresentacao.js';
