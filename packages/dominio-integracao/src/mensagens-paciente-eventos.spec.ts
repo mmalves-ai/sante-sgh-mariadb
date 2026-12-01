@@ -4,6 +4,7 @@ import {
   efeitoDaResposta,
   type EventoMensagem,
   pedidosDosEventos,
+  conferirEscopoCredencialMensageria,
   validarEmissaoCredencialMensageria,
 } from './mensagens-paciente-eventos.js';
 
@@ -166,5 +167,14 @@ describe('validarEmissaoCredencialMensageria (C2-023)', () => {
     expect(validarEmissaoCredencialMensageria({ ...ok, usuarioTecnico: null }).map((e) => e.codigo)).toEqual([
       'usuario-inexistente',
     ]);
+  });
+});
+
+describe('escopo da credencial da mensageria (C2-023-a)', () => {
+  it('a credencial da rede não é tomada por um estabelecimento; a de outro é recusada; a própria ou nova passa', () => {
+    expect(conferirEscopoCredencialMensageria(null, 1)?.codigo).toBe('credencial-da-rede');
+    expect(conferirEscopoCredencialMensageria(2, 1)?.codigo).toBe('outro-estabelecimento');
+    expect(conferirEscopoCredencialMensageria(1, 1)).toBeNull();
+    expect(conferirEscopoCredencialMensageria(undefined, 1)).toBeNull();
   });
 });

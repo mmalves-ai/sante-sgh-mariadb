@@ -48,4 +48,19 @@ aviso-pix.{$DOMINIO_CLIENTE} {
 No endereço principal do sistema, a borda apaga o cabeçalho (`request_header -X-Aviso-Pix-Certificado`), para que só
 o endereço com TLS mútuo o possa pôr.
 
+**O segredo nunca vai para log (C2-045-b).** Quando o prestador só aceita o segredo na URL (`?segredo=`), a query fica
+no pedido. Por isso:
+
+- no endereço do aviso, o filtro `request>uri query { replace segredo REDACTED }` do trecho acima é obrigatório (sem
+  ele, o log de acesso do Caddy guarda o segredo);
+- no endereço principal do sistema, a rota do aviso não é servida (`@avisoPix path /api/financeiro/pix/webhook/*` com
+  `respond @avisoPix 404`), e o log de acesso dele também mascara `segredo` (mesmo filtro), para que um aviso mandado
+  ao endereço errado não deixe o segredo no log;
+- a API não grava a URL do pedido: o Fastify roda sem logger de requisição e as métricas usam o padrão da rota (sem a
+  query). Quem ligar um logger de requisição na API precisa tirar a query desta rota;
+- quando o prestador permite, prefira o cabeçalho `X-Aviso-Pix-Segredo`, que não entra no log de acesso.
+
+A API também falha fechada sem a variável `AMBIENTE`: a rota responde 404, em vez de supor desenvolvimento e aceitar o
+segredo simulado (C2-045-c).
+
 Fora de produção não há borda: o segredo é o do ambiente (`PIX_AVISO_SEGREDO_SIMULADO`); sem ele, a rota responde 404.

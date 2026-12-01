@@ -37,6 +37,7 @@ import {
   type SituacaoPedido,
   TIPOS_RETORNO,
   validarModeloMensagem,
+  conferirEscopoCredencialMensageria,
   validarEmissaoCredencialMensageria,
   validarRegraEnvio,
   ESCOPO_MENSAGENS_PACIENTE,
@@ -1066,17 +1067,8 @@ export class PortaMensagensPacientePropria extends BaseComunicacaoPropria {
         );
         let cliente: number;
         if (ca) {
-          if (ca['estabelecimento_id'] !== null && num(ca['estabelecimento_id']) !== est)
-            throw recusa(
-              [
-                {
-                  campo: 'codigo',
-                  codigo: 'outro-estabelecimento',
-                  mensagem: 'A credencial é de outro estabelecimento.',
-                },
-              ],
-              'Credencial recusada',
-            );
+          const escopo = conferirEscopoCredencialMensageria(numOuNull(ca['estabelecimento_id']), est);
+          if (escopo) throw recusa([escopo], 'Credencial recusada');
           if (numOuNull(ca['sistema_externo_id']) !== sistema)
             throw recusa(
               [

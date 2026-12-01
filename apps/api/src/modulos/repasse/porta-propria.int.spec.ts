@@ -587,7 +587,7 @@ describe.skipIf(SEM_BANCO)('porta própria do repasse (MariaDB, cliente f22_o3)'
       );
       await garantir(
         e,
-        "SELECT id FROM tipo_credor WHERE natureza = 'medico' AND ativo = TRUE AND sentido IN ('pagar','ambos') ORDER BY id LIMIT 1",
+        "SELECT id FROM tipo_credor WHERE codigo = 'MED-C3006'",
         [],
         "INSERT INTO tipo_credor (codigo, descricao, natureza, sentido, criado_em) VALUES ('MED-C3006', 'Médico (teste)', 'medico', 'pagar', NOW(3))",
         [],
@@ -637,6 +637,7 @@ describe.skipIf(SEM_BANCO)('porta própria do repasse (MariaDB, cliente f22_o3)'
         naturezaRendimento: '99006',
         documento: 'T-C3006',
         naturezaFinanceira: 'N-C3006',
+        tipoCredor: 'MED-C3006',
         ...destino,
       },
     });

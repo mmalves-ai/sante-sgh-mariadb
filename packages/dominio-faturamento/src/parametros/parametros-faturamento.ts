@@ -227,6 +227,18 @@ export function conferirAlcadaFaturamento(p: PedidoAlcadaFaturamento): Resultado
     : { pode: false, nivel: null, motivo: r.motivo };
 }
 
+/**
+ * O documento deste valor passa pela alçada do faturamento? Só quando o estabelecimento tem alçada vigente para o
+ * documento e algum nível começa no valor ou abaixo dele. Sem alçada cadastrada (inclusive o cliente migrado) ou com o
+ * valor abaixo do primeiro nível, o fluxo segue sem pedido de aprovação (C1-135).
+ */
+export function alcadaFaturamentoExigida(
+  valor: number,
+  niveis: readonly Pick<NivelAlcadaAjuste, 'valorMinimo'>[],
+): boolean {
+  return niveis.some((nv) => valor >= nv.valorMinimo);
+}
+
 /** Os documentos do faturamento que passam pela alçada (código do tipo de documento de aprovação). */
 export const DOCUMENTOS_ALCADA_FATURAMENTO = [
   'fat_reabertura_competencia',

@@ -66,7 +66,7 @@ import {
 import { z } from 'zod';
 import { type LiberacaoGravacao, portaIndisponivel, type TrilhaDaGravacao } from '../exames/public-api.js';
 import { civil } from '../exames/relogio.js';
-import { consumirAprovacaoAlcada } from '../faturamento/alcada-pedido-propria.js';
+import { consumirAprovacaoAlcadaSeExigida } from '../faturamento/alcada-pedido-propria.js';
 import { versaoTexto } from '../faturamento/esquemas.js';
 import { sincronizarGlosaDoItem, TABELAS_SINCRONIZACAO_PRODUCAO } from '../repasse/producao-conta.js';
 import { ProfissionalComplementoProprio } from '../cadastro/profissional-complemento-proprio.js';
@@ -1535,9 +1535,11 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghTiss {
       });
       if (r) throw recusa(r.codigo, r.mensagem, r.campos ? { campos: [...r.campos] } : {});
       const id = n(gi!['id']);
-      // Aceitar a glosa sem recurso é perda definitiva: passa pela alçada do faturamento (C1-135), consumindo o pedido
-      // fat_aceite_glosa do item glosado aprovado por outro usuário para o valor glosado; sem ele, recusa dizendo como pedir.
-      if (d.decisao === 'aceitar') await consumirAprovacaoAlcada(tx, est, 'fat_aceite_glosa', id, glosa);
+      // Aceitar a glosa sem recurso é perda definitiva: com alçada vigente do documento para o valor glosado (C1-135),
+      // consome o pedido fat_aceite_glosa aprovado por outro usuário; sem ele, recusa dizendo como pedir. Sem alçada
+      // cadastrada (ou abaixo do primeiro nível) segue sem pedido: a trilha mostra que nenhum pedido foi usado.
+      if (d.decisao === 'aceitar')
+        await consumirAprovacaoAlcadaSeExigida(tx, est, 'fat_aceite_glosa', id, glosa);
       await tx.alterar('glosa_item', id, n(gi!['versao']), {
         decisao: d.decisao,
         justificativa: d.texto,

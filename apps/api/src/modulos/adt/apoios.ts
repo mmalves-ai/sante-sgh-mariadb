@@ -1,6 +1,6 @@
 // Apoios de gravação do M21 (uma chave de liberação por funcionalidade, POL-3): a internação (ADT), o mapa de leitos
 // operacional (transferência, bloqueio e atributos), o supervisor da internação (cancelar a alta, excluir), a
-// higienização e o SAME. Cada operação leva a permissão de agir (vale também no servidor).
+// higienização (o SAME tem módulo próprio: same-guarda e same-tramite). Cada operação leva a permissão de agir (vale também no servidor).
 import { definicaoParametro, type GravacaoInternacao } from '@sgh/contratos';
 import { resolverParametro, valorTipado } from '@sgh/dominio-config';
 import { ApoioGravacao } from '../exames/public-api.js';
@@ -15,7 +15,6 @@ export const CHAVE_ADT = 'internacao.adt';
 export const CHAVE_MAPA = 'leitos.mapa';
 export const CHAVE_SUPERVISOR = 'internacao.supervisor';
 export const CHAVE_LIMPEZA = 'hotelaria.limpeza';
-export const CHAVE_SAME = 'same.movimento';
 
 export const OPERACOES_ADT: Readonly<Record<string, string>> = {
   'internacao.internar': 'internacao.internacao.criar',
@@ -40,10 +39,6 @@ export const OPERACOES_SUPERVISOR: Readonly<Record<string, string>> = {
 export const OPERACOES_LIMPEZA: Readonly<Record<string, string>> = {
   'hotelaria.solicitarLimpeza': 'hotelaria.limpeza.solicitar',
   'hotelaria.liberarLeito': 'hotelaria.limpeza.liberar',
-};
-export const OPERACOES_SAME: Readonly<Record<string, string>> = {
-  'same.movimentarProntuario': 'same.movimento.criar',
-  'same.excluirMovimento': 'same.movimento.excluir',
 };
 
 const EXTRAS_ADT = { altaMedica: 'internacao.altaMedica.registrar', impresso: 'internacao.impresso.emitir' };
@@ -96,7 +91,6 @@ export class ApoiosAdt {
   readonly mapa: ApoioGravacao<GravadorSghAdt>;
   readonly supervisor: ApoioGravacao<GravadorSghAdt>;
   readonly limpeza: ApoioGravacao<GravadorSghAdt>;
-  readonly same: ApoioGravacao<GravadorSghAdt>;
 
   constructor(
     readonly porta: PortaAdt,
@@ -120,7 +114,6 @@ export class ApoiosAdt {
       OPERACOES_SUPERVISOR,
     );
     this.limpeza = novo(CHAVE_LIMPEZA, 'a higienização', OPERACOES_LIMPEZA);
-    this.same = novo(CHAVE_SAME, 'a movimentação do SAME', OPERACOES_SAME);
   }
 
   async gravacao(
@@ -128,12 +121,11 @@ export class ApoiosAdt {
   ): Promise<
     GravacaoInternacao & { funcionalidades: Record<string, { ligada: boolean; motivo: string | null }> }
   > {
-    const [a, m, sup, l, sa, prof] = await Promise.all([
+    const [a, m, sup, l, prof] = await Promise.all([
       this.adt.gravacao(s, EXTRAS_ADT),
       this.mapa.gravacao(s, EXTRAS_MAPA),
       this.supervisor.gravacao(s),
       this.limpeza.gravacao(s, EXTRAS_LIMPEZA),
-      this.same.gravacao(s),
       this.porta.profissional(ctxAdt(s), s.login).catch(() => null),
     ]);
     const temPermissao = s.pode('internacao.altaMedica.registrar');
@@ -151,14 +143,13 @@ export class ApoiosAdt {
     return {
       ligada: a.ligada,
       motivo: a.motivo,
-      operacoes: { ...a.operacoes, ...m.operacoes, ...sup.operacoes, ...l.operacoes, ...sa.operacoes },
+      operacoes: { ...a.operacoes, ...m.operacoes, ...sup.operacoes, ...l.operacoes },
       altaMedica,
       funcionalidades: {
         [CHAVE_ADT]: { ligada: a.ligada, motivo: a.motivo },
         [CHAVE_MAPA]: { ligada: m.ligada, motivo: m.motivo },
         [CHAVE_SUPERVISOR]: { ligada: sup.ligada, motivo: sup.motivo },
         [CHAVE_LIMPEZA]: { ligada: l.ligada, motivo: l.motivo },
-        [CHAVE_SAME]: { ligada: sa.ligada, motivo: sa.motivo },
       },
     };
   }

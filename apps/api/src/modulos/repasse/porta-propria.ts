@@ -754,6 +754,7 @@ async function aplicarOperacao(
         naturezaRendimento: null,
         documento: null,
         naturezaFinanceira: null,
+        tipoCredor: null,
       }) as DestinoDoRpa;
       let naturezaRendimento: number | null = null;
       if (destino.naturezaRendimento) {
@@ -815,19 +816,19 @@ async function aplicarOperacao(
         });
       }
       if (!titulo.criar) return { rpa: id, numero: numero.valor, titulo: 0 };
-      // C3-006: o título a pagar do líquido, na mesma transação da emissão (credor: o profissional do RPA).
+      // C3-006: o título a pagar do líquido, na mesma transação da emissão (credor: o profissional do RPA; o tipo de
+      // credor vem do parâmetro repasse.rpaTipoCredor, nunca do primeiro cadastrado).
       const docs = await tx.consultar(
         `SELECT 'documento' AS q, id FROM tipo_documento_financeiro WHERE codigo = ? AND ativo = TRUE AND sentido IN ('pagar','ambos')
          UNION ALL SELECT 'natureza', id FROM natureza_financeira WHERE codigo = ? AND ativo = TRUE
-         UNION ALL SELECT 'credor', id FROM (SELECT id FROM tipo_credor WHERE ativo = TRUE AND natureza = 'medico'
-                                              AND sentido IN ('pagar','ambos') ORDER BY id LIMIT 1) c`,
-        [destino.documento, destino.naturezaFinanceira],
+         UNION ALL SELECT 'credor', id FROM tipo_credor WHERE codigo = ? AND ativo = TRUE AND sentido IN ('pagar','ambos')`,
+        [destino.documento, destino.naturezaFinanceira, destino.tipoCredor],
       );
       const ref = new Map(docs.map((x) => [texto(x['q']), n(x['id'])]));
       for (const [q, msg] of [
         ['documento', `o tipo de documento ${destino.documento}`],
         ['natureza', `a natureza financeira ${destino.naturezaFinanceira}`],
-        ['credor', 'o tipo de credor de médico'],
+        ['credor', `o tipo de credor ${destino.tipoCredor}`],
       ] as const)
         if (!ref.has(q))
           throw recusa('referencia-do-titulo-ausente', `Cadastre ${msg} no financeiro para o título do RPA.`);

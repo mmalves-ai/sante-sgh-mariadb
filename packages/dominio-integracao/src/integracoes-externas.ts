@@ -21,13 +21,14 @@ export interface EstadoIntegracaoExterna {
   readonly modoAlteradoEm: Date | null;
 }
 
-/** O que falta para o real ficar completo: rótulos dos parâmetros obrigatórios vazios e das credenciais ausentes. */
+/** O que falta para o real ficar completo: rótulos dos parâmetros obrigatórios vazios e das credenciais (não opcionais) ausentes. */
 export function faltasDoReal(e: EntradaIntegracaoExterna, s: EstadoIntegracaoExterna): string[] {
   const faltam: string[] = [];
   for (const p of e.parametros)
     if (p.obrigatorio && !(s.parametros[p.id] ?? '').trim()) faltam.push(p.rotulo);
   for (const c of e.camposCredencial)
-    if (!s.credenciaisDefinidas || !s.credenciaisDefinidas.has(c.id)) faltam.push(c.rotulo);
+    if (c.opcional) continue;
+    else if (!s.credenciaisDefinidas || !s.credenciaisDefinidas.has(c.id)) faltam.push(c.rotulo);
   return faltam;
 }
 

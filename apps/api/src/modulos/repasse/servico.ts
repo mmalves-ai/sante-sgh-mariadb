@@ -353,10 +353,12 @@ export class ServicoRepasse {
       throw recusar('rpa-natureza-invalida', 'Natureza do rendimento inválida', natureza.motivo);
     const documento = (await this.texto(s, 'repasse.rpaTipoDocumento')).trim();
     const naturezaFinanceira = (await this.texto(s, 'repasse.rpaNaturezaFinanceira')).trim();
+    const tipoCredor = (await this.texto(s, 'repasse.rpaTipoCredor')).trim();
     return {
       naturezaRendimento: natureza.valor,
       documento: documento || null,
       naturezaFinanceira: naturezaFinanceira || null,
+      tipoCredor: tipoCredor || null,
     };
   }
 

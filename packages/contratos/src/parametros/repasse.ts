@@ -185,4 +185,17 @@ export const PARAMETROS_REPASSE: readonly DefinicaoParametro[] = [
     dono: 'contas a pagar',
     origem: 'ficha F3.7, 06-FAT linha 45 (C3-006; sem padrão: o plano é do cliente)',
   },
+  {
+    chave: 'repasse.rpaTipoCredor',
+    modulo: 'repasse',
+    descricao:
+      'Código do tipo de credor do título a pagar do RPA (ex.: autônomo, cooperado); vazio: o RPA sai sem título, com aviso',
+    tipo: 'texto',
+    padrao: '',
+    niveis: ['estabelecimento', 'empresa', 'rede'],
+    critico: true,
+    formato: { expressao: '^$|^.{1,30}$', mensagem: 'Use o código do cadastro de tipos de credor (até 30).' },
+    dono: 'contas a pagar',
+    origem: 'ficha F3.7, 06-FAT linha 45 (C3-006, revisão: o tipo de credor não é presumido)',
+  },
 ];

@@ -186,6 +186,32 @@ export interface EmissaoCredencialMensageria {
  * serviço ou de integração ativa (a trilha das gravações da Hal-AI sai em nome dele) e o escopo existe; a chave em si é
  * gerada pela aplicação e mostrada uma vez.
  */
+/**
+ * A tela do estabelecimento só reemite a credencial do próprio estabelecimento (C2-023-a). A credencial da rede
+ * (cliente da API sem estabelecimento, que vale para todos) não é tomada por um estabelecimento: trocá-la derrubaria a
+ * mensageria dos outros; só o administrador da plataforma a troca. `atual` é o estabelecimento do cliente da API já
+ * cadastrado (undefined: o código ainda não existe).
+ */
+export function conferirEscopoCredencialMensageria(
+  atual: number | null | undefined,
+  estabelecimento: number,
+): { campo: string; codigo: string; mensagem: string } | null {
+  if (atual === undefined) return null;
+  if (atual === null)
+    return {
+      campo: 'codigo',
+      codigo: 'credencial-da-rede',
+      mensagem: 'A credencial vale para toda a rede: só o administrador da plataforma a troca.',
+    };
+  if (atual !== estabelecimento)
+    return {
+      campo: 'codigo',
+      codigo: 'outro-estabelecimento',
+      mensagem: 'A credencial é de outro estabelecimento.',
+    };
+  return null;
+}
+
 export function validarEmissaoCredencialMensageria(
   c: EmissaoCredencialMensageria,
 ): { campo: string; codigo: string; mensagem: string }[] {

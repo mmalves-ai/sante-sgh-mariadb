@@ -4,10 +4,17 @@
 // aprovação uma vez só. Documentos: reabertura da competência com contas apresentadas (fechamento da competência),
 // aceite da glosa (item glosado) e cancelamento da conta (conta do paciente). As regras (quem pede não aprova, faixa
 // por valor e cargo) são do domínio, por conferirAlcadaFaturamentoNoBanco.
-import { DOCUMENTOS_ALCADA_FATURAMENTO, type DocumentoAlcadaFaturamento } from '@sgh/dominio-faturamento';
+import {
+  alcadaFaturamentoExigida,
+  DOCUMENTOS_ALCADA_FATURAMENTO,
+  type DocumentoAlcadaFaturamento,
+} from '@sgh/dominio-faturamento';
 import { definirOperacao, recusa, type Executor, type Leitor, type TxOperacao } from '@sgh/nucleo';
 import { z } from 'zod';
-import { conferirAlcadaFaturamentoNoBanco } from './parametros-faturamento-propria.js';
+import {
+  conferirAlcadaFaturamentoNoBanco,
+  niveisAlcadaFaturamento,
+} from './parametros-faturamento-propria.js';
 
 type Linha = Record<string, unknown>;
 const n = (v: unknown) => Number(v ?? 0);
@@ -162,6 +169,24 @@ export async function consumirAprovacaoAlcada(
     );
   await tx.alterar(TABELA, n(p['id']), n(p['versao']), { situacao: 'usado', usado_em: new Date() });
   return n(p['id']);
+}
+
+/**
+ * Consome a aprovação só quando o documento passa pela alçada (alcadaFaturamentoExigida, no domínio): sem alçada
+ * vigente do documento no estabelecimento, ou com o valor abaixo do primeiro nível, segue sem pedido e devolve null
+ * (quem chama leva isso à trilha: "sem alçada"). O aceite da glosa e o cancelamento da conta chamam por aqui.
+ */
+export async function consumirAprovacaoAlcadaSeExigida(
+  tx: Pick<TxOperacao, 'consultar' | 'consultarParaAtualizar' | 'alterar'>,
+  est: number,
+  documento: DocumentoAlcadaFaturamento,
+  referencia: number,
+  valorAtual: number,
+  hoje: string = new Date().toISOString().slice(0, 10),
+): Promise<number | null> {
+  const niveis = await niveisAlcadaFaturamento(tx, est, documento, hoje);
+  if (!alcadaFaturamentoExigida(valorAtual, niveis)) return null;
+  return consumirAprovacaoAlcada(tx, est, documento, referencia, valorAtual);
 }
 
 export interface PedidoAlcadaLido {

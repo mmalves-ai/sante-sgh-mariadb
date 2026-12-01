@@ -2,7 +2,12 @@
 import { describe, expect, it } from 'vitest';
 import { lerNaturezaRendimento, tituloDoRpa } from './rpa.js';
 
-const destino = { naturezaRendimento: '12345', documento: 'RPA', naturezaFinanceira: 'HONOR' };
+const destino = {
+  naturezaRendimento: '12345',
+  documento: 'RPA',
+  naturezaFinanceira: 'HONOR',
+  tipoCredor: 'AUTONOMO',
+};
 const rpa = {
   brutoCentavos: 100000,
   retencoesCentavos: 11000 + 2500 + 5000,
@@ -37,6 +42,10 @@ describe('tituloDoRpa', () => {
     expect(r.criar).toBe(false);
     expect('aviso' in r && r.aviso).toMatch(/parâmetros/);
     expect(tituloDoRpa(rpa, { ...destino, naturezaFinanceira: null }).criar).toBe(false);
+    // O tipo de credor não é presumido (o primeiro de médico cadastrado): sem o parâmetro, sem título e com aviso.
+    const semCredor = tituloDoRpa(rpa, { ...destino, tipoCredor: null });
+    expect(semCredor.criar).toBe(false);
+    expect(semCredor).toMatchObject({ aviso: expect.stringMatching(/tipo de credor/) });
   });
   it('recusa a conta que não fecha, o bruto zero e o vencimento antes da emissão', () => {
     const conta = tituloDoRpa({ ...rpa, liquidoCentavos: 81501 }, destino);

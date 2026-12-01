@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  alcadaFaturamentoExigida,
   conferirCancelamentoConta,
   conferirAlcadaFaturamento,
   conferirPreferenciasFaturista,
@@ -88,6 +89,12 @@ describe('preferências do faturista', () => {
 });
 
 describe('alçada do faturamento', () => {
+  it('sem alçada cadastrada, ou abaixo do primeiro nível, o documento não passa pela alçada', () => {
+    expect(alcadaFaturamentoExigida(1000, [])).toBe(false);
+    expect(alcadaFaturamentoExigida(50, [{ valorMinimo: 100 }, { valorMinimo: 1000 }])).toBe(false);
+    expect(alcadaFaturamentoExigida(100, [{ valorMinimo: 100 }])).toBe(true);
+    expect(alcadaFaturamentoExigida(0, [{ valorMinimo: 0 }])).toBe(true);
+  });
   it('quem pede não aprova, mesmo com alçada', () => {
     const r = conferirAlcadaFaturamento({
       valor: 10,

@@ -114,6 +114,8 @@ export interface DestinoDoRpa {
   readonly naturezaRendimento: string | null;
   readonly documento: string | null;
   readonly naturezaFinanceira: string | null;
+  /** Código do tipo de credor do título (repasse.rpaTipoCredor): sem ele, sem título e com aviso (nada presumido). */
+  readonly tipoCredor: string | null;
 }
 
 /** Lê repasse.rpaNaturezaRendimento: vazio é nulo; preenchido, 5 dígitos. */
@@ -154,11 +156,11 @@ export type TituloDoRpa =
  * (líquido = bruto − retenções, a mesma conta do banco); o vencimento não antecede a emissão.
  */
 export function tituloDoRpa(r: RpaParaTitulo, d: DestinoDoRpa): TituloDoRpa {
-  if (!d.documento || !d.naturezaFinanceira)
+  if (!d.documento || !d.naturezaFinanceira || !d.tipoCredor)
     return {
       criar: false,
       aviso:
-        'Sem o título a pagar: defina o tipo de documento e a natureza financeira do RPA nos parâmetros do repasse.',
+        'Sem o título a pagar: defina o tipo de documento, a natureza financeira e o tipo de credor do RPA nos parâmetros do repasse.',
     };
   if (r.brutoCentavos <= 0)
     return {

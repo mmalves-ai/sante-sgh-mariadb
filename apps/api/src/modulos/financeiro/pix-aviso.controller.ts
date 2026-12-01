@@ -41,9 +41,11 @@ export class PixAvisoController {
     @Optional() @Inject(NUCLEO_PERIODO_FINANCEIRO) nucleo: NucleoProprio | null = null,
     @Optional() @Inject(CLIENTE_AVISO_PIX) private readonly cliente: string | null = null,
   ) {
-    this.ambiente = (process.env['AMBIENTE'] ?? 'dev').trim() || 'dev';
+    // Falha fechada (C2-045-c): sem AMBIENTE declarado a rota pública recusa tudo (404), em vez de supor 'dev' e
+    // aceitar o segredo simulado numa produção mal configurada.
+    this.ambiente = (process.env['AMBIENTE'] ?? '').trim();
     this.executor = nucleo ? nucleo.criarExecutor() : null;
-    this.operacoes = operacoesCobrancaPix(new ProvedorPixDaCentral(this.ambiente));
+    this.operacoes = operacoesCobrancaPix(new ProvedorPixDaCentral(this.ambiente || 'dev'));
   }
 
   @Post('pix')
@@ -57,6 +59,13 @@ export class PixAvisoController {
     @Query('segredo') segredoNaUrl: string | undefined,
     @Headers() cabecalhos: Record<string, string | string[] | undefined>,
   ): Promise<Record<string, number>> {
+    if (!this.ambiente)
+      throw new ErroProblema(
+        'nao-encontrado',
+        404,
+        'Aviso Pix indisponível',
+        'ambiente não declarado (AMBIENTE)',
+      );
     let central: ModoDaIntegracao | null = null;
     const r = await autorizarAvisoPix(
       {

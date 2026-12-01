@@ -181,6 +181,24 @@ describe('rota pública POST /api/financeiro/pix/webhook/pix (C2-045)', () => {
     expect(executar).toHaveBeenCalledTimes(1);
   });
 
+  it('AMBIENTE ausente: falha fechada com 404, mesmo com o segredo simulado definido, sem consultar a central', async () => {
+    const simuladoAntes = process.env['PIX_AVISO_SEGREDO_SIMULADO'];
+    delete process.env['AMBIENTE'];
+    process.env['PIX_AVISO_SEGREDO_SIMULADO'] = 's3gr3do-sintetico';
+    try {
+      const executar = vi.fn();
+      const ctl = new PixAvisoController({ criarExecutor: () => ({ executar }) } as never, 'cli-sintetico');
+      const consultar = vi.fn();
+      ctl.consultarCentral = consultar as never;
+      await expect(ctl.aviso(corpo, 's3gr3do-sintetico', {})).rejects.toMatchObject({ status: 404 });
+      expect(consultar).not.toHaveBeenCalled();
+      expect(executar).not.toHaveBeenCalled();
+    } finally {
+      if (simuladoAntes === undefined) delete process.env['PIX_AVISO_SEGREDO_SIMULADO'];
+      else process.env['PIX_AVISO_SEGREDO_SIMULADO'] = simuladoAntes;
+    }
+  });
+
   it('segredo errado: 401 e nada gravado', async () => {
     const { ctl, executar } = montar('s3gr3do-sintetico');
     await expect(ctl.aviso(corpo, 'errado', cabecalhos)).rejects.toMatchObject({ status: 401 });

@@ -47,6 +47,8 @@ export interface CampoCredencialIntegracao {
   readonly id: string;
   readonly rotulo: string;
   readonly ajuda?: string;
+  /** Opcional: a falta não deixa o real incompleto (serve a um recurso à parte, como o aviso por webhook). */
+  readonly opcional?: boolean;
 }
 
 export interface ParametroIntegracao {
@@ -143,7 +145,9 @@ export const CATALOGO_INTEGRACOES_EXTERNAS: readonly EntradaIntegracaoExterna[] 
       {
         id: 'segredo-aviso',
         rotulo: 'Segredo do aviso de pagamento (webhook)',
-        ajuda: 'Combinado com o banco e posto na URL do aviso cadastrada nele (?segredo=).',
+        ajuda:
+          'Só para a baixa automática pelo aviso do banco: combinado com o banco e posto na URL do aviso cadastrada nele (?segredo=).',
+        opcional: true,
       },
     ],
     parametros: [
@@ -160,14 +164,14 @@ export const CATALOGO_INTEGRACOES_EXTERNAS: readonly EntradaIntegracaoExterna[] 
         id: 'estabelecimento-aviso',
         rotulo: 'Estabelecimento que recebe o aviso de pagamento (código interno)',
         tipo: 'texto',
-        obrigatorio: true,
+        obrigatorio: false,
         ajuda: 'O aviso do banco chega sem sessão: a baixa é lançada neste estabelecimento.',
       },
       {
         id: 'usuario-aviso',
         rotulo: 'Conta de integração que assina a baixa do aviso (código interno)',
         tipo: 'texto',
-        obrigatorio: true,
+        obrigatorio: false,
         ajuda: 'Um usuário de integração com escopo nas contas que recebem o Pix; aparece na trilha.',
       },
     ],
