@@ -302,7 +302,8 @@ def medir(cm):
             "vistas_linhas": soma(vistas), "origem_linhas": soma(origem), "pendencias_lista": len(getattr(cm, "pend", ())),
             "pendencias": len(getattr(cm, "pend", ()))
             + sum((cm.__dict__.get("pend_dobradas") or {}).values()),
-            "compactado_mb": round(comp / 2 ** 20, 1), "compactado_disco_mb": round(disco / 2 ** 20, 1)}
+            "compactado_mb": round(comp / 2 ** 20, 1), "compactado_disco_mb": round(disco / 2 ** 20, 1),
+            "prop_raizes": len(getattr(getattr(cm, "prop", None), "_pend", None) or ())}  # W-1: o propagador cresce
 
 
 def ultimo_uso(n, refs, pos):

@@ -1672,7 +1672,25 @@ class CargaMapa(carga.Carga):
             self._prefetch_bloco(ix, buf if sel is None else [y[sel] for y in buf], nomes, rf[2])
             yield from buf
 
+    def _d7_dentro(self, buf, nomes):
+        """W-1: só as linhas do bloco que passam no `so_se:` simples da tabela (sem passos nem `@cod:`): a linha fora do
+        filtro nunca segue as referências (o laço a recusa antes de `_valores`), então o prefetch e o coletor não
+        pedem os pais dela (GECTRVMM: 97,5% das linhas sem lote)."""
+        fs = self.__dict__.get("_d7_filtros")
+        if not fs or not nomes:
+            return buf
+        out = []
+        for x in buf:
+            linha = x if isinstance(x, dict) else dict(zip(nomes, x))
+            try:
+                if all(self._cond(linha, f, None) for f in fs):
+                    out.append(x)
+            except Exception:  # noqa: BLE001 - na dúvida, a linha segue no prefetch (a resposta não muda)
+                out.append(x)
+        return out
+
     def _prefetch_bloco(self, ix, buf, nomes=None, comp=()):
+        buf = self._d7_dentro(buf, nomes)
         for r, cols in ix:
             ks = []
             for x in buf:
@@ -2048,8 +2066,17 @@ class CargaMapa(carga.Carga):
         """Recusa da linha no propagador. Carga-m M3 (decisão 89, achados ALTA da revisão M2): a recusa em cascata
         (`pai_pendente`, sempre de pai recusado) não guarda nada por filha (`prop._pend` cresce só com as raízes); o
         neto lê a gravidade da filha no de-para dela (`gravidade_pai`), igual ao que o registro dava."""
-        if regra != "pai_pendente":
-            self.prop.registrar(t, chave, regra, gravidade)
+        if regra == "pai_pendente":
+            return
+        # W-1 (ensaio 10, exec 43: o gravador da GECTRVMM a 10,85 GB com 2,03 M linhas fora do `so_se`): a raiz cuja
+        # recusa o de-para da própria linha já guarda (a mesma regra e gravidade) não entra no propagador. Só
+        # `gravidade_pai` o lê, e ele cai na gravidade do de-para (o máximo das duas); antes eram ~660 B por linha
+        # recusada em `prop._pend`, para sempre no gravador e, pela diferença, no coordenador
+        ant = (self.existente.get(t) or {}).get(chave)
+        if ant is not None and ant[0] is None and ant[3] == regra and (ant[4] or "alta") == gravidade \
+                and not self.prop.pendente(t, chave):
+            return
+        self.prop.registrar(t, chave, regra, gravidade)
     def _principal(self, tab):
         """Destino principal de uma tabela da origem (o de `planejar`; sem declaração, o primeiro do mapa)."""
         if tab not in self._princ:
@@ -4717,6 +4744,7 @@ class CargaMapa(carga.Carga):
         nulas = self._nulas_duas_fases(p)
         self._salto = self._salto_armado = self._preparar_salto(p, ents, blocos, seqs, nulas)
         self._d7_refs = self._refs_bloco(p)
+        self._d7_filtros = [f for f in p.get("filtros") or [] if not f.get("passos") and not f.get("cod")]
         for linha, ch_sem in self._linhas_mapa(p):
             if n and n % LOTE_COMMIT == 0:
                 # commit do lote ENTRE linhas, no começo da seguinte: vale também para a linha que sai pelo `continue`
@@ -5071,7 +5099,7 @@ class CargaMapa(carga.Carga):
         if self._salto is not None:
             n += self._salto["linhas"]
         self._salto = self._h_salto = self._salto_armado = None
-        self._d7_refs = None
+        self._d7_refs = self._d7_filtros = None
         if blocos:
             sincronizar_mod.blocos(self, t, blocos)
         self._commit()
@@ -5625,7 +5653,7 @@ class CargaMapa(carga.Carga):
                     destino[k] = (hashlib.sha256(txt.encode()).hexdigest(), ed)
                 aguardam = self.aguardam.get(ent, set())
                 so, sd, editados = self._conferir(ent, t, destino, vistas, aguardam)
-                recusadas, descartadas = carga.contar_recusadas(self.existente.get(t, {}), vistas)
+                recusadas, descartadas, filtradas_ = carga.contar_recusadas(self.existente.get(t, {}), vistas, True)
                 lidos = int(contagens.get(t, 0))
                 if desd:
                     ok = lidos == len(vistas) == linhas + recusadas + descartadas and so == sd and \
@@ -5637,6 +5665,7 @@ class CargaMapa(carga.Carga):
                 res[ent] = {"tabela_origem": t, "registros_origem": lidos if i == 0 else len(self.origem.get(ent, {})),
                             "registros_destino": len(destino), "recusados": recusadas if i == 0 else 0,
                             "descartados_provados": descartadas if i == 0 else 0,
+                            "filtrados": filtradas_ if i == 0 else 0,
                             "aguardam_sincronizar": len(aguardam), "editados_no_destino": editados,
                             "apagados_na_origem": apagadas, "soma_origem": so, "soma_destino": sd, "conferido": ok}
             self._fechar_estado(p)
