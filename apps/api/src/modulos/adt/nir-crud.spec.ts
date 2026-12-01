@@ -585,17 +585,21 @@ describe('W0-07: estado e atributos do leito', () => {
     ).toBe('estado-inexistente');
 
     expect(
-      (await post(s, '/leitos/atributos', { leito: l.leito, sexo: 'F', idadeMinima: 16 })).statusCode,
+      (await post(s, '/leitos/atributos', { leito: l.leito, sexo: 'feminino', idadeMinima: 16 })).statusCode,
     ).toBe(200);
     // Alterar os atributos que já existem: motivo obrigatório e o valor anterior na trilha.
-    const semMotivo = await post(s, '/leitos/atributos', { leito: l.leito, sexo: 'F', idadeMinima: 18 });
+    const semMotivo = await post(s, '/leitos/atributos', {
+      leito: l.leito,
+      sexo: 'feminino',
+      idadeMinima: 18,
+    });
     expect(semMotivo.statusCode).toBe(409);
     expect(semMotivo.json().codigo).toBe('motivo-obrigatorio');
     expect(
       (
         await post(s, '/leitos/atributos', {
           leito: l.leito,
-          sexo: 'F',
+          sexo: 'feminino',
           idadeMinima: 18,
           motivo: 'Leito adulto',
         })
@@ -612,7 +616,7 @@ describe('W0-07: estado e atributos do leito', () => {
     expect(c.statusCode, c.body).toBe(200);
     expect(adt.alteracoes.find((x) => x.tabela === 'leito_hospitalar' && x.acao === 'limpar')).toMatchObject({
       acao: 'limpar',
-      antes: { sexo: 'F', idadeMinima: 18 },
+      antes: { sexo: 'feminino', idadeMinima: 18 },
     });
     expect(
       (await post(s, '/leitos/atributos/limpar', { leito: l.leito, justificativa: 'De novo' })).json().codigo,

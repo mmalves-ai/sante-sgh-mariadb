@@ -261,6 +261,8 @@ export const esquemaEmitirRpaCalculado = objetoEmitirRpa
           .nullable(),
         documento: z.string().trim().min(1).max(30).nullable(),
         naturezaFinanceira: z.string().trim().min(1).max(30).nullable(),
+        /** C3-006-a: tipo de credor do título a pagar, pelo parâmetro repasse.rpaTipoCredor (vazio: sem título, com aviso). */
+        tipoCredor: z.string().trim().min(1).max(30).nullable().default(null),
       })
       .strict()
       .optional(),
