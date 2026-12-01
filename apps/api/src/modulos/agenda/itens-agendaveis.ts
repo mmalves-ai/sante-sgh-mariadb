@@ -107,6 +107,42 @@ export const esquemaLancarItens = z.object({
 });
 export type EntradaLancarItens = z.infer<typeof esquemaLancarItens>;
 
+// Recusas L'2 (R1-3 da revisão L', G3): a marcação migrada sem a duração (05_AGE/99zv_l2) só recebe itens depois que
+// alguém informa a duração. Esta é a ação que a trava 'duracao-nao-informada' pede: grava a duração só onde ela falta
+// (nunca sobrescreve a reservada), na marcação ainda ativa, de 1 a 1440 minutos (o CHECK do banco).
+export const esquemaInformarDuracao = z.object({
+  marcacao: id,
+  duracaoMinutos: z.number().int().min(1).max(1440),
+});
+export type EntradaInformarDuracao = z.infer<typeof esquemaInformarDuracao>;
+
+/** Contrato de efeito: só `marcacao_horario.duracao_minutos` muda, da nula para a informada, pela versão travada. */
+export async function gravarDuracaoInformada(
+  tx: Pick<TxOperacao, 'consultarParaAtualizar' | 'alterar'>,
+  e: EntradaInformarDuracao,
+  est: number,
+): Promise<{ marcacao: number; duracaoMinutos: number }> {
+  const [m] = await tx.consultarParaAtualizar(
+    `SELECT mh.id, mh.versao, mh.duracao_minutos, s.significado
+       FROM marcacao_horario mh JOIN situacao_marcacao s ON s.id = mh.situacao_marcacao_id
+      WHERE mh.id = ? AND mh.estabelecimento_id = ? AND mh.excluido_em IS NULL`,
+    [e.marcacao, est],
+    { teto: 1 },
+  );
+  if (!m)
+    throw new ErroOperacao(404, 'registro-inexistente', 'Marcação não encontrada', 'A marcação não existe.');
+  if (m['duracao_minutos'] !== null && m['duracao_minutos'] !== undefined)
+    throw recusa(
+      'duracao-ja-informada',
+      'A marcação já tem a duração reservada; para mudá-la, remarque o horário.',
+      { campos: ['duracaoMinutos'] },
+    );
+  if (['cancelada', 'falta'].includes(String(m['significado'])))
+    throw recusa('marcacao-encerrada', 'A marcação está cancelada ou com falta: não recebe a duração.');
+  await tx.alterar('marcacao_horario', num(m['id']), num(m['versao']), { duracao_minutos: e.duracaoMinutos });
+  return { marcacao: num(m['id']), duracaoMinutos: e.duracaoMinutos };
+}
+
 export interface ItemResumo {
   id: number;
   codigo: string;
@@ -240,6 +276,17 @@ export class ItensAgendaveisPropria {
     tabelas: ['marcacao_horario_item', 'marcacao_horario', 'marcacao_equipamento'],
     entrada: esquemaLancarItens as unknown as z.ZodType<EntradaLancarItens>,
     gravar: (tx, e, ctx) => this.gravarLancamento(tx, e, ctx),
+    alvo: (e) => ({ tabela: 'marcacao_horario', id: e.marcacao }),
+  });
+
+  private readonly duracaoOp = definirOperacao<
+    EntradaInformarDuracao,
+    { marcacao: number; duracaoMinutos: number }
+  >({
+    nome: 'agenda.marcacao_duracao_informar',
+    tabelas: ['marcacao_horario'],
+    entrada: esquemaInformarDuracao as unknown as z.ZodType<EntradaInformarDuracao>,
+    gravar: (tx, e, ctx) => gravarDuracaoInformada(tx, e, Number(ctx.estabelecimento)),
     alvo: (e) => ({ tabela: 'marcacao_horario', id: e.marcacao }),
   });
 
@@ -533,6 +580,15 @@ export class ItensAgendaveisPropria {
     return { resultado: r.resultado, repetida: r.repetida };
   }
 
+  /** Informa a duração da marcação migrada sem ela (a ação que a trava 'duracao-nao-informada' pede). */
+  async informarDuracao(
+    c: ContextoGravacaoItens,
+    entrada: unknown,
+  ): Promise<{ resultado: { marcacao: number; duracaoMinutos: number }; repetida: boolean }> {
+    const r = await this.executor.executar(this.duracaoOp, this.cliente, entrada, await this.contexto(c));
+    return { resultado: r.resultado, repetida: r.repetida };
+  }
+
   private async gravarItem(
     tx: TxOperacao,
     e: EntradaSalvarItem,
@@ -781,7 +837,7 @@ export class ItensAgendaveisPropria {
     if (m['duracao_minutos'] === null || m['duracao_minutos'] === undefined)
       throw recusa(
         'duracao-nao-informada',
-        'A marcação foi migrada sem a duração reservada (a agenda dela foi excluída no sistema anterior): informe a duração antes de incluir itens.',
+        'A marcação foi migrada sem a duração reservada (a agenda dela foi excluída no sistema anterior): informe a duração (Informar duração da marcação) antes de incluir itens.',
       );
     const inicio = instante(m['inicio_em']);
     const fim = new Date(inicio.getTime() + num(m['duracao_minutos']) * 60_000);

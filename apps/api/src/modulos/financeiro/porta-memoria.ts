@@ -21,6 +21,7 @@ import type {
 } from '@sgh/contratos';
 import {
   alcadaAplicavel,
+  conferirCredorParaPagar,
   aposUso,
   type AprovacaoRegistrada,
   calcularRateio,
@@ -855,6 +856,8 @@ export class PortaFinanceiroMemoria implements PortaFinanceiro {
         multa: it.multa ?? 0,
         acrescimo: it.acrescimo ?? 0,
       };
+      // R2-7 (G3): o título sem credor ligado (credor 0) não é pago, como na porta própria.
+      this.recusar(conferirCredorParaPagar({ fornecedor: t.credor || null, profissional: null }));
       this.recusar(conferirBaixaPagar(informado));
       baixas.set(t.id, calcularBaixaPagar(informado));
       this.recusar(
@@ -1299,6 +1302,7 @@ export class PortaFinanceiroMemoria implements PortaFinanceiro {
         const a = s.adiantamentos[i];
         if (!a) throw recusa('adiantamento-inexistente', 'O adiantamento não existe.');
         this.recusar(conferirSaida(a.situacao));
+        this.recusar(conferirCredorParaPagar({ fornecedor: a.credor || null, profissional: null }));
         if (a.conta === null || !d.contasEscopo.includes(a.conta)) throw foraDoEscopo();
         this.recusar(
           conferirPagamento({
@@ -1326,6 +1330,9 @@ export class PortaFinanceiroMemoria implements PortaFinanceiro {
         if (!a) throw recusa('adiantamento-inexistente', 'O adiantamento não existe.');
         const t = s.titulos.get(d.parcela);
         if (!t) throw recusa('titulo-inexistente', 'O título não existe ou não está em aberto.');
+        // R2-7 (G3): sem credor ligado no adiantamento ou no título, não há compensação.
+        this.recusar(conferirCredorParaPagar({ fornecedor: a.credor || null, profissional: null }));
+        this.recusar(conferirCredorParaPagar({ fornecedor: t.credor || null, profissional: null }));
         const saldoTitulo = centavos(t.valor - t.pago);
         this.recusar(
           conferirCompensacao(

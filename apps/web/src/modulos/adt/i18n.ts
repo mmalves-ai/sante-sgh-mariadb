@@ -477,6 +477,7 @@ export const mensagensAdt = {
     profissional: 'Profissional',
     prazo: 'Prazo',
     semPrazo: 'Sem prazo',
+    tipoNaoInformado: 'tipo de limpeza não informado',
     faltam: 'Faltam {n} min',
     passou: 'Passou {n} min',
     execucao: 'Em execução há {n} min',

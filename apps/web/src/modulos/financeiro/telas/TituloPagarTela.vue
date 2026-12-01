@@ -161,7 +161,12 @@ async function excluir() {
       <dl class="resumo" data-testid="tpd-resumo">
         <dt>{{ t('financeiro.credor') }}</dt>
         <dd>
-          {{ titulo.data.value.credor }} — {{ titulo.data.value.credorNome }}
+          <template v-if="titulo.data.value.credor !== null"
+            >{{ titulo.data.value.credor }} — {{ titulo.data.value.credorNome }}</template
+          >
+          <span v-else data-testid="credor-informado-origem">{{
+            t('financeiro.pagar.credorInformadoOrigem', { codigo: titulo.data.value.credorInformado ?? '—' })
+          }}</span>
           <span v-if="!titulo.data.value.credorEncontrado"
             >({{ t('financeiro.pagar.credorNaoEncontrado') }})</span
           >

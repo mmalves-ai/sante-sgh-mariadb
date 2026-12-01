@@ -1,6 +1,7 @@
 // Complementos da conta e da guia (F3.7, 06-FAT linhas 10 e 12), só com o banco próprio do cliente.
 //   GET  /api/faturamento/contas/:id/periodos                 faturamento.conta.ler (com a sugestão do próximo)
 //   POST /api/faturamento/contas/:id/periodos                 faturamento.item.lancar
+//   POST /api/faturamento/contas/:id/dados-nao-informados   faturamento.item.lancar (competência/início da conta migrada sem eles)
 //   POST /api/faturamento/periodos-conta/:pid/retirada       faturamento.item.lancar (motivo; fica marcado, não some)
 //   GET  /api/faturamento/contas/:id/faturamento-por-periodo  faturamento.conta.ler (itens, valor e guias por período)
 //   POST /api/faturamento/periodos-conta/:pid/fechamento     faturamento.conta.fechar (fechamento parcial da faixa)
@@ -103,6 +104,19 @@ export class ComplementosContaController {
   incluirPeriodo(@Param('id') id: string, @Body() corpo: unknown, @Req() req: RequisicaoAutorizada) {
     return this.rodar(() =>
       this.s().gravar('periodo.incluir', contextoOperacao(req, 'conta-periodos'), {
+        ...objeto(corpo),
+        contaId: inteiro(id, 'id'),
+      }),
+    );
+  }
+
+  @Post('faturamento/contas/:id/dados-nao-informados')
+  @HttpCode(200)
+  @Permissao('faturamento.item.lancar')
+  @AuditadoNoHandler(EXECUTOR)
+  informarDadoConta(@Param('id') id: string, @Body() corpo: unknown, @Req() req: RequisicaoAutorizada) {
+    return this.rodar(() =>
+      this.s().gravar('conta.dado-informado', contextoOperacao(req, 'conta-dado-informado'), {
         ...objeto(corpo),
         contaId: inteiro(id, 'id'),
       }),

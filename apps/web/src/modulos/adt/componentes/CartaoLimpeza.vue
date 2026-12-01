@@ -22,6 +22,7 @@ const falta = computed(() => minutosAtePrazo(props.item.prazo, props.agora));
     <p>
       <strong>{{ t(`adt.hig.etapas.${item.etapa}`) }}</strong>
       <span v-if="item.tipoLimpeza"> · {{ item.tipoLimpeza.nome }}</span>
+      <span v-else data-testid="tipo-nao-informado"> · {{ t('adt.hig.tipoNaoInformado') }}</span>
       <span v-if="item.origem"> · {{ t(`adt.hig.origem.${item.origem}`) }}</span>
     </p>
     <p v-if="item.precaucao" class="precaucao">{{ t('adt.hig.precaucao') }}: {{ item.precaucao }}</p>

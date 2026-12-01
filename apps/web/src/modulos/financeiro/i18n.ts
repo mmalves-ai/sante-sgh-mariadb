@@ -126,6 +126,7 @@ export const mensagensFinanceiro = {
     lancadoPor: 'Lançado por',
     aprovacoes: 'Aprovações',
     credorNaoEncontrado: 'não encontrado no cadastro',
+    credorInformadoOrigem: 'código na origem {codigo}',
     credorPeloNome: 'Achar o credor pelo nome',
     profissional: 'Profissional (médico)',
     valorDocumento: 'Valor do documento',

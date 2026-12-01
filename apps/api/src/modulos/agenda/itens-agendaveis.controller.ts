@@ -18,6 +18,7 @@ import {
   type ItensDaMarcacao,
   type OpcoesItem,
   type ResultadoCriticaLida,
+  esquemaInformarDuracao,
 } from './itens-agendaveis.js';
 
 export const ITENS_AGENDAVEIS = Symbol('ITENS_AGENDAVEIS');
@@ -100,6 +101,19 @@ export class ItensAgendaveisController {
     const e = corpo(esquemaLancarItens, { ...(b as object), marcacao: idDaRota(id) });
     const r = await this.exigirBanco().lancar(this.gravacao(sessaoDe(req), 'agenda.itensMarcacao'), e);
     return { ok: true, ...r, mensagem: 'Itens lançados na marcação, com o preparo do paciente.' };
+  }
+
+  @Post('marcacao/:id/duracao')
+  @HttpCode(200)
+  @Permissao('agenda.marcacao.agendar')
+  @AuditadoNoHandler('agenda.marcacao_duracao_informar pelo executor (trilha na mesma transação)')
+  async informarDuracao(@Param('id') id: string, @Body() b: unknown, @Req() req: RequisicaoAutorizada) {
+    const e = corpo(esquemaInformarDuracao, { ...(b as object), marcacao: idDaRota(id) });
+    const r = await this.exigirBanco().informarDuracao(
+      this.gravacao(sessaoDe(req), 'agenda.duracaoMarcacao'),
+      e,
+    );
+    return { ok: true, ...r, mensagem: 'Duração da marcação informada.' };
   }
 
   @Get(':id')

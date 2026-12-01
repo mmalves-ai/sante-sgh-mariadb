@@ -16,6 +16,7 @@
 // arquivo fiscal gerado (a nota_servico e a declaracao_dmed exigem tomador, município e responsável); glosa no título
 // por evento (hoje somada nas colunas de glosa do título e da parcela); de-para contábil por evento; regua e
 // destino do lote/remessa em colunas próprias (hoje em observacao, JSON).
+import { exigirCredorLigadoDasParcelas } from './credor-ligado-propria.js';
 import type {
   AdiantamentoResposta,
   CredorEncontrado,
@@ -283,6 +284,12 @@ function situacaoDaParcelaPagar(situacao: string, vencimento: string | null, hoj
   return situacao;
 }
 
+/** O credor ligado do título (fornecedor, profissional ou colaborador), ou nulo no migrado sem par seguro (G2). */
+export function credorLigadoDe(r: Linha): number | null {
+  const v = r['empresa_fornecedora_id'] ?? r['profissional_id'] ?? r['colaborador_id'];
+  return v === null || v === undefined ? null : numero(v);
+}
+
 function tituloPagarDe(r: Linha, hoje: string): TituloPagarResposta {
   const bordero = documentoNumerico(r['bordero_numero']);
   const t = {
@@ -294,11 +301,14 @@ function tituloPagarDe(r: Linha, hoje: string): TituloPagarResposta {
   };
   return {
     id: numero(r['id']),
-    // L'4a (G2): o migrado sem credor ligado mostra o código que a origem informou, como credor não encontrado no
-    // cadastro (credorEncontrado falso), e o pagamento recusa até o hospital ligar o credor.
-    credor: numero(
-      r['empresa_fornecedora_id'] ?? r['profissional_id'] ?? r['colaborador_id'] ?? r['credor_informado'],
-    ),
+    // L'4a (G2) e R2-1 da revisão L': o migrado sem credor ligado tem o credor NULO (o código da origem nunca vira id
+    // de credor do produto: vínculo presumido, decisão 47); o código vai em credorInformado, a tela mostra "não
+    // encontrado no cadastro" e o pagamento recusa até o hospital ligar o credor.
+    credor: credorLigadoDe(r),
+    credorInformado:
+      credorLigadoDe(r) === null && r['credor_informado'] !== null && r['credor_informado'] !== undefined
+        ? texto(r['credor_informado'])
+        : null,
     credorNome: texto(r['credor_nome']),
     credorEncontrado: r['credor_nome'] !== null && r['credor_nome'] !== undefined,
     documento: documentoNumerico(r['numero_documento']),
@@ -2422,7 +2432,7 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghFinanceiro {
       const [p] = await tx.consultarParaAtualizar(
         `SELECT p.id, p.versao, p.saldo, p.valor_pago, p.situacao, p.titulo_pagar_id, t.empresa_fornecedora_id,
                 t.profissional_id, t.colaborador_id, t.valor_bruto, t.criado_por, t.centro_custo_id,
-                tc.codigo AS tipo_codigo, tc.natureza
+                t.credor_informado, tc.codigo AS tipo_codigo, tc.natureza
            FROM parcela_pagar p JOIN titulo_pagar t ON t.id = p.titulo_pagar_id
            JOIN tipo_credor tc ON tc.id = t.tipo_credor_id
           WHERE p.id = ? AND t.estabelecimento_id = ? AND p.excluido_em IS NULL AND t.excluido_em IS NULL
@@ -2434,6 +2444,22 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghFinanceiro {
         throw recusa('titulo-inexistente', 'O título não existe ou não está em aberto.', {
           campos: ['parcela'],
         });
+      // R2-7 (G3): a compensação quita o título; sem credor ligado (no adiantamento ou no título) não há o que compensar.
+      recusar(
+        conferirCredorParaPagar({
+          fornecedor: (a['empresa_fornecedora_id'] as number | null) ?? null,
+          profissional: (a['profissional_id'] as number | null) ?? null,
+          informado: (a['credor_informado'] as string | null) ?? null,
+        }),
+      );
+      recusar(
+        conferirCredorParaPagar({
+          fornecedor: (p['empresa_fornecedora_id'] as number | null) ?? null,
+          profissional: (p['profissional_id'] as number | null) ?? null,
+          colaborador: (p['colaborador_id'] as number | null) ?? null,
+          informado: (p['credor_informado'] as string | null) ?? null,
+        }),
+      );
       const credorAd = credorDoTitulo({
         profissional: a['profissional_id'] ? numero(a['profissional_id']) : null,
         fornecedor: a['empresa_fornecedora_id'] ? numero(a['empresa_fornecedora_id']) : null,
@@ -2617,6 +2643,11 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghFinanceiro {
         }).slice(0, 500),
       });
       if (arquivo) await ligarArquivo(tx, arquivo, id);
+      // R2-7 (G3): a parcela do título migrado sem credor ligado não vai ao banco.
+      await exigirCredorLigadoDasParcelas(
+        tx,
+        (d.parcelas ?? []).map((x) => x.parcela),
+      );
       // O vínculo parcela–remessa: pendente até o retorno do banco (a prorrogação é recusada enquanto pendente).
       const retornada = d.situacao === 'retornada';
       for (const x of d.parcelas ?? [])

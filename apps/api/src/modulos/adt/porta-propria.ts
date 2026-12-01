@@ -100,6 +100,16 @@ const verdadeiro = (v: unknown) => v === true || v === 1 || v === '1';
 const lista = (k: number) => Array.from({ length: k }, () => '?').join(', ');
 const TETO_LISTA = 500;
 
+/**
+ * O prazo da limpeza: a solicitação mais o tempo previsto da modalidade. A limpeza migrada sem modalidade (G3) não
+ * tem tempo previsto: o prazo fica nulo ("sem prazo"), nunca 0 minutos.
+ */
+export function prazoDaLimpeza(solicitadaEm: unknown, tempoPrevistoMinutos: unknown): string | null {
+  if (!(solicitadaEm instanceof Date) || tempoPrevistoMinutos === null || tempoPrevistoMinutos === undefined)
+    return null;
+  return new Date(solicitadaEm.getTime() + Number(tempoPrevistoMinutos) * 60_000).toISOString();
+}
+
 /** Estado do leito da tela → situação base do cadastro de situações do leito. */
 const BASE_DO_ESTADO: Readonly<Record<EstadoLeitoNovo, string>> = {
   bloqueio: 'bloqueado',
@@ -735,7 +745,7 @@ export class PortaAdtPropria implements PortaAdt {
         `SELECT s.id, sl.etapa, ${posicao}, m.tempo_previsto_minutos, s.solicitada_em
            FROM solicitacao_limpeza s
            JOIN situacao_limpeza sl ON sl.id = s.situacao_limpeza_id
-           JOIN modalidade_limpeza m ON m.id = s.modalidade_limpeza_id
+           LEFT JOIN modalidade_limpeza m ON m.id = s.modalidade_limpeza_id
            JOIN solicitacao_limpeza_local x ON x.solicitacao_limpeza_id = s.id AND x.excluido_em IS NULL
            JOIN leito_hospitalar lh ON lh.id = x.leito_hospitalar_id ${juntar}
           WHERE s.estabelecimento_id = ? AND s.excluido_em IS NULL AND s.concluida_em IS NULL AND s.cancelada_em IS NULL`,
@@ -789,9 +799,7 @@ export class PortaAdtPropria implements PortaAdt {
           chave: chave(x),
           solicitacao: n(x['id']),
           etapa: texto(x['etapa']),
-          prazo: new Date(
-            (x['solicitada_em'] as Date).getTime() + n(x['tempo_previsto_minutos']) * 60_000,
-          ).toISOString(),
+          prazo: prazoDaLimpeza(x['solicitada_em'], x['tempo_previsto_minutos']),
         })),
         atributos: atributos.map((a) => ({
           chave: chave(a),
@@ -905,7 +913,7 @@ export class PortaAdtPropria implements PortaAdt {
               s.cancelada_em, s.modalidade_limpeza_id, s.profissional_higienizacao_id, s.motivo_geracao, m.tempo_previsto_minutos,
               u.login, i.inspecionado_em, i.resultado, i.checklist
          FROM solicitacao_limpeza s
-         JOIN modalidade_limpeza m ON m.id = s.modalidade_limpeza_id
+         LEFT JOIN modalidade_limpeza m ON m.id = s.modalidade_limpeza_id
          LEFT JOIN usuario u ON u.id = s.solicitante_usuario_id
          LEFT JOIN inspecao_limpeza i ON i.id = (SELECT MAX(i2.id) FROM inspecao_limpeza i2 WHERE i2.solicitacao_limpeza_id = s.id AND i2.excluido_em IS NULL)
         WHERE s.id IN (${lista(ids.length)})`,
@@ -923,7 +931,7 @@ export class PortaAdtPropria implements PortaAdt {
         origem: r['motivo_geracao'] === 'alta' ? ('alta' as const) : ('manual' as const),
       };
       const solicitada = r['solicitada_em'] as Date;
-      const prazo = new Date(solicitada.getTime() + n(r['tempo_previsto_minutos']) * 60_000).toISOString();
+      const prazo = prazoDaLimpeza(solicitada, r['tempo_previsto_minutos']);
       const marcos: [EtapaLimpeza, unknown][] = [
         ['solicitado', solicitada],
         ['atribuido', r['fim_aguardando_em']],

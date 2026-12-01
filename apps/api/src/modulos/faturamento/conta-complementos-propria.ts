@@ -19,6 +19,7 @@ import {
   validarDefinicaoAtributo,
   validarOpcoesAtributo,
   validarPeriodoConta,
+  validarDadoInformadoConta,
   validarRetiradaPeriodo,
   validarSeguradoConta,
   validarValoresAtributos,
@@ -826,7 +827,51 @@ export const opGravarValoresGuia = definirOperacao({
   alvo: (_e, s) => ({ tabela: 'guia_tiss', id: s.id }),
 });
 
+// ── Dado não informado da conta migrada (R1-3 da revisão L', G3) ─────────────────────────────────
+
+export const esquemaDadoInformadoConta = z.object({
+  contaId: id,
+  competencia: z.string().trim().max(7).nullable().default(null),
+  inicio: z.string().trim().max(23).nullable().default(null),
+});
+export type EntradaDadoInformadoConta = z.infer<typeof esquemaDadoInformadoConta>;
+
+/**
+ * A ação que a trava 'conta-sem-dado-informado' pede. Contrato de efeito: só `conta_hospitalar.competencia` e/ou
+ * `inicio_em` mudam, de nulo para o informado, pela versão travada; o dado que a conta já tem nunca é sobrescrito.
+ */
+export async function gravarDadoInformadoConta(
+  tx: Pick<TxOperacao, 'consultarParaAtualizar' | 'alterar'>,
+  est: number,
+  e: EntradaDadoInformadoConta,
+): Promise<{ id: number; competencia: string | null; inicio: string | null }> {
+  const [c] = await tx.consultarParaAtualizar<Linha>(
+    `SELECT id, versao, competencia, inicio_em, fim_em FROM conta_hospitalar
+      WHERE id = ? AND estabelecimento_id = ? AND excluido_em IS NULL`,
+    [e.contaId, est],
+    { teto: 1 },
+  );
+  if (!c)
+    throw recusa('nao-encontrado', 'A conta não existe neste estabelecimento.', { campos: ['contaId'] });
+  const r = validarDadoInformadoConta(
+    { competencia: c['competencia'], inicioEm: c['inicio_em'], fimEm: dataHora(c['fim_em']) },
+    { competencia: e.competencia, inicio: e.inicio },
+  );
+  if (r.recusa) throw recusa(r.recusa.codigo, r.recusa.mensagem, { campos: [...(r.recusa.campos ?? [])] });
+  await tx.alterar('conta_hospitalar', n(c['id']), n(c['versao']), r.valores);
+  return { id: n(c['id']), competencia: r.valores.competencia ?? null, inicio: r.valores.inicio_em ?? null };
+}
+
+export const opInformarDadoConta = definirOperacao({
+  nome: 'faturamento.informar-dado-conta',
+  tabelas: ['conta_hospitalar'],
+  entrada: esquemaDadoInformadoConta,
+  gravar: (tx, e, ctx) => gravarDadoInformadoConta(tx, estDe(ctx), e),
+  alvo: (_e, s) => ({ tabela: 'conta_hospitalar', id: s.id }),
+});
+
 export const OPERACOES_COMPLEMENTOS = {
+  'conta.dado-informado': opInformarDadoConta,
   'periodo.incluir': opIncluirPeriodo,
   'periodo.retirar': opRetirarPeriodo,
   segurado: opGravarSegurado,

@@ -40,7 +40,10 @@ export interface ApoioFinanceiro {
 
 export interface TituloPagarResposta {
   readonly id: number;
-  readonly credor: number;
+  /** O credor ligado; nulo só no título migrado sem par seguro no cadastro (G2: o código fica em credorInformado). */
+  readonly credor: number | null;
+  /** Só no migrado sem credor ligado: o código do credor como a origem o informou (nunca um id do produto). */
+  readonly credorInformado?: string | null;
   readonly credorNome: string;
   readonly credorEncontrado: boolean;
   readonly documento: number;

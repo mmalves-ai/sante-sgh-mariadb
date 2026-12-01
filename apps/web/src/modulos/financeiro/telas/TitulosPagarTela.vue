@@ -423,7 +423,10 @@ async function lancar() {
         <tbody>
           <tr v-for="x in lista.data.value.itens" :key="x.id" :data-testid="`tp-linha-${x.id}`">
             <td>
-              {{ x.credor }} — {{ x.credorNome }}
+              <template v-if="x.credor !== null">{{ x.credor }} — {{ x.credorNome }}</template>
+              <span v-else data-testid="credor-informado-origem">{{
+                t('financeiro.pagar.credorInformadoOrigem', { codigo: x.credorInformado ?? '—' })
+              }}</span>
               <span v-if="!x.credorEncontrado" class="secundario"
                 >({{ t('financeiro.pagar.credorNaoEncontrado') }})</span
               >

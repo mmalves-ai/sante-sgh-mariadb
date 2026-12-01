@@ -41,6 +41,7 @@ import {
 import { z } from 'zod';
 import { ligarArquivo, registrarArquivoGuardado, retencaoAte } from '../tiss/armazem-xml.js';
 import { acompanharGuiasDosTitulos, TABELAS_GUIA_DO_TITULO } from './guia-recolhimento-titulo.js';
+import { exigirCredorLigadoDasParcelas } from './credor-ligado-propria.js';
 import { exigirPeriodoAberto } from './periodo-propria.js';
 import { dataIso, instanteIso, LANCAMENTO_PAGAMENTO, numero, texto } from './vocabulario.js';
 
@@ -748,6 +749,11 @@ const registrarRemessaPix = definirOperacao<z.infer<typeof esquemaRegistrarRemes
     );
     if (!conta) throw recusa('fora-do-escopo', 'A conta bancária não está no seu escopo de contas.');
     const montada = await montarRemessaPix(tx, est, e.conta, e.parcelas, e.dataPagamento);
+    // R2-7 (G3): a parcela do título migrado sem credor ligado não vai ao banco.
+    await exigirCredorLigadoDasParcelas(
+      tx,
+      montada.titulos.map((t) => t.titulo),
+    );
     if (sha256(montada.conteudo) !== e.hashArquivo)
       throw recusa(
         'remessa-desatualizada',
