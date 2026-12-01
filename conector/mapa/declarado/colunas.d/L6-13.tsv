@@ -361,7 +361,7 @@ PRLANCEXAMEESTRUTURADO	ID_PRLANCAMENTOEXAME	exame_lancado_valor.exame_lancado_pr
 PRLANCEXAMEESTRUTURADO	#seq:ID_PRLANCAMENTOEXAME	exame_lancado_valor.sequencia				L6-13: ordem do valor
 PRLANCEXAMEESTRUTURADO	ELEMENTO	exame_lancado_valor.elemento	texto			L6-13: elemento; vazio recusa
 PRLANCEXAMEESTRUTURADO	=texto	exame_lancado_valor.tipo_resultado				L6-13: a origem guarda o resultado como texto
-PRLANCEXAMEESTRUTURADO	RESULTADO	exame_lancado_valor.valor_texto	texto			L6-13: resultado; vazio recusa (CHECK)
+PRLANCEXAMEESTRUTURADO	RESULTADO	exame_lancado_valor.valor_texto	texto		so_se:RESULTADO!descartada_lixo	L6-13: resultado; vazio recusa (CHECK); L''4 (30/11): valor estruturado sem resultado, sem unidade e sem faixa (36 de 36 na origem, só o rótulo do elemento) não traz informação além do exame lançado e fecha como lixo provado (o filtro é só o resultado: sem ele o valor nunca entra, ck_exame_lancado_valor_preenchido)
 PRLANCEXAMEESTRUTURADO	UNIDADE	exame_lancado_valor.unidade_texto	texto			L6-13: unidade
 PRLANCEXAMEESTRUTURADO	FAIXA_NORMALIDADE	exame_lancado_valor.faixa_normalidade	texto			L6-13: faixa
 PRLANCEXAMEESTRUTURADO	ID		chave_origem			L6-13: não aproveitada: chave da origem: fica em conector_origem
