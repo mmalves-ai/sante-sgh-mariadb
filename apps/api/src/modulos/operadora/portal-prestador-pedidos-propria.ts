@@ -15,8 +15,16 @@ import {
   type RegraArquivoPrestador,
   type SituacaoPedidoWebPrestador,
 } from '@sgh/dominio-operadora';
-import { definirOperacao, type Executor, type Leitor, recusa, type TxOperacao } from '@sgh/nucleo';
+import {
+  definirOperacao,
+  type Executor,
+  type Leitor,
+  type NucleoArmazem,
+  recusa,
+  type TxOperacao,
+} from '@sgh/nucleo';
 import { z } from 'zod';
+import { type ArquivosDoModulo, arquivosDoAmbiente, dataDaqui } from '../arquivos-locais.js';
 import type { ContextoPorta } from '../cadastro/porta.js';
 import type { RegistroTrilhaTela } from '../cadastro/tipos.js';
 import {
@@ -37,7 +45,34 @@ export const TABELAS_PORTAL_PRESTADOR_PEDIDOS = [
   'pedido_web_prestador',
   'aviso_portal_prestador',
   'regra_arquivo_prestador',
+  'arquivo_enviado_prestador',
 ] as const;
+
+/** C2-074: finalidade do documento exigido na porta de arquivos; guarda de 5 anos (como o lote do portal). */
+export const FINALIDADE_DOCUMENTO_PORTAL = 'documento_prestador';
+const ANOS_GUARDA_DOCUMENTO = 5;
+const MIME_DOCUMENTO: Readonly<Record<string, string>> = {
+  pdf: 'application/pdf',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  xml: 'application/xml',
+  txt: 'text/plain',
+};
+/** O tipo do conteúdo pela extensão (a que a regra aceitou); desconhecida: binário genérico. */
+export const mimeDoDocumento = (nome: string): string =>
+  MIME_DOCUMENTO[/\.([a-z0-9]{1,10})$/i.exec(nome)?.[1]?.toLowerCase() ?? ''] ?? 'application/octet-stream';
+
+/** O documento exigido que o prestador já enviou pelo portal (o mais novo primeiro). */
+export interface DocumentoEnviadoLido {
+  readonly id: number;
+  readonly regra: number | null;
+  readonly nome: string;
+  readonly hash: string;
+  readonly situacao: string;
+  readonly recebidoEm: string;
+  readonly mensagem: string | null;
+}
 
 export type Gravado = { readonly id: number; readonly versao: number };
 type Trilha = (r: Gravado) => RegistroTrilhaTela;
@@ -173,6 +208,39 @@ export class PortaPortalPrestadorPedidosPropria {
     this.executor = executor ?? nucleo.criarExecutor();
   }
 
+  /** Porta de arquivos (disco local, ADR 0004); `undefined` até o primeiro uso, nos testes injetada. */
+  arquivos?: ArquivosDoModulo | null;
+
+  private arquivosDe(): ArquivosDoModulo {
+    if (this.arquivos === undefined)
+      this.arquivos = arquivosDoAmbiente(this.nucleo as unknown as NucleoArmazem, this.cliente);
+    if (!this.arquivos)
+      throw recusa('armazenamento-indisponivel', 'O armazenamento de arquivos não está configurado.');
+    return this.arquivos;
+  }
+
+  /** C2-074: o documento vai sem edição à porta de arquivos, antes da transação que o registra. */
+  async guardarDocumento(c: ContextoPorta, e: { readonly conteudo: Uint8Array; readonly nome: string }) {
+    const a = await this.arquivosDe().guardar(c.hospital, {
+      conteudo: e.conteudo,
+      nomeOriginal: e.nome,
+      tipoMime: mimeDoDocumento(e.nome),
+      finalidade: FINALIDADE_DOCUMENTO_PORTAL,
+      entidade: 'arquivo_enviado_prestador',
+    });
+    return { id: a.id, reaproveitado: a.reaproveitado };
+  }
+
+  /** O arquivo novo sem dono (a transação do registro falhou) sai da porta. */
+  async descartarDocumento(c: ContextoPorta, id: number): Promise<void> {
+    await this.arquivosDe().excluir(c.hospital, id);
+  }
+
+  /** A guarda legal do documento, depois do COMMIT do registro. */
+  async fixarGuardaDocumento(c: ContextoPorta, id: number): Promise<void> {
+    await this.arquivosDe().fixarRetencao(c.hospital, id, dataDaqui(ANOS_GUARDA_DOCUMENTO));
+  }
+
   private ler<T>(c: ContextoPorta, fn: (l: Leitor, est: number) => Promise<T>): Promise<T> {
     return this.nucleo.lerSomente(
       { cliente: this.cliente, correlacao: c.correlacao || 'operadora-portal-pedidos' },
@@ -214,6 +282,31 @@ export class PortaPortalPrestadorPedidosPropria {
   }
 
   // ── Leituras ──────────────────────────────────────────────────────────────────────────────────
+
+  /** C2-074: os documentos exigidos que o prestador já enviou (os do estabelecimento da sessão, não excluídos). */
+  documentosEnviados(c: ContextoPorta, prestador: number): Promise<DocumentoEnviadoLido[]> {
+    return this.ler(c, async (l, est) =>
+      (
+        await l.consultar(
+          `SELECT id, regra_arquivo_prestador_id, nome_arquivo, hash_sha256, situacao, recebido_em, mensagem_erro
+             FROM arquivo_enviado_prestador
+            WHERE estabelecimento_id = ? AND prestador_rede_id = ? AND tipo_conteudo = 'documento'
+              AND excluido_em IS NULL
+            ORDER BY recebido_em DESC, id DESC
+            LIMIT 500`,
+          [est, prestador],
+        )
+      ).map((x) => ({
+        id: inteiro(x['id']) ?? 0,
+        regra: inteiro(x['regra_arquivo_prestador_id']),
+        nome: textoObrigatorio(x['nome_arquivo']),
+        hash: textoObrigatorio(x['hash_sha256']),
+        situacao: textoObrigatorio(x['situacao']),
+        recebidoEm: instanteIso(x['recebido_em']) ?? '',
+        mensagem: texto(x['mensagem_erro']),
+      })),
+    );
+  }
 
   /** O prestador da rede (tipo e natureza), do estabelecimento da sessão. */
   prestador(c: ContextoPorta, id: number): Promise<PrestadorDoPortal | null> {
@@ -499,6 +592,45 @@ export class PortaPortalPrestadorPedidosPropria {
     );
   }
 
+  /**
+   * C2-074: o registro do documento exigido enviado pelo portal (arquivo_enviado_prestador, tipo 'documento', ligado à
+   * regra), com a trilha na mesma transação. Chega 'recebido': a análise do conteúdo é da operadora.
+   */
+  registrarDocumento(
+    c: ContextoPorta,
+    a: {
+      readonly prestador: number;
+      readonly contaPortal: number;
+      readonly regra: number;
+      readonly arquivo: number;
+      readonly nome: string;
+      readonly sha256: string;
+    },
+    trilha: Trilha,
+  ): Promise<Gravado> {
+    return this.gravar(
+      c,
+      'operadora.portal-prestador.documento.enviar',
+      'arquivo_enviado_prestador',
+      trilha,
+      async (tx, est) => ({
+        id: await tx.incluir('arquivo_enviado_prestador', {
+          estabelecimento_id: est,
+          prestador_rede_id: a.prestador,
+          conta_portal_prestador_id: a.contaPortal,
+          arquivo_id: a.arquivo,
+          tipo_conteudo: 'documento',
+          regra_arquivo_prestador_id: a.regra,
+          nome_arquivo: a.nome.slice(0, 255),
+          hash_sha256: a.sha256,
+          recebido_em: new Date(),
+          situacao: 'recebido',
+        }),
+        versao: 1,
+      }),
+    );
+  }
+
   /** A regra deixa de valer (inativada com a data, nunca apagada). */
   inativarRegra(
     c: ContextoPorta,
@@ -534,4 +666,9 @@ export const METODOS_PORTAL_PRESTADOR_PEDIDOS: ReadonlySet<string> = new Set([
   'retirarAviso',
   'incluirRegra',
   'inativarRegra',
+  'documentosEnviados',
+  'guardarDocumento',
+  'descartarDocumento',
+  'fixarGuardaDocumento',
+  'registrarDocumento',
 ]);

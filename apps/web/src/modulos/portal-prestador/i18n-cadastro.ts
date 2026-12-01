@@ -11,6 +11,17 @@ export const mensagensCadastroPortalPrestador = {
   opcional: 'Opcional',
   aceita: 'Aceita: {extensoes}',
   ate: 'até {kb} KB',
+  enviarDocumento: 'Enviar arquivo',
+  pendente: 'Falta enviar',
+  enviadoEm: 'Enviado em {data}: {nome}',
+  situacaoDocumento: {
+    recebido: 'aguardando análise',
+    validando: 'em análise',
+    rejeitado: 'recusado',
+    aceito: 'aceito',
+    processado: 'aceito',
+  },
+  documentoGrande: 'O arquivo passa do tamanho aceito ({kb} KB).',
   pedir: 'Pedir alteração do cadastro',
   tipo: 'O que quer alterar',
   tipos: {

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   type AvisoPortalLido,
   avisosDoPrestador,
+  conferirDocumentoDoPortal,
   documentosPendentes,
   type PedidoWebPrestadorEntrada,
   problemasDoArquivo,
@@ -191,5 +192,25 @@ describe('regras de arquivo por tipo de prestador', () => {
     expect(
       documentosPendentes([r(1, {}), r(2, { obrigatorio: false }), r(3, {})], new Set([3])).map((x) => x.id),
     ).toEqual([1]);
+  });
+  it('C2-074: o documento do portal só pela regra que vale para o prestador, com o arquivo conferido', () => {
+    const regras = [r(1, {}), r(2, { tipoPrestador: 5 }), r(3, { ativo: false })];
+    const alvo = { tipoPrestador: 3, natureza: 'juridica' } as const;
+    const ok = conferirDocumentoDoPortal(regras, alvo, { regra: 1, nome: 'alvara.pdf', bytes: 2048 });
+    expect(ok.regra?.id).toBe(1);
+    expect(ok.problemas).toEqual([]);
+    for (const regra of [2, 3, 99])
+      expect(conferirDocumentoDoPortal(regras, alvo, { regra, nome: 'a.pdf', bytes: 10 })).toEqual({
+        regra: null,
+        problemas: [{ codigo: 'regra-nao-encontrada', campo: 'regra' }],
+      });
+    expect(
+      conferirDocumentoDoPortal(regras, alvo, {
+        regra: 1,
+        nome: '../alvara.exe',
+        bytes: 0,
+        hashJaEnviado: true,
+      }).problemas.map((x) => x.codigo),
+    ).toEqual(['extensao-nao-aceita', 'arquivo-vazio', 'nome-invalido', 'documento-repetido']);
   });
 });

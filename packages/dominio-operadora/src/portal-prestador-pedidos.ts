@@ -236,6 +236,32 @@ export function problemasDoArquivo(
   return r;
 }
 
+/**
+ * C2-074: o documento enviado pelo portal contra a regra escolhida. A regra tem de valer para o prestador (ativa, do tipo
+ * e da natureza dele): a de outro tipo, inativa ou inexistente é `regra-nao-encontrada`, sem dizer qual existe. Depois,
+ * a extensão e o tamanho (`problemasDoArquivo`) e o nome (sem caminho, até 255). O conteúdo repetido (mesmo hash já
+ * enviado pelo prestador) é `documento-repetido`. Devolve a regra e a lista de problemas (vazia: pode gravar).
+ */
+export function conferirDocumentoDoPortal<T extends RegraArquivoPrestador>(
+  regras: readonly T[],
+  alvo: { readonly tipoPrestador: number | null; readonly natureza: 'fisica' | 'juridica' },
+  e: {
+    readonly regra: number;
+    readonly nome: string;
+    readonly bytes: number;
+    readonly hashJaEnviado?: boolean;
+  },
+): { readonly regra: T | null; readonly problemas: ProblemaPortalPrestador[] } {
+  const regra = regrasDoPrestador(regras, alvo).find((r) => r.id === e.regra) ?? null;
+  if (!regra) return { regra: null, problemas: [{ codigo: 'regra-nao-encontrada', campo: 'regra' }] };
+  const problemas = problemasDoArquivo(regra, e);
+  const nome = e.nome.trim();
+  if (!nome || nome.length > 255 || /[\\/]/.test(nome) || [...nome].some((ch) => ch.charCodeAt(0) < 32))
+    problemas.push({ codigo: 'nome-invalido', campo: 'arquivo' });
+  if (e.hashJaEnviado) problemas.push({ codigo: 'documento-repetido', campo: 'arquivo' });
+  return { regra, problemas };
+}
+
 /** As regras obrigatórias ainda sem arquivo aceito (o que falta o prestador enviar). */
 export function documentosPendentes<T extends RegraArquivoPrestador>(
   regras: readonly T[],

@@ -4943,6 +4943,12 @@ export const EVENTOS_AUDITAVEIS = {
     descricao: 'Aviso à rede credenciada publicado ou retirado do portal do prestador (nunca apagado)',
     legado: null,
   },
+  operadoraPortalDocumentoEnviado: {
+    codigo: 'operadora.portal.documento-enviado',
+    descricao:
+      'Documento exigido enviado pelo portal do prestador (conferido pela regra da operadora, guardado no armazenamento)',
+    legado: null,
+  },
   operadoraPortalRegraArquivo: {
     codigo: 'operadora.portal.regra-arquivo',
     descricao: 'Regra de documento exigido por tipo de prestador incluída ou inativada (nunca apagada)',

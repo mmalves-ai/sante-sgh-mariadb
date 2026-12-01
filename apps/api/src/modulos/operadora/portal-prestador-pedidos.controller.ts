@@ -2,7 +2,10 @@
 // Lado do prestador (sessão do portal conferida no handler, CSRF nas gravações; o prestador e a conta saem da sessão,
 // nunca da tela):
 //   GET  /api/portal-prestador/avisos                      os avisos que valem para ele agora (recorte pelo domínio)
-//   GET  /api/portal-prestador/documentos-exigidos         as regras de documento do tipo e da natureza dele
+//   GET  /api/portal-prestador/documentos-exigidos         as regras de documento do tipo e da natureza dele, com o
+//                                                          último envio de cada uma (C2-074)
+//   POST /api/portal-prestador/documentos                  o envio do documento exigido (conferido pela regra, na porta
+//                                                          de arquivos; arquivo_enviado_prestador tipo 'documento')
 //   GET  /api/portal-prestador/pedidos-cadastro            os pedidos dele, com a decisão e o motivo
 //   POST /api/portal-prestador/pedidos-cadastro            o pedido de alteração do próprio cadastro
 //   POST /api/portal-prestador/pedidos-cadastro/:id/cancelar  o cancelamento do pedido dele ainda não decidido
@@ -11,6 +14,7 @@
 //   POST /api/operadora/portal-prestador/pedidos/:id/decisao  analisar, aprovar ou recusar com motivo
 //   GET  /api/operadora/portal-prestador/avisos ; POST (publicar) ; POST :id/retirar (inativa, nunca apaga)
 //   GET  /api/operadora/portal-prestador/regras-arquivo ; POST (incluir) ; POST :id/inativar
+import { createHash } from 'node:crypto';
 import {
   Body,
   Controller,
@@ -34,10 +38,13 @@ import {
 } from '@sgh/contratos';
 import {
   avisosDoPrestador,
+  conferirDocumentoDoPortal,
+  documentosPendentes,
   regrasDoPrestador,
   SITUACOES_PEDIDO_WEB_PRESTADOR,
   TIPOS_AVISO_PORTAL,
 } from '@sgh/dominio-operadora';
+import { recusa } from '@sgh/nucleo';
 import { z } from 'zod';
 import { AuditadoNoHandler, Permissao, Publica } from '../../autorizacao/decoradores.js';
 import type { RequisicaoAutorizada } from '../../autorizacao/guarda.js';
@@ -72,6 +79,7 @@ const SEM_PREFIXO = new Set(['dev', 'ci']);
 export const ROTAS_PORTAL_PRESTADOR_PEDIDOS = {
   avisosPortal: 'portal-prestador/avisos',
   documentosPortal: 'portal-prestador/documentos-exigidos',
+  enviarDocumentoPortal: 'portal-prestador/documentos',
   pedidosPortal: 'portal-prestador/pedidos-cadastro',
   cancelarPortal: 'portal-prestador/pedidos-cadastro/:id/cancelar',
   pedidos: 'operadora/portal-prestador/pedidos',
@@ -112,6 +120,18 @@ const esquemaPedidoPortal = z
     email: opc(z.string().trim().max(254)),
     cep: opc(z.string().regex(/^\d{1,8}$/)),
     detalhes: opc(z.record(z.string(), z.unknown())),
+  })
+  .strict();
+/** C2-074: o documento exigido em base64 (até ~15 MB; o teto fino é o da regra, conferido no domínio). */
+const esquemaDocumentoPortal = z
+  .object({
+    regra: z.number().int().positive(),
+    nome: z.string().trim().min(1).max(255),
+    arquivo: z
+      .string()
+      .min(1)
+      .max(20_000_000)
+      .regex(/^[A-Za-z0-9+/=\s]+$/),
   })
   .strict();
 const esquemaVersao = z.object({ versao: z.number().int().positive() }).strict();
@@ -239,16 +259,112 @@ export class PortalPrestadorPedidosController {
   )
   async documentosPortal(@Req() req: Req) {
     const s = await this.sessaoPortal(req);
-    const p = await this.prestadorDa(s);
-    const regras = await this.porta.regras(this.portal.contextoDe(s), s.operadora);
+    const c = this.portal.contextoDe(s);
+    const [p, regras, enviados] = await Promise.all([
+      this.prestadorDa(s),
+      this.porta.regras(c, s.operadora),
+      this.porta.documentosEnviados(c, s.prestador),
+    ]);
+    const valem = regrasDoPrestador(regras, { tipoPrestador: p.tipoPrestador, natureza: p.pessoa });
+    // O último envio de cada regra (a lista vem do mais novo); o rejeitado não conta como enviado.
+    const ultimo = new Map<number, (typeof enviados)[number]>();
+    for (const d of enviados) if (d.regra !== null && !ultimo.has(d.regra)) ultimo.set(d.regra, d);
+    const aceitos = new Set([...ultimo].filter(([, d]) => d.situacao !== 'rejeitado').map(([r]) => r));
     return {
-      itens: regrasDoPrestador(regras, { tipoPrestador: p.tipoPrestador, natureza: p.pessoa }).map((r) => ({
-        id: r.id,
-        descricao: r.descricao,
-        obrigatorio: r.obrigatorio,
-        extensoes: r.extensoes,
-        tamanhoMaximoKb: r.tamanhoMaximoKb,
-      })),
+      itens: valem.map((r) => {
+        const d = ultimo.get(r.id);
+        return {
+          id: r.id,
+          descricao: r.descricao,
+          obrigatorio: r.obrigatorio,
+          extensoes: r.extensoes,
+          tamanhoMaximoKb: r.tamanhoMaximoKb,
+          enviado: d
+            ? { id: d.id, nome: d.nome, situacao: d.situacao, recebidoEm: d.recebidoEm, mensagem: d.mensagem }
+            : null,
+        };
+      }),
+      pendentes: documentosPendentes(valem, aceitos).map((r) => r.id),
+    };
+  }
+
+  @Post(R.enviarDocumentoPortal)
+  @HttpCode(200)
+  @Header('cache-control', 'no-store')
+  @Publica(
+    'o envio do documento exigido pelo prestador da sessão do portal (sessão e CSRF conferidos no handler)',
+  )
+  @AuditadoNoHandler(
+    'o documento (arquivo_enviado_prestador) com a trilha na mesma transação (operadora.portal.documento-enviado)',
+  )
+  async enviarDocumento(@Body() b: unknown, @Req() req: Req) {
+    const s = await this.sessaoPortal(req, true);
+    const e = corpo(esquemaDocumentoPortal, b);
+    const c = this.portal.contextoDe(s);
+    const conteudo = new Uint8Array(Buffer.from(e.arquivo.replace(/\s+/g, ''), 'base64'));
+    const sha256 = createHash('sha256').update(conteudo).digest('hex');
+    const [p, regras, enviados] = await Promise.all([
+      this.prestadorDa(s),
+      this.porta.regras(c, s.operadora),
+      this.porta.documentosEnviados(c, s.prestador),
+    ]);
+    // A regra, a extensão, o tamanho, o nome e o conteúdo repetido: tudo antes de qualquer escrita.
+    const x = conferirDocumentoDoPortal(
+      regras,
+      { tipoPrestador: p.tipoPrestador, natureza: p.pessoa },
+      {
+        regra: e.regra,
+        nome: e.nome,
+        bytes: conteudo.byteLength,
+        hashJaEnviado: enviados.some((d) => d.hash === sha256),
+      },
+    );
+    if (!x.regra || x.problemas.length) {
+      const q = x.problemas[0];
+      throw problemaDoCadastro(
+        recusa(
+          q?.codigo ?? 'documento-recusado',
+          `Documento recusado: ${x.problemas.map((y) => y.codigo).join(', ')}.`,
+          q?.campo ? { campos: [q.campo] } : {},
+        ),
+      );
+    }
+    const guardado = await this.porta
+      .guardarDocumento(c, { conteudo, nome: e.nome })
+      .catch((err: unknown) => {
+        throw problemaDoCadastro(err);
+      });
+    const r = await this.porta
+      .registrarDocumento(
+        c,
+        {
+          prestador: s.prestador,
+          contaPortal: s.acesso,
+          regra: x.regra.id,
+          arquivo: guardado.id,
+          nome: e.nome,
+          sha256,
+        },
+        (y) =>
+          this.portal.linhaDoPortal(
+            s,
+            E.operadoraPortalDocumentoEnviado.codigo,
+            String(y.id),
+            'sucesso',
+            this.ip(req),
+            'arquivo_enviado_prestador',
+          ),
+      )
+      .catch(async (err: unknown) => {
+        if (!guardado.reaproveitado)
+          await this.porta.descartarDocumento(c, guardado.id).catch(() => undefined);
+        throw problemaDoCadastro(err);
+      });
+    await this.porta.fixarGuardaDocumento(c, guardado.id);
+    return {
+      ok: true,
+      ...r,
+      mensagem: `Documento "${x.regra.descricao}" recebido. A operadora vai analisar e responder aqui.`,
     };
   }
 
