@@ -14,8 +14,9 @@
    (a escrita por uma VIEW sobre ela é recusada pelo privilégio).
 3. Conversão: `carga_mapa.CargaMapa` (o mesmo caminho de valores do motor), uma tabela por vez, 1 gravador, com
    CONECTOR_REPROCESSAR_RECUSADAS=1 (a recusada da referência volta a ser tentada). Tabela com mais linhas que
-   `--limite`: amostra 1 a cada k tirada NO SERVIDOR Firebird (L0b: `MOD(chave, k) = 0` na 1ª coluna inteira da chave,
-   pelas faixas do índice; sem coluna inteira, blocos FIRST/SKIP), fração impressa. As leituras de pai (coluna do pai,
+   `--limite`: amostra 1 a cada k tirada NO SERVIDOR Firebird e lida uma vez só (U-l0: `MOD(coluna, k) = 0` na coluna
+   inteira da chave de maior cardinalidade, aceita só se as linhas lidas ficam entre metade e o dobro de total/k; senão
+   blocos FIRST/SKIP espalhados, na ordem da chave), fração REAL (lidas/origem) e método impressos. As leituras de pai (coluna do pai,
    chave alternativa inteira, chave zero) vão só pelos inteiros que a amostra cita (`IN` em lotes; o passo seguinte da
    referência encadeada soma os valores do pai lido).
 4. Avaliação por SQL de cada restrição do DDL real (information_schema da referência) nas linhas novas do rascunho:
@@ -27,8 +28,9 @@
 5. Classe: (a) dado ausente na origem, provado pela coluna-fonte do mapa nula, vazia ou sentinela em TODAS as linhas
    que violam (marcada na leitura, chave nunca impressa); (b) cascata (`pai_*`) com o pai numa raiz (a) ou (c), ou com
    recusa na referência (cascata sem raiz é achado: `b_sem_raiz`); (c) o resto.
-6. Reclassificação (L0b): NOT NULL de coluna com FK cujo pai é produzido por origem amostrada -> `b_amostra`; as demais
-   NOT NULL da c seguem c com a subclasse (`reclassificar`).
+6. Reclassificação (L0b): NOT NULL de coluna com FK cujo pai é produzido por origem amostrada -> `b_amostra`, só nas
+   linhas com a fonte presente na origem (a FK nula na própria origem segue c); as demais NOT NULL da c seguem c com a
+   subclasse (`reclassificar`).
 Saída: TSV (tabela, destino, restrição, violações, linhas avaliadas, classe, prova, subclasse), JSON e .md com as somas
 por classe e subclasse. O rascunho e a
 conta são apagados no fim (também na falha). Regra 5: só nomes, contagens e regras.
@@ -125,34 +127,38 @@ def valores_int(linha):
 LIMITES_INT = {7: 1 << 15, 8: 1 << 31, 16: 1 << 63}
 
 
-def sql_faixa_amostra(sel, tab, pk, passo):
-    """Faixa da chave inteira, só as linhas com MOD(chave, passo) = 0 (filtro no servidor, pelo índice da faixa)."""
-    return ("SELECT %s FROM %s WHERE %s >= ? AND %s < ? AND MOD(%s, %d) = 0 ORDER BY %s"
-            % (sel, tab, pk, pk, pk, int(passo), pk))
-
-
-def sql_mod(sel, tab, col, passo):
-    return "SELECT %s FROM %s WHERE MOD(%s, %d) = 0" % (sel, tab, col, int(passo))
+def sql_mod(sel, tab, col, passo, ordem=()):
+    """Linhas com MOD(col, passo) = 0, na ordem da chave (a do laço do motor)."""
+    o = " ORDER BY %s" % ", ".join(ordem) if ordem else ""
+    return "SELECT %s FROM %s WHERE MOD(%s, %d) = 0%s" % (sel, tab, col, int(passo), o)
 
 
 def blocos_first_skip(total, passo, max_blocos=10):
-    """Tabela sem coluna inteira na chave: [(FIRST, SKIP)] espalhados pela tabela, somando ~total/passo linhas (o
-    SKIP corre no servidor, sem trazer a linha)."""
+    """Tabela sem coluna inteira útil na chave: [(FIRST, SKIP)] espalhados pela tabela, somando ~total/passo linhas
+    (o SKIP corre no servidor, sem trazer a linha). Sempre `max_blocos` blocos (ou um por linha do alvo, se menor):
+    alvo pequeno também sai espalhado, nunca um bloco só do início da tabela."""
     alvo = -(-int(total) // max(1, int(passo)))
     if alvo <= 0:
         return []
-    n = max(1, min(max_blocos, -(-alvo // 1000)))
+    n = max(1, min(max_blocos, alvo))
     first, intervalo = -(-alvo // n), int(total) // n
     return [(first, i * intervalo) for i in range(n)]
 
 
+def fracao_ok(lidas, total, passo):
+    """A amostra entregou a fração prometida (1/passo de `total`) dentro de metade a o dobro?"""
+    alvo = -(-int(total) // max(1, int(passo)))
+    return alvo // 2 <= lidas <= 2 * alvo
+
+
 class _LeitorAmostra:
-    """Leitor do servidor com a amostra da tabela alvo tirada NO SERVIDOR (L0b). Fora da amostra, delega ao leitor."""
+    """Leitor do servidor com a amostra da tabela alvo tirada NO SERVIDOR (L0b), lida UMA vez (U-l0): a mesma lista
+    dá os valores do filtro dos pais e é servida ao laço do motor (faixas/ler_faixa ou ler_tudo, uma vez). Fora dela,
+    delega ao leitor."""
 
     def __init__(self, lt, total=0):
         self._lt, self.total, self.passo = lt, total, 1
-        self.laco = None      # tabela alvo em leitura pelo laço do motor (ler_faixa amostrada)
-        self.armado = None    # (tabela, chave): o próximo ler_tudo dela sai amostrado (uma vez)
+        self.servida = None   # (tabela, nomes, linhas): a amostra já lida, entregue à próxima leitura da tabela
 
     def __getattr__(self, n):
         return getattr(self._lt, n)
@@ -164,39 +170,60 @@ class _LeitorAmostra:
                 yield from c
         return linhas()
 
+    def _servir(self, tabela):
+        if self.servida and self.servida[0] == tabela:
+            _t, nomes, ls = self.servida
+            self.servida = None  # uma vez: leitura aninhada da própria tabela (pai de si) é a do leitor
+            return nomes, iter(ls)
+        return None
+
     def faixas(self, tabela, pk, bloco=10000):
-        if self.laco == tabela and self.passo > 1:
-            bloco *= self.passo  # ~10 mil linhas amostradas por faixa
+        if self.servida and self.servida[0] == tabela:
+            return iter([(None, None)])  # uma faixa só: a amostra inteira
         return self._lt.faixas(tabela, pk, bloco)
 
     def ler_faixa(self, tabela, pk, inicio, fim, colunas=None):
-        if self.laco != tabela or self.passo <= 1:
-            return self._lt.ler_faixa(tabela, pk, inicio, fim, colunas=colunas)
-        nomes, sel = self._lt._select(tabela, colunas)
-        return nomes, self._ler(sql_faixa_amostra(sel, _fbq(tabela), _fbq(pk), self.passo), (inicio, fim))
+        return self._servir(tabela) or self._lt.ler_faixa(tabela, pk, inicio, fim, colunas=colunas)
 
     def ler_tudo(self, tabela, colunas=None):
-        if self.armado and self.armado[0] == tabela:
-            ch, self.armado = self.armado[1], None
-            return self.amostra(tabela, ch, colunas)
-        return self._lt.ler_tudo(tabela, colunas=colunas)
+        return self._servir(tabela) or self._lt.ler_tudo(tabela, colunas=colunas)
+
+    def _first_skip(self, tabela, sel, ordem):
+        o = " ORDER BY %s" % ", ".join(ordem) if ordem else ""
+        ls = []
+        for f, s in blocos_first_skip(self.total, self.passo):
+            ls.extend(self._ler("SELECT FIRST %d SKIP %d %s FROM %s%s" % (f, s, sel, _fbq(tabela), o)))
+        return ls
 
     def amostra(self, tabela, chave, colunas=None):
-        """1 a cada `passo`: MOD na 1ª coluna inteira da chave; sem ela, blocos FIRST/SKIP."""
+        """(nomes, linhas, método): 1 a cada `passo`, lida uma vez. MOD na coluna inteira da chave de MAIOR
+        cardinalidade (posta à prova: as linhas lidas têm de ficar entre metade e o dobro de total/passo; a leitura
+        para no dobro); sem coluna que passe, blocos FIRST/SKIP na ordem da chave. Com mais de uma coluna inteira, a
+        cardinalidade é medida nos blocos FIRST/SKIP (que viram o recurso, sem ler de novo)."""
         nomes, sel = self._lt._select(tabela, colunas)
         if self.passo <= 1:
-            return nomes, self._ler("SELECT %s FROM %s" % (sel, _fbq(tabela)))
+            return nomes, list(self._ler("SELECT %s FROM %s" % (sel, _fbq(tabela)))), "inteira"
         tipos = {c["nome"]: c["codigo_tipo"] for c in self._lt.colunas(tabela)}
-        col = next((c for c in chave or [] if tipos.get(c) in carga_mapa.TIPOS_INT), None)
-        if col:
-            return nomes, self._ler(sql_mod(sel, _fbq(tabela), _fbq(col), self.passo))
-        sqls = ["SELECT FIRST %d SKIP %d %s FROM %s" % (f, s, sel, _fbq(tabela))
-                for f, s in blocos_first_skip(self.total, self.passo)]
-
-        def linhas():
-            for sql in sqls:
-                yield from self._ler(sql)
-        return nomes, linhas()
+        ordem = [_fbq(c) for c in chave or []]
+        cands = [c for c in chave or [] if tipos.get(c) in carga_mapa.TIPOS_INT]
+        recurso = None
+        if len(cands) > 1:
+            recurso = self._first_skip(tabela, sel, ordem)
+            card = {c: len({x[nomes.index(c)] for x in recurso}) if c in nomes else 0 for c in cands}
+            cands.sort(key=lambda c: -card[c])  # estável: empate fica na ordem da chave
+        alvo = -(-int(self.total) // self.passo)
+        for col in cands:
+            ls, it = [], self._ler(sql_mod(sel, _fbq(tabela), _fbq(col), self.passo, ordem))
+            for x in it:
+                ls.append(x)
+                if len(ls) > 2 * alvo:
+                    break
+            it.close()
+            if fracao_ok(len(ls), self.total, self.passo):
+                return nomes, ls, "MOD(%s)" % col
+        if recurso is None:
+            recurso = self._first_skip(tabela, sel, ordem)
+        return nomes, recurso, "FIRST/SKIP"
 
     def ler_por_valores(self, tabela, coluna, valores, colunas=None, lote=1000):
         """Linhas de `tabela` com `coluna` (inteira) IN valores, em lotes (pai lido só pelo que a amostra cita)."""
@@ -224,11 +251,16 @@ def fks_do_ddl(cons):
     return r
 
 
-def reclassificar(linhas, tabelas, fks):
+def reclassificar(linhas, tabelas, fks, fonte=None):
     """L0b (classificação que o orquestrador fez à mão): NOT NULL de coluna com FK cujo pai é produzido por origem
-    AMOSTRADA nesta pré-conferência -> `b_amostra` (o pai fora da amostra não existe no rascunho: artefato). As demais
-    NOT NULL da classe c continuam c, com a subclasse (8ª coluna): c_pai_recusado (pai com violação aqui),
-    c_pai_na_cauda, c_fk_pai_fora_da_cauda, c_not_null_sem_fk. Devolve as linhas (listas) com a coluna nova."""
+    AMOSTRADA nesta pré-conferência -> `b_amostra` (o pai fora da amostra não existe no rascunho: artefato), MAS só as
+    linhas cuja coluna-fonte veio PRESENTE da origem (U-l0): as que vieram nulas, vazias ou sentinela na própria
+    origem (`fonte[(tabela, destino, restrição)] = (com fonte ausente, sem fonte)`, marcada na leitura) são c reais
+    (`c_fk_nula_na_origem`) e a linha se divide; sem coluna-fonte direta não há prova, e fica c
+    (`c_pai_amostrado_sem_fonte`). As demais NOT NULL da classe c continuam c, com a subclasse (8ª coluna):
+    c_pai_recusado (pai com violação aqui), c_pai_na_cauda, c_fk_pai_fora_da_cauda, c_not_null_sem_fk. Devolve as
+    linhas (listas) com a coluna nova."""
+    fonte = fonte or {}
     prod = {}
     for o, v in tabelas.items():
         for de in (v.get("avaliadas") or {}):
@@ -244,11 +276,22 @@ def reclassificar(linhas, tabelas, fks):
             pai = fks.get((ln[1], ln[2].split(":", 1)[1]))
             if pai and prod.get(pai):
                 am = sorted(o for o in prod[pai] if (tabelas[o].get("passo") or 1) > 1)
-                if am:
-                    ln[5] = "b_amostra"
-                    ln[6] = "pai %s produzido por origem amostrada (%s): filho sem o pai fora da amostra" % (
-                        pai, ", ".join("%s %s" % (o, tabelas[o].get("fracao", "")) for o in am))
-                    sub = "b_amostra"
+                n = int(ln[3])
+                com, sem = fonte.get((ln[0], ln[1], ln[2]), (0, True))
+                if am and n > 0 and sem:
+                    sub = "c_pai_amostrado_sem_fonte"
+                elif am and n > 0:
+                    real = min(max(0, int(com)), n)
+                    if real:
+                        saida.append(ln[:3] + [real] + ln[4:5] + [
+                            "c", "FK nula, vazia ou sentinela na própria origem em %d de %d linhas que violam"
+                            % (real, n), "c_fk_nula_na_origem"])
+                    if real == n:
+                        continue
+                    ln[3], ln[5], sub = n - real, "b_amostra", "b_amostra"
+                    ln[6] = "pai %s produzido por origem amostrada (%s): filho com a fonte presente sem o pai fora " \
+                            "da amostra" % (pai, ", ".join("%s %s" % (o, tabelas[o].get("fracao_real") or
+                                                                       tabelas[o].get("fracao", "")) for o in am))
                 else:
                     sub = "c_pai_recusado" if viol.get(pai) else "c_pai_na_cauda"
             else:
@@ -289,8 +332,9 @@ class _PreConf(carga_mapa.CargaMapa):
     _pc_aus = None         # chave -> frozenset das colunas lidas ausentes (só linhas com alguma ausente)
     _pc_vistas = None      # chaves lidas da tabela alvo
     _pc_valores = None     # L0b: inteiros que a amostra cita (e os pais lidos por eles): filtro das leituras de pai
-    _pc_filtro = None      # (tabela, coluna) do pai em leitura filtrada
+    _pc_filtro = None      # (tabela, coluna, valores) do pai em leitura filtrada
     _pc_pais = 0           # linhas de pai lidas pelo filtro
+    _pc_metodo = ""        # U-l0: como a amostra saiu (MOD(coluna), FIRST/SKIP)
 
     def _linhas_mapa(self, p):
         if p["tabela"] != self._pc_alvo:  # leitura aninhada (grupo): inteira, como no motor
@@ -298,26 +342,24 @@ class _PreConf(carga_mapa.CargaMapa):
         return self._marcar(p, self._laco_amostra(p))
 
     def _laco_amostra(self, p):
-        """L0b: a amostra 1 a cada `passo` sai do SERVIDOR (`_LeitorAmostra`), nunca da tabela inteira lida."""
+        """L0b: a amostra 1 a cada `passo` sai do SERVIDOR (`_LeitorAmostra`), nunca da tabela inteira lida. U-l0: lida
+        uma vez só; os valores do filtro dos pais e as linhas do laço são a mesma lista."""
         lt = self.lt
         if self._pc_passo <= 1 or not isinstance(lt, _LeitorAmostra):
             yield from super()._linhas_mapa(p)
             return
         t = p["tabela"]
         lt.passo = self._pc_passo
-        if self._pc_valores is None:  # os valores citados pela amostra: as leituras de pai só por eles
-            vals = {0}
-            nomes, it = lt.amostra(t, list(p["chave"]), p["lidas"])
-            for x in it:
-                vals |= valores_int(x)
-            self._pc_valores = vals
-        lt.laco, lt.armado = t, (t, list(p["chave"]))
+        nomes, ls, self._pc_metodo = lt.amostra(t, list(p["chave"]), p["lidas"])
+        vals = {0}
+        for x in ls:
+            vals |= valores_int(x)
+        self._pc_valores = vals
+        lt.servida = (t, nomes, ls)
         try:
-            for x in super()._linhas_mapa(p):
-                lt.armado = None  # a 1ª linha já veio: leitura aninhada da própria tabela (pai de si) é inteira
-                yield x
+            yield from super()._linhas_mapa(p)
         finally:
-            lt.laco = lt.armado = None
+            lt.servida = None
 
     # leituras aninhadas de pai (chave, coluna do pai, chave alternativa) só pelos valores da amostra
     def _filtra(self, tab, col):
@@ -325,14 +367,31 @@ class _PreConf(carga_mapa.CargaMapa):
             return False
         return any(c["nome"] == col and c["codigo_tipo"] in carga_mapa.TIPOS_INT for c in self.lt.colunas(tab))
 
-    def _com_filtro(self, tab, col, f):
+    def _com_filtro(self, tab, col, f, valores=None):
         if not self._filtra(tab, col):
             return f()
-        self._pc_filtro = (tab, col)
+        self._pc_filtro = (tab, col, set(self._pc_valores) if valores is None else valores)
         try:
             return f()
         finally:
             self._pc_filtro = None
+
+    def _por_delta(self, caches, k, tab, col, f):
+        """Pai filtrado guardado no cache do motor (`_origem_pai`, `_alt`): a 1ª leitura vai pelos valores de agora;
+        quando a referência encadeada soma valores depois, só os novos são lidos e juntados ao que já está no cache
+        (o filtro é a própria coluna: as linhas novas nunca repetem as antigas)."""
+        usados = self.__dict__.setdefault("_pc_usados", {})
+        ja = usados.get((id(caches[0]),) + k)
+        novos = set(self._pc_valores) - (ja or set())
+        if ja is not None and not novos:
+            return caches[0][k]
+        antigos = [c.pop(k, None) for c in caches]
+        usados[(id(caches[0]),) + k] = (ja or set()) | novos
+        r = self._com_filtro(tab, col, f, novos)
+        for c, a in zip(caches, antigos):
+            if a:
+                c[k] = {**a, **c.get(k, {})}
+        return caches[0][k] if k in caches[0] else r
 
     def _ler_pai(self, tab, colunas):
         f = self._pc_filtro
@@ -341,8 +400,7 @@ class _PreConf(carga_mapa.CargaMapa):
             return super()._ler_pai(tab, colunas)
         if tab not in set(self.lt.tabelas()):
             return []
-        nomes, it = self.lt.ler_por_valores(tab, f[1], self._pc_valores,
-                                            colunas=list(dict.fromkeys(ch + list(colunas))))
+        nomes, it = self.lt.ler_por_valores(tab, f[1], f[2], colunas=list(dict.fromkeys(ch + list(colunas))))
         saida, novos = [], set()
         for x in it:
             d = dict(zip(nomes, x))
@@ -354,18 +412,24 @@ class _PreConf(carga_mapa.CargaMapa):
 
     def _coluna_pai(self, tab, col):
         ch = self.chaves.get(tab) or []
-        return self._com_filtro(tab, ch[0] if len(ch) == 1 else None,
-                                lambda: super(_PreConf, self)._coluna_pai(tab, col))
+        fcol = ch[0] if len(ch) == 1 else None
+        if not self._filtra(tab, fcol):
+            return super()._coluna_pai(tab, col)
+        return self._por_delta([self._origem_pai], (tab, col), tab, fcol,
+                               lambda: super(_PreConf, self)._coluna_pai(tab, col))
 
     def _chave_alternativa(self, tab, col):
-        return self._com_filtro(tab, col, lambda: super(_PreConf, self)._chave_alternativa(tab, col))
+        if not self._filtra(tab, col):
+            return super()._chave_alternativa(tab, col)
+        return self._por_delta([self._alt, self._alt_lista], (tab, col), tab, col,
+                               lambda: super(_PreConf, self)._chave_alternativa(tab, col))
 
     def _chave_zero(self, tab, alt=None):
         if alt:
             return super()._chave_zero(tab, alt)
         ch = self.chaves.get(tab) or []
         return self._com_filtro(tab, ch[0] if len(ch) == 1 else None,
-                                lambda: super(_PreConf, self)._chave_zero(tab))
+                                lambda: super(_PreConf, self)._chave_zero(tab), {0})
 
     def _marcar(self, p, it):
         for linha, ch_sem in it:
@@ -583,7 +647,7 @@ def executar(ref_cod, rasc_cod, limite, saida, so=None):
                 c.execute("INSERT INTO `%s`.conector_tabela_concluida (execucao_id, imagem_id, tabela_origem, origem,"
                           " criado_em) SELECT %%s, %%s, tabela_origem, 'continuada', UTC_TIMESTAMP(3) FROM "
                           "`%s`.conector_resumo_tabela" % (rasc_ctl, ref_ctl), (eid, iid))
-            raizes = {}
+            raizes, fonte = {}, {}
             for i, p in enumerate(alvo):
                 t = p["tabela"]
                 tot = lt.contar(t)
@@ -604,6 +668,9 @@ def executar(ref_cod, rasc_cod, limite, saida, so=None):
                                     .replace("\t", " ").replace("\n", " "))))
                 info.update(lidas=cm._pc_lidas, pais_lidos_pela_amostra=cm._pc_pais,
                             segundos=round(time.monotonic() - t1, 1))
+                if passo > 1:  # U-l0: a fração REAL (lidas/origem) e o método, conferidos contra a prometida
+                    info.update(fracao_real="%d/%d" % (cm._pc_lidas, tot), metodo=cm._pc_metodo,
+                                fracao_ok=fracao_ok(cm._pc_lidas, tot, passo))
                 with root.cursor() as c:
                     reg = {}
                     for ch, r in _q(c, "SELECT chave_original, regra_recusa FROM `%s`.conector_origem WHERE "
@@ -623,14 +690,16 @@ def executar(ref_cod, rasc_cod, limite, saida, so=None):
                             if erro:
                                 linhas.append((t, dt, nome, n, av, "c", erro))
                                 continue
+                            fonte[(t, dt, nome)] = (com, sem)
                             cl, pr = classificar(nome, n, com, sem, None, nav)
                             linhas.append((t, dt, nome, n, av, cl, pr))
                             if cl in ("a", "c"):
                                 raizes.setdefault(t, cl)
                 cc.close()
                 resumo["tabelas"][t] = info
-                log("%d/%d %s: %d lidas (1/%d), %.0f s" % (i + 1, len(alvo), t, cm._pc_lidas, passo,
-                                                           time.monotonic() - t1))
+                log("%d/%d %s: %d lidas de %d (prometida 1/%d, %s), %.0f s" % (
+                    i + 1, len(alvo), t, cm._pc_lidas, tot, passo, cm._pc_metodo or "inteira",
+                    time.monotonic() - t1))
                 del cm
             # motor: classe com as raízes conhecidas (as do pai na referência contam como raiz)
             dep = {r["tabela"]: [d for d in (r.get("depende_de") or "").split(",") if d] for r in mapa_exec["tabelas"]}
@@ -645,7 +714,7 @@ def executar(ref_cod, rasc_cod, limite, saida, so=None):
                     ln[5], ln[6] = classificar(ln[2], ln[3], com, False, raiz, nav)
                     if ln[5] in ("a", "c"):
                         raizes.setdefault(ln[0], ln[5])
-            linhas = reclassificar(linhas, resumo["tabelas"], fks_do_ddl(cons))
+            linhas = reclassificar(linhas, resumo["tabelas"], fks_do_ddl(cons), fonte)
     finally:
         with root.cursor() as c:
             for b in (rasc, rasc_ctl):
