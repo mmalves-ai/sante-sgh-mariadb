@@ -889,7 +889,7 @@ export class PortaCobrancaOperadoraPropria
           valor_acrescimo: Math.round((b.multa + b.juros) * 100) / 100,
           observacao: anexarNota(
             f['observacao'],
-            b.dispensaMotivo ? `Dispensa na baixa: ${b.dispensaMotivo}` : null,
+            b.dispensaMotivo ? `Dispensa na baixa: ${b.dispensaMotivo}` : (b.nota ?? null),
           ),
         });
         return { id: b.id, versao };

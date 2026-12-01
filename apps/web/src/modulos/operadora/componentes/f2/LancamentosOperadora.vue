@@ -2,12 +2,14 @@
 // Coparticipação e cobrança avulsa (M56, etapa 3, F2): a coparticipação do evento de um beneficiário (o valor pela regra
 // do produto: percentual do evento ou valor fixo, nunca acima do evento) e a cobrança avulsa ao contrato (opcionalmente
 // de um beneficiário dele). O pagador vem do contrato (o titular na pessoa física, o contratante na jurídica).
+// C2-116: a franquia do evento (regra vigente na data do atendimento, POST cobrancas/franquia) e o pagamento no balcão
+// (coparticipação ou franquia lançada e baixada hoje, POST cobrancas/balcao), sem vencimento a escolher.
 import type { BeneficiarioLista, TelaCobranca } from '@sgh/contratos';
 import { SanteBotao, SanteCampoTexto, SanteData, SanteOpcoes, SanteSelecao } from '@sgh/ui';
 import { useQueryClient } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { lancarAvulsa, lancarCoparticipacao } from '../../api-cobranca.js';
+import { lancarAvulsa, lancarCoparticipacao, lancarFranquia, pagarNoBalcao } from '../../api-cobranca.js';
 import { lerBeneficiariosOperadora } from '../../api-operadora.js';
 import ErroOperadora from '../f1/ErroOperadora.vue';
 import { competenciaDe, numeroDe } from './comum.js';
@@ -17,11 +19,21 @@ const props = defineProps<{ tela: TelaCobranca; operadora: number }>();
 const emit = defineEmits<{ mudou: [] }>();
 const { t } = useI18n();
 const cliente = useQueryClient();
-const tipo = ref<'coparticipacao' | 'avulsa'>('coparticipacao');
+const tipo = ref<'coparticipacao' | 'franquia' | 'avulsa'>('coparticipacao');
 const opcoesTipo = computed(() => [
   { valor: 'coparticipacao' as const, rotulo: t('operadoraCobranca.lancamentos.coparticipacao') },
+  { valor: 'franquia' as const, rotulo: t('operadoraCobranca.lancamentos.franquia') },
   { valor: 'avulsa' as const, rotulo: t('operadoraCobranca.lancamentos.avulsa') },
 ]);
+/** O evento do beneficiário (coparticipação ou franquia): pode ser pago no balcão. */
+const doEvento = computed(() => tipo.value !== 'avulsa');
+const pagamento = ref<'cobranca' | 'balcao'>('cobranca');
+const opcoesPagamento = computed(() => [
+  { valor: 'cobranca' as const, rotulo: t('operadoraCobranca.lancamentos.naCobranca') },
+  { valor: 'balcao' as const, rotulo: t('operadoraCobranca.lancamentos.noBalcao') },
+]);
+const noBalcao = computed(() => doEvento.value && pagamento.value === 'balcao');
+const dataEvento = ref<string | null>(props.tela.hoje ?? null);
 const busca = ref('');
 const achados = ref<BeneficiarioLista[]>([]);
 const beneficiario = ref<number | null>(null);
@@ -41,7 +53,7 @@ const opcoesBeneficiario = computed(() => [
     ? [{ valor: null as number | null, rotulo: t('operadoraCobranca.lancamentos.nenhumBeneficiario') }]
     : []),
   ...achados.value
-    .filter((b) => tipo.value === 'coparticipacao' || b.contrato === contrato.value)
+    .filter((b) => doEvento.value || b.contrato === contrato.value)
     .map((b) => ({
       valor: b.id as number | null,
       rotulo: `${b.nome} · ${b.carteirinha} · ${b.contratoNumero}`,
@@ -57,7 +69,7 @@ async function buscar(): Promise<void> {
       contrato: tipo.value === 'avulsa' ? contrato.value : null,
     });
     achados.value = r.itens;
-    beneficiario.value = tipo.value === 'coparticipacao' ? (r.itens[0]?.id ?? null) : null;
+    beneficiario.value = doEvento.value ? (r.itens[0]?.id ?? null) : null;
   } catch (e) {
     erro.value = e;
   }
@@ -74,19 +86,25 @@ async function lancar(): Promise<void> {
       vencimento: vencimento.value,
       descricao: descricao.value,
     };
-    const r =
-      tipo.value === 'coparticipacao'
-        ? await lancarCoparticipacao({
-            ...comum,
-            beneficiario: beneficiario.value,
-            valorEvento: numeroDe(valor.value),
-          })
-        : await lancarAvulsa({
-            ...comum,
-            contrato: contrato.value,
-            beneficiario: beneficiario.value,
-            valor: numeroDe(valor.value),
-          });
+    const evento = {
+      beneficiario: beneficiario.value,
+      competencia: comum.competencia,
+      descricao: comum.descricao,
+      valorEvento: numeroDe(valor.value),
+      ...(tipo.value === 'franquia' ? { dataEvento: dataEvento.value } : {}),
+    };
+    const r = noBalcao.value
+      ? await pagarNoBalcao({ tipo: tipo.value, ...evento })
+      : tipo.value === 'coparticipacao'
+        ? await lancarCoparticipacao({ ...evento, vencimento: comum.vencimento })
+        : tipo.value === 'franquia'
+          ? await lancarFranquia({ ...evento, vencimento: comum.vencimento })
+          : await lancarAvulsa({
+              ...comum,
+              contrato: contrato.value,
+              beneficiario: beneficiario.value,
+              valor: numeroDe(valor.value),
+            });
     mensagem.value = r.mensagem;
     avisos.value = r.avisos ?? [];
     valor.value = '';
@@ -110,6 +128,17 @@ async function lancar(): Promise<void> {
       :opcoes="opcoesTipo"
       nome="lancamento-tipo"
     />
+    <SanteOpcoes
+      v-if="doEvento"
+      v-model="pagamento"
+      :legenda="t('operadoraCobranca.lancamentos.pagamento')"
+      :opcoes="opcoesPagamento"
+      nome="lancamento-pagamento"
+      data-testid="lancamento-pagamento"
+    />
+    <p v-if="noBalcao" role="note" data-testid="lancamento-balcao-aviso">
+      {{ t('operadoraCobranca.lancamentos.balcaoAviso') }}
+    </p>
     <SeletorContrato
       v-if="tipo === 'avulsa'"
       v-model="contrato"
@@ -150,13 +179,24 @@ async function lancar(): Promise<void> {
         :max-bytes="7"
         obrigatorio
       />
-      <SanteData v-model="vencimento" :rotulo="t('operadoraCobranca.lancamentos.vencimento')" editavel />
+      <SanteData
+        v-if="tipo === 'franquia'"
+        v-model="dataEvento"
+        :rotulo="t('operadoraCobranca.lancamentos.dataEvento')"
+        editavel
+        data-testid="lancamento-data-evento"
+      />
+      <SanteData
+        v-if="!noBalcao"
+        v-model="vencimento"
+        :rotulo="t('operadoraCobranca.lancamentos.vencimento')"
+        editavel
+        data-testid="lancamento-vencimento"
+      />
       <SanteCampoTexto
         v-model="valor"
         :rotulo="
-          tipo === 'coparticipacao'
-            ? t('operadoraCobranca.lancamentos.valorEvento')
-            : t('operadoraCobranca.lancamentos.valor')
+          doEvento ? t('operadoraCobranca.lancamentos.valorEvento') : t('operadoraCobranca.lancamentos.valor')
         "
         :max-bytes="15"
         obrigatorio
@@ -170,7 +210,11 @@ async function lancar(): Promise<void> {
       <div class="acoes">
         <SanteBotao
           v-if="tela.acoes.gerar"
-          :rotulo="t('operadoraCobranca.lancamentos.lancar')"
+          :rotulo="
+            noBalcao
+              ? t('operadoraCobranca.lancamentos.pagarBalcao')
+              : t('operadoraCobranca.lancamentos.lancar')
+          "
           tipo="submit"
           :desabilitado="ocupado"
           data-testid="lancamento-gravar"

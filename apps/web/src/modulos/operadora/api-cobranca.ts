@@ -67,6 +67,12 @@ export const gerarMensalidades = (corpo: unknown): Promise<ResultadoGeracao> =>
   enviar(`${O}/cobrancas/mensalidades`, corpo, esquemaResultadoGeracao, novaChave('cobranca-gerar'));
 export const lancarCoparticipacao = (corpo: unknown): Promise<ResultadoCobranca> =>
   enviar(`${O}/cobrancas/coparticipacao`, corpo, esquemaResultadoCobranca, novaChave('cobranca-copart'));
+/** Franquia do evento pela regra vigente na data do atendimento (C2-116). */
+export const lancarFranquia = (corpo: unknown): Promise<ResultadoCobranca> =>
+  enviar(`${O}/cobrancas/franquia`, corpo, esquemaResultadoCobranca, novaChave('cobranca-franquia'));
+/** Pagamento no balcão (C2-116): a coparticipação ou a franquia lançada e baixada no mesmo passo, hoje. */
+export const pagarNoBalcao = (corpo: unknown): Promise<ResultadoCobranca> =>
+  enviar(`${O}/cobrancas/balcao`, corpo, esquemaResultadoCobranca, novaChave('cobranca-balcao'));
 export const lancarAvulsa = (corpo: unknown): Promise<ResultadoCobranca> =>
   enviar(`${O}/cobrancas/avulsa`, corpo, esquemaResultadoCobranca, novaChave('cobranca-avulsa'));
 export const baixarCobranca = (id: number, corpo: unknown): Promise<ResultadoCobranca> =>

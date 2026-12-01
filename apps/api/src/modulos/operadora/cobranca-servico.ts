@@ -23,6 +23,7 @@ import {
   type LancarAvulsaEntrada,
   type LancarCoparticipacaoEntrada,
   type LancarFranquiaEntrada,
+  type PagamentoBalcaoEntrada,
   MENSAGENS_COBRANCA,
   type MotivoCobrancaEntrada,
   type NotificacaoEntrada,
@@ -530,7 +531,12 @@ export class ServicoCobrancaOperadora {
 
   // ── Lançamentos avulsos ─────────────────────────────────────────────────────────────────────────────────────
 
-  async coparticipacao(s: SessaoCadastro, e: LancarCoparticipacaoEntrada): Promise<ResultadoCobranca> {
+  /** `balcao` (C2-116): a data de hoje do pagamento no balcão; a cobrança sai lançada e baixada na mesma transação. */
+  async coparticipacao(
+    s: SessaoCadastro,
+    e: LancarCoparticipacaoEntrada,
+    balcao?: string,
+  ): Promise<ResultadoCobranca> {
     await this.exigirFatia(s);
     const b = await this.porta.beneficiario(s.porta, e.beneficiario);
     if (!b) throw naoEncontrada('Beneficiário');
@@ -547,7 +553,7 @@ export class ServicoCobrancaOperadora {
       E.operadoraCobrancaGerada.codigo,
       'operadora.lancarCoparticipacao',
       T.cobranca,
-      () => `contrato:${k.id};competencia:${e.competencia};tipo:2`,
+      () => `contrato:${k.id};competencia:${e.competencia};tipo:2${balcao ? `;balcao;pago:${balcao}` : ''}`,
       async (g) => {
         const { regra, acumulado } = await g.coparticipacaoTravada({
           contrato: k.id,
@@ -564,7 +570,7 @@ export class ServicoCobrancaOperadora {
         const [problema] = problemasDaCoparticipacao(x);
         if (problema) throw recusa(problema, MENSAGENS_COBRANCA[problema] ?? problema);
         calculo = x;
-        return g.incluir({
+        const c = await g.incluir({
           operadora: k.operadora,
           contrato: k.id,
           beneficiario: pagador,
@@ -588,6 +594,7 @@ export class ServicoCobrancaOperadora {
           ],
           por: s.login,
         });
+        return balcao ? pagarNoBalcao(g, c, x.valor!, balcao, s.login) : c;
       },
     );
     const feito = calculo as CalculoCoparticipacao | null;
@@ -609,7 +616,7 @@ export class ServicoCobrancaOperadora {
    * beneficiário travado, dão o que ele paga (calcularFranquia); a cobrança sai como fator moderador (tipo 2) com o item
    * no tipo de lançamento da regra, que é o que o acumulado soma. Sem regra ou com franquia zero, recusa e nada grava.
    */
-  async franquia(s: SessaoCadastro, e: LancarFranquiaEntrada): Promise<ResultadoCobranca> {
+  async franquia(s: SessaoCadastro, e: LancarFranquiaEntrada, balcao?: string): Promise<ResultadoCobranca> {
     await this.exigirFatia(s);
     const b = await this.porta.beneficiario(s.porta, e.beneficiario);
     if (!b) throw naoEncontrada('Beneficiário');
@@ -625,7 +632,8 @@ export class ServicoCobrancaOperadora {
       E.operadoraCobrancaGerada.codigo,
       'operadora.lancarFranquia',
       T.cobranca,
-      () => `contrato:${k.id};competencia:${e.competencia};tipo:2;franquia`,
+      () =>
+        `contrato:${k.id};competencia:${e.competencia};tipo:2;franquia${balcao ? `;balcao;pago:${balcao}` : ''}`,
       async (g) => {
         const f = await g.franquiaTravada({ contrato: k.id, beneficiario: b.id, dataEvento: e.dataEvento });
         if (!f) throw recusa('franquia-sem-regra', MENSAGENS_COBRANCA['franquia-sem-regra']!);
@@ -641,7 +649,7 @@ export class ServicoCobrancaOperadora {
         );
         if (x.cobrado <= 0) throw recusa('franquia-zero', MENSAGENS_COBRANCA['franquia-zero']!);
         calculo = { ...x, codigo: f.regra.codigo };
-        return g.incluir({
+        const c = await g.incluir({
           operadora: k.operadora,
           contrato: k.id,
           beneficiario: pagador,
@@ -666,6 +674,7 @@ export class ServicoCobrancaOperadora {
           ],
           por: s.login,
         });
+        return balcao ? pagarNoBalcao(g, c, x.cobrado, balcao, s.login) : c;
       },
     );
     const feito = calculo as (ResultadoFranquia & { codigo: string }) | null;
@@ -675,6 +684,50 @@ export class ServicoCobrancaOperadora {
     if (feito && feito.restante !== null)
       avisos.push(`Falta R$ ${feito.restante.toFixed(2)} para o limite da franquia na janela.`);
     return { ok: true, id: r.id, versao: r.versao, mensagem: 'Franquia lançada.', avisos };
+  }
+
+  /**
+   * Pagamento no balcão (C2-116): a coparticipação ou a franquia do evento lançada e baixada no mesmo passo, no
+   * atendimento. A regra, o cálculo e as recusas são os do lançamento comum; o vencimento e o pagamento são hoje (data
+   * do banco) e o valor pago é o calculado, sem encargos. Tudo numa transação: recusada a regra, nada fica gravado.
+   */
+  async balcao(s: SessaoCadastro, e: PagamentoBalcaoEntrada): Promise<ResultadoCobranca> {
+    await this.exigirFatia(s);
+    const hoje = await this.porta.hoje(s.porta);
+    let r: ResultadoCobranca;
+    if (e.tipo === 'coparticipacao') {
+      r = await this.coparticipacao(
+        s,
+        {
+          beneficiario: e.beneficiario,
+          competencia: e.competencia,
+          vencimento: hoje,
+          valorEvento: e.valorEvento,
+          descricao: e.descricao,
+          procedimento: e.procedimento,
+          grupo: e.grupo,
+          tipoGuia: e.tipoGuia,
+          regime: e.regime,
+        },
+        hoje,
+      );
+    } else {
+      r = await this.franquia(
+        s,
+        {
+          beneficiario: e.beneficiario,
+          competencia: e.competencia,
+          vencimento: hoje,
+          dataEvento: e.dataEvento,
+          valorEvento: e.valorEvento,
+          descricao: e.descricao,
+          diasInternacao: e.diasInternacao,
+          ambulatorialDuranteInternacao: e.ambulatorialDuranteInternacao,
+        },
+        hoje,
+      );
+    }
+    return { ...r, mensagem: `${r.mensagem.replace(/\.$/, '')} e paga no balcão.` };
   }
 
   async avulsa(s: SessaoCadastro, e: LancarAvulsaEntrada): Promise<ResultadoCobranca> {
@@ -1130,3 +1183,24 @@ export const MENSAGENS_MOTIVO_MENSAGEM: Readonly<
     'Falta a base legal das mensagens ao beneficiário aprovada pelo encarregado de dados: o aviso sai por carta, pessoalmente ou por edital.',
   'fora-de-producao': 'Fora de produção nenhuma mensagem sai ao beneficiário.',
 };
+
+/** A baixa imediata do pagamento no balcão (C2-116), na mesma transação do lançamento: o valor calculado, sem encargos. */
+function pagarNoBalcao(
+  g: GravadorCobranca,
+  c: { id: number; versao: number },
+  valor: number,
+  hoje: string,
+  por: string,
+): Promise<{ id: number; versao: number }> {
+  return g.baixar({
+    id: c.id,
+    versao: c.versao,
+    pagoEm: hoje,
+    valorPago: valor,
+    multa: 0,
+    juros: 0,
+    dispensaMotivo: null,
+    nota: 'Pago no balcão, no atendimento.',
+    por,
+  });
+}

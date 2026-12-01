@@ -63,6 +63,8 @@ export interface GravadorCobranca {
     multa: number;
     juros: number;
     dispensaMotivo: string | null;
+    /** Nota da baixa na observação (por exemplo, o pagamento no balcão, C2-116). */
+    nota?: string | null;
     por: string;
   }): Promise<{ id: number; versao: number }>;
   cancelar(x: {
