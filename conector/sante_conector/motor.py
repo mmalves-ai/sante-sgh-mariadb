@@ -468,7 +468,7 @@ def _carregar(conn, eid, ex, ctl, usuario, senha, iid, tabelas, contagens, sha_a
     finally:
         cc.close()
     cont["entidades"] = {k: {x: v[x] for x in ("tabela_origem", "registros_origem", "registros_destino",
-                                              "recusados", "conferido", "soma_destino",
+                                              "recusados", "filtrados", "conferido", "soma_destino",
                                               "aguardam_sincronizar", "editados_no_destino",
                                               "apagados_na_origem", carga.REGRA_RECUSA_LIMITE)
                              if x in v}
@@ -479,14 +479,20 @@ def _carregar(conn, eid, ex, ctl, usuario, senha, iid, tabelas, contagens, sha_a
     resumo["carga"]["modo"] = "sincronizar" if ex["tipo"] == "sincronizar" else "importar"
     cont.update(versao_mapa=resumo["versao_mapa"], pendencias=resumo["pendencias"], carga=resumo["carga"])
     ruins = sorted(k for k, v in resumo["entidades"].items() if not v["conferido"])
-    # conciliação da CARGA (tela): as recusadas da etapa final por entidade; com recusa, nunca "conferido"
-    recusadas = sum(int(v.get("recusados") or 0) for v in resumo["entidades"].values())
+    # conciliação da CARGA (tela): as recusadas da etapa final por entidade; com recusa, nunca "conferido". W-2: as
+    # filtradas com prova (recusa de gravidade baixa, ex.: movimento_sem_lote) saem de 'recusadas' para 'filtradas'
+    # (a equação por entidade, `recusados` inclusive, não muda)
+    filtradas = sum(int(v.get("filtrados") or 0) for v in resumo["entidades"].values())
+    recusadas = sum(int(v.get("recusados") or 0) for v in resumo["entidades"].values()) - filtradas
     painel.placar.recusadas_conciliacao = recusadas
+    painel.placar.filtradas_conciliacao = filtradas
     cont["conciliacao_carga"] = {"entidades": len(resumo["entidades"]), "entidades_divergentes": len(ruins),
-                                 "recusadas": recusadas, "conferido": recusadas == 0 and not ruins}
-    painel.log.linha("conciliação da carga: %d entidades, %d divergentes, %d recusadas"
-                     % (len(resumo["entidades"]), len(ruins), recusadas))
+                                 "recusadas": recusadas, "filtradas_com_prova": filtradas,
+                                 "conferido": recusadas == 0 and not ruins}
+    painel.log.linha("conciliação da carga: %d entidades, %d divergentes, %d recusadas, %d filtradas com prova"
+                     % (len(resumo["entidades"]), len(ruins), recusadas, filtradas))
     painel.log.recusas(painel.placar.regras)
+    painel.log.recusas(painel.placar.regras_filtro, "filtradas com prova por regra")
     if ruins:
         raise FalhaExecucao(motivo_conciliacao(resumo["entidades"], ruins))
 
@@ -692,6 +698,7 @@ def executar(trab, eid):
         if painel is not None and painel.placar.contagens:
             cont["progresso"] = painel.progresso_json()
             log.recusas(painel.placar.regras)
+            log.recusas(painel.placar.regras_filtro, "filtradas com prova por regra")
         if "relatorio" not in cont:  # a execução que falha também deixa o relatório do que chegou a fazer
             try:
                 _relatorio(eid, usuario, rel, cont, mapa_exec, resolver_pendencias=False)

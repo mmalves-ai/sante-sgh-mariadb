@@ -520,6 +520,31 @@ describe('carga: ações, batimento e progresso', () => {
     expect(progressoDosContadores({ progresso: { gravadas: -1 } })).toBeNull();
   });
 
+  it('W-2: filtradas com prova separadas das recusadas, com a regra; conciliação leva as duas', async () => {
+    const p = progressoDosContadores({
+      progresso: {
+        recusadas: 1,
+        descartadas_provadas: 1,
+        filtradas: 2,
+        filtradas_com_prova: 3,
+        recusas_por_regra: { restricao_destino_1452: 1 },
+        filtradas_por_regra: { movimento_sem_lote: 2, descartada_lixo: 1 },
+      },
+    });
+    expect(p).toMatchObject({ recusadas: 1, filtradas: 2, filtradasComProva: 3 });
+    expect(p?.filtradasPorRegra).toEqual({ movimento_sem_lote: 2, descartada_lixo: 1 });
+    expect(progressoDosContadores({ progresso: { recusadas: 1 } })).toMatchObject({
+      filtradas: 0,
+      filtradasComProva: 0,
+    });
+    const execucao = linha({
+      estado: 'concluida',
+      contadores: { conciliacao_carga: { recusadas: 0, filtradas_com_prova: 2025592, conferido: true } },
+    });
+    const r = await montar({ execucao }).c.carga(PLAT, 'exemplo');
+    expect(r.conciliacaoCarga).toEqual({ recusadas: 0, filtradasComProva: 2025592, conferido: true });
+  });
+
   it('situação da base e contagem do preparo (snake_case aninhado) viram o contrato', () => {
     const p = progressoDosContadores({
       progresso: {
@@ -581,7 +606,7 @@ describe('carga: ações, batimento e progresso', () => {
       modo: 'completa',
     });
     expect(r.batimentoAtrasado).toBe(true);
-    expect(r.conciliacaoCarga).toEqual({ recusadas: 2, conferido: false });
+    expect(r.conciliacaoCarga).toEqual({ recusadas: 2, filtradasComProva: 0, conferido: false });
     expect(r.acoes).toEqual({ iniciar: false, pausar: true, retomar: false });
     const vazio = await montar().c.carga(PLAT, 'exemplo');
     expect(vazio).toMatchObject({ execucao: null, progresso: null, acoes: { iniciar: true } });

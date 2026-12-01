@@ -150,7 +150,7 @@ export function batimentoAtrasado(
 const camel = (k: string) => k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
 
 /** Chaves snake_case -> camelCase no nível do objeto; `base` (situação da base) e as linhas de `por_tabela_top`
- * também. `recusas_por_regra` fica como veio: as chaves dele são nomes de regra, não campos. */
+ * também. `recusas_por_regra` e `filtradas_por_regra` ficam como vieram: as chaves são nomes de regra, não campos. */
 function camelRaso(o: Record<string, unknown>, raiz = false): Record<string, unknown> {
   return Object.fromEntries(
     Object.entries(o).map(([k, v]) => {
@@ -469,6 +469,7 @@ export class ServicoCarga {
     const execucao = resumo(l);
     const cc = l.contadores['conciliacao_carga'] as Record<string, unknown> | undefined;
     const recusadas = Number(cc?.['recusadas']);
+    const filtradas = Number(cc?.['filtradas_com_prova'] ?? 0);
     return {
       codigo: cod,
       execucao,
@@ -476,7 +477,11 @@ export class ServicoCarga {
       batimentoAtrasado: batimentoAtrasado(execucao.estado, l.segundosSemBatimento),
       conciliacaoCarga:
         cc && typeof cc === 'object' && Number.isSafeInteger(recusadas) && recusadas >= 0
-          ? { recusadas, conferido: recusadas === 0 && cc['conferido'] !== false }
+          ? {
+              recusadas,
+              filtradasComProva: Number.isSafeInteger(filtradas) && filtradas >= 0 ? filtradas : 0,
+              conferido: recusadas === 0 && cc['conferido'] !== false,
+            }
           : null,
       acoes: acoesDaCarga(
         {

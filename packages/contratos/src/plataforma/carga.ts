@@ -64,8 +64,15 @@ export const esquemaProgressoCarga = z.object({
   /** Linhas não copiadas COM PROVA registrada (redundante, lixo, coberta pelo espelho): resolvidas, fora de
    * `recusadas`. Ausente no motor antigo (vale 0). */
   descartadasProvadas: contagem.default(0),
+  /** W-2: linhas que o filtro do mapa tirou COM PROVA (recusa de gravidade baixa, ex.: `movimento_sem_lote`):
+   * fechamento, fora de `recusadas`. Ausente no motor antigo (vale 0). */
+  filtradas: contagem.default(0),
+  /** W-2: `descartadasProvadas + filtradas`; a tela mostra isto como "filtradas com prova". */
+  filtradasComProva: contagem.default(0),
+  /** W-2: filtradas com prova por regra (ex.: `movimento_sem_lote`, `descartada_lixo`). */
+  filtradasPorRegra: z.record(z.string(), contagem).optional(),
   pendenciasAviso: contagem.default(0),
-  /** Recusas por regra (ex.: `restricao_destino_1048`). */
+  /** Recusas que pedem ação, por regra (ex.: `restricao_destino_1048`); as filtradas com prova ficam fora. */
   recusasPorRegra: z.record(z.string(), contagem).optional(),
   /** Até 20 tabelas de destino com mais recusas. */
   recusasPorTabela: z
@@ -122,7 +129,15 @@ export const esquemaCargaCliente = z.object({
   /** Execução ativa sem batimento há mais de 3 minutos. */
   batimentoAtrasado: z.boolean(),
   /** Resumo da conciliação da carga: `conferido=false` quando há recusadas. */
-  conciliacaoCarga: z.object({ recusadas: contagem, conferido: z.boolean() }).nullable().optional(),
+  conciliacaoCarga: z
+    .object({
+      recusadas: contagem,
+      /** W-2: filtradas com prova (fora de `recusadas`; não impedem o "conferido"). Motor antigo: 0. */
+      filtradasComProva: contagem.default(0),
+      conferido: z.boolean(),
+    })
+    .nullable()
+    .optional(),
   acoes: esquemaAcoesCarga,
 });
 export type CargaCliente = z.infer<typeof esquemaCargaCliente>;

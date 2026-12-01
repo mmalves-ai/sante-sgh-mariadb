@@ -76,7 +76,7 @@ class PlacarTeste(unittest.TestCase):
         c._tab_atual = "T"
         c._commit()
         self.assertEqual(pl.tabela("T"), {"processadas": 3, "gravadas": 2, "puladas_iguais": 4, "recusadas": 1,
-                                          "pendencias_aviso": 1, "descartadas_provadas": 0})
+                                          "pendencias_aviso": 1, "descartadas_provadas": 0, "filtradas": 0})
         self.assertEqual(pl.regras, {"regra_x": 1})
         c._commit()  # nada novo: nada somado
         self.assertEqual(pl.tabela("T")["processadas"], 3)
@@ -109,7 +109,7 @@ class PlacarTeste(unittest.TestCase):
         c._tab_atual = "T"
         c._commit()
         self.assertEqual(pl.tabela("T"), {"processadas": 5, "gravadas": 1, "puladas_iguais": 0, "recusadas": 1,
-                                          "pendencias_aviso": 1, "descartadas_provadas": 3})
+                                          "pendencias_aviso": 1, "descartadas_provadas": 3, "filtradas": 0})
         self.assertEqual(pl.regras, {"regra_x": 1})
         j = pl.json()
         self.assertEqual((j["recusadas"], j["descartadas_provadas"]), (1, 4))
@@ -117,6 +117,50 @@ class PlacarTeste(unittest.TestCase):
         self.assertEqual(j["recusas_por_tabela"], [{"tabela": "T", "recusadas": 1}])
         pl.somar({"t": {"U": [1, 0, 0, 0, 0]}, "r": {}})  # lista antiga (5 campos): descartadas 0
         self.assertEqual(pl.json()["descartadas_provadas"], 4)
+
+    def test_w2_filtradas_com_prova_fora_das_recusadas(self):
+        """W-2 (ensaio 10: 2.036.647 'recusadas', 2.025.592 delas movimento_sem_lote): a linha que o filtro do mapa
+        tira com prova (recusa de gravidade baixa, `so_se:LOTE!movimento_sem_lote`) e as FECHADAS contam em
+        'filtradas com prova', por regra; 'recusadas' fica só com a recusa que pede ação (crítica). A conciliação
+        (`contar_recusadas`) continua somando as duas na equação."""
+        pl = carga.Placar()
+        j0 = pl.json()
+        self.assertEqual((j0["filtradas"], j0["filtradas_com_prova"], j0["filtradas_por_regra"]), (0, 0, {}))
+
+        class _Cr:
+            def commit(self):
+                pass
+
+        c = carga.Carga.__new__(carga.Carga)
+        c.cr, c._buf, c.cont, c.placar = _Cr(), [], {"puladas_iguais": 0}, pl
+        c.vistas = {"GECTRVMM": {"1", "2", "3", "4", "5"}}
+        ex = {"1": (10, b"", None, None, None),
+              "2": (None, b"", None, "movimento_sem_lote", "baixa"),
+              "3": (None, b"", None, "movimento_sem_lote", "baixa"),
+              "4": (None, b"", None, "restricao_destino_1452", "critica"),
+              "5": (None, b"", None, carga.DESCARTADA_LIXO, "baixa")}
+        c.existente = {"GECTRVMM": ex}
+        c._diario = [("GECTRVMM", k, None) for k in "12345"]
+        c.pend = [("GECTRVMM", k, ex[k][3], ex[k][4], None) for k in "234"]
+        c._tab_atual = "GECTRVMM"
+        c._commit()
+        self.assertEqual(pl.tabela("GECTRVMM"), {"processadas": 5, "gravadas": 1, "puladas_iguais": 0,
+                                                 "recusadas": 1, "pendencias_aviso": 0, "descartadas_provadas": 1,
+                                                 "filtradas": 2})
+        j = pl.json()
+        self.assertEqual((j["recusadas"], j["filtradas"], j["filtradas_com_prova"]), (1, 2, 3))
+        self.assertEqual(j["recusas_por_regra"], {"restricao_destino_1452": 1})
+        self.assertEqual(j["filtradas_por_regra"], {"movimento_sem_lote": 2, carga.DESCARTADA_LIXO: 1})
+        self.assertEqual(j["recusas_por_tabela"], [{"tabela": "GECTRVMM", "recusadas": 1}])
+        # conciliação: a equação continua com as recusadas inteiras (2 filtradas + 1 crítica) e os descartes
+        self.assertEqual(carga.contar_recusadas(ex, c.vistas["GECTRVMM"]), (3, 1))
+        self.assertEqual(carga.contar_recusadas(ex, c.vistas["GECTRVMM"], True), (3, 1, 2))
+        # fim da carga (motor): a conciliação manda as recusadas sem as filtradas; o maior vale
+        pl.recusadas_conciliacao, pl.filtradas_conciliacao = 1, 2
+        self.assertEqual((pl.json()["recusadas"], pl.json()["filtradas"]), (1, 2))
+        # gravador de versão anterior (6 campos, sem "f"): soma sem quebrar
+        pl.somar({"t": {"GECTRVMM": [1, 0, 0, 0, 0, 0]}, "r": {}})
+        self.assertEqual(pl.json()["filtradas_com_prova"], 3)
 
 
 class VelocidadeTeste(unittest.TestCase):

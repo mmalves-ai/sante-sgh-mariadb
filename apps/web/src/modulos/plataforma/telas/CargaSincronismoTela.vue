@@ -28,6 +28,8 @@ import {
   retomarCarga,
   segmentosCarga,
   amostraDe,
+  filtradasComProva,
+  linhasPorRegra,
   velocidadeConferencia,
   duracaoTexto,
   type AmostraConferencia,
@@ -122,6 +124,7 @@ const textoBarra = computed(() =>
         restante: n(seg.value.linhasRestantes),
       }),
 );
+const porRegra = computed(() => linhasPorRegra(progresso.value));
 const recusasPorTabela = computed(() =>
   [...(progresso.value?.recusasPorTabela ?? [])]
     .filter((r) => r.recusadas > 0)
@@ -666,6 +669,9 @@ onBeforeUnmount(() => {
         <li data-testid="carga-recusadas-exec">
           {{ t('carga.progresso.recusadasExec', { n: n(progresso.recusadas) }) }}
         </li>
+        <li data-testid="carga-filtradas-exec">
+          {{ t('carga.progresso.filtradasExec', { n: n(filtradasComProva(progresso)) }) }}
+        </li>
         <li>{{ t('carga.progresso.avisosExec', { n: n(progresso.pendenciasAviso) }) }}</li>
         <li v-if="velocidade" data-testid="carga-velocidade">
           {{ t('carga.progresso.velocidade', { n: n(velocidade.linhasPorSegundo) }) }}
@@ -718,7 +724,36 @@ onBeforeUnmount(() => {
             ? t('carga.progresso.conciliacaoRecusas', { n: n(carga.conciliacaoCarga.recusadas) })
             : t('carga.progresso.conciliacaoOk')
         }}
+        <template v-if="carga.conciliacaoCarga.filtradasComProva">
+          {{ t('carga.progresso.conciliacaoFiltradas', { n: n(carga.conciliacaoCarga.filtradasComProva) }) }}
+        </template>
       </p>
+
+      <table v-if="porRegra.length" class="carga__tabela-recusas" data-testid="carga-por-regra">
+        <caption>
+          {{
+            t('carga.progresso.porRegra')
+          }}
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">{{ t('carga.progresso.regra') }}</th>
+            <th scope="col">{{ t('carga.progresso.tipoRegra') }}</th>
+            <th scope="col">{{ t('carga.progresso.linhasRegra') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="r in porRegra" :key="`${r.tipo}:${r.regra}`" :data-tipo="r.tipo">
+            <td>{{ r.regra }}</td>
+            <td>
+              {{
+                r.tipo === 'recusada' ? t('carga.progresso.tipoRecusada') : t('carga.progresso.tipoFiltrada')
+              }}
+            </td>
+            <td>{{ n(r.linhas) }}</td>
+          </tr>
+        </tbody>
+      </table>
 
       <table v-if="recusasPorTabela.length" class="carga__tabela-recusas" data-testid="carga-top-recusas">
         <caption>
