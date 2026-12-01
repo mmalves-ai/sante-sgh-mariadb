@@ -55,5 +55,39 @@ class ConvenioZeroDaConta(unittest.TestCase):
         self.assertNotIn("fonte_pagadora_id IS NOT NULL", sql)
 
 
+
+class ConvenioZeroDaGuia(unittest.TestCase):
+    """L'''1 (Rq1-6): FCGUIAS.CON=0 (10 guias, as 10 recusas 1048 do ensaio 8) pelo motor, como a conta."""
+
+    @classmethod
+    def setUpClass(cls):
+        p = {x["tabela"]: x for x in carga_mapa.planejar(mapa.carregar_execucao(), {"FCGUIAS"})}["FCGUIAS"]
+        (cls.col,) = [x for x in p["colunas"]["guia_fonte_pagadora"] if x["destino"] == "fonte_pagadora_id"]
+
+    def _ref(self, pais, raw):
+        c = carga_mapa.CargaMapa.__new__(carga_mapa.CargaMapa)
+        c._ler_pai = lambda tab, cols, pais=pais: pais
+        c._referencia_chave = lambda t, ch, co, ref, k: (41, None, None) if k == "0" else \
+            ((8, None, None) if k == "12" else (None, "pai_inexistente", "media"))
+        return c._referencia("FCGUIAS", "1", "CON", "TBCONVEN", raw, zero=bool(self.col.get("zero_e_chave")))
+
+    def test_mapa_declara_zero_e_chave(self):
+        self.assertEqual(self.col["coluna"], "CON")
+        self.assertTrue(self.col.get("zero_e_chave"))
+        self.assertFalse(self.col.get("pendencia_se_nulo"))
+
+    def test_convenio_zero_liga_ao_convenio_de_chave_zero(self):
+        self.assertEqual(self._ref([("0", ()), ("12", ())], 0), (41, None, None))
+
+    def test_sem_chave_zero_no_pai_fica_sem_fonte(self):
+        self.assertEqual(self._ref([("12", ())], 0), (None, None, None))
+
+    def test_sem_zero_e_chave_o_zero_seria_ausente(self):  # o que a opção muda: sem ela, o 0 não liga
+        c = carga_mapa.CargaMapa.__new__(carga_mapa.CargaMapa)
+        c._ler_pai = lambda tab, cols: [("0", ())]
+        c._referencia_chave = lambda t, ch, co, ref, k: (41, None, None)
+        self.assertNotEqual(c._referencia("FCGUIAS", "1", "CON", "TBCONVEN", 0, zero=False), (41, None, None))
+
+
 if __name__ == "__main__":
     unittest.main()
