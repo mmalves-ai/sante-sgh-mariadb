@@ -346,3 +346,30 @@ export function situacaoDoseIntegrada(
   if (d.liberarEm === null || d.liberarEm.getTime() > agora.getTime()) return 'aguardando';
   return 'liberada';
 }
+
+/** A dose como a integração a deixou (integracao_dose_estoque), ou null quando nenhuma regra atendeu o item. */
+export interface DoseIntegradaLida {
+  readonly integraEstoque: boolean;
+  readonly local: number | null;
+  readonly liberarEm: Date | null;
+}
+
+/**
+ * O efeito da regra de integração na operação da farmácia (05-SUP linha 7): a dose cuja liberação ainda não chegou
+ * (o parecer do farmacêutico, o aprazamento ou a antecedência antes do horário) não sai, nem na fila nem na gravação
+ * da dispensação. A dose sem regra, fora da integração, sem saldo nos locais da regra ou já liberada segue o fluxo
+ * normal (a falta de saldo é conferida no local escolhido). Devolve o motivo da recusa, ou null.
+ */
+export function bloqueioDaIntegracao(
+  d: DoseIntegradaLida | null,
+  agora: Date,
+): { readonly codigo: 'dose-aguardando-liberacao'; readonly mensagem: string } | null {
+  if (d === null || situacaoDoseIntegrada(d, agora) !== 'aguardando') return null;
+  return {
+    codigo: 'dose-aguardando-liberacao',
+    mensagem:
+      d.liberarEm === null
+        ? 'A dose aguarda a liberação da regra de integração com o estoque (parecer do farmacêutico ou aprazamento).'
+        : 'A dose ainda não foi liberada pela regra de integração com o estoque (antecedência antes do horário).',
+  };
+}

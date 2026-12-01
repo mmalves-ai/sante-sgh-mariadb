@@ -1,6 +1,7 @@
 // F3.6-04 (05-SUP linha 7): a regra de integração aplicada às doses da prescrição (local, momento e liberação).
 import { describe, expect, it } from 'vitest';
 import {
+  bloqueioDaIntegracao,
   type ContextoIntegracao,
   decidirDoses,
   liberacaoPorEvento,
@@ -145,5 +146,24 @@ describe('situação da dose para a farmácia', () => {
     expect(situacaoDoseIntegrada({ integraEstoque: true, local: 10, liberarEm: prescritoEm }, agora)).toBe(
       'liberada',
     );
+  });
+});
+
+describe('efeito da regra na operação da farmácia (fila e dispensação)', () => {
+  const agora = new Date('2026-11-24T12:00:00Z');
+  const depois = new Date('2026-11-24T13:00:00Z');
+  const antes = new Date('2026-11-24T11:00:00Z');
+  it('só a dose que aguarda a liberação é barrada', () => {
+    expect(bloqueioDaIntegracao(null, agora)).toBeNull();
+    expect(bloqueioDaIntegracao({ integraEstoque: false, local: null, liberarEm: null }, agora)).toBeNull();
+    expect(bloqueioDaIntegracao({ integraEstoque: true, local: null, liberarEm: antes }, agora)).toBeNull();
+    expect(bloqueioDaIntegracao({ integraEstoque: true, local: 10, liberarEm: antes }, agora)).toBeNull();
+    expect(bloqueioDaIntegracao({ integraEstoque: true, local: 10, liberarEm: agora }, agora)).toBeNull();
+    const evento = bloqueioDaIntegracao({ integraEstoque: true, local: 10, liberarEm: null }, agora);
+    expect(evento?.codigo).toBe('dose-aguardando-liberacao');
+    expect(evento?.mensagem).toMatch(/parecer do farmacêutico/);
+    const cedo = bloqueioDaIntegracao({ integraEstoque: true, local: 10, liberarEm: depois }, agora);
+    expect(cedo?.codigo).toBe('dose-aguardando-liberacao');
+    expect(cedo?.mensagem).toMatch(/antecedência/);
   });
 });

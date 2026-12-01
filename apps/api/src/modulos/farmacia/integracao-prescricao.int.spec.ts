@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { type ContextoNucleo, type ContextoOperacao, type Escritor, NucleoProprio } from '@sgh/nucleo';
 import { PLANO_DO_TIPO } from '@sgh/contratos';
+import { bloqueioDaIntegracao } from '@sgh/contratos/regras-suprimentos';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { limparTrilhaDaMassa } from '../../teste/limpar-trilha.spec-util.js';
 import { CatalogoPrescricaoPropria } from '../pep/prescricao-propria-catalogo.js';
@@ -488,6 +489,26 @@ describe.skipIf(SEM_BANCO)(
         });
       // F: item sem produto de estoque: nenhuma decisão.
       expect(await doses('F')).toHaveLength(0);
+    });
+
+    it('a fila da farmácia traz a decisão de cada dose; a que espera o farmacêutico fica barrada (completar-12)', async () => {
+      // Efeito da regra na operação (05-SUP linha 7): a fila lê integracao_dose_estoque junto do horário, e a regra do
+      // domínio (bloqueioDaIntegracao) barra a dose que aguarda a liberação, na fila e na gravação da dispensação.
+      const { doses: fila } = await farmacia.filaDaUnidade(ctx, {
+        unidade: `${P}-UTI`,
+        inicio: new Date(Date.now() - HORA),
+        fim: new Date(Date.now() + 48 * HORA),
+      });
+      const doItem = (l: Letra) => fila.filter((d) => d.horario.produto === insumo[l]);
+      const agora = new Date();
+      const e = doItem('E');
+      expect(e).toHaveLength(GRADE.length);
+      for (const d of e) {
+        expect(d.integracao).toEqual({ integraEstoque: true, local: ids.central, liberarEm: null });
+        expect(bloqueioDaIntegracao(d.integracao ?? null, agora)?.codigo).toBe('dose-aguardando-liberacao');
+      }
+      for (const d of doItem('D')) expect(bloqueioDaIntegracao(d.integracao ?? null, agora)).toBeNull();
+      for (const d of doItem('A')) expect(d.integracao?.local).toBe(ids.central);
     });
 
     it('o parecer do farmacêutico libera as doses que o esperavam, e só elas', async () => {
