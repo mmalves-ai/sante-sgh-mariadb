@@ -143,6 +143,18 @@ export async function gravarDuracaoInformada(
   return { marcacao: num(m['id']), duracaoMinutos: e.duracaoMinutos };
 }
 
+/** A operação 'informar duração da marcação' (a trava 'duracao-nao-informada' manda a ela). */
+export const opInformarDuracao = definirOperacao<
+  EntradaInformarDuracao,
+  { marcacao: number; duracaoMinutos: number }
+>({
+  nome: 'agenda.marcacao_duracao_informar',
+  tabelas: ['marcacao_horario'],
+  entrada: esquemaInformarDuracao as unknown as z.ZodType<EntradaInformarDuracao>,
+  gravar: (tx, e, ctx) => gravarDuracaoInformada(tx, e, Number(ctx.estabelecimento)),
+  alvo: (e) => ({ tabela: 'marcacao_horario', id: e.marcacao }),
+});
+
 export interface ItemResumo {
   id: number;
   codigo: string;
@@ -279,16 +291,7 @@ export class ItensAgendaveisPropria {
     alvo: (e) => ({ tabela: 'marcacao_horario', id: e.marcacao }),
   });
 
-  private readonly duracaoOp = definirOperacao<
-    EntradaInformarDuracao,
-    { marcacao: number; duracaoMinutos: number }
-  >({
-    nome: 'agenda.marcacao_duracao_informar',
-    tabelas: ['marcacao_horario'],
-    entrada: esquemaInformarDuracao as unknown as z.ZodType<EntradaInformarDuracao>,
-    gravar: (tx, e, ctx) => gravarDuracaoInformada(tx, e, Number(ctx.estabelecimento)),
-    alvo: (e) => ({ tabela: 'marcacao_horario', id: e.marcacao }),
-  });
+  private readonly duracaoOp = opInformarDuracao;
 
   constructor(
     private readonly nucleo: NucleoAgenda,

@@ -20,6 +20,8 @@ import {
 } from '../api-faturamento.js';
 import AvisoFaturamento from '../componentes/AvisoFaturamento.vue';
 import CaraterAtendimentoConta from '../componentes/CaraterAtendimentoConta.vue';
+import DadosNaoInformadosConta from '../componentes/DadosNaoInformadosConta.vue';
+import { dadosQueFaltamDaRecusa } from '../api-dado-informado-conta.js';
 import ErroFaturamento from '../componentes/ErroFaturamento.vue';
 import MensagemFaturamento from '../componentes/MensagemFaturamento.vue';
 import { competenciaTexto, data, quando, reais, usarFaturamento } from '../usar-faturamento.js';
@@ -65,6 +67,12 @@ async function agir(fn: () => Promise<{ mensagem: string; avisos: string[] }>) {
   } finally {
     ocupado.value = false;
   }
+}
+// R''-4 (G3): a recusa 'conta-sem-dado-informado' do fechamento abre aqui "Dados não informados" da conta.
+const faltamDados = computed(() => dadosQueFaltamDaRecusa(erro.value));
+function dadosInformados() {
+  erro.value = null;
+  mensagem.value = t('dadosNaoInformados.informado');
 }
 const fechar = () => agir(() => fecharConta(id.value, c.data.value!.versao, novaChave('fechar')));
 const reabrir = () =>
@@ -144,6 +152,12 @@ const emConferencia = computed(
       <AvisoFaturamento :motivo="motivoFuncionalidade('contas')" />
       <CaraterAtendimentoConta :conta-id="id" />
       <ErroFaturamento v-if="erro" :erro="erro" />
+      <DadosNaoInformadosConta
+        v-if="faltamDados"
+        :conta-id="id"
+        :faltam="faltamDados"
+        @informado="dadosInformados"
+      />
       <MensagemFaturamento :texto="mensagem" :avisos="avisos" testid="cta-mensagem" />
 
       <div v-if="aba === 'resumo'" data-testid="cta-resumo">

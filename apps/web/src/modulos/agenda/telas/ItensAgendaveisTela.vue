@@ -12,13 +12,14 @@ import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import { pode as podePermissao } from '../../../casca/sessao/pode.js';
-import { novaChave } from '../api-agenda.js';
+import { codigoDaRecusa, novaChave } from '../api-agenda.js';
 import {
   type CriticaMarcacao,
   criticarItensMarcacao,
   DIRECOES,
   type EntradaItem,
   type ItemLido,
+  informarDuracaoMarcacao,
   lancarItensMarcacao,
   lerItemAgendavel,
   lerItensAgendaveis,
@@ -109,6 +110,11 @@ const { t } = useI18n({
       equipamentos: 'Equipamentos reservados',
       imprimir: 'Imprimir o preparo',
       descricaoDuracao: '{descricao} · {minutos} min',
+      informarDuracao: 'Informar duração da marcação',
+      informarDuracaoExplicacao:
+        'A marcação veio do sistema anterior sem a duração reservada. Informe a duração para conferir os recursos e incluir os itens.',
+      duracaoMinutos: 'Duração (minutos, de 1 a 1440)',
+      gravarDuracao: 'Informar a duração',
       vezes: '{nome} × {quantidade}',
       conflitoLinha: '{nome}: {horas} h, {sentido}',
       recursoLinha: '{nome} — {papel} × {quantidade}',
@@ -314,6 +320,32 @@ async function lancar() {
     erro.value = e;
   }
 }
+// R''-4 (G3): a marcação migrada sem a duração recusa a crítica com 'duracao-nao-informada'; a tela abre aqui a ação
+// que a trava pede, "Informar duração da marcação", e confere de novo depois de gravar.
+const pedeDuracao = computed(
+  () => marcacaoId.value !== null && codigoDaRecusa(erro.value) === 'duracao-nao-informada',
+);
+const duracaoInformada = ref('');
+const duracaoValida = computed(() => {
+  const v = duracaoInformada.value.trim();
+  return /^\d{1,4}$/.test(v) && Number(v) >= 1 && Number(v) <= 1440;
+});
+async function informarDuracao() {
+  if (marcacaoId.value === null || !duracaoValida.value) return;
+  erro.value = null;
+  try {
+    const r = await informarDuracaoMarcacao(
+      marcacaoId.value,
+      Number(duracaoInformada.value.trim()),
+      novaChave('duracao-marcacao'),
+    );
+    mensagem.value = r.mensagem ?? '';
+    duracaoInformada.value = '';
+    if (escolhidos.value.length > 0) await conferir();
+  } catch (e) {
+    erro.value = e;
+  }
+}
 const imprimir = () => window.print();
 </script>
 
@@ -352,6 +384,22 @@ const imprimir = () => window.print();
           <SanteBotao variante="secundario" :rotulo="t('retirar')" @acionar="escolhidos.splice(i, 1)" />
         </li>
       </ul>
+      <section
+        v-if="pedeDuracao"
+        class="painel"
+        aria-labelledby="itens-informar-duracao"
+        data-testid="itens-informar-duracao"
+      >
+        <h3 id="itens-informar-duracao">{{ t('informarDuracao') }}</h3>
+        <p>{{ t('informarDuracaoExplicacao') }}</p>
+        <SanteCampoTexto v-model="duracaoInformada" :rotulo="t('duracaoMinutos')" :max-bytes="4" />
+        <SanteBotao
+          :rotulo="t('gravarDuracao')"
+          :desabilitado="!podeAgendar || !duracaoValida"
+          data-testid="itens-gravar-duracao"
+          @acionar="informarDuracao"
+        />
+      </section>
       <SanteBotao
         :rotulo="t('conferir')"
         :desabilitado="marcacaoId === null || escolhidos.length === 0"

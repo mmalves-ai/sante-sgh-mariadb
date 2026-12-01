@@ -64,6 +64,10 @@ export const mensagensAgenda = {
   dias: { 1: 'Domingo', 2: 'Segunda', 3: 'Terça', 4: 'Quarta', 5: 'Quinta', 6: 'Sexta', 7: 'Sábado' },
   turnos: { manha: 'Manhã', tarde: 'Tarde', noite: 'Noite', todos: 'Qualquer turno' },
   recusas: {
+    'duracao-nao-informada':
+      'A marcação foi migrada sem a duração reservada: informe a duração em "Informar duração da marcação" antes de incluir itens.',
+    'duracao-ja-informada': 'A marcação já tem a duração reservada; para mudá-la, remarque o horário.',
+    'marcacao-encerrada': 'A marcação está cancelada ou com falta: não recebe a duração.',
     'horario-ocupado': 'O horário acabou de ser ocupado. Escolha outro horário.',
     'horario-passado': 'O horário já passou.',
     'horario-inexistente': 'O horário não existe mais na grade. Atualize a tela.',

@@ -15,6 +15,7 @@ import {
   conferirContaCredor,
   type CredorDaConta,
   credorDaConta,
+  conferirCredorParaPagar,
   credorRecusado,
   escolherChavePix,
   gerarCnab240Pix,
@@ -41,7 +42,6 @@ import {
 import { z } from 'zod';
 import { ligarArquivo, registrarArquivoGuardado, retencaoAte } from '../tiss/armazem-xml.js';
 import { acompanharGuiasDosTitulos, TABELAS_GUIA_DO_TITULO } from './guia-recolhimento-titulo.js';
-import { exigirCredorLigadoDasParcelas } from './credor-ligado-propria.js';
 import { exigirPeriodoAberto } from './periodo-propria.js';
 import { dataIso, instanteIso, LANCAMENTO_PAGAMENTO, numero, texto } from './vocabulario.js';
 
@@ -571,6 +571,7 @@ export async function montarRemessaPix(
   const unicas = [...new Set(parcelas)];
   const linhas = await l.consultar(
     `SELECT p.id, p.saldo, p.situacao, p.vencimento, t.empresa_fornecedora_id, t.profissional_id,
+            t.colaborador_id, t.credor_informado,
             COALESCE(f.razao_social, pf.nome) AS razao_social, COALESCE(f.cnpj, f.cpf, pf.cpf) AS documento,
             (SELECT COUNT(*) FROM parcela_remessa_bancaria pr JOIN remessa_bancaria r ON r.id = pr.remessa_bancaria_id
               WHERE pr.parcela_pagar_id = p.id AND pr.situacao = 'pendente' AND pr.excluido_em IS NULL
@@ -603,6 +604,18 @@ export async function montarRemessaPix(
       'titulo-em-remessa',
       `Título já enviado numa remessa que aguarda o retorno do banco: ${presas.map((x) => numero(x['id'])).join(', ')}.`,
     );
+  // R2-7 e R''-7 (G3): o título migrado sem credor ligado (o código da origem em credor_informado) recusa com a regra
+  // dele, 'credor-nao-informado', antes da regra do Pix (que só paga fornecedor e profissional): a mensagem certa manda
+  // ligar o credor, não diz que ele é de outro tipo.
+  for (const x of linhas) {
+    const r = conferirCredorParaPagar({
+      fornecedor: (x['empresa_fornecedora_id'] as number | null) ?? null,
+      profissional: (x['profissional_id'] as number | null) ?? null,
+      colaborador: (x['colaborador_id'] as number | null) ?? null,
+      informado: (x['credor_informado'] as string | null) ?? null,
+    });
+    if (r) throw recusa(r.codigo, `Título ${numero(x['id'])}: ${r.mensagem}`, { campos: ['parcelas'] });
+  }
   const semCredor = linhas.filter(
     (x) => x['empresa_fornecedora_id'] === null && x['profissional_id'] === null,
   );
@@ -749,11 +762,7 @@ const registrarRemessaPix = definirOperacao<z.infer<typeof esquemaRegistrarRemes
     );
     if (!conta) throw recusa('fora-do-escopo', 'A conta bancária não está no seu escopo de contas.');
     const montada = await montarRemessaPix(tx, est, e.conta, e.parcelas, e.dataPagamento);
-    // R2-7 (G3): a parcela do título migrado sem credor ligado não vai ao banco.
-    await exigirCredorLigadoDasParcelas(
-      tx,
-      montada.titulos.map((t) => t.titulo),
-    );
+    // R2-7 (G3): a parcela do título migrado sem credor ligado não vai ao banco (recusada já em montarRemessaPix).
     if (sha256(montada.conteudo) !== e.hashArquivo)
       throw recusa(
         'remessa-desatualizada',

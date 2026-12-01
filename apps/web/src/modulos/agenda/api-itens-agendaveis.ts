@@ -153,3 +153,6 @@ export const criticarItensMarcacao = (marcacao: number, itens: number[]) =>
 export const lerItensDaMarcacao = (marcacao: number) => ler(`${P}/marcacao/${marcacao}`, esquemaDaMarcacao);
 export const lancarItensMarcacao = (marcacao: number, itens: number[], chave: string) =>
   enviar(`${P}/marcacao/${marcacao}/itens`, { itens }, chave);
+/** Informar duração da marcação: a ação que a trava 'duracao-nao-informada' pede (marcação migrada sem a duração). */
+export const informarDuracaoMarcacao = (marcacao: number, duracaoMinutos: number, chave: string) =>
+  enviar(`${P}/marcacao/${marcacao}/duracao`, { duracaoMinutos }, chave);

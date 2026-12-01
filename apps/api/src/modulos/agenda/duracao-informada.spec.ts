@@ -3,7 +3,7 @@
 // sobrescrita. Tx falsa: registra o que seria gravado (sem banco).
 import { ErroOperacao } from '@sgh/nucleo';
 import { describe, expect, it } from 'vitest';
-import { esquemaInformarDuracao, gravarDuracaoInformada } from './itens-agendaveis.js';
+import { esquemaInformarDuracao, gravarDuracaoInformada, opInformarDuracao } from './itens-agendaveis.js';
 
 function txFalsa(linha: Record<string, unknown> | null) {
   const alteracoes: { tabela: string; id: number; versao: number; valores: Record<string, unknown> }[] = [];
@@ -59,5 +59,30 @@ describe('informar a duração da marcação migrada', () => {
     expect(esquemaInformarDuracao.safeParse({ marcacao: 7, duracaoMinutos: 0 }).success).toBe(false);
     expect(esquemaInformarDuracao.safeParse({ marcacao: 7, duracaoMinutos: 1441 }).success).toBe(false);
     expect(esquemaInformarDuracao.safeParse({ marcacao: 7, duracaoMinutos: 45 }).success).toBe(true);
+  });
+});
+
+// R''-4: a operação 'agenda.marcacao_duracao_informar' inteira (entrada, gravação no estabelecimento da sessão, alvo e
+// tabelas declaradas), como o executor a roda; sem banco, pela tx falsa.
+describe('operação agenda.marcacao_duracao_informar', () => {
+  type Ctx = Parameters<typeof opInformarDuracao.gravar>[2];
+  type Tx = Parameters<typeof opInformarDuracao.gravar>[0];
+  it('declara só marcacao_horario, grava a duração e o alvo é a marcação', async () => {
+    expect(opInformarDuracao.nome).toBe('agenda.marcacao_duracao_informar');
+    expect(opInformarDuracao.tabelas).toEqual(['marcacao_horario']);
+    const e = opInformarDuracao.entrada.parse({ marcacao: 9, duracaoMinutos: 30 });
+    const f = txFalsa({ id: 9, versao: 4, duracao_minutos: null, significado: 'agendada' });
+    const r = await opInformarDuracao.gravar(f.tx as unknown as Tx, e, {
+      estabelecimento: 2,
+    } as unknown as Ctx);
+    expect(r).toEqual({ marcacao: 9, duracaoMinutos: 30 });
+    expect(f.alteracoes).toEqual([
+      { tabela: 'marcacao_horario', id: 9, versao: 4, valores: { duracao_minutos: 30 } },
+    ]);
+    expect(opInformarDuracao.alvo?.(e, r)).toEqual({ tabela: 'marcacao_horario', id: 9 });
+  });
+  it('a entrada fora do CHECK não chega à gravação', () => {
+    expect(opInformarDuracao.entrada.safeParse({ marcacao: 9, duracaoMinutos: 0 }).success).toBe(false);
+    expect(opInformarDuracao.entrada.safeParse({ marcacao: 9, duracaoMinutos: 1441 }).success).toBe(false);
   });
 });

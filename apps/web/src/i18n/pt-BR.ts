@@ -42,6 +42,7 @@ import { mensagensContratualizacao } from '../modulos/faturamento/i18n-contratua
 import { mensagensAuditoriaTramite } from '../modulos/faturamento/i18n-auditoria-tramite.js';
 import { mensagensMovimentosConta } from '../modulos/faturamento/i18n-movimentos.js';
 import { mensagensCaraterAtendimento } from '../modulos/faturamento/i18n-carater-atendimento.js';
+import { mensagensDadosNaoInformados } from '../modulos/faturamento/i18n-dado-informado-conta.js';
 import { mensagensTransferenciaConta } from '../modulos/faturamento/i18n-transferencia-conta.js';
 import { mensagensParametrosFaturamento } from '../modulos/faturamento/i18n-parametros-faturamento.js';
 import { mensagensOpmeLiberacao } from '../modulos/faturamento/i18n-opme-liberacao.js';
@@ -2462,6 +2463,7 @@ export const mensagensWeb = {
   contratualizacaoSus: mensagensContratualizacao,
   movimentosConta: mensagensMovimentosConta,
   caraterAtendimento: mensagensCaraterAtendimento,
+  dadosNaoInformados: mensagensDadosNaoInformados,
   transferenciaConta: mensagensTransferenciaConta,
   parametrosFaturamento: mensagensParametrosFaturamento,
   opmeLiberacao: mensagensOpmeLiberacao,

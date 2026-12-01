@@ -16,7 +16,7 @@
 // arquivo fiscal gerado (a nota_servico e a declaracao_dmed exigem tomador, município e responsável); glosa no título
 // por evento (hoje somada nas colunas de glosa do título e da parcela); de-para contábil por evento; regua e
 // destino do lote/remessa em colunas próprias (hoje em observacao, JSON).
-import { exigirCredorLigadoDasParcelas } from './credor-ligado-propria.js';
+import { credorRecusadoNaCompensacao, exigirCredorLigadoDasParcelas } from './credor-ligado-propria.js';
 import type {
   AdiantamentoResposta,
   CredorEncontrado,
@@ -2445,21 +2445,7 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghFinanceiro {
           campos: ['parcela'],
         });
       // R2-7 (G3): a compensação quita o título; sem credor ligado (no adiantamento ou no título) não há o que compensar.
-      recusar(
-        conferirCredorParaPagar({
-          fornecedor: (a['empresa_fornecedora_id'] as number | null) ?? null,
-          profissional: (a['profissional_id'] as number | null) ?? null,
-          informado: (a['credor_informado'] as string | null) ?? null,
-        }),
-      );
-      recusar(
-        conferirCredorParaPagar({
-          fornecedor: (p['empresa_fornecedora_id'] as number | null) ?? null,
-          profissional: (p['profissional_id'] as number | null) ?? null,
-          colaborador: (p['colaborador_id'] as number | null) ?? null,
-          informado: (p['credor_informado'] as string | null) ?? null,
-        }),
-      );
+      recusar(credorRecusadoNaCompensacao(a, p));
       const credorAd = credorDoTitulo({
         profissional: a['profissional_id'] ? numero(a['profissional_id']) : null,
         fornecedor: a['empresa_fornecedora_id'] ? numero(a['empresa_fornecedora_id']) : null,
