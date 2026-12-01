@@ -234,6 +234,7 @@ class FatiaL612(unittest.TestCase):
 
 class ConferenciaL612(unittest.TestCase):
     maxDiff = None
+    maxDiff = None
 
     def test_carga_pela_cadeia_concilia_e_grava_os_avos(self):
         from sante_conector import conferencia, controle
@@ -305,7 +306,8 @@ class ConferenciaL612(unittest.TestCase):
         self.assertEqual(lido["doc"], ["suspenso", "valido", "valido", "valido", "valido"])
         self.assertEqual(lido["hemo"], (2, 2280, 1, 1, 1))  # indicação inteira (TEXT), hemocomponente e unidade
         self.assertEqual(lido["med"], (30, 1, 500))
-        self.assertEqual(lido["mat"], [1, 2])
+        # rodada L (L'1a): o material 3 (quantidade zero, item 2) entra nulo só no migrado: sequência 1 no item dele
+        self.assertEqual(lido["mat"], [1, 1, 2])
         # a hora '0830' grava (hora_hhmm decodifica o texto cru); só a '2575' sai hora_invalida. recusas-fase2 (R1): a
         # resposta 5 (pergunta em dois modelos) grava no campo do modelo do registro: 5 respostas, todas com opção
         self.assertEqual(list(lido["resp"]), [("opcao", 5, 5, 1)])

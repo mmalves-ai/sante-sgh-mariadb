@@ -60,7 +60,7 @@ _MAPA = Path(__file__).resolve().parents[2] / "mapa"
 # (`colunas.tsv`), com TODAS as colunas, porque o `#retrato:*` e as referências leem a tabela inteira
 NOVAS = ["TBACOMODLEITO", "RILEITOS", "TBLEITO", "RIPREINT", "RICADINT", "RIALTA_EXCLUSAO", "RIEXCINT", "RITRANSF",
          "RITRFCLI", "RITRFCON", "RITRFESP", "RITRFMED", "HTLEITO"]
-PAIS_ORIGEM = ["RICADPAC", "TBCBOPRO", "TBPROFIS", "TBCID10"]
+PAIS_ORIGEM = ["RICADPAC", "TBCBOPRO", "TBPROFIS", "TBCID10", "TBCLINICA"]
 
 
 def _ler(arq):
@@ -133,10 +133,11 @@ PREPARO_DESTINO = "\n".join([
     _CAT("situacao_leito", ("livre", "ocupado", "reservado", "higienizacao", "interditado", "manutencao", "bloqueado",
                             "inativo"), ("situacao_base", {})),
     _CAT("carater_admissao", ("eletiva", "urgencia", "emergencia")),
-    _CAT("modalidade_internacao", ("clinica", "cirurgica", "obstetrica", "pediatrica", "psiquiatrica")),
+    _CAT("modalidade_internacao", ("clinica", "cirurgica", "obstetrica", "pediatrica", "psiquiatrica"),
+         ("codigo_tiss", {"clinica": "1", "cirurgica": "2", "obstetrica": "3", "pediatrica": "4", "psiquiatrica": "5"})),
     _CAT("motivo_troca_leito", ("migracao",)),
-    _CAT("tipo_troca_internacao", ("clinica", "fonte_pagadora", "especialidade", "profissional"),
-         ("dado_trocado", {"profissional": "profissional_responsavel"})),
+    _CAT("tipo_troca_internacao", ("clinica", "fonte_pagadora", "especialidade", "profissional_responsavel"),
+         ("dado_trocado", {})),
     "INSERT INTO acomodacao (id, estabelecimento_id, unidade_internacao_id, categoria_acomodacao_id, codigo, nome,"
     " origem, criado_em) VALUES " + ", ".join(
         "(%d, 1, %d, 1, '%s', 'Quarto %s', 'migracao', UTC_TIMESTAMP(3))" % (
@@ -213,16 +214,16 @@ VALORES_ESPERADOS = [
     ("internacao", {"numero": "7007"}, "situacao", "ativa"),
     ("trilha_auditoria", {"entidade": "internacao", "acao": "inclusao", "ocorrido_em": "2026-02-01 09:31:00"},
      "motivo", "dados_da_origem_sem_coluna_propria"),
-    ("agendamento_internacao", {"numero": "pre_7501"}, "situacao", "internado"),
-    ("agendamento_internacao", {"numero": "pre_7501"}, "senha_autorizacao", "P1"),
-    ("agendamento_internacao", {"numero": "pre_7501"}, "autorizacao_validade", "2026-02-20"),
-    ("agendamento_internacao", {"numero": "pre_7501"}, "cirurgia_prevista_em", "2026-02-02 08:00:00"),
-    ("agendamento_internacao", {"numero": "pre_7501"}, "contato_telefone", "5100000000"),
-    ("agendamento_internacao", {"numero": "pre_7501"}, "necessita_acompanhante", 1),
-    ("agendamento_internacao", {"numero": "pre_7501"}, "regime_atendimento_internacao_id", 1),
-    ("agendamento_internacao", {"numero": "pre_7501"}, "plano_fonte_pagadora_id", None),
-    ("agendamento_internacao", {"numero": "pre_7503"}, "situacao", "nao_compareceu"),
-    ("agendamento_internacao", {"numero": "pre_7503"}, "carater_admissao_id", 1),
+    ("agendamento_internacao", {"numero": "pre_8001_I_A"}, "situacao", "internado"),
+    ("agendamento_internacao", {"numero": "pre_8001_I_A"}, "senha_autorizacao", "P1"),
+    ("agendamento_internacao", {"numero": "pre_8001_I_A"}, "autorizacao_validade", "2026-02-20"),
+    ("agendamento_internacao", {"numero": "pre_8001_I_A"}, "cirurgia_prevista_em", "2026-02-02 08:00:00"),
+    ("agendamento_internacao", {"numero": "pre_8001_I_A"}, "contato_telefone", "5100000000"),
+    ("agendamento_internacao", {"numero": "pre_8001_I_A"}, "necessita_acompanhante", 1),
+    ("agendamento_internacao", {"numero": "pre_8001_I_A"}, "regime_atendimento_internacao_id", 1),
+    ("agendamento_internacao", {"numero": "pre_8001_I_A"}, "plano_fonte_pagadora_id", None),
+    ("agendamento_internacao", {"numero": "pre_8003_E_A"}, "situacao", "nao_compareceu"),
+    ("agendamento_internacao", {"numero": "pre_8003_E_A"}, "carater_admissao_id", 1),
     ("internacao", {"numero": "7003"}, "carater_admissao_id", 1),
     ("internacao", {"numero": "7003"}, "modalidade_internacao_id", 1),
     ("leito_hospitalar", {"codigo": "101B"}, "situacao_leito_id", 1),
@@ -233,7 +234,7 @@ VALORES_ESPERADOS = [
     ("leito_hospitalar", {"codigo": "201A"}, "data_ativacao", "2026-02-01"),
     ("leito_hospitalar", {"codigo": "101A"}, "ativo", 1),
     ("acomodacao", {"codigo": "101"}, "tipo_atendimento", "internacao"),
-    ("agendamento_internacao", {"numero": "pre_7501"}, "previsto_para", "2026-02-01 09:00:00"),
+    ("agendamento_internacao", {"numero": "pre_8001_I_A"}, "previsto_para", "2026-02-01 09:00:00"),
     ("transferencia_leito", {"transferido_em": "2026-02-01 10:15:00"}, "justificativa", "Troca de quarto"),
     ("trilha_auditoria", {"entidade": "internacao", "acao": "exclusao", "motivo": "Cadastro em duplicidade",
                           "usuario_id": id_externo("TBUSERS", "usuario.exemplo")}, "entidade_id", None),
@@ -310,6 +311,9 @@ def linhas(r, ins):
         q("TBPROFIS", ID=i, NOME="Profissional %d" % i, CNPJ_CPF=cpf)
     for i, cod in ((1, "A00"), (2, "B01")):
         q("TBCID10", ID=i, COD=cod)
+    # rodada L (L6-1): a clínica traz o tipo de internação da TISS (C clínica 1, P cirúrgica 2): a modalidade
+    for cod, tiss in (("C", 1), ("P", 2)):
+        q("TBCLINICA", COD=cod, ID_TBTISSTPINTER=tiss)
     # leitos (STATUS medido na referência: só A ativo e I inativo): 1 e 2 ativos (livre), 3 sem situação (livre
     # presumida), 4 sigla sem par (livre + valor_fora_do_dominio), 5 inativo
     # (código único 201A: TBLEITO o acha), 6 repete bloco+quarto+leito do 4 (1062 e chave alternativa ambígua), 7 bloco
@@ -352,7 +356,7 @@ def linhas(r, ins):
             (7, 1, D(2026, 2, 7), "1", "A", "101", 10, 3, None, None, None),
             (8, 2, D(2026, 2, 8), "1", "A", "101", 10, 1, None, None, None),
             (9, 3, D(2026, 2, 9), "1", "Z", "999", 10, 1, None, None, None)):
-        q("RICADINT", REG=7000 + reg, PRONT=8000 + pr, ENTRADA=ent, HORAENT="0930", BLOCO=bl, ACOMOD=ac, LEITO="101A",
+        q("RICADINT", REG=7000 + reg, PRONT=8000 + pr, CLINICA="P" if reg == 5 else "C", ENTRADA=ent, HORAENT="0930", BLOCO=bl, ACOMOD=ac, LEITO="101A",
           CONV=1, ESPEC=esp, CARINT=car, ID_TBCBOPRO_MEDASS=med, ID_TBCBOPROMEDSOL=2, ID_ATCABECATEND=6000 + reg,
           ID_RILEITOS=lt, ALTA=alta, HORASAI="1400" if alta else None, MOTIVO=mot, GUIA="G%d" % reg,
           MATRIC="M%d" % reg, ALTAPREV=D(2026, 2, 10), REINT30="N", QTDDIARIAS=3, ID_FHCADAIH=0,
@@ -460,9 +464,10 @@ def linhas(r, ins):
         # 5 gravadas: 7005 (alta médica sem motivo) e 7007 (médico pelo CPF) deixaram de ser recusadas; caráter 'Z' e
         # regime 0 sem par (valor_fora_do_dominio); modalidade presumida em cada linha (9) e eletiva só onde o
         # caráter não deu o valor (2; resíduo r4: a presumida concorrente só pende quando é a gravada)
+        # rodada L (L6-1): a modalidade vem da clínica pelo tipo TISS (nunca presumida): restam as 2 eletivas presumidas
         "RICADINT": {"gravados": 5, "pendencias": {"catalogo_codigo_inexistente": 1, "pai_inexistente": 4,
                                                    "restricao_destino_1048": 3, "restricao_destino_1062": 1,
-                                                   "valor_fora_do_dominio": 2, "valor_presumido": 11}},
+                                                   "valor_fora_do_dominio": 2, "valor_presumido": 2}},
         # 3 gravadas (8001 internada, 8003 médico pelo CPF e 8002: a data prevista é anulável desde a 07_INT/25, F3.4,
         # e o CHECK aceita a nula em nao_compareceu; a hora inválida fica visível em hora_invalida); só o prontuário
         # nunca visto recusa (1048); pai_inexistente: internação correspondente ausente (internacao_id e situação:

@@ -126,7 +126,8 @@ class Plano(unittest.TestCase):
         self.assertEqual(sit, ["HORA_BLOQUEADA", "ID_TBSITAGE", "=~nao_informada"])
         pac = [c["coluna"] for c in self.plano["CCAGENDA"]["colunas"]["agendamento_cirurgico"]
                if c["destino"] == "paciente_id"]
-        self.assertEqual(pac, ["PRONT", "CPF"])
+        # rodada L (L6-2): o CPF da agenda é sentinela e o nome não confere: sem vínculo pelo CPF (decisão 47)
+        self.assertEqual(pac, ["PRONT"])
         op = self.plano["CCAGENDA"]["opcoes"]
         self.assertTrue(op["procedimento_cirurgico"].get("antes"))
         self.assertTrue(op["procedimento_cirurgico"].get("opcional"))

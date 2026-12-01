@@ -183,8 +183,10 @@ class PlanoL615(unittest.TestCase):
                                ("RITRFCLI", "troca_internacao", "tipo_troca_internacao_id", "tipo_troca_internacao")]:
             cs = [c for c in self.plano[t]["colunas"][dt] if c["destino"] == dc]
             self.assertTrue(cs, (t, dc))
+            # rodada L (L6-1): a modalidade vem do tipo de internação da TISS da clínica, pelo código TISS
+            campo = "codigo_tiss" if tab == "modalidade_internacao" else "codigo"
             for c in cs:
-                self.assertEqual(c.get("cod"), (tab, "codigo"), (t, dc))
+                self.assertEqual(c.get("cod"), (tab, campo), (t, dc))
         # sigla sem par cai no literal concorrente declarado DEPOIS (a primeira com valor vence)
         nomes = [c["coluna"] for c in self.plano["RICADINT"]["colunas"]["internacao"]
                  if c["destino"] == "carater_admissao_id"]
@@ -304,6 +306,7 @@ def _mariadb():
 @unittest.skipUnless(os.path.exists("/opt/firebird/bin/isql") and _mariadb(),
                      "só no container do conector, com o MariaDB da rede interna")
 class SignificadoL615(unittest.TestCase):
+    maxDiff = None
     """A conciliação confere contagem e soma; aqui o destino é RELIDO e cada valor de VALORES_ESPERADOS comparado
     (de-para de valores, A/I, S/N, literais): coluna com significado trocado não passa."""
 

@@ -55,7 +55,6 @@ class Mapa(unittest.TestCase):
         self.assertTrue(fp[0].get("zero_e_chave"))
 
 
-@unittest.skipUnless(NO_CONTAINER and os.path.isdir("/app/db/migracoes"), "só no container do conector, com o MariaDB")
 class Reaplicacao(unittest.TestCase):
     """R''-8 (L'''1): o que o teste com banco não reaplica (FK, ALTER de tabela fora do teste, instrução que não é
     ALTER) é conferido pelo texto em apoio_migracao.montar; aqui, o próprio conferidor."""
@@ -85,6 +84,7 @@ class Reaplicacao(unittest.TestCase):
         self.assertEqual(apoio_migracao.nao_reaplicaveis("x.sql", bons), [])
 
 
+@unittest.skipUnless(NO_CONTAINER and os.path.isdir("/app/db/migracoes"), "só no container do conector, com o MariaDB")
 class MigradoSemDado(unittest.TestCase):
     BANCO = "l3_suprimentos_teste"
     CASOS = (("solicitacao_limpeza", ("modalidade_limpeza_id",), "ck_solicitacao_limpeza_modalidade_migrada"),

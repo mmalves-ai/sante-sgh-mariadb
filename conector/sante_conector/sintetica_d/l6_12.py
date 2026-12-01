@@ -549,14 +549,21 @@ ESPERADO = {
     "PRPRESCDIETA": {"gravados": 1, "pendencias": {"pai_inexistente": 1, "restricao_destino_1048": 1,
                                                    "restricao_destino_4025": 1}},
     "PRCARACTLAN": {"gravados": 2, "pendencias": {"pai_pendente": 1}},
-    "PRPRESCHEMO": {"gravados": 1, "pendencias": {"pai_pendente": 1, "pai_inexistente": 2,
-                                                  "restricao_destino_1048": 3}},
+    # rodada L (L'1a, L''3): a sigla sem hemocomponente entra com o código informado (G2) e a sem indicação clínica
+    # entra nula só no migrado, cada uma com o aviso; a unidade ML já criada é adotada por elas (adotado_existente)
+    "PRPRESCHEMO": {"gravados": 3, "pendencias": {"pai_pendente": 1, "pai_inexistente": 2, "adotado_existente": 2,
+                                                  "hemocomponente_sem_cadastro_na_origem": 1,
+                                                  "indicacao_clinica_nao_informada_na_origem": 1,
+                                                  "restricao_destino_1048": 1}},
     # recusas fase 3 (A2, G7): unidade ZZ sem par em TBUNICON: pai_inexistente da descrição e da unidade de medida
-    "PRPRESCMED": {"gravados": 1, "pendencias": {"pai_pendente": 1, "pai_inexistente": 2,
+    # rodada L (L1): o padronizado procura o item prescritível pela PRITEM_GEITENS, ausente nesta imagem (pai_inexistente)
+    "PRPRESCMED": {"gravados": 1, "pendencias": {"pai_pendente": 1, "pai_inexistente": 3,
                                                  "restricao_destino_1048": 1, "restricao_destino_4025": 2}},
     # recusas fase 3 (A2, G7): a unidade UN já criada pelo medicamento é adotada pelo código (adotado_existente)
-    "PRITENSGERAL": {"gravados": 2, "pendencias": {"pai_pendente": 1, "pai_inexistente": 1, "adotado_existente": 1,
-                                                   "restricao_destino_4025": 2}},
+    # rodada L (L'1a): a quantidade zero entra nula só no migrado com o aviso quantidade_nao_informada_na_origem
+    "PRITENSGERAL": {"gravados": 3, "pendencias": {"pai_pendente": 1, "pai_inexistente": 1, "adotado_existente": 2,
+                                                   "quantidade_nao_informada_na_origem": 1,
+                                                   "restricao_destino_4025": 1}},
     "PRCABEVOL": {"gravados": 2, "pendencias": {"pai_inexistente": 3, "restricao_destino_1048": 2,
                                                 "valor_presumido": 4}},
     # rodada 5 (ADR 0006): anomalias descritas em linhas(); o rascunho 104 entra sem autor (rascunho_sem_autor) e recusa
