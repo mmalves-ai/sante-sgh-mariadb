@@ -113,7 +113,7 @@ GEINFVENEXT	NUMERO_BO		inteiro			L7-08: não carregada por ora: sem campo no doc
 GELANDEV	ID_GECADDEV	documento_estoque_item.documento_estoque_id	chave_origem			L7-08: documento de devolução (GECADDEV, principal documento_estoque)
 GELANDEV	#seq:ID_GECADDEV	documento_estoque_item.sequencia				L7-08: linha do documento (1..n na ordem da chave)
 GELANDEV	ITEM	documento_estoque_item.insumo_id	chave_origem		ref:GEITENS	L7-08: insumo pelo código (chave COD do pai)
-GELANDEV	ITEM	documento_estoque_item.unidade_medida_id	texto		ref:GEITENS>UNI_ARM>TBUNICON	L7-08: unidade de estoque do insumo (encadeada); sem unidade: NOT NULL recusa
+GELANDEV	ITEM	documento_estoque_item.unidade_medida_id			ref:GEITENS@estoque_unidade_medida_id	L7-08: unidade de estoque do insumo (encadeada); sem unidade: NOT NULL recusa Rodada única (U-a, ensaio 9: 64.070 GELANSAI e 3.698 GELANDEV recusas 1048 e a cascata de ~2 M do movimento_lote): a unidade é a de estoque que o insumo gravou no destino, como a rodada F fez na GELANNFS/GELANPAC (decisão 79).
 GELANDEV	QTDE	documento_estoque_item.quantidade	decimal			L7-08: quantidade devolvida; zero ou negativa: CHECK recusa
 GELANDEV	VALIDADE	documento_estoque_item.data_validade	data			L7-08: validade do lote devolvido
 GELANDEV	VLRMED	documento_estoque_item.valor_total	decimal_nao_negativo			L7-08 (recusas fase 3): valor da linha ao custo médio; negativo: padrão 0 com valor_fora_do_dominio
@@ -190,7 +190,7 @@ GELANSAI	#data:ANO,MES	movimento_estoque.competencia				L7-08: competência do d
 GELANSAI	=migracao_saida	movimento_estoque.tipo_movimento_estoque_id			cod:tipo_movimento_estoque.codigo	L7-08: a origem não tem tipo de movimento: tipo NATIVO de migração (semente 11_SUP/07), verdade e não presunção
 GELANSAI	=saida	movimento_estoque.natureza				L7-08: saída do estoque
 GELANSAI	ITEM	movimento_estoque.insumo_id	chave_origem		ref:GEITENS	L7-08: insumo pelo código
-GELANSAI	ITEM	movimento_estoque.unidade_medida_id	texto		ref:GEITENS>UNI_ARM>TBUNICON	L7-08: unidade de estoque do insumo (encadeada); sem unidade: NOT NULL recusa
+GELANSAI	ITEM	movimento_estoque.unidade_medida_id			ref:GEITENS@estoque_unidade_medida_id	L7-08: unidade de estoque do insumo (encadeada); sem unidade: NOT NULL recusa Rodada única (U-a, ensaio 9: 64.070 GELANSAI e 3.698 GELANDEV recusas 1048 e a cascata de ~2 M do movimento_lote): a unidade é a de estoque que o insumo gravou no destino, como a rodada F fez na GELANNFS/GELANPAC (decisão 79).
 GELANSAI	QTDE	movimento_estoque.quantidade	decimal			L7-08: quantidade baixada; zero ou negativa: CHECK recusa
 GELANSAI	QTDE	movimento_estoque.quantidade_estoque	decimal			L7-08: a quantidade já está na unidade de estoque
 GELANSAI	VLR_UNI	movimento_estoque.custo_unitario	decimal			L7-08: custo unitário da saída
@@ -203,7 +203,7 @@ GELANSAI	ID_TBCBOPRO_MAT_MED_CONTROLADO	movimento_estoque.solicitante_profission
 GELANSAI	DOC	documento_estoque_item.documento_estoque_id	chave_origem		ref:GECADSAI.(ANO,MES,DOC)=(ANO,MES,DOC);documento_estoque_item;exige:documento_estoque_id	L7-08: item do documento de saída (como GELANDEV na devolução)
 GELANSAI	#seq_livre:ANO+MES+DOC:SEQ	documento_estoque_item.sequencia			documento_estoque_item	L7-08 (recusas fase 2, A05 e M3 do C1): linha do documento: o SEQ único no documento é preservado; só os repetidos (10.443) ganham o próximo livre, com pendência que guarda o SEQ original
 GELANSAI	ITEM	documento_estoque_item.insumo_id	chave_origem		ref:GEITENS;documento_estoque_item	L7-08: insumo pelo código
-GELANSAI	ITEM	documento_estoque_item.unidade_medida_id	texto		ref:GEITENS>UNI_ARM>TBUNICON;documento_estoque_item	L7-08: unidade de estoque do insumo
+GELANSAI	ITEM	documento_estoque_item.unidade_medida_id			ref:GEITENS@estoque_unidade_medida_id;documento_estoque_item	L7-08: unidade de estoque do insumo Rodada única (U-a, ensaio 9: 64.070 GELANSAI e 3.698 GELANDEV recusas 1048 e a cascata de ~2 M do movimento_lote): a unidade é a de estoque que o insumo gravou no destino, como a rodada F fez na GELANNFS/GELANPAC (decisão 79).
 GELANSAI	QTDE	documento_estoque_item.quantidade	decimal		documento_estoque_item	L7-08: quantidade do item
 GELANSAI	VLR_UNI	documento_estoque_item.custo_unitario	decimal		documento_estoque_item	L7-08: custo unitário
 GELANSAI	VLRMED	documento_estoque_item.valor_total	decimal_nao_negativo		documento_estoque_item	L7-08 (recusas fase 3): valor ao custo médio; negativo: padrão 0 com valor_fora_do_dominio
@@ -237,7 +237,7 @@ GELANSAI	JUSTIFICA_QTDE_PRESC_X_DISP		texto			L7-08: não carregada: justificati
 GELANSAIREQ	@id:requisicao_material	requisicao_material_item.requisicao_material_id				L7-08: requisição do documento (cabeçalho agrupado por ANO, MES, DOC)
 GELANSAIREQ	#grupo_seq	requisicao_material_item.sequencia				L7-08: posição do item na requisição (ordem da chave)
 GELANSAIREQ	ITEM	requisicao_material_item.insumo_id	chave_origem		ref:GEITENS	L7-08: insumo pelo código
-GELANSAIREQ	ITEM	requisicao_material_item.unidade_medida_id	texto		ref:GEITENS>UNI_ARM>TBUNICON	L7-08: unidade de estoque do insumo; sem unidade: NOT NULL recusa
+GELANSAIREQ	ITEM	requisicao_material_item.unidade_medida_id			ref:GEITENS@estoque_unidade_medida_id	L7-08: unidade de estoque do insumo; sem unidade: NOT NULL recusa Rodada única (U-a, ensaio 9: 64.070 GELANSAI e 3.698 GELANDEV recusas 1048 e a cascata de ~2 M do movimento_lote): a unidade é a de estoque que o insumo gravou no destino, como a rodada F fez na GELANNFS/GELANPAC (decisão 79).
 GELANSAIREQ	QTDE_REQ	requisicao_material_item.quantidade_solicitada	decimal_zero_nulo			L7-08: quantidade pedida (1ª fonte; 0 = não informada)
 GELANSAIREQ	QTDE	requisicao_material_item.quantidade_solicitada	decimal_zero_nulo			L7-08: sem quantidade pedida: a atendida (2ª fonte, coluna concorrente); nenhuma: NOT NULL recusa
 GELANSAIREQ	QTDE	requisicao_material_item.quantidade_atendida	decimal			L7-08: quantidade entregue; nula: padrão 0
@@ -287,7 +287,7 @@ GELANDEV	OLD_ANO		inteiro			L7-08: não carregada: número antigo do documento (
 GELANDEV	=migracao_entrada	movimento_estoque.tipo_movimento_estoque_id			cod:tipo_movimento_estoque.codigo	L7-08: tipo NATIVO de migração (semente 11_SUP/07): a origem não tem tipo
 GELANDEV	=entrada	movimento_estoque.natureza				L7-08: devolução volta ao estoque
 GELANDEV	ITEM	movimento_estoque.insumo_id	chave_origem		ref:GEITENS	L7-08: insumo pelo código
-GELANDEV	ITEM	movimento_estoque.unidade_medida_id	texto		ref:GEITENS>UNI_ARM>TBUNICON	L7-08: unidade de estoque do insumo
+GELANDEV	ITEM	movimento_estoque.unidade_medida_id			ref:GEITENS@estoque_unidade_medida_id	L7-08: unidade de estoque do insumo Rodada única (U-a, ensaio 9: 64.070 GELANSAI e 3.698 GELANDEV recusas 1048 e a cascata de ~2 M do movimento_lote): a unidade é a de estoque que o insumo gravou no destino, como a rodada F fez na GELANNFS/GELANPAC (decisão 79).
 GELANDEV	QTDE	movimento_estoque.quantidade	decimal			L7-08: quantidade devolvida
 GELANDEV	QTDE	movimento_estoque.quantidade_estoque	decimal			L7-08: já na unidade de estoque
 GELANDEV	VLRMED	movimento_estoque.valor_total	decimal_nao_negativo			L7-08 (recusas fase 3): valor ao custo médio; negativo: padrão 0 com valor_fora_do_dominio (coerência do razão)
