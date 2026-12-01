@@ -37,6 +37,7 @@ async function preencherAdmissao(page: Page): Promise<void> {
   await escolher(page.getByTestId('admissao-leito'), origem);
   await escolher(page.getByTestId('admissao-convenio'), '901');
   await escolher(page.getByTestId('admissao-especialidade'), '11');
+  await escolher(page.getByTestId('admissao-clinica'), 'clinica');
   await page.getByTestId('admissao-termo-medico').locator('input').fill('ANA');
   await page.getByTestId('admissao-buscar-medico').click();
   await escolher(page.getByTestId('admissao-assistente'), '7101');

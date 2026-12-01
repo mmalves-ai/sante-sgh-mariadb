@@ -22,6 +22,7 @@ import type {
   OrigemLimpeza,
   Precaucao,
   PreInternacaoItem,
+  SexoAceitoLeito,
 } from '@sgh/contratos';
 import {
   type DetalheInternacao,
@@ -102,7 +103,7 @@ export interface GravadorSghAdt {
     escopo: 'leito' | 'tipo';
     chave: string;
     andar?: number | null;
-    sexo?: 'M' | 'F' | 'A' | null;
+    sexo?: SexoAceitoLeito | null;
     idadeMinima?: number | null;
     idadeMaxima?: number | null;
     criticidade?: number | null;

@@ -97,6 +97,7 @@ test.describe('NIR: solicitação, fila, reserva, alta prevista e permanência @
     await expect(page.getByTestId('nir-pedir')).toBeVisible();
     await escolher(page.getByTestId('nir-atendimento'), String(reg));
     await escolher(page.getByTestId('nir-prioridade'), 'urgente');
+    await escolher(page.getByTestId('nir-clinica'), 'clinica');
     await page.locator('#nir-justificativa').fill(CP1252);
     await page.getByTestId('nir-pedir-enviar').click();
     await expect(page.getByTestId('nir-pedido-enviado')).toBeVisible();
@@ -142,6 +143,7 @@ test.describe('NIR: solicitação, fila, reserva, alta prevista e permanência @
     await escolher(nir.getByTestId('admissao-leito'), chave);
     await escolher(nir.getByTestId('admissao-convenio'), '901');
     await escolher(nir.getByTestId('admissao-especialidade'), '11');
+    await escolher(nir.getByTestId('admissao-clinica'), 'clinica');
     await nir.getByTestId('admissao-termo-medico').locator('input').fill('ANA');
     await nir.getByTestId('admissao-buscar-medico').click();
     await escolher(nir.getByTestId('admissao-assistente'), '7101');
@@ -172,6 +174,7 @@ test.describe('NIR: solicitação, fila, reserva, alta prevista e permanência @
     await entrar(page, 'SINT.MEDICO.NIR');
     await page.goto('/internacao/nir/fila');
     await escolher(page.getByTestId('nir-atendimento'), String(reg));
+    await escolher(page.getByTestId('nir-clinica'), 'clinica');
     await page.locator('#nir-justificativa').fill('Internação sintética para antibioticoterapia venosa');
     await page.getByTestId('nir-pedir-enviar').click();
     await expect(page.getByTestId('nir-pedido-enviado')).toBeVisible();
@@ -290,6 +293,7 @@ test.describe('NIR: solicitação, fila, reserva, alta prevista e permanência @
     await escolher(page.getByTestId('nir-tipo'), { rotulo: 'Apartamento' });
     await expect(page.getByTestId('nir-tipo-escolhido-2')).toContainText('Apartamento');
     const nomeTipo = 'Apartamento';
+    await escolher(page.getByTestId('nir-clinica'), 'clinica');
     await page.locator('#nir-justificativa').fill('Pós-operatório sintético de grande porte: leito de UTI');
     await page.getByTestId('nir-pedir-enviar').click();
     await expect(page.getByTestId('nir-pedido-enviado')).toBeVisible();

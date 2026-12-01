@@ -308,14 +308,27 @@ export function montarMapaOperacional(
   return { painel, leitos, resumo: { bloqueados, emHigienizacao, conflitos, admissiveis, reservados } };
 }
 
-/** O leito aceita o paciente pelos atributos do novo (sexo e faixa de idade permitidos)? O motivo, quando não. */
+/** Sexo do paciente (letra do cadastro ou palavra) → o vocabulário neutro do sexo aceito pelo leito. */
+const SEXO_DO_PACIENTE: Readonly<Record<string, 'feminino' | 'masculino'>> = {
+  F: 'feminino',
+  M: 'masculino',
+  feminino: 'feminino',
+  masculino: 'masculino',
+};
+
+/**
+ * O leito aceita o paciente pelos atributos do novo (sexo aceito 'qualquer', 'feminino' ou 'masculino', e a faixa de
+ * idade)? O motivo, quando não.
+ */
 export function compativelComPaciente(
   a: Pick<AtributoDoLeito, 'sexo' | 'idadeMinima' | 'idadeMaxima'> | null,
   p: { sexo: string | null; idade: number | null },
 ): string | null {
   if (!a) return null;
-  if (a.sexo && a.sexo !== 'A' && p.sexo && a.sexo !== p.sexo)
-    return a.sexo === 'F'
+  const exigido = a.sexo === 'feminino' || a.sexo === 'masculino' ? a.sexo : null;
+  const doPaciente = SEXO_DO_PACIENTE[p.sexo ?? ''] ?? null;
+  if (exigido && doPaciente && exigido !== doPaciente)
+    return exigido === 'feminino'
       ? 'Leito só para pacientes do sexo feminino.'
       : 'Leito só para pacientes do sexo masculino.';
   if (p.idade !== null && a.idadeMinima !== null && p.idade < a.idadeMinima)

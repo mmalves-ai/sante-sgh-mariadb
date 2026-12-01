@@ -300,7 +300,7 @@ export class FonteInternacaoMemoria implements FonteInternacao {
         nome: 'PACIENTE SINTÉTICO DO TESTE',
         entrada: d0(this.agora()).toISOString().slice(0, 10),
         convenio: fora.convenio,
-        clinica: 'M',
+        clinica: 'clinica',
       };
     const e = this.gerar().find((x) => x.reg === reg && x.fim === null);
     if (!e) return null;

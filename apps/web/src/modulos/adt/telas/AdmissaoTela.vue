@@ -90,7 +90,7 @@ const guia = ref('');
 const diariasGuia = ref('');
 const plano = ref<string>('ENFERMARIA');
 const carater = ref('urgencia');
-const clinica = ref('M');
+const clinica = ref('');
 const origem = ref(q('origem') || 'ambulatorio');
 const atendimentoOrigem = ref(q('atendimento'));
 // M44 (etapa 2): a admissão vinda do NIR (`?solicitacao=`): o leito reservado para ela é admissível só para ela.
@@ -226,7 +226,10 @@ const opcoes = computed(() => {
       ...TIPOS_ACIDENTE.map((v) => ({ valor: v as string, rotulo: t(`adt.registros.tiposAcidente.${v}`) })),
     ],
     carateres: CARATERES_INTERNACAO.map((c) => ({ valor: c.codigo as string, rotulo: c.rotulo })),
-    clinicas: CLINICAS_INTERNACAO.map((c) => ({ valor: c.codigo as string, rotulo: c.rotulo })),
+    clinicas: [
+      vazio.value,
+      ...CLINICAS_INTERNACAO.map((c) => ({ valor: c.codigo as string, rotulo: c.rotulo })),
+    ],
     origens: ORIGENS_INTERNACAO.map((c) => ({ valor: c.codigo as string, rotulo: c.rotulo })),
     niveis: [vazio.value, ...NIVEIS_CUIDADO.map((c) => ({ valor: c.codigo as string, rotulo: c.rotulo }))],
     unidades: (a?.unidades ?? []).map((c) => ({ valor: String(c.codigo), rotulo: c.nome })),
@@ -463,7 +466,12 @@ const textoLeito = (k: string) => {
             :opcoes="opcoes.especialidades"
             data-testid="admissao-especialidade"
           />
-          <SanteSelecao v-model="clinica" :rotulo="t('adt.clinica')" :opcoes="opcoes.clinicas" />
+          <SanteSelecao
+            v-model="clinica"
+            :rotulo="t('adt.clinica')"
+            :opcoes="opcoes.clinicas"
+            data-testid="admissao-clinica"
+          />
           <SanteSelecao v-model="carater" :rotulo="t('adt.admissao.carater')" :opcoes="opcoes.carateres" />
           <SanteSelecao v-model="nivel" :rotulo="t('adt.admissao.nivelCuidado')" :opcoes="opcoes.niveis" />
         </div>

@@ -317,7 +317,7 @@ export class PortaAdtMemoria implements PortaAdt {
         horaSaida: null,
         motivo: null,
         convenio: 901,
-        clinica: 'M',
+        clinica: 'clinica',
         especialidade: 11,
         assistente: 7101,
         solicitante: 7101,

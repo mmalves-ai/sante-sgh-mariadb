@@ -10,7 +10,7 @@
 import { z } from 'zod';
 import { esquemaDataIso } from '../preco/entradas.js';
 import { textoCp1252 } from '../texto-cp1252.js';
-import { CODIGOS_PRECAUCAO, esquemaChaveLeito } from './adt.js';
+import { CODIGOS_CLINICA_INTERNACAO, CODIGOS_PRECAUCAO, esquemaChaveLeito } from './adt.js';
 import { idBanco } from '../validacao/id-banco.js';
 
 const id = idBanco;
@@ -198,7 +198,7 @@ export const esquemaSolicitarLeito = z
     cirurgia: id.optional(),
     prioridade: z.enum(CODIGOS_PRIORIDADE_NIR),
     perfil: esquemaPerfilLeito,
-    clinica: z.enum(['M', 'C', 'N']),
+    clinica: z.enum(CODIGOS_CLINICA_INTERNACAO),
     especialidade: z.number().int().positive().max(32_767).optional(),
     cid: id.optional(),
     justificativa: motivo(10, 500, 'Descreva a indicação da internação (ao menos 10 caracteres).'),

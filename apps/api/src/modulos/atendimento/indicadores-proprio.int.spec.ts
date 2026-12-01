@@ -386,7 +386,7 @@ describe.skipIf(SEM_BANCO)('indicadores do atendimento na porta própria contra 
           convenio: mm.fonte,
           acomodacaoPlano: 'ENFERMARIA',
           carater: 'urgencia',
-          clinica: 'M',
+          clinica: 'clinica',
           especialidade: mm.especialidade,
           medicoAssistente: mm.profissional,
           medicoSolicitante: mm.profissional,

@@ -111,7 +111,7 @@ function admissao(paciente: number, leito: LeitoMapa['leito']) {
     convenio: 901,
     acomodacaoPlano: 'ENFERMARIA',
     carater: 'urgencia',
-    clinica: 'M',
+    clinica: 'clinica',
     especialidade: 11,
     medicoAssistente: 7101,
     medicoSolicitante: 7101,
@@ -405,11 +405,17 @@ describe('bloqueio no novo e o conflito com o outro sistema (regra 8)', () => {
     );
     expect(trilha.eventos.some((x) => x.recurso === 'leitos.etiqueta')).toBe(true);
     expect(
-      (await post(s, '/leitos/atributos', { leito: l!.leito, sexo: 'F', idadeMinima: 50, idadeMaxima: 10 }))
-        .statusCode,
+      (
+        await post(s, '/leitos/atributos', {
+          leito: l!.leito,
+          sexo: 'feminino',
+          idadeMinima: 50,
+          idadeMaxima: 10,
+        })
+      ).statusCode,
     ).toBe(400);
     expect(
-      (await post(s, '/leitos/atributos', { leito: l!.leito, sexo: 'F', criticidade: 1 })).statusCode,
+      (await post(s, '/leitos/atributos', { leito: l!.leito, sexo: 'feminino', criticidade: 1 })).statusCode,
     ).toBe(200);
   });
 });
@@ -495,14 +501,14 @@ describe('compatibilidade do leito com o paciente (sexo e faixa de idade, D-COMP
     const [fem, ped] = todos;
     expect(fem && ped).toBeTruthy();
     expect(
-      (await post(s, '/leitos/atributos', { leito: fem!.leito, sexo: 'F', motivo: 'Leito feminino' }))
+      (await post(s, '/leitos/atributos', { leito: fem!.leito, sexo: 'feminino', motivo: 'Leito feminino' }))
         .statusCode,
     ).toBe(200);
     expect(
       (
         await post(s, '/leitos/atributos', {
           leito: ped!.leito,
-          sexo: 'A',
+          sexo: 'qualquer',
           idadeMinima: 0,
           idadeMaxima: 12,
           motivo: 'Pediatria',
@@ -542,6 +548,6 @@ describe('compatibilidade do leito com o paciente (sexo e faixa de idade, D-COMP
     const sem = (await get(s, '/leitos/mapa')).json() as { leitos: Record<string, unknown>[] };
     expect(sem.leitos.every((x) => !('incompatibilidade' in x))).toBe(true);
     // Volta os atributos (os outros testes usam os leitos livres).
-    await post(s, '/leitos/atributos', { leito: ped!.leito, sexo: 'A', motivo: 'Fim do teste' });
+    await post(s, '/leitos/atributos', { leito: ped!.leito, sexo: 'qualquer', motivo: 'Fim do teste' });
   });
 });

@@ -7,6 +7,7 @@
 // cirurgias dos próximos dias que pedem terapia intensiva. O canal de eventos avisa cada mudança e a fila relê; sem o
 // canal, a cada 15 s; o prazo depende do relógio, então no máximo 30 s.
 import {
+  CODIGOS_CLINICA_INTERNACAO,
   CODIGOS_ORIGEM_NIR,
   CODIGOS_PRECAUCAO,
   CODIGOS_PRIORIDADE_NIR,
@@ -104,7 +105,7 @@ watch(tipoNovo, (v) => {
   if (v) tipoNovo.value = '';
 });
 const tirarTipo = (k: number) => (tipos.value = tipos.value.filter((x) => x !== k));
-const clinica = ref<string>('M');
+const clinica = ref<string>('');
 const justificativa = ref('');
 const opcoes = computed(() => ({
   origens: CODIGOS_ORIGEM_NIR.map((o) => ({ valor: o, rotulo: t(`nir.origens.${o}`) })),
@@ -144,7 +145,10 @@ const opcoes = computed(() => ({
     { valor: '', rotulo: t('nir.precaucoes.nenhuma') },
     ...CODIGOS_PRECAUCAO.map((p) => ({ valor: p, rotulo: t(`nir.precaucoes.${p}`) })),
   ],
-  clinicas: ['M', 'C', 'N'].map((c) => ({ valor: c, rotulo: t(`nir.clinicas.${c}`) })),
+  clinicas: [
+    { valor: '', rotulo: t('nir.solicitar.clinicaEscolha') },
+    ...CODIGOS_CLINICA_INTERNACAO.map((c) => ({ valor: c, rotulo: t(`nir.clinicas.${c}`) })),
+  ],
   tipos: [
     { valor: '', rotulo: t('nir.solicitar.tipoEscolha') },
     ...(origens.data.value?.tiposAcomodacao ?? [])

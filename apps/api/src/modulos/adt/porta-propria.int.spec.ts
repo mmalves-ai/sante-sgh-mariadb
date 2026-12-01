@@ -58,7 +58,7 @@ describe.skipIf(SEM_BANCO_ADT)(`porta própria da internação (MariaDB, cliente
         convenio: M().convenio,
         acomodacaoPlano: 'ENFERMARIA',
         carater: 'urgencia',
-        clinica: 'M',
+        clinica: 'clinica',
         especialidade: M().especialidade,
         medicoAssistente: M().medico,
         medicoSolicitante: M().medico,
@@ -480,7 +480,7 @@ describe.skipIf(SEM_BANCO_ADT)(`porta própria da internação (MariaDB, cliente
       porta.gravarSgh(c, trilhaAdt(M(), 'atributo_categoria_acomodacao'), (g) =>
         g.gravarAtributo({ escopo: 'tipo', chave: String(cat), usuario: M().login, ...extra } as never),
       );
-    await gravar({ sexo: 'F', criticidade: 3, idadeMinima: 0, idadeMaxima: 12, intensiva: false });
+    await gravar({ sexo: 'feminino', criticidade: 3, idadeMinima: 0, idadeMaxima: 12, intensiva: false });
     const linha = () =>
       lerAdt<Record<string, unknown>>(
         M(),
@@ -493,8 +493,10 @@ describe.skipIf(SEM_BANCO_ADT)(`porta própria da internação (MariaDB, cliente
       idade_maxima_dias: 12 * 365,
       versao: 1,
     });
-    await expect(gravar({ sexo: 'M' })).rejects.toSatisfy((e) => codigoDe(e) === 'motivo-obrigatorio');
-    await gravar({ sexo: 'M', motivo: 'Ala masculina' });
+    await expect(gravar({ sexo: 'masculino' })).rejects.toSatisfy(
+      (e) => codigoDe(e) === 'motivo-obrigatorio',
+    );
+    await gravar({ sexo: 'masculino', motivo: 'Ala masculina' });
     expect(await linha()).toMatchObject({ sexo_permitido: 'masculino', criticidade: 'alta', versao: 2 });
     await porta.gravarSgh(c, trilhaAdt(M(), 'atributo_categoria_acomodacao'), (g) =>
       g.limparAtributos({
@@ -510,7 +512,7 @@ describe.skipIf(SEM_BANCO_ADT)(`porta própria da internação (MariaDB, cliente
       idade_maxima_dias: null,
       versao: 3,
     });
-    await expect(gravar({ chave: '999999999', sexo: 'F' })).rejects.toSatisfy(
+    await expect(gravar({ chave: '999999999', sexo: 'feminino' })).rejects.toSatisfy(
       (e) => codigoDe(e) === 'tipo-acomodacao-inexistente',
     );
   });

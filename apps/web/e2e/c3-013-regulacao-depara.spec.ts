@@ -39,7 +39,7 @@ async function solicitar(med: Page, paciente: number): Promise<number> {
     paciente,
     prioridade: 'urgente',
     perfil: { intensiva: false, precaucao: null, tiposAcomodacao: [] },
-    clinica: 'M',
+    clinica: 'clinica',
     justificativa: 'Indicação sintética: vaga regulada pela central (de-para)',
   });
   expect(s.status(), await s.text()).toBe(201);

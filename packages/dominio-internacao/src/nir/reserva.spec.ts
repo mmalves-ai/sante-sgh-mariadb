@@ -61,14 +61,14 @@ describe('reserva de leito (regra 11)', () => {
     );
     expect(
       incompatibilidadeComPerfil(
-        leito({ atributos: { sexo: 'F', idadeMinima: null, idadeMaxima: null } }),
+        leito({ atributos: { sexo: 'feminino', idadeMinima: null, idadeMaxima: null } }),
         perfil(),
         adulto,
       ),
     ).toMatch(/feminino/);
     expect(
       incompatibilidadeComPerfil(
-        leito({ atributos: { sexo: 'A', idadeMinima: null, idadeMaxima: 12 } }),
+        leito({ atributos: { sexo: 'qualquer', idadeMinima: null, idadeMaxima: 12 } }),
         perfil(),
         adulto,
       ),
@@ -104,7 +104,7 @@ describe('reserva de leito (regra 11)', () => {
   });
 
   it('fora do perfil: recusado, salvo exceção do supervisor (registrada)', () => {
-    const l = leito({ atributos: { sexo: 'F', idadeMinima: null, idadeMaxima: null } });
+    const l = leito({ atributos: { sexo: 'feminino', idadeMinima: null, idadeMaxima: null } });
     expect(decidirReserva(l, perfil(), adulto, null)).toMatchObject({
       ok: false,
       codigo: 'leito-incompativel',

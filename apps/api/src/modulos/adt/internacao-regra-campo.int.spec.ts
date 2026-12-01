@@ -58,7 +58,7 @@ describe.skipIf(SEM_BANCO_ADT)(
             convenio: M().convenio,
             acomodacaoPlano: 'ENFERMARIA',
             carater: 'urgencia',
-            clinica: 'M',
+            clinica: 'clinica',
             especialidade: M().especialidade,
             medicoAssistente: M().medico,
             medicoSolicitante: M().medico,

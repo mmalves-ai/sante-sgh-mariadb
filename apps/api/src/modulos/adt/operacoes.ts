@@ -283,23 +283,20 @@ async function ocupacaoAberta(tx: TxOperacao, internacao: number): Promise<Linha
   return o ?? null;
 }
 
-/** Clínica da tela (M, C, N) → classificação da modalidade de internação, e de volta. */
-export const CLASSIFICACAO_DA_CLINICA: Readonly<Record<string, string>> = {
-  M: 'clinica',
-  C: 'cirurgica',
-  N: 'pediatrica',
-};
-export const clinicaDaClassificacao = (c: unknown) =>
-  c === 'cirurgica' ? 'C' : c === 'pediatrica' ? 'N' : 'M';
+/**
+ * A clínica dos contratos é a própria classificação da modalidade de internação (vocabulário neutro, sem letra da
+ * origem). A leitura devolve a classificação gravada.
+ */
+export const clinicaDaClassificacao = (c: unknown) => (typeof c === 'string' && c !== '' ? c : 'clinica');
 
 const modalidadeDaClinica = (tx: TxOperacao, clinica: string, informada?: number) =>
   informadoOuUnico(
     tx,
     'SELECT id FROM modalidade_internacao WHERE classificacao = ? AND ativo = TRUE',
-    [CLASSIFICACAO_DA_CLINICA[clinica] ?? 'clinica'],
+    [clinica],
     informada,
     'modalidade',
-    `a modalidade de internação "${CLASSIFICACAO_DA_CLINICA[clinica] ?? 'clinica'}"`,
+    `a modalidade de internação "${clinica}"`,
   );
 
 async function exigirExiste(

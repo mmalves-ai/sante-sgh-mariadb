@@ -631,7 +631,7 @@ describe.skipIf(SEM_BANCO)('Equipe assistencial na alta da internação (contrat
       convenio: M().convenio,
       acomodacaoPlano: 'ENFERMARIA',
       carater: 'urgencia',
-      clinica: 'M',
+      clinica: 'clinica',
       especialidade: M().especialidade,
       medicoAssistente: M().medico,
       medicoSolicitante: M().medico,

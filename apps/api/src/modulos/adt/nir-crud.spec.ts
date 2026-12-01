@@ -102,7 +102,7 @@ const pedido = (paciente: number, x: Record<string, unknown> = {}) => ({
   paciente,
   prioridade: 'urgente',
   perfil: { intensiva: false, precaucao: null, tiposAcomodacao: [] },
-  clinica: 'M',
+  clinica: 'clinica',
   justificativa: 'Indicação sintética: pneumonia com necessidade de antibiótico venoso',
   ...x,
 });
@@ -112,7 +112,7 @@ const admissao = (paciente: number, leito: { bloco: string; acomodacao: string; 
   convenio: 901,
   acomodacaoPlano: 'ENFERMARIA',
   carater: 'urgencia',
-  clinica: 'M',
+  clinica: 'clinica',
   especialidade: 11,
   medicoAssistente: 7101,
   medicoSolicitante: 7101,

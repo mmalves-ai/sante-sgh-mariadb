@@ -134,13 +134,23 @@ const DESTINO_MEDICO: Readonly<Record<DestinoAlta, string>> = {
 };
 const DESTINO_DA_TELA = Object.fromEntries(Object.entries(DESTINO_MEDICO).map(([a, b]) => [b, a]));
 const CRITICIDADES = ['baixa', 'media', 'alta', 'intensiva'] as const;
-/** Natureza da clínica assistencial → clínica da tela (só as três que a tela conhece). */
+/**
+ * Natureza da clínica assistencial → clínica da internação (classificação da modalidade). As naturezas sem modalidade
+ * correspondente (cuidados prolongados, reabilitação, hospital-dia, outra) voltam vazias: a admissão escolhe.
+ */
 const CLINICA_DA_NATUREZA: Readonly<Record<string, string>> = {
-  medica: 'M',
-  cirurgica: 'C',
-  pediatrica: 'N',
+  medica: 'clinica',
+  cirurgica: 'cirurgica',
+  obstetrica: 'obstetrica',
+  pediatrica: 'pediatrica',
+  psiquiatrica: 'psiquiatrica',
 };
-const SEXO_DO_LEITO: Readonly<Record<string, string>> = { M: 'masculino', F: 'feminino', A: 'qualquer' };
+/** Sexo aceito do contrato → coluna `sexo_permitido` (os mesmos valores neutros; outro valor não é gravado). */
+const SEXO_DO_LEITO: Readonly<Record<string, string>> = {
+  masculino: 'masculino',
+  feminino: 'feminino',
+  qualquer: 'qualquer',
+};
 
 const TABELAS_DIRETAS = [
   'alta_medica',
@@ -803,7 +813,10 @@ export class PortaAdtPropria implements PortaAdt {
         })),
         atributos: atributos.map((a) => ({
           chave: chave(a),
-          sexo: a['sexo_permitido'] === 'masculino' ? 'M' : a['sexo_permitido'] === 'feminino' ? 'F' : null,
+          sexo:
+            a['sexo_permitido'] === 'masculino' || a['sexo_permitido'] === 'feminino'
+              ? texto(a['sexo_permitido'])
+              : null,
           idadeMinima: null,
           idadeMaxima: null,
           criticidade:
