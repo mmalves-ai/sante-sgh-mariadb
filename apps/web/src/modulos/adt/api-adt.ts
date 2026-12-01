@@ -3,15 +3,12 @@
 // recusa (ex.: leito-ocupado, sem-alta-medica, nao-enviado) fica em `problema.codigo` para a tela mostrar o texto certo.
 import {
   type ApoioInternacaoTela,
-  type DevolucoesAtrasadas,
   esquemaApoioInternacao,
-  esquemaDevolucoesAtrasadas,
   esquemaGravacaoInternacao,
   esquemaHistoricoOcupacao,
   esquemaImpressoGerado,
   esquemaInternacaoDetalhe,
   esquemaInternacoes,
-  esquemaLocalizacaoConta,
   esquemaMapaOperacional,
   esquemaIndicadoresGiroLeito,
   esquemaPainelHigienizacao,
@@ -23,7 +20,6 @@ import {
   type ImpressoGerado,
   type InternacaoDetalhe,
   type InternacoesLista,
-  type LocalizacaoConta,
   type MapaOperacional,
   type IndicadoresGiroLeitoResposta,
   type PainelHigienizacao,
@@ -38,7 +34,6 @@ export { codigoDaRecusa } from '../exames/api-exames.js';
 const I = '/api/internacoes';
 const L = '/api/leitos';
 const H = '/api/higienizacao';
-const S = '/api/same';
 
 export const CANAL_MAPA = `${L}/eventos`;
 export const CANAL_HIGIENIZACAO = `${H}/eventos`;
@@ -215,17 +210,6 @@ export const registrarEtapa = (solicitacao: number, corpo: unknown, chave: strin
   gravar(`${H}/solicitacoes/${solicitacao}/etapas`, corpo, chave);
 export const enviarFoto = (corpo: unknown, chave: string) => enviar(`${H}/fotos`, corpo, esquemaFoto, chave);
 export const lerFoto = (chave: string) => ler(`${H}/fotos${qs({ chave })}`, esquemaFotoLida);
-
-// ── SAME ────────────────────────────────────────────────────────────────────────────────────────────
-export const lerConta = (codigo: string): Promise<LocalizacaoConta> =>
-  ler(`${S}/contas/${encodeURIComponent(codigo)}`, esquemaLocalizacaoConta);
-export const movimentar = (corpo: unknown, chave: string) => gravar(`${S}/movimentos`, corpo, chave);
-/** Ocorrência, aceite da remessa ou cobrança da devolução (só no novo). */
-export const registrarSame = (corpo: unknown, chave: string) => gravar(`${S}/registros`, corpo, chave);
-export const lerDevolucoesAtrasadas = (): Promise<DevolucoesAtrasadas> =>
-  ler(`${S}/devolucoes-atrasadas`, esquemaDevolucoesAtrasadas);
-export const excluirMovimento = (id: number, corpo: unknown, chave: string) =>
-  gravar(`${S}/movimentos/${id}/excluir`, corpo, chave);
 
 /** A imagem em base64 (sem o prefixo data:) do arquivo escolhido na câmera ou no aparelho. */
 export function base64DoArquivo(arquivo: Blob): Promise<string> {

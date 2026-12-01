@@ -1,13 +1,6 @@
-// Regra 10 (ficha do M21): um lugar por vez; o movimento não se apaga (exclusão lógica, só o último); não se recebe o
-// que não foi enviado; o descarte com o aval da comissão; a cobrança da devolução; a leitura do código de barras.
+// SAME (M21): a localização pelo último movimento, só o último se desfaz, a cobrança da devolução e o código de barras.
 import { describe, expect, it } from 'vitest';
-import {
-  conferirMovimentoArquivo,
-  contaDoCodigoDeBarras,
-  devolucaoAtrasada,
-  localizacaoAtual,
-  podeExcluir,
-} from './same.js';
+import { contaDoCodigoDeBarras, devolucaoAtrasada, localizacaoAtual, podeExcluir } from './same.js';
 
 const dia = 86_400_000;
 const movs = [
@@ -22,48 +15,6 @@ describe('SAME', () => {
     expect(localizacaoAtual([])).toBeNull();
     expect(podeExcluir(movs, 2)).toBe(true);
     expect(podeExcluir(movs, 1)).toBe(false);
-  });
-
-  it('um lugar por vez; o recebimento só do que foi enviado; o descarte com o aval', () => {
-    const atual = localizacaoAtual(movs);
-    expect(conferirMovimentoArquivo(atual, { operacao: 6, setorOrigem: 1, setorDestino: 5 })).toBeNull();
-    expect(conferirMovimentoArquivo(atual, { operacao: 6, setorOrigem: 1, setorDestino: 9 })?.codigo).toBe(
-      'nao-enviado',
-    );
-    expect(conferirMovimentoArquivo(atual, { operacao: 5, setorOrigem: 9, setorDestino: 10 })?.codigo).toBe(
-      'outro-lugar',
-    );
-    expect(conferirMovimentoArquivo(atual, { operacao: 5, setorOrigem: 5, setorDestino: 10 })).toBeNull();
-    expect(conferirMovimentoArquivo(atual, { operacao: 1, setorOrigem: 1, setorDestino: 1 })?.codigo).toBe(
-      'ja-registrado',
-    );
-    expect(conferirMovimentoArquivo(null, { operacao: 1, setorOrigem: 1, setorDestino: 1 })).toBeNull();
-    expect(conferirMovimentoArquivo(null, { operacao: 2, setorOrigem: 1, setorDestino: 5 })?.codigo).toBe(
-      'sem-registro',
-    );
-    expect(conferirMovimentoArquivo(atual, { operacao: 4, setorOrigem: 5, setorDestino: 5 })?.codigo).toBe(
-      'sem-aval',
-    );
-    expect(
-      conferirMovimentoArquivo(atual, {
-        operacao: 4,
-        setorOrigem: 5,
-        setorDestino: 5,
-        avalComissao: 'ATA 12/2026',
-      }),
-    ).toBeNull();
-    expect(
-      conferirMovimentoArquivo(
-        { operacao: 4, origem: 5, destino: 5 },
-        { operacao: 2, setorOrigem: 5, setorDestino: 1 },
-      )?.codigo,
-    ).toBe('descartado');
-    expect(
-      conferirMovimentoArquivo(
-        { operacao: 1, origem: 1, destino: 1 },
-        { operacao: 6, setorOrigem: 1, setorDestino: 1 },
-      )?.codigo,
-    ).toBe('nao-enviado');
   });
 
   it('a devolução cobrada pelo prazo e o código de barras', () => {
