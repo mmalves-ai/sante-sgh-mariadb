@@ -1181,6 +1181,7 @@
     "src/modulos/administracao/sbis/porta-propria.spec.ts",
     "src/modulos/config/liberacao-operacao.ts",
     "src/modulos/config/liberacao-operacao.spec.ts",
+    "src/modulos/config/cache-config-espaco.spec.ts",
     "src/modulos/implantacao/sonda.ts",
     "src/modulos/implantacao/sonda.controller.ts",
     "src/modulos/implantacao/sonda.spec.ts",
