@@ -48,7 +48,8 @@ async function incluir(
   await page.getByTestId(`espera-paciente-${paciente}`).click();
   await escolher(regiao.getByLabel('Agenda'), agenda);
   await escolher(page.getByTestId('espera-urgencia'), 'normal');
-  await escolher(page.getByTestId('espera-prioridade-legal'), grupo);
+  // '' é o padrão do combo (pelo cadastro e pela idade) e a tela volta a ele depois de cada inclusão.
+  if (grupo) await escolher(page.getByTestId('espera-prioridade-legal'), grupo);
   const resposta = page.waitForResponse(
     (r) => r.request().method() === 'POST' && /\/api\/agenda\/espera$/.test(new URL(r.url()).pathname),
   );
@@ -58,6 +59,20 @@ async function incluir(
   const id = Number(corpo.resultado?.espera);
   expect(id).toBeGreaterThan(0);
   return id;
+}
+
+/**
+ * Pedidos já aguardando na fila da agenda antes do teste. O servidor do E2E (porta em memória) é um só para todos os
+ * specs e tentativas da execução: a posição esperada conta a partir do que já está na fila, nunca presume fila vazia.
+ */
+async function aguardandoNaFila(page: Page, agenda: string): Promise<number> {
+  const tabela = page.getByTestId('tabela-espera');
+  await expect(tabela.or(page.getByText('Nada encontrado.'))).toBeVisible();
+  return tabela
+    .locator('tbody tr[data-testid^="espera-"]')
+    .filter({ hasText: agenda })
+    .filter({ hasText: 'Aguardando' })
+    .count();
 }
 
 /** A linha do pedido na lista, pelo id gravado, conferindo que é da agenda esperada. */
@@ -75,6 +90,7 @@ test.describe('Lista de espera com prioridade legal @C1-121 @fase3', () => {
     await page.goto('/agenda/espera');
     await expect(page.getByTestId('tela-espera')).toBeVisible();
     await semViolacaoAxe(page, '/agenda/espera');
+    const antes = await aguardandoNaFila(page, 'ORTOPEDIA');
 
     // Entra primeiro sem prioridade; depois, a gestante (grupo 3).
     const primeiro = await incluir(page, 'cinthya', 1003, '903', '');
@@ -82,10 +98,15 @@ test.describe('Lista de espera com prioridade legal @C1-121 @fase3', () => {
 
     const gestante = linha(page, depois, 'ORTOPEDIA');
     const semPrioridade = linha(page, primeiro, 'ORTOPEDIA');
-    await expect(gestante.locator('td').nth(0)).toHaveText('1');
+    // Fila vazia: gestante 1, sem prioridade 2. A gestante passa à frente de todo pedido normal; quem entrou por
+    // último sem prioridade fica no fim da fila.
+    await expect(semPrioridade.locator('td').nth(0)).toHaveText(String(antes + 2));
+    await expect(gestante.locator('td').nth(0)).toHaveText(/^\d+$/);
+    const posGestante = Number(await gestante.locator('td').nth(0).textContent());
+    expect(posGestante).toBeGreaterThanOrEqual(1);
+    expect(posGestante).toBeLessThanOrEqual(antes + 1);
     await expect(gestante.locator('td').nth(3)).toContainText('Preferencial');
     await expect(gestante.locator('td').nth(3)).toContainText('Gestante');
-    await expect(semPrioridade.locator('td').nth(0)).toHaveText('2');
     await expect(semPrioridade.locator('td').nth(3)).toContainText('Normal');
     await semViolacaoAxe(page, 'fila com prioridade legal');
     expect(externas).toEqual([]);
@@ -99,11 +120,12 @@ test.describe('Lista de espera com prioridade legal @C1-121 @fase3', () => {
     await entrar(page);
     await page.goto('/agenda/espera');
     await expect(page.getByTestId('tela-espera')).toBeVisible();
+    const antes = await aguardandoNaFila(page, 'PEDIATRIA');
 
     await incluir(page, 'cinthya', 1003, '904', '');
     const idSegundo = await incluir(page, 'silva', 1002, '904', '');
     const segundo = linha(page, idSegundo, 'PEDIATRIA');
-    await expect(segundo.locator('td').nth(0)).toHaveText('2');
+    await expect(segundo.locator('td').nth(0)).toHaveText(String(antes + 2));
 
     await segundo.getByRole('button', { name: 'Marcar' }).click();
     const oferta = page.getByTestId('tabela-espera').locator('form');
