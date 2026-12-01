@@ -25,6 +25,9 @@ _U64 = (1 << 64) - 1
 _NULO = -(1 << 63)  # id_destino nulo
 _W_H, _W_HD, _W_O = 16, 32, 32
 _HD_FLAG = 0x8000
+_LEVE_FLAG = 0x4000  # M6: linha leve (recusada em cascata, sem id nem resumos)
+LEVE_REGRA = "pai_pendente"
+RESUMO_LEVE = b"\0" * 16
 _VAGO = object()
 
 
@@ -324,18 +327,34 @@ def _restaurar(cls, ks, col, fora):
 
 
 class DePara(_Compacto):
-    """existente[tabela]: {chave: (id_destino, hash_linha, hash_destino, regra_recusa, gravidade_recusa)}."""
-    __slots__ = ("_id", "_h", "_hd", "_rg", "_pares", "_ipar")
+    """existente[tabela]: {chave: (id_destino, hash_linha, hash_destino, regra_recusa, gravidade_recusa)}.
+
+    Carga-m M6 (decisão 89): a linha recusada em cascata (`pai_pendente`, sem destino: id e resumo do destino nulos) é
+    LEVE: só a regra e a gravidade (índice de 2 B) e a marca de leve, sem id, resumo da linha nem do destino (~25 B
+    por filha com a chave e a tabela de espalhamento, contra ~80 B). O resumo da linha dela volta como `RESUMO_LEVE`
+    (16 B zero): a base de controle (conector_origem) tem o resumo verdadeiro, gravado por linha no `_registrar`, e a
+    execução seguinte o relê de lá; na mesma execução a linha recusada nunca é comparada como "igual" (o resumo zero só
+    a faz ser tratada como alterada, o lado seguro). As colunas completas (id, resumos) ficam num índice à parte
+    (`_ix`, -1 na leve)."""
+    __slots__ = ("_id", "_h", "_hd", "_rg", "_ix", "_pares", "_ipar")
 
     def _col_limpar(self):
         self._id, self._h, self._hd, self._rg = array("q"), bytearray(), bytearray(), array("H")
+        self._ix = array("i")
         self._pares, self._ipar = [(None, None)], {(None, None): 0}
 
     def _novo(self):
-        self._id.append(0)
-        self._h.extend(b"\0" * _W_H)
-        self._hd.extend(b"\0" * _W_HD)
         self._rg.append(0)
+        self._ix.append(-1)
+
+    def _cheia(self, r):
+        j = self._ix[r]
+        if j < 0:
+            j = self._ix[r] = len(self._id)
+            self._id.append(0)
+            self._h.extend(b"\0" * _W_H)
+            self._hd.extend(b"\0" * _W_HD)
+        return j
 
     def _por(self, r, v):
         if type(v) is not tuple or len(v) != 5:
@@ -351,38 +370,59 @@ class DePara(_Compacto):
             return False
         c = self._ipar.get((re, g))
         if c is None:  # texto igual a um já guardado devolve o guardado (igual por valor)
-            if len(self._pares) >= 0x7FFF:
+            if len(self._pares) >= 0x3FFF:
                 return False
             c = self._ipar[(re, g)] = len(self._pares)
             self._pares.append((re, g))
-        self._id[r] = _NULO if i is None else i
-        self._h[r * _W_H:(r + 1) * _W_H] = h
+        if i is None and hd is None and re == LEVE_REGRA:  # M6: a filha da cascata, sem colunas completas
+            self._ix[r] = -1  # a linha completa anterior (se havia) sai na próxima compactação
+            self._rg[r] = c | _LEVE_FLAG
+            return True
+        j = self._cheia(r)
+        self._id[j] = _NULO if i is None else i
+        self._h[j * _W_H:(j + 1) * _W_H] = h
         if hd is None:
             self._rg[r] = c
         else:
-            self._hd[r * _W_HD:(r + 1) * _W_HD] = hd
+            self._hd[j * _W_HD:(j + 1) * _W_HD] = hd
             self._rg[r] = c | _HD_FLAG
         return True
 
     def _ler(self, r):
-        i = self._id[r]
         f = self._rg[r]
-        re, g = self._pares[f & 0x7FFF]
-        return (None if i == _NULO else i, bytes(self._h[r * _W_H:(r + 1) * _W_H]),
-                bytes(self._hd[r * _W_HD:(r + 1) * _W_HD]) if f & _HD_FLAG else None, re, g)
+        re, g = self._pares[f & 0x3FFF]
+        if f & _LEVE_FLAG:
+            return (None, RESUMO_LEVE, None, re, g)
+        j = self._ix[r]
+        i = self._id[j]
+        return (None if i == _NULO else i, bytes(self._h[j * _W_H:(j + 1) * _W_H]),
+                bytes(self._hd[j * _W_HD:(j + 1) * _W_HD]) if f & _HD_FLAG else None, re, g)
 
     def _col_compactar(self, linhas):
-        h, hd = self._h, self._hd
-        self._id = array("q", (self._id[r] for r in linhas))
+        h, hd, ids, ix = self._h, self._hd, self._id, self._ix
+        cheias = [ix[r] for r in linhas if ix[r] >= 0 and not self._rg[r] & _LEVE_FLAG]
+        self._id = array("q", (ids[j] for j in cheias))
+        self._h = bytearray().join(h[j * _W_H:(j + 1) * _W_H] for j in cheias)
+        self._hd = bytearray().join(hd[j * _W_HD:(j + 1) * _W_HD] for j in cheias)
+        novo, n = array("i"), 0
+        for r in linhas:
+            if ix[r] >= 0 and not self._rg[r] & _LEVE_FLAG:
+                novo.append(n)
+                n += 1
+            else:
+                novo.append(-1)
         self._rg = array("H", (self._rg[r] for r in linhas))
-        self._h = bytearray().join(h[r * _W_H:(r + 1) * _W_H] for r in linhas)
-        self._hd = bytearray().join(hd[r * _W_HD:(r + 1) * _W_HD] for r in linhas)
+        self._ix = novo
 
     def _col_estado(self):
-        return self._id, self._h, self._hd, self._rg, self._pares
+        return self._id, self._h, self._hd, self._rg, self._pares, self._ix
 
     def _col_restaurar(self, est):
-        self._id, self._h, self._hd, self._rg, pares = est
+        if len(est) == 5:  # estado de antes da M6 (uma linha completa por linha, na ordem)
+            self._id, self._h, self._hd, self._rg, pares = est
+            self._ix = array("i", range(len(self._id)))
+        else:
+            self._id, self._h, self._hd, self._rg, pares, self._ix = est
         self._pares = list(pares)
         self._ipar = {p: j for j, p in enumerate(self._pares)}
 

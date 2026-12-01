@@ -166,6 +166,24 @@ class CascataCaminhoReal(unittest.TestCase):
                              " GROUP BY 1", (t,)))
             self.assertEqual(contagens[t], grav + rec)
             self.assertEqual((n.get(0, 0), n.get(1, 0)), (grav, rec), t)
+        # M6 (achado MÉDIA 1 da revisão M4): a gravidade GRAVADA da filha e da neta é a da recusa da raiz (o neto lê a
+        # da filha no de-para dela, a linha leve guarda a regra e a gravidade), no conector_origem e na pendência
+        if self.raizes:
+            gr = {r[0] for r in self._x("SELECT DISTINCT gravidade_recusa FROM {b}.conector_origem WHERE"
+                                        " tabela_origem=%s AND id_destino IS NULL", (ex.PAI,))}
+            self.assertEqual(len(gr), 1, gr)
+            self.assertIsNotNone(next(iter(gr)))
+            for t in (ex.FILHA, ex.NETA):
+                co = self._x("SELECT regra_recusa, gravidade_recusa, COUNT(*) FROM {b}.conector_origem WHERE"
+                             " tabela_origem=%s AND id_destino IS NULL GROUP BY 1, 2", (t,))
+                self.assertEqual([(r[0], r[1]) for r in co], [("pai_pendente", next(iter(gr)))], t)
+                pg = self._x("SELECT DISTINCT gravidade FROM {b}.pendencia WHERE execucao_id=%s AND tabela_origem=%s"
+                             " AND regra='pai_pendente'", (eid, t))
+                self.assertEqual({r[0] for r in pg}, gr, t)
+                dp = dict.get(cm.existente, t) if isinstance(cm.existente, dict) else None
+                if dp:  # a memória (de-para leve) devolve a mesma gravidade
+                    mem = {v[4] for _, v in zip(range(1000), dp.values()) if v[0] is None}
+                    self.assertTrue(mem <= gr, (t, mem))
         # a pendência segue linha a linha na base de controle (a tela e o diferencial a leem)
         pp = dict(self._x("SELECT tabela_origem, COUNT(*) FROM {b}.pendencia WHERE execucao_id=%s AND"
                           " regra='pai_pendente' GROUP BY 1", (eid,)))
@@ -187,6 +205,17 @@ class CascataCaminhoReal(unittest.TestCase):
                          " regra='pai_pendente'", (ex.FILHA,))[0][0]
         self.assertEqual(aberta, self.filhas)
         self.medidas["sincronizar"] = dict(mem, pendencias_cascata_exec2=pp)
+
+    def test_cascata_com_gravadores(self):
+        """M6 (achado MÉDIA 2 da revisão M4): a mesma cascata com CONECTOR_GRAVADORES>1 (filhas e netas em gravadores
+        filhos, a diferença juntada no coordenador): mesma conciliação, mesmas contagens e gravidades, propagador só
+        com as raízes."""
+        env = {"CONECTOR_GRAVADORES": "3", "CONECTOR_ONDAS": "", "CONECTOR_FILA_PRECEDENCIA": "",
+               "CONECTOR_ESTADO_MIN": "50"}
+        with mock.patch.dict(os.environ, env):
+            cm, res, pl, cont, mem = self._rodar(1, False)
+        self._conferir(cm, res, pl, cont, 1, False)
+        self.medidas["gravadores_3"] = mem
 
     @unittest.skipUnless(os.environ.get("M3_ANTES") == "1", "medida antes x depois só com M3_ANTES=1")
     def test_medida_antes(self):

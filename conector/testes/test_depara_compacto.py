@@ -12,7 +12,7 @@ import tracemalloc
 import unittest
 
 from sante_conector import paralelo
-from sante_conector.depara_compacto import DePara, ResumoOrigem, tabela
+from sante_conector.depara_compacto import RESUMO_LEVE, DePara, ResumoOrigem, tabela
 
 
 def _linha(i):
@@ -48,10 +48,35 @@ def _medir(n, compacto):
     return (b - a) / n
 
 
+def _leve(v):
+    """M6: a filha recusada em cascata (`pai_pendente`, sem destino) é linha leve no DePara: o resumo da linha volta
+    como RESUMO_LEVE (o verdadeiro está no conector_origem)."""
+    if type(v) is tuple and len(v) == 5 and v[0] is None and v[2] is None and v[3] == "pai_pendente" \
+            and type(v[1]) is bytes and len(v[1]) == 16:
+        return (None, RESUMO_LEVE, None, v[3], v[4])
+    return v
+
+
+class _DictLeve(dict):
+    """O dicionário de referência com a regra da linha leve do DePara (M6)."""
+    def __setitem__(self, k, v):
+        dict.__setitem__(self, k, _leve(v))
+
+    def setdefault(self, k, v=None):
+        if k in self:
+            return self[k]
+        self[k] = v
+        return v
+
+    def update(self, o):
+        for k, v in o.items():
+            self[k] = v
+
+
 class TestDeParaCompacto(unittest.TestCase):
     def _comparar(self, cls, valor, n_ops=6000):
         rnd = random.Random(7)
-        d, c = {}, cls()
+        d, c = (_DictLeve() if cls is DePara else {}), cls()
         chaves = [str(i) for i in range(400)] + ["a/1", "", "x" * 30]
         for _ in range(n_ops):
             k = rnd.choice(chaves)
@@ -86,6 +111,7 @@ class TestDeParaCompacto(unittest.TestCase):
                 d.update(outro)
                 c.update(outro)
             self.assertEqual(len(d), len(c))
+        d = dict(d)  # o dicionário puro: a comparação com o DePara (subclasse de dict) usa a do DePara
         self.assertEqual(list(d.items()), list(c.items()))  # mesma ordem de inserção
         self.assertEqual(list(d), list(c))
         self.assertEqual(list(d.values()), list(c.values()))
@@ -123,7 +149,9 @@ class TestDeParaCompacto(unittest.TestCase):
         d = DePara()
         d["1"] = (None, h, None, "pai_pendente", "critica")
         d["2"] = (-5, h, hd, None, None)
-        self.assertEqual(d["1"], (None, h, None, "pai_pendente", "critica"))
+        self.assertEqual(d["1"], (None, RESUMO_LEVE, None, "pai_pendente", "critica"))  # M6: linha leve
+        d["4"] = (None, h, None, "pai_inexistente", "critica")  # a recusa que não é cascata guarda o resumo
+        self.assertEqual(d["4"], (None, h, None, "pai_inexistente", "critica"))
         self.assertEqual(d["2"], (-5, h, hd, None, None))
         self.assertIs(type(d["2"][1]), bytes)
         self.assertEqual(d.get("3", (None,)), (None,))

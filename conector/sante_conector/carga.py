@@ -40,7 +40,7 @@ import time
 
 import pymysql
 
-from . import depara_bloco
+from . import depara_bloco, memoria
 from .depara_compacto import DePara, ResumoOrigem, tabela
 from .leitor import hash_linha
 from .texto import cp1252_para_texto, texto_para_cp1252
@@ -173,6 +173,17 @@ HASH_ZERO = b"\0" * 16
 # (`pend_dobradas`: (tabela, regra, gravidade, detalhe) -> n), que o resumo soma. O gravador nunca dobra (a diferença
 # que ele devolve é a cauda da lista, sobre o tamanho que herdou do coordenador).
 PEND_MEMORIA = 200000
+# Carga-m M6 (decisão 89): as contagens (`pend_dobradas`, linhas agregadas `_agreg`) são por (tabela, regra, gravidade,
+# detalhe); o detalhe que muda a cada linha (ex. `sequencia_renumerada`, texto de conversão) fazia o dicionário crescer
+# com uma entrada por pendência (medida M5: 4,66 M pendências, 4,7 GB de objetos Python no coordenador). Passados
+# DETALHES_MAX detalhes distintos por (tabela, regra, gravidade) no processo, os seguintes contam em DETALHE_DEMAIS:
+# a pendência por linha segue gravada inteira na base de controle (com o detalhe); só a contagem da memória e a linha
+# agregada dos detalhes excedentes se juntam.
+DETALHES_MAX = 1000
+DETALHE_DEMAIS = "(demais detalhes)"
+# M6: depois de um commit que soltou ao menos TRIM_PENDENCIAS pendências (gravadas no banco e fora da memória) desde a
+# última devolução, malloc_trim(0) devolve ao sistema o heap livre do glibc (sem gc: barato).
+TRIM_PENDENCIAS = 100000
 EM_GRAVADOR = [False]  # paralelo._gravador liga no processo filho
 GRAVADOR_BASE_PEND = [0]  # no gravador: tamanho da lista `pend` herdada no fork (a cauda é dele)
 # Decisão 65 (27/11/2026): o aviso de gravidade baixa que não pede ação do hospital vira UMA linha agregada por tabela,
@@ -219,6 +230,23 @@ def contar_recusadas(existente, vistas):
                 rec += 1
     return rec, desc
 AGREGADAS = AGREGADAS | FECHADAS
+
+
+def chave_contagem(obj, tab, regra, grav, det):
+    """M6: a chave da contagem em memória (tabela, regra, gravidade, detalhe), com no máximo DETALHES_MAX detalhes
+    distintos por (tabela, regra, gravidade) neste processo (`obj._det_vistos`); o excedente conta em DETALHE_DEMAIS."""
+    if det is None:
+        return (tab, regra, grav, None)
+    vis = obj.__dict__.setdefault("_det_vistos", {})
+    g = vis.get((tab, regra, grav))
+    if g is None:
+        g = vis[(tab, regra, grav)] = set()
+    if det in g:
+        return (tab, regra, grav, det)
+    if len(g) >= DETALHES_MAX:
+        return (tab, regra, grav, DETALHE_DEMAIS)
+    g.add(det)
+    return (tab, regra, grav, det)
 
 
 def agregavel(regra, grav):
@@ -727,13 +755,14 @@ class Carga:
             self.__dict__["_cascata_commit"] = (n + len(cas), ks | {(p[0], p[1], p[2]) for p in cas})
             dob = self.__dict__.setdefault("pend_dobradas", {})
             for p in cas:
-                k = (p[0], p[2], p[3], p[4])
+                k = chave_contagem(self, p[0], p[2], p[3], p[4])
                 dob[k] = dob.get(k, 0) + 1
 
     def _commit(self):
         """Pendências e linhas na MESMA transação: uma falha depois deste ponto não perde nenhum motivo."""
         self._gravar_agregadas()
         self._contar_cascata()
+        nbuf = len(self._buf)
         if self._buf:
             with self._c() as c:
                 c.executemany("INSERT INTO %s.pendencia (execucao_id, tabela_origem, chave_original, regra, gravidade,"
@@ -744,11 +773,21 @@ class Carga:
         self._placar_commit()
         self._diario = []
         self._dobrar_pend()
+        self._devolver_heap(nbuf)
         self._pulsar()
         pl = getattr(self, "placar", None)
         if pl is not None and pl.pausa_pedida and not getattr(self, "_parando", False):
             self._parando = True  # depois do commit: nada pela metade; os commits seguintes (marca) não levantam
             raise PausaPedida()
+
+    def _devolver_heap(self, n):
+        """M6: as pendências deste commit já estão no banco e fora da memória (`_buf` vazio, `pend` dobrada passado o
+        limite); a cada TRIM_PENDENCIAS soltas no processo (coordenador ou gravador), malloc_trim(0)."""
+        s = self.__dict__.get("_trim_soltas", 0) + n
+        if s >= TRIM_PENDENCIAS:
+            memoria.devolver()
+            s = 0
+        self.__dict__["_trim_soltas"] = s
 
     def _gravar_agregadas(self):
         """Decisão 65: as agregáveis do buffer somam na linha agregada da execução (tabela, regra, gravidade, detalhe),
@@ -763,7 +802,7 @@ class Carga:
             if type(p) is not Agregada:
                 resto.append(p)
                 continue
-            g = grupos.setdefault((p[0], p[2], p[3], p[4]), [0, []])
+            g = grupos.setdefault(chave_contagem(self, p[0], p[2], p[3], p[4]), [0, []])
             g[0] += 1
             if p[1] is not None and len(g[1]) < AMOSTRA_AGREGADA and p[1] not in g[1]:
                 g[1].append(p[1])
@@ -845,7 +884,7 @@ class Carga:
             return
         d = self.__dict__.setdefault("pend_dobradas", {})
         for p in self.pend[base:]:
-            k = (p[0], p[2], p[3], p[4] if len(p) > 4 else None)
+            k = chave_contagem(self, p[0], p[2], p[3], p[4] if len(p) > 4 else None)
             d[k] = d.get(k, 0) + 1
         del self.pend[base:]
 
