@@ -95,3 +95,13 @@ def marco(rotulo, extra=None):
             m["rastreado_mb"] = round(tracemalloc.get_traced_memory()[0] / 2 ** 20, 1)
     print("conector memoria marco %s: %s" % (rotulo, json.dumps(m, sort_keys=True)), file=sys.stderr, flush=True)
     return m
+
+
+def devolver():
+    """M6: só o malloc_trim(0) (sem gc.collect): devolve ao sistema o heap livre do glibc depois de um commit grande."""
+    lib = _libc()
+    if lib is not None:
+        try:
+            lib.malloc_trim(0)
+        except Exception:  # noqa: BLE001 - nunca derruba a carga
+            pass
