@@ -62,6 +62,19 @@ describe('prorrogação do vencimento da parcela a pagar', () => {
   });
 });
 
+describe('vencimento não informado na parcela migrada (decisão 102)', () => {
+  const semVencimento = { ...aberta, vencimento: null };
+  it('a prorrogação informa o vencimento, em qualquer data, com motivo', () => {
+    expect(conferirProrrogacao(semVencimento, '2020-01-15', M, '')).toBeNull();
+    expect(codigo(conferirProrrogacao(semVencimento, '2020-01-15', null, ''))).toBe('motivo-obrigatorio');
+    expect(codigo(conferirProrrogacao(semVencimento, '2020-01-15', J, ''))).toBe('justificativa-obrigatoria');
+    expect(codigo(conferirProrrogacao(semVencimento, '15/01/2020', M, ''))).toBe('data-invalida');
+    expect(codigo(conferirProrrogacao({ ...semVencimento, emLotePendente: true }, '2020-01-15', M, ''))).toBe(
+      'parcela-em-lote',
+    );
+  });
+});
+
 describe('prorrogação de título já aprovado na alçada (alteração controlada)', () => {
   const cod = (r: ReturnType<typeof conferirAlcadaProrrogacao>) => r?.codigo ?? null;
   it('antes da aprovação, a permissão de prorrogar basta (até para quem lançou)', () => {

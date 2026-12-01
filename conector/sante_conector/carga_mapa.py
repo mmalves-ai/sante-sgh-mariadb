@@ -1181,7 +1181,7 @@ def _comparar(v, op, lim):
     if v is None or isinstance(v, bool):
         return False
     try:
-        x = decimal.Decimal(str(v).strip().replace(",", "."))
+        x = decimal.Decimal(_texto_cmp(v).replace(",", "."))  # V-2 (101a): bytes do leitor decodificados
     except (decimal.InvalidOperation, ValueError):
         return False
     if not x.is_finite():
@@ -1483,7 +1483,7 @@ class CargaMapa(carga.Carga):
             if w is None or isinstance(w, bool):
                 return False
             try:
-                lim = decimal.Decimal(str(w).strip().replace(",", "."))
+                lim = decimal.Decimal(_texto_cmp(w).replace(",", "."))  # V-2 (101a)
             except (decimal.InvalidOperation, ValueError):
                 return False
             return lim.is_finite() and _comparar(v, op, lim)
@@ -3401,16 +3401,19 @@ class CargaMapa(carga.Carga):
             return
         cg = p["opcoes"][dtg]["agrupar"]
         especs = [c for dt in p["destinos"] for c in p["colunas"][dt] if c["coluna"].startswith("#grupo_")]
-        por_linha, membros, vals = {}, {}, {}
+        # V-1 (memória do gravador, ensaio 10): sem o índice por linha (chave -> (grupo, posição), ~130 B por linha
+        # com os membros na TBVLRMEM); o laço da tabela refaz o grupo da linha e a posição por um contador por grupo,
+        # na mesma ordem de leitura (o salto de blocos fica desligado na tabela agrupada). A lista dos membros só é
+        # guardada quando há de-para anterior da tabela (`_cabecalho` só varre membros já carregados antes); na 1ª
+        # carga basta a contagem de cada grupo.
+        guardar = bool(self.existente.get(p["tabela"]))
+        contagem, membros, vals = {}, {}, {}
         for linha, ch_sem in self._linhas_mapa(p):
             chave = ch_sem or "|".join(self._chave(linha[c]) for c in p["chave"])
-            partes = [sentinela.aplicar("texto", linha[x])[0] if isinstance(linha[x], (str, bytes, bytearray))
-                      else linha[x] for x in cg]
-            g = ("linha:" + chave) if all(x is None for x in partes) else \
-                "|".join("" if x is None else self._chave(x) for x in partes)
-            ms = membros.setdefault(g, [])
-            por_linha[chave] = (g, len(ms) + 1)
-            ms.append(chave)
+            g = self._grupo_de(cg, linha, chave)
+            contagem[g] = contagem.get(g, 0) + 1
+            if guardar:
+                membros.setdefault(g, []).append(chave)
             for c in especs:
                 if c["coluna"].startswith("#grupo_json:"):  # rodada 4: lista das colunas de cada linha do grupo
                     d = {}
@@ -3431,8 +3434,9 @@ class CargaMapa(carga.Carga):
                     if x is not None:
                         vals.setdefault((g, c["coluna"]), []).append(x)
         grupos = {}
-        for g, ms in membros.items():
-            ag = {"#grupo_contar": len(ms)}
+        for g, n_g in contagem.items():
+            ms = membros.get(g, ())
+            ag = {"#grupo_contar": n_g}
             for c in especs:
                 n, xs = c["coluna"], vals.get((g, c["coluna"]))
                 if n.startswith("#grupo_somar:"):
@@ -3444,7 +3448,23 @@ class CargaMapa(carga.Carga):
                 elif n.startswith("#grupo_json:"):
                     ag[n] = json.dumps(xs or [], ensure_ascii=False, sort_keys=True, separators=(",", ":"))
             grupos[g] = (ag, ms)
-        self._grupos = (dtg, por_linha, grupos)
+        self._grupos = (dtg, (cg, {}), grupos)
+
+    def _grupo_de(self, cg, linha, chave):
+        """Grupo da linha (`agrupar:C1,C2`): os valores de C1, C2; todas vazias, a linha sozinha."""
+        partes = [sentinela.aplicar("texto", linha[x])[0] if isinstance(linha[x], (str, bytes, bytearray))
+                  else linha[x] for x in cg]
+        return ("linha:" + chave) if all(x is None for x in partes) else \
+            "|".join("" if x is None else self._chave(x) for x in partes)
+
+    def _grupo_linha(self, linha, chave):
+        """(grupo, posição da linha no grupo) da linha atual do laço da tabela, ou None sem destino agrupado."""
+        if not self._grupos:
+            return None
+        cg, pos = self._grupos[1]
+        g = self._grupo_de(cg, linha, chave)
+        pos[g] = pos.get(g, 0) + 1
+        return g, pos[g]
 
     def _agregado(self, nome):
         g, i = self._grp
@@ -4713,7 +4733,7 @@ class CargaMapa(carga.Carga):
             h = self.__dict__.get("_h_salto") or bytes.fromhex(hash_linha([linha[c] for c in p["lidas"]]))
             if self._bloco is not None:
                 blocos.setdefault(self._bloco, []).append(h)
-            self._grp = self._grupos[1][chave] if self._grupos else None
+            self._grp = self._grupo_linha(linha, chave)
             prov = self.existente.get(t, {}).get(chave)
             completar = None
             if prov and prov[0] is not None and prov[1] == carga.HASH_ZERO and PROVISORIO.get(t) == dts[0]:

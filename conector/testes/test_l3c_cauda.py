@@ -153,9 +153,8 @@ class CaudaL3c(unittest.TestCase):
     # --- R2-9: anestesia sem incisão
     def test_sem_incisao_entrada_na_sala_e_a_anestesia(self):
         cs = self._cols("CCCADCIR", "ato_cirurgico", "entrada_sala_em")
-        self.assertEqual(len(cs), 3)
-        self.assertNotIn("se", cs[-1])
-        self.assertEqual(cs[-1]["coluna"], "#data_hora:DATA,HORA_IA")
+        self.assertEqual(len(cs), 4)  # V-2 (decisão 101): toda concorrente tem condição (sem hora: nunca meia-noite)
+        self.assertTrue(all("se" in c for c in cs))
         # L'''1 (R''-1): pelo motor; a incisão só concorre com a hora informada (sem ela daria a meia-noite)
         for ia, i, h in [(800, None, 8), (800, 900, 8), (1000, 900, 9), (None, 900, 9)]:
             vals, _p, rec = self._rodar("CCCADCIR", {("CCCADCIR",): i}, ID=1, DATA=datetime.date(2024, 1, 2),
