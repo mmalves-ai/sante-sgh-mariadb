@@ -1,0 +1,36 @@
+// C2-035: regras da conta sobre o modelo próprio (situação, fechamento, reabertura, etapas, competência). Três nomes
+// colidem com os do contrato ou do SUS e saem com outro nome aqui; a API os devolve com o nome antigo.
+export {
+  SITUACOES_CONTA as SITUACOES_CONTA_MODELO,
+  SITUACOES_ABERTAS,
+  ehSituacaoConta,
+  situacaoNaTela,
+  situacaoInferida,
+  contaEmProducao,
+  filtroDaSituacao,
+  tipoContaDaNatureza,
+  naturezasDoTipoConta,
+  tipoDaTela,
+  tiposDoGrupo,
+  contaAceitaLancamento,
+  conferirLancamento,
+  conferirFechamentoConta,
+  conferirReaberturaConta,
+  transicaoDaEtapa,
+  conferirConferenciaItens,
+  valorDoItem,
+  competenciaDe as competenciaDaDataConta,
+  competenciaFechada,
+  conferirCompetenciaDaConta,
+  pendenciaBloqueiaFechamento,
+  conferirRegistroPendencia,
+  conferirRecebimentoDaConta,
+  ESPECIE_DA_FORMA,
+  formaDaEspecie,
+} from './regras-conta.js';
+export type {
+  SituacaoConta as SituacaoContaModelo,
+  ContaParaFecharPropria,
+  ContaParaReabrirPropria,
+  EtapaConta,
+} from './regras-conta.js';

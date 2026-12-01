@@ -30,6 +30,8 @@ export * from './competencia/trabalho.js';
 export * from './conta/complementos.js';
 export * from './conta/dado-nao-informado.js';
 export * from './conta/periodos-conta.js';
+// C2-035: regras da conta sobre o modelo próprio, trazidas da API (apps/api/.../faturamento/regras-conta.ts reexporta).
+export * from './conta/regras/index.js';
 // F3.7 (06-FAT linha 36): a nota fiscal de serviço que documenta a fatura do convênio ou a conta do particular.
 export * from './conta/nota-vinculo.js';
 export * from './conta/carater-atendimento.js';
