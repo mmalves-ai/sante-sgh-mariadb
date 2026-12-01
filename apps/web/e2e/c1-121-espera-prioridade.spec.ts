@@ -104,6 +104,18 @@ test.describe('Lista de espera com prioridade legal @C1-121 @fase3', () => {
     await expect(gestante.locator('td').nth(0)).toHaveText(/^\d+$/);
     const posGestante = Number(await gestante.locator('td').nth(0).textContent());
     expect(posGestante).toBeGreaterThanOrEqual(1);
+    // A prova da prioridade: a gestante vem antes do pedido NORMAL mais antigo que aguarda na mesma agenda (o de menor
+    // posição, que pode ser de outro spec ou tentativa no mesmo servidor), não só antes do que entrou neste teste.
+    const posicoesNormais = await page
+      .getByTestId('tabela-espera')
+      .locator('tbody tr[data-testid^="espera-"]')
+      .filter({ hasText: 'ORTOPEDIA' })
+      .filter({ hasText: 'Aguardando' })
+      .filter({ has: page.locator('td:nth-child(4)', { hasText: 'Normal' }) })
+      .evaluateAll((trs) => trs.map((tr) => Number(tr.querySelector('td')?.textContent?.trim())));
+    expect(posicoesNormais.length).toBeGreaterThanOrEqual(1);
+    expect(posicoesNormais.every((p) => Number.isInteger(p) && p > 0)).toBe(true);
+    expect(posGestante).toBeLessThan(Math.min(...posicoesNormais));
     expect(posGestante).toBeLessThanOrEqual(antes + 1);
     await expect(gestante.locator('td').nth(3)).toContainText('Preferencial');
     await expect(gestante.locator('td').nth(3)).toContainText('Gestante');
