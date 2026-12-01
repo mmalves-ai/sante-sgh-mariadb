@@ -88,6 +88,7 @@ import re
 import pickle
 import signal
 import sys
+import tempfile
 import time
 import traceback
 import types
@@ -156,10 +157,84 @@ class Compacto:
         self.n = len(obj)
 
     def abrir(self):
-        return pickle.loads(zlib.decompress(self.dados))
+        d = self.dados
+        return pickle.loads(zlib.decompress(d.ler() if isinstance(d, _NoDisco) else d))
 
     def __len__(self):
         return self.n
+
+    def __reduce__(self):
+        # o `dados` em disco vai ao gravador (op `compacto`) como `bytes`
+        d = self.dados
+        return _compacto_de, (d.ler() if isinstance(d, _NoDisco) else d, self.n)
+
+    def no_disco(self):
+        return isinstance(self.dados, _NoDisco)
+
+    def para_disco(self):
+        """U-c: o `bytes` sai do heap para o arquivo anônimo de despejo (`_NoDisco`); `abrir` o relê. Devolve os bytes
+        soltos do heap."""
+        if self.no_disco() or not self.dados:
+            return 0
+        n = len(self.dados)
+        self.dados = _NoDisco.gravar(self.dados)
+        return n
+
+
+class _NoDisco:
+    """U-c: trecho (posição, tamanho) do arquivo de despejo do processo: um único arquivo anônimo
+    (CONECTOR_TRABALHO_DIR, apagado ao fechar o processo), escrito e lido por posição (`pwrite`/`pread`, sem o cursor
+    que o gravador herdaria no fork) e com um só descritor, qualquer que seja o número de tabelas."""
+    __slots__ = ("pos", "n")
+    _arq = [None, 0, None]  # arquivo, fim, pid dono
+
+    def __init__(self, pos, n):
+        self.pos, self.n = pos, n
+
+    def __len__(self):
+        return self.n
+
+    @classmethod
+    def gravar(cls, dados):
+        a = cls._arq
+        if a[0] is None or a[2] != os.getpid():
+            a[0], a[1], a[2] = tempfile.TemporaryFile(dir=os.environ.get("CONECTOR_TRABALHO_DIR") or None), 0, os.getpid()
+        pos, mv, feito = a[1], memoryview(dados), 0
+        while feito < len(mv):
+            feito += os.pwrite(a[0].fileno(), mv[feito:feito + (1 << 30)], pos + feito)
+        a[1] = pos + feito
+        return cls(pos, feito)
+
+    def ler(self):
+        fd, partes, feito = self._arq[0].fileno(), [], 0
+        while feito < self.n:
+            b = os.pread(fd, min(self.n - feito, 1 << 30), self.pos + feito)
+            if not b:
+                raise OSError("despejo do compactado truncado")
+            partes.append(b)
+            feito += len(b)
+        return partes[0] if len(partes) == 1 else b"".join(partes)
+
+
+def _compacto_de(dados, n):
+    c = Compacto.__new__(Compacto)
+    c.dados, c.n = dados, n
+    return c
+
+
+def compactos_para_disco(cm, p):
+    """U-c (ensaio 9: o compactado do coordenador ia de 0,4 a 1,6 GB entre as ondas 175 e 178, ~200 MB por tabela
+    grande, até o fim da carga): o `Compacto` da tabela cuja última leitora terminou (`livre`) vai para o disco, porque
+    só a conciliação ainda o abre. Devolve os bytes soltos do heap."""
+    if not all(hasattr(cm, n) for n in ("vistas", "origem", "aguardam", "_nome_ent")):
+        return 0
+    ents = [cm._nome_ent(p["tabela"], dt) for dt in p["destinos"]]
+    soltos = 0
+    for d, kk in [(cm.vistas, p["tabela"])] + [(cm.origem, e) for e in ents] + [(cm.aguardam, e) for e in ents]:
+        v = dict.get(d, kk)
+        if type(v) is Compacto:
+            soltos += v.para_disco()
+    return soltos
 
 
 def medir(cm):
@@ -167,7 +242,9 @@ def medir(cm):
     def soma(d):
         return sum(len(x) for x in d.values() if isinstance(x, (set, dict)))
     vistas, origem, aguardam, ext = (getattr(cm, n, None) or {} for n in ("vistas", "origem", "aguardam", "existente"))
-    comp = sum(len(x.dados) for d in (vistas, origem, aguardam) for x in d.values() if isinstance(x, Compacto))
+    cs = [x for d in (vistas, origem, aguardam) for x in d.values() if isinstance(x, Compacto)]
+    comp = sum(len(x.dados) for x in cs if not x.no_disco())
+    disco = sum(len(x.dados) for x in cs if x.no_disco())
     try:
         with open("/proc/self/statm") as f:
             rss = int(f.read().split()[1]) * os.sysconf("SC_PAGE_SIZE") // 2 ** 20
@@ -177,7 +254,7 @@ def medir(cm):
             "vistas_linhas": soma(vistas), "origem_linhas": soma(origem), "pendencias_lista": len(getattr(cm, "pend", ())),
             "pendencias": len(getattr(cm, "pend", ()))
             + sum((cm.__dict__.get("pend_dobradas") or {}).values()),
-            "compactado_mb": round(comp / 2 ** 20, 1)}
+            "compactado_mb": round(comp / 2 ** 20, 1), "compactado_disco_mb": round(disco / 2 ** 20, 1)}
 
 
 def ultimo_uso(n, refs, pos):
@@ -243,10 +320,12 @@ def _fim_onda(cm, k, onda, uso, log=True, livre=None, propria=None, banco=None):
         return  # carga de teste sem o estado completo
     for i in onda:
         _compactar_tabela(cm, cm.plano[i], lim)
-    livres, sem_leitor = set(), set()
+    livres, sem_leitor, soltos = set(), set(), 0
     for j, p in enumerate(cm.plano):
         t = p["tabela"]
         lv = livre(j) if livre is not None else uso[j] <= k
+        if lv:
+            soltos += compactos_para_disco(cm, p)
         if banco is not None and lv:
             banco.discard(t)
         if (lv or (banco is not None and propria(j))) and len(cm.existente.get(t) or ()) >= lim:
@@ -262,7 +341,8 @@ def _fim_onda(cm, k, onda, uso, log=True, livre=None, propria=None, banco=None):
             d = getattr(cm, nome, None)
             for kk in [x for x in (d or {}) if isinstance(x, tuple) and x and x[0] in sem_leitor]:
                 del d[kk]
-        memoria.liberar()  # M1: o de-para grande solto volta ao sistema (senão o RSS só cresce)
+    if livres or soltos:
+        memoria.liberar()  # M1/U-c: o de-para grande e o compactado soltos voltam ao sistema (malloc_trim)
     m = medir(cm)
     mem = cm.__dict__.setdefault("memoria", {})
     mem["ondas"] = mem.get("ondas", 0) + 1
