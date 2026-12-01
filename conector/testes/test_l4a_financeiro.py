@@ -21,6 +21,17 @@ class _Falso(carga_mapa.CargaMapa):
         self.seq = collections.defaultdict(lambda: 1)
 
 
+class _Leitor:
+    """Origem falsa da tabela inteira (o `#seq_livre` lê a tabela de uma vez, em _preparar_seq_livre)."""
+
+    def __init__(self, nomes, linhas):
+        self.nomes, self.linhas = nomes, linhas
+
+    def ler_tudo(self, tabela, colunas=None):
+        idx = [self.nomes.index(c) for c in colunas]
+        return colunas, iter([tuple(x[i] for i in idx) for x in self.linhas])
+
+
 class CredorEAjusteL4a(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -57,11 +68,20 @@ class CredorEAjusteL4a(unittest.TestCase):
         (s,) = self._cols("MFDESACR", "ajuste_titulo", "sequencia")
         self.assertEqual(s["coluna"], "#seq_livre:EMPRESA+COD+DOC+SERIE+TIPO+PARC+TP_LAN:SEQ")
         m = _Falso()
-        m._seq_livre = {s["coluna"]: {"9": (4, 1)}}
+        # L'''1 (Rq2-4): pela leitura da tabela inteira (_preparar_seq_livre). Mesma parcela: o ajuste de TIPO 1 e o
+        # de TIPO 2 com SEQ 1 são grupos diferentes (não renumeram); no TIPO 1, o SEQ 1 repetido vira maior + 1
+        nomes = ["ID", "EMPRESA", "COD", "DOC", "SERIE", "TIPO", "PARC", "TP_LAN", "SEQ"]
+        m.lt = _Leitor(nomes, [(7, 1, 3, 50, "U", 1, 1, "D", 1), (8, 1, 3, 50, "U", 1, 1, "D", 2),
+                               (9, 1, 3, 50, "U", 1, 1, "D", 1), (10, 1, 3, 50, "U", 2, 1, "D", 1),
+                               (11, 1, 3, 50, "U", 1, 1, "D", None)])
+        prep = m._preparar_seq_livre(self.plano["MFDESACR"])
+        self.assertEqual(prep, {s["coluna"]: {"9": (3, 1), "11": (4, None)}})
+        m._seq_livre = prep
         pend = []
-        self.assertEqual(m._seq_livre_valor(s["coluna"], {"SEQ": 1}, "9", pend), 4)
+        self.assertEqual(m._seq_livre_valor(s["coluna"], {"SEQ": 1}, "9", pend), 3)
         self.assertEqual(pend[0][0], "sequencia_renumerada")
         self.assertEqual(m._seq_livre_valor(s["coluna"], {"SEQ": 2}, "8", []), 2)  # única: fica
+        self.assertEqual(m._seq_livre_valor(s["coluna"], {"SEQ": 1}, "10", []), 1)  # outro tipo: grupo próprio
         (o,) = self._cols("MFDESACR", "ajuste_titulo", "sequencia_origem")
         self.assertEqual(o["coluna"], "SEQ")
 

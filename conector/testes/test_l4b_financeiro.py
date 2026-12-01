@@ -40,6 +40,17 @@ class _Motor(_Falso):
         return 1
 
 
+class _Leitor:
+    """Origem falsa da tabela inteira (o `#seq_livre` lê a tabela de uma vez, em _preparar_seq_livre)."""
+
+    def __init__(self, nomes, linhas):
+        self.nomes, self.linhas = nomes, linhas
+
+    def ler_tudo(self, tabela, colunas=None):
+        idx = [self.nomes.index(c) for c in colunas]
+        return colunas, iter([tuple(x[i] for i in idx) for x in self.linhas])
+
+
 class _Linha(dict):
     """Linha falsa da origem: coluna não dada é vazia."""
 
@@ -102,12 +113,18 @@ class FinanceiroL4b(unittest.TestCase):
         orig = self._col("MFCTAREC", "parcela_receber", "sequencia_origem")
         self.assertEqual(orig["coluna"], "PARC")
         m = _Motor(self.plano["MFCTAREC"])
+        # L'''1 (Rq2-4): pela leitura da tabela inteira (_preparar_seq_livre); 2 títulos, um com a parcela 1 repetida
+        nomes = ["ID", "EMPRESA", "DEV", "COD", "DOC", "SERIE", "PARC"]
+        m.existente, m.lt = {}, _Leitor(nomes, [(1, 1, 5, 7, 100, "A", 1), (2, 1, 5, 7, 100, "A", 1),
+                                                (3, 1, 5, 7, 100, "A", 2), (4, 1, 5, 7, 101, "A", 1)])
+        prep = m._preparar_seq_livre(self.plano["MFCTAREC"])
+        self.assertEqual(prep, {seq["coluna"]: {"2": (3, 1)}})  # a primeira fica; a repetida: maior do título + 1
+        m._seq_livre = prep
         pend = []
-        m._seq_livre = {seq["coluna"]: {"k1": (3, 1)}}
-        m._chave = lambda v: str(v)
-        self.assertEqual(m._seq_livre_valor(seq["coluna"], {"PARC": 1}, "k1", pend), 3)
+        self.assertEqual(m._seq_livre_valor(seq["coluna"], {"PARC": 1}, "2", pend), 3)
         self.assertEqual(pend[0][0], "sequencia_renumerada")
-        self.assertEqual(m._seq_livre_valor(seq["coluna"], {"PARC": 2}, "k2", []), 2)
+        self.assertEqual(m._seq_livre_valor(seq["coluna"], {"PARC": 1}, "1", []), 1)  # a primeira: como veio
+        self.assertEqual(m._seq_livre_valor(seq["coluna"], {"PARC": 1}, "4", []), 1)  # outro título: única
 
     def test_migracao_so_relaxa_no_migrado_e_e_repetivel(self):
         sql = open(_MIG, encoding="utf-8").read()
