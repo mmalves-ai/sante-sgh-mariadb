@@ -244,6 +244,21 @@ export const mensagensAutorizacaoOperadora = {
     titulo: 'Cancelar o pedido {protocolo}',
     motivo: 'Motivo do cancelamento',
   },
+  liberarCritica: {
+    acao: 'Liberar a crítica',
+    titulo: 'Liberar a crítica {sequencia}',
+    texto:
+      'A crítica liberada deixa de impedir o seguimento do pedido. A justificativa fica gravada na crítica e na trilha de auditoria.',
+    justificativa: 'Justificativa da liberação',
+  },
+  entregaNegativa: {
+    acao: 'Registrar a entrega',
+    titulo: 'Entrega da negativa do pedido {protocolo}',
+    texto: 'Registre como e quando a negativa por escrito chegou ao beneficiário.',
+    meio: 'Meio da entrega',
+    data: 'Data da entrega',
+    hora: 'Hora da entrega',
+  },
   auditores: {
     titulo: 'Auditores designados',
     texto:

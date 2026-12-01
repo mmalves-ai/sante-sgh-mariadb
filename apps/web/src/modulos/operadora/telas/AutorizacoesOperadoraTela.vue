@@ -16,14 +16,24 @@ import {
   type AutorizacaoDetalhe,
   type AutorizacaoResumo,
   CARATERES_ATENDIMENTO,
+  MEIOS_ENTREGA_NEGATIVA,
   type ResultadoAutorizacao,
+  ROTULOS_MEIO_ENTREGA_NEGATIVA,
   TABELAS_ITEM_GUIA,
   TIPO_GUIA,
   TIPOS_INTERNACAO,
   UFS,
 } from '@sgh/contratos';
 import { acaoPermitida } from '@sgh/dominio-operadora';
-import { SanteAlerta, SanteBotao, SanteCampoTexto, SanteData, SanteDialogo, SanteSelecao } from '@sgh/ui';
+import {
+  SanteAlerta,
+  SanteBotao,
+  SanteCampoTexto,
+  SanteData,
+  SanteDialogo,
+  SanteHora,
+  SanteSelecao,
+} from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -37,7 +47,9 @@ import {
   lerApoioAutorizacoes,
   lerAutorizacao,
   lerAutorizacoes,
+  liberarCritica,
   pedirComplemento,
+  registrarEntregaNegativa,
   responderComplemento,
   urlAnexoComplemento,
 } from '../api-autorizacao.js';
@@ -148,6 +160,8 @@ const prazo = (p: AutorizacaoDetalhe) =>
       });
 const pode = (p: AutorizacaoDetalhe, acao: Parameters<typeof acaoPermitida>[1]) =>
   acaoPermitida(p.situacao, acao);
+/** C2-122: a crítica gravada é liberada com o pedido ainda em aberto (em análise, pendente ou em junta). */
+const podeLiberar = (p: AutorizacaoDetalhe) => ['em-analise', 'pendente', 'em-junta'].includes(p.situacao);
 
 async function recarregar(): Promise<void> {
   await cliente.invalidateQueries({ queryKey: ['operadora', 'autorizacoes'] });
@@ -188,7 +202,8 @@ const dialogoDecisao = computed({
 });
 
 // Complemento (pedir e responder), junta e cancelamento: um diálogo por vez.
-type Dialogo = 'pedir' | 'responder' | 'junta' | 'cancelar';
+// C2-122: a liberação manual da crítica gravada e o registro da entrega da negativa.
+type Dialogo = 'pedir' | 'responder' | 'junta' | 'cancelar' | 'liberar' | 'entrega';
 const dialogo = ref<Dialogo | null>(null);
 const alvo = ref<AutorizacaoDetalhe | null>(null);
 const visivel = computed({
@@ -205,7 +220,19 @@ const jNotificados = ref<string | null>(null);
 const recusaDialogo = ref<string | null>(null);
 const erroDialogo = ref<unknown>(null);
 const opcoesUf = UFS.map((u) => ({ valor: u as string, rotulo: u }));
-function abrirDialogo(d: Dialogo, p: AutorizacaoDetalhe): void {
+const sequenciaCritica = ref<number | null>(null);
+const eMeio = ref<string | null>(null);
+const eData = ref<string | null>(null);
+const eHora = ref<string | null>(null);
+const opcoesMeio = MEIOS_ENTREGA_NEGATIVA.map((m) => ({
+  valor: m as string,
+  rotulo: ROTULOS_MEIO_ENTREGA_NEGATIVA[m],
+}));
+function abrirDialogo(d: Dialogo, p: AutorizacaoDetalhe, sequencia: number | null = null): void {
+  sequenciaCritica.value = sequencia;
+  eMeio.value = null;
+  eData.value = apoio.data.value?.hoje ?? null;
+  eHora.value = null;
   texto.value = '';
   jNome.value = '';
   jCrm.value = '';
@@ -221,13 +248,17 @@ const tituloDialogo = computed(() => {
   if (dialogo.value === 'pedir') return t('operadoraAutorizacao.complemento.tituloPedir');
   if (dialogo.value === 'responder') return t('operadoraAutorizacao.complemento.tituloResponder');
   if (dialogo.value === 'junta') return t('operadoraAutorizacao.junta.titulo');
+  if (dialogo.value === 'liberar')
+    return t('operadoraAutorizacao.liberarCritica.titulo', { sequencia: sequenciaCritica.value ?? '' });
+  if (dialogo.value === 'entrega') return t('operadoraAutorizacao.entregaNegativa.titulo', { protocolo: p });
   return t('operadoraAutorizacao.cancelar.titulo', { protocolo: p });
 });
-const dialogoCompleto = computed(
-  () =>
-    texto.value.trim().length >= 10 &&
-    (dialogo.value !== 'junta' ||
-      (jNome.value.trim().length >= 3 && /^\d{1,15}$/.test(jCrm.value.trim()) && !!jNotificados.value)),
+const dialogoCompleto = computed(() =>
+  dialogo.value === 'entrega'
+    ? !!eMeio.value && !!eData.value && !!eHora.value && /^\d{2}:\d{2}$/.test(eHora.value)
+    : texto.value.trim().length >= 10 &&
+      (dialogo.value !== 'junta' ||
+        (jNome.value.trim().length >= 3 && /^\d{1,15}$/.test(jCrm.value.trim()) && !!jNotificados.value)),
 );
 async function confirmarDialogo(): Promise<void> {
   const p = alvo.value;
@@ -237,18 +268,25 @@ async function confirmarDialogo(): Promise<void> {
   try {
     const v = { versao: p.versao };
     const r =
-      dialogo.value === 'pedir'
-        ? await pedirComplemento(p.id, { ...v, pedido: texto.value })
-        : dialogo.value === 'responder'
-          ? await responderComplemento(p.id, { ...v, resposta: texto.value })
-          : dialogo.value === 'junta'
-            ? await abrirJunta(p.id, {
-                ...v,
-                divergencia: texto.value,
-                desempatador: { nome: jNome.value, crm: jCrm.value.trim(), uf: jUf.value },
-                notificadosEm: jNotificados.value,
-              })
-            : await cancelarAutorizacao(p.id, { ...v, motivo: texto.value });
+      dialogo.value === 'liberar'
+        ? await liberarCritica(p.id, sequenciaCritica.value ?? 0, { justificativa: texto.value })
+        : dialogo.value === 'entrega'
+          ? await registrarEntregaNegativa(p.id, {
+              meio: eMeio.value,
+              entregueEm: `${eData.value}T${eHora.value}`,
+            })
+          : dialogo.value === 'pedir'
+            ? await pedirComplemento(p.id, { ...v, pedido: texto.value })
+            : dialogo.value === 'responder'
+              ? await responderComplemento(p.id, { ...v, resposta: texto.value })
+              : dialogo.value === 'junta'
+                ? await abrirJunta(p.id, {
+                    ...v,
+                    divergencia: texto.value,
+                    desempatador: { nome: jNome.value, crm: jCrm.value.trim(), uf: jUf.value },
+                    notificadosEm: jNotificados.value,
+                  })
+                : await cancelarAutorizacao(p.id, { ...v, motivo: texto.value });
     await gravado(r);
   } catch (e) {
     if (e instanceof ErroApi && e.problema?.detail && [400, 403, 404, 409].includes(e.status))
@@ -263,7 +301,9 @@ const rotuloTexto = computed(() =>
       ? t('operadoraAutorizacao.complemento.resposta')
       : dialogo.value === 'junta'
         ? t('operadoraAutorizacao.junta.divergencia')
-        : t('operadoraAutorizacao.cancelar.motivo'),
+        : dialogo.value === 'liberar'
+          ? t('operadoraAutorizacao.liberarCritica.justificativa')
+          : t('operadoraAutorizacao.cancelar.motivo'),
 );
 const imprimir = () => window.print();
 
@@ -711,7 +751,16 @@ watch(ligada, (v) => {
                     })
                   }}
                 </template>
-                <template v-else>{{ t('operadoraAutorizacao.ficha.pendenteLiberacao') }}</template>
+                <template v-else>
+                  {{ t('operadoraAutorizacao.ficha.pendenteLiberacao') }}
+                  <SanteBotao
+                    v-if="podeDecidir && podeLiberar(ficha.data.value)"
+                    variante="secundario"
+                    :rotulo="t('operadoraAutorizacao.liberarCritica.acao')"
+                    :data-testid="`aut-liberar-critica-${c.sequencia}`"
+                    @acionar="abrirDialogo('liberar', ficha.data.value, c.sequencia)"
+                  />
+                </template>
               </li>
             </ul>
           </template>
@@ -775,7 +824,16 @@ watch(ligada, (v) => {
                       })
                     }}
                   </template>
-                  <template v-else>{{ t('operadoraAutorizacao.ficha.negativaNaoEntregue') }}</template>
+                  <template v-else>
+                    {{ t('operadoraAutorizacao.ficha.negativaNaoEntregue') }}
+                    <SanteBotao
+                      v-if="podeRegistrar && ficha.data.value.negativa.situacao === 'emitida'"
+                      variante="secundario"
+                      :rotulo="t('operadoraAutorizacao.entregaNegativa.acao')"
+                      data-testid="aut-registrar-entrega"
+                      @acionar="abrirDialogo('entrega', ficha.data.value)"
+                    />
+                  </template>
                   <template v-if="ficha.data.value.negativa.prazoEntregaEm">
                     ·
                     {{
@@ -881,7 +939,33 @@ watch(ligada, (v) => {
           {{ t('operadoraAutorizacao.complemento.texto') }}
         </p>
         <p v-if="dialogo === 'junta'" class="secundario">{{ t('operadoraAutorizacao.junta.texto') }}</p>
+        <p v-if="dialogo === 'liberar'" class="secundario">
+          {{ t('operadoraAutorizacao.liberarCritica.texto') }}
+        </p>
+        <template v-if="dialogo === 'entrega'">
+          <p class="secundario">{{ t('operadoraAutorizacao.entregaNegativa.texto') }}</p>
+          <SanteSelecao
+            v-model="eMeio"
+            :rotulo="t('operadoraAutorizacao.entregaNegativa.meio')"
+            :opcoes="opcoesMeio"
+            obrigatorio
+            data-testid="aut-entrega-meio"
+          />
+          <SanteData
+            v-model="eData"
+            :rotulo="t('operadoraAutorizacao.entregaNegativa.data')"
+            editavel
+            data-testid="aut-entrega-data"
+          />
+          <SanteHora
+            v-model="eHora"
+            :rotulo="t('operadoraAutorizacao.entregaNegativa.hora')"
+            editavel
+            data-testid="aut-entrega-hora"
+          />
+        </template>
         <SanteCampoTexto
+          v-else
           id="aut-dialogo-texto"
           v-model="texto"
           :rotulo="rotuloTexto"

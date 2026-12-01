@@ -950,6 +950,41 @@ export class PortaAutorizacaoOperadoraPropria
         await historico(a.id, 'cancelamento', 'cancelada', a.motivo);
         return { id: a.id, versao };
       },
+      async liberarCritica(a) {
+        await pedido(a.id);
+        const cp = await tx.uma(
+          `SELECT id, versao, liberada FROM critica_pedido_autorizacao
+            WHERE pedido_autorizacao_plano_id = ? AND sequencia = ? AND excluido_em IS NULL FOR UPDATE`,
+          [a.id, a.sequencia],
+        );
+        if (!cp) throw recusa('critica-inexistente', 'A crítica não está gravada neste pedido.');
+        if (Number(cp['liberada'])) throw recusa('critica-ja-liberada', 'A crítica já foi liberada.');
+        await tx.alterar('critica_pedido_autorizacao', num(cp['id']), num(cp['versao']), {
+          liberada: true,
+          liberada_em: new Date(),
+          liberada_por_usuario_id: tx.contexto.usuario,
+          justificativa_liberacao: a.justificativa,
+        });
+        return { id: num(cp['id']) };
+      },
+      async registrarEntregaNegativa(a) {
+        await pedido(a.id);
+        const n = await tx.uma(
+          `SELECT id, versao, situacao FROM negativa_cobertura
+            WHERE pedido_autorizacao_plano_id = ? AND estabelecimento_id = ? AND excluido_em IS NULL
+            ORDER BY id DESC LIMIT 1 FOR UPDATE`,
+          [a.id, est],
+        );
+        if (!n) throw recusa('negativa-inexistente', 'Este pedido não tem negativa formal emitida.');
+        if (txt(n['situacao']) !== 'emitida')
+          throw recusa('negativa-ja-entregue', 'A entrega desta negativa já foi registrada.');
+        await tx.alterar('negativa_cobertura', num(n['id']), num(n['versao']), {
+          situacao: 'entregue',
+          meio_entrega: a.meio,
+          entregue_em: new Date(a.entregueEm.length === 16 ? `${a.entregueEm}:00` : a.entregueEm),
+        });
+        return { id: num(n['id']) };
+      },
       async designar(d) {
         await exigirOperadora(tx, est, d.operadora);
         const prof = await profissionalDoConselho(d);

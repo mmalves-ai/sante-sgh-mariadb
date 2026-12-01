@@ -582,6 +582,99 @@ describe('autorização de guias da operadora (etapa 5, F4), pela HTTP', { timeo
       ).toBe(true);
   });
 
+  it('C2-122: o auditor libera a crítica gravada com a justificativa; o atendimento registra a entrega da negativa', async () => {
+    const atende = pedir(ligado, await entrar(ligado, 'SINT.OPE.ATENDE'));
+    const auditor = pedir(ligado, await entrar(ligado, 'SINT.OPE.AUDITOR'));
+    const itens = (await atende.get(A)).json().itens as { id: number; situacao: string }[];
+    const aberto = itens.find((x) => ['em-analise', 'pendente', 'em-junta'].includes(x.situacao));
+    const negado = itens.find((x) => x.situacao === 'negada');
+    expect(aberto && negado, JSON.stringify(itens.map((x) => x.situacao))).toBeTruthy();
+    const critica = {
+      sequencia: 1,
+      codigo: 'fora-do-rol',
+      descricao: 'Procedimento sintético fora do rol',
+      forma: 'automatica',
+      em: '2026-10-23T10:00:00',
+      liberada: false,
+      liberadaEm: null,
+      liberadaPor: null,
+      justificativa: null,
+    };
+    autorizacao.semearCriticas(aberto!.id, { criticas: [critica], negativa: null });
+    autorizacao.semearCriticas(negado!.id, {
+      criticas: [],
+      negativa: {
+        numero: 'NEG-SINT-1',
+        fundamento: 'fora_rol',
+        clausula: null,
+        descricao: 'Negativa sintética',
+        situacao: 'emitida',
+        emitidaEm: '2026-10-23T09:00:00',
+        prazoEntregaEm: null,
+        meioEntrega: null,
+        entregueEm: null,
+      },
+    });
+    const L = `${A}/${aberto!.id}/criticas/1/liberacao`;
+    // O atendimento não libera crítica (permissão de decidir); justificativa curta é 400.
+    expect(
+      (await atende.post(L, { justificativa: 'Liberação sintética com justificativa' })).statusCode,
+    ).toBe(403);
+    expect((await auditor.post(L, { justificativa: 'curta' })).statusCode).toBe(400);
+    expect(
+      (
+        await auditor.post(`${A}/${aberto!.id}/criticas/9/liberacao`, {
+          justificativa: 'Sem crítica nesta sequência',
+        })
+      ).json(),
+    ).toMatchObject({ codigo: 'critica-inexistente' });
+    const lib = await auditor.post(L, { justificativa: 'Liberação sintética com justificativa' });
+    expect(lib.statusCode, lib.body).toBe(200);
+    expect(lib.json()).toMatchObject({ ok: true, id: aberto!.id });
+    const f = (await auditor.get(`${A}/${aberto!.id}`)).json();
+    expect(f.criticasGravadas[0]).toMatchObject({
+      liberada: true,
+      liberadaPor: 'SINT.OPE.AUDITOR',
+      justificativa: 'Liberação sintética com justificativa',
+    });
+    expect((await auditor.post(L, { justificativa: 'Liberação sintética repetida' })).json()).toMatchObject({
+      codigo: 'critica-ja-liberada',
+    });
+
+    // A entrega da negativa: sem negativa, no futuro, antes da emissão; depois a entrega e a repetição.
+    const N = `${A}/${negado!.id}/negativa/entrega`;
+    expect(
+      (
+        await atende.post(`${A}/${aberto!.id}/negativa/entrega`, {
+          meio: 'email',
+          entregueEm: '2026-10-23T09:30',
+        })
+      ).json(),
+    ).toMatchObject({ codigo: 'negativa-inexistente' });
+    expect((await atende.post(N, { meio: 'fax', entregueEm: '2026-10-23T09:30' })).statusCode).toBe(400);
+    expect((await atende.post(N, { meio: 'email', entregueEm: '2026-10-24T09:30' })).json()).toMatchObject({
+      codigo: 'entrega-no-futuro',
+    });
+    expect((await atende.post(N, { meio: 'email', entregueEm: '2026-10-23T08:59' })).json()).toMatchObject({
+      codigo: 'entrega-antes-da-emissao',
+    });
+    const ent = await atende.post(N, { meio: 'correspondencia', entregueEm: '2026-10-23T09:30' });
+    expect(ent.statusCode, ent.body).toBe(200);
+    expect((await atende.get(`${A}/${negado!.id}`)).json().negativa).toMatchObject({
+      situacao: 'entregue',
+      meioEntrega: 'correspondencia',
+      entregueEm: '2026-10-23T09:30:00',
+    });
+    expect((await atende.post(N, { meio: 'email', entregueEm: '2026-10-23T09:40' })).json()).toMatchObject({
+      codigo: 'negativa-ja-entregue',
+    });
+    for (const ev of ['operadora.autorizacao.critica-liberada', 'operadora.autorizacao.negativa-entregue'])
+      expect(
+        trilha.eventos.some((e) => e.evento === ev),
+        ev,
+      ).toBe(true);
+  });
+
   it('W0-10: alterar a designação com o motivo; trocar o auditor com pedidos em análise recusa sem a redistribuição', async () => {
     const gestor = pedir(ligado, await entrar(ligado, 'SINT.OPERADORA'));
     const atende = pedir(ligado, await entrar(ligado, 'SINT.OPE.ATENDE'));

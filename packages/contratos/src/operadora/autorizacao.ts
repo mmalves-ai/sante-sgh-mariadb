@@ -256,6 +256,33 @@ export const esquemaCancelarAutorizacao = z
   .strict();
 export type CancelarAutorizacaoEntrada = z.infer<typeof esquemaCancelarAutorizacao>;
 
+/** C2-122: a liberação manual de uma crítica gravada no pedido, com a justificativa do auditor. */
+export const esquemaLiberarCritica = z
+  .object({ justificativa: texto(1000, 10, 'Justifique a liberação (10 caracteres ou mais).') })
+  .strict();
+export type LiberarCriticaEntrada = z.infer<typeof esquemaLiberarCritica>;
+
+/** C2-122: os meios de entrega da negativa formal ao beneficiário (RN 395). */
+export const MEIOS_ENTREGA_NEGATIVA = ['email', 'correspondencia', 'portal', 'presencial'] as const;
+export type MeioEntregaNegativa = (typeof MEIOS_ENTREGA_NEGATIVA)[number];
+export const ROTULOS_MEIO_ENTREGA_NEGATIVA: Readonly<Record<MeioEntregaNegativa, string>> = {
+  email: 'E-mail',
+  correspondencia: 'Correspondência',
+  portal: 'Portal do beneficiário',
+  presencial: 'Presencial',
+};
+
+/** C2-122: o registro da entrega da negativa ao beneficiário (o meio e o instante, AAAA-MM-DDTHH:MM). */
+export const esquemaEntregaNegativa = z
+  .object({
+    meio: z.enum(MEIOS_ENTREGA_NEGATIVA, { message: 'Escolha o meio da entrega.' }),
+    entregueEm: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/, 'Informe a data e a hora da entrega.'),
+  })
+  .strict();
+export type EntregaNegativaEntrada = z.infer<typeof esquemaEntregaNegativa>;
+
 export const esquemaDesignarAuditor = z
   .object({
     operadora: id,
@@ -611,6 +638,16 @@ export const ROTAS_OPERADORA_F4 = {
     permissao: 'operadora.autorizacao.decidir',
   },
   cancelar: { caminho: 'operadora/autorizacoes/:id/cancelar', permissao: 'operadora.autorizacao.registrar' },
+  /** C2-122: a liberação manual da crítica gravada (auditor designado, com a justificativa). */
+  liberarCritica: {
+    caminho: 'operadora/autorizacoes/:id/criticas/:sequencia/liberacao',
+    permissao: 'operadora.autorizacao.decidir',
+  },
+  /** C2-122: o registro da entrega da negativa formal ao beneficiário (meio e data). */
+  entregaNegativa: {
+    caminho: 'operadora/autorizacoes/:id/negativa/entrega',
+    permissao: 'operadora.autorizacao.registrar',
+  },
   auditores: { caminho: 'operadora/auditores', permissao: 'operadora.auditor.designar' },
   designar: { caminho: 'operadora/auditores', permissao: 'operadora.auditor.designar' },
   encerrar: { caminho: 'operadora/auditores/:id/encerrar', permissao: 'operadora.auditor.designar' },
@@ -673,6 +710,14 @@ export const MENSAGENS_AUTORIZACAO: Readonly<Record<string, string>> = {
   'notificacao-no-futuro':
     'O aviso da junta ao profissional e ao beneficiário já tem de ter sido dado (hoje ou antes).',
   'desempatador-e-o-solicitante': 'O desempatador não pode ser o profissional que pediu.',
+  'critica-inexistente': 'A crítica não está gravada neste pedido.',
+  'critica-ja-liberada': 'A crítica já foi liberada.',
+  'liberacao-situacao-nao-permite': 'A crítica só é liberada com o pedido em análise, pendente ou em junta.',
+  'negativa-inexistente': 'Este pedido não tem negativa formal emitida.',
+  'negativa-ja-entregue': 'A entrega desta negativa já foi registrada.',
+  'negativa-cancelada': 'A negativa foi cancelada: não há entrega a registrar.',
+  'entrega-antes-da-emissao': 'A entrega não pode ser anterior à emissão da negativa.',
+  'entrega-no-futuro': 'A entrega já tem de ter acontecido (agora ou antes).',
   'auditor-ja-designado': 'Este usuário já está designado como auditor desta operadora.',
   'auditor-inexistente': 'A designação não existe nesta operadora.',
   'auditor-ja-encerrado': 'A designação já está encerrada.',

@@ -505,6 +505,52 @@ export function problemasDaJunta(
   return p;
 }
 
+// ── Liberação manual da crítica e entrega da negativa (C2-122) ───────────────────────────────────
+
+/** A crítica gravada só é liberada com o pedido ainda aberto à análise (em análise, pendente ou em junta). */
+const LIBERA_CRITICA: ReadonlySet<SituacaoAutorizacao> = new Set(['em-analise', 'pendente', 'em-junta']);
+
+/**
+ * C2-122: a liberação manual da crítica gravada vale para o auditor designado, com o pedido em aberto, sobre a crítica
+ * do pedido ainda não liberada (a justificativa é conferida no contrato da entrada).
+ */
+export function problemasDaLiberacaoCritica(x: {
+  readonly situacao: SituacaoAutorizacao;
+  readonly auditorDesignado: boolean;
+  readonly critica: { readonly liberada: boolean } | null;
+}): Problema[] {
+  const p: Problema[] = [];
+  if (!x.auditorDesignado) p.push({ codigo: 'auditor-nao-designado', campo: 'auditor' });
+  if (!LIBERA_CRITICA.has(x.situacao))
+    p.push({ codigo: 'liberacao-situacao-nao-permite', campo: 'situacao' });
+  if (!x.critica) p.push({ codigo: 'critica-inexistente', campo: 'sequencia' });
+  else if (x.critica.liberada) p.push({ codigo: 'critica-ja-liberada', campo: 'sequencia' });
+  return p;
+}
+
+/** Os instantes comparáveis (AAAA-MM-DDTHH:MM, sem os segundos). */
+const minuto = (v: string): string => v.replace(' ', 'T').slice(0, 16);
+
+/**
+ * C2-122: o registro da entrega da negativa formal (RN 395) ao beneficiário: a negativa emitida e ainda não entregue,
+ * com a entrega entre a emissão e agora.
+ */
+export function problemasDaEntregaNegativa(
+  e: { readonly entregueEm: string },
+  negativa: { readonly situacao: string; readonly emitidaEm: string } | null,
+  agora: string,
+): Problema[] {
+  if (!negativa) return [{ codigo: 'negativa-inexistente', campo: 'negativa' }];
+  if (negativa.situacao === 'entregue') return [{ codigo: 'negativa-ja-entregue', campo: 'negativa' }];
+  if (negativa.situacao === 'cancelada') return [{ codigo: 'negativa-cancelada', campo: 'negativa' }];
+  const p: Problema[] = [];
+  const em = minuto(e.entregueEm);
+  if (em > minuto(agora)) p.push({ codigo: 'entrega-no-futuro', campo: 'entregueEm' });
+  if (negativa.emitidaEm && em < minuto(negativa.emitidaEm))
+    p.push({ codigo: 'entrega-antes-da-emissao', campo: 'entregueEm' });
+  return p;
+}
+
 // ── Designação dos auditores ─────────────────────────────────────────────────────────────────────
 
 /** O conselho da categoria do auditor (médico: CRM; enfermeiro: COREN). */

@@ -15,6 +15,7 @@ import {
   type CriticaAutomatica,
   type DecidirAutorizacaoEntrada,
   type DesignarAuditorEntrada,
+  type EntregaNegativaEntrada,
   MENSAGENS_AUTORIZACAO,
   ORIGENS_ATENDIMENTO_OPERADORA,
   type RegistrarAutorizacaoEntrada,
@@ -44,7 +45,9 @@ import {
   problemasDaAlcada,
   type Problema,
   problemasDaDesignacao,
+  problemasDaEntregaNegativa,
   problemasDaJunta,
+  problemasDaLiberacaoCritica,
   problemasDoPedido,
   type ResultadoDecisao,
   situacaoGuiaTiss,
@@ -586,6 +589,45 @@ export class ServicoAutorizacaoOperadora {
     if (!(await this.auditorDoPedido(c, login, a)))
       throw recusaDasRegras([{ codigo: 'auditor-nao-designado', campo: 'auditor' }]);
     return a;
+  }
+
+  /** C2-122: a liberação manual da crítica gravada: o auditor designado, com o pedido em aberto e a crítica não liberada. */
+  async conferirLiberacaoCritica(
+    c: ContextoAutorizacao,
+    id: number,
+    sequencia: number,
+    login: string,
+  ): Promise<DadosAutorizacao> {
+    const a = await this.porta.autorizacao(c, id);
+    if (!a) throw naoEncontrada();
+    const [auditor, gravadas] = await Promise.all([
+      this.auditorDoPedido(c, login, a),
+      this.porta.criticasENegativa(c, id),
+    ]);
+    const p = problemasDaLiberacaoCritica({
+      situacao: a.situacao,
+      auditorDesignado: auditor !== null,
+      critica: gravadas.criticas.find((x) => x.sequencia === sequencia) ?? null,
+    });
+    if (p.length) throw recusaDasRegras(p);
+    return a;
+  }
+
+  /** C2-122: a entrega da negativa formal: a negativa emitida e não entregue, entre a emissão e agora. */
+  async conferirEntregaNegativa(
+    c: ContextoAutorizacao,
+    id: number,
+    e: EntregaNegativaEntrada,
+  ): Promise<{ autorizacao: DadosAutorizacao; numero: string }> {
+    const a = await this.porta.autorizacao(c, id);
+    if (!a) throw naoEncontrada();
+    const [gravadas, { agora }] = await Promise.all([
+      this.porta.criticasENegativa(c, id),
+      this.porta.relogio(c),
+    ]);
+    const p = problemasDaEntregaNegativa(e, gravadas.negativa, agora);
+    if (p.length) throw recusaDasRegras(p);
+    return { autorizacao: a, numero: gravadas.negativa?.numero ?? '' };
   }
 
   conferirResposta(c: ContextoAutorizacao, id: number): Promise<DadosAutorizacao> {
