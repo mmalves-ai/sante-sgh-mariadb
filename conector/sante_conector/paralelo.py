@@ -126,6 +126,17 @@ _FORA = frozenset({"lt", "cr", "progresso", "_tab_atual", "mapa_exec", "plano", 
                    # juntadas (carga.normalizar_contagens), sem receber o conjunto de cada gravador
                    "_det_vistos", "_det_fora"})
 _SO_CACHE = set()  # no gravador: tabelas do plano cujo de-para só foi LIDO do banco (não volta ao coordenador)
+# U-b (ensaio 9, 01/12/2026): tabelas grandes cujo de-para o coordenador nunca guarda (`_Agenda.grandes`, D1). O gravador
+# mandava a diferença inteira do de-para delas (TBVLRMEM: 3 destinos x 6,19 M chaves) e `_partir` a materializava em
+# lista de pares antes de picar; o coordenador desembrulhava parte a parte só para descartar (`sem_depara_grande`). Na
+# junção da TBVLRMEM, gravador e coordenador somaram o pico de 17 GiB. Agora o gravador manda só a marca `_NoBanco`
+# (o número de chaves): o de-para já está no conector_origem (commit antes da junção) e o coordenador fica com o nome.
+_GRANDES = [frozenset()]
+
+
+class _NoBanco(int):
+    """Marca no lugar do de-para de tabela grande na diferença do gravador: o número de chaves tocadas."""
+    __slots__ = ()
 ESTADO_MIN = 20000
 
 
@@ -672,6 +683,10 @@ def _delta(cm, base):
             for k, (velho, tam, num) in v.ant.items():
                 if quem == "" and n == "existente" and k in _SO_CACHE:
                     continue  # de-para só lido do banco: o coordenador relê se precisar
+                if quem == "" and n == "existente" and k in _GRANDES[0]:  # U-b: só a marca (o de-para está no banco)
+                    x = dict.get(v, k, _FALTA)
+                    ops.append((quem, n, "put", k, _NoBanco(len(x) if isinstance(x, dict) else 0)))
+                    continue
                 novo = dict.get(v, k, _FALTA)
                 lims = _FILTRO.get((n, k)) if quem == "" else None
                 if lims is not None and isinstance(novo, (dict, set)):  # tabela dividida: só as chaves das faixas
@@ -1117,7 +1132,8 @@ def _estado_gravador(cm, banco=()):
         print("conector matriz: atributos que ficam os da matriz: %s" % ", ".join(sorted(novos)), file=sys.stderr,
               flush=True)
     return pickle.dumps({"cm": attrs, "prop": pr, "todos": list(vars(cm)), "fora": fora,
-                         "existente": _nomes_depara(ex, banco)}, protocol=pickle.HIGHEST_PROTOCOL)
+                         "existente": _nomes_depara(ex, banco), "grandes": _GRANDES[0]},
+                        protocol=pickle.HIGHEST_PROTOCOL)
 
 
 def _receber_estado(cm, con):
@@ -1134,6 +1150,7 @@ def _receber_estado(cm, con):
     for n, b in est["prop"].items():
         setattr(prop, n, pickle.loads(b))
     nomes = est["existente"] or ()
+    _GRANDES[0] = frozenset(est.get("grandes") or ())
     if est["existente"] is not None:
         cm.existente = _DeParaSobDemanda(nomes, lambda t: cm._carregar_existente(t))
     _rastrear(cm)
@@ -1791,6 +1808,7 @@ def carregar(cm, contagens):
     t0 = time.monotonic()
     memoria.liberar()
     memoria.marco("fila comeca (coordenador, antes da matriz)")
+    _GRANDES[0] = frozenset()  # U-b: a da carga anterior no mesmo processo nunca vale (a `_Agenda` refaz)
     mz = _Matriz(cm)
     try:
         t1 = time.monotonic()
@@ -2217,6 +2235,7 @@ class _Agenda:
         lim = estado_min()
         self.grandes = frozenset() if self.antigo else frozenset(
             p["tabela"] for p in cm.plano if int(contagens.get(p["tabela"], 0) or 0) >= lim)
+        _GRANDES[0] = self.grandes  # U-b: vai aos gravadores na mensagem do estado (`_estado_gravador`)
         self.tocadas = {}  # tabela grande -> chaves do de-para que a diferença trouxe (e o coordenador não guardou)
         puladas = {i for i, p in enumerate(cm.plano) if p["tabela"] in pular}
         self.fila = _Fila(refs, len(cm.plano), puladas, self._partes, conflitos, self._grupo())
@@ -2281,7 +2300,8 @@ class _Agenda:
             self.banco.add(t)
         for o in ops:
             if o[0] == "" and o[1] == "existente" and o[3] in fora:
-                self.tocadas[o[3]] = self.tocadas.get(o[3], 0) + (len(o[4]) if isinstance(o[4], dict) else 1)
+                self.tocadas[o[3]] = self.tocadas.get(o[3], 0) + (
+                    int(o[4]) if isinstance(o[4], _NoBanco) else len(o[4]) if isinstance(o[4], dict) else 1)
         return [o for o in ops if not (o[0] == "" and o[1] == "existente" and o[3] in fora)]
 
     def _grupo(self):
