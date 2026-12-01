@@ -71,7 +71,6 @@ function montar(cpfNoBanco: string | null = CPF) {
       papeis: [],
       escopos: {},
       escoposConsulta: { centrosCusto: 0, locaisEstoque: 0, contasBancarias: 0 },
-      flags: [],
       conexoes: [],
       termo: { aceitouVigente: true, aceitoEm: null },
       historicoSenha: null,

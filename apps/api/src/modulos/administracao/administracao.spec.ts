@@ -74,7 +74,7 @@ describe('usuários', () => {
     expect(f.json().profissionalVinculado).toEqual({ id: 3, nome: 'ANA MÉDICA SINTETICO' });
     expect((await get(s, `${A}/usuarios/SINT.SAME`)).json().profissionalVinculado).toBeNull();
     expect(
-      f.json().operacoes.find((o: { operacao: string }) => o.operacao === 'acesso.alterarFlagsUsuario'),
+      f.json().operacoes.find((o: { operacao: string }) => o.operacao === 'acesso.alterarUsuario'),
     ).toMatchObject({ ligada: true });
     expect((await get(s, `${A}/usuarios/NINGUEM.AQUI`)).statusCode).toBe(404);
     expect(trilha.eventos.some((e) => e.evento === 'acesso.usuario.consultado')).toBe(true);
@@ -138,33 +138,16 @@ describe('usuários', () => {
     expect(velho.statusCode).toBe(409);
   });
 
-  it('W1-01: permissões complementares com a letra de cada coluna, colisão pela letra lida e ninguém a si mesmo', async () => {
+  it('F3.9: sem permissões por letra da origem: a ficha não as traz, a operação não existe e a rota some', async () => {
     const s = await entrar('SINT.GESTOR');
     const f = (await get(s, `${A}/usuarios/SINT.FATURISTA`)).json();
-    const alta = f.flags.find((x: { coluna: string }) => x.coluna === 'ALTAPAC');
-    expect(alta).toMatchObject({ letra: 'T', ligado: true, podeLigar: true, podeDesligar: true });
+    expect(f).not.toHaveProperty('flags');
+    expect(f.operacoes.map((o: { operacao: string }) => o.operacao)).not.toContain(
+      'acesso.alterarFlagsUsuario',
+    );
     const pedido = { flags: [{ coluna: 'ALTAPAC', ligado: false, antes: 'T' }] };
-    expect(
-      (await post(s, `${A}/usuarios/SINT.FATURISTA/flags`, { entrada: pedido })).statusCode,
-    ).toBeGreaterThanOrEqual(400);
-    const ok = await post(s, `${A}/usuarios/SINT.FATURISTA/flags`, { entrada: pedido, senha: SENHA });
-    expect(ok.statusCode).toBe(200);
-    const depois = (await get(s, `${A}/usuarios/SINT.FATURISTA`)).json();
-    expect(depois.flags.find((x: { coluna: string }) => x.coluna === 'ALTAPAC')).toMatchObject({
-      letra: 'F',
-    });
-    const velho = await post(s, `${A}/usuarios/SINT.FATURISTA/flags`, { entrada: pedido, senha: SENHA });
-    expect(velho.statusCode).toBe(409);
-    expect(JSON.stringify(velho.json())).toContain('conflito-versao');
-    const nunca = await post(s, `${A}/usuarios/SINT.FATURISTA/flags`, {
-      entrada: { flags: [{ coluna: 'ABRIR_GUIA_FECHADA', ligado: true, antes: '' }] },
-      senha: SENHA,
-    });
-    expect(nunca.statusCode).toBe(409);
-    expect(JSON.stringify(nunca.json())).toContain('flag-sem-letra');
-    const proprio = await post(s, `${A}/usuarios/SINT.GESTOR/flags`, { entrada: pedido, senha: SENHA });
-    expect(proprio.statusCode).toBe(409);
-    expect(JSON.stringify(proprio.json())).toContain('a-si-mesmo');
+    const r = await post(s, `${A}/usuarios/SINT.FATURISTA/flags`, { entrada: pedido, senha: SENHA });
+    expect(r.statusCode).toBe(404);
   });
 
   it('W1-01: troca de CPF sem justificativa recusada; CPF repetido entre logins recusado; com motivo grava', async () => {

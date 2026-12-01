@@ -265,7 +265,7 @@ test.describe('W1-01: telas do acesso com incluir, alterar e inativar @W1-01', (
     await expect(page).toHaveURL(/\/inicio/, { timeout: 15_000 });
   });
 
-  test('ficha do usuário: troca de CPF com justificativa, flags alteradas, senha provisória, bloquear e desbloquear', async ({
+  test('ficha do usuário: troca de CPF com justificativa, sem aba de letras, senha provisória, bloquear e desbloquear', async ({
     page,
   }) => {
     await entrar(page, 'SINT.GESTOR');
@@ -280,21 +280,8 @@ test.describe('W1-01: telas do acesso com incluir, alterar e inativar @W1-01', (
     await page.getByTestId('trocar-cpf').click();
     await gravarNaFicha(page, 'CPF digitado errado no cadastro');
     await expect(page.getByTestId('ficha-aviso')).toBeVisible({ timeout: 15_000 });
-    // Alterar as flags: a primeira chave editável muda e é gravada.
-    await page.getByTestId('ficha-aba-flags').click();
-    const chave = page.locator('#ficha-painel-flags button[role="switch"]:not([disabled])').first();
-    await expect(chave).toBeVisible();
-    const antes = await chave.getAttribute('aria-checked');
-    await chave.click();
-    await expect(page.getByTestId('flags-pendentes')).toBeVisible();
-    await page.getByTestId('flags-salvar').click();
-    await gravarNaFicha(page, 'ajuste da flag pedido pelo setor');
-    await expect(page.getByTestId('flags-pendentes')).toHaveCount(0, { timeout: 15_000 });
-    await page.reload();
-    await page.getByTestId('ficha-aba-flags').click();
-    await expect(
-      page.locator('#ficha-painel-flags button[role="switch"]:not([disabled])').first(),
-    ).not.toHaveAttribute('aria-checked', antes ?? '');
+    // F3.9: sem permissões por letra da origem; a ficha não tem essa aba.
+    await expect(page.getByTestId('ficha-aba-flags')).toHaveCount(0);
     // Senha provisória pelo gestor (troca obrigatória no próximo acesso); mostrada uma vez.
     await page.getByTestId('ficha-aba-dados').click();
     await page.getByTestId('redefinir-senha').click();

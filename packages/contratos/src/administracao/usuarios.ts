@@ -1,5 +1,5 @@
 // Contratos da tela "Usuários" (M10, ficha seção 7; cap-08 §8.9): lista paginada no servidor, ficha com grupo,
-// escopos, papéis SBIS, flags complementares, conexões e situação do termo; gravações pelas receitas do executor
+// escopos, papéis SBIS, conexões e situação do termo; gravações pelas receitas do executor
 // do M04 (e as tabelas de escopo, exatamente como o legado grava). Nada aqui leva senha, hash, código de
 // verificação nem e-mail; a ficha diz se o CPF e a senha estão definidos e só a conta da plataforma recebe o
 // número do CPF (`usuario.cpf`; para os demais, null).
@@ -141,19 +141,6 @@ export type TipoEscopo = (typeof TIPOS_ESCOPO)[number];
 export const esquemaItemEscopo = z.object({ valor: z.string(), rotulo: z.string() });
 export type ItemEscopo = z.infer<typeof esquemaItemEscopo>;
 
-export const esquemaFlagUsuario = z.object({
-  coluna: z.string(),
-  /** Letra guardada (T/F ou S/N), como o legado guarda. */
-  letra: z.string().nullable(),
-  ligado: z.boolean().nullable(),
-  /** Efeito da coluna não confirmado com a área: não gera permissão (ficha, códigos de baixa confiança). */
-  aConfirmar: z.boolean(),
-  /** W1-01: a ficha pode ligar (letra T vista na coluna) ou desligar (F vista); ausente = só o valor. */
-  podeLigar: z.boolean().optional(),
-  podeDesligar: z.boolean().optional(),
-});
-export type FlagUsuario = z.infer<typeof esquemaFlagUsuario>;
-
 export const esquemaEstadoOperacaoTela = z.object({
   operacao: z.string(),
   rotulo: z.string(),
@@ -195,7 +182,6 @@ export const esquemaFichaUsuario = z.object({
   }),
   /** Escopo de setor (bloco), recurso novo (SGH_ACESSO_ESCOPO_SETOR). */
   setores: z.array(esquemaItemEscopo),
-  flags: z.array(esquemaFlagUsuario),
   conexoes: z.array(z.object({ modulo: z.number().int(), nome: z.string(), ultima: z.string() })),
   /** Sessões ativas no sistema novo (sem token nem endereço): o que cai ao bloquear. */
   sessoes: z.array(
@@ -328,7 +314,6 @@ export const OPERACOES_USUARIOS = {
   'acesso.trocarGrupoUsuario': 'Trocar o grupo do usuário',
   'acesso.vincularEstabelecimentoUsuario': 'Dar acesso a este estabelecimento a uma conta existente',
   'acesso.encerrarVinculoUsuario': 'Encerrar o acesso da conta a este estabelecimento',
-  'acesso.alterarFlagsUsuario': 'Alterar permissões complementares',
   'acesso.redefinirSenha': 'Redefinir a senha (senha provisória)',
 } as const;
 export type OperacaoUsuario = keyof typeof OPERACOES_USUARIOS;

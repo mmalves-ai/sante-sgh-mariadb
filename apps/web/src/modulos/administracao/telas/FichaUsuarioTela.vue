@@ -9,7 +9,6 @@
 // O CPF: a conta da plataforma recebe o número (`usuario.cpf`) e o vê mascarado, com o olho para revelar; os
 // demais veem só "Informado"/"Não informado".
 import {
-  type FlagUsuario,
   type OperacaoUsuario,
   type Problema,
   type TipoEscopo,
@@ -42,7 +41,6 @@ import MensagemErro from '../../../casca/MensagemErro.vue';
 import { pode } from '../../../casca/sessao/pode.js';
 import {
   alterarEscopo,
-  alterarFlags,
   alterarNome,
   alterarSetor,
   bloquear,
@@ -103,7 +101,7 @@ watch(
 );
 
 // ---- Abas ----
-const ABAS = ['dados', 'escopos', 'papeis', 'flags', 'sessoes'] as const;
+const ABAS = ['dados', 'escopos', 'papeis', 'sessoes'] as const;
 type Aba = (typeof ABAS)[number];
 const aba = ref<Aba>('dados');
 const botoesAba = ref<HTMLButtonElement[]>([]);
@@ -127,31 +125,24 @@ function teclaAba(e: KeyboardEvent, i: number): void {
   aba.value = ABAS[destino]!;
   void nextTick(() => botoesAba.value[destino]?.focus());
 }
-/** O número de cada aba: o total de itens; nas permissões, "ligadas/total" (com o texto por extenso oculto). */
+/** O número de cada aba: o total de itens. */
 const contagemAba = computed<Record<Aba, { curto: string; extenso: string } | null>>(() => {
   const f = ficha.data.value;
-  if (!f) return { dados: null, escopos: null, papeis: null, flags: null, sessoes: null };
+  if (!f) return { dados: null, escopos: null, papeis: null, sessoes: null };
   const n = (x: number) => ({ curto: String(x), extenso: '' });
-  const ligadas = f.flags.filter((x) => x.ligado === true).length;
   return {
     dados: null,
     escopos: n(TIPOS_ESCOPO.reduce((s, x) => s + (f.escopos[x]?.length ?? 0), 0) + f.setores.length),
     papeis: n(f.papeis.length),
-    flags: {
-      curto: `${ligadas}/${f.flags.length}`,
-      extenso: t('adm.ficha.flagsContagem', { ligadas, total: f.flags.length }),
-    },
     sessoes: n(f.sessoes.length),
   };
 });
 
 // ---- Gravações desligadas (POL-3): um aviso só, agrupado pelo motivo ----
-const FLAGS_OP: OperacaoUsuario = 'acesso.alterarFlagsUsuario';
 const estadoOp = (op: OperacaoUsuario) => ficha.data.value?.operacoes.find((x) => x.operacao === op) ?? null;
 const desligada = (op: OperacaoUsuario) => estadoOp(op)?.ligada === false;
-const grupoDesligadas = computed(() => desligadasPorMotivo(ficha.data.value?.operacoes ?? [], [FLAGS_OP]));
+const grupoDesligadas = computed(() => desligadasPorMotivo(ficha.data.value?.operacoes ?? []));
 const totalDesligadas = computed(() => grupoDesligadas.value.reduce((s, g) => s + g.rotulos.length, 0));
-const motivoFlags = computed(() => estadoOp(FLAGS_OP)?.motivo ?? '');
 
 // ---- Reautenticação: a senha num diálogo (SanteDialogoGravacao, único em @sgh/ui; X-01), na hora da gravação ----
 // O diálogo fica aberto até a resposta: senha que não confere aparece DENTRO dele (o campo limpa e recebe o foco),
@@ -233,9 +224,6 @@ watch(
     aba.value = 'dados';
     dialogoSenha.value = false;
     dialogoProvisoria.value = false;
-    buscaFlag.value = '';
-    filtroFlag.value = 'todas';
-    flagsPendentes.value = {};
     adicionando.value = null;
     escolha.value = {};
     setor.value = '';
@@ -462,75 +450,6 @@ const cpfMostrado = computed(() => {
   if (!c) return null;
   return cpfVisivel.value ? formatarCpf(c) : mascararCpf(c);
 });
-
-// ---- Permissões complementares: busca, filtro e grupos ----
-type FiltroFlag = 'todas' | 'ligadas' | 'desligadas' | 'indefinidas';
-const buscaFlag = ref('');
-const filtroFlag = ref<FiltroFlag>('todas');
-const flagsFiltradas = computed(() => {
-  const termo = buscaFlag.value.trim().toUpperCase();
-  return (ficha.data.value?.flags ?? []).filter((f) => !termo || f.coluna.toUpperCase().includes(termo));
-});
-const gruposFlags = computed(() => {
-  const lista = flagsFiltradas.value;
-  const grupos = [
-    { chave: 'ligadas' as const, itens: lista.filter((f) => f.ligado === true) },
-    { chave: 'desligadas' as const, itens: lista.filter((f) => f.ligado === false) },
-    { chave: 'indefinidas' as const, itens: lista.filter((f) => f.ligado === null) },
-  ];
-  return grupos.filter(
-    (g) => g.itens.length && (filtroFlag.value === 'todas' || filtroFlag.value === g.chave),
-  );
-});
-const contagemFlags = computed(() => {
-  const l = ficha.data.value?.flags ?? [];
-  return {
-    todas: l.length,
-    ligadas: l.filter((f) => f.ligado === true).length,
-    desligadas: l.filter((f) => f.ligado === false).length,
-    indefinidas: l.filter((f) => f.ligado === null).length,
-  };
-});
-const FILTROS_FLAG: readonly FiltroFlag[] = ['todas', 'ligadas', 'desligadas', 'indefinidas'];
-// W1-01 (parte 3b): as chaves mudam na tela e gravam juntas (um diálogo de senha); a letra lida vai como "antes".
-const flagsPendentes = ref<Record<string, boolean>>({});
-const nPendentes = computed(() => Object.keys(flagsPendentes.value).length);
-const valorFlag = (f: FlagUsuario) => flagsPendentes.value[f.coluna] ?? f.ligado === true;
-const flagEditavel = (f: FlagUsuario) =>
-  !desligada(FLAGS_OP) && (valorFlag(f) ? f.podeDesligar === true : f.podeLigar === true);
-function alternarFlag(f: FlagUsuario, v: boolean): void {
-  const p = { ...flagsPendentes.value };
-  if (v === (f.ligado === true)) delete p[f.coluna];
-  else p[f.coluna] = v;
-  flagsPendentes.value = p;
-}
-function salvarFlags(): void {
-  const login = props.login;
-  const atuais = new Map((ficha.data.value?.flags ?? []).map((f) => [f.coluna, f]));
-  const pedido = Object.entries(flagsPendentes.value).map(([coluna, ligado]) => {
-    const l = atuais.get(coluna)?.letra ?? null;
-    const antes: 'T' | 'F' | '' | null = l === 'T' || l === 'F' || l === '' ? l : null;
-    return { coluna, ligado, antes };
-  });
-  pedirSenha({
-    titulo: t('adm.ficha.reautenticar.flags', { login, n: pedido.length }),
-    confirmar: t('adm.ficha.flagsSalvar'),
-    gravar: async (s) => {
-      const r = await alterarFlags(login, pedido, s);
-      flagsPendentes.value = {};
-      return r;
-    },
-    ok: t('adm.comum.gravado'),
-  });
-}
-/** Segmento vazio (contagem 0) some, menos o "Todas" e o escolhido: menos ruído, nada de quebra de linha à toa. */
-const filtrosFlagVisiveis = computed(() =>
-  FILTROS_FLAG.filter((f) => f === 'todas' || f === filtroFlag.value || contagemFlags.value[f] > 0),
-);
-const rotuloFiltroFlag = (f: FiltroFlag) =>
-  f === 'todas'
-    ? t('adm.ficha.flagsTodas', { n: contagemFlags.value.todas })
-    : `${t(`adm.ficha.flagsGrupos.${f}`)} (${contagemFlags.value[f]})`;
 </script>
 
 <template>
@@ -1073,98 +992,6 @@ const rotuloFiltroFlag = (f: FiltroFlag) =>
         <ConselhoUsuario v-if="podeGerirPin" :login="props.login" />
         <!-- W1-01 (parte 12a): "Aplicar acessos de…" (usuário-modelo; diferença antes de gravar). -->
         <AplicarModelo v-if="podeGerirPin" :login="props.login" @aplicado="void ficha.refetch()" />
-      </div>
-
-      <!-- Permissões complementares (W1-01: ligar e desligar com a letra de cada coluna) -->
-      <div
-        v-else-if="aba === 'flags'"
-        id="ficha-painel-flags"
-        class="painel"
-        role="tabpanel"
-        aria-labelledby="ficha-aba-flags"
-      >
-        <section class="cartao" aria-labelledby="ficha-flags">
-          <h2 id="ficha-flags" class="cartao__titulo">{{ t('adm.ficha.flags') }}</h2>
-          <p v-if="desligada(FLAGS_OP) && motivoFlags" class="motivo-bloco" data-testid="ficha-flags-motivo">
-            <SanteIcone nome="cadeado" tamanho="1em" />{{ motivoFlags }}
-          </p>
-          <p v-else class="nota">{{ t('adm.ficha.flagsTexto') }}</p>
-          <div class="flags-filtros">
-            <div class="busca">
-              <label for="ficha-flags-busca" class="sgh-visualmente-oculto">{{
-                t('adm.ficha.flagsBusca')
-              }}</label>
-              <SanteIcone nome="busca" class="busca__icone" />
-              <input
-                id="ficha-flags-busca"
-                v-model="buscaFlag"
-                type="search"
-                autocomplete="off"
-                :placeholder="t('adm.ficha.flagsBusca')"
-                data-testid="ficha-flags-busca"
-              />
-            </div>
-            <fieldset class="segmentos">
-              <legend class="sgh-visualmente-oculto">{{ t('adm.ficha.flagsMostrar') }}</legend>
-              <label
-                v-for="f in filtrosFlagVisiveis"
-                :key="f"
-                :class="['segmento', { 'segmento--ativo': filtroFlag === f }]"
-              >
-                <input v-model="filtroFlag" type="radio" name="ficha-flags-filtro" :value="f" />
-                <span>{{ rotuloFiltroFlag(f) }}</span>
-              </label>
-            </fieldset>
-          </div>
-          <div data-testid="ficha-flags" class="flags">
-            <p v-if="gruposFlags.length === 0" class="sem-restricao">{{ t('adm.ficha.flagsNenhuma') }}</p>
-            <section
-              v-for="g in gruposFlags"
-              :key="g.chave"
-              class="flags__grupo"
-              :aria-labelledby="`ficha-flags-${g.chave}`"
-            >
-              <h3 :id="`ficha-flags-${g.chave}`" class="flags__titulo">
-                {{ t(`adm.ficha.flagsGrupos.${g.chave}`) }} <span class="aba__n">{{ g.itens.length }}</span>
-              </h3>
-              <ul class="flags__lista">
-                <li v-for="f in g.itens" :key="f.coluna" class="flag">
-                  <span class="flag__textos">
-                    <code class="flag__codigo">{{ f.coluna }}</code>
-                    <span v-if="f.aConfirmar" class="flag__confirmar">{{ t('adm.comum.aConfirmar') }}</span>
-                  </span>
-                  <SanteChave
-                    v-if="f.ligado !== null || f.podeLigar"
-                    :ligada="valorFlag(f)"
-                    :rotulo="f.coluna"
-                    ocultar-rotulo
-                    compacta
-                    :desabilitada="!flagEditavel(f)"
-                    :motivo="desligada(FLAGS_OP) ? motivoFlags : t('adm.ficha.flagSemLetra')"
-                    :data-testid="`flag-${f.coluna}`"
-                    @alternar="(v: boolean) => alternarFlag(f, v)"
-                  />
-                  <span v-else class="flag__indefinida">{{ t('adm.ficha.flagIndefinida') }}</span>
-                </li>
-              </ul>
-            </section>
-          </div>
-          <div v-if="nPendentes > 0" class="flags-acoes" data-testid="flags-pendentes">
-            <span class="nota">{{ t('adm.ficha.flagsPendentes', { n: nPendentes }) }}</span>
-            <SanteBotao
-              :rotulo="t('adm.ficha.flagsDescartar')"
-              variante="secundario"
-              data-testid="flags-descartar"
-              @acionar="flagsPendentes = {}"
-            />
-            <SanteBotao
-              :rotulo="t('adm.ficha.flagsSalvar')"
-              :desabilitado="ocupado"
-              data-testid="flags-salvar"
-              @acionar="salvarFlags"
-            />
-          </div>
-        </section>
       </div>
 
       <!-- Sessões e conexões -->
@@ -1769,16 +1596,6 @@ const rotuloFiltroFlag = (f: FiltroFlag) =>
   color: var(--sgh-texto-secundario);
   font-size: var(--sgh-fonte-pequena);
 }
-.motivo-bloco {
-  display: flex;
-  gap: var(--sgh-espaco-2);
-  align-items: flex-start;
-  margin: 0;
-  padding: var(--sgh-espaco-2) var(--sgh-espaco-3);
-  border-radius: var(--p-button-border-radius, 6px);
-  background: var(--sgh-fundo-sutil);
-  font-size: var(--sgh-fonte-pequena);
-}
 /* Escopos com chips */
 .escopos {
   display: grid;
@@ -1872,131 +1689,6 @@ const rotuloFiltroFlag = (f: FiltroFlag) =>
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-/* Permissões complementares */
-.flags-acoes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sgh-espaco-2);
-  align-items: center;
-  justify-content: flex-end;
-  margin-top: var(--sgh-espaco-3);
-}
-.flags-filtros {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sgh-espaco-2);
-  align-items: center;
-}
-.busca {
-  position: relative;
-  flex: 1 1 14rem;
-  min-width: 0;
-}
-.busca__icone {
-  position: absolute;
-  left: var(--sgh-espaco-2);
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--sgh-texto-secundario);
-  pointer-events: none;
-}
-.busca input {
-  font: inherit;
-  width: 100%;
-  min-height: var(--sgh-alvo-minimo);
-  padding: var(--sgh-espaco-1) var(--sgh-espaco-2) var(--sgh-espaco-1) calc(var(--sgh-espaco-2) + 1.6em);
-  border: 1px solid var(--sgh-borda-forte);
-  border-radius: var(--p-button-border-radius, 6px);
-  background: var(--sgh-fundo);
-  color: var(--sgh-texto);
-}
-.segmentos {
-  display: inline-flex;
-  flex-wrap: wrap;
-  margin: 0;
-  padding: 2px;
-  border: 1px solid var(--sgh-borda);
-  border-radius: var(--p-button-border-radius, 6px);
-  background: var(--sgh-fundo-sutil);
-}
-.segmento {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  min-height: calc(var(--sgh-alvo-minimo) - 6px);
-  padding: 0 var(--sgh-espaco-3);
-  border-radius: var(--p-button-border-radius, 6px);
-  cursor: pointer;
-  color: var(--sgh-texto-secundario);
-  font-size: var(--sgh-fonte-pequena);
-}
-.segmento input {
-  position: absolute;
-  opacity: 0;
-  inset: 0;
-  margin: 0;
-  cursor: pointer;
-}
-.segmento--ativo {
-  background: var(--sgh-fundo-elevado);
-  color: var(--sgh-texto);
-  font-weight: 600;
-  box-shadow: inset 0 0 0 1px var(--sgh-borda);
-}
-.segmento:has(input:focus-visible) {
-  outline: 3px solid var(--sgh-foco);
-  outline-offset: 1px;
-}
-.flags {
-  display: grid;
-  gap: var(--sgh-espaco-3);
-}
-.flags__titulo {
-  margin: 0 0 var(--sgh-espaco-1);
-  font-size: var(--sgh-fonte-base);
-  display: flex;
-  align-items: center;
-  gap: var(--sgh-espaco-2);
-}
-.flags__lista {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
-  gap: var(--sgh-espaco-1) var(--sgh-espaco-3);
-}
-.flag {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--sgh-espaco-2);
-  padding: 2px var(--sgh-espaco-2);
-  border-radius: var(--p-button-border-radius, 6px);
-  background: var(--sgh-fundo-sutil);
-}
-.flag__textos {
-  display: grid;
-  min-width: 0;
-}
-.flag__confirmar {
-  font-size: var(--sgh-fonte-pequena);
-  color: var(--sgh-texto-secundario);
-  font-style: italic;
-}
-.flag__codigo {
-  font-family: var(--sgh-fonte-codigo);
-  font-size: var(--sgh-fonte-pequena);
-  overflow-wrap: anywhere;
-}
-.flag__indefinida {
-  font-size: var(--sgh-fonte-pequena);
-  color: var(--sgh-texto-secundario);
-  font-style: italic;
-  min-height: var(--sgh-alvo-minimo);
-  display: inline-flex;
-  align-items: center;
-}
 @media (width <= 40rem) {
   .perfil {
     grid-template-columns: auto 1fr;
@@ -2016,16 +1708,6 @@ const rotuloFiltroFlag = (f: FiltroFlag) =>
   .fatos > div {
     grid-template-columns: 1fr;
     gap: 0;
-  }
-  .segmentos {
-    width: 100%;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-  }
-  .segmento {
-    flex: 1 0 auto;
-    justify-content: center;
-    white-space: nowrap;
   }
 }
 </style>

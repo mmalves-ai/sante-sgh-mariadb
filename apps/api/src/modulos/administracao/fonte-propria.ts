@@ -962,9 +962,6 @@ export class FonteAdministracaoPropria implements FonteAdministracao {
           locaisEstoque: num(cons?.['estoques'] ?? 0),
           contasBancarias: num(cons?.['contas'] ?? 0),
         },
-        // As permissões complementares por coluna-letra do sistema de origem não existem no produto: as exceções
-        // por ação (usuario_acao_excecao) ficam para a tela nova (pendência registrada).
-        flags: [],
         conexoes: conexao?.['ultima'] ? [{ modulo: 0, nome: 'Sistema', ultima: iso(conexao['ultima']) }] : [],
         termo: { aceitouVigente: aceite !== null, aceitoEm: aceite ? iso(aceite['ocorrido_em']) : null },
         historicoSenha: {

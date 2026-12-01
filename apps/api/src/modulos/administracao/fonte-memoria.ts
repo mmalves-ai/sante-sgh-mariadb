@@ -4,7 +4,6 @@
 // não repetido, ninguém a si mesmo, versão, leito ocupado, acomodação no espelho…). O grupo, as opções e o
 // bloqueio vivem no estado sintético do acesso (o que a sessão sintética lê): bloquear aqui impede o login e
 // derruba as sessões. A trilha vai ao registrador da API. Nada vai à cópia; nenhum dado real.
-import { flagAceita } from '@sgh/contratos';
 import { z } from 'zod';
 import { ErroOperacao } from '@sgh/nucleo';
 import {
@@ -272,20 +271,6 @@ const versaoNumerica = (texto: string): number => {
 const versaoAcomodacao = (a: AcomodacaoMem) =>
   JSON.stringify([a.nome, String(a.andar ?? ''), String(a.leitos), a.sexo, String(a.tipo), a.convenio]);
 
-/**
- * W1-01 (parte 3b): letras das permissões complementares de cada login na memória (as três sintéticas da ficha),
- * presas ao estado sintético do M10 (somem quando ele é refeito).
- */
-const FLAGS_INICIAIS: Readonly<Record<string, string>> = { EXCPAC: 'F', EXCATE: 'F', ALTAPAC: 'T' };
-const flagsMem = new WeakMap<object, Map<string, Record<string, string>>>();
-function flagsDe(m: object, login: string): Record<string, string> {
-  let porLogin = flagsMem.get(m);
-  if (!porLogin) flagsMem.set(m, (porLogin = new Map()));
-  let f = porLogin.get(login);
-  if (!f) porLogin.set(login, (f = { ...FLAGS_INICIAIS }));
-  return f;
-}
-
 /** Aceites sintéticos da versão vigente: os implícitos das contas (até a 1ª republicação) e os dados pela tela. */
 function aceitesSinteticos(desde: string): { login: string; em: string }[] {
   const acesso = estadoAcessoSintetico();
@@ -381,28 +366,6 @@ function aplicarM10(nome: string, e: Record<string, unknown>, operador: string):
       }
       u.nome = String(e['nomeCompleto']);
       return { idUsuario: u.id };
-    }
-    // W1-01 (parte 3b): as mesmas recusas da receita (a si mesmo, letra nunca vista, colisão pela letra lida).
-    case 'acesso.alterarFlagsUsuario': {
-      aSiMesmo(e['login'], 'Ninguém altera as próprias permissões complementares (segregação de funções).');
-      const u = usuario(e['login']);
-      const pedidas = (e['flags'] ?? []) as { coluna: string; ligado: boolean; antes: string | null }[];
-      const fora = pedidas.filter((f) => !flagAceita(f.coluna, f.ligado));
-      if (fora.length)
-        throw recusa(
-          'flag-sem-letra',
-          `Permissão sem a letra medida neste estabelecimento: ${fora.map((f) => f.coluna).join(', ')}.`,
-        );
-      const atuais = flagsDe(m, u.login);
-      if (pedidas.some((f) => (atuais[f.coluna] ?? '') !== (f.antes ?? '')))
-        throw new ErroOperacao(
-          409,
-          'conflito-versao',
-          'Operação recusada',
-          'As permissões foram alteradas por outra pessoa desde a leitura. Releia a ficha.',
-        );
-      for (const f of pedidas) atuais[f.coluna] = f.ligado ? 'T' : 'F';
-      return { idUsuario: u.id, linhas: 1 };
     }
     case 'acesso.bloquearUsuario':
     case 'acesso.desbloquearUsuario': {
@@ -702,7 +665,6 @@ export function fonteAdministracaoMemoria(
         ]),
       ),
       escoposConsulta: { centrosCusto: 0, locaisEstoque: 0, contasBancarias: 0 },
-      flags: Object.entries(flagsDe(m(), login)).map(([coluna, letra]) => ({ coluna, letra })),
       conexoes: [{ modulo: 23, nome: 'P.E.P.', ultima: hojeIso() }],
       termo: {
         aceitouVigente: aceitouTermoSintetico(login),

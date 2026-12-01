@@ -154,12 +154,6 @@ export const trocarCpf = (
   dados: { nomeCompleto: string; versao: string; cpf: string; justificativa: string },
   senha: string,
 ) => gravar(`${A}/usuarios/${encodeURIComponent(login)}/nome`, { entrada: dados, senha });
-/** W1-01: permissões complementares (a letra que a ficha mostrou vai junto: colisão se mudou por fora). */
-export const alterarFlags = (
-  login: string,
-  flags: readonly { coluna: string; ligado: boolean; antes: 'T' | 'F' | '' | null }[],
-  senha: string,
-) => gravar(`${A}/usuarios/${encodeURIComponent(login)}/flags`, { entrada: { flags }, senha });
 export const trocarGrupo = (login: string, grupo: string, senha: string) =>
   gravar(`${A}/usuarios/${encodeURIComponent(login)}/grupo`, { entrada: { grupo }, senha });
 export const bloquear = (login: string, bloquear: boolean, senha: string) =>

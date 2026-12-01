@@ -126,7 +126,6 @@ function ficha(
     ['acesso.bloquearUsuario', 'Bloquear usuário'],
     ['acesso.desbloquearUsuario', 'Desbloquear usuário'],
     ['acesso.trocarGrupoUsuario', 'Trocar o grupo do usuário'],
-    ['acesso.alterarFlagsUsuario', 'Alterar permissões complementares'],
     ['acesso.redefinirSenha', 'Redefinir a senha (senha provisória)'],
   ] as const;
   const desligar = m.desligar ?? [];
@@ -148,12 +147,6 @@ function ficha(
     escopos: { ...ESCOPOS_VAZIOS, unidade: [{ valor: '1', rotulo: 'Unidade Sintética' }] },
     escoposConsulta: { centrosCusto: 0, locaisEstoque: 0, contasBancarias: 0 },
     setores: [],
-    flags: [
-      { coluna: 'FLAG_A', letra: 'T', ligado: true, aConfirmar: true, podeLigar: true, podeDesligar: true },
-      // W1-01: FLAG_B nunca foi ligada no estabelecimento (só a letra F vista): a chave fica parada.
-      { coluna: 'FLAG_B', letra: 'F', ligado: false, aConfirmar: true, podeLigar: false, podeDesligar: true },
-      { coluna: 'FLAG_C', letra: null, ligado: null, aConfirmar: true },
-    ],
     conexoes: [],
     sessoes: [],
     termo: { aceitouVigente: true, aceitoEm: '2026-11-01T10:20:00' },
@@ -163,11 +156,7 @@ function ficha(
       operacao,
       rotulo,
       ligada: !desligar.includes(operacao),
-      motivo: !desligar.includes(operacao)
-        ? null
-        : operacao === 'acesso.alterarFlagsUsuario'
-          ? 'Motivo fixo das permissões.'
-          : MOTIVO,
+      motivo: !desligar.includes(operacao) ? null : MOTIVO,
     })),
     destino: 'memoria',
   } as FichaUsuario;
@@ -392,47 +381,14 @@ describe('usuários: ficha redesenhada', () => {
     expect(w2.get('[data-testid="redefinir-senha"]').attributes('disabled')).toBeDefined();
   });
 
-  it('permissões complementares desligadas: agrupadas, chaves só de leitura, busca pelo código', async () => {
-    comPermissoes(['acesso.usuario.ler']);
-    servidor(ficha({ desligar: ['acesso.alterarFlagsUsuario'] }));
-    const w = await montar(FichaUsuarioTela, { login: 'SINT.ALVO' });
-    await flushPromises();
-    await w.get('[data-testid="ficha-aba-flags"]').trigger('click');
-    const flags = w.get('[data-testid="ficha-flags"]');
-    expect(flags.text()).toContain('Ligadas');
-    expect(flags.text()).toContain('Desligadas');
-    expect(flags.text()).toContain('Não definidas');
-    expect(w.get('[data-testid="flag-FLAG_A"]').attributes('aria-checked')).toBe('true');
-    expect(w.get('[data-testid="flag-FLAG_A"]').attributes('disabled')).toBeDefined();
-    expect(w.text()).toContain('Motivo fixo das permissões.');
-    await w.get('[data-testid="ficha-flags-busca"]').setValue('flag_b');
-    expect(w.find('[data-testid="flag-FLAG_A"]').exists()).toBe(false);
-    expect(w.find('[data-testid="flag-FLAG_B"]').exists()).toBe(true);
-  });
-
-  it('W1-01: permissões complementares mudam na tela e gravam juntas com a senha e a letra lida', async () => {
+  it('F3.9: a ficha não tem a aba de permissões por letra da origem', async () => {
     comPermissoes(['acesso.usuario.ler', 'acesso.usuario.editar']);
-    const pedidos = servidor(() => ficha());
+    servidor(ficha());
     const w = await montar(FichaUsuarioTela, { login: 'SINT.ALVO' });
     await flushPromises();
-    await w.get('[data-testid="ficha-aba-flags"]').trigger('click');
-    expect(w.text()).not.toContain('Motivo fixo das permissões.');
-    expect(w.get('[data-testid="flag-FLAG_B"]').attributes('disabled')).toBeDefined();
-    expect(w.find('[data-testid="flags-pendentes"]').exists()).toBe(false);
-    await w.get('[data-testid="flag-FLAG_A"]').trigger('click');
-    expect(w.get('[data-testid="flag-FLAG_A"]').attributes('aria-checked')).toBe('false');
-    expect(w.get('[data-testid="flags-pendentes"]').text()).toContain('1 alteração');
-    await w.get('[data-testid="flags-salvar"]').trigger('click');
-    await flushPromises();
-    expect(dialogo()).not.toBeNull();
-    await digitarSenhaEConfirmar('senha-sintetica');
-    const post = pedidos.find((p) => p.metodo === 'POST');
-    expect(post?.url).toMatch(/\/usuarios\/SINT\.ALVO\/flags$/);
-    expect(post?.corpo).toMatchObject({
-      entrada: { flags: [{ coluna: 'FLAG_A', ligado: false, antes: 'T' }] },
-      senha: 'senha-sintetica',
-    });
-    expect(w.find('[data-testid="flags-pendentes"]').exists()).toBe(false);
+    expect(w.find('[data-testid="ficha-aba-flags"]').exists()).toBe(false);
+    expect(w.find('[data-testid="ficha-aba-sessoes"]').exists()).toBe(true);
+    expect(w.text()).not.toContain('Permissões complementares');
   });
 
   it('fechar o diálogo pelo X (ou Esc, ou fora) limpa a senha e não grava', async () => {
@@ -555,23 +511,10 @@ describe('usuários: ficha redesenhada', () => {
     await w.setProps({ login: 'SINT.OUTRO' } as never);
     await flushPromises();
     expect(w.get('[data-testid="ficha-cpf"]').text()).toContain('***.***.001-91');
-    await w.get('[data-testid="ficha-aba-flags"]').trigger('click');
+    await w.get('[data-testid="ficha-aba-sessoes"]').trigger('click');
     await w.setProps({ login: 'SINT.ALVO' } as never);
     await flushPromises();
     expect(w.get('[data-testid="ficha-aba-dados"]').attributes('aria-selected')).toBe('true');
-  });
-
-  it('permissões: a marca "a confirmar" em cada uma, o motivo uma vez só e a contagem "ligadas/total"', async () => {
-    comPermissoes(['acesso.usuario.ler']);
-    servidor(ficha({ desligar: ['acesso.alterarFlagsUsuario'] }));
-    const w = await montar(FichaUsuarioTela, { login: 'SINT.ALVO' });
-    await flushPromises();
-    expect(w.get('[data-testid="ficha-aba-flags"]').text()).toContain('1/3');
-    expect(w.get('[data-testid="ficha-aba-flags"]').text()).toContain('1 ligadas de 3');
-    await w.get('[data-testid="ficha-aba-flags"]').trigger('click');
-    expect(w.get('[data-testid="ficha-flags"]').text().split('a confirmar').length - 1).toBe(3);
-    expect(w.text()).not.toContain('Só consulta: o efeito');
-    expect(w.get('[data-testid="ficha-flags-motivo"]').text()).toContain('Motivo fixo das permissões.');
   });
 
   it('W1-01: identidade única lista as contas sem CPF e os logins com o mesmo CPF, com link para a ficha', async () => {

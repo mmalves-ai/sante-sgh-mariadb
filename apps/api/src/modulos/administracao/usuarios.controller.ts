@@ -1,13 +1,12 @@
 // Tela "Usuários" (M10, ficha seção 7; cap-08 §8.9: um cadastro de usuário só, nos dois sistemas):
 //   GET  /api/administracao/acesso/usuarios               lista paginada no servidor (teto 200)
-//   GET  /api/administracao/acesso/usuarios/:login        ficha (escopos, papéis, flags, conexões, termo)
+//   GET  /api/administracao/acesso/usuarios/:login        ficha (escopos, papéis, conexões, termo)
 //   GET  /api/administracao/acesso/usuarios-opcoes        opções de escopo, grupos e setores
 //   POST /api/administracao/acesso/usuarios               acesso.criarUsuario
 //   POST /api/administracao/acesso/usuarios/:login/nome   acesso.alterarUsuario
 //   POST /api/administracao/acesso/usuarios/:login/grupo  acesso.trocarGrupoUsuario (ADR 0022)
 //   POST /api/administracao/acesso/usuarios/:login/bloqueio  acesso.bloquearUsuario | desbloquearUsuario
 //   POST /api/administracao/acesso/usuarios/:login/escopos   acesso.conceder|retirar<Tipo>Usuario
-//   POST /api/administracao/acesso/usuarios/:login/flags     acesso.alterarFlagsUsuario (W1-01: permissões complementares)
 //   POST /api/administracao/acesso/usuarios/:login/setores   SGH_ACESSO_ESCOPO_SETOR
 //   POST /api/administracao/acesso/usuarios/:login/senha-provisoria  acesso.redefinirSenha (W1-01: a senha provisória
 //        volta só nesta resposta, sem cache; troca obrigatória no próximo acesso; as sessões do usuário caem)
@@ -29,7 +28,6 @@ import {
 import {
   cpfDaPlataforma,
   esquemaConsultaUsuarios,
-  flagAceita,
   esquemaLogin,
   esquemaPedidoSetor,
   esquemaPedidoUsuario,
@@ -269,15 +267,6 @@ export class UsuariosController {
       escopos,
       escoposConsulta: f.escoposConsulta,
       setores: [...setores],
-      flags: f.flags.map((x) => ({
-        coluna: x.coluna,
-        letra: x.letra,
-        ligado: x.letra === null ? null : x.letra === 'T' || x.letra === 'S',
-        aConfirmar: true,
-        // W1-01 (parte 3b): só a letra já vista na coluna (T para ligar, F para desligar).
-        podeLigar: flagAceita(x.coluna, true),
-        podeDesligar: flagAceita(x.coluna, false),
-      })),
       conexoes: [...f.conexoes],
       sessoes,
       termo: f.termo,
@@ -285,14 +274,14 @@ export class UsuariosController {
       profissionalVinculado: f.profissionalVinculado,
       operacoes: NOMES_OPERACOES_USUARIOS.map((operacao) => {
         const r = this.fonte.receita(operacao, s.hospital);
-        // W1-01: a redefinição depende da combinação do resumo confirmada pelo vetor capturado (dependência do dono).
+        // A redefinição grava o resumo pela porta de senha do serviço de sessão; sem ela, a operação fica desligada.
         if (operacao === 'acesso.redefinirSenha' && r.ligada && !this.servico?.trocaSenhaDisponivel)
           return {
             operacao,
             rotulo: OPERACOES_USUARIOS[operacao],
             ligada: false,
             motivo:
-              'A gravação da senha aguarda a confirmação do formato da senha deste estabelecimento (vetor de teste do administrador do sistema).',
+              'A gravação da senha está indisponível: o serviço de senha não está ligado neste ambiente.',
           };
         return { operacao, rotulo: OPERACOES_USUARIOS[operacao], ligada: r.ligada, motivo: r.motivo };
       }),
@@ -500,23 +489,6 @@ export class UsuariosController {
     await this.gravar(req, operacao, { login, valor: p.valor }, p.senha);
     await this.servico?.servicoAutorizacao?.invalidar(sessaoDe(req).rede, sessaoDe(req).hospital, login);
     return { operacao, destino: this.fonte.destino };
-  }
-
-  @Post('usuarios/:login/flags')
-  @HttpCode(200)
-  @Permissao(C.usuarioEditar)
-  @AuditadoNoHandler('executor: trilha de auditoria (alteração de acesso) na mesma transação da receita')
-  async flags(
-    @Param('login') bruto: string,
-    @Body() corpo: unknown,
-    @Req() req: RequisicaoAutorizada,
-  ): Promise<ResultadoUsuario> {
-    const login = this.login(bruto);
-    const p = analisar(esquemaPedidoUsuario, corpo);
-    this.segregacao(req, 'alterar-escopo', login);
-    await this.gravar(req, 'acesso.alterarFlagsUsuario', { ...(p.entrada as object), login }, p.senha);
-    await this.servico?.servicoAutorizacao?.invalidar(sessaoDe(req).rede, sessaoDe(req).hospital, login);
-    return { operacao: 'acesso.alterarFlagsUsuario', destino: this.fonte.destino };
   }
 
   @Post('usuarios/:login/setores')
