@@ -1,7 +1,7 @@
 """Rodada U (U-e2, 01/12/2026): miúdas do ensaio 9. Só dados falsos; a resolução é a do motor (plano do mapa real).
 - GECTRVMM: o lote do insumo repetido no documento liga à linha de menor SEQ (escolha_pelo_menor), não recusa.
 - MFLANGSI e MFDESACR: o rateio e o ajuste cujo título/parcela nunca existiu na origem fecham como descartada_lixo.
-- MFCONPAG: o vencimento sentinela é a previsão de pagamento da parcela (o aviso data_sentinela fica).
+- MFCONPAG: o vencimento sentinela NÃO vem da previsão de pagamento (seria data presumida): fica recusa visível.
 - TBFORNEC: CPF só na pessoa física; o documento como a origem informou vai para documento_informado (só migrado)."""
 import datetime
 import os
@@ -66,19 +66,12 @@ class MiudasU_e2(unittest.TestCase):
             (v, rec, _), _p = self._conv(motor(vazio), "MFDESACR", dict(linha, TP_LAN=tp), c)
             self.assertEqual((v, rec), (None, (carga.DESCARTADA_LIXO, "baixa")), dc)
 
-    def test_vencimento_sentinela_vem_da_previsao(self):
+    def test_vencimento_sentinela_nao_vem_da_previsao(self):
+        # revisão R2 da rodada U: a previsão difere do vencimento real em 226 parcelas; usar a previsão seria data
+        # presumida (decisão 47). As 22 de vencimento sentinela ficam como recusa visível.
         for dc in ("vencimento", "vencimento_original"):
             cs = self._cols("MFCONPAG", "parcela_pagar", dc)
-            self.assertEqual([c["coluna"] for c in cs], ["VENC", "DATA_PREVISTA_PGTO"], dc)
-            linha = {"VENC": datetime.date(1899, 12, 30), "DATA_PREVISTA_PGTO": datetime.date(2024, 5, 10)}
-            cm = motor({})
-            (v0, rec0, _), p0 = self._conv(cm, "MFCONPAG", linha, cs[0])
-            self.assertIsNone(v0)
-            self.assertIsNone(rec0)
-            self.assertTrue(any(r == "data_sentinela" for r, _g in p0), p0)  # o aviso fica
-            (v1, rec1, _), _p1 = self._conv(cm, "MFCONPAG", linha, cs[1])
-            self.assertIsNone(rec1)
-            self.assertEqual(str(v1)[:10], "2024-05-10")
+            self.assertNotIn("DATA_PREVISTA_PGTO", [c["coluna"] for c in cs], dc)
 
     def test_cpf_so_na_fisica_e_documento_informado(self):
         (cpf,) = self._cols("TBFORNEC", "empresa_fornecedora", "cpf")

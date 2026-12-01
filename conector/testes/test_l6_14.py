@@ -99,8 +99,11 @@ class Plano(unittest.TestCase):
         self.assertTrue({"estabelecimento_id", "internacao_id", "leito_hospitalar_id", "unidade_internacao_id",
                          "acomodacao_id", "data_hora_inicio"} <= set(cs))
         self.assertEqual(cs["internacao_id"]["referencia"], "RICADINT")
-        self.assertEqual(cs["acomodacao_id"]["passos"], [{"tabela": "RIACOMOD", "modo": "composta",
-                                                          "arg": ["BLOCO", "ACOMOD"]}])
+        # quarto pela RIACOMOD (composta) e, sem ele, o quarto implícito que o leito gravou (U-e1, ensaio 9: 526)
+        aco = [c["passos"][0] for c in self.plano["RICTRLOC"]["colunas"]["ocupacao_leito"]
+               if c["destino"] == "acomodacao_id"]
+        self.assertEqual(aco[0], {"tabela": "RIACOMOD", "modo": "composta", "arg": ["BLOCO", "ACOMOD"]})
+        self.assertEqual([x["tabela"] for x in aco], ["RIACOMOD", "RILEITOS"])
         # leito pela chave alternativa COMPOSTA (o mesmo código de leito em dois quartos não confunde)
         self.assertEqual(cs["leito_hospitalar_id"]["passos"][0]["tabela"], "RILEITOS")
         self.assertEqual(cs["leito_hospitalar_id"]["passos"][0]["modo"], "alt_composta")

@@ -115,7 +115,7 @@ class Plano(unittest.TestCase):
         self.assertEqual((d["numero"]["coluna"], d["tipo"]["coluna"], d["situacao"]["coluna"]),
                          ("#codigo_derivado:ID:18:3", "=transferencia", "CONSOL"))
         self.assertEqual((d["situacao"]["depara"], d["situacao"]["valores"]),
-                         ("valores", {"S": "concluido", "N": "aberto", "": "aberto"}))
+                         ("valores", {"S": "concluido", "N": "aberto", "": "aberto", "T": "concluido"}))  # W1: T = lançado
         self.assertEqual(d["consolidado"]["coluna"], "CONSOL")
         self.assertEqual(d["destino_local_estoque_id"]["referencia"], "GELOCARM")
         i = self.cols("GELANTRA", "documento_estoque_item")
