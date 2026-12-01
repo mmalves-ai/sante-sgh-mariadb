@@ -144,7 +144,8 @@ TBFORNEC	COD		inteiro			L7-06 (cobertura): chave da origem; identidade pelo cone
 TBFORNEC	NOME	empresa_fornecedora.razao_social	texto_nome			L7-06 (cobertura): razão social; vazia recusa a linha (NOT NULL)
 TBFORNEC	EMAIL	empresa_fornecedora.email	texto_resumo:254			L7-06 (cobertura): e-mail; maior que a coluna fica resumido (texto_resumido)
 TBFORNEC	CGC	empresa_fornecedora.cnpj	cnpj		adotar:cnpj	L7-06 (cobertura): CNPJ em BIGINT volta a 14 dígitos; fornecedor com CNPJ já gravado (outro código da origem) é ADOTADO (cadastro único). A mesma coluna guarda o CPF da pessoa física: até o destino condicional pelo tipo (pedido), a regra que não é a do tipo da linha deixa documento_invalido
-TBFORNEC	CGC	empresa_fornecedora.cpf	cpf			L7-06 (cobertura): CPF da pessoa física (mesma coluna da origem); a regra recusa o CNPJ com documento_invalido até o destino condicional pelo tipo (pedido em saida/L7-06.json)
+TBFORNEC	CGC	empresa_fornecedora.cpf	cpf		se:PESSOA=F	L7-06 (cobertura): CPF da pessoa física (mesma coluna da origem); a regra recusa o CNPJ com documento_invalido até o destino condicional pelo tipo (pedido em saida/L7-06.json) | U-e2: CPF só na pessoa física (5 jurídicas com CPF válido no CGC recusavam na CHECK do documento); o CGC fica em documento_informado
+TBFORNEC	CGC	empresa_fornecedora.documento_informado	texto			U-e2 (G2): o documento como a origem o informou, só no migrado (11_SUP/99zu_e2): a jurídica com CPF ou o documento inválido ficam sem cnpj/cpf e o número continua à vista
 TBFORNEC	REPRE		inteiro			L7-06 (cobertura): sem coluna equivalente no fornecedor do produto (controle interno do sistema antigo)
 TBFORNEC	ENDERECO	empresa_fornecedora.logradouro	texto			L7-06 (cobertura): logradouro
 TBFORNEC	BAIRRO	empresa_fornecedora.bairro	texto			L7-06 (cobertura): bairro
