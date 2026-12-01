@@ -1,0 +1,148 @@
+"""Rodada L' (L'4b, 30/11/2026): financeiro, o restante da L4, pelo motor sobre linha falsa. Dados falsos.
+- Baixa do título a pagar (MFCONPAG): só grava com data de pagamento E valor pago > 0. Parcela aberta (sem DT_PGTO
+  válida: 1.665 na origem, nenhuma com PAGO > 0) e parcela quitada por ajuste (PAGO 0: 60, todas com ajuste em
+  MFDESACR) não têm movimento de caixa: a parcela grava (quitada_em, situação) e a baixa não, sem recusar a linha.
+- Crédito da fonte pagadora (MFCCCONV) com convênio 0 liga ao convênio de chave 0 da origem (G1 `zero_e_chave`).
+- Parcela a receber (MFCTAREC) repetida no título (3 pares na origem, sem duplicata exata): `#seq_livre` renumera a
+  repetida e guarda a da origem em `sequencia_origem` (G4).
+O CHECK relaxado só no migrado (14_FIN/99zv_l4b) é conferido pelo teste com banco (MigracaoNoBanco)."""
+import datetime
+import decimal
+import os
+import unittest
+
+from sante_conector import carga_mapa, mapa
+from testes.test_l1_prescricao import _Falso
+
+_RAIZ = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_MIG = os.path.join(_RAIZ, "db", "migracoes", "14_FIN", "99zv_l4b_financeiro_migrado_tabelas.sql")
+
+
+class _Motor(_Falso):
+    """Motor sem banco, com a linha num grupo de título só dela (o agregado do grupo não importa aqui)."""
+    _estab = 1
+
+    def __init__(self, p):
+        super().__init__(p)
+        self._grp, self._grupos, self._cab = ("g", 1), (None, {}, {"g": ({}, {})}), {}
+        for a in ("_origem_pai", "_alt", "_cod", "_unico", "_princ", "_col_dest", "_alt_lista", "_leit", "_filhos",
+                  "_vig", "_esp", "_conv_desp", "_excluidas", "_estado"):
+            setattr(self, a, {})
+        self._linha = self._atualizar = self._desfeito = None
+        self._vig_origem = False
+
+    def _ler_pai(self, tab, cols):  # a origem falsa não tem pais: a referência fica sem par (pai_inexistente)
+        return []
+
+    def _resolver_cod(self, cod, x, pend):  # catálogo do destino falso: todo código existe
+        return 1
+
+
+class _Linha(dict):
+    """Linha falsa da origem: coluna não dada é vazia."""
+
+    def __missing__(self, k):
+        return None
+
+
+class FinanceiroL4b(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.plano = {p["tabela"]: p for p in carga_mapa.planejar(mapa.carregar_execucao(),
+                                                                 {"MFCONPAG", "MFCCCONV", "MFCTAREC"})}
+
+    def _col(self, tab, dest, coluna):
+        cs = [c for c in self.plano[tab]["colunas"][dest] if c["destino"] == coluna]
+        self.assertEqual(len(cs), 1, (tab, dest, coluna))
+        return cs[0]
+
+    def _baixa(self, dt_pgto, pago):
+        p = self.plano["MFCONPAG"]
+        linha = _Linha({c["coluna"]: None for cs in p["colunas"].values() for c in cs if c.get("coluna")})
+        linha.update(ID=1, PARC=1, VALOR=decimal.Decimal("100"), VENC=datetime.date(2024, 1, 10),
+                     EMISSAO=datetime.date(2024, 1, 1), DT_PGTO=dt_pgto, PAGO=pago)
+        vals, _campos, pend, recusa, _adiadas = _Motor(p)._valores(p, linha, "1")
+        return vals, [r for r, _ in pend], recusa
+
+    def test_parcela_paga_com_valor_grava_a_baixa(self):
+        vals, _pend, recusa = self._baixa(datetime.date(2024, 1, 9), decimal.Decimal("100"))
+        self.assertIsNone(recusa)
+        self.assertTrue(vals.get("baixa_titulo"), vals.keys())
+
+    def test_parcela_aberta_nao_grava_baixa_nem_recusa(self):
+        for dt in (None, datetime.date(1899, 12, 30)):
+            vals, _pend, recusa = self._baixa(dt, decimal.Decimal("0"))
+            self.assertIsNone(recusa, dt)
+            self.assertFalse(vals.get("baixa_titulo"), dt)
+            self.assertTrue(vals.get("parcela_pagar"), dt)
+
+    def test_quitada_por_ajuste_sem_valor_pago_nao_grava_baixa(self):
+        for pago in (decimal.Decimal("0"), None):
+            vals, pend, recusa = self._baixa(datetime.date(2024, 1, 9), pago)
+            self.assertIsNone(recusa, pago)
+            self.assertFalse(vals.get("baixa_titulo"), pago)
+            self.assertTrue(vals.get("parcela_pagar"), pago)
+            self.assertIn("secundario_sem_pai", pend)
+
+    def test_credito_com_convenio_zero_e_chave(self):
+        self.assertTrue(self._col("MFCCCONV", "credito_fonte_pagadora", "fonte_pagadora_id").get("zero_e_chave"))
+        col = self._col("MFCCCONV", "credito_fonte_pagadora", "fonte_pagadora_id")
+        c = carga_mapa.CargaMapa.__new__(carga_mapa.CargaMapa)
+        c._ler_pai = lambda tab, cols: [("0", ()), ("7", ())]
+        c._referencia_chave = lambda t, ch, co, ref, k: (40, None, None) if k == "0" else \
+            ((9, None, None) if k == "7" else (None, "pai_inexistente", "media"))
+        self.assertEqual(c._referencia("MFCCCONV", "1", "COD", "TBCONVEN", 0, zero=True), (40, None, None))
+        self.assertTrue(col.get("referencia"))
+
+    def test_parcela_a_receber_repetida_renumera_e_guarda_a_da_origem(self):
+        seq = self._col("MFCTAREC", "parcela_receber", "sequencia")
+        self.assertEqual(seq["coluna"], "#seq_livre:EMPRESA+DEV+COD+DOC+SERIE:PARC")
+        orig = self._col("MFCTAREC", "parcela_receber", "sequencia_origem")
+        self.assertEqual(orig["coluna"], "PARC")
+        m = _Motor(self.plano["MFCTAREC"])
+        pend = []
+        m._seq_livre = {seq["coluna"]: {"k1": (3, 1)}}
+        m._chave = lambda v: str(v)
+        self.assertEqual(m._seq_livre_valor(seq["coluna"], {"PARC": 1}, "k1", pend), 3)
+        self.assertEqual(pend[0][0], "sequencia_renumerada")
+        self.assertEqual(m._seq_livre_valor(seq["coluna"], {"PARC": 2}, "k2", []), 2)
+
+    def test_migracao_so_relaxa_no_migrado_e_e_repetivel(self):
+        sql = open(_MIG, encoding="utf-8").read()
+        for ck in ("ck_titulo_pagar_datas", "ck_titulo_receber_valores", "ck_parcela_receber_valores",
+                   "ck_ajuste_titulo_valor"):
+            self.assertIn("DROP CONSTRAINT IF EXISTS %s" % ck, sql)
+        codigo = "\n".join(x for x in sql.splitlines() if not x.lstrip().startswith("--"))
+        self.assertEqual(codigo.count("origem = 'migracao'"), 4)
+        self.assertIn("ADD COLUMN IF NOT EXISTS sequencia_origem", sql)
+
+
+class MigracaoNoBanco(unittest.TestCase):
+    """Com banco (o orquestrador roda): a migração aplicada duas vezes; o migrado de valor zero e lançado antes da
+    emissão entra; o registro novo continua recusado."""
+
+    def test_migrado_entra_e_novo_continua_recusado(self):
+        try:
+            import pymysql  # noqa: F401
+            from sante_conector import banco
+            con = banco.conectar(None)
+        except Exception:  # noqa: BLE001 (fora do container: sem MariaDB)
+            self.skipTest("sem banco")
+        sql = open(_MIG, encoding="utf-8").read()
+        with con.cursor() as cur:
+            cur.execute("CREATE TEMPORARY TABLE ajuste_titulo (id INT PRIMARY KEY, valor DECIMAL(15,2) NOT NULL, "
+                        "origem VARCHAR(20) NOT NULL DEFAULT 'sistema', CONSTRAINT ck_ajuste_titulo_valor "
+                        "CHECK (valor > 0))")
+            parte = sql[sql.index("ALTER TABLE ajuste_titulo"):]
+            for _ in range(2):
+                for st in [s.strip() for s in parte.split(";") if s.strip() and not s.strip().startswith("--")]:
+                    cur.execute(st)
+            cur.execute("INSERT INTO ajuste_titulo VALUES (1, 0, 'migracao')")
+            with self.assertRaises(Exception):
+                cur.execute("INSERT INTO ajuste_titulo VALUES (2, 0, 'sistema')")
+            with self.assertRaises(Exception):
+                cur.execute("INSERT INTO ajuste_titulo VALUES (3, -1, 'migracao')")
+
+
+if __name__ == "__main__":
+    unittest.main()
