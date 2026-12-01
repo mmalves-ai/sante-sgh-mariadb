@@ -27,6 +27,7 @@ import {
   centavos,
   conferirBaixaManual,
   conferirCredor,
+  conferirCredorParaPagar,
   conferirExclusao,
   conferirMovimento,
   calcularBaixaPagar,
@@ -732,7 +733,8 @@ async function pagar(
     const [p] = await tx.consultarParaAtualizar(
       `SELECT p.id, p.versao, p.saldo, p.valor_pago, p.valor_desconto, p.valor_juros, p.valor_multa,
               p.valor_acrescimo, p.situacao, p.titulo_pagar_id, t.valor_bruto, t.criado_por,
-              t.centro_custo_id, t.numero_documento, t.natureza_financeira_id, tc.codigo AS tipo_codigo, tc.natureza
+              t.centro_custo_id, t.numero_documento, t.natureza_financeira_id, tc.codigo AS tipo_codigo, tc.natureza,
+              t.empresa_fornecedora_id, t.profissional_id, t.colaborador_id, t.credor_informado
          FROM parcela_pagar p JOIN titulo_pagar t ON t.id = p.titulo_pagar_id
          JOIN tipo_credor tc ON tc.id = t.tipo_credor_id
         WHERE p.id = ? AND t.estabelecimento_id = ? AND p.excluido_em IS NULL AND t.excluido_em IS NULL
@@ -745,6 +747,15 @@ async function pagar(
     // A parcela paga em parte continua pagável pelo saldo; a quitada, a cancelada e a renegociada não.
     if (['paga', 'cancelada', 'renegociada'].includes(String(p['situacao'])) || !(numero(p['saldo']) > 0))
       throw recusa('titulo-ja-baixado', 'O título já foi baixado por outra via: releia.');
+    // L'4a (G3): o título migrado sem credor ligado (código da origem sem par seguro) não é pago até ser ligado.
+    recusar(
+      conferirCredorParaPagar({
+        fornecedor: (p['empresa_fornecedora_id'] as number | null) ?? null,
+        profissional: (p['profissional_id'] as number | null) ?? null,
+        colaborador: (p['colaborador_id'] as number | null) ?? null,
+        informado: (p['credor_informado'] as string | null) ?? null,
+      }),
+    );
     const informado = {
       saldo: numero(p['saldo']),
       valorPago: it.valorPago ?? null,

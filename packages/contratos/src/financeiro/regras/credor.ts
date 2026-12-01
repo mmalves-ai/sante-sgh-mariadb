@@ -110,3 +110,30 @@ export function conferirCredor(c: CredorInformado): RecusaFinanceiro | null {
 
 /** Relatório de saneamento: o título cujo credor não existe no cadastro (sem FK no outro sistema). */
 export const ROTULO_CREDOR_ORFAO = 'não encontrado no cadastro';
+
+/** Credor ligado do título ou do adiantamento: as três ligações possíveis e o código que a origem informou. */
+export interface CredorLigado {
+  readonly fornecedor: number | null;
+  readonly profissional: number | null;
+  readonly colaborador?: number | null;
+  /** Só no migrado: o código como a origem o informou, quando ele não tinha par seguro no cadastro (L'4a, G2). */
+  readonly informado?: string | null;
+}
+
+/** O título (ou o adiantamento) não tem nenhum credor ligado: só o migrado chega assim (L'4a, G2 e G3). */
+export const credorNaoInformado = (c: CredorLigado): boolean =>
+  !c.fornecedor && !c.profissional && !c.colaborador;
+
+/** Pagar (L'4a, G3, precedente da decisão 80): sem credor ligado, nenhum pagamento sai; o hospital liga o credor
+ *  pela tela a partir do código que a origem informou. */
+export function conferirCredorParaPagar(c: CredorLigado): RecusaFinanceiro | null {
+  if (!credorNaoInformado(c)) return null;
+  const cod = (c.informado ?? '').trim();
+  return recusaFin(
+    'credor-nao-informado',
+    cod
+      ? `O título migrado não tem o credor ligado ao cadastro (a origem informou o código ${cod}): ligue o credor antes de pagar.`
+      : 'O título não tem o credor ligado ao cadastro: ligue o credor antes de pagar.',
+    ['credor'],
+  );
+}

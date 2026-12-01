@@ -42,6 +42,7 @@ import {
   conferirCompensacao,
   conferirConcessao,
   conferirDevolucao,
+  conferirCredorParaPagar,
   conferirPagamento,
   conferirPedidoEmAberto,
   conferirSaida,
@@ -187,7 +188,7 @@ const SQL_PARCELAS_PAGAR = `
   SELECT p.id, p.sequencia, p.vencimento, p.valor, p.valor_pago, p.saldo, p.situacao, p.quitada_em, p.versao,
          t.id AS titulo_id, t.numero_documento, t.serie_documento, t.modulo_origem, t.data_emissao, t.valor_bruto,
          t.referente, t.empresa_fornecedora_id, t.profissional_id, t.colaborador_id, t.natureza_financeira_id,
-         tc.codigo AS tipo_codigo, tc.natureza AS tipo_natureza, u.login AS lancado_por,
+         t.credor_informado, tc.codigo AS tipo_codigo, tc.natureza AS tipo_natureza, u.login AS lancado_por,
          COALESCE(ef.razao_social, pf.nome, co.nome) AS credor_nome,
          (SELECT bp.numero FROM baixa_titulo b JOIN bordero_pagamento bp ON bp.id = b.bordero_pagamento_id
            WHERE b.parcela_pagar_id = p.id AND b.situacao = 'efetivada' AND b.excluido_em IS NULL
@@ -293,7 +294,11 @@ function tituloPagarDe(r: Linha, hoje: string): TituloPagarResposta {
   };
   return {
     id: numero(r['id']),
-    credor: numero(r['empresa_fornecedora_id'] ?? r['profissional_id'] ?? r['colaborador_id']),
+    // L'4a (G2): o migrado sem credor ligado mostra o código que a origem informou, como credor não encontrado no
+    // cadastro (credorEncontrado falso), e o pagamento recusa até o hospital ligar o credor.
+    credor: numero(
+      r['empresa_fornecedora_id'] ?? r['profissional_id'] ?? r['colaborador_id'] ?? r['credor_informado'],
+    ),
     credorNome: texto(r['credor_nome']),
     credorEncontrado: r['credor_nome'] !== null && r['credor_nome'] !== undefined,
     documento: documentoNumerico(r['numero_documento']),
@@ -1644,7 +1649,7 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghFinanceiro {
   async function adiantamentoTravado(id: number): Promise<Linha> {
     const [a] = await tx.consultarParaAtualizar(
       `SELECT id, versao, numero, valor, saldo_compensar, situacao, tipo_credor, empresa_fornecedora_id, profissional_id,
-              referente, conta_bancaria_id, centro_custo_id, criado_por, grupo_lancamento_financeiro_id
+              referente, conta_bancaria_id, centro_custo_id, criado_por, grupo_lancamento_financeiro_id, credor_informado
          FROM adiantamento WHERE id = ? AND estabelecimento_id = ? AND excluido_em IS NULL`,
       [id, est],
       { teto: 1 },
@@ -2369,6 +2374,14 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghFinanceiro {
           aprovacoes: await aprovacoesDoAdiantamento(d.adiantamento),
           pagador: (await login()) ?? '',
           lancador: await loginDe(tx, a['criado_por']),
+        }),
+      );
+      // L'4a (G3): o adiantamento migrado sem credor ligado não sai até o hospital ligar o credor.
+      recusar(
+        conferirCredorParaPagar({
+          fornecedor: (a['empresa_fornecedora_id'] as number | null) ?? null,
+          profissional: (a['profissional_id'] as number | null) ?? null,
+          informado: (a['credor_informado'] as string | null) ?? null,
         }),
       );
       const tipo = texto(a['tipo_credor']) === 'profissional' ? 'profissional' : 'fornecedor';
