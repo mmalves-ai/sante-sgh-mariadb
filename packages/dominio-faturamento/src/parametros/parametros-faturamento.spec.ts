@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  conferirCancelamentoConta,
   conferirAlcadaFaturamento,
   conferirPreferenciasFaturista,
   conferirValorParametroFaturamento,
@@ -128,5 +129,29 @@ describe('alçada do faturamento', () => {
       conferirAlcadaFaturamento({ valor: 1, solicitante: 1, decisor: null, perfisDoDecisor: [], niveis })
         .pode,
     ).toBe(false);
+  });
+});
+
+describe('cancelamento da conta sozinha (C1-135)', () => {
+  const base = {
+    situacao: 'aberta',
+    emLoteAtivo: false,
+    motivoAtivo: true as boolean | null,
+    exigeJustificativa: false,
+    justificativa: '',
+  };
+  it('conta aberta com motivo ativo passa', () => {
+    expect(conferirCancelamentoConta(base)).toBeNull();
+    expect(conferirCancelamentoConta({ ...base, situacao: 'fechada' })).toBeNull();
+  });
+  it('recusa a cancelada, a apresentada, o motivo ausente ou inativo e a justificativa que falta', () => {
+    const c = (p: Partial<typeof base>) => conferirCancelamentoConta({ ...base, ...p })?.codigo;
+    expect(c({ situacao: 'cancelada' })).toBe('conta-cancelada');
+    expect(c({ emLoteAtivo: true })).toBe('conta-apresentada');
+    expect(c({ situacao: 'paga' })).toBe('conta-apresentada');
+    expect(c({ motivoAtivo: null })).toBe('motivo-inexistente');
+    expect(c({ motivoAtivo: false })).toBe('motivo-inativo');
+    expect(c({ exigeJustificativa: true, justificativa: 'ok' })).toBe('justificativa-obrigatoria');
+    expect(c({ exigeJustificativa: true, justificativa: 'conta duplicada' })).toBeUndefined();
   });
 });
