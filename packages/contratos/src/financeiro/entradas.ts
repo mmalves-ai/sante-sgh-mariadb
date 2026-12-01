@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { esquemaContratoDoVinculo } from '../suprimentos/contrato.js';
 import { textoCp1252 } from '../texto-cp1252.js';
 import { TIPOS_CREDOR } from './regras/credor.js';
-import { TIPOS_MOVIMENTO_GRAVADOS } from './regras/tipo-movimento.js';
+import { TIPOS_MOVIMENTO } from './regras/tipo-movimento.js';
 import {
   DESTINOS_TITULO_FOLHA,
   NATUREZAS_FATO_FOLHA,
@@ -210,7 +210,7 @@ export type CriarTituloReceberEntrada = z.infer<typeof esquemaCriarTituloReceber
 /** financeiro.lancarMovimento: tarifa, fechamento de caixa, transferência, crédito e débito avulsos. */
 export const esquemaLancarMovimento = z
   .object({
-    tipo: z.enum(TIPOS_MOVIMENTO_GRAVADOS),
+    tipo: z.enum(TIPOS_MOVIMENTO),
     data,
     /** Id da conta bancária que recebe (crédito) e da debitada (débito), no escopo de contas do usuário. */
     contaCredito: id.nullable().default(null),

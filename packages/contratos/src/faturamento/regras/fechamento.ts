@@ -3,20 +3,21 @@
 // com remessa; emitida (data de emissão real e IND_EMI 'T'); pacote com valor já visto; com itens; total igual à soma
 // dos itens (meio centavo), salvo a conta por pacote (C); o pré-voo das 4 exceções do gatilho da conta (o médico
 // solicitante e o da conta no cadastro de profissionais, o procedimento solicitado na tabela do convênio, o título a
-// receber existente); nenhuma pendência bloqueante. A reabertura só de S para N, fora de lote, com supervisor e motivo.
+// receber existente); nenhuma pendência bloqueante. A reabertura só de fechada para aberta, fora de lote, com
+// supervisor e motivo. Situação, emissão e pacote chegam em palavras: a porta converte as marcas gravadas na leitura.
 import { recusaFat, type RecusaFaturamento, TOLERANCIA_CENTAVO, reaisTexto } from './recusa.js';
-
-/** Valores da marca de pacote da conta já vistos (Anexo A); P, D e F "a confirmar" (DP-46.5). */
-export const PACOTES_CONTA_VISTOS = ['N', 'C', 'P', 'D', 'F', ''] as const;
+import type { PacoteConta } from './pacote.js';
+import type { SituacaoConta } from './situacao.js';
 
 /** O retrato da conta relido sob a trava (o que os vetos leem). */
 export interface ContaParaFechar {
-  readonly fechada: string | null;
+  readonly situacao: SituacaoConta;
   readonly remessa: number | null;
   /** DATA_EMI como AAAA-MM-DD (null ou anterior a 1900: sentinela). */
   readonly dataEmissao: string | null;
-  readonly indEmi: string | null;
-  readonly pacote: string | null;
+  /** A marca de emissão da conta (convertida na leitura). */
+  readonly emitida: boolean;
+  readonly pacote: PacoteConta;
   readonly itens: number;
   readonly somaItens: number;
   readonly totalConta: number | null;
@@ -36,22 +37,21 @@ const ehDataReal = (d: string | null): boolean =>
 
 /** Os vetos do fechamento, na ordem da sante-api; o primeiro que falha é a recusa (null: pode fechar). */
 export function conferirFechamento(c: ContaParaFechar): RecusaFaturamento | null {
-  const fechada = (c.fechada ?? '').trim().toUpperCase();
-  if (fechada === 'S') return recusaFat('conta-ja-fechada', 'A conta já está fechada.');
-  if (fechada === 'A') return recusaFat('conta-apresentada', 'A conta já foi apresentada à operadora.');
-  if (fechada !== 'N')
+  if (c.situacao === 'fechada') return recusaFat('conta-ja-fechada', 'A conta já está fechada.');
+  if (c.situacao === 'apresentada')
+    return recusaFat('conta-apresentada', 'A conta já foi apresentada à operadora.');
+  if (c.situacao !== 'aberta')
     return recusaFat('situacao-invalida', 'A situação desta conta é inválida; não é possível fechar.');
   if (!c.remessa)
     return recusaFat('sem-remessa', 'A conta ainda não tem remessa; emita a conta antes de fechar.');
   if (!ehDataReal(c.dataEmissao))
     return recusaFat('nao-emitida', 'A conta ainda não foi emitida; emita a conta antes de fechar.');
-  if ((c.indEmi ?? '').trim().toUpperCase() !== 'T')
+  if (!c.emitida)
     return recusaFat('nao-emitida', 'A conta ainda não foi emitida; emita a conta antes de fechar.');
-  const pacote = (c.pacote ?? '').trim().toUpperCase();
-  if (!(PACOTES_CONTA_VISTOS as readonly string[]).includes(pacote))
-    return recusaFat('pacote-desconhecido', `O tipo de pacote da conta (${pacote}) não é conhecido.`);
+  if (c.pacote === 'desconhecido')
+    return recusaFat('pacote-desconhecido', 'O tipo de pacote da conta não é conhecido.');
   if (c.itens <= 0) return recusaFat('conta-sem-itens', 'A conta não tem itens lançados.');
-  if (pacote !== 'C' && Math.abs((c.totalConta ?? 0) - c.somaItens) > TOLERANCIA_CENTAVO)
+  if (c.pacote !== 'por-pacote' && Math.abs((c.totalConta ?? 0) - c.somaItens) > TOLERANCIA_CENTAVO)
     return recusaFat(
       'total-diverge',
       `O total da conta (${reaisTexto(c.totalConta ?? 0)}) difere da soma dos itens (${reaisTexto(c.somaItens)}); confira os lançamentos.`,
@@ -86,23 +86,22 @@ export function conferirFechamento(c: ContaParaFechar): RecusaFaturamento | null
 }
 
 export interface ContaParaReabrir {
-  readonly fechada: string | null;
+  readonly situacao: SituacaoConta;
   /** Lotes TISS em que a conta está. */
   readonly lotesTiss: number;
   readonly supervisor: boolean;
   readonly motivo: string;
 }
 
-/** Regra 4: reabrir só de S para N, antes da apresentação e fora de lote, com supervisor e motivo. */
+/** Regra 4: reabrir só de fechada para aberta, antes da apresentação e fora de lote, com supervisor e motivo. */
 export function conferirReabertura(c: ContaParaReabrir): RecusaFaturamento | null {
-  const fechada = (c.fechada ?? '').trim().toUpperCase();
-  if (fechada === 'N') return recusaFat('conta-ja-aberta', 'A conta já está aberta.');
-  if (fechada === 'A')
+  if (c.situacao === 'aberta') return recusaFat('conta-ja-aberta', 'A conta já está aberta.');
+  if (c.situacao === 'apresentada')
     return recusaFat(
       'conta-apresentada',
       'A conta já foi apresentada à operadora e não pode ser reaberta; use o recurso de glosa ou a conta complementar.',
     );
-  if (fechada !== 'S')
+  if (c.situacao !== 'fechada')
     return recusaFat('situacao-invalida', 'A situação desta conta é inválida; não é possível reabrir.');
   if (c.lotesTiss > 0)
     return recusaFat('em-lote', 'A conta está em um lote TISS; retire-a do lote antes de reabrir.');

@@ -177,7 +177,7 @@ test.describe('financeiro: contas a pagar, a receber e tesouraria @M32', () => {
     // desabilitado para sempre).
     await page.goto('/financeiro/tesouraria/movimento');
     await expect(page.getByTestId('mv-lancar')).toBeEnabled();
-    await escolher(page.getByTestId('mv-novo-tipo'), 'C');
+    await escolher(page.getByTestId('mv-novo-tipo'), 'credito-avulso');
     await escolher(page.getByTestId('mv-novo-credito'), '1');
     await page.getByTestId('mv-novo-valor').fill('12,34');
     await page.getByTestId('mv-novo-historico').fill('SINTETICO CREDITO E2E');

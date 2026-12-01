@@ -11,6 +11,7 @@
 //   - regra 10: duas réguas de glosa, êxito sem denominador = "não recorreu", faixas fechadas à esquerda, ciclo 0..3650;
 //   - regra 12: lote e recurso anteriores ao novo têm situação inferida e marcada.
 import { centavos, recusaFat, type RecusaFaturamento, reaisTexto } from './recusa.js';
+import type { SituacaoConta, TipoConta } from './situacao.js';
 
 /** A única versão de troca vigente (RN ANS 501/2022; DP-47.7). */
 export const VERSAO_TISS_VIGENTE = '04.03.00';
@@ -44,11 +45,10 @@ export const TAMANHO_PROTOCOLO = 12;
 const PROTOCOLO_INVALIDO = /[^\x20-\x7E\xA0-\xFF]/;
 
 /** O tipo de guia vale para o tipo de conta? (E: consulta, SP/SADT, honorário; I: resumo de internação, honorário.) */
-export function tipoGuiaCompativel(tipoGuia: number, tipoConta: string): boolean {
-  const t = tipoConta.trim().toUpperCase();
-  if (tipoGuia === 4) return t === 'E' || t === 'I';
-  if (tipoGuia === 3) return t === 'I';
-  if (tipoGuia === 1 || tipoGuia === 2) return t === 'E';
+export function tipoGuiaCompativel(tipoGuia: number, tipoConta: TipoConta | null): boolean {
+  if (tipoGuia === 4) return tipoConta === 'externa' || tipoConta === 'internacao';
+  if (tipoGuia === 3) return tipoConta === 'internacao';
+  if (tipoGuia === 1 || tipoGuia === 2) return tipoConta === 'externa';
   return false;
 }
 
@@ -66,9 +66,10 @@ export function proximoNumero(atual: string | null | undefined): string {
 export interface ContaParaLote {
   readonly id: number;
   readonly convenio: number;
-  readonly tipoConta: string;
-  readonly fechada: string;
-  readonly indEmi: string;
+  /** Tipo da conta (nulo: marca desconhecida, não vai em lote nenhum). */
+  readonly tipoConta: TipoConta | null;
+  readonly situacao: SituacaoConta;
+  readonly emitida: boolean;
   readonly lotes: number;
   readonly ano: number;
   readonly mes: number;
@@ -81,14 +82,14 @@ export function conferirContaParaLote(
 ): RecusaFaturamento | null {
   if (c.convenio !== lote.convenio)
     return recusaFat('outro-convenio', `A conta ${c.id} é de outro convênio: um lote leva um convênio só.`);
-  if (c.indEmi !== 'T')
+  if (!c.emitida)
     return recusaFat(
       'conta-nao-emitida',
       `A conta ${c.id} ainda não foi emitida: emita antes de montar o lote.`,
     );
-  if (c.fechada === 'A' || c.lotes > 0)
+  if (c.situacao === 'apresentada' || c.lotes > 0)
     return recusaFat('conta-em-lote', `A conta ${c.id} já está em outro lote.`);
-  if (c.fechada !== 'S')
+  if (c.situacao !== 'fechada')
     return recusaFat(
       'conta-aberta',
       `A conta ${c.id} não está fechada: feche a conta antes de montar o lote.`,
@@ -96,7 +97,7 @@ export function conferirContaParaLote(
   if (!tipoGuiaCompativel(lote.tipoGuia, c.tipoConta))
     return recusaFat(
       'tipo-guia-incompativel',
-      `A conta ${c.id} (${c.tipoConta === 'I' ? 'internação' : 'externa'}) não vai em lote de ${ROTULO_TIPO_GUIA[lote.tipoGuia] ?? 'outro tipo'}.`,
+      `A conta ${c.id} (${c.tipoConta === 'internacao' ? 'internação' : 'externa'}) não vai em lote de ${ROTULO_TIPO_GUIA[lote.tipoGuia] ?? 'outro tipo'}.`,
     );
   return null;
 }

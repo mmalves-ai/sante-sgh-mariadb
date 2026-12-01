@@ -373,7 +373,7 @@ describe.skipIf(SEM_BANCO)('porta própria do financeiro (MariaDB, cliente f22_o
       c,
       'financeiro.lancarMovimento',
       {
-        tipo: 'T',
+        tipo: 'transferencia',
         data: hoje,
         contaCredito: m.contaB,
         contaDebito: m.contaA,

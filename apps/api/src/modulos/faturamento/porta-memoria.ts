@@ -63,6 +63,13 @@ import type {
   ResultadoSimulacao,
 } from './porta.js';
 import { conferirRecebimentoDaConta } from './regras-conta.js';
+import {
+  emitidaDaMarca,
+  marcaDaSituacao,
+  pacoteContaDaMarca,
+  pacoteItemDaMarca,
+  situacaoDaMarca,
+} from './marcas-conta.js';
 
 const recusa = (codigo: string, mensagem: string, campos?: readonly string[]) =>
   new ErroOperacao(409, codigo, 'Operação recusada', mensagem, campos ? { campos } : {});
@@ -451,7 +458,7 @@ export class PortaFaturamentoMemoria implements PortaFaturamento {
       const chave = `${k.convenio}:${k.fechada}`;
       const g = grupos.get(chave) ?? {
         convenio: k.convenio,
-        situacao: k.fechada,
+        situacao: situacaoDaMarca(k.fechada),
         contas: 0,
         fechadasPeloNovo: 0,
         valor: 0,
@@ -495,11 +502,11 @@ export class PortaFaturamentoMemoria implements PortaFaturamento {
         conferirVersao();
         const so = this.soma(s, conta.id);
         const r = conferirFechamento({
-          fechada: conta.fechada,
+          situacao: situacaoDaMarca(conta.fechada),
           remessa: conta.remessa,
           dataEmissao: conta.dataEmissao,
-          indEmi: conta.indEmi,
-          pacote: conta.pacote,
+          emitida: emitidaDaMarca(conta.indEmi),
+          pacote: pacoteContaDaMarca(conta.pacote),
           itens: so.itens,
           somaItens: so.soma,
           totalConta: conta.total,
@@ -513,7 +520,7 @@ export class PortaFaturamentoMemoria implements PortaFaturamento {
             .length,
         });
         if (r) throw recusa(r.codigo, r.mensagem, r.campos);
-        conta.fechada = 'S';
+        conta.fechada = marcaDaSituacao('fechada');
         conta.dataFechamento = hojeIso();
         conta.usuarioFechamento = usuario;
         conta.versao += 1;
@@ -523,13 +530,13 @@ export class PortaFaturamentoMemoria implements PortaFaturamento {
       case 'faturamento.reabrirConta': {
         conferirVersao();
         const r = conferirReabertura({
-          fechada: conta.fechada,
+          situacao: situacaoDaMarca(conta.fechada),
           lotesTiss: conta.emLote ? 1 : 0,
           supervisor: true,
           motivo: e.motivo,
         });
         if (r) throw recusa(r.codigo, r.mensagem, r.campos);
-        conta.fechada = 'N';
+        conta.fechada = marcaDaSituacao('aberta');
         conta.dataFechamento = null;
         conta.usuarioFechamento = '';
         conta.versao += 1;
@@ -563,7 +570,7 @@ export class PortaFaturamentoMemoria implements PortaFaturamento {
         return { conta: conta.id, itens: e.itens.length };
       }
       case 'faturamento.lancarItem': {
-        if (!aceitaLancamento(conta.fechada, conta.indEmi))
+        if (!aceitaLancamento(situacaoDaMarca(conta.fechada), emitidaDaMarca(conta.indEmi)))
           throw recusa(
             'conta-fechada',
             'A conta está fechada, apresentada ou emitida: o item não entra nela. Registre a decisão na fila de lançamento após o fechamento.',
@@ -901,8 +908,8 @@ export class PortaFaturamentoMemoria implements PortaFaturamento {
         (y.etapa === 'conferencia' || y.etapa === 'auditoria'),
     );
     const sd = situacaoDerivada({
-      fechada: c.fechada,
-      indEmi: c.indEmi,
+      situacao: situacaoDaMarca(c.fechada),
+      emitida: emitidaDaMarca(c.indEmi),
       emLote: c.emLote,
       protocolada: false,
       valorRetorno: 0,
@@ -921,12 +928,12 @@ export class PortaFaturamentoMemoria implements PortaFaturamento {
       situacao: sd.situacao,
       situacaoRotulo: sd.rotulo,
       inferida: sd.inferida,
-      emProducao: c.fechada === 'N',
-      emitida: c.indEmi === 'T',
+      emProducao: situacaoDaMarca(c.fechada) === 'aberta',
+      emitida: emitidaDaMarca(c.indEmi),
       alta: c.alta,
       diasDesdeAlta: diasDesde(c.alta, hoje),
       total: c.total,
-      porPacote: ehContaPacote(c.pacote),
+      porPacote: ehContaPacote(pacoteContaDaMarca(c.pacote)),
       pendencias: s.pendencias.filter((p) => p.conta === c.id && p.aberta).length,
     };
   }
@@ -967,13 +974,13 @@ export class PortaFaturamentoMemoria implements PortaFaturamento {
     const so = this.soma(s, id);
     const pac = legendaPacoteConta(x.pacote);
     const pre =
-      x.fechada === 'N'
+      situacaoDaMarca(x.fechada) === 'aberta'
         ? conferirFechamento({
-            fechada: x.fechada,
+            situacao: situacaoDaMarca(x.fechada),
             remessa: x.remessa,
             dataEmissao: x.dataEmissao,
-            indEmi: x.indEmi,
-            pacote: x.pacote,
+            emitida: emitidaDaMarca(x.indEmi),
+            pacote: pacoteContaDaMarca(x.pacote),
             itens: so.itens,
             somaItens: so.soma,
             totalConta: x.total,
@@ -1084,7 +1091,7 @@ export class PortaFaturamentoMemoria implements PortaFaturamento {
       origemRotulo: o.rotulo,
       origemAConfirmar: o.aConfirmar,
       documentoOrigem: i.origem,
-      noPacote: (i.pacote ?? '').trim().toUpperCase() === 'S',
+      noPacote: pacoteItemDaMarca(i.pacote) === 'incluso',
       pacoteRotulo: legendaPacoteItem(i.pacote).rotulo,
       conferidoPor: i.conferidoPor,
       usuario: i.usuario,
@@ -1136,7 +1143,7 @@ export class PortaFaturamentoMemoria implements PortaFaturamento {
         perc: i.perc,
         percE: 0,
         formula: 1,
-        pacote: i.pacote,
+        pacote: pacoteItemDaMarca(i.pacote),
         codigo: i.codigo,
       },
       p
@@ -1192,8 +1199,8 @@ export class PortaFaturamentoMemoria implements PortaFaturamento {
           contaSituacao: conta
             ? ROTULO_SITUACAO[
                 situacaoDerivada({
-                  fechada: conta.fechada,
-                  indEmi: null,
+                  situacao: situacaoDaMarca(conta.fechada),
+                  emitida: false,
                   emLote: false,
                   protocolada: false,
                   valorRetorno: 0,

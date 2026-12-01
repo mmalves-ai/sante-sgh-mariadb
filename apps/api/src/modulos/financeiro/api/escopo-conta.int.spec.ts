@@ -48,7 +48,7 @@ describe.skipIf(SEM_BANCO)('escopo de conta bancária (MariaDB, cliente f22_o2)'
     expect(todas).toEqual(expect.arrayContaining([m.contaA, m.contaB]));
     expect(todas).not.toContain(m.contaOutroEst);
     const movimento = (conta: number) => ({
-      tipo: 'O',
+      tipo: 'outros',
       data: new Date().toISOString().slice(0, 10),
       contaCredito: null,
       contaDebito: conta,

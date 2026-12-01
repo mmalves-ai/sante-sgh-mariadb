@@ -63,6 +63,7 @@ import type { LiberacaoGravacao } from '../exames/public-api.js';
 import { DeParaContabilMemoria, fatosDosTitulosMemoria } from './contabil-fiscal-memoria.js';
 import { exigirTipoDocumentoReceberMemoria } from './gestao-permissoes-memoria.js';
 import { ESQUEMAS_OPERACAO_FINANCEIRO } from './esquemas.js';
+import { situacaoDaMarca } from '../faturamento/marcas-conta.js';
 import type {
   BasesDrePorta,
   BasesIndicadoresPorta,
@@ -927,7 +928,9 @@ export class PortaFinanceiroMemoria implements PortaFinanceiro {
       if (!c) throw recusa('conta-inexistente', 'A conta não existe.', { campos: ['contas'] });
       if (x.versao && x.versao !== versao(c.versao))
         throw recusa('conta-alterada', 'A conta mudou depois da leitura: releia.');
-      this.recusar(conferirContaParaTitulo({ fechada: c.fechada, titulo: c.titulo, valor: c.total }));
+      this.recusar(
+        conferirContaParaTitulo({ situacao: situacaoDaMarca(c.fechada), titulo: c.titulo, valor: c.total }),
+      );
       return c;
     });
     const p = contas[0];
@@ -936,7 +939,10 @@ export class PortaFinanceiroMemoria implements PortaFinanceiro {
       throw recusa('contas-misturadas', 'As contas de um título são do mesmo convênio, tipo e competência.', {
         campos: ['contas'],
       });
-    const dev = devedorDaConta({ particular: p.particular, tipoConta: p.tipo });
+    const dev = devedorDaConta({
+      particular: p.particular,
+      tipoConta: p.tipo === 'I' ? 'internacao' : 'externa',
+    });
     if (dev === 'C' && !(e.documento > 0))
       throw recusa('documento-obrigatorio', 'Informe o número da fatura do convênio.', {
         campos: ['documento'],

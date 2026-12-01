@@ -331,8 +331,8 @@ export function conferirCodigoOnda4(
 
 // ── Acompanhamento da competência ────────────────────────────────────────────────────────────────────────
 
-/** Situação da conta no outro sistema: N aberta, S fechada, A apresentada (em lote). */
-export const SITUACOES_CONTA_ONDA = ['N', 'S', 'A'] as const;
+/** Situação da conta na leitura da competência: aberta, fechada, apresentada (em lote); a porta converte a gravada. */
+export const SITUACOES_CONTA_ONDA = ['aberta', 'fechada', 'apresentada'] as const;
 export type SituacaoContaOnda = (typeof SITUACOES_CONTA_ONDA)[number];
 
 /** Linha agregada da leitura: convênio × situação, com as fechadas pelo novo e o valor. */
@@ -356,7 +356,7 @@ export interface ResumoContasCompetencia {
   readonly valor: number;
   /** As parcelas por situação, que somam o total (impressas na tela e no relatório). */
   readonly porSituacao: readonly ParcelaSituacao[];
-  /** Fechadas (S ou A) e quem fechou: as parcelas somam `fechadas`. */
+  /** Fechadas (fechada ou apresentada) e quem fechou: as parcelas somam `fechadas`. */
   readonly fechadas: number;
   readonly fechadasPeloNovo: number;
   readonly fechadasPeloOutro: number;
@@ -389,7 +389,7 @@ export function resumirContasDaCompetencia(
   let novo = 0;
   for (const l of linhas) {
     const s = situacaoConhecida(l.situacao) ? l.situacao : 'outra';
-    const fechada = s === 'S' || s === 'A';
+    const fechada = s === 'fechada' || s === 'apresentada';
     const doNovo = fechada ? Math.min(l.fechadasPeloNovo, l.contas) : 0;
     const a = sit.get(s) ?? { contas: 0, valor: 0 };
     sit.set(s, { contas: a.contas + l.contas, valor: a.valor + l.valor });

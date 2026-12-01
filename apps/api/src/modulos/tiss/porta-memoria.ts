@@ -62,6 +62,7 @@ import type { EstadoCatalogo } from '../cadastro/porta.js';
 import type { LiberacaoGravacao } from '../exames/public-api.js';
 import { ENTRADAS_TISS } from './esquemas.js';
 import type { LinhaContasCompetencia } from '@sgh/contratos/regras-faturamento';
+import { emitidaDaMarca, situacaoDaMarca, tipoContaDaMarca } from '../faturamento/marcas-conta.js';
 import { type ArmazemXmlTiss, armazemXmlMemoria } from './armazem-xml.js';
 import { CalendarioEntregaMemoria } from './calendario-entrega-propria.js';
 import { importarPagamentoMemoria } from './demonstrativo-pagamento-memoria.js';
@@ -447,7 +448,7 @@ export class PortaTissMemoria implements PortaTiss {
         const ch = `${k.convenio}:${k.fechada}`;
         const x = m.get(ch) ?? {
           convenio: k.convenio,
-          situacao: k.fechada,
+          situacao: situacaoDaMarca(k.fechada),
           contas: 0,
           fechadasPeloNovo: 0,
           valor: 0,
@@ -588,9 +589,9 @@ export class PortaTissMemoria implements PortaTiss {
             {
               id: ct.id,
               convenio: ct.convenio,
-              tipoConta: ct.tipoConta,
-              fechada: ct.fechada,
-              indEmi: ct.indEmi,
+              tipoConta: tipoContaDaMarca(ct.tipoConta),
+              situacao: situacaoDaMarca(ct.fechada),
+              emitida: emitidaDaMarca(ct.indEmi),
               lotes: [...s.lotes.values()].filter((l) => l.contas.includes(ct.id)).length,
               ano: ct.ano,
               mes: ct.mes,
@@ -1009,9 +1010,9 @@ export class PortaTissMemoria implements PortaTiss {
       .filter(
         (x) =>
           x.convenio === f.convenio &&
-          x.fechada === 'S' &&
-          x.indEmi === 'T' &&
-          tipoGuiaCompativel(f.tipoGuia, x.tipoConta) &&
+          situacaoDaMarca(x.fechada) === 'fechada' &&
+          emitidaDaMarca(x.indEmi) &&
+          tipoGuiaCompativel(f.tipoGuia, tipoContaDaMarca(x.tipoConta)) &&
           ![...s.lotes.values()].some((l) => l.contas.includes(x.id)) &&
           (!f.ano || (x.ano === f.ano && x.mes === f.mes)),
       )
@@ -1028,7 +1029,7 @@ export class PortaTissMemoria implements PortaTiss {
           total: centavos(itens.reduce((t, i) => t + i.valor, 0)),
           itens: itens.length,
           dataEmissao: x.dataEmissao,
-          tiposGuia: [1, 2, 3, 4].filter((t) => tipoGuiaCompativel(t, x.tipoConta)),
+          tiposGuia: [1, 2, 3, 4].filter((t) => tipoGuiaCompativel(t, tipoContaDaMarca(x.tipoConta))),
         };
       });
   }

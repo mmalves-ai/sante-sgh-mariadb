@@ -4,7 +4,7 @@
 // movimento_bancario.natureza/tipo_origem, natureza_financeira.codigo, versao numérica). Funções puras, sem banco.
 // Melhoria: a forma de pagamento é o vocabulário do modelo (dinheiro, pix, boleto…), com código só de tela; a
 // classificação gerencial é a natureza financeira do cadastro (código "grupo.subgrupo.item"), não três números soltos.
-import type { TipoCredor } from '@sgh/contratos/regras-financeiro';
+import type { TipoCredor, TipoMovimento, TipoMovimentoLido } from '@sgh/contratos/regras-financeiro';
 
 /** Versão numérica do banco ↔ texto do contrato (o contrato pede no mínimo 10 caracteres). */
 export const versaoTexto = (v: unknown): string => `v${String(Number(v ?? 1)).padStart(10, '0')}`;
@@ -72,33 +72,33 @@ export const MEIO_RECEBIMENTO: Readonly<Record<FormaPagamento, string>> = {
 /** Tipo de movimento da tela ↔ código do tipo_lancamento_bancario e origem do movimento_bancario. */
 export const MOVIMENTO_DO_TIPO: Readonly<
   Record<
-    'O' | 'F' | 'T' | 'C' | 'D',
+    TipoMovimento,
     { codigo: string; origem: 'tarifa' | 'fechamento_caixa' | 'transferencia' | 'manual' }
   >
 > = {
-  O: { codigo: 'tarifa', origem: 'tarifa' },
-  F: { codigo: 'fechamento_caixa', origem: 'fechamento_caixa' },
-  T: { codigo: 'transferencia', origem: 'transferencia' },
-  C: { codigo: 'credito_avulso', origem: 'manual' },
-  D: { codigo: 'debito_avulso', origem: 'manual' },
+  outros: { codigo: 'tarifa', origem: 'tarifa' },
+  'fechamento-caixa': { codigo: 'fechamento_caixa', origem: 'fechamento_caixa' },
+  transferencia: { codigo: 'transferencia', origem: 'transferencia' },
+  'credito-avulso': { codigo: 'credito_avulso', origem: 'manual' },
+  'debito-avulso': { codigo: 'debito_avulso', origem: 'manual' },
 };
 /** Tipos de lançamento bancário das baixas (pagamento e recebimento de título). */
 export const LANCAMENTO_PAGAMENTO = 'pagamento_titulo';
 export const LANCAMENTO_RECEBIMENTO = 'recebimento_titulo';
 
 /** Letra da tela para um movimento lido (o que não nasceu na tesouraria é "S", outro). */
-export function tipoDoMovimento(origem: unknown, natureza: unknown): string {
+export function tipoDoMovimento(origem: unknown, natureza: unknown): TipoMovimentoLido {
   switch (String(origem ?? '')) {
     case 'tarifa':
-      return 'O';
+      return 'outros';
     case 'fechamento_caixa':
-      return 'F';
+      return 'fechamento-caixa';
     case 'transferencia':
-      return 'T';
+      return 'transferencia';
     case 'manual':
-      return String(natureza) === 'credito' ? 'C' : 'D';
+      return String(natureza) === 'credito' ? 'credito-avulso' : 'debito-avulso';
     default:
-      return 'S';
+      return 'outro';
   }
 }
 

@@ -91,9 +91,9 @@ describe('vocabulário do modelo', () => {
   });
   it('situação da conta na leitura da competência', () => {
     expect(['aberta', 'fechada', 'enviada', 'cancelada'].map(situacaoContaNaCompetencia)).toEqual([
-      'N',
-      'S',
-      'A',
+      'aberta',
+      'fechada',
+      'apresentada',
       'outra',
     ]);
   });

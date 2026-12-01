@@ -9,6 +9,7 @@
 // a situação e o valor aceito da glosa saem das decisões dos itens.
 import type { ContaTiss } from '@sgh/contratos';
 import { ROTULO_TIPO_GUIA } from '@sgh/dominio-faturamento';
+import type { SituacaoContaOnda } from '@sgh/contratos/regras-faturamento';
 
 type NaturezaItemTiss = ContaTiss['itens'][number]['natureza'];
 
@@ -204,11 +205,11 @@ export const SITUACAO_MENSAGEM_NO_MODELO: Readonly<Record<string, string>> = {
   erro: 'erro',
 };
 
-/** Situação da conta do modelo → código da leitura agregada da competência (N aberta, S fechada, A apresentada). */
-export function situacaoContaNaCompetencia(situacao: string): 'N' | 'S' | 'A' | 'outra' {
-  if (['aberta', 'em_conferencia', 'em_auditoria'].includes(situacao)) return 'N';
-  if (situacao === 'fechada') return 'S';
-  if (['faturada', 'enviada', 'paga'].includes(situacao)) return 'A';
+/** Situação da conta do modelo → situação da leitura agregada da competência (aberta, fechada, apresentada). */
+export function situacaoContaNaCompetencia(situacao: string): SituacaoContaOnda | 'outra' {
+  if (['aberta', 'em_conferencia', 'em_auditoria'].includes(situacao)) return 'aberta';
+  if (situacao === 'fechada') return 'fechada';
+  if (['faturada', 'enviada', 'paga'].includes(situacao)) return 'apresentada';
   return 'outra';
 }
 

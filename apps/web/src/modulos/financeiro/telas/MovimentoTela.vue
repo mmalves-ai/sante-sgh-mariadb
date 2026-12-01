@@ -2,6 +2,7 @@
 // Movimento bancário, saldos e caixa (ficha do M32, seção 7): `/financeiro/tesouraria/movimento`. Só as contas do
 // escopo do usuário (o servidor recusa as outras); o saldo calculado (o último fechamento mais os lançamentos) ao lado
 // do apurado no fechamento; o lançamento de tarifa, fechamento de caixa, transferência, crédito e débito avulsos.
+import { TIPOS_MOVIMENTO } from '@sgh/contratos/regras-financeiro';
 import { SanteSelecao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, reactive, ref, watch } from 'vue';
@@ -56,7 +57,7 @@ const contaEscolhida = computed(() =>
   apoio.data.value?.contas.find((c) => String(c.id) === pedido.value?.conta),
 );
 const tipos = computed(() =>
-  (['O', 'F', 'T', 'C', 'D'] as const).map((x) => ({
+  TIPOS_MOVIMENTO.map((x) => ({
     valor: x,
     rotulo: t(`financeiro.movimento.tipos.${x}`),
   })),
@@ -65,7 +66,7 @@ const classificacoes = computed(() =>
   opcoesClassificacao(apoio.data.value?.classificacoes, t('financeiro.escolha')),
 );
 const novo = reactive({
-  tipo: 'O',
+  tipo: 'outros',
   data: '',
   contaCredito: '',
   contaDebito: '',

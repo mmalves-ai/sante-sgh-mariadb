@@ -9,8 +9,9 @@ describe('pacote (regra 10)', () => {
     expect(legendaPacoteConta(null).rotulo).toBe('Sem pacote');
     for (const x of ['P', 'D', 'F']) expect(legendaPacoteConta(x).aConfirmar).toBe(true);
     expect(legendaPacoteConta('Q').rotulo).toContain('a confirmar');
-    expect(ehContaPacote(' c ')).toBe(true);
-    expect(ehContaPacote('N')).toBe(false);
+    expect(ehContaPacote('por-pacote')).toBe(true);
+    for (const x of ['sem-pacote', 'a-confirmar', 'desconhecido'] as const)
+      expect(ehContaPacote(x)).toBe(false);
   });
   it('legenda do item', () => {
     expect(legendaPacoteItem('S').rotulo).toBe('Incluso no pacote');
@@ -20,8 +21,8 @@ describe('pacote (regra 10)', () => {
   });
   it('confere a conta pacote contra o pacote vigente (sem mudar o cálculo)', () => {
     const itens = [
-      { codigo: 1, pacote: 'S' },
-      { codigo: 2, pacote: 'X' },
+      { codigo: 1, pacote: 'incluso' as const },
+      { codigo: 2, pacote: 'excluido' as const },
     ];
     expect(conferirContaPacote({ totalConta: 500 }, itens, { valor: 500, inclusos: [1] })).toEqual({
       confere: true,
@@ -29,7 +30,7 @@ describe('pacote (regra 10)', () => {
     });
     const r = conferirContaPacote(
       { totalConta: 450 },
-      [...itens, { codigo: 3, pacote: 'S' }, { codigo: 4, pacote: 'N' }],
+      [...itens, { codigo: 3, pacote: 'incluso' as const }, { codigo: 4, pacote: 'fora' as const }],
       {
         valor: 500,
         inclusos: [1, 4],
