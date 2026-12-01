@@ -12,6 +12,8 @@ const PIX = {
   'endereco-token': 'https://pix.exemplo.test/oauth',
   'chave-pix': 'chave-sintetica',
   provedor: 'Banco Sintético',
+  'estabelecimento-aviso': '1',
+  'usuario-aviso': '2',
 };
 
 function montar(producao: boolean) {
@@ -22,7 +24,7 @@ function montar(producao: boolean) {
 
 async function completarPix(s: ServicoIntegracoesExternas) {
   await s.configurar(C, { integracao: 'pix', parametros: PIX });
-  for (const campo of ['client-id', 'client-secret', 'certificado', 'senha-certificado'])
+  for (const campo of ['client-id', 'client-secret', 'certificado', 'senha-certificado', 'segredo-aviso'])
     await s.guardarCredencial(C, { integracao: 'pix', campo, valor: `v-${campo}`, senha: 'x' });
 }
 
