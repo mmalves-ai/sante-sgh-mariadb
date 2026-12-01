@@ -21,6 +21,8 @@ allowBuilds:
 # content-encodings, publicada em 23/10/2026) na 7.29.1, corrigida na 7.30.1.
 overrides:
   undici: 7.30.1
+  # GHSA-ghv9-86vm-4v8m (01/12/2026): injeção de comando no Windows em cross-spawn 7.0.x; corrigido na 7.1.0.
+  cross-spawn@>=7.0.0 <7.1.0: 7.1.2
 # DP-51, condição 3: hora em 24 h no datepicker do OpenVue 1.0.0 (`!!ampm`, PR #663 do OpenVue, ainda
 # não publicado). Sai quando a versão corrigida for publicada; o teste packages/ui/src/correcoes.spec.ts cobre.
 patchedDependencies:
