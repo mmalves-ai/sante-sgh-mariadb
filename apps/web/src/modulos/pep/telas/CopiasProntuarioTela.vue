@@ -2,11 +2,11 @@
 // Cópia do prontuário no balcão (03-PEP L131): a fila dos pedidos em aberto (atrasados em destaque) e, por paciente,
 // todos os pedidos dele com a entrega. O pedido novo fica numa linha de decisões (quem pede, motivo, período e
 // prazo), com validação na hora: o CPF é pedido de quem não é o paciente, o parentesco do familiar e o documento
-// digitalizado do procurador. Cada pedido mostra só o próximo passo possível; a entrega pede quem recebeu, o vínculo,
+// do procurador, anexado direto pela porta de armazenamento (o arquivo sobe na escolha e o pedido leva o id dele). Cada pedido mostra só o próximo passo possível; a entrega pede quem recebeu, o vínculo,
 // o documento conferido e as folhas. A regra final é do servidor; a recusa aparece como veio. Nada é apagado.
 import { SanteAlerta, SanteBotao, SanteSelecao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
-import { computed, reactive, ref } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import MensagemErro from '../../../casca/MensagemErro.vue';
@@ -14,7 +14,10 @@ import { pode } from '../../../casca/sessao/pode.js';
 import { buscarPacientesAnotacoes } from '../api-anotacoes-administrativas.js';
 import {
   acaoCopia,
+  anexarDocumentoCopia,
+  type DocumentoAnexoCopia,
   entregarCopia,
+  faltaNoAnexo,
   lerCopias,
   pedirCopia,
   type PedidoCopiaTela,
@@ -89,8 +92,58 @@ const novo = reactive({
   periodoInicio: '',
   periodoFim: '',
   prazoDias: '15',
-  arquivo: '',
+  arquivo: null as number | null,
+  anexoNome: '',
 });
+
+// Anexo (procuração ou autorização): conferido na hora, enviado pela porta de armazenamento; o id volta ao formulário.
+const anexando = ref(false);
+const avisoAnexo = ref('');
+async function anexar(
+  evento: Event,
+  documento: DocumentoAnexoCopia,
+  guardar: (id: number, nome: string) => void,
+) {
+  const entrada = evento.target as HTMLInputElement;
+  const arquivo = entrada.files?.[0];
+  avisoAnexo.value = '';
+  if (!arquivo) return;
+  const falta = faltaNoAnexo(arquivo);
+  if (falta) {
+    avisoAnexo.value = t(falta === 'formato' ? 'pep.copias.anexoFormato' : 'pep.copias.anexoTamanho');
+    entrada.value = '';
+    return;
+  }
+  anexando.value = true;
+  erro.value = null;
+  try {
+    const r = await anexarDocumentoCopia(documento, arquivo);
+    guardar(r.arquivo, arquivo.name);
+  } catch (e) {
+    erro.value = e;
+    entrada.value = '';
+  } finally {
+    anexando.value = false;
+  }
+}
+// Mudou quem pede: o anexo de outro documento não vale mais (o campo volta vazio).
+watch(
+  () => novo.solicitanteTipo,
+  () => {
+    novo.arquivo = null;
+    novo.anexoNome = '';
+  },
+);
+const documentoDoNovo = (): DocumentoAnexoCopia =>
+  novo.solicitanteTipo === 'procurador' ? 'procuracao' : 'autorizacao';
+function anexarNovo(evento: Event) {
+  novo.arquivo = null;
+  novo.anexoNome = '';
+  void anexar(evento, documentoDoNovo(), (arquivo, nome) => {
+    novo.arquivo = arquivo;
+    novo.anexoNome = nome;
+  });
+}
 const cpfDigitos = computed(() => novo.solicitanteCpf.replace(/\D/g, ''));
 const faltasPedido = computed(() => {
   const f: string[] = [];
@@ -125,7 +178,7 @@ async function executar(fn: () => Promise<unknown>) {
 const nulo = (s: string) => (s.trim() ? s.trim() : null);
 function registrarPedido() {
   if (!id.value || faltasPedido.value.length) return;
-  const arquivo = novo.arquivo ? Number(novo.arquivo) : null;
+  const arquivo = novo.arquivo;
   void executar(() =>
     pedirCopia({
       paciente: id.value,
@@ -152,14 +205,23 @@ const PASSOS: Record<string, readonly string[]> = {
   pronta: ['cancelar'],
 };
 const motivoAcao = reactive<Record<number, string>>({});
-const arquivoAcao = reactive<Record<number, string>>({});
+const arquivoAcao = reactive<Record<number, number>>({});
+const anexoAcaoNome = reactive<Record<number, string>>({});
+function anexarAcao(evento: Event, p: PedidoCopiaTela) {
+  delete arquivoAcao[p.id];
+  delete anexoAcaoNome[p.id];
+  void anexar(evento, 'autorizacao', (arquivo, nome) => {
+    arquivoAcao[p.id] = arquivo;
+    anexoAcaoNome[p.id] = nome;
+  });
+}
 function agir(p: PedidoCopiaTela, acao: string) {
   void executar(() =>
     acaoCopia(p.id, {
       versao: p.versao,
       acao,
       motivo: nulo(motivoAcao[p.id] ?? ''),
-      autorizacaoArquivo: arquivoAcao[p.id] ? Number(arquivoAcao[p.id]) : null,
+      autorizacaoArquivo: arquivoAcao[p.id] ?? null,
     }),
   );
 }
@@ -212,7 +274,7 @@ function entregar(p: PedidoCopiaTela) {
       numeroDocumento: e.numeroDocumento.trim(),
       quantidadeFolhas: Number(e.folhas),
       endereco: nulo(e.endereco),
-      procuracaoArquivo: arquivoAcao[p.id] ? Number(arquivoAcao[p.id]) : null,
+      procuracaoArquivo: arquivoAcao[p.id] ?? null,
     }),
   );
 }
@@ -268,9 +330,29 @@ function entregar(p: PedidoCopiaTela) {
           {{ t('pep.copias.parentesco') }}<input v-model="novo.parentesco" data-testid="copias-parentesco" />
         </label>
         <label v-if="novo.solicitanteTipo !== 'paciente'">
-          {{ t('pep.copias.documentoArquivo')
-          }}<input v-model="novo.arquivo" inputmode="numeric" data-testid="copias-arquivo" />
+          {{
+            novo.solicitanteTipo === 'procurador'
+              ? t('pep.copias.anexoProcuracao')
+              : t('pep.copias.anexoAutorizacao')
+          }}<input
+            :key="novo.solicitanteTipo"
+            type="file"
+            accept="application/pdf,image/jpeg,image/png"
+            :disabled="anexando"
+            data-testid="copias-arquivo"
+            @change="anexarNovo"
+          />
+          <span v-if="novo.anexoNome" data-testid="copias-anexo-nome">{{
+            t('pep.copias.anexado', { nome: novo.anexoNome })
+          }}</span>
         </label>
+        <p v-if="anexando" role="status">{{ t('pep.copias.anexando') }}</p>
+        <SanteAlerta
+          v-if="avisoAnexo"
+          variante="aviso"
+          :texto="avisoAnexo"
+          data-testid="copias-anexo-aviso"
+        />
       </div>
       <div class="linha">
         <label
@@ -289,7 +371,7 @@ function entregar(p: PedidoCopiaTela) {
       <SanteBotao
         tipo="submit"
         :rotulo="t('pep.copias.pedir')"
-        :desabilitado="faltasPedido.length > 0"
+        :desabilitado="faltasPedido.length > 0 || anexando"
         data-testid="copias-pedir"
       />
     </form>
@@ -341,7 +423,15 @@ function entregar(p: PedidoCopiaTela) {
             p.solicitanteTipo !== 'paciente'
           "
         >
-          {{ t('pep.copias.documentoArquivo') }}<input v-model="arquivoAcao[p.id]" inputmode="numeric" />
+          {{ t('pep.copias.anexoAutorizacao')
+          }}<input
+            type="file"
+            accept="application/pdf,image/jpeg,image/png"
+            :disabled="anexando"
+            :data-testid="`copia-anexo-${p.numero}`"
+            @change="anexarAcao($event, p)"
+          />
+          <span v-if="anexoAcaoNome[p.id]">{{ t('pep.copias.anexado', { nome: anexoAcaoNome[p.id] }) }}</span>
         </label>
         <label
           >{{ t('pep.copias.motivoAcao')

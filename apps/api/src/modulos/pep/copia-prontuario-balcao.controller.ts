@@ -2,6 +2,8 @@
 //   GET  /api/pep/copias-prontuario?paciente=&situacao=     fila do balcão (em aberto) ou visão por paciente
 //   POST /api/pep/copias-prontuario                         { paciente, solicitanteTipo, ... } pedido novo
 //   POST /api/pep/copias-prontuario/:pedido/acao            { versao, acao, motivo?, autorizacaoArquivo? }
+//   POST /api/pep/copias-prontuario/anexo                  { documento, tipoMime, conteudo } procuração ou autorização
+//                                                           pela porta de armazenamento; devolve o id do `arquivo`
 //   POST /api/pep/copias-prontuario/:pedido/entrega         { versao, recebedorNome, vinculo, tipoDocumento, ... }
 import {
   Body,
@@ -20,6 +22,12 @@ import { AuditadoNoHandler, Permissao } from '../../autorizacao/decoradores.js';
 import type { RequisicaoAutorizada } from '../../autorizacao/guarda.js';
 import { ErroProblema } from '../../problema.filter.js';
 import { problemaDoCadastro, sessaoDe } from '../cadastro/comum.js';
+import type { ArquivosDoModulo } from '../arquivos-locais.js';
+import {
+  ARQUIVOS_COPIA_PRONTUARIO,
+  conferirAnexoCopia,
+  guardarAnexoCopia,
+} from './copia-prontuario-anexo.js';
 import {
   PORTA_COPIA_PRONTUARIO_BALCAO,
   type PortaCopiaProntuarioBalcaoPropria,
@@ -37,6 +45,9 @@ export class CopiaProntuarioBalcaoController {
     @Optional()
     @Inject(PORTA_COPIA_PRONTUARIO_BALCAO)
     private readonly porta: PortaCopiaProntuarioBalcaoPropria | null = null,
+    @Optional()
+    @Inject(ARQUIVOS_COPIA_PRONTUARIO)
+    private readonly arquivos: ArquivosDoModulo | null = null,
   ) {}
 
   private async com<T>(
@@ -61,6 +72,17 @@ export class CopiaProntuarioBalcaoController {
   @AuditadoNoHandler('pedido de cópia do prontuário registrado pelo executor (trilha na mesma transação)')
   pedir(@Req() req: RequisicaoAutorizada, @Body() corpo: unknown) {
     return this.com(req, (p, c) => p.pedir(c, corpo));
+  }
+
+  @Post('anexo')
+  @HttpCode(201)
+  @Permissao(PERMISSOES_COPIA_PRONTUARIO_BALCAO.gravar)
+  @AuditadoNoHandler('o arquivo vai à porta de armazenamento, que grava o registro `arquivo` com a trilha')
+  async anexo(@Req() req: RequisicaoAutorizada, @Body() corpo: unknown) {
+    if (!this.porta || !this.arquivos)
+      throw new ErroProblema('indisponivel', 503, 'Recurso sem banco próprio neste ambiente');
+    const a = conferirAnexoCopia(corpo);
+    return guardarAnexoCopia(this.arquivos, sessaoDe(req).hospital, a);
   }
 
   @Post(':pedido/acao')

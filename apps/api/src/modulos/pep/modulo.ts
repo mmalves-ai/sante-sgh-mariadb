@@ -97,6 +97,8 @@ import {
   PORTA_COPIA_PRONTUARIO_BALCAO,
   PortaCopiaProntuarioBalcaoPropria,
 } from './copia-prontuario-balcao-propria.js';
+import { arquivosDoAmbiente } from '../arquivos-locais.js';
+import { ARQUIVOS_COPIA_PRONTUARIO } from './copia-prontuario-anexo.js';
 import { CabecalhoImpressaoController } from './cabecalho-impressao.controller.js';
 import { PORTA_CABECALHO_IMPRESSAO, PortaCabecalhoImpressaoPropria } from './cabecalho-impressao-propria.js';
 import {
@@ -424,6 +426,15 @@ export async function moduloPep(ctx: ContextoModulo, opcoes: OpcoesModuloPep = {
           ctx.nucleo && ctx.configuracao.clientePadrao
             ? new PortaCopiaProntuarioBalcaoPropria(ctx.nucleo, ctx.configuracao.clientePadrao)
             : null,
+      },
+      // A procuração e a autorização da cópia vão direto pela porta de armazenamento (sem núcleo, 503).
+      {
+        provide: ARQUIVOS_COPIA_PRONTUARIO,
+        useValue: arquivosDoAmbiente(
+          ctx.nucleo,
+          ctx.configuracao.clientePadrao,
+          ctx.env as NodeJS.ProcessEnv,
+        ),
       },
       {
         provide: PORTA_CABECALHO_IMPRESSAO,

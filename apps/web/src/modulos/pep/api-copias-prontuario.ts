@@ -3,6 +3,7 @@
 // POST /api/pep/copias-prontuario                       pedido novo
 // POST /api/pep/copias-prontuario/:pedido/acao          análise, autorização, produção, pronta, negativa, cancelamento
 // POST /api/pep/copias-prontuario/:pedido/entrega       entrega com quem recebeu e documento conferido
+// POST /api/pep/copias-prontuario/anexo                 procuração ou autorização pela porta de armazenamento (id do arquivo)
 // GET  /api/pep/cabecalhos-impressao[/previa]           regras, opções e prévia
 // POST /api/pep/cabecalhos-impressao[/:regra[/ativo]]   incluir, alterar, ativar/desativar
 // Toda gravação leva a chave de idempotência e o x-csrf (como as demais do prontuário).
@@ -135,3 +136,40 @@ export const ativarCabecalho = (
   corpo: Record<string, unknown>,
   buscar: typeof fetch = fetch,
 ) => enviar(`${H}/${regra}/ativo`, corpo, buscar);
+
+// Anexo da procuração ou da autorização: o arquivo vai direto pela porta de armazenamento e o id volta para o pedido,
+// a decisão ou a entrega. A tela confere formato e tamanho na hora; o servidor confere de novo pelo conteúdo.
+export const TIPOS_ANEXO_COPIA = ['application/pdf', 'image/jpeg', 'image/png'] as const;
+export const TAMANHO_MAXIMO_ANEXO_COPIA = 700_000;
+export type DocumentoAnexoCopia = 'procuracao' | 'autorizacao';
+export const esquemaAnexoGuardado = z.object({
+  arquivo: z.number(),
+  documento: z.string(),
+  tamanho: z.number(),
+  reaproveitado: z.boolean(),
+});
+export type AnexoGuardado = z.infer<typeof esquemaAnexoGuardado>;
+
+/** O que impede o envio: formato fora da lista, arquivo vazio ou acima do teto (null: pode enviar). */
+export function faltaNoAnexo(a: { type: string; size: number }): 'formato' | 'tamanho' | null {
+  if (!(TIPOS_ANEXO_COPIA as readonly string[]).includes(a.type)) return 'formato';
+  if (a.size < 16 || a.size > TAMANHO_MAXIMO_ANEXO_COPIA) return 'tamanho';
+  return null;
+}
+
+/** Base64 dos bytes, em blocos (sem estourar a pilha com arquivo grande). */
+export function paraBase64(bytes: Uint8Array): string {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+export async function anexarDocumentoCopia(
+  documento: DocumentoAnexoCopia,
+  arquivo: Blob,
+  buscar: typeof fetch = fetch,
+): Promise<AnexoGuardado> {
+  const conteudo = paraBase64(new Uint8Array(await arquivo.arrayBuffer()));
+  const r = await enviar(`${C}/anexo`, { documento, tipoMime: arquivo.type, conteudo }, buscar);
+  return esquemaAnexoGuardado.parse(r);
+}
