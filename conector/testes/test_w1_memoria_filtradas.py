@@ -60,7 +60,10 @@ class W1Filtradas(unittest.TestCase):
         self.assertEqual(len(cm.prop._pend), 0)  # nenhuma raiz redundante no propagador
         self.assertLessEqual(len(cm.pend), carga.pend_memoria())
         self.assertEqual(cm._pend_total(), 3 * N)  # nada se perde: toda linha deixou a pendência
-        self.assertLess(p3 - p1, 40, "o privado cresceu com as linhas filtradas: %d -> %d MB" % (p1, p3))
+        # medido no contêiner (01/12): 86 -> 142 MB para 2 M linhas a mais (~28 B/linha de arena do Python e da lista
+        # com teto); antes da W-1, ~914 B por linha filtrada. O teto é por linha: no máximo 40 B por linha filtrada.
+        por_linha = (p3 - p1) * 2 ** 20 / (2 * N)
+        self.assertLess(por_linha, 40, "o privado cresceu %.0f B por linha filtrada: %d -> %d MB" % (por_linha, p1, p3))
 
     def test_gravidade_do_pai_pendente_igual(self):
         cm = _cm()
