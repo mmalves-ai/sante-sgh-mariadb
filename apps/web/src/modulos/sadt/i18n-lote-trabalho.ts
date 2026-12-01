@@ -32,6 +32,19 @@ export const mensagensLoteTrabalho = {
     fechado: 'fechado',
     cancelado: 'cancelado',
   },
+  equipamento: {
+    titulo: 'Enviar ao equipamento',
+    interface: 'Interface do equipamento',
+    escolha: 'Escolha a interface',
+    enviar: 'Enviar ao equipamento',
+    enviarDica:
+      'Põe na fila de saída a lista de trabalho com os exames a processar e a repetir deste lote, uma mensagem por amostra.',
+    nenhumaInterface:
+      'Nenhuma interface ativa envia lista de trabalho: cadastre em Interfaces de equipamento.',
+    nadaAEnviar: 'Não há exame a processar neste lote.',
+    enviadoOk: '{n} exame(s) do lote {numero} enviado(s) ao equipamento em {mensagens} mensagem(ns).',
+    semDePara: 'Sem código no equipamento (fora do envio): {nomes}.',
+  },
   item: {
     pendente: 'A processar',
     processado: 'Processado',
