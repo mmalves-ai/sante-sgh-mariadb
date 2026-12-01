@@ -138,6 +138,52 @@ _GRANDES = [frozenset()]
 class _NoBanco(int):
     """Marca no lugar do de-para de tabela grande na diferença do gravador: o número de chaves tocadas."""
     __slots__ = ()
+
+
+# V-1: no gravador, contagem da marca da tabela grande cujo de-para próprio saiu da memória no fim da tabela
+# (`_soltar_tabela_grande`); zerado a cada estado recebido do coordenador
+_N_GRANDE = {}
+
+
+def _n_marca(v, k):
+    """Número de chaves da marca `_NoBanco`: do de-para em memória ou, solto no fim da tabela, o contado antes de
+    soltar. Tabela dividida (R1-3 da U): só as chaves das faixas deste gravador, como a diferença antiga contava (o
+    de-para da parte inclui as chaves das partes já gravadas, relidas do banco)."""
+    x = dict.get(v, k, _FALTA)
+    if not isinstance(x, dict):
+        return _N_GRANDE.get(k, 0)
+    lims = _FILTRO.get(("existente", k))
+    return len(x) if lims is None else sum(1 for c in x if _na_faixa(c, lims))
+
+
+def _soltar_tabela_grande(cm, p):
+    """V-1 (ensaio 10, exec 43: o gravador da TBVLRMEM ficou com 8,4 GB privados de 13:43 a 13:46, depois do fim da
+    tabela, somado ao gravador seguinte e à junção do coordenador: pico de 17,5 GiB). No fim da tabela INTEIRA grande
+    (`_GRANDES`), já com commit: o de-para próprio sai da memória e volta a ser relido sob demanda do conector_origem
+    (filha no mesmo gravador, K2), guardada a contagem para a marca `_NoBanco`; o compactado de vistas/origem/aguardam
+    vai ao arquivo de despejo (`_NoDisco`, CONECTOR_TRABALHO_DIR); os grupos da tabela agrupada saem; e o heap livre
+    volta ao sistema (gc + malloc_trim) antes da próxima tarefa crescer. Devolve as entradas soltas."""
+    t = p["tabela"]
+    if t not in _GRANDES[0]:
+        return 0
+    ex, n = getattr(cm, "existente", None), 0
+    if isinstance(ex, dict) and isinstance(dict.get(ex, t), dict):
+        _N_GRANDE[t] = _n_marca(ex, t)
+        n = dict.__len__(dict.get(ex, t))
+        if isinstance(ex, _Rastreado):
+            ex.tocar(t)
+        dict.__delitem__(ex, t)
+        if isinstance(ex, _DeParaSobDemanda):
+            ex.nomes.add(t)
+    ents = [cm._nome_ent(t, dt) for dt in p["destinos"]] if hasattr(cm, "_nome_ent") else []
+    for nome, kk in [("vistas", t)] + [(x, e) for e in ents for x in ("origem", "aguardam")]:
+        v = (getattr(cm, nome, None) or {}).get(kk)
+        if isinstance(v, Compacto):
+            v.para_disco()
+    if getattr(cm, "_grupos", None) is not None:
+        cm._grupos = None
+    memoria.liberar()
+    return n
 ESTADO_MIN = 20000
 
 
@@ -185,11 +231,13 @@ class _NoDisco:
     """U-c: trecho (posição, tamanho) do arquivo de despejo do processo: um único arquivo anônimo
     (CONECTOR_TRABALHO_DIR, apagado ao fechar o processo), escrito e lido por posição (`pwrite`/`pread`, sem o cursor
     que o gravador herdaria no fork) e com um só descritor, qualquer que seja o número de tabelas."""
-    __slots__ = ("pos", "n")
+    __slots__ = ("pos", "n", "arq")
     _arq = [None, 0, None]  # arquivo, fim, pid dono
 
-    def __init__(self, pos, n):
-        self.pos, self.n = pos, n
+    def __init__(self, pos, n, arq=None):
+        # V-1 (R1-2 da U): o trecho guarda o PRÓPRIO arquivo. Antes `ler` achava o arquivo pelo `_arq` da classe, trocado
+        # por pid: num filho de fork que gravasse, todo `_NoDisco` herdado passaria a ler o arquivo novo do filho
+        self.pos, self.n, self.arq = pos, n, arq
 
     def __len__(self):
         return self.n
@@ -203,10 +251,10 @@ class _NoDisco:
         while feito < len(mv):
             feito += os.pwrite(a[0].fileno(), mv[feito:feito + (1 << 30)], pos + feito)
         a[1] = pos + feito
-        return cls(pos, feito)
+        return cls(pos, feito, a[0])
 
     def ler(self):
-        fd, partes, feito = self._arq[0].fileno(), [], 0
+        fd, partes, feito = (self.arq if self.arq is not None else self._arq[0]).fileno(), [], 0
         while feito < self.n:
             b = os.pread(fd, min(self.n - feito, 1 << 30), self.pos + feito)
             if not b:
@@ -761,11 +809,10 @@ def _delta(cm, base):
             ops.append((quem, n, "set", None, v))
         elif isinstance(v, _Rastreado):
             for k, (velho, tam, num) in v.ant.items():
-                if quem == "" and n == "existente" and k in _SO_CACHE:
+                if quem == "" and n == "existente" and k in _SO_CACHE and k not in _N_GRANDE:
                     continue  # de-para só lido do banco: o coordenador relê se precisar
                 if quem == "" and n == "existente" and k in _GRANDES[0]:  # U-b: só a marca (o de-para está no banco)
-                    x = dict.get(v, k, _FALTA)
-                    ops.append((quem, n, "put", k, _NoBanco(len(x) if isinstance(x, dict) else 0)))
+                    ops.append((quem, n, "put", k, _NoBanco(_n_marca(v, k))))
                     continue
                 novo = dict.get(v, k, _FALTA)
                 lims = _FILTRO.get((n, k)) if quem == "" else None
@@ -1231,6 +1278,7 @@ def _receber_estado(cm, con):
         setattr(prop, n, pickle.loads(b))
     nomes = est["existente"] or ()
     _GRANDES[0] = frozenset(est.get("grandes") or ())
+    _N_GRANDE.clear()
     if est["existente"] is not None:
         cm.existente = _DeParaSobDemanda(nomes, lambda t: cm._carregar_existente(t))
     _rastrear(cm)
@@ -1592,6 +1640,7 @@ def _gravador(cm, con):
                 cm._faixas_so, cm._faixa_lim, cm._faixa_dts = None, None, frozenset()
             if isinstance(tarefa, int):  # tabela inteira: volta compactada pelo canal
                 _compactar_tabela(cm, p)
+                _soltar_tabela_grande(cm, p)  # V-1: a grande devolve a memória antes de a tarefa seguinte crescer
             feito, sujo = (tarefa if isinstance(tarefa, int) else (i, tarefa[2])), True
         for parte in _partir(_delta(cm, base)):  # em partes: o coordenador pulsa entre elas (T4)
             con.send((0, "parte", (parte,)))
