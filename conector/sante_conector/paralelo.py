@@ -121,7 +121,10 @@ _FORA = frozenset({"lt", "cr", "progresso", "_tab_atual", "mapa_exec", "plano", 
                    # milhões de linhas eram dezenas de milhões de objetos devolvidos ao coordenador (execução 25)
                    "_avisos_ant", "_reemitidas",
                    # linhas agregadas do processo (decisão 65): o gravador grava as dele (consolidar_agregadas junta)
-                   "_agreg", "_nova_atual", "_vista_atual"})
+                   "_agreg", "_nova_atual", "_vista_atual",
+                   # M6b: a escolha dos detalhes com nome é do processo; o coordenador a refaz sobre as contagens
+                   # juntadas (carga.normalizar_contagens), sem receber o conjunto de cada gravador
+                   "_det_vistos", "_det_fora"})
 _SO_CACHE = set()  # no gravador: tabelas do plano cujo de-para só foi LIDO do banco (não volta ao coordenador)
 ESTADO_MIN = 20000
 

@@ -33,6 +33,7 @@ Regras (plano F4, seções 6, 6.1 e 7):
 import datetime
 import decimal
 import hashlib
+import heapq
 import json
 import os
 import re
@@ -41,7 +42,7 @@ import time
 import pymysql
 
 from . import depara_bloco, memoria
-from .depara_compacto import DePara, ResumoOrigem, tabela
+from .depara_compacto import DePara, ResumoOrigem, e_leve, tabela
 from .leitor import hash_linha
 from .texto import cp1252_para_texto, texto_para_cp1252
 
@@ -176,9 +177,11 @@ PEND_MEMORIA = 200000
 # Carga-m M6 (decisão 89): as contagens (`pend_dobradas`, linhas agregadas `_agreg`) são por (tabela, regra, gravidade,
 # detalhe); o detalhe que muda a cada linha (ex. `sequencia_renumerada`, texto de conversão) fazia o dicionário crescer
 # com uma entrada por pendência (medida M5: 4,66 M pendências, 4,7 GB de objetos Python no coordenador). Passados
-# DETALHES_MAX detalhes distintos por (tabela, regra, gravidade) no processo, os seguintes contam em DETALHE_DEMAIS:
-# a pendência por linha segue gravada inteira na base de controle (com o detalhe); só a contagem da memória e a linha
-# agregada dos detalhes excedentes se juntam.
+# DETALHES_MAX detalhes distintos por (tabela, regra, gravidade) no processo, os seguintes contam em DETALHE_DEMAIS.
+# M6b (achado R''-3): o teto vale SÓ para a contagem em memória (`pend_dobradas`); toda pendência gravada (por linha ou
+# a linha Agregada) leva o detalhe inteiro. Os detalhes que ficam com nome são os DETALHES_MAX de menor resumo
+# (`_ordem_detalhe`, blake2b do texto), não os primeiros que chegaram: a escolha é a mesma em todo processo, e o
+# coordenador refaz a escolha sobre as contagens juntadas dos gravadores (`normalizar_contagens`, no `_placar_rebase`).
 DETALHES_MAX = 1000
 DETALHE_DEMAIS = "(demais detalhes)"
 # M6: depois de um commit que soltou ao menos TRIM_PENDENCIAS pendências (gravadas no banco e fora da memória) desde a
@@ -232,21 +235,76 @@ def contar_recusadas(existente, vistas):
 AGREGADAS = AGREGADAS | FECHADAS
 
 
+def _ordem_detalhe(det):
+    """M6b: posição determinística do detalhe (a mesma em todo processo): fica com nome quem tem o menor valor."""
+    return int.from_bytes(hashlib.blake2b(det.encode("utf-8", "surrogatepass"), digest_size=8).digest(), "big")
+
+
 def chave_contagem(obj, tab, regra, grav, det):
-    """M6: a chave da contagem em memória (tabela, regra, gravidade, detalhe), com no máximo DETALHES_MAX detalhes
-    distintos por (tabela, regra, gravidade) neste processo (`obj._det_vistos`); o excedente conta em DETALHE_DEMAIS."""
-    if det is None:
-        return (tab, regra, grav, None)
+    """M6/M6b: a chave da contagem em memória (tabela, regra, gravidade, detalhe). Por (tabela, regra, gravidade) ficam
+    com nome no máximo DETALHES_MAX detalhes, os de menor `_ordem_detalhe` entre os vistos (`obj._det_vistos`: conjunto
+    e monte); o excedente conta em DETALHE_DEMAIS. O detalhe que sai do conjunto (outro de ordem menor chegou) vai a
+    `obj._det_fora`, e `dobrar_excedentes` passa a contagem dele para DETALHE_DEMAIS. Só a memória: a linha gravada
+    leva sempre o detalhe inteiro."""
+    if not isinstance(det, str) or det == DETALHE_DEMAIS:
+        return (tab, regra, grav, det)
     vis = obj.__dict__.setdefault("_det_vistos", {})
     g = vis.get((tab, regra, grav))
     if g is None:
-        g = vis[(tab, regra, grav)] = set()
-    if det in g:
+        g = vis[(tab, regra, grav)] = (set(), [])
+    nomes, monte = g
+    if det in nomes:
         return (tab, regra, grav, det)
-    if len(g) >= DETALHES_MAX:
-        return (tab, regra, grav, DETALHE_DEMAIS)
-    g.add(det)
-    return (tab, regra, grav, det)
+    item = (-_ordem_detalhe(det), det)  # monte de máximo: o topo é o de maior ordem entre os com nome
+    if len(nomes) < DETALHES_MAX:
+        nomes.add(det)
+        heapq.heappush(monte, item)
+        return (tab, regra, grav, det)
+    if item > monte[0]:  # ordem menor que a do pior com nome: entra, e o pior sai
+        _, sai = heapq.heapreplace(monte, item)
+        nomes.discard(sai)
+        nomes.add(det)
+        obj.__dict__.setdefault("_det_fora", []).append((tab, regra, grav, sai))
+        return (tab, regra, grav, det)
+    return (tab, regra, grav, DETALHE_DEMAIS)
+
+
+def dobrar_excedentes(obj):
+    """M6b: a contagem dos detalhes que saíram do conjunto com nome (`_det_fora`) passa para DETALHE_DEMAIS (a soma não
+    muda), e a linha agregada deles sai de `_agreg` (a próxima vai a uma linha nova, com o detalhe inteiro, que
+    `consolidar_agregadas` junta). No gravador a chave fica com zero (a diferença volta ao coordenador como soma; apagar
+    a chave apagaria a contagem dos outros processos)."""
+    fora = obj.__dict__.pop("_det_fora", None)
+    if not fora:
+        return
+    dob = obj.__dict__.setdefault("pend_dobradas", {})
+    ag = obj.__dict__.get("_agreg") or {}
+    for k in fora:
+        ag.pop(k, None)
+        n = dob.get(k)
+        if not n:
+            continue
+        kd = (k[0], k[1], k[2], DETALHE_DEMAIS)
+        dob[kd] = dob.get(kd, 0) + n
+        if EM_GRAVADOR[0]:
+            dob[k] = 0
+        else:
+            del dob[k]
+
+
+def normalizar_contagens(obj):
+    """M6b: refaz a escolha dos detalhes com nome sobre todas as chaves de `pend_dobradas` (depois de juntar as
+    contagens dos gravadores): ficam os DETALHES_MAX de menor ordem por (tabela, regra, gravidade), o resto soma em
+    DETALHE_DEMAIS. O resultado não depende da ordem de chegada nem da divisão entre processos: quem ficou com nome
+    no total tem nome em todo processo que o viu (está entre os menores de qualquer parte)."""
+    dob = obj.__dict__.get("pend_dobradas")
+    if not dob:
+        return
+    for k in list(dob):
+        if len(k) == 4 and isinstance(k[3], str) and k[3] != DETALHE_DEMAIS \
+                and chave_contagem(obj, *k)[3] == DETALHE_DEMAIS:
+            obj.__dict__.setdefault("_det_fora", []).append(k)
+    dobrar_excedentes(obj)
 
 
 def agregavel(regra, grav):
@@ -757,6 +815,7 @@ class Carga:
             for p in cas:
                 k = chave_contagem(self, p[0], p[2], p[3], p[4])
                 dob[k] = dob.get(k, 0) + 1
+            dobrar_excedentes(self)
 
     def _commit(self):
         """Pendências e linhas na MESMA transação: uma falha depois deste ponto não perde nenhum motivo."""
@@ -793,16 +852,21 @@ class Carga:
         """Decisão 65: as agregáveis do buffer somam na linha agregada da execução (tabela, regra, gravidade, detalhe),
         na mesma transação das linhas, e nas contagens do resumo (`pend_dobradas`). Cada processo (coordenador ou
         gravador) tem as suas linhas agregadas (`_agreg`, fora da diferença do gravador: nenhuma trava disputada entre
-        gravadores); `consolidar_agregadas` junta as de mesma chave no fim da carga."""
+        gravadores); `consolidar_agregadas` junta as de mesma chave no fim da carga.
+        M6b (R''-3): a linha gravada é sempre por detalhe inteiro (o teto DETALHES_MAX é só da contagem em memória).
+        `_agreg` guarda só a linha dos detalhes com nome na contagem (limitado); o detalhe excedente vai a uma linha
+        nova por commit, que `consolidar_agregadas` junta pela chave inteira."""
         if not any(type(p) is Agregada for p in self._buf):
             return
-        grupos = {}
+        grupos, conta = {}, {}
         resto = []
         for p in self._buf:
             if type(p) is not Agregada:
                 resto.append(p)
                 continue
-            g = grupos.setdefault(chave_contagem(self, p[0], p[2], p[3], p[4]), [0, []])
+            ck = chave_contagem(self, p[0], p[2], p[3], p[4])
+            conta[ck] = conta.get(ck, 0) + 1
+            g = grupos.setdefault((p[0], p[2], p[3], p[4]), [0, [], ck[3] == p[4]])
             g[0] += 1
             if p[1] is not None and len(g[1]) < AMOSTRA_AGREGADA and p[1] not in g[1]:
                 g[1].append(p[1])
@@ -811,14 +875,15 @@ class Carga:
         dob = self.__dict__.setdefault("pend_dobradas", {})
         with self._c() as c:
             for k in sorted(grupos, key=lambda x: tuple("" if v is None else str(v) for v in x)):
-                n, am = grupos[k]
+                n, am, com_nome = grupos[k]
                 atual = ids.get(k)
                 if atual is None:
                     c.execute("INSERT INTO %s.pendencia (execucao_id, tabela_origem, chave_original, regra, gravidade,"
                               " detalhe, quantidade, amostra, criado_em) VALUES (%s, %%s, %%s, %%s, %%s, %%s, %%s, %%s,"
                               " %s)" % (self.ctl, int(self.eid), AGORA),
                               (k[0], "*%d" % int(self.eid), k[1], k[2], k[3], n, json.dumps(am)))
-                    ids[k] = [c.lastrowid, list(am)]
+                    if com_nome:
+                        ids[k] = [c.lastrowid, list(am)]
                 else:
                     rid, amostra = atual
                     novas = [x for x in am if x not in amostra][:max(0, AMOSTRA_AGREGADA - len(amostra))]
@@ -831,7 +896,9 @@ class Carga:
                                   " %%s, %%s, %%s, %%s, %s)" % (self.ctl, int(self.eid), AGORA),
                                   (k[0], "*%d" % int(self.eid), k[1], k[2], k[3], n, json.dumps(amostra)))
                         ids[k] = [c.lastrowid, amostra]
-                dob[k] = dob.get(k, 0) + n
+        for k, n in conta.items():
+            dob[k] = dob.get(k, 0) + n
+        dobrar_excedentes(self)
 
     def consolidar_agregadas(self):
         """Fim da carga (coordenador): as linhas agregadas da execução com a mesma chave (tabela, regra, gravidade,
@@ -856,7 +923,8 @@ class Carga:
                 amostra = []
                 for _, _, am in linhas:
                     amostra.extend(x for x in am if x not in amostra)
-                ids[k] = [linhas[0][0], amostra[:AMOSTRA_AGREGADA]]
+                if not isinstance(k[3], str) or k[3] in (self.__dict__.get("_det_vistos") or {}).get(k[:3], ((),))[0]:
+                    ids[k] = [linhas[0][0], amostra[:AMOSTRA_AGREGADA]]  # M6b: só os detalhes com nome (limitado)
                 if len(linhas) < 2:
                     continue
                 c.execute("UPDATE %s.pendencia SET quantidade=%%s, amostra=%%s, alterado_em=%s, versao=versao+1"
@@ -887,10 +955,12 @@ class Carga:
             k = chave_contagem(self, p[0], p[2], p[3], p[4] if len(p) > 4 else None)
             d[k] = d.get(k, 0) + 1
         del self.pend[base:]
+        dobrar_excedentes(self)
 
     def _placar_rebase(self):
         """Base do placar no estado atual, sem contar: depois de juntar o estado dos gravadores (paralelo._juntar), que
         já mandaram a diferença deles pelo canal, o próximo commit do coordenador não a conta de novo."""
+        normalizar_contagens(self)  # M6b: a escolha dos detalhes com nome sobre as contagens juntadas (soma igual)
         vistas = self.vistas if isinstance(getattr(self, "vistas", None), dict) else {}
         self._pl_base = {"pend": self._pend_total(), "pul": int(self.cont.get("puladas_iguais", 0)),
                          "vistas": {t: len(v) for t, v in vistas.items() if hasattr(v, "__len__")}}
@@ -1322,7 +1392,9 @@ class Carga:
             ja = ant[3] or "recusa_sem_regra_registrada"
             self._pendencia(tab, chave, ja, ant[4] or "alta", recusa=True)
         self._reemitir_avisos(tab, chave, ja, recusada=ant[0] is None)  # no Importar a linha já vista nunca é regravada
-        if ant[1] == h:
+        # M6b (R''-2): a filha leve (recusa em cascata, sem o resumo verdadeiro) é a mesma recusa, reemitida acima:
+        # nunca "alterada" nem alteracao_aguarda_sincronizar (chave repetida, gravador que renasce, execução seguinte)
+        if ant[1] == h or e_leve(ant):
             self.cont["puladas_iguais"] += 1
             return "igual", ant
         self.cont["alteradas_aguardam"] += 1

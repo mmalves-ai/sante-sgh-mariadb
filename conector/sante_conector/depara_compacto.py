@@ -28,6 +28,14 @@ _HD_FLAG = 0x8000
 _LEVE_FLAG = 0x4000  # M6: linha leve (recusada em cascata, sem id nem resumos)
 LEVE_REGRA = "pai_pendente"
 RESUMO_LEVE = b"\0" * 16
+
+
+def e_leve(v):
+    """M6b (achado R''-2): o valor é de uma linha leve (recusada em cascata, `pai_pendente`, sem id nem resumos)? Vale
+    também para a cópia por pickle (gravador que renasce): compara por valor, nunca por identidade. A linha leve não
+    guarda o resumo verdadeiro (`RESUMO_LEVE`): quem a revê (chave repetida, gravador que renasce, execução seguinte)
+    a trata como a mesma recusa, nunca como alterada."""
+    return v[0] is None and v[2] is None and v[3] == LEVE_REGRA and v[1] == RESUMO_LEVE
 _VAGO = object()
 
 
@@ -333,8 +341,8 @@ class DePara(_Compacto):
     LEVE: só a regra e a gravidade (índice de 2 B) e a marca de leve, sem id, resumo da linha nem do destino (~25 B
     por filha com a chave e a tabela de espalhamento, contra ~80 B). O resumo da linha dela volta como `RESUMO_LEVE`
     (16 B zero): a base de controle (conector_origem) tem o resumo verdadeiro, gravado por linha no `_registrar`, e a
-    execução seguinte o relê de lá; na mesma execução a linha recusada nunca é comparada como "igual" (o resumo zero só
-    a faz ser tratada como alterada, o lado seguro). As colunas completas (id, resumos) ficam num índice à parte
+    execução seguinte o relê de lá (e o guarda leve de novo). M6b: quem revê a linha leve (`e_leve`) a trata como a
+    mesma recusa em cascata (reemite a regra, conta como igual), nunca como alterada. As colunas completas (id, resumos) ficam num índice à parte
     (`_ix`, -1 na leve)."""
     __slots__ = ("_id", "_h", "_hd", "_rg", "_ix", "_pares", "_ipar")
 
