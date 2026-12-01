@@ -138,7 +138,7 @@ interface ContaFatM {
   titulo: number | null;
   particular: boolean;
   versao: number;
-  itens: { id: number; valorCobrado: number; valorPago: number; glosado: string }[];
+  itens: { id: number; valorCobrado: number; valorPago: number; conciliado: boolean }[];
 }
 
 interface MovimentoM {
@@ -464,8 +464,8 @@ export class PortaFinanceiroMemoria implements PortaFinanceiro {
       particular: false,
       versao: 1,
       itens: [
-        { id: 91011, valorCobrado: 600, valorPago: 600, glosado: 'T' },
-        { id: 91012, valorCobrado: 400, valorPago: 250, glosado: 'T' },
+        { id: 91011, valorCobrado: 600, valorPago: 600, conciliado: true },
+        { id: 91012, valorCobrado: 400, valorPago: 250, conciliado: true },
       ],
     });
     s.contasFat.set(9102, {
@@ -480,8 +480,8 @@ export class PortaFinanceiroMemoria implements PortaFinanceiro {
       particular: false,
       versao: 1,
       itens: [
-        { id: 91021, valorCobrado: 1_200, valorPago: 1_200, glosado: 'T' },
-        { id: 91022, valorCobrado: 800, valorPago: 0, glosado: 'F' },
+        { id: 91021, valorCobrado: 1_200, valorPago: 1_200, conciliado: true },
+        { id: 91022, valorCobrado: 800, valorPago: 0, conciliado: false },
       ],
     });
     // As contas da competência fechada do convênio 92, sem título (o evento da competência gera).
@@ -502,7 +502,7 @@ export class PortaFinanceiroMemoria implements PortaFinanceiro {
         titulo: null,
         particular: false,
         versao: 1,
-        itens: [{ id: id * 10 + 1, valorCobrado: total, valorPago: total - 50, glosado: 'T' }],
+        itens: [{ id: id * 10 + 1, valorCobrado: total, valorPago: total - 50, conciliado: true }],
       });
     s.movimentos.push({
       id: 501,
@@ -1153,7 +1153,7 @@ export class PortaFinanceiroMemoria implements PortaFinanceiro {
             throw recusa('item-fora-do-titulo', 'O item glosado não é de uma conta deste título.', {
               campos: ['item'],
             });
-          if (item.glosado !== 'T')
+          if (!item.conciliado)
             throw recusa(
               'item-sem-retorno',
               'O item ainda não tem retorno da operadora: não há glosa a registrar.',
@@ -1790,7 +1790,7 @@ export class PortaFinanceiroMemoria implements PortaFinanceiro {
     if (!t) return null;
     const contas = [...s.contasFat.values()].filter((x) => x.titulo === id);
     const itens = contas.flatMap((x) => x.itens);
-    const baixados = itens.filter((i) => i.glosado === 'T');
+    const baixados = itens.filter((i) => i.conciliado);
     const cob = baixados.reduce((x, i) => x + i.valorCobrado, 0);
     const gl = baixados.reduce((x, i) => x + Math.max(0, i.valorCobrado - i.valorPago), 0);
     return {

@@ -4,7 +4,7 @@
 //   - regra 1: só a 04.03.00 (DP-47.7), inclusive reapresentação e recurso;
 //   - regra 2: numeração pelos contadores do outro sistema (contador de guias, tipo de guia 0), 12 dígitos com zeros à esquerda;
 //   - regra 5: protocolo normalizado (sem CRLF e TAB, até 12 bytes Latin1); protocolo congela o lote; vazio é '';
-//   - regra 6: GLOSADO='T' é baixa (conciliado); glosa real = VALOR_C − VLR_PG nos itens baixados;
+//   - regra 6: o item conciliado é o baixado; glosa real = VALOR_C − VLR_PG nos itens baixados;
 //   - regra 7: glosa sem motivo (0) não fecha a conciliação no novo; 3095 é motivo de retorno, não de glosa;
 //   - regra 8: recurso só de item conciliado, cobrado > pago, sem recurso anterior; desfecho com demonstrativo e data;
 //   - regra 9: competência fechada não recebe conta;
@@ -196,8 +196,8 @@ export function conferirCompetenciaAberta(fechada: boolean): RecusaFaturamento |
 // ── Glosa e baixa (regras 6 e 7) ────────────────────────────────────────────────────────────────────
 
 export interface ItemRetorno {
-  /** GLOSADO: 'T' = baixado (conciliado), não "glosado". */
-  readonly glosado: string;
+  /** O item já tem o retorno da operadora (baixado, conciliado); não quer dizer "glosado". */
+  readonly conciliado: boolean;
   readonly valorCobrado: number;
   readonly valorPago: number;
   readonly quantidade: number;
@@ -213,13 +213,13 @@ export interface ItemRetorno {
 }
 
 /** Regra 6: o item está conciliado (baixado)? E quanto foi glosado (só nos baixados)? Pago a maior: glosa negativa. */
-export function semanticaGlosa(i: Pick<ItemRetorno, 'glosado' | 'valorCobrado' | 'valorPago'>): {
+export function semanticaGlosa(i: Pick<ItemRetorno, 'conciliado' | 'valorCobrado' | 'valorPago'>): {
   readonly conciliado: boolean;
   readonly glosa: number;
   readonly glosaPositiva: number;
   readonly pagoAMaior: boolean;
 } {
-  const conciliado = i.glosado.trim().toUpperCase() === 'T';
+  const conciliado = i.conciliado;
   if (!conciliado) return { conciliado, glosa: 0, glosaPositiva: 0, pagoAMaior: false };
   const glosa = centavos(i.valorCobrado - i.valorPago);
   return { conciliado, glosa, glosaPositiva: Math.max(0, glosa), pagoAMaior: glosa < 0 };
@@ -260,9 +260,9 @@ export function conferirBaixa(b: {
 // ── Recurso (regra 8) ───────────────────────────────────────────────────────────────────────────────
 
 export function conferirRecurso(
-  i: Pick<ItemRetorno, 'glosado' | 'valorCobrado' | 'valorPago' | 'valorRecurso'>,
+  i: Pick<ItemRetorno, 'conciliado' | 'valorCobrado' | 'valorPago' | 'valorRecurso'>,
 ): RecusaFaturamento | null {
-  if (i.glosado.trim().toUpperCase() !== 'T')
+  if (!i.conciliado)
     return recusaFat(
       'nao-conciliado',
       'O item ainda não foi conciliado (baixado): baixe o retorno antes de recorrer.',
@@ -294,9 +294,9 @@ export function conferirValorRecurso(valor: number, padrao: number): RecusaFatur
   return null;
 }
 
-/** Motivo que não admite reapresentação (motivo marcado como sem reapresentação): alerta, nunca bloqueio. */
-export function alertaReapresentacao(reapresenta: string | null | undefined): string | null {
-  return (reapresenta ?? '').trim().toUpperCase() === 'F'
+/** Motivo que não admite reapresentação (permiteReapresentacao falso; vazio não alerta): alerta, nunca bloqueio. */
+export function alertaReapresentacao(permiteReapresentacao: boolean | null | undefined): string | null {
+  return permiteReapresentacao === false
     ? 'O motivo desta glosa não admite reapresentação pela tabela da operadora: o recurso pode ser negado.'
     : null;
 }

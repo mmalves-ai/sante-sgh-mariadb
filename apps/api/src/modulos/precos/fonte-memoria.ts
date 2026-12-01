@@ -147,7 +147,7 @@ function convenioSintetico(
     cep: 36000000,
     telefone: '3200000000',
     convenioEmail: 'faturamento@operadora.invalid',
-    validaCarteira: 'T',
+    validaCarteira: 'sim',
     senhaObrigatoria: '4',
     retornoDias: '30',
     prazoPagamentoDias: '30',

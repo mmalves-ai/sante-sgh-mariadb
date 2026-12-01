@@ -159,9 +159,10 @@ export const CAMPOS_CONTRATO: readonly CampoContratoEditavel[] = [
     aba: 'faturabilidade',
     tema: 13,
     tipo: 'opcao',
+    // Vocabulário neutro (regra 3): palavras, nunca letra da origem; o banco guarda o booleano.
     opcoes: [
-      { valor: 'T', rotulo: 'Sim' },
-      { valor: 'F', rotulo: 'Não' },
+      { valor: 'sim', rotulo: 'Sim' },
+      { valor: 'nao', rotulo: 'Não' },
     ],
   },
   {
