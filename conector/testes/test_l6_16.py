@@ -110,9 +110,12 @@ class Plano(unittest.TestCase):
         self.assertEqual(a["fim_cirurgia_em"], ["#data_hora:DATA,HORA_T,HORA_I"])
         # L''3 (R2-9): o menor entre anestesia e incisão, a incisão e, sem a incisão, a anestesia (concorrente final;
         # o comportamento está em test_l3c_cauda.test_sem_incisao_entrada_na_sala_e_a_anestesia)
+        # decisão 101 (V-2, revisão R-V): a incisão antes da anestesia, a anestesia informada, a incisão; a saída é o
+        # último momento informado (o fim da anestesia só quando não é antes do fim da cirurgia)
         self.assertEqual(a["entrada_sala_em"],
-                         ["#data_hora:DATA,HORA_IA", "#data_hora:DATA,HORA_I", "#data_hora:DATA,HORA_IA"])
-        self.assertEqual(a["saida_sala_em"], ["#data_hora:DATA,HORA_TA,HORA_IA", "#data_hora:DATA,HORA_T,HORA_I"])
+                         ["#data_hora:DATA,HORA_I", "#data_hora:DATA,HORA_IA", "#data_hora:DATA,HORA_I"])
+        self.assertEqual(a["saida_sala_em"], ["#data_hora:DATA,HORA_T,HORA_I", "#data_hora:DATA,HORA_TA,HORA_IA",
+                                              "#data_hora:DATA,HORA_T,HORA_I", "#data_hora:DATA,HORA_TA,HORA_IA"])
         self.assertEqual(a["situacao"], ["=realizado"])
 
     def test_agenda_carater_presumido_e_procedimento_principal(self):

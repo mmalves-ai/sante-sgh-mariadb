@@ -47,8 +47,9 @@ class DecisoesV2(unittest.TestCase):
             ((b"0800", b"0930", b"0900", b"1100"), (d(8), d(11), d(8), d(9))),  # anestesia termina antes da incisão
             ((b"0000", b"0930", b"0000", b"1100"), (d(9, 30), d(11), None, None)),  # não informada: nunca meia-noite
             ((b"1000", b"0930", b"1130", b"1100"), (d(9, 30), d(11, 30), d(10), d(11, 30))),
-            ((b"0000", b"0010", b"0130", b"0100"), (d(0), d(1, 30), d(0), d(1, 30))),  # meia-noite real
-            ((b"2200", b"2230", b"0000", b"2350"), (d(22), d(23, 50), d(22), d(0, dia=3))),  # fim à meia-noite real
+            # revisão R-V: '0000' é sempre não informado (nunca meia-noite presumida, decisão 47)
+            ((b"0000", b"0010", b"0130", b"0100"), (d(0, 10), d(1, 30), None, d(1, 30))),
+            ((b"2200", b"2230", b"0000", b"2350"), (d(22), d(23, 50), d(22), None)),
             ((None, b"0930", None, b"1100"), (d(9, 30), d(11), None, None)),
         ]
         for (ia, i, ta, t), (ent, sai, ini_a, fim_a) in casos:
@@ -58,7 +59,7 @@ class DecisoesV2(unittest.TestCase):
             self.assertEqual(got, (ent, sai, ini_a, fim_a), (ia, i, ta, t))
             self.assertGreaterEqual(a["saida_sala_em"], a["entrada_sala_em"])
             self.assertLessEqual(a["entrada_sala_em"], a["inicio_cirurgia_em"])
-            self.assertEqual("anestesia_nao_informada" in pend, ini_a is None, (ia, ta, pend))
+            self.assertEqual("anestesia_nao_informada" in pend, ini_a is None or fim_a is None, (ia, ta, pend))
 
     def test_conta_externa_orfa_e_lixo_e_a_existente_nao(self):
         (c,) = self._cols("FCDIAEXT", "conta_hospitalar_segurado", "conta_hospitalar_id")

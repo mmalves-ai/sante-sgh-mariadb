@@ -78,12 +78,13 @@ class MotorL6b(unittest.TestCase):
 
     def test_entrada_na_sala_e_o_menor_entre_anestesia_e_incisao(self):
         cs = self.col("CCCADCIR", "ato_cirurgico", "entrada_sala_em")
-        self.assertEqual([c["coluna"] for c in cs], ["#data_hora:DATA,HORA_IA", "#data_hora:DATA,HORA_I", "#data_hora:DATA,HORA_IA"])
-        g = _Falso(pai={("CCCADCIR", "HORA_I"): {"1": "0830", "2": "0800", "3": "0900"}})
+        # decisão 101 (V-2): a incisão entra primeiro só quando é antes da anestesia; senão a anestesia informada
+        self.assertEqual([c["coluna"] for c in cs], ["#data_hora:DATA,HORA_I", "#data_hora:DATA,HORA_IA", "#data_hora:DATA,HORA_I"])
+        g = _Falso(pai={("CCCADCIR", "HORA_IA"): {"1": "0800", "2": "0830", "3": "0900"}})
         se = cs[0]["se"]
-        self.assertTrue(g._cond({"ID": 1, "HORA_IA": "0800"}, se, []))   # anestesia antes: ela é a entrada
-        self.assertTrue(g._cond({"ID": 3, "HORA_IA": "0900"}, se, []))   # igual: ela
-        self.assertFalse(g._cond({"ID": 2, "HORA_IA": "0830"}, se, []))  # depois da incisão: a incisão (concorrente)
+        self.assertFalse(g._cond({"ID": 1, "HORA_I": "0830"}, se, []))  # anestesia antes: ela é a entrada (2ª)
+        self.assertFalse(g._cond({"ID": 3, "HORA_I": "0900"}, se, []))  # igual: a anestesia
+        self.assertTrue(g._cond({"ID": 2, "HORA_I": "0800"}, se, []))   # incisão antes da anestesia: a incisão
 
     def test_sequencia_repetida_no_ato_renumerada_e_original_guardada(self):
         p = self.plano["CCLANCIR"]
