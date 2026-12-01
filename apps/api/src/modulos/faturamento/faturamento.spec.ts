@@ -312,7 +312,7 @@ describe('correções do M30 (memória)', () => {
     expect(r.statusCode).toBe(409);
     expect(r.json().codigo).toBe('ja-decidido');
     const depois = (await get(s, '/faturamento/contas/9004')).json();
-    expect(depois.fechada).toBe('S');
+    expect(depois.emProducao).toBe(false);
     expect(depois.versao).toBe(antes.versao);
   });
 

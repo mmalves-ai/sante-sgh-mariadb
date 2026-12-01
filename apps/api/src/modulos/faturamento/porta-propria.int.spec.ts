@@ -464,7 +464,13 @@ describe.skipIf(SEM_BANCO)('porta própria da conta do paciente (MariaDB, client
     expect(l.contas.map((x) => x.id)).toContain(ids.conta);
     expect(l.contas.map((x) => x.id)).not.toContain(ids.contaB);
     const d = await porta.conta(c, ids.conta, hoje);
-    expect(d).toMatchObject({ id: ids.conta, situacao: 'aberta', fechada: 'N', tipoConta: 'I', itens: 0 });
+    expect(d).toMatchObject({
+      id: ids.conta,
+      situacao: 'aberta',
+      emProducao: true,
+      tipoConta: 'I',
+      itens: 0,
+    });
     expect(d?.preVooFechamento?.codigo).toBe('conta-sem-itens');
     expect(await porta.conta(c, ids.contaB, hoje)).toBeNull();
     expect((await porta.convenios(c)).map((x) => x.codigo)).toContain(ids.fonte);
@@ -680,7 +686,7 @@ describe.skipIf(SEM_BANCO)('porta própria da conta do paciente (MariaDB, client
     expect(Number(receita[0]!['estorno'])).toBe(0);
     expect(Number(receita[0]!['valor'])).toBe(Number(receita[0]!['valor_total']));
     const d = await porta.conta(c, ids.conta, hoje);
-    expect(d).toMatchObject({ situacao: 'fechada', fechada: 'S', usuarioFechamento: 'l0208.teste' });
+    expect(d).toMatchObject({ situacao: 'fechada', emProducao: false, usuarioFechamento: 'l0208.teste' });
     expect(d?.etapas.map((e) => e.etapa)).toContain('fechamento');
     // Lançar na conta fechada é recusado.
     const lancar = await erroDe(

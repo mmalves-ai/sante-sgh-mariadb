@@ -62,15 +62,9 @@ export function situacaoInferida(situacao: string): boolean {
   return situacao === 'paga';
 }
 
-/**
- * A marca de fechamento que o contrato da tela ainda pede (N: em produção, S: fechada, A: apresentada, C: cancelada).
- * Pedido de contrato do lote 02-08: trocar pela situação.
- */
-export function marcaDeFechamento(situacao: string): 'N' | 'S' | 'A' | 'C' {
-  if ((SITUACOES_ABERTAS as readonly string[]).includes(situacao)) return 'N';
-  if (situacao === 'fechada' || situacao === 'faturada') return 'S';
-  if (situacao === 'cancelada') return 'C';
-  return 'A';
+/** A conta está em produção (aberta, em conferência ou em auditoria): o booleano do contrato da tela, sem marca. */
+export function contaEmProducao(situacao: string): boolean {
+  return (SITUACOES_ABERTAS as readonly string[]).includes(situacao);
 }
 
 /** Condição da lista de contas por situação da tela: situações do modelo e se exige (true) ou recusa (false) lote. */
