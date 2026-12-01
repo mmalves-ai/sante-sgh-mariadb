@@ -84,7 +84,7 @@ class FinanceiroL4b(unittest.TestCase):
             self.assertIsNone(recusa, pago)
             self.assertFalse(vals.get("baixa_titulo"), pago)
             self.assertTrue(vals.get("parcela_pagar"), pago)
-            self.assertIn("secundario_sem_pai", pend)
+            self.assertNotIn("secundario_sem_pai", pend)  # L''3 (R2-3): sem valor pago a baixa não é destino (destino_se), sem aviso
 
     def test_credito_com_convenio_zero_e_chave(self):
         self.assertTrue(self._col("MFCCCONV", "credito_fonte_pagadora", "fonte_pagadora_id").get("zero_e_chave"))

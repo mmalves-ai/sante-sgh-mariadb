@@ -170,7 +170,9 @@ const nomeDoPaciente = (coluna: string) => PACIENTE_SQL.replace('%s', coluna);
 
 const SQL_ITENS = `
   SELECT pi.id AS item, p.id AS prescricao, p.atendimento_id, p.paciente_id, pa.numero_prontuario,
-         ${nomeDoPaciente('p.paciente_id')} AS nome, h.sigla, h.descricao AS hemocomponente_nome,
+         ${nomeDoPaciente('p.paciente_id')} AS nome,
+         COALESCE(h.sigla, pih.hemocomponente_informado) AS sigla,
+         COALESCE(h.descricao, 'Hemocomponente não informado no cadastro (migrado)') AS hemocomponente_nome,
          pih.quantidade, up.sigla AS unidade, pih.indicacao_clinica, pih.iniciar_agora, p.prescrito_em,
          p.vigencia_fim_em, pi.situacao AS situacao_item, p.situacao AS situacao_prescricao,
          (SELECT COUNT(*) FROM horario_administracao ha
@@ -179,7 +181,7 @@ const SQL_ITENS = `
     JOIN prescricao_item pi ON pi.id = pih.prescricao_item_id
     JOIN prescricao p ON p.id = pi.prescricao_id
     JOIN paciente pa ON pa.id = p.paciente_id
-    JOIN hemocomponente h ON h.id = pih.hemocomponente_id
+    LEFT JOIN hemocomponente h ON h.id = pih.hemocomponente_id -- G3: item migrado sem par no catálogo (99zv_l3c)
     LEFT JOIN unidade_prescricao up ON up.id = pih.unidade_prescricao_id
    WHERE p.estabelecimento_id = ? AND pih.excluido_em IS NULL AND pi.excluido_em IS NULL AND p.excluido_em IS NULL`;
 

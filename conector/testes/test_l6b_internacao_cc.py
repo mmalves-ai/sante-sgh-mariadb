@@ -78,7 +78,7 @@ class MotorL6b(unittest.TestCase):
 
     def test_entrada_na_sala_e_o_menor_entre_anestesia_e_incisao(self):
         cs = self.col("CCCADCIR", "ato_cirurgico", "entrada_sala_em")
-        self.assertEqual([c["coluna"] for c in cs], ["#data_hora:DATA,HORA_IA", "#data_hora:DATA,HORA_I"])
+        self.assertEqual([c["coluna"] for c in cs], ["#data_hora:DATA,HORA_IA", "#data_hora:DATA,HORA_I", "#data_hora:DATA,HORA_IA"])
         g = _Falso(pai={("CCCADCIR", "HORA_I"): {"1": "0830", "2": "0800", "3": "0900"}})
         se = cs[0]["se"]
         self.assertTrue(g._cond({"ID": 1, "HORA_IA": "0800"}, se, []))   # anestesia antes: ela é a entrada

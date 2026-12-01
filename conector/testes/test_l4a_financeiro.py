@@ -55,7 +55,7 @@ class CredorEAjusteL4a(unittest.TestCase):
 
     def test_sequencia_repetida_renumerada_e_original_guardada(self):
         (s,) = self._cols("MFDESACR", "ajuste_titulo", "sequencia")
-        self.assertEqual(s["coluna"], "#seq_livre:EMPRESA+COD+DOC+SERIE+PARC+TP_LAN:SEQ")
+        self.assertEqual(s["coluna"], "#seq_livre:EMPRESA+COD+DOC+SERIE+TIPO+PARC+TP_LAN:SEQ")
         m = _Falso()
         m._seq_livre = {s["coluna"]: {"9": (4, 1)}}
         pend = []
