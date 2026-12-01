@@ -221,6 +221,14 @@ FECHADAS = frozenset({DESCARTADA_LIXO, DESCARTADA_REDUNDANTE, COBERTO_PELO_ESPEL
 
 
 GRAVIDADE_FILTRO = "baixa"
+# revisão R-W (1): "filtrada com prova" sai de uma LISTA EXPLÍCITA das regras dos `so_se:...!regra` do mapa cuja prova
+# está registrada no motivo da linha do mapa (test_w2 confere que todo `!regra` do mapa está aqui ou fora com motivo).
+# Fora de propósito: licenca_nao_comprovada (depende do espelho), aguarda_dimensao_no_modelo (falta modelo, é sobra),
+# fora_do_filtro_da_carga (filtro sem nome), sem_item_a_gravar e pai_pendente (não são filtro com prova).
+FILTROS_COM_PROVA = frozenset({
+    "movimento_sem_lote", "sem_conteudo_util", "dose_alem_do_numero_de_doses", "fator_conversao_zero",
+    "formula_sem_expressao", "lote_quantidade_zero", "ponto_fora_da_escala"})
+FILTROS_SEM_PROVA = frozenset({"licenca_nao_comprovada", "aguarda_dimensao_no_modelo"})
 
 
 def filtrada(a):
@@ -228,7 +236,7 @@ def filtrada(a):
     como movimento_sem_lote, sem_conteudo_util, item_sem_intervalo e as do mesmo tipo) é fechamento, não pede ação:
     o painel a conta em 'filtradas com prova', fora de 'recusadas'. A base de controle, o diferencial e a equação da
     conciliação não mudam (a linha continua recusada nelas)."""
-    return a[0] is None and len(a) > 4 and a[4] == GRAVIDADE_FILTRO and a[3] not in FECHADAS
+    return a[0] is None and len(a) > 4 and a[4] == GRAVIDADE_FILTRO and a[3] in FILTROS_COM_PROVA
 
 
 def contar_recusadas(existente, vistas, filtradas=False):

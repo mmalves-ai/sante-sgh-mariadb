@@ -4744,7 +4744,9 @@ class CargaMapa(carga.Carga):
         nulas = self._nulas_duas_fases(p)
         self._salto = self._salto_armado = self._preparar_salto(p, ents, blocos, seqs, nulas)
         self._d7_refs = self._refs_bloco(p)
-        self._d7_filtros = [f for f in p.get("filtros") or [] if not f.get("passos") and not f.get("cod")]
+        # revisão R-W (2): o filtro que compara com o pai (`comparar_pai`) também fica fora do corte do prefetch
+        self._d7_filtros = [f for f in p.get("filtros") or []
+                            if not f.get("passos") and not f.get("cod") and not f.get("comparar_pai")]
         for linha, ch_sem in self._linhas_mapa(p):
             if n and n % LOTE_COMMIT == 0:
                 # commit do lote ENTRE linhas, no começo da seguinte: vale também para a linha que sai pelo `continue`

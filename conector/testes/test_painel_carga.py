@@ -721,3 +721,21 @@ class MotorServidor(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FiltrosComProvaDoMapa(unittest.TestCase):
+    """Revisão R-W (1): todo `so_se:...!regra` do mapa está classificado (com prova, sem prova ou já FECHADA)."""
+
+    def test_toda_regra_de_filtro_do_mapa_classificada(self):
+        import re
+        from sante_conector import carga
+        d = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "mapa", "declarado", "colunas.d")
+        regras = set()
+        for a in os.listdir(d):
+            with open(os.path.join(d, a), encoding="utf-8") as f:
+                regras |= set(re.findall(r"so_se:[^;\t]*!([a-z_]+)", f.read()))
+        fora = regras - carga.FILTROS_COM_PROVA - carga.FILTROS_SEM_PROVA - carga.FECHADAS
+        self.assertEqual(fora, set())
+        self.assertFalse(carga.filtrada((None, 0, "", "licenca_nao_comprovada", "baixa")))
+        self.assertFalse(carga.filtrada((None, 0, "", "sem_item_a_gravar", "baixa")))
+        self.assertTrue(carga.filtrada((None, 0, "", "movimento_sem_lote", "baixa")))
