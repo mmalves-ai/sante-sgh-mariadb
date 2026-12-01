@@ -155,7 +155,7 @@ CCCADCIR	#data_hora:DATA,HORA_I	ato_cirurgico.inicio_cirurgia_em				L6-16 r3: in
 CCCADCIR	#data_hora:DATA,HORA_T,HORA_I	ato_cirurgico.fim_cirurgia_em				L6-16 r3: fim da cirurgia; antes do início vai ao dia seguinte (virada_de_dia)
 CCCADCIR	#data_hora:DATA,HORA_IA	ato_cirurgico.inicio_anestesia_em				L6-16 r3: início da anestesia
 CCCADCIR	#data_hora:DATA,HORA_TA,HORA_IA	ato_cirurgico.fim_anestesia_em				L6-16 r3: fim da anestesia; antes do início vai ao dia seguinte (virada_de_dia)
-CCCADCIR	#data_hora:DATA,HORA_IA	ato_cirurgico.entrada_sala_em				L6-16 r3: a origem não registra a entrada na sala: o primeiro momento conhecido do ato (início da anestesia; sem ela, a incisão, concorrente a seguir). Decisão em F4-decisoes-destino.md
+CCCADCIR	#data_hora:DATA,HORA_IA	ato_cirurgico.entrada_sala_em			se:HORA_IA<=[ID>CCCADCIR>HORA_I]	L'6 (rodada L, decisão L6-4): a origem não registra a entrada na sala: o primeiro momento conhecido do ato, o MENOR entre o início da anestesia e a incisão; anestesia depois da incisão (137 de 4.301, nenhuma na virada do dia): a concorrente a seguir (a incisão); anestesia sem incisão: 0 na origem
 CCCADCIR	#data_hora:DATA,HORA_I	ato_cirurgico.entrada_sala_em				L6-16 r3: concorrente: sem início da anestesia, a incisão
 CCCADCIR	#data_hora:DATA,HORA_TA,HORA_IA	ato_cirurgico.saida_sala_em				L6-16 r3: a origem não registra a saída da sala: o último momento conhecido do ato (fim da anestesia; sem ela, o fim da cirurgia, concorrente a seguir)
 CCCADCIR	#data_hora:DATA,HORA_T,HORA_I	ato_cirurgico.saida_sala_em				L6-16 r3: concorrente: sem fim da anestesia, o fim da cirurgia
@@ -313,7 +313,8 @@ CCPROEXT	PROCTO	procedimento_cirurgico.descricao	texto_nome		procedimento_cirurg
 CCPROEXT	#codigo_derivado:PROCTO:150:procedimento_	procedimento_cirurgico.descricao			procedimento_cirurgico	L6-16 r3: concorrente: descrição provisória pelo código (o cliente revisa)
 CCPROEXT	@id:procedimento_cirurgico	agendamento_cirurgico_procedimento.procedimento_cirurgico_id				L6-16 r3: procedimento do cadastro cirúrgico gravado ou adotado antes
 CCLANCIR	ID_CCCADCIR	ato_cirurgico_procedimento.ato_cirurgico_id	chave_origem		ref:CCCADCIR	L6-16 r3: ato cirúrgico do lançamento; ato recusado: pai_pendente
-CCLANCIR	SEQ	ato_cirurgico_procedimento.sequencia	inteiro			L6-16 r3: ordem do procedimento no ato; repetida no ato: restricao_destino_1062
+CCLANCIR	#seq_livre:ID_CCCADCIR:SEQ	ato_cirurgico_procedimento.sequencia	inteiro			L'6 (G4, decisão L6-5): a origem repete a sequência no ato com outro procedimento (106 linhas de 4.395, 0 duplicatas exatas): a sequência única no ato fica; a repetida ganha a próxima livre na ordem da chave, com a pendência sequencia_renumerada
+CCLANCIR	SEQ	ato_cirurgico_procedimento.sequencia_origem	inteiro			L'6 (G4): a sequência como a origem a numerou, só no migrado (a do produto pode ter sido renumerada)
 CCLANCIR	@id:procedimento_cirurgico	ato_cirurgico_procedimento.procedimento_cirurgico_id				L6-16 r3: procedimento do cadastro cirúrgico gravado ou adotado antes
 CCLANCIR	PERC	ato_cirurgico_procedimento.percentual_cobranca	decimal			L6-16 r3: percentual de cobrança (via de acesso, procedimento múltiplo); vazio fica o padrão 100
 CCLANCIR	PROCTO	procedimento_cirurgico.codigo	texto		procedimento_cirurgico;antes;adotar:codigo	L6-16 r3: procedimento realizado no cadastro cirúrgico, criado uma vez pelo código e adotado depois
