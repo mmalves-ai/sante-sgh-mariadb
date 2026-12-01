@@ -258,6 +258,13 @@ export class SusController {
 
   /** Os parâmetros do faturamento SUS resolvidos para o estabelecimento da sessão. */
   private async parametros(s: SessaoCadastro): Promise<ParametrosSus> {
+    const texto = await this.leitorDeParametros(s);
+    // C1-051: o parâmetro cadastrado no instrumento vale no lugar do texto geral (faturamento.sus.*) campo a campo.
+    return this.parametrosDe(s, texto);
+  }
+
+  /** O leitor dos parâmetros de texto resolvidos para o estabelecimento da sessão (vazio sem definição ou sem leitura). */
+  private async leitorDeParametros(s: SessaoCadastro): Promise<(chave: string) => string> {
     let valores: Awaited<ReturnType<FonteConfiguracao['valoresParametro']>> = [];
     try {
       valores = this.configuracao ? await this.configuracao.valoresParametro(s.rede, s.hospital) : [];
@@ -285,7 +292,10 @@ export class SusController {
       );
       return typeof v === 'string' ? v : String(v ?? '');
     };
-    // C1-051: o parâmetro cadastrado no instrumento vale no lugar do texto geral (faturamento.sus.*) campo a campo.
+    return texto;
+  }
+
+  private async parametrosDe(s: SessaoCadastro, texto: (chave: string) => string): Promise<ParametrosSus> {
     const cadastrados = this.configuracaoSus
       ? await this.configuracaoSus.parametrosCadastrados(this.contextoSus(s))
       : [];
@@ -644,6 +654,14 @@ export class SusController {
   ): Promise<MedicoSolicitanteAchado[]> {
     const f = validar(esquemaBuscaMedicoSolicitante, q);
     return this.servico.buscarSolicitantes(await this.sessao(req), f.termo);
+  }
+
+  /** 06-SUS linha 61: o código do tipo de prestador SUS do estabelecimento (parâmetro); vazio quando não informado. */
+  @Get('tipo-prestador')
+  @Permissao('faturamento.sus.ler')
+  async tipoPrestador(@Req() req: RequisicaoAutorizada): Promise<{ codigo: string | null }> {
+    const codigo = (await this.leitorDeParametros(sessaoDe(req)))('faturamento.sus.tipoPrestador').trim();
+    return { codigo: codigo || null };
   }
 
   @Get('parametros-ambulatoriais')

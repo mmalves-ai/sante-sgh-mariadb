@@ -3,6 +3,11 @@ export const mensagensSusEstabelecimento = {
   titulo: 'Habilitações, serviços e regras SUS do estabelecimento',
   explicacao:
     'As habilitações e os serviços do cadastro nacional de estabelecimentos, com vigência por competência. A crítica do BPA, da APAC e da AIH usa as habilitações vigentes na competência; nada é apagado: o que sai é encerrado.',
+  tipoPrestador: {
+    rotulo: 'Tipo de prestador SUS do estabelecimento',
+    vazio:
+      'Não informado: as regras por tipo de prestador não alcançam a produção. Informe no parâmetro faturamento.sus.tipoPrestador.',
+  },
   abas: {
     habilitacoes: 'Habilitações',
     servicos: 'Serviços e classificações',

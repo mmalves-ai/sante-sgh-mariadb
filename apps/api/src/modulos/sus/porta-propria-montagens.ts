@@ -315,10 +315,12 @@ export class MontagensSusPropria {
     if (conveniosSus.length === 0) return vazio();
     const contas = await this.l.consultar(
       `SELECT c.id AS conta, c.atendimento_id, c.fonte_pagadora_id, ${dia('at.entrada_em')} AS data,
-              ${cid('ta1.codigo_termo')} AS cid_principal, ${PACIENTE_COLUNAS}
+              ${cid('ta1.codigo_termo')} AS cid_principal, ${PACIENTE_COLUNAS},
+              at.setor_funcional_id, at.local_atendimento_id, cat.codigo_tiss AS carater_tiss
          FROM conta_hospitalar c
          JOIN atendimento at ON at.id = c.atendimento_id AND at.excluido_em IS NULL AND at.situacao <> 'cancelado'
          LEFT JOIN termo_terminologia ta1 ON ta1.id = at.cid_principal_termo_terminologia_id
+         LEFT JOIN carater_atendimento_tiss cat ON cat.id = at.carater_atendimento_tiss_id
          ${pacienteJoin('c.paciente_id')}
         WHERE c.estabelecimento_id = ? AND c.excluido_em IS NULL AND c.situacao <> 'cancelada'
           AND c.natureza <> 'internacao'
@@ -377,6 +379,10 @@ export class MontagensSusPropria {
         data: txtOuNulo(x['data']),
         cidPrincipal: c1,
         pacienteId: numOuNulo(x['paciente_id']),
+        // 06-SUS linha 61: o setor, o local e a urgência (caráter TISS 2, urgência ou emergência) do serviço automático.
+        setor: numOuNulo(x['setor_funcional_id']),
+        local: numOuNulo(x['local_atendimento_id']),
+        urgencia: txtOuNulo(x['carater_tiss']) === '2',
         paciente: {
           ...pacienteDaLinha(x),
           raca: numOuNulo(x['raca']),

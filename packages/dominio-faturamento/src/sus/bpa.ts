@@ -101,6 +101,9 @@ export interface LinhaBpaI {
   readonly numero: string | null;
   readonly complemento: string | null;
   readonly bairro: string | null;
+  /** O serviço especializado e a classificação oficiais (3 dígitos) do serviço automático; ausentes, vão vazios. */
+  readonly servico?: string | null;
+  readonly classificacao?: string | null;
 }
 
 export interface ContextoBpa {

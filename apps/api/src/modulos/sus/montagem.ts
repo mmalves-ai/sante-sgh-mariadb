@@ -23,6 +23,7 @@ import {
   type HabilitacaoEstabelecimentoVigencia,
   montarBpa,
   type RegrasDaCriticaSus,
+  servicoClassificacaoDoItemSus,
   vedacoesPorTipoPrestador,
   type ResultadoBpa,
   chaveDaCritica,
@@ -78,6 +79,9 @@ export function vedacoesDaSaida(
     item: number | null;
     sigtap: number | null;
     procedimento: number | null;
+    setor?: number | null;
+    local?: number | null;
+    urgencia?: boolean;
   }[],
   equivalencia: (procedimento: number) => number | null,
 ) {
@@ -86,10 +90,64 @@ export function vedacoesDaSaida(
     const sigtap = i.sigtap ?? (i.procedimento !== null ? equivalencia(i.procedimento) : null);
     const codigo = sigtap !== null ? codigoDoSigtap.get(sigtap) : undefined;
     return sigtap !== null && codigo
-      ? [{ conta: i.conta, atendimento: i.atendimento, item: i.item, sigtap, codigo }]
+      ? [
+          {
+            conta: i.conta,
+            atendimento: i.atendimento,
+            item: i.item,
+            sigtap,
+            codigo,
+            setor: i.setor ?? null,
+            local: i.local ?? null,
+            urgencia: i.urgencia ?? false,
+          },
+        ]
       : [];
   });
   return vedacoesPorTipoPrestador(regras, conferir, competencia, saida);
+}
+
+/** O setor, o local e a urgência do atendimento de cada conta (as regras do serviço automático, 06-SUS linha 61). */
+function ondeDaConta(
+  dados: DadosBpaLidos,
+): Map<number, { setor: number | null; local: number | null; urgencia: boolean }> {
+  const m = new Map<number, { setor: number | null; local: number | null; urgencia: boolean }>();
+  for (const a of dados.atendimentos) {
+    const onde = {
+      setor: a.conta.setor ?? null,
+      local: a.conta.local ?? null,
+      urgencia: a.conta.urgencia ?? false,
+    };
+    for (const k of [a.conta.conta, ...a.contas]) m.set(k, onde);
+  }
+  return m;
+}
+
+/**
+ * O serviço e a classificação do serviço automático no item da saída (06-SUS linha 61), pelo código SIGTAP do item e
+ * pelo setor, local e urgência do atendimento da conta. Sem regra que alcance, o item segue sem eles (vão vazios).
+ */
+export function comServicoDoItem<T extends { readonly conta: number | null }>(
+  regras: RegrasDaCriticaSus | undefined,
+  idDoCodigo: ReadonlyMap<string, number>,
+  onde: ReadonlyMap<number, { setor: number | null; local: number | null; urgencia: boolean }>,
+  x: T,
+  codigo: string,
+): T & { servico?: string | null; classificacao?: string | null } {
+  const sigtap = idDoCodigo.get(codigo);
+  if (!regras || sigtap === undefined) return x;
+  const o = x.conta !== null ? onde.get(x.conta) : undefined;
+  const s = servicoClassificacaoDoItemSus(regras, {
+    conta: x.conta,
+    atendimento: null,
+    item: null,
+    sigtap,
+    codigo,
+    setor: o?.setor ?? null,
+    local: o?.local ?? null,
+    urgencia: o?.urgencia ?? false,
+  });
+  return s ? { ...x, servico: s.servico, classificacao: s.classificacao } : x;
 }
 
 export interface MontagemCiha {
@@ -245,7 +303,9 @@ export function montarBpaDaCompetencia(
     };
   });
   atendimentos.sort((x, y) => x.conta - y.conta);
-  const resultado = montarBpa(atendimentos, {
+  const onde = ondeDaConta(dados);
+  const idDoCodigo = new Map(dados.procedimentos.map((x) => [x.codigo, x.id]));
+  const montado = montarBpa(atendimentos, {
     competencia,
     cnes,
     convenios: { sus: p.conveniosSus, particular: p.conveniosParticular },
@@ -257,6 +317,13 @@ export function montarBpaDaCompetencia(
     equivalencia: (procto) => eq.get(procto) ?? null,
     apacLiberada,
   });
+  // 06-SUS linha 61: o serviço e a classificação do serviço automático vão na linha do BPA-I.
+  const resultado = {
+    ...montado,
+    individualizado: montado.individualizado.map((x) =>
+      comServicoDoItem(p.regrasDaCritica, idDoCodigo, onde, x, x.procedimento),
+    ),
+  };
   const vedadas = vedacoesDaSaida(
     p.regrasDaCritica,
     competencia,
@@ -269,6 +336,7 @@ export function montarBpaDaCompetencia(
         item: i.item,
         sigtap: i.sigtap,
         procedimento: i.procedimento,
+        ...onde.get(a.conta),
       })),
     ),
     (x) => eq.get(x) ?? null,
@@ -377,7 +445,9 @@ export function montarApacDaCompetencia(
     };
   });
   atendimentos.sort((x, y) => x.conta - y.conta);
-  const resultado = montarApac(apacs, atendimentos, {
+  const onde = ondeDaConta(dados);
+  const idDoCodigo = new Map(dados.procedimentos.map((x) => [x.codigo, x.id]));
+  const montado = montarApac(apacs, atendimentos, {
     competencia,
     cnes,
     convenios: { sus: p.conveniosSus, particular: p.conveniosParticular },
@@ -388,6 +458,16 @@ export function montarApacDaCompetencia(
     cidExiste: (cid) => dados.cids.has(cid),
     equivalencia: (procto) => eq.get(procto) ?? null,
   });
+  // 06-SUS linha 61: o serviço e a classificação do serviço automático vão no procedimento da APAC.
+  const resultado = {
+    ...montado,
+    apacs: montado.apacs.map((a) => ({
+      ...a,
+      procedimentos: a.procedimentos.map((q) =>
+        comServicoDoItem(p.regrasDaCritica, idDoCodigo, onde, q, q.codigo),
+      ),
+    })),
+  };
   const vedadas = vedacoesDaSaida(
     p.regrasDaCritica,
     competencia,
@@ -400,6 +480,7 @@ export function montarApacDaCompetencia(
         item: i.item,
         sigtap: i.sigtap,
         procedimento: i.procedimento,
+        ...onde.get(a.conta),
       })),
     ),
     (x) => eq.get(x) ?? null,

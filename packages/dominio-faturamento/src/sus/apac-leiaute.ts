@@ -279,6 +279,8 @@ export function gerarArquivoApac(
           cbo: q.cbo,
           cnsExecutante: q.cnsExecutante,
           quantidade: q.quantidade,
+          servico: q.servico ?? null,
+          classificacao: q.classificacao ?? null,
           cidPrincipal: x.cidPrincipal.slice(0, 4),
           cidSecundario: x.cidSecundario?.slice(0, 4) ?? null,
         }),

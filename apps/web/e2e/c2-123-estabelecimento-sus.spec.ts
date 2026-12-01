@@ -37,6 +37,10 @@ test.describe('C2-123 habilitações e serviços SUS do estabelecimento @C2-123'
       regrasPrestador: [],
       regrasServico: [],
     };
+    // 06-SUS linha 61: o tipo de prestador do parâmetro aparece na tela (E2E escrito, não rodado; completar-12).
+    await page.route('**/api/sus/tipo-prestador', (r) =>
+      r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ codigo: '99' }) }),
+    );
     await page.route('**/api/sus/estabelecimento**', (r) => {
       const req = r.request();
       const url = new URL(req.url());
@@ -108,6 +112,7 @@ test.describe('C2-123 habilitações e serviços SUS do estabelecimento @C2-123'
     await entrar(page, 'SINT.FATURISTA.AIH');
     await page.goto('/faturamento/sus/cadastros/estabelecimento');
     await expect(page.getByTestId('tela-estabelecimento-sus')).toBeVisible();
+    await expect(page.getByTestId('estab-sus-tipo-prestador')).toContainText('99 - Prestador sintético');
     await expect(page.getByTestId('estab-sus-hab-vazio')).toBeVisible();
 
     // Validação na hora: código inválido e data de portaria sem número travam o botão.

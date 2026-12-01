@@ -206,6 +206,8 @@ export function montarAihs(
             item: x.item,
             sigtap: x.sigtap,
             procedimento: x.procedimento,
+            // 06-SUS linha 61: a urgência da internação alcança a regra do serviço automático só de urgência.
+            urgencia: i.carater === '2',
           })),
         (x) => eq.get(x) ?? null,
       ),

@@ -409,6 +409,14 @@ export interface RegrasDaCriticaSus {
   readonly servico: readonly RegraServicoClassificacaoSus[];
   readonly grupos: readonly { readonly id: number; readonly codigo: string }[];
   readonly instrumentos: Readonly<Record<string, number>>;
+  /** Os códigos oficiais (serviço e classificação, 3 dígitos cada) do serviço e classificação das regras automáticas. */
+  readonly codigosServico?: Readonly<Record<number, CodigoServicoClassificacaoSus>>;
+}
+
+/** O serviço especializado e a classificação oficiais (3 dígitos cada) que vão no item do BPA-I e da APAC. */
+export interface CodigoServicoClassificacaoSus {
+  readonly servico: string;
+  readonly classificacao: string;
 }
 
 /** Um item da produção a conferir: o procedimento SIGTAP (id e código de 10 dígitos) e onde ele está. */
@@ -419,6 +427,9 @@ export interface ItemParaRegraPrestadorSus {
   readonly sigtap: number;
   readonly codigo: string;
   readonly urgencia?: boolean;
+  /** O setor funcional e o local do atendimento do item (as regras do serviço automático por setor e local). */
+  readonly setor?: number | null;
+  readonly local?: number | null;
 }
 
 /** A crítica do procedimento vedado ao tipo de prestador (forma de CriticaCiha, para a mesma chave e gravação). */
@@ -449,9 +460,7 @@ export function vedacoesPorTipoPrestador(
     .filter((x): x is number => x !== undefined);
   const r: VedacaoPrestadorSus[] = [];
   for (const i of itens) {
-    const grupos = cad.grupos
-      .filter((g) => g.codigo !== '' && i.codigo.startsWith(g.codigo))
-      .map((g) => g.id);
+    const grupos = gruposDoItem(cad, i.codigo);
     const forma = [...cad.grupos]
       .filter((g) => grupos.includes(g.id))
       .sort((a, b) => b.codigo.length - a.codigo.length)[0];
@@ -489,6 +498,26 @@ export function vedacoesPorTipoPrestador(
   return r;
 }
 
+/** Os grupos SIGTAP (forma, subgrupo, grupo) que alcançam o procedimento pelo prefixo do código. */
+function gruposDoItem(cad: RegrasDaCriticaSus, codigo: string): number[] {
+  return cad.grupos.filter((g) => g.codigo !== '' && codigo.startsWith(g.codigo)).map((g) => g.id);
+}
+
+/**
+ * O serviço e a classificação que vão no item da saída (06-SUS linha 61): os da regra automática do estabelecimento
+ * (a ativa de menor prioridade que alcança o procedimento, o grupo, o setor, o local e a urgência do item), pelos
+ * códigos oficiais. Sem regra que alcance, ou sem o código oficial lido, null: o campo vai vazio, nada é presumido.
+ */
+export function servicoClassificacaoDoItemSus(
+  cad: RegrasDaCriticaSus | undefined,
+  i: ItemParaRegraPrestadorSus,
+): (CodigoServicoClassificacaoSus & { readonly regra: number; readonly id: number }) | null {
+  if (!cad || cad.servico.length === 0) return null;
+  const x = servicoAutomaticoDoItem(cad.servico, gruposDoItem(cad, i.codigo), i);
+  const codigos = x ? cad.codigosServico?.[x.servicoClassificacao] : undefined;
+  return x && codigos ? { ...codigos, regra: x.regra, id: x.servicoClassificacao } : null;
+}
+
 /** O serviço automático do item: a regra de grupo alcança a forma, o subgrupo e o grupo; vale a de menor prioridade. */
 function servicoAutomaticoDoItem(
   regras: readonly RegraServicoClassificacaoSus[],
@@ -500,8 +529,8 @@ function servicoAutomaticoDoItem(
     const x = servicoClassificacaoAutomatico(regras, {
       procedimento: i.sigtap,
       grupo: g,
-      setor: null,
-      local: null,
+      setor: i.setor ?? null,
+      local: i.local ?? null,
       urgencia: i.urgencia ?? false,
     });
     return x ? [x] : [];

@@ -13,6 +13,7 @@ import {
   vedacoesPorTipoPrestador,
   type RegraPrestadorSus,
   servicoClassificacaoAutomatico,
+  servicoClassificacaoDoItemSus,
   vigenteNaCompetenciaSus,
 } from './estabelecimento-sus.js';
 
@@ -286,6 +287,46 @@ describe('crítica da produção pelas regras do estabelecimento', () => {
     expect(vedacoesPorTipoPrestador(cad, [item], '202604', 'bpa')).toEqual([]);
     expect(vedacoesPorTipoPrestador(cad, [{ ...item, codigo: '0401010015' }], '202602', 'bpa')).toEqual([]);
     expect(vedacoesPorTipoPrestador({ ...cad, tipoPrestador: null }, [item], '202602', 'bpa')).toEqual([]);
+  });
+  it('o serviço e a classificação do item saem da regra automática pelos códigos oficiais; sem código, nada', () => {
+    const comCodigos = { ...cad, codigosServico: { 50: { servico: '135', classificacao: '001' } } };
+    expect(servicoClassificacaoDoItemSus(comCodigos, item)).toEqual({
+      servico: '135',
+      classificacao: '001',
+      regra: 3,
+      id: 50,
+    });
+    expect(servicoClassificacaoDoItemSus(cad, item)).toBeNull();
+    expect(servicoClassificacaoDoItemSus(undefined, item)).toBeNull();
+    expect(servicoClassificacaoDoItemSus(comCodigos, { ...item, codigo: '0401010015' })).toBeNull();
+  });
+  it('a regra por setor, local e urgência alcança o item pelo atendimento dele', () => {
+    const porSetor = {
+      ...cad.servico[0]!,
+      id: 4,
+      servicoClassificacao: 51,
+      setor: 7,
+      local: 2,
+      urgencia: true,
+      prioridade: 1,
+    };
+    const c = {
+      ...cad,
+      servico: [...cad.servico, porSetor],
+      codigosServico: {
+        50: { servico: '135', classificacao: '001' },
+        51: { servico: '135', classificacao: '002' },
+      },
+    };
+    expect(servicoClassificacaoDoItemSus(c, item)?.regra).toBe(3);
+    expect(servicoClassificacaoDoItemSus(c, { ...item, setor: 7, local: 2 })?.regra).toBe(3);
+    expect(servicoClassificacaoDoItemSus(c, { ...item, setor: 7, local: 2, urgencia: true })).toMatchObject({
+      classificacao: '002',
+      regra: 4,
+    });
+    expect(
+      vedacoesPorTipoPrestador(c, [{ ...item, setor: 7, local: 2, urgencia: true }], '202602', 'bpa'),
+    ).toEqual([]);
   });
   it('a regra do instrumento alcança só a saída dele; a regra do estabelecimento libera a geral', () => {
     const soApac = { ...veda, servicoClassificacao: null, grupo: 2, instrumento: 106 };
