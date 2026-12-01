@@ -32,7 +32,17 @@ async function ligarContasPagar(page: Page): Promise<void> {
   await entrar(page, 'SINT.ADMIN');
   await page.goto('/administracao/liberacao');
   const recurso = 'financeiro.contasPagar';
-  await expect(page.getByTestId(`recurso-${recurso}`)).toBeVisible({ timeout: 30_000 });
+  // A tela de liberação carrega o catálogo de recursos do estabelecimento; no banco do cliente descartável a primeira
+  // leitura pode passar de 30 s. Espera de 90 s e, na falha, a tela vai anexada ao relatório (diagnóstico).
+  try {
+    await expect(page.getByTestId(`recurso-${recurso}`)).toBeVisible({ timeout: 90_000 });
+  } catch (erro) {
+    await test.info().attach('liberacao-sem-cartao-contasPagar', {
+      body: await page.screenshot({ fullPage: true }),
+      contentType: 'image/png',
+    });
+    throw erro;
+  }
   if ((await page.getByTestId(`recurso-${recurso}`).innerText()).includes('Ligada')) return;
   const cartao = await page.getByTestId(`recurso-${recurso}`).innerText();
   await page.getByTestId(`abrir-${recurso}`).click();
@@ -71,7 +81,7 @@ async function ligarContasPagar(page: Page): Promise<void> {
 const dia = (mais: number) => new Date(Date.now() + mais * 86_400_000).toISOString().slice(0, 10);
 
 test.describe('financeiro: pagamento eletrônico no banco do cliente, ciclo completo @C1-026', () => {
-  test.setTimeout(240_000);
+  test.setTimeout(300_000);
 
   test('conta e chave do profissional; título; remessa Pix; retorno do banco baixa o título; axe', async ({
     page,
