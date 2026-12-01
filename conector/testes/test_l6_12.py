@@ -194,7 +194,10 @@ class FatiaL612(unittest.TestCase):
         destinos = {(c["tabela"], c["coluna"]): c["destino"] for c in self.decl}
         for k in [("PRPRESC", "OLD_ALTURA"), ("PRPRESC", "OLD_TFG"), ("PRPRESCMED", "INTERVALO_ENTRE_DOSES")]:
             self.assertNotIn(k, destinos)
-        self.assertEqual(destinos[("PRPRESCHEMO", "CODALF_SITABPRO")], "prescricao_item_hemocomponente.hemocomponente_id")
+        # L''3 (G2): a sigla liga ao cadastro (FK, nula só no migrado com aviso) e vai também, como informada, ao texto
+        hemo = {c["destino"] for c in self.decl if (c["tabela"], c["coluna"]) == ("PRPRESCHEMO", "CODALF_SITABPRO")}
+        self.assertEqual(hemo, {"prescricao_item_hemocomponente.hemocomponente_id",
+                                "prescricao_item_hemocomponente.hemocomponente_informado"})
 
     def test_imagem_sintetica(self):
         nomes = set(l6_12.FORMAS) | set(l6_12.INTERMEDIARIAS)

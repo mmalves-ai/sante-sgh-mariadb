@@ -154,6 +154,12 @@ class CaudaL3c(unittest.TestCase):
         self.assertEqual(len(cs), 3)
         self.assertNotIn("se", cs[-1])
         self.assertEqual(cs[-1]["coluna"], "#data_hora:DATA,HORA_IA")
+        # L'''1 (R''-1): pelo motor; a incisão só concorre com a hora informada (sem ela daria a meia-noite)
+        for ia, i, h in [(800, None, 8), (800, 900, 8), (1000, 900, 9), (None, 900, 9)]:
+            vals, _p, rec = self._rodar("CCCADCIR", {("CCCADCIR",): i}, ID=1, DATA=datetime.date(2024, 1, 2),
+                                        HORA_IA=ia, HORA_I=i, HORA_T=1100, HORA_TA=1130)
+            self.assertIsNone(rec)
+            self.assertEqual(vals["ato_cirurgico"][0][1]["entrada_sala_em"], datetime.datetime(2024, 1, 2, h), (ia, i))
 
 
 def _mariadb():

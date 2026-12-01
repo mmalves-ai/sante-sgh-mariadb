@@ -108,7 +108,10 @@ class Plano(unittest.TestCase):
         for c in self.plano["CCCADCIR"]["colunas"]["ato_cirurgico"]:
             a.setdefault(c["destino"], []).append(c["coluna"])
         self.assertEqual(a["fim_cirurgia_em"], ["#data_hora:DATA,HORA_T,HORA_I"])
-        self.assertEqual(a["entrada_sala_em"], ["#data_hora:DATA,HORA_IA", "#data_hora:DATA,HORA_I"])
+        # L''3 (R2-9): o menor entre anestesia e incisão, a incisão e, sem a incisão, a anestesia (concorrente final;
+        # o comportamento está em test_l3c_cauda.test_sem_incisao_entrada_na_sala_e_a_anestesia)
+        self.assertEqual(a["entrada_sala_em"],
+                         ["#data_hora:DATA,HORA_IA", "#data_hora:DATA,HORA_I", "#data_hora:DATA,HORA_IA"])
         self.assertEqual(a["saida_sala_em"], ["#data_hora:DATA,HORA_TA,HORA_IA", "#data_hora:DATA,HORA_T,HORA_I"])
         self.assertEqual(a["situacao"], ["=realizado"])
 
