@@ -2,13 +2,13 @@
 - FCCTAEXT.CON=0 (4.684 contas na ProntoCardio) liga ao convênio de chave 0, que existe na origem (TBCONVEN COD=0) e é
   migrado (G1 `zero_e_chave`, precedentes L2 SIPACAGD.CONV, decisões 79 e 86); sem a chave 0 no pai, o 0 continua sem
   fonte (recusa visível, nunca uma fonte presumida). A fonte da conta NÃO relaxa para nulo (12_FAT/99zv_l3)."""
-import pathlib
 import unittest
 
 from sante_conector import carga_mapa, mapa
+from testes import apoio_migracao
 
 _PLANO = {}
-RAIZ = pathlib.Path(__file__).resolve().parents[2]
+RAIZ = apoio_migracao.raiz()  # /app no contêiner, a raiz do repositório no host
 
 
 def _col_fonte():

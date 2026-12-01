@@ -5,12 +5,12 @@
 - situação 2 (77.058): sem PSQL, revogação não provada (o exame segue liberado na origem): decisão G2, etapa nula só
   no evento migrado com o código em etapa_informada (10_SADT/99zv_l2) e o aviso valor_fora_do_dominio.
 Sem banco: o plano real do mapa e a condição avaliada pelo motor sobre linha sintética."""
-import pathlib
 import unittest
 
 from sante_conector import carga_mapa, mapa
+from testes import apoio_migracao
 
-RAIZ = pathlib.Path(__file__).resolve().parents[2]
+RAIZ = apoio_migracao.raiz()  # /app no contêiner, a raiz do repositório no host
 
 
 class _Falso(carga_mapa.CargaMapa):

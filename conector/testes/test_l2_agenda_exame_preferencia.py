@@ -12,6 +12,7 @@ Sem banco: o plano real do mapa e o motor com o pai falso."""
 import unittest
 
 from sante_conector import carga_mapa, mapa
+from testes import apoio_migracao
 
 SIPAR = ("SIPAREND", "SIPARHEM", "SIPARLAB", "SIPAROUT", "SIPARRX", "SIPARTM", "SIPARULT")
 
@@ -63,8 +64,7 @@ class Comportamento(unittest.TestCase):
         (c,) = self.col("SIPACAGD", "marcacao_horario", "duracao_minutos")
         self.assertEqual(c.get("pendencia_se_nulo"), "duracao_ausente")
         self.assertEqual(carga_mapa.GRAVIDADE_REGRA.get("duracao_ausente"), "media")
-        import pathlib
-        sql = (pathlib.Path(__file__).resolve().parents[2] / "db/migracoes/05_AGE/99zv_l2_marcacao_sem_duracao_migrada_tabelas.sql").read_text()
+        sql = apoio_migracao.ler("db/migracoes/05_AGE/99zv_l2_marcacao_sem_duracao_migrada_tabelas.sql")
         self.assertIn("duracao_minutos IS NULL AND origem = 'migracao'", sql)
         self.assertIn("DROP CONSTRAINT IF EXISTS ck_marcacao_horario_duracao", sql)
 

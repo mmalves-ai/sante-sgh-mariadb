@@ -14,8 +14,10 @@ import unittest
 from sante_conector import carga_mapa, mapa
 from testes.test_l1_prescricao import _Falso
 
-_RAIZ = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-_MIG = os.path.join(_RAIZ, "db", "migracoes", "14_FIN", "99zv_l4b_financeiro_migrado_tabelas.sql")
+from testes import apoio_migracao
+
+_MIG_REL = "db/migracoes/14_FIN/99zv_l4b_financeiro_migrado_tabelas.sql"
+_MIG = str(apoio_migracao.raiz() / _MIG_REL)  # /app no contêiner, a raiz do repositório no host
 
 
 class _Motor(_Falso):
@@ -117,31 +119,78 @@ class FinanceiroL4b(unittest.TestCase):
         self.assertIn("ADD COLUMN IF NOT EXISTS sequencia_origem", sql)
 
 
+def _falso(tipo):
+    t = tipo.lower()
+    if t.startswith(("datetime", "timestamp")):
+        return "2020-01-01 00:00:00"
+    if t.startswith("date"):
+        return "2020-01-01"
+    if t.startswith("time"):
+        return "00:00:00"
+    if t.startswith(("enum", "set")):
+        return t[t.index("'") + 1:t.index("'", t.index("'") + 1)]
+    if t.startswith(("int", "bigint", "smallint", "tinyint", "mediumint", "decimal", "double", "float")):
+        return 1
+    if t.startswith("json") or "longtext" in t:
+        return "{}"
+    return "x"
+
+
 class MigracaoNoBanco(unittest.TestCase):
-    """Com banco (o orquestrador roda): a migração aplicada duas vezes; o migrado de valor zero e lançado antes da
-    emissão entra; o registro novo continua recusado."""
+    """Com banco (o orquestrador roda): as tabelas como o instalador as deixa (14_FIN na ordem real), a migração da
+    L'4b reaplicada (idempotente); o migrado de valor zero e o lançado antes da emissão entram; o registro novo continua
+    recusado; o valor negativo segue recusado também no migrado."""
+    BANCO = "l4b_financeiro_teste"
+    # tabela: (trava da L'4b, {coluna: valor} que só o migrado pode ter, {coluna: valor} recusado para todos)
+    CASOS = {"titulo_pagar": ("ck_titulo_pagar_datas", {"data_emissao": "2020-02-01", "data_lancamento": "2020-01-01"},
+                              None),
+             "titulo_receber": ("ck_titulo_receber_valores", {"valor_bruto": 0}, {"valor_bruto": -1}),
+             "parcela_receber": ("ck_parcela_receber_valores", {"valor": 0}, {"valor": -1}),
+             "ajuste_titulo": ("ck_ajuste_titulo_valor", {"valor": 0}, {"valor": -1})}
 
     def test_migrado_entra_e_novo_continua_recusado(self):
         try:
-            import pymysql  # noqa: F401
+            import pymysql
             from sante_conector import banco
-            con = banco.conectar(None)
+            root = banco.conectar(None, multi=True)
         except Exception:  # noqa: BLE001 (fora do container: sem MariaDB)
             self.skipTest("sem banco")
-        sql = open(_MIG, encoding="utf-8").read()
-        with con.cursor() as cur:
-            cur.execute("CREATE TEMPORARY TABLE ajuste_titulo (id INT PRIMARY KEY, valor DECIMAL(15,2) NOT NULL, "
-                        "origem VARCHAR(20) NOT NULL DEFAULT 'sistema', CONSTRAINT ck_ajuste_titulo_valor "
-                        "CHECK (valor > 0))")
-            parte = sql[sql.index("ALTER TABLE ajuste_titulo"):]
-            for _ in range(2):
-                for st in [s.strip() for s in parte.split(";") if s.strip() and not s.strip().startswith("--")]:
-                    cur.execute(st)
-            cur.execute("INSERT INTO ajuste_titulo VALUES (1, 0, 'migracao')")
-            with self.assertRaises(Exception):
-                cur.execute("INSERT INTO ajuste_titulo VALUES (2, 0, 'sistema')")
-            with self.assertRaises(Exception):
-                cur.execute("INSERT INTO ajuste_titulo VALUES (3, -1, 'migracao')")
+        try:
+            with root.cursor() as c:
+                apoio_migracao.montar(c, self.BANCO, list(self.CASOS), alvo=(_MIG_REL,))
+                c.execute("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=%s AND"
+                          " TABLE_NAME='parcela_receber' AND COLUMN_NAME='sequencia_origem'", (self.BANCO,))
+                self.assertEqual(c.fetchone()[0], 1)
+                for t, (ck, so_migrado, nunca) in self.CASOS.items():
+                    nomes = apoio_migracao.travas_de_tabela(c, self.BANCO, t)
+                    self.assertIn(ck, nomes, t)
+                    for n in nomes:  # só a trava da L'4b interessa ao dado falso
+                        if n != ck:
+                            c.execute("ALTER TABLE `%s` DROP CONSTRAINT `%s`" % (t, n))
+                    c.execute("SELECT COLUMN_NAME, COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=%s"
+                              " AND TABLE_NAME=%s AND IS_NULLABLE='NO' AND COLUMN_DEFAULT IS NULL AND EXTRA NOT LIKE"
+                              " '%%auto_increment%%' AND EXTRA NOT LIKE '%%GENERATED%%'", (self.BANCO, t))
+                    base = {k: _falso(v) for k, v in c.fetchall()}
+
+                    def ins(extra, origem):
+                        linha = dict(base, **extra)
+                        linha["origem"] = origem
+                        c.execute("INSERT INTO `%s` (%s) VALUES (%s)" % (
+                            t, ",".join("`%s`" % k for k in linha), ",".join(["%s"] * len(linha))), list(linha.values()))
+                        c.execute("DELETE FROM `%s`" % t)
+
+                    ins(so_migrado, "migracao")  # o migrado entra
+                    ins({}, "sistema")  # o dado falso comum entra para todos
+                    with self.assertRaises(pymysql.err.OperationalError) as e:
+                        ins(so_migrado, "sistema")  # o novo continua recusado
+                    self.assertEqual(e.exception.args[0], 4025, t)
+                    if nunca:
+                        with self.assertRaises(pymysql.err.OperationalError):
+                            ins(nunca, "migracao")
+        finally:
+            with root.cursor() as c:
+                c.execute("DROP DATABASE IF EXISTS `%s`" % self.BANCO)
+            root.close()
 
 
 if __name__ == "__main__":

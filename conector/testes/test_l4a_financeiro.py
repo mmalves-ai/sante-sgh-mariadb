@@ -9,8 +9,10 @@ import os
 import unittest
 
 from sante_conector import carga_mapa, mapa
+from testes import apoio_migracao
 
 NO_CONTAINER = os.path.isdir("/app/sante_conector")
+MIG_L4A = "db/migracoes/14_FIN/99zv_l4a_credor_ajuste_migrado_tabelas.sql"
 
 
 class _Falso(carga_mapa.CargaMapa):
@@ -70,20 +72,14 @@ class MigracaoL4a(unittest.TestCase):
 
     def test_migrado_sem_credor_entra_e_o_novo_recusa(self):
         import pymysql
-        from sante_conector import banco, conferencia
-        ddl = mapa.ler_ddl(conferencia.RAIZ_APP)
+        from sante_conector import banco
         root = banco.conectar(None, multi=True)
         try:
             with root.cursor() as c:
-                c.execute("DROP DATABASE IF EXISTS `%s`" % self.BANCO)
-                c.execute("CREATE DATABASE `%s` CHARACTER SET utf8mb4 COLLATE utf8mb4_uca1400_ai_ci" % self.BANCO)
-                c.execute("USE `%s`" % self.BANCO)
+                # na ordem do instalador (as migrações de base uma vez), a da L'4a reaplicada (idempotente)
+                apoio_migracao.montar(c, self.BANCO, ["titulo_pagar", "adiantamento", "ajuste_titulo"],
+                                      alvo=(MIG_L4A,))
                 for t, ck in (("titulo_pagar", "ck_titulo_pagar_credor"), ("adiantamento", "ck_adiantamento_credor")):
-                    c.execute(conferencia._sem_fk(ddl[t]["create"]))
-                    for _ in range(2):  # idempotente
-                        for a in ddl[t]["alter"]:
-                            if "FOREIGN KEY" not in a:
-                                c.execute(a)
                     c.execute("SELECT CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=%s"
                               " AND TABLE_NAME=%s AND CONSTRAINT_NAME=%s", (self.BANCO, t, ck))
                     (cl,) = c.fetchone()
@@ -96,11 +92,6 @@ class MigracaoL4a(unittest.TestCase):
                                   % (cl, "'migracao'" if "migracao" in cond else "'sistema'",
                                      "NULL" if "IS NULL" in cond else "'4321'"))
                         self.assertEqual(bool(c.fetchone()[0]), ok, (t, cond))
-                c.execute(conferencia._sem_fk(ddl["ajuste_titulo"]["create"]))
-                for _ in range(2):
-                    for a in ddl["ajuste_titulo"]["alter"]:
-                        if "FOREIGN KEY" not in a:
-                            c.execute(a)
                 c.execute("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=%s AND"
                           " TABLE_NAME='ajuste_titulo' AND COLUMN_NAME='sequencia_origem'", (self.BANCO,))
                 self.assertEqual(c.fetchone()[0], 1)

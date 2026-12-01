@@ -14,10 +14,12 @@ import os
 import unittest
 
 from sante_conector import carga_mapa, mapa, sentinela
+from testes import apoio_migracao
 
 _T = ("PRPRESCMED", "PRITENSESQ", "PRITENSGLICEMIA", "PRMODOVENT", "PRPRESCVI", "PRPRESCVNI", "PRITENSGERAL",
       "PRVELOCINFUSAO", "PRPRESCHEMO")
 NO_CONTAINER = os.path.isdir("/app/sante_conector")
+MIG_L1A = "db/migracoes/06_PEP/99zv_l1a_prescricao_dado_ausente_migrado_tabelas.sql"
 
 
 class _Falso(carga_mapa.CargaMapa):
@@ -151,29 +153,20 @@ class MigradoSemDado(unittest.TestCase):
             return "2020-01-01"
         if any(t.startswith(x) for x in ("int", "bigint", "smallint", "tinyint", "decimal")):
             return 1
-        if t.startswith("json"):
+        if t.startswith("json") or "longtext" in t:  # a coluna JSON é LONGTEXT com json_valid
             return "{}"
         return "x"
 
     def test_migrado_entra_e_o_novo_recusa(self):
         import pymysql
-        from sante_conector import banco, conferencia
-        ddl = mapa.ler_ddl(conferencia.RAIZ_APP)
+        from sante_conector import banco
         root = banco.conectar(None, multi=True)
         try:
             with root.cursor() as c:
-                c.execute("DROP DATABASE IF EXISTS `%s`" % self.BANCO)
-                c.execute("CREATE DATABASE `%s` CHARACTER SET utf8mb4 COLLATE utf8mb4_uca1400_ai_ci" % self.BANCO)
-                c.execute("USE `%s`" % self.BANCO)
+                # na ordem do instalador; a migração da L1 reaplicada (idempotente)
+                apoio_migracao.montar(c, self.BANCO, [t for t, _, _ in self.CASOS], alvo=(MIG_L1A,))
                 for t, nulas, ck in self.CASOS:
-                    c.execute(conferencia._sem_fk(ddl[t]["create"]))
-                    for _ in range(2):  # idempotente
-                        for a in ddl[t]["alter"]:
-                            if "FOREIGN KEY" not in a:
-                                c.execute(a)
-                    c.execute("SELECT CONSTRAINT_NAME FROM information_schema.CHECK_CONSTRAINTS WHERE"
-                              " CONSTRAINT_SCHEMA=%s AND TABLE_NAME=%s", (self.BANCO, t))
-                    nomes = [n for (n,) in c.fetchall()]
+                    nomes = apoio_migracao.travas_de_tabela(c, self.BANCO, t)
                     self.assertIn(ck, nomes, t)
                     for n in nomes:
                         if n != ck and n not in self.ORIGEM:

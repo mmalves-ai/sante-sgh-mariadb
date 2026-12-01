@@ -7,6 +7,7 @@ import os
 import unittest
 
 from sante_conector import carga_mapa, mapa
+from testes import apoio_migracao
 
 MIG_INT = "db/migracoes/07_INT/99zv_l6_catalogos_internacao_tabelas.sql"
 MIG_CC = "db/migracoes/08_CC/99zy_l6_agendamento_cirurgico_paciente_migrado_tabelas.sql"
@@ -87,20 +88,17 @@ class MigracaoNoBanco(unittest.TestCase):
     BANCO = "l6_internacao_cc_teste"
 
     def test_catalogos_e_agenda_migrada_aplicadas_duas_vezes(self):
-        from sante_conector import banco, conferencia
-        ddl = mapa.ler_ddl(conferencia.RAIZ_APP)
+        from sante_conector import banco
         root = banco.conectar(None, multi=True)
         try:
             with root.cursor() as c:
-                c.execute("DROP DATABASE IF EXISTS `%s`" % self.BANCO)
-                c.execute("CREATE DATABASE `%s` CHARACTER SET utf8mb4 COLLATE utf8mb4_uca1400_ai_ci" % self.BANCO)
-                c.execute("USE `%s`" % self.BANCO)
-                for t in ("modalidade_internacao", "tipo_troca_internacao", "motivo_troca_leito",
-                          "agendamento_cirurgico"):
-                    c.execute(conferencia._sem_fk(ddl[t]["create"]))
+                # as tabelas como o instalador as deixa (o CREATE e as migrações anteriores do domínio, como a 04 do
+                # CC que cria paciente_informado); depois as duas migrações da L6 inteiras, duas vezes (idempotentes)
+                apoio_migracao.montar(c, self.BANCO, ["modalidade_internacao", "tipo_troca_internacao",
+                                                      "motivo_troca_leito", "agendamento_cirurgico"],
+                                      alvo=(MIG_INT, MIG_CC))
             for m in (MIG_INT, MIG_CC):
-                with open(os.path.join("/app", m), encoding="utf-8") as f:
-                    sql = f.read()
+                sql = apoio_migracao.ler(m)
                 for _ in range(2):  # idempotente
                     banco.aplicar_script(root, sql)
             with root.cursor() as c:
@@ -113,7 +111,7 @@ class MigracaoNoBanco(unittest.TestCase):
                 c.execute("SELECT id FROM modalidade_internacao WHERE codigo_tiss = %s", (2,))  # o valor da origem
                 self.assertEqual(len(c.fetchall()), 1)
                 livres = ("paciente_id", "paciente_informado", "duracao_prevista_minutos", "origem", "situacao",
-                          "sala_cirurgica_id", "inicio_previsto_em", "canal_solicitacao", "numero")
+                          "sala_cirurgica_id", "inicio_previsto_em", "canal_solicitacao", "numero", "fonte_pagadora_id")
                 c.execute("SELECT COLUMN_NAME, DATA_TYPE, COLUMN_TYPE FROM information_schema.COLUMNS WHERE"
                           " TABLE_SCHEMA=%s AND TABLE_NAME='agendamento_cirurgico' AND IS_NULLABLE='NO' AND"
                           " COLUMN_DEFAULT IS NULL AND EXTRA NOT LIKE '%%auto_increment%%'", (self.BANCO,))
@@ -124,9 +122,11 @@ class MigracaoNoBanco(unittest.TestCase):
                     n = next(seq)
                     cols = [r[0] for r in obrig] + ["numero", "origem", "paciente_id", "paciente_informado",
                                                     "duracao_prevista_minutos", "sala_cirurgica_id", "situacao",
-                                                    "inicio_previsto_em"]
+                                                    "inicio_previsto_em", "fonte_pagadora_id"]
                     vals = [_valor(r, n) for r in obrig] + ["n%d" % n, origem, paciente, nome, duracao, sala,
-                                                             situacao, "2026-01-01 08:00:00"]
+                                                             situacao, "2026-01-01 08:00:00", 1]
+                    # fonte pagadora preenchida: o tipo de cobertura falso é o primeiro do enum (convênio), e a
+                    # ck_agendamento_cirurgico_fonte das migrações de base exige a fonte para ele
                     c.execute("INSERT INTO agendamento_cirurgico (%s) VALUES (%s)" % (
                         ",".join("`%s`" % x for x in cols), ",".join(["%s"] * len(cols))), vals)
                 ins("migracao", None, "Nome informado", 60)  # sem prontuário: entra só no migrado, com o nome

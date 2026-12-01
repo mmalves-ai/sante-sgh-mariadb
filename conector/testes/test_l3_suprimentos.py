@@ -8,8 +8,11 @@ import os
 import unittest
 
 from sante_conector import carga_mapa, mapa
+from testes import apoio_migracao
 
 NO_CONTAINER = os.path.isdir("/app/sante_conector")
+MIG_L3 = ("db/migracoes/09_HOT/99zv_l3_limpeza_modalidade_migrada_tabelas.sql",
+          "db/migracoes/12_FAT/99zv_l3_conta_auditoria_sem_dado_migrada_tabelas.sql")
 
 
 def _plano(tabs):
@@ -76,33 +79,26 @@ class MigradoSemDado(unittest.TestCase):
 
     def test_migrado_entra_e_o_novo_recusa(self):
         import pymysql
-        from sante_conector import banco, conferencia
-        ddl = mapa.ler_ddl(conferencia.RAIZ_APP)
+        from sante_conector import banco
         root = banco.conectar(None, multi=True)
         try:
             with root.cursor() as c:
-                c.execute("DROP DATABASE IF EXISTS `%s`" % self.BANCO)
-                c.execute("CREATE DATABASE `%s` CHARACTER SET utf8mb4 COLLATE utf8mb4_uca1400_ai_ci" % self.BANCO)
-                c.execute("USE `%s`" % self.BANCO)
+                # na ordem do instalador; as migrações da L3 reaplicadas (idempotentes)
+                apoio_migracao.montar(c, self.BANCO, [t for t, _, _ in self.CASOS], alvo=MIG_L3)
                 for t, nulas, ck in self.CASOS:
-                    c.execute(conferencia._sem_fk(ddl[t]["create"]))
-                    for _ in range(2):  # idempotente
-                        for a in ddl[t]["alter"]:
-                            if "FOREIGN KEY" not in a:
-                                c.execute(a)
                     # só a trava da L3 e a da origem ficam: as outras CHECK não interessam ao dado falso
-                    c.execute("SELECT CONSTRAINT_NAME FROM information_schema.CHECK_CONSTRAINTS WHERE"
-                              " CONSTRAINT_SCHEMA=%s AND TABLE_NAME=%s", (self.BANCO, t))
-                    for (n,) in c.fetchall():
+                    for n in apoio_migracao.travas_de_tabela(c, self.BANCO, t):
                         if n not in (ck, "ck_%s_origem" % t):
                             c.execute("ALTER TABLE `%s` DROP CONSTRAINT `%s`" % (t, n))
-                    c.execute("SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE FROM information_schema.COLUMNS WHERE"
-                              " TABLE_SCHEMA=%s AND TABLE_NAME=%s AND COLUMN_DEFAULT IS NULL AND EXTRA NOT LIKE"
-                              " '%%auto_increment%%' AND EXTRA NOT LIKE '%%GENERATED%%'", (self.BANCO, t))
+                    # a coluna que passa a aceitar nulo tem COLUMN_DEFAULT 'NULL' (texto) no MariaDB: a conferência
+                    # da nulidade olha todas as colunas, e o dado falso só as obrigatórias sem valor padrão
+                    c.execute("SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT FROM information_schema.COLUMNS"
+                              " WHERE TABLE_SCHEMA=%s AND TABLE_NAME=%s AND EXTRA NOT LIKE '%%auto_increment%%'"
+                              " AND EXTRA NOT LIKE '%%GENERATED%%'", (self.BANCO, t))
                     info = c.fetchall()
                     for n in nulas:
                         self.assertIn((n, "YES"), [(x[0], x[2]) for x in info], (t, n))
-                    obrig = [(x[0], self._falso(x[1])) for x in info if x[2] == "NO"]
+                    obrig = [(x[0], self._falso(x[1])) for x in info if x[2] == "NO" and x[3] is None]
                     for n in nulas:  # uma coluna nula por vez, e todas juntas
                         cols = [k for k, _ in obrig] + ["origem"]
                         ins = "INSERT INTO `%s` (%s) VALUES (%s)" % (t, ", ".join("`%s`" % k for k in cols),
