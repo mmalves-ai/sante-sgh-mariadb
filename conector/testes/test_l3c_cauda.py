@@ -8,9 +8,11 @@
 Os testes com banco das migrações 99zv_l3c ficam em MigracaoL3c (o orquestrador roda com o lock)."""
 import datetime
 import os
+import re
 import unittest
 
 from sante_conector import carga_mapa, mapa
+from testes import apoio_migracao
 from testes.test_l1_prescricao import _Falso
 
 _T = {"PREXTRATOITEM_SUBST", "PRPRESCHEMO", "MFADIFOR", "MFCONPAG", "MFDESACR", "CCCADCIR"}
@@ -178,23 +180,23 @@ class MigracaoL3c(unittest.TestCase):
     BANCO = "l3c_cauda_teste"
     ARQS = ("db/migracoes/06_PEP/99zv_l3c_hemocomponente_informado_tabelas.sql",
             "db/migracoes/11_SUP/99zv_l3c_substituicao_sem_troca_tabelas.sql",
-            "db/migracoes/14_FIN/99zv_l3c_sequencia_origem_so_migrado_tabelas.sql")
+            "db/migracoes/14_FIN/99zv_l4z_sequencia_origem_so_migrado_tabelas.sql")
     TABS = ("prescricao_item_hemocomponente", "substituicao_dispensacao", "ajuste_titulo", "parcela_receber")
 
     def test_aplica_duas_vezes_e_so_o_migrado_relaxa(self):
-        from sante_conector import banco, conferencia
-        ddl = mapa.ler_ddl(conferencia.RAIZ_APP)
+        from sante_conector import banco
         root = banco.conectar(None, multi=True)
         try:
             with root.cursor() as c:
-                c.execute("DROP DATABASE IF EXISTS `%s`" % self.BANCO)
-                c.execute("CREATE DATABASE `%s` CHARACTER SET utf8mb4 COLLATE utf8mb4_uca1400_ai_ci" % self.BANCO)
-                c.execute("USE `%s`" % self.BANCO)
+                # L'''1: na ordem do instalador (antes, as colunas das 99zv_l4a/l4b eram postas à mão e escondiam que a
+                # trava da sequência rodava antes delas)
+                apoio_migracao.montar(c, self.BANCO, self.TABS, alvo=self.ARQS)
+                # só as travas destas migrações e a da origem ficam: as outras CHECK não interessam ao dado falso
+                fica = {n for a in self.ARQS for n in re.findall(r"ADD CONSTRAINT (\w+) CHECK", apoio_migracao.ler(a))}
                 for t in self.TABS:
-                    c.execute(conferencia._sem_fk(ddl[t]["create"]))
-                for t in ("ajuste_titulo", "parcela_receber"):  # o que as 99zv_l4a/l4b já deixaram
-                    c.execute("ALTER TABLE %s ADD COLUMN IF NOT EXISTS origem VARCHAR(20) NOT NULL DEFAULT 'sistema',"
-                              " ADD COLUMN IF NOT EXISTS sequencia_origem INT NULL" % t)
+                    for n in apoio_migracao.travas_de_tabela(c, self.BANCO, t):
+                        if n not in fica and n != "ck_%s_origem" % t:
+                            c.execute("ALTER TABLE `%s` DROP CONSTRAINT `%s`" % (t, n))
             for _ in range(2):  # idempotente
                 for a in self.ARQS:
                     with open(os.path.join("/app", a), encoding="utf-8") as f:
@@ -217,12 +219,15 @@ class MigracaoL3c(unittest.TestCase):
                     with self.assertRaises(Exception):
                         ins(sd, origem="sistema", novo_insumo_id=7, **v)  # o novo continua exigindo a troca
                 ph = "prescricao_item_hemocomponente"
-                ins(ph, origem="migracao", hemocomponente_id=None, hemocomponente_informado="HM01")
-                ins(ph, origem="sistema", hemocomponente_id=3, hemocomponente_informado=None, quantidade=1)
-                for v in (dict(origem="sistema", hemocomponente_informado="HM01"),
-                          dict(origem="migracao", hemocomponente_informado=None)):
-                    with self.assertRaises(Exception):
-                        ins(ph, hemocomponente_id=None, quantidade=1, **v)
+                # um item da prescrição por linha (uq_prescricao_item_hemocomponente_item): a recusa é a da trava (4025)
+                ins(ph, origem="migracao", hemocomponente_id=None, hemocomponente_informado="HM01", prescricao_item_id=1)
+                ins(ph, origem="sistema", hemocomponente_id=3, hemocomponente_informado=None, quantidade=1,
+                    prescricao_item_id=2)
+                for i, v in enumerate((dict(origem="sistema", hemocomponente_informado="HM01"),
+                                       dict(origem="migracao", hemocomponente_informado=None)), 3):
+                    with self.assertRaises(Exception) as e:
+                        ins(ph, hemocomponente_id=None, quantidade=1, prescricao_item_id=i, **v)
+                    self.assertEqual(e.exception.args[0], 4025, v)
                 for t in ("ajuste_titulo", "parcela_receber"):
                     ins(t, origem="migracao", sequencia_origem=2)
                     with self.assertRaises(Exception):
