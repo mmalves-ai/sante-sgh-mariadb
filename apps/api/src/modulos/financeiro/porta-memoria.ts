@@ -509,7 +509,7 @@ export class PortaFinanceiroMemoria implements PortaFinanceiro {
       id: 501,
       data: somarDias(hoje, -2),
       documento: 1,
-      tipo: 'O',
+      tipo: 'outros',
       valor: 35.9,
       historico: 'SINTETICO TARIFA',
       contaCredito: null,
@@ -993,7 +993,7 @@ export class PortaFinanceiroMemoria implements PortaFinanceiro {
       ...m,
       id,
       documento: Math.max(0, ...s.movimentos.filter((x) => x.data === m.data).map((x) => x.documento)) + 1,
-      tipo: m.contaCredito === null ? 'D' : 'C',
+      tipo: m.contaCredito === null ? 'debito-avulso' : 'credito-avulso',
       historico: m.historico.slice(0, 300),
       classificacao: '',
     });
@@ -1932,7 +1932,7 @@ export class PortaFinanceiroMemoria implements PortaFinanceiro {
         });
     }
     for (const m of s.movimentos)
-      if (m.data >= de && m.data <= ate && m.tipo !== 'T' && m.tipo !== 'F')
+      if (m.data >= de && m.data <= ate && m.tipo !== 'transferencia' && m.tipo !== 'fechamento-caixa')
         r.push({
           data: m.data,
           valor: m.valor,
