@@ -35,6 +35,8 @@ const { t } = useI18n({
       semEscopo: 'sem o escopo',
       semChave: 'sem chave ativa',
       fechar: 'Já guardei',
+      daRede: 'da rede',
+      daRedeDica: 'Credencial da rede: vale para todos os estabelecimentos.',
     },
   },
 });
@@ -92,7 +94,16 @@ function trocar(c: { codigo: string; nome: string; usuarioTecnico: string | null
       </thead>
       <tbody>
         <tr v-for="c in lista.data.value.itens" :key="c.id" :data-testid="`credencial-${c.codigo}`">
-          <td>{{ c.codigo }} — {{ c.nome }}</td>
+          <td>
+            {{ c.codigo }} — {{ c.nome }}
+            <span
+              v-if="c.daRede"
+              class="selo"
+              :title="t('daRedeDica')"
+              :data-testid="`credencial-da-rede-${c.codigo}`"
+              >{{ t('daRede') }}</span
+            >
+          </td>
           <td>{{ c.identificadorCliente }}</td>
           <td>{{ c.usuarioTecnico ?? '—' }}</td>
           <td>{{ c.situacao }}</td>
@@ -135,3 +146,14 @@ function trocar(c: { codigo: string; nome: string; usuarioTecnico: string | null
     </div>
   </section>
 </template>
+
+<style scoped>
+.selo {
+  display: inline-block;
+  margin-inline-start: var(--sgh-espaco-1);
+  padding: 0 var(--sgh-espaco-2);
+  border: 1px solid var(--sgh-borda);
+  border-radius: 999px;
+  font-size: var(--sgh-fonte-pequena);
+}
+</style>

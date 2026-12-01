@@ -242,6 +242,8 @@ export interface CredencialMensageria {
   readonly prefixoChave: string | null;
   readonly chaveDesde: string | null;
   readonly comEscopo: boolean;
+  /** C2-023-a: credencial da rede (sem estabelecimento), compartilhada por todos os estabelecimentos. */
+  readonly daRede: boolean;
 }
 export const lerCredenciaisMensageria = () =>
   ler(`${I}/mensagens/credenciais`, itens<CredencialMensageria>());

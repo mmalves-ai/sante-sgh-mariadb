@@ -982,7 +982,7 @@ export class PortaMensagensPacientePropria extends BaseComunicacaoPropria {
     return this.ler(c, 'mensagens.credenciais', async (l, est) =>
       (
         await l.consultar(
-          `SELECT ca.id, ca.codigo, ca.nome, ca.identificador_cliente, ca.situacao, u.login, s.ativo AS sistema_ativo,
+          `SELECT ca.id, ca.estabelecimento_id, ca.codigo, ca.nome, ca.identificador_cliente, ca.situacao, u.login, s.ativo AS sistema_ativo,
                   k.prefixo, k.valida_desde,
                   EXISTS (SELECT 1 FROM escopo_cliente_api ec JOIN escopo_api ea ON ea.id = ec.escopo_api_id AND ea.ativo
                            WHERE ec.cliente_api_id = ca.id AND ea.codigo = ? AND ec.excluido_em IS NULL
@@ -996,18 +996,7 @@ export class PortaMensagensPacientePropria extends BaseComunicacaoPropria {
             ORDER BY ca.codigo, k.sequencia DESC`,
           [ESCOPO_MENSAGENS_PACIENTE, est],
         )
-      ).map((x) => ({
-        id: num(x['id']),
-        codigo: String(x['codigo']),
-        nome: String(x['nome']),
-        identificadorCliente: String(x['identificador_cliente']),
-        situacao: String(x['situacao']),
-        usuarioTecnico: txtOuNull(x['login']),
-        sistemaAtivo: bool(x['sistema_ativo']),
-        prefixoChave: txtOuNull(x['prefixo']),
-        chaveDesde: dataOuNull(x['valida_desde']),
-        comEscopo: bool(x['com_escopo']),
-      })),
+      ).map(credencialMensageriaDaLinha),
     );
   }
 
@@ -1188,6 +1177,25 @@ export interface CredencialMensageriaLida {
   readonly prefixoChave: string | null;
   readonly chaveDesde: string | null;
   readonly comEscopo: boolean;
+  /** C2-023-a: a credencial é da rede (sem estabelecimento), compartilhada por todos os estabelecimentos. */
+  readonly daRede: boolean;
+}
+
+/** C2-023-a: a linha lida de `cliente_api` (com usuário, chave ativa e escopo) vira a credencial da listagem. */
+export function credencialMensageriaDaLinha(x: Record<string, unknown>): CredencialMensageriaLida {
+  return {
+    id: num(x['id']),
+    codigo: String(x['codigo']),
+    nome: String(x['nome']),
+    identificadorCliente: String(x['identificador_cliente']),
+    situacao: String(x['situacao']),
+    usuarioTecnico: txtOuNull(x['login']),
+    sistemaAtivo: bool(x['sistema_ativo']),
+    prefixoChave: txtOuNull(x['prefixo']),
+    chaveDesde: dataOuNull(x['valida_desde']),
+    comEscopo: bool(x['com_escopo']),
+    daRede: x['estabelecimento_id'] === null || x['estabelecimento_id'] === undefined,
+  };
 }
 
 export interface PedidoPendente {
