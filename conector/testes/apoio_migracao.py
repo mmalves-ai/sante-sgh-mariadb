@@ -97,10 +97,69 @@ def montar(cursor, banco_teste, tabelas, alvo=()):
     seq = sequencia(tabelas)
     for _, s in seq:
         cursor.execute(s)
+    problemas = [x for a in alvo for x in nao_reaplicaveis(a)]
+    assert not problemas, "migração da cauda não reaplicável: %s" % problemas
     alvo = set(alvo) & {p for p, _ in seq}  # a migração só de semente (sem ALTER) o próprio teste aplica
     for p, s in seq:  # a migração da cauda de novo (as de base, o instalador aplica uma vez só)
         if p in alvo:
             cursor.execute(s)
+
+
+_RX_IDEMP_INSTR = re.compile(
+    r"^(CREATE\s+(?:OR\s+REPLACE\s+|TABLE\s+IF\s+NOT\s+EXISTS|(?:UNIQUE\s+)?INDEX\s+IF\s+NOT\s+EXISTS)"
+    r"|DROP\s+\w+\s+IF\s+EXISTS|INSERT\s+IGNORE|REPLACE\s|UPDATE\s|DELETE\s|SET\s)", re.I)
+_RX_NOME_ADD = re.compile(r"^ADD\s+(?:CONSTRAINT|(?:UNIQUE\s+)?(?:INDEX|KEY)|FOREIGN\s+KEY)\s+`?(\w+)`?", re.I)
+_RX_NOME_DROP = re.compile(r"^DROP\s+(?:CONSTRAINT|INDEX|KEY|FOREIGN\s+KEY|CHECK)\s+IF\s+EXISTS\s+`?(\w+)`?", re.I)
+
+
+def _instrucoes(texto):
+    """As instruções de um arquivo SQL (sem os comentários de linha), separadas pelo ';' fora de aspas."""
+    texto = re.sub(r"(?m)^\s*--[^\n]*\n?", "", texto)
+    partes, atual, aspas = [], [], False
+    for ch in texto:
+        if ch == "'":
+            aspas = not aspas
+        if ch == ";" and not aspas:
+            partes.append("".join(atual).strip())
+            atual = []
+            continue
+        atual.append(ch)
+    partes.append("".join(atual).strip())
+    return [p for p in partes if p]
+
+
+def nao_reaplicaveis(rel, texto=None):
+    """R''-8 (L'''1): o que da migração da cauda NÃO se reaplica sem erro, pelo texto, para as partes que o teste não
+    executa duas vezes (as cláusulas de chave estrangeira, cujo pai fica fora do teste, os ALTER de tabelas fora do
+    teste e as instruções que não são ALTER). Cláusula de ALTER reaplicável: MODIFY/CHANGE/ALTER COLUMN/COMMENT,
+    qualquer uma com IF [NOT] EXISTS, e o ADD de uma restrição ou índice com nome que a mesma migração apagou antes com
+    DROP ... IF EXISTS. Instrução reaplicável: CREATE ... IF NOT EXISTS ou OR REPLACE, DROP ... IF EXISTS, INSERT IGNORE,
+    REPLACE, UPDATE, DELETE, SET e o INSERT com ON DUPLICATE KEY UPDATE ou WHERE NOT EXISTS. Devolve [(arquivo,
+    trecho)] do que falta; `texto` no lugar do arquivo (teste do próprio conferidor)."""
+    falta, apagados = [], set()
+    for ins in _instrucoes(ler(rel) if texto is None else texto):
+        m = re.match(r"ALTER\s+TABLE\s+`?(\w+)`?\s(.*)$", ins, re.I | re.S)
+        if not m:
+            if not (_RX_IDEMP_INSTR.match(ins) or re.match(r"INSERT\s", ins, re.I) and re.search(
+                    r"\bON\s+DUPLICATE\s+KEY\s+UPDATE\b|\bWHERE\s+NOT\s+EXISTS\b", ins, re.I)):
+                falta.append((rel, ins[:80]))
+            continue
+        for c in (x.strip() for x in _clausulas(m.group(2))):
+            if not c:
+                continue
+            d = _RX_NOME_DROP.match(c)
+            if d:
+                apagados.add(d.group(1).lower())
+                continue
+            if re.search(r"\bIF\s+(NOT\s+)?EXISTS\b", c, re.I) or re.match(
+                    r"(MODIFY|CHANGE|ALTER\s+(COLUMN\s+)?\w+\s+(SET|DROP)\s+DEFAULT|COMMENT|ENGINE|"
+                    r"(DEFAULT\s+)?(CHARACTER\s+SET|CHARSET|COLLATE)|CONVERT\s+TO)\b", c, re.I):
+                continue
+            a = _RX_NOME_ADD.match(c)
+            if a and a.group(1).lower() in apagados:
+                continue
+            falta.append((rel, "%s: %s" % (m.group(1), c[:80])))
+    return falta
 
 
 def travas_de_tabela(cursor, banco_teste, tabela):

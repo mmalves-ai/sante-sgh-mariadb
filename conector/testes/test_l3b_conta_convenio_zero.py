@@ -43,8 +43,15 @@ class ConvenioZeroDaConta(unittest.TestCase):
         self.assertEqual(self._ref([("0", ()), ("12", ())], 12), (8, None, None))
 
     def test_migracao_nao_relaxa_a_fonte(self):
-        sql = (RAIZ / "db/migracoes/12_FAT/99zv_l3_conta_auditoria_sem_dado_migrada_tabelas.sql").read_text("utf-8")
-        self.assertNotIn("MODIFY COLUMN fonte_pagadora_id", sql)
+        # L'''1 (Rq1-7): a 99zv_l3 aplicada fica como foi commitada; a 99zv_l3b, depois dela na ordem do instalador,
+        # devolve a fonte a NOT NULL e recria a trava sem ela (o efeito no banco: test_l3_suprimentos.MigradoSemDado)
+        base = "db/migracoes/12_FAT/99zv_l3%s_tabelas.sql"
+        l3 = base % "_conta_auditoria_sem_dado_migrada"
+        l3b = base % "b_conta_fonte_pagadora_obrigatoria"
+        self.assertLess(l3, l3b)
+        sql = (RAIZ / l3b).read_text("utf-8")
+        self.assertIn("MODIFY COLUMN fonte_pagadora_id BIGINT UNSIGNED NOT NULL", sql)
+        self.assertIn("DROP CONSTRAINT IF EXISTS ck_conta_hospitalar_dado_migrado", sql)
         self.assertNotIn("fonte_pagadora_id IS NOT NULL", sql)
 
 
