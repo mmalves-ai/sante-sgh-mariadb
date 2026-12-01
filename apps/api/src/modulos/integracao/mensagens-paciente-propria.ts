@@ -37,7 +37,9 @@ import {
   type SituacaoPedido,
   TIPOS_RETORNO,
   validarModeloMensagem,
+  validarEmissaoCredencialMensageria,
   validarRegraEnvio,
+  ESCOPO_MENSAGENS_PACIENTE,
 } from '@sgh/dominio-integracao';
 import { ErroOperacao, type TxOperacao } from '@sgh/nucleo';
 import { z } from 'zod';
@@ -55,7 +57,12 @@ import {
   recusa,
   txtOuNull,
 } from './comunicacao-base-propria.js';
-import { lerAutorizacaoBasica, segredoConfere } from './aplicacao/credencial.js';
+import {
+  lerAutorizacaoBasica,
+  novaCredencial,
+  resumoDoSegredo,
+  segredoConfere,
+} from './aplicacao/credencial.js';
 
 export const PORTA_MENSAGENS_PACIENTE = Symbol('PORTA_MENSAGENS_PACIENTE');
 
@@ -966,6 +973,186 @@ export class PortaMensagensPacientePropria extends BaseComunicacaoPropria {
     };
   }
 
+  /**
+   * C2-023: as credenciais de mensageria do estabelecimento (sem a chave: ela só sai uma vez, na emissão), com o
+   * usuário técnico, a chave ativa (prefixo e desde quando) e se o escopo das mensagens ao paciente está vigente.
+   */
+  credenciaisMensageria(c: ContextoComunicacao): Promise<CredencialMensageriaLida[]> {
+    return this.ler(c, 'mensagens.credenciais', async (l, est) =>
+      (
+        await l.consultar(
+          `SELECT ca.id, ca.codigo, ca.nome, ca.identificador_cliente, ca.situacao, u.login, s.ativo AS sistema_ativo,
+                  k.prefixo, k.valida_desde,
+                  EXISTS (SELECT 1 FROM escopo_cliente_api ec JOIN escopo_api ea ON ea.id = ec.escopo_api_id AND ea.ativo
+                           WHERE ec.cliente_api_id = ca.id AND ea.codigo = ? AND ec.excluido_em IS NULL
+                             AND ec.vigencia_inicio <= CURRENT_DATE()
+                             AND (ec.vigencia_fim IS NULL OR ec.vigencia_fim >= CURRENT_DATE())) AS com_escopo
+             FROM cliente_api ca
+             JOIN sistema_externo s ON s.id = ca.sistema_externo_id AND s.categoria = 'mensageria' AND s.excluido_em IS NULL
+             LEFT JOIN usuario u ON u.id = ca.usuario_id
+             LEFT JOIN chave_api k ON k.cliente_api_id = ca.id AND k.situacao = 'ativa' AND k.excluido_em IS NULL
+            WHERE ca.excluido_em IS NULL AND (ca.estabelecimento_id IS NULL OR ca.estabelecimento_id = ?)
+            ORDER BY ca.codigo, k.sequencia DESC`,
+          [ESCOPO_MENSAGENS_PACIENTE, est],
+        )
+      ).map((x) => ({
+        id: num(x['id']),
+        codigo: String(x['codigo']),
+        nome: String(x['nome']),
+        identificadorCliente: String(x['identificador_cliente']),
+        situacao: String(x['situacao']),
+        usuarioTecnico: txtOuNull(x['login']),
+        sistemaAtivo: bool(x['sistema_ativo']),
+        prefixoChave: txtOuNull(x['prefixo']),
+        chaveDesde: dataOuNull(x['valida_desde']),
+        comEscopo: bool(x['com_escopo']),
+      })),
+    );
+  }
+
+  /**
+   * C2-023: emite (ou troca) a credencial da Hal-AI no estabelecimento: o sistema externo de mensageria (criado se
+   * faltar), o cliente da API com o usuário técnico, uma chave nova (a anterior é revogada, o histórico fica) e o escopo
+   * das mensagens ao paciente. O segredo sai só nesta resposta; no banco fica só o resumo.
+   */
+  async emitirCredencialMensageria(
+    c: ContextoComunicacao,
+    entrada: unknown,
+  ): Promise<{ id: number; identificadorCliente: string; segredo: string }> {
+    const x = entradaValida(esquemaCredencialMensageria, entrada);
+    const codigo = x.codigo.trim();
+    const cred = novaCredencial(codigo);
+    return this.gravar(
+      c,
+      'integracao.mensagem.emitir_credencial',
+      ['cliente_api', 'sistema_externo', 'chave_api', 'escopo_cliente_api'],
+      async (tx, est, usuario) => {
+        const agora = new Date();
+        const u = await tx.uma<Record<string, unknown>>(
+          'SELECT id, tipo_conta, situacao FROM usuario WHERE login = ? AND excluido_em IS NULL',
+          [x.usuarioTecnico.trim()],
+        );
+        const [sis] = await tx.consultarParaAtualizar(
+          'SELECT id, categoria, ativo FROM sistema_externo WHERE codigo = ? AND excluido_em IS NULL',
+          [codigo],
+        );
+        const escopo = await tx.uma<Record<string, unknown>>(
+          'SELECT id FROM escopo_api WHERE codigo = ? AND ativo',
+          [ESCOPO_MENSAGENS_PACIENTE],
+        );
+        const erros = validarEmissaoCredencialMensageria({
+          codigo,
+          nome: x.nome,
+          usuarioTecnico: u
+            ? { tipoConta: String(u['tipo_conta']), ativo: String(u['situacao']) === 'ativo' }
+            : null,
+          categoriaSistemaExistente: sis ? String(sis['categoria']) : null,
+          escopoCadastrado: !!escopo,
+        });
+        if (erros.length) throw recusa(erros, 'Credencial recusada');
+        const sistema = sis
+          ? num(sis['id'])
+          : await tx.incluir('sistema_externo', {
+              codigo,
+              nome: x.nome.trim(),
+              categoria: 'mensageria',
+              fornecedor_nome: x.nome.trim(),
+              finalidade: 'Comunicação com o paciente: confirmação, lembrete e aviso',
+              responsavel_usuario_id: usuario,
+            });
+        const [ca] = await tx.consultarParaAtualizar(
+          'SELECT id, versao, estabelecimento_id, sistema_externo_id FROM cliente_api WHERE codigo = ? AND excluido_em IS NULL',
+          [codigo],
+        );
+        let cliente: number;
+        if (ca) {
+          if (ca['estabelecimento_id'] !== null && num(ca['estabelecimento_id']) !== est)
+            throw recusa(
+              [
+                {
+                  campo: 'codigo',
+                  codigo: 'outro-estabelecimento',
+                  mensagem: 'A credencial é de outro estabelecimento.',
+                },
+              ],
+              'Credencial recusada',
+            );
+          if (numOuNull(ca['sistema_externo_id']) !== sistema)
+            throw recusa(
+              [
+                {
+                  campo: 'codigo',
+                  codigo: 'cliente-de-outro-sistema',
+                  mensagem: 'O código já é de outro cliente da API.',
+                },
+              ],
+              'Credencial recusada',
+            );
+          cliente = num(ca['id']);
+          await tx.alterar('cliente_api', cliente, num(ca['versao']), {
+            nome: x.nome.trim(),
+            identificador_cliente: cred.clienteId,
+            usuario_id: num(u!['id']),
+            estabelecimento_id: est,
+            situacao: 'ativo',
+          });
+          const ativas = await tx.consultarParaAtualizar(
+            "SELECT id, versao FROM chave_api WHERE cliente_api_id = ? AND situacao = 'ativa' AND excluido_em IS NULL",
+            [cliente],
+          );
+          for (const k of ativas)
+            await tx.alterar('chave_api', num(k['id']), num(k['versao']), {
+              situacao: 'revogada',
+              revogada_em: agora,
+              revogada_por_usuario_id: usuario,
+              motivo_revogacao: 'Substituída por uma nova chave emitida na tela da credencial.',
+            });
+        } else {
+          cliente = await tx.incluir('cliente_api', {
+            codigo,
+            nome: x.nome.trim(),
+            identificador_cliente: cred.clienteId,
+            tipo_autenticacao: 'chave_api',
+            situacao: 'ativo',
+            sistema_externo_id: sistema,
+            usuario_id: num(u!['id']),
+            responsavel_usuario_id: usuario,
+            // A credencial vale só no estabelecimento da sessão que a emite.
+            estabelecimento_id: est,
+          });
+        }
+        const seq = await tx.uma<Record<string, unknown>>(
+          'SELECT COALESCE(MAX(sequencia), 0) + 1 AS n FROM chave_api WHERE cliente_api_id = ?',
+          [cliente],
+        );
+        const resumo = resumoDoSegredo(cred.segredo);
+        await tx.incluir('chave_api', {
+          cliente_api_id: cliente,
+          sequencia: num(seq?.['n'] ?? 1),
+          prefixo: resumo.slice(0, 16),
+          hash_chave: resumo,
+          algoritmo_hash: 'sha256',
+          situacao: 'ativa',
+          valida_desde: agora,
+        });
+        const hoje = agora.toISOString().slice(0, 10);
+        const [vigente] = await tx.consultarParaAtualizar(
+          `SELECT id FROM escopo_cliente_api WHERE cliente_api_id = ? AND escopo_api_id = ? AND excluido_em IS NULL
+              AND vigencia_inicio <= ? AND (vigencia_fim IS NULL OR vigencia_fim >= ?)`,
+          [cliente, num(escopo!['id']), hoje, hoje],
+        );
+        if (!vigente)
+          await tx.incluir('escopo_cliente_api', {
+            cliente_api_id: cliente,
+            escopo_api_id: num(escopo!['id']),
+            concedido_por_usuario_id: usuario,
+            vigencia_inicio: hoje,
+          });
+        return { id: cliente, identificadorCliente: cred.clienteId, segredo: cred.segredo };
+      },
+    );
+  }
+
   /** Os pedidos pendentes que já chegaram ao momento do envio (a Hal-AI lê, envia e devolve o "enviado"). */
   pendentes(c: ContextoComunicacao, agora: Date = new Date()): Promise<PedidoPendente[]> {
     return this.ler(c, 'mensagens.pendentes', async (l, est) =>
@@ -988,6 +1175,27 @@ export class PortaMensagensPacientePropria extends BaseComunicacaoPropria {
       })),
     );
   }
+}
+
+export const esquemaCredencialMensageria = z
+  .object({
+    codigo: z.string().min(3).max(30),
+    nome: z.string().min(1).max(150),
+    usuarioTecnico: z.string().min(1).max(60),
+  })
+  .strict();
+
+export interface CredencialMensageriaLida {
+  readonly id: number;
+  readonly codigo: string;
+  readonly nome: string;
+  readonly identificadorCliente: string;
+  readonly situacao: string;
+  readonly usuarioTecnico: string | null;
+  readonly sistemaAtivo: boolean;
+  readonly prefixoChave: string | null;
+  readonly chaveDesde: string | null;
+  readonly comEscopo: boolean;
 }
 
 export interface PedidoPendente {

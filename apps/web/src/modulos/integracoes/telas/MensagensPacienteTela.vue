@@ -5,15 +5,20 @@
 // mensagens (tipos de erro, de agendamento e situações).
 import { SanteAlerta } from '@sgh/ui';
 import { useQuery } from '@tanstack/vue-query';
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import MensagemErro from '../../../casca/MensagemErro.vue';
 import GrupoDominiosTela from '../../config/telas/GrupoDominiosTela.vue';
+import CredencialMensageriaPainel from '../componentes/CredencialMensageriaPainel.vue';
 import MensagensPacientePainel from '../componentes/MensagensPacientePainel.vue';
 import { lerMensagens } from '../api-integracoes.js';
+import { pode } from '../../../casca/sessao/pode.js';
 
 const { t } = useI18n();
 /** O endereço é parâmetro do estabelecimento (D-AGIR-34): o link abre o parâmetro na tela de Parâmetros do sistema. */
 const CHAVE_ENDERECO = 'integracao.halaiEndereco';
+/** C2-023: a credencial da Hal-AI só para quem pode emiti-la (a rota confere de novo). */
+const podeCredencial = computed(() => pode('integracao.mensagem.credencial'));
 const estado = useQuery({ queryKey: ['integracoes', 'mensagens'], queryFn: () => lerMensagens() });
 </script>
 
@@ -55,6 +60,8 @@ const estado = useQuery({ queryKey: ['integracoes', 'mensagens'], queryFn: () =>
         />
       </div>
     </section>
+    <!-- C2-023: a credencial da Hal-AI (cliente da API de mensageria, usuário técnico, chave mostrada uma vez). -->
+    <CredencialMensageriaPainel v-if="podeCredencial" />
     <!-- F3.9 (L133): modelos, regras por aviso e a visão por paciente dos pedidos e retornos. -->
     <MensagensPacientePainel />
     <h2>{{ t('integracoes.mensagens.dominios') }}</h2>

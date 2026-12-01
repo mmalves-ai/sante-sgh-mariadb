@@ -39,6 +39,8 @@ export const PERMISSOES_M34_CODIGOS = {
   mensagemLer: 'integracao.mensagem.ler',
   mensagemConfigurar: 'integracao.mensagem.configurar',
   mensagemConfigurarCliente: 'integracao.mensagem.configurarCliente',
+  // C2-023: emitir e trocar a credencial da Hal-AI (cliente da API de mensageria com usuário técnico e escopo).
+  mensagemCredencial: 'integracao.mensagem.credencial',
   parceiroRevisarMinimizacao: 'integracao.parceiro.revisarMinimizacao',
   mensagemEnviar: 'integracao.mensagem.enviar',
   classificacaoExternaConfigurar: 'integracao.classificacaoExterna.configurar',
@@ -262,6 +264,15 @@ export const PERMISSOES_M34: readonly DeclaracaoPermissao[] = [
     descricao:
       'Cadastrar o modelo de mensagem ao paciente do cliente inteiro (vale para todos os estabelecimentos)',
 
+    concessaoPorPerfil: 'por-perfil',
+    perfis: [...ADMIN],
+    categoria: 'tecnica',
+    criticidade: 'sensivel',
+  },
+  {
+    codigo: C.mensagemCredencial,
+    descricao:
+      'Emitir ou trocar a credencial da plataforma de mensageria (cliente da API, usuário técnico, chave e escopo)',
     concessaoPorPerfil: 'por-perfil',
     perfis: [...ADMIN],
     categoria: 'tecnica',

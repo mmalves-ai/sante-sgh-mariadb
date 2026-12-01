@@ -4,6 +4,7 @@ import {
   efeitoDaResposta,
   type EventoMensagem,
   pedidosDosEventos,
+  validarEmissaoCredencialMensageria,
 } from './mensagens-paciente-eventos.js';
 
 const agora = new Date('2026-11-25T12:00:00Z');
@@ -124,5 +125,46 @@ describe('conferirCredencialMensageria', () => {
         escopos: [],
       }).map((e) => e.codigo),
     ).toEqual(['nao-e-mensageria', 'outro-estabelecimento', 'sem-usuario-tecnico', 'fora-do-escopo']);
+  });
+});
+
+describe('validarEmissaoCredencialMensageria (C2-023)', () => {
+  const ok = {
+    codigo: 'hal-ai',
+    nome: 'Plataforma Hal-AI',
+    usuarioTecnico: { tipoConta: 'integracao', ativo: true },
+    categoriaSistemaExistente: null,
+    escopoCadastrado: true,
+  };
+  it('aceita a emissão completa, com o sistema novo ou já de mensageria', () => {
+    expect(validarEmissaoCredencialMensageria(ok)).toEqual([]);
+    expect(validarEmissaoCredencialMensageria({ ...ok, categoriaSistemaExistente: 'mensageria' })).toEqual(
+      [],
+    );
+    expect(
+      validarEmissaoCredencialMensageria({ ...ok, usuarioTecnico: { tipoConta: 'servico', ativo: true } }),
+    ).toEqual([]);
+  });
+  it('recusa a conta de pessoa, o usuário inativo, o código fora do formato e o sistema de outra categoria', () => {
+    expect(
+      validarEmissaoCredencialMensageria({
+        ...ok,
+        codigo: 'Hal AI',
+        nome: ' ',
+        usuarioTecnico: { tipoConta: 'pessoa', ativo: false },
+        categoriaSistemaExistente: 'laboratorio',
+        escopoCadastrado: false,
+      }).map((e) => e.codigo),
+    ).toEqual([
+      'codigo-invalido',
+      'nome-obrigatorio',
+      'usuario-nao-tecnico',
+      'usuario-inativo',
+      'sistema-de-outra-categoria',
+      'escopo-sem-semente',
+    ]);
+    expect(validarEmissaoCredencialMensageria({ ...ok, usuarioTecnico: null }).map((e) => e.codigo)).toEqual([
+      'usuario-inexistente',
+    ]);
   });
 });

@@ -229,3 +229,26 @@ export const aplicarRecebida = (id: number) =>
     confiar<{ id: number; classificacaoRiscoId: number; reclassificou: number | null }>(),
     novaChave('aplicacao'),
   );
+
+// C2-023: a credencial da Hal-AI (cliente da API de mensageria). A chave só vem na resposta da emissão.
+export interface CredencialMensageria {
+  readonly id: number;
+  readonly codigo: string;
+  readonly nome: string;
+  readonly identificadorCliente: string;
+  readonly situacao: string;
+  readonly usuarioTecnico: string | null;
+  readonly sistemaAtivo: boolean;
+  readonly prefixoChave: string | null;
+  readonly chaveDesde: string | null;
+  readonly comEscopo: boolean;
+}
+export const lerCredenciaisMensageria = () =>
+  ler(`${I}/mensagens/credenciais`, itens<CredencialMensageria>());
+export const emitirCredencialMensageria = (c: { codigo: string; nome: string; usuarioTecnico: string }) =>
+  enviar(
+    `${I}/mensagens/credenciais`,
+    c,
+    confiar<{ id: number; identificadorCliente: string; segredo: string }>(),
+    novaChave('credencial'),
+  );

@@ -165,3 +165,71 @@ export function conferirCredencialMensageria(
     erro('fora-do-escopo', `A credencial não tem o escopo ${ESCOPO_MENSAGENS_PACIENTE}.`);
   return e;
 }
+
+/** Tipos de conta que podem ser o usuário técnico de uma credencial (nunca a conta de uma pessoa). */
+export const CONTAS_TECNICAS = ['servico', 'integracao'] as const;
+
+export interface EmissaoCredencialMensageria {
+  /** Código do sistema de mensageria e do cliente da API (minúsculas, dígitos, ponto e hífen). */
+  readonly codigo: string;
+  readonly nome: string;
+  /** O usuário técnico escolhido, como está no cadastro (null: login não encontrado). */
+  readonly usuarioTecnico: { readonly tipoConta: string; readonly ativo: boolean } | null;
+  /** Categoria do sistema externo que já tem o código (null: o sistema ainda não existe e será criado). */
+  readonly categoriaSistemaExistente: string | null;
+  /** O escopo das mensagens ao paciente está no catálogo de escopos do cliente (semente). */
+  readonly escopoCadastrado: boolean;
+}
+
+/**
+ * C2-023: a emissão da credencial da Hal-AI pela tela. O sistema é de mensageria, o usuário técnico é uma conta de
+ * serviço ou de integração ativa (a trilha das gravações da Hal-AI sai em nome dele) e o escopo existe; a chave em si é
+ * gerada pela aplicação e mostrada uma vez.
+ */
+export function validarEmissaoCredencialMensageria(
+  c: EmissaoCredencialMensageria,
+): { campo: string; codigo: string; mensagem: string }[] {
+  const e: { campo: string; codigo: string; mensagem: string }[] = [];
+  if (!/^[a-z][a-z0-9.-]{2,29}$/.test(c.codigo))
+    e.push({
+      campo: 'codigo',
+      codigo: 'codigo-invalido',
+      mensagem:
+        'Código com 3 a 30 caracteres: letras minúsculas, dígitos, ponto ou hífen, começando por letra.',
+    });
+  if (!c.nome.trim()) e.push({ campo: 'nome', codigo: 'nome-obrigatorio', mensagem: 'Informe o nome.' });
+  if (c.usuarioTecnico === null)
+    e.push({
+      campo: 'usuarioTecnico',
+      codigo: 'usuario-inexistente',
+      mensagem: 'O usuário técnico não está cadastrado.',
+    });
+  else {
+    if (!(CONTAS_TECNICAS as readonly string[]).includes(c.usuarioTecnico.tipoConta))
+      e.push({
+        campo: 'usuarioTecnico',
+        codigo: 'usuario-nao-tecnico',
+        mensagem:
+          'O usuário técnico tem de ser uma conta de serviço ou de integração, nunca a de uma pessoa.',
+      });
+    if (!c.usuarioTecnico.ativo)
+      e.push({
+        campo: 'usuarioTecnico',
+        codigo: 'usuario-inativo',
+        mensagem: 'O usuário técnico está inativo.',
+      });
+  }
+  if (c.categoriaSistemaExistente !== null && c.categoriaSistemaExistente !== 'mensageria')
+    e.push({
+      campo: 'codigo',
+      codigo: 'sistema-de-outra-categoria',
+      mensagem: 'Já existe um sistema externo com este código que não é de mensageria.',
+    });
+  if (!c.escopoCadastrado)
+    e.push({
+      campo: 'escopo',
+      codigo: 'escopo-sem-semente',
+      mensagem: `O escopo ${ESCOPO_MENSAGENS_PACIENTE} não está cadastrado neste cliente (carregue as sementes).`,
+    });
+  return e;
+}

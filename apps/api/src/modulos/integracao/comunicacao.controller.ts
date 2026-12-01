@@ -10,6 +10,8 @@
 //   POST /api/integracoes/mensagens/pedidos/:id/retornos entrega, leitura, resposta, falha, descadastro
 //   GET  /api/integracoes/mensagens/paciente/:p          visão por paciente: pedidos com retornos
 //   POST /api/integracoes/mensagens/disparo              gera agora os pedidos dos eventos (marcação, véspera, resultado, alta)
+//   GET  /api/integracoes/mensagens/credenciais          credenciais de mensageria do estabelecimento (sem a chave)
+//   POST /api/integracoes/mensagens/credenciais          emite ou troca a credencial da Hal-AI (a chave sai só aqui)
 //   Pela credencial da Hal-AI (cliente da API de mensageria, escopo mensagem.paciente, usuário técnico na trilha):
 //   POST /api/integracoes/mensagens/hal-ai/:hospital/pendentes            dispara os eventos e devolve os pendentes devidos
 //   POST /api/integracoes/mensagens/hal-ai/:hospital/pedidos/:id/enviado  a Hal-AI aceitou (identificador dela)
@@ -165,6 +167,20 @@ export class ComunicacaoController {
   @Permissao(P.mensagemEnviar)
   disparo(@Req() req: RequisicaoAutorizada) {
     return com(this.mensagens, req, (p, c) => p.dispararEventos(c));
+  }
+
+  @Get('mensagens/credenciais')
+  @Permissao(P.mensagemCredencial)
+  credenciais(@Req() req: RequisicaoAutorizada) {
+    return com(this.mensagens, req, async (p, c) => ({ itens: await p.credenciaisMensageria(c) }));
+  }
+
+  @Post('mensagens/credenciais')
+  @AuditadoNoHandler('executor: trilha na mesma transação da credencial (o segredo nunca vai à trilha)')
+  @HttpCode(201)
+  @Permissao(P.mensagemCredencial)
+  emitirCredencial(@Req() req: RequisicaoAutorizada, @Body() corpo: unknown) {
+    return com(this.mensagens, req, (p, c) => p.emitirCredencialMensageria(c, corpo));
   }
 
   /** A Hal-AI pela credencial: o contexto (usuário técnico) sai da credencial conferida na porta. */
