@@ -58,7 +58,8 @@ describe('consumidor do financeiro', () => {
     expect(gravacoes).toEqual(['pc', 'pc']);
     expect(opcoes[0]).toEqual({
       operacao: 'financeiro.glosa.aceita-do-evento',
-      // O título e, na mesma operação, a sincronização do repasse pela glosa do item (TABELAS_PRODUCAO_CONTA).
+      // O título e, na mesma operação, a sincronização do repasse pela glosa do item (TABELAS_PRODUCAO_CONTA) e o fato
+      // contábil do crédito de glosa revertida (C2-093).
       tabelas: [
         'glosa_titulo_receber',
         'titulo_receber',
@@ -67,6 +68,8 @@ describe('consumidor do financeiro', () => {
         'estorno_repasse',
         'lancamento_repasse',
         'sequencia_negocio',
+        'fato_contabil',
+        'evento_contabil',
       ],
     });
   });

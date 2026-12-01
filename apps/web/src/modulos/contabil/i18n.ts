@@ -615,6 +615,8 @@ export const mensagensContabil = {
     gravarReprocessamento: 'Reprocessar e gravar as situações',
     reprocessamento: 'Reprocessamento de {competencia}: {iguais} iguais, {diferentes} diferentes',
     reprocessamentoIdentico: 'O reprocessamento deu o mesmo resultado.',
+    reprocessamentoSemMudanca:
+      'Nenhuma situação muda: a gravação registra o reprocessamento conferido na trilha de auditoria.',
     periodoEncerrado: 'Período encerrado: os acertos vão para o período aberto.',
   },
 } as const;

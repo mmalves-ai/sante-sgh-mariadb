@@ -3,5 +3,7 @@
 // pelo @sgh/nucleo; a regra de negócio é do @sgh/dominio-contabil.
 export * from './bloqueio.js';
 export * from './consultas.js';
+export * from './fato-repasse.js';
 export * from './gravacao.js';
+export * from './publicacao-fato.js';
 export * from './tipos.js';
