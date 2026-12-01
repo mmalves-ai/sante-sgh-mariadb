@@ -147,7 +147,10 @@ describe('limite de utilização por período (C2-116)', () => {
     const geral = avaliarLimites(
       [
         { regra: porValor, consumo: { quantidade: 3, valor: 450 } },
-        { regra: { ...base, acaoExcedente: 'auditar' as const }, consumo: { quantidade: 2, valor: 0 } },
+        {
+          regra: { ...base, acaoExcedente: 'auditar' } as RegraLimiteUtilizacao,
+          consumo: { quantidade: 2, valor: 0 },
+        },
       ],
       { quantidade: 1, valor: 80 },
     );
