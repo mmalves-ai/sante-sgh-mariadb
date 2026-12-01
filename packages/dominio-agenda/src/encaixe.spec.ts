@@ -2,13 +2,13 @@
 import { describe, expect, it } from 'vitest';
 import { avaliarEncaixe, type ContextoEncaixe, podeDesfazerEncaixe, proximoMinutoLivre } from './encaixe.js';
 
-const linha = (hora: string, x: Partial<{ paciente: string; tipo: string; duracao: string }> = {}) => ({
+const linha = (hora: string, x: Partial<{ paciente: string; encaixe: boolean; duracao: string }> = {}) => ({
   data: '2026-10-22',
   hora,
   paciente: 'X',
-  livre: 'S',
-  situacao: '',
-  tipo: 'N',
+  bloqueado: false,
+  situacao: null,
+  encaixe: false,
   duracao: '00:15',
   ...x,
 });
@@ -50,7 +50,7 @@ describe('encaixe', () => {
     ]);
   });
   it('limite de encaixes por turno (parâmetro do novo)', () => {
-    const c = ctx({ gradeDoDia: [linha('08:00'), linha('08:05', { tipo: 'E' })], limitePorTurno: 1 });
+    const c = ctx({ gradeDoDia: [linha('08:00'), linha('08:05', { encaixe: true })], limitePorTurno: 1 });
     expect(codigos(avaliarEncaixe({ data: '2026-10-22', hora: '08:50' }, c))).toEqual(['limite-do-turno']);
     expect(codigos(avaliarEncaixe({ data: '2026-10-22', hora: '14:50' }, c))).toEqual([]);
     expect(
@@ -83,9 +83,9 @@ describe('encaixe', () => {
     expect(proximoMinutoLivre('08:00', new Set())).toBe('08:00');
   });
   it('desfazer só até o check-in', () => {
-    expect(podeDesfazerEncaixe({ temSenha: false, atendido: 'N' })).toBe(true);
-    expect(podeDesfazerEncaixe({ temSenha: true, atendido: 'N' })).toBe(false);
-    expect(podeDesfazerEncaixe({ temSenha: false, atendido: 'S' })).toBe(false);
+    expect(podeDesfazerEncaixe({ temSenha: false, situacao: 'marcada' })).toBe(true);
+    expect(podeDesfazerEncaixe({ temSenha: true, situacao: 'marcada' })).toBe(false);
+    expect(podeDesfazerEncaixe({ temSenha: false, situacao: 'realizada' })).toBe(false);
   });
 
   // Porta de vigencia-grade.test.js (sante-api), os casos de regra pura do encaixe.
@@ -130,7 +130,7 @@ describe('encaixe', () => {
   it('dia que só tem encaixes é dia SEM grade, e o alerta diz isso', () => {
     const r = avaliarEncaixe(
       { data: '2026-10-22', hora: '08:50' },
-      ctx({ gradeDoDia: [linha('08:07', { tipo: 'E' })] }),
+      ctx({ gradeDoDia: [linha('08:07', { encaixe: true })] }),
     );
     expect(r.alertas.map((a) => a.codigo)).toContain('dia-sem-grade');
   });

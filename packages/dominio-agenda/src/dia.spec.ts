@@ -7,8 +7,7 @@ const m = (id: number, x: Partial<MarcacaoDoDia> = {}): MarcacaoDoDia => ({
   id,
   data: '2026-10-21',
   hora: '0800',
-  atendido: 'N',
-  situacaoHorario: '',
+  situacao: 'marcada',
   temSenha: false,
   dataMarcacao: '2026-10-01',
   ...x,
@@ -20,11 +19,11 @@ describe('fechamento do dia', () => {
       m(1),
       m(2, { hora: '1045' }),
       m(3, { temSenha: true }),
-      m(4, { atendido: 'S' }),
-      m(5, { situacaoHorario: 'C' }),
+      m(4, { situacao: 'realizada' }),
+      m(5, { situacao: 'confirmada' }),
       m(6, { data: '2026-10-20' }),
       m(7, { data: '2026-10-22' }),
-      m(8, { situacaoHorario: 'F' }),
+      m(8, { situacao: 'falta' }),
     ];
     expect(candidatosAFalta(lista, relogio).map((x) => x.id)).toEqual([1, 5, 6]);
     expect(candidatosAFalta(lista, relogio, 0).map((x) => x.id)).toEqual([1, 2, 5, 6]);
@@ -32,8 +31,8 @@ describe('fechamento do dia', () => {
   it('resumo do painel por estado e risco alto pela antecedência', () => {
     const r = resumoDoDia([
       m(1, { dataMarcacao: '2026-08-01' }),
-      m(2, { situacaoHorario: 'C', dataMarcacao: '2026-10-21' }),
-      m(3, { atendido: 'S', dataMarcacao: '2026-08-01' }),
+      m(2, { situacao: 'confirmada', dataMarcacao: '2026-10-21' }),
+      m(3, { situacao: 'realizada', dataMarcacao: '2026-08-01' }),
     ]);
     expect(r).toEqual({ total: 3, porEstado: { marcada: 1, confirmada: 1, atendida: 1 }, riscoAlto: 1 });
   });
@@ -42,9 +41,9 @@ describe('fechamento do dia', () => {
       data,
       hora,
       paciente,
-      livre: 'S',
-      situacao: '',
-      tipo: 'N',
+      bloqueado: false,
+      situacao: null,
+      encaixe: false,
     });
     expect(
       proximaVaga(

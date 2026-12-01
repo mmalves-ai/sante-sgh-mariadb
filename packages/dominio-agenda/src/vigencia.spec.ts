@@ -25,11 +25,10 @@ import {
 const relogio = { hoje: '2026-09-28', hhmm: '10:00' };
 
 describe('vigência e horário que já passou', () => {
-  it('vigente = ativa e ao menos um horário que ainda não começou (nunca PERINI/PERFIN)', () => {
-    expect(agendaVigente('S', 1)).toBe(true);
-    expect(agendaVigente('S', 0)).toBe(false);
-    expect(agendaVigente('N', 10)).toBe(false);
-    expect(agendaVigente(' S ', 3)).toBe(true);
+  it('vigente = ativa e ao menos um horário que ainda não começou (nunca o período de cadastro)', () => {
+    expect(agendaVigente(true, 1)).toBe(true);
+    expect(agendaVigente(true, 0)).toBe(false);
+    expect(agendaVigente(false, 10)).toBe(false);
   });
   it('o horário do minuto corrente conta como começado', () => {
     expect(horarioJaPassou({ data: '2026-09-28', hora: '1000' }, relogio)).toBe(true);

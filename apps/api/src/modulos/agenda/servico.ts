@@ -517,13 +517,9 @@ export class ServicoAgenda {
         .map((x) => ({
           hora: formatarHora(x.hora),
           estado: estadoDoHorario(x, r),
-          situacao: x.situacao,
-          rotuloSituacao: x.paciente
-            ? rotuloSituacao(x.situacao)
-            : x.situacao
-              ? rotuloSituacao(x.situacao)
-              : '',
-          encaixe: x.tipo === 'E',
+          situacao: x.situacao ?? '',
+          rotuloSituacao: x.paciente || x.situacao ? rotuloSituacao(x.situacao) : '',
+          encaixe: x.encaixe,
           paciente: nomeMascarado(x.paciente),
           marcacao: x.marcacao,
         })),
@@ -538,8 +534,8 @@ export class ServicoAgenda {
         horarios: todos.length,
         vagos: todos.filter((x) => estadoDoHorario(x, r) === 'vago').length,
         ocupados: todos.filter((x) => x.paciente !== '').length,
-        bloqueados: todos.filter((x) => x.livre === 'N' && x.paciente === '').length,
-        encaixes: todos.filter((x) => x.tipo === 'E').length,
+        bloqueados: todos.filter((x) => x.bloqueado && x.paciente === '').length,
+        encaixes: todos.filter((x) => x.encaixe).length,
       },
     };
   }
@@ -664,7 +660,7 @@ export class ServicoAgenda {
     r: { hoje: string; hhmm: string },
     mascarar: boolean,
   ): MarcacaoResumo {
-    const sinais = { atendido: m.atendido, situacaoHorario: m.situacaoHorario, temSenha: m.temSenha };
+    const sinais = { situacao: m.situacao, temSenha: m.temSenha };
     const acoes = acoesDaMarcacao(sinais, { data: m.data, hora: m.hora }, r);
     const canal = canalDoCodigo(ext?.canal ?? m.canal);
     return {
@@ -681,7 +677,7 @@ export class ServicoAgenda {
       retorno: m.retorno,
       encaixe: m.encaixe,
       estado: estadoDaMarcacao(sinais),
-      rotuloSituacao: rotuloSituacao(m.situacaoHorario),
+      rotuloSituacao: rotuloSituacao(m.situacao),
       canal: canal.rotulo,
       canalAConfirmar: canal.aConfirmar,
       marcadaEm: m.dataMarcacao,
@@ -690,7 +686,7 @@ export class ServicoAgenda {
       risco: riscoDeFalta(faixaAntecedencia(m.dataMarcacao, m.data)),
       acoes: {
         ...acoes,
-        desfazerEncaixe: m.encaixe && podeDesfazerEncaixe({ temSenha: m.temSenha, atendido: m.atendido }),
+        desfazerEncaixe: m.encaixe && podeDesfazerEncaixe({ temSenha: m.temSenha, situacao: m.situacao }),
       },
     };
   }
@@ -743,8 +739,7 @@ export class ServicoAgenda {
         id: m.id,
         data: m.data,
         hora: m.hora,
-        atendido: m.atendido,
-        situacaoHorario: m.situacaoHorario,
+        situacao: m.situacao,
         temSenha: m.temSenha,
         dataMarcacao: m.dataMarcacao,
       })),
@@ -754,8 +749,7 @@ export class ServicoAgenda {
         id: m.id,
         data: m.data,
         hora: m.hora,
-        atendido: m.atendido,
-        situacaoHorario: m.situacaoHorario,
+        situacao: m.situacao,
         temSenha: m.temSenha,
         dataMarcacao: m.dataMarcacao,
       })),
