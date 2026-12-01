@@ -39,7 +39,7 @@ TBTPVALIDINTERACAO	ID	forma_validacao_interacao.codigo	inteiro			L6-10: código 
 TBTPVALIDINTERACAO	DESCRICAO	forma_validacao_interacao.descricao	texto			L6-10: descrição; vazia recusa a linha (NOT NULL)
 TBTPVALIDINTERACAO	=~principio_ativo	forma_validacao_interacao.nivel_comparacao				L6-10: nível de comparação (princípio ativo ou classe terapêutica) só sai da descrição: valor presumido (=~): a origem não classifica; cada linha fica com a pendência valor_presumido para o cliente revisar no cadastro
 TBUNIDADEMEDIDA	ID	unidade_prescricao.codigo	inteiro			L6-10: código próprio do cliente (chave da origem)
-TBUNIDADEMEDIDA	NOME	unidade_prescricao.descricao	texto_nome			L6-10: descrição; vazia recusa a linha (NOT NULL)
+TBUNIDADEMEDIDA	NOME	unidade_prescricao.descricao	texto_nome		so_se:NOME|SIMBOLO!descartada_lixo	L6-10: descrição; vazia recusa a linha (NOT NULL); L'5: unidade sem nome e sem símbolo (1 na origem, também sem sigla, só contagem, 30/11) sem referência nas 15 tabelas que apontam a unidade (0): registro vazio, lixo provado; só com o símbolo entra (descrição pelo símbolo, P3a)
 TBUNIDADEMEDIDA	SIMBOLO	unidade_prescricao.descricao	texto_nome		presumida	recusas-fase2 (P3a): unidade sem nome: a descrição é o símbolo, com valor_presumido
 TBUNIDADEMEDIDA	SIMBOLO	unidade_prescricao.sigla	texto			L6-10: símbolo da unidade; vazio ou maior que o destino recusa a linha
 TBUNIDADEMEDIDA	SIGLA_API	unidade_medida.codigo	codigo_char		antes;opcional;adotar:codigo	rodada J (J1): a unidade de prescrição também é unidade de medida (dose): adota a de TBUNICON pelo código (SIGLA_API) ou cria a de dose; sem SIGLA_API, não cria

@@ -44,7 +44,8 @@ class Comportamento(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.plano = _plano({"HTPROCTO", "TBPROCTO", "TBENDPOINTURI", "TBIDENTIFICACAOENDPOINT", "HTCHKGERAL",
-                            "PRCHKGERAL", "PREXTRATOITEM_PRCHKGERAL"})
+                            "PRCHKGERAL", "PREXTRATOITEM_PRCHKGERAL",
+                            "TBEMPHOS", "TBEMPHOSLOGO", "TBMEDSOL", "TBUNIDADEMEDIDA"})
 
     def test_historico_do_procedimento_com_data_sentinela_fecha_como_redundante(self):
         (f,) = self.plano["HTPROCTO"]["filtros"]
@@ -94,6 +95,28 @@ class Comportamento(unittest.TestCase):
                                DATA_HORA_APRAZADO=datetime.datetime(2024, 3, 1, 10, 0))
         self.assertEqual((ev, mot), ("reaprazamento", "sem motivo do reaprazamento registrado na origem"))
         self.assertFalse(self.plano["HTCHKGERAL"].get("filtros"))  # nenhuma linha do histórico fica de fora
+
+    def _filtro_lixo(self, tab):
+        (f,) = self.plano[tab]["filtros"]
+        self.assertEqual(f["regra"], carga.DESCARTADA_LIXO, tab)
+        return f
+
+    def test_cadastro_vazio_fecha_como_lixo_e_o_preenchido_entra(self):
+        """L'5 (R2-6): logotipo sem nenhum dos dois arquivos, solicitante sem nome e unidade sem nome nem símbolo."""
+        g = _Falso()
+        f = self._filtro_lixo("TBEMPHOSLOGO")
+        self.assertFalse(g._cond({"LOGO_EMPRESA": None, "LOGO_PREFEITURA": None}, f))
+        self.assertFalse(g._cond({"LOGO_EMPRESA": b"", "LOGO_PREFEITURA": None}, f))
+        self.assertTrue(g._cond({"LOGO_EMPRESA": None, "LOGO_PREFEITURA": b"\x89PNG"}, f))  # só o da prefeitura
+        self.assertTrue(g._cond({"LOGO_EMPRESA": b"\x89PNG", "LOGO_PREFEITURA": None}, f))
+        f = self._filtro_lixo("TBMEDSOL")
+        self.assertFalse(g._cond({"NOME": "   "}, f))
+        self.assertFalse(g._cond({"NOME": None}, f))
+        self.assertTrue(g._cond({"NOME": "Fulano de Tal"}, f))
+        f = self._filtro_lixo("TBUNIDADEMEDIDA")
+        self.assertFalse(g._cond({"NOME": None, "SIMBOLO": " "}, f))
+        self.assertTrue(g._cond({"NOME": None, "SIMBOLO": "mg"}, f))  # só o símbolo: entra (descrição pelo símbolo)
+        self.assertTrue(g._cond({"NOME": "Miligrama", "SIMBOLO": None}, f))
 
 if __name__ == "__main__":
     unittest.main()

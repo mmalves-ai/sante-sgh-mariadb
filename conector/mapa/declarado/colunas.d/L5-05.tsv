@@ -65,7 +65,7 @@ TBCBOPRO_TBUNIDAD	CH_HOSP	lotacao_profissional.carga_horaria_hospitalar	inteiro_
 TBCBOPRO_TBUNIDAD	CH_OUTROS	lotacao_profissional.carga_horaria_outros	inteiro_nao_negativo			L5-05: horas semanais
 TBCBOPRO_TBUNIDAD	ATIVO	lotacao_profissional.ativo	booleano_sn			L5-05: S/N
 TBCBOPRO_TBUNIDAD	@vigencia_carga	lotacao_profissional.vigencia_inicio				L5-05: a origem não tem início da lotação: data da carga com vigencia_sem_fonte (decisão genérica)
-TBMEDSOL	NOME	solicitante_externo.nome	texto_nome			L5-05: nome do solicitante
+TBMEDSOL	NOME	solicitante_externo.nome	texto_nome		so_se:NOME!descartada_lixo	L5-05: nome do solicitante; L'5: solicitante sem nome (1 de 1 na origem, só contagem, 30/11) sem nenhuma referência nas 6 tabelas que apontam o solicitante (RECADATE, SICADATE, SICADATE_EXCLUSAO, ATTISSAUTORIZ, TBMEDSOLWEBCAD, TBMEDSOL_CODCON: 0): não identificável nem usado, lixo provado
 TBMEDSOL	ID_TBCONSPROF	solicitante_externo.conselho_classe_id	texto	conselho_classe	ref:TBCONSPROF>COD_CONSELHO_PROF	L5-05: conselho pela sigla guardada no pai (de-para oficial conselho_classe, nunca gravado); sigla fora do catálogo: catalogo_codigo_inexistente e recusa (NOT NULL)
 TBMEDSOL	=~CRM	solicitante_externo.conselho_classe_id			cod:conselho_classe.sigla;se:ID_TBCONSPROF=	L5-05 (ADR 0007, 18): causa da recusa 1048 em 3.680 solicitantes na carga real: a origem não guarda o conselho (ID_TBCONSPROF nulo) em 3.678 cadastros antigos, quase todos usados em pedidos de exame; melhor estimativa pela evidência: 99% dos solicitantes com conselho são CRM e a agenda da origem guarda o número como CRM (CRM_SOL); só quando o conselho é NULO na origem (sigla fora do catálogo continua recusando), presumido (valor_presumido)
 TBMEDSOL	COD_CONSELHO_PROFISSIONAL	solicitante_externo.numero_conselho	texto		adotar:conselho_classe_id,conselho_unidade_federativa_id,numero_conselho;identidade	L5-05 (ADR 0007, 20): número no conselho; o mesmo conselho, UF e número repetido na origem é o mesmo solicitante: a linha já gravada é ADOTADA (adotado_existente; o nome divergente vai para historico_mescla_migracao, nada se perde) e os filhos apontam para ela
@@ -205,7 +205,7 @@ TBEMPHOSLOGO	@estabelecimento	logotipo_estabelecimento.estabelecimento_id				r5 
 TBEMPHOSLOGO	ID_TBEMPHOS	logotipo_estabelecimento.sequencia	inteiro			r5 ADR 0006/0007: uma sequência por empresa da origem
 TBEMPHOSLOGO	=documento	logotipo_estabelecimento.finalidade			se:LOGO_EMPRESA	r5 ADR 0006/0007: logotipo da empresa: documentos
 TBEMPHOSLOGO	=orgao_publico	logotipo_estabelecimento.finalidade				r5 ADR 0006/0007: só o da prefeitura: órgão público
-TBEMPHOSLOGO	#arquivo:LOGO_EMPRESA:logotipo	logotipo_estabelecimento.arquivo_id				r5 ADR 0006/0007: binário ao armazenamento de arquivos (ADR 0004), uma vez, pelo SHA-256
+TBEMPHOSLOGO	#arquivo:LOGO_EMPRESA:logotipo	logotipo_estabelecimento.arquivo_id			so_se:LOGO_EMPRESA|LOGO_PREFEITURA!descartada_lixo	r5 ADR 0006/0007: binário ao armazenamento de arquivos (ADR 0004), uma vez, pelo SHA-256; L'5: linha sem nenhum dos dois logotipos (1 de 1 na origem, só contagem, 30/11) só tem as chaves: lixo provado (registro vazio, como a rota sem URI, D-L5b)
 TBEMPHOSLOGO	#arquivo:LOGO_PREFEITURA:logotipo	logotipo_estabelecimento.arquivo_id				r5 ADR 0006/0007: sem o da empresa: o da prefeitura (com os dois, o da prefeitura aguarda #arquivo em item desdobrado: pedido em saida/L5-05.json)
 TBEMPHOSLOGO	=migracao	logotipo_estabelecimento.origem				r5 ADR 0006/0007: 
 TBEMPHOSLOGO	LOGO_EMPRESA		blob			r5 ADR 0006/0007: lido pelo #arquivo
