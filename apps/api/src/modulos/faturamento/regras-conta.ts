@@ -9,7 +9,12 @@
 // (tipo_pendencia_conta.controle), a tela só endurece; a conta particular é a da fonte de tipo 'particular', sem
 // código fixo de convênio; a forma de pagamento da tela e a espécie do caixa se traduzem por lista branca.
 import type { FormaPagamento, SituacaoDerivada } from '@sgh/dominio-faturamento';
-import { conferirCompetenciaAberta, type RecusaFaturamento, recusaFat } from '@sgh/dominio-faturamento';
+import {
+  conferirCompetenciaAberta,
+  type RecusaFaturamento,
+  recusaContaSemDadoInformado,
+  recusaFat,
+} from '@sgh/dominio-faturamento';
 
 export const SITUACOES_CONTA = [
   'aberta',
@@ -151,6 +156,9 @@ export interface ContaParaFecharPropria {
   readonly itens: number;
   readonly pendenciasBloqueantes: number;
   readonly auditoriaBloqueante: boolean;
+  /** Competência e início como vieram do banco: nulos só na conta migrada sem o dado na origem (L'3, G3). */
+  readonly competencia: unknown;
+  readonly inicioEm: unknown;
 }
 
 export function conferirFechamentoConta(c: ContaParaFecharPropria): RecusaFaturamento | null {
@@ -169,7 +177,7 @@ export function conferirFechamentoConta(c: ContaParaFecharPropria): RecusaFatura
     );
   if (c.auditoriaBloqueante)
     return recusaFat('auditoria-em-andamento', 'A conta está numa auditoria que bloqueia o fechamento.');
-  return null;
+  return recusaContaSemDadoInformado(c);
 }
 
 export interface ContaParaReabrirPropria {

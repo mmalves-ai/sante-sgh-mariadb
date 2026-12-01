@@ -39,7 +39,6 @@ class Mapa(unittest.TestCase):
     def test_nulo_so_no_migrado_deixa_o_aviso(self):
         for t, dt, dc, regra in (
                 ("CHSOLICITLIMP", "solicitacao_limpeza", "modalidade_limpeza_id", "modalidade_limpeza_nao_informada"),
-                ("FCCTAEXT", "conta_hospitalar", "fonte_pagadora_id", "fonte_pagadora_nao_informada"),
                 ("FCCTAEXT", "conta_hospitalar", "inicio_em", "inicio_conta_nao_informado"),
                 ("FCCTAEXT", "conta_hospitalar", "competencia", "competencia_nao_informada"),
                 ("FCCTAAUD", "auditoria_conta", "iniciada_em", "data_auditoria_nao_informada"),
@@ -47,14 +46,16 @@ class Mapa(unittest.TestCase):
             cs = self.col(t, dt, dc)
             self.assertEqual(cs[-1].get("pendencia_se_nulo"), regra, (t, dc))
         fp = self.col("FCCTAEXT", "conta_hospitalar", "fonte_pagadora_id")
-        self.assertEqual([c["coluna"] for c in fp], ["CON", "REG_ATE"])  # o convênio do atendimento, 2ª fonte
+        # L'3 (G1): CON=0 é o convênio de chave 0 (zero_e_chave); a fonte não fica nula (test_l3b_conta_convenio_zero)
+        self.assertEqual([c["coluna"] for c in fp], ["CON"])
+        self.assertTrue(fp[0].get("zero_e_chave"))
 
 
 @unittest.skipUnless(NO_CONTAINER and os.path.isdir("/app/db/migracoes"), "só no container do conector, com o MariaDB")
 class MigradoSemDado(unittest.TestCase):
     BANCO = "l3_suprimentos_teste"
     CASOS = (("solicitacao_limpeza", ("modalidade_limpeza_id",), "ck_solicitacao_limpeza_modalidade_migrada"),
-             ("conta_hospitalar", ("fonte_pagadora_id", "competencia", "inicio_em"), "ck_conta_hospitalar_dado_migrado"),
+             ("conta_hospitalar", ("competencia", "inicio_em"), "ck_conta_hospitalar_dado_migrado"),
              ("auditoria_conta", ("iniciada_em",), "ck_auditoria_conta_inicio_migrado"),
              ("auditoria_conta_versao", ("ocorrido_em",), "ck_auditoria_conta_versao_momento_migrado"))
 

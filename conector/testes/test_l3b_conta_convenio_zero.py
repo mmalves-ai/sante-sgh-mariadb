@@ -1,0 +1,52 @@
+"""Rodada L' (L'3, 30/11/2026): conta externa com convênio 0. Dados falsos.
+- FCCTAEXT.CON=0 (4.684 contas na ProntoCardio) liga ao convênio de chave 0, que existe na origem (TBCONVEN COD=0) e é
+  migrado (G1 `zero_e_chave`, precedentes L2 SIPACAGD.CONV, decisões 79 e 86); sem a chave 0 no pai, o 0 continua sem
+  fonte (recusa visível, nunca uma fonte presumida). A fonte da conta NÃO relaxa para nulo (12_FAT/99zv_l3)."""
+import pathlib
+import unittest
+
+from sante_conector import carga_mapa, mapa
+
+_PLANO = {}
+RAIZ = pathlib.Path(__file__).resolve().parents[2]
+
+
+def _col_fonte():
+    if not _PLANO:
+        _PLANO.update({p["tabela"]: p for p in carga_mapa.planejar(mapa.carregar_execucao(), {"FCCTAEXT"})})
+    cols = [x for x in _PLANO["FCCTAEXT"]["colunas"]["conta_hospitalar"] if x["destino"] == "fonte_pagadora_id"]
+    assert len(cols) == 1, cols
+    return cols[0]
+
+
+class ConvenioZeroDaConta(unittest.TestCase):
+    def _ref(self, pais, raw):
+        col = _col_fonte()
+        c = carga_mapa.CargaMapa.__new__(carga_mapa.CargaMapa)
+        c._ler_pai = lambda tab, cols, pais=pais: pais
+        c._referencia_chave = lambda t, ch, co, ref, k: (41, None, None) if k == "0" else \
+            ((8, None, None) if k == "12" else (None, "pai_inexistente", "media"))
+        return c._referencia("FCCTAEXT", "1", "CON", "TBCONVEN", raw, zero=bool(col.get("zero_e_chave")))
+
+    def test_mapa_declara_zero_e_chave_sem_segunda_fonte(self):
+        col = _col_fonte()
+        self.assertTrue(col.get("zero_e_chave"))
+        self.assertFalse(col.get("pendencia_se_nulo"))
+
+    def test_convenio_zero_liga_ao_convenio_de_chave_zero(self):
+        self.assertEqual(self._ref([("0", ()), ("12", ())], 0), (41, None, None))
+
+    def test_sem_chave_zero_no_pai_fica_sem_fonte(self):
+        self.assertEqual(self._ref([("12", ())], 0), (None, None, None))
+
+    def test_convenio_informado_continua_pela_chave(self):
+        self.assertEqual(self._ref([("0", ()), ("12", ())], 12), (8, None, None))
+
+    def test_migracao_nao_relaxa_a_fonte(self):
+        sql = (RAIZ / "db/migracoes/12_FAT/99zv_l3_conta_auditoria_sem_dado_migrada_tabelas.sql").read_text("utf-8")
+        self.assertNotIn("MODIFY COLUMN fonte_pagadora_id", sql)
+        self.assertNotIn("fonte_pagadora_id IS NOT NULL", sql)
+
+
+if __name__ == "__main__":
+    unittest.main()

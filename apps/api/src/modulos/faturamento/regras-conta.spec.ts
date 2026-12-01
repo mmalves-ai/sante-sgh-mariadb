@@ -50,8 +50,18 @@ describe('regras da conta (modelo próprio)', () => {
   });
 
   it('fechamento: sem itens, com pendência que bloqueia ou em auditoria que bloqueia é recusado', () => {
-    const base = { situacao: 'aberta', itens: 1, pendenciasBloqueantes: 0, auditoriaBloqueante: false };
+    const base = {
+      situacao: 'aberta',
+      itens: 1,
+      pendenciasBloqueantes: 0,
+      auditoriaBloqueante: false,
+      competencia: '2026-10-01',
+      inicioEm: '2026-10-02T08:00:00',
+    };
     expect(conferirFechamentoConta(base)).toBeNull();
+    // L'3 (G3): a conta migrada sem início ou competência não fecha (nada presumido, decisões 72 e 80).
+    expect(conferirFechamentoConta({ ...base, inicioEm: null })?.codigo).toBe('conta-sem-dado-informado');
+    expect(conferirFechamentoConta({ ...base, competencia: null })?.codigo).toBe('conta-sem-dado-informado');
     expect(conferirFechamentoConta({ ...base, itens: 0 })?.codigo).toBe('conta-sem-itens');
     expect(conferirFechamentoConta({ ...base, pendenciasBloqueantes: 2 })?.codigo).toBe(
       'pendencia-bloqueante',

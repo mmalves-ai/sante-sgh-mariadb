@@ -121,13 +121,15 @@ interface ContaLida {
   readonly total: number;
   /** A competência como veio do banco (primeiro dia do mês), devolvida como parâmetro. */
   readonly competencia: unknown;
+  /** Abertura da conta; nula só na conta migrada sem data na origem (L'3). */
+  readonly inicioEm: unknown;
 }
 
 /** A conta já travada pelo passo 2 do executor, relida com o que as operações precisam. */
 async function contaDa(tx: TxOperacao, id: number, est: number): Promise<ContaLida> {
   const x = await tx.uma<Linha>(
     `SELECT id, versao, situacao, fonte_pagadora_id, tabela_preco_id, plano_fonte_pagadora_id, valor_total,
-            competencia
+            competencia, inicio_em
        FROM conta_hospitalar WHERE id = ? AND estabelecimento_id = ? AND excluido_em IS NULL`,
     [id, est],
   );
@@ -141,6 +143,7 @@ async function contaDa(tx: TxOperacao, id: number, est: number): Promise<ContaLi
     plano: x['plano_fonte_pagadora_id'] === null ? null : n(x['plano_fonte_pagadora_id']),
     total: n(x['valor_total']),
     competencia: x['competencia'],
+    inicioEm: x['inicio_em'],
   };
 }
 
@@ -273,6 +276,8 @@ export const fecharConta = definirOperacao<FecharContaEntrada, ResultadoOperacao
       itens: n(soma?.['n']),
       pendenciasBloqueantes: n(pend?.['n']),
       auditoriaBloqueante: n(aud?.['n']) > 0,
+      competencia: conta.competencia,
+      inicioEm: conta.inicioEm,
     });
     if (r) throw recusaDe(r);
     await conferirCompetencia(tx, conta, est);

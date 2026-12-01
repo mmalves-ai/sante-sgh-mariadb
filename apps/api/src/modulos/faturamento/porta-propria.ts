@@ -615,6 +615,8 @@ export class PortaFaturamentoPropria implements PortaFaturamento {
         itens: n(soma?.['itens']),
         pendenciasBloqueantes: bloqueantes,
         auditoriaBloqueante: n(aud?.['n']) > 0,
+        competencia: x['competencia'],
+        inicioEm: x['inicio_em'],
       });
       return {
         ...resumo,
