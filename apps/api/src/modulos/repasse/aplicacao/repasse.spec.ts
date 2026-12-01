@@ -30,6 +30,7 @@ let repasse: PortaRepasseMemoria;
 let seq = 0;
 let hoje = '';
 let competencia = '';
+let vigenciaNova = '';
 
 async function entrar(login: string): Promise<Sessao> {
   const r = await app.inject({
@@ -76,6 +77,9 @@ beforeAll(async () => {
   const apoio = (await get(s, '/repasse/apoio')).json();
   hoje = apoio.hoje;
   competencia = hoje.slice(0, 7);
+  // A regra nova entra com vigência depois do item do dia 10 da competência (o apurado da regra 1 conta com a geral):
+  // hoje, ou o dia 11 quando hoje ainda é dia 1 a 10 (vigência futura é aceita; passada não).
+  vigenciaNova = hoje > `${competencia}-10` ? hoje : `${competencia}-11`;
   expect(apoio.gravacao.ligada, JSON.stringify(apoio.gravacao)).toBe(true);
   expect(apoio.rpaConfigurado).toBe(true);
 });
@@ -94,7 +98,7 @@ describe('repasse médico pela HTTP (memória)', { timeout: 30_000 }, () => {
   it('regra 3: proposta → simulada → aprovada por outra pessoa; quem propôs não aprova', async () => {
     const a = await entrar('SINT.REP.ANALISTA');
     const p = await post(a, '/repasse/regras/versoes', {
-      vigencia: hoje,
+      vigencia: vigenciaNova,
       beneficiario: 'M',
       profissional: 7002,
       convenio: 301,
@@ -115,7 +119,7 @@ describe('repasse médico pela HTTP (memória)', { timeout: 30_000 }, () => {
     expect(cedo.statusCode).toBe(409);
     const sim = await post(a, '/repasse/regras/simular', {
       versao,
-      data: hoje,
+      data: vigenciaNova,
       convenio: 301,
       procedimento: 10101012,
       profissional: 7002,
