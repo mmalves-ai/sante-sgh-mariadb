@@ -20,7 +20,14 @@
 // zero), o resumo (itens, pendentes e pendências por motivo) e quem conferiu; a produção entrega o valor recebido, o
 // recurso deferido e a conciliação do item. O adiantamento ao profissional é o saldo a compensar.
 import { esquemaLancarEventoRepasse, type ItemProducao, type RegraRepasse } from '@sgh/contratos';
-import { debitosNaApuracao, dividirRepasse, integraisDoDia, type TipoFavorecido } from '@sgh/dominio-repasse';
+import {
+  debitosNaApuracao,
+  type DestinoDoRpa,
+  dividirRepasse,
+  integraisDoDia,
+  type TipoFavorecido,
+  tituloDoRpa,
+} from '@sgh/dominio-repasse';
 import {
   type ContextoNucleo,
   type ContextoOperacao,
@@ -742,6 +749,37 @@ async function aplicarOperacao(
           'tributo-sem-cadastro',
           `Cadastre o tributo ${faltam.join(', ')} para emitir o RPA com a retenção.`,
         );
+      // C3-006: a natureza do rendimento do parâmetro, vigente na emissão; o código sem cadastro vigente é recusado.
+      const destino = (e['destino'] ?? {
+        naturezaRendimento: null,
+        documento: null,
+        naturezaFinanceira: null,
+      }) as DestinoDoRpa;
+      let naturezaRendimento: number | null = null;
+      if (destino.naturezaRendimento) {
+        const nr = await tx.uma(
+          `SELECT id FROM natureza_rendimento WHERE codigo_reinf = ? AND vigencia_inicio <= ?
+              AND (vigencia_fim IS NULL OR vigencia_fim >= ?) ORDER BY vigencia_inicio DESC LIMIT 1`,
+          [destino.naturezaRendimento, e['emissao'], e['emissao']],
+        );
+        if (!nr)
+          throw recusa(
+            'natureza-rendimento-sem-cadastro',
+            `A natureza do rendimento ${destino.naturezaRendimento} não está vigente no cadastro.`,
+          );
+        naturezaRendimento = n(nr['id']);
+      }
+      const titulo = tituloDoRpa(
+        {
+          brutoCentavos: centavos(n(r['bruto'])),
+          retencoesCentavos: retido,
+          liquidoCentavos: centavos(n(r['liquido'])),
+          emissao: String(e['emissao']),
+          vencimento: String(e['vencimento']),
+        },
+        destino,
+      );
+      if ('recusa' in titulo) throw recusa(titulo.recusa, titulo.motivo);
       const lim = limitesCompetencia(String(e['competencia']));
       const numero = await numeroDe(tx, 'rpa', '', est, usuario);
       const id = await tx.incluir('rpa', {
@@ -749,6 +787,7 @@ async function aplicarOperacao(
         serie: 'RPA',
         numero: numero.valor,
         profissional_id: n(e['prestador']),
+        natureza_rendimento_id: naturezaRendimento,
         periodo_inicio: lim.inicio,
         periodo_fim: lim.fim,
         competencia: lim.inicio,
@@ -775,7 +814,59 @@ async function aplicarOperacao(
           valor,
         });
       }
-      return { rpa: id, numero: numero.valor, titulo: 0 };
+      if (!titulo.criar) return { rpa: id, numero: numero.valor, titulo: 0 };
+      // C3-006: o título a pagar do líquido, na mesma transação da emissão (credor: o profissional do RPA).
+      const docs = await tx.consultar(
+        `SELECT 'documento' AS q, id FROM tipo_documento_financeiro WHERE codigo = ? AND ativo = TRUE AND sentido IN ('pagar','ambos')
+         UNION ALL SELECT 'natureza', id FROM natureza_financeira WHERE codigo = ? AND ativo = TRUE
+         UNION ALL SELECT 'credor', id FROM (SELECT id FROM tipo_credor WHERE ativo = TRUE AND natureza = 'medico'
+                                              AND sentido IN ('pagar','ambos') ORDER BY id LIMIT 1) c`,
+        [destino.documento, destino.naturezaFinanceira],
+      );
+      const ref = new Map(docs.map((x) => [texto(x['q']), n(x['id'])]));
+      for (const [q, msg] of [
+        ['documento', `o tipo de documento ${destino.documento}`],
+        ['natureza', `a natureza financeira ${destino.naturezaFinanceira}`],
+        ['credor', 'o tipo de credor de médico'],
+      ] as const)
+        if (!ref.has(q))
+          throw recusa('referencia-do-titulo-ausente', `Cadastre ${msg} no financeiro para o título do RPA.`);
+      await garantirSequencia(
+        tx,
+        { tipo: 'titulo_pagar', estabelecimento: est, prefixo: 'TP-' },
+        { usuario, agora: new Date() },
+      );
+      const numTitulo = await tx.proximoNumero('titulo_pagar');
+      const tituloId = await tx.incluir('titulo_pagar', {
+        estabelecimento_id: est,
+        numero: numTitulo.formatado,
+        tipo_credor_id: ref.get('credor'),
+        profissional_id: n(e['prestador']),
+        tipo_titulo: 'normal',
+        modulo_origem: 'repasse',
+        tipo_documento_financeiro_id: ref.get('documento'),
+        numero_documento: `RPA ${numero.valor}`,
+        data_emissao: e['emissao'],
+        data_lancamento: e['emissao'],
+        data_prevista_pagamento: titulo.vencimento,
+        valor_bruto: titulo.brutoCentavos / 100,
+        valor_desconto: 0,
+        valor_retencoes: titulo.retencoesCentavos / 100,
+        valor_liquido: titulo.liquidoCentavos / 100,
+        quantidade_parcelas: 1,
+        natureza_financeira_id: ref.get('natureza'),
+        referente: `RPA ${numero.valor} do repasse ${String(e['competencia'])}`.slice(0, 150),
+      });
+      await tx.incluir('parcela_pagar', {
+        titulo_pagar_id: tituloId,
+        sequencia: 1,
+        vencimento: titulo.vencimento,
+        vencimento_original: titulo.vencimento,
+        valor: titulo.liquidoCentavos / 100,
+        saldo: titulo.liquidoCentavos / 100,
+      });
+      await tx.executar('UPDATE rpa SET titulo_pagar_id = ? WHERE id = ?', [tituloId, id]);
+      return { rpa: id, numero: numero.valor, titulo: tituloId };
     }
     case 'repasse.incluirRegra': {
       const v = await travar(tx, 'regra_repasse_versao', n(e['versao']), est);

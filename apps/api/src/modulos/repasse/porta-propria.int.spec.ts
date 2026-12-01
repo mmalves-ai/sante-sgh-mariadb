@@ -561,6 +561,122 @@ describe.skipIf(SEM_BANCO)('porta própria do repasse (MariaDB, cliente f22_o3)'
     ).toBeGreaterThanOrEqual(1);
   });
 
+  it('C3-006: a emissão grava a natureza do rendimento e o título a pagar do líquido na mesma transação', async () => {
+    // Cadastros sintéticos do financeiro (códigos do teste, nada da tabela oficial).
+    await nucleo.escrever({ cliente: CLIENTE, correlacao: 'preparo-c3-006' }, async (e) => {
+      await garantir(
+        e,
+        "SELECT id FROM natureza_rendimento WHERE codigo_reinf = '99006'",
+        [],
+        "INSERT INTO natureza_rendimento (codigo_reinf, descricao, vigencia_inicio, versao_fonte, criado_em) VALUES ('99006', 'Teste C3-006', '2020-01-01', 'teste', NOW(3))",
+        [],
+      );
+      await garantir(
+        e,
+        "SELECT id FROM tipo_documento_financeiro WHERE codigo = 'T-C3006'",
+        [],
+        "INSERT INTO tipo_documento_financeiro (codigo, descricao, sentido, criado_em) VALUES ('T-C3006', 'Recibo de autônomo (teste)', 'pagar', NOW(3))",
+        [],
+      );
+      await garantir(
+        e,
+        "SELECT id FROM natureza_financeira WHERE codigo = 'N-C3006'",
+        [],
+        "INSERT INTO natureza_financeira (codigo, descricao, criado_em) VALUES ('N-C3006', 'Honorário de autônomo (teste)', NOW(3))",
+        [],
+      );
+      await garantir(
+        e,
+        "SELECT id FROM tipo_credor WHERE natureza = 'medico' AND ativo = TRUE AND sentido IN ('pagar','ambos') ORDER BY id LIMIT 1",
+        [],
+        "INSERT INTO tipo_credor (codigo, descricao, natureza, sentido, criado_em) VALUES ('MED-C3006', 'Médico (teste)', 'medico', 'pagar', NOW(3))",
+        [],
+      );
+    });
+    const l = Number(
+      (
+        await porta.executar(
+          ctx,
+          'repasse.lancarEvento',
+          {
+            origem: 'ajuste',
+            empresa: 1,
+            competencia: comp,
+            data: '2026-10-11',
+            evento: ids.evento,
+            tipo: 'M',
+            prestador: ids.profissional,
+            profissional: ids.profissional,
+            valor: 1000,
+            justificativa: 'Ajuste C3-006',
+          },
+          octx(ctx),
+        )
+      ).resultado['lancamento'],
+    );
+    const entrada = (destino: Record<string, unknown>) => ({
+      empresa: 1,
+      competencia: comp,
+      tipo: 'M',
+      prestador: ids.profissional,
+      profissional: ids.profissional,
+      lancamentos: [l],
+      emissao: '2026-10-31',
+      vencimento: '2026-11-10',
+      retencoes: {
+        bruto: 1000,
+        baseInss: 1000,
+        inss: 110,
+        baseIrrf: 890,
+        faixaIrrf: 0,
+        irrf: 0,
+        iss: 50,
+        liquido: 840,
+      },
+      destino: {
+        naturezaRendimento: '99006',
+        documento: 'T-C3006',
+        naturezaFinanceira: 'N-C3006',
+        ...destino,
+      },
+    });
+    // Natureza sem cadastro vigente e documento inexistente: recusa e nada fica gravado.
+    expect(
+      await recusada(
+        porta.executar(ctx, 'repasse.emitirRpa', entrada({ naturezaRendimento: '99999' }), octx(ctx)),
+      ),
+    ).toBe('natureza-rendimento-sem-cadastro');
+    expect(
+      await recusada(
+        porta.executar(ctx, 'repasse.emitirRpa', entrada({ documento: 'NAO-EXISTE' }), octx(ctx)),
+      ),
+    ).toBe('referencia-do-titulo-ausente');
+    expect([...(await porta.jaEmRpa(ctx, [l]))]).toEqual([]);
+    const r = (await porta.executar(ctx, 'repasse.emitirRpa', entrada({}), octx(ctx))).resultado;
+    const rpa = Number(r['rpa']);
+    const titulo = Number(r['titulo']);
+    expect(titulo).toBeGreaterThan(0);
+    expect(
+      await contar(
+        "SELECT COUNT(*) AS q FROM rpa x JOIN natureza_rendimento nr ON nr.id = x.natureza_rendimento_id WHERE x.id = ? AND nr.codigo_reinf = '99006' AND x.titulo_pagar_id = ?",
+        [rpa, titulo],
+      ),
+    ).toBe(1);
+    // O título é do líquido: 1.000,00 − (110,00 + 0,00 + 50,00) = 840,00, uma parcela só, do profissional do RPA.
+    expect(
+      await contar(
+        "SELECT COUNT(*) AS q FROM titulo_pagar WHERE id = ? AND modulo_origem = 'repasse' AND profissional_id = ? AND valor_bruto = 1000 AND valor_retencoes = 160 AND valor_liquido = 840 AND data_prevista_pagamento = '2026-11-10'",
+        [titulo, ids.profissional],
+      ),
+    ).toBe(1);
+    expect(
+      await contar(
+        'SELECT COUNT(*) AS q FROM parcela_pagar WHERE titulo_pagar_id = ? AND sequencia = 1 AND valor = 840 AND saldo = 840',
+        [titulo],
+      ),
+    ).toBe(1);
+  });
+
   it('C2-093: o estorno total zera o fato do repasse (estorna o fato vivo e não publica saldo)', async () => {
     const lancar = (e: Record<string, unknown>) =>
       porta.executar(
