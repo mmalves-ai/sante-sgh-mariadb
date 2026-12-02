@@ -354,5 +354,28 @@ class X1bRevisao(unittest.TestCase):
         self.assertTrue(v.no_disco())
 
 
+class X1cPlanoReal(unittest.TestCase):
+    """X-1c: a exclusão olha o VALOR das opções (o plano real traz cada destino com o dicionário de opções vazio ou
+    com chaves falsas): pelo mapa real, o pai grande sem opção (evento_auditoria, origem TBCABTRILHA) entra na poda;
+    o de mais de um destino (TBVLRMEM) e o agrupado (GEKONCDC) ficam fora."""
+
+    def test_pai_grande_do_mapa_entra_na_poda(self):
+        from sante_conector import mapa
+        me = mapa.carregar_execucao()
+        alvo = {"TBCABTRILHA", "TBVLRMEM", "GEKONCDC"}
+        pres = {t["tabela"] for t in me.get("tabelas", [])} | alvo
+        pl = {p["tabela"]: p for p in carga_mapa.planejar(me, pres)}
+        self.assertFalse(carga_mapa.CargaMapa._x1_fora(pl["TBCABTRILHA"]))
+        self.assertTrue(carga_mapa.CargaMapa._x1_fora(pl["TBVLRMEM"]))
+        self.assertTrue(carga_mapa.CargaMapa._x1_fora(pl["GEKONCDC"]))
+
+    def test_opcao_com_chaves_falsas_nao_exclui(self):
+        p = {"tabela": "PAI_X", "chave": ["ID"], "destinos": ["pai_x"], "colunas": {"pai_x": []},
+             "opcoes": {"pai_x": {"agrupar": None, "adotar": [], "desdobrar": False}}}
+        self.assertFalse(carga_mapa.CargaMapa._x1_fora(p))
+        p["opcoes"]["pai_x"]["agrupar"] = ["ANO"]
+        self.assertTrue(carga_mapa.CargaMapa._x1_fora(p))
+
+
 if __name__ == "__main__":
     unittest.main()

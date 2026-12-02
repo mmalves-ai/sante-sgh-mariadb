@@ -3661,7 +3661,7 @@ class CargaMapa(carga.Carga):
         por chave que o prefetch não traz."""
         t = p["tabela"]
         if not p["chave"] or len(p["destinos"]) != 1 or t in PROVISORIO or any(
-                (o or {}) for o in (p.get("opcoes") or {}).values()):
+                v for o in (p.get("opcoes") or {}).values() for v in (o or {}).values()):
             return True
         for c in [c for cs in (p.get("colunas") or {}).values() for c in cs] + list(p.get("filtros") or ()):
             if c.get("referencia") == t or t in mapa.tabelas_dos_passos(c.get("passos")) or (
