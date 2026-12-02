@@ -1353,6 +1353,8 @@ class CargaMapa(carga.Carga):
         self._faixas_so, self._faixa_lim, self._faixa_dts, self._reservar = None, None, frozenset(), None
         self._autoinc = {}                  # destino -> tem `id` autoincremento
         self._filho_pai = {}                # (dt, coluna, tabela do pai) -> [(id da filha, id esperado do pai)]
+        # X-2: (dt, coluna, tabela do pai, "v"|"d") -> verificados/divergentes já conferidos durante a tabela grande
+        self._filho_pai_contas = {}
         self.chave_cofre = continuidade.chave_mestra()
         self.pular = frozenset(pular)       # continuação: tabelas concluídas pela execução interrompida (continuar.py)
         # {tabela pulada: execução que a concluiu} (cadeia de continuações); lista simples: a interrompida
@@ -3608,6 +3610,8 @@ class CargaMapa(carga.Carga):
         if p is None or self._fila or p["tabela"] != self.__dict__.get("_tab_atual"):
             return
         t, lim, soltou = p["tabela"], paralelo.x1_parte(), False
+        if self._x1_filho_pai(p, lim):
+            soltou = True
         alvos = [(self.vistas, t)] + [(self.origem, self._nome_ent(t, dt)) for dt in p["destinos"]]
         for d, k in alvos:
             v = d.get(k)
@@ -3620,6 +3624,40 @@ class CargaMapa(carga.Carga):
             soltou = True
         if soltou:
             memoria.devolver()
+
+    def _x1_filho_pai(self, p, lim):
+        """X-2 (medida X-2: o gravador da TBCABTRILHA retinha 84 B por linha, a tupla (id da filha, id do pai) e o int
+        do id em `_filho_pai` até a conferência do fim da carga): depois do commit, com `lim` pares ou mais da tabela
+        grande em curso, os pares desta tabela (os que entraram desde o início dela neste processo, `_x1_fp_ini`) são
+        conferidos já (a mesma leitura de `_conferir_filho_pai`: a linha está no banco) e só as contagens ficam
+        (`_filho_pai_contas`, contador que o canal soma). O começo da lista (o que veio antes desta tabela) fica."""
+        ini = self.__dict__.get("_x1_fp_ini")
+        if ini is None or ini.get("_t") != p["tabela"]:
+            return False  # sem a marca do começo da tabela (armada pelo gravador): nada é conferido antes do fim
+        soltou = False
+        for k, pares in self._filho_pai.items():
+            if k[0] not in p["destinos"]:
+                continue
+            i0 = ini.setdefault(k, 0)
+            if len(pares) - i0 < lim:
+                continue
+            v, d = self._filho_pai_divergentes(k[0], k[1], pares[i0:])
+            for sfx, x in (("v", v), ("d", d)):
+                ck = k + (sfx,)
+                self._filho_pai_contas[ck] = self._filho_pai_contas.get(ck, 0) + x
+            del pares[i0:]
+            soltou = True
+        return soltou
+
+    def _filho_pai_divergentes(self, dt, dc, pares):
+        """(verificados, divergentes) dos pares (id da filha, id esperado do pai) contra o destino relido."""
+        div = 0
+        for i in range(0, len(pares), 1000):
+            bloco = dict(pares[i:i + 1000])
+            lido = dict(self._todas("SELECT id, `%s` FROM `%s` WHERE id IN (%s)" % (
+                dc, dt, ",".join(["%s"] * len(bloco))), tuple(bloco)))
+            div += sum(1 for r, esperado in bloco.items() if lido.get(r) != esperado)
+        return len(pares), div
 
     def _x1_depara(self, p, lim):
         """X-1: o de-para da tabela grande em curso fica no banco. Só com o leitor por bloco do gravador (o
@@ -4735,15 +4773,13 @@ class CargaMapa(carga.Carga):
     def _conferir_filho_pai(self):
         """Código derivado sem perder ligação (ADR 0007, 19): cada filha gravada aponta, no destino relido, para a
         linha do pai que a origem indicava (pelo conector_origem). Só contagens."""
-        res = {}
-        for (dt, dc, pai), pares in sorted(self._filho_pai.items()):
-            div = 0
-            for i in range(0, len(pares), 1000):
-                bloco = dict(pares[i:i + 1000])
-                lido = dict(self._todas("SELECT id, `%s` FROM `%s` WHERE id IN (%s)" % (
-                    dc, dt, ",".join(["%s"] * len(bloco))), tuple(bloco)))
-                div += sum(1 for r, esperado in bloco.items() if lido.get(r) != esperado)
-            res["%s.%s" % (dt, dc)] = {"pai": pai, "verificados": len(pares), "divergentes": div,
+        res, contas = {}, self.__dict__.get("_filho_pai_contas") or {}
+        chaves = set(self._filho_pai) | {k[:3] for k in contas}
+        for (dt, dc, pai) in sorted(chaves):
+            ver, div = self._filho_pai_divergentes(dt, dc, self._filho_pai.get((dt, dc, pai)) or [])
+            ver += contas.get((dt, dc, pai, "v"), 0)  # X-2: os já conferidos durante a tabela grande
+            div += contas.get((dt, dc, pai, "d"), 0)
+            res["%s.%s" % (dt, dc)] = {"pai": pai, "verificados": ver, "divergentes": div,
                                        "conferido": div == 0}
             if div:
                 self._pendencia(pai, "*", "filho_pai_divergente", "alta")
@@ -4877,7 +4913,13 @@ class CargaMapa(carga.Carga):
                 self.seq[col] = cont_seq[k]
             h = self.__dict__.get("_h_salto") or bytes.fromhex(hash_linha([linha[c] for c in p["lidas"]]))
             if self._bloco is not None:
-                blocos.setdefault(self._bloco, []).append(h)
+                hb = blocos.get(self._bloco)
+                if hb is None:
+                    hb = blocos[self._bloco] = sincronizar_mod.HashBloco()
+                if isinstance(hb, list):  # bloco que o salto já guardou como lista (não acontece; por segurança)
+                    hb.append(h)
+                else:
+                    hb.add(h)
             self._grp = self._grupo_linha(linha, chave)
             prov = self.existente.get(t, {}).get(chave)
             completar = None

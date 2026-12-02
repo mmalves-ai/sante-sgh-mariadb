@@ -108,10 +108,10 @@ _FILTRO = {}  # no gravador: (atributo, chave) da tabela dividida -> faixas [lo,
 _FALTA = object()
 # contadores somados entre gravadores (a chave criada no gravador também soma); nos outros dicionários (caches de id)
 # o inteiro novo substitui
-_CONTADORES = frozenset({"cont", "sinc_res", "pend_dobradas"})  # pend_dobradas: o gravador soma as agregadas
+_CONTADORES = frozenset({"cont", "sinc_res", "pend_dobradas", "_filho_pai_contas"})  # pend_dobradas: o gravador soma as agregadas; X-2: filho -> pai já conferido
 _ATIVO = [False]  # só o gravador anota as chaves alteradas (no coordenador o dicionário é comum)
 # atributos que são do processo (conexões, fila do bloco, linha atual) ou caches por tabela: nunca voltam
-_FORA = frozenset({"lt", "cr", "progresso", "_tab_atual", "_x1_grande", "_x1_ult", "mapa_exec", "plano", "tabelas", "chaves", "_fila", "_diario", "_buf",
+_FORA = frozenset({"lt", "cr", "progresso", "_tab_atual", "_x1_grande", "_x1_ult", "_x1_fp_ini", "mapa_exec", "plano", "tabelas", "chaves", "_fila", "_diario", "_buf",
                    "_prox_id", "_bloco", "_atualizar", "_linha", "_grp", "_grupos", "tipos", "seq", "_adiando",
                    "_esvaziando", "_adiar_linha", "_ad_lote", "_ad_nulo", "_ad_chaves", "_plano_col", "_cab_varrido", "chave_cofre", "prop", "_leit", "_filhos", "_col_dest",
                    "_faixas_so", "_faixa_lim", "_faixa_dts", "_reservar", "pular", "continuar_de", "memoria",
@@ -273,6 +273,12 @@ def _compacto_de(dados, n):
 def x1_ligado():
     """X-1: CONECTOR_X1=0 desliga a poda da tabela grande em curso (volta ao estado inteiro em memória até o fim)."""
     return os.environ.get("CONECTOR_X1") != "0"
+
+
+def x2_min():
+    """X-2: linhas de origem a partir das quais a tabela que a X-1 poda deixa de ser dividida por faixa (a parte de
+    tabela dividida não poda). Padrão 10 M: só a maior (TBCABTRILHA, 32,9 M); as menores seguem divididas (velocidade)."""
+    return int(os.environ.get("CONECTOR_X2_MIN") or 10000000)
 
 
 def x1_parte():
@@ -754,6 +760,10 @@ def motivo_divisao(cm, p, contagens):
     decisão da linha depende de outra linha da mesma tabela nem da ordem de gravação no destino (ver o cabeçalho)."""
     from .carga_mapa import TIPOS_INT
     t, ch = p["tabela"], p["chave"]
+    if x1_ligado() and int(contagens.get(t, 0) or 0) >= x2_min() and not cm._x1_fora(p):
+        # X-2 (ensaio 12): a poda da X-1 só arma na tabela INTEIRA num gravador; a parte de tabela dividida guardava
+        # vistas, origem e de-para da faixa até o fim (~400 B por linha na TBCABTRILHA, 32,9 M linhas)
+        return False, "X-2: inteira num gravador para podar o estado durante a tabela (X-1)"
     if not divisivel_spec(p, contagens.get(t, 0)):
         return False, "especificação (tamanho, chave, agrupar/adotar/complementa, #seq, id, autorreferência)"
     if not primeira_carga(cm, t):
@@ -1749,6 +1759,8 @@ def _gravador(cm, con):
                     _FILTRO.setdefault(chave, []).append((lo, hi))
             # X-1: a tabela INTEIRA grande poda o estado durante a tabela, depois de cada commit (`_x1_podar`)
             cm._x1_grande = p if isinstance(tarefa, int) and p["tabela"] in _GRANDES[0] and x1_ligado() else None
+            # X-2: onde começam, em `_filho_pai`, os pares desta tabela (o que veio antes fica para o fim)
+            cm._x1_fp_ini = dict({k: len(x) for k, x in getattr(cm, "_filho_pai", {}).items()}, _t=p["tabela"])
             try:
                 cm._tabela(p)
                 cm._commit()
