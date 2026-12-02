@@ -337,13 +337,54 @@ def fim_coord(r):
     return {"leitura": base, **{f: {"pico": a[0], "fim": a[1]} for f, a in out.items()}}
 
 
+# X-3: a conciliação em fluxo tem custo fixo (baldes de ~50 mil chaves conferidos um a um, lote do cursor do destino),
+# não por linha; a meta de B por linha (50) vale acima dele
+FIXO_CONC_MB = 32
+
+
+def conc_por_linha(r, n):
+    """X-3: B por linha do coordenador DURANTE a conciliação (pico amostrado na fase `conciliar` menos o privado antes
+    dela, acima do fixo FIXO_CONC_MB) e o pico em MB."""
+    c0 = r["marcas"].get("antes de conciliar")
+    pk = [m.get(r["coord"]) for _, m, f in r["amostras"] if f == "conciliar" and m.get(r["coord"]) is not None]
+    pk.append(r["marcas"].get("depois de conciliar") or 0)
+    if c0 is None:
+        return None, None
+    return max(0, max(pk) - c0 - FIXO_CONC_MB) * 2 ** 20 / n, max(pk) - c0
+
+
+def _rastrear_conc(f0):
+    """X-3 (CONECTOR_SO=x2_medir:<N>:x3rastro): tracemalloc da conciliação em fluxo (pico e o que fica, por linha)."""
+    def f(self, *a, **kw):
+        import tracemalloc
+        tracemalloc.start(4)
+        s0 = tracemalloc.take_snapshot()
+        try:
+            return f0(self, *a, **kw)
+        finally:
+            atual, pico = tracemalloc.get_traced_memory()
+            s1 = tracemalloc.take_snapshot()
+            tracemalloc.stop()
+            print("\nX-3 rastro: pico %.1f MB, fica %.1f MB" % (pico / 2 ** 20, atual / 2 ** 20))
+            for st in s1.compare_to(s0, "traceback")[:6]:
+                print("  %+.1f MB %s" % (st.size_diff / 2 ** 20, " <- ".join(str(x) for x in st.traceback[:4])))
+    return f
+
+
 class X2Trilha(unittest.TestCase):
     @unittest.skipUnless((os.environ.get("CONECTOR_SO") or "").startswith("x2_medir:"), "CONECTOR_SO=x2_medir:<N>")
     def test_medir(self):
         n = int(os.environ["CONECTOR_SO"].split(":")[1])
         rastro = os.environ.get("X2_RASTRO") == "1" or (os.environ["CONECTOR_SO"].split(":") + [""])[2] == "rastro"
         t0 = time.monotonic()
-        r = medir(n, rastro)
+        # X-3: CONECTOR_SO=x2_medir:<N>:antigo mede a conciliação pelo caminho antigo (CONECTOR_X3=0), para comparar
+        with mock.patch.dict(os.environ, {"CONECTOR_X3": "0" if "antigo" in os.environ["CONECTOR_SO"].split(":")[2:]
+                                          else os.environ.get("CONECTOR_X3", "")}):
+            if "x3rastro" in os.environ["CONECTOR_SO"].split(":")[2:]:
+                with mock.patch.object(carga_mapa.CargaMapa, "conciliar", _rastrear_conc(carga_mapa.CargaMapa.conciliar)):
+                    r = medir(n, rastro)
+            else:
+                r = medir(n, rastro)
         g, c, ab = por_linha(r, n)
         print("\nX-2 medida %d linhas em %.0f s: gravador %s B/linha, coordenador %s B/linha no fim (linhas %s); destino "
               "%s, lidos %s, conferido %s, recusados %s, pendências %s, filho_pai %s, marcas %s" % (
@@ -352,6 +393,8 @@ class X2Trilha(unittest.TestCase):
         for k, m, f in r["amostras"][::max(1, len(r["amostras"]) // 12)]:
             print("  %d linhas: %s %s" % (k, m, f))
         print("coordenador por fase (MB): %s" % fim_coord(r))
+        print("X-3 conciliação: %s B/linha acima de %d MB (pico %s MB acima do antes)" % (
+            conc_por_linha(r, n)[0], FIXO_CONC_MB, conc_por_linha(r, n)[1]))
         for sfx in (".grav", ".rastro", ".delta"):
             if os.path.exists(SAIDA + sfx):
                 with open(SAIDA + sfx) as f:
@@ -374,6 +417,9 @@ class X2Trilha(unittest.TestCase):
         self.assertLessEqual(g, 15.0, "gravador %.1f B/linha" % g)
         self.assertIsNotNone(c)
         self.assertLessEqual(c, 15.0, "coordenador %.1f B/linha no fim" % c)
+        cc, pico = conc_por_linha(r, n)  # X-3: conciliação em fluxo
+        self.assertIsNotNone(cc)
+        self.assertLessEqual(cc, 50.0, "conciliação %.1f B/linha (pico %.0f MB acima do antes)" % (cc, pico))
 
 
 if __name__ == "__main__":
