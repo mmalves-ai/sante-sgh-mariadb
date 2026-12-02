@@ -195,7 +195,7 @@ import unicodedata
 import pymysql
 
 from . import sincronizar as sincronizar_mod
-from . import carga, continuar, continuidade, depara, depara_bloco, mapa, paralelo, sentinela
+from . import carga, continuar, continuidade, depara, depara_bloco, mapa, memoria, paralelo, sentinela
 from .carga import AGORA, ErroCarga, chave_txt, soma
 from .depara_compacto import DePara, ResumoOrigem, tabela
 from .leitor import hash_bloco, hash_linha
@@ -1657,19 +1657,27 @@ class CargaMapa(carga.Carga):
         da faixa (nada do estado por linha muda); sem pai por bloco, passa direto. `sel`: a tupla da linha está nessa
         posição do item (o caminho sem chave, com o hash)."""
         rf = self.__dict__.get("_d7_refs")
-        if not rf or rf[0] != t:
+        rf = rf if rf and rf[0] == t else None
+        px = self._x1_chaves(t, nomes, sel)  # X-1: a própria chave, com o de-para da tabela grande no banco
+        if rf is None and px is None:
             yield from it
             return
-        ix = [(r, [nomes.index(c) for c in cs if c in nomes]) for r, cs in rf[1]]
+        ix = [(r, [nomes.index(c) for c in cs if c in nomes]) for r, cs in rf[1]] if rf else []
+
+        def pre(buf):
+            if rf:
+                self._prefetch_bloco(ix, buf if sel is None else [y[sel] for y in buf], nomes, rf[2])
+            if px:
+                px(buf)
         buf = []
         for x in it:
             buf.append(x)
             if len(buf) >= n:
-                self._prefetch_bloco(ix, buf if sel is None else [y[sel] for y in buf], nomes, rf[2])
+                pre(buf)
                 yield from buf
                 buf = []
         if buf:
-            self._prefetch_bloco(ix, buf if sel is None else [y[sel] for y in buf], nomes, rf[2])
+            pre(buf)
             yield from buf
 
     def _d7_dentro(self, buf, nomes):
@@ -1800,6 +1808,10 @@ class CargaMapa(carga.Carga):
                 # diferencial: o bloco inteiro é lido, resumido e comparado com o guardado antes de qualquer linha
                 ls = [dict(zip(nomes, x)) for x in it]
                 hs = [bytes.fromhex(hash_linha([d[c] for c in p["lidas"]])) for d in ls]
+                px = self._x1_chaves(t, nomes)  # X-1: a própria chave (o salto também a lê), com o de-para no banco
+                if px:
+                    for k in range(0, len(ls), depara_bloco.LOTE):
+                        px(ls[k:k + depara_bloco.LOTE])
                 if self._saltar_bloco(p, ini, ls, hs):
                     continue
                 rf = self.__dict__.get("_d7_refs")
@@ -1807,6 +1819,7 @@ class CargaMapa(carga.Carga):
                     for k in range(0, len(ls), depara_bloco.LOTE):
                         self._prefetch_bloco([(r, cs) for r, cs in rf[1]], ls[k:k + depara_bloco.LOTE], p["lidas"],
                                              rf[2])
+
                 for d, h in zip(ls, hs):
                     self._h_salto = h  # o hash já calculado (o laço da tabela não recalcula)
                     yield d, None
@@ -3580,6 +3593,91 @@ class CargaMapa(carga.Carga):
             super()._commit()
         finally:  # também na pausa (PausaPedida sai do commit já feito)
             self._podar_reemitidas()
+        self._x1_podar()
+
+    def _x1_podar(self):
+        """X-1 (ensaio 11: o gravador da TBCABTRILHA, 32,9 M linhas, crescia ~290 B por linha DURANTE a tabela: ~91 B
+        de `vistas[t]`, ~83 B do de-para `existente[t]`, ~52 B de `origem[ent]`; a V-1 só solta no fim). Depois do
+        commit, na tabela INTEIRA grande em curso (`_x1_grande`, armada pelo gravador, `paralelo._GRANDES`), passadas
+        `paralelo.x1_parte()` entradas em memória:
+        - `vistas[t]` e `origem[ent]` vão ao disco por partes (`paralelo.CompactoPartes`; a conciliação as junta);
+        - o de-para da tabela passa a ser lido do banco (`depara_bloco.DeParaBloco`, como o pai gigante da D7): o que
+          este commit gravou já está no conector_origem (memória igual ao banco depois do commit, a mesma garantia da
+          V-1 no fim da tabela). A linha da tabela lê o próprio de-para pelo prefetch do bloco (`_x1_chaves`).
+        Só depois do commit: a fila do bloco adiado está vazia e o desfazer (`_esvaziar`) nunca alcança uma parte."""
+        p = self.__dict__.get("_x1_grande")
+        if p is None or self._fila or p["tabela"] != self.__dict__.get("_tab_atual"):
+            return
+        t, lim, soltou = p["tabela"], paralelo.x1_parte(), False
+        alvos = [(self.vistas, t)] + [(self.origem, self._nome_ent(t, dt)) for dt in p["destinos"]]
+        for d, k in alvos:
+            v = d.get(k)
+            if isinstance(v, (set, ResumoOrigem)) and len(v) >= lim:
+                v = d[k] = paralelo.CompactoPartes(v)
+            if isinstance(v, paralelo.CompactoPartes) and len(v.atual) >= lim:
+                v.despejar()
+                soltou = True
+        if self._x1_depara(p, lim):
+            soltou = True
+        if soltou:
+            memoria.devolver()
+
+    def _x1_depara(self, p, lim):
+        """X-1: o de-para da tabela grande em curso fica no banco. Só com o leitor por bloco do gravador (o
+        `_DeParaSobDemanda`), chave declarada (a linha acha a própria chave pelo prefetch) e sem a soma da adoção (que
+        percorre o de-para inteiro a cada linha)."""
+        t = p["tabela"]
+        if not getattr(self.existente, "depara_bloco", False) or not p["chave"] or any(
+                (o or {}).get("somar") for o in (p.get("opcoes") or {}).values()):
+            return False
+        d = dict.get(self.existente, t)
+        if isinstance(d, depara_bloco.DeParaBloco) and d._cheio is None:
+            if DePara.__len__(d._loc) < lim:
+                return False
+            # o gravado já está no conector_origem; o LRU (as chaves próprias já lidas, que a tabela não relê) também
+            # sai: a memória fica em uma parte e um bloco, e não nos 256 MB do LRU
+            d._loc = DePara()
+            d._lru.clear()
+            d._lru_b = 0
+        else:
+            if d is not None and len(d) < lim:
+                return False
+            if d is not None and not isinstance(d, depara_bloco.DeParaBloco):
+                d.clear()  # outra referência ao de-para inteiro (o rastreio do gravador) não o segura na memória
+            d = self.existente[t] = depara_bloco.DeParaBloco(
+                t, lambda ks: self._depara_ler(t, ks), lambda: self._depara_inteiro(t),
+                lambda: self._depara_contar(t))
+        u = self.__dict__.get("_x1_ult")
+        if u is not None:  # o resto do bloco em curso (já lido antes do commit) também por lote, não chave a chave
+            d.prefetch(u[0](u[1]))
+        return True
+
+    def _x1_chaves(self, t, nomes, sel=None):
+        """X-1: prefetch das chaves da própria linha (principal e `chave/destino` dos secundários) quando o de-para da
+        tabela em curso está no banco (`_x1_depara`); None fora disso. Uma consulta por bloco, como os pais da D7."""
+        p = self.__dict__.get("_x1_grande")
+        if p is None or p["tabela"] != t or not p["chave"] or sel is not None:
+            return None
+        try:
+            ix = [nomes.index(c) for c in p["chave"]]
+        except ValueError:
+            return None
+        cs, sufs = p["chave"], [""] + ["/" + dt for dt in p["destinos"][1:]]
+
+        def chaves(buf):
+            ks = []
+            for x in buf:
+                ch = "|".join(self._chave(x[c]) for c in cs) if isinstance(x, dict) else \
+                    "|".join(self._chave(x[i]) for i in ix)
+                ks.extend(ch + s for s in sufs)
+            return ks
+
+        def pre(buf):
+            self._x1_ult = (chaves, buf)  # o bloco em curso: o de-para que vai ao banco no meio dele o relê
+            d = dict.get(self.existente, t) if isinstance(self.existente, dict) else None
+            if isinstance(d, depara_bloco.DeParaBloco):
+                d.prefetch(chaves(buf))
+        return pre
 
     def _adiavel(self, p, adotar=False):
         """A tabela pode ter linhas adiadas: destinos com `id` autoincremento, nenhum destino agrupado ou

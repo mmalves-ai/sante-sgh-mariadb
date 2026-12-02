@@ -111,7 +111,7 @@ _FALTA = object()
 _CONTADORES = frozenset({"cont", "sinc_res", "pend_dobradas"})  # pend_dobradas: o gravador soma as agregadas
 _ATIVO = [False]  # só o gravador anota as chaves alteradas (no coordenador o dicionário é comum)
 # atributos que são do processo (conexões, fila do bloco, linha atual) ou caches por tabela: nunca voltam
-_FORA = frozenset({"lt", "cr", "progresso", "_tab_atual", "mapa_exec", "plano", "tabelas", "chaves", "_fila", "_diario", "_buf",
+_FORA = frozenset({"lt", "cr", "progresso", "_tab_atual", "_x1_grande", "_x1_ult", "mapa_exec", "plano", "tabelas", "chaves", "_fila", "_diario", "_buf",
                    "_prox_id", "_bloco", "_atualizar", "_linha", "_grp", "_grupos", "tipos", "seq", "_adiando",
                    "_esvaziando", "_adiar_linha", "_ad_lote", "_ad_nulo", "_ad_chaves", "_plano_col", "_cab_varrido", "chave_cofre", "prop", "_leit", "_filhos", "_col_dest",
                    "_faixas_so", "_faixa_lim", "_faixa_dts", "_reservar", "pular", "continuar_de", "memoria",
@@ -270,6 +270,92 @@ def _compacto_de(dados, n):
     return c
 
 
+def x1_ligado():
+    """X-1: CONECTOR_X1=0 desliga a poda da tabela grande em curso (volta ao estado inteiro em memória até o fim)."""
+    return os.environ.get("CONECTOR_X1") != "0"
+
+
+def x1_parte():
+    """X-1: entradas em memória (por estrutura) a partir das quais, depois do commit, a tabela grande em curso poda."""
+    try:
+        return max(1, int(os.environ.get("CONECTOR_X1_PARTE") or 100000))
+    except ValueError:
+        return 100000
+
+
+class CompactoPartes(Compacto):
+    """X-1 (ensaio 11: o gravador da TBCABTRILHA, 32,9 M linhas, crescia ~290 B por linha DURANTE a tabela, e a soltura
+    da V-1 só age no fim): `vistas[t]` e `origem[ent]` da tabela grande em curso, que só a conciliação lê, vão ao arquivo
+    de despejo por partes, depois do commit (`CargaMapa._x1_podar`). `atual` (set ou ResumoOrigem) guarda o que entrou
+    desde a última parte: o lote ainda não gravado, que o desfazer do bloco adiado (`_esvaziar`) pode tirar; cada parte
+    é um `Compacto` no disco (`_NoDisco`). `abrir` junta tudo na ordem (o mesmo conjunto ou dicionário que a memória
+    teria: a última escrita vale). `len` soma as partes e `atual` (batimento e placar); a chave igual à última
+    acrescentada (`ult`: a repetida da leitura em ordem pela chave) não entra de novo."""
+    __slots__ = ("partes", "atual", "ult")
+
+    def __init__(self, atual):
+        self.dados, self.n, self.partes, self.atual, self.ult = b"", 0, [], atual, None
+
+    def __len__(self):
+        return self.n + len(self.atual)
+
+    # ----- o que a tabela em curso faz -----
+    def add(self, k):
+        if k != self.ult:
+            self.atual.add(k)
+            self.ult = k
+
+    def __setitem__(self, k, v):
+        self.atual[k] = v
+
+    def get(self, k, d=None):
+        return self.atual.get(k, d)
+
+    def pop(self, k, *d):
+        return self.atual.pop(k, *d)
+
+    def despejar(self):
+        """A parte em memória vai ao disco (só depois do commit: nada do lote fica por desfazer)."""
+        if self.atual:
+            c = Compacto(self.atual)
+            c.para_disco()
+            self.partes.append(c)
+            self.n += len(self.atual)
+            self.atual = type(self.atual)()
+
+    # ----- conciliação, canal e medição -----
+    def abrir(self):
+        tudo = type(self.atual)()
+        for c in self.partes:
+            tudo.update(c.abrir())
+        tudo.update(self.atual)
+        return tudo
+
+    def no_disco(self):
+        return all(c.no_disco() for c in self.partes)
+
+    def para_disco(self):
+        self.despejar()
+        return sum(c.para_disco() for c in self.partes)
+
+    def bytes_heap(self):
+        return sum(len(c.dados) for c in self.partes if not c.no_disco())
+
+    def bytes_disco(self):
+        return sum(len(c.dados) for c in self.partes if c.no_disco())
+
+    def __reduce__(self):
+        # as partes em disco vão como `bytes` (o arquivo de despejo é do processo)
+        return _partes_de, ([(c.dados.ler() if isinstance(c.dados, _NoDisco) else c.dados, c.n) for c in self.partes],
+                            self.n, self.atual)
+
+
+def _partes_de(partes, n, atual):
+    c = CompactoPartes(atual)
+    c.partes, c.n = [_compacto_de(d, k) for d, k in partes], n
+    return c
+
+
 def compactos_para_disco(cm, p):
     """U-c (ensaio 9: o compactado do coordenador ia de 0,4 a 1,6 GB entre as ondas 175 e 178, ~200 MB por tabela
     grande, até o fim da carga): o `Compacto` da tabela cuja última leitora terminou (`livre`) vai para o disco, porque
@@ -280,7 +366,7 @@ def compactos_para_disco(cm, p):
     soltos = 0
     for d, kk in [(cm.vistas, p["tabela"])] + [(cm.origem, e) for e in ents] + [(cm.aguardam, e) for e in ents]:
         v = dict.get(d, kk)
-        if type(v) is Compacto:
+        if type(v) in (Compacto, CompactoPartes):  # X-1: as partes da tabela grande também
             soltos += v.para_disco()
     return soltos
 
@@ -291,8 +377,8 @@ def medir(cm):
         return sum(len(x) for x in d.values() if isinstance(x, (set, dict)))
     vistas, origem, aguardam, ext = (getattr(cm, n, None) or {} for n in ("vistas", "origem", "aguardam", "existente"))
     cs = [x for d in (vistas, origem, aguardam) for x in d.values() if isinstance(x, Compacto)]
-    comp = sum(len(x.dados) for x in cs if not x.no_disco())
-    disco = sum(len(x.dados) for x in cs if x.no_disco())
+    comp = sum(x.bytes_heap() if isinstance(x, CompactoPartes) else len(x.dados) for x in cs if not x.no_disco())
+    disco = sum(x.bytes_disco() if isinstance(x, CompactoPartes) else len(x.dados) for x in cs if x.no_disco())
     try:
         with open("/proc/self/statm") as f:
             rss = int(f.read().split()[1]) * os.sysconf("SC_PAGE_SIZE") // 2 ** 20
@@ -419,6 +505,8 @@ def _compactar_tabela(cm, p, lim=None):
         v = d.get(kk)
         if isinstance(v, (set, dict)) and len(v) >= lim:
             d[kk] = Compacto(v)
+        elif isinstance(v, CompactoPartes):  # X-1: a tabela grande já foi por partes; a última também vai
+            v.despejar()
 
 
 def gravadores():
@@ -1634,11 +1722,15 @@ def _gravador(cm, con):
                 cm._faixas_so, cm._faixa_lim, cm._faixa_dts = fx, (lo, hi), frozenset(p["destinos"])
                 for chave in [("existente", p["tabela"]), ("vistas", p["tabela"])] + [("origem", e) for e in ents]:
                     _FILTRO.setdefault(chave, []).append((lo, hi))
+            # X-1: a tabela INTEIRA grande poda o estado durante a tabela, depois de cada commit (`_x1_podar`)
+            cm._x1_grande = p if isinstance(tarefa, int) and p["tabela"] in _GRANDES[0] and x1_ligado() else None
             try:
                 cm._tabela(p)
                 cm._commit()
             finally:
                 cm._faixas_so, cm._faixa_lim, cm._faixa_dts = None, None, frozenset()
+                cm._x1_grande = None
+                cm.__dict__.pop("_x1_ult", None)
             if isinstance(tarefa, int):  # tabela inteira: volta compactada pelo canal
                 _compactar_tabela(cm, p)
                 _soltar_tabela_grande(cm, p)  # V-1: a grande devolve a memória antes de a tarefa seguinte crescer
