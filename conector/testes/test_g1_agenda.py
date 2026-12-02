@@ -74,7 +74,12 @@ class CondicaoIgual(unittest.TestCase):
                     via = (r.get("via") or "").split(";")
                     if any(x.startswith("se:") for x in via) and any(x.startswith("pendencia_se:") for x in via):
                         juntas.append((r["tabela"], r["coluna"]))
-        self.assertEqual(juntas, [("CCSALAS", "HORARIO_INICIAL_AGENDA_WEB")])
+        # além da janela da agenda web: a substituição sem troca (L''3) e os horários do ato cirúrgico (decisão 101),
+        # em que o `se:` escolhe a concorrente e o `pendencia_se:` só limita o aviso à linha com o ato
+        self.assertEqual(sorted(set(juntas)), sorted({
+            ("CCSALAS", "HORARIO_INICIAL_AGENDA_WEB"), ("PREXTRATOITEM_SUBST", "ID_PRCHKGERAL"),
+            ("CCCADCIR", "#data_hora:DATA,HORA_IA"), ("CCCADCIR", "#data_hora:DATA,HORA_TA,HORA_IA"),
+            ("CCCADCIR", "#data_hora:DATA,HORA_I"), ("CCCADCIR", "#data_hora:DATA,HORA_T,HORA_I")}))
 
 
 class JanelaVaziaComAviso(unittest.TestCase):

@@ -220,10 +220,30 @@ COBERTO_PELO_ESPELHO = "coberto_pelo_espelho"
 FECHADAS = frozenset({DESCARTADA_LIXO, DESCARTADA_REDUNDANTE, COBERTO_PELO_ESPELHO})
 
 
-def contar_recusadas(existente, vistas):
+GRAVIDADE_FILTRO = "baixa"
+# revisão R-W (1): "filtrada com prova" sai de uma LISTA EXPLÍCITA das regras dos `so_se:...!regra` do mapa cuja prova
+# está registrada no motivo da linha do mapa (test_w2 confere que todo `!regra` do mapa está aqui ou fora com motivo).
+# Fora de propósito: licenca_nao_comprovada (depende do espelho), aguarda_dimensao_no_modelo (falta modelo, é sobra),
+# fora_do_filtro_da_carga (filtro sem nome), sem_item_a_gravar e pai_pendente (não são filtro com prova).
+FILTROS_COM_PROVA = frozenset({
+    "movimento_sem_lote", "sem_conteudo_util", "dose_alem_do_numero_de_doses", "fator_conversao_zero",
+    "formula_sem_expressao", "lote_quantidade_zero", "ponto_fora_da_escala"})
+FILTROS_SEM_PROVA = frozenset({"licenca_nao_comprovada", "aguarda_dimensao_no_modelo"})
+
+
+def filtrada(a):
+    """Rodada W (W-2): a linha sem destino recusada com gravidade baixa (filtro do mapa com prova: `so_se:...!regra`
+    como movimento_sem_lote, sem_conteudo_util, item_sem_intervalo e as do mesmo tipo) é fechamento, não pede ação:
+    o painel a conta em 'filtradas com prova', fora de 'recusadas'. A base de controle, o diferencial e a equação da
+    conciliação não mudam (a linha continua recusada nelas)."""
+    return a[0] is None and len(a) > 4 and a[4] == GRAVIDADE_FILTRO and a[3] in FILTROS_COM_PROVA
+
+
+def contar_recusadas(existente, vistas, filtradas=False):
     """recusas-fase3 (R2c): (recusadas abertas, descartadas provadas) entre as chaves vistas: id_destino nulo; a regra
-    em FECHADAS (lixo, redundante, coberta pelo espelho) é descarte provado, nunca recusa. A conciliação soma as duas."""
-    rec = desc = 0
+    em FECHADAS (lixo, redundante, coberta pelo espelho) é descarte provado, nunca recusa. A conciliação soma as duas.
+    `filtradas` (W-2): devolve também quantas das recusadas são filtradas com prova (`filtrada`), já contidas nelas."""
+    rec = desc = filt = 0
     for k in vistas:
         a = existente.get(k, (None,))
         if a[0] is None:
@@ -231,7 +251,9 @@ def contar_recusadas(existente, vistas):
                 desc += 1
             else:
                 rec += 1
-    return rec, desc
+                if filtradas and filtrada(a):
+                    filt += 1
+    return (rec, desc, filt) if filtradas else (rec, desc)
 AGREGADAS = AGREGADAS | FECHADAS
 
 
@@ -652,16 +674,21 @@ class Placar:
     Só contagens e nomes de tabela e de regra (regra 5)."""
     # descartadas_provadas: linhas não copiadas COM prova (FECHADAS: descartada_redundante, descartada_lixo,
     # coberto_pelo_espelho), contadas à parte e fora de recusadas, recusas_por_regra e recusas_por_tabela
-    CAMPOS = ("processadas", "gravadas", "puladas_iguais", "recusadas", "pendencias_aviso", "descartadas_provadas")
+    # filtradas (W-2): recusa de gravidade baixa (filtro do mapa com prova, ex.: movimento_sem_lote), também fora de
+    # recusadas; 'filtradas_com_prova' = descartadas_provadas + filtradas, por regra em 'filtradas_por_regra'
+    CAMPOS = ("processadas", "gravadas", "puladas_iguais", "recusadas", "pendencias_aviso", "descartadas_provadas",
+              "filtradas")
 
     def __init__(self, ao_evento=None):
         import multiprocessing
         self._pausa = multiprocessing.Value("b", 0, lock=False)
         self.ao_evento = ao_evento
         self.contagens, self.nomes, self.por_tabela, self.regras = {}, {}, {}, {}
+        self.regras_filtro = {}
         self.feitas, self.em_curso, self._seq = set(), {}, 0
         self.onda = self.ondas = None
         self.recusadas_conciliacao = None
+        self.filtradas_conciliacao = None
 
     # ----- plano e pausa -----
     def planejar(self, contagens, nomes):
@@ -700,13 +727,18 @@ class Placar:
 
     def somar(self, delta):
         """Soma a diferença de um commit: {"t": {tabela: [processadas, gravadas, puladas, recusadas, avisos,
-        descartadas_provadas]}, "r": {regra: n}} (lista mais curta: os campos que faltam valem 0)."""
+        descartadas_provadas, filtradas]}, "r": {regra: n}, "f": {regra: n}} (lista mais curta: os campos que faltam
+        valem 0; "r" são as recusas que pedem ação, "f" as filtradas com prova)."""
         for t, v in (delta.get("t") or {}).items():
             a = self.por_tabela.setdefault(t, [0] * len(self.CAMPOS))
+            if len(a) < len(self.CAMPOS):
+                a.extend([0] * (len(self.CAMPOS) - len(a)))
             for i, x in enumerate(v):
                 a[i] += int(x)
         for r, n in (delta.get("r") or {}).items():
             self.regras[r] = self.regras.get(r, 0) + int(n)
+        for r, n in (delta.get("f") or {}).items():
+            self.regras_filtro[r] = self.regras_filtro.get(r, 0) + int(n)
 
     # ----- leitura -----
     def tabela(self, t):
@@ -737,6 +769,7 @@ class Placar:
         rec_tab = sorted(((self.nomes.get(t, t), v[3]) for t, v in self.por_tabela.items() if v[3]),
                          key=lambda x: (-x[1], x[0]))[:20]
         recusadas = tot[3] if self.recusadas_conciliacao is None else max(tot[3], self.recusadas_conciliacao)
+        filtradas = tot[6] if self.filtradas_conciliacao is None else max(tot[6], self.filtradas_conciliacao)
         return {
             "tabela_atual": self.nomes.get(atual, atual) if atual else None,
             "tabela_origem_linhas": self.contagens.get(atual, 0) if atual else 0,
@@ -745,8 +778,9 @@ class Placar:
             "tabelas_feitas": len(self.feitas & set(self.contagens)), "tabelas_total": len(self.contagens),
             "linhas_total": self.linhas_total(), "linhas_processadas": self.linhas_processadas(),
             "gravadas": tot[1], "puladas_iguais": tot[2], "recusadas": recusadas, "pendencias_aviso": tot[4],
-            "descartadas_provadas": tot[5],
+            "descartadas_provadas": tot[5], "filtradas": filtradas, "filtradas_com_prova": tot[5] + filtradas,
             "recusas_por_regra": dict(sorted(self.regras.items())),
+            "filtradas_por_regra": dict(sorted(self.regras_filtro.items())),
             "recusas_por_tabela": [{"tabela": t, "recusadas": n} for t, n in rec_tab],
             "atualizado_em": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
         }
@@ -985,7 +1019,7 @@ class Carga:
                 continue
             r = (self.existente.get(tab) or {}).get(chave) if isinstance(self.existente.get(tab), dict) else None
             finais[(tab, chave)] = r
-        d, regras = {}, {}
+        d, regras, filtro = {}, {}, {}
         for (tab, chave), r in finais.items():
             if r is None:
                 continue
@@ -994,9 +1028,13 @@ class Carga:
             vs = vistas.get(tab)
             if not isinstance(vs, (set, dict)) or chave not in vs:
                 continue
-            a = d.setdefault(tab, [0, 0, 0, 0, 0, 0])
+            a = d.setdefault(tab, [0, 0, 0, 0, 0, 0, 0])
             if r[0] is None and r[3] in FECHADAS:  # não copiada com prova: à parte, nunca recusa
                 a[5] += 1
+                filtro[r[3]] = filtro.get(r[3], 0) + 1
+            elif filtrada(r):  # W-2: filtro do mapa com prova (gravidade baixa): fechamento, não recusa
+                a[6] += 1
+                filtro[r[3]] = filtro.get(r[3], 0) + 1
             elif r[0] is None:
                 a[3] += 1
                 regras[r[3] or "recusada"] = regras.get(r[3] or "recusada", 0) + 1
@@ -1006,7 +1044,7 @@ class Carga:
         pend, pul = self._pend_total(), int(self.cont.get("puladas_iguais", 0))
         bv = dict(b["vistas"])
         if t is not None:
-            a = d.setdefault(t, [0, 0, 0, 0, 0, 0])
+            a = d.setdefault(t, [0, 0, 0, 0, 0, 0, 0])
             vs = vistas.get(t)
             n = len(vs) if isinstance(vs, (set, dict)) else bv.get(t, 0)
             a[0] += max(0, n - bv.get(t, 0))
@@ -1015,9 +1053,9 @@ class Carga:
             a[4] += max(0, pend - b["pend"] - rec_todas)
         self._pl_base = {"pend": pend, "pul": pul, "vistas": bv}
         d = {k: v for k, v in d.items() if any(v)}
-        if not d and not regras:
+        if not d and not regras and not filtro:
             return
-        delta = {"t": d, "r": regras}
+        delta = {"t": d, "r": regras, "f": filtro}
         envio = getattr(self, "_placar_envio", None)
         if envio is not None:
             envio(delta)
@@ -2403,11 +2441,11 @@ class Carga:
                 destino[r[0]] = (resumo(r[1:-1]).hex(), bool(r[-1]))
             aguardam = self.aguardam.get(ent, set())
             so, sd, editados = self._conferir(ent, tab, destino, vistas, aguardam)
-            recusadas, descartadas = contar_recusadas(self.existente.get(tab, {}), vistas)
+            recusadas, descartadas, filtradas_ = contar_recusadas(self.existente.get(tab, {}), vistas, True)
             lidos = int(contagens.get(tab, 0))
             ok = conciliacao_conferida(lidos, len(vistas), len(destino), recusadas + descartadas, so, sd)
             res[ent] = {"tabela_origem": tab, "registros_origem": lidos, "registros_destino": len(destino),
-                        "recusados": recusadas, "descartados_provados": descartadas,
+                        "recusados": recusadas, "descartados_provados": descartadas, "filtrados": filtradas_,
                         "aguardam_sincronizar": len(aguardam),
                         "editados_no_destino": editados, "apagados_na_origem": apagadas,
                         "soma_origem": so, "soma_destino": sd, "conferido": ok}

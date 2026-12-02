@@ -61,7 +61,7 @@ class CaudaUe1(unittest.TestCase):
     @unittest.skipUnless(_motor_bytes(), "aguarda a correção do motor proposta na U-e1 (bytes no comparador)")
     def test_entrada_na_sala_com_texto_em_bytes_e_a_menor(self):
         p = self.plano["CCCADCIR"]
-        for ia, i, ta, h in [(b"0800", b"0930", b"0900", 8), (b"0000", b"0930", b"0000", 0), (b"1000", b"0930", b"1130", 9)]:
+        for ia, i, ta, h in [(b"0800", b"0930", b"0900", 8), (b"0000", b"0900", b"0000", 9), (b"1000", b"0900", b"1130", 9)]:
             linha = _Linha({c["coluna"]: None for x in p["colunas"].values() for c in x if c.get("coluna")})
             linha.update(ID=7, DATA=datetime.date(2024, 1, 2), HORA_IA=ia, HORA_I=i, HORA_TA=ta, HORA_T=b"1100")
             m = _MotorOrigem(p)

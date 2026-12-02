@@ -1181,7 +1181,7 @@ def _comparar(v, op, lim):
     if v is None or isinstance(v, bool):
         return False
     try:
-        x = decimal.Decimal(str(v).strip().replace(",", "."))
+        x = decimal.Decimal(_texto_cmp(v).replace(",", "."))  # V-2 (101a): bytes do leitor decodificados
     except (decimal.InvalidOperation, ValueError):
         return False
     if not x.is_finite():
@@ -1483,7 +1483,7 @@ class CargaMapa(carga.Carga):
             if w is None or isinstance(w, bool):
                 return False
             try:
-                lim = decimal.Decimal(str(w).strip().replace(",", "."))
+                lim = decimal.Decimal(_texto_cmp(w).replace(",", "."))  # V-2 (101a)
             except (decimal.InvalidOperation, ValueError):
                 return False
             return lim.is_finite() and _comparar(v, op, lim)
@@ -1672,7 +1672,25 @@ class CargaMapa(carga.Carga):
             self._prefetch_bloco(ix, buf if sel is None else [y[sel] for y in buf], nomes, rf[2])
             yield from buf
 
+    def _d7_dentro(self, buf, nomes):
+        """W-1: só as linhas do bloco que passam no `so_se:` simples da tabela (sem passos nem `@cod:`): a linha fora do
+        filtro nunca segue as referências (o laço a recusa antes de `_valores`), então o prefetch e o coletor não
+        pedem os pais dela (GECTRVMM: 97,5% das linhas sem lote)."""
+        fs = self.__dict__.get("_d7_filtros")
+        if not fs or not nomes:
+            return buf
+        out = []
+        for x in buf:
+            linha = x if isinstance(x, dict) else dict(zip(nomes, x))
+            try:
+                if all(self._cond(linha, f, None) for f in fs):
+                    out.append(x)
+            except Exception:  # noqa: BLE001 - na dúvida, a linha segue no prefetch (a resposta não muda)
+                out.append(x)
+        return out
+
     def _prefetch_bloco(self, ix, buf, nomes=None, comp=()):
+        buf = self._d7_dentro(buf, nomes)
         for r, cols in ix:
             ks = []
             for x in buf:
@@ -2048,8 +2066,17 @@ class CargaMapa(carga.Carga):
         """Recusa da linha no propagador. Carga-m M3 (decisão 89, achados ALTA da revisão M2): a recusa em cascata
         (`pai_pendente`, sempre de pai recusado) não guarda nada por filha (`prop._pend` cresce só com as raízes); o
         neto lê a gravidade da filha no de-para dela (`gravidade_pai`), igual ao que o registro dava."""
-        if regra != "pai_pendente":
-            self.prop.registrar(t, chave, regra, gravidade)
+        if regra == "pai_pendente":
+            return
+        # W-1 (ensaio 10, exec 43: o gravador da GECTRVMM a 10,85 GB com 2,03 M linhas fora do `so_se`): a raiz cuja
+        # recusa o de-para da própria linha já guarda (a mesma regra e gravidade) não entra no propagador. Só
+        # `gravidade_pai` o lê, e ele cai na gravidade do de-para (o máximo das duas); antes eram ~660 B por linha
+        # recusada em `prop._pend`, para sempre no gravador e, pela diferença, no coordenador
+        ant = (self.existente.get(t) or {}).get(chave)
+        if ant is not None and ant[0] is None and ant[3] == regra and (ant[4] or "alta") == gravidade \
+                and not self.prop.pendente(t, chave):
+            return
+        self.prop.registrar(t, chave, regra, gravidade)
     def _principal(self, tab):
         """Destino principal de uma tabela da origem (o de `planejar`; sem declaração, o primeiro do mapa)."""
         if tab not in self._princ:
@@ -3401,16 +3428,19 @@ class CargaMapa(carga.Carga):
             return
         cg = p["opcoes"][dtg]["agrupar"]
         especs = [c for dt in p["destinos"] for c in p["colunas"][dt] if c["coluna"].startswith("#grupo_")]
-        por_linha, membros, vals = {}, {}, {}
+        # V-1 (memória do gravador, ensaio 10): sem o índice por linha (chave -> (grupo, posição), ~130 B por linha
+        # com os membros na TBVLRMEM); o laço da tabela refaz o grupo da linha e a posição por um contador por grupo,
+        # na mesma ordem de leitura (o salto de blocos fica desligado na tabela agrupada). A lista dos membros só é
+        # guardada quando há de-para anterior da tabela (`_cabecalho` só varre membros já carregados antes); na 1ª
+        # carga basta a contagem de cada grupo.
+        guardar = bool(self.existente.get(p["tabela"]))
+        contagem, membros, vals = {}, {}, {}
         for linha, ch_sem in self._linhas_mapa(p):
             chave = ch_sem or "|".join(self._chave(linha[c]) for c in p["chave"])
-            partes = [sentinela.aplicar("texto", linha[x])[0] if isinstance(linha[x], (str, bytes, bytearray))
-                      else linha[x] for x in cg]
-            g = ("linha:" + chave) if all(x is None for x in partes) else \
-                "|".join("" if x is None else self._chave(x) for x in partes)
-            ms = membros.setdefault(g, [])
-            por_linha[chave] = (g, len(ms) + 1)
-            ms.append(chave)
+            g = self._grupo_de(cg, linha, chave)
+            contagem[g] = contagem.get(g, 0) + 1
+            if guardar:
+                membros.setdefault(g, []).append(chave)
             for c in especs:
                 if c["coluna"].startswith("#grupo_json:"):  # rodada 4: lista das colunas de cada linha do grupo
                     d = {}
@@ -3431,8 +3461,9 @@ class CargaMapa(carga.Carga):
                     if x is not None:
                         vals.setdefault((g, c["coluna"]), []).append(x)
         grupos = {}
-        for g, ms in membros.items():
-            ag = {"#grupo_contar": len(ms)}
+        for g, n_g in contagem.items():
+            ms = membros.get(g, ())
+            ag = {"#grupo_contar": n_g}
             for c in especs:
                 n, xs = c["coluna"], vals.get((g, c["coluna"]))
                 if n.startswith("#grupo_somar:"):
@@ -3444,7 +3475,23 @@ class CargaMapa(carga.Carga):
                 elif n.startswith("#grupo_json:"):
                     ag[n] = json.dumps(xs or [], ensure_ascii=False, sort_keys=True, separators=(",", ":"))
             grupos[g] = (ag, ms)
-        self._grupos = (dtg, por_linha, grupos)
+        self._grupos = (dtg, (cg, {}), grupos)
+
+    def _grupo_de(self, cg, linha, chave):
+        """Grupo da linha (`agrupar:C1,C2`): os valores de C1, C2; todas vazias, a linha sozinha."""
+        partes = [sentinela.aplicar("texto", linha[x])[0] if isinstance(linha[x], (str, bytes, bytearray))
+                  else linha[x] for x in cg]
+        return ("linha:" + chave) if all(x is None for x in partes) else \
+            "|".join("" if x is None else self._chave(x) for x in partes)
+
+    def _grupo_linha(self, linha, chave):
+        """(grupo, posição da linha no grupo) da linha atual do laço da tabela, ou None sem destino agrupado."""
+        if not self._grupos:
+            return None
+        cg, pos = self._grupos[1]
+        g = self._grupo_de(cg, linha, chave)
+        pos[g] = pos.get(g, 0) + 1
+        return g, pos[g]
 
     def _agregado(self, nome):
         g, i = self._grp
@@ -4697,6 +4744,9 @@ class CargaMapa(carga.Carga):
         nulas = self._nulas_duas_fases(p)
         self._salto = self._salto_armado = self._preparar_salto(p, ents, blocos, seqs, nulas)
         self._d7_refs = self._refs_bloco(p)
+        # revisão R-W (2): o filtro que compara com o pai (`comparar_pai`) também fica fora do corte do prefetch
+        self._d7_filtros = [f for f in p.get("filtros") or []
+                            if not f.get("passos") and not f.get("cod") and not f.get("comparar_pai")]
         for linha, ch_sem in self._linhas_mapa(p):
             if n and n % LOTE_COMMIT == 0:
                 # commit do lote ENTRE linhas, no começo da seguinte: vale também para a linha que sai pelo `continue`
@@ -4713,7 +4763,7 @@ class CargaMapa(carga.Carga):
             h = self.__dict__.get("_h_salto") or bytes.fromhex(hash_linha([linha[c] for c in p["lidas"]]))
             if self._bloco is not None:
                 blocos.setdefault(self._bloco, []).append(h)
-            self._grp = self._grupos[1][chave] if self._grupos else None
+            self._grp = self._grupo_linha(linha, chave)
             prov = self.existente.get(t, {}).get(chave)
             completar = None
             if prov and prov[0] is not None and prov[1] == carga.HASH_ZERO and PROVISORIO.get(t) == dts[0]:
@@ -5051,7 +5101,7 @@ class CargaMapa(carga.Carga):
         if self._salto is not None:
             n += self._salto["linhas"]
         self._salto = self._h_salto = self._salto_armado = None
-        self._d7_refs = None
+        self._d7_refs = self._d7_filtros = None
         if blocos:
             sincronizar_mod.blocos(self, t, blocos)
         self._commit()
@@ -5605,7 +5655,7 @@ class CargaMapa(carga.Carga):
                     destino[k] = (hashlib.sha256(txt.encode()).hexdigest(), ed)
                 aguardam = self.aguardam.get(ent, set())
                 so, sd, editados = self._conferir(ent, t, destino, vistas, aguardam)
-                recusadas, descartadas = carga.contar_recusadas(self.existente.get(t, {}), vistas)
+                recusadas, descartadas, filtradas_ = carga.contar_recusadas(self.existente.get(t, {}), vistas, True)
                 lidos = int(contagens.get(t, 0))
                 if desd:
                     ok = lidos == len(vistas) == linhas + recusadas + descartadas and so == sd and \
@@ -5617,6 +5667,7 @@ class CargaMapa(carga.Carga):
                 res[ent] = {"tabela_origem": t, "registros_origem": lidos if i == 0 else len(self.origem.get(ent, {})),
                             "registros_destino": len(destino), "recusados": recusadas if i == 0 else 0,
                             "descartados_provados": descartadas if i == 0 else 0,
+                            "filtrados": filtradas_ if i == 0 else 0,
                             "aguardam_sincronizar": len(aguardam), "editados_no_destino": editados,
                             "apagados_na_origem": apagadas, "soma_origem": so, "soma_destino": sd, "conferido": ok}
             self._fechar_estado(p)

@@ -6,8 +6,9 @@ export interface ParcelaProrrogavel {
   /** Situação da parcela: aberta, parcial, paga, cancelada, renegociada, bloqueada. */
   readonly situacao: string;
   readonly saldo: number;
-  /** Vencimento vigente (AAAA-MM-DD). */
-  readonly vencimento: string;
+  /** Vencimento vigente (AAAA-MM-DD); null na parcela migrada sem o vencimento na origem (decisão 102): a
+   * prorrogação o INFORMA, sem a conferência de "para trás" nem do teto, que não têm referência. */
+  readonly vencimento: string | null;
   /** A parcela já está num borderô ou remessa ainda não liquidados (o banco paga na data combinada). */
   readonly emLotePendente: boolean;
 }
@@ -57,6 +58,14 @@ export function conferirProrrogacao(
     );
   if (!/^\d{4}-\d{2}-\d{2}$/.test(novo) || Number.isNaN(Date.parse(`${novo}T00:00:00Z`)))
     return recusaFin('data-invalida', 'Informe o novo vencimento.', ['vencimento']);
+  if (p.vencimento === null)
+    return motivo && motivo.ativo && motivo.aplicaPagar
+      ? motivo.exigeJustificativa && justificativa.trim().length < JUSTIFICATIVA_PRORROGACAO_MINIMA
+        ? recusaFin('justificativa-obrigatoria', 'Este motivo pede a justificativa (vai para o histórico).', [
+            'justificativa',
+          ])
+        : null
+      : recusaFin('motivo-obrigatorio', 'Escolha o motivo da prorrogação na lista.', ['motivo']);
   const d = dias(p.vencimento, novo);
   if (d <= 0)
     return recusaFin(

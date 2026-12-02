@@ -50,7 +50,9 @@ class Propagador:
         recusa do pai no de-para (`gravidade`). Igual à de `registrar` + `avaliar` (que guardavam a filha); o neto lê a
         gravidade da filha no de-para dela (a recusa grava a mesma gravidade)."""
         p = self._mais_grave((tabela_pai, str(chave_pai)))
-        return p["gravidade"] if p is not None else (gravidade or "alta")
+        g = gravidade or "alta"
+        # W-1: a raiz que o de-para já guarda não entra no propagador (`CargaMapa._prop_recusa`): o máximo das duas
+        return g if p is None or _g(g) > _g(p["gravidade"]) else p["gravidade"]
 
     def avaliar(self, tabela, chave, referencias):
         """`referencias`: [(coluna, tabela_pai, chave_pai)] da linha. Para cada pai pendente, devolve a pendência

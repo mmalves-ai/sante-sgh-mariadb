@@ -593,6 +593,15 @@ export async function montarRemessaPix(
   const fechadas = linhas.filter(
     (x) => !['aberta', 'parcial'].includes(texto(x['situacao'])) || !(numero(x['saldo']) > 0),
   );
+  // V-2 (decisão 102, G3): a parcela migrada sem vencimento na origem não entra em remessa até ele ser informado
+  // (pela prorrogação); nunca a data do pagamento como vencimento presumido.
+  const semVencimento = linhas.filter((x) => x['vencimento'] == null);
+  if (semVencimento.length > 0)
+    throw recusa(
+      'parcela-sem-vencimento',
+      `Parcela com o vencimento não informado (migrada sem ele): informe o vencimento antes de pagar: ${semVencimento.map((x) => numero(x['id'])).join(', ')}.`,
+      { campos: ['parcelas'] },
+    );
   if (fechadas.length > 0)
     throw recusa(
       'titulo-ja-baixado',
@@ -1091,6 +1100,7 @@ export async function parcelasParaPix(l: Leitor, est: number) {
       WHERE t.estabelecimento_id = ? AND p.excluido_em IS NULL AND t.excluido_em IS NULL
         AND (t.empresa_fornecedora_id IS NOT NULL OR t.profissional_id IS NOT NULL)
         AND t.situacao NOT IN ('cancelado','renegociado') AND p.situacao IN ('aberta','parcial') AND p.saldo > 0
+        AND p.vencimento IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM parcela_remessa_bancaria pr2 JOIN remessa_bancaria r ON r.id = pr2.remessa_bancaria_id
                          WHERE pr2.parcela_pagar_id = p.id AND pr2.situacao = 'pendente' AND pr2.excluido_em IS NULL
                            AND r.excluido_em IS NULL AND r.situacao <> 'cancelada')

@@ -165,13 +165,13 @@ export function segmentosCarga(p: ProgressoCarga | null, percentualExecucao = 0)
       linhasGravadas: (p?.gravadas ?? 0) + (p?.puladasIguais ?? 0),
       linhasRecusadas: p?.recusadas ?? 0,
       linhasRestantes: 0,
-      linhasDescartadas: p?.descartadasProvadas ?? 0,
+      linhasDescartadas: filtradasComProva(p),
       percentualErros: 0,
       daBase: false,
     };
   }
-  // descartadas com prova contam como resolvidas (segmento verde), não como erro
-  const descartadas = (p.descartadasProvadas as number | undefined) ?? 0; // motor antigo não envia
+  // filtradas com prova (descartes e filtros do mapa, W-2) contam como resolvidas (segmento verde), não como erro
+  const descartadas = filtradasComProva(p);
   const ok = p.gravadas + p.puladasIguais + descartadas;
   const gravado = limitar((ok / total) * 100);
   const recusado = Math.min(limitar((p.recusadas / total) * 100), 100 - gravado);
@@ -188,6 +188,30 @@ export function segmentosCarga(p: ProgressoCarga | null, percentualExecucao = 0)
     percentualErros: Math.round(limitar((p.recusadas / total) * 100) * 10) / 10,
     daBase: false,
   };
+}
+
+/** W-2: linhas fechadas com prova (descartadas + filtradas pelo mapa); motor antigo só manda `descartadasProvadas`. */
+export function filtradasComProva(p: ProgressoCarga | null | undefined): number {
+  if (!p) return 0;
+  return Math.max(p.filtradasComProva ?? 0, (p.descartadasProvadas ?? 0) + (p.filtradas ?? 0));
+}
+
+/** W-2: regras de recusa (pedem ação) e de filtro com prova, da maior contagem para a menor. */
+export interface LinhaPorRegra {
+  readonly regra: string;
+  readonly tipo: 'recusada' | 'filtrada';
+  readonly linhas: number;
+}
+
+export function linhasPorRegra(p: ProgressoCarga | null | undefined): LinhaPorRegra[] {
+  if (!p) return [];
+  const de = (o: Record<string, number> | undefined, tipo: LinhaPorRegra['tipo']) =>
+    Object.entries(o ?? {})
+      .filter(([, n]) => n > 0)
+      .map(([regra, linhas]) => ({ regra, tipo, linhas }));
+  return [...de(p.recusasPorRegra, 'recusada'), ...de(p.filtradasPorRegra, 'filtrada')].sort(
+    (a, b) => b.linhas - a.linhas || a.regra.localeCompare(b.regra),
+  );
 }
 
 /** Amostra do andamento: linhas processadas e o instante do batimento (ms). */

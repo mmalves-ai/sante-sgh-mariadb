@@ -286,6 +286,8 @@ describe('api da tela de carga', () => {
       puladasIguais: 10,
       recusadas: 0,
       descartadasProvadas: 0,
+      filtradas: 0,
+      filtradasComProva: 0,
       pendenciasAviso: 0,
       base: {
         linhasOrigem: 1000,
@@ -344,6 +346,50 @@ describe('tela Carga e sincronismo', () => {
     expect(w.find('[data-testid="carga-pausar"]').attributes('disabled')).toBeUndefined();
     expect(w.find('[data-testid="carga-iniciar"]').attributes('disabled')).toBeDefined();
     expect(w.html()).not.toMatch(/<select/);
+    w.unmount();
+  });
+
+  it('W-2: filtradas com prova (movimento_sem_lote) separadas das recusadas, com a contagem e a regra', async () => {
+    const pw = {
+      ...progresso,
+      gravadas: 1000,
+      puladasIguais: 0,
+      recusadas: 500,
+      descartadasProvadas: 0,
+      filtradas: 2000,
+      filtradasComProva: 2000,
+      recusasPorRegra: { restricao_destino_1048: 500 },
+      filtradasPorRegra: { movimento_sem_lote: 2000 },
+    };
+    servidor({
+      [`GET ${B}/conectores`]: () => conectores,
+      [`GET ${B}/clientes/prontocardio/carga`]: () =>
+        cargaAtivaResp({
+          progresso: pw,
+          conciliacaoCarga: { recusadas: 500, filtradasComProva: 2000, conferido: false },
+        }),
+    });
+    const w = montar();
+    await flushPromises();
+    await flushPromises();
+    expect(w.find('[data-testid="carga-recusadas-exec"]').text()).toBe('Recusadas (pedem ação): 500');
+    expect(w.find('[data-testid="carga-filtradas-exec"]').text()).toContain('Filtradas com prova');
+    expect(w.find('[data-testid="carga-filtradas-exec"]').text()).toContain('2.000');
+    // as filtradas não entram como erro: a barra de recusas segue com as 500
+    expect(w.find('[data-testid="carga-erros"]').text()).toContain('500 recusadas (5% do total)');
+    expect(w.find('[data-testid="carga-descartadas"]').text()).toContain('2.000');
+    expect(w.find('[data-testid="seg-gravado"]').attributes('style')).toContain('width: 30%');
+    const regras = w.findAll('[data-testid="carga-por-regra"] tbody tr');
+    expect(regras.map((r) => [r.attributes('data-tipo'), r.findAll('td')[0]!.text()])).toEqual([
+      ['filtrada', 'movimento_sem_lote'],
+      ['recusada', 'restricao_destino_1048'],
+    ]);
+    expect(regras[0]!.text()).toContain('Filtrada com prova');
+    expect(regras[0]!.text()).toContain('2.000');
+    expect(regras[1]!.text()).toContain('Recusada (pede ação)');
+    const conc = w.find('[data-testid="carga-conciliacao"]').text();
+    expect(conc).toContain('500 linhas recusadas');
+    expect(conc).toContain('2.000 linhas filtradas com prova');
     w.unmount();
   });
 

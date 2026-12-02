@@ -249,8 +249,11 @@ export class ServicoFinanceiro {
           podeAprovar: s.pode('financeiro.tituloPagar.aprovar'),
         }),
     );
+    // decisão 102: a parcela migrada sem vencimento na origem recebe o primeiro vencimento (não é prorrogação)
     return resultadoFin(
-      `Vencimento prorrogado de ${r.vencimentoAnterior} para ${r.vencimento} (o original, ${r.vencimentoOriginal}, fica no título).`,
+      r.vencimentoAnterior
+        ? `Vencimento prorrogado de ${r.vencimentoAnterior} para ${r.vencimento} (o original, ${r.vencimentoOriginal}, fica no título).`
+        : `Vencimento informado: ${r.vencimento} (a origem não trazia o vencimento desta parcela).`,
       false,
       { prorrogacao: r.id },
     );

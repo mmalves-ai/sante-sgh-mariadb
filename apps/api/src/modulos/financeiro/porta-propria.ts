@@ -1844,7 +1844,9 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghFinanceiro {
         'SELECT id, ativo, aplica_pagar, exige_justificativa FROM motivo_prorrogacao WHERE id = ?',
         [d.motivo],
       );
-      const anterior = dataIso(p['vencimento']) ?? '';
+      // V-2 (decisão 102): a parcela migrada sem vencimento na origem recebe aqui o vencimento informado (o original
+      // também, que nunca existiu), e o passo fica no histórico como inclusão, com o anterior vazio.
+      const anterior = dataIso(p['vencimento']);
       recusar(
         conferirProrrogacao(
           {
@@ -1873,10 +1875,17 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghFinanceiro {
       );
       const parcela = numero(p['id']);
       // O vencimento original não muda; a parcela passa a valer pelo novo e o passo fica no histórico.
-      await tx.alterar('parcela_pagar', parcela, numero(p['versao']), { vencimento: d.vencimento });
+      await tx.alterar(
+        'parcela_pagar',
+        parcela,
+        numero(p['versao']),
+        anterior === null
+          ? { vencimento: d.vencimento, vencimento_original: d.vencimento }
+          : { vencimento: d.vencimento },
+      );
       const id = await tx.incluir('prorrogacao_parcela', {
         parcela_pagar_id: parcela,
-        operacao: 'alteracao',
+        operacao: anterior === null ? 'inclusao' : 'alteracao',
         vencimento_anterior: anterior,
         vencimento_novo: d.vencimento,
         motivo_prorrogacao_id: d.motivo,
@@ -1886,9 +1895,9 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghFinanceiro {
       });
       return {
         id,
-        vencimentoAnterior: anterior,
+        vencimentoAnterior: anterior ?? '',
         vencimento: d.vencimento,
-        vencimentoOriginal: dataIso(p['vencimento_original']) ?? anterior,
+        vencimentoOriginal: dataIso(p['vencimento_original']) ?? anterior ?? d.vencimento,
       };
     },
     async aprovarTitulo(d) {
