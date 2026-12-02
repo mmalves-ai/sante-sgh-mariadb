@@ -1026,8 +1026,10 @@ class Carga:
             if r[0] is None and r[3] and (tab, None if chave is None else str(chave)[:500], r[3]) in na_pend:
                 rec_todas += 1
             vs = vistas.get(tab)
-            vs = getattr(vs, "atual", vs)  # X-1 (paralelo.CompactoPartes): a chave do lote está na parte em memória
-            if not isinstance(vs, (set, dict)) or chave not in vs:
+            if hasattr(vs, "tem"):  # X-1 (paralelo.CompactoPartes): a chave do lote (parte em memória ou `ult`)
+                if not vs.tem(chave):
+                    continue
+            elif not isinstance(vs, (set, dict)) or chave not in vs:
                 continue
             a = d.setdefault(tab, [0, 0, 0, 0, 0, 0, 0])
             if r[0] is None and r[3] in FECHADAS:  # não copiada com prova: à parte, nunca recusa

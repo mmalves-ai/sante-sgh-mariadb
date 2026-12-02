@@ -266,5 +266,93 @@ class X1PaiGrande(unittest.TestCase):
         self.assertEqual(dict(o.abrir().items()), {"k1": HD.hex()})
 
 
+class X1bRevisao(unittest.TestCase):
+    """X-1b (revisão adversarial do 04b4dd7b1): cada caso falhava antes da correção."""
+    def setUp(self):
+        X1PaiGrande.setUp(self)
+
+    def _cheio(self, cm, n=10):
+        for i in range(n):
+            cm.existente[T][str(i)] = (i, H, HD, None, None)
+
+    def test_fora_da_poda_na_duvida(self):  # pontos 1, 2, 3 e 6
+        auto = {"coluna": "PAI", "regra": "chave_origem", "referencia": T}
+        planos = {
+            "autorreferencia": dict(P, colunas={DT: [auto]}),
+            "passos_na_propria": dict(P, colunas={DT: [{"coluna": "X", "passos": [{"tabela": T}]}]}),
+            "filtro_na_propria": dict(P, filtros=[{"coluna": "X", "passos": [{"tabela": T}]}]),
+            "chave_destino": dict(P, destinos=[DT, "sec"]),
+            "agrupada": dict(P, opcoes={DT: {"agrupar": ["A"]}}),
+            "desdobrada": dict(P, opcoes={DT: {"desdobrar": {"x": "y"}}}),
+            "por_pai": dict(P, opcoes={DT: {"por_pai": "TOUTRA"}}),
+            "provisorio": dict(P, tabela="TBCONVEN"),
+            "sem_chave": dict(P, chave=[]),
+        }
+        for nome, p in planos.items():
+            cm = _cm(tempfile.mkdtemp(dir=self._pasta.name), True)
+            cm.existente[p["tabela"]] = cm.existente[T]
+            self._cheio(cm)
+            self.assertFalse(cm._x1_depara(p, 1), nome)
+            self.assertNotIsInstance(cm.existente[p["tabela"]], depara_bloco.DeParaBloco, nome)
+            self.assertEqual(cm.cr.lotes, [], nome)  # nenhuma consulta (pontual ou não)
+        cm = _cm(tempfile.mkdtemp(dir=self._pasta.name), True)
+        self._cheio(cm)
+        self.assertTrue(cm._x1_depara(P, 1))  # a tabela simples continua podando
+        d = cm.existente[T]
+        d._apag.add("velho")  # ponto 6: o apagamento vai adiante na poda seguinte
+        d["novo"] = (1, H, HD, None, None)
+        self.assertTrue(cm._x1_depara(P, 1))
+        self.assertIn("velho", d._apag)
+        d._cheio = carga.DePara()  # já lido inteiro: não troca (os apagamentos estão só nele)
+        self.assertFalse(cm._x1_depara(P, 1))
+        self.assertIs(cm.existente[T], d)
+
+    def test_autorreferencia_sem_pontual(self):  # ponto 1: a tabela fora da poda não vai ao banco por linha
+        cm = _cm(self._pasta.name, True)
+        cm._x1_grande = dict(P, colunas={DT: [{"coluna": "PAI", "referencia": T}]})
+        with mock.patch.dict(os.environ, {"CONECTOR_X1_PARTE": "500"}):
+            _carregar(cm, 0, 3000, lote=200)
+        self.assertEqual([x for x in cm.cr.lotes if x == 1], [])
+        self.assertNotIsInstance(cm.existente[T], depara_bloco.DeParaBloco)
+
+    def test_bloco_inteiro_na_troca(self):  # ponto 4: o resto do bloco (12 mil linhas, 3 lotes) vai inteiro
+        cm = _cm(self._pasta.name, True)
+        self._cheio(cm)
+        pre = cm._x1_chaves(T, ["ID"])
+        pre([{"ID": i} for i in range(12000)])
+        self.assertTrue(cm._x1_depara(P, 1))
+        self.assertEqual(sum(cm.cr.lotes), 12000)
+        self.assertNotIn(1, cm.cr.lotes)
+
+    def test_desfazer_alcanca_parte_anterior(self):  # ponto 5
+        o = paralelo.CompactoPartes(ResumoOrigem())
+        o["a"], o["b"] = HD.hex(), HD.hex()
+        o.despejar()
+        o["c"] = HD.hex()
+        o.pop("b", None)  # o desfazer do lote: a chave estava na parte anterior
+        o.despejar()
+        o["b"] = H.hex() * 2  # gravada de novo depois: vale
+        o.pop("a", None)
+        esperado = {"c": HD.hex(), "b": H.hex() * 2}
+        self.assertEqual(dict(o.abrir().items()), esperado)
+        self.assertEqual(dict(pickle.loads(pickle.dumps(o)).abrir().items()), esperado)
+        v = paralelo.CompactoPartes(set())
+        v.add("k")
+        v.despejar()
+        v.add("k")  # repetida logo depois da parte: o placar a acha (`tem`)
+        self.assertTrue(v.tem("k"))
+        self.assertFalse(v.tem("z"))
+
+    def test_medir_e_no_disco(self):  # ponto 7
+        v = paralelo.CompactoPartes(set())
+        self.assertFalse(v.no_disco())
+        v.add("a")
+        v.add("b")
+        cm = types.SimpleNamespace(vistas={T: v}, origem={}, aguardam={}, existente={})
+        self.assertEqual(paralelo.medir(cm)["vistas_linhas"], 2)
+        v.despejar()
+        self.assertTrue(v.no_disco())
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -291,10 +291,13 @@ class CompactoPartes(Compacto):
     é um `Compacto` no disco (`_NoDisco`). `abrir` junta tudo na ordem (o mesmo conjunto ou dicionário que a memória
     teria: a última escrita vale). `len` soma as partes e `atual` (batimento e placar); a chave igual à última
     acrescentada (`ult`: a repetida da leitura em ordem pela chave) não entra de novo."""
-    __slots__ = ("partes", "atual", "ult")
+    __slots__ = ("partes", "atual", "ult", "apag", "apags")
 
     def __init__(self, atual):
         self.dados, self.n, self.partes, self.atual, self.ult = b"", 0, [], atual, None
+        # X-1b: chave tirada (desfazer do lote) que pode estar numa parte anterior: `apag` vale sobre as partes já
+        # gravadas; ao despejar vai a `apags[i]` (aplicado depois das partes [:i]) e o `abrir` a respeita
+        self.apag, self.apags = set(), {}
 
     def __len__(self):
         return self.n + len(self.atual)
@@ -312,10 +315,15 @@ class CompactoPartes(Compacto):
         return self.atual.get(k, d)
 
     def pop(self, k, *d):
+        if self.partes:
+            self.apag.add(k)
         return self.atual.pop(k, *d)
 
     def despejar(self):
         """A parte em memória vai ao disco (só depois do commit: nada do lote fica por desfazer)."""
+        if self.apag:
+            self.apags[len(self.partes)] = self.apags.get(len(self.partes), set()) | self.apag
+            self.apag = set()
         if self.atual:
             c = Compacto(self.atual)
             c.para_disco()
@@ -326,13 +334,28 @@ class CompactoPartes(Compacto):
     # ----- conciliação, canal e medição -----
     def abrir(self):
         tudo = type(self.atual)()
-        for c in self.partes:
+        for i, c in enumerate(self.partes):
+            self._tirar(tudo, self.apags.get(i))
             tudo.update(c.abrir())
+        self._tirar(tudo, self.apags.get(len(self.partes)))
+        self._tirar(tudo, self.apag)
         tudo.update(self.atual)
         return tudo
 
+    @staticmethod
+    def _tirar(tudo, ks):
+        for k in ks or ():
+            if isinstance(tudo, set):
+                tudo.discard(k)
+            else:
+                tudo.pop(k, None)
+
+    def tem(self, k):
+        """Placar: a chave do lote (em `atual`, ou a repetida que `ult` não acrescentou de novo)."""
+        return k in self.atual or (k == self.ult and k is not None)
+
     def no_disco(self):
-        return all(c.no_disco() for c in self.partes)
+        return bool(self.partes) and all(c.no_disco() for c in self.partes)
 
     def para_disco(self):
         self.despejar()
@@ -347,12 +370,13 @@ class CompactoPartes(Compacto):
     def __reduce__(self):
         # as partes em disco vão como `bytes` (o arquivo de despejo é do processo)
         return _partes_de, ([(c.dados.ler() if isinstance(c.dados, _NoDisco) else c.dados, c.n) for c in self.partes],
-                            self.n, self.atual)
+                            self.n, self.atual, self.apag, self.apags, self.ult)
 
 
-def _partes_de(partes, n, atual):
+def _partes_de(partes, n, atual, apag=None, apags=None, ult=None):
     c = CompactoPartes(atual)
     c.partes, c.n = [_compacto_de(d, k) for d, k in partes], n
+    c.apag, c.apags, c.ult = apag or set(), apags or {}, ult
     return c
 
 
@@ -373,8 +397,9 @@ def compactos_para_disco(cm, p):
 
 def medir(cm):
     """Tamanho do estado do coordenador (linhas por estrutura e RSS), só contagens."""
-    def soma(d):
-        return sum(len(x) for x in d.values() if isinstance(x, (set, dict)))
+    def soma(d):  # X-1b: a parte em memória da tabela em curso (CompactoPartes.atual) também
+        return sum(len(x) for x in d.values() if isinstance(x, (set, dict))) + sum(
+            len(x.atual) for x in d.values() if isinstance(x, CompactoPartes))
     vistas, origem, aguardam, ext = (getattr(cm, n, None) or {} for n in ("vistas", "origem", "aguardam", "existente"))
     cs = [x for d in (vistas, origem, aguardam) for x in d.values() if isinstance(x, Compacto)]
     comp = sum(x.bytes_heap() if isinstance(x, CompactoPartes) else len(x.dados) for x in cs if not x.no_disco())

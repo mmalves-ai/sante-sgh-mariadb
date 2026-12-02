@@ -1809,9 +1809,8 @@ class CargaMapa(carga.Carga):
                 ls = [dict(zip(nomes, x)) for x in it]
                 hs = [bytes.fromhex(hash_linha([d[c] for c in p["lidas"]])) for d in ls]
                 px = self._x1_chaves(t, nomes)  # X-1: a própria chave (o salto também a lê), com o de-para no banco
-                if px:
-                    for k in range(0, len(ls), depara_bloco.LOTE):
-                        px(ls[k:k + depara_bloco.LOTE])
+                if px:  # X-1b: o bloco inteiro de uma vez (o prefetch parte em lotes; `_x1_ult` cobre o bloco todo)
+                    px(ls)
                 if self._saltar_bloco(p, ini, ls, hs):
                     continue
                 rf = self.__dict__.get("_d7_refs")
@@ -3627,11 +3626,12 @@ class CargaMapa(carga.Carga):
         `_DeParaSobDemanda`), chave declarada (a linha acha a própria chave pelo prefetch) e sem a soma da adoção (que
         percorre o de-para inteiro a cada linha)."""
         t = p["tabela"]
-        if not getattr(self.existente, "depara_bloco", False) or not p["chave"] or any(
-                (o or {}).get("somar") for o in (p.get("opcoes") or {}).values()):
+        if not getattr(self.existente, "depara_bloco", False) or self._x1_fora(p):
             return False
         d = dict.get(self.existente, t)
-        if isinstance(d, depara_bloco.DeParaBloco) and d._cheio is None:
+        if isinstance(d, depara_bloco.DeParaBloco) and d._cheio is not None:
+            return False  # X-1b: já lido inteiro (alguém percorreu): os apagamentos estão só nele; fica em memória
+        if isinstance(d, depara_bloco.DeParaBloco):
             if DePara.__len__(d._loc) < lim:
                 return False
             # o gravado já está no conector_origem; o LRU (as chaves próprias já lidas, que a tabela não relê) também
@@ -3651,6 +3651,23 @@ class CargaMapa(carga.Carga):
         if u is not None:  # o resto do bloco em curso (já lido antes do commit) também por lote, não chave a chave
             d.prefetch(u[0](u[1]))
         return True
+
+    @staticmethod
+    def _x1_fora(p):
+        """X-1b: na dúvida a tabela fica FORA da poda do de-para (caminho em memória): sem chave; mais de um destino
+        (`chave/destino`, desdobrado, índices `_idx_sec`/`_itens_por_pai`/`_sec_novas`); qualquer opção do destino
+        (agrupar, adotar, desdobrar, por_pai, somar...); cadastro provisório (o `del` do completar); e a tabela que se
+        cita nas colunas ou nos filtros (autorreferência, `_pai_branco_lixo`, passos): a linha leria o próprio de-para
+        por chave que o prefetch não traz."""
+        t = p["tabela"]
+        if not p["chave"] or len(p["destinos"]) != 1 or t in PROVISORIO or any(
+                (o or {}) for o in (p.get("opcoes") or {}).values()):
+            return True
+        for c in [c for cs in (p.get("colunas") or {}).values() for c in cs] + list(p.get("filtros") or ()):
+            if c.get("referencia") == t or t in mapa.tabelas_dos_passos(c.get("passos")) or (
+                    c.get("cod") and t in json.dumps(c.get("cod"), default=str)):
+                return True
+        return False
 
     def _x1_chaves(self, t, nomes, sel=None):
         """X-1: prefetch das chaves da própria linha (principal e `chave/destino` dos secundários) quando o de-para da
