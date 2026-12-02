@@ -195,7 +195,7 @@ import unicodedata
 import pymysql
 
 from . import sincronizar as sincronizar_mod
-from . import carga, continuar, continuidade, depara, depara_bloco, mapa, memoria, paralelo, sentinela
+from . import carga, conciliar_fluxo, continuar, continuidade, depara, depara_bloco, mapa, memoria, paralelo, sentinela
 from .carga import AGORA, ErroCarga, chave_txt, soma
 from .depara_compacto import DePara, ResumoOrigem, tabela
 from .leitor import hash_bloco, hash_linha
@@ -1353,6 +1353,8 @@ class CargaMapa(carga.Carga):
         self._faixas_so, self._faixa_lim, self._faixa_dts, self._reservar = None, None, frozenset(), None
         self._autoinc = {}                  # destino -> tem `id` autoincremento
         self._filho_pai = {}                # (dt, coluna, tabela do pai) -> [(id da filha, id esperado do pai)]
+        # X-2: (dt, coluna, tabela do pai, "v"|"d") -> verificados/divergentes já conferidos durante a tabela grande
+        self._filho_pai_contas = {}
         self.chave_cofre = continuidade.chave_mestra()
         self.pular = frozenset(pular)       # continuação: tabelas concluídas pela execução interrompida (continuar.py)
         # {tabela pulada: execução que a concluiu} (cadeia de continuações); lista simples: a interrompida
@@ -3608,6 +3610,8 @@ class CargaMapa(carga.Carga):
         if p is None or self._fila or p["tabela"] != self.__dict__.get("_tab_atual"):
             return
         t, lim, soltou = p["tabela"], paralelo.x1_parte(), False
+        if self._x1_filho_pai(p, lim):
+            soltou = True
         alvos = [(self.vistas, t)] + [(self.origem, self._nome_ent(t, dt)) for dt in p["destinos"]]
         for d, k in alvos:
             v = d.get(k)
@@ -3620,6 +3624,40 @@ class CargaMapa(carga.Carga):
             soltou = True
         if soltou:
             memoria.devolver()
+
+    def _x1_filho_pai(self, p, lim):
+        """X-2 (medida X-2: o gravador da TBCABTRILHA retinha 84 B por linha, a tupla (id da filha, id do pai) e o int
+        do id em `_filho_pai` até a conferência do fim da carga): depois do commit, com `lim` pares ou mais da tabela
+        grande em curso, os pares desta tabela (os que entraram desde o início dela neste processo, `_x1_fp_ini`) são
+        conferidos já (a mesma leitura de `_conferir_filho_pai`: a linha está no banco) e só as contagens ficam
+        (`_filho_pai_contas`, contador que o canal soma). O começo da lista (o que veio antes desta tabela) fica."""
+        ini = self.__dict__.get("_x1_fp_ini")
+        if ini is None or ini.get("_t") != p["tabela"]:
+            return False  # sem a marca do começo da tabela (armada pelo gravador): nada é conferido antes do fim
+        soltou = False
+        for k, pares in self._filho_pai.items():
+            if k[0] not in p["destinos"]:
+                continue
+            i0 = ini.setdefault(k, 0)
+            if len(pares) - i0 < lim:
+                continue
+            v, d = self._filho_pai_divergentes(k[0], k[1], pares[i0:])
+            for sfx, x in (("v", v), ("d", d)):
+                ck = k + (sfx,)
+                self._filho_pai_contas[ck] = self._filho_pai_contas.get(ck, 0) + x
+            del pares[i0:]
+            soltou = True
+        return soltou
+
+    def _filho_pai_divergentes(self, dt, dc, pares):
+        """(verificados, divergentes) dos pares (id da filha, id esperado do pai) contra o destino relido."""
+        div = 0
+        for i in range(0, len(pares), 1000):
+            bloco = dict(pares[i:i + 1000])
+            lido = dict(self._todas("SELECT id, `%s` FROM `%s` WHERE id IN (%s)" % (
+                dc, dt, ",".join(["%s"] * len(bloco))), tuple(bloco)))
+            div += sum(1 for r, esperado in bloco.items() if lido.get(r) != esperado)
+        return len(pares), div
 
     def _x1_depara(self, p, lim):
         """X-1: o de-para da tabela grande em curso fica no banco. Só com o leitor por bloco do gravador (o
@@ -4735,15 +4773,13 @@ class CargaMapa(carga.Carga):
     def _conferir_filho_pai(self):
         """Código derivado sem perder ligação (ADR 0007, 19): cada filha gravada aponta, no destino relido, para a
         linha do pai que a origem indicava (pelo conector_origem). Só contagens."""
-        res = {}
-        for (dt, dc, pai), pares in sorted(self._filho_pai.items()):
-            div = 0
-            for i in range(0, len(pares), 1000):
-                bloco = dict(pares[i:i + 1000])
-                lido = dict(self._todas("SELECT id, `%s` FROM `%s` WHERE id IN (%s)" % (
-                    dc, dt, ",".join(["%s"] * len(bloco))), tuple(bloco)))
-                div += sum(1 for r, esperado in bloco.items() if lido.get(r) != esperado)
-            res["%s.%s" % (dt, dc)] = {"pai": pai, "verificados": len(pares), "divergentes": div,
+        res, contas = {}, self.__dict__.get("_filho_pai_contas") or {}
+        chaves = set(self._filho_pai) | {k[:3] for k in contas}
+        for (dt, dc, pai) in sorted(chaves):
+            ver, div = self._filho_pai_divergentes(dt, dc, self._filho_pai.get((dt, dc, pai)) or [])
+            ver += contas.get((dt, dc, pai, "v"), 0)  # X-2: os já conferidos durante a tabela grande
+            div += contas.get((dt, dc, pai, "d"), 0)
+            res["%s.%s" % (dt, dc)] = {"pai": pai, "verificados": ver, "divergentes": div,
                                        "conferido": div == 0}
             if div:
                 self._pendencia(pai, "*", "filho_pai_divergente", "alta")
@@ -4877,7 +4913,13 @@ class CargaMapa(carga.Carga):
                 self.seq[col] = cont_seq[k]
             h = self.__dict__.get("_h_salto") or bytes.fromhex(hash_linha([linha[c] for c in p["lidas"]]))
             if self._bloco is not None:
-                blocos.setdefault(self._bloco, []).append(h)
+                hb = blocos.get(self._bloco)
+                if hb is None:
+                    hb = blocos[self._bloco] = sincronizar_mod.HashBloco()
+                if isinstance(hb, list):  # bloco que o salto já guardou como lista (não acontece; por segurança)
+                    hb.append(h)
+                else:
+                    hb.add(h)
             self._grp = self._grupo_linha(linha, chave)
             prov = self.existente.get(t, {}).get(chave)
             completar = None
@@ -5662,14 +5704,17 @@ class CargaMapa(carga.Carga):
         self._commit()
         return res
 
-    def _abrir_estado(self, p):
+    def _abrir_estado(self, p, abrir=True, reconstruir=True, carregar=True):
         """Conciliação: estado da tabela descompactado (paralelo.Compacto), refeito do controle (tabela pulada na
         continuação) e de-para carregado sob demanda."""
         t = p["tabela"]
         if t in self.pular:
-            continuar.reconstruir(self, p)
-        elif t not in self.existente:
+            if reconstruir:
+                continuar.reconstruir(self, p)
+        elif t not in self.existente and carregar:  # X-3: a conciliação em fluxo lê o de-para do banco, em fluxo
             self._carregar_existente(t)
+        if not abrir:  # X-3: a conciliação em fluxo lê o estado parte a parte, sem abrir
+            return
         for nome, k in [("vistas", t)] + [(n, self._nome_ent(t, dt)) for dt in p["destinos"]
                                           for n in ("origem", "aguardam")]:
             d = getattr(self, nome)
@@ -5704,7 +5749,7 @@ class CargaMapa(carga.Carga):
                           (self.eid, ent[:64], ro, rd, pe, "", ok))
 
     # ----- conciliação (destino relido do banco) -----
-    def _destino(self, p, dt, ent, principal):
+    def _destino_linhas(self, p, dt, ent, principal, fluxo=False):
         info = self._info(dt)
         cols, vistos = [], set()
         # recusas fase 3 (motor da suíte): coluna só da criação fora do resumo (como no _valores)
@@ -5721,13 +5766,12 @@ class CargaMapa(carga.Carga):
             cols.append(c)
         ed = "(d.versao > 1 OR d.alterado_em IS NOT NULL)" if {"versao", "alterado_em"} <= set(info) else "0"
         sel = ", ".join(["co.chave_original"] + ["d.`%s`" % c["destino"] for c in cols] + [ed])
-        rs = self._todas("SELECT %s FROM %s.conector_origem co JOIN `%s` d ON d.id=co.id_destino WHERE"
-                         " co.tabela_origem=%%s AND co.entidade_destino=%%s" % (sel, self.ctl, dt),
-                         (p["tabela"], ent if principal else dt))
+        sql = ("SELECT %s FROM %s.conector_origem co JOIN `%s` d ON d.id=co.id_destino WHERE"
+               " co.tabela_origem=%%s AND co.entidade_destino=%%s" % (sel, self.ctl, dt))
+        args = (p["tabela"], ent if principal else dt)
         marca = "/" + dt
         desd = principal and self._desdobrado(p, dt)
-        saida = {}
-        for r in rs:
+        for r in (self._linhas_fluxo(sql, args) if fluxo else self._todas(sql, args)):
             k = base = r[0]
             item = False
             if not principal or desd:
@@ -5737,54 +5781,204 @@ class CargaMapa(carga.Carga):
                     j = k.rfind(marca + "/")
                     base, k, item = k[:j], k[:j] + k[j + len(marca):], True
             # principal desdobrado: a linha (sem rótulo) só conta as linhas; os itens entram na soma
-            saida[k if item or not desd else (k, "linha")] = ("|".join(canon(x) for x in r[1:-1]), bool(r[-1]),
-                                                               base)
-        return saida
+            yield (k if item or not desd else (k, "linha"), "|".join(canon(x) for x in r[1:-1]), bool(r[-1]), base)
+
+    def _destino(self, p, dt, ent, principal):
+        return {k: (txt, ed, base) for k, txt, ed, base in self._destino_linhas(p, dt, ent, principal)}
+
+    def _linhas_fluxo(self, sql, args):
+        """X-3: o destino em lotes por cursor sem buffer (nada mais fala com o banco enquanto ele é lido)."""
+        with self._c_fluxo() as c:
+            c.execute(sql, args)
+            lote = getattr(c, "fetchmany", None)
+            while True:
+                rs = lote(20000) if lote else c.fetchall()
+                if not rs:
+                    break
+                yield from rs
+                if not lote:
+                    break
+
+    def _conciliar_tabela(self, p, contagens, res):
+        """Caminho antigo (tabela pequena): o estado da tabela aberto inteiro e o destino inteiro na memória."""
+        t = p["tabela"]
+        self._abrir_estado(p, reconstruir=False)  # a pulada já refeita no `conciliar`
+        vistas = self.vistas.get(t, set())
+        for i, dt in enumerate(p["destinos"]):
+            ent = self._nome_ent(t, dt)
+            bruto = self._destino(p, dt, ent, i == 0)
+            desd = i == 0 and self._desdobrado(p, dt)
+            destino, apagadas, linhas = {}, 0, 0
+            for k, (txt, ed, base) in bruto.items():
+                if desd and isinstance(k, tuple):  # linha do principal desdobrado
+                    if base in vistas:
+                        linhas += 1
+                    else:
+                        apagadas += 1
+                        if base not in self._excluidas.get(t, ()):
+                            self._pendencia(t, base, "apagada_aguarda_sincronizar", "media")
+                    continue
+                if base not in vistas:
+                    if i == 0 and not desd:
+                        apagadas += 1
+                        if k not in self._excluidas.get(t, ()):
+                            self._pendencia(t, k, "apagada_aguarda_sincronizar", "media")
+                    continue
+                destino[k] = (hashlib.sha256(txt.encode()).hexdigest(), ed)
+            aguardam = self.aguardam.get(ent, set())
+            so, sd, editados = self._conferir(ent, t, destino, vistas, aguardam)
+            recusadas, descartadas, filtradas_ = carga.contar_recusadas(self.existente.get(t, {}), vistas, True)
+            lidos = int(contagens.get(t, 0))
+            if desd:
+                ok = lidos == len(vistas) == linhas + recusadas + descartadas and so == sd and \
+                    set(self.origem.get(ent, {})) | set(aguardam) == set(destino)
+            elif i == 0:
+                ok = lidos == len(vistas) == len(destino) + recusadas + descartadas and so == sd
+            else:
+                ok = set(self.origem.get(ent, {})) | set(aguardam) == set(destino) and so == sd
+            res[ent] = {"tabela_origem": t, "registros_origem": lidos if i == 0 else len(self.origem.get(ent, {})),
+                        "registros_destino": len(destino), "recusados": recusadas if i == 0 else 0,
+                        "descartados_provados": descartadas if i == 0 else 0,
+                        "filtrados": filtradas_ if i == 0 else 0,
+                        "aguardam_sincronizar": len(aguardam), "editados_no_destino": editados,
+                        "apagados_na_origem": apagadas, "soma_origem": so, "soma_destino": sd, "conferido": ok}
+
+    def _conciliar_em_fluxo(self, p):
+        """X-3: tabela grande (vistas >= paralelo.estado_min()) concilia em fluxo (conciliar_fluxo); a pequena, pelo
+        caminho antigo (a soma de controle dela não muda). CONECTOR_X3=0 volta tudo ao antigo."""
+        return conciliar_fluxo.ligado() and len(self.vistas.get(p["tabela"]) or ()) >= paralelo.estado_min()
+
+    def _conciliar_tabela_fluxo(self, p, contagens, res):
+        """X-3: a mesma conferência do `_conciliar_tabela`, balde a balde (conciliar_fluxo.Baldes): memória do coordenador
+        limitada pelo balde, não pela tabela. Fase A (pela chave de base): vistas x destino -> linhas do principal
+        desdobrado, apagadas na origem (com a pendência) e recusadas; fase B (pela chave da linha): origem, aguardam e
+        destino -> editados (com a pendência), registros e igualdade dos conjuntos. Conjuntos e dicionários exatos por
+        balde: os mesmos `conferido`, contagens e pendências. Só a soma de controle (`soma_origem`/`soma_destino`, gravada
+        em `soma_controle`) passa a ser a soma em fluxo, independente da ordem (conciliar_fluxo.elemento), nos dois lados."""
+        cf = conciliar_fluxo
+        t = p["tabela"]
+        dts = p["destinos"]
+        ents = [self._nome_ent(t, dt) for dt in dts]
+        desds = [i == 0 and self._desdobrado(p, dt) for i, dt in enumerate(dts)]
+        vv = self.vistas.get(t)
+        ba, bb = cf.Baldes(len(vv or ())), cf.Baldes(len(vv or ()))
+        apagadas, linhas = [0] * len(dts), [0] * len(dts)
+        nd, no, na, editados, so, sd = ([0] * len(dts) for _ in range(6))
+        igual = [True] * len(dts)
+        nvistas = recusadas = descartadas = filtradas_ = 0
+        ext, exc = self.existente.get(t, {}), self._excluidas.get(t, ())
+        try:
+            for op, k, _ in cf.eventos(vv):
+                ba.por(k, (0, op, k))
+            for i, dt in enumerate(dts):
+                for k, txt, ed, base in self._destino_linhas(p, dt, ents[i], i == 0, fluxo=True):
+                    ba.por(base, (1, i, k, hashlib.sha256(txt.encode()).hexdigest(), ed, base))
+                for op, k, x in cf.eventos(self.origem.get(ents[i])):
+                    bb.por(k, (2, i, op, k, x))
+                for op, k, _ in cf.eventos(self.aguardam.get(ents[i])):
+                    bb.por(k, (3, i, op, k))
+            # o de-para ainda não lido no coordenador (o `_carregar_existente` o leria inteiro) ou podado pela X-1
+            # (DeParaBloco sem a leitura inteira: o `get` chave a chave do contar_recusadas encheria o LRU, até 256 MB)
+            # vai em fluxo do banco aos baldes, com o que o get veria (`_loc` por cima e
+            # `_apag` fora). O de-para em memória (dict) é consultado direto, balde a balde.
+            podado = t not in self.existente or isinstance(ext, depara_bloco.DeParaBloco) and ext._cheio is None
+            if podado:
+                for k, nulo, r, g in self._linhas_fluxo(
+                        "SELECT chave_original, id_destino IS NULL, regra_recusa, gravidade_recusa FROM %s.conector_origem"
+                        " WHERE tabela_origem=%%s" % self.ctl, (t,)):
+                    ba.por(k, (2, k, (None if nulo else 1, None, None, r, g)))
+                for k, v in (DePara._itens(ext._loc) if t in self.existente else ()):
+                    ba.por(k, (2, k, v))
+                for k in (ext._apag if t in self.existente else ()):
+                    ba.por(k, (3, k))
+            # fase A: pertença às vistas (pela chave de base)
+            for j in range(ba.n):
+                vs, ds, ex, apag = set(), {}, {}, set()
+                for it in ba.balde(j):
+                    if it[0] == 0:
+                        cf.aplicar(vs, it[1], it[2], None)
+                    elif it[0] == 1:
+                        ds[(it[1], it[2])] = it  # a última linha da mesma chave vale (como no dicionário do antigo)
+                    elif it[0] == 2:
+                        ex[it[1]] = it[2]
+                    else:
+                        apag.add(it[1])
+                for k in apag:
+                    ex.pop(k, None)
+                nvistas += len(vs)
+                r = carga.contar_recusadas(ex if podado else ext, vs, True)
+                recusadas, descartadas, filtradas_ = recusadas + r[0], descartadas + r[1], filtradas_ + r[2]
+                for _, i, k, hx, ed, base in ds.values():
+                    if desds[i] and isinstance(k, tuple):  # linha do principal desdobrado
+                        if base in vs:
+                            linhas[i] += 1
+                        else:
+                            apagadas[i] += 1
+                            if base not in exc:
+                                self._pendencia(t, base, "apagada_aguarda_sincronizar", "media")
+                        continue
+                    if base not in vs:
+                        if i == 0 and not desds[i]:
+                            apagadas[i] += 1
+                            if k not in exc:
+                                self._pendencia(t, k, "apagada_aguarda_sincronizar", "media")
+                        continue
+                    bb.por(k, (1, i, k, hx, ed))
+                del vs, ds, ex
+                if j % 16 == 15:
+                    memoria.liberar()
+            # fase B: origem x destino (pela chave da linha)
+            for j in range(bb.n):
+                por = [({}, set(), {}) for _ in dts]
+                for it in bb.balde(j):
+                    o, a, d = por[it[1]]
+                    if it[0] == 1:
+                        d[it[2]] = (it[3], it[4])
+                    elif it[0] == 2:
+                        cf.aplicar(o, it[2], it[3], it[4])
+                    else:
+                        cf.aplicar(a, it[2], it[3], None)
+                for i, (o, a, d) in enumerate(por):
+                    fora = set(a)
+                    for k, (hx, ed) in d.items():  # o `_conferir`, balde a balde
+                        if k not in fora and ed and o.get(k) != hx:
+                            self._pendencia(t, k, "edicao_no_destino", "media")
+                            editados[i] += 1
+                            fora.add(k)
+                    so[i] += sum(cf.elemento(k, v) for k, v in o.items() if k not in fora)
+                    sd[i] += sum(cf.elemento(k, v[0]) for k, v in d.items() if k not in fora)
+                    nd[i], no[i], na[i] = nd[i] + len(d), no[i] + len(o), na[i] + len(a)
+                    if igual[i] and set(o) | a != set(d):
+                        igual[i] = False
+                del por
+        finally:
+            ba.fechar()
+            bb.fechar()
+            memoria.liberar()  # o que os baldes soltaram volta ao sistema (malloc_trim)
+        lidos = int(contagens.get(t, 0))
+        for i, ent in enumerate(ents):
+            s_o, s_d = cf.hexa(so[i]), cf.hexa(sd[i])
+            if desds[i]:
+                ok = lidos == nvistas == linhas[i] + recusadas + descartadas and s_o == s_d and igual[i]
+            elif i == 0:
+                ok = lidos == nvistas == nd[i] + recusadas + descartadas and s_o == s_d
+            else:
+                ok = igual[i] and s_o == s_d
+            res[ent] = {"tabela_origem": t, "registros_origem": lidos if i == 0 else no[i],
+                        "registros_destino": nd[i], "recusados": recusadas if i == 0 else 0,
+                        "descartados_provados": descartadas if i == 0 else 0,
+                        "filtrados": filtradas_ if i == 0 else 0,
+                        "aguardam_sincronizar": na[i], "editados_no_destino": editados[i],
+                        "apagados_na_origem": apagadas[i], "soma_origem": s_o, "soma_destino": s_d, "conferido": ok}
 
     def conciliar(self, contagens):
         res = {}
         for p in self.plano:
-            t = p["tabela"]
-            self._abrir_estado(p)
-            vistas = self.vistas.get(t, set())
-            for i, dt in enumerate(p["destinos"]):
-                ent = self._nome_ent(t, dt)
-                bruto = self._destino(p, dt, ent, i == 0)
-                desd = i == 0 and self._desdobrado(p, dt)
-                destino, apagadas, linhas = {}, 0, 0
-                for k, (txt, ed, base) in bruto.items():
-                    if desd and isinstance(k, tuple):  # linha do principal desdobrado
-                        if base in vistas:
-                            linhas += 1
-                        else:
-                            apagadas += 1
-                            if base not in self._excluidas.get(t, ()):
-                                self._pendencia(t, base, "apagada_aguarda_sincronizar", "media")
-                        continue
-                    if base not in vistas:
-                        if i == 0 and not desd:
-                            apagadas += 1
-                            if k not in self._excluidas.get(t, ()):
-                                self._pendencia(t, k, "apagada_aguarda_sincronizar", "media")
-                        continue
-                    destino[k] = (hashlib.sha256(txt.encode()).hexdigest(), ed)
-                aguardam = self.aguardam.get(ent, set())
-                so, sd, editados = self._conferir(ent, t, destino, vistas, aguardam)
-                recusadas, descartadas, filtradas_ = carga.contar_recusadas(self.existente.get(t, {}), vistas, True)
-                lidos = int(contagens.get(t, 0))
-                if desd:
-                    ok = lidos == len(vistas) == linhas + recusadas + descartadas and so == sd and \
-                        set(self.origem.get(ent, {})) | set(aguardam) == set(destino)
-                elif i == 0:
-                    ok = lidos == len(vistas) == len(destino) + recusadas + descartadas and so == sd
-                else:
-                    ok = set(self.origem.get(ent, {})) | set(aguardam) == set(destino) and so == sd
-                res[ent] = {"tabela_origem": t, "registros_origem": lidos if i == 0 else len(self.origem.get(ent, {})),
-                            "registros_destino": len(destino), "recusados": recusadas if i == 0 else 0,
-                            "descartados_provados": descartadas if i == 0 else 0,
-                            "filtrados": filtradas_ if i == 0 else 0,
-                            "aguardam_sincronizar": len(aguardam), "editados_no_destino": editados,
-                            "apagados_na_origem": apagadas, "soma_origem": so, "soma_destino": sd, "conferido": ok}
+            self._abrir_estado(p, abrir=False, carregar=False)  # tabela pulada refeita do controle
+            if self._conciliar_em_fluxo(p):
+                self._conciliar_tabela_fluxo(p, contagens, res)
+            else:
+                self._conciliar_tabela(p, contagens, res)
             self._fechar_estado(p)
         carga.aplicar_limite_recusa(res)
         principal = {p["tabela"]: self._nome_ent(p["tabela"], p["destinos"][0]) for p in self.plano}

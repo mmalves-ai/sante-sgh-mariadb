@@ -282,6 +282,29 @@ def excluir_apagadas(cm):
     cm._commit()
 
 
+class HashBloco:
+    """X-2: o hash do bloco em fluxo (blake2b na ordem de chegada, igual a `hash_bloco` da lista inteira) e a contagem,
+    sem guardar o hash de 16 B de cada linha até o fim da tabela (~64 B por linha na TBCABTRILHA, 32,9 M linhas)."""
+    __slots__ = ("_h", "n")
+
+    def __init__(self):
+        self._h, self.n = hashlib.blake2b(digest_size=16), 0
+
+    def add(self, h):
+        self._h.update(h)
+        self.n += 1
+
+    def digest(self):
+        return self._h.digest()
+
+    def __len__(self):
+        return self.n
+
+
+def _resumo_bloco(hs):
+    return hs.digest() if isinstance(hs, HashBloco) else bytes.fromhex(hash_bloco([h.hex() for h in hs]))
+
+
 def blocos(cm, t, por_bloco):
     """Hash por bloco de ids contra o guardado: quantos blocos mudaram (e quais sumiram)."""
     antes = {int(b): bytes(h) for b, h in cm._todas(
@@ -289,7 +312,7 @@ def blocos(cm, t, por_bloco):
     iguais = alterados = 0
     with cm._c() as c:
         for b, hs in sorted(por_bloco.items()):
-            hb = bytes.fromhex(hash_bloco([h.hex() for h in hs]))
+            hb = _resumo_bloco(hs)
             if antes.get(b) == hb:
                 iguais += 1
                 continue
