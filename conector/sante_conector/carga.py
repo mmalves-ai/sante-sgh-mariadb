@@ -227,7 +227,8 @@ GRAVIDADE_FILTRO = "baixa"
 # fora_do_filtro_da_carga (filtro sem nome), sem_item_a_gravar e pai_pendente (não são filtro com prova).
 FILTROS_COM_PROVA = frozenset({
     "movimento_sem_lote", "sem_conteudo_util", "dose_alem_do_numero_de_doses", "fator_conversao_zero",
-    "formula_sem_expressao", "lote_quantidade_zero", "ponto_fora_da_escala"})
+    "formula_sem_expressao", "lote_quantidade_zero", "ponto_fora_da_escala",
+    "atendimento_inexistente_origem"})  # J-4 (decisão 114): procedimento da recepção sem atendimento na origem
 FILTROS_SEM_PROVA = frozenset({"licenca_nao_comprovada", "aguarda_dimensao_no_modelo"})
 
 

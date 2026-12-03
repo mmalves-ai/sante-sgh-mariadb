@@ -1084,6 +1084,8 @@ def _passos_em_duas_fases(c, p):
 
 
 def _ler_cond(cond, ler):
+    for sub in cond.get("ou") or cond.get("todas") or ():  # rodada J (J-4): condição composta
+        _ler_cond(sub, ler)
     ler(cond["coluna"])
     if cond.get("difere"):  # rodada F (C2): a outra coluna do `COL<>OUTRA`
         ler(cond["difere"])
@@ -1499,6 +1501,18 @@ class CargaMapa(carga.Carga):
         Pai inexistente ou ambíguo pela encadeada NUNCA é "valor vazio" (F4 conferidor: o nulo casava com o vazio de
         `REF_BRA=N,F,` e a linha de tabela licenciada fora do recorte passava como própria): a condição fica FORA e a
         regra do pai vai para `pend` (visível; ADR 0007, 19)."""
+        if cond.get("ou"):  # rodada J (J-4): alguma vale; fora, a pai_inexistente das encadeadas é a prova
+            pp = []
+            for sub in cond["ou"]:
+                q = []
+                if self._cond(linha, sub, q):
+                    return True
+                pp.extend(q)
+            if pend is not None:
+                pend.extend(x for x in pp if x[0] != "pai_inexistente")
+            return False
+        if cond.get("todas"):  # rodada J (J-4): todas valem
+            return all(self._cond(linha, sub, pend) for sub in cond["todas"])
         v = linha.get(cond["coluna"])
         if cond.get("difere"):  # rodada F (C2): `COL<>OUTRA`; alguma nula: dentro; iguais: fora
             w = linha.get(cond["difere"])
@@ -4964,7 +4978,8 @@ class CargaMapa(carga.Carga):
         self._d7_refs = self._refs_bloco(p)
         # revisão R-W (2): o filtro que compara com o pai (`comparar_pai`) também fica fora do corte do prefetch
         self._d7_filtros = [f for f in p.get("filtros") or []
-                            if not f.get("passos") and not f.get("cod") and not f.get("comparar_pai")]
+                            if not f.get("passos") and not f.get("cod") and not f.get("comparar_pai")
+                            and not f.get("ou") and not f.get("todas")]
         for linha, ch_sem in self._linhas_mapa(p):
             if n and n % LOTE_COMMIT == 0:
                 # commit do lote ENTRE linhas, no começo da seguinte: vale também para a linha que sai pelo `continue`
