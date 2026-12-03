@@ -1286,6 +1286,11 @@ def _tipo_declaracao(c):
             return k
     return _K_CONV
 
+# B3: opções do destino SECUNDÁRIO com que a tabela grande continua na poda da X-1 (`_x1_fora`); provado pelo
+# test_b3_memoria_varredura (o mesmo resultado que a carga sem a poda, CONECTOR_X1=0)
+X1_OPCOES_SEGURAS = frozenset({"opcional", "se", "exige", "antes", "adotar", "agrupar"})
+
+
 class CargaMapa(carga.Carga):
     def __init__(self, leitor, cr, ctl, eid, imagem_id, mapa_exec, progresso=None, entidades_usadas=(),
                  sincronizar=False, limite_exclusao=None, confirmar_exclusao_em_massa=False, limite_global=None,
@@ -3692,15 +3697,26 @@ class CargaMapa(carga.Carga):
 
     @staticmethod
     def _x1_fora(p):
-        """X-1b: na dúvida a tabela fica FORA da poda do de-para (caminho em memória): sem chave; mais de um destino
-        (`chave/destino`, desdobrado, índices `_idx_sec`/`_itens_por_pai`/`_sec_novas`); qualquer opção do destino
-        (agrupar, adotar, desdobrar, por_pai, somar...); cadastro provisório (o `del` do completar); e a tabela que se
-        cita nas colunas ou nos filtros (autorreferência, `_pai_branco_lixo`, passos): a linha leria o próprio de-para
-        por chave que o prefetch não traz."""
-        t = p["tabela"]
-        if not p["chave"] or len(p["destinos"]) != 1 or t in PROVISORIO or any(
-                v for o in (p.get("opcoes") or {}).values() for v in (o or {}).values()):
+        """X-1b: na dúvida a tabela fica FORA da poda do de-para (caminho em memória): sem chave; opção no destino
+        principal ou opção do secundário fora de `X1_OPCOES_SEGURAS` (desdobrar, por_pai, somar, complementa...: os
+        índices `_itens_por_pai`/`_soma_das_variantes` percorrem o de-para inteiro); cadastro provisório (o `del` do
+        completar); e a tabela que se cita nas colunas ou nos filtros (autorreferência, `_pai_branco_lixo`, passos): a
+        linha leria o próprio de-para por chave que o prefetch não traz.
+        B3 (X-4: PREVOLPAC 541 B/linha, FCLANEXT 513, TBVLRMEM): mais de um destino entra. A linha lê `chave/destino`
+        dos secundários, que o prefetch do bloco já traz (`_x1_chaves`); `_sec_novas` é montado no começo da tabela,
+        antes da 1ª poda; `_idx_sec` só no Sincronizar (o prefetch e a leitura pontual do `DeParaBloco` respondem igual
+        ao dicionário, e o percurso do de-para o lê inteiro, `_cheio`, que a X-1b já deixa em memória). O destino
+        adotado (`adotar`) é achado pelas chaves de adoção do destino (`_ad_chaves`, catálogo pequeno, em memória) e
+        não pelo de-para; o agrupado acha o cabeçalho por `_cab` (nesta execução) e só varre os membros já carregados
+        antes, um a um, por leitura pontual (uma vez por grupo)."""
+        t, ops = p["tabela"], p.get("opcoes") or {}
+        if not p["chave"] or t in PROVISORIO:
             return True
+        for i, dt in enumerate(p["destinos"]):
+            usadas = {k for k, v in (ops.get(dt) or {}).items() if v}
+            # B3: mais de um destino entra; o principal sem opção, o secundário só com as opções de `X1_OPCOES_SEGURAS`
+            if usadas - (X1_OPCOES_SEGURAS if i else frozenset()):
+                return True
         for c in [c for cs in (p.get("colunas") or {}).values() for c in cs] + list(p.get("filtros") or ()):
             if c.get("referencia") == t or t in mapa.tabelas_dos_passos(c.get("passos")) or (
                     c.get("cod") and t in json.dumps(c.get("cod"), default=str)):

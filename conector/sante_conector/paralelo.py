@@ -2333,9 +2333,118 @@ class Trava:
 
 
 # ----- fila sem barreira de onda (carga-velocidade W2) -----
+# ----- freio de memória (B1, plano antifrágil da carga) -----
+def ler_cgroup_mib(raiz="/sys/fs/cgroup"):
+    """B1: memória do contêiner em MiB, lida por dentro (cgroup v2): memory.current + memory.swap.current (a troca
+    conta, como na trava-memoria.sh de fora; sem o arquivo da troca, só a memória). None se ilegível."""
+    # B1 (revisão): o `memory.current` inclui o cache de disco do kernel (os despejos em /tmp da X-1 o enchem, e ele só
+    # é solto perto do limite do contêiner): o freio ficaria preso acionado. Conta só a memória anônima dos processos
+    # (`anon` do memory.stat, como o docker stats desconta o cache); sem memory.stat, o current de antes.
+    b = None
+    try:
+        with open(os.path.join(raiz, "memory.stat")) as f:
+            for linha in f:
+                k, _, v = linha.partition(" ")
+                if k == "anon":
+                    b = int(v)
+                    break
+    except (OSError, ValueError):
+        b = None
+    if b is None:
+        try:
+            with open(os.path.join(raiz, "memory.current")) as f:
+                b = int(f.read().split()[0])
+        except (OSError, ValueError, IndexError):
+            return None
+    try:
+        with open(os.path.join(raiz, "memory.swap.current")) as f:
+            b += int(f.read().split()[0])
+    except (OSError, ValueError, IndexError):
+        pass
+    return b / 1048576.0
+
+
+class Freio:
+    """B1: antes de abrir tabela nova (ou parte) e antes de nascer gravador, o coordenador lê a memória do contêiner
+    (`ler`, padrão `ler_cgroup_mib`). Acima de CONECTOR_FREIO_MIB (padrão 17408 = 17 GiB; 0 desliga) fica FREADO e
+    não abre nada novo até descer abaixo de CONECTOR_FREIO_BAIXO_MIB (padrão o alto menos 1 GiB: histerese); os
+    gravadores em curso continuam. Quem decide o "nada em curso" é a agenda: sem nada em curso, abre mesmo acima (a
+    carga nunca trava). Sem cgroup legível, fica desligado (e diz no log). `total_s`: tempo freado, para o resumo."""
+
+    def __init__(self, ler=None, alto=None, baixo=None, log=None, relogio=time.monotonic):
+        self.ler, self.log, self.relogio = ler or ler_cgroup_mib, log or (lambda texto: None), relogio
+        self.alto = _num_env("CONECTOR_FREIO_MIB", 17408.0) if alto is None else float(alto)
+        b = _num_env("CONECTOR_FREIO_BAIXO_MIB", self.alto - 1024.0) if baixo is None else float(baixo)
+        self.baixo = min(b, self.alto)
+        self.freado, self.desde, self.acumulado, self.vezes, self.acima = False, None, 0.0, 0, 0
+        self.solto = False  # liberou desde a última vez que a agenda acordou quem esperava
+        mb = self.ler() if self.alto > 0 else None
+        self.ligado = mb is not None
+        if self.alto <= 0:
+            self.log("freio de memória: desligado (CONECTOR_FREIO_MIB=0)")
+        elif not self.ligado:
+            self.log("freio de memória: desligado (cgroup do contêiner ilegível)")
+        else:
+            self.log("freio de memória: ligado (freia acima de %.0f MiB, solta abaixo de %.0f MiB; agora %.0f MiB)"
+                     % (self.alto, self.baixo, mb))
+
+    def frear(self):
+        """True enquanto não se deve abrir nada novo (lê a memória e aplica a histerese)."""
+        if not self.ligado:
+            return False
+        mb = self.ler()
+        if mb is None:  # leitura falhou no meio: mantém o estado (a próxima leitura decide)
+            return self.freado
+        agora = self.relogio()
+        if self.freado and mb < self.baixo:
+            self.acumulado += agora - self.desde
+            self.freado, self.desde, self.solto = False, None, True
+            self.log("freio de memória: liberado (%.0f MiB)" % mb)
+        elif not self.freado and mb > self.alto:
+            self.freado, self.desde = True, agora
+            self.vezes += 1
+            self.log("freio de memória: aguardando (%.0f MiB)" % mb)
+        return self.freado
+
+    def total_s(self):
+        return self.acumulado + (self.relogio() - self.desde if self.freado and self.desde is not None else 0.0)
+
+    def resumo(self):
+        return {"ligado": self.ligado, "limite_mib": self.alto, "solta_mib": self.baixo, "vezes": self.vezes,
+                "freado_s": round(self.total_s(), 1), "abertas_acima_sem_nada_em_curso": self.acima}
+
+
 def modo_ondas():
     """CONECTOR_ONDAS=1: a barreira de onda antiga (comparação); senão a fila por dependência."""
     return os.environ.get("CONECTOR_ONDAS") == "1"
+
+
+def caminho_critico(suc, pesos, total):
+    """V1: {i: peso de i + a maior cadeia de pesos entre as que dependem de i (`suc`)}. As dependentes vêm depois no
+    plano (`refs` só liga a tabelas anteriores), por isso basta percorrer do fim para o começo; uma ligação fora dessa
+    ordem (não esperada) não quebra nada, só conta com o valor que a dependente já tem."""
+    prio = {}
+    for i in range(total - 1, -1, -1):
+        prio[i] = float(pesos.get(i, 0) or 0) + max((prio.get(s, 0.0) for s in suc.get(i, ())), default=0.0)
+    return prio
+
+
+def fila_critico():
+    """V1: CONECTOR_FILA_CRITICO=0 volta à ordem da maior pronta (comparação)."""
+    return os.environ.get("CONECTOR_FILA_CRITICO", "1") != "0"
+
+
+def ritmo_padrao():
+    """V1: linhas/s de uma tabela sem ritmo medido (`cm.ritmos`), para o peso em segundos (padrão 1000)."""
+    return max(1.0, _num_env("CONECTOR_RITMO_PADRAO", 1000.0))
+
+
+def pesos_fila(plano, contagens, ritmos=None):
+    """V1: o peso de cada tabela do plano em segundos estimados: linhas da origem / ritmo (o medido em `ritmos`
+    {tabela: linhas/s}, quando houver; senão o padrão)."""
+    rp, ritmos = ritmo_padrao(), ritmos or {}
+    return {i: int(contagens.get(p["tabela"], 0) or 0) / max(1.0, float(ritmos.get(p["tabela"]) or rp))
+            for i, p in enumerate(plano)}
 
 
 class _Fila:
@@ -2351,9 +2460,15 @@ class _Fila:
     - `grupo` ({i: destino}, só as pequenas e inteiras): o gravador que terminou i segue (`seguir`) com a próxima pequena
       do mesmo destino ligada a i, sem devolver o estado, quando tudo de que ela depende já estava juntado no nascimento
       dele ou foi feito por ele mesmo. É a ordem do plano no mesmo processo (a carga em série): mesmos ids, mesmo
-      de-para; paga o custo fixo do gravador uma vez para N tabelas pequenas do mesmo destino."""
+      de-para; paga o custo fixo do gravador uma vez para N tabelas pequenas do mesmo destino.
 
-    def __init__(self, refs, total, puladas, partes_de, conflitos=None, grupo=None):
+    V1 (caminho crítico, ensaio 12: em 69% do tempo havia uma tabela só em curso e 5 gravadores parados): com `pesos`
+    ({i: trabalho estimado da tabela i}), `pegar` dá primeiro a pronta com a MAIOR CADEIA DE TRABALHO RESTANTE (`prio`:
+    o peso dela mais a maior cadeia entre as que dependem dela, `caminho_critico`); a tabela grande cujas filhas estão no
+    caminho crítico começa o mais cedo possível. Só a ordem muda: a precedência (`refs`), a exclusão (`conflitos`) e a
+    memória (`cabe`) ficam como estavam. Sem `pesos` (CONECTOR_FILA_CRITICO=0), a maior pronta, como antes."""
+
+    def __init__(self, refs, total, puladas, partes_de, conflitos=None, grupo=None, pesos=None):
         self.total, self.partes_de = total, partes_de
         self.conf = {j: set(x) for j, x in (conflitos or {}).items() if x}
         self.grupo = dict(grupo or {})
@@ -2366,6 +2481,7 @@ class _Fila:
         self.feitas = set(puladas)  # concluídas e juntadas (ou concluídas pela execução interrompida)
         self.preparadas, self.relatadas, self.juntas, self.nparte, self.tarefa = set(), {}, {}, {}, {}
         self.livres = set()  # chaves das tarefas prontas que nenhum gravador pegou
+        self.prio = caminho_critico(self.suc, pesos, total) if pesos else {}  # V1
         self.preparar(j for j in range(total) if j not in self.feitas and self.refs[j] <= self.feitas)
 
     def preparar(self, novas):
@@ -2402,7 +2518,7 @@ class _Fila:
             elif self.em_curso or ocupado:
                 self.esperou_memoria = getattr(self, "esperou_memoria", 0) + 1
                 return None
-        ch = min(cs, key=lambda c: (-self.tarefa[c][0], c))
+        ch = min(cs, key=lambda c: (-self.prio.get(c[0], 0), -self.tarefa[c][0], c))  # V1: caminho crítico, maior
         self.livres.discard(ch)
         self.em_curso[ch[0]] = self.em_curso.get(ch[0], 0) + 1
         return ch, self.tarefa[ch][1]
@@ -2497,7 +2613,12 @@ class _Agenda:
         _GRANDES[0] = self.grandes  # U-b: vai aos gravadores na mensagem do estado (`_estado_gravador`)
         self.tocadas = {}  # tabela grande -> chaves do de-para que a diferença trouxe (e o coordenador não guardou)
         puladas = {i for i, p in enumerate(cm.plano) if p["tabela"] in pular}
-        self.fila = _Fila(refs, len(cm.plano), puladas, self._partes, conflitos, self._grupo())
+        # V1: a fila dá primeiro a pronta com a maior cadeia de trabalho restante (pesos em segundos estimados)
+        pesos = pesos_fila(cm.plano, contagens, getattr(cm, "ritmos", None)) if fila_critico() else None
+        self.fila = _Fila(refs, len(cm.plano), puladas, self._partes, conflitos, self._grupo(), pesos)
+        # B1: freio de memória do contêiner antes de abrir tabela nova (ou parte) e de nascer gravador
+        self.freio = Freio(log=lambda texto: (_linha_log(cm, texto), print("conector " + texto, file=sys.stderr,
+                                                                           flush=True)))
         self.seguidas = 0
         # K2: gravador reutilizado (`sincronizar`); `diario`: diferenças juntadas (seq, gravador, bytes) que algum vivo
         # ainda não recebeu; `sinc`: a última junção que cada gravador já tem; `ociosos`: (canal, pedido) sem resposta
@@ -2601,6 +2722,10 @@ class _Agenda:
         if pl is not None and pl.pausa_pedida:
             return
         q = min(self.n - len(self.vivos), len(self.fila.pegaveis()), len(self.cm.plano) if limite is None else limite)
+        if q > 0 and self.vivos and self._freado():  # B1: freado, nenhum gravador novo (os ociosos acordam depois)
+            return
+        if q > 1 and self.freio.ligado and self.freio.freado:  # B1 (revisão): acima do limite nasce um só gravador
+            q = 1
         if q > 0 and self.vivos:  # D2: gravador novo só se cabe (sem nenhum vivo, nasce um: a carga nunca para)
             q = self.trava.novos(q, *min(((self.fila.tarefa[c][0], self._pais_mb(c[0])) for c in self.fila.pegaveis()),
                                          key=lambda x: self.trava.mb(*x)))  # D8: a de menor soma
@@ -2681,6 +2806,8 @@ class _Agenda:
         """A tarefa que cabe para `con` (`_Fila.pegar` com a trava), com a reserva da projeção (D8) e o que ele passa a
         ter; None se nenhuma."""
         cm, pl = self.cm, _placar(self.cm)
+        if self._freado():
+            return None
         cabe = self.trava.cabe()
         # D8: quem terminou e ainda não soltou (`segura`, ele mesmo incluído) conta como correndo: a maior sem caber só
         # vai depois que a memória dele volta (o `_JUNTAR` solta antes da diferença)
@@ -2694,6 +2821,16 @@ class _Agenda:
             pl.onda, pl.ondas = max(pl.onda or 0, self.pos[i] + 1), self.nondas
             pl.inicio(cm.plano[i]["tabela"])
         return r[1]
+
+    def _freado(self):
+        """B1: o freio está acionado e há tarefa em curso (ela termina e solta memória). Sem nada em curso, abre mesmo
+        acima do limite (a carga nunca trava) e conta no resumo."""
+        if not self.freio.frear():
+            return False
+        if self.fila.em_curso:
+            return True
+        self.freio.acima += 1
+        return False
 
     def _passa_a_ter(self, con, i):
         """D8: com a tarefa de i, o gravador guarda o de-para de todos os pais dela (os grandes até soltar)."""
@@ -2744,7 +2881,7 @@ class _Agenda:
             self._acordar()  # D8: fim de tarefa: quem espera memória tenta de novo
             if self.fila.espera(i):  # filho esperando por esta: o estado vai ao coordenador agora
                 s = None
-                if isinstance(feito, int) and not (pl is not None and pl.pausa_pedida):
+                if isinstance(feito, int) and not (pl is not None and pl.pausa_pedida) and not self._freado():
                     s = self.fila.seguir(i, self.base.get(con, ()), self.do_grav[con])
                 if s is None:
                     return self._sem_tarefa(con, rid)
@@ -2765,7 +2902,8 @@ class _Agenda:
             return None
         r = self._pegar(con)
         if r is None:
-            if self.trava.ativa() and self.fila.pegaveis(self.eleg[con]):  # D2: esperou por memória
+            # D2: esperou por memória (a trava da projeção ou, B1, o freio do contêiner)
+            if (self.trava.ativa() or self.freio.freado) and self.fila.pegaveis(self.eleg[con]):
                 self.trava.espera += 1
                 return self._sem_tarefa(con, rid, memoria=True)
             return self._sem_tarefa(con, rid)
@@ -2828,6 +2966,12 @@ class _Agenda:
         if not self.ociosos and not self.esperam:
             return
         pl = _placar(self.cm)
+        if self.freio.ligado and not self.freio.frear() and self.freio.solto and not (pl is not None and
+                                                                                      pl.pausa_pedida):
+            self.freio.solto = False
+            self._acordar()  # B1: a memória desceu abaixo do limiar menor: quem esperava pega, e as vagas voltam
+            self.distribuir()
+            return
         parados = len(self.ociosos) + len(self.esperam)
         if not (pl is not None and pl.pausa_pedida) and parados >= len(self.vivos) and self.fila.pegaveis() \
                 and not self.a_pegar:  # D2: todos parados e nada correndo: acorda (o `pegar` cede a maior)
@@ -3011,6 +3155,10 @@ def _carregar_fila(cm, contagens, mz, n, refs, ws, pular, conflitos=None):
         cm._commit()
         ag.marcar_relatadas()
         _parar_na_pausa(cm, max([ag.pos[i] for i in ag.completas] or [0]), ())
+    if ag.freio.ligado:  # B1: o tempo freado vai ao resumo da carga (carga.memoria.freio) e ao log
+        cm.__dict__.setdefault("memoria", {})["freio"] = ag.freio.resumo()
+        _linha_log(cm, "freio de memória: %.0f s freado no total (%d vezes; %d abertas acima sem nada em curso)"
+                   % (ag.freio.total_s(), ag.freio.vezes, ag.freio.acima))
     if not ag.fila.acabou():
         raise RuntimeError("fila sem barreira terminou com %d tabelas sem concluir"
                            % (ag.fila.total - len(ag.fila.feitas)))
