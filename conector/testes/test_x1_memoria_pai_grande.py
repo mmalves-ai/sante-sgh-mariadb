@@ -281,8 +281,11 @@ class X1bRevisao(unittest.TestCase):
             "autorreferencia": dict(P, colunas={DT: [auto]}),
             "passos_na_propria": dict(P, colunas={DT: [{"coluna": "X", "passos": [{"tabela": T}]}]}),
             "filtro_na_propria": dict(P, filtros=[{"coluna": "X", "passos": [{"tabela": T}]}]),
-            "chave_destino": dict(P, destinos=[DT, "sec"]),
             "agrupada": dict(P, opcoes={DT: {"agrupar": ["A"]}}),
+            # B3: secundário com opção fora de X1_OPCOES_SEGURAS continua fora
+            "sec_desdobrada": dict(P, destinos=[DT, "sec"], opcoes={"sec": {"desdobrar": {"x": "y"}}}),
+            "sec_por_pai": dict(P, destinos=[DT, "sec"], opcoes={"sec": {"por_pai": "TOUTRA"}}),
+            "sec_somar": dict(P, destinos=[DT, "sec"], opcoes={"sec": {"adotar": ["c"], "somar_chave": ["c"]}}),
             "desdobrada": dict(P, opcoes={DT: {"desdobrar": {"x": "y"}}}),
             "por_pai": dict(P, opcoes={DT: {"por_pai": "TOUTRA"}}),
             "provisorio": dict(P, tabela="TBCONVEN"),
@@ -298,6 +301,9 @@ class X1bRevisao(unittest.TestCase):
         cm = _cm(tempfile.mkdtemp(dir=self._pasta.name), True)
         self._cheio(cm)
         self.assertTrue(cm._x1_depara(P, 1))  # a tabela simples continua podando
+        for ops in ({}, {"sec": {"opcional": True}}, {"sec": {"adotar": ["c"], "antes": True}},
+                    {"sec": {"antes": True, "agrupar": ["A"]}}):  # B3: mais de um destino entra
+            self.assertFalse(carga_mapa.CargaMapa._x1_fora(dict(P, destinos=[DT, "sec"], opcoes=ops)), ops)
         d = cm.existente[T]
         d._apag.add("velho")  # ponto 6: o apagamento vai adiante na poda seguinte
         d["novo"] = (1, H, HD, None, None)
@@ -362,11 +368,12 @@ class X1cPlanoReal(unittest.TestCase):
     def test_pai_grande_do_mapa_entra_na_poda(self):
         from sante_conector import mapa
         me = mapa.carregar_execucao()
-        alvo = {"TBCABTRILHA", "TBVLRMEM", "GEKONCDC"}
+        alvo = {"TBCABTRILHA", "TBVLRMEM", "GEKONCDC", "PREVOLPAC", "FCLANEXT", "PRCHKGERAL"}
         pres = {t["tabela"] for t in me.get("tabelas", [])} | alvo
         pl = {p["tabela"]: p for p in carga_mapa.planejar(me, pres)}
         self.assertFalse(carga_mapa.CargaMapa._x1_fora(pl["TBCABTRILHA"]))
-        self.assertTrue(carga_mapa.CargaMapa._x1_fora(pl["TBVLRMEM"]))
+        for t in ("TBVLRMEM", "PREVOLPAC", "FCLANEXT", "PRCHKGERAL"):  # B3: mais de um destino entra
+            self.assertFalse(carga_mapa.CargaMapa._x1_fora(pl[t]), t)
         self.assertTrue(carga_mapa.CargaMapa._x1_fora(pl["GEKONCDC"]))
 
     def test_opcao_com_chaves_falsas_nao_exclui(self):

@@ -108,7 +108,7 @@ def chave_texto(k, nb):
 class Gerador:
     """Valores sintéticos por coluna (tipo e regra), determinísticos em i."""
 
-    def __init__(self, tabela, n, plano=None, monot=None, nmonot=None, extras=None, valores_pai=None):
+    def __init__(self, tabela, n, plano=None, monot=None, nmonot=None, extras=None, valores_pai=None, unicas=()):
         self.t, self.n = tabela, n
         regras, refs, valores, self.catalogo = {}, {}, dict(valores_pai or {}), set()
         self.lidas = set((plano or {}).get("lidas") or ())
@@ -146,6 +146,21 @@ class Gerador:
         self.seq = next((k for k in ch if self._m(k)["codigo_tipo"] in (7, 8, 16) and not self._m(k)["ref"]),
                         ch[0] if ch else None)
         self.monot, self.nmonot = monot, nmonot or NPAI
+        # B3 (X-4: a TBVLRMEM teve 92% recusadas por 1062: item = h % NPAI e a data h % 2000 andam juntas, só NPAI
+        # pares (item, vigência) distintos): as colunas da origem que vão a um índice único do destino viram dígitos
+        # de i (a 1ª, i % base; a seguinte, i // base...), e a combinação não se repete em nenhuma linha
+        self.uq = {}
+        for cols in unicas or ():
+            cols = [c for c in cols if c in [m["nome"] for m in self.meta] and not self._m(c)["valores"]]
+            if not cols or self.seq in cols or any(c in self.uq for c in cols):
+                continue
+            div = 1
+            for j, c in enumerate(cols):
+                m = self._m(c)
+                base = 0 if j == len(cols) - 1 else (NPAI if m["ref"] else 36 ** max(1, min(m["bytes"], 6))
+                                                       if m["codigo_tipo"] in _TEXTO else 3000)
+                self.uq[c] = (div, base)
+                div *= base or 1
 
     def _m(self, nome):
         return next(m for m in self.meta if m["nome"] == nome)
@@ -166,6 +181,23 @@ class Gerador:
             return chave_texto(i, nb) if texto else i
         if nome == self.monot:
             return self.pai(i)
+        if nome in self.uq:  # B3: dígito de i (índice único do destino sem repetição)
+            div, base = self.uq[nome]
+            d = (i // div) % base if base else i // div
+            if m["ref"]:
+                k = 1 + d % NPAI
+                return chave_texto(k, nb) if texto else k
+            if texto:
+                return chave_texto(d + 1, nb)
+            if cod == 12:
+                return datetime.date(2020, 1, 1) + datetime.timedelta(days=d)
+            if cod == 35:
+                return datetime.datetime(2020, 1, 1) + datetime.timedelta(days=d)
+            if cod == 16 and m["escala"]:
+                return decimal.Decimal(d).scaleb(m["escala"])
+            if cod in (10, 27):
+                return float(d)
+            return 1 + d
         livre = not m["obrigatoria"] and nome not in self.chave
         if livre and (nome in self.catalogo or (not m["ref"] and nome not in self.lidas and (i * 31 + j * 7) % 5 == 0)):
             return None  # nulo só fora do que o plano lê (o destino exige o resto) e no código de catálogo
@@ -216,13 +248,35 @@ class _Pais:
         return self.g.pai(k + 1)
 
 
+def _unicas_origem(plano):
+    """B3: [[colunas da origem]] de cada índice único dos destinos (DDL do modelo), pelas colunas declaradas direto
+    (o que vem de `@id`, `#`, `=` ou passos não entra: não se gera)."""
+    try:
+        ddl = conferencia.ddl_destino([plano])
+    except Exception:  # noqa: sem o DDL, o gerador fica como antes
+        return []
+    out = []
+    for bloco in re.split(r"CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?", ddl, flags=re.I)[1:]:
+        dt = re.match(r"`?(\w+)`?", bloco).group(1)
+        if dt not in plano["destinos"]:
+            continue
+        for cols in re.findall(r"UNIQUE\s+(?:KEY|INDEX)?\s*`?\w*`?\s*\(([^)]*)\)", bloco.split(";")[0], flags=re.I):
+            orig = []
+            for col in [x.strip(" `") for x in cols.split(",")]:
+                orig += [c["coluna"] for c in plano["colunas"].get(dt, []) if c.get("destino") == col
+                         and re.match(r"^[A-Z0-9_$]+$", c["coluna"]) and not c.get("passos")]
+            if orig:
+                out.append(list(dict.fromkeys(orig)))
+    return out
+
+
 class _Lt(Leitor):
     """Leitor sintético genérico: a tabela T com n linhas e os pais da cadeia com NPAI linhas."""
 
     def __init__(self, t, n, plano):  # noqa: super().__init__ abriria o Firebird
         self.t, self.n, self._colunas, self.servidas = t, n, {}, [0]
         monot = paralelo.coluna_pai(plano)
-        self.g = {t: Gerador(t, n, plano, monot, max(1, n // 2) if monot else None)}
+        self.g = {t: Gerador(t, n, plano, monot, max(1, n // 2) if monot else None, unicas=_unicas_origem(plano))}
         self.pais, extras = {}, {}
         for cs in plano["colunas"].values():
             for c in cs:
@@ -333,7 +387,13 @@ _EST0 = x2._estruturas
 PEND_DET = []
 
 
-def medir(t, n, reais, rastro=False):
+def _x1_fora_antigo(p, _orig=carga_mapa.CargaMapa._x1_fora):
+    """B3: a exclusão de antes (X-1b: mais de um destino ou qualquer opção fora da poda), para medir o antes."""
+    return len(p["destinos"]) != 1 or any(v for o in (p.get("opcoes") or {}).values() for v in (o or {}).values()) \
+        or _orig(p)
+
+
+def medir(t, n, reais, rastro=False, env_extra=None, retrato=None, antigo=False):
     x2.T = t
     x2.SAIDA = "/trabalho/x4-medida.txt"
     x2.COORD[0], x2.FASE[0] = os.getpid(), "leitura"
@@ -398,7 +458,8 @@ def medir(t, n, reais, rastro=False):
         cc = banco.conectar(cliente, autocommit=False)
         th = threading.Thread(target=vigiar, daemon=True)
         th.start()
-        env = {"CONECTOR_GRAVADORES": os.environ.get("X4_GRAVADORES") or "2", "CONECTOR_SO": "", "CONECTOR_ADIAR": ""}
+        env = dict({"CONECTOR_GRAVADORES": os.environ.get("X4_GRAVADORES") or "2", "CONECTOR_SO": "",
+                    "CONECTOR_ADIAR": ""}, **(env_extra or {}))
         div, res = {}, {"entidades": {}, "pendencias": {}}
         t0 = time.monotonic()
         div0 = paralelo.divisivel
@@ -411,6 +472,8 @@ def medir(t, n, reais, rastro=False):
                     mock.patch.object(paralelo, "divisivel", divisivel), \
                     mock.patch.object(x2, "_estruturas", _estruturas_de(p["destinos"][0])), \
                     mock.patch.object(carga_mapa.CargaMapa, "_x1_podar", x2._instrumentar(n, rastro)), \
+                    mock.patch.object(carga_mapa.CargaMapa, "_x1_fora", staticmethod(
+                        _x1_fora_antigo if antigo else carga_mapa.CargaMapa._x1_fora)), \
                     fs[0], fs[1], fs[2], fs[3]:
                 c = carga_mapa.CargaMapa(lt, cc, ctl, 1, 1, me)
                 try:
@@ -432,6 +495,8 @@ def medir(t, n, reais, rastro=False):
                 "pend": (res.get("pendencias") or {}).get("por_regra"), "divisao": div, "erro": erro,
                 "segundos": time.monotonic() - t0, "linhas_s": lps, "pais_semeados": sem}
     finally:
+        if retrato is not None:  # B3: o destino e o de-para, para comparar com outra carga (antes de apagar)
+            retrato.update(_retrato(root, cliente, ctl, p["destinos"]))
         with root.cursor() as cur:
             try:  # as regras das pendências (sem valores): por que a linha sintética foi recusada
                 cur.execute("SELECT regra, COALESCE(detalhe,''), COUNT(*) FROM `%s`.pendencia GROUP BY 1, 2 ORDER BY 3 DESC"
@@ -444,17 +509,41 @@ def medir(t, n, reais, rastro=False):
         root.close()
 
 
+def _retrato(root, cliente, ctl, destinos):
+    """{destino: (linhas, resumo)} sem as colunas de data e hora da gravação, e o de-para (chave, entidade, id)."""
+    import hashlib
+    out = {}
+    with root.cursor() as cur:
+        for dt in list(destinos) + ["conector_origem"]:
+            b = ctl if dt == "conector_origem" else cliente
+            cur.execute("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=%s AND TABLE_NAME=%s AND"
+                        " DATA_TYPE NOT IN ('datetime', 'timestamp') AND COLUMN_NAME NOT IN ('criado_em', 'imagem_id')"
+                        " ORDER BY ORDINAL_POSITION", (b, dt))
+            cols = [r[0] for r in cur.fetchall()]
+            if dt == "conector_origem":
+                cols = [c for c in cols if c in ("tabela_origem", "chave_original", "entidade_destino", "id_destino",
+                                                 "hash_linha")]
+            cur.execute("SELECT %s FROM `%s`.`%s` ORDER BY %s" % (", ".join("`%s`" % c for c in cols), b, dt,
+                                                               ", ".join("`%s`" % c for c in cols)))
+            h, k = hashlib.sha256(), 0
+            for r in cur.fetchall():
+                h.update(repr(r).encode())
+                k += 1
+            out[dt] = (k, h.hexdigest())
+    return out
+
+
 class X4Varredura(unittest.TestCase):
     @unittest.skipUnless((os.environ.get("CONECTOR_SO") or "").startswith("x4_medir:"),
                          "CONECTOR_SO=x4_medir:<N>:<TABELA>[:rastro]")
     def test_medir(self):
         partes = os.environ["CONECTOR_SO"].split(":")
         for t in (os.environ.get("X4_TABELA") or partes[2]).split(","):
-            self._medir(int(partes[1]), t, "rastro" in partes[3:])
+            self._medir(int(partes[1]), t, "rastro" in partes[3:], "antigo" in partes[3:])
 
-    def _medir(self, n, t, rastro):
+    def _medir(self, n, t, rastro, antigo=False):
         reais = int(os.environ.get("X4_REAIS") or (TABS.get(t) or {}).get("registros") or n)
-        r = medir(t, n, reais, rastro)
+        r = medir(t, n, reais, rastro, antigo=antigo)
         g, cfim, _ = x2.por_linha(r, n)
         cc, cpico = x2.conc_por_linha(r, n)
         vals = [(p_, v) for _, m, _ in r["amostras"] for p_, v in m.items() if v is not None]
@@ -463,7 +552,7 @@ class X4Varredura(unittest.TestCase):
             with open(x2.SAIDA + ".grav") as f:
                 grav = [json.loads(ln) for ln in f if ln.strip()]
         gb = (lambda b: None if b is None else round(b * reais / 2 ** 30, 2))
-        out = {"tabela": t, "reais": reais, "n": n, "divisao": r["divisao"].get(t), "x1": any(x.get("x1") for x in grav),
+        out = {"tabela": t, "reais": reais, "n": n, "antigo": antigo, "divisao": r["divisao"].get(t), "x1": any(x.get("x1") for x in grav),
                "grav_B_linha": g, "coord_B_linha": cfim, "conc_B_linha": cc, "conc_pico_MB": cpico,
                "pico_coord_MB": max((v for p_, v in vals if p_ == r["coord"]), default=None),
                "pico_grav_MB": max((v for p_, v in vals if p_ != r["coord"]), default=None),
@@ -480,7 +569,7 @@ class X4Varredura(unittest.TestCase):
                 with open(x2.SAIDA + sfx) as f:
                     print(f.read()[:4000])
         try:
-            with open(os.path.join(SAIDA_DIR, "x4-%s.json" % t), "w") as f:
+            with open(os.path.join(SAIDA_DIR, "x4-%s%s.json" % (t, "-antigo" if antigo else "")), "w") as f:
                 f.write(json.dumps(out, default=str) + "\n")
         except OSError:
             pass
