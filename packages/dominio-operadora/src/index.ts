@@ -22,6 +22,7 @@ export * from './reajuste-coletivo.js';
 export * from './coparticipacao.js';
 export * from './regra-coparticipacao.js';
 export * from './franquia.js';
+export * from './limite-utilizacao.js';
 export * from './autorizacao.js';
 export * from './autorizacao-rol.js';
 export * from './autorizacao-prazo-alcada.js';

@@ -1,8 +1,6 @@
-// Ponte de transição: monta, a partir dos tipos neutros da porta (tipos.ts), as "vistas" que as regras puras de
-// @sgh/dominio-agenda ainda esperam (sinais de texto da situação na grade e da marcação). As horas já trafegam em
-// "HH:MM", a duração da agenda em minutos e os sinais de sim ou não em booleano. Fica SÓ aqui, entre a porta e o
-// serviço: a porta e o banco não conhecem estes sinais. Sai quando o domínio da agenda trocar os sinais de texto
-// pela situação neutra (pedido registrado na saída do lote 01-04).
+// Vistas que o serviço e os controladores consomem, montadas dos tipos neutros da porta (tipos.ts): horas em
+// "HH:MM", duração da agenda em minutos, bloqueio e encaixe em booleano e a situação da marcação pelo significado
+// (a mesma que @sgh/dominio-agenda usa). Nenhum sinal de texto (C/A/S/F/T, S/N) passa por aqui.
 import { canalMarcacao, CANAIS_MARCACAO, type CanalMarcacao } from '@sgh/contratos';
 import { duracaoEmHoras, normalizarHora, preCadastroAConverter } from '@sgh/dominio-agenda';
 import type { ContextoAgenda, PortaAgenda } from './porta.js';
@@ -18,18 +16,6 @@ export const horaIsoOuNull = (h: string | null | undefined): string | null => {
 };
 /** Minutos → duração em horas e minutos ("00:15"; "" sem duração). */
 const duracaoTexto = (m: number | null | undefined): string => (m ? duracaoEmHoras(m) : '');
-
-/** Sinal de texto da situação na grade (legenda que o domínio da agenda ainda usa). */
-const SINAL_SITUACAO: Readonly<Record<SituacaoMarcacao, string>> = {
-  marcada: '',
-  confirmada: 'C',
-  chegou: 'A',
-  em_atendimento: 'A',
-  realizada: 'S',
-  falta: 'F',
-  transferida: 'T',
-  nao_informada: 'N',
-};
 
 export const canalDoCodigo = (codigo: string | null | undefined): CanalMarcacao =>
   canalMarcacao(codigo ?? '') ?? (CANAIS_MARCACAO.find((c) => c.codigo === 'nao-informado') as CanalMarcacao);
@@ -68,9 +54,10 @@ export interface HorarioVista {
   readonly data: string;
   readonly hora: string;
   readonly paciente: string;
-  readonly livre: string;
-  readonly situacao: string;
-  readonly tipo: string;
+  readonly bloqueado: boolean;
+  /** Situação da marcação que ocupa o horário (null: sem marcação). */
+  readonly situacao: SituacaoMarcacao | null;
+  readonly encaixe: boolean;
   readonly duracao: string;
   readonly convenio: number | null;
   readonly marcacao: number | null;
@@ -88,8 +75,7 @@ export interface MarcacaoVista {
   readonly convenio: number;
   readonly nomeConvenio: string | null;
   readonly retorno: boolean;
-  readonly atendido: string;
-  readonly situacaoHorario: string;
+  readonly situacao: SituacaoMarcacao;
   readonly encaixe: boolean;
   readonly canal: string;
   readonly dataMarcacao: string | null;
@@ -139,9 +125,9 @@ export const horarioVista = (h: Horario): HorarioVista => ({
   data: h.data,
   hora: horaIso(h.hora),
   paciente: h.paciente ?? '',
-  livre: h.bloqueado ? 'N' : 'S',
-  situacao: h.situacao ? SINAL_SITUACAO[h.situacao] : '',
-  tipo: h.encaixe ? 'E' : '',
+  bloqueado: h.bloqueado,
+  situacao: h.situacao,
+  encaixe: h.encaixe,
   duracao: duracaoTexto(h.duracaoMinutos),
   convenio: h.convenio,
   marcacao: h.marcacao,
@@ -159,8 +145,7 @@ export const marcacaoVista = (m: Marcacao): MarcacaoVista => ({
   convenio: m.convenio,
   nomeConvenio: m.nomeConvenio,
   retorno: m.retorno,
-  atendido: m.situacao === 'realizada' ? 'S' : 'N',
-  situacaoHorario: SINAL_SITUACAO[m.situacao],
+  situacao: m.situacao,
   encaixe: m.encaixe,
   canal: m.canal,
   dataMarcacao: m.marcadaEm,

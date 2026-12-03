@@ -707,6 +707,42 @@ describe('tela dos lançamentos automáticos (aba Fatos)', () => {
     });
   });
 
+  it('C2-093: conferido sem situação a mudar ainda grava com a senha; a competência parcial não oferece a gravação', async () => {
+    const base = {
+      empresa: 1,
+      competencia: '2026-10',
+      somenteConferir: true,
+      fatos: 5,
+      parcial: false,
+      identico: true,
+      iguais: 5,
+      diferentes: 0,
+      situacoesAlteradas: 0,
+      porSituacao: { pendente: 0, contabilizado: 5, semRegra: 0, semConta: 0, substituido: 0, ignorado: 0 },
+      totais: { debitos: 50, creditos: 50 },
+      mensagem: 'Conferido.',
+    };
+    let resposta: Record<string, unknown> = base;
+    rotaFatos((u, m) =>
+      m === 'POST' && u === '/api/contabil/periodos/reprocessar' ? { corpo: resposta } : null,
+    );
+    const w = montar(FatosContabeisTela);
+    await flushPromises();
+    await w.find('[data-testid="reprocessar-conferir"]').trigger('click');
+    await flushPromises();
+    expect(w.find('[data-testid="reprocessar-sem-mudanca"]').exists()).toBe(true);
+    expect(w.find('[data-testid="reprocessar-senha"]').exists()).toBe(true);
+    expect(w.find('[data-testid="reprocessar-gravar"]').exists()).toBe(true);
+    resposta = { ...base, parcial: true };
+    await w.find('[data-testid="reprocessar-conferir"]').trigger('click');
+    await flushPromises();
+    expect(w.find('[data-testid="reprocessar-senha"]').exists()).toBe(false);
+    resposta = { ...base, identico: false };
+    await w.find('[data-testid="reprocessar-conferir"]').trigger('click');
+    await flushPromises();
+    expect(w.find('[data-testid="reprocessar-senha"]').exists()).toBe(false);
+  });
+
   it('sem a permissão de publicar, não oferece o reprocessamento', async () => {
     simular((u) => {
       if (u.startsWith('/api/contabil/fatos/apoio')) return { corpo: { ...APOIO, podePublicar: false } };

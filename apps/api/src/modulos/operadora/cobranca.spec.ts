@@ -359,6 +359,47 @@ describe('operadora própria, cobrança e mensalidades (F2), pela HTTP', { timeo
         })
       ).json(),
     ).toMatchObject({ codigo: 'vencimento-antes-da-competencia' });
+
+    // Pagamento no balcão (C2-116): a coparticipação lançada e baixada no mesmo passo, vencida e paga hoje, no valor
+    // calculado; a franquia sem regra recusa e nada grava.
+    const bal = await c.post(`${O}/cobrancas/balcao`, {
+      tipo: 'coparticipacao',
+      beneficiario: dependente,
+      competencia: '2026-10',
+      valorEvento: 100,
+      descricao: 'Consulta no balcão sintética',
+    });
+    expect(bal.statusCode).toBe(201);
+    expect(bal.json().mensagem).toContain('paga no balcão');
+    expect((await c.get(`${O}/cobrancas/${bal.json().id}`)).json()).toMatchObject({
+      tipo: 2,
+      valor: 30,
+      situacao: 'paga',
+      vencimento: '2026-10-25',
+      pagoEm: '2026-10-25',
+      valorPago: 30,
+    });
+    const balSemRegra = await c.post(`${O}/cobrancas/balcao`, {
+      tipo: 'franquia',
+      beneficiario: dependente,
+      competencia: '2026-10',
+      dataEvento: '2026-10-25',
+      valorEvento: 100,
+      descricao: 'Consulta no balcão sintética',
+    });
+    expect(balSemRegra.json()).toMatchObject({ codigo: 'franquia-sem-regra' });
+    expect(
+      (
+        await c.post(`${O}/cobrancas/balcao`, {
+          tipo: 'coparticipacao',
+          beneficiario: dependente,
+          competencia: '2026-10',
+          vencimento: '2026-10-25',
+          valorEvento: 100,
+          descricao: 'Consulta no balcão sintética',
+        })
+      ).statusCode,
+    ).toBe(400);
     const av = await c.post(`${O}/cobrancas/avulsa`, {
       contrato: pf,
       beneficiario: titular,
@@ -444,8 +485,8 @@ describe('operadora própria, cobrança e mensalidades (F2), pela HTTP', { timeo
         .statusCode,
     ).toBe(200);
     expect((await c.get(`${O}/cobrancas?operadora=${ope}`)).json().totais).toMatchObject({
-      pagasNoMes: 1,
-      valorPagoNoMes: 168,
+      pagasNoMes: 2, // a baixa e o pagamento no balcão (C2-116, R$ 30)
+      valorPagoNoMes: 198,
     });
 
     // As mensalidades de 08 e 09/2026 do contrato PF (vencidas em 10/08 e 10/09).

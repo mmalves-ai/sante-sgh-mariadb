@@ -136,6 +136,11 @@ const opcoesRepEmpresa = computed(() =>
 const opcoesRepCompetencia = competencias.map((c) => ({ valor: c, rotulo: rotuloCompetencia(c) }));
 const reprocessamento = ref<ResultadoReprocessamento | null>(null);
 const senha = ref('');
+/** Conferido, idêntico e completo: a gravação (com a senha) fica disponível, mesmo sem situação a mudar. */
+const podeGravarReprocessamento = computed(() => {
+  const r = reprocessamento.value;
+  return !!r && r.somenteConferir && r.identico && !r.parcial;
+});
 const erroRep = ref<unknown>(null);
 const ocupado = ref(false);
 // ── Contabilizar (M54.2) ───────────────────────────────────────────────────────────────────────────
@@ -488,14 +493,13 @@ async function reprocessar(somenteConferir: boolean) {
                 })
               }}
             </p>
-            <template
-              v-if="
-                reprocessamento.somenteConferir &&
-                reprocessamento.identico &&
-                !reprocessamento.parcial &&
-                reprocessamento.situacoesAlteradas > 0
-              "
-            >
+            <!-- C2-093: a gravação vale também sem situação a mudar (a porta devolve situacoesAlteradas = 0 quando os
+                 fatos já estão contabilizados): ela registra o reprocessamento conferido na trilha. Só a competência
+                 parcial (fatos demais) e o resultado não idêntico não oferecem a gravação. -->
+            <template v-if="podeGravarReprocessamento">
+              <p v-if="reprocessamento.situacoesAlteradas === 0" data-testid="reprocessar-sem-mudanca">
+                {{ t('contabil.fatos.reprocessamentoSemMudanca') }}
+              </p>
               <SenhaConfirmacao v-model="senha" testid="reprocessar-senha" />
               <div class="acoes">
                 <SanteBotao

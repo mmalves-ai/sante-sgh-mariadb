@@ -105,6 +105,20 @@ describe('leiaute do BPA-Mag', () => {
     expect(JSON.stringify(a.numeradas)).not.toContain('PACIENTE');
   });
 
+  it('o serviço e a classificação do serviço automático vão na linha do BPA-I (06-SUS linha 61)', () => {
+    const a = gerarArquivoBpa(
+      '202509',
+      '3132471',
+      CAB,
+      [],
+      [{ ...I(1), servico: '135', classificacao: '001' }],
+      1,
+    );
+    const linhas = a.conteudo.split(FIM_DE_LINHA).filter(Boolean);
+    const i1 = lerLinha(LEIAUTE_BPA_MAG, '03', linhas[1]!);
+    expect([i1['servico'], i1['classificacao']]).toEqual(['135', '001']);
+  });
+
   it('o mesmo conjunto dá o mesmo arquivo', () => {
     const x = gerarArquivoBpa('202509', '3132471', CAB, [C(1)], [I(1)], 2);
     const y = gerarArquivoBpa('202509', '3132471', CAB, [C(1)], [I(1)], 2);

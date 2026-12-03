@@ -297,15 +297,15 @@ export class PortaNirMemoria implements PortaNir {
   async histogramas(): Promise<HistogramasPermanencia> {
     const linhas = (ch: string, base: number) =>
       Array.from({ length: 10 }, (_, i) => ({ chave: ch, dias: i + 1, n: base + ((i * 7) % 5) }));
-    const p312 = [...linhas('M', 6), ...linhas('C', 3)];
+    const p312 = [...linhas('clinica', 6), ...linhas('cirurgica', 3)];
     return {
       portaria312: p312,
       diariasFaturaveis: p312.map((x) => ({ ...x, dias: x.dias + 1 })),
       uti: [
-        { chave: 'M', dias: 0, n: 50 },
-        { chave: 'M', dias: 2, n: 14 },
-        { chave: 'C', dias: 0, n: 30 },
-        { chave: 'C', dias: 1, n: 7 },
+        { chave: 'clinica', dias: 0, n: 50 },
+        { chave: 'clinica', dias: 2, n: 14 },
+        { chave: 'cirurgica', dias: 0, n: 30 },
+        { chave: 'cirurgica', dias: 1, n: 7 },
       ],
       nomes: new Map(),
     };

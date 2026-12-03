@@ -34,6 +34,7 @@ import {
   conferirEmitenteDoLivro,
   conferirFechamentoLivro,
   conferirPerdaControlado,
+  bloqueioDaIntegracao,
   conferirPrescritorControlado,
   etiquetasAceitas,
   guardaAte,
@@ -544,11 +545,13 @@ export function gravadorDispensacao(
     const linhas = await tx.consultarParaAtualizar<Linha>(
       `SELECT h.id, h.versao, h.atendimento_id, h.prescricao_id, h.prescricao_item_id, h.previsto_em, h.suspenso,
               h.dispensacao_id, h.quantidade_prevista, pi.quantidade AS item_quantidade, pi.situacao AS item_situacao,
-              ip.insumo_id, p.prescritor_profissional_id, p.situacao AS prescricao_situacao
+              ip.insumo_id, p.prescritor_profissional_id, p.situacao AS prescricao_situacao,
+              ide.id AS integracao_id, ide.integra_estoque, ide.atendente_local_estoque_id, ide.liberar_em
          FROM horario_administracao h
          JOIN prescricao_item pi ON pi.id = h.prescricao_item_id AND pi.excluido_em IS NULL
          JOIN prescricao p ON p.id = h.prescricao_id AND p.excluido_em IS NULL
          LEFT JOIN item_prescritivel ip ON ip.id = pi.item_prescritivel_id
+         LEFT JOIN integracao_dose_estoque ide ON ide.horario_administracao_id = h.id
         WHERE h.id IN (${ids.map(() => '?').join(', ')}) AND h.estabelecimento_id = ? AND h.excluido_em IS NULL
         ORDER BY h.id`,
       [...ids, est],
@@ -576,6 +579,24 @@ export function gravadorDispensacao(
         ja += 1;
         continue;
       }
+      // A regra de integração com o estoque decide quando a dose sai (05-SUP linha 7): a que aguarda a liberação
+      // (parecer do farmacêutico, aprazamento ou antecedência antes do horário) é recusada, como a fila já mostra.
+      const integracao = bloqueioDaIntegracao(
+        h['integracao_id'] === null || h['integracao_id'] === undefined
+          ? null
+          : {
+              integraEstoque: verdadeiro(h['integra_estoque']),
+              local: h['atendente_local_estoque_id'] === null ? null : n(h['atendente_local_estoque_id']),
+              liberarEm:
+                h['liberar_em'] === null || h['liberar_em'] === undefined
+                  ? null
+                  : h['liberar_em'] instanceof Date
+                    ? h['liberar_em']
+                    : new Date(String(h['liberar_em'])),
+            },
+        agora,
+      );
+      if (integracao) throw recusa(integracao.codigo, integracao.mensagem, { campos: ['doses'] });
       if (h['insumo_id'] === null)
         throw recusa('item-sem-produto', 'O item prescrito não tem produto de estoque para dispensar.', {
           campos: ['doses'],

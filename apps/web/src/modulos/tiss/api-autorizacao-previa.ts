@@ -31,6 +31,20 @@ const esquemaPedido = z.object({
       z.object({ sequencia: z.number(), principal: z.boolean(), cid: z.string(), descricao: z.string() }),
     )
     .default([]),
+  /** Dados oncológicos da quimioterapia ou da radioterapia (anexo clínico, C2-081); o resumo vai na lista. */
+  oncologia: z
+    .object({
+      estadio: z.string().nullable(),
+      ecog: z.number().nullable(),
+      superficieCorporal: z.number().nullable(),
+      idade: z.number().nullable(),
+      sexo: z.string().nullable(),
+      drogas: z.array(z.object({ codigo: z.string() })).default([]),
+      numeroCampos: z.number().nullable(),
+      doseTotal: z.number().nullable(),
+    })
+    .nullable()
+    .default(null),
   itens: z.array(
     z.object({
       sequencia: z.number(),

@@ -1,9 +1,9 @@
 // Porta da internação EM MEMÓRIA (M21): a sessão sintética de dev/ci (E2E) admite, transfere, dá alta, agenda a
-// pré-internação, troca, registra guia, pede e executa a limpeza e movimenta prontuários SINTÉTICOS, sem tocar a cópia.
+// pré-internação, troca, registra guia e pede e executa a limpeza SINTÉTICOS, sem tocar a cópia (o SAME é da guarda).
 // O mapa parte do painel sintético do M16 (FonteInternacaoMemoria: as mesmas acomodações e leitos) e sobrepõe o que esta
 // porta gravou (admissões, transferências e saídas). As gravações aplicam o mesmo Zod das receitas (operacao(op).entrada)
-// e as mesmas recusas (leito ocupado, internação com alta, carimbo divergente, mesmo destino, situação nunca vista,
-// um lugar por vez no SAME). Nenhum nome aqui é de pessoa real (marca "SINTETICO").
+// e as mesmas recusas (leito ocupado, internação com alta, carimbo divergente, mesmo destino, situação nunca vista).
+// Nenhum nome aqui é de pessoa real (marca "SINTETICO").
 import {
   type ApoioInternacaoTela,
   caraterInternacaoLegado,
@@ -21,7 +21,6 @@ import {
   type PreInternacaoItem,
   preservarVinculoOs,
 } from '@sgh/contratos';
-import { conferirMovimentoArquivo } from '@sgh/dominio-hotelaria';
 import { type ContextoOperacao, ErroOperacao, recusa, type ResultadoOperacao } from '@sgh/nucleo';
 import { type DetalheInternacao, type EstadosDoMapa, type SolicitacaoLimpezaFila } from './tipos.js';
 import { type EstadoCatalogo } from '../cadastro/porta.js';
@@ -318,7 +317,7 @@ export class PortaAdtMemoria implements PortaAdt {
         horaSaida: null,
         motivo: null,
         convenio: 901,
-        clinica: 'M',
+        clinica: 'clinica',
         especialidade: 11,
         assistente: 7101,
         solicitante: 7101,
@@ -918,55 +917,6 @@ export class PortaAdtMemoria implements PortaAdt {
         sol.finalizada = true;
         sol.situacao = 4;
         resultado = { solicitacao: sol.id, execucao: sol.id };
-        break;
-      }
-      case 'same.movimentarProntuario': {
-        const x = e as unknown as {
-          conta: number;
-          operacao: number;
-          setorOrigem: number;
-          setorDestino: number;
-          responsavel: string;
-          avalComissao?: string;
-        };
-        if (!s.contas.has(x.conta))
-          throw new ErroOperacao(404, 'conta-inexistente', 'Conta não encontrada', 'A conta não existe.');
-        const atual = this.ultimo(s, x.conta);
-        const problema = conferirMovimentoArquivo(atual, x);
-        if (problema) throw recusa(problema.codigo, problema.mensagem);
-        const id = ++s.seq;
-        s.movimentos.push({
-          id,
-          conta: x.conta,
-          operacao: x.operacao,
-          origem: x.setorOrigem,
-          destino: x.setorDestino,
-          em: r.agora,
-          usuario: quemGrava(ctx),
-          responsavel: x.responsavel,
-          excluido: false,
-        });
-        resultado = { movimento: id, conta: x.conta, operacao: x.operacao };
-        break;
-      }
-      case 'same.excluirMovimento': {
-        const x = e as unknown as { movimento: number };
-        const m = s.movimentos.find((y) => y.id === x.movimento);
-        if (!m)
-          throw new ErroOperacao(
-            404,
-            'movimento-inexistente',
-            'Movimento não encontrado',
-            'O movimento não existe.',
-          );
-        if (m.excluido) throw recusa('ja-excluido', 'O movimento já está excluído.');
-        if (this.ultimo(s, m.conta)?.id !== m.id)
-          throw recusa(
-            'nao-e-o-ultimo',
-            'Só o último movimento da conta pode ser desfeito (um lugar por vez).',
-          );
-        m.excluido = true;
-        resultado = { movimento: m.id, conta: m.conta };
         break;
       }
       default:

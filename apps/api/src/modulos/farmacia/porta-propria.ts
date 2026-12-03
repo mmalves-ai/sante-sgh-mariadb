@@ -29,6 +29,7 @@ import type {
   RegistrarPerdaControladoEntrada,
 } from '@sgh/contratos';
 import {
+  type DoseIntegradaLida,
   guardaAte,
   type LivroMontado,
   ordenarTermos,
@@ -584,6 +585,7 @@ export class PortaFarmaciaPropria implements PortaFarmacia {
                 tip.categoria, ip.descricao, ip.insumo_id, ins.alta_vigilancia, ins.antimicrobiano,
                 up.sigla AS unidade_dose, COALESCE(vu.sigla, vu.descricao) AS via, i.paciente_id, lh.codigo AS leito,
                 pf.nome, (d.id IS NOT NULL AND d.situacao <> 'cancelada') AS dispensada,
+                ide.id AS integracao_id, ide.integra_estoque, ide.atendente_local_estoque_id, ide.liberar_em,
                 EXISTS (SELECT 1 FROM alergia_paciente ap WHERE ap.paciente_id = i.paciente_id AND ap.ativa
                           AND ap.tipo_registro IN ('alergia','intolerancia') AND ap.excluido_em IS NULL) AS alergia,
                 EXISTS (SELECT 1 FROM avaliacao_farmaceutica_item ai
@@ -606,6 +608,7 @@ export class PortaFarmaciaPropria implements PortaFarmacia {
            LEFT JOIN via_de_uso vu ON vu.id = pi.via_de_uso_id
            LEFT JOIN leito_hospitalar lh ON lh.id = i.leito_hospitalar_id
            LEFT JOIN dispensacao d ON d.id = h.dispensacao_id
+           LEFT JOIN integracao_dose_estoque ide ON ide.horario_administracao_id = h.id
           WHERE h.estabelecimento_id = ? AND ui.codigo = ? AND h.excluido_em IS NULL
             AND h.previsto_em >= ? AND h.previsto_em < ?
           ORDER BY h.previsto_em, h.id LIMIT ${TETO + 1}`,
@@ -648,6 +651,7 @@ export class PortaFarmaciaPropria implements PortaFarmacia {
           urgente:
             ['urgente', 'agora'].includes(texto(r['item_prioridade'])) ||
             texto(r['prescricao_prioridade']) === 'urgente',
+          integracao: doseIntegradaDe(r),
         };
       });
       return { doses, cortada: linhas.length > TETO };
@@ -1169,4 +1173,20 @@ function contextoDe(c: ContextoPortaM18) {
 /** Fora de dev/ci sem o núcleo: toda chamada responde 503 (nada lido nem gravado). */
 export function portaFarmaciaIndisponivel(): PortaFarmacia {
   return portaIndisponivel<PortaFarmacia>(METODOS_PORTA_FARMACIA);
+}
+
+/** A decisão da regra de integração lida junto da dose (integracao_dose_estoque), ou null sem regra que a atenda. */
+function doseIntegradaDe(r: Record<string, unknown>): DoseIntegradaLida | null {
+  if (r['integracao_id'] === null || r['integracao_id'] === undefined) return null;
+  const quando = r['liberar_em'];
+  return {
+    integraEstoque: verdadeiro(r['integra_estoque']),
+    local: r['atendente_local_estoque_id'] === null ? null : n(r['atendente_local_estoque_id']),
+    liberarEm:
+      quando === null || quando === undefined
+        ? null
+        : quando instanceof Date
+          ? quando
+          : new Date(String(quando)),
+  };
 }

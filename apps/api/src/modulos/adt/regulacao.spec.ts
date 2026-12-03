@@ -90,7 +90,7 @@ const pedido = (paciente: number) => ({
   paciente,
   prioridade: 'urgente',
   perfil: { intensiva: false, precaucao: null, tiposAcomodacao: [] },
-  clinica: 'M',
+  clinica: 'clinica',
   justificativa: 'Indicação sintética: vaga regulada para outro hospital de referência',
 });
 const reg = (solicitacao: number, x: Record<string, unknown> = {}) => ({

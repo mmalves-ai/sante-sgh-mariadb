@@ -1,4 +1,4 @@
-// Operações de gravação da internação, dos leitos, da higienização e do SAME (M21) sobre o banco do cliente, pelo
+// Operações de gravação da internação, dos leitos e da higienização (M21) sobre o banco do cliente, pelo
 // Executor do @sgh/nucleo: cada uma declara as tabelas que grava; trilha, outbox e idempotência na mesma transação.
 // As conferências sob a trava (leito livre, internação aberta, versão lida) ficam aqui; o vocabulário das telas
 // (internação pelo id, leito pela chave bloco + acomodação + leito, carimbo de versão em texto) vem dos contratos.
@@ -30,9 +30,7 @@ import {
   esquemaCorrigirPreInternacao,
   esquemaDarAlta,
   esquemaExcluirInternacao,
-  esquemaExcluirMovimento,
   esquemaLiberarLeito,
-  esquemaMovimentarProntuario,
   esquemaPreInternar,
   esquemaRegistrarGuia,
   esquemaSolicitarLimpeza,
@@ -41,7 +39,6 @@ import {
   esquemaTrocarEspecialidade,
   esquemaTrocarMedico,
   type ExcluirInternacaoEntrada,
-  type MovimentarProntuarioEntrada,
   type PreInternarEntrada,
   dataHoraParaInstante,
 } from '@sgh/contratos';
@@ -58,7 +55,7 @@ import {
 import { conferirCadastroNaAbertura } from '../cadastro/campos-abertura.js';
 import { recusarEntradaDeFalecido } from '@sgh/dominio-atendimento';
 import { vidaDoPaciente } from '../cadastro/vida-do-paciente.js';
-import { FUSO_PADRAO, instanteCivil, relogioNoFuso } from '../exames/relogio.js';
+import { FUSO_PADRAO, relogioNoFuso } from '../exames/relogio.js';
 import {
   type CancelarAltaBancoEntrada,
   esquemaCancelarAltaBanco,
@@ -286,23 +283,20 @@ async function ocupacaoAberta(tx: TxOperacao, internacao: number): Promise<Linha
   return o ?? null;
 }
 
-/** Clínica da tela (M, C, N) → classificação da modalidade de internação, e de volta. */
-export const CLASSIFICACAO_DA_CLINICA: Readonly<Record<string, string>> = {
-  M: 'clinica',
-  C: 'cirurgica',
-  N: 'pediatrica',
-};
-export const clinicaDaClassificacao = (c: unknown) =>
-  c === 'cirurgica' ? 'C' : c === 'pediatrica' ? 'N' : 'M';
+/**
+ * A clínica dos contratos é a própria classificação da modalidade de internação (vocabulário neutro, sem letra da
+ * origem). A leitura devolve a classificação gravada.
+ */
+export const clinicaDaClassificacao = (c: unknown) => (typeof c === 'string' && c !== '' ? c : 'clinica');
 
 const modalidadeDaClinica = (tx: TxOperacao, clinica: string, informada?: number) =>
   informadoOuUnico(
     tx,
     'SELECT id FROM modalidade_internacao WHERE classificacao = ? AND ativo = TRUE',
-    [CLASSIFICACAO_DA_CLINICA[clinica] ?? 'clinica'],
+    [clinica],
     informada,
     'modalidade',
-    `a modalidade de internação "${CLASSIFICACAO_DA_CLINICA[clinica] ?? 'clinica'}"`,
+    `a modalidade de internação "${clinica}"`,
   );
 
 async function exigirExiste(
@@ -1628,106 +1622,6 @@ const liberarLeito = definirOperacao<{ solicitacao: number }, ResultadoOperacao>
   alvo: (e) => ({ tabela: 'solicitacao_limpeza', id: e.solicitacao }),
 });
 
-// ── SAME ─────────────────────────────────────────────────────────────────────────────────────────
-
-/** Volume do prontuário do paciente do atendimento ("conta") no estabelecimento (o mais recente aberto). */
-export async function volumeDaConta(
-  tx: Pick<TxOperacao, 'uma'>,
-  est: number,
-  conta: number,
-): Promise<Linha | null> {
-  return tx.uma(
-    `SELECT v.id, v.paciente_id, a.id AS atendimento FROM atendimento a
-       JOIN volume_prontuario v ON v.paciente_id = a.paciente_id AND v.estabelecimento_id = a.estabelecimento_id
-      WHERE a.id = ? AND a.estabelecimento_id = ? AND a.excluido_em IS NULL AND v.excluido_em IS NULL
-        AND v.situacao IN ('aberto','encerrado','arquivado','emprestado')
-      ORDER BY v.numero_volume DESC LIMIT 1`,
-    [conta, est],
-  );
-}
-
-const movimentarProntuario = definirOperacao<MovimentarProntuarioEntrada, ResultadoOperacao>({
-  nome: 'same.movimentar-prontuario',
-  tabelas: ['movimento_prontuario'],
-  entrada: esquemaMovimentarProntuario,
-  acao: 'inclusao',
-  async gravar(tx, e, ctx) {
-    const est = estabelecimentoDe(ctx);
-    const usuario = usuarioDe(ctx);
-    const v = await volumeDaConta(tx, est, e.conta);
-    if (!v)
-      throw recusa(
-        'sem-volume',
-        'O paciente do atendimento não tem volume de prontuário neste estabelecimento.',
-      );
-    const op = await apoio(
-      tx,
-      'SELECT id FROM operacao_movimento_prontuario WHERE codigo = ? AND ativo = TRUE',
-      [String(e.operacao)],
-      `a operação de movimento de prontuário ${e.operacao}`,
-    );
-    for (const s of [e.setorOrigem, e.setorDestino])
-      if (
-        !(await tx.uma(
-          'SELECT id FROM setor_funcional WHERE id = ? AND estabelecimento_id = ? AND excluido_em IS NULL',
-          [s, est],
-        ))
-      )
-        throw recusa('setor-inexistente', 'O setor não existe neste estabelecimento.', {
-          campos: ['setorDestino'],
-        });
-    const fuso = await fusoDe(tx, est);
-    const id = await tx.incluir('movimento_prontuario', {
-      estabelecimento_id: est,
-      volume_prontuario_id: n(v['id']),
-      paciente_id: n(v['paciente_id']),
-      atendimento_id: e.conta,
-      operacao_movimento_prontuario_id: op,
-      movimentado_em: new Date(),
-      movimentado_por_usuario_id: usuario,
-      saida_setor_funcional_id: e.setorOrigem,
-      destino_setor_funcional_id: e.setorOrigem === e.setorDestino ? null : e.setorDestino,
-      responsavel_nome: e.responsavel,
-      previsao_retorno: e.prazoDevolucao ? instanteCivil(e.prazoDevolucao, '2359', fuso) : null,
-      observacao:
-        [
-          e.observacao,
-          e.protocolo ? `Protocolo ${e.protocolo}` : null,
-          e.avalComissao ? `Aval ${e.avalComissao}` : null,
-        ]
-          .filter(Boolean)
-          .join(' · ') || null,
-    });
-    return { movimento: id };
-  },
-  alvo: (_e, r) => ({ tabela: 'movimento_prontuario', id: n(r['movimento']) }),
-});
-
-const excluirMovimento = definirOperacao<{ movimento: number; motivo: string }, ResultadoOperacao>({
-  nome: 'same.excluir-movimento',
-  tabelas: ['movimento_prontuario'],
-  entrada: esquemaExcluirMovimento,
-  acao: 'exclusao',
-  async gravar(tx, e, ctx) {
-    const est = estabelecimentoDe(ctx);
-    const [m] = await tx.consultarParaAtualizar(
-      'SELECT id, versao, volume_prontuario_id FROM movimento_prontuario WHERE id = ? AND estabelecimento_id = ? AND excluido_em IS NULL',
-      [e.movimento, est],
-    );
-    if (!m) throw naoEncontrado('Movimento não encontrado', 'O movimento do SAME não existe.');
-    const ultimo = await tx.uma(
-      'SELECT id FROM movimento_prontuario WHERE volume_prontuario_id = ? AND excluido_em IS NULL ORDER BY movimentado_em DESC, id DESC LIMIT 1',
-      [n(m['volume_prontuario_id'])],
-    );
-    if (n(ultimo?.['id']) !== e.movimento)
-      throw recusa('movimento-nao-ultimo', 'Só o último movimento do volume pode ser excluído.');
-    await tx.excluir('movimento_prontuario', e.movimento, n(m['versao']));
-    return { movimento: e.movimento };
-  },
-  alvo: (e) => ({ tabela: 'movimento_prontuario', id: e.movimento }),
-  trilha: (e) => ({ motivo: e.motivo }),
-});
-
 /** As operações da internação pelo nome da tela. */
 export const OPERACOES_ADT_BANCO: Readonly<Record<string, Operacao<never, ResultadoOperacao>>> = {
   'internacao.internar': internar as never,
@@ -1744,7 +1638,5 @@ export const OPERACOES_ADT_BANCO: Readonly<Record<string, Operacao<never, Result
   'internacao.excluirInternacao': excluirInternacao as never,
   'hotelaria.solicitarLimpeza': solicitarLimpeza as never,
   'hotelaria.liberarLeito': liberarLeito as never,
-  'same.movimentarProntuario': movimentarProntuario as never,
-  'same.excluirMovimento': excluirMovimento as never,
   ...OPERACOES_REGISTROS_INTERNACAO,
 };

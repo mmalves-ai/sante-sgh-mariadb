@@ -576,8 +576,7 @@ export class FontePrecosPropria implements FontePrecos {
         telefone: textoN(f['telefone']),
         uf: textoN(f['uf_sigla']),
         nfUf: textoN(f['nf_uf_sigla']),
-        // O contrato da tela ainda fala "T"/"F" (pedido de contrato: booleano).
-        validaCarteira: verdadeiro(f['exige_validade_carteira']) ? 'T' : 'F',
+        validaCarteira: verdadeiro(f['exige_validade_carteira']) ? 'sim' : 'nao',
         retornoDias: f['dias_retorno'] === null ? null : texto(f['dias_retorno']),
         prazoPagamentoDias: f['dias_pagamento_remessa'] === null ? null : texto(f['dias_pagamento_remessa']),
         situacaoAcordo: textoN(f['situacao_acordo']),
@@ -1549,7 +1548,7 @@ const OP_CONTRATO = definirOperacao<AlterarContratoConvenioEntrada, { convenio: 
       }
       // O retorno é o da unidade; nulo usa o da fonte pagadora.
       const v = k === 'retornoDias' ? (fe['dias_retorno'] ?? f['dias_retorno']) : f[COLUNA_FONTE[k]!];
-      if (k === 'validaCarteira') return verdadeiro(v) ? 'T' : 'F';
+      if (k === 'validaCarteira') return verdadeiro(v) ? 'sim' : 'nao';
       return v === null || v === undefined ? null : typeof v === 'number' ? v : String(v);
     };
     const mudaram = campos.filter((k) => !mesmoValor(k, atual(k), e.lidos[k]));
@@ -1572,7 +1571,7 @@ const OP_CONTRATO = definirOperacao<AlterarContratoConvenioEntrada, { convenio: 
       const v = valorParaGravar(k, e.valores[k] ?? null);
       const gravar =
         k === 'validaCarteira'
-          ? v === 'T'
+          ? v === 'sim'
           : k === 'retornoDias' || k === 'prazoPagamentoDias' || k === 'classificacao'
             ? v === ''
               ? null

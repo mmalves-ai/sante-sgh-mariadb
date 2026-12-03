@@ -10,6 +10,7 @@ import {
   CODIGOS_MOTIVO_BLOQUEIO_LEITO,
   MOTIVOS_BLOQUEIO_LEITO,
   PRECAUCOES,
+  SEXOS_ACEITOS_LEITO,
   type LeitoMapa,
 } from '@sgh/contratos';
 import { SanteAlerta, SanteBotao, SanteCampoTexto, SanteDialogo, SanteSelecao } from '@sgh/ui';
@@ -86,7 +87,7 @@ const visivel = computed({
 const motivoBloqueio = ref('manutencao');
 const precaucao = ref('contato');
 const previsaoFim = ref('');
-const sexo = ref('A');
+const sexo = ref<string>('qualquer');
 const idadeMinima = ref('');
 const motivoAtributos = ref('');
 const idadeMaxima = ref('');
@@ -114,7 +115,7 @@ function abrir(l: LeitoMapa, a: NonNullable<typeof acao.value>): void {
   acao.value = a;
   erro.value = null;
   if (a === 'atributos') {
-    sexo.value = l.atributos?.sexo ?? 'A';
+    sexo.value = l.atributos?.sexo ?? 'qualquer';
     idadeMinima.value = l.atributos?.idadeMinima?.toString() ?? '';
     idadeMaxima.value = l.atributos?.idadeMaxima?.toString() ?? '';
     criticidade.value = l.atributos?.criticidade?.toString() ?? '';
@@ -170,7 +171,7 @@ const opcoes = computed(() => ({
     rotulo: m.rotulo,
   })),
   precaucoes: PRECAUCOES.map((p) => ({ valor: p.codigo as string, rotulo: p.rotulo })),
-  sexos: ['A', 'F', 'M'].map((s) => ({ valor: s, rotulo: t(`adt.mapa.sexos.${s}`) })),
+  sexos: SEXOS_ACEITOS_LEITO.map((s) => ({ valor: s, rotulo: t(`adt.mapa.sexos.${s}`) })),
   tipos: [
     { valor: '', rotulo: t('adt.escolha') },
     ...(apoio.data.value?.tiposLimpeza ?? []).map((x) => ({ valor: String(x.codigo), rotulo: x.nome })),

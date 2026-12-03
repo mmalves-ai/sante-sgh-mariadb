@@ -107,6 +107,53 @@ def conferir_modelo(banco: str, sementes) -> None:
         raise SystemExit("sementes: " + "; ".join(erros))
 
 
+# C2-023 (achado da carga das sementes em f22_o2, f22_o5 e demo, 27/11): a semente com um valor que o CHECK do banco
+# ainda não aceita (a migração que alargou a lista não foi aplicada no cliente, como a 05_AGE/93 do 'nao_informada')
+# derrubava a transação inteira com o erro cru do MariaDB. Agora a carga confere antes e diz qual migração falta.
+LISTA_CHECK = re.compile(r"^\s*\(?\s*`?([a-z_][a-z0-9_]*)`?\s+in\s*\(([^()]*)\)\s*\)?\s*$", re.I)
+
+
+def lista_do_check(clausula: str) -> tuple[str, set[str]] | None:
+    """`col` in ('a','b') → (col, {a, b}); None quando o CHECK não é uma lista simples de valores."""
+    m = LISTA_CHECK.match(clausula)
+    if not m:
+        return None
+    valores = re.findall(r"'((?:[^']|'')*)'", m.group(2))
+    if not valores:
+        return None
+    return m.group(1).lower(), {v.replace("''", "'") for v in valores}
+
+
+def fora_do_check(checks: list[tuple[str, str, str]], sementes) -> list[str]:
+    """Sementes com valor fora da lista do CHECK (tabela, nome do CHECK, cláusula), uma mensagem por valor."""
+    por_tabela: dict[str, list[tuple[str, str, set[str]]]] = {}
+    for t, nome, clausula in checks:
+        lista = lista_do_check(clausula)
+        if lista:
+            por_tabela.setdefault(t, []).append((nome, *lista))
+    erros = []
+    for arq, t, linhas in sementes:
+        for nome, col, aceitos in por_tabela.get(t, []):
+            for v in sorted({str(l[col]) for l in linhas if l.get(col) is not None} - aceitos):
+                erros.append(f"{arq}: {t}.{col} = '{v}' fora do CHECK {nome} do banco")
+    return erros
+
+
+def conferir_checks(banco: str, sementes) -> None:
+    tabelas = sorted({t for _, t, _ in sementes})
+    r = sql(banco, None, "-N", "-e",
+            "select table_name, constraint_name, replace(replace(check_clause, '\\n', ' '), '\\t', ' ') "
+            "from information_schema.check_constraints "
+            f"where constraint_schema={q(banco)} and table_name in ({','.join(q(t) for t in tabelas)})")
+    if r.returncode:
+        raise SystemExit(f"sementes: {r.stderr.strip()[:300]}")
+    checks = [tuple(l.split("\t", 2)) for l in r.stdout.strip().splitlines() if l.count("\t") >= 2]
+    erros = fora_do_check(checks, sementes)
+    if erros:
+        raise SystemExit("sementes: o banco está atrás das migrações (aplique as migrações pendentes do cliente e "
+                         "carregue de novo; nada gravado): " + "; ".join(erros[:20]))
+
+
 def montar_sql(sementes) -> str:
     partes = ["SET SESSION sql_mode = CONCAT(@@sql_mode, ',STRICT_ALL_TABLES');", "START TRANSACTION;"]
     for _, t, linhas in sementes:
@@ -136,6 +183,7 @@ def carregar(banco: str, so_conferir: bool = False) -> dict:
         raise SystemExit("sementes: banco de cliente inválido")
     sementes = ler_sementes()
     conferir_modelo(banco, sementes)
+    conferir_checks(banco, sementes)
     antes = contar(banco, sementes)
     esperado = {t: len(l) for _, t, l in sementes}
     if so_conferir:

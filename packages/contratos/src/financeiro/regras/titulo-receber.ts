@@ -8,6 +8,7 @@
 //   - regra 10: toda conta apresentada ganha título a partir do fechamento de competência; "contas sem título"
 //     acompanha os dois sistemas (só 13.260 de 40.693 contas de 2025 estavam ligadas).
 import { recusaFin, type RecusaFinanceiro, somarDias, diaDaSemana } from './recusa.js';
+import type { SituacaoConta, TipoConta } from '../../faturamento/regras/situacao.js';
 
 export const DEVEDORES = ['C', 'E', 'I', 'T', 'L', 'O'] as const;
 export type Devedor = (typeof DEVEDORES)[number];
@@ -42,20 +43,21 @@ export const ROTULO_ORIGEM_BAIXA: Readonly<Record<'M' | 'B', string>> = {
 };
 
 /** O devedor do título que nasce da conta: convênio, ou o paciente externo ou interno no particular. */
-export function devedorDaConta(conta: { particular: boolean; tipoConta: 'E' | 'I' }): Devedor {
+export function devedorDaConta(conta: { particular: boolean; tipoConta: TipoConta }): Devedor {
   if (!conta.particular) return 'C';
-  return conta.tipoConta === 'I' ? 'I' : 'E';
+  return conta.tipoConta === 'internacao' ? 'I' : 'E';
 }
 
-/** O atendimento de origem gravado: o da conta (E ou I). */
-export const atendimentoDaConta = (tipoConta: 'E' | 'I'): AtendimentoOrigem => tipoConta;
+/** O atendimento de origem do título: o da conta (externo ou internação). */
+export const atendimentoDaConta = (tipoConta: TipoConta): AtendimentoOrigem =>
+  tipoConta === 'internacao' ? 'I' : 'E';
 
 /** O novo só grava os valores já vistos: V nos cenários do faturamento e da recepção. */
 export const ORIGEM_GRAVADA_PELO_NOVO: OrigemReceber = 'V';
 
 export interface ContaParaTitulo {
-  /** Situação da conta hospitalar: S fechada, A apresentada (as que geram título), N aberta. */
-  readonly fechada: string;
+  /** Situação da conta hospitalar (fechada e apresentada geram título), convertida na leitura da porta. */
+  readonly situacao: SituacaoConta;
   /** O título a receber já ligado à conta (0 ou nulo: sem título). */
   readonly titulo: number | null;
   readonly valor: number;
@@ -65,8 +67,7 @@ export interface ContaParaTitulo {
 export function conferirContaParaTitulo(c: ContaParaTitulo): RecusaFinanceiro | null {
   if (c.titulo && c.titulo > 0)
     return recusaFin('conta-titulada', 'A conta já tem título a receber: abra o título existente.');
-  const f = c.fechada.trim().toUpperCase();
-  if (f !== 'S' && f !== 'A')
+  if (c.situacao !== 'fechada' && c.situacao !== 'apresentada')
     return recusaFin('conta-aberta', 'Só a conta fechada ou apresentada gera título a receber.');
   if (!(c.valor > 0)) return recusaFin('conta-sem-valor', 'A conta não tem valor a receber.');
   return null;

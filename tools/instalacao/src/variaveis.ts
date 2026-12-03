@@ -243,6 +243,14 @@ export const VARIAVEIS: readonly Variavel[] = [
   ),
   v('GOTENBERG_URL', 'servicos', 'recomendada', 'http://127.0.0.1:3000', 'Conversor de documentos para PDF.'),
   v('WORKER_SERVICOS', 'servicos', 'opcional', '', 'Lista dos serviços do worker (vazio: todos).'),
+  v(
+    'PIX_AVISO_SEGREDO_SIMULADO',
+    'integracoes',
+    'opcional',
+    '',
+    'Só fora de produção: segredo do simulador Pix para a rota pública do aviso de pagamento (sem ele, a rota responde 404). Em produção é ignorado: o segredo real vem do cofre, pela central de integrações.',
+    { segredo: true, comoGerar: 'openssl rand -hex 32' },
+  ),
   v('WORKER_SINAL_MS', 'servicos', 'opcional', '', 'Intervalo do sinal de vida do worker, em ms.'),
   v(
     'WORKER_CLIENTES',

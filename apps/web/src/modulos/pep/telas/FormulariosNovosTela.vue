@@ -410,9 +410,11 @@ async function acao(f: () => Promise<{ id: number; mensagem: string }>): Promise
   mensagem.value = null;
   try {
     const r = await f();
-    mensagem.value = r.mensagem;
     await cliente.invalidateQueries({ queryKey: ['pep', 'formularios-novos'] });
+    // abrir() limpa a mensagem e o erro da versão anterior: a mensagem do resultado vem depois, para ficar na tela
+    // (antes ela sumia ao recarregar a versão, e o "Enviado à revisão" do E2E m45-1 não chegava a ser visto).
     await abrir(r.id);
+    mensagem.value = r.mensagem;
   } catch (e) {
     erro.value = e;
   } finally {

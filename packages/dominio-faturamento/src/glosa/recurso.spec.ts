@@ -10,12 +10,14 @@ import {
 
 describe('recurso', () => {
   it('conciliado com glosa e sem recurso: aceita', () => {
-    expect(conferirRecurso({ glosado: 'T', valorCobrado: 100, valorPago: 60, valorRecurso: 0 })).toBeNull();
+    expect(
+      conferirRecurso({ conciliado: true, valorCobrado: 100, valorPago: 60, valorRecurso: 0 }),
+    ).toBeNull();
   });
   it.each([
-    [{ glosado: 'F', valorCobrado: 100, valorPago: 0, valorRecurso: 0 }, 'nao-conciliado'],
-    [{ glosado: 'T', valorCobrado: 100, valorPago: 60, valorRecurso: 40 }, 'ja-recorrido'],
-    [{ glosado: 'T', valorCobrado: 100, valorPago: 100, valorRecurso: 0 }, 'sem-glosa'],
+    [{ conciliado: false, valorCobrado: 100, valorPago: 0, valorRecurso: 0 }, 'nao-conciliado'],
+    [{ conciliado: true, valorCobrado: 100, valorPago: 60, valorRecurso: 40 }, 'ja-recorrido'],
+    [{ conciliado: true, valorCobrado: 100, valorPago: 100, valorRecurso: 0 }, 'sem-glosa'],
   ])('%j → %s', (i, codigo) => {
     expect(conferirRecurso(i)?.codigo).toBe(codigo);
   });
@@ -39,8 +41,8 @@ describe('recurso', () => {
     expect(conferirValorRecurso(41, 40)?.codigo).toBe('valor-acima-da-glosa');
   });
   it('motivo sem reapresentação: alerta', () => {
-    expect(alertaReapresentacao('F')).toMatch(/não admite reapresentação/);
-    expect(alertaReapresentacao('T')).toBeNull();
+    expect(alertaReapresentacao(false)).toMatch(/não admite reapresentação/);
+    expect(alertaReapresentacao(true)).toBeNull();
     expect(alertaReapresentacao(null)).toBeNull();
   });
 });

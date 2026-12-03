@@ -15,8 +15,8 @@ e o motivo), o E2E verde e a revisão sem achado alto aberto (ficha da fase, `do
 | [F3.6 Suprimentos](F3.6-suprimentos.md) | 19 | 19 | 0 | 0 | integrar-4 (26/11, E2E dos lotes 1 e 2, commits 1b196ec7 e c1eec038): 2 de 3 funções Parciais com E2E verde viraram Coberta | Sim: os dois altos da linha 7 (regra de integração ligada à prescrição; horários padrão unificados) | Não |
 | [F3.7 Faturamento](F3.7-faturamento.md) | 40 | 37 | 3 | 0 | integrar-4 (26/11, E2E dos lotes 1 e 2, commits 1b196ec7 e c1eec038): 6 de 11 funções Parciais com E2E verde viraram Coberta | Sim: marcas de texto no contrato da tela (FALTA 5) | Não |
 | [F3.8 Financeiro](F3.8-financeiro.md) | 19 | 18 | 1 | 0 | integrar-3 (26/11, lote 1 do grupo A; o lote 2 não gerou resultado): 1 de 3 arquivos de E2E verdes; não rodados: c1-026-conta-credor-profissional, f38-pagamento-eletronico; 1 de 2 funções da construir-2 passaram a cobertas | Não | Não |
-| [F3.9 Apoio](F3.9-apoio.md) | 67 | 62 | 5 | 0 | integrar-3 (26/11, grupo C, funções da construir-3 e E2E do lote final, commit e8a7bd44): 5 de 6 arquivos de E2E verdes; não rodados: c3-007-elegibilidade-do-atendimento; 4 de 5 funções da construir-2 e da construir-3 cobertas | Sim: corrigidos só na ficha (01-ADM L57/L59, 04-HOT L126 a L128, permissões por letra, gravações da qualidade) | Não |
-| **Total** | **254** | **239** | **15** | **0** | 1 marco com E2E verde | 7 marcos com achado alto aberto | **0 de 9** |
+| [F3.9 Apoio](F3.9-apoio.md) | 67 | 62 | 5 | 0 | integrar-3 (26/11, grupo C, funções da construir-3 e E2E do lote final, commit e8a7bd44): 5 de 6 arquivos de E2E verdes; não rodados: c3-007-elegibilidade-do-atendimento; 4 de 5 funções da construir-2 e da construir-3 cobertas | Sim: 04-HOT L126 parcial (de-para do conector) e as gravações parciais da qualidade (publicarDocumento, registrarCiencia, registrarAuditoria, controles do risco); L57, L59, L127 e L128 cobertas; letras de permissão e portão por vetor retirados (completar-12, 01/12, E2E escrito, não rodado) | Não |
+| **Total** | **254** | **239** | **15** | **0** | 1 marco com E2E verde | 6 marcos com achado alto aberto | **0 de 9** |
 
 ## Fichas F7 e F8 (F78)
 
@@ -55,11 +55,10 @@ As listas exatas estão na seção Aceite de cada ficha. Em resumo:
 - **E2E:** rodar um por vez por `tools/obra/e2e-vm.sh`, com `--grep` @F3.1, @F3.2 (recepção), @M18, @M26, @F3.6,
   @F3.8 e @M53.8. O @F3.7 ainda precisa ser escrito.
 - **Achados altos:**
-  - F3.1: linha 20;
   - F3.2: 02-AGE 41;
   - F3.3: L121;
   - F3.4: 04-CC 95 e a clínica por id;
   - F3.6: linha 7;
   - F3.7: marcas de texto;
-  - F3.9: os quatro grupos de gravação no banco próprio.
+  - F3.9: o SAME pelo de-para do conector (L126) e as gravações parciais da qualidade.
 - **Testes de integração** listados pelos corretores da F3.1, da F3.7 e da F3.8.

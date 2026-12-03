@@ -21,17 +21,23 @@ describe('título a receber (regras 9, 10 e 13)', () => {
     expect(ROTULO_ORIGEM_RECEBER.E).toContain('a confirmar');
     expect(ORIGEM_GRAVADA_PELO_NOVO).toBe('V');
     expect(ROTULO_ORIGEM_BAIXA.M).toBe('Baixa manual');
-    expect(devedorDaConta({ particular: false, tipoConta: 'I' })).toBe('C');
-    expect(devedorDaConta({ particular: true, tipoConta: 'I' })).toBe('I');
-    expect(devedorDaConta({ particular: true, tipoConta: 'E' })).toBe('E');
-    expect(atendimentoDaConta('I')).toBe('I');
+    expect(devedorDaConta({ particular: false, tipoConta: 'internacao' })).toBe('C');
+    expect(devedorDaConta({ particular: true, tipoConta: 'internacao' })).toBe('I');
+    expect(devedorDaConta({ particular: true, tipoConta: 'externa' })).toBe('E');
+    expect(atendimentoDaConta('internacao')).toBe('I');
   });
   it('a conta gera título fechada ou apresentada, sem título e com valor', () => {
-    expect(conferirContaParaTitulo({ fechada: 'A', titulo: 0, valor: 10 })).toBeNull();
-    expect(conferirContaParaTitulo({ fechada: 's', titulo: null, valor: 10 })).toBeNull();
-    expect(conferirContaParaTitulo({ fechada: 'A', titulo: 77, valor: 10 })?.codigo).toBe('conta-titulada');
-    expect(conferirContaParaTitulo({ fechada: 'N', titulo: 0, valor: 10 })?.codigo).toBe('conta-aberta');
-    expect(conferirContaParaTitulo({ fechada: 'A', titulo: 0, valor: 0 })?.codigo).toBe('conta-sem-valor');
+    expect(conferirContaParaTitulo({ situacao: 'apresentada', titulo: 0, valor: 10 })).toBeNull();
+    expect(conferirContaParaTitulo({ situacao: 'fechada', titulo: null, valor: 10 })).toBeNull();
+    expect(conferirContaParaTitulo({ situacao: 'apresentada', titulo: 77, valor: 10 })?.codigo).toBe(
+      'conta-titulada',
+    );
+    expect(conferirContaParaTitulo({ situacao: 'aberta', titulo: 0, valor: 10 })?.codigo).toBe(
+      'conta-aberta',
+    );
+    expect(conferirContaParaTitulo({ situacao: 'apresentada', titulo: 0, valor: 0 })?.codigo).toBe(
+      'conta-sem-valor',
+    );
   });
   it('contas sem título nos dois sistemas: 13.260 ligadas de 40.693 (32,59%), 3 pelo novo', () => {
     const contas = [

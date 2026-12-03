@@ -90,7 +90,7 @@ describe.skipIf(SEM_BANCO)('período financeiro: as rotas com o banco do cliente
     executar(
       'financeiro.lancarMovimento',
       {
-        tipo: 'T',
+        tipo: 'transferencia',
         data,
         contaCredito: para,
         contaDebito: de,

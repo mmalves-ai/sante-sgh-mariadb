@@ -6,6 +6,7 @@
 // padrão de mercado do parâmetro (POL-1, DP-33) e, divergindo, aparecem como alerta.
 import { centavos, quatroCasas, reaisTexto } from './recusa.js';
 import type { GrupoItem } from './tipo-item.js';
+import type { PacoteItem } from './pacote.js';
 
 export const ETAPAS_EXPLICACAO = [
   'contrato',
@@ -34,7 +35,7 @@ export interface ItemGravado {
   readonly perc: number;
   readonly percE: number;
   readonly formula: number | null;
-  readonly pacote: string | null;
+  readonly pacote: PacoteItem;
   readonly codigo: number;
 }
 
@@ -148,7 +149,7 @@ export function explicarPreco(
   };
 
   // Pacote: item incluso fica a zero (o preço vai para a linha do pacote).
-  const noPacote = (item.pacote ?? '').trim().toUpperCase() === 'S';
+  const noPacote = item.pacote === 'incluso';
 
   // Base, na cascata validada nos dados.
   let modelo: ModeloBase = 'digitado';

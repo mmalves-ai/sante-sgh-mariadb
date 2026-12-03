@@ -14,6 +14,8 @@
 //   POST /api/operadora/autorizacoes/:id/junta             operadora.abrirJunta (médico auditor)
 //   POST /api/operadora/autorizacoes/:id/junta/conclusao   operadora.concluirJunta (a decisão com o parecer da junta)
 //   POST /api/operadora/autorizacoes/:id/cancelar          operadora.cancelarAutorizacao
+//   POST /api/operadora/autorizacoes/:id/criticas/:sequencia/liberacao  operadora.liberarCritica (C2-122, auditor)
+//   POST /api/operadora/autorizacoes/:id/negativa/entrega  operadora.registrarEntregaNegativa (C2-122, meio e data)
 //   GET  /api/operadora/auditores                          as designações (diretoria da operadora)
 //   POST /api/operadora/auditores                          operadora.designarAuditor
 //   POST /api/operadora/auditores/:id/encerrar             operadora.encerrarAuditor (W0-10: redistribuirPara)
@@ -48,7 +50,9 @@ import {
   esquemaDecidirAutorizacao,
   esquemaDesignarAuditor,
   esquemaEncerrarAuditor,
+  esquemaEntregaNegativa,
   esquemaFiltroAutorizacoes,
+  esquemaLiberarCritica,
   esquemaPedirComplemento,
   esquemaRegistrarAutorizacao,
   esquemaResponderComplemento,
@@ -512,6 +516,77 @@ export class AutorizacaoOperadoraController {
       protocolo: a.protocolo,
       senha: a.senha,
       mensagem: a.senha ? `Pedido cancelado. A senha ${a.senha} deixa de valer.` : 'Pedido cancelado.',
+      avisos: [],
+    };
+  }
+
+  @Post(R.liberarCritica.caminho)
+  @HttpCode(200)
+  @Permissao(R.liberarCritica.permissao)
+  @AuditadoNoHandler(
+    'operadora.liberarCritica (critica_pedido_autorizacao, com a justificativa) com a trilha_auditoria na mesma transação',
+  )
+  async liberarCritica(
+    @Param('id') id: string,
+    @Param('sequencia') sequencia: string,
+    @Body() b: unknown,
+    @Req() req: RequisicaoAutorizada,
+  ): Promise<ResultadoAutorizacao> {
+    const n = idDaRota(id);
+    const seq = idDaRota(sequencia);
+    const e = corpo(esquemaLiberarCritica, b);
+    const s = await this.exigirFatia(req);
+    const a = await this.servico.conferirLiberacaoCritica(s.porta, n, seq, s.login);
+    await this.gravar(
+      s,
+      E.operadoraAutorizacaoCriticaLiberada.codigo,
+      'operadora.liberarCritica',
+      'critica_pedido_autorizacao',
+      (g) => g.liberarCritica({ id: n, sequencia: seq, justificativa: e.justificativa, usuario: s.login }),
+      e.justificativa,
+    );
+    return {
+      ok: true,
+      id: n,
+      versao: a.versao,
+      situacao: a.situacao,
+      protocolo: a.protocolo,
+      senha: a.senha,
+      mensagem: `Crítica ${seq} liberada com a justificativa.`,
+      avisos: [],
+    };
+  }
+
+  @Post(R.entregaNegativa.caminho)
+  @HttpCode(200)
+  @Permissao(R.entregaNegativa.permissao)
+  @AuditadoNoHandler(
+    'operadora.registrarEntregaNegativa (negativa_cobertura: meio e data) com a trilha_auditoria na mesma transação',
+  )
+  async entregaNegativa(
+    @Param('id') id: string,
+    @Body() b: unknown,
+    @Req() req: RequisicaoAutorizada,
+  ): Promise<ResultadoAutorizacao> {
+    const n = idDaRota(id);
+    const e = corpo(esquemaEntregaNegativa, b);
+    const s = await this.exigirFatia(req);
+    const { autorizacao: a, numero } = await this.servico.conferirEntregaNegativa(s.porta, n, e);
+    await this.gravar(
+      s,
+      E.operadoraAutorizacaoNegativaEntregue.codigo,
+      'operadora.registrarEntregaNegativa',
+      'negativa_cobertura',
+      (g) => g.registrarEntregaNegativa({ id: n, meio: e.meio, entregueEm: e.entregueEm, usuario: s.login }),
+    );
+    return {
+      ok: true,
+      id: n,
+      versao: a.versao,
+      situacao: a.situacao,
+      protocolo: a.protocolo,
+      senha: a.senha,
+      mensagem: `Entrega da negativa ${numero} registrada (${e.meio}).`,
       avisos: [],
     };
   }

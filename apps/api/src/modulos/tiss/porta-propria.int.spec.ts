@@ -2364,7 +2364,7 @@ describe.skipIf(SEM_BANCO)('porta própria do pós-fechamento (MariaDB, cliente 
       uso: null,
     });
     expect(a.contas).toEqual([
-      { convenio: ids.fonte, situacao: 'A', contas: 1, fechadasPeloNovo: 1, valor: 300 },
+      { convenio: ids.fonte, situacao: 'apresentada', contas: 1, fechadasPeloNovo: 1, valor: 300 },
     ]);
     expect(a.lotes).toMatchObject({ lotes: 1, contasEmLote: 1, conveniosComConta: 1 });
     expect(a.gravacoes.find((g) => g.operacao === 'faturamento.gerarLote')?.peloNovo).toBeGreaterThanOrEqual(

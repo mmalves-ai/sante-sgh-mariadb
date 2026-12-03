@@ -184,7 +184,7 @@ test.describe('Protocolos gerenciados, regulação estadual e cartões da fila @
       paciente: 1003,
       prioridade: 'urgente',
       perfil: { intensiva: false, precaucao: null, tiposAcomodacao: [] },
-      clinica: 'M',
+      clinica: 'clinica',
       justificativa: 'Indicação sintética: vaga regulada para o hospital de referência',
     });
     expect(s.status(), await s.text()).toBe(201);

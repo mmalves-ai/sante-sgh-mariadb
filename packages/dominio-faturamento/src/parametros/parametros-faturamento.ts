@@ -227,6 +227,18 @@ export function conferirAlcadaFaturamento(p: PedidoAlcadaFaturamento): Resultado
     : { pode: false, nivel: null, motivo: r.motivo };
 }
 
+/**
+ * O documento deste valor passa pela alçada do faturamento? Só quando o estabelecimento tem alçada vigente para o
+ * documento e algum nível começa no valor ou abaixo dele. Sem alçada cadastrada (inclusive o cliente migrado) ou com o
+ * valor abaixo do primeiro nível, o fluxo segue sem pedido de aprovação (C1-135).
+ */
+export function alcadaFaturamentoExigida(
+  valor: number,
+  niveis: readonly Pick<NivelAlcadaAjuste, 'valorMinimo'>[],
+): boolean {
+  return niveis.some((nv) => valor >= nv.valorMinimo);
+}
+
 /** Os documentos do faturamento que passam pela alçada (código do tipo de documento de aprovação). */
 export const DOCUMENTOS_ALCADA_FATURAMENTO = [
   'fat_reabertura_competencia',
@@ -234,3 +246,55 @@ export const DOCUMENTOS_ALCADA_FATURAMENTO = [
   'fat_cancelamento_conta',
 ] as const;
 export type DocumentoAlcadaFaturamento = (typeof DOCUMENTOS_ALCADA_FATURAMENTO)[number];
+
+/** Situações da conta que já saíram para a fonte pagadora: o cancelamento passa pelo lote (cancelar o lote) ou pela glosa. */
+const SITUACOES_APRESENTADAS = ['faturada', 'enviada', 'paga'] as const;
+
+export interface CancelamentoContaPedido {
+  readonly situacao: string;
+  readonly emLoteAtivo: boolean;
+  readonly motivoAtivo: boolean | null;
+  readonly exigeJustificativa: boolean;
+  readonly justificativa: string;
+}
+
+export interface RecusaCancelamentoConta {
+  readonly codigo: string;
+  readonly mensagem: string;
+  readonly campos?: readonly string[];
+}
+
+/**
+ * Cancelamento de uma conta sozinha pelo faturista (C1-135): a conta cancelada não cancela de novo; a que já está em
+ * lote vivo ou já saiu para a fonte pagadora não se cancela aqui; o motivo é do catálogo e precisa estar ativo; o
+ * motivo que exige justificativa recusa sem ela (5 caracteres no mínimo). A aprovação pela alçada é conferida à parte,
+ * na mesma transação.
+ */
+export function conferirCancelamentoConta(p: CancelamentoContaPedido): RecusaCancelamentoConta | null {
+  if (p.situacao === 'cancelada')
+    return { codigo: 'conta-cancelada', mensagem: 'A conta já está cancelada.' };
+  if (p.emLoteAtivo || (SITUACOES_APRESENTADAS as readonly string[]).includes(p.situacao))
+    return {
+      codigo: 'conta-apresentada',
+      mensagem: 'A conta já está em lote ou foi apresentada: cancele o lote antes, ou trate pela glosa.',
+    };
+  if (p.motivoAtivo === null)
+    return {
+      codigo: 'motivo-inexistente',
+      mensagem: 'Escolha o motivo do cancelamento.',
+      campos: ['motivo'],
+    };
+  if (!p.motivoAtivo)
+    return {
+      codigo: 'motivo-inativo',
+      mensagem: 'O motivo do cancelamento está inativo.',
+      campos: ['motivo'],
+    };
+  if (p.exigeJustificativa && p.justificativa.trim().length < 5)
+    return {
+      codigo: 'justificativa-obrigatoria',
+      mensagem: 'Este motivo exige a justificativa do cancelamento.',
+      campos: ['justificativa'],
+    };
+  return null;
+}

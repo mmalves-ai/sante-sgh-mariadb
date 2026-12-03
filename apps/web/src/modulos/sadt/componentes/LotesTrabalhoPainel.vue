@@ -5,7 +5,7 @@
 // à fila da bancada). Tudo na própria tela do mapa, sem trocar de página. O botão de abrir segue a fila que o
 // servidor conta (exames em análise fora de lote, de qualquer dia de pedido). A impressão leva ao papel só a folha
 // do lote escolhido (cabeçalho e os exames na ordem do suporte), como o servidor a devolveu ao registrar a
-// impressão: o resto da tela não sai.
+// impressão: o resto da tela não sai. O lote em andamento pode ir ao equipamento do laboratório (C3-004).
 import { SanteBotao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
@@ -13,6 +13,7 @@ import { useI18n } from 'vue-i18n';
 import { novaChave } from '../api-sadt.js';
 import { abrirLote, fecharLote, imprimirLote, lerLotes, type LoteDeTrabalho } from '../api-lote-trabalho.js';
 import { quando } from '../usar-sadt.js';
+import EnvioEquipamentoLote from './EnvioEquipamentoLote.vue';
 import ErroSadt from './ErroSadt.vue';
 
 const props = defineProps<{ bancada: number; data: string }>();
@@ -172,6 +173,7 @@ const imprimir = (id: number) =>
             @acionar="fechar(l.id)"
           />
         </div>
+        <EnvioEquipamentoLote v-if="emAndamento(l.situacao)" :lote="l" />
       </details>
     </template>
     <p v-if="mensagem" role="status" data-testid="lote-mensagem">{{ mensagem }}</p>

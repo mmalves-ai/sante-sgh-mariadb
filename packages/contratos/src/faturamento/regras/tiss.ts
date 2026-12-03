@@ -4,13 +4,14 @@
 //   - regra 1: só a 04.03.00 (DP-47.7), inclusive reapresentação e recurso;
 //   - regra 2: numeração pelos contadores do outro sistema (contador de guias, tipo de guia 0), 12 dígitos com zeros à esquerda;
 //   - regra 5: protocolo normalizado (sem CRLF e TAB, até 12 bytes Latin1); protocolo congela o lote; vazio é '';
-//   - regra 6: GLOSADO='T' é baixa (conciliado); glosa real = VALOR_C − VLR_PG nos itens baixados;
+//   - regra 6: o item conciliado é o baixado; glosa real = VALOR_C − VLR_PG nos itens baixados;
 //   - regra 7: glosa sem motivo (0) não fecha a conciliação no novo; 3095 é motivo de retorno, não de glosa;
 //   - regra 8: recurso só de item conciliado, cobrado > pago, sem recurso anterior; desfecho com demonstrativo e data;
 //   - regra 9: competência fechada não recebe conta;
 //   - regra 10: duas réguas de glosa, êxito sem denominador = "não recorreu", faixas fechadas à esquerda, ciclo 0..3650;
 //   - regra 12: lote e recurso anteriores ao novo têm situação inferida e marcada.
 import { centavos, recusaFat, type RecusaFaturamento, reaisTexto } from './recusa.js';
+import type { SituacaoConta, TipoConta } from './situacao.js';
 
 /** A única versão de troca vigente (RN ANS 501/2022; DP-47.7). */
 export const VERSAO_TISS_VIGENTE = '04.03.00';
@@ -44,11 +45,10 @@ export const TAMANHO_PROTOCOLO = 12;
 const PROTOCOLO_INVALIDO = /[^\x20-\x7E\xA0-\xFF]/;
 
 /** O tipo de guia vale para o tipo de conta? (E: consulta, SP/SADT, honorário; I: resumo de internação, honorário.) */
-export function tipoGuiaCompativel(tipoGuia: number, tipoConta: string): boolean {
-  const t = tipoConta.trim().toUpperCase();
-  if (tipoGuia === 4) return t === 'E' || t === 'I';
-  if (tipoGuia === 3) return t === 'I';
-  if (tipoGuia === 1 || tipoGuia === 2) return t === 'E';
+export function tipoGuiaCompativel(tipoGuia: number, tipoConta: TipoConta | null): boolean {
+  if (tipoGuia === 4) return tipoConta === 'externa' || tipoConta === 'internacao';
+  if (tipoGuia === 3) return tipoConta === 'internacao';
+  if (tipoGuia === 1 || tipoGuia === 2) return tipoConta === 'externa';
   return false;
 }
 
@@ -66,9 +66,10 @@ export function proximoNumero(atual: string | null | undefined): string {
 export interface ContaParaLote {
   readonly id: number;
   readonly convenio: number;
-  readonly tipoConta: string;
-  readonly fechada: string;
-  readonly indEmi: string;
+  /** Tipo da conta (nulo: marca desconhecida, não vai em lote nenhum). */
+  readonly tipoConta: TipoConta | null;
+  readonly situacao: SituacaoConta;
+  readonly emitida: boolean;
   readonly lotes: number;
   readonly ano: number;
   readonly mes: number;
@@ -81,14 +82,14 @@ export function conferirContaParaLote(
 ): RecusaFaturamento | null {
   if (c.convenio !== lote.convenio)
     return recusaFat('outro-convenio', `A conta ${c.id} é de outro convênio: um lote leva um convênio só.`);
-  if (c.indEmi !== 'T')
+  if (!c.emitida)
     return recusaFat(
       'conta-nao-emitida',
       `A conta ${c.id} ainda não foi emitida: emita antes de montar o lote.`,
     );
-  if (c.fechada === 'A' || c.lotes > 0)
+  if (c.situacao === 'apresentada' || c.lotes > 0)
     return recusaFat('conta-em-lote', `A conta ${c.id} já está em outro lote.`);
-  if (c.fechada !== 'S')
+  if (c.situacao !== 'fechada')
     return recusaFat(
       'conta-aberta',
       `A conta ${c.id} não está fechada: feche a conta antes de montar o lote.`,
@@ -96,7 +97,7 @@ export function conferirContaParaLote(
   if (!tipoGuiaCompativel(lote.tipoGuia, c.tipoConta))
     return recusaFat(
       'tipo-guia-incompativel',
-      `A conta ${c.id} (${c.tipoConta === 'I' ? 'internação' : 'externa'}) não vai em lote de ${ROTULO_TIPO_GUIA[lote.tipoGuia] ?? 'outro tipo'}.`,
+      `A conta ${c.id} (${c.tipoConta === 'internacao' ? 'internação' : 'externa'}) não vai em lote de ${ROTULO_TIPO_GUIA[lote.tipoGuia] ?? 'outro tipo'}.`,
     );
   return null;
 }
@@ -196,8 +197,8 @@ export function conferirCompetenciaAberta(fechada: boolean): RecusaFaturamento |
 // ── Glosa e baixa (regras 6 e 7) ────────────────────────────────────────────────────────────────────
 
 export interface ItemRetorno {
-  /** GLOSADO: 'T' = baixado (conciliado), não "glosado". */
-  readonly glosado: string;
+  /** O item já tem o retorno da operadora (baixado, conciliado); não quer dizer "glosado". */
+  readonly conciliado: boolean;
   readonly valorCobrado: number;
   readonly valorPago: number;
   readonly quantidade: number;
@@ -213,13 +214,13 @@ export interface ItemRetorno {
 }
 
 /** Regra 6: o item está conciliado (baixado)? E quanto foi glosado (só nos baixados)? Pago a maior: glosa negativa. */
-export function semanticaGlosa(i: Pick<ItemRetorno, 'glosado' | 'valorCobrado' | 'valorPago'>): {
+export function semanticaGlosa(i: Pick<ItemRetorno, 'conciliado' | 'valorCobrado' | 'valorPago'>): {
   readonly conciliado: boolean;
   readonly glosa: number;
   readonly glosaPositiva: number;
   readonly pagoAMaior: boolean;
 } {
-  const conciliado = i.glosado.trim().toUpperCase() === 'T';
+  const conciliado = i.conciliado;
   if (!conciliado) return { conciliado, glosa: 0, glosaPositiva: 0, pagoAMaior: false };
   const glosa = centavos(i.valorCobrado - i.valorPago);
   return { conciliado, glosa, glosaPositiva: Math.max(0, glosa), pagoAMaior: glosa < 0 };
@@ -260,9 +261,9 @@ export function conferirBaixa(b: {
 // ── Recurso (regra 8) ───────────────────────────────────────────────────────────────────────────────
 
 export function conferirRecurso(
-  i: Pick<ItemRetorno, 'glosado' | 'valorCobrado' | 'valorPago' | 'valorRecurso'>,
+  i: Pick<ItemRetorno, 'conciliado' | 'valorCobrado' | 'valorPago' | 'valorRecurso'>,
 ): RecusaFaturamento | null {
-  if (i.glosado.trim().toUpperCase() !== 'T')
+  if (!i.conciliado)
     return recusaFat(
       'nao-conciliado',
       'O item ainda não foi conciliado (baixado): baixe o retorno antes de recorrer.',
@@ -294,9 +295,9 @@ export function conferirValorRecurso(valor: number, padrao: number): RecusaFatur
   return null;
 }
 
-/** Motivo que não admite reapresentação (motivo marcado como sem reapresentação): alerta, nunca bloqueio. */
-export function alertaReapresentacao(reapresenta: string | null | undefined): string | null {
-  return (reapresenta ?? '').trim().toUpperCase() === 'F'
+/** Motivo que não admite reapresentação (permiteReapresentacao falso; vazio não alerta): alerta, nunca bloqueio. */
+export function alertaReapresentacao(permiteReapresentacao: boolean | null | undefined): string | null {
+  return permiteReapresentacao === false
     ? 'O motivo desta glosa não admite reapresentação pela tabela da operadora: o recurso pode ser negado.'
     : null;
 }

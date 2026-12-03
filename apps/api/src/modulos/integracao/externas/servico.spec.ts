@@ -12,6 +12,8 @@ const PIX = {
   'endereco-token': 'https://pix.exemplo.test/oauth',
   'chave-pix': 'chave-sintetica',
   provedor: 'Banco Sintético',
+  'estabelecimento-aviso': '1',
+  'usuario-aviso': '2',
 };
 
 function montar(producao: boolean) {
@@ -22,7 +24,7 @@ function montar(producao: boolean) {
 
 async function completarPix(s: ServicoIntegracoesExternas) {
   await s.configurar(C, { integracao: 'pix', parametros: PIX });
-  for (const campo of ['client-id', 'client-secret', 'certificado', 'senha-certificado'])
+  for (const campo of ['client-id', 'client-secret', 'certificado', 'senha-certificado', 'segredo-aviso'])
     await s.guardarCredencial(C, { integracao: 'pix', campo, valor: `v-${campo}`, senha: 'x' });
 }
 
@@ -92,6 +94,23 @@ describe('central de integrações externas', () => {
     expect(await m.credencial('client-secret')).toBe('v-client-secret');
     await m.registrarFalha('tempo esgotado');
     expect((await s.painel()).integracoes.find((i) => i.id === 'pix')?.situacao).toBe('real-com-falha');
+  });
+
+  it('o Pix real sem os campos do aviso por webhook continua completo para a cobrança', async () => {
+    const { s } = montar(true);
+    const semAviso = Object.fromEntries(
+      Object.entries(PIX).filter(([k]) => k !== 'estabelecimento-aviso' && k !== 'usuario-aviso'),
+    );
+    await s.configurar(C, { integracao: 'pix', parametros: semAviso });
+    for (const campo of ['client-id', 'client-secret', 'certificado', 'senha-certificado'])
+      await s.guardarCredencial(C, { integracao: 'pix', campo, valor: `v-${campo}`, senha: 'x' });
+    await s.definirModo(C, { integracao: 'pix', modo: 'real', justificativa: 'cobrança', senha: 'x' });
+    const pix = (await s.painel()).integracoes.find((i) => i.id === 'pix')!;
+    expect(pix.faltam).toEqual([]);
+    expect(pix.situacao).toBe('real-configurado');
+    const m = await s.modoDaIntegracao('pix');
+    expect(m.modo).toBe('real');
+    expect(await m.credencial('segredo-aviso')).toBeNull();
   });
 
   it('o helper único responde simulador sem central e pela central quando ligada', async () => {

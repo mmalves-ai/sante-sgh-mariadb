@@ -249,6 +249,8 @@ export function gerarArquivoBpa(
         nascimento: aaaammdd(x.nascimento),
         raca: x.raca,
         nacionalidade: '010',
+        servico: x.servico ?? null,
+        classificacao: x.classificacao ?? null,
         cep: x.cep?.slice(0, 8) ?? null,
         endereco: corte(x.logradouro, 30),
         complemento: corte(x.complemento, 10),

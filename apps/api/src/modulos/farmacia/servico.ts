@@ -34,6 +34,7 @@ import {
   montarFila,
   montarLivro,
   textoDoTermo,
+  bloqueioDaIntegracao,
   nomeDaSituacao,
   ordenarFilaAvaliacao,
   resumoPorGrupo,
@@ -169,7 +170,10 @@ export class ServicoFarmacia {
         suspensa: d.horario.suspenso,
         validada,
       };
-      const bloqueio = conferirPoliticaDispensacao(n, politica);
+      // A política da farmácia primeiro; depois, a regra de integração com o estoque (a dose que aguarda a liberação
+      // pelo parecer, pelo aprazamento ou pela antecedência não sai; 05-SUP linha 7).
+      const bloqueio =
+        conferirPoliticaDispensacao(n, politica) ?? bloqueioDaIntegracao(d.integracao ?? null, j.agora);
       extras.set(d.horario.id, {
         d,
         dose: {

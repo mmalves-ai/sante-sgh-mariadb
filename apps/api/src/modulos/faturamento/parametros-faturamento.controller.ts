@@ -7,6 +7,8 @@
 //        aprova o documento deste valor? quem pede não aprova)
 //   GET  /api/faturamento/alcada/pedidos?situacao=     faturamento.conta.ler (pedidos de aprovação do estabelecimento)
 //   POST /api/faturamento/alcada/pedidos               faturamento.conta.ler (pede a aprovação de um documento fat_*)
+//   POST /api/faturamento/contas/:id/cancelar          faturamento.conta.fechar (cancela a conta sozinha: motivo do
+//        catálogo, justificativa quando o motivo exige, e a aprovação fat_cancelamento_conta consumida; C1-135)
 //   POST /api/faturamento/alcada/pedidos/:id/decisao   faturamento.conta.ler (aprova ou recusa; a alçada do decisor é
 //        conferida pelo domínio na gravação e quem pede não aprova)
 // Os parâmetros de rede e estabelecimento são mantidos na tela de parâmetros da administração. As gravações levam
@@ -23,6 +25,7 @@ import {
   listarPedidosAlcada,
   pedirAlcadaFaturamento,
 } from './alcada-pedido-propria.js';
+import { cancelarConta } from './conta-cancelamento-propria.js';
 import {
   conferirAlcadaFaturamentoNoBanco,
   gravarPreferenciasFaturista,
@@ -55,6 +58,9 @@ export class ServicoParametrosFaturamento {
   }
   decidirAlcada(ctx: Parameters<typeof decidirAlcadaFaturamento>[1], e: unknown) {
     return decidirAlcadaFaturamento(this.executor, ctx, e);
+  }
+  cancelarConta(ctx: Parameters<typeof cancelarConta>[1], e: unknown) {
+    return cancelarConta(this.executor, ctx, e);
   }
 }
 
@@ -145,6 +151,17 @@ export class ParametrosFaturamentoController {
     const pedido = inteiro(id, 'pedido');
     return this.rodar(() =>
       this.s().decidirAlcada(contextoOperacao(req, ORIGEM), { ...objeto(corpo), pedido }),
+    );
+  }
+
+  @Post('faturamento/contas/:id/cancelar')
+  @HttpCode(200)
+  @Permissao('faturamento.conta.fechar')
+  @AuditadoNoHandler(EXECUTOR)
+  cancelar(@Param('id') id: string, @Body() corpo: unknown, @Req() req: RequisicaoAutorizada) {
+    const conta = inteiro(id, 'id');
+    return this.rodar(() =>
+      this.s().cancelarConta(contextoOperacao(req, ORIGEM), { ...objeto(corpo), conta }),
     );
   }
 }

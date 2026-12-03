@@ -212,6 +212,9 @@ export interface ProcedimentoNaApac {
   readonly quantidade: number;
   readonly conta: number;
   readonly item: number;
+  /** O serviço especializado e a classificação oficiais (3 dígitos) do serviço automático; ausentes, vão vazios. */
+  readonly servico?: string | null;
+  readonly classificacao?: string | null;
 }
 
 /** A APAC montada para o arquivo da competência (o dado pessoal só vai ao arquivo guardado). */

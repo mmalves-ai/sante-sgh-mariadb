@@ -16,7 +16,7 @@ import {
   conferirLancamento,
   conferirReaberturaConta,
   filtroDaSituacao,
-  marcaDeFechamento,
+  contaEmProducao,
   naturezasDoTipoConta,
   situacaoNaTela,
   tipoContaDaNatureza,
@@ -27,19 +27,16 @@ import {
 } from './regras-conta.js';
 
 describe('regras da conta (modelo próprio)', () => {
-  it('situação na tela e marca de fechamento pela situação do modelo', () => {
+  it('situação na tela e conta em produção (booleano) pela situação do modelo', () => {
     expect(situacaoNaTela('aberta', false)).toBe('aberta');
     expect(situacaoNaTela('em_auditoria', false)).toBe('em-auditoria');
     expect(situacaoNaTela('fechada', false)).toBe('fechada');
     expect(situacaoNaTela('fechada', true)).toBe('em-lote');
     expect(situacaoNaTela('enviada', false)).toBe('apresentada');
     expect(situacaoNaTela('qualquer', false)).toBe('erro-de-dado');
-    expect(['aberta', 'fechada', 'enviada', 'cancelada'].map(marcaDeFechamento)).toEqual([
-      'N',
-      'S',
-      'A',
-      'C',
-    ]);
+    expect(
+      ['aberta', 'em_conferencia', 'em_auditoria', 'fechada', 'enviada', 'cancelada'].map(contaEmProducao),
+    ).toEqual([true, true, true, false, false, false]);
   });
 
   it('filtro da lista: em lote exige o lote; emitida e erro de dado não existem no modelo', () => {

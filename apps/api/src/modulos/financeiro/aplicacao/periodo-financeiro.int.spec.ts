@@ -52,7 +52,7 @@ describe.skipIf(SEM_BANCO)('período financeiro: fechar em ordem, travar e reabr
   };
   const transferir = (data: string, de: number, para: number, valor: number) =>
     executar('financeiro.lancarMovimento', {
-      tipo: 'T',
+      tipo: 'transferencia',
       data,
       contaCredito: para,
       contaDebito: de,

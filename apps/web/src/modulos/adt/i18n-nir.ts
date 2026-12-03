@@ -41,7 +41,14 @@ export const mensagensNir = {
     goticulas: 'Gotículas',
     aerossois: 'Aerossóis',
   },
-  clinicas: { M: 'Clínica médica', C: 'Clínica cirúrgica', N: 'Neonatologia' },
+  clinicas: {
+    clinica: 'Clínica médica',
+    cirurgica: 'Clínica cirúrgica',
+    obstetrica: 'Obstetrícia',
+    pediatrica: 'Pediatria e neonatologia',
+    psiquiatrica: 'Psiquiatria',
+    outra: 'Outra',
+  },
   fila: {
     titulo: 'Solicitação de leito e fila priorizada',
     texto:
@@ -112,6 +119,7 @@ export const mensagensNir = {
     precaucao: 'Isolamento',
     tipo: 'Tipo de leito aceito (opcional; sem escolha, qualquer tipo)',
     tipoEscolha: 'Acrescentar um tipo',
+    clinicaEscolha: 'Escolha a clínica',
     tiposEscolhidos: 'Tipos de leito aceitos pelo pedido',
     tipoRemover: 'Tirar {nome}',
     clinica: 'Clínica',

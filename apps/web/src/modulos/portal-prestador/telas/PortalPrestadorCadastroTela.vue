@@ -15,6 +15,7 @@ import {
   cancelarPedidoCadastroPortal,
   type DocumentoExigido,
   documentosExigidosPortal,
+  enviarDocumentoPortal,
   enviarPedidoCadastroPortal,
   type PedidoDoPortal,
   pedidosCadastroPortal,
@@ -62,7 +63,7 @@ const problemas = computed(() => {
 });
 
 function falhou(e: unknown): void {
-  if (e instanceof ErroApi && e.problema?.detail && [400, 403, 404, 409].includes(e.status))
+  if (e instanceof ErroApi && e.problema?.detail && [400, 403, 404, 409, 422].includes(e.status))
     recusa.value = e.problema.detail;
   else erro.value = e;
 }
@@ -99,6 +100,37 @@ async function enviar(): Promise<void> {
     });
     Object.assign(novo, { nome: '', email: '', telefone: '', cep: '', cnes: '', oQueMuda: '' });
     pedidos.value = await pedidosCadastroPortal();
+    mensagem.value = r.mensagem;
+  } catch (e) {
+    falhou(e);
+  } finally {
+    ocupado.value = false;
+  }
+}
+
+/** C2-074: o arquivo escolhido vai em base64; o tamanho da regra é conferido aqui antes e no servidor de novo. */
+function base64De(f: File): Promise<string> {
+  return new Promise((ok, falha) => {
+    const r = new FileReader();
+    r.onload = () => ok(String(r.result).replace(/^data:[^,]*,/, ''));
+    r.onerror = () => falha(r.error);
+    r.readAsDataURL(f);
+  });
+}
+async function enviarDocumento(d: DocumentoExigido, ev: Event): Promise<void> {
+  const campo = ev.target as HTMLInputElement;
+  const f = campo.files?.[0];
+  campo.value = '';
+  if (!f) return;
+  mensagem.value = recusa.value = erro.value = null;
+  if (d.tamanhoMaximoKb !== null && f.size > d.tamanhoMaximoKb * 1024) {
+    recusa.value = T('documentoGrande', { kb: d.tamanhoMaximoKb });
+    return;
+  }
+  ocupado.value = true;
+  try {
+    const r = await enviarDocumentoPortal(d.id, f.name, await base64De(f));
+    documentos.value = await documentosExigidosPortal();
     mensagem.value = r.mensagem;
   } catch (e) {
     falhou(e);
@@ -145,6 +177,29 @@ async function cancelar(p: PedidoDoPortal): Promise<void> {
           <strong>{{ d.descricao }}</strong> · {{ d.obrigatorio ? T('obrigatorio') : T('opcional') }}
           <small v-if="d.extensoes"> · {{ T('aceita', { extensoes: d.extensoes }) }}</small>
           <small v-if="d.tamanhoMaximoKb"> {{ T('ate', { kb: d.tamanhoMaximoKb }) }}</small>
+          <div v-if="d.enviado" :data-testid="`pp-doc-enviado-${d.id}`">
+            {{ T('enviadoEm', { data: data(d.enviado.recebidoEm), nome: d.enviado.nome }) }} ·
+            {{ T(`situacaoDocumento.${d.enviado.situacao}`) }}
+            <small v-if="d.enviado.mensagem"> · {{ d.enviado.mensagem }}</small>
+          </div>
+          <div v-else-if="d.obrigatorio" :data-testid="`pp-doc-pendente-${d.id}`">{{ T('pendente') }}</div>
+          <label class="envio">
+            {{ T('enviarDocumento') }}
+            <input
+              type="file"
+              :accept="
+                d.extensoes
+                  ? d.extensoes
+                      .split(',')
+                      .map((x) => `.${x.trim().replace(/^\./, '')}`)
+                      .join(',')
+                  : undefined
+              "
+              :disabled="ocupado"
+              :data-testid="`pp-doc-arquivo-${d.id}`"
+              @change="enviarDocumento(d, $event)"
+            />
+          </label>
         </li>
       </ul>
 

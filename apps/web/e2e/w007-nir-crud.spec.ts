@@ -43,7 +43,7 @@ const pedido = (paciente: number) => ({
   paciente,
   prioridade: 'urgente',
   perfil: { intensiva: false, precaucao: null, tiposAcomodacao: [] },
-  clinica: 'M',
+  clinica: 'clinica',
   justificativa: 'Indicação sintética de internação para o teste do W0-07',
 });
 /** O campo de texto do componente (input ou textarea) pelo data-testid do invólucro. */
@@ -197,7 +197,7 @@ test.describe('W0-07: correção, alteração e exclusão no NIR, no mapa e no P
       (
         await postar(page, '/api/nir/limites', {
           escopo: 'clinica',
-          chave: 'M',
+          chave: 'clinica',
           amareloDias: 4,
           vermelhoDias: 8,
           origem: 'manual',

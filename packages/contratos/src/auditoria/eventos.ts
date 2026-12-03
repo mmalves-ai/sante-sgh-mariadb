@@ -4683,6 +4683,16 @@ export const EVENTOS_AUDITAVEIS = {
     descricao: 'Pedido de autorização cancelado com o motivo',
     legado: null,
   },
+  operadoraAutorizacaoCriticaLiberada: {
+    codigo: 'operadora.autorizacao.critica-liberada',
+    descricao: 'Crítica gravada no pedido de autorização liberada manualmente, com a justificativa',
+    legado: null,
+  },
+  operadoraAutorizacaoNegativaEntregue: {
+    codigo: 'operadora.autorizacao.negativa-entregue',
+    descricao: 'Entrega da negativa formal de cobertura ao beneficiário registrada, com o meio e a data',
+    legado: null,
+  },
   operadoraAuditorDesignado: {
     codigo: 'operadora.auditor.designado',
     descricao: 'Médico ou enfermeiro auditor designado na operadora, com o conselho',
@@ -4941,6 +4951,12 @@ export const EVENTOS_AUDITAVEIS = {
   operadoraPortalAvisoPublicado: {
     codigo: 'operadora.portal.aviso-publicado',
     descricao: 'Aviso à rede credenciada publicado ou retirado do portal do prestador (nunca apagado)',
+    legado: null,
+  },
+  operadoraPortalDocumentoEnviado: {
+    codigo: 'operadora.portal.documento-enviado',
+    descricao:
+      'Documento exigido enviado pelo portal do prestador (conferido pela regra da operadora, guardado no armazenamento)',
     legado: null,
   },
   operadoraPortalRegraArquivo: {

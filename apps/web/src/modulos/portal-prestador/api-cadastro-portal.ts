@@ -57,9 +57,22 @@ const esquemaDocumentos = z.object({
       obrigatorio: z.boolean(),
       extensoes: z.string().nullable(),
       tamanhoMaximoKb: z.number().nullable(),
+      // C2-074: o último envio desta regra (nulo: nunca enviado).
+      enviado: z
+        .object({
+          id: z.number(),
+          nome: z.string(),
+          situacao: z.string(),
+          recebidoEm: z.string(),
+          mensagem: z.string().nullable(),
+        })
+        .nullable()
+        .default(null),
     }),
   ),
+  pendentes: z.array(z.number()).default([]),
 });
+const esquemaDocumentoEnviado = z.object({ id: z.number(), versao: z.number(), mensagem: z.string() });
 const esquemaPedido = z.object({
   id: z.number(),
   numero: z.string(),
@@ -99,6 +112,9 @@ export const avisosPortalPrestador = async (): Promise<AvisoDoPortal[]> =>
   (await ler(`${P}/avisos`, esquemaAvisos)).itens;
 export const documentosExigidosPortal = async (): Promise<DocumentoExigido[]> =>
   (await ler(`${P}/documentos-exigidos`, esquemaDocumentos)).itens;
+/** C2-074: o documento exigido, em base64, pela regra; a conferência de extensão e tamanho é a do servidor. */
+export const enviarDocumentoPortal = (regra: number, nome: string, arquivo: string) =>
+  postar(`${P}/documentos`, { regra, nome, arquivo }, esquemaDocumentoEnviado);
 export const pedidosCadastroPortal = async (): Promise<PedidoDoPortal[]> =>
   (await ler(`${P}/pedidos-cadastro`, esquemaPedidos)).itens;
 export const enviarPedidoCadastroPortal = (e: PedidoCadastroEntrada) =>

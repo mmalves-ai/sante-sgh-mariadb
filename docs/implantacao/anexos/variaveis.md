@@ -107,6 +107,7 @@ servidor, nunca em repositório, e-mail ou chamado.
 
 | variável | uso | segredo | descrição |
 |---|---|---|---|
+| `PIX_AVISO_SEGREDO_SIMULADO` | opcional | sim | Só fora de produção: segredo do simulador Pix para a rota pública do aviso de pagamento (sem ele, a rota responde 404). Em produção é ignorado: o segredo real vem do cofre, pela central de integrações. |
 | `OIE_URL` | opcional |  | Motor de integração (HL7) do hospital. |
 | `OIE_MLLP_HOST` | opcional |  | Servidor MLLP do motor de integração. |
 | `ASSINATURA_ICP_MODO` | recomendada |  | Modo da assinatura ICP-Brasil (vazio: desligada com motivo). |

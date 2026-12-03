@@ -9,6 +9,7 @@
 //   POST /api/operadora/cobrancas/mensalidades             operadora.gerarMensalidades
 //   POST /api/operadora/cobrancas/coparticipacao           operadora.lancarCoparticipacao
 //   POST /api/operadora/cobrancas/franquia                 operadora.lancarFranquia (C2-116)
+//   POST /api/operadora/cobrancas/balcao                   operadora.pagarNoBalcao (C2-116: lança e baixa no mesmo passo)
 //   POST /api/operadora/cobrancas/avulsa                   operadora.lancarCobrancaAvulsa
 //   POST /api/operadora/cobrancas/:id/baixa                operadora.baixarCobranca
 //   POST /api/operadora/cobrancas/:id/cancelamento         operadora.cancelarCobranca
@@ -38,6 +39,7 @@ import {
   esquemaLancarFranquia,
   esquemaMotivoCobranca,
   esquemaNotificacao,
+  esquemaPagamentoBalcao,
   esquemaReajuste,
   EVENTOS_AUDITAVEIS,
   type InadimplenciaOperadora,
@@ -164,6 +166,16 @@ export class CobrancaOperadoraController {
   @AuditadoNoHandler('operadora.cobranca.gerada (franquia) com a trilha_auditoria na mesma transação')
   franquia(@Body() b: unknown, @Req() req: RequisicaoAutorizada): Promise<ResultadoCobranca> {
     return this.servico.franquia(sessaoDe(req), corpo(esquemaLancarFranquia, b));
+  }
+
+  @Post(R.balcao.caminho)
+  @HttpCode(201)
+  @Permissao(R.balcao.permissao)
+  @AuditadoNoHandler(
+    'operadora.cobranca.gerada (pagamento no balcão: lançada e baixada) com a trilha_auditoria na mesma transação',
+  )
+  balcao(@Body() b: unknown, @Req() req: RequisicaoAutorizada): Promise<ResultadoCobranca> {
+    return this.servico.balcao(sessaoDe(req), corpo(esquemaPagamentoBalcao, b));
   }
 
   @Post(R.avulsa.caminho)

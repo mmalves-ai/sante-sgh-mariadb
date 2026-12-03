@@ -1,13 +1,13 @@
 // Encaixe (ficha do M17, `agenda.encaixar`/`agenda.desfazerEncaixe` e regra 6; ref 01 §3.3; sante-api:
 // src/services/acoes-encaixe.js). Encaixe não é um segundo paciente no mesmo minuto (a unicidade do horário na
-// agenda e a da marcação impedem): é um horário novo da grade num minuto que a grade não ocupa, do tipo 'E', que
+// agenda e a da marcação impedem): é um horário novo da grade num minuto que a grade não ocupa, marcado como encaixe, que
 // nunca vira vaga pública.
 //   Vetos: agenda inativa; data além de 1 ano; horário que já passou; paciente sem prontuário; trio do
 //   prontuário ambíguo; minuto ocupado na grade OU nas marcações (há marcações órfãs, sem horário).
 //   Alertas: dia sem grade normal; sobreposição com a duração do vizinho anterior; agenda não lotada (há vaga
 //   normal futura no dia, que é o caminho certo); limite de encaixes por turno do parâmetro do novo.
 //   Desfazer: só até o check-in (senha de atendimento ligada ou paciente atendido recusam).
-import { ehVaga, type LinhaGrade } from './estado-horario.js';
+import { ehVaga, type LinhaGrade, type SituacaoMarcacao } from './estado-horario.js';
 import {
   deMinutos,
   duracaoMinutos,
@@ -98,14 +98,14 @@ export function avaliarEncaixe(p: PedidoEncaixe, c: ContextoEncaixe): AvaliacaoE
   }
   if (c.limitePorTurno !== undefined && c.limitePorTurno !== null) {
     const t = turno(p.hora);
-    const n = c.gradeDoDia.filter((g) => g.tipo.trim() === 'E' && turno(g.hora) === t).length;
+    const n = c.gradeDoDia.filter((g) => g.encaixe && turno(g.hora) === t).length;
     if (n >= c.limitePorTurno)
       vetos.push({
         codigo: 'limite-do-turno',
         texto: `O limite de ${c.limitePorTurno} encaixe(s) por turno já foi atingido neste turno.`,
       });
   }
-  const normais = c.gradeDoDia.filter((g) => g.tipo.trim() !== 'E');
+  const normais = c.gradeDoDia.filter((g) => !g.encaixe);
   if (normais.length === 0)
     alertas.push({ codigo: 'dia-sem-grade', texto: 'O dia não tem horários normais na agenda.' });
   // Vizinho anterior: o último horário que começa antes do pedido; com a duração dele, termina depois?
@@ -134,6 +134,6 @@ export function avaliarEncaixe(p: PedidoEncaixe, c: ContextoEncaixe): AvaliacaoE
 }
 
 /** Desfazer o encaixe só até o check-in. */
-export function podeDesfazerEncaixe(m: { temSenha: boolean; atendido: string }): boolean {
-  return !m.temSenha && m.atendido.trim() !== 'S';
+export function podeDesfazerEncaixe(m: { temSenha: boolean; situacao: SituacaoMarcacao }): boolean {
+  return !m.temSenha && m.situacao !== 'realizada';
 }

@@ -9,16 +9,29 @@
 //   (trava do título antes de qualquer leitura; somas lidas com FOR UPDATE, que enxerga o último valor gravado).
 // Melhoria: o título cancelado ou renegociado, ou de outro estabelecimento, não recebe glosa (fica "sem-titulo").
 // Melhoria: a glosa total do título nunca fica abaixo da aceita (ck_titulo_receber_valores), conferido na regra.
+// C2-093 (ADR 0003): o crédito de glosa revertida que a sincronização lança no repasse publica o fato contábil `repasse`
+// na mesma transação, como na API. A gravação é a comum (@sgh/persistencia-contabil, que não importa o domínio); as
+// regras do @sgh/dominio-contabil são injetadas aqui, por quem chama.
+import { estornosDosFatos, fatoParaPublicar } from '@sgh/dominio-contabil';
 import { sincronizarGlosaDoItem } from '@sgh/dominio-repasse';
 import { recusa, type TxOperacao } from '@sgh/nucleo';
 import { portaProducaoConta, TABELAS_PRODUCAO_CONTA } from '@sgh/persistencia';
+import {
+  gravarFatosDoRepasse,
+  TABELAS_FATO_PUBLICADO,
+  type RegrasPublicacaoFato,
+} from '@sgh/persistencia-contabil';
 
 /** As tabelas que a operação da glosa do evento grava. */
 export const TABELAS_GLOSA_EVENTO: readonly string[] = [
   'glosa_titulo_receber',
   'titulo_receber',
   ...TABELAS_PRODUCAO_CONTA,
+  ...TABELAS_FATO_PUBLICADO,
 ];
+
+/** As regras do domínio contábil injetadas na gravação comum do fato. */
+const REGRAS_FATO: RegrasPublicacaoFato = { fatoParaPublicar, estornosDosFatos };
 /** Nome da operação na trilha. */
 export const OPERACAO_GLOSA_EVENTO = 'financeiro.glosa.aceita-do-evento';
 
@@ -94,11 +107,23 @@ export async function registrarGlosaAceitaDoEvento(
       'sem-usuario',
       'A glosa aceita do item não tem quem a decidiu: o débito do repasse precisa de autor.',
     );
-  await sincronizarGlosaDoItem(portaProducaoConta(tx, { estabelecimento: est, usuario }), {
-    conta: Number(item.conta),
-    item: d.item,
-  });
+  const porta = portaProducaoConta(tx, { estabelecimento: est, usuario });
+  await sincronizarGlosaDoItem(porta, { conta: Number(item.conta), item: d.item });
+  await publicarFatoDosCreditos(tx, est, porta.creditosLancados);
   return r;
+}
+
+/**
+ * O fato `repasse` dos créditos de glosa revertida lançados agora pela sincronização (os ids da mesma transação), na
+ * mesma transação da glosa. Sem crédito (a glosa só debita, ou a entrega repetida), nada a publicar.
+ */
+export async function publicarFatoDosCreditos(
+  tx: TxOperacao,
+  estabelecimento: number,
+  creditos: readonly number[],
+): Promise<void> {
+  if (creditos.length === 0) return;
+  await gravarFatosDoRepasse(REGRAS_FATO, tx, estabelecimento, creditos);
 }
 
 async function glosaNoTitulo(

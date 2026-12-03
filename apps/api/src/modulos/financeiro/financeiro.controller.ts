@@ -635,7 +635,10 @@ export class FinanceiroController {
       dataOu(q['de'], somarDias(hoje, -30)),
       dataOu(q['ate'], hoje),
     );
-    return lista.map((m) => ({ ...m, rotuloTipo: ROTULO_TIPO_MOVIMENTO[m.tipo] ?? m.tipo }));
+    return lista.map((m) => ({
+      ...m,
+      rotuloTipo: (ROTULO_TIPO_MOVIMENTO as Readonly<Record<string, string>>)[m.tipo] ?? m.tipo,
+    }));
   }
 
   @Post('tesouraria/movimento')

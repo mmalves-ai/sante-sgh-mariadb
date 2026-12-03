@@ -182,7 +182,7 @@ const emConferencia = computed(
           <dd>{{ c.data.value.lotesTiss }}</dd>
         </dl>
         <p v-for="a in c.data.value.avisos" :key="a" class="secundario">{{ a }}</p>
-        <template v-if="c.data.value.fechada === 'N'">
+        <template v-if="c.data.value.emProducao">
           <p v-if="c.data.value.preVooFechamento" data-testid="cta-prevoo">
             {{ t('faturamento.conta.preVoo') }} {{ c.data.value.preVooFechamento.mensagem }}
           </p>

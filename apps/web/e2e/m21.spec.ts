@@ -78,6 +78,7 @@ test.describe('Internação, leitos, higienização e SAME @M21 @fase2', () => {
     await escolher(page.getByTestId('admissao-leito'), origem);
     await escolher(page.getByTestId('admissao-convenio'), '901');
     await escolher(page.getByTestId('admissao-especialidade'), '11');
+    await escolher(page.getByTestId('admissao-clinica'), 'clinica');
     await page.getByTestId('admissao-termo-medico').locator('input').fill('ANA');
     await page.getByTestId('admissao-buscar-medico').click();
     await escolher(page.getByTestId('admissao-assistente'), '7101');
@@ -264,7 +265,7 @@ test.describe('Internação, leitos, higienização e SAME @M21 @fase2', () => {
     await expect(page.getByTestId('mapa-mensagem')).toContainText('Etiqueta do leito');
     // O leito só para pacientes do sexo feminino: na admissão do paciente masculino ele sai da lista, com o motivo.
     await page.getByTestId(`atributos-${leito}`).click();
-    await escolher(page.getByTestId('atributo-sexo'), 'F');
+    await escolher(page.getByTestId('atributo-sexo'), 'feminino');
     await page.getByTestId('mapa-confirmar').click();
     await expect(page.getByTestId('mapa-mensagem')).toContainText('Atributos');
     await page.goto('/internacao/admissao');
@@ -279,7 +280,7 @@ test.describe('Internação, leitos, higienização e SAME @M21 @fase2', () => {
     await fecharCombo(page.getByTestId('admissao-leito'), listaLeitos);
     await page.goto('/leitos/mapa');
     await page.getByTestId(`atributos-${leito}`).click();
-    await escolher(page.getByTestId('atributo-sexo'), 'A');
+    await escolher(page.getByTestId('atributo-sexo'), 'qualquer');
     // W0-07: alterar atributos já definidos pede o motivo (o valor anterior fica no histórico).
     await page.getByTestId('atributo-motivo').locator('input').fill('Leito volta a ser misto');
     await page.getByTestId('mapa-confirmar').click();

@@ -7,6 +7,7 @@ import { useQueryClient } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { PreviaGrade } from '@sgh/contratos';
+import { pode as podeNaSessao } from '../../../casca/sessao/pode.js';
 import { codigoDaRecusa, gerarGrade, novaChave, previaGrade } from '../api-agenda.js';
 import AvisoGravacao from '../componentes/AvisoGravacao.vue';
 import ErroAgenda from '../componentes/ErroAgenda.vue';
@@ -27,6 +28,9 @@ const mensagem = ref<string | null>(null);
 const erro = ref<unknown>(null);
 const ocupado = ref(false);
 const podeGerar = pode('agenda.gerarGrade');
+// Manutenção dos feriados e dias não úteis que a geração pula (cadastro único do calendário): o atalho aparece para
+// quem consulta o calendário; a gravação lá segue a permissão própria do cadastro.
+const veCalendario = computed(() => podeNaSessao('organizacao.estrutura.ler'));
 const escolhas = computed(() => [{ valor: '', rotulo: t('agenda.escolha') }, ...opcoesAgenda.value]);
 const pedido = () => ({
   agenda: Number(agenda.value),
@@ -73,6 +77,9 @@ async function gravar(): Promise<void> {
     <h1 id="gerar-titulo">{{ t('agenda.gerar.titulo') }}</h1>
     <p>{{ t('agenda.gerar.texto') }}</p>
     <AvisoGravacao :motivo="motivoGravacao" />
+    <p v-if="veCalendario" data-testid="gerar-calendario">
+      <RouterLink to="/cadastros/estrutura/calendario">{{ t('agenda.gerar.manterCalendario') }}</RouterLink>
+    </p>
     <form class="filtros" @submit.prevent="verPrevia">
       <SanteSelecao v-model="agenda" :rotulo="t('agenda.agenda')" :opcoes="escolhas" />
       <div class="campo">
@@ -108,6 +115,19 @@ async function gravar(): Promise<void> {
           })
         }}
       </p>
+      <section
+        v-if="previa.pulados.feriados.length"
+        aria-labelledby="gerar-feriados-pulados"
+        data-testid="previa-feriados"
+      >
+        <h3 id="gerar-feriados-pulados">{{ t('agenda.gerar.feriadosPulados') }}</h3>
+        <ul>
+          <li v-for="f in previa.pulados.feriados" :key="f.data" :data-testid="`previa-feriado-${f.data}`">
+            {{ dataBr(f.data) }} · {{ f.nome }}
+          </li>
+        </ul>
+        <p v-if="veCalendario" class="secundario">{{ t('agenda.gerar.feriadosManter') }}</p>
+      </section>
       <SanteAlerta v-for="a in previa.alertas" :key="a.codigo" variante="aviso" :texto="a.texto" />
       <p v-if="previa.horarios === 0">{{ t('agenda.gerar.nada') }}</p>
       <table v-else class="tabela">

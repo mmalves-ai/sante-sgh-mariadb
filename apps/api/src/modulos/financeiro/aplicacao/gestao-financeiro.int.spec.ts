@@ -305,7 +305,7 @@ describe.skipIf(SEM_BANCO)('gestão do financeiro: reclassificação e permissõ
       executar(
         'financeiro.lancarMovimento',
         {
-          tipo: 'T',
+          tipo: 'transferencia',
           data: hoje,
           contaCredito: m.contaB,
           contaDebito: m.contaA,
@@ -488,7 +488,7 @@ describe.skipIf(SEM_BANCO)('gestão do financeiro: reclassificação e permissõ
         executar(
           'financeiro.lancarMovimento',
           {
-            tipo: 'T',
+            tipo: 'transferencia',
             data: hoje,
             contaCredito: m.contaB,
             contaDebito: m.contaA,

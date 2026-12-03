@@ -104,7 +104,7 @@ const pedido = (paciente: number, x: Record<string, unknown> = {}) => ({
   paciente,
   prioridade: 'urgente',
   perfil: { intensiva: false, precaucao: null, tiposAcomodacao: [] },
-  clinica: 'M',
+  clinica: 'clinica',
   justificativa: 'Indicação sintética: pneumonia com necessidade de antibiótico venoso',
   ...x,
 });
@@ -114,7 +114,7 @@ const admissao = (paciente: number, leito: { bloco: string; acomodacao: string; 
   convenio: 901,
   acomodacaoPlano: 'ENFERMARIA',
   carater: 'urgencia',
-  clinica: 'M',
+  clinica: 'clinica',
   especialidade: 11,
   medicoAssistente: 7101,
   medicoSolicitante: 7101,
@@ -395,13 +395,13 @@ describe('NIR: alta prevista, barreiras, permanência, calibragem e de-para', ()
   it('a calibragem com as duas réguas; o limite definido vale no quadro; o de-para aprovado perde a marca', async () => {
     const nirS = await entrar('SINT.INTERNACAO');
     const c = (await get(nirS, '/nir/permanencia/calibragem?escopo=clinica')).json();
-    const m = c.linhas.find((x: { chave: string }) => x.chave === 'M');
+    const m = c.linhas.find((x: { chave: string }) => x.chave === 'clinica');
     expect(m.portaria312.n).toBeGreaterThan(0);
     expect(m.diariasFaturaveis.p50).toBeGreaterThan(m.portaria312.p50);
     expect(m.proposta).not.toBeNull();
     const l = await post(nirS, '/nir/limites', {
       escopo: 'clinica',
-      chave: 'M',
+      chave: 'clinica',
       amareloDias: 1,
       vermelhoDias: 2,
       origem: 'manual',
@@ -411,7 +411,7 @@ describe('NIR: alta prevista, barreiras, permanência, calibragem e de-para', ()
       (
         await post(nirS, '/nir/limites', {
           escopo: 'clinica',
-          chave: 'M',
+          chave: 'clinica',
           amareloDias: 3,
           vermelhoDias: 2,
           origem: 'manual',
@@ -422,7 +422,7 @@ describe('NIR: alta prevista, barreiras, permanência, calibragem e de-para', ()
     const todos = [...q.colunas.verde, ...q.colunas.amarelo, ...q.colunas.vermelho];
     expect(
       todos
-        .filter((x: { clinica: string; limite: { escopo: string } }) => x.clinica === 'M')
+        .filter((x: { clinica: string; limite: { escopo: string } }) => x.clinica === 'clinica')
         .every((x: { limite: { escopo: string } }) => x.limite.escopo === 'clinica'),
     ).toBe(true);
     const s = (await get(nirS, '/nir/situacoes')).json();

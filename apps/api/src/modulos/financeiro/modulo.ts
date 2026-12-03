@@ -33,6 +33,7 @@ import { NotaCessaoController } from './nota-cessao.controller.js';
 import { NotaMercadoriaController } from './nota-mercadoria.controller.js';
 import { NotaServicoController } from './nota-servico.controller.js';
 import { NUCLEO_PERIODO_FINANCEIRO, PeriodoFinanceiroController } from './periodo.controller.js';
+import { CLIENTE_AVISO_PIX, PixAvisoController } from './pix-aviso.controller.js';
 import { ReceberAcordosController } from './receber-acordos.controller.js';
 import { ReinfEventosController } from './reinf-eventos.controller.js';
 import { EntradaServicoController } from './entrada-servico.controller.js';
@@ -105,11 +106,14 @@ export function moduloFinanceiro(ctx: ContextoModulo, opcoes: OpcoesModuloFinanc
       CobrancaBancariaController,
       // F7, 07-FIN linha 90: cobrança Pix com retorno, baixa automática e devolução.
       CobrancaPixController,
+      // C2-045: o aviso do prestador Pix sem sessão (TLS mútuo na borda e segredo do cofre).
+      PixAvisoController,
     ],
     providers: [
       { provide: PORTA_FINANCEIRO, useValue: porta },
       { provide: ARMAZEM_FINANCEIRO, useValue: armazem },
       { provide: NUCLEO_PERIODO_FINANCEIRO, useValue: ctx.nucleo ?? null },
+      { provide: CLIENTE_AVISO_PIX, useValue: ctx.configuracao.clientePadrao ?? null },
       ...(configuracao ? [{ provide: FONTE_CONFIGURACAO, useValue: configuracao }] : []),
     ],
   };

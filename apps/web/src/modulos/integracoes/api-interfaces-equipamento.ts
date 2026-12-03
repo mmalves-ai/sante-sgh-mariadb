@@ -117,3 +117,17 @@ export const salvarDeParaAnalito = (id: number, c: Record<string, unknown>, chav
 export const lerMensagensEquipamento = (id: number) => ler(`${B}/${id}/mensagens`, esquemaMensagens);
 export const reprocessarMensagemEquipamento = (id: number, mensagem: number, chave: string) =>
   enviar(`${B}/${id}/mensagens/${mensagem}/reprocessar`, {}, esquemaRecebimento, chave);
+
+/**
+ * O que o envio do pedido ao equipamento devolve: as mensagens postas na fila de saída (uma por amostra), quantos
+ * exames seguiram e os que ficaram fora por não ter código no de-para do equipamento.
+ */
+const esquemaEnvioPedido = z.object({
+  mensagens: z.array(n),
+  enviados: n,
+  semDePara: z.array(n),
+});
+export type EnvioPedidoEquipamento = z.infer<typeof esquemaEnvioPedido>;
+/** Envia os exames pedidos (ids dos exames) ao equipamento da interface: a lista de trabalho vai pela fila de saída. */
+export const enviarPedidoEquipamento = (id: number, itens: readonly number[], chave: string) =>
+  enviar(`${B}/${id}/pedidos`, { itens }, esquemaEnvioPedido, chave);

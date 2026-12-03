@@ -21,12 +21,14 @@ export const esquemaContaResumo = z.object({
   situacao: z.enum(SITUACOES_DERIVADAS),
   situacaoRotulo: texto,
   inferida: z.boolean(),
-  fechada: texto,
+  /** A conta está em produção (aberta, em conferência ou em auditoria): ainda pode ser fechada. */
+  emProducao: z.boolean(),
   emitida: z.boolean(),
   alta: nulo(texto),
   diasDesdeAlta: nulo(n),
   total: n,
-  pacote: texto,
+  /** Conta cobrada por pacote (o total é o do pacote, não a soma dos itens). */
+  porPacote: z.boolean(),
   pendencias: n,
 });
 export type ContaResumo = z.infer<typeof esquemaContaResumo>;
@@ -72,7 +74,6 @@ export const esquemaContaDetalhe = esquemaContaResumo.extend({
   dataEmissao: nulo(texto),
   dataFechamento: nulo(texto),
   usuarioFechamento: texto,
-  indEmi: texto,
   pacoteRotulo: texto,
   pacoteAConfirmar: z.boolean(),
   tipoNota: nulo(n),
@@ -121,7 +122,8 @@ export const esquemaItemConta = z.object({
   origemAConfirmar: z.boolean(),
   /** Documento de origem registrado pelo novo (SGH_FAT_ITEM_ORIGEM), se houver. */
   documentoOrigem: nulo(texto),
-  pacote: texto,
+  /** O item está incluso no pacote da conta. */
+  noPacote: z.boolean(),
   pacoteRotulo: texto,
   conferidoPor: texto,
   usuario: texto,

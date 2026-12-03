@@ -5,7 +5,7 @@
 // chave da trilha).
 // Melhoria: a trilha é uma só (trilha_auditoria do produto); a junção de duas trilhas e o "espelho" das tabelas de
 // origem saíram (ADR 0003: nada de convivência).
-import { esquemaAlterarFlagsUsuario, esquemaAlterarUsuario, esquemaCriarUsuario } from '@sgh/contratos';
+import { esquemaAlterarUsuario, esquemaCriarUsuario } from '@sgh/contratos';
 import { z } from 'zod';
 
 /** Contexto de leitura da fonte: a rede, o estabelecimento (código) da sessão e a correlação da requisição. */
@@ -115,7 +115,6 @@ export interface FichaUsuario {
   readonly papeis: readonly PapelUsuario[];
   readonly escopos: Readonly<Record<string, readonly ItemEscopo[]>>;
   readonly escoposConsulta: { centrosCusto: number; locaisEstoque: number; contasBancarias: number };
-  readonly flags: readonly { coluna: string; letra: string | null }[];
   readonly conexoes: readonly { modulo: number; nome: string; ultima: string }[];
   readonly termo: { aceitouVigente: boolean; aceitoEm: string | null };
   readonly historicoSenha: { trocas: number; ultima: string | null } | null;
@@ -478,11 +477,6 @@ export const OPERACOES_GESTAO: Readonly<
     evento: 'acesso.usuario.alterado',
     recurso: 'acesso.usuario',
     entrada: esquemaAlterarUsuario,
-  },
-  'acesso.alterarFlagsUsuario': {
-    evento: 'acesso.usuario.alterado',
-    recurso: 'acesso.usuario',
-    entrada: esquemaAlterarFlagsUsuario,
   },
   'acesso.bloquearUsuario': {
     evento: 'acesso.usuario.bloqueado',

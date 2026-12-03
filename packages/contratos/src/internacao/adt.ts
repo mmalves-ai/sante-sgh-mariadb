@@ -60,13 +60,31 @@ export function caraterInternacaoLegado(c: CaraterInternacao): '1' | '2' {
   return c === 'eletivo' ? '1' : '2';
 }
 
-/** Clínica da internação (as letras do cadastro de clínicas vistas: M médica, C cirúrgica, N neonatal). */
+/**
+ * Clínica da internação pela classificação da modalidade de internação (vocabulário neutro, regra 3; as mesmas do
+ * CHECK de `modalidade_internacao.classificacao`). A letra de um caractere da origem fica só no mapa do conector.
+ */
 export const CLINICAS_INTERNACAO = [
-  { codigo: 'M', rotulo: 'Clínica médica' },
-  { codigo: 'C', rotulo: 'Clínica cirúrgica' },
-  { codigo: 'N', rotulo: 'Neonatologia' },
+  { codigo: 'clinica', rotulo: 'Clínica médica' },
+  { codigo: 'cirurgica', rotulo: 'Clínica cirúrgica' },
+  { codigo: 'obstetrica', rotulo: 'Obstetrícia' },
+  { codigo: 'pediatrica', rotulo: 'Pediatria e neonatologia' },
+  { codigo: 'psiquiatrica', rotulo: 'Psiquiatria' },
+  { codigo: 'outra', rotulo: 'Outra' },
 ] as const;
-export const CODIGOS_CLINICA_INTERNACAO = ['M', 'C', 'N'] as const;
+export const CODIGOS_CLINICA_INTERNACAO = [
+  'clinica',
+  'cirurgica',
+  'obstetrica',
+  'pediatrica',
+  'psiquiatrica',
+  'outra',
+] as const;
+export type ClinicaInternacao = (typeof CODIGOS_CLINICA_INTERNACAO)[number];
+
+/** Sexo aceito pelo leito (vocabulário neutro, os mesmos valores de `leito_hospitalar.sexo_permitido`). */
+export const SEXOS_ACEITOS_LEITO = ['qualquer', 'feminino', 'masculino'] as const;
+export type SexoAceitoLeito = (typeof SEXOS_ACEITOS_LEITO)[number];
 
 /** Origem da internação (o legado grava o encaminhamento 0 em 100%; a origem fica no novo). */
 export const ORIGENS_INTERNACAO = [
@@ -284,7 +302,8 @@ export const esquemaInternar = z
     diariasAutorizadas: z.number().int().min(0).max(999).default(0),
     acomodacaoPlano: z.enum(ACOMODACOES_PLANO),
     carater: z.enum(CODIGOS_CARATER_INTERNACAO),
-    clinica: z.enum(CODIGOS_CLINICA_INTERNACAO).default('M'),
+    /** Sem valor padrão: a clínica é escolhida na admissão (o padrão silencioso saiu). */
+    clinica: z.enum(CODIGOS_CLINICA_INTERNACAO),
     especialidade: smallint.refine((e) => e > 0, 'Informe a especialidade.'),
     /** Médico assistente (vínculo) e o solicitante (vínculo); o legado confere os dois pelo conselho. */
     medicoAssistente: id,
@@ -682,7 +701,7 @@ export const esquemaAtributoLeito = z
   .object({
     leito: esquemaChaveLeito,
     andar: z.number().int().min(-5).max(99).optional(),
-    sexo: z.enum(['M', 'F', 'A']).default('A'),
+    sexo: z.enum(SEXOS_ACEITOS_LEITO).default('qualquer'),
     idadeMinima: z.number().int().min(0).max(130).optional(),
     idadeMaxima: z.number().int().min(0).max(130).optional(),
     criticidade: smallint.optional(),

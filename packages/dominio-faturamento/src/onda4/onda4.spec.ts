@@ -178,13 +178,13 @@ describe('regra 9: códigos de baixa confiança da onda', () => {
 describe('acompanhamento da competência', () => {
   it('soma as contas com as parcelas por situação e por sistema que fechou', () => {
     const r = resumirContasDaCompetencia([
-      { convenio: 2, situacao: 'A', contas: 10, fechadasPeloNovo: 4, valor: 1000.1 },
-      { convenio: 2, situacao: 'N', contas: 3, fechadasPeloNovo: 0, valor: 0 },
-      { convenio: 1, situacao: 'S', contas: 5, fechadasPeloNovo: 9, valor: 250 },
+      { convenio: 2, situacao: 'apresentada', contas: 10, fechadasPeloNovo: 4, valor: 1000.1 },
+      { convenio: 2, situacao: 'aberta', contas: 3, fechadasPeloNovo: 0, valor: 0 },
+      { convenio: 1, situacao: 'fechada', contas: 5, fechadasPeloNovo: 9, valor: 250 },
       { convenio: 1, situacao: '?', contas: 1, fechadasPeloNovo: 1, valor: 1 },
     ]);
     expect(r.contas).toBe(19);
-    expect(r.porSituacao.map((p) => p.situacao)).toEqual(['N', 'S', 'A', 'outra']);
+    expect(r.porSituacao.map((p) => p.situacao)).toEqual(['aberta', 'fechada', 'apresentada', 'outra']);
     expect(r.porSituacao.reduce((s, p) => s + p.contas, 0)).toBe(r.contas);
     expect(r.fechadas).toBe(15);
     // Nunca mais "pelo novo" do que contas na linha; a situação desconhecida não conta como fechada.

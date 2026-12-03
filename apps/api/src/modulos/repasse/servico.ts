@@ -47,6 +47,8 @@ import {
   lerAliquota,
   lerFeriados,
   lerTabelaIrrf,
+  lerNaturezaRendimento,
+  type DestinoDoRpa,
   type MemoriaCalculo,
   type ModoAdicional,
   type OpcoesCalculo,
@@ -338,6 +340,25 @@ export class ServicoRepasse {
       integrais: x.integrais,
       grupoDoProcedimento: x.grupoDoProcedimento,
       fontesParticulares: x.fontesParticulares,
+    };
+  }
+
+  /**
+   * C3-006: o destino do RPA pelos parâmetros (natureza do rendimento e o tipo de documento e a natureza financeira do
+   * título a pagar). Vazio fica vazio: o RPA sai sem a natureza ou sem o título, com o aviso na mensagem.
+   */
+  private async destinoRpa(s: SessaoCadastro): Promise<DestinoDoRpa> {
+    const natureza = lerNaturezaRendimento(await this.texto(s, 'repasse.rpaNaturezaRendimento'));
+    if (!natureza.ok)
+      throw recusar('rpa-natureza-invalida', 'Natureza do rendimento inválida', natureza.motivo);
+    const documento = (await this.texto(s, 'repasse.rpaTipoDocumento')).trim();
+    const naturezaFinanceira = (await this.texto(s, 'repasse.rpaNaturezaFinanceira')).trim();
+    const tipoCredor = (await this.texto(s, 'repasse.rpaTipoCredor')).trim();
+    return {
+      naturezaRendimento: natureza.valor,
+      documento: documento || null,
+      naturezaFinanceira: naturezaFinanceira || null,
+      tipoCredor: tipoCredor || null,
     };
   }
 
@@ -1088,6 +1109,7 @@ export class ServicoRepasse {
   ): Promise<ResultadoRepasse> {
     const { calculo } = await this.calcularRpa(s, e);
     const r = retencoesResposta(calculo);
+    const destino = await this.destinoRpa(s);
     const x = await this.apoio.executar(
       s,
       'repasse.emitirRpa',
@@ -1103,8 +1125,11 @@ export class ServicoRepasse {
           iss: r.iss,
           liquido: r.liquido,
         },
+        destino,
       },
-      `RPA emitido: ${r.conta}; o título a pagar foi criado.`,
+      destino.documento && destino.naturezaFinanceira
+        ? `RPA emitido: ${r.conta}; o título a pagar do líquido foi criado.`
+        : `RPA emitido: ${r.conta}; sem o título a pagar (defina o tipo de documento e a natureza financeira do RPA nos parâmetros).`,
       { reautenticadoEm },
     );
     return { ok: true, mensagem: x.mensagem ?? 'RPA emitido.', ids: x.resultado, repetida: x.repetida };

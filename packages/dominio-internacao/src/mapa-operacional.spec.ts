@@ -179,19 +179,28 @@ describe('mapa de leitos operacional', () => {
   it('compatibilidade pelos atributos e o vencimento da guia', () => {
     expect(compativelComPaciente(null, { sexo: 'M', idade: 40 })).toBeNull();
     expect(
-      compativelComPaciente({ sexo: 'F', idadeMinima: null, idadeMaxima: null }, { sexo: 'M', idade: 1 }),
+      compativelComPaciente(
+        { sexo: 'feminino', idadeMinima: null, idadeMaxima: null },
+        { sexo: 'M', idade: 1 },
+      ),
     ).toMatch(/feminino/);
     expect(
-      compativelComPaciente({ sexo: 'M', idadeMinima: null, idadeMaxima: null }, { sexo: 'F', idade: 1 }),
+      compativelComPaciente(
+        { sexo: 'masculino', idadeMinima: null, idadeMaxima: null },
+        { sexo: 'F', idade: 1 },
+      ),
     ).toMatch(/masculino/);
     expect(
-      compativelComPaciente({ sexo: 'A', idadeMinima: 18, idadeMaxima: 60 }, { sexo: 'F', idade: 10 }),
+      compativelComPaciente({ sexo: 'qualquer', idadeMinima: 18, idadeMaxima: 60 }, { sexo: 'F', idade: 10 }),
     ).toMatch(/18/);
     expect(
       compativelComPaciente({ sexo: null, idadeMinima: 0, idadeMaxima: 12 }, { sexo: 'F', idade: 30 }),
     ).toMatch(/12/);
     expect(
-      compativelComPaciente({ sexo: 'F', idadeMinima: 0, idadeMaxima: 12 }, { sexo: 'F', idade: null }),
+      compativelComPaciente(
+        { sexo: 'feminino', idadeMinima: 0, idadeMaxima: 12 },
+        { sexo: 'F', idade: null },
+      ),
     ).toBeNull();
     expect(idadeEmAnos('2001-09-09', '2026-10-22')).toBe(25);
     expect(idadeEmAnos('2001-10-23', '2026-10-22')).toBe(24);

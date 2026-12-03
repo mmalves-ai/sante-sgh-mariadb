@@ -70,6 +70,20 @@ export interface GravadorAutorizacao {
   ): Promise<{ id: number; versao: number }>;
   decidir(d: SemHospital<EntradaDecisao>): Promise<{ id: number; versao: number }>;
   cancelar(a: AcaoPorta & { motivo: string }): Promise<{ id: number; versao: number }>;
+  /** C2-122: a liberação manual da crítica gravada (critica_pedido_autorizacao); devolve o id da crítica. */
+  liberarCritica(a: {
+    id: number;
+    sequencia: number;
+    justificativa: string;
+    usuario: string;
+  }): Promise<{ id: number }>;
+  /** C2-122: a entrega da negativa formal ao beneficiário (negativa_cobertura); devolve o id da negativa. */
+  registrarEntregaNegativa(a: {
+    id: number;
+    meio: string;
+    entregueEm: string;
+    usuario: string;
+  }): Promise<{ id: number }>;
   designar(d: SemHospital<EntradaDesignacao>): Promise<{ id: number }>;
   /** W0-10: com pedidos em análise do auditor, só com `redistribuirPara` (senão 409 auditor-com-autorizacoes). */
   encerrar(

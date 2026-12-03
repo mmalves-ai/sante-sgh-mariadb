@@ -28,6 +28,7 @@ import {
   lerCadastroSus,
   lerConferenciasCnes,
   lerOpcoesCadastroSus,
+  lerTipoPrestadorSus,
   resolverCriticaCnes,
   type TipoEncerravel,
 } from '../api-estabelecimento-sus.js';
@@ -37,6 +38,17 @@ const k = (c: string) => t(`faturamentoSus.estabelecimento.${c}`);
 const cliente = useQueryClient();
 const cadastro = useQuery({ queryKey: ['sus', 'estabelecimento', 'cadastro'], queryFn: lerCadastroSus });
 const opcoes = useQuery({ queryKey: ['sus', 'estabelecimento', 'opcoes'], queryFn: lerOpcoesCadastroSus });
+const tipoPrestador = useQuery({
+  queryKey: ['sus', 'estabelecimento', 'tipoPrestador'],
+  queryFn: lerTipoPrestadorSus,
+});
+/** 06-SUS linha 61: o tipo de prestador do parâmetro, com a descrição do domínio oficial quando o código existe nele. */
+const tipoPrestadorTexto = computed(() => {
+  const codigo = tipoPrestador.data.value?.codigo ?? null;
+  if (!codigo) return null;
+  const o = opcoes.data.value?.tiposPrestador.find((x) => x.codigo === codigo);
+  return o ? `${o.codigo} - ${o.descricao}` : codigo;
+});
 const podeEditar = computed(() => pode('faturamento.susCadastro.editar'));
 
 type Aba = 'habilitacoes' | 'servicos' | 'regrasPrestador' | 'regrasServico' | 'conferencia';
@@ -319,6 +331,10 @@ const alvoRegra = (x: {
   <section class="tela" aria-labelledby="estab-sus-titulo" data-testid="tela-estabelecimento-sus">
     <h1 id="estab-sus-titulo">{{ k('titulo') }}</h1>
     <p>{{ k('explicacao') }}</p>
+    <p data-testid="estab-sus-tipo-prestador">
+      <strong>{{ k('tipoPrestador.rotulo') }}:</strong>
+      {{ tipoPrestadorTexto ?? k('tipoPrestador.vazio') }}
+    </p>
     <nav class="abas" role="tablist">
       <button
         v-for="a in ABAS"

@@ -162,6 +162,17 @@ export const esquemaLancarFranquia = z
   .strict();
 export type LancarFranquiaEntrada = z.infer<typeof esquemaLancarFranquia>;
 
+/**
+ * Pagamento no balcão (C2-116): a coparticipação ou a franquia do evento lançada e baixada no mesmo passo, no
+ * atendimento. O vencimento e a data do pagamento são a data de hoje no banco; o valor pago é o calculado pela regra
+ * (sem encargos). Mesma regra e mesmas recusas do lançamento comum; nada é gravado quando a regra recusa.
+ */
+export const esquemaPagamentoBalcao = z.discriminatedUnion('tipo', [
+  esquemaLancarCoparticipacao.omit({ vencimento: true }).extend({ tipo: z.literal('coparticipacao') }),
+  esquemaLancarFranquia.omit({ vencimento: true }).extend({ tipo: z.literal('franquia') }),
+]);
+export type PagamentoBalcaoEntrada = z.infer<typeof esquemaPagamentoBalcao>;
+
 /** Cobrança avulsa ao contrato (por exemplo, a taxa de uma via da carteirinha), opcionalmente de um beneficiário. */
 export const esquemaLancarAvulsa = z
   .object({
@@ -524,6 +535,7 @@ export const ROTAS_OPERADORA_F2 = {
   gerarMensalidades: { caminho: 'operadora/cobrancas/mensalidades', permissao: 'operadora.cobranca.gerar' },
   coparticipacao: { caminho: 'operadora/cobrancas/coparticipacao', permissao: 'operadora.cobranca.gerar' },
   franquia: { caminho: 'operadora/cobrancas/franquia', permissao: 'operadora.cobranca.gerar' },
+  balcao: { caminho: 'operadora/cobrancas/balcao', permissao: 'operadora.cobranca.gerar' },
   avulsa: { caminho: 'operadora/cobrancas/avulsa', permissao: 'operadora.cobranca.gerar' },
   baixar: { caminho: 'operadora/cobrancas/:id/baixa', permissao: 'operadora.cobranca.gerar' },
   cancelar: { caminho: 'operadora/cobrancas/:id/cancelamento', permissao: 'operadora.cobranca.gerar' },

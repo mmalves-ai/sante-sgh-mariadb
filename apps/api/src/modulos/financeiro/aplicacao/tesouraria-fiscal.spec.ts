@@ -29,7 +29,7 @@ const competenciaAnterior = (d: string) => {
   return mes === 1 ? `${ano - 1}-12` : `${ano}-${String(mes - 1).padStart(2, '0')}`;
 };
 const movimento = (conta: number, valor: number) => ({
-  tipo: 'C',
+  tipo: 'credito-avulso',
   data: hoje,
   contaCredito: conta,
   contaDebito: null,

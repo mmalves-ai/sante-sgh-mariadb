@@ -75,7 +75,6 @@ export * from './permissoes/precos.js';
 // M10: acesso, organização e auditoria (telas).
 export * from './permissoes/administracao.js';
 export * from './administracao/usuarios.js';
-export * from './administracao/flags-usuario.js';
 export * from './administracao/permissoes.js';
 export * from './administracao/estrutura.js';
 export * from './administracao/auditoria.js';

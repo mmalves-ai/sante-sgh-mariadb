@@ -62,6 +62,7 @@ import type { EstadoCatalogo } from '../cadastro/porta.js';
 import type { LiberacaoGravacao } from '../exames/public-api.js';
 import { ENTRADAS_TISS } from './esquemas.js';
 import type { LinhaContasCompetencia } from '@sgh/contratos/regras-faturamento';
+import { emitidaDaMarca, situacaoDaMarca, tipoContaDaMarca } from '../faturamento/marcas-conta.js';
 import { type ArmazemXmlTiss, armazemXmlMemoria } from './armazem-xml.js';
 import { CalendarioEntregaMemoria } from './calendario-entrega-propria.js';
 import { importarPagamentoMemoria } from './demonstrativo-pagamento-memoria.js';
@@ -110,7 +111,7 @@ interface ItemM {
   descricao: string;
   quantidade: number;
   valor: number;
-  glosado: string;
+  conciliado: boolean;
   valorPago: number;
   quantidadePaga: number;
   dataPagamento: string | null;
@@ -298,7 +299,7 @@ export class PortaTissMemoria implements PortaTiss {
         descricao,
         quantidade: 1,
         valor,
-        glosado: 'F',
+        conciliado: false,
         valorPago: 0,
         quantidadePaga: 0,
         dataPagamento: null,
@@ -330,14 +331,14 @@ export class PortaTissMemoria implements PortaTiss {
     conta(9201, 'E', 'A');
     seqItem = 0;
     item(9201, 3, '40302199', 'EXAME SINTÉTICO DE SANGUE', 200, {
-      glosado: 'T',
+      conciliado: true,
       valorPago: 120,
       quantidadePaga: 1,
       dataPagamento: hoje,
       motivo: 1705,
     });
     item(9201, 3, '40801012', 'IMAGEM SINTÉTICA', 300, {
-      glosado: 'T',
+      conciliado: true,
       valorPago: 100,
       quantidadePaga: 1,
       dataPagamento: hoje,
@@ -447,7 +448,7 @@ export class PortaTissMemoria implements PortaTiss {
         const ch = `${k.convenio}:${k.fechada}`;
         const x = m.get(ch) ?? {
           convenio: k.convenio,
-          situacao: k.fechada,
+          situacao: situacaoDaMarca(k.fechada),
           contas: 0,
           fechadasPeloNovo: 0,
           valor: 0,
@@ -588,9 +589,9 @@ export class PortaTissMemoria implements PortaTiss {
             {
               id: ct.id,
               convenio: ct.convenio,
-              tipoConta: ct.tipoConta,
-              fechada: ct.fechada,
-              indEmi: ct.indEmi,
+              tipoConta: tipoContaDaMarca(ct.tipoConta),
+              situacao: situacaoDaMarca(ct.fechada),
+              emitida: emitidaDaMarca(ct.indEmi),
               lotes: [...s.lotes.values()].filter((l) => l.contas.includes(ct.id)).length,
               ano: ct.ano,
               mes: ct.mes,
@@ -697,14 +698,14 @@ export class PortaTissMemoria implements PortaTiss {
             quantidadePaga: it.quantidadePaga,
             motivo: it.motivo,
             motivoExiste: MOTIVOS.some((m) => m.codigo === it.motivo),
-            jaBaixado: i.glosado === 'T',
+            jaBaixado: i.conciliado,
           });
           if (r) throw recusa(r.codigo, `Item ${i.id}: ${r.mensagem}`);
         });
         e.itens.forEach((it: { valorPago: number; quantidadePaga: number; motivo: number }, k: number) => {
           const i = lidos[k]!;
           Object.assign(i, {
-            glosado: 'T',
+            conciliado: true,
             valorPago: it.valorPago,
             quantidadePaga: it.quantidadePaga,
             dataPagamento: e.dataPagamento,
@@ -725,7 +726,7 @@ export class PortaTissMemoria implements PortaTiss {
         e.itens.forEach((it: { valor: number | null; quantidade: number | null }, k: number) => {
           const i = lidos[k]!;
           const r = conferirRecurso({
-            glosado: i.glosado,
+            conciliado: i.conciliado,
             valorCobrado: i.valor,
             valorPago: i.valorPago,
             valorRecurso: i.valorRecurso,
@@ -929,7 +930,11 @@ export class PortaTissMemoria implements PortaTiss {
       decidirGlosa: async (d) => {
         const i = s.itens.get(d.item);
         if (!i) throw recusa('item-inexistente', 'O item não existe.');
-        const g0 = semanticaGlosa({ glosado: i.glosado, valorCobrado: i.valor, valorPago: i.valorPago });
+        const g0 = semanticaGlosa({
+          conciliado: i.conciliado,
+          valorCobrado: i.valor,
+          valorPago: i.valorPago,
+        });
         const atual = s.decisoes.get(i.id)?.estado as
           'pendente' | 'aceita' | 'recorrida' | 'encerrada' | undefined;
         const r = conferirDecisaoGlosa({
@@ -1005,9 +1010,9 @@ export class PortaTissMemoria implements PortaTiss {
       .filter(
         (x) =>
           x.convenio === f.convenio &&
-          x.fechada === 'S' &&
-          x.indEmi === 'T' &&
-          tipoGuiaCompativel(f.tipoGuia, x.tipoConta) &&
+          situacaoDaMarca(x.fechada) === 'fechada' &&
+          emitidaDaMarca(x.indEmi) &&
+          tipoGuiaCompativel(f.tipoGuia, tipoContaDaMarca(x.tipoConta)) &&
           ![...s.lotes.values()].some((l) => l.contas.includes(x.id)) &&
           (!f.ano || (x.ano === f.ano && x.mes === f.mes)),
       )
@@ -1024,7 +1029,7 @@ export class PortaTissMemoria implements PortaTiss {
           total: centavos(itens.reduce((t, i) => t + i.valor, 0)),
           itens: itens.length,
           dataEmissao: x.dataEmissao,
-          tiposGuia: [1, 2, 3, 4].filter((t) => tipoGuiaCompativel(t, x.tipoConta)),
+          tiposGuia: [1, 2, 3, 4].filter((t) => tipoGuiaCompativel(t, tipoContaDaMarca(x.tipoConta))),
         };
       });
   }
@@ -1078,7 +1083,7 @@ export class PortaTissMemoria implements PortaTiss {
       protocolo: l.protocolo,
       registradoNoNovo: l.xml !== null,
       demonstrativos: s.demonstrativos.filter((d) => d.lote === l.id).length,
-      itensBaixados: itens.filter((i) => i.glosado === 'T').length,
+      itensBaixados: itens.filter((i) => i.conciliado).length,
       itensComRecurso: itens.filter((i) => i.valorRecurso > 0).length,
       itensRecursoAberto: itens.filter((i) => i.valorRecurso > 0 && i.dataRetorno === null).length,
     });
@@ -1313,7 +1318,7 @@ export class PortaTissMemoria implements PortaTiss {
 
   private itemLido(s: Estado, i: ItemM, prazoParam: string): ItemGlosaLido {
     const conta = s.contas.get(i.conta)!;
-    const g = semanticaGlosa({ glosado: i.glosado, valorCobrado: i.valor, valorPago: i.valorPago });
+    const g = semanticaGlosa({ conciliado: i.conciliado, valorCobrado: i.valor, valorPago: i.valorPago });
     const desf = (s.desfechos.get(i.id) as ItemGlosaLido['desfecho']) ?? null;
     const dec = s.decisoes.get(i.id);
     const estado: ItemGlosaLido['estado'] = !g.conciliado

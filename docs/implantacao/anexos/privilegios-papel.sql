@@ -7,7 +7,7 @@
 -- Só cria o papel, concede e retira: nenhuma tabela nem dado é alterado. Cada GRANT vem seguido do REVOKE do que a
 -- tabela não deve ter, para que reaplicar o anexo convirja (a tabela que passou à exclusão lógica perde o DELETE).
 -- Depois, atribua o papel à conta da aplicação e torne-o o papel padrão dela (GRANT e SET DEFAULT ROLE).
--- 3751 tabelas. Só de acréscimo: cliente_evento, conta_plataforma_evento, modelo_documento_evento, sessao_suporte_aviso, sugestao_notificacao_resolvida, trilha_auditoria, trilha_auditoria_fecho, trilha_encadeamento_inicio; tabela com exclusão lógica e tabela clínica não recebem DELETE.
+-- 3753 tabelas. Só de acréscimo: cliente_evento, conta_plataforma_evento, modelo_documento_evento, sessao_suporte_aviso, sugestao_notificacao_resolvida, trilha_auditoria, trilha_auditoria_fecho, trilha_encadeamento_inicio; tabela com exclusão lógica e tabela clínica não recebem DELETE.
 
 CREATE ROLE IF NOT EXISTS papel_aplicacao;
 
@@ -3354,7 +3354,8 @@ GRANT SELECT, INSERT, UPDATE ON movimento_material_esteril_item TO papel_aplicac
 REVOKE DELETE ON movimento_material_esteril_item FROM papel_aplicacao;
 GRANT SELECT, INSERT, UPDATE ON movimento_paciente_bloco TO papel_aplicacao;
 REVOKE DELETE ON movimento_paciente_bloco FROM papel_aplicacao;
-GRANT SELECT, INSERT, UPDATE, DELETE ON movimento_prontuario TO papel_aplicacao;
+GRANT SELECT, INSERT, UPDATE ON movimento_prontuario TO papel_aplicacao;
+REVOKE DELETE ON movimento_prontuario FROM papel_aplicacao;
 GRANT SELECT, INSERT, UPDATE, DELETE ON movimento_rede_ans TO papel_aplicacao;
 GRANT SELECT, INSERT, UPDATE, DELETE ON municipio_ibge TO papel_aplicacao;
 GRANT SELECT, INSERT, UPDATE ON municipio_provedor_nota TO papel_aplicacao;
@@ -5219,8 +5220,12 @@ GRANT SELECT, INSERT, UPDATE ON solicitacao_autorizacao_anexo_clinico TO papel_a
 REVOKE DELETE ON solicitacao_autorizacao_anexo_clinico FROM papel_aplicacao;
 GRANT SELECT, INSERT, UPDATE ON solicitacao_autorizacao_diagnostico TO papel_aplicacao;
 REVOKE DELETE ON solicitacao_autorizacao_diagnostico FROM papel_aplicacao;
+GRANT SELECT, INSERT, UPDATE ON solicitacao_autorizacao_droga TO papel_aplicacao;
+REVOKE DELETE ON solicitacao_autorizacao_droga FROM papel_aplicacao;
 GRANT SELECT, INSERT, UPDATE ON solicitacao_autorizacao_item TO papel_aplicacao;
 REVOKE DELETE ON solicitacao_autorizacao_item FROM papel_aplicacao;
+GRANT SELECT, INSERT, UPDATE ON solicitacao_autorizacao_oncologia TO papel_aplicacao;
+REVOKE DELETE ON solicitacao_autorizacao_oncologia FROM papel_aplicacao;
 GRANT SELECT, INSERT, UPDATE ON solicitacao_cadastro_insumo TO papel_aplicacao;
 REVOKE DELETE ON solicitacao_cadastro_insumo FROM papel_aplicacao;
 GRANT SELECT, INSERT, UPDATE ON solicitacao_cardapio TO papel_aplicacao;

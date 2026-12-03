@@ -449,6 +449,13 @@ export class PortaEstabelecimentoSusPropria extends PortaEstabelecimentoPropria 
       const instrumentos = await l.consultar(
         "SELECT id, codigo_sigtap FROM dominio_sigtap WHERE lista = 'instrumento_registro' ORDER BY id",
       );
+      // 06-SUS linha 61: os códigos oficiais do serviço e da classificação das regras automáticas (vão no item da saída).
+      const codigos = await l.consultar(
+        `SELECT s.id, s.codigo_sigtap_servico, s.codigo_sigtap_classificacao FROM servico_classificacao_sigtap s
+          WHERE s.id IN (SELECT servico_classificacao_sigtap_id FROM regra_servico_classificacao_sus
+                          WHERE estabelecimento_id = ?)`,
+        [est.id],
+      );
       return {
         estabelecimento: est.id,
         tipoPrestador: tipo[0] ? num(tipo[0]['id']) : null,
@@ -479,6 +486,15 @@ export class PortaEstabelecimentoSusPropria extends PortaEstabelecimentoPropria 
         })),
         grupos: grupos.map((r) => ({ id: num(r['id']), codigo: txt(r['codigo_sigtap']) })),
         instrumentos: Object.fromEntries(instrumentos.map((r) => [txt(r['codigo_sigtap']), num(r['id'])])),
+        codigosServico: Object.fromEntries(
+          codigos.map((r) => [
+            num(r['id']),
+            {
+              servico: txt(r['codigo_sigtap_servico']),
+              classificacao: txt(r['codigo_sigtap_classificacao']),
+            },
+          ]),
+        ),
       };
     });
   }

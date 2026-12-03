@@ -143,7 +143,7 @@ export class ApoioAgendaController {
     );
     const livres = noRecorte.filter((x) => podeBloquear(x)).map((x) => ({ data: x.data, hora: x.hora }));
     const jaBloqueados = noRecorte.filter((x) => podeDesbloquear(x)).length;
-    const marcados = m.itens.filter((x) => dentroDasHoras(x.hora, hi, hf) && x.atendido.trim() !== 'S');
+    const marcados = m.itens.filter((x) => dentroDasHoras(x.hora, hi, hf) && x.situacao !== 'realizada');
     return { livres, marcados, jaBloqueados, relogio: r };
   }
 

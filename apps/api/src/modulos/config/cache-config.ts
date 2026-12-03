@@ -12,6 +12,19 @@ export const CACHE_CONFIG = Symbol('CACHE_CONFIG');
 
 export const TTL_CONFIG_NOVO_S = 300;
 
+/**
+ * O espaço do cache de configuração (C2-060): o cliente quando a fonte é o banco dele (todos os processos do cliente
+ * compartilham e invalidam juntos); com a fonte em memória (sintética), o próprio processo, porque cada processo tem o
+ * seu estado e nenhum outro pode ler nem invalidar o dele.
+ */
+export function espacoDoCache(
+  cliente: string | null | undefined,
+  comNucleo: boolean,
+  processo = randomUUID(),
+): string {
+  return comNucleo && cliente ? `cliente-${cliente}` : `memoria-${processo.slice(0, 8)}`;
+}
+
 /** M12: a lista de convênios do estabelecimento (busca por palavra), invalidada pela situação e pelo contrato. */
 export const TTL_CONVENIOS_S = 60;
 
@@ -42,10 +55,19 @@ export type TipoCache =
 export class CacheConfig {
   /** Atraso (ms) entre o commit e a invalidação: o último e o maior desde a partida. */
   readonly atraso = { ultimoMs: 0, maiorMs: 0 };
-  constructor(private readonly armazem: ArmazemSessao) {}
+  /**
+   * @param espaco de quem é o dado em cache (C2-060): o cliente do núcleo, ou o processo quando a fonte é a memória
+   * sintética. Sem ele, processos com fontes diferentes e o mesmo código de rede e estabelecimento (o E2E sintético e o
+   * E2E com banco descartável no mesmo Valkey) liam a liberação um do outro por até 5 minutos. Vazio: a chave antiga.
+   */
+  constructor(
+    private readonly armazem: ArmazemSessao,
+    private readonly espaco = '',
+  ) {}
 
   chave(rede: string, hospital: string, tipo: TipoCache, extra = ''): string {
-    return `sgh:${rede || 'rede'}:cfg:${hospital}:${tipo}${extra ? `:${extra}` : ''}`;
+    const espaco = this.espaco ? `${this.espaco}:` : '';
+    return `sgh:${rede || 'rede'}:cfg:${espaco}${hospital}:${tipo}${extra ? `:${extra}` : ''}`;
   }
 
   private geracao(chave: string): string {

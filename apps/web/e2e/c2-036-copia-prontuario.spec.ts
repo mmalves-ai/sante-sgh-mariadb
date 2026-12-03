@@ -142,6 +142,72 @@ test.describe('@C2-036 cópia do prontuário no balcão', () => {
     expect(externas).toEqual([]);
   });
 
+  test('procuração anexada direto pela porta de armazenamento: formato conferido na hora e o id vai ao pedido', async ({
+    page,
+  }) => {
+    const externas = vigiarExternas(page);
+    const estado: { situacao: string | null; versao: number } = { situacao: null, versao: 1 };
+    const posts: { url: string; corpo: Record<string, unknown> }[] = [];
+    await entrar(page, 'SINT.SAME.COPIA');
+    await page.route('**/api/pep/copias-prontuario**', async (route: Route) => {
+      const req = route.request();
+      const url = req.url();
+      if (req.method() === 'GET')
+        return route.fulfill({ json: { hoje: '2026-11-25', pedidos: pedido(estado), opcoes } });
+      const corpo = req.postDataJSON() as Record<string, unknown>;
+      posts.push({ url, corpo });
+      if (url.endsWith('/anexo'))
+        return route.fulfill({
+          status: 201,
+          json: { arquivo: 77, documento: corpo['documento'], tamanho: 64, reaproveitado: false },
+        });
+      estado.situacao = 'solicitada';
+      estado.versao += 1;
+      return route.fulfill({ json: { ok: true } });
+    });
+
+    await page.goto(`/pep/paciente/${PACIENTE}/copias-prontuario`);
+    await expect(page.getByTestId('copias-prontuario')).toBeVisible();
+    await escolher(page.getByTestId('copias-solicitante'), { rotulo: 'Procurador' });
+    await page.getByTestId('copias-nome').fill('Procurador Sintético');
+    await page.getByTestId('copias-cpf').fill('529.982.247-25');
+    await page.getByTestId('copias-motivo').fill('Processo judicial (sintético)');
+    // Sem a procuração, o pedido não sai.
+    await expect(page.getByTestId('copias-pedir')).toBeDisabled();
+
+    // Formato fora da lista: aviso na hora, nada enviado.
+    await page.getByTestId('copias-arquivo').setInputFiles({
+      name: 'procuracao.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('texto sintético que não é documento'),
+    });
+    await expect(page.getByTestId('copias-anexo-aviso')).toBeVisible();
+    expect(posts).toHaveLength(0);
+
+    // PDF: sobe pela porta de armazenamento e o nome aparece; o pedido libera.
+    await page.getByTestId('copias-arquivo').setInputFiles({
+      name: 'procuracao-sintetica.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(64, 0x20)]),
+    });
+    await expect(page.getByTestId('copias-anexo-nome')).toContainText('procuracao-sintetica.pdf');
+    await expect(page.getByTestId('copias-anexo-aviso')).toHaveCount(0);
+    await expect(page.getByTestId('copias-faltas')).toHaveCount(0);
+    await page.getByTestId('copias-pedir').click();
+    await expect(page.getByTestId(`copia-${base.numero}`)).toBeVisible();
+
+    expect(posts.map((x) => new URL(x.url).pathname.replace('/api/pep/copias-prontuario', ''))).toEqual([
+      '/anexo',
+      '',
+    ]);
+    expect(posts[0]?.corpo['documento']).toBe('procuracao');
+    expect(posts[0]?.corpo['tipoMime']).toBe('application/pdf');
+    expect(posts[1]?.corpo['procuracaoArquivo']).toBe(77);
+    expect(posts[1]?.corpo['autorizacaoArquivo']).toBe(77);
+    await semViolacaoAxe(page, '/pep/paciente/:id/copias-prontuario');
+    expect(externas).toEqual([]);
+  });
+
   test('cabeçalho por tipo de documento: texto próprio validado na hora, inclusão e prévia', async ({
     page,
   }) => {

@@ -149,6 +149,9 @@ interface Estado {
   auditores: (Mut<DadosAuditor> & { hospital: string })[];
   /** W0-10: os anexos das respostas ao complemento pelo portal (pedido_autorizacao_plano_anexo). */
   anexos: (DadosAnexoComplemento & { hospital: string; autorizacao: number; bytes: Uint8Array })[];
+  /** C2-122: as críticas gravadas e a negativa formal por pedido (a sessão sintética as recebe por `semearCriticas`). */
+  criticas?: Record<string, Mut<DadosCriticasENegativa['criticas'][number]>[]>;
+  negativas?: Record<string, Mut<NonNullable<DadosCriticasENegativa['negativa']>>>;
   seq: Record<string, number>;
 }
 
@@ -379,9 +382,25 @@ export class PortaAutorizacaoOperadoraMemoria implements PortaAutorizacaoOperado
       .map((e) => sem(e, 'hospital', 'autorizacao'));
   }
 
-  /** C2-122: a sessão sintética não grava as críticas por pedido nem a negativa formal (só a porta própria). */
-  async criticasENegativa(): Promise<DadosCriticasENegativa> {
-    return { criticas: [], negativa: null };
+  /**
+   * C2-122: a sessão sintética não gera as críticas por pedido nem a negativa formal (só a porta própria); os testes as
+   * semeiam aqui, para a liberação e a entrega.
+   */
+  semearCriticas(autorizacao: number, d: DadosCriticasENegativa): void {
+    const p = this.estado.pedidos.find((x) => x.id === autorizacao);
+    if (!p) throw new Error(`Pedido sintético ${autorizacao} inexistente.`);
+    const k = `${p.hospital}:${autorizacao}`;
+    (this.estado.criticas ??= {})[k] = d.criticas.map((x) => ({ ...x }));
+    if (d.negativa) (this.estado.negativas ??= {})[k] = { ...d.negativa };
+  }
+
+  async criticasENegativa(c: ContextoAutorizacao, id: number): Promise<DadosCriticasENegativa> {
+    const k = `${c.hospital}:${id}`;
+    const n = this.estado.negativas?.[k];
+    return {
+      criticas: (this.estado.criticas?.[k] ?? []).map((x) => ({ ...x })),
+      negativa: n ? { ...n } : null,
+    };
   }
 
   async anexosDoComplemento(c: ContextoAutorizacao, id: number): Promise<DadosAnexoComplemento[]> {
@@ -717,6 +736,26 @@ export class PortaAutorizacaoOperadoraMemoria implements PortaAutorizacaoOperado
         });
         evento(a.id, 'cancelamento', 'cancelada', a.motivo, a.usuario);
         return r;
+      },
+      liberarCritica: async (a) => {
+        const x = e.criticas?.[`${h}:${a.id}`]?.find((y) => y.sequencia === a.sequencia);
+        if (!x) throw recusa('critica-inexistente', 'A crítica não está gravada neste pedido.', 'sequencia');
+        if (x.liberada) throw recusa('critica-ja-liberada', 'A crítica já foi liberada.', 'sequencia');
+        x.liberada = true;
+        x.liberadaEm = this.agora();
+        x.liberadaPor = a.usuario.toUpperCase();
+        x.justificativa = a.justificativa;
+        return { id: a.id * 1000 + a.sequencia };
+      },
+      registrarEntregaNegativa: async (a) => {
+        const n = e.negativas?.[`${h}:${a.id}`];
+        if (!n) throw recusa('negativa-inexistente', 'Este pedido não tem negativa formal emitida.');
+        if (n.situacao !== 'emitida')
+          throw recusa('negativa-ja-entregue', 'A entrega desta negativa já foi registrada.');
+        n.situacao = 'entregue';
+        n.meioEntrega = a.meio;
+        n.entregueEm = a.entregueEm.length === 16 ? `${a.entregueEm}:00` : a.entregueEm;
+        return { id: a.id };
       },
       designar: async (d) => {
         const login = d.login.toUpperCase();

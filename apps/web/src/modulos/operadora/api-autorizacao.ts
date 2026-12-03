@@ -64,6 +64,12 @@ export const concluirJunta = (id: number, corpo: unknown) =>
   gravar(`${A}/${id}/junta/conclusao`, corpo, 'aut-junta-conclusao');
 export const cancelarAutorizacao = (id: number, corpo: unknown) =>
   gravar(`${A}/${id}/cancelar`, corpo, 'aut-cancelar');
+/** C2-122: a liberação manual da crítica gravada (auditor designado, com a justificativa). */
+export const liberarCritica = (id: number, sequencia: number, corpo: unknown) =>
+  gravar(`${A}/${id}/criticas/${sequencia}/liberacao`, corpo, 'aut-liberar-critica');
+/** C2-122: o registro da entrega da negativa formal ao beneficiário (meio e data). */
+export const registrarEntregaNegativa = (id: number, corpo: unknown) =>
+  gravar(`${A}/${id}/negativa/entrega`, corpo, 'aut-entrega-negativa');
 
 const O = '/api/operadora';
 export const lerAuditores = (): Promise<AuditoresOperadora> => ler(`${O}/auditores`, esquemaAuditores);

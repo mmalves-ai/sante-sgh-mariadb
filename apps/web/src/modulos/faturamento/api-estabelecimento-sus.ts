@@ -91,6 +91,9 @@ export type ConciliacaoCnesTela = z.infer<typeof esquemaConciliacao>;
 
 export const lerCadastroSus = () => ler(B, esquemaCadastroSus);
 export const lerOpcoesCadastroSus = () => ler(`${B}/opcoes`, esquemaOpcoesCadastroSus);
+/** 06-SUS linha 61: o código do tipo de prestador SUS do estabelecimento (parâmetro faturamento.sus.tipoPrestador). */
+export const lerTipoPrestadorSus = () =>
+  ler('/api/sus/tipo-prestador', z.object({ codigo: z.string().nullable() }));
 export const incluirHabilitacaoSus = (corpo: {
   codigo: string;
   numeroPortaria: string | null;

@@ -5,8 +5,12 @@
 // habilitado só quando a regra aceita, e os pedidos com o próximo passo de cada um em um clique: enviar (a guia
 // eletrônica de SP/SADT, internação e prorrogação é validada e guardada), registrar o canal real da entrega, consultar o
 // andamento, registrar a resposta por item, cobrir os itens da conta e cancelar com o motivo. Nada se apaga.
+// Quimioterapia e radioterapia levam os dados oncológicos (DadosOncologicosCampos), conferidos na hora pelo domínio e
+// montados no anexo clínico da guia eletrônica (C2-081).
 import {
+  conferirDadosOncologicos,
   conferirDiagnosticosAutorizacao,
+  type DadosOncologicos,
   conferirPedidoAutorizacao,
   lerRespostaAutorizacao,
   TIPOS_COM_MENSAGEM,
@@ -29,6 +33,7 @@ import {
   transmitirAutorizacaoWebservice,
   responderPedidoAutorizacao,
 } from '../api-autorizacao-previa.js';
+import DadosOncologicosCampos from './DadosOncologicosCampos.vue';
 
 const { t } = useI18n();
 const k = (c: string, p: Record<string, unknown> = {}) => t(`autorizacaoPrevia.${c}`, p);
@@ -89,6 +94,10 @@ const form = reactive({
   cids: [''] as string[],
   itens: [itemVazio()] as ItemForm[],
 });
+const oncologia = ref<Record<string, unknown> | null>(null);
+const tipoOncologico = computed(() =>
+  form.tipo === 'quimioterapia' || form.tipo === 'radioterapia' ? form.tipo : null,
+);
 const usaInternacao = computed(() => form.tipo === 'internacao');
 const usaDiarias = computed(() => form.tipo === 'internacao' || form.tipo === 'prorrogacao');
 const opCanais = computed(() =>
@@ -151,7 +160,22 @@ const faltasPedido = computed(() => {
         itens: itensDoForm(),
       }).map((p) => p.mensagem)
     : [k('cobertura')];
-  return [...r, ...conferirDiagnosticosAutorizacao(form.tipo, diagnosticosDoForm()).map((p) => p.mensagem)];
+  const onc =
+    tipoOncologico.value && oncologia.value
+      ? conferirDadosOncologicos(tipoOncologico.value, {
+          ...(oncologia.value as unknown as DadosOncologicos),
+          idade: null,
+          sexo: null,
+          informacoesRelevantes: null,
+          anterior: null,
+          email: null,
+        }).map((p) => p.mensagem)
+      : [];
+  return [
+    ...r,
+    ...conferirDiagnosticosAutorizacao(form.tipo, diagnosticosDoForm()).map((p) => p.mensagem),
+    ...onc,
+  ];
 });
 
 async function tentar(fn: () => Promise<string | null>): Promise<void> {
@@ -209,6 +233,7 @@ const criar = () =>
       indicacaoClinica: form.indicacaoClinica.trim() || null,
       diagnosticos: diagnosticosDoForm(),
       itens: itensDoForm(),
+      oncologia: tipoOncologico.value ? oncologia.value : null,
     });
     form.itens = [itemVazio()];
     form.cids = [''];
@@ -427,6 +452,12 @@ if (pacienteTexto.value) void abrir();
             />
           </div>
         </fieldset>
+        <DadosOncologicosCampos
+          v-if="tipoOncologico"
+          :key="tipoOncologico"
+          v-model="oncologia"
+          :tipo="tipoOncologico"
+        />
         <fieldset data-testid="aut-itens">
           <legend>{{ k('itens') }}</legend>
           <div v-for="(i, n) in form.itens" :key="n" class="linha" :data-testid="`aut-item-${n}`">
@@ -518,6 +549,14 @@ if (pacienteTexto.value) void abrir();
               {{ p.numero }}
               <span v-if="p.diagnosticos.length" class="cids">{{
                 p.diagnosticos.map((d) => d.cid).join(', ')
+              }}</span>
+              <span v-if="p.oncologia" class="cids" :data-testid="`aut-oncologia-${p.id}`">{{
+                k('oncologia.resumo', {
+                  estadio: p.oncologia.estadio ?? '—',
+                  ecog: p.oncologia.ecog ?? '—',
+                  sc: p.oncologia.superficieCorporal?.toFixed(2) ?? '—',
+                  drogas: p.oncologia.drogas.length,
+                })
               }}</span>
             </td>
             <td>{{ k(`tipos.${p.tipo}`) }} · {{ k(`canais.${p.canal}`) }}</td>

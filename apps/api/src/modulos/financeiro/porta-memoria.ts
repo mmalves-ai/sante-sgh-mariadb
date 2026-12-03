@@ -63,6 +63,7 @@ import type { LiberacaoGravacao } from '../exames/public-api.js';
 import { DeParaContabilMemoria, fatosDosTitulosMemoria } from './contabil-fiscal-memoria.js';
 import { exigirTipoDocumentoReceberMemoria } from './gestao-permissoes-memoria.js';
 import { ESQUEMAS_OPERACAO_FINANCEIRO } from './esquemas.js';
+import { situacaoDaMarca } from '../faturamento/marcas-conta.js';
 import type {
   BasesDrePorta,
   BasesIndicadoresPorta,
@@ -138,7 +139,7 @@ interface ContaFatM {
   titulo: number | null;
   particular: boolean;
   versao: number;
-  itens: { id: number; valorCobrado: number; valorPago: number; glosado: string }[];
+  itens: { id: number; valorCobrado: number; valorPago: number; conciliado: boolean }[];
 }
 
 interface MovimentoM {
@@ -464,8 +465,8 @@ export class PortaFinanceiroMemoria implements PortaFinanceiro {
       particular: false,
       versao: 1,
       itens: [
-        { id: 91011, valorCobrado: 600, valorPago: 600, glosado: 'T' },
-        { id: 91012, valorCobrado: 400, valorPago: 250, glosado: 'T' },
+        { id: 91011, valorCobrado: 600, valorPago: 600, conciliado: true },
+        { id: 91012, valorCobrado: 400, valorPago: 250, conciliado: true },
       ],
     });
     s.contasFat.set(9102, {
@@ -480,8 +481,8 @@ export class PortaFinanceiroMemoria implements PortaFinanceiro {
       particular: false,
       versao: 1,
       itens: [
-        { id: 91021, valorCobrado: 1_200, valorPago: 1_200, glosado: 'T' },
-        { id: 91022, valorCobrado: 800, valorPago: 0, glosado: 'F' },
+        { id: 91021, valorCobrado: 1_200, valorPago: 1_200, conciliado: true },
+        { id: 91022, valorCobrado: 800, valorPago: 0, conciliado: false },
       ],
     });
     // As contas da competência fechada do convênio 92, sem título (o evento da competência gera).
@@ -502,13 +503,13 @@ export class PortaFinanceiroMemoria implements PortaFinanceiro {
         titulo: null,
         particular: false,
         versao: 1,
-        itens: [{ id: id * 10 + 1, valorCobrado: total, valorPago: total - 50, glosado: 'T' }],
+        itens: [{ id: id * 10 + 1, valorCobrado: total, valorPago: total - 50, conciliado: true }],
       });
     s.movimentos.push({
       id: 501,
       data: somarDias(hoje, -2),
       documento: 1,
-      tipo: 'O',
+      tipo: 'outros',
       valor: 35.9,
       historico: 'SINTETICO TARIFA',
       contaCredito: null,
@@ -927,7 +928,9 @@ export class PortaFinanceiroMemoria implements PortaFinanceiro {
       if (!c) throw recusa('conta-inexistente', 'A conta não existe.', { campos: ['contas'] });
       if (x.versao && x.versao !== versao(c.versao))
         throw recusa('conta-alterada', 'A conta mudou depois da leitura: releia.');
-      this.recusar(conferirContaParaTitulo({ fechada: c.fechada, titulo: c.titulo, valor: c.total }));
+      this.recusar(
+        conferirContaParaTitulo({ situacao: situacaoDaMarca(c.fechada), titulo: c.titulo, valor: c.total }),
+      );
       return c;
     });
     const p = contas[0];
@@ -936,7 +939,10 @@ export class PortaFinanceiroMemoria implements PortaFinanceiro {
       throw recusa('contas-misturadas', 'As contas de um título são do mesmo convênio, tipo e competência.', {
         campos: ['contas'],
       });
-    const dev = devedorDaConta({ particular: p.particular, tipoConta: p.tipo });
+    const dev = devedorDaConta({
+      particular: p.particular,
+      tipoConta: p.tipo === 'I' ? 'internacao' : 'externa',
+    });
     if (dev === 'C' && !(e.documento > 0))
       throw recusa('documento-obrigatorio', 'Informe o número da fatura do convênio.', {
         campos: ['documento'],
@@ -987,7 +993,7 @@ export class PortaFinanceiroMemoria implements PortaFinanceiro {
       ...m,
       id,
       documento: Math.max(0, ...s.movimentos.filter((x) => x.data === m.data).map((x) => x.documento)) + 1,
-      tipo: m.contaCredito === null ? 'D' : 'C',
+      tipo: m.contaCredito === null ? 'debito-avulso' : 'credito-avulso',
       historico: m.historico.slice(0, 300),
       classificacao: '',
     });
@@ -1153,7 +1159,7 @@ export class PortaFinanceiroMemoria implements PortaFinanceiro {
             throw recusa('item-fora-do-titulo', 'O item glosado não é de uma conta deste título.', {
               campos: ['item'],
             });
-          if (item.glosado !== 'T')
+          if (!item.conciliado)
             throw recusa(
               'item-sem-retorno',
               'O item ainda não tem retorno da operadora: não há glosa a registrar.',
@@ -1790,7 +1796,7 @@ export class PortaFinanceiroMemoria implements PortaFinanceiro {
     if (!t) return null;
     const contas = [...s.contasFat.values()].filter((x) => x.titulo === id);
     const itens = contas.flatMap((x) => x.itens);
-    const baixados = itens.filter((i) => i.glosado === 'T');
+    const baixados = itens.filter((i) => i.conciliado);
     const cob = baixados.reduce((x, i) => x + i.valorCobrado, 0);
     const gl = baixados.reduce((x, i) => x + Math.max(0, i.valorCobrado - i.valorPago), 0);
     return {
@@ -1926,7 +1932,7 @@ export class PortaFinanceiroMemoria implements PortaFinanceiro {
         });
     }
     for (const m of s.movimentos)
-      if (m.data >= de && m.data <= ate && m.tipo !== 'T' && m.tipo !== 'F')
+      if (m.data >= de && m.data <= ate && m.tipo !== 'transferencia' && m.tipo !== 'fechamento-caixa')
         r.push({
           data: m.data,
           valor: m.valor,

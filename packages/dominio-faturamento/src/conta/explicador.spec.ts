@@ -21,7 +21,7 @@ const item = (x: Partial<ItemGravado>): ItemGravado => ({
   perc: 0,
   percE: 0,
   formula: 1,
-  pacote: 'N',
+  pacote: 'fora',
   codigo: 40302199,
   ...x,
 });
@@ -119,17 +119,17 @@ describe('explicar preço (regra 8)', () => {
   });
   it('pacote: o item incluso fica a zero', () => {
     const z = explicarPreco(
-      item({ pacote: 'S', unitario: 0, valor: 0 }),
+      item({ pacote: 'incluso', unitario: 0, valor: 0 }),
       contrato({ valores: { ch: 10, co: 0, filme: 0 } }),
     );
     expect(z).toMatchObject({ confere: true });
     expect(z.passos.find((p) => p.etapa === 'pacote')?.texto).toContain('incluso');
     const nz = explicarPreco(
-      item({ pacote: 'S', unitario: 10, valor: 10 }),
+      item({ pacote: 'incluso', unitario: 10, valor: 10 }),
       contrato({ valores: { ch: 10, co: 0, filme: 0 } }),
     );
     expect(nz.confere).toBe(true);
-    const sem = explicarPreco(item({ pacote: 'S', unitario: 0, valor: 0 }), contrato({ tabela: null }));
+    const sem = explicarPreco(item({ pacote: 'incluso', unitario: 0, valor: 0 }), contrato({ tabela: null }));
     expect(sem).toMatchObject({ confere: true, causa: 'confere' });
   });
   it('avisos de faturabilidade entram na etapa 3', () => {

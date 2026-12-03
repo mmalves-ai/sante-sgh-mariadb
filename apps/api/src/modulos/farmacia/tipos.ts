@@ -6,7 +6,11 @@
 // Pendência de contrato (pedido do lote 02-06): a situação da entrega ainda é o número do contrato das telas
 // (7 dispensada, 8 entregue, 9 estornada) e o documento de saída ainda leva ano, mês e número; a porta própria os
 // traduz do modelo (dose_dispensada.situacao, dispensacao.numero) na borda.
-import type { AchadoAvaliacao, ClasseMedicamento } from '@sgh/contratos/regras-suprimentos';
+import type {
+  AchadoAvaliacao,
+  ClasseMedicamento,
+  DoseIntegradaLida,
+} from '@sgh/contratos/regras-suprimentos';
 
 /** O item de estoque com o que a farmácia precisa para classificar e rastrear a dose. */
 export interface ItemFarmacia {
@@ -53,6 +57,8 @@ export interface DoseDaFila {
   /** Já liberada pela avaliação farmacêutica registrada antes. */
   readonly validadaAntes: boolean;
   readonly urgente: boolean;
+  /** A decisão da regra de integração com o estoque para a dose (05-SUP linha 7), ou null sem regra que a atenda. */
+  readonly integracao?: DoseIntegradaLida | null;
 }
 
 export interface AvaliacaoRegistrada {

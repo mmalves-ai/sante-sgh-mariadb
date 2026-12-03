@@ -1,30 +1,19 @@
-// Situação da conta (ficha do M30, regras 2 e 3; Anexo A, A.5). Marca de fechamento: N aberta, S fechada e não
-// apresentada, A apresentada à operadora; F é uma conta anômala (erro de dado, 1 linha na cópia), só mostrada. O novo
-// grava só N e S neste marco. A situação da tela é DERIVADA de FECHADA, IND_EMI, do vínculo com o lote TISS, do
+// Situação da conta (ficha do M30, regras 2 e 3; Anexo A, A.5). Situação de base: aberta, fechada e não apresentada,
+// apresentada à operadora; a marca vazia ou desconhecida é erro de dado, só mostrada. O novo grava só aberta e fechada
+// neste marco. A conversão da marca gravada fica na leitura da porta, nunca aqui. A situação da tela é DERIVADA de FECHADA, IND_EMI, do vínculo com o lote TISS, do
 // protocolo, dos valores de retorno e de recurso dos itens e das etapas do novo (SGH_FAT_CONTA_ETAPA); o que só o outro
 // sistema move depois do envio (lote, protocolo, retorno, recurso) aparece como "inferida".
 
-export const CODIGOS_FECHADA = ['N', 'S', 'A', 'F'] as const;
-export type CodigoFechada = (typeof CODIGOS_FECHADA)[number];
+/** A situação de base da conta, em palavras: a marca gravada no banco vira esta situação na leitura da porta. */
+export const SITUACOES_CONTA = ['aberta', 'fechada', 'apresentada', 'erro-de-dado'] as const;
+export type SituacaoConta = (typeof SITUACOES_CONTA)[number];
 
-export type SituacaoConta = 'aberta' | 'fechada' | 'apresentada' | 'erro-de-dado';
+/** O tipo da conta: de internação ou externa (ambulatório, pronto-socorro, exame). */
+export const TIPOS_CONTA = ['internacao', 'externa'] as const;
+export type TipoConta = (typeof TIPOS_CONTA)[number];
 
-/** Regra 2: o significado de FECHADA (vazio e desconhecido viram erro de dado, nunca "aberta" por engano). */
-export function situacaoDaConta(fechada: string | null | undefined): SituacaoConta {
-  switch ((fechada ?? '').trim().toUpperCase()) {
-    case 'N':
-      return 'aberta';
-    case 'S':
-      return 'fechada';
-    case 'A':
-      return 'apresentada';
-    default:
-      return 'erro-de-dado';
-  }
-}
-
-/** O que o novo grava em FECHADA (regra 2): só N (reabrir) e S (fechar). */
-export const FECHADA_GRAVAVEL: readonly CodigoFechada[] = ['N', 'S'];
+/** O que o novo grava como situação de base (regra 2): só aberta (reabrir) e fechada (fechar). */
+export const SITUACAO_GRAVAVEL: readonly SituacaoConta[] = ['aberta', 'fechada'];
 
 export const SITUACOES_DERIVADAS = [
   'aberta',
@@ -71,8 +60,9 @@ export const ROTULO_SITUACAO: Readonly<Record<SituacaoDerivada, string>> = {
 };
 
 export interface FatosSituacao {
-  readonly fechada: string | null;
-  readonly indEmi: string | null;
+  readonly situacao: SituacaoConta;
+  /** A conta foi emitida (marca de emissão do banco convertida na leitura). */
+  readonly emitida: boolean;
   /** A conta está em algum lote TISS. */
   readonly emLote: boolean;
   /** O lote da conta tem protocolo da operadora. */
@@ -94,7 +84,7 @@ export interface SituacaoCalculada {
 
 /** Regra 3: a situação na tela, derivada dos fatos da conta. */
 export function situacaoDerivada(f: FatosSituacao): SituacaoCalculada {
-  const base = situacaoDaConta(f.fechada);
+  const base = f.situacao;
   const r = (situacao: SituacaoDerivada, inferida = false): SituacaoCalculada => ({
     situacao,
     rotulo: ROTULO_SITUACAO[situacao] + (inferida ? ' (inferida)' : ''),
@@ -105,7 +95,7 @@ export function situacaoDerivada(f: FatosSituacao): SituacaoCalculada {
   if (base === 'aberta') {
     if (f.etapaNovo === 'auditoria') return r('em-auditoria');
     if (f.etapaNovo === 'conferencia') return r('em-conferencia');
-    return (f.indEmi ?? '').trim().toUpperCase() === 'T' ? r('emitida') : r('aberta');
+    return f.emitida ? r('emitida') : r('aberta');
   }
   if (base === 'fechada') return f.emLote ? r('em-lote', true) : r('fechada');
   // Apresentada: o que vem depois só o outro sistema registra (lote, protocolo, retorno, recurso).
@@ -116,6 +106,6 @@ export function situacaoDerivada(f: FatosSituacao): SituacaoCalculada {
 }
 
 /** A conta aceita lançamento? (regra 5: aberta e não emitida; senão o item vai para a fila). */
-export function aceitaLancamento(fechada: string | null, indEmi: string | null): boolean {
-  return situacaoDaConta(fechada) === 'aberta' && (indEmi ?? '').trim().toUpperCase() !== 'T';
+export function aceitaLancamento(situacao: SituacaoConta, emitida: boolean): boolean {
+  return situacao === 'aberta' && !emitida;
 }

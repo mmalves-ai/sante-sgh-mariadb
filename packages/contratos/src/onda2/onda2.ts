@@ -97,14 +97,6 @@ export const OPERACOES_FICHA_ONDA_2: readonly OperacaoFichaOnda2[] = [
     nota: 'no catálogo, a solicitação manual é da hotelaria; a da saída é gravada por internacao.darAlta',
   },
   {
-    ficha: 'internacao.movimentarProntuario',
-    catalogo: ['same.movimentarProntuario'],
-    setor: 'same',
-    marco: 'M21',
-    cenariosMinimos: [],
-    nota: 'no catálogo, o movimento de prontuários é do módulo do arquivo (same)',
-  },
-  {
     ficha: 'atendimento.abrirAtendimento',
     catalogo: ['atendimento.abrirAtendimento'],
     setor: 'pronto-atendimento',

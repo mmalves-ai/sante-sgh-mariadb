@@ -7,6 +7,12 @@
 // repetido, quantidade fora do padrão, OPME sem registro, limite de OPME passado), a resposta por item calcula sozinha
 // a situação do pedido (autorizado, parcial, negado) e o andamento consultado guarda cada tentativa.
 import { dinheiro, hashEpilogo, type MensagemTiss, PADRAO_TISS, VERSAO_TISS } from './lote.js';
+import {
+  anexoQuimioterapia,
+  anexoRadioterapia,
+  type DadosOncologicos,
+  faltasDoAnexoOncologico,
+} from './anexo-oncologico.js';
 import { el, type Elemento, latin1, opcional, serializar } from './xml.js';
 
 export const TIPOS_SOLICITACAO_AUTORIZACAO = [
@@ -39,15 +45,26 @@ export type SituacaoRespostaAutorizacao =
 
 /**
  * Tipos cuja mensagem eletrônica o hospital monta (guia de solicitação de SP/SADT, de internação e de prorrogação da
- * internação); quimioterapia e radioterapia, que pedem o anexo clínico oncológico, vão pelo portal com o canal registrado.
+ * internação; quimioterapia e radioterapia vão na guia de SP/SADT com o anexo clínico oncológico, C2-081).
  */
 export const TIPOS_COM_MENSAGEM: readonly TipoSolicitacaoAutorizacao[] = [
   'sp_sadt',
   'internacao',
   'prorrogacao',
+  'quimioterapia',
+  'radioterapia',
 ];
+/** Tipos que levam o anexo clínico oncológico (dados oncológicos do pedido). */
+export const TIPOS_ONCOLOGICOS = ['quimioterapia', 'radioterapia'] as const;
+export const ehOncologico = (t: TipoSolicitacaoAutorizacao): t is 'quimioterapia' | 'radioterapia' =>
+  (TIPOS_ONCOLOGICOS as readonly string[]).includes(t);
 /** Guias que levam ao menos um procedimento além da OPME (a prorrogação pode pedir só diárias). */
-const TIPOS_COM_PROCEDIMENTO: readonly TipoSolicitacaoAutorizacao[] = ['sp_sadt', 'internacao'];
+const TIPOS_COM_PROCEDIMENTO: readonly TipoSolicitacaoAutorizacao[] = [
+  'sp_sadt',
+  'internacao',
+  'quimioterapia',
+  'radioterapia',
+];
 /** Tipos que complementam uma guia ou um atendimento já existentes. */
 export const TIPOS_COMPLEMENTARES: readonly TipoSolicitacaoAutorizacao[] = [
   'prorrogacao',
@@ -387,6 +404,8 @@ export interface DadosMensagemSolicitacao {
   readonly acidente: 'trabalho' | 'transito' | 'outros' | 'nao_acidente' | null;
   readonly observacao: string | null;
   readonly itens: readonly (ItemPedidoAutorizacao & { opcaoFabricante: number | null })[];
+  /** Dados oncológicos do pedido de quimioterapia ou radioterapia (anexo clínico); nulo nos demais tipos. */
+  readonly oncologia?: DadosOncologicos | null;
 }
 
 /** O que falta para montar a mensagem eletrônica (sem isso o pedido vai pelo portal). */
@@ -411,6 +430,7 @@ export function faltasParaMensagem(d: DadosMensagemSolicitacao): string[] {
   } else if (!d.itens.some((i) => !i.opme)) f.push('ao menos um procedimento além da OPME');
   if (d.itens.some((i) => i.opme) && !d.solicitante.telefone)
     f.push('telefone do solicitante (anexo de OPME)');
+  if (ehOncologico(d.tipo)) f.push(...faltasDoAnexoOncologico(d.tipo, d.oncologia, d.solicitante.telefone));
   return f;
 }
 
@@ -458,49 +478,70 @@ function procedimentos(d: DadosMensagemSolicitacao): Elemento[] {
     );
 }
 
-function anexoOpme(d: DadosMensagemSolicitacao, nome = 'anexoClinico'): Elemento | null {
+/** Anexo clínico da guia: quimioterapia, radioterapia e OPME, nessa ordem do padrão; nulo quando não há nenhum. */
+function anexoClinico(d: DadosMensagemSolicitacao, nome = 'anexoClinico'): Elemento | null {
+  const referenciada = d.tipo === 'prorrogacao' ? (d.numeroGuiaPrincipal ?? d.numeroGuia) : d.numeroGuia;
+  const onc = d.oncologia;
+  const ctx = onc
+    ? {
+        registroAns: d.registroAns,
+        numeroGuiaAnexo: d.numeroGuia,
+        numeroGuiaReferenciada: referenciada,
+        dataSolicitacao: d.data,
+        beneficiario: beneficiario(d),
+        nomeSolicitante: d.solicitante.nome,
+        telefoneSolicitante: d.solicitante.telefone ?? '',
+        cids: d.cids,
+      }
+    : null;
+  const filhos = [
+    ctx && onc && d.tipo === 'quimioterapia' ? anexoQuimioterapia(ctx, onc, d.observacao) : null,
+    ctx && onc && d.tipo === 'radioterapia' ? anexoRadioterapia(ctx, onc, d.observacao) : null,
+    solicitacaoOpme(d),
+  ];
+  return filhos.some((x) => x !== null) ? el(nome, ...filhos) : null;
+}
+
+function solicitacaoOpme(d: DadosMensagemSolicitacao): Elemento | null {
   const opme = d.itens.filter((i) => i.opme);
   if (!opme.length) return null;
   return el(
-    nome,
+    'solicitacaoOPME',
     el(
-      'solicitacaoOPME',
+      'cabecalhoAnexo',
+      el('registroANS', d.registroAns),
+      el('numeroGuiaAnexo', `${d.numeroGuia}-O`.slice(0, 20)),
       el(
-        'cabecalhoAnexo',
-        el('registroANS', d.registroAns),
-        el('numeroGuiaAnexo', `${d.numeroGuia}-O`.slice(0, 20)),
+        'numeroGuiaReferenciada',
+        d.tipo === 'prorrogacao' ? (d.numeroGuiaPrincipal ?? d.numeroGuia) : d.numeroGuia,
+      ),
+      el('dataSolicitacao', d.data),
+    ),
+    beneficiario(d),
+    el(
+      'profissionalSolicitante',
+      el('nomeProfissional', d.solicitante.nome.slice(0, 70)),
+      el('telefoneProfissional', (d.solicitante.telefone ?? '').replace(/\D/g, '').slice(0, 11)),
+    ),
+    el('justificativaTecnica', (d.indicacaoClinica ?? 'Conforme indicação clínica.').slice(0, 1000)),
+    el(
+      'opmeSolicitadas',
+      ...opme.map((i) =>
         el(
-          'numeroGuiaReferenciada',
-          d.tipo === 'prorrogacao' ? (d.numeroGuiaPrincipal ?? d.numeroGuia) : d.numeroGuia,
-        ),
-        el('dataSolicitacao', d.data),
-      ),
-      beneficiario(d),
-      el(
-        'profissionalSolicitante',
-        el('nomeProfissional', d.solicitante.nome.slice(0, 70)),
-        el('telefoneProfissional', (d.solicitante.telefone ?? '').replace(/\D/g, '').slice(0, 11)),
-      ),
-      el('justificativaTecnica', (d.indicacaoClinica ?? 'Conforme indicação clínica.').slice(0, 1000)),
-      el(
-        'opmeSolicitadas',
-        ...opme.map((i) =>
+          'opmeSolicitada',
           el(
-            'opmeSolicitada',
-            el(
-              'identificacaoOPME',
-              el('codigoTabela', i.codigoTabela),
-              el('codigoProcedimento', i.codigoProcedimento),
-              el('descricaoProcedimento', i.descricao.slice(0, 150)),
-            ),
-            el('opcaoFabricante', String(i.opcaoFabricante ?? 1)),
-            el('quantidadeSolicitada', String(i.quantidade)),
-            opcional(
-              'valorSolicitado',
-              i.valorUnitario === null ? null : dinheiro(i.valorUnitario * i.quantidade),
-            ),
-            opcional('registroANVISA', i.registroAnvisa),
+            'identificacaoOPME',
+            el('codigoTabela', i.codigoTabela),
+            el('codigoProcedimento', i.codigoProcedimento),
+            el('descricaoProcedimento', i.descricao.slice(0, 150)),
           ),
+          el('opcaoFabricante', String(i.opcaoFabricante ?? 1)),
+          el('quantidadeSolicitada', String(i.quantidade)),
+          opcional(
+            'valorSolicitado',
+            i.valorUnitario === null ? null : dinheiro(i.valorUnitario * i.quantidade),
+          ),
+          opcional('registroANVISA', i.registroAnvisa),
         ),
       ),
     ),
@@ -525,7 +566,7 @@ function guiaSpSadt(d: DadosMensagemSolicitacao): Elemento {
     opcional('indicacaoClinica', corte(d.indicacaoClinica, 500)),
     ...procedimentos(d),
     el('dadosExecutante', el('codigonaOperadora', d.codigoPrestador), el('CNES', d.cnes || '9999999')),
-    anexoOpme(d),
+    anexoClinico(d),
     opcional('observacao', corte(d.observacao, 500)),
   );
 }
@@ -566,7 +607,7 @@ function guiaInternacao(d: DadosMensagemSolicitacao): Elemento {
     ...procedimentos(d),
     el('dataSolicitacao', d.data),
     opcional('observacao', corte(d.observacao, 1000)),
-    anexoOpme(d),
+    anexoClinico(d),
   );
 }
 
@@ -600,7 +641,7 @@ function guiaProrrogacao(d: DadosMensagemSolicitacao): Elemento {
           el('quantidadeSolicitada', String(i.quantidade)),
         ),
       ),
-    anexoOpme(d, 'anexoClinicoProrrogacao'),
+    anexoClinico(d, 'anexoClinicoProrrogacao'),
     opcional('observacao', corte(d.observacao, 500)),
     el('dataSolicitacao', d.data),
   );

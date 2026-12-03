@@ -255,6 +255,13 @@ export interface ContaBpa {
     readonly bairro: string | null;
     readonly mae: string | null;
   };
+  /**
+   * O setor funcional, o local e a urgência do atendimento (o caráter de urgência ou emergência), que as regras do serviço
+   * automático conferem (06-SUS linha 61). Ausentes ou nulos: não informados (nenhuma regra por setor ou local alcança).
+   */
+  readonly setor?: number | null;
+  readonly local?: number | null;
+  readonly urgencia?: boolean;
 }
 
 export interface ItemBpa {

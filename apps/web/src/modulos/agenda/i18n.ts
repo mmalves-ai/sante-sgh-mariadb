@@ -214,6 +214,10 @@ export const mensagensAgenda = {
     texto:
       'Escolha a agenda e o período, veja a prévia dos horários e grave. Feriados, bloqueios e horários que já existem ficam de fora; a gravação confere que a prévia não mudou.',
     feriados: 'Gerar também nos feriados',
+    manterCalendario: 'Manter os feriados e dias não úteis que a geração pula',
+    feriadosPulados: 'Feriados e dias não úteis fora da geração',
+    feriadosManter:
+      'Falta um feriado municipal ou do estabelecimento, ou sobra um? Ajuste no calendário de feriados e veja a prévia de novo.',
     duracao: 'Duração (minutos; vazio = a da agenda)',
     previa: 'Ver a prévia',
     gravar: 'Gerar {n} horário(s)',

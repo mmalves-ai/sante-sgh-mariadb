@@ -2,6 +2,17 @@
 // menor que a soma dos itens); no item, S incluso no pacote, X excluído (cobrado fora); P, D e F "a confirmar"
 // (DP-46.5). O novo confere a conta pacote contra o pacote vigente do contrato (SGH_FAT_PACOTE) sem mudar o cálculo.
 
+/**
+ * A marca de pacote da conta, em palavras (a leitura da porta converte a marca gravada): sem pacote, conta por pacote,
+ * marca vista mas de sentido "a confirmar" (DP-46.5) e marca desconhecida (nunca vista).
+ */
+export const PACOTES_CONTA = ['sem-pacote', 'por-pacote', 'a-confirmar', 'desconhecido'] as const;
+export type PacoteConta = (typeof PACOTES_CONTA)[number];
+
+/** A marca de pacote do item, em palavras: fora do pacote, incluso, excluído (cobrado à parte) ou "a confirmar". */
+export const PACOTES_ITEM = ['fora', 'incluso', 'excluido', 'a-confirmar'] as const;
+export type PacoteItem = (typeof PACOTES_ITEM)[number];
+
 export interface LegendaCodigo {
   readonly rotulo: string;
   readonly aConfirmar: boolean;
@@ -37,8 +48,7 @@ export function legendaPacoteItem(pacote: string | null | undefined): LegendaCod
   }
 }
 
-export const ehContaPacote = (pacote: string | null | undefined): boolean =>
-  (pacote ?? '').trim().toUpperCase() === 'C';
+export const ehContaPacote = (pacote: PacoteConta): boolean => pacote === 'por-pacote';
 
 export interface PacoteVigente {
   readonly valor: number;
@@ -54,7 +64,7 @@ export interface ConferenciaPacote {
 /** Confere a conta pacote: o total contra o valor do pacote; item incluso fora do pacote e excluído dentro viram aviso. */
 export function conferirContaPacote(
   conta: { readonly totalConta: number },
-  itens: readonly { readonly codigo: number; readonly pacote: string | null }[],
+  itens: readonly { readonly codigo: number; readonly pacote: PacoteItem }[],
   pacote: PacoteVigente | null,
 ): ConferenciaPacote {
   if (!pacote)
@@ -64,10 +74,10 @@ export function conferirContaPacote(
     avisos.push(`O total da conta difere do valor do pacote (${pacote.valor.toFixed(2)}).`);
   const inclusos = new Set(pacote.inclusos);
   for (const i of itens) {
-    const p = (i.pacote ?? '').trim().toUpperCase();
-    if (inclusos.has(i.codigo) && p !== 'S')
+    const p = i.pacote;
+    if (inclusos.has(i.codigo) && p !== 'incluso')
       avisos.push(`O item ${i.codigo} é do pacote e foi cobrado à parte.`);
-    if (!inclusos.has(i.codigo) && p === 'S')
+    if (!inclusos.has(i.codigo) && p === 'incluso')
       avisos.push(`O item ${i.codigo} está marcado como incluso, mas não é do pacote.`);
   }
   return { confere: avisos.length === 0, avisos };

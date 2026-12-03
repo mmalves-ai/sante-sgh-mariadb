@@ -266,7 +266,7 @@ export function portaProducaoConta(
 
   // C2-093: os créditos de glosa revertida lançados nesta porta (ids de lancamento_repasse). Quem chama publica o fato
   // contábil `repasse` deles na mesma transação (a regra do fato é do @sgh/dominio-contabil, que a infraestrutura não
-  // importa): a API, em repasse/producao-conta.ts.
+  // importa): a API, em repasse/producao-conta.ts, e o worker, em financeiro/glosa-propria.ts.
   const creditosLancados: number[] = [];
 
   return {

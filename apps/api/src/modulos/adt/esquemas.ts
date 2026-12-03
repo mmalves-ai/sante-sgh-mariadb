@@ -1,4 +1,4 @@
-// Entradas das operações de gravação da internação, dos leitos, da higienização e do SAME (M21): o mesmo Zod dos
+// Entradas das operações de gravação da internação, dos leitos e da higienização (M21): o mesmo Zod dos
 // contratos na tela, na API, na porta de memória e nas operações do Executor sobre o banco do cliente.
 import {
   esquemaCancelarAlta,
@@ -6,10 +6,8 @@ import {
   esquemaCorrigirPreInternacao,
   esquemaDarAlta,
   esquemaExcluirInternacao,
-  esquemaExcluirMovimento,
   esquemaInternar,
   esquemaLiberarLeito,
-  esquemaMovimentarProntuario,
   esquemaPreInternar,
   esquemaRegistrarGuia,
   esquemaSolicitarLimpeza,
@@ -66,8 +64,6 @@ export const ESQUEMAS_ADT: Readonly<Record<string, ZodType>> = {
   'internacao.excluirInternacao': esquemaExcluirInternacao,
   'hotelaria.solicitarLimpeza': esquemaSolicitarLimpeza,
   'hotelaria.liberarLeito': esquemaLiberarLeito,
-  'same.movimentarProntuario': esquemaMovimentarProntuario,
-  'same.excluirMovimento': esquemaExcluirMovimento,
 };
 
 /** O Zod da operação; operação desconhecida é recusa. */

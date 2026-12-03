@@ -7,8 +7,8 @@ import { centavos } from './recusa.js';
 export interface ItemContaGlosa {
   readonly valorCobrado: number;
   readonly valorPago: number;
-  /** Retorno do item da conta: 'T' = baixado (conciliado); 'F' ou vazio = ainda sem retorno. */
-  readonly glosado: string;
+  /** O item da conta já tem o retorno da operadora (baixado, conciliado); falso = ainda sem retorno. */
+  readonly conciliado: boolean;
 }
 
 export interface GlosaDoTitulo {
@@ -31,7 +31,7 @@ export function glosaDoTitulo(itens: readonly ItemContaGlosa[]): GlosaDoTitulo {
   let aMaior = 0;
   let baixados = 0;
   for (const i of itens) {
-    if (i.glosado.trim().toUpperCase() !== 'T') continue;
+    if (!i.conciliado) continue;
     baixados++;
     cobrado += i.valorCobrado;
     pago += i.valorPago;

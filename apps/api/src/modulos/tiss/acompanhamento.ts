@@ -28,9 +28,9 @@ import type { ContextoTiss, FiltroAcompanhamentoPorta, LeituraAcompanhamento, Po
 import type { ServicoTiss } from './servico.js';
 
 const ROTULO_SITUACAO: Readonly<Record<string, string>> = {
-  N: 'Aberta',
-  S: 'Fechada',
-  A: 'Apresentada (em lote)',
+  aberta: 'Aberta',
+  fechada: 'Fechada',
+  apresentada: 'Apresentada (em lote)',
   outra: 'Outra situação',
 };
 

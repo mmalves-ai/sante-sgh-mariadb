@@ -414,7 +414,7 @@ export const mensagensAdt = {
     tipoPrecaucao: 'Tipo de precaução',
     previsaoFim: 'Previsão de fim',
     sexo: 'Sexo permitido',
-    sexos: { A: 'Ambos', F: 'Feminino', M: 'Masculino' },
+    sexos: { qualquer: 'Ambos', feminino: 'Feminino', masculino: 'Masculino' },
     idadeMinima: 'Idade mínima',
     idadeMaxima: 'Idade máxima',
     criticidade: 'Criticidade da área',

@@ -2,33 +2,50 @@
 // Tipo do movimento: O 18.902 (outros: tarifas, aplicações) · I 9.753 (importado do extrato) · F 5.048 (fechamento de
 // caixa) · vazio 2.512 (crédito não identificado) · T 95 (transferência) · C 65 · D 9 (crédito e débito avulsos) · S 1.
 // I, T, C e D com a legenda "a confirmar" até a DP-46.4. O sistema grava O, F, T, C e D; o crédito não identificado vai
-// para a fila de créditos não identificados até a atribuição.
+// para a fila de créditos não identificados até a atribuição. Aqui o tipo vem em palavras (F3.7, vocabulário neutro);
+// a letra ou a origem gravada é convertida na leitura da porta (`apps/api/src/modulos/financeiro/vocabulario.ts`).
 import { recusaFin, type RecusaFinanceiro } from './recusa.js';
 
-export const TIPOS_MOVIMENTO_GRAVADOS = ['O', 'F', 'T', 'C', 'D'] as const;
-export type TipoMovimento = (typeof TIPOS_MOVIMENTO_GRAVADOS)[number];
+/** Os tipos que o sistema grava (antes O, F, T, C e D). */
+export const TIPOS_MOVIMENTO = [
+  'outros',
+  'fechamento-caixa',
+  'transferencia',
+  'credito-avulso',
+  'debito-avulso',
+] as const;
+export type TipoMovimento = (typeof TIPOS_MOVIMENTO)[number];
 
-export const ROTULO_TIPO_MOVIMENTO: Readonly<Record<string, string>> = {
-  O: 'Outros (tarifas, aplicações)',
-  F: 'Fechamento de caixa',
-  T: 'Transferência (a confirmar)',
-  C: 'Crédito avulso (a confirmar)',
-  D: 'Débito avulso (a confirmar)',
-  I: 'Importado do extrato (a confirmar)',
-  '': 'Crédito não identificado',
-  S: 'Outro (visto 1 vez)',
+/** Os tipos que a leitura pode trazer: os gravados, o importado do extrato, o crédito não identificado e outro. */
+export const TIPOS_MOVIMENTO_LIDOS = [
+  ...TIPOS_MOVIMENTO,
+  'importado-extrato',
+  'credito-nao-identificado',
+  'outro',
+] as const;
+export type TipoMovimentoLido = (typeof TIPOS_MOVIMENTO_LIDOS)[number];
+
+export const ROTULO_TIPO_MOVIMENTO: Readonly<Record<TipoMovimentoLido, string>> = {
+  outros: 'Outros (tarifas, aplicações)',
+  'fechamento-caixa': 'Fechamento de caixa',
+  transferencia: 'Transferência (a confirmar)',
+  'credito-avulso': 'Crédito avulso (a confirmar)',
+  'debito-avulso': 'Débito avulso (a confirmar)',
+  'importado-extrato': 'Importado do extrato (a confirmar)',
+  'credito-nao-identificado': 'Crédito não identificado',
+  outro: 'Outro (visto 1 vez)',
 };
 
 export const CENARIO_DO_TIPO: Readonly<Record<TipoMovimento, string>> = {
-  O: 'tarifa',
-  F: 'fechamento-caixa',
-  T: 'transferencia',
-  C: 'credito-avulso',
-  D: 'debito-avulso',
+  outros: 'tarifa',
+  'fechamento-caixa': 'fechamento-caixa',
+  transferencia: 'transferencia',
+  'credito-avulso': 'credito-avulso',
+  'debito-avulso': 'debito-avulso',
 };
 
 export const ehTipoMovimento = (t: string): t is TipoMovimento =>
-  (TIPOS_MOVIMENTO_GRAVADOS as readonly string[]).includes(t);
+  (TIPOS_MOVIMENTO as readonly string[]).includes(t);
 
 export interface MovimentoInformado {
   readonly tipo: string;
@@ -55,7 +72,7 @@ export function conferirMovimento(m: MovimentoInformado): RecusaFinanceiro | nul
   const dev = m.contaDebito ?? 0;
   if (cre && dev && cre === dev)
     return recusaFin('mesma-conta', 'A conta que recebe e a debitada são a mesma.', ['contaCredito']);
-  if (m.tipo === 'T' || m.tipo === 'F') {
+  if (m.tipo === 'transferencia' || m.tipo === 'fechamento-caixa') {
     if (!cre || !dev)
       return recusaFin('contas-obrigatorias', 'Informe a conta de origem e a de destino.', [
         'contaCredito',
@@ -63,9 +80,9 @@ export function conferirMovimento(m: MovimentoInformado): RecusaFinanceiro | nul
       ]);
     return null;
   }
-  if (m.tipo === 'C' && !cre)
+  if (m.tipo === 'credito-avulso' && !cre)
     return recusaFin('conta-obrigatoria', 'Informe a conta que recebe o crédito.', ['contaCredito']);
-  if (m.tipo === 'D' && !dev)
+  if (m.tipo === 'debito-avulso' && !dev)
     return recusaFin('conta-obrigatoria', 'Informe a conta debitada.', ['contaDebito']);
   if (!cre && !dev)
     return recusaFin('uma-conta', 'Informe ao menos a conta movimentada.', ['contaCredito', 'contaDebito']);

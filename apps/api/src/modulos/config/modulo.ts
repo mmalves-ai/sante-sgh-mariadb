@@ -16,7 +16,7 @@ import { MetricasExecutor } from '@sgh/nucleo';
 import { VersaoService } from '../../versao.service.js';
 import { fontesSinteticas } from '../../sessao/montar.js';
 import type { ContextoModulo } from '../registro.js';
-import { CACHE_CONFIG, CacheConfig } from './cache-config.js';
+import { CACHE_CONFIG, CacheConfig, espacoDoCache } from './cache-config.js';
 import { CATALOGO_OPERACOES, catalogoOperacoesProprio } from './catalogo-operacoes.js';
 import {
   chavesIniciaisSinteticas,
@@ -131,7 +131,7 @@ export async function modulo(ctx: ContextoModulo, opcoes: OpcoesModuloConfig = {
       { provide: FONTE_PRONTIDAO, useValue: prontidao },
       { provide: FONTE_HOMOLOGACAO, useValue: homologacao },
       VersaoService,
-      { provide: CACHE_CONFIG, useValue: new CacheConfig(ctx.armazem) },
+      { provide: CACHE_CONFIG, useValue: new CacheConfig(ctx.armazem, espacoDoCache(cliente, !!ctx.nucleo)) },
       { provide: CATALOGO_OPERACOES, useValue: catalogo },
       { provide: CRITERIO_LIGAR_SETOR, useValue: criterioLigarSetor() },
     ],
