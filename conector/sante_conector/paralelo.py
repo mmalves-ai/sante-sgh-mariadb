@@ -2338,6 +2338,34 @@ def modo_ondas():
     return os.environ.get("CONECTOR_ONDAS") == "1"
 
 
+def caminho_critico(suc, pesos, total):
+    """V1: {i: peso de i + a maior cadeia de pesos entre as que dependem de i (`suc`)}. As dependentes vêm depois no
+    plano (`refs` só liga a tabelas anteriores), por isso basta percorrer do fim para o começo; uma ligação fora dessa
+    ordem (não esperada) não quebra nada, só conta com o valor que a dependente já tem."""
+    prio = {}
+    for i in range(total - 1, -1, -1):
+        prio[i] = float(pesos.get(i, 0) or 0) + max((prio.get(s, 0.0) for s in suc.get(i, ())), default=0.0)
+    return prio
+
+
+def fila_critico():
+    """V1: CONECTOR_FILA_CRITICO=0 volta à ordem da maior pronta (comparação)."""
+    return os.environ.get("CONECTOR_FILA_CRITICO", "1") != "0"
+
+
+def ritmo_padrao():
+    """V1: linhas/s de uma tabela sem ritmo medido (`cm.ritmos`), para o peso em segundos (padrão 1000)."""
+    return max(1.0, _num_env("CONECTOR_RITMO_PADRAO", 1000.0))
+
+
+def pesos_fila(plano, contagens, ritmos=None):
+    """V1: o peso de cada tabela do plano em segundos estimados: linhas da origem / ritmo (o medido em `ritmos`
+    {tabela: linhas/s}, quando houver; senão o padrão)."""
+    rp, ritmos = ritmo_padrao(), ritmos or {}
+    return {i: int(contagens.get(p["tabela"], 0) or 0) / max(1.0, float(ritmos.get(p["tabela"]) or rp))
+            for i, p in enumerate(plano)}
+
+
 class _Fila:
     """Estado puro do escalonamento por dependência (sem processos; testado com grafo sintético).
     `refs` ({i: tabelas ligadas a i antes no plano}, de `ondas`) é o grafo; `partes_de(i)` devolve as tarefas da
@@ -2351,9 +2379,15 @@ class _Fila:
     - `grupo` ({i: destino}, só as pequenas e inteiras): o gravador que terminou i segue (`seguir`) com a próxima pequena
       do mesmo destino ligada a i, sem devolver o estado, quando tudo de que ela depende já estava juntado no nascimento
       dele ou foi feito por ele mesmo. É a ordem do plano no mesmo processo (a carga em série): mesmos ids, mesmo
-      de-para; paga o custo fixo do gravador uma vez para N tabelas pequenas do mesmo destino."""
+      de-para; paga o custo fixo do gravador uma vez para N tabelas pequenas do mesmo destino.
 
-    def __init__(self, refs, total, puladas, partes_de, conflitos=None, grupo=None):
+    V1 (caminho crítico, ensaio 12: em 69% do tempo havia uma tabela só em curso e 5 gravadores parados): com `pesos`
+    ({i: trabalho estimado da tabela i}), `pegar` dá primeiro a pronta com a MAIOR CADEIA DE TRABALHO RESTANTE (`prio`:
+    o peso dela mais a maior cadeia entre as que dependem dela, `caminho_critico`); a tabela grande cujas filhas estão no
+    caminho crítico começa o mais cedo possível. Só a ordem muda: a precedência (`refs`), a exclusão (`conflitos`) e a
+    memória (`cabe`) ficam como estavam. Sem `pesos` (CONECTOR_FILA_CRITICO=0), a maior pronta, como antes."""
+
+    def __init__(self, refs, total, puladas, partes_de, conflitos=None, grupo=None, pesos=None):
         self.total, self.partes_de = total, partes_de
         self.conf = {j: set(x) for j, x in (conflitos or {}).items() if x}
         self.grupo = dict(grupo or {})
@@ -2366,6 +2400,7 @@ class _Fila:
         self.feitas = set(puladas)  # concluídas e juntadas (ou concluídas pela execução interrompida)
         self.preparadas, self.relatadas, self.juntas, self.nparte, self.tarefa = set(), {}, {}, {}, {}
         self.livres = set()  # chaves das tarefas prontas que nenhum gravador pegou
+        self.prio = caminho_critico(self.suc, pesos, total) if pesos else {}  # V1
         self.preparar(j for j in range(total) if j not in self.feitas and self.refs[j] <= self.feitas)
 
     def preparar(self, novas):
@@ -2402,7 +2437,7 @@ class _Fila:
             elif self.em_curso or ocupado:
                 self.esperou_memoria = getattr(self, "esperou_memoria", 0) + 1
                 return None
-        ch = min(cs, key=lambda c: (-self.tarefa[c][0], c))
+        ch = min(cs, key=lambda c: (-self.prio.get(c[0], 0), -self.tarefa[c][0], c))  # V1: caminho crítico, maior
         self.livres.discard(ch)
         self.em_curso[ch[0]] = self.em_curso.get(ch[0], 0) + 1
         return ch, self.tarefa[ch][1]
@@ -2497,7 +2532,9 @@ class _Agenda:
         _GRANDES[0] = self.grandes  # U-b: vai aos gravadores na mensagem do estado (`_estado_gravador`)
         self.tocadas = {}  # tabela grande -> chaves do de-para que a diferença trouxe (e o coordenador não guardou)
         puladas = {i for i, p in enumerate(cm.plano) if p["tabela"] in pular}
-        self.fila = _Fila(refs, len(cm.plano), puladas, self._partes, conflitos, self._grupo())
+        # V1: a fila dá primeiro a pronta com a maior cadeia de trabalho restante (pesos em segundos estimados)
+        pesos = pesos_fila(cm.plano, contagens, getattr(cm, "ritmos", None)) if fila_critico() else None
+        self.fila = _Fila(refs, len(cm.plano), puladas, self._partes, conflitos, self._grupo(), pesos)
         self.seguidas = 0
         # K2: gravador reutilizado (`sincronizar`); `diario`: diferenças juntadas (seq, gravador, bytes) que algum vivo
         # ainda não recebeu; `sinc`: a última junção que cada gravador já tem; `ociosos`: (canal, pedido) sem resposta
