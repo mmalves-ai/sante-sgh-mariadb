@@ -1161,7 +1161,7 @@ def _marcar_coluna(pend, n0, dt, dc):
     """recusas-fase3 (R3a, correção): as `pai_inexistente` acrescentadas a `pend` a partir de `n0` pela declaração da
     coluna `dc` de `dt` ganham a identidade da coluna (o `senao_destino` olha só as da coluna declarada)."""
     for i in range(n0, len(pend)):
-        if pend[i][0] == "pai_inexistente" and getattr(pend[i], "col", None) is None:
+        if pend[i][0] in ("pai_inexistente", "pai_desviado") and getattr(pend[i], "col", None) is None:
             x = _PendCol(pend[i])
             x.col = (dt, dc)
             x.dest = getattr(pend[i], "dest", None)
@@ -2124,7 +2124,49 @@ class CargaMapa(carga.Carga):
             return None, carga.DESCARTADA_LIXO, "baixa"
         if ant[0] is None and ant[3]:  # decisão 89: nada por filha no propagador (cresce só com as raízes)
             return None, "pai_pendente", self.prop.gravidade_pai(ref, cpai, ant[4])
+        if "/" not in cpai:  # rodada J (J-2): pai gravado no destino ALTERNATIVO (`senao_destino`)
+            alt = self._desvio_de(ref, cpai)
+            if alt is not None:
+                ca = self.__dict__.get("_col_atual")
+                if ca is None or ca[0] != alt:
+                    # o id é de OUTRO destino: nunca liga (seria FK para a linha errada). A coluna que declara o mesmo
+                    # `senao_destino` segue o pai (pai_desviado, R3a); as outras ficam como antes (pai_pendente)
+                    if ca is not None and (ca[0], ca[1]) in (self.__dict__.get("_sd_cols") or ()):
+                        return None, "pai_desviado", "baixa"
+                    return None, "pai_pendente", "media"
         return ant[0], None, None
+
+    def _desvio_de(self, ref, cpai):
+        """rodada J (J-2): destino alternativo em que a linha `cpai` de `ref` foi gravada (`senao_destino`), ou None.
+        Só as tabelas com `senao_destino` no mapa têm o que ler (as outras: dicionário vazio, sem consulta); a leitura
+        do controle é uma vez por tabela e processo, e o desvio desta execução entra em `_registrar_desvio`."""
+        d = self.__dict__.get("_desvio")
+        if d is None:
+            d = self._desvio = {}
+        m = d.get(ref)
+        if m is None:
+            m = d[ref] = self._ler_desvio(ref)
+        return m.get(cpai) if m else None
+
+    def _alts_da_tabela(self, ref):
+        """Destinos alternativos (`senao_destino:`) declarados nas colunas de `ref`."""
+        alts = set()
+        for c in (getattr(self, "mapa_exec", None) or {}).get("colunas_decl", []):
+            if c.get("tabela") == ref and "senao_destino:" in (c.get("via") or ""):
+                alts.update(x[14:] for x in (c.get("via") or "").split(";") if x.startswith("senao_destino:"))
+        return alts
+
+    def _ler_desvio(self, ref):
+        alts = sorted(self._alts_da_tabela(ref))
+        if not alts:
+            return {}
+        r = self._todas("SELECT chave_original, entidade_destino FROM %s.conector_origem WHERE tabela_origem=%%s"
+                        " AND entidade_destino IN (%s)" % (self.ctl, ",".join(["%s"] * len(alts))), [ref] + alts)
+        return {k: e for k, e in r if "/" not in k}
+
+    def _registrar_desvio(self, t, chave, alt):
+        self._desvio_de(t, chave)  # lê antes o controle (linhas desviadas de execuções anteriores)
+        self._desvio[t][chave] = alt
 
     def _prop_recusa(self, t, chave, regra, gravidade):
         """Recusa da linha no propagador. Carga-m M3 (decisão 89, achados ALTA da revisão M2): a recusa em cascata
@@ -2221,6 +2263,9 @@ class CargaMapa(carga.Carga):
                     return None, None, "0"  # recusas-fase2 (R4, M5): a chave 0 do pai também na fase 2
                 return None, None, ""  # sem pai: nada a adiar, mas a coluna segue fora do resumo
             x, pr, g = self._referencia(t, chave, nome, c["referencia"], raw, zero=bool(c.get("zero_e_chave")))
+            if pr == "pai_desviado":  # rodada J (J-2): segue o pai no alternativo (R3a), coluna NULL
+                pend.append((pr, g))
+                return None, None, None
             if x is None and not pr and not anulavel and self._pai_branco_lixo(c["referencia"], raw):
                 return None, (carga.DESCARTADA_LIXO, "baixa"), None  # rodada K (K2): branco -> pai em branco lixo
             if pr == "pai_inexistente" and c.get("normalizar"):  # recusas-fase3 (R2b): UPPER/TRIM, par único
@@ -2291,15 +2336,25 @@ class CargaMapa(carga.Carga):
                 continue
             alt = sd["destino"]
             if achou is None and vals.get(alt):
-                da_col = [x for x in pend if x[0] == "pai_inexistente" and getattr(x, "col", None) == (dt, sd["coluna"])]
+                da_col = [x for x in pend if x[0] in ("pai_inexistente", "pai_desviado")
+                          and getattr(x, "col", None) == (dt, sd["coluna"])]
+                # rodada J (J-2): a coluna NULL porque o pai foi gravado no alternativo dele (`pai_desviado`), ou o
+                # alternativo com `destino_se:` que vale (a ausência na origem é a prova; ex.: o item de protocolo, sem
+                # prescrição nem planejamento): o destino também sai
+                alt_se = bool((ops.get(alt) or {}).get("se"))
+                novo = any(x[0] == "pai_desviado" for x in da_col) or alt_se
                 if recusa is not None:
                     sem = recusa[0] == "aplicar_em_sem_linha" and dt == dts[0]
                 else:
-                    sem = bool(vals[dt]) and all(v.get(sd["coluna"]) is None for _, v in vals[dt]) and bool(da_col)
+                    sem = bool(vals[dt]) and all(v.get(sd["coluna"]) is None for _, v in vals[dt]) and (
+                        bool(da_col) or alt_se)
                 if sem:
-                    for d in ([x for x in dts if x != alt] if dt == dts[0] else [dt]):
+                    sai = [x for x in dts if x != alt] if dt == dts[0] else [dt]
+                    for d in sai:
                         vals[d], campos[d] = [], []
                     pend[:] = [x for x in pend if not any(x is y for y in da_col)]
+                    if novo:  # J-2: as pendências dos destinos que saíram saem com eles (nunca gravados)
+                        pend[:] = [x for x in pend if getattr(x, "dest", None) not in sai]
                     pend.append(("destino_alternativo", "baixa"))
                     achou = (dt, alt)
                     continue
@@ -2839,6 +2894,11 @@ class CargaMapa(carga.Carga):
         destino desdobrado tem um sufixo (rótulo) por item; o opcional sem valor da origem fica com lista vazia."""
         t = p["tabela"]
         vals, campos, pend, adiadas = {}, {}, [], []
+        sdc = p.get("_sd_cols")
+        if sdc is None:  # rodada J (J-2): a guarda do pai desviado (`_referencia_chave`) lê estas colunas
+            sdc = p["_sd_cols"] = frozenset((dt, o["senao_destino"]["coluna"]) for dt, o in (
+                p.get("opcoes") or {}).items() if (o or {}).get("senao_destino"))
+        self._sd_cols = sdc
         self._presumidas = set()  # (destino, coluna) gravada por valor presumido (`=~x`) nesta linha
         # recusas fase 3 (motor da suíte): (destino, coluna) cujo valor veio de constante ou presumida da declaração
         # (`=x`, `=~x`, `presumida`): não é valor da origem e nunca entra na mescla da adoção
@@ -5109,6 +5169,8 @@ class CargaMapa(carga.Carga):
                 sd = self._senao_destino(p, dts, vals, campos, pend, recusa)
                 if sd is not None:
                     recusa, aplicar = None, []
+                    if sd[0] == dts[0]:  # J-2: os filhos desta linha não ligam ao id do alternativo
+                        self._registrar_desvio(t, chave, sd[1])
             if recusa and self._atualizar is not None:  # a linha antiga fica como estava, à espera da correção
                 self._pendencia(t, chave, *_pa(recusa), recusa=True)
                 self._pendencia(t, chave, "alteracao_recusada_aguarda_correcao", "media")

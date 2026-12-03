@@ -302,7 +302,7 @@ export class CadastroProtocolosPrescricaoPropria {
           .filter((i) => num(i['p']) === num(p['id']))
           .map((i) => ({
             sequencia: num(i['sequencia']),
-            tipoItem: String(i['tipo_item']),
+            tipoItem: txt(i['tipo_item']), // J-2: nulo só no item de protocolo migrado sem o detalhe na origem (o salvar exige o tipo)
             item: numOuNull(i['item_prescritivel_id']),
             itemNome: txt(i['item_nome']),
             descricao: txt(i['descricao']),
