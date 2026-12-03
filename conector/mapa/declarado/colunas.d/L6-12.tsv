@@ -144,6 +144,11 @@ PRPRESCHEMO	NAO_AJUSTAR_ESQUEMA_ENF	prescricao_item_hemocomponente.nao_ajustar_h
 PRPRESCMED	ID_PRLANGERAL	prescricao_item_medicamento.prescricao_item_id				item da prescrição (mesma fatia); item recusado: pai_pendente
 PRPRESCMED	ID_GEITENS	prescricao_item_medicamento.insumo_id				apresentação (insumo, destino principal de GEITENS). O item prescritível do insumo vem da linha abaixo (L1, 30/11)
 PRPRESCMED	ID_GEITENS	prescricao_item_medicamento.item_prescritivel_id			ref:PRITEM_GEITENS/item_prescritivel;se:ID_PRITEMNAOPAD=,0	L1 (30/11): item prescritível do insumo (PRITEM_GEITENS, um por insumo), como a solução, a glicemia e a receita; só sem item não padronizado (CHECK: um dos dois). Na origem, de 740.789: 666 não padronizados, nenhum com os dois, 737.941 padronizados com par e 2.182 cujo insumo não tem PRITEM_GEITENS (pai_inexistente, sobra)
+PRPRESCMED	@id:item_prescritivel	prescricao_item_medicamento.item_prescritivel_id			senao	J-3: padronizado cujo insumo não tem par em PRITEM_GEITENS (2.157 linhas, 14 insumos): o item prescritível do próprio insumo, criado ou adotado abaixo (2ª fonte, concorrente)
+PRPRESCMED	ID_GEITENS	item_prescritivel.insumo_id	chave_origem		item_prescritivel;ref:GEITENS;antes;adotar:insumo_id;destino_se:ID_PRITEMNAOPAD=,0&&~ID_GEITENS>PRITEM_GEITENS.ID_GEITENS>ID_GEITENS	J-3: item prescritível do insumo sem par em PRITEM_GEITENS, no padrão de L6-11 (PRITEM_GEITENS): criado uma vez e adotado pelo insumo depois; só no padronizado sem o par
+PRPRESCMED	ID_GEITENS	item_prescritivel.codigo			item_prescritivel;ref:GEITENS@codigo	J-3: código do item prescritível = código do insumo
+PRPRESCMED	ID_GEITENS	item_prescritivel.descricao			item_prescritivel;ref:GEITENS@nome	J-3: descrição = nome do insumo
+PRPRESCMED	=~6	item_prescritivel.tipo_item_prescricao_id			item_prescritivel;cod:tipo_item_prescricao.codigo	J-3: tipo 6 (medicamento) PRESUMIDO, como L6-11; o cliente reclassifica
 PRPRESCMED	ID_PRITEMNAOPAD	prescricao_item_medicamento.item_nao_padronizado_id				item não padronizado (L6-11)
 PRPRESCMED	JUSTIFICATIVA_NAO_PADRONIZ	prescricao_item_medicamento.justificativa_nao_padronizado	texto			justificativa; não padronizado sem ela recusa (CHECK)
 PRPRESCMED	ID_HTCID_NAO_PADRONIZ		chave_origem			não aproveitada: indicação do não padronizado sem coluna no destino

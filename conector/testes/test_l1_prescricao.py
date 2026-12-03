@@ -43,7 +43,8 @@ class PrescricaoL1(unittest.TestCase):
         cls.plano = {p["tabela"]: p for p in carga_mapa.planejar(mapa.carregar_execucao(), set(_T))}
 
     def _col(self, tab, dest, coluna):
-        cs = [c for c in self.plano[tab]["colunas"][dest] if c["destino"] == coluna]
+        cs = [c for c in self.plano[tab]["colunas"][dest] if c["destino"] == coluna
+              and not c.get("senao")]  # J-3: o `@id:item_prescritivel;senao` do insumo sem par é a 2ª fonte
         self.assertEqual(len(cs), 1, (tab, dest, coluna))
         return cs[0]
 
