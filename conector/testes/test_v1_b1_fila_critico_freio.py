@@ -127,6 +127,10 @@ class FreioMemoria(unittest.TestCase):
             with open(os.path.join(d, "memory.swap.current"), "w") as a:
                 a.write("%d\n" % 1048576)
             self.assertEqual(paralelo.ler_cgroup_mib(d), 4.0)
+            # revisão: com memory.stat, conta só a memória anônima (o cache de disco do current não conta)
+            with open(os.path.join(d, "memory.stat"), "w") as a:
+                a.write("anon %d\nfile %d\ninactive_file %d\n" % (2 * 1048576, 9 * 1048576, 8 * 1048576))
+            self.assertEqual(paralelo.ler_cgroup_mib(d), 3.0)
 
     def test_agenda_nao_abre_com_outra_em_curso_e_abre_sem_nada_em_curso(self):
         mem = [120.0]

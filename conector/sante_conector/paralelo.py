@@ -2337,11 +2337,25 @@ class Trava:
 def ler_cgroup_mib(raiz="/sys/fs/cgroup"):
     """B1: memória do contêiner em MiB, lida por dentro (cgroup v2): memory.current + memory.swap.current (a troca
     conta, como na trava-memoria.sh de fora; sem o arquivo da troca, só a memória). None se ilegível."""
+    # B1 (revisão): o `memory.current` inclui o cache de disco do kernel (os despejos em /tmp da X-1 o enchem, e ele só
+    # é solto perto do limite do contêiner): o freio ficaria preso acionado. Conta só a memória anônima dos processos
+    # (`anon` do memory.stat, como o docker stats desconta o cache); sem memory.stat, o current de antes.
+    b = None
     try:
-        with open(os.path.join(raiz, "memory.current")) as f:
-            b = int(f.read().split()[0])
-    except (OSError, ValueError, IndexError):
-        return None
+        with open(os.path.join(raiz, "memory.stat")) as f:
+            for linha in f:
+                k, _, v = linha.partition(" ")
+                if k == "anon":
+                    b = int(v)
+                    break
+    except (OSError, ValueError):
+        b = None
+    if b is None:
+        try:
+            with open(os.path.join(raiz, "memory.current")) as f:
+                b = int(f.read().split()[0])
+        except (OSError, ValueError, IndexError):
+            return None
     try:
         with open(os.path.join(raiz, "memory.swap.current")) as f:
             b += int(f.read().split()[0])
@@ -2710,6 +2724,8 @@ class _Agenda:
         q = min(self.n - len(self.vivos), len(self.fila.pegaveis()), len(self.cm.plano) if limite is None else limite)
         if q > 0 and self.vivos and self._freado():  # B1: freado, nenhum gravador novo (os ociosos acordam depois)
             return
+        if q > 1 and self.freio.ligado and self.freio.freado:  # B1 (revisão): acima do limite nasce um só gravador
+            q = 1
         if q > 0 and self.vivos:  # D2: gravador novo só se cabe (sem nenhum vivo, nasce um: a carga nunca para)
             q = self.trava.novos(q, *min(((self.fila.tarefa[c][0], self._pais_mb(c[0])) for c in self.fila.pegaveis()),
                                          key=lambda x: self.trava.mb(*x)))  # D8: a de menor soma
