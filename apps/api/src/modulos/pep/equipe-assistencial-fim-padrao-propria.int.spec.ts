@@ -97,6 +97,8 @@ async function limpar(e: Escritor): Promise<void> {
   await e.executar(`DELETE FROM lotacao_profissional WHERE estabelecimento_id IN ${est}`, [P]);
   await e.executar("DELETE FROM funcao_equipe_assistencial WHERE codigo IN ('c2064-resp','c2064-enf')");
   await limparTrilhaDaMassa(e, { codigos: [P] });
+  // Os números de negócio que as operações reais abrem no estabelecimento da massa (pedido de exame, laudo, coleta).
+  await e.executar(`DELETE FROM sequencia_negocio WHERE estabelecimento_id IN ${est}`, [P]);
   await e.executar('DELETE FROM estabelecimento WHERE codigo = ?', [P]);
 }
 
