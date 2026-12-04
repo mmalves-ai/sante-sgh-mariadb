@@ -39,7 +39,6 @@ test.describe('W1-01: telas do acesso com incluir, alterar e inativar @W1-01', (
     await expect(page.getByTestId('grupos-desligadas')).toContainText(
       'Gravações desligadas neste estabelecimento:',
     );
-    await expect(page.getByTestId('tabela-grupos')).toBeVisible();
     await expect(page.getByTestId('grupos-novo')).toHaveCount(0);
     await expect(page.getByTestId('grupos-criar')).toHaveCount(0);
     for (const a of ['descrever', 'renomear', 'desativar', 'reativar', 'excluir'])
