@@ -3,75 +3,12 @@
 // incluir, alterar e inativar/bloquear/retirar, com a senha de novo no diálogo. Sessão real sobre a fonte sintética e as
 // portas em MEMÓRIA (dados SINTÉTICOS; nada vai à cópia). A gravação é conferida pela tela (aviso, linha da tabela) e,
 // quando a lista vem de outra fonte (grupos), pela API da sessão.
-import { expect, type Locator, type Page, test } from '@playwright/test';
+// A troca rápida por PIN (só com o núcleo) mora em w1-01-troca-rapida-banco.spec.ts, que exige tools/obra/e2e-vm.sh --banco.
+import { expect, test } from '@playwright/test';
+import { chamar, entrar, gravarNaFicha, preencher, SENHA } from './acesso-ajuda.js';
 import { escolher } from './combos.js';
 
-const SENHA = 'Sintetico#2026';
 const marca = Date.now().toString(36).slice(-5).toUpperCase();
-
-/**
- * Entra pela tela com a senha. `noPosto`: mantém o cookie do posto (a mesma máquina; troca rápida por PIN exige que a
- * pessoa tenha entrado com a senha hoje NESTE posto) e descarta só a sessão anterior.
- */
-async function entrar(page: Page, login: string, senha = SENHA, noPosto = false): Promise<void> {
-  const ctx = page.context();
-  const posto = noPosto ? (await ctx.cookies()).filter((c) => c.name.endsWith('sgh_posto')) : [];
-  await ctx.clearCookies();
-  if (posto.length) await ctx.addCookies(posto);
-  await page.goto('/entrar');
-  await page.getByTestId('campo-login').fill(login);
-  await page.getByTestId('campo-senha').fill(senha);
-  await page.getByTestId('botao-entrar').click();
-  await expect(page).toHaveURL(/\/inicio/);
-  const entendi = page.getByTestId('aviso-entendi');
-  await entendi.waitFor({ state: 'visible', timeout: 4_000 }).catch(() => undefined);
-  if (await entendi.isVisible()) {
-    await entendi.click();
-    await expect(entendi).toHaveCount(0);
-  }
-}
-
-/** O campo de digitar sob o data-testid (no próprio input ou no invólucro do SanteCampoTexto). */
-async function campo(page: Page | Locator, id: string): Promise<Locator> {
-  const el = page.getByTestId(id).first();
-  await expect(el).toBeVisible();
-  const tag = await el.evaluate((e) => e.tagName);
-  return tag === 'INPUT' || tag === 'TEXTAREA' ? el : el.locator('input, textarea').first();
-}
-
-async function preencher(page: Page | Locator, id: string, valor: string): Promise<void> {
-  await (await campo(page, id)).fill(valor);
-}
-
-/** Requisição pela sessão do navegador (CSRF do cookie e uma Idempotency-Key). */
-async function chamar(
-  page: Page,
-  metodo: 'GET' | 'POST',
-  url: string,
-  corpo?: unknown,
-): Promise<{ status: number; corpo: Record<string, unknown> & unknown[] }> {
-  return page.evaluate(
-    async ([m, u, c]) => {
-      const csrf = /(?:^|;\s*)sgh_csrf=([^;]+)/.exec(document.cookie)?.[1] ?? '';
-      const resp = await fetch(u as string, {
-        method: m as string,
-        headers: {
-          accept: 'application/json',
-          ...(m === 'POST'
-            ? {
-                'content-type': 'application/json',
-                'x-csrf': csrf,
-                'idempotency-key': `e2e.w101.${Math.random().toString(36).slice(2)}`,
-              }
-            : {}),
-        },
-        ...(m === 'POST' ? { body: JSON.stringify(c) } : {}),
-      });
-      return { status: resp.status, corpo: await resp.json().catch(() => ({})) };
-    },
-    [metodo, url, corpo] as const,
-  );
-}
 
 /** CPF válido sintético (dígitos verificadores calculados), diferente a cada execução. */
 function cpfSintetico(): string {
@@ -86,39 +23,35 @@ function cpfSintetico(): string {
   return [...base, d1, d2].join('');
 }
 
-/** O diálogo único da gravação da ficha: motivo (quando pedido) e a senha de novo. */
-async function gravarNaFicha(page: Page, motivo = 'ajuste pedido pelo setor'): Promise<void> {
-  await expect(page.getByTestId('form-reautenticar')).toBeVisible();
-  const m = page.getByTestId('dialogo-motivo');
-  if (await m.isVisible()) await preencher(page, 'dialogo-motivo', motivo);
-  await page.getByTestId('ficha-senha').fill(SENHA);
-  await page.getByTestId('reautenticar-confirmar').click();
-  await expect(page.getByTestId('form-reautenticar')).toHaveCount(0, { timeout: 15_000 });
-}
-
 test.describe('W1-01: telas do acesso com incluir, alterar e inativar @W1-01', () => {
   // Contrato do modelo próprio (F2.2): não há grupo de usuários; o perfil concedido a cada pessoa é a unidade de
-  // concessão. A gravação de grupo vai à rota real (operacoes/:operacao) e é recusada com o motivo, sem pedir a senha
-  // à toa e sem criar nada; a lista de grupos não ganha o nome.
-  test('grupos: incluir pela tela é recusado com o motivo (o acesso vem do perfil) e nada é criado', async ({
+  // concessão. A tela segue a receita das operações: as gravações de grupo estão desligadas, então nenhuma ação de
+  // grupo é oferecida e o motivo aparece. A rota real (operacoes/:operacao) continua recusando quem a chamar direto
+  // (409 com o motivo), sem criar nada; a lista de grupos não ganha o nome.
+  test('grupos: a tela não oferece incluir, renomear, inativar, excluir nem descrever e mostra o motivo; a API recusa', async ({
     page,
   }) => {
     await entrar(page, 'SINT.GESTOR');
     await page.goto('/administracao/acesso/grupos');
-    const nome = `E2E_${marca}`;
-    await preencher(page, 'grupos-novo-nome', nome);
-    await page.getByTestId('grupos-criar').click();
-    await page.getByTestId('grupos-senha').fill(SENHA);
-    const resposta = page.waitForResponse((r) =>
-      r.url().includes('/api/acesso/gestao/operacoes/acesso.criarGrupo'),
-    );
-    await page.getByTestId('grupos-confirmar').click();
-    expect((await resposta).status()).toBe(409);
-    await expect(page.getByTestId('grupos-recusa')).toContainText('não tem grupos de usuários', {
+    await expect(page.getByTestId('grupos-desligadas')).toContainText('não tem grupos de usuários', {
       timeout: 15_000,
     });
-    await expect(page.getByTestId('grupos-aviso')).toHaveCount(0);
-    await expect(page.getByTestId(`grupo-renomear-${nome}`)).toHaveCount(0);
+    await expect(page.getByTestId('grupos-desligadas')).toContainText(
+      'Gravações desligadas neste estabelecimento:',
+    );
+    await expect(page.getByTestId('tabela-grupos')).toBeVisible();
+    await expect(page.getByTestId('grupos-novo')).toHaveCount(0);
+    await expect(page.getByTestId('grupos-criar')).toHaveCount(0);
+    for (const a of ['descrever', 'renomear', 'desativar', 'reativar', 'excluir'])
+      await expect(page.locator(`[data-testid^="grupo-${a}-"]`)).toHaveCount(0);
+
+    const nome = `E2E_${marca}`;
+    const recusa = await chamar(page, 'POST', '/api/acesso/gestao/operacoes/acesso.criarGrupo', {
+      entrada: { nome },
+      senha: SENHA,
+    });
+    expect(recusa.status).toBe(409);
+    expect(JSON.stringify(recusa.corpo)).toContain('não tem grupos de usuários');
     const grupos = await chamar(page, 'GET', '/api/acesso/gestao/grupos');
     expect(grupos.status).toBe(200);
     expect(JSON.stringify(grupos.corpo)).not.toContain(nome);
@@ -272,50 +205,6 @@ test.describe('W1-01: telas do acesso com incluir, alterar e inativar @W1-01', (
     await expect(page.getByTestId('bloquear-usuario')).toBeVisible({ timeout: 15_000 });
   });
 
-  test('segurança: PIN da troca rápida definido, trocado e retirado; minhas sessões encerra as outras', async ({
-    page,
-    browser,
-  }) => {
-    // Uma segunda sessão do mesmo usuário (outro navegador) para "encerrar as outras".
-    const outro = await browser.newContext();
-    const p2 = await outro.newPage();
-    await entrar(p2, 'SINT.USUARIO');
-    await entrar(page, 'SINT.USUARIO');
-    await page.goto('/preferencias/seguranca');
-    const sondaPin = await chamar(page, 'GET', '/api/sessao/pin');
-    test.skip(
-      sondaPin.status === 501,
-      'Troca rápida só com o banco próprio (núcleo): rodar com tools/obra/e2e-vm.sh --banco.',
-    );
-    const sessoes = page.getByTestId('minhas-sessoes');
-    await expect(sessoes.locator('[data-testid^="sessao-encerrar-"]').first()).toBeVisible({
-      timeout: 15_000,
-    });
-    await page.getByTestId('sessoes-encerrar-outras').click();
-    const confirmar = page.getByRole('dialog').last();
-    if (await confirmar.isVisible().catch(() => false)) await confirmar.getByRole('button').last().click();
-    await expect(page.getByTestId('sessoes-aviso')).toBeVisible({ timeout: 15_000 });
-    await p2.reload();
-    await expect(p2).toHaveURL(/\/entrar/, { timeout: 15_000 });
-    await outro.close();
-
-    // PIN: incluir, alterar e retirar.
-    const pin = page.getByTestId('meu-pin');
-    for (const valor of ['384716', '519384']) {
-      await pin.getByTestId('pin-definir').click();
-      await page.getByTestId('pin-novo').fill(valor);
-      await page.getByTestId('pin-confirmacao').fill(valor);
-      await page.getByTestId('pin-senha-definir').fill(SENHA);
-      await page.getByTestId('pin-gravar').click();
-      await expect(page.getByTestId('pin-aviso')).toBeVisible({ timeout: 15_000 });
-    }
-    await pin.getByTestId('pin-retirar').click();
-    await page.getByTestId('pin-senha-retirar').fill(SENHA);
-    await page.getByTestId('pin-confirmar-retirar').click();
-    await expect(page.getByTestId('pin-aviso')).toBeVisible({ timeout: 15_000 });
-    await expect(pin.getByTestId('pin-retirar')).toHaveCount(0);
-  });
-
   test('pedidos de acesso: pedir, aprovar em dois níveis (concedido), recusar e cancelar', async ({
     page,
   }) => {
@@ -434,58 +323,6 @@ test.describe('W1-01: telas do acesso com incluir, alterar e inativar @W1-01', (
     await expect(page.getByTestId('rh-resolvidas')).toContainText('mesmo perfil no cargo novo', {
       timeout: 15_000,
     });
-  });
-
-  test('troca rápida: na tela bloqueada outra pessoa entra com o PIN; o gestor retira o PIN pela ficha', async ({
-    page,
-  }) => {
-    // B define o PIN depois de entrar com a senha neste posto (mesmo navegador = mesmo cookie do posto).
-    await entrar(page, 'SINT.USUARIO', SENHA, true);
-    await page.goto('/preferencias/seguranca');
-    const sondaPin = await chamar(page, 'GET', '/api/sessao/pin');
-    test.skip(
-      sondaPin.status === 501,
-      'Troca rápida só com o banco próprio (núcleo): rodar com tools/obra/e2e-vm.sh --banco.',
-    );
-    const pin = page.getByTestId('meu-pin');
-    await pin.getByTestId('pin-definir').click();
-    await page.getByTestId('pin-novo').fill('627194');
-    await page.getByTestId('pin-confirmacao').fill('627194');
-    await page.getByTestId('pin-senha-definir').fill(SENHA);
-    await page.getByTestId('pin-gravar').click();
-    await expect(page.getByTestId('pin-aviso')).toBeVisible({ timeout: 15_000 });
-
-    // A entra no mesmo posto e bloqueia a tela; B troca de usuário pelo PIN (recusa genérica com PIN errado).
-    await entrar(page, 'SINT.GESTOR', SENHA, true);
-    await page.getByTestId('menu-usuario').click();
-    await page.getByTestId('bloquear').click();
-    await expect(page.getByTestId('camada-bloqueio')).toBeVisible();
-    await page.getByTestId('abrir-troca-pin').click();
-    await page.getByTestId('login-troca-pin').fill('SINT.USUARIO');
-    await page.getByTestId('pin-troca').fill('111111');
-    await page.getByTestId('confirmar-troca-pin').click();
-    await expect(page.getByTestId('erro-troca-pin')).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByTestId('camada-bloqueio')).toBeVisible();
-    await page.getByTestId('login-troca-pin').fill('SINT.USUARIO');
-    await page.getByTestId('pin-troca').fill('627194');
-    await page.getByTestId('confirmar-troca-pin').click();
-    await expect(page.getByTestId('camada-bloqueio')).toHaveCount(0, { timeout: 15_000 });
-    const sessao = await chamar(page, 'GET', '/api/sessao');
-    expect(sessao.status).toBe(200);
-    expect(JSON.stringify(sessao.corpo)).toContain('SINT.USUARIO');
-
-    // O gestor vê o PIN na ficha (aba Sessões) e o retira com motivo e senha.
-    await entrar(page, 'SINT.GESTOR');
-    await page.goto('/administracao/acesso/usuarios');
-    await page.getByTestId('usuarios-busca').fill('SINT.USUARIO');
-    await page.getByTestId('abrir-usuario-SINT.USUARIO').click();
-    await page.getByTestId('ficha-aba-sessoes').click();
-    const cartao = page.getByTestId('ficha-pin');
-    await expect(cartao.getByTestId('ficha-pin-retirar')).toBeVisible({ timeout: 15_000 });
-    await cartao.getByTestId('ficha-pin-retirar').click();
-    await gravarNaFicha(page, 'PIN anotado em papel na estação');
-    await expect(cartao.getByTestId('ficha-pin-retirar')).toHaveCount(0, { timeout: 15_000 });
-    await expect(cartao.getByTestId('ficha-pin-situacao')).toBeVisible();
   });
 
   test('a pessoa na rede: painel pelo login (CPF informado na ficha), bloquear em todos e desbloquear', async ({

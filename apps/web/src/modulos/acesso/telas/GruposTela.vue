@@ -8,6 +8,8 @@
 // a recusa diz quantos e quais e, na exclusão do grupo ativo, oferece inativar.
 // W1-01 (parte 4c): a descrição do grupo (do Sante, por versão): coluna e ação "Descrição", com motivo e a senha;
 // as versões anteriores aparecem no próprio diálogo.
+// C12: cada ação segue a receita da operação (GET /api/acesso/gestao/operacoes): desligada, a tela não a oferece e mostra
+// o motivo (no modelo próprio não há grupos de usuários: toda gravação de grupo é recusada). Sem a receita, nada é oferecido.
 import { type OperacaoGestaoLegado, tipoDoProblema, type VersaoDescricaoGrupoTela } from '@sgh/contratos';
 import { SanteAlerta, SanteBotao, SanteCampoTexto, SanteDialogo } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
@@ -19,7 +21,12 @@ import MensagemErro from '../../../casca/MensagemErro.vue';
 import { pode } from '../../../casca/sessao/pode.js';
 import SenhaConfirmacao from '../../administracao/componentes/SenhaConfirmacao.vue';
 import { buscarGrupos } from '../api-acesso.js';
-import { buscarVersoesDescricaoGrupo, descreverGrupo, executarLegado } from '../api-gestao.js';
+import {
+  buscarOperacoesGestao,
+  buscarVersoesDescricaoGrupo,
+  descreverGrupo,
+  executarOperacao,
+} from '../api-gestao.js';
 import PropostasGrupos from '../../administracao/componentes/PropostasGrupos.vue';
 
 const { t } = useI18n();
@@ -29,6 +36,30 @@ const grupos = computed(() => consulta.data.value?.grupos ?? []);
 const destino = (d: string) => t(`acesso.grupos.destinos.${d}`);
 const quando = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR') : '—');
 const gere = computed(() => pode('acesso.perfil.gerir'));
+const receitas = useQuery({
+  queryKey: ['acesso', 'gestao', 'operacoes'],
+  queryFn: () => buscarOperacoesGestao(),
+  enabled: gere,
+});
+const OPERACOES_GRUPO: readonly OperacaoGestaoLegado[] = [
+  'acesso.criarGrupo',
+  'acesso.renomearGrupo',
+  'acesso.desativarGrupo',
+  'acesso.reativarGrupo',
+  'acesso.excluirGrupo',
+];
+const ligada = (op: OperacaoGestaoLegado) =>
+  gere.value && (receitas.data.value?.find((o) => o.operacao === op)?.ligada ?? false);
+/** A descrição é do grupo: só se oferece quando o estabelecimento tem grupos (alguma gravação de grupo ligada). */
+const algumaAcao = computed(() => OPERACOES_GRUPO.some(ligada));
+/** Os motivos das gravações de grupo desligadas (sem repetir), mostrados no lugar das ações. */
+const motivosDesligadas = computed(() => [
+  ...new Set(
+    (receitas.data.value ?? [])
+      .filter((o) => OPERACOES_GRUPO.includes(o.operacao) && !o.ligada)
+      .map((o) => o.motivo ?? o.rotulo),
+  ),
+]);
 
 type Acao = 'criar' | 'renomear' | 'desativar' | 'reativar' | 'excluir' | 'descrever';
 const OPERACAO: Record<Exclude<Acao, 'descrever'>, OperacaoGestaoLegado> = {
@@ -124,7 +155,7 @@ async function confirmar(): Promise<void> {
   erroSenha.value = '';
   try {
     if (a === 'descrever') await descreverGrupo(alvo.value, descricao.value.trim(), motivo.value.trim(), s);
-    else await executarLegado(OPERACAO[a], entrada(), s);
+    else await executarOperacao(OPERACAO[a], entrada(), s);
     dialogo.value = false;
     aviso.value = t(`acesso.grupos.acoes.${a}.ok`, {
       grupo: a === 'renomear' ? novoNome.value.trim() : alvo.value,
@@ -163,8 +194,21 @@ async function confirmar(): Promise<void> {
       }}</RouterLink>
     </p>
 
+    <div
+      v-if="gere && motivosDesligadas.length > 0"
+      class="grupos__desligadas"
+      role="note"
+      data-testid="grupos-desligadas"
+    >
+      <strong>{{ t('acesso.perfis.desligadas') }}</strong>
+      <ul>
+        <li v-for="m in motivosDesligadas" :key="m">{{ m }}</li>
+      </ul>
+    </div>
+    <MensagemErro v-if="gere && receitas.isError.value" :erro="receitas.error.value" />
+
     <form
-      v-if="gere"
+      v-if="ligada('acesso.criarGrupo')"
       class="grupos__novo"
       data-testid="grupos-novo"
       @submit.prevent="abrir('criar', novoGrupo.trim())"
@@ -187,7 +231,7 @@ async function confirmar(): Promise<void> {
     <div v-if="recusa" class="grupos__recusa">
       <SanteAlerta :texto="recusa" variante="aviso" anunciar data-testid="grupos-recusa" />
       <SanteBotao
-        v-if="oferecerInativar"
+        v-if="oferecerInativar && ligada('acesso.desativarGrupo')"
         :rotulo="t('acesso.grupos.acoes.desativar.botao')"
         variante="secundario"
         data-testid="grupos-inativar-oferecido"
@@ -213,7 +257,7 @@ async function confirmar(): Promise<void> {
           <th scope="col">{{ t('acesso.grupos.permissoes') }}</th>
           <th scope="col">{{ t('acesso.grupos.destino') }}</th>
           <th scope="col">{{ t('acesso.grupos.perfil') }}</th>
-          <th v-if="gere" scope="col">{{ t('acesso.grupos.acoesColuna') }}</th>
+          <th v-if="algumaAcao" scope="col">{{ t('acesso.grupos.acoesColuna') }}</th>
         </tr>
       </thead>
       <tbody>
@@ -228,34 +272,37 @@ async function confirmar(): Promise<void> {
           <td>{{ g.permissoesNovo }}</td>
           <td>{{ destino(g.destino) }}</td>
           <td>{{ g.perfil ?? g.motivo ?? '—' }}</td>
-          <td v-if="gere" class="grupos__acoes">
+          <td v-if="algumaAcao" class="grupos__acoes">
             <SanteBotao
+              v-if="algumaAcao"
               :rotulo="t('acesso.grupos.acoes.descrever.botao')"
               variante="texto"
               :data-testid="`grupo-descrever-${g.grupo}`"
               @acionar="abrir('descrever', g.grupo)"
             />
             <SanteBotao
+              v-if="ligada('acesso.renomearGrupo')"
               :rotulo="t('acesso.grupos.acoes.renomear.botao')"
               variante="texto"
               :data-testid="`grupo-renomear-${g.grupo}`"
               @acionar="abrir('renomear', g.grupo)"
             />
             <SanteBotao
-              v-if="g.ativo"
+              v-if="g.ativo && ligada('acesso.desativarGrupo')"
               :rotulo="t('acesso.grupos.acoes.desativar.botao')"
               variante="texto"
               :data-testid="`grupo-desativar-${g.grupo}`"
               @acionar="abrir('desativar', g.grupo)"
             />
             <SanteBotao
-              v-else
+              v-else-if="!g.ativo && ligada('acesso.reativarGrupo')"
               :rotulo="t('acesso.grupos.acoes.reativar.botao')"
               variante="texto"
               :data-testid="`grupo-reativar-${g.grupo}`"
               @acionar="abrir('reativar', g.grupo)"
             />
             <SanteBotao
+              v-if="ligada('acesso.excluirGrupo')"
               :rotulo="t('acesso.grupos.acoes.excluir.botao')"
               variante="texto"
               :data-testid="`grupo-excluir-${g.grupo}`"
@@ -356,6 +403,9 @@ td {
   text-align: left;
   padding: var(--sgh-espaco-1) var(--sgh-espaco-2);
   border-bottom: 1px solid var(--sgh-borda);
+}
+.grupos__desligadas {
+  margin-block: var(--sgh-espaco-2);
 }
 .grupos__novo,
 .grupos__recusa,

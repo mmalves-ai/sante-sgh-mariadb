@@ -138,7 +138,7 @@ export const alterarPerfil = (
 export const lerAlteracoesPerfil = (id: string, buscar: typeof fetch = fetch) =>
   ler<AlteracaoPerfilTela[]>(`/perfis/${encodeURIComponent(id)}/alteracoes`, buscar);
 
-export const executarLegado = (
+export const executarOperacao = (
   operacao: OperacaoGestaoLegado,
   entrada: unknown,
   senha: string,

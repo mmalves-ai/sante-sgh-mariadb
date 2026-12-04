@@ -2,6 +2,8 @@
 // W1-01 (parte 4b): o CRUD do grupo na tela "Grupos de usuários e perfis": quem só lê não vê ação; quem gere inclui,
 // renomeia, inativa/reativa e exclui com a senha num diálogo (senha errada fica no diálogo); a recusa da exclusão do
 // grupo usado mostra quantos e quais e oferece inativar. Dados SINTÉTICOS; o fetch é simulado.
+// C12: as ações seguem a receita (GET /operacoes); desligada (modelo próprio, sem grupos), nada é oferecido e o motivo
+// aparece.
 import type { Sessao } from '@sgh/contratos';
 import { criarI18n, instalarUi, resolverMarca } from '@sgh/ui';
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
@@ -33,6 +35,30 @@ interface Pedido {
 }
 type Responder = (p: Pedido) => { status: number; corpo: unknown } | undefined;
 
+const OPS_GRUPO = [
+  'acesso.criarGrupo',
+  'acesso.renomearGrupo',
+  'acesso.desativarGrupo',
+  'acesso.reativarGrupo',
+  'acesso.excluirGrupo',
+];
+const SEM_GRUPOS_SINT = 'SINT: este estabelecimento não tem grupos de usuários.';
+/** A receita das operações (GET /operacoes): ligadas no banco com grupos; desligadas com o motivo no modelo próprio. */
+const receitas = (ligada: boolean) => ({
+  status: 200,
+  corpo: [
+    ...OPS_GRUPO.map((operacao) => ({
+      operacao,
+      rotulo: operacao,
+      ligada,
+      estado: null,
+      motivo: ligada ? null : SEM_GRUPOS_SINT,
+    })),
+    { operacao: 'acesso.bloquearUsuario', rotulo: 'Bloquear', ligada: true, estado: null, motivo: null },
+  ],
+});
+let receitasLigadas = true;
+
 const grupo = (nome: string, ativo = true) => ({
   grupo: nome,
   ativo,
@@ -58,14 +84,16 @@ function simular(responder: Responder): Pedido[] {
       pedidos.push(p);
       const r =
         responder(p) ??
-        (p.url === '/api/acesso/grupos'
-          ? {
-              status: 200,
-              corpo: { grupos: [grupo('SINT_USADO'), grupo('SINT_VAZIO'), grupo('SINT_OFF', false)] },
-            }
-          : p.url.startsWith('/api/administracao')
-            ? { status: 200, corpo: { propostas: [] } }
-            : { status: 404, corpo: { type: 'nao-encontrado', title: 'x', status: 404 } });
+        (p.url === '/api/acesso/gestao/operacoes'
+          ? receitas(receitasLigadas)
+          : p.url === '/api/acesso/grupos'
+            ? {
+                status: 200,
+                corpo: { grupos: [grupo('SINT_USADO'), grupo('SINT_VAZIO'), grupo('SINT_OFF', false)] },
+              }
+            : p.url.startsWith('/api/administracao')
+              ? { status: 200, corpo: { propostas: [] } }
+              : { status: 404, corpo: { type: 'nao-encontrado', title: 'x', status: 404 } });
       return new Response(JSON.stringify(r.corpo), {
         status: r.status,
         headers: { 'content-type': r.status >= 400 ? 'application/problem+json' : 'application/json' },
@@ -124,6 +152,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   document.body.innerHTML = '';
   definirSessaoDaTela(null);
+  receitasLigadas = true;
 });
 
 describe('GruposTela (W1-01 parte 4b): CRUD do grupo', () => {
@@ -134,6 +163,37 @@ describe('GruposTela (W1-01 parte 4b): CRUD do grupo', () => {
     expect($('tabela-grupos')?.textContent).toContain('SINT_USADO');
     expect($('grupos-novo')).toBeNull();
     expect($('grupo-excluir-SINT_VAZIO')).toBeNull();
+  });
+
+  it('receita desligada (modelo próprio, sem grupos): nenhuma ação de grupo é oferecida e o motivo aparece', async () => {
+    comPermissoes(['acesso.grupo.ler', 'acesso.perfil.gerir']);
+    receitasLigadas = false;
+    const pedidos = simular(() => undefined);
+    await montar();
+    expect(pedidos.some((p) => p.url === '/api/acesso/gestao/operacoes')).toBe(true);
+    expect($('tabela-grupos')?.textContent).toContain('SINT_USADO');
+    expect($('grupos-desligadas')?.textContent).toContain('Gravações desligadas neste estabelecimento:');
+    expect($('grupos-desligadas')?.textContent).toContain(SEM_GRUPOS_SINT);
+    expect($('grupos-desligadas')?.querySelectorAll('li')).toHaveLength(1);
+    expect($('grupos-novo')).toBeNull();
+    for (const g of ['SINT_USADO', 'SINT_VAZIO', 'SINT_OFF'])
+      for (const a of ['descrever', 'renomear', 'desativar', 'reativar', 'excluir'])
+        expect($(`grupo-${a}-${g}`)).toBeNull();
+    expect(document.querySelector('.grupos__acoes')).toBeNull();
+    expect(pedidos.filter((p) => p.metodo === 'POST')).toEqual([]);
+  });
+
+  it('receita ligada: as ações aparecem e o aviso de desligadas não', async () => {
+    comPermissoes(['acesso.grupo.ler', 'acesso.perfil.gerir']);
+    simular(() => undefined);
+    await montar();
+    expect($('grupos-desligadas')).toBeNull();
+    expect($('grupos-novo')).not.toBeNull();
+    expect($('grupo-renomear-SINT_VAZIO')).not.toBeNull();
+    expect($('grupo-desativar-SINT_VAZIO')).not.toBeNull();
+    expect($('grupo-reativar-SINT_OFF')).not.toBeNull();
+    expect($('grupo-excluir-SINT_USADO')).not.toBeNull();
+    expect($('grupo-descrever-SINT_USADO')).not.toBeNull();
   });
 
   it('inclui, renomeia (senha errada fica no diálogo), inativa e reativa pela receita, com a senha', async () => {

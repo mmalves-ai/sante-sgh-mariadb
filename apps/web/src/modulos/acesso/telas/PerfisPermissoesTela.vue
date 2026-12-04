@@ -35,7 +35,7 @@ import {
   buscarPapeisGestao,
   buscarUsuariosGestao,
   concederPerfil,
-  executarLegado,
+  executarOperacao,
   invalidarCache,
   lerOpcoes,
 } from '../api-gestao.js';
@@ -182,7 +182,7 @@ async function alterado(): Promise<void> {
 }
 
 const legadoDoUsuario = (op: OperacaoGestaoLegado, entrada: Record<string, unknown>) =>
-  gravar(() => executarLegado(op, entrada, senha.value), recarregarUsuario);
+  gravar(() => executarOperacao(op, entrada, senha.value), recarregarUsuario);
 
 const invalidar = async (login: string | null) => {
   aviso.value = '';
@@ -219,7 +219,7 @@ const papelSelecionado = computed(() => papeis.value.find((p) => p.papel === pap
 
 const legadoDeGrupo = (op: OperacaoGestaoLegado, entrada: Record<string, unknown>) =>
   gravar(
-    () => executarLegado(op, entrada, senha.value),
+    () => executarOperacao(op, entrada, senha.value),
     async () => {
       opcoesAConceder.value = '';
       opcoesARetirar.value = [];
