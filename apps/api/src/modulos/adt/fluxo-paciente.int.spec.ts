@@ -37,7 +37,9 @@ describe.skipIf(SEM_BANCO_ADT)(
     const cfg = { evento: 0, regra: 0 };
     // Tipos de conta de internação ativos de mesma ordem (deixados por outros contratos no mesmo cliente) empatam a
     // escolha do tipo de conta da natureza (empate é recusa, nunca "o primeiro", e a conta fica pendente): durante este
-    // contrato, do grupo da menor ordem fica ativo só o de menor id; os outros são religados no fim.
+    // contrato, do grupo da menor ordem fica ativo um só (o primeiro não sintético, se houver) e só os SINTÉTICOS (código
+    // "L0%", como o conta-entrada) são desligados; nenhum tipo nativo é tocado. São religados no afterAll, antes da
+    // limpeza e num finally, para nunca ficarem desligados no cliente se algo falhar.
     let empatados: number[] = [];
     const ligarEmpatados = (ativo: boolean) =>
       empatados.length
@@ -71,16 +73,15 @@ describe.skipIf(SEM_BANCO_ADT)(
       const ativos = await M().nucleo.lerSomente(
         { cliente: CLIENTE_ADT, correlacao: 'int-fluxo-paciente' },
         (l) =>
-          l.consultar<{ id: number; ordem: number }>(
-            "SELECT id, ordem FROM tipo_conta WHERE natureza = 'internacao' AND ativo = TRUE ORDER BY ordem, id",
+          l.consultar<{ id: number; ordem: number; sintetico: number }>(
+            "SELECT id, ordem, (codigo LIKE 'L0%') AS sintetico FROM tipo_conta WHERE natureza = 'internacao' AND ativo = TRUE ORDER BY ordem, id",
             [],
           ),
       );
       const menor = ativos.length ? Number(ativos[0]!.ordem) : 0;
-      empatados = ativos
-        .filter((t) => Number(t.ordem) === menor)
-        .slice(1)
-        .map((t) => Number(t.id));
+      const grupo = ativos.filter((t) => Number(t.ordem) === menor);
+      const fica = grupo.find((t) => !Number(t.sintetico)) ?? grupo[0];
+      empatados = grupo.filter((t) => t !== fica && Number(t.sintetico)).map((t) => Number(t.id));
       await ligarEmpatados(false);
       Object.assign(
         cfg,
@@ -180,16 +181,22 @@ describe.skipIf(SEM_BANCO_ADT)(
     }, 120_000);
 
     afterAll(async () => {
-      if (m)
-        await escrever(async (e) => {
-          await e.executar(`DELETE FROM estorno_repasse WHERE estabelecimento_id = ?`, [M().est]);
-          await e.executar(`DELETE FROM producao_repasse WHERE estabelecimento_id = ?`, [M().est]);
-          await e.executar('DELETE FROM regra_repasse_item WHERE regra_repasse_id = ?', [cfg.regra]);
-          await e.executar('DELETE FROM regra_repasse WHERE id = ?', [cfg.regra]);
-          await e.executar('DELETE FROM evento_repasse WHERE id = ?', [cfg.evento]);
-        });
-      if (m) await ligarEmpatados(true);
-      await encerrarMassaAdt(m);
+      try {
+        if (m) await ligarEmpatados(true);
+      } finally {
+        try {
+          if (m)
+            await escrever(async (e) => {
+              await e.executar(`DELETE FROM estorno_repasse WHERE estabelecimento_id = ?`, [M().est]);
+              await e.executar(`DELETE FROM producao_repasse WHERE estabelecimento_id = ?`, [M().est]);
+              await e.executar('DELETE FROM regra_repasse_item WHERE regra_repasse_id = ?', [cfg.regra]);
+              await e.executar('DELETE FROM regra_repasse WHERE id = ?', [cfg.regra]);
+              await e.executar('DELETE FROM evento_repasse WHERE id = ?', [cfg.evento]);
+            });
+        } finally {
+          await encerrarMassaAdt(m);
+        }
+      }
     }, 120_000);
 
     it('internar → diária → mat/med → procedimento com executor → produção do repasse → alta → conta pronta', async () => {
