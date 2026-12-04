@@ -24,6 +24,36 @@ const SEM_BANCO = process.env['SGH_NUCLEO_SEM_BANCO'] === '1';
 const CLIENTE = process.env['SGH_CLIENTE_TESTE']?.trim() || 'f22_o4';
 const P = 'f7862aut';
 const CARTEIRA = 'SINTF7862A01';
+// Dados oncológicos válidos da quimioterapia (anexo clínico, C2-081): todo pedido de quimioterapia os leva.
+const ONCOLOGIA_QUIMIO = {
+  pesoKg: 64.5,
+  alturaCm: 162,
+  dataDiagnostico: '2026-10-02',
+  estadio: 'III',
+  finalidade: 'adjuvante',
+  ecog: 1,
+  tumor: 'T2',
+  nodulo: 'N1',
+  metastase: 'M0',
+  linhaTratamento: 1,
+  planoTerapeutico: 'Protocolo sintético a cada 21 dias',
+  numeroCiclos: 6,
+  cicloAtual: 1,
+  diasCicloAtual: 1,
+  intervaloCiclos: 21,
+  drogas: [
+    {
+      dataProvavel: '2026-12-05',
+      codigoTabela: '20',
+      codigo: '90000001',
+      descricao: 'Droga sintética',
+      dose: 120.5,
+      unidadeMedida: '036',
+      viaAdministracao: '10',
+      frequencia: 1,
+    },
+  ],
+};
 
 async function limpar(e: Escritor): Promise<void> {
   const est = '(SELECT id FROM estabelecimento WHERE codigo = ?)';
@@ -487,6 +517,7 @@ describe.skipIf(SEM_BANCO)('PortaAutorizacaoPreviaPropria contra o MariaDB (cont
       cobertura: m.cobertura,
       solicitanteExterno: m.externo,
       itens: [item({ quantidade: 1 })],
+      oncologia: ONCOLOGIA_QUIMIO,
     });
     const eq = await porta.enviar(ctx(), q.id, { versao: 1 });
     expect(eq).toMatchObject({ situacao: 'enviada', hash: null });
@@ -652,35 +683,7 @@ describe.skipIf(SEM_BANCO)('PortaAutorizacaoPreviaPropria contra o MariaDB (cont
       solicitanteExterno: m.externo,
       itens: [item({ quantidade: 1 })],
     });
-    const oncologia = {
-      pesoKg: 64.5,
-      alturaCm: 162,
-      dataDiagnostico: '2026-10-02',
-      estadio: 'III',
-      finalidade: 'adjuvante',
-      ecog: 1,
-      tumor: 'T2',
-      nodulo: 'N1',
-      metastase: 'M0',
-      linhaTratamento: 1,
-      planoTerapeutico: 'Protocolo sintético a cada 21 dias',
-      numeroCiclos: 6,
-      cicloAtual: 1,
-      diasCicloAtual: 1,
-      intervaloCiclos: 21,
-      drogas: [
-        {
-          dataProvavel: '2026-12-05',
-          codigoTabela: '20',
-          codigo: '90000001',
-          descricao: 'Droga sintética',
-          dose: 120.5,
-          unidadeMedida: '036',
-          viaAdministracao: '10',
-          frequencia: 1,
-        },
-      ],
-    };
+    const oncologia = ONCOLOGIA_QUIMIO;
     const quimio = (x: Record<string, unknown> = {}) => ({
       tipo: 'quimioterapia',
       cobertura: m.cobertura,

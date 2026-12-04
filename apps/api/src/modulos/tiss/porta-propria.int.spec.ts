@@ -132,6 +132,11 @@ describe.skipIf(SEM_BANCO)('porta própria do pós-fechamento (MariaDB, cliente 
         est,
       );
       await e.executar('DELETE FROM fatura_fonte_pagadora WHERE estabelecimento_id IN (?, ?)', est);
+      // O demonstrativo D1 da prova da importação (sem itens), se um teste caiu antes de apagá-lo, sai com a massa.
+      await e.executar(
+        "DELETE FROM demonstrativo_analise_conta WHERE estabelecimento_id IN (?, ?) AND numero_demonstrativo = 'D1'",
+        est,
+      );
       // O demonstrativo de análise (de outros testes do cliente) pode apontar para um lote da massa: desliga antes.
       await e.executar(
         'UPDATE demonstrativo_analise_conta SET lote_tiss_id = NULL WHERE lote_tiss_id IN (SELECT id FROM lote_tiss WHERE estabelecimento_id IN (?, ?))',
@@ -2373,35 +2378,41 @@ describe.skipIf(SEM_BANCO)('porta própria do pós-fechamento (MariaDB, cliente 
     expect(a.uso).toBeNull();
   });
 
-  it('baixa, recurso e retorno saíram das pendentes (contrato em glosa-recurso.int.spec.ts); a importação do demonstrativo ainda recusa sem gravar', async () => {
+  it('baixa, recurso, retorno e importação do demonstrativo saíram das pendentes (contratos em glosa-recurso e demonstrativo-importacao-propria.int.spec.ts)', async () => {
     for (const o of [
       'faturamento.registrarGlosa',
       'faturamento.registrarRecurso',
       'faturamento.registrarRetornoRecurso',
     ])
       expect(await porta.podeGravar(c, o)).toMatchObject({ pode: true });
-    expect(
-      codigo(
-        await erroDe(
-          porta.gravarSgh(
-            c,
-            { ...base, acao: 'inclusao', entidade: 'lote_tiss', entidadeId: ids.lote },
-            (g) =>
-              g.importarDemonstrativo({
-                usuario: 'x',
-                lote: ids.lote,
-                tipo: 'analise',
-                origem: 'digitacao',
-                numero: 'D1',
-                dataEmissao: hoje,
-                itens: [],
-                hashArquivo: null,
-                chaveObjeto: null,
-              }),
-          ),
-        ),
-      ),
-    ).toBe('operacao-pendente');
+    // C2-096: a importação do demonstrativo grava no banco próprio (cabeçalho da análise ligado ao lote) e a
+    // reimportação pelo mesmo número devolve o mesmo cabeçalho, sem duplicar.
+    const importar = () =>
+      porta.gravarSgh(c, { ...base, acao: 'inclusao', entidade: 'lote_tiss', entidadeId: ids.lote }, (g) =>
+        g.importarDemonstrativo({
+          usuario: 'x',
+          lote: ids.lote,
+          tipo: 'analise',
+          origem: 'digitacao',
+          numero: 'D1',
+          dataEmissao: hoje,
+          itens: [],
+          hashArquivo: null,
+          chaveObjeto: null,
+        }),
+      );
+    const imp = await importar();
+    expect(imp).toMatchObject({ repetido: false, casados: 0, semCasamento: 0 });
+    expect(await importar()).toMatchObject({ id: imp.id, repetido: true });
+    const dem = await lerUma(
+      'SELECT COUNT(*) AS n, MAX(lote_tiss_id) AS lote FROM demonstrativo_analise_conta WHERE estabelecimento_id = ? AND numero_demonstrativo = ? AND excluido_em IS NULL',
+      [ids.est, 'D1'],
+    );
+    expect({ n: Number(dem?.['n']), lote: Number(dem?.['lote']) }).toEqual({ n: 1, lote: ids.lote });
+    // O demonstrativo da prova sai aqui: os testes seguintes leem o lote sem ele.
+    await nucleo.escrever({ cliente: CLIENTE, correlacao: 'limpeza-demonstrativo-porta' }, (e) =>
+      e.executar('DELETE FROM demonstrativo_analise_conta WHERE id = ?', [imp.id]),
+    );
     expect(await porta.contasBancariasDoEscopo(c, 'l0316.teste')).toEqual([]);
   });
 
