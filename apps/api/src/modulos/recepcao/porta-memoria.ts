@@ -5,6 +5,7 @@
 // códigos). O relógio é o do estabelecimento (America/Sao_Paulo). Nenhum nome aqui é de pessoa real (marca
 // "SINTETICO").
 import { createHash, randomBytes } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
 import {
   CONFIG_FILA_PADRAO,
   decidirEvento,
@@ -213,8 +214,84 @@ export class PortaRecepcaoMemoria implements PortaRecepcao {
        * marcação sem prontuário depois da conversão do pré-cadastro), somados aos da semente.
        */
       readonly agendadosExternos?: (hospital: string) => readonly (AgendadoRecepcao & { cpf: string })[];
+      /**
+       * Só dev/ci (RECEPCAO_SINTETICA_POR_FORA): a "chamada por fora" do E2E, a gravada fora desta instância (a outra
+       * API, o outro terminal ligado a ela). Nada passa pelo controlador daqui: só o vigia das senhas a vê.
+       */
+      readonly arquivoPorFora?: string | null;
     } = {},
   ) {}
+
+  /** As chamadas por fora já aplicadas, por estabelecimento (cada uma entra uma vez só). */
+  private readonly aplicadasPorFora = new Map<string, Set<string>>();
+
+  /**
+   * Aplica as chamadas por fora do arquivo (só dev/ci): `{chamadas: [{id, guiche, recepcao?, local?, senha?}]}`; a senha
+   * pelo texto (ex.: "MC 012") ou, sem ela, a mais antiga aguardando na recepção (2 por padrão). Gravada como a outra
+   * instância grava: a senha chamada no guichê, com a hora, o local e o evento "chamar".
+   */
+  private aplicarPorFora(c: ContextoRecepcao): string {
+    const arq = this.opcoes.arquivoPorFora;
+    if (!arq || !existsSync(arq)) return '';
+    let bruto: string;
+    let j: {
+      chamadas?: { id: string; guiche: number; recepcao?: number; local?: number; senha?: string }[];
+    };
+    try {
+      bruto = readFileSync(arq, 'utf8');
+      j = JSON.parse(bruto) as typeof j;
+    } catch {
+      return '';
+    }
+    const s = this.e(c);
+    let feitas = this.aplicadasPorFora.get(c.hospital);
+    if (!feitas) {
+      feitas = new Set();
+      this.aplicadasPorFora.set(c.hospital, feitas);
+    }
+    const r = this.relogioAtual();
+    for (const ch of j.chamadas ?? []) {
+      if (feitas.has(ch.id)) continue;
+      feitas.add(ch.id);
+      const rec = ch.recepcao ?? 2;
+      const alvo = s.senhas
+        .filter(
+          (x) =>
+            x.data === r.hoje &&
+            x.situacao === 'aguardando' &&
+            x.guiche === 0 &&
+            !x.atendida &&
+            this.gerador(s, x.gerador)?.recepcao === rec &&
+            (!ch.senha || textoSenha(this.gerador(s, x.gerador)?.letra ?? '', x.numero) === ch.senha),
+        )
+        .sort((a, b) => a.emitidaEm.localeCompare(b.emitidaEm))[0];
+      if (!alvo) continue;
+      const local =
+        ch.local ?? s.guiches.find((g) => g.recepcao === rec && g.guiche === ch.guiche)?.local ?? null;
+      alvo.guiche = ch.guiche;
+      alvo.situacao = 'chamada';
+      alvo.usuario = 'GUICHE.OUTRO.SISTEMA';
+      alvo.chamadas++;
+      alvo.chamadaEm = r.agora;
+      alvo.primeiraChamadaEm ??= r.agora;
+      alvo.guichePrimeira ??= ch.guiche;
+      alvo.localChamada = local;
+      s.eventos.push({ senha: alvo.id, evento: 'chamar', guiche: ch.guiche, local });
+    }
+    return bruto;
+  }
+
+  /** O selo das senhas do estabelecimento para o vigia (muda a cada chamada, evento ou fluxo; nunca dado de pessoa). */
+  seloSenhas(c: ContextoRecepcao): string {
+    const fora = this.aplicarPorFora(c);
+    const s = this.e(c);
+    return createHash('sha256')
+      .update(
+        `${fora}|${s.senhas.map((x) => `${x.id}:${x.situacao}:${x.guiche}:${x.chamadas}`).join(',')}|${s.fluxo.length}|${s.eventos.length}`,
+      )
+      .digest('hex')
+      .slice(0, 16);
+  }
 
   private relogioAtual() {
     return relogioDoEstabelecimento(this.opcoes.agora?.() ?? new Date());

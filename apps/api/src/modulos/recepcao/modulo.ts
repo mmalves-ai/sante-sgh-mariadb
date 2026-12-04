@@ -4,8 +4,8 @@
 // falha fechada) — a mesma regra do F2-L.
 // A liberação das funcionalidades vem da FONTE_CONFIGURACAO do módulo de configuração; sem ela, as telas ficam em
 // consulta (falha fechada). Na memória, a fonte sintética da configuração.
-// Sem vigia de mudanças (a convivência com o sistema de origem saiu, ADR 0003): a central de chamadas relê as senhas
-// do dia na leitura dos painéis e anuncia as chamadas desta instância na hora.
+// A central de chamadas anuncia as chamadas desta instância na hora e as gravadas fora dela (outra instância da API,
+// outro terminal ligado a ela) pelo vigia das senhas (vigia-senhas.ts); sem vigia, pela releitura dos painéis.
 import type { DynamicModule } from '@nestjs/common';
 import type { Executor } from '@sgh/nucleo';
 import { fontesSinteticas } from '../../sessao/montar.js';
@@ -18,6 +18,7 @@ import {
 } from '../config/public-api.js';
 import { FONTE_RISCO_PA, PORTA_ATENDIMENTO, type PortaAtendimento } from '../atendimento/public-api.js';
 import { agendaMemoriaAtual } from '../agenda/public-api.js';
+import { intervaloDoAmbiente, MOTOR_VIGIA, type MotorVigia } from '../internacao/public-api.js';
 import type { ContextoModulo } from '../registro.js';
 import {
   type PortaGuias,
@@ -47,6 +48,7 @@ import { ProtocoloGerenciadoController } from './protocolo-gerenciado.controller
 import { RecepcaoController } from './recepcao.controller.js';
 import { CENTRAL_CHAMADAS, PAINEL_PA_TV, REDE_RECEPCAO } from './simbolos.js';
 import { TermosRecepcaoController } from './termos.controller.js';
+import { VigiaSenhasPorSelo, vigiaSenhasDoMotor } from './vigia-senhas.js';
 import { PORTA_GUIAS, WorklistRecepcaoController } from './worklist.controller.js';
 
 export interface OpcoesModuloRecepcao {
@@ -74,7 +76,10 @@ export function moduloRecepcao(ctx: ContextoModulo, opcoes: OpcoesModuloRecepcao
         ? lembrarRecepcaoMemoria(
             new PortaRecepcaoMemoria(
               { estado: () => 'verde' },
-              { agendadosExternos: (h) => agendaMemoriaAtual()?.agendadosDeHojeMemoria(h) ?? [] },
+              {
+                agendadosExternos: (h) => agendaMemoriaAtual()?.agendadosDeHojeMemoria(h) ?? [],
+                arquivoPorFora: ctx.env['RECEPCAO_SINTETICA_POR_FORA']?.trim() || null,
+              },
             ),
           )
         : portaRecepcaoIndisponivel());
@@ -141,7 +146,26 @@ export function moduloRecepcao(ctx: ContextoModulo, opcoes: OpcoesModuloRecepcao
               ? new LocaisAtendimentoMemoria(recepcao)
               : null,
       },
-      { provide: CENTRAL_CHAMADAS, useValue: new CentralChamadas(recepcao, rede, null) },
+      // A central assina o vigia das senhas: a chamada gravada fora desta instância chega ao painel em um ciclo. Na
+      // porta própria, o canal "senhas" do vigia global da internação (sem o módulo dele, a releitura periódica); na
+      // memória, o selo da porta.
+      {
+        provide: CENTRAL_CHAMADAS,
+        useFactory: (motor: MotorVigia | null) =>
+          new CentralChamadas(
+            recepcao,
+            rede,
+            recepcao instanceof PortaRecepcaoMemoria
+              ? new VigiaSenhasPorSelo(
+                  (h) => recepcao.seloSenhas({ rede, hospital: h }),
+                  intervaloDoAmbiente(ctx.env),
+                )
+              : motor
+                ? vigiaSenhasDoMotor(motor)
+                : null,
+          ),
+        inject: [{ token: MOTOR_VIGIA, optional: true }],
+      },
       { provide: REDE_RECEPCAO, useValue: rede },
       { provide: PORTA_CLASSIFICACAO, useValue: classificacao },
       { provide: PORTA_GUIAS, useValue: guias },

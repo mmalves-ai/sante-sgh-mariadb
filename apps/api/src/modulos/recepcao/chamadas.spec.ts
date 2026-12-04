@@ -1,10 +1,17 @@
 // M19: central de chamadas dos painéis (regra 7): a chamada desta instância entra na hora; a feita em outra instância
 // (outro processo da API sobre o mesmo banco) entra pelo retrato das senhas do dia na leitura do painel; nada se
 // repete; o painel filtra pela recepção e pelos locais do dispositivo. Porta em memória compartilhada pelas duas.
-import { describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
 import { CentralChamadas, chaveDaChamada } from './chamadas.js';
 import { PortaRecepcaoMemoria } from './porta-memoria.js';
 import type { ContextoGravacao } from './tipos.js';
+import { VigiaSenhasPorSelo, vigiaSenhasDoMotor } from './vigia-senhas.js';
+
+const pasta = mkdtempSync(join(tmpdir(), 'sgh-m19-chamadas-'));
+afterAll(() => rmSync(pasta, { recursive: true, force: true }));
 
 const ctx = (chave: string): ContextoGravacao => ({
   login: 'GUICHE.CINCO',
@@ -79,5 +86,57 @@ describe('central de chamadas', () => {
       new Date(agora).toISOString(),
     );
     expect(central.versao('bb')).toBe(0);
+  });
+
+  it('a chamada gravada por fora chega pelo vigia das senhas, sem o painel reler; uma vez só', async () => {
+    const porFora = join(pasta, 'por-fora.json');
+    const porta = new PortaRecepcaoMemoria(
+      { estado: () => 'verde' },
+      { arquivoPorFora: porFora, agora: () => new Date('2026-10-21T11:30:00Z') },
+    );
+    const vigia = new VigiaSenhasPorSelo((h) => porta.seloSenhas({ rede: 'r', hospital: h }), 60_000);
+    let agora = 1_000_000;
+    const central = new CentralChamadas(porta, 'r', vigia, () => agora);
+    const avisos: number[] = [];
+    const cancelar = central.assinar('aa', (v) => avisos.push(v));
+    expect((await central.chamadas('aa', { recepcao: 2, locais: [] })).chamadas).toEqual([]);
+    vigia.ciclo('aa');
+    await new Promise((r) => setTimeout(r, 10));
+    expect(avisos).toEqual([]);
+    // O outro sistema chama a mais antiga no guichê 7 (fora desta instância: nada passa pela central).
+    writeFileSync(porFora, JSON.stringify({ chamadas: [{ id: 'fora-1', guiche: 7, local: 2 }] }));
+    vigia.ciclo('aa');
+    await new Promise((r) => setTimeout(r, 10));
+    expect(avisos).toHaveLength(1);
+    agora += 500; // dentro da janela: a lista vem do aviso do vigia, não da releitura do painel
+    const depois = await central.chamadas('aa', { recepcao: 2, locais: [] });
+    expect(depois.chamadas).toHaveLength(1);
+    expect(depois.chamadas[0]).toMatchObject({ origem: 'outro', guiche: 7, local: 2, recepcao: 2 });
+    const deFora = await porta.senha({ rede: 'r', hospital: 'aa' }, depois.chamadas[0]?.senha ?? 0);
+    expect(deFora?.primeiraChamadaEm).toBeTruthy();
+    // O mesmo arquivo de novo: nada se repete.
+    vigia.ciclo('aa');
+    await new Promise((r) => setTimeout(r, 10));
+    expect(avisos).toHaveLength(1);
+    expect((await central.chamadas('aa', { recepcao: 2, locais: [] })).chamadas).toHaveLength(1);
+    cancelar();
+  });
+
+  it('na porta própria, a central assina o canal "senhas" do vigia global', () => {
+    const assinados: string[] = [];
+    let ouvinte: (() => void) | null = null;
+    const aviso = vigiaSenhasDoMotor({
+      assinar: (_alvo, canal, o) => {
+        assinados.push(canal);
+        ouvinte = () => o({ versao: 1 } as never);
+        return () => assinados.push(`fim:${canal}`);
+      },
+    });
+    let vezes = 0;
+    const cancelar = aviso.assinar('aa', 'senhas', () => vezes++);
+    (ouvinte as (() => void) | null)?.();
+    cancelar();
+    expect(assinados).toEqual(['senhas', 'fim:senhas']);
+    expect(vezes).toBe(1);
   });
 });

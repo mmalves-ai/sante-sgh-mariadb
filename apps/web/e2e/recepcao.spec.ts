@@ -4,11 +4,16 @@
 // conclui, emite no balcão, registra a chegada do agendado e encaminha a senha em atendimento; o supervisor vê os
 // guichês. axe sem violação séria em cada tela. Sessão real sobre a fonte sintética de dev e a porta da recepção em
 // MEMÓRIA (recepções, senhas e agendados SINTÉTICOS; nada vai à cópia).
+import { rmSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { semViolacaoAxe, vigiarExternas } from './ajuda.js';
 import { escolher } from './combos.js';
 
 const SENHA = 'Sintetico#2026';
+// A chamada gravada FORA desta API (a outra instância, o terminal ligado a ela): o arquivo RECEPCAO_SINTETICA_POR_FORA
+// da porta em memória (playwright.config.ts); só o vigia das senhas a vê.
+const POR_FORA = resolve(import.meta.dirname, '../../../.tmp/e2e-recepcao-por-fora.json');
 
 async function entrar(page: Page, login: string): Promise<void> {
   await page.goto('/entrar');
@@ -37,6 +42,8 @@ async function cadastrarAparelho(page: Page, tipo: 'totem' | 'painel', nome: str
 
 test.describe('Recepção, senhas, totens e painéis @M19 @fase2', () => {
   test.setTimeout(150_000);
+  test.beforeAll(() => rmSync(POR_FORA, { force: true }));
+  test.afterAll(() => rmSync(POR_FORA, { force: true }));
 
   test('totem → painel → guichê → por fora → concluir, balcão, chegada e encaminhamento; supervisor; axe', async ({
     page,
@@ -189,13 +196,26 @@ test.describe('Recepção, senhas, totens e painéis @M19 @fase2', () => {
     // O canal de eventos avisa o painel depois da gravação: em até 2 s (ficha, seção 11).
     await expect(tPainel.getByTestId('painel-destino')).toContainText('5', { timeout: 2_000 });
     await expect(tPainel.getByTestId('painel-senha')).toHaveText(mcFora);
-    console.log(`[M19] chamada feita por fora no painel em ${Date.now() - t1} ms`);
+    console.log(`[M19] chamada feita por outro terminal no painel em ${Date.now() - t1} ms`);
     await expect(fora.getByTestId('senha-atual')).toHaveText(mcFora);
     await fora.getByTestId('evento-liberar').click();
     await expect(fora.getByTestId('mensagem-recepcao')).toContainText('Evento registrado');
     await fora.getByTestId('guiche-fechar').click();
     await expect(fora.getByTestId('mensagem-recepcao')).toContainText('Guichê fechado');
     await outroTerminal.close();
+
+    // Por fora: a chamada gravada fora desta API (a outra instância; nada passa pelo controlador daqui) chega ao painel
+    // pelo vigia das senhas (ciclo de 1 s no E2E) e o canal de eventos, em até 2 s (ficha, seção 11), no guichê 7.
+    await tTotem.getByTestId('totem-nova').click();
+    await tTotem.getByTestId('totem-servico-24').click();
+    await expect(tTotem.getByTestId('totem-senha')).toHaveText(/^MC \d{3}$/);
+    const mcPorFora = (await tTotem.getByTestId('totem-senha').textContent())!.trim();
+    expect(mcPorFora).not.toBe(mcFora);
+    const t2 = Date.now();
+    writeFileSync(POR_FORA, JSON.stringify({ chamadas: [{ id: 'fora-1', guiche: 7, senha: mcPorFora }] }));
+    await expect(tPainel.getByTestId('painel-destino')).toContainText('7', { timeout: 2_000 });
+    await expect(tPainel.getByTestId('painel-senha')).toHaveText(mcPorFora);
+    console.log(`[M19] chamada feita por fora no painel em ${Date.now() - t2} ms`);
 
     // Balcão: emitir a senha do ambulatório (abre atendimento), chamá-la pela lista e registrar a chegada.
     await page.getByTestId('guiche-emitir').click();
