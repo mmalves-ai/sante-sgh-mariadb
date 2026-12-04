@@ -1166,6 +1166,20 @@ def _usados_pelo(p, alt):
     return {c["coluna"][4:] for c in (p.get("colunas") or {}).get(alt, ()) if c["coluna"].startswith("@id:")}
 
 
+def _fora_do_bloco(p):
+    """`aplicar_em` ou `senao_destino` numa opção: a adoção segue linha a linha. J-2b (revisão, decisão 122): o
+    `senao_destino` só vai à gravação em bloco na tabela da lista explícita `CONECTOR_SENAO_BLOCO_TABELAS` (padrão
+    vazio: todas linha a linha; a tabela entra na lista só com a equivalência bloco x linha a linha provada no banco,
+    test_j2b_componente_protocolo.BlocoIgualLinhaALinha), com pelo menos um destino adotado e todos os adotados usados
+    (`@id:`) pelo alternativo (a linha grava o mesmo secundário no principal e no alternativo)."""
+    ops = p.get("opcoes") or {}
+    lista = frozenset(x for x in os.environ.get("CONECTOR_SENAO_BLOCO_TABELAS", "").split(",") if x)
+    adotados = [d for d, od in ops.items() if (od or {}).get("adotar")]
+    return any((o or {}).get("aplicar_em") or ((o or {}).get("senao_destino") and not (
+        p["tabela"] in lista and adotados and all(
+            d in _usados_pelo(p, o["senao_destino"]["destino"]) for d in adotados))) for o in ops.values())
+
+
 def _marcar_coluna(pend, n0, dt, dc):
     """recusas-fase3 (R3a, correção): as `pai_inexistente` acrescentadas a `pend` a partir de `n0` pela declaração da
     coluna `dc` de `dt` ganham a identidade da coluna (o `senao_destino` olha só as da coluna declarada)."""
@@ -3907,11 +3921,7 @@ class CargaMapa(carga.Carga):
         # V8 (revisão, achado 1): as duas aberturas do V6B (cabeçalho agrupado secundário e `@id` novo no bloco) valem só
         # nas tabelas com equivalência lote x linha a linha provada (test_v6b_lote_matmed); as outras seguem como antes
         v6b = t in frozenset(x for x in os.environ.get("CONECTOR_V6B_TABELAS", "TBMATMED,FCREFUND").split(",") if x)
-        # J-2b: o `senao_destino` cujo alternativo usa (`@id:`) todos os destinos adotados não muda a adoção (a
-        # linha grava o mesmo secundário no principal e no alternativo): a tabela segue no bloco
-        fora = any((o or {}).get("aplicar_em") or ((o or {}).get("senao_destino") and not all(
-            d in _usados_pelo(p, o["senao_destino"]["destino"]) for d, od in ops.items() if (od or {}).get("adotar")))
-            for o in ops.values())
+        fora = _fora_do_bloco(p)
         for dt in p["destinos"]:
             op = ops.get(dt) or {}
             if op.get("complementa"):

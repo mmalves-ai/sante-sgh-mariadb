@@ -219,6 +219,27 @@ async function conferirIds(
   if (num(r[0]?.['n']) !== u.length) throw inexistente(o);
 }
 
+/** J-2b (revisão): teto de ids por `IN` na consulta dos componentes do item de protocolo. */
+export const LOTE_IN = 1000;
+
+/** J-2b (decisão 118): um componente do item de protocolo (material ou característica da dieta), da linha consultada. */
+function componenteDe(c: Record<string, unknown>) {
+  return {
+    tipo: String(c['tipo_componente']),
+    sequencia: numOuNull(c['sequencia']),
+    insumo: numOuNull(c['insumo_id']),
+    itemNaoPadronizado: numOuNull(c['item_nao_padronizado_id']),
+    quantidade: numOuNull(c['quantidade']),
+    unidade: numOuNull(c['unidade_prescricao_id']),
+    formula: numOuNull(c['formula_calculo_dose_id']),
+    kit: numOuNull(c['kit_prescricao_id']),
+    itemDeKit: bool(c['item_de_kit']),
+    observacaoEnfermagem: txt(c['observacao_enfermagem']),
+    caracteristicaDieta: numOuNull(c['caracteristica_dieta_id']),
+    resposta: txt(c['resposta']),
+  };
+}
+
 export class CadastroProtocolosPrescricaoPropria {
   private executorCache: Executor | null = null;
   private get executor(): Executor {
@@ -283,37 +304,33 @@ export class CadastroProtocolosPrescricaoPropria {
             { teto: 100_000 },
           )
         : [];
-      // J-2b (decisão 118): componentes do item (materiais e características da dieta), na ordem do tipo e da sequência
+      // J-2b (decisão 118): componentes do item (materiais e características da dieta), na ordem do tipo e da sequência;
+      // consultados em lotes de no máximo LOTE_IN ids por IN e agrupados por item num Map (uma passada)
       const idsItens = its.map((i) => num(i['id']));
-      const comps = idsItens.length
-        ? await l.consultar(
+      const comps: Record<string, unknown>[] = [];
+      for (let k = 0; k < idsItens.length; k += LOTE_IN) {
+        const lote = idsItens.slice(k, k + LOTE_IN);
+        comps.push(
+          ...(await l.consultar(
             `SELECT c.protocolo_prescricao_item_id AS it, c.tipo_componente, c.sequencia, c.insumo_id,
                     c.item_nao_padronizado_id, c.quantidade, c.unidade_prescricao_id, c.formula_calculo_dose_id,
                     c.kit_prescricao_id, c.item_de_kit, c.observacao_enfermagem, c.caracteristica_dieta_id, c.resposta
                FROM protocolo_prescricao_item_componente c
-              WHERE c.protocolo_prescricao_item_id IN (${idsItens.map(() => '?').join(',')}) AND c.excluido_em IS NULL
+              WHERE c.protocolo_prescricao_item_id IN (${lote.map(() => '?').join(',')}) AND c.excluido_em IS NULL
               ORDER BY c.protocolo_prescricao_item_id, c.tipo_componente, c.sequencia, c.id`,
-            idsItens,
+            lote,
             { teto: 200_000 },
-          )
-        : [];
-      const compsDo = (id: number) =>
-        comps
-          .filter((c) => num(c['it']) === id)
-          .map((c) => ({
-            tipo: String(c['tipo_componente']),
-            sequencia: numOuNull(c['sequencia']),
-            insumo: numOuNull(c['insumo_id']),
-            itemNaoPadronizado: numOuNull(c['item_nao_padronizado_id']),
-            quantidade: numOuNull(c['quantidade']),
-            unidade: numOuNull(c['unidade_prescricao_id']),
-            formula: numOuNull(c['formula_calculo_dose_id']),
-            kit: numOuNull(c['kit_prescricao_id']),
-            itemDeKit: bool(c['item_de_kit']),
-            observacaoEnfermagem: txt(c['observacao_enfermagem']),
-            caracteristicaDieta: numOuNull(c['caracteristica_dieta_id']),
-            resposta: txt(c['resposta']),
-          }));
+          )),
+        );
+      }
+      const porItem = new Map<number, ReturnType<typeof componenteDe>[]>();
+      for (const c of comps) {
+        const it = num(c['it']);
+        const lista = porItem.get(it);
+        if (lista) lista.push(componenteDe(c));
+        else porItem.set(it, [componenteDe(c)]);
+      }
+      const compsDo = (id: number) => porItem.get(id) ?? [];
       return ps.map((p) => ({
         id: num(p['id']),
         versao: num(p['versao']),
