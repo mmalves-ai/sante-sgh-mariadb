@@ -48,6 +48,34 @@ async function ligar(page: Page, recurso: string, evidencia: string): Promise<vo
   await chave(page, recurso, evidencia);
 }
 
+/** A regra da receita da conta fechada (origem Convênio), publicada pelo editor com a senha. */
+async function publicarRegraDaReceita(page: Page): Promise<void> {
+  await page.getByTestId('regras-nova').click();
+  const editor = page.getByTestId('regra-editor');
+  await editor.getByTestId('regra-nome').locator('input').fill('Receita de convênios (E2E C2-093)');
+  const inicio = editor.getByTestId('regra-inicio').locator('input').first();
+  await inicio.fill('01/09/2026');
+  await inicio.press('Tab');
+  await escolher(editor.getByTestId('regra-partida-conta-0'), { rotulo: /Convênios a receber/ });
+  await editor
+    .getByTestId('regra-partida-0')
+    .getByLabel(/Histórico/)
+    .fill('Conta {documento}');
+  await escolher(editor.getByTestId('regra-partida-conta-1'), { rotulo: /Receita de convênios/ });
+  await editor
+    .getByTestId('regra-partida-1')
+    .getByLabel(/Histórico/)
+    .fill('Receita {competencia}');
+  await expect(editor.getByTestId('regra-problemas')).toHaveCount(0);
+  await editor
+    .getByTestId('regra-justificativa')
+    .locator('textarea')
+    .fill('Regra da receita para o lançamento automático (E2E C2-093).');
+  await editor.getByTestId('regra-senha').fill(SENHA);
+  await editor.getByTestId('regra-publicar').click();
+  await expect(page.getByTestId('regras-aviso')).toContainText('publicada', { timeout: 30_000 });
+}
+
 test.describe('contabilidade: lançamento automático dos fatos publicados pelos módulos @C2-093', () => {
   test.setTimeout(240_000);
 
@@ -72,6 +100,15 @@ test.describe('contabilidade: lançamento automático dos fatos publicados pelos
     await escolher(page.getByTestId('regras-tipo-fato'), { rotulo: 'Desconto no repasse do profissional' });
     await semViolacaoAxe(page, '/contabil/plano (regras do repasse)');
 
+    // O lançamento automático precisa de uma regra publicada para os fatos sintéticos (receita da conta, 10/2026): o
+    // contador a publica aqui (se outro cenário já a publicou, segue), sem depender da ordem dos cenários.
+    await escolher(page.getByTestId('regras-origem'), { rotulo: 'Convênio' });
+    await escolher(page.getByTestId('regras-tipo-fato'), { rotulo: 'Receita da conta fechada' });
+    await expect(page.getByTestId('regras-nenhuma').or(page.getByTestId('tabela-regras'))).toBeVisible({
+      timeout: 30_000,
+    });
+    if (!(await page.getByTestId('tabela-regras').isVisible())) await publicarRegraDaReceita(page);
+
     // Os fatos dos módulos: as fontes publicadas na transação do documento aparecem pelo rótulo de produto.
     await (await itemDoMenu(page, 'Lançamentos automáticos dos módulos e razão')).click();
     await expect(page).toHaveURL(/\/contabil\/lancamentos$/);
@@ -90,6 +127,13 @@ test.describe('contabilidade: lançamento automático dos fatos publicados pelos
       await expect(resumo).not.toContainText(tabela);
     await semViolacaoAxe(page, '/contabil/lancamentos (fatos publicados pelos módulos)');
 
+    // Os fatos de 10/2026 viram lançamentos automáticos pela regra publicada.
+    const cont = page.getByTestId('fatos-contabilizar');
+    await expect(cont).toBeVisible({ timeout: 30_000 });
+    await escolher(cont.getByTestId('contabilizar-competencia'), { rotulo: '10/2026' });
+    await cont.getByTestId('contabilizar-acionar').click();
+    await expect(page.getByTestId('contabilizar-resultado')).toBeVisible({ timeout: 30_000 });
+
     // O reprocessamento: conferido (as duas aplicações iguais) e gravado com a senha.
     await page.getByTestId('reprocessar-conferir').click();
     await expect(page.getByTestId('reprocessar-resultado')).toBeVisible({ timeout: 30_000 });
@@ -102,6 +146,9 @@ test.describe('contabilidade: lançamento automático dos fatos publicados pelos
     // O lançamento automático na aba Lançamentos.
     await page.getByTestId('lancamentos-aba-lancamentos').click();
     await expect(page.getByTestId('tabela-lancamentos')).toBeVisible({ timeout: 30_000 });
+    await expect(
+      page.locator('[data-testid^="lancamento-"]').filter({ hasText: 'R$ 1.250,00' }).first(),
+    ).toBeVisible();
     await semViolacaoAxe(page, '/contabil/lancamentos (lançamentos automáticos)');
 
     expect(externas).toEqual([]);

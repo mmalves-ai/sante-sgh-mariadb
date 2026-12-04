@@ -27,9 +27,14 @@ async function simularApi(page: Page): Promise<void> {
         return json(
           rota,
           {
+            // Como a API devolve a recusa da regra (problemaDoCadastro: 422 vira recusa-de-negocio com o código).
+            type: 'urn:sgh:problema:recusa-de-negocio',
             title: 'Credencial recusada',
+            status: 422,
             detail:
               'O usuário técnico tem de ser uma conta de serviço ou de integração, nunca a de uma pessoa.',
+            codigo: 'usuario-nao-tecnico',
+            campos: ['usuarioTecnico'],
           },
           422,
         );
