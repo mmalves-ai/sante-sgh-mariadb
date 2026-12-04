@@ -192,8 +192,11 @@ export const esquemaTesteOrigem = z.object({
 });
 export type TesteOrigem = z.infer<typeof esquemaTesteOrigem>;
 
-/** `POST plataforma/carga/clientes/:codigo/carga`. */
-export const esquemaPedirCargaEntrada = z.object({ modo: z.enum(MODOS_CARGA) }).strict();
+/** `POST plataforma/carga/clientes/:codigo/carga`. `recomecar` (decisão 120): confirma a carga completa do zero quando
+ * a última importação da mesma origem está pausada ou interrompida (sem ele, a API recusa e a tela oferece Retomar). */
+export const esquemaPedirCargaEntrada = z
+  .object({ modo: z.enum(MODOS_CARGA), recomecar: z.boolean().optional() })
+  .strict();
 export type PedirCargaEntrada = z.infer<typeof esquemaPedirCargaEntrada>;
 
 /** Um conector (cliente) na seleção da tela. */

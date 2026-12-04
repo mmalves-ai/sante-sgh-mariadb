@@ -263,13 +263,27 @@ def _ultima(cur, cliente_id, tipo=None):
             "contadores": json.loads(r[5]) if r[5] else {}}
 
 
-def enfileirar_carga(conn, codigo, modo, admin_id=None):
+RECOMECAR_PEDE_CONFIRMACAO = "há importação pausada: use Retomar, ou confirme recomeçar do zero"
+
+
+def enfileirar_carga(conn, codigo, modo, admin_id=None, recomecar=False):
     """Iniciar carga pela tela (obra carga-painel). `completa`: importação. `diferencial`: com importação concluída,
     Sincronizar; sem ela, importação que continua a última (pausada ou interrompida) quando é da MESMA origem ativa,
-    senão importação simples (o hash pula as linhas iguais). O diferencial sempre tenta de novo as recusadas."""
+    senão importação simples (o hash pula as linhas iguais). O diferencial sempre tenta de novo as recusadas.
+    Decisão 120 (2026-12-04): `completa` com a última importação da MESMA origem ativa pausada ou interrompida é
+    recusada (relê a origem inteira, como a execução 48 do ensaio_pc14, 43,9 M linhas), salvo `recomecar=True`
+    (confirmação explícita de recomeçar do zero); continuar é pelo Retomar."""
     if modo not in MODOS:
         raise PlataformaErro("modo inválido: completa ou diferencial")
     if modo == "completa":
+        if not recomecar:
+            with conn.cursor() as cur:
+                cli = _cliente(cur, codigo, travar=False)
+                cur.execute("SELECT id FROM cliente_origem WHERE cliente_ativo=%s", (cli["id"],))
+                o = cur.fetchone()
+                u = _ultima(cur, cli["id"], "importar")
+            if u and o and u["estado"] in CONTINUAVEIS and u["origem_id"] == o[0]:
+                raise PlataformaErro("%s (execução %d %s)" % (RECOMECAR_PEDE_CONFIRMACAO, int(u["id"]), u["estado"]))
         return enfileirar(conn, codigo, "importar", admin_id, modo=modo)
     with conn.cursor() as cur:
         cli = _cliente(cur, codigo, travar=False)

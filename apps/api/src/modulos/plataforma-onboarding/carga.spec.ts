@@ -90,6 +90,7 @@ function montar(
     execucao?: LinhaExecucaoCarga | null;
     pastaLogs?: string | null;
     falhaOrigem?: 'conflito' | 'depois';
+    parada?: SituacaoCarga['ultimaImportacao'];
   } = {},
 ) {
   const chamadas: string[] = [];
@@ -105,7 +106,7 @@ function montar(
   const sit: SituacaoCarga = {
     origemId: 3,
     importacaoConcluida: false,
-    ultimaImportacao: null,
+    ultimaImportacao: o.parada ?? null,
     ultima: null,
   };
   const repo: RepositorioCarga = {
@@ -458,6 +459,37 @@ describe('carga: decisão completa, diferencial e retomar', () => {
     expect(await status(c.retomar(PLAT, 'exemplo'))).toBe(400);
     expect(await c.pausar(PLAT, 'exemplo')).toEqual({ execucao: 5 });
     expect(chamadas).toEqual(['enfileirar exemplo importar completa 7', 'pausar exemplo 7']);
+  });
+
+  it('decisão 120: completa sobre importação parada da mesma origem recusa, salvo recomecar', () => {
+    const parada = { id: 47, estado: 'pausada' as const, origemId: 3 };
+    const comParada = { ...base, ultimaImportacao: parada };
+    expect(() => decidirCarga('completa', comParada)).toThrow(/use Retomar, ou confirme recomeçar do zero/);
+    expect(() =>
+      decidirCarga('completa', { ...base, ultimaImportacao: { ...parada, estado: 'falhou' } }),
+    ).toThrow(/Retomar/);
+    expect(decidirCarga('completa', comParada, true)).toEqual({
+      tipo: 'importar',
+      modo: 'completa',
+      continuarDe: null,
+      reprocessarRecusadas: false,
+    });
+    // outra origem, cancelada ou concluída: completa segue como antes; o diferencial não muda
+    expect(decidirCarga('completa', { ...base, ultimaImportacao: { ...parada, origemId: 2 } }).tipo).toBe(
+      'importar',
+    );
+    expect(
+      decidirCarga('completa', { ...base, ultimaImportacao: { ...parada, estado: 'cancelada' } }).tipo,
+    ).toBe('importar');
+    expect(decidirCarga('diferencial', comParada).continuarDe).toBe(47);
+  });
+
+  it('decisão 120: a rota repassa recomecar; sem ele, 409 com a escolha; campo de tipo errado, 400', async () => {
+    const { c, chamadas } = montar({ parada: { id: 47, estado: 'pausada', origemId: 3 } });
+    expect(await status(c.iniciar(PLAT, 'exemplo', { modo: 'completa' }))).toBe(409);
+    expect(await status(c.iniciar(PLAT, 'exemplo', { modo: 'completa', recomecar: 'sim' }))).toBe(400);
+    expect(await c.iniciar(PLAT, 'exemplo', { modo: 'completa', recomecar: true })).toEqual({ execucao: 9 });
+    expect(chamadas).toEqual(['enfileirar exemplo importar completa 7']);
   });
 });
 

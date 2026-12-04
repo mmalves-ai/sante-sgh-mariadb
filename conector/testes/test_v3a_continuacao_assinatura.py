@@ -1,15 +1,17 @@
-"""V3-a2 (decisão 121, 2026-12-04): a marca de tabela concluída guarda a assinatura do mapa da tabela.
+"""V3-a2 (decisões 120 e 121, 2026-12-04): a marca de tabela concluída guarda a assinatura do mapa da tabela.
 
 Na continuação (continuar.concluidas), a tabela marcada com a MESMA assinatura do mapa atual é pulada; com assinatura
 DIFERENTE roda de novo (pelo hash; a pendência mapa_alterado_aguarda_reprocessar sai pela regra de sempre de
 CargaMapa._tabelas_a_regravar); a marca antiga, sem assinatura (nula), segue a regra de antes. Controle simulado (sem
 banco): o cursor responde às consultas que o motor faz, só com contagens e assinaturas sintéticas.
+Decisão 120: plataforma.enfileirar_carga('completa') sobre importação pausada ou interrompida da mesma origem recusa,
+salvo recomecar=True; o diferencial (continua a parada) e o Retomar não mudam.
 """
 import contextlib
 import unittest
 from unittest import mock
 
-from sante_conector import carga_mapa, continuar, controle, mapa
+from sante_conector import carga_mapa, continuar, controle, mapa, plataforma
 
 CTL = "conector_ctl_teste"
 SHA = "a" * 64
@@ -149,6 +151,50 @@ class MigracaoDoControle(unittest.TestCase):
         self.assertTrue(any("CREATE TABLE IF NOT EXISTS" in s and "assinatura_mapa CHAR(64) NULL" in s for s in st))
         self.assertTrue(any(s.strip().startswith("ALTER TABLE") and "ADD COLUMN IF NOT EXISTS assinatura_mapa" in s
                             for s in st))
+
+
+class _ConnPlat:
+    def cursor(self):
+        class C:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def execute(self, sql, args=None):
+                self.r = (0,) if "COUNT(*)" in sql else (3,)  # nenhuma importação concluída; origem ativa 3
+
+            def fetchone(self):
+                return self.r
+        return C()
+
+
+class CompletaSobreImportacaoParada(unittest.TestCase):
+    def _pedir(self, ultima, modo="completa", **kw):
+        pedidos = []
+        with mock.patch.object(plataforma, "_cliente", return_value={"id": 1}), \
+                mock.patch.object(plataforma, "_ultima", return_value=ultima), \
+                mock.patch.object(plataforma, "enfileirar",
+                                  side_effect=lambda *a, **k: pedidos.append((a[2], k)) or 49):
+            plataforma.enfileirar_carga(_ConnPlat(), "ensaio", modo, 7, **kw)
+        return pedidos
+
+    def test_pausada_ou_falhou_da_mesma_origem_recusa_sem_confirmacao(self):
+        for estado in ("pausada", "falhou"):
+            with self.assertRaisesRegex(plataforma.PlataformaErro, "use Retomar, ou confirme recomeçar do zero"):
+                self._pedir({"id": 47, "estado": estado, "origem_id": 3})
+
+    def test_recomecar_confirmado_e_os_outros_casos_seguem(self):
+        p = self._pedir({"id": 47, "estado": "pausada", "origem_id": 3}, recomecar=True)
+        self.assertEqual(p, [("importar", {"modo": "completa"})])
+        for u in (None, {"id": 47, "estado": "concluida", "origem_id": 3}, {"id": 47, "estado": "pausada",
+                                                                             "origem_id": 2}):
+            self.assertEqual(self._pedir(u), [("importar", {"modo": "completa"})])
+
+    def test_diferencial_continua_a_parada_como_antes(self):
+        p = self._pedir({"id": 47, "estado": "pausada", "origem_id": 3}, modo="diferencial")
+        self.assertEqual(p, [("importar", {"continuar": True, "modo": "diferencial", "reprocessar": True})])
 
 
 if __name__ == "__main__":

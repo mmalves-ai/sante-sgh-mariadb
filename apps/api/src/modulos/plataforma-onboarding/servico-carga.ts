@@ -79,19 +79,28 @@ export interface PlanoCarga {
 
 /**
  * Iniciar carga:
- * - completa: importação nova (o hash pula a linha igual);
+ * - completa: importação nova (o hash pula a linha igual); com a última importação da mesma origem pausada ou
+ *   interrompida, recusa (decisão 120: use Retomar), salvo `recomecar` (confirmação de recomeçar do zero);
  * - diferencial com importação concluída: sincronizar, tentando de novo as recusadas;
  * - diferencial sem importação concluída: importação que continua a última interrompida ou pausada (mesma origem),
  *   também tentando de novo as recusadas.
  */
-export function decidirCarga(modo: ModoCarga, s: SituacaoCarga): PlanoCarga {
+export function decidirCarga(modo: ModoCarga, s: SituacaoCarga, recomecar = false): PlanoCarga {
   if (s.origemId == null)
     throw new ErroOnboarding('invalido', 'Configure a origem do cliente antes da carga.');
-  if (modo === 'completa') return { tipo: 'importar', modo, continuarDe: null, reprocessarRecusadas: false };
+  const u = s.ultimaImportacao;
+  const parada = u && ESTADOS_RETOMAVEIS.includes(u.estado) && u.origemId === s.origemId ? u.id : null;
+  if (modo === 'completa') {
+    if (parada != null && !recomecar)
+      throw new ErroOnboarding(
+        'conflito',
+        `Há importação pausada (execução ${parada}): use Retomar, ou confirme recomeçar do zero.`,
+      );
+    return { tipo: 'importar', modo, continuarDe: null, reprocessarRecusadas: false };
+  }
   if (s.importacaoConcluida)
     return { tipo: 'sincronizar', modo, continuarDe: null, reprocessarRecusadas: true };
-  const u = s.ultimaImportacao;
-  const continuar = u && ESTADOS_RETOMAVEIS.includes(u.estado) && u.origemId === s.origemId ? u.id : null;
+  const continuar = parada;
   return { tipo: 'importar', modo, continuarDe: continuar, reprocessarRecusadas: true };
 }
 
@@ -438,8 +447,12 @@ export class ServicoCarga {
   async pedirCarga(codigo: string, corpo: unknown, ator: AtorCarga): Promise<number> {
     const r = esquemaPedirCargaEntrada.safeParse(corpo);
     if (!r.success) throw new ErroOnboarding('invalido', 'Modo: completa ou diferencial.');
-    const modo = r.data.modo;
-    const { id } = await this.repo.enfileirarCarga(codigoValido(codigo), (s) => decidirCarga(modo, s), ator);
+    const { modo, recomecar = false } = r.data;
+    const { id } = await this.repo.enfileirarCarga(
+      codigoValido(codigo),
+      (s) => decidirCarga(modo, s, recomecar),
+      ator,
+    );
     return id;
   }
 
