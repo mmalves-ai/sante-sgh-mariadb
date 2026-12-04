@@ -51,7 +51,8 @@ async function incluir(
   // '' é o padrão do combo (pelo cadastro e pela idade) e a tela volta a ele depois de cada inclusão.
   if (grupo) await escolher(page.getByTestId('espera-prioridade-legal'), grupo);
   const resposta = page.waitForResponse(
-    (r) => r.request().method() === 'POST' && /\/api\/agenda\/espera$/.test(new URL(r.url()).pathname),
+    (r) =>
+      r.request().method() === 'POST' && /\/api\/agenda\/consultas\/espera$/.test(new URL(r.url()).pathname),
   );
   await page.getByTestId('botao-incluir-espera').click();
   const corpo = (await (await resposta).json()) as { resultado?: { espera?: unknown } };
