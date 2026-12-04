@@ -205,10 +205,10 @@ test.describe('W0-07: correção, alteração e exclusão no NIR, no mapa e no P
       ).status(),
     ).toBe(200);
     await page.goto('/internacao/nir/permanencia');
-    await page.getByTestId('remover-limite-M').click();
+    await page.getByTestId('remover-limite-clinica').click();
     await semViolacaoAxe(page, 'diálogo remover limite');
     await confirmar(page, 'dialogo-remover-limite', 'Volta ao padrão');
-    await expect(page.getByTestId('remover-limite-M')).toHaveCount(0);
+    await expect(page.getByTestId('remover-limite-clinica')).toHaveCount(0);
   });
 
   test('mapa e PA: alterar o estado sem encerrar, limpar os atributos, transferir de leito na observação; axe', async ({
@@ -234,7 +234,7 @@ test.describe('W0-07: correção, alteração e exclusão no NIR, no mapa e no P
       (
         await postar(page, '/api/leitos/atributos', {
           leito: livre.leito,
-          sexo: 'F',
+          sexo: 'feminino',
           motivo: 'Leito feminino',
         })
       ).status(),

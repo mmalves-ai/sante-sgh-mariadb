@@ -65,6 +65,9 @@ export async function modulo(
   const porta = opcoes.porta ?? (await portaDoAtendimento(ctx));
   return {
     module: ModuloAtendimento,
+    // Global: o NIR (o PA aberto de onde se pede o leito), a classificação de risco, os protocolos gerenciados e o
+    // quadro do PA leem a porta do atendimento (@Optional); sem o global ela chega nula fora deste módulo.
+    global: true,
     controllers: [
       AtendimentoController,
       PaController,
