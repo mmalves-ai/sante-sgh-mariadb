@@ -237,9 +237,12 @@ test.describe('@C2-122 autorização: liberar a crítica gravada e registrar a e
     await f.getByTestId('aut-registrar-entrega').click();
     await escolher(page.getByTestId('aut-entrega-meio'), 'correspondencia');
     await d.getByLabel('Hora da entrega').fill('08:30');
+    // A SanteHora confirma a hora ao sair do campo (blur): só então o Gravar habilita.
+    await d.getByLabel('Hora da entrega').blur();
     await page.getByTestId('aut-dialogo-confirmar').click();
     await expect(page.getByTestId('aut-dialogo-recusa')).toContainText('anterior à emissão');
     await d.getByLabel('Hora da entrega').fill('09:30');
+    await d.getByLabel('Hora da entrega').blur();
     await page.getByTestId('aut-dialogo-confirmar').click();
     await expect(f.getByTestId('aut-ficha-negativa-entrega')).toContainText('correspondência', {
       timeout: 30_000,
