@@ -6,9 +6,9 @@
 // Melhoria: o módulo monta os próprios provedores de apoio (configuração do M16, avisos, armazém das fotos e a
 // integração da OS no leito) sem depender da montagem antiga; os avisos do mapa vêm das gravações. É global: as
 // portas e a integração da OS no leito ficam visíveis à manutenção, à qualidade e aos relatórios.
-import { type DynamicModule, Module } from '@nestjs/common';
+import { type DynamicModule, type FactoryProvider, Module } from '@nestjs/common';
 import { fontesSinteticas } from '../../sessao/montar.js';
-import { AVISOS_ATENDIMENTO, AvisosAtendimento } from '../atendimento/public-api.js';
+import { alvoDoProcesso, AVISOS_ATENDIMENTO, AvisosAtendimento } from '../atendimento/public-api.js';
 import { PortaCadastroMemoria } from '../cadastro/porta-memoria.js';
 import { IMPRESSAO_IDENTIFICACAO } from '../administracao/impressao-identificacao-emissao.js';
 import { ImpressaoIdentificacaoPropria } from '../administracao/impressao-identificacao-propria.js';
@@ -132,6 +132,21 @@ export async function portasDaInternacao(ctx: ContextoModulo): Promise<{ adt: Po
     };
   }
   return { adt: portaAdtIndisponivel(), nir: portaNirIndisponivel() };
+}
+
+/**
+ * Os avisos do mapa de leitos e da higienização: o canal "leitos" do vigia global da internação (MOTOR_VIGIA). Com o
+ * banco, o alvo é o estabelecimento do cliente pelo mapa; sem banco (fontes sintéticas), o id do estabelecimento neste
+ * processo, onde o vigia da memória lê a mesma fonte sintética.
+ */
+export function provedorAvisosAdt(ctx: ContextoModulo): FactoryProvider<AvisosAtendimento> {
+  const semBanco = !ctx.nucleo && fontesSinteticas(ctx.env);
+  return {
+    provide: AVISOS_ADT,
+    useFactory: (vigia: MotorVigia | null) =>
+      new AvisosAtendimento(vigia ?? null, 'leitos', semBanco ? alvoDoProcesso() : undefined),
+    inject: [{ token: MOTOR_VIGIA, optional: true }],
+  };
 }
 
 @Module({})
@@ -315,11 +330,7 @@ export async function modulo(ctx: ContextoModulo, opcoes: OpcoesModuloAdt = {}):
       // O mapa e a higienização assinam o canal "leitos" do vigia da internação: a mudança gravada por fora deste
       // processo (o outro sistema, a outra instância) chega ao vivo, sem esperar a releitura de segurança da tela.
       // Sem o módulo da internação (API_MODULOS sem ele), só as gravações deste processo avisam.
-      {
-        provide: AVISOS_ADT,
-        useFactory: (vigia: MotorVigia | null) => new AvisosAtendimento(vigia ?? null, 'leitos'),
-        inject: [{ token: MOTOR_VIGIA, optional: true }],
-      },
+      provedorAvisosAdt(ctx),
       { provide: AVISOS_ATENDIMENTO, useValue: new AvisosAtendimento(null) },
       {
         provide: ARMAZEM_FOTOS,

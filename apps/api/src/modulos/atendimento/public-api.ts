@@ -4,6 +4,8 @@ export { AtendimentoController, ApoiosAtendimento, encerrarPelaSessao } from './
 export { PaController } from './pa.controller.js';
 export {
   AVISOS_ATENDIMENTO,
+  alvoDoProcesso,
+  type AlvoDosAvisos,
   AvisosAtendimento,
   type RequisicaoBrutaAtendimento,
   type RespostaEventosAtendimento,

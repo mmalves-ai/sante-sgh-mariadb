@@ -13,6 +13,25 @@ import type { ResolvedorSessao } from '../../autorizacao/resolvedor-sessao.js';
 import { contextoDoEstabelecimento } from '../cadastro/contexto-nucleo.js';
 import type { MotorVigia } from '../internacao/public-api.js';
 
+/** Cliente e estabelecimento (id) que o vigia escuta para o código do estabelecimento da sessão. */
+export type AlvoDosAvisos = (hospital: string) => { cliente: string; estabelecimento: number | null };
+
+/**
+ * Sem banco (fontes sintéticas: desenvolvimento e E2E): não há mapa de estabelecimentos, e o vigia da memória é deste
+ * processo; cada código ganha um id estável neste processo, para o vigia escutar o canal do estabelecimento.
+ */
+export function alvoDoProcesso(): AlvoDosAvisos {
+  const ids = new Map<string, number>();
+  return (hospital) => {
+    let id = ids.get(hospital);
+    if (id === undefined) {
+      id = ids.size + 1;
+      ids.set(hospital, id);
+    }
+    return { cliente: '', estabelecimento: id };
+  };
+}
+
 export const AVISOS_ATENDIMENTO = Symbol('AVISOS_ATENDIMENTO');
 
 type Ouvinte = (versao: number) => void;
@@ -43,6 +62,8 @@ export class AvisosAtendimento {
      * quadro do bloco do M46).
      */
     private readonly canal: CanalVigia = 'senhas',
+    /** O alvo do vigia (padrão: o mapa de estabelecimentos do cliente; sem banco, `alvoDoProcesso()`). */
+    private readonly alvoDe: AlvoDosAvisos = contextoDoEstabelecimento,
   ) {}
 
   /** Escuta as mudanças do estabelecimento; o primeiro ouvinte liga o canal "senhas" do vigia, o último desliga. */
@@ -53,12 +74,16 @@ export class AvisosAtendimento {
       this.ouvintes.set(hospital, lista);
     }
     lista.add(ouvinte);
-    if (this.vigia && !this.vigias.has(hospital))
-      this.vigias.set(
-        hospital,
-        // O vigia escuta pelo cliente e pelo estabelecimento (id) da sessão.
-        this.vigia.assinar(contextoDoEstabelecimento(hospital), this.canal, () => this.avisar(hospital)),
-      );
+    if (this.vigia && !this.vigias.has(hospital)) {
+      // O vigia escuta pelo cliente e pelo estabelecimento (id) da sessão. Estabelecimento sem id: sem vigia (só as
+      // gravações deste processo avisam; a tela segue pela releitura de reserva), nunca erro no canal já aberto.
+      const alvo = this.alvoDe(hospital);
+      if (alvo.estabelecimento !== null)
+        this.vigias.set(
+          hospital,
+          this.vigia.assinar(alvo, this.canal, () => this.avisar(hospital)),
+        );
+    }
     return () => {
       lista.delete(ouvinte);
       if (lista.size === 0) {
