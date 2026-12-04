@@ -5033,6 +5033,14 @@ class CargaMapa(carga.Carga):
             return "nova", None
         return "alterada", ant
 
+    def _contar_seq(self, seqs, cont_seq, linha):
+        """`#seq:<COLUNA>`: posição da linha (1..n) entre as linhas lidas com o mesmo valor da coluna, na ordem da
+        leitura (a chave da origem); conta só as linhas do mesmo valor (J-5: nada fora do grupo muda o número)."""
+        for col in seqs:
+            k = (col, self._chave(linha[col]))
+            cont_seq[k] = cont_seq.get(k, 0) + 1
+            self.seq[col] = cont_seq[k]
+
     def _tabela(self, p):
         t, dts = p["tabela"], p["destinos"]
         self._lido_cab = {}  # V6: cabeçalho relido só dentro da tabela
@@ -5077,10 +5085,7 @@ class CargaMapa(carga.Carga):
                 self._commit()
             n += 1
             chave = ch_sem or "|".join(self._chave(linha[c]) for c in p["chave"])
-            for col in seqs:
-                k = (col, self._chave(linha[col]))
-                cont_seq[k] = cont_seq.get(k, 0) + 1
-                self.seq[col] = cont_seq[k]
+            self._contar_seq(seqs, cont_seq, linha)
             h = self.__dict__.get("_h_salto") or bytes.fromhex(hash_linha([linha[c] for c in p["lidas"]]))
             if self._bloco is not None:
                 hb = blocos.get(self._bloco)
