@@ -353,22 +353,27 @@ def _carregar(conn, eid, ex, ctl, usuario, senha, iid, tabelas, contagens, sha_a
                      % (len(proprias), len(plano), painel.placar.linhas_total()))
     # continuação de uma importação interrompida (continuar.py): as tabelas que ela concluiu são puladas
     pular, de = frozenset(), (ex["contadores"] or {}).get("continuar_de")
+    pular_assinatura = {}
     if de:
         try:
             t0 = time.monotonic()
             cc0 = continuar.concluidas(conn, ctl, int(de), plano, contagens, sha_antes,
                                        lambda e: (plataforma.consultar(conn, e) or {}).get("contadores"),
                                        batimento=painel.batimento_preparo(
-                                           "continuação: conferindo as tabelas já concluídas"))
+                                           "continuação: conferindo as tabelas já concluídas"),
+                                       assinaturas={p["tabela"]: mapa.assinatura_tabela(mapa_exec, p["tabela"])
+                                                    for p in plano})  # decisão 121
             painel.log.linha("continuação: tabelas concluídas decididas em %.1f s" % (time.monotonic() - t0))
         except continuar.SemImagem:  # pausada (ou caída) antes da imagem: nada concluído, roda tudo (hash pula)
             cc0 = {"origem": {}, "regra": "sem_imagem", "duas_fases": []}
-        pular = dict(cc0["origem"])  # {tabela: execução que a concluiu (pendências repetidas dela)}
+        pular = dict(cc0["origem"])
+        pular_assinatura = dict(cc0.get("assinaturas") or {})  # decisão 121: a marca `continuada` repete a herdada  # {tabela: execução que a concluiu (pendências repetidas dela)}
         rel["pular"] = dict(pular)  # L10: as pendências vigentes das tabelas puladas
         rel["continuacao"] = cont["continuacao"] = {
             "de": int(de), "regra": cc0["regra"], "tabelas_plano": len(plano), "tabelas_puladas": len(pular),
             "linhas_puladas": sum(int(contagens.get(t, 0)) for t in pular),
-            "refeitas_duas_fases": len(cc0["duas_fases"])}
+            "refeitas_duas_fases": len(cc0["duas_fases"]),
+            "refeitas_mapa_alterado": len(cc0.get("assinatura_mudou") or ())}
         for t in pular:
             painel.placar.fim(t, evento=False)
         painel.log.linha("continuação da execução %d: %d de %d tabelas já concluídas" % (int(de), len(pular),
@@ -425,7 +430,7 @@ def _carregar(conn, eid, ex, ctl, usuario, senha, iid, tabelas, contagens, sha_a
                                           sincronizar=ex["tipo"] == "sincronizar",
                                           confirmar_exclusao_em_massa=bool(ex.get("confirmar_exclusao_em_massa")),
                                           pular=pular, continuar_de=int(de) if de else None,
-                                          placar=painel.placar).executar(
+                                          placar=painel.placar, pular_assinatura=pular_assinatura).executar(
                     carregar, contagens)  # ADIAR/SO valem também aqui: executar() refaz o plano
                 resumo["entidades"].update(rm["entidades"])
                 resumo["versao_mapa"] += "+" + rm["versao_mapa"]

@@ -171,11 +171,14 @@ CREATE TABLE IF NOT EXISTS {b}.conector_tabela_concluida (
   tabela_origem VARCHAR(63) NOT NULL,
   onda INT UNSIGNED NULL COMMENT 'Onda da carga paralela (índice a partir de 0); NULL na herdada',
   origem VARCHAR(12) NOT NULL COMMENT 'carregada nesta execução ou continuada (concluída pela execução continuada)',
+  assinatura_mapa CHAR(64) NULL COMMENT 'Assinatura do mapa da tabela na carga (mapa.assinatura_tabela); nula = marca anterior à decisão 121',
   criado_em DATETIME(3) NOT NULL, criado_por BIGINT UNSIGNED NULL,
   alterado_em DATETIME(3) NULL, alterado_por BIGINT UNSIGNED NULL, versao INT UNSIGNED NOT NULL DEFAULT 1,
   UNIQUE KEY uq_conector_tabela_concluida (execucao_id, tabela_origem),
   CONSTRAINT ck_conector_tabela_concluida_origem CHECK (origem IN ('carregada', 'continuada'))
 ) COMMENT='Tabela da carga pelo mapa concluída e commitada em cada execução: base da continuação (continuar.py)';
+ALTER TABLE {b}.conector_tabela_concluida
+  ADD COLUMN IF NOT EXISTS assinatura_mapa CHAR(64) NULL COMMENT 'Assinatura do mapa da tabela na carga (mapa.assinatura_tabela); nula = marca anterior à decisão 121' AFTER origem;
 CREATE TABLE IF NOT EXISTS {b}.conciliacao (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   execucao_id BIGINT UNSIGNED NOT NULL,
