@@ -152,7 +152,7 @@ describe('GruposTela (W1-01 parte 4b): CRUD do grupo', () => {
     await digitar('grupos-senha', 'segredo');
     await confirmar();
     expect(ultimoPost(pedidos)).toMatchObject({
-      url: '/api/acesso/gestao/legado/acesso.criarGrupo',
+      url: '/api/acesso/gestao/operacoes/acesso.criarGrupo',
       corpo: { entrada: { nome: 'SINT_NOVO' }, senha: 'segredo' },
     });
     expect($('grupos-aviso')?.textContent).toContain('Grupo SINT_NOVO incluído.');
@@ -166,7 +166,7 @@ describe('GruposTela (W1-01 parte 4b): CRUD do grupo', () => {
     await digitar('grupos-senha', 'segredo');
     await confirmar();
     expect(ultimoPost(pedidos)).toMatchObject({
-      url: '/api/acesso/gestao/legado/acesso.renomearGrupo',
+      url: '/api/acesso/gestao/operacoes/acesso.renomearGrupo',
       corpo: { entrada: { nome: 'SINT_VAZIO', novoNome: 'SINT_RENOMEADO' } },
     });
     expect($('grupos-aviso')?.textContent).toContain('SINT_RENOMEADO');
@@ -174,12 +174,12 @@ describe('GruposTela (W1-01 parte 4b): CRUD do grupo', () => {
     await clicar('grupo-desativar-SINT_VAZIO');
     await digitar('grupos-senha', 'segredo');
     await confirmar();
-    expect(ultimoPost(pedidos)?.url).toBe('/api/acesso/gestao/legado/acesso.desativarGrupo');
+    expect(ultimoPost(pedidos)?.url).toBe('/api/acesso/gestao/operacoes/acesso.desativarGrupo');
     await clicar('grupo-reativar-SINT_OFF');
     await digitar('grupos-senha', 'segredo');
     await confirmar();
     expect(ultimoPost(pedidos)).toMatchObject({
-      url: '/api/acesso/gestao/legado/acesso.reativarGrupo',
+      url: '/api/acesso/gestao/operacoes/acesso.reativarGrupo',
       corpo: { entrada: { nome: 'SINT_OFF' } },
     });
   });
@@ -214,7 +214,7 @@ describe('GruposTela (W1-01 parte 4b): CRUD do grupo', () => {
     await digitar('grupos-motivo', 'criado por engano');
     await confirmar();
     expect(ultimoPost(pedidos)).toMatchObject({
-      url: '/api/acesso/gestao/legado/acesso.excluirGrupo',
+      url: '/api/acesso/gestao/operacoes/acesso.excluirGrupo',
       corpo: { entrada: { nome: 'SINT_VAZIO', motivo: 'criado por engano' } },
     });
 
@@ -227,7 +227,7 @@ describe('GruposTela (W1-01 parte 4b): CRUD do grupo', () => {
     await digitar('grupos-senha', 'segredo');
     await confirmar();
     expect(ultimoPost(pedidos)).toMatchObject({
-      url: '/api/acesso/gestao/legado/acesso.desativarGrupo',
+      url: '/api/acesso/gestao/operacoes/acesso.desativarGrupo',
       corpo: { entrada: { nome: 'SINT_USADO' } },
     });
   });

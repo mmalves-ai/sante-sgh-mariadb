@@ -253,7 +253,7 @@ export const OPERACOES_GESTAO_LEGADO = {
 export type OperacaoGestaoLegado = keyof typeof OPERACOES_GESTAO_LEGADO;
 export const NOMES_OPERACOES_GESTAO = Object.keys(OPERACOES_GESTAO_LEGADO) as OperacaoGestaoLegado[];
 
-/** POST /api/acesso/gestao/legado/:operacao (Idempotency-Key obrigatória; a senha reautentica: SBIS-07). */
+/** POST /api/acesso/gestao/operacoes/:operacao (Idempotency-Key obrigatória; a senha reautentica: SBIS-07). */
 export const esquemaPedidoGestaoLegado = z
   .object({ entrada: z.unknown(), senha: esquemaSenhaDigitada })
   .strict();

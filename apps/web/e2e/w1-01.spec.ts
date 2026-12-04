@@ -97,56 +97,31 @@ async function gravarNaFicha(page: Page, motivo = 'ajuste pedido pelo setor'): P
 }
 
 test.describe('W1-01: telas do acesso com incluir, alterar e inativar @W1-01', () => {
-  test('grupos: incluir, descrever e trocar a descrição, renomear, inativar, reativar e excluir pela tela', async ({
+  // Contrato do modelo próprio (F2.2): não há grupo de usuários; o perfil concedido a cada pessoa é a unidade de
+  // concessão. A gravação de grupo vai à rota real (operacoes/:operacao) e é recusada com o motivo, sem pedir a senha
+  // à toa e sem criar nada; a lista de grupos não ganha o nome.
+  test('grupos: incluir pela tela é recusado com o motivo (o acesso vem do perfil) e nada é criado', async ({
     page,
   }) => {
     await entrar(page, 'SINT.GESTOR');
     await page.goto('/administracao/acesso/grupos');
     const nome = `E2E_${marca}`;
-    // Incluir.
     await preencher(page, 'grupos-novo-nome', nome);
     await page.getByTestId('grupos-criar').click();
     await page.getByTestId('grupos-senha').fill(SENHA);
+    const resposta = page.waitForResponse((r) =>
+      r.url().includes('/api/acesso/gestao/operacoes/acesso.criarGrupo'),
+    );
     await page.getByTestId('grupos-confirmar').click();
-    await expect(page.getByTestId('grupos-aviso')).toBeVisible();
-    await expect(page.getByTestId(`grupo-renomear-${nome}`)).toBeVisible({ timeout: 15_000 });
-    // Alterar: descrição (versão 1 e 2) e renomear.
-    for (const texto of ['Grupo do teste ponta a ponta', 'Grupo do teste ponta a ponta (revisto)']) {
-      await page.getByTestId(`grupo-descrever-${nome}`).click();
-      await preencher(page, 'grupos-descricao', texto);
-      await preencher(page, 'grupos-descricao-motivo', 'descrição do grupo de teste');
-      await page.getByTestId('grupos-senha').fill(SENHA);
-      await page.getByTestId('grupos-confirmar').click();
-      await expect(page.getByTestId('grupos-aviso')).toBeVisible();
-    }
-    const descr = await chamar(page, 'GET', `/api/acesso/gestao/grupos/${nome}/descricoes`);
-    expect(descr.status).toBe(200);
-    expect(JSON.stringify(descr.corpo)).toContain('(revisto)');
-    // Inativar e reativar.
-    await page.getByTestId(`grupo-desativar-${nome}`).click();
-    await page.getByTestId('grupos-senha').fill(SENHA);
-    await page.getByTestId('grupos-confirmar').click();
-    await expect(page.getByTestId(`grupo-reativar-${nome}`)).toBeVisible({ timeout: 15_000 });
-    await page.getByTestId(`grupo-reativar-${nome}`).click();
-    await page.getByTestId('grupos-senha').fill(SENHA);
-    await page.getByTestId('grupos-confirmar').click();
-    await expect(page.getByTestId(`grupo-desativar-${nome}`)).toBeVisible({ timeout: 15_000 });
-    // Renomear (nenhum login nem opção usa o grupo novo).
-    const novo = `${nome}_R`;
-    await page.getByTestId(`grupo-renomear-${nome}`).click();
-    await preencher(page, 'grupos-renomear-nome', novo);
-    await page.getByTestId('grupos-senha').fill(SENHA);
-    await page.getByTestId('grupos-confirmar').click();
-    await expect(page.getByTestId('grupos-aviso')).toBeVisible();
-    await expect(page.getByTestId(`grupo-renomear-${novo}`)).toBeVisible({ timeout: 15_000 });
-    const levada = await chamar(page, 'GET', `/api/acesso/gestao/grupos/${novo}/descricoes`);
-    expect(JSON.stringify(levada.corpo)).toContain('(revisto)');
-    // Excluir o grupo nunca usado (com motivo).
-    await page.getByTestId(`grupo-excluir-${novo}`).click();
-    await preencher(page, 'grupos-motivo', 'criado só para o teste');
-    await page.getByTestId('grupos-senha').fill(SENHA);
-    await page.getByTestId('grupos-confirmar').click();
-    await expect(page.getByTestId(`grupo-renomear-${novo}`)).toHaveCount(0, { timeout: 15_000 });
+    expect((await resposta).status()).toBe(409);
+    await expect(page.getByTestId('grupos-recusa')).toContainText('não tem grupos de usuários', {
+      timeout: 15_000,
+    });
+    await expect(page.getByTestId('grupos-aviso')).toHaveCount(0);
+    await expect(page.getByTestId(`grupo-renomear-${nome}`)).toHaveCount(0);
+    const grupos = await chamar(page, 'GET', '/api/acesso/gestao/grupos');
+    expect(grupos.status).toBe(200);
+    expect(JSON.stringify(grupos.corpo)).not.toContain(nome);
   });
 
   test('política de senha: publicar (incluir), nova versão (alterar), cancelar a agendada (inativar); limite de sessões incluir, alterar e retirar', async ({
@@ -307,6 +282,11 @@ test.describe('W1-01: telas do acesso com incluir, alterar e inativar @W1-01', (
     await entrar(p2, 'SINT.USUARIO');
     await entrar(page, 'SINT.USUARIO');
     await page.goto('/preferencias/seguranca');
+    const sondaPin = await chamar(page, 'GET', '/api/sessao/pin');
+    test.skip(
+      sondaPin.status === 501,
+      'Troca rápida só com o banco próprio (núcleo): rodar com tools/obra/e2e-vm.sh --banco.',
+    );
     const sessoes = page.getByTestId('minhas-sessoes');
     await expect(sessoes.locator('[data-testid^="sessao-encerrar-"]').first()).toBeVisible({
       timeout: 15_000,
@@ -462,6 +442,11 @@ test.describe('W1-01: telas do acesso com incluir, alterar e inativar @W1-01', (
     // B define o PIN depois de entrar com a senha neste posto (mesmo navegador = mesmo cookie do posto).
     await entrar(page, 'SINT.USUARIO', SENHA, true);
     await page.goto('/preferencias/seguranca');
+    const sondaPin = await chamar(page, 'GET', '/api/sessao/pin');
+    test.skip(
+      sondaPin.status === 501,
+      'Troca rápida só com o banco próprio (núcleo): rodar com tools/obra/e2e-vm.sh --banco.',
+    );
     const pin = page.getByTestId('meu-pin');
     await pin.getByTestId('pin-definir').click();
     await page.getByTestId('pin-novo').fill('627194');
@@ -570,6 +555,15 @@ test.describe('W1-01: telas do acesso com incluir, alterar e inativar @W1-01', (
     page,
   }) => {
     await entrar(page, 'SINT.GESTOR');
+    // Sem grupo de usuários no modelo próprio, o modelo copia papéis de segurança e perfis concedidos: o modelo ganha
+    // um perfil que o alvo não tem (massa pela rota da gestão, com motivo e senha).
+    const massa = await chamar(page, 'POST', '/api/acesso/gestao/perfis', {
+      login: 'SINT.RECEPCAO',
+      perfil: 'administrativo-area',
+      motivo: 'massa do usuário-modelo',
+      senha: SENHA,
+    });
+    expect(massa.status).toBe(201);
     await page.goto('/administracao/acesso/usuarios');
     await page.getByTestId('usuarios-busca').fill('SINT.SAME');
     await page.getByTestId('abrir-usuario-SINT.SAME').click();

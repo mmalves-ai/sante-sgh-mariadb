@@ -143,7 +143,7 @@ export const executarLegado = (
   entrada: unknown,
   senha: string,
   buscar: typeof fetch = fetch,
-) => gravar<ResultadoGestaoTela>(`/legado/${encodeURIComponent(operacao)}`, { entrada, senha }, buscar);
+) => gravar<ResultadoGestaoTela>(`/operacoes/${encodeURIComponent(operacao)}`, { entrada, senha }, buscar);
 
 /** W1-01 (parte 4c): versão nova da descrição do grupo (a anterior fica consultável). */
 export const descreverGrupo = (
