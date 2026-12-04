@@ -22,6 +22,7 @@ import {
 import { ConfiguracaoM16 } from '../internacao/configuracao.js';
 import { FonteInternacaoMemoria } from '../internacao/fonte-memoria.js';
 import { BATIDA_EVENTOS_MS, BATIDA_EVENTOS_PADRAO_MS, CONFIGURACAO_M16 } from '../internacao/simbolos.js';
+import { MOTOR_VIGIA, type MotorVigia } from '../internacao/vigia.js';
 import type { ContextoModulo } from '../registro.js';
 import { ARMAZEM_FOTOS, type ArmazemFotos, criarArmazemFotos } from './fotos.js';
 import { HigienizacaoController } from './higienizacao.controller.js';
@@ -311,7 +312,14 @@ export async function modulo(ctx: ContextoModulo, opcoes: OpcoesModuloAdt = {}):
         provide: DOCUMENTOS_INTERNACAO,
         useValue: ctx.nucleo && !opcoes.adt ? new PortaDocumentosInternacao(ctx.nucleo) : null,
       },
-      { provide: AVISOS_ADT, useValue: new AvisosAtendimento(null, 'leitos') },
+      // O mapa e a higienização assinam o canal "leitos" do vigia da internação: a mudança gravada por fora deste
+      // processo (o outro sistema, a outra instância) chega ao vivo, sem esperar a releitura de segurança da tela.
+      // Sem o módulo da internação (API_MODULOS sem ele), só as gravações deste processo avisam.
+      {
+        provide: AVISOS_ADT,
+        useFactory: (vigia: MotorVigia | null) => new AvisosAtendimento(vigia ?? null, 'leitos'),
+        inject: [{ token: MOTOR_VIGIA, optional: true }],
+      },
       { provide: AVISOS_ATENDIMENTO, useValue: new AvisosAtendimento(null) },
       {
         provide: ARMAZEM_FOTOS,

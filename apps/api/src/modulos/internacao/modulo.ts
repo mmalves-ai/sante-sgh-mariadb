@@ -63,6 +63,14 @@ export async function fonteDaInternacao(ctx: ContextoModulo): Promise<FonteInter
 @Module({})
 export class ModuloInternacao {}
 
+/**
+ * Só o vigia fica global: os avisos do mapa de leitos e da higienização (ADT, canal "leitos") assinam o mesmo laço do
+ * vigia, e a mudança feita por fora do processo (o outro sistema ou a outra instância) chega ao vivo pelo canal de
+ * eventos. Os demais provedores da internação seguem visíveis só a quem importa o módulo.
+ */
+@Module({})
+export class ModuloVigiaInternacao {}
+
 export async function modulo(
   ctx: ContextoModulo,
   opcoes: OpcoesModuloInternacao = {},
@@ -80,6 +88,14 @@ export async function modulo(
         });
   return {
     module: ModuloInternacao,
+    imports: [
+      {
+        module: ModuloVigiaInternacao,
+        global: true,
+        providers: [{ provide: MOTOR_VIGIA, useValue: vigia }],
+        exports: [MOTOR_VIGIA],
+      },
+    ],
     controllers: [LeitosController, RelatorioController, ApuracaoIndicadoresController],
     providers: [
       { provide: FONTE_INTERNACAO, useValue: fonte },
