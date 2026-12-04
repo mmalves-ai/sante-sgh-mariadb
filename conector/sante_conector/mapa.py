@@ -818,6 +818,9 @@ def erros_especiais_e_opcoes(colunas_decl, tabelas, ddl):
         if "cria_item_do_termo" in via and "cod_depois:item_faturavel.termo_terminologia_id" not in via:
             erros.append("cria_item_do_termo sem cod_depois:item_faturavel.termo_terminologia_id: %s.%s"
                          % (c["tabela"], n))
+        for x in via:  # rodada J (J-2b): `pai_em:<destino>` só com `ref:` e o destino na DDL
+            if x.startswith("pai_em:") and (not any(y.startswith("ref:") for y in via) or (ddl and x[7:] not in ddl)):
+                erros.append("pai_em sem ref: ou fora do DDL: %s.%s -> %s" % (c["tabela"], n, x))
         if any(x.startswith("lixo_se:") for x in via) and "pai_inexistente_lixo" not in via:
             erros.append("lixo_se sem pai_inexistente_lixo: %s.%s" % (c["tabela"], n))
         for x in via:

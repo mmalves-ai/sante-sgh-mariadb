@@ -918,6 +918,9 @@ def planejar(mapa_exec, presentes, excluir=frozenset(carga.ORDEM)):
             psq = [x[23:] for x in via if x.startswith("pendencia_se_reemissao:")]
             if psq:  # rodada G (G3-3): `#grupo_seq@` maior que 1 (o mesmo número reemitido na origem) deixa o aviso
                 col["pendencia_se_reemissao"] = psq[0]
+            pem = [x[7:] for x in via if x.startswith("pai_em:")]
+            if pem:  # rodada J (J-2b): a referência liga ao pai gravado no alternativo <destino> (a FK aponta para ele)
+                col["pai_em"] = pem[0]
             psn = [x[18:] for x in via if x.startswith("pendencia_se_nulo:")]
             if psn:  # recusas-fase2: valor final NULL deixa a pendência nomeada (o destino continua NULL)
                 col["pendencia_se_nulo"] = psn[0]
@@ -1155,6 +1158,12 @@ def _pa(x):
     """W1: os argumentos do `_pendencia` de uma pendência (regra, gravidade[, detalhe])."""
     d = getattr(x, "det", None)
     return (x[0], x[1], d) if d is not None and len(x) == 2 else x
+
+
+def _usados_pelo(p, alt):
+    """rodada J (J-2b): destinos da tabela que o alternativo `alt` usa por `@id:<destino>` (o `senao_destino` os
+    mantém: a unidade de prescrição gravada ou adotada na linha vale para o principal e para o alternativo)."""
+    return {c["coluna"][4:] for c in (p.get("colunas") or {}).get(alt, ()) if c["coluna"].startswith("@id:")}
 
 
 def _marcar_coluna(pend, n0, dt, dc):
@@ -2128,7 +2137,7 @@ class CargaMapa(carga.Carga):
             alt = self._desvio_de(ref, cpai)
             if alt is not None:
                 ca = self.__dict__.get("_col_atual")
-                if ca is None or ca[0] != alt:
+                if ca is None or (ca[0] != alt and (self.__dict__.get("_pai_em") or {}).get((ca[0], ca[1])) != alt):
                     # o id é de OUTRO destino: nunca liga (seria FK para a linha errada). A coluna que declara o mesmo
                     # `senao_destino` segue o pai (pai_desviado, R3a); as outras ficam como antes (pai_pendente)
                     if ca is not None and (ca[0], ca[1]) in (self.__dict__.get("_sd_cols") or ()):
@@ -2320,7 +2329,7 @@ class CargaMapa(carga.Carga):
         return ks[0] if len(ks) == 1 else None
 
     @staticmethod
-    def _senao_destino(p, dts, vals, campos, pend, recusa):
+    def _senao_destino(p, dts, vals, campos, pend, recusa):  # noqa: C901
         """recusas-fase3 (R3a, `senao_destino:<alt>`): (destino que ficou sem gravar, alt) ou None. Gatilho: todas as
         linhas do destino com a coluna declarada NULL e a pendência `pai_inexistente` DA COLUNA (marcada por
         `_marcar_coluna`: as referências declaradas dela não acharam o pai na origem; a de outra coluna não conta), ou,
@@ -2349,7 +2358,7 @@ class CargaMapa(carga.Carga):
                     sem = bool(vals[dt]) and all(v.get(sd["coluna"]) is None for _, v in vals[dt]) and (
                         bool(da_col) or alt_se)
                 if sem:
-                    sai = [x for x in dts if x != alt] if dt == dts[0] else [dt]
+                    sai = [x for x in dts if x != alt and x not in _usados_pelo(p, alt)] if dt == dts[0] else [dt]
                     for d in sai:
                         vals[d], campos[d] = [], []
                     pend[:] = [x for x in pend if not any(x is y for y in da_col)]
@@ -2899,6 +2908,11 @@ class CargaMapa(carga.Carga):
             sdc = p["_sd_cols"] = frozenset((dt, o["senao_destino"]["coluna"]) for dt, o in (
                 p.get("opcoes") or {}).items() if (o or {}).get("senao_destino"))
         self._sd_cols = sdc
+        pem = p.get("_pai_em")
+        if pem is None:  # rodada J (J-2b): colunas cuja FK aponta para o alternativo do pai (`pai_em:<destino>`)
+            pem = p["_pai_em"] = {(dt, c["destino"]): c["pai_em"] for dt in p["destinos"]
+                                  for c in (p.get("colunas") or {}).get(dt, ()) if c.get("pai_em")}
+        self._pai_em = pem
         self._presumidas = set()  # (destino, coluna) gravada por valor presumido (`=~x`) nesta linha
         # recusas fase 3 (motor da suíte): (destino, coluna) cujo valor veio de constante ou presumida da declaração
         # (`=x`, `=~x`, `presumida`): não é valor da origem e nunca entra na mescla da adoção
@@ -3893,7 +3907,11 @@ class CargaMapa(carga.Carga):
         # V8 (revisão, achado 1): as duas aberturas do V6B (cabeçalho agrupado secundário e `@id` novo no bloco) valem só
         # nas tabelas com equivalência lote x linha a linha provada (test_v6b_lote_matmed); as outras seguem como antes
         v6b = t in frozenset(x for x in os.environ.get("CONECTOR_V6B_TABELAS", "TBMATMED,FCREFUND").split(",") if x)
-        fora = any((o or {}).get("aplicar_em") or (o or {}).get("senao_destino") for o in ops.values())
+        # J-2b: o `senao_destino` cujo alternativo usa (`@id:`) todos os destinos adotados não muda a adoção (a
+        # linha grava o mesmo secundário no principal e no alternativo): a tabela segue no bloco
+        fora = any((o or {}).get("aplicar_em") or ((o or {}).get("senao_destino") and not all(
+            d in _usados_pelo(p, o["senao_destino"]["destino"]) for d, od in ops.items() if (od or {}).get("adotar")))
+            for o in ops.values())
         for dt in p["destinos"]:
             op = ops.get(dt) or {}
             if op.get("complementa"):

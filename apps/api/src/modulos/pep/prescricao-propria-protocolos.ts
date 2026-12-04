@@ -271,7 +271,7 @@ export class CadastroProtocolosPrescricaoPropria {
       const ids = ps.map((p) => num(p['id']));
       const its = ids.length
         ? await l.consultar(
-            `SELECT i.protocolo_prescricao_id AS p, i.sequencia, i.tipo_item, i.item_prescritivel_id, i.descricao,
+            `SELECT i.id, i.protocolo_prescricao_id AS p, i.sequencia, i.tipo_item, i.item_prescritivel_id, i.descricao,
                     i.dose_padrao, i.unidade_prescricao_id, i.quantidade, i.frequencia_administracao_id,
                     i.via_de_uso_id, i.se_necessario, i.pre_selecionado, i.observacao, ip.descricao AS item_nome
                FROM protocolo_prescricao_item i
@@ -283,6 +283,37 @@ export class CadastroProtocolosPrescricaoPropria {
             { teto: 100_000 },
           )
         : [];
+      // J-2b (decisão 118): componentes do item (materiais e características da dieta), na ordem do tipo e da sequência
+      const idsItens = its.map((i) => num(i['id']));
+      const comps = idsItens.length
+        ? await l.consultar(
+            `SELECT c.protocolo_prescricao_item_id AS it, c.tipo_componente, c.sequencia, c.insumo_id,
+                    c.item_nao_padronizado_id, c.quantidade, c.unidade_prescricao_id, c.formula_calculo_dose_id,
+                    c.kit_prescricao_id, c.item_de_kit, c.observacao_enfermagem, c.caracteristica_dieta_id, c.resposta
+               FROM protocolo_prescricao_item_componente c
+              WHERE c.protocolo_prescricao_item_id IN (${idsItens.map(() => '?').join(',')}) AND c.excluido_em IS NULL
+              ORDER BY c.protocolo_prescricao_item_id, c.tipo_componente, c.sequencia, c.id`,
+            idsItens,
+            { teto: 200_000 },
+          )
+        : [];
+      const compsDo = (id: number) =>
+        comps
+          .filter((c) => num(c['it']) === id)
+          .map((c) => ({
+            tipo: String(c['tipo_componente']),
+            sequencia: numOuNull(c['sequencia']),
+            insumo: numOuNull(c['insumo_id']),
+            itemNaoPadronizado: numOuNull(c['item_nao_padronizado_id']),
+            quantidade: numOuNull(c['quantidade']),
+            unidade: numOuNull(c['unidade_prescricao_id']),
+            formula: numOuNull(c['formula_calculo_dose_id']),
+            kit: numOuNull(c['kit_prescricao_id']),
+            itemDeKit: bool(c['item_de_kit']),
+            observacaoEnfermagem: txt(c['observacao_enfermagem']),
+            caracteristicaDieta: numOuNull(c['caracteristica_dieta_id']),
+            resposta: txt(c['resposta']),
+          }));
       return ps.map((p) => ({
         id: num(p['id']),
         versao: num(p['versao']),
@@ -314,6 +345,7 @@ export class CadastroProtocolosPrescricaoPropria {
             seNecessario: bool(i['se_necessario']),
             preSelecionado: bool(i['pre_selecionado']),
             observacao: txt(i['observacao']),
+            componentes: compsDo(num(i['id'])),
           })),
       }));
     });
