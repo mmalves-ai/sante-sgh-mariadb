@@ -249,8 +249,9 @@ export class NirController {
   @Get('fila')
   @Permissao(P.solicitacaoLer)
   @Auditar(EVENTOS_AUDITAVEIS.nirFilaLida.codigo)
-  fila(@Req() req: RequisicaoAutorizada) {
-    return this.servico.fila(ctxAdt(sessaoDe(req)));
+  async fila(@Req() req: RequisicaoAutorizada) {
+    const s = sessaoDe(req);
+    return this.servico.fila(ctxAdt(s), await intensivasDe(this.cfg16, s));
   }
 
   @Get('eventos')

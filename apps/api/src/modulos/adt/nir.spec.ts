@@ -288,7 +288,7 @@ describe('NIR: reserva, mapa, admissão e expiração', () => {
     ).toBe('reserva-desatualizada');
   });
 
-  it('regra 12: a ocupação por fora do leito reservado aparece no mapa como incoerência, sem gravação na leitura', async () => {
+  it('regra 12: a ocupação por fora do leito reservado aparece no mapa como incoerência e a fila avisa, sem gravação na leitura', async () => {
     const med = await entrar('SINT.MEDICO.NIR');
     const nirS = await entrar('SINT.INTERNACAO');
     const id = (await post(med, '/nir/solicitacoes', pedido(1006))).json().id as number;
@@ -313,8 +313,12 @@ describe('NIR: reserva, mapa, admissão e expiração', () => {
     expect(c.situacao).toBe('conflito');
     // Só leitura: o mapa mostra a incoerência e não grava conflito (no banco a internação no leito reservado é recusada).
     expect(c.conflito).toMatchObject({ internacao: 990_044, registrado: false });
+    // Regra 12: a fila avisa o NIR do mesmo conflito que o mapa mostra (a internação trazida de fora pelo conector
+    // ocupou o leito reservado), também só pela leitura.
     const f = await fila(nirS);
-    expect(f.conflitos).toHaveLength(0);
+    expect(f.conflitos).toEqual([
+      expect.objectContaining({ chave: enf.chave, internacao: 990_044, reserva: c.conflito.reserva }),
+    ]);
     await get(nirS, '/leitos/mapa');
     expect(trilha.eventos.filter((x) => x.evento === 'internacao.reservaLeito.conflito')).toHaveLength(0);
     rmSync(porFora, { force: true });

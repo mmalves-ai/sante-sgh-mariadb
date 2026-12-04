@@ -144,14 +144,19 @@ export class ServicoNir {
     };
   }
 
-  /** A fila do NIR: as solicitações abertas na ordem da prioridade, os conflitos e as cirurgias que pedem UTI. */
-  async fila(c: ContextoNir): Promise<FilaNir> {
-    const [{ agora, hoje }, abertas, reservas, depara, cirurgias] = await Promise.all([
+  /**
+   * A fila do NIR: as solicitações abertas na ordem da prioridade, os conflitos e as cirurgias que pedem UTI. O conflito
+   * da reserva (regra 12) sai da leitura do mapa, como o mapa o mostra: o leito reservado aqui e ocupado por outra
+   * internação; o já gravado na reserva (`conflitoEm`) mantém o instante gravado, o visto agora leva o instante da leitura.
+   */
+  async fila(c: ContextoNir, intensivas: readonly number[] = []): Promise<FilaNir> {
+    const [{ agora, hoje }, abertas, reservas, depara, cirurgias, mapa] = await Promise.all([
       this.porta.relogio(c),
       this.porta.abertas(c),
       this.porta.reservasVigentes(c),
       this.deparaLinhas(c),
       this.porta.cirurgiasUti(c).catch(() => []),
+      this.adt.mapa(c, intensivas),
     ]);
     const eventos = await this.porta.eventos(
       c,
@@ -174,15 +179,7 @@ export class ServicoNir {
     );
     return {
       itens,
-      conflitos: reservas
-        .filter((r) => r.conflitoEm !== null)
-        .map((r) => ({
-          reserva: r.id,
-          solicitacao: r.solicitacao,
-          chave: `${r.bloco}|${r.acomodacao}|${r.leito}`,
-          internacao: r.conflitoReg ?? 0,
-          em: r.conflitoEm as string,
-        })),
+      conflitos: conflitosDasReservas(reservas, mapa.leitos, agora),
       cirurgiasUti: cirurgias.map((x) => ({ ...x, comSolicitacao: comSolicitacao.has(x.agendamento) })),
       contagens: contagemPorEstado(itens),
       estourados: itens.filter((i) => i.prazoEstourado).length,
@@ -456,4 +453,26 @@ export class ServicoNir {
   chaveDe(l: { bloco: string; acomodacao: string; leito: string }): string {
     return chaveTextoLeito(l);
   }
+}
+
+/**
+ * Os conflitos de reserva da fila (regra 12): o gravado na reserva e o que o mapa mostra agora (o leito reservado
+ * ocupado por outra internação), um por reserva. O mapa traz a internação que ocupa o leito; a gravada vale quando há.
+ */
+export function conflitosDasReservas(
+  reservas: readonly ReservaLeitoNir[],
+  leitos: readonly { chave: string; conflito: { internacao: number; reserva?: number | undefined } | null }[],
+  agora: string,
+): FilaNir['conflitos'] {
+  const doMapa = new Map<number, number>();
+  for (const l of leitos) if (l.conflito?.reserva) doMapa.set(l.conflito.reserva, l.conflito.internacao);
+  return reservas
+    .filter((r) => r.conflitoEm !== null || doMapa.has(r.id))
+    .map((r) => ({
+      reserva: r.id,
+      solicitacao: r.solicitacao,
+      chave: `${r.bloco}|${r.acomodacao}|${r.leito}`,
+      internacao: r.conflitoReg ?? doMapa.get(r.id) ?? 0,
+      em: r.conflitoEm ?? agora,
+    }));
 }
