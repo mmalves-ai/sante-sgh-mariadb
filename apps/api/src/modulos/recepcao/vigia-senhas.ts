@@ -10,13 +10,18 @@ import { contextoDoEstabelecimento } from '../cadastro/contexto-nucleo.js';
 import type { MotorVigia } from '../internacao/public-api.js';
 import type { AvisoMudancaSenhas } from './chamadas.js';
 
-/** O canal "senhas" do vigia global, pelo estabelecimento (o vigia chega sem sessão: cliente e estabelecimento). */
+/**
+ * O canal "senhas" do vigia global, pelo estabelecimento (o vigia chega sem sessão: cliente e estabelecimento).
+ * Estabelecimento sem id (mapa ainda não carregado, código desconhecido): sem vigia, nunca erro no canal já aberto (a
+ * mesma guarda do AvisosAtendimento); o painel segue pela releitura periódica.
+ */
 export function vigiaSenhasDoMotor(motor: Pick<MotorVigia, 'assinar'>): AvisoMudancaSenhas {
   return {
-    assinar: (hospital, canal, ouvinte) =>
-      motor.assinar(contextoDoEstabelecimento(hospital) as Parameters<MotorVigia['assinar']>[0], canal, () =>
-        ouvinte(),
-      ),
+    assinar: (hospital, canal, ouvinte) => {
+      const ctx = contextoDoEstabelecimento(hospital);
+      if (ctx.estabelecimento == null) return () => undefined;
+      return motor.assinar(ctx as Parameters<MotorVigia['assinar']>[0], canal, () => ouvinte());
+    },
   };
 }
 

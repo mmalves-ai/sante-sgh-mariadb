@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
+import { desligarMapaEstabelecimentos, ligarMapaEstabelecimentos } from '../cadastro/contexto-nucleo.js';
 import { CentralChamadas, chaveDaChamada } from './chamadas.js';
 import { PortaRecepcaoMemoria } from './porta-memoria.js';
 import type { ContextoGravacao } from './tipos.js';
@@ -122,21 +123,47 @@ describe('central de chamadas', () => {
     cancelar();
   });
 
-  it('na porta própria, a central assina o canal "senhas" do vigia global', () => {
+  it('na porta própria, a central assina o canal "senhas" do vigia global', async () => {
+    desligarMapaEstabelecimentos();
+    await ligarMapaEstabelecimentos('cliente_teste', {
+      lerSomente: async (_c, fn) =>
+        fn({ consultar: async () => [{ id: 7, codigo: 'aa' }] } as unknown as Parameters<typeof fn>[0]),
+    });
+    try {
+      const assinados: string[] = [];
+      const alvos: unknown[] = [];
+      let ouvinte: (() => void) | null = null;
+      const aviso = vigiaSenhasDoMotor({
+        assinar: (alvo, canal, o) => {
+          assinados.push(canal);
+          alvos.push(alvo);
+          ouvinte = () => o({ versao: 1 } as never);
+          return () => assinados.push(`fim:${canal}`);
+        },
+      });
+      let vezes = 0;
+      const cancelar = aviso.assinar('aa', 'senhas', () => vezes++);
+      (ouvinte as (() => void) | null)?.();
+      cancelar();
+      expect(assinados).toEqual(['senhas', 'fim:senhas']);
+      expect(alvos).toEqual([{ cliente: 'cliente_teste', estabelecimento: 7 }]);
+      expect(vezes).toBe(1);
+    } finally {
+      desligarMapaEstabelecimentos();
+    }
+  });
+
+  it('estabelecimento sem id (mapa não carregado): não assina o vigia e não lança no canal já aberto', () => {
+    desligarMapaEstabelecimentos();
     const assinados: string[] = [];
-    let ouvinte: (() => void) | null = null;
     const aviso = vigiaSenhasDoMotor({
-      assinar: (_alvo, canal, o) => {
+      assinar: (_alvo, canal) => {
         assinados.push(canal);
-        ouvinte = () => o({ versao: 1 } as never);
-        return () => assinados.push(`fim:${canal}`);
+        throw new Error('vigia: o canal exige o estabelecimento.');
       },
     });
-    let vezes = 0;
-    const cancelar = aviso.assinar('aa', 'senhas', () => vezes++);
-    (ouvinte as (() => void) | null)?.();
-    cancelar();
-    expect(assinados).toEqual(['senhas', 'fim:senhas']);
-    expect(vezes).toBe(1);
+    const cancelar = aviso.assinar('aa', 'senhas', () => undefined);
+    expect(() => cancelar()).not.toThrow();
+    expect(assinados).toEqual([]);
   });
 });

@@ -150,13 +150,17 @@ export class ServicoNir {
    * internação; o já gravado na reserva (`conflitoEm`) mantém o instante gravado, o visto agora leva o instante da leitura.
    */
   async fila(c: ContextoNir, intensivas: readonly number[] = []): Promise<FilaNir> {
-    const [{ agora, hoje }, abertas, reservas, depara, cirurgias, mapa] = await Promise.all([
+    // A leitura do mapa só acrescenta o conflito visto agora: se ela falhar, a fila segue com os conflitos já gravados.
+    const [{ agora, hoje }, abertas, reservas, depara, cirurgias, leitosMapa] = await Promise.all([
       this.porta.relogio(c),
       this.porta.abertas(c),
       this.porta.reservasVigentes(c),
       this.deparaLinhas(c),
       this.porta.cirurgiasUti(c).catch(() => []),
-      this.adt.mapa(c, intensivas),
+      this.adt
+        .mapa(c, intensivas)
+        .then((m) => m.leitos)
+        .catch(() => []),
     ]);
     const eventos = await this.porta.eventos(
       c,
@@ -179,7 +183,7 @@ export class ServicoNir {
     );
     return {
       itens,
-      conflitos: conflitosDasReservas(reservas, mapa.leitos, agora),
+      conflitos: conflitosDasReservas(reservas, leitosMapa, agora),
       cirurgiasUti: cirurgias.map((x) => ({ ...x, comSolicitacao: comSolicitacao.has(x.agendamento) })),
       contagens: contagemPorEstado(itens),
       estourados: itens.filter((i) => i.prazoEstourado).length,
