@@ -155,4 +155,5 @@ cada uma com construir, revisão adversarial e correção.
 | completar-10 (revisão do dono) | 30 M | 39 M | cerca de 38 M | 36 (~1,05 M cada); 13 cobertas, central de integrações (API), e2e --banco |
 | por-que-parciais (01/12) | 8 M | 10,5 M | 0,64 M | 10 (6 investigadores, 1 dos achados altos, 3 verificadores); 35 funções classificadas, 0 discordâncias |
 | completar-12 e 12b (01/12, trabalho leve durante o ensaio da carga) | 40 M | 52 M | cerca de 3,6 M | 33 (~0,11 M cada); 21 parciais com código, 4 de 7 achados altos; E2E e esteira depois da prova |
+| corrigir-c12 (04/12, testes pós-ensaio da completar-12 com teto de 12G) | 12 M | 15,6 M | cerca de 1,9 M | 20 (11 corretores, 6 da volta, 3 revisores; ~0,1 M cada); 22 falhas reais corrigidas com prova verde, 8 defeitos de produto; esteira com 20G depois da carga |
 - Todas abaixo da estimativa. Consolidações (tipos, prettier, anexos) feitas pelo orquestrador sem agente.
