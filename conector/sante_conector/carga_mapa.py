@@ -730,6 +730,37 @@ def _valor_json(x):
     return x
 
 
+class _JsonGrupo:
+    """X-5: a lista `#grupo_json` de um grupo, no arquivo de despejo (`_montar_grupos`), em vez de um dicionário por
+    linha na memória. Ensaio 14 (PREVOLPACTMP, 7,5 M linhas, uma lista por rascunho): o gravador passou de 3,3 GB a
+    21 GB (~75 MB/s) montando os grupos. Cada linha vira o seu JSON (as mesmas opções do `json.dumps` da lista) seguido
+    de ",", gravado em sequência; o grupo guarda só as faixas (posição, tamanho) e funde as contíguas. `texto()` devolve
+    exatamente `json.dumps(lista, ensure_ascii=False, sort_keys=True, separators=(",", ":"))`."""
+    __slots__ = ("arq", "faixas")
+
+    def __init__(self, arq):
+        self.arq, self.faixas = arq, []
+
+    def juntar(self, pos, n):
+        fx = self.faixas
+        if fx and fx[-1][0] + fx[-1][1] == pos:
+            fx[-1] = (fx[-1][0], fx[-1][1] + n)
+        else:
+            fx.append((pos, n))
+
+    def texto(self):
+        fd, partes = self.arq.fileno(), []
+        for pos, n in self.faixas:
+            feito = 0
+            while feito < n:
+                b = os.pread(fd, n - feito, pos + feito)
+                if not b:
+                    raise OSError("despejo do #grupo_json truncado")
+                partes.append(b)
+                feito += len(b)
+        return "[" + b"".join(partes)[:-1].decode("utf-8", "surrogatepass") + "]"
+
+
 def _ord_chave(cp):
     """Ordem natural de uma chave da origem ('2' antes de '10')."""
     return tuple((0, int(x), "") if x.isdigit() else (1, 0, x) for x in cp.split("|"))
@@ -3454,6 +3485,7 @@ class CargaMapa(carga.Carga):
         # carga basta a contagem de cada grupo.
         guardar = bool(self.existente.get(p["tabela"]))
         contagem, membros, vals = {}, {}, {}
+        arq, fim = None, 0  # X-5: as listas #grupo_json no despejo (_JsonGrupo), não na memória
         for linha, ch_sem in self._linhas_mapa(p):
             chave = ch_sem or "|".join(self._chave(linha[c]) for c in p["chave"])
             g = self._grupo_de(cg, linha, chave)
@@ -3471,7 +3503,16 @@ class CargaMapa(carga.Carga):
                         r = "texto" if r in ("chave_origem", "codigo_maiusculo") else r
                         d[col] = _valor_json(sentinela.aplicar(sentinela.regra_efetiva(r, self.subtipo.get(col, 0)),
                                                                linha[col])[0])
-                    vals.setdefault((g, c["coluna"]), []).append(d)
+                    if arq is None:
+                        arq = tempfile.TemporaryFile(dir=os.environ.get("CONECTOR_TRABALHO_DIR") or None)
+                    b = json.dumps(d, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode(
+                        "utf-8", "surrogatepass") + b","
+                    arq.write(b)
+                    jg = vals.get((g, c["coluna"]))
+                    if jg is None:
+                        jg = vals[(g, c["coluna"])] = _JsonGrupo(arq)
+                    jg.juntar(fim, len(b))
+                    fim += len(b)
                     continue
                 col = fonte_especial(c["coluna"])
                 if col:
@@ -3479,6 +3520,8 @@ class CargaMapa(carga.Carga):
                     x = sentinela.aplicar(sentinela.regra_efetiva(r, self.subtipo.get(col, 0)), linha[col])[0]
                     if x is not None:
                         vals.setdefault((g, c["coluna"]), []).append(x)
+        if arq is not None:
+            arq.flush()
         grupos = {}
         for g, n_g in contagem.items():
             ms = membros.get(g, ())
@@ -3491,8 +3534,8 @@ class CargaMapa(carga.Carga):
                     ag[n] = min(xs) if xs else None
                 elif n.startswith("#grupo_max:"):
                     ag[n] = max(xs) if xs else None
-                elif n.startswith("#grupo_json:"):
-                    ag[n] = json.dumps(xs or [], ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+                elif n.startswith("#grupo_json:"):  # X-5: lido do despejo na linha que pede (`_agregado`)
+                    ag[n] = xs if xs is not None else "[]"
             grupos[g] = (ag, ms)
         self._grupos = (dtg, (cg, {}), grupos)
 
@@ -3514,7 +3557,15 @@ class CargaMapa(carga.Carga):
 
     def _agregado(self, nome):
         g, i = self._grp
-        return i if nome == "#grupo_seq" else self._grupos[2][g][0].get(nome)
+        if nome == "#grupo_seq":
+            return i
+        x = self._grupos[2][g][0].get(nome)
+        if isinstance(x, _JsonGrupo):  # X-5: a lista do grupo vem do despejo; a última fica à mão (as linhas do grupo)
+            u = self.__dict__.get("_json_ultimo")
+            if u is None or u[0] is not x:
+                u = self._json_ultimo = (x, x.texto())
+            return u[1]
+        return x
 
     def _cabecalho(self, t, dt, chave, principal=False):
         """(id do cabeçalho do grupo da linha ou None, de execução anterior): o gravado nesta execução ou o de um
