@@ -112,7 +112,7 @@ _CONTADORES = frozenset({"cont", "sinc_res", "pend_dobradas", "_filho_pai_contas
 _ATIVO = [False]  # só o gravador anota as chaves alteradas (no coordenador o dicionário é comum)
 # atributos que são do processo (conexões, fila do bloco, linha atual) ou caches por tabela: nunca voltam
 _FORA = frozenset({"lt", "cr", "progresso", "_tab_atual", "_x1_grande", "_x1_ult", "_x1_fp_ini", "mapa_exec", "plano", "tabelas", "chaves", "_fila", "_diario", "_buf",
-                   "_prox_id", "_bloco", "_atualizar", "_linha", "_grp", "_grupos", "_json_ultimo", "tipos", "seq", "_adiando",
+                   "_prox_id", "_bloco", "_atualizar", "_linha", "_grp", "_grupos", "_grupos_fluxo", "_json_ultimo", "tipos", "seq", "_adiando",
                    "_esvaziando", "_adiar_linha", "_ad_lote", "_ad_nulo", "_ad_chaves", "_plano_col", "_cab_varrido", "chave_cofre", "prop", "_leit", "_filhos", "_col_dest",
                    "_faixas_so", "_faixa_lim", "_faixa_dts", "_reservar", "pular", "continuar_de", "memoria",
                    "_carregar_existente", "_registrar", "placar", "_placar_envio", "_etapa_envio", "_etapa_ultimo", "_pl_base", "_parando",
