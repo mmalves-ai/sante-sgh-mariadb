@@ -559,7 +559,7 @@ test.describe('W1-01: telas do acesso com incluir, alterar e inativar @W1-01', (
     // um perfil que o alvo não tem (massa pela rota da gestão, com motivo e senha).
     const massa = await chamar(page, 'POST', '/api/acesso/gestao/perfis', {
       login: 'SINT.RECEPCAO',
-      perfil: 'administrativo-area',
+      perfil: 'nucleo-seguranca-paciente',
       motivo: 'massa do usuário-modelo',
       senha: SENHA,
     });
