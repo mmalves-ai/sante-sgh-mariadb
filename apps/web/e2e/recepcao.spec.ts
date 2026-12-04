@@ -4,14 +4,11 @@
 // conclui, emite no balcão, registra a chegada do agendado e encaminha a senha em atendimento; o supervisor vê os
 // guichês. axe sem violação séria em cada tela. Sessão real sobre a fonte sintética de dev e a porta da recepção em
 // MEMÓRIA (recepções, senhas e agendados SINTÉTICOS; nada vai à cópia).
-import { rmSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { semViolacaoAxe, vigiarExternas } from './ajuda.js';
 import { escolher } from './combos.js';
 
 const SENHA = 'Sintetico#2026';
-const POR_FORA = resolve(import.meta.dirname, '../../../.tmp/e2e-recepcao-por-fora.json');
 
 async function entrar(page: Page, login: string): Promise<void> {
   await page.goto('/entrar');
@@ -40,12 +37,11 @@ async function cadastrarAparelho(page: Page, tipo: 'totem' | 'painel', nome: str
 
 test.describe('Recepção, senhas, totens e painéis @M19 @fase2', () => {
   test.setTimeout(150_000);
-  test.beforeAll(() => rmSync(POR_FORA, { force: true }));
-  test.afterAll(() => rmSync(POR_FORA, { force: true }));
 
   test('totem → painel → guichê → por fora → concluir, balcão, chegada e encaminhamento; supervisor; axe', async ({
     page,
     context,
+    browser,
   }) => {
     const externas = vigiarExternas(page);
     await entrar(page, 'SINT.SENHAS');
@@ -170,12 +166,36 @@ test.describe('Recepção, senhas, totens e painéis @M19 @fase2', () => {
     await expect(page.getByTestId('mensagem-recepcao')).toContainText('Evento registrado');
     await expect(page.getByTestId('guiche-atual')).toContainText('Nenhuma senha chamada');
 
-    // Outro terminal chama uma senha (por fora): o painel mostra a chamada do guichê 5.
+    // Outro terminal (outra pessoa, outra sessão) chama uma senha (por fora): o painel mostra a chamada do guichê 5.
+    // A "chamada de fora" gravada por arquivo saiu com a convivência com o sistema de origem (ADR 0003; central de
+    // chamadas): toda chamada nasce pela operação de chamar, de qualquer terminal. O totem emite a senha; o guichê 5
+    // a chama pela lista, conclui o serviço diverso e fecha.
+    await tTotem.getByTestId('totem-nova').click();
+    await tTotem.getByTestId('totem-servico-24').click();
+    await expect(tTotem.getByTestId('totem-senha')).toHaveText(/^MC \d{3}$/);
+    const mcFora = (await tTotem.getByTestId('totem-senha').textContent())!.trim();
+    const outroTerminal = await browser.newContext();
+    const fora = await outroTerminal.newPage();
+    await entrar(fora, 'SINT.GUICHE');
+    await fora.goto('/recepcao/guiche');
+    await expect(fora.getByTestId('tela-guiche')).toBeVisible();
+    await fora.getByTestId('guiche-numero').fill('5');
+    await fora.getByTestId('guiche-abrir').click();
+    await expect(fora.getByTestId('guiche-situacao')).toContainText('Guichê 5 aberto');
+    const linhaFora = fora.getByTestId('tabela-aguardando').getByRole('row').filter({ hasText: mcFora });
+    await expect(linhaFora).toHaveCount(1);
     const t1 = Date.now();
-    writeFileSync(POR_FORA, JSON.stringify({ chamadas: [{ id: 'fora-1', guiche: 5 }] }));
-    // Pelo vigia (ciclo de 1 s no E2E) e o canal de eventos: em até 2 s (ficha, seção 11).
+    await linhaFora.getByRole('button').click();
+    // O canal de eventos avisa o painel depois da gravação: em até 2 s (ficha, seção 11).
     await expect(tPainel.getByTestId('painel-destino')).toContainText('5', { timeout: 2_000 });
+    await expect(tPainel.getByTestId('painel-senha')).toHaveText(mcFora);
     console.log(`[M19] chamada feita por fora no painel em ${Date.now() - t1} ms`);
+    await expect(fora.getByTestId('senha-atual')).toHaveText(mcFora);
+    await fora.getByTestId('evento-liberar').click();
+    await expect(fora.getByTestId('mensagem-recepcao')).toContainText('Evento registrado');
+    await fora.getByTestId('guiche-fechar').click();
+    await expect(fora.getByTestId('mensagem-recepcao')).toContainText('Guichê fechado');
+    await outroTerminal.close();
 
     // Balcão: emitir a senha do ambulatório (abre atendimento), chamá-la pela lista e registrar a chegada.
     await page.getByTestId('guiche-emitir').click();

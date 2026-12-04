@@ -209,7 +209,7 @@ const reativar = (l: LocalDaEstrutura) =>
               v-if="l.permiteEncaminhamento"
               variante="texto"
               :rotulo="k('destinos')"
-              :aria-label="k('destinosDe', { nome: l.descricao })"
+              :aria-label="k('destinosBotao', { nome: l.descricao })"
               :data-testid="`destinos-local-${l.codigo}`"
               @acionar="abrirDestinos(l)"
             />

@@ -385,6 +385,7 @@ export const mensagensRecepcao = {
     alterar: 'Alterar',
     destinos: 'Encaminhamentos',
     destinosDe: 'Para onde {nome} encaminha',
+    destinosBotao: 'Encaminhamentos de {nome}',
     semDestino: 'não encaminha',
     encaminhaPara: 'encaminha para {lista}',
     semLocal: 'Nenhum local cadastrado nesta recepção.',

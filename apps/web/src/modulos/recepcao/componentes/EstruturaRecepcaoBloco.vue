@@ -378,7 +378,7 @@ const reativar = (a: Alvo) =>
           v-if="podePonto && p.ativo"
           variante="secundario"
           :rotulo="k('novoGuiche')"
-          :aria-label="k('novoGuicheEm', { nome: p.descricao })"
+          :aria-label="k('incluirGuicheEm', { nome: p.descricao })"
           :data-testid="`novo-guiche-${p.codigo}`"
           @acionar="abrirGuiche(p, null)"
         />
@@ -457,7 +457,7 @@ const reativar = (a: Alvo) =>
         v-if="podeCriarServico && p.ativo"
         variante="secundario"
         :rotulo="k('novoServico')"
-        :aria-label="k('novoServicoEm', { nome: p.descricao })"
+        :aria-label="k('incluirServicoEm', { nome: p.descricao })"
         :data-testid="`novo-servico-${p.codigo}`"
         @acionar="abrirServico(p, null)"
       />
