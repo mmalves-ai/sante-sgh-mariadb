@@ -1,4 +1,4 @@
--- 0001_papeis_por_modulo.aplicar (alcance f03fad803a5a). Gerado por pnpm privilegios:gerar; não edite à mão.
+-- 0001_papeis_por_modulo.aplicar (alcance ca618482d096). Gerado por pnpm privilegios:gerar; não edite à mão.
 -- Rodar no banco de cada cliente (USE <banco do cliente>), pela TI, com autorização do dono para o passo.
 -- Sem efeito sozinho: o papel só reduz privilégio quando a conta da API o usa (conta por módulo com
 -- SET DEFAULT ROLE, ou SET ROLE por operação no núcleo). Esse passo está pedido e ainda não existe.
@@ -3989,7 +3989,7 @@ GRANT SELECT ON natureza_rendimento TO sgh_mod_repasse;
 GRANT SELECT ON paciente TO sgh_mod_repasse;
 GRANT SELECT ON parametro_definicao TO sgh_mod_repasse;
 GRANT SELECT ON parametro_valor TO sgh_mod_repasse;
-GRANT SELECT, INSERT ON parcela_pagar TO sgh_mod_repasse;
+GRANT SELECT, INSERT, UPDATE ON parcela_pagar TO sgh_mod_repasse;
 GRANT SELECT ON pessoa_fisica TO sgh_mod_repasse;
 GRANT SELECT ON pessoa_juridica TO sgh_mod_repasse;
 GRANT SELECT ON plano_fonte_pagadora TO sgh_mod_repasse;
@@ -4015,7 +4015,7 @@ GRANT SELECT ON setor_funcional TO sgh_mod_repasse;
 GRANT SELECT ON tipo_credor TO sgh_mod_repasse;
 GRANT SELECT, INSERT, UPDATE ON tipo_desconto_repasse TO sgh_mod_repasse;
 GRANT SELECT ON tipo_documento_financeiro TO sgh_mod_repasse;
-GRANT SELECT, INSERT ON titulo_pagar TO sgh_mod_repasse;
+GRANT SELECT, INSERT, UPDATE ON titulo_pagar TO sgh_mod_repasse;
 GRANT SELECT ON tributo TO sgh_mod_repasse;
 GRANT SELECT, INSERT ON trilha_auditoria TO sgh_mod_repasse;
 GRANT SELECT, INSERT ON trilha_auditoria_fecho TO sgh_mod_repasse;

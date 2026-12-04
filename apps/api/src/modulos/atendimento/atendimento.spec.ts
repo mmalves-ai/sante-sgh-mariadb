@@ -15,7 +15,7 @@ import { modulo as moduloAtendimento } from './modulo.js';
 import type { SessaoCadastro } from '../cadastro/comum.js';
 import { PortaRecepcaoMemoria } from '../recepcao/porta-memoria.js';
 import { ApoiosAtendimento } from './atendimento.controller.js';
-import { AvisosAtendimento } from './avisos.js';
+import { alvoDoProcesso, AvisosAtendimento } from './avisos.js';
 import { portaAtendimentoIndisponivel } from './porta.js';
 import { PortaAtendimentoMemoria } from './porta-memoria.js';
 
@@ -653,7 +653,7 @@ describe('avisos de mudança da fila e do quadro', () => {
     const ligados: string[] = [];
     let avisoDoVigia: (() => void) | null = null;
     const vigia = {
-      // O vigia escuta pelo cliente e pelo estabelecimento (id); sem o mapa da API (memória), estabelecimento nulo.
+      // O vigia escuta pelo cliente e pelo estabelecimento (id); sem banco, o id estável do processo (alvoDoProcesso).
       assinar: (alvo: { cliente: string; estabelecimento: number | null }, canal: string, o: () => void) => {
         const k = `${alvo.cliente}/${alvo.estabelecimento}:${canal}`;
         ligados.push(k);
@@ -661,11 +661,16 @@ describe('avisos de mudança da fila e do quadro', () => {
         return () => ligados.splice(ligados.indexOf(k), 1);
       },
     };
-    const a = new AvisosAtendimento(vigia as never);
+    // Sem alvo (mapa da API não carregado): estabelecimento nulo, o vigia não é assinado e nada lança.
+    const semAlvo = new AvisosAtendimento(vigia as never);
+    const cancelarSemAlvo = semAlvo.assinar('pc', () => undefined);
+    expect(ligados).toEqual([]);
+    cancelarSemAlvo();
+    const a = new AvisosAtendimento(vigia as never, 'senhas', alvoDoProcesso());
     const vistos: number[] = [];
     const um = a.assinar('pc', (v) => vistos.push(v));
     const dois = a.assinar('pc', (v) => vistos.push(v * 10));
-    expect(ligados).toEqual(['/null:senhas']);
+    expect(ligados).toEqual(['/1:senhas']);
     a.avisar('pc');
     (avisoDoVigia as unknown as () => void)();
     expect(vistos).toEqual([1, 10, 2, 20]);

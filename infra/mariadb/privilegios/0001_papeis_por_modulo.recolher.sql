@@ -1,4 +1,4 @@
--- 0001_papeis_por_modulo.recolher (alcance f03fad803a5a). Gerado por pnpm privilegios:gerar; não edite à mão.
+-- 0001_papeis_por_modulo.recolher (alcance ca618482d096). Gerado por pnpm privilegios:gerar; não edite à mão.
 -- Rodar no banco de cada cliente (USE <banco do cliente>), pela TI, com autorização do dono para o passo.
 -- Sem efeito sozinho: o papel só reduz privilégio quando a conta da API o usa (conta por módulo com
 -- SET DEFAULT ROLE, ou SET ROLE por operação no núcleo). Esse passo está pedido e ainda não existe.
@@ -3939,7 +3939,7 @@ REVOKE SELECT ON natureza_rendimento FROM sgh_mod_repasse;
 REVOKE SELECT ON paciente FROM sgh_mod_repasse;
 REVOKE SELECT ON parametro_definicao FROM sgh_mod_repasse;
 REVOKE SELECT ON parametro_valor FROM sgh_mod_repasse;
-REVOKE SELECT, INSERT ON parcela_pagar FROM sgh_mod_repasse;
+REVOKE SELECT, INSERT, UPDATE ON parcela_pagar FROM sgh_mod_repasse;
 REVOKE SELECT ON pessoa_fisica FROM sgh_mod_repasse;
 REVOKE SELECT ON pessoa_juridica FROM sgh_mod_repasse;
 REVOKE SELECT ON plano_fonte_pagadora FROM sgh_mod_repasse;
@@ -3965,7 +3965,7 @@ REVOKE SELECT ON setor_funcional FROM sgh_mod_repasse;
 REVOKE SELECT ON tipo_credor FROM sgh_mod_repasse;
 REVOKE SELECT, INSERT, UPDATE ON tipo_desconto_repasse FROM sgh_mod_repasse;
 REVOKE SELECT ON tipo_documento_financeiro FROM sgh_mod_repasse;
-REVOKE SELECT, INSERT ON titulo_pagar FROM sgh_mod_repasse;
+REVOKE SELECT, INSERT, UPDATE ON titulo_pagar FROM sgh_mod_repasse;
 REVOKE SELECT ON tributo FROM sgh_mod_repasse;
 REVOKE SELECT, INSERT ON trilha_auditoria FROM sgh_mod_repasse;
 REVOKE SELECT, INSERT ON trilha_auditoria_fecho FROM sgh_mod_repasse;
