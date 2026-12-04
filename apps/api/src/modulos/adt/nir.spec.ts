@@ -422,6 +422,13 @@ describe('NIR: alta prevista, barreiras, permanência, calibragem e de-para', ()
         })
       ).statusCode,
     ).toBe(400);
+    // A régua da clínica mostra o limite vigente que acabou de ser definido (a chave gravada sai em maiúsculas).
+    const c2 = (await get(nirS, '/nir/permanencia/calibragem?escopo=clinica')).json();
+    expect(c2.linhas.find((x: { chave: string }) => x.chave === 'clinica').vigente).toEqual({
+      amareloDias: 1,
+      vermelhoDias: 2,
+      origem: 'manual',
+    });
     const q = (await get(nirS, '/nir/permanencia')).json();
     const todos = [...q.colunas.verde, ...q.colunas.amarelo, ...q.colunas.vermelho];
     expect(

@@ -418,7 +418,9 @@ export class ServicoNir {
       escopo: o.escopo,
       amostraMinima: AMOSTRA_MINIMA_CALIBRAGEM,
       linhas: linhas.map((l) => {
-        const v = limites.find((x) => x.escopo === o.escopo && x.chave === l.chave);
+        // A chave gravada é normalizada em maiúsculas pelo contrato (como o limiteAplicavel a procura); a da régua vem
+        // como o histograma a agrupa (a clínica em palavra minúscula): compara pela mesma normalização.
+        const v = limites.find((x) => x.escopo === o.escopo && x.chave === l.chave.trim().toUpperCase());
         return {
           chave: l.chave,
           nome: nome(l.chave),
