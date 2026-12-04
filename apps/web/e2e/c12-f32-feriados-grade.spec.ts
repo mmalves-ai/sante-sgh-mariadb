@@ -1,6 +1,6 @@
 // F3.2 (02-AGE linha 41, completar-12): a prévia da geração da grade lista os feriados e dias não úteis que ficaram
 // de fora e, para quem consulta o calendário, leva à manutenção (cadastro único em /cadastros/estrutura/calendario).
-// Dados SINTÉTICOS (porta em memória: feriados nacionais fixos, com o nome em maiúsculas como no cadastro sintético).
+// Dados SINTÉTICOS (porta em memória: feriados nacionais fixos, com o nome de negócio, como na porta sintética do ponto).
 // O período vai do feriado ao dia útil seguinte: um período só de feriado não tem horário a criar e a geração o
 // recusa ('sem-horario', regra do domínio), então a prévia precisa de ao menos um dia com expediente.
 import { expect, test, type Page } from '@playwright/test';
@@ -9,9 +9,9 @@ import { escolher } from './combos.js';
 
 const SENHA = 'Sintetico#2026';
 const FIXOS: Record<string, string> = {
-  '04-21': 'TIRADENTES',
-  '09-07': 'INDEPENDENCIA',
-  '11-15': 'REPUBLICA',
+  '04-21': 'Tiradentes',
+  '09-07': 'Independência',
+  '11-15': 'Proclamação da República',
 };
 
 /** Dia seguinte (AAAA-MM-DD). */

@@ -273,12 +273,12 @@ export const ESPECIALIDADES_SINTETICAS = [
 ];
 // Feriados fixos da sessão sintética, por mês e dia (repetem todo ano; a regra completa é a da porta própria).
 const FERIADOS = [
-  { mesDia: '01-01', nome: 'CONFRATERNIZACAO' },
-  { mesDia: '04-21', nome: 'TIRADENTES' },
-  { mesDia: '09-07', nome: 'INDEPENDENCIA' },
-  { mesDia: '11-02', nome: 'FINADOS' },
-  { mesDia: '11-15', nome: 'REPUBLICA' },
-  { mesDia: '12-25', nome: 'NATAL' },
+  { mesDia: '01-01', nome: 'Confraternização universal' },
+  { mesDia: '04-21', nome: 'Tiradentes' },
+  { mesDia: '09-07', nome: 'Independência' },
+  { mesDia: '11-02', nome: 'Finados' },
+  { mesDia: '11-15', nome: 'Proclamação da República' },
+  { mesDia: '12-25', nome: 'Natal' },
 ];
 const ehFeriado = (d: string) => FERIADOS.some((f) => f.mesDia === d.slice(5));
 
