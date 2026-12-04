@@ -129,6 +129,9 @@ const TABELAS = [
   'rpa_retencao',
   'producao_repasse',
   'estorno_repasse',
+  // C3-006: o título a pagar do líquido do RPA, na mesma transação da emissão.
+  'titulo_pagar',
+  'parcela_pagar',
   'sequencia_negocio',
   ...TABELAS_PUBLICACAO_FATO,
 ] as const;

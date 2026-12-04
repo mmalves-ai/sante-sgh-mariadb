@@ -387,7 +387,11 @@ describe.skipIf(SEM_BANCO)('porta própria do financeiro (MariaDB, cliente f22_o
     expect(ids).toHaveLength(2);
     const movB = await porta.movimento(c, m.contaB, hoje, hoje);
     const credito = movB.find((x) => ids.includes(x.id));
-    expect([credito?.tipo, credito?.contaCredito, credito?.contaDebito]).toEqual(['T', m.contaB, m.contaA]);
+    expect([credito?.tipo, credito?.contaCredito, credito?.contaDebito]).toEqual([
+      'transferencia',
+      m.contaB,
+      m.contaA,
+    ]);
     const extrato = {
       conta: m.contaB,
       origem: 'csv' as const,

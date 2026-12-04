@@ -582,7 +582,7 @@ describe.skipIf(SEM_BANCO)('porta própria do repasse (MariaDB, cliente f22_o3)'
         e,
         "SELECT id FROM natureza_financeira WHERE codigo = 'N-C3006'",
         [],
-        "INSERT INTO natureza_financeira (codigo, descricao, criado_em) VALUES ('N-C3006', 'Honorário de autônomo (teste)', NOW(3))",
+        "INSERT INTO natureza_financeira (codigo, descricao, subgrupo_natureza_financeira_id, tipo, criado_em) SELECT 'N-C3006', 'Honorário de autônomo (teste)', s.id, 'despesa', NOW(3) FROM subgrupo_natureza_financeira s WHERE s.codigo = 'a_classificar_despesa'",
         [],
       );
       await garantir(
