@@ -35,6 +35,19 @@ describe.skipIf(SEM_BANCO_ADT)(
     let porta: PortaAdtPropria;
     const M = () => m!;
     const cfg = { evento: 0, regra: 0 };
+    // Tipos de conta de internação ativos de mesma ordem (deixados por outros contratos no mesmo cliente) empatam a
+    // escolha do tipo de conta da natureza (empate é recusa, nunca "o primeiro", e a conta fica pendente): durante este
+    // contrato, do grupo da menor ordem fica ativo só o de menor id; os outros são religados no fim.
+    let empatados: number[] = [];
+    const ligarEmpatados = (ativo: boolean) =>
+      empatados.length
+        ? escrever((e) =>
+            e.executar(
+              `UPDATE tipo_conta SET ativo = ? WHERE id IN (${empatados.map(() => '?').join(',')})`,
+              [ativo, ...empatados],
+            ),
+          )
+        : Promise.resolve();
     const num = async (sql: string, p: unknown[]) =>
       Number((await lerAdt<{ n: number }>(M(), sql, p))?.n ?? 0);
     const escrever = <T>(fn: Parameters<MassaAdt['nucleo']['escrever']>[1]) =>
@@ -55,6 +68,20 @@ describe.skipIf(SEM_BANCO_ADT)(
     beforeAll(async () => {
       m = await prepararMassaAdt('P');
       porta = new PortaAdtPropria(M().nucleo);
+      const ativos = await M().nucleo.lerSomente(
+        { cliente: CLIENTE_ADT, correlacao: 'int-fluxo-paciente' },
+        (l) =>
+          l.consultar<{ id: number; ordem: number }>(
+            "SELECT id, ordem FROM tipo_conta WHERE natureza = 'internacao' AND ativo = TRUE ORDER BY ordem, id",
+            [],
+          ),
+      );
+      const menor = ativos.length ? Number(ativos[0]!.ordem) : 0;
+      empatados = ativos
+        .filter((t) => Number(t.ordem) === menor)
+        .slice(1)
+        .map((t) => Number(t.id));
+      await ligarEmpatados(false);
       Object.assign(
         cfg,
         await escrever(async (e) => {
@@ -161,6 +188,7 @@ describe.skipIf(SEM_BANCO_ADT)(
           await e.executar('DELETE FROM regra_repasse WHERE id = ?', [cfg.regra]);
           await e.executar('DELETE FROM evento_repasse WHERE id = ?', [cfg.evento]);
         });
+      if (m) await ligarEmpatados(true);
       await encerrarMassaAdt(m);
     }, 120_000);
 
