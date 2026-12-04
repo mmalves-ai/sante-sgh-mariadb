@@ -124,7 +124,8 @@ test.describe('Lote da bancada enviado ao equipamento @F3.5-07 @fase3', () => {
       return json(rota, { mensagens: [701], enviados: 1, semDePara: [12] });
     });
 
-    await entrar(page, 'SINT.LABORATORIO');
+    // O analista da bancada (sadt.amostra.ler para o mapa e sadt.interface.ler para as interfaces); o SINT.LABORATORIO só cadastra.
+    await entrar(page, 'SINT.BIOMEDICO');
     await page.goto('/sadt/mapa-trabalho');
     await expect(page.getByTestId('tela-sadt-coleta')).toBeVisible();
     const lote = page.getByTestId('lote').filter({ hasText: 'LT-8' });

@@ -124,7 +124,7 @@ function ficha(liberada: boolean, entregue: boolean) {
         descricao: 'Procedimento sintético',
         quantidadeSolicitada: 1,
         quantidadeAutorizada: null,
-        situacao: 'em-analise',
+        situacao: 'pendente',
       },
     ],
     eventos: [],
