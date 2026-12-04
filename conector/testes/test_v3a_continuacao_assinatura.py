@@ -76,10 +76,10 @@ def _concluidas(marcas, assinaturas):
 
 class ContinuacaoPelaAssinatura(unittest.TestCase):
     def setUp(self):
-        self.atual = {t: mapa.assinatura_tabela(MAPA_ATUAL, t) for t in ("TA", "TB", "TC")}
+        self.atual = {t: mapa.assinatura_pulo(MAPA_ATUAL, t) for t in ("TA", "TB", "TC")}
 
     def test_igual_pula_diferente_roda_nula_segue_regra_antiga(self):
-        marcas = [("TA", self.atual["TA"]), ("TB", mapa.assinatura_tabela(MAPA_VELHO, "TB")), ("TC", None)]
+        marcas = [("TA", self.atual["TA"]), ("TB", mapa.assinatura_pulo(MAPA_VELHO, "TB")), ("TC", None)]
         r = _concluidas(marcas, self.atual)
         self.assertEqual(r["tabelas"], {"TA", "TC"})          # igual pula; nula: regra de antes (marca + contagem)
         self.assertEqual(r["assinatura_mudou"], ["TB"])        # diferente roda de novo pelo hash
@@ -92,8 +92,8 @@ class ContinuacaoPelaAssinatura(unittest.TestCase):
         self.assertEqual(r["assinatura_mudou"], [])
 
     def test_assinatura_muda_quando_o_mapa_da_tabela_muda(self):
-        self.assertNotEqual(mapa.assinatura_tabela(MAPA_VELHO, "TB"), self.atual["TB"])
-        self.assertEqual(mapa.assinatura_tabela(MAPA_ATUAL, "TA"), self.atual["TA"])
+        self.assertNotEqual(mapa.assinatura_pulo(MAPA_VELHO, "TB"), self.atual["TB"])
+        self.assertEqual(mapa.assinatura_pulo(MAPA_ATUAL, "TA"), self.atual["TA"])
 
 
 class _CM:
@@ -124,7 +124,7 @@ class MarcaGuardaAssinatura(unittest.TestCase):
 
     def test_carregada_guarda_a_do_mapa_da_execucao(self):
         m = self._marcar(_CM(MAPA_ATUAL), ["TA", "TB"])
-        self.assertEqual(m, {t: mapa.assinatura_tabela(MAPA_ATUAL, t) for t in ("TA", "TB")})
+        self.assertEqual(m, {t: mapa.assinatura_pulo(MAPA_ATUAL, t) for t in ("TA", "TB")})
 
     def test_continuada_repete_a_herdada_e_carga_propria_fica_nula(self):
         self.assertEqual(self._marcar(_CM(MAPA_ATUAL, {"TA": "h" * 64}), ["TA", "TC"], "continuada"),
@@ -135,6 +135,7 @@ class MarcaGuardaAssinatura(unittest.TestCase):
 class PendenciaDaTabelaQueRoda(unittest.TestCase):
     def test_tabela_nao_pulada_com_mapa_alterado_tem_a_pendencia(self):
         pend = []
+        # R2c: _tabelas_a_regravar compara a assinatura das linhas declaradas (assinatura_tabela), não a do pulo
         guardadas = {"TB": mapa.assinatura_tabela(MAPA_VELHO, "TB"), "TA": mapa.assinatura_tabela(MAPA_ATUAL, "TA")}
         cm = mock.Mock(ctl="`%s`" % CTL, mapa_exec=MAPA_ATUAL, plano=_plano()[:2], pular={}, reprocessar=False,
                        cont={})
@@ -192,9 +193,52 @@ class CompletaSobreImportacaoParada(unittest.TestCase):
                                                                              "origem_id": 2}):
             self.assertEqual(self._pedir(u), [("importar", {"modo": "completa"})])
 
+    def test_importacao_parada_que_nao_e_a_ultima_execucao_nao_trava(self):
+        # revisão R-V3b (1): importação 2 pausada, depois um sincronizar 3 concluiu; o Retomar não alcança a 2, então a
+        # completa não pode ficar recusada para sempre
+        imp = {"id": 2, "estado": "pausada", "origem_id": 3}
+        sinc = {"id": 3, "estado": "concluida", "origem_id": 3, "tipo": "sincronizar"}
+        pedidos = []
+        with mock.patch.object(plataforma, "_cliente", return_value={"id": 1}), \
+                mock.patch.object(plataforma, "_ultima", side_effect=lambda cur, cid, tipo=None: imp if tipo else sinc), \
+                mock.patch.object(plataforma, "enfileirar",
+                                  side_effect=lambda *a, **k: pedidos.append((a[2], k)) or 49):
+            plataforma.enfileirar_carga(_ConnPlat(), "ensaio", "completa", 7)
+        self.assertEqual(pedidos, [("importar", {"modo": "completa"})])
+
     def test_diferencial_continua_a_parada_como_antes(self):
         p = self._pedir({"id": 47, "estado": "pausada", "origem_id": 3}, modo="diferencial")
         self.assertEqual(p, [("importar", {"continuar": True, "modo": "diferencial", "reprocessar": True})])
+
+
+class AssinaturaPuloCobreOMapaInteiro(unittest.TestCase):
+    """Revisão R-V3b (2): mudança em tabelas.tsv, dependencias.tsv ou no colunas.tsv gerado muda a assinatura do pulo;
+    o motivo não muda; a assinatura da R2c (assinatura_tabela) segue só pelas linhas declaradas."""
+    BASE = {"colunas_decl": [{"tabela": "TA", "coluna": "X", "destino": "d_a.x", "motivo": "m"}], "valores": [],
+            "tabelas": [{"tabela": "TA", "chave": "ID", "destinos": "d_a", "motivo": "m"}],
+            "deps": [{"tabela": "TA", "depende_de": "TB", "quebra": ""}],
+            "colunas": [{"tabela": "TA", "coluna": "X", "destino": "d_a.x"}]}
+
+    def _com(self, nome, campo, valor):
+        import copy
+        m = copy.deepcopy(self.BASE)
+        m[nome][0][campo] = valor
+        return m
+
+    def test_mudanca_fora_das_declaradas_muda_o_pulo(self):
+        a = mapa.assinatura_pulo(self.BASE, "TA")
+        for nome, campo, valor in (("tabelas", "chave", "ID,SEQ"), ("tabelas", "destinos", "d_a;d_c"),
+                                   ("deps", "depende_de", "TC"), ("colunas", "destino", "d_a.y")):
+            m = self._com(nome, campo, valor)
+            self.assertNotEqual(mapa.assinatura_pulo(m, "TA"), a, (nome, campo))
+            self.assertEqual(mapa.assinatura_tabela(m, "TA"), mapa.assinatura_tabela(self.BASE, "TA"), (nome, campo))
+
+    def test_motivo_e_outra_tabela_nao_mudam(self):
+        a = mapa.assinatura_pulo(self.BASE, "TA")
+        self.assertEqual(mapa.assinatura_pulo(self._com("tabelas", "motivo", "outro"), "TA"), a)
+        m = self._com("tabelas", "motivo", "m")
+        m["tabelas"].append({"tabela": "TZ", "chave": "K"})
+        self.assertEqual(mapa.assinatura_pulo(m, "TA"), a)
 
 
 if __name__ == "__main__":

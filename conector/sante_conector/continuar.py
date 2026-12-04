@@ -48,7 +48,7 @@ Regra das tabelas concluídas da execução interrompida Y (tabela de controle `
    da execução que a concluiu. A ponta da cadeia que caiu antes da imagem (e não continua outra) não traz nada,
    sem derrubar o que as outras concluíram (antes, o SemImagem dela subia e a continuação relia tudo).
 7. Assinatura do mapa (decisão 121, 2026-12-04): a marca guarda a assinatura do mapa da tabela com que ela foi carregada
-   (`mapa.assinatura_tabela`, a mesma de `CargaMapa._tabelas_a_regravar`). Tabela marcada cuja assinatura atual é
+   (`mapa.assinatura_pulo`: as linhas declaradas da `assinatura_tabela` e toda linha do mapa com a tabela). Tabela marcada cuja assinatura atual é
    DIFERENTE da guardada não é pulada: roda de novo pelo hash (com a pendência mapa_alterado_aguarda_reprocessar, se
    for o caso, pela regra de sempre). Marca sem assinatura (anterior à decisão, ou da carga própria) segue as regras
    acima. A marca `continuada` repete a assinatura da marca que ela herda.
@@ -300,7 +300,7 @@ def assinatura_marca(cm, tabela, origem="carregada"):
     cache = cm.__dict__.setdefault("_assinatura_marca", {})
     if tabela not in cache:
         from . import mapa
-        cache[tabela] = mapa.assinatura_tabela(me, tabela)
+        cache[tabela] = mapa.assinatura_pulo(me, tabela)
     return cache[tabela]
 
 

@@ -107,7 +107,10 @@ function montar(
     origemId: 3,
     importacaoConcluida: false,
     ultimaImportacao: o.parada ?? null,
-    ultima: null,
+    // a importação parada do cenário é também a última execução (o caso da decisão 120)
+    ultima: o.parada
+      ? { ...o.parada, tipo: 'importar', modo: 'completa', reprocessarRecusadas: false }
+      : null,
   };
   const repo: RepositorioCarga = {
     listarConectores: async () => [
@@ -463,11 +466,34 @@ describe('carga: decisão completa, diferencial e retomar', () => {
 
   it('decisão 120: completa sobre importação parada da mesma origem recusa, salvo recomecar', () => {
     const parada = { id: 47, estado: 'pausada' as const, origemId: 3 };
-    const comParada = { ...base, ultimaImportacao: parada };
+    const ult = (p: typeof parada | { id: number; estado: 'falhou'; origemId: number }) => ({
+      ...p,
+      tipo: 'importar' as const,
+      modo: 'completa' as const,
+      reprocessarRecusadas: false,
+    });
+    const comParada = { ...base, ultimaImportacao: parada, ultima: ult(parada) };
     expect(() => decidirCarga('completa', comParada)).toThrow(/use Retomar, ou confirme recomeçar do zero/);
+    const falhou = { ...parada, estado: 'falhou' as const };
     expect(() =>
-      decidirCarga('completa', { ...base, ultimaImportacao: { ...parada, estado: 'falhou' } }),
+      decidirCarga('completa', { ...base, ultimaImportacao: falhou, ultima: ult(falhou) }),
     ).toThrow(/Retomar/);
+    // revisão R-V3b (1): a importação parada que não é a última execução (um sincronizar veio depois) não trava:
+    // o Retomar não a alcança, e a completa ficaria recusada para sempre
+    expect(
+      decidirCarga('completa', {
+        ...base,
+        ultimaImportacao: parada,
+        ultima: {
+          id: 50,
+          tipo: 'sincronizar',
+          estado: 'concluida',
+          origemId: 3,
+          modo: null,
+          reprocessarRecusadas: false,
+        },
+      }).tipo,
+    ).toBe('importar');
     expect(decidirCarga('completa', comParada, true)).toEqual({
       tipo: 'importar',
       modo: 'completa',

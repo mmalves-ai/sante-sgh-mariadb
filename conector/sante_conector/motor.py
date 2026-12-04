@@ -361,7 +361,7 @@ def _carregar(conn, eid, ex, ctl, usuario, senha, iid, tabelas, contagens, sha_a
                                        lambda e: (plataforma.consultar(conn, e) or {}).get("contadores"),
                                        batimento=painel.batimento_preparo(
                                            "continuação: conferindo as tabelas já concluídas"),
-                                       assinaturas={p["tabela"]: mapa.assinatura_tabela(mapa_exec, p["tabela"])
+                                       assinaturas={p["tabela"]: mapa.assinatura_pulo(mapa_exec, p["tabela"])
                                                     for p in plano})  # decisão 121
             painel.log.linha("continuação: tabelas concluídas decididas em %.1f s" % (time.monotonic() - t0))
         except continuar.SemImagem:  # pausada (ou caída) antes da imagem: nada concluído, roda tudo (hash pula)

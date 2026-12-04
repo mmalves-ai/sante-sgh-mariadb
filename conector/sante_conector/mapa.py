@@ -1645,6 +1645,26 @@ def assinatura_tabela(mapa_exec, tabela):
     return hashlib.sha256(json.dumps(sorted(linhas), ensure_ascii=False).encode()).hexdigest()
 
 
+
+def assinatura_pulo(mapa_exec, tabela):
+    """Decisão 121 (revisão R-V3b): assinatura de TUDO o que o mapa diz da tabela, para a continuação decidir se a marca
+    de concluída ainda vale. Além das linhas declaradas (assinatura_tabela: colunas.d e valores.d), entra toda linha de
+    qualquer lista do mapa com a mesma `tabela` (tabelas.tsv: chave, destinos, estratégia; dependencias.tsv; colunas.tsv
+    gerado; descartes; provas; remapear; sem_carga...), sem o motivo nem o arquivo. Uma mudança em qualquer uma faz a
+    tabela rodar de novo pelo hash (nunca é pulada com resultado antigo). Não substitui a assinatura_tabela da R2c,
+    que decide regravar no reprocessar e continua só pelas linhas declaradas."""
+    import hashlib
+    import json
+    linhas = [["declarado", assinatura_tabela(mapa_exec, tabela)]]
+    for nome, lista in sorted((mapa_exec or {}).items()):
+        if nome in ("colunas_decl", "valores") or not isinstance(lista, list):
+            continue
+        for r in lista:
+            if isinstance(r, dict) and r.get("tabela") == tabela:
+                linhas.append([nome] + [json.dumps(r.get(k), ensure_ascii=False, sort_keys=True, default=str)
+                                        for k in sorted(r) if k not in ("motivo", "_arquivo")])
+    return hashlib.sha256(json.dumps(sorted(linhas), ensure_ascii=False).encode()).hexdigest()
+
 # L9 (F4.7): generator da origem -> `sequencia_negocio.tipo` (o Sincronizar avança a sequência própria, nunca recua)
 SEQUENCIAS = "declarado/sequencias.tsv"
 

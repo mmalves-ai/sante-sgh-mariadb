@@ -91,7 +91,9 @@ export function decidirCarga(modo: ModoCarga, s: SituacaoCarga, recomecar = fals
   const u = s.ultimaImportacao;
   const parada = u && ESTADOS_RETOMAVEIS.includes(u.estado) && u.origemId === s.origemId ? u.id : null;
   if (modo === 'completa') {
-    if (parada != null && !recomecar)
+    // revisão R-V3b (1): só trava quando a importação parada é a ÚLTIMA execução, o mesmo critério do Retomar
+    // (decidirRetomada) e da tela; depois de outra execução, o Retomar não a alcança e a trava ficaria sem saída
+    if (parada != null && s.ultima?.id === parada && !recomecar)
       throw new ErroOnboarding(
         'conflito',
         `Há importação pausada (execução ${parada}): use Retomar, ou confirme recomeçar do zero.`,

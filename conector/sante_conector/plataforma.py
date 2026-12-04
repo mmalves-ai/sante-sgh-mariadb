@@ -282,7 +282,8 @@ def enfileirar_carga(conn, codigo, modo, admin_id=None, recomecar=False):
                 cur.execute("SELECT id FROM cliente_origem WHERE cliente_ativo=%s", (cli["id"],))
                 o = cur.fetchone()
                 u = _ultima(cur, cli["id"], "importar")
-            if u and o and u["estado"] in CONTINUAVEIS and u["origem_id"] == o[0]:
+                ul = _ultima(cur, cli["id"])  # revisão R-V3b (1): só a importação parada que é a ÚLTIMA execução
+            if u and o and ul and ul["id"] == u["id"] and u["estado"] in CONTINUAVEIS and u["origem_id"] == o[0]:
                 raise PlataformaErro("%s (execução %d %s)" % (RECOMECAR_PEDE_CONFIRMACAO, int(u["id"]), u["estado"]))
         return enfileirar(conn, codigo, "importar", admin_id, modo=modo)
     with conn.cursor() as cur:
