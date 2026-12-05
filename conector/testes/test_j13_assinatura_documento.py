@@ -6,6 +6,9 @@ origem não diz o documento delas (dado ausente provado, não ligação errada).
 - com a ligação, o documento é o do cabeçalho pela cadeia, sem o aviso;
 - sem a ligação, o documento fica nulo com o aviso assinatura_sem_documento_na_origem (e nunca outro documento);
 - o cabeçalho recusado segue pai_pendente, sem o aviso;
+- J-16 (`nulo_so_se:`): só a FALTA da ligação grava o nulo; a ligação ambígua (documentos diferentes), a quebrada
+  (evento ou cabeçalho ausente) e o cabeçalho recusado RECUSAM a linha, como antes da J-13 (contagem de 05/12: 2.021
+  com mais de uma linha de ligação, todas para o mesmo cabeçalho, que liga; 0 com dois documentos; 0 quebradas);
 - o destino relaxa o NOT NULL só no registro migrado (CHECK com origem = 'migracao')."""
 import os
 import unittest
@@ -36,9 +39,10 @@ def _cols():
 
 
 def _assinatura(id_, cab_existente=None):
-    cm = motor(dados={"PRASS_DOC_PREXAMEASS": (["ID", "ID_PRASSINATURA_DOC", "ID_PREXAMEASSINATURA"], [(1, 10, 100), (2, 10, 300), (3, 11, 300)]),
-                      "PRASSINATURA_DOC": (["ID", "ID_PRASSINATURA_CAB"], [(10, 50), (11, 51)]),
-                      "PRASSINATURA_CAB": (["ID"], [(50,), (51,)])},
+    cm = motor(dados={"PRASS_DOC_PREXAMEASS": (["ID", "ID_PRASSINATURA_DOC", "ID_PREXAMEASSINATURA"], [(1, 10, 100), (2, 10, 300), (3, 11, 300), (4, 12, 400), (5, 10, 500), (6, 14, 500),
+                                                (7, 13, 600)]),
+                      "PRASSINATURA_DOC": (["ID", "ID_PRASSINATURA_CAB"], [(10, 50), (11, 51), (13, 52), (14, 50)]),
+                      "PRASSINATURA_CAB": (["ID"], [(50,), (51,), (52,)])},
                existente={"PRASSINATURA_CAB": {"50": cab_existente or gravada(7001), "51": gravada(7002)}})
     return _rodar(cm, T, DT, _cols(), {"ID": id_})
 
@@ -59,16 +63,36 @@ class DocumentoDaAssinatura(unittest.TestCase):
         self.assertIn(AVISO, pend)
         self.assertIsNone(recusa)
 
-    def test_ligada_a_documentos_diferentes_fica_ambigua_sem_o_aviso(self):
-        v, pend, recusa = _assinatura(300)
-        self.assertIsNone(v["documento_prontuario_id"])
-        self.assertIn("pai_ambiguo", pend)
+    def test_declaracao_so_anula_sem_a_ligacao(self):
+        self.assertEqual([bool(c.get("nulo_so_se")) for c in _cols()], [True])
+
+    def test_ligada_a_documentos_diferentes_e_recusada_ambigua(self):
+        v, pend, recusa = _assinatura(300)  # J-16: o nulo nunca é gravado no lugar da ligação ambígua
+        self.assertIsNone(v)
+        self.assertEqual(recusa[0], "pai_ambiguo")
         self.assertNotIn(AVISO, pend)
 
-    def test_cabecalho_recusado_segue_pai_pendente_sem_o_aviso(self):
-        v, pend, recusa = _assinatura(100, recusada("restricao_destino_4025"))
+    def test_varias_ligacoes_ao_mesmo_documento_ligam(self):
+        v, pend, recusa = _assinatura(500)  # o caso real das 2.021: duas linhas, o mesmo cabeçalho
+        self.assertEqual(v["documento_prontuario_id"], 7001)
+        self.assertIsNone(recusa)
+
+    def test_ligacao_com_evento_ausente_e_recusada(self):
+        v, pend, recusa = _assinatura(400)  # J-16: a ligação existe, o evento de assinatura não
+        self.assertIsNone(v)
+        self.assertEqual(recusa[0], "pai_inexistente")
         self.assertNotIn(AVISO, pend)
-        self.assertIn("pai_pendente", pend + [recusa[0] if recusa else None])
+
+    def test_ligacao_com_cabecalho_nao_carregado_e_recusada(self):
+        v, pend, recusa = _assinatura(600)  # J-16: o cabeçalho existe na origem, mas não no destino
+        self.assertIsNone(v)
+        self.assertEqual(recusa[0], "pai_inexistente")
+
+    def test_cabecalho_recusado_recusa_pai_pendente_sem_o_aviso(self):
+        v, pend, recusa = _assinatura(100, recusada("restricao_destino_4025"))
+        self.assertIsNone(v)
+        self.assertEqual(recusa[0], "pai_pendente")
+        self.assertNotIn(AVISO, pend)
 
     def test_destino_relaxa_so_no_migrado(self):
         arq = next(p for p in (Path(__file__).resolve().parents[2] / MIG, Path("/app") / MIG) if p.is_file())

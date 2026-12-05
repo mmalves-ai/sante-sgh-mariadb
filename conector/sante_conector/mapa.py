@@ -487,6 +487,9 @@ OPCOES_DESTINO = ("opcional", "adotar:", "adotar_nulo:", "adotar_maior:", "adota
 # que a condição vale, sem limitar o valor da coluna (o `se:` limitaria os dois)
 # rodada G (G1): com `pendencia_se:`, ELE governa a pendência no lugar do `se:` da coluna (o `se:` segue limitando o
 # valor): `se:A<>B;pendencia_se_nulo:r;pendencia_se:A==B` avisa justamente onde o `se:` deixou a coluna nula
+# rodada J (J-16): `nulo_so_se:<condição>` na referência de coluna ANULÁVEL: a referência sem par (pai_inexistente,
+# pai_ambiguo, pai_pendente) só grava NULL onde a condição vale (ex.: `~COL>LIGACAO.COL_FK>ID`, a origem não tem a
+# ligação); fora dela a linha é RECUSADA com a regra da referência, como se a coluna fosse NOT NULL
 OPCOES_COLUNA = ("exige_dominio", "senao", "marca", "autor", "presumida", "zero_e_chave", "sufixo_colisao",
                  "pai_inexistente_lixo", "so_criacao", "pai_inexistente_redundante", "normalizar", "concorrente",
                  "juntar_nao_vazios", "periodo_invertido", "cria_item_do_termo", "pai_lixo_nulo")
@@ -792,7 +795,8 @@ def erros_especiais_e_opcoes(colunas_decl, tabelas, ddl):
                 erros.append("ligar_espelho: mal formado: %s.%s -> %s" % (c["tabela"], n, x))
             if x.startswith("espelho:") and espelho_spec(x) is None:
                 erros.append("espelho: mal formado ou catálogo desconhecido: %s.%s -> %s" % (c["tabela"], n, x))
-            for pre in ("se:", "so_se:", "destino_se:", "aplicar_se:", "pendencia_se:", "redundante_se:", "lixo_se:"):
+            for pre in ("se:", "so_se:", "destino_se:", "aplicar_se:", "pendencia_se:", "redundante_se:", "lixo_se:",
+                        "nulo_so_se:"):
                 if x.startswith(pre):
                     cd = condicao(x[len(pre):])
                     if cd is None or (cd["regra"] and pre != "so_se:"):

@@ -133,5 +133,47 @@ class UltimaVence(unittest.TestCase):
         self.assertEqual(cx.execute("SELECT observacao FROM alta_medica").fetchall(), [("do hospital",)])
 
 
+    def test_diferencial_em_registro_anterior_a_j14_nao_apaga_o_legado_nem_vence_sem_comparar(self):
+        """J-16: registro carregado antes da J-14 (mescla antiga: sem versões registradas, histórico legado da 102).
+        O diferencial relê só a versão B (102, mais antiga): A (103, vigente e mais nova pela data da origem) continua,
+        e o histórico legado fica intacto. Relida a 103 depois (vence), o vigente anterior vai para o histórico."""
+        c, cx = motor()
+        cx.execute("ATTACH ':memory:' AS ctl")
+        cx.execute("CREATE TABLE ctl.conector_origem (tabela_origem TEXT, chave_original TEXT, entidade_destino TEXT,"
+                   " id_destino INT)")
+        cx.execute("INSERT INTO alta_medica (atendimento_id, prevista_para, observacao, diagnostico) VALUES"
+                   " (7, '2026-01-03 09:00:00.000000', 'c', 'd2')")  # a 103 completada pela 102 (regra antiga)
+        rid = cx.execute("SELECT id FROM alta_medica").fetchone()[0]
+        cx.executemany("INSERT INTO ctl.conector_origem VALUES (?, ?, ?, ?)",
+                       [(T, k, DT, rid) for k in ("101", "102", "103")])
+        cx.execute("INSERT INTO historico_mescla_migracao (tabela_destino, registro_id, coluna, valor_origem,"
+                   " tabela_origem, chave_origem, criado_em) VALUES (?, ?, 'prevista_para', 'legado', ?, '102', 'x')",
+                   (DT, rid, T))
+        c.ctl = "ctl"
+        c._origem_pai = {(T, "DATA_ALTA"): {k: d for k, (d, _v) in VERSOES.items()}}
+        op = mapa.opcoes_destino([{"tabela": T, "coluna": "ID", "destino": DT + ".atendimento_id",
+                                   "via": "adotar:atendimento_id;ultima_vence:DATA_ALTA"}])[DT]
+
+        def reler(k):
+            data, vals = VERSOES[k]
+            c._linha = (T, k)
+            c._gravar_ou_adotar(DT, dict(vals, atendimento_id=7), op["adotar"], nulo=op["adotar_nulo"],
+                                ultima=carga_mapa._ordem_versao(data, k), ordem_col=op["ultima_vence"])
+
+        reg0 = cx.execute("SELECT prevista_para, observacao, diagnostico FROM alta_medica").fetchall()
+        reler("102")
+        self.assertEqual(cx.execute("SELECT prevista_para, observacao, diagnostico FROM alta_medica").fetchall(), reg0)
+        hist = dict(((k, col), x) for k, col, x in retrato(cx)[1])
+        self.assertEqual(hist[("102", "prevista_para")], "legado")  # o legado nunca é apagado
+        self.assertEqual(sorted(cx.execute("SELECT chave_origem, preenchidas IS NULL FROM versao_mescla_migracao")),
+                         [("101", 1), ("102", 0), ("103", 0)])  # vigente registrada, a outra sem colunas conhecidas
+        reler("103")  # a vigente relida (a mais nova): vence; o 'd2' que a mescla antiga deixou fica guardado
+        reg, hist = retrato(cx)
+        self.assertEqual(reg, [(7, D(2026, 1, 3, 9), "c", None)])
+        hist = dict(((k, col), x) for k, col, x in hist)
+        self.assertEqual(hist[("102", "prevista_para")], "legado")
+        self.assertIn("d2", [x for (_k, col), x in hist.items() if col == "diagnostico"])
+
+
 if __name__ == "__main__":
     unittest.main()
