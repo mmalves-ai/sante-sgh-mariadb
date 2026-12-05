@@ -204,6 +204,8 @@ test.describe('Regras do rol e alçadas @P10 @08-SGO-L103 @fase7', () => {
 
     // Nova alçada: sem nada liberado o botão trava.
     await escolher(page.getByTestId('alc-usuario'), { rotulo: 'SINT.OPE.ATENDE — ATENDENTE SINTETICA' });
+    // Sem tipo presumido: o operador escolhe o tipo do autorizador.
+    await escolher(page.getByTestId('alc-tipo'), 'medico');
     await page.getByTestId('alc-autorizaGuia').uncheck();
     await data(page, 'alc-inicio', '01/01/2027');
     await expect(page.getByTestId('alc-falta')).toContainText('o que a alçada libera');
