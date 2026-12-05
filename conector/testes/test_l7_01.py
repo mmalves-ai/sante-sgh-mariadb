@@ -24,7 +24,7 @@ CARREGADAS = {"SHCONDUTA": "conduta_reacao_transfusional", "SHESTFINAL": "destin
               "SHPARAM": "parametro_valor", "SHREQUISICAO": "trilha_auditoria"}
 DESCARTADAS = {}
 # prefixos de motivo aceitos nas declarações da fatia: a fatia original e as correções das recusas da carga (fase 2)
-PREFIXOS = ("L7-01: ", "recusas fase 2 (P4): ", "recusas-fase2 C1c (pedido 2 do K2): ", "recusas fase 3: ")
+PREFIXOS = ("L7-01: ", "J-15b: ", "recusas fase 2 (P4): ", "recusas-fase2 C1c (pedido 2 do K2): ", "recusas fase 3: ")
 
 
 def _decl():

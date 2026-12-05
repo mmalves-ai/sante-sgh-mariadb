@@ -229,3 +229,5 @@ SIHISTVLREFELEMENTO	SITABELE	recusas fase 3: faixa do analito gravada pela SITAB
 SIFORMUL	SITBGRAN	recusas fase 3: fórmula da grandeza (SITBGRAN, ordem 463, vinha depois da SIFORMUL, 462)
 FCDIAINT	FCCTAEXT	recusas fase 3: o diagnóstico completa a conta pela FCCTAEXT (ref composta ANOPRO, MESPRO, TIPO_CTA, COD); a conta carrega antes
 MFCABECRENEGO	PSBENEFI	T3 (pai antes do filho, verificador estendido ao cod:): o responsável da renegociação acha o usuário pelo nome (cod:usuario.nome) no destino, e o beneficiário grava usuário com nome da origem; sem a aresta a renegociação carregava antes (693 contra 912) e o nome do usuário criado depois não era visto
+SIASSLAUDO_IMPRESSAO	RICADPAC	J-15b: referência declarada na fatia (paciente e requisição da emissão do laudo, pela corrente reversa dos exames) sem FK na origem: o pai vinha depois do filho na ordem de carga
+SIASSLAUDO_IMPRESSAO	SICADATE	J-15b: referência declarada na fatia (paciente e requisição da emissão do laudo, pela corrente reversa dos exames) sem FK na origem: o pai vinha depois do filho na ordem de carga
