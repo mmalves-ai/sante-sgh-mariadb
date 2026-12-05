@@ -3,13 +3,25 @@
   "osv": [
     {
       "id": "GHSA-vfj7-8cjw-p6xm",
-      "aliases": ["CVE-2026-93687"],
+      "aliases": [
+        "CVE-2026-93687"
+      ],
       "pacote": "braces@3.0.3",
       "motivo": "Negação de serviço por padrões de glob muito aninhados, sem versão corrigida publicada (3.0.3 é a última). Entra só pelo stylelint (dependência de desenvolvimento: micromatch → fast-glob/globby → stylelint); não vai para o sistema em produção e só recebe padrões da configuração do próprio repositório, nunca de usuário.",
       "aprovadoPor": "dono do projeto (responsável técnico, DP-2)",
       "data": "2026-10-19",
       "validoAte": "2026-11-18",
       "revisar": "trocar ou remover a exceção quando houver versão corrigida do braces, ou se o braces passar a entrar em dependência de produção"
+    },
+    {
+      "id": "GHSA-mp7h-j8pr-w35w",
+      "aliases": [],
+      "pacote": "vue-i18n@11.4.25",
+      "motivo": "Falso positivo da base: o aviso traz a faixa 'introduced 7.0.0' sem versão corrigida, mas o próprio aviso marca essa faixa com last_known_affected_version_range '< 9.0.0' (linha antiga 7/8). Para a linha 9 em diante o aviso registra a correção em 11.4.14; o projeto usa 11.4.25 (commit 496479304).",
+      "aprovadoPor": "dono do projeto (responsável técnico, DP-2), no chat da sessão de Construção",
+      "data": "2026-12-05",
+      "validoAte": "2027-01-04",
+      "revisar": "remover a exceção quando a base (GitHub Advisory/OSV) corrigir a faixa 'introduced 7.0.0' para terminar antes da 9.0.0, ou se o vue-i18n voltar a uma versão abaixo de 11.4.14"
     }
   ]
 }
