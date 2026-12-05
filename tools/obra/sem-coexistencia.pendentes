@@ -251,7 +251,6 @@ packages/contratos/src/dominios/dominios-m34.ts 1
 packages/contratos/src/dominios/dominios-m48.ts 1
 packages/dominio-faturamento/src/regras-faturamento/faturabilidade.ts 1
 packages/dominio-faturamento/src/regras-faturamento/onda4.ts 2
-packages/contratos/src/faturamento/regras/reproducao.ts 1
 packages/contratos/src/faturamento/tiss-respostas.ts 1
 packages/contratos/src/financeiro/entradas.ts 1
 packages/contratos/src/financeiro/regras/credor.ts 1
