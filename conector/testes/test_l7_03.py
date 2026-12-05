@@ -32,7 +32,7 @@ class Plano(unittest.TestCase):
                     "SISTATUS_AMOSTRA": ["situacao_amostra"],
                     # a faixa de referência do analito no exame entrou (pedido 15 atendido no verificador)
                     "SITABELE": ["analito", "exame_analito", "faixa_referencia", "unidade_resultado"],
-                    "SITABPRO": ["exame"],
+                    "SITABPRO": ["exame", "analito", "exame_analito"],
                     # recusas fase 2 (P4): o exame do resultado padrão vem do secundário exame (real adotado ou
                     # o excluído da origem, criado de migração)
                     "SIRESPAD": ["modelo_resultado", "exame"],
