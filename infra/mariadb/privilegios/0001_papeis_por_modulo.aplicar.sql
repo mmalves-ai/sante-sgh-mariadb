@@ -1,4 +1,4 @@
--- 0001_papeis_por_modulo.aplicar (alcance 4e61bc8d1c1f). Gerado por pnpm privilegios:gerar; não edite à mão.
+-- 0001_papeis_por_modulo.aplicar (alcance e77994a1ee0c). Gerado por pnpm privilegios:gerar; não edite à mão.
 -- Rodar no banco de cada cliente (USE <banco do cliente>), pela TI, com autorização do dono para o passo.
 -- Sem efeito sozinho: o papel só reduz privilégio quando a conta da API o usa (conta por módulo com
 -- SET DEFAULT ROLE, ou SET ROLE por operação no núcleo). Esse passo está pedido e ainda não existe.
@@ -2195,6 +2195,7 @@ GRANT SELECT, INSERT, UPDATE ON escrituracao_item_entrada TO sgh_mod_financeiro;
 GRANT SELECT ON estabelecimento TO sgh_mod_financeiro;
 GRANT SELECT, INSERT, UPDATE ON etapa_fluxo_aprovacao TO sgh_mod_financeiro;
 GRANT SELECT, INSERT, UPDATE ON evento_contabil TO sgh_mod_financeiro;
+GRANT SELECT ON evento_esocial TO sgh_mod_financeiro;
 GRANT SELECT, INSERT, UPDATE ON evento_nota_mercadoria TO sgh_mod_financeiro;
 GRANT SELECT, INSERT, UPDATE ON evento_nota_servico TO sgh_mod_financeiro;
 GRANT SELECT, INSERT, UPDATE ON evento_periodo_financeiro TO sgh_mod_financeiro;
@@ -2296,6 +2297,7 @@ GRANT SELECT, INSERT, UPDATE ON taxa_administradora TO sgh_mod_financeiro;
 GRANT SELECT, INSERT, UPDATE ON tipo_credor TO sgh_mod_financeiro;
 GRANT SELECT, INSERT, UPDATE ON tipo_documento_aprovacao TO sgh_mod_financeiro;
 GRANT SELECT, INSERT, UPDATE ON tipo_documento_financeiro TO sgh_mod_financeiro;
+GRANT SELECT ON tipo_evento_esocial TO sgh_mod_financeiro;
 GRANT SELECT, INSERT, UPDATE ON tipo_lancamento_bancario TO sgh_mod_financeiro;
 GRANT SELECT, INSERT, UPDATE ON titulo_pagar TO sgh_mod_financeiro;
 GRANT SELECT, INSERT, UPDATE ON titulo_receber TO sgh_mod_financeiro;
@@ -2846,6 +2848,7 @@ GRANT SELECT, INSERT, UPDATE ON troca_tiss_operadora TO sgh_mod_operadora;
 GRANT SELECT ON unidade_federativa TO sgh_mod_operadora;
 GRANT SELECT ON unidade_prazo TO sgh_mod_operadora;
 GRANT SELECT ON usuario TO sgh_mod_operadora;
+GRANT SELECT ON usuario_estabelecimento TO sgh_mod_operadora;
 GRANT SELECT, INSERT, UPDATE ON vendedor_plano TO sgh_mod_operadora;
 GRANT SELECT ON vinculo_solicitante_protocolo TO sgh_mod_operadora;
 GRANT SELECT, INSERT ON ajuste_orcamento_nota TO sgh_mod_orcamento;

@@ -1,4 +1,4 @@
--- 0001_papeis_por_modulo.recolher (alcance 4e61bc8d1c1f). Gerado por pnpm privilegios:gerar; não edite à mão.
+-- 0001_papeis_por_modulo.recolher (alcance e77994a1ee0c). Gerado por pnpm privilegios:gerar; não edite à mão.
 -- Rodar no banco de cada cliente (USE <banco do cliente>), pela TI, com autorização do dono para o passo.
 -- Sem efeito sozinho: o papel só reduz privilégio quando a conta da API o usa (conta por módulo com
 -- SET DEFAULT ROLE, ou SET ROLE por operação no núcleo). Esse passo está pedido e ainda não existe.
@@ -2145,6 +2145,7 @@ REVOKE SELECT, INSERT, UPDATE ON escrituracao_item_entrada FROM sgh_mod_financei
 REVOKE SELECT ON estabelecimento FROM sgh_mod_financeiro;
 REVOKE SELECT, INSERT, UPDATE ON etapa_fluxo_aprovacao FROM sgh_mod_financeiro;
 REVOKE SELECT, INSERT, UPDATE ON evento_contabil FROM sgh_mod_financeiro;
+REVOKE SELECT ON evento_esocial FROM sgh_mod_financeiro;
 REVOKE SELECT, INSERT, UPDATE ON evento_nota_mercadoria FROM sgh_mod_financeiro;
 REVOKE SELECT, INSERT, UPDATE ON evento_nota_servico FROM sgh_mod_financeiro;
 REVOKE SELECT, INSERT, UPDATE ON evento_periodo_financeiro FROM sgh_mod_financeiro;
@@ -2246,6 +2247,7 @@ REVOKE SELECT, INSERT, UPDATE ON taxa_administradora FROM sgh_mod_financeiro;
 REVOKE SELECT, INSERT, UPDATE ON tipo_credor FROM sgh_mod_financeiro;
 REVOKE SELECT, INSERT, UPDATE ON tipo_documento_aprovacao FROM sgh_mod_financeiro;
 REVOKE SELECT, INSERT, UPDATE ON tipo_documento_financeiro FROM sgh_mod_financeiro;
+REVOKE SELECT ON tipo_evento_esocial FROM sgh_mod_financeiro;
 REVOKE SELECT, INSERT, UPDATE ON tipo_lancamento_bancario FROM sgh_mod_financeiro;
 REVOKE SELECT, INSERT, UPDATE ON titulo_pagar FROM sgh_mod_financeiro;
 REVOKE SELECT, INSERT, UPDATE ON titulo_receber FROM sgh_mod_financeiro;
@@ -2796,6 +2798,7 @@ REVOKE SELECT, INSERT, UPDATE ON troca_tiss_operadora FROM sgh_mod_operadora;
 REVOKE SELECT ON unidade_federativa FROM sgh_mod_operadora;
 REVOKE SELECT ON unidade_prazo FROM sgh_mod_operadora;
 REVOKE SELECT ON usuario FROM sgh_mod_operadora;
+REVOKE SELECT ON usuario_estabelecimento FROM sgh_mod_operadora;
 REVOKE SELECT, INSERT, UPDATE ON vendedor_plano FROM sgh_mod_operadora;
 REVOKE SELECT ON vinculo_solicitante_protocolo FROM sgh_mod_operadora;
 REVOKE SELECT, INSERT ON ajuste_orcamento_nota FROM sgh_mod_orcamento;

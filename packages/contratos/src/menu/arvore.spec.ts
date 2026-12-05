@@ -7,7 +7,7 @@ import { ARVORE_MENU, CONTAGEM_DO_CABECALHO } from './arvore.js';
 
 describe('menu gerado da árvore (regra 12)', () => {
   it('total e selos M, P e N iguais ao cabeçalho do arquivo', () => {
-    expect(CONTAGEM_DO_CABECALHO).toEqual({ total: 535, M: 198, P: 57, N: 280 });
+    expect(CONTAGEM_DO_CABECALHO).toEqual({ total: 537, M: 198, P: 57, N: 282 });
     expect(ARVORE_MENU).toHaveLength(CONTAGEM_DO_CABECALHO.total);
     expect(ARVORE_MENU.filter((i) => i.selo === 'M')).toHaveLength(CONTAGEM_DO_CABECALHO.M);
     expect(ARVORE_MENU.filter((i) => i.selo === 'P')).toHaveLength(CONTAGEM_DO_CABECALHO.P);
@@ -15,7 +15,7 @@ describe('menu gerado da árvore (regra 12)', () => {
   });
 
   it('ids estáveis e únicos; cada item tem fase F0 a F7 e caminho que termina no título', () => {
-    expect(new Set(ARVORE_MENU.map((i) => i.id)).size).toBe(535);
+    expect(new Set(ARVORE_MENU.map((i) => i.id)).size).toBe(537);
     for (const i of ARVORE_MENU) {
       expect(i.id).toMatch(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/);
       expect(i.fase).toBeGreaterThanOrEqual(0);
@@ -435,6 +435,8 @@ describe('menu gerado da árvore (regra 12)', () => {
         '/operadora/cobranca', // M56 (etapa 3, F2)
         '/operadora/desconto-folha', // C3-028 (08-SGO L97)
         '/operadora/coparticipacao-regras', // C2-116 (08-SGO L98)
+        '/operadora/limites-utilizacao', // P10-08 (08-SGO L98)
+        '/operadora/regras-rol', // P10 (08-SGO L103)
         '/operadora/programas-saude', // C2-102 (08-SGO L115)
         '/operadora/beneficiarios/saude', // C2-113 (08-SGO L95)
         '/operadora/contratos', // C2-108 (08-SGO L94)
