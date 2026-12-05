@@ -27,7 +27,7 @@ def plano():
             "opcoes": {"princ": {"senao_destino": {"destino": "alt", "coluna": "valor"}}}}
 
 
-def rodar(fluxo, falta_no_alt=False, perdida=False, sem_j8=False):
+def rodar(fluxo, falta_no_alt=False, perdida=False, sem_j8=False, errada=False):
     ks = ["k%d" % i for i in range(N)]
     vistas = paralelo.CompactoPartes(set())
     origem = paralelo.CompactoPartes(ResumoOrigem())
@@ -40,7 +40,8 @@ def rodar(fluxo, falta_no_alt=False, perdida=False, sem_j8=False):
             origem.despejar()
     ext = {k: ((None, b"", None, "regra_x", "alta") if k in RECUS else (1, b"", None, None, None)) for k in ks}
     linhas = {"princ": [(k, "v" + k, 0) for k in ks if k not in RECUS and k not in DESV and not (perdida and k == "k7")],
-              "alt": [(k, "w" + k, 0) for k in sorted(DESV) if not (falta_no_alt and k == "k120")]
+              "alt": [(k, ("zz" if errada and k == "k130" else "w") + k, 0) for k in sorted(DESV)
+                      if not (falta_no_alt and k == "k120")]
               + [("k7/alt", "x7", 0)]}  # um secundário normal da mesma tabela no alternativo (chave com /alt)
     ctl = [(k,) for k in sorted(DESV)] + [("k5/alt",)]
     c = carga_mapa.CargaMapa.__new__(carga_mapa.CargaMapa)
@@ -98,6 +99,26 @@ class J8ConciliacaoDesvio(unittest.TestCase):
     def test_perda_real_no_principal_continua_divergente(self):
         for fluxo in (False, True):
             self.assertFalse(rodar(fluxo, perdida=True)["princ"]["conferido"], fluxo)
+
+    def test_desviada_com_conteudo_errado_no_alternativo_diverge(self):
+        """I-2: a desviada não sai simplesmente da conferência: o resumo dela contra o destino do alternativo."""
+        for fluxo in (False, True):
+            r = rodar(fluxo, errada=True)
+            self.assertTrue(r["princ"]["conferido"], fluxo)
+            self.assertFalse(r["alt"]["conferido"], fluxo)
+            self.assertEqual(r["alt"]["desviados"], 50)
+
+    def test_recusada_registrada_no_alternativo_nao_e_desviada(self):
+        """I-2: o controle guarda também a recusada/descartada (id_destino nulo) na entidade do alternativo; só a
+        gravada é desviada."""
+        c = carga_mapa.CargaMapa.__new__(carga_mapa.CargaMapa)
+        c.ctl = "ctl"
+        ctl = [("k1", 10), ("k2", None), ("k3/alt", 11)]  # gravada, recusada, secundário normal
+
+        def todas(sql, args):  # o controle simulado aplica o filtro que a consulta pedir
+            return [(k,) for k, i in ctl if i is not None or "id_destino IS NOT NULL" not in sql]
+        c._todas = todas
+        self.assertEqual(c._desviadas_conc(plano()), ("alt", frozenset({"k1"})))
 
     def test_antigo_e_fluxo_iguais(self):
         a, b = rodar(False), rodar(True)

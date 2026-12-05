@@ -197,5 +197,41 @@ class CompactoDaOnda(unittest.TestCase):
         self.assertEqual((ok_t, ok_u, u), (True, True, {2}))
 
 
+class DesvioDosGravadores(unittest.TestCase):
+    """I-2: o desvio (`senao_destino`) registrado por dois gravadores da mesma onda chega ao coordenador somado; antes,
+    `self._desvio[t][chave] = alt` alterava o dicionário interno sem anotar a chave e a junção não levava nada."""
+
+    def _onda(self, coord, chaves):
+        import copy
+        from sante_conector.carga_mapa import CargaMapa
+        paralelo._rastrear(coord)
+        opss = []
+        for ch in chaves:  # cada gravador é uma cópia do coordenador (fork) que grava a sua parte
+            g = CargaMapa.__new__(CargaMapa)
+            g.prop = types.SimpleNamespace(_pend={}, _filhos={})
+            g._desvio = copy.deepcopy(dict(coord._desvio))
+            paralelo._rastrear(g)  # o fork herda o dicionário rastreado do coordenador
+            base = paralelo._base(g)
+            paralelo._ATIVO[0] = True  # só o gravador anota
+            try:
+                g._registrar_desvio("T", ch, "alt")
+            finally:
+                paralelo._ATIVO[0] = False
+            opss.append(paralelo._delta(g, base))
+        for ops in opss:
+            paralelo._juntar(coord, ops)
+
+    def test_dois_gravadores_somam_o_desvio(self):
+        from sante_conector.carga_mapa import CargaMapa
+        coord = CargaMapa.__new__(CargaMapa)
+        coord.prop = types.SimpleNamespace(_pend={}, _filhos={})
+        coord._desvio = {}
+        self._onda(coord, ["k1", "k2"])  # tabela ainda sem desvio no coordenador
+        self.assertEqual(dict(coord._desvio["T"]), {"k1": "alt", "k2": "alt"})
+        self._onda(coord, ["k3", "k4"])  # tabela já com desvio: alteração no lugar da chave de cima
+        self.assertEqual(dict(coord._desvio["T"]), {"k1": "alt", "k2": "alt", "k3": "alt", "k4": "alt"})
+        self.assertEqual(coord._desvio_de("T", "k4"), "alt")
+
+
 if __name__ == "__main__":
     unittest.main()

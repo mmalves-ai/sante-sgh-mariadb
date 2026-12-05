@@ -1506,6 +1506,9 @@ class CargaMapa(carga.Carga):
         self.pular_assinatura = dict(pular_assinatura or {})  # decisão 121: assinatura da marca herdada (continuar)
         self.continuar_de = continuar_de
         self.memoria = {}                   # medição do estado por onda (paralelo.medir)
+        # J-2/I-2: desvio por tabela (`senao_destino`) criado aqui, para estar na base da onda: a junção dos gravadores
+        # (paralelo._delta) leva a chave da tabela alterada ("upd", soma), e não o dicionário inteiro de um só gravador
+        self._desvio = {}
 
     # ----- destino -----
     def _info(self, dt):
@@ -2256,7 +2259,7 @@ class CargaMapa(carga.Carga):
         Só as tabelas com `senao_destino` no mapa têm o que ler (as outras: dicionário vazio, sem consulta); a leitura
         do controle é uma vez por tabela e processo, e o desvio desta execução entra em `_registrar_desvio`."""
         d = self.__dict__.get("_desvio")
-        if d is None:
+        if d is None:  # carga montada sem o __init__ (testes); a de produção já o tem desde o __init__ (I-2)
             d = self._desvio = {}
         m = d.get(ref)
         if m is None:
@@ -2281,7 +2284,10 @@ class CargaMapa(carga.Carga):
 
     def _registrar_desvio(self, t, chave, alt):
         self._desvio_de(t, chave)  # lê antes o controle (linhas desviadas de execuções anteriores)
-        self._desvio[t][chave] = alt
+        # I-2: pela chave de cima (setdefault anota `t` no dicionário rastreado da onda): o mesmo dicionário alterado no
+        # lugar vai à junção como "upd" e se soma ao dos outros gravadores; `self._desvio[t][chave] = alt` sozinho não
+        # anotava nada e o desvio do gravador se perdia
+        self._desvio.setdefault(t, {})[chave] = alt
 
     def _prop_recusa(self, t, chave, regra, gravidade):
         """Recusa da linha no propagador. Carga-m M3 (decisão 89, achados ALTA da revisão M2): a recusa em cascata
@@ -6158,8 +6164,9 @@ class CargaMapa(carga.Carga):
         alt = (((p.get("opcoes") or {}).get(dts[0]) or {}).get("senao_destino") or {}).get("destino")
         if not alt or alt not in dts[1:]:
             return None, frozenset()
+        # I-2: só a gravada (id_destino); a recusada/descartada registrada na entidade do alternativo não é desviada
         r = self._todas("SELECT chave_original FROM %s.conector_origem WHERE tabela_origem=%%s AND entidade_destino=%%s"
-                        % self.ctl, (p["tabela"], alt))
+                        " AND id_destino IS NOT NULL" % self.ctl, (p["tabela"], alt))
         return alt, frozenset(x[0] for x in r if "/" not in x[0])
 
     def _conciliar_tabela(self, p, contagens, res):
@@ -6169,6 +6176,7 @@ class CargaMapa(carga.Carga):
         vistas = self.vistas.get(t, set())
         alt, desv = self._desviadas_conc(p)  # J-8
         ndesv = sum(1 for k in desv if k in vistas)
+        ents0 = self._nome_ent(t, p["destinos"][0])
         for i, dt in enumerate(p["destinos"]):
             ent = self._nome_ent(t, dt)
             bruto = self._destino(p, dt, ent, i == 0)
@@ -6203,6 +6211,10 @@ class CargaMapa(carga.Carga):
             so, sd, editados = self._conferir(ent, t, destino, vistas, set(aguardam) | desv if desv else aguardam,
                                               ajuste=ajuste)
             dv = ndesv if i == 0 else sum(1 for k in desv if k in destino) if dt == alt else 0
+            # I-2 (J-8): a desviada fica fora das somas, mas no alternativo o conteúdo é conferido: o resumo dela (no
+            # principal, onde a pulada o deixa; senão no alternativo) contra o resumo do destino do alternativo
+            ddiv = sum(1 for k in desv if k in destino and (self.origem.get(ents0, {}).get(k)
+                                                             or org.get(k)) != destino[k][0]) if dt == alt else 0
             recusadas, descartadas, filtradas_ = carga.contar_recusadas(self.existente.get(t, {}), vistas, True)
             lidos = int(contagens.get(t, 0))
             if desd:
@@ -6212,7 +6224,7 @@ class CargaMapa(carga.Carga):
                 ok = lidos == len(vistas) == len(destino) + recusadas + descartadas + dv and so == sd
             elif dt == alt:  # J-8: as desviadas (vistas) estão todas no destino do alternativo; o resto como antes
                 ok = (set(self.origem.get(ent, {})) | set(aguardam)) - desv == set(destino) - desv and dv == ndesv \
-                    and so == sd
+                    and so == sd and ddiv == 0
             else:
                 ok = set(self.origem.get(ent, {})) | set(aguardam) == set(destino) and so == sd
             res[ent] = {"desviados": dv, "principal": i == 0, "tabela_origem": t, "registros_origem": lidos if i == 0 else len(self.origem.get(ent, {})),
@@ -6248,7 +6260,7 @@ class CargaMapa(carga.Carga):
         igual = [True] * len(dts)
         nvistas = recusadas = descartadas = filtradas_ = 0
         alt, desv = self._desviadas_conc(p)  # J-8
-        ndesv, dalt = 0, [0] * len(dts)
+        ndesv, dalt, ddiv = 0, [0] * len(dts), [0] * len(dts)
         ext, exc = self.existente.get(t, {}), self._excluidas.get(t, ())
         try:
             for op, k, _ in cf.eventos(vv):
@@ -6336,6 +6348,8 @@ class CargaMapa(carga.Carga):
                         fora.update(k for k in o if k in desv)
                         if dts[i] == alt:
                             dalt[i] += sum(1 for k in d if k in desv)
+                            # I-2: o conteúdo da desviada no alternativo contra o resumo dela (principal, senão o dele)
+                            ddiv[i] += sum(1 for k in d if k in desv and (por[0][0].get(k) or o.get(k)) != d[k][0])
                     for k, (hx, ed) in d.items():  # o `_conferir`, balde a balde
                         if k not in fora and ed and o.get(k) != hx:
                             self._pendencia(t, k, "edicao_no_destino", "media")
@@ -6376,7 +6390,7 @@ class CargaMapa(carga.Carga):
             elif i == 0:
                 ok = lidos == nvistas == nd[i] + recusadas + descartadas + ndesv and s_o == s_d
             elif dts[i] == alt:  # J-8: as desviadas vistas estão todas no destino do alternativo
-                ok = igual[i] and dalt[i] == ndesv and s_o == s_d
+                ok = igual[i] and dalt[i] == ndesv and s_o == s_d and ddiv[i] == 0
             else:
                 ok = igual[i] and s_o == s_d
             res[ent] = {"desviados": ndesv if i == 0 else dalt[i], "principal": i == 0,"tabela_origem": t, "registros_origem": lidos if i == 0 else no[i],
