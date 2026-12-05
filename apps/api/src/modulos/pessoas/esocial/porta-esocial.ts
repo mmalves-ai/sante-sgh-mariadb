@@ -285,6 +285,11 @@ export interface GravadorEsocial {
   incluirConciliacao(x: NovaConciliacaoEsocial): Promise<number>;
   /** P10 P02: o RPA informado ao eSocial (situação e instante do envio), na mesma transação dos eventos. */
   marcarRpaInformado(x: MarcaRpaInformado): Promise<void>;
+  /**
+   * P10-resto P02: a pendência do RPA no eSocial resolvida pela exclusão (S-3000) ou pelo descarte do S-1210, na mesma
+   * transação do evento (a regra é do domínio, pendenciaRpaAoDesfazerS1210; a versão vista confere a concorrência).
+   */
+  resolverPendenciaRpa(x: { readonly rpa: number; readonly versao: number }): Promise<void>;
 }
 
 export interface PortaEsocial extends PortaGravacaoM18<GravadorEsocial> {

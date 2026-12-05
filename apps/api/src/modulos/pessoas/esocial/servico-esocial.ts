@@ -12,6 +12,7 @@
 // D-PREVIA-536 (POL-5): a prévia do evento do trabalhador não devolve o XML (traz CPF, nome e endereço): devolve a
 // validade, os erros do XSD e as pendências; o XML se lê no detalhe do evento gravado, com leitura auditada.
 import { createHash } from 'node:crypto';
+import { pendenciaRpaAoDesfazerS1210 } from '@sgh/dominio-repasse';
 import {
   type ApoioEsocial,
   CATALOGO_EVENTOS_ESOCIAL,
@@ -109,6 +110,7 @@ import {
   type GravadorEsocial,
   type PortaEsocial,
   type RegistroEventoEsocial,
+  type RpaDoEsocial,
   type RegistroLoteEsocial,
   TETO_EVENTOS_ESOCIAL,
   TETO_LOTES_ESOCIAL,
@@ -272,6 +274,9 @@ export interface EventoMontado {
    */
   readonly situacoesRepetido?: readonly string[];
 }
+
+/** A origem dos eventos do RPA do repasse (a mesma de ORIGEM_RPA dos periódicos, sem importar o serviço deles). */
+const ORIGEM_EVENTO_RPA = 'rpa';
 
 export class ServicoEsocial {
   readonly apoio: ApoioGravacao<GravadorEsocial>;
@@ -1010,7 +1015,9 @@ export class ServicoEsocial {
     id: number,
     x: DescartarEventoEsocialEntrada,
   ): Promise<EventoEsocialResumo> {
-    await this.eventoOu404(s, id);
+    const alvo = (await this.eventoOu404(s, id)).evento;
+    const doRpa = await this.rpaDoEvento(s, alvo);
+    const rpa = doRpa ? this.pendenciaRpaResolvida(doRpa, alvo, 'descarte') : null;
     await this.apoio.sgh(
       s,
       E.pessoasEsocialEventoDescartado.codigo,
@@ -1035,9 +1042,29 @@ export class ServicoEsocial {
           motivo: x.motivo,
           por: s.login,
         });
+        if (rpa) await g.resolverPendenciaRpa(rpa);
       },
     );
     return (await this.detalheEvento(s, id)).evento;
+  }
+
+  /** P10-resto P02: o RPA do repasse de onde o evento saiu, no estabelecimento da sessão; nulo se não é de RPA. */
+  private async rpaDoEvento(s: SessaoCadastro, ev: RegistroEventoEsocial): Promise<RpaDoEsocial | null> {
+    if (ev.origem !== ORIGEM_EVENTO_RPA || ev.referencia === null) return null;
+    return this.porta.rpa(this.ctx(s), ev.referencia);
+  }
+
+  /**
+   * P10-resto P02: o RPA cuja pendência no eSocial fica resolvida quando este evento dele é desfeito (exclusão pelo
+   * S-3000 ou descarte), pela regra do domínio; nulo se nada muda.
+   */
+  private pendenciaRpaResolvida(
+    r: RpaDoEsocial,
+    ev: RegistroEventoEsocial,
+    como: 'exclusao' | 'descarte',
+  ): { rpa: number; versao: number } | null {
+    const m = pendenciaRpaAoDesfazerS1210(r.situacao, r.pendenciaEsocial ?? null, ev.evento, como);
+    return m ? { rpa: r.id, versao: r.versao } : null;
   }
 
   /** Exclusão de um evento aceito do trabalhador pelo S-3000 (prévia ou gravado; segue o lote e o retorno). */
@@ -1062,6 +1089,11 @@ export class ServicoEsocial {
       const v = await this.vinculoOu404(s, alvo.vinculo);
       cpf = this.exigirCifra().decifrar(v.cpfCifrado);
     }
+    // P10-resto P02: o evento do RPA do autônomo (sem vínculo) leva o CPF da pessoa do RPA, no estabelecimento da
+    // sessão; o XML dele, como o dos eventos do RPA, fica cifrado e fora da resposta.
+    const doRpa = alvo.vinculo === null ? await this.rpaDoEvento(s, alvo) : null;
+    if (doRpa) cpf = doRpa.cpf;
+    const sensivel = alvo.vinculo !== null || doRpa !== null;
     const m = montarS3000(
       this.contexto(emp.leiaute),
       emp,
@@ -1087,9 +1119,22 @@ export class ServicoEsocial {
       errosXsd: conf.erros,
       eventoAnterior: alvo.id,
     };
-    if (!x.gravar) return this.resultado([montado], null, alvo.vinculo === null);
-    const ids = await this.gravarEventos(s, alvo.empresa, emp.leiaute, [montado], alvo.vinculo !== null);
-    return this.resultado([montado], ids, alvo.vinculo === null);
+    if (!x.gravar) return this.resultado([montado], null, !sensivel);
+    // P10-resto P02: a exclusão do S-1210 do RPA que não foi pago de novo resolve a pendência dele no eSocial.
+    const rpa = doRpa ? this.pendenciaRpaResolvida(doRpa, alvo, 'exclusao') : null;
+    const ids = await this.gravarEventos(
+      s,
+      alvo.empresa,
+      emp.leiaute,
+      [montado],
+      sensivel,
+      rpa
+        ? async (g, feitos) => {
+            if (feitos.size > 0) await g.resolverPendenciaRpa(rpa);
+          }
+        : undefined,
+    );
+    return this.resultado([montado], ids, !sensivel);
   }
 
   // ── Lotes ───────────────────────────────────────────────────────────────────────────────────────────────────

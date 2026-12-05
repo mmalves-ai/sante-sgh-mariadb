@@ -14,6 +14,7 @@ import ErroFaturamento from '../../faturamento/componentes/ErroFaturamento.vue';
 import MensagemFaturamento from '../../faturamento/componentes/MensagemFaturamento.vue';
 import MinhaCompetenciaTrabalho from '../../tiss/componentes/MinhaCompetenciaTrabalho.vue';
 import BuscaPrestador from '../componentes/BuscaPrestador.vue';
+import PendenciaEsocialRpa from '../componentes/PendenciaEsocialRpa.vue';
 import {
   emitirRpa,
   gerarEventosRpaEsocial,
@@ -263,7 +264,10 @@ async function emitir() {
           <td>{{ r.prestador }}</td>
           <td>{{ data(r.emissao) }}</td>
           <td>{{ r.lancamentos }}</td>
-          <td :data-testid="`rp-situacao-${r.id}`">{{ situacaoRpa(r.situacao) }}</td>
+          <td>
+            <span :data-testid="`rp-situacao-${r.id}`">{{ situacaoRpa(r.situacao) }}</span>
+            <PendenciaEsocialRpa :rpa="r.id" :pendencia="r.pendenciaEsocial" />
+          </td>
           <td>
             <a :href="urlRpaPdf(r.id)" :data-testid="`rp-pdf-${r.id}`" download>{{
               t('repasse.rpa.baixarPdf')

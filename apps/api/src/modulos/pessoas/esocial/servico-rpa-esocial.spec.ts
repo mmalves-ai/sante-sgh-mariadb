@@ -168,7 +168,7 @@ async function montar(comRubricas = true) {
   const periodicos = new ServicoPeriodicosEsocial(esocial);
   const s = sessao();
   await esocial.registrarEmpregador(s, PARAMETROS);
-  return { porta, periodicos, s };
+  return { porta, periodicos, esocial, s };
 }
 
 describe('P10 P02: eventos do eSocial do RPA do autônomo', () => {
@@ -240,5 +240,79 @@ describe('P10 P02: eventos do eSocial do RPA do autônomo', () => {
       .catch((x: unknown) => x);
     expect(e).toBeInstanceOf(ErroProblema);
     expect((e as ErroProblema).getStatus()).toBe(404);
+  });
+
+  it('P10-resto: o S-1210 do RPA desfeito sem novo pagamento resolve a pendência (descarte e exclusão S-3000)', async () => {
+    const m = await montar();
+    m.porta.rpasSinteticos.set(RPA.id, { ...RPA, situacao: 'pago', pagoEm: '2026-11-05' });
+    const r = await m.periodicos.gerarEventosRpa(m.s, RPA.id, { gravar: true, eventos: ['S-1210'] });
+    const s1210 = r.eventos[0]!.id!;
+    // O título reaberto com o S-1210 gerado e não enviado: a pendência é descartar (rpaAoReabrirTitulo).
+    const reaberto = m.porta.rpasSinteticos.get(RPA.id)!;
+    m.porta.rpasSinteticos.set(RPA.id, {
+      ...reaberto,
+      situacao: 'enviado_esocial',
+      pagoEm: null,
+      pendenciaEsocial: 'descartar_s1210',
+    });
+    const [ev] = await m.porta.eventos(m.s.porta, { origem: ORIGEM_RPA, referencia: RPA.id });
+    await m.esocial.descartar(m.s, s1210, {
+      versao: ev!.versao,
+      motivo: 'Pagamento do RPA desfeito no financeiro',
+    });
+    expect(m.porta.rpasSinteticos.get(RPA.id)!.pendenciaEsocial).toBeNull();
+
+    // O S-1210 já aceito: a pendência é retificar; a exclusão (S-3000) gravada a resolve; a prévia não.
+    m.porta.rpasSinteticos.set(RPA.id, { ...RPA, situacao: 'pago', pagoEm: '2026-11-05' });
+    const r2 = await m.periodicos.gerarEventosRpa(m.s, RPA.id, { gravar: true, eventos: ['S-1210'] });
+    const aceito = r2.eventos[0]!.id!;
+    const [doRpa] = (await m.porta.eventos(m.s.porta, { origem: ORIGEM_RPA, referencia: RPA.id })).filter(
+      (e) => e.id === aceito,
+    );
+    await m.porta.gravarSgh(m.s.porta, { tabela: 'evento_esocial', id: String(aceito) }, (g) =>
+      g.mudarSituacaoEvento({
+        id: aceito,
+        versao: doRpa!.versao,
+        situacao: 'aceito',
+        recibo: '1.1.0000000000000000001',
+        por: 'SINT.TESTE',
+      }),
+    );
+    const pago = m.porta.rpasSinteticos.get(RPA.id)!;
+    m.porta.rpasSinteticos.set(RPA.id, {
+      ...pago,
+      situacao: 'enviado_esocial',
+      pagoEm: null,
+      pendenciaEsocial: 'retificar_s1210',
+    });
+    const alvo = (await m.porta.evento(m.s.porta, aceito))!.evento;
+    const motivo = 'RPA não será pago de novo';
+    await m.esocial.excluir(m.s, aceito, { versao: alvo.versao, motivo, gravar: false });
+    expect(m.porta.rpasSinteticos.get(RPA.id)!.pendenciaEsocial).toBe('retificar_s1210');
+    const ex = await m.esocial.excluir(m.s, aceito, { versao: alvo.versao, motivo, gravar: true });
+    expect(ex.eventos.map((e) => [e.evento, e.pendencias.length, e.xml])).toEqual([['S-3000', 0, null]]);
+    expect(m.porta.rpasSinteticos.get(RPA.id)!.pendenciaEsocial).toBeNull();
+  });
+
+  it('P10-resto: RPA pago de novo: a exclusão do S-1210 antigo não resolve (falta o S-1210 novo)', async () => {
+    const m = await montar();
+    m.porta.rpasSinteticos.set(RPA.id, { ...RPA, situacao: 'pago', pagoEm: '2026-11-05' });
+    const r = await m.periodicos.gerarEventosRpa(m.s, RPA.id, { gravar: true, eventos: ['S-1210'] });
+    const id = r.eventos[0]!.id!;
+    const [ev] = await m.porta.eventos(m.s.porta, { origem: ORIGEM_RPA, referencia: RPA.id });
+    await m.porta.gravarSgh(m.s.porta, { tabela: 'evento_esocial', id: String(id) }, (g) =>
+      g.mudarSituacaoEvento({
+        id,
+        versao: ev!.versao,
+        situacao: 'aceito',
+        recibo: '1.1.0000000000000000002',
+        por: 'SINT.TESTE',
+      }),
+    );
+    const atual = m.porta.rpasSinteticos.get(RPA.id)!;
+    m.porta.rpasSinteticos.set(RPA.id, { ...atual, pendenciaEsocial: 'retificar_s1210' });
+    const alvo = (await m.porta.evento(m.s.porta, id))!.evento;
+    await m.esocial.excluir(m.s, id, { versao: alvo.versao, motivo: 'Exclusão sintética', gravar: true });
+    expect(m.porta.rpasSinteticos.get(RPA.id)!.pendenciaEsocial).toBe('retificar_s1210');
   });
 });

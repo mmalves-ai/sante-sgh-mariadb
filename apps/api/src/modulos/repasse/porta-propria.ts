@@ -235,7 +235,7 @@ function lancamentoDe(r: Linha): LancamentoRepasseRegistrado {
 
 const SQL_RPAS = `
   SELECT r.id, r.serie, r.numero, r.periodo_inicio, r.periodo_fim, r.emitido_em, r.profissional_id, r.situacao,
-         r.valor_liquido,
+         r.valor_liquido, r.pendencia_esocial,
          (SELECT COUNT(*) FROM rpa_lancamento rl WHERE rl.rpa_id = r.id AND rl.excluido_em IS NULL) AS lancamentos
     FROM rpa r
    WHERE r.estabelecimento_id = ? AND r.excluido_em IS NULL`;
@@ -252,6 +252,7 @@ function rpaDe(r: Linha): RpaRegistrado {
     prestador: n(r['profissional_id']),
     situacao: texto(r['situacao']),
     lancamentos: n(r['lancamentos']),
+    pendenciaEsocial: textoN(r['pendencia_esocial']),
   };
 }
 

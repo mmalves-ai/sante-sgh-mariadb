@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ehSituacaoRpa,
+  pendenciaRpaAoDesfazerS1210,
   rpaAoReabrirTitulo,
   rpaAposBaixaDoTitulo,
   situacaoAoInformarEsocial,
@@ -47,5 +48,30 @@ describe('P10 P02: situação do RPA (eSocial e baixa do título)', () => {
     expect(rpaAoReabrirTitulo('pago', true, true, 'transmitido')).toBeNull();
     expect(rpaAoReabrirTitulo('enviado_esocial', false, true, 'nenhum')).toBeNull();
     expect(rpaAoReabrirTitulo('cancelado', false, false, 'nenhum')).toBeNull();
+  });
+  it('S-1210 desfeito sem novo pagamento: a exclusão resolve retificar, o descarte resolve descartar', () => {
+    expect(pendenciaRpaAoDesfazerS1210('enviado_esocial', 'retificar_s1210', 'S-1210', 'exclusao')).toEqual({
+      pendenciaEsocial: null,
+    });
+    expect(pendenciaRpaAoDesfazerS1210('emitido', 'descartar_s1210', 'S-1210', 'descarte')).toEqual({
+      pendenciaEsocial: null,
+    });
+    expect(pendenciaRpaAoDesfazerS1210('cancelado', 'retificar_s1210', 'S-1210', 'exclusao')).toEqual({
+      pendenciaEsocial: null,
+    });
+    // Pago de novo: a pendência fica até o S-1210 novo.
+    expect(pendenciaRpaAoDesfazerS1210('pago', 'retificar_s1210', 'S-1210', 'exclusao')).toBeNull();
+    // O S-1200 não resolve a pendência do pagamento.
+    expect(
+      pendenciaRpaAoDesfazerS1210('enviado_esocial', 'retificar_s1210', 'S-1200', 'exclusao'),
+    ).toBeNull();
+    // A via que não corresponde à pendência não a resolve; sem pendência, nada muda.
+    expect(
+      pendenciaRpaAoDesfazerS1210('enviado_esocial', 'retificar_s1210', 'S-1210', 'descarte'),
+    ).toBeNull();
+    expect(
+      pendenciaRpaAoDesfazerS1210('enviado_esocial', 'descartar_s1210', 'S-1210', 'exclusao'),
+    ).toBeNull();
+    expect(pendenciaRpaAoDesfazerS1210('enviado_esocial', null, 'S-1210', 'exclusao')).toBeNull();
   });
 });

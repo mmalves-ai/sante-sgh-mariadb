@@ -781,6 +781,15 @@ function gravador(tx: TxOperacao, est: number, ambienteEventos: AmbienteBanco): 
         ...(x.pagamentoInformado ? { pendencia_esocial: null } : {}),
       });
     },
+    async resolverPendenciaRpa(x) {
+      const [atual] = await tx.consultarParaAtualizar(
+        'SELECT id FROM rpa WHERE id = ? AND estabelecimento_id = ? AND excluido_em IS NULL',
+        [x.rpa, est],
+        { teto: 1 },
+      );
+      if (!atual) throw recusa('nao-encontrado', 'O RPA não existe neste estabelecimento.');
+      await tx.alterar('rpa', x.rpa, x.versao, { pendencia_esocial: null });
+    },
     async loteComTrava(id) {
       await tx.consultarParaAtualizar('SELECT id FROM lote_esocial WHERE id = ? AND estabelecimento_id = ?', [
         id,

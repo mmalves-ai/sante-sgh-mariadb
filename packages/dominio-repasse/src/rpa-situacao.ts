@@ -66,3 +66,20 @@ export function rpaAoReabrirTitulo(
       s1210 === 'transmitido' ? 'retificar_s1210' : s1210 === 'gerado' ? 'descartar_s1210' : null,
   };
 }
+
+/**
+ * P10-resto P02: a pendência do RPA no eSocial quando o S-1210 dele é desfeito sem um novo pagamento. A exclusão
+ * (S-3000 do S-1210 aceito) resolve `retificar_s1210`; o descarte do S-1210 gerado e não enviado resolve
+ * `descartar_s1210`. Só resolve com o RPA fora de `pago`: pago de novo, o pagamento ainda precisa do S-1210 novo, e a
+ * pendência fica até ele. O S-1200 não resolve (a pendência é do evento do pagamento). Nulo: nada muda.
+ */
+export function pendenciaRpaAoDesfazerS1210(
+  atual: SituacaoRpa,
+  pendencia: string | null,
+  evento: string,
+  como: 'exclusao' | 'descarte',
+): { readonly pendenciaEsocial: null } | null {
+  if (evento !== 'S-1210' || atual === 'pago') return null;
+  const resolvida = como === 'exclusao' ? 'retificar_s1210' : 'descartar_s1210';
+  return pendencia === resolvida ? { pendenciaEsocial: null } : null;
+}

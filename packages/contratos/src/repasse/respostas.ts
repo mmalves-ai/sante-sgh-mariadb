@@ -220,6 +220,11 @@ export interface RpaResposta {
   readonly valor: number;
   /** Título a pagar que nasceu com o RPA (id do título). */
   readonly titulo: number | null;
+  /**
+   * P10-resto P02: a pendência do RPA no eSocial (o pagamento desfeito depois do S-1210): descartar_s1210 ou
+   * retificar_s1210; nulo sem pendência.
+   */
+  readonly pendenciaEsocial?: string | null;
 }
 
 export interface PreviaRpaResposta {

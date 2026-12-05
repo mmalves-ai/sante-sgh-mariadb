@@ -6,11 +6,14 @@
 // é achado pela origem e pela referência (a regra do serviço o deixa de fora com a pendência evento-em-andamento).
 // Massa sintética (RPA de série TST, XML de teste, nenhuma pessoa nova: usa um profissional existente do cliente de
 // teste e só o id dele); o que o teste cria é apagado no fim (a trilha fica: é só de inclusão).
+// P10-resto P02: o RPA que não é pago de novo tem o S-1210 excluído (S-3000): a exclusão gravada resolve a pendência
+// (resolverPendenciaRpa) na MESMA transação do S-3000; a versão velha recusa; o RPA de outro estabelecimento é 404.
 // Escrito, não rodado (rodada P10, trabalho leve).
 // Rodar: vitest run --config apps/api/vitest.integracao.config.ts src/modulos/pessoas/esocial/rpa-eventos.int.spec.ts
 import { randomInt } from 'node:crypto';
 import { type ContextoNucleo, NucleoProprio } from '@sgh/nucleo';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { desligarMapaEstabelecimentos, ligarMapaEstabelecimentos } from '../../cadastro/contexto-nucleo.js';
 import type { TrilhaDaGravacao } from '../../exames/public-api.js';
 import type { NovoRegistroEvento } from './porta-esocial.js';
 import { PortaEsocialPropria } from './porta-esocial-propria.js';
@@ -51,7 +54,7 @@ const trilha = (id: unknown): TrilhaDaGravacao =>
 const banco = (sql: string, p: unknown[] = []) =>
   nucleo!.lerSomente({ cliente: CLIENTE, correlacao: `${CORRELACAO}-conferencia` }, (l) => l.uma(sql, p));
 
-const evento = (tipo: 'S-1200' | 'S-1210', dataReferencia: string): NovoRegistroEvento => ({
+const evento = (tipo: 'S-1200' | 'S-1210' | 'S-3000', dataReferencia: string): NovoRegistroEvento => ({
   empresa: est,
   evento: tipo,
   grupo: 'periodico',
@@ -78,6 +81,8 @@ beforeAll(async () => {
   if (SEM_BANCO) return;
   nucleo = new NucleoProprio();
   porta = new PortaEsocialPropria(nucleo);
+  desligarMapaEstabelecimentos();
+  await ligarMapaEstabelecimentos(CLIENTE, nucleo);
   await nucleo.escrever({ cliente: CLIENTE, correlacao: `${CORRELACAO}-preparo` }, async (e) => {
     const x = await e.uma('SELECT id FROM estabelecimento WHERE excluido_em IS NULL ORDER BY id LIMIT 1');
     if (!x) throw new Error('O cliente de teste não tem estabelecimento.');
@@ -98,6 +103,7 @@ beforeAll(async () => {
     for (const [codigo, classe] of [
       ['S-1200', 'periodico'],
       ['S-1210', 'periodico'],
+      ['S-3000', 'nao_periodico'],
     ] as const) {
       const t = await e.uma('SELECT id FROM tipo_evento_esocial WHERE codigo_esocial = ?', [codigo]);
       if (!t)
@@ -130,6 +136,11 @@ afterAll(async () => {
     if (todos.length) {
       const em = todos.map(() => '?').join(',');
       await e.executar(`DELETE FROM retorno_esocial WHERE evento_esocial_id IN (${em})`, todos);
+      // Ordem das FKs: o S-3000 (evento_retificado_id) sai antes do evento que ele exclui.
+      await e.executar(
+        `DELETE FROM evento_esocial WHERE id IN (${em}) AND evento_retificado_id IS NOT NULL`,
+        todos,
+      );
       await e.executar(`DELETE FROM evento_esocial WHERE id IN (${em})`, todos);
     }
     if (rpa) await e.executar('DELETE FROM rpa WHERE id = ?', [rpa]);
@@ -139,6 +150,7 @@ afterAll(async () => {
         tiposCriados,
       );
   });
+  desligarMapaEstabelecimentos();
   await nucleo.encerrar();
 });
 
@@ -245,5 +257,68 @@ describe.skipIf(SEM_BANCO)('P10 P02: eventos do eSocial do RPA no MariaDB (clien
       ),
     ).rejects.toThrow();
     expect(await porta.rpa(contexto(), rpa)).toMatchObject({ situacao: 'pago' });
+  });
+
+  it('P10-resto: o S-3000 do S-1210 do RPA não pago de novo resolve a pendência na mesma transação', async () => {
+    // O título reaberto depois do S-1210 aceito (rpaAoReabrirTitulo): o RPA volta a enviado_esocial com retificar.
+    const s1210 = await banco(
+      `SELECT e.id FROM evento_esocial e JOIN tipo_evento_esocial t ON t.id = e.tipo_evento_esocial_id
+        WHERE e.entidade = ? AND e.entidade_id = ? AND t.codigo_esocial = 'S-1210' ORDER BY e.id DESC LIMIT 1`,
+      [ORIGEM_RPA, rpa],
+    );
+    const alvo = Number(s1210!['id']);
+    await nucleo!.escrever({ cliente: CLIENTE, correlacao: `${CORRELACAO}-reaberto` }, (e) =>
+      e.executar(
+        "UPDATE rpa SET situacao = 'enviado_esocial', pago_em = NULL, pendencia_esocial = 'retificar_s1210', versao = versao + 1 WHERE id = ?",
+        [rpa],
+      ),
+    );
+    const reaberto = await porta.rpa(contexto(), rpa);
+    expect(reaberto).toMatchObject({ situacao: 'enviado_esocial', pendenciaEsocial: 'retificar_s1210' });
+    const exclusao = (): NovoRegistroEvento => ({
+      ...evento('S-3000', '2026-11'),
+      grupo: 'nao-periodico',
+      origem: 'exclusao',
+      referencia: alvo,
+      eventoAnterior: alvo,
+      xml: '<eSocial><evtExclusao Id="sintetico"/></eSocial>',
+    });
+
+    // A transação que falha depois da resolução não deixa nem o S-3000 nem a pendência resolvida.
+    await expect(
+      porta.gravarSgh(contexto(), trilha, async (g) => {
+        await g.incluirEvento(exclusao());
+        await g.resolverPendenciaRpa({ rpa, versao: reaberto!.versao });
+        throw new Error('falha sintética depois da resolução');
+      }),
+    ).rejects.toThrow(/Nada foi gravado/);
+    expect(await porta.rpa(contexto(), rpa)).toMatchObject({ pendenciaEsocial: 'retificar_s1210' });
+
+    // A versão velha recusa (concorrência); o RPA de outro estabelecimento é 404.
+    await expect(
+      porta.gravarSgh(contexto(), trilha, (g) => g.resolverPendenciaRpa({ rpa, versao: 1 })),
+    ).rejects.toThrow();
+    await expect(
+      porta.gravarSgh(contexto(est + 1_000_000), trilha, (g) =>
+        g.resolverPendenciaRpa({ rpa, versao: reaberto!.versao }),
+      ),
+    ).rejects.toThrow();
+
+    const id = await porta.gravarSgh(contexto(), trilha, async (g) => {
+      const x = await g.incluirEvento(exclusao());
+      await g.resolverPendenciaRpa({ rpa, versao: reaberto!.versao });
+      return x;
+    });
+    eventos.push(id);
+    const ex = await banco(
+      `SELECT e.tipo_operacao, e.evento_retificado_id, t.codigo_esocial
+         FROM evento_esocial e JOIN tipo_evento_esocial t ON t.id = e.tipo_evento_esocial_id WHERE e.id = ?`,
+      [id],
+    );
+    expect(ex).toMatchObject({ tipo_operacao: 'exclusao', codigo_esocial: 'S-3000' });
+    expect(Number(ex!['evento_retificado_id'])).toBe(alvo);
+    const r = await banco('SELECT situacao, pago_em, pendencia_esocial, versao FROM rpa WHERE id = ?', [rpa]);
+    expect(r).toMatchObject({ situacao: 'enviado_esocial', pago_em: null, pendencia_esocial: null });
+    expect(Number(r!['versao'])).toBe(reaberto!.versao + 1);
   });
 });

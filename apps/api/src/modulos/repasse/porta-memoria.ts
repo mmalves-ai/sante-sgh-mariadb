@@ -692,6 +692,7 @@ export class PortaRepasseMemoria implements PortaRepasse {
         prestador: r.prestador,
         situacao: r.situacao,
         lancamentos: r.lancamentos,
+        pendenciaEsocial: r.pendenciaEsocial ?? null,
       }));
   }
 
