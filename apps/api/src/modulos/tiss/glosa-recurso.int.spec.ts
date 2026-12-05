@@ -11,6 +11,7 @@ import { versaoTexto } from '../faturamento/esquemas.js';
 import { armazemXmlMemoria } from './armazem-xml.js';
 import type { ContextoTiss } from './porta.js';
 import { PortaTissPropria } from './porta-propria.js';
+import { cancelarConta } from '../faturamento/conta-cancelamento-propria.js';
 
 const CLIENTE = process.env['SGH_CLIENTE_TESTE']?.trim() || 'f22_o3';
 const SEM_BANCO = process.env['SGH_NUCLEO_SEM_BANCO'] === '1';
@@ -89,6 +90,14 @@ describe.skipIf(SEM_BANCO)('glosa por item: baixa, lote de recurso e retorno (Ma
       est,
     );
     await e.executar('DELETE FROM conta_hospitalar WHERE estabelecimento_id = ?', est);
+    // A alçada do aceite e do cancelamento (06-FAT linha 38) e o motivo sintético do cancelamento.
+    await e.executar('DELETE FROM pedido_alcada_faturamento WHERE estabelecimento_id = ?', est);
+    await e.executar(
+      'DELETE nv FROM alcada_aprovacao_nivel nv JOIN alcada_aprovacao a ON a.id = nv.alcada_aprovacao_id WHERE a.estabelecimento_id = ?',
+      est,
+    );
+    await e.executar('DELETE FROM alcada_aprovacao WHERE estabelecimento_id = ?', est);
+    await e.executar("DELETE FROM motivo_cancelamento_conta WHERE codigo LIKE 'L0734%'", []);
     await e.executar('DELETE FROM sequencia_negocio WHERE estabelecimento_id = ?', est);
     await limparTrilhaDaMassa(e, { ids: est });
   };
@@ -1167,4 +1176,172 @@ describe.skipIf(SEM_BANCO)('glosa por item: baixa, lote de recurso e retorno (Ma
       await lerUma('SELECT situacao, numero_protocolo FROM lote_tiss WHERE id = ?', [preparo.reapresentacao]),
     ).toMatchObject({ situacao: 'enviado', numero_protocolo: null });
   }, 120_000);
+
+  // 06-FAT linha 38 (C1-135): a alçada do faturamento no aceite da glosa sem recurso e no cancelamento da conta; o prazo
+  // geral do recurso (faturamento.prazoRecursoGlosaDias) quando a operadora não tem prazo. Escrito em 05/12 (P10 P01).
+  it('alçada e prazos do faturamento: aceite da glosa e cancelamento da conta consomem o pedido aprovado; sem prazo da operadora vale o geral', async () => {
+    const [fa] = massa.fontes as [number, number];
+    const [g1, g2] = (await novaConta(`${P}-C9`, fa, 2)) as [number, number];
+    await executar('faturamento.registrarGlosa', {
+      itens: await Promise.all(
+        [g1, g2].map(async (i) => ({
+          item: i,
+          versao: await versao(i),
+          valorPago: 0,
+          quantidadePaga: 0,
+          motivo: 9734,
+        })),
+      ),
+      dataPagamento: '2026-11-10',
+    });
+    // Prazo geral: sem prazo gravado nem da operadora, o padrão de 30 dias da baixa (até 10/12) recusa o protocolo de 11/12.
+    expect(
+      codigo(
+        await erroDe(
+          executar('faturamento.registrarRecurso', {
+            itens: [{ item: g2, versao: await versao(g2) }],
+            dataProtocolo: '2026-12-11',
+            prazoParametro: '',
+          }),
+        ),
+      ),
+    ).toBe('prazo-vencido');
+
+    // A alçada vigente do aceite e do cancelamento: um nível a partir de zero (todo valor passa por ela).
+    const { outro, motivo, conta } = await nucleo.escrever(
+      { cliente: CLIENTE, correlacao: 'preparo-teste-0734c' },
+      async (e) => {
+        const perfil = await e.uma<{ id: number }>('SELECT id FROM perfil_acesso ORDER BY id LIMIT 1', []);
+        for (const doc of ['fat_aceite_glosa', 'fat_cancelamento_conta']) {
+          const tipo = await e.uma<{ id: number }>(
+            'SELECT id FROM tipo_documento_aprovacao WHERE codigo = ?',
+            [doc],
+          );
+          const a = await e.inserir(
+            `INSERT INTO alcada_aprovacao (estabelecimento_id, tipo_documento_aprovacao_id, descricao, quantidade_niveis,
+               vigencia_inicio, criado_em) VALUES (?, ?, ?, 1, '2026-01-01', NOW(3))`,
+            [ids.est, Number(tipo!.id), `ALCADA ${doc} ${P}`],
+          );
+          await e.executar(
+            `INSERT INTO alcada_aprovacao_nivel (alcada_aprovacao_id, sequencia, nivel, perfil_acesso_id,
+               valor_unitario_minimo, valor_unitario_maximo, criado_em) VALUES (?, 1, 1, ?, 0, NULL, NOW(3))`,
+            [a, Number(perfil!.id)],
+          );
+        }
+        const u = await e.uma<{ id: number }>('SELECT id FROM usuario WHERE id <> ? ORDER BY id LIMIT 1', [
+          ids.usuario,
+        ]);
+        const m = await garantir(
+          e,
+          'SELECT id FROM motivo_cancelamento_conta WHERE codigo = ?',
+          [`${P}-MC`],
+          'INSERT INTO motivo_cancelamento_conta (codigo, descricao, ativo, exige_justificativa, criado_em) VALUES (?, ?, TRUE, TRUE, NOW(3))',
+          [`${P}-MC`, `MOTIVO SINTETICO ${P}`],
+        );
+        // Conta aberta, sem lançamento, numa competência sem fechamento: só a alçada pode barrar o cancelamento.
+        const agora = new Date();
+        const ct = await e.inserir(
+          `INSERT INTO conta_hospitalar (estabelecimento_id, numero, atendimento_id, paciente_id, fonte_pagadora_id,
+             tipo_conta_id, natureza, competencia, inicio_em, situacao, valor_itens, valor_total, criado_em)
+           VALUES (?, ?, ?, ?, ?, ?, 'internacao', '2026-12-01', ?, 'aberta', 0, 0, ?)`,
+          [ids.est, `${P}-C10`, massa.atendimento, massa.paciente, fa, massa.tipoConta, agora, agora],
+        );
+        return { outro: Number(u!.id), motivo: m, conta: ct };
+      },
+    );
+    const aprovar = (documento: string, tabela: string, referencia: number, valor: number) =>
+      nucleo.escrever({ cliente: CLIENTE, correlacao: 'preparo-teste-0734d' }, (e) =>
+        e.inserir(
+          `INSERT INTO pedido_alcada_faturamento (estabelecimento_id, documento, referencia_tabela, referencia_id, valor,
+             motivo, situacao, solicitado_por_usuario_id, solicitado_em, decidido_por_usuario_id, decidido_em, criado_em)
+           VALUES (?, ?, ?, ?, ?, 'teste sintetico', 'aprovado', ?, NOW(3), ?, NOW(3), NOW(3))`,
+          [ids.est, documento, tabela, referencia, valor, ids.usuario, outro],
+        ),
+      );
+    const situacaoPedido = async (id: number) =>
+      (await lerUma('SELECT situacao FROM pedido_alcada_faturamento WHERE id = ?', [id]))?.['situacao'];
+
+    // Aceite sem recurso: sem pedido aprovado recusa e nada muda; com o pedido do valor glosado, aceita e o usa.
+    const aceitar = () =>
+      porta.gravarSgh(
+        c,
+        (x: { id: number }) => ({
+          estabelecimento: null,
+          usuario: null,
+          correlacao: null,
+          acao: 'alteracao' as const,
+          entidade: 'glosa_item',
+          entidadeId: x.id,
+          motivo: 'aceite da glosa (teste)',
+        }),
+        (g) =>
+          g.decidirGlosa({
+            item: g1,
+            decisao: 'aceitar',
+            texto: 'Glosa procedente pela tabela do contrato',
+            evidencia: '',
+            usuario: 'x',
+            prazo: null,
+          }),
+      );
+    expect(codigo(await erroDe(aceitar()))).toBe('alcada-pendente');
+    const gi = await lerUma(
+      'SELECT id, decisao, valor_glosado FROM glosa_item WHERE conta_hospitalar_item_id = ? AND excluido_em IS NULL',
+      [g1],
+    );
+    expect(gi?.['decisao']).toBe('pendente');
+    const curto = await aprovar('fat_aceite_glosa', 'glosa_item', Number(gi!['id']), 100);
+    expect(codigo(await erroDe(aceitar()))).toBe('alcada-valor-mudou');
+    expect(await situacaoPedido(curto)).toBe('aprovado');
+    const pAceite = await aprovar(
+      'fat_aceite_glosa',
+      'glosa_item',
+      Number(gi!['id']),
+      Number(gi!['valor_glosado']),
+    );
+    await aceitar();
+    expect(
+      await lerUma('SELECT decisao, valor_aceito, decidido_por_usuario_id FROM glosa_item WHERE id = ?', [
+        gi!['id'],
+      ]),
+    ).toMatchObject({ decisao: 'aceitar', valor_aceito: String(Number(gi!['valor_glosado']).toFixed(2)) });
+    expect(await situacaoPedido(pAceite)).toBe('usado');
+
+    // Cancelamento da conta: motivo exige justificativa; sem pedido recusa; com ele cancela, usa o pedido e a trilha diz.
+    const executor = nucleo.criarExecutor({});
+    const cancelar = (justificativa?: string) =>
+      cancelarConta(
+        executor,
+        { ...op(), reautenticadoEm: Date.now() },
+        {
+          conta,
+          motivo,
+          ...(justificativa === undefined ? {} : { justificativa }),
+        },
+      );
+    expect(codigo(await erroDe(cancelar()))).toBe('justificativa-obrigatoria');
+    expect(codigo(await erroDe(cancelar('conta aberta em duplicidade')))).toBe('alcada-pendente');
+    expect((await lerUma('SELECT situacao FROM conta_hospitalar WHERE id = ?', [conta]))?.['situacao']).toBe(
+      'aberta',
+    );
+    const pCanc = await aprovar('fat_cancelamento_conta', 'conta_hospitalar', conta, 0);
+    const rc = await cancelar('conta aberta em duplicidade');
+    expect(Number(rc['pedidoAlcada'])).toBe(pCanc);
+    const cc = await lerUma(
+      'SELECT situacao, motivo_cancelamento_conta_id, cancelada_em IS NOT NULL AS em FROM conta_hospitalar WHERE id = ?',
+      [conta],
+    );
+    expect(cc?.['situacao']).toBe('cancelada');
+    expect(Number(cc?.['motivo_cancelamento_conta_id'])).toBe(motivo);
+    expect(Number(cc?.['em'])).toBe(1);
+    expect(await situacaoPedido(pCanc)).toBe('usado');
+    const t = await lerUma(
+      `SELECT JSON_VALUE(dados_depois, '$.dados.alcada') AS alcada FROM trilha_auditoria
+        WHERE entidade = 'conta_hospitalar' AND entidade_id = ? ORDER BY id DESC LIMIT 1`,
+      [conta],
+    );
+    expect(t?.['alcada']).toBe('pedido-usado');
+    // Cancelar de novo recusa pela regra do domínio, sem tocar em pedido.
+    expect(codigo(await erroDe(cancelar('conta aberta em duplicidade')))).toBe('conta-cancelada');
+  });
 });

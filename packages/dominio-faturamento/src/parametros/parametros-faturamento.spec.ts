@@ -8,7 +8,9 @@ import {
   limiteFechamentoCompetencia,
   normalizarParametrosFaturamento,
   normalizarPreferenciasFaturista,
+  prazoFechamentoCompetencia,
   prazoRecursoGlosa,
+  prazoRecursoGlosaEfetivo,
   rotinaDiariaNaHora,
 } from './parametros-faturamento.js';
 
@@ -160,5 +162,38 @@ describe('cancelamento da conta sozinha (C1-135)', () => {
     expect(c({ motivoAtivo: false })).toBe('motivo-inativo');
     expect(c({ exigeJustificativa: true, justificativa: 'ok' })).toBe('justificativa-obrigatoria');
     expect(c({ exigeJustificativa: true, justificativa: 'conta duplicada' })).toBeUndefined();
+  });
+});
+
+describe('prazos do faturamento nas operações (06-FAT linha 38)', () => {
+  const p = normalizarParametrosFaturamento({
+    'faturamento.prazoRecursoGlosaDias': '45',
+    'faturamento.fechamentoDiaLimite': '10',
+  });
+  it('recurso: o prazo da operadora vence; sem ele, o geral do estabelecimento a contar da baixa; sem baixa, nenhum', () => {
+    expect(prazoRecursoGlosaEfetivo('2026-12-01', '2026-11-10', p)).toBe('2026-12-01');
+    expect(prazoRecursoGlosaEfetivo(null, '2026-11-10', p)).toBe('2026-12-25');
+    expect(prazoRecursoGlosaEfetivo(null, null, p)).toBeNull();
+    expect(prazoRecursoGlosaEfetivo(null, '2026-11-10', normalizarParametrosFaturamento({}))).toBe(
+      '2026-12-10',
+    );
+  });
+  it('fechamento: no limite está no prazo; depois dele, atrasado com os dias; dezembro vira janeiro', () => {
+    expect(prazoFechamentoCompetencia('2026-10', '2026-11-10', p)).toEqual({
+      limite: '2026-11-10',
+      atrasado: false,
+      diasDeAtraso: 0,
+    });
+    expect(prazoFechamentoCompetencia('2026-10', '2026-11-03', p).atrasado).toBe(false);
+    expect(prazoFechamentoCompetencia('2026-10', '2026-11-13', p)).toEqual({
+      limite: '2026-11-10',
+      atrasado: true,
+      diasDeAtraso: 3,
+    });
+    expect(prazoFechamentoCompetencia('2026-12', '2027-01-11', p)).toMatchObject({
+      limite: '2027-01-10',
+      atrasado: true,
+      diasDeAtraso: 1,
+    });
   });
 });

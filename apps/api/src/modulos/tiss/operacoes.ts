@@ -42,6 +42,7 @@ import {
   recusaObservacaoLonga,
   conferirReducaoComercialDaGuia,
   guiasPorPeriodoFechado,
+  prazoFechamentoCompetencia,
   reducaoComercialDaGuia,
 } from '@sgh/dominio-faturamento';
 import {
@@ -57,6 +58,7 @@ import {
 import { civil } from '../exames/relogio.js';
 import { consumirAprovacaoAlcada } from '../faturamento/alcada-pedido-propria.js';
 import { versaoNumero } from '../faturamento/esquemas.js';
+import { parametrosDoEstabelecimento } from '../faturamento/parametros-faturamento-propria.js';
 import { abatimentoComercialDaConta } from '../faturamento/regras-comerciais-propria.js';
 import {
   carteiraDoSeguradoDaConta,
@@ -1002,6 +1004,13 @@ const fecharCompetencia = definirOperacao<FecharCompetenciaEntrada, ResultadoOpe
       hoje,
     });
     if (r) throw recusa(r.codigo, r.mensagem);
+    // O dia-limite do fechamento (faturamento.fechamentoDiaLimite, 06-FAT linha 38) não trava: fechar depois dele
+    // avisa e a trilha guarda o limite e os dias de atraso.
+    const prazo = prazoFechamentoCompetencia(
+      `${e.ano}-${String(e.mes).padStart(2, '0')}`,
+      hoje,
+      await parametrosDoEstabelecimento(tx, est),
+    );
     const soma = await tx.uma<Linha>(
       `SELECT COUNT(*) AS contas, COALESCE(SUM(valor_total), 0) AS valor FROM conta_hospitalar
         WHERE estabelecimento_id = ? AND fonte_pagadora_id = ? AND competencia = ? AND excluido_em IS NULL
@@ -1043,9 +1052,21 @@ const fecharCompetencia = definirOperacao<FecharCompetenciaEntrada, ResultadoOpe
       quantidade_contas: valores.quantidade_contas,
       valor_apresentado: valores.valor_apresentado,
     });
-    return { convenio: e.convenio, ano: e.ano, mes: e.mes, fechamento: id };
+    const [la, lm, ld] = prazo.limite.split('-');
+    return {
+      convenio: e.convenio,
+      ano: e.ano,
+      mes: e.mes,
+      fechamento: id,
+      limite: prazo.limite,
+      diasDeAtraso: prazo.diasDeAtraso,
+      alertas: prazo.atrasado
+        ? `Competência fechada ${prazo.diasDeAtraso} dia(s) depois do limite do faturamento (${ld}/${lm}/${la}).`
+        : '',
+    };
   },
   alvo: (_e, r) => ({ tabela: 'fechamento_competencia_fonte_pagadora', id: n(r['fechamento']) }),
+  trilha: (_e, r) => ({ dados: { limite: r['limite'], diasDeAtraso: r['diasDeAtraso'] } }),
 });
 
 /**
