@@ -4,9 +4,11 @@
 //   - a avaliação de um evento (sem gravar) e o consumo (grava cada limite alcançado em consumo_limite_utilizacao e
 //     soma o saldo mensal em saldo_utilizacao_beneficiario; o excedente com ação 'bloquear' recusa e nada grava).
 // A regra é do domínio (limite-utilizacao.ts: janela, alcance, avaliação, soma do saldo); aqui só a leitura e a gravação.
-// O consumo da janela é a soma exata dos registros de consumo entre o início e o fim dela. Sem dado presumido: o limite
-// somado num nível acima do beneficiário (família, contrato) ou contado por prestador sem o prestador do evento sai
-// como 'nao_apurado' (não bloqueia e não inventa consumo). Cada gravação é uma operação do Executor (trilha na mesma
+// O consumo da janela é a soma exata dos registros de consumo entre o início e o fim dela, no nível de acúmulo do limite
+// (P08b, domínio nivelDoAcumulo/grupoDoAcumulo): o beneficiário, a família (titular e dependentes do mesmo titular no
+// contrato) ou o contrato inteiro. Sem dado presumido: o nível de acúmulo ainda não classificado como beneficiário,
+// família ou contrato, ou o limite contado por prestador sem o prestador do evento, sai como 'nao_apurado' (não bloqueia
+// e não inventa consumo). O consumo trava o contrato (a família e o contrato inteiro ficam serializados). Cada gravação é uma operação do Executor (trilha na mesma
 // transação). O escopo é a operadora ligada ao estabelecimento da sessão; fora dele, 404 sem dizer se existe.
 import {
   type AcaoExcedente,
@@ -16,8 +18,11 @@ import {
   type ConsumoLimiteRegistrado,
   consumirSaldo,
   type EventoLimite,
+  grupoDoAcumulo,
   janelaDoLimite,
   limitesDoEvento,
+  type NivelAcumulo,
+  nivelDoAcumulo,
   problemasDoLimite,
   type RegraLimiteUtilizacao,
   repeticaoDoConsumo,
@@ -62,15 +67,19 @@ export interface LimiteLido extends RegraLimiteUtilizacao {
   id: number;
   versao: number;
   consideraPrestador: boolean;
-  /** Nível de acúmulo acima do beneficiário (família, contrato): o consumo não é apurado aqui. */
+  /** O nível de acúmulo cadastrado (nulo: o consumo é do beneficiário). */
   nivelAcumulo: number | null;
   nivelAcumuloDescricao: string | null;
+  /** De quem se soma o consumo (domínio nivelDoAcumulo); nulo: nível não classificado, consumo não apurado. */
+  acumulo?: NivelAcumulo | null;
   alvoDescricao: string | null;
   vigente: boolean;
 }
 
 export interface LimiteCadastro extends RegraLimiteUtilizacao {
   consideraPrestador: boolean;
+  /** O nível de acúmulo (nivel_acumulo_limite); ausente ou nulo: o consumo é do beneficiário. */
+  nivelAcumulo?: number | null;
 }
 
 export interface EventoConsumo {
@@ -96,6 +105,8 @@ export interface LimiteApurado {
   janela: { inicio: string; fim: string };
   situacao: 'dentro' | 'excedido' | 'nao_apurado';
   motivoNaoApurado: 'nivel-acumulo' | 'prestador-ausente' | null;
+  /** De quem se somou o consumo (nulo quando não apurado pelo nível). */
+  nivel: NivelAcumulo | null;
   acao: AcaoExcedente | null;
   avaliacao: AvaliacaoLimite | null;
 }
@@ -115,6 +126,8 @@ export interface SaldoLimite {
   restante: number | null;
   acaoExcedente: AcaoExcedente;
   motivoNaoApurado: 'nivel-acumulo' | 'prestador' | null;
+  /** De quem se soma o consumo (beneficiário, família, contrato); nulo quando o nível não está classificado. */
+  nivel: NivelAcumulo | null;
 }
 export interface Opcao {
   id: number;
@@ -127,6 +140,8 @@ export interface OpcoesLimite {
   grupos: Opcao[];
   especialidades: Opcao[];
   gruposCarencia: Opcao[];
+  /** Os níveis de acúmulo ativos, com a classificação (beneficiário, família, contrato ou outra, não apurada). */
+  niveisAcumulo: (Opcao & { nivel: NivelAcumulo | null })[];
 }
 
 const naoEncontrado = () =>
@@ -150,7 +165,7 @@ function exigir(problemas: readonly string[]): void {
 
 const SELECT_LIMITE = `SELECT l.id, l.versao, l.abrangencia, l.item_faturavel_id, l.grupo_procedimento_operadora_id,
        l.especialidade_medica_id, l.grupo_prazo_carencia_id, l.produto_plano_id, l.contrato_plano_id, l.prestador_rede_id,
-       l.nivel_acumulo_limite_id, n.descricao AS nivel_descricao, l.tipo_limite, l.quantidade_maxima, l.valor_maximo,
+       l.nivel_acumulo_limite_id, n.descricao AS nivel_descricao, n.abrangencia AS nivel_abrangencia, l.tipo_limite, l.quantidade_maxima, l.valor_maximo,
        l.periodo_quantidade, l.periodo_unidade, l.considera_prestador, l.considera_mes_atendimento,
        l.reinicia_aniversario_contrato, l.acao_excedente, l.vigencia_inicio, l.vigencia_fim,
        COALESCE(i.descricao, g.descricao, e.descricao, c.descricao) AS alvo_descricao,
@@ -188,17 +203,26 @@ export function limiteDaLinha(r: Record<string, unknown>): LimiteLido {
     fim: dataIso(r['vigencia_fim']),
     nivelAcumulo: inteiro(r['nivel_acumulo_limite_id']),
     nivelAcumuloDescricao: texto(r['nivel_descricao']),
+    acumulo:
+      inteiro(r['nivel_acumulo_limite_id']) === null
+        ? 'beneficiario'
+        : nivelDoAcumulo({ abrangencia: texto(r['nivel_abrangencia']) }),
     alvoDescricao: texto(r['alvo_descricao']),
     vigente: Number(r['vigente']) === 1,
   };
 }
 
+/** De quem se soma o consumo do limite: sem nível, do beneficiário; com nível, a classificação lida (nulo: não apura). */
+export function nivelDoLimite(l: Pick<LimiteLido, 'nivelAcumulo' | 'acumulo'>): NivelAcumulo | null {
+  return l.nivelAcumulo === null ? 'beneficiario' : (l.acumulo ?? null);
+}
+
 /** Por que o consumo da janela não é apurável aqui (nulo quando é). */
 export function motivoNaoApurado(
-  l: Pick<LimiteLido, 'nivelAcumulo' | 'consideraPrestador'>,
+  l: Pick<LimiteLido, 'nivelAcumulo' | 'acumulo' | 'consideraPrestador'>,
   prestador: number | null,
 ): 'nivel-acumulo' | 'prestador-ausente' | null {
-  if (l.nivelAcumulo !== null) return 'nivel-acumulo';
+  if (nivelDoLimite(l) === null) return 'nivel-acumulo';
   if (l.consideraPrestador && prestador === null) return 'prestador-ausente';
   return null;
 }
@@ -241,6 +265,7 @@ export function resultadoDoRepetido(
         situacao: r.situacao,
         motivoNaoApurado:
           r.situacao === 'nao_apurado' ? ((l && motivoNaoApurado(l, prestador)) ?? 'nivel-acumulo') : null,
+        nivel: r.situacao === 'nao_apurado' || !l ? null : nivelDoLimite(l),
         acao: r.acaoExcedente,
         avaliacao: null,
       };
@@ -279,6 +304,7 @@ export function apurarLimites(
         janela: janelas.get(l.id)!,
         situacao: a ? a.situacao : 'nao_apurado',
         motivoNaoApurado: a ? null : (motivo ?? 'nivel-acumulo'),
+        nivel: a ? nivelDoLimite(l) : null,
         acao: a?.acao ?? null,
         avaliacao: a,
       };
@@ -290,6 +316,8 @@ interface Beneficiario {
   id: number;
   operadora: number;
   contrato: number;
+  /** O titular do dependente ou agregado (nulo no titular): define a família. */
+  titular: number | null;
   produto: number | null;
   contratoInicio: string;
   contratoFim: string | null;
@@ -357,7 +385,9 @@ export class PortaLimitesUtilizacaoPropria {
     id: number,
     travar = false,
   ): Promise<Beneficiario> {
-    const sql = `SELECT b.id, k.id AS contrato, k.operadora_saude_id, k.produto_plano_id, k.inicio_vigencia, k.fim_vigencia
+    // Com a trava, o FOR UPDATE da junção trava também a linha do contrato: é a trava do grupo inteiro (a família e o
+    // contrato estão dentro do contrato), e consumos simultâneos de beneficiários do mesmo contrato passam um por vez.
+    const sql = `SELECT b.id, b.titular_beneficiario_plano_id, k.id AS contrato, k.operadora_saude_id, k.produto_plano_id, k.inicio_vigencia, k.fim_vigencia
         FROM beneficiario_plano b JOIN contrato_plano k ON k.id = b.contrato_plano_id
        WHERE b.id = ? AND k.estabelecimento_id = ? AND b.excluido_em IS NULL AND k.excluido_em IS NULL`;
     const [r] = travar
@@ -368,6 +398,7 @@ export class PortaLimitesUtilizacaoPropria {
       id: Number(r['id']),
       operadora: Number(r['operadora_saude_id']),
       contrato: Number(r['contrato']),
+      titular: inteiro(r['titular_beneficiario_plano_id']),
       produto: inteiro(r['produto_plano_id']),
       contratoInicio: dataIso(r['inicio_vigencia']) ?? '',
       contratoFim: dataIso(r['fim_vigencia']),
@@ -381,20 +412,44 @@ export class PortaLimitesUtilizacaoPropria {
     return rs.map(limiteDaLinha);
   }
 
-  /** A soma dos consumos do beneficiário no limite dentro da janela (por prestador quando o limite pede). */
+  /**
+   * A soma dos consumos do grupo de acúmulo do limite (beneficiário, família ou contrato, pelo domínio) dentro da janela,
+   * por prestador quando o limite pede. Na transação do consumo, a primeira leitura é a trava do beneficiário e do
+   * contrato; a fotografia da transação (leitura consistente) nasce depois dela e já vê o consumo de quem soltou a trava.
+   * A soma não trava linhas de consumo: travar a faixa do limite pegaria consumos de outros contratos e abriria impasse.
+   */
   private static async consumoDaJanela(
     l: Leitor,
-    benef: number,
+    b: Beneficiario,
     lim: LimiteLido,
     janela: { inicio: string; fim: string },
     prestador: number | null,
   ): Promise<{ quantidade: number; valor: number }> {
-    const r = await l.uma(
-      `SELECT COALESCE(SUM(quantidade), 0) AS q, COALESCE(SUM(valor), 0) AS v FROM consumo_limite_utilizacao
-        WHERE beneficiario_plano_id = ? AND limite_utilizacao_periodo_id = ? AND data_evento BETWEEN ? AND ?
-          AND (? = 0 OR prestador_rede_id <=> ?)`,
-      [benef, lim.id, janela.inicio, janela.fim, lim.consideraPrestador ? 1 : 0, prestador],
-    );
+    const g = grupoDoAcumulo(nivelDoLimite(lim) ?? 'beneficiario', {
+      id: b.id,
+      contrato: b.contrato,
+      titular: b.titular,
+    });
+    const sql = `SELECT COALESCE(SUM(c.quantidade), 0) AS q, COALESCE(SUM(c.valor), 0) AS v
+        FROM consumo_limite_utilizacao c JOIN beneficiario_plano b ON b.id = c.beneficiario_plano_id
+       WHERE b.contrato_plano_id = ? AND (? IS NULL OR b.id = ?)
+         AND (? IS NULL OR b.id = ? OR b.titular_beneficiario_plano_id = ?)
+         AND c.limite_utilizacao_periodo_id = ? AND c.data_evento BETWEEN ? AND ?
+         AND (? = 0 OR c.prestador_rede_id <=> ?)`;
+    const p = [
+      g.contrato,
+      g.beneficiario,
+      g.beneficiario,
+      g.titular,
+      g.titular,
+      g.titular,
+      lim.id,
+      janela.inicio,
+      janela.fim,
+      lim.consideraPrestador ? 1 : 0,
+      prestador,
+    ];
+    const [r] = await l.consultar(sql, p, { teto: 1 });
     return { quantidade: numero(r?.['q']) ?? 0, valor: numero(r?.['v']) ?? 0 };
   }
 
@@ -423,10 +478,7 @@ export class PortaLimitesUtilizacaoPropria {
       const j = janelaDoLimite(lim, e.data, { inicio: b.contratoInicio, fim: b.contratoFim });
       janelas.set(lim.id, j);
       if (motivoNaoApurado(lim, e.prestador) === null)
-        consumos.set(
-          lim.id,
-          await PortaLimitesUtilizacaoPropria.consumoDaJanela(l, b.id, lim, j, e.prestador),
-        );
+        consumos.set(lim.id, await PortaLimitesUtilizacaoPropria.consumoDaJanela(l, b, lim, j, e.prestador));
     }
     return apurarLimites(limites, janelas, consumos, e.prestador, {
       quantidade: e.quantidade,
@@ -440,44 +492,51 @@ export class PortaLimitesUtilizacaoPropria {
       await PortaLimitesUtilizacaoPropria.operadoraDoEst(l, est, op);
       const o = (rs: Record<string, unknown>[]) =>
         rs.map((r) => ({ id: Number(r['id']), rotulo: textoObrigatorio(r['rotulo']) }));
-      const [produtos, contratos, prestadores, grupos, especialidades, gruposCarencia] = await Promise.all([
-        l.consultar(
-          `SELECT id, CONCAT(codigo, ' — ', nome) AS rotulo FROM produto_plano
+      const [produtos, contratos, prestadores, grupos, especialidades, gruposCarencia, niveis] =
+        await Promise.all([
+          l.consultar(
+            `SELECT id, CONCAT(codigo, ' — ', nome) AS rotulo FROM produto_plano
             WHERE estabelecimento_id = ? AND excluido_em IS NULL ORDER BY codigo`,
-          [est],
-          { teto: 500 },
-        ),
-        l.consultar(
-          `SELECT id, numero AS rotulo FROM contrato_plano
+            [est],
+            { teto: 500 },
+          ),
+          l.consultar(
+            `SELECT id, numero AS rotulo FROM contrato_plano
             WHERE estabelecimento_id = ? AND operadora_saude_id = ? AND excluido_em IS NULL ORDER BY numero`,
-          [est, op],
-          { teto: 2000 },
-        ),
-        l.consultar(
-          `SELECT id, CONCAT(codigo, ' — ', nome) AS rotulo FROM prestador_rede
+            [est, op],
+            { teto: 2000 },
+          ),
+          l.consultar(
+            `SELECT id, CONCAT(codigo, ' — ', nome) AS rotulo FROM prestador_rede
             WHERE estabelecimento_id = ? AND excluido_em IS NULL ORDER BY nome`,
-          [est],
-          { teto: 2000 },
-        ),
-        l.consultar(
-          `SELECT id, CONCAT(codigo, ' — ', descricao) AS rotulo FROM grupo_procedimento_operadora
+            [est],
+            { teto: 2000 },
+          ),
+          l.consultar(
+            `SELECT id, CONCAT(codigo, ' — ', descricao) AS rotulo FROM grupo_procedimento_operadora
             WHERE ativo = TRUE ORDER BY codigo`,
-          [],
-          { teto: 2000 },
-        ),
-        l.consultar(
-          `SELECT id, CONCAT(codigo, ' — ', descricao) AS rotulo FROM especialidade_medica
+            [],
+            { teto: 2000 },
+          ),
+          l.consultar(
+            `SELECT id, CONCAT(codigo, ' — ', descricao) AS rotulo FROM especialidade_medica
             WHERE ativo = TRUE ORDER BY descricao`,
-          [],
-          { teto: 2000 },
-        ),
-        l.consultar(
-          `SELECT id, CONCAT(codigo, ' — ', descricao) AS rotulo FROM grupo_prazo_carencia
+            [],
+            { teto: 2000 },
+          ),
+          l.consultar(
+            `SELECT id, CONCAT(codigo, ' — ', descricao) AS rotulo FROM grupo_prazo_carencia
             WHERE ativo = TRUE ORDER BY codigo`,
-          [],
-          { teto: 500 },
-        ),
-      ]);
+            [],
+            { teto: 500 },
+          ),
+          l.consultar(
+            `SELECT id, CONCAT(codigo, ' — ', descricao) AS rotulo, abrangencia FROM nivel_acumulo_limite
+            WHERE ativo = TRUE ORDER BY ordem, codigo`,
+            [],
+            { teto: 500 },
+          ),
+        ]);
       return {
         produtos: o(produtos),
         contratos: o(contratos),
@@ -485,6 +544,11 @@ export class PortaLimitesUtilizacaoPropria {
         grupos: o(grupos),
         especialidades: o(especialidades),
         gruposCarencia: o(gruposCarencia),
+        niveisAcumulo: niveis.map((r) => ({
+          id: Number(r['id']),
+          rotulo: textoObrigatorio(r['rotulo']),
+          nivel: nivelDoAcumulo({ abrangencia: texto(r['abrangencia']) }),
+        })),
       };
     });
   }
@@ -551,6 +615,11 @@ export class PortaLimitesUtilizacaoPropria {
         );
         await existe('SELECT 1 AS ok FROM grupo_procedimento_operadora WHERE id = ?', e.grupo, 'grupo');
         await existe(
+          'SELECT 1 AS ok FROM nivel_acumulo_limite WHERE id = ? AND ativo = TRUE',
+          e.nivelAcumulo ?? null,
+          'nivelAcumulo',
+        );
+        await existe(
           'SELECT 1 AS ok FROM especialidade_medica WHERE id = ?',
           e.especialidade,
           'especialidade',
@@ -596,6 +665,7 @@ export class PortaLimitesUtilizacaoPropria {
           produto_plano_id: e.plano,
           contrato_plano_id: e.contrato,
           prestador_rede_id: e.prestador,
+          nivel_acumulo_limite_id: e.nivelAcumulo ?? null,
           abrangencia: e.abrangencia,
           item_faturavel_id: e.procedimento,
           grupo_procedimento_operadora_id: e.grupo,
@@ -665,10 +735,11 @@ export class PortaLimitesUtilizacaoPropria {
       for (const x of doBenef) {
         const janela = janelaDoLimite(x, data, { inicio: b.contratoInicio, fim: b.contratoFim });
         const maximo = (x.tipo === 'valor' ? x.valorMaximo : x.quantidadeMaxima) ?? 0;
-        const motivo = x.nivelAcumulo !== null ? 'nivel-acumulo' : x.consideraPrestador ? 'prestador' : null;
+        const nivel = nivelDoLimite(x);
+        const motivo = nivel === null ? 'nivel-acumulo' : x.consideraPrestador ? 'prestador' : null;
         let consumido: number | null = null;
         if (motivo === null) {
-          const k = await PortaLimitesUtilizacaoPropria.consumoDaJanela(l, b.id, x, janela, null);
+          const k = await PortaLimitesUtilizacaoPropria.consumoDaJanela(l, b, x, janela, null);
           consumido = x.tipo === 'valor' ? k.valor : k.quantidade;
         }
         saida.push({
@@ -682,6 +753,7 @@ export class PortaLimitesUtilizacaoPropria {
             consumido === null ? null : Math.max(0, Math.round((maximo - consumido) * 10_000) / 10_000),
           acaoExcedente: x.acaoExcedente,
           motivoNaoApurado: motivo,
+          nivel,
         });
       }
       return saida;

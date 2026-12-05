@@ -349,3 +349,79 @@ export function acaoDosRegistrados(registrados: readonly ConsumoLimiteRegistrado
       acao = r.acaoExcedente;
   return acao;
 }
+
+// ── Nível de acúmulo: de quem se soma o consumo (beneficiário, família ou contrato) ─────────────────────────────────
+
+/**
+ * O nível em que o consumo do limite se soma (prática das operadoras):
+ *   - 'beneficiario': só o consumo do próprio beneficiário;
+ *   - 'familia': o titular e os dependentes e agregados do mesmo titular, no mesmo contrato (limite familiar);
+ *   - 'contrato': todos os beneficiários do contrato (limite do contrato, comum no coletivo empresarial).
+ */
+export type NivelAcumulo = 'beneficiario' | 'familia' | 'contrato';
+export const NIVEIS_ACUMULO: readonly NivelAcumulo[] = ['beneficiario', 'familia', 'contrato'];
+
+/**
+ * O nível de acúmulo do limite a partir da classificação do nível cadastrado (a abrangência do nível de acúmulo):
+ *   - sem nível cadastrado: o consumo é do beneficiário;
+ *   - 'beneficiario', 'familia' ou 'contrato': o mesmo nível;
+ *   - outra classificação ('grupo', 'subgrupo', 'procedimento': dizem o que se conta, não de quem, e a importação as
+ *     usa enquanto o cliente não classifica): nulo, o consumo não é apurado (sem dado presumido) até a classificação.
+ */
+export function nivelDoAcumulo(nivel: { readonly abrangencia: string | null } | null): NivelAcumulo | null {
+  if (nivel === null) return 'beneficiario';
+  return NIVEIS_ACUMULO.find((n) => n === nivel.abrangencia) ?? null;
+}
+
+/** Um beneficiário como o acúmulo o vê: o contrato e o titular (nulo no próprio titular). */
+export interface MembroAcumulo {
+  readonly id: number;
+  readonly contrato: number;
+  readonly titular: number | null;
+}
+
+/**
+ * O grupo cujo consumo se soma, a partir do beneficiário do evento. Os campos nulos não filtram:
+ *   - beneficiário: o contrato e o próprio beneficiário;
+ *   - família: o contrato e o titular (o do dependente, ou o próprio beneficiário quando é o titular);
+ *   - contrato: só o contrato.
+ */
+export interface GrupoAcumulo {
+  readonly nivel: NivelAcumulo;
+  readonly contrato: number;
+  readonly titular: number | null;
+  readonly beneficiario: number | null;
+}
+
+export function grupoDoAcumulo(nivel: NivelAcumulo, b: MembroAcumulo): GrupoAcumulo {
+  if (nivel === 'contrato') return { nivel, contrato: b.contrato, titular: null, beneficiario: null };
+  if (nivel === 'familia')
+    return { nivel, contrato: b.contrato, titular: b.titular ?? b.id, beneficiario: null };
+  return { nivel, contrato: b.contrato, titular: null, beneficiario: b.id };
+}
+
+/**
+ * O beneficiário entra na soma do grupo: mesmo contrato e, conforme o nível, o próprio beneficiário ou a família do
+ * titular. A situação de hoje não tira ninguém: o consumo registrado na janela aconteceu e continua contando.
+ */
+export function pertenceAoGrupo(g: GrupoAcumulo, m: MembroAcumulo): boolean {
+  if (m.contrato !== g.contrato) return false;
+  if (g.beneficiario !== null && m.id !== g.beneficiario) return false;
+  if (g.titular !== null && m.id !== g.titular && m.titular !== g.titular) return false;
+  return true;
+}
+
+/** O consumo do grupo: a soma só dos consumos dos membros (zero quando nenhum é do grupo). */
+export function consumoDoGrupo(
+  g: GrupoAcumulo,
+  consumos: readonly (ConsumoLimite & { readonly membro: MembroAcumulo })[],
+): ConsumoLimite {
+  let quantidade = 0;
+  let valor = 0;
+  for (const c of consumos)
+    if (pertenceAoGrupo(g, c.membro)) {
+      quantidade += c.quantidade;
+      valor += c.valor;
+    }
+  return { quantidade: arred(quantidade, 4), valor: arred(valor, 2) };
+}

@@ -5,6 +5,10 @@
 // 'alertar' marcado como excedido, mostra o saldo da janela e encerra pela vigência (a linha fica). O consumo é
 // idempotente por evento: a mesma conta médica repetida devolve o registrado (repetido) sem somar, com outros dados é
 // recusada, e a conta médica de outro estabelecimento ou de outro beneficiário é recusada sem gravar.
+// P08b (nível de acúmulo): o limite da família soma o titular e os dependentes do mesmo titular (outro titular do mesmo
+// contrato não entra), o do contrato soma todos os beneficiários do contrato, dois consumos simultâneos no limite do
+// contrato passam um por vez (a trava do grupo: um segue, o outro é recusado), e o nível ainda não classificado sai
+// 'nao_apurado' sem bloquear. Escrito, não rodado (rodada construir-parciais, trabalho leve).
 // SGH_NUCLEO_SEM_BANCO=1 pula.
 import { NucleoProprio } from '@sgh/nucleo';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -118,6 +122,56 @@ describe.skipIf(SEM_BANCO)('limite de utilização por período (MariaDB, client
     }
   };
 
+  /** O nível de acúmulo sintético com a classificação dada (linha de domínio, reaproveitada entre execuções). */
+  const nivelAcumulo = (codigo: string, abrangencia: string) =>
+    nucleo.escrever({ cliente: CLIENTE, correlacao: 't-p10-08b-nivel' }, async (e) => {
+      const l = await e.uma<{ id: number }>('SELECT id FROM nivel_acumulo_limite WHERE codigo = ?', [codigo]);
+      if (l) {
+        await e.executar('UPDATE nivel_acumulo_limite SET abrangencia = ?, ativo = TRUE WHERE id = ?', [
+          abrangencia,
+          l.id,
+        ]);
+        return Number(l.id);
+      }
+      return e.inserir(
+        'INSERT INTO nivel_acumulo_limite (codigo, descricao, abrangencia, criado_em) VALUES (?, ?, ?, ?)',
+        [codigo, `NIVEL SINTETICO ${codigo}`, abrangencia, new Date()],
+      );
+    });
+  const OUTRO_TITULAR = 'TITULAR 2 SINTETICO L0209';
+  const MATRICULA_OUTRO = `${P}LIM3`;
+  /** Outro titular (outra família) no mesmo contrato da massa; sai no afterAll, depois dos consumos. */
+  const outroTitular = () =>
+    nucleo.escrever({ cliente: CLIENTE, correlacao: 't-p10-08b-titular' }, async (e) => {
+      const ja = await e.uma<{ id: number }>('SELECT id FROM beneficiario_plano WHERE matricula = ?', [
+        MATRICULA_OUTRO,
+      ]);
+      if (ja) return Number(ja.id);
+      const agora = new Date();
+      const pessoa = await e.inserir(
+        "INSERT INTO pessoa_fisica (nome, data_nascimento, criado_em) VALUES (?, '1982-07-20', ?)",
+        [OUTRO_TITULAR, agora],
+      );
+      const base = await e.uma<{ plano_comercializado_id: number }>(
+        'SELECT plano_comercializado_id FROM beneficiario_plano WHERE id = ?',
+        [m.beneficiario],
+      );
+      return e.inserir(
+        `INSERT INTO beneficiario_plano (contrato_plano_id, plano_comercializado_id, pessoa_fisica_id, tipo, matricula,
+           data_adesao, inicio_vigencia, criado_em) VALUES (?, ?, ?, 'titular', ?, '2024-01-01', '2024-01-01', ?)`,
+        [m.contrato, base?.plano_comercializado_id, pessoa, MATRICULA_OUTRO, agora],
+      );
+    });
+  const removerOutroTitular = () =>
+    nucleo.escrever({ cliente: CLIENTE, correlacao: 't-p10-08b-titular' }, async (e) => {
+      // Ordem das FKs: os consumos e os saldos (limpar) já saíram; o beneficiário antes da pessoa.
+      await e.executar('DELETE FROM beneficiario_plano WHERE matricula = ?', [MATRICULA_OUTRO]);
+      await e.executar(
+        'DELETE FROM pessoa_fisica WHERE nome = ? AND id NOT IN (SELECT pessoa_fisica_id FROM beneficiario_plano)',
+        [OUTRO_TITULAR],
+      );
+    });
+
   beforeAll(async () => {
     nucleo = new NucleoProprio();
     m = await prepararMassa(nucleo);
@@ -132,6 +186,7 @@ describe.skipIf(SEM_BANCO)('limite de utilização por período (MariaDB, client
   afterAll(async () => {
     if (m) {
       await limpar();
+      await removerOutroTitular();
       await limparNegocio(nucleo, m);
     }
     await nucleo?.encerrar();
@@ -320,5 +375,138 @@ describe.skipIf(SEM_BANCO)('limite de utilização por período (MariaDB, client
       ),
     ).toBe(0);
     expect(await saldoAbril()).toBe(s1);
+  });
+  // ── P08b: limite somado por família e por contrato (nivel_acumulo_limite) ──────────────────────────────────────────
+  const MAIO = '2026-05-12';
+  const de = (beneficiario: number, quantidade: number, valor = 0) => ({
+    ...evento(quantidade),
+    beneficiario,
+    data: MAIO,
+    valor,
+  });
+
+  it('família: titular e dependente somam no mesmo limite; o outro titular do contrato tem o seu', async () => {
+    await limpar();
+    expect(m.dependente).toBeGreaterThan(0);
+    const outro = await outroTitular();
+    const fam = await nivelAcumulo(`${P}-ACU-FAM`, 'familia');
+    await porta.incluir(
+      contexto(m),
+      m.operadora,
+      cadastro({ nivelAcumulo: fam }),
+      trilha('operadora.limite-utilizacao.incluido'),
+    );
+    const t = trilha('operadora.limite-utilizacao.consumido');
+    const r1 = await porta.consumir(contexto(m), de(m.beneficiario, 1), t);
+    expect(r1.limites[0]).toMatchObject({ situacao: 'dentro', nivel: 'familia' });
+    const r2 = await porta.consumir(contexto(m), de(m.dependente, 1), t);
+    expect(r2.limites[0]?.avaliacao).toMatchObject({ saldoAntes: 1, excedente: 0 });
+    // A família chegou a 2: o dependente e o titular já não passam.
+    expect(await porta.avaliar(contexto(m), de(m.beneficiario, 1))).toMatchObject({
+      permitido: false,
+      acao: 'bloquear',
+    });
+    expect(await recusada(porta.consumir(contexto(m), de(m.dependente, 1), t))).toBe('limite-excedido');
+    // O outro titular é outra família: o limite dele está inteiro.
+    const r3 = await porta.consumir(contexto(m), de(outro, 2), t);
+    expect(r3.limites[0]).toMatchObject({ situacao: 'dentro', nivel: 'familia' });
+    expect((await porta.saldo(contexto(m), m.dependente, MAIO))[0]).toMatchObject({
+      nivel: 'familia',
+      consumido: 2,
+      restante: 0,
+      motivoNaoApurado: null,
+    });
+    expect((await porta.saldo(contexto(m), outro, MAIO))[0]).toMatchObject({ consumido: 2, restante: 0 });
+    // O saldo mensal gravado continua por beneficiário (o consumo de cada um), a soma é da janela.
+    const saldos = await ler(
+      `SELECT beneficiario_plano_id AS b, quantidade_utilizada AS q FROM saldo_utilizacao_beneficiario
+        WHERE limite_utilizacao_periodo_id IN (SELECT id FROM limite_utilizacao_periodo WHERE operadora_saude_id = ?)
+        ORDER BY beneficiario_plano_id`,
+      [m.operadora],
+    );
+    expect(saldos.map((x) => [Number(x['b']), Number(x['q'])])).toEqual(
+      [
+        [m.beneficiario, 1],
+        [m.dependente, 1],
+        [outro, 2],
+      ].sort((a, b) => a[0]! - b[0]!),
+    );
+    expect(await contar('consumo_limite_utilizacao')).toBe(3);
+  });
+
+  it('contrato: todos os beneficiários do contrato somam em valor; o excedente bloqueado não grava', async () => {
+    await limpar();
+    const outro = await outroTitular();
+    const ctr = await nivelAcumulo(`${P}-ACU-CTR`, 'contrato');
+    await porta.incluir(
+      contexto(m),
+      m.operadora,
+      cadastro({ nivelAcumulo: ctr, tipo: 'valor', quantidadeMaxima: null, valorMaximo: 300 }),
+      trilha('operadora.limite-utilizacao.incluido'),
+    );
+    const t = trilha('operadora.limite-utilizacao.consumido');
+    for (const b of [m.beneficiario, m.dependente, outro]) {
+      const r = await porta.consumir(contexto(m), de(b, 1, 100), t);
+      expect(r.limites[0]).toMatchObject({ situacao: 'dentro', nivel: 'contrato' });
+    }
+    expect(await recusada(porta.consumir(contexto(m), de(outro, 1, 0.01), t))).toBe('limite-excedido');
+    expect(await contar('consumo_limite_utilizacao')).toBe(3);
+    for (const b of [m.beneficiario, m.dependente, outro])
+      expect((await porta.saldo(contexto(m), b, MAIO))[0]).toMatchObject({
+        nivel: 'contrato',
+        tipo: 'valor',
+        maximo: 300,
+        consumido: 300,
+        restante: 0,
+      });
+  });
+
+  it('contrato: dois consumos simultâneos de famílias diferentes passam um por vez (um segue, o outro é recusado)', async () => {
+    await limpar();
+    const outro = await outroTitular();
+    const ctr = await nivelAcumulo(`${P}-ACU-CTR`, 'contrato');
+    await porta.incluir(
+      contexto(m),
+      m.operadora,
+      cadastro({ nivelAcumulo: ctr, quantidadeMaxima: 1 }),
+      trilha('operadora.limite-utilizacao.incluido'),
+    );
+    const t = trilha('operadora.limite-utilizacao.consumido');
+    const r = await Promise.allSettled([
+      porta.consumir(contexto(m), de(m.beneficiario, 1), t),
+      new PortaLimitesUtilizacaoPropria(nucleo, CLIENTE).consumir(contexto(m), de(outro, 1), t),
+    ]);
+    expect(r.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
+    const falha = r.find((x) => x.status === 'rejected');
+    expect(falha && codigoDe(falha.reason)).toBe('limite-excedido');
+    expect(await contar('consumo_limite_utilizacao')).toBe(1);
+  });
+
+  it('nível não classificado (grupo, o da importação): consumo não apurado, não bloqueia nem inventa soma', async () => {
+    await limpar();
+    const grp = await nivelAcumulo(`${P}-ACU-GRP`, 'grupo');
+    await porta.incluir(
+      contexto(m),
+      m.operadora,
+      cadastro({ nivelAcumulo: grp, quantidadeMaxima: 1 }),
+      trilha('operadora.limite-utilizacao.incluido'),
+    );
+    const r = await porta.consumir(
+      contexto(m),
+      de(m.beneficiario, 5),
+      trilha('operadora.limite-utilizacao.consumido'),
+    );
+    expect(r).toMatchObject({ permitido: true, acao: null });
+    expect(r.limites[0]).toMatchObject({
+      situacao: 'nao_apurado',
+      motivoNaoApurado: 'nivel-acumulo',
+      nivel: null,
+    });
+    expect((await porta.saldo(contexto(m), m.beneficiario, MAIO))[0]).toMatchObject({
+      consumido: null,
+      restante: null,
+      nivel: null,
+      motivoNaoApurado: 'nivel-acumulo',
+    });
   });
 });
