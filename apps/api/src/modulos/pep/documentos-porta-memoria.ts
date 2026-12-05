@@ -1514,7 +1514,7 @@ export class PortaDocumentosMemoria implements PortaDocumentos {
               { evento: 'inativacao', em: agora, motivo: MOTIVO_RETIRADA_PELO_RASCUNHO },
             ],
           };
-          await this.auditar(c, login, 'pep.alergia.finalizarRascunho', {
+          await this.auditar(c, login, 'pep.alergia.finalizar_rascunho', {
             tabela: 'alergia_paciente',
             id: a.id,
             paciente: x.paciente,
@@ -1535,7 +1535,7 @@ export class PortaDocumentosMemoria implements PortaDocumentos {
           profissional: `PROFISSIONAL ${M}`,
           principios: [],
         });
-        await this.auditar(c, login, 'pep.alergia.finalizarRascunho', {
+        await this.auditar(c, login, 'pep.alergia.finalizar_rascunho', {
           tabela: 'alergia_paciente',
           id: r.id,
           paciente: x.paciente,

@@ -1225,7 +1225,7 @@ export function operacoesDocumentosPropria(
     return gravar(
       c,
       ctx,
-      'pep.alergia.finalizarRascunho',
+      'pep.alergia.finalizar_rascunho',
       x,
       ['alergia_paciente', 'alergia_paciente_evento'],
       async (tx, est) => {

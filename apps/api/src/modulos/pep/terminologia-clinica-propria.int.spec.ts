@@ -77,6 +77,7 @@ describe.skipIf(SEM_BANCO)(
         "UPDATE regiao_anatomica_codificada SET regiao_superior_id = NULL WHERE sistema_codificacao = 'c2032'",
       );
       await e.executar("DELETE FROM regiao_anatomica_codificada WHERE sistema_codificacao = 'c2032'");
+      await e.executar("DELETE FROM exame WHERE codigo = 'C2032-EX'");
       await e.executar(
         `DELETE q FROM termo_equivalencia q JOIN termo_terminologia t ON t.id = q.termo_terminologia_id
         WHERE t.codigo_termo LIKE 'C2032-%'`,
@@ -132,9 +133,11 @@ describe.skipIf(SEM_BANCO)(
         reg.mao = await regiao('C2032-MAO', 'regiao', null);
         reg.dedo = await regiao('C2032-DEDO', 'localizacao_primaria', reg.mao);
         reg.velha = await regiao('C2032-VELHA', 'regiao', null, false);
-        const ex = await e.uma<{ id: number }>('SELECT id FROM exame ORDER BY id LIMIT 1');
-        if (!ex) throw new Error('cliente de teste sem exame no catálogo');
-        ids.exame = Number(ex.id);
+        // Exame sintético do próprio teste: não depende do catálogo do cliente de teste (pode estar vazio).
+        ids.exame = await e.inserir(
+          "INSERT INTO exame (codigo, sigla, nome, tipo_servico, criado_em) VALUES ('C2032-EX', 'C2032', ?, 'outro', ?)",
+          ['Exame sintético C2032', agora],
+        );
         const outro = await e.uma<{ id: number }>(
           'SELECT id FROM paciente WHERE id <> ? ORDER BY id LIMIT 1',
           [m!.paciente],

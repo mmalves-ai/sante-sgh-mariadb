@@ -467,10 +467,9 @@ describe.skipIf(SEM_BANCO)('dados demográficos do paciente no banco próprio', 
       [novo, true, '2026-11-01', null, `IRMA ${NOME}`],
       [id, false, '2026-10-01', '2026-10-20', null],
     ]);
-    // A doença crônica não entra na lista de vulnerabilidades (listas separadas).
-    expect((await demografia.demografia(c(), adulta, true)).vulnerabilidades.some((v) => v.id === id)).toBe(
-      false,
-    );
+    // A doença crônica não entra na lista de vulnerabilidades (listas separadas): a lista de vulnerabilidades é a
+    // mesma de antes das doenças crônicas (os ids são de tabelas diferentes e podem coincidir; não se comparam).
+    expect((await demografia.demografia(c(), adulta, true)).vulnerabilidades).toEqual(d.vulnerabilidades);
     expect(
       await contar(
         'SELECT COUNT(*) AS n FROM paciente_condicao_cronica WHERE paciente_id = ? AND excluido_em IS NOT NULL',
