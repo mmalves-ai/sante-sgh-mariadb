@@ -7,11 +7,59 @@
 // prescreve medicamento; os cadastros de prescrição em consulta, o local de assistência no cadastro genérico e a
 // farmácia incluindo um kit de solução na edição do cadastro. Sessão real sobre a fonte sintética e a porta da
 // prescrição em MEMÓRIA (pacientes, produtos e cadastros SINTÉTICOS; nada vai à cópia). axe sem violação séria.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page, type Route, test } from '@playwright/test';
 import { conectadoNaRedeIsolada, semViolacaoAxe, vigiarExternas } from './ajuda.js';
 import { escolher, rotulosDoCombo } from './combos.js';
 
 const SENHA = 'Sintetico#2026';
+
+// Kits do cadastro dos padrões (C2-097) no contrato do servidor (GET/POST /api/pep/prescricao/padroes/kits), com os
+// itens do catálogo sintético da prescrição (502 ceftriaxona, 504 cloreto de sódio, 508 glicose).
+const itemKit = (sequencia: number, item: number, itemNome: string, papel: string) => ({
+  sequencia,
+  item,
+  itemNome,
+  papel,
+  quantidade: 1,
+  unidade: null,
+  via: null,
+  frequencia: null,
+  faturavel: true,
+  observacao: null,
+});
+const kitSintetico = (id: number, codigo: string, nome: string, tipoKit: string, itens: unknown[]) => ({
+  id,
+  versao: 1,
+  codigo,
+  nome,
+  tipoKit,
+  item: null,
+  via: null,
+  frequencia: null,
+  doseInicial: null,
+  doseFinal: null,
+  velocidade: null,
+  unidadeInfusao: null,
+  ativo: true,
+  itens,
+});
+const KIT_CEFTRIAXONA = kitSintetico(81, 'KIT-CEF', 'CEFTRIAXONA SINTETICO 1 G EV', 'medicamento', [
+  itemKit(1, 502, 'CEFTRIAXONA SINTETICO 1 G', 'principal'),
+  itemKit(2, 504, 'CLORETO DE SÓDIO SINTETICO 0,9%', 'diluente'),
+]);
+const KIT_SORO = kitSintetico(82, 'KIT-SORO', 'SORO DE MANUTENÇÃO SINTÉTICO', 'solucao', [
+  itemKit(1, 508, 'GLICOSE SINTETICO 5%', 'diluente'),
+]);
+
+function simularKits(page: Page): Record<string, unknown>[] {
+  const gravados: Record<string, unknown>[] = [];
+  void page.route(/\/api\/pep\/prescricao\/padroes\/kits$/, (r: Route) => {
+    if (r.request().method() === 'GET') return r.fulfill({ json: { kits: [KIT_CEFTRIAXONA, KIT_SORO] } });
+    gravados.push(r.request().postDataJSON() as Record<string, unknown>);
+    return r.fulfill({ json: { id: 900 + gravados.length, versao: 1 } });
+  });
+  return gravados;
+}
 
 async function entrar(page: Page, login: string): Promise<void> {
   await page.goto('/entrar');
@@ -284,6 +332,8 @@ test.describe('Prescrição eletrônica @M24 @fase2', () => {
         return { abertos: w.abertos, impressoes: w.impressoes };
       });
     const imprimir = page.getByTestId('imprimir-prescricao');
+    // A primeira impressão pede a justificativa (motivo da via 1, F3.9-2); sem ela o formulário não envia.
+    await imprimir.getByLabel('Justificativa da impressão').fill('Via para o prontuário do plantão');
     await imprimir.getByRole('button', { name: 'Imprimir' }).click();
     await expect.poll(async () => (await contar()).abertos + (await contar()).impressoes).toBe(1);
     console.log(
@@ -340,18 +390,22 @@ test.describe('Prescrição eletrônica @M24 @fase2', () => {
   test('cadastros de prescrição: consulta, o local de assistência e a edição dos kits pela farmácia', async ({
     page,
   }) => {
+    // Os kits são o cadastro dos padrões da prescrição (C2-097), que só existe no banco do cliente: na fonte
+    // sintética a API responde 503. As respostas dele são simuladas no contrato do servidor, com massa SINTÉTICA
+    // (o efeito no banco está em prescricao-propria-protocolos.int.spec.ts); a busca do item no catálogo é a real.
+    const gravados = simularKits(page);
     // A farmácia NÃO tem a opção da prescrição (2601): os cadastros abrem pelas opções de cada cadastro (M06).
     await entrar(page, 'SINT.FARMACIA');
     await page.goto('/cadastros/prescricao/kits');
     await expect(page).not.toHaveURL(/sem-permissao/);
-    const kits = page.getByTestId('consulta-kitsMedicamento');
-    await expect(kits.getByTestId('lista-kitsMedicamento')).toContainText('CEFTRIAXONA');
-    await kits
-      .getByRole('button', { name: /^Componentes de / })
-      .first()
-      .click();
-    await expect(kits.locator('[data-testid^="filhos-kitsMedicamento-"]')).toBeVisible();
-    await expect(page.getByTestId('lista-kitsSolucao')).toContainText('SORO');
+    const kits = page.getByTestId('padroes-kits');
+    await expect(kits).toContainText('CEFTRIAXONA');
+    await expect(kits).toContainText('SORO');
+    // O kit aberto traz os componentes (o principal e o diluente) na mesma tela.
+    await kits.getByTestId(`padrao-${KIT_CEFTRIAXONA.id}`).click();
+    const aberto = page.getByTestId('padrao-edicao');
+    await expect(aberto.getByTestId('padrao-item-catalogo-0')).toHaveValue(/^CEFTRIAXONA /);
+    await expect(aberto.getByTestId('padrao-item-catalogo-1')).toHaveValue(/^CLORETO DE SÓDIO /);
     await semViolacaoAxe(page, 'kits de medicamentos e de soluções');
     await page.goto('/cadastros/prescricao/parametros-item');
     const par = page.getByTestId('consulta-parametrosItem');
@@ -374,24 +428,34 @@ test.describe('Prescrição eletrônica @M24 @fase2', () => {
     await form.getByTestId('botao-salvar').click();
     await expect(page.getByTestId('mensagem-dominio')).toContainText('Incluído com o código');
 
-    // P-CAD-1: a farmácia edita os kits pelo cadastro, logo abaixo da consulta (mestre e materiais).
+    // P-CAD-1: a farmácia edita os kits pelo cadastro, na mesma tela da lista (mestre e itens).
     await page.context().clearCookies();
     await entrar(page, 'SINT.FARMACIA');
     await page.goto('/cadastros/prescricao/kits');
-    const edicao = page.getByTestId('edicao-cadastro');
     await expect(
-      edicao.getByRole('heading', { level: 2, name: 'Kits de medicamentos e de soluções' }),
+      page.getByRole('heading', { level: 1, name: 'Kits de medicamentos e de soluções' }),
     ).toBeVisible();
-    expect(await rotulosDoCombo(edicao.getByTestId('grupo-escolha'))).toContain('Kits de soluções');
-    await escolher(edicao.getByTestId('grupo-escolha'), { rotulo: 'Kits de soluções' });
-    await edicao.getByTestId('botao-incluir').click();
-    const kit = page.getByTestId('form-dominio');
-    await kit.getByLabel('Kit de solução').fill('Kit sintético E2E');
-    await escolher(kit.getByLabel('Frequência'), { indice: 0 });
-    await escolher(kit.getByLabel('Via'), 'EV');
-    await escolher(kit.getByLabel('Iniciar a administração agora'), 'F');
-    await kit.getByTestId('botao-salvar').click();
-    await expect(page.getByTestId('mensagem-dominio')).toContainText('Incluído com o código');
+    await page.getByTestId('padrao-novo').click();
+    const kit = page.getByTestId('padrao-edicao');
+    await kit.getByTestId('padrao-codigo').fill('KIT-SINT-E2E');
+    await kit.getByTestId('padrao-nome').fill('Kit sintético E2E');
+    expect(await rotulosDoCombo(kit.getByTestId('padrao-tipo-kit'))).toContain('Solução');
+    await escolher(kit.getByTestId('padrao-tipo-kit'), 'solucao');
+    await kit.getByTestId('padrao-item-catalogo-0').fill('GLICOSE SINTETICO 5%');
+    await kit.getByTestId('padrao-item-quantidade-0').fill('1');
+    await escolher(kit.getByTestId('padrao-item-unidade-0'), { indice: 1 });
+    // Kit de solução sem o diluente: a regra do domínio trava o Salvar na hora.
+    await expect(page.getByTestId('padrao-problemas')).toContainText('diluente');
+    await expect(page.getByTestId('padrao-salvar')).toBeDisabled();
+    await escolher(kit.getByTestId('padrao-item-papel-0'), 'diluente');
+    await expect(page.getByTestId('padrao-problemas')).toHaveCount(0);
+    await page.getByTestId('padrao-salvar').click();
+    await expect(page.getByTestId('padrao-aviso')).toBeVisible();
+    expect(gravados.at(-1)).toMatchObject({
+      codigo: 'KIT-SINT-E2E',
+      tipoKit: 'solucao',
+      itens: [{ sequencia: 1, item: 508, papel: 'diluente', quantidade: 1 }],
+    });
     await semViolacaoAxe(page, 'edição dos kits');
   });
 

@@ -1,6 +1,6 @@
 // Utilidades do E2E do M07: preferências antes de carregar, axe e vigia de requisições externas.
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Locator, type Page } from '@playwright/test';
+import { type BrowserContext, expect, type Locator, type Page } from '@playwright/test';
 
 /** Origem do servidor do E2E (E2E_PORTAS troca a porta da web; ver playwright.config.ts). */
 export const ORIGEM = `http://127.0.0.1:${/^(\d{4,5}):/.exec(process.env['E2E_PORTAS'] ?? '')?.[1] ?? '5300'}`;
@@ -35,6 +35,18 @@ export async function conectadoNaRedeIsolada(page: Page): Promise<void> {
     window.addEventListener('offline', () => (conectado = false), { capture: true });
     Object.defineProperty(Navigator.prototype, 'onLine', { configurable: true, get: () => conectado });
   });
+  // Na rede isolada o navegador já está fora da rede: o setOffline do contexto não muda o estado real e por isso
+  // não dispara 'offline'/'online'. Depois do setOffline, o evento correspondente vai a cada página do contexto (o
+  // listener acima acompanha; um evento repetido do próprio navegador não muda nada).
+  const contexto = page.context() as BrowserContext & { __redeIsolada?: true };
+  if (contexto.__redeIsolada) return;
+  contexto.__redeIsolada = true;
+  const original = contexto.setOffline.bind(contexto);
+  contexto.setOffline = async (offline: boolean) => {
+    await original(offline);
+    for (const p of contexto.pages())
+      await p.evaluate((o) => window.dispatchEvent(new Event(o ? 'offline' : 'online')), offline);
+  };
 }
 
 /** Toda requisição que não seja do próprio servidor local (ou data:/blob:) é externa e falha o teste. */
