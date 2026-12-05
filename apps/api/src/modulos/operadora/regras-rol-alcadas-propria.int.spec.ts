@@ -102,7 +102,7 @@ describe.skipIf(SEM_BANCO)('regras do rol e alçadas (MariaDB, cliente f22_o2)',
       `INSERT INTO usuario_estabelecimento (usuario_id, estabelecimento_id, vigencia_inicio, criado_em)
        SELECT ?, ?, '2020-01-01', NOW(3) FROM DUAL WHERE NOT EXISTS (
          SELECT 1 FROM usuario_estabelecimento WHERE usuario_id = ? AND estabelecimento_id = ? AND excluido_em IS NULL)`,
-      [m.usuario, m.estabelecimento, m.usuario, m.estabelecimento],
+      [m.usuario, m.est, m.usuario, m.est],
     );
     porta = new PortaRegrasRolAlcadasPropria(nucleo, CLIENTE);
   }, 120_000);
@@ -233,7 +233,7 @@ describe.skipIf(SEM_BANCO)('regras do rol e alçadas (MariaDB, cliente f22_o2)',
     const login = String(u!['login']);
     const vinculos = await ler(
       'SELECT id FROM usuario_estabelecimento WHERE usuario_id = ? AND estabelecimento_id = ? AND excluido_em IS NULL',
-      [m.usuario, m.estabelecimento],
+      [m.usuario, m.est],
     );
     expect((await porta.usuarios(contexto(m), login)).some((o) => o.id === m.usuario)).toBe(true);
     await escrever(

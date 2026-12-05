@@ -292,7 +292,7 @@ export class PortaRegrasRolAlcadasPropria {
   }
 
   /** Inclui a regra do rol: valores pelo domínio, procedimento conferido e sem vigência sobreposta do mesmo item. */
-  incluirRegra(c: ContextoPorta, op: number, e: RegraRolCadastro, trilha: Trilha): Promise<GravadoRol> {
+  async incluirRegra(c: ContextoPorta, op: number, e: RegraRolCadastro, trilha: Trilha): Promise<GravadoRol> {
     exigir(problemasDaRegraRol(e));
     return this.gravar(c, 'operadora.regra-rol.incluir', 'regra_cobertura_rol', trilha, async (tx, est) => {
       await PortaRegrasRolAlcadasPropria.operadoraDoEst(tx, est, op);
@@ -403,7 +403,7 @@ export class PortaRegrasRolAlcadasPropria {
   }
 
   /** Inclui a alçada: valores pelo domínio, usuário e superior conferidos, uma alçada vigente por usuário. */
-  incluirAlcada(c: ContextoPorta, op: number, e: AlcadaCadastro, trilha: Trilha): Promise<GravadoRol> {
+  async incluirAlcada(c: ContextoPorta, op: number, e: AlcadaCadastro, trilha: Trilha): Promise<GravadoRol> {
     exigir(problemasDoCadastroDaAlcada(e));
     return this.gravar(c, 'operadora.alcada.incluir', 'alcada_autorizador_plano', trilha, async (tx, est) => {
       await PortaRegrasRolAlcadasPropria.operadoraDoEst(tx, est, op);

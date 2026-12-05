@@ -389,6 +389,11 @@ export async function limparNegocio(nucleo: NucleoProprio, m: MassaOperadora): P
     );
     await e.executar('DELETE FROM protocolo_beneficiario WHERE estabelecimento_id IN (?, ?)', est);
     await e.executar('DELETE FROM consulta_elegibilidade_recebida WHERE estabelecimento_id IN (?, ?)', est);
+    // As funções da conta do portal (P10) apontam para a conta: saem antes dela.
+    await e.executar(
+      'DELETE cf FROM conta_portal_prestador_funcao cf JOIN conta_portal_prestador cp ON cp.id = cf.conta_portal_prestador_id WHERE cp.operadora_saude_id = ?',
+      [m.operadora],
+    );
     await e.executar('DELETE FROM conta_portal_prestador WHERE operadora_saude_id = ?', [m.operadora]);
     await e.executar('UPDATE beneficiario_plano SET codigo_controle_ans = NULL WHERE contrato_plano_id = ?', [
       m.contrato,
