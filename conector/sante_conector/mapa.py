@@ -324,8 +324,22 @@ def condicao(spec):
     rodada F (C2): `COL<>OUTRA` compara duas colunas da própria linha: dentro quando os valores diferem ou algum é
     nulo; iguais ficam FORA (ex.: a janela da agenda web com início = fim não grava nenhum dos dois).
     rodada G (G1): `COL==OUTRA`: dentro só quando as duas têm valor e são iguais (alguma nula: fora); serve ao
-    `pendencia_se:` do aviso da janela vazia (início = fim), que o `se:<>` da coluna não pode governar."""
+    `pendencia_se:` do aviso da janela vazia (início = fim), que o `se:<>` da coluna não pode governar.
+    rodada J (carga por jobs, J-4): composta de um nível, `C1||C2||C3[!regra]` (dentro quando ALGUMA vale; fora, a
+    `pai_inexistente` das encadeadas é a própria prova e sai, o ambíguo fica visível) e `C1&&C2` (todas valem)."""
     spec = spec or ""
+    for sep, chave in (("||", "ou"), ("&&", "todas")):  # rodada J (carga por jobs, J-4): composta, um nível
+        if sep in spec:
+            partes = spec.split(sep)
+            mr = re.fullmatch(r"(.*)!([a-z][a-z0-9_]*)", partes[-1])
+            regra = mr.group(2) if mr else ""
+            if mr:
+                partes[-1] = mr.group(1)
+            subs = [condicao(x) if x and "||" not in x and "&&" not in x else None for x in partes]
+            if len(subs) < 2 or any(c is None or c["regra"] for c in subs):
+                return None
+            return {"coluna": subs[0]["coluna"], "passos": None, "valores": None, "regra": regra, "cod": None,
+                    chave: subs}
     ma = _ALGUMA.fullmatch(spec)  # rodada K (K2): `COL|OUTRA`
     if ma:
         return {"coluna": ma.group(1), "passos": None, "valores": None, "regra": ma.group(3) or "", "cod": None,
@@ -804,6 +818,9 @@ def erros_especiais_e_opcoes(colunas_decl, tabelas, ddl):
         if "cria_item_do_termo" in via and "cod_depois:item_faturavel.termo_terminologia_id" not in via:
             erros.append("cria_item_do_termo sem cod_depois:item_faturavel.termo_terminologia_id: %s.%s"
                          % (c["tabela"], n))
+        for x in via:  # rodada J (J-2b): `pai_em:<destino>` só com `ref:` e o destino na DDL
+            if x.startswith("pai_em:") and (not any(y.startswith("ref:") for y in via) or (ddl and x[7:] not in ddl)):
+                erros.append("pai_em sem ref: ou fora do DDL: %s.%s -> %s" % (c["tabela"], n, x))
         if any(x.startswith("lixo_se:") for x in via) and "pai_inexistente_lixo" not in via:
             erros.append("lixo_se sem pai_inexistente_lixo: %s.%s" % (c["tabela"], n))
         for x in via:
@@ -1630,6 +1647,26 @@ def assinatura_tabela(mapa_exec, tabela):
                 linhas.append([nome] + [r.get(k) or "" for k in sorted(r) if k not in ("motivo", "_arquivo")])
     return hashlib.sha256(json.dumps(sorted(linhas), ensure_ascii=False).encode()).hexdigest()
 
+
+
+def assinatura_pulo(mapa_exec, tabela):
+    """Decisão 121 (revisão R-V3b): assinatura de TUDO o que o mapa diz da tabela, para a continuação decidir se a marca
+    de concluída ainda vale. Além das linhas declaradas (assinatura_tabela: colunas.d e valores.d), entra toda linha de
+    qualquer lista do mapa com a mesma `tabela` (tabelas.tsv: chave, destinos, estratégia; dependencias.tsv; colunas.tsv
+    gerado; descartes; provas; remapear; sem_carga...), sem o motivo nem o arquivo. Uma mudança em qualquer uma faz a
+    tabela rodar de novo pelo hash (nunca é pulada com resultado antigo). Não substitui a assinatura_tabela da R2c,
+    que decide regravar no reprocessar e continua só pelas linhas declaradas."""
+    import hashlib
+    import json
+    linhas = [["declarado", assinatura_tabela(mapa_exec, tabela)]]
+    for nome, lista in sorted((mapa_exec or {}).items()):
+        if nome in ("colunas_decl", "valores") or not isinstance(lista, list):
+            continue
+        for r in lista:
+            if isinstance(r, dict) and r.get("tabela") == tabela:
+                linhas.append([nome] + [json.dumps(r.get(k), ensure_ascii=False, sort_keys=True, default=str)
+                                        for k in sorted(r) if k not in ("motivo", "_arquivo")])
+    return hashlib.sha256(json.dumps(sorted(linhas), ensure_ascii=False).encode()).hexdigest()
 
 # L9 (F4.7): generator da origem -> `sequencia_negocio.tipo` (o Sincronizar avança a sequência própria, nunca recua)
 SEQUENCIAS = "declarado/sequencias.tsv"

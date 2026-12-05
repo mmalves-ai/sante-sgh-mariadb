@@ -68,6 +68,11 @@ export const mensagensCarga = {
     confirmaPausar:
       'Pausar a carga do cliente {codigo}? Ela para no próximo ponto seguro e pode ser retomada.',
     retomar: 'Retomar de onde parou',
+    recomecar: 'Recomeçar do zero',
+    confirmaRecomecar:
+      'Recomeçar do zero a carga completa do cliente {codigo}? A importação parada não continua: a origem inteira é lida de novo.',
+    escolhaParada:
+      'Há importação pausada ou interrompida: use Retomar de onde parou, ou Recomeçar do zero para ler a origem inteira de novo.',
     baixarLog: 'Baixar o log da execução {id}',
     pedida: 'Carga pedida: execução {id}.',
     pausaPedida: 'Pausa pedida: a carga para no próximo ponto seguro.',

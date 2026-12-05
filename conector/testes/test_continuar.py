@@ -690,9 +690,23 @@ class ContinuacaoPontaAPonta(unittest.TestCase):
             self.assertEqual([k for k, r in res_r["entidades"].items() if not r["conferido"]], [])
             falha = escolher(plano, contagens, paralelo.ondas(plano, ex.MAPA_TESTE))
             alvo = None if falha == "fase2" else falha[0]
+            res_rf = None
+            if soma:  # I-2: a referência também em fluxo (X-3), para comparar a soma do caminho com marca
+                preparar("f4rc_reff")
+                os.environ["CONECTOR_ESTADO_MIN"] = "1"
+                try:
+                    _, res_rf, _, _ = rodar("f4rc_reff", 1)
+                finally:
+                    os.environ.pop("CONECTOR_ESTADO_MIN", None)
             for legado in (True, False):
                 cli, ctl = preparar("f4rc_cont")
                 os.environ["CONECTOR_ESTADO_MIN"] = "1"  # (B) compacta e libera tudo: o resultado não muda
+                # I-1: com estado_min 1 a conciliação vai ao fluxo da X-3 (baa8ec321), cuja soma de controle tem outra
+                # forma (soma módulo 2^256 dos sha256, conciliar_fluxo). Na legada, CONECTOR_X3=0 deixa a soma comparável
+                # com a da referência pelo caminho antigo; na da marca, o fluxo segue exercido e a soma é comparada com a
+                # da referência também em fluxo (I-2, res_rf)
+                if legado:
+                    os.environ["CONECTOR_X3"] = "0"
                 try:
                     rodar("f4rc_cont", 1, falhar=falha)
                     if legado:  # execução anterior à marca (a 11 da ProntoCardio): só a dedução pelo controle
@@ -703,14 +717,16 @@ class ContinuacaoPontaAPonta(unittest.TestCase):
                     cm_c, res_c, _, _ = rodar("f4rc_cont", 2, continuar_de=1)
                 finally:
                     os.environ.pop("CONECTOR_ESTADO_MIN", None)
+                    os.environ.pop("CONECTOR_X3", None)
                 self.assertTrue(cm_c.pular or not pulada, "nenhuma tabela pulada")
                 self.assertNotIn(alvo, cm_c.pular)
                 ruins = [k for k, r in res_c["entidades"].items() if not r["conferido"]]
                 self.assertEqual(ruins, [], {k: (res_c["entidades"][k], res_r["entidades"][k], k in cm_c.pular)
                                              for k in ruins})
                 chave = ("registros_origem", "registros_destino", "recusados") + (("soma_destino",) if soma else ())
+                ref = res_r if legado or not soma else res_rf
                 self.assertEqual({k: [r[x] for x in chave] for k, r in res_c["entidades"].items()},
-                                 {k: [r[x] for x in chave] for k, r in res_r["entidades"].items()})
+                                 {k: [r[x] for x in chave] for k, r in ref["entidades"].items()})
                 self.assertEqual(destino(cli), destino("cliente_f4rc_ref"))
                 if extra:
                     extra(um, cli, res_r, res_c)
@@ -728,7 +744,7 @@ class ContinuacaoPontaAPonta(unittest.TestCase):
                     "deducao" if legado else "marca", len(cm_c.pular), len(plano), alvo))
         finally:
             with root.cursor() as c:
-                for cod in ("f4rc_ref", "f4rc_cont"):
+                for cod in ("f4rc_ref", "f4rc_cont", "f4rc_reff"):
                     for b in ("cliente_" + cod, controle.nome_ctl(cod)):
                         c.execute("DROP DATABASE IF EXISTS `%s`" % b)
             root.close()

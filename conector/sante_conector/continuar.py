@@ -47,6 +47,11 @@ Regra das tabelas concluídas da execução interrompida Y (tabela de controle `
    marcar o que herdou), as concluídas de X entram também; as pendências de cada tabela pulada são lidas da cadeia
    da execução que a concluiu. A ponta da cadeia que caiu antes da imagem (e não continua outra) não traz nada,
    sem derrubar o que as outras concluíram (antes, o SemImagem dela subia e a continuação relia tudo).
+7. Assinatura do mapa (decisão 121, 2026-12-04): a marca guarda a assinatura do mapa da tabela com que ela foi carregada
+   (`mapa.assinatura_pulo`: as linhas declaradas da `assinatura_tabela` e toda linha do mapa com a tabela). Tabela marcada cuja assinatura atual é
+   DIFERENTE da guardada não é pulada: roda de novo pelo hash (com a pendência mapa_alterado_aguarda_reprocessar, se
+   for o caso, pela regra de sempre). Marca sem assinatura (anterior à decisão, ou da carga própria) segue as regras
+   acima. A marca `continuada` repete a assinatura da marca que ela herda.
 6. Base declarada (0094, ADR 0010): quando a origem da execução tem `continua_de_origem_id` (o administrador declarou
    que a origem nova lê a MESMA base da anterior, como a cópia do arquivo que passou a ser servida pelo servidor
    Firebird), as concluídas da última importação da origem anterior (e da cadeia dela) entram também, aceitando o
@@ -56,6 +61,7 @@ Regra das tabelas concluídas da execução interrompida Y (tabela de controle `
 import os
 import sys
 
+from . import carga
 from .carga import AGORA, ORDEM
 
 
@@ -159,9 +165,21 @@ def _mesma_base(c, ctl, tabela, n, aceitos, cache):
     return all(contadas.get(i) == int(n) for i in imgs)
 
 
-def _uma(conn, ctl, anterior, plano, contagens, sha256, cache=None, batimento=None, ja=frozenset()):
+def _guardadas(c, ctl, cache):
+    """I-3 (a): {tabela: assinatura declarada} guardada pela R2c no fim da carga (vazio sem a tabela de controle)."""
+    if "assinatura_guardada_r2c" not in cache:
+        try:
+            c.execute("SELECT tabela_origem, assinatura FROM `%s`.conector_mapa_assinatura" % ctl)
+            cache["assinatura_guardada_r2c"] = {x[0]: x[1] for x in c.fetchall()}
+        except Exception:  # noqa: BLE001 (controle anterior à R2c: nada guardado, a tabela roda de novo)
+            cache["assinatura_guardada_r2c"] = {}
+    return cache["assinatura_guardada_r2c"]
+
+
+def _uma(conn, ctl, anterior, plano, contagens, sha256, cache=None, batimento=None, ja=frozenset(), assinaturas=None):
     """Concluídas pela própria execução `anterior` (marca ou dedução), sem a cadeia. `ja`: tabelas já concluídas por
-    um elo mais novo da cadeia (o mais novo vale; não são examinadas de novo)."""
+    um elo mais novo da cadeia (o mais novo vale; não são examinadas de novo). `assinaturas`: {tabela: assinatura
+    atual do mapa} (regra 7; None = sem a conferência). Devolve também {tabela: assinatura guardada na marca}."""
     cache = {} if cache is None else cache
     with conn.cursor() as c:
         c.execute("SELECT id, sha256 FROM `%s`.imagem WHERE execucao_id=%%s" % ctl, (anterior,))
@@ -171,12 +189,15 @@ def _uma(conn, ctl, anterior, plano, contagens, sha256, cache=None, batimento=No
         img, sha = r
         if not sha or sha not in _aceitos(sha256):
             raise NaoContinuavel("o arquivo mudou desde a execução %d (sha256 diferente): importe de novo" % anterior)
-        c.execute("SELECT tabela_origem FROM `%s`.conector_tabela_concluida WHERE execucao_id=%%s" % ctl, (anterior,))
+        c.execute("SELECT tabela_origem, assinatura_mapa FROM `%s`.conector_tabela_concluida WHERE execucao_id=%%s"
+                  % ctl, (anterior,))
         # a marca da carga própria (concluidas_propria) não entra aqui: só a da carga pelo mapa decide marca × dedução
-        marcadas = {x[0] for x in c.fetchall()} - set(ORDEM)
+        assin = {x[0]: x[1] for x in c.fetchall() if x[0] not in ORDEM}
+        marcadas = set(assin)
         c.execute("SELECT tabela_origem, registros FROM `%s`.imagem_tabela WHERE imagem_id=%%s" % ctl, (img,))
         lidas = {t: int(n) for t, n in c.fetchall()}
         aceitos = _aceitos(sha256) | set(cache.get("mesma_base") or ())
+        refazer, decl = carga.refazer(), cache.get("assinatura_decl")
         saida = set()
         for i, p in enumerate(plano):
             if batimento is not None:
@@ -184,8 +205,21 @@ def _uma(conn, ctl, anterior, plano, contagens, sha256, cache=None, batimento=No
             t = p["tabela"]
             if t in ja or (marcadas and t not in marcadas):
                 continue
+            if t in refazer:  # I-3: o job pedido em CONECTOR_REFAZER nunca é pulado (nem pela marca)
+                cache.setdefault("refazer", set()).add(t)
+                continue
             n = int(contagens.get(t, -1))
             if marcadas:
+                # regra 7 (decisão 121): o mapa da tabela mudou desde a carga marcada; roda de novo pelo hash
+                if assinaturas is not None and assin.get(t) and assin[t] != assinaturas.get(t):
+                    cache.setdefault("assinatura_mudou", set()).add(t)
+                    continue
+                # I-3 (a): marca sem assinatura (gravada pelo código anterior à decisão 121): confere a assinatura
+                # declarada guardada pela R2c (conector_mapa_assinatura) com a atual; sem ela, não se sabe: roda
+                if assinaturas is not None and not assin.get(t) and decl is not None \
+                        and _guardadas(c, ctl, cache).get(t) != decl.get(t):
+                    cache.setdefault("assinatura_mudou", set()).add(t)
+                    continue
                 # regra 3: mais chaves principais (de qualquer imagem) que linhas no arquivo = chave antiga que sumiu
                 # do arquivo e entraria nas vistas refeitas (a conciliação divergiria); a tabela roda de novo
                 if _mesma_base(c, ctl, t, n, aceitos, cache) or _total_principal(c, ctl, t, p["destinos"], cache) <= n:
@@ -198,17 +232,22 @@ def _uma(conn, ctl, anterior, plano, contagens, sha256, cache=None, batimento=No
                 continue
             if _total_principal(c, ctl, t, p["destinos"], cache) == n:
                 saida.add(t)
+        cache.setdefault("assinatura_guardada", {}).update({t: assin.get(t) for t in saida})
         return saida, ("marca" if marcadas else "deducao"), img
 
 
 def concluidas(conn, ctl, anterior, plano, contagens, sha256, contadores_de=None, _heranca=True, _cache=None,
-               batimento=None, _ja=frozenset()):
+               batimento=None, _ja=frozenset(), assinaturas=None, assinaturas_decl=None):
     """Tabelas do plano concluídas pela execução `anterior` (regra no cabeçalho). Devolve {"tabelas": set,
     "regra": "marca"|"deducao" (com "+cadeia" quando herdou), "imagem_anterior": id, "origem": {tabela: execução
     das pendências}, "duas_fases": tabelas refeitas por terem coluna em duas fases}. Recusa se o arquivo não é o
     mesmo. `contadores_de(id)`: contadores da execução (cadeia de continuações; None = sem cadeia). `batimento(i,
-    n)`: chamado a cada tabela examinada (painel: batimento e leitura da pausa no preparo; pode levantar a pausa)."""
+    n)`: chamado a cada tabela examinada (painel: batimento e leitura da pausa no preparo; pode levantar a pausa).
+    `assinaturas`: {tabela: assinatura atual do mapa} (regra 7); a saída traz "assinaturas" ({tabela pulada:
+    assinatura da marca que a concluiu, ou None}) e "assinatura_mudou" (tabelas marcadas que rodam de novo)."""
     _cache = {} if _cache is None else _cache
+    if assinaturas_decl is not None:  # I-3 (a): {tabela: assinatura_tabela atual}, para a marca sem assinatura
+        _cache["assinatura_decl"] = assinaturas_decl
     de = None
     if contadores_de is not None:
         de = (contadores_de(anterior) or {}).get("continuar_de")
@@ -218,7 +257,7 @@ def concluidas(conn, ctl, anterior, plano, contagens, sha256, contadores_de=None
     if base and base["aceita"]:
         _cache["mesma_base"].update(base["sha256_aceitos"])
     try:
-        tabs, regra, img = _uma(conn, ctl, anterior, plano, contagens, sha256, _cache, batimento, _ja)
+        tabs, regra, img = _uma(conn, ctl, anterior, plano, contagens, sha256, _cache, batimento, _ja, assinaturas)
     except SemImagem:
         if not de:
             raise
@@ -227,7 +266,7 @@ def concluidas(conn, ctl, anterior, plano, contagens, sha256, contadores_de=None
     if de:  # a continuação `anterior` falhou antes de marcar o que herdou: herda da que ela continuava
         try:
             r = concluidas(conn, ctl, int(de), plano, contagens, sha256, contadores_de, _heranca=False, _cache=_cache,
-                           batimento=batimento, _ja=frozenset(_ja) | set(origem))
+                           batimento=batimento, _ja=_ja_cadeia(_ja, origem, _cache), assinaturas=assinaturas)
         except SemImagem:  # a ponta da cadeia caiu antes da imagem (e não continua outra): não traz nada
             r = {"origem": {}, "regra": "sem_imagem", "imagem_anterior": None}
             regra = "%s+cadeia(%d:sem_imagem)" % (regra, int(de))
@@ -240,7 +279,8 @@ def concluidas(conn, ctl, anterior, plano, contagens, sha256, contadores_de=None
         try:
             r = concluidas(conn, ctl, base["execucao_anterior"], plano, contagens,
                            _aceitos(sha256) | set(base["sha256_aceitos"]), contadores_de, _heranca=False,
-                           _cache=_cache, batimento=batimento, _ja=frozenset(_ja) | set(origem))
+                           _cache=_cache, batimento=batimento, _ja=_ja_cadeia(_ja, origem, _cache),
+                           assinaturas=assinaturas)
             for t, e in r["origem"].items():
                 origem.setdefault(t, e)
             regra = "%s+base_declarada(%d:%s)" % (regra, base["origem_anterior"], base["prova"])
@@ -253,10 +293,18 @@ def concluidas(conn, ctl, anterior, plano, contagens, sha256, contadores_de=None
     for t in refazer:
         origem.pop(t)
     saida = {"tabelas": set(origem), "regra": regra, "imagem_anterior": img, "origem": origem,
-             "duas_fases": sorted(refazer)}
+             "duas_fases": sorted(refazer),
+             "assinaturas": {t: (_cache.get("assinatura_guardada") or {}).get(t) for t in origem},
+             "assinatura_mudou": sorted(set(_cache.get("assinatura_mudou") or ()) - set(origem))}
     if base:
         saida["base_equivalente"] = base
     return saida
+
+
+def _ja_cadeia(ja, origem, cache):
+    """Tabelas que o elo mais velho não examina: as concluídas por um elo mais novo e as que um elo mais novo marcou
+    com assinatura do mapa diferente da atual (regra 7: rodam de novo, e um elo velho não as pula)."""
+    return frozenset(ja) | set(origem) | set(cache.get("assinatura_mudou") or ())
 
 
 def base_declarada(conn, anterior):
@@ -265,16 +313,33 @@ def base_declarada(conn, anterior):
     return plataforma.base_equivalente(conn, anterior)
 
 
+def assinatura_marca(cm, tabela, origem="carregada"):
+    """Decisão 121: assinatura do mapa guardada na marca. Carregada: a do mapa desta execução (cm.mapa_exec; a carga
+    própria não tem mapa: None). Continuada: a da marca herdada (cm.pular_assinatura; None quando a herdada não tinha)."""
+    if origem == "continuada":
+        return (getattr(cm, "pular_assinatura", None) or {}).get(tabela)
+    me = getattr(cm, "mapa_exec", None)
+    if not me:
+        return None
+    cache = cm.__dict__.setdefault("_assinatura_marca", {})
+    if tabela not in cache:
+        from . import mapa
+        cache[tabela] = mapa.assinatura_pulo(me, tabela)
+    return cache[tabela]
+
+
 def marcar(cm, tabelas, onda=None, origem="carregada"):
-    """Marca de tabela concluída (depois do commit da onda): base da continuação."""
+    """Marca de tabela concluída (depois do commit da onda): base da continuação, com a assinatura do mapa da
+    tabela (decisão 121, regra 7)."""
     tabelas = sorted(set(tabelas))
     if not tabelas:
         return
     with cm._c() as c:
         c.executemany("INSERT INTO %s.conector_tabela_concluida (execucao_id, imagem_id, tabela_origem, onda, origem,"
-                      " criado_em) VALUES (%%s,%%s,%%s,%%s,%%s,%s) ON DUPLICATE KEY UPDATE onda=VALUES(onda),"
-                      " origem=VALUES(origem), alterado_em=%s, versao=versao+1" % (cm.ctl, AGORA, AGORA),
-                      [(cm.eid, cm.img, t, onda, origem) for t in tabelas])
+                      " assinatura_mapa, criado_em) VALUES (%%s,%%s,%%s,%%s,%%s,%%s,%s) ON DUPLICATE KEY UPDATE"
+                      " onda=VALUES(onda), origem=VALUES(origem), assinatura_mapa=VALUES(assinatura_mapa),"
+                      " alterado_em=%s, versao=versao+1" % (cm.ctl, AGORA, AGORA),
+                      [(cm.eid, cm.img, t, onda, origem, assinatura_marca(cm, t, origem)) for t in tabelas])
     cm._commit()
     from . import pendencia_cadastro  # decisão 77: pendências de cadastro no banco do cliente, por tabela concluída
     pendencia_cadastro.ao_fim_das_tabelas(cm, tabelas)

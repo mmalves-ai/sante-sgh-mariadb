@@ -178,9 +178,13 @@ class FatiaL708(unittest.TestCase):
         self.assertIn("agrupar:LOC_CONS", self._d("GECADDISPENSACAO", "LOC_CONS", "setor_funcional.codigo")[0]
                       ["via"].split(";"))
         self.assertTrue(self._d("GECADDISPENSACAO", "@id:setor_funcional", "dispensacao.setor_funcional_id"))
-        # entrega ao setor acha o setor pelo código do local de consumo do documento
-        self.assertIn("cod:setor_funcional.codigo",
-                      self._d("GECTRLENTREGADOCSAIDA", "ID_GECADSAI", "entrega_setor.setor_funcional_id")[0]["via"])
+        # entrega ao setor acha o setor pelo código do local de consumo do documento (J-1: setor criado ou adotado pelo
+        # CONS do documento; I-4: local sem cadastro com o nome derivado do código, como a dispensação)
+        self.assertIn("ref:GECADSAI>CONS", self._d("GECTRLENTREGADOCSAIDA", "ID_GECADSAI", "setor_funcional.codigo")[0]
+                      ["via"].split(";"))
+        self.assertTrue(self._d("GECTRLENTREGADOCSAIDA", "@id:setor_funcional", "entrega_setor.setor_funcional_id"))
+        self.assertIn("ref:GECADSAI>CONS", self._d("GECTRLENTREGADOCSAIDA", "#codigo_derivado:ID_GECADSAI:150:"
+                                                   "local_consumo_", "setor_funcional.nome")[0]["via"].split(";"))
         # r6: nenhuma bloqueada (regra 23): GEPARAM em parametro_valor do usuário pela semente estoque.* (11_SUP/09)
         self.assertEqual(l7_08.BLOQUEADAS, ())
         pv = self._d("GEPARAM", "#item", "parametro_valor.valor")[0]["via"]

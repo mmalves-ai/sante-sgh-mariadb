@@ -76,6 +76,10 @@ const progresso = computed(() => carga.value?.progresso ?? null);
 const ativa = computed(() => cargaAtiva(execucao.value?.estado));
 const seg = computed(() => segmentosCarga(progresso.value, execucao.value?.percentual ?? 0));
 const acoes = computed(() => carga.value?.acoes ?? { iniciar: false, pausar: false, retomar: false });
+/** Decisão 120: a carga completa sobre uma importação parada pede a escolha Retomar / Recomeçar do zero. */
+const escolhaParada = computed(
+  () => modo.value === 'completa' && acoes.value.retomar && execucao.value?.tipo === 'importar',
+);
 const senhaDefinida = computed(() => conector.value?.origem?.senhaDefinida === true);
 const base = computed(() => (seg.value.daBase ? (progresso.value?.base ?? null) : null));
 const contando = computed(() =>
@@ -219,6 +223,7 @@ async function agir(acao: () => Promise<unknown>, texto: string): Promise<void> 
 }
 
 const iniciar = () => agir(() => iniciarCarga(selecionado.value, modo.value), '');
+const recomecar = () => agir(() => iniciarCarga(selecionado.value, 'completa', true), '');
 const pausar = () => agir(() => pausarCarga(selecionado.value), t('carga.acoes.pausaPedida'));
 const retomar = () => agir(() => retomarCarga(selecionado.value), t('carga.acoes.retomada'));
 
@@ -447,6 +452,16 @@ onBeforeUnmount(() => {
           data-testid="carga-modo"
         />
         <SanteBotao
+          v-if="escolhaParada"
+          variante="destrutivo"
+          :rotulo="t('carga.acoes.recomecar')"
+          :desabilitado="ocupado || !acoes.iniciar || !conector.origem"
+          :confirmacao="t('carga.acoes.confirmaRecomecar', { codigo: conector.codigo })"
+          data-testid="carga-recomecar"
+          @acionar="recomecar"
+        />
+        <SanteBotao
+          v-else
           variante="destrutivo"
           :rotulo="t('carga.acoes.iniciar')"
           :desabilitado="ocupado || !acoes.iniciar || !conector.origem"
@@ -483,6 +498,9 @@ onBeforeUnmount(() => {
           >{{ t('carga.acoes.baixarLog', { id: execucao.id }) }}</a
         >
       </div>
+      <p v-if="escolhaParada" class="carga__secundario" data-testid="carga-escolha-parada">
+        {{ t('carga.acoes.escolhaParada') }}
+      </p>
       <p class="carga__secundario">{{ t(`carga.acoes.ajudaModo.${modo}`) }}</p>
     </section>
 

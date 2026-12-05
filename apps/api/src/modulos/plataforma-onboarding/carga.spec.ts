@@ -90,6 +90,7 @@ function montar(
     execucao?: LinhaExecucaoCarga | null;
     pastaLogs?: string | null;
     falhaOrigem?: 'conflito' | 'depois';
+    parada?: SituacaoCarga['ultimaImportacao'];
   } = {},
 ) {
   const chamadas: string[] = [];
@@ -105,8 +106,11 @@ function montar(
   const sit: SituacaoCarga = {
     origemId: 3,
     importacaoConcluida: false,
-    ultimaImportacao: null,
-    ultima: null,
+    ultimaImportacao: o.parada ?? null,
+    // a importação parada do cenário é também a última execução (o caso da decisão 120)
+    ultima: o.parada
+      ? { ...o.parada, tipo: 'importar', modo: 'completa', reprocessarRecusadas: false }
+      : null,
   };
   const repo: RepositorioCarga = {
     listarConectores: async () => [
@@ -458,6 +462,60 @@ describe('carga: decisão completa, diferencial e retomar', () => {
     expect(await status(c.retomar(PLAT, 'exemplo'))).toBe(400);
     expect(await c.pausar(PLAT, 'exemplo')).toEqual({ execucao: 5 });
     expect(chamadas).toEqual(['enfileirar exemplo importar completa 7', 'pausar exemplo 7']);
+  });
+
+  it('decisão 120: completa sobre importação parada da mesma origem recusa, salvo recomecar', () => {
+    const parada = { id: 47, estado: 'pausada' as const, origemId: 3 };
+    const ult = (p: typeof parada | { id: number; estado: 'falhou'; origemId: number }) => ({
+      ...p,
+      tipo: 'importar' as const,
+      modo: 'completa' as const,
+      reprocessarRecusadas: false,
+    });
+    const comParada = { ...base, ultimaImportacao: parada, ultima: ult(parada) };
+    expect(() => decidirCarga('completa', comParada)).toThrow(/use Retomar, ou confirme recomeçar do zero/);
+    const falhou = { ...parada, estado: 'falhou' as const };
+    expect(() =>
+      decidirCarga('completa', { ...base, ultimaImportacao: falhou, ultima: ult(falhou) }),
+    ).toThrow(/Retomar/);
+    // revisão R-V3b (1): a importação parada que não é a última execução (um sincronizar veio depois) não trava:
+    // o Retomar não a alcança, e a completa ficaria recusada para sempre
+    expect(
+      decidirCarga('completa', {
+        ...base,
+        ultimaImportacao: parada,
+        ultima: {
+          id: 50,
+          tipo: 'sincronizar',
+          estado: 'concluida',
+          origemId: 3,
+          modo: null,
+          reprocessarRecusadas: false,
+        },
+      }).tipo,
+    ).toBe('importar');
+    expect(decidirCarga('completa', comParada, true)).toEqual({
+      tipo: 'importar',
+      modo: 'completa',
+      continuarDe: null,
+      reprocessarRecusadas: false,
+    });
+    // outra origem, cancelada ou concluída: completa segue como antes; o diferencial não muda
+    expect(decidirCarga('completa', { ...base, ultimaImportacao: { ...parada, origemId: 2 } }).tipo).toBe(
+      'importar',
+    );
+    expect(
+      decidirCarga('completa', { ...base, ultimaImportacao: { ...parada, estado: 'cancelada' } }).tipo,
+    ).toBe('importar');
+    expect(decidirCarga('diferencial', comParada).continuarDe).toBe(47);
+  });
+
+  it('decisão 120: a rota repassa recomecar; sem ele, 409 com a escolha; campo de tipo errado, 400', async () => {
+    const { c, chamadas } = montar({ parada: { id: 47, estado: 'pausada', origemId: 3 } });
+    expect(await status(c.iniciar(PLAT, 'exemplo', { modo: 'completa' }))).toBe(409);
+    expect(await status(c.iniciar(PLAT, 'exemplo', { modo: 'completa', recomecar: 'sim' }))).toBe(400);
+    expect(await c.iniciar(PLAT, 'exemplo', { modo: 'completa', recomecar: true })).toEqual({ execucao: 9 });
+    expect(chamadas).toEqual(['enfileirar exemplo importar completa 7']);
   });
 });
 
