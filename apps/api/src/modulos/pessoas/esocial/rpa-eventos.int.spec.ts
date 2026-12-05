@@ -167,7 +167,8 @@ describe.skipIf(SEM_BANCO)('P10 P02: eventos do eSocial do RPA no MariaDB (clien
         await g.marcarRpaInformado({ rpa, versao: antes!.versao, situacao: 'enviado_esocial' });
         throw new Error('falha sintética depois da marca');
       }),
-    ).rejects.toThrow(/falha sintética/);
+      // O núcleo traduz o erro não previsto em erro-interno (não vaza o detalhe); a prova é a de baixo: nada ficou.
+    ).rejects.toThrow(/Nada foi gravado/);
     const n = await banco('SELECT COUNT(*) AS n FROM evento_esocial WHERE entidade = ? AND entidade_id = ?', [
       ORIGEM_RPA,
       rpa,

@@ -4,7 +4,7 @@
 // séria. Fonte sintética (RPA e autônomo fictícios); nada sai da VM.
 // Como no @P10-P04, a resposta da API é simulada pelo contrato de esocial.controller.ts (POST
 // /api/pessoas/esocial/rpa/:id/eventos) e de repasse (GET /api/repasse/rpas); as regras do banco ficam no contrato de
-// efeito rpa-eventos.int.spec.ts e no servico-rpa-esocial.spec.ts. Escrito, não rodado (rodada P10, trabalho leve).
+// efeito rpa-eventos.int.spec.ts e no servico-rpa-esocial.spec.ts. Entra o SINT.REP.ESOCIAL (lê o RPA e gera o eSocial).
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { semViolacaoAxe, vigiarExternas } from './ajuda.js';
 
@@ -90,7 +90,7 @@ test.describe('Eventos do eSocial do RPA @P10-P02', () => {
   test('gera o S-1200 e o S-1210 do RPA; o RPA fica informado; repetir não duplica', async ({ page }) => {
     const externas = vigiarExternas(page);
     const api = await simularApi(page);
-    await entrar(page, 'SINT.ADMIN');
+    await entrar(page, 'SINT.REP.ESOCIAL');
     await page.goto('/repasse/rpa');
     await expect(page.getByTestId('rp-lista')).toBeVisible();
     await expect(page.getByTestId(`rp-situacao-${RPA}`)).toHaveText('Emitido');
