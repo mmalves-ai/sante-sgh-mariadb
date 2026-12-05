@@ -146,7 +146,10 @@ test.describe('Dados oncológicos da autorização prévia @C2-081 @fase7', () =
     await expect(falta).toContainText('Informe o peso em kg.');
     await expect(falta).toContainText('O ECOG vai de 0 a 4.');
     await expect(falta).toContainText('Informe o estadiamento TNM');
-    await expect(falta).toContainText('A quimioterapia pede');
+    // A tela já abre com a linha da droga 1 em branco: o domínio confere cada campo dela (a mensagem 'ao menos uma
+    // droga' só vale para a lista vazia, que a tela não manda).
+    await expect(falta).toContainText('Droga 1: a data provável é AAAA-MM-DD.');
+    await expect(falta).toContainText('Droga 1: falta a descrição.');
     await expect(criar).toBeDisabled();
 
     await escolher(page.getByTestId('aut-principal'), { rotulo: 'SA000090 · SP/SADT' });
