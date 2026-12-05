@@ -434,582 +434,582 @@ SHPERGUN	TABELA	pergunta_triagem_doador	pergunta_triagem_doador		SADT	L7	432	1	C
 SHREACAO	TABELA	tipo_reacao_transfusional	tipo_reacao_transfusional		SADT	L7	433	1	CODIGOREACAO	S		hash_linha			só placeholder
 SHRESPOSTA	TABELA	pergunta_triagem_doador;resposta_triagem_doador	pergunta_triagem_doador;resposta_triagem_doador		SADT	L7	434	1	COD_RESPOSTA	S		hash_linha	SHPERGUN		opções de resposta ficam na pergunta; só placeholder
 SHTPTRANSF	TABELA	tipo_transfusao	tipo_transfusao		SADT	L7	435	4	ID	S		hash_linha			
-SIASSLAUDO_IMPRESSAO	TABELA	emissao_laudo	emissao_laudo		SADT	L7	436	10681	ID	S		hash_linha	TBUSERS	SIASSLAUDO	
-SICADATE_EXCLUSAO	MECANISMO	historico_entidade:requisicao_exame	trilha_auditoria;requisicao_exame		SADT	L7	437	3	ID	S	DATA_HORA_ULTIMA_ATUALIZACAO	hash_linha			cópia de exclusão vira histórico da requisição
-SICOLETE	TABELA	dispositivo_coleta	dispositivo_coleta		SADT	L7	438	4	COD	S		hash_linha			
-SICTRPSR	TABELA	grupo_resposta	grupo_resposta		SADT	L7	439	17	COD	S		hash_linha			
-SIESPEC	TABELA	especialidade_diagnostica	especialidade_diagnostica		SADT	L7	440	19	COD	S		hash_linha			
-SIKITEXA	TABELA	kit_exame	kit_exame		SADT	L7	441	77	COD	S		hash_linha			
-SIMATERI	TABELA	material_biologico;de_para_material_apoio	material_biologico;de_para_material_apoio		SADT	L7	442	20	COD	S		hash_linha			
-SIMETODO	TABELA	metodo_analitico	metodo_analitico		SADT	L7	443	116	COD	S		hash_linha			
-SIMODULO	TABELA	setor_diagnostico	setor_diagnostico		SADT	L7	444	8	ID	S		hash_linha			
-SIOBSERV	TABELA	texto_padrao_resultado	texto_padrao_resultado		SADT	L7	445	47	ATO,COD	N		hash_linha			
-SIPACSMODALID	TABELA	modalidade_imagem	modalidade_imagem		SADT	L7	446	81	ID	S		hash_linha			
-SIPACSVISIMG	TABELA	visualizador_imagem	visualizador_imagem		SADT	L7	447	2	ID	S		hash_linha			
-SIPARANA	TABELA	configuracao_setor_diagnostico	configuracao_setor_diagnostico		SADT	L7	448	1	USUARIO	N		hash_linha	TBUSERS		
-SIPAREND	TABELA	configuracao_setor_diagnostico	configuracao_setor_diagnostico		SADT	L7	449	1037	USUARIO	N		hash_linha	TBUSERS		uma linha por usuário vira regra por setor; campos obsoletos caem
-SIPARHEM	TABELA	configuracao_setor_diagnostico	configuracao_setor_diagnostico		SADT	L7	450	286	USUARIO	N		hash_linha	TBUSERS		uma linha por usuário vira regra por setor
-SIPARLAB	TABELA	configuracao_setor_diagnostico;responsavel_laudo_setor;interface_equipamento	configuracao_setor_diagnostico;responsavel_laudo_setor;interface_equipamento		SADT	L7	451	1048	USUARIO	N		hash_linha	TBUSERS		senha gerencial não migra
-SIPAROUT	TABELA	configuracao_setor_diagnostico	configuracao_setor_diagnostico		SADT	L7	452	806	USUARIO	N		hash_linha	TBUSERS		uma linha por usuário vira regra por setor
-SIPARTM	TABELA	configuracao_setor_diagnostico	configuracao_setor_diagnostico		SADT	L7	453	1022	USUARIO	N		hash_linha	TBUSERS		uma linha por usuário vira regra por setor
-SIPARULT	TABELA	configuracao_setor_diagnostico	configuracao_setor_diagnostico		SADT	L7	454	1006	USUARIO	N		hash_linha	TBUSERS		uma linha por usuário vira regra por setor
-SIPOSRES	TABELA	resposta_padrao	resposta_padrao		SADT	L7	455	92	TAB,COD	N		hash_linha	SICTRPSR		
-SIRECIPI	TABELA	recipiente_coleta	recipiente_coleta		SADT	L7	456	15	COD	S		hash_linha			
-SISTATUS_AMOSTRA	TABELA	situacao_amostra	situacao_amostra		SADT	L7	457	8	ID	S		hash_linha		SISTATUS_PEP	
-SITABPRO	TABELA	exame;exame_equivalencia_codigo;exame_material	exame;exame_equivalencia_codigo;exame_material		SADT	L7	458	989	ATO,CODALF	N		hash_linha	PRTIPONOTIFICACAO,SICOLETE,SIESPEC,SIMATERI,SIMETODO,SIPACSMODALID,SIRECIPI,TBSEXO,TBUNID_IDADE		
-SIKITITE	TABELA	kit_exame_item	kit_exame_item		SADT	L7	459	2020	ATO,EXAME,KIT	N		hash_linha	SITABPRO		
-SIRESPAD	TABELA	modelo_resultado;modelo_laudo	modelo_resultado;modelo_laudo		SADT	L7	460	214	EXAME,COD,TIPO,ATO	N		hash_linha	SITABPRO		
-SITABELE	TABELA	analito;exame_analito;faixa_referencia;unidade_resultado	analito;exame_analito;faixa_referencia;unidade_resultado		SADT	L7	461	407	CODPRC,CODELE	N		hash_linha	SICTRPSR,SITABPRO		
-SITBGRAN	TABELA	secao_laudo_estruturado;grandeza_laudo	secao_laudo_estruturado;grandeza_laudo		SADT	L7	462	39	COD,EXAME,ATO	N		hash_linha			
-SIFORMUL	TABELA	formula_calculo	formula_calculo		SADT	L7	463	10	ATO,CODELE,EXAME	N		hash_linha	SITABELE,SITBGRAN		
-SITPEQVMODELO	TABELA	modelo_comunicacao	modelo_comunicacao		SADT	L7	464	4	ID	S		hash_linha			modelos de comunicação de interface
-SITPEQV	TABELA	interface_equipamento;credencial_integracao;equipamento_analitico	interface_equipamento;credencial_integracao;equipamento_analitico		SADT	L7	465	20	CODIGO	S		hash_linha	SITPEQVMODELO,SITPEQV_SITPEQVMODELO		senhas não migram em claro: vão ao cofre por referência
-SITPEQV_SITPEQVMODELO	TABELA	interface_equipamento	interface_equipamento		SADT	L7	466	6	ID	S		hash_linha	SITPEQV,SITPEQVMODELO		modelo vira atributo da configuração da interface
-SIVARFORMULA	TABELA	variavel_formula	variavel_formula		SADT	L7	467	19	CODIGO	S		hash_linha			
-SIWEBCADPERFIL	TABELA	perfil_portal_resultado	perfil_portal_resultado		SADT	L7	468	1	ID	S		hash_linha			
-SIWEBCADPERFIL_SIPACSMODALID	TABELA	perfil_portal_modalidade	perfil_portal_modalidade		SADT	L7	469	43	ID_SIWEBCADPERFIL,ID_SIPACSMODALID	N		hash_linha	SIPACSMODALID,SIWEBCADPERFIL		
-SIWEBCADPERFIL_TBUSERS	TABELA	perfil_portal_usuario	perfil_portal_usuario		SADT	L7	470	1	ID_SIWEBCADPERFIL,USUARIO	N		hash_linha	SIWEBCADPERFIL,TBUSERS		
-SIWEBPARDATA	TABELA	perfil_portal_resultado	perfil_portal_resultado		SADT	L7	471	5	ID	S		hash_linha			lista fixa vira atributo do perfil
-SIWEBPARLAUDO	TABELA	modelo_impressao_laudo	modelo_impressao_laudo		SADT	L7	472	7	ID	S		hash_linha	SIMODULO		layout binário é refeito, não migra
-SIWEBPARPERFIL	TABELA	perfil_portal_resultado	perfil_portal_resultado		SADT	L7	473	1	ID_SIWEBCADPERFIL	S		hash_linha	SIWEBCADPERFIL		
-SIWEBPARTPATU	TABELA	perfil_portal_resultado	perfil_portal_resultado		SADT	L7	474	3	ID	S		hash_linha			lista fixa vira atributo do perfil
-SIWEBVISULIMG	TABELA	visualizador_imagem	visualizador_imagem		SADT	L7	475	5	ID	S		hash_linha			
-SIWSETIQUETA	TABELA	modelo_etiqueta_amostra_biologica;etiqueta_amostra_apoio	modelo_etiqueta_amostra_biologica;etiqueta_amostra_apoio		SADT	L7	476	72	ID	S		hash_linha			leiaute de etiqueta devolvido pelo apoio
-TBFATORRH	TABELA	fator_rh	fator_rh		SADT	L7	477	2	ID	S		hash_linha			
-TBTPSANGUINEO	TABELA	grupo_sanguineo	grupo_sanguineo		SADT	L7	478	4	ID	S		hash_linha			
-GEATUALIZASALDO	TABELA	recalculo_saldo_estoque	recalculo_saldo_estoque		SUP	L7	479	507	ID_ATUALIZASALDO	S		hash_linha	TBUSERS		
-GECADTER	TABELA	terceiro_destinatario	terceiro_destinatario		SUP	L7	480	5	NOME,NASC	N		hash_linha			
-GEDESCOM	TABELA	destino_entrega_compra	destino_entrega_compra		SUP	L7	481	1	COD	S		hash_linha			
-GEFECMES	TABELA	fechamento_estoque	fechamento_estoque		SUP	L7	482	79	ANO,MES	N		hash_linha			
-GEGRUPOMP	TABELA	grupo_manipulacao	grupo_manipulacao		SUP	L7	483	1	ID_GEGRUPOMP	S		hash_linha			módulo sem uso no hospital; estrutura mantida
-GEGRUPOS	TABELA	grupo_insumo	grupo_insumo		SUP	L7	484	43	COD	S		hash_linha			
-GEHORMED	TABELA	horario_padrao_medicacao	horario_padrao_medicacao		SUP	L7	485	1		N		hash_linha_sem_chave			
-GEITEACAODOSE	TABELA	acao_dose	acao_dose		SUP	L7	486	3	ID	S		hash_linha			
-GEKITS	TABELA	kit_material	kit_material		SUP	L7	487	45	COD	S		hash_linha			
-GELOCARM	TABELA	local_estoque	local_estoque		SUP	L7	488	23	COD	S		hash_linha			
-TBDIETAS	TABELA	modalidade_dieta	modalidade_dieta		HOT	L6	489	6	COD	S		hash_linha	GELOCARM,TBTPDIETA		
-PRHORPAD	TABELA	horario_refeicao	horario_refeicao		HOT	L6	490	8	ID_HORPAD	S		hash_linha	PRTPREFEIC,TBDIETAS		
-GECADTRA	TABELA	documento_estoque	documento_estoque		SUP	L7	491	26767	ID	S	DATA_HORA_ULTIMA_ATUALIZACAO	hash_linha	GELOCARM,TBUSERS		
-GEESTINI	TABELA	inventario_estoque	inventario_estoque		SUP	L7	492	42	DOC	S		hash_linha	GELOCARM,TBUSERS		estoque inicial vira inventário de abertura
-GEKITRAS	TABELA	kit_rastreavel	kit_rastreavel		SUP	L7	493	766	ID	S		hash_linha	GEKITS,GELOCARM,TBUSERS		
-GENIVELSERV	TABELA	nivel_servico	nivel_servico		SUP	L7	494	18	ID	S		hash_linha			
-GEPADRAO_DATAMATRIX_QRCODE	TABELA	padrao_leitura_codigo	padrao_leitura_codigo		SUP	L7	495	2	ID	S		hash_linha			
-GEPORTALCOMPRAS	TABELA	portal_cotacao	portal_cotacao		SUP	L7	496	3	ID	S		hash_linha			portais de cotação configurados
-GEREFER	TABELA	categoria_contabil_insumo	categoria_contabil_insumo		SUP	L7	497	26	COD	S		hash_linha		COTIPOITEM	
-CHPARAM	MECANISMO	parametro	parametro_definicao;parametro_valor		HOT	L6	498	1	ID_TBHOSPIT	S		hash_linha	CHSITUACAO,GEREFER,TBHOSPIT		
-GESITUACAOPED	TABELA	situacao_pedido_compra	situacao_pedido_compra		SUP	L7	499	10	ID	S		hash_linha			
-GESUBGRU	TABELA	subgrupo_insumo	subgrupo_insumo		SUP	L7	500	251	GRU,COD	N		hash_linha	GEGRUPOS		
-GETPLANCTO	TABELA	tipo_movimento_estoque	tipo_movimento_estoque		SUP	L7	501	6	ID	S		hash_linha			
-GEGERSEQ	TABELA	sequencia_documento_estoque	sequencia_documento_estoque		SUP	L7	502	25	COD,MES,ANO	N		hash_linha	GETPLANCTO		
-GETPSALDO	TABELA	saldo_estoque;saldo_consignado	saldo_estoque;saldo_consignado		SUP	L7	503	3	ID	S		hash_linha			lista fixa vira atributo do saldo
-GEULTDOCGER	TABELA	sequencia_documento_estoque	sequencia_documento_estoque		SUP	L7	504	841105	ID_GETPLANCTO,ANO_MES,ULT_NUM_DOC_GERADO	N		hash_bloco_chave	GETPLANCTO		
-GEUSERS	TABELA	local_estoque_usuario;usuario_estoque_centro_custo;usuario_estoque_classificacao	local_estoque_usuario;usuario_estoque_centro_custo;usuario_estoque_classificacao		SUP	L7	505	432	USUARIO	N		hash_linha	GELOCARM,TBUSERS		
-GELOCUSU	TABELA	local_estoque_usuario	local_estoque_usuario		SUP	L7	506	8020	USUARIO,ARM,TIPO_MOV	N		hash_linha	GEUSERS,TBUSERS		
-GPPARAMG	MECANISMO	parametro	parametro_definicao;parametro_valor		SUP	L7	507	1	EMPRESA	S		hash_linha	TBEMPHOS		módulo sem uso; parâmetros de depreciação e integração
-PRPARVARUNIRESP	TABELA	unidade_medida	unidade_medida		SUP	L7	508	17	ID	S		hash_linha			
-PRPARVARCAD	TABELA	variavel_calculo_dose	variavel_calculo_dose		PEP	L6	509	29	ID	S		hash_linha	PRPARVARUNIRESP		
-TBCATEGO	TABELA	categoria_fornecimento	categoria_fornecimento		SUP	L7	510	2	COD	S		hash_linha			
-TBDISPON	TABELA	empresa_fornecedora	empresa_fornecedora		SUP	L7	511	2	COD	S		hash_linha			lista fixa vira atributo do fornecedor
-TBFABOPM	TABELA	fabricante	fabricante		SUP	L7	512	1	ID	S		hash_linha			fabricante único do cadastro de insumos
-TBGRUPOUNIDADEMEDIDA	TABELA	grupo_unidade_medida	grupo_unidade_medida		SUP	L7	513	7	ID	S		hash_linha			
-TBLABORA	TABELA	fabricante	fabricante		SUP	L7	514	2697	COD	S		hash_linha			
-TBSITUACAOFARMACIA	TABELA	situacao_farmaceutica	situacao_farmaceutica		SUP	L7	515	12	ID	S		hash_linha			
-TBTP_ENV_LISTA_AVAL_FARM	TABELA	regra_envio_avaliacao_farmaceutica	regra_envio_avaliacao_farmaceutica		SUP	L7	516	6	ID	S		hash_linha			
-TBUNICON	TABELA	unidade_medida;insumo_unidade	unidade_medida;insumo_unidade		SUP	L7	517	53	COD	N		hash_linha		TBTISSUNIDMED	
-PRUNITPLAN	TABELA	tipo_item_prescricao_unidade	tipo_item_prescricao_unidade		PEP	L6	518	3	TPLAN,UNI_PRESC	N		hash_linha	TBUNICON		
-TBUNIDADEMEDIDA	TABELA	unidade_prescricao;unidade_resultado	unidade_prescricao;unidade_resultado		PEP	L6	519	36	ID	S		hash_linha	TBGRUPOUNIDADEMEDIDA,TBUNICON		
-PRINDICEVARIAVEL	TABELA	escala_clinica_variavel	escala_clinica_variavel		PEP	L6	520	109	ID	S		hash_linha	PRINDICEAGRUPAMENTO,TBUNIDADEMEDIDA		
-PRGLASGOW	TABELA	escala_clinica;escala_clinica_variavel;escala_clinica_opcao	escala_clinica;escala_clinica_variavel;escala_clinica_opcao		PEP	L6	521	30	ID	S		hash_linha	PRINDICEVARIAVEL		
-PRINDICEPONTUACAO	TABELA	escala_clinica_opcao;escala_clinica_faixa	escala_clinica_opcao;escala_clinica_faixa		PEP	L6	522	121	ID	S		hash_linha	PRINDICEVARIAVEL		
-PRPERGUNTA	TABELA	modelo_campo	modelo_campo		PEP	L6	523	1514	ID	S		hash_linha	TBUNIDADEMEDIDA		
-PRPARAMSUMARIOALTA	TABELA	componente_sumario_alta	componente_sumario_alta		PEP	L6	524	1	ID	S		hash_linha	PROPCAOPERIODO,PRPERGUNTA	PRTPATEND	
-TBUNIDMEDIDA_PRINC_VALID	TABELA	tipo_validacao_dose_unidade	tipo_validacao_dose_unidade		PEP	L6	525	4	ID	S		hash_linha	TBPRINC_VALIDACAO,TBUNICON,TBUNIDADEMEDIDA		
-PRCARACTDIE	TABELA	caracteristica_dieta	caracteristica_dieta		HOT	L6	526	19	ID_CARACTDIE	S		hash_linha	PRUNIDRESPOSTA,TBUNICON		
-PRCARACT_TBDIETAS	TABELA	modalidade_dieta_caracteristica	modalidade_dieta_caracteristica		HOT	L6	527	18	ID_TBDIETAS,ID_PRCARACTDIE	N		hash_linha	PRCARACTDIE,TBDIETAS		
-TBPRINC	TABELA	principio_ativo;classe_terapeutica	classe_terapeutica	principio_ativo	SUP	L7	528	138	COD	S		hash_linha	TBUNICON	TBTERAPEUTICO	
-TBALERGIA_TBPRINC	TABELA	alergeno_principio_ativo	alergeno_principio_ativo		PEP	L6	529	4	ID_TBALERGIA,ID_TBPRINC	N		hash_linha	TBALERGIA,TBPRINC		
-FAPARUSU	TABELA	competencia_trabalho_usuario	competencia_trabalho_usuario		FAT	L8	530	1		N		hash_linha_sem_chave	TBUSERS		
-FCEMPAUDPLANSERV	TABELA	empresa_auditoria_externa	empresa_auditoria_externa		FAT	L8	531	9	ID	S		hash_linha			
-FCPARUSU	TABELA	competencia_trabalho_usuario	competencia_trabalho_usuario		FAT	L8	532	403		N		hash_linha_sem_chave	TBUSERS		preferências soltas do faturista vão para parâmetro por usuário
-FCPROCUNIBHMED	TABELA	tabela_preco;preco_procedimento	tabela_preco;preco_procedimento		FAT	L8	533	760	CODIGO	S		hash_linha			tabela de procedimentos da operadora
-FCTPMOTGLOSA	TABELA	grupo_motivo_glosa	grupo_motivo_glosa		FAT	L8	534	20	ID	S		hash_linha			
-FCTPPGTONFSE	TABELA	nota_fatura	nota_fatura		FAT	L8	535	5	ID	S		hash_linha			condição de pagamento vira atributo enumerado da nota da fatura
-FIPARUSU	TABELA	competencia_trabalho_usuario	competencia_trabalho_usuario		FAT	L8	536	2	USUARIO	N		hash_linha	TBUSERS		
-RPDEDUTIVEL	TABELA	tipo_deducao_irrf	tipo_deducao_irrf		FAT	L8	537	7	ID	S		hash_linha			
-RPEMPCALCIMP	TABELA	empresa_calculo_cumulativo_rpa	empresa_calculo_cumulativo_rpa		FAT	L8	538	1	ID_TBEMPHOS,ID_TBEMPHOS_CONSIDERAR_IMP	N		hash_linha	TBEMPHOS		
-RPPARAM	MECANISMO	parametro	parametro_definicao;parametro_valor		FAT	L8	539	1	EMPRESA	S		hash_linha			numeração, modelo, contabilização e IRRF do RPA
-RPPARUSUEMP	TABELA	competencia_trabalho_usuario	competencia_trabalho_usuario		FAT	L8	540	24	EMPRESA_RPPARAM,USUARIO	N		hash_linha	RPPARAM,TBUSERS		
-RPRENDISENTO	TABELA	tipo_rendimento_isento	tipo_rendimento_isento		FAT	L8	541	11	ID	S		hash_linha			
-RPEVENTO	TABELA	evento_repasse	evento_repasse		FAT	L8	542	93	ID_RPEVENTO	S	DATA_HORA_INC_ULT_ALT_ESOC	hash_linha	RPDEDUTIVEL,RPRENDISENTO,TBEMPHOS	FPCATEGTRAB,FPESOCTPAPURIR	
-RPEVENTOESOC	TABELA	evento_repasse_incidencia	evento_repasse_incidencia		FAT	L8	543	36	ID_RPEVENTO,ID_TBEMPHOS	N		hash_linha	RPEVENTO,TBEMPHOS	FPNATRUBRICA,FPRUBRICAINSS,FPRUBRICAIRRF	
-RPTIPOPRESTADOR	TABELA	tipo_prestador_repasse	tipo_prestador_repasse		FAT	L8	544	6	ID	S		hash_linha			
-TBCLASSI	TABELA	classificacao_despesa	classificacao_despesa		FAT	L8	545	9	COD	S		hash_linha			
-PRAGRUP_PRFILTROCLASSIF	TABELA	classificacao_filtro_painel	classificacao_filtro_painel		PEP	L6	546	1	ID	S		hash_linha	PRFILTROCLASSIF,TBCLASSI		
-GEUSERS_TBCLASSI	TABELA	usuario_estoque_classificacao	usuario_estoque_classificacao		SUP	L7	547	177	USUARIO_GEUSERS,ID_TBCLASSI	N		hash_linha	GEUSERS,TBCLASSI		
-TBCONSBRASINATIVO	TABELA	regra_consistencia_lancamento	regra_consistencia_lancamento		FAT	L8	548	3	ID	S		hash_linha			
-TBCONSIDCALCVLR	TABELA	regra_consistencia_lancamento	regra_consistencia_lancamento		FAT	L8	549	3	ID	S		hash_linha			
-TBCONVCOBTXPA	TABELA	regra_consistencia_lancamento	regra_consistencia_lancamento		FAT	L8	550	5	ID	S		hash_linha			
-TBCONVCONSMAT	TABELA	regra_consistencia_lancamento	regra_consistencia_lancamento		FAT	L8	551	3	ID	S		hash_linha			
-TBCONVMEDREQATD	TABELA	regra_consistencia_lancamento	regra_consistencia_lancamento		FAT	L8	552	7	ID	S		hash_linha			
-TBCONVPERCTAPAC	TABELA	regra_consistencia_lancamento	regra_consistencia_lancamento		FAT	L8	553	4	ID	S		hash_linha			
-TBCOOPER	TABELA	cooperativa_medica	cooperativa_medica		FAT	L8	554	242	COD	S		hash_linha	TBMUIBGE		
-TBCOSPPROF	TABELA	funcao_equipe_cobranca	funcao_equipe_cobranca		FAT	L8	555	4	ID	S		hash_linha			
-TBCTRDTH	TABELA	tabela_preco;preco_diaria_taxa	tabela_preco;preco_diaria_taxa		FAT	L8	556	75	COD	S		hash_linha			
-TBCTRMEM	TABELA	tabela_preco;preco_negociado_matmed	tabela_preco;preco_negociado_matmed		FAT	L8	557	78	COD	S		hash_linha			
-GEITENS	TABELA	insumo;item_prescritivel;parametro_clinico_item;dado_fiscal_item	insumo;item_prescritivel;parametro_clinico_item;dado_fiscal_item		SUP	L7	558	8406	COD	S	DATA_HORA_ULTIMA_ATUALIZACAO	hash_linha	GEGRUPOMP,GENIVELSERV,GESUBGRU,GETPSALDO,TBCTRMEM,TBTP_ENV_LISTA_AVAL_FARM,TBUNICON		
-PRITEMNAOPAD	TABELA	item_nao_padronizado	item_nao_padronizado		PEP	L6	559	29	ID_ITEMNAOPAD	S		hash_linha	GEITENS,PRTPLAN,TBUNICON,TBUSERS		
-PRITEMNAOPAD_GETABVIA	TABELA	item_nao_padronizado_via	item_nao_padronizado_via		PEP	L6	560	31	ID_PRITEMNAOPAD,ID_GETABVIA	N		hash_linha	GETABVIA,PRITEMNAOPAD		
-PRITEMNAOPAD_TBPRINC	TABELA	item_nao_padronizado_principio	item_nao_padronizado_principio		PEP	L6	561	3	ID_PRITEMNAOPAD,ID_TBPRINC	N		hash_linha	PRITEMNAOPAD,TBPRINC		
-PRITEM_GEITENS	TABELA	parametro_clinico_item	parametro_clinico_item		PEP	L6	562	7147	ID_GEITENS	S		hash_linha	GEITEACAODOSE,GEITENS,PRFA_UTILIZACAO		
-PRKITMED	TABELA	kit_prescricao	kit_prescricao		PEP	L6	563	282	ID	S		hash_linha	GEITENS,GETABVIA,TBUNICON		
-PRITENSKITMED	TABELA	kit_prescricao_item	kit_prescricao_item		PEP	L6	564	877	ID_PRKITMED,ID_GEITENS	N		hash_linha	GEITENS,PRKITMED,TBUNICON		
-PRKITSOLITENS	TABELA	kit_prescricao_item	kit_prescricao_item		PEP	L6	565	169	ID_PRKITSOL,ID_GEITENS	N		hash_linha	GEITENS,PRFORMULA,PRKITSOL,TBUNICON		
-CHTPLIMPEZA_GEITENS	TABELA	material_modalidade_limpeza	material_modalidade_limpeza		HOT	L6	566	19	ID_CHTPLIMPEZA,ID_GEITENS	N		hash_linha	CHTPLIMPEZA,GEITENS		
-GEARMLOC	TABELA	saldo_estoque_mensal	saldo_estoque_mensal		SUP	L7	567	461277	ANO,MES,ITEM,LOCAL	N		hash_bloco_chave	GEITENS,GELOCARM		
-GECONITL	TABELA	saldo_estoque_mensal	saldo_estoque_mensal		SUP	L7	568	103657	ANO,MES,LOCAL,ITEM	N		hash_bloco_chave	GEARMLOC		
-GEITENS_TBPRINC	TABELA	insumo_principio_ativo	insumo_principio_ativo		SUP	L7	569	189	ID_GEITENS,ID_TBPRINC	N		hash_linha	GEITENS,TBPRINC		
-GEKITITE	TABELA	kit_material_item	kit_material_item		SUP	L7	570	1676	KIT,ITEM	N		hash_linha	GEITENS,GEKITS		
-GEKITKPI	TABELA	kit_material_item	kit_material_item		SUP	L7	571	1	ITEM_PRI,ITEM_SEC	N		hash_linha	GEITENS		
-GELANESI	TABELA	inventario_estoque_item	inventario_estoque_item		SUP	L7	572	599	ID	S		hash_linha	GEESTINI,GEITENS,TBUNICON		estoque inicial vira inventário de abertura
-GELANTRA	TABELA	documento_estoque_item;movimento_estoque	documento_estoque_item;movimento_estoque		SUP	L7	573	202991	ID_GELANTRA	S	DATA_HORA_ULTIMA_ATUALIZACAO	data_alteracao_hash_bloco	GECADTRA,GEITENS,TBUNICON		
-GELIMLOC	TABELA	parametro_reposicao	parametro_reposicao		SUP	L7	574	379	ITEM,LOCAL	N		hash_linha	GEITENS,GELOCARM		
-GENOMCOM	TABELA	apresentacao_comercial	apresentacao_comercial		SUP	L7	575	440	ID_NOMCOM	S		hash_linha	GEITENS		
-GESALCON	TABELA	saldo_consignado	saldo_consignado		SUP	L7	576	1	FORN,ITEM	N		hash_linha	GEITENS		
-GESALDOS	TABELA	saldo_estoque_mensal;custo_medio_historico	saldo_estoque_mensal;custo_medio_historico		SUP	L7	577	288551	ANO,MES,ITEM	N		hash_bloco_chave	GEITENS		
-GEUNIPRESC	TABELA	insumo_unidade;unidade_prescricao;parametro_clinico_item	insumo_unidade;unidade_prescricao;parametro_clinico_item		SUP	L7	578	7674	ID	S		hash_linha	GEITENS		
-TBKITPRO	TABELA	kit_cuidado_enfermagem;kit_cuidado_enfermagem_item	kit_cuidado_enfermagem;kit_cuidado_enfermagem_item		PEP	L6	579	13	ID	S		hash_linha	GETABVIA,GEUNIPRESC,TBPROENF		
-GEVALMEM	TABELA	lote_insumo	lote_insumo		SUP	L7	580	32297	ID	S		hash_linha	GENOMCOM,TBLABORA		datas inválidas a sanear
-GEITEMKITRAS	TABELA	kit_rastreavel_item;kit_rastreavel_lote	kit_rastreavel_item;kit_rastreavel_lote		SUP	L7	581	17388	ID	S		hash_linha	GEITENS,GEKITRAS,GEVALMEM,TBUNICON		
-GERASVALFINAL	TABELA	saldo_lote	saldo_lote		SUP	L7	582	843	ID	S		hash_linha	GEITENS,GEVALMEM		
-GERASVALESTINI	TABELA	inventario_estoque_lote	inventario_estoque_lote		SUP	L7	583	457	ID	S		hash_linha	GELANESI,GERASVALFINAL,GEVALMEM		estoque inicial vira inventário de abertura
-GERASVALINICIAL	TABELA	saldo_lote	saldo_lote		SUP	L7	584	681	ID	S		hash_linha	GEITENS,GERASVALFINAL,GEVALMEM		
-GERASVALTRANSFLOTE	TABELA	movimento_lote	movimento_lote		SUP	L7	585	74459	ID	S		hash_linha	GELANTRA,GELOCARM,GERASVALFINAL,GEVALMEM		
-GESALDOKITRAS	TABELA	kit_rastreavel_item;kit_rastreavel_lote	kit_rastreavel_item;kit_rastreavel_lote		SUP	L7	586	17386	ID_GEITEMKITRAS	S		hash_linha	GEITEMKITRAS		
-GEVIASITEM	TABELA	insumo_via	insumo_via		SUP	L7	587	1042	ITEM,VIA	N		hash_linha	GEITENS,GETABVIA		
-TBCTRTAT	TABELA	tipo_atendimento_tabela	tipo_atendimento_tabela		FAT	L8	588	3	COD	S		hash_linha			
-TBCTRTHM	TABELA	tabela_preco;preco_procedimento	tabela_preco;preco_procedimento		FAT	L8	589	99	COD	S		hash_linha			
-FCHORATE	TABELA	horario_normal_tabela	horario_normal_tabela		FAT	L8	590	7	TAB	S		hash_linha	TBCTRTHM		
-FCPORANE	TABELA	valor_porte_anestesico	valor_porte_anestesico		FAT	L8	591	213	TAB,PORTE,DATA_PORTE	N		hash_linha	TBCTRTHM		
-TBIRREGCTRCTA	TABELA	tipo_pendencia_conta	tipo_pendencia_conta		FAT	L8	592	4	ID	S		hash_linha			
-FCPARAM	TABELA	competencia_faturamento	competencia_faturamento		FAT	L8	593	1		N		hash_linha_sem_chave	TBIRREGCTRCTA	TBATIVIDADE_NFSE,TBSERVICO_NFSE	competência vira tabela; numeração, NFS-e e integrações vão para o mecanismo de parâmetros
-TBIRREGULARID	TABELA	tipo_pendencia_conta;tipo_pendencia_prontuario	tipo_pendencia_conta;tipo_pendencia_prontuario		FAT	L8	594	39	ID	S		hash_linha			
-TBIRREGULARID_TBMODULO	TABELA	tipo_pendencia_conta_modulo	tipo_pendencia_conta_modulo		FAT	L8	595	43	ID_TBIRREGULARID,ID_TBMODULO	N		hash_linha	TBIRREGULARID,TBMODULO		
-TBITEATE	TABELA	tipo_atendimento_tabela	tipo_atendimento_tabela		FAT	L8	596	31	TAB,COD	N		hash_linha	TBCTRTAT		
-TBLOCCON	TABELA	local_cobranca	local_cobranca		FAT	L8	597	19	COD	S		hash_linha	TBCENCUS		
-TBMATMED	TABELA	item_referencia_matmed;equivalencia_matmed_fonte_pagadora	item_referencia_matmed;equivalencia_matmed_fonte_pagadora		FAT	L8	598	910414	ID	S	DATA_HORA_ULTIMA_ATUALIZACAO	data_alteracao_hash_bloco	TBCTRMEM		
-FCREFUND	TABELA	preco_procedimento	preco_procedimento		FAT	L8	599	1077674	TAB,COD,CLASSIF,DATA,COD_ALFA	N		hash_bloco_chave	TBCTRMEM,TBMATMED		itens de tabelas de preço de referência
-TBPROCTO	TABELA	tabela_preco;preco_procedimento	tabela_preco;preco_procedimento		FAT	L8	600	275058	ID	S		faixa_id_hash_bloco	TBCTRTHM		
-TBESPPRO	TABELA	especialidade_procedimento	especialidade_procedimento		CAD	L5	601	16246	PROCTO,ESP	N		hash_linha	TBESPEC,TBPROCTO		
-TBREFMEMTUSS	TABELA	equivalencia_matmed_tuss	equivalencia_matmed_tuss		FAT	L8	602	5613	ID	S		hash_linha	TBCTRMEM		
-TBREFUNI	TABELA	equivalencia_matmed_fonte_pagadora	equivalencia_matmed_fonte_pagadora		FAT	L8	603	6974	TAB,COD	N		hash_linha	TBMATMED		
-TBRPATPREPASSE	TABELA	tipo_prestador_repasse;favorecido_repasse	tipo_prestador_repasse;favorecido_repasse		FAT	L8	604	2	ID	S		hash_linha			
-TBSRVCON	TABELA	tipo_servico_contratado	tipo_servico_contratado		FAT	L8	605	9	COD	S		hash_linha			
-TBSTATUSPROCESSA	TABELA	atributo_guia_fonte_pagadora;atributo_guia_opcao	atributo_guia_fonte_pagadora;atributo_guia_opcao		FAT	L8	606	2	ID	S		hash_linha			situação de processamento vira opção do campo adicional da operadora
-TBTABATO	TABELA	grupo_ato	grupo_ato		FAT	L8	607	29	COD	S		hash_linha			
-TBTABTHM	TABELA	preco_procedimento;item_faturavel	preco_procedimento;item_faturavel		FAT	L8	608	269654	TAB,COD	N	DATA_HORA_ULTIMA_ATUALIZACAO	data_alteracao_hash_bloco	TBCTRTHM,TBPROCTO,TBSEXO,TBTABATO		
-TBTIPCOPART	TABELA	coparticipacao_contrato	coparticipacao_contrato		FAT	L8	609	2	ID	S		hash_linha			
-TBTIPO_PROCEDIMENTO	TABELA	tipo_lancamento	tipo_lancamento		FAT	L8	610	4	ID	S		hash_linha			
-TBTIPPRO	TABELA	tipo_servico_faturavel	tipo_servico_faturavel		FAT	L8	611	431	PROCTO,TIPO	N		hash_linha			
-TBTISSEMIEXP	TABELA	regra_apresentacao_tiss	regra_apresentacao_tiss		FAT	L8	612	4	ID	S		hash_linha			opção enumerada da regra
-TBTISSFORMAENVPAD	TABELA	endpoint_tiss_fonte_pagadora	endpoint_tiss_fonte_pagadora		FAT	L8	613	4	ID	S		hash_linha			forma de envio vira atributo enumerado do canal
-TBTISSGERSPSADTPS	TABELA	regra_apresentacao_tiss	regra_apresentacao_tiss		FAT	L8	614	5	ID	S		hash_linha			opção enumerada da regra
-TBTISSPARDEF	TABELA	regra_montagem_guia	regra_montagem_guia		FAT	L8	615	48	ID	S		hash_linha	TBTISSEMIEXP		
-TBTISSPOSPROF	TABELA	funcao_equipe_cobranca	funcao_equipe_cobranca		FAT	L8	616	14	ID	S		hash_linha			
-TBGRAUPARTPROC	TABELA	funcao_equipe_cobranca	funcao_equipe_cobranca		FAT	L8	617	20	ID	S		hash_linha	TBTISSPOSPROF		
-TBTISSTPGUIA_TBTISSPARDEF	TABELA	regra_montagem_guia_tipo	regra_montagem_guia_tipo		FAT	L8	618	69	ID_TBTISSTPGUIA,ID_TBTISSPARDEF	N		hash_linha	TBTISSPARDEF	TBTISSTPGUIA	
-TBTPFASEUNIBH	TABELA	atributo_guia_fonte_pagadora;atributo_guia_opcao	atributo_guia_fonte_pagadora;atributo_guia_opcao		FAT	L8	619	4	ID	S		hash_linha			
-TBTPLANC	TABELA	tipo_lancamento	tipo_lancamento		FAT	L8	620	5	ID	S		hash_linha			
-TBFORMULAPAGTO	TABELA	regra_via_acesso	regra_via_acesso		FAT	L8	621	16	ID	S		hash_linha	TBTPLANC	TBTISSVIAACES	
-TBTISSTERMO_TBTPLANC	TABELA	terminologia_tipo_lancamento	terminologia_tipo_lancamento		FAT	L8	622	24	ID	S		hash_linha	TBTPLANC	TBTISSTERMO	
-TBTPOBRIGAMAT	TABELA	regra_consistencia_lancamento	regra_consistencia_lancamento		FAT	L8	623	4	ID	S		hash_linha			
-TBTPPERFILUNIBH	TABELA	atributo_guia_fonte_pagadora;atributo_guia_opcao	atributo_guia_fonte_pagadora;atributo_guia_opcao		FAT	L8	624	3	ID	S		hash_linha			
-TBTPPROFPROC	TABELA	funcao_equipe_cobranca	funcao_equipe_cobranca		FAT	L8	625	5	ID	S		hash_linha			
-TBTPTRATUNIBH	TABELA	atributo_guia_fonte_pagadora;atributo_guia_opcao	atributo_guia_fonte_pagadora;atributo_guia_opcao		FAT	L8	626	3	ID	S		hash_linha			
-TBTPCLASSIFUNIBH	TABELA	atributo_guia_fonte_pagadora;atributo_guia_opcao	atributo_guia_fonte_pagadora;atributo_guia_opcao		FAT	L8	627	18	ID	S		hash_linha	TBTPFASEUNIBH,TBTPPERFILUNIBH,TBTPTRATUNIBH		
-TBTABDTH	TABELA	preco_diaria_taxa;item_faturavel	preco_diaria_taxa;item_faturavel		FAT	L8	628	26676	ID	S	DATA_HORA_ULTIMA_ATUALIZACAO	hash_linha	TBTPCLASSIFUNIBH	TBTPACOMTISS	
-TBVERSAOBRASIN	TABELA	edicao_referencia_matmed	edicao_referencia_matmed		FAT	L8	629	398	ID	S		hash_linha			
-TBCONVEN	TABELA	fonte_pagadora;configuracao_tiss_fonte_pagadora;fonte_pagadora_estabelecimento	fonte_pagadora;configuracao_tiss_fonte_pagadora;fonte_pagadora_estabelecimento		CAD	L5	630	77	COD	S		hash_linha	TBCLASSC,TBCONSBRASINATIVO,TBCONSIDCALCVLR,TBCONVCONSMAT,TBCONVMEDREQATD,TBCONVPERCTAPAC,TBCOSPPROF,TBCTRTHM,TBEMPHOS,TBGRUCONVEN,TBMUIBGE,TBTABDTH,TBTPOBRIGAMAT,TBVERSAOBRASIN	COHISTPR,TBVERSAOCID	
-TBUSERCON	TABELA	usuario_fonte_pagadora	usuario_fonte_pagadora		ADM	L5	631	1792	USUARIO,CONV	N		hash_linha	TBCONVEN,TBUSERS		modelo antigo, mesclado com o vínculo atual de convênios
-TBUSERS_TBCONVEN	TABELA	usuario_fonte_pagadora	usuario_fonte_pagadora		ADM	L5	632	13621	ID_TBUSER,ID_TBCONVEN	N		hash_linha	TBCONVEN,TBUSERS		
-REPACAGN	TABELA	pre_cadastro	pre_cadastro		CAD	L5	633	54671	PACIENTE,DATA_NASCIMENTO	N		hash_linha	TBCONVEN		
-SIPACAGN	TABELA	pre_cadastro	pre_cadastro		CAD	L5	634	22284	NOME,CRM,PACIENTE	N		hash_linha	TBCONVEN		
-TBMEDSOL_CODCON	TABELA	solicitante_externo_fonte_pagadora	solicitante_externo_fonte_pagadora		CAD	L5	635	2656	ID	S		hash_linha	TBCONVEN,TBMEDSOL		
-RECONFIC	TABELA	regra_impressao_ficha	regra_impressao_ficha		REC	L6	636	317	COD,CONV,GRAFICA	N		hash_linha	REMODFIC,TBCONVEN		
-RICONFIC	TABELA	regra_documento_internacao	regra_documento_internacao		INT	L6	637	760		N		hash_linha_sem_chave	RIMODFIC,TBCONVEN		
-FCCPSCON	TABELA	codigo_prestador_fonte_pagadora	codigo_prestador_fonte_pagadora		FAT	L8	638	33	CON,ATO,COD	N		hash_linha	TBCONVEN		
-FCFECMES	TABELA	fechamento_competencia_fonte_pagadora	fechamento_competencia_fonte_pagadora		FAT	L8	639	678	CONVENIO,ANO,MES	N		hash_linha	TBCONVEN,TBUSERS		
-FCORCPAD	TABELA	modelo_orcamento	modelo_orcamento		FAT	L8	640	1	CONV,PROCTO,TIPO,SUBTIPO,ID_TBTIPOACOMOD	N		hash_linha	TBCONVEN,TBPROCTO,TBTIPOACOMOD		
-SIORCAME	TABELA	orcamento_particular	orcamento_particular		FAT	L8	641	2813	NOME,ATO	N		hash_linha	TBCONVEN,TBUSERS		
-SIEXAORC	TABELA	orcamento_particular_item	orcamento_particular_item		FAT	L8	642	17278	NOME,EXAME,DATA,ATO	N		hash_linha	SIORCAME		
-SIREFCON	TABELA	equivalencia_item_fonte_pagadora	equivalencia_item_fonte_pagadora		FAT	L8	643	27081	ATO,EXAME,CONV,TIPO_CTA	N		hash_linha	TBCONVEN		
-TBCODATI	TABELA	codigo_prestador_fonte_pagadora;credencial_fonte_pagadora	codigo_prestador_fonte_pagadora;credencial_fonte_pagadora		FAT	L8	644	14	ID	S		hash_linha	TBCONVEN		senhas de portal vão para o cofre, nunca para coluna
-TBCODATI_TBUSERS	TABELA	usuario_codigo_prestador	usuario_codigo_prestador		FAT	L8	645	4496	ID_TBCODATI,USUARIO	N		hash_linha	TBCODATI,TBUSERS		
-TBCONVEN_TBTISSPARDEF	TABELA	valor_padrao_campo_tiss	valor_padrao_campo_tiss		FAT	L8	646	3646	ID_TBCONVEN,ID_TBTISSPARDEF	N		hash_linha	TBCONVEN,TBTISSPARDEF		
-TBEMIREF	TABELA	referencia_emissao_matmed	referencia_emissao_matmed		FAT	L8	647	165	CONV,CLASSIF	N		hash_linha	TBCLASSI,TBCONVEN		
-TBEMIREFMATMED	TABELA	referencia_emissao_matmed_excecao	referencia_emissao_matmed_excecao		FAT	L8	648	1	ID_TBCONVEN,ID_TBMATMED	N		hash_linha	TBCONVEN,TBMATMED		
-TBENTCON	TABELA	calendario_entrega_fatura	calendario_entrega_fatura		FAT	L8	649	12	CONV,ENTREGA	N		hash_linha	TBCONVEN		
-TBINDICE	TABELA	indice_cobranca;valor_indice	indice_cobranca;valor_indice		FAT	L8	650	242	CON,IND,DATA	N		hash_linha	TBCONVEN		
-TBINDPRO	TABELA	valor_indice_item	valor_indice_item		FAT	L8	651	5	CONV,PROCTO,DATA	N		hash_linha	TBCONVEN,TBPROCTO		
-TBPERMEM	TABELA	regra_percentual_cobranca;preco_negociado_matmed	regra_percentual_cobranca;preco_negociado_matmed		FAT	L8	652	33910	CON,DATA,ID_TBMATMED,TP_CONTA	N		hash_linha	TBCONVEN,TBCTRMEM,TBMATMED		
-TBPERTHM	TABELA	regra_percentual_cobranca;acrescimo_horario_especial	regra_percentual_cobranca;acrescimo_horario_especial		FAT	L8	653	89015	CONV,TAB,PROCTO,DATA,TIPO_PAC	N		hash_linha	TBCONVEN,TBTABTHM		
-TBPORMED	TABELA	valor_porte_medico	valor_porte_medico		FAT	L8	654	1011	CONV,DATA,PORTE	N		hash_linha	TBCONVEN		
-TBSEGUIA	TABELA	sequencial_guia	sequencial_guia		FAT	L8	655	41	CONV,TIPO_GUIA	N		hash_linha	TBCONVEN		
-TBTIPPLANO	TABELA	coparticipacao_contrato;plano_fonte_pagadora;acomodacao_plano_fonte_pagadora	coparticipacao_contrato;plano_fonte_pagadora;acomodacao_plano_fonte_pagadora		FAT	L8	656	2	ID	S		hash_linha	TBCONVEN		plano_fonte_pagadora está em F7 mas a paridade exige
-TBTIPPLCONV	TABELA	diaria_por_plano_local	diaria_por_plano_local		FAT	L8	657	76	CONV,ID_TBTIPPLANO	N		hash_linha	TBCONVEN,TBLOCCON,TBTABDTH,TBTIPPLANO		
-TBTISS	TABELA	regra_apresentacao_tiss;configuracao_tiss_fonte_pagadora	regra_apresentacao_tiss;configuracao_tiss_fonte_pagadora		FAT	L8	658	76	CONV	S		hash_linha	TBCONVEN,TBTISSEMIEXP		
-TBVLRDTH	TABELA	preco_diaria_taxa_valor	preco_diaria_taxa_valor		FAT	L8	659	6062	TAB,OPE,DATA	N		hash_linha			
-TBVLRMEM	TABELA	preco_referencia_matmed	preco_referencia_matmed		FAT	L8	660	6186813	TAB,COD,DATA	N		hash_bloco_chave	TBCTRMEM,TBMATMED,TBVERSAOBRASIN		
-TBVLRTHM	TABELA	preco_procedimento_valor	preco_procedimento_valor		FAT	L8	661	233790	TAB,COD,DATA	N		hash_bloco_chave	TBTABTHM		
-CMESCORE	TABELA	dominio_contratualizacao_sus	dominio_contratualizacao_sus		SUS	L8	662	4	ID	S		hash_linha			só listas semeadas, sem contrato com gestor na Rede; acompanha contrato_gestor_sus (F7)
-CMPERIODO	TABELA	dominio_contratualizacao_sus	dominio_contratualizacao_sus		SUS	L8	663	16	ID	S		hash_linha			só listas semeadas, sem contrato com gestor na Rede; acompanha contrato_gestor_sus (F7)
-CMREDEASSIST	TABELA	dominio_contratualizacao_sus	dominio_contratualizacao_sus		SUS	L8	664	6	ID	S		hash_linha			só listas semeadas, sem contrato com gestor na Rede; acompanha contrato_gestor_sus (F7)
-CMTIPOCOMPLEXIDADESP	TABELA	dominio_contratualizacao_sus	dominio_contratualizacao_sus		SUS	L8	665	7	ID	S		hash_linha			só listas semeadas, sem contrato com gestor na Rede; acompanha contrato_gestor_sus (F7)
-CMTPAFERICAO	TABELA	dominio_contratualizacao_sus	dominio_contratualizacao_sus		SUS	L8	666	4	ID	S		hash_linha			só listas semeadas, sem contrato com gestor na Rede; acompanha contrato_gestor_sus (F7)
-CMTPCONTRATO	TABELA	dominio_contratualizacao_sus	dominio_contratualizacao_sus		SUS	L8	667	3	ID	S		hash_linha			só listas semeadas, sem contrato com gestor na Rede; acompanha contrato_gestor_sus (F7)
-CMTPDADOS	TABELA	dominio_contratualizacao_sus	dominio_contratualizacao_sus		SUS	L8	668	3	ID	S		hash_linha			só listas semeadas, sem contrato com gestor na Rede; acompanha contrato_gestor_sus (F7)
-CMINCENTIVO	TABELA	incentivo_contratual_sus	incentivo_contratual_sus		SUS	L8	669	1	ID	S		hash_linha	CMTPDADOS		só a linha padrão, sem contrato com gestor na Rede; acompanha contrato_gestor_sus (F7)
-CMTPINDICADOR	TABELA	dominio_contratualizacao_sus	dominio_contratualizacao_sus		SUS	L8	670	8	ID	S		hash_linha			só listas semeadas, sem contrato com gestor na Rede; acompanha contrato_gestor_sus (F7)
-CMTPITEMINDIC	TABELA	dominio_contratualizacao_sus	dominio_contratualizacao_sus		SUS	L8	671	7	ID	S		hash_linha			só listas semeadas, sem contrato com gestor na Rede; acompanha contrato_gestor_sus (F7)
-CMTPORCAMENTO	TABELA	dominio_contratualizacao_sus	dominio_contratualizacao_sus		SUS	L8	672	2	ID	S		hash_linha			só listas semeadas, sem contrato com gestor na Rede; acompanha contrato_gestor_sus (F7)
-FAHEMOACEVASC	TABELA	dominio_sus	dominio_sus		SUS	L8	673	3	ID	S		hash_linha			valores usados no complemento de nefrologia do laudo
-FAHEMOCARTRAT	TABELA	dominio_sus	dominio_sus		SUS	L8	674	4	ID	S		hash_linha			valores usados no complemento de nefrologia do laudo
-FAHEMOCONTRAN	TABELA	dominio_sus	dominio_sus		SUS	L8	675	4	ID	S		hash_linha			valores usados no complemento de nefrologia do laudo
-FAHEMOSITTRAN	TABELA	dominio_sus	dominio_sus		SUS	L8	676	4	ID	S		hash_linha			valores usados no complemento de nefrologia do laudo
-FGTBTPCREDOR	TABELA	dominio_sus	dominio_sus		SUS	L8	677	4	ID	S		hash_linha			
-FHCLASSIFDIAG	TABELA	dominio_sus	dominio_sus		SUS	L8	678	3	ID	S		hash_linha			
-FHJUSTPACDESC	TABELA	dominio_sus	dominio_sus		SUS	L8	679	3	ID	S		hash_linha			
-FHLEITOUTITP	TABELA	dominio_sus	dominio_sus		SUS	L8	680	19	ID	S		hash_linha			
-FIPARAM	TABELA	competencia_sus	competencia_sus		SUS	L8	681	1		N		hash_linha_sem_chave	TBIRREGCTRCTA		competência vira tabela; demais opções da AIH vão para o mecanismo de parâmetros
-TBALTSUS	TABELA	dominio_sus	dominio_sus		SUS	L8	682	20	ID	S		hash_linha			
-TBASSOCI	TABELA	dominio_sus	dominio_sus		SUS	L8	683	1	COD	S		hash_linha			
-TBCARATERATEND	TABELA	dominio_sus	dominio_sus		SUS	L8	684	7	ID	S		hash_linha			caráter usado nos instrumentos públicos; na TISS vale carater_atendimento_tiss
-TBDRS	TABELA	dominio_sus	dominio_sus		SUS	L8	685	1	COD	S		hash_linha			
-TBFONTE_ORCAMENTARIA_SUS	TABELA	dominio_sus	dominio_sus		SUS	L8	686	4	ID	S		hash_linha			
-TBGRUATE	TABELA	dominio_sus	dominio_sus		SUS	L8	687	20	COD	S		hash_linha			grupo de atendimento ainda exigido no BPA
-TBLOCPRI	TABELA	dominio_sus	dominio_sus		SUS	L8	688	49	COD	S		hash_linha			localização do tumor do laudo oncológico
-TBLOCSUS	TABELA	dominio_sus	dominio_sus		SUS	L8	689	4	ID	S		hash_linha			
-TBNIVSUS	TABELA	dominio_sus	dominio_sus		SUS	L8	690	8	ID	S		hash_linha			
-TBNIVEL	TABELA	dominio_sus	dominio_sus		SUS	L8	691	9	COD	S		hash_linha	TBNIVSUS		
-TBPRESSE	TABELA	dominio_sus	dominio_sus		SUS	L8	692	8	COD	S		hash_linha			
-TBPRESUS	TABELA	dominio_sus	dominio_sus		SUS	L8	693	8	ID	S		hash_linha			
-TBTIPATE	TABELA	dominio_sus	dominio_sus		SUS	L8	694	9	COD	S		hash_linha			tipo de atendimento exigido no BPA
-TBTPAPAC	TABELA	dominio_sus	dominio_sus		SUS	L8	695	5	ID	S		hash_linha			
-CDTPCONTRCAIXA	TABELA	movimento_caixa	movimento_caixa		FIN	L8	696	7	ID	S		hash_linha			tipo de controle vira natureza do movimento na sessão de caixa; conferir conteúdo na carga
-CONIRE	TABELA	registro_empresa_junta	registro_empresa_junta		FIN	L8	697	27	ID_TBUF,COD_NIRE	N		hash_linha		TBUF	vira registro_empresa_junta
-COPARAM	MECANISMO	parametro	parametro_definicao;parametro_valor		FIN	L8	698	10	EMPRESA,USUARIO	N		hash_linha	TBEMPHOS,TBUSERS		parâmetros da contabilidade (plano vigente, competência, integrações) viram parâmetros do estabelecimento
-COPERIODESCRIT	TABELA	periodo_escrituracao	periodo_escrituracao		FIN	L8	699	4	ID	S		hash_linha			vira periodo_escrituracao
-COSPEDSITEMP	TABELA	codigo_fiscal_oficial;situacao_especial_empresa	situacao_especial_empresa	codigo_fiscal_oficial	FIN	L8	700	7	ID	S		hash_linha			código oficial carregado no catálogo de códigos; usado em situacao_especial_empresa
-COSPEDHSTSEMP	TABELA	situacao_especial_empresa	situacao_especial_empresa		FIN	L8	701	8	ID_COSPEDSITEMP,DATA_VIGENCIA_INICIAL	N		hash_linha	COSPEDSITEMP		vira situacao_especial_empresa
-COTIPOSOLICITACAOSENHA	TABELA	regra_bloqueio_periodo_contabil	regra_bloqueio_periodo_contabil		FIN	L8	702	4	ID	S		hash_linha			vira regra_bloqueio_periodo_contabil
-COTPSUBSTECD	TABELA	codigo_fiscal_oficial;arquivo_sped_contabil	arquivo_sped_contabil	codigo_fiscal_oficial	FIN	L8	703	6	ID	N		hash_linha			motivo oficial de escrituração substituta, usado no arquivo da escrituração contábil
-COTP_ORIGEM_LANCAMENTO	TABELA	origem_lancamento_contabil	origem_lancamento_contabil		FIN	L8	704	11	ID	S		hash_linha			vira origem_lancamento_contabil
-CTCTARECEITANCI	TABELA	conta_receita_custeio	conta_receita_custeio		FIN	L8	705	4	ID	S		hash_linha			vira conta_receita_custeio
-CTPARAM	MECANISMO	parametro	parametro_definicao;parametro_valor		FIN	L8	706	2	USUARIO	N		hash_linha	TBUSERS		parâmetros do custeio (competência, ocupação, receitas) viram parâmetros do estabelecimento
-CTTIPODADO	TABELA	tipo_dado_estatistico	tipo_dado_estatistico		FIN	L8	707	2	ID	S		hash_linha			vira tipo_dado_estatistico
-CTWGRUPOEXPORTACAO	TABELA	grupo_exportacao_custo;exportacao_custo	grupo_exportacao_custo;exportacao_custo		FIN	L8	708	3	ID	S		hash_linha			destinos de exportação de custos
-CTWTPREGRA	TABELA	criterio_rateio	criterio_rateio		FIN	L8	709	2	ID	S		hash_linha			vira criterio_rateio
-DMCADLEIAUTE	TABELA	codigo_fiscal_oficial;declaracao_dmed	declaracao_dmed	codigo_fiscal_oficial	FIN	L8	710	5	ANO_REFERENCIA_LEIAUTE	S		hash_linha			código de leiaute da declaração por ano-calendário
-ESTPCODAJUSTE	TABELA	codigo_fiscal_oficial;apuracao_cprb	apuracao_cprb	codigo_fiscal_oficial	FIN	L8	711	11	ID	S		hash_linha			códigos oficiais de ajuste da base da contribuição sobre receita, usados na apuração
-FPFORMATRIBRENDEXT	TABELA	codigo_fiscal_oficial;beneficiario_exterior	beneficiario_exterior	codigo_fiscal_oficial	FIN	L8	712	11	ID	S		hash_linha			forma de tributação oficial de rendimento no exterior, usada no beneficiário no exterior
-FPINFOBENEFRENDEXT	TABELA	codigo_fiscal_oficial;beneficiario_exterior	beneficiario_exterior	codigo_fiscal_oficial	FIN	L8	713	9	ID	S		hash_linha			código oficial carregado no catálogo de códigos; usado em beneficiario_exterior
-FPPARAM_USUARIO	TABELA	contexto_trabalho_usuario	contexto_trabalho_usuario		FIN	L8	714	1	USUARIO,COD_EMP	N		hash_linha	FPREMESSA,TBEMPHOS,TBUSERS		vira contexto_trabalho_usuario
-FPTP_SERV_NF_TO	TABELA	dado_fiscal_titulo_pagar	dado_fiscal_titulo_pagar		FIN	L8	715	2	COD_TP_SERV	S		hash_linha			vira dado_fiscal_titulo_pagar
-GPCOEFICIENTE_DEPREC	TABELA	coeficiente_turno	coeficiente_turno		FIN	L8	716	3	ID	S		hash_linha			
-GPORIGEM	TABELA	origem_bem	origem_bem		FIN	L8	717	5	ID	S		hash_linha			
-GPPARAMU	TABELA	contexto_trabalho_usuario	contexto_trabalho_usuario		FIN	L8	718	3	EMPRESA,USUARIO	N		hash_linha	GPPARAMG,TBEMPHOS,TBUSERS		
-GPTP_RESPONSAVEL	TABELA	tipo_responsavel_bem;responsavel_bem	tipo_responsavel_bem;responsavel_bem		FIN	L8	719	4	ID	S		hash_linha			
-MFCABECLANC	TABELA	grupo_lancamento_financeiro	grupo_lancamento_financeiro		FIN	L8	720	139549	ID	S		faixa_id_hash_bloco			vira grupo_lancamento_financeiro
-MFPARUSU	TABELA	contexto_trabalho_usuario	contexto_trabalho_usuario		FIN	L8	721	59	EMPRESA,USUARIO	N		hash_linha	TBUSERS		vira contexto_trabalho_usuario
-MFTIPOLANC	TABELA	tipo_credor	tipo_credor		FIN	L8	722	40	ID	S		hash_linha			vira tipo_credor
-MFTIPOLANC_TBOPCOES	TABELA	permissao_tipo_lancamento	permissao_tipo_lancamento		FIN	L8	723	1312	ID_TBOPCOES,ID_MFTIPOLANC	N		hash_linha	MFTIPOLANC,TBOPCOES		vira permissao_tipo_lancamento
-MFTPAPURACAO	TABELA	tributo	tributo		FIN	L8	724	2	ID	S		hash_linha			vira tributo
-MFTPCOBRANCA	TABELA	tipo_cobranca	tipo_cobranca		FIN	L8	725	4	ID	S		hash_linha			vira tipo_cobranca
-MFTPCONTRIBUICAO	TABELA	tributo;regra_retencao	tributo;regra_retencao		FIN	L8	726	4	ID	S		hash_linha			tipos de contribuição retida sobre pagamentos
-MOPARAM	MECANISMO	parametro	parametro_definicao;parametro_valor		FIN	L8	727	1		N		hash_linha_sem_chave			parâmetro do orçamento (linha única, módulo sem uso) vira parâmetro do estabelecimento
-NFSEEMPDESENT	TABELA	codigo_fiscal_oficial;municipio_provedor_nota	municipio_provedor_nota	codigo_fiscal_oficial	FIN	L8	728	9	ID	S		hash_linha			código oficial carregado no catálogo de códigos; usado em municipio_provedor_nota
-NFSEEMPDESENV	TABELA	provedor_nota_municipal;nota_servico	nota_servico	provedor_nota_municipal	FIN	L8	729	38	ID	S		hash_linha			padrões e provedores de nota de serviço municipal
-NFSEPARUSU	TABELA	contexto_trabalho_usuario;configuracao_nota_servico	contexto_trabalho_usuario;configuracao_nota_servico		FIN	L8	730	38	ID_TBEMPHOS,USUARIO	N		hash_linha			competência e retenção padrão do usuário na nota de serviço
-PEPARAM_USUARIO	TABELA	contexto_trabalho_usuario	contexto_trabalho_usuario		FIN	L8	731	1	COD_EMP,USUARIO	N		hash_linha	PEPARAM,TBUSERS		vira contexto_trabalho_usuario
-SDGEITENS	TABELA	dado_fiscal_item	dado_fiscal_item		FIN	L8	732	7689	ID_GEITENS	S		hash_linha	GEITENS	SDCSTCOFINS,SDCSTPIS,SDGENERO,SDNATCREDITO	vira dado_fiscal_item
-SDNATRECEITA	TABELA	codigo_fiscal_oficial;apuracao_pis_cofins	apuracao_pis_cofins	codigo_fiscal_oficial	FIN	L8	733	2	ID	S		hash_linha			natureza da receita cumulativa ou não, código oficial usado na apuração
-SDPARAM	MECANISMO	parametro	parametro_definicao;parametro_valor		FIN	L8	734	1	ANO_PROCESSAMENTO,MES_PROCESSAMENTO	N		hash_linha			competência de processamento da escrituração vira parâmetro; caminho do validador local não se aplica
-TBAGEBAN	TABELA	agencia_bancaria	agencia_bancaria		FIN	L8	735	143	EMPRESA,BANCO,COD	N		hash_linha			vira agencia_bancaria
-TBCLIENT	TABELA	cliente_financeiro	cliente_financeiro		FIN	L8	736	1	COD	S		hash_linha	TBMUIBGE		vira cliente_financeiro
-TBCTABAN	TABELA	conta_bancaria;remessa_bancaria	conta_bancaria;remessa_bancaria		FIN	L8	737	489	ID	S		hash_linha			contas bancárias da empresa; sequências de remessa ficam na remessa bancária
-MFBORDER	TABELA	bordero_pagamento;item_bordero	bordero_pagamento;item_bordero		FIN	L8	738	14016	ID	S		hash_linha	TBCTABAN,TBUSERS		borderô com os títulos incluídos
-MFCTAUSU	TABELA	permissao_conta_bancaria	permissao_conta_bancaria		FIN	L8	739	4628	ID_TBUSERS,ID_TBCTABAN	N		hash_linha	TBCTABAN		contas bancárias permitidas por usuário
-MFSALATU	TABELA	saldo_diario_conta	saldo_diario_conta		FIN	L8	740	392	ID	S		hash_linha	TBCTABAN		vira saldo_diario_conta
-MFSALDOS	TABELA	saldo_diario_conta	saldo_diario_conta		FIN	L8	741	588	ID	S		hash_linha	TBCTABAN		vira saldo_diario_conta
-TBFINCODRECOL	TABELA	codigo_receita_federal;guia_recolhimento	guia_recolhimento	codigo_receita_federal	FIN	L8	742	1096	ID	S		hash_linha			códigos de receita federal usados nas guias de recolhimento
-TBINDNIF	TABELA	codigo_fiscal_oficial;beneficiario_exterior	beneficiario_exterior	codigo_fiscal_oficial	FIN	L8	743	3	ID	S		hash_linha			indicador oficial de identificação fiscal no exterior, usado no beneficiário no exterior
-TBOBSREC	TABELA	bandeira_cartao	bandeira_cartao		FIN	L8	744	5	COD	S		hash_linha			
-TBORGAOPUBLICO	TABELA	orgao_arrecadador	orgao_arrecadador		FIN	L8	745	3	ID	S		hash_linha			vira orgao_arrecadador
-TBORIGEMRECEBIMENTO	TABELA	origem_recebimento	origem_recebimento		FIN	L8	746	4	ID	S		hash_linha			vira origem_recebimento
-TBCADPAG	TABELA	forma_recebimento;meio_recebimento_particular	forma_recebimento;meio_recebimento_particular		FIN	L8	747	22	COD	S		hash_linha	TBORIGEMRECEBIMENTO		formas de pagamento e recebimento
-TBTIPOCARTAO	TABELA	taxa_administradora	taxa_administradora		FIN	L8	748	2	ID	S		hash_linha			débito ou crédito vira coluna da taxa da administradora de cartão
-TBTIPOLANCVLR	TABELA	tipo_valor_integracao	tipo_valor_integracao		FIN	L8	749	7	ID	S		hash_linha			vira tipo_valor_integracao
-TBTIPOPERMISSAO	TABELA	regra_bloqueio_periodo_contabil	regra_bloqueio_periodo_contabil		FIN	L8	750	4	ID	S		hash_linha			vira regra_bloqueio_periodo_contabil
-TBTIPOTAXACARTAO	TABELA	taxa_administradora	taxa_administradora		FIN	L8	751	2	ID	S		hash_linha			vira taxa_administradora
-TBTPCONTA	TABELA	tipo_conta_bancaria;aplicacao_financeira	tipo_conta_bancaria;aplicacao_financeira		FIN	L8	752	3	ID	S		hash_linha			tipo de conta: corrente, aplicação ou poupança
-TBBANCOS	TABELA	banco;carteira_cobranca;contrato_cobranca_bancaria;leiaute_bancario	carteira_cobranca;contrato_cobranca_bancaria;leiaute_bancario	banco	FIN	L8	753	49	EMPRESA,COD	N		hash_linha	TBTPCONTA		bancos e carteiras com leiautes de cobrança se dividem em banco, carteira, contrato e leiaute
-TBTPNATOPENF	TABELA	natureza_operacao	natureza_operacao		FIN	L8	754	3	ID	S		hash_linha			vira natureza_operacao
-TBNATOPE	TABELA	natureza_operacao	natureza_operacao		FIN	L8	755	29	COD	S		hash_linha	TBTPNATOPENF		vira natureza_operacao
-TBTPOCORBANCOPGTO	TABELA	ocorrencia_bancaria;retorno_bancario_item	ocorrencia_bancaria;retorno_bancario_item		FIN	L8	756	113	ID	S		hash_linha		TBTABBCO	ocorrências de retorno bancário por banco
-TBUNIMEN	TABELA	unidade_mensuracao_custo	unidade_mensuracao_custo		FIN	L8	757	1	COD	S		hash_linha			vira unidade_mensuracao_custo
-TBCENCUS	TABELA	centro_custo;classificacao_centro_custo	centro_custo;classificacao_centro_custo		FIN	L8	758	99	COD	S		hash_linha	CHCRITICIDADE,TBLOCCON,TBUNIMEN		
-TBPROFIS	TABELA	profissional;profissional_dado_fiscal;conta_bancaria_profissional	profissional;profissional_dado_fiscal;conta_bancaria_profissional		CAD	L5	759	871	ID	S		hash_linha	FPOCOR_SEFIP,TBCBOPRO,TBCENCUS,TBCOOPER,TBESCOLARIDADE,TBFORNEC,TBGENERO_SOCIAL,TBMUIBGE,TBORGAOEMIS,TBPESSOA,TBTPCONTA,TBUNIDAD,TBUSERS	CDCREDENCIADO,CVCRACHA,CVLOCAL,FPCATEGTRAB,FPCAT_SEFIP,FPTIPO_TRABALHADOR,TBCOR,TBCREPLS,TBETNIA,TBNACION,TBSITCONJUGAL,TBTABBCO,TBTIPLGR,TBUF	
-SHTECNIC	TABELA	profissional;ato_transfusional	profissional;ato_transfusional		CAD	L5	760	1	CRM_TECNICO	S		hash_linha	TBPROFIS		só placeholder
-SITECNIC	TABELA	profissional;responsavel_laudo_setor	profissional;responsavel_laudo_setor		CAD	L5	761	11	CRM	S		hash_linha	TBPROFIS		
-TBCBOPRO	TABELA	inscricao_conselho	inscricao_conselho		CAD	L5	762	2095	ID	S		hash_linha	TBPROFIS	TBCBOSUS,TBSIGLACONSPROF,TBUF	
-PRJUSTIF_IMP_EXPORTACAO	TABELA	exportacao_documento	exportacao_documento		ADM	L5	763	910046	ID	S		faixa_id_hash_bloco	PRTIPO_JUSTIF_EXPORTACAO,PRTPASSINATURA,TBCBOPRO		
-TBUSERS_TBPAPEL	TABELA	usuario_papel_seguranca	usuario_papel_seguranca		ADM	L5	764	1097	ID	S		hash_linha	TBCBOPRO,TBPAPEL,TBUSERS		
-TBUSUCPL	TABELA	usuario_acao_excecao;usuario_vinculo_profissional	usuario_acao_excecao;usuario_vinculo_profissional		ADM	L5	765	400	EMPRESA,USUARIO	N		hash_linha	SIPACSVISIMG,TBCBOPRO,TBPROFIS,TBUSERS		
-TBCBOPRO_TBCONVEN	TABELA	profissional_fonte_pagadora	profissional_fonte_pagadora		CAD	L5	766	90455	ID_TBCBOPRO,ID_TBCONVEN	N		hash_linha	TBCBOPRO,TBCONVEN,TBPROFIS		
-TBMEDESP	TABELA	profissional_especialidade	profissional_especialidade		CAD	L5	767	1170	ID_TBCBOPRO,ESP	N		hash_linha	TBCBOPRO,TBESPEC,TBPROFIS		
-TBUNIDAD	TABELA	unidade_assistencial	unidade_assistencial		CAD	L5	768	6	COD	S		hash_linha	TBCBOPRO,TBPROFIS,TBTIPOATEUNIDADE		
-TBUNIUSE	TABELA	usuario_unidade	usuario_unidade		ADM	L5	769	825	USUARIO,UNID	N		hash_linha	TBUNIDAD,TBUSERS		
-TBCBOPRO_TBUNIDAD	TABELA	lotacao_profissional	lotacao_profissional		CAD	L5	770	637	CBOPRO,UNIDAD	N		hash_linha	TBCBOPRO,TBPROFIS,TBUNIDAD		
-REUNIFIC	TABELA	regra_impressao_ficha	regra_impressao_ficha		REC	L6	771	36	COD,UNID,GRAFICA	N		hash_linha	REMODFIC,TBUNIDAD		
-AGCADAGENDA	TABELA	agenda_servico;agenda_recurso	agenda_servico;agenda_recurso		AGE	L6	772	1	ID_CADAGENDA	S		hash_linha	TBCENCUS,TBUNIDAD	RETPAGEN	
-AGCADEIRA	TABELA	recurso_agendavel;agenda_recurso	recurso_agendavel;agenda_recurso		AGE	L6	773	1	ID_CADEIRA	S		hash_linha	AGCADAGENDA,AGCOMPLEXIDADE,AGDURACAO		
-AGDIASINDISP	TABELA	bloqueio_agenda	bloqueio_agenda		AGE	L6	774	1	ID_DIASINDISP	S		hash_linha	AGCADAGENDA,AGCADEIRA,TBUSERS		sem dados reais (linha fictícia); conceito coberto por bloqueio_agenda
-REAGENDA	TABELA	agenda_servico	agenda_servico		AGE	L6	775	138	ID	S		hash_linha	RETP_INTEG_AGENDA_ONLINE,TBCBOPRO,TBPROFIS,TBUSERS		
-REAGECRI	TABELA	geracao_grade;geracao_grade_periodo	geracao_grade;geracao_grade_periodo		AGE	L6	776	4705	NOME,CRM,PERINI,PERFIN,DT_CRIACAO,HR_CRIACAO,STATUS	N		hash_linha	REAGENDA,TBUSERS		
-REAGENDA_TBCONVEN	TABELA	agenda_fonte_pagadora	agenda_fonte_pagadora		AGE	L6	777	4167	ID	S		hash_linha	REAGENDA,TBCONVEN		
-REAGENDA_TBESPEC	TABELA	agenda_especialidade	agenda_especialidade		AGE	L6	778	995	ID	S		hash_linha	REAGENDA,TBESPEC		
-RECTRAGE	TABELA	agenda_escala	agenda_escala		AGE	L6	779	218	AGENDA,CRM,SEMANA,DURACAO,HOR_INC	N		hash_linha	REAGENDA		
-REPACAGI	TABELA	horario_agenda	horario_agenda		AGE	L6	780	177897	NOME,CRM,DATA,HORA	N		hash_bloco_chave	REAGENDA,TBUSERS		
-SIAGENDA	TABELA	agenda_servico	agenda_servico		AGE	L6	781	40	ID	S		hash_linha	RETP_INTEG_AGENDA_ONLINE,TBPROFIS,TBTABATO,TBUSERS		
-TBGERASENHA	TABELA	gerador_senha	gerador_senha		REC	L6	782	36	ID	S		hash_linha	REAGENDA,SIAGENDA,TBESPEC,TBPROFIS,TBUNIDAD		
-TBSENHAATEND	TABELA	senha_emitida	senha_emitida		REC	L6	783	301109	ID	S		faixa_id_hash_bloco	TBGERASENHA,TBUSERS		
-TBFLUXOATEND	TABELA	evento_senha	evento_senha		REC	L6	784	555695	ID	S		faixa_id_hash_bloco	TBLOCAL,TBSENHAATEND,TBUSERS		
-SIAGECRI	TABELA	geracao_grade;geracao_grade_periodo	geracao_grade;geracao_grade_periodo		AGE	L6	785	1673	NOME,CRM,PERINI,PERFIN,DT_CRIACAO,HR_CRIACAO,EXAME	N		hash_linha	SIAGENDA,TBUSERS		
-SIAGENDA_TBCONVEN	TABELA	agenda_fonte_pagadora	agenda_fonte_pagadora		AGE	L6	786	968	ID	S		hash_linha	SIAGENDA,TBCONVEN		
-SICTRAGE	TABELA	agenda_escala	agenda_escala		AGE	L6	787	26	AGENDA,CRM,SEMANA,DURACAO,EXAME	N		hash_linha	SIAGENDA		
-SIPACAGI	TABELA	horario_agenda	horario_agenda		AGE	L6	788	70576	NOME,CRM,DATA,HORA,EXAME	N		hash_linha	SIAGENDA		
-GECADANTIMI	TABELA	ficha_antimicrobiano;liberacao_antimicrobiano	ficha_antimicrobiano;liberacao_antimicrobiano		PEP	L6	789	45	ID_GECADANTIMI	S		hash_linha	TBCBOPRO		fichas em uso na Rede (45); paridade com GEANTIMI, que já é F3
-PRPADRECEITA	TABELA	modelo_receita;modelo_receita_item	modelo_receita;modelo_receita_item		PEP	L6	790	628	ID_PADRECEITA	S		hash_linha	TBPROFIS,TBUSERS		
-TBHORMED_TBUNIDAD	TABELA	grade_horario_unidade	grade_horario_unidade		PEP	L6	791	2	ID_TBUNIDAD	S		hash_linha	TBHORMED,TBUNIDAD		
-RELOCLEITO	TABELA	local_observacao	local_observacao		INT	L6	792	2	ID	S		hash_linha	TBCENCUS,TBCLINICA,TBSEXO,TBTIPOACOMOD,TBUNID_IDADE		
-RELEITO	TABELA	leito_observacao	leito_observacao		INT	L6	793	12	ID	S		hash_linha	RELOCLEITO,RETPLEITO,TBTABDTH		
-RIBLOCOS	TABELA	bloco_internacao	bloco_internacao		INT	L6	794	7	BLOCO	N		hash_linha	TBUNIDAD		
-TBHORMED_RIBLOCOS	TABELA	grade_horario_unidade	grade_horario_unidade		PEP	L6	795	7	ID_RIBLOCOS	N		hash_linha	RIBLOCOS,TBHORMED		
-RIACOMOD	TABELA	acomodacao	acomodacao		INT	L6	796	9	BLOCO,ACOMOD	N		hash_linha	RIBLOCOS,TBCENCUS,TBCLINICA,TBLOCCON,TBTIPOACOMOD,TBUNID_IDADE	TBTPACOMTISS	
-RILEITOS	TABELA	leito_hospitalar;reserva_leito	leito_hospitalar;reserva_leito		INT	L6	797	109	ID	S		hash_linha	RIACOMOD,RIBLOCOS		
-TBACOMODLEITO	TABELA	acomodacao	acomodacao		INT	L6	798	12	ID	S		hash_linha	RIACOMOD,RIBLOCOS,TBCENCUS,TBCLINICA,TBLOCCON,TBSEXO,TBTIPOACOMOD,TBUNID_IDADE	TBTPACOMTISS	
-PRFAVORITO	TABELA	painel_filtro_usuario	painel_filtro_usuario		PEP	L6	799	672	ID_PRLOCPACDEFAULT,TIPO_ATENDIMENTO	N		hash_linha	PRLOCPACDEFAULT,RIBLOCOS,TBACOMODLEITO,TBESPEC,TBTIPOACOMOD,TBUNIDAD		
-TBLEITO	TABELA	leito_hospitalar	leito_hospitalar		INT	L6	800	134	ID	S		hash_linha	CHCRITICIDADE,RETPLEITO,RILEITOS,TBACOMODLEITO,TBTABDTH		
-PRLOCAL_ASSISTENCIA	TABELA	local_assistencia	local_assistencia		PEP	L6	801	44	ID	S		hash_linha	TBLEITO,TBUNIDAD		
-CCSALAS	TABELA	sala_cirurgica	sala_cirurgica		CC	L6	802	4	COD	S		hash_linha	TBCENCUS		
-CCAGENDA	TABELA	agendamento_cirurgico;agendamento_cirurgico_equipe	agendamento_cirurgico;agendamento_cirurgico_equipe		CC	L6	803	5265	ID	S	DATA_HORA_ULTIMA_ATUALIZACAO	hash_linha	CCSALAS,TBANESTESIA,TBCBOPRO,TBCONVEN,TBESPEC,TBPROFIS,TBSITAGE,TBUSERS	CCHORAGE,TBSPD_USUARIO	
-CCHISAGE	TABELA	reagendamento_cirurgico	reagendamento_cirurgico		CC	L6	804	5287	DATA_HORA,USUARIO	N		hash_linha	CCAGENDA,CCSALAS,TBCBOPRO,TBPROFIS,TBUSERS		
-CCPROEXT	TABELA	agendamento_cirurgico_procedimento	agendamento_cirurgico_procedimento		CC	L6	805	10	SALA,DATA_HORA,PROCTO	N		hash_linha	CCAGENDA		
-CCSALAS_TBUSERS	TABELA	permissao_sala_usuario	permissao_sala_usuario		CC	L6	806	332	ID_CCSALAS,USUARIO	N		hash_linha	CCSALAS,TBUSERS		
-TBLEITO_CHPROFISLIMP	TABELA	leito_profissional_higienizacao	leito_profissional_higienizacao		HOT	L6	807	136	ID_TBLEITO,ID_CHPROFISLIMP	N		hash_linha	CHPROFISLIMP,TBLEITO		
-SHDOACAO	TABELA	doacao_sangue	doacao_sangue		SADT	L7	808	1	REGISTRO	S		hash_linha	SHINTER,SHTECNIC,TBFATORRH,TBTPSANGUINEO		sem dados reais (placeholder 1899); conceito coberto, dados não migram
-SIPARGER	TABELA	configuracao_setor_diagnostico	configuracao_setor_diagnostico		SADT	L7	809	1	HOSP	S		hash_linha	TBCBOPRO,TBPROFIS,TBUSERS		
-SIPARRX	TABELA	configuracao_setor_diagnostico;responsavel_laudo_setor	configuracao_setor_diagnostico;responsavel_laudo_setor		SADT	L7	810	934	USUARIO	N		hash_linha	TBCBOPRO,TBUSERS		
-GECADBAL	TABELA	inventario_estoque	inventario_estoque		SUP	L7	811	251	ANO,MES,DOC	N		hash_linha	TBCENCUS,TBUSERS		
-GECAPELAMP	TABELA	capela_manipulacao	capela_manipulacao		SUP	L7	812	1	ID_GECAPELAMP	S		hash_linha	TBUNIDAD		módulo sem uso no hospital; estrutura mantida
-GECAPELAMP_GEGRUPOMP	TABELA	capela_manipulacao_grupo	capela_manipulacao_grupo		SUP	L7	813	1	ID_GECAPELAMP,ID_GEGRUPOMP	N		hash_linha	GECAPELAMP,GEGRUPOMP		
-GELANBAL	TABELA	inventario_estoque_item;inventario_estoque_divergencia	inventario_estoque_item;inventario_estoque_divergencia		SUP	L7	814	6806	ID	S		hash_linha	GECADBAL,GENOMCOM		
-GERASVALBAL	TABELA	inventario_estoque_lote	inventario_estoque_lote		SUP	L7	815	2354	ID	S		hash_linha	GELANBAL,GERASVALFINAL,GEVALMEM		
-GEUSERS_TBCENCUS	TABELA	usuario_estoque_centro_custo	usuario_estoque_centro_custo		SUP	L7	816	66	USUARIO_GEUSERS,ID_TBCENCUS	N		hash_linha	GEUSERS,TBCENCUS		
-PRPARINTEGEST	TABELA	regra_integracao_prescricao	regra_integracao_prescricao		SUP	L7	817	5	ID_TBCENCUS,TP_PRESCRICAO	N		hash_linha	TBCENCUS,TBTP_ENV_LISTA_AVAL_FARM		
-TBFORNEC	TABELA	empresa_fornecedora;pessoa_juridica;pessoa_fisica;conta_bancaria_credor	empresa_fornecedora;pessoa_juridica;pessoa_fisica;conta_bancaria_credor		SUP	L7	818	2336	COD	S		hash_linha	TBCBOPRO,TBDISPON,TBMUIBGE,TBPESSOA	FPCATEGTRAB,FPCBO,FPTIPO_TRABALHADOR,TBUF	
-SHCLIENT	TABELA	servico_hemoterapia_fornecedor	servico_hemoterapia_fornecedor		SADT	L7	819	1	CODCLIENTE	S		hash_linha	TBFORNEC		só placeholder; recurso a construir
-SHREQUISICAO	TABELA	requisicao_transfusao	requisicao_transfusao		SADT	L7	820	1	ID_SHREQUISICAO	S		hash_linha	SHCLIENT,TBCBOPRO		sem dados reais (placeholder 1899); conceito coberto, dados não migram
-SHBOLSA	TABELA	bolsa_hemocomponente	bolsa_hemocomponente		SADT	L7	821	1	ID_BOLSA	S		hash_linha	SHCLIENT,SHDOACAO,SHLOCAL,SHMOTDEV,SHMOV,SHREQUISICAO,SHTECNIC,TBFATORRH,TBTPSANGUINEO,TBUSERS		sem dados reais (placeholder 1899); conceito coberto, dados não migram
-GEBARRAS	TABELA	insumo_codigo_barras	insumo_codigo_barras		SUP	L7	822	230	ITEM,BARRA	N		hash_linha	GEITENS,TBFORNEC,TBLABORA		
-GECADPED	TABELA	pedido_compra;cotacao;processo_licitatorio	pedido_compra;cotacao;processo_licitatorio		SUP	L7	823	18090	ID	S		hash_linha	GESITUACAOPED,TBCENCUS,TBFORNEC,TBUSERS		
-GECOMPRA	TABELA	nota_entrada_item;pedido_compra_item;insumo_fornecedor	nota_entrada_item;pedido_compra_item;insumo_fornecedor		SUP	L7	824	59376	ITEM,DATA,FORN,NF,DOC	N		hash_linha	GEITENS,TBFORNEC		histórico derivado das entradas e pedidos
-GELANNFS	TABELA	nota_entrada_item;nota_entrada_imposto;escrituracao_item_entrada	nota_entrada_item;nota_entrada_imposto;escrituracao_item_entrada		SUP	L7	825	60043	ID_GELANNFS	S	DATA_HORA_ULTIMA_ATUALIZACAO	hash_linha	GEITENS,TBFORNEC	NFELANNOTAENTRADA	
-GECADNFS	TABELA	nota_entrada;escrituracao_entrada	nota_entrada;escrituracao_entrada		SUP	L7	826	13794	ID	S	DATA_HORA_ULTIMA_ATUALIZACAO	hash_linha	GELANNFS,TBNATOPE,TBUSERS	NFECADNOTAENTRADA	
-GELANPAC	TABELA	documento_estoque_item;movimento_estoque	documento_estoque_item;movimento_estoque		SUP	L7	827	46832	ID	S		hash_linha	GENOMCOM,TBCBOPRO,TBCENCUS,TBFORNEC,TBUSERS		
-GELANPED	TABELA	pedido_compra_item;cotacao_item;cotacao_resposta_item	pedido_compra_item;cotacao_item;cotacao_resposta_item		SUP	L7	828	325908	ID	S		faixa_id_hash_bloco	GECADPED		
-GEDESPDS	TABELA	pedido_compra_item;processo_licitatorio_item	pedido_compra_item;processo_licitatorio_item		SUP	L7	829	23	ANO,OQUE,DOC,SEQ	N		hash_linha	GELANPED		descrição de serviço vira texto do item
-GELANPEDENTREGA	TABELA	pedido_compra_entrega	pedido_compra_entrega		SUP	L7	830	46	ID_GELANPED,DATA	N		hash_linha	GELANPED		
-GERASVALNFS	TABELA	movimento_lote	movimento_lote		SUP	L7	831	9696	ID	S		hash_linha	GELANNFS,GENOMCOM,GERASVALFINAL,GEVALMEM,TBLABORA		há datas inválidas a sanear
-TBCATFOR	TABELA	empresa_fornecedora_categoria	empresa_fornecedora_categoria		SUP	L7	832	12	FORN,CATEG	N		hash_linha	TBCATEGO,TBFORNEC		
-TBFORNECTEL	TABELA	empresa_fornecedora_contato	empresa_fornecedora_contato		SUP	L7	833	35	ID	S		hash_linha	TBFORNEC,TBTIPOTELEFONE	TBDDD	
-FCCODCON	TABELA	codigo_prestador_fonte_pagadora;profissional_fonte_pagadora	codigo_prestador_fonte_pagadora;profissional_fonte_pagadora		FAT	L8	834	768	CON,ID_TBCBOPRO	N		hash_linha	TBCBOPRO,TBCONVEN,TBPROFIS		código do médico no convênio; conta bancária vai para conta_bancaria_profissional
-FCCRECUN	TABELA	regra_credito_producao	regra_credito_producao		FAT	L8	835	12	ID_TBCBOPRO,CON	N		hash_linha	TBCBOPRO,TBCONVEN,TBPROFIS		
-RICONTAS	TABELA	conta_hospitalar;conta_hospitalar_periodo	conta_hospitalar;conta_hospitalar_periodo		FAT	L8	836	16399	REG,CONTA	N		hash_linha	TBCBOPRO,TBCENCUS,TBESPEC,TBUSERS		
-RPLANEVE	TABELA	lancamento_repasse	lancamento_repasse		FAT	L8	837	8675	ID_RPLANEVE	S		hash_linha	RPEVENTO,TBEMPHOS,TBPROFIS	FPCATEGTRAB,TBPREVIDENCIACOMPL	
-RPLANEVE_COMPOSICAOBASE	TABELA	lancamento_repasse_base	lancamento_repasse_base		FAT	L8	838	2383	ID	S		hash_linha	RPEVENTO,RPLANEVE	FPITENSNATRENDIMENTO	
-RPLANEVE_TBCBOPRO	TABELA	lancamento_repasse	lancamento_repasse		FAT	L8	839	8102	ID_RPLANEVE	S		hash_linha	RPLANEVE,TBCBOPRO		profissional beneficiário é coluna do lançamento
-RPRPA	TABELA	rpa;rpa_retencao	rpa;rpa_retencao		FAT	L8	840	5243	ID_RPRPA	S	DATA_HORA_INC_ULT_ALT_ESOC	hash_linha	FPLOTTRIBCAD,RPLANEVE_TBCBOPRO,TBEMPHOS,TBPROFIS	RPLOTES	
-RPLANRPA	TABELA	rpa_lancamento	rpa_lancamento		FAT	L8	841	8477	ID_RPRPA,ID_RPLANEVE	N		hash_linha	RPLANEVE,RPRPA		
-RPRPA_TBCBOPRO	TABELA	rpa	rpa		FAT	L8	842	4812	ID_RPRPA	S		hash_linha	RPRPA,TBCBOPRO		profissional beneficiário é coluna do RPA
-TBCRECOO	TABELA	membro_cooperativa	membro_cooperativa		FAT	L8	843	345	COO,ID_TBCBOPRO	N		hash_linha	TBCBOPRO,TBCOOPER,TBPROFIS		
-TBCREMED	TABELA	credenciamento_cobranca;profissional_fonte_pagadora	credenciamento_cobranca;profissional_fonte_pagadora		FAT	L8	844	185	ID_TBCBOPRO,CON	N		hash_linha	TBCBOPRO,TBPROFIS		
-TBDTHCDC	TABELA	diaria_taxa_centro_custo	diaria_taxa_centro_custo		FAT	L8	845	3	TAB,DTH,CDC	N		hash_linha	TBCENCUS		
-TBPACTHM	TABELA	pacote;pacote_item_incluso;pacote_contrato	pacote;pacote_item_incluso;pacote_contrato		FAT	L8	846	335	CON,CONTAS,THM,TIPO,TABELA,PROCTO	N		hash_linha	TBCENCUS		
-TBPRESER	TABELA	prestador_terceiro	prestador_terceiro		FAT	L8	847	164	ID	S		hash_linha	TBCBOPRO,TBCENCUS,TBPROFIS,TBRPATPREPASSE,TBTPDOCUMENTO	CDCREDENCIADO	
-DIPERMPS	TABELA	usuario_escopo;perfil_acao	usuario_escopo;perfil_acao		ADM	L5	848	35	USUARIO,ATO,PS,MODULO	N		hash_linha	TBPRESER,TBUSERS		recorte por posto e setor de exame está em uso no SPDATA: paridade F3
-TBCREPRS	TABELA	credenciamento_cobranca	credenciamento_cobranca		FAT	L8	849	44	ATO,PS,CON	N		hash_linha	TBPRESER,TBTABATO		
-TBREPGER	TABELA	regra_repasse;regra_repasse_item	regra_repasse;regra_repasse_item		FAT	L8	850	105430	ID	S		faixa_id_hash_bloco	RPEVENTO,TBCENCUS,TBCONVEN,TBESPEC,TBUNIDAD		
-TBREPGER_TBCBOPRO	TABELA	regra_repasse_profissional	regra_repasse_profissional		FAT	L8	851	98406	ID_TBREPGER	S		hash_linha	TBCBOPRO,TBREPGER		
-FAPARAM	TABELA	competencia_sus	competencia_sus		SUS	L8	852	1		N		hash_linha_sem_chave	TBIRREGCTRCTA,TBPROFIS		competência vira tabela; demais opções do BPA vão para o mecanismo de parâmetros
-FAPARAMA	TABELA	competencia_sus	competencia_sus		SUS	L8	853	1		N		hash_linha_sem_chave	TBIRREGCTRCTA,TBPROFIS		competência vira tabela; demais opções da APAC vão para o mecanismo de parâmetros
-FHLEITOUTI	TABELA	leito_uti_habilitado	leito_uti_habilitado		SUS	L8	854	12		N		hash_linha_sem_chave	FHLEITOUTITP,TBUNIDAD		
-MFADIFOR	TABELA	adiantamento	adiantamento		FIN	L8	855	4328	ID_MFADIFOR	S		hash_linha	MFCABECLANC,MFTIPOLANC,TBCTABAN,TBEMPHOS,TBPROFIS		vira adiantamento
-MFADIFOR_TBCBOPRO	TABELA	beneficiario_adiantamento	beneficiario_adiantamento		FIN	L8	856	395	ID_MFADIFOR	S		hash_linha	MFADIFOR,TBCBOPRO		vira beneficiario_adiantamento
-SDGECADNFS	TABELA	escrituracao_entrada	escrituracao_entrada		FIN	L8	857	13794	ID_GECADNFS	S		hash_linha	GECADNFS		vira escrituracao_entrada
-SDGELANNFS	TABELA	escrituracao_item_entrada	escrituracao_item_entrada		FIN	L8	858	56264	ID_GELANNFS	S		hash_linha	GELANNFS		vira escrituracao_item_entrada
-TBGRUDES	TABELA	grupo_natureza_financeira;subgrupo_natureza_financeira;centro_custo	grupo_natureza_financeira;subgrupo_natureza_financeira;centro_custo		FIN	L8	859	40	COD	S		hash_linha	TBCENCUS		grupos do plano gerencial com centro de custo
-TBSUBDES	TABELA	regra_desconto_grupo	regra_desconto_grupo		FAT	L8	860	166	GRUPO,SUBGRUPO	N		hash_linha	TBGRUDES		
-TBITEDES	TABELA	natureza_financeira	natureza_financeira		FIN	L8	861	533	GRUPO,SUBGRUPO,ITEM	N		hash_linha	TBCENCUS,TBGRUDES,TBSUBDES		vira natureza_financeira
-RPINTEVE	TABELA	evento_repasse_contabil	evento_repasse_contabil		FAT	L8	862	76	EMPRESA,EVENTO	N		hash_linha	RPEVENTO,TBITEDES		
-TBINTCRC	TABELA	regra_contabil_receita;depara_conta_externa;regra_contabilizacao	regra_contabil_receita;depara_conta_externa;regra_contabilizacao		FAT	L8	863	2422	EMPRESA,CONV,TIPO_CONTA,TIPO_LANC,TIPO_ATO,SUBTIPO_DIARIA	N		hash_linha	TBCONVEN,TBITEDES		conta contábil de receita por fonte pagadora e item vira regra de contabilização da receita
-MFCTAREC	TABELA	titulo_receber;parcela_receber;recebimento	titulo_receber;parcela_receber;recebimento		FIN	L8	864	25059	ID	S	DATA_HORA_ULTIMA_ATUALIZACAO	hash_linha	MFCABECLANC,MFTIPOLANC,TBCTABAN,TBEMPHOS,TBITEDES,TBUSERS		título a receber com parcelas e recebimentos
-MFLANCTO	TABELA	movimento_bancario;transferencia_bancaria;baixa_titulo;recebimento;tipo_lancamento_bancario	movimento_bancario;transferencia_bancaria;baixa_titulo;recebimento;tipo_lancamento_bancario		FIN	L8	865	36385	ID	S	DATA_HORA_ULTIMA_ATUALIZACAO	hash_linha	MFCABECLANC,TBCENCUS,TBCTABAN,TBITEDES,TBUSERS	MFCHEQUE	lançamento bancário vira movimento, transferência ou baixa conforme a natureza
-MFCCCONV	TABELA	credito_fonte_pagadora;aplicacao_credito_fonte_pagadora;demonstrativo_pagamento	credito_fonte_pagadora;aplicacao_credito_fonte_pagadora;demonstrativo_pagamento		FIN	L8	866	2512	ID	S		hash_linha	MFCABECLANC,MFLANCTO,MFTIPOLANC,TBCADPAG,TBCTABAN		crédito de convênio em conta e sua aplicação nos títulos e demonstrativos
-MFPARAM	MECANISMO	parametro	parametro_definicao;parametro_valor		FIN	L8	867	2	EMPRESA	S		hash_linha	TBITEDES		parâmetros do financeiro por empresa (operações, alíquotas, contas padrão) viram parâmetros do estabelecimento
-MFPARAM_MFTIPOLANC	TABELA	tipo_lancamento_estabelecimento	tipo_lancamento_estabelecimento		FIN	L8	868	19	EMPRESA_MFPARAM,ID_MFTIPOLANC	N		hash_linha	MFPARAM,MFTIPOLANC		vira tipo_lancamento_estabelecimento
-MFREFDES	TABELA	tipo_ajuste_titulo;regra_retencao	tipo_ajuste_titulo;regra_retencao		FIN	L8	869	24	EMPRESA,COD	N		hash_linha	TBFINCODRECOL,TBITEDES		códigos de desconto/acréscimo e retenções com código de receita
-TBINTIMP	TABELA	aliquota_tributo_vigencia	aliquota_tributo_vigencia		FIN	L8	870	2	EMPRESA,TIPO_CTA,TIPO	N		hash_linha	MFREFDES		vira aliquota_tributo_vigencia
-TBTIPOPAGFOR	TABELA	forma_pagamento_credor	forma_pagamento_credor		FIN	L8	871	21	FORN,TIPO_PAG	N		hash_linha	TBCADPAG,TBFORNEC		vira forma_pagamento_credor
-CDACOMODTIPO	TABELA	tipo_acomodacao_plano	tipo_acomodacao_plano		SGO	L8	872	3	ID	S		hash_linha			domínio de acomodação contratada do plano
-CDDIAVENCCOB	TABELA	dia_vencimento_permitido	dia_vencimento_permitido		SGO	L8	873	31	ID	S		hash_linha			dias permitidos para vencimento da mensalidade
-CDFAIXAETATP	TABELA	faixa_etaria_modelo	faixa_etaria_modelo		SGO	L8	874	3	ID	S		hash_linha			tipo de faixa vira atributo do modelo de faixa etária de preço
-CDGUIASTATUS	TABELA	situacao_guia_plano	situacao_guia_plano		SGO	L8	875	9	ID	S		hash_linha			situações da guia de autorização
-CDINCIDECOMIS	TABELA	incidencia_comissao	incidencia_comissao		SGO	L8	876	4	ID	S		hash_linha			base de incidência da comissão de venda
-CDMOTIVOBAIXA	TABELA	motivo_cancelamento_contrato	motivo_cancelamento_contrato		SGO	L8	877	1	ID	S		hash_linha			motivo de baixa do contrato; só linha padrão hoje
-CDMOTIVOSOLCART	TABELA	motivo_solicitacao_cartao	motivo_solicitacao_cartao		SGO	L8	878	3	CODIGO	S		hash_linha			motivos de emissão e segunda via do cartão
-CDMSGCOBRANCA	TABELA	mensagem_cobranca	mensagem_cobranca		SGO	L8	879	9	ID	S		hash_linha			mensagens da cobrança com prioridade
-CDMSGLINHA	TABELA	mensagem_cobranca	mensagem_cobranca		SGO	L8	880	7	ID	S		hash_linha			posição de linha vira atributo da mensagem de cobrança
-CDORIGEMCOBR	TABELA	origem_cobranca_plano	origem_cobranca_plano		SGO	L8	881	4	ID	S		hash_linha			origens de cobrança unificadas
-CDORIGEMGUIA	TABELA	origem_guia_plano	origem_guia_plano		SGO	L8	882	5	ID	S		hash_linha			origens de guia unificadas
-CDPARDIGOBG	TABELA	documento_emitido_operadora	documento_emitido_operadora		SGO	L8	883	4	ID	S		hash_linha			opção de obrigatoriedade vira regra do documento emitido
-CDPGTOBALCAOCP	TABELA	forma_pagamento_coparticipacao	forma_pagamento_coparticipacao		SGO	L8	884	4	ID	S		hash_linha			formas de pagamento da coparticipação unificadas
-CDPGTOCOOPART	TABELA	forma_pagamento_coparticipacao	forma_pagamento_coparticipacao		SGO	L8	885	2	ID	S		hash_linha			modo de cobrança da coparticipação unificado
-CDPLANOCLASSIF	TABELA	classificacao_plano	classificacao_plano		SGO	L8	886	3	ID	S		hash_linha			classificação regulatória do plano
-CDSTATUSCAD	TABELA	situacao_cadastral_beneficiario	situacao_cadastral_beneficiario		SGO	L8	887	4	ID	S		hash_linha			situações cadastrais do beneficiário
-CDMOTMOVIMCAD	TABELA	motivo_movimento_cadastral	motivo_movimento_cadastral		SGO	L8	888	12	ID	S		hash_linha	CDSTATUSCAD		motivos de inclusão, suspensão e exclusão por tipo de movimento
-CDSTATUSSOLCART	TABELA	situacao_solicitacao_cartao	situacao_solicitacao_cartao		SGO	L8	889	4	CODIGO	S		hash_linha			situações da solicitação de cartão
-CDTPACUMULPOR	TABELA	nivel_acumulo_limite	nivel_acumulo_limite		SGO	L8	890	2	ID	S		hash_linha			critério de acúmulo unificado com o da operadora
-CDTPCOBRANCA	TABELA	forma_cobranca_plano	forma_cobranca_plano		SGO	L8	891	5	ID	S		hash_linha			formas de cobrança do plano
-CDTPCONTRATO	TABELA	tipo_contrato_plano	tipo_contrato_plano		SGO	L8	892	2	ID	S		hash_linha			tipo de contrato pessoa física ou jurídica
-CDTPCOPART	TABELA	regra_coparticipacao	regra_coparticipacao		SGO	L8	893	3	ID	S		hash_linha			percentual ou valor fixo vira forma de cálculo da regra de coparticipação
-CDTPCTRCONTRAT	TABELA	tipo_contrato_plano	tipo_contrato_plano		SGO	L8	894	2	ID	S		hash_linha			controle contratual fundido no tipo de contrato
-CDTPDESCACR	TABELA	lancamento_programado_contrato	lancamento_programado_contrato		SGO	L8	895	2	ID	S		hash_linha			desconto ou acréscimo vira sinal do lançamento programado
-CDTPDESPCTAPGCM	TABELA	classe_despesa_assistencial	classe_despesa_assistencial		SGO	L8	896	2	ID	S		hash_linha			classificação complementar da despesa assistencial
-CDTPEMISSAO	TABELA	forma_emissao_documento	forma_emissao_documento		SGO	L8	897	8	ID	S		hash_linha			formas de emissão de cobrança e cartão
-CDTPEVTCTAREC	TABELA	tipo_lancamento_fatura	tipo_lancamento_fatura		SGO	L8	898	5	ID	S		hash_linha			evento gerador de valor a receber
-CDTPFRANQUIA	TABELA	tipo_franquia	tipo_franquia		SGO	L8	899	4	ID	S		hash_linha			tipos de franquia
-CDTPGUIA	TABELA	tipo_guia_plano	tipo_guia_plano		SGO	L8	900	4	ID	S		hash_linha			tipos de guia unificados
-CDTPLANCAMEN	TABELA	tipo_lancamento_fatura	tipo_lancamento_fatura		SGO	L8	901	4	ID	S		hash_linha			tipos de lançamento do beneficiário
-CDTPMOVVALOR	TABELA	tipo_movimentacao_valor	tipo_movimentacao_valor		SGO	L8	902	9	ID	S		hash_linha			tipos de alteração de valor
-CDTPPERIODO	TABELA	unidade_prazo	unidade_prazo		SGO	L8	903	2	ID	S		hash_linha			unidade de período unificada
-CDVENDATPREP	TABELA	papel_venda	papel_venda		SGO	L8	904	6	ID	S		hash_linha			papéis comerciais na venda
-PFPORTALOPCAO	TABELA	funcao_portal_prestador	funcao_portal_prestador		SGO	L8	905	8	ID	S		hash_linha			
-PFTPATEND	TABELA	tipo_prestador_rede	tipo_prestador_rede		SGO	L8	906	5	ID	S		hash_linha			
-PSCOPARTTPGUIAQNDO	TABELA	condicao_cobranca_coparticipacao	condicao_cobranca_coparticipacao		SGO	L8	907	4	ID	S		hash_linha			condições que disparam coparticipação na guia
-PSCRITICA	TABELA	critica_autorizacao	critica_autorizacao		SGO	L8	908	7	ID	S		hash_linha			críticas automáticas de autorização
-PSDOCIMPNOMESOCIAL	TABELA	documento_emitido_operadora	documento_emitido_operadora		SGO	L8	909	8	ID	S		hash_linha			regra de nome social por documento emitido
-PSEMPEMITEOBS	TABELA	documento_emitido_operadora	documento_emitido_operadora		SGO	L8	910	5	ID	S		hash_linha			público da observação vira regra do documento emitido
-PSFORNEMEMSIT	TABELA	situacao_fornecimento	situacao_fornecimento		SGO	L8	911	6	ID	S		hash_linha			situações de fornecimento ao beneficiário
-PSMOTIVO	TABELA	motivo_movimento_cadastral	motivo_movimento_cadastral		SGO	L8	912	1	COD	S		hash_linha			motivo de baixa de beneficiário unificado
-PSNATUREZAPS	TABELA	natureza_prestador_rede	natureza_prestador_rede		SGO	L8	913	5	ID	S		hash_linha			natureza da rede com código ANS
-PSORIGEMCOBR	TABELA	origem_cobranca_plano	origem_cobranca_plano		SGO	L8	914	7	ID	S		hash_linha			origens de cobrança unificadas
-PSORIGEMGUIA	TABELA	origem_guia_plano	origem_guia_plano		SGO	L8	915	6	ID	S		hash_linha			origens de guia unificadas
-PSREEMBOLSOTP	TABELA	modalidade_reembolso	modalidade_reembolso		SGO	L8	916	4	ID	S		hash_linha			tipos de reembolso
-PSTIPMEN	TABELA	origem_cobranca_plano	origem_cobranca_plano		SGO	L8	917	5	COD	S		hash_linha			tipo de mensalidade fundido na origem de cobrança
-PSTIPOGUIA	TABELA	tipo_guia_plano	tipo_guia_plano		SGO	L8	918	4	ID	S		hash_linha			tipos de guia unificados
-PSTPACUMULPOR	TABELA	nivel_acumulo_limite	nivel_acumulo_limite		SGO	L8	919	3	ID	S		hash_linha			nível de acúmulo do limite
-PSTPPERIODO	TABELA	unidade_prazo	unidade_prazo		SGO	L8	920	2	ID	S		hash_linha			periodicidade do limite unificada
-PSTPSVIGENCIA	TABELA	taxa_saude_suplementar_vigencia;apuracao_taxa_saude_suplementar	apuracao_taxa_saude_suplementar	taxa_saude_suplementar_vigencia	SGO	L8	921	2	DATA_VIGENCIA	N		hash_linha		PSTPSMESRECOL	valores da taxa por vigência
-SPMOTLIG	TABELA	motivo_contato_beneficiario	motivo_contato_beneficiario		SGO	L8	922	1	ID	S		hash_linha			motivo de contato com a central
-SPORIGEM_ATEND	TABELA	origem_protocolo	origem_protocolo		SGO	L8	923	6	ID	S		hash_linha			origens do protocolo de atendimento
-SPVINCULOTITULAR	TABELA	vinculo_solicitante_protocolo	vinculo_solicitante_protocolo		SGO	L8	924	8	ID	S		hash_linha			vínculo do solicitante com o titular
-TBENVCOBEMAIL	TABELA	preferencia_envio_cobranca	preferencia_envio_cobranca		SGO	L8	925	5	ID	S		hash_linha			opções de envio da cobrança
-TBREGIMEATEND	TABELA	regime_atendimento_rede	regime_atendimento_rede		SGO	L8	926	3	ID	S		hash_linha			regime ambulatorial ou hospitalar no contrato
-TBSTATUSCREPLS	TABELA	situacao_movimento_rede	situacao_movimento_rede		SGO	L8	927	4	ID	S		hash_linha			situações do movimento de credenciamento
-TBTIPOCOBRANCASGO	TABELA	origem_cobranca_plano	origem_cobranca_plano		SGO	L8	928	4	ID	S		hash_linha			tipos de cobrança fundidos na origem de cobrança
-TBTPCONTRATOCREPLS	TABELA	tipo_contrato_rede	tipo_contrato_rede		SGO	L8	929	2	ID	S		hash_linha			contratação direta ou indireta
-TBTPEMAILPLS	TABELA	modelo_comunicacao_beneficiario	modelo_comunicacao_beneficiario		SGO	L8	930	9	ID	S		hash_linha			modelos de e-mail ao beneficiário
-TBTPFAVORECIDO	TABELA	contrato_rede_prestador_clausula;termo_terminologia	contrato_rede_prestador_clausula	termo_terminologia	SGO	L8	931	4	ID	S		hash_linha			favorecido da cláusula contratual
-TBTPFORMAREAJ	TABELA	contrato_rede_prestador_clausula;termo_terminologia	contrato_rede_prestador_clausula	termo_terminologia	SGO	L8	932	8	ID	S		hash_linha			forma de reajuste da cláusula contratual
-TBTPPRESTADOR	TABELA	tipo_prestador_rede	tipo_prestador_rede		SGO	L8	933	8	ID	S		hash_linha			tipos de prestador credenciado
-TBTPUNIDTEMPO	TABELA	unidade_prazo	unidade_prazo		SGO	L8	934	5	ID	S		hash_linha			unidade de prazo unificada
-TBTPVIGCONTRATO	TABELA	contrato_rede_prestador;termo_terminologia	contrato_rede_prestador	termo_terminologia	SGO	L8	935	2	ID	S		hash_linha			tipo de vigência vira atributo do contrato com prestador
-FPESOCTPAMB	TABELA	ponto_integracao	ponto_integracao		INTG	L8	936	2	ID	S		hash_linha			ambiente e endereço de serviço viram ponto de integração; carga de referência
-FPPARAM	TABELA	cadastro_empregador	cadastro_empregador		RH	L5	937	1	COD_EMP	S		hash_linha	FPESOCDESONER,FPESOCPARAMS1210,FPESOCTPAMB,FPRESP,TBEMPHOS	FPCATEG_FGTS,FPCOD_GPS,FPESOCEMPTRAB,FPESOCENTEDUC,FPPROCESSOFAP,FPPROCESSORAT,FPSIND,FPTPRETINSS	dados do contribuinte alimentam o R-1000 da EFD-REINF, obrigação vigente da Rede (F3)
-FPPARAMVIG	MECANISMO	historico_entidade:cadastro_empregador	trilha_auditoria;cadastro_empregador		RH	L5	938	1	COD_EMP,DATA_HORA_VIGENCIA	N		hash_linha	FPESOCDESONER,FPESOCTPAMB,FPRESP,TBEMPHOS	FPCATEG_FGTS,FPCOD_GPS,FPESOCEMPTRAB,FPESOCENTEDUC,FPESOCSITEMP,FPPROCESSOFAP,FPPROCESSORAT,FPSIND,FPTPRETINSS	segue cadastro_empregador, que passa a F3 pela EFD-REINF
-GEINTAPOIOCOT	TABELA	vinculo_pedido_compra_portal;vinculo_portal_cotacao	vinculo_pedido_compra_portal;vinculo_portal_cotacao		INTG	L8	939	225	ID_GECADPED	S		hash_linha	GECADPED,GEPORTALCOMPRAS		pedido de compra ligado à cotação no portal externo
-PRCABEARQINTEGRAQT	TABELA	esquema_mensagem	esquema_mensagem		INTG	L8	940	1	ID	S		hash_linha		PRCABAUTORIZ	campos do arquivo de quimioterapia viram leiaute no motor de integração
-RETPPROTOLIFE	TABELA	perfil_prioridade_externa	perfil_prioridade_externa		INTG	L8	941	6	ID	S		hash_linha			perfis de prioridade enviados à triagem externa
-SIMATHP	TABELA	material_laboratorio_apoio;de_para_material_apoio	material_laboratorio_apoio;de_para_material_apoio		INTG	L8	942	321	ID	S		hash_linha	SITPEQV		de-para de material com o laboratório de apoio
-SIMODULO_SIWEBATOS	TABELA	setor_publicado_portal	setor_publicado_portal		INTG	L8	943	8	ID	S		hash_linha	SIMODULO		
-SITBEXEQ	TABELA	equivalencia_exame_equipamento;de_para_exame_equipamento	equivalencia_exame_equipamento;de_para_exame_equipamento		INTG	L8	944	2	TIPO,ATO,CODALF,CODMATERIAL	N		hash_linha	SITPEQV		equivalência de exame por interface
-SITBEXHP	TABELA	exame_laboratorio_apoio	exame_laboratorio_apoio		SADT	L7	945	3084	COD	S		hash_linha	SITBEXEQ,SITPEQV		catálogo de exames do apoio
-SITBELHP	TABELA	elemento_exame_laboratorio_apoio;de_para_analito_apoio	elemento_exame_laboratorio_apoio;de_para_analito_apoio		INTG	L8	946	7771	COD,COD_EXAME	N		hash_linha	SIMATHP,SITBEXHP		de-para de elemento de exame com o apoio
-TBCID10	TABELA	termo_terminologia;agravo_notificavel_cid	agravo_notificavel_cid	termo_terminologia	INTG	L8	947	15087	ID	S		hash_linha	TBTPAUTORIDADE	TBVERSAOCID	
-TBCBARAREACAOADVERSA	TABELA	manifestacao_alergica	manifestacao_alergica		PEP	L6	948	28	ID	S		hash_linha	TBCID10	TBCIAP,TBVERSAOCBARA	carga CBARA com dados na base de origem da Rede (28 reacoes): paridade
-PSBENEFI	TABELA	beneficiario_plano	beneficiario_plano		SGO	L8	949	1	ID	S	DATA_HORA_ULTIMA_ATUALIZACAO	hash_linha	TBCID10,TBCTABAN,TBENVCOBEMAIL,TBUSERS	PFGUIAS	conceito coberto; linha placeholder não migra
-MFCABECRENEGO	TABELA	renegociacao;titulo_renegociado	renegociacao;titulo_renegociado		FIN	L8	950	2	ID	S		hash_linha	PSBENEFI		renegociação de títulos com os títulos de origem
-MFCONPAG	TABELA	titulo_pagar;parcela_pagar;baixa_titulo;prorrogacao_parcela;tipo_documento_financeiro	titulo_pagar;parcela_pagar;baixa_titulo;prorrogacao_parcela;tipo_documento_financeiro		FIN	L8	951	71267	ID	S	DATA_HORA_ULTIMA_ATUALIZACAO,DATA_HORA_INC_ULT_ALT_ESOC	hash_linha	MFCABECLANC,MFCABECRENEGO,MFTIPOLANC,RPRPA,TBCTABAN,TBEMPHOS,TBITEDES,TBPROFIS,TBUSERS	ESHSTFECREABREINF,FPESOCFECEVT,MFREMESSA	título a pagar com parcelas, baixas e prorrogações
-MFCONPAG_TBCBOPRO	TABELA	beneficiario_titulo_pagar	beneficiario_titulo_pagar		FIN	L8	952	8606	ID_MFCONPAG	S		hash_linha	MFCONPAG,TBCBOPRO		vira beneficiario_titulo_pagar
-MFDESACR	TABELA	ajuste_titulo;retencao_titulo	ajuste_titulo;retencao_titulo		FIN	L8	953	27043	ID	S		hash_linha	MFCONPAG,MFCTAREC,MFREFDES		descontos e acréscimos viram ajuste; retenções de imposto viram retenção do título
-MFLANGSI	TABELA	rateio_lancamento;reclassificacao_lancamento	rateio_lancamento;reclassificacao_lancamento		FIN	L8	954	117182	EMPRESA,TP_LAN,FORN,DATA,DOC,TIPO,SERIE,GRUPO,SUBGRUPO,ITEM	N		hash_bloco_chave	MFCONPAG,MFCTAREC,TBITEDES		rateio por natureza financeira e centro de custo
-MFPAGADF	TABELA	compensacao_adiantamento	compensacao_adiantamento		FIN	L8	955	4560	ID_MFADIFOR,ID_MFCONPAG,PARC_MFCONPAG	N		hash_linha	MFCONPAG		vira compensacao_adiantamento
-SDMFCONPAG	TABELA	dado_fiscal_titulo_pagar	dado_fiscal_titulo_pagar		FIN	L8	956	24889	ID_MFCONPAG	S		hash_linha	MFCONPAG	SDCSTCOFINS,SDCSTPIS,SDITEMSERVICO,SDNATCREDITO	vira dado_fiscal_titulo_pagar
-PSATVASS	TABELA	movimento_cadastral_beneficiario	movimento_cadastral_beneficiario		SGO	L8	957	1	ID	S		hash_linha	PSBENEFI,PSMOTIVO,TBUSERS		conceito coberto; linha placeholder de 1899 não migra
-PSBENCPL	TABELA	beneficiario_plano	beneficiario_plano		SGO	L8	958	1	ID_PSBENEFI	S		hash_linha	PSBENEFI		conceito coberto; linha placeholder não migra
-PSPLNASS	TABELA	beneficiario_plano	beneficiario_plano		SGO	L8	959	1	EMP,BEN,DEP,DATA,PLANO	N		hash_linha	PSBENEFI,TBUSERS		plano do beneficiário; linha placeholder de 1899 não migra
-PSVENDAS	TABELA	proposta_adesao;comissao_venda;vendedor_plano	proposta_adesao;comissao_venda;vendedor_plano		SGO	L8	960	1	ID_PSBENEFI	S		hash_linha	PSBENEFI		conceito coberto; linha placeholder de 1899 não migra
-TBDIGITAL_ESPECIALIDADE	TABELA	mapeamento_codigo_externo	mapeamento_codigo_externo		INTG	L8	961	113	ID	S		hash_linha	TBESPEC		especialidades do parceiro como equivalência de código
-TBDIGITAL_INTEG_TYPE	TABELA	tipo_evento_publicado;envio_rnds	tipo_evento_publicado;envio_rnds		INTG	L8	962	60	ID	S		hash_linha			tipos de integração viram fatos publicáveis
-TBDIGITAL_INTEG_FIELD	TABELA	assinatura_evento_parceiro	assinatura_evento_parceiro		INTG	L8	963	191	ID	S		hash_linha	TBDIGITAL_INTEG_TYPE		campos monitorados por tipo de integração
-TBFORMA_ASSINATURA_ICP	TABELA	formato_assinatura_icp;politica_assinatura	formato_assinatura_icp;politica_assinatura		INTG	L8	964	2	ID	S		hash_linha			
-TBIDENTIFICACAOENDPOINT	TABELA	sistema_externo	sistema_externo		INTG	L8	965	57	ID	S		hash_linha			catálogo de serviços integrados
-TBENDPOINT	TABELA	ponto_integracao	ponto_integracao		INTG	L8	966	2	ID	S		hash_linha	TBIDENTIFICACAOENDPOINT		endereços externos por identificação
-TBENDPOINTURI	TABELA	operacao_ponto_integracao	operacao_ponto_integracao		INTG	L8	967	30	ID	S		hash_linha	TBIDENTIFICACAOENDPOINT		rotas por ponto de integração
-TBINFBANCO	TABELA	credencial_integracao	credencial_integracao		INTG	L8	968	2	BANCO	S		hash_linha			segredo não migra; recriar só a referência no cofre
-TBMEDSOLWEBCAD	TABELA	pedido_vinculo_profissional_externo	pedido_vinculo_profissional_externo		INTG	L8	969	5	ID	S		hash_linha	TBCBOPRO,TBMEDSOL	TBCONSPROF,TBUF	autocadastro de solicitante aguardando vínculo
-TBOPERSCHEMA	TABELA	operacao_ponto_integracao	operacao_ponto_integracao		INTG	L8	970	3	ID	S		hash_linha			operações de serviço web
-TBREGUL_ENDPOINT	TABELA	ponto_integracao;central_reguladora	ponto_integracao;central_reguladora		INTG	L8	971	3	ID	S		hash_linha	TBREGUL_SERVICO		endereços dos serviços da regulação estadual
-TBREGUL_TABELAS	TABELA	tabela_codigo_regulacao	tabela_codigo_regulacao		INTG	L8	972	20	ID	S		hash_linha			tabelas de códigos da regulação
-TBREGUL_VLR_TABELAS	TABELA	valor_codigo_regulacao	valor_codigo_regulacao		INTG	L8	973	253	ID	S		hash_linha	TBREGUL_TABELAS		valores das tabelas da regulação
-TBSAFEWEB_FORMA_ASSIN_ICP	TABELA	formato_assinatura_icp;provedor_assinatura_formato	formato_assinatura_icp;provedor_assinatura_formato		INTG	L8	974	5	ID	S		hash_linha	TBFORMA_ASSINATURA_ICP		formatos de assinatura por provedor
-TBSAFEWEB_SITAUTORIZA	TABELA	autorizacao_assinatura_nuvem	autorizacao_assinatura_nuvem		INTG	L8	975	3	ID	S		hash_linha			situação vira atributo da autorização em nuvem
-TBSAFEWEB_TIPOATENDIMENTO	TABELA	autorizacao_assinatura_nuvem	autorizacao_assinatura_nuvem		INTG	L8	976	2	ID	S		hash_linha			tipo de atendimento vira atributo da autorização
-TBSEXO_PIXPDQ	TABELA	termo_terminologia;sexo	sexo	termo_terminologia	INTG	L8	977	3	CODIGO	N		hash_linha			códigos de sexo do padrão de identificação
-RICADPAC	TABELA	paciente;pessoa_fisica;documento_pessoa;endereco_pessoa;telefone_pessoa;prontuario_estabelecimento	paciente;pessoa_fisica;documento_pessoa;endereco_pessoa;telefone_pessoa;prontuario_estabelecimento		CAD	L3	978	47063	ID	S	DATA_HORA_ULTIMA_ATUALIZACAO,DTALTCAD	hash_linha	TBCAPACIDADE_CIVIL,TBECIV,TBESCOLARIDADE,TBGENERO_SOCIAL,TBMUIBGE,TBORGAOEMIS,TBPARENTE,TBRELIG,TBSEXO_PIXPDQ,TBUSERS	FPCBO,TBCEP,TBCOR,TBETNIA,TBMOVTERM,TBNACION,TBSITCONJUGAL,TBTIPLGR,TBTPDOCUMENTO_PIXPDQ,TBUF	
-ATCABECATEND	TABELA	atendimento	atendimento		REC	L3	979	209147	ID	S	DATA_HORA_ALTA_MEDICA,DATA_HORA_ULTIMA_ATUALIZACAO	data_alteracao_hash_bloco	FCLANEXT,RICADPAC,TBCADGRUPOATEN,TBCBOPRO,TBCENCUS,TBCID10,TBCLINICA,TBCODATI,TBCONVEN,TBESPEC,TBLEITO,TBMOTALT,TBPROCED,TBPROCTO,TBTABENC,TBTIPPLANO,TBUNIDAD	ATTISSAUTORIZ,TBTISSCOBERTESPECIAL,TBTISSIDENTBENEFI,TBTISSINDACID,TBTISSMOTAUSENCODVALID,TBTISSREGIMEATEND,TBTISSSAUDEOCUPAC	
-RECADATE	TABELA	atendimento;atendimento_procedimento;cobertura_atendimento;cobertura_paciente	atendimento;atendimento_procedimento;cobertura_atendimento;cobertura_paciente		REC	L3	980	199417	REG	S	DATA_HORA_ULTIMA_ATUALIZACAO	data_alteracao_hash_bloco	ATCABECATEND,CCSALAS,RETPPROTOLIFE,TBCBOPRO,TBCENCUS,TBCID10,TBCLINICA,TBCONVEN,TBESPEC,TBMEDSOL,TBPROCED,TBTABTHM,TBUNIDAD,TBUSERS	ATTISSAUTLANC,TBPROSUS	
-REALTA	TABELA	atendimento;atendimento_situacao_historico	atendimento;atendimento_situacao_historico		REC	L3	981	782	ID_RECADATE	S		hash_linha	RECADATE,TBCBOPRO,TBESPEC,TBMOTALT,TBTABENC,TBUSERS		
-RICADPAC_TBCONVEN	TABELA	cobertura_paciente	cobertura_paciente		CAD	L5	982	1200	ID_RICADPAC,ID_TBCONVEN	N		hash_linha	RICADPAC,TBCONVEN		
-RESEGUR	TABELA	titular_cobertura	titular_cobertura		CAD	L5	983	134796	REG	S		faixa_id_hash_bloco	RECADATE,RICADPAC_TBCONVEN,TBPARENTE	TBCEP,TBUF	
-ATCABECATEND_TBSENHAATEND	TABELA	atendimento_senha	atendimento_senha		REC	L6	984	125571	ID_ATCABECATEND	S		faixa_id_hash_bloco	ATCABECATEND,TBSENHAATEND		
-ATCONTA	TABELA	atendimento_conta	atendimento_conta		REC	L6	985	218248	ID	S		faixa_id_hash_bloco	ATCABECATEND		
-REPACAGD	TABELA	marcacao_horario	marcacao_horario		AGE	L6	986	122602	ID	S		faixa_id_hash_bloco	REAGENDA_TBESPEC,RICADPAC,TBUSERS		
-TBSENHAATEND_REPACAGD	TABELA	senha_emitida_marcacao	senha_emitida_marcacao		REC	L6	987	8466	ID_TBSENHAATEND	S		hash_linha	REPACAGD,TBSENHAATEND		
-RECANAGE	TABELA	cancelamento_marcacao	cancelamento_marcacao		AGE	L6	988	22532	NOME,CRM,DATA,HORA,DT_CAN,HR_CAN	N		hash_linha	REPACAGD	TBMOTCANCCAD	
-REPACAGD_EXCLUSAO	TABELA	cancelamento_marcacao;registro_excluido	cancelamento_marcacao;registro_excluido		AGE	L6	989	20	ID	S		hash_linha	REAGENDA_TBESPEC,REPACAGD		marcação excluída vira cancelamento com cópia do registro
-SIPACAGD	TABELA	marcacao_horario;marcacao_horario_item	marcacao_horario;marcacao_horario_item		AGE	L6	990	50116	ID	S		hash_linha	RICADPAC,TBUSERS		
-SIPACAGD_EXCLUSAO	TABELA	registro_excluido	registro_excluido		ADM	L5	991	1	ID	S		hash_linha	SIPACAGD		
-TBSENHAATEND_SIPACAGD	TABELA	senha_emitida_marcacao	senha_emitida_marcacao		REC	L6	992	15339	ID_TBSENHAATEND	S		hash_linha	SIPACAGD,TBSENHAATEND		
-REOCUPLEITO	TABELA	ocupacao_leito_observacao	ocupacao_leito_observacao		INT	L6	993	804	ID_RECADATE,TIPO,DATA_HORA_ENTRADA	N		hash_linha	RECADATE,RELEITO		
-RICADINT	TABELA	internacao	internacao		INT	L6	994	9160	REG	S	DATA_HORA_ULTIMA_ATUALIZACAO,ALTAPREV,ALTA	hash_linha	ATCABECATEND,RICADPAC,RILEITOS,TBCBOPRO,TBCENCUS,TBCID10,TBCLINICA,TBCONVEN,TBECIV,TBESPEC,TBMOTALT,TBPROCED,TBTABTHM,TBTIPPLANO,TBUNIDAD,TBUSERS	TBCEP,TBUF	
-RIALTA_EXCLUSAO	TABELA	cancelamento_alta;registro_excluido	cancelamento_alta;registro_excluido		INT	L6	995	75	ID	S	DATA_HORA_ALTA_MEDICA,ALTA	hash_linha	RICADINT		alta cancelada com retrato dos dados anteriores
-RICTRLOC	TABELA	ocupacao_leito	ocupacao_leito		INT	L6	996	16263		N		hash_linha_sem_chave	RIACOMOD,RIBLOCOS,RICADINT,RILEITOS,TBTIPOACOMOD		
-RIEXCINT	TABELA	cancelamento_internacao;registro_excluido	cancelamento_internacao;registro_excluido		INT	L6	997	30		N		hash_linha_sem_chave	RICADINT,TBUSERS	TBMOTCANCCAD	internação excluída com justificativa e retrato
-RIPREINT	TABELA	agendamento_internacao	agendamento_internacao		INT	L6	998	1066	PRONT,TIPOPAC,OTMU	N	ALTAPREV,ALTA	hash_linha	RICADINT,RICADPAC,RILEITOS,TBCBOPRO,TBCONVEN,TBESPEC,TBTIPPLANO,TBUSERS		
-RITRANSF	TABELA	transferencia_leito	transferencia_leito		INT	L6	999	7099		N		hash_linha_sem_chave	RICADINT,TBUSERS		
-RITRFCLI	TABELA	troca_internacao	troca_internacao		INT	L6	1000	19		N		hash_linha_sem_chave	RICADINT,TBUSERS		
-RITRFCON	TABELA	troca_internacao	troca_internacao		INT	L6	1001	121		N		hash_linha_sem_chave	RICADINT,TBUSERS		
-RITRFESP	TABELA	troca_internacao	troca_internacao		INT	L6	1002	2		N		hash_linha_sem_chave	RICADINT,TBUSERS		
-RITRFMED	TABELA	troca_internacao	troca_internacao		INT	L6	1003	2	REG,DATA,HORA,TIPO,CPFO,CPFD	N		hash_linha	RICADINT,TBUSERS		
-CCCADCIR	TABELA	ato_cirurgico;ficha_anestesica;lancamento_ficha_anestesica	ato_cirurgico;ficha_anestesica;lancamento_ficha_anestesica		CC	L6	1004	4301	ID	S	DATA_HORA_ULTIMA_ATUALIZACAO	hash_linha	CCSALAS,CCTPURGENCIA,RICADINT,TBANESTESIA,TBCONVEN,TBUSERS		
-CCCADCIR_EXCLUSAO	TABELA	registro_excluido	registro_excluido		ADM	L5	1005	3	ID	S	DATA_HORA_ULTIMA_ATUALIZACAO	hash_linha	CCCADCIR,CCTPURGENCIA		cirurgia excluída é cópia de registro excluído, como as demais cópias de exclusão; não é trilha
-CCLANCIR	TABELA	ato_cirurgico_procedimento;participante_cirurgia;uso_gas_medicinal	ato_cirurgico_procedimento;participante_cirurgia;uso_gas_medicinal		CC	L6	1006	4395	ID	S	DATA_HORA_ULTIMA_ATUALIZACAO	hash_linha	CCCADCIR,TBCBOPRO,TBESPEC,TBPROCTO		
-CHSOLICITLIMP	TABELA	solicitacao_limpeza	solicitacao_limpeza		HOT	L6	1007	6868	ID	S		hash_linha	ATCABECATEND,CHTPLIMPEZA,TBUSERS		
-CHEXECLIMPEZA	TABELA	execucao_limpeza	execucao_limpeza		HOT	L6	1008	6868	ID	S		hash_linha	CHSITUACAO,CHSOLICITLIMP,TBUSERS		
-CHSOLICITLIMP_TBLEITO	TABELA	solicitacao_limpeza_local	solicitacao_limpeza_local		HOT	L6	1009	6831	ID_CHSOLICITLIMP,ID_TBLEITO	N		hash_linha	CHSOLICITLIMP,TBLEITO		
-GDPRONTMOVIM	TABELA	movimento_prontuario	movimento_prontuario		HOT	L6	1010	729457	ID	S		faixa_id_hash_bloco	ATCONTA,GDPRONTCADOPER,RISETOR,TBUSERS	RIMOTIVO	
-SICADATE	TABELA	requisicao_exame;guia_fonte_pagadora	requisicao_exame;guia_fonte_pagadora		SADT	L7	1011	123702	ID	N	DATA_HORA_ULTIMA_ATUALIZACAO	data_alteracao_hash_bloco	ATCABECATEND,TBCBOPRO,TBCENCUS,TBCLINICA,TBCONVEN,TBMEDSOL,TBPROCED,TBUNIDAD,TBUSERS		
+SICADATE_EXCLUSAO	MECANISMO	historico_entidade:requisicao_exame	trilha_auditoria;requisicao_exame		SADT	L7	436	3	ID	S	DATA_HORA_ULTIMA_ATUALIZACAO	hash_linha			cópia de exclusão vira histórico da requisição
+SICOLETE	TABELA	dispositivo_coleta	dispositivo_coleta		SADT	L7	437	4	COD	S		hash_linha			
+SICTRPSR	TABELA	grupo_resposta	grupo_resposta		SADT	L7	438	17	COD	S		hash_linha			
+SIESPEC	TABELA	especialidade_diagnostica	especialidade_diagnostica		SADT	L7	439	19	COD	S		hash_linha			
+SIKITEXA	TABELA	kit_exame	kit_exame		SADT	L7	440	77	COD	S		hash_linha			
+SIMATERI	TABELA	material_biologico;de_para_material_apoio	material_biologico;de_para_material_apoio		SADT	L7	441	20	COD	S		hash_linha			
+SIMETODO	TABELA	metodo_analitico	metodo_analitico		SADT	L7	442	116	COD	S		hash_linha			
+SIMODULO	TABELA	setor_diagnostico	setor_diagnostico		SADT	L7	443	8	ID	S		hash_linha			
+SIOBSERV	TABELA	texto_padrao_resultado	texto_padrao_resultado		SADT	L7	444	47	ATO,COD	N		hash_linha			
+SIPACSMODALID	TABELA	modalidade_imagem	modalidade_imagem		SADT	L7	445	81	ID	S		hash_linha			
+SIPACSVISIMG	TABELA	visualizador_imagem	visualizador_imagem		SADT	L7	446	2	ID	S		hash_linha			
+SIPARANA	TABELA	configuracao_setor_diagnostico	configuracao_setor_diagnostico		SADT	L7	447	1	USUARIO	N		hash_linha	TBUSERS		
+SIPAREND	TABELA	configuracao_setor_diagnostico	configuracao_setor_diagnostico		SADT	L7	448	1037	USUARIO	N		hash_linha	TBUSERS		uma linha por usuário vira regra por setor; campos obsoletos caem
+SIPARHEM	TABELA	configuracao_setor_diagnostico	configuracao_setor_diagnostico		SADT	L7	449	286	USUARIO	N		hash_linha	TBUSERS		uma linha por usuário vira regra por setor
+SIPARLAB	TABELA	configuracao_setor_diagnostico;responsavel_laudo_setor;interface_equipamento	configuracao_setor_diagnostico;responsavel_laudo_setor;interface_equipamento		SADT	L7	450	1048	USUARIO	N		hash_linha	TBUSERS		senha gerencial não migra
+SIPAROUT	TABELA	configuracao_setor_diagnostico	configuracao_setor_diagnostico		SADT	L7	451	806	USUARIO	N		hash_linha	TBUSERS		uma linha por usuário vira regra por setor
+SIPARTM	TABELA	configuracao_setor_diagnostico	configuracao_setor_diagnostico		SADT	L7	452	1022	USUARIO	N		hash_linha	TBUSERS		uma linha por usuário vira regra por setor
+SIPARULT	TABELA	configuracao_setor_diagnostico	configuracao_setor_diagnostico		SADT	L7	453	1006	USUARIO	N		hash_linha	TBUSERS		uma linha por usuário vira regra por setor
+SIPOSRES	TABELA	resposta_padrao	resposta_padrao		SADT	L7	454	92	TAB,COD	N		hash_linha	SICTRPSR		
+SIRECIPI	TABELA	recipiente_coleta	recipiente_coleta		SADT	L7	455	15	COD	S		hash_linha			
+SISTATUS_AMOSTRA	TABELA	situacao_amostra	situacao_amostra		SADT	L7	456	8	ID	S		hash_linha		SISTATUS_PEP	
+SITABPRO	TABELA	exame;exame_equivalencia_codigo;exame_material	exame;exame_equivalencia_codigo;exame_material		SADT	L7	457	989	ATO,CODALF	N		hash_linha	PRTIPONOTIFICACAO,SICOLETE,SIESPEC,SIMATERI,SIMETODO,SIPACSMODALID,SIRECIPI,TBSEXO,TBUNID_IDADE		
+SIKITITE	TABELA	kit_exame_item	kit_exame_item		SADT	L7	458	2020	ATO,EXAME,KIT	N		hash_linha	SITABPRO		
+SIRESPAD	TABELA	modelo_resultado;modelo_laudo	modelo_resultado;modelo_laudo		SADT	L7	459	214	EXAME,COD,TIPO,ATO	N		hash_linha	SITABPRO		
+SITABELE	TABELA	analito;exame_analito;faixa_referencia;unidade_resultado	analito;exame_analito;faixa_referencia;unidade_resultado		SADT	L7	460	407	CODPRC,CODELE	N		hash_linha	SICTRPSR,SITABPRO		
+SITBGRAN	TABELA	secao_laudo_estruturado;grandeza_laudo	secao_laudo_estruturado;grandeza_laudo		SADT	L7	461	39	COD,EXAME,ATO	N		hash_linha			
+SIFORMUL	TABELA	formula_calculo	formula_calculo		SADT	L7	462	10	ATO,CODELE,EXAME	N		hash_linha	SITABELE,SITBGRAN		
+SITPEQVMODELO	TABELA	modelo_comunicacao	modelo_comunicacao		SADT	L7	463	4	ID	S		hash_linha			modelos de comunicação de interface
+SITPEQV	TABELA	interface_equipamento;credencial_integracao;equipamento_analitico	interface_equipamento;credencial_integracao;equipamento_analitico		SADT	L7	464	20	CODIGO	S		hash_linha	SITPEQVMODELO,SITPEQV_SITPEQVMODELO		senhas não migram em claro: vão ao cofre por referência
+SITPEQV_SITPEQVMODELO	TABELA	interface_equipamento	interface_equipamento		SADT	L7	465	6	ID	S		hash_linha	SITPEQV,SITPEQVMODELO		modelo vira atributo da configuração da interface
+SIVARFORMULA	TABELA	variavel_formula	variavel_formula		SADT	L7	466	19	CODIGO	S		hash_linha			
+SIWEBCADPERFIL	TABELA	perfil_portal_resultado	perfil_portal_resultado		SADT	L7	467	1	ID	S		hash_linha			
+SIWEBCADPERFIL_SIPACSMODALID	TABELA	perfil_portal_modalidade	perfil_portal_modalidade		SADT	L7	468	43	ID_SIWEBCADPERFIL,ID_SIPACSMODALID	N		hash_linha	SIPACSMODALID,SIWEBCADPERFIL		
+SIWEBCADPERFIL_TBUSERS	TABELA	perfil_portal_usuario	perfil_portal_usuario		SADT	L7	469	1	ID_SIWEBCADPERFIL,USUARIO	N		hash_linha	SIWEBCADPERFIL,TBUSERS		
+SIWEBPARDATA	TABELA	perfil_portal_resultado	perfil_portal_resultado		SADT	L7	470	5	ID	S		hash_linha			lista fixa vira atributo do perfil
+SIWEBPARLAUDO	TABELA	modelo_impressao_laudo	modelo_impressao_laudo		SADT	L7	471	7	ID	S		hash_linha	SIMODULO		layout binário é refeito, não migra
+SIWEBPARPERFIL	TABELA	perfil_portal_resultado	perfil_portal_resultado		SADT	L7	472	1	ID_SIWEBCADPERFIL	S		hash_linha	SIWEBCADPERFIL		
+SIWEBPARTPATU	TABELA	perfil_portal_resultado	perfil_portal_resultado		SADT	L7	473	3	ID	S		hash_linha			lista fixa vira atributo do perfil
+SIWEBVISULIMG	TABELA	visualizador_imagem	visualizador_imagem		SADT	L7	474	5	ID	S		hash_linha			
+SIWSETIQUETA	TABELA	modelo_etiqueta_amostra_biologica;etiqueta_amostra_apoio	modelo_etiqueta_amostra_biologica;etiqueta_amostra_apoio		SADT	L7	475	72	ID	S		hash_linha			leiaute de etiqueta devolvido pelo apoio
+TBFATORRH	TABELA	fator_rh	fator_rh		SADT	L7	476	2	ID	S		hash_linha			
+TBTPSANGUINEO	TABELA	grupo_sanguineo	grupo_sanguineo		SADT	L7	477	4	ID	S		hash_linha			
+GEATUALIZASALDO	TABELA	recalculo_saldo_estoque	recalculo_saldo_estoque		SUP	L7	478	507	ID_ATUALIZASALDO	S		hash_linha	TBUSERS		
+GECADTER	TABELA	terceiro_destinatario	terceiro_destinatario		SUP	L7	479	5	NOME,NASC	N		hash_linha			
+GEDESCOM	TABELA	destino_entrega_compra	destino_entrega_compra		SUP	L7	480	1	COD	S		hash_linha			
+GEFECMES	TABELA	fechamento_estoque	fechamento_estoque		SUP	L7	481	79	ANO,MES	N		hash_linha			
+GEGRUPOMP	TABELA	grupo_manipulacao	grupo_manipulacao		SUP	L7	482	1	ID_GEGRUPOMP	S		hash_linha			módulo sem uso no hospital; estrutura mantida
+GEGRUPOS	TABELA	grupo_insumo	grupo_insumo		SUP	L7	483	43	COD	S		hash_linha			
+GEHORMED	TABELA	horario_padrao_medicacao	horario_padrao_medicacao		SUP	L7	484	1		N		hash_linha_sem_chave			
+GEITEACAODOSE	TABELA	acao_dose	acao_dose		SUP	L7	485	3	ID	S		hash_linha			
+GEKITS	TABELA	kit_material	kit_material		SUP	L7	486	45	COD	S		hash_linha			
+GELOCARM	TABELA	local_estoque	local_estoque		SUP	L7	487	23	COD	S		hash_linha			
+TBDIETAS	TABELA	modalidade_dieta	modalidade_dieta		HOT	L6	488	6	COD	S		hash_linha	GELOCARM,TBTPDIETA		
+PRHORPAD	TABELA	horario_refeicao	horario_refeicao		HOT	L6	489	8	ID_HORPAD	S		hash_linha	PRTPREFEIC,TBDIETAS		
+GECADTRA	TABELA	documento_estoque	documento_estoque		SUP	L7	490	26767	ID	S	DATA_HORA_ULTIMA_ATUALIZACAO	hash_linha	GELOCARM,TBUSERS		
+GEESTINI	TABELA	inventario_estoque	inventario_estoque		SUP	L7	491	42	DOC	S		hash_linha	GELOCARM,TBUSERS		estoque inicial vira inventário de abertura
+GEKITRAS	TABELA	kit_rastreavel	kit_rastreavel		SUP	L7	492	766	ID	S		hash_linha	GEKITS,GELOCARM,TBUSERS		
+GENIVELSERV	TABELA	nivel_servico	nivel_servico		SUP	L7	493	18	ID	S		hash_linha			
+GEPADRAO_DATAMATRIX_QRCODE	TABELA	padrao_leitura_codigo	padrao_leitura_codigo		SUP	L7	494	2	ID	S		hash_linha			
+GEPORTALCOMPRAS	TABELA	portal_cotacao	portal_cotacao		SUP	L7	495	3	ID	S		hash_linha			portais de cotação configurados
+GEREFER	TABELA	categoria_contabil_insumo	categoria_contabil_insumo		SUP	L7	496	26	COD	S		hash_linha		COTIPOITEM	
+CHPARAM	MECANISMO	parametro	parametro_definicao;parametro_valor		HOT	L6	497	1	ID_TBHOSPIT	S		hash_linha	CHSITUACAO,GEREFER,TBHOSPIT		
+GESITUACAOPED	TABELA	situacao_pedido_compra	situacao_pedido_compra		SUP	L7	498	10	ID	S		hash_linha			
+GESUBGRU	TABELA	subgrupo_insumo	subgrupo_insumo		SUP	L7	499	251	GRU,COD	N		hash_linha	GEGRUPOS		
+GETPLANCTO	TABELA	tipo_movimento_estoque	tipo_movimento_estoque		SUP	L7	500	6	ID	S		hash_linha			
+GEGERSEQ	TABELA	sequencia_documento_estoque	sequencia_documento_estoque		SUP	L7	501	25	COD,MES,ANO	N		hash_linha	GETPLANCTO		
+GETPSALDO	TABELA	saldo_estoque;saldo_consignado	saldo_estoque;saldo_consignado		SUP	L7	502	3	ID	S		hash_linha			lista fixa vira atributo do saldo
+GEULTDOCGER	TABELA	sequencia_documento_estoque	sequencia_documento_estoque		SUP	L7	503	841105	ID_GETPLANCTO,ANO_MES,ULT_NUM_DOC_GERADO	N		hash_bloco_chave	GETPLANCTO		
+GEUSERS	TABELA	local_estoque_usuario;usuario_estoque_centro_custo;usuario_estoque_classificacao	local_estoque_usuario;usuario_estoque_centro_custo;usuario_estoque_classificacao		SUP	L7	504	432	USUARIO	N		hash_linha	GELOCARM,TBUSERS		
+GELOCUSU	TABELA	local_estoque_usuario	local_estoque_usuario		SUP	L7	505	8020	USUARIO,ARM,TIPO_MOV	N		hash_linha	GEUSERS,TBUSERS		
+GPPARAMG	MECANISMO	parametro	parametro_definicao;parametro_valor		SUP	L7	506	1	EMPRESA	S		hash_linha	TBEMPHOS		módulo sem uso; parâmetros de depreciação e integração
+PRPARVARUNIRESP	TABELA	unidade_medida	unidade_medida		SUP	L7	507	17	ID	S		hash_linha			
+PRPARVARCAD	TABELA	variavel_calculo_dose	variavel_calculo_dose		PEP	L6	508	29	ID	S		hash_linha	PRPARVARUNIRESP		
+TBCATEGO	TABELA	categoria_fornecimento	categoria_fornecimento		SUP	L7	509	2	COD	S		hash_linha			
+TBDISPON	TABELA	empresa_fornecedora	empresa_fornecedora		SUP	L7	510	2	COD	S		hash_linha			lista fixa vira atributo do fornecedor
+TBFABOPM	TABELA	fabricante	fabricante		SUP	L7	511	1	ID	S		hash_linha			fabricante único do cadastro de insumos
+TBGRUPOUNIDADEMEDIDA	TABELA	grupo_unidade_medida	grupo_unidade_medida		SUP	L7	512	7	ID	S		hash_linha			
+TBLABORA	TABELA	fabricante	fabricante		SUP	L7	513	2697	COD	S		hash_linha			
+TBSITUACAOFARMACIA	TABELA	situacao_farmaceutica	situacao_farmaceutica		SUP	L7	514	12	ID	S		hash_linha			
+TBTP_ENV_LISTA_AVAL_FARM	TABELA	regra_envio_avaliacao_farmaceutica	regra_envio_avaliacao_farmaceutica		SUP	L7	515	6	ID	S		hash_linha			
+TBUNICON	TABELA	unidade_medida;insumo_unidade	unidade_medida;insumo_unidade		SUP	L7	516	53	COD	N		hash_linha		TBTISSUNIDMED	
+PRUNITPLAN	TABELA	tipo_item_prescricao_unidade	tipo_item_prescricao_unidade		PEP	L6	517	3	TPLAN,UNI_PRESC	N		hash_linha	TBUNICON		
+TBUNIDADEMEDIDA	TABELA	unidade_prescricao;unidade_resultado	unidade_prescricao;unidade_resultado		PEP	L6	518	36	ID	S		hash_linha	TBGRUPOUNIDADEMEDIDA,TBUNICON		
+PRINDICEVARIAVEL	TABELA	escala_clinica_variavel	escala_clinica_variavel		PEP	L6	519	109	ID	S		hash_linha	PRINDICEAGRUPAMENTO,TBUNIDADEMEDIDA		
+PRGLASGOW	TABELA	escala_clinica;escala_clinica_variavel;escala_clinica_opcao	escala_clinica;escala_clinica_variavel;escala_clinica_opcao		PEP	L6	520	30	ID	S		hash_linha	PRINDICEVARIAVEL		
+PRINDICEPONTUACAO	TABELA	escala_clinica_opcao;escala_clinica_faixa	escala_clinica_opcao;escala_clinica_faixa		PEP	L6	521	121	ID	S		hash_linha	PRINDICEVARIAVEL		
+PRPERGUNTA	TABELA	modelo_campo	modelo_campo		PEP	L6	522	1514	ID	S		hash_linha	TBUNIDADEMEDIDA		
+PRPARAMSUMARIOALTA	TABELA	componente_sumario_alta	componente_sumario_alta		PEP	L6	523	1	ID	S		hash_linha	PROPCAOPERIODO,PRPERGUNTA	PRTPATEND	
+TBUNIDMEDIDA_PRINC_VALID	TABELA	tipo_validacao_dose_unidade	tipo_validacao_dose_unidade		PEP	L6	524	4	ID	S		hash_linha	TBPRINC_VALIDACAO,TBUNICON,TBUNIDADEMEDIDA		
+PRCARACTDIE	TABELA	caracteristica_dieta	caracteristica_dieta		HOT	L6	525	19	ID_CARACTDIE	S		hash_linha	PRUNIDRESPOSTA,TBUNICON		
+PRCARACT_TBDIETAS	TABELA	modalidade_dieta_caracteristica	modalidade_dieta_caracteristica		HOT	L6	526	18	ID_TBDIETAS,ID_PRCARACTDIE	N		hash_linha	PRCARACTDIE,TBDIETAS		
+TBPRINC	TABELA	principio_ativo;classe_terapeutica	classe_terapeutica	principio_ativo	SUP	L7	527	138	COD	S		hash_linha	TBUNICON	TBTERAPEUTICO	
+TBALERGIA_TBPRINC	TABELA	alergeno_principio_ativo	alergeno_principio_ativo		PEP	L6	528	4	ID_TBALERGIA,ID_TBPRINC	N		hash_linha	TBALERGIA,TBPRINC		
+FAPARUSU	TABELA	competencia_trabalho_usuario	competencia_trabalho_usuario		FAT	L8	529	1		N		hash_linha_sem_chave	TBUSERS		
+FCEMPAUDPLANSERV	TABELA	empresa_auditoria_externa	empresa_auditoria_externa		FAT	L8	530	9	ID	S		hash_linha			
+FCPARUSU	TABELA	competencia_trabalho_usuario	competencia_trabalho_usuario		FAT	L8	531	403		N		hash_linha_sem_chave	TBUSERS		preferências soltas do faturista vão para parâmetro por usuário
+FCPROCUNIBHMED	TABELA	tabela_preco;preco_procedimento	tabela_preco;preco_procedimento		FAT	L8	532	760	CODIGO	S		hash_linha			tabela de procedimentos da operadora
+FCTPMOTGLOSA	TABELA	grupo_motivo_glosa	grupo_motivo_glosa		FAT	L8	533	20	ID	S		hash_linha			
+FCTPPGTONFSE	TABELA	nota_fatura	nota_fatura		FAT	L8	534	5	ID	S		hash_linha			condição de pagamento vira atributo enumerado da nota da fatura
+FIPARUSU	TABELA	competencia_trabalho_usuario	competencia_trabalho_usuario		FAT	L8	535	2	USUARIO	N		hash_linha	TBUSERS		
+RPDEDUTIVEL	TABELA	tipo_deducao_irrf	tipo_deducao_irrf		FAT	L8	536	7	ID	S		hash_linha			
+RPEMPCALCIMP	TABELA	empresa_calculo_cumulativo_rpa	empresa_calculo_cumulativo_rpa		FAT	L8	537	1	ID_TBEMPHOS,ID_TBEMPHOS_CONSIDERAR_IMP	N		hash_linha	TBEMPHOS		
+RPPARAM	MECANISMO	parametro	parametro_definicao;parametro_valor		FAT	L8	538	1	EMPRESA	S		hash_linha			numeração, modelo, contabilização e IRRF do RPA
+RPPARUSUEMP	TABELA	competencia_trabalho_usuario	competencia_trabalho_usuario		FAT	L8	539	24	EMPRESA_RPPARAM,USUARIO	N		hash_linha	RPPARAM,TBUSERS		
+RPRENDISENTO	TABELA	tipo_rendimento_isento	tipo_rendimento_isento		FAT	L8	540	11	ID	S		hash_linha			
+RPEVENTO	TABELA	evento_repasse	evento_repasse		FAT	L8	541	93	ID_RPEVENTO	S	DATA_HORA_INC_ULT_ALT_ESOC	hash_linha	RPDEDUTIVEL,RPRENDISENTO,TBEMPHOS	FPCATEGTRAB,FPESOCTPAPURIR	
+RPEVENTOESOC	TABELA	evento_repasse_incidencia	evento_repasse_incidencia		FAT	L8	542	36	ID_RPEVENTO,ID_TBEMPHOS	N		hash_linha	RPEVENTO,TBEMPHOS	FPNATRUBRICA,FPRUBRICAINSS,FPRUBRICAIRRF	
+RPTIPOPRESTADOR	TABELA	tipo_prestador_repasse	tipo_prestador_repasse		FAT	L8	543	6	ID	S		hash_linha			
+TBCLASSI	TABELA	classificacao_despesa	classificacao_despesa		FAT	L8	544	9	COD	S		hash_linha			
+PRAGRUP_PRFILTROCLASSIF	TABELA	classificacao_filtro_painel	classificacao_filtro_painel		PEP	L6	545	1	ID	S		hash_linha	PRFILTROCLASSIF,TBCLASSI		
+GEUSERS_TBCLASSI	TABELA	usuario_estoque_classificacao	usuario_estoque_classificacao		SUP	L7	546	177	USUARIO_GEUSERS,ID_TBCLASSI	N		hash_linha	GEUSERS,TBCLASSI		
+TBCONSBRASINATIVO	TABELA	regra_consistencia_lancamento	regra_consistencia_lancamento		FAT	L8	547	3	ID	S		hash_linha			
+TBCONSIDCALCVLR	TABELA	regra_consistencia_lancamento	regra_consistencia_lancamento		FAT	L8	548	3	ID	S		hash_linha			
+TBCONVCOBTXPA	TABELA	regra_consistencia_lancamento	regra_consistencia_lancamento		FAT	L8	549	5	ID	S		hash_linha			
+TBCONVCONSMAT	TABELA	regra_consistencia_lancamento	regra_consistencia_lancamento		FAT	L8	550	3	ID	S		hash_linha			
+TBCONVMEDREQATD	TABELA	regra_consistencia_lancamento	regra_consistencia_lancamento		FAT	L8	551	7	ID	S		hash_linha			
+TBCONVPERCTAPAC	TABELA	regra_consistencia_lancamento	regra_consistencia_lancamento		FAT	L8	552	4	ID	S		hash_linha			
+TBCOOPER	TABELA	cooperativa_medica	cooperativa_medica		FAT	L8	553	242	COD	S		hash_linha	TBMUIBGE		
+TBCOSPPROF	TABELA	funcao_equipe_cobranca	funcao_equipe_cobranca		FAT	L8	554	4	ID	S		hash_linha			
+TBCTRDTH	TABELA	tabela_preco;preco_diaria_taxa	tabela_preco;preco_diaria_taxa		FAT	L8	555	75	COD	S		hash_linha			
+TBCTRMEM	TABELA	tabela_preco;preco_negociado_matmed	tabela_preco;preco_negociado_matmed		FAT	L8	556	78	COD	S		hash_linha			
+GEITENS	TABELA	insumo;item_prescritivel;parametro_clinico_item;dado_fiscal_item	insumo;item_prescritivel;parametro_clinico_item;dado_fiscal_item		SUP	L7	557	8406	COD	S	DATA_HORA_ULTIMA_ATUALIZACAO	hash_linha	GEGRUPOMP,GENIVELSERV,GESUBGRU,GETPSALDO,TBCTRMEM,TBTP_ENV_LISTA_AVAL_FARM,TBUNICON		
+PRITEMNAOPAD	TABELA	item_nao_padronizado	item_nao_padronizado		PEP	L6	558	29	ID_ITEMNAOPAD	S		hash_linha	GEITENS,PRTPLAN,TBUNICON,TBUSERS		
+PRITEMNAOPAD_GETABVIA	TABELA	item_nao_padronizado_via	item_nao_padronizado_via		PEP	L6	559	31	ID_PRITEMNAOPAD,ID_GETABVIA	N		hash_linha	GETABVIA,PRITEMNAOPAD		
+PRITEMNAOPAD_TBPRINC	TABELA	item_nao_padronizado_principio	item_nao_padronizado_principio		PEP	L6	560	3	ID_PRITEMNAOPAD,ID_TBPRINC	N		hash_linha	PRITEMNAOPAD,TBPRINC		
+PRITEM_GEITENS	TABELA	parametro_clinico_item	parametro_clinico_item		PEP	L6	561	7147	ID_GEITENS	S		hash_linha	GEITEACAODOSE,GEITENS,PRFA_UTILIZACAO		
+PRKITMED	TABELA	kit_prescricao	kit_prescricao		PEP	L6	562	282	ID	S		hash_linha	GEITENS,GETABVIA,TBUNICON		
+PRITENSKITMED	TABELA	kit_prescricao_item	kit_prescricao_item		PEP	L6	563	877	ID_PRKITMED,ID_GEITENS	N		hash_linha	GEITENS,PRKITMED,TBUNICON		
+PRKITSOLITENS	TABELA	kit_prescricao_item	kit_prescricao_item		PEP	L6	564	169	ID_PRKITSOL,ID_GEITENS	N		hash_linha	GEITENS,PRFORMULA,PRKITSOL,TBUNICON		
+CHTPLIMPEZA_GEITENS	TABELA	material_modalidade_limpeza	material_modalidade_limpeza		HOT	L6	565	19	ID_CHTPLIMPEZA,ID_GEITENS	N		hash_linha	CHTPLIMPEZA,GEITENS		
+GEARMLOC	TABELA	saldo_estoque_mensal	saldo_estoque_mensal		SUP	L7	566	461277	ANO,MES,ITEM,LOCAL	N		hash_bloco_chave	GEITENS,GELOCARM		
+GECONITL	TABELA	saldo_estoque_mensal	saldo_estoque_mensal		SUP	L7	567	103657	ANO,MES,LOCAL,ITEM	N		hash_bloco_chave	GEARMLOC		
+GEITENS_TBPRINC	TABELA	insumo_principio_ativo	insumo_principio_ativo		SUP	L7	568	189	ID_GEITENS,ID_TBPRINC	N		hash_linha	GEITENS,TBPRINC		
+GEKITITE	TABELA	kit_material_item	kit_material_item		SUP	L7	569	1676	KIT,ITEM	N		hash_linha	GEITENS,GEKITS		
+GEKITKPI	TABELA	kit_material_item	kit_material_item		SUP	L7	570	1	ITEM_PRI,ITEM_SEC	N		hash_linha	GEITENS		
+GELANESI	TABELA	inventario_estoque_item	inventario_estoque_item		SUP	L7	571	599	ID	S		hash_linha	GEESTINI,GEITENS,TBUNICON		estoque inicial vira inventário de abertura
+GELANTRA	TABELA	documento_estoque_item;movimento_estoque	documento_estoque_item;movimento_estoque		SUP	L7	572	202991	ID_GELANTRA	S	DATA_HORA_ULTIMA_ATUALIZACAO	data_alteracao_hash_bloco	GECADTRA,GEITENS,TBUNICON		
+GELIMLOC	TABELA	parametro_reposicao	parametro_reposicao		SUP	L7	573	379	ITEM,LOCAL	N		hash_linha	GEITENS,GELOCARM		
+GENOMCOM	TABELA	apresentacao_comercial	apresentacao_comercial		SUP	L7	574	440	ID_NOMCOM	S		hash_linha	GEITENS		
+GESALCON	TABELA	saldo_consignado	saldo_consignado		SUP	L7	575	1	FORN,ITEM	N		hash_linha	GEITENS		
+GESALDOS	TABELA	saldo_estoque_mensal;custo_medio_historico	saldo_estoque_mensal;custo_medio_historico		SUP	L7	576	288551	ANO,MES,ITEM	N		hash_bloco_chave	GEITENS		
+GEUNIPRESC	TABELA	insumo_unidade;unidade_prescricao;parametro_clinico_item	insumo_unidade;unidade_prescricao;parametro_clinico_item		SUP	L7	577	7674	ID	S		hash_linha	GEITENS		
+TBKITPRO	TABELA	kit_cuidado_enfermagem;kit_cuidado_enfermagem_item	kit_cuidado_enfermagem;kit_cuidado_enfermagem_item		PEP	L6	578	13	ID	S		hash_linha	GETABVIA,GEUNIPRESC,TBPROENF		
+GEVALMEM	TABELA	lote_insumo	lote_insumo		SUP	L7	579	32297	ID	S		hash_linha	GENOMCOM,TBLABORA		datas inválidas a sanear
+GEITEMKITRAS	TABELA	kit_rastreavel_item;kit_rastreavel_lote	kit_rastreavel_item;kit_rastreavel_lote		SUP	L7	580	17388	ID	S		hash_linha	GEITENS,GEKITRAS,GEVALMEM,TBUNICON		
+GERASVALFINAL	TABELA	saldo_lote	saldo_lote		SUP	L7	581	843	ID	S		hash_linha	GEITENS,GEVALMEM		
+GERASVALESTINI	TABELA	inventario_estoque_lote	inventario_estoque_lote		SUP	L7	582	457	ID	S		hash_linha	GELANESI,GERASVALFINAL,GEVALMEM		estoque inicial vira inventário de abertura
+GERASVALINICIAL	TABELA	saldo_lote	saldo_lote		SUP	L7	583	681	ID	S		hash_linha	GEITENS,GERASVALFINAL,GEVALMEM		
+GERASVALTRANSFLOTE	TABELA	movimento_lote	movimento_lote		SUP	L7	584	74459	ID	S		hash_linha	GELANTRA,GELOCARM,GERASVALFINAL,GEVALMEM		
+GESALDOKITRAS	TABELA	kit_rastreavel_item;kit_rastreavel_lote	kit_rastreavel_item;kit_rastreavel_lote		SUP	L7	585	17386	ID_GEITEMKITRAS	S		hash_linha	GEITEMKITRAS		
+GEVIASITEM	TABELA	insumo_via	insumo_via		SUP	L7	586	1042	ITEM,VIA	N		hash_linha	GEITENS,GETABVIA		
+TBCTRTAT	TABELA	tipo_atendimento_tabela	tipo_atendimento_tabela		FAT	L8	587	3	COD	S		hash_linha			
+TBCTRTHM	TABELA	tabela_preco;preco_procedimento	tabela_preco;preco_procedimento		FAT	L8	588	99	COD	S		hash_linha			
+FCHORATE	TABELA	horario_normal_tabela	horario_normal_tabela		FAT	L8	589	7	TAB	S		hash_linha	TBCTRTHM		
+FCPORANE	TABELA	valor_porte_anestesico	valor_porte_anestesico		FAT	L8	590	213	TAB,PORTE,DATA_PORTE	N		hash_linha	TBCTRTHM		
+TBIRREGCTRCTA	TABELA	tipo_pendencia_conta	tipo_pendencia_conta		FAT	L8	591	4	ID	S		hash_linha			
+FCPARAM	TABELA	competencia_faturamento	competencia_faturamento		FAT	L8	592	1		N		hash_linha_sem_chave	TBIRREGCTRCTA	TBATIVIDADE_NFSE,TBSERVICO_NFSE	competência vira tabela; numeração, NFS-e e integrações vão para o mecanismo de parâmetros
+TBIRREGULARID	TABELA	tipo_pendencia_conta;tipo_pendencia_prontuario	tipo_pendencia_conta;tipo_pendencia_prontuario		FAT	L8	593	39	ID	S		hash_linha			
+TBIRREGULARID_TBMODULO	TABELA	tipo_pendencia_conta_modulo	tipo_pendencia_conta_modulo		FAT	L8	594	43	ID_TBIRREGULARID,ID_TBMODULO	N		hash_linha	TBIRREGULARID,TBMODULO		
+TBITEATE	TABELA	tipo_atendimento_tabela	tipo_atendimento_tabela		FAT	L8	595	31	TAB,COD	N		hash_linha	TBCTRTAT		
+TBLOCCON	TABELA	local_cobranca	local_cobranca		FAT	L8	596	19	COD	S		hash_linha	TBCENCUS		
+TBMATMED	TABELA	item_referencia_matmed;equivalencia_matmed_fonte_pagadora	item_referencia_matmed;equivalencia_matmed_fonte_pagadora		FAT	L8	597	910414	ID	S	DATA_HORA_ULTIMA_ATUALIZACAO	data_alteracao_hash_bloco	TBCTRMEM		
+FCREFUND	TABELA	preco_procedimento	preco_procedimento		FAT	L8	598	1077674	TAB,COD,CLASSIF,DATA,COD_ALFA	N		hash_bloco_chave	TBCTRMEM,TBMATMED		itens de tabelas de preço de referência
+TBPROCTO	TABELA	tabela_preco;preco_procedimento	tabela_preco;preco_procedimento		FAT	L8	599	275058	ID	S		faixa_id_hash_bloco	TBCTRTHM		
+TBESPPRO	TABELA	especialidade_procedimento	especialidade_procedimento		CAD	L5	600	16246	PROCTO,ESP	N		hash_linha	TBESPEC,TBPROCTO		
+TBREFMEMTUSS	TABELA	equivalencia_matmed_tuss	equivalencia_matmed_tuss		FAT	L8	601	5613	ID	S		hash_linha	TBCTRMEM		
+TBREFUNI	TABELA	equivalencia_matmed_fonte_pagadora	equivalencia_matmed_fonte_pagadora		FAT	L8	602	6974	TAB,COD	N		hash_linha	TBMATMED		
+TBRPATPREPASSE	TABELA	tipo_prestador_repasse;favorecido_repasse	tipo_prestador_repasse;favorecido_repasse		FAT	L8	603	2	ID	S		hash_linha			
+TBSRVCON	TABELA	tipo_servico_contratado	tipo_servico_contratado		FAT	L8	604	9	COD	S		hash_linha			
+TBSTATUSPROCESSA	TABELA	atributo_guia_fonte_pagadora;atributo_guia_opcao	atributo_guia_fonte_pagadora;atributo_guia_opcao		FAT	L8	605	2	ID	S		hash_linha			situação de processamento vira opção do campo adicional da operadora
+TBTABATO	TABELA	grupo_ato	grupo_ato		FAT	L8	606	29	COD	S		hash_linha			
+TBTABTHM	TABELA	preco_procedimento;item_faturavel	preco_procedimento;item_faturavel		FAT	L8	607	269654	TAB,COD	N	DATA_HORA_ULTIMA_ATUALIZACAO	data_alteracao_hash_bloco	TBCTRTHM,TBPROCTO,TBSEXO,TBTABATO		
+TBTIPCOPART	TABELA	coparticipacao_contrato	coparticipacao_contrato		FAT	L8	608	2	ID	S		hash_linha			
+TBTIPO_PROCEDIMENTO	TABELA	tipo_lancamento	tipo_lancamento		FAT	L8	609	4	ID	S		hash_linha			
+TBTIPPRO	TABELA	tipo_servico_faturavel	tipo_servico_faturavel		FAT	L8	610	431	PROCTO,TIPO	N		hash_linha			
+TBTISSEMIEXP	TABELA	regra_apresentacao_tiss	regra_apresentacao_tiss		FAT	L8	611	4	ID	S		hash_linha			opção enumerada da regra
+TBTISSFORMAENVPAD	TABELA	endpoint_tiss_fonte_pagadora	endpoint_tiss_fonte_pagadora		FAT	L8	612	4	ID	S		hash_linha			forma de envio vira atributo enumerado do canal
+TBTISSGERSPSADTPS	TABELA	regra_apresentacao_tiss	regra_apresentacao_tiss		FAT	L8	613	5	ID	S		hash_linha			opção enumerada da regra
+TBTISSPARDEF	TABELA	regra_montagem_guia	regra_montagem_guia		FAT	L8	614	48	ID	S		hash_linha	TBTISSEMIEXP		
+TBTISSPOSPROF	TABELA	funcao_equipe_cobranca	funcao_equipe_cobranca		FAT	L8	615	14	ID	S		hash_linha			
+TBGRAUPARTPROC	TABELA	funcao_equipe_cobranca	funcao_equipe_cobranca		FAT	L8	616	20	ID	S		hash_linha	TBTISSPOSPROF		
+TBTISSTPGUIA_TBTISSPARDEF	TABELA	regra_montagem_guia_tipo	regra_montagem_guia_tipo		FAT	L8	617	69	ID_TBTISSTPGUIA,ID_TBTISSPARDEF	N		hash_linha	TBTISSPARDEF	TBTISSTPGUIA	
+TBTPFASEUNIBH	TABELA	atributo_guia_fonte_pagadora;atributo_guia_opcao	atributo_guia_fonte_pagadora;atributo_guia_opcao		FAT	L8	618	4	ID	S		hash_linha			
+TBTPLANC	TABELA	tipo_lancamento	tipo_lancamento		FAT	L8	619	5	ID	S		hash_linha			
+TBFORMULAPAGTO	TABELA	regra_via_acesso	regra_via_acesso		FAT	L8	620	16	ID	S		hash_linha	TBTPLANC	TBTISSVIAACES	
+TBTISSTERMO_TBTPLANC	TABELA	terminologia_tipo_lancamento	terminologia_tipo_lancamento		FAT	L8	621	24	ID	S		hash_linha	TBTPLANC	TBTISSTERMO	
+TBTPOBRIGAMAT	TABELA	regra_consistencia_lancamento	regra_consistencia_lancamento		FAT	L8	622	4	ID	S		hash_linha			
+TBTPPERFILUNIBH	TABELA	atributo_guia_fonte_pagadora;atributo_guia_opcao	atributo_guia_fonte_pagadora;atributo_guia_opcao		FAT	L8	623	3	ID	S		hash_linha			
+TBTPPROFPROC	TABELA	funcao_equipe_cobranca	funcao_equipe_cobranca		FAT	L8	624	5	ID	S		hash_linha			
+TBTPTRATUNIBH	TABELA	atributo_guia_fonte_pagadora;atributo_guia_opcao	atributo_guia_fonte_pagadora;atributo_guia_opcao		FAT	L8	625	3	ID	S		hash_linha			
+TBTPCLASSIFUNIBH	TABELA	atributo_guia_fonte_pagadora;atributo_guia_opcao	atributo_guia_fonte_pagadora;atributo_guia_opcao		FAT	L8	626	18	ID	S		hash_linha	TBTPFASEUNIBH,TBTPPERFILUNIBH,TBTPTRATUNIBH		
+TBTABDTH	TABELA	preco_diaria_taxa;item_faturavel	preco_diaria_taxa;item_faturavel		FAT	L8	627	26676	ID	S	DATA_HORA_ULTIMA_ATUALIZACAO	hash_linha	TBTPCLASSIFUNIBH	TBTPACOMTISS	
+TBVERSAOBRASIN	TABELA	edicao_referencia_matmed	edicao_referencia_matmed		FAT	L8	628	398	ID	S		hash_linha			
+TBCONVEN	TABELA	fonte_pagadora;configuracao_tiss_fonte_pagadora;fonte_pagadora_estabelecimento	fonte_pagadora;configuracao_tiss_fonte_pagadora;fonte_pagadora_estabelecimento		CAD	L5	629	77	COD	S		hash_linha	TBCLASSC,TBCONSBRASINATIVO,TBCONSIDCALCVLR,TBCONVCONSMAT,TBCONVMEDREQATD,TBCONVPERCTAPAC,TBCOSPPROF,TBCTRTHM,TBEMPHOS,TBGRUCONVEN,TBMUIBGE,TBTABDTH,TBTPOBRIGAMAT,TBVERSAOBRASIN	COHISTPR,TBVERSAOCID	
+TBUSERCON	TABELA	usuario_fonte_pagadora	usuario_fonte_pagadora		ADM	L5	630	1792	USUARIO,CONV	N		hash_linha	TBCONVEN,TBUSERS		modelo antigo, mesclado com o vínculo atual de convênios
+TBUSERS_TBCONVEN	TABELA	usuario_fonte_pagadora	usuario_fonte_pagadora		ADM	L5	631	13621	ID_TBUSER,ID_TBCONVEN	N		hash_linha	TBCONVEN,TBUSERS		
+REPACAGN	TABELA	pre_cadastro	pre_cadastro		CAD	L5	632	54671	PACIENTE,DATA_NASCIMENTO	N		hash_linha	TBCONVEN		
+SIPACAGN	TABELA	pre_cadastro	pre_cadastro		CAD	L5	633	22284	NOME,CRM,PACIENTE	N		hash_linha	TBCONVEN		
+TBMEDSOL_CODCON	TABELA	solicitante_externo_fonte_pagadora	solicitante_externo_fonte_pagadora		CAD	L5	634	2656	ID	S		hash_linha	TBCONVEN,TBMEDSOL		
+RECONFIC	TABELA	regra_impressao_ficha	regra_impressao_ficha		REC	L6	635	317	COD,CONV,GRAFICA	N		hash_linha	REMODFIC,TBCONVEN		
+RICONFIC	TABELA	regra_documento_internacao	regra_documento_internacao		INT	L6	636	760		N		hash_linha_sem_chave	RIMODFIC,TBCONVEN		
+FCCPSCON	TABELA	codigo_prestador_fonte_pagadora	codigo_prestador_fonte_pagadora		FAT	L8	637	33	CON,ATO,COD	N		hash_linha	TBCONVEN		
+FCFECMES	TABELA	fechamento_competencia_fonte_pagadora	fechamento_competencia_fonte_pagadora		FAT	L8	638	678	CONVENIO,ANO,MES	N		hash_linha	TBCONVEN,TBUSERS		
+FCORCPAD	TABELA	modelo_orcamento	modelo_orcamento		FAT	L8	639	1	CONV,PROCTO,TIPO,SUBTIPO,ID_TBTIPOACOMOD	N		hash_linha	TBCONVEN,TBPROCTO,TBTIPOACOMOD		
+SIORCAME	TABELA	orcamento_particular	orcamento_particular		FAT	L8	640	2813	NOME,ATO	N		hash_linha	TBCONVEN,TBUSERS		
+SIEXAORC	TABELA	orcamento_particular_item	orcamento_particular_item		FAT	L8	641	17278	NOME,EXAME,DATA,ATO	N		hash_linha	SIORCAME		
+SIREFCON	TABELA	equivalencia_item_fonte_pagadora	equivalencia_item_fonte_pagadora		FAT	L8	642	27081	ATO,EXAME,CONV,TIPO_CTA	N		hash_linha	TBCONVEN		
+TBCODATI	TABELA	codigo_prestador_fonte_pagadora;credencial_fonte_pagadora	codigo_prestador_fonte_pagadora;credencial_fonte_pagadora		FAT	L8	643	14	ID	S		hash_linha	TBCONVEN		senhas de portal vão para o cofre, nunca para coluna
+TBCODATI_TBUSERS	TABELA	usuario_codigo_prestador	usuario_codigo_prestador		FAT	L8	644	4496	ID_TBCODATI,USUARIO	N		hash_linha	TBCODATI,TBUSERS		
+TBCONVEN_TBTISSPARDEF	TABELA	valor_padrao_campo_tiss	valor_padrao_campo_tiss		FAT	L8	645	3646	ID_TBCONVEN,ID_TBTISSPARDEF	N		hash_linha	TBCONVEN,TBTISSPARDEF		
+TBEMIREF	TABELA	referencia_emissao_matmed	referencia_emissao_matmed		FAT	L8	646	165	CONV,CLASSIF	N		hash_linha	TBCLASSI,TBCONVEN		
+TBEMIREFMATMED	TABELA	referencia_emissao_matmed_excecao	referencia_emissao_matmed_excecao		FAT	L8	647	1	ID_TBCONVEN,ID_TBMATMED	N		hash_linha	TBCONVEN,TBMATMED		
+TBENTCON	TABELA	calendario_entrega_fatura	calendario_entrega_fatura		FAT	L8	648	12	CONV,ENTREGA	N		hash_linha	TBCONVEN		
+TBINDICE	TABELA	indice_cobranca;valor_indice	indice_cobranca;valor_indice		FAT	L8	649	242	CON,IND,DATA	N		hash_linha	TBCONVEN		
+TBINDPRO	TABELA	valor_indice_item	valor_indice_item		FAT	L8	650	5	CONV,PROCTO,DATA	N		hash_linha	TBCONVEN,TBPROCTO		
+TBPERMEM	TABELA	regra_percentual_cobranca;preco_negociado_matmed	regra_percentual_cobranca;preco_negociado_matmed		FAT	L8	651	33910	CON,DATA,ID_TBMATMED,TP_CONTA	N		hash_linha	TBCONVEN,TBCTRMEM,TBMATMED		
+TBPERTHM	TABELA	regra_percentual_cobranca;acrescimo_horario_especial	regra_percentual_cobranca;acrescimo_horario_especial		FAT	L8	652	89015	CONV,TAB,PROCTO,DATA,TIPO_PAC	N		hash_linha	TBCONVEN,TBTABTHM		
+TBPORMED	TABELA	valor_porte_medico	valor_porte_medico		FAT	L8	653	1011	CONV,DATA,PORTE	N		hash_linha	TBCONVEN		
+TBSEGUIA	TABELA	sequencial_guia	sequencial_guia		FAT	L8	654	41	CONV,TIPO_GUIA	N		hash_linha	TBCONVEN		
+TBTIPPLANO	TABELA	coparticipacao_contrato;plano_fonte_pagadora;acomodacao_plano_fonte_pagadora	coparticipacao_contrato;plano_fonte_pagadora;acomodacao_plano_fonte_pagadora		FAT	L8	655	2	ID	S		hash_linha	TBCONVEN		plano_fonte_pagadora está em F7 mas a paridade exige
+TBTIPPLCONV	TABELA	diaria_por_plano_local	diaria_por_plano_local		FAT	L8	656	76	CONV,ID_TBTIPPLANO	N		hash_linha	TBCONVEN,TBLOCCON,TBTABDTH,TBTIPPLANO		
+TBTISS	TABELA	regra_apresentacao_tiss;configuracao_tiss_fonte_pagadora	regra_apresentacao_tiss;configuracao_tiss_fonte_pagadora		FAT	L8	657	76	CONV	S		hash_linha	TBCONVEN,TBTISSEMIEXP		
+TBVLRDTH	TABELA	preco_diaria_taxa_valor	preco_diaria_taxa_valor		FAT	L8	658	6062	TAB,OPE,DATA	N		hash_linha			
+TBVLRMEM	TABELA	preco_referencia_matmed	preco_referencia_matmed		FAT	L8	659	6186813	TAB,COD,DATA	N		hash_bloco_chave	TBCTRMEM,TBMATMED,TBVERSAOBRASIN		
+TBVLRTHM	TABELA	preco_procedimento_valor	preco_procedimento_valor		FAT	L8	660	233790	TAB,COD,DATA	N		hash_bloco_chave	TBTABTHM		
+CMESCORE	TABELA	dominio_contratualizacao_sus	dominio_contratualizacao_sus		SUS	L8	661	4	ID	S		hash_linha			só listas semeadas, sem contrato com gestor na Rede; acompanha contrato_gestor_sus (F7)
+CMPERIODO	TABELA	dominio_contratualizacao_sus	dominio_contratualizacao_sus		SUS	L8	662	16	ID	S		hash_linha			só listas semeadas, sem contrato com gestor na Rede; acompanha contrato_gestor_sus (F7)
+CMREDEASSIST	TABELA	dominio_contratualizacao_sus	dominio_contratualizacao_sus		SUS	L8	663	6	ID	S		hash_linha			só listas semeadas, sem contrato com gestor na Rede; acompanha contrato_gestor_sus (F7)
+CMTIPOCOMPLEXIDADESP	TABELA	dominio_contratualizacao_sus	dominio_contratualizacao_sus		SUS	L8	664	7	ID	S		hash_linha			só listas semeadas, sem contrato com gestor na Rede; acompanha contrato_gestor_sus (F7)
+CMTPAFERICAO	TABELA	dominio_contratualizacao_sus	dominio_contratualizacao_sus		SUS	L8	665	4	ID	S		hash_linha			só listas semeadas, sem contrato com gestor na Rede; acompanha contrato_gestor_sus (F7)
+CMTPCONTRATO	TABELA	dominio_contratualizacao_sus	dominio_contratualizacao_sus		SUS	L8	666	3	ID	S		hash_linha			só listas semeadas, sem contrato com gestor na Rede; acompanha contrato_gestor_sus (F7)
+CMTPDADOS	TABELA	dominio_contratualizacao_sus	dominio_contratualizacao_sus		SUS	L8	667	3	ID	S		hash_linha			só listas semeadas, sem contrato com gestor na Rede; acompanha contrato_gestor_sus (F7)
+CMINCENTIVO	TABELA	incentivo_contratual_sus	incentivo_contratual_sus		SUS	L8	668	1	ID	S		hash_linha	CMTPDADOS		só a linha padrão, sem contrato com gestor na Rede; acompanha contrato_gestor_sus (F7)
+CMTPINDICADOR	TABELA	dominio_contratualizacao_sus	dominio_contratualizacao_sus		SUS	L8	669	8	ID	S		hash_linha			só listas semeadas, sem contrato com gestor na Rede; acompanha contrato_gestor_sus (F7)
+CMTPITEMINDIC	TABELA	dominio_contratualizacao_sus	dominio_contratualizacao_sus		SUS	L8	670	7	ID	S		hash_linha			só listas semeadas, sem contrato com gestor na Rede; acompanha contrato_gestor_sus (F7)
+CMTPORCAMENTO	TABELA	dominio_contratualizacao_sus	dominio_contratualizacao_sus		SUS	L8	671	2	ID	S		hash_linha			só listas semeadas, sem contrato com gestor na Rede; acompanha contrato_gestor_sus (F7)
+FAHEMOACEVASC	TABELA	dominio_sus	dominio_sus		SUS	L8	672	3	ID	S		hash_linha			valores usados no complemento de nefrologia do laudo
+FAHEMOCARTRAT	TABELA	dominio_sus	dominio_sus		SUS	L8	673	4	ID	S		hash_linha			valores usados no complemento de nefrologia do laudo
+FAHEMOCONTRAN	TABELA	dominio_sus	dominio_sus		SUS	L8	674	4	ID	S		hash_linha			valores usados no complemento de nefrologia do laudo
+FAHEMOSITTRAN	TABELA	dominio_sus	dominio_sus		SUS	L8	675	4	ID	S		hash_linha			valores usados no complemento de nefrologia do laudo
+FGTBTPCREDOR	TABELA	dominio_sus	dominio_sus		SUS	L8	676	4	ID	S		hash_linha			
+FHCLASSIFDIAG	TABELA	dominio_sus	dominio_sus		SUS	L8	677	3	ID	S		hash_linha			
+FHJUSTPACDESC	TABELA	dominio_sus	dominio_sus		SUS	L8	678	3	ID	S		hash_linha			
+FHLEITOUTITP	TABELA	dominio_sus	dominio_sus		SUS	L8	679	19	ID	S		hash_linha			
+FIPARAM	TABELA	competencia_sus	competencia_sus		SUS	L8	680	1		N		hash_linha_sem_chave	TBIRREGCTRCTA		competência vira tabela; demais opções da AIH vão para o mecanismo de parâmetros
+TBALTSUS	TABELA	dominio_sus	dominio_sus		SUS	L8	681	20	ID	S		hash_linha			
+TBASSOCI	TABELA	dominio_sus	dominio_sus		SUS	L8	682	1	COD	S		hash_linha			
+TBCARATERATEND	TABELA	dominio_sus	dominio_sus		SUS	L8	683	7	ID	S		hash_linha			caráter usado nos instrumentos públicos; na TISS vale carater_atendimento_tiss
+TBDRS	TABELA	dominio_sus	dominio_sus		SUS	L8	684	1	COD	S		hash_linha			
+TBFONTE_ORCAMENTARIA_SUS	TABELA	dominio_sus	dominio_sus		SUS	L8	685	4	ID	S		hash_linha			
+TBGRUATE	TABELA	dominio_sus	dominio_sus		SUS	L8	686	20	COD	S		hash_linha			grupo de atendimento ainda exigido no BPA
+TBLOCPRI	TABELA	dominio_sus	dominio_sus		SUS	L8	687	49	COD	S		hash_linha			localização do tumor do laudo oncológico
+TBLOCSUS	TABELA	dominio_sus	dominio_sus		SUS	L8	688	4	ID	S		hash_linha			
+TBNIVSUS	TABELA	dominio_sus	dominio_sus		SUS	L8	689	8	ID	S		hash_linha			
+TBNIVEL	TABELA	dominio_sus	dominio_sus		SUS	L8	690	9	COD	S		hash_linha	TBNIVSUS		
+TBPRESSE	TABELA	dominio_sus	dominio_sus		SUS	L8	691	8	COD	S		hash_linha			
+TBPRESUS	TABELA	dominio_sus	dominio_sus		SUS	L8	692	8	ID	S		hash_linha			
+TBTIPATE	TABELA	dominio_sus	dominio_sus		SUS	L8	693	9	COD	S		hash_linha			tipo de atendimento exigido no BPA
+TBTPAPAC	TABELA	dominio_sus	dominio_sus		SUS	L8	694	5	ID	S		hash_linha			
+CDTPCONTRCAIXA	TABELA	movimento_caixa	movimento_caixa		FIN	L8	695	7	ID	S		hash_linha			tipo de controle vira natureza do movimento na sessão de caixa; conferir conteúdo na carga
+CONIRE	TABELA	registro_empresa_junta	registro_empresa_junta		FIN	L8	696	27	ID_TBUF,COD_NIRE	N		hash_linha		TBUF	vira registro_empresa_junta
+COPARAM	MECANISMO	parametro	parametro_definicao;parametro_valor		FIN	L8	697	10	EMPRESA,USUARIO	N		hash_linha	TBEMPHOS,TBUSERS		parâmetros da contabilidade (plano vigente, competência, integrações) viram parâmetros do estabelecimento
+COPERIODESCRIT	TABELA	periodo_escrituracao	periodo_escrituracao		FIN	L8	698	4	ID	S		hash_linha			vira periodo_escrituracao
+COSPEDSITEMP	TABELA	codigo_fiscal_oficial;situacao_especial_empresa	situacao_especial_empresa	codigo_fiscal_oficial	FIN	L8	699	7	ID	S		hash_linha			código oficial carregado no catálogo de códigos; usado em situacao_especial_empresa
+COSPEDHSTSEMP	TABELA	situacao_especial_empresa	situacao_especial_empresa		FIN	L8	700	8	ID_COSPEDSITEMP,DATA_VIGENCIA_INICIAL	N		hash_linha	COSPEDSITEMP		vira situacao_especial_empresa
+COTIPOSOLICITACAOSENHA	TABELA	regra_bloqueio_periodo_contabil	regra_bloqueio_periodo_contabil		FIN	L8	701	4	ID	S		hash_linha			vira regra_bloqueio_periodo_contabil
+COTPSUBSTECD	TABELA	codigo_fiscal_oficial;arquivo_sped_contabil	arquivo_sped_contabil	codigo_fiscal_oficial	FIN	L8	702	6	ID	N		hash_linha			motivo oficial de escrituração substituta, usado no arquivo da escrituração contábil
+COTP_ORIGEM_LANCAMENTO	TABELA	origem_lancamento_contabil	origem_lancamento_contabil		FIN	L8	703	11	ID	S		hash_linha			vira origem_lancamento_contabil
+CTCTARECEITANCI	TABELA	conta_receita_custeio	conta_receita_custeio		FIN	L8	704	4	ID	S		hash_linha			vira conta_receita_custeio
+CTPARAM	MECANISMO	parametro	parametro_definicao;parametro_valor		FIN	L8	705	2	USUARIO	N		hash_linha	TBUSERS		parâmetros do custeio (competência, ocupação, receitas) viram parâmetros do estabelecimento
+CTTIPODADO	TABELA	tipo_dado_estatistico	tipo_dado_estatistico		FIN	L8	706	2	ID	S		hash_linha			vira tipo_dado_estatistico
+CTWGRUPOEXPORTACAO	TABELA	grupo_exportacao_custo;exportacao_custo	grupo_exportacao_custo;exportacao_custo		FIN	L8	707	3	ID	S		hash_linha			destinos de exportação de custos
+CTWTPREGRA	TABELA	criterio_rateio	criterio_rateio		FIN	L8	708	2	ID	S		hash_linha			vira criterio_rateio
+DMCADLEIAUTE	TABELA	codigo_fiscal_oficial;declaracao_dmed	declaracao_dmed	codigo_fiscal_oficial	FIN	L8	709	5	ANO_REFERENCIA_LEIAUTE	S		hash_linha			código de leiaute da declaração por ano-calendário
+ESTPCODAJUSTE	TABELA	codigo_fiscal_oficial;apuracao_cprb	apuracao_cprb	codigo_fiscal_oficial	FIN	L8	710	11	ID	S		hash_linha			códigos oficiais de ajuste da base da contribuição sobre receita, usados na apuração
+FPFORMATRIBRENDEXT	TABELA	codigo_fiscal_oficial;beneficiario_exterior	beneficiario_exterior	codigo_fiscal_oficial	FIN	L8	711	11	ID	S		hash_linha			forma de tributação oficial de rendimento no exterior, usada no beneficiário no exterior
+FPINFOBENEFRENDEXT	TABELA	codigo_fiscal_oficial;beneficiario_exterior	beneficiario_exterior	codigo_fiscal_oficial	FIN	L8	712	9	ID	S		hash_linha			código oficial carregado no catálogo de códigos; usado em beneficiario_exterior
+FPPARAM_USUARIO	TABELA	contexto_trabalho_usuario	contexto_trabalho_usuario		FIN	L8	713	1	USUARIO,COD_EMP	N		hash_linha	FPREMESSA,TBEMPHOS,TBUSERS		vira contexto_trabalho_usuario
+FPTP_SERV_NF_TO	TABELA	dado_fiscal_titulo_pagar	dado_fiscal_titulo_pagar		FIN	L8	714	2	COD_TP_SERV	S		hash_linha			vira dado_fiscal_titulo_pagar
+GPCOEFICIENTE_DEPREC	TABELA	coeficiente_turno	coeficiente_turno		FIN	L8	715	3	ID	S		hash_linha			
+GPORIGEM	TABELA	origem_bem	origem_bem		FIN	L8	716	5	ID	S		hash_linha			
+GPPARAMU	TABELA	contexto_trabalho_usuario	contexto_trabalho_usuario		FIN	L8	717	3	EMPRESA,USUARIO	N		hash_linha	GPPARAMG,TBEMPHOS,TBUSERS		
+GPTP_RESPONSAVEL	TABELA	tipo_responsavel_bem;responsavel_bem	tipo_responsavel_bem;responsavel_bem		FIN	L8	718	4	ID	S		hash_linha			
+MFCABECLANC	TABELA	grupo_lancamento_financeiro	grupo_lancamento_financeiro		FIN	L8	719	139549	ID	S		faixa_id_hash_bloco			vira grupo_lancamento_financeiro
+MFPARUSU	TABELA	contexto_trabalho_usuario	contexto_trabalho_usuario		FIN	L8	720	59	EMPRESA,USUARIO	N		hash_linha	TBUSERS		vira contexto_trabalho_usuario
+MFTIPOLANC	TABELA	tipo_credor	tipo_credor		FIN	L8	721	40	ID	S		hash_linha			vira tipo_credor
+MFTIPOLANC_TBOPCOES	TABELA	permissao_tipo_lancamento	permissao_tipo_lancamento		FIN	L8	722	1312	ID_TBOPCOES,ID_MFTIPOLANC	N		hash_linha	MFTIPOLANC,TBOPCOES		vira permissao_tipo_lancamento
+MFTPAPURACAO	TABELA	tributo	tributo		FIN	L8	723	2	ID	S		hash_linha			vira tributo
+MFTPCOBRANCA	TABELA	tipo_cobranca	tipo_cobranca		FIN	L8	724	4	ID	S		hash_linha			vira tipo_cobranca
+MFTPCONTRIBUICAO	TABELA	tributo;regra_retencao	tributo;regra_retencao		FIN	L8	725	4	ID	S		hash_linha			tipos de contribuição retida sobre pagamentos
+MOPARAM	MECANISMO	parametro	parametro_definicao;parametro_valor		FIN	L8	726	1		N		hash_linha_sem_chave			parâmetro do orçamento (linha única, módulo sem uso) vira parâmetro do estabelecimento
+NFSEEMPDESENT	TABELA	codigo_fiscal_oficial;municipio_provedor_nota	municipio_provedor_nota	codigo_fiscal_oficial	FIN	L8	727	9	ID	S		hash_linha			código oficial carregado no catálogo de códigos; usado em municipio_provedor_nota
+NFSEEMPDESENV	TABELA	provedor_nota_municipal;nota_servico	nota_servico	provedor_nota_municipal	FIN	L8	728	38	ID	S		hash_linha			padrões e provedores de nota de serviço municipal
+NFSEPARUSU	TABELA	contexto_trabalho_usuario;configuracao_nota_servico	contexto_trabalho_usuario;configuracao_nota_servico		FIN	L8	729	38	ID_TBEMPHOS,USUARIO	N		hash_linha			competência e retenção padrão do usuário na nota de serviço
+PEPARAM_USUARIO	TABELA	contexto_trabalho_usuario	contexto_trabalho_usuario		FIN	L8	730	1	COD_EMP,USUARIO	N		hash_linha	PEPARAM,TBUSERS		vira contexto_trabalho_usuario
+SDGEITENS	TABELA	dado_fiscal_item	dado_fiscal_item		FIN	L8	731	7689	ID_GEITENS	S		hash_linha	GEITENS	SDCSTCOFINS,SDCSTPIS,SDGENERO,SDNATCREDITO	vira dado_fiscal_item
+SDNATRECEITA	TABELA	codigo_fiscal_oficial;apuracao_pis_cofins	apuracao_pis_cofins	codigo_fiscal_oficial	FIN	L8	732	2	ID	S		hash_linha			natureza da receita cumulativa ou não, código oficial usado na apuração
+SDPARAM	MECANISMO	parametro	parametro_definicao;parametro_valor		FIN	L8	733	1	ANO_PROCESSAMENTO,MES_PROCESSAMENTO	N		hash_linha			competência de processamento da escrituração vira parâmetro; caminho do validador local não se aplica
+TBAGEBAN	TABELA	agencia_bancaria	agencia_bancaria		FIN	L8	734	143	EMPRESA,BANCO,COD	N		hash_linha			vira agencia_bancaria
+TBCLIENT	TABELA	cliente_financeiro	cliente_financeiro		FIN	L8	735	1	COD	S		hash_linha	TBMUIBGE		vira cliente_financeiro
+TBCTABAN	TABELA	conta_bancaria;remessa_bancaria	conta_bancaria;remessa_bancaria		FIN	L8	736	489	ID	S		hash_linha			contas bancárias da empresa; sequências de remessa ficam na remessa bancária
+MFBORDER	TABELA	bordero_pagamento;item_bordero	bordero_pagamento;item_bordero		FIN	L8	737	14016	ID	S		hash_linha	TBCTABAN,TBUSERS		borderô com os títulos incluídos
+MFCTAUSU	TABELA	permissao_conta_bancaria	permissao_conta_bancaria		FIN	L8	738	4628	ID_TBUSERS,ID_TBCTABAN	N		hash_linha	TBCTABAN		contas bancárias permitidas por usuário
+MFSALATU	TABELA	saldo_diario_conta	saldo_diario_conta		FIN	L8	739	392	ID	S		hash_linha	TBCTABAN		vira saldo_diario_conta
+MFSALDOS	TABELA	saldo_diario_conta	saldo_diario_conta		FIN	L8	740	588	ID	S		hash_linha	TBCTABAN		vira saldo_diario_conta
+TBFINCODRECOL	TABELA	codigo_receita_federal;guia_recolhimento	guia_recolhimento	codigo_receita_federal	FIN	L8	741	1096	ID	S		hash_linha			códigos de receita federal usados nas guias de recolhimento
+TBINDNIF	TABELA	codigo_fiscal_oficial;beneficiario_exterior	beneficiario_exterior	codigo_fiscal_oficial	FIN	L8	742	3	ID	S		hash_linha			indicador oficial de identificação fiscal no exterior, usado no beneficiário no exterior
+TBOBSREC	TABELA	bandeira_cartao	bandeira_cartao		FIN	L8	743	5	COD	S		hash_linha			
+TBORGAOPUBLICO	TABELA	orgao_arrecadador	orgao_arrecadador		FIN	L8	744	3	ID	S		hash_linha			vira orgao_arrecadador
+TBORIGEMRECEBIMENTO	TABELA	origem_recebimento	origem_recebimento		FIN	L8	745	4	ID	S		hash_linha			vira origem_recebimento
+TBCADPAG	TABELA	forma_recebimento;meio_recebimento_particular	forma_recebimento;meio_recebimento_particular		FIN	L8	746	22	COD	S		hash_linha	TBORIGEMRECEBIMENTO		formas de pagamento e recebimento
+TBTIPOCARTAO	TABELA	taxa_administradora	taxa_administradora		FIN	L8	747	2	ID	S		hash_linha			débito ou crédito vira coluna da taxa da administradora de cartão
+TBTIPOLANCVLR	TABELA	tipo_valor_integracao	tipo_valor_integracao		FIN	L8	748	7	ID	S		hash_linha			vira tipo_valor_integracao
+TBTIPOPERMISSAO	TABELA	regra_bloqueio_periodo_contabil	regra_bloqueio_periodo_contabil		FIN	L8	749	4	ID	S		hash_linha			vira regra_bloqueio_periodo_contabil
+TBTIPOTAXACARTAO	TABELA	taxa_administradora	taxa_administradora		FIN	L8	750	2	ID	S		hash_linha			vira taxa_administradora
+TBTPCONTA	TABELA	tipo_conta_bancaria;aplicacao_financeira	tipo_conta_bancaria;aplicacao_financeira		FIN	L8	751	3	ID	S		hash_linha			tipo de conta: corrente, aplicação ou poupança
+TBBANCOS	TABELA	banco;carteira_cobranca;contrato_cobranca_bancaria;leiaute_bancario	carteira_cobranca;contrato_cobranca_bancaria;leiaute_bancario	banco	FIN	L8	752	49	EMPRESA,COD	N		hash_linha	TBTPCONTA		bancos e carteiras com leiautes de cobrança se dividem em banco, carteira, contrato e leiaute
+TBTPNATOPENF	TABELA	natureza_operacao	natureza_operacao		FIN	L8	753	3	ID	S		hash_linha			vira natureza_operacao
+TBNATOPE	TABELA	natureza_operacao	natureza_operacao		FIN	L8	754	29	COD	S		hash_linha	TBTPNATOPENF		vira natureza_operacao
+TBTPOCORBANCOPGTO	TABELA	ocorrencia_bancaria;retorno_bancario_item	ocorrencia_bancaria;retorno_bancario_item		FIN	L8	755	113	ID	S		hash_linha		TBTABBCO	ocorrências de retorno bancário por banco
+TBUNIMEN	TABELA	unidade_mensuracao_custo	unidade_mensuracao_custo		FIN	L8	756	1	COD	S		hash_linha			vira unidade_mensuracao_custo
+TBCENCUS	TABELA	centro_custo;classificacao_centro_custo	centro_custo;classificacao_centro_custo		FIN	L8	757	99	COD	S		hash_linha	CHCRITICIDADE,TBLOCCON,TBUNIMEN		
+TBPROFIS	TABELA	profissional;profissional_dado_fiscal;conta_bancaria_profissional	profissional;profissional_dado_fiscal;conta_bancaria_profissional		CAD	L5	758	871	ID	S		hash_linha	FPOCOR_SEFIP,TBCBOPRO,TBCENCUS,TBCOOPER,TBESCOLARIDADE,TBFORNEC,TBGENERO_SOCIAL,TBMUIBGE,TBORGAOEMIS,TBPESSOA,TBTPCONTA,TBUNIDAD,TBUSERS	CDCREDENCIADO,CVCRACHA,CVLOCAL,FPCATEGTRAB,FPCAT_SEFIP,FPTIPO_TRABALHADOR,TBCOR,TBCREPLS,TBETNIA,TBNACION,TBSITCONJUGAL,TBTABBCO,TBTIPLGR,TBUF	
+SHTECNIC	TABELA	profissional;ato_transfusional	profissional;ato_transfusional		CAD	L5	759	1	CRM_TECNICO	S		hash_linha	TBPROFIS		só placeholder
+SITECNIC	TABELA	profissional;responsavel_laudo_setor	profissional;responsavel_laudo_setor		CAD	L5	760	11	CRM	S		hash_linha	TBPROFIS		
+TBCBOPRO	TABELA	inscricao_conselho	inscricao_conselho		CAD	L5	761	2095	ID	S		hash_linha	TBPROFIS	TBCBOSUS,TBSIGLACONSPROF,TBUF	
+PRJUSTIF_IMP_EXPORTACAO	TABELA	exportacao_documento	exportacao_documento		ADM	L5	762	910046	ID	S		faixa_id_hash_bloco	PRTIPO_JUSTIF_EXPORTACAO,PRTPASSINATURA,TBCBOPRO		
+TBUSERS_TBPAPEL	TABELA	usuario_papel_seguranca	usuario_papel_seguranca		ADM	L5	763	1097	ID	S		hash_linha	TBCBOPRO,TBPAPEL,TBUSERS		
+TBUSUCPL	TABELA	usuario_acao_excecao;usuario_vinculo_profissional	usuario_acao_excecao;usuario_vinculo_profissional		ADM	L5	764	400	EMPRESA,USUARIO	N		hash_linha	SIPACSVISIMG,TBCBOPRO,TBPROFIS,TBUSERS		
+TBCBOPRO_TBCONVEN	TABELA	profissional_fonte_pagadora	profissional_fonte_pagadora		CAD	L5	765	90455	ID_TBCBOPRO,ID_TBCONVEN	N		hash_linha	TBCBOPRO,TBCONVEN,TBPROFIS		
+TBMEDESP	TABELA	profissional_especialidade	profissional_especialidade		CAD	L5	766	1170	ID_TBCBOPRO,ESP	N		hash_linha	TBCBOPRO,TBESPEC,TBPROFIS		
+TBUNIDAD	TABELA	unidade_assistencial	unidade_assistencial		CAD	L5	767	6	COD	S		hash_linha	TBCBOPRO,TBPROFIS,TBTIPOATEUNIDADE		
+TBUNIUSE	TABELA	usuario_unidade	usuario_unidade		ADM	L5	768	825	USUARIO,UNID	N		hash_linha	TBUNIDAD,TBUSERS		
+TBCBOPRO_TBUNIDAD	TABELA	lotacao_profissional	lotacao_profissional		CAD	L5	769	637	CBOPRO,UNIDAD	N		hash_linha	TBCBOPRO,TBPROFIS,TBUNIDAD		
+REUNIFIC	TABELA	regra_impressao_ficha	regra_impressao_ficha		REC	L6	770	36	COD,UNID,GRAFICA	N		hash_linha	REMODFIC,TBUNIDAD		
+AGCADAGENDA	TABELA	agenda_servico;agenda_recurso	agenda_servico;agenda_recurso		AGE	L6	771	1	ID_CADAGENDA	S		hash_linha	TBCENCUS,TBUNIDAD	RETPAGEN	
+AGCADEIRA	TABELA	recurso_agendavel;agenda_recurso	recurso_agendavel;agenda_recurso		AGE	L6	772	1	ID_CADEIRA	S		hash_linha	AGCADAGENDA,AGCOMPLEXIDADE,AGDURACAO		
+AGDIASINDISP	TABELA	bloqueio_agenda	bloqueio_agenda		AGE	L6	773	1	ID_DIASINDISP	S		hash_linha	AGCADAGENDA,AGCADEIRA,TBUSERS		sem dados reais (linha fictícia); conceito coberto por bloqueio_agenda
+REAGENDA	TABELA	agenda_servico	agenda_servico		AGE	L6	774	138	ID	S		hash_linha	RETP_INTEG_AGENDA_ONLINE,TBCBOPRO,TBPROFIS,TBUSERS		
+REAGECRI	TABELA	geracao_grade;geracao_grade_periodo	geracao_grade;geracao_grade_periodo		AGE	L6	775	4705	NOME,CRM,PERINI,PERFIN,DT_CRIACAO,HR_CRIACAO,STATUS	N		hash_linha	REAGENDA,TBUSERS		
+REAGENDA_TBCONVEN	TABELA	agenda_fonte_pagadora	agenda_fonte_pagadora		AGE	L6	776	4167	ID	S		hash_linha	REAGENDA,TBCONVEN		
+REAGENDA_TBESPEC	TABELA	agenda_especialidade	agenda_especialidade		AGE	L6	777	995	ID	S		hash_linha	REAGENDA,TBESPEC		
+RECTRAGE	TABELA	agenda_escala	agenda_escala		AGE	L6	778	218	AGENDA,CRM,SEMANA,DURACAO,HOR_INC	N		hash_linha	REAGENDA		
+REPACAGI	TABELA	horario_agenda	horario_agenda		AGE	L6	779	177897	NOME,CRM,DATA,HORA	N		hash_bloco_chave	REAGENDA,TBUSERS		
+SIAGENDA	TABELA	agenda_servico	agenda_servico		AGE	L6	780	40	ID	S		hash_linha	RETP_INTEG_AGENDA_ONLINE,TBPROFIS,TBTABATO,TBUSERS		
+TBGERASENHA	TABELA	gerador_senha	gerador_senha		REC	L6	781	36	ID	S		hash_linha	REAGENDA,SIAGENDA,TBESPEC,TBPROFIS,TBUNIDAD		
+TBSENHAATEND	TABELA	senha_emitida	senha_emitida		REC	L6	782	301109	ID	S		faixa_id_hash_bloco	TBGERASENHA,TBUSERS		
+TBFLUXOATEND	TABELA	evento_senha	evento_senha		REC	L6	783	555695	ID	S		faixa_id_hash_bloco	TBLOCAL,TBSENHAATEND,TBUSERS		
+SIAGECRI	TABELA	geracao_grade;geracao_grade_periodo	geracao_grade;geracao_grade_periodo		AGE	L6	784	1673	NOME,CRM,PERINI,PERFIN,DT_CRIACAO,HR_CRIACAO,EXAME	N		hash_linha	SIAGENDA,TBUSERS		
+SIAGENDA_TBCONVEN	TABELA	agenda_fonte_pagadora	agenda_fonte_pagadora		AGE	L6	785	968	ID	S		hash_linha	SIAGENDA,TBCONVEN		
+SICTRAGE	TABELA	agenda_escala	agenda_escala		AGE	L6	786	26	AGENDA,CRM,SEMANA,DURACAO,EXAME	N		hash_linha	SIAGENDA		
+SIPACAGI	TABELA	horario_agenda	horario_agenda		AGE	L6	787	70576	NOME,CRM,DATA,HORA,EXAME	N		hash_linha	SIAGENDA		
+GECADANTIMI	TABELA	ficha_antimicrobiano;liberacao_antimicrobiano	ficha_antimicrobiano;liberacao_antimicrobiano		PEP	L6	788	45	ID_GECADANTIMI	S		hash_linha	TBCBOPRO		fichas em uso na Rede (45); paridade com GEANTIMI, que já é F3
+PRPADRECEITA	TABELA	modelo_receita;modelo_receita_item	modelo_receita;modelo_receita_item		PEP	L6	789	628	ID_PADRECEITA	S		hash_linha	TBPROFIS,TBUSERS		
+TBHORMED_TBUNIDAD	TABELA	grade_horario_unidade	grade_horario_unidade		PEP	L6	790	2	ID_TBUNIDAD	S		hash_linha	TBHORMED,TBUNIDAD		
+RELOCLEITO	TABELA	local_observacao	local_observacao		INT	L6	791	2	ID	S		hash_linha	TBCENCUS,TBCLINICA,TBSEXO,TBTIPOACOMOD,TBUNID_IDADE		
+RELEITO	TABELA	leito_observacao	leito_observacao		INT	L6	792	12	ID	S		hash_linha	RELOCLEITO,RETPLEITO,TBTABDTH		
+RIBLOCOS	TABELA	bloco_internacao	bloco_internacao		INT	L6	793	7	BLOCO	N		hash_linha	TBUNIDAD		
+TBHORMED_RIBLOCOS	TABELA	grade_horario_unidade	grade_horario_unidade		PEP	L6	794	7	ID_RIBLOCOS	N		hash_linha	RIBLOCOS,TBHORMED		
+RIACOMOD	TABELA	acomodacao	acomodacao		INT	L6	795	9	BLOCO,ACOMOD	N		hash_linha	RIBLOCOS,TBCENCUS,TBCLINICA,TBLOCCON,TBTIPOACOMOD,TBUNID_IDADE	TBTPACOMTISS	
+RILEITOS	TABELA	leito_hospitalar;reserva_leito	leito_hospitalar;reserva_leito		INT	L6	796	109	ID	S		hash_linha	RIACOMOD,RIBLOCOS		
+TBACOMODLEITO	TABELA	acomodacao	acomodacao		INT	L6	797	12	ID	S		hash_linha	RIACOMOD,RIBLOCOS,TBCENCUS,TBCLINICA,TBLOCCON,TBSEXO,TBTIPOACOMOD,TBUNID_IDADE	TBTPACOMTISS	
+PRFAVORITO	TABELA	painel_filtro_usuario	painel_filtro_usuario		PEP	L6	798	672	ID_PRLOCPACDEFAULT,TIPO_ATENDIMENTO	N		hash_linha	PRLOCPACDEFAULT,RIBLOCOS,TBACOMODLEITO,TBESPEC,TBTIPOACOMOD,TBUNIDAD		
+TBLEITO	TABELA	leito_hospitalar	leito_hospitalar		INT	L6	799	134	ID	S		hash_linha	CHCRITICIDADE,RETPLEITO,RILEITOS,TBACOMODLEITO,TBTABDTH		
+PRLOCAL_ASSISTENCIA	TABELA	local_assistencia	local_assistencia		PEP	L6	800	44	ID	S		hash_linha	TBLEITO,TBUNIDAD		
+CCSALAS	TABELA	sala_cirurgica	sala_cirurgica		CC	L6	801	4	COD	S		hash_linha	TBCENCUS		
+CCAGENDA	TABELA	agendamento_cirurgico;agendamento_cirurgico_equipe	agendamento_cirurgico;agendamento_cirurgico_equipe		CC	L6	802	5265	ID	S	DATA_HORA_ULTIMA_ATUALIZACAO	hash_linha	CCSALAS,TBANESTESIA,TBCBOPRO,TBCONVEN,TBESPEC,TBPROFIS,TBSITAGE,TBUSERS	CCHORAGE,TBSPD_USUARIO	
+CCHISAGE	TABELA	reagendamento_cirurgico	reagendamento_cirurgico		CC	L6	803	5287	DATA_HORA,USUARIO	N		hash_linha	CCAGENDA,CCSALAS,TBCBOPRO,TBPROFIS,TBUSERS		
+CCPROEXT	TABELA	agendamento_cirurgico_procedimento	agendamento_cirurgico_procedimento		CC	L6	804	10	SALA,DATA_HORA,PROCTO	N		hash_linha	CCAGENDA		
+CCSALAS_TBUSERS	TABELA	permissao_sala_usuario	permissao_sala_usuario		CC	L6	805	332	ID_CCSALAS,USUARIO	N		hash_linha	CCSALAS,TBUSERS		
+TBLEITO_CHPROFISLIMP	TABELA	leito_profissional_higienizacao	leito_profissional_higienizacao		HOT	L6	806	136	ID_TBLEITO,ID_CHPROFISLIMP	N		hash_linha	CHPROFISLIMP,TBLEITO		
+SHDOACAO	TABELA	doacao_sangue	doacao_sangue		SADT	L7	807	1	REGISTRO	S		hash_linha	SHINTER,SHTECNIC,TBFATORRH,TBTPSANGUINEO		sem dados reais (placeholder 1899); conceito coberto, dados não migram
+SIPARGER	TABELA	configuracao_setor_diagnostico	configuracao_setor_diagnostico		SADT	L7	808	1	HOSP	S		hash_linha	TBCBOPRO,TBPROFIS,TBUSERS		
+SIPARRX	TABELA	configuracao_setor_diagnostico;responsavel_laudo_setor	configuracao_setor_diagnostico;responsavel_laudo_setor		SADT	L7	809	934	USUARIO	N		hash_linha	TBCBOPRO,TBUSERS		
+GECADBAL	TABELA	inventario_estoque	inventario_estoque		SUP	L7	810	251	ANO,MES,DOC	N		hash_linha	TBCENCUS,TBUSERS		
+GECAPELAMP	TABELA	capela_manipulacao	capela_manipulacao		SUP	L7	811	1	ID_GECAPELAMP	S		hash_linha	TBUNIDAD		módulo sem uso no hospital; estrutura mantida
+GECAPELAMP_GEGRUPOMP	TABELA	capela_manipulacao_grupo	capela_manipulacao_grupo		SUP	L7	812	1	ID_GECAPELAMP,ID_GEGRUPOMP	N		hash_linha	GECAPELAMP,GEGRUPOMP		
+GELANBAL	TABELA	inventario_estoque_item;inventario_estoque_divergencia	inventario_estoque_item;inventario_estoque_divergencia		SUP	L7	813	6806	ID	S		hash_linha	GECADBAL,GENOMCOM		
+GERASVALBAL	TABELA	inventario_estoque_lote	inventario_estoque_lote		SUP	L7	814	2354	ID	S		hash_linha	GELANBAL,GERASVALFINAL,GEVALMEM		
+GEUSERS_TBCENCUS	TABELA	usuario_estoque_centro_custo	usuario_estoque_centro_custo		SUP	L7	815	66	USUARIO_GEUSERS,ID_TBCENCUS	N		hash_linha	GEUSERS,TBCENCUS		
+PRPARINTEGEST	TABELA	regra_integracao_prescricao	regra_integracao_prescricao		SUP	L7	816	5	ID_TBCENCUS,TP_PRESCRICAO	N		hash_linha	TBCENCUS,TBTP_ENV_LISTA_AVAL_FARM		
+TBFORNEC	TABELA	empresa_fornecedora;pessoa_juridica;pessoa_fisica;conta_bancaria_credor	empresa_fornecedora;pessoa_juridica;pessoa_fisica;conta_bancaria_credor		SUP	L7	817	2336	COD	S		hash_linha	TBCBOPRO,TBDISPON,TBMUIBGE,TBPESSOA	FPCATEGTRAB,FPCBO,FPTIPO_TRABALHADOR,TBUF	
+SHCLIENT	TABELA	servico_hemoterapia_fornecedor	servico_hemoterapia_fornecedor		SADT	L7	818	1	CODCLIENTE	S		hash_linha	TBFORNEC		só placeholder; recurso a construir
+SHREQUISICAO	TABELA	requisicao_transfusao	requisicao_transfusao		SADT	L7	819	1	ID_SHREQUISICAO	S		hash_linha	SHCLIENT,TBCBOPRO		sem dados reais (placeholder 1899); conceito coberto, dados não migram
+SHBOLSA	TABELA	bolsa_hemocomponente	bolsa_hemocomponente		SADT	L7	820	1	ID_BOLSA	S		hash_linha	SHCLIENT,SHDOACAO,SHLOCAL,SHMOTDEV,SHMOV,SHREQUISICAO,SHTECNIC,TBFATORRH,TBTPSANGUINEO,TBUSERS		sem dados reais (placeholder 1899); conceito coberto, dados não migram
+GEBARRAS	TABELA	insumo_codigo_barras	insumo_codigo_barras		SUP	L7	821	230	ITEM,BARRA	N		hash_linha	GEITENS,TBFORNEC,TBLABORA		
+GECADPED	TABELA	pedido_compra;cotacao;processo_licitatorio	pedido_compra;cotacao;processo_licitatorio		SUP	L7	822	18090	ID	S		hash_linha	GESITUACAOPED,TBCENCUS,TBFORNEC,TBUSERS		
+GECOMPRA	TABELA	nota_entrada_item;pedido_compra_item;insumo_fornecedor	nota_entrada_item;pedido_compra_item;insumo_fornecedor		SUP	L7	823	59376	ITEM,DATA,FORN,NF,DOC	N		hash_linha	GEITENS,TBFORNEC		histórico derivado das entradas e pedidos
+GELANNFS	TABELA	nota_entrada_item;nota_entrada_imposto;escrituracao_item_entrada	nota_entrada_item;nota_entrada_imposto;escrituracao_item_entrada		SUP	L7	824	60043	ID_GELANNFS	S	DATA_HORA_ULTIMA_ATUALIZACAO	hash_linha	GEITENS,TBFORNEC	NFELANNOTAENTRADA	
+GECADNFS	TABELA	nota_entrada;escrituracao_entrada	nota_entrada;escrituracao_entrada		SUP	L7	825	13794	ID	S	DATA_HORA_ULTIMA_ATUALIZACAO	hash_linha	GELANNFS,TBNATOPE,TBUSERS	NFECADNOTAENTRADA	
+GELANPAC	TABELA	documento_estoque_item;movimento_estoque	documento_estoque_item;movimento_estoque		SUP	L7	826	46832	ID	S		hash_linha	GENOMCOM,TBCBOPRO,TBCENCUS,TBFORNEC,TBUSERS		
+GELANPED	TABELA	pedido_compra_item;cotacao_item;cotacao_resposta_item	pedido_compra_item;cotacao_item;cotacao_resposta_item		SUP	L7	827	325908	ID	S		faixa_id_hash_bloco	GECADPED		
+GEDESPDS	TABELA	pedido_compra_item;processo_licitatorio_item	pedido_compra_item;processo_licitatorio_item		SUP	L7	828	23	ANO,OQUE,DOC,SEQ	N		hash_linha	GELANPED		descrição de serviço vira texto do item
+GELANPEDENTREGA	TABELA	pedido_compra_entrega	pedido_compra_entrega		SUP	L7	829	46	ID_GELANPED,DATA	N		hash_linha	GELANPED		
+GERASVALNFS	TABELA	movimento_lote	movimento_lote		SUP	L7	830	9696	ID	S		hash_linha	GELANNFS,GENOMCOM,GERASVALFINAL,GEVALMEM,TBLABORA		há datas inválidas a sanear
+TBCATFOR	TABELA	empresa_fornecedora_categoria	empresa_fornecedora_categoria		SUP	L7	831	12	FORN,CATEG	N		hash_linha	TBCATEGO,TBFORNEC		
+TBFORNECTEL	TABELA	empresa_fornecedora_contato	empresa_fornecedora_contato		SUP	L7	832	35	ID	S		hash_linha	TBFORNEC,TBTIPOTELEFONE	TBDDD	
+FCCODCON	TABELA	codigo_prestador_fonte_pagadora;profissional_fonte_pagadora	codigo_prestador_fonte_pagadora;profissional_fonte_pagadora		FAT	L8	833	768	CON,ID_TBCBOPRO	N		hash_linha	TBCBOPRO,TBCONVEN,TBPROFIS		código do médico no convênio; conta bancária vai para conta_bancaria_profissional
+FCCRECUN	TABELA	regra_credito_producao	regra_credito_producao		FAT	L8	834	12	ID_TBCBOPRO,CON	N		hash_linha	TBCBOPRO,TBCONVEN,TBPROFIS		
+RICONTAS	TABELA	conta_hospitalar;conta_hospitalar_periodo	conta_hospitalar;conta_hospitalar_periodo		FAT	L8	835	16399	REG,CONTA	N		hash_linha	TBCBOPRO,TBCENCUS,TBESPEC,TBUSERS		
+RPLANEVE	TABELA	lancamento_repasse	lancamento_repasse		FAT	L8	836	8675	ID_RPLANEVE	S		hash_linha	RPEVENTO,TBEMPHOS,TBPROFIS	FPCATEGTRAB,TBPREVIDENCIACOMPL	
+RPLANEVE_COMPOSICAOBASE	TABELA	lancamento_repasse_base	lancamento_repasse_base		FAT	L8	837	2383	ID	S		hash_linha	RPEVENTO,RPLANEVE	FPITENSNATRENDIMENTO	
+RPLANEVE_TBCBOPRO	TABELA	lancamento_repasse	lancamento_repasse		FAT	L8	838	8102	ID_RPLANEVE	S		hash_linha	RPLANEVE,TBCBOPRO		profissional beneficiário é coluna do lançamento
+RPRPA	TABELA	rpa;rpa_retencao	rpa;rpa_retencao		FAT	L8	839	5243	ID_RPRPA	S	DATA_HORA_INC_ULT_ALT_ESOC	hash_linha	FPLOTTRIBCAD,RPLANEVE_TBCBOPRO,TBEMPHOS,TBPROFIS	RPLOTES	
+RPLANRPA	TABELA	rpa_lancamento	rpa_lancamento		FAT	L8	840	8477	ID_RPRPA,ID_RPLANEVE	N		hash_linha	RPLANEVE,RPRPA		
+RPRPA_TBCBOPRO	TABELA	rpa	rpa		FAT	L8	841	4812	ID_RPRPA	S		hash_linha	RPRPA,TBCBOPRO		profissional beneficiário é coluna do RPA
+TBCRECOO	TABELA	membro_cooperativa	membro_cooperativa		FAT	L8	842	345	COO,ID_TBCBOPRO	N		hash_linha	TBCBOPRO,TBCOOPER,TBPROFIS		
+TBCREMED	TABELA	credenciamento_cobranca;profissional_fonte_pagadora	credenciamento_cobranca;profissional_fonte_pagadora		FAT	L8	843	185	ID_TBCBOPRO,CON	N		hash_linha	TBCBOPRO,TBPROFIS		
+TBDTHCDC	TABELA	diaria_taxa_centro_custo	diaria_taxa_centro_custo		FAT	L8	844	3	TAB,DTH,CDC	N		hash_linha	TBCENCUS		
+TBPACTHM	TABELA	pacote;pacote_item_incluso;pacote_contrato	pacote;pacote_item_incluso;pacote_contrato		FAT	L8	845	335	CON,CONTAS,THM,TIPO,TABELA,PROCTO	N		hash_linha	TBCENCUS		
+TBPRESER	TABELA	prestador_terceiro	prestador_terceiro		FAT	L8	846	164	ID	S		hash_linha	TBCBOPRO,TBCENCUS,TBPROFIS,TBRPATPREPASSE,TBTPDOCUMENTO	CDCREDENCIADO	
+DIPERMPS	TABELA	usuario_escopo;perfil_acao	usuario_escopo;perfil_acao		ADM	L5	847	35	USUARIO,ATO,PS,MODULO	N		hash_linha	TBPRESER,TBUSERS		recorte por posto e setor de exame está em uso no SPDATA: paridade F3
+TBCREPRS	TABELA	credenciamento_cobranca	credenciamento_cobranca		FAT	L8	848	44	ATO,PS,CON	N		hash_linha	TBPRESER,TBTABATO		
+TBREPGER	TABELA	regra_repasse;regra_repasse_item	regra_repasse;regra_repasse_item		FAT	L8	849	105430	ID	S		faixa_id_hash_bloco	RPEVENTO,TBCENCUS,TBCONVEN,TBESPEC,TBUNIDAD		
+TBREPGER_TBCBOPRO	TABELA	regra_repasse_profissional	regra_repasse_profissional		FAT	L8	850	98406	ID_TBREPGER	S		hash_linha	TBCBOPRO,TBREPGER		
+FAPARAM	TABELA	competencia_sus	competencia_sus		SUS	L8	851	1		N		hash_linha_sem_chave	TBIRREGCTRCTA,TBPROFIS		competência vira tabela; demais opções do BPA vão para o mecanismo de parâmetros
+FAPARAMA	TABELA	competencia_sus	competencia_sus		SUS	L8	852	1		N		hash_linha_sem_chave	TBIRREGCTRCTA,TBPROFIS		competência vira tabela; demais opções da APAC vão para o mecanismo de parâmetros
+FHLEITOUTI	TABELA	leito_uti_habilitado	leito_uti_habilitado		SUS	L8	853	12		N		hash_linha_sem_chave	FHLEITOUTITP,TBUNIDAD		
+MFADIFOR	TABELA	adiantamento	adiantamento		FIN	L8	854	4328	ID_MFADIFOR	S		hash_linha	MFCABECLANC,MFTIPOLANC,TBCTABAN,TBEMPHOS,TBPROFIS		vira adiantamento
+MFADIFOR_TBCBOPRO	TABELA	beneficiario_adiantamento	beneficiario_adiantamento		FIN	L8	855	395	ID_MFADIFOR	S		hash_linha	MFADIFOR,TBCBOPRO		vira beneficiario_adiantamento
+SDGECADNFS	TABELA	escrituracao_entrada	escrituracao_entrada		FIN	L8	856	13794	ID_GECADNFS	S		hash_linha	GECADNFS		vira escrituracao_entrada
+SDGELANNFS	TABELA	escrituracao_item_entrada	escrituracao_item_entrada		FIN	L8	857	56264	ID_GELANNFS	S		hash_linha	GELANNFS		vira escrituracao_item_entrada
+TBGRUDES	TABELA	grupo_natureza_financeira;subgrupo_natureza_financeira;centro_custo	grupo_natureza_financeira;subgrupo_natureza_financeira;centro_custo		FIN	L8	858	40	COD	S		hash_linha	TBCENCUS		grupos do plano gerencial com centro de custo
+TBSUBDES	TABELA	regra_desconto_grupo	regra_desconto_grupo		FAT	L8	859	166	GRUPO,SUBGRUPO	N		hash_linha	TBGRUDES		
+TBITEDES	TABELA	natureza_financeira	natureza_financeira		FIN	L8	860	533	GRUPO,SUBGRUPO,ITEM	N		hash_linha	TBCENCUS,TBGRUDES,TBSUBDES		vira natureza_financeira
+RPINTEVE	TABELA	evento_repasse_contabil	evento_repasse_contabil		FAT	L8	861	76	EMPRESA,EVENTO	N		hash_linha	RPEVENTO,TBITEDES		
+TBINTCRC	TABELA	regra_contabil_receita;depara_conta_externa;regra_contabilizacao	regra_contabil_receita;depara_conta_externa;regra_contabilizacao		FAT	L8	862	2422	EMPRESA,CONV,TIPO_CONTA,TIPO_LANC,TIPO_ATO,SUBTIPO_DIARIA	N		hash_linha	TBCONVEN,TBITEDES		conta contábil de receita por fonte pagadora e item vira regra de contabilização da receita
+MFCTAREC	TABELA	titulo_receber;parcela_receber;recebimento	titulo_receber;parcela_receber;recebimento		FIN	L8	863	25059	ID	S	DATA_HORA_ULTIMA_ATUALIZACAO	hash_linha	MFCABECLANC,MFTIPOLANC,TBCTABAN,TBEMPHOS,TBITEDES,TBUSERS		título a receber com parcelas e recebimentos
+MFLANCTO	TABELA	movimento_bancario;transferencia_bancaria;baixa_titulo;recebimento;tipo_lancamento_bancario	movimento_bancario;transferencia_bancaria;baixa_titulo;recebimento;tipo_lancamento_bancario		FIN	L8	864	36385	ID	S	DATA_HORA_ULTIMA_ATUALIZACAO	hash_linha	MFCABECLANC,TBCENCUS,TBCTABAN,TBITEDES,TBUSERS	MFCHEQUE	lançamento bancário vira movimento, transferência ou baixa conforme a natureza
+MFCCCONV	TABELA	credito_fonte_pagadora;aplicacao_credito_fonte_pagadora;demonstrativo_pagamento	credito_fonte_pagadora;aplicacao_credito_fonte_pagadora;demonstrativo_pagamento		FIN	L8	865	2512	ID	S		hash_linha	MFCABECLANC,MFLANCTO,MFTIPOLANC,TBCADPAG,TBCTABAN		crédito de convênio em conta e sua aplicação nos títulos e demonstrativos
+MFPARAM	MECANISMO	parametro	parametro_definicao;parametro_valor		FIN	L8	866	2	EMPRESA	S		hash_linha	TBITEDES		parâmetros do financeiro por empresa (operações, alíquotas, contas padrão) viram parâmetros do estabelecimento
+MFPARAM_MFTIPOLANC	TABELA	tipo_lancamento_estabelecimento	tipo_lancamento_estabelecimento		FIN	L8	867	19	EMPRESA_MFPARAM,ID_MFTIPOLANC	N		hash_linha	MFPARAM,MFTIPOLANC		vira tipo_lancamento_estabelecimento
+MFREFDES	TABELA	tipo_ajuste_titulo;regra_retencao	tipo_ajuste_titulo;regra_retencao		FIN	L8	868	24	EMPRESA,COD	N		hash_linha	TBFINCODRECOL,TBITEDES		códigos de desconto/acréscimo e retenções com código de receita
+TBINTIMP	TABELA	aliquota_tributo_vigencia	aliquota_tributo_vigencia		FIN	L8	869	2	EMPRESA,TIPO_CTA,TIPO	N		hash_linha	MFREFDES		vira aliquota_tributo_vigencia
+TBTIPOPAGFOR	TABELA	forma_pagamento_credor	forma_pagamento_credor		FIN	L8	870	21	FORN,TIPO_PAG	N		hash_linha	TBCADPAG,TBFORNEC		vira forma_pagamento_credor
+CDACOMODTIPO	TABELA	tipo_acomodacao_plano	tipo_acomodacao_plano		SGO	L8	871	3	ID	S		hash_linha			domínio de acomodação contratada do plano
+CDDIAVENCCOB	TABELA	dia_vencimento_permitido	dia_vencimento_permitido		SGO	L8	872	31	ID	S		hash_linha			dias permitidos para vencimento da mensalidade
+CDFAIXAETATP	TABELA	faixa_etaria_modelo	faixa_etaria_modelo		SGO	L8	873	3	ID	S		hash_linha			tipo de faixa vira atributo do modelo de faixa etária de preço
+CDGUIASTATUS	TABELA	situacao_guia_plano	situacao_guia_plano		SGO	L8	874	9	ID	S		hash_linha			situações da guia de autorização
+CDINCIDECOMIS	TABELA	incidencia_comissao	incidencia_comissao		SGO	L8	875	4	ID	S		hash_linha			base de incidência da comissão de venda
+CDMOTIVOBAIXA	TABELA	motivo_cancelamento_contrato	motivo_cancelamento_contrato		SGO	L8	876	1	ID	S		hash_linha			motivo de baixa do contrato; só linha padrão hoje
+CDMOTIVOSOLCART	TABELA	motivo_solicitacao_cartao	motivo_solicitacao_cartao		SGO	L8	877	3	CODIGO	S		hash_linha			motivos de emissão e segunda via do cartão
+CDMSGCOBRANCA	TABELA	mensagem_cobranca	mensagem_cobranca		SGO	L8	878	9	ID	S		hash_linha			mensagens da cobrança com prioridade
+CDMSGLINHA	TABELA	mensagem_cobranca	mensagem_cobranca		SGO	L8	879	7	ID	S		hash_linha			posição de linha vira atributo da mensagem de cobrança
+CDORIGEMCOBR	TABELA	origem_cobranca_plano	origem_cobranca_plano		SGO	L8	880	4	ID	S		hash_linha			origens de cobrança unificadas
+CDORIGEMGUIA	TABELA	origem_guia_plano	origem_guia_plano		SGO	L8	881	5	ID	S		hash_linha			origens de guia unificadas
+CDPARDIGOBG	TABELA	documento_emitido_operadora	documento_emitido_operadora		SGO	L8	882	4	ID	S		hash_linha			opção de obrigatoriedade vira regra do documento emitido
+CDPGTOBALCAOCP	TABELA	forma_pagamento_coparticipacao	forma_pagamento_coparticipacao		SGO	L8	883	4	ID	S		hash_linha			formas de pagamento da coparticipação unificadas
+CDPGTOCOOPART	TABELA	forma_pagamento_coparticipacao	forma_pagamento_coparticipacao		SGO	L8	884	2	ID	S		hash_linha			modo de cobrança da coparticipação unificado
+CDPLANOCLASSIF	TABELA	classificacao_plano	classificacao_plano		SGO	L8	885	3	ID	S		hash_linha			classificação regulatória do plano
+CDSTATUSCAD	TABELA	situacao_cadastral_beneficiario	situacao_cadastral_beneficiario		SGO	L8	886	4	ID	S		hash_linha			situações cadastrais do beneficiário
+CDMOTMOVIMCAD	TABELA	motivo_movimento_cadastral	motivo_movimento_cadastral		SGO	L8	887	12	ID	S		hash_linha	CDSTATUSCAD		motivos de inclusão, suspensão e exclusão por tipo de movimento
+CDSTATUSSOLCART	TABELA	situacao_solicitacao_cartao	situacao_solicitacao_cartao		SGO	L8	888	4	CODIGO	S		hash_linha			situações da solicitação de cartão
+CDTPACUMULPOR	TABELA	nivel_acumulo_limite	nivel_acumulo_limite		SGO	L8	889	2	ID	S		hash_linha			critério de acúmulo unificado com o da operadora
+CDTPCOBRANCA	TABELA	forma_cobranca_plano	forma_cobranca_plano		SGO	L8	890	5	ID	S		hash_linha			formas de cobrança do plano
+CDTPCONTRATO	TABELA	tipo_contrato_plano	tipo_contrato_plano		SGO	L8	891	2	ID	S		hash_linha			tipo de contrato pessoa física ou jurídica
+CDTPCOPART	TABELA	regra_coparticipacao	regra_coparticipacao		SGO	L8	892	3	ID	S		hash_linha			percentual ou valor fixo vira forma de cálculo da regra de coparticipação
+CDTPCTRCONTRAT	TABELA	tipo_contrato_plano	tipo_contrato_plano		SGO	L8	893	2	ID	S		hash_linha			controle contratual fundido no tipo de contrato
+CDTPDESCACR	TABELA	lancamento_programado_contrato	lancamento_programado_contrato		SGO	L8	894	2	ID	S		hash_linha			desconto ou acréscimo vira sinal do lançamento programado
+CDTPDESPCTAPGCM	TABELA	classe_despesa_assistencial	classe_despesa_assistencial		SGO	L8	895	2	ID	S		hash_linha			classificação complementar da despesa assistencial
+CDTPEMISSAO	TABELA	forma_emissao_documento	forma_emissao_documento		SGO	L8	896	8	ID	S		hash_linha			formas de emissão de cobrança e cartão
+CDTPEVTCTAREC	TABELA	tipo_lancamento_fatura	tipo_lancamento_fatura		SGO	L8	897	5	ID	S		hash_linha			evento gerador de valor a receber
+CDTPFRANQUIA	TABELA	tipo_franquia	tipo_franquia		SGO	L8	898	4	ID	S		hash_linha			tipos de franquia
+CDTPGUIA	TABELA	tipo_guia_plano	tipo_guia_plano		SGO	L8	899	4	ID	S		hash_linha			tipos de guia unificados
+CDTPLANCAMEN	TABELA	tipo_lancamento_fatura	tipo_lancamento_fatura		SGO	L8	900	4	ID	S		hash_linha			tipos de lançamento do beneficiário
+CDTPMOVVALOR	TABELA	tipo_movimentacao_valor	tipo_movimentacao_valor		SGO	L8	901	9	ID	S		hash_linha			tipos de alteração de valor
+CDTPPERIODO	TABELA	unidade_prazo	unidade_prazo		SGO	L8	902	2	ID	S		hash_linha			unidade de período unificada
+CDVENDATPREP	TABELA	papel_venda	papel_venda		SGO	L8	903	6	ID	S		hash_linha			papéis comerciais na venda
+PFPORTALOPCAO	TABELA	funcao_portal_prestador	funcao_portal_prestador		SGO	L8	904	8	ID	S		hash_linha			
+PFTPATEND	TABELA	tipo_prestador_rede	tipo_prestador_rede		SGO	L8	905	5	ID	S		hash_linha			
+PSCOPARTTPGUIAQNDO	TABELA	condicao_cobranca_coparticipacao	condicao_cobranca_coparticipacao		SGO	L8	906	4	ID	S		hash_linha			condições que disparam coparticipação na guia
+PSCRITICA	TABELA	critica_autorizacao	critica_autorizacao		SGO	L8	907	7	ID	S		hash_linha			críticas automáticas de autorização
+PSDOCIMPNOMESOCIAL	TABELA	documento_emitido_operadora	documento_emitido_operadora		SGO	L8	908	8	ID	S		hash_linha			regra de nome social por documento emitido
+PSEMPEMITEOBS	TABELA	documento_emitido_operadora	documento_emitido_operadora		SGO	L8	909	5	ID	S		hash_linha			público da observação vira regra do documento emitido
+PSFORNEMEMSIT	TABELA	situacao_fornecimento	situacao_fornecimento		SGO	L8	910	6	ID	S		hash_linha			situações de fornecimento ao beneficiário
+PSMOTIVO	TABELA	motivo_movimento_cadastral	motivo_movimento_cadastral		SGO	L8	911	1	COD	S		hash_linha			motivo de baixa de beneficiário unificado
+PSNATUREZAPS	TABELA	natureza_prestador_rede	natureza_prestador_rede		SGO	L8	912	5	ID	S		hash_linha			natureza da rede com código ANS
+PSORIGEMCOBR	TABELA	origem_cobranca_plano	origem_cobranca_plano		SGO	L8	913	7	ID	S		hash_linha			origens de cobrança unificadas
+PSORIGEMGUIA	TABELA	origem_guia_plano	origem_guia_plano		SGO	L8	914	6	ID	S		hash_linha			origens de guia unificadas
+PSREEMBOLSOTP	TABELA	modalidade_reembolso	modalidade_reembolso		SGO	L8	915	4	ID	S		hash_linha			tipos de reembolso
+PSTIPMEN	TABELA	origem_cobranca_plano	origem_cobranca_plano		SGO	L8	916	5	COD	S		hash_linha			tipo de mensalidade fundido na origem de cobrança
+PSTIPOGUIA	TABELA	tipo_guia_plano	tipo_guia_plano		SGO	L8	917	4	ID	S		hash_linha			tipos de guia unificados
+PSTPACUMULPOR	TABELA	nivel_acumulo_limite	nivel_acumulo_limite		SGO	L8	918	3	ID	S		hash_linha			nível de acúmulo do limite
+PSTPPERIODO	TABELA	unidade_prazo	unidade_prazo		SGO	L8	919	2	ID	S		hash_linha			periodicidade do limite unificada
+PSTPSVIGENCIA	TABELA	taxa_saude_suplementar_vigencia;apuracao_taxa_saude_suplementar	apuracao_taxa_saude_suplementar	taxa_saude_suplementar_vigencia	SGO	L8	920	2	DATA_VIGENCIA	N		hash_linha		PSTPSMESRECOL	valores da taxa por vigência
+SPMOTLIG	TABELA	motivo_contato_beneficiario	motivo_contato_beneficiario		SGO	L8	921	1	ID	S		hash_linha			motivo de contato com a central
+SPORIGEM_ATEND	TABELA	origem_protocolo	origem_protocolo		SGO	L8	922	6	ID	S		hash_linha			origens do protocolo de atendimento
+SPVINCULOTITULAR	TABELA	vinculo_solicitante_protocolo	vinculo_solicitante_protocolo		SGO	L8	923	8	ID	S		hash_linha			vínculo do solicitante com o titular
+TBENVCOBEMAIL	TABELA	preferencia_envio_cobranca	preferencia_envio_cobranca		SGO	L8	924	5	ID	S		hash_linha			opções de envio da cobrança
+TBREGIMEATEND	TABELA	regime_atendimento_rede	regime_atendimento_rede		SGO	L8	925	3	ID	S		hash_linha			regime ambulatorial ou hospitalar no contrato
+TBSTATUSCREPLS	TABELA	situacao_movimento_rede	situacao_movimento_rede		SGO	L8	926	4	ID	S		hash_linha			situações do movimento de credenciamento
+TBTIPOCOBRANCASGO	TABELA	origem_cobranca_plano	origem_cobranca_plano		SGO	L8	927	4	ID	S		hash_linha			tipos de cobrança fundidos na origem de cobrança
+TBTPCONTRATOCREPLS	TABELA	tipo_contrato_rede	tipo_contrato_rede		SGO	L8	928	2	ID	S		hash_linha			contratação direta ou indireta
+TBTPEMAILPLS	TABELA	modelo_comunicacao_beneficiario	modelo_comunicacao_beneficiario		SGO	L8	929	9	ID	S		hash_linha			modelos de e-mail ao beneficiário
+TBTPFAVORECIDO	TABELA	contrato_rede_prestador_clausula;termo_terminologia	contrato_rede_prestador_clausula	termo_terminologia	SGO	L8	930	4	ID	S		hash_linha			favorecido da cláusula contratual
+TBTPFORMAREAJ	TABELA	contrato_rede_prestador_clausula;termo_terminologia	contrato_rede_prestador_clausula	termo_terminologia	SGO	L8	931	8	ID	S		hash_linha			forma de reajuste da cláusula contratual
+TBTPPRESTADOR	TABELA	tipo_prestador_rede	tipo_prestador_rede		SGO	L8	932	8	ID	S		hash_linha			tipos de prestador credenciado
+TBTPUNIDTEMPO	TABELA	unidade_prazo	unidade_prazo		SGO	L8	933	5	ID	S		hash_linha			unidade de prazo unificada
+TBTPVIGCONTRATO	TABELA	contrato_rede_prestador;termo_terminologia	contrato_rede_prestador	termo_terminologia	SGO	L8	934	2	ID	S		hash_linha			tipo de vigência vira atributo do contrato com prestador
+FPESOCTPAMB	TABELA	ponto_integracao	ponto_integracao		INTG	L8	935	2	ID	S		hash_linha			ambiente e endereço de serviço viram ponto de integração; carga de referência
+FPPARAM	TABELA	cadastro_empregador	cadastro_empregador		RH	L5	936	1	COD_EMP	S		hash_linha	FPESOCDESONER,FPESOCPARAMS1210,FPESOCTPAMB,FPRESP,TBEMPHOS	FPCATEG_FGTS,FPCOD_GPS,FPESOCEMPTRAB,FPESOCENTEDUC,FPPROCESSOFAP,FPPROCESSORAT,FPSIND,FPTPRETINSS	dados do contribuinte alimentam o R-1000 da EFD-REINF, obrigação vigente da Rede (F3)
+FPPARAMVIG	MECANISMO	historico_entidade:cadastro_empregador	trilha_auditoria;cadastro_empregador		RH	L5	937	1	COD_EMP,DATA_HORA_VIGENCIA	N		hash_linha	FPESOCDESONER,FPESOCTPAMB,FPRESP,TBEMPHOS	FPCATEG_FGTS,FPCOD_GPS,FPESOCEMPTRAB,FPESOCENTEDUC,FPESOCSITEMP,FPPROCESSOFAP,FPPROCESSORAT,FPSIND,FPTPRETINSS	segue cadastro_empregador, que passa a F3 pela EFD-REINF
+GEINTAPOIOCOT	TABELA	vinculo_pedido_compra_portal;vinculo_portal_cotacao	vinculo_pedido_compra_portal;vinculo_portal_cotacao		INTG	L8	938	225	ID_GECADPED	S		hash_linha	GECADPED,GEPORTALCOMPRAS		pedido de compra ligado à cotação no portal externo
+PRCABEARQINTEGRAQT	TABELA	esquema_mensagem	esquema_mensagem		INTG	L8	939	1	ID	S		hash_linha		PRCABAUTORIZ	campos do arquivo de quimioterapia viram leiaute no motor de integração
+RETPPROTOLIFE	TABELA	perfil_prioridade_externa	perfil_prioridade_externa		INTG	L8	940	6	ID	S		hash_linha			perfis de prioridade enviados à triagem externa
+SIMATHP	TABELA	material_laboratorio_apoio;de_para_material_apoio	material_laboratorio_apoio;de_para_material_apoio		INTG	L8	941	321	ID	S		hash_linha	SITPEQV		de-para de material com o laboratório de apoio
+SIMODULO_SIWEBATOS	TABELA	setor_publicado_portal	setor_publicado_portal		INTG	L8	942	8	ID	S		hash_linha	SIMODULO		
+SITBEXEQ	TABELA	equivalencia_exame_equipamento;de_para_exame_equipamento	equivalencia_exame_equipamento;de_para_exame_equipamento		INTG	L8	943	2	TIPO,ATO,CODALF,CODMATERIAL	N		hash_linha	SITPEQV		equivalência de exame por interface
+SITBEXHP	TABELA	exame_laboratorio_apoio	exame_laboratorio_apoio		SADT	L7	944	3084	COD	S		hash_linha	SITBEXEQ,SITPEQV		catálogo de exames do apoio
+SITBELHP	TABELA	elemento_exame_laboratorio_apoio;de_para_analito_apoio	elemento_exame_laboratorio_apoio;de_para_analito_apoio		INTG	L8	945	7771	COD,COD_EXAME	N		hash_linha	SIMATHP,SITBEXHP		de-para de elemento de exame com o apoio
+TBCID10	TABELA	termo_terminologia;agravo_notificavel_cid	agravo_notificavel_cid	termo_terminologia	INTG	L8	946	15087	ID	S		hash_linha	TBTPAUTORIDADE	TBVERSAOCID	
+TBCBARAREACAOADVERSA	TABELA	manifestacao_alergica	manifestacao_alergica		PEP	L6	947	28	ID	S		hash_linha	TBCID10	TBCIAP,TBVERSAOCBARA	carga CBARA com dados na base de origem da Rede (28 reacoes): paridade
+PSBENEFI	TABELA	beneficiario_plano	beneficiario_plano		SGO	L8	948	1	ID	S	DATA_HORA_ULTIMA_ATUALIZACAO	hash_linha	TBCID10,TBCTABAN,TBENVCOBEMAIL,TBUSERS	PFGUIAS	conceito coberto; linha placeholder não migra
+MFCABECRENEGO	TABELA	renegociacao;titulo_renegociado	renegociacao;titulo_renegociado		FIN	L8	949	2	ID	S		hash_linha	PSBENEFI		renegociação de títulos com os títulos de origem
+MFCONPAG	TABELA	titulo_pagar;parcela_pagar;baixa_titulo;prorrogacao_parcela;tipo_documento_financeiro	titulo_pagar;parcela_pagar;baixa_titulo;prorrogacao_parcela;tipo_documento_financeiro		FIN	L8	950	71267	ID	S	DATA_HORA_ULTIMA_ATUALIZACAO,DATA_HORA_INC_ULT_ALT_ESOC	hash_linha	MFCABECLANC,MFCABECRENEGO,MFTIPOLANC,RPRPA,TBCTABAN,TBEMPHOS,TBITEDES,TBPROFIS,TBUSERS	ESHSTFECREABREINF,FPESOCFECEVT,MFREMESSA	título a pagar com parcelas, baixas e prorrogações
+MFCONPAG_TBCBOPRO	TABELA	beneficiario_titulo_pagar	beneficiario_titulo_pagar		FIN	L8	951	8606	ID_MFCONPAG	S		hash_linha	MFCONPAG,TBCBOPRO		vira beneficiario_titulo_pagar
+MFDESACR	TABELA	ajuste_titulo;retencao_titulo	ajuste_titulo;retencao_titulo		FIN	L8	952	27043	ID	S		hash_linha	MFCONPAG,MFCTAREC,MFREFDES		descontos e acréscimos viram ajuste; retenções de imposto viram retenção do título
+MFLANGSI	TABELA	rateio_lancamento;reclassificacao_lancamento	rateio_lancamento;reclassificacao_lancamento		FIN	L8	953	117182	EMPRESA,TP_LAN,FORN,DATA,DOC,TIPO,SERIE,GRUPO,SUBGRUPO,ITEM	N		hash_bloco_chave	MFCONPAG,MFCTAREC,TBITEDES		rateio por natureza financeira e centro de custo
+MFPAGADF	TABELA	compensacao_adiantamento	compensacao_adiantamento		FIN	L8	954	4560	ID_MFADIFOR,ID_MFCONPAG,PARC_MFCONPAG	N		hash_linha	MFCONPAG		vira compensacao_adiantamento
+SDMFCONPAG	TABELA	dado_fiscal_titulo_pagar	dado_fiscal_titulo_pagar		FIN	L8	955	24889	ID_MFCONPAG	S		hash_linha	MFCONPAG	SDCSTCOFINS,SDCSTPIS,SDITEMSERVICO,SDNATCREDITO	vira dado_fiscal_titulo_pagar
+PSATVASS	TABELA	movimento_cadastral_beneficiario	movimento_cadastral_beneficiario		SGO	L8	956	1	ID	S		hash_linha	PSBENEFI,PSMOTIVO,TBUSERS		conceito coberto; linha placeholder de 1899 não migra
+PSBENCPL	TABELA	beneficiario_plano	beneficiario_plano		SGO	L8	957	1	ID_PSBENEFI	S		hash_linha	PSBENEFI		conceito coberto; linha placeholder não migra
+PSPLNASS	TABELA	beneficiario_plano	beneficiario_plano		SGO	L8	958	1	EMP,BEN,DEP,DATA,PLANO	N		hash_linha	PSBENEFI,TBUSERS		plano do beneficiário; linha placeholder de 1899 não migra
+PSVENDAS	TABELA	proposta_adesao;comissao_venda;vendedor_plano	proposta_adesao;comissao_venda;vendedor_plano		SGO	L8	959	1	ID_PSBENEFI	S		hash_linha	PSBENEFI		conceito coberto; linha placeholder de 1899 não migra
+TBDIGITAL_ESPECIALIDADE	TABELA	mapeamento_codigo_externo	mapeamento_codigo_externo		INTG	L8	960	113	ID	S		hash_linha	TBESPEC		especialidades do parceiro como equivalência de código
+TBDIGITAL_INTEG_TYPE	TABELA	tipo_evento_publicado;envio_rnds	tipo_evento_publicado;envio_rnds		INTG	L8	961	60	ID	S		hash_linha			tipos de integração viram fatos publicáveis
+TBDIGITAL_INTEG_FIELD	TABELA	assinatura_evento_parceiro	assinatura_evento_parceiro		INTG	L8	962	191	ID	S		hash_linha	TBDIGITAL_INTEG_TYPE		campos monitorados por tipo de integração
+TBFORMA_ASSINATURA_ICP	TABELA	formato_assinatura_icp;politica_assinatura	formato_assinatura_icp;politica_assinatura		INTG	L8	963	2	ID	S		hash_linha			
+TBIDENTIFICACAOENDPOINT	TABELA	sistema_externo	sistema_externo		INTG	L8	964	57	ID	S		hash_linha			catálogo de serviços integrados
+TBENDPOINT	TABELA	ponto_integracao	ponto_integracao		INTG	L8	965	2	ID	S		hash_linha	TBIDENTIFICACAOENDPOINT		endereços externos por identificação
+TBENDPOINTURI	TABELA	operacao_ponto_integracao	operacao_ponto_integracao		INTG	L8	966	30	ID	S		hash_linha	TBIDENTIFICACAOENDPOINT		rotas por ponto de integração
+TBINFBANCO	TABELA	credencial_integracao	credencial_integracao		INTG	L8	967	2	BANCO	S		hash_linha			segredo não migra; recriar só a referência no cofre
+TBMEDSOLWEBCAD	TABELA	pedido_vinculo_profissional_externo	pedido_vinculo_profissional_externo		INTG	L8	968	5	ID	S		hash_linha	TBCBOPRO,TBMEDSOL	TBCONSPROF,TBUF	autocadastro de solicitante aguardando vínculo
+TBOPERSCHEMA	TABELA	operacao_ponto_integracao	operacao_ponto_integracao		INTG	L8	969	3	ID	S		hash_linha			operações de serviço web
+TBREGUL_ENDPOINT	TABELA	ponto_integracao;central_reguladora	ponto_integracao;central_reguladora		INTG	L8	970	3	ID	S		hash_linha	TBREGUL_SERVICO		endereços dos serviços da regulação estadual
+TBREGUL_TABELAS	TABELA	tabela_codigo_regulacao	tabela_codigo_regulacao		INTG	L8	971	20	ID	S		hash_linha			tabelas de códigos da regulação
+TBREGUL_VLR_TABELAS	TABELA	valor_codigo_regulacao	valor_codigo_regulacao		INTG	L8	972	253	ID	S		hash_linha	TBREGUL_TABELAS		valores das tabelas da regulação
+TBSAFEWEB_FORMA_ASSIN_ICP	TABELA	formato_assinatura_icp;provedor_assinatura_formato	formato_assinatura_icp;provedor_assinatura_formato		INTG	L8	973	5	ID	S		hash_linha	TBFORMA_ASSINATURA_ICP		formatos de assinatura por provedor
+TBSAFEWEB_SITAUTORIZA	TABELA	autorizacao_assinatura_nuvem	autorizacao_assinatura_nuvem		INTG	L8	974	3	ID	S		hash_linha			situação vira atributo da autorização em nuvem
+TBSAFEWEB_TIPOATENDIMENTO	TABELA	autorizacao_assinatura_nuvem	autorizacao_assinatura_nuvem		INTG	L8	975	2	ID	S		hash_linha			tipo de atendimento vira atributo da autorização
+TBSEXO_PIXPDQ	TABELA	termo_terminologia;sexo	sexo	termo_terminologia	INTG	L8	976	3	CODIGO	N		hash_linha			códigos de sexo do padrão de identificação
+RICADPAC	TABELA	paciente;pessoa_fisica;documento_pessoa;endereco_pessoa;telefone_pessoa;prontuario_estabelecimento	paciente;pessoa_fisica;documento_pessoa;endereco_pessoa;telefone_pessoa;prontuario_estabelecimento		CAD	L3	977	47063	ID	S	DATA_HORA_ULTIMA_ATUALIZACAO,DTALTCAD	hash_linha	TBCAPACIDADE_CIVIL,TBECIV,TBESCOLARIDADE,TBGENERO_SOCIAL,TBMUIBGE,TBORGAOEMIS,TBPARENTE,TBRELIG,TBSEXO_PIXPDQ,TBUSERS	FPCBO,TBCEP,TBCOR,TBETNIA,TBMOVTERM,TBNACION,TBSITCONJUGAL,TBTIPLGR,TBTPDOCUMENTO_PIXPDQ,TBUF	
+ATCABECATEND	TABELA	atendimento	atendimento		REC	L3	978	209147	ID	S	DATA_HORA_ALTA_MEDICA,DATA_HORA_ULTIMA_ATUALIZACAO	data_alteracao_hash_bloco	FCLANEXT,RICADPAC,TBCADGRUPOATEN,TBCBOPRO,TBCENCUS,TBCID10,TBCLINICA,TBCODATI,TBCONVEN,TBESPEC,TBLEITO,TBMOTALT,TBPROCED,TBPROCTO,TBTABENC,TBTIPPLANO,TBUNIDAD	ATTISSAUTORIZ,TBTISSCOBERTESPECIAL,TBTISSIDENTBENEFI,TBTISSINDACID,TBTISSMOTAUSENCODVALID,TBTISSREGIMEATEND,TBTISSSAUDEOCUPAC	
+RECADATE	TABELA	atendimento;atendimento_procedimento;cobertura_atendimento;cobertura_paciente	atendimento;atendimento_procedimento;cobertura_atendimento;cobertura_paciente		REC	L3	979	199417	REG	S	DATA_HORA_ULTIMA_ATUALIZACAO	data_alteracao_hash_bloco	ATCABECATEND,CCSALAS,RETPPROTOLIFE,TBCBOPRO,TBCENCUS,TBCID10,TBCLINICA,TBCONVEN,TBESPEC,TBMEDSOL,TBPROCED,TBTABTHM,TBUNIDAD,TBUSERS	ATTISSAUTLANC,TBPROSUS	
+REALTA	TABELA	atendimento;atendimento_situacao_historico	atendimento;atendimento_situacao_historico		REC	L3	980	782	ID_RECADATE	S		hash_linha	RECADATE,TBCBOPRO,TBESPEC,TBMOTALT,TBTABENC,TBUSERS		
+RICADPAC_TBCONVEN	TABELA	cobertura_paciente	cobertura_paciente		CAD	L5	981	1200	ID_RICADPAC,ID_TBCONVEN	N		hash_linha	RICADPAC,TBCONVEN		
+RESEGUR	TABELA	titular_cobertura	titular_cobertura		CAD	L5	982	134796	REG	S		faixa_id_hash_bloco	RECADATE,RICADPAC_TBCONVEN,TBPARENTE	TBCEP,TBUF	
+ATCABECATEND_TBSENHAATEND	TABELA	atendimento_senha	atendimento_senha		REC	L6	983	125571	ID_ATCABECATEND	S		faixa_id_hash_bloco	ATCABECATEND,TBSENHAATEND		
+ATCONTA	TABELA	atendimento_conta	atendimento_conta		REC	L6	984	218248	ID	S		faixa_id_hash_bloco	ATCABECATEND		
+REPACAGD	TABELA	marcacao_horario	marcacao_horario		AGE	L6	985	122602	ID	S		faixa_id_hash_bloco	REAGENDA_TBESPEC,RICADPAC,TBUSERS		
+TBSENHAATEND_REPACAGD	TABELA	senha_emitida_marcacao	senha_emitida_marcacao		REC	L6	986	8466	ID_TBSENHAATEND	S		hash_linha	REPACAGD,TBSENHAATEND		
+RECANAGE	TABELA	cancelamento_marcacao	cancelamento_marcacao		AGE	L6	987	22532	NOME,CRM,DATA,HORA,DT_CAN,HR_CAN	N		hash_linha	REPACAGD	TBMOTCANCCAD	
+REPACAGD_EXCLUSAO	TABELA	cancelamento_marcacao;registro_excluido	cancelamento_marcacao;registro_excluido		AGE	L6	988	20	ID	S		hash_linha	REAGENDA_TBESPEC,REPACAGD		marcação excluída vira cancelamento com cópia do registro
+SIPACAGD	TABELA	marcacao_horario;marcacao_horario_item	marcacao_horario;marcacao_horario_item		AGE	L6	989	50116	ID	S		hash_linha	RICADPAC,TBUSERS		
+SIPACAGD_EXCLUSAO	TABELA	registro_excluido	registro_excluido		ADM	L5	990	1	ID	S		hash_linha	SIPACAGD		
+TBSENHAATEND_SIPACAGD	TABELA	senha_emitida_marcacao	senha_emitida_marcacao		REC	L6	991	15339	ID_TBSENHAATEND	S		hash_linha	SIPACAGD,TBSENHAATEND		
+REOCUPLEITO	TABELA	ocupacao_leito_observacao	ocupacao_leito_observacao		INT	L6	992	804	ID_RECADATE,TIPO,DATA_HORA_ENTRADA	N		hash_linha	RECADATE,RELEITO		
+RICADINT	TABELA	internacao	internacao		INT	L6	993	9160	REG	S	DATA_HORA_ULTIMA_ATUALIZACAO,ALTAPREV,ALTA	hash_linha	ATCABECATEND,RICADPAC,RILEITOS,TBCBOPRO,TBCENCUS,TBCID10,TBCLINICA,TBCONVEN,TBECIV,TBESPEC,TBMOTALT,TBPROCED,TBTABTHM,TBTIPPLANO,TBUNIDAD,TBUSERS	TBCEP,TBUF	
+RIALTA_EXCLUSAO	TABELA	cancelamento_alta;registro_excluido	cancelamento_alta;registro_excluido		INT	L6	994	75	ID	S	DATA_HORA_ALTA_MEDICA,ALTA	hash_linha	RICADINT		alta cancelada com retrato dos dados anteriores
+RICTRLOC	TABELA	ocupacao_leito	ocupacao_leito		INT	L6	995	16263		N		hash_linha_sem_chave	RIACOMOD,RIBLOCOS,RICADINT,RILEITOS,TBTIPOACOMOD		
+RIEXCINT	TABELA	cancelamento_internacao;registro_excluido	cancelamento_internacao;registro_excluido		INT	L6	996	30		N		hash_linha_sem_chave	RICADINT,TBUSERS	TBMOTCANCCAD	internação excluída com justificativa e retrato
+RIPREINT	TABELA	agendamento_internacao	agendamento_internacao		INT	L6	997	1066	PRONT,TIPOPAC,OTMU	N	ALTAPREV,ALTA	hash_linha	RICADINT,RICADPAC,RILEITOS,TBCBOPRO,TBCONVEN,TBESPEC,TBTIPPLANO,TBUSERS		
+RITRANSF	TABELA	transferencia_leito	transferencia_leito		INT	L6	998	7099		N		hash_linha_sem_chave	RICADINT,TBUSERS		
+RITRFCLI	TABELA	troca_internacao	troca_internacao		INT	L6	999	19		N		hash_linha_sem_chave	RICADINT,TBUSERS		
+RITRFCON	TABELA	troca_internacao	troca_internacao		INT	L6	1000	121		N		hash_linha_sem_chave	RICADINT,TBUSERS		
+RITRFESP	TABELA	troca_internacao	troca_internacao		INT	L6	1001	2		N		hash_linha_sem_chave	RICADINT,TBUSERS		
+RITRFMED	TABELA	troca_internacao	troca_internacao		INT	L6	1002	2	REG,DATA,HORA,TIPO,CPFO,CPFD	N		hash_linha	RICADINT,TBUSERS		
+CCCADCIR	TABELA	ato_cirurgico;ficha_anestesica;lancamento_ficha_anestesica	ato_cirurgico;ficha_anestesica;lancamento_ficha_anestesica		CC	L6	1003	4301	ID	S	DATA_HORA_ULTIMA_ATUALIZACAO	hash_linha	CCSALAS,CCTPURGENCIA,RICADINT,TBANESTESIA,TBCONVEN,TBUSERS		
+CCCADCIR_EXCLUSAO	TABELA	registro_excluido	registro_excluido		ADM	L5	1004	3	ID	S	DATA_HORA_ULTIMA_ATUALIZACAO	hash_linha	CCCADCIR,CCTPURGENCIA		cirurgia excluída é cópia de registro excluído, como as demais cópias de exclusão; não é trilha
+CCLANCIR	TABELA	ato_cirurgico_procedimento;participante_cirurgia;uso_gas_medicinal	ato_cirurgico_procedimento;participante_cirurgia;uso_gas_medicinal		CC	L6	1005	4395	ID	S	DATA_HORA_ULTIMA_ATUALIZACAO	hash_linha	CCCADCIR,TBCBOPRO,TBESPEC,TBPROCTO		
+CHSOLICITLIMP	TABELA	solicitacao_limpeza	solicitacao_limpeza		HOT	L6	1006	6868	ID	S		hash_linha	ATCABECATEND,CHTPLIMPEZA,TBUSERS		
+CHEXECLIMPEZA	TABELA	execucao_limpeza	execucao_limpeza		HOT	L6	1007	6868	ID	S		hash_linha	CHSITUACAO,CHSOLICITLIMP,TBUSERS		
+CHSOLICITLIMP_TBLEITO	TABELA	solicitacao_limpeza_local	solicitacao_limpeza_local		HOT	L6	1008	6831	ID_CHSOLICITLIMP,ID_TBLEITO	N		hash_linha	CHSOLICITLIMP,TBLEITO		
+GDPRONTMOVIM	TABELA	movimento_prontuario	movimento_prontuario		HOT	L6	1009	729457	ID	S		faixa_id_hash_bloco	ATCONTA,GDPRONTCADOPER,RISETOR,TBUSERS	RIMOTIVO	
+SICADATE	TABELA	requisicao_exame;guia_fonte_pagadora	requisicao_exame;guia_fonte_pagadora		SADT	L7	1010	123702	ID	N	DATA_HORA_ULTIMA_ATUALIZACAO	data_alteracao_hash_bloco	ATCABECATEND,TBCBOPRO,TBCENCUS,TBCLINICA,TBCONVEN,TBMEDSOL,TBPROCED,TBUNIDAD,TBUSERS		
+SIASSLAUDO_IMPRESSAO	TABELA	emissao_laudo	emissao_laudo		SADT	L7	1011	10681	ID	S		hash_linha	RICADPAC,SICADATE,TBUSERS	SIASSLAUDO	
 GEANTIMI	TABELA	liberacao_antimicrobiano;ficha_antimicrobiano	liberacao_antimicrobiano;ficha_antimicrobiano		SUP	L7	1012	72	ID_GEANTIMI	S		hash_linha	GECADANTIMI,PRFREQUENCIA,RICADPAC,TBUNICON,TBUSERS		
 GECADDEV	TABELA	documento_estoque;devolucao_dispensacao	documento_estoque;devolucao_dispensacao		SUP	L7	1013	67192	ID	S	DATA_HORA_ULTIMA_ATUALIZACAO	hash_linha	RICADPAC,TBCENCUS,TBUSERS		
 GECADSAI	TABELA	documento_estoque;requisicao_material	documento_estoque;requisicao_material		SUP	L7	1014	639778	ID	S	DATA_HORA_ULTIMA_ATUALIZACAO	data_alteracao_hash_bloco	RICADPAC,TBCBOPRO,TBCENCUS,TBUSERS		
@@ -1038,7 +1038,7 @@ FCLANEXTSEQITEM	TABELA	conta_hospitalar_item_autorizacao	conta_hospitalar_item_a
 FCORCAME	TABELA	orcamento_particular	orcamento_particular		FAT	L8	1037	1	COD	S		hash_linha	RICADPAC,TBCONVEN,TBTIPOACOMOD,TBUSERS		
 FCORLAME	TABELA	modelo_orcamento_item	modelo_orcamento_item		FAT	L8	1038	1	COD,PROCTO,TIPO,SUBTIPO	N		hash_linha	FCORCAME,TBPROCTO		
 RECONTAS	TABELA	conta_hospitalar	conta_hospitalar		FAT	L8	1039	201857	REG,CONTA	N		hash_bloco_chave	FCCTAEXT,TBCBOPRO,TBUSERS		
-REPROEXT	TABELA	atendimento_procedimento;conta_hospitalar_item	atendimento_procedimento;conta_hospitalar_item		FAT	L8	1040	133979	REG,PROCTO,CRM,SEQ	N		hash_bloco_chave	FCLANEXT,TBCBOPRO,TBESPEC	ATTISSAUTLANC	
+REPROEXT	TABELA	atendimento_procedimento;conta_hospitalar_item	atendimento_procedimento;conta_hospitalar_item		FAT	L8	1040	133979	REG,PROCTO,CRM,SEQ	N		hash_bloco_chave	FCLANEXT,RECADATE,TBCBOPRO,TBESPEC	ATTISSAUTLANC	
 RICGUIAS	TABELA	guia_fonte_pagadora	guia_fonte_pagadora		FAT	L8	1041	11592		N		hash_linha_sem_chave	FCGUIAS,RICONTAS,TBCBOPRO,TBUSERS		
 RIPROEXT	TABELA	atendimento_procedimento;conta_hospitalar_item	atendimento_procedimento;conta_hospitalar_item		FAT	L8	1042	103	REG,CONTA,PROCTO,SEQ	N		hash_linha	FCLANEXT,RICONTAS,TBCBOPRO,TBESPEC		
 FCCTRLANCIHA	TABELA	equivalencia_sigtap_item;registro_ciha_procedimento	equivalencia_sigtap_item;registro_ciha_procedimento		SUS	L8	1043	660776	ID_FCLANEXT	S		faixa_id_hash_bloco	FCLANEXT	TBPROSUS	

@@ -125,8 +125,9 @@ class Plano(unittest.TestCase):
     def test_resultado_adotado_por_exame_e_analito_por_linha(self):
         self.assertEqual(self.por["SIRES01"]["opcoes"]["resultado_exame"].get("adotar"), ["exame_item_id"])
         self.assertEqual(self._col("SIRES01", "resultado_exame_id", "resultado_analito")[0]["coluna"], "@id")
-        self.assertEqual(self._via("SIRES01", "analito_id", "resultado_analito"),
-                         ("EXAME", "SITABELE(EXAME,ELEMENTO)"))
+        # J-15c (decisão 131): ELEMENTO=0 liga ao analito do próprio exame; o componente, pela SITABELE
+        self.assertEqual([(c["coluna"], c["referencia"]) for c in self._col("SIRES01", "analito_id", "resultado_analito")],
+                         [("ATO", "SITABPRO(ATO,EXAME)/analito"), ("EXAME", "SITABELE(EXAME,ELEMENTO)")])
         self.assertEqual(self._via("SIRES01", "referencia_texto", "resultado_analito"),
                          ("ID_SIHISTVLREFELEMENTO", "SIHISTVLREFELEMENTO>VLRREF"))
         self.assertEqual(self._via("SIRESOBS", "resultado_exame_id"), ("ID_SILANEXA", "SIRES01.ID_SILANEXA"))

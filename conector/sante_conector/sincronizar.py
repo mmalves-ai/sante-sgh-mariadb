@@ -86,8 +86,8 @@ def alvo(cm, t, kx, dt, op):
     """Id do destino a reaplicar; None = gravar como hoje. A linha ADOTADA que a própria migração criou segue a origem
     (UPDATE do mesmo id, também quando a chave de adoção muda); a que já existia antes da migração fica na mescla não
     destrutiva. `complementa` e cabeçalho agrupado têm caminho próprio."""
-    if op.get("complementa") or op.get("agrupar"):
-        return None
+    if op.get("complementa") or op.get("agrupar") or op.get("ultima_vence"):
+        return None  # J-14: `ultima_vence:` a versão mais recente decide pela ordem, nunca a última regravada
     ex = cm.existente.get(t, {}).get(kx)
     rid = ex[0] if ex and ex[0] is not None else None
     if rid is not None and op.get("adotar") and not criado_pelo_conector(cm, dt, rid):

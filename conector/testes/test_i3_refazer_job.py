@@ -59,7 +59,7 @@ _ITENS = ("SELECT o.chave_original, ro.chave_original, x.sequencia, x.sequencia_
 @unittest.skipUnless(os.path.exists("/opt/firebird/bin/isql") and _mariadb(),
                      "só no container do conector, com o MariaDB da rede interna")
 class RefazerNoBanco(unittest.TestCase):
-    def _carga(self, mapa_inicial, corrigir_entre=False):
+    def _carga(self, mapa_inicial, corrigir_entre=False, interromper=None):
         from sante_conector import banco, conferencia, controle
         from sante_conector.sintetica_d import exemplo_i3 as ex
         ctl = controle.nome_ctl("cfexemplo_i3")
@@ -71,6 +71,8 @@ class RefazerNoBanco(unittest.TestCase):
                 antes["itens"] = {r[0]: r[5] for r in c.fetchall()}
             ex.corrigir(ex.MAPA_TESTE)
             os.environ["CONECTOR_REFAZER"] = "EXI_ITE"
+            if interromper:  # J-12: o estado da execução pausada depois da etapa temporária e de parte da regravação
+                _pausada(cc, ctl, interromper)
         ex.MAPA_TESTE.clear()
         ex.MAPA_TESTE.update(copy.deepcopy(mapa_inicial))
         try:
@@ -85,6 +87,8 @@ class RefazerNoBanco(unittest.TestCase):
                     c.execute("SELECT COUNT(*) FROM `%s`.conector_origem WHERE tabela_origem='EXI_ITE'"
                               " AND id_destino IS NULL" % ctl)
                     sem_destino = c.fetchone()[0]
+                    c.execute("SELECT COUNT(*) FROM exi_item WHERE sequencia >= 65535 - 10")
+                    antes["temporarios"] = c.fetchone()[0]
             finally:
                 cc.close()
         finally:
@@ -97,6 +101,8 @@ class RefazerNoBanco(unittest.TestCase):
                         c.execute("DROP DATABASE IF EXISTS `%s`" % b)
             finally:
                 root.close()
+        if interromper:
+            return r, antes.get("itens"), itens, sem_destino, antes["temporarios"]
         return r, antes.get("itens"), itens, sem_destino
 
     def test_refazer_regrava_no_lugar_igual_a_carga_do_zero(self):
@@ -114,6 +120,37 @@ class RefazerNoBanco(unittest.TestCase):
         self.assertEqual([x[:5] for x in itens], [("10", "1", 1, 2, "A"), ("11", "1", 2, 1, "B"), ("12", "1", 3, 1, "C"),
                                                   ("13", "1", 4, 3, "D"), ("20", "2", 1, 1, "E"), ("21", "2", 2, 5, "F")])
         self.assertEqual([x[:5] for x in itens], [x[:5] for x in zero])  # o mesmo destino da carga do zero
+
+    def test_j12_continuacao_depois_da_etapa_temporaria_pausada_conclui(self):
+        """J-12 (execução 49/50 do ensaio_pc14): o refazer pausado depois da etapa temporária e de k linhas regravadas
+        (parte no temporário, parte no 1..n final) continua sem 'sem faixa temporária livre' e conclui igual."""
+        from sante_conector.sintetica_d import exemplo_i3 as ex
+        for k in (2, 4):  # k=2: a requisição 1 pela metade; k=4: a requisição 2 também começada
+            with self.subTest(k=k):
+                r, ids_antes, itens, sem_destino, temp = self._carga(ex.ANTIGO, corrigir_entre=True, interromper=k)
+                self.assertFalse([e for e in r["erros"] if "faixa temporária" in e or "EXI_REQ" in e],
+                                 r["erros"])
+                novo = copy.deepcopy(ex.ANTIGO)
+                ex.corrigir(novo)
+                _r0, _x, zero, _s0 = self._carga(novo)
+                self.assertEqual((sem_destino, temp), (0, 0))
+                self.assertEqual({k2: i for k2, *_m, i in itens if k2 in ids_antes}, ids_antes)  # mesmos ids
+                self.assertEqual([x[:5] for x in itens], [x[:5] for x in zero])  # 1..n por grupo, igual ao do zero
+
+
+def _pausada(cc, ctl, k):
+    """O que a execução pausada deixa: a etapa temporária (teto - posição do id no grupo) em toda linha ligada e as k
+    primeiras linhas (na ordem da chave da origem) já regravadas com o 1..n final da correção."""
+    lig = ("FROM exi_item x JOIN `%s`.conector_origem o ON o.id_destino=x.id AND o.tabela_origem='EXI_ITE'" % ctl)
+    with cc.cursor() as c:
+        c.execute("UPDATE exi_item d JOIN (SELECT x.id, ROW_NUMBER() OVER (PARTITION BY x.requisicao_id ORDER BY x.id)"
+                  " rn %s) r ON r.id=d.id SET d.sequencia = 65535 - r.rn + 1" % lig)
+        c.execute("SELECT x.id, x.requisicao_id %s ORDER BY CAST(o.chave_original AS UNSIGNED) LIMIT %d" % (lig, k))
+        pos = {}
+        for i, req in c.fetchall():
+            pos[req] = pos.get(req, 0) + 1
+            c.execute("UPDATE exi_item SET sequencia=%s WHERE id=%s", (pos[req], i))
+    cc.commit()
 
 
 @unittest.skipUnless(_mariadb(), "só no container do conector, com o MariaDB")

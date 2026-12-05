@@ -558,7 +558,7 @@ def _check_padrao(z):
 
 
 _ADOTAR_FORA_DO_LOTE = ("agrupar", "complementa", "adotar_ativo", "adotar_maior", "aplicar_em", "somar_chave",
-                        "senao_destino")
+                        "senao_destino", "ultima_vence")
 
 
 # carga-velocidade V6: código do espelho em que a igualdade `_ci` do banco é a do lower() (atalho do pré-carregado)
@@ -991,6 +991,9 @@ def planejar(mapa_exec, presentes, excluir=frozenset(carga.ORDEM)):
             pse = [mapa.condicao(x[13:]) for x in via if x.startswith("pendencia_se:")]
             if pse and pse[0]:  # recusas-fase3 (R2g, correção): condição só da pendência, não do valor
                 col["pendencia_se"] = pse[0]
+            nse = [mapa.condicao(x[11:]) for x in via if x.startswith("nulo_so_se:")]
+            if nse:  # rodada J (J-16): a referência sem par só fica NULL onde a condição vale; fora, recusa
+                col["nulo_so_se"] = nse[0] or {"invalida": True}
             se = [mapa.condicao(x[3:]) for x in via if x.startswith("se:")]
             if se and se[0]:
                 col["se"] = se[0]
@@ -1020,7 +1023,7 @@ def planejar(mapa_exec, presentes, excluir=frozenset(carga.ORDEM)):
         for c in decl[t]:  # recusas-fase3: o so_se da própria coluna sem encadeada conhece a regra dela
             for f in filtros:
                 if f["coluna"] == c.get("coluna") and not f.get("passos") and c.get("regra") in ZERO_NULO \
-                        and ("so_se:" in (c.get("via") or "")):
+                        and any(x.startswith("so_se:") for x in (c.get("via") or "").split(";")):
                     f["regra_coluna"] = c["regra"]
         chave = [x for x in (r.get("chave") or "").split(",") if x]
         lidas = list(chave)
@@ -1028,6 +1031,8 @@ def planejar(mapa_exec, presentes, excluir=frozenset(carga.ORDEM)):
         def ler(nome):
             if nome and nome not in lidas:
                 lidas.append(nome)
+        for dt in dts:  # J-14: a coluna que ordena as versões (`ultima_vence:`) é lida mesmo sem destino
+            ler((opcoes.get(dt) or {}).get("ultima_vence"))
         for dt in dts:
             for c in cols[dt]:
                 n = c["coluna"]
@@ -1043,6 +1048,8 @@ def planejar(mapa_exec, presentes, excluir=frozenset(carga.ORDEM)):
                     _ler_cond(c["se"], ler)
                 if c.get("pendencia_se") and "coluna" in c["pendencia_se"]:  # rodada G (G1): as colunas do aviso
                     _ler_cond(c["pendencia_se"], ler)
+                if c.get("nulo_so_se") and "coluna" in c["nulo_so_se"]:  # J-16
+                    _ler_cond(c["nulo_so_se"], ler)
                 for cd in list(c.get("redundante_se") or ()) + list(c.get("lixo_se") or ()):  # R2b, R3a
                     if "coluna" in cd:
                         _ler_cond(cd, ler)
@@ -1117,6 +1124,21 @@ def _inteiro(v):
 
 def _eh_zero(v):
     return isinstance(v, (int, float, decimal.Decimal)) and not isinstance(v, bool) and v == 0
+
+
+def _ordem_versao(data, chave):
+    """J-14 (decisão 128): ordem da versão da origem em texto comparável: a data (vazia antes de qualquer data) e, no
+    empate, a chave da origem (numérica comparada como número)."""
+    if data is None:
+        d = "0000-00-00 00:00:00.000000"
+    elif isinstance(data, datetime.datetime):
+        d = data.strftime("%Y-%m-%d %H:%M:%S.%f")
+    elif isinstance(data, datetime.date):
+        d = data.strftime("%Y-%m-%d 00:00:00.000000")
+    else:
+        d = str(data)
+    k = str(chave)
+    return "%s|%s" % (d, k.rjust(40, "0") if k.isdigit() else k)
 
 
 def _valor_legivel(x):
@@ -2340,6 +2362,8 @@ class CargaMapa(carga.Carga):
             raw, alvo, pr = self._seguir(linha, nome, c["passos"], pend, zero=bool(c.get("zero_e_chave")))
             if pr == "pai_inexistente" and self._fecho_l(t, chave, linha, c):
                 return None, (self._fecho_l(t, chave, linha, c), "baixa"), None  # recusas-fase3: pai que nunca existiu (lixo/redundante)
+            if pr and self._nulo_fora(linha, c, pr):  # J-16: sem par fora do `nulo_so_se:` recusa a linha
+                return None, (pr, GRAVIDADE_REGRA.get(pr, "media")), None
             if pr:
                 pend.append((pr, GRAVIDADE_REGRA.get(pr, "media")))
                 return None, None, None
@@ -2347,6 +2371,8 @@ class CargaMapa(carga.Carga):
                 return None, None, alvo  # rodada 4: pai por chave alternativa/encadeada em duas fases (UPDATE no fim)
             if alvo is not None:
                 x, pr, g = self._referencia_chave(t, chave, nome, alvo[0], alvo[1])
+                if pr and self._nulo_fora(linha, c, pr):  # J-16
+                    return None, (pr, g), None
                 if pr == "pai_pendente" and anulavel:  # recusas-fase2 (R9, M15): NULL com a pendência, linha gravada
                     pend.append((pr, g))
                     return None, None, None
@@ -2388,6 +2414,8 @@ class CargaMapa(carga.Carga):
                     x, pr, g = self._referencia_chave(t, chave, nome, c["referencia"], kn)
                     if not pr:
                         pend.append(("chave_normalizada", "baixa"))
+            if pr and self._nulo_fora(linha, c, pr):  # J-16
+                return None, (pr, g), None
             if pr == "pai_pendente" and anulavel:  # recusas-fase2 (R9, M15): NULL com a pendência, linha gravada
                 pend.append((pr, g))
                 return None, None, None
@@ -2419,6 +2447,14 @@ class CargaMapa(carga.Carga):
                 x = None
                 pend.append(fd)
         return x, None, None
+
+    def _nulo_fora(self, linha, c, pr):
+        """Rodada J (J-16): com `nulo_so_se:<condição>`, a referência sem par (pai_inexistente, pai_ambiguo,
+        pai_pendente) só deixa a coluna NULL onde a condição vale (ex.: a origem não tem a ligação); fora dela a linha
+        é recusada com a regra da referência (o NULL de uma ligação ambígua ou quebrada nunca é gravado)."""
+        cd = c.get("nulo_so_se")
+        return cd is not None and pr in ("pai_inexistente", "pai_ambiguo", "pai_pendente") and \
+            ("invalida" in cd or not self._cond(linha, cd))
 
     def _chave_normalizada(self, ref, raw):
         """recusas-fase3 (R2b, `normalizar`): a única chave do pai igual a `raw` com maiúsculas e sem espaços nas
@@ -4538,7 +4574,8 @@ class CargaMapa(carga.Carga):
             cache.setdefault((dt, rid), {})[tuple(nomes)] = tuple(lido)
         return lido
 
-    def _gravar_ou_adotar(self, dt, v, adotar, complementa=False, maior=(), ativo=(), fixas=(), nulo=()):
+    def _gravar_ou_adotar(self, dt, v, adotar, complementa=False, maior=(), ativo=(), fixas=(), nulo=(), ultima=None,
+                         ordem_col=None):
         """(id, adotado): com `adotar`, a linha do destino que já tem as mesmas colunas (uma só) é adotada; com
         `complementa`, a linha do pai (`id` resolvido pela referência) recebe as colunas por UPDATE. `fixas`:
         (destino, coluna) de constante ou presumida da declaração, fora da mescla da adoção (não é valor da origem)."""
@@ -4576,6 +4613,9 @@ class CargaMapa(carga.Carga):
                 k = _chave_adocao([v[a] for a in adotar])
                 if k is not None:
                     self.__dict__.setdefault("_cab_novo", []).append((dt, k, ids[0][0] if ids else None))
+            if len(ids) == 1 and ultima is not None and sincronizar_mod.criado_pelo_conector(self, dt, ids[0][0]):
+                self._ultima_vence(dt, ids[0][0], v, adotar, fixas, ultima, ordem_col=ordem_col)
+                return ids[0][0], True
             if len(ids) == 1:
                 maiores = [m for m in maior if v.get(m) is not None]
                 if maiores:  # rodada 6: `adotar_maior:` o contador adotado fica com o MAIOR (nunca recua)
@@ -4586,10 +4626,38 @@ class CargaMapa(carga.Carga):
                 self._mesclar(dt, ids[0][0], {k: x for k, x in v.items() if k not in maiores and (dt, k) not in fixas})
                 return ids[0][0], True
         rid = self._inserir(dt, v)
+        if ultima is not None:  # J-14: a versão que cria o registro é a vigente até chegar outra mais recente
+            self._ultima_vence(dt, rid, v, adotar, fixas, ultima, criada=True)
         novo = self.__dict__.get("_cab_novo")
         if novo and novo[-1][0] == dt and novo[-1][2] is None:
             novo[-1] = (dt, novo[-1][1], rid)
         return rid, False
+
+    def _versoes_legado(self, dt, rid, t, chave, cols, ordem_col):
+        """J-16: as versões de um registro anterior à J-14 (as outras chaves de `t` gravadas nele, pelo controle), com a
+        ordem pela data da origem; a mais nova leva as colunas preenchidas do registro (o vigente), as outras NULL
+        (colunas desconhecidas). Gravadas em `versao_mescla_migracao` (a próxima vez já não é legado)."""
+        if not ordem_col:
+            return []
+        ks = sorted({str(k) for (k,) in self._todas(
+            "SELECT chave_original FROM %s.conector_origem WHERE entidade_destino=%%s AND id_destino=%%s"
+            " AND tabela_origem=%%s" % self.ctl, (dt, rid, t))} - {chave}, key=_ord_chave)
+        if not ks:
+            return []
+        datas = self._coluna_pai(t, ordem_col)
+        vers = [[t, k, _ordem_versao(datas[k], k), None] for k in ks if k in datas]  # sem a linha na origem: fora
+        if not vers:
+            return []
+        atual = self._todas("SELECT %s FROM `%s` WHERE id=%%s" % (", ".join("`%s`" % k for k in cols), dt), (rid,)) \
+            if cols else [()]
+        max(vers, key=lambda x: x[2])[3] = [k for k, x in zip(cols, atual[0] if atual else ())
+                                            if x is not None and not (isinstance(x, str) and not x.strip())]
+        with self._c() as c:
+            for a, b, o, pr in vers:
+                c.execute("INSERT INTO versao_mescla_migracao (tabela_destino, registro_id, tabela_origem, chave_origem,"
+                          " ordem, preenchidas, criado_em) VALUES (%%s,%%s,%%s,%%s,%%s,%%s,%s)" % AGORA,
+                          (dt, rid, a, b, o, None if pr is None else ",".join(pr)))
+        return [tuple(x) for x in vers]
 
     # ----- rodada 5: continuidade (ADR 0006 e 0007) -----
     def _garantir(self, nome, ddl):
@@ -4597,6 +4665,90 @@ class CargaMapa(carga.Carga):
             with self._c() as c:
                 c.execute(ddl)
             self._criadas.add(nome)
+
+    def _ultima_vence(self, dt, rid, v, adotar, fixas, ordem, criada=False, ordem_col=None):
+        """J-14 (decisão 128, `ultima_vence:`): o registro adotado por várias versões da origem fica com a MAIS RECENTE
+        (`ordem`, `_ordem_versao`), inteira, inclusive as colunas vazias dela; nenhuma versão anterior completa coluna.
+        As versões substituídas ficam em `historico_mescla_migracao`: invariante (independente da ordem de leitura e da
+        divisão em faixas) = toda coluna preenchida de uma versão não vigente que difere da vigente tem a sua linha no
+        histórico, e só essas. `versao_mescla_migracao` guarda a ordem e as colunas preenchidas de cada versão (sem
+        valores). Pendência `mescla_conflito_origem_guardada` na versão que passa a ter valor guardado.
+        J-16: o histórico legado (de antes das versões registradas) nunca é apagado: só o das versões registradas é
+        refeito. Registro anterior à J-14 (nenhuma versão registrada) tocado pela primeira vez (diferencial/Sincronizar
+        que relê uma versão só): as outras versões do registro (`conector_origem`) são registradas com a ordem da
+        origem (`ordem_col`), e a relida só vence se for mais nova que a mais nova delas; a mais nova fica com as colunas
+        que o registro tem preenchidas (o vigente, guardado no histórico se a relida vencer), as demais com as colunas
+        desconhecidas (NULL: nada delas é refeito)."""
+        self.__dict__.get("_lido_cab", {}).pop((dt, rid), None)
+        t, chave = self._linha or ("", "")
+        chave = str(chave)
+        cols = sorted(k for k in v if k not in ("id", "origem") and k not in (adotar or ()) and (dt, k) not in fixas)
+        cheias = [k for k in cols if v[k] is not None and not (isinstance(v[k], str) and not v[k].strip())]
+        self._garantir("versao_mescla_migracao", continuidade.DDL_VERSAO_MESCLA)
+        self._garantir("historico_mescla_migracao", continuidade.DDL_MESCLA)
+        regs = self._todas("SELECT tabela_origem, chave_origem, ordem, preenchidas FROM versao_mescla_migracao"
+                           " WHERE tabela_destino=%s AND registro_id=%s", (dt, rid))
+        legado = not criada and not regs  # J-16: registro anterior à J-14, tocado pela primeira vez
+        outras = [(a, str(b), o, None if pr is None else [x for x in pr.split(",") if x]) for a, b, o, pr in regs
+                  if (a, str(b)) != (t, chave)]
+        if legado:
+            outras = self._versoes_legado(dt, rid, t, chave, cols, ordem_col)
+        hist = {}
+        for a, b, col, val in self._todas("SELECT tabela_origem, chave_origem, coluna, valor_origem"
+                                          " FROM historico_mescla_migracao WHERE tabela_destino=%s AND registro_id=%s",
+                                          (dt, rid)):
+            hist[(a, str(b), col)] = val
+        with self._c() as c:
+            c.execute("DELETE FROM versao_mescla_migracao WHERE tabela_destino=%s AND registro_id=%s"
+                      " AND tabela_origem=%s AND chave_origem=%s", (dt, rid, t, chave))
+            c.execute("INSERT INTO versao_mescla_migracao (tabela_destino, registro_id, tabela_origem, chave_origem,"
+                      " ordem, preenchidas, criado_em) VALUES (%%s,%%s,%%s,%%s,%%s,%%s,%s)" % AGORA,
+                      (dt, rid, t, chave, ordem, ",".join(cheias)))
+        if not cols:
+            return
+        atual = dict(zip(cols, self._todas("SELECT %s FROM `%s` WHERE id=%%s" % (
+            ", ".join("`%s`" % k for k in cols), dt), (rid,))[0]))
+        leg = lambda x: None if x is None or (isinstance(x, str) and not x.strip()) else _valor_legivel(x)  # noqa
+        novas = {}  # (tabela, chave, coluna) -> valor legível: o histórico desejado das versões refeitas aqui
+        if criada or not outras or ordem > max(o for _a, _b, o, _p in outras):
+            # esta versão vence: grava inteira; cada outra versão é refeita contra ela (o histórico de versão sem
+            # registro, legado da regra anterior, é refeito quando ela passar de novo)
+            if not criada:
+                with self._c() as c:
+                    c.execute("UPDATE `%s` SET %s WHERE id=%%s" % (dt, ", ".join("`%s`=%%s" % k for k in cols)),
+                              [v[k] for k in cols] + [rid])
+                if outras:
+                    self.cont["ultima_vence_substituidas"] = self.cont.get("ultima_vence_substituidas", 0) + 1
+            for a, b, _o, pr in outras:
+                for k in pr or ():
+                    if k in atual:
+                        x = hist.get((a, b, k), leg(atual[k]))  # sem linha no histórico: igual à vigente anterior
+                        if x is not None and x != leg(v[k]):
+                            novas[(a, b, k)] = x
+            refeitas = {(a, b) for a, b, _o, pr in outras if pr is not None} | {(t, chave)}
+            escopo = [] if legado else [h for h in hist if h[:2] in refeitas]  # J-16: o legado nunca é apagado
+        else:
+            # versão anterior à vigente: o registro fica como está; guarda o que esta versão traz de diferente
+            for k in cheias:
+                if leg(v[k]) != leg(atual[k]):
+                    novas[(t, chave, k)] = leg(v[k])
+            escopo = [] if legado else [h for h in hist if h[:2] == (t, chave)]
+        apagar = [h for h in escopo if novas.get(h) != hist[h]]
+        gravar = [(h, x) for h, x in novas.items() if h not in hist or h in apagar]
+        with self._c() as c:
+            for a, b, k in apagar:
+                c.execute("DELETE FROM historico_mescla_migracao WHERE tabela_destino=%s AND registro_id=%s"
+                          " AND coluna=%s AND tabela_origem=%s AND chave_origem=%s", (dt, rid, k, a, b))
+            for (a, b, k), x in gravar:
+                c.execute("INSERT INTO historico_mescla_migracao (tabela_destino, registro_id, coluna, valor_origem,"
+                          " tabela_origem, chave_origem, criado_em) VALUES (%%s,%%s,%%s,%%s,%%s,%%s,%s)" % AGORA,
+                          (dt, rid, k, x, a, b))
+        if gravar:
+            self.cont["mescla_conflitos"] = self.cont.get("mescla_conflitos", 0) + len(gravar)
+        antes = {h[:2] for h in hist}
+        for a, b in dict.fromkeys(h[:2] for h in novas):
+            if (a, b) == (t, chave) or (a, b) not in antes:  # a linha em gravação sempre; outra, só ao ganhar histórico
+                self._pendencia(a, b, "mescla_conflito_origem_guardada", "baixa")
 
     def _mesclar(self, dt, rid, v):
         """Mescla NÃO destrutiva (ADR 0007, 20): coluna vazia no destino recebe a da origem; conflito mantém o
@@ -5203,20 +5355,33 @@ class CargaMapa(carga.Carga):
                 ligadas = ("FROM `{dt}` x JOIN {ctl}.conector_origem o ON o.id_destino=x.id AND o.tabela_origem=%s"
                            " AND o.entidade_destino=%s").format(dt=dt, ctl=self.ctl)
                 grp = ", ".join("x.`%s`" % g for g in grupos[0]) or "NULL"
-                n_max, atual = self._todas("SELECT MAX(n), MAX(m) FROM (SELECT COUNT(*) n, MAX(x.`%s`) m %s GROUP BY %s)"
-                                           " g" % (col, ligadas, grp), (t, ent))[0]
+                n_max = self._todas("SELECT MAX(n) FROM (SELECT COUNT(*) n %s GROUP BY %s) g" % (ligadas, grp),
+                                    (t, ent))[0][0]
                 if not n_max:
                     continue
                 piso = teto - int(n_max) + 1  # faixa temporária [piso, teto]
-                if int(n_max) * 2 >= teto or (atual is not None and int(atual) >= piso
-                                              and self._um("SELECT COUNT(*) %s WHERE x.`%s` < %%s" % (ligadas, col),
-                                                           (t, ent, piso))):
+                if int(n_max) * 2 >= teto:
                     raise ErroCarga("I-3: %s.%s sem faixa temporária livre (grupo de %d linhas, tipo %s)"
                                     % (dt, col, n_max, tipo))
+                # J-12: retomável e idempotente. O temporário de cada linha é o teto menos a posição do id entre TODAS as
+                # linhas ligadas do grupo: a execução pausada no meio da regravação (parte no temporário, parte já no
+                # 1..n final) recebe na continuação o mesmo valor que a primeira passada deu; só muda quem não está nele.
+                alvo = ("(SELECT x.id, x.`{col}` v, %s - ROW_NUMBER() OVER (PARTITION BY {grp} ORDER BY x.id) + 1 a"
+                        " {lig})").format(col=col, grp=grp, lig=ligadas)
+                fora = int(self._um("SELECT COUNT(*) FROM %s r WHERE r.v >= %%s AND r.v <> r.a" % alvo,
+                                    (teto, t, ent, piso)) or 0)
                 with self._c() as c:
-                    c.execute("UPDATE `{dt}` d JOIN (SELECT x.id, ROW_NUMBER() OVER (PARTITION BY {grp} ORDER BY x.id)"
-                              " rn {lig}) r ON r.id=d.id SET d.`{col}` = %s - r.rn + 1".format(
-                                  dt=dt, grp=grp, lig=ligadas, col=col), (t, ent, teto))
+                    if fora:  # temporário anterior fora da posição (o grupo mudou): passa antes por uma faixa livre
+                        meio = piso - int(n_max)  # [meio, piso - 1]
+                        if self._um("SELECT COUNT(*) FROM `%s` WHERE `%s` BETWEEN %%s AND %%s" % (dt, col),
+                                    (meio, piso - 1)):
+                            raise ErroCarga("I-3: %s.%s sem faixa temporária livre (%d temporários de execução anterior"
+                                            " fora da posição, tipo %s)" % (dt, col, fora, tipo))
+                        c.execute("UPDATE `{dt}` d JOIN {alvo} r ON r.id=d.id SET d.`{col}` = r.a - %s"
+                                  " WHERE r.v >= %s AND r.v <> r.a".format(dt=dt, alvo=alvo, col=col),
+                                  (teto, t, ent, int(n_max), piso))
+                    c.execute("UPDATE `{dt}` d JOIN {alvo} r ON r.id=d.id SET d.`{col}` = r.a"
+                              " WHERE NOT (r.v <=> r.a)".format(dt=dt, alvo=alvo, col=col), (teto, t, ent))
                     self.cont["seq_temporaria"] = self.cont.get("seq_temporaria", 0) + c.rowcount
                 self._commit()
                 self.__dict__.setdefault("_seq_temp_fim", []).append((t, dt, col, ligadas, ent, piso))
@@ -5542,7 +5707,9 @@ class CargaMapa(carga.Carga):
                                     rid, adotado = self._gravar_ou_adotar(
                                         dt, v, op.get("adotar"), op.get("complementa") and v.get("id") is not None,
                                         ativo=op.get("adotar_ativo") or (), fixas=fixas,
-                                        nulo=op.get("adotar_nulo") or ())  # R2a: sem id, cria
+                                        nulo=op.get("adotar_nulo") or (),  # R2a: sem id, cria
+                                        ultima=_ordem_versao(linha.get(op["ultima_vence"]), chave)
+                                        if op.get("ultima_vence") else None, ordem_col=op.get("ultima_vence"))
                         for x in dif:  # recusas fase 3: a coluna ficou nula mesmo com o `@id:` (senao): a pendência
                             if x.col[0] == dt and v.get(x.col[1]) is None and id(x) not in dif_feitas:
                                 dif_feitas.add(id(x))
