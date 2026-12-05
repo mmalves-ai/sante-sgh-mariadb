@@ -717,7 +717,7 @@ export const versaoDoAlcance = (alcances: readonly AlcanceModulo[]) =>
   createHash('sha256').update(JSON.stringify(alcances)).digest('hex').slice(0, 12);
 
 /** Constantes exportadas pelos pacotes (ex.: listas de tabelas do contrato), usadas quando o módulo as importa. */
-function constantesDosPacotes(raiz: string): Map<string, ValorConstante> {
+export function constantesDosPacotes(raiz: string): Map<string, ValorConstante> {
   const textos = arquivos(resolve(raiz, 'packages'), /\.ts$/)
     .filter((f) => /[\\/]src[\\/]/.test(f))
     .map((f) => readFileSync(f, 'utf8'))
@@ -728,6 +728,15 @@ function constantesDosPacotes(raiz: string): Map<string, ValorConstante> {
 }
 
 export const PASTA_PERSISTENCIA = 'packages/persistencia/src';
+/**
+ * As pastas das portas compartilhadas: a persistência geral e a gravação comum da contabilidade
+ * (`@sgh/persistencia-contabil`: publicação do fato, fato do repasse e contabilização), que os módulos rodam ao declarar
+ * as listas `TABELAS_*` exportadas por ela (P10 P07).
+ */
+export const PASTAS_PORTAS_COMPARTILHADAS: readonly string[] = [
+  PASTA_PERSISTENCIA,
+  'packages/persistencia-contabil/src',
+];
 
 /** Porta compartilhada da persistência: a lista exportada das tabelas que ela grava e o uso do seu SQL. */
 export interface PortaCompartilhada {
@@ -741,11 +750,14 @@ export interface PortaCompartilhada {
  * grava, para a operação que a roda declarar). A operação que declara a lista inteira roda a porta na transação; o
  * papel do módulo precisa também do que o SQL dela lê (a produção do repasse lê regra, participante, glosa, parâmetro).
  */
-function portasCompartilhadas(raiz: string, modelo: ModeloBanco, pacotes: Constantes): PortaCompartilhada[] {
-  const pasta = resolve(raiz, PASTA_PERSISTENCIA);
-  if (!existsSync(pasta)) return [];
+export function portasCompartilhadas(
+  raiz: string,
+  modelo: ModeloBanco,
+  pacotes: Constantes,
+): PortaCompartilhada[] {
+  const pastas = PASTAS_PORTAS_COMPARTILHADAS.map((p) => resolve(raiz, p)).filter((p) => existsSync(p));
   const saida: PortaCompartilhada[] = [];
-  for (const f of arquivos(pasta, /\.ts$/)) {
+  for (const f of pastas.flatMap((p) => arquivos(p, /\.ts$/))) {
     const texto = readFileSync(f, 'utf8');
     const nomes = [...semComentarios(texto).matchAll(/^export\s+const\s+(TABELAS_[A-Z0-9_]+)\b/gm)].map(
       (m) => m[1]!,
