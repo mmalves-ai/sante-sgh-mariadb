@@ -279,16 +279,20 @@ describe.skipIf(SEM_BANCO)(`confirmação própria do pagamento do portal (Maria
       for (const id of formasPixAlheias)
         await e.executar('UPDATE forma_recebimento SET ativo = FALSE WHERE id = ?', [id]);
     });
-    expect(
-      await falha(confirmar({ transacao: t, resultado: 'aprovado', comprovante: 'c', por: 'retorno' })),
-    ).toBe('catalogo-incompleto');
-    await nucleo.escrever({ cliente: CLIENTE, correlacao: 'preparo-portal-pag' }, async (e) => {
-      await e.inserir(
-        "INSERT INTO forma_recebimento (codigo, descricao, meio, uso, criado_em) VALUES (?, 'PIX SINTETICO', 'pix', 'recebimento', ?)",
-        [FORMA, new Date()],
-      );
-    });
-    await nucleo.escrever({ cliente: CLIENTE, correlacao: 'preparo-portal-pag' }, devolverFormasPix);
+    try {
+      expect(
+        await falha(confirmar({ transacao: t, resultado: 'aprovado', comprovante: 'c', por: 'retorno' })),
+      ).toBe('catalogo-incompleto');
+      await nucleo.escrever({ cliente: CLIENTE, correlacao: 'preparo-portal-pag' }, async (e) => {
+        await e.inserir(
+          "INSERT INTO forma_recebimento (codigo, descricao, meio, uso, criado_em) VALUES (?, 'PIX SINTETICO', 'pix', 'recebimento', ?)",
+          [FORMA, new Date()],
+        );
+      });
+    } finally {
+      // Devolve as formas Pix da base mesmo se o caso falhar (o afterAll é só a segunda rede).
+      await nucleo.escrever({ cliente: CLIENTE, correlacao: 'preparo-portal-pag' }, devolverFormasPix);
+    }
   });
 
   it('aprovado: baixa no recebimento particular; a repetida não grava outro', async () => {
