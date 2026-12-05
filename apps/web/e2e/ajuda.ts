@@ -59,7 +59,8 @@ export async function semViolacaoAxe(page: Page, rotulo: string): Promise<void> 
     `[axe ${rotulo}] violações: ${r.violations.map((v) => `${v.id}(${v.impact ?? '?'})`).join(', ') || 'nenhuma'}`,
   );
   for (const g of graves)
-    for (const n of g.nodes.slice(0, 3)) console.log(`   ${g.id}: ${n.target.join(' ')}`);
+    for (const n of g.nodes.slice(0, 3))
+      console.log(`   ${g.id}: ${n.target.join(' ')} | ${(n.failureSummary ?? '').replace(/\s+/g, ' ')}`);
   expect(
     graves.map((v) => v.id),
     rotulo,
