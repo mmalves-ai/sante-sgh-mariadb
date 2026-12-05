@@ -1,8 +1,10 @@
 // Retenção das escritas de uma requisição (C2-011): nada confirma até quem abriu decidir; desfeita, nada fica; a
 // escrita fora da retenção (trilha da tentativa negada) confirma sozinha.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { BancoDuble, CONFIG_TESTE } from './duble-banco.spec-util.js';
-import { abrirRetencao, foraDaRetencao, retencaoAtual } from './retencao.js';
+import { abrirRetencao, ErroGravacaoIncompleta, foraDaRetencao, retencaoAtual } from './retencao.js';
+import { proximoNumero } from './sequencia.js';
+import type { FonteConexoes } from './transacao.js';
 import { escreverTransacao, lerSomente } from './transacao.js';
 
 const CTX = { cliente: 'teste_duble', estabelecimento: null, usuario: null, correlacao: 'c-1' };
@@ -104,5 +106,84 @@ describe('retenção das escritas', () => {
       await escreverTransacao(banco.fonte(), CONFIG_TESTE, CTX, (e) => e.executar('UPDATE a SET b = 1'));
     });
     expect(banco.estados).toEqual(['iniciar', 'confirmar', 'devolver']);
+  });
+
+  it('escritas aninhadas concorrentes (Promise.all) entram na fila do nível: savepoints nunca intercalam', async () => {
+    const banco = new BancoDuble();
+    const fonte = banco.fonte();
+    const r = abrirRetencao();
+    const lenta = () => new Promise((ok) => setTimeout(ok, 5));
+    await r.rodar(() =>
+      escreverTransacao(fonte, CONFIG_TESTE, CTX, () =>
+        Promise.all([
+          escreverTransacao(fonte, CONFIG_TESTE, CTX, async (e) => {
+            await lenta();
+            await e.executar('UPDATE a SET b = 1');
+          }),
+          escreverTransacao(fonte, CONFIG_TESTE, CTX, (e) => e.executar('UPDATE c SET d = 1')),
+        ]),
+      ),
+    );
+    expect(banco.que(/SAVEPOINT/).map((c) => c.sql)).toEqual([
+      'SAVEPOINT sgh_retida_1',
+      'SAVEPOINT sgh_retida_2',
+      'RELEASE SAVEPOINT sgh_retida_2',
+      'SAVEPOINT sgh_retida_3',
+      'RELEASE SAVEPOINT sgh_retida_3',
+      'RELEASE SAVEPOINT sgh_retida_1',
+    ]);
+    await r.confirmar();
+  });
+
+  it('confirma o banco do cliente por último; outro banco já confirmado e o do cliente falha: gravação incompleta', async () => {
+    const ordem: string[] = [];
+    const comFalha = (b: BancoDuble, banco: string, falhar: boolean): FonteConexoes => ({
+      cliente: 'teste_duble',
+      banco,
+      obter: async () => {
+        const c = b.conexao();
+        return {
+          ...c,
+          confirmar: async () => {
+            ordem.push(banco);
+            if (falhar) throw new Error('queda no COMMIT');
+          },
+        };
+      },
+    });
+    const cli = comFalha(new BancoDuble(), 'cliente_teste_duble', true);
+    const outro = comFalha(new BancoDuble(), 'plataforma', false);
+    const r = abrirRetencao();
+    const aviso = vi.fn();
+    r.aoConfirmar(aviso);
+    await r.rodar(async () => {
+      await escreverTransacao(cli, CONFIG_TESTE, CTX, (e) => e.executar('UPDATE a SET b = 1'));
+      await escreverTransacao(outro, CONFIG_TESTE, CTX, (e) => e.executar('UPDATE p SET q = 1'));
+    });
+    const erro = await r.confirmar().catch((e: unknown) => e);
+    expect(ordem).toEqual(['plataforma', 'cliente_teste_duble']);
+    expect(erro).toBeInstanceOf(ErroGravacaoIncompleta);
+    expect((erro as ErroGravacaoIncompleta).confirmados).toEqual(['plataforma']);
+    expect((erro as ErroGravacaoIncompleta).falhos).toEqual(['cliente_teste_duble']);
+    expect(aviso).not.toHaveBeenCalled();
+  });
+
+  it('o numerador roda numa transação própria, confirmada na hora (a trava não dura a requisição)', async () => {
+    const banco = new BancoDuble().quando(/FROM sequencia_negocio/, () => [
+      { id: 1, prefixo: 'N-', proximo_valor: 7, incremento: 1, valor_maximo: null, ativo: 1 },
+    ]);
+    const fonte = banco.fonte();
+    const r = abrirRetencao();
+    const n = await r.rodar(() =>
+      escreverTransacao(fonte, CONFIG_TESTE, CTX, async (e) => {
+        await e.executar('UPDATE a SET b = 1');
+        return proximoNumero(e, 'conta', null, { usuario: null, agora: new Date(0) });
+      }),
+    );
+    expect(n.formatado).toBe('N-7');
+    // retida aberta (iniciar) + a transação própria do numerador (iniciar, confirmar, devolver).
+    expect(banco.estados).toEqual(['iniciar', 'iniciar', 'confirmar', 'devolver']);
+    await r.desfazer();
+    expect(banco.estados.slice(-2)).toEqual(['desfazer', 'devolver']);
   });
 });

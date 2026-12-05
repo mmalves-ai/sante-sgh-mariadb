@@ -40,6 +40,7 @@ import {
   lerIdempotencia,
 } from './idempotencia.js';
 import { type NumeroNegocio, proximoNumero } from './sequencia.js';
+import { retencaoAtual } from './retencao.js';
 import type { Escritor, Leitor, Linha } from './transacao.js';
 import { type AcaoTrilha, type CargaEvento, chaveDoEvento, gravarOutbox, gravarTrilha } from './trilha.js';
 
@@ -450,8 +451,13 @@ export class Executor {
         ? await this.noPontoDeSalvamento(opcoes.escritor, corpo)
         : await this.deps.escrever(ctx, corpo, !opcoes.desfazer);
       registrar('sucesso');
-      if (!opcoes.escritor && !opcoes.desfazer && r.eventos.length > 0)
-        this.deps.aoConfirmar?.(ctx.cliente, r.eventos);
+      if (!opcoes.escritor && !opcoes.desfazer && r.eventos.length > 0) {
+        const aviso = () => this.deps.aoConfirmar?.(ctx.cliente, r.eventos);
+        // Requisição retida (C2-011): o aviso do outbox só sai depois da confirmação final; desfeita, não sai.
+        const retencao = retencaoAtual();
+        if (retencao) retencao.aoConfirmar(aviso);
+        else aviso();
+      }
       return { resultado: r.resultado, repetida: false, eventos: r.eventos, trilha: r.trilha };
     } catch (erro) {
       const traduzido = traduzirErro(erro);

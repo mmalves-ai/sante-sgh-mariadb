@@ -13,7 +13,7 @@ import {
   erroDeConexao,
   errnoDe,
 } from './erros.js';
-import { retencaoAtual } from './retencao.js';
+import { type EscritaPropria, foraDaRetencao, retencaoAtual } from './retencao.js';
 import { comRastro } from './telemetria.js';
 
 export type Linha = Record<string, unknown>;
@@ -228,6 +228,15 @@ export async function lerSomente<T>(
 }
 
 /**
+ * Para o escritor de uma escrita retida (C2-011), a escrita numa transação própria do mesmo banco, que confirma
+ * sozinha (numeradores e contadores: a trava da linha não dura a requisição inteira; desfeita a retenção, o número
+ * fica consumido, como numa sequência). Fora da retenção, null: use o próprio escritor.
+ */
+export function escritaForaDaRetencao(e: Escritor): EscritaPropria<Escritor> | null {
+  return retencaoAtual()?.escritaPropria(e.cliente) ?? null;
+}
+
+/**
  * Escrita numa transação no banco do cliente do contexto. `confirmar` false desfaz no fim (testes e simulação).
  * Erro em `fn`: desfaz e relança. Nenhuma transação cruza bancos.
  */
@@ -243,7 +252,13 @@ export async function escreverTransacao<T>(
   // Requisição com as escritas retidas (C2-011): a escrita fica num SAVEPOINT da transação retida, sem confirmar;
   // quem abriu a retenção confirma ou desfaz tudo no fim.
   const retencao = confirmar ? retencaoAtual() : null;
-  if (retencao) return retencao.escrever(fonte, (c) => fn(escritorSobre(c, config, ctx.cliente)));
+  if (retencao)
+    return retencao.escrever(
+      fonte,
+      (c) => fn(escritorSobre(c, config, ctx.cliente)),
+      // O que não pode prender trava de linha a requisição inteira (numerador) roda numa transação própria.
+      (g) => foraDaRetencao(() => escreverTransacao(fonte, config, ctx, g)),
+    );
   const conexao = await fonte.obter();
   let descartar = false;
   try {
