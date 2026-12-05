@@ -166,10 +166,10 @@ test.describe('Regras do rol e alçadas @P10 @08-SGO-L103 @fase7', () => {
     await page.getByTestId('rol-idadeMaxima').locator('input').fill('18');
     await data(page, 'rol-inicio', '01/01/2027');
     await expect(page.getByTestId('rol-falta')).toContainText('idade máxima menor que a mínima');
-    await expect(page.getByTestId('rol-salvar-regra').locator('button')).toBeDisabled();
+    await expect(page.getByTestId('rol-salvar-regra')).toBeDisabled();
     await page.getByTestId('rol-idadeMaxima').locator('input').fill('65');
     await expect(page.getByTestId('rol-falta')).toHaveCount(0);
-    await page.getByTestId('rol-salvar-regra').locator('button').click();
+    await page.getByTestId('rol-salvar-regra').click();
     await expect(page.getByTestId('rol-aviso')).toBeVisible();
     expect(pedidos.at(-1)).toMatchObject({
       caminho: '/api/operadora/regras-rol/7',
