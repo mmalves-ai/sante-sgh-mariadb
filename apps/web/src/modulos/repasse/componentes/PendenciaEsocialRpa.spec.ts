@@ -22,6 +22,14 @@ describe('PendenciaEsocialRpa', () => {
   it('descartar: manda descartar o S-1210 gerado', () => {
     expect(montar('descartar_s1210').text()).toContain('Descarte-o na fila do eSocial');
   });
+  it('aguardando a exclusão: o S-3000 gerado espera o aceite', () => {
+    expect(montar('aguardando_exclusao').text()).toBe('Aguardando o aceite da exclusão no eSocial');
+  });
+  it('enviar: o S-1210 anterior foi excluído e o pagamento novo pede um S-1210 novo', () => {
+    const t = montar('enviar_s1210').text();
+    expect(t).toContain('Gere e envie um S-1210 novo');
+    expect(t).not.toContain('enviar_s1210');
+  });
   it('sem pendência: nada aparece', () => {
     expect(montar(null).find('[data-testid="rp-pendencia-esocial-7"]').exists()).toBe(false);
     expect(montar(undefined).html()).not.toContain('Pendência');

@@ -100,7 +100,10 @@ export interface RpaRegistrado {
   readonly prestador: number;
   readonly situacao: string;
   readonly lancamentos: number;
-  /** P10-resto P02: a pendência do RPA no eSocial (descartar_s1210, retificar_s1210); nulo sem pendência. */
+  /**
+   * P10-resto P02: a pendência do RPA no eSocial (descartar_s1210, retificar_s1210, aguardando_exclusao,
+   * enviar_s1210; PENDENCIAS_ESOCIAL_RPA do domínio do repasse); nulo sem pendência.
+   */
   readonly pendenciaEsocial?: string | null;
 }
 

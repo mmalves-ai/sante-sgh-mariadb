@@ -7,11 +7,17 @@ export interface ChaveDoPedido {
   readonly assinatura: string;
 }
 
+/** 16 bytes aleatórios do gerador criptográfico em hex (32 caracteres); sem ele, falha (nunca um gerador previsível). */
+export function aleatorioHex16(
+  c: Pick<Crypto, 'getRandomValues'> | null = globalThis.crypto ?? null,
+): string {
+  if (!c?.getRandomValues) throw new Error('Gerador aleatório criptográfico indisponível neste navegador.');
+  return Array.from(c.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 let sequencia = 0;
 export function novaChaveCredenciamento(): string {
-  const aleatorio =
-    globalThis.crypto?.randomUUID?.().replace(/-/g, '') ??
-    `${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
+  const aleatorio = globalThis.crypto?.randomUUID?.().replace(/-/g, '') ?? aleatorioHex16();
   return `p10.cred.${Date.now().toString(36)}.${(sequencia++).toString(36)}.${aleatorio}`.slice(0, 80);
 }
 

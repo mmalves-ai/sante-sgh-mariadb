@@ -221,6 +221,9 @@ export const mensagensRepasse = {
         'Pendência no eSocial: o pagamento foi desfeito e o S-1210 gerado ainda não saiu. Descarte-o na fila do eSocial.',
       retificar_s1210:
         'Pendência no eSocial: o pagamento foi desfeito depois do S-1210 transmitido. Retifique-o com a nova data ou, se o RPA não for pago de novo, exclua-o (S-3000).',
+      aguardando_exclusao: 'Aguardando o aceite da exclusão no eSocial',
+      enviar_s1210:
+        'Pendência no eSocial: o S-1210 anterior foi excluído e o RPA foi pago de novo. Gere e envie um S-1210 novo com o pagamento.',
     },
     pendenciaEsocialOutra: 'Pendência no eSocial: {codigo}.',
   },

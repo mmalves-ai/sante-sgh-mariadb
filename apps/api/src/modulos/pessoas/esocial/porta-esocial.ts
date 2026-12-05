@@ -248,7 +248,10 @@ export interface RpaDoEsocial {
   /** AAAA-MM-DD: a baixa que quitou o título do RPA; nulo enquanto não pago. */
   readonly pagoEm: string | null;
   readonly enviadoEsocialEm: string | null;
-  /** P10-corr: o pagamento foi desfeito depois do S-1210 (descartar_s1210, retificar_s1210); nulo sem pendência. */
+  /**
+   * P10-corr: o pagamento foi desfeito depois do S-1210 (descartar_s1210, retificar_s1210, aguardando_exclusao,
+   * enviar_s1210; PENDENCIAS_ESOCIAL_RPA do domínio do repasse); nulo sem pendência.
+   */
   readonly pendenciaEsocial?: string | null;
   readonly cpf: string | null;
   readonly nome: string;
@@ -289,7 +292,7 @@ export interface GravadorEsocial {
   /**
    * P10-resto P02: a pendência do RPA no eSocial mudada pelo evento que a atende, na mesma transação dele: o descarte
    * do S-1210 a resolve; a exclusão (S-3000) gerada a deixa `aguardando_exclusao`; o retorno ou o descarte do S-3000 a
-   * resolve ou a devolve a `retificar_s1210` (regras do domínio, pendenciaRpaAoDesfazerS1210 e
+   * resolve, a devolve a `retificar_s1210` ou, aceito com o RPA pago de novo, a passa a `enviar_s1210` (regras do domínio, pendenciaRpaAoDesfazerS1210 e
    * pendenciaRpaAoConcluirS3000; a versão vista confere a concorrência).
    */
   mudarPendenciaRpa(x: {

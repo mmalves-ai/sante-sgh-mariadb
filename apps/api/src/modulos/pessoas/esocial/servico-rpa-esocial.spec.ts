@@ -355,6 +355,39 @@ describe('P10 P02: eventos do eSocial do RPA do autônomo', () => {
     expect(m.porta.rpasSinteticos.get(RPA.id)!.pendenciaEsocial).toBe('retificar_s1210');
   });
 
+  it('P10-resto-ajuste: S-1210 excluído (S-3000 aceito) com o RPA pago de novo pede um S-1210 NOVO', async () => {
+    const m = await montar();
+    m.porta.rpasSinteticos.set(RPA.id, { ...RPA, situacao: 'pago', pagoEm: '2026-11-05' });
+    const r = await m.periodicos.gerarEventosRpa(m.s, RPA.id, { gravar: true, eventos: ['S-1210'] });
+    const id = r.eventos[0]!.id!;
+    await retorno(m, id, true);
+    const pago = m.porta.rpasSinteticos.get(RPA.id)!;
+    m.porta.rpasSinteticos.set(RPA.id, {
+      ...pago,
+      situacao: 'enviado_esocial',
+      pagoEm: null,
+      pendenciaEsocial: 'retificar_s1210',
+    });
+    const alvo = (await m.porta.evento(m.s.porta, id))!.evento;
+    const ex = await m.esocial.excluir(m.s, id, {
+      versao: alvo.versao,
+      motivo: 'Pagamento desfeito',
+      gravar: true,
+    });
+    expect(m.porta.rpasSinteticos.get(RPA.id)!.pendenciaEsocial).toBe('aguardando_exclusao');
+    // Pago de novo enquanto o S-3000 corria; o aceite exclui o S-1210 antigo no eSocial.
+    const reaberto = m.porta.rpasSinteticos.get(RPA.id)!;
+    m.porta.rpasSinteticos.set(RPA.id, { ...reaberto, situacao: 'pago', pagoEm: '2026-11-20' });
+    await retorno(m, ex.eventos[0]!.id!, true);
+    expect((await m.porta.evento(m.s.porta, id))!.evento.situacao).toBe('excluido');
+    expect(m.porta.rpasSinteticos.get(RPA.id)!.pendenciaEsocial).toBe('enviar_s1210');
+    // O S-1210 novo (sem retificar o excluído) resolve a pendência.
+    const novo = await m.periodicos.gerarEventosRpa(m.s, RPA.id, { gravar: true, eventos: ['S-1210'] });
+    const ultimo = (await m.porta.evento(m.s.porta, novo.eventos[0]!.id!))!.evento;
+    expect(ultimo.eventoAnterior).toBeNull();
+    expect(m.porta.rpasSinteticos.get(RPA.id)!.pendenciaEsocial).toBeNull();
+  });
+
   it('P10-resto: RPA pago de novo: a exclusão do S-1210 antigo não resolve (falta o S-1210 novo)', async () => {
     const m = await montar();
     m.porta.rpasSinteticos.set(RPA.id, { ...RPA, situacao: 'pago', pagoEm: '2026-11-05' });

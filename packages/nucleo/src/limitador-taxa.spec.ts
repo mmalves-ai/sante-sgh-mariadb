@@ -49,6 +49,27 @@ describe('LimitadorTaxa (janela deslizante em memória)', () => {
     expect(l.livre('d')).toBe(true);
   });
 
+  it('reservar conta na hora (pedidos simultâneos não furam o teto) e liberar devolve o lugar', () => {
+    let t = 0;
+    const l = new LimitadorTaxa({ maximo: 2, janelaMs: 100 }, () => t);
+    const a = l.reservar('doc');
+    t = 1;
+    const b = l.reservar('doc');
+    expect(a).toBe(0);
+    expect(b).toBe(1);
+    expect(l.reservar('doc')).toBeNull();
+    l.liberar('doc', b as number);
+    expect(l.livre('doc')).toBe(true);
+    // Liberar uma marca que não existe não mexe na contagem.
+    l.liberar('doc', 99);
+    l.liberar('outra', 0);
+    expect(l.reservar('doc')).toBe(1);
+    expect(l.reservar('doc')).toBeNull();
+    l.liberar('doc', 0);
+    l.liberar('doc', 1);
+    expect(l.tamanho).toBe(0);
+  });
+
   it('recusa regra sem sentido', () => {
     expect(() => new LimitadorTaxa({ maximo: 0, janelaMs: 1 })).toThrow();
   });

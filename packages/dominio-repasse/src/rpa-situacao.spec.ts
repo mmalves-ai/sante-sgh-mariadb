@@ -93,8 +93,13 @@ describe('P10 P02: situação do RPA (eSocial e baixa do título)', () => {
     ).toEqual({
       pendenciaEsocial: 'retificar_s1210',
     });
-    // Pago de novo enquanto o S-3000 corria: o pagamento novo ainda pede o S-1210.
+    // Pago de novo enquanto o S-3000 corria: o S-1210 antigo foi excluído no eSocial, então o pagamento novo pede um
+    // S-1210 NOVO (não a retificação do excluído).
     expect(pendenciaRpaAoConcluirS3000('pago', 'aguardando_exclusao', 'S-1210', 'aceito')).toEqual({
+      pendenciaEsocial: 'enviar_s1210',
+    });
+    // Pago de novo e a exclusão rejeitada: o S-1210 antigo continua valendo e se retifica.
+    expect(pendenciaRpaAoConcluirS3000('pago', 'aguardando_exclusao', 'S-1210', 'rejeitado')).toEqual({
       pendenciaEsocial: 'retificar_s1210',
     });
     // Outro evento excluído ou outra pendência: nada muda.

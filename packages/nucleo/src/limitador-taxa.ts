@@ -56,6 +56,28 @@ export class LimitadorTaxa {
     return true;
   }
 
+  /**
+   * Reserva uma tentativa da chave antes de uma operação assíncrona: confere e conta na mesma volta síncrona, para que
+   * pedidos simultâneos não furem o teto (conferir antes do `await` e contar depois deixa todos passarem). Devolve a
+   * marca da reserva (para `liberar` quando a operação não deve contar) ou nulo quando passou do limite.
+   */
+  reservar(chave: string): number | null {
+    if (!this.livre(chave)) return null;
+    const t = this.agora();
+    this.contar(chave);
+    return t;
+  }
+
+  /** Desfaz uma reserva (a operação foi recusada ou não deve contar): tira uma marca igual à devolvida por `reservar`. */
+  liberar(chave: string, marca: number): void {
+    const l = this.marcas.get(chave);
+    if (!l) return;
+    const i = l.lastIndexOf(marca);
+    if (i < 0) return;
+    l.splice(i, 1);
+    if (l.length === 0) this.marcas.delete(chave);
+  }
+
   /** Quantos milissegundos até a próxima tentativa caber (0 quando já cabe). */
   esperaMs(chave: string): number {
     const t = this.agora();

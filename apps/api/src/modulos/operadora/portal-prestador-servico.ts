@@ -248,22 +248,37 @@ export class ServicoPortalPrestador {
     const doc = documento?.replace(/\D/g, '')
       ? `${hospital}|${createHash('sha256').update(documento.replace(/\D/g, '')).digest('hex')}`
       : null;
+    // A marca do documento é reservada ANTES do `await` (na mesma volta síncrona da conferência): pedidos simultâneos
+    // do mesmo documento não furam o teto. Ela é desfeita se o domínio recusar ou se o pedido já estava gravado.
     if (
       !this.credenciamentoPorOrigem.livre(origem) ||
       (doc !== null && !this.credenciamentoPorDocumento.livre(doc))
     )
-      throw new ErroProblema(
-        'muitas-tentativas',
-        429,
-        'Muitos pedidos',
-        'Já recebemos vários pedidos de credenciamento. Aguarde antes de enviar outro.',
-      );
+      throw this.muitosPedidos();
+    const marca = doc !== null ? this.credenciamentoPorDocumento.reservar(doc) : null;
+    if (doc !== null && marca === null) throw this.muitosPedidos();
     this.credenciamentoPorOrigem.contar(origem);
-    const r = await fn(this.c(hospital), (id, tabela) =>
-      this.trilha(hospital, evento, id, 'sucesso', ip, tabela),
-    );
-    if (doc !== null && (opcoes.novo?.(r) ?? true)) this.credenciamentoPorDocumento.contar(doc);
+    let r: T;
+    try {
+      r = await fn(this.c(hospital), (id, tabela) =>
+        this.trilha(hospital, evento, id, 'sucesso', ip, tabela),
+      );
+    } catch (e) {
+      if (doc !== null && marca !== null) this.credenciamentoPorDocumento.liberar(doc, marca);
+      throw e;
+    }
+    if (doc !== null && marca !== null && !(opcoes.novo?.(r) ?? true))
+      this.credenciamentoPorDocumento.liberar(doc, marca);
     return r;
+  }
+
+  private muitosPedidos(): ErroProblema {
+    return new ErroProblema(
+      'muitas-tentativas',
+      429,
+      'Muitos pedidos',
+      'Já recebemos vários pedidos de credenciamento. Aguarde antes de enviar outro.',
+    );
   }
 
   /** P10: a leitura pública (sem sessão) do catálogo do pedido de credenciamento: chave ligada e limite por origem. */
