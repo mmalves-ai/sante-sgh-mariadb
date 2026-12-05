@@ -26,7 +26,7 @@ import {
 import { definirOperacao, ErroOperacao, type Linha, recusa, type TxOperacao } from '@sgh/nucleo';
 import { solicitanteQueRespondeHoje } from '../cadastro/solicitante-vigente.js';
 import { totalDosItens } from '../faturamento/operacoes.js';
-import { contaAceitaLancamento } from '../faturamento/regras-conta.js';
+import { contaAceitaLancamento } from '@sgh/dominio-faturamento';
 import { sincronizarProducaoDaConta, TABELAS_SINCRONIZACAO_PRODUCAO } from '../repasse/producao-conta.js';
 
 const FUSO_PADRAO = 'America/Sao_Paulo';

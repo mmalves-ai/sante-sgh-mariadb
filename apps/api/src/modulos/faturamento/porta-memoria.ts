@@ -62,7 +62,7 @@ import type {
   PortaFaturamento,
   ResultadoSimulacao,
 } from './porta.js';
-import { conferirRecebimentoDaConta } from './regras-conta.js';
+import { conferirRecebimentoDaConta } from '@sgh/dominio-faturamento';
 import {
   emitidaDaMarca,
   marcaDaSituacao,

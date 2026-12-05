@@ -91,7 +91,7 @@ import {
   tiposDoGrupo,
   transicaoDaEtapa,
   valorDoItem,
-} from './regras-conta.js';
+} from '@sgh/dominio-faturamento';
 
 /** O mínimo do núcleo que a porta usa. */
 export type NucleoFaturamento = Pick<NucleoProprio, 'lerSomente' | 'criarExecutor'>;

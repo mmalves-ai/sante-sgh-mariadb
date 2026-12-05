@@ -70,7 +70,7 @@ import {
   conferirReaberturaConta,
   tiposDoGrupo,
   valorDoItem,
-} from './regras-conta.js';
+} from '@sgh/dominio-faturamento';
 
 /** Tabelas do pacote na conta tocadas ao lançar (06-FAT linha 20; a função mora nos ajustes, importada tarde). */
 const TABELAS_PACOTE_AO_LANCAR = [

@@ -21,7 +21,7 @@ import {
 } from '@sgh/dominio-faturamento';
 import type { TxOperacao } from '@sgh/nucleo';
 import { regrasContaDo } from './regras-conta-leitura.js';
-import { contaAceitaLancamento } from './regras-conta.js';
+import { contaAceitaLancamento } from '@sgh/dominio-faturamento';
 
 type Linha = Record<string, unknown>;
 const n = (v: unknown) => Number(v ?? 0);
