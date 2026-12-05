@@ -509,7 +509,8 @@ export class PortaLimitesUtilizacaoPropria {
   }
 
   /** Inclui o limite; o cadastro validado pelo domínio, as referências conferidas no estabelecimento. */
-  incluir(c: ContextoPorta, op: number, e: LimiteCadastro, trilha: Trilha): Promise<Gravado> {
+  async incluir(c: ContextoPorta, op: number, e: LimiteCadastro, trilha: Trilha): Promise<Gravado> {
+    // A recusa do cadastro volta como promessa rejeitada (quem chama trata igual às recusas do banco).
     exigir(problemasDoLimite(e));
     return this.gravar(
       c,
