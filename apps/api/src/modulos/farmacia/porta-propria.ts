@@ -850,14 +850,16 @@ export class PortaFarmaciaPropria implements PortaFarmacia {
       const fuso = await this.fuso(l, est);
       return (
         await l.consultar(
-          `SELECT di.id, dd.horario_administracao_id, di.insumo_id, ins.nome, di.quantidade, um.sigla, u.login, di.criado_em
+          `SELECT di.id, dd.horario_administracao_id, di.insumo_id, ins.nome, di.quantidade,
+                  COALESCE(um.sigla, di.unidade_medida_informada) AS sigla, u.login, di.criado_em
              FROM dose_dispensada dd
              JOIN dispensacao_item di ON di.id = dd.dispensacao_item_id AND di.excluido_em IS NULL
              JOIN dispensacao d ON d.id = di.dispensacao_id AND d.excluido_em IS NULL
              JOIN prescricao_item pi ON pi.id = di.prescricao_item_id
              LEFT JOIN item_prescritivel ip ON ip.id = pi.item_prescritivel_id
              JOIN insumo ins ON ins.id = di.insumo_id
-             JOIN unidade_medida um ON um.id = di.unidade_medida_id
+             -- J-19a (decisão 134): o item migrado sem a unidade no cadastro mostra o código informado na origem
+             LEFT JOIN unidade_medida um ON um.id = di.unidade_medida_id
              LEFT JOIN usuario u ON u.id = di.criado_por
             WHERE d.estabelecimento_id = ? AND dd.horario_administracao_id IN (${lista(ids.length)})
               AND dd.excluido_em IS NULL AND (ip.insumo_id IS NULL OR ip.insumo_id <> di.insumo_id)
