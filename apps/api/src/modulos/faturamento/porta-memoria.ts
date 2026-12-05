@@ -972,7 +972,7 @@ export class PortaFaturamentoMemoria implements PortaFaturamento {
     const x = s.contas.get(id);
     if (!x) return null;
     const so = this.soma(s, id);
-    const pac = legendaPacoteConta(x.pacote);
+    const pac = legendaPacoteConta(pacoteContaDaMarca(x.pacote));
     const pre =
       situacaoDaMarca(x.fechada) === 'aberta'
         ? conferirFechamento({
@@ -1092,7 +1092,7 @@ export class PortaFaturamentoMemoria implements PortaFaturamento {
       origemAConfirmar: o.aConfirmar,
       documentoOrigem: i.origem,
       noPacote: pacoteItemDaMarca(i.pacote) === 'incluso',
-      pacoteRotulo: legendaPacoteItem(i.pacote).rotulo,
+      pacoteRotulo: legendaPacoteItem(pacoteItemDaMarca(i.pacote)).rotulo,
       conferidoPor: i.conferidoPor,
       usuario: i.usuario,
       sigtap: i.sigtap,

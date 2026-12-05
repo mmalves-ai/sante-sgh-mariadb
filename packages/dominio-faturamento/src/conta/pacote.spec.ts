@@ -1,23 +1,32 @@
-// Regra 10 (ficha do M30): C conta por pacote; item S incluso, X excluído; P, D e F "a confirmar" (DP-46.5).
+// Regra 10 (ficha do M30): conta por pacote; item incluso ou excluído; marcas em aberto "a confirmar" (DP-46.5).
+// As legendas recebem só a palavra (a leitura da marca gravada é da porta).
 import { describe, expect, it } from 'vitest';
-import { conferirContaPacote, ehContaPacote, legendaPacoteConta, legendaPacoteItem } from '../index.js';
+import {
+  PACOTES_CONTA,
+  PACOTES_ITEM,
+  conferirContaPacote,
+  ehContaPacote,
+  legendaPacoteConta,
+  legendaPacoteItem,
+} from '../index.js';
 
 describe('pacote (regra 10)', () => {
   it('legenda da conta', () => {
-    expect(legendaPacoteConta('C')).toEqual({ rotulo: 'Conta por pacote', aConfirmar: false });
-    expect(legendaPacoteConta('N').aConfirmar).toBe(false);
-    expect(legendaPacoteConta(null).rotulo).toBe('Sem pacote');
-    for (const x of ['P', 'D', 'F']) expect(legendaPacoteConta(x).aConfirmar).toBe(true);
-    expect(legendaPacoteConta('Q').rotulo).toContain('a confirmar');
+    expect(legendaPacoteConta('por-pacote')).toEqual({ rotulo: 'Conta por pacote', aConfirmar: false });
+    expect(legendaPacoteConta('sem-pacote')).toEqual({ rotulo: 'Sem pacote', aConfirmar: false });
+    expect(legendaPacoteConta('a-confirmar').aConfirmar).toBe(true);
+    expect(legendaPacoteConta('desconhecido').rotulo).toContain('a confirmar');
+    for (const x of PACOTES_CONTA) expect(legendaPacoteConta(x).rotulo).not.toMatch(/\b[A-Z]\b/);
     expect(ehContaPacote('por-pacote')).toBe(true);
     for (const x of ['sem-pacote', 'a-confirmar', 'desconhecido'] as const)
       expect(ehContaPacote(x)).toBe(false);
   });
   it('legenda do item', () => {
-    expect(legendaPacoteItem('S').rotulo).toBe('Incluso no pacote');
-    expect(legendaPacoteItem('X').rotulo).toContain('Excluído');
-    expect(legendaPacoteItem('').rotulo).toBe('Fora de pacote');
-    expect(legendaPacoteItem('Z').aConfirmar).toBe(true);
+    expect(legendaPacoteItem('incluso').rotulo).toBe('Incluso no pacote');
+    expect(legendaPacoteItem('excluido').rotulo).toContain('Excluído');
+    expect(legendaPacoteItem('fora').rotulo).toBe('Fora de pacote');
+    expect(legendaPacoteItem('a-confirmar').aConfirmar).toBe(true);
+    for (const x of PACOTES_ITEM) expect(legendaPacoteItem(x).rotulo).not.toMatch(/\b[A-Z]\b/);
   });
   it('confere a conta pacote contra o pacote vigente (sem mudar o cálculo)', () => {
     const itens = [
