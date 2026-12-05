@@ -18,5 +18,6 @@ export * from './nucleo.js';
 export * from './pool.js';
 export * from './sequencia.js';
 export * from './telemetria.js';
+export * from './retencao.js';
 export * from './transacao.js';
 export * from './trilha.js';
