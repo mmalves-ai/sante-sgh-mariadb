@@ -32,10 +32,10 @@ Situação recontada por script na integrar-1, grupo C (25/11), pelas linhas de 
 | [04 Internação, centro cirúrgico e hotelaria](F78-04-internacao-cc-hotelaria.md) | 33 | 17/0/0 | 16/0/0 | 33 | integrar-4 (26/11, E2E dos lotes 1 e 2, commits 1b196ec7 e c1eec038): 3 de 4 funções Parciais com E2E verde viraram Coberta |
 | [05 Diagnóstico e suprimentos](F78-05-diagnostico-suprimentos.md) | 19 | 10/0/0 | 9/0/0 | 19 | integrar-4 (26/11, E2E dos lotes 1 e 2, commits 1b196ec7 e c1eec038): 3 de 5 funções Parciais com E2E verde viraram Coberta |
 | [06 Faturamento](F78-06-faturamento.md) | 24 | 13/2/0 | 9/0/0 | 22 | integrar-4 (26/11, E2E dos lotes 1 e 2, commits 1b196ec7 e c1eec038): 0 de 5 funções Parciais com E2E verde viraram Coberta |
-| [07 Financeiro e pessoas](F78-07-financeiro-pessoas.md) | 42 | 24/2/0 | 16/0/0 | 40 | integrar-4 (26/11, E2E dos lotes 1 e 2, commits 1b196ec7 e c1eec038): 8 de 10 funções Parciais com E2E verde viraram Coberta |
+| [07 Financeiro e pessoas](F78-07-financeiro-pessoas.md) | 42 | 25/1/0 | 16/0/0 | 41 | integrar-4 (26/11, E2E dos lotes 1 e 2, commits 1b196ec7 e c1eec038): 8 de 10 funções Parciais com E2E verde viraram Coberta |
 | [08 Operadora e integrações](F78-08-operadora-integracoes.md) | 25 | 16/3/0 | 6/0/0 | 22 | integrar-4 (26/11, E2E dos lotes 1 e 2, commits 1b196ec7 e c1eec038): 3 de 7 funções Parciais com E2E verde viraram Coberta |
 | [09 Completude](F78-09-completude.md) | 18 | 6/1/0 | 10/1/0 | 16 | integrar-4 (26/11, E2E dos lotes 1 e 2, commits 1b196ec7 e c1eec038): 1 de 5 funções Parciais com E2E verde viraram Coberta |
-| **Total** | **213** | **99/10/0** | **102/2/0** | **201** | |
+| **Total** | **213** | **100/9/0** | **102/2/0** | **202** | |
 
 ## Integração (24/11)
 
