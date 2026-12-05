@@ -10,6 +10,15 @@
       "data": "2026-10-19",
       "validoAte": "2026-11-18",
       "revisar": "trocar ou remover a exceção quando houver versão corrigida do braces, ou se o braces passar a entrar em dependência de produção"
+    },
+    {
+      "id": "GHSA-mp7h-j8pr-w35w",
+      "pacote": "vue-i18n@11.4.25 (e @intlify/core-base, @intlify/shared 11.4.25)",
+      "motivo": "Falso positivo da base OSV: a faixa 'introduced 7.0.0' sem versão corrigida tem last_known_affected_version_range '< 9.0.0'; a linha 9+ foi corrigida na 11.4.14 e o projeto usa a 11.4.25 (os outros 6 alertas do mesmo pacote caíram com a atualização).",
+      "aprovadoPor": "dono do projeto (responsável técnico), no chat da sessão Painel de Injeção, decisão 143",
+      "data": "2026-12-05",
+      "validoAte": "2027-01-04",
+      "revisar": "remover quando a base OSV corrigir a faixa do GHSA-mp7h-j8pr-w35w; se houver nova versão do vue-i18n com o alerta, reavaliar"
     }
   ]
 }
