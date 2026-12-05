@@ -19,6 +19,8 @@ import type { PortaAgenda } from '../agenda/porta.js';
 import { PortaAgendaMemoria } from '../agenda/porta-memoria.js';
 import { PortaAgendaPropria } from '../agenda/porta-propria.js';
 import { PORTA_SBIS, type PortaSbis } from '../administracao/sbis/porta.js';
+import type { ServicoAssinaturaDocumentos } from '../assinatura/aplicacao/documentos.js';
+import { SERVICO_DOCUMENTOS_ICP } from '../assinatura/simbolos.js';
 import { portaDoCadastro } from '../cadastro/modulo.js';
 import type { PortaCadastro } from '../cadastro/porta.js';
 import {
@@ -49,7 +51,12 @@ import { ServicoAgendaPortal } from './agenda/servico.js';
 import { canalDoAmbiente } from './aplicacao/canal.js';
 import { type ArmazemProvas, ArmazemProvasMemoria, criarArmazemProvas } from './aplicacao/provas.js';
 import { ServicoPortalPaciente } from './aplicacao/servico.js';
-import { fonteIpsDosLeitores, leitorProntuarioCopia, ligarPortalSintetico } from './ligacoes.js';
+import {
+  fonteIpsDosLeitores,
+  geradorPdfAssinado,
+  leitorProntuarioCopia,
+  ligarPortalSintetico,
+} from './ligacoes.js';
 import { PORTA_PORTAL_PACIENTE, type PortaPortalPaciente } from './porta.js';
 import { PortaPortalMemoria } from './porta-memoria.js';
 import { portaPortalIndisponivel, PortaPortalPropria } from './porta-propria.js';
@@ -202,16 +209,25 @@ export async function moduloPortalPaciente(
           servicoDocumentos: ServicoDocumentos | null,
           prescricao: PortaPrescricao | null,
           prontuario: PortaProntuario | null,
+          emissaoIcp: ServicoAssinaturaDocumentos | null,
         ) => {
           const configuracao =
             opcoes.configuracao !== undefined ? opcoes.configuracao : (fonte ?? configMemoria);
-          const servico = new ServicoPortalPaciente(porta, sadt, configuracao, armazem, {
-            rede,
-            produto: ctx.configuracao.produtoNome,
-            chaveMestra: chave,
-            estabelecimentoPadrao: codigos[0] ?? null,
-            estabelecimentos: codigos,
-          });
+          // W0-10: o PDF assinado pela emissão do módulo de assinatura (global); sem ele, o portal segue sem o PDF.
+          const servico = new ServicoPortalPaciente(
+            porta,
+            sadt,
+            configuracao,
+            armazem,
+            {
+              rede,
+              produto: ctx.configuracao.produtoNome,
+              chaveMestra: chave,
+              estabelecimentoPadrao: codigos[0] ?? null,
+              estabelecimentos: codigos,
+            },
+            geradorPdfAssinado(emissaoIcp),
+          );
           servico.canal = canalDoAmbiente(ctx.configuracao.ambiente, configuracao, rede);
           // W0-10 (M3): o pacote de portabilidade FHIR/IPS pelos leitores do cadastro, da SBIS e do PEP (módulos globais).
           if (documentos && servicoDocumentos && prescricao)
@@ -236,6 +252,7 @@ export async function moduloPortalPaciente(
           { token: SERVICO_DOCUMENTOS, optional: true },
           { token: PORTA_PRESCRICAO, optional: true },
           { token: PORTA_PRONTUARIO, optional: true },
+          { token: SERVICO_DOCUMENTOS_ICP, optional: true },
         ],
       },
       {

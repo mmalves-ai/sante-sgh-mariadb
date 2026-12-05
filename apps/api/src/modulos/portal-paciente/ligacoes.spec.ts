@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { comoTextoFormatado } from '../pep/prontuario-porta-propria.js';
 import type { PortaProntuario } from '../pep/porta.js';
-import { leitorProntuarioCopia, TETO_REGISTROS_COPIA } from './ligacoes.js';
+import { geradorPdfAssinado, leitorProntuarioCopia, TETO_REGISTROS_COPIA } from './ligacoes.js';
 import type { ContextoPortal, ContextoPortalNucleo, PortaPortalPaciente } from './porta.js';
 
 const NUCLEO = {
@@ -73,5 +73,25 @@ describe('W0-10 (M2): texto do prontuário na cópia do portal', () => {
     ]).ler({ rede: 'rede-x', hospital: 'H1' }, 5);
     expect(s!.linhas).toHaveLength(1);
     expect(s!.linhas[0]).toMatch(/^2026-10-03 10:00 · X: /);
+  });
+});
+
+describe('W0-10: PDF assinado do portal pela emissão do módulo de assinatura', () => {
+  it('com a emissão presente, o gerador é ligado e gera o PDF da assinatura no contexto do portal', async () => {
+    const chamadas: { c: unknown; assinatura: number }[] = [];
+    const pdf = new Uint8Array([0x25, 0x50, 0x44, 0x46]);
+    const gerar = geradorPdfAssinado({
+      gerarPdfAssinado: async (c, assinatura) => {
+        chamadas.push({ c, assinatura });
+        return pdf;
+      },
+    });
+    expect(gerar).not.toBeNull();
+    expect(await gerar!({ rede: 'rede-x', hospital: 'H1' }, 42)).toBe(pdf);
+    expect(chamadas).toEqual([{ c: { rede: 'rede-x', hospital: 'H1' }, assinatura: 42 }]);
+  });
+
+  it('sem a emissão, fica nulo (o portal segue sem o PDF, sem erro)', () => {
+    expect(geradorPdfAssinado(null)).toBeNull();
   });
 });

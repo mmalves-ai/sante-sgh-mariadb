@@ -3,19 +3,21 @@
 //     resumo clínico pelos leitores do PEP (problemas vigentes, alergias e os medicamentos da última prescrição do
 //     atendimento mais recente). Sem ela, a portabilidade atendida nunca libera o pacote (503 portabilidade-indisponivel);
 //   - na sessão sintética (memória), a área de privacidade vê e trata os pedidos abertos pelo portal, e a ouvidoria
-//     interna recebe as manifestações do portal (a mesma linha nas duas telas, como no banco).
+//     interna recebe as manifestações do portal (a mesma linha nas duas telas, como no banco);
+//   - o PDF assinado dos documentos do titular (download e pacote IPS), pela emissão do módulo de assinatura (global).
 import type { MedicamentoIps } from '@sgh/dominio-integracao';
 import { rtfParaTexto, textoCorrido } from '@sgh/dominio-pep';
 import { ErroProblema } from '../../problema.filter.js';
 import { estadoM10Sintetico } from '../administracao/fonte-memoria.js';
 import type { PortaSbis } from '../administracao/sbis/porta.js';
+import type { ServicoAssinaturaDocumentos } from '../assinatura/aplicacao/documentos.js';
 import type { PortaCadastro } from '../cadastro/porta.js';
 import type { PortaDocumentos } from '../pep/documentos-porta.js';
 import type { ServicoDocumentos } from '../pep/documentos-servico.js';
 import type { PortaProntuario } from '../pep/porta.js';
 import type { PortaPrescricao } from '../pep/prescricao-porta.js';
 import { gestaoQualidadeSintetica } from '../qualidade/porta-gestao-memoria.js';
-import type { FonteDadosIps, LeitorProntuarioCopia } from './aplicacao/servico.js';
+import type { FonteDadosIps, GeradorPdfAssinado, LeitorProntuarioCopia } from './aplicacao/servico.js';
 import type { PortaPortalPaciente } from './porta.js';
 import { PortaPortalMemoria } from './porta-memoria.js';
 
@@ -131,6 +133,16 @@ export function leitorProntuarioCopia(
       );
     return [{ titulo: 'Registros do prontuário', linhas: linhas.length ? linhas : ['Nenhum registro.'] }];
   };
+}
+
+/**
+ * W0-10: o PDF assinado (ICP-Brasil) dos documentos do titular, pela emissão do módulo de assinatura. Sem ela, nulo: o
+ * portal segue sem o arquivo (temPdf falso, pacote IPS sem os PDFs), sem erro.
+ */
+export function geradorPdfAssinado(
+  emissao: Pick<ServicoAssinaturaDocumentos, 'gerarPdfAssinado'> | null,
+): GeradorPdfAssinado | null {
+  return emissao ? (c, assinatura) => emissao.gerarPdfAssinado(c, assinatura) : null;
 }
 
 /** Sessão sintética: os pedidos do portal na privacidade e as manifestações do portal na ouvidoria interna. */
