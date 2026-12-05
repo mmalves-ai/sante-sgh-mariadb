@@ -43,6 +43,7 @@ import {
   ESCOPO_MENSAGENS_PACIENTE,
   PLATAFORMAS_APARELHO,
   podeRevogarAparelho,
+  validarRevogacaoAparelho,
   validarAparelhoComunicacao,
 } from '@sgh/dominio-integracao';
 import { ErroOperacao, type TxOperacao } from '@sgh/nucleo';
@@ -69,6 +70,15 @@ import {
 } from './aplicacao/credencial.js';
 
 export const PORTA_MENSAGENS_PACIENTE = Symbol('PORTA_MENSAGENS_PACIENTE');
+
+/**
+ * Escopo do aparelho no estabelecimento. O aparelho é do paciente (cadastro do cliente, usado pelo push de qualquer
+ * estabelecimento), mas a recepção só o vê e revoga quando o paciente tem comunicação neste estabelecimento: o mesmo
+ * recorte da visão por paciente (`doPaciente`, pedidos do estabelecimento). Parâmetro: o estabelecimento.
+ */
+const APARELHO_NO_ESTABELECIMENTO = `EXISTS (
+  SELECT 1 FROM pedido_mensagem_paciente q
+   WHERE q.paciente_id = a.paciente_id AND q.estabelecimento_id = ? AND q.excluido_em IS NULL)`;
 
 const hora = z
   .string()
@@ -692,14 +702,15 @@ export class PortaMensagensPacientePropria extends BaseComunicacaoPropria {
 
   /** Os aparelhos do paciente para o canal push (ativos e revogados, mais novos primeiro). */
   aparelhosDoPaciente(c: ContextoComunicacao, paciente: number): Promise<AparelhoComunicacaoLido[]> {
-    return this.ler(c, 'mensagens.aparelhos', async (l) =>
+    return this.ler(c, 'mensagens.aparelhos', async (l, est) =>
       (
         await l.consultar(
-          `SELECT id, identificador, plataforma, aceita_comunicacao, principal, criado_em, revogado_em, motivo_revogacao
-             FROM aparelho_comunicacao_paciente
-            WHERE paciente_id = ? AND excluido_em IS NULL
-            ORDER BY revogado_em IS NULL DESC, criado_em DESC LIMIT 50`,
-          [paciente],
+          `SELECT a.id, a.identificador, a.plataforma, a.aceita_comunicacao, a.principal, a.criado_em, a.revogado_em,
+                  a.motivo_revogacao
+             FROM aparelho_comunicacao_paciente a
+            WHERE a.paciente_id = ? AND a.excluido_em IS NULL AND ${APARELHO_NO_ESTABELECIMENTO}
+            ORDER BY a.revogado_em IS NULL DESC, a.criado_em DESC LIMIT 50`,
+          [paciente, est],
         )
       ).map((x) => ({
         id: num(x['id']),
@@ -717,23 +728,25 @@ export class PortaMensagensPacientePropria extends BaseComunicacaoPropria {
 
   /** Revoga o aparelho (a pedido do paciente, na recepção): o push deixa de usá-lo; o registro fica, com o motivo. */
   async revogarAparelho(c: ContextoComunicacao, id: number, motivo: string): Promise<{ id: number }> {
-    if (!motivo?.trim())
-      throw recusa([{ campo: 'motivo', codigo: 'motivo-obrigatorio', mensagem: 'Informe o motivo.' }]);
+    const erros = validarRevogacaoAparelho(motivo);
+    if (erros.length) throw recusa(erros, 'Revogação recusada');
     return this.gravar(
       c,
       'integracao.mensagem.revogar_aparelho',
       ['aparelho_comunicacao_paciente'],
-      async (tx) => {
+      async (tx, est) => {
+        // O aparelho de paciente sem comunicação neste estabelecimento não existe para ele (404, como o vizinho).
         const [a] = await tx.consultarParaAtualizar(
-          'SELECT id, versao, revogado_em FROM aparelho_comunicacao_paciente WHERE id = ? AND excluido_em IS NULL',
-          [id],
+          `SELECT a.id, a.versao, a.revogado_em FROM aparelho_comunicacao_paciente a
+            WHERE a.id = ? AND a.excluido_em IS NULL AND ${APARELHO_NO_ESTABELECIMENTO}`,
+          [id, est],
         );
         if (!a) throw naoEncontrado('Aparelho do paciente');
         if (!podeRevogarAparelho(dataOuNull(a['revogado_em'])))
           throw new ErroOperacao(409, 'aparelho-ja-revogado', 'Já revogado', 'O aparelho já está revogado.');
         await tx.alterar('aparelho_comunicacao_paciente', id, num(a['versao']), {
           revogado_em: new Date(),
-          motivo_revogacao: motivo.trim().slice(0, 500),
+          motivo_revogacao: motivo.trim(),
         });
         return { id };
       },

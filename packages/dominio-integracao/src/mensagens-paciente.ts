@@ -544,3 +544,18 @@ export function validarAparelhoComunicacao(a: {
 export function podeRevogarAparelho(revogadoEm: string | null): boolean {
   return revogadoEm === null;
 }
+
+/** Limite do motivo da revogação do aparelho (o mesmo da coluna). */
+export const MOTIVO_REVOGACAO_APARELHO_MAX = 500;
+
+/**
+ * A revogação do aparelho exige o motivo (a pedido do paciente, registrado na recepção) e não o corta em silêncio: o
+ * motivo acima do limite é recusado, nunca truncado.
+ */
+export function validarRevogacaoAparelho(motivo: string | null | undefined): ErroMensagem[] {
+  const m = (motivo ?? '').trim();
+  if (!m) return [erro('motivo', 'motivo-obrigatorio', 'Informe o motivo.')];
+  if (m.length > MOTIVO_REVOGACAO_APARELHO_MAX)
+    return [erro('motivo', 'motivo-longo', `Motivo com até ${MOTIVO_REVOGACAO_APARELHO_MAX} caracteres.`)];
+  return [];
+}

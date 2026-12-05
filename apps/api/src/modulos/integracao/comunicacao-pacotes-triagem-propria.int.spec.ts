@@ -473,7 +473,13 @@ describe.skipIf(SEM_BANCO)('F3.9-6 contra o MariaDB (contrato de efeito)', () =>
     expect(lidos).toHaveLength(1);
     expect(lidos[0]).toMatchObject({ identificadorFinal: 'o-0001', plataforma: 'android', revogadoEm: null });
 
+    // Escopo por estabelecimento: o outro estabelecimento (sem comunicação com o paciente) não vê nem revoga o aparelho.
+    expect(await msg.aparelhosDoPaciente(ctx2(), m.paciente)).toEqual([]);
+    expect((await erro(msg.revogarAparelho(ctx2(), ap.id, 'Tentativa de fora'))).status).toBe(404);
+    expect((await msg.aparelhosDoPaciente(ctx(), m.paciente))[0]?.revogadoEm).toBeNull();
+
     expect((await erro(msg.revogarAparelho(ctx(), ap.id, ' '))).codigo).toBe('motivo-obrigatorio');
+    expect((await erro(msg.revogarAparelho(ctx(), ap.id, 'x'.repeat(501)))).codigo).toBe('motivo-longo');
     await msg.revogarAparelho(ctx(), ap.id, 'Paciente pediu na recepção');
     expect((await erro(msg.revogarAparelho(ctx(), ap.id, 'de novo'))).codigo).toBe('aparelho-ja-revogado');
     expect((await erro(msg.pedir(ctx(), entrada()))).codigo).toBe('sem-contato');

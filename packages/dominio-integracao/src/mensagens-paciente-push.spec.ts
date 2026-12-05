@@ -5,6 +5,7 @@ import {
   escolherDestino,
   podePedirEnvio,
   podeRevogarAparelho,
+  validarRevogacaoAparelho,
   validarAparelhoComunicacao,
 } from './mensagens-paciente.js';
 
@@ -97,5 +98,12 @@ describe('cadastro do aparelho', () => {
   it('só revoga o aparelho ativo', () => {
     expect(podeRevogarAparelho(null)).toBe(true);
     expect(podeRevogarAparelho('2026-12-05T10:00:00.000Z')).toBe(false);
+  });
+
+  it('revogar exige o motivo e recusa o motivo acima do limite (sem cortar)', () => {
+    expect(validarRevogacaoAparelho('  ').map((e) => e.codigo)).toEqual(['motivo-obrigatorio']);
+    expect(validarRevogacaoAparelho(undefined).map((e) => e.codigo)).toEqual(['motivo-obrigatorio']);
+    expect(validarRevogacaoAparelho('x'.repeat(501)).map((e) => e.codigo)).toEqual(['motivo-longo']);
+    expect(validarRevogacaoAparelho(' Paciente pediu ')).toEqual([]);
   });
 });

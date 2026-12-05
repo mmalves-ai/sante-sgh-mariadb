@@ -1,10 +1,13 @@
 <script setup lang="ts">
 // P10 P04 (08-INTG L133): o canal push da comunicação com o paciente. O aparelho é cadastrado pela Hal-AI (pelo pedido em
 // que o paciente respondeu no aplicativo, com o consentimento dado no próprio aparelho); aqui a recepção vê os aparelhos
-// do paciente e revoga, com o motivo, quando o paciente pede. Do identificador só aparece o final.
+// do paciente e revoga, com o motivo, quando o paciente pede. Do identificador só aparece o final. Revogar só com a
+// permissão de enviar mensagem (a mesma da rota); cada aparelho tem o seu motivo.
+import { SanteBotao, SanteCampoTexto } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
-import { computed, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { pode } from '../../../casca/sessao/pode.js';
 import { aparelhosDoPaciente, revogarAparelho } from '../api-comunicacao.js';
 
 const props = defineProps<{ pacienteId: number | null }>();
@@ -37,15 +40,17 @@ const aparelhos = useQuery({
   queryFn: () => aparelhosDoPaciente(props.pacienteId!),
   enabled: computed(() => !!props.pacienteId),
 });
-const motivo = ref('');
+const podeRevogar = computed(() => pode('integracao.mensagem.enviar'));
+/** O motivo de cada aparelho, pelo id: digitar numa linha não mexe nas outras. */
+const motivos = reactive<Record<number, string>>({});
 const aviso = ref('');
 const falha = ref('');
 async function revogar(id: number) {
   aviso.value = '';
   falha.value = '';
   try {
-    await revogarAparelho(id, motivo.value);
-    motivo.value = '';
+    await revogarAparelho(id, (motivos[id] ?? '').trim());
+    delete motivos[id];
     aviso.value = t('revogadoOk');
     await qc.invalidateQueries({ queryKey: ['integracoes', 'mensagens', 'aparelhos'] });
   } catch (e) {
@@ -68,7 +73,7 @@ async function revogar(id: number) {
           <th>{{ t('plataforma') }}</th>
           <th>{{ t('cadastrado') }}</th>
           <th>{{ t('situacao') }}</th>
-          <th />
+          <th v-if="podeRevogar" />
         </tr>
       </thead>
       <tbody>
@@ -77,12 +82,20 @@ async function revogar(id: number) {
           <td>{{ a.plataforma }}</td>
           <td>{{ new Date(a.cadastradoEm).toLocaleString('pt-BR') }}</td>
           <td>{{ a.revogadoEm ? t('revogado', { m: a.motivoRevogacao ?? '' }) : t('ativo') }}</td>
-          <td>
+          <td v-if="podeRevogar">
             <template v-if="!a.revogadoEm">
-              <input v-model="motivo" :placeholder="t('motivo')" maxlength="500" />
-              <button type="button" :disabled="!motivo.trim()" @click="revogar(a.id)">
-                {{ t('revogar') }}
-              </button>
+              <SanteCampoTexto
+                :model-value="motivos[a.id] ?? ''"
+                :rotulo="t('motivo')"
+                :max-bytes="500"
+                obrigatorio
+                @update:model-value="(v: string) => (motivos[a.id] = v)"
+              />
+              <SanteBotao
+                :rotulo="t('revogar')"
+                :desabilitado="!(motivos[a.id] ?? '').trim()"
+                @acionar="revogar(a.id)"
+              />
             </template>
           </td>
         </tr>
