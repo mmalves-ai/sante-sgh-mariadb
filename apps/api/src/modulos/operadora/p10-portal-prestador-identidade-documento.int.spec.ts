@@ -80,7 +80,7 @@ describe.skipIf(SEM_BANCO)(
           login: LOGIN,
           nome: 'Responsável sintético P10',
           funcoes: '1,3',
-          tipoAtendimento: 0,
+          tipoAtendimento: null,
           ativacaoResumo: sha(codigo),
           ativacaoValidade: daqui(60),
           usuario: 'p10',
@@ -94,7 +94,7 @@ describe.skipIf(SEM_BANCO)(
             login: LOGIN,
             nome: 'x',
             funcoes: '1',
-            tipoAtendimento: 0,
+            tipoAtendimento: null,
             ativacaoResumo: sha('outro'),
             ativacaoValidade: daqui(60),
             usuario: 'p10',
@@ -102,6 +102,43 @@ describe.skipIf(SEM_BANCO)(
         )
         .catch((x: unknown) => x);
       expect(String((repetida as { codigo?: string }).codigo ?? repetida)).toContain('login-em-uso');
+      // NULL = todos os tipos de atendimento (sem sentinela 0).
+      const [tipo] = await nucleo.lerSomente({ cliente: CLIENTE, correlacao: 't-p10-tipo' }, (l) =>
+        l.consultar(
+          'SELECT tipo_atendimento_portal AS t, credencial_pendente AS p FROM conta_portal_prestador WHERE id = ?',
+          [criada.id],
+        ),
+      );
+      expect(tipo).toMatchObject({ t: null });
+      expect(Number(tipo!['p'])).toBe(0);
+
+      // Prestador do cadastro de outro estabelecimento: como se não existisse.
+      const moverPrestador = (est: number) =>
+        nucleo.escrever({ cliente: CLIENTE, correlacao: 't-p10-prest' }, (e) =>
+          e.executar('UPDATE prestador_rede SET estabelecimento_id = ? WHERE id = ?', [est, m.prestador]),
+        );
+      await moverPrestador(m.outroEst);
+      try {
+        const deOutro = await atendimento
+          .gravar(contexto(m), T('operadora.portal.acesso-criado'), (g) =>
+            g.criarAcesso({
+              operadora: m.operadora,
+              prestador: m.prestador,
+              login: 'p10-outro-est@exemplo.invalid',
+              nome: 'Responsável de outro estabelecimento',
+              funcoes: '1',
+              tipoAtendimento: null,
+              ativacaoResumo: sha('outro-est'),
+              ativacaoValidade: daqui(60),
+              usuario: 'p10',
+            }),
+          )
+          .catch((x: unknown) => x);
+        expect(deOutro).toBeInstanceOf(Error);
+        expect(String((deOutro as { codigo?: string }).codigo ?? deOutro)).not.toContain('login-em-uso');
+      } finally {
+        await moverPrestador(m.est);
+      }
 
       const pelaAtivacao = await atendimento.acessoParaEntrada(contexto(m), { ativacaoResumo: sha(codigo) });
       expect(pelaAtivacao).toMatchObject({
@@ -161,7 +198,7 @@ describe.skipIf(SEM_BANCO)(
 
       const v = bloqueada?.versao ?? 0;
       const alterada = await atendimento.gravar(contexto(m), T('operadora.portal.acesso-alterado'), (g) =>
-        g.alterarAcesso({ id: criada.id, versao: v, usuario: 'p10', funcoes: '1,7', tipoAtendimento: 0 }),
+        g.alterarAcesso({ id: criada.id, versao: v, usuario: 'p10', funcoes: '1,7', tipoAtendimento: null }),
       );
       const funcoes = await ler(
         `SELECT fp.codigo, cf.excluido_em FROM conta_portal_prestador_funcao cf

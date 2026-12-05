@@ -97,6 +97,13 @@ describe.skipIf(SEM_BANCO)('regras do rol e alçadas (MariaDB, cliente f22_o2)',
         ])
       )[0]?.['id'],
     );
+    // O autorizador da alçada precisa de vínculo vigente com o estabelecimento da sessão.
+    await escrever(
+      `INSERT INTO usuario_estabelecimento (usuario_id, estabelecimento_id, vigencia_inicio, criado_em)
+       SELECT ?, ?, '2020-01-01', NOW(3) FROM DUAL WHERE NOT EXISTS (
+         SELECT 1 FROM usuario_estabelecimento WHERE usuario_id = ? AND estabelecimento_id = ? AND excluido_em IS NULL)`,
+      [m.usuario, m.estabelecimento, m.usuario, m.estabelecimento],
+    );
     porta = new PortaRegrasRolAlcadasPropria(nucleo, CLIENTE);
   }, 120_000);
   afterAll(async () => {
@@ -219,5 +226,49 @@ describe.skipIf(SEM_BANCO)('regras do rol e alçadas (MariaDB, cliente f22_o2)',
     });
     const { auditores } = await porta.alcadas(contexto(m), m.operadora);
     expect(auditores.find((x) => x.id === auditor)).toMatchObject({ alcada: a.id, limite: 300 });
+  });
+
+  it('usuário sem vínculo vigente com o estabelecimento: fora do combo e recusado como autorizador', async () => {
+    const [u] = await ler('SELECT login FROM usuario WHERE id = ?', [m.usuario]);
+    const login = String(u!['login']);
+    const vinculos = await ler(
+      'SELECT id FROM usuario_estabelecimento WHERE usuario_id = ? AND estabelecimento_id = ? AND excluido_em IS NULL',
+      [m.usuario, m.estabelecimento],
+    );
+    expect((await porta.usuarios(contexto(m), login)).some((o) => o.id === m.usuario)).toBe(true);
+    await escrever(
+      `UPDATE usuario_estabelecimento SET excluido_em = NOW(3) WHERE id IN (${vinculos.map(() => '?').join(',')})`,
+      vinculos.map((v) => v['id']),
+    );
+    try {
+      expect((await porta.usuarios(contexto(m), login)).some((o) => o.id === m.usuario)).toBe(false);
+      expect(
+        await recusada(
+          porta.incluirAlcada(
+            contexto(m),
+            m.operadora,
+            {
+              usuario: m.usuario,
+              nivel: 3,
+              tipoAutorizador: 'medico',
+              superior: null,
+              valorLimite: 100,
+              autorizaGuia: true,
+              autorizaProcedimento: false,
+              autorizaProrrogacao: false,
+              negaItem: false,
+              inicio: '2031-01-01',
+              fim: null,
+            },
+            trilhaTela(m, 'alcada_autorizador_plano', 'x'),
+          ),
+        ),
+      ).toBe('referencia-inexistente');
+    } finally {
+      await escrever(
+        `UPDATE usuario_estabelecimento SET excluido_em = NULL WHERE id IN (${vinculos.map(() => '?').join(',')})`,
+        vinculos.map((v) => v['id']),
+      );
+    }
   });
 });

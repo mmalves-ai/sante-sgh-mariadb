@@ -4,7 +4,9 @@ import {
   problemasDoCadastroDaAlcada,
   problemasDaLigacaoAlcada,
   problemasDaRegraRol,
+  problemasDeSobreposicao,
   type RegraRolCadastro,
+  vigenciasSobrepoem,
 } from './cadastro-rol-alcada.js';
 
 const regra: RegraRolCadastro = {
@@ -102,5 +104,34 @@ describe('ligação da alçada ao auditor', () => {
       'alcada-de-outra-categoria',
       'limite-acima-da-alcada',
     ]);
+  });
+});
+
+describe('sobreposição de vigência (regra do rol e alçada)', () => {
+  it('fim aberto sobrepõe tudo o que vem depois; períodos colados no mesmo dia sobrepõem', () => {
+    expect(vigenciasSobrepoem({ inicio: '2026-01-01', fim: null }, { inicio: '2030-01-01', fim: null })).toBe(
+      true,
+    );
+    expect(
+      vigenciasSobrepoem({ inicio: '2026-01-01', fim: '2026-03-31' }, { inicio: '2026-03-31', fim: null }),
+    ).toBe(true);
+  });
+  it('período encerrado antes do início da nova não sobrepõe', () => {
+    expect(
+      vigenciasSobrepoem({ inicio: '2026-04-01', fim: null }, { inicio: '2026-01-01', fim: '2026-03-31' }),
+    ).toBe(false);
+    expect(
+      vigenciasSobrepoem({ inicio: '2026-01-01', fim: '2026-02-28' }, { inicio: '2026-03-01', fim: null }),
+    ).toBe(false);
+  });
+  it('devolve o código da recusa pelo tipo', () => {
+    const v = [{ inicio: '2026-01-01', fim: null }];
+    expect(problemasDeSobreposicao('regra', { inicio: '2026-05-01', fim: null }, v)).toEqual([
+      { codigo: 'regra-sobreposta', campo: 'inicio' },
+    ]);
+    expect(problemasDeSobreposicao('alcada', { inicio: '2025-01-01', fim: '2025-12-31' }, v)).toEqual([]);
+    expect(problemasDeSobreposicao('alcada', { inicio: '2025-06-01', fim: '2026-01-01' }, v)[0]?.codigo).toBe(
+      'alcada-sobreposta',
+    );
   });
 });

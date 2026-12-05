@@ -163,3 +163,28 @@ export function problemasDaLigacaoAlcada(l: LigacaoAlcadaAuditor): ProblemaCadas
   }
   return p;
 }
+
+/** Período de vigência em datas ISO (AAAA-MM-DD); fim null = em aberto. */
+export interface VigenciaRol {
+  readonly inicio: string;
+  readonly fim: string | null;
+}
+
+/** Duas vigências se sobrepõem quando cada uma começa antes (ou no dia) do fim da outra; fim aberto vale para sempre. */
+export function vigenciasSobrepoem(a: VigenciaRol, b: VigenciaRol): boolean {
+  return (a.fim === null || a.fim >= b.inicio) && (b.fim === null || b.fim >= a.inicio);
+}
+
+/**
+ * Regra do rol (mesmo procedimento) ou alçada (mesmo usuário) nova contra as vigentes já gravadas do mesmo alvo na
+ * operadora: só uma vigente por dia. Devolve o problema com o código da recusa ('regra-sobreposta' ou 'alcada-sobreposta').
+ */
+export function problemasDeSobreposicao(
+  tipo: 'regra' | 'alcada',
+  nova: VigenciaRol,
+  existentes: readonly VigenciaRol[],
+): ProblemaCadastroRol[] {
+  return existentes.some((x) => vigenciasSobrepoem(nova, x))
+    ? [{ codigo: tipo === 'regra' ? 'regra-sobreposta' : 'alcada-sobreposta', campo: 'inicio' }]
+    : [];
+}

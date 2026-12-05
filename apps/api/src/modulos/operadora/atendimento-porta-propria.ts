@@ -211,7 +211,7 @@ function contaDaLinha(x: Linha): DadosAcessoPortalPrestador {
     login: txt(x['login']),
     nome: txt(x['nome_responsavel'] ?? x['operador_nome'] ?? x['login']),
     funcoes: funcoesDosCodigos(txtOuNulo(x['funcao_codigos'])),
-    tipoAtendimento: num(x['tipo_atendimento_portal']),
+    tipoAtendimento: numOuNulo(x['tipo_atendimento_portal']),
     situacao: SITUACAO_CONTA[txt(x['situacao'])] ?? 'pendente',
     ativacaoValidaAte: txt(x['situacao']) === 'convidada' ? instante(x['ativacao_valida_ate']) : null,
     tentativas: num(x['tentativas_falhas']),
@@ -841,9 +841,11 @@ export class PortaAtendimentoOperadoraPropria
       },
       async criarAcesso(x) {
         await exigirOperadora(tx, est, x.operadora);
-        const pr = await tx.uma('SELECT id FROM prestador_rede WHERE id = ? AND excluido_em IS NULL', [
-          x.prestador,
-        ]);
+        // O prestador é do cadastro da rede do estabelecimento da sessão; de outro, é como se não existisse.
+        const pr = await tx.uma(
+          'SELECT id FROM prestador_rede WHERE id = ? AND estabelecimento_id = ? AND excluido_em IS NULL',
+          [x.prestador, est],
+        );
         if (!pr) throw inexistente('O prestador');
         const usado = await tx.uma(
           'SELECT id FROM conta_portal_prestador WHERE operadora_saude_id = ? AND login = ?',
@@ -883,6 +885,7 @@ export class PortaAtendimentoOperadoraPropria
           convidada_em: new Date(),
           ativacao_resumo: a.ativacaoResumo,
           ativacao_valida_ate: new Date(a.ativacaoValidade),
+          credencial_pendente: false,
           resumo_senha: null,
           segredo_segundo_fator_cifrado: null,
           segundo_fator_ativo: false,

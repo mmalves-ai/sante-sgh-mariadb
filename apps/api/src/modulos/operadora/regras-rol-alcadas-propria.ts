@@ -10,6 +10,7 @@ import {
   problemasDoCadastroDaAlcada,
   problemasDaLigacaoAlcada,
   problemasDaRegraRol,
+  problemasDeSobreposicao,
   type RegraRolCadastro,
   type TipoAutorizador,
 } from '@sgh/dominio-operadora';
@@ -107,7 +108,16 @@ const DETALHE: Record<string, string> = {
   'alcada-fora-da-vigencia': 'A alçada escolhida não está vigente.',
   'alcada-de-outra-categoria': 'A alçada é de outro tipo de autorizador que a categoria do auditor.',
   'limite-acima-da-alcada': 'O limite do auditor não pode passar do valor limite da alçada.',
+  'regra-sobreposta':
+    'Já existe regra deste procedimento vigente no período; encerre a anterior antes do início da nova.',
+  'alcada-sobreposta':
+    'Este usuário já tem alçada vigente no período; encerre a anterior antes do início da nova.',
 };
+
+/** As vigências gravadas (ativas) para a conferência de sobreposição, que é do domínio. */
+function vigencias(rs: readonly Record<string, unknown>[]): { inicio: string; fim: string | null }[] {
+  return rs.map((r) => ({ inicio: dataIso(r['vigencia_inicio']) ?? '', fim: dataIso(r['vigencia_fim']) }));
+}
 
 function exigir(problemas: readonly ProblemaCadastroRol[]): void {
   const p = problemas[0];
@@ -249,16 +259,19 @@ export class PortaRegrasRolAlcadasPropria {
     );
   }
 
-  /** Usuários ativos pelo login ou pelo nome, para o combo da alçada. */
+  /** Usuários ativos com vínculo vigente no estabelecimento da sessão, pelo login ou pelo nome, para o combo da alçada. */
   usuarios(c: ContextoPorta, termo: string): Promise<OpcaoRol[]> {
     const t = termo.trim();
     if (t.length < 2) return Promise.resolve([]);
-    return this.ler(c, async (l) =>
+    return this.ler(c, async (l, est) =>
       (
         await l.consultar(
-          `SELECT id, CONCAT(login, ' — ', nome) AS rotulo FROM usuario
-            WHERE excluido_em IS NULL AND (login LIKE ? OR nome LIKE ?) ORDER BY login LIMIT 30`,
-          [inicioLike(t), trechoLike(t)],
+          `SELECT DISTINCT u.id, CONCAT(u.login, ' — ', u.nome) AS rotulo, u.login FROM usuario u
+             JOIN usuario_estabelecimento ue ON ue.usuario_id = u.id
+            WHERE u.excluido_em IS NULL AND ue.estabelecimento_id = ? AND ue.excluido_em IS NULL
+              AND (ue.vigencia_fim IS NULL OR ue.vigencia_fim >= CURDATE())
+              AND (u.login LIKE ? OR u.nome LIKE ?) ORDER BY u.login LIMIT 30`,
+          [est, inicioLike(t), trechoLike(t)],
         )
       ).map((r) => ({ id: Number(r['id']), rotulo: textoObrigatorio(r['rotulo']) })),
     );
@@ -291,19 +304,14 @@ export class PortaRegrasRolAlcadasPropria {
         throw recusa('referencia-inexistente', 'O procedimento escolhido não existe.', {
           campos: ['procedimento'],
         });
-      const sobreposta = await tx.consultarParaAtualizar(
-        `SELECT id FROM regra_cobertura_rol
-          WHERE operadora_saude_id = ? AND item_faturavel_id = ? AND ativo = TRUE
-            AND (vigencia_fim IS NULL OR vigencia_fim >= ?) AND (? IS NULL OR vigencia_inicio <= ?)`,
-        [op, e.procedimento, e.inicio, e.fim, e.fim],
-        { teto: 1 },
+      // Trava as regras do mesmo procedimento na operadora; a sobreposição de vigência é regra do domínio.
+      const existentes = await tx.consultarParaAtualizar(
+        `SELECT vigencia_inicio, vigencia_fim FROM regra_cobertura_rol
+          WHERE operadora_saude_id = ? AND item_faturavel_id = ? AND ativo = TRUE`,
+        [op, e.procedimento],
+        { teto: 5000 },
       );
-      if (sobreposta.length)
-        throw recusa(
-          'regra-sobreposta',
-          'Já existe regra deste procedimento vigente no período; encerre a anterior antes do início da nova.',
-          { campos: ['inicio'] },
-        );
+      exigir(problemasDeSobreposicao('regra', { inicio: e.inicio, fim: e.fim }, vigencias(existentes)));
       const id = await tx.incluir('regra_cobertura_rol', {
         operadora_saude_id: op,
         item_faturavel_id: e.procedimento,
@@ -399,7 +407,15 @@ export class PortaRegrasRolAlcadasPropria {
     exigir(problemasDoCadastroDaAlcada(e));
     return this.gravar(c, 'operadora.alcada.incluir', 'alcada_autorizador_plano', trilha, async (tx, est) => {
       await PortaRegrasRolAlcadasPropria.operadoraDoEst(tx, est, op);
-      if (!(await tx.uma('SELECT 1 AS ok FROM usuario WHERE id = ? AND excluido_em IS NULL', [e.usuario])))
+      // O autorizador precisa ter vínculo vigente no estabelecimento da sessão; de outro, é como se não existisse.
+      if (
+        !(await tx.uma(
+          `SELECT 1 AS ok FROM usuario u JOIN usuario_estabelecimento ue ON ue.usuario_id = u.id
+            WHERE u.id = ? AND u.excluido_em IS NULL AND ue.estabelecimento_id = ? AND ue.excluido_em IS NULL
+              AND (ue.vigencia_fim IS NULL OR ue.vigencia_fim >= CURDATE()) LIMIT 1`,
+          [e.usuario, est],
+        ))
+      )
         throw recusa('referencia-inexistente', 'O usuário escolhido não existe.', { campos: ['usuario'] });
       if (e.superior !== null) {
         const s = await tx.uma(
@@ -410,19 +426,13 @@ export class PortaRegrasRolAlcadasPropria {
           throw recusa('referencia-inexistente', 'A alçada superior não existe.', { campos: ['superior'] });
         exigir(problemasDoCadastroDaAlcada(e, Number(s['nivel'])));
       }
-      const sobreposta = await tx.consultarParaAtualizar(
-        `SELECT id FROM alcada_autorizador_plano
-          WHERE operadora_saude_id = ? AND usuario_id = ? AND ativo = TRUE
-            AND (vigencia_fim IS NULL OR vigencia_fim >= ?) AND (? IS NULL OR vigencia_inicio <= ?)`,
-        [op, e.usuario, e.inicio, e.fim, e.fim],
-        { teto: 1 },
+      const existentes = await tx.consultarParaAtualizar(
+        `SELECT vigencia_inicio, vigencia_fim FROM alcada_autorizador_plano
+          WHERE operadora_saude_id = ? AND usuario_id = ? AND ativo = TRUE`,
+        [op, e.usuario],
+        { teto: 5000 },
       );
-      if (sobreposta.length)
-        throw recusa(
-          'alcada-sobreposta',
-          'Este usuário já tem alçada vigente no período; encerre a anterior antes do início da nova.',
-          { campos: ['inicio'] },
-        );
+      exigir(problemasDeSobreposicao('alcada', { inicio: e.inicio, fim: e.fim }, vigencias(existentes)));
       const id = await tx.incluir('alcada_autorizador_plano', {
         operadora_saude_id: op,
         usuario_id: e.usuario,

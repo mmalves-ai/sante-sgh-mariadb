@@ -41,6 +41,11 @@ const podeLerRegra = computed(() => pode('operadora.regraRol.ler'));
 const podeGravarRegra = computed(() => pode('operadora.regraRol.editar'));
 const podeAlcada = computed(() => pode('operadora.auditor.designar'));
 const aba = ref<'regras' | 'alcadas'>(podeLerRegra.value || !podeAlcada.value ? 'regras' : 'alcadas');
+// A rota abre com qualquer das duas permissões; cada aba só aparece para quem tem a permissão dela.
+const abas = computed(() => [
+  ...(podeLerRegra.value ? [{ valor: 'regras', rotulo: t('abas.regras') }] : []),
+  ...(podeAlcada.value ? [{ valor: 'alcadas', rotulo: t('abas.alcadas') }] : []),
+]);
 const erro = ref<string | null>(null);
 const aviso = ref<string | null>(null);
 const operadoras = ref<{ valor: number | null; rotulo: string }[]>([]);
@@ -252,7 +257,7 @@ const opcoesAlcada = computed(() => [
 const alcVazia = () => ({
   usuario: null as number | null,
   nivel: '1',
-  tipoAutorizador: 'medico' as string | null,
+  tipoAutorizador: null as string | null,
   superior: null as number | null,
   valorLimite: '',
   autorizaGuia: true,
@@ -268,7 +273,8 @@ const corpoAlcada = computed(() => {
   return {
     usuario: x.usuario ?? 0,
     nivel: Number(x.nivel.trim() || 0),
-    tipoAutorizador: (x.tipoAutorizador ?? 'medico') as (typeof TIPOS_AUTORIZADOR)[number],
+    // Sem tipo presumido: o domínio recusa (tipo-autorizador-invalido) até o operador escolher.
+    tipoAutorizador: x.tipoAutorizador as (typeof TIPOS_AUTORIZADOR)[number],
     superior: x.superior,
     valorLimite: numeroBr(x.valorLimite),
     autorizaGuia: x.autorizaGuia,
@@ -338,10 +344,7 @@ const categoria = (c: string) => (c === 'medico' || c === 'enfermeiro' ? t(`cate
         v-model="aba"
         :rotulo="t('titulo')"
         ocultar-rotulo
-        :opcoes="[
-          { valor: 'regras', rotulo: t('abas.regras') },
-          { valor: 'alcadas', rotulo: t('abas.alcadas') },
-        ]"
+        :opcoes="abas"
         data-testid="rol-aba"
       />
     </div>
@@ -363,7 +366,7 @@ const categoria = (c: string) => (c === 'medico' || c === 'enfermeiro' ? t(`cate
     </div>
 
     <!-- ------------------------------------------------------------ regras do rol -->
-    <template v-if="aba === 'regras'">
+    <template v-if="aba === 'regras' && podeLerRegra">
       <SanteAlerta
         v-if="!podeGravarRegra"
         :texto="t('somenteLeituraRegra')"

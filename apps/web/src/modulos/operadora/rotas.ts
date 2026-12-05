@@ -57,7 +57,8 @@ export const rotasOperadora: RouteRecordRaw[] = [
     path: '/operadora/regras-rol',
     name: 'operadora.regras-rol',
     component: () => import('./telas/RegrasRolAlcadasTela.vue'),
-    meta: { permissao: 'operadora.regraRol.ler' },
+    // A aba das alçadas é de quem designa auditor; a tela abre com qualquer das duas e mostra só as abas permitidas.
+    meta: { permissao: 'operadora.regraRol.ler', permissaoOu: ['operadora.auditor.designar'] },
   },
   // 08-SGO L106 (C2-047): reembolso ao beneficiário (pedido, análise com glosa, pagamento, tabela por município).
   {

@@ -313,14 +313,14 @@ export const esquemaCriarAcessoPortal = z
     login,
     nome: texto(120, 3, 'Informe o nome do responsável no prestador.'),
     funcoes,
-    /** Tipo de atendimento, conferido no domínio do banco. */
-    tipoAtendimento: z.number().int().min(1).max(32_767),
+    /** Tipo de atendimento liberado, conferido no domínio do banco; null = todos os tipos. */
+    tipoAtendimento: z.number().int().min(1).max(32_767).nullable(),
   })
   .strict();
 export type CriarAcessoPortalEntrada = z.infer<typeof esquemaCriarAcessoPortal>;
 
 export const esquemaAlterarAcessoPortal = z
-  .object({ ...comVersao, funcoes, tipoAtendimento: z.number().int().min(1).max(32_767) })
+  .object({ ...comVersao, funcoes, tipoAtendimento: z.number().int().min(1).max(32_767).nullable() })
   .strict();
 export type AlterarAcessoPortalEntrada = z.infer<typeof esquemaAlterarAcessoPortal>;
 
@@ -597,7 +597,8 @@ export const esquemaAcessoPortal = z.object({
   login: z.string(),
   nome: z.string(),
   funcoes: z.array(z.number().int()),
-  tipoAtendimento: z.number().int(),
+  /** null = todos os tipos de atendimento. */
+  tipoAtendimento: z.number().int().nullable(),
   situacao: z.enum(SITUACOES_ACESSO_PORTAL),
   ativacaoValidaAte: z.string().nullable(),
   bloqueadoAte: z.string().nullable(),

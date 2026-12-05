@@ -143,6 +143,7 @@ export const mensagensOperadora = {
       texto: 'Funções que cada prestador credenciado usa no portal, conforme o contrato.',
       funcoes: 'Funções do portal',
       tipoAtendimento: 'Tipo de atendimento',
+      tipoAtendimentoTodos: 'Todos os tipos de atendimento',
     },
   },
   // M56.2 (fatia F1): a tela de beneficiários, planos e contratos.
