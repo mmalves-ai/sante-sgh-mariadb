@@ -92,7 +92,7 @@ export class PortaCoparticipacaoContaPropria extends BasePortaOperadoraPropria<G
   private readonly cobrancaTx: CobrancaNaTransacao;
 
   constructor(nucleo: ConstructorParameters<typeof PortaCobrancaOperadoraPropria>[0], cliente: string) {
-    super(nucleo, cliente, 'operadora.coparticipacao-conta', TABELAS_COPARTICIPACAO_CONTA);
+    super(nucleo, cliente, 'operadora.coparticipacao_conta', TABELAS_COPARTICIPACAO_CONTA);
     this.cobrancaTx = new CobrancaNaTransacao(nucleo, cliente);
   }
 
@@ -183,7 +183,7 @@ async function lerConta(
     `SELECT i.id, i.guia_conta_recebida_id, i.descricao, i.data_execucao, i.valor_apresentado, i.valor_glosado,
             i.valor_liberado,
             (SELECT CASE WHEN COUNT(*) = 1 THEN MIN(f.id) END FROM item_faturavel f
-              WHERE f.termo_terminologia_id = i.procedimento_termo_terminologia_id AND f.ativo = TRUE
+              WHERE f.termo_terminologia_id = i.procedimento_termo_terminologia_id AND f.situacao = 'ativo'
                 AND f.excluido_em IS NULL) AS procedimento
        FROM guia_conta_recebida_item i
        JOIN guia_conta_recebida g ON g.id = i.guia_conta_recebida_id
