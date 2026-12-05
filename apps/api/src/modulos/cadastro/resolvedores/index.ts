@@ -6,6 +6,7 @@ import { fatia as internacao } from './internacao.js';
 import { fatia as pepNutricaoFarmacia } from './pep-nutricao-farmacia.js';
 import { fatia as sadtA } from './sadt-a.js';
 import { fatia as sadtB } from './sadt-b.js';
+import { fatia as servicoSocial } from './servico-social.js';
 import {
   type FatiaResolvedores,
   type ResolvedorDeRota,
@@ -26,6 +27,7 @@ export const FATIAS_RESOLVEDORES: Readonly<Record<string, FatiaResolvedores>> = 
   cirurgia,
   internacao,
   'pep-nutricao-farmacia': pepNutricaoFarmacia,
+  'servico-social': servicoSocial,
 };
 
 const erros = validarRegistro(FATIAS_RESOLVEDORES, { recursos: RECURSOS_BASE, rotas: [] });

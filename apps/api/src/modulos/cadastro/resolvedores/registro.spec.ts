@@ -21,9 +21,17 @@ const vazia = (f: Partial<FatiaResolvedores> = {}): FatiaResolvedores => ({
 const BASE = { recursos: RECURSOS_BASE, rotas: [] };
 
 describe('registro dos resolvedores do acesso restrito', () => {
-  it('o registro real é consistente, sem rota repetida (com as de base) e com as 6 fatias', () => {
+  it('o registro real é consistente, sem rota repetida (com as de base) e com as 7 fatias', () => {
     expect(Object.keys(FATIAS_RESOLVEDORES).sort()).toEqual(
-      ['cirurgia', 'enfermagem', 'internacao', 'pep-nutricao-farmacia', 'sadt-a', 'sadt-b'].sort(),
+      [
+        'cirurgia',
+        'enfermagem',
+        'internacao',
+        'pep-nutricao-farmacia',
+        'sadt-a',
+        'sadt-b',
+        'servico-social',
+      ].sort(),
     );
     expect(validarRegistro(FATIAS_RESOLVEDORES, BASE)).toEqual([]);
     const fontes = [...RESOLVEDORES_DE_ROTA, ...SEM_PACIENTE_DE_ROTA].map((r) => r.rota.source);
@@ -70,6 +78,7 @@ describe('registro dos resolvedores do acesso restrito', () => {
     for (const ok of [
       'SELECT paciente_id FROM pedido_exame WHERE id = ?',
       'SELECT p.paciente_id FROM item_pedido i JOIN pedido_exame p ON p.id = i.pedido_id WHERE i.id = ?',
+      'SELECT COALESCE(t.paciente_id, r.paciente_id) AS paciente_id FROM teste t LEFT JOIN requisicao r ON r.id = t.requisicao_id WHERE t.id = ?',
     ])
       expect(sqlDeResolvedorValido(ok)).toBe(true);
     for (const ruim of [
@@ -81,6 +90,10 @@ describe('registro dos resolvedores do acesso restrito', () => {
       'SELECT paciente_id FROM pedido_exame WHERE estabelecimento_id = ? AND id = ?',
       'UPDATE pedido_exame SET paciente_id = 1 WHERE id = ?',
       'SELECT paciente_id FROM pedido_exame -- WHERE id = ?',
+      'SELECT COALESCE(t.paciente_id) AS paciente_id FROM teste t WHERE t.id = ?',
+      'SELECT COALESCE(t.paciente_id, t.nome) AS paciente_id FROM teste t WHERE t.id = ?',
+      'SELECT COALESCE(t.paciente_id, (SELECT 1)) AS paciente_id FROM teste t WHERE t.id = ?',
+      'SELECT COALESCE(t.paciente_id, r.paciente_id) AS outro FROM teste t LEFT JOIN r ON r.id = t.r WHERE t.id = ?',
     ])
       expect(sqlDeResolvedorValido(ruim), ruim).toBe(false);
     expect(

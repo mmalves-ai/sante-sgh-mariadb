@@ -7,10 +7,13 @@ import type { FatiaResolvedores } from './tipos.js';
 export const fatia: FatiaResolvedores = {
   recursos: {
     'requisicao-transfusao': 'SELECT paciente_id FROM requisicao_transfusao WHERE id = ?',
-    // A bolsa em estoque não é de paciente (null: a rota segue); a reservada leva ao paciente da requisição.
+    // A bolsa em estoque não é de paciente (null: a rota segue). Leva ao paciente: a reserva (zerada ao concluir a
+    // transfusão), o ato transfusional da bolsa (depois de transfundida) e a doação autóloga (o próprio doador).
     'bolsa-hemocomponente':
-      'SELECT r.paciente_id FROM bolsa_hemocomponente b JOIN requisicao_transfusao r ON r.id = b.reservada_requisicao_transfusao_id WHERE b.id = ?',
-    'teste-imuno-hematologico': 'SELECT paciente_id FROM teste_imuno_hematologico WHERE id = ?',
+      "SELECT COALESCE(r.paciente_id, t.paciente_id, d.paciente_id) AS paciente_id FROM bolsa_hemocomponente b LEFT JOIN requisicao_transfusao r ON r.id = b.reservada_requisicao_transfusao_id LEFT JOIN ato_transfusional t ON t.bolsa_hemocomponente_id = b.id AND t.excluido_em IS NULL LEFT JOIN doacao_sangue d ON d.id = b.doacao_sangue_id AND d.tipo_doacao = 'autologa' WHERE b.id = ?",
+    // O teste do receptor guarda o paciente; o feito só pela requisição leva ao paciente dela.
+    'teste-imuno-hematologico':
+      'SELECT COALESCE(t.paciente_id, r.paciente_id) AS paciente_id FROM teste_imuno_hematologico t LEFT JOIN requisicao_transfusao r ON r.id = t.requisicao_transfusao_id WHERE t.id = ?',
     'busca-ativa-resultado': 'SELECT paciente_id FROM busca_ativa_resultado WHERE id = ?',
     'exame-item':
       'SELECT r.paciente_id FROM exame_item ei JOIN requisicao_exame r ON r.id = ei.requisicao_exame_id WHERE ei.id = ?',

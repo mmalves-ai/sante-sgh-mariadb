@@ -52,6 +52,8 @@ export const MODULOS_CLINICOS_RESTRITOS = [
   'cirurgia',
   'farmacia',
   'nutricao',
+  // Dado social do paciente (risco, vulnerabilidades, rede de apoio) é sensível: mesmo filtro do prontuário.
+  'servico-social',
 ] as const;
 // O prefixo global é /api; os controllers declarados com 'api/sadt/...' ficam em /api/api/sadt (também cobertos).
 const CAMINHO_CLINICO = new RegExp(`^/api/(?:api/)?(?:${MODULOS_CLINICOS_RESTRITOS.join('|')})(?:/|$)`);
@@ -106,8 +108,9 @@ const idValido = (v: unknown): number | null => {
 };
 
 /**
- * O paciente (ou o recurso que leva a ele) que a requisição traz: pelo resolvedor declarado da rota, pelos parâmetros
- * da rota, pela consulta e, nas gravações, pelo corpo. O paciente direto vence o recurso.
+ * O paciente e o recurso que leva a ele que a requisição traz: pelo resolvedor declarado da rota, pelos parâmetros da
+ * rota, pela consulta e, nas gravações, pelo corpo. Os dois são devolvidos juntos (o paciente direto não descarta o
+ * recurso): o interceptor confere os dois, e na gravação recusa quando divergem.
  */
 export function alvoDaRequisicao(req: {
   rota?: string;
@@ -122,6 +125,7 @@ export function alvoDaRequisicao(req: {
       : {};
   const fontes = [req.params ?? {}, req.query ?? {}, corpo];
   let recurso: AlvoRequisicao['recurso'] = null;
+  let paciente: number | null = null;
   for (const r of RESOLVEDORES_DE_ROTA)
     if (req.rota && r.rota.test(req.rota)) {
       const v = idValido(req.params?.[r.param]);
@@ -131,10 +135,10 @@ export function alvoDaRequisicao(req: {
     for (const [k, tipo] of Object.entries(CHAVES_ALVO)) {
       const v = idValido(f[k]);
       if (v === null) continue;
-      if (tipo === 'paciente') return { paciente: v, recurso: null };
-      recurso ??= { tipo, id: v };
+      if (tipo === 'paciente') paciente ??= v;
+      else recurso ??= { tipo, id: v };
     }
-  return { paciente: null, recurso };
+  return { paciente, recurso };
 }
 
 const juntar = (...partes: unknown[]): string =>
@@ -177,10 +181,12 @@ export class InterceptadorAcessoRestrito implements NestInterceptor {
       ...(req as unknown as Parameters<typeof alvoDaRequisicao>[0]),
       rota: rota ?? '',
     });
-    const antes =
-      alvo.paciente === null && alvo.recurso === null ? Promise.resolve(null) : this.conferir(req, alvo);
     const metodo = ((req as { method?: string }).method ?? 'GET').toUpperCase();
     const gravacao = !['GET', 'HEAD', 'OPTIONS'].includes(metodo);
+    const antes =
+      alvo.paciente === null && alvo.recurso === null
+        ? Promise.resolve(null)
+        : this.conferir(req, alvo, gravacao);
     // Depois do método: o paciente que a própria rota declarou para a trilha (req.sghAlvo) passa pela mesma decisão,
     // o que cobre a leitura por um id que só o serviço resolve; negado, a resposta não sai.
     // Toda gravação (C2-011): as escritas do método ficam retidas numa transação que só confirma depois que o paciente
@@ -297,20 +303,64 @@ export class InterceptadorAcessoRestrito implements NestInterceptor {
     return mascararNomesRestritos(resposta, exibicoes, liberado);
   }
 
-  /** Decide pelo paciente do alvo; devolve o paciente conferido (null: o recurso não leva a paciente nenhum). */
-  private async conferir(req: RequisicaoAutorizada, alvo: AlvoRequisicao): Promise<number | null> {
-    let paciente = alvo.paciente;
-    if (paciente === null && alvo.recurso !== null) {
+  /**
+   * Decide pelo paciente direto e pelo paciente do recurso (os dois, quando a requisição traz os dois): qualquer um
+   * negado, 403. Na gravação, os dois liberados mas diferentes: 409 `paciente-divergente` (a gravação iria a um
+   * paciente e a conferência a outro) e a trilha. Devolve o paciente conferido (o do recurso, quando há; null: nada).
+   */
+  private async conferir(
+    req: RequisicaoAutorizada,
+    alvo: AlvoRequisicao,
+    gravacao: boolean,
+  ): Promise<number | null> {
+    let doRecurso: number | null = null;
+    if (alvo.recurso !== null) {
       try {
-        paciente = await this.porta!.pacienteDoRecurso(alvo.recurso.tipo, alvo.recurso.id);
+        doRecurso = await this.porta!.pacienteDoRecurso(alvo.recurso.tipo, alvo.recurso.id);
       } catch {
         throw this.semDecisao();
       }
     }
-    if (paciente === null) return null;
-    const r = await this.decidirPaciente(req, paciente);
-    if (r.negada) await this.negar(req, paciente, r.negada);
-    return paciente;
+    const pacientes = [...new Set([alvo.paciente, doRecurso])].filter((p): p is number => p !== null);
+    for (const paciente of pacientes) {
+      const r = await this.decidirPaciente(req, paciente);
+      if (r.negada) await this.negar(req, paciente, r.negada);
+    }
+    if (gravacao && pacientes.length > 1 && alvo.recurso !== null)
+      await this.divergente(req, pacientes[0]!, alvo.recurso);
+    return doRecurso ?? alvo.paciente;
+  }
+
+  /** O paciente direto não é o do recurso da rota: a gravação é recusada antes do método e o fato vai à trilha. */
+  private async divergente(
+    req: RequisicaoAutorizada,
+    paciente: number,
+    recurso: NonNullable<AlvoRequisicao['recurso']>,
+  ): Promise<never> {
+    const a = req.sgh!;
+    await foraDaRetencao(() =>
+      this.trilha?.registrar({
+        evento: EVENTOS_AUDITAVEIS.permissaoNegada.codigo,
+        rede: a.sessao.rede ?? '',
+        hospital: a.sessao.estabelecimentoAtivo ?? '',
+        usuario: a.sessao.usuario.login ?? a.sessao.usuario.id,
+        estacao: estacaoDaRequisicao(req).slice(0, 80),
+        correlacao: correlacaoDaRequisicao(req, 'paciente-divergente').slice(0, 64),
+        recurso: 'cadastro.acessoRestrito',
+        resultado: 'falha',
+        paciente,
+        tabelaAlvo: 'paciente_acesso_restrito',
+        idAlvo: String(recurso.id),
+        chaveNaturalAlvo: `paciente-divergente:${recurso.tipo}`.slice(0, 120),
+      }),
+    )?.catch(() => undefined);
+    throw new ErroProblema(
+      'recusa-de-negocio',
+      409,
+      'Paciente divergente',
+      'O paciente informado não é o paciente do registro; nada foi gravado.',
+      { codigo: 'paciente-divergente' },
+    );
   }
 
   private semDecisao(): ErroProblema {

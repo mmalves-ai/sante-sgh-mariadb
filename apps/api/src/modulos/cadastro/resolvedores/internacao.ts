@@ -18,7 +18,9 @@ export const fatia: FatiaResolvedores = {
       'SELECT d.paciente_id FROM formulario_declaracao_obito f JOIN declaracao_obito d ON d.id = f.declaracao_obito_id WHERE f.id = ?',
     'auditoria-isolamento':
       'SELECT i.paciente_id FROM auditoria_isolamento a JOIN internacao i ON i.id = a.internacao_id WHERE a.id = ?',
-    'aviso-clinico': 'SELECT paciente_id FROM aviso_clinico WHERE id = ?',
+    // Aviso sem paciente gravado (paciente_id é opcional): pelo atendimento ou pela internação da auditoria de origem.
+    'aviso-clinico':
+      "SELECT COALESCE(v.paciente_id, a.paciente_id, i.paciente_id) AS paciente_id FROM aviso_clinico v LEFT JOIN atendimento a ON a.id = v.atendimento_id LEFT JOIN auditoria_isolamento ai ON ai.id = v.entidade_origem_chave AND v.entidade_origem = 'auditoria_isolamento' LEFT JOIN internacao i ON i.id = ai.internacao_id WHERE v.id = ?",
     'solicitacao-regulacao': 'SELECT paciente_id FROM solicitacao_regulacao WHERE id = ?',
     'declaracao-obito': 'SELECT paciente_id FROM declaracao_obito WHERE id = ?',
     'liberacao-corpo': 'SELECT paciente_id FROM liberacao_corpo WHERE id = ?',

@@ -586,7 +586,8 @@ export class AcessoRestritoProprio {
           return Promise.resolve(null);
       }
     });
-    return r ? Number(r['paciente_id']) : null;
+    // Recurso sem paciente (bolsa em estoque, aviso geral): null, nunca 0.
+    return r && r['paciente_id'] != null ? Number(r['paciente_id']) : null;
   }
 
   /**

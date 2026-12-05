@@ -30,6 +30,8 @@ describe('rotas clínicas e alvo da requisição', () => {
       '/api/cirurgia/x',
       '/api/farmacia/y',
       '/api/nutricao/z',
+      '/api/servico-social/fila',
+      '/api/servico-social/registros/3/adendo',
     ])
       expect(caminhoClinico(u)).toBe(true);
     for (const u of [
@@ -82,6 +84,22 @@ describe('rotas clínicas e alvo da requisição', () => {
       recurso: null,
     });
   });
+  it('o paciente direto não descarta o recurso da rota: os dois vêm juntos (consulta ou corpo)', () => {
+    expect(
+      alvoDaRequisicao({
+        rota: '/api/sadt/resultados/:id',
+        method: 'POST',
+        params: { id: '6' },
+        query: { paciente: '99' },
+      }),
+    ).toEqual({ paciente: 99, recurso: { tipo: 'exame-item', id: 6 } });
+    expect(
+      alvoDaRequisicao({ method: 'PUT', params: { atendimento: '8' }, body: { idPaciente: 3 } }),
+    ).toEqual({ paciente: 3, recurso: { tipo: 'atendimento', id: 8 } });
+    expect(
+      alvoDaRequisicao({ rota: '/api/servico-social/registros/:id/adendo', params: { id: '2' } }).recurso,
+    ).toEqual({ tipo: 'registro-social', id: 2 });
+  });
   it('gravação: o paciente ou o atendimento no corpo; leitura ignora o corpo', () => {
     expect(alvoDaRequisicao({ method: 'POST', params: {}, body: { pacienteId: 9, texto: 'x' } })).toEqual({
       paciente: 9,
@@ -133,7 +151,7 @@ function rotasClinicas(): { arquivo: string; prefixo: string; rota: string; para
   return out;
 }
 const AREA_CLINICA =
-  /^(?:api\/)?(?:pep|enfermagem|sadt|internac|documentos-internacao|cirurgia|farmacia|nutricao)/;
+  /^(?:api\/)?(?:pep|enfermagem|sadt|internac|documentos-internacao|cirurgia|farmacia|nutricao|servico-social)/;
 // Rotas clínicas com só um id genérico (:id, :reg, :item...) sem resolvedor nem "sem paciente" com motivo: 378 em
 // 25/11/2026, 0 depois da C2-011 fase 2 (05/12/2026, registro cadastro/resolvedores). Rota nova nasce com resolvedor.
 const PENDENTES_TETO = 0;
@@ -437,7 +455,7 @@ describe('gravação por id genérico: escritas retidas até a conferência do p
     expect(b.estados).toEqual(['iniciar', 'confirmar', 'devolver']);
   });
 
-  it('paciente conferido antes do método (no corpo): não retém, recusa antes de gravar', async () => {
+  it('paciente conferido antes do método (no corpo) e negado: recusa antes de gravar, nada aberto', async () => {
     const b = banco();
     const ctx = contexto('/api/pep/evolucoes', {}, { method: 'POST', body: { paciente: 4 } });
     const r = await lastValueFrom(
@@ -447,6 +465,28 @@ describe('gravação por id genérico: escritas retidas até a conferência do p
     ).catch((e: { status?: number }) => ({ status: e.status }));
     expect(r).toEqual({ status: 403 });
     expect(b.estados).toEqual([]);
+  });
+
+  it('paciente conferido antes, autorizado: grava e confirma uma vez', async () => {
+    const b = banco();
+    const p = porta({ desfecho: 'livre', marcas: [] });
+    const ctx = contexto('/api/pep/evolucoes', {}, { method: 'POST', body: { paciente: 4 } });
+    const req = ctx.switchToHttp().getRequest() as Record<string, unknown>;
+    const r = await lastValueFrom(
+      new InterceptadorAcessoRestrito(p).intercept(ctx, {
+        handle: () =>
+          from(
+            b.gravar('INSERT INTO evolucao VALUES (1)').then(() => {
+              req['sghAlvo'] = { paciente: 4 };
+              return 'gravado';
+            }),
+          ),
+      }),
+    );
+    expect(r).toBe('gravado');
+    expect(b.estados).toEqual(['iniciar', 'confirmar', 'devolver']);
+    // O mesmo paciente antes e depois: uma decisão só.
+    expect(p.decidir).toHaveBeenCalledTimes(1);
   });
 
   it('paciente conferido antes e outro declarado depois (negado): a escrita também é retida e desfeita', async () => {
@@ -513,5 +553,99 @@ describe('gravação por id genérico: escritas retidas até a conferência do p
     expect(trilha.registrar).toHaveBeenCalledWith(
       expect.objectContaining({ evento: 'acesso.gravacao.incompleta', resultado: 'falha' }),
     );
+  });
+});
+
+describe('paciente direto e recurso da rota juntos: os dois conferidos', () => {
+  const rotaResultado = (extra: Record<string, unknown>) =>
+    contexto(
+      '/api/sadt/resultados/6',
+      { id: '6' },
+      { route: { path: '/api/sadt/resultados/:id' }, ...extra },
+    );
+  const portaPor = (negados: number[], doRecurso: number | null) =>
+    ({
+      decidir: vi.fn(({ paciente }: { paciente: number }) =>
+        Promise.resolve(
+          negados.includes(paciente)
+            ? { desfecho: 'negado', marcas: [9] }
+            : { desfecho: 'livre', marcas: [] },
+        ),
+      ),
+      pacienteDoRecurso: vi.fn(() => Promise.resolve(doRecurso)),
+    }) as unknown as AcessoRestritoProprio;
+  const gravarCom = (p: AcessoRestritoProprio, ctx: ExecutionContext, trilha: unknown = undefined) => {
+    let gravou = false;
+    return lastValueFrom(
+      new InterceptadorAcessoRestrito(p, trilha as never).intercept(ctx, {
+        handle: () => {
+          gravou = true;
+          return of('gravado');
+        },
+      }),
+    ).then(
+      (v) => ({ ok: v, gravou }),
+      (e: { status?: number; extras?: { codigo?: string } }) => ({
+        status: e.status,
+        codigo: e.extras?.codigo,
+        gravou,
+      }),
+    );
+  };
+
+  it('?paciente=<não marcado> num POST do resultado de um paciente marcado: 403 e nada gravado', async () => {
+    const p = portaPor([4], 4);
+    const r = await gravarCom(p, rotaResultado({ method: 'POST', query: { paciente: '99' }, body: {} }));
+    expect(r).toMatchObject({ status: 403, gravou: false });
+    expect(p.pacienteDoRecurso).toHaveBeenCalledWith('exame-item', 6);
+    expect((p.decidir as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0].paciente).sort()).toEqual([
+      4, 99,
+    ]);
+  });
+
+  it('o paciente direto negado também barra, mesmo com o recurso liberado', async () => {
+    const r = await gravarCom(
+      portaPor([99], 4),
+      rotaResultado({ method: 'POST', query: {}, body: { paciente: 99 } }),
+    );
+    expect(r).toMatchObject({ status: 403, gravou: false });
+  });
+
+  it('os dois liberados mas diferentes: 409 paciente-divergente na gravação, com a trilha; nada gravado', async () => {
+    const trilha = { registrar: vi.fn(() => Promise.resolve()) };
+    const r = await gravarCom(
+      portaPor([], 4),
+      rotaResultado({ method: 'POST', query: { paciente: '99' }, body: {} }),
+      trilha,
+    );
+    expect(r).toEqual({ status: 409, codigo: 'paciente-divergente', gravou: false });
+    expect(trilha.registrar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        resultado: 'falha',
+        idAlvo: '6',
+        chaveNaturalAlvo: 'paciente-divergente:exame-item',
+      }),
+    );
+  });
+
+  it('o mesmo paciente direto e no recurso: uma decisão só e grava; leitura com os dois liberados segue', async () => {
+    const p = portaPor([], 4);
+    expect(await gravarCom(p, rotaResultado({ method: 'POST', query: {}, body: { paciente: 4 } }))).toEqual({
+      ok: 'gravado',
+      gravou: true,
+    });
+    expect(p.decidir).toHaveBeenCalledTimes(1);
+    expect(await gravarCom(portaPor([], 4), rotaResultado({ query: { paciente: '99' } }))).toEqual({
+      ok: 'gravado',
+      gravou: true,
+    });
+  });
+
+  it('recurso sem paciente (null): confere só o paciente direto', async () => {
+    const p = portaPor([], null);
+    expect(
+      await gravarCom(p, rotaResultado({ method: 'POST', query: { paciente: '99' }, body: {} })),
+    ).toEqual({ ok: 'gravado', gravou: true });
+    expect(p.decidir).toHaveBeenCalledTimes(1);
   });
 });
