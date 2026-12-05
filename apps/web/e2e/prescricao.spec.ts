@@ -334,7 +334,14 @@ test.describe('Prescrição eletrônica @M24 @fase2', () => {
     const imprimir = page.getByTestId('imprimir-prescricao');
     // A primeira impressão pede a justificativa (motivo da via 1, F3.9-2); sem ela o formulário não envia.
     await imprimir.getByLabel('Justificativa da impressão').fill('Via para o prontuário do plantão');
-    await imprimir.getByRole('button', { name: 'Imprimir' }).click();
+    const t0 = Date.now();
+    const [resposta] = await Promise.all([
+      page.waitForResponse((r) => /\/imprimir$/.test(r.url()) && r.request().method() === 'POST'),
+      imprimir.getByRole('button', { name: 'Imprimir' }).click(),
+    ]);
+    const corpoErro = resposta.ok() ? '' : (await resposta.text()).slice(0, 400);
+    console.log(`[impressão] POST /imprimir: ${resposta.status()} em ${Date.now() - t0} ms ${corpoErro}`);
+    expect([200, 503], corpoErro).toContain(resposta.status());
     await expect.poll(async () => (await contar()).abertos + (await contar()).impressoes).toBe(1);
     console.log(
       `[impressão] ${(await contar()).abertos === 1 ? 'PDF/A do serviço de emissão' : 'impressão da tela'}`,
@@ -417,7 +424,8 @@ test.describe('Prescrição eletrônica @M24 @fase2', () => {
     await semViolacaoAxe(page, 'parâmetros do item');
 
     await page.context().clearCookies();
-    await entrar(page, 'SINT.ADMIN');
+    // O administrador sintético não tem a opção de origem do cadastro dos locais (área "Tabelas"): entra quem o mantém.
+    await entrar(page, 'SINT.CAD.LOCAIS');
     await page.goto('/cadastros/prescricao/locais-assistencia');
     await expect(page.getByRole('heading', { level: 1, name: 'Locais de assistência' })).toBeVisible();
     await semViolacaoAxe(page, 'locais de assistência');

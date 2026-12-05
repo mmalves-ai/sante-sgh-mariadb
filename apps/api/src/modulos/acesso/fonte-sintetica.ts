@@ -3604,6 +3604,26 @@ export const CONTAS_SINTETICAS: Readonly<Record<string, ContaSintetica>> = {
       ].sort((a, b) => a - b),
     },
   },
+  /**
+   * M24 (no fim da lista): quem mantém o cadastro dos locais de assistência da prescrição (Cadastros › Cadastros
+   * clínicos e de prescrição). O administrador sintético não tem a opção de origem desse cadastro (área "Tabelas",
+   * inferida); esta conta tem só as permissões que a tela pede (ler, incluir e alterar).
+   */
+  'SINT.CAD.LOCAIS': {
+    senha: SENHA_SINTETICA,
+    criptografada: true,
+    ativo: true,
+    bloqueado: false,
+    senhaAlteradaEm: new Date(),
+    concessoes: {
+      grupo: 'CADLOCAIS',
+      opcoesGrupo: opcoesDasPermissoes(
+        'pep.localAssistencia.ler',
+        'pep.localAssistencia.criar',
+        'pep.localAssistencia.editar',
+      ),
+    },
+  },
 };
 
 /** M59.2: as contas sintéticas que a identidade em memória (credencial forte e segundo fator) conhece. */
