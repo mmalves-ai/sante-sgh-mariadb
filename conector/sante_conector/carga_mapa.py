@@ -2152,6 +2152,28 @@ class CargaMapa(carga.Carga):
         ids = {(self.existente[tab].get(cp + suf) or (None,))[0] for cp in cands}
         return min(cands, key=_ord_chave) if len(ids) == 1 and None not in ids else _AMBIGUO
 
+    def _regra_coluna_pai(self, c, regra):
+        """J-17: a referência terminada numa coluna do pai (`ref:PAI>COLUNA`) converte o valor pelo subtipo da COLUNA DO
+        PAI no dicionário vivo, nunca pelo da coluna da linha (a chave, inteira: subtipo 0). Pelo da linha, um
+        `texto_longo` (BLOB de texto, SUB_TYPE 1) virava `blob` e seguia em bytes CP1252 crus, que o MariaDB recusa
+        (1366) num texto acentuado. Sem o dicionário (motor de teste), vale a regra declarada."""
+        ps = c["passos"]
+        if not ps or "coluna" not in ps[-1] or not any("tabela" in x for x in ps):
+            return regra
+        tab = [x["tabela"] for x in ps if "tabela" in x][-1]
+        cache = self.__dict__.setdefault("_subtipo_pai", {})
+        if tab not in cache:
+            lt = getattr(self, "lt", None)
+            try:
+                cache[tab] = {d["nome"]: d.get("subtipo") or 0 for d in lt.colunas(tab)} if lt is not None else None
+            except Exception:  # noqa: BLE001 - sem o dicionário do pai: a regra declarada
+                cache[tab] = None
+        sub = cache[tab]
+        base = c["regra"] or "texto"
+        if sub is None or ps[-1]["coluna"] not in sub:
+            return base
+        return sentinela.regra_efetiva(base, sub[ps[-1]["coluna"]])
+
     def _seguir(self, linha, nome, passos, pend=None, zero=False, _de=None):
         """Segue os passos de uma referência declarada. (valor, (tabela, chave do pai) ou None, regra ou None):
         terminada em tabela devolve a chave do pai a resolver; terminada em coluna, o valor da origem do pai.
@@ -2386,6 +2408,7 @@ class CargaMapa(carga.Carga):
                 if x is not None and ult.get("coluna_destino"):  # cópia da coluna do destino que o pai gravou
                     x = self._coluna_destino(ult.get("destino") or self._principal(alvo[0]), ult["coluna_destino"], x)
                 return x, None, None
+            regra = self._regra_coluna_pai(c, regra)
             if regra == "chave_origem":
                 regra = "texto"
         pr = None
@@ -3336,7 +3359,7 @@ class CargaMapa(carga.Carga):
                     x = _PendCol((c["pendencia_se_nulo"], "media"))
                     x.col, x.dest = (dt, c["destino"]), dt  # recusas fase 3: o `@id:` com `senao` ainda preenche
                     pend.append(x)
-            sufixo = [] if getattr(self, "_atualizar", None) is not None else list(pc["sufixo"])
+            sufixo = list(pc["sufixo"])  # J-17: também ao reaplicar a linha (a própria linha não é colisão)
             itens = [("", None)]
             crus = {}                          # R4: rótulo -> colunas CRUAS do item (`#codigo_item`)
             if pp_itens is not None:
@@ -3442,6 +3465,7 @@ class CargaMapa(carga.Carga):
                     v[dc] = x
                     cs.append(x)
                 for dc in sufixo:  # recusas-fase2 (M11): colisão na chave única ganha o sufixo da chave da origem
+                    self._sufixo_origem = t  # J-17: só o destino principal da origem é o registro reaplicado
                     x = self._sufixo_colisao(dt, dc, v, chave, pend)
                     if dc in v and x != v[dc]:
                         v[dc] = x
@@ -3630,14 +3654,23 @@ class CargaMapa(carga.Carga):
             cache[(dt, dc)] = [[c for _, c in sorted(v)] for v in idx.values() if dc in {c for _, c in v}]
         return cache[(dt, dc)]
 
-    def _sufixo_colisao(self, dt, dc, v, chave, pend):
+    def _sufixo_colisao(self, dt, dc, v, chave, pend, principal=None):
         """`sufixo_colisao` (M11): o texto que já existe numa chave única do destino (ou numa linha desta execução)
         ganha ' (<chave da origem>)', com a pendência baixa `sufixo_na_colisao`; os outros campos da chave valem.
         O texto-base é cortado para o resultado caber no tamanho da coluna (CHARACTER_MAXIMUM_LENGTH), e o valor final é
-        conferido de novo: colidindo ainda, ' (<chave>-2)', ' (<chave>-3)'.. (corretor do C1)."""
+        conferido de novo: colidindo ainda, ' (<chave>-2)', ' (<chave>-3)'.. (corretor do C1).
+        J-17: a parte da chave igual ao próprio texto não se repete no sufixo ('COMG' de '21|COMG' vira 'COMG (21)':
+        cabe na sigla de 10 e o texto da origem fica inteiro), e a linha reaplicada (refazer, Sincronizar) não colide com
+        o seu próprio registro no destino (antes ela gravava o texto sem sufixo e batia na chave única: 1062)."""
         x = v.get(dc)
         if not isinstance(x, str) or not x:
             return x
+        at = getattr(self, "_atualizar", None)
+        if principal is None and at is not None and self.__dict__.get("_sufixo_origem"):
+            principal = self._principal(self._sufixo_origem)
+        proprio = at[0] if at is not None and at[0] is not None and dt == principal else None
+        partes = [k for k in str(chave).split("|") if k.strip().casefold() != x.strip().casefold()]
+        chave = "|".join(partes) or chave
         vistos = self.__dict__.setdefault("_sufixo_vistos", {})
         tam = self.__dict__.setdefault("_sufixo_tam", {})
         if (dt, dc) not in tam:
@@ -3652,8 +3685,11 @@ class CargaMapa(carga.Carga):
 
             def existe(y, cols=cols, vs=vs):
                 vv = [y if c == dc else v[c] for c in cols]
-                return tuple(str(a).strip().lower() for a in vv) in vs or bool(self._um(
-                    "SELECT COUNT(*) FROM `%s` WHERE %s" % (dt, " AND ".join("`%s`=%%s" % c for c in cols)), vv))
+                if tuple(str(a).strip().lower() for a in vv) in vs:
+                    return True
+                w = " AND ".join("`%s`=%%s" % c for c in cols) + (" AND id<>%s" if proprio is not None else "")
+                return bool(self._um("SELECT COUNT(*) FROM `%s` WHERE %s" % (dt, w),
+                                     vv + ([proprio] if proprio is not None else [])))
             if existe(x):
                 base, i = x, 1
                 while True:
