@@ -160,7 +160,8 @@ test.describe('Regras do rol e alçadas @P10 @08-SGO-L103 @fase7', () => {
     await expect(page.getByTestId('rol-regra-1')).toContainText('40301010');
 
     // Regra nova: validação na hora (idade máxima abaixo da mínima trava o botão).
-    await escolher(page.getByTestId('rol-procedimento'), { rotulo: /OUTRO EXAME/ });
+    // Combo com busca no servidor: a lista só tem opções depois do termo digitado na busca.
+    await escolher(page.getByTestId('rol-procedimento'), { rotulo: '40301020 — OUTRO EXAME SINTETICO' });
     await page.getByTestId('rol-idadeMinima').locator('input').fill('40');
     await page.getByTestId('rol-idadeMaxima').locator('input').fill('18');
     await data(page, 'rol-inicio', '01/01/2027');
@@ -202,7 +203,7 @@ test.describe('Regras do rol e alçadas @P10 @08-SGO-L103 @fase7', () => {
     });
 
     // Nova alçada: sem nada liberado o botão trava.
-    await escolher(page.getByTestId('alc-usuario'), { rotulo: /ATENDENTE/ });
+    await escolher(page.getByTestId('alc-usuario'), { rotulo: 'SINT.OPE.ATENDE — ATENDENTE SINTETICA' });
     await page.getByTestId('alc-autorizaGuia').uncheck();
     await data(page, 'alc-inicio', '01/01/2027');
     await expect(page.getByTestId('alc-falta')).toContainText('o que a alçada libera');
