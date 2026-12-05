@@ -5203,20 +5203,33 @@ class CargaMapa(carga.Carga):
                 ligadas = ("FROM `{dt}` x JOIN {ctl}.conector_origem o ON o.id_destino=x.id AND o.tabela_origem=%s"
                            " AND o.entidade_destino=%s").format(dt=dt, ctl=self.ctl)
                 grp = ", ".join("x.`%s`" % g for g in grupos[0]) or "NULL"
-                n_max, atual = self._todas("SELECT MAX(n), MAX(m) FROM (SELECT COUNT(*) n, MAX(x.`%s`) m %s GROUP BY %s)"
-                                           " g" % (col, ligadas, grp), (t, ent))[0]
+                n_max = self._todas("SELECT MAX(n) FROM (SELECT COUNT(*) n %s GROUP BY %s) g" % (ligadas, grp),
+                                    (t, ent))[0][0]
                 if not n_max:
                     continue
                 piso = teto - int(n_max) + 1  # faixa temporária [piso, teto]
-                if int(n_max) * 2 >= teto or (atual is not None and int(atual) >= piso
-                                              and self._um("SELECT COUNT(*) %s WHERE x.`%s` < %%s" % (ligadas, col),
-                                                           (t, ent, piso))):
+                if int(n_max) * 2 >= teto:
                     raise ErroCarga("I-3: %s.%s sem faixa temporária livre (grupo de %d linhas, tipo %s)"
                                     % (dt, col, n_max, tipo))
+                # J-12: retomável e idempotente. O temporário de cada linha é o teto menos a posição do id entre TODAS as
+                # linhas ligadas do grupo: a execução pausada no meio da regravação (parte no temporário, parte já no
+                # 1..n final) recebe na continuação o mesmo valor que a primeira passada deu; só muda quem não está nele.
+                alvo = ("(SELECT x.id, x.`{col}` v, %s - ROW_NUMBER() OVER (PARTITION BY {grp} ORDER BY x.id) + 1 a"
+                        " {lig})").format(col=col, grp=grp, lig=ligadas)
+                fora = int(self._um("SELECT COUNT(*) FROM %s r WHERE r.v >= %%s AND r.v <> r.a" % alvo,
+                                    (teto, t, ent, piso)) or 0)
                 with self._c() as c:
-                    c.execute("UPDATE `{dt}` d JOIN (SELECT x.id, ROW_NUMBER() OVER (PARTITION BY {grp} ORDER BY x.id)"
-                              " rn {lig}) r ON r.id=d.id SET d.`{col}` = %s - r.rn + 1".format(
-                                  dt=dt, grp=grp, lig=ligadas, col=col), (t, ent, teto))
+                    if fora:  # temporário anterior fora da posição (o grupo mudou): passa antes por uma faixa livre
+                        meio = piso - int(n_max)  # [meio, piso - 1]
+                        if self._um("SELECT COUNT(*) FROM `%s` WHERE `%s` BETWEEN %%s AND %%s" % (dt, col),
+                                    (meio, piso - 1)):
+                            raise ErroCarga("I-3: %s.%s sem faixa temporária livre (%d temporários de execução anterior"
+                                            " fora da posição, tipo %s)" % (dt, col, fora, tipo))
+                        c.execute("UPDATE `{dt}` d JOIN {alvo} r ON r.id=d.id SET d.`{col}` = r.a - %s"
+                                  " WHERE r.v >= %s AND r.v <> r.a".format(dt=dt, alvo=alvo, col=col),
+                                  (teto, t, ent, int(n_max), piso))
+                    c.execute("UPDATE `{dt}` d JOIN {alvo} r ON r.id=d.id SET d.`{col}` = r.a"
+                              " WHERE NOT (r.v <=> r.a)".format(dt=dt, alvo=alvo, col=col), (teto, t, ent))
                     self.cont["seq_temporaria"] = self.cont.get("seq_temporaria", 0) + c.rowcount
                 self._commit()
                 self.__dict__.setdefault("_seq_temp_fim", []).append((t, dt, col, ligadas, ent, piso))
