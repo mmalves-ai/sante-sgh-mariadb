@@ -92,7 +92,7 @@ async function tentar<T>(fn: () => Promise<T>, ok?: string): Promise<T | null> {
   } catch (e) {
     aviso.value = null;
     // A recusa de negócio mostra o motivo que a regra do domínio escreveu (detail), não só o título genérico.
-    erro.value = mensagemDoErro(e).motivo ?? (e instanceof Error ? e.message : String(e));
+    erro.value = mensagemDoErro(e).motivo ?? t(mensagemDoErro(e).titulo);
     return null;
   }
 }

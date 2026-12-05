@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Recusa de negócio nas telas da operadora: o 409 com `codigo` mostra o motivo que a regra do domínio escreveu
-// (`detail`), não só o título genérico "Operação recusada"; o erro que não é recusa de negócio segue com a mensagem
-// do erro. Dados SINTÉTICOS; a API é simulada.
+// (`detail`), não só o título genérico "Operação recusada"; fora da recusa, a tela mostra o título pt-BR da casca e
+// nunca o detail, o título técnico do servidor nem a mensagem do navegador. Dados SINTÉTICOS; a API é simulada.
 import { criarI18n, instalarUi, resolverMarca } from '@sgh/ui';
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import { flushPromises, mount } from '@vue/test-utils';
@@ -41,6 +41,7 @@ const montar = (tela: unknown) =>
     },
   });
 
+const DETALHE = 'detalhe técnico sintético do servidor (pilha e tabela)';
 const MOTIVO = 'A operadora sintética está com o registro suspenso.';
 const recusa = () =>
   new ErroApi(
@@ -79,10 +80,48 @@ describe('telas da operadora: motivo da recusa de negócio', () => {
     expect(texto).not.toContain('Operação recusada');
   });
 
-  it('o erro que não é recusa de negócio segue com a mensagem do erro', async () => {
+  it('o 409 sem código não é recusa de negócio: mostra o título pt-BR, não o detail', async () => {
+    apoio.lerApoioAns.mockRejectedValue(
+      new ErroApi({ type: 'about:blank', title: 'Conflict', status: 409, detail: DETALHE } as never, 409),
+    );
+    const w = montar(DeclaracoesAnsTela);
+    await flushPromises();
+    const texto = w.find('[data-testid="decl-erro"]').text();
+    expect(texto).not.toContain(DETALHE);
+    expect(texto).not.toContain('Conflict');
+    expect(texto).toContain('O registro foi alterado em outro lugar');
+  });
+
+  it('o 500 com detail mostra o título pt-BR, sem o detail nem o título técnico', async () => {
+    apoio.lerApoioAns.mockRejectedValue(
+      new ErroApi(
+        { type: 'about:blank', title: 'Internal Server Error', status: 500, detail: DETALHE } as never,
+        500,
+      ),
+    );
+    const w = montar(ProvisoesTecnicasTela);
+    await flushPromises();
+    const texto = w.find('[data-testid="prov-erro"]').text();
+    expect(texto).not.toContain(DETALHE);
+    expect(texto).not.toContain('Internal Server Error');
+    expect(texto).toContain('Algo deu errado');
+  });
+
+  it('a falha de rede mostra texto pt-BR, não a mensagem técnica do navegador', async () => {
+    apoio.lerApoioAns.mockRejectedValue(new TypeError('Failed to fetch'));
+    const w = montar(DeclaracoesAnsTela);
+    await flushPromises();
+    const texto = w.find('[data-testid="decl-erro"]').text();
+    expect(texto).not.toContain('Failed to fetch');
+    expect(texto).toContain('Sem conexão com o servidor');
+  });
+
+  it('o erro inesperado fora da API não expõe a mensagem técnica', async () => {
     apoio.lerApoioAns.mockRejectedValue(new Error('falha sintética'));
     const w = montar(DeclaracoesAnsTela);
     await flushPromises();
-    expect(w.find('[data-testid="decl-erro"]').text()).toContain('falha sintética');
+    const texto = w.find('[data-testid="decl-erro"]').text();
+    expect(texto).not.toContain('falha sintética');
+    expect(texto).toContain('Algo deu errado');
   });
 });
