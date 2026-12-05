@@ -13,13 +13,12 @@
     },
     {
       "id": "GHSA-mp7h-j8pr-w35w",
-      "aliases": [],
-      "pacote": "vue-i18n@11.4.25",
-      "motivo": "Falso positivo da base: o aviso traz a faixa 'introduced 7.0.0' sem versão corrigida, mas o próprio aviso marca essa faixa com last_known_affected_version_range '< 9.0.0' (linha antiga 7/8). Para a linha 9 em diante o aviso registra a correção em 11.4.14; o projeto usa 11.4.25 (commit 496479304).",
-      "aprovadoPor": "dono do projeto (responsável técnico, DP-2), no chat da sessão de Construção",
+      "pacote": "vue-i18n@11.4.25 (e @intlify/core-base, @intlify/shared 11.4.25)",
+      "motivo": "Falso positivo da base OSV: a faixa 'introduced 7.0.0' sem versão corrigida tem last_known_affected_version_range '< 9.0.0'; a linha 9+ foi corrigida na 11.4.14 e o projeto usa a 11.4.25 (os outros 6 alertas do mesmo pacote caíram com a atualização).",
+      "aprovadoPor": "dono do projeto (responsável técnico), no chat da sessão Painel de Injeção, decisão 143",
       "data": "2026-12-05",
       "validoAte": "2027-01-04",
-      "revisar": "remover a exceção quando a base (GitHub Advisory/OSV) corrigir a faixa 'introduced 7.0.0' para terminar antes da 9.0.0, ou se o vue-i18n voltar a uma versão abaixo de 11.4.14"
+      "revisar": "remover quando a base OSV corrigir a faixa do GHSA-mp7h-j8pr-w35w; se houver nova versão do vue-i18n com o alerta, reavaliar"
     }
   ]
 }
