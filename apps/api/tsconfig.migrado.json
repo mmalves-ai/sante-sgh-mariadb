@@ -1485,6 +1485,8 @@
     "src/modulos/portal-paciente/aplicacao/provas.ts",
     "src/modulos/portal-paciente/aplicacao/servico.spec.ts",
     "src/modulos/portal-paciente/aplicacao/servico.ts",
+    "src/modulos/portal-paciente/ligacoes.spec.ts",
+    "src/modulos/portal-paciente/ligacoes.ts",
     "src/modulos/portal-paciente/modulo.ts",
     "src/modulos/portal-paciente/porta-memoria.ts",
     "src/modulos/portal-paciente/porta-propria.int.spec.ts",

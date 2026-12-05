@@ -5,15 +5,17 @@
 //   - na sessão sintética (memória), a área de privacidade vê e trata os pedidos abertos pelo portal, e a ouvidoria
 //     interna recebe as manifestações do portal (a mesma linha nas duas telas, como no banco).
 import type { MedicamentoIps } from '@sgh/dominio-integracao';
+import { rtfParaTexto, textoCorrido } from '@sgh/dominio-pep';
 import { ErroProblema } from '../../problema.filter.js';
 import { estadoM10Sintetico } from '../administracao/fonte-memoria.js';
 import type { PortaSbis } from '../administracao/sbis/porta.js';
 import type { PortaCadastro } from '../cadastro/porta.js';
 import type { PortaDocumentos } from '../pep/documentos-porta.js';
 import type { ServicoDocumentos } from '../pep/documentos-servico.js';
+import type { PortaProntuario } from '../pep/porta.js';
 import type { PortaPrescricao } from '../pep/prescricao-porta.js';
 import { gestaoQualidadeSintetica } from '../qualidade/porta-gestao-memoria.js';
-import type { FonteDadosIps } from './aplicacao/servico.js';
+import type { FonteDadosIps, LeitorProntuarioCopia } from './aplicacao/servico.js';
 import type { PortaPortalPaciente } from './porta.js';
 import { PortaPortalMemoria } from './porta-memoria.js';
 
@@ -97,6 +99,37 @@ export function fonteIpsDosLeitores(l: LeitoresIps): FonteDadosIps {
         .map((x) => ({ id: String(x.id), descricao: x.agente, reacao: null, critica: false })),
       medicamentos,
     };
+  };
+}
+
+/** Teto de registros do prontuário por cópia (os mais antigos ficam para outra cópia). */
+export const TETO_REGISTROS_COPIA = 500;
+
+/**
+ * W0-10 (M2): o texto dos registros do prontuário na cópia pedida pelo portal, pelo leitor do PEP (o mesmo da tela, com a
+ * mesma visibilidade do prontuário restrito), no estabelecimento da sessão do titular.
+ */
+export function leitorProntuarioCopia(
+  porta: PortaPortalPaciente,
+  prontuario: PortaProntuario,
+): LeitorProntuarioCopia {
+  return async (cp, paciente) => {
+    const c = await porta.contexto(cp);
+    const r = await prontuario.textos(c, paciente, {}, TETO_REGISTROS_COPIA);
+    const linhas = r.registros.map((x) => {
+      let texto: string;
+      try {
+        texto = x.rtf ? textoCorrido(rtfParaTexto(x.rtf)) : '';
+      } catch {
+        texto = '(texto formatado ilegível)';
+      }
+      return `${(x.dataHora ?? '').replace('T', ' ').slice(0, 16)} · ${x.modelo ?? 'Registro'}: ${texto}`;
+    });
+    if (r.truncado)
+      linhas.push(
+        `(os registros mais antigos ficam para outra cópia: teto de ${TETO_REGISTROS_COPIA} por cópia)`,
+      );
+    return [{ titulo: 'Registros do prontuário', linhas: linhas.length ? linhas : ['Nenhum registro.'] }];
   };
 }
 

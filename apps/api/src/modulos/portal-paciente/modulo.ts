@@ -33,6 +33,7 @@ import { portaDosExames } from '../exames/modulo.js';
 import type { PortaExame } from '../exames/porta.js';
 import { SERVICO_DOCUMENTOS } from '../pep/documentos.controller.js';
 import { PORTA_DOCUMENTOS, type PortaDocumentos } from '../pep/documentos-porta.js';
+import { PORTA_PRONTUARIO, type PortaProntuario } from '../pep/porta.js';
 import type { ServicoDocumentos } from '../pep/documentos-servico.js';
 import { PORTA_PRESCRICAO, type PortaPrescricao } from '../pep/prescricao-porta.js';
 import type { ContextoModulo } from '../registro.js';
@@ -48,7 +49,7 @@ import { ServicoAgendaPortal } from './agenda/servico.js';
 import { canalDoAmbiente } from './aplicacao/canal.js';
 import { type ArmazemProvas, ArmazemProvasMemoria, criarArmazemProvas } from './aplicacao/provas.js';
 import { ServicoPortalPaciente } from './aplicacao/servico.js';
-import { fonteIpsDosLeitores, ligarPortalSintetico } from './ligacoes.js';
+import { fonteIpsDosLeitores, leitorProntuarioCopia, ligarPortalSintetico } from './ligacoes.js';
 import { PORTA_PORTAL_PACIENTE, type PortaPortalPaciente } from './porta.js';
 import { PortaPortalMemoria } from './porta-memoria.js';
 import { portaPortalIndisponivel, PortaPortalPropria } from './porta-propria.js';
@@ -200,6 +201,7 @@ export async function moduloPortalPaciente(
           documentos: PortaDocumentos | null,
           servicoDocumentos: ServicoDocumentos | null,
           prescricao: PortaPrescricao | null,
+          prontuario: PortaProntuario | null,
         ) => {
           const configuracao =
             opcoes.configuracao !== undefined ? opcoes.configuracao : (fonte ?? configMemoria);
@@ -222,6 +224,8 @@ export async function moduloPortalPaciente(
               prescricao,
               produto: ctx.configuracao.produtoNome,
             });
+          // W0-10 (M2): o texto dos registros do prontuário na cópia, pelo leitor do PEP (módulo global).
+          if (prontuario) servico.prontuarioCopia = leitorProntuarioCopia(porta, prontuario);
           if (ligarVigia) servico.iniciarVigia();
           return servico;
         },
@@ -231,6 +235,7 @@ export async function moduloPortalPaciente(
           { token: PORTA_DOCUMENTOS, optional: true },
           { token: SERVICO_DOCUMENTOS, optional: true },
           { token: PORTA_PRESCRICAO, optional: true },
+          { token: PORTA_PRONTUARIO, optional: true },
         ],
       },
       {
