@@ -34,6 +34,14 @@ async function garantir(e: Escritor, sel: string, p: unknown[], ins: string, pi:
   return l ? Number(l.id) : e.inserir(ins, pi);
 }
 
+let formasPixAlheias: number[] = [];
+
+async function devolverFormasPix(e: Escritor): Promise<void> {
+  for (const id of formasPixAlheias)
+    await e.executar('UPDATE forma_recebimento SET ativo = TRUE WHERE id = ?', [id]);
+  formasPixAlheias = [];
+}
+
 async function limpar(e: Escritor, ests: readonly number[]): Promise<void> {
   for (const est of ests) {
     await e.executar('DELETE FROM intencao_pagamento_portal WHERE estabelecimento_id = ?', [est]);
@@ -236,6 +244,8 @@ describe.skipIf(SEM_BANCO)(`confirmação própria do pagamento do portal (Maria
   }, 60_000);
 
   afterAll(async () => {
+    if (formasPixAlheias.length)
+      await nucleo.escrever({ cliente: CLIENTE, correlacao: 'limpeza-portal-pag' }, devolverFormasPix);
     if (est)
       await nucleo.escrever({ cliente: CLIENTE, correlacao: 'limpeza-portal-pag' }, (e) =>
         limpar(e, [est, est2]),
@@ -259,6 +269,15 @@ describe.skipIf(SEM_BANCO)(`confirmação própria do pagamento do portal (Maria
         "INSERT INTO caixa (estabelecimento_id, codigo, descricao, permite_recebimento, ativo, criado_em) VALUES (?, ?, 'CAIXA SINTETICO DO PORTAL', TRUE, TRUE, ?)",
         [est, CAIXA_PORTAL, new Date()],
       );
+      // O catálogo de formas é da base inteira: a forma Pix ativa que o banco de teste já tenha fica desativada só
+      // durante este caso (devolvida logo abaixo e no afterAll), para a falta da forma do meio ser real.
+      const ativas = await e.consultar(
+        "SELECT id FROM forma_recebimento WHERE meio = 'pix' AND ativo AND uso IN ('recebimento', 'ambos') AND codigo <> ?",
+        [FORMA],
+      );
+      formasPixAlheias = ativas.map((x) => Number(x['id']));
+      for (const id of formasPixAlheias)
+        await e.executar('UPDATE forma_recebimento SET ativo = FALSE WHERE id = ?', [id]);
     });
     expect(
       await falha(confirmar({ transacao: t, resultado: 'aprovado', comprovante: 'c', por: 'retorno' })),
@@ -269,6 +288,7 @@ describe.skipIf(SEM_BANCO)(`confirmação própria do pagamento do portal (Maria
         [FORMA, new Date()],
       );
     });
+    await nucleo.escrever({ cliente: CLIENTE, correlacao: 'preparo-portal-pag' }, devolverFormasPix);
   });
 
   it('aprovado: baixa no recebimento particular; a repetida não grava outro', async () => {
