@@ -494,10 +494,11 @@ test.describe.serial('portal do paciente: trocas da conta, pedido LGPD e cópia 
     await expect(pac.getByTestId('pac-agenda-aviso')).toBeVisible();
     await pac.getByTestId('pac-buscar').click();
     const destino = pac.locator('[data-testid^="pac-horario-"]').nth(1);
-    const [, data, hora] = /pac-horario-(\d{4}-\d{2}-\d{2})-(\d{4})/.exec(
+    // O contrato do portal entrega a hora em HH:MM (paraHora, F2.4).
+    const [, data, hora] = /pac-horario-(\d{4}-\d{2}-\d{2})-(\d{2}:\d{2})$/.exec(
       (await destino.getAttribute('data-testid')) ?? '',
     )!;
-    const quandoNovo = `${data!.split('-').reverse().join('/')} ${hora!.slice(0, 2)}:${hora!.slice(2)}`;
+    const quandoNovo = `${data!.split('-').reverse().join('/')} ${hora!}`;
     expect(quandoNovo).not.toBe(quandoAntigo);
     await destino.click();
     await expect(pac.getByTestId('pac-confirmar-painel')).toBeVisible();

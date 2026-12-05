@@ -18,6 +18,9 @@ import { pacientesSinteticos, portaAgendaIndisponivel } from '../agenda/modulo.j
 import type { PortaAgenda } from '../agenda/porta.js';
 import { PortaAgendaMemoria } from '../agenda/porta-memoria.js';
 import { PortaAgendaPropria } from '../agenda/porta-propria.js';
+import { PORTA_SBIS, type PortaSbis } from '../administracao/sbis/porta.js';
+import type { ServicoAssinaturaDocumentos } from '../assinatura/aplicacao/documentos.js';
+import { SERVICO_DOCUMENTOS_ICP } from '../assinatura/simbolos.js';
 import { portaDoCadastro } from '../cadastro/modulo.js';
 import type { PortaCadastro } from '../cadastro/porta.js';
 import {
@@ -30,6 +33,11 @@ import {
 } from '../config/public-api.js';
 import { portaDosExames } from '../exames/modulo.js';
 import type { PortaExame } from '../exames/porta.js';
+import { SERVICO_DOCUMENTOS } from '../pep/documentos.controller.js';
+import { PORTA_DOCUMENTOS, type PortaDocumentos } from '../pep/documentos-porta.js';
+import { PORTA_PRONTUARIO, type PortaProntuario } from '../pep/porta.js';
+import type { ServicoDocumentos } from '../pep/documentos-servico.js';
+import { PORTA_PRESCRICAO, type PortaPrescricao } from '../pep/prescricao-porta.js';
 import type { ContextoModulo } from '../registro.js';
 import { portasDoSadt } from '../sadt/modulo.js';
 import type { PortaSadt } from '../sadt/porta.js';
@@ -43,6 +51,12 @@ import { ServicoAgendaPortal } from './agenda/servico.js';
 import { canalDoAmbiente } from './aplicacao/canal.js';
 import { type ArmazemProvas, ArmazemProvasMemoria, criarArmazemProvas } from './aplicacao/provas.js';
 import { ServicoPortalPaciente } from './aplicacao/servico.js';
+import {
+  fonteIpsDosLeitores,
+  geradorPdfAssinado,
+  leitorProntuarioCopia,
+  ligarPortalSintetico,
+} from './ligacoes.js';
 import { PORTA_PORTAL_PACIENTE, type PortaPortalPaciente } from './porta.js';
 import { PortaPortalMemoria } from './porta-memoria.js';
 import { portaPortalIndisponivel, PortaPortalPropria } from './porta-propria.js';
@@ -173,6 +187,8 @@ export async function moduloPortalPaciente(
           }) as unknown as FonteConfiguracao)
         : null;
   const ligarVigia = opcoes.vigia ?? (!memoria && (await vigiaPossivel(porta, rede, codigos[0])));
+  // W0-10: na sessão sintética, os pedidos do portal na privacidade e as manifestações na ouvidoria interna.
+  if (!opcoes.porta) ligarPortalSintetico(porta);
   return {
     module: ModuloPortalPaciente,
     controllers: [
@@ -186,21 +202,58 @@ export async function moduloPortalPaciente(
       { provide: PORTA_AGENDA_ONLINE, useValue: agendaOnline },
       {
         provide: SERVICO_PORTAL_PACIENTE,
-        useFactory: (fonte: FonteConfiguracao | null) => {
+        useFactory: (
+          fonte: FonteConfiguracao | null,
+          sbis: PortaSbis | null,
+          documentos: PortaDocumentos | null,
+          servicoDocumentos: ServicoDocumentos | null,
+          prescricao: PortaPrescricao | null,
+          prontuario: PortaProntuario | null,
+          emissaoIcp: ServicoAssinaturaDocumentos | null,
+        ) => {
           const configuracao =
             opcoes.configuracao !== undefined ? opcoes.configuracao : (fonte ?? configMemoria);
-          const servico = new ServicoPortalPaciente(porta, sadt, configuracao, armazem, {
-            rede,
-            produto: ctx.configuracao.produtoNome,
-            chaveMestra: chave,
-            estabelecimentoPadrao: codigos[0] ?? null,
-            estabelecimentos: codigos,
-          });
+          // W0-10: o PDF assinado pela emissão do módulo de assinatura (global); sem ele, o portal segue sem o PDF.
+          const servico = new ServicoPortalPaciente(
+            porta,
+            sadt,
+            configuracao,
+            armazem,
+            {
+              rede,
+              produto: ctx.configuracao.produtoNome,
+              chaveMestra: chave,
+              estabelecimentoPadrao: codigos[0] ?? null,
+              estabelecimentos: codigos,
+            },
+            geradorPdfAssinado(emissaoIcp),
+          );
           servico.canal = canalDoAmbiente(ctx.configuracao.ambiente, configuracao, rede);
+          // W0-10 (M3): o pacote de portabilidade FHIR/IPS pelos leitores do cadastro, da SBIS e do PEP (módulos globais).
+          if (documentos && servicoDocumentos && prescricao)
+            servico.fonteIps = fonteIpsDosLeitores({
+              porta,
+              cadastro,
+              sbis,
+              documentos,
+              servicoDocumentos,
+              prescricao,
+              produto: ctx.configuracao.produtoNome,
+            });
+          // W0-10 (M2): o texto dos registros do prontuário na cópia, pelo leitor do PEP (módulo global).
+          if (prontuario) servico.prontuarioCopia = leitorProntuarioCopia(porta, prontuario);
           if (ligarVigia) servico.iniciarVigia();
           return servico;
         },
-        inject: [{ token: FONTE_CONFIGURACAO, optional: true }],
+        inject: [
+          { token: FONTE_CONFIGURACAO, optional: true },
+          { token: PORTA_SBIS, optional: true },
+          { token: PORTA_DOCUMENTOS, optional: true },
+          { token: SERVICO_DOCUMENTOS, optional: true },
+          { token: PORTA_PRESCRICAO, optional: true },
+          { token: PORTA_PRONTUARIO, optional: true },
+          { token: SERVICO_DOCUMENTOS_ICP, optional: true },
+        ],
       },
       {
         provide: SERVICO_AGENDA_PORTAL,

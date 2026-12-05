@@ -511,6 +511,7 @@ export class PortaAgendaMemoria implements PortaAgenda {
     if (!arq || !existsSync(arq)) return;
     try {
       const j = JSON.parse(readFileSync(arq, 'utf8')) as {
+        /** A hora em "HH:MM" (contrato do portal) ou em quatro dígitos. */
         ocupar?: { id: string; agenda?: number | null; data: string; hora: string }[];
         /** M50 (etapa 2): a chegada registrada pela recepção (a senha ligada à marcação), como o check-in do M19. */
         chegar?: { id: string; marcacao: number }[];
@@ -528,7 +529,8 @@ export class PortaAgendaMemoria implements PortaAgenda {
           (x) =>
             (o.agenda == null || x.agenda === o.agenda) &&
             x.data === o.data &&
-            x.hora === o.hora &&
+            // O pedido vem na hora do contrato ("HH:MM") ou nos quatro dígitos da grade em memória.
+            x.hora === o.hora.replace(':', '') &&
             !x.paciente,
         );
         if (h) Object.assign(h, { paciente: 'MARCACAO DO OUTRO TERMINAL SINTETICO', livre: 'S' });
