@@ -39,6 +39,7 @@ import {
   type AcessoRestritoProprio,
   type DecisaoRestrito,
 } from './acesso-restrito-proprio.js';
+import { ROTAS_DO_REGISTRO, type ResolvedorDeRota } from './resolvedores/index.js';
 
 /** Módulos clínicos cujas rotas por paciente passam pelo filtro (prefixo do controller). */
 export const MODULOS_CLINICOS_RESTRITOS = [
@@ -55,8 +56,11 @@ export const MODULOS_CLINICOS_RESTRITOS = [
 // O prefixo global é /api; os controllers declarados com 'api/sadt/...' ficam em /api/api/sadt (também cobertos).
 const CAMINHO_CLINICO = new RegExp(`^/api/(?:api/)?(?:${MODULOS_CLINICOS_RESTRITOS.join('|')})(?:/|$)`);
 
-/** O que identifica o paciente na rota: ele mesmo ou um recurso clínico que tem o paciente. */
-export type RecursoPaciente = 'atendimento' | 'internacao' | 'agendamento-cirurgico' | 'ato-cirurgico';
+/**
+ * O que identifica o paciente na rota: ele mesmo ou um recurso clínico que tem o paciente — os 4 de base ou um tipo do
+ * registro dos resolvedores (./resolvedores, validado ao carregar; tipo desconhecido na porta: 503, falha fechada).
+ */
+export type RecursoPaciente = string;
 /** Parâmetros (rota, consulta e corpo) com o mesmo sentido em todas as rotas clínicas. */
 export const CHAVES_ALVO: Readonly<Record<string, 'paciente' | RecursoPaciente>> = {
   p: 'paciente',
@@ -75,12 +79,16 @@ export const CHAVES_ALVO: Readonly<Record<string, 'paciente' | RecursoPaciente>>
   ato: 'ato-cirurgico',
   atoCirurgico: 'ato-cirurgico',
 };
-/** Resolvedor declarado por rota: o parâmetro genérico (:id, :reg) que, nesta rota, é um recurso com paciente. */
-export const RESOLVEDORES_DE_ROTA: readonly { rota: RegExp; param: string; recurso: RecursoPaciente }[] = [
+/**
+ * Resolvedor declarado por rota: o parâmetro genérico (:id, :reg) que, nesta rota, é um recurso com paciente. Os de
+ * base aqui; os dos módulos no registro (./resolvedores, um arquivo por fatia).
+ */
+export const RESOLVEDORES_DE_ROTA: readonly ResolvedorDeRota[] = [
   { rota: /^\/api\/internacoes\/:reg(?:\/|$)/, param: 'reg', recurso: 'internacao' },
   { rota: /^\/api\/documentos-internacao\/internacao\/:reg(?:\/|$)/, param: 'reg', recurso: 'internacao' },
   { rota: /^\/api\/cirurgia\/agendamentos\/:id(?:\/|$)/, param: 'id', recurso: 'agendamento-cirurgico' },
   { rota: /^\/api\/cirurgia\/atos\/:id(?:\/|$)/, param: 'id', recurso: 'ato-cirurgico' },
+  ...ROTAS_DO_REGISTRO,
 ];
 
 export interface AlvoRequisicao {

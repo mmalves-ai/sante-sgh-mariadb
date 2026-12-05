@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""C2-011: rotas clínicas com id genérico sem resolvedor (mesmo critério do acesso-restrito.interceptor.spec).
+"""C2-011: rotas clínicas com id genérico sem resolvedor nem "sem paciente" com motivo (critério do acesso-restrito.interceptor.spec).
 Uso: python3 -I tools/obra/rotas_sem_resolvedor.py <raiz-da-arvore> <saida.tsv>  (resumo por módulo no stdout)."""
 import os, re, sys
 from collections import OrderedDict
@@ -11,8 +11,18 @@ modulos = re.findall(r"'([a-z-]+)'", inter[inter.index('MODULOS_CLINICOS_RESTRIT
 clinico = re.compile(r'^/api/(?:api/)?(?:%s)(?:/|$)' % '|'.join(map(re.escape, modulos)))
 bloco = inter[inter.index('CHAVES_ALVO'):inter.index('};', inter.index('CHAVES_ALVO'))]
 chaves = set(re.findall(r'^\s*([A-Za-z]+):', bloco, re.M))
-resolv = [(re.compile(r.replace('\\/', '/')), p) for r, p in
-          re.findall(r"rota: /(.+?)/, param: '([a-z]+)'", inter[inter.index('RESOLVEDORES_DE_ROTA'):])]
+# Resolvedores: os de base no interceptor e os do registro (cadastro/resolvedores/*.ts, um arquivo por fatia); as rotas
+# sem paciente do registro contam como tratadas, mas só com motivo (linhas de comentário ignoradas).
+pasta_res = os.path.join(mod, 'cadastro/resolvedores')
+fontes_res = [inter[inter.index('RESOLVEDORES_DE_ROTA'):]] + [
+    open(os.path.join(pasta_res, f), encoding='utf8').read()
+    for f in sorted(os.listdir(pasta_res)) if f.endswith('.ts') and not f.endswith('.spec.ts')]
+fontes_res = ['\n'.join(l for l in t.splitlines() if not l.lstrip().startswith('//')) for t in fontes_res]
+js_re = lambda r: re.compile(r.replace('\\/', '/'))
+resolv = [(js_re(r), p) for t in fontes_res
+          for r, p in re.findall(r"rota:\s*/([^\n]+?)/,\s*param:\s*'([A-Za-z]+)'", t)]
+sem_paciente = [js_re(r) for t in fontes_res
+                for r, m in re.findall(r"rota:\s*/([^\n]+?)/,\s*motivo:\s*'([^']*)'", t) if m.strip()]
 pastas = ['pep', 'enfermagem', 'sadt', 'internacao', 'cirurgia', 'farmacia', 'nutricao', 'adt']
 dec = re.compile(r"@(Controller|Get|Post|Put|Patch|Delete)\(\s*(?:'([^']*)')?")
 linhas = []
@@ -35,7 +45,8 @@ for pasta in pastas:
                 params = re.findall(r':([A-Za-z]+)', rota)
                 if not clinico.match(rota) or not params:
                     continue
-                if any(p in chaves for p in params) or any(r.match(rota) and p in params for r, p in resolv):
+                if any(p in chaves for p in params) or any(r.match(rota) and p in params for r, p in resolv) \
+                        or any(r.match(rota) for r in sem_paciente):
                     continue
                 linha = src.count('\n', 0, m.start()) + 1
                 modulo = re.sub(r'^/api/(?:api/)?', '', rota).split('/')[0]

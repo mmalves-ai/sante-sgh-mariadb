@@ -15,6 +15,7 @@ import {
   InterceptadorAcessoRestrito,
   RESOLVEDORES_DE_ROTA,
 } from './acesso-restrito.interceptor.js';
+import { SEM_PACIENTE_DE_ROTA } from './resolvedores/index.js';
 
 describe('rotas clínicas e alvo da requisição', () => {
   it('passa pelos módulos clínicos (inclusive internacoes, documentos-internacao e /api/api/sadt) e não pelos demais', () => {
@@ -158,7 +159,9 @@ describe('cobertura das rotas clínicas registradas', () => {
     // As rotas /:p/ do prontuário (cabeçalho, linha do tempo, documentos, alergias, exportar) estão cobertas.
     for (const sufixo of ['cabecalho', 'linha-do-tempo', 'exportar'])
       expect(clinicas.some((r) => r.rota.includes(`/:p/${sufixo}`) && resolvida(r))).toBe(true);
-    const pendentes = clinicas.filter((r) => r.params.length && !resolvida(r));
+    // As rotas sem dado de paciente do registro (com motivo, conferido no spec do registro) contam como tratadas.
+    const semPaciente = (r: { rota: string }) => SEM_PACIENTE_DE_ROTA.some((x) => x.rota.test(r.rota));
+    const pendentes = clinicas.filter((r) => r.params.length && !resolvida(r) && !semPaciente(r));
     console.info(`rotas clínicas: ${clinicas.length}; com id genérico sem resolvedor: ${pendentes.length}`);
     expect(pendentes.length).toBeLessThanOrEqual(PENDENTES_TETO);
   });
