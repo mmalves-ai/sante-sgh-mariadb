@@ -5984,11 +5984,29 @@ class CargaMapa(carga.Carga):
                 if not lote:
                     break
 
+    def _desviadas_conc(self, p):
+        """J-8 (conciliação da execução 48): linhas do principal gravadas só no destino alternativo (`senao_destino` do
+        principal, R3a/J-2): (alternativo, chaves pelo controle). Ficam registradas na entidade do alternativo com a chave
+        da linha (sem `/<destino>`), nunca no principal. A conciliação as conta no principal como `desviados` (lidas =
+        gravadas + recusadas + descartadas + desviadas) e no alternativo confere a presença delas no destino; a soma de
+        controle dos dois lados fica sem elas (o resumo da linha pulada vai ao principal). Antes: RECONTAS 5.443 e
+        GEUSERS 11 desviadas faziam o principal e o alternativo divergirem (conta_hospitalar_etapa/trilha_auditoria#38,
+        local_estoque_usuario/trilha_auditoria#12)."""
+        dts = p["destinos"]
+        alt = (((p.get("opcoes") or {}).get(dts[0]) or {}).get("senao_destino") or {}).get("destino")
+        if not alt or alt not in dts[1:]:
+            return None, frozenset()
+        r = self._todas("SELECT chave_original FROM %s.conector_origem WHERE tabela_origem=%%s AND entidade_destino=%%s"
+                        % self.ctl, (p["tabela"], alt))
+        return alt, frozenset(x[0] for x in r if "/" not in x[0])
+
     def _conciliar_tabela(self, p, contagens, res):
         """Caminho antigo (tabela pequena): o estado da tabela aberto inteiro e o destino inteiro na memória."""
         t = p["tabela"]
         self._abrir_estado(p, reconstruir=False)  # a pulada já refeita no `conciliar`
         vistas = self.vistas.get(t, set())
+        alt, desv = self._desviadas_conc(p)  # J-8
+        ndesv = sum(1 for k in desv if k in vistas)
         for i, dt in enumerate(p["destinos"]):
             ent = self._nome_ent(t, dt)
             bruto = self._destino(p, dt, ent, i == 0)
@@ -6011,17 +6029,21 @@ class CargaMapa(carga.Carga):
                     continue
                 destino[k] = (hashlib.sha256(txt.encode()).hexdigest(), ed)
             aguardam = self.aguardam.get(ent, set())
-            so, sd, editados = self._conferir(ent, t, destino, vistas, aguardam)
+            so, sd, editados = self._conferir(ent, t, destino, vistas, set(aguardam) | desv if desv else aguardam)
+            dv = ndesv if i == 0 else sum(1 for k in desv if k in destino) if dt == alt else 0
             recusadas, descartadas, filtradas_ = carga.contar_recusadas(self.existente.get(t, {}), vistas, True)
             lidos = int(contagens.get(t, 0))
             if desd:
                 ok = lidos == len(vistas) == linhas + recusadas + descartadas and so == sd and \
                     set(self.origem.get(ent, {})) | set(aguardam) == set(destino)
             elif i == 0:
-                ok = lidos == len(vistas) == len(destino) + recusadas + descartadas and so == sd
+                ok = lidos == len(vistas) == len(destino) + recusadas + descartadas + dv and so == sd
+            elif dt == alt:  # J-8: as desviadas (vistas) estão todas no destino do alternativo; o resto como antes
+                ok = (set(self.origem.get(ent, {})) | set(aguardam)) - desv == set(destino) - desv and dv == ndesv \
+                    and so == sd
             else:
                 ok = set(self.origem.get(ent, {})) | set(aguardam) == set(destino) and so == sd
-            res[ent] = {"tabela_origem": t, "registros_origem": lidos if i == 0 else len(self.origem.get(ent, {})),
+            res[ent] = {"desviados": dv,"tabela_origem": t, "registros_origem": lidos if i == 0 else len(self.origem.get(ent, {})),
                         "registros_destino": len(destino), "recusados": recusadas if i == 0 else 0,
                         "descartados_provados": descartadas if i == 0 else 0,
                         "filtrados": filtradas_ if i == 0 else 0,
@@ -6051,6 +6073,8 @@ class CargaMapa(carga.Carga):
         nd, no, na, editados, so, sd = ([0] * len(dts) for _ in range(6))
         igual = [True] * len(dts)
         nvistas = recusadas = descartadas = filtradas_ = 0
+        alt, desv = self._desviadas_conc(p)  # J-8
+        ndesv, dalt = 0, [0] * len(dts)
         ext, exc = self.existente.get(t, {}), self._excluidas.get(t, ())
         try:
             for op, k, _ in cf.eventos(vv):
@@ -6091,6 +6115,8 @@ class CargaMapa(carga.Carga):
                 for k in apag:
                     ex.pop(k, None)
                 nvistas += len(vs)
+                if desv:
+                    ndesv += len(desv.intersection(vs))
                 r = carga.contar_recusadas(ex if podado else ext, vs, True)
                 recusadas, descartadas, filtradas_ = recusadas + r[0], descartadas + r[1], filtradas_ + r[2]
                 for _, i, k, hx, ed, base in ds.values():
@@ -6125,6 +6151,11 @@ class CargaMapa(carga.Carga):
                         cf.aplicar(a, it[2], it[3], None)
                 for i, (o, a, d) in enumerate(por):
                     fora = set(a)
+                    if desv:  # J-8: desviadas fora da soma dos dois lados; no alternativo, contadas no destino
+                        fora.update(k for k in d if k in desv)
+                        fora.update(k for k in o if k in desv)
+                        if dts[i] == alt:
+                            dalt[i] += sum(1 for k in d if k in desv)
                     for k, (hx, ed) in d.items():  # o `_conferir`, balde a balde
                         if k not in fora and ed and o.get(k) != hx:
                             self._pendencia(t, k, "edicao_no_destino", "media")
@@ -6133,7 +6164,7 @@ class CargaMapa(carga.Carga):
                     so[i] += sum(cf.elemento(k, v) for k, v in o.items() if k not in fora)
                     sd[i] += sum(cf.elemento(k, v[0]) for k, v in d.items() if k not in fora)
                     nd[i], no[i], na[i] = nd[i] + len(d), no[i] + len(o), na[i] + len(a)
-                    if igual[i] and set(o) | a != set(d):
+                    if igual[i] and ((set(o) | a) - desv if desv else set(o) | a) != (set(d) - desv if desv else set(d)):
                         igual[i] = False
                 del por
         finally:
@@ -6146,10 +6177,12 @@ class CargaMapa(carga.Carga):
             if desds[i]:
                 ok = lidos == nvistas == linhas[i] + recusadas + descartadas and s_o == s_d and igual[i]
             elif i == 0:
-                ok = lidos == nvistas == nd[i] + recusadas + descartadas and s_o == s_d
+                ok = lidos == nvistas == nd[i] + recusadas + descartadas + ndesv and s_o == s_d
+            elif dts[i] == alt:  # J-8: as desviadas vistas estão todas no destino do alternativo
+                ok = igual[i] and dalt[i] == ndesv and s_o == s_d
             else:
                 ok = igual[i] and s_o == s_d
-            res[ent] = {"tabela_origem": t, "registros_origem": lidos if i == 0 else no[i],
+            res[ent] = {"desviados": ndesv if i == 0 else dalt[i],"tabela_origem": t, "registros_origem": lidos if i == 0 else no[i],
                         "registros_destino": nd[i], "recusados": recusadas if i == 0 else 0,
                         "descartados_provados": descartadas if i == 0 else 0,
                         "filtrados": filtradas_ if i == 0 else 0,
