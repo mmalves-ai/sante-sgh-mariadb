@@ -11,6 +11,12 @@ import { dataHoraBr } from '../../formato.js';
 const props = defineProps<{ paciente: number; alergia: number }>();
 const { t } = useI18n();
 const aberto = ref(false);
+// Ao abrir, o resumo fica inteiro à vista (a área que rola desconta o cabeçalho fixo do prontuário): sem isso ele podia
+// ficar em parte sob o cabeçalho, alvo encoberto (WCAG 2.5.8, axe target-size).
+function aoAbrir(d: HTMLDetailsElement): void {
+  aberto.value = d.open;
+  if (d.open) d.querySelector('summary')?.scrollIntoView({ block: 'nearest' });
+}
 const dados = useQuery({
   queryKey: computed(() => ['pep', 'doc', 'alergia-historico', props.paciente, props.alergia]),
   queryFn: () => lerHistoricoAlergia(props.paciente, props.alergia),
@@ -21,7 +27,7 @@ const dados = useQuery({
 <template>
   <details
     :data-testid="`historico-alergia-${alergia}`"
-    @toggle="aberto = ($event.target as HTMLDetailsElement).open"
+    @toggle="aoAbrir($event.target as HTMLDetailsElement)"
   >
     <summary>{{ t('pep.doc.alergias.verHistorico') }}</summary>
     <MensagemErro v-if="dados.isError.value" :erro="dados.error.value" />
