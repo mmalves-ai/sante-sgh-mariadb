@@ -1972,18 +1972,22 @@ class CargaMapa(carga.Carga):
 
     # ----- referência composta, alternativa e encadeada (mapa.passos_ref) -----
     def _ler_pai(self, tab, colunas):
-        """Linhas da origem de `tab` só com a chave e `colunas`: [(chave do pai, {coluna: valor})]."""
+        """Linhas da origem de `tab` só com a chave e `colunas`, EM FLUXO: (chave do pai, {coluna: valor}) uma a uma.
+        J-7 (execução 48, PREXTRATOITEM_SUBST): a lista da tabela do pai inteira, antes do dicionário de quem a usa
+        (`_coluna_pai`, `_chave_alternativa`), era um dente de ~300 B por linha do pai por coluna lida (pico 22.224
+        MiB). A chave do mapa é conferida já, como antes; a leitura só começa no primeiro passo do gerador."""
         ch = self.chaves.get(tab) or []
         if not ch:
             raise ErroCarga("referência declarada a tabela sem chave no mapa: %s" % tab)
         if tab not in set(self.lt.tabelas()):
             return []
         nomes, it = self.lt.ler_tudo(tab, colunas=list(dict.fromkeys(ch + list(colunas))))
-        saida = []
-        for x in it:
-            d = dict(zip(nomes, x))
-            saida.append(("|".join(self._chave(d[c]) for c in ch), d))
-        return saida
+
+        def linhas():
+            for x in it:
+                d = dict(zip(nomes, x))
+                yield "|".join(self._chave(d[c]) for c in ch), d
+        return linhas()
 
     def _coluna_pai(self, tab, col):
         k = (tab, col)
@@ -1996,15 +2000,19 @@ class CargaMapa(carga.Carga):
         k = (tab, col)
         cols = list(col) if isinstance(col, tuple) else [col]
         if k not in self._alt:
-            m, lista = {}, {}
+            m, lista = {}, {}  # J-7: lista só do valor repetido (antes uma por valor, filtrada no fim)
             for cp, d in self._ler_pai(tab, cols):
                 if all(d[c] is None for c in cols):
                     continue
                 v = "|".join(self._chave(d[c]).strip() for c in cols)
-                m[v] = cp if v not in m else _AMBIGUO
-                lista.setdefault(v, []).append(cp)
+                if v not in m:
+                    m[v] = cp
+                elif v in lista:
+                    lista[v].append(cp)
+                else:
+                    lista[v], m[v] = [m[v], cp], _AMBIGUO
             self._alt[k] = m
-            self._alt_lista[k] = {v: cps for v, cps in lista.items() if len(cps) > 1}
+            self._alt_lista[k] = lista
         return self._alt[k]
 
     def _desambiguar(self, s, k, v, ultimo, pend):
