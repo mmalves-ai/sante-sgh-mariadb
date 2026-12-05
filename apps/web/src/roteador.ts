@@ -57,6 +57,7 @@ import { rotasPortaisOperadora } from './modulos/operadora/rotas-portais-operado
 import { rotasProgramaSaude } from './modulos/operadora/rotas-programa-saude.js';
 import { rotasRemuneracaoRede } from './modulos/operadora/rotas-remuneracao-rede.js';
 import { rotasRegrasCriticaConta } from './modulos/operadora/rotas-regras-critica-conta.js';
+import { rotasLimitesUtilizacao } from './modulos/operadora/rotas-limites-utilizacao.js';
 import { rotasPessoas } from './modulos/pessoas/rotas.js';
 import { rotasSesmt } from './modulos/pessoas/sesmt/rotas.js';
 import { rotasF6 } from './modulos/pessoas/f6/rotas.js';
@@ -199,6 +200,8 @@ export function rotas(desenvolvimento: boolean): RouteRecordRaw[] {
     // C2-120 (08-SGO L102): remuneração e pagamento do prestador da rede.
     ...rotasRemuneracaoRede,
     ...rotasRegrasCriticaConta,
+    // P10-08 (08-SGO L98): limite de utilização por período, atalho das regras de coparticipação.
+    ...rotasLimitesUtilizacao,
     // M52.1: colaboradores e admissão (gestão de pessoas, fatia F1).
     ...rotasPessoas,
     // M52.5: SESMT (ASO, CAT, riscos e EPI, vacinação do colaborador).

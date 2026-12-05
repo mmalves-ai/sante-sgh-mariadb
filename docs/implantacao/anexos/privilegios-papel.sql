@@ -7,7 +7,7 @@
 -- Só cria o papel, concede e retira: nenhuma tabela nem dado é alterado. Cada GRANT vem seguido do REVOKE do que a
 -- tabela não deve ter, para que reaplicar o anexo convirja (a tabela que passou à exclusão lógica perde o DELETE).
 -- Depois, atribua o papel à conta da aplicação e torne-o o papel padrão dela (GRANT e SET DEFAULT ROLE).
--- 3753 tabelas. Só de acréscimo: cliente_evento, conta_plataforma_evento, modelo_documento_evento, sessao_suporte_aviso, sugestao_notificacao_resolvida, trilha_auditoria, trilha_auditoria_fecho, trilha_encadeamento_inicio; tabela com exclusão lógica e tabela clínica não recebem DELETE.
+-- 3755 tabelas. Só de acréscimo: cliente_evento, conta_plataforma_evento, modelo_documento_evento, sessao_suporte_aviso, sugestao_notificacao_resolvida, trilha_auditoria, trilha_auditoria_fecho, trilha_encadeamento_inicio; tabela com exclusão lógica e tabela clínica não recebem DELETE.
 
 CREATE ROLE IF NOT EXISTS papel_aplicacao;
 
@@ -311,6 +311,8 @@ REVOKE DELETE ON apac_procedimento FROM papel_aplicacao;
 GRANT SELECT, INSERT, UPDATE ON apac_sessao TO papel_aplicacao;
 REVOKE DELETE ON apac_sessao FROM papel_aplicacao;
 GRANT SELECT, INSERT, UPDATE, DELETE ON aparelho_beira_leito TO papel_aplicacao;
+GRANT SELECT, INSERT, UPDATE ON aparelho_comunicacao_paciente TO papel_aplicacao;
+REVOKE DELETE ON aparelho_comunicacao_paciente FROM papel_aplicacao;
 GRANT SELECT, INSERT, UPDATE, DELETE ON aparelho_radioterapia TO papel_aplicacao;
 GRANT SELECT, INSERT, UPDATE ON aplicacao_adiantamento_paciente TO papel_aplicacao;
 REVOKE DELETE ON aplicacao_adiantamento_paciente FROM papel_aplicacao;
@@ -1141,6 +1143,7 @@ REVOKE DELETE ON consumo_cirurgia_item FROM papel_aplicacao;
 GRANT SELECT, INSERT, UPDATE, DELETE ON consumo_cirurgia_motivo TO papel_aplicacao;
 GRANT SELECT, INSERT, UPDATE ON consumo_gas_medicinal TO papel_aplicacao;
 REVOKE DELETE ON consumo_gas_medicinal FROM papel_aplicacao;
+GRANT SELECT, INSERT, UPDATE, DELETE ON consumo_limite_utilizacao TO papel_aplicacao;
 GRANT SELECT, INSERT, UPDATE ON consumo_opme TO papel_aplicacao;
 REVOKE DELETE ON consumo_opme FROM papel_aplicacao;
 GRANT SELECT, INSERT, UPDATE, DELETE ON consumo_padrao_exame TO papel_aplicacao;
