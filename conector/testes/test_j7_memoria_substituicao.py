@@ -13,10 +13,10 @@ Correção: `_ler_pai` entrega as linhas em fluxo (gerador sobre o cursor da ori
 só do valor repetido. Mesmo resultado (as mesmas chaves, a mesma ordem dos candidatos); o pico passa a ser o
 dicionário final.
 
-Prova sem banco: (1) o pico acima do dicionário final por linha do pai, com 100 mil e 300 mil linhas do pai, fica
+Prova sem banco: (1) o pico acima do dicionário final por linha do pai, com 30 mil e 90 mil linhas do pai, fica
 abaixo de 40 B (antes ~370 B na coluna e ~440 B na alternativa); (2) as linhas da tabela, da forma da origem (aviso
 substituicao_sem_troca_na_origem por linha e pai inexistente na alternativa), pelo `_valores` real e pelas pendências
-reais (`_pendencia` + `_commit` com cursor falso): o que fica retido de 100 mil para 300 mil linhas cresce menos de
+reais (`_pendencia` + `_commit` com cursor falso): o que fica retido de 30 mil para 90 mil linhas cresce menos de
 40 B por linha. Só dados sintéticos."""
 import collections
 import gc
@@ -28,7 +28,7 @@ from sante_conector import carga, carga_mapa, mapa
 from testes.test_m6_memoria_pendencias import _ConM6
 
 T = "PREXTRATOITEM_SUBST"
-N1, N3 = (int(x) for x in (os.environ.get("J7_LINHAS") or "100000,300000").split(","))
+N1, N3 = (int(x) for x in (os.environ.get("J7_LINHAS") or "30000,90000").split(","))
 PAIS = 2000  # horários (PRCHKGERAL) e doses (GEDISPHOR) do teste das linhas da tabela
 
 
@@ -167,6 +167,11 @@ class J7LinhasDaTabela(unittest.TestCase):
         m._commit()
 
     def test_retido_nao_cresce_com_n(self):
+        # I-2 (tempo: ~214 s com 100 mil/300 mil linhas): 30 mil/90 mil linhas e o limite da lista de pendências em
+        # memória (CONECTOR_PEND_MEMORIA, padrão 200 mil) baixo, para a lista dobrar várias vezes dentro da medida e o
+        # serrote dela (até o limite) não pesar por linha; a prova continua: o retido entre N1 e N3 por linha
+        os.environ["CONECTOR_PEND_MEMORIA"] = "2000"
+        self.addCleanup(os.environ.pop, "CONECTOR_PEND_MEMORIA", None)
         m, regras = _Motor(self.p, _origem(PAIS)), collections.Counter()
         self._rodar(m, 0, 2000, regras)  # pais lidos e caches montados antes da medida
         gc.collect()
