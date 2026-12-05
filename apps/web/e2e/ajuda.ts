@@ -20,6 +20,23 @@ export async function usarPreferencias(page: Page, c: Combinacao): Promise<void>
   }, c);
 }
 
+/**
+ * Na VM (E2E_REDE_ISOLADA=1) o Chrome roda num namespace de rede só com o loopback (e2e/chrome-rede-isolada.mjs) e,
+ * sem nenhuma interface além dela, o navegador se dá por desconectado (navigator.onLine === false): a tela que
+ * respeita a regra offline (ex.: a prescrição, M24) esconde as ações de gravar. A API e o web respondem pelo
+ * loopback; o aparelho do usuário e o runner do GitHub estão conectados. Aqui o navegador volta a se dar por
+ * conectado, seguindo depois os eventos online/offline da página. Fora da VM, nada muda.
+ */
+export async function conectadoNaRedeIsolada(page: Page): Promise<void> {
+  if (process.env['E2E_REDE_ISOLADA'] !== '1') return;
+  await page.addInitScript(() => {
+    let conectado = true;
+    window.addEventListener('online', () => (conectado = true), { capture: true });
+    window.addEventListener('offline', () => (conectado = false), { capture: true });
+    Object.defineProperty(Navigator.prototype, 'onLine', { configurable: true, get: () => conectado });
+  });
+}
+
 /** Toda requisição que não seja do próprio servidor local (ou data:/blob:) é externa e falha o teste. */
 export function vigiarExternas(page: Page): string[] {
   const externas: string[] = [];
