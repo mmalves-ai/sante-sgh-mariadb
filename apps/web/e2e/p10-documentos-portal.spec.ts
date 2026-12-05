@@ -114,6 +114,8 @@ test('@P10 fila dos documentos do portal: abrir, aceitar e recusar com motivo; a
 
   // No filtro "Recusado" o 22 aparece com o motivo e sem a decisão (decidido não volta).
   await escolher(fila.getByTestId('pp-op-doc-filtro'), { rotulo: /Recusado/ });
+  // A lista do combo (anexada ao body) sai de vez antes do axe: o painel em saída ainda traz as sentinelas de foco.
+  await expect(page.locator('[data-pc-section="overlay"]')).toHaveCount(0);
   await expect(fila.getByTestId('pp-op-doc-22')).toContainText('Documento ilegível, envie de novo');
   await expect(fila.getByTestId('pp-op-doc-aceitar-22')).toHaveCount(0);
   await semViolacaoAxe(page, 'fila dos documentos com o recusado');
