@@ -1518,3 +1518,13 @@ export class PortaGestaoMemoria implements PortaGestao {
     }
   }
 }
+
+let gestaoSintetica: PortaGestaoMemoria | null = null;
+/**
+ * A gestão da qualidade da sessão sintética (uma por processo, como o estado do M10): a mesma instância serve à tela da
+ * ouvidoria e à ponte das manifestações do portal do paciente em memória (W0-10, M1).
+ */
+export function gestaoQualidadeSintetica(): PortaGestaoMemoria {
+  gestaoSintetica ??= new PortaGestaoMemoria();
+  return gestaoSintetica;
+}

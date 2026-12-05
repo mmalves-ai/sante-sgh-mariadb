@@ -55,7 +55,7 @@ import { PORTA_CCIH, type PortaCcih, portaCcihIndisponivel } from './porta-ccih.
 import { PortaCcihMemoria } from './porta-ccih-memoria.js';
 import { PortaCcihPropria } from './porta-ccih-propria.js';
 import { PORTA_GESTAO, type PortaGestao, portaGestaoIndisponivel } from './porta-gestao.js';
-import { PortaGestaoMemoria } from './porta-gestao-memoria.js';
+import { gestaoQualidadeSintetica } from './porta-gestao-memoria.js';
 import { PortaGestaoPropriaCompleta } from './gestao-porta-propria-completa.js';
 import { PortaQualidadeMemoria } from './porta-memoria.js';
 import { PortaQualidadePropria } from './porta-propria.js';
@@ -103,7 +103,7 @@ export async function portasDaQualidade(ctx: ContextoModulo): Promise<PortasQual
       qualidade: PortaQualidadeMemoria.sintetica(),
       ccih: new PortaCcihMemoria(),
       agravo: new PortaAgravoMemoria(),
-      gestao: new PortaGestaoMemoria(),
+      gestao: gestaoQualidadeSintetica(),
     };
   return {
     qualidade: portaQualidadeIndisponivel(),
