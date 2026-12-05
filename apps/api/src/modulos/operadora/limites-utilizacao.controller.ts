@@ -172,6 +172,7 @@ export class LimitesUtilizacaoController {
   @Post('operadora/limites-utilizacao-avaliacao')
   @HttpCode(200)
   @Permissao(AVALIAR)
+  @AuditadoNoHandler('avaliação do evento contra o limite: só leitura, nada é gravado')
   avaliar(@Body() b: unknown, @Req() req: RequisicaoAutorizada) {
     return this.ok(() => this.porta.avaliar(sessaoDe(req).porta, corpo(esquemaEvento, b)));
   }

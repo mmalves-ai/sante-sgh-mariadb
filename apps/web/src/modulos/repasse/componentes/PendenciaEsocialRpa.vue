@@ -13,7 +13,7 @@ const CONHECIDAS: readonly string[] = [
   'enviar_s1210',
 ];
 
-const props = defineProps<{ rpa: number; pendencia?: string | null }>();
+const props = defineProps<{ rpa: number; pendencia?: string | null | undefined }>();
 const { t } = useI18n();
 const texto = computed(() => {
   const p = props.pendencia;

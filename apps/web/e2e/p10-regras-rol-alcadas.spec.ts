@@ -185,7 +185,7 @@ test.describe('Regras do rol e alçadas @P10 @08-SGO-L103 @fase7', () => {
       caminho: '/api/operadora/regras-rol/regra/1/encerrar',
       corpo: { versao: 1, fim: '2026-12-31' },
     });
-    await semViolacaoAxe(page);
+    await semViolacaoAxe(page, '/operadora/regras-rol (regra encerrada)');
 
     // Alçadas: a ligação ao auditor acima do limite é recusada pelo servidor; dentro do limite, gravada.
     await escolher(page.getByTestId('rol-aba'), 'alcadas');
@@ -211,6 +211,6 @@ test.describe('Regras do rol e alçadas @P10 @08-SGO-L103 @fase7', () => {
     await expect(page.getByTestId('alc-falta')).toContainText('o que a alçada libera');
     await page.getByTestId('alc-negaItem').check();
     await expect(page.getByTestId('alc-falta')).toHaveCount(0);
-    await semViolacaoAxe(page);
+    await semViolacaoAxe(page, '/operadora/regras-rol (alçada com ligação ao auditor)');
   });
 });

@@ -14,11 +14,14 @@ export interface RegraLimiteTaxa {
 export class LimitadorTaxa {
   private readonly marcas = new Map<string, number[]>();
 
-  constructor(
-    private readonly regra: RegraLimiteTaxa,
-    private readonly agora: () => number = () => Date.now(),
-    private readonly tetoChaves = 10_000,
-  ) {
+  private readonly regra: RegraLimiteTaxa;
+  private readonly agora: () => number;
+  private readonly tetoChaves: number;
+
+  constructor(regra: RegraLimiteTaxa, agora: () => number = () => Date.now(), tetoChaves = 10_000) {
+    this.regra = regra;
+    this.agora = agora;
+    this.tetoChaves = tetoChaves;
     if (!(regra.maximo >= 1) || !(regra.janelaMs >= 1)) throw new Error('Regra de limite de taxa inválida.');
   }
 

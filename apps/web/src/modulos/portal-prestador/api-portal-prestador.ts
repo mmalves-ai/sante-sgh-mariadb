@@ -217,7 +217,9 @@ export const recorrerPortalPrestador = (
 // P10: o pedido público de credenciamento (sem sessão nem CSRF: quem pede ainda não é da rede). O catálogo vem do
 // servidor; a resposta é a mesma exista ou não o documento na rede, e o limite de taxa responde 429.
 const esquemaApoioCredenciamento = z.object({
-  tiposPrestador: z.array(z.object({ id: z.number(), descricao: z.string(), natureza: z.string() })),
+  tiposPrestador: z.array(
+    z.object({ id: z.number(), descricao: z.string(), natureza: z.enum(['fisica', 'juridica', 'qualquer']) }),
+  ),
   conselhos: z.array(
     z.object({ id: z.number(), sigla: z.string(), descricao: z.string(), porUf: z.boolean() }),
   ),
