@@ -444,12 +444,15 @@ export class ServicoPeriodicosEsocial {
       montados,
       true,
       async (g, feitos) => {
-        // O RPA fica informado ao eSocial com o S-1200 gravado (a situação pago não volta atrás).
-        if ([...feitos.keys()].some((m) => m.evento === 'S-1200'))
+        // O RPA fica informado ao eSocial com o S-1200 ou o S-1210 gravado (a situação pago não volta atrás); o S-1210
+        // gravado resolve a pendência do pagamento desfeito (P10-corr: descartar ou retificar o anterior).
+        const eventos = [...feitos.keys()].map((m) => m.evento);
+        if (eventos.includes('S-1200') || eventos.includes('S-1210'))
           await g.marcarRpaInformado({
             rpa: rpa.id,
             versao: rpa.versao,
             situacao: proxima.valor === 'pago' ? 'pago' : 'enviado_esocial',
+            pagamentoInformado: eventos.includes('S-1210'),
           });
       },
     );

@@ -247,6 +247,8 @@ export interface RpaDoEsocial {
   /** AAAA-MM-DD: a baixa que quitou o título do RPA; nulo enquanto não pago. */
   readonly pagoEm: string | null;
   readonly enviadoEsocialEm: string | null;
+  /** P10-corr: o pagamento foi desfeito depois do S-1210 (descartar_s1210, retificar_s1210); nulo sem pendência. */
+  readonly pendenciaEsocial?: string | null;
   readonly cpf: string | null;
   readonly nome: string;
   readonly nascimento: string | null;
@@ -258,6 +260,8 @@ export interface MarcaRpaInformado {
   readonly rpa: number;
   readonly versao: number;
   readonly situacao: 'enviado_esocial' | 'pago';
+  /** P10-corr: o S-1210 (novo ou retificação) foi gravado: a pendência do pagamento desfeito fica resolvida. */
+  readonly pagamentoInformado?: boolean;
 }
 
 /** As gravações do eSocial numa transação só, com as releituras dentro dela. */

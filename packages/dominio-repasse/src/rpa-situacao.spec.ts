@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { ehSituacaoRpa, rpaAposBaixaDoTitulo, situacaoAoInformarEsocial } from './rpa-situacao.js';
+import {
+  ehSituacaoRpa,
+  rpaAoReabrirTitulo,
+  rpaAposBaixaDoTitulo,
+  situacaoAoInformarEsocial,
+} from './rpa-situacao.js';
 
 describe('P10 P02: situação do RPA (eSocial e baixa do título)', () => {
   it('informar ao eSocial: emitido vira enviado_esocial; pago fica pago; cancelado recusa', () => {
@@ -25,5 +30,22 @@ describe('P10 P02: situação do RPA (eSocial e baixa do título)', () => {
   it('situações do modelo', () => {
     expect(ehSituacaoRpa('pago')).toBe(true);
     expect(ehSituacaoRpa('S')).toBe(false);
+  });
+  it('reabrir o título: o pago volta sem a data; com o S-1210 existente leva a pendência, nunca em silêncio', () => {
+    expect(rpaAoReabrirTitulo('pago', false, false, 'nenhum')).toEqual({
+      situacao: 'emitido',
+      pagoEm: null,
+      pendenciaEsocial: null,
+    });
+    expect(rpaAoReabrirTitulo('pago', false, true, 'nenhum')).toEqual({
+      situacao: 'enviado_esocial',
+      pagoEm: null,
+      pendenciaEsocial: null,
+    });
+    expect(rpaAoReabrirTitulo('pago', false, true, 'gerado')?.pendenciaEsocial).toBe('descartar_s1210');
+    expect(rpaAoReabrirTitulo('pago', false, true, 'transmitido')?.pendenciaEsocial).toBe('retificar_s1210');
+    expect(rpaAoReabrirTitulo('pago', true, true, 'transmitido')).toBeNull();
+    expect(rpaAoReabrirTitulo('enviado_esocial', false, true, 'nenhum')).toBeNull();
+    expect(rpaAoReabrirTitulo('cancelado', false, false, 'nenhum')).toBeNull();
   });
 });

@@ -135,6 +135,7 @@ export class PortaEsocialMemoria implements PortaEsocial {
           ...atual,
           situacao: x.situacao,
           enviadoEsocialEm: agora,
+          ...(x.pagamentoInformado ? { pendenciaEsocial: null } : {}),
           versao: atual.versao + 1,
         });
       },

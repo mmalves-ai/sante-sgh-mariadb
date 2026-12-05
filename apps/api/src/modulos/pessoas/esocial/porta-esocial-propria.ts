@@ -778,6 +778,7 @@ function gravador(tx: TxOperacao, est: number, ambienteEventos: AmbienteBanco): 
         situacao: x.situacao,
         metodo_envio: 'esocial',
         enviado_esocial_em: new Date(),
+        ...(x.pagamentoInformado ? { pendencia_esocial: null } : {}),
       });
     },
     async loteComTrava(id) {
@@ -1020,6 +1021,7 @@ export class PortaEsocialPropria implements PortaEsocial {
         `SELECT r.id, r.estabelecimento_id, r.situacao, DATE_FORMAT(r.competencia, '%Y-%m') AS competencia,
                 r.valor_bruto, r.valor_liquido, DATE_FORMAT(r.pago_em, '%Y-%m-%d') AS pago_em,
                 DATE_FORMAT(r.enviado_esocial_em, '%Y-%m-%dT%H:%i:%s') AS enviado_esocial_em, r.versao,
+                r.pendencia_esocial,
                 pf.cpf, pf.nome, DATE_FORMAT(pf.data_nascimento, '%Y-%m-%d') AS nascimento,
                 (SELECT COALESCE(SUM(x.valor), 0) FROM rpa_retencao x JOIN tributo t ON t.id = x.tributo_id
                   WHERE x.rpa_id = r.id AND x.excluido_em IS NULL AND t.codigo = 'INSS') AS inss,
@@ -1044,6 +1046,7 @@ export class PortaEsocialPropria implements PortaEsocial {
         liquido: centavos(x['valor_liquido']),
         pagoEm: txtOuNulo(x['pago_em']),
         enviadoEsocialEm: txtOuNulo(x['enviado_esocial_em']),
+        pendenciaEsocial: txtOuNulo(x['pendencia_esocial']),
         cpf: txtOuNulo(x['cpf']),
         nome: String(x['nome'] ?? ''),
         nascimento: txtOuNulo(x['nascimento']),

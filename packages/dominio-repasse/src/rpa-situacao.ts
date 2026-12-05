@@ -29,3 +29,40 @@ export function rpaAposBaixaDoTitulo(
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dataPagamento)) return null;
   return { situacao: 'pago', pagoEm: dataPagamento };
 }
+
+/**
+ * P10-corr (encontro de contas e estorno da baixa): a pendência do RPA no eSocial quando o pagamento dele é desfeito
+ * depois de o S-1210 existir. `descartar_s1210`: o S-1210 foi gerado e ainda não saiu (descarte-o antes de
+ * transmitir); `retificar_s1210`: o S-1210 já foi transmitido ou aceito (retifique com a nova data, ou exclua se o RPA
+ * não for mais pago).
+ */
+export const PENDENCIAS_ESOCIAL_RPA = ['descartar_s1210', 'retificar_s1210'] as const;
+export type PendenciaEsocialRpa = (typeof PENDENCIAS_ESOCIAL_RPA)[number];
+
+/** O S-1210 deste RPA no eSocial: nenhum (ou descartado/rejeitado), gerado sem sair, ou transmitido/aceito. */
+export type S1210DoRpa = 'nenhum' | 'gerado' | 'transmitido';
+
+/**
+ * A mudança do RPA quando o título a pagar dele é reaberto (estorno da baixa ou do encontro de contas): o pago volta
+ * a `enviado_esocial` se o S-1200 já foi informado (enviado_esocial_em), senão a `emitido`, sem a data do pagamento.
+ * Com o S-1210 já existente, a volta nunca é silenciosa: leva a pendência (descartar ou retificar). Nada muda se o
+ * título continua quitado ou se o RPA não está pago (nulo).
+ */
+export function rpaAoReabrirTitulo(
+  atual: SituacaoRpa,
+  tituloQuitado: boolean,
+  informadoEsocial: boolean,
+  s1210: S1210DoRpa,
+): {
+  readonly situacao: 'emitido' | 'enviado_esocial';
+  readonly pagoEm: null;
+  readonly pendenciaEsocial: PendenciaEsocialRpa | null;
+} | null {
+  if (tituloQuitado || atual !== 'pago') return null;
+  return {
+    situacao: informadoEsocial ? 'enviado_esocial' : 'emitido',
+    pagoEm: null,
+    pendenciaEsocial:
+      s1210 === 'transmitido' ? 'retificar_s1210' : s1210 === 'gerado' ? 'descartar_s1210' : null,
+  };
+}
