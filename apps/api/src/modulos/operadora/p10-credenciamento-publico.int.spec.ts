@@ -37,6 +37,7 @@ import {
 const EMAIL = 'p10b.credenciamento@exemplo.test';
 const EVENTO = 'operadora.portal.pedido-enviado';
 const TIPO_FISICA = 'P10CREDPF';
+const ESPECIALIDADE = 'P10CREDESP';
 
 describe.skipIf(SEM_BANCO)(
   'P10: pedido público de credenciamento com limite de taxa (MariaDB, f22_o2)',
@@ -76,6 +77,7 @@ describe.skipIf(SEM_BANCO)(
     const escrever = (sql: string, p: unknown[] = []) =>
       nucleo.escrever({ cliente: CLIENTE, correlacao: 'tp10b' }, (e) => e.executar(sql, p));
     let tipoFisica = 0;
+    let especialidade = 0;
 
     beforeAll(async () => {
       nucleo = new NucleoProprio();
@@ -95,11 +97,24 @@ describe.skipIf(SEM_BANCO)(
       );
       const [t] = await ler('SELECT id FROM tipo_prestador_rede WHERE codigo = ?', [TIPO_FISICA]);
       tipoFisica = Number(t!['id']);
+      // Uma especialidade sintética reconhecida pelo conselho ativo da massa (a base do cliente não garante uma com
+      // conselho; o pedido de pessoa física exige a inscrição no conselho da especialidade).
+      await escrever('DELETE FROM especialidade_medica WHERE codigo = ?', [ESPECIALIDADE]);
+      const [c] = await ler('SELECT id FROM conselho_classe WHERE ativo = TRUE ORDER BY id LIMIT 1');
+      expect(c, 'massa sem conselho de classe ativo').toBeDefined();
+      await escrever(
+        `INSERT INTO especialidade_medica (codigo, descricao, conselho_classe_id, ativo, criado_em)
+         VALUES (?, 'Especialidade sintética P10', ?, TRUE, NOW(3))`,
+        [ESPECIALIDADE, Number(c!['id'])],
+      );
+      const [s] = await ler('SELECT id FROM especialidade_medica WHERE codigo = ?', [ESPECIALIDADE]);
+      especialidade = Number(s!['id']);
       porta = new PortaPortalPrestadorPedidosPropria(nucleo, CLIENTE);
     }, 120_000);
     afterAll(async () => {
       if (m) await limpar();
       if (m) await escrever('DELETE FROM tipo_prestador_rede WHERE codigo = ?', [TIPO_FISICA]);
+      if (m) await escrever('DELETE FROM especialidade_medica WHERE codigo = ?', [ESPECIALIDADE]);
       desligarMapaEstabelecimentos();
       await nucleo?.encerrar();
     });
@@ -109,7 +124,7 @@ describe.skipIf(SEM_BANCO)(
       const a = await porta.apoioCredenciamento(contexto(m));
       const tipo = a.tiposPrestador.find((x) => x.id === tipoFisica);
       const esp = a.especialidades.find(
-        (x) => x.conselho !== null && a.conselhos.some((c) => c.id === x.conselho),
+        (x) => x.id === especialidade && x.conselho !== null && a.conselhos.some((c) => c.id === x.conselho),
       );
       expect(tipo, 'massa sem tipo de prestador de pessoa física no portal').toBeDefined();
       expect(esp, 'massa sem especialidade com conselho').toBeDefined();
