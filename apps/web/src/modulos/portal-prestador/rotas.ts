@@ -42,6 +42,13 @@ export const rotasPortalPrestador: RouteRecordRaw[] = [
     meta: { publica: true, dispositivo: true },
   },
   {
+    // P10: o pedido público de credenciamento de quem ainda não é da rede (sem sessão; o estabelecimento na consulta).
+    path: '/prestador/credenciamento',
+    name: 'portal.prestador.credenciamento',
+    component: () => import('./telas/PortalPrestadorCredenciamentoTela.vue'),
+    meta: { publica: true, dispositivo: true },
+  },
+  {
     path: '/prestador/cadastro',
     name: 'portal.prestador.cadastro',
     component: () => import('./telas/PortalPrestadorCadastroTela.vue'),

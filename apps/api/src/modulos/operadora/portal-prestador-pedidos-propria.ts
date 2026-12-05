@@ -8,11 +8,14 @@ import {
   type AcaoAnaliseDocumento,
   analisarDocumentoDoPortal,
   type AcaoPedidoWebPrestador,
+  type ApoioCredenciamento,
   type AvisoPortalEntrada,
+  type CredenciamentoPublicoEntrada,
   type AvisoPortalLido,
   type PedidoWebPrestadorEntrada,
   proximaSituacaoPedidoWeb,
   problemasDoAvisoPortal,
+  problemasDoCredenciamentoPublico,
   problemasDoPedidoWeb,
   type RegraArquivoPrestador,
   type SituacaoPedidoWebPrestador,
@@ -404,6 +407,74 @@ export class PortaPortalPrestadorPedidosPropria {
     });
   }
 
+  /**
+   * P10: o catálogo do pedido público de credenciamento: os tipos de prestador que aparecem no portal, os conselhos, as
+   * UF e as especialidades ativos (catálogos da base, os mesmos para todo estabelecimento do cliente).
+   */
+  apoioCredenciamento(c: ContextoPorta): Promise<ApoioCredenciamento> {
+    return this.ler(c, async (l) => {
+      const [tipos, conselhos, ufs, especialidades] = await Promise.all([
+        l.consultar(
+          'SELECT id, descricao, natureza_pessoa FROM tipo_prestador_rede WHERE ativo = TRUE AND exibe_portal = TRUE ORDER BY descricao, id',
+        ),
+        l.consultar(
+          'SELECT id, sigla, descricao, inscricao_por_uf FROM conselho_classe WHERE ativo = TRUE ORDER BY sigla, id',
+        ),
+        l.consultar('SELECT id, sigla FROM unidade_federativa WHERE ativo = TRUE ORDER BY sigla, id'),
+        l.consultar(
+          'SELECT id, descricao, conselho_classe_id FROM especialidade_medica WHERE ativo = TRUE ORDER BY descricao, id',
+        ),
+      ]);
+      return {
+        tiposPrestador: tipos.map((x) => ({
+          id: inteiro(x['id']) ?? 0,
+          descricao: textoObrigatorio(x['descricao']),
+          natureza: textoObrigatorio(x['natureza_pessoa']),
+        })),
+        conselhos: conselhos.map((x) => ({
+          id: inteiro(x['id']) ?? 0,
+          sigla: textoObrigatorio(x['sigla']),
+          descricao: textoObrigatorio(x['descricao']),
+          porUf: Boolean(x['inscricao_por_uf']),
+        })),
+        ufs: ufs.map((x) => ({ id: inteiro(x['id']) ?? 0, sigla: textoObrigatorio(x['sigla']) })),
+        especialidades: especialidades.map((x) => ({
+          id: inteiro(x['id']) ?? 0,
+          descricao: textoObrigatorio(x['descricao']),
+          conselho: inteiro(x['conselho_classe_id']),
+        })),
+      };
+    });
+  }
+
+  /**
+   * P10: o pedido público de credenciamento: conferido pelo domínio contra o catálogo lido no servidor
+   * (`problemasDoCredenciamentoPublico`) e gravado como pedido 'credenciamento' com situação 'recebido', sem prestador
+   * nem conta (não cria acesso). As especialidades pedidas vão em `detalhes`, conferidas de novo na análise.
+   */
+  async registrarCredenciamento(
+    c: ContextoPorta,
+    e: CredenciamentoPublicoEntrada & {
+      readonly nomeFantasia: string | null;
+      readonly telefone: string | null;
+    },
+    trilha: Trilha,
+  ): Promise<Gravado & { numero: string }> {
+    const problemas = problemasDoCredenciamentoPublico(e, await this.apoioCredenciamento(c));
+    if (problemas.length) throw recusaDe(problemas);
+    return this.registrarPedido(
+      c,
+      {
+        ...e,
+        tipo: 'credenciamento',
+        prestador: null,
+        conta: null,
+        detalhes: { ...(e.detalhes ?? {}), especialidades: [...e.especialidades] },
+      },
+      trilha,
+    );
+  }
+
   // ── Gravações ─────────────────────────────────────────────────────────────────────────────────
 
   /**
@@ -766,6 +837,8 @@ export const METODOS_PORTAL_PRESTADOR_PEDIDOS: ReadonlySet<string> = new Set([
   'agora',
   'regras',
   'registrarPedido',
+  'apoioCredenciamento',
+  'registrarCredenciamento',
   'decidirPedido',
   'publicarAviso',
   'retirarAviso',

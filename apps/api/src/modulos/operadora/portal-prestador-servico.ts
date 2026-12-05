@@ -7,7 +7,7 @@
 // duplo), expira sozinha e nunca vale nas telas internas: dá a permissão `operadora.portal.acessar` só às funções que o
 // credenciamento liberou, sempre sobre o prestador da conta (nada vem da tela sobre quem é o prestador). Tudo exige a
 // chave `operadora.portalPrestador`; pedir e cancelar autorização exigem também a `operadora.autorizacao`.
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import {
   type AbrirProtocoloPortalEntrada,
   type ApoioPortalPrestador,
@@ -62,6 +62,7 @@ import {
   PARAMETROS_PORTAL_PRESTADOR,
   protocoloAtendimento,
 } from '@sgh/dominio-operadora';
+import { LimitadorTaxa } from '@sgh/nucleo';
 import { ErroProblema } from '../../problema.filter.js';
 import { problemaDoCadastro } from '../cadastro/comum.js';
 import { contextoDoEstabelecimento } from '../cadastro/contexto-nucleo.js';
@@ -89,6 +90,10 @@ export const USUARIO_PORTAL_PRESTADOR = 'SGH.PORTAL.PRESTADOR';
 const TAXA_POR_MINUTO = 10;
 /** P10: o pedido público de credenciamento (sem sessão) tem limite próprio por origem, além do limite por minuto. */
 export const PEDIDOS_CREDENCIAMENTO_POR_HORA = 5;
+/** P10: e por documento (o resumo do CPF ou CNPJ, nunca em claro): 3 pedidos por dia, existindo ou não o documento. */
+export const PEDIDOS_CREDENCIAMENTO_POR_DOCUMENTO_DIA = 3;
+/** P10: a leitura pública do catálogo do pedido de credenciamento (tipos, conselhos, UF e especialidades). */
+const LEITURAS_PUBLICAS_POR_MINUTO = 30;
 /** W0-10: o novo autenticador pedido vale 10 minutos, só na sessão que o pediu, com até 5 códigos errados. */
 const MINUTOS_AUTENTICADOR_NOVO = 10;
 const ERROS_AUTENTICADOR_NOVO = 5;
@@ -144,7 +149,10 @@ const iso = (d: Date) => {
 export class ServicoPortalPrestador {
   private readonly sessoes = new Map<string, SessaoPortalPrestadorInterna>();
   private readonly taxa = new Map<string, number[]>();
-  private readonly taxaCredenciamento = new Map<string, number[]>();
+  /** P10: os limites do pedido público de credenciamento (limitador genérico do núcleo, janela deslizante). */
+  private readonly credenciamentoPorOrigem: LimitadorTaxa;
+  private readonly credenciamentoPorDocumento: LimitadorTaxa;
+  private readonly leiturasPublicas: LimitadorTaxa;
   /** W0-10: o segredo do autenticador novo à espera da confirmação, por sessão (nunca vai ao banco antes dela). */
   private readonly autenticadoresNovos = new Map<
     string,
@@ -162,6 +170,19 @@ export class ServicoPortalPrestador {
     private readonly agora: () => Date = () => new Date(),
   ) {
     this.autorizacao = new ServicoAutorizacaoOperadora(autorizacoes);
+    const relogio = () => this.agora().getTime();
+    this.credenciamentoPorOrigem = new LimitadorTaxa(
+      { maximo: PEDIDOS_CREDENCIAMENTO_POR_HORA, janelaMs: 3_600_000 },
+      relogio,
+    );
+    this.credenciamentoPorDocumento = new LimitadorTaxa(
+      { maximo: PEDIDOS_CREDENCIAMENTO_POR_DOCUMENTO_DIA, janelaMs: 86_400_000 },
+      relogio,
+    );
+    this.leiturasPublicas = new LimitadorTaxa(
+      { maximo: LEITURAS_PUBLICAS_POR_MINUTO, janelaMs: 60_000 },
+      relogio,
+    );
   }
 
   /** O contexto das portas: o estabelecimento por id; a conta do portal não é usuário interno (usuário nulo). */
@@ -198,32 +219,49 @@ export class ServicoPortalPrestador {
 
   /**
    * P10: o pedido público de credenciamento (quem ainda não é da rede, sem sessão): a chave do portal ligada, o limite
-   * por minuto da entrada e o limite próprio por hora, ambos por origem; o contexto e a trilha são os do portal
-   * (usuário do portal, estação pelo IP), nunca de um usuário interno.
+   * por minuto da entrada e os limites próprios por origem (por hora) e por documento (por dia, pelo resumo SHA-256 dos
+   * dígitos). A recusa é a mesma para os dois limites e não depende de o documento existir na rede (nada é revelado);
+   * a tentativa recusada não conta. O contexto e a trilha são os do portal (usuário do portal, estação pelo IP).
    */
   async pedidoPublico<T>(
     hospital: string,
     ip: string,
+    documento: string | null,
     evento: string,
     fn: (c: ContextoPorta, trilha: (id: string, tabela: string) => RegistroTrilhaTela) => Promise<T>,
   ): Promise<T> {
     await this.exigirLigado(hospital);
     this.conferirTaxa(ip);
-    const agora = this.agora().getTime();
-    if (this.taxaCredenciamento.size > 10_000)
-      for (const [k, v] of this.taxaCredenciamento)
-        if (v.every((x) => agora - x >= 3_600_000)) this.taxaCredenciamento.delete(k);
-    const lista = (this.taxaCredenciamento.get(ip) ?? []).filter((x) => agora - x < 3_600_000);
-    if (lista.length >= PEDIDOS_CREDENCIAMENTO_POR_HORA)
+    const origem = `${hospital}|${ip}`;
+    const doc = documento?.replace(/\D/g, '')
+      ? `${hospital}|${createHash('sha256').update(documento.replace(/\D/g, '')).digest('hex')}`
+      : null;
+    if (
+      !this.credenciamentoPorOrigem.livre(origem) ||
+      (doc !== null && !this.credenciamentoPorDocumento.livre(doc))
+    )
       throw new ErroProblema(
         'muitas-tentativas',
         429,
         'Muitos pedidos',
-        'Já recebemos vários pedidos desta origem. Aguarde uma hora antes de enviar outro.',
+        'Já recebemos vários pedidos de credenciamento. Aguarde antes de enviar outro.',
       );
-    lista.push(agora);
-    this.taxaCredenciamento.set(ip, lista);
+    this.credenciamentoPorOrigem.contar(origem);
+    if (doc !== null) this.credenciamentoPorDocumento.contar(doc);
     return fn(this.c(hospital), (id, tabela) => this.trilha(hospital, evento, id, 'sucesso', ip, tabela));
+  }
+
+  /** P10: a leitura pública (sem sessão) do catálogo do pedido de credenciamento: chave ligada e limite por origem. */
+  async leituraPublica<T>(hospital: string, ip: string, fn: (c: ContextoPorta) => Promise<T>): Promise<T> {
+    await this.exigirLigado(hospital);
+    if (!this.leiturasPublicas.tentar(`${hospital}|${ip}`))
+      throw new ErroProblema(
+        'muitas-tentativas',
+        429,
+        'Muitas tentativas',
+        'Aguarde um minuto antes de tentar de novo.',
+      );
+    return fn(this.c(hospital));
   }
 
   private trilha(

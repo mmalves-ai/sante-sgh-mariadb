@@ -15,6 +15,8 @@
 //   GET  /api/operadora/portal-prestador/avisos ; POST (publicar) ; POST :id/retirar (inativa, nunca apaga)
 //   GET  /api/operadora/portal-prestador/regras-arquivo ; POST (incluir) ; POST :id/inativar
 // P10:
+//   GET  /api/portal-prestador/:hospital/credenciamento/apoio  o catálogo do pedido público (tipos de prestador,
+//                                                          conselhos, UF e especialidades; sem sessão, limite por origem)
 //   POST /api/portal-prestador/:hospital/credenciamento    o pedido público de credenciamento (sem sessão; limite de
 //                                                          taxa por origem no serviço do portal)
 //   GET  /api/operadora/portal-prestador/documentos?situacao   a fila dos documentos exigidos enviados pelo portal
@@ -96,6 +98,7 @@ export const ROTAS_PORTAL_PRESTADOR_PEDIDOS = {
   regras: 'operadora/portal-prestador/regras-arquivo',
   inativarRegra: 'operadora/portal-prestador/regras-arquivo/:id/inativar',
   credenciamentoPublico: 'portal-prestador/:hospital/credenciamento',
+  apoioCredenciamentoPublico: 'portal-prestador/:hospital/credenciamento/apoio',
   documentos: 'operadora/portal-prestador/documentos',
   arquivoDocumento: 'operadora/portal-prestador/documentos/:id/arquivo',
   analiseDocumento: 'operadora/portal-prestador/documentos/:id/analise',
@@ -148,11 +151,12 @@ const esquemaDocumentoPortal = z
 const esquemaVersao = z.object({ versao: z.number().int().positive() }).strict();
 /** P10: o pedido público de credenciamento: os dados do pedido mais a natureza e o tipo de prestador pretendido. */
 const esquemaCredenciamento = esquemaPedidoPortal
-  .omit({ tipo: true })
+  .omit({ tipo: true, detalhes: true })
   .extend({
     pessoa: z.enum(['fisica', 'juridica']),
     tipoPrestador: opc(z.number().int().positive()),
     email: z.string().trim().min(3).max(254),
+    especialidades: z.array(z.number().int().positive()).max(20).default([]),
   })
   .strict();
 const esquemaAnaliseDocumento = z
@@ -497,11 +501,25 @@ export class PortalPrestadorPedidosController {
       });
   }
 
+  @Get(R.apoioCredenciamentoPublico)
+  @Header('cache-control', 'no-store')
+  @Publica(
+    'o catálogo do pedido público de credenciamento (tipos de prestador, conselhos, UF e especialidades; sem sessão; chave do portal e limite por origem no serviço)',
+  )
+  apoioCredenciamento(@Param('hospital') hospital: string, @Req() req: Req) {
+    return this.portal
+      .leituraPublica(hospitalDaRota(hospital), this.ip(req), (c) => this.porta.apoioCredenciamento(c))
+      .catch((x: unknown) => {
+        if (x instanceof ErroProblema) throw x;
+        throw problemaDoCadastro(x);
+      });
+  }
+
   @Post(R.credenciamentoPublico)
   @HttpCode(200)
   @Header('cache-control', 'no-store')
   @Publica(
-    'o pedido de credenciamento de quem ainda não é da rede (sem sessão; chave do portal e limite de taxa por origem no serviço)',
+    'o pedido de credenciamento de quem ainda não é da rede (sem sessão; chave do portal e limite de taxa por origem e por documento no serviço; a resposta não revela se o documento já existe)',
   )
   @AuditadoNoHandler(
     'o pedido de credenciamento (pedido_web_prestador) com a trilha na mesma transação (operadora.portal.pedido-enviado)',
@@ -509,19 +527,18 @@ export class PortalPrestadorPedidosController {
   async pedirCredenciamento(@Param('hospital') hospital: string, @Body() b: unknown, @Req() req: Req) {
     const h = hospitalDaRota(hospital);
     const e = corpo(esquemaCredenciamento, b);
+    const documento = e.pessoa === 'fisica' ? so(e.cpf) : so(e.cnpj);
     const r = await this.portal
-      .pedidoPublico(h, this.ip(req), E.operadoraPortalPedidoEnviado.codigo, (c, trilha) =>
-        this.porta.registrarPedido(
+      .pedidoPublico(h, this.ip(req), documento, E.operadoraPortalPedidoEnviado.codigo, (c, trilha) =>
+        this.porta.registrarCredenciamento(
           c,
           {
             ...e,
-            tipo: 'credenciamento',
-            prestador: null,
-            conta: null,
             cpf: e.pessoa === 'fisica' ? so(e.cpf) : null,
             cnpj: e.pessoa === 'juridica' ? so(e.cnpj) : null,
             cnes: pad(e.cnes, 7),
             cep: pad(e.cep, 8),
+            detalhes: null,
           },
           (x) => trilha(String(x.id), 'pedido_web_prestador'),
         ),

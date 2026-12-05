@@ -213,3 +213,43 @@ export const recorrerPortalPrestador = (
   id: number,
   e: RegistrarRecursoItensEntrada,
 ): Promise<ResultadoConta> => postar(`${P}/contas/${id}/recursos`, e, esquemaResultadoConta);
+
+// P10: o pedido público de credenciamento (sem sessão nem CSRF: quem pede ainda não é da rede). O catálogo vem do
+// servidor; a resposta é a mesma exista ou não o documento na rede, e o limite de taxa responde 429.
+const esquemaApoioCredenciamento = z.object({
+  tiposPrestador: z.array(z.object({ id: z.number(), descricao: z.string(), natureza: z.string() })),
+  conselhos: z.array(
+    z.object({ id: z.number(), sigla: z.string(), descricao: z.string(), porUf: z.boolean() }),
+  ),
+  ufs: z.array(z.object({ id: z.number(), sigla: z.string() })),
+  especialidades: z.array(
+    z.object({ id: z.number(), descricao: z.string(), conselho: z.number().nullable() }),
+  ),
+});
+export type ApoioCredenciamentoPublico = z.infer<typeof esquemaApoioCredenciamento>;
+const esquemaCredenciamentoRecebido = z.object({
+  ok: z.literal(true),
+  numero: z.string(),
+  mensagem: z.string(),
+});
+export interface CredenciamentoPublicoEnvio {
+  readonly pessoa: 'fisica' | 'juridica';
+  readonly nome: string;
+  readonly nomeFantasia: string | null;
+  readonly cpf: string | null;
+  readonly cnpj: string | null;
+  readonly tipoPrestador: number | null;
+  readonly conselho: { classe: number | null; numero: string | null; uf: number | null };
+  readonly especialidades: readonly number[];
+  readonly cnes: string | null;
+  readonly telefone: string | null;
+  readonly email: string;
+  readonly cep: string | null;
+}
+export const apoioCredenciamentoPublico = (hospital: string): Promise<ApoioCredenciamentoPublico> =>
+  ler(`${P}/${encodeURIComponent(hospital)}/credenciamento/apoio`, esquemaApoioCredenciamento);
+export const pedirCredenciamentoPublico = (
+  hospital: string,
+  e: CredenciamentoPublicoEnvio,
+): Promise<z.infer<typeof esquemaCredenciamentoRecebido>> =>
+  postar(`${P}/${encodeURIComponent(hospital)}/credenciamento`, e, esquemaCredenciamentoRecebido, false);
