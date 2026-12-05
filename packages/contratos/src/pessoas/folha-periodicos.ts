@@ -212,6 +212,23 @@ export const esquemaGerarPagamentosEsocial = z
   .strict();
 export type GerarPagamentosEsocialEntrada = z.infer<typeof esquemaGerarPagamentosEsocial>;
 
+/**
+ * P10 P02 (F3.7, 06-FAT linha 45): os eventos do autônomo pago por RPA do repasse. O S-1200 (remuneração na competência
+ * do RPA) e, com o RPA pago, o S-1210 (pagamento do líquido). A prévia (gravar falso) não grava nem marca o RPA.
+ */
+export const esquemaGerarEventosRpaEsocial = z
+  .object({
+    gravar: z.boolean(),
+    /** Os eventos a gerar (padrão: os dois; o S-1210 só sai com o RPA pago). */
+    eventos: z
+      .array(z.enum(['S-1200', 'S-1210']))
+      .min(1)
+      .max(2)
+      .default(['S-1200', 'S-1210']),
+  })
+  .strict();
+export type GerarEventosRpaEsocialEntrada = z.infer<typeof esquemaGerarEventosRpaEsocial>;
+
 /** S-1299 (fechamento) ou S-1298 (reabertura) dos periódicos do empregador no período. */
 export const esquemaGerarFechamentoEsocial = z
   .object({ ...campoPeriodo, gravar: z.boolean() })

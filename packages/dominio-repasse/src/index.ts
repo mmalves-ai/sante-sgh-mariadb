@@ -11,6 +11,7 @@ export * from './calculo.js';
 export * from './versao-regra.js';
 export * from './apuracao.js';
 export * from './rpa.js';
+export * from './rpa-situacao.js';
 export * from './credor.js';
 export * from './estorno.js';
 export * from './dourado.js';

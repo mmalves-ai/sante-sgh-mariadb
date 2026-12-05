@@ -1345,6 +1345,7 @@
     "src/modulos/pessoas/esocial/servico-esocial.spec.ts",
     "src/modulos/pessoas/esocial/servico-periodicos.ts",
     "src/modulos/pessoas/esocial/servico-periodicos.spec.ts",
+    "src/modulos/pessoas/esocial/servico-rpa-esocial.spec.ts",
     "src/modulos/pessoas/esocial/esocial.controller.ts",
     "src/modulos/pessoas/esocial/esocial-http.spec.ts",
     "src/modulos/pessoas/esocial/transmissor/certificado-esocial.ts",

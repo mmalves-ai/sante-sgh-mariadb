@@ -12,10 +12,15 @@
 // D-RPA-PER-537 (POL-5): o S-1200 do autônomo do repasse (categoria 701, recibos de pagamento a autônomo) não é gerado
 // nesta fatia: o painel conta os recibos e o S-1299 do período com recibo de autônomo fica pendente até ele existir,
 // para o empregador nunca fechar o período sem o autônomo (regra 1).
+// P10 P02 (F3.7, 06-FAT linha 45): o S-1200 e o S-1210 do autônomo pago por RPA do repasse (tabela `rpa`) saem por RPA
+// (gerarEventosRpa, rota POST /api/pessoas/esocial/rpa/:id/eventos): rubricas pelos parâmetros repasse.rpaRubrica*
+// (vazias, pendência; nada presumido), o S-1210 só com o RPA pago (a baixa que quita o título grava pago_em) e o RPA
+// marcado `enviado_esocial` na mesma transação dos eventos.
 import {
   type ContagemPeriodicoEsocial,
   type EventoEsocial,
   type GerarFechamentoEsocialEntrada,
+  type GerarEventosRpaEsocialEntrada,
   type GerarPagamentosEsocialEntrada,
   type GerarRemuneracaoEsocialEntrada,
   type PainelPeriodicosEsocial,
@@ -33,6 +38,12 @@ import {
   ideDmDevDoProcesso,
   itensDaRemuneracao,
   montarS1200,
+  montarS1200DoRpa,
+  montarS1210DoRpa,
+  type AutonomoParaEvento,
+  type RpaParaEvento,
+  type ResultadoEventoEsocial,
+  type RubricasDoRpa,
   montarS1210,
   montarS1298,
   montarS1299,
@@ -50,6 +61,7 @@ import { ErroProblema } from '../../../problema.filter.js';
 import type { SessaoCadastro } from '../../cadastro/comum.js';
 import type { PortaCalculoFolha } from '../folha/porta-calculo.js';
 import { paraFechamentoApi } from '../folha/servico-fechamento.js';
+import { situacaoAoInformarEsocial } from '@sgh/dominio-repasse';
 import type { RegistroEventoEsocial } from './porta-esocial.js';
 import { type EventoMontado, PERMISSOES_ESOCIAL, type ServicoEsocial } from './servico-esocial.js';
 
@@ -81,6 +93,8 @@ function resumoNoPainel(f: FechamentoDaFolha, s: SessaoCadastro): ResumoFechamen
 }
 export const TETO_GERACAO_PERIODICOS = 500;
 const EM_ANDAMENTO = ['gerado', 'validado', 'em-lote', 'enviado'];
+/** P10 P02: a origem (entidade) dos eventos do autônomo pago por RPA do repasse. */
+export const ORIGEM_RPA = 'rpa';
 const PERIODICOS: readonly EventoEsocial[] = ['S-1200', 'S-1210', 'S-1298', 'S-1299'];
 
 const recusa = (codigo: string, mensagem: string, extra: object = {}) =>
@@ -349,6 +363,129 @@ export class ServicoPeriodicosEsocial {
   }
 
   /** S-1210 dos pagamentos do mês (prévia sem XML ou gravado). */
+  /** P10 P02: o S-1200 (competência do RPA) e o S-1210 (mês do pagamento) do autônomo pago por RPA do repasse. */
+  async gerarEventosRpa(
+    s: SessaoCadastro,
+    id: number,
+    x: GerarEventosRpaEsocialEntrada,
+  ): Promise<ResultadoGeracaoEsocial> {
+    if (x.gravar) await this.esocial.apoio.exigirLiberacao(s);
+    const rpa = await this.porta.rpa(s.porta, id);
+    if (!rpa)
+      throw new ErroProblema(
+        'nao-encontrado',
+        404,
+        'Não encontrado',
+        'O RPA não existe neste estabelecimento.',
+      );
+    const proxima = situacaoAoInformarEsocial(rpa.situacao);
+    if (!proxima.ok) throw recusa('rpa-cancelado', proxima.motivo);
+    const rubrica = async (nome: string) => {
+      const v = await this.esocial.apoio.parametroValor(s, `repasse.rpaRubrica${nome}`);
+      const t = v === null || v === undefined ? '' : String(v).trim();
+      return t || null;
+    };
+    const rubricas: RubricasDoRpa = {
+      remuneracao: await rubrica('Remuneracao'),
+      inss: await rubrica('Inss'),
+      irrf: await rubrica('Irrf'),
+    };
+    const autonomo: AutonomoParaEvento = { cpf: rpa.cpf, nome: rpa.nome, nascimento: rpa.nascimento };
+    const valores: RpaParaEvento = {
+      id: rpa.id,
+      competencia: rpa.competencia,
+      bruto: rpa.bruto,
+      inss: rpa.inss,
+      irrf: rpa.irrf,
+      liquido: rpa.liquido,
+      pagoEm: rpa.pagoEm,
+    };
+    const emp = await this.esocial.empregadorPara(s, rpa.empresa, rpa.competencia);
+    const ctx = this.esocial.contexto(emp.leiaute);
+    const anteriores = await this.porta.eventos(s.porta, {
+      empresa: rpa.empresa,
+      eventos: ['S-1200', 'S-1210'],
+      origem: ORIGEM_RPA,
+      referencia: rpa.id,
+    });
+    const montados: EventoMontado[] = [];
+    if (x.eventos.includes('S-1200')) {
+      this.exigirPeriodoAberto(await this.eventosDoPeriodo(s, rpa.empresa, rpa.competencia));
+      montados.push(
+        await this.montadoDoRpa('S-1200', anteriores, rpa.id, emp.leiaute, (recibo) =>
+          montarS1200DoRpa(ctx, emp, autonomo, valores, rubricas, recibo),
+        ),
+      );
+    }
+    if (x.eventos.includes('S-1210')) {
+      const periodo = rpa.pagoEm?.slice(0, 7) ?? null;
+      const fechado =
+        periodo !== null &&
+        situacaoDoPeriodo((await this.eventosDoPeriodo(s, rpa.empresa, periodo)).map(paraLido)).situacao !==
+          'aberto';
+      montados.push(
+        fechado
+          ? this.semMontagem('S-1210', ORIGEM_RPA, rpa.id, null, [
+              pendencia(
+                'periodo-ja-fechado',
+                'Os periódicos do mês do pagamento estão fechados no eSocial: reabra (S-1298) antes.',
+              ),
+            ])
+          : await this.montadoDoRpa('S-1210', anteriores, rpa.id, emp.leiaute, (recibo) =>
+              montarS1210DoRpa(ctx, emp, autonomo, valores, recibo),
+            ),
+      );
+    }
+    if (!x.gravar) return this.esocial.resultado(montados, null, false);
+    const ids = await this.esocial.gravarEventos(
+      s,
+      rpa.empresa,
+      emp.leiaute,
+      montados,
+      true,
+      async (g, feitos) => {
+        // O RPA fica informado ao eSocial com o S-1200 gravado (a situação pago não volta atrás).
+        if ([...feitos.keys()].some((m) => m.evento === 'S-1200'))
+          await g.marcarRpaInformado({
+            rpa: rpa.id,
+            versao: rpa.versao,
+            situacao: proxima.valor === 'pago' ? 'pago' : 'enviado_esocial',
+          });
+      },
+    );
+    return this.esocial.resultado(montados, ids, false);
+  }
+
+  /** O evento do RPA: em andamento fica de fora com a pendência; o aceito vira retificação (recibo). */
+  private async montadoDoRpa(
+    evento: 'S-1200' | 'S-1210',
+    anteriores: readonly RegistroEventoEsocial[],
+    rpa: number,
+    leiaute: Parameters<ServicoEsocial['contexto']>[0],
+    montar: (reciboRetificado: string | null) => ResultadoEventoEsocial,
+  ): Promise<EventoMontado> {
+    const doEvento = anteriores.filter((x) => x.evento === evento);
+    const andamento = doEvento.find((x) => EM_ANDAMENTO.includes(x.situacao));
+    if (andamento)
+      return this.semMontagem(evento, ORIGEM_RPA, rpa, null, [
+        pendencia('evento-em-andamento', `O ${evento} deste RPA (evento ${andamento.id}) está em andamento.`),
+      ]);
+    const aceito = doEvento.find((x) => x.situacao === 'aceito' && x.recibo) ?? null;
+    const m = montar(aceito?.recibo ?? null);
+    const conf = await this.esocial.conferir(m, evento, leiaute);
+    return {
+      evento,
+      operacao: null,
+      origem: ORIGEM_RPA,
+      referencia: rpa,
+      vinculo: null,
+      montagem: m,
+      valido: conf.valido,
+      errosXsd: conf.erros,
+      eventoAnterior: aceito?.id ?? null,
+    };
+  }
+
   async gerarPagamentos(
     s: SessaoCadastro,
     x: GerarPagamentosEsocialEntrada,

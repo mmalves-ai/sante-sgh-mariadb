@@ -45,6 +45,7 @@ import {
   esquemaFiltroLotesEsocial,
   esquemaFiltroPeriodicosEsocial,
   esquemaGerarFechamentoEsocial,
+  esquemaGerarEventosRpaEsocial,
   esquemaGerarPagamentosEsocial,
   esquemaGerarRemuneracaoEsocial,
   type PainelPeriodicosEsocial,
@@ -149,6 +150,23 @@ export class EsocialController {
   @AuditadoNoHandler(NA_TABELA('SGH_PES_ESOCIAL_EVENTO'))
   gerarPagamentos(@Body() b: unknown, @Req() req: RequisicaoAutorizada): Promise<ResultadoGeracaoEsocial> {
     return this.periodicos.gerarPagamentos(sessaoDe(req), corpo(esquemaGerarPagamentosEsocial, b));
+  }
+
+  /** P10 P02 (F3.7, 06-FAT linha 45): o S-1200 e o S-1210 do autônomo pago por RPA do repasse (prévia ou gravação). */
+  @Post('rpa/:id/eventos')
+  @HttpCode(200)
+  @Permissao(P.gerar)
+  @AuditadoNoHandler(NA_TABELA('SGH_PES_ESOCIAL_EVENTO'))
+  gerarEventosRpa(
+    @Param('id') id: string,
+    @Body() b: unknown,
+    @Req() req: RequisicaoAutorizada,
+  ): Promise<ResultadoGeracaoEsocial> {
+    return this.periodicos.gerarEventosRpa(
+      sessaoDe(req),
+      idDaRota(id),
+      corpo(esquemaGerarEventosRpaEsocial, b),
+    );
   }
 
   @Post('periodicos/fechamento')

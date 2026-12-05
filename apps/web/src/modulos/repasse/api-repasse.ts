@@ -15,6 +15,7 @@ import type {
   PrestadorRepasseResposta,
   PreviaRpaResposta,
   ResultadoRepasse,
+  ResultadoGeracaoEsocial,
   RpaResposta,
   SimulacaoRepasseResposta,
   VersaoRegraResposta,
@@ -75,6 +76,9 @@ export const previaRpa = (corpo: unknown, chave: string) =>
   gravar<PreviaRpaResposta>(`${R}/rpas/previa`, corpo, chave);
 export const emitirRpa = (corpo: unknown, chave: string) => gravar(`${R}/rpas`, corpo, chave);
 export const urlRpaPdf = (id: number) => `${R}/rpas/${id}/pdf`;
+/** P10 P02: o S-1200 e o S-1210 (este com o RPA pago) do autônomo no eSocial, gravados na fila do módulo. */
+export const gerarEventosRpaEsocial = (id: number, chave: string) =>
+  gravar<ResultadoGeracaoEsocial>(`/api/pessoas/esocial/rpa/${id}/eventos`, { gravar: true }, chave);
 export const lerExtrato = (competencia?: string) =>
   ler(`${R}/meu-extrato${qs({ competencia: competencia || undefined })}`, confiar<ExtratoRepasseResposta>());
 export const lerContaDoMedico = (competencia: string) =>

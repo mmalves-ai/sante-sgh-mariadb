@@ -559,6 +559,8 @@ export class ServicoEsocial {
     leiaute: EmpregadorEsocial['leiaute'],
     montados: readonly EventoMontado[],
     cifrar: boolean,
+    /** P10 P02: gravação a mais na mesma transação, depois dos eventos (ex.: o RPA informado ao eSocial). */
+    depois?: (g: GravadorEsocial, ids: ReadonlyMap<EventoMontado, number>) => Promise<void>,
   ): Promise<Map<EventoMontado, number>> {
     const agora = instanteEsocial((await this.folha.relogio(this.ctx(s))).agora);
     const cifra = cifrar ? this.exigirCifra() : null;
@@ -624,6 +626,7 @@ export class ServicoEsocial {
           });
           ids.set(m, id);
         }
+        if (depois) await depois(g, ids);
         return ids;
       },
     );

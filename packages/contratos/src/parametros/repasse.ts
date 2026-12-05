@@ -198,4 +198,43 @@ export const PARAMETROS_REPASSE: readonly DefinicaoParametro[] = [
     dono: 'contas a pagar',
     origem: 'ficha F3.7, 06-FAT linha 45 (C3-006, revisão: o tipo de credor não é presumido)',
   },
+  {
+    chave: 'repasse.rpaRubricaRemuneracao',
+    modulo: 'repasse',
+    descricao:
+      'Código da rubrica do eSocial (tabela S-1010 do empregador) da remuneração do RPA no S-1200 do autônomo; vazio: o evento fica pendente',
+    tipo: 'texto',
+    padrao: '',
+    niveis: ['estabelecimento', 'empresa', 'rede'],
+    critico: true,
+    formato: { expressao: '^$|^.{1,30}$', mensagem: 'Use o código da rubrica do empregador (até 30).' },
+    dono: 'departamento pessoal',
+    origem: 'P10 P02, ficha F3.7, 06-FAT linha 45 (sem padrão: a tabela de rubricas é do cliente)',
+  },
+  {
+    chave: 'repasse.rpaRubricaInss',
+    modulo: 'repasse',
+    descricao:
+      'Código da rubrica do eSocial (tabela S-1010 do empregador) do INSS retido do RPA no S-1200 do autônomo; vazio: o evento fica pendente',
+    tipo: 'texto',
+    padrao: '',
+    niveis: ['estabelecimento', 'empresa', 'rede'],
+    critico: true,
+    formato: { expressao: '^$|^.{1,30}$', mensagem: 'Use o código da rubrica do empregador (até 30).' },
+    dono: 'departamento pessoal',
+    origem: 'P10 P02, ficha F3.7, 06-FAT linha 45 (sem padrão: a tabela de rubricas é do cliente)',
+  },
+  {
+    chave: 'repasse.rpaRubricaIrrf',
+    modulo: 'repasse',
+    descricao:
+      'Código da rubrica do eSocial (tabela S-1010 do empregador) do IRRF retido do RPA no S-1200 do autônomo; vazio: o evento fica pendente',
+    tipo: 'texto',
+    padrao: '',
+    niveis: ['estabelecimento', 'empresa', 'rede'],
+    critico: true,
+    formato: { expressao: '^$|^.{1,30}$', mensagem: 'Use o código da rubrica do empregador (até 30).' },
+    dono: 'departamento pessoal',
+    origem: 'P10 P02, ficha F3.7, 06-FAT linha 45 (sem padrão: a tabela de rubricas é do cliente)',
+  },
 ];

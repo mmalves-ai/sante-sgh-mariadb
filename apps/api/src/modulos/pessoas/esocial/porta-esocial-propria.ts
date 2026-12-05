@@ -73,6 +73,7 @@ import {
   type MudancaSituacaoLote,
   type NovaVigenciaEmpregador,
   type NovoRegistroEvento,
+  type RpaDoEsocial,
   type NovoRegistroLote,
   type PendenciaMigradaEsocial,
   type PortaEsocial,
@@ -98,6 +99,8 @@ export const TABELAS_ESOCIAL = [
   'conferencia_eventos_esocial_item',
   'cadastro_empregador',
   'cadastro_empregador_motivo_afastamento',
+  // P10 P02: o RPA informado ao eSocial (situação e instante), na transação dos eventos do autônomo.
+  'rpa',
 ] as const;
 
 /** Tipo da sequência do sequencial do Id do evento (por estabelecimento). */
@@ -764,6 +767,19 @@ function gravador(tx: TxOperacao, est: number, ambienteEventos: AmbienteBanco): 
       await tx.alterar('evento_esocial', x.id, x.versao, v);
       if (x.motivo) await registrarOcorrencia(tx, x.id, 'MOTIVO', x.motivo);
     },
+    async marcarRpaInformado(x) {
+      const [atual] = await tx.consultarParaAtualizar(
+        'SELECT id, versao FROM rpa WHERE id = ? AND estabelecimento_id = ? AND excluido_em IS NULL',
+        [x.rpa, est],
+        { teto: 1 },
+      );
+      if (!atual) throw recusa('nao-encontrado', 'O RPA não existe neste estabelecimento.');
+      await tx.alterar('rpa', x.rpa, x.versao, {
+        situacao: x.situacao,
+        metodo_envio: 'esocial',
+        enviado_esocial_em: new Date(),
+      });
+    },
     async loteComTrava(id) {
       await tx.consultarParaAtualizar('SELECT id FROM lote_esocial WHERE id = ? AND estabelecimento_id = ?', [
         id,
@@ -994,6 +1010,45 @@ export class PortaEsocialPropria implements PortaEsocial {
         [est, dataDoBanco(competencia)],
       );
       return num(x?.['n']);
+    });
+  }
+
+  /** P10 P02: o RPA com o autônomo (profissional e pessoa física) e o INSS e o IRRF retidos (rpa_retencao). */
+  rpa(c: ContextoEsocial, id: number): Promise<RpaDoEsocial | null> {
+    return this.ler(c, async (l, est) => {
+      const x = await l.uma(
+        `SELECT r.id, r.estabelecimento_id, r.situacao, DATE_FORMAT(r.competencia, '%Y-%m') AS competencia,
+                r.valor_bruto, r.valor_liquido, DATE_FORMAT(r.pago_em, '%Y-%m-%d') AS pago_em,
+                DATE_FORMAT(r.enviado_esocial_em, '%Y-%m-%dT%H:%i:%s') AS enviado_esocial_em, r.versao,
+                pf.cpf, pf.nome, DATE_FORMAT(pf.data_nascimento, '%Y-%m-%d') AS nascimento,
+                (SELECT COALESCE(SUM(x.valor), 0) FROM rpa_retencao x JOIN tributo t ON t.id = x.tributo_id
+                  WHERE x.rpa_id = r.id AND x.excluido_em IS NULL AND t.codigo = 'INSS') AS inss,
+                (SELECT COALESCE(SUM(x.valor), 0) FROM rpa_retencao x JOIN tributo t ON t.id = x.tributo_id
+                  WHERE x.rpa_id = r.id AND x.excluido_em IS NULL AND t.codigo = 'IRRF') AS irrf
+           FROM rpa r
+           JOIN profissional p ON p.id = r.profissional_id
+           JOIN pessoa_fisica pf ON pf.id = p.pessoa_fisica_id
+          WHERE r.id = ? AND r.estabelecimento_id = ? AND r.excluido_em IS NULL`,
+        [id, est],
+      );
+      if (!x) return null;
+      const centavos = (v: unknown) => Math.round(num(v) * 100);
+      return {
+        id: num(x['id']),
+        empresa: num(x['estabelecimento_id']),
+        situacao: String(x['situacao']) as RpaDoEsocial['situacao'],
+        competencia: String(x['competencia']),
+        bruto: centavos(x['valor_bruto']),
+        inss: centavos(x['inss']),
+        irrf: centavos(x['irrf']),
+        liquido: centavos(x['valor_liquido']),
+        pagoEm: txtOuNulo(x['pago_em']),
+        enviadoEsocialEm: txtOuNulo(x['enviado_esocial_em']),
+        cpf: txtOuNulo(x['cpf']),
+        nome: String(x['nome'] ?? ''),
+        nascimento: txtOuNulo(x['nascimento']),
+        versao: num(x['versao']),
+      };
     });
   }
 
