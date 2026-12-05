@@ -1347,6 +1347,15 @@ def _tipo_declaracao(c):
 X1_OPCOES_SEGURAS = frozenset({"opcional", "se", "exige", "antes", "adotar", "agrupar"})
 
 
+def pendencias_coluna(r):
+    """J-10: a coluna `pendencias` da conciliação é tudo o que a origem leu e o destino não tem como linha desta
+    entidade: recusadas, descartadas com prova (lixo, redundante, coberta pelo espelho) e, no principal, as desviadas
+    para o alternativo (J-8). Assim origem = destino + pendências fecha na tabela. Antes só as recusadas: execução 48,
+    solicitante_externo 7.660 = 7.659 + 1 descartada_lixo (TBMEDSOL) aparecia como +1 (35 entidades com sobra)."""
+    return (r["recusados"] + r.get("descartados_provados", 0)
+            + (r.get("desviados", 0) if r.get("principal") else 0))
+
+
 class CargaMapa(carga.Carga):
     def __init__(self, leitor, cr, ctl, eid, imagem_id, mapa_exec, progresso=None, entidades_usadas=(),
                  sincronizar=False, limite_exclusao=None, confirmar_exclusao_em_massa=False, limite_global=None,
@@ -6005,6 +6014,38 @@ class CargaMapa(carga.Carga):
                 if not lote:
                     break
 
+    def _adotadas_conc(self, p, dt, ent, principal):
+        """J-10 (conciliação da execução 48): (chave, id) das linhas da entidade que dividem o MESMO registro de destino
+        com outra linha da mesma entidade (adoção `adotar:`: várias linhas da origem, um registro). A linha que adota
+        guarda como resumo o registro relido depois da sua mescla; a que veio antes guardou o resumo de antes, e a
+        mescla seguinte (coluna vazia preenchida, ADR 0007) o deixa velho sem nenhuma perda. Execução 48: alta_medica
+        165.097 registros com 736.467 linhas (2.474 registros com resumos diferentes entre as suas linhas),
+        titular_cobertura 23.290/116.242 (1.444), solicitante_externo 847/2.282 (581), guia_fonte_pagadora 2.214/4.433
+        (51) e #2 589/2.087 (166). Chave na forma do `_destino_linhas` (sem `/<destino>` no secundário); o principal
+        desdobrado fica de fora (linhas e itens têm conta própria)."""
+        if principal and self._desdobrado(p, dt):
+            return
+        marca = "/" + dt
+        sql = ("SELECT co.chave_original, co.id_destino FROM %s.conector_origem co JOIN (SELECT id_destino FROM"
+               " %s.conector_origem WHERE tabela_origem=%%s AND entidade_destino=%%s AND id_destino IS NOT NULL"
+               " GROUP BY id_destino HAVING COUNT(*) > 1) g ON g.id_destino=co.id_destino WHERE co.tabela_origem=%%s"
+               " AND co.entidade_destino=%%s" % (self.ctl, self.ctl))
+        e = ent if principal else dt
+        for k, rid in self._linhas_fluxo(sql, (p["tabela"], e, p["tabela"], e)):
+            if not principal and k.endswith(marca):
+                k = k[:-len(marca)]
+            yield k, rid
+
+    @staticmethod
+    def _grupo_coerente(membros):
+        """J-10: membros [(chave, resumo da origem, resumo do destino)] de um registro adotado. Coerente quando o
+        registro de destino é o que alguma das linhas guardou (a última que escreveu relê o registro depois da sua
+        mescla): então as linhas anteriores só ficaram com o resumo de antes de uma mescla não destrutiva, e todas
+        entram na soma com o resumo do registro. Registro mudado depois da última linha (edição fora da carga, perda)
+        não é o resumo de nenhuma delas: fica divergente como antes."""
+        ds = {d for _, _, d in membros}
+        return len(ds) == 1 and next(iter(ds)) in {o for _, o, _ in membros}
+
     def _desviadas_conc(self, p):
         """J-8 (conciliação da execução 48): linhas do principal gravadas só no destino alternativo (`senao_destino` do
         principal, R3a/J-2): (alternativo, chaves pelo controle). Ficam registradas na entidade do alternativo com a chave
@@ -6050,7 +6091,17 @@ class CargaMapa(carga.Carga):
                     continue
                 destino[k] = (hashlib.sha256(txt.encode()).hexdigest(), ed)
             aguardam = self.aguardam.get(ent, set())
-            so, sd, editados = self._conferir(ent, t, destino, vistas, set(aguardam) | desv if desv else aguardam)
+            ajuste, n_ad = {}, 0  # J-10: registro adotado por várias linhas, coerente: o resumo do registro nos dois lados
+            org, grupos = self.origem.get(ent, {}), {}
+            for k, rid in self._adotadas_conc(p, dt, ent, i == 0):
+                if k in destino and org.get(k) is not None and k not in aguardam and k not in desv:
+                    grupos.setdefault(rid, []).append((k, org.get(k), destino[k][0]))
+            for ms in grupos.values():
+                if len(ms) > 1 and self._grupo_coerente(ms):
+                    ajuste.update((k, d) for k, _, d in ms)
+                    n_ad += len(ms)
+            so, sd, editados = self._conferir(ent, t, destino, vistas, set(aguardam) | desv if desv else aguardam,
+                                              ajuste=ajuste)
             dv = ndesv if i == 0 else sum(1 for k in desv if k in destino) if dt == alt else 0
             recusadas, descartadas, filtradas_ = carga.contar_recusadas(self.existente.get(t, {}), vistas, True)
             lidos = int(contagens.get(t, 0))
@@ -6064,12 +6115,13 @@ class CargaMapa(carga.Carga):
                     and so == sd
             else:
                 ok = set(self.origem.get(ent, {})) | set(aguardam) == set(destino) and so == sd
-            res[ent] = {"desviados": dv,"tabela_origem": t, "registros_origem": lidos if i == 0 else len(self.origem.get(ent, {})),
+            res[ent] = {"desviados": dv, "principal": i == 0, "tabela_origem": t, "registros_origem": lidos if i == 0 else len(self.origem.get(ent, {})),
                         "registros_destino": len(destino), "recusados": recusadas if i == 0 else 0,
                         "descartados_provados": descartadas if i == 0 else 0,
                         "filtrados": filtradas_ if i == 0 else 0,
                         "aguardam_sincronizar": len(aguardam), "editados_no_destino": editados,
-                        "apagados_na_origem": apagadas, "soma_origem": so, "soma_destino": sd, "conferido": ok}
+                        "apagados_na_origem": apagadas, "soma_origem": so, "soma_destino": sd, "conferido": ok,
+                        "adotadas_coerentes": n_ad}
 
     def _conciliar_em_fluxo(self, p):
         """X-3: tabela grande (vistas >= paralelo.estado_min()) concilia em fluxo (conciliar_fluxo); a pequena, pelo
@@ -6089,7 +6141,8 @@ class CargaMapa(carga.Carga):
         ents = [self._nome_ent(t, dt) for dt in dts]
         desds = [i == 0 and self._desdobrado(p, dt) for i, dt in enumerate(dts)]
         vv = self.vistas.get(t)
-        ba, bb = cf.Baldes(len(vv or ())), cf.Baldes(len(vv or ()))
+        ba, bb, bc = cf.Baldes(len(vv or ())), cf.Baldes(len(vv or ())), cf.Baldes(len(vv or ()))
+        nad = [0] * len(dts)  # J-10: linhas de registro adotado coerente (resumo do registro nos dois lados)
         apagadas, linhas = [0] * len(dts), [0] * len(dts)
         nd, no, na, editados, so, sd = ([0] * len(dts) for _ in range(6))
         igual = [True] * len(dts)
@@ -6107,6 +6160,8 @@ class CargaMapa(carga.Carga):
                     bb.por(k, (2, i, op, k, x))
                 for op, k, _ in cf.eventos(self.aguardam.get(ents[i])):
                     bb.por(k, (3, i, op, k))
+                for k, rid in self._adotadas_conc(p, dt, ents[i], i == 0):  # J-10
+                    bb.por(k, (4, i, k, rid))
             # o de-para ainda não lido no coordenador (o `_carregar_existente` o leria inteiro) ou podado pela X-1
             # (DeParaBloco sem a leitura inteira: o `get` chave a chave do contar_recusadas encheria o LRU, até 256 MB)
             # vai em fluxo do banco aos baldes, com o que o get veria (`_loc` por cima e
@@ -6162,7 +6217,11 @@ class CargaMapa(carga.Carga):
             # fase B: origem x destino (pela chave da linha)
             for j in range(bb.n):
                 por = [({}, set(), {}) for _ in dts]
+                grp = [{} for _ in dts]
                 for it in bb.balde(j):
+                    if it[0] == 4:
+                        grp[it[1]][it[2]] = it[3]
+                        continue
                     o, a, d = por[it[1]]
                     if it[0] == 1:
                         d[it[2]] = (it[3], it[4])
@@ -6182,15 +6241,32 @@ class CargaMapa(carga.Carga):
                             self._pendencia(t, k, "edicao_no_destino", "media")
                             editados[i] += 1
                             fora.add(k)
+                    for k, rid in grp[i].items():  # J-10: decidido por registro, depois da fase B
+                        if k not in fora and k in o and k in d:
+                            bc.por(rid, (i, rid, k, o[k], d[k][0]))
+                            fora.add(k)
                     so[i] += sum(cf.elemento(k, v) for k, v in o.items() if k not in fora)
                     sd[i] += sum(cf.elemento(k, v[0]) for k, v in d.items() if k not in fora)
                     nd[i], no[i], na[i] = nd[i] + len(d), no[i] + len(o), na[i] + len(a)
                     if igual[i] and ((set(o) | a) - desv if desv else set(o) | a) != (set(d) - desv if desv else set(d)):
                         igual[i] = False
-                del por
+                del por, grp
+            # J-10: registro de destino adotado por várias linhas (pelo id)
+            for j in range(bc.n):
+                gs = {}
+                for i, rid, k, ho, hd in bc.balde(j):
+                    gs.setdefault((i, rid), []).append((k, ho, hd))
+                for (i, _), ms in gs.items():
+                    if len(ms) > 1 and self._grupo_coerente(ms):
+                        nad[i] += len(ms)
+                        ms = [(k, hd, hd) for k, _, hd in ms]
+                    so[i] += sum(cf.elemento(k, ho) for k, ho, _ in ms)
+                    sd[i] += sum(cf.elemento(k, hd) for k, _, hd in ms)
+                del gs
         finally:
             ba.fechar()
             bb.fechar()
+            bc.fechar()
             memoria.liberar()  # o que os baldes soltaram volta ao sistema (malloc_trim)
         lidos = int(contagens.get(t, 0))
         for i, ent in enumerate(ents):
@@ -6203,12 +6279,13 @@ class CargaMapa(carga.Carga):
                 ok = igual[i] and dalt[i] == ndesv and s_o == s_d
             else:
                 ok = igual[i] and s_o == s_d
-            res[ent] = {"desviados": ndesv if i == 0 else dalt[i],"tabela_origem": t, "registros_origem": lidos if i == 0 else no[i],
+            res[ent] = {"desviados": ndesv if i == 0 else dalt[i], "principal": i == 0,"tabela_origem": t, "registros_origem": lidos if i == 0 else no[i],
                         "registros_destino": nd[i], "recusados": recusadas if i == 0 else 0,
                         "descartados_provados": descartadas if i == 0 else 0,
                         "filtrados": filtradas_ if i == 0 else 0,
                         "aguardam_sincronizar": na[i], "editados_no_destino": editados[i],
-                        "apagados_na_origem": apagadas[i], "soma_origem": s_o, "soma_destino": s_d, "conferido": ok}
+                        "apagados_na_origem": apagadas[i], "soma_origem": s_o, "soma_destino": s_d, "conferido": ok,
+                        "adotadas_coerentes": nad[i]}
 
     def conciliar(self, contagens):
         res = {}
@@ -6240,7 +6317,7 @@ class CargaMapa(carga.Carga):
                           " registros_destino=VALUES(registros_destino), pendencias=VALUES(pendencias),"
                           " soma_controle=VALUES(soma_controle), conferido=VALUES(conferido), versao=versao+1"
                           % (self.ctl, AGORA),
-                          (self.eid, ent, r["registros_origem"], r["registros_destino"], r["recusados"],
+                          (self.eid, ent, r["registros_origem"], r["registros_destino"], pendencias_coluna(r),
                            r["soma_destino"], r["conferido"]))
         return {"versao_mapa": VERSAO, "entidades": res, "pendencias": pend,
             "carga": dict(self.cont, por_tabela=self.por_tabela)}

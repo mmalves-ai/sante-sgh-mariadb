@@ -53,6 +53,8 @@ def rodar(fluxo, falta_no_alt=False, perdida=False, sem_j8=False):
     c._info = lambda dt: {"versao": (True,), "alterado_em": (True,), "valor": (True,)}
 
     def todas(sql, args):
+        if "HAVING" in sql:  # J-10: nenhum registro adotado por várias linhas
+            return []
         if "SELECT chave_original FROM" in sql:
             return [] if sem_j8 else list(ctl)
         return list(linhas[args[1]])

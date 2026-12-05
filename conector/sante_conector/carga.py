@@ -2430,10 +2430,14 @@ class Carga:
                               " d.numero, d.complemento, d.bairro_nome, {ed}",
            "telefone_pessoa": "SELECT co.chave_original, co.id_destino, d.id, d.ddd, d.numero, {ed}"}
 
-    def _conferir(self, ent, tab, destino, vistas, excluir):
+    def _conferir(self, ent, tab, destino, vistas, excluir, ajuste=None):
         """destino: {chave: (resumo hex, editado)} só das chaves vistas na origem. Linha diferente com rastro de
-        edição no destino vira pendência (conflito visível), fora da soma; o resto tem de bater linha a linha."""
+        edição no destino vira pendência (conflito visível), fora da soma; o resto tem de bater linha a linha.
+        `ajuste` (J-10): {chave: resumo} que vale no lugar do guardado (registro adotado coerente, CargaMapa)."""
         origem = self.origem.get(ent, {})
+        if ajuste:
+            origem = dict(origem.items())
+            origem.update((k, v) for k, v in ajuste.items() if k in origem)
         fora = set(excluir)
         editados = 0
         for k, (hx, ed) in destino.items():
