@@ -11,12 +11,32 @@ import {
 
 export const MAX_ESPECIALIDADES_CREDENCIAMENTO = 5;
 
+/** A natureza de pessoa que o tipo de prestador aceita, no vocabulário do domínio (o mesmo de `pessoa` do pedido). */
+export type NaturezaTipoPrestador = 'fisica' | 'juridica' | 'qualquer';
+
+/**
+ * O valor gravado em tipo_prestador_rede.natureza_pessoa ('pessoa_fisica', 'pessoa_juridica' ou 'qualquer', pela CHECK
+ * do banco) traduzido para o domínio. A porta traduz na leitura; valor fora dos três é erro (nada é presumido).
+ */
+export function naturezaDoTipoPrestador(valorGravado: string): NaturezaTipoPrestador {
+  switch (valorGravado) {
+    case 'pessoa_fisica':
+      return 'fisica';
+    case 'pessoa_juridica':
+      return 'juridica';
+    case 'qualquer':
+      return 'qualquer';
+    default:
+      throw new Error('Natureza de pessoa do tipo de prestador desconhecida.');
+  }
+}
+
 export interface ApoioCredenciamento {
   readonly tiposPrestador: readonly {
     readonly id: number;
     readonly descricao: string;
-    /** 'fisica', 'juridica' ou 'qualquer'. */
-    readonly natureza: string;
+    /** Já no vocabulário do domínio (a porta traduz o valor gravado com `naturezaDoTipoPrestador`). */
+    readonly natureza: NaturezaTipoPrestador;
   }[];
   readonly conselhos: readonly {
     readonly id: number;

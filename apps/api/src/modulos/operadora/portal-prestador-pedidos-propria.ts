@@ -12,6 +12,7 @@ import {
   type AvisoPortalEntrada,
   type CredenciamentoPublicoEntrada,
   type AvisoPortalLido,
+  naturezaDoTipoPrestador,
   type PedidoWebPrestadorEntrada,
   proximaSituacaoPedidoWeb,
   problemasDoAvisoPortal,
@@ -56,15 +57,17 @@ export const TABELAS_PORTAL_PRESTADOR_PEDIDOS = [
 /** C2-074: finalidade do documento exigido na porta de arquivos; guarda de 5 anos (como o lote do portal). */
 export const FINALIDADE_DOCUMENTO_PORTAL = 'documento_prestador';
 const ANOS_GUARDA_DOCUMENTO = 5;
+/**
+ * Só PDF, PNG e JPEG saem com o próprio tipo; XML, texto e qualquer outra extensão saem como binário genérico (um XML
+ * ou SVG servido com o próprio tipo roda script no navegador de quem analisa: XSS armazenado pelo portal).
+ */
 const MIME_DOCUMENTO: Readonly<Record<string, string>> = {
   pdf: 'application/pdf',
   jpg: 'image/jpeg',
   jpeg: 'image/jpeg',
   png: 'image/png',
-  xml: 'application/xml',
-  txt: 'text/plain',
 };
-/** O tipo do conteúdo pela extensão (a que a regra aceitou); desconhecida: binário genérico. */
+/** O tipo do conteúdo pela extensão (a que a regra aceitou); fora de PDF, PNG e JPEG: binário genérico. */
 export const mimeDoDocumento = (nome: string): string =>
   MIME_DOCUMENTO[/\.([a-z0-9]{1,10})$/i.exec(nome)?.[1]?.toLowerCase() ?? ''] ?? 'application/octet-stream';
 
@@ -429,7 +432,8 @@ export class PortaPortalPrestadorPedidosPropria {
         tiposPrestador: tipos.map((x) => ({
           id: inteiro(x['id']) ?? 0,
           descricao: textoObrigatorio(x['descricao']),
-          natureza: textoObrigatorio(x['natureza_pessoa']),
+          // O banco guarda 'pessoa_fisica' | 'pessoa_juridica' | 'qualquer' (CHECK); o domínio fala 'fisica' | 'juridica'.
+          natureza: naturezaDoTipoPrestador(textoObrigatorio(x['natureza_pessoa'])),
         })),
         conselhos: conselhos.map((x) => ({
           id: inteiro(x['id']) ?? 0,
@@ -457,22 +461,55 @@ export class PortaPortalPrestadorPedidosPropria {
     e: CredenciamentoPublicoEntrada & {
       readonly nomeFantasia: string | null;
       readonly telefone: string | null;
+      /** A chave que a tela gerou ao abrir a confirmação e repete nas novas tentativas (idempotência). */
+      readonly chaveIdempotencia?: string | null;
     },
     trilha: Trilha,
-  ): Promise<Gravado & { numero: string }> {
+  ): Promise<Gravado & { numero: string; repetido: boolean }> {
+    const chave = e.chaveIdempotencia ?? null;
+    if (chave !== null) {
+      const ja = await this.credenciamentoPorChave(c, chave);
+      if (ja) return { ...ja, repetido: true };
+    }
     const problemas = problemasDoCredenciamentoPublico(e, await this.apoioCredenciamento(c));
     if (problemas.length) throw recusaDe(problemas);
-    return this.registrarPedido(
-      c,
-      {
-        ...e,
-        tipo: 'credenciamento',
-        prestador: null,
-        conta: null,
-        detalhes: { ...(e.detalhes ?? {}), especialidades: [...e.especialidades] },
-      },
-      trilha,
-    );
+    try {
+      const r = await this.registrarPedido(
+        c,
+        {
+          ...e,
+          tipo: 'credenciamento',
+          prestador: null,
+          conta: null,
+          detalhes: { ...(e.detalhes ?? {}), especialidades: [...e.especialidades] },
+        },
+        trilha,
+      );
+      return { ...r, repetido: false };
+    } catch (x) {
+      // Corrida de duas tentativas com a mesma chave: a segunda bate na chave única e devolve o pedido da primeira.
+      const ja = chave === null ? null : await this.credenciamentoPorChave(c, chave);
+      if (ja) return { ...ja, repetido: true };
+      throw x;
+    }
+  }
+
+  /** P10: o pedido de credenciamento já recebido com a chave de idempotência, no estabelecimento do contexto. */
+  credenciamentoPorChave(c: ContextoPorta, chave: string): Promise<(Gravado & { numero: string }) | null> {
+    return this.ler(c, async (l, est) => {
+      const [x] = await l.consultar(
+        `SELECT id, numero, versao FROM pedido_web_prestador
+          WHERE estabelecimento_id = ? AND chave_idempotencia = ? AND tipo_pedido = 'credenciamento'`,
+        [est, chave],
+      );
+      return x
+        ? {
+            id: inteiro(x['id']) ?? 0,
+            versao: inteiro(x['versao']) ?? 1,
+            numero: textoObrigatorio(x['numero']),
+          }
+        : null;
+    });
   }
 
   // ── Gravações ─────────────────────────────────────────────────────────────────────────────────
@@ -488,6 +525,7 @@ export class PortaPortalPrestadorPedidosPropria {
       readonly tipoPrestador: number | null;
       readonly nomeFantasia: string | null;
       readonly telefone: string | null;
+      readonly chaveIdempotencia?: string | null;
     },
     trilha: Trilha,
   ): Promise<Gravado & { numero: string }> {
@@ -528,6 +566,7 @@ export class PortaPortalPrestadorPedidosPropria {
           detalhes: e.detalhes ? JSON.stringify(e.detalhes) : null,
           situacao: 'recebido',
           recebido_em: new Date(),
+          ...(e.chaveIdempotencia ? { chave_idempotencia: e.chaveIdempotencia } : {}),
         });
         const numero = `PW${String(id).padStart(8, '0')}`;
         const versao = await tx.alterar('pedido_web_prestador', id, 1, { numero });
@@ -839,6 +878,7 @@ export const METODOS_PORTAL_PRESTADOR_PEDIDOS: ReadonlySet<string> = new Set([
   'registrarPedido',
   'apoioCredenciamento',
   'registrarCredenciamento',
+  'credenciamentoPorChave',
   'decidirPedido',
   'publicarAviso',
   'retirarAviso',

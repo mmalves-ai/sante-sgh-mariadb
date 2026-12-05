@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   type ApoioCredenciamento,
   type CredenciamentoPublicoEntrada,
+  naturezaDoTipoPrestador,
   problemasDoCredenciamentoPublico,
 } from './credenciamento-publico.js';
 import { cnpjSintetico, cpfSintetico } from './sinteticos.js';
@@ -95,5 +96,37 @@ describe('problemasDoCredenciamentoPublico (P10)', () => {
     expect(codigos(fisica({ especialidades: [100, 102, 1, 2, 3, 4] }))).toContain('especialidades-demais');
     expect(codigos(fisica({ especialidades: [101] }))).toContain('especialidade-de-outro-conselho');
     expect(codigos(fisica({ especialidades: [100, 102] }))).toEqual([]);
+  });
+});
+
+describe('natureza do tipo de prestador gravada no banco (CHECK de tipo_prestador_rede)', () => {
+  it('traduz os três valores reais para o vocabulário do pedido', () => {
+    expect(naturezaDoTipoPrestador('pessoa_fisica')).toBe('fisica');
+    expect(naturezaDoTipoPrestador('pessoa_juridica')).toBe('juridica');
+    expect(naturezaDoTipoPrestador('qualquer')).toBe('qualquer');
+  });
+  it('valor fora da CHECK é erro, nunca presumido', () => {
+    expect(() => naturezaDoTipoPrestador('fisica')).toThrow();
+    expect(() => naturezaDoTipoPrestador('')).toThrow();
+  });
+  it('catálogo lido do banco e traduzido: aceita a natureza certa e recusa a outra', () => {
+    const gravados = [
+      { id: 1, descricao: 'Médico', natureza_pessoa: 'pessoa_fisica' },
+      { id: 2, descricao: 'Clínica', natureza_pessoa: 'pessoa_juridica' },
+      { id: 3, descricao: 'Laboratório', natureza_pessoa: 'qualquer' },
+    ];
+    const doBanco: ApoioCredenciamento = {
+      ...apoio,
+      tiposPrestador: gravados.map((x) => ({
+        id: x.id,
+        descricao: x.descricao,
+        natureza: naturezaDoTipoPrestador(x.natureza_pessoa),
+      })),
+    };
+    const codigos = (e: CredenciamentoPublicoEntrada) =>
+      problemasDoCredenciamentoPublico(e, doBanco).map((p) => p.codigo);
+    expect(codigos(fisica({ tipoPrestador: 1 }))).not.toContain('tipo-prestador-de-outra-natureza');
+    expect(codigos(fisica({ tipoPrestador: 3 }))).not.toContain('tipo-prestador-de-outra-natureza');
+    expect(codigos(fisica({ tipoPrestador: 2 }))).toContain('tipo-prestador-de-outra-natureza');
   });
 });

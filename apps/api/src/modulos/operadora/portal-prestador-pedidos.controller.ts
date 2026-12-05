@@ -61,6 +61,7 @@ import { CONFIGURACAO, type Configuracao } from '../../configuracao.js';
 import { ErroProblema } from '../../problema.filter.js';
 import { lerCookie } from '../../sessao/cookies.js';
 import { linhaTrilha, problemaDoCadastro, type SessaoCadastro, sessaoDe } from '../cadastro/comum.js';
+import type { ContextoPorta } from '../cadastro/porta.js';
 import {
   CACHE_CONFIG,
   type CacheConfig,
@@ -157,6 +158,11 @@ const esquemaCredenciamento = esquemaPedidoPortal
     tipoPrestador: opc(z.number().int().positive()),
     email: z.string().trim().min(3).max(254),
     especialidades: z.array(z.number().int().positive()).max(20).default([]),
+    /** A chave que a tela gera ao abrir a confirmação e repete nas novas tentativas (o mesmo pedido volta). */
+    chaveIdempotencia: z
+      .string()
+      .regex(/^[A-Za-z0-9._-]{16,80}$/)
+      .optional(),
   })
   .strict();
 const esquemaAnaliseDocumento = z
@@ -528,20 +534,38 @@ export class PortalPrestadorPedidosController {
     const h = hospitalDaRota(hospital);
     const e = corpo(esquemaCredenciamento, b);
     const documento = e.pessoa === 'fisica' ? so(e.cpf) : so(e.cnpj);
+    const chave = e.chaveIdempotencia ?? null;
     const r = await this.portal
-      .pedidoPublico(h, this.ip(req), documento, E.operadoraPortalPedidoEnviado.codigo, (c, trilha) =>
-        this.porta.registrarCredenciamento(
-          c,
-          {
-            ...e,
-            cpf: e.pessoa === 'fisica' ? so(e.cpf) : null,
-            cnpj: e.pessoa === 'juridica' ? so(e.cnpj) : null,
-            cnes: pad(e.cnes, 7),
-            cep: pad(e.cep, 8),
-            detalhes: null,
-          },
-          (x) => trilha(String(x.id), 'pedido_web_prestador'),
-        ),
+      .pedidoPublico(
+        h,
+        this.ip(req),
+        documento,
+        E.operadoraPortalPedidoEnviado.codigo,
+        (c, trilha) =>
+          this.porta.registrarCredenciamento(
+            c,
+            {
+              ...e,
+              cpf: e.pessoa === 'fisica' ? so(e.cpf) : null,
+              cnpj: e.pessoa === 'juridica' ? so(e.cnpj) : null,
+              cnes: pad(e.cnes, 7),
+              cep: pad(e.cep, 8),
+              detalhes: null,
+              chaveIdempotencia: chave,
+            },
+            (x) => trilha(String(x.id), 'pedido_web_prestador'),
+          ),
+        {
+          novo: (x) => !x.repetido,
+          ...(chave === null
+            ? {}
+            : {
+                jaRecebido: async (c: ContextoPorta) => {
+                  const ja = await this.porta.credenciamentoPorChave(c, chave);
+                  return ja ? { ...ja, repetido: true } : null;
+                },
+              }),
+        },
       )
       .catch((x: unknown) => {
         if (x instanceof ErroProblema) throw x;

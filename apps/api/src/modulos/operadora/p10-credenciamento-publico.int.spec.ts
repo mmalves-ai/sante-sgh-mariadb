@@ -5,9 +5,14 @@
 //     (não cria acesso), com as especialidades em `detalhes` e a trilha na mesma transação;
 //   - o domínio recusa o que está fora do catálogo (promessa rejeitada, nada gravado);
 //   - o limitador: o pedido n+1 da mesma origem na hora é recusado com 429, e o n+1 do mesmo documento no dia, de outra
-//     origem, também (mesma resposta, exista ou não o documento); a recusa não grava nada.
+//     origem, também (mesma resposta, exista ou não o documento); a recusa não grava nada;
+//   - (correção) a natureza gravada no tipo de prestador ('pessoa_fisica' na CHECK) chega ao domínio como 'fisica':
+//     o tipo de pessoa física aceita o pedido de pessoa física e recusa o de pessoa jurídica;
+//   - (correção) o limite por documento só conta pedido aceito: 3 pedidos inválidos de terceiros com o CPF de outro
+//     não travam o pedido válido do dono do CPF;
+//   - (correção) idempotência: a mesma chave devolve o mesmo pedido, sem gravar de novo nem contar no limite.
 // SGH_NUCLEO_SEM_BANCO=1 pula.
-import { cpfSintetico } from '@sgh/dominio-operadora';
+import { cnpjSintetico, cpfSintetico } from '@sgh/dominio-operadora';
 import { NucleoProprio } from '@sgh/nucleo';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ErroProblema } from '../../problema.filter.js';
@@ -31,6 +36,7 @@ import {
 
 const EMAIL = 'p10b.credenciamento@exemplo.test';
 const EVENTO = 'operadora.portal.pedido-enviado';
+const TIPO_FISICA = 'P10CREDPF';
 
 describe.skipIf(SEM_BANCO)(
   'P10: pedido público de credenciamento com limite de taxa (MariaDB, f22_o2)',
@@ -59,7 +65,7 @@ describe.skipIf(SEM_BANCO)(
          FROM pedido_web_prestador WHERE email = ? AND estabelecimento_id = ? ORDER BY id`,
         [EMAIL, m.est],
       );
-    // Ordem das FKs: a trilha não aponta por FK; o pedido não tem filhos.
+    // Ordem das FKs: a trilha não aponta por FK; o pedido não tem filhos. O tipo de prestador sintético sai no fim.
     const limpar = () =>
       nucleo.escrever({ cliente: CLIENTE, correlacao: 'tp10b' }, async (e) => {
         await e.executar(
@@ -67,6 +73,9 @@ describe.skipIf(SEM_BANCO)(
           [EMAIL, m.est, m.outroEst],
         );
       });
+    const escrever = (sql: string, p: unknown[] = []) =>
+      nucleo.escrever({ cliente: CLIENTE, correlacao: 'tp10b' }, (e) => e.executar(sql, p));
+    let tipoFisica = 0;
 
     beforeAll(async () => {
       nucleo = new NucleoProprio();
@@ -77,10 +86,20 @@ describe.skipIf(SEM_BANCO)(
       await ligarMapaEstabelecimentos(CLIENTE, nucleo);
       hospital = contexto(m).hospital;
       await limpar();
+      // Um tipo de prestador só de pessoa física, gravado com o valor real da CHECK ('pessoa_fisica').
+      await escrever('DELETE FROM tipo_prestador_rede WHERE codigo = ?', [TIPO_FISICA]);
+      await escrever(
+        `INSERT INTO tipo_prestador_rede (codigo, descricao, natureza_pessoa, exibe_portal, ativo, criado_em)
+         VALUES (?, 'Tipo sintético P10 pessoa física', 'pessoa_fisica', TRUE, TRUE, NOW(3))`,
+        [TIPO_FISICA],
+      );
+      const [t] = await ler('SELECT id FROM tipo_prestador_rede WHERE codigo = ?', [TIPO_FISICA]);
+      tipoFisica = Number(t!['id']);
       porta = new PortaPortalPrestadorPedidosPropria(nucleo, CLIENTE);
     }, 120_000);
     afterAll(async () => {
       if (m) await limpar();
+      if (m) await escrever('DELETE FROM tipo_prestador_rede WHERE codigo = ?', [TIPO_FISICA]);
       desligarMapaEstabelecimentos();
       await nucleo?.encerrar();
     });
@@ -88,7 +107,7 @@ describe.skipIf(SEM_BANCO)(
     /** Um pedido de pessoa física montado do catálogo real (o primeiro tipo físico, conselho com UF e especialidade dele). */
     const pedidoValido = async (cpf: string) => {
       const a = await porta.apoioCredenciamento(contexto(m));
-      const tipo = a.tiposPrestador.find((x) => x.natureza === 'fisica' || x.natureza === 'qualquer');
+      const tipo = a.tiposPrestador.find((x) => x.id === tipoFisica);
       const esp = a.especialidades.find(
         (x) => x.conselho !== null && a.conselhos.some((c) => c.id === x.conselho),
       );
@@ -111,9 +130,32 @@ describe.skipIf(SEM_BANCO)(
         especialidades: [esp!.id],
       };
     };
-    const pedir = (s: ServicoPortalPrestador, ip: string, e: Awaited<ReturnType<typeof pedidoValido>>) =>
-      s.pedidoPublico(hospital, ip, e.cpf, EVENTO, (c, trilha) =>
-        porta.registrarCredenciamento(c, e, (x) => trilha(String(x.id), 'pedido_web_prestador')),
+    type Pedido = Omit<Awaited<ReturnType<typeof pedidoValido>>, 'pessoa' | 'cpf' | 'cnpj'> & {
+      pessoa: 'fisica' | 'juridica';
+      cpf: string | null;
+      cnpj: string | null;
+      chaveIdempotencia?: string | null;
+    };
+    // Como o controller: a chave volta o pedido já gravado antes dos limites; o documento conta só o pedido novo.
+    const pedir = (s: ServicoPortalPrestador, ip: string, e: Pedido) =>
+      s.pedidoPublico(
+        hospital,
+        ip,
+        e.cpf ?? e.cnpj,
+        EVENTO,
+        (c, trilha) =>
+          porta.registrarCredenciamento(c, e, (x) => trilha(String(x.id), 'pedido_web_prestador')),
+        {
+          novo: (x) => !x.repetido,
+          ...(e.chaveIdempotencia
+            ? {
+                jaRecebido: async (c) => {
+                  const ja = await porta.credenciamentoPorChave(c, e.chaveIdempotencia!);
+                  return ja ? { ...ja, repetido: true } : null;
+                },
+              }
+            : {}),
+        },
       );
     const status = async (p: Promise<unknown>) => {
       try {
@@ -176,6 +218,65 @@ describe.skipIf(SEM_BANCO)(
       // A mesma resposta do limite por origem: nada diz se o documento existe na rede.
       expect(JSON.stringify((recusa as ErroProblema).getResponse())).not.toMatch(/existe|cadastrad/i);
       expect(await meus()).toHaveLength(PEDIDOS_CREDENCIAMENTO_POR_DOCUMENTO_DIA);
+      await limpar();
+    });
+
+    it('natureza real do banco: tipo de pessoa física aceita a pessoa física e recusa a jurídica', async () => {
+      const a = await porta.apoioCredenciamento(contexto(m));
+      expect(a.tiposPrestador.find((x) => x.id === tipoFisica)?.natureza).toBe('fisica');
+      expect(await status(pedir(servico(), '10.0.2.1', await pedidoValido(cpfSintetico('400500600'))))).toBe(
+        200,
+      );
+      const juridica: Pedido = {
+        ...(await pedidoValido(cpfSintetico('400500601'))),
+        pessoa: 'juridica',
+        cpf: null,
+        cnpj: cnpjSintetico('400500600001'),
+        especialidades: [],
+      };
+      const recusa = await pedir(servico(), '10.0.2.2', juridica).catch((x: unknown) => x);
+      expect(recusa).toBeInstanceOf(Error);
+      expect((recusa as Error).message).toMatch(/tipo-prestador-de-outra-natureza/);
+      expect(await meus()).toHaveLength(1);
+      await limpar();
+    });
+
+    it('o limite por documento só conta pedido aceito: inválidos de terceiros não travam o dono do CPF', async () => {
+      const s = servico();
+      const cpf = cpfSintetico('500600700');
+      for (let i = 0; i < PEDIDOS_CREDENCIAMENTO_POR_DOCUMENTO_DIA; i++) {
+        const invalido = { ...(await pedidoValido(cpf)), especialidades: [987_654_321] };
+        expect(await status(pedir(s, `10.0.3.${i}`, invalido))).not.toBe(200);
+      }
+      expect(await meus()).toHaveLength(0);
+      expect(await status(pedir(s, '10.0.3.99', await pedidoValido(cpf)))).toBe(200);
+      expect(await meus()).toHaveLength(1);
+      await limpar();
+    });
+
+    it('idempotência: a mesma chave devolve o mesmo pedido, sem gravar de novo nem contar no limite', async () => {
+      const s = servico();
+      const e: Pedido = {
+        ...(await pedidoValido(cpfSintetico('600700800'))),
+        chaveIdempotencia: 'p10.cred.teste.idempotencia.0001',
+      };
+      const r1 = await pedir(s, '10.0.4.1', e);
+      // Repetida muito além do limite por origem e por documento: sempre o mesmo pedido, nunca 429.
+      for (let i = 0; i < PEDIDOS_CREDENCIAMENTO_POR_HORA + 2; i++) {
+        const r = await pedir(s, '10.0.4.1', e);
+        expect(r.id).toBe(r1.id);
+        expect(r.numero).toBe(r1.numero);
+        expect(r.repetido).toBe(true);
+      }
+      expect(await meus()).toHaveLength(1);
+      // Corrida: duas tentativas simultâneas com chave nova gravam um pedido só (chave única no estabelecimento).
+      const e2: Pedido = {
+        ...(await pedidoValido(cpfSintetico('600700801'))),
+        chaveIdempotencia: 'p10.cred.teste.corrida.0002',
+      };
+      const [a, b] = await Promise.all([pedir(s, '10.0.4.2', e2), pedir(s, '10.0.4.3', e2)]);
+      expect(a.id).toBe(b.id);
+      expect(await meus()).toHaveLength(2);
       await limpar();
     });
   },

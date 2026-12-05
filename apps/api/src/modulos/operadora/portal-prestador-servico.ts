@@ -221,7 +221,11 @@ export class ServicoPortalPrestador {
    * P10: o pedido público de credenciamento (quem ainda não é da rede, sem sessão): a chave do portal ligada, o limite
    * por minuto da entrada e os limites próprios por origem (por hora) e por documento (por dia, pelo resumo SHA-256 dos
    * dígitos). A recusa é a mesma para os dois limites e não depende de o documento existir na rede (nada é revelado);
-   * a tentativa recusada não conta. O contexto e a trilha são os do portal (usuário do portal, estação pelo IP).
+   * a tentativa recusada pelo limite não conta. A origem conta toda tentativa que passa dos limites; o documento só
+   * conta o pedido que o domínio aceitou e gravou (`fn` resolvido e `novo`): pedidos inválidos de um terceiro com o
+   * documento de outro não travam o credenciamento do dono do documento. `jaRecebido` (a chave de idempotência que a
+   * tela repete nas novas tentativas): o pedido já gravado com ela volta sem gravar de novo e sem contar nos limites
+   * do credenciamento. O contexto e a trilha são os do portal (usuário do portal, estação pelo IP).
    */
   async pedidoPublico<T>(
     hospital: string,
@@ -229,9 +233,17 @@ export class ServicoPortalPrestador {
     documento: string | null,
     evento: string,
     fn: (c: ContextoPorta, trilha: (id: string, tabela: string) => RegistroTrilhaTela) => Promise<T>,
+    opcoes: {
+      readonly jaRecebido?: (c: ContextoPorta) => Promise<T | null>;
+      readonly novo?: (r: T) => boolean;
+    } = {},
   ): Promise<T> {
     await this.exigirLigado(hospital);
     this.conferirTaxa(ip);
+    if (opcoes.jaRecebido) {
+      const ja = await opcoes.jaRecebido(this.c(hospital));
+      if (ja !== null) return ja;
+    }
     const origem = `${hospital}|${ip}`;
     const doc = documento?.replace(/\D/g, '')
       ? `${hospital}|${createHash('sha256').update(documento.replace(/\D/g, '')).digest('hex')}`
@@ -247,8 +259,11 @@ export class ServicoPortalPrestador {
         'Já recebemos vários pedidos de credenciamento. Aguarde antes de enviar outro.',
       );
     this.credenciamentoPorOrigem.contar(origem);
-    if (doc !== null) this.credenciamentoPorDocumento.contar(doc);
-    return fn(this.c(hospital), (id, tabela) => this.trilha(hospital, evento, id, 'sucesso', ip, tabela));
+    const r = await fn(this.c(hospital), (id, tabela) =>
+      this.trilha(hospital, evento, id, 'sucesso', ip, tabela),
+    );
+    if (doc !== null && (opcoes.novo?.(r) ?? true)) this.credenciamentoPorDocumento.contar(doc);
+    return r;
   }
 
   /** P10: a leitura pública (sem sessão) do catálogo do pedido de credenciamento: chave ligada e limite por origem. */

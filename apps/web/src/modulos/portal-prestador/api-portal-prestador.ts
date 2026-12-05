@@ -248,8 +248,16 @@ export interface CredenciamentoPublicoEnvio {
 }
 export const apoioCredenciamentoPublico = (hospital: string): Promise<ApoioCredenciamentoPublico> =>
   ler(`${P}/${encodeURIComponent(hospital)}/credenciamento/apoio`, esquemaApoioCredenciamento);
+// A chave de idempotência (`chave-credenciamento.ts`): a tela a gera ao entrar na confirmação e a repete nas novas
+// tentativas do mesmo pedido; o servidor devolve o pedido já gravado com ela, sem gravar de novo nem contar no limite.
 export const pedirCredenciamentoPublico = (
   hospital: string,
   e: CredenciamentoPublicoEnvio,
+  chaveIdempotencia?: string,
 ): Promise<z.infer<typeof esquemaCredenciamentoRecebido>> =>
-  postar(`${P}/${encodeURIComponent(hospital)}/credenciamento`, e, esquemaCredenciamentoRecebido, false);
+  postar(
+    `${P}/${encodeURIComponent(hospital)}/credenciamento`,
+    chaveIdempotencia === undefined ? e : { ...e, chaveIdempotencia },
+    esquemaCredenciamentoRecebido,
+    false,
+  );

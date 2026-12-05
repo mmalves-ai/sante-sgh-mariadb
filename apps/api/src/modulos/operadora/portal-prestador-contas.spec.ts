@@ -3,6 +3,7 @@
 // arquivo não entra de novo; o lote de outro prestador é recusado antes de qualquer escrita), vê os lotes dele (e só os
 // dele) e baixa o demonstrativo de análise depois da conclusão do auditor e o de pagamento do lote quitado (XML válido
 // no XSD); sem a chave das contas, 403.
+import { mimeDoDocumento } from './portal-prestador-pedidos-propria.js';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { codigoTotp } from '@sgh/dominio-acesso';
 import {
@@ -484,5 +485,29 @@ describe('W0-10 (M8): contas médicas pelo portal do prestador, pela HTTP', { ti
       expect(x.statusCode, x.body).toBe(403);
       expect(x.json().codigo).toBe('recurso-desligado');
     }
+  });
+});
+
+// P10 (correção XSS): o documento enviado pelo portal só sai com o próprio tipo quando é PDF, PNG ou JPEG; XML, texto,
+// SVG, HTML e qualquer outra extensão saem como binário genérico (nunca interpretados pelo navegador de quem analisa).
+describe('mimeDoDocumento', () => {
+  it('PDF, PNG e JPEG com o próprio tipo', () => {
+    expect(mimeDoDocumento('contrato.pdf')).toBe('application/pdf');
+    expect(mimeDoDocumento('foto.PNG')).toBe('image/png');
+    expect(mimeDoDocumento('foto.jpg')).toBe('image/jpeg');
+    expect(mimeDoDocumento('foto.jpeg')).toBe('image/jpeg');
+  });
+  it('xml, txt, svg, html e sem extensão: binário genérico', () => {
+    for (const n of [
+      'nota.xml',
+      'leia.txt',
+      'x.svg',
+      'x.html',
+      'x.htm',
+      'x.xhtml',
+      'semextensao',
+      'x.pdf.xml',
+    ])
+      expect(mimeDoDocumento(n)).toBe('application/octet-stream');
   });
 });
