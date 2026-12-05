@@ -24,6 +24,7 @@ import {
   type ResultadoAih,
   utiPorAcomodacaoDoParametro,
   habilitacoesDaCompetencia,
+  servicoClassificacaoDoItemSus,
 } from '@sgh/dominio-faturamento';
 import { conferirTetosDiarias, type LinhaCapacidadeSus } from '@sgh/dominio-internacao';
 import { cnesDaCompetencia, type ParametrosSus, vedacoesDaSaida } from './montagem.js';
@@ -46,6 +47,12 @@ export interface AihMontada {
   readonly especialidade: number | null;
   /** As diárias de UTI da trajetória por competência (guardadas no fechamento; F7, 06-SUS linha 59). */
   readonly diariasCompetencia: readonly DiariaUtiCompetencia[];
+  /**
+   * O serviço e a classificação do serviço automático do estabelecimento para o código SIGTAP da linha (06-SUS linha
+   * 61): a regra ativa de menor prioridade que alcança o procedimento ou o grupo, com a urgência da internação. Ausente
+   * ou null: a linha 03 do SISAIH01 vai com os campos em branco (nada é presumido).
+   */
+  readonly servicoDoCodigo?: (codigo: string) => { servico: string; classificacao: string } | null;
 }
 
 export function aihRegistrada(a: AihRegistro): AihRegistrada {
@@ -216,14 +223,43 @@ export function montarAihs(
       ...c,
       detalhe: { ...c.detalhe, aih: a.id, registro: a.registro },
     }));
+    const regras = p.regrasDaCritica;
     return {
       aih: a,
       internacao: i,
       resultado: { ...r, criticas },
       especialidade,
       diariasCompetencia: diariasUtiPorCompetencia(internacao.passagens, uti, internacao.alta),
+      ...(regras ? { servicoDoCodigo: servicoDaAih(regras, idDoCodigo, a.conta ?? i.conta, i.carater) } : {}),
     };
   });
+}
+
+/**
+ * O serviço automático das linhas da AIH (06-SUS linha 61) pelo código SIGTAP: a internação não tem setor nem local de
+ * atendimento na leitura da AIH (a mesma entrada da crítica por tipo de prestador da AIH), só a urgência do caráter.
+ */
+export function servicoDaAih(
+  regras: NonNullable<ParametrosSus['regrasDaCritica']>,
+  idDoCodigo: ReadonlyMap<string, number>,
+  conta: number | null,
+  carater: string | null,
+): (codigo: string) => { servico: string; classificacao: string } | null {
+  return (codigo) => {
+    const sigtap = idDoCodigo.get(codigo);
+    if (sigtap === undefined) return null;
+    const s = servicoClassificacaoDoItemSus(regras, {
+      conta,
+      atendimento: null,
+      item: null,
+      sigtap,
+      codigo,
+      setor: null,
+      local: null,
+      urgencia: carater === '2',
+    });
+    return s ? { servico: s.servico, classificacao: s.classificacao } : null;
+  };
 }
 
 export interface MontagemAihCompetencia {
@@ -373,13 +409,18 @@ export function aihParaArquivo(
   const cns = i.paciente.cns && cnsValido(i.paciente.cns) ? i.paciente.cns : null;
   const linhasArquivo: LinhaSisaih[] = linhas
     .filter((x) => x.tipo !== 'principal')
-    .map((x) => ({
-      tipo: x.tipo as LinhaSisaih['tipo'],
-      procedimento: x.procedimento,
-      quantidade: x.quantidade,
-      cbo: x.cbo,
-      opm: x.opm,
-    }));
+    .map((x) => {
+      // 06-SUS linha 61: o serviço e a classificação do serviço automático só na linha de procedimento (03).
+      const sv = x.tipo !== 'opm' ? (m.servicoDoCodigo?.(x.procedimento) ?? null) : null;
+      return {
+        tipo: x.tipo as LinhaSisaih['tipo'],
+        procedimento: x.procedimento,
+        quantidade: x.quantidade,
+        cbo: x.cbo,
+        opm: x.opm,
+        ...(sv ? { servico: sv.servico, classificacao: sv.classificacao } : {}),
+      };
+    });
   const uti = linhas.find((x) => x.tipo === 'diaria-uti');
   return {
     numero: a.numero,

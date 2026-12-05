@@ -71,7 +71,7 @@ describe('leiaute do SISAIH01 (D-LEIAUTE-AIH-51)', () => {
     expect(LEIAUTE_SISAIH01.versao).toBe(VERSAO_SISAIH01);
     expect(LEIAUTE_SISAIH01.conferidoContraOficial).toBe(false);
     const t = (k: string) => tamanhoDoRegistro(LEIAUTE_SISAIH01.registros[k]!);
-    expect([t('01'), t('02'), t('03'), t('04')]).toEqual([39, 356, 42, 119]);
+    expect([t('01'), t('02'), t('03'), t('04')]).toEqual([39, 356, 48, 119]);
   });
 
   it('arquivo sintético de referência: cabeçalho, AIH, procedimentos e OPM nas posições; 0 erro de estrutura', () => {
@@ -126,6 +126,31 @@ describe('leiaute do SISAIH01 (D-LEIAUTE-AIH-51)', () => {
     expect(l['mudancaProcedimento']).toBe('S');
     expect(l['cpfPaciente']).toBe('00012345678');
     expect(gerarArquivoSisaih('202509', '3132471', cnsSintetico(9), []).semMovimento).toBe(true);
+  });
+
+  it('serviço e classificação do serviço automático na linha 03 (06-SUS linha 61); sem regra, em branco', () => {
+    const a = gerarArquivoSisaih('202509', '3132471', cnsSintetico(9), [
+      aih('01', {
+        linhas: [
+          {
+            tipo: 'secundario',
+            procedimento: '0211020036',
+            quantidade: 1,
+            cbo: '225125',
+            servico: '135',
+            classificacao: '001',
+            opm: null,
+          },
+          { tipo: 'diaria-uti', procedimento: '0802010083', quantidade: 3, cbo: null, opm: null },
+        ],
+      }),
+    ]);
+    const linhas = a.conteudo.split(FIM_DE_LINHA).filter(Boolean);
+    expect(conferirEstrutura(LEIAUTE_SISAIH01, a.conteudo)).toEqual([]);
+    const p1 = lerLinha(LEIAUTE_SISAIH01, '03', linhas[2]!);
+    expect([p1['servico'], p1['classificacao']]).toEqual(['135', '001']);
+    const p2 = lerLinha(LEIAUTE_SISAIH01, '03', linhas[3]!);
+    expect([p2['servico'], p2['classificacao']]).toEqual(['   ', '   ']);
   });
 
   it('mais de 99 linhas numa AIH é recusado (a sequência tem 2 dígitos)', () => {
