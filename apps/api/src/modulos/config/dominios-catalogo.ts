@@ -4,6 +4,7 @@
 // Melhoria: nada de declaração à mão por tabela nem de opções de menu do sistema de origem; o rótulo é o comentário
 // da tabela e da coluna, a obrigatoriedade é o NOT NULL sem padrão, o tamanho é o da coluna e a referência é a FK.
 // Melhoria: booleano é booleano (Sim/Não na tela, verdadeiro/falso no banco), sem letra S/N.
+import { dominioPublico } from '@sgh/contratos';
 import type { AcaoDominio, CampoDescrito, NaturezaDominio, SubitemDominio, ValorCampo } from '@sgh/contratos';
 import { TABELAS_DOMINIO } from './dominios-tabelas.js';
 
@@ -70,6 +71,20 @@ export const MODULO_DA_AREA: Readonly<Record<string, string>> = {
   QUA: 'qualidade',
   REL: 'relatorio',
 };
+
+/**
+ * O subitem da árvore do domínio: o declarado no contrato (`DOMINIOS_DECLARADOS`, por módulo e recurso) vence; sem
+ * declaração, o derivado da área. Antes, só a área contava, e o grupo do item de menu próprio (ex.: Locais de
+ * assistência, subitem `prescricaoLocais`) ficava vazio porque o domínio caía em `clinicos`.
+ */
+export function subitemDoDominio(modulo: string, recurso: string, area: string): SubitemDominio {
+  return dominioPublico(modulo, recurso)?.subitem ?? subitemDaArea(area);
+}
+
+/** O subitem derivado só da área (o padrão quando o contrato não declara o domínio). */
+export function subitemDaArea(area: string): SubitemDominio {
+  return SUBITEM_DA_AREA[area] ?? 'hotelaria';
+}
 
 const SUBITEM_DA_AREA: Readonly<Record<string, SubitemDominio>> = {
   CAD: 'demograficos',
@@ -227,7 +242,7 @@ export function declararDominio(
     recurso: camelo(tabela),
     tabela,
     rotulo: rotuloDaTabela(tabela, comentario),
-    subitem: SUBITEM_DA_AREA[area] ?? 'hotelaria',
+    subitem: subitemDoDominio(modulo, camelo(tabela), area),
     natureza: sistema ? 'sistema' : 'editavel',
     ...(sistema ? { motivoSomenteLeitura: sistema } : {}),
     acoes: sistema ? ['ler', 'exportar'] : ['ler', 'criar', 'editar', 'inativar', 'exportar'],

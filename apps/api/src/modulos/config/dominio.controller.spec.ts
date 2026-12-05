@@ -105,7 +105,11 @@ describe('CRUD genérico (regras 2, 3 e 4)', () => {
       headers: { cookie: s.cookie },
     });
     expect(r.statusCode).toBe(200);
-    expect(r.json().dominios).toEqual([]);
+    // Sem as ações dos domínios da priorização, nenhum deles; o local de assistência (pep.localAssistencia.ler) vem
+    // com a CHAVE do subitem declarado no contrato (a mesma convenção das telas de grupo e de índice).
+    expect(
+      r.json().dominios.map((d: { recurso: string; subitem: string }) => `${d.recurso}:${d.subitem}`),
+    ).toEqual(['localAssistencia:prescricaoLocais']);
     const recepcao = await entrar('SINT.RECEPCAO');
     const rr = await app.inject({
       method: 'GET',

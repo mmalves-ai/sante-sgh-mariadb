@@ -44,7 +44,7 @@ const grupos = computed(() => {
       rotulo: rotuloDoSubitem(k, id),
       itens: (consulta.data.value?.dominios ?? []).filter(
         (d) =>
-          d.subitem === id &&
+          d.subitem === k &&
           (!termo || sem(d.rotulo.plural).includes(termo) || sem(d.rotulo.singular).includes(termo)) &&
           (!natureza.value || marcador(d.natureza) === natureza.value),
       ),
