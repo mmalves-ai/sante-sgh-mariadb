@@ -379,6 +379,10 @@ _DETALHE_ERRO = (
     re.compile(r"CONSTRAINT `([A-Za-z0-9_.]{1,64})` failed"),           # 4025/3819 CHECK
     re.compile(r"FOREIGN KEY \(`([A-Za-z0-9_]{1,64})`\)"),               # 1452 coluna da FK
     re.compile(r"for key '([A-Za-z0-9_.]{1,80})'\s*$"),                   # 1062 chave única
+    # J-15a: o MariaDB escreve a coluna de 1366/1292 entre crases e qualificada ("... for column `banco`.`tabela`.`col`
+    # at row 1"): sem este padrão a recusa saía sem a coluna (SIRES01, 210.713 recusas 1366 com detalhe nulo na
+    # execução 51). Ancorado no fim da mensagem: o valor entre aspas, antes, nunca é lido como nome.
+    re.compile(r"for column `[^`]{1,64}`\.`[^`]{1,64}`\.`([A-Za-z0-9_]{1,64})` at row \d+\s*$"),  # 1366, 1292
     re.compile(r"[Cc]olumn '([A-Za-z0-9_]{1,64})'"),                      # 1048, 1264, 1406, 1366, 1292
     re.compile(r"^Field '([A-Za-z0-9_]{1,64})' doesn't have a default"),  # 1364
 )
