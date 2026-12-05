@@ -50,25 +50,6 @@ watch(
   { immediate: true },
 );
 onUnmounted(() => soltarContexto?.());
-// O cabeçalho do paciente e as abas ficam fixos no topo (.fixo): a rolagem da página desconta a altura dele, para o
-// controle que recebe o foco ou o clique não ficar escondido atrás (WCAG 2.4.11 e 2.5.8; medido no E2E da alergia: o
-// resumo "Ver o histórico" ficava com 21 px livres sob as abas).
-const fixo = ref<HTMLElement | null>(null);
-const raiz = document.documentElement;
-const observador =
-  typeof ResizeObserver === 'undefined'
-    ? null
-    : new ResizeObserver(([e]) => {
-        raiz.style.scrollPaddingTop = e ? `${Math.ceil(e.target.getBoundingClientRect().height)}px` : '';
-      });
-watch(fixo, (atual, antigo) => {
-  if (antigo) observador?.unobserve(antigo);
-  if (atual) observador?.observe(atual);
-});
-onUnmounted(() => {
-  observador?.disconnect();
-  raiz.style.scrollPaddingTop = '';
-});
 const ABAS = [
   'linha-do-tempo',
   'alergias',
@@ -156,7 +137,7 @@ async function exportar(): Promise<void> {
     <MensagemErro v-if="cab.isError.value" :erro="cab.error.value" />
     <p v-else-if="!cab.data.value" role="status">{{ t('pep.doc.carregando') }}</p>
     <template v-else>
-      <div ref="fixo" class="fixo">
+      <div class="fixo">
         <SanteCabecalhoPaciente :paciente="cab.data.value.contexto" />
         <PrecaucaoNoCabecalho :paciente="id" />
         <AvisoRedePaciente :paciente="id" />
