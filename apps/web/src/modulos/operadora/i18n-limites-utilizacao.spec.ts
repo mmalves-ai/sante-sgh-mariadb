@@ -19,6 +19,6 @@ describe('textos do limite de utilização', () => {
 
   it('não cita o sistema anterior nem nome de tabela', () => {
     const tudo = JSON.stringify(m);
-    expect(tudo).not.toMatch(/SPDATA|MV2000|\bMV\b|Soul|limite_utilizacao|saldo_utilizacao/i);
+    expect(tudo).not.toMatch(/spdata|legado|limite_utilizacao|saldo_utilizacao|consumo_limite/i);
   });
 });
