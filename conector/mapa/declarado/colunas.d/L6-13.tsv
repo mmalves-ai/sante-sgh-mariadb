@@ -367,20 +367,20 @@ PRLANCEXAMEESTRUTURADO	FAIXA_NORMALIDADE	exame_lancado_valor.faixa_normalidade	t
 PRLANCEXAMEESTRUTURADO	ID		chave_origem			L6-13: não aproveitada: chave da origem: fica em conector_origem
 PRLANCEXAMEESTRUTURADO	TIPO_RESULTADO		codigo_char			L6-13: não aproveitada: sem coluna equivalente no destino do produto
 HTATENDALTA	@estabelecimento	alta_medica.estabelecimento_id				L6-13: estabelecimento do cliente
-HTATENDALTA	ID_HTATENDIMENTO	alta_medica.atendimento_id			ref:HTATENDIMENTO>ID_ATCABECATEND>ATCABECATEND;adotar:atendimento_id	L6-13: uma alta por atendimento: a primeira versão grava e as demais versões do mesmo atendimento ADOTAM a linha (adotado_existente), sem alta duplicada
+HTATENDALTA	ID_HTATENDIMENTO	alta_medica.atendimento_id			ref:HTATENDIMENTO>ID_ATCABECATEND>ATCABECATEND;adotar:atendimento_id;ultima_vence:DATA_HORA_ALTA_MEDICA	L6-13 e J-14 (decisão 128): uma alta por atendimento: vale a ÚLTIMA versão (data da alta da versão e, no empate, a chave); as anteriores ficam no histórico da mescla com pendência
 HTATENDALTA	ID_HTATENDIMENTO	alta_medica.paciente_id			ref:HTATENDIMENTO>ID_ATCABECATEND>ATCABECATEND>ID_RICADPAC>RICADPAC	L6-13: paciente do atendimento
 HTATENDALTA	ID_HTATENDIMENTO	alta_medica.profissional_id			ref:HTATENDIMENTO>ID_ATCABECATEND>ATCABECATEND>ID_TBCBOPRO_ALTA_MEDICA>TBCBOPRO>ID_TBPROFIS>TBPROFIS	L6-13: quem deu a alta, do estado vigente do atendimento (fato, não presumido). Medido na imagem de referência (só contagem, 2026-11-21): 199.220 de 209.138 atendimentos com alta NÃO têm o profissional da alta no cabeçalho (todos têm o profissional do atendimento) e são recusados (NOT NULL), visíveis. A concorrente pelo profissional do atendimento é recusada pelo verificador (mesma coluna declarada duas vezes): pedido de prioridade alta no L6-13.json
 HTATENDALTA	ID_HTATENDIMENTO	alta_medica.alta_medica_em	data_hora		ref:HTATENDIMENTO>ID_ATCABECATEND>ATCABECATEND>DATA_HORA_ALTA_MEDICA	L6-13: alta médica do estado vigente do atendimento (versão excluída ou alterada não vira alta)
 HTATENDALTA	ID_HTATENDIMENTO	alta_medica.situacao	preenchido	valores	ref:HTATENDIMENTO>ID_ATCABECATEND>ATCABECATEND>DATA_HORA_ALTA_MEDICA	L6-13: alta vigente preenchida = efetivada (exige motivo), senão prevista (valores.d)
 HTATENDALTA	ID_HTATENDIMENTO	alta_medica.motivo_saida_hospitalar_id			ref:HTATENDIMENTO>ID_ATCABECATEND>ATCABECATEND>ID_TBMOTALT>TBMOTALT	L6-13: motivo da saída do estado vigente
 HTATENDALTA	ID_HTATENDIMENTO	alta_medica.saida_leito_em	data_hora		ref:HTATENDIMENTO>ID_ATCABECATEND>ATCABECATEND>DATA_HORA_SAIDA_LEITO	L6-13: saída do leito do estado vigente
-HTATENDALTA	DATA_HORA_PREVISTA	alta_medica.prevista_para	data_hora			L6-13: previsão (da versão que grava a alta)
-HTATENDALTA	OBSERVACAO	alta_medica.observacao	texto_longo			L6-13: observação (da versão que grava a alta)
-HTATENDALTA	DIAGNOSTICO	alta_medica.diagnostico	texto_longo			L6-13: diagnóstico (da versão que grava a alta)
-HTATENDALTA	JUSTIFICATIVA	alta_medica.justificativa	texto_longo			L6-13: justificativa (da versão que grava a alta)
-HTATENDALTA	TRATAMENTO	alta_medica.tratamento	texto_longo			L6-13: tratamento (da versão que grava a alta)
+HTATENDALTA	DATA_HORA_PREVISTA	alta_medica.prevista_para	data_hora			L6-13: previsão (da última versão, decisão 128)
+HTATENDALTA	OBSERVACAO	alta_medica.observacao	texto_longo			L6-13: observação (da última versão, decisão 128)
+HTATENDALTA	DIAGNOSTICO	alta_medica.diagnostico	texto_longo			L6-13: diagnóstico (da última versão, decisão 128)
+HTATENDALTA	JUSTIFICATIVA	alta_medica.justificativa	texto_longo			L6-13: justificativa (da última versão, decisão 128)
+HTATENDALTA	TRATAMENTO	alta_medica.tratamento	texto_longo			L6-13: tratamento (da última versão, decisão 128)
 HTATENDALTA	ID_TBMOTALT		chave_origem			L6-13: lida pelo estado vigente do atendimento (motivo do cabeçalho), não pela versão
-HTATENDALTA	DATA_HORA_ALTA_MEDICA		data_hora			L6-13: lida pelo estado vigente do atendimento, não pela versão
+HTATENDALTA	DATA_HORA_ALTA_MEDICA		data_hora			L6-13 e J-14: o valor vem do estado vigente do atendimento; a da versão só ordena as versões (ultima_vence)
 HTATENDALTA	DATA_HORA_SAIDA_LEITO		data_hora			L6-13: lida pelo estado vigente do atendimento, não pela versão
 HTATENDALTA	DATA_HORA_ALTA_MEDICA_UTC		texto			L6-13: descartada: a mesma data em texto UTC; vale a coluna de data
 HTATENDALTA	DATA_HORA_PREVISTA_UTC		texto			L6-13: descartada: a mesma data em texto UTC; vale a coluna de data

@@ -459,7 +459,7 @@ def posicao_item(nome):
 
 def eh_item(nome):
     return bool(_ITEM.fullmatch(nome or "") or _ROTULO.fullmatch(nome or ""))
-OPCOES_DESTINO = ("opcional", "adotar:", "adotar_nulo:", "adotar_maior:", "adotar_ativo:", "identidade", "desdobrar:", "complementa", "antes", "agrupar:", "com_falso", "destino_se:",
+OPCOES_DESTINO = ("opcional", "adotar:", "adotar_nulo:", "adotar_maior:", "adotar_ativo:", "ultima_vence:", "identidade", "desdobrar:", "complementa", "antes", "agrupar:", "com_falso", "destino_se:",
                   "por_pai", "sem_vazios_iguais", "destino_se_sem_ref:", "exige:", "complementa_ou_cria", "senao_destino:")
 # recusas-fase3 (R3a): `senao_destino:<destino>` na declaração da coluna obrigatória de um destino: quando a linha não
 # tem como gravar esse destino (a coluna ficou NULL só por `pai_inexistente` de todas as referências declaradas dela,
@@ -616,7 +616,7 @@ def opcoes_destino(colunas):
             continue
         o = saida.setdefault(dt, {"opcional": False, "adotar": [], "desdobrar": [], "complementa": False,
                                   "antes": False, "agrupar": [], "com_falso": False, "se": None,
-                                  "por_pai": False, "adotar_maior": [], "adotar_ativo": [], "adotar_nulo": [], "identidade": False,
+                                  "por_pai": False, "adotar_maior": [], "adotar_ativo": [], "adotar_nulo": [], "identidade": False, "ultima_vence": None,
                                   "sem_vazios_iguais": False, "se_sem_ref": None, "exige": [], "cria": False,
                                   "aplicar_em": None, "somar": [], "somar_chave": []})
         via_c = (c.get("via") or "").split(";")
@@ -672,6 +672,8 @@ def opcoes_destino(colunas):
                 o["adotar_nulo"] = [y for y in x[12:].split(",") if y]
             elif x.startswith("adotar_ativo:"):  # adota antes o ATIVO de menor id com estas colunas (o do produto)
                 o["adotar_ativo"] = [y for y in x[13:].split(",") if y]
+            elif x.startswith("ultima_vence:"):  # J-14 (decisão 128): na adoção vale a versão mais recente da origem
+                o["ultima_vence"] = x[13:]
             elif x.startswith("adotar_maior:"):  # rodada 6: na adoção, a coluna guarda o MAIOR (contador)
                 o["adotar_maior"] = [y for y in x[13:].split(",") if y]
             elif x.startswith("desdobrar:"):
@@ -907,6 +909,10 @@ def erros_especiais_e_opcoes(colunas_decl, tabelas, ddl):
                     erros.append("agrupar com coluna da origem mal formada: %s -> %s" % (t, dt))
             if o["adotar_maior"] and not o["adotar"]:
                 erros.append("adotar_maior sem adotar: %s -> %s" % (t, dt))
+            if o["ultima_vence"] is not None and (not o["adotar"] or not _COL_ORIGEM.fullmatch(o["ultima_vence"])
+                                                  or o["agrupar"] or o["adotar_maior"] or o["complementa"]):
+                erros.append("ultima_vence sem adotar, mal formada ou com agrupar/adotar_maior/complementa: %s -> %s"
+                             % (t, dt))
             if o["identidade"] and not o["adotar"]:
                 erros.append("identidade sem adotar: %s -> %s" % (t, dt))
             if o["adotar_ativo"] and not o["adotar"]:

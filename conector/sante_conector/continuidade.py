@@ -50,6 +50,22 @@ DDL_MESCLA = """CREATE TABLE IF NOT EXISTS historico_mescla_migracao (
   KEY ix_historico_mescla_migracao_registro (tabela_destino, registro_id)
 ) COMMENT='Mescla não destrutiva da migração: valor da origem guardado quando o destino já tinha outro'"""
 
+# J-14 (decisão 128, `ultima_vence:`): cada versão da origem que adota o mesmo registro, com a ordem (data da versão e
+# chave) e as colunas que ela trazia preenchidas (sem valores); a de maior ordem é a vigente no registro
+DDL_VERSAO_MESCLA = """CREATE TABLE IF NOT EXISTS versao_mescla_migracao (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  tabela_destino VARCHAR(64) NOT NULL COMMENT 'Tabela do registro adotado por várias versões da origem',
+  registro_id BIGINT UNSIGNED NOT NULL COMMENT 'Id do registro, que guarda a versão de maior ordem',
+  tabela_origem VARCHAR(63) NOT NULL,
+  chave_origem VARCHAR(500) NOT NULL,
+  ordem VARCHAR(600) NOT NULL COMMENT 'Data da versão e chave da origem, em texto comparável',
+  preenchidas TEXT NULL COMMENT 'Colunas do destino que a versão trazia preenchidas (sem os valores)',
+  criado_em DATETIME(3) NOT NULL, criado_por BIGINT UNSIGNED NULL,
+  alterado_em DATETIME(3) NULL, alterado_por BIGINT UNSIGNED NULL, versao INT UNSIGNED NOT NULL DEFAULT 1,
+  UNIQUE KEY uq_versao_mescla_migracao (tabela_destino, registro_id, tabela_origem, chave_origem),
+  KEY ix_versao_mescla_migracao_registro (tabela_destino, registro_id)
+) COMMENT='Versões da origem de um registro adotado em que vale a mais recente (sem valores)'"""
+
 # ---------------- cofre ----------------
 VERSAO_ENVELOPE = "v1"
 
