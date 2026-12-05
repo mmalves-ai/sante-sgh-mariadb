@@ -3170,7 +3170,13 @@ class CargaMapa(carga.Carga):
                         y if isinstance(y, (bytes, bytearray)) else str(y).encode("utf-8")).hexdigest()
                     algum = algum or x is not None
                 elif k == _K_COD_DER:
-                    y = self._texto_fonte(c, linha)
+                    if c.get("passos") and "coluna" in c["passos"][-1]:
+                        # I-4 (J-1): `#codigo_derivado:C:n:prefixo` com `ref:` encadeada terminada em coluna deriva
+                        # do valor do PAI (a entrega acha o CONS pelo documento de saída), não da coluna da linha
+                        y = self._seguir(linha, fonte_especial(nome), c["passos"])[0]
+                        y = sentinela.aplicar(sentinela.regra_efetiva(c["regra"] or "texto", 0), y)[0]
+                    else:
+                        y = self._texto_fonte(c, linha)
                     _, _, n, pre = (nome.split(":") + [""])[:4]
                     x, mudou = codigo_derivado(None if y is None else str(y), int(n), pre)
                     if mudou:
@@ -5254,7 +5260,10 @@ class CargaMapa(carga.Carga):
         self._montar_grupos(p)
         self._montar_leituras(p)
         self._preparar_completar(p)
-        seqs = [c["coluna"][5:] for dt in dts for c in p["colunas"][dt] if c["coluna"].startswith("#seq:")]
+        # I-4: a mesma `#seq:<COLUNA>` em dois destinos (PRITENSGERAL: material da prescrição e componente do item de
+        # protocolo; GEITEMKITRAS: item e lote do kit) conta UMA vez por linha; contada por destino, o 1..n saía 2, 4..
+        seqs = list(dict.fromkeys(c["coluna"][5:] for dt in dts for c in p["colunas"][dt]
+                                  if c["coluna"].startswith("#seq:")))
         self._seq_livre = self._preparar_seq_livre(p)
         cont_seq = {}
         inicio, n = time.monotonic(), 0

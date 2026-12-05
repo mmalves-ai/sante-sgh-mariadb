@@ -112,6 +112,53 @@ class J1EntregaSetor(unittest.TestCase):
         self.assertEqual(a["regra"], b["regra"])                    # o mesmo texto do código nos dois lados
 
 
+class I4NomeDoSetorDaEntrega(unittest.TestCase):
+    """I-4 (J-1): o local de consumo do documento de saída sem cadastro na TBLOCCON grava o setor com o nome derivado
+    do código (2ª fonte, concorrente, a mesma da dispensação), pelo `_valores` do motor; com cadastro, o nome dele."""
+    INFO = {"setor_funcional": {"codigo": (False, "varchar", 30, False, None),
+                                "nome": (False, "varchar", 150, False, None),
+                                "estabelecimento_id": (False, "bigint", None, False, None),
+                                "tipo": (False, "varchar", 20, False, None),
+                                "centro_custo_id": (True, "bigint", None, False, None)}}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.p = _plano()["GECTRLENTREGADOCSAIDA"]
+
+    def _setor(self, cons, nome):
+        p = self.p
+        p2 = dict(p, destinos=["setor_funcional"], colunas={"setor_funcional": p["colunas"]["setor_funcional"]},
+                  opcoes={"setor_funcional": dict(p["opcoes"]["setor_funcional"], opcional=False)})
+        m = carga_mapa.CargaMapa.__new__(carga_mapa.CargaMapa)
+        m._info, m.subtipo, m._estabelecimento = lambda dt: self.INFO.get(dt, {}), {}, lambda: 1
+        m._referencia = lambda *a, **k: (None, "pai_inexistente", "media")
+
+        def seguir(linha, col, passos, pend=None, zero=False, _de=None):  # documento 500 do local `cons`
+            v = {"CONS": cons, "NOME": nome}.get(passos[-1].get("coluna")) if linha.get(col) == 500 else None
+            return (None, None, "pai_inexistente") if v is None else (v, None, None)
+        m._seguir = seguir
+        linha = dict({x: None for x in p["lidas"]}, ID_GECADSAI=500)
+        vals, _, _, recusa, _ = m._valores(p2, linha, "1")
+        self.assertIsNone(recusa)
+        (_, s), = vals["setor_funcional"]
+        return s
+
+    def test_local_sem_cadastro_nome_derivado_do_codigo(self):
+        s = self._setor(7, None)
+        self.assertEqual((s["codigo"], s["nome"]), ("7", "local_consumo_7"))
+        self.assertEqual(s["nome"], carga_mapa.codigo_derivado("7", 150, "local_consumo_")[0])  # o da dispensação
+
+    def test_local_com_cadastro_nome_do_cadastro(self):
+        self.assertEqual(self._setor(5, "Posto exemplo")["nome"], "Posto exemplo")
+
+    def test_mesma_fonte_da_dispensacao(self):
+        (d,) = [c for c in _plano()["GECADDISPENSACAO"]["colunas"]["setor_funcional"]
+                if c["coluna"].startswith("#codigo_derivado:")]
+        (e,) = [c for c in self.p["colunas"]["setor_funcional"] if c["coluna"].startswith("#codigo_derivado:")]
+        self.assertEqual(d["coluna"].split(":")[2:], e["coluna"].split(":")[2:])   # 150 e o prefixo iguais
+        self.assertEqual(e["passos"][-1], {"coluna": "CONS"})
+
+
 class J3ItemPrescritivelDoInsumo(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

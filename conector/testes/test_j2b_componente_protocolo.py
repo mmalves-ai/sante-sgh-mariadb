@@ -251,6 +251,9 @@ def _foto(cc, ctl, foto):
         foto["pendencia"] = [tuple(x) for x in c.fetchall()]
 
 
+_CADEIA = ("PRLANGERAL", "PRITENSGERAL", "PRPRESCDIETA", "PRCARACTLAN")  # tabelas do item de protocolo (I-4)
+
+
 @unittest.skipUnless(NO_BANCO, "só no container do conector, com o MariaDB")
 class BlocoIgualLinhaALinha(unittest.TestCase):
     """Três cargas da fatia L6-12 com o item de protocolo: `lista` (CONECTOR_SENAO_BLOCO_TABELAS=PRITENSGERAL, a
@@ -304,7 +307,13 @@ class BlocoIgualLinhaALinha(unittest.TestCase):
         for modo in ("padrao", "antigo"):
             self.assertEqual(self.erros["lista"], self.erros[modo], modo)
             for tb in self.fotos["lista"]:
-                self.assertEqual(self.fotos["lista"][tb], self.fotos[modo][tb], (modo, tb))
+                a, b = self.fotos["lista"][tb], self.fotos[modo][tb]
+                if modo == "antigo" and tb == "conector_origem":
+                    # I-4: sem lote, o INSERT recusado por chave duplicada (restricao_destino_1062, PRALERGIAPAC_TBPRINC
+                    # 7) consome um auto-incremento do InnoDB e desloca os ids seguintes de OUTRA tabela da fatia; o id
+                    # fica de fora só fora da cadeia do item de protocolo (o resto da linha, inteiro)
+                    a, b = ([x if x[0] in _CADEIA else x[:3] + x[4:] for x in f] for f in (a, b))
+                self.assertEqual(a, b, (modo, tb))
 
     def _linhas(self, tb):
         f = self.fotos["lista"]
