@@ -318,6 +318,12 @@ export const EVENTOS_AUDITAVEIS = {
     descricao: 'Tentativa de ação sem permissão (recusada pela guarda)',
     legado: null,
   },
+  gravacaoIncompleta: {
+    codigo: 'acesso.gravacao.incompleta',
+    descricao:
+      'Gravação retida da requisição confirmada só em parte dos bancos (falha no meio da confirmação)',
+    legado: null,
+  },
   schemaVerificado: {
     codigo: 'config.schema.verificado',
     descricao: 'Verificação da estrutura do banco pedida pela tela técnica',

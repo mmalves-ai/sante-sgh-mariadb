@@ -12,9 +12,10 @@
 // central de comando, mapa cirúrgico, etiquetas) sai pela exibição da marca (iniciais, pseudônimo ou oculto), pela porta
 // comum exibicoesRestritas + mascararNomesRestritos; só o paciente cujo prontuário a rota abriu e a decisão liberou
 // aparece por inteiro. Falha fechada também aqui: sem conferir, 503.
-// Nas gravações sem paciente conferido antes do método (id genérico sem resolvedor), as escritas ficam retidas numa
-// transação (retenção do núcleo) que só confirma depois que o paciente declarado (sghAlvo) é liberado; negado, nada
-// fica gravado e a tentativa vai à trilha, fora da transação desfeita (C2-011).
+// Em toda gravação as escritas ficam retidas numa transação (retenção do núcleo) que só confirma depois que o paciente
+// declarado (sghAlvo) é liberado — inclusive quando ele difere do conferido antes do método; negado, nada fica gravado
+// e a tentativa vai à trilha, fora da transação desfeita (C2-011). Se a confirmação falha depois de um banco já
+// confirmado, a resposta diz "gravação incompleta" e o fato vai à trilha.
 import {
   type CallHandler,
   type ExecutionContext,
@@ -26,7 +27,7 @@ import {
 import { EVENTOS_AUDITAVEIS } from '@sgh/contratos';
 import { acessoRestritoPermite, mascararNomesRestritos, pacientesNaResposta } from '@sgh/dominio-cadastro';
 import { PATH_METADATA } from '@nestjs/common/constants';
-import { abrirRetencao, foraDaRetencao, type RetencaoEscritas } from '@sgh/nucleo';
+import { abrirRetencao, ErroGravacaoIncompleta, foraDaRetencao, type RetencaoEscritas } from '@sgh/nucleo';
 import { catchError, finalize, from, Observable, switchMap, throwError } from 'rxjs';
 import { REGISTRADOR_TRILHA } from '../../autorizacao/auditoria.interceptor.js';
 import { correlacaoDaRequisicao, estacaoDaRequisicao } from '../../autorizacao/estacao.js';
@@ -174,12 +175,12 @@ export class InterceptadorAcessoRestrito implements NestInterceptor {
     const gravacao = !['GET', 'HEAD', 'OPTIONS'].includes(metodo);
     // Depois do método: o paciente que a própria rota declarou para a trilha (req.sghAlvo) passa pela mesma decisão,
     // o que cobre a leitura por um id que só o serviço resolve; negado, a resposta não sai.
-    // Gravação sem paciente conferido antes (id genérico sem resolvedor, C2-011): as escritas do método ficam retidas
-    // numa transação que só confirma depois que o paciente declarado (sghAlvo) passa pela decisão; negado, tudo é
+    // Toda gravação (C2-011): as escritas do método ficam retidas numa transação que só confirma depois que o paciente
+    // declarado (sghAlvo) passa pela decisão — também quando ele não é o conferido antes do método; negado, tudo é
     // desfeito (nada fica no prontuário restrito) e a tentativa vai à trilha, gravada fora da transação desfeita.
     return from(antes).pipe(
       switchMap((conferido) => {
-        const retencao = gravacao && conferido === null ? abrirRetencao() : null;
+        const retencao = gravacao ? abrirRetencao() : null;
         const metodo$ = retencao
           ? new Observable<unknown>((assinante) =>
               retencao.rodar(() => proximo.handle().subscribe(assinante)),
@@ -221,7 +222,8 @@ export class InterceptadorAcessoRestrito implements NestInterceptor {
     if (retencao) {
       try {
         await retencao.confirmar();
-      } catch {
+      } catch (erro) {
+        if (erro instanceof ErroGravacaoIncompleta) await this.incompleta(req, liberado, erro);
         throw new ErroProblema(
           'indisponivel',
           503,
@@ -231,6 +233,37 @@ export class InterceptadorAcessoRestrito implements NestInterceptor {
       }
     }
     return this.mascarar(req, resposta, liberado);
+  }
+
+  /** Parte da gravação ficou (um banco confirmou, outro não): a trilha registra e a resposta diz isso. */
+  private async incompleta(
+    req: RequisicaoAutorizada,
+    paciente: number | null,
+    erro: ErroGravacaoIncompleta,
+  ): Promise<never> {
+    const a = req.sgh!;
+    await foraDaRetencao(() =>
+      this.trilha?.registrar({
+        evento: EVENTOS_AUDITAVEIS.gravacaoIncompleta.codigo,
+        rede: a.sessao.rede ?? '',
+        hospital: a.sessao.estabelecimentoAtivo ?? '',
+        usuario: a.sessao.usuario.login ?? a.sessao.usuario.id,
+        estacao: estacaoDaRequisicao(req).slice(0, 80),
+        correlacao: correlacaoDaRequisicao(req, 'gravacao-incompleta').slice(0, 64),
+        recurso: 'cadastro.acessoRestrito',
+        resultado: 'falha',
+        ...(paciente !== null ? { paciente } : {}),
+        tabelaAlvo: req.sghAlvo?.tabelaAlvo ?? 'retencao_escritas',
+        ...(req.sghAlvo?.idAlvo ? { idAlvo: req.sghAlvo.idAlvo } : {}),
+        chaveNaturalAlvo: `gravacao-incompleta:${erro.confirmados.length}/${erro.confirmados.length + erro.falhos.length}`,
+      }),
+    )?.catch(() => undefined);
+    throw new ErroProblema(
+      'erro-interno',
+      500,
+      'Gravação incompleta',
+      'A gravação foi confirmada só em parte: confira o registro antes de repetir. O fato ficou na trilha.',
+    );
   }
 
   /** Nas leituras, o nome dos pacientes marcados pela exibição da marca (o liberado pela rota fica por inteiro). */

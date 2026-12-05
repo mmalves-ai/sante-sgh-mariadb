@@ -445,4 +445,70 @@ describe('gravação por id genérico: escritas retidas até a conferência do p
     expect(r).toEqual({ status: 403 });
     expect(b.estados).toEqual([]);
   });
+
+  it('paciente conferido antes e outro declarado depois (negado): a escrita também é retida e desfeita', async () => {
+    const b = banco();
+    const p = {
+      decidir: vi.fn(({ paciente }: { paciente: number }) =>
+        Promise.resolve(
+          paciente === 4 ? { desfecho: 'livre', marcas: [] } : { desfecho: 'negado', marcas: [9] },
+        ),
+      ),
+      pacienteDoRecurso: vi.fn(),
+    } as unknown as AcessoRestritoProprio;
+    const ctx = contexto('/api/pep/evolucoes', {}, { method: 'POST', body: { paciente: 4 } });
+    const req = ctx.switchToHttp().getRequest() as Record<string, unknown>;
+    const r = await lastValueFrom(
+      new InterceptadorAcessoRestrito(p).intercept(ctx, {
+        handle: () =>
+          from(
+            b.gravar('INSERT INTO evolucao VALUES (1)').then(() => {
+              req['sghAlvo'] = { paciente: 5 };
+              return 'gravado';
+            }),
+          ),
+      }),
+    ).catch((e: { status?: number }) => ({ status: e.status }));
+    expect(r).toEqual({ status: 403 });
+    expect(b.estados).toEqual(['iniciar', 'desfazer', 'devolver']);
+  });
+
+  it('confirmação que falha depois de outro banco confirmado: 500 "gravação incompleta" e a trilha', async () => {
+    const estados: string[] = [];
+    const conexao = (banco: string, falhar: boolean) => ({
+      consultar: async () => ({ affectedRows: 1, insertId: 0 }),
+      iniciar: async () => void estados.push(`iniciar ${banco}`),
+      iniciarSomenteLeitura: async () => undefined,
+      confirmar: async () => {
+        estados.push(`confirmar ${banco}`);
+        if (falhar) throw new Error('queda');
+      },
+      desfazer: async () => void estados.push(`desfazer ${banco}`),
+      devolver: async () => undefined,
+    });
+    const cfg = lerConfiguracaoNucleo({ MARIADB_SENHA: 'x' });
+    const gravar = (banco: string, falhar: boolean) =>
+      escreverTransacao(
+        { cliente: 'teste_duble', banco, obter: async () => conexao(banco, falhar) },
+        cfg,
+        { cliente: 'teste_duble', estabelecimento: null, usuario: null, correlacao: 'c' },
+        (e) => e.executar('UPDATE x SET y = 1'),
+      );
+    const trilha = { registrar: vi.fn(async () => ({ id: '1' })) };
+    const ctx = contexto('/api/enfermagem/registros/77', { id: '77' }, { method: 'PUT', body: {} });
+    const r = await lastValueFrom(
+      new InterceptadorAcessoRestrito(porta({ desfecho: 'livre', marcas: [] }), trilha as never).intercept(
+        ctx,
+        { handle: () => from(gravar('cliente_teste_duble', true).then(() => gravar('plataforma', false))) },
+      ),
+    ).catch((e: { status?: number; titulo?: string }) => ({ status: e.status, titulo: e.titulo }));
+    expect(r).toEqual({ status: 500, titulo: 'Gravação incompleta' });
+    expect(estados.filter((x) => x.startsWith('confirmar'))).toEqual([
+      'confirmar plataforma',
+      'confirmar cliente_teste_duble',
+    ]);
+    expect(trilha.registrar).toHaveBeenCalledWith(
+      expect.objectContaining({ evento: 'acesso.gravacao.incompleta', resultado: 'falha' }),
+    );
+  });
 });
