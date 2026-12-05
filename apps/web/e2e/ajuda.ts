@@ -59,8 +59,13 @@ export async function semViolacaoAxe(page: Page, rotulo: string): Promise<void> 
     `[axe ${rotulo}] violações: ${r.violations.map((v) => `${v.id}(${v.impact ?? '?'})`).join(', ') || 'nenhuma'}`,
   );
   for (const g of graves)
-    for (const n of g.nodes.slice(0, 3))
+    for (const n of g.nodes.slice(0, 3)) {
       console.log(`   ${g.id}: ${n.target.join(' ')} | ${(n.failureSummary ?? '').replace(/\s+/g, ' ')}`);
+      // O vizinho que causa a falha (ex.: o alvo que encobre, no target-size).
+      for (const c of [...n.any, ...n.all, ...n.none])
+        for (const rel of c.relatedNodes ?? [])
+          console.log(`      vizinho: ${rel.target.join(' ')} | ${rel.html.slice(0, 160)}`);
+    }
   expect(
     graves.map((v) => v.id),
     rotulo,
