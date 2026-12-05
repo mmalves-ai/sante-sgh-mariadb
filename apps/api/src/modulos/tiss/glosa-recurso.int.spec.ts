@@ -1162,7 +1162,8 @@ describe.skipIf(SEM_BANCO)('glosa por item: baixa, lote de recurso e retorno (Ma
     const xml = new TextDecoder('latin1').decode(armazem.objetos.get(String(l?.['chave']))!);
     expect(xml).toContain('<ans:numeroLote>73421</ans:numeroLote>');
     expect(xml).toContain('<ans:numeroProtocolo>734201</ans:numeroProtocolo>');
-    expect(xml).not.toContain('73422');
+    // O hash do epílogo é MD5 do conteúdo (muda com a hora) e pode trazer a sequência '73422' por acaso: confere o corpo.
+    expect(xml.replace(/<ans:epilogo>[\s\S]*<\/ans:epilogo>/, '')).not.toContain('73422');
     expect(xml).not.toContain('GS734202');
     expect(xml).toContain('<ans:numeroGuiaOrigem>GS734201</ans:numeroGuiaOrigem>');
     expect(xml).toContain('<ans:numeroGuiaOrigem>GH734201</ans:numeroGuiaOrigem>');
@@ -1181,7 +1182,7 @@ describe.skipIf(SEM_BANCO)('glosa por item: baixa, lote de recurso e retorno (Ma
   // geral do recurso (faturamento.prazoRecursoGlosaDias) quando a operadora não tem prazo. Escrito em 05/12 (P10 P01).
   it('alçada e prazos do faturamento: aceite da glosa e cancelamento da conta consomem o pedido aprovado; sem prazo da operadora vale o geral', async () => {
     const [fa] = massa.fontes as [number, number];
-    const [g1, g2] = (await novaConta(`${P}-C9`, fa, 2)) as [number, number];
+    const [g1, g2] = (await novaConta(`${P}-C11`, fa, 2)) as [number, number];
     await executar('faturamento.registrarGlosa', {
       itens: await Promise.all(
         [g1, g2].map(async (i) => ({
@@ -1194,6 +1195,28 @@ describe.skipIf(SEM_BANCO)('glosa por item: baixa, lote de recurso e retorno (Ma
       ),
       dataPagamento: '2026-11-10',
     });
+    // Decide "recorrer" no item, sem prazo próprio: a recusa abaixo tem de vir do prazo, não da falta de decisão.
+    await porta.gravarSgh(
+      c,
+      (y: { id: number }) => ({
+        estabelecimento: null,
+        usuario: null,
+        correlacao: null,
+        acao: 'alteracao' as const,
+        entidade: 'glosa_item',
+        entidadeId: y.id,
+        motivo: 'decisão da glosa (teste)',
+      }),
+      (g) =>
+        g.decidirGlosa({
+          item: g2,
+          decisao: 'recorrer',
+          texto: 'Procedimento autorizado pela senha da guia',
+          evidencia: '',
+          usuario: 'x',
+          prazo: null,
+        }),
+    );
     // Prazo geral: sem prazo gravado nem da operadora, o padrão de 30 dias da baixa (até 10/12) recusa o protocolo de 11/12.
     expect(
       codigo(
