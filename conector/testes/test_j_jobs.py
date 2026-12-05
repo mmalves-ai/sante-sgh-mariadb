@@ -14,7 +14,7 @@ import unittest
 
 from sante_conector import carga, carga_mapa, mapa
 
-MIG = "db/migracoes/11_SUP/99zw_j1_entrega_setor_migrado.sql"
+MIG = "db/migracoes/11_SUP/99zw_j1_entrega_setor_migrado_tabelas.sql"
 TABS = {"GECTRLENTREGADOCSAIDA", "GECADDISPENSACAO", "PRPRESCMED", "REPROEXT"}
 PRINCIPAL = {"GECTRLENTREGADOCSAIDA": "entrega_setor", "GECADDISPENSACAO": "dispensacao",
              "PRPRESCMED": "prescricao_item_medicamento", "REPROEXT": "atendimento_procedimento"}
