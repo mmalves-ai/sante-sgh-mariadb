@@ -28,7 +28,7 @@ if (!window.matchMedia) {
 const ui = { install: (app: App) => instalarUi(app, resolverMarca(undefined).pacote) };
 const montar = (tela: unknown, props: Record<string, unknown>) =>
   mount(tela as never, {
-    props,
+    props: props as never,
     global: {
       plugins: [
         criarI18n(mensagensWeb as unknown as Record<string, unknown>),
