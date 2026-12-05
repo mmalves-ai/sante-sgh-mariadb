@@ -76,8 +76,11 @@ class Checks(unittest.TestCase):
         self.assertTrue(all(re.fullmatch(r"[a-z][a-z0-9_]*", l["codigo"]) for l in fam))
         mig = (Path(__file__).resolve().parents[2]
                / "db/migracoes/03_CAD/99zv_c1099_codigos_esus_demografia_tabelas.sql").read_text(encoding="utf-8")
-        blocos = {m.group(1): dict(re.findall(r"WHEN '([^']+)' THEN '([^']+)'", m.group(2)))
-                  for m in re.finditer(r"UPDATE (\w+)(.*?);", mig, re.S)}
+        blocos = {}
+        for m in re.finditer(r"UPDATE (\w+)(.*?);", mig, re.S):
+            mapa = dict(re.findall(r"WHEN '([^']+)' THEN '([^']+)'", m.group(2)))
+            if mapa:  # o UPDATE que anula o código antigo da situação de convívio não tem mapa
+                blocos[m.group(1)] = mapa
         self.assertEqual(blocos["situacao_convivio_familiar"], {l["descricao"]: l["codigo"] for l in fam})
         for tabela, mapa in (("orientacao_sexual_declarada", ori), ("identidade_de_genero", ide)):
             self.assertEqual(blocos[tabela], {c: e for c, e in mapa.items() if e is not None})

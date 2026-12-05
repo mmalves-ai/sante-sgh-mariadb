@@ -64,3 +64,11 @@ UPDATE situacao_convivio_familiar
                      'Convive com outra(s) pessoa(s), sem laços consanguíneos e/ou conjugais',
                      'Vive só',
                      'Não quis declarar');
+
+-- O código antigo 1 a 6 e 9 não existe no LEDI do e-SUS APS (decisão 113): nas linhas da semente (casadas pelo código
+-- próprio) ele sai, para nenhuma exportação futura mandar um código inválido. Linha criada pelo cliente fica como está.
+UPDATE situacao_convivio_familiar
+   SET codigo_esus = NULL
+ WHERE codigo_esus IN ('1','2','3','4','5','6','9')
+   AND codigo IN ('convive_companheiro_e_filhos','convive_companheiro_sem_filhos','convive_companheiro_filhos_e_familiares',
+                  'convive_familiares_sem_companheiro','convive_outras_pessoas','vive_so','nao_declarado');

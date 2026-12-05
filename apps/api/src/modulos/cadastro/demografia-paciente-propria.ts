@@ -168,7 +168,7 @@ const VOCABULARIOS: readonly Vocabulario[] = [
     paciente: 'situacao_convivio_familiar_id',
     emUso: `ativo AND ${VIGENTE}`,
     // C1-099: sem o código do e-SUS (não existe no LEDI), a ordem é a da semente, com o 'não declarado' por último.
-    ordem: "codigo = 'nao_declarado', id",
+    ordem: "COALESCE(codigo, '') = 'nao_declarado', id",
   },
   {
     campo: 'idiomaIndigena',
