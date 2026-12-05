@@ -91,7 +91,8 @@ class J1EntregaSetor(unittest.TestCase):
         op = p["opcoes"]["setor_funcional"]
         self.assertTrue(op["antes"] and op["opcional"])
         self.assertEqual(op["adotar"], ["estabelecimento_id", "codigo"])
-        (cod,) = self.cols("GECTRLENTREGADOCSAIDA", "setor_funcional", "codigo")
+        cod, local = self.cols("GECTRLENTREGADOCSAIDA", "setor_funcional", "codigo")  # J-19b: 2ª fonte, o LOCAL
+        self.assertEqual([s["tabela"] for s in local["passos"] if "tabela" in s], ["GELANPAC"])
         self.assertEqual([s["tabela"] for s in cod["passos"] if "tabela" in s], ["GECADSAI"])
         self.assertEqual(cod["passos"][-1]["coluna"], "CONS")
         (sid,) = self.cols("GECTRLENTREGADOCSAIDA", "entrega_setor", "setor_funcional_id")
@@ -99,7 +100,7 @@ class J1EntregaSetor(unittest.TestCase):
         self.assertEqual(sid["pendencia_se_nulo"], "setor_nao_informado")
 
     def test_codigo_pelo_cons_do_documento(self):
-        (cod,) = self.cols("GECTRLENTREGADOCSAIDA", "setor_funcional", "codigo")
+        cod = self.cols("GECTRLENTREGADOCSAIDA", "setor_funcional", "codigo")[0]
         m = _Motor({("GECADSAI", 500): 12})
         self.assertEqual(m._seguir({"ID_GECADSAI": 500}, "ID_GECADSAI", cod["passos"])[0], 12)
         self.assertEqual(m._seguir({"ID_GECADSAI": 501}, "ID_GECADSAI", cod["passos"])[2], "pai_inexistente")
@@ -108,7 +109,7 @@ class J1EntregaSetor(unittest.TestCase):
         op = self.plano["GECADDISPENSACAO"]["opcoes"]["setor_funcional"]
         self.assertEqual((op["agrupar"], op["adotar"]), (["LOC_CONS"], ["estabelecimento_id", "codigo"]))
         (a,) = self.cols("GECADDISPENSACAO", "setor_funcional", "codigo")
-        (b,) = self.cols("GECTRLENTREGADOCSAIDA", "setor_funcional", "codigo")
+        b = self.cols("GECTRLENTREGADOCSAIDA", "setor_funcional", "codigo")[0]
         self.assertEqual(a["regra"], b["regra"])                    # o mesmo texto do código nos dois lados
 
 
@@ -154,7 +155,8 @@ class I4NomeDoSetorDaEntrega(unittest.TestCase):
     def test_mesma_fonte_da_dispensacao(self):
         (d,) = [c for c in _plano()["GECADDISPENSACAO"]["colunas"]["setor_funcional"]
                 if c["coluna"].startswith("#codigo_derivado:")]
-        (e,) = [c for c in self.p["colunas"]["setor_funcional"] if c["coluna"].startswith("#codigo_derivado:")]
+        e, f = [c for c in self.p["colunas"]["setor_funcional"] if c["coluna"].startswith("#codigo_derivado:")]
+        self.assertEqual(f["passos"][-1], {"coluna": "LOCAL"})  # J-19b: sem CONS, o local do lançamento ao paciente
         self.assertEqual(d["coluna"].split(":")[2:], e["coluna"].split(":")[2:])   # 150 e o prefixo iguais
         self.assertEqual(e["passos"][-1], {"coluna": "CONS"})
 
