@@ -1,10 +1,11 @@
 // Números de negócio (prontuário, atendimento, conta, guia…) pela sequencia_negocio (ADR 0002): a linha da
 // sequência é travada (SELECT ... FOR UPDATE), o valor é lido e o próximo é gravado na mesma transação da
-// operação. Desfeita a operação, o número volta. Nunca MAX + 1, nunca o id. Exceção: na requisição retida (C2-011)
-// o número sai numa transação própria; desfeita a retenção, ele fica consumido (lacuna, como numa sequência).
+// operação. Desfeita a operação, o número volta. Nunca MAX + 1, nunca o id. Na requisição retida (C2-011) é uma
+// escrita como as outras: roda na conexão retida, na mesma transação (sem pedir uma 2ª conexão ao pool, o que travaria
+// o pool com as retidas segurando a 1ª); desfeita a retenção, o número volta (sem lacuna).
 import { ErroOperacao } from './erros.js';
 import { type Carimbo, conferirNome } from './gravacao.js';
-import { type Escritor, escritaForaDaRetencao } from './transacao.js';
+import type { Escritor } from './transacao.js';
 
 export const FORMATO_TIPO_SEQUENCIA = /^[a-z][a-z0-9_]{0,59}$/;
 
@@ -39,19 +40,6 @@ export async function proximoNumero(
   carimbo: Carimbo,
 ): Promise<NumeroNegocio> {
   conferirTipo(tipo);
-  // Na requisição retida (C2-011), o numerador roda numa transação própria: a trava da linha da sequência não fica
-  // presa até a conferência do fim da requisição.
-  const fora = escritaForaDaRetencao(e);
-  if (fora) return fora((e2) => proximoNumeroNoEscritor(e2, tipo, estabelecimento, carimbo));
-  return proximoNumeroNoEscritor(e, tipo, estabelecimento, carimbo);
-}
-
-async function proximoNumeroNoEscritor(
-  e: Escritor,
-  tipo: string,
-  estabelecimento: number | null,
-  carimbo: Carimbo,
-): Promise<NumeroNegocio> {
   const [s] = await e.consultarParaAtualizar<LinhaSequencia & Record<string, unknown>>(
     'SELECT id, prefixo, proximo_valor, incremento, valor_maximo, ativo FROM sequencia_negocio WHERE tipo = ? AND estabelecimento_id <=> ?',
     [tipo, estabelecimento],

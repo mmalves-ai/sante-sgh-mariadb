@@ -2,24 +2,23 @@
 // trabalho dentro dela; toda escrita confirmada (escreverTransacao) que acontecer ali vai para UMA conexão por banco,
 // numa transação só, cada escrita no seu SAVEPOINT (erro na escrita volta só a ela, como hoje). Nada é confirmado até
 // quem abriu decidir: `confirmar` grava tudo, `desfazer` não deixa nada. As leituras feitas depois da primeira escrita
-// usam a mesma conexão (enxergam o que a requisição gravou). `foraDaRetencao` roda algo que não pode ser desfeito
-// junto (a trilha da tentativa negada). Fechada a retenção, as escritas voltam ao caminho comum.
+// usam a mesma conexão (enxergam o que a requisição gravou); o numerador também (desfeito, o número volta). Nenhuma
+// escrita retida pede uma 2ª conexão ao pool (as retidas segurando a 1ª travariam o pool). `foraDaRetencao` roda o
+// que não pode ser desfeito junto (a trilha da tentativa negada ou da gravação incompleta), que quem abriu grava
+// DEPOIS de fechar a retenção (conexão retida já devolvida). Fechada a retenção, as escritas voltam ao caminho comum.
 // Ao confirmar, os bancos fora do padrão do cliente vão primeiro e o do cliente por último; se um banco já confirmou e
 // outro falha, a recusa é ErroGravacaoIncompleta (honesta: parte ficou). Os avisos registrados com `aoConfirmar` só
 // disparam depois da confirmação final (desfeita, não disparam).
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { erroDeConexao } from './erros.js';
 import { FORMATO_BANCO_CLIENTE } from './pool.js';
-import type { ConexaoBanco, Escritor, FonteConexoes } from './transacao.js';
+import type { ConexaoBanco, FonteConexoes } from './transacao.js';
 
 interface Retida {
   readonly conexao: ConexaoBanco;
   fila: Promise<unknown>;
   quebrada: boolean;
 }
-
-/** Uma escrita numa transação própria do banco (confirma sozinha, fora da retenção). */
-export type EscritaPropria<E> = <T>(fn: (e: E) => Promise<T>) => Promise<T>;
 
 /** A fila das escritas aninhadas dentro de uma escrita (um nível por escrita e banco). */
 interface Nivel {
@@ -55,7 +54,6 @@ export class RetencaoEscritas {
   private seq = 0;
   private readonly pendentes = new Map<string, Promise<Retida>>();
   private readonly avisos: (() => void)[] = [];
-  private readonly proprias = new Map<string, { banco: string; escrita: EscritaPropria<Escritor> }>();
 
   get aberta(): boolean {
     return this.estado === 'aberta';
@@ -72,12 +70,7 @@ export class RetencaoEscritas {
   }
 
   /** A escrita confirmada de `fonte`, retida: SAVEPOINT na transação da conexão retida do banco. */
-  async escrever<T>(
-    fonte: FonteConexoes,
-    fn: (c: ConexaoBanco) => Promise<T>,
-    propria?: EscritaPropria<Escritor>,
-  ): Promise<T> {
-    if (propria) this.proprias.set(fonte.cliente, { banco: fonte.banco, escrita: propria });
+  async escrever<T>(fonte: FonteConexoes, fn: (c: ConexaoBanco) => Promise<T>): Promise<T> {
     const marca = contexto.getStore();
     const aninhada = marca?.retencao === this && marca.dentro.has(fonte.banco);
     const corpo = async (): Promise<T> => {
@@ -110,15 +103,6 @@ export class RetencaoEscritas {
     const vez = fila.fila.then(corpo, corpo);
     fila.fila = vez.catch(() => undefined);
     return vez;
-  }
-
-  /**
-   * Dentro de uma escrita retida do banco do cliente, a escrita numa transação própria (numeradores); fora dela, null.
-   */
-  escritaPropria(cliente: string): EscritaPropria<Escritor> | null {
-    const p = this.proprias.get(cliente);
-    const marca = contexto.getStore();
-    return p && this.aberta && marca?.retencao === this && marca.dentro.has(p.banco) ? p.escrita : null;
   }
 
   /** Aviso a disparar só depois da confirmação final (desfeita, é descartado). Fechada, dispara já. */
@@ -160,13 +144,9 @@ export class RetencaoEscritas {
     return p;
   }
 
-  /** Confirma tudo o que foi retido. Conexão quebrada: desfaz o resto e recusa (nada parcial fica). */
+  /** Confirma tudo o que foi retido. Conexão quebrada (também por escrita que terminou já na confirmação): desfaz e recusa. */
   async confirmar(): Promise<void> {
     if (!this.aberta) throw new Error('Retenção de escritas já fechada.');
-    if ([...this.conexoes.values()].some((r) => r.quebrada)) {
-      await this.desfazer();
-      throw new Error('Retenção de escritas sem conexão: nada foi confirmado.');
-    }
     this.estado = 'confirmada';
     try {
       await this.fechar((c) => c.confirmar(), true);
@@ -193,14 +173,19 @@ export class RetencaoEscritas {
 
   /**
    * Fecha as conexões. Ao confirmar: os outros bancos primeiro e o do cliente por último; a primeira falha desfaz os
-   * que ainda não confirmaram; se algum já confirmou, ErroGravacaoIncompleta.
+   * que ainda não confirmaram; se algum já confirmou, ErroGravacaoIncompleta. A conexão quebrada só é conferida depois
+   * de as filas terminarem (uma escrita em curso pode quebrá-la): ao confirmar, ela é falha, nunca banco pulado.
    */
   private async fechar(acao: (c: ConexaoBanco) => Promise<void>, confirmando: boolean): Promise<void> {
     await Promise.allSettled([...this.conexoes.values()].map((r) => r.fila));
     const ordem = [...this.conexoes.entries()].sort(
       ([a], [b]) => Number(FORMATO_BANCO_CLIENTE.test(a)) - Number(FORMATO_BANCO_CLIENTE.test(b)),
     );
-    let primeiro: unknown = null;
+    // Filas terminadas, a quebra é final: com um banco quebrado, nenhum COMMIT (tudo desfeito, recusa).
+    let primeiro: unknown =
+      confirmando && ordem.some(([, r]) => r.quebrada)
+        ? new Error('Retenção de escritas sem conexão: nada foi confirmado.')
+        : null;
     const confirmados: string[] = [];
     const falhos: string[] = [];
     for (const [banco, r] of ordem) {
