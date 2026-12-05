@@ -17,6 +17,7 @@ import {
 import { SanteAlerta, SanteBotao, SanteCampoTexto, SanteData, SanteSelecao } from '@sgh/ui';
 import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { mensagemDoErro } from '../../../casca/erros/problem-details.js';
 import { pode } from '../../../casca/sessao/pode.js';
 import {
   avancarPedidoCartao,
@@ -107,7 +108,9 @@ const numeroBr = (v: string): number | null => {
   return Number.isFinite(x) ? x : null;
 };
 const textoOuNulo = (v: string) => (v.trim() ? v.trim() : null);
-const mensagem = (e: unknown) => (e instanceof Error ? e.message : t('saudeBeneficiario.falhaInesperada'));
+// A recusa de negócio mostra o motivo que a regra do domínio escreveu (detail), não só o título genérico.
+const mensagem = (e: unknown) =>
+  mensagemDoErro(e).motivo ?? (e instanceof Error ? e.message : t('saudeBeneficiario.falhaInesperada'));
 
 async function acao(fn: () => Promise<unknown>, ok: string): Promise<void> {
   erro.value = null;

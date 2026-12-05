@@ -6,6 +6,7 @@
 import { SanteAlerta, SanteBotao, SanteCampoTexto, SanteSelecao } from '@sgh/ui';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { mensagemDoErro } from '../../../casca/erros/problem-details.js';
 import { lerApoioAns } from '../api-ans.js';
 import {
   type ApuracaoTps,
@@ -44,7 +45,8 @@ async function tentar<T>(fn: () => Promise<T>, ok?: string): Promise<T | null> {
     if (ok) aviso.value = ok;
     return r;
   } catch (e) {
-    erro.value = e instanceof Error ? e.message : String(e);
+    // A recusa de negócio mostra o motivo que a regra do domínio escreveu (detail), não só o título genérico.
+    erro.value = mensagemDoErro(e).motivo ?? (e instanceof Error ? e.message : String(e));
     return null;
   }
 }
