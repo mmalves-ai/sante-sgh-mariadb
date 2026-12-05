@@ -1,0 +1,756 @@
+// Porta própria do limite de utilização por período (P10-08, 08-SGO L98, C2-116) sobre o banco do cliente:
+//   - o cadastro do limite (limite_utilizacao_periodo): incluir com a validação do domínio e encerrar pela vigência;
+//   - o saldo do beneficiário na data (o limite, o consumo da janela e o que sobra);
+//   - a avaliação de um evento (sem gravar) e o consumo (grava cada limite alcançado em consumo_limite_utilizacao e
+//     soma o saldo mensal em saldo_utilizacao_beneficiario; o excedente com ação 'bloquear' recusa e nada grava).
+// A regra é do domínio (limite-utilizacao.ts: janela, alcance, avaliação, soma do saldo); aqui só a leitura e a gravação.
+// O consumo da janela é a soma exata dos registros de consumo entre o início e o fim dela. Sem dado presumido: o limite
+// somado num nível acima do beneficiário (família, contrato) ou contado por prestador sem o prestador do evento sai
+// como 'nao_apurado' (não bloqueia e não inventa consumo). Cada gravação é uma operação do Executor (trilha na mesma
+// transação). O escopo é a operadora ligada ao estabelecimento da sessão; fora dele, 404 sem dizer se existe.
+import {
+  type AcaoExcedente,
+  type AvaliacaoLimite,
+  avaliarLimites,
+  consumirSaldo,
+  type EventoLimite,
+  janelaDoLimite,
+  limitesDoEvento,
+  problemasDoLimite,
+  type RegraLimiteUtilizacao,
+} from '@sgh/dominio-operadora';
+import {
+  definirOperacao,
+  ErroOperacao,
+  type Executor,
+  type Leitor,
+  type NucleoProprio,
+  recusa,
+  type TxOperacao,
+} from '@sgh/nucleo';
+import { z } from 'zod';
+import type { ContextoPorta } from '../cadastro/porta.js';
+import type { RegistroTrilhaTela } from '../cadastro/tipos.js';
+import {
+  booleano,
+  contextoDireto,
+  dataIso,
+  estabelecimentoDaSessao,
+  inteiro,
+  type NucleoOperadora,
+  numero,
+  semEstabelecimento,
+  texto,
+  textoObrigatorio,
+} from './apoio-banco.js';
+
+export const PORTA_LIMITES_UTILIZACAO = Symbol('PORTA_LIMITES_UTILIZACAO_OPERADORA');
+export const TABELAS_LIMITES_UTILIZACAO = [
+  'limite_utilizacao_periodo',
+  'consumo_limite_utilizacao',
+  'saldo_utilizacao_beneficiario',
+] as const;
+
+export type Gravado = { readonly id: number; readonly versao: number };
+type Trilha = (r: Gravado) => RegistroTrilhaTela;
+
+/** O limite como a porta o lê: a regra do domínio mais o que só a porta usa. */
+export interface LimiteLido extends RegraLimiteUtilizacao {
+  id: number;
+  versao: number;
+  consideraPrestador: boolean;
+  /** Nível de acúmulo acima do beneficiário (família, contrato): o consumo não é apurado aqui. */
+  nivelAcumulo: number | null;
+  nivelAcumuloDescricao: string | null;
+  alvoDescricao: string | null;
+  vigente: boolean;
+}
+
+export interface LimiteCadastro extends RegraLimiteUtilizacao {
+  consideraPrestador: boolean;
+}
+
+export interface EventoConsumo {
+  beneficiario: number;
+  data: string;
+  procedimento: number | null;
+  grupo: number | null;
+  especialidade: number | null;
+  grupoCarencia: number | null;
+  prestador: number | null;
+  quantidade: number;
+  valor: number;
+}
+export interface ConsumoEntrada extends EventoConsumo {
+  descricao: string;
+  guiaContaRecebida: number | null;
+  pedidoAutorizacao: number | null;
+}
+
+export interface LimiteApurado {
+  limite: number;
+  descricao: string;
+  janela: { inicio: string; fim: string };
+  situacao: 'dentro' | 'excedido' | 'nao_apurado';
+  motivoNaoApurado: 'nivel-acumulo' | 'prestador-ausente' | null;
+  acao: AcaoExcedente | null;
+  avaliacao: AvaliacaoLimite | null;
+}
+export interface ResultadoLimites {
+  permitido: boolean;
+  acao: AcaoExcedente | null;
+  limites: LimiteApurado[];
+}
+export interface SaldoLimite {
+  limite: number;
+  descricao: string;
+  tipo: 'quantidade' | 'valor';
+  maximo: number;
+  janela: { inicio: string; fim: string };
+  /** Nulo quando o consumo não é apurável aqui (motivo em motivoNaoApurado). */
+  consumido: number | null;
+  restante: number | null;
+  acaoExcedente: AcaoExcedente;
+  motivoNaoApurado: 'nivel-acumulo' | 'prestador' | null;
+}
+export interface Opcao {
+  id: number;
+  rotulo: string;
+}
+export interface OpcoesLimite {
+  produtos: Opcao[];
+  contratos: Opcao[];
+  prestadores: Opcao[];
+  grupos: Opcao[];
+  especialidades: Opcao[];
+  gruposCarencia: Opcao[];
+}
+
+const naoEncontrado = () =>
+  new ErroOperacao(
+    404,
+    'nao-encontrado',
+    'Registro não encontrado',
+    'O registro não existe neste estabelecimento.',
+  );
+const esquemaEntrada = z.record(z.string(), z.unknown());
+const MENSAGEM_PROBLEMA: Record<string, string> = {
+  'limite-sem-alvo': 'Informe o procedimento, o grupo, a especialidade ou o grupo de carência.',
+  'limite-quantidade-invalida': 'A quantidade máxima precisa ser maior que zero.',
+  'limite-valor-invalido': 'O valor máximo precisa ser maior que zero.',
+  'limite-fim-invalido': 'O fim da vigência precisa ser depois do início.',
+};
+function exigir(problemas: readonly string[]): void {
+  const p = problemas[0];
+  if (p) throw recusa(p, MENSAGEM_PROBLEMA[p] ?? 'O cadastro do limite está incompleto ou inválido.');
+}
+
+const SELECT_LIMITE = `SELECT l.id, l.versao, l.abrangencia, l.item_faturavel_id, l.grupo_procedimento_operadora_id,
+       l.especialidade_medica_id, l.grupo_prazo_carencia_id, l.produto_plano_id, l.contrato_plano_id, l.prestador_rede_id,
+       l.nivel_acumulo_limite_id, n.descricao AS nivel_descricao, l.tipo_limite, l.quantidade_maxima, l.valor_maximo,
+       l.periodo_quantidade, l.periodo_unidade, l.considera_prestador, l.considera_mes_atendimento,
+       l.reinicia_aniversario_contrato, l.acao_excedente, l.vigencia_inicio, l.vigencia_fim,
+       COALESCE(i.descricao, g.descricao, e.descricao, c.descricao) AS alvo_descricao,
+       (l.ativo = TRUE AND l.vigencia_inicio <= CURRENT_DATE AND (l.vigencia_fim IS NULL OR l.vigencia_fim >= CURRENT_DATE)) AS vigente
+  FROM limite_utilizacao_periodo l
+  LEFT JOIN nivel_acumulo_limite n ON n.id = l.nivel_acumulo_limite_id
+  LEFT JOIN item_faturavel i ON i.id = l.item_faturavel_id
+  LEFT JOIN grupo_procedimento_operadora g ON g.id = l.grupo_procedimento_operadora_id
+  LEFT JOIN especialidade_medica e ON e.id = l.especialidade_medica_id
+  LEFT JOIN grupo_prazo_carencia c ON c.id = l.grupo_prazo_carencia_id`;
+
+/** A linha do banco no formato do domínio (exportada para o teste unitário). */
+export function limiteDaLinha(r: Record<string, unknown>): LimiteLido {
+  return {
+    id: Number(r['id']),
+    versao: Number(r['versao']),
+    abrangencia: textoObrigatorio(r['abrangencia']) as LimiteLido['abrangencia'],
+    procedimento: inteiro(r['item_faturavel_id']),
+    grupo: inteiro(r['grupo_procedimento_operadora_id']),
+    especialidade: inteiro(r['especialidade_medica_id']),
+    grupoCarencia: inteiro(r['grupo_prazo_carencia_id']),
+    plano: inteiro(r['produto_plano_id']),
+    contrato: inteiro(r['contrato_plano_id']),
+    prestador: inteiro(r['prestador_rede_id']),
+    tipo: textoObrigatorio(r['tipo_limite']) === 'valor' ? 'valor' : 'quantidade',
+    quantidadeMaxima: numero(r['quantidade_maxima']),
+    valorMaximo: numero(r['valor_maximo']),
+    periodoQuantidade: Number(r['periodo_quantidade']),
+    periodoUnidade: textoObrigatorio(r['periodo_unidade']) as LimiteLido['periodoUnidade'],
+    consideraMesAtendimento: booleano(r['considera_mes_atendimento']),
+    reiniciaAniversarioContrato: booleano(r['reinicia_aniversario_contrato']),
+    consideraPrestador: booleano(r['considera_prestador']),
+    acaoExcedente: textoObrigatorio(r['acao_excedente']) as AcaoExcedente,
+    inicio: dataIso(r['vigencia_inicio']) ?? '',
+    fim: dataIso(r['vigencia_fim']),
+    nivelAcumulo: inteiro(r['nivel_acumulo_limite_id']),
+    nivelAcumuloDescricao: texto(r['nivel_descricao']),
+    alvoDescricao: texto(r['alvo_descricao']),
+    vigente: Number(r['vigente']) === 1,
+  };
+}
+
+/** Por que o consumo da janela não é apurável aqui (nulo quando é). */
+export function motivoNaoApurado(
+  l: Pick<LimiteLido, 'nivelAcumulo' | 'consideraPrestador'>,
+  prestador: number | null,
+): 'nivel-acumulo' | 'prestador-ausente' | null {
+  if (l.nivelAcumulo !== null) return 'nivel-acumulo';
+  if (l.consideraPrestador && prestador === null) return 'prestador-ausente';
+  return null;
+}
+
+const descricaoDe = (l: LimiteLido) => `${l.abrangencia}${l.alvoDescricao ? ` — ${l.alvoDescricao}` : ''}`;
+
+/**
+ * Junta a avaliação do domínio aos limites não apuráveis (exportada para o teste unitário). `consumos` traz o consumo
+ * da janela de cada limite apurável, pelo id; o pedido é avaliado só contra esses. O não apurável não bloqueia.
+ */
+export function apurarLimites(
+  limites: readonly LimiteLido[],
+  janelas: ReadonlyMap<number, { inicio: string; fim: string }>,
+  consumos: ReadonlyMap<number, { quantidade: number; valor: number }>,
+  prestador: number | null,
+  pedido: { quantidade: number; valor: number },
+): ResultadoLimites {
+  const apuraveis = limites.filter((l) => motivoNaoApurado(l, prestador) === null && consumos.has(l.id));
+  const r = avaliarLimites(
+    apuraveis.map((l) => ({ regra: l, consumo: consumos.get(l.id)! })),
+    pedido,
+  );
+  const porId = new Map(r.avaliacoes.map((a) => [a.regra.id, a.avaliacao]));
+  return {
+    permitido: r.permitido,
+    acao: r.acao,
+    limites: limites.map((l) => {
+      const a = porId.get(l.id) ?? null;
+      const motivo = motivoNaoApurado(l, prestador);
+      return {
+        limite: l.id,
+        descricao: descricaoDe(l),
+        janela: janelas.get(l.id)!,
+        situacao: a ? a.situacao : 'nao_apurado',
+        motivoNaoApurado: a ? null : (motivo ?? 'nivel-acumulo'),
+        acao: a?.acao ?? null,
+        avaliacao: a,
+      };
+    }),
+  };
+}
+
+interface Beneficiario {
+  id: number;
+  operadora: number;
+  contrato: number;
+  produto: number | null;
+  contratoInicio: string;
+  contratoFim: string | null;
+}
+
+export class PortaLimitesUtilizacaoPropria {
+  readonly destino = 'banco' as const;
+  private readonly executor: Executor;
+
+  constructor(
+    private readonly nucleo: NucleoOperadora & Pick<NucleoProprio, 'escrever'>,
+    private readonly cliente: string,
+    executor?: Executor,
+  ) {
+    this.executor = executor ?? nucleo.criarExecutor();
+  }
+
+  private ler<T>(c: ContextoPorta, fn: (l: Leitor, est: number) => Promise<T>): Promise<T> {
+    return this.nucleo.lerSomente(
+      { cliente: this.cliente, correlacao: c.correlacao || 'operadora-limite-utilizacao' },
+      async (l) => {
+        const est = await estabelecimentoDaSessao(c, l);
+        if (est === null) throw semEstabelecimento();
+        return fn(l, est);
+      },
+    );
+  }
+
+  private async gravar<R extends Gravado>(
+    c: ContextoPorta,
+    nome: string,
+    tabela: string,
+    trilha: Trilha,
+    fn: (tx: TxOperacao, est: number) => Promise<R>,
+  ): Promise<R> {
+    const est = await this.ler(c, async (_l, e) => e);
+    const operacao = definirOperacao<Record<string, unknown>, R>({
+      nome,
+      tabelas: TABELAS_LIMITES_UTILIZACAO,
+      entrada: esquemaEntrada,
+      acao: 'operacao',
+      gravar: (tx) => fn(tx, est),
+      alvo: (_e, r) => ({ tabela, id: r.id }),
+      trilha: (_e, r) => {
+        const l = trilha(r);
+        return { dados: l.dadosDepois, motivo: l.motivo ?? null };
+      },
+    });
+    const ctx = contextoDireto(this.cliente, est, c, null);
+    const r = await this.executor.executar(operacao, this.cliente, {}, ctx);
+    return r.resultado;
+  }
+
+  private static async operadoraDoEst(l: Leitor, est: number, op: number): Promise<void> {
+    const r = await l.uma(
+      'SELECT 1 AS ok FROM operadora_saude_estabelecimento WHERE operadora_saude_id = ? AND estabelecimento_id = ? AND excluido_em IS NULL',
+      [op, est],
+    );
+    if (!r) throw naoEncontrado();
+  }
+
+  private static async beneficiario(
+    l: Leitor,
+    est: number,
+    id: number,
+    travar = false,
+  ): Promise<Beneficiario> {
+    const sql = `SELECT b.id, k.id AS contrato, k.operadora_saude_id, k.produto_plano_id, k.inicio_vigencia, k.fim_vigencia
+        FROM beneficiario_plano b JOIN contrato_plano k ON k.id = b.contrato_plano_id
+       WHERE b.id = ? AND k.estabelecimento_id = ? AND b.excluido_em IS NULL AND k.excluido_em IS NULL`;
+    const [r] = travar
+      ? await (l as TxOperacao).consultarParaAtualizar(sql, [id, est], { teto: 1 })
+      : await l.consultar(sql, [id, est], { teto: 1 });
+    if (!r) throw naoEncontrado();
+    return {
+      id: Number(r['id']),
+      operadora: Number(r['operadora_saude_id']),
+      contrato: Number(r['contrato']),
+      produto: inteiro(r['produto_plano_id']),
+      contratoInicio: dataIso(r['inicio_vigencia']) ?? '',
+      contratoFim: dataIso(r['fim_vigencia']),
+    };
+  }
+
+  private static async limitesDaOperadora(l: Leitor, op: number): Promise<LimiteLido[]> {
+    const rs = await l.consultar(`${SELECT_LIMITE} WHERE l.operadora_saude_id = ? AND l.ativo = TRUE`, [op], {
+      teto: 5000,
+    });
+    return rs.map(limiteDaLinha);
+  }
+
+  /** A soma dos consumos do beneficiário no limite dentro da janela (por prestador quando o limite pede). */
+  private static async consumoDaJanela(
+    l: Leitor,
+    benef: number,
+    lim: LimiteLido,
+    janela: { inicio: string; fim: string },
+    prestador: number | null,
+  ): Promise<{ quantidade: number; valor: number }> {
+    const r = await l.uma(
+      `SELECT COALESCE(SUM(quantidade), 0) AS q, COALESCE(SUM(valor), 0) AS v FROM consumo_limite_utilizacao
+        WHERE beneficiario_plano_id = ? AND limite_utilizacao_periodo_id = ? AND data_evento BETWEEN ? AND ?
+          AND (? = 0 OR prestador_rede_id <=> ?)`,
+      [benef, lim.id, janela.inicio, janela.fim, lim.consideraPrestador ? 1 : 0, prestador],
+    );
+    return { quantidade: numero(r?.['q']) ?? 0, valor: numero(r?.['v']) ?? 0 };
+  }
+
+  private static async apurar(l: Leitor, b: Beneficiario, e: EventoConsumo): Promise<ResultadoLimites> {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(e.data))
+      throw recusa('limite-data-invalida', 'Informe a data do atendimento.');
+    if (e.quantidade < 0 || e.valor < 0 || (e.quantidade === 0 && e.valor === 0))
+      throw recusa('limite-consumo-invalido', 'Informe a quantidade ou o valor do evento (sem negativos).');
+    const evento: EventoLimite = {
+      data: e.data,
+      procedimento: e.procedimento,
+      grupo: e.grupo,
+      especialidade: e.especialidade,
+      grupoCarencia: e.grupoCarencia,
+      plano: b.produto,
+      contrato: b.contrato,
+      prestador: e.prestador,
+    };
+    const limites = limitesDoEvento(
+      await PortaLimitesUtilizacaoPropria.limitesDaOperadora(l, b.operadora),
+      evento,
+    );
+    const janelas = new Map<number, { inicio: string; fim: string }>();
+    const consumos = new Map<number, { quantidade: number; valor: number }>();
+    for (const lim of limites) {
+      const j = janelaDoLimite(lim, e.data, { inicio: b.contratoInicio, fim: b.contratoFim });
+      janelas.set(lim.id, j);
+      if (motivoNaoApurado(lim, e.prestador) === null)
+        consumos.set(
+          lim.id,
+          await PortaLimitesUtilizacaoPropria.consumoDaJanela(l, b.id, lim, j, e.prestador),
+        );
+    }
+    return apurarLimites(limites, janelas, consumos, e.prestador, {
+      quantidade: e.quantidade,
+      valor: e.valor,
+    });
+  }
+
+  /** Os produtos, contratos, prestadores e alvos do estabelecimento (para a tela montar as listas). */
+  opcoes(c: ContextoPorta, op: number): Promise<OpcoesLimite> {
+    return this.ler(c, async (l, est) => {
+      await PortaLimitesUtilizacaoPropria.operadoraDoEst(l, est, op);
+      const o = (rs: Record<string, unknown>[]) =>
+        rs.map((r) => ({ id: Number(r['id']), rotulo: textoObrigatorio(r['rotulo']) }));
+      const [produtos, contratos, prestadores, grupos, especialidades, gruposCarencia] = await Promise.all([
+        l.consultar(
+          `SELECT id, CONCAT(codigo, ' — ', nome) AS rotulo FROM produto_plano
+            WHERE estabelecimento_id = ? AND excluido_em IS NULL ORDER BY codigo`,
+          [est],
+          { teto: 500 },
+        ),
+        l.consultar(
+          `SELECT id, numero AS rotulo FROM contrato_plano
+            WHERE estabelecimento_id = ? AND operadora_saude_id = ? AND excluido_em IS NULL ORDER BY numero`,
+          [est, op],
+          { teto: 2000 },
+        ),
+        l.consultar(
+          `SELECT id, CONCAT(codigo, ' — ', nome) AS rotulo FROM prestador_rede
+            WHERE estabelecimento_id = ? AND excluido_em IS NULL ORDER BY nome`,
+          [est],
+          { teto: 2000 },
+        ),
+        l.consultar(
+          `SELECT id, CONCAT(codigo, ' — ', descricao) AS rotulo FROM grupo_procedimento_operadora
+            WHERE ativo = TRUE ORDER BY codigo`,
+          [],
+          { teto: 2000 },
+        ),
+        l.consultar(
+          `SELECT id, CONCAT(codigo, ' — ', descricao) AS rotulo FROM especialidade_medica
+            WHERE ativo = TRUE ORDER BY descricao`,
+          [],
+          { teto: 2000 },
+        ),
+        l.consultar(
+          `SELECT id, CONCAT(codigo, ' — ', descricao) AS rotulo FROM grupo_prazo_carencia
+            WHERE ativo = TRUE ORDER BY codigo`,
+          [],
+          { teto: 500 },
+        ),
+      ]);
+      return {
+        produtos: o(produtos),
+        contratos: o(contratos),
+        prestadores: o(prestadores),
+        grupos: o(grupos),
+        especialidades: o(especialidades),
+        gruposCarencia: o(gruposCarencia),
+      };
+    });
+  }
+
+  /** Os limites da operadora, vigentes e encerrados (o histórico fica à vista), filtrados pelo produto ou contrato. */
+  limites(
+    c: ContextoPorta,
+    op: number,
+    alvo: { produto: number | null; contrato: number | null },
+  ): Promise<LimiteLido[]> {
+    return this.ler(c, async (l, est) => {
+      await PortaLimitesUtilizacaoPropria.operadoraDoEst(l, est, op);
+      const rs = await l.consultar(
+        `${SELECT_LIMITE}
+          WHERE l.operadora_saude_id = ? AND (? IS NULL OR l.produto_plano_id = ?) AND (? IS NULL OR l.contrato_plano_id = ?)
+          ORDER BY l.vigencia_fim IS NOT NULL, l.vigencia_inicio DESC, l.id DESC`,
+        [op, alvo.produto, alvo.produto, alvo.contrato, alvo.contrato],
+        { teto: 1000 },
+      );
+      return rs.map(limiteDaLinha);
+    });
+  }
+
+  /** Inclui o limite; o cadastro validado pelo domínio, as referências conferidas no estabelecimento. */
+  incluir(c: ContextoPorta, op: number, e: LimiteCadastro, trilha: Trilha): Promise<Gravado> {
+    exigir(problemasDoLimite(e));
+    return this.gravar(
+      c,
+      'operadora.limite-utilizacao.incluir',
+      'limite_utilizacao_periodo',
+      trilha,
+      async (tx, est) => {
+        await PortaLimitesUtilizacaoPropria.operadoraDoEst(tx, est, op);
+        const existe = async (sql: string, id: number | null, campo: string, extra: unknown[] = []) => {
+          if (id === null) return;
+          if (!(await tx.uma(sql, [id, ...extra])))
+            throw recusa('referencia-inexistente', 'O item escolhido não existe neste estabelecimento.', {
+              campos: [campo],
+            });
+        };
+        await existe(
+          'SELECT 1 AS ok FROM produto_plano WHERE id = ? AND estabelecimento_id = ? AND excluido_em IS NULL',
+          e.plano,
+          'produto',
+          [est],
+        );
+        await existe(
+          'SELECT 1 AS ok FROM contrato_plano WHERE id = ? AND estabelecimento_id = ? AND operadora_saude_id = ? AND excluido_em IS NULL',
+          e.contrato,
+          'contrato',
+          [est, op],
+        );
+        await existe(
+          'SELECT 1 AS ok FROM prestador_rede WHERE id = ? AND estabelecimento_id = ? AND excluido_em IS NULL',
+          e.prestador,
+          'prestador',
+          [est],
+        );
+        await existe(
+          'SELECT 1 AS ok FROM item_faturavel WHERE id = ? AND excluido_em IS NULL',
+          e.procedimento,
+          'procedimento',
+        );
+        await existe('SELECT 1 AS ok FROM grupo_procedimento_operadora WHERE id = ?', e.grupo, 'grupo');
+        await existe(
+          'SELECT 1 AS ok FROM especialidade_medica WHERE id = ?',
+          e.especialidade,
+          'especialidade',
+        );
+        await existe(
+          'SELECT 1 AS ok FROM grupo_prazo_carencia WHERE id = ?',
+          e.grupoCarencia,
+          'grupoCarencia',
+        );
+        // Dois limites do mesmo alvo e escopo com vigência sobreposta deixariam a escolha ambígua: recusa.
+        const sobreposto = await tx.consultarParaAtualizar(
+          `SELECT id FROM limite_utilizacao_periodo
+          WHERE operadora_saude_id = ? AND ativo = TRUE AND abrangencia = ? AND tipo_limite = ?
+            AND produto_plano_id <=> ? AND contrato_plano_id <=> ? AND prestador_rede_id <=> ?
+            AND item_faturavel_id <=> ? AND grupo_procedimento_operadora_id <=> ? AND especialidade_medica_id <=> ?
+            AND grupo_prazo_carencia_id <=> ?
+            AND (vigencia_fim IS NULL OR vigencia_fim >= ?) AND (? IS NULL OR vigencia_inicio <= ?)`,
+          [
+            op,
+            e.abrangencia,
+            e.tipo,
+            e.plano,
+            e.contrato,
+            e.prestador,
+            e.procedimento,
+            e.grupo,
+            e.especialidade,
+            e.grupoCarencia,
+            e.inicio,
+            e.fim,
+            e.fim,
+          ],
+          { teto: 1 },
+        );
+        if (sobreposto.length)
+          throw recusa(
+            'limite-sobreposto',
+            'Já existe limite deste alvo e escopo vigente no período; encerre o anterior antes do início do novo.',
+            { campos: ['inicio'] },
+          );
+        const id = await tx.incluir('limite_utilizacao_periodo', {
+          operadora_saude_id: op,
+          produto_plano_id: e.plano,
+          contrato_plano_id: e.contrato,
+          prestador_rede_id: e.prestador,
+          abrangencia: e.abrangencia,
+          item_faturavel_id: e.procedimento,
+          grupo_procedimento_operadora_id: e.grupo,
+          especialidade_medica_id: e.especialidade,
+          grupo_prazo_carencia_id: e.grupoCarencia,
+          tipo_limite: e.tipo,
+          quantidade_maxima: e.tipo === 'quantidade' ? e.quantidadeMaxima : null,
+          valor_maximo: e.tipo === 'valor' ? e.valorMaximo : null,
+          periodo_quantidade: e.periodoQuantidade,
+          periodo_unidade: e.periodoUnidade,
+          considera_prestador: e.consideraPrestador,
+          considera_mes_atendimento: e.consideraMesAtendimento,
+          reinicia_aniversario_contrato: e.reiniciaAniversarioContrato,
+          acao_excedente: e.acaoExcedente,
+          vigencia_inicio: e.inicio,
+          vigencia_fim: e.fim,
+          ativo: true,
+        });
+        return { id, versao: 1 };
+      },
+    );
+  }
+
+  /** Encerra o limite na data (fim da vigência); a linha e os consumos ficam para o histórico. */
+  encerrar(
+    c: ContextoPorta,
+    id: number,
+    x: { versao: number; fim: string },
+    trilha: Trilha,
+  ): Promise<Gravado> {
+    return this.gravar(
+      c,
+      'operadora.limite-utilizacao.encerrar',
+      'limite_utilizacao_periodo',
+      trilha,
+      async (tx, est) => {
+        const [r] = await tx.consultarParaAtualizar(
+          `SELECT l.id, l.vigencia_inicio FROM limite_utilizacao_periodo l
+          WHERE l.id = ? AND l.operadora_saude_id IN
+            (SELECT o.operadora_saude_id FROM operadora_saude_estabelecimento o WHERE o.estabelecimento_id = ? AND o.excluido_em IS NULL)`,
+          [id, est],
+          { teto: 1 },
+        );
+        if (!r) throw naoEncontrado();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(x.fim) || x.fim < (dataIso(r['vigencia_inicio']) ?? ''))
+          throw recusa('limite-fim-invalido', MENSAGEM_PROBLEMA['limite-fim-invalido']!, { campos: ['fim'] });
+        const versao = await tx.alterar('limite_utilizacao_periodo', id, x.versao, { vigencia_fim: x.fim });
+        return { id, versao };
+      },
+    );
+  }
+
+  /** O saldo do beneficiário na data: cada limite vigente do contrato ou do produto, a janela, o consumo e o resto. */
+  saldo(c: ContextoPorta, beneficiario: number, data: string): Promise<SaldoLimite[]> {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) throw recusa('limite-data-invalida', 'Informe a data do saldo.');
+    return this.ler(c, async (l, est) => {
+      const b = await PortaLimitesUtilizacaoPropria.beneficiario(l, est, beneficiario);
+      const todos = await PortaLimitesUtilizacaoPropria.limitesDaOperadora(l, b.operadora);
+      const doBenef = todos.filter(
+        (x) =>
+          x.inicio <= data &&
+          (x.fim === null || x.fim >= data) &&
+          (x.plano === null || x.plano === b.produto) &&
+          (x.contrato === null || x.contrato === b.contrato),
+      );
+      const saida: SaldoLimite[] = [];
+      for (const x of doBenef) {
+        const janela = janelaDoLimite(x, data, { inicio: b.contratoInicio, fim: b.contratoFim });
+        const maximo = (x.tipo === 'valor' ? x.valorMaximo : x.quantidadeMaxima) ?? 0;
+        const motivo = x.nivelAcumulo !== null ? 'nivel-acumulo' : x.consideraPrestador ? 'prestador' : null;
+        let consumido: number | null = null;
+        if (motivo === null) {
+          const k = await PortaLimitesUtilizacaoPropria.consumoDaJanela(l, b.id, x, janela, null);
+          consumido = x.tipo === 'valor' ? k.valor : k.quantidade;
+        }
+        saida.push({
+          limite: x.id,
+          descricao: descricaoDe(x),
+          tipo: x.tipo,
+          maximo,
+          janela,
+          consumido,
+          restante:
+            consumido === null ? null : Math.max(0, Math.round((maximo - consumido) * 10_000) / 10_000),
+          acaoExcedente: x.acaoExcedente,
+          motivoNaoApurado: motivo,
+        });
+      }
+      return saida;
+    });
+  }
+
+  /** Avalia o evento contra os limites, sem gravar (para a autorização e a tela). */
+  avaliar(c: ContextoPorta, e: EventoConsumo): Promise<ResultadoLimites> {
+    return this.ler(c, async (l, est) => {
+      const b = await PortaLimitesUtilizacaoPropria.beneficiario(l, est, e.beneficiario);
+      return PortaLimitesUtilizacaoPropria.apurar(l, b, e);
+    });
+  }
+
+  /**
+   * Registra o consumo do evento: o beneficiário travado (consumos simultâneos não passam juntos do limite), a
+   * avaliação refeita na transação; excedido com 'bloquear' recusa sem gravar; senão grava cada limite alcançado e
+   * soma o saldo mensal (competência do atendimento).
+   */
+  consumir(c: ContextoPorta, e: ConsumoEntrada, trilha: Trilha): Promise<Gravado & ResultadoLimites> {
+    return this.gravar(
+      c,
+      'operadora.limite-utilizacao.consumir',
+      'beneficiario_plano',
+      trilha,
+      async (tx, est) => {
+        const b = await PortaLimitesUtilizacaoPropria.beneficiario(tx, est, e.beneficiario, true);
+        if (
+          e.guiaContaRecebida !== null &&
+          !(await tx.uma('SELECT 1 AS ok FROM guia_conta_recebida WHERE id = ?', [e.guiaContaRecebida]))
+        )
+          throw recusa('referencia-inexistente', 'A conta médica não existe.', {
+            campos: ['guiaContaRecebida'],
+          });
+        if (
+          e.pedidoAutorizacao !== null &&
+          !(await tx.uma('SELECT 1 AS ok FROM pedido_autorizacao_plano WHERE id = ?', [e.pedidoAutorizacao]))
+        )
+          throw recusa('referencia-inexistente', 'A autorização não existe.', {
+            campos: ['pedidoAutorizacao'],
+          });
+        const r = await PortaLimitesUtilizacaoPropria.apurar(tx, b, e);
+        if (!r.permitido) {
+          const x = r.limites.find((y) => y.acao === 'bloquear');
+          throw recusa(
+            'limite-excedido',
+            `O evento passa do limite de utilização (${x?.descricao ?? 'limite'}, janela ${x?.janela.inicio} a ${x?.janela.fim}).`,
+          );
+        }
+        const [ano, mes] = e.data.split('-').map(Number) as [number, number];
+        for (const x of r.limites) {
+          await tx.incluir('consumo_limite_utilizacao', {
+            beneficiario_plano_id: b.id,
+            limite_utilizacao_periodo_id: x.limite,
+            data_evento: e.data,
+            prestador_rede_id: e.prestador,
+            quantidade: e.quantidade,
+            valor: e.valor,
+            situacao: x.situacao,
+            acao_excedente: x.situacao === 'excedido' ? x.acao : null,
+            guia_conta_recebida_id: e.guiaContaRecebida,
+            pedido_autorizacao_plano_id: e.pedidoAutorizacao,
+            descricao: e.descricao.trim().slice(0, 150),
+          });
+          const [s] = await tx.consultarParaAtualizar(
+            `SELECT id, versao, quantidade_utilizada, valor_acumulado FROM saldo_utilizacao_beneficiario
+            WHERE beneficiario_plano_id = ? AND ano = ? AND mes = ? AND limite_utilizacao_periodo_id = ? AND excluido_em IS NULL`,
+            [b.id, ano, mes, x.limite],
+            { teto: 1 },
+          );
+          const antes = s
+            ? {
+                quantidadeUtilizada: numero(s['quantidade_utilizada']) ?? 0,
+                valorAcumulado: numero(s['valor_acumulado']) ?? 0,
+              }
+            : { quantidadeUtilizada: 0, valorAcumulado: 0 };
+          const depois = consumirSaldo(antes, { quantidade: e.quantidade, valor: e.valor });
+          const campos = {
+            quantidade_utilizada: depois.quantidadeUtilizada,
+            valor_acumulado: depois.valorAcumulado,
+            ultima_guia_conta_recebida_id: e.guiaContaRecebida,
+            ultimo_pedido_autorizacao_plano_id: e.pedidoAutorizacao,
+          };
+          if (s)
+            await tx.alterar('saldo_utilizacao_beneficiario', Number(s['id']), Number(s['versao']), campos);
+          else {
+            const seq = await tx.uma(
+              'SELECT COALESCE(MAX(sequencia), 0) + 1 AS n FROM saldo_utilizacao_beneficiario WHERE beneficiario_plano_id = ? AND ano = ? AND mes = ?',
+              [b.id, ano, mes],
+            );
+            const lim = (await PortaLimitesUtilizacaoPropria.limitesDaOperadora(tx, b.operadora)).find(
+              (y) => y.id === x.limite,
+            );
+            await tx.incluir('saldo_utilizacao_beneficiario', {
+              beneficiario_plano_id: b.id,
+              sequencia: Number(seq?.['n'] ?? 1),
+              ano,
+              mes,
+              tipo_controle: 'limite_utilizacao',
+              limite_utilizacao_periodo_id: x.limite,
+              valor_limite: lim?.tipo === 'valor' ? lim.valorMaximo : null,
+              origem: 'sistema',
+              ...campos,
+            });
+          }
+        }
+        return { id: b.id, versao: 1, ...r };
+      },
+    );
+  }
+}
+
+export const METODOS_LIMITES_UTILIZACAO: ReadonlySet<string> = new Set([
+  'opcoes',
+  'limites',
+  'incluir',
+  'encerrar',
+  'saldo',
+  'avaliar',
+  'consumir',
+]);
