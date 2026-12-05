@@ -10,6 +10,7 @@
 import { createHash } from 'node:crypto';
 import { NucleoProprio } from '@sgh/nucleo';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { desligarMapaEstabelecimentos, ligarMapaEstabelecimentos } from '../cadastro/contexto-nucleo.js';
 import { PortaAtendimentoOperadoraPropria } from './atendimento-porta-propria.js';
 import {
   CLIENTE,
@@ -42,12 +43,13 @@ describe.skipIf(SEM_BANCO)(
           [LOGIN],
         );
         await e.executar('DELETE FROM conta_portal_prestador WHERE login = ?', [LOGIN]);
-        await e.executar(
-          "DELETE FROM regra_arquivo_prestador WHERE descricao_documento = 'P10 alvará sintético'",
-        );
+        // O documento enviado aponta para a regra: sai antes dela.
         await e.executar(
           "DELETE FROM arquivo_enviado_prestador WHERE estabelecimento_id IN (?, ?) AND nome_arquivo LIKE 'p10-%'",
           [m.est, m.outroEst],
+        );
+        await e.executar(
+          "DELETE FROM regra_arquivo_prestador WHERE descricao_documento = 'P10 alvará sintético'",
         );
       });
 
@@ -55,6 +57,9 @@ describe.skipIf(SEM_BANCO)(
       nucleo = new NucleoProprio();
       expect((await nucleo.cliente(CLIENTE)).banco).toBe(`cliente_${CLIENTE}`);
       m = await prepararMassa(nucleo);
+      // A guarda do documento resolve o estabelecimento pelo mapa da API, como em produção.
+      desligarMapaEstabelecimentos();
+      await ligarMapaEstabelecimentos(CLIENTE, nucleo);
       await limpar();
       atendimento = new PortaAtendimentoOperadoraPropria(
         nucleo,
@@ -66,6 +71,7 @@ describe.skipIf(SEM_BANCO)(
     }, 120_000);
     afterAll(async () => {
       if (m) await limpar();
+      desligarMapaEstabelecimentos();
       await nucleo?.encerrar();
     });
 
