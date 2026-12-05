@@ -140,12 +140,12 @@ test.describe('Regras do rol e alçadas @P10 @08-SGO-L103 @fase7', () => {
         pedidos.push({ caminho, corpo });
         if (caminho.endsWith('/ligacao') && Number(corpo.limite) > 500)
           return r.fulfill({
-            status: 422,
+            status: 409,
             contentType: 'application/problem+json',
             body: JSON.stringify({
               type: 'about:blank',
-              title: 'Recusado',
-              status: 422,
+              title: 'Operação recusada',
+              status: 409,
               codigo: 'limite-acima-da-alcada',
               detail: 'O limite do auditor não pode passar do valor limite da alçada.',
             }),
