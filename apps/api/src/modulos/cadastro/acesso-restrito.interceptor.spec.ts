@@ -4,7 +4,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ExecutionContext } from '@nestjs/common';
-import { lastValueFrom, of } from 'rxjs';
+import { escreverTransacao, lerConfiguracaoNucleo, type RetencaoEscritas, retencaoAtual } from '@sgh/nucleo';
+import { from, lastValueFrom, of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import type { AcessoRestritoProprio, DecisaoRestrito } from './acesso-restrito-proprio.js';
 import {
@@ -291,5 +292,157 @@ describe('InterceptadorAcessoRestrito', () => {
     );
     expect(r).toEqual({ status: 403 });
     expect(gravou).toBe(false);
+  });
+});
+
+// C2-011: a gravação por id genérico sem resolvedor roda com as escritas retidas; a conferência do paciente declarado
+// (sghAlvo) decide se a transação confirma ou é desfeita. Banco dublê: registra iniciar/confirmar/desfazer.
+describe('gravação por id genérico: escritas retidas até a conferência do paciente', () => {
+  const banco = () => {
+    const estados: string[] = [];
+    const comandos: string[] = [];
+    const conexao = {
+      consultar: async (sql: string) => {
+        comandos.push(sql);
+        return /^\s*INSERT/i.test(sql) ? { affectedRows: 1, insertId: 50 } : { affectedRows: 1, insertId: 0 };
+      },
+      iniciar: async () => void estados.push('iniciar'),
+      iniciarSomenteLeitura: async () => void estados.push('somente-leitura'),
+      confirmar: async () => void estados.push('confirmar'),
+      desfazer: async () => void estados.push('desfazer'),
+      devolver: async () => void estados.push('devolver'),
+    };
+    const fonte = { cliente: 'teste_duble', banco: 'cliente_teste_duble', obter: async () => conexao };
+    const gravar = (sql: string) =>
+      escreverTransacao(
+        fonte,
+        lerConfiguracaoNucleo({ MARIADB_SENHA: 'x' }),
+        { cliente: 'teste_duble', estabelecimento: null, usuario: null, correlacao: 'c' },
+        (e) => e.executar(sql),
+      );
+    return { estados, comandos, gravar };
+  };
+  const rodarGravacao = (
+    p: AcessoRestritoProprio,
+    trilha: { registrar: ReturnType<typeof vi.fn> } | null,
+    b: ReturnType<typeof banco>,
+    metodo = 'POST',
+    declarar: number | null = 4,
+  ) => {
+    const ctx = contexto(
+      '/api/enfermagem/registros/77',
+      { id: '77' },
+      { method: metodo, body: { texto: 'x' } },
+    );
+    const req = ctx.switchToHttp().getRequest() as Record<string, unknown>;
+    return lastValueFrom(
+      new InterceptadorAcessoRestrito(p, (trilha ?? undefined) as never).intercept(ctx, {
+        handle: () =>
+          from(
+            b.gravar('UPDATE registro_enfermagem SET texto = 1 WHERE id = 77').then(() => {
+              if (declarar !== null)
+                req['sghAlvo'] = { paciente: declarar, tabelaAlvo: 'registro_enfermagem' };
+              return 'gravado';
+            }),
+          ),
+      }),
+    ).then(
+      (v) => ({ ok: v }),
+      (e: { status?: number; getStatus?: () => number }) => ({ status: e.status ?? e.getStatus?.() }),
+    );
+  };
+
+  it('negada: a escrita é desfeita (nada confirmado), 403 e a trilha da tentativa gravada fora da retenção', async () => {
+    const b = banco();
+    const fora: (RetencaoEscritas | null)[] = [];
+    const trilha = {
+      registrar: vi.fn(async () => {
+        fora.push(retencaoAtual());
+        b.estados.push('trilha');
+      }),
+    };
+    const r = await rodarGravacao(porta({ desfecho: 'negado', marcas: [9] }), trilha, b);
+    expect(r).toEqual({ status: 403 });
+    expect(b.comandos.some((c) => c.startsWith('UPDATE registro_enfermagem'))).toBe(true);
+    expect(b.estados).toEqual(['iniciar', 'desfazer', 'devolver', 'trilha']);
+    expect(b.estados).not.toContain('confirmar');
+    expect(fora).toEqual([null]);
+    expect(trilha.registrar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        resultado: 'falha',
+        paciente: 4,
+        chaveNaturalAlvo: 'paciente-restrito:negado',
+      }),
+    );
+  });
+
+  it('autorizado: grava normalmente (confirma uma vez) e a resposta sai', async () => {
+    for (const desfecho of ['livre', 'atende', 'liberado'] as const) {
+      const b = banco();
+      const r = await rodarGravacao(porta({ desfecho, marcas: [] } as DecisaoRestrito), null, b);
+      expect(r).toEqual({ ok: 'gravado' });
+      expect(b.estados).toEqual(['iniciar', 'confirmar', 'devolver']);
+    }
+  });
+
+  it('sem paciente declarado: confirma como antes; erro do método desfaz o retido', async () => {
+    const b = banco();
+    expect(await rodarGravacao(porta({ desfecho: 'negado', marcas: [9] }), null, b, 'PUT', null)).toEqual({
+      ok: 'gravado',
+    });
+    expect(b.estados).toEqual(['iniciar', 'confirmar', 'devolver']);
+    const b2 = banco();
+    const ctx = contexto('/api/nutricao/prescricoes/5', { id: '5' }, { method: 'DELETE' });
+    const r = await lastValueFrom(
+      new InterceptadorAcessoRestrito(porta({ desfecho: 'livre', marcas: [] })).intercept(ctx, {
+        handle: () =>
+          from(
+            b2
+              .gravar('DELETE FROM prescricao_nutricao WHERE id = 5')
+              .then(() => Promise.reject(new Error('x'))),
+          ),
+      }),
+    ).catch((e: Error) => e.message);
+    expect(r).toBe('x');
+    expect(b2.estados).toEqual(['iniciar', 'desfazer', 'devolver']);
+  });
+
+  it('sem decisão (banco fora) depois da gravação: 503 e nada confirmado', async () => {
+    const b = banco();
+    const r = await rodarGravacao(porta(new Error('fora')), null, b);
+    expect(r).toEqual({ status: 503 });
+    expect(b.estados).not.toContain('confirmar');
+    expect(b.estados).toContain('desfazer');
+  });
+
+  it('leitura segue como hoje: nada retido, a escrita (se houver) confirma no caminho comum', async () => {
+    const b = banco();
+    const ctx = contexto('/api/enfermagem/registros/77', { id: '77' });
+    const req = ctx.switchToHttp().getRequest() as Record<string, unknown>;
+    const r = await lastValueFrom(
+      new InterceptadorAcessoRestrito(porta({ desfecho: 'negado', marcas: [9] })).intercept(ctx, {
+        handle: () =>
+          from(
+            b.gravar('UPDATE leitura_registrada SET n = 1').then(() => {
+              req['sghAlvo'] = { paciente: 4 };
+              return 'dado';
+            }),
+          ),
+      }),
+    ).catch((e: { status?: number }) => ({ status: e.status }));
+    expect(r).toEqual({ status: 403 });
+    expect(b.estados).toEqual(['iniciar', 'confirmar', 'devolver']);
+  });
+
+  it('paciente conferido antes do método (no corpo): não retém, recusa antes de gravar', async () => {
+    const b = banco();
+    const ctx = contexto('/api/pep/evolucoes', {}, { method: 'POST', body: { paciente: 4 } });
+    const r = await lastValueFrom(
+      new InterceptadorAcessoRestrito(porta({ desfecho: 'negado', marcas: [9] })).intercept(ctx, {
+        handle: () => from(b.gravar('INSERT INTO evolucao VALUES (1)')),
+      }),
+    ).catch((e: { status?: number }) => ({ status: e.status }));
+    expect(r).toEqual({ status: 403 });
+    expect(b.estados).toEqual([]);
   });
 });

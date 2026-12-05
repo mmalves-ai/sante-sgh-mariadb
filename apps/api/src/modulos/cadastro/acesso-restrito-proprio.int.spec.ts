@@ -6,11 +6,15 @@
 // a decisão de acesso que o filtro das rotas clínicas usa: sem liberação, quebra de vidro; liberado, entra; revogado,
 // volta à quebra de vidro; liberação por equipe vale só com o membro em vigor; quem atende agora (atendimento aberto do
 // profissional) entra; quebra de vidro vigente, entra; marca encerrada, livre. E a rota real do prontuário
-// (GET /api/pep/paciente/:p/cabecalho, pelos metadados do controller) recusa 403 sem rodar o método. SGH_NUCLEO_SEM_BANCO=1 pula.
+// (GET /api/pep/paciente/:p/cabecalho, pelos metadados do controller) recusa 403 sem rodar o método. C2-011: a gravação por
+// id genérico sem resolvedor (POST /api/enfermagem/contencao/:id/inativar) num paciente marcado não deixa nada gravado
+// (a escrita retida é desfeita), sai 403 e a tentativa fica na trilha. SGH_NUCLEO_SEM_BANCO=1 pula.
 import type { ExecutionContext } from '@nestjs/common';
 import { NucleoProprio } from '@sgh/nucleo';
-import { lastValueFrom, of } from 'rxjs';
+import { from, lastValueFrom, of } from 'rxjs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { RegistradorTrilhaPropria } from '../../autorizacao/trilha-propria.js';
+import { ContencaoController } from '../enfermagem/contencao.controller.js';
 import { DocumentosController } from '../pep/documentos.controller.js';
 import { InterceptadorAcessoRestrito } from './acesso-restrito.interceptor.js';
 import { AcessoRestritoProprio, type EntradaMarcaTela } from './acesso-restrito-proprio.js';
@@ -291,6 +295,72 @@ describe.skipIf(SEM_BANCO)('paciente com acesso restrito no banco próprio (f22_
     );
     expect(r).toBe(403);
     expect(rodou).toBe(false);
+  });
+
+  it('C2-011: gravação por id genérico (contenção :id) num paciente marcado: nada gravado, 403 e a trilha da tentativa', async () => {
+    const motivoAntes = await um<{ motivo: string }>(
+      'SELECT motivo FROM paciente_acesso_restrito WHERE id = ?',
+      [marca],
+    );
+    const contarTrilha = async () =>
+      Number(
+        (
+          await um<{ n: number }>(
+            "SELECT COUNT(*) AS n FROM trilha_auditoria WHERE entidade = 'paciente_acesso_restrito' AND dados_depois LIKE ?",
+            ['%paciente-restrito:quebra-de-vidro%'],
+          )
+        )?.n ?? 0,
+      );
+    const trilhaAntes = await contarTrilha();
+    const req: Record<string, unknown> = {
+      method: 'POST',
+      originalUrl: '/api/enfermagem/contencao/77/inativar',
+      url: '/api/enfermagem/contencao/77/inativar',
+      params: { id: '77' },
+      query: {},
+      body: { motivo: 'Lançamento errado (sintético)' },
+      headers: {},
+      sgh: {
+        sessao: {
+          estabelecimentoAtivo: hospital,
+          rede: '',
+          usuario: { id: String(m!.usuario), login: m!.login, ator: 'cliente' },
+        },
+      },
+    };
+    const ctx = {
+      getType: () => 'http',
+      getClass: () => ContencaoController,
+      getHandler: () => ContencaoController.prototype.inativar,
+      switchToHttp: () => ({ getRequest: () => req }),
+    } as unknown as ExecutionContext;
+    // O método grava (pelo núcleo real) e só então declara o paciente do recurso, como as rotas por id genérico fazem.
+    const r = await lastValueFrom(
+      new InterceptadorAcessoRestrito(s, new RegistradorTrilhaPropria(nucleo, CLIENTE_F22)).intercept(ctx, {
+        handle: () =>
+          from(
+            nucleo
+              .escrever({ cliente: CLIENTE_F22, correlacao: COR }, (e) =>
+                e.executar('UPDATE paciente_acesso_restrito SET motivo = ? WHERE id = ?', [
+                  'Gravado pela rota genérica (não pode ficar)',
+                  marca,
+                ]),
+              )
+              .then(() => {
+                req['sghAlvo'] = { paciente, tabelaAlvo: 'contencao_paciente' };
+                return { ok: true };
+              }),
+          ),
+      }),
+    ).then(
+      () => 'passou',
+      (e: { getStatus?: () => number }) => e.getStatus?.() ?? String(e),
+    );
+    expect(r).toBe(403);
+    expect(
+      await um<{ motivo: string }>('SELECT motivo FROM paciente_acesso_restrito WHERE id = ?', [marca]),
+    ).toEqual(motivoAntes);
+    expect(await contarTrilha()).toBe(trilhaAntes + 1);
   });
 
   it('porta comum do nome: a lista clínica mostra o paciente marcado pelas iniciais; o liberado da rota, por inteiro', async () => {

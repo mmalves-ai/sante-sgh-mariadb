@@ -12,6 +12,9 @@
 // central de comando, mapa cirúrgico, etiquetas) sai pela exibição da marca (iniciais, pseudônimo ou oculto), pela porta
 // comum exibicoesRestritas + mascararNomesRestritos; só o paciente cujo prontuário a rota abriu e a decisão liberou
 // aparece por inteiro. Falha fechada também aqui: sem conferir, 503.
+// Nas gravações sem paciente conferido antes do método (id genérico sem resolvedor), as escritas ficam retidas numa
+// transação (retenção do núcleo) que só confirma depois que o paciente declarado (sghAlvo) é liberado; negado, nada
+// fica gravado e a tentativa vai à trilha, fora da transação desfeita (C2-011).
 import {
   type CallHandler,
   type ExecutionContext,
@@ -23,7 +26,8 @@ import {
 import { EVENTOS_AUDITAVEIS } from '@sgh/contratos';
 import { acessoRestritoPermite, mascararNomesRestritos, pacientesNaResposta } from '@sgh/dominio-cadastro';
 import { PATH_METADATA } from '@nestjs/common/constants';
-import { from, type Observable, switchMap } from 'rxjs';
+import { abrirRetencao, foraDaRetencao, type RetencaoEscritas } from '@sgh/nucleo';
+import { catchError, finalize, from, Observable, switchMap, throwError } from 'rxjs';
 import { REGISTRADOR_TRILHA } from '../../autorizacao/auditoria.interceptor.js';
 import { correlacaoDaRequisicao, estacaoDaRequisicao } from '../../autorizacao/estacao.js';
 import type { RequisicaoAutorizada } from '../../autorizacao/guarda.js';
@@ -166,25 +170,67 @@ export class InterceptadorAcessoRestrito implements NestInterceptor {
     });
     const antes =
       alvo.paciente === null && alvo.recurso === null ? Promise.resolve(null) : this.conferir(req, alvo);
+    const metodo = ((req as { method?: string }).method ?? 'GET').toUpperCase();
+    const gravacao = !['GET', 'HEAD', 'OPTIONS'].includes(metodo);
     // Depois do método: o paciente que a própria rota declarou para a trilha (req.sghAlvo) passa pela mesma decisão,
     // o que cobre a leitura por um id que só o serviço resolve; negado, a resposta não sai.
+    // Gravação sem paciente conferido antes (id genérico sem resolvedor, C2-011): as escritas do método ficam retidas
+    // numa transação que só confirma depois que o paciente declarado (sghAlvo) passa pela decisão; negado, tudo é
+    // desfeito (nada fica no prontuário restrito) e a tentativa vai à trilha, gravada fora da transação desfeita.
     return from(antes).pipe(
-      switchMap((conferido) =>
-        proximo.handle().pipe(
-          switchMap((resposta) => {
-            const depois = idValido(req.sghAlvo?.paciente);
-            const liberado = depois ?? conferido;
-            return depois === null || depois === conferido
-              ? from(this.mascarar(req, resposta, liberado))
-              : from(
-                  this.conferir(req, { paciente: depois, recurso: null }).then(() =>
-                    this.mascarar(req, resposta, liberado),
-                  ),
-                );
+      switchMap((conferido) => {
+        const retencao = gravacao && conferido === null ? abrirRetencao() : null;
+        const metodo$ = retencao
+          ? new Observable<unknown>((assinante) =>
+              retencao.rodar(() => proximo.handle().subscribe(assinante)),
+            )
+          : proximo.handle();
+        return metodo$.pipe(
+          switchMap((resposta) => from(this.depois(req, resposta, conferido, retencao))),
+          catchError((erro: unknown) =>
+            retencao
+              ? from(retencao.desfazer().catch(() => undefined)).pipe(switchMap(() => throwError(() => erro)))
+              : throwError(() => erro),
+          ),
+          finalize(() => {
+            // Sem resposta (cancelada): nada retido fica.
+            if (retencao?.aberta) void retencao.desfazer().catch(() => undefined);
           }),
-        ),
-      ),
+        );
+      }),
     );
+  }
+
+  /** Depois do método: confere o paciente declarado (sghAlvo) e, na gravação retida, confirma ou desfaz. */
+  private async depois(
+    req: RequisicaoAutorizada,
+    resposta: unknown,
+    conferido: number | null,
+    retencao: RetencaoEscritas | null,
+  ): Promise<unknown> {
+    const depois = idValido(req.sghAlvo?.paciente);
+    const liberado = depois ?? conferido;
+    if (depois !== null && depois !== conferido) {
+      const r = await this.decidirPaciente(req, depois);
+      if (r.negada) {
+        // Primeiro desfaz (nada fica, travas soltas); depois a trilha da tentativa, fora da retenção.
+        await retencao?.desfazer().catch(() => undefined);
+        await this.negar(req, depois, r.negada);
+      }
+    }
+    if (retencao) {
+      try {
+        await retencao.confirmar();
+      } catch {
+        throw new ErroProblema(
+          'indisponivel',
+          503,
+          'Gravação não confirmada',
+          'Não foi possível confirmar a gravação; nada foi gravado.',
+        );
+      }
+    }
+    return this.mascarar(req, resposta, liberado);
   }
 
   /** Nas leituras, o nome dos pacientes marcados pela exibição da marca (o liberado pela rota fica por inteiro). */
@@ -212,31 +258,54 @@ export class InterceptadorAcessoRestrito implements NestInterceptor {
 
   /** Decide pelo paciente do alvo; devolve o paciente conferido (null: o recurso não leva a paciente nenhum). */
   private async conferir(req: RequisicaoAutorizada, alvo: AlvoRequisicao): Promise<number | null> {
-    const a = req.sgh!;
-    const porta = this.porta!;
-    let decisao: DecisaoRestrito;
     let paciente = alvo.paciente;
+    if (paciente === null && alvo.recurso !== null) {
+      try {
+        paciente = await this.porta!.pacienteDoRecurso(alvo.recurso.tipo, alvo.recurso.id);
+      } catch {
+        throw this.semDecisao();
+      }
+    }
+    if (paciente === null) return null;
+    const r = await this.decidirPaciente(req, paciente);
+    if (r.negada) await this.negar(req, paciente, r.negada);
+    return paciente;
+  }
+
+  private semDecisao(): ErroProblema {
+    return new ErroProblema(
+      'indisponivel',
+      503,
+      'Acesso restrito não conferido',
+      'Não foi possível conferir a restrição de acesso do paciente; nada foi mostrado.',
+    );
+  }
+
+  /** A decisão do domínio para o paciente; `negada` traz a decisão quando ela não libera. Sem decidir, 503. */
+  private async decidirPaciente(
+    req: RequisicaoAutorizada,
+    paciente: number,
+  ): Promise<{ negada: DecisaoRestrito | null }> {
+    const a = req.sgh!;
+    let decisao: DecisaoRestrito;
     try {
-      if (paciente === null && alvo.recurso !== null)
-        paciente = await porta.pacienteDoRecurso(alvo.recurso.tipo, alvo.recurso.id);
-      if (paciente === null) return null;
-      decisao = await porta.decidir({
+      decisao = await this.porta!.decidir({
         hospital: a.sessao.estabelecimentoAtivo ?? '',
         login: a.sessao.usuario.login ?? a.sessao.usuario.id,
         paciente,
         plataforma: a.sessao.usuario.ator === 'plataforma',
       });
     } catch {
-      throw new ErroProblema(
-        'indisponivel',
-        503,
-        'Acesso restrito não conferido',
-        'Não foi possível conferir a restrição de acesso do paciente; nada foi mostrado.',
-      );
+      throw this.semDecisao();
     }
-    if (acessoRestritoPermite(decisao.desfecho)) return paciente;
-    await this.trilha
-      ?.registrar({
+    return { negada: acessoRestritoPermite(decisao.desfecho) ? null : decisao };
+  }
+
+  /** A tentativa negada vai à trilha (fora de qualquer retenção: não se desfaz) e sai o 403. */
+  private async negar(req: RequisicaoAutorizada, paciente: number, decisao: DecisaoRestrito): Promise<never> {
+    const a = req.sgh!;
+    await foraDaRetencao(() =>
+      this.trilha?.registrar({
         evento: EVENTOS_AUDITAVEIS.permissaoNegada.codigo,
         rede: a.sessao.rede ?? '',
         hospital: a.sessao.estabelecimentoAtivo ?? '',
@@ -249,8 +318,8 @@ export class InterceptadorAcessoRestrito implements NestInterceptor {
         tabelaAlvo: 'paciente_acesso_restrito',
         idAlvo: String(decisao.marcas[0] ?? paciente),
         chaveNaturalAlvo: `paciente-restrito:${decisao.desfecho}`,
-      })
-      .catch(() => undefined);
+      }),
+    )?.catch(() => undefined);
     // O tipo é o da falta de vínculo: a tela do prontuário já oferece a quebra de vidro nele; o código distingue.
     throw new ErroProblema(
       'sem-vinculo',
