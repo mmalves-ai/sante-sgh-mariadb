@@ -35,6 +35,13 @@ export interface GuiaContaCobranca {
   /** Nulo: a carteirinha não foi identificada (a guia não gera cobrança). */
   readonly beneficiario: number | null;
   readonly contrato: number | null;
+  /**
+   * A contratação do produto do contrato (decide o pagador); nula: o cadastro não a classifica, e a guia não gera
+   * cobrança (vai para os ignorados com o motivo, sem presumir individual).
+   */
+  readonly contratacao: ContratacaoCobranca | null;
+  /** O titular do beneficiário no contrato (nulo: o próprio beneficiário é o titular). */
+  readonly titular: number | null;
   readonly tipoGuia: number | null;
   readonly regime: number | null;
   readonly prestador: number | null;
@@ -42,6 +49,21 @@ export interface GuiaContaCobranca {
   readonly fim: string;
   /** A guia é de internação (resumo de internação): a franquia considera os dias internados. */
   readonly internacao: boolean;
+}
+
+/** A contratação do produto do plano, que decide quem paga a cobrança. */
+export type ContratacaoCobranca = 'individual_familiar' | 'coletivo_empresarial' | 'coletivo_adesao';
+
+/**
+ * O pagador da cobrança da guia: no contrato individual ou familiar, o titular (o próprio beneficiário quando é ele o
+ * titular); no coletivo, nulo (a cobrança vai à fatura do contrato, como no lançamento comum).
+ */
+export function pagadorDaCobranca(
+  contratacao: ContratacaoCobranca,
+  beneficiario: number,
+  titular: number | null,
+): number | null {
+  return contratacao === 'individual_familiar' ? (titular ?? beneficiario) : null;
 }
 
 /** Um evento da conta a cobrar do beneficiário. */
@@ -52,6 +74,8 @@ export interface EventoCobrancaConta {
   readonly item: number | null;
   readonly beneficiario: number;
   readonly contrato: number;
+  /** Quem paga (pagadorDaCobranca): o titular no contrato individual ou familiar; nulo no coletivo. */
+  readonly pagador: number | null;
   readonly data: string;
   readonly valor: number;
   readonly descricao: string;
@@ -59,7 +83,7 @@ export interface EventoCobrancaConta {
   readonly diasInternacao: number | null;
 }
 
-export type MotivoIgnorado = 'sem-beneficiario' | 'sem-valor-liberado';
+export type MotivoIgnorado = 'sem-beneficiario' | 'contratacao-nao-classificada' | 'sem-valor-liberado';
 
 export interface PlanoCobrancaConta {
   readonly eventos: readonly EventoCobrancaConta[];
@@ -99,7 +123,8 @@ export function problemasDaContaParaCobranca(situacao: string): 'conta-nao-anali
 
 /**
  * O plano de lançamento da conta: a coparticipação de cada item com valor liberado e a franquia de cada guia (sobre a
- * soma liberada dos itens), da guia com beneficiário e contrato identificados; o evento que já tem lançamento (pela
+ * soma liberada dos itens), da guia com beneficiário e contrato identificados e com a contratação do produto
+ * classificada (sem ela, o pagador seria presumido: a guia vai para os ignorados); o evento que já tem lançamento (pela
  * chave) sai do plano e conta em `jaLancados`.
  */
 export function planoCobrancaDaConta(
@@ -117,7 +142,16 @@ export function planoCobrancaDaConta(
       ignorados.push({ guia: g.guia, item: null, motivo: 'sem-beneficiario' });
       continue;
     }
-    const base = { guia: g.guia, beneficiario: g.beneficiario, contrato: g.contrato };
+    if (g.contratacao === null) {
+      ignorados.push({ guia: g.guia, item: null, motivo: 'contratacao-nao-classificada' });
+      continue;
+    }
+    const base = {
+      guia: g.guia,
+      beneficiario: g.beneficiario,
+      contrato: g.contrato,
+      pagador: pagadorDaCobranca(g.contratacao, g.beneficiario, g.titular),
+    };
     let somaGuia = 0;
     for (const i of daGuia) {
       const valor = liberadoDoItem(i);

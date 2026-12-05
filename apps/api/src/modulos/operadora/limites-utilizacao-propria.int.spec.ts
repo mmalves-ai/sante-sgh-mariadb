@@ -9,9 +9,12 @@
 // contrato não entra), o do contrato soma todos os beneficiários do contrato, dois consumos simultâneos no limite do
 // contrato passam um por vez (a trava do grupo: um segue, o outro é recusado), e o nível ainda não classificado sai
 // 'nao_apurado' sem bloquear. Escrito, não rodado (rodada construir-parciais, trabalho leve).
+// P10-resto-corr: a sessão resolve o estabelecimento pelo mapa da API; a de outro estabelecimento não consome nem lê a
+// soma da família e do contrato. Escrito, não rodado.
 // SGH_NUCLEO_SEM_BANCO=1 pula.
 import { NucleoProprio } from '@sgh/nucleo';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { desligarMapaEstabelecimentos, ligarMapaEstabelecimentos } from '../cadastro/contexto-nucleo.js';
 import {
   CLIENTE,
   codigoDe,
@@ -175,6 +178,9 @@ describe.skipIf(SEM_BANCO)('limite de utilização por período (MariaDB, client
   beforeAll(async () => {
     nucleo = new NucleoProprio();
     m = await prepararMassa(nucleo);
+    // A sessão resolve o estabelecimento pelo mapa da API, como em produção.
+    desligarMapaEstabelecimentos();
+    await ligarMapaEstabelecimentos(CLIENTE, nucleo);
     // Os consumos citam a conta médica: saem antes dela.
     await limpar();
     await limparNegocio(nucleo, m);
@@ -189,6 +195,7 @@ describe.skipIf(SEM_BANCO)('limite de utilização por período (MariaDB, client
       await removerOutroTitular();
       await limparNegocio(nucleo, m);
     }
+    desligarMapaEstabelecimentos();
     await nucleo?.encerrar();
   });
 
@@ -432,6 +439,16 @@ describe.skipIf(SEM_BANCO)('limite de utilização por período (MariaDB, client
       ].sort((a, b) => a[0]! - b[0]!),
     );
     expect(await contar('consumo_limite_utilizacao')).toBe(3);
+    // P10-resto-corr: a sessão de outro estabelecimento não vê a família: não consome, não lê o saldo, e a soma do
+    // estabelecimento da massa não muda.
+    const fora = contexto(m, m.outroEst);
+    expect(await recusada(porta.consumir(fora, de(m.dependente, 1), t))).not.toBeNull();
+    expect(await porta.saldo(fora, m.dependente, MAIO).catch(() => [])).toEqual([]);
+    expect(await contar('consumo_limite_utilizacao')).toBe(3);
+    expect((await porta.saldo(contexto(m), m.beneficiario, MAIO))[0]).toMatchObject({
+      consumido: 2,
+      restante: 0,
+    });
   });
 
   it('contrato: todos os beneficiários do contrato somam em valor; o excedente bloqueado não grava', async () => {
@@ -459,6 +476,11 @@ describe.skipIf(SEM_BANCO)('limite de utilização por período (MariaDB, client
         consumido: 300,
         restante: 0,
       });
+    // P10-resto-corr: de outro estabelecimento, o contrato não existe para a sessão: nada consome nem soma.
+    const fora = contexto(m, m.outroEst);
+    expect(await recusada(porta.consumir(fora, de(outro, 1, 0), t))).not.toBeNull();
+    expect(await porta.saldo(fora, outro, MAIO).catch(() => [])).toEqual([]);
+    expect(await contar('consumo_limite_utilizacao')).toBe(3);
   });
 
   it('contrato: dois consumos simultâneos de famílias diferentes passam um por vez (um segue, o outro é recusado)', async () => {

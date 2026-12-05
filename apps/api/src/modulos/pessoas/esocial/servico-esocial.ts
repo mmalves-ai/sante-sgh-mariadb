@@ -12,7 +12,11 @@
 // D-PREVIA-536 (POL-5): a prévia do evento do trabalhador não devolve o XML (traz CPF, nome e endereço): devolve a
 // validade, os erros do XSD e as pendências; o XML se lê no detalhe do evento gravado, com leitura auditada.
 import { createHash } from 'node:crypto';
-import { pendenciaRpaAoDesfazerS1210 } from '@sgh/dominio-repasse';
+import {
+  pendenciaRpaAoConcluirS3000,
+  pendenciaRpaAoDesfazerS1210,
+  type PendenciaEsocialRpa,
+} from '@sgh/dominio-repasse';
 import {
   type ApoioEsocial,
   CATALOGO_EVENTOS_ESOCIAL,
@@ -277,6 +281,13 @@ export interface EventoMontado {
 
 /** A origem dos eventos do RPA do repasse (a mesma de ORIGEM_RPA dos periódicos, sem importar o serviço deles). */
 const ORIGEM_EVENTO_RPA = 'rpa';
+
+/** P10-resto-corr: a pendência do RPA no eSocial que muda, com a versão vista do RPA. */
+interface MudancaPendenciaRpa {
+  readonly rpa: number;
+  readonly versao: number;
+  readonly pendencia: PendenciaEsocialRpa | null;
+}
 
 export class ServicoEsocial {
   readonly apoio: ApoioGravacao<GravadorEsocial>;
@@ -1016,8 +1027,13 @@ export class ServicoEsocial {
     x: DescartarEventoEsocialEntrada,
   ): Promise<EventoEsocialResumo> {
     const alvo = (await this.eventoOu404(s, id)).evento;
-    const doRpa = await this.rpaDoEvento(s, alvo);
-    const rpa = doRpa ? this.pendenciaRpaResolvida(doRpa, alvo, 'descarte') : null;
+    // P10-resto-corr: o descarte do S-3000 que excluía o S-1210 do RPA devolve a pendência a retificar_s1210.
+    const rpa =
+      alvo.evento === 'S-3000'
+        ? await this.pendenciaRpaDoS3000(s, alvo, 'descartado')
+        : await this.rpaDoEvento(s, alvo).then((d) =>
+            d ? this.pendenciaRpaResolvida(d, alvo, 'descarte') : null,
+          );
     await this.apoio.sgh(
       s,
       E.pessoasEsocialEventoDescartado.codigo,
@@ -1042,7 +1058,7 @@ export class ServicoEsocial {
           motivo: x.motivo,
           por: s.login,
         });
-        if (rpa) await g.resolverPendenciaRpa(rpa);
+        if (rpa) await g.mudarPendenciaRpa(rpa);
       },
     );
     return (await this.detalheEvento(s, id)).evento;
@@ -1055,16 +1071,44 @@ export class ServicoEsocial {
   }
 
   /**
-   * P10-resto P02: o RPA cuja pendência no eSocial fica resolvida quando este evento dele é desfeito (exclusão pelo
-   * S-3000 ou descarte), pela regra do domínio; nulo se nada muda.
+   * P10-resto P02: a pendência do RPA no eSocial quando este evento dele é desfeito (S-3000 gerado: aguarda o aceite;
+   * descarte do S-1210 gerado: resolvida), pela regra do domínio; nulo se nada muda.
    */
   private pendenciaRpaResolvida(
     r: RpaDoEsocial,
     ev: RegistroEventoEsocial,
     como: 'exclusao' | 'descarte',
-  ): { rpa: number; versao: number } | null {
+  ): MudancaPendenciaRpa | null {
     const m = pendenciaRpaAoDesfazerS1210(r.situacao, r.pendenciaEsocial ?? null, ev.evento, como);
-    return m ? { rpa: r.id, versao: r.versao } : null;
+    return m ? { rpa: r.id, versao: r.versao, pendencia: m.pendenciaEsocial } : null;
+  }
+
+  /**
+   * P10-resto-corr: a pendência do RPA quando o S-3000 que exclui o S-1210 dele termina (aceito, rejeitado ou
+   * descartado), pela regra do domínio (pendenciaRpaAoConcluirS3000); nulo se o S-3000 não é de evento de RPA ou se
+   * nada muda. O RPA é lido no estabelecimento da sessão.
+   */
+  private async pendenciaRpaDoS3000(
+    s: SessaoCadastro,
+    s3000: RegistroEventoEsocial,
+    desfecho: 'aceito' | 'rejeitado' | 'descartado',
+    vista?: Map<number, RpaDoEsocial>,
+  ): Promise<MudancaPendenciaRpa | null> {
+    if (s3000.evento !== 'S-3000' || s3000.eventoAnterior === null) return null;
+    const ant = await this.porta.evento(this.ctx(s), s3000.eventoAnterior);
+    if (!ant) return null;
+    const lido = await this.rpaDoEvento(s, ant.evento);
+    if (!lido) return null;
+    const r = vista?.get(lido.id) ?? lido;
+    const m = pendenciaRpaAoConcluirS3000(
+      r.situacao,
+      r.pendenciaEsocial ?? null,
+      ant.evento.evento,
+      desfecho,
+    );
+    if (!m) return null;
+    vista?.set(r.id, { ...r, pendenciaEsocial: m.pendenciaEsocial, versao: r.versao + 1 });
+    return { rpa: r.id, versao: r.versao, pendencia: m.pendenciaEsocial };
   }
 
   /** Exclusão de um evento aceito do trabalhador pelo S-3000 (prévia ou gravado; segue o lote e o retorno). */
@@ -1120,7 +1164,8 @@ export class ServicoEsocial {
       eventoAnterior: alvo.id,
     };
     if (!x.gravar) return this.resultado([montado], null, !sensivel);
-    // P10-resto P02: a exclusão do S-1210 do RPA que não foi pago de novo resolve a pendência dele no eSocial.
+    // P10-resto-corr: a exclusão gerada do S-1210 do RPA que não foi pago de novo deixa a pendência aguardando o
+    // aceite do S-3000 (registrarRetorno); só o aceite a resolve.
     const rpa = doRpa ? this.pendenciaRpaResolvida(doRpa, alvo, 'exclusao') : null;
     const ids = await this.gravarEventos(
       s,
@@ -1130,7 +1175,7 @@ export class ServicoEsocial {
       sensivel,
       rpa
         ? async (g, feitos) => {
-            if (feitos.size > 0) await g.resolverPendenciaRpa(rpa);
+            if (feitos.size > 0) await g.mudarPendenciaRpa(rpa);
           }
         : undefined,
     );
@@ -1413,6 +1458,17 @@ export class ServicoEsocial {
     id: number,
     x: RetornoLoteEsocialEntrada,
   ): Promise<DetalheLoteEsocial> {
+    // P10-resto-corr: a pendência do RPA cujo S-1210 o S-3000 deste lote exclui (aguardando_exclusao) se resolve no
+    // aceite e volta a retificar_s1210 na rejeição, na mesma transação do retorno (a versão vista confere a corrida).
+    const doLote = new Map((await this.porta.eventos(this.ctx(s), { lote: id })).map((e) => [e.id, e]));
+    const vista = new Map<number, RpaDoEsocial>();
+    const pendencias = new Map<number, MudancaPendenciaRpa>();
+    for (const r of x.eventos) {
+      const ev = doLote.get(r.evento);
+      if (!ev || ev.situacao !== 'enviado') continue;
+      const m = await this.pendenciaRpaDoS3000(s, ev, r.aceito ? 'aceito' : 'rejeitado', vista);
+      if (m) pendencias.set(ev.id, m);
+    }
     await this.apoio.sgh(
       s,
       E.pessoasEsocialLoteGravado.codigo,
@@ -1444,6 +1500,8 @@ export class ServicoEsocial {
             por: s.login,
           });
           porId.set(ev.id, { ...ev, situacao: r.aceito ? 'aceito' : 'rejeitado', versao: ev.versao + 1 });
+          const pend = pendencias.get(ev.id);
+          if (pend) await g.mudarPendenciaRpa(pend);
           if (r.aceito && ev.eventoAnterior !== null) {
             const [ant] = await g.eventosComTrava([ev.eventoAnterior]);
             const para = ev.evento === 'S-3000' ? 'excluido' : 'substituido';

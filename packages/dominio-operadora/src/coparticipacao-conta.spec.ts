@@ -8,6 +8,7 @@ import {
   type GuiaContaCobranca,
   type ItemContaCobranca,
   liberadoDoItem,
+  pagadorDaCobranca,
   planoCobrancaDaConta,
   problemasDaContaParaCobranca,
 } from './coparticipacao-conta.js';
@@ -17,6 +18,8 @@ const guia = (x: Partial<GuiaContaCobranca> = {}): GuiaContaCobranca => ({
   numero: 'G1',
   beneficiario: 7,
   contrato: 3,
+  contratacao: 'individual_familiar',
+  titular: null,
   tipoGuia: 2,
   regime: 4,
   prestador: 9,
@@ -98,6 +101,28 @@ describe('plano de lançamento da conta', () => {
       { guia: 10, item: 100, motivo: 'sem-valor-liberado' },
       { guia: 11, item: null, motivo: 'sem-beneficiario' },
     ]);
+  });
+  it('contratação não classificada: a guia vai para os ignorados com o motivo, sem presumir individual', () => {
+    const p = planoCobrancaDaConta([guia({ contratacao: null })], [item()], new Set());
+    expect(p.eventos).toEqual([]);
+    expect(p.ignorados).toEqual([{ guia: 10, item: null, motivo: 'contratacao-nao-classificada' }]);
+  });
+  it('o pagador: o titular no individual ou familiar (o próprio beneficiário sem titular); nulo no coletivo', () => {
+    expect(pagadorDaCobranca('individual_familiar', 7, 5)).toBe(5);
+    expect(pagadorDaCobranca('individual_familiar', 7, null)).toBe(7);
+    expect(pagadorDaCobranca('coletivo_empresarial', 7, 5)).toBeNull();
+    expect(pagadorDaCobranca('coletivo_adesao', 7, null)).toBeNull();
+    const ind = planoCobrancaDaConta([guia({ titular: 5 })], [item()], new Set());
+    expect(ind.eventos.map((e) => [e.tipo, e.pagador])).toEqual([
+      ['coparticipacao', 5],
+      ['franquia', 5],
+    ]);
+    const col = planoCobrancaDaConta(
+      [guia({ contratacao: 'coletivo_adesao', titular: 5 })],
+      [item()],
+      new Set(),
+    );
+    expect(col.eventos.every((e) => e.pagador === null)).toBe(true);
   });
   it('a franquia da guia de internação leva os dias internados', () => {
     const p = planoCobrancaDaConta([guia({ internacao: true, fim: '2026-10-09' })], [item()], new Set());

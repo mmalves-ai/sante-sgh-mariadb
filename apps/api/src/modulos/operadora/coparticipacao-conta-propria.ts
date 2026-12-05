@@ -14,6 +14,7 @@ import {
   calcularCoparticipacao,
   calcularFranquia,
   destinoDaCoparticipacao,
+  type ContratacaoCobranca,
   type GuiaContaCobranca,
   type ItemContaCobranca,
   planoCobrancaDaConta,
@@ -157,24 +158,17 @@ async function lerConta(
     [conta, est],
     { teto: 5000 },
   );
-  // A operadora do contrato e o pagador (o titular no contrato individual ou familiar; nulo no coletivo), como no
-  // lançamento comum da cobrança.
+  // A operadora do contrato; o pagador sai do plano do domínio (pagadorDaCobranca), pela contratação classificada.
   const cobranca = new Map<number, DaGuia>(
-    linhasGuias.map((x) => [
-      num(x['id']),
-      {
-        operadora: num(x['operadora_saude_id']),
-        pagador:
-          (CONTRATACAO[txt(x['tipo_contratacao'])] ?? 1) === 1
-            ? (numOuNulo(x['titular']) ?? num(x['beneficiario_plano_id']))
-            : null,
-      },
-    ]),
+    linhasGuias.map((x) => [num(x['id']), { operadora: num(x['operadora_saude_id']) }]),
   );
   const guias: GuiaContaCobranca[] = linhasGuias.map((x) => ({
     guia: num(x['id']),
     // Sem o contrato no estabelecimento da sessão, a guia não gera cobrança (escopo por estabelecimento).
     contrato: x['operadora_saude_id'] == null ? null : numOuNulo(x['contrato_plano_id']),
+    // A contratação não classificada fica nula: a guia vai para os ignorados (nunca presumida individual).
+    contratacao: contratacaoDe(x['tipo_contratacao']),
+    titular: numOuNulo(x['titular']),
     numero: txt(x['numero_guia_prestador']),
     beneficiario: numOuNulo(x['beneficiario_plano_id']),
     tipoGuia: numOuNulo(x['tipo_guia_plano_id']),
@@ -215,7 +209,12 @@ async function lerConta(
 
 interface DaGuia {
   readonly operadora: number;
-  readonly pagador: number | null;
+}
+
+/** A contratação do produto como o domínio a conhece; o valor fora da lista fica nulo (não classificada). */
+function contratacaoDe(v: unknown): ContratacaoCobranca | null {
+  const t = v == null ? '' : txt(v);
+  return t in CONTRATACAO ? (t as ContratacaoCobranca) : null;
 }
 
 async function tipoLancamento(tx: TxOperacao, codigo: string): Promise<number> {
@@ -236,7 +235,8 @@ async function lancar(g: GravadorContaCobranca, e: LancarDaContaEntrada): Promis
   const lidas = await tx.consultar(
     `SELECT lc.chave_evento_conta FROM lancamento_coparticipacao lc
        JOIN guia_conta_recebida gr ON gr.id = lc.guia_conta_recebida_id
-      WHERE gr.lote_conta_recebida_id = ? AND lc.estabelecimento_id = ? AND lc.chave_evento_conta IS NOT NULL`,
+      WHERE gr.lote_conta_recebida_id = ? AND lc.estabelecimento_id = ? AND lc.chave_evento_conta IS NOT NULL
+        AND lc.excluido_em IS NULL`,
     [e.conta, est],
     { teto: 20000 },
   );
@@ -284,7 +284,7 @@ async function lancar(g: GravadorContaCobranca, e: LancarDaContaEntrada): Promis
           await g.cobranca.incluir({
             operadora: daGuia.operadora,
             contrato: ev.contrato,
-            beneficiario: daGuia.pagador,
+            beneficiario: ev.pagador,
             tipo: 2,
             competencia: e.competencia,
             descricao: `Coparticipação: ${ev.descricao}`.slice(0, 200),
@@ -363,7 +363,7 @@ async function lancar(g: GravadorContaCobranca, e: LancarDaContaEntrada): Promis
         await g.cobranca.incluir({
           operadora: daGuia.operadora,
           contrato: ev.contrato,
-          beneficiario: daGuia.pagador,
+          beneficiario: ev.pagador,
           tipo: 2,
           competencia: e.competencia,
           descricao: `Franquia: ${ev.descricao}`.slice(0, 200),

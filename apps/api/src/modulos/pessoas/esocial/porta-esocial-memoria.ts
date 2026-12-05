@@ -139,12 +139,12 @@ export class PortaEsocialMemoria implements PortaEsocial {
           versao: atual.versao + 1,
         });
       },
-      resolverPendenciaRpa: async (x) => {
+      mudarPendenciaRpa: async (x) => {
         const atual = marcas.get(x.rpa) ?? this.rpasSinteticos.get(x.rpa);
         if (!atual || atual.empresa !== c.estabelecimento)
           throw recusa('nao-encontrado', 'O RPA não existe neste estabelecimento.');
         if (atual.versao !== x.versao) throw desatualizado();
-        marcas.set(x.rpa, { ...atual, pendenciaEsocial: null, versao: atual.versao + 1 });
+        marcas.set(x.rpa, { ...atual, pendenciaEsocial: x.pendencia, versao: atual.versao + 1 });
       },
       empregadores: async (empresa) => this.listaEmpregadores(s, empresa),
       incluirEmpregador: async (x) => {

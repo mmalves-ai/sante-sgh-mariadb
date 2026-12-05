@@ -19,6 +19,7 @@ import type {
   TransmissorEsocial,
 } from '@sgh/contratos';
 import type { ContextoPortaM18, PortaGravacaoM18 } from '../../exames/public-api.js';
+import type { PendenciaEsocialRpa } from '@sgh/dominio-repasse';
 
 export const PORTA_ESOCIAL = Symbol('PORTA_ESOCIAL');
 
@@ -286,10 +287,16 @@ export interface GravadorEsocial {
   /** P10 P02: o RPA informado ao eSocial (situação e instante do envio), na mesma transação dos eventos. */
   marcarRpaInformado(x: MarcaRpaInformado): Promise<void>;
   /**
-   * P10-resto P02: a pendência do RPA no eSocial resolvida pela exclusão (S-3000) ou pelo descarte do S-1210, na mesma
-   * transação do evento (a regra é do domínio, pendenciaRpaAoDesfazerS1210; a versão vista confere a concorrência).
+   * P10-resto P02: a pendência do RPA no eSocial mudada pelo evento que a atende, na mesma transação dele: o descarte
+   * do S-1210 a resolve; a exclusão (S-3000) gerada a deixa `aguardando_exclusao`; o retorno ou o descarte do S-3000 a
+   * resolve ou a devolve a `retificar_s1210` (regras do domínio, pendenciaRpaAoDesfazerS1210 e
+   * pendenciaRpaAoConcluirS3000; a versão vista confere a concorrência).
    */
-  resolverPendenciaRpa(x: { readonly rpa: number; readonly versao: number }): Promise<void>;
+  mudarPendenciaRpa(x: {
+    readonly rpa: number;
+    readonly versao: number;
+    readonly pendencia: PendenciaEsocialRpa | null;
+  }): Promise<void>;
 }
 
 export interface PortaEsocial extends PortaGravacaoM18<GravadorEsocial> {

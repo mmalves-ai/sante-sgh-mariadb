@@ -233,6 +233,35 @@ describe.skipIf(SEM_BANCO)(
       expect(Number(n!['n'])).toBe(primeira.lancados.length);
     });
 
+    it('P10-resto-corr: o lançamento estornado (excluido_em) libera a chave do evento e a conta lança de novo', async () => {
+      const r = await receber('980006', true);
+      const primeira = await lancar(r.id);
+      expect(primeira.lancados.length).toBeGreaterThan(0);
+      const sql = `SELECT lc.id, lc.chave_evento_conta, lc.excluido_em FROM lancamento_coparticipacao lc
+          JOIN guia_conta_recebida g ON g.id = lc.guia_conta_recebida_id
+         WHERE g.lote_conta_recebida_id = ? ORDER BY lc.id`;
+      const antes = await ler(sql, [r.id]);
+      // O estorno do lançamento (exclusão lógica): a chave gerada fica nula e a UNIQUE não o conta mais.
+      await escrever(
+        `UPDATE lancamento_coparticipacao SET excluido_em = NOW(3), versao = versao + 1
+          WHERE id IN (${antes.map(() => '?').join(',')})`,
+        antes.map((x) => Number(x['id'])),
+      );
+      const estornados = await ler(sql, [r.id]);
+      expect(estornados.every((x) => x['chave_evento_conta'] === null)).toBe(true);
+      const segunda = await lancar(r.id);
+      expect(segunda.jaLancados).toBe(0);
+      expect(segunda.lancados.length).toBe(primeira.lancados.length);
+      const depois = await ler(sql, [r.id]);
+      const vivos = depois.filter((x) => x['excluido_em'] === null);
+      expect(vivos).toHaveLength(primeira.lancados.length);
+      expect(vivos.map((x) => String(x['chave_evento_conta'])).sort()).toEqual(
+        antes.map((x) => String(x['chave_evento_conta'])).sort(),
+      );
+      // Relançada, a conta volta a ser idempotente.
+      expect((await lancar(r.id)).lancados).toEqual([]);
+    });
+
     it('a conta de outro estabelecimento é inexistente para a sessão', async () => {
       const r = await receber('980004', true);
       expect(await lancar(r.id, m.outroEst).catch((e: unknown) => codigoDe(e))).toMatch(

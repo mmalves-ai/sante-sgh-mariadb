@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ehSituacaoRpa,
+  pendenciaRpaAoConcluirS3000,
   pendenciaRpaAoDesfazerS1210,
   rpaAoReabrirTitulo,
   rpaAposBaixaDoTitulo,
@@ -49,16 +50,20 @@ describe('P10 P02: situação do RPA (eSocial e baixa do título)', () => {
     expect(rpaAoReabrirTitulo('enviado_esocial', false, true, 'nenhum')).toBeNull();
     expect(rpaAoReabrirTitulo('cancelado', false, false, 'nenhum')).toBeNull();
   });
-  it('S-1210 desfeito sem novo pagamento: a exclusão resolve retificar, o descarte resolve descartar', () => {
+  it('S-1210 desfeito sem novo pagamento: a exclusão gerada aguarda o aceite, o descarte resolve descartar', () => {
     expect(pendenciaRpaAoDesfazerS1210('enviado_esocial', 'retificar_s1210', 'S-1210', 'exclusao')).toEqual({
-      pendenciaEsocial: null,
+      pendenciaEsocial: 'aguardando_exclusao',
     });
     expect(pendenciaRpaAoDesfazerS1210('emitido', 'descartar_s1210', 'S-1210', 'descarte')).toEqual({
       pendenciaEsocial: null,
     });
     expect(pendenciaRpaAoDesfazerS1210('cancelado', 'retificar_s1210', 'S-1210', 'exclusao')).toEqual({
-      pendenciaEsocial: null,
+      pendenciaEsocial: 'aguardando_exclusao',
     });
+    // Uma segunda exclusão gerada com a primeira ainda aguardando não muda nada.
+    expect(
+      pendenciaRpaAoDesfazerS1210('enviado_esocial', 'aguardando_exclusao', 'S-1210', 'exclusao'),
+    ).toBeNull();
     // Pago de novo: a pendência fica até o S-1210 novo.
     expect(pendenciaRpaAoDesfazerS1210('pago', 'retificar_s1210', 'S-1210', 'exclusao')).toBeNull();
     // O S-1200 não resolve a pendência do pagamento.
@@ -73,5 +78,32 @@ describe('P10 P02: situação do RPA (eSocial e baixa do título)', () => {
       pendenciaRpaAoDesfazerS1210('enviado_esocial', 'descartar_s1210', 'S-1210', 'exclusao'),
     ).toBeNull();
     expect(pendenciaRpaAoDesfazerS1210('enviado_esocial', null, 'S-1210', 'exclusao')).toBeNull();
+  });
+  it('S-3000 do S-1210: só o aceite resolve; rejeitado ou descartado volta a retificar', () => {
+    expect(pendenciaRpaAoConcluirS3000('enviado_esocial', 'aguardando_exclusao', 'S-1210', 'aceito')).toEqual(
+      {
+        pendenciaEsocial: null,
+      },
+    );
+    expect(pendenciaRpaAoConcluirS3000('emitido', 'aguardando_exclusao', 'S-1210', 'rejeitado')).toEqual({
+      pendenciaEsocial: 'retificar_s1210',
+    });
+    expect(
+      pendenciaRpaAoConcluirS3000('enviado_esocial', 'aguardando_exclusao', 'S-1210', 'descartado'),
+    ).toEqual({
+      pendenciaEsocial: 'retificar_s1210',
+    });
+    // Pago de novo enquanto o S-3000 corria: o pagamento novo ainda pede o S-1210.
+    expect(pendenciaRpaAoConcluirS3000('pago', 'aguardando_exclusao', 'S-1210', 'aceito')).toEqual({
+      pendenciaEsocial: 'retificar_s1210',
+    });
+    // Outro evento excluído ou outra pendência: nada muda.
+    expect(
+      pendenciaRpaAoConcluirS3000('enviado_esocial', 'aguardando_exclusao', 'S-1200', 'aceito'),
+    ).toBeNull();
+    expect(
+      pendenciaRpaAoConcluirS3000('enviado_esocial', 'retificar_s1210', 'S-1210', 'rejeitado'),
+    ).toBeNull();
+    expect(pendenciaRpaAoConcluirS3000('enviado_esocial', null, 'S-1210', 'aceito')).toBeNull();
   });
 });

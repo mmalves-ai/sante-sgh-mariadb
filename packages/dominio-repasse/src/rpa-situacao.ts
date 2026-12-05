@@ -34,9 +34,10 @@ export function rpaAposBaixaDoTitulo(
  * P10-corr (encontro de contas e estorno da baixa): a pendência do RPA no eSocial quando o pagamento dele é desfeito
  * depois de o S-1210 existir. `descartar_s1210`: o S-1210 foi gerado e ainda não saiu (descarte-o antes de
  * transmitir); `retificar_s1210`: o S-1210 já foi transmitido ou aceito (retifique com a nova data, ou exclua se o RPA
- * não for mais pago).
+ * não for mais pago); `aguardando_exclusao`: o S-3000 que exclui o S-1210 foi gerado e a pendência espera o aceite
+ * dele no eSocial (rejeitado ou descartado, volta a `retificar_s1210`).
  */
-export const PENDENCIAS_ESOCIAL_RPA = ['descartar_s1210', 'retificar_s1210'] as const;
+export const PENDENCIAS_ESOCIAL_RPA = ['descartar_s1210', 'retificar_s1210', 'aguardando_exclusao'] as const;
 export type PendenciaEsocialRpa = (typeof PENDENCIAS_ESOCIAL_RPA)[number];
 
 /** O S-1210 deste RPA no eSocial: nenhum (ou descartado/rejeitado), gerado sem sair, ou transmitido/aceito. */
@@ -68,18 +69,36 @@ export function rpaAoReabrirTitulo(
 }
 
 /**
- * P10-resto P02: a pendência do RPA no eSocial quando o S-1210 dele é desfeito sem um novo pagamento. A exclusão
- * (S-3000 do S-1210 aceito) resolve `retificar_s1210`; o descarte do S-1210 gerado e não enviado resolve
- * `descartar_s1210`. Só resolve com o RPA fora de `pago`: pago de novo, o pagamento ainda precisa do S-1210 novo, e a
- * pendência fica até ele. O S-1200 não resolve (a pendência é do evento do pagamento). Nulo: nada muda.
+ * P10-resto P02: a pendência do RPA no eSocial quando o S-1210 dele é desfeito sem um novo pagamento. O descarte do
+ * S-1210 gerado e não enviado resolve `descartar_s1210` (nada saiu ao eSocial). A exclusão gerada (S-3000 do S-1210
+ * aceito) NÃO resolve `retificar_s1210`: a pendência passa a `aguardando_exclusao` e só se resolve no aceite do S-3000
+ * (pendenciaRpaAoConcluirS3000). Só muda com o RPA fora de `pago`: pago de novo, o pagamento ainda precisa do S-1210
+ * novo, e a pendência fica até ele. O S-1200 não muda nada (a pendência é do evento do pagamento). Nulo: nada muda.
  */
 export function pendenciaRpaAoDesfazerS1210(
   atual: SituacaoRpa,
   pendencia: string | null,
   evento: string,
   como: 'exclusao' | 'descarte',
-): { readonly pendenciaEsocial: null } | null {
+): { readonly pendenciaEsocial: PendenciaEsocialRpa | null } | null {
   if (evento !== 'S-1210' || atual === 'pago') return null;
-  const resolvida = como === 'exclusao' ? 'retificar_s1210' : 'descartar_s1210';
-  return pendencia === resolvida ? { pendenciaEsocial: null } : null;
+  if (como === 'descarte') return pendencia === 'descartar_s1210' ? { pendenciaEsocial: null } : null;
+  return pendencia === 'retificar_s1210' ? { pendenciaEsocial: 'aguardando_exclusao' } : null;
+}
+
+/**
+ * P10-resto-corr: o desfecho do S-3000 que exclui o S-1210 do RPA com a pendência `aguardando_exclusao`. Aceito: a
+ * exclusão valeu e a pendência se resolve; com o RPA pago de novo nesse meio tempo, o pagamento novo ainda precisa do
+ * S-1210, e a pendência volta a `retificar_s1210`. Rejeitado ou descartado: o S-1210 continua valendo no eSocial, e a
+ * pendência volta a `retificar_s1210`. Outro evento excluído, ou outra pendência: nada muda (nulo).
+ */
+export function pendenciaRpaAoConcluirS3000(
+  atual: SituacaoRpa,
+  pendencia: string | null,
+  eventoExcluido: string,
+  desfecho: 'aceito' | 'rejeitado' | 'descartado',
+): { readonly pendenciaEsocial: PendenciaEsocialRpa | null } | null {
+  if (eventoExcluido !== 'S-1210' || pendencia !== 'aguardando_exclusao') return null;
+  if (desfecho === 'aceito' && atual !== 'pago') return { pendenciaEsocial: null };
+  return { pendenciaEsocial: 'retificar_s1210' };
 }

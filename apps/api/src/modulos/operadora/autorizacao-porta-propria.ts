@@ -967,7 +967,8 @@ export class PortaAutorizacaoOperadoraPropria
         return { id: a.id, versao };
       },
       // Fora da gravação com a guarda (gravar desta porta), a resposta com anexo não tem onde guardar o arquivo.
-      responderComplementoPortal: () => {
+      // A recusa é assíncrona (promessa rejeitada), como as demais operações do gravador.
+      async responderComplementoPortal() {
         throw recusa('armazenamento-indisponivel', 'O armazenamento de arquivos não está configurado.');
       },
       async responderPortalComArquivos(a, guardar) {

@@ -171,6 +171,29 @@ async function montar(comRubricas = true) {
   return { porta, periodicos, esocial, s };
 }
 
+/** O evento num lote enviado ao coletor, com o retorno aceito (recibo sintético) ou rejeitado. */
+async function retorno(
+  m: Awaited<ReturnType<typeof montar>>,
+  evento: number,
+  aceito: boolean,
+): Promise<void> {
+  const l = await m.esocial.montarLote(m.s, { empresa: RPA.empresa, eventos: [evento] });
+  const e = await m.esocial.enviarLote(m.s, l.lote.id, { versao: l.lote.versao });
+  await m.esocial.registrarRetorno(m.s, l.lote.id, {
+    versao: e.lote.versao,
+    protocolo: null,
+    eventos: [
+      {
+        evento,
+        aceito,
+        recibo: aceito ? `1.1.${String(evento).padStart(19, '0')}` : null,
+        codigo: aceito ? '201' : '1010',
+        descricao: aceito ? 'Sucesso' : 'Rejeição sintética',
+      },
+    ],
+  });
+}
+
 describe('P10 P02: eventos do eSocial do RPA do autônomo', () => {
   it('prévia: S-1200 válido no XSD e S-1210 pendente sem o pagamento; nada gravado nem marcado', async () => {
     const m = await montar();
@@ -291,7 +314,45 @@ describe('P10 P02: eventos do eSocial do RPA do autônomo', () => {
     expect(m.porta.rpasSinteticos.get(RPA.id)!.pendenciaEsocial).toBe('retificar_s1210');
     const ex = await m.esocial.excluir(m.s, aceito, { versao: alvo.versao, motivo, gravar: true });
     expect(ex.eventos.map((e) => [e.evento, e.pendencias.length, e.xml])).toEqual([['S-3000', 0, null]]);
+    // P10-resto-corr: o S-3000 só gerado não resolve: a pendência aguarda o aceite dele.
+    expect(m.porta.rpasSinteticos.get(RPA.id)!.pendenciaEsocial).toBe('aguardando_exclusao');
+    await retorno(m, ex.eventos[0]!.id!, true);
     expect(m.porta.rpasSinteticos.get(RPA.id)!.pendenciaEsocial).toBeNull();
+  });
+
+  it('P10-resto-corr: S-3000 do S-1210 rejeitado ou descartado devolve a pendência a retificar', async () => {
+    const m = await montar();
+    m.porta.rpasSinteticos.set(RPA.id, { ...RPA, situacao: 'pago', pagoEm: '2026-11-05' });
+    const r = await m.periodicos.gerarEventosRpa(m.s, RPA.id, { gravar: true, eventos: ['S-1210'] });
+    const id = r.eventos[0]!.id!;
+    await retorno(m, id, true);
+    const pago = m.porta.rpasSinteticos.get(RPA.id)!;
+    m.porta.rpasSinteticos.set(RPA.id, {
+      ...pago,
+      situacao: 'enviado_esocial',
+      pagoEm: null,
+      pendenciaEsocial: 'retificar_s1210',
+    });
+    const motivo = 'RPA não será pago de novo';
+    const excluir = async () => {
+      const alvo = (await m.porta.evento(m.s.porta, id))!.evento;
+      const ex = await m.esocial.excluir(m.s, id, { versao: alvo.versao, motivo, gravar: true });
+      expect(m.porta.rpasSinteticos.get(RPA.id)!.pendenciaEsocial).toBe('aguardando_exclusao');
+      return ex.eventos[0]!.id!;
+    };
+    // Rejeitado: o S-1210 continua valendo no eSocial.
+    const rejeitado = await excluir();
+    await retorno(m, rejeitado, false);
+    expect(m.porta.rpasSinteticos.get(RPA.id)!.pendenciaEsocial).toBe('retificar_s1210');
+    // Descartar o S-3000 rejeitado não muda a pendência (já voltou a retificar).
+    const rej = (await m.porta.evento(m.s.porta, rejeitado))!.evento;
+    await m.esocial.descartar(m.s, rejeitado, { versao: rej.versao, motivo: 'Rejeitado pelo eSocial' });
+    expect(m.porta.rpasSinteticos.get(RPA.id)!.pendenciaEsocial).toBe('retificar_s1210');
+    // Gerado e descartado antes de sair: volta a retificar.
+    const gerado = await excluir();
+    const g = (await m.porta.evento(m.s.porta, gerado))!.evento;
+    await m.esocial.descartar(m.s, gerado, { versao: g.versao, motivo: 'Exclusão desistida' });
+    expect(m.porta.rpasSinteticos.get(RPA.id)!.pendenciaEsocial).toBe('retificar_s1210');
   });
 
   it('P10-resto: RPA pago de novo: a exclusão do S-1210 antigo não resolve (falta o S-1210 novo)', async () => {

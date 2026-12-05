@@ -6,9 +6,10 @@
 // é achado pela origem e pela referência (a regra do serviço o deixa de fora com a pendência evento-em-andamento).
 // Massa sintética (RPA de série TST, XML de teste, nenhuma pessoa nova: usa um profissional existente do cliente de
 // teste e só o id dele); o que o teste cria é apagado no fim (a trilha fica: é só de inclusão).
-// P10-resto P02: o RPA que não é pago de novo tem o S-1210 excluído (S-3000): a exclusão gravada resolve a pendência
-// (resolverPendenciaRpa) na MESMA transação do S-3000; a versão velha recusa; o RPA de outro estabelecimento é 404.
-// Escrito, não rodado (rodada P10, trabalho leve).
+// P10-resto P02 e P10-resto-corr: o RPA que não é pago de novo tem o S-1210 excluído (S-3000): a exclusão gravada
+// deixa a pendência 'aguardando_exclusao' (mudarPendenciaRpa) na MESMA transação do S-3000 (o CHECK aceita o valor
+// novo); o aceite do S-3000 a resolve e a rejeição a devolve a 'retificar_s1210', na transação do retorno; a versão
+// velha recusa; o RPA de outro estabelecimento é 404. Escrito, não rodado (rodada P10, trabalho leve).
 // Rodar: vitest run --config apps/api/vitest.integracao.config.ts src/modulos/pessoas/esocial/rpa-eventos.int.spec.ts
 import { randomInt } from 'node:crypto';
 import { type ContextoNucleo, NucleoProprio } from '@sgh/nucleo';
@@ -259,7 +260,7 @@ describe.skipIf(SEM_BANCO)('P10 P02: eventos do eSocial do RPA no MariaDB (clien
     expect(await porta.rpa(contexto(), rpa)).toMatchObject({ situacao: 'pago' });
   });
 
-  it('P10-resto: o S-3000 do S-1210 do RPA não pago de novo resolve a pendência na mesma transação', async () => {
+  it('P10-resto-corr: o S-3000 do S-1210 do RPA não pago de novo aguarda o aceite; só o aceite resolve a pendência', async () => {
     // O título reaberto depois do S-1210 aceito (rpaAoReabrirTitulo): o RPA volta a enviado_esocial com retificar.
     const s1210 = await banco(
       `SELECT e.id FROM evento_esocial e JOIN tipo_evento_esocial t ON t.id = e.tipo_evento_esocial_id
@@ -288,7 +289,7 @@ describe.skipIf(SEM_BANCO)('P10 P02: eventos do eSocial do RPA no MariaDB (clien
     await expect(
       porta.gravarSgh(contexto(), trilha, async (g) => {
         await g.incluirEvento(exclusao());
-        await g.resolverPendenciaRpa({ rpa, versao: reaberto!.versao });
+        await g.mudarPendenciaRpa({ rpa, versao: reaberto!.versao, pendencia: 'aguardando_exclusao' });
         throw new Error('falha sintética depois da resolução');
       }),
     ).rejects.toThrow(/Nada foi gravado/);
@@ -296,17 +297,19 @@ describe.skipIf(SEM_BANCO)('P10 P02: eventos do eSocial do RPA no MariaDB (clien
 
     // A versão velha recusa (concorrência); o RPA de outro estabelecimento é 404.
     await expect(
-      porta.gravarSgh(contexto(), trilha, (g) => g.resolverPendenciaRpa({ rpa, versao: 1 })),
+      porta.gravarSgh(contexto(), trilha, (g) =>
+        g.mudarPendenciaRpa({ rpa, versao: 1, pendencia: 'aguardando_exclusao' }),
+      ),
     ).rejects.toThrow();
     await expect(
       porta.gravarSgh(contexto(est + 1_000_000), trilha, (g) =>
-        g.resolverPendenciaRpa({ rpa, versao: reaberto!.versao }),
+        g.mudarPendenciaRpa({ rpa, versao: reaberto!.versao, pendencia: 'aguardando_exclusao' }),
       ),
     ).rejects.toThrow();
 
     const id = await porta.gravarSgh(contexto(), trilha, async (g) => {
       const x = await g.incluirEvento(exclusao());
-      await g.resolverPendenciaRpa({ rpa, versao: reaberto!.versao });
+      await g.mudarPendenciaRpa({ rpa, versao: reaberto!.versao, pendencia: 'aguardando_exclusao' });
       return x;
     });
     eventos.push(id);
@@ -318,7 +321,58 @@ describe.skipIf(SEM_BANCO)('P10 P02: eventos do eSocial do RPA no MariaDB (clien
     expect(ex).toMatchObject({ tipo_operacao: 'exclusao', codigo_esocial: 'S-3000' });
     expect(Number(ex!['evento_retificado_id'])).toBe(alvo);
     const r = await banco('SELECT situacao, pago_em, pendencia_esocial, versao FROM rpa WHERE id = ?', [rpa]);
-    expect(r).toMatchObject({ situacao: 'enviado_esocial', pago_em: null, pendencia_esocial: null });
+    expect(r).toMatchObject({
+      situacao: 'enviado_esocial',
+      pago_em: null,
+      pendencia_esocial: 'aguardando_exclusao',
+    });
     expect(Number(r!['versao'])).toBe(reaberto!.versao + 1);
+
+    // A rejeição do S-3000 devolve a pendência a retificar_s1210 na transação do retorno; o S-3000 novo, aceito, a
+    // resolve. Valor fora do CHECK recusa.
+    const retorno = async (aceito: boolean, pendencia: 'retificar_s1210' | null) => {
+      const ev = (await porta.evento(contexto(), id))?.evento;
+      const atual = (await porta.rpa(contexto(), rpa))!;
+      await porta.gravarSgh(contexto(), trilha, async (g) => {
+        await g.mudarSituacaoEvento({
+          id: ev!.id,
+          versao: ev!.versao,
+          situacao: aceito ? 'aceito' : 'rejeitado',
+          recibo: aceito ? '1.1.0000000000000000099' : null,
+          retorno: { codigo: aceito ? '201' : '1010', descricao: aceito ? 'Sucesso' : 'Rejeição sintética' },
+          por: 'SINT.TESTE',
+        });
+        await g.mudarPendenciaRpa({ rpa, versao: atual.versao, pendencia });
+      });
+    };
+    await retorno(false, 'retificar_s1210');
+    expect(await porta.rpa(contexto(), rpa)).toMatchObject({ pendenciaEsocial: 'retificar_s1210' });
+    await expect(
+      nucleo!.escrever({ cliente: CLIENTE, correlacao: `${CORRELACAO}-check` }, (e) =>
+        e.executar("UPDATE rpa SET pendencia_esocial = 'qualquer' WHERE id = ?", [rpa]),
+      ),
+    ).rejects.toThrow();
+    const atual = (await porta.rpa(contexto(), rpa))!;
+    const id2 = await porta.gravarSgh(contexto(), trilha, async (g) => {
+      const x = await g.incluirEvento(exclusao());
+      await g.mudarPendenciaRpa({ rpa, versao: atual.versao, pendencia: 'aguardando_exclusao' });
+      return x;
+    });
+    eventos.push(id2);
+    expect(await porta.rpa(contexto(), rpa)).toMatchObject({ pendenciaEsocial: 'aguardando_exclusao' });
+    const s3000 = await porta.evento(contexto(), id2);
+    const depois = (await porta.rpa(contexto(), rpa))!;
+    await porta.gravarSgh(contexto(), trilha, async (g) => {
+      await g.mudarSituacaoEvento({
+        id: id2,
+        versao: s3000!.evento.versao,
+        situacao: 'aceito',
+        recibo: '1.1.0000000000000000098',
+        retorno: { codigo: '201', descricao: 'Sucesso' },
+        por: 'SINT.TESTE',
+      });
+      await g.mudarPendenciaRpa({ rpa, versao: depois.versao, pendencia: null });
+    });
+    expect(await porta.rpa(contexto(), rpa)).toMatchObject({ pendenciaEsocial: null });
   });
 });
