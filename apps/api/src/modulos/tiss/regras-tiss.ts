@@ -9,7 +9,7 @@
 // a situação e o valor aceito da glosa saem das decisões dos itens.
 import type { ContaTiss } from '@sgh/contratos';
 import { ROTULO_TIPO_GUIA } from '@sgh/dominio-faturamento';
-import type { SituacaoContaOnda } from '@sgh/contratos/regras-faturamento';
+import type { SituacaoContaOnda } from '@sgh/dominio-faturamento';
 
 type NaturezaItemTiss = ContaTiss['itens'][number]['natureza'];
 

@@ -267,13 +267,14 @@ export * from './permissoes/suprimentos.js';
 export * from './farmacia/entradas.js';
 export * from './farmacia/respostas.js';
 export * from './permissoes/farmacia.js';
-// M30: conta do paciente, lançamentos e auditoria de contas (as regras puras em @sgh/contratos/regras-faturamento).
+// M30: conta do paciente, lançamentos e auditoria de contas (as regras puras em @sgh/dominio-faturamento, C2-035).
+export * from './faturamento/vocabulario-conta.js';
 export * from './faturamento/entradas.js';
 export * from './faturamento/respostas.js';
 export * from './faturamento/carater-atendimento.js';
 export * from './faturamento/preco-particular.js';
 export * from './permissoes/faturamento.js';
-// M31: TISS, competência, demonstrativos, glosa e recurso (as regras puras em @sgh/contratos/regras-faturamento).
+// M31: TISS, competência, demonstrativos, glosa e recurso (as regras puras em @sgh/dominio-faturamento, C2-035).
 export * from './faturamento/tiss-entradas.js';
 export * from './faturamento/tiss-respostas.js';
 export * from './faturamento/tiss-lote.js';

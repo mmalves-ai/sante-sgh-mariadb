@@ -27,7 +27,18 @@ import {
   respostasDoSetorOnda4,
   setorExigeAbertura,
   setoresOnda4DaChave,
+  type ConferirAberturaCompetencia,
 } from './onda4.js';
+
+// A conferência real mora em @sgh/dominio-faturamento (testada lá, onda4.spec.ts); aqui, o calendário de janeiro e
+// fevereiro de 2027 com o feriado de 01/01: a abertura de janeiro é 04/01 e a de fevereiro é 01/02.
+const ABERTURAS: Readonly<Record<string, string>> = { '2027-01': '2027-01-04', '2027-02': '2027-02-01' };
+const conferir: ConferirAberturaCompetencia = (data) => {
+  const competencia = data.slice(0, 7);
+  const abertura = ABERTURAS[competencia]!;
+  const ok = data === abertura;
+  return { ok, competencia, abertura, proximaAbertura: ok ? null : ABERTURAS['2027-02']! };
+};
 
 const NOMES = [
   'faturamento.fecharConta',
@@ -136,22 +147,36 @@ describe('regra 1: início na abertura de uma competência', () => {
       motivoForaDaAbertura(
         [{ item: 'abertura-da-competencia', situacao: 'cumprido', em: '2027-01-04' }],
         feriados,
+        conferir,
       ),
     ).toBeNull();
     const m = motivoForaDaAbertura(
       [{ item: 'abertura-da-competencia', situacao: 'cumprido', em: '2027-01-05' }],
       feriados,
+      conferir,
     );
     expect(m).toContain('04/01/2027');
     expect(m).toContain('01/02/2027');
     expect(
-      motivoForaDaAbertura([{ item: 'abertura-da-competencia', situacao: 'pendente', em: null }], feriados),
+      motivoForaDaAbertura(
+        [{ item: 'abertura-da-competencia', situacao: 'pendente', em: null }],
+        feriados,
+        conferir,
+      ),
     ).toBeNull();
     expect(
-      motivoForaDaAbertura([{ item: 'abertura-da-competencia', situacao: 'cumprido', em: null }], feriados),
+      motivoForaDaAbertura(
+        [{ item: 'abertura-da-competencia', situacao: 'cumprido', em: null }],
+        feriados,
+        conferir,
+      ),
     ).toMatch(/Informe/);
     expect(
-      motivoForaDaAbertura([{ item: 'aceite-jornada', situacao: 'cumprido', em: '2027-01-05' }], feriados),
+      motivoForaDaAbertura(
+        [{ item: 'aceite-jornada', situacao: 'cumprido', em: '2027-01-05' }],
+        feriados,
+        conferir,
+      ),
     ).toBeNull();
   });
 
@@ -175,6 +200,7 @@ describe('regra 1: início na abertura de uma competência', () => {
       base,
       [{ item: 'abertura-da-competencia', situacao: 'cumprido', em: '2027-01-05' }],
       feriados,
+      conferir,
     );
     expect(fora.podeLiberar).toBe(false);
     expect(fora.itens[0]!.falta).toContain('04/01/2027');
@@ -183,6 +209,7 @@ describe('regra 1: início na abertura de uma competência', () => {
         base,
         [{ item: 'abertura-da-competencia', situacao: 'cumprido', em: '2027-01-04' }],
         feriados,
+        conferir,
       ),
     ).toBe(base);
   });

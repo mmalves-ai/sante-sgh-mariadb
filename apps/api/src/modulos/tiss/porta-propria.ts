@@ -32,7 +32,7 @@ import type {
   PainelGlosa,
   PrazoEnvio,
 } from '@sgh/contratos';
-import type { LinhaContasCompetencia } from '@sgh/contratos/regras-faturamento';
+import type { LinhaContasCompetencia } from '@sgh/dominio-faturamento';
 import {
   avisoInferida,
   cicloValido,

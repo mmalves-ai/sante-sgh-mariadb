@@ -1,13 +1,12 @@
 // Regras puras do faturamento. M09: estrutura da mensagem TISS 04.03.00, guias de prova, hash do epílogo e
 // validação no XSD oficial (cap-12 §12.2; DP-37, DP-47.7). O gerador a partir da conta é do M31.
 // M30: as regras da conta do paciente (situação, grupo do item, fechamento e reabertura, explicador de preço, vigência,
-// pacote, réguas de data, particular, escopo por convênio e faturabilidade), que moram em
-// `@sgh/contratos/regras-faturamento` (o adaptador do legado também as confere); aqui ficam os testes e a cobertura.
+// pacote, réguas de data, particular, escopo por convênio e faturabilidade), em ./regras-faturamento (C2-035).
 export * from './tiss/md5.js';
 export * from './tiss/xml.js';
 export * from './tiss/lote.js';
 export * from './tiss/validacao.js';
-export * from '@sgh/contratos/regras-faturamento';
+export * from './regras-faturamento/index.js';
 export * from './tiss/montagem.js';
 export * from './tiss/montador.js';
 export * from './tiss/demonstrativo.js';

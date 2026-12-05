@@ -5,7 +5,7 @@ import {
   chaveCompetencia,
   conferirCompetenciaAberta,
   conferirFechamentoCompetencia,
-} from '@sgh/contratos/regras-faturamento';
+} from '../regras-faturamento/index.js';
 
 describe('competência', () => {
   it('fecha a competência aberta e passada', () => {

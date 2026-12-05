@@ -4,31 +4,27 @@
 // protocolo, dos valores de retorno e de recurso dos itens e das etapas do novo (SGH_FAT_CONTA_ETAPA); o que só o outro
 // sistema move depois do envio (lote, protocolo, retorno, recurso) aparece como "inferida".
 
-/** A situação de base da conta, em palavras: a marca gravada no banco vira esta situação na leitura da porta. */
-export const SITUACOES_CONTA = ['aberta', 'fechada', 'apresentada', 'erro-de-dado'] as const;
-export type SituacaoConta = (typeof SITUACOES_CONTA)[number];
+import {
+  SITUACOES_CONTA_FATURAMENTO,
+  type SituacaoContaFaturamento,
+  TIPOS_CONTA_FATURAMENTO,
+  type TipoContaFaturamento,
+  type SituacaoDerivada,
+} from '@sgh/contratos';
 
-/** O tipo da conta: de internação ou externa (ambulatório, pronto-socorro, exame). */
-export const TIPOS_CONTA = ['internacao', 'externa'] as const;
-export type TipoConta = (typeof TIPOS_CONTA)[number];
+/** A situação de base da conta (o vocabulário é do contrato, @sgh/contratos). */
+export const SITUACOES_CONTA = SITUACOES_CONTA_FATURAMENTO;
+export type SituacaoConta = SituacaoContaFaturamento;
+
+/** O tipo da conta: de internação ou externa (o vocabulário é do contrato, @sgh/contratos). */
+export const TIPOS_CONTA = TIPOS_CONTA_FATURAMENTO;
+export type TipoConta = TipoContaFaturamento;
 
 /** O que o novo grava como situação de base (regra 2): só aberta (reabrir) e fechada (fechar). */
 export const SITUACAO_GRAVAVEL: readonly SituacaoConta[] = ['aberta', 'fechada'];
 
-export const SITUACOES_DERIVADAS = [
-  'aberta',
-  'em-conferencia',
-  'em-auditoria',
-  'emitida',
-  'fechada',
-  'em-lote',
-  'apresentada',
-  'protocolada',
-  'com-retorno',
-  'em-recurso',
-  'erro-de-dado',
-] as const;
-export type SituacaoDerivada = (typeof SITUACOES_DERIVADAS)[number];
+// As situações da tela (derivadas) são vocabulário do contrato (C2-035).
+export { SITUACOES_DERIVADAS, type SituacaoDerivada } from '@sgh/contratos';
 
 /**
  * As situações que a lista de contas filtra no banco (total e páginas coerentes). Protocolada, com retorno e em

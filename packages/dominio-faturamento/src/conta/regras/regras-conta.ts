@@ -16,7 +16,7 @@ import {
   type RecusaFaturamento,
   recusaFat,
   type SituacaoDerivada,
-} from '@sgh/contratos/regras-faturamento';
+} from '../../regras-faturamento/index.js';
 import { recusaContaSemDadoInformado } from '../dado-nao-informado.js';
 
 export const SITUACOES_CONTA = [

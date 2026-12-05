@@ -2,7 +2,7 @@
 // início na origem (conta externa sem ano/mês de produção válidos ou sem data de baixa) entra com a coluna nula só no
 // registro migrado (12_FAT/99zv_l3, CHECK que relaxa só para origem = 'migracao'). Nada é presumido (decisão 47): a
 // conta aparece como "não informado" e não fecha (nem segue para lote, título ou envio) até o faturista informar o dado.
-import { type RecusaFaturamento, recusaFat } from '@sgh/contratos/regras-faturamento';
+import { type RecusaFaturamento, recusaFat } from '../regras-faturamento/index.js';
 
 export const DADOS_CONTA_NAO_INFORMADOS = ['competencia', 'inicio'] as const;
 export type DadoContaNaoInformado = (typeof DADOS_CONTA_NAO_INFORMADOS)[number];

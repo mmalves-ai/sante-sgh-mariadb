@@ -27,7 +27,7 @@ import type {
   PainelGlosa,
   PrazoEnvio,
 } from '@sgh/contratos';
-import type { LinhaContasCompetencia } from '@sgh/contratos/regras-faturamento';
+import type { LinhaContasCompetencia } from '@sgh/dominio-faturamento';
 import type { ContextoPorta } from '../cadastro/porta.js';
 import type { PortaGravacaoM18 } from '../exames/public-api.js';
 

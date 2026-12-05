@@ -14,7 +14,6 @@
       "@sgh/dominio-agenda": ["../dominio-agenda/dist/index.d.ts"],
       "@sgh/dominio-recepcao": ["../dominio-recepcao/dist/index.d.ts"],
       "@sgh/dominio-faturamento": ["../dominio-faturamento/dist/index.d.ts"],
-      "@sgh/contratos/regras-faturamento": ["../contratos/dist/faturamento/regras/index.d.ts"],
       "@sgh/contratos/regras-financeiro": ["../contratos/dist/financeiro/regras/index.d.ts"],
       "@sgh/dominio-pessoas": ["../dominio-pessoas/dist/index.d.ts"]
     }

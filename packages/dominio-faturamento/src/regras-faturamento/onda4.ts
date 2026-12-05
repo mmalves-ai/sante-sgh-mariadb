@@ -7,7 +7,7 @@
 // Datas são texto AAAA-MM-DD (o calendário do hospital, sem fuso). Os feriados são os nacionais de lei (abaixo,
 // `feriadosNacionais`) somados aos do cadastro de feriados do estabelecimento. Os dias de fechamento são parâmetro
 // (POL-1), com o padrão de mercado declarado abaixo.
-import { A_CONFIRMAR } from '../../legendas/legendas.js';
+import { A_CONFIRMAR } from '@sgh/contratos';
 import { centavos, recusaFat, type RecusaFaturamento } from './recusa.js';
 
 // ── Calendário ────────────────────────────────────────────────────────────────────────────────────────────

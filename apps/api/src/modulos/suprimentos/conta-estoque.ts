@@ -1,6 +1,6 @@
 // Motor estoque → conta (F3.0): a saída de estoque ao paciente (dispensação da farmácia, consumo por paciente nos
 // suprimentos) lança o item na conta do paciente na mesma transação do lançamento do razão do estoque, e a devolução
-// reduz ou estorna o item. As regras (preço e estorno) são de @sgh/contratos/regras-faturamento (estoque-conta); aqui
+// reduz ou estorna o item. As regras (preço e estorno) são de @sgh/dominio-faturamento (estoque-conta); aqui
 // ficam as leituras sob trava e as escritas.
 // Contrato de efeito:
 //   - saída: conta_hospitalar_item (item faturável do produto, quantidade cobrada, preço vigente pela conta, lote,
@@ -17,7 +17,7 @@ import {
   precoDoItemDeEstoque,
   SITUACOES_CONTA_LANCAVEL,
   type BasePrecoReferencia,
-} from '@sgh/contratos/regras-faturamento';
+} from '@sgh/dominio-faturamento';
 import { recusa, type TxOperacao } from '@sgh/nucleo';
 import { vinculoReferenciaDaConta } from './vinculo-referencia-preco.js';
 import { criticarCoberturaDoItemConta } from '../faturamento/cobertura-item-conta.js';

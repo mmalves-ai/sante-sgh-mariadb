@@ -2,12 +2,19 @@
 // credenciamento e faturabilidade"): um seletor declarativo validado por Zod (tipo de conta, grupos de item, códigos),
 // o que a regra exige (senha, carteira válida, guia, CID, autorização) e a ação, sempre "avisar": a violação vira aviso
 // na conta (e pendência, se a regra for bloqueante para o fechamento no novo), nunca bloqueio do outro sistema.
-import { z } from 'zod';
+import type { ExigenciaFaturabilidade, RegraFaturabilidade } from '@sgh/contratos';
 import type { GrupoItem } from './tipo-item.js';
 import { vigenteNaData } from './vigencia.js';
 
-export const EXIGENCIAS_FATURABILIDADE = ['senha', 'carteira-valida', 'guia', 'cid', 'autorizacao'] as const;
-export type ExigenciaFaturabilidade = (typeof EXIGENCIAS_FATURABILIDADE)[number];
+// O seletor e o esquema da regra são o que a tela manda e a API valida: moram no contrato (C2-035).
+export {
+  EXIGENCIAS_FATURABILIDADE,
+  esquemaRegraFaturabilidade,
+  esquemaSeletorFaturabilidade,
+  type ExigenciaFaturabilidade,
+  type RegraFaturabilidade,
+  type SeletorFaturabilidade,
+} from '@sgh/contratos';
 
 export const ROTULO_EXIGENCIA: Readonly<Record<ExigenciaFaturabilidade, string>> = {
   senha: 'senha de autorização',
@@ -16,36 +23,6 @@ export const ROTULO_EXIGENCIA: Readonly<Record<ExigenciaFaturabilidade, string>>
   cid: 'CID principal',
   autorizacao: 'código de autorização no item',
 };
-
-const DATA = /^\d{4}-\d{2}-\d{2}$/;
-
-export const esquemaSeletorFaturabilidade = z
-  .object({
-    tipoConta: z.enum(['E', 'I']).nullable().default(null),
-    grupos: z
-      .array(z.enum(['diarias-taxas', 'honorarios', 'sadt', 'matmed']))
-      .max(4)
-      .default([]),
-    codigos: z.array(z.number().int().positive()).max(200).default([]),
-  })
-  .strict();
-export type SeletorFaturabilidade = z.infer<typeof esquemaSeletorFaturabilidade>;
-
-export const esquemaRegraFaturabilidade = z
-  .object({
-    convenio: z.number().int().min(0),
-    nome: z.string().trim().min(3).max(80),
-    exige: z.enum(EXIGENCIAS_FATURABILIDADE),
-    seletor: esquemaSeletorFaturabilidade,
-    acao: z.literal('avisar').default('avisar'),
-    /** A violação também vira pendência que impede o fechamento no novo (nunca no outro sistema). */
-    bloqueiaFechamento: z.boolean().default(false),
-    inicio: z.string().regex(DATA),
-    fim: z.string().regex(DATA).nullable().default(null),
-  })
-  .strict()
-  .refine((r) => r.fim === null || r.fim >= r.inicio, { message: 'O fim é antes do início.', path: ['fim'] });
-export type RegraFaturabilidade = z.infer<typeof esquemaRegraFaturabilidade>;
 
 export interface FatosFaturabilidade {
   readonly convenio: number;

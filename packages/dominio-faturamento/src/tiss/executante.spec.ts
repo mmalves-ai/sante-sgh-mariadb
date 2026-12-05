@@ -6,7 +6,7 @@ import {
   EXECUTANTE_PADRAO,
   executanteTiss,
   UF_TISS,
-} from '@sgh/contratos/regras-faturamento';
+} from '../regras-faturamento/index.js';
 
 describe('executante da guia TISS', () => {
   it('conselho pelo CBO: médico 06, enfermagem 02, nutrição 07, odontologia 08; sentinela e desconhecido, nenhum', () => {

@@ -4,7 +4,7 @@
 // trilha na mesma transação. A conversão abre o pedido de exames (uma requisição por setor executante) e marca o
 // orçamento realizado na MESMA transação: ou tudo fica, ou nada. Nada se apaga: o orçamento convertido fica com o
 // atendimento, a data e o aceite, e a requisição aponta para ele.
-import { SITUACOES_CONTA_LANCAVEL } from '@sgh/contratos/regras-faturamento';
+import { SITUACOES_CONTA_LANCAVEL } from '@sgh/dominio-faturamento';
 import {
   conferirAtendimentoDaConversao,
   conferirConversao,

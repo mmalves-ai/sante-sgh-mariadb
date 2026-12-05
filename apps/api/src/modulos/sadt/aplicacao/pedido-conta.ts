@@ -7,7 +7,7 @@
 //     como pendência (nada é lançado para ele);
 //   - estornar: o item da conta do exame cancelado fica 'estornado' (nunca apagado) com a memória da exclusão e o
 //     motivo; os totais da conta são refeitos. Motivo que não tira da conta mantém a cobrança.
-import { SITUACOES_CONTA_LANCAVEL } from '@sgh/contratos/regras-faturamento';
+import { SITUACOES_CONTA_LANCAVEL } from '@sgh/dominio-faturamento';
 import { cobrancaDoExame, estornoDoExameNaConta, type PendenciaCobrancaExame } from '@sgh/dominio-sadt';
 import type { TxOperacao } from '@sgh/nucleo';
 import { totalDosItens } from '../../faturamento/operacoes.js';

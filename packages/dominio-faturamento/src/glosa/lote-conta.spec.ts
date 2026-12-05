@@ -6,7 +6,7 @@ import {
   type ContaParaLote,
   destinoEnvio,
   tipoGuiaCompativel,
-} from '@sgh/contratos/regras-faturamento';
+} from '../regras-faturamento/index.js';
 
 const c = (x: Partial<ContaParaLote> = {}): ContaParaLote => ({
   id: 1,

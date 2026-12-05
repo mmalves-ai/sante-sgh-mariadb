@@ -1,7 +1,7 @@
 // Regra 12 do M31: lotes e recursos anteriores ao novo aparecem com situação inferida e marcados; não servem de base
 // para cobrar recurso de lote antigo sem conferência humana.
 import { describe, expect, it } from 'vitest';
-import { avisoInferida, ROTULO_SITUACAO_LOTE, situacaoDoLote } from '@sgh/contratos/regras-faturamento';
+import { avisoInferida, ROTULO_SITUACAO_LOTE, situacaoDoLote } from '../regras-faturamento/index.js';
 
 const l = (x: Partial<Parameters<typeof situacaoDoLote>[0]> = {}) =>
   situacaoDoLote({

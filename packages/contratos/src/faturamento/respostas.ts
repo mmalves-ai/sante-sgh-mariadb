@@ -2,7 +2,7 @@
 // Zod). Valores, totais e situação gravada são os do banco (produzidos pelos gatilhos); a tela só mostra. O CPF do
 // beneficiário sai mascarado; as telas que listam pacientes emitem o evento de leitura auditada.
 import { z } from 'zod';
-import { SITUACOES_DERIVADAS } from './regras/situacao.js';
+import { SITUACOES_DERIVADAS } from './vocabulario-conta.js';
 
 const n = z.number();
 const texto = z.string();

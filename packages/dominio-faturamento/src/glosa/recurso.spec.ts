@@ -6,7 +6,7 @@ import {
   conferirRecurso,
   conferirValorRecurso,
   padraoRecurso,
-} from '@sgh/contratos/regras-faturamento';
+} from '../regras-faturamento/index.js';
 
 describe('recurso', () => {
   it('conciliado com glosa e sem recurso: aceita', () => {
