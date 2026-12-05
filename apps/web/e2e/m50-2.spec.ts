@@ -96,7 +96,8 @@ test.describe('portal do paciente, etapa 2: agendar, pré-check-in, pagamento e 
     await pac.getByTestId('pac-buscar').click();
     const primeiro = pac.locator('[data-testid^="pac-horario-"]').first();
     await expect(primeiro).toBeVisible();
-    const [, data, hora] = /pac-horario-(\d{4}-\d{2}-\d{2})-(\d{4})/.exec(
+    // O contrato do portal traz a hora em "HH:MM" (vocabulário neutro, sem os quatro dígitos).
+    const [, data, hora] = /pac-horario-(\d{4}-\d{2}-\d{2})-(\d{2}:\d{2})$/.exec(
       (await primeiro.getAttribute('data-testid')) ?? '',
     )!;
     await semViolacaoAxe(pac, '/paciente/agendar (horários)');
