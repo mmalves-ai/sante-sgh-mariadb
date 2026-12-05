@@ -1417,6 +1417,19 @@ def pendencias_coluna(r):
             + (r.get("desviados", 0) if r.get("principal") else 0))
 
 
+def principal_da_origem(mapa_exec, tab):
+    """Destino principal de uma tabela da origem (o de `planejar`; sem declaração, o primeiro do mapa): a tabela que
+    `ref:...@coluna` lê no destino (CargaMapa._principal; a conferência cria a mesma tabela no banco da fatia)."""
+    r = next((r for r in mapa_exec.get("tabelas", []) if r["tabela"] == tab), {})
+    decl = [c for c in mapa_exec.get("colunas_decl", [])
+            if c["tabela"] == tab and (c.get("destino") or "").count(".") == 1]
+    dts = mapa.principal_e_destinos(r.get("tabelas_destino") or "", decl) if decl else \
+        [x for x in (r.get("tabelas_destino") or "").split(";") if x]
+    if not dts:
+        raise ErroCarga("ref:...@coluna a tabela sem destino no mapa: %s" % tab)
+    return dts[0]
+
+
 class CargaMapa(carga.Carga):
     def __init__(self, leitor, cr, ctl, eid, imagem_id, mapa_exec, progresso=None, entidades_usadas=(),
                  sincronizar=False, limite_exclusao=None, confirmar_exclusao_em_massa=False, limite_global=None,
@@ -2288,14 +2301,7 @@ class CargaMapa(carga.Carga):
     def _principal(self, tab):
         """Destino principal de uma tabela da origem (o de `planejar`; sem declaração, o primeiro do mapa)."""
         if tab not in self._princ:
-            r = next((r for r in self.mapa_exec.get("tabelas", []) if r["tabela"] == tab), {})
-            decl = [c for c in self.mapa_exec.get("colunas_decl", [])
-                    if c["tabela"] == tab and (c.get("destino") or "").count(".") == 1]
-            dts = mapa.principal_e_destinos(r.get("tabelas_destino") or "", decl) if decl else \
-                [x for x in (r.get("tabelas_destino") or "").split(";") if x]
-            if not dts:
-                raise ErroCarga("ref:...@coluna a tabela sem destino no mapa: %s" % tab)
-            self._princ[tab] = dts[0]
+            self._princ[tab] = principal_da_origem(self.mapa_exec, tab)
         return self._princ[tab]
 
     def _coluna_destino(self, dt, col, rid):

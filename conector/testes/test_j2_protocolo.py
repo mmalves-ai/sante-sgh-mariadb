@@ -167,7 +167,9 @@ class FilhoCompletaOProtocolo(unittest.TestCase):
 class Migracao(unittest.TestCase):
     def test_nulo_so_no_migrado(self):
         raiz = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        with open(os.path.join(raiz, "db/migracoes/06_PEP/99zw_j2_protocolo_item_migrado_tabelas.sql"),
+        rel = "db/migracoes/06_PEP/99zw_j2_protocolo_item_migrado_tabelas.sql"
+        arq = os.path.join(raiz, rel)  # no container do conector, db/migracoes fica em /app/db/migracoes (I-1)
+        with open(arq if os.path.exists(arq) else os.path.join("/app", rel),
                   encoding="utf-8") as f:
             sql = f.read()
         self.assertIn("DROP CONSTRAINT IF EXISTS ck_protocolo_prescricao_item_conteudo", sql)  # idempotente

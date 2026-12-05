@@ -49,7 +49,21 @@ def _tabelas_cod(x, saida):
             _tabelas_cod(v, saida)
 
 
-def ddl_destino(plano, raiz=RAIZ_APP, preparo="", provas=()):
+def _tabelas_copia(x, saida, mapa_exec):
+    """Tabelas do destino lidas pela cópia `ref:<tabela>@<coluna>` (CargaMapa._coluna_destino) em qualquer nível da
+    coluna planejada: o destino do passo ou o principal da tabela da origem (I-1: a J-2 copia a descrição da modalidade
+    de dieta para o item de protocolo, e a fatia L6-12 não criava a modalidade_dieta)."""
+    if isinstance(x, dict):
+        if x.get("coluna_destino") and (x.get("destino") or (mapa_exec and x.get("tabela"))):
+            saida.append(x.get("destino") or carga_mapa.principal_da_origem(mapa_exec, x["tabela"]))
+        for v in x.values():
+            _tabelas_copia(v, saida, mapa_exec)
+    elif isinstance(x, (list, tuple)):
+        for v in x:
+            _tabelas_copia(v, saida, mapa_exec)
+
+
+def ddl_destino(plano, raiz=RAIZ_APP, preparo="", provas=(), mapa_exec=None):
     """CREATE TABLE (sem FK) das tabelas de destino do plano, dos catálogos oficiais que ele usa, das tabelas que um
     `cod:` consulta e das que o `PREPARO_DESTINO` das fatias usa (conferidor r5), mais os ADD COLUMN. `provas`: o SQL
     das provas de "não copiar" das tabelas presentes, cujas tabelas do destino (FROM/JOIN e `TABLE_NAME = '...'` do
@@ -61,6 +75,9 @@ def ddl_destino(plano, raiz=RAIZ_APP, preparo="", provas=()):
     for p in plano:
         for dt in p["destinos"]:
             _tabelas_cod(p["colunas"][dt], alvo)
+            copia = []
+            _tabelas_copia(p["colunas"][dt], copia, mapa_exec)
+            alvo += [t for t in copia if t not in criadas]
     alvo += [t for t in re.findall(r"(?i)\b(?:INSERT\s+(?:IGNORE\s+)?INTO|UPDATE|FROM|JOIN)\s+`?(\w+)`?", preparo or "")
              if t in ddl and t not in criadas]
     for sql in provas:
@@ -200,7 +217,7 @@ def conferir(fatia, trabalho=None, manter=False, depois_da_primeira=None):
                 fs = sintetica.resolver_fatias([nome]) if getattr(mod, "PREPARO_DOS_REQUERIDOS", False) else [nome]
                 prep = "\n".join(getattr(sintetica.modulo_fatia(f), "PREPARO_DESTINO", None) or "" for f in fs)
                 provas = [pv["sql"] for pv in mapa_exec.get("provas") or [] if pv["tabela"] in presentes]
-                ddl = getattr(mod, "DDL_DESTINO", None) or ddl_destino(plano, preparo=prep, provas=provas)
+                ddl = getattr(mod, "DDL_DESTINO", None) or ddl_destino(plano, preparo=prep, provas=provas, mapa_exec=mapa_exec)
                 if ddl.strip():  # fatia sem tabela carregável: nada a criar (L6-12, L6-13)
                     banco.aplicar_script(root, ddl)
                 for f in fs:

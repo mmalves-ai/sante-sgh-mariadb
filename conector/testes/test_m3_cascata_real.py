@@ -153,9 +153,12 @@ class CascataCaminhoReal(unittest.TestCase):
     def _conferir(self, cm, res, pl, contagens, eid, sinc):
         ruins = [k for k, r in res["entidades"].items() if not r["conferido"]]
         self.assertEqual(ruins, [], "conciliação divergiu")
-        # o propagador cresce só com as raízes: nenhuma filha nem neta
-        self.assertEqual({k[0] for k in cm.prop._pend}, {ex.PAI} if self.raizes else set())
-        self.assertEqual(len(cm.prop._pend), self.raizes)
+        # o propagador cresce só com as raízes: nenhuma filha nem neta. W-1 (161094dd3): a raiz cuja recusa o de-para da
+        # própria linha já guarda (mesma regra e gravidade: o sincronizar, que relê as raízes recusadas na carga) não
+        # entra no propagador; `gravidade_pai` a lê do de-para, e as filhas seguem pai_pendente (conferido abaixo)
+        raizes = 0 if sinc else self.raizes
+        self.assertEqual({k[0] for k in cm.prop._pend}, {ex.PAI} if raizes else set())
+        self.assertEqual(len(cm.prop._pend), raizes)
         self.assertEqual(cm.prop._filhos, {})
         self.assertFalse([p for p in cm.pend if p[2] == "pai_pendente"])
         dob = sum(n for (t, r, _, _), n in (cm.__dict__.get("pend_dobradas") or {}).items() if r == "pai_pendente")

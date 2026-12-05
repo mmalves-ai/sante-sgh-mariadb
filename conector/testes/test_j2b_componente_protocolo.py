@@ -20,6 +20,15 @@ FILHOS = {"PRITENSGERAL": ("prescricao_item_material", "prescricao_item_id", "PR
 RAIZ = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
+def _arq(rel):
+    """Caminho de `rel` (relativo à raiz do repositório) no host ou no container do conector, que monta conector/ em
+    /app e db/migracoes em /app/db/migracoes (I-1: sem isso o teste dava FileNotFoundError no container)."""
+    p = os.path.join(RAIZ, rel)
+    if os.path.exists(p):
+        return p
+    return os.path.join("/app", rel[len("conector/"):] if rel.startswith("conector/") else rel)
+
+
 def _plano():
     return {p["tabela"]: p for p in carga_mapa.planejar(mapa.carregar_execucao(), set(FILHOS) | {"PRPRESCMED"})}
 
@@ -114,7 +123,7 @@ class ComponenteDoItemDeProtocolo(unittest.TestCase):
             self.assertEqual(v[COMP], [], t)
 
     def test_colunas_lidas_nao_mudam(self):
-        with open(os.path.join(RAIZ, "conector/testes/dados_j2_lidas.txt"), encoding="utf-8") as f:
+        with open(_arq("conector/testes/dados_j2_lidas.txt"), encoding="utf-8") as f:
             antes = dict(x.rstrip("\n").split("\t", 1) for x in f if x.strip())
         for t in FILHOS:
             self.assertEqual(" ".join(sorted(self.plano[t]["lidas"])), antes[t], t)
@@ -122,7 +131,7 @@ class ComponenteDoItemDeProtocolo(unittest.TestCase):
 
 class Decisao119(unittest.TestCase):
     def test_procedimento_fica_procedimento(self):
-        with open(os.path.join(RAIZ, "conector/mapa/declarado/colunas.d/L6-12.tsv"), encoding="utf-8") as f:
+        with open(_arq("conector/mapa/declarado/colunas.d/L6-12.tsv"), encoding="utf-8") as f:
             linhas = [x.split("\t") for x in f]
         self.assertIn(["PRPRESCPROCED", "=procedimento", PROT + ".tipo_item"], [x[:3] for x in linhas])
         p = {x["tabela"]: x for x in carga_mapa.planejar(mapa.carregar_execucao(), {"PRPRESCPROCED"})}["PRPRESCPROCED"]
@@ -131,7 +140,7 @@ class Decisao119(unittest.TestCase):
 
 class Migracao(unittest.TestCase):
     def test_tabela_idempotente(self):
-        with open(os.path.join(RAIZ, "db/migracoes/06_PEP/99zw_j2b_componente_item_protocolo_tabelas.sql"),
+        with open(_arq("db/migracoes/06_PEP/99zw_j2b_componente_item_protocolo_tabelas.sql"),
                   encoding="utf-8") as f:
             sql = f.read()
         self.assertIn("CREATE TABLE IF NOT EXISTS %s" % COMP, sql)

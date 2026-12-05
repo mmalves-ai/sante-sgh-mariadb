@@ -693,6 +693,12 @@ class ContinuacaoPontaAPonta(unittest.TestCase):
             for legado in (True, False):
                 cli, ctl = preparar("f4rc_cont")
                 os.environ["CONECTOR_ESTADO_MIN"] = "1"  # (B) compacta e libera tudo: o resultado não muda
+                # I-1: com estado_min 1 a conciliação vai ao fluxo da X-3 (baa8ec321), cuja soma de controle tem outra
+                # forma (soma módulo 2^256 dos sha256, "não é comparada entre execuções", conciliar_fluxo); a referência
+                # concilia pelo caminho antigo. Na legada, CONECTOR_X3=0 deixa a soma comparável com a da referência; na
+                # da marca, o fluxo segue exercido (conferida, contagens e o destino inteiro iguais ao da referência)
+                if legado:
+                    os.environ["CONECTOR_X3"] = "0"
                 try:
                     rodar("f4rc_cont", 1, falhar=falha)
                     if legado:  # execução anterior à marca (a 11 da ProntoCardio): só a dedução pelo controle
@@ -703,12 +709,14 @@ class ContinuacaoPontaAPonta(unittest.TestCase):
                     cm_c, res_c, _, _ = rodar("f4rc_cont", 2, continuar_de=1)
                 finally:
                     os.environ.pop("CONECTOR_ESTADO_MIN", None)
+                    os.environ.pop("CONECTOR_X3", None)
                 self.assertTrue(cm_c.pular or not pulada, "nenhuma tabela pulada")
                 self.assertNotIn(alvo, cm_c.pular)
                 ruins = [k for k, r in res_c["entidades"].items() if not r["conferido"]]
                 self.assertEqual(ruins, [], {k: (res_c["entidades"][k], res_r["entidades"][k], k in cm_c.pular)
                                              for k in ruins})
-                chave = ("registros_origem", "registros_destino", "recusados") + (("soma_destino",) if soma else ())
+                chave = ("registros_origem", "registros_destino", "recusados") + (("soma_destino",) if soma and legado
+                                                                                   else ())
                 self.assertEqual({k: [r[x] for x in chave] for k, r in res_c["entidades"].items()},
                                  {k: [r[x] for x in chave] for k, r in res_r["entidades"].items()})
                 self.assertEqual(destino(cli), destino("cliente_f4rc_ref"))

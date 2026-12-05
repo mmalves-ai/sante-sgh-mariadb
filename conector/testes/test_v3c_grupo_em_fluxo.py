@@ -152,6 +152,10 @@ class V3cGrupoEmFluxo(unittest.TestCase):
 
     def test_memoria_nao_cresce_com_n(self):
         lst = {n: _linhas(n, espalhar=False) for n in (20000, 60000)}
+        # I-1: uma passada de aquecimento antes das medidas: no container (Python 3.10) a 1ª passada do processo retinha
+        # ~100 KB que não são por grupo (104.026 B com 20 mil grupos e 2.589 B com 60 mil, a medida seguinte); as caches
+        # de uma vez por processo ficam fora, e a comparação 20 mil x 60 mil segue a mesma
+        self._pico_lista(_linhas(2000, espalhar=False))
         (r1, p1), (r3, p3) = self._pico_lista(lst[20000]), self._pico_lista(lst[60000])
         print("\nV3-c fluxo (B): retido 20 mil grupos %d, 60 mil %d; pico 20 mil %d, 60 mil %d" % (r1, r3, p1, p3))
         self.assertLess(abs(r3 - r1), 20000)  # nada por grupo fica
