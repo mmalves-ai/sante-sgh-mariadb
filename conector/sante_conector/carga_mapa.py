@@ -5306,6 +5306,26 @@ class CargaMapa(carga.Carga):
                 self._pendencia(t, "*", "prova_nao_conferida", "alta")
         return res
 
+    def _nomes_do_controle(self):
+        """J-18 (conciliação da execução 52 do ensaio_pc14: trilha_auditoria 10.681 x 0): o nome da entidade do destino
+        principal (`dt` ou `dt#N`, dado pela ordem do plano) é gravado no conector_origem só na inserção da linha (o
+        ON DUPLICATE KEY não troca `entidade_destino`); quando a ordem muda entre execuções (J-15b: opção `principal` e
+        nova ordem da SIASSLAUDO_IMPRESSAO), o controle guarda `trilha_auditoria#6` e a conciliação lia o destino por
+        `trilha_auditoria`. O nome que o controle já guarda para a tabela é reservado antes dos nomes pela ordem (só o
+        principal: o secundário e o alternativo são registrados pelo nome da tabela de destino, sem sufixo)."""
+        for p in self.plano:
+            t, dts = p["tabela"], p["destinos"]
+            if not dts or (t, dts[0]) in self.ent:
+                continue
+            dt = dts[0]
+            fam = dt.replace("\\", "\\\\").replace("_", "\\_").replace("%", "\\%") + "#%"
+            r = self._todas("SELECT entidade_destino FROM %s.conector_origem WHERE tabela_origem=%%s AND"
+                            " (entidade_destino=%%s OR entidade_destino LIKE %%s) LIMIT 1" % self.ctl, (t, dt, fam))
+            nome = r[0][0] if r else None
+            if nome and nome not in self.usadas:
+                self.usadas.add(nome)
+                self.ent[(t, dt)] = nome
+
     def _nome_ent(self, t, dt):
         k = (t, dt)
         if k not in self.ent:
@@ -6238,6 +6258,7 @@ class CargaMapa(carga.Carga):
                                                           lambda t: t, self.__dict__.get("pend_dobradas")),
                     "carga": dict(self.cont, por_tabela={}), "sincronizar": sincronizar_mod.resumo(self),
                     "provas": {}}
+        self._nomes_do_controle()  # J-18: o nome que o controle já guarda vale antes da ordem do plano
         for p in self.plano:  # nome da entidade na ordem do plano (como na carga em ordem): a continuação pula
             for dt in p["destinos"]:  # tabelas e o destino comum (`complementa`) não pode trocar de nome
                 self._nome_ent(p["tabela"], dt)
