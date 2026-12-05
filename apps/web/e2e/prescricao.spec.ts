@@ -8,7 +8,7 @@
 // farmácia incluindo um kit de solução na edição do cadastro. Sessão real sobre a fonte sintética e a porta da
 // prescrição em MEMÓRIA (pacientes, produtos e cadastros SINTÉTICOS; nada vai à cópia). axe sem violação séria.
 import { expect, test, type Page } from '@playwright/test';
-import { semViolacaoAxe, vigiarExternas } from './ajuda.js';
+import { conectadoNaRedeIsolada, semViolacaoAxe, vigiarExternas } from './ajuda.js';
 import { escolher, rotulosDoCombo } from './combos.js';
 
 const SENHA = 'Sintetico#2026';
@@ -43,6 +43,9 @@ async function incluirMedicamento(
 }
 
 test.describe('Prescrição eletrônica @M24 @fase2', () => {
+  // Na rede isolada da VM o navegador nasce com navigator.onLine falso e a tela bloqueia a assinatura (sem conexão):
+  // o helper segue só os eventos online/offline (o setOffline do contexto continua valendo).
+  test.beforeEach(async ({ page }) => conectadoNaRedeIsolada(page));
   // Cada escolha abre a lista e clica (como o usuário), mais lento que o selectOption do <select> nativo: o fluxo
   // completo do médico passava perto dos 30 s padrão.
   test.setTimeout(90_000);
