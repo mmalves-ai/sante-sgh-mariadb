@@ -13,12 +13,13 @@ e o motivo), o E2E verde e a revisão sem achado alto aberto (ficha da fase, `do
 | [F3.4 Internação e centro cirúrgico](F3.4-internacao-cc.md) | 21 | 21 | 0 | 0 | integrar-4 (26/11, E2E dos lotes 1 e 2, commits 1b196ec7 e c1eec038): 4 de 5 funções Parciais com E2E verde viraram Coberta | Sim: equipe cirúrgica por função (04-CC 95) e clínica por letra nos contratos | Não |
 | [F3.5 SADT](F3.5-sadt.md) | 17 | 17 | 0 | 0 | integrar-4 (26/11, E2E dos lotes 1 e 2, commits 1b196ec7 e c1eec038): 1 de 4 funções Parciais com E2E verde viraram Coberta | Não: o alto da 2ª via foi corrigido (migração 10_SADT/40) | Não |
 | [F3.6 Suprimentos](F3.6-suprimentos.md) | 19 | 19 | 0 | 0 | integrar-4 (26/11, E2E dos lotes 1 e 2, commits 1b196ec7 e c1eec038): 2 de 3 funções Parciais com E2E verde viraram Coberta | Sim: os dois altos da linha 7 (regra de integração ligada à prescrição; horários padrão unificados) | Não |
-| [F3.7 Faturamento](F3.7-faturamento.md) | 40 | 37 | 3 | 0 | integrar-4 (26/11, E2E dos lotes 1 e 2, commits 1b196ec7 e c1eec038): 6 de 11 funções Parciais com E2E verde viraram Coberta | Sim: marcas de texto no contrato da tela (FALTA 5) | Não |
+| [F3.7 Faturamento](F3.7-faturamento.md) | 40 | 39 | 1 | 0 | integrar-4 (26/11, E2E dos lotes 1 e 2, commits 1b196ec7 e c1eec038): 6 de 11 funções Parciais com E2E verde viraram Coberta | Sim: marcas de texto no contrato da tela (FALTA 5) | Não |
 | [F3.8 Financeiro](F3.8-financeiro.md) | 19 | 19 | 0 | 0 | integrar-3 (26/11, lote 1 do grupo A; o lote 2 não gerou resultado): 1 de 3 arquivos de E2E verdes; não rodados: c1-026-conta-credor-profissional, f38-pagamento-eletronico; 1 de 2 funções da construir-2 passaram a cobertas | Não | Não |
 | [F3.9 Apoio](F3.9-apoio.md) | 67 | 63 | 4 | 0 | integrar-3 (26/11, grupo C, funções da construir-3 e E2E do lote final, commit e8a7bd44): 5 de 6 arquivos de E2E verdes; não rodados: c3-007-elegibilidade-do-atendimento; 4 de 5 funções da construir-2 e da construir-3 cobertas | Sim: 04-HOT L126 parcial (de-para do conector) e as gravações parciais da qualidade (publicarDocumento, registrarCiencia, registrarAuditoria, controles do risco); L57, L59, L127 e L128 cobertas; letras de permissão e portão por vetor retirados (completar-12, 01/12, E2E escrito, não rodado) | Não |
-| **Total** | **254** | **248** | **6** | **0** | 1 marco com E2E verde | 6 marcos com achado alto aberto | **0 de 9** |
+| **Total** | **254** | **250** | **4** | **0** | 1 marco com E2E verde | 6 marcos com achado alto aberto | **0 de 9** |
 
 - corrigir-c12 (05/12, main 2bf141ed6, ci-sim VERDE): 4 funções da F3 passaram a Coberta (F3.2 02-REC 33 e 02-AGE 44, F3.5 05-SADT 13, F3.8 07-FIN 66), com os E2E e int.spec da lista pós-ensaio verdes; a melhoria de feriados na grade (F3.2) também. As demais linhas da completar-12 esperam 28 testes pesados que a lista pós-ensaio não incluiu.
+- construir-parciais (05/12, rodada P10, branch completar-12): 2 funções da F3.7 (06-FAT 38 e 45) e a marca de pacote da seção C passaram a Coberta; F3.9 08-INTG L133 (36) segue Parcial só pelas migrações em f22_o5 e no demo. F78: 06-FAT 27 e 06-SUS 61, 07-FIN 124, 08-SGO L98, L103 e L113 passaram a Coberta. Provas: int.spec e E2E pesados verdes (sante-sgh-dados/obra/p10/resultados*.tsv), recontagem por script.
 
 ## Fichas F7 e F8 (F78)
 
@@ -31,11 +32,11 @@ Situação recontada por script na integrar-1, grupo C (25/11), pelas linhas de 
 | [03 Prontuário](F78-03-prontuario.md) | 23 | 8/0/0 | 15/0/0 | 23 | integrar-4 (26/11, E2E dos lotes 1 e 2, commits 1b196ec7 e c1eec038): 2 de 4 funções Parciais com E2E verde viraram Coberta |
 | [04 Internação, centro cirúrgico e hotelaria](F78-04-internacao-cc-hotelaria.md) | 33 | 17/0/0 | 16/0/0 | 33 | integrar-4 (26/11, E2E dos lotes 1 e 2, commits 1b196ec7 e c1eec038): 3 de 4 funções Parciais com E2E verde viraram Coberta |
 | [05 Diagnóstico e suprimentos](F78-05-diagnostico-suprimentos.md) | 19 | 10/0/0 | 9/0/0 | 19 | integrar-4 (26/11, E2E dos lotes 1 e 2, commits 1b196ec7 e c1eec038): 3 de 5 funções Parciais com E2E verde viraram Coberta |
-| [06 Faturamento](F78-06-faturamento.md) | 24 | 13/2/0 | 9/0/0 | 22 | integrar-4 (26/11, E2E dos lotes 1 e 2, commits 1b196ec7 e c1eec038): 0 de 5 funções Parciais com E2E verde viraram Coberta |
-| [07 Financeiro e pessoas](F78-07-financeiro-pessoas.md) | 42 | 25/1/0 | 16/0/0 | 41 | integrar-4 (26/11, E2E dos lotes 1 e 2, commits 1b196ec7 e c1eec038): 8 de 10 funções Parciais com E2E verde viraram Coberta |
-| [08 Operadora e integrações](F78-08-operadora-integracoes.md) | 25 | 16/3/0 | 6/0/0 | 22 | integrar-4 (26/11, E2E dos lotes 1 e 2, commits 1b196ec7 e c1eec038): 3 de 7 funções Parciais com E2E verde viraram Coberta |
+| [06 Faturamento](F78-06-faturamento.md) | 24 | 15/0/0 | 9/0/0 | 24 | integrar-4 (26/11, E2E dos lotes 1 e 2, commits 1b196ec7 e c1eec038): 0 de 5 funções Parciais com E2E verde viraram Coberta |
+| [07 Financeiro e pessoas](F78-07-financeiro-pessoas.md) | 42 | 26/0/0 | 16/0/0 | 42 | integrar-4 (26/11, E2E dos lotes 1 e 2, commits 1b196ec7 e c1eec038): 8 de 10 funções Parciais com E2E verde viraram Coberta |
+| [08 Operadora e integrações](F78-08-operadora-integracoes.md) | 25 | 19/0/0 | 6/0/0 | 25 | integrar-4 (26/11, E2E dos lotes 1 e 2, commits 1b196ec7 e c1eec038): 3 de 7 funções Parciais com E2E verde viraram Coberta |
 | [09 Completude](F78-09-completude.md) | 18 | 6/1/0 | 10/1/0 | 16 | integrar-4 (26/11, E2E dos lotes 1 e 2, commits 1b196ec7 e c1eec038): 1 de 5 funções Parciais com E2E verde viraram Coberta |
-| **Total** | **213** | **100/9/0** | **102/2/0** | **202** | |
+| **Total** | **213** | **106/3/0** | **102/2/0** | **208** | |
 
 ## Integração (24/11)
 
