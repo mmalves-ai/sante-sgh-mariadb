@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { App } from 'vue';
 import { definirSessaoDaTela } from '../../../../casca/sessao/pode.js';
 import { mensagensWeb } from '../../../../i18n/pt-BR.js';
+import { nomeSeguroDoArquivo, tipoQueAbreNoNavegador } from './arquivo-do-portal.js';
 import DocumentosPortal from './DocumentosPortal.vue';
 
 if (!window.matchMedia) {
@@ -157,5 +158,58 @@ describe('DocumentosPortal', () => {
     await flushPromises();
     expect(w.get('[data-testid="pp-op-doc-erro"]').text().length).toBeGreaterThan(0);
     expect(w.get('[data-testid="pp-op-doc-erro"]').text()).not.toContain('HTTP');
+  });
+  it.each(['application/xml', 'text/html'])(
+    'XSS armazenado: %s com script não abre numa aba; sai como download octet-stream com nome seguro',
+    async (tipoMime) => {
+      definirSessaoDaTela({ permissoes: ['operadora.prestador.ler'] } as never);
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (url: string) =>
+          url.endsWith('/documentos/1/arquivo')
+            ? resposta({
+                nome: '../../evil<x>.xml',
+                tipoMime,
+                base64: btoa('<html xmlns="http://www.w3.org/1999/xhtml"><script>alert(1)</script></html>'),
+              })
+            : resposta({ itens: [doc(1, 'recebido')] }),
+        ),
+      );
+      const abrir = vi.fn(() => null);
+      vi.stubGlobal('open', abrir);
+      const blobs: Blob[] = [];
+      URL.createObjectURL = vi.fn((b: Blob) => {
+        blobs.push(b);
+        return 'blob:sintetico/x';
+      }) as never;
+      URL.revokeObjectURL = vi.fn();
+      const baixados: { href: string; download: string }[] = [];
+      const clicar = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+        this: HTMLAnchorElement,
+      ) {
+        baixados.push({ href: this.getAttribute('href') ?? '', download: this.download });
+      });
+      const w = montar();
+      await flushPromises();
+      await w.get('[data-testid="pp-op-doc-abrir-1"]').trigger('click');
+      await flushPromises();
+      expect(abrir).not.toHaveBeenCalled();
+      expect(blobs[0]?.type).toBe('application/octet-stream');
+      expect(baixados).toEqual([{ href: 'blob:sintetico/x', download: 'evil_x_.xml' }]);
+      const link = w.get('[data-testid="pp-op-doc-link-1"]');
+      expect(link.attributes('download')).toBe('evil_x_.xml');
+      expect(link.attributes('target')).toBeUndefined();
+      clicar.mockRestore();
+    },
+  );
+
+  it('só PDF, PNG e JPEG abrem; o nome do download não leva caminho nem caractere reservado', () => {
+    expect(tipoQueAbreNoNavegador('application/pdf')).toBe('application/pdf');
+    expect(tipoQueAbreNoNavegador('IMAGE/PNG; q=1')).toBe('image/png');
+    expect(tipoQueAbreNoNavegador('image/jpeg')).toBe('image/jpeg');
+    for (const t of ['application/xml', 'text/html', 'image/svg+xml', 'application/xhtml+xml', '', null])
+      expect(tipoQueAbreNoNavegador(t)).toBeNull();
+    expect(nomeSeguroDoArquivo('C:\\x\\a"b.xml')).toBe('a_b.xml');
+    expect(nomeSeguroDoArquivo('..')).toBe('documento');
   });
 });

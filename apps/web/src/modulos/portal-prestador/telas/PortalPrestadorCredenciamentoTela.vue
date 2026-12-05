@@ -4,13 +4,16 @@
 // do servidor; a validação na hora é a do domínio (`problemasDoCredenciamentoPublico`), conferida de novo no servidor;
 // painel de confirmação antes do envio. O pedido entra na fila da operadora como 'recebido' e não cria acesso. A
 // resposta é a mesma exista ou não o documento na rede; o limite de taxa (429) aparece como "muitas tentativas".
+// Na confirmação o formulário fica travado (fieldset desabilitado; mudança nos dados sai da confirmação) e o pedido
+// leva uma chave de idempotência gerada ao entrar na confirmação, reaproveitada em nova tentativa e trocada só quando
+// os dados mudam (`chaveParaOsDados`).
 import {
   type ApoioCredenciamento,
   MAX_ESPECIALIDADES_CREDENCIAMENTO,
   problemasDoCredenciamentoPublico,
 } from '@sgh/dominio-operadora';
 import { SanteAlerta, SanteBotao, SanteCampoTexto, SanteSelecao } from '@sgh/ui';
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import { mensagemDoErro } from '../../../casca/erros/problem-details.js';
@@ -20,6 +23,7 @@ import {
   type CredenciamentoPublicoEnvio,
   pedirCredenciamentoPublico,
 } from '../api-portal-prestador.js';
+import { type ChaveDoPedido, chaveParaOsDados } from '../chave-credenciamento.js';
 import { mensagensCredenciamentoPortalPrestador } from '../i18n-credenciamento.js';
 
 const { t } = useI18n({
@@ -139,23 +143,36 @@ onMounted(async () => {
   }
 });
 
+// A chave do pedido: nasce ao entrar na confirmação, vale enquanto os dados forem os mesmos.
+const assinatura = computed(() => JSON.stringify(envio.value));
+const chave = ref<ChaveDoPedido | null>(null);
+watch(assinatura, () => {
+  // Qualquer mudança nos dados sai da confirmação: o que se confirma é sempre o que se envia.
+  if (confirmando.value) confirmando.value = false;
+});
+
 function revisar(): void {
   tentou.value = true;
   falha.value = null;
-  if (envio.value && problemas.value.length === 0) confirmando.value = true;
+  if (envio.value && problemas.value.length === 0) {
+    chave.value = chaveParaOsDados(chave.value, assinatura.value);
+    confirmando.value = true;
+  }
 }
 
 async function enviar(): Promise<void> {
   const e = envio.value;
-  if (!e || problemas.value.length || ocupado.value) return;
+  if (!e || problemas.value.length || ocupado.value || !confirmando.value) return;
+  const c = chaveParaOsDados(chave.value, assinatura.value);
+  chave.value = c;
   ocupado.value = true;
   falha.value = null;
   try {
-    recebido.value = (await pedirCredenciamentoPublico(hospital.value, e)).mensagem;
+    recebido.value = (await pedirCredenciamentoPublico(hospital.value, e, c.chave)).mensagem;
     confirmando.value = false;
   } catch (x) {
+    // Continua na confirmação: "Confirmar" de novo reenvia com a mesma chave.
     falha.value = textoDoErro(x);
-    confirmando.value = false;
   } finally {
     ocupado.value = false;
   }
@@ -176,93 +193,100 @@ async function enviar(): Promise<void> {
     <p v-if="recebido" role="status" data-testid="pp-cred-recebido">{{ recebido }}</p>
 
     <form v-else-if="apoio" class="formulario" novalidate @submit.prevent="revisar">
-      <SanteSelecao
-        v-model="f.pessoa"
-        :rotulo="t('pessoa')"
-        :opcoes="opcoesPessoa"
-        obrigatorio
-        :desabilitado="confirmando"
-        data-testid="pp-cred-pessoa"
-      />
-      <template v-if="f.pessoa">
-        <SanteCampoTexto id="pp-cred-nome" v-model="f.nome" :rotulo="t('nome')" :max-bytes="150" />
-        <SanteCampoTexto
-          v-if="f.pessoa === 'juridica'"
-          id="pp-cred-fantasia"
-          v-model="f.nomeFantasia"
-          :rotulo="t('nomeFantasia')"
-          :max-bytes="150"
-        />
-        <SanteCampoTexto
-          id="pp-cred-documento"
-          v-model="f.documento"
-          :rotulo="f.pessoa === 'fisica' ? t('cpf') : t('cnpj')"
-          :max-bytes="18"
-        />
+      <fieldset class="campos" :disabled="confirmando" data-testid="pp-cred-campos">
         <SanteSelecao
-          v-model="f.tipoPrestador"
-          :rotulo="t('tipoPrestador')"
-          :opcoes="opcoesTipo"
+          v-model="f.pessoa"
+          :rotulo="t('pessoa')"
+          :opcoes="opcoesPessoa"
           obrigatorio
           :desabilitado="confirmando"
-          data-testid="pp-cred-tipo"
+          data-testid="pp-cred-pessoa"
         />
-        <SanteSelecao
-          v-model="f.classe"
-          :rotulo="t('conselho')"
-          :opcoes="opcoesConselho"
-          :obrigatorio="f.pessoa === 'fisica'"
-          :desabilitado="confirmando"
-          data-testid="pp-cred-conselho"
-        />
-        <SanteCampoTexto
-          id="pp-cred-numero-conselho"
-          v-model="f.numero"
-          :rotulo="t('numeroConselho')"
-          :max-bytes="20"
-        />
-        <SanteSelecao
-          v-model="f.uf"
-          :rotulo="t('uf')"
-          :opcoes="opcoesUf"
-          :obrigatorio="f.pessoa === 'fisica'"
-          :desabilitado="confirmando"
-          data-testid="pp-cred-uf"
-        />
-        <fieldset class="especialidades">
-          <legend>{{ t('especialidadesEscolhidas') }}</legend>
-          <ul v-if="f.especialidades.length" data-testid="pp-cred-especialidades">
-            <li v-for="id in f.especialidades" :key="id">
-              {{ nomeEspecialidade(id) }}
-              <SanteBotao
-                variante="texto"
-                :rotulo="t('remover', { nome: nomeEspecialidade(id) })"
-                :desabilitado="confirmando"
-                @click="removerEspecialidade(id)"
-              />
-            </li>
-          </ul>
-          <p v-else class="secundario">{{ t('nenhumaEspecialidade') }}</p>
+        <template v-if="f.pessoa">
+          <SanteCampoTexto id="pp-cred-nome" v-model="f.nome" :rotulo="t('nome')" :max-bytes="150" />
+          <SanteCampoTexto
+            v-if="f.pessoa === 'juridica'"
+            id="pp-cred-fantasia"
+            v-model="f.nomeFantasia"
+            :rotulo="t('nomeFantasia')"
+            :max-bytes="150"
+          />
+          <SanteCampoTexto
+            id="pp-cred-documento"
+            v-model="f.documento"
+            :rotulo="f.pessoa === 'fisica' ? t('cpf') : t('cnpj')"
+            :max-bytes="18"
+          />
           <SanteSelecao
-            v-model="novaEspecialidade"
-            :rotulo="t('especialidade')"
-            :opcoes="opcoesEspecialidade"
-            :desabilitado="confirmando || f.especialidades.length >= MAX_ESPECIALIDADES_CREDENCIAMENTO"
-            data-testid="pp-cred-especialidade"
+            v-model="f.tipoPrestador"
+            :rotulo="t('tipoPrestador')"
+            :opcoes="opcoesTipo"
+            obrigatorio
+            :desabilitado="confirmando"
+            data-testid="pp-cred-tipo"
           />
-          <SanteBotao
-            variante="secundario"
-            :rotulo="t('adicionar')"
-            :desabilitado="confirmando || novaEspecialidade === null"
-            data-testid="pp-cred-adicionar"
-            @click="adicionarEspecialidade"
+          <SanteSelecao
+            v-model="f.classe"
+            :rotulo="t('conselho')"
+            :opcoes="opcoesConselho"
+            :obrigatorio="f.pessoa === 'fisica'"
+            :desabilitado="confirmando"
+            data-testid="pp-cred-conselho"
           />
-        </fieldset>
-        <SanteCampoTexto id="pp-cred-cnes" v-model="f.cnes" :rotulo="t('cnes')" :max-bytes="7" />
-        <SanteCampoTexto id="pp-cred-email" v-model="f.email" :rotulo="t('email')" :max-bytes="254" />
-        <SanteCampoTexto id="pp-cred-telefone" v-model="f.telefone" :rotulo="t('telefone')" :max-bytes="20" />
-        <SanteCampoTexto id="pp-cred-cep" v-model="f.cep" :rotulo="t('cep')" :max-bytes="9" />
-      </template>
+          <SanteCampoTexto
+            id="pp-cred-numero-conselho"
+            v-model="f.numero"
+            :rotulo="t('numeroConselho')"
+            :max-bytes="20"
+          />
+          <SanteSelecao
+            v-model="f.uf"
+            :rotulo="t('uf')"
+            :opcoes="opcoesUf"
+            :obrigatorio="f.pessoa === 'fisica'"
+            :desabilitado="confirmando"
+            data-testid="pp-cred-uf"
+          />
+          <fieldset class="especialidades">
+            <legend>{{ t('especialidadesEscolhidas') }}</legend>
+            <ul v-if="f.especialidades.length" data-testid="pp-cred-especialidades">
+              <li v-for="id in f.especialidades" :key="id">
+                {{ nomeEspecialidade(id) }}
+                <SanteBotao
+                  variante="texto"
+                  :rotulo="t('remover', { nome: nomeEspecialidade(id) })"
+                  :desabilitado="confirmando"
+                  @acionar="removerEspecialidade(id)"
+                />
+              </li>
+            </ul>
+            <p v-else class="secundario">{{ t('nenhumaEspecialidade') }}</p>
+            <SanteSelecao
+              v-model="novaEspecialidade"
+              :rotulo="t('especialidade')"
+              :opcoes="opcoesEspecialidade"
+              :desabilitado="confirmando || f.especialidades.length >= MAX_ESPECIALIDADES_CREDENCIAMENTO"
+              data-testid="pp-cred-especialidade"
+            />
+            <SanteBotao
+              variante="secundario"
+              :rotulo="t('adicionar')"
+              :desabilitado="confirmando || novaEspecialidade === null"
+              data-testid="pp-cred-adicionar"
+              @acionar="adicionarEspecialidade"
+            />
+          </fieldset>
+          <SanteCampoTexto id="pp-cred-cnes" v-model="f.cnes" :rotulo="t('cnes')" :max-bytes="7" />
+          <SanteCampoTexto id="pp-cred-email" v-model="f.email" :rotulo="t('email')" :max-bytes="254" />
+          <SanteCampoTexto
+            id="pp-cred-telefone"
+            v-model="f.telefone"
+            :rotulo="t('telefone')"
+            :max-bytes="20"
+          />
+          <SanteCampoTexto id="pp-cred-cep" v-model="f.cep" :rotulo="t('cep')" :max-bytes="9" />
+        </template>
+      </fieldset>
 
       <ul v-if="tentou && problemas.length" class="problemas" role="alert" data-testid="pp-cred-problemas">
         <li v-for="p in problemas" :key="p">{{ textoProblema(p) }}</li>
@@ -280,13 +304,13 @@ async function enviar(): Promise<void> {
             variante="secundario"
             :rotulo="t('voltar')"
             :desabilitado="ocupado"
-            @click="confirmando = false"
+            @acionar="confirmando = false"
           />
           <SanteBotao
             :rotulo="ocupado ? t('enviando') : t('confirmar')"
             :desabilitado="ocupado"
             data-testid="pp-cred-enviar"
-            @click="enviar"
+            @acionar="enviar"
           />
         </template>
         <SanteBotao
@@ -313,9 +337,16 @@ async function enviar(): Promise<void> {
   font-weight: 600;
 }
 .formulario,
+.campos,
 .especialidades {
   display: grid;
   gap: var(--sgh-espaco-3);
+}
+.campos {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
 }
 .especialidades ul {
   margin: 0;

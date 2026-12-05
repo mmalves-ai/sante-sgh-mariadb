@@ -20,6 +20,7 @@ import {
   type SituacaoDocumentoFila,
 } from '../../api-portal-pedidos.js';
 import { mensagensDocumentosPortal } from '../../i18n-documentos-portal.js';
+import { nomeSeguroDoArquivo, tipoQueAbreNoNavegador } from './arquivo-do-portal.js';
 
 const { t } = useI18n({ useScope: 'local', messages: { 'pt-BR': mensagensDocumentosPortal } });
 const { t: tg } = useI18n({ useScope: 'global' });
@@ -44,13 +45,26 @@ const erro = ref<string | null>(null);
 const gravando = ref(false);
 
 // ── Abrir o arquivo ─────────────────────────────────────────────────────────────────────────
+// O arquivo vem de fora: só PDF, PNG e JPEG abrem numa aba; qualquer outro tipo sai como download (octet-stream e
+// nome seguro), para que um XML/HTML com script nunca rode na origem do SGH.
 const abrindo = ref<number | null>(null);
-const aberto = ref<{ id: number; nome: string; url: string } | null>(null);
+const aberto = ref<{ id: number; nome: string; url: string; baixar: boolean } | null>(null);
 function liberar() {
   if (aberto.value) URL.revokeObjectURL(aberto.value.url);
   aberto.value = null;
 }
 onBeforeUnmount(liberar);
+
+function baixar(url: string, nome: string): void {
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = nome;
+  a.rel = 'noopener';
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
 
 async function abrir(d: DocumentoFila): Promise<void> {
   abrindo.value = d.id;
@@ -58,13 +72,17 @@ async function abrir(d: DocumentoFila): Promise<void> {
   try {
     const a = await lerArquivoDocumento(d.id);
     const bytes = Uint8Array.from(atob(a.base64), (c) => c.charCodeAt(0));
+    const tipo = tipoQueAbreNoNavegador(a.tipoMime);
+    const nome = nomeSeguroDoArquivo(a.nome);
     liberar();
     aberto.value = {
       id: d.id,
-      nome: a.nome,
-      url: URL.createObjectURL(new Blob([bytes], { type: a.tipoMime })),
+      nome,
+      url: URL.createObjectURL(new Blob([bytes], { type: tipo ?? 'application/octet-stream' })),
+      baixar: tipo === null,
     };
-    window.open(aberto.value.url, '_blank', 'noopener');
+    if (tipo === null) baixar(aberto.value.url, nome);
+    else window.open(aberto.value.url, '_blank', 'noopener');
   } catch (e) {
     erro.value = textoDoErro(e);
   } finally {
@@ -143,7 +161,8 @@ function comecarRecusa(d: DocumentoFila) {
             <a
               v-if="aberto && aberto.id === d.id"
               :href="aberto.url"
-              target="_blank"
+              :target="aberto.baixar ? undefined : '_blank'"
+              :download="aberto.baixar ? aberto.nome : undefined"
               rel="noopener"
               :data-testid="`pp-op-doc-link-${d.id}`"
               >{{ t('abrirDeNovo', { nome: aberto.nome }) }}</a
