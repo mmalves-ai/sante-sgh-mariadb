@@ -41,35 +41,42 @@
   "identidade_de_genero": [
     {
       "codigo": "mulher_cisgenero",
-      "descricao": "Mulher cisgênero"
+      "descricao": "Mulher cisgênero",
+      "codigo_esus": "201"
     },
     {
       "codigo": "homem_cisgenero",
-      "descricao": "Homem cisgênero"
+      "descricao": "Homem cisgênero",
+      "codigo_esus": "200"
     },
     {
       "codigo": "mulher_transgenero",
       "descricao": "Mulher transgênero",
+      "codigo_esus": "150",
       "pede_nome_social": true
     },
     {
       "codigo": "homem_transgenero",
       "descricao": "Homem transgênero",
+      "codigo_esus": "149",
       "pede_nome_social": true
     },
     {
       "codigo": "travesti",
       "descricao": "Travesti",
+      "codigo_esus": "156",
       "pede_nome_social": true
     },
     {
       "codigo": "nao_binario",
       "descricao": "Pessoa não binária",
+      "codigo_esus": "203",
       "pede_nome_social": true
     },
     {
       "codigo": "outra",
-      "descricao": "Outra"
+      "descricao": "Outra",
+      "codigo_esus": "151"
     },
     {
       "codigo": "nao_informada",
@@ -290,31 +297,38 @@
   "orientacao_sexual_declarada": [
     {
       "codigo": "heterossexual",
-      "descricao": "Heterossexual"
+      "descricao": "Heterossexual",
+      "codigo_esus": "148"
     },
     {
       "codigo": "gay",
-      "descricao": "Gay"
+      "descricao": "Gay",
+      "codigo_esus": "196"
     },
     {
       "codigo": "lesbica",
-      "descricao": "Lésbica"
+      "descricao": "Lésbica",
+      "codigo_esus": "197"
     },
     {
       "codigo": "bissexual",
-      "descricao": "Bissexual"
+      "descricao": "Bissexual",
+      "codigo_esus": "154"
     },
     {
       "codigo": "assexual",
-      "descricao": "Assexual"
+      "descricao": "Assexual",
+      "codigo_esus": "198"
     },
     {
       "codigo": "pansexual",
-      "descricao": "Pansexual"
+      "descricao": "Pansexual",
+      "codigo_esus": "199"
     },
     {
       "codigo": "outra",
-      "descricao": "Outra"
+      "descricao": "Outra",
+      "codigo_esus": "155"
     },
     {
       "codigo": "nao_declarado",
@@ -323,31 +337,31 @@
   ],
   "situacao_convivio_familiar": [
     {
-      "codigo_esus": "1",
+      "codigo": "convive_companheiro_e_filhos",
       "descricao": "Convive com companheiro(a) e filho(s)"
     },
     {
-      "codigo_esus": "2",
+      "codigo": "convive_companheiro_sem_filhos",
       "descricao": "Convive com companheiro(a), com laços conjugais e sem filhos"
     },
     {
-      "codigo_esus": "3",
+      "codigo": "convive_companheiro_filhos_e_familiares",
       "descricao": "Convive com companheiro(a), com filho(s) e/ou outro(s) familiar(es)"
     },
     {
-      "codigo_esus": "4",
+      "codigo": "convive_familiares_sem_companheiro",
       "descricao": "Convive com familiar(es), sem companheiro(a)"
     },
     {
-      "codigo_esus": "5",
+      "codigo": "convive_outras_pessoas",
       "descricao": "Convive com outra(s) pessoa(s), sem laços consanguíneos e/ou conjugais"
     },
     {
-      "codigo_esus": "6",
+      "codigo": "vive_so",
       "descricao": "Vive só"
     },
     {
-      "codigo_esus": "9",
+      "codigo": "nao_declarado",
       "descricao": "Não quis declarar"
     }
   ],

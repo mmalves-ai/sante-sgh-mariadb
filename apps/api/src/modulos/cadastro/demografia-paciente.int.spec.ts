@@ -210,7 +210,7 @@ describe.skipIf(SEM_BANCO)('dados demográficos do paciente no banco próprio', 
     const capacidade = await idDe('capacidade_civil', 'codigo', 'plena');
     const pais = Number((await um('SELECT MIN(id) AS id FROM pais_referencia', []))?.['id'] ?? 0);
     const orientacao = await idDe('orientacao_sexual_declarada', 'codigo', 'nao_declarado');
-    const familia = await idDe('situacao_convivio_familiar', 'codigo_esus', '6');
+    const familia = await idDe('situacao_convivio_familiar', 'codigo', 'vive_so');
     expect([orientacao, familia].every((x) => x > 0)).toBe(true);
     const busca = await demografia.ocupacoes(c(), 'enferm');
     expect(busca.itens.length).toBeGreaterThan(0);

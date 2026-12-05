@@ -58,5 +58,29 @@ class Checks(unittest.TestCase):
         self.assertEqual(erros, [])
 
 
+    def test_c1099_codigos_esus_da_demografia(self):
+        # C1-099 (decisão 113): códigos do LEDI e-SUS APS 8.7.5; sem código onde o e-SUS não tem; a situação de convívio
+        # usa o código próprio, e a migração 99zv_c1099 preenche os bancos existentes com os mesmos valores.
+        import re
+        sem = {t: l for _, t, l in cs.ler_sementes()}
+        ori = {l["codigo"]: l.get("codigo_esus") for l in sem["orientacao_sexual_declarada"]}
+        self.assertEqual(ori, {"heterossexual": "148", "bissexual": "154", "gay": "196", "lesbica": "197",
+                               "assexual": "198", "pansexual": "199", "outra": "155", "nao_declarado": None})
+        ide = {l["codigo"]: l.get("codigo_esus") for l in sem["identidade_de_genero"]}
+        self.assertEqual(ide, {"homem_transgenero": "149", "mulher_transgenero": "150", "travesti": "156",
+                               "homem_cisgenero": "200", "mulher_cisgenero": "201", "nao_binario": "203",
+                               "outra": "151", "nao_informada": None})
+        fam = sem["situacao_convivio_familiar"]
+        self.assertEqual(cs.chave("situacao_convivio_familiar"), "codigo")
+        self.assertFalse(any("codigo_esus" in l for l in fam))
+        self.assertTrue(all(re.fullmatch(r"[a-z][a-z0-9_]*", l["codigo"]) for l in fam))
+        mig = (Path(__file__).resolve().parents[2]
+               / "db/migracoes/03_CAD/99zv_c1099_codigos_esus_demografia_tabelas.sql").read_text(encoding="utf-8")
+        blocos = {m.group(1): dict(re.findall(r"WHEN '([^']+)' THEN '([^']+)'", m.group(2)))
+                  for m in re.finditer(r"UPDATE (\w+)(.*?);", mig, re.S)}
+        self.assertEqual(blocos["situacao_convivio_familiar"], {l["descricao"]: l["codigo"] for l in fam})
+        for tabela, mapa in (("orientacao_sexual_declarada", ori), ("identidade_de_genero", ide)):
+            self.assertEqual(blocos[tabela], {c: e for c, e in mapa.items() if e is not None})
+
 if __name__ == "__main__":
     unittest.main()
