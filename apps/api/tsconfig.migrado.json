@@ -1676,6 +1676,7 @@
     "src/modulos/pep/documentos-propria-operacoes-2.spec.ts",
     "src/modulos/pep/documentos-propria-operacoes-2.int.spec.ts",
     "src/modulos/pep/prescricao-propria-regras-2.ts",
+    "src/modulos/pep/prescricao-propria-protocolos.spec.ts",
     "src/modulos/pep/prescricao-propria-regras-2.spec.ts",
     "src/modulos/pep/prescricao-propria-regras-2.int.spec.ts",
     "src/modulos/pep/copia-prontuario-anexo.spec.ts",

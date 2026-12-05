@@ -198,7 +198,8 @@ SIHISTVLREFEXAME	MAX_ABE		decimal			L7-04 (rodada 3, revisão): no retrato (dado
 SIHISTVLREFEXAME	REFINI		decimal			L7-04 (rodada 3, revisão): no retrato (dados_depois) da versão do exame; MIN_ABE/MAX_ABE são limites de valor absurdo, não crítico
 SIHISTVLREFEXAME	REFFIN		decimal			L7-04 (rodada 3, revisão): no retrato (dados_depois) da versão do exame; MIN_ABE/MAX_ABE são limites de valor absurdo, não crítico
 SILANEXA	ID_SICADATE	exame_item.requisicao_exame_id			ref:SICADATE	L7-04 (cobertura): requisição pelo conector_origem; recusada: pai_pendente
-SILANEXA	SEQUENCIA	exame_item.sequencia	inteiro			L7-04 (cobertura): ordem do exame na requisição
+SILANEXA	SEQUENCIA	exame_item.sequencia_origem	inteiro			J-5 (G4): numeração da origem guardada só no migrado; não identifica o item na requisição (170.512 pares requisição+numeração para 1.957.150 linhas; com o exame, 1.517.474): a ordem do produto vem do #seq
+SILANEXA	#seq:ID_SICADATE	exame_item.sequencia				J-5 (G4): ordem do exame na requisição, 1..n na ordem da chave da origem dentro da requisição (determinística, só as linhas da mesma requisição)
 SILANEXA	ATO	exame_item.exame_id			ref:SITABPRO(ATO,EXAME)	L7-04 (cobertura): exame pela chave composta ATO,CODALF do cadastro
 SILANEXA	ATO	exame_item.setor_diagnostico_id			ref:SIMODULO	L7-04 (cobertura): setor executante: o ATO é o módulo (SIMODULO); decisão em F4-decisoes-destino.md
 SILANEXA	MATERIAL	exame_item.material_biologico_id			ref:SIMATERI	L7-04 (cobertura): material coletado
@@ -359,7 +360,7 @@ SILANEXA	RECOLETA	exame_item.refazimento	booleano_sn			L7-04 (cobertura): exame 
 SILANEXA	REUTILIZADO		codigo_char			L7-04 (cobertura): sem destino: coluna técnica, de controle ou repetida de outra tabela; o que importa entra pelas colunas com destino
 SILANEXA	ID_DIGITAL_DIA_SER_REQ		texto			L7-04 (cobertura): sem destino: coluna técnica, de controle ou repetida de outra tabela; o que importa entra pelas colunas com destino
 SILANEXA	ID_DIGITAL_DIA_REP		texto			L7-04 (cobertura): sem destino: coluna técnica, de controle ou repetida de outra tabela; o que importa entra pelas colunas com destino
-SILANEXA	DATA_HORA_LIBERA_EXAME	exame_item.situacao	preenchido	valores		L7-04 (cobertura): situação pela liberação: com data de liberação, 'liberado' (evidência, não presunção); sem ela fica o padrão 'solicitado' (situação por várias colunas pedida em saida/L7-04.json); data sentinela recusa pelo CHECK da liberação; decisão em F4-decisoes-destino.md (L7-04, rodada 2)
+SILANEXA	DATA_HORA_LIBERA_EXAME	exame_item.situacao	preenchido	valores	se:~DATA_HORA_LIBERA_EXAME=~sentinela	L7-04 (cobertura): situação pela liberação: com data de liberação, 'liberado' (evidência, não presunção); sem ela fica o padrão 'solicitado' (situação por várias colunas pedida em saida/L7-04.json); data sentinela recusa pelo CHECK da liberação; decisão em F4-decisoes-destino.md (L7-04, rodada 2) | J-5: a data sentinela não é liberação: a situação segue a mesma data válida que vai para liberado_em (sentinela = sem data: padrão solicitado), nunca liberado sem data
 SIASSLAUDO_IMP_SILANEXA	ID_SIASSLAUDO_IMPRESSAO	emissao_laudo_exame.emissao_laudo_id			ref:SIASSLAUDO_IMPRESSAO	L7-04 (cobertura): emissão do laudo (L7-01); nunca vista: pai_inexistente e recusa (NOT NULL)
 SIASSLAUDO_IMP_SILANEXA	#seq:ID_SIASSLAUDO_IMPRESSAO	emissao_laudo_exame.sequencia				L7-04 (cobertura): ordem do exame na emissão, 1..n na ordem da chave
 SIASSLAUDO_IMP_SILANEXA	ID_SILANEXA	emissao_laudo_exame.exame_item_id			ref:SILANEXA	L7-04 (cobertura): exame pedido; repetido na mesma emissão recusa (1062)

@@ -470,7 +470,7 @@ def _carregar(conn, eid, ex, ctl, usuario, senha, iid, tabelas, contagens, sha_a
     cont["entidades"] = {k: {x: v[x] for x in ("tabela_origem", "registros_origem", "registros_destino",
                                               "recusados", "filtrados", "conferido", "soma_destino",
                                               "aguardam_sincronizar", "editados_no_destino",
-                                              "apagados_na_origem", carga.REGRA_RECUSA_LIMITE)
+                                              "apagados_na_origem", "desviados", carga.REGRA_RECUSA_LIMITE)
                              if x in v}
                          for k, v in resumo["entidades"].items()}
     # L9: na carga dirigida pelo mapa, o Sincronizar reaplica a origem (vence), guarda a edição do destino
