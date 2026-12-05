@@ -572,6 +572,41 @@ describe('tela Carga e sincronismo', () => {
     w.unmount();
   });
 
+  it('decisão 120: importação pausada mostra Retomar / Recomeçar do zero; recomeçar confirma e manda recomecar', async () => {
+    const pausada = () =>
+      cargaAtivaResp({
+        execucao: execucao({ estado: 'pausada', percentual: 40 }),
+        acoes: { iniciar: true, pausar: false, retomar: true },
+      });
+    const f = servidor({
+      [`GET ${B}/conectores`]: () => conectores,
+      [`GET ${B}/clientes/prontocardio/carga`]: pausada,
+      [`POST ${B}/clientes/prontocardio/carga`]: () => ({ execucao: 23 }),
+    });
+    const w = montar();
+    await flushPromises();
+    await flushPromises();
+    expect(w.find('[data-testid="carga-iniciar"]').exists()).toBe(false);
+    expect(w.find('[data-testid="carga-escolha-parada"]').text()).toContain('Retomar de onde parou');
+    expect(w.find('[data-testid="carga-retomar"]').attributes('disabled')).toBeUndefined();
+    await w.find('[data-testid="carga-recomecar"]').trigger('click');
+    await flushPromises();
+    expect(chamadas(f, `POST ${B}/clientes/prontocardio/carga`)).toHaveLength(0);
+    expect(document.querySelector('[data-testid="confirmacao"]')?.textContent).toContain(
+      'Recomeçar do zero a carga completa do cliente prontocardio?',
+    );
+    await confirmar();
+    const posts = chamadas(f, `POST ${B}/clientes/prontocardio/carga`);
+    expect(posts).toHaveLength(1);
+    expect(JSON.parse(String((posts[0] as unknown as [string, RequestInit])[1].body))).toEqual({
+      modo: 'completa',
+      recomecar: true,
+    });
+    await vi.waitFor(() => expect(chamadas(f, `GET ${B}/conectores`)).toHaveLength(2));
+    await flushPromises();
+    w.unmount();
+  });
+
   it('leitura que falha com a carga ativa não para o acompanhamento; a seguinte volta e limpa o alerta', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     let n = 0;

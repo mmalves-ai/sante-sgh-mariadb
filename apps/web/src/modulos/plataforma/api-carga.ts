@@ -88,8 +88,9 @@ export const gravarOrigemServidor = (
 ): Promise<OrigemServidor> => pedir('PUT', `${cli(codigo)}/origem-servidor`, esquemaOrigemServidor, entrada);
 export const testarOrigem = (codigo: string): Promise<TesteOrigem> =>
   pedir('POST', `${cli(codigo)}/origem-servidor/testar`, esquemaTesteOrigem);
-export const iniciarCarga = (codigo: string, modo: ModoCarga): Promise<unknown> =>
-  pedir('POST', `${cli(codigo)}/carga`, qualquer, { modo });
+/** `recomecar` (decisão 120): confirma a carga completa do zero sobre uma importação pausada ou interrompida. */
+export const iniciarCarga = (codigo: string, modo: ModoCarga, recomecar = false): Promise<unknown> =>
+  pedir('POST', `${cli(codigo)}/carga`, qualquer, recomecar ? { modo, recomecar: true } : { modo });
 export const pausarCarga = (codigo: string): Promise<unknown> =>
   pedir('POST', `${cli(codigo)}/carga/pausar`, qualquer);
 export const retomarCarga = (codigo: string): Promise<unknown> =>

@@ -1359,7 +1359,7 @@ def pendencias_coluna(r):
 class CargaMapa(carga.Carga):
     def __init__(self, leitor, cr, ctl, eid, imagem_id, mapa_exec, progresso=None, entidades_usadas=(),
                  sincronizar=False, limite_exclusao=None, confirmar_exclusao_em_massa=False, limite_global=None,
-                 pular=(), continuar_de=None, placar=None):
+                 pular=(), continuar_de=None, placar=None, pular_assinatura=None):
         super().__init__(leitor, cr, ctl, eid, imagem_id, progresso, placar=placar)
         # L9: Sincronizar (a origem vence; edição do destino guardada; exclusão lógica com reativação)
         self.sinc = bool(sincronizar)
@@ -1429,6 +1429,7 @@ class CargaMapa(carga.Carga):
         self.pular = frozenset(pular)       # continuação: tabelas concluídas pela execução interrompida (continuar.py)
         # {tabela pulada: execução que a concluiu} (cadeia de continuações); lista simples: a interrompida
         self.pular_de = dict(pular) if isinstance(pular, dict) else {t: continuar_de for t in self.pular}
+        self.pular_assinatura = dict(pular_assinatura or {})  # decisão 121: assinatura da marca herdada (continuar)
         self.continuar_de = continuar_de
         self.memoria = {}                   # medição do estado por onda (paralelo.medir)
 
