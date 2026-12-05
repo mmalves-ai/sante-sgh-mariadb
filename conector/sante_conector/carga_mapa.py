@@ -5049,6 +5049,22 @@ class CargaMapa(carga.Carga):
             cont_seq[k] = cont_seq.get(k, 0) + 1
             self.seq[col] = cont_seq[k]
 
+    def _mover_provisorio(self, t, chave):
+        """J-9: o provisório de outra entidade sob a chave da linha passa para `<chave>/<entidade>` no controle (registro e
+        pendências abertas) e na memória; a chave da linha fica livre para a linha real."""
+        k = self._chave_provisorio(t, chave)
+        if k == chave:
+            return
+        with self._c() as c:
+            c.execute("UPDATE %s.conector_origem SET chave_original=%%s WHERE tabela_origem=%%s AND chave_original=%%s"
+                      " AND hash_linha=%%s" % self.ctl, (k, t, chave, carga.HASH_ZERO))
+            c.execute("UPDATE %s.pendencia SET chave_original=%%s WHERE tabela_origem=%%s AND chave_original=%%s"
+                      " AND regra='cadastro_provisorio_a_completar'" % self.ctl, (k, t, chave))
+        ex = self.existente[t]
+        ex[k] = ex[chave]
+        del ex[chave]
+        self.cont["provisorios_movidos"] = self.cont.get("provisorios_movidos", 0) + 1
+
     def _tabela(self, p):
         t, dts = p["tabela"], p["destinos"]
         self._lido_cab = {}  # V6: cabeçalho relido só dentro da tabela
@@ -5111,6 +5127,11 @@ class CargaMapa(carga.Carga):
                 # COMPLETA (UPDATE do principal, mesmo id), em vez de ficar como alteração à espera do Sincronizar
                 completar = prov[0]
                 del self.existente[t][chave]
+            elif prov and prov[0] is not None and prov[1] == carga.HASH_ZERO and t in PROVISORIO:
+                # J-9: provisório de OUTRA entidade (TBCBOPRO: profissional; o principal é a inscrição) guardado sob a
+                # chave da linha por carga anterior: vai para a chave própria `<chave>/<entidade>` (mesmo id, o
+                # atendimento continua ligado a ele) e a linha real entra como nova no principal
+                self._mover_provisorio(t, chave)
             sit, ant = self._situacao(t, chave, h)
             if p.get("gemeas") and ant is not None and ant[0] is not None:  # correção R2b: gêmea já gravada
                 self._marcar_gemeas(p, linha)

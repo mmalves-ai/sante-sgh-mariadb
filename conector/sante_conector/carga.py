@@ -1968,14 +1968,29 @@ class Carga:
         self.pre[tab] = [(chave_txt(l[MAPA[tab]["chave"]]), l, bytes.fromhex(
             hash_linha([l[c] for c in MAPA[tab]["colunas"]]))) for l in linhas]
 
+    # J-9: tabela da origem cujo principal no mapa NÃO é a entidade do provisório (TBCBOPRO carrega a inscrição no
+    # conselho, o provisório é um profissional): o provisório fica sob chave própria `<chave>/<entidade>` (padrão das
+    # secundárias), e a chave da linha fica livre para a linha real (antes: a inscrição real via a chave ocupada pelo
+    # profissional, ficava 'alterada' para sempre e não era gravada; execução 48: 452 de 2.095)
+    PROVISORIO_CHAVE_PROPRIA = {"TBCBOPRO": "profissional"}
+
+    def _chave_provisorio(self, tab, chave):
+        ent = self.PROVISORIO_CHAVE_PROPRIA.get(tab)
+        return "%s/%s" % (chave, ent) if ent else chave
+
     def _provisorio(self, tab, chave, criar):
-        idd, existe = self._de_para(tab, chave)
+        k = self._chave_provisorio(tab, chave)
+        idd, existe = self._de_para(tab, k)
         if existe:
             return idd
+        if k != chave:  # provisório de antes da J-9, ainda sob a chave da linha (hash zero: a linha real nunca o tem)
+            r = self.existente.get(tab, {}).get(str(chave))
+            if r and r[0] is not None and r[1] == HASH_ZERO:
+                return r[0]
         idd = criar()
         self.cont["provisorios"] += 1
-        self._pendencia(tab, chave, "cadastro_provisorio_a_completar", "baixa")
-        self._registrar(tab, chave, tab == "TBCONVEN" and "fonte_pagadora" or "profissional", idd, HASH_ZERO)
+        self._pendencia(tab, k, "cadastro_provisorio_a_completar", "baixa")
+        self._registrar(tab, k, tab == "TBCONVEN" and "fonte_pagadora" or "profissional", idd, HASH_ZERO)
         return idd
 
     def _fonte(self, conv):
