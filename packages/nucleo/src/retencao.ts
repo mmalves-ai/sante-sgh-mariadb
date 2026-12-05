@@ -36,13 +36,16 @@ interface Marca {
 
 /** Um banco já confirmou e outro falhou: parte da gravação ficou (a mensagem diz isso, sem fingir que nada ficou). */
 export class ErroGravacaoIncompleta extends Error {
-  constructor(
-    readonly confirmados: readonly string[],
-    readonly falhos: readonly string[],
-    readonly causa: unknown,
-  ) {
+  readonly confirmados: readonly string[];
+  readonly falhos: readonly string[];
+  readonly causa: unknown;
+
+  constructor(confirmados: readonly string[], falhos: readonly string[], causa: unknown) {
     super(`Gravação incompleta: confirmada em ${confirmados.length} banco(s) e não em ${falhos.length}.`);
     this.name = 'ErroGravacaoIncompleta';
+    this.confirmados = confirmados;
+    this.falhos = falhos;
+    this.causa = causa;
   }
 }
 

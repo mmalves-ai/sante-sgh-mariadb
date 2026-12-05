@@ -328,10 +328,13 @@ class PoolLimitado {
   private dono: object | null = null;
   private readonly fila: (() => void)[] = [];
 
-  constructor(
-    private readonly teto: number,
-    private readonly esperaMs: number,
-  ) {}
+  private readonly teto: number;
+  private readonly esperaMs: number;
+
+  constructor(teto: number, esperaMs: number) {
+    this.teto = teto;
+    this.esperaMs = esperaMs;
+  }
 
   fonte(): FonteConexoes {
     return { cliente: 'teste_duble', banco: 'cliente_teste_duble', obter: () => this.obter() };
