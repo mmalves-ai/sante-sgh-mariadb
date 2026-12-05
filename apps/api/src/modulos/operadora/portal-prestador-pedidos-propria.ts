@@ -5,6 +5,8 @@
 // motivo, cancelado pelo próprio prestador). Nada é apagado: o aviso e a regra saem do ar por inativação. As regras de
 // negócio ficam no domínio (`@sgh/dominio-operadora`); aqui só a leitura, a trava de versão e a gravação.
 import {
+  type AcaoAnaliseDocumento,
+  analisarDocumentoDoPortal,
   type AcaoPedidoWebPrestador,
   type AvisoPortalEntrada,
   type AvisoPortalLido,
@@ -72,6 +74,15 @@ export interface DocumentoEnviadoLido {
   readonly situacao: string;
   readonly recebidoEm: string;
   readonly mensagem: string | null;
+}
+
+/** P10: o documento na fila de análise da operadora (sem o conteúdo). */
+export interface DocumentoNaFila extends DocumentoEnviadoLido {
+  readonly prestador: number;
+  readonly prestadorNome: string;
+  readonly regraDescricao: string | null;
+  readonly analisadoEm: string | null;
+  readonly versao: number;
 }
 
 export type Gravado = { readonly id: number; readonly versao: number };
@@ -631,6 +642,100 @@ export class PortaPortalPrestadorPedidosPropria {
     );
   }
 
+  /** P10: a fila dos documentos exigidos enviados pelo portal no estabelecimento da sessão (os 500 mais novos). */
+  documentosDaFila(c: ContextoPorta, situacao: string | null): Promise<DocumentoNaFila[]> {
+    return this.ler(c, async (l, est) =>
+      (
+        await l.consultar(
+          `SELECT a.id, a.regra_arquivo_prestador_id, a.nome_arquivo, a.hash_sha256, a.situacao, a.recebido_em,
+                  a.mensagem_erro, a.analisado_em, a.versao, a.prestador_rede_id, pr.nome AS prestador_nome,
+                  r.descricao_documento
+             FROM arquivo_enviado_prestador a
+             JOIN prestador_rede pr ON pr.id = a.prestador_rede_id
+             LEFT JOIN regra_arquivo_prestador r ON r.id = a.regra_arquivo_prestador_id
+            WHERE a.estabelecimento_id = ? AND a.tipo_conteudo = 'documento' AND a.excluido_em IS NULL
+              AND (? IS NULL OR a.situacao = ?)
+            ORDER BY a.recebido_em DESC, a.id DESC
+            LIMIT 500`,
+          [est, situacao, situacao],
+        )
+      ).map((x) => ({
+        id: inteiro(x['id']) ?? 0,
+        regra: inteiro(x['regra_arquivo_prestador_id']),
+        nome: textoObrigatorio(x['nome_arquivo']),
+        hash: textoObrigatorio(x['hash_sha256']),
+        situacao: textoObrigatorio(x['situacao']),
+        recebidoEm: instanteIso(x['recebido_em']) ?? '',
+        mensagem: texto(x['mensagem_erro']),
+        prestador: inteiro(x['prestador_rede_id']) ?? 0,
+        prestadorNome: textoObrigatorio(x['prestador_nome']),
+        regraDescricao: texto(x['descricao_documento']),
+        analisadoEm: instanteIso(x['analisado_em']),
+        versao: inteiro(x['versao']) ?? 1,
+      })),
+    );
+  }
+
+  /** P10: o conteúdo do documento para a análise (só o do estabelecimento da sessão; conferido pelo hash na porta). */
+  async conteudoDoDocumento(
+    c: ContextoPorta,
+    id: number,
+  ): Promise<{ nome: string; tipoMime: string; conteudo: Buffer } | null> {
+    const x = await this.ler(c, (l, est) =>
+      l.uma(
+        `SELECT arquivo_id, nome_arquivo FROM arquivo_enviado_prestador
+          WHERE id = ? AND estabelecimento_id = ? AND tipo_conteudo = 'documento' AND excluido_em IS NULL`,
+        [id, est],
+      ),
+    );
+    const arquivo = x ? inteiro(x['arquivo_id']) : null;
+    if (!x || arquivo === null) return null;
+    const a = await this.arquivosDe().ler(c.hospital, arquivo);
+    if (!a) return null;
+    const nome = textoObrigatorio(x['nome_arquivo']);
+    return { nome, tipoMime: mimeDoDocumento(nome), conteudo: a.conteudo };
+  }
+
+  /**
+   * P10: a operadora aceita ou recusa (com o motivo, que o prestador lê no portal) o documento ainda não analisado; a
+   * regra de transição é do domínio (`analisarDocumentoDoPortal`). Trava a linha, grava quem e quando, com a trilha.
+   */
+  analisarDocumento(
+    c: ContextoPorta,
+    a: {
+      readonly id: number;
+      readonly versao: number;
+      readonly acao: AcaoAnaliseDocumento;
+      readonly motivo: string | null;
+      readonly analista: number | null;
+    },
+    trilha: Trilha,
+  ): Promise<Gravado & { situacao: string }> {
+    return this.gravar(
+      c,
+      'operadora.portal-prestador.documento.analisar',
+      'arquivo_enviado_prestador',
+      trilha,
+      async (tx, est) => {
+        const [x] = await tx.consultarParaAtualizar(
+          `SELECT id, situacao FROM arquivo_enviado_prestador
+            WHERE id = ? AND estabelecimento_id = ? AND tipo_conteudo = 'documento' AND excluido_em IS NULL`,
+          [a.id, est],
+        );
+        if (!x) throw recusa('documento-inexistente', 'Documento não encontrado.');
+        const r = analisarDocumentoDoPortal(textoObrigatorio(x['situacao']), a.acao, a.motivo);
+        if ('problema' in r) throw recusaDe([r.problema]);
+        const versao = await tx.alterar('arquivo_enviado_prestador', a.id, a.versao, {
+          situacao: r.situacao,
+          mensagem_erro: r.motivo,
+          analisado_em: new Date(),
+          analisado_por: a.analista,
+        });
+        return { id: a.id, versao, situacao: r.situacao };
+      },
+    );
+  }
+
   /** A regra deixa de valer (inativada com a data, nunca apagada). */
   inativarRegra(
     c: ContextoPorta,
@@ -671,4 +776,7 @@ export const METODOS_PORTAL_PRESTADOR_PEDIDOS: ReadonlySet<string> = new Set([
   'descartarDocumento',
   'fixarGuardaDocumento',
   'registrarDocumento',
+  'documentosDaFila',
+  'conteudoDoDocumento',
+  'analisarDocumento',
 ]);

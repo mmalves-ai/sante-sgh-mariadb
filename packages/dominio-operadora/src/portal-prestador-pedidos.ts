@@ -269,3 +269,30 @@ export function documentosPendentes<T extends RegraArquivoPrestador>(
 ): T[] {
   return regras.filter((r) => r.obrigatorio && !enviadas.has(r.id));
 }
+
+// ── P10: a análise do documento enviado pelo portal ──────────────────────────────────────────────
+
+export const ACOES_ANALISE_DOCUMENTO = ['aceitar', 'recusar'] as const;
+export type AcaoAnaliseDocumento = (typeof ACOES_ANALISE_DOCUMENTO)[number];
+export type SituacaoDocumentoPortal = 'recebido' | 'validando' | 'aceito' | 'rejeitado' | 'processado';
+
+/**
+ * P10: a decisão da operadora sobre o documento exigido enviado pelo portal. Só o documento ainda não analisado
+ * ('recebido' ou 'validando') é decidido; decidido não volta (o prestador envia outro arquivo). A recusa exige o motivo
+ * (o prestador lê no portal, até 500 caracteres) e o aceite não leva motivo.
+ */
+export function analisarDocumentoDoPortal(
+  atual: string,
+  acao: AcaoAnaliseDocumento,
+  motivo: string | null,
+):
+  | { readonly situacao: 'aceito' | 'rejeitado'; readonly motivo: string | null }
+  | { readonly problema: ProblemaPortalPrestador } {
+  if (atual !== 'recebido' && atual !== 'validando')
+    return { problema: { codigo: 'documento-ja-analisado', campo: 'situacao' } };
+  if (acao === 'aceitar') return { situacao: 'aceito', motivo: null };
+  const m = motivo?.trim() ?? '';
+  if (!m) return { problema: { codigo: 'recusa-sem-motivo', campo: 'motivo' } };
+  if (m.length > 500) return { problema: { codigo: 'motivo-longo', campo: 'motivo' } };
+  return { situacao: 'rejeitado', motivo: m };
+}

@@ -14,6 +14,12 @@
 //   POST /api/operadora/portal-prestador/pedidos/:id/decisao  analisar, aprovar ou recusar com motivo
 //   GET  /api/operadora/portal-prestador/avisos ; POST (publicar) ; POST :id/retirar (inativa, nunca apaga)
 //   GET  /api/operadora/portal-prestador/regras-arquivo ; POST (incluir) ; POST :id/inativar
+// P10:
+//   POST /api/portal-prestador/:hospital/credenciamento    o pedido público de credenciamento (sem sessão; limite de
+//                                                          taxa por origem no serviço do portal)
+//   GET  /api/operadora/portal-prestador/documentos?situacao   a fila dos documentos exigidos enviados pelo portal
+//   GET  /api/operadora/portal-prestador/documentos/:id/arquivo o conteúdo do documento para a análise
+//   POST /api/operadora/portal-prestador/documentos/:id/analise aceitar ou recusar com motivo (decidido não volta)
 import { createHash } from 'node:crypto';
 import {
   Body,
@@ -41,6 +47,7 @@ import {
   conferirDocumentoDoPortal,
   documentosPendentes,
   regrasDoPrestador,
+  ACOES_ANALISE_DOCUMENTO,
   SITUACOES_PEDIDO_WEB_PRESTADOR,
   TIPOS_AVISO_PORTAL,
 } from '@sgh/dominio-operadora';
@@ -88,6 +95,10 @@ export const ROTAS_PORTAL_PRESTADOR_PEDIDOS = {
   retirarAviso: 'operadora/portal-prestador/avisos/:id/retirar',
   regras: 'operadora/portal-prestador/regras-arquivo',
   inativarRegra: 'operadora/portal-prestador/regras-arquivo/:id/inativar',
+  credenciamentoPublico: 'portal-prestador/:hospital/credenciamento',
+  documentos: 'operadora/portal-prestador/documentos',
+  arquivoDocumento: 'operadora/portal-prestador/documentos/:id/arquivo',
+  analiseDocumento: 'operadora/portal-prestador/documentos/:id/analise',
 } as const;
 const R = ROTAS_PORTAL_PRESTADOR_PEDIDOS;
 
@@ -135,6 +146,30 @@ const esquemaDocumentoPortal = z
   })
   .strict();
 const esquemaVersao = z.object({ versao: z.number().int().positive() }).strict();
+/** P10: o pedido público de credenciamento: os dados do pedido mais a natureza e o tipo de prestador pretendido. */
+const esquemaCredenciamento = esquemaPedidoPortal
+  .omit({ tipo: true })
+  .extend({
+    pessoa: z.enum(['fisica', 'juridica']),
+    tipoPrestador: opc(z.number().int().positive()),
+    email: z.string().trim().min(3).max(254),
+  })
+  .strict();
+const esquemaAnaliseDocumento = z
+  .object({
+    versao: z.number().int().positive(),
+    acao: z.enum(ACOES_ANALISE_DOCUMENTO),
+    motivo: opc(z.string().trim().max(500)),
+  })
+  .strict();
+const esquemaFiltroDocumentos = z
+  .object({ situacao: z.enum(['recebido', 'validando', 'aceito', 'rejeitado', 'processado']).optional() })
+  .strict();
+const hospitalDaRota = (h: string): string => {
+  if (!/^[a-z0-9]{1,10}$/.test(h))
+    throw new ErroProblema('nao-encontrado', 404, 'Estabelecimento não encontrado');
+  return h;
+};
 const esquemaDecisao = z
   .object({
     versao: z.number().int().positive(),
@@ -462,6 +497,46 @@ export class PortalPrestadorPedidosController {
       });
   }
 
+  @Post(R.credenciamentoPublico)
+  @HttpCode(200)
+  @Header('cache-control', 'no-store')
+  @Publica(
+    'o pedido de credenciamento de quem ainda não é da rede (sem sessão; chave do portal e limite de taxa por origem no serviço)',
+  )
+  @AuditadoNoHandler(
+    'o pedido de credenciamento (pedido_web_prestador) com a trilha na mesma transação (operadora.portal.pedido-enviado)',
+  )
+  async pedirCredenciamento(@Param('hospital') hospital: string, @Body() b: unknown, @Req() req: Req) {
+    const h = hospitalDaRota(hospital);
+    const e = corpo(esquemaCredenciamento, b);
+    const r = await this.portal
+      .pedidoPublico(h, this.ip(req), E.operadoraPortalPedidoEnviado.codigo, (c, trilha) =>
+        this.porta.registrarPedido(
+          c,
+          {
+            ...e,
+            tipo: 'credenciamento',
+            prestador: null,
+            conta: null,
+            cpf: e.pessoa === 'fisica' ? so(e.cpf) : null,
+            cnpj: e.pessoa === 'juridica' ? so(e.cnpj) : null,
+            cnes: pad(e.cnes, 7),
+            cep: pad(e.cep, 8),
+          },
+          (x) => trilha(String(x.id), 'pedido_web_prestador'),
+        ),
+      )
+      .catch((x: unknown) => {
+        if (x instanceof ErroProblema) throw x;
+        throw problemaDoCadastro(x);
+      });
+    return {
+      ok: true,
+      numero: r.numero,
+      mensagem: `Pedido de credenciamento ${r.numero} recebido. A operadora vai analisar e responder pelo e-mail informado.`,
+    };
+  }
+
   // ── Lado da operadora ───────────────────────────────────────────────────────────────────────
 
   private async exigir(req: RequisicaoAutorizada): Promise<SessaoCadastro> {
@@ -512,6 +587,49 @@ export class PortalPrestadorPedidosController {
           E.operadoraPortalPedidoDecidido.codigo,
           'operadora.portal-prestador.pedido.decidir',
           'pedido_web_prestador',
+        ),
+      )
+      .catch(this.falha);
+  }
+
+  @Get(R.documentos)
+  @Permissao(PERM_LER)
+  async documentos(@Query() q: Record<string, string | undefined>, @Req() req: RequisicaoAutorizada) {
+    const f = esquemaFiltroDocumentos.safeParse(q ?? {});
+    if (!f.success)
+      throw new ErroProblema('entrada-invalida', 400, 'Parâmetros inválidos', 'Filtro inválido.');
+    const s = await this.exigir(req);
+    return { itens: await this.porta.documentosDaFila(s.porta, f.data.situacao ?? null).catch(this.falha) };
+  }
+
+  @Get(R.arquivoDocumento)
+  @Permissao(PERM_LER)
+  @Header('cache-control', 'no-store')
+  async arquivoDocumento(@Param('id') id: string, @Req() req: RequisicaoAutorizada) {
+    const n = idRota(id);
+    const s = await this.exigir(req);
+    const a = await this.porta.conteudoDoDocumento(s.porta, n).catch(this.falha);
+    if (!a) throw new ErroProblema('nao-encontrado', 404, 'Documento não encontrado');
+    return { nome: a.nome, tipoMime: a.tipoMime, base64: a.conteudo.toString('base64') };
+  }
+
+  @Post(R.analiseDocumento)
+  @HttpCode(200)
+  @Permissao(PERM_EDITAR)
+  @AuditadoNoHandler('a análise do documento (arquivo_enviado_prestador) com a trilha na mesma transação')
+  async analisarDocumento(@Param('id') id: string, @Body() b: unknown, @Req() req: RequisicaoAutorizada) {
+    const n = idRota(id);
+    const e = corpo(esquemaAnaliseDocumento, b);
+    const s = await this.exigir(req);
+    return this.porta
+      .analisarDocumento(
+        s.porta,
+        { id: n, versao: e.versao, acao: e.acao, motivo: e.motivo, analista: s.porta.usuario ?? null },
+        this.linha(
+          s,
+          E.operadoraPortalDocumentoAnalisado.codigo,
+          'operadora.portal-prestador.documento.analisar',
+          'arquivo_enviado_prestador',
         ),
       )
       .catch(this.falha);

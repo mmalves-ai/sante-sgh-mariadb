@@ -87,6 +87,8 @@ import { rotulosDaAutorizacao, ServicoAutorizacaoOperadora } from './autorizacao
 export const SERVICO_PORTAL_PRESTADOR = Symbol('SERVICO_PORTAL_PRESTADOR');
 export const USUARIO_PORTAL_PRESTADOR = 'SGH.PORTAL.PRESTADOR';
 const TAXA_POR_MINUTO = 10;
+/** P10: o pedido público de credenciamento (sem sessão) tem limite próprio por origem, além do limite por minuto. */
+export const PEDIDOS_CREDENCIAMENTO_POR_HORA = 5;
 /** W0-10: o novo autenticador pedido vale 10 minutos, só na sessão que o pediu, com até 5 códigos errados. */
 const MINUTOS_AUTENTICADOR_NOVO = 10;
 const ERROS_AUTENTICADOR_NOVO = 5;
@@ -142,6 +144,7 @@ const iso = (d: Date) => {
 export class ServicoPortalPrestador {
   private readonly sessoes = new Map<string, SessaoPortalPrestadorInterna>();
   private readonly taxa = new Map<string, number[]>();
+  private readonly taxaCredenciamento = new Map<string, number[]>();
   /** W0-10: o segredo do autenticador novo à espera da confirmação, por sessão (nunca vai ao banco antes dela). */
   private readonly autenticadoresNovos = new Map<
     string,
@@ -191,6 +194,36 @@ export class ServicoPortalPrestador {
       );
     lista.push(agora);
     this.taxa.set(ip, lista);
+  }
+
+  /**
+   * P10: o pedido público de credenciamento (quem ainda não é da rede, sem sessão): a chave do portal ligada, o limite
+   * por minuto da entrada e o limite próprio por hora, ambos por origem; o contexto e a trilha são os do portal
+   * (usuário do portal, estação pelo IP), nunca de um usuário interno.
+   */
+  async pedidoPublico<T>(
+    hospital: string,
+    ip: string,
+    evento: string,
+    fn: (c: ContextoPorta, trilha: (id: string, tabela: string) => RegistroTrilhaTela) => Promise<T>,
+  ): Promise<T> {
+    await this.exigirLigado(hospital);
+    this.conferirTaxa(ip);
+    const agora = this.agora().getTime();
+    if (this.taxaCredenciamento.size > 10_000)
+      for (const [k, v] of this.taxaCredenciamento)
+        if (v.every((x) => agora - x >= 3_600_000)) this.taxaCredenciamento.delete(k);
+    const lista = (this.taxaCredenciamento.get(ip) ?? []).filter((x) => agora - x < 3_600_000);
+    if (lista.length >= PEDIDOS_CREDENCIAMENTO_POR_HORA)
+      throw new ErroProblema(
+        'muitas-tentativas',
+        429,
+        'Muitos pedidos',
+        'Já recebemos vários pedidos desta origem. Aguarde uma hora antes de enviar outro.',
+      );
+    lista.push(agora);
+    this.taxaCredenciamento.set(ip, lista);
+    return fn(this.c(hospital), (id, tabela) => this.trilha(hospital, evento, id, 'sucesso', ip, tabela));
   }
 
   private trilha(

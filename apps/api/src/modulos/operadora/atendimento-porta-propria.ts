@@ -2,8 +2,8 @@
 // pelo @sgh/nucleo:
 //   - protocolo = protocolo_beneficiario (número regulatório, origem, motivo do contato, prazo e situação), com os
 //     andamentos em protocolo_beneficiario_andamento e a resposta conclusiva em protocolo_beneficiario_resposta;
-//   - conta do portal do prestador = conta_portal_prestador (a senha e o segundo fator ficam no módulo de
-//     administração, nunca nesta tabela);
+//   - conta do portal do prestador = conta_portal_prestador (com a credencial desde a P10; as funções em
+//     conta_portal_prestador_funcao);
 //   - consulta de elegibilidade do portal = consulta_elegibilidade_recebida;
 //   - domínios pelo id do registro (origem_protocolo, funcao_portal_prestador, motivo_contato_beneficiario);
 //   - beneficiário (elegibilidade e vias da carteirinha) e prestador vêm das portas da F1 e da rede.
@@ -17,8 +17,12 @@
 // protocolo novo que aponta o anterior (reanalise_de_protocolo_beneficiario_id). O motivo de contato do cadastro é o
 // primeiro ativo do tipo que corresponde à natureza; sem nenhum, a gravação recusa com o tipo a cadastrar.
 // Melhoria: o tipo de prazo guarda imediato, complexo ou padrão (CHECK); o padrão volta pela instância e pela classe.
-// Ainda indisponível (pedido em saida/09-operadora.json): credenciais e tentativas do portal, que ficam na identidade do
-// módulo de administração, e os anexos da resposta do prestador, que esperam o armazenamento de arquivos (ADR 0004).
+// P10: a credencial da conta do portal (resumo da senha, segredo do autenticador cifrado, código de ativação de uso
+// único e bloqueio temporário) fica na própria conta, como no portal do profissional externo (migração 99zv_p10).
+// Ainda indisponível (pedido em saida/09-operadora.json):
+// os anexos da resposta do prestador, que esperam o armazenamento de arquivos (ADR 0004).
+import { FUNCAO_PORTAL } from '@sgh/contratos';
+import { funcoesDoTexto } from '@sgh/dominio-operadora';
 import { type Leitor, type Linha, recusa, type TxOperacao } from '@sgh/nucleo';
 import {
   BasePortaOperadoraPropria,
@@ -65,8 +69,23 @@ export const TABELAS_ATENDIMENTO = [
   'protocolo_beneficiario_andamento',
   'protocolo_beneficiario_resposta',
   'conta_portal_prestador',
+  'conta_portal_prestador_funcao',
   'consulta_elegibilidade_recebida',
 ] as const;
+
+/** P10: o código da função no catálogo (funcao_portal_prestador.codigo) é o nome da função do contrato. */
+const CODIGO_DA_FUNCAO: Readonly<Record<number, string>> = Object.fromEntries(
+  Object.entries(FUNCAO_PORTAL).map(([nome, n]) => [n, nome]),
+);
+const FUNCAO_DO_CODIGO: Readonly<Record<string, number>> = { ...FUNCAO_PORTAL };
+/** As funções da conta (texto "1,2,3") a partir dos códigos do catálogo (texto "solicitar,consultar"). */
+export const funcoesDosCodigos = (codigos: string | null): string =>
+  (codigos ?? '')
+    .split(',')
+    .map((c) => FUNCAO_DO_CODIGO[c.trim()])
+    .filter((n): n is number => n !== undefined)
+    .sort((a, b) => a - b)
+    .join(',');
 
 const SITUACAO_DO_BANCO: Readonly<Record<string, SituacaoProtocoloPorta>> = {
   aberto: 'aberto',
@@ -179,6 +198,29 @@ function resumoDe(p: Linha, agora: string): DadosProtocoloResumo {
       escritaPedida && escritaEnviadaEm === null && escritaPrazoEm !== null && escritaPrazoEm < agora,
     conclusao: txtOuNulo(p['conclusao']),
     versao: num(p['versao']),
+  };
+}
+
+/** A conta do portal lida do banco (sem a credencial). */
+function contaDaLinha(x: Linha): DadosAcessoPortalPrestador {
+  return {
+    id: num(x['id']),
+    operadora: num(x['operadora_saude_id']),
+    prestador: num(x['prestador_rede_id']),
+    prestadorNome: txt(x['prestador_nome']),
+    login: txt(x['login']),
+    nome: txt(x['nome_responsavel'] ?? x['operador_nome'] ?? x['login']),
+    funcoes: funcoesDosCodigos(txtOuNulo(x['funcao_codigos'])),
+    tipoAtendimento: num(x['tipo_atendimento_portal']),
+    situacao: SITUACAO_CONTA[txt(x['situacao'])] ?? 'pendente',
+    ativacaoValidaAte: txt(x['situacao']) === 'convidada' ? instante(x['ativacao_valida_ate']) : null,
+    tentativas: num(x['tentativas_falhas']),
+    bloqueadoAte:
+      instante(x['bloqueada_ate']) ??
+      (txt(x['situacao']) === 'bloqueada' ? instante(x['bloqueada_em']) : null),
+    ultimoAcessoEm: instante(x['ultimo_acesso_em']),
+    motivoEncerramento: txt(x['situacao']) === 'encerrada' ? txtOuNulo(x['motivo_bloqueio']) : null,
+    versao: num(x['versao']),
   };
 }
 
@@ -480,46 +522,33 @@ export class PortaAtendimentoOperadoraPropria
 
   // ---- contas do portal do prestador ----
 
-  private contasDoPortal(
-    l: Leitor,
-    est: number,
-    filtro: string,
-    p: unknown[],
-  ): Promise<DadosAcessoPortalPrestador[]> {
-    return l
-      .consultar(
-        `SELECT cp.*, pr.nome AS prestador_nome, pf.nome AS operador_nome, fp.codigo AS funcao_codigo
+  private linhasDasContas(l: Leitor, est: number, filtro: string, p: unknown[]): Promise<Linha[]> {
+    return l.consultar(
+      `SELECT cp.*, pr.nome AS prestador_nome, pf.nome AS operador_nome,
+                (SELECT GROUP_CONCAT(fp.codigo ORDER BY fp.ordem SEPARATOR ',')
+                   FROM conta_portal_prestador_funcao cf
+                   JOIN funcao_portal_prestador fp ON fp.id = cf.funcao_portal_prestador_id
+                  WHERE cf.conta_portal_prestador_id = cp.id AND cf.excluido_em IS NULL) AS funcao_codigos
            FROM conta_portal_prestador cp
            JOIN prestador_rede pr ON pr.id = cp.prestador_rede_id
            LEFT JOIN pessoa_fisica pf ON pf.id = cp.operador_pessoa_fisica_id
-           LEFT JOIN funcao_portal_prestador fp ON fp.id = cp.funcao_portal_prestador_id
           WHERE cp.excluido_em IS NULL
             AND EXISTS (SELECT 1 FROM operadora_saude_estabelecimento oe
                          WHERE oe.operadora_saude_id = cp.operadora_saude_id AND oe.estabelecimento_id = ?
                            AND oe.excluido_em IS NULL)
             ${filtro}
           ORDER BY pr.nome, cp.login`,
-        [est, ...p],
-      )
-      .then((linhas) =>
-        linhas.map((x) => ({
-          id: num(x['id']),
-          operadora: num(x['operadora_saude_id']),
-          prestador: num(x['prestador_rede_id']),
-          prestadorNome: txt(x['prestador_nome']),
-          login: txt(x['login']),
-          nome: txt(x['operador_nome'] ?? x['login']),
-          funcoes: txt(x['funcao_codigo']),
-          tipoAtendimento: 0,
-          situacao: SITUACAO_CONTA[txt(x['situacao'])] ?? 'pendente',
-          ativacaoValidaAte: null,
-          tentativas: num(x['tentativas_falhas']),
-          bloqueadoAte: txt(x['situacao']) === 'bloqueada' ? instante(x['bloqueada_em']) : null,
-          ultimoAcessoEm: instante(x['ultimo_acesso_em']),
-          motivoEncerramento: txt(x['situacao']) === 'encerrada' ? txtOuNulo(x['motivo_bloqueio']) : null,
-          versao: num(x['versao']),
-        })),
-      );
+      [est, ...p],
+    );
+  }
+
+  private contasDoPortal(
+    l: Leitor,
+    est: number,
+    filtro: string,
+    p: unknown[],
+  ): Promise<DadosAcessoPortalPrestador[]> {
+    return this.linhasDasContas(l, est, filtro, p).then((linhas) => linhas.map((x) => contaDaLinha(x)));
   }
 
   acessos(c: ContextoAtendimento): Promise<DadosAcessoPortalPrestador[]> {
@@ -533,8 +562,22 @@ export class PortaAtendimentoOperadoraPropria
     );
   }
 
-  async acessoParaEntrada(): Promise<DadosAcessoPortalParaEntrada | null> {
-    return pendente('Entrada no portal do prestador (credencial no módulo de administração)');
+  /** P10: a conta pelo e-mail de acesso ou pelo resumo do código de ativação, com a credencial (só para a entrada). */
+  async acessoParaEntrada(
+    c: ContextoAtendimento,
+    chave: { login: string } | { ativacaoResumo: string },
+  ): Promise<DadosAcessoPortalParaEntrada | null> {
+    const [filtro, valor] =
+      'login' in chave
+        ? ['AND cp.login = ?', chave.login]
+        : ['AND cp.ativacao_resumo = ?', chave.ativacaoResumo];
+    const x = (await this.ler(c, (l) => this.linhasDasContas(l, c.estabelecimento ?? 0, filtro, [valor])))[0];
+    if (!x) return null;
+    return {
+      ...contaDaLinha(x),
+      senhaResumo: txtOuNulo(x['resumo_senha']),
+      segundoFator: txtOuNulo(x['segredo_segundo_fator_cifrado']),
+    };
   }
 
   // ---- gravação ----
@@ -545,6 +588,56 @@ export class PortaAtendimentoOperadoraPropria
       const p = await versaoDe(tx, 'protocolo_beneficiario', id, 'O protocolo');
       if (num(p['estabelecimento_id']) !== est) throw inexistente('O protocolo');
       return p;
+    };
+    // ---- P10: a identidade da conta do portal (credencial na própria conta, como no portal do profissional externo) ----
+    const conta = async (id: number) => {
+      const cp = await versaoDe(tx, 'conta_portal_prestador', id, 'A conta do portal');
+      await exigirOperadora(tx, est, num(cp['operadora_saude_id']));
+      return cp;
+    };
+    const naoEncerrada = (cp: Linha) => {
+      if (txt(cp['situacao']) === 'encerrada')
+        throw recusa('acesso-encerrado', 'A conta do portal já foi encerrada.');
+    };
+    /** As funções liberadas (texto "1,2,3") viram as linhas de conta_portal_prestador_funcao; nada é apagado. */
+    const gravarFuncoes = async (id: number, funcoes: string) => {
+      const numeros = [...new Set(funcoesDoTexto(funcoes))];
+      const codigos = numeros.map((n) => CODIGO_DA_FUNCAO[n]);
+      if (numeros.length === 0 || codigos.some((c) => c === undefined))
+        throw recusa('funcoes-invalidas', 'Escolha ao menos uma função do portal válida.', {
+          campos: ['funcoes'],
+        });
+      const ph = codigos.map(() => '?').join(',');
+      const ids = (
+        await tx.consultar(
+          `SELECT id FROM funcao_portal_prestador WHERE ativo = TRUE AND codigo IN (${ph})`,
+          codigos,
+        )
+      ).map((x) => num(x['id']));
+      if (ids.length !== codigos.length)
+        throw recusa(
+          'funcao-nao-cadastrada',
+          'Uma das funções escolhidas não está cadastrada ou ativa no catálogo de funções do portal.',
+          { campos: ['funcoes'] },
+        );
+      await tx.executar(
+        `UPDATE conta_portal_prestador_funcao
+            SET excluido_em = NOW(3), versao = versao + 1
+          WHERE conta_portal_prestador_id = ? AND excluido_em IS NULL
+            AND funcao_portal_prestador_id NOT IN (${ids.map(() => '?').join(',')})`,
+        [id, ...ids],
+      );
+      for (const f of ids)
+        await tx.executar(
+          `INSERT INTO conta_portal_prestador_funcao (conta_portal_prestador_id, funcao_portal_prestador_id, criado_em)
+           VALUES (?, ?, NOW(3))
+           ON DUPLICATE KEY UPDATE
+             versao = IF(excluido_em IS NULL, versao, versao + 1),
+             alterado_em = IF(excluido_em IS NULL, alterado_em, NOW(3)),
+             excluido_por = NULL,
+             excluido_em = NULL`,
+          [id, f],
+        );
     };
     const andamento = async (id: number, tipo: string, acao: string, mensagem: string | null) => {
       const seq =
@@ -746,9 +839,58 @@ export class PortaAtendimentoOperadoraPropria
         );
         return { ...novo, origem: { id: a.id, versao: versaoOrigem } };
       },
-      criarAcesso: () => pendente('Criação da conta do portal (ativação no módulo de administração)'),
-      alterarAcesso: () => pendente('Alteração da conta do portal (funções múltiplas)'),
-      reemitirAcesso: () => pendente('Reemissão da ativação do portal'),
+      async criarAcesso(x) {
+        await exigirOperadora(tx, est, x.operadora);
+        const pr = await tx.uma('SELECT id FROM prestador_rede WHERE id = ? AND excluido_em IS NULL', [
+          x.prestador,
+        ]);
+        if (!pr) throw inexistente('O prestador');
+        const usado = await tx.uma(
+          'SELECT id FROM conta_portal_prestador WHERE operadora_saude_id = ? AND login = ?',
+          [x.operadora, x.login],
+        );
+        if (usado)
+          throw recusa('login-em-uso', 'Este e-mail já tem acesso ao portal nesta operadora.', {
+            campos: ['login'],
+          });
+        const id = await tx.incluir('conta_portal_prestador', {
+          operadora_saude_id: x.operadora,
+          prestador_rede_id: x.prestador,
+          login: x.login,
+          email: x.login,
+          nome_responsavel: x.nome.slice(0, 150),
+          tipo_atendimento_portal: x.tipoAtendimento,
+          situacao: 'convidada',
+          convidada_em: new Date(),
+          ativacao_resumo: x.ativacaoResumo,
+          ativacao_valida_ate: new Date(x.ativacaoValidade),
+        });
+        await gravarFuncoes(id, x.funcoes);
+        return { id, versao: 1 };
+      },
+      async alterarAcesso(a) {
+        naoEncerrada(await conta(a.id));
+        const versao = await tx.alterar('conta_portal_prestador', a.id, a.versao, {
+          tipo_atendimento_portal: a.tipoAtendimento,
+        });
+        await gravarFuncoes(a.id, a.funcoes);
+        return { id: a.id, versao };
+      },
+      async reemitirAcesso(a) {
+        naoEncerrada(await conta(a.id));
+        const versao = await tx.alterar('conta_portal_prestador', a.id, a.versao, {
+          situacao: 'convidada',
+          convidada_em: new Date(),
+          ativacao_resumo: a.ativacaoResumo,
+          ativacao_valida_ate: new Date(a.ativacaoValidade),
+          resumo_senha: null,
+          segredo_segundo_fator_cifrado: null,
+          segundo_fator_ativo: false,
+          tentativas_falhas: 0,
+          bloqueada_ate: null,
+        });
+        return { id: a.id, versao };
+      },
       async encerrarAcesso(a) {
         const cp = await versaoDe(tx, 'conta_portal_prestador', a.id, 'A conta do portal');
         await exigirOperadora(tx, est, num(cp['operadora_saude_id']));
@@ -761,8 +903,50 @@ export class PortaAtendimentoOperadoraPropria
         });
         return { id: a.id, versao };
       },
-      ativarAcesso: () => pendente('Ativação da conta do portal (credencial no módulo de administração)'),
-      trocarCredencial: () => pendente('Troca de credencial do portal (módulo de administração)'),
+      async ativarAcesso(a) {
+        // Uso único: a linha é travada, o código e a validade são conferidos pelo relógio do banco e o resumo sai.
+        const [cp] = await tx.consultarParaAtualizar(
+          `SELECT id, versao, operadora_saude_id, situacao, ativacao_resumo,
+                  (ativacao_valida_ate IS NOT NULL AND ativacao_valida_ate > NOW(3)) AS valido
+             FROM conta_portal_prestador WHERE id = ? AND excluido_em IS NULL`,
+          [a.id],
+        );
+        if (cp) await exigirOperadora(tx, est, num(cp['operadora_saude_id']));
+        if (
+          !cp ||
+          txt(cp['situacao']) !== 'convidada' ||
+          txt(cp['ativacao_resumo']) !== a.ativacaoResumo ||
+          !bool(cp['valido'])
+        )
+          throw recusa(
+            'ativacao-invalida',
+            'Código de ativação inválido ou vencido. Peça outro ao credenciamento da operadora.',
+          );
+        await tx.alterar('conta_portal_prestador', a.id, num(cp['versao']), {
+          situacao: 'ativa',
+          ativada_em: new Date(),
+          ativacao_resumo: null,
+          ativacao_valida_ate: null,
+          resumo_senha: a.senhaResumo,
+          segredo_segundo_fator_cifrado: a.segundoFator,
+          segundo_fator_ativo: true,
+          tentativas_falhas: 0,
+          bloqueada_ate: null,
+        });
+        return { id: a.id };
+      },
+      async trocarCredencial(a) {
+        const cp = await conta(a.id);
+        if (txt(cp['situacao']) !== 'ativa')
+          throw recusa('acesso-desatualizado', 'A conta do portal não está ativa. Entre de novo.');
+        const versao = await tx.alterar('conta_portal_prestador', a.id, a.versao, {
+          ...(a.senhaResumo ? { resumo_senha: a.senhaResumo } : {}),
+          ...(a.segundoFator
+            ? { segredo_segundo_fator_cifrado: a.segundoFator, segundo_fator_ativo: true }
+            : {}),
+        });
+        return { id: a.id, versao };
+      },
       responderInteracaoPrestador: () => pendente('Resposta do prestador pelo portal (anexos)'),
       async registrarElegibilidade(x) {
         await exigirOperadora(tx, est, x.operadora);
@@ -781,7 +965,31 @@ export class PortaAtendimentoOperadoraPropria
         });
         return { id };
       },
-      tentativaPortal: () => pendente('Tentativas de entrada no portal (módulo de administração)'),
+      async tentativaPortal(t) {
+        // O banco decide o contador numa soma atômica (pedidos simultâneos não se perdem). No MariaDB o SET avalia da
+        // esquerda para a direita: o bloqueio olha o contador antigo antes de ele ser zerado.
+        const agora = new Date(t.agora);
+        const daOperadora = `AND EXISTS (SELECT 1 FROM operadora_saude_estabelecimento oe
+                 WHERE oe.operadora_saude_id = conta_portal_prestador.operadora_saude_id
+                   AND oe.estabelecimento_id = ? AND oe.excluido_em IS NULL)`;
+        const alteradas = t.acertou
+          ? await tx.executar(
+              `UPDATE conta_portal_prestador
+                  SET tentativas_falhas = 0, bloqueada_ate = NULL, ultimo_acesso_em = NOW(3), versao = versao + 1
+                WHERE id = ? AND situacao = 'ativa' AND excluido_em IS NULL
+                  AND (bloqueada_ate IS NULL OR bloqueada_ate <= ?) ${daOperadora}`,
+              [t.id, agora, est],
+            )
+          : await tx.executar(
+              `UPDATE conta_portal_prestador
+                  SET bloqueada_ate = IF(tentativas_falhas + 1 >= ?, ?, bloqueada_ate),
+                      tentativas_falhas = IF(tentativas_falhas + 1 >= ?, 0, LEAST(99, tentativas_falhas + 1)),
+                      versao = versao + 1
+                WHERE id = ? AND situacao = 'ativa' AND excluido_em IS NULL ${daOperadora}`,
+              [t.limite, new Date(t.bloqueioAte), t.limite, t.id, est],
+            );
+        return { id: t.id, alteradas };
+      },
     };
   }
 }

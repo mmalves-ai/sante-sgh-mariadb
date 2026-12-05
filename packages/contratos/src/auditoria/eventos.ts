@@ -4939,7 +4939,7 @@ export const EVENTOS_AUDITAVEIS = {
   operadoraPortalPedidoEnviado: {
     codigo: 'operadora.portal.pedido-enviado',
     descricao:
-      'Pedido de alteração do próprio cadastro enviado pelo prestador no portal (guardado para a análise da operadora)',
+      'Pedido de credenciamento (rota pública) ou de alteração do próprio cadastro enviado pelo prestador no portal (guardado para a análise da operadora)',
     legado: null,
   },
   operadoraPortalPedidoDecidido: {
@@ -4957,6 +4957,13 @@ export const EVENTOS_AUDITAVEIS = {
     codigo: 'operadora.portal.documento-enviado',
     descricao:
       'Documento exigido enviado pelo portal do prestador (conferido pela regra da operadora, guardado no armazenamento)',
+    legado: null,
+  },
+  // P10 (08-SGO L113): a análise do documento exigido pela operadora.
+  operadoraPortalDocumentoAnalisado: {
+    codigo: 'operadora.portal.documento-analisado',
+    descricao:
+      'Documento exigido enviado pelo portal aceito ou recusado com motivo pela operadora (decidido não volta)',
     legado: null,
   },
   operadoraPortalRegraArquivo: {
