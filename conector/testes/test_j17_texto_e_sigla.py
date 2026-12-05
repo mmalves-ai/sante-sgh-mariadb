@@ -19,7 +19,7 @@ try:
 except ImportError:  # pragma: no cover
     from _motor_recusas_falso import motor
 
-RAIZ = Path(__file__).resolve().parents[2]
+RAIZ = Path("/app") if Path("/app/db/migracoes").is_dir() else Path(__file__).resolve().parents[2]  # no container
 MIG = RAIZ / "db/migracoes/10_SADT/99zw_j17_resultado_analito_referencia_texto_tabelas.sql"
 # texto CP1252 com acento, cedilha, grau, micro e o byte 0x81 (sem caractere no CP1252: vira o controle C1 U+0081)
 BYTES = "Até 5,0 µg/dL; ação a 37°C".encode("cp1252") + b"\x81" + b" fim"
