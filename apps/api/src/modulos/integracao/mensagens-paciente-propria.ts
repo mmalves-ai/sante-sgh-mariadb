@@ -41,6 +41,9 @@ import {
   validarEmissaoCredencialMensageria,
   validarRegraEnvio,
   ESCOPO_MENSAGENS_PACIENTE,
+  PLATAFORMAS_APARELHO,
+  podeRevogarAparelho,
+  validarAparelhoComunicacao,
 } from '@sgh/dominio-integracao';
 import { ErroOperacao, type TxOperacao } from '@sgh/nucleo';
 import { z } from 'zod';
@@ -418,11 +421,17 @@ export class PortaMensagensPacientePropria extends BaseComunicacaoPropria {
                          AND k.excluido_em IS NULL AND (k.valido_ate IS NULL OR k.valido_ate >= CURRENT_DATE()))),
                     0
                FROM paciente p JOIN email_pessoa m ON m.pessoa_fisica_id = p.pessoa_fisica_id AND m.excluido_em IS NULL
-              WHERE p.id = ?`,
-            [x.pacienteId, x.pacienteId],
+              WHERE p.id = ?
+             UNION ALL
+             SELECT 'aparelho', a.identificador, a.principal, a.aceita_comunicacao, 1
+               FROM aparelho_comunicacao_paciente a
+              WHERE a.paciente_id = ? AND a.revogado_em IS NULL AND a.excluido_em IS NULL`,
+            [x.pacienteId, x.pacienteId, x.pacienteId],
           )
         ).map((k) => ({
-          tipo: (String(k['tipo']) === 'email' ? 'email' : 'telefone') as ContatoPaciente['tipo'],
+          tipo: (['email', 'aparelho'].includes(String(k['tipo']))
+            ? String(k['tipo'])
+            : 'telefone') as ContatoPaciente['tipo'],
           endereco: String(k['endereco']),
           principal: bool(k['principal']),
           aceitaComunicacao: bool(k['aceita']),
@@ -623,6 +632,110 @@ export class PortaMensagensPacientePropria extends BaseComunicacaoPropria {
           await tx.alterar('pedido_mensagem_paciente', id, num(p['versao']), extra);
         }
         return { id: retorno, situacao, respostaInterpretada, efeito: efeito?.acao ?? null };
+      },
+    );
+  }
+
+  /**
+   * P10 P04, canal push: a Hal-AI cadastra o aparelho do paciente pelo pedido em que ele respondeu no aplicativo (o
+   * pedido identifica o paciente no cadastro; nunca por nome ou documento vindo de fora). O mesmo aparelho de novo
+   * atualiza a plataforma e o consentimento e, revogado antes, volta ativo só com o novo aceite dado no aparelho.
+   */
+  async registrarAparelhoPeloPedido(
+    c: ContextoComunicacao,
+    pedidoId: number,
+    entrada: unknown,
+  ): Promise<{ id: number; pacienteId: number }> {
+    const x = entradaValida(esquemaAparelhoComunicacao, entrada);
+    const erros = validarAparelhoComunicacao(x);
+    if (erros.length) throw recusa(erros, 'Aparelho recusado');
+    return this.gravar(
+      c,
+      'integracao.mensagem.cadastrar_aparelho',
+      ['aparelho_comunicacao_paciente'],
+      async (tx, est) => {
+        const q = await tx.uma(
+          'SELECT paciente_id FROM pedido_mensagem_paciente WHERE id = ? AND estabelecimento_id = ? AND excluido_em IS NULL',
+          [pedidoId, est],
+        );
+        if (!q) throw naoEncontrado('Pedido de mensagem');
+        const paciente = num(q['paciente_id']);
+        const identificador = x.identificador.trim();
+        const [atual] = await tx.consultarParaAtualizar(
+          `SELECT id, versao FROM aparelho_comunicacao_paciente
+            WHERE paciente_id = ? AND identificador = ? AND excluido_em IS NULL`,
+          [paciente, identificador],
+        );
+        if (atual) {
+          await tx.alterar('aparelho_comunicacao_paciente', num(atual['id']), num(atual['versao']), {
+            plataforma: x.plataforma,
+            aceita_comunicacao: x.aceitaComunicacao,
+            pedido_mensagem_paciente_id: pedidoId,
+            revogado_em: null,
+            motivo_revogacao: null,
+          });
+          return { id: num(atual['id']), pacienteId: paciente };
+        }
+        const id = await tx.incluir('aparelho_comunicacao_paciente', {
+          paciente_id: paciente,
+          identificador,
+          plataforma: x.plataforma,
+          aceita_comunicacao: x.aceitaComunicacao,
+          principal: false,
+          pedido_mensagem_paciente_id: pedidoId,
+          origem: 'integracao',
+        });
+        return { id, pacienteId: paciente };
+      },
+    );
+  }
+
+  /** Os aparelhos do paciente para o canal push (ativos e revogados, mais novos primeiro). */
+  aparelhosDoPaciente(c: ContextoComunicacao, paciente: number): Promise<AparelhoComunicacaoLido[]> {
+    return this.ler(c, 'mensagens.aparelhos', async (l) =>
+      (
+        await l.consultar(
+          `SELECT id, identificador, plataforma, aceita_comunicacao, principal, criado_em, revogado_em, motivo_revogacao
+             FROM aparelho_comunicacao_paciente
+            WHERE paciente_id = ? AND excluido_em IS NULL
+            ORDER BY revogado_em IS NULL DESC, criado_em DESC LIMIT 50`,
+          [paciente],
+        )
+      ).map((x) => ({
+        id: num(x['id']),
+        // Só o final do identificador vai à tela: ele é a credencial de entrega no aparelho.
+        identificadorFinal: String(x['identificador']).slice(-6),
+        plataforma: String(x['plataforma']),
+        aceitaComunicacao: bool(x['aceita_comunicacao']),
+        principal: bool(x['principal']),
+        cadastradoEm: dataOuNull(x['criado_em'])!,
+        revogadoEm: dataOuNull(x['revogado_em']),
+        motivoRevogacao: txtOuNull(x['motivo_revogacao']),
+      })),
+    );
+  }
+
+  /** Revoga o aparelho (a pedido do paciente, na recepção): o push deixa de usá-lo; o registro fica, com o motivo. */
+  async revogarAparelho(c: ContextoComunicacao, id: number, motivo: string): Promise<{ id: number }> {
+    if (!motivo?.trim())
+      throw recusa([{ campo: 'motivo', codigo: 'motivo-obrigatorio', mensagem: 'Informe o motivo.' }]);
+    return this.gravar(
+      c,
+      'integracao.mensagem.revogar_aparelho',
+      ['aparelho_comunicacao_paciente'],
+      async (tx) => {
+        const [a] = await tx.consultarParaAtualizar(
+          'SELECT id, versao, revogado_em FROM aparelho_comunicacao_paciente WHERE id = ? AND excluido_em IS NULL',
+          [id],
+        );
+        if (!a) throw naoEncontrado('Aparelho do paciente');
+        if (!podeRevogarAparelho(dataOuNull(a['revogado_em'])))
+          throw new ErroOperacao(409, 'aparelho-ja-revogado', 'Já revogado', 'O aparelho já está revogado.');
+        await tx.alterar('aparelho_comunicacao_paciente', id, num(a['versao']), {
+          revogado_em: new Date(),
+          motivo_revogacao: motivo.trim().slice(0, 500),
+        });
+        return { id };
       },
     );
   }
@@ -1196,6 +1309,26 @@ export function credencialMensageriaDaLinha(x: Record<string, unknown>): Credenc
     comEscopo: bool(x['com_escopo']),
     daRede: x['estabelecimento_id'] === null || x['estabelecimento_id'] === undefined,
   };
+}
+
+export const esquemaAparelhoComunicacao = z
+  .object({
+    identificador: z.string().min(1).max(254),
+    plataforma: z.enum(PLATAFORMAS_APARELHO),
+    aceitaComunicacao: z.boolean(),
+  })
+  .strict();
+
+export interface AparelhoComunicacaoLido {
+  readonly id: number;
+  /** Só os 6 últimos caracteres: o identificador inteiro não sai do servidor. */
+  readonly identificadorFinal: string;
+  readonly plataforma: string;
+  readonly aceitaComunicacao: boolean;
+  readonly principal: boolean;
+  readonly cadastradoEm: string;
+  readonly revogadoEm: string | null;
+  readonly motivoRevogacao: string | null;
 }
 
 export interface PedidoPendente {

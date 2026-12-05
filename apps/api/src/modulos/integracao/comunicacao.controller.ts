@@ -16,6 +16,9 @@
 //   POST /api/integracoes/mensagens/hal-ai/:hospital/pendentes            dispara os eventos e devolve os pendentes devidos
 //   POST /api/integracoes/mensagens/hal-ai/:hospital/pedidos/:id/enviado  a Hal-AI aceitou (identificador dela)
 //   POST /api/integracoes/mensagens/hal-ai/:hospital/pedidos/:id/retornos entrega, leitura, resposta, falha, descadastro
+//   POST /api/integracoes/mensagens/hal-ai/:hospital/pedidos/:id/aparelho cadastra o aparelho (push) do paciente do pedido
+//   GET  /api/integracoes/mensagens/aparelhos/paciente/:p   aparelhos do paciente para o canal push (P10 P04)
+//   POST /api/integracoes/mensagens/aparelhos/:id/revogar   revoga o aparelho (com o motivo)
 // Pacotes de parceiros e entregas agendadas (L134):
 //   GET  /api/integracoes/pacotes                        pacotes com campos, última entrega e a próxima devida
 //   PUT  /api/integracoes/pacotes                        inclui ou altera o pacote e os campos (com a versão lida)
@@ -235,6 +238,36 @@ export class ComunicacaoController {
     @Req() req: RequisicaoAutorizada,
   ) {
     return this.halai(hospital, req, (p, c) => p.registrarRetorno(c, id, corpo));
+  }
+
+  @Post('mensagens/hal-ai/:hospital/pedidos/:id/aparelho')
+  @HttpCode(201)
+  @Publica('Hal-AI: credencial do cliente da API de mensageria conferida na porta; trilha do usuário técnico')
+  aparelhoHalai(
+    @Param('hospital') hospital: string,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() corpo: unknown,
+    @Req() req: RequisicaoAutorizada,
+  ) {
+    return this.halai(hospital, req, (p, c) => p.registrarAparelhoPeloPedido(c, id, corpo));
+  }
+
+  @Get('mensagens/aparelhos/paciente/:p')
+  @Permissao(P.mensagemLer)
+  aparelhosDoPaciente(@Req() req: RequisicaoAutorizada, @Param('p', ParseIntPipe) paciente: number) {
+    return com(this.mensagens, req, async (p, c) => ({ itens: await p.aparelhosDoPaciente(c, paciente) }));
+  }
+
+  @Post('mensagens/aparelhos/:id/revogar')
+  @AuditadoNoHandler('executor: trilha na mesma transação da comunicação')
+  @HttpCode(200)
+  @Permissao(P.mensagemEnviar)
+  revogarAparelho(
+    @Req() req: RequisicaoAutorizada,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() corpo: unknown,
+  ) {
+    return com(this.mensagens, req, (p, c) => p.revogarAparelho(c, id, texto(corpo, 'motivo')));
   }
 
   @Get('mensagens/paciente/:p')

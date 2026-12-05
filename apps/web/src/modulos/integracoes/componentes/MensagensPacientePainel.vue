@@ -17,6 +17,7 @@ import {
   lerRegras,
   pedidosDoPaciente,
 } from '../api-comunicacao.js';
+import AparelhosPacientePainel from './AparelhosPacientePainel.vue';
 
 const VARIAVEIS = [
   'paciente_nome',
@@ -285,5 +286,6 @@ const cancelar = (id: number) => executar(() => cancelarPedido(id, motivo.value)
         </td>
       </tr>
     </table>
+    <AparelhosPacientePainel :paciente-id="pacienteId" />
   </section>
 </template>

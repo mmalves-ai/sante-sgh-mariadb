@@ -337,8 +337,9 @@ export function destinoMensagemValido(canal: CanalMensagem, destino: string): bo
  * conferida no envio, nunca um termo de outra finalidade (tratamento, pesquisa, imagem).
  */
 export interface ContatoPaciente {
-  readonly tipo: 'telefone' | 'email';
-  /** Telefone só com dígitos (DDD + número; DDI na frente quando não é do Brasil) ou e-mail. */
+  /** `aparelho`: o aparelho do paciente cadastrado para notificação (push) pela Hal-AI. */
+  readonly tipo: 'telefone' | 'email' | 'aparelho';
+  /** Telefone só com dígitos (DDD + número; DDI na frente quando não é do Brasil), e-mail ou identificador do aparelho. */
   readonly endereco: string;
   readonly principal: boolean;
   readonly aceitaComunicacao: boolean;
@@ -348,22 +349,23 @@ export interface ContatoPaciente {
 
 const mesmoEndereco = (c: ContatoPaciente, destino: string): boolean => {
   if (c.tipo === 'email') return c.endereco.trim().toLowerCase() === destino.trim().toLowerCase();
+  if (c.tipo === 'aparelho') return c.endereco.trim() === destino.trim();
   const d = destino.replace(/\D/g, '');
   return d === c.endereco || d === `55${c.endereco}`;
 };
 
 /**
  * O destino do envio sai SEMPRE do cadastro do paciente: sem destino pedido, o contato do canal com consentimento
- * (o principal primeiro); com destino pedido, só se ele estiver no cadastro. Push não tem cadastro de aparelho, então
- * nunca é aceito. Devolve o destino, se está no cadastro e se o contato consentiu a comunicação por aquele canal.
+ * (o principal primeiro); com destino pedido, só se ele estiver no cadastro. Push usa o aparelho cadastrado do paciente
+ * (o mais recente primeiro, pela ordem recebida), nunca um identificador solto. Devolve o destino, se está no cadastro e se o contato consentiu a comunicação por aquele canal.
  */
 export function escolherDestino(
   canal: CanalMensagem,
   contatos: readonly ContatoPaciente[],
   pedido: string | null,
 ): { destino: string | null; noCadastro: boolean; consentido: boolean } {
-  const tipo = canal === 'email' ? 'email' : canal === 'push' ? null : 'telefone';
-  const doCanal = tipo ? contatos.filter((c) => c.tipo === tipo) : [];
+  const tipo = canal === 'email' ? 'email' : canal === 'push' ? 'aparelho' : 'telefone';
+  const doCanal = contatos.filter((c) => c.tipo === tipo);
   const consentiu = (c: ContatoPaciente) => c.aceitaComunicacao && (canal !== 'whatsapp' || c.usaAplicativo);
   if (pedido?.trim()) {
     const c = doCanal.find((x) => mesmoEndereco(x, pedido));
@@ -497,3 +499,48 @@ export function podeCancelarPedido(situacao: SituacaoPedido): boolean {
 
 // Os eventos que disparam o pedido, o efeito da resposta na marcação e a credencial da Hal-AI.
 export * from './mensagens-paciente-eventos.js';
+
+// ── Aparelho do paciente para o canal push (P10 P04) ──
+
+/** Plataforma do aparelho que recebe a notificação pela Hal-AI. */
+export const PLATAFORMAS_APARELHO = ['android', 'ios', 'web'] as const;
+export type PlataformaAparelho = (typeof PLATAFORMAS_APARELHO)[number];
+
+/**
+ * Pode cadastrar o aparelho do paciente para notificação? O identificador é o que a Hal-AI recebeu do aplicativo
+ * (válido para o canal push) e o cadastro exige o consentimento de comunicação dado no próprio aparelho: sem ele o
+ * aparelho não entra (o consentimento é a base legal do envio, conferida de novo em `podePedirEnvio`).
+ */
+export function validarAparelhoComunicacao(a: {
+  readonly identificador: string;
+  readonly plataforma: string;
+  readonly aceitaComunicacao: boolean;
+}): ErroMensagem[] {
+  const e: ErroMensagem[] = [];
+  if (!destinoMensagemValido('push', a.identificador))
+    e.push(
+      erro('identificador', 'identificador-invalido', 'Identificador do aparelho com 8 a 254 caracteres.'),
+    );
+  if (!(PLATAFORMAS_APARELHO as readonly string[]).includes(a.plataforma))
+    e.push(
+      erro(
+        'plataforma',
+        'plataforma-invalida',
+        `Plataforma do aparelho: ${PLATAFORMAS_APARELHO.join(', ')}.`,
+      ),
+    );
+  if (!a.aceitaComunicacao)
+    e.push(
+      erro(
+        'aceitaComunicacao',
+        'sem-consentimento',
+        'O paciente precisa aceitar a comunicação no aparelho antes do cadastro.',
+      ),
+    );
+  return e;
+}
+
+/** Só o aparelho ainda ativo é revogado (o revogado volta apenas com novo aceite no próprio aparelho). */
+export function podeRevogarAparelho(revogadoEm: string | null): boolean {
+  return revogadoEm === null;
+}
