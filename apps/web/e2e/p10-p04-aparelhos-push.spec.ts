@@ -71,7 +71,7 @@ test.describe('Aparelhos do paciente para o push @P10-P04', () => {
     await expect(linha).toContainText('Ativo');
     const botao = linha.getByRole('button', { name: 'Revogar' });
     await expect(botao).toBeDisabled();
-    await linha.getByPlaceholder('Motivo da revogação').fill('Paciente pediu na recepção');
+    await linha.getByLabel('Motivo da revogação').fill('Paciente pediu na recepção');
     await botao.click();
     await expect(quadro.getByRole('status')).toContainText('Aparelho revogado.');
     await expect(linha).toContainText('Revogado: Paciente pediu na recepção');
