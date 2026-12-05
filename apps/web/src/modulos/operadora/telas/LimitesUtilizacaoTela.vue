@@ -5,6 +5,7 @@
 // O limite nunca é apagado: encerra-se pela vigência. Embaixo, o saldo do beneficiário na data: a janela, o consumido e
 // o que resta (sem presumir: o limite somado acima do beneficiário aparece como não apurado). Validação na hora (a
 // mesma do domínio; o servidor confere de novo); gravar só com operadora.beneficiario.editar.
+import { problemasDoLimite, type RegraLimiteUtilizacao } from '@sgh/dominio-operadora';
 import { SanteAlerta, SanteBotao, SanteCampoTexto, SanteData, SanteSelecao } from '@sgh/ui';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -28,6 +29,7 @@ import {
   UNIDADES,
 } from '../api-limites-utilizacao.js';
 import { lerBeneficiariosOperadora } from '../api-operadora.js';
+import { hoje } from '../componentes/f1/comum.js';
 import { buscarProcedimentos as lerProcedimentosCoparticipacao } from '../api-regras-coparticipacao.js';
 import { mensagensLimitesUtilizacao } from '../i18n-limites-utilizacao.js';
 
@@ -118,29 +120,31 @@ const descricaoJanela = (l: Limite) =>
   (l.nivelAcumuloDescricao ? t('nivel', { nivel: l.nivelAcumuloDescricao }) : '');
 
 // ---------------------------------------------------------------- novo limite ------------------------------------
-const ABRANG = computed(() => ABRANGENCIAS.map((valor) => ({ valor, rotulo: t(`abrangencias.${valor}`) })));
-const UNID = computed(() => UNIDADES.map((valor) => ({ valor, rotulo: t(`unidades.${valor}`) })));
-const ACAO = computed(() => ACOES.map((valor) => ({ valor, rotulo: t(`acoesExcedente.${valor}`) })));
-const TIPOS = computed(() => [
-  { valor: 'quantidade' as const, rotulo: t('tipos.quantidade') },
-  { valor: 'valor' as const, rotulo: t('tipos.valor') },
-]);
+// Os combos obrigatórios começam vazios ("Escolha"): nada é presumido; o vazio bloqueia o salvar.
+const comEscolha = <T extends string>(xs: readonly T[], rotulo: (v: T) => string) => [
+  { valor: null as T | null, rotulo: t('escolha') },
+  ...xs.map((valor) => ({ valor: valor as T | null, rotulo: rotulo(valor) })),
+];
+const ABRANG = computed(() => comEscolha(ABRANGENCIAS, (v) => t(`abrangencias.${v}`)));
+const UNID = computed(() => comEscolha(UNIDADES, (v) => t(`unidades.${v}`)));
+const ACAO = computed(() => comEscolha(ACOES, (v) => t(`acoesExcedente.${v}`)));
+const TIPOS = computed(() => comEscolha(['quantidade', 'valor'] as const, (v) => t(`tipos.${v}`)));
 const novo = ref({
-  abrangencia: 'procedimento' as Abrangencia | null,
+  abrangencia: null as Abrangencia | null,
   procedimento: null as number | null,
   buscaProcedimento: '',
   grupo: null as number | null,
   especialidade: null as number | null,
   grupoCarencia: null as number | null,
   prestador: null as number | null,
-  tipo: 'quantidade' as 'quantidade' | 'valor' | null,
+  tipo: null as 'quantidade' | 'valor' | null,
   maximo: '',
   periodoQuantidade: '1',
-  periodoUnidade: 'mes' as Unidade | null,
+  periodoUnidade: null as Unidade | null,
   consideraMes: true,
   reiniciaAniversario: false,
   consideraPrestador: false,
-  acao: 'bloquear' as Acao | null,
+  acao: null as Acao | null,
   inicio: '' as string | null,
   fim: '' as string | null,
 });
@@ -162,55 +166,80 @@ async function buscarProcedimentos() {
   procedimentos.value = lista(r ?? [], t('escolha'));
 }
 
-/** O que falta ou está errado, na hora (as mesmas regras de problemasDoLimite no domínio). */
-const falta = computed(() => {
-  const f: string[] = [];
+/**
+ * O cadastro do formulário no formato do domínio. O combo ainda vazio segue nulo (a regra do domínio o recusa pelo
+ * código): nada é preenchido por conta própria.
+ */
+const regra = computed(() => {
   const x = novo.value;
   const p = precisa.value;
-  if (!alvo.value) f.push(f_(escopo.value === 'contrato' ? 'contrato' : 'produto'));
-  const temAlvo =
-    (procedimentoId.value !== null ||
-      x.grupo !== null ||
-      x.especialidade !== null ||
-      x.grupoCarencia !== null) &&
-    (!p.procedimento || procedimentoId.value !== null) &&
-    (!p.grupo || x.grupo !== null) &&
-    (!p.especialidade || x.especialidade !== null) &&
-    (!p.grupoCarencia || x.grupoCarencia !== null);
-  if (!temAlvo) f.push(f_('alvo'));
+  const vol = x.abrangencia === 'volume_total';
   const max = numeroBr(x.maximo);
-  if (max === null || max <= 0) f.push(f_('maximo'));
-  if (!/^[1-9]\d{0,2}$/.test(x.periodoQuantidade.trim())) f.push(f_('periodo'));
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(x.inicio ?? '')) f.push(f_('inicio'));
-  if (x.fim && x.inicio && x.fim < x.inicio) f.push(f_('fimDepois'));
+  const per = x.periodoQuantidade.trim();
+  return {
+    abrangencia: x.abrangencia,
+    procedimento: p.procedimento || vol ? procedimentoId.value : null,
+    grupo: p.grupo || vol ? x.grupo : null,
+    especialidade: p.especialidade || vol ? x.especialidade : null,
+    grupoCarencia: p.grupoCarencia || vol ? x.grupoCarencia : null,
+    plano: escopo.value === 'produto' ? alvo.value : null,
+    contrato: escopo.value === 'contrato' ? alvo.value : null,
+    prestador: x.prestador,
+    tipo: x.tipo,
+    quantidadeMaxima: x.tipo === 'quantidade' ? max : null,
+    valorMaximo: x.tipo === 'valor' ? max : null,
+    periodoQuantidade: /^\d{1,3}$/.test(per) ? Number(per) : Number.NaN,
+    periodoUnidade: x.periodoUnidade,
+    consideraMesAtendimento: x.consideraMes,
+    reiniciaAniversarioContrato: x.reiniciaAniversario,
+    acaoExcedente: x.acao,
+    inicio: x.inicio ?? '',
+    fim: x.fim || null,
+  };
+});
+/** O código do domínio (limite-sem-alvo) vira a chave do texto (semAlvo). */
+const chaveDoProblema = (c: string) =>
+  c.replace(/^limite-/, '').replace(/-(.)/g, (_, l: string) => l.toUpperCase());
+
+/** O que falta ou está errado, na hora: o alvo da tela (produto ou contrato) e a regra problemasDoLimite do domínio. */
+const falta = computed(() => {
+  const f: string[] = [];
+  if (!alvo.value) f.push(f_(escopo.value === 'contrato' ? 'contrato' : 'produto'));
+  // O domínio confere cada valor em tempo de execução; o nulo do combo vazio sai como problema, não como padrão.
+  for (const c of problemasDoLimite(regra.value as unknown as RegraLimiteUtilizacao)) {
+    const texto = f_(chaveDoProblema(c));
+    if (!f.includes(texto)) f.push(texto);
+  }
   return f;
 });
 async function salvar() {
-  const x = novo.value;
-  const p = precisa.value;
-  const max = numeroBr(x.maximo);
+  if (falta.value.length > 0) {
+    erro.value = t('falta', { itens: falta.value.join('; ') });
+    return;
+  }
+  const x = regra.value;
   const r = await tentar(
     () =>
       incluirLimite(operadora.value!, {
-        abrangencia: x.abrangencia ?? 'procedimento',
-        procedimento: p.procedimento || x.abrangencia === 'volume_total' ? procedimentoId.value : null,
-        grupo: p.grupo || x.abrangencia === 'volume_total' ? x.grupo : null,
-        especialidade: p.especialidade || x.abrangencia === 'volume_total' ? x.especialidade : null,
-        grupoCarencia: p.grupoCarencia || x.abrangencia === 'volume_total' ? x.grupoCarencia : null,
-        produto: escopo.value === 'produto' ? alvo.value : null,
-        contrato: escopo.value === 'contrato' ? alvo.value : null,
+        abrangencia: x.abrangencia!,
+        procedimento: x.procedimento,
+        grupo: x.grupo,
+        especialidade: x.especialidade,
+        grupoCarencia: x.grupoCarencia,
+        produto: x.plano,
+        contrato: x.contrato,
         prestador: x.prestador,
-        tipo: x.tipo ?? 'quantidade',
-        quantidadeMaxima: x.tipo === 'valor' ? null : max,
-        valorMaximo: x.tipo === 'valor' ? max : null,
-        periodoQuantidade: Number(x.periodoQuantidade.trim()),
-        periodoUnidade: x.periodoUnidade ?? 'mes',
-        consideraMesAtendimento: x.consideraMes,
-        reiniciaAniversarioContrato: x.reiniciaAniversario,
-        consideraPrestador: x.consideraPrestador,
-        acaoExcedente: x.acao ?? 'bloquear',
-        inicio: x.inicio!,
-        fim: x.fim || null,
+        tipo: x.tipo!,
+        quantidadeMaxima: x.quantidadeMaxima,
+        valorMaximo: x.valorMaximo,
+        periodoQuantidade: x.periodoQuantidade,
+        periodoUnidade: x.periodoUnidade!,
+        consideraMesAtendimento: x.consideraMesAtendimento,
+        reiniciaAniversarioContrato: x.reiniciaAniversarioContrato,
+        consideraPrestador: novo.value.consideraPrestador,
+        acaoExcedente: x.acaoExcedente!,
+        inicio: x.inicio,
+        fim: x.fim,
       }),
     t('cadastrado'),
   );
@@ -244,7 +273,7 @@ async function confirmarEncerrar() {
 const busca = ref('');
 const beneficiarios = ref<{ valor: number | null; rotulo: string }[]>([]);
 const beneficiario = ref<number | null>(null);
-const dataSaldo = ref<string | null>(new Date().toISOString().slice(0, 10));
+const dataSaldo = ref<string | null>(hoje());
 const saldo = ref<SaldoLimite[] | null>(null);
 async function buscarBeneficiarios() {
   if (!operadora.value || busca.value.trim().length < 3) return;

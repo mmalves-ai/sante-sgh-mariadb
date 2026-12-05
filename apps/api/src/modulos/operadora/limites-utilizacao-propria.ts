@@ -10,14 +10,17 @@
 // transação). O escopo é a operadora ligada ao estabelecimento da sessão; fora dele, 404 sem dizer se existe.
 import {
   type AcaoExcedente,
+  acaoDosRegistrados,
   type AvaliacaoLimite,
   avaliarLimites,
+  type ConsumoLimiteRegistrado,
   consumirSaldo,
   type EventoLimite,
   janelaDoLimite,
   limitesDoEvento,
   problemasDoLimite,
   type RegraLimiteUtilizacao,
+  repeticaoDoConsumo,
 } from '@sgh/dominio-operadora';
 import {
   definirOperacao,
@@ -198,6 +201,51 @@ export function motivoNaoApurado(
   if (l.nivelAcumulo !== null) return 'nivel-acumulo';
   if (l.consideraPrestador && prestador === null) return 'prestador-ausente';
   return null;
+}
+
+/** O consumo registrado (consumo_limite_utilizacao) no formato do domínio (exportada para o teste unitário). */
+export function consumoRegistradoDaLinha(r: Record<string, unknown>): ConsumoLimiteRegistrado {
+  return {
+    limite: Number(r['limite_utilizacao_periodo_id']),
+    data: dataIso(r['data_evento']) ?? '',
+    quantidade: numero(r['quantidade']) ?? 0,
+    valor: numero(r['valor']) ?? 0,
+    guiaContaRecebida: inteiro(r['guia_conta_recebida_id']),
+    pedidoAutorizacao: inteiro(r['pedido_autorizacao_plano_id']),
+    situacao: texto(r['situacao']) as ConsumoLimiteRegistrado['situacao'],
+    acaoExcedente: (texto(r['acao_excedente']) as AcaoExcedente | null) ?? null,
+  };
+}
+
+/**
+ * O resultado do evento repetido, refeito do que ficou registrado (exportada para o teste unitário): seguiu (o
+ * bloqueado não grava), a ação mais forte registrada, e cada limite com a janela da data registrada. A avaliação
+ * detalhada (saldo antes, excedente) não é guardada e vem nula: não se recalcula contra o consumo de agora.
+ */
+export function resultadoDoRepetido(
+  registrados: readonly ConsumoLimiteRegistrado[],
+  limites: ReadonlyMap<number, LimiteLido>,
+  contrato: { inicio: string; fim: string | null },
+  prestador: number | null,
+): ResultadoLimites & { repetido: true } {
+  return {
+    permitido: true,
+    acao: acaoDosRegistrados(registrados),
+    repetido: true,
+    limites: registrados.map((r) => {
+      const l = limites.get(r.limite);
+      return {
+        limite: r.limite,
+        descricao: l ? descricaoDe(l) : '',
+        janela: l ? janelaDoLimite(l, r.data, contrato) : { inicio: r.data, fim: r.data },
+        situacao: r.situacao,
+        motivoNaoApurado:
+          r.situacao === 'nao_apurado' ? ((l && motivoNaoApurado(l, prestador)) ?? 'nivel-acumulo') : null,
+        acao: r.acaoExcedente,
+        avaliacao: null,
+      };
+    }),
+  };
 }
 
 const descricaoDe = (l: LimiteLido) => `${l.abrangencia}${l.alvoDescricao ? ` — ${l.alvoDescricao}` : ''}`;
@@ -652,7 +700,11 @@ export class PortaLimitesUtilizacaoPropria {
    * avaliação refeita na transação; excedido com 'bloquear' recusa sem gravar; senão grava cada limite alcançado e
    * soma o saldo mensal (competência do atendimento).
    */
-  consumir(c: ContextoPorta, e: ConsumoEntrada, trilha: Trilha): Promise<Gravado & ResultadoLimites> {
+  consumir(
+    c: ContextoPorta,
+    e: ConsumoEntrada,
+    trilha: Trilha,
+  ): Promise<Gravado & ResultadoLimites & { repetido: boolean }> {
     return this.gravar(
       c,
       'operadora.limite-utilizacao.consumir',
@@ -660,20 +712,64 @@ export class PortaLimitesUtilizacaoPropria {
       trilha,
       async (tx, est) => {
         const b = await PortaLimitesUtilizacaoPropria.beneficiario(tx, est, e.beneficiario, true);
-        if (
-          e.guiaContaRecebida !== null &&
-          !(await tx.uma('SELECT 1 AS ok FROM guia_conta_recebida WHERE id = ?', [e.guiaContaRecebida]))
-        )
-          throw recusa('referencia-inexistente', 'A conta médica não existe.', {
-            campos: ['guiaContaRecebida'],
-          });
-        if (
-          e.pedidoAutorizacao !== null &&
-          !(await tx.uma('SELECT 1 AS ok FROM pedido_autorizacao_plano WHERE id = ?', [e.pedidoAutorizacao]))
-        )
-          throw recusa('referencia-inexistente', 'A autorização não existe.', {
-            campos: ['pedidoAutorizacao'],
-          });
+        // A conta médica e a autorização do evento são do estabelecimento da sessão e do mesmo beneficiário.
+        const referencias = [
+          ['guia_conta_recebida', e.guiaContaRecebida, 'guiaContaRecebida', 'A conta médica'],
+          ['pedido_autorizacao_plano', e.pedidoAutorizacao, 'pedidoAutorizacao', 'A autorização'],
+        ] as const;
+        for (const [tabela, id, campo, nome] of referencias) {
+          if (id === null) continue;
+          const ref = await tx.uma(
+            `SELECT beneficiario_plano_id FROM ${tabela} WHERE id = ? AND estabelecimento_id = ? AND excluido_em IS NULL`,
+            [id, est],
+          );
+          if (!ref)
+            throw recusa('referencia-inexistente', `${nome} não existe neste estabelecimento.`, {
+              campos: [campo],
+            });
+          if (inteiro(ref['beneficiario_plano_id']) !== b.id)
+            throw recusa('referencia-outro-beneficiario', `${nome} não é deste beneficiário.`, {
+              campos: [campo],
+            });
+        }
+        // Idempotente por evento: a mesma guia ou o mesmo pedido consome uma vez só (UNIQUE por limite no banco).
+        if (e.guiaContaRecebida !== null || e.pedidoAutorizacao !== null) {
+          const linhas = await tx.consultar(
+            `SELECT beneficiario_plano_id, limite_utilizacao_periodo_id, data_evento, quantidade, valor,
+                    guia_conta_recebida_id, pedido_autorizacao_plano_id, situacao, acao_excedente
+               FROM consumo_limite_utilizacao WHERE guia_conta_recebida_id = ? OR pedido_autorizacao_plano_id = ?`,
+            [e.guiaContaRecebida, e.pedidoAutorizacao],
+            { teto: 1000 },
+          );
+          const registrados = linhas.map(consumoRegistradoDaLinha);
+          const rep = linhas.some((x) => Number(x['beneficiario_plano_id']) !== b.id)
+            ? 'divergente'
+            : repeticaoDoConsumo(registrados, e);
+          if (rep === 'divergente')
+            throw recusa(
+              'limite-consumo-divergente',
+              'A conta médica ou a autorização já consumiu o limite com outros dados; o consumo não se soma de novo.',
+            );
+          if (rep === 'repetido') {
+            const ids = [...new Set(registrados.map((x) => x.limite))];
+            const lidas = await tx.consultar(
+              `${SELECT_LIMITE} WHERE l.operadora_saude_id = ? AND l.id IN (${ids.map(() => '?').join(', ')})`,
+              [b.operadora, ...ids],
+              { teto: ids.length },
+            );
+            const porId = new Map(lidas.map(limiteDaLinha).map((x) => [x.id, x]));
+            return {
+              id: b.id,
+              versao: 1,
+              ...resultadoDoRepetido(
+                registrados,
+                porId,
+                { inicio: b.contratoInicio, fim: b.contratoFim },
+                e.prestador,
+              ),
+            };
+          }
+        }
         const r = await PortaLimitesUtilizacaoPropria.apurar(tx, b, e);
         if (!r.permitido) {
           const x = r.limites.find((y) => y.acao === 'bloquear');
@@ -739,7 +835,7 @@ export class PortaLimitesUtilizacaoPropria {
             });
           }
         }
-        return { id: b.id, versao: 1, ...r };
+        return { id: b.id, versao: 1, ...r, repetido: false };
       },
     );
   }

@@ -155,8 +155,17 @@ test.describe('Limite de utilização por período @P10-08 @fase7', () => {
     await expect(page.getByTestId('lim-limite-1')).toContainText('GRUPO SINTETICO CONSULTAS');
     await expect(page.getByTestId('lim-limite-1')).toContainText('Bloquear');
 
+    // Nada presumido: os combos obrigatórios começam vazios e bloqueiam o salvar.
+    await expect(page.getByTestId('lim-falta')).toContainText('a abrangência');
+    await expect(page.getByTestId('lim-falta')).toContainText('o tipo do limite');
+    await expect(page.getByTestId('lim-falta')).toContainText('a unidade da janela');
+    await expect(page.getByTestId('lim-falta')).toContainText('a ação do excedente');
+    await expect(page.getByTestId('lim-salvar')).toBeDisabled();
+
     // Validação na hora: sem alvo e sem máximo.
     await escolher(page.getByTestId('lim-abrangencia'), { rotulo: 'Especialidade' });
+    await escolher(page.getByTestId('lim-tipo'), { rotulo: 'Quantidade' });
+    await escolher(page.getByTestId('lim-unidade'), { rotulo: 'mês(es)' });
     await data(page, 'lim-inicio', '01/01/2027');
     await expect(page.getByTestId('lim-falta')).toContainText('o alvo do limite');
     await expect(page.getByTestId('lim-falta')).toContainText('o máximo maior que zero');

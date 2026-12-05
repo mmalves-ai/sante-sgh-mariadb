@@ -3,9 +3,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   apurarLimites,
+  consumoRegistradoDaLinha,
   type LimiteLido,
   limiteDaLinha,
   motivoNaoApurado,
+  resultadoDoRepetido,
 } from './limites-utilizacao-propria.js';
 import { esquemaConsumo, esquemaEvento, esquemaLimite } from './limites-utilizacao.controller.js';
 
@@ -128,6 +130,49 @@ describe('limite de utilização: parte pura da porta', () => {
     );
     expect(r).toMatchObject({ permitido: true, acao: 'alertar' });
     expect(r.limites[0]).toMatchObject({ situacao: 'excedido', acao: 'alertar' });
+  });
+
+  it('o evento repetido devolve o registrado (ação mais forte, janela da data registrada), sem avaliação nova', () => {
+    const linha = {
+      beneficiario_plano_id: 5,
+      limite_utilizacao_periodo_id: 1,
+      data_evento: '2026-03-10',
+      quantidade: '2.0000',
+      valor: '0.00',
+      guia_conta_recebida_id: 7,
+      pedido_autorizacao_plano_id: null,
+      situacao: 'excedido',
+      acao_excedente: 'auditar',
+    };
+    const reg = consumoRegistradoDaLinha(linha);
+    expect(reg).toEqual({
+      limite: 1,
+      data: '2026-03-10',
+      quantidade: 2,
+      valor: 0,
+      guiaContaRecebida: 7,
+      pedidoAutorizacao: null,
+      situacao: 'excedido',
+      acaoExcedente: 'auditar',
+    });
+    const r = resultadoDoRepetido(
+      [reg, { ...reg, limite: 2, situacao: 'dentro', acaoExcedente: null }],
+      new Map([
+        [1, limite({ acaoExcedente: 'auditar' })],
+        [2, limite({ id: 2 })],
+      ]),
+      { inicio: '2025-01-01', fim: null },
+      null,
+    );
+    expect(r).toMatchObject({ permitido: true, acao: 'auditar', repetido: true });
+    expect(r.limites[0]).toMatchObject({
+      limite: 1,
+      situacao: 'excedido',
+      acao: 'auditar',
+      janela,
+      avaliacao: null,
+    });
+    expect(r.limites[1]).toMatchObject({ limite: 2, situacao: 'dentro', acao: null, motivoNaoApurado: null });
   });
 
   it('esquemas das rotas: limite, evento e consumo', () => {

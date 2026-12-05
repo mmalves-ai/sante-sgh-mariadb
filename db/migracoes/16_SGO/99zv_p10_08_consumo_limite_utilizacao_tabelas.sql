@@ -3,6 +3,8 @@
 -- terminam no atendimento) nem à janela pelo aniversário do contrato; o consumo da janela é a soma destes registros
 -- entre o início e o fim dela, sem presumir nada. Um registro por limite alcançado e por evento que seguiu (dentro do
 -- limite, ou excedido com alerta ou auditoria); o pedido bloqueado não grava. Nada se apaga. Só para frente; idempotente.
+-- O consumo é idempotente por evento: a mesma conta médica ou a mesma autorização consome cada limite uma vez só
+-- (UNIQUE por limite e guia, e por limite e pedido; nulos não colidem). A porta devolve o registrado, sem somar.
 CREATE TABLE IF NOT EXISTS consumo_limite_utilizacao (
   id                            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   beneficiario_plano_id         BIGINT UNSIGNED NOT NULL,
@@ -32,3 +34,7 @@ CREATE TABLE IF NOT EXISTS consumo_limite_utilizacao (
   CONSTRAINT fk_consumo_limite_utilizacao_guia FOREIGN KEY (guia_conta_recebida_id) REFERENCES guia_conta_recebida (id) ON DELETE RESTRICT,
   CONSTRAINT fk_consumo_limite_utilizacao_pedido FOREIGN KEY (pedido_autorizacao_plano_id) REFERENCES pedido_autorizacao_plano (id) ON DELETE RESTRICT
 ) COMMENT='Cada consumo do limite de utilização por período, para a soma exata da janela';
+
+ALTER TABLE consumo_limite_utilizacao
+  ADD UNIQUE KEY IF NOT EXISTS uq_consumo_limite_utilizacao_limite_guia (limite_utilizacao_periodo_id, guia_conta_recebida_id),
+  ADD UNIQUE KEY IF NOT EXISTS uq_consumo_limite_utilizacao_limite_pedido (limite_utilizacao_periodo_id, pedido_autorizacao_plano_id);

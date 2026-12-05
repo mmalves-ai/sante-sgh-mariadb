@@ -293,3 +293,59 @@ export function consumirSaldo(
     valorAcumulado: arred(saldo.valorAcumulado + pedido.valor, 2),
   };
 }
+
+/** Um consumo já registrado do limite (o que a porta lê de consumo_limite_utilizacao para a mesma guia ou pedido). */
+export interface ConsumoLimiteRegistrado {
+  readonly limite: number;
+  readonly data: string;
+  readonly quantidade: number;
+  readonly valor: number;
+  readonly guiaContaRecebida: number | null;
+  readonly pedidoAutorizacao: number | null;
+  readonly situacao: 'dentro' | 'excedido' | 'nao_apurado';
+  readonly acaoExcedente: AcaoExcedente | null;
+}
+
+/** O evento que chega para consumir, identificado pela conta médica e/ou pela autorização que o trouxe. */
+export interface EventoConsumoIdentificado {
+  readonly data: string;
+  readonly quantidade: number;
+  readonly valor: number;
+  readonly guiaContaRecebida: number | null;
+  readonly pedidoAutorizacao: number | null;
+}
+
+/**
+ * O consumo é idempotente por evento: a mesma conta médica ou a mesma autorização consome o limite uma vez só.
+ *   - 'novo': nada registrado para a guia nem para o pedido (ou o evento não traz nenhum dos dois);
+ *   - 'repetido': já registrado com a mesma data, quantidade, valor, guia e pedido: devolve o resultado, sem somar;
+ *   - 'divergente': a guia ou o pedido já consumiram com outros dados: recusa (não se soma nem se corrige aqui).
+ */
+export function repeticaoDoConsumo(
+  registrados: readonly ConsumoLimiteRegistrado[],
+  e: EventoConsumoIdentificado,
+): 'novo' | 'repetido' | 'divergente' {
+  if (e.guiaContaRecebida === null && e.pedidoAutorizacao === null) return 'novo';
+  const doEvento = registrados.filter(
+    (r) =>
+      (e.guiaContaRecebida !== null && r.guiaContaRecebida === e.guiaContaRecebida) ||
+      (e.pedidoAutorizacao !== null && r.pedidoAutorizacao === e.pedidoAutorizacao),
+  );
+  if (doEvento.length === 0) return 'novo';
+  const igual = (r: ConsumoLimiteRegistrado) =>
+    r.data === e.data &&
+    arred(r.quantidade, 4) === arred(e.quantidade, 4) &&
+    arred(r.valor, 2) === arred(e.valor, 2) &&
+    r.guiaContaRecebida === e.guiaContaRecebida &&
+    r.pedidoAutorizacao === e.pedidoAutorizacao;
+  return doEvento.every(igual) ? 'repetido' : 'divergente';
+}
+
+/** A ação do resultado repetido: a mais forte entre os excedentes registrados (nula quando tudo coube). */
+export function acaoDosRegistrados(registrados: readonly ConsumoLimiteRegistrado[]): AcaoExcedente | null {
+  let acao: AcaoExcedente | null = null;
+  for (const r of registrados)
+    if (r.acaoExcedente && (acao === null || PESO_ACAO[r.acaoExcedente] > PESO_ACAO[acao]))
+      acao = r.acaoExcedente;
+  return acao;
+}

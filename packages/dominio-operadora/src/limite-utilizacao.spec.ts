@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  acaoDosRegistrados,
   avaliarLimite,
   avaliarLimites,
   consumirSaldo,
   janelaDoLimite,
   limitesDoEvento,
   problemasDoLimite,
+  repeticaoDoConsumo,
+  type ConsumoLimiteRegistrado,
   type EventoLimite,
   type RegraLimiteUtilizacao,
 } from './limite-utilizacao.js';
@@ -168,5 +171,61 @@ describe('limite de utilização por período (C2-116)', () => {
     expect(() =>
       consumirSaldo({ quantidadeUtilizada: 0, valorAcumulado: 0 }, { quantidade: -1, valor: 0 }),
     ).toThrow();
+  });
+});
+
+describe('consumo idempotente por evento (a mesma guia ou o mesmo pedido consome uma vez)', () => {
+  const reg = (x: Partial<ConsumoLimiteRegistrado> = {}): ConsumoLimiteRegistrado => ({
+    limite: 1,
+    data: '2026-03-10',
+    quantidade: 2,
+    valor: 0,
+    guiaContaRecebida: 7,
+    pedidoAutorizacao: null,
+    situacao: 'dentro',
+    acaoExcedente: null,
+    ...x,
+  });
+  const ev = { data: '2026-03-10', quantidade: 2, valor: 0, guiaContaRecebida: 7, pedidoAutorizacao: null };
+
+  it('novo sem registro, ou sem guia nem pedido', () => {
+    expect(repeticaoDoConsumo([], ev)).toBe('novo');
+    expect(repeticaoDoConsumo([reg({ guiaContaRecebida: 8 })], ev)).toBe('novo');
+    expect(repeticaoDoConsumo([reg()], { ...ev, guiaContaRecebida: null })).toBe('novo');
+  });
+
+  it('repetido quando a mesma guia volta com os mesmos dados (em todo limite registrado)', () => {
+    expect(
+      repeticaoDoConsumo([reg(), reg({ limite: 2, situacao: 'excedido', acaoExcedente: 'alertar' })], ev),
+    ).toBe('repetido');
+    expect(
+      repeticaoDoConsumo([reg({ guiaContaRecebida: null, pedidoAutorizacao: 5 })], {
+        ...ev,
+        guiaContaRecebida: null,
+        pedidoAutorizacao: 5,
+      }),
+    ).toBe('repetido');
+  });
+
+  it('divergente quando a guia ou o pedido já consumiram com outros dados', () => {
+    expect(repeticaoDoConsumo([reg()], { ...ev, quantidade: 3 })).toBe('divergente');
+    expect(repeticaoDoConsumo([reg()], { ...ev, data: '2026-03-11' })).toBe('divergente');
+    expect(repeticaoDoConsumo([reg({ pedidoAutorizacao: 5 })], ev)).toBe('divergente');
+    expect(
+      repeticaoDoConsumo([reg({ guiaContaRecebida: null, pedidoAutorizacao: 5 })], {
+        ...ev,
+        pedidoAutorizacao: 5,
+      }),
+    ).toBe('divergente');
+  });
+
+  it('a ação do repetido é a mais forte registrada', () => {
+    expect(acaoDosRegistrados([reg()])).toBeNull();
+    expect(
+      acaoDosRegistrados([
+        reg({ situacao: 'excedido', acaoExcedente: 'alertar' }),
+        reg({ limite: 2, situacao: 'excedido', acaoExcedente: 'auditar' }),
+      ]),
+    ).toBe('auditar');
   });
 });
