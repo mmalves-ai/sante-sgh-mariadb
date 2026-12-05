@@ -68,3 +68,5 @@ export * from './provisao-tecnica.js';
 export * from './portais-operadora.js';
 // 08-SGO L97 (C3-028): desconto em folha da mensalidade (remessa à contratante, retorno e conciliação).
 export * from './desconto-folha.js';
+// 08-SGO L103 (P10): cadastro das regras de cobertura do rol, das alçadas do autorizador e a ligação ao auditor.
+export * from './cadastro-rol-alcada.js';

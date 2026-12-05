@@ -124,6 +124,20 @@ export const PERMISSOES_OPERADORA_M56: readonly DeclaracaoPermissao[] = [
     [GESTOR],
     { criticidade: 'sensivel' },
   ),
+  // 08-SGO L103 (P10): as regras de cobertura do rol por procedimento (sexo, idade, quantidade, junta, perícia) que a
+  // autorização transforma em críticas automáticas. Consultar é de quem analisa a guia; manter é da diretoria (gestor).
+  // As alçadas do autorizador e a ligação ao auditor ficam com operadora.auditor.designar.
+  p('operadora.regraRol.ler', 'Consultar as regras de cobertura do rol da operadora por procedimento', [
+    GESTOR,
+    'operadora-auditor',
+    'operadora-atendimento',
+  ]),
+  p(
+    'operadora.regraRol.editar',
+    'Incluir e encerrar as regras de cobertura do rol da operadora por procedimento',
+    [GESTOR],
+    { criticidade: 'sensivel' },
+  ),
   // Atendimento ao beneficiário com protocolo (F7; D-PERM-56: a ficha põe o protocolo na mesma tela da autorização,
   // mas registrar o contato não é decidir guia).
   p(

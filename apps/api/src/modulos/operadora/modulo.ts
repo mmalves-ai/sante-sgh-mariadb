@@ -54,6 +54,12 @@ import {
 import { DeclaracoesAnsController } from './ans-declaracoes.controller.js';
 import { RegrasCoparticipacaoController } from './regras-coparticipacao.controller.js';
 import { RegrasFranquiaController } from './regras-franquia.controller.js';
+import { RegrasRolAlcadasController } from './regras-rol-alcadas.controller.js';
+import {
+  METODOS_REGRAS_ROL_ALCADAS,
+  PORTA_REGRAS_ROL_ALCADAS,
+  PortaRegrasRolAlcadasPropria,
+} from './regras-rol-alcadas-propria.js';
 import {
   METODOS_REGRAS_FRANQUIA,
   PORTA_REGRAS_FRANQUIA,
@@ -327,6 +333,7 @@ export async function moduloOperadora(
       DeclaracoesAnsController,
       RegrasCoparticipacaoController,
       RegrasFranquiaController,
+      RegrasRolAlcadasController,
       ReajusteColetivoOperadoraController,
       ProvisaoTecnicaOperadoraController,
       ProgramaSaudeOperadoraController,
@@ -489,6 +496,14 @@ export async function moduloOperadora(
           ctx.nucleo && ctx.configuracao.clientePadrao
             ? new PortaRegrasFranquiaPropria(ctx.nucleo, ctx.configuracao.clientePadrao)
             : portaIndisponivel<PortaRegrasFranquiaPropria>(METODOS_REGRAS_FRANQUIA),
+      },
+      // 08-SGO L103 (P10): cadastro das regras do rol, das alçadas e da ligação ao auditor (sem núcleo, 503).
+      {
+        provide: PORTA_REGRAS_ROL_ALCADAS,
+        useValue:
+          ctx.nucleo && ctx.configuracao.clientePadrao
+            ? new PortaRegrasRolAlcadasPropria(ctx.nucleo, ctx.configuracao.clientePadrao)
+            : portaIndisponivel<PortaRegrasRolAlcadasPropria>(METODOS_REGRAS_ROL_ALCADAS),
       },
       {
         provide: SERVICO_PORTAL_PRESTADOR,
