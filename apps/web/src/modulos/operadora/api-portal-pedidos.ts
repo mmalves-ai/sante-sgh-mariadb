@@ -1,7 +1,12 @@
 // C2-074 (08-SGO L113): cliente da API interna da operadora para o portal do prestador — a fila dos pedidos web do
 // prestador (analisar, aprovar, recusar com motivo), os avisos à rede (publicar e retirar; nunca apagados) e as regras
-// de documento por tipo de prestador (incluir e inativar). Sessão interna; Problem Details viram ErroApi.
-import { SITUACOES_PEDIDO_WEB_PRESTADOR, TIPOS_AVISO_PORTAL } from '@sgh/dominio-operadora';
+// de documento por tipo de prestador (incluir e inativar). P10: a fila dos documentos exigidos enviados pelo portal, o
+// conteúdo para a análise e a análise (aceitar ou recusar com motivo). Sessão interna; Problem Details viram ErroApi.
+import {
+  type AcaoAnaliseDocumento,
+  SITUACOES_PEDIDO_WEB_PRESTADOR,
+  TIPOS_AVISO_PORTAL,
+} from '@sgh/dominio-operadora';
 import { z } from 'zod';
 import { enviar, ler, novaChave, qs } from '../exames/api-exames.js';
 
@@ -97,3 +102,53 @@ export const incluirRegraArquivo = (r: NovaRegra) =>
   enviar(`${P}/regras-arquivo`, r, esquemaGravado, novaChave('pp-regra'));
 export const inativarRegraArquivo = (id: number, versao: number) =>
   enviar(`${P}/regras-arquivo/${id}/inativar`, { versao }, esquemaGravado, novaChave('pp-inativar'));
+
+// ── P10: documentos exigidos enviados pelo portal ─────────────────────────────────────────────
+export const SITUACOES_DOCUMENTO_PORTAL = [
+  'recebido',
+  'validando',
+  'aceito',
+  'rejeitado',
+  'processado',
+] as const;
+export type SituacaoDocumentoFila = (typeof SITUACOES_DOCUMENTO_PORTAL)[number];
+
+export const esquemaDocumentoFila = z.object({
+  id: z.number().int(),
+  regra: z.number().int().nullable(),
+  regraDescricao: z.string().nullable(),
+  nome: z.string(),
+  hash: z.string(),
+  situacao: z.enum(SITUACOES_DOCUMENTO_PORTAL),
+  recebidoEm: z.string(),
+  mensagem: z.string().nullable(),
+  prestador: z.number().int(),
+  prestadorNome: z.string(),
+  analisadoEm: z.string().nullable(),
+  versao: z.number().int(),
+});
+export type DocumentoFila = z.infer<typeof esquemaDocumentoFila>;
+
+export const esquemaArquivoDocumento = z.object({
+  nome: z.string(),
+  tipoMime: z.string(),
+  base64: z.string(),
+});
+export type ArquivoDocumento = z.infer<typeof esquemaArquivoDocumento>;
+
+export const lerDocumentosPortal = (situacao: SituacaoDocumentoFila | null) =>
+  ler(`${P}/documentos${qs({ situacao })}`, itens(esquemaDocumentoFila)).then((r) => r.itens);
+export const lerArquivoDocumento = (id: number) =>
+  ler(`${P}/documentos/${id}/arquivo`, esquemaArquivoDocumento);
+export const analisarDocumentoPortal = (
+  id: number,
+  versao: number,
+  acao: AcaoAnaliseDocumento,
+  motivo: string | null,
+) =>
+  enviar(
+    `${P}/documentos/${id}/analise`,
+    { versao, acao, motivo },
+    esquemaGravado,
+    novaChave('pp-documento'),
+  );

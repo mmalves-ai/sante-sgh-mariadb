@@ -1,0 +1,38 @@
+// P10 (08-SGO L113, F7): textos da fila dos documentos exigidos que o prestador envia pelo portal, analisada pela
+// operadora (abrir o arquivo, aceitar ou recusar com o motivo que o prestador lê no portal).
+export const mensagensDocumentosPortal = {
+  titulo: 'Documentos enviados pelos prestadores',
+  filtro: 'Situação',
+  todas: 'Todas',
+  carregando: 'Carregando…',
+  nenhum: 'Nenhum documento nesta situação.',
+  documento: 'Documento',
+  prestador: 'Prestador',
+  arquivo: 'Arquivo',
+  situacao: 'Situação',
+  recebido: 'Recebido em',
+  acoes: 'Ações',
+  semRegra: 'Documento sem regra (a regra foi inativada)',
+  abrir: 'Abrir',
+  abrindo: 'Abrindo…',
+  abrirDeNovo: 'Abrir {nome}',
+  aceitar: 'Aceitar',
+  recusar: 'Recusar',
+  motivo: 'Motivo da recusa (o prestador lê no portal)',
+  confirmarRecusa: 'Confirmar a recusa',
+  cancelar: 'Cancelar',
+  aceito: 'Documento "{nome}" aceito.',
+  recusado: 'Documento "{nome}" recusado.',
+  situacoes: {
+    recebido: 'Recebido',
+    validando: 'Em validação',
+    aceito: 'Aceito',
+    rejeitado: 'Recusado',
+    processado: 'Processado',
+  },
+  problemas: {
+    'documento-ja-analisado': 'Este documento já foi analisado; a decisão não volta.',
+    'recusa-sem-motivo': 'Informe o motivo da recusa.',
+    'motivo-longo': 'O motivo passa de 500 caracteres.',
+  },
+} as const;

@@ -3,7 +3,8 @@
 // `operadora.prestador.ler` / `.editar`). Três blocos: a fila dos pedidos web do prestador (alteração do cadastro e
 // credenciamento) com a decisão — analisar, aprovar ou recusar com o motivo (a máquina de situações é a do domínio);
 // os avisos à rede (publicar e retirar; o aviso retirado fica inativo, nunca apagado); e as regras de documento por
-// tipo de prestador e natureza (incluir e inativar). O servidor confere tudo de novo.
+// tipo de prestador e natureza (incluir e inativar). P10: a fila dos documentos exigidos enviados pelo portal
+// (DocumentosPortal: abrir, aceitar ou recusar com motivo). O servidor confere tudo de novo.
 import { proximaSituacaoPedidoWeb, TIPOS_AVISO_PORTAL } from '@sgh/dominio-operadora';
 import { SanteBotao, SanteCampoTexto, SanteSelecao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
@@ -12,6 +13,7 @@ import { useI18n } from 'vue-i18n';
 import MensagemErro from '../../../../casca/MensagemErro.vue';
 import { pode as podeNaSessao } from '../../../../casca/sessao/pode.js';
 import { lerAcessosPortal } from '../../api-atendimento.js';
+import DocumentosPortal from './DocumentosPortal.vue';
 import {
   type AcaoDecisao,
   decidirPedidoPortal,
@@ -320,6 +322,8 @@ async function incluir() {
         />
       </div>
     </section>
+
+    <DocumentosPortal />
 
     <section class="bloco" aria-labelledby="pp-op-avisos-titulo" data-testid="pp-op-avisos">
       <h2 id="pp-op-avisos-titulo">{{ t('avisos') }}</h2>
