@@ -8,14 +8,21 @@
 // profissional) entra; quebra de vidro vigente, entra; marca encerrada, livre. E a rota real do prontuário
 // (GET /api/pep/paciente/:p/cabecalho, pelos metadados do controller) recusa 403 sem rodar o método. C2-011: a gravação por
 // id genérico sem resolvedor (POST /api/enfermagem/contencao/:id/inativar) num paciente marcado não deixa nada gravado
-// (a escrita retida é desfeita), sai 403 e a tentativa fica na trilha. SGH_NUCLEO_SEM_BANCO=1 pula.
+// (a escrita retida é desfeita), sai 403 e a tentativa fica na trilha. C2-011 fase 2: uma rota de gravação por fatia do
+// registro de resolvedores (sadt-a, sadt-b, enfermagem, cirurgia, internação, pep) num recurso do paciente marcado sai 403
+// ANTES do método (o resolvedor leva ao paciente), sem gravar nada. SGH_NUCLEO_SEM_BANCO=1 pula.
 import type { ExecutionContext } from '@nestjs/common';
 import { NucleoProprio } from '@sgh/nucleo';
 import { from, lastValueFrom, of } from 'rxjs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { RegistradorTrilhaPropria } from '../../autorizacao/trilha-propria.js';
+import { PreInternacaoPlanoController } from '../adt/pre-internacao-plano.controller.js';
+import { CirurgiaController } from '../cirurgia/cirurgia.controller.js';
 import { ContencaoController } from '../enfermagem/contencao.controller.js';
+import { AnotacoesAdministrativasController } from '../pep/anotacoes-administrativas.controller.js';
 import { DocumentosController } from '../pep/documentos.controller.js';
+import { OrcamentoExamesController } from '../sadt/orcamento-exames.controller.js';
+import { PedidoSadtController } from '../sadt/pedido.controller.js';
 import { InterceptadorAcessoRestrito } from './acesso-restrito.interceptor.js';
 import { AcessoRestritoProprio, type EntradaMarcaTela } from './acesso-restrito-proprio.js';
 import {
@@ -361,6 +368,201 @@ describe.skipIf(SEM_BANCO)('paciente com acesso restrito no banco próprio (f22_
       await um<{ motivo: string }>('SELECT motivo FROM paciente_acesso_restrito WHERE id = ?', [marca]),
     ).toEqual(motivoAntes);
     expect(await contarTrilha()).toBe(trilhaAntes + 1);
+  });
+
+  it('C2-011 fase 2: uma gravação por fatia do registro (recurso do paciente marcado): 403 antes do método, nada gravado', async () => {
+    const W = { cliente: CLIENTE_F22, correlacao: COR };
+    const id1 = async (sql: string, p: readonly unknown[] = []) =>
+      Number((await um<{ id: unknown }>(sql, p))!.id);
+    const ins = (sql: string, p: readonly unknown[]) => nucleo.escrever(W, (e) => e.inserir(sql, p));
+    // Outro profissional no atendimento: o da conta não "atende agora" (a decisão fica na quebra de vidro).
+    const outro = await id1('SELECT id FROM profissional WHERE id <> ? ORDER BY id LIMIT 1', [profissional]);
+    const criados: Array<[string, number]> = [];
+    const criar = async (tabela: string, sql: string, p: readonly unknown[]) => {
+      const id = await ins(sql, p);
+      criados.unshift([tabela, id]);
+      return id;
+    };
+    const motivoAntes = await um<{ motivo: string }>(
+      'SELECT motivo FROM paciente_acesso_restrito WHERE id = ?',
+      [marca],
+    );
+    try {
+      const est = m!.estabelecimento;
+      const atd = await criar(
+        'atendimento',
+        `INSERT INTO atendimento (estabelecimento_id, numero, paciente_id, categoria_atendimento_id, carater_atendimento_tiss_id,
+           fonte_pagadora_id, profissional_id, entrada_em, situacao, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?, NOW(3), 'aberto', NOW(3))`,
+        [
+          est,
+          `${MARCA}-AR2`,
+          paciente,
+          await id1('SELECT id FROM categoria_atendimento ORDER BY id LIMIT 1'),
+          await id1('SELECT id FROM carater_atendimento_tiss ORDER BY id LIMIT 1'),
+          m!.fonte,
+          outro,
+        ],
+      );
+      const orc = await criar(
+        'orcamento_particular',
+        `INSERT INTO orcamento_particular (estabelecimento_id, numero, paciente_id, data_orcamento, validade_ate, criado_em)
+           VALUES (?, ?, ?, '2026-06-01', '2026-07-01', NOW(3))`,
+        [est, `${MARCA}-OR2`, paciente],
+      );
+      const cont = await criar(
+        'contencao_paciente',
+        `INSERT INTO contencao_paciente (estabelecimento_id, atendimento_id, paciente_id, prescritor_profissional_id, motivo, tipo,
+           prazo_horas, intervalo_checagem_minutos, membro_superior_direito, inicio_em, vence_em, criado_em)
+           VALUES (?, ?, ?, ?, 'agitacao', 'leito', 4, 30, 1, NOW(3), NOW(3) + INTERVAL 4 HOUR, NOW(3))`,
+        [est, atd, paciente, outro],
+      );
+      const agc = await criar(
+        'agendamento_cirurgico',
+        `INSERT INTO agendamento_cirurgico (estabelecimento_id, numero, paciente_id, cirurgiao_profissional_id, carater_cirurgia_id,
+           fonte_pagadora_id, solicitado_em, criado_em) VALUES (?, ?, ?, ?, ?, ?, NOW(3), NOW(3))`,
+        [
+          est,
+          `${MARCA}-AC2`,
+          paciente,
+          outro,
+          await id1('SELECT id FROM carater_cirurgia ORDER BY id LIMIT 1'),
+          m!.fonte,
+        ],
+      );
+      const agi = await criar(
+        'agendamento_internacao',
+        `INSERT INTO agendamento_internacao (estabelecimento_id, numero, paciente_id, solicitado_em, previsto_para, carater_admissao_id,
+           medico_profissional_id, fonte_pagadora_id, criado_em) VALUES (?, ?, ?, NOW(3), NOW(3) + INTERVAL 1 DAY, ?, ?, ?, NOW(3))`,
+        [
+          est,
+          `${MARCA}-AI2`,
+          paciente,
+          await id1('SELECT id FROM carater_admissao ORDER BY id LIMIT 1'),
+          outro,
+          m!.fonte,
+        ],
+      );
+      const ano = await criar(
+        'anotacao_administrativa_caso',
+        `INSERT INTO anotacao_administrativa_caso (estabelecimento_id, atendimento_id, paciente_id, categoria_anotacao_administrativa_id,
+           registrado_em, registrado_por_usuario_id, texto, criado_em) VALUES (?, ?, ?, ?, NOW(3), ?, ?, NOW(3))`,
+        [
+          est,
+          atd,
+          paciente,
+          await id1('SELECT id FROM categoria_anotacao_administrativa ORDER BY id LIMIT 1'),
+          m!.usuario,
+          `Anotação sintética ${MARCA}`,
+        ],
+      );
+      // fatia → [controller, método, url, params]: o modelo da rota sai dos metadados, como na requisição real.
+      const casos: Array<[string, object, string, string, Record<string, string>]> = [
+        [
+          'sadt-a',
+          PedidoSadtController,
+          'lancarNaConta',
+          `/api/sadt/pedidos/atendimentos/${atd}/conta`,
+          { id: `${atd}` },
+        ],
+        [
+          'sadt-b',
+          OrcamentoExamesController,
+          'avaliar',
+          `/api/sadt/orcamentos-exames/${orc}/avaliar`,
+          { id: `${orc}` },
+        ],
+        [
+          'enfermagem',
+          ContencaoController,
+          'inativar',
+          `/api/enfermagem/contencao/${cont}/inativar`,
+          { id: `${cont}` },
+        ],
+        [
+          'cirurgia',
+          CirurgiaController,
+          'andamento',
+          `/api/cirurgia/estados/${agc}/andamento`,
+          { id: `${agc}` },
+        ],
+        [
+          'internacao',
+          PreInternacaoPlanoController,
+          'priorizar',
+          `/api/internacao/pre-internacao/${agi}/prioridade`,
+          { id: `${agi}` },
+        ],
+        [
+          'pep',
+          AnotacoesAdministrativasController,
+          'marcarLida',
+          `/api/pep/anotacoes-administrativas/${ano}/lida`,
+          { anotacao: `${ano}` },
+        ],
+      ];
+      const interceptador = new InterceptadorAcessoRestrito(
+        s,
+        new RegistradorTrilhaPropria(nucleo, CLIENTE_F22),
+      );
+      const resultado: Record<string, unknown> = {};
+      for (const [fatia, classe, metodo, url, params] of casos) {
+        let rodou = false;
+        const req: Record<string, unknown> = {
+          method: 'POST',
+          originalUrl: url,
+          url,
+          params,
+          query: {},
+          body: {},
+          headers: {},
+          sgh: {
+            sessao: {
+              estabelecimentoAtivo: hospital,
+              rede: '',
+              usuario: { id: String(m!.usuario), login: m!.login, ator: 'cliente' },
+            },
+          },
+        };
+        const ctx = {
+          getType: () => 'http',
+          getClass: () => classe,
+          getHandler: () => (classe as { prototype: Record<string, unknown> }).prototype[metodo],
+          switchToHttp: () => ({ getRequest: () => req }),
+        } as unknown as ExecutionContext;
+        resultado[fatia] = await lastValueFrom(
+          interceptador.intercept(ctx, {
+            handle: () => {
+              rodou = true;
+              return from(
+                nucleo.escrever(W, (e) =>
+                  e.executar('UPDATE paciente_acesso_restrito SET motivo = ? WHERE id = ?', [
+                    `Gravado pela rota ${fatia} (não pode ficar)`,
+                    marca,
+                  ]),
+                ),
+              );
+            },
+          }),
+        ).then(
+          () => (rodou ? 'passou' : 'passou sem o método'),
+          (e: { getStatus?: () => number }) => (rodou ? 'método rodou' : (e.getStatus?.() ?? String(e))),
+        );
+      }
+      expect(resultado).toEqual({
+        'sadt-a': 403,
+        'sadt-b': 403,
+        enfermagem: 403,
+        cirurgia: 403,
+        internacao: 403,
+        pep: 403,
+      });
+      expect(
+        await um<{ motivo: string }>('SELECT motivo FROM paciente_acesso_restrito WHERE id = ?', [marca]),
+      ).toEqual(motivoAntes);
+    } finally {
+      for (const [tabela, id] of criados)
+        await nucleo.escrever(W, (e) => e.executar(`DELETE FROM ${tabela} WHERE id = ?`, [id]));
+    }
   });
 
   it('porta comum do nome: a lista clínica mostra o paciente marcado pelas iniciais; o liberado da rota, por inteiro', async () => {

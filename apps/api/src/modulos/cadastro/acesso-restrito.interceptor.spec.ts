@@ -134,9 +134,9 @@ function rotasClinicas(): { arquivo: string; prefixo: string; rota: string; para
 }
 const AREA_CLINICA =
   /^(?:api\/)?(?:pep|enfermagem|sadt|internac|documentos-internacao|cirurgia|farmacia|nutricao)/;
-// Rotas clínicas com só um id genérico (:id, :reg, :item...) sem resolvedor declarado, medidas em 25/11/2026: a maioria
-// é de cadastro e catálogo; as por paciente leem com req.sghAlvo (conferido depois do método) ou ganham resolvedor.
-const PENDENTES_TETO = 333;
+// Rotas clínicas com só um id genérico (:id, :reg, :item...) sem resolvedor nem "sem paciente" com motivo: 378 em
+// 25/11/2026, 0 depois da C2-011 fase 2 (05/12/2026, registro cadastro/resolvedores). Rota nova nasce com resolvedor.
+const PENDENTES_TETO = 0;
 
 describe('cobertura das rotas clínicas registradas', () => {
   const rotas = rotasClinicas();
