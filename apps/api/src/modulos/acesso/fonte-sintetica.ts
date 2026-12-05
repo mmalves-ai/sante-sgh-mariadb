@@ -3586,6 +3586,24 @@ export const CONTAS_SINTETICAS: Readonly<Record<string, ContaSintetica>> = {
     concessoes: { papeis: [4] },
     perfisConcedidos: ['portal-beneficiario'],
   },
+  /**
+   * P10-P02 (06-FAT L45; no fim da lista): o analista do repasse que também gera o eSocial (S-1200 e S-1210 do RPA do
+   * autônomo, na tela /repasse/rpa). O administrador sintético não lê o RPA e o analista do repasse não gera o eSocial
+   * (segregação); esta é a combinação que a tela exige para o botão do eSocial do RPA.
+   */
+  'SINT.REP.ESOCIAL': {
+    senha: SENHA_SINTETICA,
+    criptografada: true,
+    ativo: true,
+    bloqueado: false,
+    senhaAlteradaEm: new Date(),
+    concessoes: {
+      grupo: 'REPESOCIAL',
+      opcoesGrupo: [
+        ...new Set([...opcoesRepasse('repasse.rpa.ler'), ...opcoesDasPermissoes('pessoas.esocial.gerar')]),
+      ].sort((a, b) => a - b),
+    },
+  },
 };
 
 /** M59.2: as contas sintéticas que a identidade em memória (credencial forte e segundo fator) conhece. */

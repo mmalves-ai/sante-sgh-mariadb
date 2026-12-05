@@ -1,6 +1,7 @@
-// Pacote (ficha do M30, regra 10; Anexo A; cap-06b §6.5): marca de pacote da conta C = conta por pacote (o total é o do pacote,
-// menor que a soma dos itens); no item, S incluso no pacote, X excluído (cobrado fora); P, D e F "a confirmar"
-// (DP-46.5). O novo confere a conta pacote contra o pacote vigente do contrato (SGH_FAT_PACOTE) sem mudar o cálculo.
+// Pacote (ficha do M30, regra 10; Anexo A; cap-06b §6.5): a conta por pacote tem o total do pacote (menor que a soma dos
+// itens); o item fica incluso no pacote, excluído (cobrado fora) ou fora de pacote; as marcas de sentido ainda em aberto
+// ficam "a confirmar" (DP-46.5). A conta pacote é conferida contra o pacote vigente do contrato sem mudar o cálculo.
+// As regras e as legendas recebem só a palavra: a leitura da marca gravada é da porta (marcas-conta.ts da API).
 
 /**
  * A marca de pacote da conta, em palavras (a leitura da porta converte a marca gravada): sem pacote, conta por pacote,
@@ -18,33 +19,31 @@ export interface LegendaCodigo {
   readonly aConfirmar: boolean;
 }
 
-export function legendaPacoteConta(pacote: string | null | undefined): LegendaCodigo {
-  switch ((pacote ?? '').trim().toUpperCase()) {
-    case '':
-    case 'N':
+/** Legenda da marca de pacote da conta (recebe a palavra, nunca a marca gravada). */
+export function legendaPacoteConta(pacote: PacoteConta): LegendaCodigo {
+  switch (pacote) {
+    case 'sem-pacote':
       return { rotulo: 'Sem pacote', aConfirmar: false };
-    case 'C':
+    case 'por-pacote':
       return { rotulo: 'Conta por pacote', aConfirmar: false };
-    case 'P':
-    case 'D':
-    case 'F':
-      return { rotulo: `Pacote ${(pacote ?? '').trim().toUpperCase()} (a confirmar)`, aConfirmar: true };
-    default:
-      return { rotulo: `Código ${(pacote ?? '').trim()} (a confirmar)`, aConfirmar: true };
+    case 'a-confirmar':
+      return { rotulo: 'Pacote (a confirmar)', aConfirmar: true };
+    case 'desconhecido':
+      return { rotulo: 'Marca de pacote desconhecida (a confirmar)', aConfirmar: true };
   }
 }
 
-export function legendaPacoteItem(pacote: string | null | undefined): LegendaCodigo {
-  switch ((pacote ?? '').trim().toUpperCase()) {
-    case '':
-    case 'N':
+/** Legenda da marca de pacote do item (recebe a palavra, nunca a marca gravada). */
+export function legendaPacoteItem(pacote: PacoteItem): LegendaCodigo {
+  switch (pacote) {
+    case 'fora':
       return { rotulo: 'Fora de pacote', aConfirmar: false };
-    case 'S':
+    case 'incluso':
       return { rotulo: 'Incluso no pacote', aConfirmar: false };
-    case 'X':
+    case 'excluido':
       return { rotulo: 'Excluído do pacote (cobrado à parte)', aConfirmar: false };
-    default:
-      return { rotulo: `Código ${(pacote ?? '').trim()} (a confirmar)`, aConfirmar: true };
+    case 'a-confirmar':
+      return { rotulo: 'Marca de pacote (a confirmar)', aConfirmar: true };
   }
 }
 

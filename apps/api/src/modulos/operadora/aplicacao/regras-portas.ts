@@ -3,6 +3,7 @@
 // A mesma regra vale nas duas implementações da porta, para que a memória de dev/ci e o banco recusem igual.
 import { createHash } from 'node:crypto';
 import { recusa } from '@sgh/nucleo';
+import { ANEXOS_COMPLEMENTO_MAX } from '../dados-portas.js';
 
 /** Os tipos aceitos do anexo (pelos primeiros bytes) e o teto (2 MB). */
 export const TIPOS_ANEXO_RESPOSTA = ['application/pdf', 'image/png', 'image/jpeg'] as const;
@@ -50,6 +51,31 @@ export function conferirAnexoResposta(a: { nome: string; bytes: Uint8Array }): {
     tamanho: a.bytes.length,
     sha256: createHash('sha256').update(a.bytes).digest('hex'),
   };
+}
+
+/**
+ * P09: a resposta do prestador ao complemento pedido pela auditoria, pelo portal: até 5 anexos (cada um conferido pelo
+ * conteúdo) e o texto com ao menos 3 caracteres. Devolve o texto limpo, os anexos conferidos (na ordem do envio) e o
+ * texto que vai ao histórico (com os nomes dos anexos, para a leitura da linha do tempo sem abrir os arquivos).
+ */
+export function conferirRespostaComplementoPortal(a: {
+  resposta: string;
+  anexos: readonly { nome: string; bytes: Uint8Array }[];
+}): {
+  resposta: string;
+  texto: string;
+  anexos: { nome: string; tipo: TipoAnexoResposta; tamanho: number; sha256: string; ordem: number }[];
+} {
+  if (a.anexos.length > ANEXOS_COMPLEMENTO_MAX)
+    throw recusa('anexos-demais', `Envie no máximo ${ANEXOS_COMPLEMENTO_MAX} arquivos por resposta.`, {
+      campos: ['anexos'],
+    });
+  const anexos = a.anexos.map((x, i) => ({ ...conferirAnexoResposta(x), ordem: i + 1 }));
+  const resposta = a.resposta.trim();
+  if (resposta.length < 3)
+    throw recusa('texto-curto', 'Escreva a resposta (ao menos 3 caracteres).', { campos: ['resposta'] });
+  const texto = anexos.length ? `${resposta} [anexos: ${anexos.map((y) => y.nome).join(', ')}]` : resposta;
+  return { resposta, texto, anexos };
 }
 
 /**

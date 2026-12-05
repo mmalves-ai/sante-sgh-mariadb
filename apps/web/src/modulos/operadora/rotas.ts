@@ -52,6 +52,14 @@ export const rotasOperadora: RouteRecordRaw[] = [
     component: () => import('./telas/RegrasFranquiaTela.vue'),
     meta: { permissao: 'operadora.beneficiario.ler' },
   },
+  // 08-SGO L103 (P10): regras de cobertura do rol por procedimento, alçadas do autorizador e a ligação ao auditor.
+  {
+    path: '/operadora/regras-rol',
+    name: 'operadora.regras-rol',
+    component: () => import('./telas/RegrasRolAlcadasTela.vue'),
+    // A aba das alçadas é de quem designa auditor; a tela abre com qualquer das duas e mostra só as abas permitidas.
+    meta: { permissao: 'operadora.regraRol.ler', permissaoOu: ['operadora.auditor.designar'] },
+  },
   // 08-SGO L106 (C2-047): reembolso ao beneficiário (pedido, análise com glosa, pagamento, tabela por município).
   {
     path: '/operadora/reembolsos',

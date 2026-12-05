@@ -1,6 +1,6 @@
 // Regra 7 do M31: glosa sem motivo (0) não fecha a conciliação no novo; 3095 é motivo de retorno, não de glosa.
 import { describe, expect, it } from 'vitest';
-import { conferirBaixa, MOTIVO_ACATADO } from '@sgh/contratos/regras-faturamento';
+import { conferirBaixa, MOTIVO_ACATADO } from '../regras-faturamento/index.js';
 
 const b = (x: Partial<Parameters<typeof conferirBaixa>[0]> = {}) =>
   conferirBaixa({

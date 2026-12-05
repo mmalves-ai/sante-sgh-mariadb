@@ -1,7 +1,7 @@
 // Regra 8 do M31 (desfecho): exige número do demonstrativo e data ≥ DT_RE; acatado = VLR_RE, QTD_RE e 3095; parcial
 // entre R$ 0,01 e o recursado (motivo 0 por padrão); negado = 0 e o motivo informado (o indeferimento vai ao SGH_).
 import { describe, expect, it } from 'vitest';
-import { conferirDesfecho, MOTIVO_ACATADO } from '@sgh/contratos/regras-faturamento';
+import { conferirDesfecho, MOTIVO_ACATADO } from '../regras-faturamento/index.js';
 
 const item = {
   valorRecurso: 40,

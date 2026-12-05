@@ -54,6 +54,23 @@ import {
 import { DeclaracoesAnsController } from './ans-declaracoes.controller.js';
 import { RegrasCoparticipacaoController } from './regras-coparticipacao.controller.js';
 import { RegrasFranquiaController } from './regras-franquia.controller.js';
+import { RegrasRolAlcadasController } from './regras-rol-alcadas.controller.js';
+import {
+  METODOS_REGRAS_ROL_ALCADAS,
+  PORTA_REGRAS_ROL_ALCADAS,
+  PortaRegrasRolAlcadasPropria,
+} from './regras-rol-alcadas-propria.js';
+import { LimitesUtilizacaoController } from './limites-utilizacao.controller.js';
+import {
+  METODOS_LIMITES_UTILIZACAO,
+  PORTA_LIMITES_UTILIZACAO,
+  PortaLimitesUtilizacaoPropria,
+} from './limites-utilizacao-propria.js';
+import { CoparticipacaoContaController } from './coparticipacao-conta.controller.js';
+import {
+  PORTA_COPARTICIPACAO_CONTA,
+  PortaCoparticipacaoContaPropria,
+} from './coparticipacao-conta-propria.js';
 import {
   METODOS_REGRAS_FRANQUIA,
   PORTA_REGRAS_FRANQUIA,
@@ -327,6 +344,7 @@ export async function moduloOperadora(
       DeclaracoesAnsController,
       RegrasCoparticipacaoController,
       RegrasFranquiaController,
+      RegrasRolAlcadasController,
       ReajusteColetivoOperadoraController,
       ProvisaoTecnicaOperadoraController,
       ProgramaSaudeOperadoraController,
@@ -339,6 +357,8 @@ export async function moduloOperadora(
       TrocaTissOperadoraController,
       PortalPrestadorPedidosController,
       PortaisOperadoraController,
+      LimitesUtilizacaoController,
+      CoparticipacaoContaController,
     ],
     providers: [
       ...(configuracao ? [{ provide: FONTE_CONFIGURACAO, useValue: configuracao }] : []),
@@ -489,6 +509,30 @@ export async function moduloOperadora(
           ctx.nucleo && ctx.configuracao.clientePadrao
             ? new PortaRegrasFranquiaPropria(ctx.nucleo, ctx.configuracao.clientePadrao)
             : portaIndisponivel<PortaRegrasFranquiaPropria>(METODOS_REGRAS_FRANQUIA),
+      },
+      // 08-SGO L103 (P10): cadastro das regras do rol, das alçadas e da ligação ao auditor (sem núcleo, 503).
+      {
+        provide: PORTA_REGRAS_ROL_ALCADAS,
+        useValue:
+          ctx.nucleo && ctx.configuracao.clientePadrao
+            ? new PortaRegrasRolAlcadasPropria(ctx.nucleo, ctx.configuracao.clientePadrao)
+            : portaIndisponivel<PortaRegrasRolAlcadasPropria>(METODOS_REGRAS_ROL_ALCADAS),
+      },
+      // 08-SGO L98 (P10-08 e P10-08b): limite de utilização por período, somado por beneficiário, família ou contrato (sem núcleo, 503).
+      {
+        provide: PORTA_LIMITES_UTILIZACAO,
+        useValue:
+          ctx.nucleo && ctx.configuracao.clientePadrao
+            ? new PortaLimitesUtilizacaoPropria(ctx.nucleo, ctx.configuracao.clientePadrao)
+            : portaIndisponivel<PortaLimitesUtilizacaoPropria>(METODOS_LIMITES_UTILIZACAO),
+      },
+      // 08-SGO L98 (P10-08a): coparticipação e franquia lançadas da conta médica recebida (sem núcleo, 503).
+      {
+        provide: PORTA_COPARTICIPACAO_CONTA,
+        useValue:
+          ctx.nucleo && ctx.configuracao.clientePadrao
+            ? new PortaCoparticipacaoContaPropria(ctx.nucleo, ctx.configuracao.clientePadrao)
+            : portaIndisponivel<PortaCoparticipacaoContaPropria>(new Set(['lancamentos', 'lancarDaConta'])),
       },
       {
         provide: SERVICO_PORTAL_PRESTADOR,

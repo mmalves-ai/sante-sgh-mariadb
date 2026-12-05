@@ -30,8 +30,10 @@ const data = (d: string | null) => (d ? d.slice(0, 10).split('-').reverse().join
 const quando = (d: string | null) =>
   d ? `${data(d)} ${d.slice(11, 16)}`.trim() : t('operadoraAtendimento.portal.nunca');
 const rotuloFuncao = (c: number) => dados.value?.funcoes.find((f) => f.codigo === c)?.rotulo ?? String(c);
-const rotuloTipo = (c: number) =>
-  dados.value?.tiposAtendimento.find((f) => f.codigo === c)?.rotulo ?? String(c);
+const rotuloTipo = (c: number | null) =>
+  c === null
+    ? t('operadoraAtendimento.portal.tipoAtendimentoTodos')
+    : (dados.value?.tiposAtendimento.find((f) => f.codigo === c)?.rotulo ?? String(c));
 
 // ── Diálogo (criar, alterar, reemitir, encerrar) ────────────────────────────────────────────────
 type Modo = 'criar' | 'alterar' | 'reemitir' | 'encerrar';
@@ -67,7 +69,8 @@ function abrir(m: Modo, a: AcessoPortalPrestador | null = null): void {
     login: '',
     nome: '',
     funcoes: a ? [...a.funcoes] : [],
-    tipoAtendimento: a?.tipoAtendimento ?? dados.value?.tiposAtendimento[0]?.codigo ?? null,
+    // null = todos os tipos (a opção é explícita no combo); nada é presumido do primeiro tipo da lista.
+    tipoAtendimento: a ? a.tipoAtendimento : null,
     motivo: '',
   });
   recusa.value = null;
@@ -86,9 +89,13 @@ const opcoesPrestador = computed(() => [
   { valor: null, rotulo: t('operadoraAtendimento.form.escolha') },
   ...(dados.value?.prestadores ?? []).map((p) => ({ valor: p.id as number | null, rotulo: p.nome })),
 ]);
-const opcoesTipo = computed(() =>
-  (dados.value?.tiposAtendimento ?? []).map((x) => ({ valor: x.codigo as number | null, rotulo: x.rotulo })),
-);
+const opcoesTipo = computed(() => [
+  { valor: null as number | null, rotulo: t('operadoraAtendimento.portal.tipoAtendimentoTodos') },
+  ...(dados.value?.tiposAtendimento ?? []).map((x) => ({
+    valor: x.codigo as number | null,
+    rotulo: x.rotulo,
+  })),
+]);
 const completo = computed(() => {
   if (modo.value === 'criar')
     return (
@@ -96,10 +103,9 @@ const completo = computed(() => {
       f.prestador !== null &&
       /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.login.trim()) &&
       f.nome.trim().length >= 3 &&
-      f.funcoes.length > 0 &&
-      f.tipoAtendimento !== null
+      f.funcoes.length > 0
     );
-  if (modo.value === 'alterar') return f.funcoes.length > 0 && f.tipoAtendimento !== null;
+  if (modo.value === 'alterar') return f.funcoes.length > 0;
   if (modo.value === 'encerrar') return f.motivo.trim().length >= 10;
   return modo.value === 'reemitir';
 });
@@ -303,7 +309,6 @@ async function confirmar(): Promise<void> {
             v-model="f.tipoAtendimento"
             :rotulo="t('operadoraAtendimento.portal.tipoAtendimento')"
             :opcoes="opcoesTipo"
-            obrigatorio
             data-testid="portal-tipo"
           />
         </template>

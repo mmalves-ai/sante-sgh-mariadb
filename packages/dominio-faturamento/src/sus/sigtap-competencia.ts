@@ -3,7 +3,7 @@
 // atributos de competências anteriores num histórico por competência e os valores datados numa tabela de
 // valores por vigência. O importador do M13 (`catalogo.importarSigtap`) é quem mantém as três.
 import type { CompetenciaSus } from '@sgh/contratos';
-import { vigenteNaData } from '@sgh/contratos/regras-faturamento';
+import { vigenteNaData } from '../regras-faturamento/index.js';
 import { intervaloDaCompetencia } from './competencia.js';
 
 /** Sexo aceito pelo procedimento na SIGTAP: M, F ou ambos (I/N/vazio no legado). */

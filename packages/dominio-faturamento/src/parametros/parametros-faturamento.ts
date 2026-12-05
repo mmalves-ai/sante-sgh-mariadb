@@ -188,6 +188,43 @@ export function limiteFechamentoCompetencia(competencia: string, p: ParametrosFa
   return `${ano}-${String(mes).padStart(2, '0')}-${String(p.fechamentoDiaLimite).padStart(2, '0')}`;
 }
 
+/**
+ * O prazo do recurso da glosa usado nas operações (baixa e recurso): o da grade da operadora, quando ela tem prazo
+ * cadastrado; senão o prazo geral do estabelecimento (faturamento.prazoRecursoGlosaDias) contado da baixa. Sem data de
+ * baixa não há prazo (nada é presumido).
+ */
+export function prazoRecursoGlosaEfetivo(
+  prazoDaOperadora: string | null,
+  dataBaixa: string | null,
+  p: ParametrosFaturamento,
+): string | null {
+  if (prazoDaOperadora) return prazoDaOperadora;
+  return dataBaixa ? prazoRecursoGlosa(dataBaixa, p) : null;
+}
+
+export interface PrazoFechamentoCompetencia {
+  /** O dia-limite (AAAA-MM-DD) do fechamento da competência. */
+  readonly limite: string;
+  /** Fechada depois do dia-limite. */
+  readonly atrasado: boolean;
+  /** Dias depois do limite (0 quando no prazo). */
+  readonly diasDeAtraso: number;
+}
+
+/**
+ * O fechamento da competência AAAA-MM no dia `hoje` (AAAA-MM-DD) frente ao dia-limite do parâmetro
+ * faturamento.fechamentoDiaLimite. Não trava: a operação avisa e a trilha guarda o atraso (a decisão é do faturamento).
+ */
+export function prazoFechamentoCompetencia(
+  competencia: string,
+  hoje: string,
+  p: ParametrosFaturamento,
+): PrazoFechamentoCompetencia {
+  const limite = limiteFechamentoCompetencia(competencia, p);
+  const dias = Math.round((Date.parse(`${hoje}T00:00:00Z`) - Date.parse(`${limite}T00:00:00Z`)) / 86_400_000);
+  return { limite, atrasado: dias > 0, diasDeAtraso: Math.max(0, dias) };
+}
+
 export interface PedidoAlcadaFaturamento {
   readonly valor: number;
   readonly solicitante: number;

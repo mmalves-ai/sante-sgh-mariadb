@@ -61,7 +61,7 @@ import { type ContextoOperacao, ErroOperacao } from '@sgh/nucleo';
 import type { EstadoCatalogo } from '../cadastro/porta.js';
 import type { LiberacaoGravacao } from '../exames/public-api.js';
 import { ENTRADAS_TISS } from './esquemas.js';
-import type { LinhaContasCompetencia } from '@sgh/contratos/regras-faturamento';
+import type { LinhaContasCompetencia } from '@sgh/dominio-faturamento';
 import { emitidaDaMarca, situacaoDaMarca, tipoContaDaMarca } from '../faturamento/marcas-conta.js';
 import { type ArmazemXmlTiss, armazemXmlMemoria } from './armazem-xml.js';
 import { CalendarioEntregaMemoria } from './calendario-entrega-propria.js';

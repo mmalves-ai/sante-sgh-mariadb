@@ -1995,6 +1995,10 @@ describe.skipIf(SEM_BANCO)('porta própria do pós-fechamento (MariaDB, cliente 
       [r.resultado['fechamento']],
     );
     expect(f).toMatchObject({ situacao: 'fechada', fechado_por_usuario_id: ids.usuario });
+    // O dia-limite do fechamento (faturamento.fechamentoDiaLimite, padrão dia 5 do mês seguinte) vai ao resultado e
+    // à trilha; depois dele, o fechamento avisa (não trava).
+    expect(String(r.resultado['limite'])).toMatch(/^\d{4}-\d{2}-05$/);
+    expect(Number(r.resultado['diasDeAtraso']) > 0).toBe(String(r.resultado['alertas']) !== '');
     await erroDe(
       porta.executar(
         c,

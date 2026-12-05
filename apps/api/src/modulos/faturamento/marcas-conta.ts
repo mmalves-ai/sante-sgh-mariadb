@@ -1,7 +1,7 @@
 // Leitura das marcas gravadas da conta (F3.7, vocabulário neutro): a marca de uma letra que o banco e a porta de
 // memória guardam vira palavra aqui, na leitura, e só a palavra entra nas regras puras de @sgh/contratos. Nenhum estado
 // se perde: a marca vazia ou desconhecida vira "erro-de-dado" / "desconhecido", nunca aberta ou fora de pacote por engano.
-import type { PacoteConta, PacoteItem, SituacaoConta, TipoConta } from '@sgh/contratos/regras-faturamento';
+import type { PacoteConta, PacoteItem, SituacaoConta, TipoConta } from '@sgh/dominio-faturamento';
 
 const marca = (v: string | null | undefined): string => (v ?? '').trim().toUpperCase();
 

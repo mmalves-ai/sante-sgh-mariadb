@@ -1,7 +1,7 @@
 // Regra 6 do M31: GLOSADO='T' é baixa (conciliado), não glosa; glosa real = VALOR_C − VLR_PG nos itens baixados; na
 // tela, conciliado e glosado são campos distintos; o pago a maior é glosa negativa (régua líquida).
 import { describe, expect, it } from 'vitest';
-import { semanticaGlosa } from '@sgh/contratos/regras-faturamento';
+import { semanticaGlosa } from '../regras-faturamento/index.js';
 
 describe('semântica da glosa', () => {
   it('não baixado: nem conciliado nem glosado, mesmo com pago 0', () => {

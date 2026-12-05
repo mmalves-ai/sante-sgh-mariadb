@@ -50,7 +50,7 @@ import { z } from 'zod';
 import { sincronizarProducaoDaConta, TABELAS_SINCRONIZACAO_PRODUCAO } from '../repasse/producao-conta.js';
 import { precoVigente, tabelasDePreco } from './preco-conta.js';
 import { destinoDaContaNaEntrada, quebrarContasPorPeriodo, trechoDaConta } from './quebra-conta.js';
-import { conferirCompetenciaDaConta, contaAceitaLancamento } from './regras-conta.js';
+import { conferirCompetenciaDaConta, contaAceitaLancamento } from '@sgh/dominio-faturamento';
 import { criticarCoberturaDoItemConta } from './cobertura-item-conta.js';
 
 type Linha = Record<string, unknown>;

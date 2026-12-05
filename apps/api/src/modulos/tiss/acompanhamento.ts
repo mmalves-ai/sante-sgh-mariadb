@@ -21,7 +21,7 @@ import {
   diferencasDaCompetencia,
   resumirContasDaCompetencia,
   type LinhaRetrato,
-} from '@sgh/contratos/regras-faturamento';
+} from '@sgh/dominio-faturamento';
 import { ErroProblema } from '../../problema.filter.js';
 import type { SessaoCadastro } from '../cadastro/comum.js';
 import type { ContextoTiss, FiltroAcompanhamentoPorta, LeituraAcompanhamento, PortaTiss } from './porta.js';

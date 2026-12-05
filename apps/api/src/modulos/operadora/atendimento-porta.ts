@@ -75,7 +75,7 @@ export interface GravadorAtendimento {
     a: AcaoPorta & { situacao: string; novo: SemHospital<EntradaRegistroProtocolo> },
   ): Promise<{ id: number; versao: number; origem: { id: number; versao: number } }>;
   criarAcesso(c: SemHospital<EntradaCriacaoAcessoPortal>): Feito;
-  alterarAcesso(a: AcaoPorta & { funcoes: string; tipoAtendimento: number }): Feito;
+  alterarAcesso(a: AcaoPorta & { funcoes: string; tipoAtendimento: number | null }): Feito;
   reemitirAcesso(a: AcaoPorta & { ativacaoResumo: string; ativacaoValidade: string }): Feito;
   encerrarAcesso(a: AcaoPorta & { motivo: string }): Feito;
   ativarAcesso(a: {

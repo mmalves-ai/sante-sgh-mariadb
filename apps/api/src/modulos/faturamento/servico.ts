@@ -17,7 +17,7 @@ import { ErroProblema } from '../../problema.filter.js';
 import type { SessaoCadastro } from '../cadastro/comum.js';
 import type { ApoiosFaturamento } from './apoios.js';
 import type { ContextoFaturamento, GravadorSghFaturamento, PortaFaturamento } from './porta.js';
-import { conferirRecebimentoDaConta } from './regras-conta.js';
+import { conferirRecebimentoDaConta } from '@sgh/dominio-faturamento';
 
 const ctx = (s: SessaoCadastro): ContextoFaturamento => s.porta;
 

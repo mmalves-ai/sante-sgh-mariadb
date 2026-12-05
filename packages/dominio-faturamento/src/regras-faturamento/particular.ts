@@ -1,15 +1,10 @@
 // Particular (ficha do M30, regra 12; cap-06b §6.5; Lei 12.653/2012): a urgência nunca é condicionada a caução, nota
 // promissória ou garantia; o preço manual só dentro da faixa da tabela (parâmetro), com aprovação acima dela.
+import type { FormaPagamento } from '@sgh/contratos';
 import { centavos, recusaFat, type RecusaFaturamento } from './recusa.js';
 
-export const FORMAS_PAGAMENTO = [
-  'dinheiro',
-  'pix',
-  'cartao-credito',
-  'cartao-debito',
-  'transferencia',
-] as const;
-export type FormaPagamento = (typeof FORMAS_PAGAMENTO)[number];
+// As formas de pagamento são vocabulário do contrato (C2-035).
+export { FORMAS_PAGAMENTO, type FormaPagamento } from '@sgh/contratos';
 
 /**
  * O convênio do particular (o convênio de código 10 na rede, o mesmo da agenda e do orçamento de exames). O recebimento do caixa

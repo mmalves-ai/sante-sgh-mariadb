@@ -3,8 +3,7 @@
 // fazem. A versão é o carimbo DATA_HORA_ULTIMA_ATUALIZACAO como a tela leu (controle otimista; cap-10 §10.5).
 import { z } from 'zod';
 import { esquemaHora } from '../formatacao/hora.js';
-import { esquemaRegraFaturabilidade } from './regras/faturabilidade.js';
-import { FORMAS_PAGAMENTO } from './regras/particular.js';
+import { esquemaRegraFaturabilidade, FORMAS_PAGAMENTO } from './vocabulario-conta.js';
 import { idBanco } from '../validacao/id-banco.js';
 
 /** Id de linha do banco (conta_hospitalar.id, conta_hospitalar_item.id...; BIGINT UNSIGNED). */

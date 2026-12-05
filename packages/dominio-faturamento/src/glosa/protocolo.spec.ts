@@ -6,7 +6,7 @@ import {
   loteCongelado,
   normalizarProtocolo,
   proximoNumero,
-} from '@sgh/contratos/regras-faturamento';
+} from '../regras-faturamento/index.js';
 
 describe('protocolo', () => {
   it('normaliza CRLF, TAB e espaços', () => {

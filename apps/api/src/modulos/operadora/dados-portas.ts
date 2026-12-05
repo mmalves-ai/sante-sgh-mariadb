@@ -26,7 +26,8 @@ export interface DadosAcessoPortalPrestador {
   readonly login: string;
   readonly nome: string;
   readonly funcoes: string;
-  readonly tipoAtendimento: number;
+  /** null = todos os tipos de atendimento. */
+  readonly tipoAtendimento: number | null;
   readonly situacao: 'pendente' | 'ativo' | 'encerrado';
   readonly ativacaoValidaAte: string | null;
   readonly tentativas: number;
@@ -442,7 +443,8 @@ export interface EntradaCriacaoAcessoPortal {
   readonly login: string;
   readonly nome: string;
   readonly funcoes: string;
-  readonly tipoAtendimento: number;
+  /** null = todos os tipos de atendimento. */
+  readonly tipoAtendimento: number | null;
   readonly ativacaoResumo: string;
   readonly ativacaoValidade: string;
   readonly usuario: string;

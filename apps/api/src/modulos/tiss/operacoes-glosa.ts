@@ -34,6 +34,7 @@ import {
   lotesDeRecurso,
   MOTIVO_NAO_INFORMADO,
   prazoRecurso,
+  prazoRecursoGlosaEfetivo,
   situacaoDaGlosaNoRecurso,
   type SituacaoConciliacao,
   situacaoDoDemonstrativo,
@@ -51,6 +52,7 @@ import {
   type TxOperacao,
 } from '@sgh/nucleo';
 import { versaoNumero } from '../faturamento/esquemas.js';
+import { parametrosDoEstabelecimento } from '../faturamento/parametros-faturamento-propria.js';
 import { esquemaBaixaComPrazo, esquemaRecursoComPrazo } from './esquemas.js';
 import { sincronizarGlosaDoItem, TABELAS_SINCRONIZACAO_PRODUCAO } from '../repasse/producao-conta.js';
 import { tabelaTissDoItem } from './regras-tiss.js';
@@ -505,6 +507,11 @@ const registrarRecurso = (montador: MontadorRecursoTiss | null) =>
     async gravar(tx, e, ctx) {
       const est = estabelecimentoDe(ctx);
       const linhas = await itensTravados(tx, est, e.itens);
+      // Sem prazo da operadora (nem gravado na baixa), vale o prazo geral do estabelecimento
+      // (faturamento.prazoRecursoGlosaDias, 06-FAT linha 38), contado da mesma data-base: nada fica sem prazo.
+      const parametros = await parametrosDoEstabelecimento(tx, est);
+      const prazoDe = (fonte: number, base: string | null) =>
+        prazoRecursoGlosaEfetivo(prazoRecurso(e.prazoParametro ?? '', fonte, base).prazo, base, parametros);
       const alertas = new Set<string>();
       const pedidos = e.itens.map((it, k) => {
         const l = linhas[k]!;
@@ -526,11 +533,9 @@ const registrarRecurso = (montador: MontadorRecursoTiss | null) =>
           retornoAnterior: retornado ? { valorAcatado: n(l['valor_recuperado']) } : null,
           // Glosa sem prazo gravado (anterior à baixa por item, ou de outra origem): a mesma regra da grade.
           prazo: retornado
-            ? prazoRecurso(e.prazoParametro ?? '', n(l['fonte_pagadora_id']), dataIso(l['data_recuperacao']))
-                .prazo
+            ? prazoDe(n(l['fonte_pagadora_id']), dataIso(l['data_recuperacao']))
             : (dataIso(l['data_limite_recurso']) ??
-              prazoRecurso(e.prazoParametro ?? '', n(l['fonte_pagadora_id']), dataIso(l['data_glosa']))
-                .prazo),
+              prazoDe(n(l['fonte_pagadora_id']), dataIso(l['data_glosa']))),
         };
         const valor = r2(it.valor ?? valorPadraoDoRecurso(g));
         const r = conferirItemDoRecurso(g, valor, e.dataProtocolo);

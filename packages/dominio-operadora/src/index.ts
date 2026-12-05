@@ -50,6 +50,7 @@ export * from './reembolso.js';
 export * from './troca-tiss.js';
 // F7 (08-SGO linha 113, C2-074): portal do prestador — pedido de cadastro e alteração, avisos e regras de arquivo.
 export * from './portal-prestador-pedidos.js';
+export * from './credenciamento-publico.js';
 // F8 (08-SGO linha 100, C2-095): comercial — proposta de adesão, metas, campanhas de desconto e comissão com estorno.
 export * from './comercial.js';
 // F8 (08-SGO linha 115, C2-102): promoção da saúde e gestão de crônicos — elegibilidade, acompanhamento, questionário,
@@ -68,3 +69,7 @@ export * from './provisao-tecnica.js';
 export * from './portais-operadora.js';
 // 08-SGO L97 (C3-028): desconto em folha da mensalidade (remessa à contratante, retorno e conciliação).
 export * from './desconto-folha.js';
+// 08-SGO L103 (P10): cadastro das regras de cobertura do rol, das alçadas do autorizador e a ligação ao auditor.
+export * from './cadastro-rol-alcada.js';
+// 08-SGO L98 (P10-08a): coparticipação e franquia lançadas da conta médica recebida.
+export * from './coparticipacao-conta.js';

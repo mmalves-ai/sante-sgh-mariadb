@@ -15,7 +15,7 @@ import { mensagemLoteGuias, mensagemRecursoGlosa, VERSAO_TISS } from './lote.js'
 import { explicarErroXsd } from './montagem.js';
 import { type ArquivoEsquema, carregarEsquemas, conferirLote, validarNoXsd } from './validacao.js';
 import { latin1 } from './xml.js';
-import { VERSAO_TISS_VIGENTE } from '@sgh/contratos/regras-faturamento';
+import { VERSAO_TISS_VIGENTE } from '../regras-faturamento/index.js';
 
 let esquemas: ArquivoEsquema[];
 beforeAll(async () => {

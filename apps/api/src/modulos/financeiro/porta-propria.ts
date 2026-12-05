@@ -16,6 +16,7 @@
 // arquivo fiscal gerado (a nota_servico e a declaracao_dmed exigem tomador, município e responsável); glosa no título
 // por evento (hoje somada nas colunas de glosa do título e da parcela); de-para contábil por evento; regua e
 // destino do lote/remessa em colunas próprias (hoje em observacao, JSON).
+import { acompanharRpasDosTitulos, TABELAS_RPA_DO_TITULO } from './rpa-do-titulo.js';
 import { credorRecusadoNaCompensacao, exigirCredorLigadoDasParcelas } from './credor-ligado-propria.js';
 import type {
   AdiantamentoResposta,
@@ -151,6 +152,8 @@ const SITUACOES_TITULAVEIS = SITUACOES_CONTA_TITULAVEL.map((s) => `'${s}'`).join
 
 /** Tabelas das gravações diretas (a operação de gravação direta só grava nelas). */
 const TABELAS_GRAVACAO_DIRETA = [
+  // P10 P02: a baixa que quita o título do RPA o passa a pago (rpa-do-titulo.ts).
+  ...TABELAS_RPA_DO_TITULO,
   // C2-112: a aprovação do título reserva o saldo orçado (controle-orcamentario-propria.ts).
   ...TABELAS_CONTROLE_NO_DOCUMENTO,
   'prorrogacao_parcela',
@@ -2535,6 +2538,8 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghFinanceiro {
         await tx.alterar('titulo_pagar', titulo, numero(t['versao']), {
           situacao: numero(t['abertas']) > 0 ? 'pago_parcial' : 'pago',
         });
+      // P10 P02: o RPA do título quitado pela compensação fica pago, com a data.
+      await acompanharRpasDosTitulos(tx, [titulo]);
       const novo = aposUso(numero(a['valor']), saldoAd, d.valor);
       await tx.alterar('adiantamento', d.adiantamento, numero(a['versao']), {
         saldo_compensar: novo.saldo,

@@ -30,7 +30,7 @@ import {
   transicaoGastoSala,
 } from '@sgh/dominio-cirurgia';
 import { linhasDoKitPadrao } from '@sgh/contratos/regras-suprimentos';
-import { SITUACOES_CONTA_LANCAVEL } from '@sgh/contratos/regras-faturamento';
+import { SITUACOES_CONTA_LANCAVEL } from '@sgh/dominio-faturamento';
 import { ErroOperacao, type Leitor, type TxOperacao } from '@sgh/nucleo';
 import { z } from 'zod';
 import {

@@ -13,9 +13,7 @@ export default defineConfig({
     env: { TZ: 'UTC' },
     coverage: {
       provider: 'v8',
-      // M30: as regras da conta moram em @sgh/contratos/regras-faturamento (como D-REGRAS-28): medidas aqui.
-      allowExternal: true,
-      include: ['src/tiss/**/*.ts', 'src/sus/**/*.ts', '**/packages/contratos/src/faturamento/regras/*.ts'],
+      include: ['src/tiss/**/*.ts', 'src/sus/**/*.ts', 'src/regras-faturamento/*.ts'],
       exclude: ['src/**/*.spec.ts', 'src/**/*.spec-util.ts', '**/regras/index.ts', 'src/sus/index.ts'],
       reportsDirectory: '../../coverage/dominio-faturamento',
       reporter: ['text-summary'],

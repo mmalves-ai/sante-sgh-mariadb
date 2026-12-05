@@ -45,6 +45,7 @@ import {
 } from '@sgh/nucleo';
 import { z } from 'zod';
 import { exigirPeriodoAberto } from './periodo-propria.js';
+import { acompanharRpasDosTitulos, reabrirRpasDosTitulos, TABELAS_RPA_DO_TITULO } from './rpa-do-titulo.js';
 import { dataIso, numero, tipoCredorDe } from './vocabulario.js';
 
 const DATA = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -304,6 +305,7 @@ const efetivarEncontro = definirOperacao<z.infer<typeof esquemaEfetivarEncontro>
     'titulo_pagar',
     'parcela_receber',
     'titulo_receber',
+    ...TABELAS_RPA_DO_TITULO,
   ],
   entrada: esquemaEfetivarEncontro as never,
   async gravar(tx, e, ctx) {
@@ -402,6 +404,8 @@ const efetivarEncontro = definirOperacao<z.infer<typeof esquemaEfetivarEncontro>
           situacao: numero(r['abertas']) > 0 ? 'pago_parcial' : 'pago',
         });
     }
+    // P10-corr: o RPA do título quitado pelo encontro fica pago com a data (o S-1210 do autônomo sai com ela).
+    await acompanharRpasDosTitulos(tx, titulosPagar);
     for (const [t, v] of titulosReceber) {
       const [r] = await tx.consultarParaAtualizar(
         `SELECT t.versao, t.valor_recebido, SUM(p.saldo > 0) AS abertas FROM titulo_receber t
@@ -439,6 +443,7 @@ const estornarEncontro = definirOperacao<z.infer<typeof esquemaEstornarEncontro>
     'titulo_pagar',
     'parcela_receber',
     'titulo_receber',
+    ...TABELAS_RPA_DO_TITULO,
   ],
   entrada: esquemaEstornarEncontro as never,
   async gravar(tx, e, ctx) {
@@ -540,6 +545,8 @@ const estornarEncontro = definirOperacao<z.infer<typeof esquemaEstornarEncontro>
           situacao: numero(r['pagas']) > 0 ? (numero(r['abertas']) > 0 ? 'pago_parcial' : 'pago') : 'aberto',
         });
     }
+    // P10-corr: o título reaberto desfaz o pago do RPA; com o S-1210 já existente, fica a pendência no eSocial.
+    await reabrirRpasDosTitulos(tx, est, titulosPagar);
     for (const [t, v] of titulosReceber) {
       const [r] = await tx.consultarParaAtualizar(
         'SELECT versao, valor_recebido FROM titulo_receber WHERE id = ?',

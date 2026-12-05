@@ -10,7 +10,7 @@ import {
   percentual,
   prazoRecurso,
   REGUA_PADRAO_GLOSA,
-} from '@sgh/contratos/regras-faturamento';
+} from '../regras-faturamento/index.js';
 
 describe('indicadores de glosa', () => {
   it('duas réguas e o êxito', () => {

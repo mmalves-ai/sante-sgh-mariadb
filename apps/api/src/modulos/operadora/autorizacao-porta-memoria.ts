@@ -11,9 +11,8 @@ import {
   TIPOS_GUIA_OPERADORA,
 } from '@sgh/contratos';
 import { ErroOperacao } from '@sgh/nucleo';
-import { conferirAnexoResposta, recusaAuditorComPedidos } from './aplicacao/regras-portas.js';
+import { conferirRespostaComplementoPortal, recusaAuditorComPedidos } from './aplicacao/regras-portas.js';
 import {
-  ANEXOS_COMPLEMENTO_MAX,
   type DadosAnexoComplemento,
   type DadosAuditor,
   type DadosAutorizacao,
@@ -629,19 +628,11 @@ export class PortaAutorizacaoOperadoraMemoria implements PortaAutorizacaoOperado
         return r;
       },
       responderComplementoPortal: async (a) => {
-        if (a.anexos.length > ANEXOS_COMPLEMENTO_MAX)
-          throw recusa(
-            'anexos-demais',
-            `Envie no máximo ${ANEXOS_COMPLEMENTO_MAX} arquivos por resposta.`,
-            'anexos',
-          );
-        const conferidos = a.anexos.map((x) => ({
-          ...conferirAnexoResposta(x),
-          bytes: Uint8Array.from(x.bytes),
+        const conf = conferirRespostaComplementoPortal(a);
+        const conferidos = conf.anexos.map((y, i) => ({
+          ...y,
+          bytes: Uint8Array.from(a.anexos[i]?.bytes ?? []),
         }));
-        const resposta = a.resposta.trim();
-        if (resposta.length < 3)
-          throw recusa('texto-curto', 'Escreva a resposta (ao menos 3 caracteres).', 'resposta');
         const p = e.pedidos.find((x) => x.hospital === h && x.id === a.id);
         if (!p || p.prestador !== a.prestador)
           throw recusa('autorizacao-inexistente', 'Esta autorização não existe no seu credenciamento.');
@@ -650,9 +641,7 @@ export class PortaAutorizacaoOperadoraMemoria implements PortaAutorizacaoOperado
             'complemento-nao-pedido',
             'Esta autorização não está aguardando complemento: a resposta não entra. Abra o pedido de novo.',
           );
-        const texto = conferidos.length
-          ? `${resposta} [anexos: ${conferidos.map((y) => y.nome).join(', ')}]`
-          : resposta;
+        const texto = conf.texto;
         const r = mudar(a, ['pendente'], (q) => {
           q.situacao = 'em-analise';
           q.complementoResposta = texto.slice(0, 1000);

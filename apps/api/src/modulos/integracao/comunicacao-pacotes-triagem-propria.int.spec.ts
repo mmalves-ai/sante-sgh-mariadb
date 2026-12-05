@@ -28,6 +28,12 @@ const NOME_PAC = 'f396 Paciente sintético';
 
 async function limpar(e: Escritor): Promise<void> {
   const est = '(SELECT id FROM estabelecimento WHERE codigo IN (?, ?))';
+  // P10 P04: o aparelho do push referencia o pedido e o paciente; sai antes deles.
+  await e.executar(
+    `DELETE FROM aparelho_comunicacao_paciente WHERE paciente_id IN (SELECT x.id FROM (SELECT p.id FROM paciente p
+       JOIN pessoa_fisica f ON f.id = p.pessoa_fisica_id WHERE f.nome = ?) x)`,
+    [NOME_PAC],
+  );
   await e.executar(
     `DELETE t FROM pedido_mensagem_paciente_retorno t JOIN pedido_mensagem_paciente q
         ON q.id = t.pedido_mensagem_paciente_id WHERE q.estabelecimento_id IN ${est}`,
@@ -397,6 +403,91 @@ describe.skipIf(SEM_BANCO)('F3.9-6 contra o MariaDB (contrato de efeito)', () =>
       'resposta',
       'descadastro',
     ]);
+  }, 120_000);
+
+  it('L133 / P10 P04: canal push só pelo aparelho cadastrado pela Hal-AI, com consentimento; revogar tira do envio', async () => {
+    const modelo = await msg.gravarModelo(ctx(), {
+      codigo: 'push-lem',
+      descricao: 'Lembrete no aplicativo',
+      finalidade: 'lembrete',
+      canal: 'push',
+      corpo: '{{estabelecimento}}: lembrete da consulta de {{data}} às {{hora}}.',
+    });
+    const regra = await msg.gravarRegra(ctx(), {
+      codigo: 'push-lem-1h',
+      descricao: 'Lembrete 1 h antes no aplicativo',
+      modeloId: modelo.id,
+      gatilho: 'lembrete_agendamento',
+      antecedenciaMinutos: 60,
+    });
+    const consulta = new Date(Date.now() + 3 * 86_400_000);
+    consulta.setUTCHours(17, 0, 0, 0);
+    const entrada = (x: Record<string, unknown> = {}) => ({
+      regraId: regra.id,
+      pacienteId: m.paciente,
+      referenciaEm: consulta.toISOString(),
+      valores: { data: '01/12', hora: '14:00' },
+      entidade: 'agendamento',
+      entidadeId: 1,
+      ...x,
+    });
+    // Sem aparelho no cadastro: o push não tem para onde ir.
+    expect((await erro(msg.pedir(ctx(), entrada()))).codigo).toBe('sem-contato');
+
+    // A Hal-AI identifica o paciente por um pedido do estabelecimento (aqui, um pedido sintético por WhatsApp).
+    const pedidoOrigem = await nucleo.escrever({ cliente: CLIENTE, correlacao: `${P}-push` }, (e) =>
+      e.inserir(
+        `INSERT INTO pedido_mensagem_paciente (estabelecimento_id, paciente_id, motivo_envio, canal, destino, conteudo,
+           situacao, criado_em) VALUES (?, ?, 'avulso', 'whatsapp', '11999990000', 'x', 'enviado', ?)`,
+        [m.est, m.paciente, new Date()],
+      ),
+    );
+    const aparelhoOk = {
+      identificador: 'f396-aparelho-0001',
+      plataforma: 'android',
+      aceitaComunicacao: true,
+    };
+    expect(
+      (
+        await erro(
+          msg.registrarAparelhoPeloPedido(ctx(), pedidoOrigem, { ...aparelhoOk, aceitaComunicacao: false }),
+        )
+      ).codigo,
+    ).toBe('sem-consentimento');
+    expect((await erro(msg.registrarAparelhoPeloPedido(ctx2(), pedidoOrigem, aparelhoOk))).status).toBe(404);
+    const ap = await msg.registrarAparelhoPeloPedido(ctx(), pedidoOrigem, aparelhoOk);
+    expect(ap.pacienteId).toBe(m.paciente);
+    // O mesmo aparelho de novo não duplica.
+    expect((await msg.registrarAparelhoPeloPedido(ctx(), pedidoOrigem, aparelhoOk)).id).toBe(ap.id);
+
+    // Identificador solto, fora do cadastro: recusado; sem destino, vai ao aparelho cadastrado.
+    expect((await erro(msg.pedir(ctx(), entrada({ destino: 'outro-aparelho-9999' })))).codigo).toBe(
+      'destino-fora-do-cadastro',
+    );
+    const push = await msg.pedir(ctx(), entrada());
+    expect(
+      (await ler('SELECT canal, destino, situacao FROM pedido_mensagem_paciente WHERE id = ?', [push.id]))[0],
+    ).toMatchObject({ canal: 'push', destino: 'f396-aparelho-0001', situacao: 'pendente' });
+
+    const lidos = await msg.aparelhosDoPaciente(ctx(), m.paciente);
+    expect(lidos).toHaveLength(1);
+    expect(lidos[0]).toMatchObject({ identificadorFinal: 'o-0001', plataforma: 'android', revogadoEm: null });
+
+    // Escopo por estabelecimento: o outro estabelecimento (sem comunicação com o paciente) não vê nem revoga o aparelho.
+    expect(await msg.aparelhosDoPaciente(ctx2(), m.paciente)).toEqual([]);
+    expect((await erro(msg.revogarAparelho(ctx2(), ap.id, 'Tentativa de fora'))).status).toBe(404);
+    expect((await msg.aparelhosDoPaciente(ctx(), m.paciente))[0]?.revogadoEm).toBeNull();
+
+    expect((await erro(msg.revogarAparelho(ctx(), ap.id, ' '))).codigo).toBe('motivo-obrigatorio');
+    expect((await erro(msg.revogarAparelho(ctx(), ap.id, 'x'.repeat(501)))).codigo).toBe('motivo-longo');
+    await msg.revogarAparelho(ctx(), ap.id, 'Paciente pediu na recepção');
+    expect((await erro(msg.revogarAparelho(ctx(), ap.id, 'de novo'))).codigo).toBe('aparelho-ja-revogado');
+    expect((await erro(msg.pedir(ctx(), entrada()))).codigo).toBe('sem-contato');
+    const trilha = await ler(
+      "SELECT COUNT(*) AS n FROM trilha_auditoria WHERE entidade = 'aparelho_comunicacao_paciente' AND correlacao = ?",
+      [P],
+    );
+    expect(Number(trilha[0]?.['n'])).toBeGreaterThanOrEqual(3);
   }, 120_000);
 
   it('L133: aviso sem evento fora do horário vai para a próxima abertura, no fuso de cada estabelecimento; isolamento', async () => {

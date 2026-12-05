@@ -19,6 +19,7 @@ import type {
   RegistroConciliacaoEsocial,
   RegistroEventoEsocial,
   RegistroLoteEsocial,
+  RpaDoEsocial,
   VigenciaEmpregadorEsocial,
 } from './porta-esocial.js';
 
@@ -92,6 +93,8 @@ export class PortaEsocialMemoria implements PortaEsocial {
     { evento: 'S-1200', ano: 2022, quantidade: 35 },
   ];
   recibosSinteticos = 3;
+  /** P10 P02: RPAs sintéticos do repasse (os testes incluem); a marca do eSocial vale só com a transação inteira. */
+  rpasSinteticos = new Map<number, RpaDoEsocial>();
 
   private e(c: ContextoEsocial): Estado {
     let s = this.estados.get(chave(c));
@@ -121,7 +124,28 @@ export class PortaEsocialMemoria implements PortaEsocial {
   ): Promise<T> {
     const s = copiar(this.e(c));
     const agora = this.agora();
+    const marcas = new Map<number, RpaDoEsocial>();
     const g: GravadorEsocial = {
+      marcarRpaInformado: async (x) => {
+        const atual = marcas.get(x.rpa) ?? this.rpasSinteticos.get(x.rpa);
+        if (!atual || atual.empresa !== c.estabelecimento)
+          throw recusa('nao-encontrado', 'O RPA não existe neste estabelecimento.');
+        if (atual.versao !== x.versao) throw desatualizado();
+        marcas.set(x.rpa, {
+          ...atual,
+          situacao: x.situacao,
+          enviadoEsocialEm: agora,
+          ...(x.pagamentoInformado ? { pendenciaEsocial: null } : {}),
+          versao: atual.versao + 1,
+        });
+      },
+      mudarPendenciaRpa: async (x) => {
+        const atual = marcas.get(x.rpa) ?? this.rpasSinteticos.get(x.rpa);
+        if (!atual || atual.empresa !== c.estabelecimento)
+          throw recusa('nao-encontrado', 'O RPA não existe neste estabelecimento.');
+        if (atual.versao !== x.versao) throw desatualizado();
+        marcas.set(x.rpa, { ...atual, pendenciaEsocial: x.pendencia, versao: atual.versao + 1 });
+      },
       empregadores: async (empresa) => this.listaEmpregadores(s, empresa),
       incluirEmpregador: async (x) => {
         if (s.empregadores.some((y) => y.empresa === x.empresa && y.inicio === x.inicio))
@@ -277,6 +301,7 @@ export class PortaEsocialMemoria implements PortaEsocial {
     };
     const r = await fn(g);
     this.estados.set(chave(c), s);
+    for (const [id, m] of marcas) this.rpasSinteticos.set(id, m);
     return r;
   }
 
@@ -327,6 +352,10 @@ export class PortaEsocialMemoria implements PortaEsocial {
   }
   async recibosAutonomo(): Promise<number> {
     return this.recibosSinteticos;
+  }
+  async rpa(c: ContextoEsocial, id: number): Promise<RpaDoEsocial | null> {
+    const r = this.rpasSinteticos.get(id);
+    return r && r.empresa === c.estabelecimento ? r : null;
   }
 
   // ── Registros ────────────────────────────────────────────────────────────────────────────────────────────────────

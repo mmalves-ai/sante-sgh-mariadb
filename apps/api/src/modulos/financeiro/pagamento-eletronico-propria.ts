@@ -42,6 +42,7 @@ import {
 import { z } from 'zod';
 import { ligarArquivo, registrarArquivoGuardado, retencaoAte } from '../tiss/armazem-xml.js';
 import { acompanharGuiasDosTitulos, TABELAS_GUIA_DO_TITULO } from './guia-recolhimento-titulo.js';
+import { acompanharRpasDosTitulos, TABELAS_RPA_DO_TITULO } from './rpa-do-titulo.js';
 import { exigirPeriodoAberto } from './periodo-propria.js';
 import { dataIso, instanteIso, LANCAMENTO_PAGAMENTO, numero, texto } from './vocabulario.js';
 
@@ -105,6 +106,7 @@ const processarRetorno = definirOperacao<z.infer<typeof esquemaProcessarRetorno>
     'parcela_pagar',
     'titulo_pagar',
     ...TABELAS_GUIA_DO_TITULO,
+    ...TABELAS_RPA_DO_TITULO,
   ],
   entrada: esquemaProcessarRetorno as never,
   async gravar(tx, e, ctx) {
@@ -266,6 +268,8 @@ const processarRetorno = definirOperacao<z.infer<typeof esquemaProcessarRetorno>
     }
     // 07-FIN linha 110: a guia do recolhimento quitado pelo retorno fica paga e a apuração do retido, recolhida.
     await acompanharGuiasDosTitulos(tx, titulos, usuario);
+    // P10 P02: o RPA do título quitado pelo retorno fica pago, com a data.
+    await acompanharRpasDosTitulos(tx, titulos);
     await tx.alterar('remessa_bancaria', e.remessa, numero(remessa['versao']), {
       situacao: plano.situacaoRemessa,
     });

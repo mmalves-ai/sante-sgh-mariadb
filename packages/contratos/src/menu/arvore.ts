@@ -193,7 +193,10 @@ import type { ContagemMenu, ItemMenu } from './tipos.js';
 // mão (mesmo motivo); a contagem acompanha.
 // Decisão 53 do dono: o item "Integrações externas" da administração (central de simulador e real, parâmetros e
 // credenciais) entrou à mão (mesmo motivo; F7); a contagem acompanha.
-export const CONTAGEM_DO_CABECALHO: ContagemMenu = {"total":535,"M":198,"P":57,"N":280};
+// P10 (08-SGO L98 e L103): os itens "Limites de utilização" e "Regras do rol e alçadas" da operadora própria entraram
+// à mão (mesmo motivo; F7); a contagem acompanha. O item tem uma permissão só: as regras do rol aparecem com
+// operadora.regraRol.ler; quem só designa auditor abre a rota direto (permissaoOu da rota).
+export const CONTAGEM_DO_CABECALHO: ContagemMenu = {"total":537,"M":198,"P":57,"N":282};
 
 export const ARVORE_MENU: readonly ItemMenu[] = [
   {"id":"inicio.minha-fila-de-trabalho-worklist-do-perfil","area":"INÍCIO","grupo":null,"caminho":["Início","Minha fila de trabalho"],"titulo":"Minha fila de trabalho","selo":"N","fase":2,"rota":"/inicio","permissao":"acesso.inicio.ler"},
@@ -493,6 +496,8 @@ export const ARVORE_MENU: readonly ItemMenu[] = [
   {"id":"faturamento.operadora-propria-sgo-se-a-rede-tiver-plano.cobranca-e-mensalidades","area":"FATURAMENTO","grupo":null,"caminho":["Faturamento","Operadora própria","Cobrança e mensalidades"],"titulo":"Cobrança e mensalidades","selo":"N","fase":6,"rota":"/operadora/cobranca","permissao":"operadora.cobranca.ler"},
   {"id":"faturamento.operadora-propria-sgo-se-a-rede-tiver-plano.desconto-em-folha","area":"FATURAMENTO","grupo":null,"caminho":["Faturamento","Operadora própria","Desconto em folha"],"titulo":"Desconto em folha","selo":"N","fase":7,"rota":"/operadora/desconto-folha","permissao":"operadora.cobranca.ler"},
   {"id":"faturamento.operadora-propria-sgo-se-a-rede-tiver-plano.regras-de-coparticipacao","area":"FATURAMENTO","grupo":null,"caminho":["Faturamento","Operadora própria","Regras de coparticipação"],"titulo":"Regras de coparticipação","selo":"N","fase":7,"rota":"/operadora/coparticipacao-regras","permissao":"operadora.beneficiario.ler"},
+  {"id":"faturamento.operadora-propria-sgo-se-a-rede-tiver-plano.limites-de-utilizacao","area":"FATURAMENTO","grupo":null,"caminho":["Faturamento","Operadora própria","Limites de utilização"],"titulo":"Limites de utilização","selo":"N","fase":7,"rota":"/operadora/limites-utilizacao","permissao":"operadora.beneficiario.ler"},
+  {"id":"faturamento.operadora-propria-sgo-se-a-rede-tiver-plano.regras-do-rol-e-alcadas","area":"FATURAMENTO","grupo":null,"caminho":["Faturamento","Operadora própria","Regras do rol e alçadas"],"titulo":"Regras do rol e alçadas","selo":"N","fase":7,"rota":"/operadora/regras-rol","permissao":"operadora.regraRol.ler"},
   {"id":"faturamento.operadora-propria-sgo-se-a-rede-tiver-plano.promocao-da-saude-e-cronicos","area":"FATURAMENTO","grupo":null,"caminho":["Faturamento","Operadora própria","Promoção da saúde e crônicos"],"titulo":"Promoção da saúde e crônicos","selo":"N","fase":7,"rota":"/operadora/programas-saude","permissao":"operadora.promocao.ler"},
   {"id":"faturamento.operadora-propria-sgo-se-a-rede-tiver-plano.declaracao-de-saude-cpt-e-portabilidade","area":"FATURAMENTO","grupo":null,"caminho":["Faturamento","Operadora própria","Declaração de saúde, CPT e portabilidade"],"titulo":"Declaração de saúde, CPT e portabilidade","selo":"N","fase":7,"rota":"/operadora/beneficiarios/saude","permissao":"operadora.beneficiario.ler"},
   {"id":"faturamento.operadora-propria-sgo-se-a-rede-tiver-plano.aditivos-e-cancelamento-de-contratos","area":"FATURAMENTO","grupo":null,"caminho":["Faturamento","Operadora própria","Aditivos e cancelamento de contratos"],"titulo":"Aditivos e cancelamento de contratos","selo":"N","fase":7,"rota":"/operadora/contratos","permissao":"operadora.beneficiario.ler"},

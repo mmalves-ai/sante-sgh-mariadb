@@ -19,6 +19,7 @@ import type {
   TransmissorEsocial,
 } from '@sgh/contratos';
 import type { ContextoPortaM18, PortaGravacaoM18 } from '../../exames/public-api.js';
+import type { PendenciaEsocialRpa } from '@sgh/dominio-repasse';
 
 export const PORTA_ESOCIAL = Symbol('PORTA_ESOCIAL');
 
@@ -231,6 +232,42 @@ export interface PendenciaMigradaEsocial {
   readonly quantidade: number;
 }
 
+/**
+ * P10 P02 (F3.7, 06-FAT linha 45): o RPA do repasse para os eventos do autônomo (S-1200 e S-1210), do estabelecimento da
+ * sessão. Valores em centavos; competência AAAA-MM; o CPF e o nome do autônomo só para a montagem (nunca em resposta).
+ */
+export interface RpaDoEsocial {
+  readonly id: number;
+  readonly empresa: number;
+  readonly situacao: 'emitido' | 'enviado_esocial' | 'pago' | 'cancelado';
+  readonly competencia: string;
+  readonly bruto: number;
+  readonly inss: number;
+  readonly irrf: number;
+  readonly liquido: number;
+  /** AAAA-MM-DD: a baixa que quitou o título do RPA; nulo enquanto não pago. */
+  readonly pagoEm: string | null;
+  readonly enviadoEsocialEm: string | null;
+  /**
+   * P10-corr: o pagamento foi desfeito depois do S-1210 (descartar_s1210, retificar_s1210, aguardando_exclusao,
+   * enviar_s1210; PENDENCIAS_ESOCIAL_RPA do domínio do repasse); nulo sem pendência.
+   */
+  readonly pendenciaEsocial?: string | null;
+  readonly cpf: string | null;
+  readonly nome: string;
+  readonly nascimento: string | null;
+  readonly versao: number;
+}
+
+/** A marca do RPA informado ao eSocial, na transação dos eventos (a versão vista confere a concorrência). */
+export interface MarcaRpaInformado {
+  readonly rpa: number;
+  readonly versao: number;
+  readonly situacao: 'enviado_esocial' | 'pago';
+  /** P10-corr: o S-1210 (novo ou retificação) foi gravado: a pendência do pagamento desfeito fica resolvida. */
+  readonly pagamentoInformado?: boolean;
+}
+
 /** As gravações do eSocial numa transação só, com as releituras dentro dela. */
 export interface GravadorEsocial {
   empregadores(empresa: number | null): Promise<VigenciaEmpregadorEsocial[]>;
@@ -250,6 +287,19 @@ export interface GravadorEsocial {
   incluirLote(x: NovoRegistroLote): Promise<number>;
   mudarSituacaoLote(x: MudancaSituacaoLote): Promise<void>;
   incluirConciliacao(x: NovaConciliacaoEsocial): Promise<number>;
+  /** P10 P02: o RPA informado ao eSocial (situação e instante do envio), na mesma transação dos eventos. */
+  marcarRpaInformado(x: MarcaRpaInformado): Promise<void>;
+  /**
+   * P10-resto P02: a pendência do RPA no eSocial mudada pelo evento que a atende, na mesma transação dele: o descarte
+   * do S-1210 a resolve; a exclusão (S-3000) gerada a deixa `aguardando_exclusao`; o retorno ou o descarte do S-3000 a
+   * resolve, a devolve a `retificar_s1210` ou, aceito com o RPA pago de novo, a passa a `enviar_s1210` (regras do domínio, pendenciaRpaAoDesfazerS1210 e
+   * pendenciaRpaAoConcluirS3000; a versão vista confere a concorrência).
+   */
+  mudarPendenciaRpa(x: {
+    readonly rpa: number;
+    readonly versao: number;
+    readonly pendencia: PendenciaEsocialRpa | null;
+  }): Promise<void>;
 }
 
 export interface PortaEsocial extends PortaGravacaoM18<GravadorEsocial> {
@@ -262,6 +312,8 @@ export interface PortaEsocial extends PortaGravacaoM18<GravadorEsocial> {
   cnpjs(c: ContextoEsocial): Promise<Map<number, string | null>>;
   pendenciasMigradas(c: ContextoEsocial, empresa: number | null): Promise<PendenciaMigradaEsocial[]>;
   recibosAutonomo(c: ContextoEsocial, empresa: number, competencia: string): Promise<number>;
+  /** P10 P02: o RPA do repasse para os eventos do autônomo; nulo se não existe no estabelecimento da sessão. */
+  rpa(c: ContextoEsocial, id: number): Promise<RpaDoEsocial | null>;
   // Registros do eSocial.
   empregadores(c: ContextoEsocial, empresa: number | null): Promise<VigenciaEmpregadorEsocial[]>;
   ficha(c: ContextoEsocial, vinculo: number): Promise<FichaEsocialCifrada | null>;
@@ -297,6 +349,7 @@ export const METODOS_PORTA_ESOCIAL: ReadonlySet<string> = new Set([
   'cnpjs',
   'pendenciasMigradas',
   'recibosAutonomo',
+  'rpa',
   'empregadores',
   'ficha',
   'eventos',

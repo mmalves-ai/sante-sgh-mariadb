@@ -12,6 +12,7 @@ export * from './erros.js';
 export * from './executor.js';
 export * from './gravacao.js';
 export * from './idempotencia.js';
+export * from './limitador-taxa.js';
 export * from './neutralizacao.js';
 export * from './nucleo.js';
 export * from './pool.js';

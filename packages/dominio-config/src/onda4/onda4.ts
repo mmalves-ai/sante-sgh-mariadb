@@ -17,8 +17,31 @@ import {
   type ItemCriterioRegistrado,
   type SituacaoResposta,
 } from '@sgh/contratos';
-import { conferirAberturaDaCompetencia, diaValido } from '@sgh/contratos/regras-faturamento';
 import { setoresDaOndaDaChave, type AvaliacaoLiberacaoSetor } from '../onda2/onda2.js';
+
+/**
+ * A conferência da abertura da competência (o primeiro dia útil do mês), regra do faturamento: quem chama passa a de
+ * @sgh/dominio-faturamento (conferirAberturaDaCompetencia). O domínio da configuração só depende do contrato (fronteira
+ * Nx: domínio não importa outro domínio; C2-035).
+ */
+export type ConferirAberturaCompetencia = (
+  data: string,
+  feriados: ReadonlySet<string>,
+) => {
+  readonly ok: boolean;
+  readonly competencia: string;
+  readonly abertura: string;
+  readonly proximaAbertura: string | null;
+};
+
+const RE_DIA = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** Dia AAAA-MM-DD que existe no calendário. */
+function diaValido(d: string): boolean {
+  const m = RE_DIA.exec(d);
+  if (!m) return false;
+  return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))).toISOString().slice(0, 10) === d;
+}
 
 export function ehSetorOnda4(setor: string): boolean {
   return SETORES_ONDA_4_PRONTIDAO.includes(setor);
@@ -76,6 +99,7 @@ export function feriadosDoParametro(texto: string | null | undefined): ReadonlyS
 export function motivoForaDaAbertura(
   itens: readonly Pick<ItemCriterioRegistrado, 'item' | 'situacao' | 'em'>[],
   feriados: ReadonlySet<string>,
+  conferirAberturaDaCompetencia: ConferirAberturaCompetencia,
 ): string | null {
   const i = itens.find((x) => x.item === 'abertura-da-competencia' && x.situacao === 'cumprido');
   if (!i) return null;
@@ -95,8 +119,9 @@ export function ajustarAberturaOnda4(
   avaliacao: AvaliacaoLiberacaoSetor,
   registrados: readonly Pick<ItemCriterioRegistrado, 'item' | 'situacao' | 'em'>[],
   feriados: ReadonlySet<string>,
+  conferirAberturaDaCompetencia: ConferirAberturaCompetencia,
 ): AvaliacaoLiberacaoSetor {
-  const motivo = motivoForaDaAbertura(registrados, feriados);
+  const motivo = motivoForaDaAbertura(registrados, feriados, conferirAberturaDaCompetencia);
   if (!motivo) return avaliacao;
   const itens = avaliacao.itens.map((i) =>
     i.item === 'abertura-da-competencia' ? { ...i, ok: false, falta: motivo } : i,

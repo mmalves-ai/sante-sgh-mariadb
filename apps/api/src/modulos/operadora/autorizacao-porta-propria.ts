@@ -17,10 +17,21 @@
 // Os procedimentos TUSS e o CID-10 vêm do catálogo oficial (termo_terminologia); sem a carga, nenhum termo.
 // A alteração do auditor troca a categoria ou o profissional (pela inscrição no conselho); o nome é do cadastro do
 // profissional.
-// Pendente (pedido ao orquestrador): anexos da resposta do prestador pelo portal (armazenamento de arquivos) respondem
-// 501 `modelo-pendente`.
+// P09: a resposta do prestador ao complemento pelo portal grava o texto no histórico e cada anexo em
+// anexo_complemento_autorizacao, ligado ao evento da resposta, com o binário na porta de arquivos (ADR 0004: disco,
+// imutável). O arquivo é guardado dentro da gravação, depois das conferências (domínio e pedido); se a transação falha,
+// o arquivo novo sem dono sai da porta; depois do COMMIT, a guarda legal é fixada.
 import type { AlcadaAutorizador, PrazoRegulatorio } from '@sgh/dominio-operadora';
-import { type Leitor, type Linha, recusa, type TxOperacao } from '@sgh/nucleo';
+import {
+  type Leitor,
+  type Linha,
+  type NucleoArmazem,
+  type OpcoesExecucao,
+  recusa,
+  type TxOperacao,
+} from '@sgh/nucleo';
+import type { RegistroTrilhaTela } from '../cadastro/tipos.js';
+import { type ArquivosDoModulo, arquivosDoAmbiente, dataDaqui } from '../arquivos-locais.js';
 import {
   BasePortaOperadoraPropria,
   bool,
@@ -31,17 +42,21 @@ import {
   type NucleoOperadora,
   num,
   numOuNulo,
-  pendente,
   txt,
   txtOuNulo,
   versaoDe,
 } from './apoio-porta-propria.js';
-import { recusaAuditorComPedidos } from './aplicacao/regras-portas.js';
+import {
+  conferirRespostaComplementoPortal,
+  recusaAuditorComPedidos,
+  type TipoAnexoResposta,
+} from './aplicacao/regras-portas.js';
 import type {
   ContextoAutorizacao,
   GravadorAutorizacao,
   PortaAutorizacaoOperadora,
 } from './autorizacao-porta.js';
+import type { ContextoGravacaoOperadora } from './contexto-gravacao.js';
 import {
   type DadosAnexoComplemento,
   type DadosAuditor,
@@ -75,7 +90,48 @@ export const TABELAS_AUTORIZACAO = [
   'auditor_plano',
   'critica_pedido_autorizacao',
   'negativa_cobertura',
+  'anexo_complemento_autorizacao',
 ] as const;
+
+/** P09: a finalidade do anexo na porta de arquivos e a guarda legal (20 anos, como o prontuário). */
+export const FINALIDADE_ANEXO_COMPLEMENTO = 'anexo_complemento_autorizacao';
+const ANOS_GUARDA_ANEXO_COMPLEMENTO = 20;
+
+/** O anexo já conferido pelo domínio, pronto para a porta de arquivos. */
+interface AnexoConferido {
+  readonly nome: string;
+  readonly tipo: TipoAnexoResposta;
+  readonly tamanho: number;
+  readonly sha256: string;
+  readonly ordem: number;
+  readonly bytes: Uint8Array;
+}
+type GuardarAnexo = (x: AnexoConferido) => Promise<number>;
+
+/** P09: o pedido que a resposta do portal alcança (o do estabelecimento e do prestador, aguardando complemento). */
+const PEDIDO_DO_PORTAL =
+  'SELECT solicitante_prestador_rede_id, situacao, estabelecimento_id FROM pedido_autorizacao_plano WHERE id = ?';
+function conferirPedidoDoPortal(
+  p: Record<string, unknown> | undefined | null,
+  est: number,
+  prestador: number,
+): void {
+  if (!p || num(p['estabelecimento_id']) !== est || num(p['solicitante_prestador_rede_id']) !== prestador)
+    throw recusa('autorizacao-inexistente', 'Esta autorização não existe no seu credenciamento.');
+  if (txt(p['situacao']) !== 'pendente')
+    throw recusa(
+      'complemento-nao-pedido',
+      'Esta autorização não está aguardando complemento: a resposta não entra. Abra o pedido de novo.',
+    );
+}
+
+/** O gravador da porta própria: o da porta mais a resposta do portal com a guarda do arquivo injetada por gravação. */
+type GravadorAutorizacaoPropria = GravadorAutorizacao & {
+  responderPortalComArquivos(
+    a: Parameters<GravadorAutorizacao['responderComplementoPortal']>[0],
+    guardar: GuardarAnexo,
+  ): ReturnType<GravadorAutorizacao['responderComplementoPortal']>;
+};
 
 const SITUACAO_DO_BANCO = (s: string): SituacaoAutorizacaoPorta =>
   s.replace('_', '-') as SituacaoAutorizacaoPorta;
@@ -175,6 +231,81 @@ export class PortaAutorizacaoOperadoraPropria
     private readonly rede: Pick<PortaRedeOperadora, 'prestador' | 'prestadores'>,
   ) {
     super(nucleo, cliente, 'operadora.autorizacao', TABELAS_AUTORIZACAO);
+  }
+
+  /** Porta de arquivos (disco local, ADR 0004); `undefined` até o primeiro uso, nos testes injetada. */
+  arquivos?: ArquivosDoModulo | null;
+
+  private arquivosDe(): ArquivosDoModulo {
+    if (this.arquivos === undefined)
+      this.arquivos = arquivosDoAmbiente(this.nucleo as unknown as NucleoArmazem, this.cliente);
+    if (!this.arquivos)
+      throw recusa('armazenamento-indisponivel', 'O armazenamento de arquivos não está configurado.');
+    return this.arquivos;
+  }
+
+  /**
+   * P09: a gravação com a guarda dos anexos da resposta do portal. O arquivo vai à porta de arquivos dentro da gravação,
+   * depois das conferências; se a transação falha, o arquivo novo (não reaproveitado) sai da porta; depois do COMMIT,
+   * a guarda legal é fixada. A repetição pela chave de idempotência não guarda nada de novo.
+   */
+  override async gravar<T>(
+    c: ContextoGravacaoOperadora,
+    trilha: RegistroTrilhaTela | ((r: T) => RegistroTrilhaTela),
+    fn: (g: GravadorAutorizacao) => Promise<T>,
+    opcoes: OpcoesExecucao = {},
+  ): Promise<T> {
+    const novos: number[] = [];
+    const guardados: number[] = [];
+    const guardar: GuardarAnexo = async (x) => {
+      const a = await this.arquivosDe().guardar(c.hospital, {
+        conteudo: x.bytes,
+        nomeOriginal: x.nome,
+        tipoMime: x.tipo,
+        finalidade: FINALIDADE_ANEXO_COMPLEMENTO,
+        entidade: 'anexo_complemento_autorizacao',
+      });
+      if (!a.reaproveitado) novos.push(a.id);
+      guardados.push(a.id);
+      return a.id;
+    };
+    let r: T;
+    try {
+      r = await super.gravar(
+        c,
+        trilha,
+        (g) =>
+          fn({
+            ...g,
+            responderComplementoPortal: async (a) => {
+              // A guarda do arquivo grava e confirma a linha de `arquivo` noutra conexão; o anexo a cita por FK. Com o
+              // isolamento por instantâneo do MariaDB (innodb_snapshot_isolation), a leitura com trava da FK de uma
+              // linha confirmada depois do primeiro SELECT desta transação recusa (1020, "Record has changed since
+              // last read"). Por isso os arquivos são guardados antes da primeira leitura da transação, e a conferência
+              // do dono e da situação, que não pode guardar arquivo de quem não é dono, vem antes, por leitura à parte;
+              // a transação confere de novo (a conferência que vale).
+              await this.ler(c, async (l) =>
+                conferirPedidoDoPortal(
+                  (await l.consultar(PEDIDO_DO_PORTAL, [a.id]))[0],
+                  c.estabelecimento ?? 0,
+                  a.prestador,
+                ),
+              );
+              return (g as GravadorAutorizacaoPropria).responderPortalComArquivos(a, guardar);
+            },
+          }),
+        opcoes,
+      );
+    } catch (e) {
+      for (const id of novos)
+        await this.arquivosDe()
+          .excluir(c.hospital, id)
+          .catch(() => undefined);
+      throw e;
+    }
+    for (const id of guardados)
+      await this.arquivosDe().fixarRetencao(c.hospital, id, dataDaqui(ANOS_GUARDA_ANEXO_COMPLEMENTO));
+    return r;
   }
 
   // ---- domínios e apoio ----
@@ -671,22 +802,69 @@ export class PortaAutorizacaoOperadoraPropria
     });
   }
 
-  /**
-   * Os anexos da resposta ao complemento: o modelo ainda não guarda o anexo do portal (armazenamento de arquivos
-   * pendente), então não há anexo a listar. A ficha do pedido abre; só abrir o anexo responde 501.
-   */
-  async anexosDoComplemento(): Promise<DadosAnexoComplemento[]> {
-    return [];
+  /** P09: os anexos das respostas ao complemento do pedido (sem o conteúdo), do estabelecimento, em ordem. */
+  anexosDoComplemento(c: ContextoAutorizacao, id: number): Promise<DadosAnexoComplemento[]> {
+    return this.ler(c, async (l) => {
+      const linhas = await l.consultar(
+        `SELECT x.id, x.pedido_autorizacao_plano_historico_id, x.prestador_rede_id, x.conta_portal_prestador_id,
+                x.ordem, x.nome_arquivo, x.tipo_mime, x.tamanho_bytes, x.hash_sha256, x.recebido_em, cp.login
+           FROM anexo_complemento_autorizacao x
+           JOIN pedido_autorizacao_plano pa ON pa.id = x.pedido_autorizacao_plano_id
+           JOIN conta_portal_prestador cp ON cp.id = x.conta_portal_prestador_id
+          WHERE x.pedido_autorizacao_plano_id = ? AND x.estabelecimento_id = ? AND pa.estabelecimento_id = ?
+            AND x.excluido_em IS NULL
+          ORDER BY x.pedido_autorizacao_plano_historico_id, x.ordem, x.id`,
+        [id, c.estabelecimento ?? 0, c.estabelecimento ?? 0],
+      );
+      return linhas.map((x) => ({
+        id: num(x['id']),
+        evento: num(x['pedido_autorizacao_plano_historico_id']),
+        prestador: num(x['prestador_rede_id']),
+        acesso: num(x['conta_portal_prestador_id']),
+        ordem: num(x['ordem']),
+        nome: txt(x['nome_arquivo']),
+        tipo: txt(x['tipo_mime']),
+        tamanho: num(x['tamanho_bytes']),
+        sha256: txt(x['hash_sha256']),
+        em: instante(x['recebido_em']) ?? '',
+        por: txt(x['login']),
+      }));
+    });
   }
 
-  async anexoDoComplemento(): Promise<{
-    autorizacao: number;
-    nome: string;
-    tipo: string;
-    sha256: string;
-    bytes: Buffer;
-  } | null> {
-    return pendente('Anexos da resposta do prestador (armazenamento de arquivos)');
+  /**
+   * P09: um anexo com o conteúdo (do prestador, quando dado), do estabelecimento. O conteúdo vem da porta de arquivos,
+   * conferido pelo hash; o hash do registro diferente do arquivo é erro (nunca conteúdo errado).
+   */
+  async anexoDoComplemento(
+    c: ContextoAutorizacao,
+    anexo: number,
+    prestador?: number,
+  ): Promise<{ autorizacao: number; nome: string; tipo: string; sha256: string; bytes: Buffer } | null> {
+    const x = await this.ler(c, (l) =>
+      l.uma(
+        `SELECT x.pedido_autorizacao_plano_id, x.arquivo_id, x.nome_arquivo, x.tipo_mime, x.hash_sha256
+           FROM anexo_complemento_autorizacao x
+          WHERE x.id = ? AND x.estabelecimento_id = ? AND x.excluido_em IS NULL
+            AND (? IS NULL OR x.prestador_rede_id = ?)`,
+        [anexo, c.estabelecimento ?? 0, prestador ?? null, prestador ?? null],
+      ),
+    );
+    if (!x) return null;
+    const lido = await this.arquivosDe().ler(c.hospital, num(x['arquivo_id']));
+    if (!lido) return null;
+    const sha256 = txt(x['hash_sha256']);
+    if (lido.metadado.hash !== sha256)
+      throw new Error(
+        `anexo_complemento_autorizacao ${anexo}: o hash do registro difere do arquivo guardado`,
+      );
+    return {
+      autorizacao: num(x['pedido_autorizacao_plano_id']),
+      nome: txt(x['nome_arquivo']),
+      tipo: txt(x['tipo_mime']),
+      sha256,
+      bytes: lido.conteudo,
+    };
   }
 
   // ---- auditores ----
@@ -754,7 +932,7 @@ export class PortaAutorizacaoOperadoraPropria
 
   // ---- gravação ----
 
-  protected gravador(tx: TxOperacao): GravadorAutorizacao {
+  protected gravador(tx: TxOperacao): GravadorAutorizacaoPropria {
     const est = tx.contexto.estabelecimento ?? 0;
     const pedido = async (id: number) => {
       const p = await versaoDe(tx, 'pedido_autorizacao_plano', id, 'O pedido de autorização');
@@ -819,7 +997,44 @@ export class PortaAutorizacaoOperadoraPropria
         await historico(a.id, 'complemento_resposta', 'em_analise', a.resposta);
         return { id: a.id, versao };
       },
-      responderComplementoPortal: () => pendente('Resposta do complemento pelo portal (anexos)'),
+      // Fora da gravação com a guarda (gravar desta porta), a resposta com anexo não tem onde guardar o arquivo.
+      // A recusa é assíncrona (promessa rejeitada), como as demais operações do gravador.
+      async responderComplementoPortal() {
+        throw recusa('armazenamento-indisponivel', 'O armazenamento de arquivos não está configurado.');
+      },
+      async responderPortalComArquivos(a, guardar) {
+        const conf = conferirRespostaComplementoPortal(a);
+        // Os arquivos vão à porta antes da primeira leitura desta transação (ver o invólucro em `gravar`).
+        const arquivos: number[] = [];
+        for (const [i, y] of conf.anexos.entries())
+          arquivos.push(await guardar({ ...y, bytes: a.anexos[i]?.bytes ?? new Uint8Array() }));
+        conferirPedidoDoPortal(await tx.uma(PEDIDO_DO_PORTAL, [a.id]), est, a.prestador);
+        await pedido(a.id);
+        const versao = await tx.alterar('pedido_autorizacao_plano', a.id, a.versao, {
+          situacao: 'em_analise',
+        });
+        const evento = await historico(a.id, 'complemento_resposta', 'em_analise', conf.texto);
+        const anexos: number[] = [];
+        for (const [i, y] of conf.anexos.entries()) {
+          anexos.push(
+            await tx.incluir('anexo_complemento_autorizacao', {
+              estabelecimento_id: est,
+              pedido_autorizacao_plano_id: a.id,
+              pedido_autorizacao_plano_historico_id: evento,
+              prestador_rede_id: a.prestador,
+              conta_portal_prestador_id: a.acesso,
+              arquivo_id: arquivos[i],
+              ordem: y.ordem,
+              nome_arquivo: y.nome,
+              tipo_mime: y.tipo,
+              tamanho_bytes: y.tamanho,
+              hash_sha256: y.sha256,
+              recebido_em: new Date(),
+            }),
+          );
+        }
+        return { id: a.id, versao, evento, anexos };
+      },
       async abrirJunta(a) {
         const p = await pedido(a.id);
         emAberto(p, ['em_analise', 'pendente'], 'pedido-decidido', 'O pedido já foi decidido.');

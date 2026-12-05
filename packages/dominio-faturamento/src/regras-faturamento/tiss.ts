@@ -1,6 +1,6 @@
 // Regras puras do pós-fechamento da conta (M31; ficha, seção 8): lote TISS, protocolo, competência, baixa (glosa),
-// recurso e desfecho, indicadores e situação inferida. O adaptador do legado as confere antes de gravar e a API e as
-// telas as usam para explicar; ficam em @sgh/contratos/regras-faturamento (fronteira Nx, como as do M30).
+// recurso e desfecho, indicadores e situação inferida. A API e as telas as usam para explicar; moram no domínio
+// (C2-035, como as do M30).
 //   - regra 1: só a 04.03.00 (DP-47.7), inclusive reapresentação e recurso;
 //   - regra 2: numeração pelos contadores do outro sistema (contador de guias, tipo de guia 0), 12 dígitos com zeros à esquerda;
 //   - regra 5: protocolo normalizado (sem CRLF e TAB, até 12 bytes Latin1); protocolo congela o lote; vazio é '';

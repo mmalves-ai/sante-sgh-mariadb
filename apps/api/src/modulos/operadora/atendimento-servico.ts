@@ -451,14 +451,15 @@ export class ServicoAtendimentoOperadora {
   async conferirFuncoes(
     c: ContextoAtendimento,
     funcoes: readonly number[],
-    tipoAtendimento: number,
+    tipoAtendimento: number | null,
   ): Promise<void> {
     const d = await this.porta.dominios(c);
     const p = conferirFuncoesPortal(
       funcoes,
       d.funcoesPortal.map((f) => f.id),
     );
-    if (!d.tiposAtendimento.some((t) => t.id === tipoAtendimento))
+    // null = todos os tipos; um tipo escolhido precisa existir no domínio.
+    if (tipoAtendimento !== null && !d.tiposAtendimento.some((t) => t.id === tipoAtendimento))
       p.push({ codigo: 'tipo-atendimento-inexistente', campo: 'tipoAtendimento' });
     if (p.length) throw recusaDoAtendimento(p);
   }

@@ -10,7 +10,8 @@
 //     documentos do solicitante, do autorizador e do diretor clínico, o paciente (CNS ou CPF, nome, nascimento, sexo,
 //     raça, município, CEP e endereço; prontuário), diárias de UTI (total, mês anterior e tipo) e permanência;
 //   - procedimento (03): número da AIH, sequência, procedimento, quantidade, CBO e competência (secundários, especiais e
-//     diárias de UTI);
+//     diárias de UTI), e o serviço e a classificação do serviço automático do estabelecimento (06-SUS linha 61; 3
+//     dígitos cada, em branco quando nenhuma regra alcança: nada é presumido);
 //   - OPM (04): número da AIH, sequência, procedimento, quantidade, CNPJ do fornecedor, nota fiscal, registro Anvisa,
 //     série e lote.
 //   - complemento da conta (06-SUS linha 58), depois das linhas da AIH: equipe (05: procedimento, CNS e CBO do
@@ -120,6 +121,8 @@ export const LEIAUTE_SISAIH01: Leiaute = {
         n('quantidade', 3, true),
         a('cbo', 6),
         n('competencia', 6, true),
+        nb('servico', 3),
+        nb('classificacao', 3),
       ],
     },
     '04': {
@@ -203,6 +206,9 @@ export interface LinhaSisaih {
   readonly procedimento: string;
   readonly quantidade: number;
   readonly cbo: string | null;
+  /** O serviço e a classificação do serviço automático (06-SUS linha 61; só nas linhas 03). Ausentes, vão em branco. */
+  readonly servico?: string | null;
+  readonly classificacao?: string | null;
   readonly opm: {
     readonly cnpjFornecedor: string;
     readonly notaFiscal: string;
@@ -348,6 +354,8 @@ export function gerarArquivoSisaih(
           quantidade: Math.min(999, y.quantidade),
           cbo: y.cbo,
           competencia,
+          servico: y.servico ?? null,
+          classificacao: y.classificacao ?? null,
         }),
       );
       todas.push(y);

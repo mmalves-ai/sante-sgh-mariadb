@@ -70,6 +70,7 @@ import {
   versaoDoTexto,
 } from './vocabulario.js';
 import { acompanharGuiasDosTitulos, TABELAS_GUIA_DO_TITULO } from './guia-recolhimento-titulo.js';
+import { acompanharRpasDosTitulos, TABELAS_RPA_DO_TITULO } from './rpa-do-titulo.js';
 
 type Linha = Record<string, unknown>;
 const lista = (k: number) => Array.from({ length: k }, () => '?').join(', ');
@@ -865,6 +866,8 @@ async function pagar(
   }
   // 07-FIN linha 110: a guia do recolhimento quitado fica paga e a apuração do retido, recolhida.
   await acompanharGuiasDosTitulos(tx, titulos, usuario);
+  // P10 P02: o RPA do título quitado fica pago, com a data (o S-1210 do autônomo sai com ela).
+  await acompanharRpasDosTitulos(tx, titulos);
   return {
     cenario: e.porBordero ? 'pagar-por-bordero' : 'pagar-sem-bordero',
     titulos: lidos.length,
@@ -991,6 +994,7 @@ const baixarTitulo = definirOperacao<BaixarTituloEntrada, ResultadoOperacao>({
     'recebimento',
     'sequencia_negocio',
     ...TABELAS_GUIA_DO_TITULO,
+    ...TABELAS_RPA_DO_TITULO,
   ],
   entrada: ESQUEMAS_OPERACAO_FINANCEIRO['financeiro.baixarTitulo'] as never,
   async gravar(tx, e, ctx) {

@@ -102,6 +102,28 @@ export const dispararEventos = () =>
   );
 export const pedidosDoPaciente = (p: number) => ler(`${I}/mensagens/paciente/${p}`, itens<PedidoMensagem>());
 
+/** P10 P04: aparelho do paciente para o canal push (cadastrado pela Hal-AI, com o consentimento dado no aparelho). */
+export interface AparelhoComunicacao {
+  id: number;
+  /** Só o final do identificador; o inteiro não sai do servidor. */
+  identificadorFinal: string;
+  plataforma: string;
+  aceitaComunicacao: boolean;
+  principal: boolean;
+  cadastradoEm: string;
+  revogadoEm: string | null;
+  motivoRevogacao: string | null;
+}
+export const aparelhosDoPaciente = (p: number) =>
+  ler(`${I}/mensagens/aparelhos/paciente/${p}`, itens<AparelhoComunicacao>());
+export const revogarAparelho = (id: number, motivo: string) =>
+  enviar(
+    `${I}/mensagens/aparelhos/${id}/revogar`,
+    { motivo },
+    confiar<{ id: number }>(),
+    novaChave('revogar'),
+  );
+
 export interface PacoteParceiro {
   readonly id: number;
   readonly parceiroCodigo: string;

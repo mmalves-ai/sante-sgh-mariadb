@@ -14,12 +14,21 @@ import ErroFaturamento from '../../faturamento/componentes/ErroFaturamento.vue';
 import MensagemFaturamento from '../../faturamento/componentes/MensagemFaturamento.vue';
 import MinhaCompetenciaTrabalho from '../../tiss/componentes/MinhaCompetenciaTrabalho.vue';
 import BuscaPrestador from '../componentes/BuscaPrestador.vue';
-import { emitirRpa, lerLancamentos, lerRpas, novaChave, previaRpa, urlRpaPdf } from '../api-repasse.js';
+import PendenciaEsocialRpa from '../componentes/PendenciaEsocialRpa.vue';
+import {
+  emitirRpa,
+  gerarEventosRpaEsocial,
+  lerLancamentos,
+  lerRpas,
+  novaChave,
+  previaRpa,
+  urlRpaPdf,
+} from '../api-repasse.js';
 import { data, reais, usarRepasse } from '../usar-repasse.js';
 
 const { t } = useI18n();
 const qc = useQueryClient();
-const { apoio, pode, motivo } = usarRepasse();
+const { apoio, pode, motivo, tem } = usarRepasse();
 const hoje = computed(() => apoio.data.value?.hoje ?? '');
 const form = reactive({ competencia: '', prestador: '', profissional: '', vencimento: '' });
 watch(
@@ -78,6 +87,31 @@ async function calcular() {
     previa.value = await previaRpa(pedido(), novaChave('previa'));
   } catch (e) {
     erro.value = e;
+  }
+}
+// P10 P02: o S-1200 e o S-1210 do autônomo vão à fila do eSocial (o servidor confere a permissão e a liberação).
+const gerandoEsocial = ref<number | null>(null);
+const situacaoRpa = (s: string) =>
+  ['emitido', 'enviado_esocial', 'pago', 'cancelado'].includes(s) ? t(`repasse.rpa.situacoes.${s}`) : s;
+async function gerarEsocial(id: number) {
+  erro.value = null;
+  mensagem.value = null;
+  gerandoEsocial.value = id;
+  try {
+    const r = await gerarEventosRpaEsocial(id, novaChave(`esocial-${id}`));
+    const pendentes = r.eventos.filter((e) => e.pendencias.length > 0);
+    mensagem.value = t('repasse.rpa.esocialGerado', {
+      gravados: r.eventos.filter((e) => e.id !== null).length,
+      pendentes: pendentes.length,
+      pendencias:
+        pendentes.flatMap((e) => e.pendencias.map((p) => `${e.evento}: ${p.mensagem}`)).join('; ') ||
+        t('repasse.rpa.esocialSemPendencia'),
+    });
+    await qc.invalidateQueries({ queryKey: ['repasse'] });
+  } catch (e) {
+    erro.value = e;
+  } finally {
+    gerandoEsocial.value = null;
   }
 }
 async function emitir() {
@@ -219,7 +253,9 @@ async function emitir() {
           <th scope="col">{{ t('repasse.prestador') }}</th>
           <th scope="col">{{ t('repasse.rpa.emissao') }}</th>
           <th scope="col">{{ t('repasse.lancamentos.titulo') }}</th>
+          <th scope="col">{{ t('repasse.rpa.situacao') }}</th>
           <th scope="col">{{ t('repasse.rpa.documento') }}</th>
+          <th v-if="tem('pessoas.esocial.gerar')" scope="col">{{ t('repasse.rpa.esocial') }}</th>
         </tr>
       </thead>
       <tbody>
@@ -229,9 +265,24 @@ async function emitir() {
           <td>{{ data(r.emissao) }}</td>
           <td>{{ r.lancamentos }}</td>
           <td>
+            <span :data-testid="`rp-situacao-${r.id}`">{{ situacaoRpa(r.situacao) }}</span>
+            <PendenciaEsocialRpa :rpa="r.id" :pendencia="r.pendenciaEsocial" />
+          </td>
+          <td>
             <a :href="urlRpaPdf(r.id)" :data-testid="`rp-pdf-${r.id}`" download>{{
               t('repasse.rpa.baixarPdf')
             }}</a>
+          </td>
+          <td v-if="tem('pessoas.esocial.gerar')">
+            <button
+              type="button"
+              :disabled="r.situacao === 'cancelado' || gerandoEsocial !== null"
+              :title="t('repasse.rpa.gerarEsocialAjuda')"
+              :data-testid="`rp-esocial-${r.id}`"
+              @click="gerarEsocial(r.id)"
+            >
+              {{ t('repasse.rpa.gerarEsocial') }}
+            </button>
           </td>
         </tr>
       </tbody>

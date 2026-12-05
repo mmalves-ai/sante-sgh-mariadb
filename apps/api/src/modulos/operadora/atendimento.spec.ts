@@ -6,6 +6,7 @@
 // contagens → versão vista; e o portal: o credenciamento cria o acesso com o código de uso único → ativação (senha e
 // segundo fator) → entrada → os pedidos do prestador, o pedido pelo portal (origem e prestador da conta), a consulta do
 // protocolo, o cancelamento → a função não liberada → o acesso encerrado derruba a sessão.
+import { funcoesDosCodigos } from './atendimento-porta-propria.js';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { codigoTotp } from '@sgh/dominio-acesso';
 import { cnpjSintetico, cpfSintetico } from '@sgh/dominio-operadora';
@@ -1337,3 +1338,12 @@ describe(
     });
   },
 );
+
+// P10: as funções da conta do portal lidas do catálogo (código = nome da função do contrato) viram o texto "1,2,3".
+describe('P10: funções do portal do prestador pelos códigos do catálogo', () => {
+  it('converte os códigos em números ordenados e ignora o que o contrato não conhece', () => {
+    expect(funcoesDosCodigos('protocolo,solicitar,consultar')).toBe('1,3,7');
+    expect(funcoesDosCodigos('cancelar, faturamento')).toBe('2');
+    expect(funcoesDosCodigos(null)).toBe('');
+  });
+});

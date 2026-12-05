@@ -7,8 +7,7 @@
     "declaration": true,
     "sourceMap": true,
     "paths": {
-      "@sgh/contratos": ["../contratos/dist/index.d.ts"],
-      "@sgh/contratos/regras-faturamento": ["../contratos/dist/faturamento/regras/index.d.ts"]
+      "@sgh/contratos": ["../contratos/dist/index.d.ts"]
     }
   },
   "include": ["src/**/*.ts"],

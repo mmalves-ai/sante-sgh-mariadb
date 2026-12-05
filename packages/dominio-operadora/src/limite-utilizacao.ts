@@ -293,3 +293,135 @@ export function consumirSaldo(
     valorAcumulado: arred(saldo.valorAcumulado + pedido.valor, 2),
   };
 }
+
+/** Um consumo já registrado do limite (o que a porta lê de consumo_limite_utilizacao para a mesma guia ou pedido). */
+export interface ConsumoLimiteRegistrado {
+  readonly limite: number;
+  readonly data: string;
+  readonly quantidade: number;
+  readonly valor: number;
+  readonly guiaContaRecebida: number | null;
+  readonly pedidoAutorizacao: number | null;
+  readonly situacao: 'dentro' | 'excedido' | 'nao_apurado';
+  readonly acaoExcedente: AcaoExcedente | null;
+}
+
+/** O evento que chega para consumir, identificado pela conta médica e/ou pela autorização que o trouxe. */
+export interface EventoConsumoIdentificado {
+  readonly data: string;
+  readonly quantidade: number;
+  readonly valor: number;
+  readonly guiaContaRecebida: number | null;
+  readonly pedidoAutorizacao: number | null;
+}
+
+/**
+ * O consumo é idempotente por evento: a mesma conta médica ou a mesma autorização consome o limite uma vez só.
+ *   - 'novo': nada registrado para a guia nem para o pedido (ou o evento não traz nenhum dos dois);
+ *   - 'repetido': já registrado com a mesma data, quantidade, valor, guia e pedido: devolve o resultado, sem somar;
+ *   - 'divergente': a guia ou o pedido já consumiram com outros dados: recusa (não se soma nem se corrige aqui).
+ */
+export function repeticaoDoConsumo(
+  registrados: readonly ConsumoLimiteRegistrado[],
+  e: EventoConsumoIdentificado,
+): 'novo' | 'repetido' | 'divergente' {
+  if (e.guiaContaRecebida === null && e.pedidoAutorizacao === null) return 'novo';
+  const doEvento = registrados.filter(
+    (r) =>
+      (e.guiaContaRecebida !== null && r.guiaContaRecebida === e.guiaContaRecebida) ||
+      (e.pedidoAutorizacao !== null && r.pedidoAutorizacao === e.pedidoAutorizacao),
+  );
+  if (doEvento.length === 0) return 'novo';
+  const igual = (r: ConsumoLimiteRegistrado) =>
+    r.data === e.data &&
+    arred(r.quantidade, 4) === arred(e.quantidade, 4) &&
+    arred(r.valor, 2) === arred(e.valor, 2) &&
+    r.guiaContaRecebida === e.guiaContaRecebida &&
+    r.pedidoAutorizacao === e.pedidoAutorizacao;
+  return doEvento.every(igual) ? 'repetido' : 'divergente';
+}
+
+/** A ação do resultado repetido: a mais forte entre os excedentes registrados (nula quando tudo coube). */
+export function acaoDosRegistrados(registrados: readonly ConsumoLimiteRegistrado[]): AcaoExcedente | null {
+  let acao: AcaoExcedente | null = null;
+  for (const r of registrados)
+    if (r.acaoExcedente && (acao === null || PESO_ACAO[r.acaoExcedente] > PESO_ACAO[acao]))
+      acao = r.acaoExcedente;
+  return acao;
+}
+
+// ── Nível de acúmulo: de quem se soma o consumo (beneficiário, família ou contrato) ─────────────────────────────────
+
+/**
+ * O nível em que o consumo do limite se soma (prática das operadoras):
+ *   - 'beneficiario': só o consumo do próprio beneficiário;
+ *   - 'familia': o titular e os dependentes e agregados do mesmo titular, no mesmo contrato (limite familiar);
+ *   - 'contrato': todos os beneficiários do contrato (limite do contrato, comum no coletivo empresarial).
+ */
+export type NivelAcumulo = 'beneficiario' | 'familia' | 'contrato';
+export const NIVEIS_ACUMULO: readonly NivelAcumulo[] = ['beneficiario', 'familia', 'contrato'];
+
+/**
+ * O nível de acúmulo do limite a partir da classificação do nível cadastrado (a abrangência do nível de acúmulo):
+ *   - sem nível cadastrado: o consumo é do beneficiário;
+ *   - 'beneficiario', 'familia' ou 'contrato': o mesmo nível;
+ *   - outra classificação ('grupo', 'subgrupo', 'procedimento': dizem o que se conta, não de quem, e a importação as
+ *     usa enquanto o cliente não classifica): nulo, o consumo não é apurado (sem dado presumido) até a classificação.
+ */
+export function nivelDoAcumulo(nivel: { readonly abrangencia: string | null } | null): NivelAcumulo | null {
+  if (nivel === null) return 'beneficiario';
+  return NIVEIS_ACUMULO.find((n) => n === nivel.abrangencia) ?? null;
+}
+
+/** Um beneficiário como o acúmulo o vê: o contrato e o titular (nulo no próprio titular). */
+export interface MembroAcumulo {
+  readonly id: number;
+  readonly contrato: number;
+  readonly titular: number | null;
+}
+
+/**
+ * O grupo cujo consumo se soma, a partir do beneficiário do evento. Os campos nulos não filtram:
+ *   - beneficiário: o contrato e o próprio beneficiário;
+ *   - família: o contrato e o titular (o do dependente, ou o próprio beneficiário quando é o titular);
+ *   - contrato: só o contrato.
+ */
+export interface GrupoAcumulo {
+  readonly nivel: NivelAcumulo;
+  readonly contrato: number;
+  readonly titular: number | null;
+  readonly beneficiario: number | null;
+}
+
+export function grupoDoAcumulo(nivel: NivelAcumulo, b: MembroAcumulo): GrupoAcumulo {
+  if (nivel === 'contrato') return { nivel, contrato: b.contrato, titular: null, beneficiario: null };
+  if (nivel === 'familia')
+    return { nivel, contrato: b.contrato, titular: b.titular ?? b.id, beneficiario: null };
+  return { nivel, contrato: b.contrato, titular: null, beneficiario: b.id };
+}
+
+/**
+ * O beneficiário entra na soma do grupo: mesmo contrato e, conforme o nível, o próprio beneficiário ou a família do
+ * titular. A situação de hoje não tira ninguém: o consumo registrado na janela aconteceu e continua contando.
+ */
+export function pertenceAoGrupo(g: GrupoAcumulo, m: MembroAcumulo): boolean {
+  if (m.contrato !== g.contrato) return false;
+  if (g.beneficiario !== null && m.id !== g.beneficiario) return false;
+  if (g.titular !== null && m.id !== g.titular && m.titular !== g.titular) return false;
+  return true;
+}
+
+/** O consumo do grupo: a soma só dos consumos dos membros (zero quando nenhum é do grupo). */
+export function consumoDoGrupo(
+  g: GrupoAcumulo,
+  consumos: readonly (ConsumoLimite & { readonly membro: MembroAcumulo })[],
+): ConsumoLimite {
+  let quantidade = 0;
+  let valor = 0;
+  for (const c of consumos)
+    if (pertenceAoGrupo(g, c.membro)) {
+      quantidade += c.quantidade;
+      valor += c.valor;
+    }
+  return { quantidade: arred(quantidade, 4), valor: arred(valor, 2) };
+}

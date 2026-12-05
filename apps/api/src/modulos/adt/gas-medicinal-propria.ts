@@ -32,7 +32,7 @@ import {
   UNIDADES_COBRANCA_GAS,
   type UsoGasPeriodo,
 } from '@sgh/dominio-internacao';
-import { SITUACOES_CONTA_LANCAVEL } from '@sgh/contratos/regras-faturamento';
+import { SITUACOES_CONTA_LANCAVEL } from '@sgh/dominio-faturamento';
 import { ErroOperacao, type Leitor, type TxOperacao } from '@sgh/nucleo';
 import { z } from 'zod';
 import {

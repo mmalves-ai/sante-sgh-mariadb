@@ -8,7 +8,10 @@
 //   - regra 10: toda conta apresentada ganha título a partir do fechamento de competência; "contas sem título"
 //     acompanha os dois sistemas (só 13.260 de 40.693 contas de 2025 estavam ligadas).
 import { recusaFin, type RecusaFinanceiro, somarDias, diaDaSemana } from './recusa.js';
-import type { SituacaoConta, TipoConta } from '../../faturamento/regras/situacao.js';
+import type {
+  SituacaoContaFaturamento as SituacaoConta,
+  TipoContaFaturamento as TipoConta,
+} from '../../faturamento/vocabulario-conta.js';
 
 export const DEVEDORES = ['C', 'E', 'I', 'T', 'L', 'O'] as const;
 export type Devedor = (typeof DEVEDORES)[number];

@@ -5,12 +5,18 @@
 // motivo, cancelado pelo próprio prestador). Nada é apagado: o aviso e a regra saem do ar por inativação. As regras de
 // negócio ficam no domínio (`@sgh/dominio-operadora`); aqui só a leitura, a trava de versão e a gravação.
 import {
+  type AcaoAnaliseDocumento,
+  analisarDocumentoDoPortal,
   type AcaoPedidoWebPrestador,
+  type ApoioCredenciamento,
   type AvisoPortalEntrada,
+  type CredenciamentoPublicoEntrada,
   type AvisoPortalLido,
+  naturezaDoTipoPrestador,
   type PedidoWebPrestadorEntrada,
   proximaSituacaoPedidoWeb,
   problemasDoAvisoPortal,
+  problemasDoCredenciamentoPublico,
   problemasDoPedidoWeb,
   type RegraArquivoPrestador,
   type SituacaoPedidoWebPrestador,
@@ -51,15 +57,17 @@ export const TABELAS_PORTAL_PRESTADOR_PEDIDOS = [
 /** C2-074: finalidade do documento exigido na porta de arquivos; guarda de 5 anos (como o lote do portal). */
 export const FINALIDADE_DOCUMENTO_PORTAL = 'documento_prestador';
 const ANOS_GUARDA_DOCUMENTO = 5;
+/**
+ * Só PDF, PNG e JPEG saem com o próprio tipo; XML, texto e qualquer outra extensão saem como binário genérico (um XML
+ * ou SVG servido com o próprio tipo roda script no navegador de quem analisa: XSS armazenado pelo portal).
+ */
 const MIME_DOCUMENTO: Readonly<Record<string, string>> = {
   pdf: 'application/pdf',
   jpg: 'image/jpeg',
   jpeg: 'image/jpeg',
   png: 'image/png',
-  xml: 'application/xml',
-  txt: 'text/plain',
 };
-/** O tipo do conteúdo pela extensão (a que a regra aceitou); desconhecida: binário genérico. */
+/** O tipo do conteúdo pela extensão (a que a regra aceitou); fora de PDF, PNG e JPEG: binário genérico. */
 export const mimeDoDocumento = (nome: string): string =>
   MIME_DOCUMENTO[/\.([a-z0-9]{1,10})$/i.exec(nome)?.[1]?.toLowerCase() ?? ''] ?? 'application/octet-stream';
 
@@ -72,6 +80,15 @@ export interface DocumentoEnviadoLido {
   readonly situacao: string;
   readonly recebidoEm: string;
   readonly mensagem: string | null;
+}
+
+/** P10: o documento na fila de análise da operadora (sem o conteúdo). */
+export interface DocumentoNaFila extends DocumentoEnviadoLido {
+  readonly prestador: number;
+  readonly prestadorNome: string;
+  readonly regraDescricao: string | null;
+  readonly analisadoEm: string | null;
+  readonly versao: number;
 }
 
 export type Gravado = { readonly id: number; readonly versao: number };
@@ -393,6 +410,108 @@ export class PortaPortalPrestadorPedidosPropria {
     });
   }
 
+  /**
+   * P10: o catálogo do pedido público de credenciamento: os tipos de prestador que aparecem no portal, os conselhos, as
+   * UF e as especialidades ativos (catálogos da base, os mesmos para todo estabelecimento do cliente).
+   */
+  apoioCredenciamento(c: ContextoPorta): Promise<ApoioCredenciamento> {
+    return this.ler(c, async (l) => {
+      const [tipos, conselhos, ufs, especialidades] = await Promise.all([
+        l.consultar(
+          'SELECT id, descricao, natureza_pessoa FROM tipo_prestador_rede WHERE ativo = TRUE AND exibe_portal = TRUE ORDER BY descricao, id',
+        ),
+        l.consultar(
+          'SELECT id, sigla, descricao, inscricao_por_uf FROM conselho_classe WHERE ativo = TRUE ORDER BY sigla, id',
+        ),
+        l.consultar('SELECT id, sigla FROM unidade_federativa WHERE ativo = TRUE ORDER BY sigla, id'),
+        l.consultar(
+          'SELECT id, descricao, conselho_classe_id FROM especialidade_medica WHERE ativo = TRUE ORDER BY descricao, id',
+        ),
+      ]);
+      return {
+        tiposPrestador: tipos.map((x) => ({
+          id: inteiro(x['id']) ?? 0,
+          descricao: textoObrigatorio(x['descricao']),
+          // O banco guarda 'pessoa_fisica' | 'pessoa_juridica' | 'qualquer' (CHECK); o domínio fala 'fisica' | 'juridica'.
+          natureza: naturezaDoTipoPrestador(textoObrigatorio(x['natureza_pessoa'])),
+        })),
+        conselhos: conselhos.map((x) => ({
+          id: inteiro(x['id']) ?? 0,
+          sigla: textoObrigatorio(x['sigla']),
+          descricao: textoObrigatorio(x['descricao']),
+          porUf: Boolean(x['inscricao_por_uf']),
+        })),
+        ufs: ufs.map((x) => ({ id: inteiro(x['id']) ?? 0, sigla: textoObrigatorio(x['sigla']) })),
+        especialidades: especialidades.map((x) => ({
+          id: inteiro(x['id']) ?? 0,
+          descricao: textoObrigatorio(x['descricao']),
+          conselho: inteiro(x['conselho_classe_id']),
+        })),
+      };
+    });
+  }
+
+  /**
+   * P10: o pedido público de credenciamento: conferido pelo domínio contra o catálogo lido no servidor
+   * (`problemasDoCredenciamentoPublico`) e gravado como pedido 'credenciamento' com situação 'recebido', sem prestador
+   * nem conta (não cria acesso). As especialidades pedidas vão em `detalhes`, conferidas de novo na análise.
+   */
+  async registrarCredenciamento(
+    c: ContextoPorta,
+    e: CredenciamentoPublicoEntrada & {
+      readonly nomeFantasia: string | null;
+      readonly telefone: string | null;
+      /** A chave que a tela gerou ao abrir a confirmação e repete nas novas tentativas (idempotência). */
+      readonly chaveIdempotencia?: string | null;
+    },
+    trilha: Trilha,
+  ): Promise<Gravado & { numero: string; repetido: boolean }> {
+    const chave = e.chaveIdempotencia ?? null;
+    if (chave !== null) {
+      const ja = await this.credenciamentoPorChave(c, chave);
+      if (ja) return { ...ja, repetido: true };
+    }
+    const problemas = problemasDoCredenciamentoPublico(e, await this.apoioCredenciamento(c));
+    if (problemas.length) throw recusaDe(problemas);
+    try {
+      const r = await this.registrarPedido(
+        c,
+        {
+          ...e,
+          tipo: 'credenciamento',
+          prestador: null,
+          conta: null,
+          detalhes: { ...(e.detalhes ?? {}), especialidades: [...e.especialidades] },
+        },
+        trilha,
+      );
+      return { ...r, repetido: false };
+    } catch (x) {
+      // Corrida de duas tentativas com a mesma chave: a segunda bate na chave única e devolve o pedido da primeira.
+      const ja = chave === null ? null : await this.credenciamentoPorChave(c, chave);
+      if (ja) return { ...ja, repetido: true };
+      throw x;
+    }
+  }
+
+  /** P10: o pedido de credenciamento já recebido com a chave de idempotência, no estabelecimento do contexto. */
+  credenciamentoPorChave(c: ContextoPorta, chave: string): Promise<(Gravado & { numero: string }) | null> {
+    return this.ler(c, async (l, est) => {
+      const [x] = await l.consultar(
+        `SELECT id, numero, versao FROM pedido_web_prestador
+          WHERE estabelecimento_id = ? AND chave_idempotencia = ? AND tipo_pedido = 'credenciamento'`,
+        [est, chave],
+      );
+      return x
+        ? {
+            id: inteiro(x['id']) ?? 0,
+            versao: inteiro(x['versao']) ?? 1,
+            numero: textoObrigatorio(x['numero']),
+          }
+        : null;
+    });
+  }
+
   // ── Gravações ─────────────────────────────────────────────────────────────────────────────────
 
   /**
@@ -406,6 +525,7 @@ export class PortaPortalPrestadorPedidosPropria {
       readonly tipoPrestador: number | null;
       readonly nomeFantasia: string | null;
       readonly telefone: string | null;
+      readonly chaveIdempotencia?: string | null;
     },
     trilha: Trilha,
   ): Promise<Gravado & { numero: string }> {
@@ -446,6 +566,7 @@ export class PortaPortalPrestadorPedidosPropria {
           detalhes: e.detalhes ? JSON.stringify(e.detalhes) : null,
           situacao: 'recebido',
           recebido_em: new Date(),
+          ...(e.chaveIdempotencia ? { chave_idempotencia: e.chaveIdempotencia } : {}),
         });
         const numero = `PW${String(id).padStart(8, '0')}`;
         const versao = await tx.alterar('pedido_web_prestador', id, 1, { numero });
@@ -631,6 +752,100 @@ export class PortaPortalPrestadorPedidosPropria {
     );
   }
 
+  /** P10: a fila dos documentos exigidos enviados pelo portal no estabelecimento da sessão (os 500 mais novos). */
+  documentosDaFila(c: ContextoPorta, situacao: string | null): Promise<DocumentoNaFila[]> {
+    return this.ler(c, async (l, est) =>
+      (
+        await l.consultar(
+          `SELECT a.id, a.regra_arquivo_prestador_id, a.nome_arquivo, a.hash_sha256, a.situacao, a.recebido_em,
+                  a.mensagem_erro, a.analisado_em, a.versao, a.prestador_rede_id, pr.nome AS prestador_nome,
+                  r.descricao_documento
+             FROM arquivo_enviado_prestador a
+             JOIN prestador_rede pr ON pr.id = a.prestador_rede_id
+             LEFT JOIN regra_arquivo_prestador r ON r.id = a.regra_arquivo_prestador_id
+            WHERE a.estabelecimento_id = ? AND a.tipo_conteudo = 'documento' AND a.excluido_em IS NULL
+              AND (? IS NULL OR a.situacao = ?)
+            ORDER BY a.recebido_em DESC, a.id DESC
+            LIMIT 500`,
+          [est, situacao, situacao],
+        )
+      ).map((x) => ({
+        id: inteiro(x['id']) ?? 0,
+        regra: inteiro(x['regra_arquivo_prestador_id']),
+        nome: textoObrigatorio(x['nome_arquivo']),
+        hash: textoObrigatorio(x['hash_sha256']),
+        situacao: textoObrigatorio(x['situacao']),
+        recebidoEm: instanteIso(x['recebido_em']) ?? '',
+        mensagem: texto(x['mensagem_erro']),
+        prestador: inteiro(x['prestador_rede_id']) ?? 0,
+        prestadorNome: textoObrigatorio(x['prestador_nome']),
+        regraDescricao: texto(x['descricao_documento']),
+        analisadoEm: instanteIso(x['analisado_em']),
+        versao: inteiro(x['versao']) ?? 1,
+      })),
+    );
+  }
+
+  /** P10: o conteúdo do documento para a análise (só o do estabelecimento da sessão; conferido pelo hash na porta). */
+  async conteudoDoDocumento(
+    c: ContextoPorta,
+    id: number,
+  ): Promise<{ nome: string; tipoMime: string; conteudo: Buffer } | null> {
+    const x = await this.ler(c, (l, est) =>
+      l.uma(
+        `SELECT arquivo_id, nome_arquivo FROM arquivo_enviado_prestador
+          WHERE id = ? AND estabelecimento_id = ? AND tipo_conteudo = 'documento' AND excluido_em IS NULL`,
+        [id, est],
+      ),
+    );
+    const arquivo = x ? inteiro(x['arquivo_id']) : null;
+    if (!x || arquivo === null) return null;
+    const a = await this.arquivosDe().ler(c.hospital, arquivo);
+    if (!a) return null;
+    const nome = textoObrigatorio(x['nome_arquivo']);
+    return { nome, tipoMime: mimeDoDocumento(nome), conteudo: a.conteudo };
+  }
+
+  /**
+   * P10: a operadora aceita ou recusa (com o motivo, que o prestador lê no portal) o documento ainda não analisado; a
+   * regra de transição é do domínio (`analisarDocumentoDoPortal`). Trava a linha, grava quem e quando, com a trilha.
+   */
+  analisarDocumento(
+    c: ContextoPorta,
+    a: {
+      readonly id: number;
+      readonly versao: number;
+      readonly acao: AcaoAnaliseDocumento;
+      readonly motivo: string | null;
+      readonly analista: number | null;
+    },
+    trilha: Trilha,
+  ): Promise<Gravado & { situacao: string }> {
+    return this.gravar(
+      c,
+      'operadora.portal-prestador.documento.analisar',
+      'arquivo_enviado_prestador',
+      trilha,
+      async (tx, est) => {
+        const [x] = await tx.consultarParaAtualizar(
+          `SELECT id, situacao FROM arquivo_enviado_prestador
+            WHERE id = ? AND estabelecimento_id = ? AND tipo_conteudo = 'documento' AND excluido_em IS NULL`,
+          [a.id, est],
+        );
+        if (!x) throw recusa('documento-inexistente', 'Documento não encontrado.');
+        const r = analisarDocumentoDoPortal(textoObrigatorio(x['situacao']), a.acao, a.motivo);
+        if ('problema' in r) throw recusaDe([r.problema]);
+        const versao = await tx.alterar('arquivo_enviado_prestador', a.id, a.versao, {
+          situacao: r.situacao,
+          mensagem_erro: r.motivo,
+          analisado_em: new Date(),
+          analisado_por: a.analista,
+        });
+        return { id: a.id, versao, situacao: r.situacao };
+      },
+    );
+  }
+
   /** A regra deixa de valer (inativada com a data, nunca apagada). */
   inativarRegra(
     c: ContextoPorta,
@@ -661,6 +876,9 @@ export const METODOS_PORTAL_PRESTADOR_PEDIDOS: ReadonlySet<string> = new Set([
   'agora',
   'regras',
   'registrarPedido',
+  'apoioCredenciamento',
+  'registrarCredenciamento',
+  'credenciamentoPorChave',
   'decidirPedido',
   'publicarAviso',
   'retirarAviso',
@@ -671,4 +889,7 @@ export const METODOS_PORTAL_PRESTADOR_PEDIDOS: ReadonlySet<string> = new Set([
   'descartarDocumento',
   'fixarGuardaDocumento',
   'registrarDocumento',
+  'documentosDaFila',
+  'conteudoDoDocumento',
+  'analisarDocumento',
 ]);
