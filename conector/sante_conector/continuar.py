@@ -61,6 +61,7 @@ Regra das tabelas concluídas da execução interrompida Y (tabela de controle `
 import os
 import sys
 
+from . import carga
 from .carga import AGORA, ORDEM
 
 
@@ -164,6 +165,17 @@ def _mesma_base(c, ctl, tabela, n, aceitos, cache):
     return all(contadas.get(i) == int(n) for i in imgs)
 
 
+def _guardadas(c, ctl, cache):
+    """I-3 (a): {tabela: assinatura declarada} guardada pela R2c no fim da carga (vazio sem a tabela de controle)."""
+    if "assinatura_guardada_r2c" not in cache:
+        try:
+            c.execute("SELECT tabela_origem, assinatura FROM `%s`.conector_mapa_assinatura" % ctl)
+            cache["assinatura_guardada_r2c"] = {x[0]: x[1] for x in c.fetchall()}
+        except Exception:  # noqa: BLE001 (controle anterior à R2c: nada guardado, a tabela roda de novo)
+            cache["assinatura_guardada_r2c"] = {}
+    return cache["assinatura_guardada_r2c"]
+
+
 def _uma(conn, ctl, anterior, plano, contagens, sha256, cache=None, batimento=None, ja=frozenset(), assinaturas=None):
     """Concluídas pela própria execução `anterior` (marca ou dedução), sem a cadeia. `ja`: tabelas já concluídas por
     um elo mais novo da cadeia (o mais novo vale; não são examinadas de novo). `assinaturas`: {tabela: assinatura
@@ -185,6 +197,7 @@ def _uma(conn, ctl, anterior, plano, contagens, sha256, cache=None, batimento=No
         c.execute("SELECT tabela_origem, registros FROM `%s`.imagem_tabela WHERE imagem_id=%%s" % ctl, (img,))
         lidas = {t: int(n) for t, n in c.fetchall()}
         aceitos = _aceitos(sha256) | set(cache.get("mesma_base") or ())
+        refazer, decl = carga.refazer(), cache.get("assinatura_decl")
         saida = set()
         for i, p in enumerate(plano):
             if batimento is not None:
@@ -192,10 +205,19 @@ def _uma(conn, ctl, anterior, plano, contagens, sha256, cache=None, batimento=No
             t = p["tabela"]
             if t in ja or (marcadas and t not in marcadas):
                 continue
+            if t in refazer:  # I-3: o job pedido em CONECTOR_REFAZER nunca é pulado (nem pela marca)
+                cache.setdefault("refazer", set()).add(t)
+                continue
             n = int(contagens.get(t, -1))
             if marcadas:
                 # regra 7 (decisão 121): o mapa da tabela mudou desde a carga marcada; roda de novo pelo hash
                 if assinaturas is not None and assin.get(t) and assin[t] != assinaturas.get(t):
+                    cache.setdefault("assinatura_mudou", set()).add(t)
+                    continue
+                # I-3 (a): marca sem assinatura (gravada pelo código anterior à decisão 121): confere a assinatura
+                # declarada guardada pela R2c (conector_mapa_assinatura) com a atual; sem ela, não se sabe: roda
+                if assinaturas is not None and not assin.get(t) and decl is not None \
+                        and _guardadas(c, ctl, cache).get(t) != decl.get(t):
                     cache.setdefault("assinatura_mudou", set()).add(t)
                     continue
                 # regra 3: mais chaves principais (de qualquer imagem) que linhas no arquivo = chave antiga que sumiu
@@ -215,7 +237,7 @@ def _uma(conn, ctl, anterior, plano, contagens, sha256, cache=None, batimento=No
 
 
 def concluidas(conn, ctl, anterior, plano, contagens, sha256, contadores_de=None, _heranca=True, _cache=None,
-               batimento=None, _ja=frozenset(), assinaturas=None):
+               batimento=None, _ja=frozenset(), assinaturas=None, assinaturas_decl=None):
     """Tabelas do plano concluídas pela execução `anterior` (regra no cabeçalho). Devolve {"tabelas": set,
     "regra": "marca"|"deducao" (com "+cadeia" quando herdou), "imagem_anterior": id, "origem": {tabela: execução
     das pendências}, "duas_fases": tabelas refeitas por terem coluna em duas fases}. Recusa se o arquivo não é o
@@ -224,6 +246,8 @@ def concluidas(conn, ctl, anterior, plano, contagens, sha256, contadores_de=None
     `assinaturas`: {tabela: assinatura atual do mapa} (regra 7); a saída traz "assinaturas" ({tabela pulada:
     assinatura da marca que a concluiu, ou None}) e "assinatura_mudou" (tabelas marcadas que rodam de novo)."""
     _cache = {} if _cache is None else _cache
+    if assinaturas_decl is not None:  # I-3 (a): {tabela: assinatura_tabela atual}, para a marca sem assinatura
+        _cache["assinatura_decl"] = assinaturas_decl
     de = None
     if contadores_de is not None:
         de = (contadores_de(anterior) or {}).get("continuar_de")

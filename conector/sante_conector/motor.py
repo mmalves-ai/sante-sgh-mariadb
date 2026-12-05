@@ -92,6 +92,7 @@ def tabelas_da_passada(tabelas, env=None):
     env = os.environ if env is None else env
     adiar = {t.strip() for t in (env.get("CONECTOR_ADIAR") or "").split(",") if t.strip()}
     so = {t.strip() for t in (env.get("CONECTOR_SO") or "").split(",") if t.strip()}
+    so |= carga.refazer(env)  # I-3: o job refeito entra na passada (com CONECTOR_SO, junto das tabelas dele)
     fora = adiar | (set(tabelas) - so) if so else adiar
     return adiar, so, set(tabelas) - fora
 
@@ -362,7 +363,10 @@ def _carregar(conn, eid, ex, ctl, usuario, senha, iid, tabelas, contagens, sha_a
                                        batimento=painel.batimento_preparo(
                                            "continuação: conferindo as tabelas já concluídas"),
                                        assinaturas={p["tabela"]: mapa.assinatura_pulo(mapa_exec, p["tabela"])
-                                                    for p in plano})  # decisão 121
+                                                    for p in plano},  # decisão 121
+                                       # I-3: marca sem assinatura (código anterior) confere a guardada pela R2c
+                                       assinaturas_decl={p["tabela"]: mapa.assinatura_tabela(mapa_exec, p["tabela"])
+                                                         for p in plano})
             painel.log.linha("continuação: tabelas concluídas decididas em %.1f s" % (time.monotonic() - t0))
         except continuar.SemImagem:  # pausada (ou caída) antes da imagem: nada concluído, roda tudo (hash pula)
             cc0 = {"origem": {}, "regra": "sem_imagem", "duas_fases": []}

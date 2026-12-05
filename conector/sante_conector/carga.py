@@ -149,7 +149,17 @@ def reprocessar_recusadas(ambiente=None):
     RECUSADA (conector_origem com id_destino nulo e regra de recusa) é tratada como nova e tentada de novo. A linha
     gravada continua pulada como igual; sem a variável, nada muda (continuidade). Combina com CONECTOR_SO."""
     ambiente = os.environ if ambiente is None else ambiente
-    return (ambiente.get("CONECTOR_REPROCESSAR_RECUSADAS") or "").strip().lower() in ("1", "s", "sim", "true")
+    return (ambiente.get("CONECTOR_REPROCESSAR_RECUSADAS") or "").strip().lower() in ("1", "s", "sim", "true") \
+        or bool(refazer(ambiente))
+
+
+def refazer(ambiente=None):
+    """I-3 (técnica de jobs, decisão 113): CONECTOR_REFAZER=<tabelas da origem, por vírgula> refaz o job dessas tabelas
+    SEM apagar: entram na passada (como CONECTOR_SO), a continuação nunca as pula (nem pela marca de concluída), as
+    recusadas são tentadas de novo (como CONECTOR_REPROCESSAR_RECUSADAS) e toda linha já carregada é regravada no
+    lugar pelo mapa e pelo código atuais (mesmo id; como `declarado/remapear.tsv`), também quando só o código mudou."""
+    ambiente = os.environ if ambiente is None else ambiente
+    return frozenset(t.strip() for t in (ambiente.get("CONECTOR_REFAZER") or "").split(",") if t.strip())
 
 
 def carater_do_atendimento(valor):

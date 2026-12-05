@@ -5164,6 +5164,65 @@ class CargaMapa(carga.Carga):
             cont_seq[k] = cont_seq.get(k, 0) + 1
             self.seq[col] = cont_seq[k]
 
+    _MAX_INTEIRO = {"tinyint": 127, "smallint": 32767, "mediumint": 8388607, "int": 2147483647,
+                    "bigint": 9223372036854775807}
+
+    def _seq_temporaria(self, p, dts, ents):
+        """I-3 (b), primeira das duas etapas da renumeração no lugar: antes de regravar a tabela, a coluna de destino de
+        `#seq:<COLUNA>` que está numa chave única recebe, em toda linha já carregada por esta tabela (de-para do
+        controle), um número temporário fora da faixa final (do máximo do tipo para baixo, 1 a 1 dentro do grupo da
+        chave única, na ordem do id). A segunda etapa é a própria regravação linha a linha, que grava o 1..n final:
+        nenhum par (grupo, número) colide no meio do caminho. Mesmo id, nada apagado. A linha que a regravação não
+        alcançar (sumiu da origem, recusada agora) fica com o temporário: contada em `seq_temporaria_restante`."""
+        t = p["tabela"]
+        for dt, ent in zip(dts, ents):
+            cols = [c["destino"] for c in p["colunas"][dt] if c["coluna"].startswith("#seq:")]
+            for col in cols:
+                uqs = {}
+                for nome, coluna in self._todas(
+                        "SELECT INDEX_NAME, COLUMN_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE()"
+                        " AND TABLE_NAME=%s AND NON_UNIQUE=0 AND INDEX_NAME<>'PRIMARY' ORDER BY INDEX_NAME, SEQ_IN_INDEX",
+                        (dt,)):
+                    uqs.setdefault(nome, []).append(coluna)
+                grupos = [[x for x in cs if x != col] for cs in uqs.values() if col in cs]
+                if not grupos:
+                    continue
+                tipo = self._um("SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()"
+                                " AND TABLE_NAME=%s AND COLUMN_NAME=%s", (dt, col)) or ""
+                base = str(tipo).split("(")[0].split()[0].lower()
+                teto = self._MAX_INTEIRO.get(base)
+                if teto is None:
+                    raise ErroCarga("I-3: %s.%s (#seq) não é inteiro: sem numeração temporária" % (dt, col))
+                teto = teto * 2 + 1 if "unsigned" in str(tipo).lower() else teto
+                ligadas = ("FROM `{dt}` x JOIN {ctl}.conector_origem o ON o.id_destino=x.id AND o.tabela_origem=%s"
+                           " AND o.entidade_destino=%s").format(dt=dt, ctl=self.ctl)
+                grp = ", ".join("x.`%s`" % g for g in grupos[0]) or "NULL"
+                n_max, atual = self._todas("SELECT MAX(n), MAX(m) FROM (SELECT COUNT(*) n, MAX(x.`%s`) m %s GROUP BY %s)"
+                                           " g" % (col, ligadas, grp), (t, ent))[0]
+                if not n_max:
+                    continue
+                piso = teto - int(n_max) + 1  # faixa temporária [piso, teto]
+                if int(n_max) * 2 >= teto or (atual is not None and int(atual) >= piso
+                                              and self._um("SELECT COUNT(*) %s WHERE x.`%s` < %%s" % (ligadas, col),
+                                                           (t, ent, piso))):
+                    raise ErroCarga("I-3: %s.%s sem faixa temporária livre (grupo de %d linhas, tipo %s)"
+                                    % (dt, col, n_max, tipo))
+                with self._c() as c:
+                    c.execute("UPDATE `{dt}` d JOIN (SELECT x.id, ROW_NUMBER() OVER (PARTITION BY {grp} ORDER BY x.id)"
+                              " rn {lig}) r ON r.id=d.id SET d.`{col}` = %s - r.rn + 1".format(
+                                  dt=dt, grp=grp, lig=ligadas, col=col), (t, ent, teto))
+                    self.cont["seq_temporaria"] = self.cont.get("seq_temporaria", 0) + c.rowcount
+                self._commit()
+                self.__dict__.setdefault("_seq_temp_fim", []).append((t, dt, col, ligadas, ent, piso))
+
+    def _seq_temporaria_restante(self):
+        """I-3 (b): linhas que ficaram com o número temporário depois da regravação (visível, nunca silencioso)."""
+        for t, dt, col, ligadas, ent, piso in self.__dict__.pop("_seq_temp_fim", None) or ():
+            n = int(self._um("SELECT COUNT(*) %s WHERE x.`%s` >= %%s" % (ligadas, col), (t, ent, piso)) or 0)
+            if n:
+                self.cont["seq_temporaria_restante"] = self.cont.get("seq_temporaria_restante", 0) + n
+                self._pendencia(t, "*", "sequencia_temporaria_restante", "media", "%s.%s: %d" % (dt, col, n))
+
     def _mover_provisorio(self, t, chave):
         """J-9: o provisório de outra entidade sob a chave da linha passa para `<chave>/<entidade>` no controle (registro e
         pendências abertas) e na memória; a chave da linha fica livre para a linha real."""
@@ -5200,6 +5259,8 @@ class CargaMapa(carga.Carga):
         cont_seq = {}
         inicio, n = time.monotonic(), 0
         remap = t in self.__dict__.get("_regravar", ())  # recusas-fase3 (R2c): regravar no lugar, pelo caminho do Sincronizar
+        if remap:  # I-3 (b): a numeração `#seq:` regravada no lugar não colide na chave única com a numeração antiga
+            self._seq_temporaria(p, dts, ents)
         suporta = (self.sinc or remap) and sincronizar_mod.suporta(self, p)
         if suporta:
             sincronizar_mod.estado_destino(self, p, ents)
@@ -5582,6 +5643,7 @@ class CargaMapa(carga.Carga):
         self._d7_refs = self._d7_filtros = None
         if blocos:
             sincronizar_mod.blocos(self, t, blocos)
+        self._seq_temporaria_restante()  # I-3 (b): o temporário que a regravação não alcançou fica visível
         self._commit()
         if self._faixa_lim is None:  # tabela inteira: os avisos anteriores dela não servem mais (relidos se voltar)
             self._avisos_ant.pop(t, None)
@@ -5865,6 +5927,7 @@ class CargaMapa(carga.Carga):
         ant = {r[0]: r[1] for r in self._todas(
             "SELECT tabela_origem, assinatura FROM %s.conector_mapa_assinatura" % self.ctl)}
         remap = {r.get("tabela") for r in (self.mapa_exec or {}).get("remapear") or ()}
+        refaz = carga.refazer()
         regravar, gravar = set(), {}
         for p in self.plano:
             t = p["tabela"]
@@ -5872,7 +5935,7 @@ class CargaMapa(carga.Carga):
                 continue
             a = mapa.assinatura_tabela(self.mapa_exec, t)
             mudou = t in ant and ant[t] != a
-            if self.reprocessar and (t in remap or mudou):
+            if self.reprocessar and (t in remap or mudou or t in refaz):  # I-3: CONECTOR_REFAZER regrava sempre
                 regravar.add(t)
             if t not in ant or t in regravar:
                 gravar[t] = a
