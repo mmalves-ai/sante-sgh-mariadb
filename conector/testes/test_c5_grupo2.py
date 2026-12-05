@@ -54,7 +54,7 @@ class DetalheDoErro(unittest.TestCase):
             (1452, "Cannot add or update a child row: a foreign key constraint fails (`c`.`t`, CONSTRAINT `fk_x` "
                    "FOREIGN KEY (`profissional_id`) REFERENCES `profissional` (`id`))", "profissional_id"),
             (1364, "Field 'codigo' doesn't have a default value", "codigo"),
-            (1366, "Incorrect integer value: 'VALOR-SECRETO' for column `c`.`t`.`dias_retorno` at row 1", None),
+            (1366, "Incorrect integer value: 'VALOR-SECRETO' for column `c`.`t`.`dias_retorno` at row 1", "dias_retorno"),  # J-15a: a coluna (metadado) sai, o valor não
         ]
         for cod, msg, esperado in casos:
             d = carga.detalhe_erro(self._e(cod, msg))
