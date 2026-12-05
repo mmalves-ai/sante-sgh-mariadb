@@ -173,7 +173,7 @@ class MigracaoJ15c(unittest.TestCase):
 
                 def ins(seq, num, origem):
                     c.execute("INSERT INTO resultado_analito (resultado_exame_id, sequencia, analito_id, valor_numerico,"
-                              " origem, criado_em) VALUES (1, %s, 1, %s, %s, UTC_TIMESTAMP(3))", (seq, num, origem))
+                              " origem, criado_em) VALUES (1, %s, %s, %s, %s, UTC_TIMESTAMP(3))", (seq, seq, num, origem))
 
                 ins(1, None, "migracao")  # o componente migrado sem valor na origem
                 ins(2, 5, "sistema")      # o resultado novo, com valor
