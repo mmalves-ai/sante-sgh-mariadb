@@ -42,3 +42,5 @@ const dados = useQuery({
     </template>
   </details>
 </template>
+
+<style scoped src="./abas.css"></style>
