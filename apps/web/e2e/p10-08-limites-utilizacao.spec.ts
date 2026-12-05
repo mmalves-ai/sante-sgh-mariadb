@@ -108,7 +108,7 @@ test.describe('Limite de utilização por período @P10-08 @fase7', () => {
             contratoNumero: 'K-SINT-1',
             produtoNome: 'PLANO SINTETICO',
             titular: null,
-            vinculo: 'titular',
+            vinculo: 1,
             nome: 'BENEFICIARIO SINTETICO',
             nomeSocial: null,
             carteirinha: '000000001',
