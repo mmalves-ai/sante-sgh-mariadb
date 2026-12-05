@@ -730,6 +730,67 @@ def _valor_json(x):
     return x
 
 
+def _grupo_em_fluxo(cm, p, cg):
+    """V3-c: a leitura do laço (`_linhas_mapa`, caminho da chave composta: `ordenar` pela tupla `_chave` das
+    colunas da chave) já traz as linhas de cada grupo juntas quando as colunas do grupo são o começo da chave e
+    são inteiras (o grupo é a mesma tupla `_chave`, sem o `sentinela` de texto). Desligado com
+    CONECTOR_GRUPO_FLUXO=0 (volta às duas leituras)."""
+    if os.environ.get("CONECTOR_GRUPO_FLUXO", "1") == "0":
+        return False
+    ch = list(p.get("chave") or ())
+    if len(ch) < 2 or not cg or list(cg) != ch[:len(cg)] or getattr(cm, "_faixa_lim", None) is not None:
+        return False
+    lt = getattr(cm, "lt", None)
+    if lt is None:
+        return False
+    try:
+        cols = {c["nome"]: c for c in lt.colunas(p["tabela"])}
+    except Exception:  # noqa: BLE001 - sem o dicionário da origem: o caminho de sempre
+        return False
+    return all(c in cols and cols[c].get("codigo_tipo") in TIPOS_INT for c in cg)
+
+
+def _grupo_json_linha(cm, p, c, linha):
+    """O JSON da linha na lista `#grupo_json:` (as mesmas opções do `json.dumps` da lista), seguido de ","."""
+    d = {}
+    for col in c["coluna"][12:].split(","):
+        if col in p.get("segredos", ()) or mapa.SEGREDO_NOME.search(col):
+            continue
+        r = (p.get("regras_geradas") or {}).get(col) or "texto"
+        # a evidência guarda a origem: chave e código de negócio (decisão 61) entram como texto, sem normalizar
+        r = "texto" if r in ("chave_origem", "codigo_maiusculo") else r
+        d[col] = _valor_json(sentinela.aplicar(sentinela.regra_efetiva(r, cm.subtipo.get(col, 0)),
+                                               linha[col])[0])
+    return json.dumps(d, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode(
+        "utf-8", "surrogatepass") + b","
+
+
+def _grupo_valor(cm, p, c, linha):
+    """O valor da linha que entra em `#grupo_somar/min/max:C` (None: não entra)."""
+    col = fonte_especial(c["coluna"])
+    if not col:
+        return None
+    r = c["regra"] or (p.get("regras_geradas") or {}).get(col) or "texto"
+    return sentinela.aplicar(sentinela.regra_efetiva(r, cm.subtipo.get(col, 0)), linha[col])[0]
+
+
+def _grupo_agregados(n_g, especs, xs_de):
+    """Os agregados `#grupo_*` de um grupo de `n_g` linhas; `xs_de(coluna)`: os valores do grupo (ou None)."""
+    ag = {"#grupo_contar": n_g}
+    for c in especs:
+        n = c["coluna"]
+        xs = xs_de(n)
+        if n.startswith("#grupo_somar:"):
+            ag[n] = sum(decimal.Decimal(str(x)) for x in xs) if xs else None
+        elif n.startswith("#grupo_min:"):
+            ag[n] = min(xs) if xs else None
+        elif n.startswith("#grupo_max:"):
+            ag[n] = max(xs) if xs else None
+        elif n.startswith("#grupo_json:"):  # X-5: lido do despejo na linha que pede (`_agregado`)
+            ag[n] = xs if xs is not None else "[]"
+    return ag
+
+
 class _JsonGrupo:
     """X-5: a lista `#grupo_json` de um grupo, no arquivo de despejo (`_montar_grupos`), em vez de um dicionário por
     linha na memória. Ensaio 14 (PREVOLPACTMP, 7,5 M linhas, uma lista por rascunho): o gravador passou de 3,3 GB a
@@ -3591,8 +3652,11 @@ class CargaMapa(carga.Carga):
 
     def _montar_grupos(self, p):
         """Destino agrupado (`antes;agrupar:C1,C2`): lê a tabela uma vez e monta os grupos (linhas com os mesmos
-        valores em C1, C2; todas vazias: a linha sozinha) e os agregados `#grupo_*` de cada um."""
+        valores em C1, C2; todas vazias: a linha sozinha) e os agregados `#grupo_*` de cada um. V3-c: quando a leitura
+        do laço já vem ordenada pela chave do grupo (`_grupo_em_fluxo`), não lê nada aqui: cada grupo fecha no laço
+        (`_linhas_tabela`), quando a chave muda."""
         self._grupos = None
+        self.__dict__.pop("_grupos_fluxo", None)
         dtg = next((dt for dt in p["destinos"] if ((p.get("opcoes") or {}).get(dt) or {}).get("agrupar")), None)
         if dtg is None:
             return
@@ -3604,6 +3668,10 @@ class CargaMapa(carga.Carga):
         # guardada quando há de-para anterior da tabela (`_cabecalho` só varre membros já carregados antes); na 1ª
         # carga basta a contagem de cada grupo.
         guardar = bool(self.existente.get(p["tabela"]))
+        if _grupo_em_fluxo(self, p, cg):
+            self._grupos_fluxo = (p["tabela"], cg, especs, guardar)
+            self._grupos = (dtg, (cg, {}), {})
+            return
         contagem, membros, vals = {}, {}, {}
         arq, fim = None, 0  # X-5: as listas #grupo_json no despejo (_JsonGrupo), não na memória
         for linha, ch_sem in self._linhas_mapa(p):
@@ -3614,19 +3682,9 @@ class CargaMapa(carga.Carga):
                 membros.setdefault(g, []).append(chave)
             for c in especs:
                 if c["coluna"].startswith("#grupo_json:"):  # rodada 4: lista das colunas de cada linha do grupo
-                    d = {}
-                    for col in c["coluna"][12:].split(","):
-                        if col in p.get("segredos", ()) or mapa.SEGREDO_NOME.search(col):
-                            continue
-                        r = (p.get("regras_geradas") or {}).get(col) or "texto"
-                        # a evidência guarda a origem: chave e código de negócio (decisão 61) entram como texto, sem normalizar
-                        r = "texto" if r in ("chave_origem", "codigo_maiusculo") else r
-                        d[col] = _valor_json(sentinela.aplicar(sentinela.regra_efetiva(r, self.subtipo.get(col, 0)),
-                                                               linha[col])[0])
                     if arq is None:
                         arq = tempfile.TemporaryFile(dir=os.environ.get("CONECTOR_TRABALHO_DIR") or None)
-                    b = json.dumps(d, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode(
-                        "utf-8", "surrogatepass") + b","
+                    b = _grupo_json_linha(self, p, c, linha)
                     arq.write(b)
                     jg = vals.get((g, c["coluna"]))
                     if jg is None:
@@ -3634,30 +3692,65 @@ class CargaMapa(carga.Carga):
                     jg.juntar(fim, len(b))
                     fim += len(b)
                     continue
-                col = fonte_especial(c["coluna"])
-                if col:
-                    r = c["regra"] or (p.get("regras_geradas") or {}).get(col) or "texto"
-                    x = sentinela.aplicar(sentinela.regra_efetiva(r, self.subtipo.get(col, 0)), linha[col])[0]
-                    if x is not None:
-                        vals.setdefault((g, c["coluna"]), []).append(x)
+                x = _grupo_valor(self, p, c, linha)
+                if x is not None:
+                    vals.setdefault((g, c["coluna"]), []).append(x)
         if arq is not None:
             arq.flush()
         grupos = {}
         for g, n_g in contagem.items():
-            ms = membros.get(g, ())
-            ag = {"#grupo_contar": n_g}
-            for c in especs:
-                n, xs = c["coluna"], vals.get((g, c["coluna"]))
-                if n.startswith("#grupo_somar:"):
-                    ag[n] = sum(decimal.Decimal(str(x)) for x in xs) if xs else None
-                elif n.startswith("#grupo_min:"):
-                    ag[n] = min(xs) if xs else None
-                elif n.startswith("#grupo_max:"):
-                    ag[n] = max(xs) if xs else None
-                elif n.startswith("#grupo_json:"):  # X-5: lido do despejo na linha que pede (`_agregado`)
-                    ag[n] = xs if xs is not None else "[]"
-            grupos[g] = (ag, ms)
+            grupos[g] = (_grupo_agregados(n_g, especs, lambda n: vals.get((g, n))), membros.get(g, ()))
         self._grupos = (dtg, (cg, {}), grupos)
+
+    def _linhas_tabela(self, p):
+        """As linhas do laço da tabela. V3-c (decisão 117 c): na tabela agrupada em fluxo, as linhas de um grupo são
+        guardadas até a chave do grupo mudar; aí o grupo fecha (os mesmos agregados e membros de `_montar_grupos`) e
+        as suas linhas seguem ao laço, na ordem lida. Uma leitura só, e a memória é a do maior grupo, não a da tabela
+        (antes: uma leitura inteira e ordenada a mais e o despejo das listas `#grupo_json`)."""
+        fx = self.__dict__.get("_grupos_fluxo")
+        if not fx or fx[0] != p["tabela"] or not self._grupos:
+            yield from self._linhas_mapa(p)
+            return
+        _t, cg, especs, guardar = fx
+        pos, grupos = self._grupos[1][1], self._grupos[2]
+        buf, g_at, ant = [], None, None
+        n_g, membros, vals = 0, [], {}
+
+        def fechar():
+            grupos.clear()
+            pos.clear()
+            self.__dict__.pop("_json_ultimo", None)
+            vs = {n: ("[" + b"".join(xs)[:-1].decode("utf-8", "surrogatepass") + "]")
+                  if n.startswith("#grupo_json:") else xs for n, xs in vals.items()}
+            grupos[g_at] = (_grupo_agregados(n_g, especs, vs.get), tuple(membros) if guardar else ())
+
+        for item in self._linhas_mapa(p):
+            linha, ch_sem = item
+            chave = ch_sem or "|".join(self._chave(linha[c]) for c in p["chave"])
+            g = self._grupo_de(cg, linha, chave)
+            if g != g_at:
+                k = tuple(self._chave(linha[c]) for c in cg)
+                if ant is not None and k < ant:  # a ordem da leitura não junta o grupo: defeito, nunca grupo partido
+                    raise ErroCarga("V3-c: leitura de %s fora da ordem do grupo %s" % (p["tabela"], ",".join(cg)))
+                ant = k
+                if buf:
+                    fechar()
+                    yield from buf
+                buf, g_at, n_g, membros, vals = [], g, 0, [], {}
+            buf.append(item)
+            n_g += 1
+            if guardar:
+                membros.append(chave)
+            for c in especs:
+                if c["coluna"].startswith("#grupo_json:"):
+                    vals.setdefault(c["coluna"], []).append(_grupo_json_linha(self, p, c, linha))
+                    continue
+                x = _grupo_valor(self, p, c, linha)
+                if x is not None:
+                    vals.setdefault(c["coluna"], []).append(x)
+        if buf:
+            fechar()
+            yield from buf
 
     def _grupo_de(self, cg, linha, chave):
         """Grupo da linha (`agrupar:C1,C2`): os valores de C1, C2; todas vazias, a linha sozinha."""
@@ -5110,7 +5203,7 @@ class CargaMapa(carga.Carga):
         self._d7_filtros = [f for f in p.get("filtros") or []
                             if not f.get("passos") and not f.get("cod") and not f.get("comparar_pai")
                             and not f.get("ou") and not f.get("todas")]
-        for linha, ch_sem in self._linhas_mapa(p):
+        for linha, ch_sem in self._linhas_tabela(p):
             if n and n % LOTE_COMMIT == 0:
                 # commit do lote ENTRE linhas, no começo da seguinte: vale também para a linha que sai pelo `continue`
                 # (igual, alterada, filtrada). Antes só a linha gravada chegava ao commit do fim do laço, e a tabela
