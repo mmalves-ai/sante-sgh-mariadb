@@ -54,6 +54,16 @@ def _aberta_ctl(ctl, a):
             " AND r.situacao='resolvida')").format(a=a, b=ctl)
 
 
+def _de_regras(ctl, ph_r, filtro_q):
+    """FROM que parte das pendências das regras (J-11, ensaio_pc14: 13,5 M pendências, 94 mil destas regras): os pares
+    (tabela, regra) saem por varredura solta de ix_pendencia_mesma (tabela_origem, regra, ...) e cada par lê `p` pela
+    referência às duas primeiras colunas do mesmo índice, sem índice novo. Sem isto o otimizador partia de todos os
+    pacientes e do de-para (mais de 90 min). Argumentos: as regras e, com `filtro_q`, as tabelas."""
+    return ("(SELECT DISTINCT q.tabela_origem, q.regra FROM {k}.pendencia q WHERE q.regra IN ({r}){fq}) tr"
+            " STRAIGHT_JOIN {k}.pendencia p ON p.tabela_origem=tr.tabela_origem AND p.regra=tr.regra").format(
+                k=ctl, r=ph_r, fq=filtro_q)
+
+
 # a resolvida só reabre com motivo: a pendência do controle foi vista depois da resolução (a mesma evidência, não)
 _REABRE = "({t}.situacao='resolvida' AND x.visto>{t}.resolvido_em)".format(t=TABELA)
 
@@ -77,7 +87,7 @@ def publicar(cr, banco, ctl, tabelas=None, lista=None):
     ph_r = ",".join(["%s"] * len(lista))
     filtro_t, filtro_t2, args_t = "", "", []
     if tabs is not None:
-        filtro_t = " AND p.tabela_origem IN (%s)" % ",".join(["%s"] * len(tabs))
+        filtro_t = " AND q.tabela_origem IN (%s)" % ",".join(["%s"] * len(tabs))
         filtro_t2 = " AND t.tabela_origem IN (%s)" % ",".join(["%s"] * len(tabs))
         args_t = list(tabs)
     with cr.cursor() as c:
@@ -87,13 +97,14 @@ def publicar(cr, banco, ctl, tabelas=None, lista=None):
         sql_ins = (
             "INSERT INTO {b}.{t} (regra, entidade, id_destino, gravidade, tabela_origem, chave_original, situacao,"
             " criado_em) SELECT x.regra, %s, x.id_destino, ELT(x.g, {gv}), x.tabela_origem, x.chave_original, 'aberta',"
-            " {agora} FROM (SELECT p.regra, o.id_destino, MAX(FIELD(p.gravidade, {gv})) g, MIN(p.tabela_origem)"
-            " tabela_origem, MIN(LEFT(p.chave_original, 200)) chave_original, MAX(p.criado_em) visto"
-            " FROM {k}.pendencia p JOIN {k}.conector_origem o ON o.tabela_origem=p.tabela_origem"
+            # J-11: a ordem é fixa (STRAIGHT_JOIN): pendências das regras, depois o de-para e só então o paciente
+            " {agora} FROM (SELECT STRAIGHT_JOIN p.regra, o.id_destino, MAX(FIELD(p.gravidade, {gv})) g,"
+            " MIN(p.tabela_origem) tabela_origem, MIN(LEFT(p.chave_original, 200)) chave_original, MAX(p.criado_em) visto"
+            " FROM {de} JOIN {k}.conector_origem o ON o.tabela_origem=p.tabela_origem"
             " AND o.chave_original=p.chave_original"
             # revisão W4R (2): só paciente que existe no destino (a chave estrangeira da coluna gerada derrubaria o INSERT inteiro)
             " JOIN {b}.paciente pa ON pa.id=o.id_destino"
-            " WHERE p.regra IN ({r}){ft} AND p.chave_original IS NOT NULL AND {ab}"
+            " WHERE p.chave_original IS NOT NULL AND {ab}"
             " AND o.entidade_destino=%s AND o.id_destino IS NOT NULL AND o.excluido_em IS NULL"
             " GROUP BY p.regra, o.id_destino) x"
             " ON DUPLICATE KEY UPDATE"
@@ -104,17 +115,19 @@ def publicar(cr, banco, ctl, tabelas=None, lista=None):
             " gravidade=IF({t}.situacao='nao_se_aplica', {t}.gravidade, VALUES(gravidade)),"
             " tabela_origem=IF({t}.situacao='nao_se_aplica', {t}.tabela_origem, VALUES(tabela_origem)),"
             " chave_original=IF({t}.situacao='nao_se_aplica', {t}.chave_original, VALUES(chave_original))"
-        ).format(b=b, t=TABELA, k=k, gv=_GRAV, agora=AGORA, r=ph_r, ft=filtro_t, ab=_aberta_ctl(k, "p"), m=_mudou(),
-                 re=_REABRE)
-        c.execute(sql_ins, [ENTIDADE] + list(lista) + args_t + [ENTIDADE])
+        ).format(b=b, t=TABELA, k=k, gv=_GRAV, agora=AGORA, de=_de_regras(k, ph_r, filtro_t), ab=_aberta_ctl(k, "p"),
+                 m=_mudou(), re=_REABRE)
+        c.execute(sql_ins, [ENTIDADE] + list(lista) + args_t + [ENTIDADE])  # a ordem dos %s não muda
         n_ins = c.rowcount
         # aberta no cliente sem pendência aberta no controle: resolvida pela carga
         c.execute(
             ("UPDATE {b}.{t} t SET t.situacao='resolvida', t.resolvido_em={agora}, t.resolvido_por=NULL,"
              " t.alterado_em={agora}, t.versao=t.versao+1"
              " WHERE t.situacao='aberta' AND t.entidade=%s AND t.regra IN ({r}){ft2} AND NOT EXISTS ("
-             "SELECT 1 FROM {k}.pendencia p JOIN {k}.conector_origem o ON o.tabela_origem=p.tabela_origem"
-             " AND o.chave_original=p.chave_original WHERE p.regra=t.regra AND o.entidade_destino=t.entidade"
+             # J-11: parte do de-para do paciente da linha (ix_conector_origem_destino) e lê a pendência pela chave
+             # (ix_pendencia_mesma), nunca a varredura das pendências da regra por linha do cliente
+             "SELECT 1 FROM {k}.conector_origem o STRAIGHT_JOIN {k}.pendencia p ON p.tabela_origem=o.tabela_origem"
+             " AND p.regra=t.regra AND p.chave_original=o.chave_original WHERE o.entidade_destino=t.entidade"
              " AND o.id_destino=t.id_destino AND o.excluido_em IS NULL AND {ab})").format(
                 b=b, t=TABELA, k=k, agora=AGORA, r=ph_r, ft2=filtro_t2, ab=_aberta_ctl(k, "p")),
             [ENTIDADE] + list(lista) + args_t)
