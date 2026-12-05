@@ -7,7 +7,7 @@
 -- Só cria o papel, concede e retira: nenhuma tabela nem dado é alterado. Cada GRANT vem seguido do REVOKE do que a
 -- tabela não deve ter, para que reaplicar o anexo convirja (a tabela que passou à exclusão lógica perde o DELETE).
 -- Depois, atribua o papel à conta da aplicação e torne-o o papel padrão dela (GRANT e SET DEFAULT ROLE).
--- 3755 tabelas. Só de acréscimo: cliente_evento, conta_plataforma_evento, modelo_documento_evento, sessao_suporte_aviso, sugestao_notificacao_resolvida, trilha_auditoria, trilha_auditoria_fecho, trilha_encadeamento_inicio; tabela com exclusão lógica e tabela clínica não recebem DELETE.
+-- 3756 tabelas. Só de acréscimo: cliente_evento, conta_plataforma_evento, modelo_documento_evento, sessao_suporte_aviso, sugestao_notificacao_resolvida, trilha_auditoria, trilha_auditoria_fecho, trilha_encadeamento_inicio; tabela com exclusão lógica e tabela clínica não recebem DELETE.
 
 CREATE ROLE IF NOT EXISTS papel_aplicacao;
 
@@ -294,6 +294,8 @@ GRANT SELECT, INSERT, UPDATE ON analise_salva_permissao TO papel_aplicacao;
 REVOKE DELETE ON analise_salva_permissao FROM papel_aplicacao;
 GRANT SELECT, INSERT, UPDATE ON analito TO papel_aplicacao;
 REVOKE DELETE ON analito FROM papel_aplicacao;
+GRANT SELECT, INSERT, UPDATE ON anexo_complemento_autorizacao TO papel_aplicacao;
+REVOKE DELETE ON anexo_complemento_autorizacao FROM papel_aplicacao;
 GRANT SELECT, INSERT, UPDATE ON anexo_contrato TO papel_aplicacao;
 REVOKE DELETE ON anexo_contrato FROM papel_aplicacao;
 GRANT SELECT, INSERT, UPDATE ON anexo_prontuario TO papel_aplicacao;

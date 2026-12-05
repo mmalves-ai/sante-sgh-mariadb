@@ -341,6 +341,8 @@ export async function limparNegocio(nucleo: NucleoProprio, m: MassaOperadora): P
       est,
     );
     await e.executar('DELETE FROM negativa_cobertura WHERE estabelecimento_id IN (?, ?)', est);
+    // P10-P09: os anexos da resposta ao complemento antes do histórico (FK do evento).
+    await e.executar('DELETE FROM anexo_complemento_autorizacao WHERE estabelecimento_id IN (?, ?)', est);
     await e.executar(
       'DELETE h FROM pedido_autorizacao_plano_historico h JOIN pedido_autorizacao_plano p ON p.id = h.pedido_autorizacao_plano_id WHERE p.estabelecimento_id IN (?, ?)',
       est,

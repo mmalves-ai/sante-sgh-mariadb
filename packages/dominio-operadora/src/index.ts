@@ -71,3 +71,5 @@ export * from './portais-operadora.js';
 export * from './desconto-folha.js';
 // 08-SGO L103 (P10): cadastro das regras de cobertura do rol, das alçadas do autorizador e a ligação ao auditor.
 export * from './cadastro-rol-alcada.js';
+// 08-SGO L98 (P10-08a): coparticipação e franquia lançadas da conta médica recebida.
+export * from './coparticipacao-conta.js';

@@ -1,4 +1,4 @@
--- 0001_papeis_por_modulo.aplicar (alcance e77994a1ee0c). Gerado por pnpm privilegios:gerar; não edite à mão.
+-- 0001_papeis_por_modulo.aplicar (alcance c50628f48855). Gerado por pnpm privilegios:gerar; não edite à mão.
 -- Rodar no banco de cada cliente (USE <banco do cliente>), pela TI, com autorização do dono para o passo.
 -- Sem efeito sozinho: o papel só reduz privilégio quando a conta da API o usa (conta por módulo com
 -- SET DEFAULT ROLE, ou SET ROLE por operação no núcleo). Esse passo está pedido e ainda não existe.
@@ -2613,6 +2613,7 @@ GRANT SELECT, INSERT, UPDATE ON agrupamento_reajuste_coletivo TO sgh_mod_operado
 GRANT SELECT, INSERT, UPDATE ON agrupamento_reajuste_contrato TO sgh_mod_operadora;
 GRANT SELECT, INSERT, UPDATE ON alcada_autorizador_plano TO sgh_mod_operadora;
 GRANT SELECT ON aliquota_tributo_vigencia TO sgh_mod_operadora;
+GRANT SELECT, INSERT ON anexo_complemento_autorizacao TO sgh_mod_operadora;
 GRANT SELECT, INSERT, UPDATE ON apuracao_taxa_saude_suplementar TO sgh_mod_operadora;
 GRANT SELECT, INSERT, UPDATE ON area_abrangencia_produto TO sgh_mod_operadora;
 GRANT SELECT, INSERT, UPDATE ON arquivo TO sgh_mod_operadora;
@@ -2721,6 +2722,7 @@ GRANT SELECT, INSERT, UPDATE ON junta_divergencia_tecnica TO sgh_mod_operadora;
 GRANT SELECT, INSERT, UPDATE ON lancamento_avulso_prestador TO sgh_mod_operadora;
 GRANT SELECT, INSERT, UPDATE ON lancamento_conta_beneficiario TO sgh_mod_operadora;
 GRANT SELECT, INSERT, UPDATE ON lancamento_contabil TO sgh_mod_operadora;
+GRANT SELECT, INSERT ON lancamento_coparticipacao TO sgh_mod_operadora;
 GRANT SELECT, INSERT, UPDATE ON limite_utilizacao_periodo TO sgh_mod_operadora;
 GRANT SELECT, INSERT, UPDATE ON local_atendimento_rede TO sgh_mod_operadora;
 GRANT SELECT, INSERT, UPDATE ON lote_conta_recebida TO sgh_mod_operadora;

@@ -58,6 +58,7 @@ export const esquemaLimite = z
     consideraMesAtendimento: z.boolean().default(false),
     reiniciaAniversarioContrato: z.boolean().default(false),
     consideraPrestador: z.boolean().default(false),
+    nivelAcumulo: z.number().int().positive().nullable().default(null),
     acaoExcedente: z.enum(ACOES_EXCEDENTE as unknown as [string, ...string[]]),
     inicio: data,
     fim: data.nullable().default(null),
