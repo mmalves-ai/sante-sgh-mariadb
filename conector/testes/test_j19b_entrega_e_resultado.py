@@ -53,7 +53,8 @@ DADOS = {
                  [(1, 100, 2024, 5, 3, 7), (2, 200, 2024, 6, None, None), (3, 300, 2024, 7, 9, 8),
                   (4, 400, 2024, 8, 4, None)]),
     "GELANPAC": (["ID", "DOC_SAI", "ANO_SAI", "MES_SAI", "LOCAL"],
-                 [(10, 100, 2024, 5, 3), (11, None, None, None, 4), (12, 999, 2024, 5, 4), (13, 400, 2024, 8, 4)]),
+                 [(10, 100, 2024, 5, 3), (11, None, None, None, 4), (12, 999, 2024, 5, 4), (13, 400, 2024, 8, 4),
+                  (14, 300, 2024, 7, 4)]),
     "GELOCARM": (["COD"], [(3,), (4,)]),
     "TBLOCCON": (["COD", "NOME", "CDC"], [(7, "UTI", 50), (4, "Posto 4", 60)]),
 }
@@ -103,8 +104,13 @@ class Armazem136(unittest.TestCase):
         self.assertEqual((v["origem_local_estoque_id"], recusa), (None, None))
         self.assertIn(AVISO, pend)
 
-    def test_documento_informado_e_nao_achado_recusa(self):
-        _v, _p, recusa = self._arm(None, 12)
+    def test_documento_do_lancamento_inexistente_na_origem_entra_nulo_com_aviso(self):
+        v, pend, recusa = self._arm(None, 12)  # J-19d: DOC_SAI preenchido, documento inexistente em GECADSAI
+        self.assertEqual((v["origem_local_estoque_id"], recusa), (None, None))
+        self.assertIn(AVISO, pend)
+
+    def test_documento_do_lancamento_com_armazem_nao_achado_recusa(self):
+        _v, _p, recusa = self._arm(None, 14)  # J-19d: o documento existe (ARM 9), o armazém não: recusa
         self.assertIsNotNone(recusa)
 
     def test_armazem_informado_e_nao_achado_recusa(self):
