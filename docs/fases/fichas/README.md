@@ -30,15 +30,15 @@ Situação recontada por script na integrar-1, grupo C (25/11), pelas linhas de 
 | Ficha | Linhas | F7 (cob/par/falta) | F8 (cob/par/falta) | Cobertas | E2E |
 | --- | ---: | ---: | ---: | ---: | --- |
 | [01 Administração, segurança e BI](F78-01-administracao.md) | 10 | 1/1/0 | 8/0/0 | 9 | integrar-4 (26/11, E2E dos lotes 1 e 2, commits 1b196ec7 e c1eec038): 1 de 1 funções Parciais com E2E verde viraram Coberta |
-| [02 Cadastro, recepção e agenda](F78-02-cadastro-recepcao-agenda.md) | 19 | 4/1/0 | 13/1/0 | 17 | integrar-4 (26/11, E2E dos lotes 1 e 2, commits 1b196ec7 e c1eec038): 3 de 4 funções Parciais com E2E verde viraram Coberta |
+| [02 Cadastro, recepção e agenda](F78-02-cadastro-recepcao-agenda.md) | 19 | 4/1/0 | 14/0/0 | 18 | integrar-4 (26/11, E2E dos lotes 1 e 2, commits 1b196ec7 e c1eec038): 3 de 4 funções Parciais com E2E verde viraram Coberta |
 | [03 Prontuário](F78-03-prontuario.md) | 23 | 8/0/0 | 15/0/0 | 23 | integrar-4 (26/11, E2E dos lotes 1 e 2, commits 1b196ec7 e c1eec038): 2 de 4 funções Parciais com E2E verde viraram Coberta |
 | [04 Internação, centro cirúrgico e hotelaria](F78-04-internacao-cc-hotelaria.md) | 33 | 17/0/0 | 16/0/0 | 33 | integrar-4 (26/11, E2E dos lotes 1 e 2, commits 1b196ec7 e c1eec038): 3 de 4 funções Parciais com E2E verde viraram Coberta |
 | [05 Diagnóstico e suprimentos](F78-05-diagnostico-suprimentos.md) | 19 | 10/0/0 | 9/0/0 | 19 | integrar-4 (26/11, E2E dos lotes 1 e 2, commits 1b196ec7 e c1eec038): 3 de 5 funções Parciais com E2E verde viraram Coberta |
 | [06 Faturamento](F78-06-faturamento.md) | 24 | 15/0/0 | 9/0/0 | 24 | integrar-4 (26/11, E2E dos lotes 1 e 2, commits 1b196ec7 e c1eec038): 0 de 5 funções Parciais com E2E verde viraram Coberta |
 | [07 Financeiro e pessoas](F78-07-financeiro-pessoas.md) | 42 | 26/0/0 | 16/0/0 | 42 | integrar-4 (26/11, E2E dos lotes 1 e 2, commits 1b196ec7 e c1eec038): 8 de 10 funções Parciais com E2E verde viraram Coberta |
 | [08 Operadora e integrações](F78-08-operadora-integracoes.md) | 25 | 19/0/0 | 6/0/0 | 25 | integrar-4 (26/11, E2E dos lotes 1 e 2, commits 1b196ec7 e c1eec038): 3 de 7 funções Parciais com E2E verde viraram Coberta |
-| [09 Completude](F78-09-completude.md) | 18 | 6/1/0 | 10/1/0 | 16 | integrar-4 (26/11, E2E dos lotes 1 e 2, commits 1b196ec7 e c1eec038): 1 de 5 funções Parciais com E2E verde viraram Coberta |
-| **Total** | **213** | **106/3/0** | **102/2/0** | **208** | |
+| [09 Completude](F78-09-completude.md) | 18 | 7/0/0 | 10/1/0 | 17 | integrar-4 (26/11, E2E dos lotes 1 e 2, commits 1b196ec7 e c1eec038): 1 de 5 funções Parciais com E2E verde viraram Coberta |
+| **Total** | **213** | **107/2/0** | **103/1/0** | **210** | |
 
 ## Integração (24/11)
 
