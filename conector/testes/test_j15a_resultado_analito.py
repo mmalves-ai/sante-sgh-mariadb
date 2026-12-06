@@ -8,7 +8,7 @@ imita o formato de um nome de coluna.
 
 J-15c (decisões 131 e 132), pelo motor (`_valores` com o plano real de L7-03/L7-04) e dados falsos:
 - o exame sem componente na origem (nenhuma linha de SITABELE pelo mnemônico) grava o seu analito (secundário antes) e
-  o vínculo exame_analito de ordem 0; o exame com componentes fica inalterado (sem analito extra, sem pendência);
+  o vínculo exame_analito de ordem 0; o exame com componentes grava o analito sem o vínculo (J-19b, decisão 138);
 - o resultado com ELEMENTO=0 liga ao analito que o exame gravou (`SITABPRO(ATO,EXAME)/analito`); o de componente
   segue pela SITABELE;
 - o componente sem valor na origem grava sem valor (o CHECK relaxa só no migrado: 10_SADT/99zw_j15) com o aviso
@@ -113,10 +113,13 @@ class ExameDeResultadoUnico(unittest.TestCase):
         self.assertEqual((str(ea["ordem"]), str(ea["obrigatorio"])), ("0", "0"))
         self.assertNotIn("pai_ambiguo", pend)
 
-    def test_exame_com_componentes_inalterado(self):
+    def test_exame_com_componentes_grava_o_analito_sem_vinculo(self):
+        # J-19b (decisão 138, emenda da 131): o analito do próprio exame também no exame com componentes (o resultado
+        # ELEMENTO=0 dele liga ao analito); sem o vínculo exame_analito, a tela de digitação não ganha campo
         vals, pend = self._exame("HEM")
         self.assertTrue(vals.get("exame"))
-        self.assertFalse(vals.get("analito"))
+        (_s, a), = vals["analito"]
+        self.assertEqual(a["codigo"], "EXAME-7")
         self.assertFalse(vals.get("exame_analito"))
         self.assertNotIn("pai_ambiguo", pend)
         self.assertNotIn("escolha_pelo_menor", pend)

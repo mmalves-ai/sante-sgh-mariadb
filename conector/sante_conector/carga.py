@@ -238,7 +238,9 @@ GRAVIDADE_FILTRO = "baixa"
 FILTROS_COM_PROVA = frozenset({
     "movimento_sem_lote", "sem_conteudo_util", "dose_alem_do_numero_de_doses", "fator_conversao_zero",
     "formula_sem_expressao", "lote_quantidade_zero", "ponto_fora_da_escala",
-    "atendimento_inexistente_origem"})  # J-4 (decisão 114): procedimento da recepção sem atendimento na origem
+    "atendimento_inexistente_origem",  # J-4 (decisão 114): procedimento da recepção sem atendimento na origem
+    "checagem_item_protocolo_sem_paciente",  # J-19c (decisão 137): horário de item de protocolo, sem paciente
+    "assinatura_exame_excluido_origem"})  # J-19c (decisão 140): assinatura de exame excluído na origem
 FILTROS_SEM_PROVA = frozenset({"licenca_nao_comprovada", "aguarda_dimensao_no_modelo"})
 
 
