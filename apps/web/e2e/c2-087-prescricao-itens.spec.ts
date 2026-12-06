@@ -6,7 +6,7 @@
 // No fim, o corpo do pedido de verificação prova que as etapas, a etapa de cada componente, a dose máxima, os tempos
 // da VMI, a pressão de suporte, a duração da VNI e a indicação do hemocomponente saíram do editor.
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { semViolacaoAxe, vigiarExternas } from './ajuda.js';
+import { conectadoNaRedeIsolada, semViolacaoAxe, vigiarExternas } from './ajuda.js';
 import { escolher } from './combos.js';
 
 const SENHA = 'Sintetico#2026';
@@ -35,6 +35,9 @@ const combo = (area: Locator, nome: string) => area.getByRole('combobox', { name
 const itens = (page: Page) => page.locator('tr[data-testid^="item-"]');
 
 test.describe('Prescrição: itens da gravação própria @C2-087', () => {
+  // Na rede isolada da VM o navegador nasce com navigator.onLine falso e a tela bloqueia a assinatura (sem conexão):
+  // o helper segue só os eventos online/offline (o setOffline do contexto continua valendo).
+  test.beforeEach(async ({ page }) => conectadoNaRedeIsolada(page));
   test.setTimeout(90_000);
 
   test('solução em duas etapas, "se necessário" com dose máxima, VMI, VNI e hemocomponente; axe', async ({

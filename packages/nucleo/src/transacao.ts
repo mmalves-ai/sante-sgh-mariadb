@@ -13,6 +13,7 @@ import {
   erroDeConexao,
   errnoDe,
 } from './erros.js';
+import { retencaoAtual } from './retencao.js';
 import { comRastro } from './telemetria.js';
 
 export type Linha = Record<string, unknown>;
@@ -204,6 +205,9 @@ export async function lerSomente<T>(
 ): Promise<T> {
   const ctx = conferirContexto(contexto);
   conferirCliente(fonte, ctx);
+  // Numa requisição com as escritas retidas (C2-011), depois da primeira escrita a leitura vai pela conexão retida.
+  const retida = retencaoAtual()?.conexaoDe(fonte.banco);
+  if (retida) return fn(leitorSobre(retida, config, ctx.cliente));
   const conexao = await fonte.obter();
   let descartar = false;
   try {
@@ -236,6 +240,12 @@ export async function escreverTransacao<T>(
 ): Promise<T> {
   const ctx = conferirContexto(contexto);
   conferirCliente(fonte, ctx);
+  // Requisição com as escritas retidas (C2-011): a escrita fica num SAVEPOINT da transação retida, sem confirmar;
+  // quem abriu a retenção confirma ou desfaz tudo no fim.
+  const retencao = confirmar ? retencaoAtual() : null;
+  if (retencao)
+    // Tudo (numerador inclusive) na conexão retida: nenhuma escrita pede uma 2ª conexão ao pool.
+    return retencao.escrever(fonte, (c) => fn(escritorSobre(c, config, ctx.cliente)));
   const conexao = await fonte.obter();
   let descartar = false;
   try {

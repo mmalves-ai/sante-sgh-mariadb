@@ -188,6 +188,7 @@
     "src/modulos/config/configuracao-propria.int.spec.ts",
     "src/modulos/config/dominios-propria.int.spec.ts",
     "src/modulos/config/dominios-catalogo.spec.ts",
+    "src/modulos/config/dominios-grupo-contrato.spec.ts",
     "src/modulos/agenda/agenda.spec.ts",
     "src/modulos/agenda/duracao-informada.spec.ts",
     "src/modulos/agenda/espera-prioridade-memoria.spec.ts",

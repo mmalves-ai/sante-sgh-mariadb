@@ -210,7 +210,7 @@ describe.skipIf(SEM_BANCO)('dados demográficos do paciente no banco próprio', 
     const capacidade = await idDe('capacidade_civil', 'codigo', 'plena');
     const pais = Number((await um('SELECT MIN(id) AS id FROM pais_referencia', []))?.['id'] ?? 0);
     const orientacao = await idDe('orientacao_sexual_declarada', 'codigo', 'nao_declarado');
-    const familia = await idDe('situacao_convivio_familiar', 'codigo_esus', '6');
+    const familia = await idDe('situacao_convivio_familiar', 'codigo', 'vive_so');
     expect([orientacao, familia].every((x) => x > 0)).toBe(true);
     const busca = await demografia.ocupacoes(c(), 'enferm');
     expect(busca.itens.length).toBeGreaterThan(0);
@@ -467,10 +467,9 @@ describe.skipIf(SEM_BANCO)('dados demográficos do paciente no banco próprio', 
       [novo, true, '2026-11-01', null, `IRMA ${NOME}`],
       [id, false, '2026-10-01', '2026-10-20', null],
     ]);
-    // A doença crônica não entra na lista de vulnerabilidades (listas separadas).
-    expect((await demografia.demografia(c(), adulta, true)).vulnerabilidades.some((v) => v.id === id)).toBe(
-      false,
-    );
+    // A doença crônica não entra na lista de vulnerabilidades (listas separadas): a lista de vulnerabilidades é a
+    // mesma de antes das doenças crônicas (os ids são de tabelas diferentes e podem coincidir; não se comparam).
+    expect((await demografia.demografia(c(), adulta, true)).vulnerabilidades).toEqual(d.vulnerabilidades);
     expect(
       await contar(
         'SELECT COUNT(*) AS n FROM paciente_condicao_cronica WHERE paciente_id = ? AND excluido_em IS NOT NULL',

@@ -12,6 +12,7 @@ import {
 } from './executor.js';
 import { hashEntrada, jsonCanonico } from './idempotencia.js';
 import { escreverTransacao } from './transacao.js';
+import { abrirRetencao } from './retencao.js';
 
 const CTX: ContextoOperacao = {
   cliente: 'teste_duble',
@@ -501,5 +502,21 @@ describe('Executor: trava otimista', () => {
     expect(() => definirOperacao({ ...incluir, nome: 'X' })).toThrow(/Nome/);
     expect(() => definirOperacao({ ...incluir, tabelas: [] })).toThrow(/sem tabelas/);
     expect(() => definirOperacao({ ...incluir, tabelas: ['Tabela-Ruim'] })).toThrow(/inválido/);
+  });
+});
+
+describe('Executor na requisição retida (C2-011)', () => {
+  it('o aviso do outbox só sai depois da confirmação final; desfeita a retenção, não sai', async () => {
+    for (const fim of ['confirmar', 'desfazer'] as const) {
+      const b = banco();
+      const aoConfirmar = vi.fn();
+      const ex = new Executor(b.dependencias({ aoConfirmar }));
+      const r = abrirRetencao();
+      await r.rodar(() => ex.executar(incluir, 'teste_duble', { descricao: 'Gasolina' }, CTX));
+      expect(aoConfirmar).not.toHaveBeenCalled();
+      await r[fim]();
+      if (fim === 'confirmar') expect(aoConfirmar).toHaveBeenCalledWith('teste_duble', [103]);
+      else expect(aoConfirmar).not.toHaveBeenCalled();
+    }
   });
 });

@@ -5,7 +5,7 @@
 // Sessão real sobre a fonte sintética e a porta da prescrição em MEMÓRIA (refeições, alimentos e medidas
 // SINTÉTICOS; nada vai à cópia). axe sem violação séria.
 import { expect, test, type Page } from '@playwright/test';
-import { semViolacaoAxe, vigiarExternas } from './ajuda.js';
+import { conectadoNaRedeIsolada, semViolacaoAxe, vigiarExternas } from './ajuda.js';
 import { escolher } from './combos.js';
 
 const SENHA = 'Sintetico#2026';
@@ -22,6 +22,7 @@ test.describe('Dieta com composição por refeição @F33 @C1-005', () => {
   test.setTimeout(90_000);
   test('dieta livre: titular e substituto na refeição, recusa na hora e inclusão; axe', async ({ page }) => {
     const externas = vigiarExternas(page);
+    await conectadoNaRedeIsolada(page);
     await entrar(page, 'SINT.MEDICO');
     await page.goto('/pep/prescricao');
     await page.getByTestId('busca-paciente-prescricao').fill('jose');

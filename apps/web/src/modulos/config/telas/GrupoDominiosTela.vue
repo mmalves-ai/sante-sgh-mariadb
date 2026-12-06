@@ -53,7 +53,7 @@ const consultas = useQuery({
 });
 const md = computed(() => MESTRE_DETALHE[props.subitem as SubitemDominio] ?? null);
 const doItem = computed(() =>
-  (dominios.data.value?.dominios ?? []).filter((d) => d.subitem === idItem.value),
+  (dominios.data.value?.dominios ?? []).filter((d) => d.subitem === props.subitem),
 );
 /** Os detalhes do mestre aparecem com ele; o seletor mostra o mestre e os demais domínios do item. */
 const opcoes = computed(() => {

@@ -4,6 +4,7 @@
 // Melhoria: nada de declaração à mão por tabela nem de opções de menu do sistema de origem; o rótulo é o comentário
 // da tabela e da coluna, a obrigatoriedade é o NOT NULL sem padrão, o tamanho é o da coluna e a referência é a FK.
 // Melhoria: booleano é booleano (Sim/Não na tela, verdadeiro/falso no banco), sem letra S/N.
+import { dominioPublico } from '@sgh/contratos';
 import type { AcaoDominio, CampoDescrito, NaturezaDominio, SubitemDominio, ValorCampo } from '@sgh/contratos';
 import { TABELAS_DOMINIO } from './dominios-tabelas.js';
 
@@ -70,6 +71,67 @@ export const MODULO_DA_AREA: Readonly<Record<string, string>> = {
   QUA: 'qualidade',
   REL: 'relatorio',
 };
+
+/**
+ * O subitem da árvore do domínio: o declarado no contrato (`DOMINIOS_DECLARADOS`, por módulo e recurso) vence; sem
+ * declaração, o derivado da área. Antes, só a área contava, e o grupo do item de menu próprio (ex.: Locais de
+ * assistência, subitem `prescricaoLocais`) ficava vazio porque o domínio caía em `clinicos`.
+ */
+export function subitemDoDominio(
+  modulo: string,
+  recurso: string,
+  area: string,
+  tabela?: string,
+): SubitemDominio {
+  const dono = tabela === undefined ? undefined : CONTRATO_DA_TABELA[tabela];
+  if (dono !== undefined) {
+    const [m, r] = dono.split('.') as [string, string];
+    const declarado = dominioPublico(m, r)?.subitem;
+    if (declarado !== undefined) return declarado;
+  }
+  return dominioPublico(modulo, recurso)?.subitem ?? subitemDaArea(area);
+}
+
+/**
+ * Tabela de domínio cuja área do modelo é de um módulo e cujo vocabulário o contrato declara em OUTRO módulo, com o
+ * mesmo recurso (ex.: os domínios da operadora com a tabela na área SGO, a origem do bem patrimonial na área FIN): o
+ * `modulo.recurso` do contrato dono dá o subitem (o grupo da tela). A permissão não muda: continua
+ * `<módulo da área>.<recurso>.<ação>`. Decisão do módulo dono por tabela (vocabulário, quem cadastra e mantém) na
+ * obra (docs/obra/decisoes-tomadas.md). Fora do mapa, de propósito: `origem_lancamento` (a origem do lançamento da
+ * conta, não a do lançamento contábil) e a segunda declaração de `tipo_lancamento` (a operadora usa o próprio tipo de
+ * lançamento da fatura) e `tipo_endereco` (a finalidade do endereço da pessoa é do cadastro, a operadora só usa).
+ * O spec dominios-grupo-contrato.spec.ts aponta toda tabela nova nessa situação.
+ */
+export const CONTRATO_DA_TABELA: Readonly<Record<string, string>> = {
+  regional_saude: 'catalogo.regionalSaude',
+  criticidade_area: 'internacao.criticidadeArea',
+  modo_ventilatorio: 'pep.modoVentilatorio',
+  bandeira_cartao: 'recepcao.bandeiraCartao',
+  caracteristica_dieta: 'pep.caracteristicaDieta',
+  tipo_lancamento: 'financeiro.tipoLancamento',
+  tipo_prestador_repasse: 'repasse.tipoPrestadorRepasse',
+  oid_icp: 'documento.oidIcp',
+  tipo_certificado: 'documento.tipoCertificado',
+  tipo_acomodacao_plano: 'operadora.tipoAcomodacaoPlano',
+  incidencia_comissao: 'operadora.incidenciaComissao',
+  classificacao_plano: 'operadora.classificacaoPlano',
+  tipo_franquia: 'operadora.tipoFranquia',
+  tipo_movimentacao_valor: 'operadora.tipoMovimentacaoValor',
+  papel_venda: 'operadora.papelVenda',
+  funcao_portal_prestador: 'operadora.funcaoPortalPrestador',
+  critica_autorizacao: 'operadora.criticaAutorizacao',
+  situacao_fornecimento: 'operadora.situacaoFornecimento',
+  origem_cobranca_plano: 'operadora.origemCobrancaPlano',
+  origem_guia_plano: 'operadora.origemGuiaPlano',
+  tipo_guia_plano: 'operadora.tipoGuiaPlano',
+  origem_bem: 'patrimonio.origemBem',
+  tipo_responsavel_bem: 'patrimonio.tipoResponsavelBem',
+};
+
+/** O subitem derivado só da área (o padrão quando o contrato não declara o domínio). */
+export function subitemDaArea(area: string): SubitemDominio {
+  return SUBITEM_DA_AREA[area] ?? 'hotelaria';
+}
 
 const SUBITEM_DA_AREA: Readonly<Record<string, SubitemDominio>> = {
   CAD: 'demograficos',
@@ -227,7 +289,7 @@ export function declararDominio(
     recurso: camelo(tabela),
     tabela,
     rotulo: rotuloDaTabela(tabela, comentario),
-    subitem: SUBITEM_DA_AREA[area] ?? 'hotelaria',
+    subitem: subitemDoDominio(modulo, camelo(tabela), area, tabela),
     natureza: sistema ? 'sistema' : 'editavel',
     ...(sistema ? { motivoSomenteLeitura: sistema } : {}),
     acoes: sistema ? ['ler', 'exportar'] : ['ler', 'criar', 'editar', 'inativar', 'exportar'],

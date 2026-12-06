@@ -30,8 +30,8 @@ CHAVE = {
     # Raça/cor pelo código do IBGE e nacionalidade pelo código do cadastro nacional de usuários do SUS (F3.1-07).
     "classificacao_raca_cor": "codigo_ibge",
     "nacionalidade": "codigo_cadsus",
-    # Situação de convívio familiar pelo código oficial da tabela do cadastro (09-AREA linha 73).
-    "situacao_convivio_familiar": "codigo_esus",
+    # C1-099: a situação de convívio familiar usa o código próprio (`codigo`, o padrão); os códigos 1 a 6 e 9 que
+    # serviam de chave não existem no LEDI do e-SUS APS (migração 03_CAD/99zv_c1099).
 }
 
 

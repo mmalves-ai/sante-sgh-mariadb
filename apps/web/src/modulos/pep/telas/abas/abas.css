@@ -91,3 +91,12 @@ h2,
 h3 {
   margin: 0;
 }
+/* O resumo das seções que abrem (details/summary: histórico e alteração da alergia) fica empilhado no cartão: alvo
+   mínimo de 24 px (WCAG 2.5.8, axe target-size), com folga: medido em 23,7 px livres com 24 px exatos (o vizinho
+   encosta uma fração de pixel), como nas outras telas (2rem). */
+summary {
+  min-height: 2rem;
+  display: list-item;
+  padding-block: 0.25rem;
+  cursor: pointer;
+}

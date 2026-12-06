@@ -27,6 +27,7 @@ import {
 } from '@sgh/nucleo';
 import { z } from 'zod';
 import type { ContextoPorta } from './porta.js';
+import { RECURSOS_BASE, SQL_DOS_RECURSOS } from './resolvedores/index.js';
 import type { NucleoCadastro } from './porta-propria.js';
 import type { RegistroTrilhaTela } from './tipos.js';
 
@@ -563,13 +564,15 @@ export class AcessoRestritoProprio {
 
   /**
    * Paciente de um recurso clínico (o filtro das rotas que trazem o atendimento, a internação, o agendamento ou o ato
-   * cirúrgico em vez do paciente). Recurso inexistente: null (a rota segue e responde o seu próprio 404).
+   * cirúrgico em vez do paciente, ou um tipo do registro dos resolvedores, pelo SELECT dele, validado ao carregar).
+   * Recurso inexistente: null (a rota segue e responde o seu próprio 404). Tipo desconhecido: recusa (503 no filtro).
    */
-  async pacienteDoRecurso(
-    tipo: 'atendimento' | 'internacao' | 'agendamento-cirurgico' | 'ato-cirurgico',
-    id: number,
-  ): Promise<number | null> {
+  async pacienteDoRecurso(tipo: string, id: number): Promise<number | null> {
+    const sqlDoRegistro = SQL_DOS_RECURSOS.get(tipo);
+    if (!sqlDoRegistro && !(RECURSOS_BASE as readonly string[]).includes(tipo))
+      throw new Error('Recurso do acesso restrito sem resolvedor.');
     const r = await this.ler('acesso-restrito-recurso', (l) => {
+      if (sqlDoRegistro) return l.uma(sqlDoRegistro, [id]);
       switch (tipo) {
         case 'atendimento':
           return l.uma('SELECT paciente_id FROM atendimento WHERE id = ?', [id]);
@@ -579,9 +582,12 @@ export class AcessoRestritoProprio {
           return l.uma('SELECT paciente_id FROM agendamento_cirurgico WHERE id = ?', [id]);
         case 'ato-cirurgico':
           return l.uma('SELECT paciente_id FROM ato_cirurgico WHERE id = ?', [id]);
+        default:
+          return Promise.resolve(null);
       }
     });
-    return r ? Number(r['paciente_id']) : null;
+    // Recurso sem paciente (bolsa em estoque, aviso geral): null, nunca 0.
+    return r && r['paciente_id'] != null ? Number(r['paciente_id']) : null;
   }
 
   /**

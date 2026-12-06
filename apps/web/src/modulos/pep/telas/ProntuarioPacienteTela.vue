@@ -129,6 +129,35 @@ async function exportar(): Promise<void> {
     erroExportar.value = e;
   }
 }
+
+// O cabeçalho do paciente e as abas ficam fixos no topo (.fixo) dentro da área que rola (na casca larga é o conteúdo
+// principal, não a página): essa área desconta a altura do cabeçalho na rolagem (scroll-padding-top), para o controle
+// que recebe o foco, o clique ou o scrollIntoView não ficar escondido atrás dele (WCAG 2.4.11 e 2.5.8; medido no E2E
+// da alergia: o resumo "Ver o histórico" ficava 21 de 32 px livres sob os atalhos do cabeçalho).
+const fixo = ref<HTMLElement | null>(null);
+function areaQueRola(el: HTMLElement): HTMLElement {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    if (/(auto|scroll)/.test(getComputedStyle(p).overflowY)) return p;
+  }
+  return document.documentElement;
+}
+let rolagem: HTMLElement | null = null;
+const observador =
+  typeof ResizeObserver === 'undefined'
+    ? null
+    : new ResizeObserver(([e]) => {
+        if (!e) return;
+        rolagem = areaQueRola(e.target as HTMLElement);
+        rolagem.style.scrollPaddingTop = `${Math.ceil(e.target.getBoundingClientRect().height)}px`;
+      });
+watch(fixo, (atual, antigo) => {
+  if (antigo) observador?.unobserve(antigo);
+  if (atual) observador?.observe(atual);
+});
+onUnmounted(() => {
+  observador?.disconnect();
+  if (rolagem) rolagem.style.scrollPaddingTop = '';
+});
 </script>
 
 <template>
@@ -137,7 +166,7 @@ async function exportar(): Promise<void> {
     <MensagemErro v-if="cab.isError.value" :erro="cab.error.value" />
     <p v-else-if="!cab.data.value" role="status">{{ t('pep.doc.carregando') }}</p>
     <template v-else>
-      <div class="fixo">
+      <div ref="fixo" class="fixo">
         <SanteCabecalhoPaciente :paciente="cab.data.value.contexto" />
         <PrecaucaoNoCabecalho :paciente="id" />
         <AvisoRedePaciente :paciente="id" />

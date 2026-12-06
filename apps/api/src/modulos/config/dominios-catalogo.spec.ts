@@ -1,10 +1,14 @@
 // Unidade da declaração derivada dos metadados (dominios-catalogo.ts): puro, sem banco.
+import { DOMINIOS_DECLARADOS } from '@sgh/contratos';
 import { describe, expect, it } from 'vitest';
 import {
   camelo,
   type ColunaMeta,
   declararDominio,
   ErroValorCampo,
+  MODULO_DA_AREA,
+  subitemDaArea,
+  subitemDoDominio,
   tabelasDeDominio,
   valoresParaBanco,
   valorParaTela,
@@ -156,5 +160,81 @@ describe('declaração do domínio pelos metadados', () => {
     expect(t.size).toBeGreaterThan(600);
     for (const nome of t.keys()) expect(nome).toMatch(/^[a-z][a-z0-9_]*$/);
     expect(camelo('grau_priorizacao_gut')).toBe('grauPriorizacaoGut');
+  });
+});
+
+describe('subitem do domínio: o declarado no contrato vence o derivado da área', () => {
+  const basicas = [
+    col('id', 'bigint'),
+    col('codigo', 'varchar', { tamanho: 30 }),
+    col('descricao', 'varchar', { tamanho: 150 }),
+    col('ativo', 'tinyint', { tipoColuna: 'tinyint(1)' }),
+    col('versao', 'int', { temPadrao: true }),
+  ];
+
+  it('local_assistencia (PEP) vai ao subitem prescricaoLocais do contrato, não a clinicos', () => {
+    expect(subitemDaArea('PEP')).toBe('clinicos');
+    expect(declararDominio('local_assistencia', 'PEP', 'Local de assistência', basicas)?.subitem).toBe(
+      'prescricaoLocais',
+    );
+    expect(subitemDoDominio('pep', 'localAssistencia', 'PEP')).toBe('prescricaoLocais');
+  });
+
+  it('sem declaração no contrato, o subitem segue a área; área sem subitem, hotelaria', () => {
+    expect(declararDominio('tabela_sintetica_x', 'PEP', 'x', basicas)?.subitem).toBe('clinicos');
+    expect(subitemDoDominio('financeiro', 'naoDeclaradoX', 'FIN')).toBe('hotelaria');
+  });
+
+  it('casa por módulo e recurso: o mesmo recurso declarado em outro módulo não muda o subitem', () => {
+    // tipo_lancamento é FAT (módulo faturamento) no modelo; o contrato o declara em financeiro e em operadora.
+    expect(subitemDoDominio('faturamento', 'tipoLancamento', 'FAT')).toBe('hotelaria');
+  });
+
+  // Levantamento dos grupos de domínios que ficavam sem o domínio (o subitem declarado no contrato difere do derivado
+  // da área da tabela do modelo, com o mesmo módulo e recurso). Lista fechada: domínio novo nessa situação entra aqui
+  // de propósito, e o catálogo já o põe no grupo certo.
+  const AFETADOS: Readonly<Record<string, readonly string[]>> = {
+    apoioExames: ['sadt.materialBiologico'],
+    classificacaoExterna: ['integracao.perfilPrioridadeExterna'],
+    faturamentoDominios: [
+      'faturamento.classificacaoDespesa',
+      'faturamento.grupoMotivoGlosa',
+      'financeiro.formaRecebimento',
+      'financeiro.tipoContaBancaria',
+    ],
+    financeiroCadastros: ['financeiro.tipoCobranca'],
+    financeiroNaturezas: ['financeiro.naturezaOperacao'],
+    financeiroRemessa: ['financeiro.ocorrenciaBancaria'],
+    portariaCadastros: ['hotelaria.tipoVisitado', 'hotelaria.tipoVisitante'],
+    prescricaoInteracoes: ['pep.classificacaoInteracao', 'pep.probabilidadeInteracao', 'pep.tipoInteracao'],
+    prescricaoLocais: ['pep.localAssistencia'],
+    recepcaoPaineis: ['recepcao.tipoPainel'],
+    rhCadastroColaboradoresAdmissaoDependentes: [
+      'pessoas.tipoColaborador',
+      'pessoas.tipoFerias',
+      'pessoas.tipoFolha',
+    ],
+    rhPontoEletronicoMarcacoesJustificativas: ['pessoas.tipoIntervalo'],
+    rhProgramacaoEscalaBancoHoras: ['pessoas.classificacaoMarcacao', 'pessoas.tipoHora'],
+  };
+
+  it('os 13 grupos (22 domínios) afetados pela derivação só pela área, e o catálogo os põe no subitem do contrato', () => {
+    const areaPorChave = new Map<string, string>();
+    for (const [t, area] of tabelasDeDominio()) {
+      const m = MODULO_DA_AREA[area];
+      if (m) areaPorChave.set(`${m}.${camelo(t)}`, area);
+    }
+    const achados: Record<string, string[]> = {};
+    for (const d of DOMINIOS_DECLARADOS) {
+      const chave = `${d.modulo}.${d.recurso}`;
+      const area = areaPorChave.get(chave);
+      if (area === undefined || subitemDaArea(area) === d.subitem) continue;
+      (achados[d.subitem] ??= []).push(chave);
+      expect(subitemDoDominio(d.modulo, d.recurso, area)).toBe(d.subitem);
+    }
+    for (const l of Object.values(achados)) l.sort();
+    expect(achados).toEqual(AFETADOS);
+    expect(Object.keys(achados)).toHaveLength(13);
+    expect(Object.values(achados).flat()).toHaveLength(22);
   });
 });

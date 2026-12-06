@@ -548,7 +548,16 @@ export function dominiosSinteticos(): DominioDeclarado[] {
       ...AUDITORIA,
     ],
   );
-  return [dimensao!, grau!];
+  // O local de assistência (PEP, subitem próprio `prescricaoLocais` no contrato): a mesma forma da tabela do modelo,
+  // para a tela de grupo Cadastros › Cadastros clínicos e de prescrição › Locais de assistência ter o que mostrar
+  // também sem banco (dev/ci e E2E em memória).
+  const local = declararDominio(
+    'local_assistencia',
+    'PEP',
+    'Local de assistência que agrupa setores para o prontuário (UTI, enfermaria, pronto atendimento, ambulatório)',
+    [...BASICAS, col('tipo_atendimento', 'varchar', { tamanho: 30, temPadrao: true }), ...AUDITORIA],
+  );
+  return [dimensao!, grau!, local!];
 }
 
 interface LinhaMemoria {
@@ -569,6 +578,13 @@ export function fonteDominiosMemoria(): FonteDominios {
       { id: proximo++, codigo: 'G', ativo: true, versao: 1, valores: { descricao: 'Gravidade (sintética)' } },
       { id: proximo++, codigo: 'U', ativo: true, versao: 1, valores: { descricao: 'Urgência (sintética)' } },
     );
+  linhas.get('local_assistencia')!.push({
+    id: proximo++,
+    codigo: 'ENF',
+    ativo: true,
+    versao: 1,
+    valores: { descricao: 'Enfermaria (sintética)', tipo_atendimento: 'internacao' },
+  });
   const deTabela = (d: DominioDeclarado) => linhas.get(d.tabela) ?? [];
   const paraLinha = (l: LinhaMemoria): Linha => ({
     id: l.id,

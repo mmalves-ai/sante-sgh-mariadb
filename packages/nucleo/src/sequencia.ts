@@ -1,6 +1,8 @@
 // Números de negócio (prontuário, atendimento, conta, guia…) pela sequencia_negocio (ADR 0002): a linha da
 // sequência é travada (SELECT ... FOR UPDATE), o valor é lido e o próximo é gravado na mesma transação da
-// operação. Desfeita a operação, o número volta. Nunca MAX + 1, nunca o id.
+// operação. Desfeita a operação, o número volta. Nunca MAX + 1, nunca o id. Na requisição retida (C2-011) é uma
+// escrita como as outras: roda na conexão retida, na mesma transação (sem pedir uma 2ª conexão ao pool, o que travaria
+// o pool com as retidas segurando a 1ª); desfeita a retenção, o número volta (sem lacuna).
 import { ErroOperacao } from './erros.js';
 import { type Carimbo, conferirNome } from './gravacao.js';
 import type { Escritor } from './transacao.js';
