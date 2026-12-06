@@ -101,7 +101,7 @@ class Unidade134(unittest.TestCase):
         v, pend, recusa = _item(1)
         self.assertIsNone(recusa)
         self.assertEqual((v["unidade_medida_id"], v.get("unidade_medida_informada")), (55, None))
-        self.assertNotIn(A134, pend)
+        self.assertNotIn(A134, pend)  # J-19e: o destino aceita no migrado (99zy)
 
     def test_codigo_inexistente_no_cadastro_vai_para_o_informado(self):
         v, pend, recusa = _item(2)
@@ -114,12 +114,12 @@ class Unidade134(unittest.TestCase):
         v, pend, recusa = _item(8)
         self.assertIsNone(v)
         self.assertEqual(recusa[0], "pai_inexistente")
-        self.assertNotIn(A134, pend)
+        self.assertNotIn(A134, pend)  # J-19e: o destino aceita no migrado (99zy)
 
     def test_unidade_vazia_sem_codigo_informado(self):
-        v, pend, recusa = _item(3)  # o destino recusa: unidade nula só com o código informado (CHECK)
+        v, pend, recusa = _item(3)  # J-19e: unidade nula sem código, sem presumir; o destino aceita só no migrado (99zy)
         self.assertEqual((v["unidade_medida_id"], v["unidade_medida_informada"]), (None, None))
-        self.assertNotIn(A134, pend)
+        self.assertNotIn(A134, pend)  # J-19e: o destino aceita no migrado (99zy)
 
 
 class Dose135(unittest.TestCase):
