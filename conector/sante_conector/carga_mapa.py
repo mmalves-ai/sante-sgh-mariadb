@@ -5961,6 +5961,10 @@ class CargaMapa(carga.Carga):
         """Linha já carregada: principal e secundárias entram na soma da origem pelo que foi gravado. Opcional sem
         linha não entra; desdobrada (também no principal) entra um item por rótulo gravado."""
         t, ex = p["tabela"], self.existente.get(p["tabela"], {})
+        # X-conc (exec 75): o alternativo de `senao_destino` só tem a linha que foi gravada nele (PRCARACTLAN: 11.545 de
+        # 85.663 no item de protocolo); como o opcional, sem linha gravada não entra. Antes, a linha igual entrava no
+        # alternativo pelo resumo do principal e a conciliação dele divergia (85.646 x 11.545)
+        alts = {(o or {}).get("senao_destino", {}).get("destino") for o in (p.get("opcoes") or {}).values()}
         for i, (ent, dt) in enumerate(zip(ents, p["destinos"])):
             if i == 0 and not self._desdobrado(p, dt):
                 self._ja_carregada(ent, chave, sit, ant)
@@ -5973,7 +5977,7 @@ class CargaMapa(carga.Carga):
             elif op.get("por_pai"):  # rótulos = chaves dos pais gravadas (índice montado uma vez por tabela)
                 for rot in self._itens_por_pai(t, dt).get(chave, ()):
                     self._ja_carregada(ent, chave + "/" + rot, sit, ex[base + "/" + rot])
-            elif op.get("opcional") or op.get("se") or op.get("se_sem_ref") or op.get("exige"):
+            elif op.get("opcional") or op.get("se") or op.get("se_sem_ref") or op.get("exige") or dt in alts:
                 if base in ex:
                     self._ja_carregada(ent, chave, sit, ex[base])
             else:
