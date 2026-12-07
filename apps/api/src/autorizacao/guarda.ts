@@ -5,11 +5,17 @@
 // (sessão válida sem a permissão) vai à trilha própria, com resultado "falha".
 import { type CanActivate, type ExecutionContext, Inject, Injectable, Optional } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { EVENTOS_AUDITAVEIS, PERMISSOES_ACESSO, type Sessao } from '@sgh/contratos';
+import { EVENTOS_AUDITAVEIS, type Sessao } from '@sgh/contratos';
 import { type AbilitySgh, criarAbility, pode, regrasDeAcesso } from '@sgh/dominio-acesso';
 import { executarComo } from './como.js';
 import { ErroProblema } from '../problema.filter.js';
-import { CHAVE_CONTA_PLATAFORMA, CHAVE_PERMISSAO, CHAVE_PERMISSAO_OU, CHAVE_PUBLICA } from './decoradores.js';
+import {
+  CHAVE_CONTA_PLATAFORMA,
+  CHAVE_PERMISSAO,
+  CHAVE_PERMISSAO_OU,
+  CHAVE_PUBLICA,
+  CHAVE_TROCA_SENHA,
+} from './decoradores.js';
 import { correlacaoDaRequisicao, estacaoDaRequisicao } from './estacao.js';
 import {
   RESOLVEDOR_SESSAO,
@@ -77,6 +83,7 @@ export class GuardaPermissao implements CanActivate {
     const permissao = this.reflector.getAllAndOverride<string>(CHAVE_PERMISSAO, alvos);
     if (!permissao) throw new ErroProblema('sem-permissao', 403, 'Rota sem permissão declarada');
     const alternativas = this.reflector.getAllAndOverride<readonly string[]>(CHAVE_PERMISSAO_OU, alvos) ?? [];
+    const naTroca = !!this.reflector.getAllAndOverride<string>(CHAVE_TROCA_SENHA, alvos);
     const req = contexto.switchToHttp().getRequest<RequisicaoAutorizada>();
     if (this.reflector.getAllAndOverride<string>(CHAVE_CONTA_PLATAFORMA, alvos) && temCookieConta(req))
       return this.comContaPlataforma(req, permissao, alternativas);
@@ -95,7 +102,7 @@ export class GuardaPermissao implements CanActivate {
         // do ator real (conta e sessão de suporte), não só com o alvo.
         return await executarComo(
           { sessao: c.sessao, atorTipo: c.atorTipo, idConta: c.idConta, alvo: c.alvoLogin, acao: null },
-          () => this.conferir(req, r, permissao, alternativas),
+          () => this.conferir(req, r, permissao, alternativas, naTroca),
         );
       } catch (e) {
         const metodo = (req.method ?? 'GET').toUpperCase();
@@ -109,7 +116,7 @@ export class GuardaPermissao implements CanActivate {
         throw e;
       }
     }
-    return this.conferir(req, r, permissao, alternativas);
+    return this.conferir(req, r, permissao, alternativas, naTroca);
   }
 
   private async conferir(
@@ -117,8 +124,9 @@ export class GuardaPermissao implements CanActivate {
     r: { sessao: Sessao; real: boolean },
     permissao: string,
     alternativas: readonly string[] = [],
+    naTroca = false,
   ): Promise<boolean> {
-    const a = await this.avaliar(req, r, permissao, alternativas);
+    const a = await this.avaliar(req, r, permissao, alternativas, naTroca);
     if (a === 'bloqueada')
       throw new ErroProblema('sessao-bloqueada', 423, 'Sessão bloqueada', 'Confirme a senha para continuar.');
     if (a === 'csrf') throw new ErroProblema('sem-permissao', 403, 'Requisição não autenticada (CSRF)');
@@ -143,6 +151,7 @@ export class GuardaPermissao implements CanActivate {
     r: { sessao: Sessao; real: boolean },
     permissao: string,
     alternativas: readonly string[],
+    naTroca = false,
   ): Promise<AutorizacaoDaRequisicao | 'bloqueada' | 'csrf' | 'sem-permissao' | 'troca-pendente'> {
     if (r.sessao.bloqueada) return 'bloqueada';
     if (r.real && !METODOS_SEGUROS.has((req.method ?? 'GET').toUpperCase()))
@@ -151,13 +160,10 @@ export class GuardaPermissao implements CanActivate {
     // A declarada ou, se a rota tiver (@PermissaoOu), uma das alternativas: vale a primeira que a sessão tiver.
     const valeu = pode(ability, permissao) ? permissao : alternativas.find((x) => pode(ability, x));
     if (!valeu) return 'sem-permissao';
-    // Entrou com a senha do sistema anterior: até trocar, só a troca da senha (as rotas @Publica da própria sessão,
-    // como ler a sessão e sair, não passam por aqui). Sem a troca disponível por aqui, nada é travado.
-    if (
-      r.sessao.trocaSenha === 'senha-migrada' &&
-      r.sessao.trocaSenhaPeloNovo !== false &&
-      valeu !== PERMISSOES_ACESSO.senhaTrocar
-    )
+    // Entrou com a senha do sistema anterior: até trocar, só as rotas @LiberadaNaTrocaDeSenha (a troca e a política;
+    // as rotas @Publica da própria sessão, como ler a sessão e sair, não passam por aqui). PIN e troca rápida, que têm
+    // a mesma permissão, ficam fora. Sem a troca disponível por aqui, nada é travado.
+    if (r.sessao.trocaSenha === 'senha-migrada' && r.sessao.trocaSenhaPeloNovo !== false && !naTroca)
       return 'troca-pendente';
     return { sessao: r.sessao, real: r.real, ability, permissao: valeu };
   }

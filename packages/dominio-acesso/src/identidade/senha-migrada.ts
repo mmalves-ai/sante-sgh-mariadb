@@ -9,7 +9,7 @@
 //     valendo, uma senha guardada em maiúsculas aceitaria outra caixa e cada tentativa custa um argon2id por fórmula.
 //   - Bytes da senha em CP1252, como o sistema de origem gravava (o hex não depende da caixa).
 import { createHash } from 'node:crypto';
-import { conferirSenha } from '../cifra-plataforma.js';
+import { cifrarSenha, conferirSenha } from '../cifra-plataforma.js';
 
 /** Valor de credencial_usuario.algoritmo (e historico_senha.algoritmo) da senha migrada embrulhada. */
 export const ALGORITMO_SENHA_MIGRADA = 'sha1_argon2id';
@@ -100,5 +100,21 @@ export async function conferirSenhaMigrada(
     // Senha fora do CP1252: confere um valor que nunca casa, para o tempo não depender da senha.
     if (await conferirSenha(hex ?? '-', embrulho)) return hex ? f : null;
   }
+  return null;
+}
+
+let ficticio: Promise<string> | null = null;
+
+/**
+ * A recusa sem conferir (conta impedida) com o MESMO custo da conferência real: as mesmas fórmulas contra um embrulho
+ * fictício com os parâmetros da carga. Sempre null; o tempo não diz se a conta existe nem se está impedida.
+ */
+export async function recusarSenhaMigrada(
+  senha: string,
+  sal: string | null,
+  formulas: readonly FormulaSenhaMigrada[],
+): Promise<null> {
+  ficticio ??= cifrarSenha('0'.repeat(40));
+  await conferirSenhaMigrada(senha, sal, await ficticio, formulas);
   return null;
 }

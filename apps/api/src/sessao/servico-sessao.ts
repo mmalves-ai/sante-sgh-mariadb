@@ -1949,8 +1949,9 @@ export class ServicoSessao {
     const config = await this.politica(rede, r.estabelecimento);
     const chave = this.chaveTentativas(rede, login);
     await this.contarTentativa(chave, limiteTentativas(config.limiteTentativas));
-    const auth = await this.autenticar(r.estabelecimento, login, senha);
-    if (auth.desfecho !== 'ok') return { conferiu: false, permissoes: [] };
+    // A senha migrada só abre a entrada para a troca: não vale como segunda conferência.
+    const { auth, migrada } = await this.autenticarComOrigem(r.estabelecimento, login, senha);
+    if (auth.desfecho !== 'ok' || migrada) return { conferiu: false, permissoes: [] };
     await this.armazem.apagar(chave);
     const a = await this.autorizacaoDe({ rede, estabelecimento: r.estabelecimento, login });
     return { conferiu: true, permissoes: a?.permissoes ?? [] };

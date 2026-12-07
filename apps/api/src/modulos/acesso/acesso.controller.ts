@@ -65,7 +65,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { ResolvedorRede } from '../../sessao/rede.js';
 import { ErroSessao, type OrigemPedido, ServicoSessao } from '../../sessao/servico-sessao.js';
 import { PERMISSOES_ACESSO } from '@sgh/contratos';
-import { AuditadoNoHandler, Permissao, Publica } from '../../autorizacao/decoradores.js';
+import { AuditadoNoHandler, LiberadaNaTrocaDeSenha, Permissao, Publica } from '../../autorizacao/decoradores.js';
 import { correlacaoDaRequisicao, estacaoDaRequisicao } from '../../autorizacao/estacao.js';
 import { descreverDispositivo } from '../../sessao/dispositivo.js';
 import { SessaoSintetica } from './sessao-sintetica.js';
@@ -673,6 +673,7 @@ export class AcessoController {
   @Post('sessao/senha')
   @HttpCode(200)
   @Permissao(PERMISSOES_ACESSO.senhaTrocar)
+  @LiberadaNaTrocaDeSenha('a troca exigida pela entrada com a senha do sistema anterior')
   async senha(@Body() corpo: unknown, @Req() req: Req): Promise<Sessao> {
     const servico = this.servicoOu503();
     const id = this.idSessao(req);
@@ -715,6 +716,7 @@ export class AcessoController {
    */
   @Get('sessao/senha/politica')
   @Permissao(PERMISSOES_ACESSO.senhaTrocar)
+  @LiberadaNaTrocaDeSenha('a troca exigida pela entrada com a senha do sistema anterior')
   async politicaDaSenha(@Req() req: Req): Promise<{ login: string; regras: RegraPoliticaSenha[] }> {
     const servico = this.servicoOu503();
     const id = this.idSessao(req);

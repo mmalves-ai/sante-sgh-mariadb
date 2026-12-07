@@ -17,16 +17,20 @@ Roda depois da carga do mapa, em toda execução (importar e Sincronizar), no ba
    - a senha mudou na origem (a última troca da origem, pelo histórico ou pela data da senha, é mais nova que a da
      credencial): reembrulha (`senha_atualizada`), com trava otimista pela versão e pelo algoritmo (o login que
      regravou primeiro vence);
-   - a origem ficou sem senha (redefinição na origem): a linha da etapa sai (DELETE físico, `senha_removida`; a
-     chave única por usuário impediria o sistema de gravar outra);
+   - a data da origem não decide (sem data, ou só o dia, sem hora, no mesmo dia da credencial ou antes): confere o
+     resumo da origem contra o embrulho (`senha_conferida`); diferente, reembrulha (`senha_atualizada`);
+   - a origem ficou sem senha (redefinição na origem), ou passou a uma senha que não vira credencial (legível, fora do
+     formato, sal ilegível): a linha da etapa sai (DELETE físico, `senha_removida`, além da pendência; a chave única
+     por usuário impediria o sistema de gravar outra);
    - senão: nada (`senha_inalterada`).
 5. Sem senha na origem (vazia ou nula): nada; entra pela senha provisória do administrador ou pelo convite
    (`sem_senha_origem`). Senha marcada como não cifrada mas preenchida: pendência média `senha_legivel_na_origem`
    (nunca gravada). Resumo fora do formato de 40 hex: pendência média `senha_hash_invalido`. Sal fora do CP1252:
    pendência média `sal_origem_ilegivel`.
-6. Histórico: as trocas migradas (`historico_senha`, `forma_troca='migracao'`) que o mapa grava com o SHA-1 da origem
-   (`sha1`, `sha1_sal_externo`) são embrulhadas do mesmo jeito (`historico_embrulhado`), para nenhum SHA-1 ficar
-   solto no banco.
+6. O histórico (`historico_senha`) é do mapa e não é tocado aqui: reescrever a linha depois do mapa parece edição do
+   cliente em todo Sincronizar (`edicao_no_destino`). Embrulhá-lo pede a coluna só da criação no motor do mapa
+   (pendência registrada em docs/obra/decisoes-tomadas.md).
+7. Corrida com o sistema (senha provisória, login que regravou): o sistema vence, sem erro (`corrida_com_login`).
 
 Só contagens e chaves técnicas saem daqui: nunca senha, resumo, sal ou embrulho em log, pendência ou retorno.
 """
@@ -38,8 +42,7 @@ from .publicar_modelos import conta_migracao
 
 TABELA = "TBUSERS"
 ALGORITMO = "sha1_argon2id"
-ALGORITMOS_SHA1_HISTORICO = ("sha1", "sha1_sal_externo")
-TABELAS_DESTINO = ("usuario", "credencial_usuario", "historico_senha")
+TABELAS_DESTINO = ("usuario", "credencial_usuario")
 # Os parâmetros do produto (packages/dominio-acesso/src/cifra-plataforma.ts, ARGON2_PADRAO).
 ARGON2 = dict(time_cost=3, memory_cost=65536, parallelism=1, hash_len=32, salt_len=16)
 TRABALHADORES = 4
@@ -90,9 +93,24 @@ def embrulhar(hex40):
     return PasswordHasher(**ARGON2).hash(hex40)
 
 
+def confere(phc, hex40):
+    """O embrulho guardado é o deste resumo? (o hex só existe dentro desta chamada)"""
+    from argon2 import PasswordHasher
+    from argon2.exceptions import Argon2Error
+    try:
+        return PasswordHasher(**ARGON2).verify(phc, hex40)
+    except (Argon2Error, ValueError, TypeError):
+        return False
+
+
 def _embrulhar_todos(hexes):
     with ThreadPoolExecutor(max_workers=TRABALHADORES) as ex:  # o argon2 solta o GIL
         return list(ex.map(embrulhar, hexes))
+
+
+def _conferir_todos(pares):
+    with ThreadPoolExecutor(max_workers=TRABALHADORES) as ex:
+        return list(ex.map(lambda p: confere(*p), pares))
 
 
 # ---------------------------------------------------------------- origem
@@ -135,10 +153,15 @@ def da_etapa(cred, conta):
             and cred["alterado_por"] in (None, conta))
 
 
+def _so_o_dia(d):
+    """A data da origem sem hora (DATE): a troca pode ter sido a qualquer hora desse dia."""
+    return d.hour == 0 and d.minute == 0 and d.second == 0 and d.microsecond == 0
+
+
 def decidir(usuarios, origem, creds, conta):
     """usuarios {chave: id}; origem de ler_origem; creds {id do usuário: credencial}. Devolve as ações (com o hex só
-    em memória) e as contagens."""
-    inserir, atualizar, remover, pend = [], [], [], []
+    em memória) e as contagens. `conferir`: a data não decide; o executor confere o resumo contra o embrulho."""
+    inserir, atualizar, remover, conferir, pend = [], [], [], [], []
     cont = {}
 
     def soma(k):
@@ -151,15 +174,14 @@ def decidir(usuarios, origem, creds, conta):
         hexo = hex_da_origem(bruta)
         cred = creds.get(uid)
         preenchida = hexo is None or bool(hexo)
-        if preenchida and not cifrada:  # nunca gravada: a senha legível não vira credencial
-            pend.append((chave, "senha_legivel_na_origem", "media"))
-            continue
-        if hexo is None:
-            pend.append((chave, "senha_hash_invalido", "media"))
-            continue
         sal = sal_da_origem(sal_b) if hexo else ""
-        if sal is None:
-            pend.append((chave, "sal_origem_ilegivel", "media"))
+        regra = ("senha_legivel_na_origem" if preenchida and not cifrada  # nunca gravada: a legível não vira credencial
+                 else "senha_hash_invalido" if hexo is None else "sal_origem_ilegivel" if sal is None else None)
+        if regra:
+            pend.append((chave, regra, "media"))
+            if cred is not None and da_etapa(cred, conta):  # a senha antiga não continua valendo
+                remover.append((cred["id"], cred["versao"]))
+                soma("senha_removida")
             continue
         if cred is None:
             if hexo:
@@ -174,12 +196,16 @@ def decidir(usuarios, origem, creds, conta):
         elif not hexo:
             remover.append((cred["id"], cred["versao"]))
             soma("senha_removida")
-        elif data is not None and (cred["senha_alterada_em"] is None or data > ms(cred["senha_alterada_em"])):
+        elif data is not None and (cred["senha_alterada_em"] is None or data > ms(cred["senha_alterada_em"])) \
+                and not (_so_o_dia(data) and cred["senha_alterada_em"] is not None
+                         and data.date() == ms(cred["senha_alterada_em"]).date()):
             atualizar.append((cred["id"], cred["versao"], hexo, sal or None, data))
             soma("senha_atualizada")
+        elif data is None or _so_o_dia(data):
+            conferir.append((cred["id"], cred["versao"], hexo, sal or None, data, cred["resumo_senha"]))
         else:
             soma("senha_inalterada")
-    return inserir, atualizar, remover, pend, cont
+    return inserir, atualizar, remover, conferir, pend, cont
 
 
 # ---------------------------------------------------------------- banco do cliente
@@ -205,33 +231,14 @@ def _pend(c, ctl, eid, chave, regra, gravidade, cont):
                   " VALUES (%%s,%%s,%%s,%%s,%%s,CURRENT_TIMESTAMP(3))" % ctl, (eid, TABELA, chave, regra, gravidade))
 
 
-def embrulhar_historico(c, conta, cont):
-    """As trocas migradas com o SHA-1 da origem passam a guardar o embrulho (o sal continua no retrato `dados`)."""
-    linhas = _q(c, "SELECT id, hash_senha FROM historico_senha WHERE forma_troca = 'migracao' AND algoritmo IN"
-                   " (%s,%s) AND hash_senha IS NOT NULL" % ("%s", "%s"), ALGORITMOS_SHA1_HISTORICO)
-    validas = [(int(i), hex_da_origem(h)) for i, h in linhas]
-    invalidas = sum(1 for _, h in validas if not h)
-    validas = [(i, h) for i, h in validas if h]
-    feitas = 0
-    for (i, _), phc in zip(validas, _embrulhar_todos([h for _, h in validas])):
-        feitas += c.execute(
-            "UPDATE historico_senha SET hash_senha = %%s, algoritmo = %%s, alterado_em = CURRENT_TIMESTAMP(3),"
-            " alterado_por = %%s, versao = versao + 1 WHERE id = %%s AND algoritmo IN (%s,%s)" % ("%s", "%s"),
-            (phc, ALGORITMO, conta, i) + ALGORITMOS_SHA1_HISTORICO)
-    cont["historico_embrulhado"] = feitas
-    if invalidas:
-        cont["historico_formato_desconhecido"] = invalidas
-
-
 def executar(conn, ctl, origem=None, execucao_id=None, commit=True, origem_falhou=False):
-    """Toda a etapa; devolve só contagens. `origem` vem de `ler_origem` (None: só o embrulho do histórico).
+    """Toda a etapa; devolve só contagens. `origem` vem de `ler_origem` (None: nada a decidir).
     `origem_falhou`: a leitura foi tentada e falhou (pendência alta, nunca silêncio)."""
     cont = {"pendencias": {}}
     with conn.cursor() as c:
         if not _tem(c):
             return {"pulado": "banco sem a credencial embrulhada (migração 99zx)"}
         conta, _ = conta_migracao(c)
-        embrulhar_historico(c, conta, cont)
         if origem is None:
             if origem_falhou:
                 _pend(c, ctl, execucao_id, None, "senha_origem_ilegivel", "alta", cont)
@@ -244,27 +251,42 @@ def executar(conn, ctl, origem=None, execucao_id=None, commit=True, origem_falho
                " AND u.excluido_em IS NULL WHERE co.tabela_origem = 'TBUSERS' AND co.entidade_destino = 'usuario'"
                " AND co.excluido_em IS NULL" % ctl)}
         creds = {}
-        for uid, cid, alg, alt_em, exc, alt_por, versao in _q(
-                c, "SELECT usuario_id, id, algoritmo, senha_alterada_em, excluido_em, alterado_por, versao"
-                   " FROM credencial_usuario"):
+        for uid, cid, alg, alt_em, exc, alt_por, versao, resumo in _q(
+                c, "SELECT usuario_id, id, algoritmo, senha_alterada_em, excluido_em, alterado_por, versao,"
+                   " CASE WHEN algoritmo = %s THEN resumo_senha END FROM credencial_usuario", (ALGORITMO,)):
             creds[int(uid)] = dict(id=int(cid), algoritmo=alg, senha_alterada_em=alt_em, excluido_em=exc,
-                                   alterado_por=int(alt_por) if alt_por is not None else None, versao=int(versao))
-        inserir, atualizar, remover, pend, decis = decidir(usuarios, origem, creds, conta)
+                                   alterado_por=int(alt_por) if alt_por is not None else None, versao=int(versao),
+                                   resumo_senha=resumo)
+        inserir, atualizar, remover, conferir, pend, decis = decidir(usuarios, origem, creds, conta)
+        # A data não decidiu: o resumo da origem contra o embrulho guardado (só nas linhas desta etapa).
+        iguais = _conferir_todos([(x[5], x[2]) for x in conferir])
+        for x, igual in zip(conferir, iguais):
+            if igual:
+                decis["senha_inalterada"] = decis.get("senha_inalterada", 0) + 1
+            else:
+                atualizar.append(x[:5])
+                decis["senha_atualizada"] = decis.get("senha_atualizada", 0) + 1
+        if conferir:
+            decis["senha_conferida"] = len(conferir)
         cont.update(decis)
         cont["usuarios_migrados"] = len(usuarios)
         for chave, regra, grav in pend:
             _pend(c, ctl, execucao_id, chave, regra, grav, cont)
         phcs = _embrulhar_todos([x[1] for x in inserir] + [x[2] for x in atualizar])
+        perdidas = 0
         for (uid, _, sal, data), phc in zip(inserir, phcs[:len(inserir)]):
-            c.execute(
+            # A senha provisória que o administrador deu entre a leitura e aqui vence (chave única por usuário).
+            n = c.execute(
                 "INSERT INTO credencial_usuario (usuario_id, algoritmo, resumo_senha, sal_origem, senha_alterada_em,"
                 " troca_obrigatoria, tentativas_invalidas, origem, regravar_no_login, criado_em, criado_por)"
-                " VALUES (%s,%s,%s,%s,COALESCE(%s,CURRENT_TIMESTAMP(3)),1,0,'migracao',1,CURRENT_TIMESTAMP(3),%s)",
+                " VALUES (%s,%s,%s,%s,COALESCE(%s,CURRENT_TIMESTAMP(3)),1,0,'migracao',1,CURRENT_TIMESTAMP(3),%s)"
+                " ON DUPLICATE KEY UPDATE id = id",
                 (uid, ALGORITMO, phc, sal, data, conta))
-        perdidas = 0
+            perdidas += 1 - min(n, 1)
         for (cid, versao, _, sal, data), phc in zip(atualizar, phcs[len(inserir):]):
             n = c.execute(
-                "UPDATE credencial_usuario SET resumo_senha = %s, sal_origem = %s, senha_alterada_em = %s,"
+                "UPDATE credencial_usuario SET resumo_senha = %s, sal_origem = %s,"
+                " senha_alterada_em = COALESCE(%s, CURRENT_TIMESTAMP(3)),"
                 " tentativas_invalidas = 0, ultima_tentativa_invalida_em = NULL, alterado_em = CURRENT_TIMESTAMP(3),"
                 " alterado_por = %s, versao = versao + 1 WHERE id = %s AND versao = %s AND algoritmo = %s",
                 (phc, sal, data, conta, cid, versao, ALGORITMO))

@@ -4,8 +4,9 @@ Dados SINTÉTICOS (senhas e sais inventados aqui). A parte pura (`decidir`, form
 com banco roda no container do conector (MariaDB da rede interna, argon2-cffi), num cliente descartável com o DDL do
 modelo (db/migracoes, com os CHECKs da 99zx) e a base de controle real, e prova: a credencial entra embrulhada (nada
 de SHA-1 solto), o embrulho confere o hex da origem, a segunda execução não repete nada, a troca na origem reembrulha,
-a senha escolhida no sistema e a credencial excluída pelo cliente vencem, a origem sem senha tira a linha da etapa e o
-histórico migrado também é embrulhado."""
+a senha escolhida no sistema e a credencial excluída pelo cliente vencem, a origem sem senha (ou com senha que não vira
+credencial) tira a linha da etapa, a troca sem data que decida é achada pelo resumo, a corrida com a senha provisória do
+administrador não derruba a etapa e o histórico (do mapa) não é tocado."""
 import datetime
 import hashlib
 import os
@@ -25,7 +26,7 @@ def hexo(senha, sal):
 
 def cred(**k):
     base = dict(id=7, algoritmo=sm.ALGORITMO, senha_alterada_em=sm.ms(D1), excluido_em=None, alterado_por=None,
-                versao=1)
+                versao=1, resumo_senha="$argon2id$guardado")
     base.update(k)
     return base
 
@@ -46,7 +47,7 @@ class Puro(unittest.TestCase):
     def test_decidir(self):
         h = hexo("x", "S")
         usuarios = {"ANA": 1, "BIA": 2, "CAIO": 3, "DUDA": 4, "EVA": 5, "FABI": 6, "GIL": 7, "HUGO": 8, "IVO": 9,
-                    "JOAO": 10, "KIKO": 11}
+                    "JOAO": 10, "KIKO": 11, "LUIZ": 12, "MARI": 13, "NINA": 14, "OTO": 15}
         origem = {
             "ANA": (h.upper().encode(), b"S", True, D1),          # nova: grava
             "BIA": (h.encode(), b"S", True, D1),                   # da etapa, igual: nada
@@ -58,17 +59,25 @@ class Puro(unittest.TestCase):
             "HUGO": (b"curto", b"S", True, D1),                    # formato inválido: pendência
             "IVO": (None, None, False, None),                      # sem senha e sem credencial
             "JOAO": (h.encode(), b"S", True, D2),                  # alterada por outra conta: mantém
+            "LUIZ": (b"texto", None, False, D2),                   # da etapa, origem passou a legível: pend. e remove
+            "MARI": (h.encode(), b"S", True, datetime.date(2026, 5, 4)),  # só o dia, o mesmo da credencial: confere
+            "NINA": (h.encode(), b"S", True, None),                # da etapa, sem data: confere
+            "OTO": (h.encode(), b"S", True, datetime.date(2026, 6, 1)),   # só o dia, dia posterior: atualiza
             # KIKO fora da origem: sem senha
         }
         creds = {2: cred(id=12), 3: cred(id=13), 4: cred(id=14), 5: cred(id=15, algoritmo="argon2id"),
-                 6: cred(id=16, excluido_em=D2), 10: cred(id=20, alterado_por=5)}
-        ins, atu, rem, pend, cont = sm.decidir(usuarios, origem, creds, CONTA)
+                 6: cred(id=16, excluido_em=D2), 10: cred(id=20, alterado_por=5), 12: cred(id=22),
+                 13: cred(id=23), 14: cred(id=24), 15: cred(id=25)}
+        ins, atu, rem, conf, pend, cont = sm.decidir(usuarios, origem, creds, CONTA)
         self.assertEqual(ins, [(1, h, "S", sm.ms(D1))])
-        self.assertEqual(atu, [(13, 1, h, "S", D2)])
-        self.assertEqual(rem, [(14, 1)])
+        self.assertEqual(atu, [(13, 1, h, "S", D2), (25, 1, h, "S", datetime.datetime(2026, 6, 1))])
+        self.assertEqual(rem, [(14, 1), (22, 1)])
+        self.assertEqual(conf, [(23, 1, h, "S", datetime.datetime(2026, 5, 4), "$argon2id$guardado"),
+                                (24, 1, h, "S", None, "$argon2id$guardado")])
         self.assertEqual(sorted(pend), [("GIL", "senha_legivel_na_origem", "media"),
-                                        ("HUGO", "senha_hash_invalido", "media")])
-        self.assertEqual(cont, {"senha_gravada": 1, "senha_inalterada": 1, "senha_atualizada": 1, "senha_removida": 1,
+                                        ("HUGO", "senha_hash_invalido", "media"),
+                                        ("LUIZ", "senha_legivel_na_origem", "media")])
+        self.assertEqual(cont, {"senha_gravada": 1, "senha_inalterada": 1, "senha_atualizada": 2, "senha_removida": 2,
                                 "senha_do_sistema_mantida": 2, "senha_excluida_pelo_cliente": 1,
                                 "sem_senha_origem": 2})
 
@@ -95,7 +104,7 @@ def _argon2():
         return False
 
 
-TABS = ("usuario", "credencial_usuario", "historico_senha")
+TABS = ("usuario", "credencial_usuario", "historico_senha")  # o histórico só para provar que não é tocado
 
 
 class _Origem:
@@ -163,8 +172,7 @@ class Banco(unittest.TestCase):
         self.assertEqual(origem["ANA"][3], sm.ms(D1))  # o histórico (com hora) vence a data da senha
 
         r1 = sm.executar(self.cc, self.ctl, origem=origem, execucao_id=1)
-        self.assertEqual((r1["senha_gravada"], r1["sem_senha_origem"], r1["embrulhadas"], r1["historico_embrulhado"]),
-                         (2, 1, 2, 1), r1)
+        self.assertEqual((r1["senha_gravada"], r1["sem_senha_origem"], r1["embrulhadas"]), (2, 1, 2), r1)
         linhas = self.q("SELECT usuario_id, algoritmo, resumo_senha, sal_origem, troca_obrigatoria, regravar_no_login,"
                         " origem FROM credencial_usuario ORDER BY usuario_id")
         self.assertEqual([(u, a, s, t, rg, o) for u, a, _, s, t, rg, o in linhas],
@@ -172,14 +180,23 @@ class Banco(unittest.TestCase):
         phc_ana = linhas[0][2]
         self.assertTrue(phc_ana.startswith("$argon2id$v=19$m=65536,t=3,p=1$"))
         self.assertTrue(ph.verify(phc_ana, hexo("Senha#1", "SALANA")))  # o embrulho do hex minúsculo
-        # nenhum SHA-1 solto: nem na credencial nem no histórico
+        # nenhum SHA-1 solto na credencial; o histórico é do mapa e fica como o mapa gravou (sem versão nova)
         self.assertEqual(self.q("SELECT COUNT(*) FROM credencial_usuario WHERE resumo_senha NOT LIKE '$argon2id$%%'")
                          [0][0], 0)
-        self.assertEqual(self.q("SELECT algoritmo, hash_senha LIKE '$argon2id$%%' FROM historico_senha"),
-                         ((sm.ALGORITMO, 1),))
+        self.assertEqual(self.q("SELECT algoritmo, versao, alterado_em FROM historico_senha"),
+                         (("sha1_sal_externo", 1, None),))
 
-        r2 = sm.executar(self.cc, self.ctl, origem=origem, execucao_id=2)  # idempotente
-        self.assertEqual((r2.get("senha_gravada"), r2["senha_inalterada"], r2["historico_embrulhado"]), (None, 2, 0))
+        # idempotente: a BIA (sem data na origem) é conferida pelo resumo e fica igual
+        r2 = sm.executar(self.cc, self.ctl, origem=origem, execucao_id=2)
+        self.assertEqual((r2.get("senha_gravada"), r2["senha_inalterada"], r2["senha_conferida"],
+                          r2.get("senha_atualizada")), (None, 2, 1, None), r2)
+
+        # a BIA troca na origem sem data nem histórico: a data não decide, o resumo acha a troca
+        origem_b = dict(origem, BIA=(hexo("Troca#9", "SALBIA").encode(), b"SALBIA", True, None))
+        rb = sm.executar(self.cc, self.ctl, origem=origem_b, execucao_id=6)
+        self.assertEqual((rb["senha_conferida"], rb["senha_atualizada"]), (1, 1), rb)
+        bia = self.q("SELECT resumo_senha FROM credencial_usuario WHERE usuario_id=2")[0][0]
+        self.assertTrue(ph.verify(bia, hexo("Troca#9", "SALBIA")))
 
         # a senha da ANA muda na origem (histórico novo); a BIA troca a senha no sistema
         self.q("UPDATE credencial_usuario SET algoritmo='argon2id', resumo_senha='$argon2id$x', regravar_no_login=0,"
@@ -202,6 +219,34 @@ class Banco(unittest.TestCase):
         self.assertEqual(r4["senha_removida"], 1, r4)
         self.assertEqual(self.q("SELECT usuario_id FROM credencial_usuario"), ((2,),))
 
+    def test_origem_que_passa_a_legivel_tira_a_senha_antiga(self):
+        h = hexo("Senha#1", "SALANA")
+        o1 = {"ANA": (h.encode(), b"SALANA", True, D1)}
+        sm.executar(self.cc, self.ctl, origem=o1, execucao_id=7)
+        self.assertEqual(self.q("SELECT COUNT(*) FROM credencial_usuario")[0][0], 1)
+        r = sm.executar(self.cc, self.ctl, origem={"ANA": (b"legivel", None, False, D2)}, execucao_id=8)
+        self.assertEqual((r["senha_removida"], r["pendencias"]), (1, {"usuario:senha_legivel_na_origem:media": 1}), r)
+        self.assertEqual(self.q("SELECT COUNT(*) FROM credencial_usuario")[0][0], 0)
+
+    def test_corrida_com_a_senha_provisoria_do_administrador_nao_derruba_a_etapa(self):
+        original = sm._embrulhar_todos
+
+        def com_corrida(hexes):  # o administrador grava a senha provisória entre a leitura e o INSERT
+            self.q("INSERT INTO credencial_usuario (usuario_id, algoritmo, resumo_senha, senha_alterada_em,"
+                   " troca_obrigatoria, origem, criado_em) VALUES (1,'argon2id','$argon2id$prov',NOW(3),1,'sistema',"
+                   "NOW(3))")
+            return original(hexes)
+        sm._embrulhar_todos = com_corrida
+        try:
+            r = sm.executar(self.cc, self.ctl, origem={"ANA": (hexo("S#1", "SALANA").encode(), b"SALANA", True, D1),
+                                                       "BIA": (hexo("S#2", "SALBIA").encode(), b"SALBIA", True, D1)},
+                            execucao_id=9)
+        finally:
+            sm._embrulhar_todos = original
+        self.assertEqual((r["corrida_com_login"], r["embrulhadas"]), (1, 1), r)
+        self.assertEqual(self.q("SELECT usuario_id, algoritmo FROM credencial_usuario ORDER BY usuario_id"),
+                         ((1, "argon2id"), (2, sm.ALGORITMO)))
+
     def test_check_recusa_embrulhada_sem_troca_e_sal_em_outro_algoritmo(self):
         import pymysql
         with self.assertRaises(pymysql.err.OperationalError):
@@ -214,10 +259,9 @@ class Banco(unittest.TestCase):
                    " criado_em) VALUES (1,'argon2id','$argon2id$x','S',NOW(3),NOW(3))")
         self.cc.rollback()
 
-    def test_origem_ilegivel_vira_pendencia_e_o_historico_e_embrulhado_mesmo_assim(self):
+    def test_origem_ilegivel_vira_pendencia(self):
         r = sm.executar(self.cc, self.ctl, origem=None, execucao_id=5, origem_falhou=True)
         self.assertEqual(r["pendencias"], {"usuario:senha_origem_ilegivel:alta": 1})
-        self.assertEqual(r["historico_embrulhado"], 1)
         self.assertEqual(self.q("SELECT COUNT(*) FROM credencial_usuario")[0][0], 0)
 
 

@@ -1,18 +1,25 @@
 // Senha migrada (dono, 07/12/2026): quem entrou com a senha do sistema anterior só troca a senha até trocá-la. A guarda
-// real recusa no servidor (403 troca-senha-pendente) toda rota com permissão que não seja a da troca; a senha provisória
+// real recusa no servidor (403 troca-senha-pendente) toda rota sem @LiberadaNaTrocaDeSenha (PIN incluído); a senha provisória
 // comum não muda de comportamento. Sessão sintética.
 import type { ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { ESCOPOS_SEM_RESTRICAO, PERMISSOES_ACESSO, type Sessao } from '@sgh/contratos';
 import { describe, expect, it } from 'vitest';
-import { Permissao } from './decoradores.js';
+import { LiberadaNaTrocaDeSenha, Permissao } from './decoradores.js';
 import { GuardaPermissao } from './guarda.js';
 import type { ResolvedorSessao } from './resolvedor-sessao.js';
 import { RegistradorTrilhaMemoria } from './trilha.js';
 
 class Rotas {
   @Permissao(PERMISSOES_ACESSO.senhaTrocar)
+  @LiberadaNaTrocaDeSenha('teste')
   trocar() {
+    return 1;
+  }
+
+  // Mesma permissão da troca, mas sem a marca: o PIN não escapa da troca obrigatória.
+  @Permissao(PERMISSOES_ACESSO.senhaTrocar)
+  pin() {
     return 1;
   }
 
@@ -61,6 +68,7 @@ describe('troca de senha pendente pela senha migrada', () => {
     const g = guarda(sessao('senha-migrada'));
     expect(await resultado(g.canActivate(ctx(Rotas.prototype.trocar)))).toBe('ok');
     expect(await resultado(g.canActivate(ctx(Rotas.prototype.pacientes)))).toBe('troca-senha-pendente');
+    expect(await resultado(g.canActivate(ctx(Rotas.prototype.pin)))).toBe('troca-senha-pendente');
   });
 
   it('a senha provisória comum, a sessão sem troca e a troca indisponível por aqui não são travadas', async () => {

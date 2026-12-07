@@ -1,0 +1,33 @@
+# Revisão adversarial: lente conector-sincronizar (senha-migrada, deae07a07)
+
+4 achados: 1 alta, 2 médias, 1 baixa. Só agregados; nenhum valor de senha, sal ou resumo.
+
+## 1. [alta] Histórico embrulhado parece editado pelo cliente: 5.105 pendências `edicao_no_destino` em todo Sincronizar e o SHA-1 em `conflito_sincronizar`
+- Onde: `conector/sante_conector/senha_migrada.py:203-219` (`embrulhar_historico`), lido por `carga_mapa.py:6384` (`ed = versao > 1 OR alterado_em`), `carga_mapa.py:6647-6651` (conciliação: `ed and o.get(k) != hx` -> `edicao_no_destino`), `sincronizar.py:75-100` (`estado_destino`) e `sincronizar.py:123-150` (`conflito`).
+- Causa: o mapa grava `historico_senha` (L5, TBHISTSENHA) e guarda em `conector_origem.hash_destino` o resumo da linha com `hash_senha` = hex e `algoritmo` = `sha1`/`sha1_sal_externo` (as colunas `#senha_hash:` e `=sha1...` entram no resumo, porque `_especial` não as tira). A etapa troca depois as duas colunas pelo PHC e por `sha1_argon2id`, com `versao+1` e `alterado_em`, e não atualiza o `hash_destino`.
+- Cenário 1: a carga grava 5.105 linhas e a etapa as embrulha. No Sincronizar seguinte, sem nenhuma mudança na origem, cada linha tem rastro de edição e resumo diferente do resumo da origem -> 5.105 pendências `edicao_no_destino` (média) por execução, para sempre. Isso fere a meta de nenhuma recusa ou pendência sem motivo e soterra as edições reais na tela.
+- Cenário 2: uma linha de TBHISTSENHA reaplicada (`alterada` na origem, ou `remapear` da tabela, `carga_mapa.py:5491` e `5341`) tem `atual != guardado` em `estado_destino`. Então `conflito()` grava em `conector_ctl.conflito_sincronizar` o `edicao_destino` com o PHC e o `dados` (sal), e o `valor_origem` com o **hex do SHA-1** solto. Ele também aparece na lista de conflitos da tela. Isso viola "nunca SHA-1 solto" e "nada de hash em trilha". Depois disso, o UPDATE da origem regrava o SHA-1 em `historico_senha` até a etapa rodar de novo (se a etapa falhar, `motor.py:478`, ele fica solto).
+- Correção sugerida: o embrulho tem de valer como valor da migração e não como edição. Há dois caminhos: (a) o mapa grava o embrulho direto, com uma coluna especial `#senha_hash_embrulho:` que entra no resumo já embrulhada (o PHC tem sal aleatório: o resumo deve usar o hex, ou a coluna deve sair do resumo); (b) a etapa regrava `conector_origem.hash_destino` das linhas embrulhadas com o resumo novo e sem `versao+1`, e `conflito()` nunca leva `hash_senha` a `edicao_destino`/`valor_origem`. Falta um teste: um Sincronizar sem mudança depois da etapa dá 0 `edicao_no_destino` em `historico_senha`.
+
+## 2. [média] Troca de senha na origem no mesmo dia (DATE) ou sem data é perdida: a senha antiga continua valendo
+- Onde: `senha_migrada.py:113-123` (data = máximo de TBHISTSENHA.DATA_HORA e TBUSERS.DATA_ULTIMA_ALTERACAO_SENHA, que é `DATE`, `conector/mapa/colunas.tsv:19`), `senha_migrada.py:176-178` (só reembrulha se `data > senha_alterada_em`) e `senha_migrada.py:259-261` (`COALESCE(data, CURRENT_TIMESTAMP(3))`).
+- Cenário A (histórico ausente, data nula): na carga de hoje às 10h, `senha_alterada_em` é gravado como 10h. O usuário troca a senha na origem às 15h, a origem grava só `DATA_ULTIMA_ALTERACAO_SENHA` = hoje 00:00 e não gera linha em TBHISTSENHA. No Sincronizar, 00:00 > 10h é falso -> `senha_inalterada`. O usuário não entra com a senha nova, e a senha antiga continua aceita até uma troca em outro dia.
+- Cenário B (só DATE, sem histórico): carga no dia D com DATA = D. Uma segunda troca no mesmo dia D mantém DATA = D -> `senha_inalterada`, com o mesmo efeito.
+- A decisão não olha o resumo: dá para comparar o hex da origem com o embrulho (`argon2.verify`, só nas linhas da etapa) ou guardar um resumo do hex e decidir pela diferença. No INSERT sem data, não usar o relógio do destino como data da troca da origem.
+
+## 3. [média] Origem que passa a senha legível, a resumo inválido ou a sal ilegível deixa viva a credencial embrulhada antiga
+- Onde: `senha_migrada.py:155-166`: as três pendências fazem `continue` antes de olhar `cred`.
+- Cenário: o usuário tem a credencial da etapa (senha X). Na origem, o administrador redefine a senha e ela fica com `SENHA_CRIPTOGRAFADA='F'` e a senha nova preenchida, ou com um resumo fora de 40 hex. O Sincronizar registra `senha_legivel_na_origem`/`senha_hash_invalido` e não mexe na credencial -> o login com a senha X antiga continua aceito, apesar de a origem ter trocado. É o caso que a regra 4 trata como `senha_removida` quando a origem fica vazia.
+- Correção: nesses três ramos, se `cred` for `da_etapa`, aplicar o mesmo destino de `remover` (ou retirar a credencial) além da pendência.
+
+## 4. [baixa] Corrida do INSERT com a senha provisória do administrador derruba a etapa inteira, inclusive o embrulho do histórico
+- Onde: `senha_migrada.py:256-261` (INSERT sem trava; a decisão vem de leitura sem `FOR UPDATE`, `:236-241`) e `motor.py:477-482` / `cli.py:95-97`.
+- Cenário: entre a leitura das credenciais e o INSERT, o administrador dá a senha provisória ao mesmo usuário migrado (operacoes-usuario-propria/porta-senha incluem a credencial). A chave única por usuário recusa o INSERT -> `IntegrityError` -> `cc.rollback()`, que desfaz as 924 credenciais e o embrulho do histórico, com a pendência alta `senha_migrada_falhou`. No reparo (`cli.py`), a mesma exceção desfaz também o `acesso_migrado` da mesma transação. O UPDATE e o DELETE tratam a corrida (`perdidas`), mas o INSERT não.
+- Correção: `INSERT ... ON DUPLICATE KEY UPDATE id=id` (ou `INSERT IGNORE` só para a chave única do usuário), contando `rowcount == 0` em `corrida_com_login`.
+
+## Conferido sem achado
+- CHECKs da 99zx: o INSERT da etapa tem `regravar_no_login=1`, `troca_obrigatoria=1` e PHC `$argon2id$...`; o UPDATE da etapa não mexe nesses campos. Os caminhos da API que trocam o algoritmo (`gravarForte`, `porta-senha`, `portal-medico`) zeram `sal_origem` e `regravar_no_login` no mesmo UPDATE. Nenhum outro caminho grava `troca_obrigatoria=0` em `credencial_usuario`.
+- DELETE físico: nenhuma FK aponta para `credencial_usuario`, e o DELETE tem trava de versão e de algoritmo.
+- O login que regrava (algoritmo `argon2id` e `alterado_por` do usuário) passa a `senha_do_sistema_mantida`. As tentativas inválidas não gravam na credencial, então não congelam a etapa.
+- Idempotência: com o histórico já embrulhado, o SELECT só pega `sha1`/`sha1_sal_externo`, e o argon2 roda só nas linhas novas, alteradas ou reaplicadas. Na primeira vez são cerca de 6.029 cálculos com 4 trabalhadores, cerca de 256 MiB. O valor de `SENHA_CRIPTOGRAFADA`, 'T', confere com o brief. `argon2-cffi` está no Dockerfile do conector.
+- Retorno e pendências: só contagens e a chave original (login); nada de valor.

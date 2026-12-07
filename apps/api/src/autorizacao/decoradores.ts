@@ -34,3 +34,9 @@ export const CHAVE_AUDITADO_NO_HANDLER = 'sgh:auditado-no-handler';
  * estado (bloqueada). Diga por quê: `pnpm permissoes:verificar` exige este ou o @Auditar em toda ação.
  */
 export const AuditadoNoHandler = (motivo: string) => SetMetadata(CHAVE_AUDITADO_NO_HANDLER, motivo);
+export const CHAVE_TROCA_SENHA = 'sgh:troca-senha';
+/**
+ * Senha migrada (dono, 07/12/2026): a rota atende a sessão que entrou com a senha do sistema anterior antes da troca.
+ * Só a troca da senha e a política dela: o resto (PIN, troca rápida, dados) responde 403 troca-senha-pendente.
+ */
+export const LiberadaNaTrocaDeSenha = (motivo: string) => SetMetadata(CHAVE_TROCA_SENHA, motivo);

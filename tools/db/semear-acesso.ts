@@ -234,7 +234,8 @@ export async function semearCliente(
     await w.executar(
       `UPDATE credencial_usuario
           SET algoritmo = 'argon2id', resumo_senha = ?, senha_alterada_em = ?, troca_obrigatoria = TRUE,
-              tentativas_invalidas = 0, regravar_no_login = FALSE, sal_origem = NULL, alterado_em = ?,
+              tentativas_invalidas = 0, regravar_no_login = FALSE, sal_origem = NULL, origem = 'sistema',
+              alterado_em = ?,
               versao = versao + 1
         WHERE usuario_id = ?`,
       [resumo, agora, agora, usuarioId],

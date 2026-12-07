@@ -189,6 +189,7 @@ const TITULOS: Record<TipoProblema, string> = {
   'erro-interno': 'Erro inesperado',
   // M05
   'reautenticacao-necessaria': 'Confirme a senha para continuar',
+  'troca-senha-pendente': 'Troque a senha para continuar',
   'muitas-tentativas': 'Muitas tentativas de entrada',
   'sessao-bloqueada': 'Sessão bloqueada',
   'operacao-bloqueada': 'Operação indisponível por ora',

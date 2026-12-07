@@ -93,7 +93,7 @@ def _acesso_migrado(codigo, executar):
         try:
             res = acesso_migrado.executar(cc, ctl, origem=origem, execucao_id=None, commit=False,
                                           origem_falhou=falhou)
-            # Mesma transação: a senha migrada (embrulhada) e o histórico de senhas embrulhado.
+            # Mesma transação: a senha migrada (embrulhada); o histórico de senhas é do mapa.
             res["senha_migrada"] = senha_migrada.executar(cc, ctl, origem=o_sm, execucao_id=None, commit=False,
                                                           origem_falhou=isinstance(org, orig.OrigemServidor) and o_sm is None)
             if executar:

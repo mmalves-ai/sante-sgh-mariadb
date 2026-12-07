@@ -91,9 +91,10 @@ const SQL_CLASSE_SENHA = `CASE WHEN c.id IS NULL THEN 'sem-senha' WHEN c.algorit
 function contaDe(r: Linha): ContaIdentidade {
   const login = texto(r['login']);
   const comCredencial = r['credencial_id'] !== null && r['credencial_id'] !== undefined;
-  // A senha migrada (embrulhada) é conferida no login e regravada; não é "a redefinir".
+  // A senha migrada (embrulhada) é senha antiga com cifra e sal (a mesma classe do filtro, SQL_CLASSE_SENHA), mas é
+  // conferida no login e regravada: não é "a redefinir".
   const migrada = comCredencial && texto(r['algoritmo']) === ALGORITMO_SENHA_MIGRADA;
-  const anterior = comCredencial && !migrada && texto(r['algoritmo']) !== FORTE;
+  const anterior = comCredencial && texto(r['algoritmo']) !== FORTE;
   const situacao = texto(r['situacao']);
   const perfis = texto(r['perfis']).slice(0, 150);
   return {
@@ -107,7 +108,7 @@ function contaDe(r: Linha): ContaIdentidade {
     criptografada: anterior,
     comSalt: anterior,
     senhaAlteradaEm: anterior ? data(r['senha_alterada_em']) : null,
-    redefinicaoObrigatoria: anterior,
+    redefinicaoObrigatoria: anterior && !migrada,
     senhaMigrada: migrada,
   };
 }

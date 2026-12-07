@@ -8,6 +8,7 @@ import {
   FORMULAS_SENHA_MIGRADA,
   formulasSenhaMigrada,
   hexDaOrigem,
+  recusarSenhaMigrada,
   resumoDaOrigem,
 } from './senha-migrada.js';
 
@@ -100,5 +101,10 @@ describe('senha migrada (resumo da origem embrulhado em argon2id)', () => {
     expect(formulasSenhaMigrada({})).toEqual(FORMULAS_SENHA_MIGRADA);
     expect(formulasSenhaMigrada({ FORMULA_SENHA_MIGRADA: ' sha1-senha-sal ' })).toEqual(['sha1-senha-sal']);
     expect(() => formulasSenhaMigrada({ FORMULA_SENHA_MIGRADA: 'md5' })).toThrow(/fora da lista/);
+  });
+
+  it('a recusa da conta impedida custa as mesmas fórmulas e nunca casa', async () => {
+    expect(await recusarSenhaMigrada('0'.repeat(40), null, ['sha1-senha'])).toBeNull();
+    expect(await recusarSenhaMigrada('Qualquer#1', SAL, FORMULAS_SENHA_MIGRADA)).toBeNull();
   });
 });

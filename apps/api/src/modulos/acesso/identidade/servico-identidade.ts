@@ -25,11 +25,12 @@ import {
   type UsuarioIdentidade,
 } from '@sgh/contratos';
 import {
+  alcanca,
   type Alcance2fa,
   algoritmoDoPhc,
   ARGON2_PADRAO,
-  avaliarPolitica2fa,
   type Avaliacao2fa,
+  avaliarPolitica2fa,
   caminhoDoLogin,
   cifrarSegredo,
   cifrarSenha,
@@ -37,17 +38,17 @@ import {
   conferirSenha,
   conferirSenhaMigrada,
   contarEmFaixa,
-  FORMULAS_SENHA_MIGRADA,
-  type FormulaSenhaMigrada,
   decifrarSegredo,
   desfecho2faNoLogin,
   faixaContagemCredencial,
+  FORMULAS_SENHA_MIGRADA,
+  type FormulaSenhaMigrada,
   gerarSegredoBase32,
-  alcanca,
   linhasDaOnda1,
   type ParametrosArgon2,
   passoTotpConferido,
   podeRemoverSegundoFator,
+  recusarSenhaMigrada,
   type SenhaLegadoLida,
   situacaoCredencial,
   somarDias,
@@ -293,11 +294,11 @@ export class ServicoIdentidade {
     if (!conta) return { tipo: 'legado' };
     // Senha migrada: confere pela fórmula da origem (conta impedida recusa sem conferir, com o mesmo custo).
     if (conta.senhaMigrada && this.d.porta.autenticarMigrada) {
+      const formulas = this.d.formulasSenhaMigrada ?? FORMULAS_SENHA_MIGRADA;
       if (!conta.ativo || conta.bloqueado) {
-        await conferirSenha(senha, null);
+        await recusarSenhaMigrada(senha, null, formulas);
         return { tipo: 'forte-invalida' };
       }
-      const formulas = this.d.formulasSenhaMigrada ?? FORMULAS_SENHA_MIGRADA;
       const r = await this.d.porta.autenticarMigrada(h, login, conta.id, senha, (s, sal, embrulho) =>
         conferirSenhaMigrada(s, sal, embrulho, formulas),
       );
