@@ -6391,8 +6391,11 @@ class CargaMapa(carga.Carga):
             cols.append(c)
         ed = "(d.versao > 1 OR d.alterado_em IS NOT NULL)" if {"versao", "alterado_em"} <= set(info) else "0"
         sel = ", ".join(["co.chave_original"] + ["d.`%s`" % c["destino"] for c in cols] + [ed])
-        sql = ("SELECT %s FROM %s.conector_origem co JOIN `%s` d ON d.id=co.id_destino WHERE"
-               " co.tabela_origem=%%s AND co.entidade_destino=%%s" % (sel, self.ctl, dt))
+        # paginado: o índice único (tabela_origem, chave_original) FORÇADO; sem ele a primeira página escolhia o índice
+        # do destino e ordenava a tabela inteira num temporário a cada página (51 GB em /tmp, 0 linhas em 44 min)
+        dica = " FORCE INDEX (uq_conector_origem_chave)" if paginado else ""
+        sql = ("SELECT %s FROM %s.conector_origem co%s JOIN `%s` d ON d.id=co.id_destino WHERE"
+               " co.tabela_origem=%%s AND co.entidade_destino=%%s" % (sel, self.ctl, dica, dt))
         args = (p["tabela"], ent if principal else dt)
         marca = "/" + dt
         desd = principal and self._desdobrado(p, dt)

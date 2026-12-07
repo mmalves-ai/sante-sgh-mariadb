@@ -142,6 +142,27 @@ class EstadoDestino(unittest.TestCase):
             for sql, args in fake.consultas[1:]:
                 self.assertEqual(args[0], "T")                    # os argumentos do filtro seguem na frente
 
+    def test_destino_paginado_pelo_indice_unico_forcado(self):
+        """Sem o índice forçado, a 1ª página escolhia o índice do destino e ordenava a tabela inteira num temporário."""
+        cm = object.__new__(carga_mapa.CargaMapa)
+        cm.ctl, cm._PAGINA_DESTINO = "ctl", 2
+        cm._info = lambda dt: {"x": (True,)}
+        cm._desdobrado = lambda p, dt: False
+        vistas = []
+
+        def todas(sql, args):
+            vistas.append(sql)
+            return [] if len(vistas) > 1 else [("A", "1", 0), ("B", "2", 0)]
+        cm._todas = todas
+        p = {"tabela": "T", "destinos": ["d"], "duas_fases": set(),
+             "colunas": {"d": [{"coluna": "X", "destino": "x", "regra": "texto", "referencia": "", "depara": ""}]}}
+        linhas = list(cm._destino_linhas(p, "d", "d", True, paginado=True))
+        self.assertEqual([r[0] for r in linhas], ["A", "B"])
+        self.assertEqual(len(vistas), 2)
+        for sql in vistas:
+            self.assertIn("conector_origem co FORCE INDEX (uq_conector_origem_chave) JOIN", sql)
+            self.assertIn("ORDER BY co.chave_original LIMIT 2", sql)
+
     def test_fora_da_sincronizacao_entre_processos(self):
         self.assertIn("_estado", paralelo._FORA)
         self.assertIn("_estado", paralelo._NAO_ENVIA)
