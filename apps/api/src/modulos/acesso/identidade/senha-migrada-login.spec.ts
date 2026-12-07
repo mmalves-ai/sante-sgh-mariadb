@@ -25,7 +25,9 @@ const conta = (login: string, o: Partial<ContaIdentidade> = {}): ContaIdentidade
   ...o,
 });
 
-async function montar(o: { formulas?: readonly FormulaSenhaMigrada[]; conta?: Partial<ContaIdentidade> } = {}) {
+async function montar(
+  o: { formulas?: readonly FormulaSenhaMigrada[]; conta?: Partial<ContaIdentidade> } = {},
+) {
   const embrulho = await cifrarSenha(resumoDaOrigem('Antiga#1', SAL, 'sha1-sal-senha') as string, BARATO);
   const lidos: string[] = [];
   const porta = {
@@ -62,7 +64,9 @@ describe('senha migrada no login', () => {
       formula: 'sha1-sal-senha',
       conta: { login: 'SINT.MIG', id: 500 },
     });
-    expect(avisos).toEqual([{ m: 'senha migrada conferida', c: { hospital: 'pc', formula: 'sha1-sal-senha' } }]);
+    expect(avisos).toEqual([
+      { m: 'senha migrada conferida', c: { hospital: 'pc', formula: 'sha1-sal-senha' } },
+    ]);
     expect(JSON.stringify(avisos)).not.toMatch(/Antiga|argon2id|SALSINT/);
   });
 

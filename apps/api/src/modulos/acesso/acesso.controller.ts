@@ -65,7 +65,12 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { ResolvedorRede } from '../../sessao/rede.js';
 import { ErroSessao, type OrigemPedido, ServicoSessao } from '../../sessao/servico-sessao.js';
 import { PERMISSOES_ACESSO } from '@sgh/contratos';
-import { AuditadoNoHandler, LiberadaNaTrocaDeSenha, Permissao, Publica } from '../../autorizacao/decoradores.js';
+import {
+  AuditadoNoHandler,
+  LiberadaNaTrocaDeSenha,
+  Permissao,
+  Publica,
+} from '../../autorizacao/decoradores.js';
 import { correlacaoDaRequisicao, estacaoDaRequisicao } from '../../autorizacao/estacao.js';
 import { descreverDispositivo } from '../../sessao/dispositivo.js';
 import { SessaoSintetica } from './sessao-sintetica.js';

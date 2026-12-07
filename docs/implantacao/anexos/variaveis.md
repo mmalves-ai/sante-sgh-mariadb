@@ -78,6 +78,7 @@ servidor, nunca em repositório, e-mail ou chamado.
 | `ACESSO_BLOQUEIO_PORTA_MINUTOS` | opcional |  | Minutos de bloqueio após tentativas de login erradas. |
 | `ACESSO_EMERGENCIA_MINUTOS` | opcional |  | Duração do acesso de emergência, em minutos. |
 | `SUPORTE_SESSAO_MINUTOS` | opcional |  | Duração da sessão de suporte, em minutos. |
+| `FORMULA_SENHA_MIGRADA` | opcional |  | Fórmula da senha do sistema de origem (usuário migrado), fixada depois do primeiro login real conferido; vazia confere todas as candidatas. |
 | `SUPORTE_AVISO_AUDITOR` | opcional |  | nao: desliga o aviso ao auditor nas sessões de suporte. |
 | `TRILHA_ESTACAO` | opcional |  | Como a estação entra na trilha. |
 | `COFRE_DIR` | opcional |  | Pasta do cofre dos certificados (0700, dono o usuário do serviço). |

@@ -29,9 +29,33 @@ export const PARAMETRO_FORMULA_SENHA_MIGRADA = 'FORMULA_SENHA_MIGRADA';
 
 /** Os 32 caracteres de 0x80 a 0x9F do CP1252 (os indefinidos não têm byte). */
 const CP1252_ALTO: Readonly<Record<string, number>> = {
-  '€': 0x80, '‚': 0x82, 'ƒ': 0x83, '„': 0x84, '…': 0x85, '†': 0x86, '‡': 0x87, 'ˆ': 0x88, '‰': 0x89, 'Š': 0x8a,
-  '‹': 0x8b, 'Œ': 0x8c, 'Ž': 0x8e, '‘': 0x91, '’': 0x92, '“': 0x93, '”': 0x94, '•': 0x95, '–': 0x96, '—': 0x97,
-  '˜': 0x98, '™': 0x99, 'š': 0x9a, '›': 0x9b, 'œ': 0x9c, 'ž': 0x9e, 'Ÿ': 0x9f,
+  '€': 0x80,
+  '‚': 0x82,
+  ƒ: 0x83,
+  '„': 0x84,
+  '…': 0x85,
+  '†': 0x86,
+  '‡': 0x87,
+  ˆ: 0x88,
+  '‰': 0x89,
+  Š: 0x8a,
+  '‹': 0x8b,
+  Œ: 0x8c,
+  Ž: 0x8e,
+  '‘': 0x91,
+  '’': 0x92,
+  '“': 0x93,
+  '”': 0x94,
+  '•': 0x95,
+  '–': 0x96,
+  '—': 0x97,
+  '˜': 0x98,
+  '™': 0x99,
+  š: 0x9a,
+  '›': 0x9b,
+  œ: 0x9c,
+  ž: 0x9e,
+  Ÿ: 0x9f,
 };
 
 /** Bytes CP1252 do texto; null quando algum caractere não existe no CP1252 (a senha não pode ter vindo da origem). */
@@ -47,7 +71,11 @@ export function bytesCp1252(texto: string): Buffer | null {
 }
 
 /** O hex minúsculo do SHA-1 da senha pela fórmula; null se a senha não cabe no CP1252. */
-export function resumoDaOrigem(senha: string, sal: string | null, formula: FormulaSenhaMigrada): string | null {
+export function resumoDaOrigem(
+  senha: string,
+  sal: string | null,
+  formula: FormulaSenhaMigrada,
+): string | null {
   const maiuscula = formula.endsWith('-maiuscula');
   const s = bytesCp1252(maiuscula ? senha.toUpperCase() : senha);
   const salB = bytesCp1252(sal ?? '');

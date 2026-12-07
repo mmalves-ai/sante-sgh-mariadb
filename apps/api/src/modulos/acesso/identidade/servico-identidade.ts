@@ -324,7 +324,12 @@ export class ServicoIdentidade {
     if (!r) return { tipo: 'legado' };
     if (!r.confere) return { tipo: 'forte-invalida' };
     const migrada = r.credencial.origem === 'senha-migrada';
-    return { tipo: 'forte-ok', conta, provisoria: migrada || r.credencial.origem === 'senha-provisoria', migrada };
+    return {
+      tipo: 'forte-ok',
+      conta,
+      provisoria: migrada || r.credencial.origem === 'senha-provisoria',
+      migrada,
+    };
   }
 
   /**

@@ -348,6 +348,22 @@ export const VARIAVEIS: readonly Variavel[] = [
   v('ACESSO_EMERGENCIA_MINUTOS', 'seguranca', 'opcional', '', 'Duração do acesso de emergência, em minutos.'),
   v('SUPORTE_SESSAO_MINUTOS', 'seguranca', 'opcional', '', 'Duração da sessão de suporte, em minutos.'),
   v(
+    'FORMULA_SENHA_MIGRADA',
+    'seguranca',
+    'opcional',
+    '',
+    'Fórmula da senha do sistema de origem (usuário migrado), fixada depois do primeiro login real conferido; vazia confere todas as candidatas.',
+    {
+      valores: [
+        'sha1-sal-senha',
+        'sha1-senha-sal',
+        'sha1-senha',
+        'sha1-sal-senha-maiuscula',
+        'sha1-senha-maiuscula',
+      ],
+    },
+  ),
+  v(
     'SUPORTE_AVISO_AUDITOR',
     'seguranca',
     'opcional',

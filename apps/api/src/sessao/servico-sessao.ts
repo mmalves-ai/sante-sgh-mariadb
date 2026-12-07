@@ -838,7 +838,11 @@ export class ServicoSessao {
     const chaveTent = this.chaveTentativas(rede, login);
     const falhasAntes = await this.contarTentativa(chaveTent, limiteTentativas(config.limiteTentativas));
 
-    const { auth, pelaForte, provisoria, migrada } = await this.autenticarComOrigem(estabelecimento, login, senha);
+    const { auth, pelaForte, provisoria, migrada } = await this.autenticarComOrigem(
+      estabelecimento,
+      login,
+      senha,
+    );
     if (auth.desfecho === 'credencial-invalida' || auth.desfecho === 'conta-impedida') {
       await this.registrar(
         EVENTOS_AUDITAVEIS.loginFalho.codigo,
@@ -867,14 +871,13 @@ export class ServicoSessao {
     const expirada = senhaExpirada(conta.senhaAlteradaEm, new Date(this.agora()), politica.periodoTrocaDias);
     // A troca obrigatória da credencial (senha provisória dada pelo gestor, pela recuperação ou pelo semeador) abre a
     // sessão só para trocar a senha; a do serviço da identidade (origem senha-provisoria) também.
-    const trocaSenha: Sessao['trocaSenha'] =
-      migrada
-        ? 'senha-migrada'
-        : conta.trocaObrigatoria || provisoria
-          ? 'senha-provisoria'
-          : expirada
-            ? 'senha-expirada'
-            : null;
+    const trocaSenha: Sessao['trocaSenha'] = migrada
+      ? 'senha-migrada'
+      : conta.trocaObrigatoria || provisoria
+        ? 'senha-provisoria'
+        : expirada
+          ? 'senha-expirada'
+          : null;
 
     // Código no e-mail (método escolhido pela conta): confere dentro da abertura, DEPOIS da política do perfil. Ele
     // substitui o do aplicativo só quando a política deixa entrar sem o código do aplicativo (sem fator do aplicativo

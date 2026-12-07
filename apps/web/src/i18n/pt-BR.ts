@@ -281,8 +281,7 @@ export const mensagensWeb = {
       'senha-expirada': 'A sua senha expirou. Escolha uma senha nova para continuar.',
       'senha-sem-cifra': 'A sua senha precisa ser trocada antes de continuar.',
       'senha-provisoria': 'Você entrou com uma senha provisória. Escolha a sua senha para continuar.',
-      'senha-migrada':
-        'Você entrou com a senha do sistema anterior. Escolha uma senha nova para continuar.',
+      'senha-migrada': 'Você entrou com a senha do sistema anterior. Escolha uma senha nova para continuar.',
     },
     atual: 'Senha atual',
     nova: 'Senha nova',

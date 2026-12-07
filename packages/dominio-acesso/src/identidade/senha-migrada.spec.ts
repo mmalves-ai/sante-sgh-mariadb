@@ -38,7 +38,9 @@ describe('senha migrada (resumo da origem embrulhado em argon2id)', () => {
     expect(resumoDaOrigem('Senha1', SAL, 'sha1-sal-senha-maiuscula')).toBe(
       sha1(Buffer.concat([sal, Buffer.from('SENHA1', 'latin1')])),
     );
-    expect(resumoDaOrigem('Senha1', null, 'sha1-senha-maiuscula')).toBe(sha1(Buffer.from('SENHA1', 'latin1')));
+    expect(resumoDaOrigem('Senha1', null, 'sha1-senha-maiuscula')).toBe(
+      sha1(Buffer.from('SENHA1', 'latin1')),
+    );
     expect(resumoDaOrigem('ação', SAL, 'sha1-senha')).toBe(sha1(Buffer.from([0x61, 0xe7, 0xe3, 0x6f])));
     expect(resumoDaOrigem('日本', SAL, 'sha1-senha')).toBeNull();
   });
