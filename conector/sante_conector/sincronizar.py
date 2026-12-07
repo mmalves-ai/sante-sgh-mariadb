@@ -73,13 +73,33 @@ def _chave_ctl(k, base, dt, principal, desd):
 
 
 def estado_destino(cm, p, ents):
-    """Resumo atual (antes desta execução) de cada linha do destino, na mesma forma do `hash_destino` guardado."""
+    """Resumo atual (antes desta execução) das linhas do destino EDITADAS desde a última execução, na mesma forma do
+    `hash_destino` guardado.
+
+    Memória (07/12/2026, decisão 151): o dicionário guardava o resumo de TODA linha do destino (~250 B por linha e
+    destino), nunca era esvaziado e ia a cada gravador novo; o Sincronizar crescia ~2 GiB por milhão de linhas
+    comparadas. Agora:
+    - vale só para a tabela em curso (zerado aqui, fora da sincronização entre processos: `_FORA` e `_NAO_ENVIA`);
+    - o destino é lido em fluxo, sem montar o dicionário da tabela inteira;
+    - só fica a linha cujo resumo atual difere do guardado: `conflito` dá False quando o resumo atual falta ou é igual
+      ao guardado, então a linha igual não precisa estar aqui (mesmo resultado, sem o custo por linha)."""
+    cm._estado = {}
+    ex = cm.existente.get(p["tabela"]) or {}
     for i, dt in enumerate(p["destinos"]):
         desd = i == 0 and cm._desdobrado(p, dt)
-        for k, (txt, _ed, base) in cm._destino(p, dt, ents[i], i == 0).items():
+        for k, txt, _ed, base in cm._destino_linhas(p, dt, ents[i], i == 0):
             kx = _chave_ctl(k, base, dt, i == 0, desd)
-            if kx is not None:
-                cm._estado[(dt, kx)] = hashlib.sha256(txt.encode()).digest()
+            if kx is None:
+                continue
+            guardado = (ex.get(kx) or (None, None, None))[2]
+            if guardado is None:
+                cm._estado.pop((dt, kx), None)  # a última linha da mesma chave decide, como no dicionário de antes
+                continue
+            atual = hashlib.sha256(txt.encode()).digest()
+            if atual != guardado:
+                cm._estado[(dt, kx)] = atual
+            else:
+                cm._estado.pop((dt, kx), None)
 
 
 def alvo(cm, t, kx, dt, op):
