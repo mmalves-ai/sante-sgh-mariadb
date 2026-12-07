@@ -1117,6 +1117,8 @@
     "src/modulos/acesso/identidade/porta-identidade-sintetica.spec.ts",
     "src/modulos/acesso/identidade/porta-identidade-sintetica.ts",
     "src/modulos/acesso/identidade/servico-identidade.spec.ts",
+    "src/modulos/acesso/identidade/senha-migrada-login.spec.ts",
+    "src/autorizacao/guarda-troca-senha.spec.ts",
     "src/modulos/acesso/identidade/servico-identidade.ts",
     "src/modulos/acesso/legado-acesso.ts",
     "src/modulos/acesso/mapa-ciclo.spec.ts",

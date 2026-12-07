@@ -90,7 +90,15 @@ export interface ContaIdentidadeSessao {
 
 /** Desfecho da credencial do serviço da identidade; `legado`: sem credencial lá, a fonte de acesso decide. */
 export type DesfechoIdentidade =
-  | { readonly tipo: 'forte-ok'; readonly conta: ContaIdentidadeSessao; readonly provisoria?: boolean }
+  | {
+      readonly tipo: 'forte-ok';
+      readonly conta: ContaIdentidadeSessao;
+      readonly provisoria?: boolean;
+      /** A senha migrada regravada e ainda não trocada. */
+      readonly migrada?: boolean;
+    }
+  /** A senha migrada do sistema de origem conferiu: entra, regrava em Argon2id e troca a senha na entrada. */
+  | { readonly tipo: 'migrada-ok'; readonly conta: ContaIdentidadeSessao; readonly formula: string }
   | { readonly tipo: 'forte-invalida' }
   | { readonly tipo: 'legado' };
 
@@ -743,12 +751,35 @@ export class ServicoSessao {
     estabelecimento: string,
     login: string,
     senha: string,
-  ): Promise<{ auth: Autenticacao; pelaForte: boolean; provisoria?: boolean }> {
+  ): Promise<{ auth: Autenticacao; pelaForte: boolean; provisoria?: boolean; migrada?: boolean }> {
     try {
       if (this.identidade) {
         const f = await this.identidade.autenticar(estabelecimento, login, senha);
         if (f.tipo === 'forte-invalida')
           return { auth: { desfecho: 'credencial-invalida' }, pelaForte: true };
+        if (f.tipo === 'migrada-ok') {
+          // A senha migrada vale só para entrar: a troca é exigida já nesta entrada (senha-provisoria), e a senha
+          // digitada é regravada em Argon2id (pelaForte false) com a troca obrigatória mantida na credencial.
+          const c = f.conta;
+          return {
+            auth: {
+              desfecho: 'ok',
+              conta: {
+                login: c.login,
+                id: c.id,
+                nomeExibicao: c.nomeExibicao,
+                ativo: c.ativo,
+                bloqueado: c.bloqueado,
+                senhaAlteradaEm: c.senhaAlteradaEm,
+                semCifra: false,
+                trocaObrigatoria: true,
+              },
+            },
+            pelaForte: false,
+            provisoria: true,
+            migrada: true,
+          };
+        }
         if (f.tipo === 'forte-ok') {
           const c = f.conta;
           return {
@@ -767,6 +798,7 @@ export class ServicoSessao {
             },
             pelaForte: true,
             provisoria: f.provisoria === true,
+            migrada: f.migrada === true,
           };
         }
       }
@@ -806,7 +838,7 @@ export class ServicoSessao {
     const chaveTent = this.chaveTentativas(rede, login);
     const falhasAntes = await this.contarTentativa(chaveTent, limiteTentativas(config.limiteTentativas));
 
-    const { auth, pelaForte, provisoria } = await this.autenticarComOrigem(estabelecimento, login, senha);
+    const { auth, pelaForte, provisoria, migrada } = await this.autenticarComOrigem(estabelecimento, login, senha);
     if (auth.desfecho === 'credencial-invalida' || auth.desfecho === 'conta-impedida') {
       await this.registrar(
         EVENTOS_AUDITAVEIS.loginFalho.codigo,
@@ -836,7 +868,13 @@ export class ServicoSessao {
     // A troca obrigatória da credencial (senha provisória dada pelo gestor, pela recuperação ou pelo semeador) abre a
     // sessão só para trocar a senha; a do serviço da identidade (origem senha-provisoria) também.
     const trocaSenha: Sessao['trocaSenha'] =
-      conta.trocaObrigatoria || provisoria ? 'senha-provisoria' : expirada ? 'senha-expirada' : null;
+      migrada
+        ? 'senha-migrada'
+        : conta.trocaObrigatoria || provisoria
+          ? 'senha-provisoria'
+          : expirada
+            ? 'senha-expirada'
+            : null;
 
     // Código no e-mail (método escolhido pela conta): confere dentro da abertura, DEPOIS da política do perfil. Ele
     // substitui o do aplicativo só quando a política deixa entrar sem o código do aplicativo (sem fator do aplicativo

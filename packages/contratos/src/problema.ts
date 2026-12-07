@@ -20,6 +20,8 @@ export const TIPOS_PROBLEMA = [
   'outro-estabelecimento',
   /** Conta sem senha guardada no legado: definir a senha no sistema atual (plano B, ADR 0012). */
   'primeiro-acesso',
+  /** Entrou com a senha do sistema anterior: até trocar a senha, só a troca é aceita (403). */
+  'troca-senha-pendente',
   /** Endereço de acesso sem rede cadastrada (ARQ-2): a sessão de uma rede não vale noutra. */
   'rede-desconhecida',
   // M06

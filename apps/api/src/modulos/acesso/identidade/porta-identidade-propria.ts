@@ -21,7 +21,7 @@
 //   mesma transação. O modelo próprio não tem grupos: a política por grupo é recusada (sem-grupos).
 // Melhoria: o segredo do autenticador fica cifrado em envelope na coluna própria (segredo_cifrado); a referência ao
 //   cofre fica nula. As linhas antigas, com o envelope em referencia_cofre (prefixo "envelope:"), continuam lidas.
-import { TOTP_PADRAO } from '@sgh/dominio-acesso';
+import { ALGORITMO_SENHA_MIGRADA, TOTP_PADRAO } from '@sgh/dominio-acesso';
 import {
   type ContextoOperacao,
   definirOperacao,
@@ -90,8 +90,10 @@ const SQL_CLASSE_SENHA = `CASE WHEN c.id IS NULL THEN 'sem-senha' WHEN c.algorit
 
 function contaDe(r: Linha): ContaIdentidade {
   const login = texto(r['login']);
-  const anterior =
-    r['credencial_id'] !== null && r['credencial_id'] !== undefined && texto(r['algoritmo']) !== FORTE;
+  const comCredencial = r['credencial_id'] !== null && r['credencial_id'] !== undefined;
+  // A senha migrada (embrulhada) é conferida no login e regravada; não é "a redefinir".
+  const migrada = comCredencial && texto(r['algoritmo']) === ALGORITMO_SENHA_MIGRADA;
+  const anterior = comCredencial && !migrada && texto(r['algoritmo']) !== FORTE;
   const situacao = texto(r['situacao']);
   const perfis = texto(r['perfis']).slice(0, 150);
   return {
@@ -106,6 +108,7 @@ function contaDe(r: Linha): ContaIdentidade {
     comSalt: anterior,
     senhaAlteradaEm: anterior ? data(r['senha_alterada_em']) : null,
     redefinicaoObrigatoria: anterior,
+    senhaMigrada: migrada,
   };
 }
 
@@ -122,7 +125,12 @@ function forteDe(r: Linha): CredencialForte | null {
     id: texto(r['id']),
     algoritmo: FORTE,
     parametros: parametrosDoPhc(texto(r['resumo_senha'])),
-    origem: verdadeiro(r['troca_obrigatoria']) ? 'senha-provisoria' : 'definida',
+    // A senha migrada regravada no 1º login guarda a origem 'migracao' com a troca obrigatória até a pessoa trocar.
+    origem: verdadeiro(r['troca_obrigatoria'])
+      ? texto(r['origem']) === 'migracao'
+        ? 'senha-migrada'
+        : 'senha-provisoria'
+      : 'definida',
     criadaEm,
   };
 }
@@ -238,7 +246,7 @@ export class PortaIdentidadePropria implements PortaIdentidade {
 
   private lerForte(l: Leitor, login: string, id: number) {
     return l.uma(
-      `SELECT c.id, c.algoritmo, c.resumo_senha, c.senha_alterada_em, c.troca_obrigatoria
+      `SELECT c.id, c.algoritmo, c.resumo_senha, c.senha_alterada_em, c.troca_obrigatoria, c.origem
          FROM credencial_usuario c JOIN usuario u ON u.id = c.usuario_id
         WHERE c.usuario_id = ? AND u.login = ? AND c.excluido_em IS NULL AND u.excluido_em IS NULL`,
       [id, login],
@@ -258,6 +266,24 @@ export class PortaIdentidadePropria implements PortaIdentidade {
       if (!r || !credencial) return null;
       // O resumo só existe dentro desta chamada: vai ao conferidor, que devolve sim ou não.
       return { confere: await conferir(senha, texto(r['resumo_senha']) || null), credencial };
+    });
+
+  /**
+   * Senha migrada: o embrulho (argon2id do resumo da origem) e o sal da origem só existem dentro desta chamada e vão
+   * ao conferidor, que devolve só o nome da fórmula que casou (ou null).
+   */
+  autenticarMigrada: NonNullable<PortaIdentidade['autenticarMigrada']> = (_h, login, id, senha, conferir) =>
+    this.ler(async (l) => {
+      const r = await l.uma(
+        `SELECT c.resumo_senha, c.sal_origem
+           FROM credencial_usuario c JOIN usuario u ON u.id = c.usuario_id
+          WHERE c.usuario_id = ? AND u.login = ? AND c.excluido_em IS NULL AND u.excluido_em IS NULL
+            AND c.algoritmo = ?`,
+        [id, login, ALGORITMO_SENHA_MIGRADA],
+      );
+      if (!r) return null;
+      const sal = r['sal_origem'] === null || r['sal_origem'] === undefined ? null : texto(r['sal_origem']);
+      return { formula: await conferir(senha, sal, texto(r['resumo_senha']) || null) };
     });
 
   /**
@@ -304,10 +330,18 @@ export class PortaIdentidadePropria implements PortaIdentidade {
           algoritmo: FORTE,
           resumo_senha: c.hashPhc,
           ...(troca
-            ? { senha_alterada_em: new Date(), troca_obrigatoria: c.origem === 'senha-provisoria' }
+            ? {
+                senha_alterada_em: new Date(),
+                troca_obrigatoria: c.origem === 'senha-provisoria',
+                // Senha dada no sistema (troca ou provisória): deixa de ser a da migração.
+                origem: 'sistema',
+              }
             : {}),
           tentativas_invalidas: 0,
           ultima_tentativa_invalida_em: null,
+          // Convertida: deixa de ser a senha migrada (o Sincronizar não a toca mais).
+          regravar_no_login: false,
+          sal_origem: null,
         });
         return { id: Number(cred['id']) };
       },

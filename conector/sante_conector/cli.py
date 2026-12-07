@@ -24,6 +24,7 @@ Fila e motor (L2; banco plataforma em CONECTOR_PLATAFORMA_BANCO):
   pausar <id> [--admin N]                 pede a pausa de uma execução rodando (pausa_solicitada_em/_por; o motor para
                                           no próximo ponto seguro e termina em `pausada`)
   acesso-migrado <codigo> [--executar]    usuários migrados: vínculo com o estabelecimento e perfil do grupo da origem
+                                          e a senha da origem embrulhada em argon2id (troca na entrada)
                                           (acesso_migrado.py; sem --executar só conta e desfaz). Reparo das cargas
                                           feitas antes da etapa; toda carga nova já a roda. Recusa com execução ativa
   testar-origem <codigo>                  origem de servidor do cliente: conecta, abre a transação SNAPSHOT READ e
@@ -66,7 +67,7 @@ def _acesso_migrado(codigo, executar):
     (usuário só destes dois bancos, criado e removido aqui) e a origem ativa de servidor lida numa transação SNAPSHOT
     READ, só a chave do usuário e a do grupo. Sem --executar: conta e desfaz. Só contagens saem."""
     import secrets
-    from . import acesso_migrado, banco, controle, origem as orig, plataforma
+    from . import acesso_migrado, banco, controle, origem as orig, plataforma, senha_migrada
     conn = banco.conectar(banco.plataforma_banco())
     usuario = host = None
     try:
@@ -82,15 +83,19 @@ def _acesso_migrado(codigo, executar):
         host = controle.host_do_motor(conn)
         usuario = "sscon_acm_%s_%s" % (banco.ficha_plataforma(), secrets.token_hex(4))  # dois reparos não colidem
         senha = controle.criar_usuario(conn, usuario, cli["banco_nome"], ctl, host)
-        origem, falhou = None, False
+        origem, falhou, o_sm = None, False, None
         if isinstance(org, orig.OrigemServidor):
             with orig.abrir_leitor_servidor(org) as lt:
                 origem = acesso_migrado.ler_origem(lt)
+                o_sm = senha_migrada.ler_origem(lt)
             falhou = origem is None
         cc = banco.conectar(cli["banco_nome"], usuario=usuario, senha=senha, autocommit=False)
         try:
             res = acesso_migrado.executar(cc, ctl, origem=origem, execucao_id=None, commit=False,
                                           origem_falhou=falhou)
+            # Mesma transação: a senha migrada (embrulhada) e o histórico de senhas embrulhado.
+            res["senha_migrada"] = senha_migrada.executar(cc, ctl, origem=o_sm, execucao_id=None, commit=False,
+                                                          origem_falhou=isinstance(org, orig.OrigemServidor) and o_sm is None)
             if executar:
                 cc.commit()
             else:

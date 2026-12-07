@@ -32,6 +32,26 @@ describe('rotas e guarda de permissão', () => {
     expect(r.currentRoute.value.name).toBe('nao-encontrada');
   });
 
+  it('senha migrada: até trocar a senha, toda rota leva à troca; a provisória comum não é travada', async () => {
+    const comTroca = (trocaSenha: string) => async () => ({
+      ...(await sessao(['acesso.inicio.ler', 'acesso.senha.trocar'])()),
+      trocaSenha,
+      trocaSenhaPeloNovo: true,
+    });
+    const r = criarRoteador(comTroca('senha-migrada') as never, {
+      historico: createMemoryHistory(),
+      desenvolvimento: false,
+    });
+    await r.push('/');
+    expect(r.currentRoute.value.name).toBe('senha');
+    const p = criarRoteador(comTroca('senha-provisoria') as never, {
+      historico: createMemoryHistory(),
+      desenvolvimento: false,
+    });
+    await p.push('/');
+    expect(p.currentRoute.value.name).toBe('inicio');
+  });
+
   it('erro ao ler a sessão leva à porta de entrada (M05)', async () => {
     const r = criarRoteador(async () => Promise.reject(new Error('x')), {
       historico: createMemoryHistory(),

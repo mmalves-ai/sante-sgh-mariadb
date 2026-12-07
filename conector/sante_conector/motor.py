@@ -33,7 +33,8 @@ import pymysql
 
 from . import (banco, caminho, carga, carga_mapa, continuar, controle, disco, imagem, mapa, origem, plataforma,
                situacao_base,
-               acesso_migrado, pendencia_cadastro, preco_origem, publicar_modelos, registro_log, relatorio)
+               acesso_migrado, pendencia_cadastro, preco_origem, publicar_modelos, registro_log, relatorio,
+               senha_migrada)
 from .leitor import Leitor
 from .servico_abridor import abrir_remoto
 
@@ -464,6 +465,23 @@ def _carregar(conn, eid, ex, ctl, usuario, senha, iid, tabelas, contagens, sha_a
                 pend = resumo["pendencias"]
                 pend["total"] += 1
                 pend["por_regra"]["usuario:acesso_migrado_falhou:alta"] = 1
+            # Dono, 07/12/2026: o usuário migrado entra com a senha da origem (embrulhada em argon2id) e troca na
+            # entrada. Depois do mapa (o histórico de senhas entra na L5). A falha não derruba a carga.
+            try:
+                o_sm = senha_migrada.ler_origem(lt)
+                cont["senha_migrada"] = senha_migrada.executar(
+                    cc, ctl, origem=o_sm, execucao_id=eid, origem_falhou=o_sm is None)
+                pend = resumo["pendencias"]
+                for k, n in cont["senha_migrada"].get("pendencias", {}).items():
+                    pend["total"] += n
+                    pend["criticas"] += n if k.endswith(":critica") else 0
+                    pend["por_regra"][k] = pend["por_regra"].get(k, 0) + n
+            except Exception as e:  # noqa: BLE001 - só o tipo do erro (a mensagem pode citar valores)
+                cc.rollback()
+                cont["senha_migrada"] = {"falhou": type(e).__name__}
+                pend = resumo["pendencias"]
+                pend["total"] += 1
+                pend["por_regra"]["usuario:senha_migrada_falhou:alta"] = 1
             # ADR 0009 (decisão 27): texto livre das agendas migradas -> regras estimadas, texto inteiro ao
             # lado; no Sincronizar, só o texto que mudou é extraído de novo. A falha não derruba a carga.
             # Mesma etapa: agenda -> profissional pelo nome, vigência por evidência (decisão 16), preço

@@ -1,5 +1,5 @@
 // Roteador da casca: rotas por módulo, carregadas sob demanda; guarda que exige meta.permissao.
-import type { Sessao } from '@sgh/contratos';
+import { PERMISSOES_ACESSO, type Sessao } from '@sgh/contratos';
 import {
   createRouter,
   createWebHistory,
@@ -262,6 +262,13 @@ export function criarRoteador(
     if (!exigida) return { name: 'sem-permissao' };
     try {
       const sessao = await lerSessao();
+      // Entrou com a senha do sistema anterior: até trocar, só a tela de troca (o servidor também recusa o resto).
+      if (
+        sessao.trocaSenha === 'senha-migrada' &&
+        sessao.trocaSenhaPeloNovo !== false &&
+        exigida !== PERMISSOES_ACESSO.senhaTrocar
+      )
+        return { name: 'senha' };
       // M06: a mesma regra CASL do servidor (o servidor confere de novo em toda requisição).
       const ab = abilityDaSessao(sessao);
       return pode(ab, exigida) || (para.meta.permissaoOu ?? []).some((p) => pode(ab, p))

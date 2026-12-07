@@ -164,6 +164,10 @@ async function gravarSenha(tx: TxOperacao, e: EntradaSenha): Promise<{ idUsuario
     troca_obrigatoria: redefinicao,
     tentativas_invalidas: 0,
     ultima_tentativa_invalida_em: null,
+    // Senha escolhida no sistema: deixa de ser a senha migrada (o Sincronizar não a toca mais).
+    regravar_no_login: false,
+    sal_origem: null,
+    origem: 'sistema',
   };
   if (atual) await tx.alterar('credencial_usuario', Number(atual.id), Number(atual.versao), valores);
   else await tx.incluir('credencial_usuario', { usuario_id: idUsuario, ...valores });

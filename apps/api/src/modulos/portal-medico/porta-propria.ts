@@ -372,6 +372,10 @@ export class PortaPortalMedicoPropria implements PortaPortalMedico {
               troca_obrigatoria: false,
               tentativas_invalidas: 0,
               ultima_tentativa_invalida_em: null,
+              // Senha escolhida no sistema: deixa de ser a senha migrada (o Sincronizar não a toca mais).
+              regravar_no_login: false,
+              sal_origem: null,
+              origem: 'sistema',
             };
             if (atual) await tx.alterar('credencial_usuario', n(atual['id']), n(atual['versao']), valores);
             else await tx.incluir('credencial_usuario', { usuario_id: usuario, ...valores });

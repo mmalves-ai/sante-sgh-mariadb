@@ -281,6 +281,8 @@ export const mensagensWeb = {
       'senha-expirada': 'A sua senha expirou. Escolha uma senha nova para continuar.',
       'senha-sem-cifra': 'A sua senha precisa ser trocada antes de continuar.',
       'senha-provisoria': 'Você entrou com uma senha provisória. Escolha a sua senha para continuar.',
+      'senha-migrada':
+        'Você entrou com a senha do sistema anterior. Escolha uma senha nova para continuar.',
     },
     atual: 'Senha atual',
     nova: 'Senha nova',
@@ -382,6 +384,10 @@ export const mensagensWeb = {
     'primeiro-acesso': {
       titulo: 'Senha ainda não definida',
       texto: 'Primeiro acesso: a sua senha ainda não foi definida. Procure o administrador do sistema.',
+    },
+    'troca-senha-pendente': {
+      titulo: 'Troque a senha para continuar',
+      texto: 'Você entrou com a senha do sistema anterior. Escolha uma senha nova para continuar.',
     },
     'rede-desconhecida': {
       titulo: 'Endereço sem rede configurada',

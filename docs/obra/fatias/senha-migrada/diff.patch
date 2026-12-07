@@ -1,0 +1,1620 @@
+diff --git a/apps/api/src/autorizacao/guarda-troca-senha.spec.ts b/apps/api/src/autorizacao/guarda-troca-senha.spec.ts
+new file mode 100644
+index 000000000..0da950749
+--- /dev/null
++++ b/apps/api/src/autorizacao/guarda-troca-senha.spec.ts
+@@ -0,0 +1,70 @@
++// Senha migrada (dono, 07/12/2026): quem entrou com a senha do sistema anterior só troca a senha até trocá-la. A guarda
++// real recusa no servidor (403 troca-senha-pendente) toda rota com permissão que não seja a da troca; a senha provisória
++// comum não muda de comportamento. Sessão sintética.
++import type { ExecutionContext } from '@nestjs/common';
++import { Reflector } from '@nestjs/core';
++import { ESCOPOS_SEM_RESTRICAO, PERMISSOES_ACESSO, type Sessao } from '@sgh/contratos';
++import { describe, expect, it } from 'vitest';
++import { Permissao } from './decoradores.js';
++import { GuardaPermissao } from './guarda.js';
++import type { ResolvedorSessao } from './resolvedor-sessao.js';
++import { RegistradorTrilhaMemoria } from './trilha.js';
++
++class Rotas {
++  @Permissao(PERMISSOES_ACESSO.senhaTrocar)
++  trocar() {
++    return 1;
++  }
++
++  @Permissao('cadastro.paciente.ler')
++  pacientes() {
++    return 1;
++  }
++}
++
++const sessao = (trocaSenha: Sessao['trocaSenha'], trocaSenhaPeloNovo = true) =>
++  ({
++    id: 'sessao-sintetica',
++    bloqueada: false,
++    permissoes: [PERMISSOES_ACESSO.senhaTrocar, 'cadastro.paciente.ler'],
++    escopos: { ...ESCOPOS_SEM_RESTRICAO },
++    estabelecimentoAtivo: 'aa',
++    rede: 'rede-sintetica',
++    usuario: { id: 'u1', login: 'SINT.MIG', nome: 'SINTETICO' },
++    trocaSenha,
++    trocaSenhaPeloNovo,
++  }) as unknown as Sessao;
++
++function guarda(s: Sessao) {
++  const resolvedor = {
++    resolver: async () => ({ sessao: s, real: true }),
++    csrfConfere: async () => true,
++  } as unknown as ResolvedorSessao;
++  return new GuardaPermissao(new Reflector(), resolvedor, new RegistradorTrilhaMemoria());
++}
++
++const ctx = (handler: () => unknown) =>
++  ({
++    getHandler: () => handler,
++    getClass: () => Rotas,
++    switchToHttp: () => ({ getRequest: () => ({ method: 'GET', url: '/api/x', headers: {} }) }),
++  }) as unknown as ExecutionContext;
++
++const resultado = (p: Promise<unknown>) =>
++  p.then(
++    () => 'ok',
++    (e: { tipo?: string }) => e.tipo ?? 'erro',
++  );
++
++describe('troca de senha pendente pela senha migrada', () => {
++  it('só a troca da senha passa; o resto é 403 troca-senha-pendente', async () => {
++    const g = guarda(sessao('senha-migrada'));
++    expect(await resultado(g.canActivate(ctx(Rotas.prototype.trocar)))).toBe('ok');
++    expect(await resultado(g.canActivate(ctx(Rotas.prototype.pacientes)))).toBe('troca-senha-pendente');
++  });
++
++  it('a senha provisória comum, a sessão sem troca e a troca indisponível por aqui não são travadas', async () => {
++    for (const s of [sessao('senha-provisoria'), sessao(null), sessao('senha-migrada', false)])
++      expect(await resultado(guarda(s).canActivate(ctx(Rotas.prototype.pacientes)))).toBe('ok');
++  });
++});
+diff --git a/apps/api/src/autorizacao/guarda.ts b/apps/api/src/autorizacao/guarda.ts
+index 3709a5a5b..339891463 100644
+--- a/apps/api/src/autorizacao/guarda.ts
++++ b/apps/api/src/autorizacao/guarda.ts
+@@ -5,7 +5,7 @@
+ // (sessão válida sem a permissão) vai à trilha própria, com resultado "falha".
+ import { type CanActivate, type ExecutionContext, Inject, Injectable, Optional } from '@nestjs/common';
+ import { Reflector } from '@nestjs/core';
+-import { EVENTOS_AUDITAVEIS, type Sessao } from '@sgh/contratos';
++import { EVENTOS_AUDITAVEIS, PERMISSOES_ACESSO, type Sessao } from '@sgh/contratos';
+ import { type AbilitySgh, criarAbility, pode, regrasDeAcesso } from '@sgh/dominio-acesso';
+ import { executarComo } from './como.js';
+ import { ErroProblema } from '../problema.filter.js';
+@@ -122,6 +122,13 @@ export class GuardaPermissao implements CanActivate {
+     if (a === 'bloqueada')
+       throw new ErroProblema('sessao-bloqueada', 423, 'Sessão bloqueada', 'Confirme a senha para continuar.');
+     if (a === 'csrf') throw new ErroProblema('sem-permissao', 403, 'Requisição não autenticada (CSRF)');
++    if (a === 'troca-pendente')
++      throw new ErroProblema(
++        'troca-senha-pendente',
++        403,
++        'Troca de senha pendente',
++        'Escolha uma senha nova para continuar.',
++      );
+     if (a === 'sem-permissao') {
+       await this.registrarNegacao(req, r.sessao, permissao);
+       throw new ErroProblema('sem-permissao', 403, 'Sem permissão', 'Seu perfil não permite esta ação.');
+@@ -136,7 +143,7 @@ export class GuardaPermissao implements CanActivate {
+     r: { sessao: Sessao; real: boolean },
+     permissao: string,
+     alternativas: readonly string[],
+-  ): Promise<AutorizacaoDaRequisicao | 'bloqueada' | 'csrf' | 'sem-permissao'> {
++  ): Promise<AutorizacaoDaRequisicao | 'bloqueada' | 'csrf' | 'sem-permissao' | 'troca-pendente'> {
+     if (r.sessao.bloqueada) return 'bloqueada';
+     if (r.real && !METODOS_SEGUROS.has((req.method ?? 'GET').toUpperCase()))
+       if (!(await this.resolvedor.csrfConfere(req))) return 'csrf';
+@@ -144,6 +151,14 @@ export class GuardaPermissao implements CanActivate {
+     // A declarada ou, se a rota tiver (@PermissaoOu), uma das alternativas: vale a primeira que a sessão tiver.
+     const valeu = pode(ability, permissao) ? permissao : alternativas.find((x) => pode(ability, x));
+     if (!valeu) return 'sem-permissao';
++    // Entrou com a senha do sistema anterior: até trocar, só a troca da senha (as rotas @Publica da própria sessão,
++    // como ler a sessão e sair, não passam por aqui). Sem a troca disponível por aqui, nada é travado.
++    if (
++      r.sessao.trocaSenha === 'senha-migrada' &&
++      r.sessao.trocaSenhaPeloNovo !== false &&
++      valeu !== PERMISSOES_ACESSO.senhaTrocar
++    )
++      return 'troca-pendente';
+     return { sessao: r.sessao, real: r.real, ability, permissao: valeu };
+   }
+ 
+diff --git a/apps/api/src/modulos/acesso/identidade/porta-identidade-propria.ts b/apps/api/src/modulos/acesso/identidade/porta-identidade-propria.ts
+index 6b8d269ed..ef33b5ef5 100644
+--- a/apps/api/src/modulos/acesso/identidade/porta-identidade-propria.ts
++++ b/apps/api/src/modulos/acesso/identidade/porta-identidade-propria.ts
+@@ -21,7 +21,7 @@
+ //   mesma transação. O modelo próprio não tem grupos: a política por grupo é recusada (sem-grupos).
+ // Melhoria: o segredo do autenticador fica cifrado em envelope na coluna própria (segredo_cifrado); a referência ao
+ //   cofre fica nula. As linhas antigas, com o envelope em referencia_cofre (prefixo "envelope:"), continuam lidas.
+-import { TOTP_PADRAO } from '@sgh/dominio-acesso';
++import { ALGORITMO_SENHA_MIGRADA, TOTP_PADRAO } from '@sgh/dominio-acesso';
+ import {
+   type ContextoOperacao,
+   definirOperacao,
+@@ -90,8 +90,10 @@ const SQL_CLASSE_SENHA = `CASE WHEN c.id IS NULL THEN 'sem-senha' WHEN c.algorit
+ 
+ function contaDe(r: Linha): ContaIdentidade {
+   const login = texto(r['login']);
+-  const anterior =
+-    r['credencial_id'] !== null && r['credencial_id'] !== undefined && texto(r['algoritmo']) !== FORTE;
++  const comCredencial = r['credencial_id'] !== null && r['credencial_id'] !== undefined;
++  // A senha migrada (embrulhada) é conferida no login e regravada; não é "a redefinir".
++  const migrada = comCredencial && texto(r['algoritmo']) === ALGORITMO_SENHA_MIGRADA;
++  const anterior = comCredencial && !migrada && texto(r['algoritmo']) !== FORTE;
+   const situacao = texto(r['situacao']);
+   const perfis = texto(r['perfis']).slice(0, 150);
+   return {
+@@ -106,6 +108,7 @@ function contaDe(r: Linha): ContaIdentidade {
+     comSalt: anterior,
+     senhaAlteradaEm: anterior ? data(r['senha_alterada_em']) : null,
+     redefinicaoObrigatoria: anterior,
++    senhaMigrada: migrada,
+   };
+ }
+ 
+@@ -122,7 +125,12 @@ function forteDe(r: Linha): CredencialForte | null {
+     id: texto(r['id']),
+     algoritmo: FORTE,
+     parametros: parametrosDoPhc(texto(r['resumo_senha'])),
+-    origem: verdadeiro(r['troca_obrigatoria']) ? 'senha-provisoria' : 'definida',
++    // A senha migrada regravada no 1º login guarda a origem 'migracao' com a troca obrigatória até a pessoa trocar.
++    origem: verdadeiro(r['troca_obrigatoria'])
++      ? texto(r['origem']) === 'migracao'
++        ? 'senha-migrada'
++        : 'senha-provisoria'
++      : 'definida',
+     criadaEm,
+   };
+ }
+@@ -238,7 +246,7 @@ export class PortaIdentidadePropria implements PortaIdentidade {
+ 
+   private lerForte(l: Leitor, login: string, id: number) {
+     return l.uma(
+-      `SELECT c.id, c.algoritmo, c.resumo_senha, c.senha_alterada_em, c.troca_obrigatoria
++      `SELECT c.id, c.algoritmo, c.resumo_senha, c.senha_alterada_em, c.troca_obrigatoria, c.origem
+          FROM credencial_usuario c JOIN usuario u ON u.id = c.usuario_id
+         WHERE c.usuario_id = ? AND u.login = ? AND c.excluido_em IS NULL AND u.excluido_em IS NULL`,
+       [id, login],
+@@ -260,6 +268,24 @@ export class PortaIdentidadePropria implements PortaIdentidade {
+       return { confere: await conferir(senha, texto(r['resumo_senha']) || null), credencial };
+     });
+ 
++  /**
++   * Senha migrada: o embrulho (argon2id do resumo da origem) e o sal da origem só existem dentro desta chamada e vão
++   * ao conferidor, que devolve só o nome da fórmula que casou (ou null).
++   */
++  autenticarMigrada: NonNullable<PortaIdentidade['autenticarMigrada']> = (_h, login, id, senha, conferir) =>
++    this.ler(async (l) => {
++      const r = await l.uma(
++        `SELECT c.resumo_senha, c.sal_origem
++           FROM credencial_usuario c JOIN usuario u ON u.id = c.usuario_id
++          WHERE c.usuario_id = ? AND u.login = ? AND c.excluido_em IS NULL AND u.excluido_em IS NULL
++            AND c.algoritmo = ?`,
++        [id, login, ALGORITMO_SENHA_MIGRADA],
++      );
++      if (!r) return null;
++      const sal = r['sal_origem'] === null || r['sal_origem'] === undefined ? null : texto(r['sal_origem']);
++      return { formula: await conferir(senha, sal, texto(r['resumo_senha']) || null) };
++    });
++
+   /**
+    * Converte para Argon2id a credencial que ainda não é Argon2id. A credencial já forte (gravada pela porta da senha
+    * na mesma ação) ou ausente não é tocada: nada de segunda versão nem de segunda trilha. A conta alvo precisa de
+@@ -304,10 +330,18 @@ export class PortaIdentidadePropria implements PortaIdentidade {
+           algoritmo: FORTE,
+           resumo_senha: c.hashPhc,
+           ...(troca
+-            ? { senha_alterada_em: new Date(), troca_obrigatoria: c.origem === 'senha-provisoria' }
++            ? {
++                senha_alterada_em: new Date(),
++                troca_obrigatoria: c.origem === 'senha-provisoria',
++                // Senha dada no sistema (troca ou provisória): deixa de ser a da migração.
++                origem: 'sistema',
++              }
+             : {}),
+           tentativas_invalidas: 0,
+           ultima_tentativa_invalida_em: null,
++          // Convertida: deixa de ser a senha migrada (o Sincronizar não a toca mais).
++          regravar_no_login: false,
++          sal_origem: null,
+         });
+         return { id: Number(cred['id']) };
+       },
+diff --git a/apps/api/src/modulos/acesso/identidade/senha-migrada-login.spec.ts b/apps/api/src/modulos/acesso/identidade/senha-migrada-login.spec.ts
+new file mode 100644
+index 000000000..d0d1c85a3
+--- /dev/null
++++ b/apps/api/src/modulos/acesso/identidade/senha-migrada-login.spec.ts
+@@ -0,0 +1,88 @@
++// Senha migrada no login (dono, 07/12/2026): a credencial embrulhada (argon2id do SHA-1 da origem) confere pela
++// fórmula da origem, só a conta ativa entra, a fórmula fixada no ambiente restringe e o aviso leva só o nome da
++// fórmula. Porta de teste em memória; senhas e sais sintéticos, argon2id barato.
++import { cifrarSenha, type FormulaSenhaMigrada, resumoDaOrigem } from '@sgh/dominio-acesso';
++import { describe, expect, it } from 'vitest';
++import { type PortaIdentidade, ServicoIdentidade } from './servico-identidade.js';
++import type { ContaIdentidade } from './tipos-identidade.js';
++
++const BARATO = { memoria: 8_192, passes: 1, paralelismo: 1 };
++const SAL = 'SALSINTETICO0000001';
++
++const conta = (login: string, o: Partial<ContaIdentidade> = {}): ContaIdentidade => ({
++  login,
++  id: 500,
++  nomeExibicao: login,
++  ativo: true,
++  bloqueado: false,
++  grupo: null,
++  senhaPresente: false,
++  criptografada: false,
++  comSalt: false,
++  senhaAlteradaEm: null,
++  redefinicaoObrigatoria: false,
++  senhaMigrada: true,
++  ...o,
++});
++
++async function montar(o: { formulas?: readonly FormulaSenhaMigrada[]; conta?: Partial<ContaIdentidade> } = {}) {
++  const embrulho = await cifrarSenha(resumoDaOrigem('Antiga#1', SAL, 'sha1-sal-senha') as string, BARATO);
++  const lidos: string[] = [];
++  const porta = {
++    prontas: async () => true,
++    conta: async (_h: string, login: string) => (login === 'SINT.MIG' ? conta(login, o.conta) : null),
++    autenticarMigrada: async (
++      _h: string,
++      login: string,
++      _id: number,
++      senha: string,
++      conferir: (s: string, sal: string | null, e: string | null) => Promise<string | null>,
++    ) => {
++      lidos.push(login);
++      return { formula: await conferir(senha, SAL, embrulho) };
++    },
++  } as unknown as PortaIdentidade;
++  const avisos: { m: string; c: Record<string, unknown> }[] = [];
++  const s = new ServicoIdentidade({
++    porta,
++    chave: null,
++    emissor: 'Produto sintético',
++    argon2: BARATO,
++    aviso: (m, c) => avisos.push({ m, c }),
++    ...(o.formulas ? { formulasSenhaMigrada: o.formulas } : {}),
++  });
++  return { s, avisos, lidos };
++}
++
++describe('senha migrada no login', () => {
++  it('confere pela fórmula da origem e devolve migrada-ok com só o nome da fórmula', async () => {
++    const { s, avisos } = await montar();
++    expect(await s.autenticar('pc', 'SINT.MIG', 'Antiga#1')).toMatchObject({
++      tipo: 'migrada-ok',
++      formula: 'sha1-sal-senha',
++      conta: { login: 'SINT.MIG', id: 500 },
++    });
++    expect(avisos).toEqual([{ m: 'senha migrada conferida', c: { hospital: 'pc', formula: 'sha1-sal-senha' } }]);
++    expect(JSON.stringify(avisos)).not.toMatch(/Antiga|argon2id|SALSINT/);
++  });
++
++  it('senha errada: forte-invalida (sem cair no legado)', async () => {
++    const { s } = await montar();
++    expect(await s.autenticar('pc', 'SINT.MIG', 'Errada#1')).toEqual({ tipo: 'forte-invalida' });
++  });
++
++  it('conta bloqueada ou inativa: recusa sem ler a credencial', async () => {
++    for (const c of [{ bloqueado: true }, { ativo: false }]) {
++      const { s, lidos } = await montar({ conta: c });
++      expect(await s.autenticar('pc', 'SINT.MIG', 'Antiga#1')).toEqual({ tipo: 'forte-invalida' });
++      expect(lidos).toEqual([]);
++    }
++  });
++
++  it('fórmula fixada no ambiente: só ela confere', async () => {
++    const outra = await montar({ formulas: ['sha1-senha-sal'] });
++    expect(await outra.s.autenticar('pc', 'SINT.MIG', 'Antiga#1')).toEqual({ tipo: 'forte-invalida' });
++    const certa = await montar({ formulas: ['sha1-sal-senha'] });
++    expect(await certa.s.autenticar('pc', 'SINT.MIG', 'Antiga#1')).toMatchObject({ tipo: 'migrada-ok' });
++  });
++});
+diff --git a/apps/api/src/modulos/acesso/identidade/servico-identidade.ts b/apps/api/src/modulos/acesso/identidade/servico-identidade.ts
+index 4b8766430..c27118f93 100644
+--- a/apps/api/src/modulos/acesso/identidade/servico-identidade.ts
++++ b/apps/api/src/modulos/acesso/identidade/servico-identidade.ts
+@@ -35,7 +35,10 @@ import {
+   cifrarSenha,
+   conferirNovaLinha2fa,
+   conferirSenha,
++  conferirSenhaMigrada,
+   contarEmFaixa,
++  FORMULAS_SENHA_MIGRADA,
++  type FormulaSenhaMigrada,
+   decifrarSegredo,
+   desfecho2faNoLogin,
+   faixaContagemCredencial,
+@@ -77,6 +80,17 @@ export interface PortaIdentidade {
+     senha: string,
+     conferir: (senha: string, hash: string | null) => Promise<boolean>,
+   ): Promise<{ confere: boolean; credencial: CredencialForte } | null>;
++  /**
++   * Senha migrada (credencial embrulhada da origem): confere pela regra do domínio e devolve o nome da fórmula que
++   * casou (ou null); null quando a conta não tem senha migrada. Opcional: a fonte sintética do dev/ci não tem.
++   */
++  autenticarMigrada?(
++    h: string,
++    login: string,
++    id: number,
++    senha: string,
++    conferir: (senha: string, sal: string | null, embrulho: string | null) => Promise<string | null>,
++  ): Promise<{ formula: string | null } | null>;
+   gravarForte(h: string, c: NovaCredencialForte, t: TrilhaIdentidade): Promise<void>;
+   segundoFator(h: string, login: string, id: number): Promise<SegundoFatorRegistrado | null>;
+   iniciar2fa(
+@@ -128,6 +142,8 @@ export interface DependenciasIdentidade {
+   readonly agora?: () => number;
+   /** Aviso sem dado pessoal (regravação que falhou não impede o login). */
+   readonly aviso?: (mensagem: string, campos: Record<string, unknown>) => void;
++  /** Fórmulas da senha migrada a conferir (a fixada no ambiente, ou todas as candidatas). */
++  readonly formulasSenhaMigrada?: readonly FormulaSenhaMigrada[];
+ }
+ 
+ export class ErroIdentidade extends Error {
+@@ -156,6 +172,15 @@ export type DesfechoForte =
+       readonly conta: ContaIdentidade;
+       /** W1-01: a credencial viva é a senha provisória dada pelo gestor (troca obrigatória). */
+       readonly provisoria?: boolean;
++      /** A credencial viva é a senha migrada já regravada e ainda não trocada (troca obrigatória, só ela liberada). */
++      readonly migrada?: boolean;
++    }
++  | {
++      /** A senha migrada conferiu: entra, regrava em Argon2id e troca a senha na entrada. */
++      readonly tipo: 'migrada-ok';
++      readonly conta: ContaIdentidade;
++      /** Só o nome da fórmula da origem que casou. */
++      readonly formula: string;
+     }
+   | { readonly tipo: 'forte-invalida' }
+   | { readonly tipo: 'legado' };
+@@ -266,6 +291,22 @@ export class ServicoIdentidade {
+     if (!(await this.prontas(h))) return { tipo: 'legado' };
+     const conta = await this.d.porta.conta(h, login);
+     if (!conta) return { tipo: 'legado' };
++    // Senha migrada: confere pela fórmula da origem (conta impedida recusa sem conferir, com o mesmo custo).
++    if (conta.senhaMigrada && this.d.porta.autenticarMigrada) {
++      if (!conta.ativo || conta.bloqueado) {
++        await conferirSenha(senha, null);
++        return { tipo: 'forte-invalida' };
++      }
++      const formulas = this.d.formulasSenhaMigrada ?? FORMULAS_SENHA_MIGRADA;
++      const r = await this.d.porta.autenticarMigrada(h, login, conta.id, senha, (s, sal, embrulho) =>
++        conferirSenhaMigrada(s, sal, embrulho, formulas),
++      );
++      if (!r) return { tipo: 'legado' };
++      if (!r.formula) return { tipo: 'forte-invalida' };
++      // Só o nome da fórmula (é o que confirma a fórmula da origem para fixá-la no ambiente).
++      this.d.aviso?.('senha migrada conferida', { hospital: h, formula: r.formula });
++      return { tipo: 'migrada-ok', conta, formula: r.formula };
++    }
+     // Credencial que o sistema não confere (não Argon2id): recusa sem tentar (tempo constante); só o gestor redefine.
+     if (conta.redefinicaoObrigatoria) {
+       await conferirSenha(senha, null);
+@@ -281,7 +322,8 @@ export class ServicoIdentidade {
+     const r = await this.d.porta.autenticarForte(h, login, conta.id, senha, conferirSenha);
+     if (!r) return { tipo: 'legado' };
+     if (!r.confere) return { tipo: 'forte-invalida' };
+-    return { tipo: 'forte-ok', conta, provisoria: r.credencial.origem === 'senha-provisoria' };
++    const migrada = r.credencial.origem === 'senha-migrada';
++    return { tipo: 'forte-ok', conta, provisoria: migrada || r.credencial.origem === 'senha-provisoria', migrada };
+   }
+ 
+   /**
+diff --git a/apps/api/src/modulos/acesso/identidade/tipos-identidade.ts b/apps/api/src/modulos/acesso/identidade/tipos-identidade.ts
+index fd783e3c2..5ede87619 100644
+--- a/apps/api/src/modulos/acesso/identidade/tipos-identidade.ts
++++ b/apps/api/src/modulos/acesso/identidade/tipos-identidade.ts
+@@ -25,6 +25,11 @@ export interface ContaIdentidade {
+    * redefinição pelo gestor devolve o acesso. Ausente: a senha anterior, se houver, é conferida pela fonte de acesso.
+    */
+   readonly redefinicaoObrigatoria?: boolean;
++  /**
++   * Senha migrada do sistema de origem (embrulhada em Argon2id): o login a confere pela fórmula da origem, regrava em
++   * Argon2id e exige a troca na entrada.
++   */
++  readonly senhaMigrada?: boolean;
+ }
+ 
+ /** A credencial forte viva (Argon2id), sem o resumo da senha. */
+@@ -33,7 +38,7 @@ export interface CredencialForte {
+   readonly algoritmo: string;
+   /** "m=65536,t=3,p=1": só os parâmetros. */
+   readonly parametros: string;
+-  /** 'senha-provisoria' obriga a troca no próximo acesso. */
++  /** 'senha-provisoria' e 'senha-migrada' obrigam a troca no próximo acesso. */
+   readonly origem: string;
+   readonly criadaEm: Date;
+ }
+diff --git a/apps/api/src/modulos/acesso/modulo.ts b/apps/api/src/modulos/acesso/modulo.ts
+index 554017dae..014001657 100644
+--- a/apps/api/src/modulos/acesso/modulo.ts
++++ b/apps/api/src/modulos/acesso/modulo.ts
+@@ -8,9 +8,10 @@
+ // a consulta do acesso, a comunicação (mensagens, comunicados, avisos), as contas dormentes e o conselho; a identidade
+ // (segundo fator) pela porta própria; as contas do banco pela porta própria. Fica fora a emergência ("quebra de
+ // vidro"), que depende do alerta ao auditor e do vínculo assistencial ainda sem dono registrado.
+-import { chaveMestra } from '@sgh/dominio-acesso';
++import { chaveMestra, formulasSenhaMigrada } from '@sgh/dominio-acesso';
+ import { randomBytes } from 'node:crypto';
+ import type { DynamicModule, Provider, Type } from '@nestjs/common';
++import { logger } from '../../logger.js';
+ import { fontesSinteticas } from '../../sessao/montar.js';
+ import { ligarMapaEstabelecimentos } from '../cadastro/contexto-nucleo.js';
+ import { FONTE_CONFIGURACAO, type FonteConfiguracao } from '../config/configuracao-fonte.js';
+@@ -214,6 +215,10 @@ function identidadeDoModulo(ctx: ContextoModulo): ServicoIdentidade | null {
+       chaveMestra(ctx.env['ACESSO_CHAVE_MESTRA'] ?? ctx.env['PLATAFORMA_CHAVE_MESTRA']) ??
+       (sintetica ? randomBytes(32) : null),
+     emissor: ctx.configuracao.produtoNome,
++    // Senha migrada: a fórmula fixada no ambiente (FORMULA_SENHA_MIGRADA) ou todas as candidatas; o aviso leva só o
++    // nome da fórmula que casou, sem dado pessoal.
++    formulasSenhaMigrada: formulasSenhaMigrada(ctx.env),
++    aviso: (m, c) => logger.warn(c, m),
+   });
+ }
+ 
+diff --git a/apps/api/src/modulos/acesso/senha/porta-senha.ts b/apps/api/src/modulos/acesso/senha/porta-senha.ts
+index 075405150..a8c283c91 100644
+--- a/apps/api/src/modulos/acesso/senha/porta-senha.ts
++++ b/apps/api/src/modulos/acesso/senha/porta-senha.ts
+@@ -164,6 +164,10 @@ async function gravarSenha(tx: TxOperacao, e: EntradaSenha): Promise<{ idUsuario
+     troca_obrigatoria: redefinicao,
+     tentativas_invalidas: 0,
+     ultima_tentativa_invalida_em: null,
++    // Senha escolhida no sistema: deixa de ser a senha migrada (o Sincronizar não a toca mais).
++    regravar_no_login: false,
++    sal_origem: null,
++    origem: 'sistema',
+   };
+   if (atual) await tx.alterar('credencial_usuario', Number(atual.id), Number(atual.versao), valores);
+   else await tx.incluir('credencial_usuario', { usuario_id: idUsuario, ...valores });
+diff --git a/apps/api/src/modulos/portal-medico/porta-propria.ts b/apps/api/src/modulos/portal-medico/porta-propria.ts
+index ba7a305b0..cdb853dd8 100644
+--- a/apps/api/src/modulos/portal-medico/porta-propria.ts
++++ b/apps/api/src/modulos/portal-medico/porta-propria.ts
+@@ -372,6 +372,10 @@ export class PortaPortalMedicoPropria implements PortaPortalMedico {
+               troca_obrigatoria: false,
+               tentativas_invalidas: 0,
+               ultima_tentativa_invalida_em: null,
++              // Senha escolhida no sistema: deixa de ser a senha migrada (o Sincronizar não a toca mais).
++              regravar_no_login: false,
++              sal_origem: null,
++              origem: 'sistema',
+             };
+             if (atual) await tx.alterar('credencial_usuario', n(atual['id']), n(atual['versao']), valores);
+             else await tx.incluir('credencial_usuario', { usuario_id: usuario, ...valores });
+diff --git a/apps/api/src/sessao/servico-sessao.ts b/apps/api/src/sessao/servico-sessao.ts
+index 2e86c128f..43bf64fd9 100644
+--- a/apps/api/src/sessao/servico-sessao.ts
++++ b/apps/api/src/sessao/servico-sessao.ts
+@@ -90,7 +90,15 @@ export interface ContaIdentidadeSessao {
+ 
+ /** Desfecho da credencial do serviço da identidade; `legado`: sem credencial lá, a fonte de acesso decide. */
+ export type DesfechoIdentidade =
+-  | { readonly tipo: 'forte-ok'; readonly conta: ContaIdentidadeSessao; readonly provisoria?: boolean }
++  | {
++      readonly tipo: 'forte-ok';
++      readonly conta: ContaIdentidadeSessao;
++      readonly provisoria?: boolean;
++      /** A senha migrada regravada e ainda não trocada. */
++      readonly migrada?: boolean;
++    }
++  /** A senha migrada do sistema de origem conferiu: entra, regrava em Argon2id e troca a senha na entrada. */
++  | { readonly tipo: 'migrada-ok'; readonly conta: ContaIdentidadeSessao; readonly formula: string }
+   | { readonly tipo: 'forte-invalida' }
+   | { readonly tipo: 'legado' };
+ 
+@@ -743,12 +751,35 @@ export class ServicoSessao {
+     estabelecimento: string,
+     login: string,
+     senha: string,
+-  ): Promise<{ auth: Autenticacao; pelaForte: boolean; provisoria?: boolean }> {
++  ): Promise<{ auth: Autenticacao; pelaForte: boolean; provisoria?: boolean; migrada?: boolean }> {
+     try {
+       if (this.identidade) {
+         const f = await this.identidade.autenticar(estabelecimento, login, senha);
+         if (f.tipo === 'forte-invalida')
+           return { auth: { desfecho: 'credencial-invalida' }, pelaForte: true };
++        if (f.tipo === 'migrada-ok') {
++          // A senha migrada vale só para entrar: a troca é exigida já nesta entrada (senha-provisoria), e a senha
++          // digitada é regravada em Argon2id (pelaForte false) com a troca obrigatória mantida na credencial.
++          const c = f.conta;
++          return {
++            auth: {
++              desfecho: 'ok',
++              conta: {
++                login: c.login,
++                id: c.id,
++                nomeExibicao: c.nomeExibicao,
++                ativo: c.ativo,
++                bloqueado: c.bloqueado,
++                senhaAlteradaEm: c.senhaAlteradaEm,
++                semCifra: false,
++                trocaObrigatoria: true,
++              },
++            },
++            pelaForte: false,
++            provisoria: true,
++            migrada: true,
++          };
++        }
+         if (f.tipo === 'forte-ok') {
+           const c = f.conta;
+           return {
+@@ -767,6 +798,7 @@ export class ServicoSessao {
+             },
+             pelaForte: true,
+             provisoria: f.provisoria === true,
++            migrada: f.migrada === true,
+           };
+         }
+       }
+@@ -806,7 +838,7 @@ export class ServicoSessao {
+     const chaveTent = this.chaveTentativas(rede, login);
+     const falhasAntes = await this.contarTentativa(chaveTent, limiteTentativas(config.limiteTentativas));
+ 
+-    const { auth, pelaForte, provisoria } = await this.autenticarComOrigem(estabelecimento, login, senha);
++    const { auth, pelaForte, provisoria, migrada } = await this.autenticarComOrigem(estabelecimento, login, senha);
+     if (auth.desfecho === 'credencial-invalida' || auth.desfecho === 'conta-impedida') {
+       await this.registrar(
+         EVENTOS_AUDITAVEIS.loginFalho.codigo,
+@@ -836,7 +868,13 @@ export class ServicoSessao {
+     // A troca obrigatória da credencial (senha provisória dada pelo gestor, pela recuperação ou pelo semeador) abre a
+     // sessão só para trocar a senha; a do serviço da identidade (origem senha-provisoria) também.
+     const trocaSenha: Sessao['trocaSenha'] =
+-      conta.trocaObrigatoria || provisoria ? 'senha-provisoria' : expirada ? 'senha-expirada' : null;
++      migrada
++        ? 'senha-migrada'
++        : conta.trocaObrigatoria || provisoria
++          ? 'senha-provisoria'
++          : expirada
++            ? 'senha-expirada'
++            : null;
+ 
+     // Código no e-mail (método escolhido pela conta): confere dentro da abertura, DEPOIS da política do perfil. Ele
+     // substitui o do aplicativo só quando a política deixa entrar sem o código do aplicativo (sem fator do aplicativo
+diff --git a/apps/api/src/sessao/sessao-identidade.spec.ts b/apps/api/src/sessao/sessao-identidade.spec.ts
+index c8481d628..e9da376c3 100644
+--- a/apps/api/src/sessao/sessao-identidade.spec.ts
++++ b/apps/api/src/sessao/sessao-identidade.spec.ts
+@@ -27,6 +27,37 @@ function gancho(g: Ganchos = {}) {
+   return { identidade, chamadas };
+ }
+ 
++describe('senha migrada no login (dono, 07/12/2026)', () => {
++  const contaSint = {
++    login: 'SINT.USUARIO',
++    id: 9001,
++    nomeExibicao: 'Usuario Sintetico',
++    ativo: true,
++    bloqueado: false,
++    senhaAlteradaEm: null,
++  };
++
++  it('a senha migrada conferiu: entra com a troca obrigatória (senha-migrada) e regrava em Argon2id', async () => {
++    const { identidade, chamadas } = gancho({
++      autenticar: async () => ({ tipo: 'migrada-ok', conta: contaSint, formula: 'sha1-sal-senha' }),
++    });
++    const { servico } = montar({ config: { identidade } });
++    const r = await servico.entrar(entrada('SINT.USUARIO'), REDE);
++    expect(r.sessao.trocaSenha).toBe('senha-migrada');
++    expect(chamadas).toEqual(['regravar:SINT.USUARIO:aa']);
++  });
++
++  it('já regravada e ainda não trocada: a forte confere e a troca continua exigida (senha-migrada)', async () => {
++    const { identidade, chamadas } = gancho({
++      autenticar: async () => ({ tipo: 'forte-ok', conta: contaSint, provisoria: true, migrada: true }),
++    });
++    const { servico } = montar({ config: { identidade } });
++    const r = await servico.entrar(entrada('SINT.USUARIO'), REDE);
++    expect(r.sessao.trocaSenha).toBe('senha-migrada');
++    expect(chamadas).toEqual([]);
++  });
++});
++
+ describe('credencial forte no login (regra 2)', () => {
+   it('a senha do legado conferiu: entra e regrava', async () => {
+     const { identidade, chamadas } = gancho();
+diff --git a/apps/api/tsconfig.migrado.json b/apps/api/tsconfig.migrado.json
+index f673449a0..76f51a4fa 100644
+--- a/apps/api/tsconfig.migrado.json
++++ b/apps/api/tsconfig.migrado.json
+@@ -1117,6 +1117,8 @@
+     "src/modulos/acesso/identidade/porta-identidade-sintetica.spec.ts",
+     "src/modulos/acesso/identidade/porta-identidade-sintetica.ts",
+     "src/modulos/acesso/identidade/servico-identidade.spec.ts",
++    "src/modulos/acesso/identidade/senha-migrada-login.spec.ts",
++    "src/autorizacao/guarda-troca-senha.spec.ts",
+     "src/modulos/acesso/identidade/servico-identidade.ts",
+     "src/modulos/acesso/legado-acesso.ts",
+     "src/modulos/acesso/mapa-ciclo.spec.ts",
+diff --git a/apps/web/src/i18n/pt-BR.ts b/apps/web/src/i18n/pt-BR.ts
+index ad3118d06..8d54a8eec 100644
+--- a/apps/web/src/i18n/pt-BR.ts
++++ b/apps/web/src/i18n/pt-BR.ts
+@@ -281,6 +281,8 @@ export const mensagensWeb = {
+       'senha-expirada': 'A sua senha expirou. Escolha uma senha nova para continuar.',
+       'senha-sem-cifra': 'A sua senha precisa ser trocada antes de continuar.',
+       'senha-provisoria': 'Você entrou com uma senha provisória. Escolha a sua senha para continuar.',
++      'senha-migrada':
++        'Você entrou com a senha do sistema anterior. Escolha uma senha nova para continuar.',
+     },
+     atual: 'Senha atual',
+     nova: 'Senha nova',
+@@ -383,6 +385,10 @@ export const mensagensWeb = {
+       titulo: 'Senha ainda não definida',
+       texto: 'Primeiro acesso: a sua senha ainda não foi definida. Procure o administrador do sistema.',
+     },
++    'troca-senha-pendente': {
++      titulo: 'Troque a senha para continuar',
++      texto: 'Você entrou com a senha do sistema anterior. Escolha uma senha nova para continuar.',
++    },
+     'rede-desconhecida': {
+       titulo: 'Endereço sem rede configurada',
+       texto: 'Use o endereço do sistema da sua rede.',
+diff --git a/apps/web/src/roteador.spec.ts b/apps/web/src/roteador.spec.ts
+index 547bf3d8c..8919d5a7a 100644
+--- a/apps/web/src/roteador.spec.ts
++++ b/apps/web/src/roteador.spec.ts
+@@ -32,6 +32,26 @@ describe('rotas e guarda de permissão', () => {
+     expect(r.currentRoute.value.name).toBe('nao-encontrada');
+   });
+ 
++  it('senha migrada: até trocar a senha, toda rota leva à troca; a provisória comum não é travada', async () => {
++    const comTroca = (trocaSenha: string) => async () => ({
++      ...(await sessao(['acesso.inicio.ler', 'acesso.senha.trocar'])()),
++      trocaSenha,
++      trocaSenhaPeloNovo: true,
++    });
++    const r = criarRoteador(comTroca('senha-migrada') as never, {
++      historico: createMemoryHistory(),
++      desenvolvimento: false,
++    });
++    await r.push('/');
++    expect(r.currentRoute.value.name).toBe('senha');
++    const p = criarRoteador(comTroca('senha-provisoria') as never, {
++      historico: createMemoryHistory(),
++      desenvolvimento: false,
++    });
++    await p.push('/');
++    expect(p.currentRoute.value.name).toBe('inicio');
++  });
++
+   it('erro ao ler a sessão leva à porta de entrada (M05)', async () => {
+     const r = criarRoteador(async () => Promise.reject(new Error('x')), {
+       historico: createMemoryHistory(),
+diff --git a/apps/web/src/roteador.ts b/apps/web/src/roteador.ts
+index cab9f4984..893cd9084 100644
+--- a/apps/web/src/roteador.ts
++++ b/apps/web/src/roteador.ts
+@@ -1,5 +1,5 @@
+ // Roteador da casca: rotas por módulo, carregadas sob demanda; guarda que exige meta.permissao.
+-import type { Sessao } from '@sgh/contratos';
++import { PERMISSOES_ACESSO, type Sessao } from '@sgh/contratos';
+ import {
+   createRouter,
+   createWebHistory,
+@@ -262,6 +262,13 @@ export function criarRoteador(
+     if (!exigida) return { name: 'sem-permissao' };
+     try {
+       const sessao = await lerSessao();
++      // Entrou com a senha do sistema anterior: até trocar, só a tela de troca (o servidor também recusa o resto).
++      if (
++        sessao.trocaSenha === 'senha-migrada' &&
++        sessao.trocaSenhaPeloNovo !== false &&
++        exigida !== PERMISSOES_ACESSO.senhaTrocar
++      )
++        return { name: 'senha' };
+       // M06: a mesma regra CASL do servidor (o servidor confere de novo em toda requisição).
+       const ab = abilityDaSessao(sessao);
+       return pode(ab, exigida) || (para.meta.permissaoOu ?? []).some((p) => pode(ab, p))
+diff --git a/conector/sante_conector/cli.py b/conector/sante_conector/cli.py
+index ebfaadebe..6579c3dde 100644
+--- a/conector/sante_conector/cli.py
++++ b/conector/sante_conector/cli.py
+@@ -24,6 +24,7 @@ Fila e motor (L2; banco plataforma em CONECTOR_PLATAFORMA_BANCO):
+   pausar <id> [--admin N]                 pede a pausa de uma execução rodando (pausa_solicitada_em/_por; o motor para
+                                           no próximo ponto seguro e termina em `pausada`)
+   acesso-migrado <codigo> [--executar]    usuários migrados: vínculo com o estabelecimento e perfil do grupo da origem
++                                          e a senha da origem embrulhada em argon2id (troca na entrada)
+                                           (acesso_migrado.py; sem --executar só conta e desfaz). Reparo das cargas
+                                           feitas antes da etapa; toda carga nova já a roda. Recusa com execução ativa
+   testar-origem <codigo>                  origem de servidor do cliente: conecta, abre a transação SNAPSHOT READ e
+@@ -66,7 +67,7 @@ def _acesso_migrado(codigo, executar):
+     (usuário só destes dois bancos, criado e removido aqui) e a origem ativa de servidor lida numa transação SNAPSHOT
+     READ, só a chave do usuário e a do grupo. Sem --executar: conta e desfaz. Só contagens saem."""
+     import secrets
+-    from . import acesso_migrado, banco, controle, origem as orig, plataforma
++    from . import acesso_migrado, banco, controle, origem as orig, plataforma, senha_migrada
+     conn = banco.conectar(banco.plataforma_banco())
+     usuario = host = None
+     try:
+@@ -82,15 +83,19 @@ def _acesso_migrado(codigo, executar):
+         host = controle.host_do_motor(conn)
+         usuario = "sscon_acm_%s_%s" % (banco.ficha_plataforma(), secrets.token_hex(4))  # dois reparos não colidem
+         senha = controle.criar_usuario(conn, usuario, cli["banco_nome"], ctl, host)
+-        origem, falhou = None, False
++        origem, falhou, o_sm = None, False, None
+         if isinstance(org, orig.OrigemServidor):
+             with orig.abrir_leitor_servidor(org) as lt:
+                 origem = acesso_migrado.ler_origem(lt)
++                o_sm = senha_migrada.ler_origem(lt)
+             falhou = origem is None
+         cc = banco.conectar(cli["banco_nome"], usuario=usuario, senha=senha, autocommit=False)
+         try:
+             res = acesso_migrado.executar(cc, ctl, origem=origem, execucao_id=None, commit=False,
+                                           origem_falhou=falhou)
++            # Mesma transação: a senha migrada (embrulhada) e o histórico de senhas embrulhado.
++            res["senha_migrada"] = senha_migrada.executar(cc, ctl, origem=o_sm, execucao_id=None, commit=False,
++                                                          origem_falhou=isinstance(org, orig.OrigemServidor) and o_sm is None)
+             if executar:
+                 cc.commit()
+             else:
+diff --git a/conector/sante_conector/motor.py b/conector/sante_conector/motor.py
+index 7a682f965..56235e103 100644
+--- a/conector/sante_conector/motor.py
++++ b/conector/sante_conector/motor.py
+@@ -33,7 +33,8 @@ import pymysql
+ 
+ from . import (banco, caminho, carga, carga_mapa, continuar, controle, disco, imagem, mapa, origem, plataforma,
+                situacao_base,
+-               acesso_migrado, pendencia_cadastro, preco_origem, publicar_modelos, registro_log, relatorio)
++               acesso_migrado, pendencia_cadastro, preco_origem, publicar_modelos, registro_log, relatorio,
++               senha_migrada)
+ from .leitor import Leitor
+ from .servico_abridor import abrir_remoto
+ 
+@@ -464,6 +465,23 @@ def _carregar(conn, eid, ex, ctl, usuario, senha, iid, tabelas, contagens, sha_a
+                 pend = resumo["pendencias"]
+                 pend["total"] += 1
+                 pend["por_regra"]["usuario:acesso_migrado_falhou:alta"] = 1
++            # Dono, 07/12/2026: o usuário migrado entra com a senha da origem (embrulhada em argon2id) e troca na
++            # entrada. Depois do mapa (o histórico de senhas entra na L5). A falha não derruba a carga.
++            try:
++                o_sm = senha_migrada.ler_origem(lt)
++                cont["senha_migrada"] = senha_migrada.executar(
++                    cc, ctl, origem=o_sm, execucao_id=eid, origem_falhou=o_sm is None)
++                pend = resumo["pendencias"]
++                for k, n in cont["senha_migrada"].get("pendencias", {}).items():
++                    pend["total"] += n
++                    pend["criticas"] += n if k.endswith(":critica") else 0
++                    pend["por_regra"][k] = pend["por_regra"].get(k, 0) + n
++            except Exception as e:  # noqa: BLE001 - só o tipo do erro (a mensagem pode citar valores)
++                cc.rollback()
++                cont["senha_migrada"] = {"falhou": type(e).__name__}
++                pend = resumo["pendencias"]
++                pend["total"] += 1
++                pend["por_regra"]["usuario:senha_migrada_falhou:alta"] = 1
+             # ADR 0009 (decisão 27): texto livre das agendas migradas -> regras estimadas, texto inteiro ao
+             # lado; no Sincronizar, só o texto que mudou é extraído de novo. A falha não derruba a carga.
+             # Mesma etapa: agenda -> profissional pelo nome, vigência por evidência (decisão 16), preço
+diff --git a/conector/sante_conector/senha_migrada.py b/conector/sante_conector/senha_migrada.py
+new file mode 100644
+index 000000000..36984524a
+--- /dev/null
++++ b/conector/sante_conector/senha_migrada.py
+@@ -0,0 +1,283 @@
++"""Senha migrada: o usuário entra com a senha que usava na origem e escolhe uma nova na entrada (dono, 07/12/2026).
++
++A origem guarda o SHA-1 (40 hex) da senha com um sal de texto (SALT) e marca a senha cifrada (SENHA_CRIPTOGRAFADA).
++O conector NUNCA guarda esse SHA-1 solto: guarda o argon2id do hex minúsculo do SHA-1 (o "embrulho",
++`sha1_argon2id`, PHC com os parâmetros do produto, m=65536, t=3, p=1), com o sal da origem à parte. A API confere a
++senha digitada pela fórmula da origem contra o embrulho, regrava em argon2id puro e exige a troca na entrada
++(`packages/dominio-acesso/src/identidade/senha-migrada.ts`).
++
++Roda depois da carga do mapa, em toda execução (importar e Sincronizar), no banco do cliente, logo depois de
++`acesso_migrado`. Regras, por usuário migrado (`conector_origem` TBUSERS -> usuario):
++1. Sem credencial e com senha cifrada válida na origem: grava a credencial embrulhada (`senha_gravada`), com a troca
++   obrigatória, `regravar_no_login`, `origem='migracao'` e a data da última troca da origem.
++2. Credencial excluída pelo cliente: não mexe (`senha_excluida_pelo_cliente`).
++3. Credencial do sistema (algoritmo que não é o embrulho, ou alterada por outra conta que não a de migração): não
++   mexe (`senha_do_sistema_mantida`). A troca, a redefinição e a regravação do 1º login gravam argon2id puro.
++4. Credencial embrulhada desta etapa:
++   - a senha mudou na origem (a última troca da origem, pelo histórico ou pela data da senha, é mais nova que a da
++     credencial): reembrulha (`senha_atualizada`), com trava otimista pela versão e pelo algoritmo (o login que
++     regravou primeiro vence);
++   - a origem ficou sem senha (redefinição na origem): a linha da etapa sai (DELETE físico, `senha_removida`; a
++     chave única por usuário impediria o sistema de gravar outra);
++   - senão: nada (`senha_inalterada`).
++5. Sem senha na origem (vazia ou nula): nada; entra pela senha provisória do administrador ou pelo convite
++   (`sem_senha_origem`). Senha marcada como não cifrada mas preenchida: pendência média `senha_legivel_na_origem`
++   (nunca gravada). Resumo fora do formato de 40 hex: pendência média `senha_hash_invalido`. Sal fora do CP1252:
++   pendência média `sal_origem_ilegivel`.
++6. Histórico: as trocas migradas (`historico_senha`, `forma_troca='migracao'`) que o mapa grava com o SHA-1 da origem
++   (`sha1`, `sha1_sal_externo`) são embrulhadas do mesmo jeito (`historico_embrulhado`), para nenhum SHA-1 ficar
++   solto no banco.
++
++Só contagens e chaves técnicas saem daqui: nunca senha, resumo, sal ou embrulho em log, pendência ou retorno.
++"""
++import datetime
++from concurrent.futures import ThreadPoolExecutor
++
++from .carga import chave_txt
++from .publicar_modelos import conta_migracao
++
++TABELA = "TBUSERS"
++ALGORITMO = "sha1_argon2id"
++ALGORITMOS_SHA1_HISTORICO = ("sha1", "sha1_sal_externo")
++TABELAS_DESTINO = ("usuario", "credencial_usuario", "historico_senha")
++# Os parâmetros do produto (packages/dominio-acesso/src/cifra-plataforma.ts, ARGON2_PADRAO).
++ARGON2 = dict(time_cost=3, memory_cost=65536, parallelism=1, hash_len=32, salt_len=16)
++TRABALHADORES = 4
++ERROS = []
++
++
++# ---------------------------------------------------------------- formatos
++
++def hex_da_origem(v):
++    """O resumo da origem normalizado para o embrulho (40 hex minúsculos), '' para vazio, None fora do formato."""
++    if v is None:
++        return ""
++    if isinstance(v, (bytes, bytearray)):
++        try:
++            v = bytes(v).rstrip(b" \x00").decode("ascii")
++        except UnicodeDecodeError:
++            return None
++    t = str(v).strip().lower()
++    if not t:
++        return ""
++    return t if len(t) == 40 and all(ch in "0123456789abcdef" for ch in t) else None
++
++
++def sal_da_origem(v):
++    """O sal como texto (bytes CP1252 da origem); '' sem sal; None se não decodifica."""
++    if v is None:
++        return ""
++    if isinstance(v, (bytes, bytearray)):
++        try:
++            return bytes(v).rstrip(b"\x00").decode("cp1252")
++        except UnicodeDecodeError:
++            return None
++    return str(v)
++
++
++def ms(d):
++    """Data no milissegundo (o DATETIME(3) do destino): a comparação não vê troca onde só a precisão mudou."""
++    if d is None:
++        return None
++    if isinstance(d, datetime.date) and not isinstance(d, datetime.datetime):
++        d = datetime.datetime(d.year, d.month, d.day)
++    return d.replace(microsecond=d.microsecond // 1000 * 1000, tzinfo=None)
++
++
++def embrulhar(hex40):
++    """O PHC argon2id do hex do SHA-1 (o hex só existe dentro desta chamada)."""
++    from argon2 import PasswordHasher
++    return PasswordHasher(**ARGON2).hash(hex40)
++
++
++def _embrulhar_todos(hexes):
++    with ThreadPoolExecutor(max_workers=TRABALHADORES) as ex:  # o argon2 solta o GIL
++        return list(ex.map(embrulhar, hexes))
++
++
++# ---------------------------------------------------------------- origem
++
++def ler_origem(lt):
++    """{chave do usuário: (senha bruta, sal bruto, cifrada, data da última troca)}; None se a origem não tem as
++    colunas (só o tipo do erro fica em ERROS). Bytes crus (charset NONE, CP1252), como a chave do L3."""
++    try:
++        linhas = lt.consultar(
++            "SELECT CAST(NOME AS VARCHAR(31) CHARACTER SET OCTETS), CAST(SENHA AS VARCHAR(100) CHARACTER SET OCTETS),"
++            " CAST(SALT AS VARCHAR(100) CHARACTER SET OCTETS), SENHA_CRIPTOGRAFADA, DATA_ULTIMA_ALTERACAO_SENHA"
++            " FROM TBUSERS")
++    except Exception as e:  # noqa: BLE001 - versão da origem sem as colunas: só o tipo do erro
++        ERROS.append(type(e).__name__)
++        return None
++    hist = {}
++    try:
++        for u, d in lt.consultar("SELECT CAST(USUARIO AS VARCHAR(31) CHARACTER SET OCTETS), MAX(DATA_HORA)"
++                                 " FROM TBHISTSENHA GROUP BY 1"):
++            if u is not None and d is not None:
++                hist[chave_txt(u)] = d
++    except Exception as e:  # noqa: BLE001 - sem o histórico: vale a data da senha
++        ERROS.append(type(e).__name__)
++    saida = {}
++    for nome, senha, sal, cifrada, data in linhas:
++        if nome is None:
++            continue
++        k = chave_txt(nome)
++        datas = [ms(x) for x in (hist.get(k), data) if x is not None]
++        cif = cifrada.strip().upper() == "T" if isinstance(cifrada, str) else bool(cifrada)
++        saida[k] = (senha, sal, cif, max(datas) if datas else None)
++    return saida
++
++
++# ---------------------------------------------------------------- decisão (pura)
++
++def da_etapa(cred, conta):
++    """A credencial é a embrulhada desta etapa, viva e nunca alterada por outra conta."""
++    return (cred["algoritmo"] == ALGORITMO and cred["excluido_em"] is None
++            and cred["alterado_por"] in (None, conta))
++
++
++def decidir(usuarios, origem, creds, conta):
++    """usuarios {chave: id}; origem de ler_origem; creds {id do usuário: credencial}. Devolve as ações (com o hex só
++    em memória) e as contagens."""
++    inserir, atualizar, remover, pend = [], [], [], []
++    cont = {}
++
++    def soma(k):
++        cont[k] = cont.get(k, 0) + 1
++
++    for chave, uid in sorted(usuarios.items()):
++        o = origem.get(chave)
++        bruta, sal_b, cifrada, data = o if o else (None, None, False, None)
++        data = ms(data)
++        hexo = hex_da_origem(bruta)
++        cred = creds.get(uid)
++        preenchida = hexo is None or bool(hexo)
++        if preenchida and not cifrada:  # nunca gravada: a senha legível não vira credencial
++            pend.append((chave, "senha_legivel_na_origem", "media"))
++            continue
++        if hexo is None:
++            pend.append((chave, "senha_hash_invalido", "media"))
++            continue
++        sal = sal_da_origem(sal_b) if hexo else ""
++        if sal is None:
++            pend.append((chave, "sal_origem_ilegivel", "media"))
++            continue
++        if cred is None:
++            if hexo:
++                inserir.append((uid, hexo, sal or None, data))
++                soma("senha_gravada")
++            else:
++                soma("sem_senha_origem")
++        elif cred["excluido_em"] is not None:
++            soma("senha_excluida_pelo_cliente")
++        elif not da_etapa(cred, conta):
++            soma("senha_do_sistema_mantida")
++        elif not hexo:
++            remover.append((cred["id"], cred["versao"]))
++            soma("senha_removida")
++        elif data is not None and (cred["senha_alterada_em"] is None or data > ms(cred["senha_alterada_em"])):
++            atualizar.append((cred["id"], cred["versao"], hexo, sal or None, data))
++            soma("senha_atualizada")
++        else:
++            soma("senha_inalterada")
++    return inserir, atualizar, remover, pend, cont
++
++
++# ---------------------------------------------------------------- banco do cliente
++
++def _q(c, sql, args=()):
++    c.execute(sql, args)
++    return c.fetchall()
++
++
++def _tem(c):
++    n = _q(c, "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()"
++              " AND TABLE_NAME = 'credencial_usuario' AND COLUMN_NAME = 'sal_origem'")[0][0]
++    m = _q(c, "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN"
++              " (%s)" % ",".join(["%s"] * len(TABELAS_DESTINO)), TABELAS_DESTINO)[0][0]
++    return n == 1 and m == len(TABELAS_DESTINO)
++
++
++def _pend(c, ctl, eid, chave, regra, gravidade, cont):
++    k = "usuario:%s:%s" % (regra, gravidade)  # mesmo formato do resumo da carga: entidade:regra:gravidade
++    cont["pendencias"][k] = cont["pendencias"].get(k, 0) + 1
++    if ctl and eid:
++        c.execute("INSERT INTO `%s`.pendencia (execucao_id, tabela_origem, chave_original, regra, gravidade, criado_em)"
++                  " VALUES (%%s,%%s,%%s,%%s,%%s,CURRENT_TIMESTAMP(3))" % ctl, (eid, TABELA, chave, regra, gravidade))
++
++
++def embrulhar_historico(c, conta, cont):
++    """As trocas migradas com o SHA-1 da origem passam a guardar o embrulho (o sal continua no retrato `dados`)."""
++    linhas = _q(c, "SELECT id, hash_senha FROM historico_senha WHERE forma_troca = 'migracao' AND algoritmo IN"
++                   " (%s,%s) AND hash_senha IS NOT NULL" % ("%s", "%s"), ALGORITMOS_SHA1_HISTORICO)
++    validas = [(int(i), hex_da_origem(h)) for i, h in linhas]
++    invalidas = sum(1 for _, h in validas if not h)
++    validas = [(i, h) for i, h in validas if h]
++    feitas = 0
++    for (i, _), phc in zip(validas, _embrulhar_todos([h for _, h in validas])):
++        feitas += c.execute(
++            "UPDATE historico_senha SET hash_senha = %%s, algoritmo = %%s, alterado_em = CURRENT_TIMESTAMP(3),"
++            " alterado_por = %%s, versao = versao + 1 WHERE id = %%s AND algoritmo IN (%s,%s)" % ("%s", "%s"),
++            (phc, ALGORITMO, conta, i) + ALGORITMOS_SHA1_HISTORICO)
++    cont["historico_embrulhado"] = feitas
++    if invalidas:
++        cont["historico_formato_desconhecido"] = invalidas
++
++
++def executar(conn, ctl, origem=None, execucao_id=None, commit=True, origem_falhou=False):
++    """Toda a etapa; devolve só contagens. `origem` vem de `ler_origem` (None: só o embrulho do histórico).
++    `origem_falhou`: a leitura foi tentada e falhou (pendência alta, nunca silêncio)."""
++    cont = {"pendencias": {}}
++    with conn.cursor() as c:
++        if not _tem(c):
++            return {"pulado": "banco sem a credencial embrulhada (migração 99zx)"}
++        conta, _ = conta_migracao(c)
++        embrulhar_historico(c, conta, cont)
++        if origem is None:
++            if origem_falhou:
++                _pend(c, ctl, execucao_id, None, "senha_origem_ilegivel", "alta", cont)
++            cont["origem_ausente"] = ["TBUSERS.SENHA"]
++            if commit:
++                conn.commit()
++            return cont
++        usuarios = {k: int(i) for k, i in _q(
++            c, "SELECT co.chave_original, u.id FROM `%s`.conector_origem co JOIN usuario u ON u.id = co.id_destino"
++               " AND u.excluido_em IS NULL WHERE co.tabela_origem = 'TBUSERS' AND co.entidade_destino = 'usuario'"
++               " AND co.excluido_em IS NULL" % ctl)}
++        creds = {}
++        for uid, cid, alg, alt_em, exc, alt_por, versao in _q(
++                c, "SELECT usuario_id, id, algoritmo, senha_alterada_em, excluido_em, alterado_por, versao"
++                   " FROM credencial_usuario"):
++            creds[int(uid)] = dict(id=int(cid), algoritmo=alg, senha_alterada_em=alt_em, excluido_em=exc,
++                                   alterado_por=int(alt_por) if alt_por is not None else None, versao=int(versao))
++        inserir, atualizar, remover, pend, decis = decidir(usuarios, origem, creds, conta)
++        cont.update(decis)
++        cont["usuarios_migrados"] = len(usuarios)
++        for chave, regra, grav in pend:
++            _pend(c, ctl, execucao_id, chave, regra, grav, cont)
++        phcs = _embrulhar_todos([x[1] for x in inserir] + [x[2] for x in atualizar])
++        for (uid, _, sal, data), phc in zip(inserir, phcs[:len(inserir)]):
++            c.execute(
++                "INSERT INTO credencial_usuario (usuario_id, algoritmo, resumo_senha, sal_origem, senha_alterada_em,"
++                " troca_obrigatoria, tentativas_invalidas, origem, regravar_no_login, criado_em, criado_por)"
++                " VALUES (%s,%s,%s,%s,COALESCE(%s,CURRENT_TIMESTAMP(3)),1,0,'migracao',1,CURRENT_TIMESTAMP(3),%s)",
++                (uid, ALGORITMO, phc, sal, data, conta))
++        perdidas = 0
++        for (cid, versao, _, sal, data), phc in zip(atualizar, phcs[len(inserir):]):
++            n = c.execute(
++                "UPDATE credencial_usuario SET resumo_senha = %s, sal_origem = %s, senha_alterada_em = %s,"
++                " tentativas_invalidas = 0, ultima_tentativa_invalida_em = NULL, alterado_em = CURRENT_TIMESTAMP(3),"
++                " alterado_por = %s, versao = versao + 1 WHERE id = %s AND versao = %s AND algoritmo = %s",
++                (phc, sal, data, conta, cid, versao, ALGORITMO))
++            perdidas += 1 - n
++        for cid, versao in remover:
++            n = c.execute("DELETE FROM credencial_usuario WHERE id = %s AND versao = %s AND algoritmo = %s",
++                          (cid, versao, ALGORITMO))
++            perdidas += 1 - n
++        if perdidas:  # o login regravou no meio: a decisão do sistema vence, sem erro
++            cont["corrida_com_login"] = perdidas
++        # Conferência: nenhuma credencial embrulhada sem o PHC do argon2id.
++        cont["embrulhadas"] = _q(c, "SELECT COUNT(*) FROM credencial_usuario WHERE algoritmo = %s AND excluido_em"
++                                    " IS NULL", (ALGORITMO,))[0][0]
++    if commit:
++        conn.commit()
++    return cont
+diff --git a/conector/testes/test_senha_migrada.py b/conector/testes/test_senha_migrada.py
+new file mode 100644
+index 000000000..2445235cb
+--- /dev/null
++++ b/conector/testes/test_senha_migrada.py
+@@ -0,0 +1,225 @@
++"""Dono, 07/12/2026: o usuário migrado entra com a senha da origem (embrulhada em argon2id) e troca na entrada.
++
++Dados SINTÉTICOS (senhas e sais inventados aqui). A parte pura (`decidir`, formatos) roda em qualquer lugar; a parte
++com banco roda no container do conector (MariaDB da rede interna, argon2-cffi), num cliente descartável com o DDL do
++modelo (db/migracoes, com os CHECKs da 99zx) e a base de controle real, e prova: a credencial entra embrulhada (nada
++de SHA-1 solto), o embrulho confere o hex da origem, a segunda execução não repete nada, a troca na origem reembrulha,
++a senha escolhida no sistema e a credencial excluída pelo cliente vencem, a origem sem senha tira a linha da etapa e o
++histórico migrado também é embrulhado."""
++import datetime
++import hashlib
++import os
++import unittest
++import uuid
++
++from sante_conector import senha_migrada as sm
++
++CONTA = 99
++D1 = datetime.datetime(2026, 5, 4, 10, 11, 12, 345678)
++D2 = datetime.datetime(2026, 6, 1, 8, 0, 0)
++
++
++def hexo(senha, sal):
++    return hashlib.sha1((sal + senha).encode("cp1252")).hexdigest()
++
++
++def cred(**k):
++    base = dict(id=7, algoritmo=sm.ALGORITMO, senha_alterada_em=sm.ms(D1), excluido_em=None, alterado_por=None,
++                versao=1)
++    base.update(k)
++    return base
++
++
++class Puro(unittest.TestCase):
++    def test_formatos(self):
++        h = "AB" * 20
++        self.assertEqual(sm.hex_da_origem(h.encode() + b"  "), "ab" * 20)
++        self.assertEqual(sm.hex_da_origem(b""), "")
++        self.assertEqual(sm.hex_da_origem(None), "")
++        self.assertIsNone(sm.hex_da_origem(b"xyz"))
++        self.assertIsNone(sm.hex_da_origem("\xe9".encode("latin1") * 40))
++        self.assertEqual(sm.sal_da_origem(b"Ab12\xe9\x00"), "Ab12é")
++        self.assertEqual(sm.sal_da_origem(None), "")
++        self.assertEqual(sm.ms(D1), datetime.datetime(2026, 5, 4, 10, 11, 12, 345000))
++        self.assertEqual(sm.ms(datetime.date(2026, 5, 4)), datetime.datetime(2026, 5, 4))
++
++    def test_decidir(self):
++        h = hexo("x", "S")
++        usuarios = {"ANA": 1, "BIA": 2, "CAIO": 3, "DUDA": 4, "EVA": 5, "FABI": 6, "GIL": 7, "HUGO": 8, "IVO": 9,
++                    "JOAO": 10, "KIKO": 11}
++        origem = {
++            "ANA": (h.upper().encode(), b"S", True, D1),          # nova: grava
++            "BIA": (h.encode(), b"S", True, D1),                   # da etapa, igual: nada
++            "CAIO": (h.encode(), b"S", True, D2),                  # da etapa, origem mais nova: atualiza
++            "DUDA": (None, None, True, D1),                        # da etapa, origem sem senha: remove
++            "EVA": (h.encode(), b"S", True, D2),                   # do sistema: mantém
++            "FABI": (h.encode(), b"S", True, D2),                  # excluída pelo cliente: mantém
++            "GIL": (b"texto", None, False, D1),                    # legível na origem: pendência
++            "HUGO": (b"curto", b"S", True, D1),                    # formato inválido: pendência
++            "IVO": (None, None, False, None),                      # sem senha e sem credencial
++            "JOAO": (h.encode(), b"S", True, D2),                  # alterada por outra conta: mantém
++            # KIKO fora da origem: sem senha
++        }
++        creds = {2: cred(id=12), 3: cred(id=13), 4: cred(id=14), 5: cred(id=15, algoritmo="argon2id"),
++                 6: cred(id=16, excluido_em=D2), 10: cred(id=20, alterado_por=5)}
++        ins, atu, rem, pend, cont = sm.decidir(usuarios, origem, creds, CONTA)
++        self.assertEqual(ins, [(1, h, "S", sm.ms(D1))])
++        self.assertEqual(atu, [(13, 1, h, "S", D2)])
++        self.assertEqual(rem, [(14, 1)])
++        self.assertEqual(sorted(pend), [("GIL", "senha_legivel_na_origem", "media"),
++                                        ("HUGO", "senha_hash_invalido", "media")])
++        self.assertEqual(cont, {"senha_gravada": 1, "senha_inalterada": 1, "senha_atualizada": 1, "senha_removida": 1,
++                                "senha_do_sistema_mantida": 2, "senha_excluida_pelo_cliente": 1,
++                                "sem_senha_origem": 2})
++
++    def test_alterada_pela_conta_de_migracao_continua_da_etapa(self):
++        self.assertTrue(sm.da_etapa(cred(alterado_por=CONTA), CONTA))
++        self.assertFalse(sm.da_etapa(cred(alterado_por=CONTA + 1), CONTA))
++        self.assertFalse(sm.da_etapa(cred(algoritmo="argon2id"), CONTA))
++
++
++def _mariadb():
++    try:
++        from sante_conector import banco
++        banco.conectar(None).close()
++        return True
++    except Exception:  # noqa: BLE001
++        return False
++
++
++def _argon2():
++    try:
++        import argon2  # noqa: F401
++        return True
++    except ImportError:
++        return False
++
++
++TABS = ("usuario", "credencial_usuario", "historico_senha")
++
++
++class _Origem:
++    def __init__(self, usuarios, historico):
++        self.usuarios, self.historico = usuarios, historico
++
++    def consultar(self, sql):
++        if "FROM TBHISTSENHA" in sql:
++            return [(u.encode("cp1252"), d) for u, d in self.historico]
++        assert "FROM TBUSERS" in sql
++        return [(n.encode("cp1252") + b"  ", None if s is None else s.encode("ascii"),
++                 None if sal is None else sal.encode("cp1252"), cif, d) for n, s, sal, cif, d in self.usuarios]
++
++
++@unittest.skipUnless(os.path.exists("/opt/firebird/bin/isql") and _mariadb() and _argon2(),
++                     "só no container do conector, com o MariaDB da rede interna e o argon2")
++class Banco(unittest.TestCase):
++    def setUp(self):
++        from sante_conector import banco, conferencia, controle, mapa
++        ddl = mapa.ler_ddl(conferencia.RAIZ_APP)
++        self.cod = "sm" + uuid.uuid4().hex[:8]
++        self.cli = "cliente_" + self.cod
++        self.root = banco.conectar(None, multi=True)
++        with self.root.cursor() as c:
++            c.execute("CREATE DATABASE `%s` CHARACTER SET utf8mb4 COLLATE utf8mb4_uca1400_ai_ci" % self.cli)
++        self.ctl = controle.preparar(self.root, self.cod, self.cli)
++        self.root.select_db(self.cli)
++        banco.aplicar_script(self.root, ";\n".join(
++            [conferencia._sem_fk(ddl[t]["create"]).rstrip().rstrip(";") for t in TABS]
++            + [a.rstrip().rstrip(";") for t in TABS for a in ddl[t]["alter"] if "FOREIGN KEY" not in a]) + ";")
++        self.cc = banco.conectar(self.cli, autocommit=False)
++        for i, login in ((1, "ana.sint"), (2, "bia.sint"), (3, "caio.sint")):
++            self.q("INSERT INTO usuario (id, login, nome, dispensa_cpf, situacao, origem, criado_em)"
++                   " VALUES (%s,%s,%s,1,'ativo','migracao',NOW(3))", (i, login, login.upper()))
++        for k, i in (("ANA", 1), ("BIA", 2), ("CAIO", 3)):
++            self.q("INSERT INTO `%s`.conector_origem (tabela_origem, chave_original, entidade_destino, id_destino,"
++                   " hash_linha, imagem_id, criado_em) VALUES ('TBUSERS',%%s,'usuario',%%s,%%s,1,NOW(3))" % self.ctl,
++                   (k, i, b"\0" * 16))
++        # o histórico migrado como o mapa grava hoje: o SHA-1 da origem solto
++        self.q("INSERT INTO historico_senha (usuario_id, operacao, hash_senha, algoritmo, forma_troca, ocorrido_em,"
++               " criado_em) VALUES (1,'alteracao',%s,'sha1_sal_externo','migracao',%s,NOW(3))",
++               (hexo("velha", "SALANA"), D1))
++        self.cc.commit()
++
++    def tearDown(self):
++        self.cc.close()
++        with self.root.cursor() as c:
++            for b in (self.cli, self.ctl):
++                c.execute("DROP DATABASE IF EXISTS `%s`" % b)
++        self.root.close()
++
++    def q(self, sql, args=()):
++        with self.cc.cursor() as c:
++            c.execute(sql, args)
++            return c.fetchall()
++
++    def test_embrulha_atualiza_e_respeita_o_sistema(self):
++        from argon2 import PasswordHasher
++        ph = PasswordHasher()
++        origem = sm.ler_origem(_Origem(
++            [("ANA", hexo("Senha#1", "SALANA").upper(), "SALANA", "T", datetime.date(2026, 5, 4)),
++             ("BIA", hexo("Outra#2", "SALBIA"), "SALBIA", "T", None),
++             ("CAIO", None, None, "F", None)],
++            [("ANA", D1)]))
++        self.assertEqual(origem["ANA"][3], sm.ms(D1))  # o histórico (com hora) vence a data da senha
++
++        r1 = sm.executar(self.cc, self.ctl, origem=origem, execucao_id=1)
++        self.assertEqual((r1["senha_gravada"], r1["sem_senha_origem"], r1["embrulhadas"], r1["historico_embrulhado"]),
++                         (2, 1, 2, 1), r1)
++        linhas = self.q("SELECT usuario_id, algoritmo, resumo_senha, sal_origem, troca_obrigatoria, regravar_no_login,"
++                        " origem FROM credencial_usuario ORDER BY usuario_id")
++        self.assertEqual([(u, a, s, t, rg, o) for u, a, _, s, t, rg, o in linhas],
++                         [(1, sm.ALGORITMO, "SALANA", 1, 1, "migracao"), (2, sm.ALGORITMO, "SALBIA", 1, 1, "migracao")])
++        phc_ana = linhas[0][2]
++        self.assertTrue(phc_ana.startswith("$argon2id$v=19$m=65536,t=3,p=1$"))
++        self.assertTrue(ph.verify(phc_ana, hexo("Senha#1", "SALANA")))  # o embrulho do hex minúsculo
++        # nenhum SHA-1 solto: nem na credencial nem no histórico
++        self.assertEqual(self.q("SELECT COUNT(*) FROM credencial_usuario WHERE resumo_senha NOT LIKE '$argon2id$%%'")
++                         [0][0], 0)
++        self.assertEqual(self.q("SELECT algoritmo, hash_senha LIKE '$argon2id$%%' FROM historico_senha"),
++                         ((sm.ALGORITMO, 1),))
++
++        r2 = sm.executar(self.cc, self.ctl, origem=origem, execucao_id=2)  # idempotente
++        self.assertEqual((r2.get("senha_gravada"), r2["senha_inalterada"], r2["historico_embrulhado"]), (None, 2, 0))
++
++        # a senha da ANA muda na origem (histórico novo); a BIA troca a senha no sistema
++        self.q("UPDATE credencial_usuario SET algoritmo='argon2id', resumo_senha='$argon2id$x', regravar_no_login=0,"
++               " sal_origem=NULL, origem='sistema', alterado_por=2, versao=versao+1 WHERE usuario_id=2")
++        self.cc.commit()
++        origem2 = sm.ler_origem(_Origem(
++            [("ANA", hexo("Nova#3", "SALANA"), "SALANA", "T", datetime.date(2026, 6, 1)),
++             ("BIA", hexo("Outra#2", "SALBIA"), "SALBIA", "T", D2), ("CAIO", None, None, "F", None)],
++            [("ANA", D2)]))
++        r3 = sm.executar(self.cc, self.ctl, origem=origem2, execucao_id=3)
++        self.assertEqual((r3["senha_atualizada"], r3["senha_do_sistema_mantida"]), (1, 1), r3)
++        ana = self.q("SELECT resumo_senha, versao, senha_alterada_em FROM credencial_usuario WHERE usuario_id=1")[0]
++        self.assertTrue(ph.verify(ana[0], hexo("Nova#3", "SALANA")))
++        self.assertEqual((ana[1], ana[2]), (2, D2))
++        self.assertEqual(self.q("SELECT algoritmo FROM credencial_usuario WHERE usuario_id=2")[0][0], "argon2id")
++
++        # a origem redefine a ANA (sem senha): a linha da etapa sai; a do sistema (BIA) fica
++        origem3 = dict(origem2, ANA=(None, None, True, D2))
++        r4 = sm.executar(self.cc, self.ctl, origem=origem3, execucao_id=4)
++        self.assertEqual(r4["senha_removida"], 1, r4)
++        self.assertEqual(self.q("SELECT usuario_id FROM credencial_usuario"), ((2,),))
++
++    def test_check_recusa_embrulhada_sem_troca_e_sal_em_outro_algoritmo(self):
++        import pymysql
++        with self.assertRaises(pymysql.err.OperationalError):
++            self.q("INSERT INTO credencial_usuario (usuario_id, algoritmo, resumo_senha, senha_alterada_em,"
++                   " troca_obrigatoria, regravar_no_login, criado_em) VALUES (1,%s,'$argon2id$x',NOW(3),0,1,NOW(3))",
++                   (sm.ALGORITMO,))
++        self.cc.rollback()
++        with self.assertRaises(pymysql.err.OperationalError):
++            self.q("INSERT INTO credencial_usuario (usuario_id, algoritmo, resumo_senha, sal_origem, senha_alterada_em,"
++                   " criado_em) VALUES (1,'argon2id','$argon2id$x','S',NOW(3),NOW(3))")
++        self.cc.rollback()
++
++    def test_origem_ilegivel_vira_pendencia_e_o_historico_e_embrulhado_mesmo_assim(self):
++        r = sm.executar(self.cc, self.ctl, origem=None, execucao_id=5, origem_falhou=True)
++        self.assertEqual(r["pendencias"], {"usuario:senha_origem_ilegivel:alta": 1})
++        self.assertEqual(r["historico_embrulhado"], 1)
++        self.assertEqual(self.q("SELECT COUNT(*) FROM credencial_usuario")[0][0], 0)
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/db/migracoes/02_ADM/99zx_credencial_senha_migrada_tabelas.sql b/db/migracoes/02_ADM/99zx_credencial_senha_migrada_tabelas.sql
+new file mode 100644
+index 000000000..bf35861c1
+--- /dev/null
++++ b/db/migracoes/02_ADM/99zx_credencial_senha_migrada_tabelas.sql
+@@ -0,0 +1,16 @@
++-- Senha migrada (dono, 07/12/2026): o usuário migrado entra com a senha que usava no sistema de origem e escolhe uma
++-- nova na entrada. O resumo SHA-1 da origem nunca fica solto: vai EMBRULHADO em argon2id ('sha1_argon2id': o PHC do
++-- argon2id sobre o hex minúsculo do SHA-1), com o sal da origem à parte (não é segredo). A API confere, regrava em
++-- argon2id puro e exige a troca. O mesmo embrulho vale para o histórico migrado (historico_senha não tem CHECK de
++-- algoritmo). Idempotente e válida em qualquer ordem (ADR 0002): DROP CONSTRAINT IF EXISTS antes de recriar,
++-- ADD COLUMN IF NOT EXISTS.
++
++ALTER TABLE credencial_usuario
++  ADD COLUMN IF NOT EXISTS sal_origem VARCHAR(100) NULL COMMENT 'Sal da senha do sistema de origem (não é segredo); só na credencial embrulhada (sha1_argon2id)',
++  DROP CONSTRAINT IF EXISTS ck_credencial_usuario_algoritmo,
++  DROP CONSTRAINT IF EXISTS ck_credencial_usuario_sal_origem,
++  DROP CONSTRAINT IF EXISTS ck_credencial_usuario_embrulhada;
++ALTER TABLE credencial_usuario
++  ADD CONSTRAINT ck_credencial_usuario_algoritmo CHECK (algoritmo IN ('argon2id','bcrypt','scrypt','md5','sha1','sha256','sha512','sha1_argon2id')),
++  ADD CONSTRAINT ck_credencial_usuario_sal_origem CHECK (sal_origem IS NULL OR algoritmo = 'sha1_argon2id'),
++  ADD CONSTRAINT ck_credencial_usuario_embrulhada CHECK (algoritmo <> 'sha1_argon2id' OR (regravar_no_login AND troca_obrigatoria AND resumo_senha LIKE '$argon2id$%'));
+diff --git a/packages/contratos/src/problema.ts b/packages/contratos/src/problema.ts
+index bd866bd0b..80e8aa246 100644
+--- a/packages/contratos/src/problema.ts
++++ b/packages/contratos/src/problema.ts
+@@ -20,6 +20,8 @@ export const TIPOS_PROBLEMA = [
+   'outro-estabelecimento',
+   /** Conta sem senha guardada no legado: definir a senha no sistema atual (plano B, ADR 0012). */
+   'primeiro-acesso',
++  /** Entrou com a senha do sistema anterior: até trocar a senha, só a troca é aceita (403). */
++  'troca-senha-pendente',
+   /** Endereço de acesso sem rede cadastrada (ARQ-2): a sessão de uma rede não vale noutra. */
+   'rede-desconhecida',
+   // M06
+diff --git a/packages/contratos/src/sessao.ts b/packages/contratos/src/sessao.ts
+index 790ae818d..9bad66e63 100644
+--- a/packages/contratos/src/sessao.ts
++++ b/packages/contratos/src/sessao.ts
+@@ -58,8 +58,11 @@ export const esquemaPerfilSessao = z.object({
+ });
+ export type PerfilSessao = z.infer<typeof esquemaPerfilSessao>;
+ 
+-/** Por que a troca de senha é obrigatória antes de usar o sistema (null: não é). */
+-export const MOTIVOS_TROCA_SENHA = ['senha-sem-cifra', 'senha-expirada', 'senha-provisoria'] as const;
++/**
++ * Por que a troca de senha é obrigatória antes de usar o sistema (null: não é). 'senha-migrada': entrou com a senha do
++ * sistema anterior; até trocar, a API só aceita a troca da senha (o resto é recusado no servidor).
++ */
++export const MOTIVOS_TROCA_SENHA = ['senha-sem-cifra', 'senha-expirada', 'senha-provisoria', 'senha-migrada'] as const;
+ export type MotivoTrocaSenha = (typeof MOTIVOS_TROCA_SENHA)[number];
+ 
+ export const esquemaSessao = z.object({
+diff --git a/packages/dominio-acesso/src/identidade/senha-migrada.spec.ts b/packages/dominio-acesso/src/identidade/senha-migrada.spec.ts
+new file mode 100644
+index 000000000..aad694067
+--- /dev/null
++++ b/packages/dominio-acesso/src/identidade/senha-migrada.spec.ts
+@@ -0,0 +1,104 @@
++import { createHash } from 'node:crypto';
++import { describe, expect, it } from 'vitest';
++import { cifrarSenha } from '../cifra-plataforma.js';
++import {
++  ALGORITMO_SENHA_MIGRADA,
++  bytesCp1252,
++  conferirSenhaMigrada,
++  FORMULAS_SENHA_MIGRADA,
++  formulasSenhaMigrada,
++  hexDaOrigem,
++  resumoDaOrigem,
++} from './senha-migrada.js';
++
++// Parâmetros baixos só para o teste andar rápido (conferirSenha aceita m >= 8192).
++const LEVE = { memoria: 8_192, passes: 1, paralelismo: 1 };
++const sha1 = (b: Buffer) => createHash('sha1').update(b).digest('hex');
++const SAL = 'Ab12Cd34Ef56Gh78Ij90';
++
++describe('senha migrada (resumo da origem embrulhado em argon2id)', () => {
++  it('o algoritmo cabe na coluna e tem o nome que a migração aceita', () => {
++    expect(ALGORITMO_SENHA_MIGRADA).toBe('sha1_argon2id');
++    expect(ALGORITMO_SENHA_MIGRADA.length).toBeLessThanOrEqual(20);
++  });
++
++  it('CP1252: ASCII e Latin-1 diretos, a faixa 0x80-0x9F pela tabela, fora do CP1252 é null', () => {
++    expect([...(bytesCp1252('aé€') ?? [])]).toEqual([0x61, 0xe9, 0x80]);
++    expect(bytesCp1252('日本')).toBeNull();
++    expect(bytesCp1252('😀')).toBeNull();
++  });
++
++  it('cada fórmula calcula o SHA-1 dos bytes certos, em hex minúsculo', () => {
++    const s = Buffer.from('Senha1', 'latin1');
++    const sal = Buffer.from(SAL, 'latin1');
++    expect(resumoDaOrigem('Senha1', SAL, 'sha1-sal-senha')).toBe(sha1(Buffer.concat([sal, s])));
++    expect(resumoDaOrigem('Senha1', SAL, 'sha1-senha-sal')).toBe(sha1(Buffer.concat([s, sal])));
++    expect(resumoDaOrigem('Senha1', SAL, 'sha1-senha')).toBe(sha1(s));
++    expect(resumoDaOrigem('Senha1', SAL, 'sha1-sal-senha-maiuscula')).toBe(
++      sha1(Buffer.concat([sal, Buffer.from('SENHA1', 'latin1')])),
++    );
++    expect(resumoDaOrigem('Senha1', null, 'sha1-senha-maiuscula')).toBe(sha1(Buffer.from('SENHA1', 'latin1')));
++    expect(resumoDaOrigem('ação', SAL, 'sha1-senha')).toBe(sha1(Buffer.from([0x61, 0xe7, 0xe3, 0x6f])));
++    expect(resumoDaOrigem('日本', SAL, 'sha1-senha')).toBeNull();
++  });
++
++  it('hex da origem: 40 hex, caixa ignorada, espaços cortados; o resto é null', () => {
++    expect(hexDaOrigem(` ${'AB'.repeat(20)} `)).toBe('ab'.repeat(20));
++    expect(hexDaOrigem('ab'.repeat(19))).toBeNull();
++    expect(hexDaOrigem('zz'.repeat(20))).toBeNull();
++    expect(hexDaOrigem(null)).toBeNull();
++  });
++
++  it('confere pela fórmula da origem e devolve só o nome dela; senha errada não casa', async () => {
++    for (const f of FORMULAS_SENHA_MIGRADA) {
++      const hex = resumoDaOrigem('Correta#1', SAL, f) as string;
++      const embrulho = await cifrarSenha(hex, LEVE);
++      expect(embrulho.startsWith('$argon2id$')).toBe(true);
++      expect(embrulho).not.toContain(hex);
++      expect(await conferirSenhaMigrada('Correta#1', SAL, embrulho, FORMULAS_SENHA_MIGRADA)).toBe(f);
++      expect(await conferirSenhaMigrada('Errada#1', SAL, embrulho, FORMULAS_SENHA_MIGRADA)).toBeNull();
++    }
++  });
++
++  it('o hex guardado em maiúsculas pela origem confere depois de normalizado', async () => {
++    const hex = resumoDaOrigem('Correta#1', SAL, 'sha1-sal-senha') as string;
++    const embrulho = await cifrarSenha(hexDaOrigem(hex.toUpperCase()) as string, LEVE);
++    expect(await conferirSenhaMigrada('Correta#1', SAL, embrulho, ['sha1-sal-senha'])).toBe('sha1-sal-senha');
++  });
++
++  it('fórmula fixada: só ela vale (a variação de caixa da fórmula maiúscula deixa de entrar)', async () => {
++    const hex = resumoDaOrigem('SENHA', SAL, 'sha1-sal-senha') as string;
++    const embrulho = await cifrarSenha(hex, LEVE);
++    expect(await conferirSenhaMigrada('senha', SAL, embrulho, FORMULAS_SENHA_MIGRADA)).toBe(
++      'sha1-sal-senha-maiuscula',
++    );
++    expect(await conferirSenhaMigrada('senha', SAL, embrulho, ['sha1-sal-senha'])).toBeNull();
++    expect(await conferirSenhaMigrada('SENHA', SAL, embrulho, ['sha1-sal-senha'])).toBe('sha1-sal-senha');
++  });
++
++  it('sem embrulho, ou fora do formato, nunca casa', async () => {
++    expect(await conferirSenhaMigrada('x', SAL, null, FORMULAS_SENHA_MIGRADA)).toBeNull();
++    expect(await conferirSenhaMigrada('x', SAL, 'a'.repeat(40), FORMULAS_SENHA_MIGRADA)).toBeNull();
++    expect(await conferirSenhaMigrada('x', SAL, '$argon2id$qualquer', [])).toBeNull();
++  });
++
++  it('vetor cruzado: o embrulho gravado pelo conector (argon2-cffi, p=1) confere aqui (dados sintéticos)', async () => {
++    // Gerado por conector/sante_conector/senha_migrada.embrulhar sobre o SHA-1 sintético abaixo.
++    const embrulho =
++      '$argon2id$v=19$m=65536,t=3,p=1$ycLlSZIczPdb20PStNOW9g$IkH8wssi1WrScYR+C2c8oKgk4n3E9LrLI7jsgTmX50w';
++    const sal = 'SALSINTETICO0000001';
++    expect(resumoDaOrigem('Vetor#Sintetico1', sal, 'sha1-sal-senha')).toBe(
++      'eeabb00b2a2e714b847cc262fdcceb5c573e8e65',
++    );
++    expect(await conferirSenhaMigrada('Vetor#Sintetico1', sal, embrulho, ['sha1-sal-senha'])).toBe(
++      'sha1-sal-senha',
++    );
++    expect(await conferirSenhaMigrada('vetor#sintetico1', sal, embrulho, ['sha1-sal-senha'])).toBeNull();
++  });
++
++  it('a fórmula do ambiente: vazia dá todas, válida dá só ela, fora da lista é erro', () => {
++    expect(formulasSenhaMigrada({})).toEqual(FORMULAS_SENHA_MIGRADA);
++    expect(formulasSenhaMigrada({ FORMULA_SENHA_MIGRADA: ' sha1-senha-sal ' })).toEqual(['sha1-senha-sal']);
++    expect(() => formulasSenhaMigrada({ FORMULA_SENHA_MIGRADA: 'md5' })).toThrow(/fora da lista/);
++  });
++});
+diff --git a/packages/dominio-acesso/src/identidade/senha-migrada.ts b/packages/dominio-acesso/src/identidade/senha-migrada.ts
+new file mode 100644
+index 000000000..640ce0485
+--- /dev/null
++++ b/packages/dominio-acesso/src/identidade/senha-migrada.ts
+@@ -0,0 +1,104 @@
++// Senha migrada (dono, 07/12/2026): o usuário migrado entra com a senha que usava no sistema de origem e escolhe uma
++// nova na entrada. Regras puras:
++//   - A origem guardava o SHA-1 (40 hex) da senha com um sal de texto. A carga NUNCA guarda esse SHA-1 solto: guarda
++//     o argon2id do hex MINÚSCULO do SHA-1 (o "embrulho", ALGORITMO_SENHA_MIGRADA), com o sal da origem à parte.
++//   - No login, a senha digitada vira o hex do SHA-1 por uma fórmula da origem e esse hex é conferido contra o embrulho
++//     pelo mesmo conferirSenha do argon2id. Devolve só o NOME da fórmula que casou (nunca valor).
++//   - A fórmula exata da origem não estava confirmada na carga; as candidatas abaixo cobrem as combinações de sal e
++//     caixa. Fixada (FORMULA_SENHA_MIGRADA no ambiente, depois de um login real conferido), só ela vale: com todas
++//     valendo, uma senha guardada em maiúsculas aceitaria outra caixa e cada tentativa custa um argon2id por fórmula.
++//   - Bytes da senha em CP1252, como o sistema de origem gravava (o hex não depende da caixa).
++import { createHash } from 'node:crypto';
++import { conferirSenha } from '../cifra-plataforma.js';
++
++/** Valor de credencial_usuario.algoritmo (e historico_senha.algoritmo) da senha migrada embrulhada. */
++export const ALGORITMO_SENHA_MIGRADA = 'sha1_argon2id';
++
++/** Fórmulas candidatas do resumo da origem. O nome é o único dado que pode ir a trilha ou log. */
++export const FORMULAS_SENHA_MIGRADA = [
++  'sha1-sal-senha',
++  'sha1-senha-sal',
++  'sha1-senha',
++  'sha1-sal-senha-maiuscula',
++  'sha1-senha-maiuscula',
++] as const;
++export type FormulaSenhaMigrada = (typeof FORMULAS_SENHA_MIGRADA)[number];
++
++/** Nome do parâmetro de ambiente que fixa a fórmula confirmada. */
++export const PARAMETRO_FORMULA_SENHA_MIGRADA = 'FORMULA_SENHA_MIGRADA';
++
++/** Os 32 caracteres de 0x80 a 0x9F do CP1252 (os indefinidos não têm byte). */
++const CP1252_ALTO: Readonly<Record<string, number>> = {
++  '€': 0x80, '‚': 0x82, 'ƒ': 0x83, '„': 0x84, '…': 0x85, '†': 0x86, '‡': 0x87, 'ˆ': 0x88, '‰': 0x89, 'Š': 0x8a,
++  '‹': 0x8b, 'Œ': 0x8c, 'Ž': 0x8e, '‘': 0x91, '’': 0x92, '“': 0x93, '”': 0x94, '•': 0x95, '–': 0x96, '—': 0x97,
++  '˜': 0x98, '™': 0x99, 'š': 0x9a, '›': 0x9b, 'œ': 0x9c, 'ž': 0x9e, 'Ÿ': 0x9f,
++};
++
++/** Bytes CP1252 do texto; null quando algum caractere não existe no CP1252 (a senha não pode ter vindo da origem). */
++export function bytesCp1252(texto: string): Buffer | null {
++  const saida: number[] = [];
++  for (const c of texto) {
++    const p = c.codePointAt(0) as number;
++    if (p < 0x80 || (p >= 0xa0 && p <= 0xff)) saida.push(p);
++    else if (CP1252_ALTO[c] !== undefined) saida.push(CP1252_ALTO[c]);
++    else return null;
++  }
++  return Buffer.from(saida);
++}
++
++/** O hex minúsculo do SHA-1 da senha pela fórmula; null se a senha não cabe no CP1252. */
++export function resumoDaOrigem(senha: string, sal: string | null, formula: FormulaSenhaMigrada): string | null {
++  const maiuscula = formula.endsWith('-maiuscula');
++  const s = bytesCp1252(maiuscula ? senha.toUpperCase() : senha);
++  const salB = bytesCp1252(sal ?? '');
++  if (!s || !salB) return null;
++  const partes =
++    formula === 'sha1-sal-senha' || formula === 'sha1-sal-senha-maiuscula'
++      ? [salB, s]
++      : formula === 'sha1-senha-sal'
++        ? [s, salB]
++        : [s];
++  return createHash('sha1').update(Buffer.concat(partes)).digest('hex');
++}
++
++/** Normaliza o resumo da origem para o que vai ao embrulho: 40 hex minúsculos; null fora do formato. */
++export function hexDaOrigem(resumo: string | null | undefined): string | null {
++  const t = (resumo ?? '').trim().toLowerCase();
++  return /^[0-9a-f]{40}$/.test(t) ? t : null;
++}
++
++/**
++ * Fórmulas a conferir: só a fixada no ambiente, quando houver; sem ela, todas as candidatas. Valor fora da lista é
++ * erro (nunca cai em "todas").
++ */
++export function formulasSenhaMigrada(
++  env: Readonly<Record<string, string | undefined>>,
++): readonly FormulaSenhaMigrada[] {
++  const v = env[PARAMETRO_FORMULA_SENHA_MIGRADA]?.trim();
++  if (!v) return FORMULAS_SENHA_MIGRADA;
++  if (!(FORMULAS_SENHA_MIGRADA as readonly string[]).includes(v))
++    throw new Error(`${PARAMETRO_FORMULA_SENHA_MIGRADA} fora da lista: ${FORMULAS_SENHA_MIGRADA.join(', ')}`);
++  return [v as FormulaSenhaMigrada];
++}
++
++/**
++ * Confere a senha digitada contra o embrulho (PHC argon2id do hex do SHA-1) pelas fórmulas dadas. Devolve o NOME da
++ * fórmula que casou, ou null. Embrulho ausente ou fora do formato: null, com o custo de uma conferência.
++ */
++export async function conferirSenhaMigrada(
++  senha: string,
++  sal: string | null,
++  embrulho: string | null,
++  formulas: readonly FormulaSenhaMigrada[],
++): Promise<FormulaSenhaMigrada | null> {
++  if (!embrulho || formulas.length === 0) {
++    await conferirSenha(senha, null);
++    return null;
++  }
++  for (const f of formulas) {
++    const hex = resumoDaOrigem(senha, sal, f);
++    // Senha fora do CP1252: confere um valor que nunca casa, para o tempo não depender da senha.
++    if (await conferirSenha(hex ?? '-', embrulho)) return hex ? f : null;
++  }
++  return null;
++}
+diff --git a/packages/dominio-acesso/src/index.ts b/packages/dominio-acesso/src/index.ts
+index d66a08622..2b64cb53d 100644
+--- a/packages/dominio-acesso/src/index.ts
++++ b/packages/dominio-acesso/src/index.ts
+@@ -45,6 +45,7 @@ export * from './contas/alcance.js';
+ export * from './contas/painel.js';
+ // M59-F2: credencial forte, retirada da senha antiga e política do segundo fator.
+ export * from './identidade/credencial-forte.js';
++export * from './identidade/senha-migrada.js';
+ // 01-ADM L61: login único corporativo (provedor de identidade do hospital).
+ export * from './identidade/provedor-externo.js';
+ export * from './politica-2fa.js';
+diff --git a/tools/db/semear-acesso.ts b/tools/db/semear-acesso.ts
+index 99d52579f..877b4cd28 100644
+--- a/tools/db/semear-acesso.ts
++++ b/tools/db/semear-acesso.ts
+@@ -234,7 +234,8 @@ export async function semearCliente(
+     await w.executar(
+       `UPDATE credencial_usuario
+           SET algoritmo = 'argon2id', resumo_senha = ?, senha_alterada_em = ?, troca_obrigatoria = TRUE,
+-              tentativas_invalidas = 0, alterado_em = ?, versao = versao + 1
++              tentativas_invalidas = 0, regravar_no_login = FALSE, sal_origem = NULL, alterado_em = ?,
++              versao = versao + 1
+         WHERE usuario_id = ?`,
+       [resumo, agora, agora, usuarioId],
+     );

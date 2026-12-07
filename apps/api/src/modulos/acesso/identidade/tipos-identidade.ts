@@ -25,6 +25,11 @@ export interface ContaIdentidade {
    * redefinição pelo gestor devolve o acesso. Ausente: a senha anterior, se houver, é conferida pela fonte de acesso.
    */
   readonly redefinicaoObrigatoria?: boolean;
+  /**
+   * Senha migrada do sistema de origem (embrulhada em Argon2id): o login a confere pela fórmula da origem, regrava em
+   * Argon2id e exige a troca na entrada.
+   */
+  readonly senhaMigrada?: boolean;
 }
 
 /** A credencial forte viva (Argon2id), sem o resumo da senha. */
@@ -33,7 +38,7 @@ export interface CredencialForte {
   readonly algoritmo: string;
   /** "m=65536,t=3,p=1": só os parâmetros. */
   readonly parametros: string;
-  /** 'senha-provisoria' obriga a troca no próximo acesso. */
+  /** 'senha-provisoria' e 'senha-migrada' obrigam a troca no próximo acesso. */
   readonly origem: string;
   readonly criadaEm: Date;
 }

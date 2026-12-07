@@ -35,7 +35,10 @@ import {
   cifrarSenha,
   conferirNovaLinha2fa,
   conferirSenha,
+  conferirSenhaMigrada,
   contarEmFaixa,
+  FORMULAS_SENHA_MIGRADA,
+  type FormulaSenhaMigrada,
   decifrarSegredo,
   desfecho2faNoLogin,
   faixaContagemCredencial,
@@ -77,6 +80,17 @@ export interface PortaIdentidade {
     senha: string,
     conferir: (senha: string, hash: string | null) => Promise<boolean>,
   ): Promise<{ confere: boolean; credencial: CredencialForte } | null>;
+  /**
+   * Senha migrada (credencial embrulhada da origem): confere pela regra do domínio e devolve o nome da fórmula que
+   * casou (ou null); null quando a conta não tem senha migrada. Opcional: a fonte sintética do dev/ci não tem.
+   */
+  autenticarMigrada?(
+    h: string,
+    login: string,
+    id: number,
+    senha: string,
+    conferir: (senha: string, sal: string | null, embrulho: string | null) => Promise<string | null>,
+  ): Promise<{ formula: string | null } | null>;
   gravarForte(h: string, c: NovaCredencialForte, t: TrilhaIdentidade): Promise<void>;
   segundoFator(h: string, login: string, id: number): Promise<SegundoFatorRegistrado | null>;
   iniciar2fa(
@@ -128,6 +142,8 @@ export interface DependenciasIdentidade {
   readonly agora?: () => number;
   /** Aviso sem dado pessoal (regravação que falhou não impede o login). */
   readonly aviso?: (mensagem: string, campos: Record<string, unknown>) => void;
+  /** Fórmulas da senha migrada a conferir (a fixada no ambiente, ou todas as candidatas). */
+  readonly formulasSenhaMigrada?: readonly FormulaSenhaMigrada[];
 }
 
 export class ErroIdentidade extends Error {
@@ -156,6 +172,15 @@ export type DesfechoForte =
       readonly conta: ContaIdentidade;
       /** W1-01: a credencial viva é a senha provisória dada pelo gestor (troca obrigatória). */
       readonly provisoria?: boolean;
+      /** A credencial viva é a senha migrada já regravada e ainda não trocada (troca obrigatória, só ela liberada). */
+      readonly migrada?: boolean;
+    }
+  | {
+      /** A senha migrada conferiu: entra, regrava em Argon2id e troca a senha na entrada. */
+      readonly tipo: 'migrada-ok';
+      readonly conta: ContaIdentidade;
+      /** Só o nome da fórmula da origem que casou. */
+      readonly formula: string;
     }
   | { readonly tipo: 'forte-invalida' }
   | { readonly tipo: 'legado' };
@@ -266,6 +291,22 @@ export class ServicoIdentidade {
     if (!(await this.prontas(h))) return { tipo: 'legado' };
     const conta = await this.d.porta.conta(h, login);
     if (!conta) return { tipo: 'legado' };
+    // Senha migrada: confere pela fórmula da origem (conta impedida recusa sem conferir, com o mesmo custo).
+    if (conta.senhaMigrada && this.d.porta.autenticarMigrada) {
+      if (!conta.ativo || conta.bloqueado) {
+        await conferirSenha(senha, null);
+        return { tipo: 'forte-invalida' };
+      }
+      const formulas = this.d.formulasSenhaMigrada ?? FORMULAS_SENHA_MIGRADA;
+      const r = await this.d.porta.autenticarMigrada(h, login, conta.id, senha, (s, sal, embrulho) =>
+        conferirSenhaMigrada(s, sal, embrulho, formulas),
+      );
+      if (!r) return { tipo: 'legado' };
+      if (!r.formula) return { tipo: 'forte-invalida' };
+      // Só o nome da fórmula (é o que confirma a fórmula da origem para fixá-la no ambiente).
+      this.d.aviso?.('senha migrada conferida', { hospital: h, formula: r.formula });
+      return { tipo: 'migrada-ok', conta, formula: r.formula };
+    }
     // Credencial que o sistema não confere (não Argon2id): recusa sem tentar (tempo constante); só o gestor redefine.
     if (conta.redefinicaoObrigatoria) {
       await conferirSenha(senha, null);
@@ -281,7 +322,8 @@ export class ServicoIdentidade {
     const r = await this.d.porta.autenticarForte(h, login, conta.id, senha, conferirSenha);
     if (!r) return { tipo: 'legado' };
     if (!r.confere) return { tipo: 'forte-invalida' };
-    return { tipo: 'forte-ok', conta, provisoria: r.credencial.origem === 'senha-provisoria' };
+    const migrada = r.credencial.origem === 'senha-migrada';
+    return { tipo: 'forte-ok', conta, provisoria: migrada || r.credencial.origem === 'senha-provisoria', migrada };
   }
 
   /**

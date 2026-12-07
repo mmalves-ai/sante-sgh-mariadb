@@ -8,9 +8,10 @@
 // a consulta do acesso, a comunicação (mensagens, comunicados, avisos), as contas dormentes e o conselho; a identidade
 // (segundo fator) pela porta própria; as contas do banco pela porta própria. Fica fora a emergência ("quebra de
 // vidro"), que depende do alerta ao auditor e do vínculo assistencial ainda sem dono registrado.
-import { chaveMestra } from '@sgh/dominio-acesso';
+import { chaveMestra, formulasSenhaMigrada } from '@sgh/dominio-acesso';
 import { randomBytes } from 'node:crypto';
 import type { DynamicModule, Provider, Type } from '@nestjs/common';
+import { logger } from '../../logger.js';
 import { fontesSinteticas } from '../../sessao/montar.js';
 import { ligarMapaEstabelecimentos } from '../cadastro/contexto-nucleo.js';
 import { FONTE_CONFIGURACAO, type FonteConfiguracao } from '../config/configuracao-fonte.js';
@@ -214,6 +215,10 @@ function identidadeDoModulo(ctx: ContextoModulo): ServicoIdentidade | null {
       chaveMestra(ctx.env['ACESSO_CHAVE_MESTRA'] ?? ctx.env['PLATAFORMA_CHAVE_MESTRA']) ??
       (sintetica ? randomBytes(32) : null),
     emissor: ctx.configuracao.produtoNome,
+    // Senha migrada: a fórmula fixada no ambiente (FORMULA_SENHA_MIGRADA) ou todas as candidatas; o aviso leva só o
+    // nome da fórmula que casou, sem dado pessoal.
+    formulasSenhaMigrada: formulasSenhaMigrada(ctx.env),
+    aviso: (m, c) => logger.warn(c, m),
   });
 }
 

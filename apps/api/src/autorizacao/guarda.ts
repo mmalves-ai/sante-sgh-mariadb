@@ -5,7 +5,7 @@
 // (sessão válida sem a permissão) vai à trilha própria, com resultado "falha".
 import { type CanActivate, type ExecutionContext, Inject, Injectable, Optional } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { EVENTOS_AUDITAVEIS, type Sessao } from '@sgh/contratos';
+import { EVENTOS_AUDITAVEIS, PERMISSOES_ACESSO, type Sessao } from '@sgh/contratos';
 import { type AbilitySgh, criarAbility, pode, regrasDeAcesso } from '@sgh/dominio-acesso';
 import { executarComo } from './como.js';
 import { ErroProblema } from '../problema.filter.js';
@@ -122,6 +122,13 @@ export class GuardaPermissao implements CanActivate {
     if (a === 'bloqueada')
       throw new ErroProblema('sessao-bloqueada', 423, 'Sessão bloqueada', 'Confirme a senha para continuar.');
     if (a === 'csrf') throw new ErroProblema('sem-permissao', 403, 'Requisição não autenticada (CSRF)');
+    if (a === 'troca-pendente')
+      throw new ErroProblema(
+        'troca-senha-pendente',
+        403,
+        'Troca de senha pendente',
+        'Escolha uma senha nova para continuar.',
+      );
     if (a === 'sem-permissao') {
       await this.registrarNegacao(req, r.sessao, permissao);
       throw new ErroProblema('sem-permissao', 403, 'Sem permissão', 'Seu perfil não permite esta ação.');
@@ -136,7 +143,7 @@ export class GuardaPermissao implements CanActivate {
     r: { sessao: Sessao; real: boolean },
     permissao: string,
     alternativas: readonly string[],
-  ): Promise<AutorizacaoDaRequisicao | 'bloqueada' | 'csrf' | 'sem-permissao'> {
+  ): Promise<AutorizacaoDaRequisicao | 'bloqueada' | 'csrf' | 'sem-permissao' | 'troca-pendente'> {
     if (r.sessao.bloqueada) return 'bloqueada';
     if (r.real && !METODOS_SEGUROS.has((req.method ?? 'GET').toUpperCase()))
       if (!(await this.resolvedor.csrfConfere(req))) return 'csrf';
@@ -144,6 +151,14 @@ export class GuardaPermissao implements CanActivate {
     // A declarada ou, se a rota tiver (@PermissaoOu), uma das alternativas: vale a primeira que a sessão tiver.
     const valeu = pode(ability, permissao) ? permissao : alternativas.find((x) => pode(ability, x));
     if (!valeu) return 'sem-permissao';
+    // Entrou com a senha do sistema anterior: até trocar, só a troca da senha (as rotas @Publica da própria sessão,
+    // como ler a sessão e sair, não passam por aqui). Sem a troca disponível por aqui, nada é travado.
+    if (
+      r.sessao.trocaSenha === 'senha-migrada' &&
+      r.sessao.trocaSenhaPeloNovo !== false &&
+      valeu !== PERMISSOES_ACESSO.senhaTrocar
+    )
+      return 'troca-pendente';
     return { sessao: r.sessao, real: r.real, ability, permissao: valeu };
   }
 

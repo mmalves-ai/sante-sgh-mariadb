@@ -58,8 +58,11 @@ export const esquemaPerfilSessao = z.object({
 });
 export type PerfilSessao = z.infer<typeof esquemaPerfilSessao>;
 
-/** Por que a troca de senha é obrigatória antes de usar o sistema (null: não é). */
-export const MOTIVOS_TROCA_SENHA = ['senha-sem-cifra', 'senha-expirada', 'senha-provisoria'] as const;
+/**
+ * Por que a troca de senha é obrigatória antes de usar o sistema (null: não é). 'senha-migrada': entrou com a senha do
+ * sistema anterior; até trocar, a API só aceita a troca da senha (o resto é recusado no servidor).
+ */
+export const MOTIVOS_TROCA_SENHA = ['senha-sem-cifra', 'senha-expirada', 'senha-provisoria', 'senha-migrada'] as const;
 export type MotivoTrocaSenha = (typeof MOTIVOS_TROCA_SENHA)[number];
 
 export const esquemaSessao = z.object({

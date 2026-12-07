@@ -27,6 +27,37 @@ function gancho(g: Ganchos = {}) {
   return { identidade, chamadas };
 }
 
+describe('senha migrada no login (dono, 07/12/2026)', () => {
+  const contaSint = {
+    login: 'SINT.USUARIO',
+    id: 9001,
+    nomeExibicao: 'Usuario Sintetico',
+    ativo: true,
+    bloqueado: false,
+    senhaAlteradaEm: null,
+  };
+
+  it('a senha migrada conferiu: entra com a troca obrigatória (senha-migrada) e regrava em Argon2id', async () => {
+    const { identidade, chamadas } = gancho({
+      autenticar: async () => ({ tipo: 'migrada-ok', conta: contaSint, formula: 'sha1-sal-senha' }),
+    });
+    const { servico } = montar({ config: { identidade } });
+    const r = await servico.entrar(entrada('SINT.USUARIO'), REDE);
+    expect(r.sessao.trocaSenha).toBe('senha-migrada');
+    expect(chamadas).toEqual(['regravar:SINT.USUARIO:aa']);
+  });
+
+  it('já regravada e ainda não trocada: a forte confere e a troca continua exigida (senha-migrada)', async () => {
+    const { identidade, chamadas } = gancho({
+      autenticar: async () => ({ tipo: 'forte-ok', conta: contaSint, provisoria: true, migrada: true }),
+    });
+    const { servico } = montar({ config: { identidade } });
+    const r = await servico.entrar(entrada('SINT.USUARIO'), REDE);
+    expect(r.sessao.trocaSenha).toBe('senha-migrada');
+    expect(chamadas).toEqual([]);
+  });
+});
+
 describe('credencial forte no login (regra 2)', () => {
   it('a senha do legado conferiu: entra e regrava', async () => {
     const { identidade, chamadas } = gancho();
