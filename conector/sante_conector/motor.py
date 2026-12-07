@@ -33,7 +33,7 @@ import pymysql
 
 from . import (banco, caminho, carga, carga_mapa, continuar, controle, disco, imagem, mapa, origem, plataforma,
                situacao_base,
-               pendencia_cadastro, preco_origem, publicar_modelos, registro_log, relatorio)
+               acesso_migrado, pendencia_cadastro, preco_origem, publicar_modelos, registro_log, relatorio)
 from .leitor import Leitor
 from .servico_abridor import abrir_remoto
 
@@ -447,6 +447,23 @@ def _carregar(conn, eid, ex, ctl, usuario, senha, iid, tabelas, contagens, sha_a
                 cont["sincronizar"] = rm["sincronizar"]  # L9: contagens, conflitos (sem valores), alertas
                 rel["provas"] = rm.get("provas") or {}
             rel["entidades"] = resumo["entidades"]
+            # Dono, 07/12/2026: o usuário migrado entra vinculado ao estabelecimento e com o perfil do grupo da origem
+            # (os grupos entram na L5, depois do usuário do L3). A falha não derruba a carga: vira pendência visível.
+            try:
+                o_am = acesso_migrado.ler_origem(lt)
+                cont["acesso_migrado"] = acesso_migrado.executar(
+                    cc, ctl, origem=o_am, execucao_id=eid, origem_falhou=o_am is None)
+                pend = resumo["pendencias"]
+                for k, n in cont["acesso_migrado"].get("pendencias", {}).items():
+                    pend["total"] += n
+                    pend["criticas"] += n if k.endswith(":critica") else 0
+                    pend["por_regra"][k] = pend["por_regra"].get(k, 0) + n
+            except Exception as e:  # noqa: BLE001 - só o tipo do erro (a mensagem pode citar valores)
+                cc.rollback()
+                cont["acesso_migrado"] = {"falhou": type(e).__name__}
+                pend = resumo["pendencias"]
+                pend["total"] += 1
+                pend["por_regra"]["usuario:acesso_migrado_falhou:alta"] = 1
             # ADR 0009 (decisão 27): texto livre das agendas migradas -> regras estimadas, texto inteiro ao
             # lado; no Sincronizar, só o texto que mudou é extraído de novo. A falha não derruba a carga.
             # Mesma etapa: agenda -> profissional pelo nome, vigência por evidência (decisão 16), preço

@@ -137,7 +137,7 @@ fi
 # sem privilégio e com a mesma rede que alcança o servidor do hospital: a interna (dev: o servidor simulado e o
 # MariaDB) e, em produção, também CONECTOR_REDE_ORIGEM (a interna é --internal, sem saída). Decifra a senha do cofre
 # de arquivo (chave mestra + COFRE_DIR só leitura) ou, fora de produção, pela referência env:NOME. Nada é impresso.
-if [ "$1" = testar-origem ]; then
+if [ "$1" = testar-origem ] || [ "$1" = acesso-migrado ]; then  # acesso-migrado: mesmo caminho (reparo)
   rede_interna
   CONECTOR_MARIADB_SENHA=${CONECTOR_MARIADB_SENHA:-$(grep '^MARIADB_SENHA=' "$RAIZ/.env" | cut -d= -f2-)}  # worktree sem .env: herda do ambiente
   CONECTOR_MOTOR_SENHA=$(senha_motor)

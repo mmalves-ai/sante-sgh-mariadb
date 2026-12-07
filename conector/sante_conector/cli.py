@@ -23,6 +23,9 @@ Fila e motor (L2; banco plataforma em CONECTOR_PLATAFORMA_BANCO):
   cancelar <id>                           cancela execução ainda na fila
   pausar <id> [--admin N]                 pede a pausa de uma execução rodando (pausa_solicitada_em/_por; o motor para
                                           no próximo ponto seguro e termina em `pausada`)
+  acesso-migrado <codigo> [--executar]    usuários migrados: vínculo com o estabelecimento e perfil do grupo da origem
+                                          (acesso_migrado.py; sem --executar só conta e desfaz). Reparo das cargas
+                                          feitas antes da etapa; toda carga nova já a roda. Recusa com execução ativa
   testar-origem <codigo>                  origem de servidor do cliente: conecta, abre a transação SNAPSHOT READ e
                                           conta as tabelas ({ok, versaoServidor, ods, tabelas, mensagem}; sem dado)
   execucao <id>                           estado, etapa, % e contadores
@@ -56,6 +59,52 @@ def _json(obj, saida=None):
 
 
 PAUSAVEIS = ("abrindo", "lendo", "gravando", "conciliando")
+
+
+def _acesso_migrado(codigo, executar):
+    """Reparo (dono, 07/12/2026): a etapa `acesso_migrado` sobre um cliente já carregado, com a mesma conta da execução
+    (usuário só destes dois bancos, criado e removido aqui) e a origem ativa de servidor lida numa transação SNAPSHOT
+    READ, só a chave do usuário e a do grupo. Sem --executar: conta e desfaz. Só contagens saem."""
+    import secrets
+    from . import acesso_migrado, banco, controle, origem as orig, plataforma
+    conn = banco.conectar(banco.plataforma_banco())
+    usuario = host = None
+    try:
+        with conn.cursor() as cur:
+            cli = plataforma._cliente(cur, codigo, travar=False)
+            cur.execute("SELECT COUNT(*) FROM conector_execucao WHERE cliente_ativo=%s", (cli["id"],))
+            if cur.fetchone()[0]:
+                _json({"ok": False, "mensagem": "há execução ativa do cliente; rode depois dela"}); return 3
+            cur.execute("SELECT id FROM cliente_origem WHERE cliente_ativo=%s", (cli["id"],))
+            r = cur.fetchone()
+        org = orig.carregar_origem(conn, r[0]) if r else None
+        ctl = controle.nome_ctl(codigo)
+        host = controle.host_do_motor(conn)
+        usuario = "sscon_acm_%s_%s" % (banco.ficha_plataforma(), secrets.token_hex(4))  # dois reparos não colidem
+        senha = controle.criar_usuario(conn, usuario, cli["banco_nome"], ctl, host)
+        origem, falhou = None, False
+        if isinstance(org, orig.OrigemServidor):
+            with orig.abrir_leitor_servidor(org) as lt:
+                origem = acesso_migrado.ler_origem(lt)
+            falhou = origem is None
+        cc = banco.conectar(cli["banco_nome"], usuario=usuario, senha=senha, autocommit=False)
+        try:
+            res = acesso_migrado.executar(cc, ctl, origem=origem, execucao_id=None, commit=False,
+                                          origem_falhou=falhou)
+            if executar:
+                cc.commit()
+            else:
+                cc.rollback()
+        finally:
+            cc.close()
+        res.update(ok=True, executado=bool(executar), origem_lida=origem is not None,
+                   origem_tipo=type(org).__name__ if org else None)
+        _json(res)
+        return 0
+    finally:
+        if usuario:
+            controle.remover_usuario(conn, usuario, host)
+        conn.close()
 
 
 def _pausar(conn, eid, admin_id=None):
@@ -118,6 +167,7 @@ def main(argv=None):
     p = sub.add_parser("cancelar"); p.add_argument("id", type=int)
     p = sub.add_parser("pausar"); p.add_argument("id", type=int); p.add_argument("--admin", type=int)
     p = sub.add_parser("testar-origem"); p.add_argument("codigo")
+    p = sub.add_parser("acesso-migrado"); p.add_argument("codigo"); p.add_argument("--executar", action="store_true")
     p = sub.add_parser("execucao"); p.add_argument("id", type=int)
     p = sub.add_parser("fila"); p.add_argument("--limite", type=int, default=20)
     p = sub.add_parser("worker"); p.add_argument("--uma", action="store_true"); p.add_argument("--espera", type=float, default=5)
@@ -171,6 +221,8 @@ def main(argv=None):
             return _pausar(conn, a.id, a.admin)
         finally:
             conn.close()
+    if a.cmd == "acesso-migrado":
+        return _acesso_migrado(a.codigo, a.executar)
     if a.cmd == "testar-origem":
         from . import banco, origem as orig, plataforma
         try:

@@ -1,0 +1,683 @@
+diff --git a/conector/conector.sh b/conector/conector.sh
+index 2281bc0df..17b368bc9 100755
+--- a/conector/conector.sh
++++ b/conector/conector.sh
+@@ -137,7 +137,7 @@ fi
+ # sem privilégio e com a mesma rede que alcança o servidor do hospital: a interna (dev: o servidor simulado e o
+ # MariaDB) e, em produção, também CONECTOR_REDE_ORIGEM (a interna é --internal, sem saída). Decifra a senha do cofre
+ # de arquivo (chave mestra + COFRE_DIR só leitura) ou, fora de produção, pela referência env:NOME. Nada é impresso.
+-if [ "$1" = testar-origem ]; then
++if [ "$1" = testar-origem ] || [ "$1" = acesso-migrado ]; then  # acesso-migrado: mesmo caminho (reparo)
+   rede_interna
+   CONECTOR_MARIADB_SENHA=${CONECTOR_MARIADB_SENHA:-$(grep '^MARIADB_SENHA=' "$RAIZ/.env" | cut -d= -f2-)}  # worktree sem .env: herda do ambiente
+   CONECTOR_MOTOR_SENHA=$(senha_motor)
+diff --git a/conector/sante_conector/acesso_migrado.py b/conector/sante_conector/acesso_migrado.py
+new file mode 100644
+index 000000000..176c123de
+--- /dev/null
++++ b/conector/sante_conector/acesso_migrado.py
+@@ -0,0 +1,269 @@
++"""Usuário migrado: vínculo com o estabelecimento e grupo de acesso da origem (dono, 07/12/2026).
++
++Achado: a carga gravava os usuários (L3, `carga.Carga._usuarios`) sem o vínculo com o estabelecimento
++(`usuario_estabelecimento`) e sem o grupo (`usuario_perfil`). A tela Usuários lista só quem tem vínculo vigente com o
++estabelecimento e a autorização vem do perfil: os 1.086 usuários do ensaio ficavam invisíveis e sem permissão.
++
++Roda depois da carga do mapa, em toda execução (importar e Sincronizar), no banco do cliente. Os grupos
++(TBGRUUSU -> perfil_acesso) entram na L5, depois do usuário; por isso a ligação fica nesta etapa e não no L3.
++
++Regras:
++1. **Vínculo.** Todo usuário migrado com linha no destino (`conector_origem` TBUSERS -> usuario) que não tem NENHUMA
++   linha em `usuario_estabelecimento` para o estabelecimento principal da carga (o mesmo de `carga._estab_principal`:
++   o de menor chave entre os carregados da origem) ganha o vínculo, vigente desde a data do banco, como estabelecimento
++   padrão de entrada se o usuário não tiver outro padrão vigente. Vínculo encerrado ou excluído pelo cliente não é
++   recriado (a decisão do cliente vence).
++2. **Grupo.** A coluna GRUPO do usuário na origem aponta para o grupo pela chave (o nome do grupo, a mesma chave de
++   `conector_origem` TBGRUUSU). O perfil é atribuído no estabelecimento principal, vigente desde a data do banco:
++   - "da etapa" é a atribuição criada pela conta de migração e nunca alterada nem excluída por outra conta (o produto
++     corrige a linha no lugar no modo `corrigir`, mantendo criado_por: quem mexeu por último decide);
++   - já tem o perfil do grupo vigente: nada muda (a atribuição da etapa de outro perfil, se houver, sai);
++   - o cliente atribuiu, corrigiu, encerrou ou excluiu alguma atribuição do usuário: fica como está
++     (`perfil_do_cliente_mantido`);
++   - senão (só atribuições da etapa, ou nenhuma): a vigente da etapa de outro perfil é encerrada ontem (ou excluída
++     logicamente, se começou hoje) e o perfil do grupo é atribuído (`perfil_trocado`; `perfil_reatribuido` quando o
++     grupo volta na origem depois de a etapa encerrar a atribuição);
++   - GRUPO vazio, grupo não carregado (recusado ou ausente) ou grupo inativo (o produto recusa atribuir grupo
++     inativo e o login o ignora): nada atribuído, a atribuição vigente da etapa é encerrada e fica a pendência média
++     `usuario_sem_grupo`, `grupo_nao_carregado` ou `grupo_inativo`, salvo se o cliente já pôs um perfil vigente;
++   - origem cuja coluna não pôde ser lida: pendência alta `grupo_origem_ilegivel` (nada decidido sobre o grupo).
++3. **Conferência.** Depois de gravar, a etapa conta os usuários migrados sem vínculo vigente com o estabelecimento
++   principal, relidos do banco: sem linha nenhuma é falha desta etapa (pendência alta `usuario_sem_vinculo`, o
++   esperado é zero); com o vínculo encerrado pelo cliente, só a contagem. Devolve as contagens para o relatório.
++
++Limite conhecido: origem com mais de um estabelecimento liga todos ao principal (a carga já deixa a pendência
++`varios_estabelecimentos_atendimento_no_principal`); o vínculo nos demais é do cliente, pela tela.
++
++Só contagens e chaves técnicas saem daqui (a chave da origem vai na pendência, como em todo o conector; nunca nome,
++CPF ou e-mail).
++"""
++from .carga import chave_txt
++from .publicar_modelos import conta_migracao
++
++TABELA = "TBUSERS"
++TABELAS_DESTINO = ("usuario", "usuario_estabelecimento", "usuario_perfil", "perfil_acesso", "estabelecimento")
++ERROS = []
++
++
++# ---------------------------------------------------------------- origem
++
++def ler_origem(lt):
++    """{chave do usuário na origem: chave do grupo ('' sem grupo)}; None se a origem não tem a coluna (só o tipo do
++    erro fica em ERROS). Bytes crus (charset NONE, CP1252), como a chave do L3 e a do mapa."""
++    try:
++        linhas = lt.consultar("SELECT CAST(NOME AS VARCHAR(31) CHARACTER SET OCTETS),"
++                              " CAST(GRUPO AS VARCHAR(50) CHARACTER SET OCTETS) FROM TBUSERS")
++    except Exception as e:  # noqa: BLE001 - versão da origem sem a coluna: só o tipo do erro
++        ERROS.append(type(e).__name__)
++        return None
++    return {chave_txt(n): (chave_txt(g) if g is not None else "") for n, g in linhas if n is not None}
++
++
++# ---------------------------------------------------------------- decisão (pura)
++
++def estab_principal(estabs):
++    """estabs: [(chave da origem, id)] -> id do principal (menor chave por tamanho e texto) ou None."""
++    ids = [(k, v) for k, v in estabs if v]
++    if not ids:
++        return None
++    return sorted(ids, key=lambda kv: (len(kv[0]), kv[0]))[0][1]
++
++
++def da_etapa(x, conta):
++    """A atribuição é desta etapa: criada pela conta de migração e nunca alterada nem excluída por outra conta (o
++    produto corrige a linha no lugar no modo `corrigir` e mantém criado_por; quem mexeu por último é quem decide)."""
++    return x[3] == conta and x[4] in (None, conta) and x[5] in (None, conta)
++
++
++def decidir(usuarios, grupo_de, perfil_do_grupo, vinculos, perfis, conta):
++    """Ações da etapa, sem banco.
++
++    usuarios: {chave: usuario_id}; grupo_de: {chave: chave do grupo ('' sem grupo)} (None: origem sem a coluna);
++    perfil_do_grupo: {chave do grupo: (perfil_acesso_id, ativo)}; vinculos: {usuario_id: [(vigente, padrao_vigente)]}
++    com TODAS as linhas do usuário no estabelecimento principal, e as dos outros estabelecimentos com vigente=None (só
++    o padrão conta); perfis: {usuario_id: [(id, perfil_acesso_id, vigente, criado_por, alterado_por, excluido_por)]}
++    com TODAS as atribuições do usuário no estabelecimento principal.
++
++    Devolve dict com listas: vincular [(usuario_id, padrao)], atribuir [(usuario_id, perfil_id)], encerrar [id da
++    atribuição], pendencias [(chave, regra, gravidade)] e contagens."""
++    a = {"vincular": [], "atribuir": [], "encerrar": [], "pendencias": [],
++         "cont": {"usuarios_migrados": len(usuarios), "vinculo_existente": 0, "vinculo_encerrado_pelo_cliente": 0,
++                  "perfil_ja_atribuido": 0, "perfil_do_cliente_mantido": 0, "perfil_trocado": 0,
++                  "perfil_reatribuido": 0, "perfil_encerrado_sem_grupo": 0, "sem_grupo": 0,
++                  "grupo_nao_carregado": 0, "grupo_inativo": 0, "fora_da_origem": 0}}
++    c = a["cont"]
++    for chave in sorted(usuarios):
++        uid = usuarios[chave]
++        linhas = vinculos.get(uid, [])
++        aqui = [x for x in linhas if x[0] is not None]
++        if not aqui:
++            padrao_outro = any(p for _, p in linhas)
++            a["vincular"].append((uid, not padrao_outro))
++        elif any(v for v, _ in aqui):
++            c["vinculo_existente"] += 1
++        else:
++            c["vinculo_encerrado_pelo_cliente"] += 1
++        if grupo_de is None:
++            continue  # origem sem a coluna GRUPO: o grupo não é decidido (contado fora, origem_ausente)
++        if chave not in grupo_de:
++            c["fora_da_origem"] += 1  # apagado na origem: o Sincronizar trata o usuário; o grupo fica
++            continue
++        g = grupo_de[chave]
++        atuais = perfis.get(uid, [])
++        vig = [x for x in atuais if x[2]]
++        etapa_vig = [x for x in vig if da_etapa(x, conta)]
++        do_cliente = [x for x in atuais if not da_etapa(x, conta)]
++        item = perfil_do_grupo.get(g) if g else None
++        if not g or not item or not item[1]:
++            # sem grupo, grupo não carregado ou inativo na origem: nada atribuído (o produto também recusa grupo
++            # inativo) e a atribuição desta etapa ainda vigente sai (a origem não a sustenta mais)
++            if not g:
++                c["sem_grupo"] += 1
++                regra = "usuario_sem_grupo"
++            elif not item:
++                c["grupo_nao_carregado"] += 1
++                regra = "grupo_nao_carregado"
++            else:
++                c["grupo_inativo"] += 1
++                regra = "grupo_inativo"
++            for x in etapa_vig:
++                a["encerrar"].append(x[0])
++                c["perfil_encerrado_sem_grupo"] += 1
++            if not [x for x in vig if not da_etapa(x, conta)]:  # o cliente já pôs um perfil: nada a pedir
++                a["pendencias"].append((chave, regra, "media"))
++            continue
++        pid = item[0]
++        if any(x[1] == pid for x in vig):
++            c["perfil_ja_atribuido"] += 1
++            for x in etapa_vig:  # o grupo antigo que esta etapa atribuiu sai (o novo já estava, posto pelo cliente)
++                if x[1] != pid:
++                    a["encerrar"].append(x[0])
++            continue
++        if do_cliente:
++            c["perfil_do_cliente_mantido"] += 1  # o cliente atribuiu, corrigiu, encerrou ou excluiu: ele decide
++            continue
++        for x in etapa_vig:
++            a["encerrar"].append(x[0])
++        a["atribuir"].append((uid, pid))
++        if etapa_vig:
++            c["perfil_trocado"] += 1  # o grupo mudou na origem
++        elif atuais:
++            c["perfil_reatribuido"] += 1  # o grupo voltou na origem depois de a etapa encerrar a atribuição
++    return a
++
++
++# ---------------------------------------------------------------- banco do cliente
++
++def _q(c, sql, args=()):
++    c.execute(sql, args)
++    return c.fetchall()
++
++
++def _id(v):
++    return int(v) if v is not None else None
++
++
++def _tem(c, tabelas):
++    n = _q(c, "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (%s)"
++           % ",".join(["%s"] * len(tabelas)), tabelas)[0][0]
++    return n == len(tabelas)
++
++
++def _pend(c, ctl, eid, chave, regra, gravidade, cont):
++    k = "usuario:%s:%s" % (regra, gravidade)  # mesmo formato do resumo da carga: entidade:regra:gravidade
++    cont["pendencias"][k] = cont["pendencias"].get(k, 0) + 1
++    if ctl and eid:
++        c.execute("INSERT INTO `%s`.pendencia (execucao_id, tabela_origem, chave_original, regra, gravidade, criado_em)"
++                  " VALUES (%%s,%%s,%%s,%%s,%%s,CURRENT_TIMESTAMP(3))" % ctl, (eid, TABELA, chave, regra, gravidade))
++
++
++VIGENTE = ("x.excluido_em IS NULL AND x.vigencia_inicio <= CURRENT_DATE"
++           " AND (x.vigencia_fim IS NULL OR x.vigencia_fim >= CURRENT_DATE)")
++
++
++def executar(conn, ctl, origem=None, execucao_id=None, commit=True, origem_falhou=False):
++    """Toda a etapa; devolve só contagens. `ctl`: banco de controle do conector (de-para da origem). `origem` vem de
++    `ler_origem` (None: só o vínculo; o grupo fica para uma execução com a origem). `origem_falhou`: a leitura foi
++    tentada e falhou (pendência alta, nunca silêncio)."""
++    cont = {"pendencias": {}}
++    if origem is None:
++        cont["origem_ausente"] = ["TBUSERS.GRUPO"]
++    with conn.cursor() as c:
++        if not _tem(c, TABELAS_DESTINO):
++            return {"pulado": "banco sem as tabelas de acesso"}
++        estab = estab_principal([(k, i) for k, i in _q(
++            c, "SELECT co.chave_original, e.id FROM `%s`.conector_origem co JOIN estabelecimento e ON e.id ="
++               " co.id_destino AND e.excluido_em IS NULL WHERE co.tabela_origem = 'TBHOSPIT' AND co.entidade_destino ="
++               " 'estabelecimento' AND co.excluido_em IS NULL" % ctl)])
++        usuarios = {k: int(i) for k, i in _q(
++            c, "SELECT co.chave_original, u.id FROM `%s`.conector_origem co JOIN usuario u ON u.id = co.id_destino"
++               " AND u.excluido_em IS NULL WHERE co.tabela_origem = 'TBUSERS' AND co.entidade_destino = 'usuario'"
++               " AND co.excluido_em IS NULL" % ctl)}
++        if not usuarios:
++            return dict(cont, usuarios_migrados=0)
++        if estab is None:
++            _pend(c, ctl, execucao_id, None, "estabelecimento_indefinido", "critica", cont)
++            if commit:
++                conn.commit()
++            return dict(cont, usuarios_migrados=len(usuarios), sem_estabelecimento=True)
++        conta, _ = conta_migracao(c)
++        grupos = {k: (int(i), bool(at)) for k, i, at in _q(
++            c, "SELECT co.chave_original, p.id, p.ativo FROM `%s`.conector_origem co JOIN perfil_acesso p ON p.id ="
++               " co.id_destino AND p.excluido_em IS NULL WHERE co.tabela_origem = 'TBGRUUSU' AND co.entidade_destino ="
++               " 'perfil_acesso' AND co.excluido_em IS NULL" % ctl)}
++        vinculos = {}
++        for uid, eid_, vig, padrao in _q(
++                c, "SELECT x.usuario_id, x.estabelecimento_id, (%s), (x.padrao AND %s) FROM usuario_estabelecimento x"
++                   % (VIGENTE, VIGENTE)):
++            vinculos.setdefault(int(uid), []).append(
++                (bool(vig) if int(eid_) == estab else None, bool(padrao)))
++        perfis = {}
++        for aid, uid, pid, vig, por, alt, exc in _q(
++                c, "SELECT x.id, x.usuario_id, x.perfil_acesso_id, (%s), x.criado_por, x.alterado_por,"
++                   " x.excluido_por FROM usuario_perfil x WHERE x.estabelecimento_id = %%s" % VIGENTE, (estab,)):
++            perfis.setdefault(int(uid), []).append((int(aid), int(pid), bool(vig), _id(por), _id(alt), _id(exc)))
++        if origem is None and origem_falhou:
++            _pend(c, ctl, execucao_id, None, "grupo_origem_ilegivel", "alta", cont)
++        a = decidir(usuarios, origem, grupos, vinculos, perfis, conta)
++        for uid, padrao in a["vincular"]:
++            c.execute("INSERT INTO usuario_estabelecimento (usuario_id, estabelecimento_id, padrao, vigencia_inicio,"
++                      " criado_em, criado_por) VALUES (%s,%s,%s,CURRENT_DATE,CURRENT_TIMESTAMP(3),%s)",
++                      (uid, estab, 1 if padrao else 0, conta))
++        for aid in a["encerrar"]:
++            # começou antes de hoje: encerra ontem (histórico preservado); começou hoje: exclusão lógica
++            c.execute("UPDATE usuario_perfil SET vigencia_fim = CURRENT_DATE - INTERVAL 1 DAY, alterado_em ="
++                      " CURRENT_TIMESTAMP(3), alterado_por = %s, versao = versao + 1 WHERE id = %s"
++                      " AND vigencia_inicio < CURRENT_DATE", (conta, aid))
++            c.execute("UPDATE usuario_perfil SET excluido_em = CURRENT_TIMESTAMP(3), excluido_por = %s, versao ="
++                      " versao + 1 WHERE id = %s AND vigencia_inicio >= CURRENT_DATE AND excluido_em IS NULL",
++                      (conta, aid))
++        for uid, pid in a["atribuir"]:
++            # a linha de hoje excluída (troca e volta no mesmo dia) é reativada: a chave única inclui o início
++            c.execute("UPDATE usuario_perfil SET excluido_em = NULL, excluido_por = NULL, vigencia_fim = NULL,"
++                      " alterado_em = CURRENT_TIMESTAMP(3), alterado_por = %s, versao = versao + 1 WHERE usuario_id"
++                      " = %s AND perfil_acesso_id = %s AND estabelecimento_id = %s AND vigencia_inicio = CURRENT_DATE",
++                      (conta, uid, pid, estab))
++            if not c.rowcount:
++                c.execute("INSERT INTO usuario_perfil (usuario_id, perfil_acesso_id, estabelecimento_id,"
++                          " vigencia_inicio, criado_em, criado_por) VALUES (%s,%s,%s,CURRENT_DATE,"
++                          "CURRENT_TIMESTAMP(3),%s)", (uid, pid, estab, conta))
++        for chave, regra, grav in a["pendencias"]:
++            _pend(c, ctl, execucao_id, chave, regra, grav, cont)
++        # conferência relida do banco: migrado sem vínculo vigente no estabelecimento principal. O que o cliente
++        # encerrou é contado (decisão dele); o que não tem linha nenhuma é falha desta etapa: pendência alta.
++        sem = _q(c, "SELECT co.chave_original, EXISTS (SELECT 1 FROM usuario_estabelecimento x WHERE x.usuario_id ="
++                    " u.id AND x.estabelecimento_id = %%s) FROM `%s`.conector_origem co JOIN usuario u ON u.id ="
++                    " co.id_destino AND u.excluido_em IS NULL WHERE co.tabela_origem = 'TBUSERS' AND"
++                    " co.entidade_destino = 'usuario' AND co.excluido_em IS NULL AND NOT EXISTS (SELECT 1 FROM"
++                    " usuario_estabelecimento x WHERE x.usuario_id = u.id AND x.estabelecimento_id = %%s AND %s)"
++                    % (ctl, VIGENTE), (estab, estab))
++        for chave, tem_linha in sem:
++            if not tem_linha:
++                _pend(c, ctl, execucao_id, chave, "usuario_sem_vinculo", "alta", cont)
++    if commit:
++        conn.commit()
++    cont.update(a["cont"])
++    cont.update(vinculos_criados=len(a["vincular"]), perfis_atribuidos=len(a["atribuir"]),
++                perfis_encerrados=len(a["encerrar"]), sem_vinculo_vigente=len(sem),
++                sem_vinculo_falha=sum(1 for _, t in sem if not t))
++    return cont
+diff --git a/conector/sante_conector/cli.py b/conector/sante_conector/cli.py
+index 7b60e3045..ebfaadebe 100644
+--- a/conector/sante_conector/cli.py
++++ b/conector/sante_conector/cli.py
+@@ -23,6 +23,9 @@ Fila e motor (L2; banco plataforma em CONECTOR_PLATAFORMA_BANCO):
+   cancelar <id>                           cancela execução ainda na fila
+   pausar <id> [--admin N]                 pede a pausa de uma execução rodando (pausa_solicitada_em/_por; o motor para
+                                           no próximo ponto seguro e termina em `pausada`)
++  acesso-migrado <codigo> [--executar]    usuários migrados: vínculo com o estabelecimento e perfil do grupo da origem
++                                          (acesso_migrado.py; sem --executar só conta e desfaz). Reparo das cargas
++                                          feitas antes da etapa; toda carga nova já a roda. Recusa com execução ativa
+   testar-origem <codigo>                  origem de servidor do cliente: conecta, abre a transação SNAPSHOT READ e
+                                           conta as tabelas ({ok, versaoServidor, ods, tabelas, mensagem}; sem dado)
+   execucao <id>                           estado, etapa, % e contadores
+@@ -58,6 +61,52 @@ def _json(obj, saida=None):
+ PAUSAVEIS = ("abrindo", "lendo", "gravando", "conciliando")
+ 
+ 
++def _acesso_migrado(codigo, executar):
++    """Reparo (dono, 07/12/2026): a etapa `acesso_migrado` sobre um cliente já carregado, com a mesma conta da execução
++    (usuário só destes dois bancos, criado e removido aqui) e a origem ativa de servidor lida numa transação SNAPSHOT
++    READ, só a chave do usuário e a do grupo. Sem --executar: conta e desfaz. Só contagens saem."""
++    import secrets
++    from . import acesso_migrado, banco, controle, origem as orig, plataforma
++    conn = banco.conectar(banco.plataforma_banco())
++    usuario = host = None
++    try:
++        with conn.cursor() as cur:
++            cli = plataforma._cliente(cur, codigo, travar=False)
++            cur.execute("SELECT COUNT(*) FROM conector_execucao WHERE cliente_ativo=%s", (cli["id"],))
++            if cur.fetchone()[0]:
++                _json({"ok": False, "mensagem": "há execução ativa do cliente; rode depois dela"}); return 3
++            cur.execute("SELECT id FROM cliente_origem WHERE cliente_ativo=%s", (cli["id"],))
++            r = cur.fetchone()
++        org = orig.carregar_origem(conn, r[0]) if r else None
++        ctl = controle.nome_ctl(codigo)
++        host = controle.host_do_motor(conn)
++        usuario = "sscon_acm_%s_%s" % (banco.ficha_plataforma(), secrets.token_hex(4))  # dois reparos não colidem
++        senha = controle.criar_usuario(conn, usuario, cli["banco_nome"], ctl, host)
++        origem, falhou = None, False
++        if isinstance(org, orig.OrigemServidor):
++            with orig.abrir_leitor_servidor(org) as lt:
++                origem = acesso_migrado.ler_origem(lt)
++            falhou = origem is None
++        cc = banco.conectar(cli["banco_nome"], usuario=usuario, senha=senha, autocommit=False)
++        try:
++            res = acesso_migrado.executar(cc, ctl, origem=origem, execucao_id=None, commit=False,
++                                          origem_falhou=falhou)
++            if executar:
++                cc.commit()
++            else:
++                cc.rollback()
++        finally:
++            cc.close()
++        res.update(ok=True, executado=bool(executar), origem_lida=origem is not None,
++                   origem_tipo=type(org).__name__ if org else None)
++        _json(res)
++        return 0
++    finally:
++        if usuario:
++            controle.remover_usuario(conn, usuario, host)
++        conn.close()
++
++
+ def _pausar(conn, eid, admin_id=None):
+     """Grava o pedido de pausa (idempotente: o primeiro pedido fica). Na fila não há o que pausar (use cancelar);
+     em estado final, 409. Saída só com id, estado e o carimbo do pedido."""
+@@ -118,6 +167,7 @@ def main(argv=None):
+     p = sub.add_parser("cancelar"); p.add_argument("id", type=int)
+     p = sub.add_parser("pausar"); p.add_argument("id", type=int); p.add_argument("--admin", type=int)
+     p = sub.add_parser("testar-origem"); p.add_argument("codigo")
++    p = sub.add_parser("acesso-migrado"); p.add_argument("codigo"); p.add_argument("--executar", action="store_true")
+     p = sub.add_parser("execucao"); p.add_argument("id", type=int)
+     p = sub.add_parser("fila"); p.add_argument("--limite", type=int, default=20)
+     p = sub.add_parser("worker"); p.add_argument("--uma", action="store_true"); p.add_argument("--espera", type=float, default=5)
+@@ -171,6 +221,8 @@ def main(argv=None):
+             return _pausar(conn, a.id, a.admin)
+         finally:
+             conn.close()
++    if a.cmd == "acesso-migrado":
++        return _acesso_migrado(a.codigo, a.executar)
+     if a.cmd == "testar-origem":
+         from . import banco, origem as orig, plataforma
+         try:
+diff --git a/conector/sante_conector/motor.py b/conector/sante_conector/motor.py
+index 854721e5d..7a682f965 100644
+--- a/conector/sante_conector/motor.py
++++ b/conector/sante_conector/motor.py
+@@ -33,7 +33,7 @@ import pymysql
+ 
+ from . import (banco, caminho, carga, carga_mapa, continuar, controle, disco, imagem, mapa, origem, plataforma,
+                situacao_base,
+-               pendencia_cadastro, preco_origem, publicar_modelos, registro_log, relatorio)
++               acesso_migrado, pendencia_cadastro, preco_origem, publicar_modelos, registro_log, relatorio)
+ from .leitor import Leitor
+ from .servico_abridor import abrir_remoto
+ 
+@@ -447,6 +447,23 @@ def _carregar(conn, eid, ex, ctl, usuario, senha, iid, tabelas, contagens, sha_a
+                 cont["sincronizar"] = rm["sincronizar"]  # L9: contagens, conflitos (sem valores), alertas
+                 rel["provas"] = rm.get("provas") or {}
+             rel["entidades"] = resumo["entidades"]
++            # Dono, 07/12/2026: o usuário migrado entra vinculado ao estabelecimento e com o perfil do grupo da origem
++            # (os grupos entram na L5, depois do usuário do L3). A falha não derruba a carga: vira pendência visível.
++            try:
++                o_am = acesso_migrado.ler_origem(lt)
++                cont["acesso_migrado"] = acesso_migrado.executar(
++                    cc, ctl, origem=o_am, execucao_id=eid, origem_falhou=o_am is None)
++                pend = resumo["pendencias"]
++                for k, n in cont["acesso_migrado"].get("pendencias", {}).items():
++                    pend["total"] += n
++                    pend["criticas"] += n if k.endswith(":critica") else 0
++                    pend["por_regra"][k] = pend["por_regra"].get(k, 0) + n
++            except Exception as e:  # noqa: BLE001 - só o tipo do erro (a mensagem pode citar valores)
++                cc.rollback()
++                cont["acesso_migrado"] = {"falhou": type(e).__name__}
++                pend = resumo["pendencias"]
++                pend["total"] += 1
++                pend["por_regra"]["usuario:acesso_migrado_falhou:alta"] = 1
+             # ADR 0009 (decisão 27): texto livre das agendas migradas -> regras estimadas, texto inteiro ao
+             # lado; no Sincronizar, só o texto que mudou é extraído de novo. A falha não derruba a carga.
+             # Mesma etapa: agenda -> profissional pelo nome, vigência por evidência (decisão 16), preço
+diff --git a/conector/testes/test_acesso_migrado.py b/conector/testes/test_acesso_migrado.py
+new file mode 100644
+index 000000000..82fb3e4c6
+--- /dev/null
++++ b/conector/testes/test_acesso_migrado.py
+@@ -0,0 +1,268 @@
++"""Dono, 07/12/2026: o usuário migrado entra vinculado ao estabelecimento e com o perfil do grupo da origem.
++
++Dados SINTÉTICOS. A parte pura (`decidir`) roda em qualquer lugar; a parte com banco roda no container do conector
++(MariaDB da rede interna), num cliente descartável com o DDL do modelo (db/migracoes, com os CHECKs) e a base de
++controle real (`controle.preparar`), e prova: vínculo e perfil criados para todo migrado; a segunda execução não
++repete nada; o grupo trocado na origem encerra a atribuição da etapa e abre a nova; a decisão do cliente (vínculo
++encerrado, perfil atribuído na tela) vence; sem grupo e grupo não carregado viram pendência; a tela (mesmo filtro de
++`fonte-propria.ts`) passa a listar os migrados."""
++import os
++import unittest
++import uuid
++
++from sante_conector import acesso_migrado as am
++
++CONTA = 99
++
++
++class Puro(unittest.TestCase):
++    def test_principal_menor_chave(self):
++        self.assertEqual(am.estab_principal([("10", 5), ("2", 7), ("1", None)]), 7)
++        self.assertIsNone(am.estab_principal([]))
++
++    def test_vincula_e_atribui_o_novo(self):
++        a = am.decidir({"ANA": 1, "BIA": 2}, {"ANA": "MEDICOS", "BIA": ""}, {"MEDICOS": (40, True)}, {}, {}, CONTA)
++        self.assertEqual(a["vincular"], [(1, True), (2, True)])
++        self.assertEqual(a["atribuir"], [(1, 40)])
++        self.assertEqual(a["pendencias"], [("BIA", "usuario_sem_grupo", "media")])
++
++    def test_padrao_so_sem_outro_padrao(self):
++        a = am.decidir({"ANA": 1}, {"ANA": ""}, {}, {1: [(None, True)]}, {}, CONTA)
++        self.assertEqual(a["vincular"], [(1, False)])
++
++    def test_vinculo_encerrado_pelo_cliente_nao_volta(self):
++        a = am.decidir({"ANA": 1}, {"ANA": ""}, {}, {1: [(False, False)]}, {}, CONTA)
++        self.assertEqual((a["vincular"], a["cont"]["vinculo_encerrado_pelo_cliente"]), ([], 1))
++
++    def test_grupo_trocado_na_origem(self):
++        a = am.decidir({"ANA": 1}, {"ANA": "ENF"}, {"MEDICOS": (40, True), "ENF": (41, True)}, {1: [(True, True)]},
++                       {1: [(500, 40, True, CONTA, None, None)]}, CONTA)
++        self.assertEqual((a["encerrar"], a["atribuir"], a["cont"]["perfil_trocado"]), ([500], [(1, 41)], 1))
++
++    def test_perfil_do_cliente_vence(self):
++        g = {"ENF": (41, True)}
++        a = am.decidir({"ANA": 1}, {"ANA": "ENF"}, g, {1: [(True, True)]}, {1: [(500, 40, True, 7, None, None)]},
++                       CONTA)
++        self.assertEqual((a["encerrar"], a["atribuir"], a["cont"]["perfil_do_cliente_mantido"]), ([], [], 1))
++        # encerrado ou excluído pelo cliente também não volta
++        for x in ((500, 41, False, CONTA, 7, None), (500, 41, False, CONTA, None, 7)):
++            a = am.decidir({"ANA": 1}, {"ANA": "ENF"}, g, {}, {1: [x]}, CONTA)
++            self.assertEqual((a["atribuir"], a["cont"]["perfil_do_cliente_mantido"]), ([], 1))
++
++    def test_correcao_no_lugar_pelo_cliente_vence(self):
++        # revisão (alta): o modo `corrigir` do produto troca o perfil na mesma linha e mantém criado_por
++        a = am.decidir({"ANA": 1}, {"ANA": "MEDICOS"}, {"MEDICOS": (40, True), "ENF": (41, True)},
++                       {1: [(True, True)]}, {1: [(500, 41, True, CONTA, 7, None)]}, CONTA)
++        self.assertEqual((a["encerrar"], a["atribuir"], a["cont"]["perfil_do_cliente_mantido"]), ([], [], 1))
++
++    def test_grupo_volta_na_origem(self):
++        # revisão (alta): a atribuição que a própria etapa encerrou não é decisão do cliente
++        g = {"MEDICOS": (40, True)}
++        for x in ((500, 40, False, CONTA, CONTA, None), (500, 40, False, CONTA, None, CONTA)):
++            a = am.decidir({"ANA": 1}, {"ANA": "MEDICOS"}, g, {1: [(True, True)]}, {1: [x]}, CONTA)
++            self.assertEqual((a["atribuir"], a["cont"]["perfil_reatribuido"]), ([(1, 40)], 1))
++
++    def test_novo_ja_posto_pelo_cliente_encerra_o_antigo_da_etapa(self):
++        a = am.decidir({"ANA": 1}, {"ANA": "ENF"}, {"MEDICOS": (40, True), "ENF": (41, True)}, {1: [(True, True)]},
++                       {1: [(500, 40, True, CONTA, None, None), (501, 41, True, 7, None, None)]}, CONTA)
++        self.assertEqual((a["encerrar"], a["atribuir"]), ([500], []))
++
++    def test_sem_grupo_encerra_o_da_etapa(self):
++        a = am.decidir({"ANA": 1}, {"ANA": ""}, {}, {1: [(True, True)]}, {1: [(500, 40, True, CONTA, None, None)]},
++                       CONTA)
++        self.assertEqual((a["encerrar"], a["pendencias"]), ([500], [("ANA", "usuario_sem_grupo", "media")]))
++
++    def test_sem_grupo_com_perfil_do_cliente_sem_pendencia(self):
++        # revisão (baixa): o cliente já atribuiu na tela; a pendência não se repete a cada Sincronizar
++        a = am.decidir({"ANA": 1}, {"ANA": ""}, {}, {1: [(True, True)]}, {1: [(500, 40, True, 7, None, None)]},
++                       CONTA)
++        self.assertEqual((a["encerrar"], a["pendencias"]), ([], []))
++
++    def test_grupo_nao_carregado_encerra_o_antigo_e_fora_da_origem(self):
++        a = am.decidir({"ANA": 1, "BIA": 2}, {"ANA": "SUMIU"}, {}, {},
++                       {1: [(500, 40, True, CONTA, None, None)]}, CONTA)
++        self.assertEqual(a["pendencias"], [("ANA", "grupo_nao_carregado", "media")])
++        self.assertEqual((a["encerrar"], a["atribuir"], a["cont"]["fora_da_origem"]), ([500], [], 1))
++
++    def test_grupo_inativo_nao_atribui(self):
++        # revisão (média): o produto recusa atribuir grupo inativo e o login o ignora
++        a = am.decidir({"ANA": 1}, {"ANA": "VELHO"}, {"VELHO": (42, False)}, {}, {}, CONTA)
++        self.assertEqual((a["atribuir"], a["pendencias"]), ([], [("ANA", "grupo_inativo", "media")]))
++
++    def test_origem_sem_coluna_so_vincula(self):
++        a = am.decidir({"ANA": 1}, None, {}, {}, {}, CONTA)
++        self.assertEqual((a["vincular"], a["atribuir"], a["pendencias"]), ([(1, True)], [], []))
++
++
++def _mariadb():
++    try:
++        from sante_conector import banco
++        banco.conectar(None).close()
++        return True
++    except Exception:  # noqa: BLE001
++        return False
++
++
++TABS = ("estabelecimento", "usuario", "usuario_estabelecimento", "perfil_acesso", "usuario_perfil")
++
++# o filtro da tela Usuários (apps/api/src/modulos/administracao/fonte-propria.ts, SQL_VINCULO)
++TELA = ("SELECT COUNT(*) FROM usuario u WHERE u.excluido_em IS NULL AND EXISTS (SELECT 1 FROM usuario_estabelecimento"
++        " ue WHERE ue.usuario_id = u.id AND ue.estabelecimento_id = %s AND ue.excluido_em IS NULL AND"
++        " ue.vigencia_inicio <= CURRENT_DATE AND (ue.vigencia_fim IS NULL OR ue.vigencia_fim >= CURRENT_DATE))")
++
++
++class _Origem:
++    def __init__(self, linhas):
++        self.linhas = linhas
++
++    def consultar(self, sql):
++        assert "FROM TBUSERS" in sql
++        return [(n.encode("cp1252") + b"   ", None if g is None else g.encode("cp1252") + b"  ")
++                for n, g in self.linhas]
++
++
++@unittest.skipUnless(os.path.exists("/opt/firebird/bin/isql") and _mariadb(),
++                     "só no container do conector, com o MariaDB da rede interna")
++class Banco(unittest.TestCase):
++    def setUp(self):
++        from sante_conector import banco, conferencia, controle, mapa
++        ddl = mapa.ler_ddl(conferencia.RAIZ_APP)
++        self.cod = "acm" + uuid.uuid4().hex[:8]
++        self.cli = "cliente_" + self.cod
++        self.root = banco.conectar(None, multi=True)
++        with self.root.cursor() as c:
++            c.execute("CREATE DATABASE `%s` CHARACTER SET utf8mb4 COLLATE utf8mb4_uca1400_ai_ci" % self.cli)
++        self.ctl = controle.preparar(self.root, self.cod, self.cli)
++        self.root.select_db(self.cli)
++        banco.aplicar_script(self.root, ";\n".join(
++            [conferencia._sem_fk(ddl[t]["create"]).rstrip().rstrip(";") for t in TABS]
++            + [a.rstrip().rstrip(";") for t in TABS for a in ddl[t]["alter"] if "FOREIGN KEY" not in a]) + ";")
++        self.cc = banco.conectar(self.cli, autocommit=False)
++        q = self.q
++        q("INSERT INTO estabelecimento (id, codigo, nome_fantasia, razao_social, origem, criado_em)"
++          " VALUES (3,'h1','HOSPITAL SINTETICO','HOSPITAL SINTETICO LTDA','migracao',NOW(3))")
++        for i, cod, at in ((40, "MEDICOS", 1), (41, "ENFERMAGEM", 1), (42, "ANTIGO", 0)):
++            q("INSERT INTO perfil_acesso (id, codigo, nome, ativo, origem, criado_em) VALUES (%s,%s,%s,%s,'migracao',"
++              "NOW(3))", (i, cod, cod, at))
++        for i, login in ((1, "ana.sint"), (2, "bia.sint"), (3, "caio.sint"), (4, "duda.sint")):
++            q("INSERT INTO usuario (id, login, nome, dispensa_cpf, situacao, origem, criado_em)"
++              " VALUES (%s,%s,%s,1,%s,'migracao',NOW(3))", (i, login, login.upper(), "inativo" if i == 4 else "ativo"))
++        # usuário criado no produto (não migrado): a etapa não mexe nele
++        q("INSERT INTO usuario (id, login, nome, dispensa_cpf, origem, criado_em) VALUES (9,'local','LOCAL',1,"
++          "'sistema',NOW(3))")
++        ori = [("TBHOSPIT", "1", "estabelecimento", 3), ("TBGRUUSU", "MEDICOS", "perfil_acesso", 40),
++               ("TBGRUUSU", "ENFERMAGEM", "perfil_acesso", 41), ("TBGRUUSU", "ANTIGO", "perfil_acesso", 42),
++               ("TBUSERS", "ANA", "usuario", 1),
++               ("TBUSERS", "BIA", "usuario", 2), ("TBUSERS", "CAIO", "usuario", 3), ("TBUSERS", "DUDA", "usuario", 4),
++               ("TBUSERS", "LIXO", "usuario", None)]
++        for t, k, e, i in ori:
++            q("INSERT INTO `%s`.conector_origem (tabela_origem, chave_original, entidade_destino, id_destino,"
++              " hash_linha, imagem_id, criado_em) VALUES (%%s,%%s,%%s,%%s,%%s,1,NOW(3))" % self.ctl,
++              (t, k, e, i, b"\0" * 16))
++        self.cc.commit()
++
++    def tearDown(self):
++        self.cc.close()
++        with self.root.cursor() as c:
++            for b in (self.cli, self.ctl):
++                c.execute("DROP DATABASE IF EXISTS `%s`" % b)
++        self.root.close()
++
++    def q(self, sql, args=()):
++        with self.cc.cursor() as c:
++            c.execute(sql, args)
++            return c.fetchall()
++
++    def pend(self, eid):
++        return sorted((k, r, g) for k, r, g in self.q(
++            "SELECT chave_original, regra, gravidade FROM `%s`.pendencia WHERE execucao_id=%%s" % self.ctl, (eid,)))
++
++    def test_vincula_atribui_e_respeita_o_cliente(self):
++        origem = am.ler_origem(_Origem([("ANA", "MEDICOS"), ("BIA", "ENFERMAGEM"), ("CAIO", ""),
++                                        ("DUDA", "SUMIU")]))
++        self.assertEqual(origem, {"ANA": "MEDICOS", "BIA": "ENFERMAGEM", "CAIO": "", "DUDA": "SUMIU"})
++        self.assertEqual(self.q(TELA, (3,))[0][0], 0)  # o achado: ninguém na tela
++
++        r1 = am.executar(self.cc, self.ctl, origem=origem, execucao_id=1)
++        self.assertEqual((r1["usuarios_migrados"], r1["vinculos_criados"], r1["perfis_atribuidos"], r1["sem_grupo"],
++                          r1["grupo_nao_carregado"], r1["sem_vinculo_vigente"], r1["sem_vinculo_falha"]),
++                         (4, 4, 2, 1, 1, 0, 0), r1)
++        self.assertEqual(self.q(TELA, (3,))[0][0], 4)  # os 4 migrados na tela; o usuário do produto não muda
++        self.assertEqual(self.q("SELECT COUNT(*) FROM usuario_estabelecimento WHERE usuario_id=9")[0][0], 0)
++        self.assertEqual(sorted(self.q("SELECT usuario_id, perfil_acesso_id, estabelecimento_id FROM usuario_perfil")),
++                         [(1, 40, 3), (2, 41, 3)])
++        self.assertEqual(self.q("SELECT COUNT(*) FROM usuario_estabelecimento WHERE padrao AND criado_por IS NOT NULL")
++                         [0][0], 4)
++        self.assertEqual(self.pend(1), [("CAIO", "usuario_sem_grupo", "media"), ("DUDA", "grupo_nao_carregado",
++                                                                                  "media")])
++        self.assertEqual(r1["pendencias"], {"usuario:usuario_sem_grupo:media": 1,
++                                            "usuario:grupo_nao_carregado:media": 1})
++
++        # segunda execução: nada novo
++        r2 = am.executar(self.cc, self.ctl, origem=origem, execucao_id=2)
++        self.assertEqual((r2["vinculos_criados"], r2["perfis_atribuidos"], r2["perfis_encerrados"],
++                          r2["vinculo_existente"], r2["perfil_ja_atribuido"]), (0, 0, 0, 4, 2), r2)
++        self.assertEqual(self.q("SELECT COUNT(*) FROM usuario_perfil")[0][0], 2)
++
++        # o cliente encerra o vínculo de CAIO e põe BIA em MEDICOS pela tela; a origem troca ANA para ENFERMAGEM
++        self.q("UPDATE usuario_estabelecimento SET vigencia_inicio = CURRENT_DATE - INTERVAL 10 DAY, vigencia_fim ="
++               " CURRENT_DATE - INTERVAL 1 DAY WHERE usuario_id=3")
++        self.q("UPDATE usuario_perfil SET vigencia_inicio = CURRENT_DATE - INTERVAL 10 DAY")
++        self.q("UPDATE usuario_perfil SET vigencia_fim = CURRENT_DATE - INTERVAL 1 DAY WHERE usuario_id=2")
++        self.q("INSERT INTO usuario_perfil (usuario_id, perfil_acesso_id, estabelecimento_id, vigencia_inicio,"
++               " criado_em, criado_por) VALUES (2,40,3,CURRENT_DATE - INTERVAL 1 DAY,NOW(3),9)")
++        self.cc.commit()
++        origem["ANA"] = "ENFERMAGEM"
++        r3 = am.executar(self.cc, self.ctl, origem=origem, execucao_id=3)
++        self.assertEqual((r3["vinculos_criados"], r3["vinculo_encerrado_pelo_cliente"], r3["perfil_trocado"],
++                          r3["perfil_do_cliente_mantido"], r3["sem_vinculo_vigente"], r3["sem_vinculo_falha"]),
++                         (0, 1, 1, 1, 1, 0), r3)
++        vig = ("excluido_em IS NULL AND vigencia_inicio <= CURRENT_DATE AND (vigencia_fim IS NULL OR vigencia_fim >="
++               " CURRENT_DATE)")
++        self.assertEqual(sorted(self.q("SELECT usuario_id, perfil_acesso_id FROM usuario_perfil WHERE " + vig)),
++                         [(1, 41), (2, 40)])
++        # a atribuição antiga de ANA ficou como histórico (encerrada ontem), não apagada
++        self.assertEqual(self.q("SELECT COUNT(*) FROM usuario_perfil WHERE usuario_id=1 AND perfil_acesso_id=40 AND"
++                                " vigencia_fim = CURRENT_DATE - INTERVAL 1 DAY AND excluido_em IS NULL")[0][0], 1)
++        self.assertEqual(self.q(TELA, (3,))[0][0], 3)  # CAIO saiu por decisão do cliente
++        self.assertNotIn("usuario:usuario_sem_vinculo:alta", r3["pendencias"])
++
++        # a origem volta ANA para MEDICOS no mesmo dia em que a etapa a trocou: a linha de hoje sai, a antiga não volta
++        origem["ANA"] = "MEDICOS"
++        am.executar(self.cc, self.ctl, origem=origem, execucao_id=4)
++        self.assertEqual(sorted(self.q("SELECT usuario_id, perfil_acesso_id FROM usuario_perfil WHERE " + vig)),
++                         [(1, 40), (2, 40)])
++        origem["ANA"] = "ENFERMAGEM"  # e de novo: a linha de hoje excluída é reativada (chave única com o início)
++        am.executar(self.cc, self.ctl, origem=origem, execucao_id=5)
++        self.assertEqual(sorted(self.q("SELECT usuario_id, perfil_acesso_id FROM usuario_perfil WHERE " + vig)),
++                         [(1, 41), (2, 40)])
++
++        # o cliente corrige no lugar (modo corrigir do produto: mesma linha, criado_por mantido) ANA para MEDICOS
++        self.q("UPDATE usuario_perfil SET perfil_acesso_id = 40, alterado_por = 9 WHERE usuario_id = 1 AND"
++               " perfil_acesso_id = 41 AND " + vig)
++        self.cc.commit()
++        r6 = am.executar(self.cc, self.ctl, origem=origem, execucao_id=6)
++        self.assertEqual((r6["perfis_atribuidos"], r6["perfis_encerrados"]), (0, 0), r6)
++        self.assertEqual(sorted(self.q("SELECT usuario_id, perfil_acesso_id FROM usuario_perfil WHERE " + vig)),
++                         [(1, 40), (2, 40)])
++
++        # grupo inativo na origem: nada atribuído, pendência
++        origem["DUDA"] = "ANTIGO"
++        r7 = am.executar(self.cc, self.ctl, origem=origem, execucao_id=7)
++        self.assertEqual(r7["grupo_inativo"], 1)
++        self.assertIn(("DUDA", "grupo_inativo", "media"), self.pend(7))
++        self.assertEqual(self.q("SELECT COUNT(*) FROM usuario_perfil WHERE usuario_id = 4")[0][0], 0)
++
++    def test_sem_origem_so_vincula_e_sem_estabelecimento_pendencia(self):
++        r = am.executar(self.cc, self.ctl, origem=None, execucao_id=1)
++        self.assertEqual((r["vinculos_criados"], r["perfis_atribuidos"], r["origem_ausente"]),
++                         (4, 0, ["TBUSERS.GRUPO"]), r)
++        self.q("UPDATE `%s`.conector_origem SET excluido_em = NOW(3) WHERE tabela_origem='TBHOSPIT'" % self.ctl)
++        self.cc.commit()
++        r = am.executar(self.cc, self.ctl, origem=None, execucao_id=2)
++        self.assertTrue(r["sem_estabelecimento"])
++        self.q("UPDATE `%s`.conector_origem SET excluido_em = NULL WHERE tabela_origem='TBHOSPIT'" % self.ctl)
++        self.cc.commit()
++        r = am.executar(self.cc, self.ctl, origem=None, execucao_id=3, origem_falhou=True)
++        self.assertEqual(self.pend(3), [(None, "grupo_origem_ilegivel", "alta")])
++        self.assertEqual(self.pend(2), [(None, "estabelecimento_indefinido", "critica")])
