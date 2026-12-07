@@ -2,7 +2,7 @@
 // ida e volta (ENQ, quadros com soma, ACK, NAK com retransmissão, EOT), HL7 por MLLP (ORM^O01 e ACK; ORU^R01 recebido),
 // pasta de arquivos (gravar o pedido e ler o retorno), porta serial sem transporte e o simulador determinístico.
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { connect, createServer, type AddressInfo, type Server } from 'node:net';
+import { connect, createServer, type AddressInfo, type Server, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ASTM_CONTROLE, montarAstmPedido, quadrosAstm } from '@sgh/dominio-sadt';
@@ -57,7 +57,14 @@ describe('entrega aos equipamentos do laboratório (C3-004)', () => {
     const { ACK, NAK, ENQ } = ASTM_CONTROLE;
     let naks = 1;
     const quadros: string[] = [];
-    const umNak = createServer((s) =>
+    // equipamento simulado: o cliente que desiste derruba a conexão (RST); como o ouvinte real
+    // (ouvinteEquipamento), o simulador trata o erro do socket em vez de deixá-lo sem dono
+    const equipamento = (f: (s: Socket) => void) =>
+      createServer((s) => {
+        s.on('error', () => s.destroy());
+        f(s);
+      });
+    const umNak = equipamento((s) =>
       s.on('data', (d) => {
         const t = d.toString('latin1');
         if (t.startsWith('\x02')) quadros.push(t);
@@ -68,11 +75,11 @@ describe('entrega aos equipamentos do laboratório (C3-004)', () => {
     expect(await enviarAstmTcp('127.0.0.1', await ouvir(umNak), msg)).toBe('ASTM-4');
     expect(quadros[0]).toBe(quadros[1]);
     expect(quadros).toHaveLength(quadrosAstm(msg).length + 1);
-    const sempreNak = createServer((s) =>
+    const sempreNak = equipamento((s) =>
       s.on('data', (d) => s.write(d.toString('latin1') === ENQ ? ACK : NAK)),
     );
     await expect(enviarAstmTcp('127.0.0.1', await ouvir(sempreNak), msg)).rejects.toThrow('seis vezes');
-    const ocupado = createServer((s) => s.on('data', () => s.write(NAK)));
+    const ocupado = equipamento((s) => s.on('data', () => s.write(NAK)));
     await expect(enviarAstmTcp('127.0.0.1', await ouvir(ocupado), msg)).rejects.toThrow('ocupado');
   });
 
