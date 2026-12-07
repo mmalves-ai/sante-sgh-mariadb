@@ -12,7 +12,7 @@ import hashlib
 import random
 import unittest
 
-from sante_conector import paralelo, sincronizar
+from sante_conector import carga_mapa, paralelo, sincronizar
 
 
 def _h(txt):
@@ -29,11 +29,31 @@ class _CM:
     def _desdobrado(self, p, dt):
         return dt in self._desd
 
-    def _destino_linhas(self, p, dt, ent, principal):
+    def _destino_linhas(self, p, dt, ent, principal, paginado=False):
+        assert paginado, "o estado do destino é lido em páginas (X-mem 2)"
         yield from self._linhas.get(dt, [])
 
     def _destino(self, p, dt, ent, principal):
         raise AssertionError("o destino inteiro em dicionário não pode ser montado (memória)")
+
+
+class _Paginas:
+    """Só o que `_paginas_destino` usa: `_todas` com o SQL e os argumentos, sobre linhas em memória."""
+    _PAGINA_DESTINO = 3
+    _paginas_destino = carga_mapa.CargaMapa._paginas_destino
+
+    def __init__(self, chaves):
+        self.chaves, self.consultas = sorted(chaves), []
+
+    def _todas(self, sql, args):
+        self.consultas.append((sql, args))
+        assert sql.endswith(" ORDER BY co.chave_original LIMIT 3")
+        if " AND co.chave_original > %s " in sql:
+            ult = args[-1]
+            rs = [c for c in self.chaves if c > ult]
+        else:
+            rs = list(self.chaves)
+        return [(c, "x") for c in rs[:3]]
 
 
 def _antigo(cm, p):
@@ -41,7 +61,7 @@ def _antigo(cm, p):
     est = {}
     for i, dt in enumerate(p["destinos"]):
         desd = i == 0 and cm._desdobrado(p, dt)
-        d = {k: (txt, ed, base) for k, txt, ed, base in cm._destino_linhas(p, dt, None, i == 0)}
+        d = {k: (txt, ed, base) for k, txt, ed, base in cm._destino_linhas(p, dt, None, i == 0, paginado=True)}
         for k, (txt, _ed, base) in d.items():
             kx = sincronizar._chave_ctl(k, base, dt, i == 0, desd)
             if kx is not None:
@@ -112,6 +132,36 @@ class EstadoDestino(unittest.TestCase):
         cm = _CM(linhas, ex)
         sincronizar.estado_destino(cm, p, [None])
         self.assertEqual(cm._estado, {})  # o lixo da tabela anterior também saiu
+
+    def test_destino_em_paginas_pela_chave(self):
+        for n in (0, 1, 3, 7, 9):
+            fake = _Paginas(["K%02d" % j for j in range(n)])
+            lidas = [r[0] for r in fake._paginas_destino("SELECT ... WHERE co.tabela_origem=%s", ("T",))]
+            self.assertEqual(lidas, fake.chaves)                  # todas, uma vez, em ordem
+            self.assertEqual(len(fake.consultas), n // 3 + 1)     # página cheia pede a próxima; a incompleta encerra
+            for sql, args in fake.consultas[1:]:
+                self.assertEqual(args[0], "T")                    # os argumentos do filtro seguem na frente
+
+    def test_destino_paginado_pelo_indice_unico_forcado(self):
+        """Sem o índice forçado, a 1ª página escolhia o índice do destino e ordenava a tabela inteira num temporário."""
+        cm = object.__new__(carga_mapa.CargaMapa)
+        cm.ctl, cm._PAGINA_DESTINO = "ctl", 2
+        cm._info = lambda dt: {"x": (True,)}
+        cm._desdobrado = lambda p, dt: False
+        vistas = []
+
+        def todas(sql, args):
+            vistas.append(sql)
+            return [] if len(vistas) > 1 else [("A", "1", 0), ("B", "2", 0)]
+        cm._todas = todas
+        p = {"tabela": "T", "destinos": ["d"], "duas_fases": set(),
+             "colunas": {"d": [{"coluna": "X", "destino": "x", "regra": "texto", "referencia": "", "depara": ""}]}}
+        linhas = list(cm._destino_linhas(p, "d", "d", True, paginado=True))
+        self.assertEqual([r[0] for r in linhas], ["A", "B"])
+        self.assertEqual(len(vistas), 2)
+        for sql in vistas:
+            self.assertIn("conector_origem co FORCE INDEX (uq_conector_origem_chave) JOIN", sql)
+            self.assertIn("ORDER BY co.chave_original LIMIT 2", sql)
 
     def test_fora_da_sincronizacao_entre_processos(self):
         self.assertIn("_estado", paralelo._FORA)

@@ -80,14 +80,14 @@ def estado_destino(cm, p, ents):
     destino), nunca era esvaziado e ia a cada gravador novo; o Sincronizar crescia ~2 GiB por milhão de linhas
     comparadas. Agora:
     - vale só para a tabela em curso (zerado aqui, fora da sincronização entre processos: `_FORA` e `_NAO_ENVIA`);
-    - o destino é lido em fluxo, sem montar o dicionário da tabela inteira;
+    - o destino é lido em páginas (X-mem 2: `paginado`), nunca a tabela inteira de uma vez;
     - só fica a linha cujo resumo atual difere do guardado: `conflito` dá False quando o resumo atual falta ou é igual
       ao guardado, então a linha igual não precisa estar aqui (mesmo resultado, sem o custo por linha)."""
     cm._estado = {}
     ex = cm.existente.get(p["tabela"]) or {}
     for i, dt in enumerate(p["destinos"]):
         desd = i == 0 and cm._desdobrado(p, dt)
-        for k, txt, _ed, base in cm._destino_linhas(p, dt, ents[i], i == 0):
+        for k, txt, _ed, base in cm._destino_linhas(p, dt, ents[i], i == 0, paginado=True):
             kx = _chave_ctl(k, base, dt, i == 0, desd)
             if kx is None:
                 continue

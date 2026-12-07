@@ -6366,7 +6366,15 @@ class CargaMapa(carga.Carga):
                           (self.eid, ent[:64], ro, rd, pe, "", ok))
 
     # ----- conciliação (destino relido do banco) -----
-    def _destino_linhas(self, p, dt, ent, principal, fluxo=False):
+    _PAGINA_DESTINO = 50000
+
+    def _destino_linhas(self, p, dt, ent, principal, fluxo=False, paginado=False):
+        """Linhas do destino da tabela, com o resumo canônico. `fluxo`: cursor sem buffer (nada mais pode falar com o
+        banco pela mesma conexão até o fim). `paginado` (X-mem 2, 07/12/2026): páginas de `_PAGINA_DESTINO` linhas em
+        ordem de `chave_original` pelo índice único (tabela_origem, chave_original); entre uma página e outra quem lê
+        pode consultar o banco (o de-para em bloco lê por demanda). Sem nenhum dos dois, a tabela inteira de uma vez:
+        no Sincronizar do ensaio_pc14 isso levou o processo de 1,2 a 32 GiB em dois minutos (consumo por centro de custo,
+        2,97 M linhas) antes da primeira linha comparada."""
         info = self._info(dt)
         cols, vistos = [], set()
         # recusas fase 3 (motor da suíte): coluna só da criação fora do resumo (como no _valores)
@@ -6383,12 +6391,19 @@ class CargaMapa(carga.Carga):
             cols.append(c)
         ed = "(d.versao > 1 OR d.alterado_em IS NOT NULL)" if {"versao", "alterado_em"} <= set(info) else "0"
         sel = ", ".join(["co.chave_original"] + ["d.`%s`" % c["destino"] for c in cols] + [ed])
-        sql = ("SELECT %s FROM %s.conector_origem co JOIN `%s` d ON d.id=co.id_destino WHERE"
-               " co.tabela_origem=%%s AND co.entidade_destino=%%s" % (sel, self.ctl, dt))
+        # paginado: o índice único (tabela_origem, chave_original) FORÇADO; sem ele a primeira página escolhia o índice
+        # do destino e ordenava a tabela inteira num temporário a cada página (51 GB em /tmp, 0 linhas em 44 min)
+        dica = " FORCE INDEX (uq_conector_origem_chave)" if paginado else ""
+        sql = ("SELECT %s FROM %s.conector_origem co%s JOIN `%s` d ON d.id=co.id_destino WHERE"
+               " co.tabela_origem=%%s AND co.entidade_destino=%%s" % (sel, self.ctl, dica, dt))
         args = (p["tabela"], ent if principal else dt)
         marca = "/" + dt
         desd = principal and self._desdobrado(p, dt)
-        for r in (self._linhas_fluxo(sql, args) if fluxo else self._todas(sql, args)):
+        if paginado:
+            fonte = self._paginas_destino(sql, args)
+        else:
+            fonte = self._linhas_fluxo(sql, args) if fluxo else self._todas(sql, args)
+        for r in fonte:
             k = base = r[0]
             item = False
             if not principal or desd:
@@ -6399,6 +6414,20 @@ class CargaMapa(carga.Carga):
                     base, k, item = k[:j], k[:j] + k[j + len(marca):], True
             # principal desdobrado: a linha (sem rótulo) só conta as linhas; os itens entram na soma
             yield (k if item or not desd else (k, "linha"), "|".join(canon(x) for x in r[1:-1]), bool(r[-1]), base)
+
+    def _paginas_destino(self, sql, args):
+        """As linhas de `sql` (filtro por tabela_origem já no WHERE) em páginas por `chave_original` crescente."""
+        ult, n = None, self._PAGINA_DESTINO
+        while True:
+            if ult is None:
+                rs = self._todas(sql + " ORDER BY co.chave_original LIMIT %d" % n, args)
+            else:
+                rs = self._todas(sql + " AND co.chave_original > %%s ORDER BY co.chave_original LIMIT %d" % n,
+                                 tuple(args) + (ult,))
+            yield from rs
+            if len(rs) < n:
+                return
+            ult = rs[-1][0]
 
     def _destino(self, p, dt, ent, principal):
         return {k: (txt, ed, base) for k, txt, ed, base in self._destino_linhas(p, dt, ent, principal)}
