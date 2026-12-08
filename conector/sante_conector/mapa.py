@@ -305,6 +305,10 @@ _IGUAL = re.compile(r"([A-Z0-9_$]+)==([A-Z0-9_$]+)(?:!([a-z][a-z0-9_]*))?")
 # até o número de doses do pai); nulo, não numérico ou pai que não acha: FORA
 # rodada K (K1): `COL==[OUTRA>T>X]` e `COL<>[OUTRA>T>X]` comparam o TEXTO aparado (nulo e vazio são iguais entre si):
 # a duplicata exata pela gêmea (mesmo nome e sigla) e o seu contrário; pai que não acha: FORA nos dois
+# CPE-D3: `COL<=OUTRA` (e `>=`, `<`, `>`), duas colunas da mesma linha em ordem (data, número): alguma nula ou data
+# sentinela: DENTRO
+# (a ordem só exclui o que contradiz); tipos que não se comparam: FORA (ex.: `se:BAIXA<=ALTA` no início da conta)
+_ORDEM = re.compile(r"([A-Z0-9_$]+)(<=|>=|<|>)([A-Z][A-Z0-9_$]*)(?:!([a-z][a-z0-9_]*))?")
 _COMPARA_PAI = re.compile(r"([A-Z0-9_$]+)(==|<>|>=|<=|>|<)\[([A-Z0-9_$]+)>([^\]]+)\](?:!([a-z][a-z0-9_]*))?")
 
 
@@ -352,6 +356,10 @@ def condicao(spec):
     if md:
         return {"coluna": md.group(1), "passos": None, "valores": None, "regra": md.group(3) or "", "cod": None,
                 "difere": md.group(2)}
+    mo = _ORDEM.fullmatch(spec)  # CPE-D3: `COL<=OUTRA`
+    if mo:
+        return {"coluna": mo.group(1), "passos": None, "valores": None, "regra": mo.group(4) or "", "cod": None,
+                "ordem": (mo.group(2), mo.group(3))}
     mp = _COMPARA_PAI.fullmatch(spec)  # rodada J (J1): `COL<=[OUTRA>T>X]`
     if mp:
         pp = passos_ref(mp.group(4))
@@ -529,6 +537,9 @@ OPCOES_COLUNA = ("exige_dominio", "senao", "marca", "autor", "presumida", "zero_
 # recusas-fase3: `pai_inexistente_lixo` na referência: pai que nunca existiu na origem fecha a linha como lixo
 # (descartada_lixo, baixa) em vez de recusá-la; o pai pendente ou ambíguo segue como antes
 _PENDENCIA_SE_NULO = re.compile(r"pendencia_se_nulo:[a-z][a-z0-9_]{0,59}")
+# CPE-D3: `pendencia_fora_se:<regra>`: onde o `se:` da coluna a deixou NULL (condição falsa), a pendência média <regra>
+# (ex.: o início da conta depois da alta não grava e avisa `inicio_conta_depois_da_alta`, distinto do não informado)
+_PENDENCIA_FORA_SE = re.compile(r"pendencia_fora_se:[a-z][a-z0-9_]{0,59}")
 # G1 (revisor): `presumida_pendencia:<regra>` junto de `presumida`: quando a concorrente presumida grava, a linha deixa
 # também a pendência média <regra> (ex.: a unidade de consumo presumida com a quantidade ainda na unidade de estoque,
 # sem fator estoque -> consumo na origem: quantidade_na_unidade_de_estoque)
@@ -805,6 +816,9 @@ def erros_especiais_e_opcoes(colunas_decl, tabelas, ddl):
         for x in via:
             if x.startswith("pendencia_se_nulo") and not _PENDENCIA_SE_NULO.fullmatch(x):
                 erros.append("pendencia_se_nulo mal formada: %s.%s" % (c["tabela"], n))
+            if x.startswith("pendencia_fora_se") and (not _PENDENCIA_FORA_SE.fullmatch(x)
+                                                      or not any(y.startswith("se:") for y in via)):
+                erros.append("pendencia_fora_se mal formada ou sem se: na coluna: %s.%s" % (c["tabela"], n))
             if x.startswith("presumida_pendencia") and (not _PRESUMIDA_PENDENCIA.fullmatch(x)
                                                         or "presumida" not in via):
                 erros.append("presumida_pendencia mal formada ou sem presumida: %s.%s" % (c["tabela"], n))

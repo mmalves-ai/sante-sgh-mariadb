@@ -985,6 +985,9 @@ def planejar(mapa_exec, presentes, excluir=frozenset(carga.ORDEM)):
             psn = [x[18:] for x in via if x.startswith("pendencia_se_nulo:")]
             if psn:  # recusas-fase2: valor final NULL deixa a pendência nomeada (o destino continua NULL)
                 col["pendencia_se_nulo"] = psn[0]
+            pfs = [x[18:] for x in via if x.startswith("pendencia_fora_se:")]
+            if pfs:  # CPE-D3: a coluna anulada pelo próprio `se:` deixa a pendência média nomeada
+                col["pendencia_fora_se"] = pfs[0]
             ppd = [x[20:] for x in via if x.startswith("presumida_pendencia:")]
             if ppd:  # G1: a presumida que grava deixa também esta pendência média (ver mapa._PRESUMIDA_PENDENCIA)
                 col["presumida_pendencia"] = ppd[0]
@@ -1179,6 +1182,8 @@ def _ler_cond(cond, ler):
         ler(cond["igual"])
     if cond.get("alguma"):  # rodada K (K2): a outra coluna do `COL|OUTRA`
         ler(cond["alguma"])
+    if cond.get("ordem"):  # CPE-D3: a outra coluna do `COL<=OUTRA`
+        ler(cond["ordem"][1])
     if cond.get("comparar_pai"):  # rodada J (J1): a coluna da encadeada do `COL<=[OUTRA>T>X]`
         ler(cond["comparar_pai"][1])
     if cond.get("passos"):
@@ -1655,6 +1660,15 @@ class CargaMapa(carga.Carga):
         if cond.get("difere"):  # rodada F (C2): `COL<>OUTRA`; alguma nula: dentro; iguais: fora
             w = linha.get(cond["difere"])
             return v is None or w is None or _texto_cmp(v) != _texto_cmp(w)
+        if cond.get("ordem"):  # CPE-D3: `COL<=OUTRA`; alguma nula ou data sentinela (a conversão já a anula): dentro;
+            op, outra = cond["ordem"]  # tipos que não se comparam: fora
+            w = linha.get(outra)
+            if v is None or w is None or _data_sentinela(v) or _data_sentinela(w):
+                return True
+            try:
+                return {"<=": v <= w, ">=": v >= w, "<": v < w, ">": v > w}[op]
+            except TypeError:
+                return False
         if cond.get("alguma"):  # rodada K (K2): `COL|OUTRA`; alguma com valor (aparado): dentro; as duas vazias: fora
             return any(x is not None and _texto_cmp(x) != "" for x in (v, linha.get(cond["alguma"])))
         if cond.get("igual"):  # rodada G (G1): `COL==OUTRA`; as duas com valor e iguais: dentro; alguma nula: fora
@@ -3043,6 +3057,7 @@ class CargaMapa(carga.Carga):
         if op is None:
             op = (p.get("opcoes") or {}).get(dt) or {}
         r = {"cols": cols, "psn": [c for c in cols if c.get("pendencia_se_nulo")],
+             "pfs": [c for c in cols if c.get("pendencia_fora_se") and c.get("se")],
              "psn_regras": [c.get("pendencia_se_nulo") for c in cols],
              "sufixo": tuple(dict.fromkeys(c["destino"] for c in cols if c.get("sufixo_colisao")
                                            and c["destino"] not in (op.get("adotar") or ()))),
@@ -3366,6 +3381,12 @@ class CargaMapa(carga.Carga):
                     # (G1): com `pendencia_se:`, ele governa a pendência no lugar do `se:` (aviso onde o `se:` anulou)
                     x = _PendCol((c["pendencia_se_nulo"], "media"))
                     x.col, x.dest = (dt, c["destino"]), dt  # recusas fase 3: o `@id:` com `senao` ainda preenche
+                    pend.append(x)
+            for c in pc["pfs"]:  # CPE-D3: `pendencia_fora_se:<regra>` onde o `se:` da coluna a anulou
+                if c["destino"] in pos and modelo[pos[c["destino"]]][1] is None and not self._cond(linha, c["se"]) \
+                        and (c["pendencia_fora_se"], "media") not in pend:
+                    x = _PendCol((c["pendencia_fora_se"], "media"))
+                    x.col, x.dest = (dt, c["destino"]), dt
                     pend.append(x)
             sufixo = list(pc["sufixo"])  # J-17: também ao reaplicar a linha (a própria linha não é colisão)
             itens = [("", None)]
