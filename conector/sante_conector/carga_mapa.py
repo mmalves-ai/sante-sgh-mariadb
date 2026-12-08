@@ -2855,6 +2855,26 @@ class CargaMapa(carga.Carga):
                         % self.ctl, (t, chave))
         return r[0][0] if r else None
 
+    def _alternativo_anterior(self, p, t, chave, ents, vals):
+        """ESC-B (exec 82, protocolo_prescricao_item_componente 8.549 x 8.573: `igual` e a soma falsos, não as 24
+        desviadas): a linha regravada só no principal que ainda tem, de carga anterior (antes da J-2), a linha do
+        alternativo de `senao_destino` registrada como secundário (`<chave>/<alt>`). O Sincronizar não a regrava nem a
+        apaga (continuidade) e a linha PULADA já a leva à soma do alternativo pelo resumo registrado
+        (`_secundarias_ja_carregadas`); a REGRAVADA a perdia (origem do alternativo sem ela, destino com ela: os 24
+        materiais reais dos ids 1..24 regravados pelo reparo CPE-F). Devolve [(entidade, chave, resumo registrado)],
+        como na pulada, com a pendência visível `destino_alternativo_anterior_mantido`. O conteúdo segue conferido
+        contra o destino (a edição no destino continua divergindo)."""
+        ex, ops, out = self.existente.get(t, {}), p.get("opcoes") or {}, []
+        alts = {((o or {}).get("senao_destino") or {}).get("destino") for o in ops.values()}
+        for i, dt in enumerate(p["destinos"]):
+            if i == 0 or dt not in alts or vals is None or vals.get(dt):
+                continue
+            a = ex.get("%s/%s" % (chave, dt))
+            if a is not None and a[0] is not None and a[2] is not None:
+                out.append((ents[i], chave, a[2]))
+                self._pendencia(t, chave, "destino_alternativo_anterior_mantido", "media")
+        return out
+
     def _fecho_l(self, t, chave, linha, c):
         """recusas-fase3 (R2b, correção): o fechamento do pai inexistente com a PROVA conferida na linha. Lixo vale como
         antes; o redundante só com todas as `redundante_se:` verdadeiras e, com `redundante_gemea:`, a linha gêmea já
@@ -6316,6 +6336,8 @@ class CargaMapa(carga.Carga):
                 for dt, k, rid in self._cab_novo:  # M2
                     if rid is not None and dt in (getattr(self, "_ad_cabeca", None) or {}):
                         self._ad_cabeca[dt][k] = rid
+                if self._atualizar is not None:  # ESC-B: o alternativo de carga anterior que a linha não regrava
+                    hds += self._alternativo_anterior(p, t, chave, ents, vals)
                 for ent, k, hd in hds:
                     tabela(self.origem, ent, ResumoOrigem)[k] = hd.hex()
                 a0 = len(self.adiadas)
