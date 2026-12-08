@@ -249,7 +249,8 @@ def _marcar(cm, tab, chave, excluir):
                 restantes = [r[0] for r in cm._todas(
                     "SELECT chave_original FROM %s.conector_origem WHERE entidade_destino=%%s AND id_destino=%%s AND"
                     " tabela_origem=%%s AND excluido_em IS NULL AND id<>%%s" % cm.ctl, (ent, rid, tab, cid))]
-                if restantes:
+                if restantes or not excluir:  # PAR-A (1): a reativada sem parcela restante também refaz (a soma
+                    # guardada ainda era a das apagadas): o registro volta a ser só ela
                     cm._refazer_soma(tab, dt, op, rid, restantes + ([] if excluir else [chave]))
                     cm.sinc_res["parcelas_resomadas"] = cm.sinc_res.get("parcelas_resomadas", 0) + 1
                     if excluir:

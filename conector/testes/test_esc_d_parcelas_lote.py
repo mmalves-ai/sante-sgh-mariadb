@@ -94,8 +94,8 @@ class _Motor(carga_mapa.CargaMapa):
                      1 if rid in self.outro else 0)]
         if sql.startswith("SELECT chave_original FROM ctl.conector_origem WHERE entidade_destino=%s AND id_destino=%s"):
             return [(k,) for k in self.ctl_chaves.get(args[1], ()) if k != args[3]]
-        if sql.startswith("SELECT o.chave_original FROM ctl.conector_origem o JOIN"):
-            return [(k,) for ks in self.ctl_chaves.values() if len(ks) > 1 for k in ks]
+        if sql.startswith("SELECT id_destino FROM ctl.conector_origem WHERE tabela_origem=%s AND entidade_destino=%s"):
+            return [(rid,) for rid, ks in self.ctl_chaves.items() if len(ks) > 1]  # PAR-A (3): GROUP BY do controle
         if sql.startswith("SELECT id FROM `movimento_lote` WHERE `movimento_estoque_id`=%s AND `lote_insumo_id`=%s"):
             return [(rid,) for rid, r in self.banco.items() if rid != "updates"
                     and (r["movimento_estoque_id"], r["lote_insumo_id"]) == tuple(args)][:2]
@@ -312,6 +312,108 @@ class ExclusaoDeParcela(unittest.TestCase):
     def test_reativada_volta_a_soma(self):
         sqls, _ = self._marcar(["b"], excluir=False)
         self.assertIn(("UPDATE `movimento_lote` SET `quantidade`=%s WHERE id=%s", (decimal.Decimal(7), 55)), sqls)
+
+
+    def test_reativada_sem_parcela_restante_refaz_a_soma(self):
+        """PAR-A (1): A e B apagadas (o registro guardava A+B) e A volta: o registro volta a ser só A, e ativo."""
+        sqls, res = self._marcar([], excluir=False)
+        self.assertIn(("UPDATE `movimento_lote` SET `quantidade`=%s WHERE id=%s", (decimal.Decimal(4), 55)), sqls)
+        self.assertTrue(any(x[0].startswith("UPDATE `movimento_lote` SET excluido_em=NULL") for x in sqls))
+        self.assertEqual(res.get("parcelas_resomadas"), 1)
+
+
+class _LeitorFiltrado:
+    """Origem falsa de 2 M linhas: só a leitura filtrada pelas chaves é permitida (PAR-A (2))."""
+    def __init__(self, linhas):
+        self.linhas, self.filtradas = linhas, []
+
+    def tabelas(self):
+        return ["T"]
+
+    def ler_tudo(self, *a, **k):
+        raise AssertionError("releu a tabela inteira")
+
+    def ler_por_valores(self, t, col, vals, colunas=None, lote=1000):
+        self.filtradas.append((col, sorted(vals)))
+        return colunas, iter([tuple(d.get(c) for c in colunas) for d in self.linhas
+                              if tuple(d[c] for c in col) in vals])
+
+
+class ParcelasSoQuandoPrecisa(unittest.TestCase):
+    """PAR-A (2) e (3): a releitura da origem é só das chaves que faltam; o controle só é consultado no registro com
+    parcela."""
+
+    def _sinc(self, linhas, existente, ctl, alvos, lt=None):
+        g = _Motor(linhas, existente=existente, sit={k: ("alterada", existente[k]) for k, *_ in linhas})
+        g.sinc, g.ctl_chaves = True, ctl
+        if lt is not None:
+            g.lt, g.chaves = lt, {"T": ["ANO", "DOC"]}
+        else:
+            g._ler_pai = lambda t, cols: iter([("b", {"QTDE": decimal.Decimal("3")})])
+        with mock.patch.object(carga_mapa.sincronizar_mod, "suporta", return_value=True), \
+                mock.patch.object(carga_mapa.sincronizar_mod, "estado_destino"), \
+                mock.patch.object(carga_mapa.sincronizar_mod, "alvo", side_effect=alvos), \
+                mock.patch.object(carga_mapa.sincronizar_mod, "conflito", return_value=False), \
+                mock.patch.object(carga_mapa.sincronizar_mod, "atualizar", side_effect=alvos) as at:
+            g._tabela(_plano())
+        return g, at
+
+    def test_falta_lida_so_pelas_chaves(self):
+        """Dois grupos de parcelas, cada um descoberto depois do outro: cada falta lê só as linhas da chave dela
+        (filtradas na origem pela coluna inteira), nunca a tabela inteira de novo."""
+        e = (0, b"x", b"y", None, None)
+        lt = _LeitorFiltrado([{"ANO": 2026, "DOC": d, "QTDE": decimal.Decimal(q)} for d, q in
+                              ((10, 4), (20, 3), (30, 5), (40, 2))] +
+                             [{"ANO": 2026, "DOC": 1000 + i, "QTDE": decimal.Decimal(1)} for i in range(3000)])
+        g, at = self._sinc([("2026|10", 1, 7, decimal.Decimal("4")), ("2026|30", 2, 7, decimal.Decimal("5"))],
+                           {k: e for k in ("2026|10", "2026|20", "2026|30", "2026|40")},
+                           {55: ["2026|10", "2026|20"], 56: ["2026|30", "2026|40"]}, [55, 56], lt)
+        self.assertEqual([c[0][3]["quantidade"] for c in at.call_args_list], [decimal.Decimal(7)] * 2)
+        self.assertEqual(lt.filtradas, [(("ANO", "DOC"), [(2026, 20)]), (("ANO", "DOC"), [(2026, 40)])])
+        self.assertEqual(set(g._parcelas_lidas[("T", ("QTDE",))]), {"2026|20", "2026|40"})
+
+    def test_registro_sem_parcela_nao_consulta_o_controle(self):
+        """A linha atualizada cujo registro tem uma parcela só não consulta o controle nem a origem (a fila do bloco
+        não se esvazia por ela): grava o próprio valor."""
+        g, at = self._sinc([("a", 1, 7, decimal.Decimal("4"))], {"a": (55, b"x", b"y", None, None)},
+                           {55: ["a"]}, [55])
+        self.assertEqual(at.call_args[0][3]["quantidade"], decimal.Decimal("4"))
+        self.assertFalse(any("WHERE entidade_destino=%s AND id_destino=%s" in q for q in g.consultas))
+        self.assertEqual(sum(1 for q in g.consultas if "GROUP BY id_destino" in q), 1)  # um GROUP BY por tabela
+
+    def test_grupo_formado_na_execucao_conta(self):
+        """A 2ª parcela que soma no registro nesta execução põe o registro no conjunto dos que têm parcela."""
+        g = _Motor([("a", 1, 7, decimal.Decimal("4")), ("b", 1, 7, decimal.Decimal("3"))])
+        g._tabela(_plano())
+        rid = g.reg[0][2]
+        self.assertIn(rid, g._parcelas_novas["T"])
+        self.assertEqual(g.banco[rid]["quantidade"], decimal.Decimal("7"))
+
+
+class LeitorPorCombinacao(unittest.TestCase):
+    def test_tupla_de_colunas_em_blocos(self):
+        """PAR-A (2): `ler_por_valores` com tupla de colunas lê só as combinações exatas, em blocos de parâmetros."""
+        from sante_conector import leitor
+        lt, log = leitor.Leitor.__new__(leitor.Leitor), []
+        lt._select = lambda t, cols: (cols, ", ".join(cols))
+        lt.consultar = lambda sql, params=None: log.append((sql, list(params))) or iter(())
+        list(lt.ler_por_valores("T", ("ANO", "DOC"), [(2026, i) for i in range(5)], colunas=["ANO", "DOC"], lote=4)[1])
+        self.assertEqual([len(p) for _, p in log], [4, 4, 2])
+        self.assertIn('("ANO" = ? AND "DOC" = ?) OR ("ANO" = ? AND "DOC" = ?)', log[0][0])
+        self.assertEqual(log[2][1], [2026, 4])
+
+
+class SinalDoBloco(unittest.TestCase):
+    def test_sinal_nao_sobra_com_excecao(self):
+        """PAR-A (4): exceção no `_adiavel` não deixa o sinal `_adiavel_somar` para a próxima tabela."""
+        class M(_Motor):
+            def _adiavel(self, p, adotar=False):
+                assert self.__dict__.get("_adiavel_somar") is True
+                raise RuntimeError("queda")
+        g = M([("a", 1, 7, decimal.Decimal("4"))])
+        with self.assertRaises(RuntimeError):
+            g._tabela(_plano())
+        self.assertNotIn("_adiavel_somar", g.__dict__)
 
 
 class Bloco(unittest.TestCase):

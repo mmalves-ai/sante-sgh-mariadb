@@ -2974,6 +2974,11 @@ class CargaMapa(carga.Carga):
         if principal is not None:  # ESC-D2 (1): as outras parcelas pelo controle (índice do id), nunca o de-para inteiro
             if not cols:
                 return v
+            # PAR-A (3): só o registro com parcela (GROUP BY do controle, uma vez por tabela, mais os formados nesta
+            # execução) consulta o controle; a linha comum não esvazia a fila do bloco
+            novas = (self.__dict__.get("_parcelas_novas") or {}).get(t, ())
+            if rid not in novas and rid not in self._parcelas_rids(t, dt):
+                return v
             outras = self._parcelas_outras(t, dt, rid, chave)
             if not outras:
                 return v
@@ -3011,29 +3016,46 @@ class CargaMapa(carga.Carga):
             " tabela_origem=%%s AND excluido_em IS NULL AND chave_original<>%%s" % self.ctl,
             (self._nome_ent(t, dt), rid, t, chave))]
 
+    def _parcelas_rids(self, t, dt):
+        """PAR-A (3): ids do principal `dt` com mais de uma parcela ativa da tabela `t` no controle (um GROUP BY por
+        tabela); os registros que uma parcela somou nesta execução ficam em `_parcelas_novas` (`_somar_na_adocao`)."""
+        rep = self.__dict__.setdefault("_parcelas_rep", {})
+        if t not in rep:
+            rep[t] = {r[0] for r in self._todas(
+                "SELECT id_destino FROM %s.conector_origem WHERE tabela_origem=%%s AND entidade_destino=%%s AND"
+                " excluido_em IS NULL AND id_destino IS NOT NULL GROUP BY id_destino HAVING COUNT(*)>1" % self.ctl,
+                (t, self._nome_ent(t, dt)))}
+        return rep[t]
+
     def _parcelas_origem(self, t, orig, ks):
-        """ESC-D2: colunas `orig` da origem só das chaves `ks` e das chaves com parcela repetida no controle (lidas de
-        uma vez): uma leitura em fluxo da tabela guarda só essas linhas (nunca a tabela inteira na memória)."""
+        """ESC-D2: colunas `orig` da origem só das chaves `ks`. PAR-A (2): a falta (parcela reativada, grupo formado na
+        própria execução) é lida filtrada pelas chaves (`_ler_chaves`), nunca a tabela inteira de novo."""
         cache = self.__dict__.setdefault("_parcelas_lidas", {}).setdefault((t, tuple(orig)), {})
         falta = [k for k in ks if k not in cache]
         if falta:
-            rep = self.__dict__.setdefault("_parcelas_rep", {})
-            if t not in rep:
-                p = next((x for x in getattr(self, "plano", None) or () if x["tabela"] == t), None)
-                ent = self._nome_ent(t, p["destinos"][0]) if p else None
-                rep[t] = {r[0] for r in self._todas(
-                    "SELECT o.chave_original FROM %s.conector_origem o JOIN (SELECT id_destino FROM %s.conector_origem"
-                    " WHERE tabela_origem=%%s AND entidade_destino=%%s AND excluido_em IS NULL AND id_destino IS NOT"
-                    " NULL GROUP BY id_destino HAVING COUNT(*)>1) g ON g.id_destino=o.id_destino WHERE"
-                    " o.tabela_origem=%%s AND o.entidade_destino=%%s AND o.excluido_em IS NULL" % (self.ctl, self.ctl),
-                    (t, ent, t, ent))} if ent else set()
-            alvo = (set(falta) | rep[t]) - set(cache)
-            for k, d in self._ler_pai(t, orig):
+            alvo = set(falta)
+            for k, d in self._ler_chaves(t, orig, falta):
                 if k in alvo:
                     cache[k] = d
             for k in falta:
                 cache.setdefault(k, None)
         return cache
+
+    def _ler_chaves(self, t, colunas, ks):
+        """PAR-A (2): (chave, {coluna: valor}) só das chaves `ks` de `t`: filtradas na origem (`ler_por_valores`) pela
+        combinação exata das colunas inteiras da chave; quem chama confere a chave inteira. Sem coluna
+        inteira (ou chave com '|' no valor): a leitura em fluxo da tabela (`_ler_pai`)."""
+        ch = (getattr(self, "chaves", None) or {}).get(t) or []
+        partes = [k.split("|") for k in ks]
+        if ch and partes and all(len(x) == len(ch) for x in partes) \
+                and getattr(self.lt, "ler_por_valores", None) is not None and t in set(self.lt.tabelas()):
+            ints = [i for i in range(len(ch)) if all(x[i].lstrip("-").isdigit() for x in partes)]
+            if ints:
+                nomes, it = self.lt.ler_por_valores(t, tuple(ch[i] for i in ints),
+                                                    [tuple(int(x[i]) for i in ints) for x in partes],
+                                                    colunas=list(dict.fromkeys(ch + list(colunas))), lote=600)
+                return (("|".join(self._chave(d[c]) for c in ch), d) for d in (dict(zip(nomes, x)) for x in it))
+        return self._ler_pai(t, colunas)
 
     def _somar_parcelas(self, t, chave, op, v, outras):
         """ESC-D2: `v` recebe a soma da própria parcela (valor novo) e das `outras` relidas da origem."""
@@ -3092,6 +3114,7 @@ class CargaMapa(carga.Carga):
             if not n or outro:
                 return None
             self.cont["parcelas_somadas"] = self.cont.get("parcelas_somadas", 0) + 1
+            self.__dict__.setdefault("_parcelas_novas", {}).setdefault(t, set()).add(ids[0][0])  # PAR-A (3)
         # ESC-D2 (7): o UPDATE da soma e o registro da parcela no controle vão no mesmo cursor (`_c`, mesma conexão),
         # sob o SAVEPOINT da linha e no mesmo commit: a queda entre os dois desfaz os dois (nunca soma duas vezes)
         cs = [x for x in op.get("somar") or () if v.get(x) is not None]
@@ -6370,8 +6393,10 @@ class CargaMapa(carga.Carga):
         # ESC-D2 (3): o principal que soma vai ao bloco também no Sincronizar (sinal de uma chamada só, sem mudar a
         # assinatura que os falsos de teste e a divisão por faixa usam)
         self.__dict__["_adiavel_somar"] = True
-        adiavel = self._adiavel(p, adotar=not suporta)
-        self.__dict__.pop("_adiavel_somar", None)
+        try:  # PAR-A (4): o sinal nunca sobra para a próxima tabela, mesmo com exceção no `_adiavel`
+            adiavel = self._adiavel(p, adotar=not suporta)
+        finally:
+            self.__dict__.pop("_adiavel_somar", None)
         self._rl_preparar(p, suporta and (self.sinc or remap), remap)  # ESC-C
         self._ad_chaves = {}
         if adiavel and self._ad_lote:

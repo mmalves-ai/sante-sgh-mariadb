@@ -204,9 +204,20 @@ class Leitor:
 
     def ler_por_valores(self, tabela, coluna, valores, colunas=None, lote=1000):
         """CPE-F2: linhas de `tabela` com `coluna` IN `valores`, em blocos de `lote` (a filha lida só pelos pais
-        citados, nunca inteira)."""
+        citados, nunca inteira). PAR-A: `coluna` tupla de colunas e `valores` tuplas do mesmo tamanho: as linhas com
+        a combinação exata, `(c1 = ? AND c2 = ?) OR ...`, em blocos de `lote` parâmetros."""
         nomes, sel = self._select(tabela, colunas)
         vs = sorted(set(valores))
+        if isinstance(coluna, tuple):
+            um = "(%s)" % " AND ".join("%s = ?" % _q(c) for c in coluna)
+            passo = max(1, lote // len(coluna))
+
+            def linhas():
+                for i in range(0, len(vs), passo):
+                    parte = vs[i:i + passo]
+                    yield from self.consultar("SELECT %s FROM %s WHERE %s" % (sel, _q(tabela), " OR ".join(
+                        [um] * len(parte))), [x for t in parte for x in t])
+            return nomes, linhas()
 
         def linhas():
             for i in range(0, len(vs), lote):
