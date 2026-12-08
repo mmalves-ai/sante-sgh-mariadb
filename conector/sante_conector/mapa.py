@@ -305,12 +305,14 @@ _IGUAL = re.compile(r"([A-Z0-9_$]+)==([A-Z0-9_$]+)(?:!([a-z][a-z0-9_]*))?")
 # até o número de doses do pai); nulo, não numérico ou pai que não acha: FORA
 # rodada K (K1): `COL==[OUTRA>T>X]` e `COL<>[OUTRA>T>X]` comparam o TEXTO aparado (nulo e vazio são iguais entre si):
 # a duplicata exata pela gêmea (mesmo nome e sigla) e o seu contrário; pai que não acha: FORA nos dois
-# CPE-D3: `COL<=OUTRA` (e `>=`, `<`, `>`), duas colunas da mesma linha em ordem (data, número): alguma nula ou data
+# CPE-D3: `COL<=OUTRA` (e `>=`, `<`), duas colunas da mesma linha em ordem (data, número): alguma nula ou data
 # sentinela: DENTRO
 # (a ordem só exclui o que contradiz). CPE-D4 (revisão do D3): cada lado aceita `DATA+HORA` (a data e hora montada
 # como o `#data_hora:DATA,HORA`, ex.: `se:BAIXA+HOR_BAI<=ALTA+HOR_ALT`); data contra data e hora compara a data como
-# 00h00 desse dia; tipos que não se comparam ficam DENTRO (nunca "fora" em silêncio: o CHECK do destino mostra)
-_ORDEM = re.compile(r"([A-Z0-9_$]+)(?:\+([A-Z0-9_$]+))?(<=|>=|<|>)([A-Z][A-Z0-9_$]*)(?:\+([A-Z0-9_$]+))?"
+# 00h00 desse dia; tipos que não se comparam ficam DENTRO (nunca "fora" em silêncio: o CHECK do destino mostra).
+# CPE-D6: o `>` sozinho NÃO é ordem: `COL>T>X` é a encadeada desde a rodada 4 (e `TAB>T`, sem coluna no fim, segue mal
+# formada); para "A depois de B" escreva `B<A`
+_ORDEM = re.compile(r"([A-Z0-9_$]+)(?:\+([A-Z0-9_$]+))?(<=|>=|<)([A-Z][A-Z0-9_$]*)(?:\+([A-Z0-9_$]+))?"
                     r"(?:!([a-z][a-z0-9_]*))?")
 _COMPARA_PAI = re.compile(r"([A-Z0-9_$]+)(==|<>|>=|<=|>|<)\[([A-Z0-9_$]+)>([^\]]+)\](?:!([a-z][a-z0-9_]*))?")
 

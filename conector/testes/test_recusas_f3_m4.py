@@ -27,10 +27,14 @@ class MapaM4(unittest.TestCase):
         self.assertIn("se:TP_LAN=0,4", a["via"]); self.assertIn("se:TP_LAN=1", b["via"])
 
     def test_titulo_receber_devedor_pela_conta_do_documento(self):
-        e, c = self.linhas("MFCTAREC", "titulo_receber.fonte_pagadora_id")
-        # carga única: a coluna do convênio na FCCTAEXT é CON (CONV não existe na origem); recusas-e2 X2: E e I são o
-        # tipo da conta (TIPO_CTA), devedor = convênio da conta pelo tipo e número; sem paciente pela conta
-        self.assertEqual((e["coluna"], e["via"]), ("DOC", "ref:FCCTAEXT.(TIPO_CTA,COD)=(DEV,DOC)>CON>TBCONVEN;se:DEV=E,I"))
+        t, e, c = self.linhas("MFCTAREC", "titulo_receber.fonte_pagadora_id")
+        # carga única: a coluna do convênio na FCCTAEXT é CON (CONV não existe na FCCTAEXT); recusas-e2 X2: E e I são o
+        # tipo da conta (TIPO_CTA); sem paciente pela conta. CPE-D4 (decisão "Devedor do título a receber de convênio",
+        # docs/obra/decisoes-tomadas.md): o devedor E/I é primeiro o convênio do próprio título (CONV do MFCTAREC); a
+        # conta pelo tipo e número fica concorrente
+        self.assertEqual((t["coluna"], t["via"]), ("CONV", "ref:TBCONVEN;se:DEV=E,I"))
+        self.assertEqual((e["coluna"], e["via"]),
+                         ("DOC", "ref:FCCTAEXT.(TIPO_CTA,COD)=(DEV,DOC)>CON>TBCONVEN;se:DEV=E,I;concorrente"))
         self.assertEqual((c["coluna"], c["via"]), ("COD", "ref:TBCONVEN;se:DEV=C"))
         self.assertEqual(self.linhas("MFCTAREC", "titulo_receber.paciente_id"), [])
         self.assertIsNotNone(mapa.passos_ref(e["via"].split(";")[0][4:]))
