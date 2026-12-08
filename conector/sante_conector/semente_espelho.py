@@ -193,14 +193,46 @@ def _precos(n):
 
 
 def _contido(pr, base):
-    """CPE-D5: os preços `pr` (tupla de _precos) já estão em `base`: cada preço informado é igual ao do mesmo tipo, ou
-    a linha informa UM preço só e ele é um dos preços de `base` (a lista de referência do hospital traz um valor sem
-    dizer se é de fábrica ou ao consumidor: no ensaio_pc14, 27 de 35 códigos repetidos 'divergentes' tinham o valor
-    igual ao preço de fábrica da tabela importada na mesma data). É a prova de redundância da repetida."""
-    if all(x is None or x == y for x, y in zip(pr, base)):
-        return True
-    xs = [x for x in pr if x is not None]
-    return len(xs) == 1 and xs[0] in [y for y in base if y is not None]
+    """Os preços `pr` (tupla de _precos) já estão em `base`, tipo a tipo: cada preço informado é igual ao do MESMO tipo
+    (CPE-D7: nunca a outro tipo; a interpretação do valor sem tipo é feita antes, em `_redundante`, com a data)."""
+    return all(x is None or x == y for x, y in zip(pr, base))
+
+
+def _compativeis(a, b):
+    """CPE-D7: simétrico: onde as duas linhas informam o mesmo tipo de preço, o preço é igual."""
+    return all(x is None or y is None or x == y for x, y in zip(a, b))
+
+
+def _redundante(n, m):
+    """CPE-D7: a linha `n` repete o código da mantida `m` sem informação divergente. Devolve (redundante, interpretação
+    do valor sem tipo ou None). Simétrica (não depende da ordem de leitura):
+    - as duas com tipo, ou as duas sem tipo: onde informam o mesmo tipo, o preço é igual (`_compativeis`; a mantida
+      recebe o tipo que só a outra informa, `_juntar`);
+    - uma sem tipo (`_sem_tipo`: a fonte declara um único campo de preço, sem condição, como VALOR da lista de
+      referência do hospital) e outra com tipo: o valor único é igual ao preço do tipo declarado da outra, ou, SÓ na
+      MESMA data do preço (`_data`), igual ao preço de fábrica da outra (no ensaio_pc14, 27 de 35 códigos repetidos
+      'divergentes'); interpretação (valor, None): o preço de fábrica. Valor diferente dos dois continua divergente.
+    Duas linhas com tipo nunca casam um preço com outro tipo (fábrica = x contra consumidor = x é divergência)."""
+    a, b = _precos(n), _precos(m)
+    if bool(n.get("_sem_tipo")) == bool(m.get("_sem_tipo")):
+        return _compativeis(a, b), None
+    st, ct = (a, b) if n.get("_sem_tipo") else (b, a)
+    if _contido(st, ct):
+        return True, None
+    xs = [x for x in st if x is not None]
+    dt = n.get("_data")
+    if dt is not None and dt == m.get("_data") and len(xs) == 1 and ct[0] is not None and xs[0] == ct[0]:
+        return True, (xs[0], None)
+    return False, None
+
+
+def _juntar(m, n):
+    """CPE-D7: a mantida recebe os preços que só a repetida compatível informa (nada da origem se perde)."""
+    m = dict(m)
+    for k in PRECOS:
+        if m.get(k) is None or str(m.get(k)).strip() == "":
+            m[k] = n.get(k)
+    return m
 
 
 PRESUMIDO = "valor_presumido"
@@ -269,6 +301,7 @@ def _validar(lic, layout, linhas, descr=None):
     redundante (corretor do R2c). A linha inválida vai por linha. O último elemento serve à conferência da edição já
     semeada (`_divergentes_do_espelho`)."""
     validas, recusadas, pos, donos, por_linha, precos = [], {}, {}, {}, [], {}
+    mantida = {}  # CPE-D7: {chave: (tabela, chave da origem)} da linha mantida em `validas`
     for tab, ko, r in linhas:
         pres = False
         if descr is not None:  # G3: só mat/med
@@ -283,19 +316,34 @@ def _validar(lic, layout, linhas, descr=None):
             recusadas[str(err)] = recusadas.get(str(err), 0) + 1
             por_linha.append((tab, ko, str(err)))
             continue
+        for k in ("_data", "_sem_tipo"):  # CPE-D7: data do preço e leiaute de valor sem tipo, para `_redundante`
+            if r.get(k) is not None:
+                n[k] = r[k]
         precos[(tab, ko)] = (n.get("codigo", n["_chave"]), _precos(n))
         j = pos.get(n["_chave"])
         if j is not None:
-            if _com_preco(n) and _com_preco(validas[j]) and not _contido(_precos(n), _precos(validas[j])):
+            m = validas[j]
+            ok, interp = (_redundante(n, m) if _com_preco(n) and _com_preco(m) else (True, None))
+            if not ok:
                 recusadas[REPETIDO_DIVERGENTE] = recusadas.get(REPETIDO_DIVERGENTE, 0) + 1
                 por_linha.append((tab, ko, REPETIDO_DIVERGENTE))
                 continue
             recusadas["codigo_repetido"] = recusadas.get("codigo_repetido", 0) + 1
-            if not _com_preco(validas[j]) and _com_preco(n):
-                validas[j] = n
+            if interp is not None:  # valor sem tipo = preço de fábrica da com tipo (mesma data): fica a com tipo
+                st = (tab, ko) if n.get("_sem_tipo") else mantida[n["_chave"]]
+                precos[st] = (precos[st][0], interp)
+                if m.get("_sem_tipo"):
+                    validas[j], mantida[n["_chave"]] = n, (tab, ko)
+            elif not _com_preco(m) and _com_preco(n):
+                validas[j], mantida[n["_chave"]] = n, (tab, ko)
+            elif _com_preco(n) and m.get("_sem_tipo") and not n.get("_sem_tipo"):
+                validas[j], mantida[n["_chave"]] = _juntar(n, m), (tab, ko)  # a com tipo passa a ser a mantida
+            elif _com_preco(n):
+                validas[j] = _juntar(m, n)
             donos[n["_chave"]].append((tab, ko))
             continue
         pos[n["_chave"]] = len(validas)
+        mantida[n["_chave"]] = (tab, ko)
         validas.append(n)
         donos[n["_chave"]] = [(tab, ko)]
     return validas, recusadas, donos, por_linha, precos
@@ -390,6 +438,13 @@ def _uma_ativa(cur, cat, ed, vig):
                     (prox, vig, cat, ed))
 
 
+def _sem_tipo(campos):
+    """CPE-D7: a fonte traz o preço num leiaute de valor sem tipo: declara UM campo de preço só, sem condição de tipo
+    (ex.: VALOR da lista de referência do hospital). Com dois campos ou com `;se:` (VALOR;se:PFB=T), o tipo é sabido."""
+    ps = [campos[k] for k in PRECOS if k in campos]
+    return len(ps) == 1 and ";se:" not in ps[0]
+
+
 def _ler_fonte(lt, tab, uso, cols):
     """Uma leitura da fonte `tab` (colunas `cols`, a união do que os catálogos pedem) e cada linha distribuída aos
     catálogos de `uso` [(catálogo, campos, pais, pk)] cujo `#so_se` a aceita. Devolve {catálogo: {edição: [vigência
@@ -409,8 +464,11 @@ def _ler_fonte(lt, tab, uso, cols):
             v = datetime.date.fromisoformat(cv[1:]) if cv.startswith("=") else data_valida(_valor(lt, pais, linha, cv))
             if v and (e[0] is None or v < e[0]):
                 e[0] = v
-            e[1].append((tab, "|".join(_chave_origem(linha.get(c)) for c in pk),
-                         {k: _campo(lt, pais, linha, c) for k, c in campos.items() if not k.startswith("#")}))
+            r = {k: _campo(lt, pais, linha, c) for k, c in campos.items() if not k.startswith("#")}
+            r["_data"] = v  # CPE-D7: a data do preço da linha (a comparação entre tipos exige a mesma data)
+            if _sem_tipo(campos):
+                r["_sem_tipo"] = True
+            e[1].append((tab, "|".join(_chave_origem(linha.get(c)) for c in pk), r))
     return saida
 
 
