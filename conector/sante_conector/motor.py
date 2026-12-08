@@ -76,7 +76,8 @@ def _relatorio(eid, usuario, rel, cont, mapa_exec, resolver_pendencias=True):
             cr, rel["ctl"], eid, rel.get("entidades") or {}, contagens=contagens, plano=rel.get("plano") or (),
             carga_propria=[t for t in contagens if t in carga.MAPA], mapa_exec=mapa_exec,
             provas=rel.get("provas"), sem_mapa=cont.get("tabelas_sem_mapa"),
-            resolver_pendencias=resolver_pendencias, cadeia=rel.get("cadeia"), pular=rel.get("pular"))
+            resolver_pendencias=resolver_pendencias, cadeia=rel.get("cadeia"), pular=rel.get("pular"),
+            nao_lidas=rel.get("nao_lidas"))
         if rel.get("banco"):  # decisão 77: depois da resolução do controle, Importar e Sincronizar
             cont["pendencias_cadastro"] = pendencia_cadastro.no_fim_da_execucao(cr, rel["banco"], rel["ctl"])
     finally:
@@ -332,6 +333,7 @@ def _carregar(conn, eid, ex, ctl, usuario, senha, iid, tabelas, contagens, sha_a
     # ficam para uma passada seguinte (ex.: trilhas de auditoria). A leitura, a contagem e o confronto com o
     # gstat continuam sobre TODAS; só a carga delas é adiada, e o relatório diz quais ficaram.
     adiar, so, carregar = tabelas_da_passada(tabelas)
+    rel["nao_lidas"] = sorted(set(tabelas) - carregar)  # achado 148: a ausência só resolve o que a passada releu
     if adiar:
         rel["adiadas"] = cont["adiadas"] = sorted(adiar & set(tabelas))
     if so:

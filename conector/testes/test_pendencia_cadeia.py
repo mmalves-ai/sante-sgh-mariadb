@@ -342,3 +342,46 @@ class DescartarCopiadas(unittest.TestCase):
         self.assertEqual(self._abertas(), leitura)              # a leitura pela cadeia não muda
         r = dp.descartar(self.cn, self.ctl, executar=True)      # idempotente
         self.assertEqual(r["duplicatas"], {"11": 0, "12": 0})
+
+
+class Achado148ForaDaPassada(unittest.TestCase):
+    """Achado 148 (CPE-E): a execução parcial (CONECTOR_SO) não resolve por ausência a pendência de tabela que não releu."""
+
+    def test_filtro_e_sql_da_resolucao(self):
+        from sante_conector import relatorio
+
+        class Cur:
+            rowcount = 0
+
+            def __init__(s, sqls):
+                s.sqls = sqls
+
+            def __enter__(s):
+                return s
+
+            def __exit__(s, *a):
+                return False
+
+            def execute(s, sql, args=()):
+                s.sqls.append(sql)
+
+        class Cr:
+            def __init__(s):
+                s.sqls = []
+
+            def cursor(s):
+                return Cur(s.sqls)
+
+        self.assertEqual(relatorio._fora_da_passada(None), "")
+        cr = Cr()
+        relatorio.resolver(cr, "ctl", 57, nao_lidas=["PRCHKGERAL", "SIGLICEMIA"])
+        self.assertEqual(len(cr.sqls), 1)
+        self.assertIn("p.tabela_origem NOT IN ('PRCHKGERAL','SIGLICEMIA')", cr.sqls[0])
+        cr2 = Cr()
+        relatorio.resolver(cr2, "ctl", 57)
+        self.assertNotIn("tabela_origem NOT IN", cr2.sqls[0])
+
+    def test_motor_guarda_as_tabelas_fora_da_passada(self):
+        from sante_conector import motor
+        adiar, so, carregar = motor.tabelas_da_passada(["A", "B", "C"], {"CONECTOR_SO": "B"})
+        self.assertEqual(sorted({"A", "B", "C"} - carregar), ["A", "C"])
