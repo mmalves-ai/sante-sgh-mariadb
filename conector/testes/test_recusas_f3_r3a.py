@@ -134,6 +134,7 @@ class _Grava(carga_mapa.CargaMapa):
         self._cab, self._avisos_ant, self.por_tabela, self.seq, self._bloco = set(), {}, {}, {}, None
         self._faixa_lim = self._salto = None
         self.reg, self.pend_, self.ins = [], [], []
+        self._ids_repetidos = lambda *a: {}  # CPE-F: a trava do reparo no início lê o controle (sem banco aqui)
         if sit[1] is not None:
             self.existente["T"]["1"] = sit[1]
 
