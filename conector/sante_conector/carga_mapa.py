@@ -1287,6 +1287,12 @@ def _marcar_destino(pend, n0, dt):
             pend[i] = x
 
 
+def _regra_sem_id(pend, idx):
+    """CPE-D2: regra da recusa do complemento cujo `id` nenhuma declaração achou: `pai_ambiguo` quando alguma achou
+    vários pais (chave alternativa repetida), senão `pai_inexistente`."""
+    return "pai_ambiguo" if any(pend[i][0] == "pai_ambiguo" for i in idx) else "pai_inexistente"
+
+
 _ID_CRIADO = object()  # recusas fase 3: posição `id` do resumo da linha criada (`complementa_ou_cria`), trocada pelo id
 
 
@@ -3151,7 +3157,9 @@ class CargaMapa(carga.Carga):
                         pend_id.extend(range(n0, len(pend)))
                         if not (any(o["destino"] == "id" for o in p["colunas"][dt][ic_ + 1:])
                                 or op.get("cria") or op.get("opcional")):
-                            return None, None, pend, ("pai_inexistente", "media"), []
+                            # CPE-D2: a chave alternativa repetida (vários pais) recusa como pai_ambiguo, nunca como
+                            # pai inexistente (o pai existe; o `~` do lixo_se e o painel contam a regra certa)
+                            return None, None, pend, (_regra_sem_id(pend, pend_id), "media"), []
                 elif k == _K_PRES:
                     x = nome[2:]
                     # presumida só quando é a gravada (`marca`: em toda linha, aviso deliberado da fatia)
@@ -3338,7 +3346,7 @@ class CargaMapa(carga.Carga):
             if op.get("complementa") and "id" in pos:
                 if modelo[pos["id"]][1] is None:
                     if any(pend[i][0] == "pai_ambiguo" for i in pend_id) or not (op.get("cria") or op.get("opcional")):
-                        return None, None, pend, ("pai_inexistente", "media"), []  # ambíguo: nunca cria um outro
+                        return None, None, pend, (_regra_sem_id(pend, pend_id), "media"), []  # ambíguo: nunca cria
                     cria, sem_pai = bool(op.get("cria")), not op.get("cria")
                     if cria:  # a linha nova substitui o aviso do pai que faltou
                         apagar.update(i for i in pend_id if pend[i][0] == "pai_inexistente")
