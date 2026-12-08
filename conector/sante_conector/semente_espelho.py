@@ -192,6 +192,17 @@ def _precos(n):
     return tuple(out)
 
 
+def _contido(pr, base):
+    """CPE-D5: os preços `pr` (tupla de _precos) já estão em `base`: cada preço informado é igual ao do mesmo tipo, ou
+    a linha informa UM preço só e ele é um dos preços de `base` (a lista de referência do hospital traz um valor sem
+    dizer se é de fábrica ou ao consumidor: no ensaio_pc14, 27 de 35 códigos repetidos 'divergentes' tinham o valor
+    igual ao preço de fábrica da tabela importada na mesma data). É a prova de redundância da repetida."""
+    if all(x is None or x == y for x, y in zip(pr, base)):
+        return True
+    xs = [x for x in pr if x is not None]
+    return len(xs) == 1 and xs[0] in [y for y in base if y is not None]
+
+
 PRESUMIDO = "valor_presumido"
 
 
@@ -275,7 +286,7 @@ def _validar(lic, layout, linhas, descr=None):
         precos[(tab, ko)] = (n.get("codigo", n["_chave"]), _precos(n))
         j = pos.get(n["_chave"])
         if j is not None:
-            if _com_preco(n) and _com_preco(validas[j]) and _precos(n) != _precos(validas[j]):
+            if _com_preco(n) and _com_preco(validas[j]) and not _contido(_precos(n), _precos(validas[j])):
                 recusadas[REPETIDO_DIVERGENTE] = recusadas.get(REPETIDO_DIVERGENTE, 0) + 1
                 por_linha.append((tab, ko, REPETIDO_DIVERGENTE))
                 continue
@@ -304,7 +315,8 @@ def _divergentes_do_espelho(cur, cat, ed, donos, precos):
     for ls in donos.values():
         for tk in ls:
             cod, pr = precos.get(tk, (None, (None, None)))
-            if any(x for x in pr) and gravado.get(_txt(cod)) != pr:
+            g = gravado.get(_txt(cod))
+            if any(x for x in pr) and (g is None or not _contido(pr, g)):
                 out.add(tk)
     return out
 
