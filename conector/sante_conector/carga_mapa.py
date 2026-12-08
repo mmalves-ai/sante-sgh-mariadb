@@ -143,7 +143,10 @@ Mecanismos da rodada 4 de cobertura (pedidos das fatias; prova em `sintetica_d/e
   inteira, rodada 6) e `#grupo_razao:V@C1,C2`
   (V / soma de V do grupo x 100, na escala do destino; soma zero: NULL com valor_fora_do_dominio);
 - agregados das tabelas FILHAS da origem: `#filhos_min|max|somar|contar:T1.C1|T2.C2@FK` (linhas de T com FK = chave
-  desta linha; min/max sem valor: NULL com `sem_filho_com_valor`; somar sem filho: 0);
+  desta linha; min/max sem valor: NULL com `sem_filho_com_valor`; somar sem filho: 0); CPE-D5: `#filhos_moda` (o valor
+  mais frequente, empate pelo menor; mais de um valor distinto: pendência baixa `escolha_pela_moda`) e NETOS por uma
+  tabela intermediária `@FK>TI(KI).FKI` (linhas de T cuja FK é a chave KI de uma linha de TI com FKI = chave desta
+  linha; ex.: a unidade dos atendimentos dos leitos do quarto);
 - `#codigo_derivado:C1+C2:<n>[:prefixo]` (valores unidos por '_'; com a opção `juntar_nao_vazios`, só os com valor);
 - recusas-fase3 (R4): item do `desdobrar` condicionado, `COLS?P1+P2!A1=rótulo` (`mapa.desdobrar_cond`: existe se
   alguma P tem valor, mesmo com as colunas do item nulas, e só com todas as A vazias); `#codigo_item:<n>[:prefixo]`
@@ -293,7 +296,7 @@ GRAVIDADE_REGRA.update({"periodo_invertido": "media", "destino_alternativo": "ba
                         "sem_item_a_gravar": "baixa"})
 GRAVIDADE_REGRA.update({"grupo_divergente_aguarda_sincronizar": "media"})
 GRAVIDADE_REGRA.update({"armazenamento_indefinido": "alta", "arquivo_divergente_no_armazenamento": "alta"})
-GRAVIDADE_REGRA.update({"duracao_ausente": "media", "escolha_pelo_maior": "baixa", "escolha_pelo_menor": "baixa",
+GRAVIDADE_REGRA.update({"duracao_ausente": "media", "escolha_pela_moda": "baixa", "escolha_pelo_maior": "baixa", "escolha_pelo_menor": "baixa",
                         "sem_filho_com_valor": "media", "fora_do_filtro_da_carga": "baixa"})
 GRAVIDADE_REGRA.update({carga.DESCARTADA_LIXO: "baixa", "sem_conteudo_util": "baixa", "item_sem_intervalo": "baixa",
                         "unidade_cirurgica_indefinida": "media"})  # recusas-fase3
@@ -2987,15 +2990,27 @@ class CargaMapa(carga.Carga):
         a chave desta linha (só leitura da imagem; cache por execução)."""
         tipo, resto = c["coluna"][8:].split(":", 1)
         alvos, fk = resto.rsplit("@", 1)
+        fk, _, via = fk.partition(">")  # CPE-D5: netos por `@FK>TI(KI).FKI`
         geradas = {}
         for g in self.mapa_exec.get("colunas", []):
             geradas[(g["tabela"], g["coluna"])] = g.get("regra") or ""
         xs = []
         for alvo in alvos.split("|"):
             tf, col = alvo.split(".")
-            k = (tf, col, fk)
+            k = (tf, col, fk, via)
             if k not in self._filhos:
                 m = {}
+                ponte = None
+                if via:  # chave da intermediária -> chave desta linha (TI pequena; T lida uma vez em fluxo)
+                    ti, kc = via.split("(", 1)
+                    ki, fki = kc.split(").", 1)
+                    ponte = {}
+                    if ti in set(self.lt.tabelas()):
+                        nomes_i, it_i = self.lt.ler_tudo(ti, colunas=[ki, fki])
+                        for x in it_i:
+                            d = dict(zip(nomes_i, x))
+                            if d[ki] is not None and d[fki] is not None:
+                                ponte[self._chave(d[ki])] = self._chave(d[fki])
                 if tf in set(self.lt.tabelas()):
                     regra = c.get("regra") or geradas.get((tf, col)) or "texto"
                     regra = "texto" if regra == "chave_origem" else regra
@@ -3004,8 +3019,13 @@ class CargaMapa(carga.Carga):
                         d = dict(zip(nomes, x))
                         if d[fk] is None:
                             continue
+                        dono = self._chave(d[fk])
+                        if ponte is not None:
+                            dono = ponte.get(dono)
+                            if dono is None:
+                                continue
                         y = sentinela.aplicar(regra, d[col])[0]
-                        m.setdefault(self._chave(d[fk]), []).append(y)
+                        m.setdefault(dono, []).append(y)
                 self._filhos[k] = m
             xs += self._filhos[k].get(chave, [])
         if tipo == "contar":
@@ -3016,6 +3036,13 @@ class CargaMapa(carga.Carga):
         if not vs:
             pend.append(("sem_filho_com_valor", "media"))
             return None
+        if tipo == "moda":
+            n = {}
+            for v in vs:
+                n[v] = n.get(v, 0) + 1
+            if len(n) > 1:
+                pend.append(("escolha_pela_moda", "baixa"))
+            return min(n, key=lambda v: (-n[v], str(v)))
         return min(vs) if tipo == "min" else max(vs)
 
     def _montar_leituras(self, p):
