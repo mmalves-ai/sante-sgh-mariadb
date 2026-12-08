@@ -47,7 +47,7 @@ class PlanoL615(unittest.TestCase):
                     "RELEITO": ["leito_observacao"], "REOCUPLEITO": ["ocupacao_leito_observacao"],
                     "TBTISSREGINT": ["regime_atendimento_internacao"],
                     "RILEITOS": ["leito_hospitalar", "acomodacao"], "TBLEITO": ["leito_hospitalar"],
-                    "TBACOMODLEITO": ["acomodacao"], "RICADINT": ["internacao", "trilha_auditoria"],
+                    "TBACOMODLEITO": ["acomodacao", "unidade_internacao"], "RICADINT": ["internacao", "trilha_auditoria"],
                     "RIPREINT": ["agendamento_internacao", "trilha_auditoria"], "RITRANSF": ["transferencia_leito"],
                     "RIALTA_EXCLUSAO": ["trilha_auditoria"], "RIEXCINT": ["trilha_auditoria"],
                     "HTLEITO": ["trilha_auditoria"], "RITRFCLI": ["troca_internacao"],
@@ -201,7 +201,7 @@ class PlanoL615(unittest.TestCase):
         self.assertEqual(self.pares("RILEITOS", "STATUS", "leito_hospitalar.situacao_leito_id"),
                          {"A": "livre", "I": "inativo"})
         self.assertEqual(self.pares("TBACOMODLEITO", "TP_ATENDIMENTO", "acomodacao.tipo_atendimento"),
-                         {"I": "internacao"})
+                         {"I": "internacao", "E": "observacao"})  # CPE-D5: E = quarto de observação
 
     def test_situacao_da_internacao_e_da_pre_internacao_pela_evidencia(self):
         # alta só com motivo; médico da alta sem motivo = alta médica; nunca pela data (sentinela nas abertas)
@@ -225,7 +225,9 @@ class PlanoL615(unittest.TestCase):
             self.assertIn("trilha_auditoria", self.plano[t]["destinos"])
 
     def test_complementos_e_leitos_por_chave_composta(self):
-        self.assertEqual(self.cols("TBACOMODLEITO", "acomodacao")["id"]["passos"][0]["modo"], "composta")
+        # CPE-D4: o `id` tem a concorrente `cod:acomodacao.codigo` depois; a primeira declaração é a chave composta
+        self.assertEqual(next(c for c in self.plano["TBACOMODLEITO"]["colunas"]["acomodacao"]
+                              if c["destino"] == "id")["passos"][0]["modo"], "composta")
         # recusas-fase3 (R2a): bloco + quarto (pelo quarto do leito em TBACOMODLEITO) + código
         self.assertEqual(self.cols("TBLEITO", "leito_hospitalar")["id"]["passos"][0]["modo"], "alt_composta")
         t = self.cols("RITRANSF", "transferencia_leito")

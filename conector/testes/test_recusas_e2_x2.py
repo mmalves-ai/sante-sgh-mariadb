@@ -58,7 +58,7 @@ class DevedorPelaCorrente(unittest.TestCase):
                   "colunas": {"titulo_receber": cols}}
 
     def devedor(self, **linha):
-        vals, _, pend, recusa, _ = _motor()._valores(self.pt, dict({"OBS": None}, **linha), "1")
+        vals, _, pend, recusa, _ = _motor()._valores(self.pt, dict({"OBS": None, "CONV": None}, **linha), "1")
         self.assertIsNone(recusa, linha)
         ((_, v),) = vals["titulo_receber"]
         return (v.get("tipo_devedor"), v.get("fonte_pagadora_id"), v.get("paciente_id"),

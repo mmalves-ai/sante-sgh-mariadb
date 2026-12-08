@@ -355,7 +355,7 @@ def linhas(r, ins):
         _ins(ins, "SDCFOP", ID=i, CODIGO=cod)
     # CFOP do item da nota (UPDATE do item já gravado): 1 grava o 1102; 2 fora do catálogo (catalogo_codigo_inexistente,
     # NULL); 3 inválido (catalogo_codigo_invalido, NULL); 4 ID de CFOP sem linha (pai_inexistente, NULL) e 5 sem
-    # CFOP (vazio, sem pendência): o item continua como estava; 9 item inexistente (pai_inexistente, recusa)
+    # CFOP (vazio, sem pendência): o item continua como estava; 9 item inexistente (CPE-D: descartada_lixo)
     for item, cfop in [(1, 1), (2, 2), (3, 3), (4, 77), (9, 1)]:
         _ins(ins, "SDGELANNFS", ID_GELANNFS=item, ID_SDCFOP=cfop)
     return ESPERADO
@@ -398,5 +398,5 @@ ESPERADO = {
                                                 "valor_fora_do_dominio": 2, "pai_inexistente": 2,
                                                 "restricao_destino_4025": 1}},
     "SDGELANNFS": {"gravados": 4, "pendencias": {"catalogo_codigo_inexistente": 1, "catalogo_codigo_invalido": 1,
-                                                 "pai_inexistente": 2}},
+                                                 "pai_inexistente": 1, "descartada_lixo": 1}},  # CPE-D: item 9 = lixo,
 }

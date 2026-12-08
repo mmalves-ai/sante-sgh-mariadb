@@ -332,7 +332,7 @@ ESPERADO_R3 = {
     "RICONTAS": _e(2, adotado_existente=1, pai_inexistente=1, restricao_destino_1048=2, restricao_destino_4025=1,
                    valor_fora_do_dominio=1),
     # 7001 grava e completa a conta com o diagnóstico; 7002 sem matrícula; 7999 conta nunca vista
-    "FCDIAINT": _e(1, pai_inexistente=1, restricao_destino_1048=1),
+    "FCDIAINT": _e(1, descartada_lixo=1, restricao_destino_1048=1),  # CPE-D: conta nunca vista = lixo provado
     # G-1001 repetida (UNIQUE) e guia sem número; a segunda pega fonte e data dos concorrentes; guia sem CONTA:
     # conta NULL com pai_inexistente (a chave alternativa composta com parte vazia não casa), visível
     "RICGUIAS": _e(2, pai_inexistente=2, restricao_destino_1062=1, restricao_destino_1048=1),

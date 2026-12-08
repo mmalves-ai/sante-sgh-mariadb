@@ -232,3 +232,4 @@ MFCABECRENEGO	PSBENEFI	T3 (pai antes do filho, verificador estendido ao cod:): o
 SIASSLAUDO_IMPRESSAO	RICADPAC	J-15b: referência declarada na fatia (paciente e requisição da emissão do laudo, pela corrente reversa dos exames) sem FK na origem: o pai vinha depois do filho na ordem de carga
 SIASSLAUDO_IMPRESSAO	SICADATE	J-15b: referência declarada na fatia (paciente e requisição da emissão do laudo, pela corrente reversa dos exames) sem FK na origem: o pai vinha depois do filho na ordem de carga
 REPROEXT	RECADATE	J-4 (decisão 114): o filtro atendimento_inexistente_origem lê o atendimento ambulatorial (RECADATE) pelo pai: o pai vem antes do filho na ordem de carga (test_filtro_pai_antes)
+TBACOMODLEITO	RILEITOS	CPE-D7: o quarto implícito da acomodação (cod:acomodacao.codigo;complementa_ou_cria;concorrente, L6-15) acha o quarto já criado pelo leito; sem a aresta a ordem 796/797 era por acaso

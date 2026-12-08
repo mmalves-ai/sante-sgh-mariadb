@@ -104,7 +104,7 @@ class FatiaL810(unittest.TestCase):
     def test_cfop_do_item_da_nota_por_complemento(self):
         dest = {c["destino"]: c for c in self.decl if c["tabela"] == "SDGELANNFS" and c.get("destino")}
         self.assertEqual(set(dest), {"nota_entrada_item.id", "nota_entrada_item.cfop_id"})
-        self.assertEqual(dest["nota_entrada_item.id"]["via"], "ref:GELANNFS;complementa;nota_entrada_item")
+        self.assertEqual(dest["nota_entrada_item.id"]["via"], "ref:GELANNFS;complementa;nota_entrada_item;pai_inexistente_lixo")
         c = dest["nota_entrada_item.cfop_id"]
         self.assertEqual((c["coluna"], c["regra"], c["depara"]), ("ID_SDCFOP", "inteiro", "cfop"))
         self.assertEqual(c["via"], "ref:SDCFOP>CODIGO;nota_entrada_item")

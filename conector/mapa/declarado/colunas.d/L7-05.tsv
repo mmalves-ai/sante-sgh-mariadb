@@ -214,7 +214,7 @@ GEARMLOC	ANO		inteiro			L7-05: vai na competência
 GEARMLOC	MES		inteiro			L7-05: vai na competência
 GEARMLOC	RELEVAR		codigo_char			L7-05: no retrato (dados)
 GEARMLOC	TRANSICAO		codigo_char			L7-05: no retrato (dados)
-GECONITL	ANO	saldo_estoque_mensal.id	chave_origem		complementa;ref:GEARMLOC(ANO,MES,ITEM,LOCAL)	L7-05: completa o saldo mensal do mesmo local, insumo e mês (GEARMLOC); sem saldo mensal: pai_inexistente e recusa
+GECONITL	ANO	saldo_estoque_mensal.id	chave_origem		complementa;ref:GEARMLOC(ANO,MES,ITEM,LOCAL);pai_inexistente_lixo	L7-05: completa o saldo mensal do mesmo local, insumo e mês (GEARMLOC); sem saldo mensal: pai_inexistente e recusa | CPE-D: consolidação mensal sem o saldo do item no local na competência (13 de 103.657 sem GEARMLOC, contagem 08/12): sem saldo a completar, fecha como descartada_lixo
 GECONITL	ENT	saldo_estoque_mensal.quantidade_entrada	decimal			L7-05: entradas do mês no local
 GECONITL	VLR_ENT	saldo_estoque_mensal.valor_entrada	decimal			L7-05: valor das entradas
 GECONITL	SAI	saldo_estoque_mensal.quantidade_saida_setor	decimal			L7-05 r3: saídas do local SEM natureza na origem: o total fica em saída para setor e a saída para paciente vai =~0 (valor_presumido por linha, visível); pedido de coluna de saída não classificada

@@ -70,7 +70,7 @@ class ComplementaOuCria(unittest.TestCase):
 
     def test_pai_ambiguo_nunca_cria(self):
         r = _cm(self.INFO, _conv({"PAI": "amb"}))._valores(self.P, {"PAI": 1, "TIPO": 3, "NOME": "Q"}, "1")
-        self.assertEqual(r[3], ("pai_inexistente", "media"))
+        self.assertEqual(r[3], ("pai_ambiguo", "media"))  # CPE-D2: o pai existe (vários), a regra é a ambígua
 
     def test_complementa_sem_cria_continua_recusando(self):
         p = dict(self.P, opcoes={"quarto": {"complementa": True}},

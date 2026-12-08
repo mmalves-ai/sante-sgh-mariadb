@@ -143,7 +143,10 @@ Mecanismos da rodada 4 de cobertura (pedidos das fatias; prova em `sintetica_d/e
   inteira, rodada 6) e `#grupo_razao:V@C1,C2`
   (V / soma de V do grupo x 100, na escala do destino; soma zero: NULL com valor_fora_do_dominio);
 - agregados das tabelas FILHAS da origem: `#filhos_min|max|somar|contar:T1.C1|T2.C2@FK` (linhas de T com FK = chave
-  desta linha; min/max sem valor: NULL com `sem_filho_com_valor`; somar sem filho: 0);
+  desta linha; min/max sem valor: NULL com `sem_filho_com_valor`; somar sem filho: 0); CPE-D5: `#filhos_moda` (o valor
+  mais frequente, empate pelo menor; mais de um valor distinto: pendência baixa `escolha_pela_moda`) e NETOS por uma
+  tabela intermediária `@FK>TI(KI).FKI` (linhas de T cuja FK é a chave KI de uma linha de TI com FKI = chave desta
+  linha; ex.: a unidade dos atendimentos dos leitos do quarto);
 - `#codigo_derivado:C1+C2:<n>[:prefixo]` (valores unidos por '_'; com a opção `juntar_nao_vazios`, só os com valor);
 - recusas-fase3 (R4): item do `desdobrar` condicionado, `COLS?P1+P2!A1=rótulo` (`mapa.desdobrar_cond`: existe se
   alguma P tem valor, mesmo com as colunas do item nulas, e só com todas as A vazias); `#codigo_item:<n>[:prefixo]`
@@ -295,7 +298,7 @@ GRAVIDADE_REGRA.update({"periodo_invertido": "media", "destino_alternativo": "ba
                         "sem_item_a_gravar": "baixa"})
 GRAVIDADE_REGRA.update({"grupo_divergente_aguarda_sincronizar": "media"})
 GRAVIDADE_REGRA.update({"armazenamento_indefinido": "alta", "arquivo_divergente_no_armazenamento": "alta"})
-GRAVIDADE_REGRA.update({"duracao_ausente": "media", "escolha_pelo_maior": "baixa", "escolha_pelo_menor": "baixa",
+GRAVIDADE_REGRA.update({"duracao_ausente": "media", "escolha_pela_moda": "baixa", "escolha_pelo_maior": "baixa", "escolha_pelo_menor": "baixa",
                         "sem_filho_com_valor": "media", "fora_do_filtro_da_carga": "baixa"})
 GRAVIDADE_REGRA.update({carga.DESCARTADA_LIXO: "baixa", "sem_conteudo_util": "baixa", "item_sem_intervalo": "baixa",
                         "unidade_cirurgica_indefinida": "media"})  # recusas-fase3
@@ -992,6 +995,9 @@ def planejar(mapa_exec, presentes, excluir=frozenset(carga.ORDEM)):
             psn = [x[18:] for x in via if x.startswith("pendencia_se_nulo:")]
             if psn:  # recusas-fase2: valor final NULL deixa a pendência nomeada (o destino continua NULL)
                 col["pendencia_se_nulo"] = psn[0]
+            pfs = [x[18:] for x in via if x.startswith("pendencia_fora_se:")]
+            if pfs:  # CPE-D3: a coluna anulada pelo próprio `se:` deixa a pendência média nomeada
+                col["pendencia_fora_se"] = pfs[0]
             ppd = [x[20:] for x in via if x.startswith("presumida_pendencia:")]
             if ppd:  # G1: a presumida que grava deixa também esta pendência média (ver mapa._PRESUMIDA_PENDENCIA)
                 col["presumida_pendencia"] = ppd[0]
@@ -1186,6 +1192,10 @@ def _ler_cond(cond, ler):
         ler(cond["igual"])
     if cond.get("alguma"):  # rodada K (K2): a outra coluna do `COL|OUTRA`
         ler(cond["alguma"])
+    if cond.get("ordem"):  # CPE-D3: a outra coluna do `COL<=OUTRA`
+        for x in cond["ordem"][1:]:
+            if x:
+                ler(x)
     if cond.get("comparar_pai"):  # rodada J (J1): a coluna da encadeada do `COL<=[OUTRA>T>X]`
         ler(cond["comparar_pai"][1])
     if cond.get("passos"):
@@ -1315,7 +1325,26 @@ def _marcar_destino(pend, n0, dt):
             pend[i] = x
 
 
+def _regra_sem_id(pend, idx):
+    """CPE-D2: regra da recusa do complemento cujo `id` nenhuma declaração achou: `pai_ambiguo` quando alguma achou
+    vários pais (chave alternativa repetida), senão `pai_inexistente`."""
+    return "pai_ambiguo" if any(pend[i][0] == "pai_ambiguo" for i in idx) else "pai_inexistente"
+
+
 _ID_CRIADO = object()  # recusas fase 3: posição `id` do resumo da linha criada (`complementa_ou_cria`), trocada pelo id
+
+
+def _valor_ordem(x, linha, hora):
+    """CPE-D4 (revisão do D3): o lado do `COL<=OUTRA` pronto para comparar. Data sentinela ou nula: None. Com `+HORA`,
+    a data e hora montada como o `#data_hora:COL,HORA` (o mesmo valor gravado no destino); data sem hora contra data e
+    hora: a data vira 00h00 do dia (em Python, date <= datetime é TypeError)."""
+    if x is None or _data_sentinela(x):
+        return None
+    if hora:
+        return _data_hora(x, linha.get(hora))[0]
+    if isinstance(x, datetime.date) and not isinstance(x, datetime.datetime):
+        return datetime.datetime.combine(x, datetime.time())
+    return x
 
 
 def _data_sentinela(v):
@@ -1677,6 +1706,15 @@ class CargaMapa(carga.Carga):
         if cond.get("difere"):  # rodada F (C2): `COL<>OUTRA`; alguma nula: dentro; iguais: fora
             w = linha.get(cond["difere"])
             return v is None or w is None or _texto_cmp(v) != _texto_cmp(w)
+        if cond.get("ordem"):  # CPE-D3: `COL[+HORA]<=OUTRA[+HORA]`; alguma nula ou data sentinela: dentro
+            op, outra, h1, h2 = cond["ordem"]
+            v, w = _valor_ordem(v, linha, h1), _valor_ordem(linha.get(outra), linha, h2)
+            if v is None or w is None:
+                return True
+            try:
+                return {"<=": v <= w, ">=": v >= w, "<": v < w, ">": v > w}[op]
+            except TypeError:  # CPE-D4: tipos que não se comparam nunca ficam "fora" em silêncio (o CHECK mostra)
+                return True
         if cond.get("alguma"):  # rodada K (K2): `COL|OUTRA`; alguma com valor (aparado): dentro; as duas vazias: fora
             return any(x is not None and _texto_cmp(x) != "" for x in (v, linha.get(cond["alguma"])))
         if cond.get("igual"):  # rodada G (G1): `COL==OUTRA`; as duas com valor e iguais: dentro; alguma nula: fora
@@ -3040,15 +3078,27 @@ class CargaMapa(carga.Carga):
         a chave desta linha (só leitura da imagem; cache por execução)."""
         tipo, resto = c["coluna"][8:].split(":", 1)
         alvos, fk = resto.rsplit("@", 1)
+        fk, _, via = fk.partition(">")  # CPE-D5: netos por `@FK>TI(KI).FKI`
         geradas = {}
         for g in self.mapa_exec.get("colunas", []):
             geradas[(g["tabela"], g["coluna"])] = g.get("regra") or ""
         xs = []
         for alvo in alvos.split("|"):
             tf, col = alvo.split(".")
-            k = (tf, col, fk)
+            k = (tf, col, fk, via)
             if k not in self._filhos:
                 m = {}
+                ponte = None
+                if via:  # chave da intermediária -> chave desta linha (TI pequena; T lida uma vez em fluxo)
+                    ti, kc = via.split("(", 1)
+                    ki, fki = kc.split(").", 1)
+                    ponte = {}
+                    if ti in set(self.lt.tabelas()):
+                        nomes_i, it_i = self.lt.ler_tudo(ti, colunas=[ki, fki])
+                        for x in it_i:
+                            d = dict(zip(nomes_i, x))
+                            if d[ki] is not None and d[fki] is not None:
+                                ponte[self._chave(d[ki])] = self._chave(d[fki])
                 if tf in set(self.lt.tabelas()):
                     regra = c.get("regra") or geradas.get((tf, col)) or "texto"
                     regra = "texto" if regra == "chave_origem" else regra
@@ -3057,8 +3107,13 @@ class CargaMapa(carga.Carga):
                         d = dict(zip(nomes, x))
                         if d[fk] is None:
                             continue
+                        dono = self._chave(d[fk])
+                        if ponte is not None:
+                            dono = ponte.get(dono)
+                            if dono is None:
+                                continue
                         y = sentinela.aplicar(regra, d[col])[0]
-                        m.setdefault(self._chave(d[fk]), []).append(y)
+                        m.setdefault(dono, []).append(y)
                 self._filhos[k] = m
             xs += self._filhos[k].get(chave, [])
         if tipo == "contar":
@@ -3069,6 +3124,13 @@ class CargaMapa(carga.Carga):
         if not vs:
             pend.append(("sem_filho_com_valor", "media"))
             return None
+        if tipo == "moda":
+            n = {}
+            for v in vs:
+                n[v] = n.get(v, 0) + 1
+            if len(n) > 1:
+                pend.append(("escolha_pela_moda", "baixa"))
+            return min(n, key=lambda v: (-n[v], str(v)))
         return min(vs) if tipo == "min" else max(vs)
 
     def _montar_leituras(self, p):
@@ -3125,6 +3187,7 @@ class CargaMapa(carga.Carga):
         if op is None:
             op = (p.get("opcoes") or {}).get(dt) or {}
         r = {"cols": cols, "psn": [c for c in cols if c.get("pendencia_se_nulo")],
+             "pfs": [c for c in cols if c.get("pendencia_fora_se") and c.get("se")],
              "psn_regras": [c.get("pendencia_se_nulo") for c in cols],
              "sufixo": tuple(dict.fromkeys(c["destino"] for c in cols if c.get("sufixo_colisao")
                                            and c["destino"] not in (op.get("adotar") or ()))),
@@ -3239,7 +3302,9 @@ class CargaMapa(carga.Carga):
                         pend_id.extend(range(n0, len(pend)))
                         if not (any(o["destino"] == "id" for o in p["colunas"][dt][ic_ + 1:])
                                 or op.get("cria") or op.get("opcional")):
-                            return None, None, pend, ("pai_inexistente", "media"), []
+                            # CPE-D2: a chave alternativa repetida (vários pais) recusa como pai_ambiguo, nunca como
+                            # pai inexistente (o pai existe; o `~` do lixo_se e o painel contam a regra certa)
+                            return None, None, pend, (_regra_sem_id(pend, pend_id), "media"), []
                 elif k == _K_PRES:
                     x = nome[2:]
                     # presumida só quando é a gravada (`marca`: em toda linha, aviso deliberado da fatia)
@@ -3392,6 +3457,10 @@ class CargaMapa(carga.Carga):
                             x = self._criar_item_do_termo(termo, pend)
                 if c.get("espelho") and x is not None:  # ligação ao espelho padrão da base (ADR 0006, 3)
                     x = self._ligar_espelho(c["espelho"], x, linha, pend)
+                if dc == "id" and op.get("complementa") and x is None:
+                    # CPE-D4: o `id` pelo código no destino (`cod:` em coluna especial, ex.: o quarto implícito do
+                    # leito pelo código derivado) sem par entra nas pendências do `id`: na criação sai com as outras
+                    pend_id.extend(range(n0, len(pend)))
                 if c.get("autor") and x is None:  # rascunho: o autor pelo login/chave; sem autor, pendência própria
                     pend[n0:] = [y for y in pend[n0:] if y[0] not in (
                         "pai_inexistente", "codigo_inexistente_destino", "pai_ambiguo")]
@@ -3426,10 +3495,10 @@ class CargaMapa(carga.Carga):
             if op.get("complementa") and "id" in pos:
                 if modelo[pos["id"]][1] is None:
                     if any(pend[i][0] == "pai_ambiguo" for i in pend_id) or not (op.get("cria") or op.get("opcional")):
-                        return None, None, pend, ("pai_inexistente", "media"), []  # ambíguo: nunca cria um outro
+                        return None, None, pend, (_regra_sem_id(pend, pend_id), "media"), []  # ambíguo: nunca cria
                     cria, sem_pai = bool(op.get("cria")), not op.get("cria")
                     if cria:  # a linha nova substitui o aviso do pai que faltou
-                        apagar.update(i for i in pend_id if pend[i][0] == "pai_inexistente")
+                        apagar.update(i for i in pend_id if pend[i][0] in ("pai_inexistente", "codigo_inexistente_destino"))
                 else:  # uma concorrente achou o pai: os avisos das anteriores saem
                     apagar.update(i for i in pend_id if pend[i][0] in ("pai_inexistente", "pai_ambiguo"))
             if apagar:
@@ -3446,6 +3515,12 @@ class CargaMapa(carga.Carga):
                     # (G1): com `pendencia_se:`, ele governa a pendência no lugar do `se:` (aviso onde o `se:` anulou)
                     x = _PendCol((c["pendencia_se_nulo"], "media"))
                     x.col, x.dest = (dt, c["destino"]), dt  # recusas fase 3: o `@id:` com `senao` ainda preenche
+                    pend.append(x)
+            for c in pc["pfs"]:  # CPE-D3: `pendencia_fora_se:<regra>` onde o `se:` da coluna a anulou
+                if c["destino"] in pos and modelo[pos[c["destino"]]][1] is None and not self._cond(linha, c["se"]) \
+                        and (c["pendencia_fora_se"], "media") not in pend:
+                    x = _PendCol((c["pendencia_fora_se"], "media"))
+                    x.col, x.dest = (dt, c["destino"]), dt
                     pend.append(x)
             sufixo = list(pc["sufixo"])  # J-17: também ao reaplicar a linha (a própria linha não é colisão)
             itens = [("", None)]

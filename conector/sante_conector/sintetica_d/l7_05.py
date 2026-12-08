@@ -400,12 +400,12 @@ def linhas(r, ins):
         esp["GEARMLOC"] = {"gravados": 4, "pendencias": {"adotado_existente": 1, "pai_pendente": 1,
                                                          "pai_inexistente": 2, "restricao_destino_1048": 3,
                                                          "valor_fora_do_dominio": 2, "valor_presumido": 7}}
-        esp["GECONITL"] = {"gravados": 2, "pendencias": {"pai_pendente": 2, "pai_inexistente": 1,
-                                                         "valor_presumido": 2}}
+        esp["GECONITL"] = {"gravados": 2, "pendencias": {"pai_pendente": 2, "descartada_lixo": 1,
+                                                         "valor_presumido": 2}}  # CPE-D: sem saldo = lixo
     else:  # local ainda não carregado: o saldo exige o local (NOT NULL) e todo saldo mensal recusa
         esp["GEARMLOC"] = {"gravados": 0, "pendencias": {"pai_inexistente": 9, "restricao_destino_1048": 8,
                                                          "valor_fora_do_dominio": 2, "valor_presumido": 8}}
-        esp["GECONITL"] = {"gravados": 0, "pendencias": {"pai_pendente": 4, "pai_inexistente": 1}}
+        esp["GECONITL"] = {"gravados": 0, "pendencias": {"pai_pendente": 4, "descartada_lixo": 1}}  # CPE-D
     esp["GELANESI"] = {"gravados": 0, "pendencias": {"pai_inexistente": 7, "restricao_destino_1048": 3,
                                                      "pai_pendente": 1}} if loc_inv else \
         {"gravados": 0, "pendencias": {"pai_pendente": 3, "pai_inexistente": 5, "restricao_destino_1048": 1}}
