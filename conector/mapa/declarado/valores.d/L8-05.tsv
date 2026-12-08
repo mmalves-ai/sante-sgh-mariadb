@@ -25,6 +25,7 @@ FCCTAEXT	TIPO_CTA	conta_hospitalar.natureza	U	pronto_atendimento	L8-05 r3: natur
 FCCTAEXT	TIPO_CTA	conta_hospitalar.natureza	I	internacao	L8-05 r3: natureza da conta pelo tipo
 FCCTAEXT	FECHADA	conta_hospitalar.situacao	S	fechada	L8-05 r3: conta fechada
 FCCTAEXT	FECHADA	conta_hospitalar.situacao	N	aberta	L8-05 r3: conta aberta
+FCCTAEXT	FECHADA	conta_hospitalar.situacao	A	fechada	PAR-D (08/12/2026): conta fechada pela via corrente do faturamento (191.648 de 213.641; o PSQL da origem trata A como S ao bloquear o lançamento na conta; 100% com data e usuário do fechamento e remessa)
 FCCTAAUD	AUDITADA	auditoria_conta.situacao	S	concluida	L8-05 r3: auditoria concluída
 FCCTAAUD	AUDITADA	auditoria_conta.situacao	N	em_andamento	L8-05 r3: auditoria em andamento
 TBPERMEM	TP_CONTA	preco_negociado_matmed.tipo_conta_id	A	ambulatorial	L8-05 conferidor r4: tipo de conta ambulatorial (código do catálogo do produto)

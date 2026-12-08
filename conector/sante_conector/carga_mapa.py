@@ -1474,8 +1474,15 @@ class _PADRAO(str):
 _OCUPADO = object()  # #seq_livre: número do grupo já gravado por uma linha carregada
 
 
-def _truncar(v, precisao):
-    """Data e hora na precisão de fração do destino (o que volta do banco é igual ao que foi gravado)."""
+def _truncar(v, precisao, escala=None):
+    """Data e hora na precisão de fração do destino (o que volta do banco é igual ao que foi gravado). PAR-D: decimal
+    com mais casas que a escala da coluna DECIMAL vai arredondado como o MariaDB grava (metade para longe do zero);
+    sem isso o resumo da origem (ex.: 4 casas do ponto flutuante) nunca bate com o relido (2 casas) e a linha vira
+    edição no destino e conflito a cada Sincronizar."""
+    if type(v) is decimal.Decimal:
+        if escala is not None and v.is_finite() and v.as_tuple().exponent < -int(escala):
+            return v.quantize(decimal.Decimal(1).scaleb(-int(escala)), rounding=decimal.ROUND_HALF_UP)
+        return v
     if precisao is None or not isinstance(v, (datetime.datetime, datetime.time)):
         return v
     q = 10 ** (6 - min(6, int(precisao)))
@@ -4058,13 +4065,13 @@ class CargaMapa(carga.Carga):
                         pend.append(("valor_fora_do_dominio", "media"))
                     if dc in so_cri:
                         if x is not None or not ic[3]:
-                            v[dc] = _truncar(x, ic[2])
+                            v[dc] = _truncar(x, ic[2], ic[4] if len(ic) > 4 else None)
                         continue
                     nomes.append(dc)
                     if x is None and ic[3]:  # NOT NULL com padrão: o destino decide; o resumo usa o valor relido
                         cs.append(_PADRAO(dc))
                         continue
-                    x = _truncar(x, ic[2])
+                    x = _truncar(x, ic[2], ic[4] if len(ic) > 4 else None)
                     v[dc] = x
                     cs.append(x)
                 for dc in sufixo:  # recusas-fase2 (M11): colisão na chave única ganha o sufixo da chave da origem
