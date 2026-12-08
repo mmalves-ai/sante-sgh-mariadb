@@ -135,6 +135,13 @@ def conflito(cm, t, kx, dt, rid, nomes, v):
     if not linha:
         return False
     antes = dict(zip(cols, linha[0]))
+    # PAR-E: a coluna `#seq:` que esta execução pôs na faixa temporária (I-3) não é edição do destino: o valor lido é
+    # o temporário da própria renumeração, que a regravação troca pelo 1..n final; a edição de outra coluna segue
+    temp = [c for (_t, d, c, _l, _e, piso) in (getattr(cm, "__dict__", {}).get("_seq_temp_fim") or ())
+            if d == dt and c in antes and isinstance(antes[c], int) and antes[c] >= piso]
+    for c in temp:
+        antes.pop(c)
+    cols = [c for c in cols if c not in temp]
     difs = [c for c in cols if canon(antes[c]) != canon(v[c])]
     if not difs:  # PAR-D: nenhuma coluna declarada difere da origem: não há edição a guardar nem conflito
         return False

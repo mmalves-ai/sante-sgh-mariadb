@@ -6453,11 +6453,14 @@ class CargaMapa(carga.Carga):
         cont_seq = {}
         inicio, n = time.monotonic(), 0
         remap = t in self.__dict__.get("_regravar", ())  # recusas-fase3 (R2c): regravar no lugar, pelo caminho do Sincronizar
-        if remap:  # I-3 (b): a numeração `#seq:` regravada no lugar não colide na chave única com a numeração antiga
-            self._seq_temporaria(p, dts, ents)
         suporta = (self.sinc or remap) and sincronizar_mod.suporta(self, p)
         if suporta:
+            # PAR-E: o resumo atual do destino (edição desde a última execução) é lido ANTES da numeração temporária
+            # desta execução; lido depois, toda linha renumerada parecia editada no destino (exec 84: 51.302 conflitos
+            # falsos de GECTRVMM em `sequencia`, todos com o temporário 65535, 65534...)
             sincronizar_mod.estado_destino(self, p, ents)
+        if remap:  # I-3 (b): a numeração `#seq:` regravada no lugar não colide na chave única com a numeração antiga
+            self._seq_temporaria(p, dts, ents)
         blocos = {}
         # ESC-D2 (3): o principal que soma vai ao bloco também no Sincronizar (sinal de uma chamada só, sem mudar a
         # assinatura que os falsos de teste e a divisão por faixa usam)
