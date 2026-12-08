@@ -118,7 +118,9 @@ class Plano(unittest.TestCase):
         s = self.cols("FCDIAINT", "conta_hospitalar_segurado")
         self.assertEqual(s["conta_hospitalar_id"]["passos"][0]["modo"], "alt_composta")
         self.assertEqual(s["numero_carteira"]["passos"][-1], {"coluna": "MATRIC"})
-        self.assertEqual(self.cols("FCDIAINT", "conta_hospitalar")["observacao"]["coluna"], "DIAG")
+        # ESC-A: o diagnóstico vai à coluna própria do formulário; a conta (dona da observação) só é completada pelo id
+        self.assertEqual(s["diagnostico_informado"]["coluna"], "DIAG")
+        self.assertEqual(set(self.cols("FCDIAINT", "conta_hospitalar")), {"id"})
         g = self.cols("RICGUIAS", "guia_fonte_pagadora")
         self.assertEqual(g["tipo_guia"]["coluna"], "=internacao")
         self.assertEqual([x.get("tabela") for x in g["paciente_id"]["passos"] if "tabela" in x], ["RICADINT", "RICADPAC"])

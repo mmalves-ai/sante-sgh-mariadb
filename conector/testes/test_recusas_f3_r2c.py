@@ -56,7 +56,8 @@ class Assinatura(unittest.TestCase):
 
     def test_remapear_declarado(self):
         tabs = {r["tabela"] for r in mapa.ler_tsv(os.path.join(MAPA, mapa.REMAPEAR))}
-        self.assertEqual(tabs, {"GECADTRA", "CCTPURGENCIA", "SITABELE"})  # R2b (correção): faixa antes da versão
+        # R2b (correção): faixa antes da versão; ESC-A: a observação da conta volta ao dono depois do diagnóstico
+        self.assertEqual(tabs, {"GECADTRA", "CCTPURGENCIA", "SITABELE", "FCCTAEXT"})
 
     def _regravar(self, ant, reprocessar, remap=()):
         cm = _cm()
