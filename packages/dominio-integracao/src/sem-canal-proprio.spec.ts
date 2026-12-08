@@ -63,7 +63,11 @@ describe('sem canal próprio de mensagem (regra 15a)', () => {
     // mesmos nas duas leituras e os de caractere multibyte (>= 0x80) não casam com nada. Arquivo triado vai à função
     // do domínio com o texto em UTF-8, como antes.
     const uniao = new RegExp(ENDERECOS_DE_CANAL_PROPRIO.map((r) => `(?:${r.source})`).join('|'), 'i');
-    expect(ENDERECOS_DE_CANAL_PROPRIO.every((r) => r.flags === 'i' && !/(^|[^\\])[.]|\\[wWsSbBD]|\[\^/.test(r.source))).toBe(true);
+    expect(
+      ENDERECOS_DE_CANAL_PROPRIO.every(
+        (r) => r.flags === 'i' && !/(^|[^\\])[.]|\\[wWsSbBD]|\[\^/.test(r.source),
+      ),
+    ).toBe(true);
     const achados = fontes
       .filter((f) => uniao.test(readFileSync(f, 'latin1')))
       .flatMap((f) => enderecosDeCanalProprio(relative(raiz, f), readFileSync(f, 'utf8')));
