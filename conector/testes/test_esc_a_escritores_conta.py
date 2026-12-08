@@ -5,7 +5,7 @@ ensaio_pc14, exec 81) e a conciliação da conta dava `editados_no_destino`. Pel
 (`_valores` sobre o plano real do mapa) e do UPDATE do complemento. Só dados falsos, sem banco."""
 import unittest
 
-from sante_conector import carga_mapa, mapa
+from sante_conector import carga_mapa, mapa, sincronizar
 try:
     from testes._motor_recusas_falso import motor, gravada
 except ImportError:
@@ -81,6 +81,41 @@ class DonoPorColuna(unittest.TestCase):
             self.assertEqual(carga_mapa.CargaMapa._gravar_ou_adotar(cm, "conta_hospitalar", v["conta_hospitalar"],
                                                                     (), True), (9055, False))
             self.assertEqual(b.sql, [])
+
+
+class SincronizarSemColuna(unittest.TestCase):
+    """ESC-A2: no Sincronizar, o complemento só pelo id (ramo `complementa` do carga_mapa) não toca a conta."""
+
+    def _cm(self):
+        b = _Banco()
+
+        class _Cm:
+            sinc_res = {"atualizadas": 0}
+
+            def _info(self, dt):
+                return {"id": 1, "observacao": 1, "alterado_em": 1, "versao": 1}
+
+            def _c(self):
+                return b
+        return _Cm(), b
+
+    def test_so_id_sem_update_e_sem_contar(self):
+        cm, b = self._cm()
+        self.assertEqual(sincronizar.atualizar(cm, "conta_hospitalar", 9055, {"id": 9055}), 9055)
+        self.assertEqual((b.sql, cm.sinc_res["atualizadas"]), ([], 0))
+
+    def test_com_coluna_segue_atualizando(self):
+        cm, b = self._cm()
+        sincronizar.atualizar(cm, "conta_hospitalar", 9055, {"id": 9055, "observacao": "texto falso"})
+        self.assertEqual(cm.sinc_res["atualizadas"], 1)
+        self.assertEqual(len(b.sql), 1)
+        self.assertIn("`versao`=`versao`+1", b.sql[0][0])
+
+    def test_padrao_sem_valor_segue_atualizando(self):
+        cm, b = self._cm()
+        sincronizar.atualizar(cm, "conta_hospitalar", 9055, {"id": 9055}, ["situacao"])
+        self.assertEqual(cm.sinc_res["atualizadas"], 1)
+        self.assertIn("DEFAULT(`situacao`)", b.sql[0][0])
 
 
 if __name__ == "__main__":

@@ -160,7 +160,12 @@ def atualizar(cm, dt, rid, v, padrao=()):
     (getattr(cm, "__dict__", {}).get("_lido_cab") or {}).pop((dt, rid), None)
     info = cm._info(dt)
     cols = [c for c in v if c not in ("id", "origem", "criado_em")]
-    sets = ["`%s`=%%s" % c for c in cols] + ["`%s`=DEFAULT(`%s`)" % (c, c) for c in padrao if c not in v]
+    padrao = [c for c in padrao if c not in v]
+    if not cols and not padrao:
+        # ESC-A2 (08/12/2026): nada da origem a reaplicar (ex.: complemento só pelo id, FCDIAINT -> conta_hospitalar):
+        # sem UPDATE, sem `versao`/`alterado_em` e sem contar; senão a conta viraria "editada" sem mudar nada
+        return rid
+    sets = ["`%s`=%%s" % c for c in cols] + ["`%s`=DEFAULT(`%s`)" % (c, c) for c in padrao]
     if "alterado_em" in info:
         sets.append("`alterado_em`=%s" % AGORA)
     if "versao" in info:
