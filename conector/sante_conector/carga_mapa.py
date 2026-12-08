@@ -1183,7 +1183,9 @@ def _ler_cond(cond, ler):
     if cond.get("alguma"):  # rodada K (K2): a outra coluna do `COL|OUTRA`
         ler(cond["alguma"])
     if cond.get("ordem"):  # CPE-D3: a outra coluna do `COL<=OUTRA`
-        ler(cond["ordem"][1])
+        for x in cond["ordem"][1:]:
+            if x:
+                ler(x)
     if cond.get("comparar_pai"):  # rodada J (J1): a coluna da encadeada do `COL<=[OUTRA>T>X]`
         ler(cond["comparar_pai"][1])
     if cond.get("passos"):
@@ -1299,6 +1301,19 @@ def _regra_sem_id(pend, idx):
 
 
 _ID_CRIADO = object()  # recusas fase 3: posição `id` do resumo da linha criada (`complementa_ou_cria`), trocada pelo id
+
+
+def _valor_ordem(x, linha, hora):
+    """CPE-D4 (revisão do D3): o lado do `COL<=OUTRA` pronto para comparar. Data sentinela ou nula: None. Com `+HORA`,
+    a data e hora montada como o `#data_hora:COL,HORA` (o mesmo valor gravado no destino); data sem hora contra data e
+    hora: a data vira 00h00 do dia (em Python, date <= datetime é TypeError)."""
+    if x is None or _data_sentinela(x):
+        return None
+    if hora:
+        return _data_hora(x, linha.get(hora))[0]
+    if isinstance(x, datetime.date) and not isinstance(x, datetime.datetime):
+        return datetime.datetime.combine(x, datetime.time())
+    return x
 
 
 def _data_sentinela(v):
@@ -1660,15 +1675,15 @@ class CargaMapa(carga.Carga):
         if cond.get("difere"):  # rodada F (C2): `COL<>OUTRA`; alguma nula: dentro; iguais: fora
             w = linha.get(cond["difere"])
             return v is None or w is None or _texto_cmp(v) != _texto_cmp(w)
-        if cond.get("ordem"):  # CPE-D3: `COL<=OUTRA`; alguma nula ou data sentinela (a conversão já a anula): dentro;
-            op, outra = cond["ordem"]  # tipos que não se comparam: fora
-            w = linha.get(outra)
-            if v is None or w is None or _data_sentinela(v) or _data_sentinela(w):
+        if cond.get("ordem"):  # CPE-D3: `COL[+HORA]<=OUTRA[+HORA]`; alguma nula ou data sentinela: dentro
+            op, outra, h1, h2 = cond["ordem"]
+            v, w = _valor_ordem(v, linha, h1), _valor_ordem(linha.get(outra), linha, h2)
+            if v is None or w is None:
                 return True
             try:
                 return {"<=": v <= w, ">=": v >= w, "<": v < w, ">": v > w}[op]
-            except TypeError:
-                return False
+            except TypeError:  # CPE-D4: tipos que não se comparam nunca ficam "fora" em silêncio (o CHECK mostra)
+                return True
         if cond.get("alguma"):  # rodada K (K2): `COL|OUTRA`; alguma com valor (aparado): dentro; as duas vazias: fora
             return any(x is not None and _texto_cmp(x) != "" for x in (v, linha.get(cond["alguma"])))
         if cond.get("igual"):  # rodada G (G1): `COL==OUTRA`; as duas com valor e iguais: dentro; alguma nula: fora

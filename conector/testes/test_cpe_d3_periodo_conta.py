@@ -26,19 +26,20 @@ class PeriodoDaConta(unittest.TestCase):
         p["destinos"] = ["conta_hospitalar"]
         cls.p = p
 
-    def _conta(self, baixa, alta):
+    def _conta(self, baixa, alta, hor_bai="0800", hor_alt="1000"):
         cm = motor({})
         cm._estab = 1
         cm.info = {"conta_hospitalar": {"id": (False, "bigint", None, False, None),
                                         "inicio_em": (True, "datetime", None, False, None),
                                         "fim_em": (True, "datetime", None, False, None)}}
-        linha = _Linha(ID=7, TIPO_CTA="I", BAIXA=baixa, HOR_BAI="0800", ALTA=alta, HOR_ALT="1000")
+        linha = _Linha(ID=7, TIPO_CTA="I", BAIXA=baixa, HOR_BAI=hor_bai, ALTA=alta, HOR_ALT=hor_alt)
         r = cm._valores(self.p, linha, "7")
         vals = {k: v for _, d in r[0]["conta_hospitalar"] for k, v in d.items()}
         return vals, {x[0] for x in r[2]}, r[3]
 
     def test_baixa_depois_da_alta_grava_sem_inicio_e_avisa(self):
-        v, pend, rec = self._conta(D.date(2022, 3, 20), D.date(2022, 3, 5))
+        # CPE-D4 (revisão do D3): na origem BAIXA é DATE e ALTA é TIMESTAMP (date <= datetime é TypeError em Python)
+        v, pend, rec = self._conta(D.date(2022, 3, 20), D.datetime(2022, 3, 5, 0, 0))
         self.assertIsNone(rec)
         self.assertIsNone(v["inicio_em"])
         self.assertEqual(v["fim_em"], D.datetime(2022, 3, 5, 10, 0))
@@ -46,9 +47,27 @@ class PeriodoDaConta(unittest.TestCase):
         self.assertNotIn("inicio_conta_nao_informado", pend)
 
     def test_periodo_certo_fica_igual(self):
-        v, pend, _ = self._conta(D.date(2022, 3, 1), D.date(2022, 3, 5))
-        self.assertEqual(v["inicio_em"], D.datetime(2022, 3, 1, 8, 0))
+        for alta in (D.date(2022, 3, 5), D.datetime(2022, 3, 5, 0, 0)):  # DATE ou TIMESTAMP na alta
+            v, pend, _ = self._conta(D.date(2022, 3, 1), alta)
+            self.assertEqual(v["inicio_em"], D.datetime(2022, 3, 1, 8, 0))
+            self.assertNotIn("inicio_conta_depois_da_alta", pend)
+
+    def test_mesmo_dia_compara_a_hora(self):
+        v, pend, _ = self._conta(D.date(2022, 3, 5), D.datetime(2022, 3, 5, 0, 0))  # baixa 08h, alta 10h
+        self.assertEqual(v["inicio_em"], D.datetime(2022, 3, 5, 8, 0))
         self.assertNotIn("inicio_conta_depois_da_alta", pend)
+        v, pend, rec = self._conta(D.date(2022, 3, 5), D.datetime(2022, 3, 5, 0, 0), hor_bai="1400")  # alta 10h
+        self.assertIsNone(rec)
+        self.assertIsNone(v["inicio_em"])
+        self.assertEqual(v["fim_em"], D.datetime(2022, 3, 5, 10, 0))
+        self.assertIn("inicio_conta_depois_da_alta", pend)
+
+    def test_tipos_que_nao_se_comparam_ficam_dentro(self):
+        cm = motor({})
+        c = mapa.condicao("BAIXA<=ALTA")
+        self.assertTrue(cm._cond(_Linha(BAIXA=D.date(2022, 3, 5), ALTA="texto"), c))
+        self.assertTrue(cm._cond(_Linha(BAIXA=D.date(2022, 3, 1), ALTA=D.datetime(2022, 3, 5, 0, 0)), c))
+        self.assertFalse(cm._cond(_Linha(BAIXA=D.date(2022, 3, 6), ALTA=D.datetime(2022, 3, 5, 23, 0)), c))
 
     def test_alta_sentinela_ou_nula_nao_e_inversao(self):
         for alta in (D.date(1899, 12, 30), None):
@@ -65,7 +84,8 @@ class PeriodoDaConta(unittest.TestCase):
 
     def test_condicao_de_ordem(self):
         c = mapa.condicao("BAIXA<=ALTA")
-        self.assertEqual(c["ordem"], ("<=", "ALTA"))
+        self.assertEqual(c["ordem"], ("<=", "ALTA", None, None))
+        self.assertEqual(mapa.condicao("BAIXA+HOR_BAI<=ALTA+HOR_ALT")["ordem"], ("<=", "ALTA", "HOR_BAI", "HOR_ALT"))
         self.assertIsNone(mapa.condicao("BAIXA<=ALTA>T>X"))
         self.assertNotIn("ordem", mapa.condicao("CONV>0"))  # o comparador numérico segue o dele
 

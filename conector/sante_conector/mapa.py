@@ -307,8 +307,11 @@ _IGUAL = re.compile(r"([A-Z0-9_$]+)==([A-Z0-9_$]+)(?:!([a-z][a-z0-9_]*))?")
 # a duplicata exata pela gêmea (mesmo nome e sigla) e o seu contrário; pai que não acha: FORA nos dois
 # CPE-D3: `COL<=OUTRA` (e `>=`, `<`, `>`), duas colunas da mesma linha em ordem (data, número): alguma nula ou data
 # sentinela: DENTRO
-# (a ordem só exclui o que contradiz); tipos que não se comparam: FORA (ex.: `se:BAIXA<=ALTA` no início da conta)
-_ORDEM = re.compile(r"([A-Z0-9_$]+)(<=|>=|<|>)([A-Z][A-Z0-9_$]*)(?:!([a-z][a-z0-9_]*))?")
+# (a ordem só exclui o que contradiz). CPE-D4 (revisão do D3): cada lado aceita `DATA+HORA` (a data e hora montada
+# como o `#data_hora:DATA,HORA`, ex.: `se:BAIXA+HOR_BAI<=ALTA+HOR_ALT`); data contra data e hora compara a data como
+# 00h00 desse dia; tipos que não se comparam ficam DENTRO (nunca "fora" em silêncio: o CHECK do destino mostra)
+_ORDEM = re.compile(r"([A-Z0-9_$]+)(?:\+([A-Z0-9_$]+))?(<=|>=|<|>)([A-Z][A-Z0-9_$]*)(?:\+([A-Z0-9_$]+))?"
+                    r"(?:!([a-z][a-z0-9_]*))?")
 _COMPARA_PAI = re.compile(r"([A-Z0-9_$]+)(==|<>|>=|<=|>|<)\[([A-Z0-9_$]+)>([^\]]+)\](?:!([a-z][a-z0-9_]*))?")
 
 
@@ -358,8 +361,8 @@ def condicao(spec):
                 "difere": md.group(2)}
     mo = _ORDEM.fullmatch(spec)  # CPE-D3: `COL<=OUTRA`
     if mo:
-        return {"coluna": mo.group(1), "passos": None, "valores": None, "regra": mo.group(4) or "", "cod": None,
-                "ordem": (mo.group(2), mo.group(3))}
+        return {"coluna": mo.group(1), "passos": None, "valores": None, "regra": mo.group(6) or "", "cod": None,
+                "ordem": (mo.group(3), mo.group(4), mo.group(2), mo.group(5))}
     mp = _COMPARA_PAI.fullmatch(spec)  # rodada J (J1): `COL<=[OUTRA>T>X]`
     if mp:
         pp = passos_ref(mp.group(4))
