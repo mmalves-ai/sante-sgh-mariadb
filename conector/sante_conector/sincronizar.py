@@ -136,6 +136,8 @@ def conflito(cm, t, kx, dt, rid, nomes, v):
         return False
     antes = dict(zip(cols, linha[0]))
     difs = [c for c in cols if canon(antes[c]) != canon(v[c])]
+    if not difs:  # PAR-D: nenhuma coluna declarada difere da origem: não há edição a guardar nem conflito
+        return False
     with cm._c() as c:
         c.execute("INSERT INTO %s.conflito_sincronizar (execucao_id, tabela_origem, chave_original, tabela_destino,"
                   " id_destino, colunas, edicao_destino, valor_origem, criado_em) VALUES (%%s,%%s,%%s,%%s,%%s,%%s,%%s,"
