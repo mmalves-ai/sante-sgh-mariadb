@@ -1460,6 +1460,9 @@ def canon(v, precisao=None):
     return carga.fmt(v)
 
 
+_HD_RELER = bytes(32)  # ESC-C: resumo do destino a reler no bloco, depois do UPDATE em lote (`_rl_reler`)
+
+
 class _AvisoNoLote(Exception):
     """INSERT de várias linhas que gerou aviso (conversão silenciosa): o lote é desfeito e refeito em pedaços."""
 
@@ -1961,7 +1964,8 @@ class CargaMapa(carga.Carga):
         rf = self.__dict__.get("_d7_refs")
         rf = rf if rf and rf[0] == t else None
         px = self._x1_chaves(t, nomes, sel)  # X-1: a própria chave, com o de-para da tabela grande no banco
-        if rf is None and px is None:
+        rl = self._rl_pre(t, nomes, sel)  # ESC-C: o lido da regravação em bloco, por bloco de linhas
+        if rf is None and px is None and rl is None:
             yield from it
             return
         ix = [(r, [nomes.index(c) for c in cs if c in nomes]) for r, cs in rf[1]] if rf else []
@@ -1971,6 +1975,8 @@ class CargaMapa(carga.Carga):
                 self._prefetch_bloco(ix, buf if sel is None else [y[sel] for y in buf], nomes, rf[2])
             if px:
                 px(buf)
+            if rl:
+                rl(buf)
         buf = []
         for x in it:
             buf.append(x)
@@ -4433,6 +4439,23 @@ class CargaMapa(carga.Carga):
                 return True
         return False
 
+    def _rl_pre(self, t, nomes, sel=None):
+        """ESC-C: prefetch do que a regravação em bloco confere (`_rl_prefetch`), uma vez por bloco da leitura."""
+        rl = self.__dict__.get("_rl")
+        if rl is None or rl[0] != t or sel is not None or not rl[4] or not rl[6]:
+            # no Sincronizar (quase tudo igual) o lido é por linha alterada, na decisão; na regravação, por bloco
+            return None
+        cs = rl[4]
+        try:
+            ix = [nomes.index(c) for c in cs]
+        except ValueError:
+            return None
+
+        def pre(buf):
+            self._rl_prefetch(["|".join(self._chave(x[c]) for c in cs) if isinstance(x, dict) else
+                               "|".join(self._chave(x[i]) for i in ix) for x in buf])
+        return pre
+
     def _x1_chaves(self, t, nomes, sel=None):
         """X-1: prefetch das chaves da própria linha (principal e `chave/destino` dos secundários) quando o de-para da
         tabela em curso está no banco (`_x1_depara`); None fora disso. Uma consulta por bloco, como os pais da D7."""
@@ -4826,7 +4849,7 @@ class CargaMapa(carga.Carga):
                 tam += sum(len(x) for x in linhas[j] if isinstance(x, (bytes, str)))
                 j += 1
             c.execute(cab + ",".join([tupla] * (j - i)) + fim, [x for a in linhas[i:j] for x in a])
-            if j - i > 1 and getattr(c._result, "warning_count", 0):
+            if j - i > 1 and getattr(getattr(c, "_result", None), "warning_count", 0):
                 # no INSERT de várias linhas o MariaDB troca NULL em coluna NOT NULL pelo padrão implícito, com aviso
                 # (linha a linha é o erro 1048): todo aviso desfaz o lote, que é refeito até a linha sozinha
                 raise _AvisoNoLote()
@@ -4854,11 +4877,13 @@ class CargaMapa(carga.Carga):
         for rec in recs:
             for tabela, cols, com_data, args in rec["ins"]:
                 grupos.setdefault((tabela, cols, com_data), []).append(args)
-        reg = [a for rec in recs for a in rec["reg"]]
         c.execute("SAVEPOINT bloco_conector_%d" % nivel)
         try:
             for (tabela, cols, com_data) in sorted(grupos, key=lambda k: ordem[k[0]]):
                 self._sql_lote(c, *self._sql_ins(tabela, cols, com_data), grupos[(tabela, cols, com_data)])
+            self._rl_executar(c, recs, True)  # ESC-C: regravação em bloco, depois o relido e o controle
+            self._rl_reler(c, recs)
+            reg = [a for rec in recs for a in rec["reg"]]
             if reg:
                 self._sql_lote(c, *self._sql_reg(), reg)
             if nivel == 0:
@@ -4884,6 +4909,8 @@ class CargaMapa(carga.Carga):
                     cab, tupla, fim = self._sql_ins(tabela, cols, com_data)
                     c.execute(cab + tupla, args)
                 i = len(rec["ins"])
+                self._rl_executar(c, [rec], False)
+                self._rl_reler(c, [rec])
                 if rec["reg"]:
                     self._sql_lote(c, *sreg, rec["reg"])
             except pymysql.err.MySQLError as e:
@@ -4922,6 +4949,9 @@ class CargaMapa(carga.Carga):
                     self.cont[k] -= x
                 for ent, k in rec["origem"]:
                     self.origem.get(ent, {}).pop(k, None)
+                n_us = sum(1 for x in rec.get("upd") or () if x[0] == "us")
+                if n_us:  # ESC-C: a reaplicação do secundário que não ficou no banco (como `_linha_nova`)
+                    self.sinc_res["atualizadas"] -= n_us
                 if rec["adiadas"]:
                     del self.adiadas[rec["adiadas"][0]:rec["adiadas"][1]]
                 desfeitos.update((tb, a[cols.index("id")]) for tb, cols, _, a in rec["ins"][rec["falhou_em"]:])
@@ -4932,6 +4962,9 @@ class CargaMapa(carga.Carga):
                 tab, chave, entidade, h = rec["linha"]
                 self.cont["recusas_por_restricao"] += 1
                 self._recusar(tab, chave, entidade, h, "restricao_destino_%d" % cod, "critica", det)
+                if rec.get("ao_falhar"):  # ESC-C: regravação recusada: a linha antiga fica, como na linha a linha
+                    rec["ao_falhar"]()
+                    continue
                 self.prop.registrar(tab, chave, self.existente[tab][chave][3] or "recusada", "critica")
             self._prox_id = {}
         finally:
@@ -5016,6 +5049,13 @@ class CargaMapa(carga.Carga):
             if ids:
                 return ids[0][0], True
         if adotar and all(v.get(a) is not None or a in nulo for a in adotar):
+            rl = self.__dict__.get("_rl_rid")
+            if rl is not None and ultima is not None and getattr(self, "_adiando", False):
+                # ESC-C: regravação em bloco (`_rl_decidir` provou, pela consulta em lote, o mesmo caminho da linha a
+                # linha: um só registro com a chave, criado pela migração, só esta versão registrada, sem histórico)
+                self._rl_rid = None
+                self._ultima_vence_lote(dt, rl, v, adotar, fixas, ultima)
+                return rl, True
             cab = (getattr(self, "_ad_cabeca", None) or {}).get(dt)
             if getattr(self, "_adiando", False) and dt in (getattr(self, "_ad_chaves", None) or {}):
                 # V1-a: linha adiada só quando `_ad_livre` provou que nenhuma linha do destino casa: cria, sem SELECT
@@ -5237,6 +5277,199 @@ class CargaMapa(carga.Carga):
         for a, b in dict.fromkeys(h[:2] for h in novas):
             if (a, b) == (t, chave) or (a, b) not in antes:  # a linha em gravação sempre; outra, só ao ganhar histórico
                 self._pendencia(a, b, "mescla_conflito_origem_guardada", "baixa")
+
+    def _ultima_vence_lote(self, dt, rid, v, adotar, fixas, ordem):
+        """ESC-C: o efeito de `_ultima_vence` no registro com só esta versão registrada e sem histórico (`outras` vazia,
+        não legado): a versão é regravada (DELETE + INSERT em `versao_mescla_migracao`) e vence inteira (UPDATE das
+        mesmas colunas, sem `versao`/`alterado_em`, como na linha a linha); nada vai ao histórico. As gravações vão
+        ao bloco (`_gravar_recs`), em lote."""
+        self.__dict__.get("_lido_cab", {}).pop((dt, rid), None)
+        t, chave = self._linha or ("", "")
+        chave = str(chave)
+        cols = sorted(k for k in v if k not in ("id", "origem") and k not in (adotar or ()) and (dt, k) not in fixas)
+        cheias = [k for k in cols if v[k] is not None and not (isinstance(v[k], str) and not v[k].strip())]
+        up = self._fila[-1].setdefault("upd", [])
+        up.append(("vm", dt, rid, t, chave, ordem, ",".join(cheias)))
+        if cols:
+            up.append(("up", dt, tuple(cols), tuple(v[k] for k in cols), rid))
+
+    # ----- ESC-C: regravação em bloco quando o mapa muda (horário de administração, 6,28 M a ~350/s na exec 80) -----
+    _RL_TIPOS = (int, decimal.Decimal, datetime.datetime, datetime.date)
+    _RL_VALORES = (type(None), int, bool, decimal.Decimal, str, datetime.datetime, datetime.date, datetime.time,
+                   datetime.timedelta)
+    _RL_OPCOES = frozenset(("adotar", "adotar_nulo", "ultima_vence"))
+    _RL_OPCOES_SEC = frozenset(("opcional", "se", "exige"))
+    RL_LOTE_SQL = 200
+
+    def _rl_preparar(self, p, regravar, em_lote=True):
+        """ESC-C: a tabela cuja linha alterada (regravação pelo mapa ou Sincronizar) pode ir ao bloco: um destino só,
+        adoção com `ultima_vence:` e nenhuma outra opção, nenhuma coluna `@id`/`#item@`, sem gêmeas nem ligação ao
+        espelho e com a coluna `origem`. `CONECTOR_SEM_LOTE=1` ou `CONECTOR_REGRAVAR_LINHA=1`: linha a linha."""
+        self._rl, self._rl_rid, self._rl_cache = None, None, {}
+        if not regravar or os.environ.get("CONECTOR_SEM_LOTE") == "1" \
+                or os.environ.get("CONECTOR_REGRAVAR_LINHA") == "1":
+            return
+        dts, ops = p["destinos"], p.get("opcoes") or {}
+        if p.get("gemeas") or p.get("ligacoes") or p["tabela"] in PROVISORIO or (p.get("ordem_gravacao") or [0])[0]:
+            return
+        dt, op = dts[0], ops.get(dts[0]) or {}
+        if not (op.get("adotar") and op.get("ultima_vence")) or {k for k, x in op.items() if x} - self._RL_OPCOES:
+            return
+        if any(c["coluna"].startswith(("@id", "#item@")) for c in p["colunas"][dt]) or self._desdobrado(p, dt):
+            return
+        for d in dts[1:]:  # secundário (evento do horário): reaplicado no mesmo id, `@id` = o principal
+            if {k for k, x in (ops.get(d) or {}).items() if x} - self._RL_OPCOES_SEC or any(
+                    c["coluna"] != "@id" and c["coluna"].startswith(("@", "#item@")) for c in p["colunas"][d]):
+                return
+        if "origem" not in self._info(dt):
+            return
+        self._rl = (p["tabela"], dt, tuple(op["adotar"]), frozenset(op.get("adotar_nulo") or ()), tuple(p["chave"] or ()),
+                    tuple(dts[1:]), em_lote)
+
+    def _rl_prefetch(self, chaves):
+        """ESC-C: o que a linha a linha consultaria a cada linha alterada, em 4 consultas por lote de chaves: o
+        registro (chave de adoção e `origem`), quantos OUTROS registros têm a mesma chave (comparação coluna a coluna
+        no próprio banco, `<=>` nas de `adotar_nulo:`), as versões registradas e se há histórico."""
+        t, dt, ad, nul = self._rl[:4]
+        ex = self.existente.get(t) or {}
+        rids = sorted({a[0] for a in (ex.get(k) for k in chaves) if a and a[0] is not None} - set(self._rl_cache))
+        self._garantir("versao_mescla_migracao", continuidade.DDL_VERSAO_MESCLA)
+        self._garantir("historico_mescla_migracao", continuidade.DDL_MESCLA)
+        for i in range(0, len(rids), 1000):
+            ids = rids[i:i + 1000]
+            em = ",".join(["%s"] * len(ids))
+            regs, hist, outros = {}, set(), {}
+            for r, a, b, o in self._todas("SELECT registro_id, tabela_origem, chave_origem, ordem FROM"
+                                          " versao_mescla_migracao WHERE tabela_destino=%%s AND registro_id IN (%s)"
+                                          % em, tuple([dt] + ids)):
+                regs.setdefault(r, []).append((a, str(b), o))
+            for (r,) in self._todas("SELECT DISTINCT registro_id FROM historico_mescla_migracao WHERE"
+                                    " tabela_destino=%%s AND registro_id IN (%s)" % em, tuple([dt] + ids)):
+                hist.add(r)
+            for r, n in self._todas("SELECT a.id, COUNT(b.id) FROM `%s` a JOIN `%s` b ON b.id<>a.id AND %s WHERE a.id"
+                                    " IN (%s) GROUP BY a.id" % (dt, dt, " AND ".join(
+                                        "b.`%s`%sa.`%s`" % (c, "<=>" if c in nul else "=", c) for c in ad), em),
+                                    tuple(ids)):
+                outros[r] = n
+            for x in self._todas("SELECT id, origem, %s FROM `%s` WHERE id IN (%s)" % (
+                    ", ".join("`%s`" % c for c in ad), dt, em), tuple(ids)):
+                self._rl_cache[x[0]] = (tuple(x[2:]), x[1], outros.get(x[0], 0), regs.get(x[0], []), x[0] in hist)
+
+    def _rl_secundarios(self, t, chave, vals, campos):
+        """ESC-C: cada secundário da linha (no máximo um item, sem sufixo) já registrado e reaplicável no mesmo id sem
+        conversa com o banco: não compartilhado, sem edição no destino (`_estado`, o conflito) e sem padrão do destino;
+        o secundário sem item na linha fica como na linha a linha (nada é gravado nele)."""
+        for d in self._rl[5]:
+            its = vals.get(d) or []
+            if not its:
+                continue
+            if len(its) != 1 or its[0][0] or any(isinstance(x, _PADRAO) for _, cs in campos[d] for x in cs):
+                return False
+            if any(type(x) not in self._RL_VALORES for x in its[0][1].values()):
+                return False
+            kx = "%s/%s" % (chave, d)
+            e = (self.existente.get(t) or {}).get(kx)
+            if e is None or e[0] is None or self._compartilhado(t, d, e[0]) > 1 \
+                    or (self.__dict__.get("_estado") or {}).get((d, kx)) is not None:
+                return False
+        return True
+
+    def _rl_decidir(self, t, chave, ant, v, pnul):
+        """ESC-C: id do registro quando a linha alterada tem, com certeza, o caminho da linha a linha que só regrava
+        (`_gravar_ou_adotar` -> `_ultima_vence` com `outras` vazia); None: linha a linha, como antes. Decide: a chave
+        de adoção nova é a do próprio registro (mesmo tipo e valor: inteiro, decimal, data), nenhum outro registro a
+        tem, o registro foi criado pela migração, a única versão registrada é esta linha (não barrada) e não há
+        histórico. Valores de tipo fora dos conhecidos (ex.: ponto flutuante, bytes): linha a linha."""
+        _t, dt, ad, nul = self._rl[:4]
+        rid = ant[0] if ant is not None else None
+        if rid is None or _adocao_barrada({"ultima_vence": True, "adotar_nulo": nul}, dt, pnul):
+            return None
+        if any(type(x) not in self._RL_VALORES for x in v.values()):
+            return None
+        if rid not in self._rl_cache:
+            self._rl_prefetch([chave])
+        e = self._rl_cache.pop(rid, None)
+        if e is None:
+            return None
+        chv, origem, outros, regs, hist = e
+        if origem != "migracao" or outros or hist or len(regs) != 1 or regs[0][:2] != (t, str(chave)) \
+                or regs[0][2] == self._BARRADA:
+            return None
+        for a, x in zip(ad, chv):
+            y = v.get(a)
+            if y is None and x is None and a in nul:
+                continue
+            if y is None or x is None or type(y) is not type(x) or type(y) not in self._RL_TIPOS or y != x:
+                return None
+        return rid
+
+    def _rl_executar(self, c, recs, lote):
+        """ESC-C: as gravações da regravação em bloco (`upd`): no lote, UPDATE ... CASE id por grupo de colunas e
+        DELETE/INSERT de `versao_mescla_migracao` em várias linhas; fora do lote (uma linha, sob o SAVEPOINT dela),
+        as mesmas instruções da linha a linha. Aviso no lote: refeito em pedaços (`_AvisoNoLote`)."""
+        ups, vms = {}, []
+        for rec in recs:
+            for op in rec.get("upd") or ():
+                if op[0] in ("up", "us"):  # "us": secundário reaplicado (`sincronizar.atualizar`), com versão e data
+                    ups.setdefault((op[1], op[2], op[5] if op[0] == "us" else ""), []).append((op[4], op[3]))
+                else:
+                    vms.append(op[1:])
+        if not lote:
+            for dt, rid, t, chave, ordem, cheias in vms:
+                c.execute("DELETE FROM versao_mescla_migracao WHERE tabela_destino=%s AND registro_id=%s"
+                          " AND tabela_origem=%s AND chave_origem=%s", (dt, rid, t, chave))
+                c.execute("INSERT INTO versao_mescla_migracao (tabela_destino, registro_id, tabela_origem,"
+                          " chave_origem, ordem, preenchidas, criado_em) VALUES (%%s,%%s,%%s,%%s,%%s,%%s,%s)" % AGORA,
+                          (dt, rid, t, chave, ordem, cheias))
+            for (dt, cols, extra), xs in ups.items():
+                for rid, vals in xs:
+                    c.execute("UPDATE `%s` SET %s WHERE id=%%s" % (dt, ", ".join(
+                        ["`%s`=%%s" % k for k in cols] + ([extra] if extra else []))), list(vals) + [rid])
+            return
+        n = self.RL_LOTE_SQL
+        for (dt, cols, extra), xs in ups.items():
+            for i in range(0, len(xs), n):
+                pd = xs[i:i + n]
+                quando = " ".join(["WHEN %s THEN %s"] * len(pd))
+                c.execute("UPDATE `%s` SET %s WHERE id IN (%s)" % (dt, ", ".join(
+                    ["`%s`=CASE id %s END" % (k, quando) for k in cols] + ([extra] if extra else [])),
+                    ",".join(["%s"] * len(pd))),
+                    [y for j in range(len(cols)) for rid, vals in pd for y in (rid, vals[j])] + [r for r, _ in pd])
+                if len(pd) > 1 and getattr(getattr(c, "_result", None), "warning_count", 0):
+                    raise _AvisoNoLote()
+        for i in range(0, len(vms), n):
+            pd = vms[i:i + n]
+            c.execute("DELETE FROM versao_mescla_migracao WHERE %s" % " OR ".join(
+                ["(tabela_destino=%s AND registro_id=%s AND tabela_origem=%s AND chave_origem=%s)"] * len(pd)),
+                [y for x in pd for y in x[:4]])
+            c.execute("INSERT INTO versao_mescla_migracao (tabela_destino, registro_id, tabela_origem, chave_origem,"
+                      " ordem, preenchidas, criado_em) VALUES " + ",".join(
+                          ["(%%s,%%s,%%s,%%s,%%s,%%s,%s)" % AGORA] * len(pd)), [y for x in pd for y in x])
+
+    def _rl_reler(self, c, recs):
+        """ESC-C: o resumo do destino da linha regravada em bloco é o RELIDO depois do UPDATE (como na linha a linha,
+        `cs` relido do registro adotado): relido em lote e posto no controle (`reg`), no de-para e no resumo."""
+        grupos = {}
+        for rec in recs:
+            for x in rec.get("reler") or ():
+                grupos.setdefault((x[0], x[2]), []).append((rec, x))
+        for (dt, nomes), xs in grupos.items():
+            lido = {}
+            for i in range(0, len(xs), 1000):
+                ids = sorted({x[1] for _, x in xs[i:i + 1000]})
+                c.execute("SELECT id, %s FROM `%s` WHERE id IN (%s)" % (
+                    ", ".join("`%s`" % k for k in nomes), dt, ",".join(["%s"] * len(ids))), ids)
+                lido.update((r[0], r[1:]) for r in c.fetchall())
+            for rec, (_dt, rid, _n, t, k, ent, ko, j) in xs:
+                hd = hashlib.sha256("|".join(canon(x) for x in lido[rid]).encode()).digest()
+                r = rec["reg"][j]
+                rec["reg"][j] = r[:5] + (hd,) + r[6:]
+                e = (self.existente.get(t) or {}).get(k)
+                if e is not None and e[0] == rid:
+                    self.existente[t][k] = e[:2] + (hd,) + e[3:]
+                o = self.origem.get(ent)
+                if o is not None and ko in o:
+                    o[ko] = hd.hex()
 
     def _mesclar(self, dt, rid, v):
         """Mescla NÃO destrutiva (ADR 0007, 20): coluna vazia no destino recebe a da origem; conflito mantém o
@@ -5950,6 +6183,7 @@ class CargaMapa(carga.Carga):
             sincronizar_mod.estado_destino(self, p, ents)
         blocos = {}
         adiavel = self._adiavel(p, adotar=not suporta)
+        self._rl_preparar(p, suporta and (self.sinc or remap), remap)  # ESC-C
         self._ad_chaves = {}
         if adiavel and self._ad_lote:
             self._ad_carregar()
@@ -6125,6 +6359,7 @@ class CargaMapa(carga.Carga):
             def gravar(aplicar=aplicar, sd=sd, fixas=frozenset(getattr(self, "_fixas", ())), dif=tuple(dif),
                        pnul=pnul):
                 ids, adot = {}, {}  # adot: destino adotado nesta linha (R2b, somar_na_adocao)
+                reler = self.__dict__.get("_rl_rid")  # ESC-C: a linha regravada em bloco (`_rl_decidir`)
                 dif_feitas = set()
                 for x in dif:  # destino da coluna sem linha a gravar: a coluna fica nula (pendência como antes)
                     if not vals.get(x.col[0]):
@@ -6272,6 +6507,8 @@ class CargaMapa(carga.Carga):
                             self.cont["adotadas"] = self.cont.get("adotadas", 0) + 1
                             if nomes and self._adiando and dt in (getattr(self, "_ad_cabeca", None) or {}):
                                 cs = self._lido_cabecalho(dt, rid, nomes, ())  # M2: o cabeçalho, sem esvaziar
+                            elif nomes and reler == rid:  # ESC-C: relido no bloco, depois do UPDATE em lote
+                                cs = None
                             elif nomes:
                                 cs = list(self._todas("SELECT %s FROM `%s` WHERE id=%%s" % (
                                     ", ".join("`%s`" % c for c in nomes), dt), (rid,))[0])
@@ -6280,10 +6517,14 @@ class CargaMapa(carga.Carga):
                             lido = dict(zip(pad, self._todas("SELECT %s FROM `%s` WHERE id=%%s" % (
                                 ", ".join("`%s`" % c for c in pad), dt), (rid,))[0]))
                             cs = [lido[x] if isinstance(x, _PADRAO) else x for x in cs]
-                        hd = hashlib.sha256("|".join(canon(x) for x in cs).encode()).digest()
+                        hd = _HD_RELER if cs is None else hashlib.sha256("|".join(canon(x) for x in cs).encode()).digest()
                         k = chave if (i == 0 and not itens_principal) or dt == alt_p else "%s/%s%s" % (
                             chave, dt, "/" + suf if suf else "")
                         self._registrar(t, k, dts[i] if i else ents[0], rid, h, hd)  # R3a: alt_p, chave da linha
+                        if cs is None:
+                            self._fila[-1].setdefault("reler", []).append((
+                                dt, rid, tuple(nomes), t, k, dts[i] if i else ents[0], chave + ("/" + suf if suf else ""),
+                                len(self._fila[-1]["reg"]) - 1))
                         hds.append((ents[i], chave + ("/" + suf if suf else ""), hd))
                         primeiro = primeiro or rid
                         if suf:
@@ -6301,6 +6542,14 @@ class CargaMapa(carga.Carga):
                                  and (not self._ad_lote or self._ad_livre(vals))  # V1-a: adoção só linha a linha
                                  and self._grupo_pronto(t)  # V6B: o cabeçalho do grupo é criado linha a linha
                                  and self._cabe_no_bloco(p, dts, vals))  # V6B: a recusa de campo, linha a linha
+            self._rl_rid = None
+            if (self._rl is not None and not self._adiar_linha and self._atualizar is not None and completar is None
+                    and not aplicar and sd is None and not dif and chave not in colide and len(vals[dts[0]]) == 1
+                    and not any(isinstance(x, _PADRAO) for _, cs in campos[dts[0]] for x in cs)
+                    and self._rl_secundarios(t, chave, vals, campos)):
+                self._rl_rid = self._rl_decidir(t, chave, self._atualizar, vals[dts[0]][0][1], pnul)  # ESC-C
+                self._adiar_linha = self._rl_rid is not None
+            rl_linha = self._rl_bloco = self._rl_rid is not None
             self._cab_novo = []  # M2: cabeçalho adotado resolvido pela linha (vale só com a linha gravada)
             try:
                 ids = self._linha_nova(t, chave, ents[0], h, gravar)
@@ -6308,7 +6557,19 @@ class CargaMapa(carga.Carga):
                     for x in dif:
                         self._pendencia(t, chave, *_pa(x))
             finally:
-                self._adiar_linha = False
+                self._adiar_linha = self._rl_bloco = False
+            if rl_linha:
+                if self._rl_rid is not None:  # a linha decidida não passou pela regravação em bloco: erro do motor
+                    raise ErroCarga("regravação em bloco não aplicada em %s %s" % (t, chave))
+                a_rl = self._atualizar
+
+                def ao_falhar(t=t, chave=chave, a=a_rl):  # como a linha a linha: a linha antiga fica, à espera
+                    self._registrar(t, chave, self._ent_do_id_antigo(p, t, chave, a[0], ents[0]), a[0], a[1], a[2])
+                    self._secundarias_ja_carregadas(p, ents, chave, "alterada", a)
+                if self._fila and self._fila[-1]["linha"][:2] == (t, chave):
+                    self._fila[-1]["ao_falhar"] = ao_falhar
+            elif self._rl is not None:  # gravação linha a linha nesta tabela: o lido em lote pode ter mudado
+                self._rl_cache.clear()
             if ids:
                 if p.get("gemeas") and ids[0] is not None:
                     self._marcar_gemeas(p, linha)
@@ -6336,6 +6597,7 @@ class CargaMapa(carga.Carga):
             else:
                 self.prop.registrar(t, chave, self.existente[t][chave][3] or "recusada", "critica")
         self._atualizar = None
+        self._rl, self._rl_rid, self._rl_cache = None, None, {}
         self._ad_chaves, self._ad_lote = {}, {}
         if self._salto is not None:
             n += self._salto["linhas"]

@@ -165,6 +165,15 @@ def atualizar(cm, dt, rid, v, padrao=()):
         sets.append("`alterado_em`=%s" % AGORA)
     if "versao" in info:
         sets.append("`versao`=`versao`+1")
+    d = getattr(cm, "__dict__", {})
+    if d.get("_rl_bloco") and d.get("_adiando") and sets:
+        if padrao:  # `_rl_secundarios` só manda ao bloco a linha sem padrão do destino
+            raise RuntimeError("regravação em bloco com padrão do destino em %s" % dt)
+        # ESC-C: linha regravada em bloco: o mesmo UPDATE vai ao bloco (`_rl_executar`), em lote por colunas
+        extra = ", ".join(sets[len(cols):])
+        d["_fila"][-1].setdefault("upd", []).append(("us", dt, tuple(cols), tuple(v[c] for c in cols), rid, extra))
+        cm.sinc_res["atualizadas"] += 1
+        return rid
     if sets:
         with cm._c() as c:
             c.execute("UPDATE `%s` SET %s WHERE id=%%s" % (dt, ", ".join(sets)), [v[c] for c in cols] + [rid])
