@@ -87,6 +87,7 @@ def rodar(fluxo, divergir=False, desd=False, podado=False):
     c.ctl = "ctl"
     # o SQL do destino: a linha (chave, valor, editado) da entidade pedida
     c._todas = lambda sql, args: list(linhas[args[1]])
+    c._indice_destino = lambda t, e: "chave"  # CPE-B3: pela chave (a entidade está no test_cpe_b_conciliacao_paginada)
     ext = st["existente"][T]
 
     def fluxo_sql(sql, args):

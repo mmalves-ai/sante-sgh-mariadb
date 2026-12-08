@@ -148,6 +148,7 @@ class EstadoDestino(unittest.TestCase):
         cm.ctl, cm._PAGINA_DESTINO = "ctl", 2
         cm._info = lambda dt: {"x": (True,)}
         cm._desdobrado = lambda p, dt: False
+        cm._indice_destino = lambda t, e: "chave"  # CPE-B3: a entidade não tem menos linhas que a tabela
         vistas = []
 
         def todas(sql, args):

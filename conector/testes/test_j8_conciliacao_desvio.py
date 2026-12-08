@@ -60,6 +60,7 @@ def rodar(fluxo, falta_no_alt=False, perdida=False, sem_j8=False, errada=False):
             return [] if sem_j8 else list(ctl)
         return list(linhas[args[1]])
     c._todas = todas
+    c._indice_destino = lambda t, e: "chave"  # CPE-B3: pela chave (a entidade está no test_cpe_b_conciliacao_paginada)
     c._linhas_fluxo = lambda sql, args: iter(todas(sql, args))
     res = {}
     with mock.patch.object(conciliar_fluxo, "POR_BALDE", 97), mock.patch.object(conciliar_fluxo, "LOTE", 8):
