@@ -177,7 +177,7 @@ PRLANCNEXODATA	ID		chave_origem			L8-17 r5 (ADR 0006): chave interna
 PRLANCNEXODATA	ID_PRTPASSINATURA		chave_origem			L8-17 r5 (ADR 0006): tipo de assinatura do documento: a assinatura migra pelo prontuário
 SIWSLANCETQTA	@estabelecimento	etiqueta_amostra_apoio.estabelecimento_id			principal	L8-17 r5 (ADR 0006): etiqueta devolvida pelo laboratório de apoio
 SIWSLANCETQTA	ID_SILANEXA	etiqueta_amostra_apoio.exame_item_id			ref:SILANEXA	L8-17 r5 (ADR 0006): exame
-SIWSLANCETQTA	ID_SILANEXA	etiqueta_amostra_apoio.laboratorio_apoio_id			ref:SILANEXA@laboratorio_apoio_id	L8-17 r5 (ADR 0006): laboratório do exame
+SIWSLANCETQTA	ID_SILANEXA	etiqueta_amostra_apoio.laboratorio_apoio_id			ref:SILANEXA>ID_SITPEQV>SITPEQV/laboratorio_apoio	L8-17 r5 (ADR 0006): laboratório do exame | CPE-C2: pela interface do pedido (SILANEXA.ID_SITPEQV, a interface do laboratório de apoio, que grava laboratorio_apoio): o exame_item não guarda laboratório (0 de 1,96 M), e as 128 etiquetas eram recusadas (1048)
 SIWSLANCETQTA	ID_SIWSETIQUETA	etiqueta_amostra_apoio.amostra_biologica_id			ref:SIWSETIQUETA/etiqueta_amostra_apoio@amostra_biologica_id	L8-17 r5 (ADR 0006): amostra da etiqueta
 SIWSLANCETQTA	IDENT_LIS	etiqueta_amostra_apoio.identificador_externo	texto			L8-17 r5 (ADR 0006): identificador no laboratório
 SIWSLANCETQTA	DATA_HORA_RETORNO	etiqueta_amostra_apoio.recebido_em	data_hora			L8-17 r5 (ADR 0006): retorno

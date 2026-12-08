@@ -285,10 +285,12 @@ PRITEMRECEITA	DOSE_CONCENTRACAO	receita_medica_item.concentracao	texto			L6-13: 
 PRITEMRECEITA	FORMA_FARMACEUTICA	receita_medica_item.forma_farmaceutica	texto			L6-13: forma
 PRITEMRECEITA	VIA_ADMINISTRACAO	receita_medica_item.via_descricao	texto			L6-13: via como escrita
 PRITEMRECEITA	POSOLOGIA	receita_medica_item.posologia	texto			L6-13: posologia; vazia recusa
+PRITEMRECEITA	=~Não informada na receita de origem	receita_medica_item.posologia				CPE-C2 (decisão N?): posologia vazia na receita da origem (6 de 1.763 itens, contagem 08/12): o item entra com o texto presumido visível e a pendência baixa valor_presumido, em vez de recusar a receita (importação é continuidade); a coluna segue obrigatória para receita nova
 PRITEMRECEITA	QUANTIDADE	receita_medica_item.quantidade_descricao	texto			L6-13: quantidade como escrita; vazia recusa
+PRITEMRECEITA	=~Não informada na receita de origem	receita_medica_item.quantidade_descricao				CPE-C2 (decisão N?): quantidade vazia na receita da origem (83 de 1.763 itens, contagem 08/12): o item entra com o texto presumido visível e a pendência baixa valor_presumido, em vez de recusar a receita (importação é continuidade); a coluna segue obrigatória para receita nova
 PRITEMRECEITA	INICIO_TRATAMENTO	receita_medica_item.inicio_tratamento	data			L6-13: início
 PRITEMRECEITA	USO_CONTINUO	receita_medica_item.uso_continuo	booleano_sn			L6-13: uso contínuo
-PRITEMRECEITA	OBSERVACAO	receita_medica_item.observacao	texto_longo			L6-13: observação
+PRITEMRECEITA	OBSERVACAO	receita_medica_item.observacao	texto_em_blob			L6-13: observação | CPE-C2: a coluna é BLOB binário com texto CP1252 (1.763 de 1.763 preenchidas; 17 acentuadas eram recusadas com 1366 em bytes crus): texto_em_blob
 PRITEMRECEITA	ID		chave_origem			L6-13: não aproveitada: chave da origem: fica em conector_origem
 PRITEMRECEITA	DURACAO_TRATAMENTO		texto			L6-13: não gravada por ora (perda registrada, pedido de coluna): texto livre como sai impresso (medido na imagem de referência, só contagem, 2026-11-21: 1.763 de 1.763 preenchidas, só 14 numéricas e 0 com unidade). duracao_tratamento exige a unidade (CHECK) e a origem não a tem; observacao já leva OBSERVACAO (1.763 de 1.763). Pedido à F2.2: receita_medica_item.duracao_descricao (como quantidade_descricao)
 PRITEMRECEITA	UNIDADE_MEDICA		texto			L6-13: não gravada por ora: texto livre da unidade (medido na imagem de referência, só contagem, 2026-11-21: 0 de 1.763 preenchidas)

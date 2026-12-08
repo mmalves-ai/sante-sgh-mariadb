@@ -41,6 +41,9 @@ REGRAS = {
     "decimal": "NUMERIC com a escala da origem, sem perda",
     "flutuante": "DOUBLE/FLOAT vira DECIMAL pelo texto do valor (sem ruído binário)",
     "blob": "BLOB binário (SUB_TYPE 0): bytes originais, nunca convertidos, com sha256 guardado para a conciliação",
+    "texto_em_blob": "BLOB binário (SUB_TYPE 0) que a origem usa para texto livre (CPE-C2: observação do item da receita): "
+                     "CP1252 para utf8mb4 como o texto_longo, mesmo com o dicionário vivo dizendo binário (em bytes crus o "
+                     "texto acentuado é recusado pelo MariaDB, 1366); vazio vira NULL",
     "chave_origem": "id de outra tabela da origem: resolvido pelo conector_origem; pai ausente ou pendente: pai_pendente",
     "preenchido": "texto ou valor presente vira TRUE, vazio (só espaços) FALSE; nulo fica nulo (padrão do destino)",
     "data_preenchida": "DATE/TIMESTAMP presente vira TRUE; data sentinela (1899-12-30, 1900-01-01, ano < 1800: a origem "
@@ -530,7 +533,7 @@ def aplicar(regra, v):
             return None, None
         # o padrão vale para o texto ORIGINAL (só ASCII): 'maß'.upper() seria 'MASS' e colidiria com outro código
         return (s.upper(), None) if _CODIGO_NEGOCIO.fullmatch(s) else (None, "valor_fora_do_dominio")
-    if regra == "texto_longo":
+    if regra in ("texto_longo", "texto_em_blob"):
         return _txt(v, "integral"), None
     if regra == "booleano_sn":
         s = (_txt(v, "pontas") or "").upper()
