@@ -259,7 +259,7 @@ class Sintetica(unittest.TestCase):
                 self.assertEqual(cont[t], 1 + e["pendencias"]["sem_item_a_gravar"], t)
                 continue
             pref = ("restricao_destino_",) if t in FASE2 else ("restricao_destino_", "pai_pendente")
-            pref += ("pai_inexistente",) if t in COMPLEMENTA else ()
+            pref += ("pai_inexistente", "descartada_lixo") if t in COMPLEMENTA else ()  # CPE-D: órfão provado
             recusas = sum(n for k, n in e["pendencias"].items() if k.startswith(pref))
             recusas -= l7_05.PAI_PENDENTE_ANULAVEL.get(t, 0) if "pai_pendente" in pref else 0
             self.assertEqual(cont[t], e["gravados"] + recusas, t)

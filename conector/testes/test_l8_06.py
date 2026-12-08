@@ -192,6 +192,7 @@ class Sintetica(unittest.TestCase):
             recusas = sum(n for k, n in e["pendencias"].items() if k.startswith(("restricao_destino_", "pai_pendente")))
             if t in ("FCDIAINT", "REPROEXT"):  # complementa sem a linha do pai: recusa com pai_inexistente
                 recusas += e["pendencias"].get("pai_inexistente", 0)
+                recusas += e["pendencias"].get("descartada_lixo", 0)  # CPE-D: conta nunca vista em competência alguma
             if t == "TBTISSWEBSERV" and l8_06.REFERENCIA_OBRIGATORIA:
                 recusas += 2  # transação nunca vista para a mesma fonte: recusada com a referência obrigatória
             self.assertEqual(cont[t], e["gravados"] + recusas, t)

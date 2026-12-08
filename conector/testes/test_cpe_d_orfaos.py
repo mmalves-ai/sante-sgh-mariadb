@@ -1,6 +1,7 @@
 """CPE-D (08/12/2026): órfãos provados pela origem fecham como descartada_lixo pelo motor, sobre linha falsa.
-- FCDIAINT: formulário de internação sem conta em RICONTAS nem FCCTAEXT (tipo I ou E) na competência; com qualquer
-  das três contas, nunca lixo.
+- FCDIAINT: formulário de internação cujo código de conta não existe em RICONTAS nem FCCTAEXT (tipo I ou E) em
+  NENHUMA competência (CPE-D2: o código é único na tabela); com o código em qualquer competência, nunca lixo (conta
+  reapresentada fica pai_inexistente visível).
 - SDGELANNFS: complemento fiscal de item de nota que não existe em GELANNFS.
 - GECONITL: consolidação mensal sem o saldo (GEARMLOC) do item no local na competência."""
 import unittest
@@ -31,7 +32,13 @@ class OrfaosCpeD(unittest.TestCase):
                  ({"RICONTAS": (["ID", "ANOPRO", "MESPRO", "COD"], [(1, 2020, 5, 30)])}, False),
                  ({"FCCTAEXT": (["ID", "ANOPRO", "MESPRO", "TIPO_CTA", "COD"], [(1, 2020, 5, "I", 30)])}, False),
                  ({"FCCTAEXT": (["ID", "ANOPRO", "MESPRO", "TIPO_CTA", "COD"], [(1, 2020, 5, "E", 30)])}, False),
-                 ({"FCCTAEXT": (["ID", "ANOPRO", "MESPRO", "TIPO_CTA", "COD"], [(1, 2020, 6, "I", 30)])}, True))
+                 # CPE-D2: o mesmo código noutra competência (conta reapresentada) nunca é lixo
+                 ({"FCCTAEXT": (["ID", "ANOPRO", "MESPRO", "TIPO_CTA", "COD"], [(1, 2020, 6, "I", 30)])}, False),
+                 ({"FCCTAEXT": (["ID", "ANOPRO", "MESPRO", "TIPO_CTA", "COD"], [(1, 2019, 2, "E", 30)])}, False),
+                 ({"RICONTAS": (["ID", "ANOPRO", "MESPRO", "COD"], [(1, 2020, 8, 30)])}, False),
+                 # outro código em qualquer competência: lixo
+                 ({"RICONTAS": (["ID", "ANOPRO", "MESPRO", "COD"], [(1, 2020, 5, 31)]),
+                   "FCCTAEXT": (["ID", "ANOPRO", "MESPRO", "TIPO_CTA", "COD"], [(1, 2020, 5, "I", 31)])}, True))
         for tabs, lixo in casos:
             base = {"RICONTAS": (["ID", "ANOPRO", "MESPRO", "COD"], []),
                     "FCCTAEXT": (["ID", "ANOPRO", "MESPRO", "TIPO_CTA", "COD"], [])}
@@ -42,6 +49,8 @@ class OrfaosCpeD(unittest.TestCase):
                 pend = []
                 v, rec, _ = cm._converter("FCDIAINT", "1", self.plano["FCDIAINT"], linha, c, linha[c["coluna"]], pend)
                 self.assertEqual(rec == LIXO, lixo, (c["coluna"], tabs, rec))
+                if not lixo and rec is not None:
+                    self.assertEqual(rec[0], "pai_inexistente", (c["coluna"], tabs, rec))
 
     def test_complemento_fiscal_sem_item_da_nota_e_lixo(self):
         (c,) = self._cols("SDGELANNFS", "nota_entrada_item", "id")
