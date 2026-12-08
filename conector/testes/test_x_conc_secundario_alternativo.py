@@ -31,11 +31,14 @@ class SecundarioAlternativo(unittest.TestCase):
         cm._secundarias_ja_carregadas(P, ENTS, "A", "igual", ant)
         self.assertEqual([v[0] for v in cm.vistos], ["e_principal", "e_obrigatorio"])
 
-    def test_linha_com_o_alternativo_gravado_entra_pelo_registro_dele(self):
+    def test_registro_duplo_do_alternativo_do_principal_nao_entra(self):
+        """ESC-B2: `<chave>/<alt>` com a chave também no principal é registro duplo de carga anterior à J-2 (só uma
+        das duas linhas vale pela condição); o reparo no início zera o hash e a linha é regravada, nunca pulada com as
+        duas. A desviada entra pela chave sem sufixo (J-8)."""
         ant, alt = (10, b"h", b"r", None, None), (20, b"h", b"s", None, None)
         cm = _cm({"A": ant, "A/alternativo": alt})
         cm._secundarias_ja_carregadas(P, ENTS, "A", "igual", ant)
-        self.assertEqual(cm.vistos, [("e_principal", "A", ant), ("e_alternativo", "A", alt), ("e_obrigatorio", "A", ant)])
+        self.assertEqual(cm.vistos, [("e_principal", "A", ant), ("e_obrigatorio", "A", ant)])
 
     def test_sem_senao_destino_o_secundario_obrigatorio_segue_como_antes(self):
         p = dict(P, opcoes={})

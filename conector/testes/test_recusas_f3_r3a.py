@@ -135,6 +135,7 @@ class _Grava(carga_mapa.CargaMapa):
         self._faixa_lim = self._salto = None
         self.reg, self.pend_, self.ins = [], [], []
         self._ids_repetidos = lambda *a: {}  # CPE-F: a trava do reparo no início lê o controle (sem banco aqui)
+        self._reparar_registro_duplo = lambda *a: 0  # ESC-B2: o reparo no início lê o controle
         if sit[1] is not None:
             self.existente["T"]["1"] = sit[1]
 
