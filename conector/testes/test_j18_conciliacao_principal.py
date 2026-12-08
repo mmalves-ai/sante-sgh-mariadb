@@ -61,6 +61,7 @@ def montar(nome_ctl="trilha_auditoria#6", com_controle=True):
             return [(k + "/emissao_laudo", "e" + k, 0) for k in sorted(SEC)]
         return []
     c._todas = todas
+    c._indice_destino = lambda t, e: "chave"  # CPE-B3: pela chave (a entidade está no test_cpe_b_conciliacao_paginada)
     c._linhas_fluxo = lambda sql, args: iter(todas(sql, args))
     nomear(c, com_controle)
     vistas = paralelo.CompactoPartes(set())

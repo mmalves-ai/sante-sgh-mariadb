@@ -182,6 +182,7 @@ import datetime
 import decimal
 import hashlib
 import heapq
+import itertools
 import pickle
 import re
 import tempfile
@@ -6455,13 +6456,21 @@ class CargaMapa(carga.Carga):
     # ----- conciliação (destino relido do banco) -----
     _PAGINA_DESTINO = 50000
 
-    def _destino_linhas(self, p, dt, ent, principal, fluxo=False, paginado=False):
+    def _destino_linhas(self, p, dt, ent, principal, fluxo=False, paginado=False, marcar=False):
         """Linhas do destino da tabela, com o resumo canônico. `fluxo`: cursor sem buffer (nada mais pode falar com o
         banco pela mesma conexão até o fim). `paginado` (X-mem 2, 07/12/2026): páginas de `_PAGINA_DESTINO` linhas em
         ordem de `chave_original` pelo índice único (tabela_origem, chave_original); entre uma página e outra quem lê
         pode consultar o banco (o de-para em bloco lê por demanda). Sem nenhum dos dois, a tabela inteira de uma vez:
         no Sincronizar do ensaio_pc14 isso levou o processo de 1,2 a 32 GiB em dois minutos (consumo por centro de custo,
-        2,97 M linhas) antes da primeira linha comparada."""
+        2,97 M linhas) antes da primeira linha comparada.
+
+        CPE-B3 (08/12/2026): o paginado escolhe o índice pelo `_indice_destino`. Destino com menos linhas da entidade que
+        da tabela (ex.: FCLANEXT -> glosa_item, secundário vazio, página de 50 mil: 39,7 s pela chave x 0,07 s pela
+        entidade) lê pelo ix_conector_origem_destino em `(id_destino, id)`. Desempate independente da ordem: quando `X`
+        e `X/<dt>` caem na mesma chave depois do corte do sufixo, vale a com sufixo. Pela chave isso já é a ordem
+        (`X` < `X/<dt>`, a última vale); pela entidade o secundário sai em duas passadas, sem o sufixo primeiro e com o
+        sufixo por último, e quem guarda por chave (`_destino`, fase A da conciliação em fluxo, Sincronizar) chega ao
+        mesmo resultado. `marcar`: acrescenta à linha se a chave tinha o `/<dt>` (para o desempate explícito)."""
         info = self._info(dt)
         cols, vistos = [], set()
         # recusas fase 3 (motor da suíte): coluna só da criação fora do resumo (como no _valores)
@@ -6480,27 +6489,73 @@ class CargaMapa(carga.Carga):
         sel = ", ".join(["co.chave_original"] + ["d.`%s`" % c["destino"] for c in cols] + [ed])
         # paginado: o índice único (tabela_origem, chave_original) FORÇADO; sem ele a primeira página escolhia o índice
         # do destino e ordenava a tabela inteira num temporário a cada página (51 GB em /tmp, 0 linhas em 44 min)
+        # CPE-B (08/12/2026): e STRAIGHT_JOIN (o controle sempre lidera); sem ele, com o destino vazio ou pequeno, o
+        # otimizador lia o índice do destino primeiro e ordenava num temporário (298 de 1.739 pares no ensaio_pc14)
         dica = " FORCE INDEX (uq_conector_origem_chave)" if paginado else ""
-        sql = ("SELECT %s FROM %s.conector_origem co%s JOIN `%s` d ON d.id=co.id_destino WHERE"
-               " co.tabela_origem=%%s AND co.entidade_destino=%%s" % (sel, self.ctl, dica, dt))
+        sql = ("SELECT %s%s FROM %s.conector_origem co%s JOIN `%s` d ON d.id=co.id_destino WHERE"
+               " co.tabela_origem=%%s AND co.entidade_destino=%%s"
+               % ("STRAIGHT_JOIN " if paginado else "", sel, self.ctl, dica, dt))
         args = (p["tabela"], ent if principal else dt)
         marca = "/" + dt
         desd = principal and self._desdobrado(p, dt)
-        if paginado:
+        if paginado and self._indice_destino(args[0], args[1]) == "entidade":
+            sql_e = ("SELECT STRAIGHT_JOIN co.id_destino, co.id, %s FROM %s.conector_origem co"
+                     " FORCE INDEX (ix_conector_origem_destino) JOIN `%s` d ON d.id=co.id_destino WHERE"
+                     " co.tabela_origem=%%s AND co.entidade_destino=%%s" % (sel, self.ctl, dt))
+            if principal:
+                fonte = self._paginas_destino_entidade(sql_e, args)
+            else:  # sem o sufixo primeiro, com o sufixo por último: a última da mesma chave vale, como pela chave
+                fim = " AND BINARY RIGHT(co.chave_original, %d) %s %%s"
+                fonte = itertools.chain(
+                    self._paginas_destino_entidade(sql_e + fim % (len(marca), "<>"), tuple(args) + (marca,)),
+                    self._paginas_destino_entidade(sql_e + fim % (len(marca), "="), tuple(args) + (marca,)))
+        elif paginado:
             fonte = self._paginas_destino(sql, args)
         else:
             fonte = self._linhas_fluxo(sql, args) if fluxo else self._todas(sql, args)
         for r in fonte:
             k = base = r[0]
-            item = False
+            item = suf = False
             if not principal or desd:
                 if not principal and k.endswith(marca):
                     k = base = k[:-len(marca)]
+                    suf = True
                 elif k.rfind(marca + "/") >= 0:  # item de destino desdobrado: <chave>/<dt>/<rótulo>
                     j = k.rfind(marca + "/")
                     base, k, item = k[:j], k[:j] + k[j + len(marca):], True
+                    suf = True
             # principal desdobrado: a linha (sem rótulo) só conta as linhas; os itens entram na soma
-            yield (k if item or not desd else (k, "linha"), "|".join(canon(x) for x in r[1:-1]), bool(r[-1]), base)
+            lin = (k if item or not desd else (k, "linha"), "|".join(canon(x) for x in r[1:-1]), bool(r[-1]), base)
+            yield lin + (suf,) if marcar else lin
+
+    _LIMITE_INDICE = 100000
+
+    def _indice_destino(self, tabela, ent):
+        """CPE-B3: "entidade" quando a entidade do destino tem menos linhas no controle que a tabela da origem (as duas
+        contadas até `_LIMITE_INDICE`, pelo índice de cada uma), senão "chave"."""
+        lim = self._LIMITE_INDICE
+        ne = self._todas("SELECT COUNT(*) FROM (SELECT 1 FROM %s.conector_origem FORCE INDEX (ix_conector_origem_destino)"
+                         " WHERE entidade_destino=%%s LIMIT %d) x" % (self.ctl, lim), (ent,))[0][0]
+        nt = self._todas("SELECT COUNT(*) FROM (SELECT 1 FROM %s.conector_origem FORCE INDEX (uq_conector_origem_chave)"
+                         " WHERE tabela_origem=%%s LIMIT %d) x" % (self.ctl, lim), (tabela,))[0][0]
+        return "entidade" if ne < nt else "chave"
+
+    def _paginas_destino_entidade(self, sql, args):
+        """As linhas de `sql` (começa por `co.id_destino, co.id`) em páginas por (id_destino, id) crescente, a ordem do
+        ix_conector_origem_destino (entidade_destino, id_destino; o id vem no índice); devolve a linha sem os dois."""
+        ult, n = None, self._PAGINA_DESTINO
+        while True:
+            if ult is None:
+                rs = self._todas(sql + " ORDER BY co.id_destino, co.id LIMIT %d" % n, args)
+            else:
+                rs = self._todas(sql + " AND (co.id_destino > %%s OR co.id_destino = %%s AND co.id > %%s)"
+                                 " ORDER BY co.id_destino, co.id LIMIT %d" % n,
+                                 tuple(args) + (ult[0], ult[0], ult[1]))
+            for r in rs:
+                yield r[2:]
+            if len(rs) < n:
+                return
+            ult = rs[-1]
 
     def _paginas_destino(self, sql, args):
         """As linhas de `sql` (filtro por tabela_origem já no WHERE) em páginas por `chave_original` crescente."""
@@ -6517,7 +6572,15 @@ class CargaMapa(carga.Carga):
             ult = rs[-1][0]
 
     def _destino(self, p, dt, ent, principal):
-        return {k: (txt, ed, base) for k, txt, ed, base in self._destino_linhas(p, dt, ent, principal)}
+        # CPE-B3: `X` e `X/<dt>` na mesma chave depois do corte: vale a com sufixo, em qualquer ordem de leitura
+        d, fortes = {}, set()
+        for k, txt, ed, base, suf in self._destino_linhas(p, dt, ent, principal, marcar=True):
+            if suf:
+                fortes.add(k)
+            elif k in fortes:
+                continue
+            d[k] = (txt, ed, base)
+        return d
 
     def _linhas_fluxo(self, sql, args):
         """X-3: o destino em lotes por cursor sem buffer (nada mais fala com o banco enquanto ele é lido)."""
@@ -6678,8 +6741,13 @@ class CargaMapa(carga.Carga):
             for op, k, _ in cf.eventos(vv):
                 ba.por(k, (0, op, k))
             for i, dt in enumerate(dts):
-                for k, txt, ed, base in self._destino_linhas(p, dt, ents[i], i == 0, fluxo=True):
-                    ba.por(base, (1, i, k, hashlib.sha256(txt.encode()).hexdigest(), ed, base))
+                # CPE-B (08/12/2026): em páginas pela chave e pelo índice (tabela_origem, chave_original), como no
+                # Sincronizar; o cursor em fluxo sem a dica varria o conector_origem inteiro (EXPLAIN no ensaio_pc14:
+                # TBCABTRILHA type ALL em 210,5 M linhas; 95 pares lendo o índice do destino primeiro). Mesmo conjunto
+                # de linhas; na chave repetida depois do corte do `/<destino>` (balde: a última vale) a ordem agora é a
+                # da chave, a mesma do Sincronizar.
+                for k, txt, ed, base, suf in self._destino_linhas(p, dt, ents[i], i == 0, paginado=True, marcar=True):
+                    ba.por(base, (1, i, k, hashlib.sha256(txt.encode()).hexdigest(), ed, base, suf))
                 for op, k, x in cf.eventos(self.origem.get(ents[i])):
                     bb.por(k, (2, i, op, k, x))
                 for op, k, _ in cf.eventos(self.aguardam.get(ents[i])):
@@ -6694,6 +6762,7 @@ class CargaMapa(carga.Carga):
             if podado:
                 for k, nulo, r, g in self._linhas_fluxo(
                         "SELECT chave_original, id_destino IS NULL, regra_recusa, gravidade_recusa FROM %s.conector_origem"
+                        " FORCE INDEX (uq_conector_origem_chave)"  # CPE-B: sem a dica, TBCABTRILHA era type ALL (210,5 M)
                         " WHERE tabela_origem=%%s" % self.ctl, (t,)):
                     ba.por(k, (2, k, (None if nulo else 1, None, None, r, g)))
                 for k, v in (DePara._itens(ext._loc) if t in self.existente else ()):
@@ -6707,7 +6776,11 @@ class CargaMapa(carga.Carga):
                     if it[0] == 0:
                         cf.aplicar(vs, it[1], it[2], None)
                     elif it[0] == 1:
-                        ds[(it[1], it[2])] = it  # a última linha da mesma chave vale (como no dicionário do antigo)
+                        # a última linha da mesma chave vale (como no dicionário do antigo), salvo a sem sufixo depois da
+                        # com sufixo (CPE-B3: `X` e `X/<dt>` na mesma chave: vale a com sufixo, em qualquer ordem)
+                        ant = ds.get((it[1], it[2]))
+                        if ant is None or it[6] or not ant[6]:
+                            ds[(it[1], it[2])] = it
                     elif it[0] == 2:
                         ex[it[1]] = it[2]
                     else:
@@ -6719,7 +6792,7 @@ class CargaMapa(carga.Carga):
                     ndesv += len(desv.intersection(vs))
                 r = carga.contar_recusadas(ex if podado else ext, vs, True)
                 recusadas, descartadas, filtradas_ = recusadas + r[0], descartadas + r[1], filtradas_ + r[2]
-                for _, i, k, hx, ed, base in ds.values():
+                for _, i, k, hx, ed, base, _suf in ds.values():
                     if desds[i] and isinstance(k, tuple):  # linha do principal desdobrado
                         if base in vs:
                             linhas[i] += 1
