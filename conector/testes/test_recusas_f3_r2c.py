@@ -90,6 +90,41 @@ class Assinatura(unittest.TestCase):
         _cm2, (reg, _g), _p = self._regravar(ant, False, remap=("U",))
         self.assertEqual(reg, set())
 
+    def test_j21_remapear_regrava_uma_vez_so(self):
+        """J-21 (CPE-E): a entrada de remapear.tsv regrava a tabela uma vez; no Sincronizar seguinte, com a assinatura
+        guardada da passada anterior e a origem igual, nada é regravado (antes: SITABELE 407 em toda passada)."""
+        me = {"colunas_decl": [_c("T", "A", "x.a", "ref:Q"), _c("U", "B", "y.b"), _c("V", "C", "z.c")],
+              "valores": []}
+        ant = {t: mapa.assinatura_tabela(me, t) for t in "TUV"}
+        _cm1, (reg, grav), _p = self._regravar(ant, True, remap=("U",))
+        self.assertEqual(reg, {"U"})
+        ant2 = dict(ant, **grav)  # o que _gravar_assinaturas guarda no fim da passada
+        for _ in range(2):  # Sincronizar seguintes: a mesma entrada não regrava de novo
+            _cm2, (reg, grav2), pend = self._regravar(ant2, True, remap=("U",))
+            self.assertEqual(reg, set())
+            self.assertEqual(pend, [])
+            self.assertNotIn("U", grav2)
+        cm3, _r, _p = self._regravar(ant2, True, remap=())
+        cm3.mapa_exec["remapear"] = [{"tabela": "U", "motivo": "correção nova"}]
+        self.assertEqual(cm3._tabelas_a_regravar()[0], {"U"})  # entrada de motivo novo: regrava uma vez
+        _cm4, (reg, _g), _p = self._regravar({"T": ant["T"], "V": ant["V"]}, True, remap=("U",))
+        self.assertEqual(reg, {"U"})  # nunca guardada: regrava (como antes)
+
+    def test_j21_linha_igual_com_blob_nao_e_regravada(self):
+        """J-21 (CPE-E): o hash da linha com texto longo (BLOB em bytes) é estável, e fora da lista de regravar a linha
+        igual sai 'igual' no Sincronizar (nunca regravada)."""
+        from sante_conector.leitor import hash_linha
+        linha = [b"GLI", 3, b"Glicose", b"mg/dL", b"70 a 99 mg/dL\r\nadultos", None, 1]
+        h = bytes.fromhex(hash_linha(list(linha)))
+        self.assertEqual(h, bytes.fromhex(hash_linha([bytes(x) if isinstance(x, bytes) else x for x in linha])))
+        cm = _cm()
+        cm._regravar, cm.cont, cm.vistas, cm._excluidas, cm.sinc = set(), {"puladas_iguais": 0}, {}, {}, True
+        cm.existente = {"SITABELE": {"GLI|3": (10, h, b"r", None, None)}}
+        cm._retentar = lambda *a: False
+        cm._reemitir_avisos = lambda *a, **k: None
+        sit, _ant = cm._situacao("SITABELE", "GLI|3", h)
+        self.assertEqual((sit, cm.cont["puladas_iguais"]), ("igual", 1))
+
     def test_situacao_da_linha_carregada_e_alterada(self):
         cm = _cm()
         h = b"\x01" * 16

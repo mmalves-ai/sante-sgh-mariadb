@@ -1275,6 +1275,19 @@ def _marcar_coluna(pend, n0, dt, dc):
             pend[i] = x
 
 
+def _assinatura_com_remapear(a, linhas):
+    """J-21 (CPE-E): assinatura guardada da tabela com as entradas de `declarado/remapear.tsv` (tabela e motivo): a
+    entrada nova (ou de motivo novo) muda a assinatura e regrava a tabela no lugar uma vez; a mesma entrada, na passada
+    seguinte, já está na assinatura guardada e não regrava de novo. Sem entrada, a assinatura é a do mapa (inalterada)."""
+    if not linhas:
+        return a
+    import hashlib
+    import json
+    marcas = sorted(json.dumps({k: v for k, v in r.items() if k != "_arquivo"}, ensure_ascii=False, sort_keys=True,
+                               default=str) for r in linhas)
+    return hashlib.sha256(json.dumps([a, "remapear"] + marcas, ensure_ascii=False).encode()).hexdigest()
+
+
 def _marcar_destino(pend, n0, dt):
     """recusas fase 3 (motor da suíte): as pendências acrescentadas a `pend` a partir de `n0` ganham o destino que as
     gerou (`dest`); o `senao_destino` descartado tira as do alternativo (nunca gravado)."""
@@ -6162,16 +6175,21 @@ class CargaMapa(carga.Carga):
         self._garantir("conector_mapa_assinatura", ddl)
         ant = {r[0]: r[1] for r in self._todas(
             "SELECT tabela_origem, assinatura FROM %s.conector_mapa_assinatura" % self.ctl)}
-        remap = {r.get("tabela") for r in (self.mapa_exec or {}).get("remapear") or ()}
+        remap = {}
+        for r in (self.mapa_exec or {}).get("remapear") or ():
+            remap.setdefault(r.get("tabela"), []).append(r)
         refaz = carga.refazer()
         regravar, gravar = set(), {}
         for p in self.plano:
             t = p["tabela"]
             if t in self.pular:
                 continue
-            a = mapa.assinatura_tabela(self.mapa_exec, t)
+            a = _assinatura_com_remapear(mapa.assinatura_tabela(self.mapa_exec, t), remap.get(t))
             mudou = t in ant and ant[t] != a
-            if self.reprocessar and (t in remap or mudou or t in refaz):  # I-3: CONECTOR_REFAZER regrava sempre
+            # J-21 (CPE-E): a linha de remapear.tsv entra na assinatura guardada: a tabela é regravada UMA vez por
+            # entrada (e de novo só se a entrada ou o mapa dela mudar), nunca em todo Sincronizar (SITABELE: 407
+            # analitos, GECADTRA: 26.767 e CCTPURGENCIA: 3 regravados com hash da origem igual nas execuções 58 e 59)
+            if self.reprocessar and ((t in remap and t not in ant) or mudou or t in refaz):  # I-3: REFAZER sempre
                 regravar.add(t)
             if t not in ant or t in regravar:
                 gravar[t] = a
