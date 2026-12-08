@@ -255,6 +255,8 @@ def _marcar(cm, tab, chave, excluir):
                     cm.sinc_res["parcelas_resomadas"] = cm.sinc_res.get("parcelas_resomadas", 0) + 1
                     if excluir:
                         tocar = False
+                    else:  # PAR-A2 (2): a reativada conta como registro com parcela, mesmo com o GROUP BY em cache
+                        cm.__dict__.setdefault("_parcelas_novas", {}).setdefault(tab, set()).add(rid)
             if tocar:
                 c.execute("UPDATE `%s` SET excluido_em=%s WHERE id=%%s" % (dt, AGORA if excluir else "NULL")
                           + (" AND excluido_em IS NULL" if excluir else ""), (rid,))

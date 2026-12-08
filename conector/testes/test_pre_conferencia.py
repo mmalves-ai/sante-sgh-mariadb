@@ -146,6 +146,13 @@ class AmostraNoServidor(unittest.TestCase):
         self.assertIn('WHERE "ID" IN (?', lt.log[0][0])
         self.assertEqual(sum(len(a) for _, a in lt.log), 2500)
 
+    def test_pai_por_combinacao_de_colunas(self):  # PAR-A2 (3): a tupla do motor (parcelas) também é servida
+        lt = _LtFalso()
+        la = pc._LeitorAmostra(lt)
+        list(la.ler_por_valores("T", ("ANO", "DOC"), [(2026, i) for i in range(5)], colunas=["ID"], lote=4)[1])
+        self.assertEqual([len(a) for _, a in lt.log], [4, 4, 2])
+        self.assertIn('("ANO" = ? AND "DOC" = ?) OR', lt.log[0][0])
+
     def test_valores_int(self):
         self.assertEqual(pc.valores_int([5, b" 12 ", "x", None, 3.0, 2.5, "-4", True]), {5, 12, 3, -4})
 

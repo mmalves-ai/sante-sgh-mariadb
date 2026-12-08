@@ -3048,8 +3048,16 @@ class CargaMapa(carga.Carga):
         ch = (getattr(self, "chaves", None) or {}).get(t) or []
         partes = [k.split("|") for k in ks]
         if ch and partes and all(len(x) == len(ch) for x in partes) \
-                and getattr(self.lt, "ler_por_valores", None) is not None and t in set(self.lt.tabelas()):
-            ints = [i for i in range(len(ch)) if all(x[i].lstrip("-").isdigit() for x in partes)]
+                and getattr(self.lt, "ler_por_valores", None) is not None:
+            if "_lt_tabelas" not in self.__dict__:  # PAR-A2 (4): a lista das tabelas da origem, lida uma vez
+                self._lt_tabelas = set(self.lt.tabelas())
+            if t not in self._lt_tabelas:
+                return []
+            # PAR-A2 (1): só coluna de TIPO inteiro (sem escala) entra no filtro; texto com cara de número (lote
+            # "0123") nunca vira inteiro (a linha não seria achada e a soma sairia errada sem aviso)
+            tipos = {c["nome"]: c for c in self.lt.colunas(t)}
+            ints = [i for i in range(len(ch)) if (tipos.get(ch[i]) or {}).get("codigo_tipo") in TIPOS_INT
+                    and not (tipos[ch[i]].get("escala") or 0) and all(x[i].lstrip("-").isdigit() for x in partes)]
             if ints:
                 nomes, it = self.lt.ler_por_valores(t, tuple(ch[i] for i in ints),
                                                     [tuple(int(x[i]) for i in ints) for x in partes],

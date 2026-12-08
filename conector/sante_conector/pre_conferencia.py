@@ -228,6 +228,16 @@ class _LeitorAmostra:
     def ler_por_valores(self, tabela, coluna, valores, colunas=None, lote=1000):
         """Linhas de `tabela` com `coluna` (inteira) IN valores, em lotes (pai lido só pelo que a amostra cita)."""
         nomes, sel = self._lt._select(tabela, colunas)
+        if isinstance(coluna, tuple):  # PAR-A2 (3): combinação exata de colunas (parcelas do motor), em blocos
+            um = "(%s)" % " AND ".join("%s = ?" % _fbq(c) for c in coluna)
+            ts, passo = sorted(set(valores)), max(1, lote // len(coluna))
+
+            def combinacoes():
+                for i in range(0, len(ts), passo):
+                    parte = ts[i:i + passo]
+                    yield from self._ler("SELECT %s FROM %s WHERE %s" % (sel, _fbq(tabela), " OR ".join(
+                        [um] * len(parte))), tuple(x for t in parte for x in t))
+            return nomes, combinacoes()
         tipo = next(c["codigo_tipo"] for c in self._lt.colunas(tabela) if c["nome"] == coluna)
         lim = LIMITES_INT.get(tipo, 1 << 63)
         vs = sorted(v for v in valores if -lim <= v < lim)

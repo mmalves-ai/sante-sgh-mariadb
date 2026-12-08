@@ -295,6 +295,7 @@ class ExclusaoDeParcela(unittest.TestCase):
                                            ("a", {"QTDE": decimal.Decimal("4")})])
         with mock.patch.object(sincronizar, "ligado_ao_espelho", return_value=False):
             sincronizar._marcar(c, "T", "a", excluir)
+        self.cm = c
         return sqls, c.sinc_res
 
     def test_parcela_apagada_reduz_a_soma(self):
@@ -328,7 +329,12 @@ class _LeitorFiltrado:
         self.linhas, self.filtradas = linhas, []
 
     def tabelas(self):
+        self.n_tabelas = getattr(self, "n_tabelas", 0) + 1
         return ["T"]
+
+    def colunas(self, t):  # ANO e DOC inteiros; LOTE texto (VARCHAR)
+        return [{"nome": "ANO", "codigo_tipo": 8, "escala": 0}, {"nome": "DOC", "codigo_tipo": 8, "escala": 0},
+                {"nome": "LOTE", "codigo_tipo": 37, "escala": 0}, {"nome": "QTDE", "codigo_tipo": 16, "escala": -2}]
 
     def ler_tudo(self, *a, **k):
         raise AssertionError("releu a tabela inteira")
@@ -343,11 +349,13 @@ class ParcelasSoQuandoPrecisa(unittest.TestCase):
     """PAR-A (2) e (3): a releitura da origem é só das chaves que faltam; o controle só é consultado no registro com
     parcela."""
 
-    def _sinc(self, linhas, existente, ctl, alvos, lt=None):
+    def _sinc(self, linhas, existente, ctl, alvos, lt=None, chave=("ANO", "DOC"), antes=None):
         g = _Motor(linhas, existente=existente, sit={k: ("alterada", existente[k]) for k, *_ in linhas})
         g.sinc, g.ctl_chaves = True, ctl
+        if antes:
+            antes(g)
         if lt is not None:
-            g.lt, g.chaves = lt, {"T": ["ANO", "DOC"]}
+            g.lt, g.chaves = lt, {"T": list(chave)}
         else:
             g._ler_pai = lambda t, cols: iter([("b", {"QTDE": decimal.Decimal("3")})])
         with mock.patch.object(carga_mapa.sincronizar_mod, "suporta", return_value=True), \
@@ -371,6 +379,32 @@ class ParcelasSoQuandoPrecisa(unittest.TestCase):
         self.assertEqual([c[0][3]["quantidade"] for c in at.call_args_list], [decimal.Decimal(7)] * 2)
         self.assertEqual(lt.filtradas, [(("ANO", "DOC"), [(2026, 20)]), (("ANO", "DOC"), [(2026, 40)])])
         self.assertEqual(set(g._parcelas_lidas[("T", ("QTDE",))]), {"2026|20", "2026|40"})
+        self.assertEqual(lt.n_tabelas, 1)  # PAR-A2 (4): a lista das tabelas lida uma vez
+
+    def test_lote_texto_com_zero_a_esquerda(self):
+        """PAR-A2 (1): LOTE é texto: o lote "0123" nunca vira o inteiro 123 no filtro (a parcela seria perdida da
+        soma sem aviso); filtra só pelas colunas de tipo inteiro e confere a chave inteira."""
+        e = (0, b"x", b"y", None, None)
+        lt = _LeitorFiltrado([{"ANO": 2026, "DOC": 10, "LOTE": lote, "QTDE": decimal.Decimal(q)}
+                              for lote, q in (("0123", 4), ("0124", 3), ("123", 9))])
+        g, at = self._sinc([("2026|10|0123", 1, 7, decimal.Decimal("4"))], {"2026|10|0123": e, "2026|10|0124": e},
+                           {55: ["2026|10|0123", "2026|10|0124"]}, [55], lt, ("ANO", "DOC", "LOTE"))
+        self.assertEqual(at.call_args[0][3]["quantidade"], decimal.Decimal(7))  # 4 + 3, nunca o lote "123"
+        self.assertEqual(lt.filtradas, [(("ANO", "DOC"), [(2026, 10)])])
+
+    def test_reativada_depois_do_cache_soma_na_atualizacao(self):
+        """PAR-A2 (2): ordem "GROUP BY em cache (sem o registro), reativação, atualização": a atualização seguinte
+        grava a soma das parcelas, nunca só a dela por cima da soma."""
+        ex = ExclusaoDeParcela()
+        ex._marcar(["b"], excluir=False)
+        novas = ex.cm._parcelas_novas
+        self.assertIn(55, novas["T"])
+
+        def antes(g):
+            g._parcelas_rep, g._parcelas_novas = {"T": set()}, novas
+        g, at = self._sinc([("a", 1, 7, decimal.Decimal("4"))], {"a": (55, b"x", b"y", None, None)},
+                           {55: ["a", "b"]}, [55], antes=antes)
+        self.assertEqual(at.call_args[0][3]["quantidade"], decimal.Decimal("7"))  # 4 + 3 (b)
 
     def test_registro_sem_parcela_nao_consulta_o_controle(self):
         """A linha atualizada cujo registro tem uma parcela só não consulta o controle nem a origem (a fila do bloco
