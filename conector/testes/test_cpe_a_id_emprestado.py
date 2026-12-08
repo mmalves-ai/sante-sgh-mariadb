@@ -80,19 +80,27 @@ class ReparoDoControle(unittest.TestCase):
     def setUpClass(cls):
         cls.p = {p["tabela"]: p for p in carga_mapa.planejar(mapa.carregar_execucao(), {"PRLANGERAL"})}["PRLANGERAL"]
 
-    def _motor(self, repetidos):
+    def _motor(self, registrados, no_alt):
+        """registrados: {chave: id na entidade principal}; no_alt: ids presentes em protocolo_prescricao_item."""
         m = _Motor()
-        m.ctl, m.sql = "ctl", []
-        m._todas = lambda sql, a=(): repetidos if sql.startswith("SELECT co.chave_original") else []
-        m._c = lambda: _Grava(m.sql)
+        m.ctl, m.sql, m.lidas = "ctl", [], []
+
+        def todas(sql, a=()):
+            m.lidas.append(sql)
+            if "FROM ctl.conector_origem" in sql:
+                return [(k, registrados[k]) for k in a[2:] if k in registrados]
+            if "FROM `%s`" % PROT in sql:
+                return [(i,) for i in a if i in no_alt]
+            return []
+        m._todas, m._c = todas, (lambda: _Grava(m.sql))
         m.lt = _Leitor([{"ID": 84, "ID_PRPRESC": None, "ID_PRPLANPRESC": None, "ID_PRPROTGERAL": 7},   # protocolo
                         {"ID": 294, "ID_PRPRESC": None, "ID_PRPLANPRESC": None, "ID_PRPROTGERAL": 7},  # protocolo
                         {"ID": 1, "ID_PRPRESC": 50, "ID_PRPLANPRESC": None, "ID_PRPROTGERAL": None},   # item real
                         {"ID": 2, "ID_PRPRESC": 50, "ID_PRPLANPRESC": None, "ID_PRPROTGERAL": None}])
         return m
 
-    def test_so_o_item_de_protocolo_com_id_repetido_vai_ao_alternativo(self):
-        m = self._motor([("84", 1), ("1", 1), ("294", 2), ("2", 2)])
+    def test_so_o_item_de_protocolo_vai_ao_alternativo(self):
+        m = self._motor({"84": 1, "1": 1, "294": 2, "2": 2}, {1, 2})
         self.assertEqual(m._reparar_desviadas(self.p, "prescricao_item"), 2)
         sql, args = m.sql[0]
         self.assertIn("SET entidade_destino=", sql)
@@ -100,10 +108,37 @@ class ReparoDoControle(unittest.TestCase):
         self.assertEqual(sorted(args[3:]), ["294", "84"])                    # o item real (1, 2) fica onde está
         self.assertEqual(m.cont["desviadas_reparadas"], 2)
 
-    def test_sem_id_repetido_nada_muda(self):
-        m = self._motor([])
+    def test_sem_id_coincidente_tambem_repara(self):  # CPE-A2: o id não precisa repetir o de uma linha real
+        m = self._motor({"84": 9000, "1": 1}, {9000})
+        self.assertEqual(m._reparar_desviadas(self.p, "prescricao_item"), 1)
+        self.assertEqual(m.sql[0][1][3:], ["84"])
+
+    def test_id_ausente_no_alternativo_nao_muda(self):
+        m = self._motor({"84": 9000}, set())
         self.assertEqual(m._reparar_desviadas(self.p, "prescricao_item"), 0)
         self.assertEqual(m.sql, [])
+
+    def test_principal_com_registro_compartilhado_nao_repara(self):
+        p = dict(self.p, opcoes=dict(self.p["opcoes"], prescricao_item=dict(
+            self.p["opcoes"]["prescricao_item"], adotar=("codigo",))))
+        m = self._motor({"84": 1}, {1})
+        self.assertEqual(m._reparar_desviadas(p, "prescricao_item"), 0)
+        self.assertEqual(m.lidas, [])
+
+    def test_so_a_primeira_parte_da_faixa_repara_e_faz_commit(self):
+        for lim, espera in ((None, 1), ((None, 500), 1), ((500, 900), 0)):
+            m = self._motor({"84": 1}, {1})
+            m._faixa_lim, feitos = lim, []
+            m._commit = lambda f=feitos: f.append(1)
+            m._reparo_no_inicio(self.p, "prescricao_item")
+            self.assertEqual((len(m.sql), len(feitos)), (espera, espera), lim)
+
+    def test_reaplicar_mantem_a_entidade_registrada(self):
+        m = self._motor({}, set())
+        m._ent_registrada = lambda t, k: PROT
+        self.assertEqual(m._ent_do_id_antigo(self.p, "PRLANGERAL", "84", 1, "prescricao_item"), PROT)
+        self.assertEqual(m._ent_do_id_antigo(self.p, "PRLANGERAL", "84", None, "prescricao_item"),
+                         "prescricao_item")                                  # sem id antigo: o principal
 
 
 class _Grava:
@@ -121,14 +156,32 @@ class _Grava:
 
 
 class ConciliacaoAcusaIdRepetido(unittest.TestCase):
-    def test_entidade_sem_adocao_declarada_acusa_e_a_adotada_nao(self):
+    @classmethod
+    def setUpClass(cls):
+        cls.pl = {p["tabela"]: p for p in carga_mapa.planejar(mapa.carregar_execucao(), {"PRLANGERAL", "TBMATMED"})}
+
+    def _m(self, n):
         m = _Motor()
-        m.ctl, m.ent, m.usadas = "ctl", {}, set()
-        m._todas = lambda sql, a=(): [("prescricao_item", 8496), ("unidade", 3)]
-        p = {"tabela": "PRLANGERAL", "destinos": ["prescricao_item", "unidade"],
-             "opcoes": {"unidade": {"adotar": ("codigo",)}}}
-        self.assertEqual(m._ids_repetidos(p), {"prescricao_item": 8496})
+        m.ctl, m.ent, m.usadas, m.lidas = "ctl", {}, set(), []
+        m._todas = lambda sql, a=(): m.lidas.append((sql, a)) or [(n,)]
+        return m
+
+    def test_principal_com_desvio_acusa_pelo_indice(self):
+        m = self._m(8496)
+        self.assertEqual(m._ids_repetidos(self.pl["PRLANGERAL"]), {"prescricao_item": 8496})
+        sql, a = m.lidas[0]
+        self.assertIn("WHERE entidade_destino=%s AND id_destino IS NOT NULL GROUP BY id_destino", sql)
+        self.assertNotIn("tabela_origem", sql)                               # só o índice da entidade
+        self.assertEqual(a, ("prescricao_item",))
         self.assertEqual(carga_mapa.GRAVIDADE_REGRA["id_destino_repetido"], "alta")
+
+    def test_espelho_e_tabela_sem_alternativo_nao_consultam(self):
+        p = self.pl["TBMATMED"]
+        self.assertTrue(p.get("ligacoes"))                                   # ligação ao espelho (ADR 0006/0011)
+        m = self._m(1370)
+        self.assertEqual(m._ids_repetidos(p), {})
+        self.assertEqual(m._ids_repetidos(dict(p, ligacoes=None)), {})       # sem senao_destino também fora
+        self.assertEqual(m.lidas, [])
 
 
 if __name__ == "__main__":

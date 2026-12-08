@@ -2566,31 +2566,38 @@ class CargaMapa(carga.Carga):
 
     def _reparar_desviadas(self, p, ent0):
         """CPE-A (ensaio_pc14, PRLANGERAL: 8.496 itens de protocolo com o id do protocolo_prescricao_item registrados
-        na entidade prescricao_item, cada um com o MESMO id de um item real). Causa: o registro (ON DUPLICATE KEY) não
-        trocava a entidade da linha já registrada (recusada como prescricao_item antes da J-2, gravada depois no
-        alternativo). Reparo com prova, no controle: o id da entidade principal repetido entre duas chaves da tabela E a
-        linha da origem com a condição do alternativo (`destino_se`) valendo = a linha gravada no alternativo (o
-        principal nunca recebe a linha desviada). Só a entidade muda (o id e os resumos ficam). Devolve o número."""
-        t, dts = p["tabela"], p["destinos"]
-        alt = ((p.get("opcoes") or {}).get(dts[0]) or {}).get("senao_destino", {}).get("destino") if dts else None
-        cond = ((p.get("opcoes") or {}).get(alt) or {}).get("se") if alt else None
+        na entidade prescricao_item). Causa: o registro (ON DUPLICATE KEY) não trocava a entidade da linha já
+        registrada (recusada como prescricao_item antes da J-2, gravada depois no alternativo). Reparo com prova, no
+        controle (CPE-A2): a linha da origem com a condição do alternativo (`destino_se`) valendo (o principal nunca a
+        recebe), registrada na entidade principal com um id que existe no destino do alternativo. Só a entidade muda.
+        Fora: o principal que declara registro compartilhado (adoção, cabeçalho...) ou ligação ao espelho."""
+        t, dts, ops = p["tabela"], p["destinos"], p.get("opcoes") or {}
+        op0 = (ops.get(dts[0]) or {}) if dts else {}
+        if not dts or p.get("ligacoes") or any(op0.get(o) for o in _OPCOES_ID_COMPARTILHADO):
+            return 0
+        alt = op0.get("senao_destino", {}).get("destino")
+        cond = (ops.get(alt) or {}).get("se") if alt else None
         cols = _colunas_cond(cond) if cond else None
         if not cols or not p.get("chave"):
             return 0
-        rep = {k: i for k, i in self._todas(
-            "SELECT co.chave_original, co.id_destino FROM {c}.conector_origem co JOIN (SELECT id_destino FROM"
-            " {c}.conector_origem WHERE tabela_origem=%s AND entidade_destino=%s AND id_destino IS NOT NULL GROUP BY"
-            " id_destino HAVING COUNT(*)>1) d ON d.id_destino=co.id_destino WHERE co.tabela_origem=%s AND"
-            " co.entidade_destino=%s".format(c=self.ctl), (t, ent0, t, ent0)) if "/" not in k}
-        if not rep:
-            return 0
         nomes, it = self.lt.ler_tudo(t, colunas=list(dict.fromkeys(list(p["chave"]) + sorted(cols))))
-        mover = []
+        cand = []
         for x in it:
             d = dict(zip(nomes, x))
-            k = "|".join(self._chave(d[c]) for c in p["chave"])
-            if k in rep and self._cond(d, cond):
-                mover.append(k)
+            if self._cond(d, cond):
+                cand.append("|".join(self._chave(d[c]) for c in p["chave"]))
+        mover = []
+        for i in range(0, len(cand), 1000):
+            b = cand[i:i + 1000]
+            reg = self._todas("SELECT chave_original, id_destino FROM %s.conector_origem WHERE tabela_origem=%%s AND"
+                              " entidade_destino=%%s AND id_destino IS NOT NULL AND chave_original IN (%s)"
+                              % (self.ctl, ",".join(["%s"] * len(b))), [t, ent0] + b)
+            ids = sorted({int(r) for _, r in reg})
+            if not ids:
+                continue
+            no_alt = {int(x[0]) for x in self._todas("SELECT id FROM `%s` WHERE id IN (%s)" % (
+                alt, ",".join(["%s"] * len(ids))), ids)}
+            mover += [k for k, r in reg if int(r) in no_alt]
         for i in range(0, len(mover), 1000):
             b = mover[i:i + 1000]
             with self._c() as c:
@@ -2601,6 +2608,16 @@ class CargaMapa(carga.Carga):
             self.cont["desviadas_reparadas"] = self.cont.get("desviadas_reparadas", 0) + len(mover)
             (self.__dict__.get("_desvio") or {}).pop(t, None)  # relido do controle já reparado
         return len(mover)
+
+    def _reparo_no_inicio(self, p, ent0):
+        """CPE-A: tabela com `senao_destino`; dividida por faixa, só a primeira parte repara (uma vez), com commit."""
+        if p.get("destinos") and _alternativos(p) and (self._faixa_lim is None or self._faixa_lim[0] is None) \
+                and self._reparar_desviadas(p, ent0):
+            self._commit()
+
+    def _ent_do_id_antigo(self, p, t, chave, id_antigo, ent0):
+        """CPE-A: o id antigo fica na entidade em que estava (a linha desviada ao alternativo segue nele)."""
+        return (self._ent_registrada(t, chave) if id_antigo is not None and _alternativos(p) else None) or ent0
 
     def _ent_registrada(self, t, chave):
         """recusas-fase3 (R3a, correção): entidade de destino em que a linha está registrada no controle (ou None)."""
@@ -5540,10 +5557,7 @@ class CargaMapa(carga.Carga):
         self._rotulo_tab = (t, dts[0] if dts else "a tabela em carga")  # etapa "lendo as pendências anteriores"
         if t not in self.existente:  # de-para sob demanda (liberado depois da última onda que o usa)
             self._carregar_existente(t)
-        # CPE-A: tabela dividida por faixa: só a primeira parte repara (uma vez; as outras nunca leem as reparadas)
-        if dts and _alternativos(p) and (self._faixa_lim is None or self._faixa_lim[0] is None) \
-                and self._reparar_desviadas(p, ents[0]):
-            self._commit()
+        self._reparo_no_inicio(p, ents[0] if ents else None)  # CPE-A
         self._preparar(p)
         colide = self._colisoes(p)
         self._colide_maiusculo = self._colisoes_maiusculo(p)
@@ -5928,9 +5942,7 @@ class CargaMapa(carga.Carga):
                     self._fila[-1]["adiadas"] = (a0, len(self.adiadas))
             elif self._atualizar is not None:  # restrição ao reaplicar: a linha antiga fica, à espera da correção
                 a = self._atualizar
-                # CPE-A: o id antigo fica na entidade em que estava (a linha desviada ao alternativo segue nele)
-                ent_a = (self._ent_registrada(t, chave) if a[0] is not None and _alternativos(p) else None) or ents[0]
-                self._registrar(t, chave, ent_a, a[0], a[1], a[2])
+                self._registrar(t, chave, self._ent_do_id_antigo(p, t, chave, a[0], ents[0]), a[0], a[1], a[2])
                 self._secundarias_ja_carregadas(p, ents, chave, "alterada", a)
             elif completar is not None:  # restrição do destino ao completar: o provisório fica como estava
                 self._registrar(t, chave, ents[0], prov[0], prov[1], prov[2])
@@ -6802,20 +6814,20 @@ class CargaMapa(carga.Carga):
                         "adotadas_coerentes": nad[i]}
 
     def _ids_repetidos(self, p):
-        """CPE-A: {entidade: ids} com duas ou mais chaves da tabela da origem no MESMO id da mesma entidade, nas
-        entidades cujo destino não declara no mapa o registro compartilhado (adoção, cabeçalho, complemento, item
-        desdobrado). Lê só as linhas da tabela no controle (índice da chave), nunca o controle inteiro."""
-        t, ops, livres = p["tabela"], p.get("opcoes") or {}, set()
-        for i, dt in enumerate(p.get("destinos") or ()):
-            if any((ops.get(dt) or {}).get(o) for o in _OPCOES_ID_COMPARTILHADO) or self._desdobrado(p, dt):
-                continue
-            livres.add(self._nome_ent(t, dt) if i == 0 else dt)
-        if not livres:
+        """CPE-A: {entidade principal: ids} com duas ou mais chaves no MESMO id. Só nas tabelas com destino alternativo
+        (`senao_destino`, onde o desvio nasce) e principal sem registro compartilhado declarado (adoção, cabeçalho,
+        complemento, item desdobrado, ligação ao espelho). A entidade principal é própria da tabela (`_nome_ent`): a
+        consulta lê só o índice (entidade_destino, id_destino)."""
+        t, dts = p["tabela"], p.get("destinos") or ()
+        op0 = ((p.get("opcoes") or {}).get(dts[0]) or {}) if dts else {}
+        if not dts or not _alternativos(p) or p.get("ligacoes") or self._desdobrado(p, dts[0]) or any(
+                op0.get(o) for o in _OPCOES_ID_COMPARTILHADO):
             return {}
-        r = self._todas("SELECT entidade_destino, COUNT(*) FROM (SELECT entidade_destino, id_destino FROM"
-                        " %s.conector_origem WHERE tabela_origem=%%s AND id_destino IS NOT NULL GROUP BY"
-                        " entidade_destino, id_destino HAVING COUNT(*)>1) x GROUP BY entidade_destino" % self.ctl, (t,))
-        return {e: int(n) for e, n in r if e in livres}
+        ent = self._nome_ent(t, dts[0])
+        r = self._todas("SELECT COUNT(*) FROM (SELECT id_destino FROM %s.conector_origem WHERE entidade_destino=%%s"
+                        " AND id_destino IS NOT NULL GROUP BY id_destino HAVING COUNT(*)>1) x" % self.ctl, (ent,))
+        n = int(r[0][0]) if r else 0
+        return {ent: n} if n else {}
 
     def conciliar(self, contagens):
         res = {}
