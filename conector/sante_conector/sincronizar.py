@@ -221,7 +221,7 @@ def _marcar(cm, tab, chave, excluir):
                    % cm.ctl, (tab, chave, like))
     dt0 = ((_plano(cm, tab) or {}).get("destinos") or [None])[0]
     if not excluir:  # ESC-B2: o principal retirado pela condição (`<chave>/<principal>`) não volta com a chave
-        rs = [r for r in rs if not (r[3] != chave and (por_ent.get(r[1]) or _dt_da_entidade(r[1])) == dt0)]
+        rs = [r for r in rs if not (len(r) > 3 and r[3] != chave and (por_ent.get(r[1]) or _dt_da_entidade(r[1])) == dt0)]
     rs = [r[:3] for r in rs]
     cids = [r[0] for r in rs]
     marcadas = sem_suporte = 0
