@@ -3486,7 +3486,10 @@ class CargaMapa(carga.Carga):
         # registrada se a coluna ficar nula na gravação, ou se a linha for recusada (como antes)
         sai = {(dt, dc) for dt in p["destinos"] for dc, ref in self._plano_colunas(p, dt)["sai"] if vals.get(ref)}
         for x in pend:
-            if getattr(x, "col", None) in sai and x[0] in self._plano_colunas(p, x.col[0])["psn_regras"]:
+            if getattr(x, "col", None) in sai and (x[0] in self._plano_colunas(p, x.col[0])["psn_regras"]
+                                                   or x[0] == "pai_inexistente"):
+                # CPE-C5: também o `pai_inexistente` da referência da coluna que o `@id:` (senao) preenche (a sala
+                # ausente do cadastro criada pela linha): só fica se a coluna continuar nula na gravação
                 x.adia = True
         return vals, campos, pend, None, adiadas
 

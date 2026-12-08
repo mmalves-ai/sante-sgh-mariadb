@@ -228,11 +228,12 @@ def ocupacoes_historicas(pacotes, atuais, comp):
 def procedimentos_historicos(pacotes, atuais, comp):
     """CPE-C (decisão N?): [(campos de tb_procedimento, competência,
     competência seguinte)] dos procedimentos dos pacotes
-    históricos (mais novo primeiro) ausentes do pacote vigente; a competência seguinte é a do pacote histórico mais
+    históricos (mais novo primeiro) ausentes do pacote vigente; os campos vêm do pacote mais novo que o traz e a
+    competência (início da vigência) do mais ANTIGO (CPE-C5: 200801 e 201605 -> 2008-01-01); a competência seguinte é a do pacote histórico mais
     novo que já não o traz (None: nenhum, revogado só pelo vigente), para a vigência terminar na véspera dela; pacote de competência igual ou mais nova que a vigente é ignorado. Só os
     campos de posição igual em todos os leiautes (código até idade máxima); valores, financiamento e rubrica mudaram de
     posição entre os leiautes e ficam fora (o procedimento revogado não é mais faturado pela tabela vigente)."""
-    saida, vistos, seguinte = [], set(atuais), None
+    saida, vistos, seguinte, pos = [], set(atuais), None, {}
     for z in sorted(pacotes, key=lambda p: Path(p).name, reverse=True):
         m = re.match(r"TabelaUnificada_(\d{6})", Path(z).name)
         if not m or m.group(1) >= comp:
@@ -240,11 +241,16 @@ def procedimentos_historicos(pacotes, atuais, comp):
         with zipfile.ZipFile(z) as zf:
             procs = _ler(zf, "tb_procedimento")
         for r in procs:
-            if re.fullmatch(r"\d{10}", r["proc"]) and r["proc"] not in vistos and r["nome"]:
+            if not re.fullmatch(r"\d{10}", r["proc"]) or not r["nome"]:
+                continue
+            if r["proc"] in pos:  # CPE-C5: o início da vigência é o pacote histórico mais ANTIGO que o traz
+                saida[pos[r["proc"]]][1] = m.group(1)
+            elif r["proc"] not in vistos:
                 vistos.add(r["proc"])
-                saida.append((r, m.group(1), seguinte))
+                pos[r["proc"]] = len(saida)
+                saida.append([r, m.group(1), seguinte])
         seguinte = m.group(1)
-    return saida
+    return [tuple(x) for x in saida]
 
 
 def vespera(comp):

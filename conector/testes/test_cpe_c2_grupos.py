@@ -67,6 +67,10 @@ class ReceitaItem(unittest.TestCase):
         self.assertEqual(v.get("observacao"), "Tomar após o almoço; não mastigar")
         self.assertEqual(sentinela.regra_efetiva("texto_em_blob", 0), "texto_em_blob")
         self.assertEqual(sentinela.aplicar("texto_em_blob", b"  "), (None, None))
+        # CPE-C5: byte nulo ou de controle é binário, não texto: recusa com pendência; tabulação e quebra de linha passam
+        for cru in (b"abc\x00def", b"a\x01b", b"a\x1bb", b"\x7f"):
+            self.assertEqual(sentinela.aplicar("texto_em_blob", cru), (None, "valor_fora_do_dominio"), cru)
+        self.assertEqual(sentinela.aplicar("texto_em_blob", b"linha 1\r\n\tlinha 2\n"), ("linha 1\r\n\tlinha 2\n", None))
         self.assertEqual(sentinela.regra_efetiva("texto_longo", 0), "blob")  # o texto_longo segue como era
 
 
