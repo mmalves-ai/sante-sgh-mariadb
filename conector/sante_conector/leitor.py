@@ -202,6 +202,19 @@ class Leitor:
                 yield from c
         return nomes, linhas()
 
+    def ler_por_valores(self, tabela, coluna, valores, colunas=None, lote=1000):
+        """CPE-F2: linhas de `tabela` com `coluna` IN `valores`, em blocos de `lote` (a filha lida só pelos pais
+        citados, nunca inteira)."""
+        nomes, sel = self._select(tabela, colunas)
+        vs = sorted(set(valores))
+
+        def linhas():
+            for i in range(0, len(vs), lote):
+                parte = vs[i:i + lote]
+                yield from self.consultar("SELECT %s FROM %s WHERE %s IN (%s)" % (
+                    sel, _q(tabela), _q(coluna), ", ".join("?" * len(parte))), parte)
+        return nomes, linhas()
+
     def ler_por_chave(self, tabela, chaves, apos=None, limite=10000, colunas=None):
         """Keyset: linhas com chave > `apos`, até `limite`. `chaves` tem de ser chave provada única e NOT NULL
         (PK ou índice único com colunas NOT NULL, em qualquer ordem); senão recusa (use `ler_tudo`)."""

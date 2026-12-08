@@ -2404,6 +2404,8 @@ class CargaMapa(carga.Carga):
             return None, carga.DESCARTADA_LIXO, "baixa"
         if ant[0] is None and ant[3]:  # decisão 89: nada por filha no propagador (cresce só com as raízes)
             return None, "pai_pendente", self.prop.gravidade_pai(ref, cpai, ant[4])
+        if ant[0] is None:  # CPE-F2: pai sem id e sem recusa (solto pelo reparo, à espera da inserção): nunca NULL calado
+            return None, "pai_pendente", "media"
         if "/" not in cpai:  # rodada J (J-2): pai gravado no destino ALTERNATIVO (`senao_destino`)
             alt = self._desvio_de(ref, cpai)
             if alt is not None:
@@ -2690,12 +2692,14 @@ class CargaMapa(carga.Carga):
             return 0
         ler = list(p["chave"]) + sorted(cols or ()) + ([pai[0]] if pai else [])
         nomes, it = self.lt.ler_tudo(t, colunas=list(dict.fromkeys(ler)))
-        cand = []
+        cand, so_pai = [], set()
         for x in it:
             d = dict(zip(nomes, x))
-            if (cols and self._cond(d, cond)) or (pai and d.get(pai[0]) is not None and self._desvio_de(
-                    pai[1], self._chave(d[pai[0]])) is not None):
+            pc = bool(cols) and self._cond(d, cond)
+            if pc or (pai and d.get(pai[0]) is not None and self._desvio_de(pai[1], self._chave(d[pai[0]])) is not None):
                 cand.append("|".join(self._chave(d[c]) for c in p["chave"]))
+                if not pc:
+                    so_pai.add(cand[-1])
         mover, ids_mov = [], set()
         for i in range(0, len(cand), 1000):
             b = cand[i:i + 1000]
@@ -2707,6 +2711,15 @@ class CargaMapa(carga.Carga):
                 continue
             no_alt = {int(x[0]) for x in self._todas("SELECT id FROM `%s` WHERE id IN (%s)" % (
                 alt, ",".join(["%s"] * len(ids))), ids)}
+            if so_pai:  # CPE-F2: o pai desviado só prova com o id repetido no principal e SEM dono no alternativo
+                ph = ",".join(["%s"] * len(ids))
+                rep = {int(x[0]) for x in self._todas(
+                    "SELECT id_destino FROM %s.conector_origem WHERE entidade_destino=%%s AND id_destino IN (%s) GROUP BY"
+                    " id_destino HAVING COUNT(*)>1" % (self.ctl, ph), [ent0] + ids)}
+                com_dono = {int(x[0]) for x in self._todas(
+                    "SELECT id_destino FROM %s.conector_origem WHERE entidade_destino=%%s AND id_destino IN (%s)"
+                    % (self.ctl, ph), [alt] + ids)}
+                reg = [(k, r) for k, r in reg if k not in so_pai or (int(r) in rep and int(r) not in com_dono)]
             mover += [k for k, r in reg if int(r) in no_alt]
             ids_mov |= {int(r) for k, r in reg if int(r) in no_alt}
         for i in range(0, len(mover), 1000):
@@ -2753,22 +2766,42 @@ class CargaMapa(carga.Carga):
                     ex[k] = (None if k in soltar else a[0], carga.HASH_ZERO) + tuple(a[2:])
         return len(ks)
 
-    def _zerar_filhos(self, t, chaves):
-        """CPE-F: as linhas das tabelas do plano que citam (`referencia`) uma das `chaves` de `t` têm o hash zerado: o
-        Sincronizar as reconverte e a referência é refeita pelo de-para reparado (nenhuma linha do destino é apagada)."""
-        chaves, n = set(chaves), 0
+    def _filhos_de(self, t):
+        """CPE-F2: {tabela filha: (chave, colunas que citam `t`)} pelas dependências do MAPA (colunas com `referencia`
+        a `t` e destino declarado), independente do plano da execução (CONECTOR_SO sem a filha); sem o mapa, o plano."""
+        out, me = {}, getattr(self, "mapa_exec", None)
+        if me:
+            decl = {(c.get("tabela"), c.get("coluna")) for c in me.get("colunas_decl") or () if c.get("destino")}
+            chave = {r["tabela"]: [x.strip() for x in (r.get("chave") or "").split(",") if x.strip()]
+                     for r in me.get("tabelas") or ()}
+            for c in me.get("colunas") or ():
+                q = c.get("tabela")
+                if c.get("referencia") == t and q != t and (q, c.get("coluna")) in decl and chave.get(q):
+                    out.setdefault(q, (chave[q], set()))[1].add(c["coluna"])
         for q in getattr(self, "plano", None) or ():
-            cols = sorted({c["coluna"] for dt in q.get("destinos") or () for c in (q.get("colunas") or {}).get(dt, ())
-                           if c.get("referencia") == t and c["coluna"][:1] not in "#@="})
-            if not cols or not q.get("chave") or q["tabela"] == t:
-                continue
-            nomes, it = self.lt.ler_tudo(q["tabela"], colunas=list(dict.fromkeys(list(q["chave"]) + cols)))
-            fil = []
-            for x in it:
-                d = dict(zip(nomes, x))
-                if any(d.get(c) is not None and self._chave(d[c]) in chaves for c in cols):
-                    fil.append("|".join(self._chave(d[c]) for c in q["chave"]))
-            n += self._zerar_hash(q["tabela"], fil) if fil else 0
+            cs = {c["coluna"] for dt in q.get("destinos") or () for c in (q.get("colunas") or {}).get(dt, ())
+                  if c.get("referencia") == t and c["coluna"][:1] not in "#@="}
+            if cs and q.get("chave") and q["tabela"] != t:
+                out.setdefault(q["tabela"], (list(q["chave"]), set()))[1].update(cs)
+        return out
+
+    def _zerar_filhos(self, t, chaves):
+        """CPE-F: as linhas das tabelas filhas (`_filhos_de`) que citam uma das `chaves` de `t` têm o hash zerado: o
+        Sincronizar as reconverte e a referência é refeita pelo de-para reparado (nenhuma linha do destino é apagada).
+        CPE-F2: a filha é lida filtrada pela coluna de referência, em blocos de chaves (`ler_por_valores`)."""
+        chaves, n = set(chaves), 0
+        vals = [int(k) for k in chaves if k.lstrip("-").isdigit()]
+        filtra = len(vals) == len(chaves) and getattr(self.lt, "ler_por_valores", None) is not None
+        for q, (ch, cols) in sorted(self._filhos_de(t).items()):
+            cols, fil = sorted(cols), []
+            lidas = [self.lt.ler_por_valores(q, c, vals, colunas=list(dict.fromkeys(ch + cols))) for c in cols] \
+                if filtra else [self.lt.ler_tudo(q, colunas=list(dict.fromkeys(ch + cols)))]
+            for nomes, it in lidas:
+                for x in it:
+                    d = dict(zip(nomes, x))
+                    if any(d.get(c) is not None and self._chave(d[c]) in chaves for c in cols):
+                        fil.append("|".join(self._chave(d[c]) for c in ch))
+            n += self._zerar_hash(q, fil) if fil else 0
         if n:
             self.cont["filhos_repontados"] = self.cont.get("filhos_repontados", 0) + n
         return n

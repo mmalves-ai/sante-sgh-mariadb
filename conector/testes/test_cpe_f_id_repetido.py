@@ -30,6 +30,11 @@ class _Controle:
         if sql.startswith("SELECT chave_original FROM"):
             ent, t, ids = a[0], a[1], set(a[2:])
             return [(k,) for (tt, k), v in self.l.items() if tt == t and v[1] == ent and v[2] in ids]
+        if sql.startswith("SELECT id_destino FROM") and "HAVING" in sql:
+            rep = self._repetidos(a[0])
+            return [(i,) for i in a[1:] if i in rep]
+        if sql.startswith("SELECT id_destino FROM"):
+            return [(v[2],) for v in self.l.values() if v[1] == a[0] and v[2] in a[1:]]
         if sql.startswith("SELECT COUNT(*) FROM (SELECT id_destino"):
             return [(len(self._repetidos(a[0])),)]
         if sql.startswith("SELECT o.id, o.chave_original, o.id_destino"):
@@ -82,7 +87,11 @@ class _Leitor:
         self.tabelas = tabelas
 
     def ler_tudo(self, t, colunas=None):
+        self.inteiras = getattr(self, "inteiras", []) + [t]
         return colunas, iter([tuple(x.get(c) for c in colunas) for x in self.tabelas.get(t, [])])
+
+    def ler_por_valores(self, t, col, vals, colunas=None, lote=1000):  # CPE-F2: a filha filtrada pela referência
+        return colunas, iter([tuple(x.get(c) for c in colunas) for x in self.tabelas.get(t, []) if x.get(col) in vals])
 
 
 class _Motor(carga_mapa.CargaMapa):
@@ -152,6 +161,37 @@ class ReparoDoIdRepetido(unittest.TestCase):
         self.assertEqual(c[("PRCHKGERAL", "9")][3], carga.HASH_ZERO)
         self.assertEqual(m.cont["ids_repetidos_reparados"], 1)
         self.assertEqual(m._ids_repetidos(self.p, MAT), {})
+
+    def test_pai_desviado_com_id_do_alternativo_de_outra_chave_nao_move(self):
+        m = self._motor({("PRITENSGERAL", "10"): [1, MAT, 1, H], ("PRITENSGERAL", "20"): [2, MAT, 1, H],
+                         ("PRITENSGERAL", "99"): [3, COMP, 1, H]}, no_comp={1})   # o id 1 do componente já tem dono
+        m._reparar_desviadas(self.p, MAT)
+        self.assertEqual(m.controle.l[("PRITENSGERAL", "20")][1], MAT)            # não movida pelo pai desviado
+        self.assertNotIn("desviadas_reparadas", m.cont)
+
+    def test_pai_desviado_sem_id_repetido_nao_move(self):
+        m = self._motor({("PRITENSGERAL", "20"): [2, MAT, 1, H]}, no_comp={1})
+        m._reparar_desviadas(self.p, MAT)
+        self.assertEqual(m.controle.l[("PRITENSGERAL", "20")][1], MAT)
+
+    def test_filhos_pelo_mapa_sem_a_filha_no_plano_e_lidos_filtrados(self):
+        m = self._motor({("PRITENSGERAL", "31"): [200, MAT, 5, H], ("PRCHKGERAL", "9"): [300, "h", 42, H],
+                         ("PRCHKGERAL", "8"): [301, "h", 43, H]})
+        m.plano = [self.p]                                                    # CONECTOR_SO sem a PRCHKGERAL
+        m.mapa_exec = {"tabelas": [{"tabela": "PRCHKGERAL", "chave": "ID"}],
+                       "colunas": [{"tabela": "PRCHKGERAL", "coluna": "ID_PRITENSGERAL", "referencia": "PRITENSGERAL"}],
+                       "colunas_decl": [{"tabela": "PRCHKGERAL", "coluna": "ID_PRITENSGERAL",
+                                         "destino": "horario_administracao.prescricao_item_material_id"}]}
+        self.assertEqual(m._zerar_filhos("PRITENSGERAL", ["31"]), 1)
+        self.assertEqual((m.controle.l[("PRCHKGERAL", "9")][3], m.controle.l[("PRCHKGERAL", "8")][3]),
+                         (carga.HASH_ZERO, H))
+        self.assertNotIn("PRCHKGERAL", getattr(m.lt, "inteiras", []))         # nunca a filha inteira
+
+    def test_pai_sem_id_e_sem_recusa_responde_pai_pendente(self):
+        m = self._motor({})
+        m.existente = {"PRITENSGERAL": {"31": (None, carga.HASH_ZERO, None, None, None)}}
+        self.assertEqual(m._referencia_chave("PRCHKGERAL", "9", "ID_PRITENSGERAL", "PRITENSGERAL", "31"),
+                         (None, "pai_pendente", "media"))
 
     def test_sem_id_repetido_nada_muda(self):
         m = self._motor({("PRITENSGERAL", "10"): [1, MAT, 1, H], ("PRITENSGERAL", "30"): [2, MAT, 2, H]}, no_comp={1})
