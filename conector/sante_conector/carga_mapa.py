@@ -6397,9 +6397,12 @@ class CargaMapa(carga.Carga):
         sel = ", ".join(["co.chave_original"] + ["d.`%s`" % c["destino"] for c in cols] + [ed])
         # paginado: o índice único (tabela_origem, chave_original) FORÇADO; sem ele a primeira página escolhia o índice
         # do destino e ordenava a tabela inteira num temporário a cada página (51 GB em /tmp, 0 linhas em 44 min)
+        # CPE-B (08/12/2026): e STRAIGHT_JOIN (o controle sempre lidera); sem ele, com o destino vazio ou pequeno, o
+        # otimizador lia o índice do destino primeiro e ordenava num temporário (298 de 1.739 pares no ensaio_pc14)
         dica = " FORCE INDEX (uq_conector_origem_chave)" if paginado else ""
-        sql = ("SELECT %s FROM %s.conector_origem co%s JOIN `%s` d ON d.id=co.id_destino WHERE"
-               " co.tabela_origem=%%s AND co.entidade_destino=%%s" % (sel, self.ctl, dica, dt))
+        sql = ("SELECT %s%s FROM %s.conector_origem co%s JOIN `%s` d ON d.id=co.id_destino WHERE"
+               " co.tabela_origem=%%s AND co.entidade_destino=%%s"
+               % ("STRAIGHT_JOIN " if paginado else "", sel, self.ctl, dica, dt))
         args = (p["tabela"], ent if principal else dt)
         marca = "/" + dt
         desd = principal and self._desdobrado(p, dt)
@@ -6595,7 +6598,12 @@ class CargaMapa(carga.Carga):
             for op, k, _ in cf.eventos(vv):
                 ba.por(k, (0, op, k))
             for i, dt in enumerate(dts):
-                for k, txt, ed, base in self._destino_linhas(p, dt, ents[i], i == 0, fluxo=True):
+                # CPE-B (08/12/2026): em páginas pela chave e pelo índice (tabela_origem, chave_original), como no
+                # Sincronizar; o cursor em fluxo sem a dica varria o conector_origem inteiro (EXPLAIN no ensaio_pc14:
+                # TBCABTRILHA type ALL em 210,5 M linhas; 95 pares lendo o índice do destino primeiro). Mesmo conjunto
+                # de linhas; na chave repetida depois do corte do `/<destino>` (balde: a última vale) a ordem agora é a
+                # da chave, a mesma do Sincronizar.
+                for k, txt, ed, base in self._destino_linhas(p, dt, ents[i], i == 0, paginado=True):
                     ba.por(base, (1, i, k, hashlib.sha256(txt.encode()).hexdigest(), ed, base))
                 for op, k, x in cf.eventos(self.origem.get(ents[i])):
                     bb.por(k, (2, i, op, k, x))
@@ -6611,6 +6619,7 @@ class CargaMapa(carga.Carga):
             if podado:
                 for k, nulo, r, g in self._linhas_fluxo(
                         "SELECT chave_original, id_destino IS NULL, regra_recusa, gravidade_recusa FROM %s.conector_origem"
+                        " FORCE INDEX (uq_conector_origem_chave)"  # CPE-B: sem a dica, TBCABTRILHA era type ALL (210,5 M)
                         " WHERE tabela_origem=%%s" % self.ctl, (t,)):
                     ba.por(k, (2, k, (None if nulo else 1, None, None, r, g)))
                 for k, v in (DePara._itens(ext._loc) if t in self.existente else ()):
