@@ -33,11 +33,13 @@ em ocupacao_cbo inativas, com a vigência da competência histórica até a vés
 histórica, para o de-para cbo do conector achar o código antigo que o hospital registrou. Ocupação que volta ao pacote
 vigente fica ativa de novo; item próprio do hospital nunca é alterado.
 Procedimentos revogados (CPE-C): dos mesmos pacotes históricos, o procedimento ausente do pacote vigente entra
-inativo (vigência da competência histórica até a véspera da vigente), para o de-para sigtap do conector ligar o
+inativo (vigência da competência histórica até a véspera do pacote histórico seguinte que já não o traz, ou da
+vigente), para o de-para sigtap do conector ligar o
 código antigo que o hospital usou (ex.: equivalência da CIHA); só os campos de posição igual em todos os leiautes.
 O que não tem destino no modelo fica fora e é devolvido em AVISOS (ver carregar()).
 """
 import codecs
+from datetime import date, timedelta
 import re
 import subprocess
 import zipfile
@@ -224,11 +226,13 @@ def ocupacoes_historicas(pacotes, atuais, comp):
 
 
 def procedimentos_historicos(pacotes, atuais, comp):
-    """CPE-C (decisão N?): [(campos de tb_procedimento, competência)] dos procedimentos dos pacotes históricos (mais
-    novo primeiro) ausentes do pacote vigente; pacote de competência igual ou mais nova que a vigente é ignorado. Só os
+    """CPE-C (decisão N?): [(campos de tb_procedimento, competência,
+    competência seguinte)] dos procedimentos dos pacotes
+    históricos (mais novo primeiro) ausentes do pacote vigente; a competência seguinte é a do pacote histórico mais
+    novo que já não o traz (None: nenhum, revogado só pelo vigente), para a vigência terminar na véspera dela; pacote de competência igual ou mais nova que a vigente é ignorado. Só os
     campos de posição igual em todos os leiautes (código até idade máxima); valores, financiamento e rubrica mudaram de
     posição entre os leiautes e ficam fora (o procedimento revogado não é mais faturado pela tabela vigente)."""
-    saida, vistos = [], set(atuais)
+    saida, vistos, seguinte = [], set(atuais), None
     for z in sorted(pacotes, key=lambda p: Path(p).name, reverse=True):
         m = re.match(r"TabelaUnificada_(\d{6})", Path(z).name)
         if not m or m.group(1) >= comp:
@@ -238,8 +242,14 @@ def procedimentos_historicos(pacotes, atuais, comp):
         for r in procs:
             if re.fullmatch(r"\d{10}", r["proc"]) and r["proc"] not in vistos and r["nome"]:
                 vistos.add(r["proc"])
-                saida.append((r, m.group(1)))
+                saida.append((r, m.group(1), seguinte))
+        seguinte = m.group(1)
     return saida
+
+
+def vespera(comp):
+    """Véspera do primeiro dia da competência AAAAMM, em AAAA-MM-DD."""
+    return (date(int(comp[:4]), int(comp[4:]), 1) - timedelta(days=1)).isoformat()
 
 
 def _ids(banco, q):
@@ -376,13 +386,14 @@ def carregar(banco: str) -> dict:
             antes=["vigencia_inicio = IF(ativo, vigencia_inicio, VALUES(vigencia_inicio))",
                    "vigencia_fim = IF(ativo, vigencia_fim, NULL)"])
     # CPE-C (decisão N?): procedimento revogado que o hospital usou (ex.: equivalência da CIHA) entra inativo, com a
-    # vigência da competência histórica até a véspera da vigente, para o de-para sigtap do conector achar o código
+    # vigência da competência histórica até a véspera do pacote histórico seguinte que já não o traz (senão, da
+    # vigente: validação por data não aceita cobrança depois da revogação), para o de-para sigtap achar o código
     # antigo (ADR 0006, 4: versão antiga continua utilizável; o mesmo das ocupações históricas). Forma de organização
     # ausente do pacote vigente: o procedimento fica fora, com aviso.
     hproc = procedimentos_historicos(sorted(PASTA_HISTORICO.glob("TabelaUnificada_*.zip")),
                                      {r["proc"] for r in d["tb_procedimento"]}, comp)
     hlin, hsem = [], 0
-    for r, hc in hproc:
+    for r, hc, hseg in hproc:
         c = r["proc"]
         if c[:6] not in gid or r["sexo"] not in SEXO:
             hsem += 1
@@ -390,14 +401,13 @@ def carregar(banco: str) -> dict:
         hlin.append([c, r["nome"], gid[c[:6]], SEXO[r["sexo"]], _int(r["idmin"], True), _int(r["idmax"], True),
                      _int(r["qt"], True), _int(r["perm"], True), _int(r["pontos"]),
                      did.get(("complexidade", r["cplx"])), c.startswith("07"), False, f"{hc[:4]}-{hc[4:]}-01",
-                     _Raw(f"DATE_SUB('{vig}', INTERVAL 1 DAY)"), hc, AGORA, 1])
+                     vespera(hseg) if hseg else _Raw(f"DATE_SUB('{vig}', INTERVAL 1 DAY)"), hc, AGORA, 1])
     _upsert(banco, "procedimento_sigtap",
             ["codigo_sigtap", "descricao", "grupo_sigtap_id", "sexo", "idade_minima_meses", "idade_maxima_meses",
              "quantidade_maxima", "permanencia_dias", "pontos", "complexidade_dominio_sigtap_id", "ortese_protese",
              "ativo", "vigencia_inicio", "vigencia_fim", "versao_fonte", "criado_em", "versao"],
             hlin, [], antes=["ativo = IF(item_hospital, ativo, FALSE)",
-                             "vigencia_fim = IF(item_hospital OR vigencia_fim IS NOT NULL, vigencia_fim, "
-                             "VALUES(vigencia_fim))"])
+                             "vigencia_fim = IF(item_hospital, vigencia_fim, VALUES(vigencia_fim))"])
     if hlin or hsem:
         AVISOS.append(f"procedimento_sigtap: {len(hlin)} procedimentos de edições anteriores, ausentes da competência "
                       f"{comp}, gravados inativos; {hsem} sem forma de organização ou sexo no pacote vigente, fora")

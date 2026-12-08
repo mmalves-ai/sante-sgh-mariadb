@@ -175,9 +175,12 @@ class TestSigtapHistorico(unittest.TestCase):
             meio = pacote("TabelaUnificada_201605_v1605180923.zip", [("0999999993", "OUTRO NOME NOVO")])
             futuro = pacote("TabelaUnificada_203001.zip", [("0999999994", "DO FUTURO")])
             r = sig.procedimentos_historicos([velho, futuro, meio], {"0999999992"}, "202611")
-        self.assertEqual([(x["proc"], x["nome"], x["sexo"], x["cplx"], x["idmax"], hc) for x, hc in r],
-                         [("0999999993", "OUTRO NOME NOVO", "I", "2", "9999", "201605"),
-                          ("0999999991", "PROC FALSO ANTIGO", "I", "2", "9999", "200801")])
+        self.assertEqual([(x["proc"], x["nome"], x["sexo"], x["cplx"], x["idmax"], hc, seg) for x, hc, seg in r],
+                         [("0999999993", "OUTRO NOME NOVO", "I", "2", "9999", "201605", None),
+                          ("0999999991", "PROC FALSO ANTIGO", "I", "2", "9999", "200801", "201605")])
+        # revisão CPE-C2: a vigência do revogado termina na véspera do pacote histórico seguinte que já não o traz
+        self.assertEqual(sig.vespera("201605"), "2016-04-30")
+        self.assertEqual(sig.vespera("202301"), "2022-12-31")
 
 
 if __name__ == "__main__":
