@@ -1,6 +1,6 @@
 """Aviso da obra ao dono por e-mail (Amazon SES, API v2), a partir de noreply@hal-ai.com.
 
-uso: python3 -I tools/obra/avisar_dono.py --assunto "..." (--texto "..." | --arquivo F) [--para EMAIL]
+uso: python3 -I tools/obra/avisar_dono.py --assunto "..." (--texto "..." | --arquivo F) [--anexo PDF ...] [--para EMAIL]
 
 Canal autorizado pelo dono em 2026-11-21 só para avisos da obra a ele mesmo (marcos, liberação para navegar).
 Não é envio do produto: o produto segue a regra 6 do AGENTS.md (nenhuma mensagem externa fora de produção).
@@ -10,6 +10,7 @@ Não é envio do produto: o produto segue a regra 6 do AGENTS.md (nenhuma mensag
 - Conteúdo: só contagens e agregados (regra 5). Nunca dado de pessoa.
 Só biblioteca padrão (assinatura SigV4 feita aqui), para não instalar nada na VM.
 """
+import base64
 import datetime
 import hashlib
 import hmac
@@ -37,7 +38,24 @@ def _h(chave, msg):
     return hmac.new(chave, msg.encode("utf-8"), hashlib.sha256).digest()
 
 
-def enviar(para, assunto, texto):
+def _conteudo(assunto, texto, anexos):
+    """Simples sem anexo; com anexo, MIME cru (SES v2 Raw). Anexo: só relatório de contagens e agregados (regra 5)."""
+    if not anexos:
+        return {"Simple": {"Subject": {"Data": assunto, "Charset": "UTF-8"},
+                           "Body": {"Text": {"Data": texto, "Charset": "UTF-8"}}}}
+    from email.message import EmailMessage
+    import mimetypes
+    m = EmailMessage()
+    m["Subject"], m["From"] = assunto, REMETENTE
+    m.set_content(texto)
+    for a in anexos:
+        a = Path(a)
+        tipo = (mimetypes.guess_type(a.name)[0] or "application/octet-stream").split("/")
+        m.add_attachment(a.read_bytes(), maintype=tipo[0], subtype=tipo[1], filename=a.name)
+    return {"Raw": {"Data": base64.b64encode(m.as_bytes()).decode("ascii")}}
+
+
+def enviar(para, assunto, texto, anexos=()):
     env = ler_env()
     regiao, chave, segredo = env.get("AWS_REGION"), env.get("AWS_ACCESS_KEY_ID"), env.get("AWS_SECRET_ACCESS_KEY")
     if not (regiao and chave and segredo):
@@ -47,8 +65,7 @@ def enviar(para, assunto, texto):
     corpo = json.dumps({
         "FromEmailAddress": REMETENTE,
         "Destination": {"ToAddresses": [para]},
-        "Content": {"Simple": {"Subject": {"Data": assunto, "Charset": "UTF-8"},
-                               "Body": {"Text": {"Data": texto, "Charset": "UTF-8"}}}},
+        "Content": _conteudo(assunto, texto, anexos),
     }).encode("utf-8")
     agora = datetime.datetime.now(datetime.timezone.utc)
     amz, dia = agora.strftime("%Y%m%dT%H%M%SZ"), agora.strftime("%Y%m%d")
@@ -80,7 +97,8 @@ def main():
     if not assunto or not texto:
         raise SystemExit(__doc__)
     para = pega("--para") or ler_env().get("DONO_EMAIL") or DONO_PADRAO
-    print(f"enviado para {para}: MessageId {enviar(para, assunto, texto)}")
+    anexos = [a[i + 1] for i in range(len(a) - 1) if a[i] == "--anexo"]
+    print(f"enviado para {para}: MessageId {enviar(para, assunto, texto, anexos)}")
 
 
 if __name__ == "__main__":
