@@ -117,7 +117,8 @@ MASSA = [(1, 1, 8, 5, 1, None, False), (2, 1, 14, 5, 1, None, False), (3, 1, 20,
          (7, 3, 8, 7, 2, None, False),
          (8, 4, 8, None, 1, None, False), (10, 4, 8, None, 3, None, True),      # sem componente por pendência
          (11, 4, 8, None, 5, None, False),                                      # sem componente na origem: adota
-         (12, 5, 8, 9, 1, None, False), (13, 6, 8, 9, 1, None, False)]          # sem colisão
+         (12, 5, 8, 9, 1, None, False), (13, 6, 8, 9, 1, None, False),         # sem colisão
+         (14, 7, 8, None, 1, None, True), (15, 7, 8, None, 2, None, False)]     # barrada x NULL da origem (CPE-E3)          # sem colisão
 
 
 class _CurLote(_CurNulo):
@@ -129,7 +130,7 @@ def _motor_ctl():
     c, cx = _motor()
     cx.execute("ATTACH ':memory:' AS ctl")
     cx.execute("CREATE TABLE ctl.conector_origem (tabela_origem TEXT, chave_original TEXT, entidade_destino TEXT,"
-               " id_destino INT)")
+               " id_destino INT, excluido_em TEXT)")
     c.cr = mock.Mock(cursor=lambda *a: _CurLote(cx))
     c.ctl, c.chaves = "ctl", {T: ["ID"]}
     c._coluna_pai = lambda *a: (_ for _ in ()).throw(AssertionError("leu a coluna da origem inteira"))
@@ -157,22 +158,24 @@ def _rodar(ordem, bloco):
              "quantidade_administrada": qt, "justificativa": js}
         v.update({x: (med if x == "prescricao_item_medicamento_id" else None) for x in COMP})
         c._linha = (T, str(k))
-        c._adiando = bloco and c._ad_livre({DT: [("", v)]})
+        pnul = frozenset({DT + ".prescricao_item_glicemia_id"}) if pend else frozenset()
+        c._adiando = bloco and c._ad_livre({DT: [("", v)]}) and not carga_mapa._adocao_barrada(op, DT, pnul)
         if c._adiando:
             no_bloco.append(k)
-        pnul = frozenset({DT + ".prescricao_item_glicemia_id"}) if pend else frozenset()
         if carga_mapa._adocao_barrada(op, DT, pnul):
             rid, _ = c._gravar_ou_adotar(DT, v, None, False)
+            c._marcar_barrada(DT, rid)
         else:
             rid, _ = c._gravar_ou_adotar(DT, v, op["adotar"], nulo=op["adotar_nulo"],
                                          ultima=carga_mapa._ordem_versao(k, str(k)), ordem_col=op["ultima_vence"])
         c._adiando = False
-        cx.execute("INSERT INTO ctl.conector_origem VALUES (?, ?, ?, ?)", (T, str(k), DT, rid))
+        cx.execute("INSERT INTO ctl.conector_origem VALUES (?, ?, ?, ?, NULL)", (T, str(k), DT, rid))
     reg = sorted(cx.execute("SELECT prescricao_item_id, previsto_em, prescricao_item_medicamento_id,"
                             " quantidade_administrada, justificativa FROM horario_administracao").fetchall(),
                  key=repr)
     hist = sorted(cx.execute("SELECT chave_origem, coluna, valor_origem FROM historico_mescla_migracao").fetchall())
-    vers = cx.execute("SELECT registro_id, chave_origem, ordem, preenchidas FROM versao_mescla_migracao").fetchall()
+    vers = cx.execute("SELECT registro_id, chave_origem, ordem, preenchidas FROM versao_mescla_migracao"
+                      " WHERE ordem <> ?", (carga_mapa.CargaMapa._BARRADA,)).fetchall()
     por_reg = {}
     for r, ch, o, pr in vers:
         por_reg.setdefault(r, set()).add((ch, o, pr))
@@ -191,6 +194,7 @@ class BlocoIgualLinhaALinha(unittest.TestCase):
         import random
         rnd = random.Random(20)
         ordens = [list(MASSA), list(reversed(MASSA))] + [rnd.sample(MASSA, len(MASSA)) for _ in range(30)]
+        primeira = None
         for ordem in ordens:
             lin = _rodar(ordem, False)
             blo = _rodar(ordem, True)
@@ -198,14 +202,16 @@ class BlocoIgualLinhaALinha(unittest.TestCase):
             self.assertEqual(lin[3], [])
             # primeira de cada chave única vai ao bloco (horas diferentes do mesmo dia não colidem); a 2ª linha a linha
             vistas, esperado = set(), []
-            for k, item, hora, med, *_r in ordem:
-                if (item, hora, med) not in vistas:
+            for k, item, hora, med, _q, _j, pend in ordem:
+                if (item, hora, med) not in vistas and not pend:
                     esperado.append(k)
                 vistas.add((item, hora, med))
             self.assertEqual(blo[3], sorted(esperado))
             self.assertLess(blo[4], lin[4])  # bloco: versão só dos registros com colisão
+            self.assertEqual(lin[0], primeira[0] if primeira else lin[0], "ordem muda os registros (CPE-E3)")
+            primeira = primeira or lin
         reg, hist, versoes = lin[:3]
-        self.assertEqual(len(reg), 9)  # 13 linhas: duplicata e retificações adotadas; pendência grava a própria
+        self.assertEqual(len(reg), 11)  # + o par barrada x NULL da origem: dois registros em qualquer ordem  # 13 linhas: duplicata e retificações adotadas; pendência grava a própria
         self.assertIn((3, "2026-01-01 08:00:00", 7, 4, "retificado"), [(a, str(b)[:19], c, d, e) for a, b, c, d, e in reg])
         self.assertIn(("6", "quantidade_administrada", "1"), hist)
         self.assertIn(("7", "quantidade_administrada", "2"), hist)
@@ -242,6 +248,26 @@ class BlocoIgualLinhaALinha(unittest.TestCase):
         self.assertIsInstance(c._ad_chaves[DT], carga_mapa._ChavesAdocao)
         self.assertTrue(all(k([i]) in c._ad_chaves[DT] for i in range(30)))
         self.assertNotIn(k([31]), c._ad_chaves[DT])
+
+
+    def test_carregar_le_tudo_com_chaves_repetidas(self):
+        """Revisão CPE-E3 (1): o primeiro bloco do cursor só com chaves repetidas não encerra a leitura."""
+        k = carga_mapa._chave_adocao
+        c, cx = _motor_ctl()
+        cx.executemany("INSERT INTO horario_administracao (prescricao_item_id, previsto_em) VALUES (?, ?)",
+                       [(1, "x")] * 12 + [(i, "x") for i in range(2, 30)])
+        c._ad_lote, c._ad_nulo = {DT: ("prescricao_item_id",)}, {DT: frozenset()}
+        with mock.patch.object(carga_mapa, "_AD_COMPACTO", 10):
+            c._ad_carregar()
+        self.assertTrue(all(k([i]) in c._ad_chaves[DT] for i in range(1, 30)))
+
+    def test_legado_sem_chave_excluida(self):
+        """Revisão CPE-E3 (3): a chave excluída da origem (exclusão lógica) não entra nas versões reconstruídas."""
+        c, cx = _motor_ctl()
+        cx.executemany("INSERT INTO ctl.conector_origem VALUES (?, ?, ?, ?, ?)",
+                       [(T, "5", DT, 1, None), (T, "6", DT, 1, "2026-01-01"), (T, "7", DT, 1, None)])
+        vers = c._versoes_legado(DT, 1, T, "7", [], "ID")
+        self.assertEqual([x[1] for x in vers], ["5"])
 
 
 if __name__ == "__main__":

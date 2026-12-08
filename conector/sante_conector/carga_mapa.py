@@ -4386,13 +4386,14 @@ class CargaMapa(carga.Carga):
                 nul = (getattr(self, "_ad_nulo", None) or {}).get(dt) or ()
                 c.execute("SELECT %s FROM `%s` WHERE %s" % (", ".join("`%s`" % a for a in cols), dt, " AND ".join(
                     ["`%s` IS NOT NULL" % a for a in cols if a not in nul] or ["1"])))
-                ks = {_chave_adocao(r) for r in c.fetchmany(_AD_COMPACTO)}
-                if len(ks) < _AD_COMPACTO:
+                lote = c.fetchmany(_AD_COMPACTO)
+                ks = {_chave_adocao(r) for r in lote}
+                if len(lote) < _AD_COMPACTO:  # revisão CPE-E3: pelas LINHAS lidas (o conjunto já não tem as repetidas)
                     self._ad_chaves[dt] = ks
                     continue
                 # CPE-E2: destino grande (horário de administração no Sincronizar): o resto lido em blocos, compacto
                 nulo, hs = None in ks, [hash(k) for k in ks if k is not None]
-                del ks
+                del ks, lote
                 while True:
                     bloco = c.fetchmany(50000)
                     if not bloco:
@@ -4720,8 +4721,13 @@ class CargaMapa(carga.Carga):
                     raise ErroCarga("adoção em bloco com chave já presente em %s" % dt)
                 return self._inserir(dt, v), False
             # G1: coluna de `adotar_nulo:` compara com `<=>` (NULA casa com NULA, como a chave única que a trata)
-            ids = self._todas("SELECT id FROM `%s` WHERE %s LIMIT 2" % (dt, " AND ".join(
-                "`%s`%s%%s" % (a, "<=>" if a in nulo else "=") for a in adotar)), tuple(v.get(a) for a in adotar))
+            ids = self._todas("SELECT id FROM `%s` WHERE %s LIMIT %d" % (dt, " AND ".join(
+                "`%s`%s%%s" % (a, "<=>" if a in nulo else "=") for a in adotar), 50 if ultima is not None else 2),
+                tuple(v.get(a) for a in adotar))
+            if ultima is not None and ids:
+                # revisão CPE-E3 (J-20): o registro gravado por linha barrada (componente NULL por pendência) nunca é
+                # adotado, em qualquer ordem de leitura (simétrico de `_adocao_barrada`)
+                ids = self._sem_barradas(dt, ids)
             if cab is not None and len(ids) <= 1:
                 # M2: o cabeçalho resolvido por esta linha (adotado o único, ou criado sem outro com a chave), valendo
                 # para as outras linhas do grupo só com a linha gravada (`_cab_novo`, aplicado como o `_cab`)
@@ -4748,6 +4754,29 @@ class CargaMapa(carga.Carga):
             novo[-1] = (dt, novo[-1][1], rid)
         return rid, False
 
+    _BARRADA = "~barrada"  # revisão CPE-E3: marca em versao_mescla_migracao.ordem do registro de linha barrada
+
+    def _marcar_barrada(self, dt, rid):
+        """J-20 (revisão CPE-E3): o registro gravado pela linha barrada (`_adocao_barrada`) fica marcado: nenhuma outra
+        linha o adota depois (a linha barrada nunca vai ao bloco)."""
+        if rid is None:
+            return
+        t, chave = self._linha or ("", "")
+        self._garantir("versao_mescla_migracao", continuidade.DDL_VERSAO_MESCLA)
+        with self._c() as c:
+            c.execute("INSERT INTO versao_mescla_migracao (tabela_destino, registro_id, tabela_origem, chave_origem,"
+                      " ordem, preenchidas, criado_em) VALUES (%%s,%%s,%%s,%%s,%%s,NULL,%s)" % AGORA,
+                      (dt, rid, t, str(chave), self._BARRADA))
+
+    def _sem_barradas(self, dt, ids):
+        """Os ids casados pela adoção, sem os registros de linha barrada (`_marcar_barrada`)."""
+        self._garantir("versao_mescla_migracao", continuidade.DDL_VERSAO_MESCLA)
+        ids = [r for r in ids]
+        marc = {x for (x,) in self._todas(
+            "SELECT registro_id FROM versao_mescla_migracao WHERE tabela_destino=%%s AND ordem=%%s AND registro_id IN"
+            " (%s)" % ",".join(["%s"] * len(ids)), tuple([dt, self._BARRADA] + [r[0] for r in ids]))}
+        return [r for r in ids if r[0] not in marc]
+
     def _versoes_legado(self, dt, rid, t, chave, cols, ordem_col):
         """J-16: as versões de um registro anterior à J-14 (as outras chaves de `t` gravadas nele, pelo controle), com a
         ordem pela data da origem; a mais nova leva as colunas preenchidas do registro (o vigente), as outras NULL
@@ -4756,7 +4785,8 @@ class CargaMapa(carga.Carga):
             return []
         ks = sorted({str(k) for (k,) in self._todas(
             "SELECT chave_original FROM %s.conector_origem WHERE entidade_destino=%%s AND id_destino=%%s"
-            " AND tabela_origem=%%s" % self.ctl, (dt, rid, t))} - {chave}, key=_ord_chave)
+            " AND tabela_origem=%%s AND excluido_em IS NULL" % self.ctl, (dt, rid, t))} - {chave}, key=_ord_chave)
+        # revisão CPE-E3: sem a chave excluída da origem (exclusão lógica do Sincronizar), também no caminho pela chave
         if not ks:
             return []
         if list((getattr(self, "chaves", None) or {}).get(t) or ()) == [ordem_col]:
@@ -5853,6 +5883,7 @@ class CargaMapa(carga.Carga):
                                 ad_ok = not _adocao_barrada(op, dt, pnul)
                                 if rid is None and not ad_ok:
                                     rid, adotado = self._gravar_ou_adotar(dt, v, None, False, fixas=fixas)
+                                    self._marcar_barrada(dt, rid)  # revisão CPE-E3: nem adota nem é adotado
                                 if rid is None:
                                     rid, adotado = self._gravar_ou_adotar(
                                         dt, v, op.get("adotar"), op.get("complementa") and v.get("id") is not None,
@@ -5922,6 +5953,8 @@ class CargaMapa(carga.Carga):
                     ids[dt] = primeiro
                 return [ids.get(dt) for dt in dts]
             self._adiar_linha = (adiavel and sit == "nova" and self._atualizar is None and completar is None
+                                 # revisão CPE-E3: a linha barrada (J-20) marca o registro dela: linha a linha
+                                 and not any(_adocao_barrada((p.get("opcoes") or {}).get(d) or {}, d, pnul) for d in dts)
                                  and not any(isinstance(x, _PADRAO) for dt in dts for _, cs in campos[dt] for x in cs)
                                  and not dif  # recusas fase 3: a adiada se registra pelo resultado da linha
                                  and (not self._ad_lote or self._ad_livre(vals))  # V1-a: adoção só linha a linha

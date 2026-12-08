@@ -140,11 +140,11 @@ class UltimaVence(unittest.TestCase):
         c, cx = motor()
         cx.execute("ATTACH ':memory:' AS ctl")
         cx.execute("CREATE TABLE ctl.conector_origem (tabela_origem TEXT, chave_original TEXT, entidade_destino TEXT,"
-                   " id_destino INT)")
+                   " id_destino INT, excluido_em TEXT)")
         cx.execute("INSERT INTO alta_medica (atendimento_id, prevista_para, observacao, diagnostico) VALUES"
                    " (7, '2026-01-03 09:00:00.000000', 'c', 'd2')")  # a 103 completada pela 102 (regra antiga)
         rid = cx.execute("SELECT id FROM alta_medica").fetchone()[0]
-        cx.executemany("INSERT INTO ctl.conector_origem VALUES (?, ?, ?, ?)",
+        cx.executemany("INSERT INTO ctl.conector_origem (tabela_origem, chave_original, entidade_destino, id_destino) VALUES (?, ?, ?, ?)",
                        [(T, k, DT, rid) for k in ("101", "102", "103")])
         cx.execute("INSERT INTO historico_mescla_migracao (tabela_destino, registro_id, coluna, valor_origem,"
                    " tabela_origem, chave_origem, criado_em) VALUES (?, ?, 'prevista_para', 'legado', ?, '102', 'x')",
