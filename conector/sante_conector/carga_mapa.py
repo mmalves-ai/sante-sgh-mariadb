@@ -2849,6 +2849,7 @@ class CargaMapa(carga.Carga):
             n = self._reparar_desviadas(p, ent0)
             n += self._reparar_ids_repetidos(p, ent0)
             n += self._reparar_registro_duplo(p, ent0)
+            n += self._reparar_pai_desviado(p, ent0)
             if n:
                 self._commit()
 
@@ -2876,6 +2877,52 @@ class CargaMapa(carga.Carga):
         self.cont["registros_duplos"] = self.cont.get("registros_duplos", 0) + len(ks)
         return len(ks)
 
+    def _reparar_pai_desviado(self, p, ent0):
+        """PAR-C (ensaio_pc14, PRCARACTLAN: 485 características de dieta de item de PROTOCOLO só no principal; os pais,
+        359 dietas PRPRESCDIETA, também no principal, com o id do item de protocolo em `prescricao_item_id`): a linha
+        registrada no principal cujo pai (a coluna que declara o `senao_destino`) está registrado num alternativo dele.
+        Gravada antes do desvio do pai, nunca foi reavaliada: o hash não mudou e o Sincronizar a pulava. O hash zerado
+        faz o Sincronizar decidir pela condição de hoje (`pai_desviado`: vai ao alternativo e o principal errado sai,
+        `_retirar_anterior`); os filhos também (o pai que muda de entidade repõe a referência deles). A recusada (sem
+        id) volta a ser tentada. Idempotente: depois do Sincronizar a linha está no alternativo, fora do principal."""
+        dts, ops = p.get("destinos") or (), p.get("opcoes") or {}
+        sd = ((ops.get(dts[0]) or {}).get("senao_destino") or {}) if dts else {}
+        if not ent0 or not sd.get("destino") or not p.get("chave"):
+            return 0
+        pai = next(((c["coluna"], c["referencia"]) for c in (p.get("colunas") or {}).get(dts[0], ())
+                    if c.get("destino") == sd.get("coluna") and c.get("referencia") and c["coluna"][:1] not in "#@="),
+                   None)
+        if not pai:
+            return 0
+        self._desvio_de(pai[1], None)  # carrega o desvio do pai (controle, uma vez por tabela e processo)
+        pais = [k for k, a in ((self.__dict__.get("_desvio") or {}).get(pai[1]) or {}).items() if a]
+        if not pais:
+            return 0
+        t, vals = p["tabela"], [int(k) for k in pais if k.lstrip("-").isdigit()]
+        cols = list(dict.fromkeys(list(p["chave"]) + [pai[0]]))
+        if len(vals) == len(pais) and getattr(self.lt, "ler_por_valores", None) is not None:
+            nomes, it = self.lt.ler_por_valores(t, pai[0], vals, colunas=cols)
+        else:
+            nomes, it = self.lt.ler_tudo(t, colunas=cols)
+        sp, cand = set(pais), []
+        for x in it:
+            d = dict(zip(nomes, x))
+            if d.get(pai[0]) is not None and self._chave(d[pai[0]]) in sp:
+                cand.append("|".join(self._chave(d[c]) for c in p["chave"]))
+        ks = []
+        for i in range(0, len(cand), 1000):
+            b = cand[i:i + 1000]
+            ks += [k for k, in self._todas(
+                "SELECT chave_original FROM %s.conector_origem WHERE tabela_origem=%%s AND entidade_destino=%%s AND"
+                " excluido_em IS NULL AND hash_linha<>%%s AND chave_original IN (%s)"
+                % (self.ctl, ",".join(["%s"] * len(b))), [t, ent0, carga.HASH_ZERO] + b)]
+        if not ks:
+            return 0
+        self._zerar_hash(t, ks)
+        self._zerar_filhos(t, ks)
+        self.cont["pai_desviado_reavaliadas"] = self.cont.get("pai_desviado_reavaliadas", 0) + len(ks)
+        return len(ks)
+
     def _excluir_logico(self, dt, rid):
         """ESC-B2: exclusão lógica da linha do destino (como `sincronizar._marcar`), nunca DELETE físico. Sem
         `excluido_em` no destino: False (nada muda; a pendência fica visível)."""
@@ -2888,7 +2935,7 @@ class CargaMapa(carga.Carga):
                        (rid,))
         return True
 
-    def _retirar_anterior(self, t, chave, dt_alt, dt_sai, rid_sai, ent_sai):
+    def _retirar_anterior(self, t, chave, dt_alt, dt_sai, rid_sai, ent_sai, h_sai=None):
         """ESC-B2: a linha de carga anterior que a condição de hoje retira (registro duplo, `_reparar_registro_duplo`).
         A linha `rid_sai` de `dt_sai` tem exclusão lógica e o registro `<chave>/<alt>` sai do controle. Caso (b), sai o
         alternativo: o registro é apagado (a linha não é mais do alternativo). Caso (a), sai o principal: o registro
@@ -2905,12 +2952,19 @@ class CargaMapa(carga.Carga):
             ks = "%s/%s" % (chave, dt_sai)
             self._executar("DELETE FROM %s.conector_origem WHERE tabela_origem=%%s AND chave_original=%%s" % self.ctl,
                            (t, ks))
-            self._executar("UPDATE %s.conector_origem SET chave_original=%%s, entidade_destino=%%s, id_destino=%%s,"
-                           " excluido_em=%s, alterado_em=%s, versao=versao+1 WHERE tabela_origem=%%s AND"
-                           " chave_original=%%s" % (self.ctl, AGORA, AGORA), (ks, ent_sai, rid_sai, t, ka))
+            if h_sai is not None:  # PAR-C: só o principal (sem `<chave>/<alt>`): o registro da exclusão é novo
+                self._executar("INSERT INTO %s.conector_origem (tabela_origem, chave_original, entidade_destino,"
+                               " id_destino, hash_linha, imagem_id, excluido_em, criado_em) VALUES (%%s,%%s,%%s,%%s,"
+                               "%%s,%%s,%s,%s)" % (self.ctl, AGORA, AGORA), (t, ks, ent_sai, rid_sai, h_sai,
+                                                                             getattr(self, "img", None)))
+            else:
+                self._executar("UPDATE %s.conector_origem SET chave_original=%%s, entidade_destino=%%s, id_destino=%%s,"
+                               " excluido_em=%s, alterado_em=%s, versao=versao+1 WHERE tabela_origem=%%s AND"
+                               " chave_original=%%s" % (self.ctl, AGORA, AGORA), (ks, ent_sai, rid_sai, t, ka))
             self.__dict__.setdefault("_excluidas", {}).setdefault(t, set()).add(ks)
             if ex is not None:
-                ex[ks] = (rid_sai,) + tuple((ex.get(ka) or (None,) * 5)[1:])
+                ex[ks] = (rid_sai,) + (tuple((ex.get(ka) or (None,) * 5)[1:]) if h_sai is None else
+                                       (h_sai, None, None, None))
         if ex is not None:
             ex.pop(ka, None)
         self._pendencia(t, chave, "destino_retirado_pela_condicao", "media")
@@ -6398,7 +6452,9 @@ class CargaMapa(carga.Carga):
                 aplicar, ra = self._alvos_aplicar(p, linha, vals)
                 recusa = recusa or ra
             sd = None  # recusas-fase3 (R3a): `senao_destino:<dt>` (a linha sem o destino grava só no alternativo)
+            pdv = False  # PAR-C: o pai foi ao alternativo dele (prova de que o principal antigo estava errado)
             if vals is not None and (not recusa or recusa[0] == "aplicar_em_sem_linha"):
+                pdv = any(x[0] == "pai_desviado" for x in pend)
                 sd = self._senao_destino(p, dts, vals, campos, pend, recusa)
                 if sd is not None:
                     recusa, aplicar = None, []
@@ -6434,7 +6490,7 @@ class CargaMapa(carga.Carga):
             pnul = _nulos_por_pendencia(pend)
 
             def gravar(aplicar=aplicar, sd=sd, fixas=frozenset(getattr(self, "_fixas", ())), dif=tuple(dif),
-                       pnul=pnul):
+                       pnul=pnul, pdv=pdv):
                 ids, adot = {}, {}  # adot: destino adotado nesta linha (R2b, somar_na_adocao)
                 reler = self.__dict__.get("_rl_rid")  # ESC-C: a linha regravada em bloco (`_rl_decidir`)
                 dif_feitas = set()
@@ -6453,11 +6509,16 @@ class CargaMapa(carga.Carga):
                 ent_ant = self._ent_registrada(t, chave) if alts and self._atualizar is not None else None
                 # ESC-B2 (caso a): registro duplo de carga anterior à J-2 (principal e `<chave>/<alt>`): a linha
                 # desviada hoje segue o id do alternativo que já existe e o principal antigo sai (`_retirar_anterior`)
-                dup = None
+                dup = sai0 = None
                 if alt_p and ent_ant is not None and ent_ant != alt_p and self._atualizar[0] is not None:
                     a = self.existente.get(t, {}).get("%s/%s" % (chave, alt_p))
                     dup = a[0] if a is not None and a[0] is not None and vals.get(alt_p) else None
-                    if dup is None:
+                    # PAR-C: só o principal (sem `<chave>/<alt>`), gravado antes do desvio do pai: com a prova da
+                    # condição (pai desviado ou `destino_se` do alternativo) o alternativo nasce e o principal sai
+                    if dup is None and ent_ant == ents[0] and vals.get(alt_p) and (
+                            pdv or (p.get("opcoes") or {}).get(alt_p, {}).get("se")):
+                        sai0 = self._atualizar
+                    elif dup is None:
                         self._pendencia(t, chave, "destino_alternativo_principal_mantido", "media")
                 del hds[:], cabs[:]
                 ops = p.get("opcoes") or {}
@@ -6618,6 +6679,8 @@ class CargaMapa(carga.Carga):
                     ids[dt] = primeiro
                 if dup is not None and ids.get(alt_p) is not None:  # ESC-B2 (caso a): o principal antigo sai
                     self._retirar_anterior(t, chave, alt_p, dts[0], self._atualizar[0], ents[0])
+                elif sai0 is not None and ids.get(alt_p) is not None:  # PAR-C: idem, sem o registro do alternativo
+                    self._retirar_anterior(t, chave, alt_p, dts[0], sai0[0], ents[0], h_sai=sai0[1])
                 return [ids.get(dt) for dt in dts]
             self._adiar_linha = (adiavel and sit == "nova" and self._atualizar is None and completar is None
                                  # revisão CPE-E3: a linha barrada (J-20) marca o registro dela: linha a linha
