@@ -3327,6 +3327,10 @@ class CargaMapa(carga.Carga):
                             x = self._criar_item_do_termo(termo, pend)
                 if c.get("espelho") and x is not None:  # ligação ao espelho padrão da base (ADR 0006, 3)
                     x = self._ligar_espelho(c["espelho"], x, linha, pend)
+                if dc == "id" and op.get("complementa") and x is None:
+                    # CPE-D4: o `id` pelo código no destino (`cod:` em coluna especial, ex.: o quarto implícito do
+                    # leito pelo código derivado) sem par entra nas pendências do `id`: na criação sai com as outras
+                    pend_id.extend(range(n0, len(pend)))
                 if c.get("autor") and x is None:  # rascunho: o autor pelo login/chave; sem autor, pendência própria
                     pend[n0:] = [y for y in pend[n0:] if y[0] not in (
                         "pai_inexistente", "codigo_inexistente_destino", "pai_ambiguo")]
@@ -3364,7 +3368,7 @@ class CargaMapa(carga.Carga):
                         return None, None, pend, (_regra_sem_id(pend, pend_id), "media"), []  # ambíguo: nunca cria
                     cria, sem_pai = bool(op.get("cria")), not op.get("cria")
                     if cria:  # a linha nova substitui o aviso do pai que faltou
-                        apagar.update(i for i in pend_id if pend[i][0] == "pai_inexistente")
+                        apagar.update(i for i in pend_id if pend[i][0] in ("pai_inexistente", "codigo_inexistente_destino"))
                 else:  # uma concorrente achou o pai: os avisos das anteriores saem
                     apagar.update(i for i in pend_id if pend[i][0] in ("pai_inexistente", "pai_ambiguo"))
             if apagar:
