@@ -2431,6 +2431,11 @@ class CargaMapa(carga.Carga):
                 return None, None, None
             if x is None and not pr and not anulavel and self._pai_branco_lixo(c["referencia"], raw):
                 return None, (carga.DESCARTADA_LIXO, "baixa"), None  # rodada K (K2): branco -> pai em branco lixo
+            if x is None and not pr and not anulavel and _eh_zero(raw) and _fecho(c) == carga.DESCARTADA_LIXO and \
+                    self._fecho_l(t, chave, linha, c):
+                # CPE-C3: o 0 (sem chave 0 no pai) em coluna obrigatória com `pai_inexistente_lixo` é o pai que nunca
+                # existiu (ex.: aplicação do protocolo 0: 12 de 8.215); fecha como lixo, nunca 1048 em silêncio
+                return None, (carga.DESCARTADA_LIXO, "baixa"), None
             if pr == "pai_inexistente" and c.get("normalizar"):  # recusas-fase3 (R2b): UPPER/TRIM, par único
                 kn = self._chave_normalizada(c["referencia"], raw)
                 if kn is not None:

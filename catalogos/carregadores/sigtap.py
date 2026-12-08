@@ -219,7 +219,7 @@ def ocupacoes_historicas(pacotes, atuais, comp):
             ocup = _ler(zf, "tb_ocupacao")
             uso = {r["cbo"] for r in _ler(zf, "rl_procedimento_ocupacao")}
         for r in ocup:
-            if re.fullmatch(r"\d{6}", r["cod"]) and r["cod"] not in vistos and r["nome"]:
+            if re.fullmatch(r"\d{4}[0-9A-Z]{2}", r["cod"]) and r["cod"] not in vistos and r["nome"]:
                 vistos.add(r["cod"])
                 saida.append((r["cod"], r["nome"], r["cod"] in uso, m.group(1)))
     return saida

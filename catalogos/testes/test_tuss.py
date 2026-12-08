@@ -158,6 +158,19 @@ class TestSigtapHistorico(unittest.TestCase):
         self.assertEqual(r, [("999903", "OUTRA FALSA NOME NOVO", False, "201001"),
                              ("999901", "OCUPACAO FALSA ANTIGA", True, "200801")])
 
+    def test_ocupacao_cbo_sus_com_letra_entra(self):
+        """CPE-C3: o CBO-SUS de edição antiga com letra (família de 4 dígitos + letra + dígito, ex.: 2235C1) é oficial
+        no pacote histórico e entra como os numéricos; código fora do formato fica fora."""
+        sig = _mod("sigtap")
+        with tempfile.TemporaryDirectory() as d:
+            nome = Path(d) / "TabelaUnificada_200801.zip"
+            with zipfile.ZipFile(nome, "w") as z:
+                z.writestr("tb_ocupacao.txt", "\r\n".join(f"{c}{n:<150}" for c, n in [
+                    ("9999Z1", "OCUPACAO FALSA COM LETRA"), ("99X999", "FORA DO FORMATO")]).encode("cp1252"))
+                z.writestr("rl_procedimento_ocupacao.txt", b"")
+            r = sig.ocupacoes_historicas([nome], set(), "202611")
+        self.assertEqual(r, [("9999Z1", "OCUPACAO FALSA COM LETRA", False, "200801")])
+
     def test_procedimentos_revogados_so_os_ausentes_mais_novo_primeiro(self):
         """CPE-C: procedimento revogado em uso (equivalência da CIHA) vem do pacote histórico mais novo que o tem;
         o que está no vigente, o sem nome e o de pacote mais novo que o vigente ficam fora."""
