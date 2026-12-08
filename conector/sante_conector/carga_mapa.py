@@ -319,6 +319,11 @@ def personalizacao_perdida(nomes, hosp, esp):
     """Colunas personalizáveis em que o valor do hospital (não nulo, não presumido) difere do item do espelho."""
     return [n for n, a, b in zip(nomes, hosp, esp) if n in PERSONALIZACAO_HOSPITAL and a is not None
             and not isinstance(a, _PADRAO) and canon(a) != canon(b)]
+# CPE-A: duas chaves da mesma tabela da origem com o mesmo id da mesma entidade, sem adoção declarada no mapa
+GRAVIDADE_REGRA.update({"id_destino_repetido": "alta"})
+# opções do destino que DECLARAM várias linhas da origem num mesmo registro (adoção, cabeçalho, complemento)
+_OPCOES_ID_COMPARTILHADO = ("adotar", "agrupar", "complementa", "aplicar_em", "somar_chave", "adotar_maior",
+                            "adotar_ativo")
 GRAVIDADE_REGRA.update({"rascunho_sem_autor": "alta", "espelho_codigo_inexistente": "media",
                         "espelho_edicao_inexistente": "media", "espelho_ambiguo": "media",
                         "senha_hash_invalido": "media", "senha_aguarda_argon2": "media",
@@ -1247,6 +1252,27 @@ def _usados_pelo(p, alt):
     """rodada J (J-2b): destinos da tabela que o alternativo `alt` usa por `@id:<destino>` (o `senao_destino` os
     mantém: a unidade de prescrição gravada ou adotada na linha vale para o principal e para o alternativo)."""
     return {c["coluna"][4:] for c in (p.get("colunas") or {}).get(alt, ()) if c["coluna"].startswith("@id:")}
+
+
+def _alternativos(p):
+    """Destinos alternativos (`senao_destino:`) das opções da tabela."""
+    return {(o or {}).get("senao_destino", {}).get("destino") for o in (p.get("opcoes") or {}).values()} - {None}
+
+
+def _colunas_cond(cond):
+    """Colunas da origem que a condição de linha lê; None se alguma vem pela encadeada (`>`)."""
+    out = set()
+    for sub in (cond.get("ou") or ()) + tuple(cond.get("todas") or ()):
+        r = _colunas_cond(sub)
+        if r is None:
+            return None
+        out |= r
+    for k in ("coluna", "difere", "alguma"):
+        if cond.get(k):
+            if ">" in cond[k]:
+                return None
+            out.add(cond[k])
+    return out
 
 
 def _fora_do_bloco(p):
@@ -2537,6 +2563,61 @@ class CargaMapa(carga.Carga):
                 # (ex.: `vigencia_sem_fonte` do #vigencia da trilha numa linha que grava no principal)
                 pend[:] = [x for x in pend if getattr(x, "dest", None) != alt]
         return achou
+
+    def _reparar_desviadas(self, p, ent0):
+        """CPE-A (ensaio_pc14, PRLANGERAL: 8.496 itens de protocolo com o id do protocolo_prescricao_item registrados
+        na entidade prescricao_item). Causa: o registro (ON DUPLICATE KEY) não trocava a entidade da linha já
+        registrada (recusada como prescricao_item antes da J-2, gravada depois no alternativo). Reparo com prova, no
+        controle (CPE-A2): a linha da origem com a condição do alternativo (`destino_se`) valendo (o principal nunca a
+        recebe), registrada na entidade principal com um id que existe no destino do alternativo. Só a entidade muda.
+        Fora: o principal que declara registro compartilhado (adoção, cabeçalho...) ou ligação ao espelho."""
+        t, dts, ops = p["tabela"], p["destinos"], p.get("opcoes") or {}
+        op0 = (ops.get(dts[0]) or {}) if dts else {}
+        if not dts or p.get("ligacoes") or any(op0.get(o) for o in _OPCOES_ID_COMPARTILHADO):
+            return 0
+        alt = op0.get("senao_destino", {}).get("destino")
+        cond = (ops.get(alt) or {}).get("se") if alt else None
+        cols = _colunas_cond(cond) if cond else None
+        if not cols or not p.get("chave"):
+            return 0
+        nomes, it = self.lt.ler_tudo(t, colunas=list(dict.fromkeys(list(p["chave"]) + sorted(cols))))
+        cand = []
+        for x in it:
+            d = dict(zip(nomes, x))
+            if self._cond(d, cond):
+                cand.append("|".join(self._chave(d[c]) for c in p["chave"]))
+        mover = []
+        for i in range(0, len(cand), 1000):
+            b = cand[i:i + 1000]
+            reg = self._todas("SELECT chave_original, id_destino FROM %s.conector_origem WHERE tabela_origem=%%s AND"
+                              " entidade_destino=%%s AND id_destino IS NOT NULL AND chave_original IN (%s)"
+                              % (self.ctl, ",".join(["%s"] * len(b))), [t, ent0] + b)
+            ids = sorted({int(r) for _, r in reg})
+            if not ids:
+                continue
+            no_alt = {int(x[0]) for x in self._todas("SELECT id FROM `%s` WHERE id IN (%s)" % (
+                alt, ",".join(["%s"] * len(ids))), ids)}
+            mover += [k for k, r in reg if int(r) in no_alt]
+        for i in range(0, len(mover), 1000):
+            b = mover[i:i + 1000]
+            with self._c() as c:
+                c.execute("UPDATE %s.conector_origem SET entidade_destino=%%s, alterado_em=%s, versao=versao+1 WHERE"
+                          " tabela_origem=%%s AND entidade_destino=%%s AND chave_original IN (%s)"
+                          % (self.ctl, AGORA, ",".join(["%s"] * len(b))), [alt, t, ent0] + b)
+        if mover:
+            self.cont["desviadas_reparadas"] = self.cont.get("desviadas_reparadas", 0) + len(mover)
+            (self.__dict__.get("_desvio") or {}).pop(t, None)  # relido do controle já reparado
+        return len(mover)
+
+    def _reparo_no_inicio(self, p, ent0):
+        """CPE-A: tabela com `senao_destino`; dividida por faixa, só a primeira parte repara (uma vez), com commit."""
+        if p.get("destinos") and _alternativos(p) and (self._faixa_lim is None or self._faixa_lim[0] is None) \
+                and self._reparar_desviadas(p, ent0):
+            self._commit()
+
+    def _ent_do_id_antigo(self, p, t, chave, id_antigo, ent0):
+        """CPE-A: o id antigo fica na entidade em que estava (a linha desviada ao alternativo segue nele)."""
+        return (self._ent_registrada(t, chave) if id_antigo is not None and _alternativos(p) else None) or ent0
 
     def _ent_registrada(self, t, chave):
         """recusas-fase3 (R3a, correção): entidade de destino em que a linha está registrada no controle (ou None)."""
@@ -4451,7 +4532,8 @@ class CargaMapa(carga.Carga):
     def _sql_reg(self):
         cab = ("INSERT INTO %s.conector_origem (tabela_origem, chave_original, entidade_destino, id_destino,"
                " hash_linha, hash_destino, regra_recusa, gravidade_recusa, imagem_id, criado_em) VALUES " % self.ctl)
-        fim = (" ON DUPLICATE KEY UPDATE id_destino=VALUES(id_destino), hash_linha=VALUES(hash_linha),"
+        fim = (" ON DUPLICATE KEY UPDATE entidade_destino=VALUES(entidade_destino), id_destino=VALUES(id_destino),"
+               " hash_linha=VALUES(hash_linha),"
                " hash_destino=VALUES(hash_destino), regra_recusa=VALUES(regra_recusa),"
                " gravidade_recusa=VALUES(gravidade_recusa), imagem_id=VALUES(imagem_id), alterado_em=%s,"
                " versao=versao+1" % AGORA)
@@ -5475,6 +5557,7 @@ class CargaMapa(carga.Carga):
         self._rotulo_tab = (t, dts[0] if dts else "a tabela em carga")  # etapa "lendo as pendências anteriores"
         if t not in self.existente:  # de-para sob demanda (liberado depois da última onda que o usa)
             self._carregar_existente(t)
+        self._reparo_no_inicio(p, ents[0] if ents else None)  # CPE-A
         self._preparar(p)
         colide = self._colisoes(p)
         self._colide_maiusculo = self._colisoes_maiusculo(p)
@@ -5859,7 +5942,7 @@ class CargaMapa(carga.Carga):
                     self._fila[-1]["adiadas"] = (a0, len(self.adiadas))
             elif self._atualizar is not None:  # restrição ao reaplicar: a linha antiga fica, à espera da correção
                 a = self._atualizar
-                self._registrar(t, chave, ents[0], a[0], a[1], a[2])
+                self._registrar(t, chave, self._ent_do_id_antigo(p, t, chave, a[0], ents[0]), a[0], a[1], a[2])
                 self._secundarias_ja_carregadas(p, ents, chave, "alterada", a)
             elif completar is not None:  # restrição do destino ao completar: o provisório fica como estava
                 self._registrar(t, chave, ents[0], prov[0], prov[1], prov[2])
@@ -6730,6 +6813,22 @@ class CargaMapa(carga.Carga):
                         "apagados_na_origem": apagadas[i], "soma_origem": s_o, "soma_destino": s_d, "conferido": ok,
                         "adotadas_coerentes": nad[i]}
 
+    def _ids_repetidos(self, p):
+        """CPE-A: {entidade principal: ids} com duas ou mais chaves no MESMO id. Só nas tabelas com destino alternativo
+        (`senao_destino`, onde o desvio nasce) e principal sem registro compartilhado declarado (adoção, cabeçalho,
+        complemento, item desdobrado, ligação ao espelho). A entidade principal é própria da tabela (`_nome_ent`): a
+        consulta lê só o índice (entidade_destino, id_destino)."""
+        t, dts = p["tabela"], p.get("destinos") or ()
+        op0 = ((p.get("opcoes") or {}).get(dts[0]) or {}) if dts else {}
+        if not dts or not _alternativos(p) or p.get("ligacoes") or self._desdobrado(p, dts[0]) or any(
+                op0.get(o) for o in _OPCOES_ID_COMPARTILHADO):
+            return {}
+        ent = self._nome_ent(t, dts[0])
+        r = self._todas("SELECT COUNT(*) FROM (SELECT id_destino FROM %s.conector_origem WHERE entidade_destino=%%s"
+                        " AND id_destino IS NOT NULL GROUP BY id_destino HAVING COUNT(*)>1) x" % self.ctl, (ent,))
+        n = int(r[0][0]) if r else 0
+        return {ent: n} if n else {}
+
     def conciliar(self, contagens):
         res = {}
         for p in self.plano:
@@ -6739,6 +6838,11 @@ class CargaMapa(carga.Carga):
             else:
                 self._conciliar_tabela(p, contagens, res)
             self._fechar_estado(p)
+            for ent, n in self._ids_repetidos(p).items():  # CPE-A: a trava da conciliação
+                r = res.get(ent)
+                if r is not None:
+                    r["ids_repetidos"], r["conferido"] = n, False
+                self._pendencia(p["tabela"], "*", "id_destino_repetido", "alta", "%s: %d ids" % (ent, n))
         carga.aplicar_limite_recusa(res)
         principal = {p["tabela"]: self._nome_ent(p["tabela"], p["destinos"][0]) for p in self.plano}
         h, self._herdadas = getattr(self, "_herdadas", None), None
