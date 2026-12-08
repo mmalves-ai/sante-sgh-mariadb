@@ -208,6 +208,7 @@ from .texto import texto_para_cp1252
 
 VERSAO = "mapa-2026-11-21"
 LOTE_COMMIT = 2000
+_AD_COMPACTO = 200000  # CPE-E2: a partir daqui as chaves de adoção do destino ficam compactas (`_ChavesAdocao`)
 # Ordenação da tabela lida inteira (sem chave inteira de faixa) com transbordo em disco (importação inteira da
 # ProntoCardio, execução 27, 28/11/2026): a tabela de auditoria sem chave (17 milhões de linhas) era ordenada por
 # `sorted` com todas as linhas e resumos na memória e levou o container ao teto (24 GB) e a VM à troca. Passado o
@@ -571,6 +572,35 @@ _ADOTAR_FORA_DO_LOTE = ("agrupar", "complementa", "adotar_ativo", "adotar_maior"
                         "senao_destino", "ultima_vence")
 
 
+class _ChavesAdocao:
+    """CPE-E2: as chaves de adoção do destino (`_ad_carregar`) compactas: o hash de 64 bits de cada chave num vetor
+    ordenado (8 B por linha do destino; o conjunto de tuplas eram ~300 B por linha, 6,28 M linhas no horário de
+    administração) e as chaves inseridas nesta execução num conjunto. Hash igual de chaves diferentes só manda a linha
+    linha a linha (o banco decide, como antes): nunca põe no bloco uma linha que casaria."""
+    __slots__ = ("_base", "_novas", "_nulo")
+
+    def __init__(self, hashes, nulo):
+        import array
+        self._base = array.array("q", sorted(hashes))
+        self._novas, self._nulo = set(), nulo
+
+    def __contains__(self, k):
+        if k is None:
+            return self._nulo
+        if k in self._novas:
+            return True
+        import bisect
+        h, b = hash(k), self._base
+        i = bisect.bisect_left(b, h)
+        return i < len(b) and b[i] == h
+
+    def add(self, k):
+        if k is None:
+            self._nulo = True
+        else:
+            self._novas.add(k)
+
+
 # carga-velocidade V6: código do espelho em que a igualdade `_ci` do banco é a do lower() (atalho do pré-carregado)
 _COD_ESPELHO = re.compile(r"[0-9A-Za-z]+")
 
@@ -602,6 +632,12 @@ def _chave_adocao(vs):
                 out.append(format(decimal.Decimal(repr(v) if isinstance(v, float) else v).normalize(), "f"))
             except (decimal.InvalidOperation, ValueError):
                 out.append(str(v))
+            continue
+        if isinstance(v, datetime.datetime) and (v.hour, v.minute, v.second) != (0, 0, 0):
+            # CPE-E2 (J-20): data e hora fora da meia-noite com a hora até o segundo (sem a fração, que o banco pode
+            # truncar): `coluna=%s` não iguala horas diferentes do mesmo dia (antes a chave era só o dia, e todo
+            # horário do mesmo item e dia ia linha a linha); a meia-noite segue igual à data
+            out.append(v.strftime("%Y%m%d%H%M%S"))
             continue
         if isinstance(v, (datetime.date, datetime.datetime)):
             out.append(v.strftime("%Y%m%d"))
@@ -1148,6 +1184,8 @@ def _ordem_versao(data, chave):
         d = data.strftime("%Y-%m-%d %H:%M:%S.%f")
     elif isinstance(data, datetime.date):
         d = data.strftime("%Y-%m-%d 00:00:00.000000")
+    elif isinstance(data, int) and not isinstance(data, bool) and data >= 0:
+        d = str(data).rjust(40, "0")  # J-20 (decisão 142): `ultima_vence:` pela chave numérica da origem (ex.: ID)
     else:
         d = str(data)
     k = str(chave)
@@ -1311,6 +1349,20 @@ def _marcar_coluna(pend, n0, dt, dc):
             x.dest = getattr(pend[i], "dest", None)
             x.det, x.val = getattr(pend[i], "det", None), getattr(pend[i], "val", None)
             pend[i] = x
+
+
+def _nulos_por_pendencia(pend):
+    """J-20: `destino.coluna` que ficou nula nesta linha por referência não resolvida (pai pendente, ambíguo ou
+    inexistente), pelo detalhe da pendência (`<origem>><destino>.<coluna>:<classe>`)."""
+    return frozenset(x.det.rsplit(">", 1)[-1].rsplit(":", 1)[0] for x in pend
+                     if x[0] in ("pai_pendente", "pai_ambiguo", "pai_inexistente") and getattr(x, "det", None))
+
+
+def _adocao_barrada(op, dt, pnul):
+    """J-20 (decisões 141 e 142): na adoção com `ultima_vence:`, a coluna de `adotar_nulo:` que ficou NULL por
+    referência não resolvida não casa com o NULL da origem (seria vínculo presumido: o horário de um componente não
+    achado adotaria o do item inteiro): a linha grava a própria e a colisão segue visível."""
+    return bool(op.get("ultima_vence")) and any("%s.%s" % (dt, a) in pnul for a in op.get("adotar_nulo") or ())
 
 
 def _marcar_destino(pend, n0, dt):
@@ -4307,7 +4359,11 @@ class CargaMapa(carga.Carga):
                     return False
                 grp.add(dt)
             elif op.get("adotar"):
-                if not adotar or t in PROVISORIO or any(op.get(o) for o in _ADOTAR_FORA_DO_LOTE) or fora or any(
+                # CPE-E2 (J-20): `ultima_vence:` pela chave da origem vai ao bloco na linha sem adoção possível
+                # (`_ad_livre`): a linha criada no bloco não grava versão; a primeira colisão a reconstrói pelo
+                # controle (J-16, `_versoes_legado`), com a ordem tirada da própria chave
+                if not adotar or t in PROVISORIO or any(op.get(o) for o in _ADOTAR_FORA_DO_LOTE if o != "ultima_vence"
+                                                        or not self._ultima_pela_chave(t, op)) or fora or any(
                         c["destino"] in op["adotar"] and c["coluna"].startswith(("@", "#item@"))
                         and not (v6b and c["coluna"] == "@id" and fresco and self._fk_para(dt, c["destino"], d0))
                         for c in p["colunas"][dt]):
@@ -4333,6 +4389,10 @@ class CargaMapa(carga.Carga):
             self._ad_cabeca = {dt: {} for dt in ad if v6b and dt != d0 and any(
                 c["coluna"] == "@id:" + dt for g in grp for c in p["colunas"][g])}
         return True
+
+    def _ultima_pela_chave(self, t, op):
+        """CPE-E2: `ultima_vence:` ordena pela chave da origem da tabela (coluna única da chave)."""
+        return bool(op.get("ultima_vence")) and list((getattr(self, "chaves", None) or {}).get(t) or ()) == [op["ultima_vence"]]
 
     def _fk_para(self, dt, col, ref):
         """V6B: nenhuma linha de `dt` cita, em `col`, um id que `ref` ainda vá criar: o maior valor de `col` é menor que o
@@ -4491,11 +4551,31 @@ class CargaMapa(carga.Carga):
         coluna vazia da linha que já casou) não mudam a chave."""
         self._ad_chaves = {}
         for dt, cols in self._ad_lote.items():
-            with self.cr.cursor() as c:
+            # CPE-E2: cursor sem buffer (as tuplas do driver não ficam todas na memória ao mesmo tempo)
+            with (self.cr.cursor(pymysql.cursors.SSCursor) if isinstance(self.cr, getattr(getattr(
+                    pymysql, "connections", None), "Connection", ())) else self.cr.cursor()) as c:
                 nul = (getattr(self, "_ad_nulo", None) or {}).get(dt) or ()
                 c.execute("SELECT %s FROM `%s` WHERE %s" % (", ".join("`%s`" % a for a in cols), dt, " AND ".join(
                     ["`%s` IS NOT NULL" % a for a in cols if a not in nul] or ["1"])))
-                self._ad_chaves[dt] = {_chave_adocao(r) for r in c.fetchall()}
+                lote = c.fetchmany(_AD_COMPACTO)
+                ks = {_chave_adocao(r) for r in lote}
+                if len(lote) < _AD_COMPACTO:  # revisão CPE-E3: pelas LINHAS lidas (o conjunto já não tem as repetidas)
+                    self._ad_chaves[dt] = ks
+                    continue
+                # CPE-E2: destino grande (horário de administração no Sincronizar): o resto lido em blocos, compacto
+                nulo, hs = None in ks, [hash(k) for k in ks if k is not None]
+                del ks, lote
+                while True:
+                    bloco = c.fetchmany(50000)
+                    if not bloco:
+                        break
+                    for r in bloco:
+                        k = _chave_adocao(r)
+                        if k is None:
+                            nulo = True
+                        else:
+                            hs.append(hash(k))
+                self._ad_chaves[dt] = _ChavesAdocao(hs, nulo)
 
     def _ad_livre(self, vals):
         """V1-a: nenhuma adoção possível na linha (chave fora do destino e não repetida entre os itens dela): pode ir
@@ -4813,8 +4893,13 @@ class CargaMapa(carga.Carga):
                     raise ErroCarga("adoção em bloco com chave já presente em %s" % dt)
                 return self._inserir(dt, v), False
             # G1: coluna de `adotar_nulo:` compara com `<=>` (NULA casa com NULA, como a chave única que a trata)
-            ids = self._todas("SELECT id FROM `%s` WHERE %s LIMIT 2" % (dt, " AND ".join(
-                "`%s`%s%%s" % (a, "<=>" if a in nulo else "=") for a in adotar)), tuple(v.get(a) for a in adotar))
+            ids = self._todas("SELECT id FROM `%s` WHERE %s LIMIT %d" % (dt, " AND ".join(
+                "`%s`%s%%s" % (a, "<=>" if a in nulo else "=") for a in adotar), 50 if ultima is not None else 2),
+                tuple(v.get(a) for a in adotar))
+            if ultima is not None and ids:
+                # revisão CPE-E3 (J-20): o registro gravado por linha barrada (componente NULL por pendência) nunca é
+                # adotado, em qualquer ordem de leitura (simétrico de `_adocao_barrada`)
+                ids = self._sem_barradas(dt, ids)
             if cab is not None and len(ids) <= 1:
                 # M2: o cabeçalho resolvido por esta linha (adotado o único, ou criado sem outro com a chave), valendo
                 # para as outras linhas do grupo só com a linha gravada (`_cab_novo`, aplicado como o `_cab`)
@@ -4874,6 +4959,29 @@ class CargaMapa(carga.Carga):
         self.cont["implicitas_adotadas"] = self.cont.get("implicitas_adotadas", 0) + 1
         return rid
 
+    _BARRADA = "~barrada"  # revisão CPE-E3: marca em versao_mescla_migracao.ordem do registro de linha barrada
+
+    def _marcar_barrada(self, dt, rid):
+        """J-20 (revisão CPE-E3): o registro gravado pela linha barrada (`_adocao_barrada`) fica marcado: nenhuma outra
+        linha o adota depois (a linha barrada nunca vai ao bloco)."""
+        if rid is None:
+            return
+        t, chave = self._linha or ("", "")
+        self._garantir("versao_mescla_migracao", continuidade.DDL_VERSAO_MESCLA)
+        with self._c() as c:
+            c.execute("INSERT INTO versao_mescla_migracao (tabela_destino, registro_id, tabela_origem, chave_origem,"
+                      " ordem, preenchidas, criado_em) VALUES (%%s,%%s,%%s,%%s,%%s,NULL,%s)" % AGORA,
+                      (dt, rid, t, str(chave), self._BARRADA))
+
+    def _sem_barradas(self, dt, ids):
+        """Os ids casados pela adoção, sem os registros de linha barrada (`_marcar_barrada`)."""
+        self._garantir("versao_mescla_migracao", continuidade.DDL_VERSAO_MESCLA)
+        ids = [r for r in ids]
+        marc = {x for (x,) in self._todas(
+            "SELECT registro_id FROM versao_mescla_migracao WHERE tabela_destino=%%s AND ordem=%%s AND registro_id IN"
+            " (%s)" % ",".join(["%s"] * len(ids)), tuple([dt, self._BARRADA] + [r[0] for r in ids]))}
+        return [r for r in ids if r[0] not in marc]
+
     def _versoes_legado(self, dt, rid, t, chave, cols, ordem_col):
         """J-16: as versões de um registro anterior à J-14 (as outras chaves de `t` gravadas nele, pelo controle), com a
         ordem pela data da origem; a mais nova leva as colunas preenchidas do registro (o vigente), as outras NULL
@@ -4882,10 +4990,16 @@ class CargaMapa(carga.Carga):
             return []
         ks = sorted({str(k) for (k,) in self._todas(
             "SELECT chave_original FROM %s.conector_origem WHERE entidade_destino=%%s AND id_destino=%%s"
-            " AND tabela_origem=%%s" % self.ctl, (dt, rid, t))} - {chave}, key=_ord_chave)
+            " AND tabela_origem=%%s AND excluido_em IS NULL" % self.ctl, (dt, rid, t))} - {chave}, key=_ord_chave)
+        # revisão CPE-E3: sem a chave excluída da origem (exclusão lógica do Sincronizar), também no caminho pela chave
         if not ks:
             return []
-        datas = self._coluna_pai(t, ordem_col)
+        if list((getattr(self, "chaves", None) or {}).get(t) or ()) == [ordem_col]:
+            # CPE-E2: ordem pela própria chave (`ultima_vence:ID`): sem ler a coluna da tabela inteira na origem (6,28 M
+            # linhas no horário de administração); a chave numérica ordena como o valor lido da linha
+            datas = {k: int(k) if k.isdigit() else k for k in ks}
+        else:
+            datas = self._coluna_pai(t, ordem_col)
         vers = [[t, k, _ordem_versao(datas[k], k), None] for k in ks if k in datas]  # sem a linha na origem: fora
         if not vers:
             return []
@@ -5871,7 +5985,12 @@ class CargaMapa(carga.Carga):
                     self._pendencia(t, chave, *_pa(x))
             hds, cabs, desf = [], [], self._desfeito
 
-            def gravar(aplicar=aplicar, sd=sd, fixas=frozenset(getattr(self, "_fixas", ())), dif=tuple(dif)):
+            # J-20: colunas do destino que ficaram nulas por referência não resolvida (pai pendente, ambíguo ou
+            # inexistente) nesta linha: na adoção com `ultima_vence:`, o NULL de `adotar_nulo:` só casa se for da origem
+            pnul = _nulos_por_pendencia(pend)
+
+            def gravar(aplicar=aplicar, sd=sd, fixas=frozenset(getattr(self, "_fixas", ())), dif=tuple(dif),
+                       pnul=pnul):
                 ids, adot = {}, {}  # adot: destino adotado nesta linha (R2b, somar_na_adocao)
                 dif_feitas = set()
                 for x in dif:  # destino da coluna sem linha a gravar: a coluna fica nula (pendência como antes)
@@ -5966,6 +6085,12 @@ class CargaMapa(carga.Carga):
                                 rid = self._somar_na_adocao(t, chave, dt, v, op) if i and op.get("somar_chave") \
                                     and adot.get(dts[0]) else None  # R2b: variante de grafia do lote adotado
                                 adotado = rid is not None
+                                # J-20 (decisões 141 e 142): o componente que não resolveu (NULL por pendência) nunca
+                                # adota a versão de outro componente: grava a própria (a colisão segue visível)
+                                ad_ok = not _adocao_barrada(op, dt, pnul)
+                                if rid is None and not ad_ok:
+                                    rid, adotado = self._gravar_ou_adotar(dt, v, None, False, fixas=fixas)
+                                    self._marcar_barrada(dt, rid)  # revisão CPE-E3: nem adota nem é adotado
                                 if rid is None:
                                     rid, adotado = self._gravar_ou_adotar(
                                         dt, v, op.get("adotar"), op.get("complementa") and v.get("id") is not None,
@@ -6036,6 +6161,8 @@ class CargaMapa(carga.Carga):
                     ids[dt] = primeiro
                 return [ids.get(dt) for dt in dts]
             self._adiar_linha = (adiavel and sit == "nova" and self._atualizar is None and completar is None
+                                 # revisão CPE-E3: a linha barrada (J-20) marca o registro dela: linha a linha
+                                 and not any(_adocao_barrada((p.get("opcoes") or {}).get(d) or {}, d, pnul) for d in dts)
                                  and not any(isinstance(x, _PADRAO) for dt in dts for _, cs in campos[dt] for x in cs)
                                  and not dif  # recusas fase 3: a adiada se registra pelo resultado da linha
                                  and (not self._ad_lote or self._ad_livre(vals))  # V1-a: adoção só linha a linha
@@ -6370,16 +6497,21 @@ class CargaMapa(carga.Carga):
         self._garantir("conector_mapa_assinatura", ddl)
         ant = {r[0]: r[1] for r in self._todas(
             "SELECT tabela_origem, assinatura FROM %s.conector_mapa_assinatura" % self.ctl)}
-        remap = {r.get("tabela") for r in (self.mapa_exec or {}).get("remapear") or ()}
+        remap = {}
+        for r in (self.mapa_exec or {}).get("remapear") or ():
+            remap.setdefault(r.get("tabela"), []).append(r)
         refaz = carga.refazer()
         regravar, gravar = set(), {}
         for p in self.plano:
             t = p["tabela"]
             if t in self.pular:
                 continue
-            a = mapa.assinatura_tabela(self.mapa_exec, t)
+            a = mapa.assinatura_declarada(self.mapa_exec, t)  # J-21: a mesma do Retomar (motor, continuar)
             mudou = t in ant and ant[t] != a
-            if self.reprocessar and (t in remap or mudou or t in refaz):  # I-3: CONECTOR_REFAZER regrava sempre
+            # J-21 (CPE-E): a linha de remapear.tsv entra na assinatura guardada: a tabela é regravada UMA vez por
+            # entrada (e de novo só se a entrada ou o mapa dela mudar), nunca em todo Sincronizar (SITABELE: 407
+            # analitos, GECADTRA: 26.767 e CCTPURGENCIA: 3 regravados com hash da origem igual nas execuções 58 e 59)
+            if self.reprocessar and ((t in remap and t not in ant) or mudou or t in refaz):  # I-3: REFAZER sempre
                 regravar.add(t)
             if t not in ant or t in regravar:
                 gravar[t] = a

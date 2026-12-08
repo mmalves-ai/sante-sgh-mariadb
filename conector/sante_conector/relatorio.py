@@ -123,7 +123,7 @@ def garantir_ctl(cr, ctl):
                   " (resolvida_execucao_id)" % ctl)
 
 
-def resolver(cr, ctl, eid, cadeia=None, pular=None):
+def resolver(cr, ctl, eid, cadeia=None, pular=None, nao_lidas=None):
     """Marca `resolvida` toda pendência aberta de execução ANTERIOR do cliente que esta execução não repetiu (mesma
     tabela, chave e regra). Continuação (`cadeia`, controle.cadeia; as pendências nunca são copiadas):
 
@@ -135,6 +135,10 @@ def resolver(cr, ctl, eid, cadeia=None, pular=None):
        tabela, chave, regra e detalhe);
     2. a linha aberta de uma execução anterior fora da cadeia é resolvida quando nem `eid` nem uma linha ainda aberta
        da cadeia a repete.
+
+    Achado 148 (CPE-E): a ausência só prova nas tabelas que `eid` carregou. A tabela fora da passada (`nao_lidas`:
+    CONECTOR_SO, CONECTOR_ADIAR) não foi relida, e a pendência dela nunca é resolvida por ausência (a execução 57, só
+    de três tabelas, marcou resolvidas 832 horários, 280 glicemias, 1.863 substituições e 4.363 filtradas de outras).
 
     Devolve o número de linhas marcadas."""
     from . import carga, continuar, controle
@@ -151,6 +155,7 @@ def resolver(cr, ctl, eid, cadeia=None, pular=None):
         if outras:
             vig = controle.vigentes_cur(c, ctl, {t: e for t, e in (pular or {}).items()})
             c.execute((sets + " WHERE p.execucao_id IN ({o}) AND p.situacao='aberta' AND p.amostra IS NULL" + nao_agreg +
+                       _fora_da_passada(nao_lidas) +
                        " AND NOT {v} AND NOT EXISTS"
                        " (SELECT 1 FROM `{b}`.pendencia n WHERE n.execucao_id=%s AND {m})").format(
                           b=ctl, o=",".join(str(x) for x in outras),
@@ -158,13 +163,21 @@ def resolver(cr, ctl, eid, cadeia=None, pular=None):
                           m=controle._MESMA.format(q="n", a="p")), (eid, eid))
             n += c.rowcount
         c.execute((sets + " WHERE p.execucao_id < %s AND p.execucao_id NOT IN ({ids}) AND p.situacao='aberta'"
-                   " AND p.amostra IS NULL" + nao_agreg +
+                   " AND p.amostra IS NULL" + nao_agreg + _fora_da_passada(nao_lidas) +
                    " AND NOT EXISTS (SELECT 1 FROM `{b}`.pendencia n WHERE n.execucao_id IN ({ids})"
                    " AND (n.execucao_id=%s OR n.situacao='aberta') AND n.tabela_origem=p.tabela_origem"
                    " AND n.regra=p.regra AND n.chave_original <=> p.chave_original)").format(b=ctl, ids=ids),
                   (eid, eid, eid))
         n += c.rowcount
     return n
+
+
+def _fora_da_passada(nao_lidas):
+    """Achado 148: filtro SQL que tira da resolução por ausência as tabelas que a execução não carregou."""
+    nomes = sorted({str(t) for t in nao_lidas or () if t})
+    if not nomes:
+        return ""
+    return " AND p.tabela_origem NOT IN (%s)" % ",".join("'%s'" % t.replace("'", "''") for t in nomes)
 
 
 def _contar(cr, ctl, eid, cadeia=None):
@@ -343,11 +356,11 @@ def montar(abertas, resolvidas, entidades, contagens=None, plano=(), carga_propr
     }
 
 
-def gerar(cr, ctl, eid, entidades, resolver_pendencias=True, cadeia=None, pular=None, **kw):
+def gerar(cr, ctl, eid, entidades, resolver_pendencias=True, cadeia=None, pular=None, nao_lidas=None, **kw):
     """Resolve as pendências que esta execução não repetiu (só na execução que conclui: `resolver_pendencias`),
     conta e monta o relatório (commit incluído). A execução que falha só lê: nunca mexe nas anteriores."""
     if resolver_pendencias:
-        resolver(cr, ctl, eid, cadeia, pular)
+        resolver(cr, ctl, eid, cadeia, pular, nao_lidas)
         cr.commit()
     abertas, resolvidas = _contar(cr, ctl, eid, cadeia)
     return montar(abertas, resolvidas, entidades, rede=rede_sem_rota_externa(), **kw)

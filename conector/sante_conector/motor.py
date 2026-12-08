@@ -64,6 +64,13 @@ def motivo_conciliacao(entidades, ruins):
     return "; ".join(partes)
 
 
+def nao_lidas_da_passada(nao_lidas, carga_mapa_cont):
+    """Achado 148 (revisão CPE-E): as tabelas fora da passada (CONECTOR_ADIAR/CONECTOR_SO) e as que a carga pelo mapa
+    tirou do plano por depender de uma adiada (`adiadas_por_dependencia`): nenhuma foi relida, e a ausência da
+    pendência delas não prova nada."""
+    return sorted(set(nao_lidas or ()) | set((carga_mapa_cont or {}).get("adiadas_por_dependencia") or ()))
+
+
 def _relatorio(eid, usuario, rel, cont, mapa_exec, resolver_pendencias=True):
     """L10: relatório curto da execução (ADR 0007, item 22) em `contadores.relatorio`: pendências abertas, críticas e
     resolvidas por entidade e regra, o que não carregou, a prova de não copiar e as decisões do cliente."""
@@ -76,7 +83,8 @@ def _relatorio(eid, usuario, rel, cont, mapa_exec, resolver_pendencias=True):
             cr, rel["ctl"], eid, rel.get("entidades") or {}, contagens=contagens, plano=rel.get("plano") or (),
             carga_propria=[t for t in contagens if t in carga.MAPA], mapa_exec=mapa_exec,
             provas=rel.get("provas"), sem_mapa=cont.get("tabelas_sem_mapa"),
-            resolver_pendencias=resolver_pendencias, cadeia=rel.get("cadeia"), pular=rel.get("pular"))
+            resolver_pendencias=resolver_pendencias, cadeia=rel.get("cadeia"), pular=rel.get("pular"),
+            nao_lidas=rel.get("nao_lidas"))
         if rel.get("banco"):  # decisão 77: depois da resolução do controle, Importar e Sincronizar
             cont["pendencias_cadastro"] = pendencia_cadastro.no_fim_da_execucao(cr, rel["banco"], rel["ctl"])
     finally:
@@ -332,6 +340,7 @@ def _carregar(conn, eid, ex, ctl, usuario, senha, iid, tabelas, contagens, sha_a
     # ficam para uma passada seguinte (ex.: trilhas de auditoria). A leitura, a contagem e o confronto com o
     # gstat continuam sobre TODAS; só a carga delas é adiada, e o relatório diz quais ficaram.
     adiar, so, carregar = tabelas_da_passada(tabelas)
+    rel["nao_lidas"] = sorted(set(tabelas) - carregar)  # achado 148: a ausência só resolve o que a passada releu
     if adiar:
         rel["adiadas"] = cont["adiadas"] = sorted(adiar & set(tabelas))
     if so:
@@ -366,7 +375,7 @@ def _carregar(conn, eid, ex, ctl, usuario, senha, iid, tabelas, contagens, sha_a
                                        assinaturas={p["tabela"]: mapa.assinatura_pulo(mapa_exec, p["tabela"])
                                                     for p in plano},  # decisão 121
                                        # I-3: marca sem assinatura (código anterior) confere a guardada pela R2c
-                                       assinaturas_decl={p["tabela"]: mapa.assinatura_tabela(mapa_exec, p["tabela"])
+                                       assinaturas_decl={p["tabela"]: mapa.assinatura_declarada(mapa_exec, p["tabela"])
                                                          for p in plano})
             painel.log.linha("continuação: tabelas concluídas decididas em %.1f s" % (time.monotonic() - t0))
         except continuar.SemImagem:  # pausada (ou caída) antes da imagem: nada concluído, roda tudo (hash pula)
@@ -447,6 +456,7 @@ def _carregar(conn, eid, ex, ctl, usuario, senha, iid, tabelas, contagens, sha_a
                 resumo["carga"]["mapa"] = rm["carga"]
                 cont["sincronizar"] = rm["sincronizar"]  # L9: contagens, conflitos (sem valores), alertas
                 rel["provas"] = rm.get("provas") or {}
+                rel["nao_lidas"] = nao_lidas_da_passada(rel.get("nao_lidas"), rm.get("carga"))
             rel["entidades"] = resumo["entidades"]
             # Dono, 07/12/2026: o usuário migrado entra vinculado ao estabelecimento e com o perfil do grupo da origem
             # (os grupos entram na L5, depois do usuário do L3). A falha não derruba a carga: vira pendência visível.
