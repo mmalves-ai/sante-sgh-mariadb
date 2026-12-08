@@ -206,7 +206,7 @@ class Plano(unittest.TestCase):
             self.assertEqual(self._via("SHBOLSAHIST", d), (c, r))
 
     def test_variaveis_da_formula(self):
-        self.assertEqual(self.por["SIRESVAR"]["destinos"], ["resultado_variavel_formula"])
+        self.assertEqual(self.por["SIRESVAR"]["destinos"], ["resultado_variavel_formula", "resultado_exame"])  # CPE-C4: resultado criado sem SIRES01
         r = self._col("SIRESVAR", "resultado_exame_id")[0]
         self.assertEqual((r["coluna"], r["referencia"], r.get("cod")),
                          ("ID_SILANEXA", "SILANEXA", ("resultado_exame", "exame_item_id")))

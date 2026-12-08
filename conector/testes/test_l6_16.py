@@ -18,7 +18,7 @@ DESTINOS = {
     "TBANESTESIA": "tipo_anestesia", "CCAGENDA_EXC_CANC": "registro_excluido"}
 # bloco cirúrgico (rodada 3): destinos na ordem da gravação (o primeiro é o principal)
 DESTINOS_BLOCO = {
-    "CCSALAS": ["sala_cirurgica"], "CCSALAS_TBUSERS": ["permissao_sala_usuario"], "CCCADCIR": ["ato_cirurgico"],
+    "CCSALAS": ["sala_cirurgica"], "CCSALAS_TBUSERS": ["permissao_sala_usuario"], "CCCADCIR": ["ato_cirurgico", "sala_cirurgica"],
     "CCAGENDA": ["agendamento_cirurgico", "procedimento_cirurgico", "agendamento_cirurgico_procedimento"],
     "CCHISAGE": ["reagendamento_cirurgico"],
     "CCPROEXT": ["agendamento_cirurgico_procedimento", "procedimento_cirurgico"],
