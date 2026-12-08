@@ -4452,8 +4452,13 @@ class CargaMapa(carga.Carga):
             return None
 
         def pre(buf):
-            self._rl_prefetch(["|".join(self._chave(x[c]) for c in cs) if isinstance(x, dict) else
-                               "|".join(self._chave(x[i]) for i in ix) for x in buf])
+            # o lote anterior já foi todo decidido: o que sobrou no cache (linha recusada, filtrada ou que parou antes do
+            # `_rl_decidir`) sai aqui, para a memória não crescer até o fim da tabela (revisão ESC-C, achado 2)
+            self._rl_cache.clear()
+            ks = ["|".join(self._chave(x[c]) for c in cs) if isinstance(x, dict) else
+                  "|".join(self._chave(x[i]) for i in ix) for x in buf]
+            self._rl_lote, self._rl_pos = ks, {k: n for n, k in enumerate(ks)}
+            self._rl_prefetch(ks)
         return pre
 
     def _x1_chaves(self, t, nomes, sel=None):
@@ -5306,6 +5311,7 @@ class CargaMapa(carga.Carga):
         adoção com `ultima_vence:` e nenhuma outra opção, nenhuma coluna `@id`/`#item@`, sem gêmeas nem ligação ao
         espelho e com a coluna `origem`. `CONECTOR_SEM_LOTE=1` ou `CONECTOR_REGRAVAR_LINHA=1`: linha a linha."""
         self._rl, self._rl_rid, self._rl_cache = None, None, {}
+        self._rl_lote, self._rl_pos = [], {}
         if not regravar or os.environ.get("CONECTOR_SEM_LOTE") == "1" \
                 or os.environ.get("CONECTOR_REGRAVAR_LINHA") == "1":
             return
@@ -5386,8 +5392,9 @@ class CargaMapa(carga.Carga):
             return None
         if any(type(x) not in self._RL_VALORES for x in v.values()):
             return None
-        if rid not in self._rl_cache:
-            self._rl_prefetch([chave])
+        if rid not in self._rl_cache:  # esvaziado por uma linha a linha: relê em lote o resto do bloco (achado 1)
+            n = (getattr(self, "_rl_pos", None) or {}).get(chave)
+            self._rl_prefetch(self._rl_lote[n:n + 1000] if n is not None else [chave])
         e = self._rl_cache.pop(rid, None)
         if e is None:
             return None
@@ -6598,6 +6605,7 @@ class CargaMapa(carga.Carga):
                 self.prop.registrar(t, chave, self.existente[t][chave][3] or "recusada", "critica")
         self._atualizar = None
         self._rl, self._rl_rid, self._rl_cache = None, None, {}
+        self._rl_lote, self._rl_pos = [], {}
         self._ad_chaves, self._ad_lote = {}, {}
         if self._salto is not None:
             n += self._salto["linhas"]
