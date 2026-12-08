@@ -6531,9 +6531,10 @@ class CargaMapa(carga.Carga):
                 for rot in self._itens_por_pai(t, dt).get(chave, ()):
                     self._ja_carregada(ent, chave + "/" + rot, sit, ex[base + "/" + rot])
             elif op.get("opcional") or op.get("se") or op.get("se_sem_ref") or op.get("exige") or dt in alts:
-                # ESC-B2: o `<chave>/<alt>` do alternativo do PRINCIPAL é registro duplo de carga anterior à J-2 (o
-                # reparo no início o leva à regravação); a desviada entra pela chave sem sufixo (J-8)
-                if base in ex and dt != alt0:
+                # o `<chave>/<alt>` vivo (registro duplo anterior à J-2) segue na soma até a regravação o retirar (o
+                # reparo no início o leva à regravação; a retirada tira o registro do de-para); a desviada entra pela
+                # chave sem sufixo (J-8)
+                if base in ex:
                     self._ja_carregada(ent, chave, sit, ex[base])
             else:
                 self._ja_carregada(ent, chave, sit, ex.get(base) or ant)
