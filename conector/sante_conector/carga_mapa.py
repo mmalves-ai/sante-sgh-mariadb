@@ -1540,6 +1540,9 @@ def _tipo_declaracao(c):
 # B3: opções do destino SECUNDÁRIO com que a tabela grande continua na poda da X-1 (`_x1_fora`); provado pelo
 # test_b3_memoria_varredura (o mesmo resultado que a carga sem a poda, CONECTOR_X1=0)
 X1_OPCOES_SEGURAS = frozenset({"opcional", "se", "exige", "antes", "adotar", "agrupar"})
+# ESC-D2: a soma no PRINCIPAL (`somar_na_adocao:`) não lê o de-para: a parcela acha o registro pela chave única no
+# destino (`_somar_na_adocao`) e as outras parcelas pelo controle (`_parcelas_outras`, índice do id do destino)
+X1_PRINCIPAL_SEGURAS = frozenset({"somar_chave", "somar", "somar_fonte"})
 
 
 def pendencias_coluna(r):
@@ -2961,15 +2964,24 @@ class CargaMapa(carga.Carga):
         leitura não conta: a linha fica recusada, visível, e fecha na retentativa)."""
         return self._chave_gemea(linha, cols) in self.__dict__.get("_gemeas", {}).get((t, tuple(cols)), ())
 
-    def _soma_das_variantes(self, t, chave, dt, op, v, rid):
+    def _soma_das_variantes(self, t, chave, dt, op, v, rid, principal=None):
         """recusas-fase3 (R2b, correção, `somar_na_adocao` no Sincronizar): a linha que muda grava a SOMA de todas as
         linhas da origem ligadas ao mesmo id (a dela com o valor novo e as outras relidas da origem), nunca só o seu
-        valor por cima da soma. Sem outra linha ligada, nada muda."""
+        valor por cima da soma. Sem outra linha ligada, nada muda. ESC-D: no principal (`principal` = os destinos
+        secundários da tabela), as chaves são as da própria linha, sem `/<destino>`."""
         fonte = op.get("somar_fonte") or {}
         cols = [x for x in op.get("somar") or () if x in fonte]
-        suf = "/" + dt
-        outras = [k[:-len(suf)] for k, a in (self.existente.get(t) or {}).items()
-                  if k.endswith(suf) and a and a[0] == rid and k[:-len(suf)] != chave]
+        if principal is not None:  # ESC-D2 (1): as outras parcelas pelo controle (índice do id), nunca o de-para inteiro
+            if not cols:
+                return v
+            outras = self._parcelas_outras(t, dt, rid, chave)
+            if not outras:
+                return v
+            return self._somar_parcelas(t, chave, op, v, outras)
+        else:
+            suf = "/" + dt
+            outras = [k[:-len(suf)] for k, a in (self.existente.get(t) or {}).items()
+                      if k.endswith(suf) and a and a[0] == rid and k[:-len(suf)] != chave]
         if not cols or not outras:
             return v
         orig = sorted({fonte[x][0] for x in cols})
@@ -2987,12 +2999,84 @@ class CargaMapa(carga.Carga):
                 if y is not None:
                     tot, algum = tot + decimal.Decimal(str(y)), True
             v[x] = tot if algum else None
-        self._pendencia(t, chave, "lote_variante_grafia", "baixa")
+        self._pendencia(t, chave, "lote_variante_grafia" if principal is None else "parcelas_somadas_no_registro",
+                        "baixa")
         return v
 
-    def _somar_na_adocao(self, t, chave, dt, v, op):
+    def _parcelas_outras(self, t, dt, rid, chave):
+        """ESC-D2: as outras parcelas ATIVAS da mesma tabela da origem no registro `rid` do principal `dt`, pelo controle
+        (ix_conector_origem_destino: entidade + id), sem percorrer o de-para (que a poda X-1 tira da memória)."""
+        return [r[0] for r in self._todas(
+            "SELECT chave_original FROM %s.conector_origem WHERE entidade_destino=%%s AND id_destino=%%s AND"
+            " tabela_origem=%%s AND excluido_em IS NULL AND chave_original<>%%s" % self.ctl,
+            (self._nome_ent(t, dt), rid, t, chave))]
+
+    def _parcelas_origem(self, t, orig, ks):
+        """ESC-D2: colunas `orig` da origem só das chaves `ks` e das chaves com parcela repetida no controle (lidas de
+        uma vez): uma leitura em fluxo da tabela guarda só essas linhas (nunca a tabela inteira na memória)."""
+        cache = self.__dict__.setdefault("_parcelas_lidas", {}).setdefault((t, tuple(orig)), {})
+        falta = [k for k in ks if k not in cache]
+        if falta:
+            rep = self.__dict__.setdefault("_parcelas_rep", {})
+            if t not in rep:
+                p = next((x for x in getattr(self, "plano", None) or () if x["tabela"] == t), None)
+                ent = self._nome_ent(t, p["destinos"][0]) if p else None
+                rep[t] = {r[0] for r in self._todas(
+                    "SELECT o.chave_original FROM %s.conector_origem o JOIN (SELECT id_destino FROM %s.conector_origem"
+                    " WHERE tabela_origem=%%s AND entidade_destino=%%s AND excluido_em IS NULL AND id_destino IS NOT"
+                    " NULL GROUP BY id_destino HAVING COUNT(*)>1) g ON g.id_destino=o.id_destino WHERE"
+                    " o.tabela_origem=%%s AND o.entidade_destino=%%s AND o.excluido_em IS NULL" % (self.ctl, self.ctl),
+                    (t, ent, t, ent))} if ent else set()
+            alvo = (set(falta) | rep[t]) - set(cache)
+            for k, d in self._ler_pai(t, orig):
+                if k in alvo:
+                    cache[k] = d
+            for k in falta:
+                cache.setdefault(k, None)
+        return cache
+
+    def _somar_parcelas(self, t, chave, op, v, outras):
+        """ESC-D2: `v` recebe a soma da própria parcela (valor novo) e das `outras` relidas da origem."""
+        fonte = op.get("somar_fonte") or {}
+        cols = [x for x in op.get("somar") or () if x in fonte]
+        lidas = self._parcelas_origem(t, sorted({fonte[x][0] for x in cols}), outras)
+        for x in cols:
+            col, regra = fonte[x]
+            tot, algum = decimal.Decimal(0), v.get(x) is not None
+            if algum:
+                tot += decimal.Decimal(str(v[x]))
+            for k in outras:
+                y = sentinela.aplicar(regra, (lidas.get(k) or {}).get(col))[0]
+                if y is not None:
+                    tot, algum = tot + decimal.Decimal(str(y)), True
+            v[x] = tot if algum else None
+        if chave is not None:
+            self._pendencia(t, chave, "parcelas_somadas_no_registro", "baixa")
+        return v
+
+    def _refazer_soma(self, t, dt, op, rid, restantes):
+        """ESC-D2 (4): parcela apagada (ou reativada) na origem: o registro volta a ser a soma das parcelas `restantes`
+        (relidas da origem), no mesmo cursor da transação da exclusão."""
+        v = self._somar_parcelas(t, None, op, {}, list(restantes))
+        cs = [x for x in op.get("somar") or () if x in v]
+        if cs:
+            with self._c() as c:
+                c.execute("UPDATE `%s` SET %s WHERE id=%%s" % (dt, ", ".join("`%s`=%%s" % x for x in cs)),
+                          [v[x] for x in cs] + [rid])
+
+    def _ad_chave_nova(self, dt, v):
+        """ESC-D2 (3): no Sincronizar, a chave do registro ATUALIZADO entra nas chaves do bloco (a parcela nova com essa
+        chave vai linha a linha e soma; nunca o 1062 no bloco)."""
+        cols = (self.__dict__.get("_ad_lote") or {}).get(dt)
+        ach = self.__dict__.get("_ad_chaves") or {}
+        if cols and dt in ach and all(v.get(a) is not None for a in cols):
+            ach[dt].add(_chave_adocao([v[a] for a in cols]))
+
+    def _somar_na_adocao(self, t, chave, dt, v, op, regra=None):
         """recusas-fase3 (R2b, `somar_na_adocao:<chave>`): a linha do secundário com a mesma chave única já gravada
-        recebe a SOMA das colunas declaradas (como o `#grupo_somar`); id dela ou None (nenhuma ou várias)."""
+        recebe a SOMA das colunas declaradas (como o `#grupo_somar`); id dela ou None (nenhuma ou várias). ESC-D: no
+        principal (`regra` = parcelas_somadas_no_registro), a outra linha da origem com a mesma chave única do destino
+        (ex.: o mesmo lote dispensado em datas diferentes no mesmo movimento) soma no registro, nunca 1062."""
         ks = op.get("somar_chave") or ()
         if not ks or any(v.get(k) is None for k in ks):
             return None
@@ -3000,12 +3084,22 @@ class CargaMapa(carga.Carga):
                           tuple(v[k] for k in ks))
         if len(ids) != 1:
             return None
+        if regra:  # ESC-D2 (5): só soma no registro criado pela MESMA tabela da origem (outro escritor: 1062 visível)
+            n, outro = self._todas(
+                "SELECT COUNT(*), COALESCE(SUM(tabela_origem<>%%s), 0) FROM %s.conector_origem WHERE id_destino=%%s AND"
+                " (entidade_destino=%%s OR entidade_destino LIKE %%s) AND excluido_em IS NULL" % self.ctl,
+                (t, ids[0][0], dt, dt.replace("_", "\\_") + "#%"))[0]
+            if not n or outro:
+                return None
+            self.cont["parcelas_somadas"] = self.cont.get("parcelas_somadas", 0) + 1
+        # ESC-D2 (7): o UPDATE da soma e o registro da parcela no controle vão no mesmo cursor (`_c`, mesma conexão),
+        # sob o SAVEPOINT da linha e no mesmo commit: a queda entre os dois desfaz os dois (nunca soma duas vezes)
         cs = [x for x in op.get("somar") or () if v.get(x) is not None]
         if cs:
             with self._c() as c:
                 c.execute("UPDATE `%s` SET %s WHERE id=%%s" % (dt, ", ".join("`%s`=COALESCE(`%s`,0)+%%s" % (x, x)
                                                                           for x in cs)), [v[x] for x in cs] + [ids[0][0]])
-        self._pendencia(t, chave, "lote_variante_grafia", "baixa")
+        self._pendencia(t, chave, regra or "lote_variante_grafia", "baixa")
         return ids[0][0]
 
     def _aplicar_em(self, t, chave, dt, v, op, ids):
@@ -4501,7 +4595,7 @@ class CargaMapa(carga.Carga):
         for i, dt in enumerate(p["destinos"]):
             usadas = {k for k, v in (ops.get(dt) or {}).items() if v}
             # B3: mais de um destino entra; o principal sem opção, o secundário só com as opções de `X1_OPCOES_SEGURAS`
-            if usadas - (X1_OPCOES_SEGURAS if i else frozenset()):
+            if usadas - (X1_OPCOES_SEGURAS if i else X1_PRINCIPAL_SEGURAS):
                 return True
         for c in [c for cs in (p.get("colunas") or {}).values() for c in cs] + list(p.get("filtros") or ()):
             if c.get("referencia") == t or t in mapa.tabelas_dos_passos(c.get("passos")) or (
@@ -4558,7 +4652,7 @@ class CargaMapa(carga.Carga):
                 d.prefetch(chaves(buf))
         return pre
 
-    def _adiavel(self, p, adotar=False):
+    def _adiavel(self, p, adotar=False, somar=None):
         """A tabela pode ter linhas adiadas: destinos com `id` autoincremento, nenhum destino agrupado ou
         complementado, e nenhuma menção à própria tabela nas colunas (autorreferência fica linha a linha). Destino com
         `adotar:` só com `adotar=True` (carga-velocidade V1-a, a carga em `_tabela`; a divisão por faixa chama sem) e
@@ -4567,6 +4661,8 @@ class CargaMapa(carga.Carga):
         t, ops = p["tabela"], p.get("opcoes") or {}
         if adotar:
             self._ad_lote, self._ad_nulo, self._ad_grupo, self._ad_cabeca = {}, {}, set(), {}
+        if somar is None:  # ESC-D2: só a chamada do começo da tabela (`_tabela`) marca; a divisão por faixa nunca
+            somar = bool(self.__dict__.get("_adiavel_somar"))
         if os.environ.get("CONECTOR_SEM_LOTE") == "1":  # chave de segurança: volta à gravação linha a linha
             return False
         ad, nul, grp = {}, {}, set()
@@ -4604,6 +4700,18 @@ class CargaMapa(carga.Carga):
                     return False
                 ad[dt] = tuple(op["adotar"])
                 nul[dt] = frozenset(op.get("adotar_nulo") or ())
+            elif op.get("somar_chave") and dt == d0:
+                # ESC-D: principal que soma na chave única (`somar_na_adocao:`): a linha cuja chave já está no destino
+                # (ou no bloco) vai linha a linha e soma (`_somar_na_adocao`); as outras, ao bloco. Sem a adoção em
+                # bloco (divisão por faixa) ou com a chave preenchida na gravação: tudo linha a linha
+                # ESC-D2 (3): também no Sincronizar (`somar`, sem as adoções em bloco): só a parcela nova cuja chave
+                # já está no destino vai linha a linha
+                if not (adotar or somar) or t in PROVISORIO or fora or any(
+                        c["destino"] in op["somar_chave"] and c["coluna"].startswith(("@", "#item@"))
+                        for c in p["colunas"][dt]):
+                    return False
+                ad[dt] = tuple(op["somar_chave"])
+                nul[dt] = frozenset()
             if dt not in self._autoinc:
                 with self.cr.cursor() as c:
                     c.execute("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()"
@@ -4613,7 +4721,7 @@ class CargaMapa(carga.Carga):
                 return False
         if re.search(r"(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])" % re.escape(t), json.dumps(p["colunas"], default=str)):
             return False
-        if adotar:
+        if adotar or ad:  # ESC-D2: `ad` sem `adotar` só tem o principal que soma (as adoções já saíram acima)
             self._ad_lote, self._ad_nulo, self._ad_grupo = ad, nul, grp
             # M2 (FCREFUND): o destino adotado que o cabeçalho agrupado cita por `@id:` (a fonte da edição) é cabeçalho
             # também: a 1ª linha do grupo o cria ou adota linha a linha; as outras o adotam no bloco (`_ad_livre`)
@@ -6259,7 +6367,11 @@ class CargaMapa(carga.Carga):
         if suporta:
             sincronizar_mod.estado_destino(self, p, ents)
         blocos = {}
+        # ESC-D2 (3): o principal que soma vai ao bloco também no Sincronizar (sinal de uma chamada só, sem mudar a
+        # assinatura que os falsos de teste e a divisão por faixa usam)
+        self.__dict__["_adiavel_somar"] = True
         adiavel = self._adiavel(p, adotar=not suporta)
+        self.__dict__.pop("_adiavel_somar", None)
         self._rl_preparar(p, suporta and (self.sinc or remap), remap)  # ESC-C
         self._ad_chaves = {}
         if adiavel and self._ad_lote:
@@ -6484,7 +6596,7 @@ class CargaMapa(carga.Carga):
                             elif c["coluna"].startswith("@id:"):
                                 v[c["destino"]] = id_de(c["coluna"][4:], suf)
                         op = (p.get("opcoes") or {}).get(dt) or {}
-                        agrupado = anterior = False
+                        agrupado = anterior = parcela = False  # ESC-D2: parcela somada no registro (principal)
                         if i == 0 and completar is not None:
                             rid, adotado = self._gravar_ou_adotar(dt, dict(v, id=completar), None, True)
                             self.cont["provisorios_completados"] = self.cont.get("provisorios_completados", 0) + 1
@@ -6523,19 +6635,24 @@ class CargaMapa(carga.Carga):
                                 rid, adotado = alvo, True
                                 self._pendencia(t, chave, "secundario_compartilhado_mantido", "media")
                             elif alvo:  # Sincronizar: a origem vence (UPDATE do mesmo id); edição do destino guardada
-                                if i and op.get("somar_chave"):  # correção R2b: a soma das variantes, refeita
-                                    self._soma_das_variantes(t, chave, dt, op, v, alvo)
+                                if op.get("somar_chave"):  # correção R2b: a soma das variantes, refeita
+                                    # (ESC-D: também no principal, cuja chave não leva `/<destino>`)
+                                    self._soma_das_variantes(t, chave, dt, op, v, alvo, None if i else dts[1:])
                                 sincronizar_mod.conflito(self, t, kx, dt, alvo, nomes, v)
                                 rid, adotado = sincronizar_mod.atualizar(
                                     self, dt, alvo, v, [str(x) for x in cs if isinstance(x, _PADRAO)]), False
+                                self._ad_chave_nova(dt, v)  # ESC-D2: a chave nova do registro atualizado conta no bloco
                             elif op.get("complementa") and self._atualizar is not None and v.get("id") is not None:
                                 # complementa no Sincronizar: a edição do destino nessas colunas vai ao conflito
                                 sincronizar_mod.conflito(self, t, kx, dt, v["id"], nomes, v)
                                 rid, adotado = sincronizar_mod.atualizar(self, dt, v["id"], v), False
                             else:
-                                rid = self._somar_na_adocao(t, chave, dt, v, op) if i and op.get("somar_chave") \
-                                    and adot.get(dts[0]) else None  # R2b: variante de grafia do lote adotado
+                                # R2b: variante de grafia do lote adotado (secundário com o principal adotado); ESC-D:
+                                # no PRINCIPAL, a outra linha da origem com a mesma chave única (parcela do mesmo lote)
+                                rid = self._somar_na_adocao(t, chave, dt, v, op, None if i else "parcelas_somadas_no_registro") \
+                                    if op.get("somar_chave") and (adot.get(dts[0]) if i else True) else None
                                 adotado = rid is not None
+                                parcela = adotado and not i  # ESC-D2 (6): parcela, nunca `adotado_existente`
                                 # J-20 (decisões 141 e 142): o componente que não resolveu (NULL por pendência) nunca
                                 # adota a versão de outro componente: grava a própria (a colisão segue visível)
                                 ad_ok = not _adocao_barrada(op, dt, pnul)
@@ -6586,8 +6703,9 @@ class CargaMapa(carga.Carga):
                                     self._pendencia(t, chave, "grupo_divergente_aguarda_sincronizar", "media")
                             cs = lido
                         elif adotado:  # nada é sobrescrito: o resumo é o que está no destino
-                            self._pendencia(t, chave, "adotado_existente", "baixa")
-                            self.cont["adotadas"] = self.cont.get("adotadas", 0) + 1
+                            if not parcela:  # ESC-D2 (6): a parcela somada já tem `parcelas_somadas_no_registro`
+                                self._pendencia(t, chave, "adotado_existente", "baixa")
+                                self.cont["adotadas"] = self.cont.get("adotadas", 0) + 1
                             if nomes and self._adiando and dt in (getattr(self, "_ad_cabeca", None) or {}):
                                 cs = self._lido_cabecalho(dt, rid, nomes, ())  # M2: o cabeçalho, sem esvaziar
                             elif nomes and reler == rid:  # ESC-C: relido no bloco, depois do UPDATE em lote

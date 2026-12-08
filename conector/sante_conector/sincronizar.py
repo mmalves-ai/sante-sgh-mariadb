@@ -242,6 +242,18 @@ def _marcar(cm, tab, chave, excluir):
             if tocar and excluir and (op.get("agrupar") or op.get("adotar")) and _compartilhada(cm, dt, rid, cids):
                 tocar = False
                 cm.sinc_res["mantidas_compartilhadas"] = cm.sinc_res.get("mantidas_compartilhadas", 0) + 1
+            if op.get("somar_chave") and dt == ((_plano(cm, tab) or {}).get("destinos") or [None])[0]:
+                # ESC-D2 (4): parcela do registro que soma (principal `somar_na_adocao:`): o registro é das parcelas
+                # da mesma tabela; a apagada sai da soma (refeita com as restantes, relidas da origem) e o registro só
+                # é marcado excluído quando não resta parcela; a reativada volta à soma
+                restantes = [r[0] for r in cm._todas(
+                    "SELECT chave_original FROM %s.conector_origem WHERE entidade_destino=%%s AND id_destino=%%s AND"
+                    " tabela_origem=%%s AND excluido_em IS NULL AND id<>%%s" % cm.ctl, (ent, rid, tab, cid))]
+                if restantes:
+                    cm._refazer_soma(tab, dt, op, rid, restantes + ([] if excluir else [chave]))
+                    cm.sinc_res["parcelas_resomadas"] = cm.sinc_res.get("parcelas_resomadas", 0) + 1
+                    if excluir:
+                        tocar = False
             if tocar:
                 c.execute("UPDATE `%s` SET excluido_em=%s WHERE id=%%s" % (dt, AGORA if excluir else "NULL")
                           + (" AND excluido_em IS NULL" if excluir else ""), (rid,))
