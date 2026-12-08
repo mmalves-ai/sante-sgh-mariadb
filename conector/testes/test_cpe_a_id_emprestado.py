@@ -131,7 +131,8 @@ class ReparoDoControle(unittest.TestCase):
             m._faixa_lim, feitos = lim, []
             m._commit = lambda f=feitos: f.append(1)
             m._reparo_no_inicio(self.p, "prescricao_item")
-            self.assertEqual((len(m.sql), len(feitos)), (espera, espera), lim)
+            ent = [x for x in m.sql if "SET entidade_destino=" in x[0]]  # CPE-F: e o hash zerado depois
+            self.assertEqual((len(ent), len(feitos)), (espera, espera), lim)
 
     def test_reaplicar_mantem_a_entidade_registrada(self):
         m = self._motor({}, set())

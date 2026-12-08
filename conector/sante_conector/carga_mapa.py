@@ -2667,23 +2667,36 @@ class CargaMapa(carga.Carga):
         registrada (recusada como prescricao_item antes da J-2, gravada depois no alternativo). Reparo com prova, no
         controle (CPE-A2): a linha da origem com a condição do alternativo (`destino_se`) valendo (o principal nunca a
         recebe), registrada na entidade principal com um id que existe no destino do alternativo. Só a entidade muda.
+        CPE-F (PRITENSGERAL: 24 materiais de item de protocolo com os ids 1..24 do componente, registrados como
+        prescricao_item_material, cada um no id de um material real): a outra prova é o pai DESVIADO da coluna que
+        declara o `senao_destino` (o motor grava a linha no alternativo, `pai_desviado`). A linha movida e a do
+        principal que ficou no mesmo id têm o hash zerado (a linha do principal pode ter sido sobrescrita pela movida:
+        o próximo Sincronizar a regrava) e os filhos da movida também (`_zerar_filhos`: o pai certo é refeito).
         Fora: o principal que declara registro compartilhado (adoção, cabeçalho...) ou ligação ao espelho."""
         t, dts, ops = p["tabela"], p["destinos"], p.get("opcoes") or {}
         op0 = (ops.get(dts[0]) or {}) if dts else {}
         if not dts or p.get("ligacoes") or any(op0.get(o) for o in _OPCOES_ID_COMPARTILHADO):
             return 0
-        alt = op0.get("senao_destino", {}).get("destino")
+        sd = op0.get("senao_destino") or {}
+        alt = sd.get("destino")
         cond = (ops.get(alt) or {}).get("se") if alt else None
         cols = _colunas_cond(cond) if cond else None
-        if not cols or not p.get("chave"):
+        pai = next(((c["coluna"], c["referencia"]) for c in (p.get("colunas") or {}).get(dts[0], ())
+                    if alt and c.get("destino") == sd.get("coluna") and c.get("referencia")
+                    and c["coluna"][:1] not in "#@="), None)
+        if pai and (not p.get("chave") or not self._ids_repetidos(p, ent0)):
+            pai = None  # CPE-F: a varredura da origem pelo pai desviado só com a trava acusando (custo no Sincronizar)
+        if not (cols or pai) or not p.get("chave"):
             return 0
-        nomes, it = self.lt.ler_tudo(t, colunas=list(dict.fromkeys(list(p["chave"]) + sorted(cols))))
+        ler = list(p["chave"]) + sorted(cols or ()) + ([pai[0]] if pai else [])
+        nomes, it = self.lt.ler_tudo(t, colunas=list(dict.fromkeys(ler)))
         cand = []
         for x in it:
             d = dict(zip(nomes, x))
-            if self._cond(d, cond):
+            if (cols and self._cond(d, cond)) or (pai and d.get(pai[0]) is not None and self._desvio_de(
+                    pai[1], self._chave(d[pai[0]])) is not None):
                 cand.append("|".join(self._chave(d[c]) for c in p["chave"]))
-        mover = []
+        mover, ids_mov = [], set()
         for i in range(0, len(cand), 1000):
             b = cand[i:i + 1000]
             reg = self._todas("SELECT chave_original, id_destino FROM %s.conector_origem WHERE tabela_origem=%%s AND"
@@ -2695,6 +2708,7 @@ class CargaMapa(carga.Carga):
             no_alt = {int(x[0]) for x in self._todas("SELECT id FROM `%s` WHERE id IN (%s)" % (
                 alt, ",".join(["%s"] * len(ids))), ids)}
             mover += [k for k, r in reg if int(r) in no_alt]
+            ids_mov |= {int(r) for k, r in reg if int(r) in no_alt}
         for i in range(0, len(mover), 1000):
             b = mover[i:i + 1000]
             with self._c() as c:
@@ -2704,13 +2718,99 @@ class CargaMapa(carga.Carga):
         if mover:
             self.cont["desviadas_reparadas"] = self.cont.get("desviadas_reparadas", 0) + len(mover)
             (self.__dict__.get("_desvio") or {}).pop(t, None)  # relido do controle já reparado
+            # CPE-F: quem ficou no id (o real) e a movida são regravados; os filhos da movida, repontados
+            ids_mov = sorted(ids_mov)
+            fica = []
+            for i in range(0, len(ids_mov), 1000):
+                b = ids_mov[i:i + 1000]
+                fica += [k for k, in self._todas(
+                    "SELECT chave_original FROM %s.conector_origem WHERE entidade_destino=%%s AND tabela_origem=%%s"
+                    " AND id_destino IN (%s)" % (self.ctl, ",".join(["%s"] * len(b))), [ent0, t] + b)]
+            self._zerar_hash(t, fica + mover)
+            self._zerar_filhos(t, mover)
         return len(mover)
 
+    def _zerar_hash(self, t, chaves, soltar=()):
+        """CPE-F: hash zerado (`carga.HASH_ZERO`, nunca igual ao da linha): o próximo Sincronizar regrava a linha pelo
+        id registrado. As chaves de `soltar` perdem também o id (o Sincronizar as insere como linhas novas). O de-para
+        já carregado da tabela é acertado junto (o controle e a memória iguais)."""
+        soltar, ks = set(soltar), list(dict.fromkeys(chaves))
+        for i in range(0, len(ks), 1000):
+            b = ks[i:i + 1000]
+            for grupo, sql_id in (([k for k in b if k not in soltar], ""), ([k for k in b if k in soltar],
+                                                                             " id_destino=NULL,")):
+                if grupo:
+                    with self._c() as c:
+                        c.execute("UPDATE %s.conector_origem SET%s hash_linha=%%s, alterado_em=%s, versao=versao+1"
+                                  " WHERE tabela_origem=%%s AND chave_original IN (%s)"
+                                  % (self.ctl, sql_id, AGORA, ",".join(["%s"] * len(grupo))),
+                                  [carga.HASH_ZERO, t] + grupo)
+        ex = self.existente.get(t)
+        if ex is not None:
+            for k in ks:
+                a = ex.get(k)
+                if a is not None:
+                    ex[k] = (None if k in soltar else a[0], carga.HASH_ZERO) + tuple(a[2:])
+        return len(ks)
+
+    def _zerar_filhos(self, t, chaves):
+        """CPE-F: as linhas das tabelas do plano que citam (`referencia`) uma das `chaves` de `t` têm o hash zerado: o
+        Sincronizar as reconverte e a referência é refeita pelo de-para reparado (nenhuma linha do destino é apagada)."""
+        chaves, n = set(chaves), 0
+        for q in getattr(self, "plano", None) or ():
+            cols = sorted({c["coluna"] for dt in q.get("destinos") or () for c in (q.get("colunas") or {}).get(dt, ())
+                           if c.get("referencia") == t and c["coluna"][:1] not in "#@="})
+            if not cols or not q.get("chave") or q["tabela"] == t:
+                continue
+            nomes, it = self.lt.ler_tudo(q["tabela"], colunas=list(dict.fromkeys(list(q["chave"]) + cols)))
+            fil = []
+            for x in it:
+                d = dict(zip(nomes, x))
+                if any(d.get(c) is not None and self._chave(d[c]) in chaves for c in cols):
+                    fil.append("|".join(self._chave(d[c]) for c in q["chave"]))
+            n += self._zerar_hash(q["tabela"], fil) if fil else 0
+        if n:
+            self.cont["filhos_repontados"] = self.cont.get("filhos_repontados", 0) + n
+        return n
+
+    def _reparar_ids_repetidos(self, p, ent0):
+        """CPE-F: id do destino que o controle ainda dá a duas ou mais chaves da tabela na entidade principal, sem a
+        prova do desvio (`_reparar_desviadas` já moveu as que a têm). Dono do id: a chave registrada PRIMEIRO (menor id
+        do controle: foi ela que criou a linha do destino; a outra só pode ter herdado o id), com o hash zerado (a
+        linha pode ter sido sobrescrita pela outra). As demais perdem o id e o hash: o Sincronizar as insere como
+        linhas novas. Os filhos das soltas têm o hash zerado (repontados ao id novo). Nenhuma linha do destino apagada."""
+        if not ent0 or not self._ids_repetidos(p, ent0):
+            return 0
+        t = p["tabela"]
+        reg = self._todas("SELECT o.id, o.chave_original, o.id_destino FROM %s.conector_origem o JOIN (SELECT id_destino"
+                          " FROM %s.conector_origem WHERE entidade_destino=%%s AND id_destino IS NOT NULL GROUP BY"
+                          " id_destino HAVING COUNT(*)>1) r ON r.id_destino=o.id_destino WHERE o.entidade_destino=%%s"
+                          " AND o.tabela_origem=%%s" % (self.ctl, self.ctl), (ent0, ent0, t))
+        por_id = {}
+        for cid, k, idd in reg:
+            por_id.setdefault(int(idd), []).append((int(cid), k))
+        donos, soltas = [], []
+        for idd, ks in por_id.items():
+            if len(ks) < 2:
+                continue
+            ks.sort()
+            donos.append(ks[0][1])
+            soltas += [k for _, k in ks[1:]]
+        if not soltas:
+            return 0
+        self._zerar_hash(t, donos + soltas, soltar=soltas)
+        self.cont["ids_repetidos_reparados"] = self.cont.get("ids_repetidos_reparados", 0) + len(soltas)
+        self._zerar_filhos(t, soltas)
+        return len(soltas)
+
     def _reparo_no_inicio(self, p, ent0):
-        """CPE-A: tabela com `senao_destino`; dividida por faixa, só a primeira parte repara (uma vez), com commit."""
-        if p.get("destinos") and _alternativos(p) and (self._faixa_lim is None or self._faixa_lim[0] is None) \
-                and self._reparar_desviadas(p, ent0):
-            self._commit()
+        """CPE-A: tabela com `senao_destino`; dividida por faixa, só a primeira parte repara (uma vez), com commit.
+        CPE-F: depois do desvio, o id ainda repetido (`_reparar_ids_repetidos`)."""
+        if p.get("destinos") and _alternativos(p) and (self._faixa_lim is None or self._faixa_lim[0] is None):
+            n = self._reparar_desviadas(p, ent0)
+            n += self._reparar_ids_repetidos(p, ent0)
+            if n:
+                self._commit()
 
     def _ent_do_id_antigo(self, p, t, chave, id_antigo, ent0):
         """CPE-A: o id antigo fica na entidade em que estava (a linha desviada ao alternativo segue nele)."""
@@ -7142,7 +7242,7 @@ class CargaMapa(carga.Carga):
                         "apagados_na_origem": apagadas[i], "soma_origem": s_o, "soma_destino": s_d, "conferido": ok,
                         "adotadas_coerentes": nad[i]}
 
-    def _ids_repetidos(self, p):
+    def _ids_repetidos(self, p, ent=None):
         """CPE-A: {entidade principal: ids} com duas ou mais chaves no MESMO id. Só nas tabelas com destino alternativo
         (`senao_destino`, onde o desvio nasce) e principal sem registro compartilhado declarado (adoção, cabeçalho,
         complemento, item desdobrado, ligação ao espelho). A entidade principal é própria da tabela (`_nome_ent`): a
@@ -7152,7 +7252,7 @@ class CargaMapa(carga.Carga):
         if not dts or not _alternativos(p) or p.get("ligacoes") or self._desdobrado(p, dts[0]) or any(
                 op0.get(o) for o in _OPCOES_ID_COMPARTILHADO):
             return {}
-        ent = self._nome_ent(t, dts[0])
+        ent = ent or self._nome_ent(t, dts[0])  # CPE-F: o reparo no início já sabe a entidade
         r = self._todas("SELECT COUNT(*) FROM (SELECT id_destino FROM %s.conector_origem WHERE entidade_destino=%%s"
                         " AND id_destino IS NOT NULL GROUP BY id_destino HAVING COUNT(*)>1) x" % self.ctl, (ent,))
         n = int(r[0][0]) if r else 0
