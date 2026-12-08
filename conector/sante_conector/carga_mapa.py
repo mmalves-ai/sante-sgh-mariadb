@@ -6813,8 +6813,8 @@ class CargaMapa(carga.Carga):
         if not livres:
             return {}
         r = self._todas("SELECT entidade_destino, COUNT(*) FROM (SELECT entidade_destino, id_destino FROM"
-                        " %s.conector_origem WHERE tabela_origem=%%s AND id_destino IS NOT NULL GROUP BY entidade_destino,"
-                        " id_destino HAVING COUNT(*)>1) x GROUP BY entidade_destino" % self.ctl, (t,))
+                        " %s.conector_origem WHERE tabela_origem=%%s AND id_destino IS NOT NULL GROUP BY"
+                        " entidade_destino, id_destino HAVING COUNT(*)>1) x GROUP BY entidade_destino" % self.ctl, (t,))
         return {e: int(n) for e, n in r if e in livres}
 
     def conciliar(self, contagens):

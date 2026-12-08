@@ -1,5 +1,5 @@
-"""CPE-A (ensaio_pc14): 8.496 itens de PROTOCOLO de PRLANGERAL (sem prescrição nem planejamento) ficaram no controle na
-entidade prescricao_item com o id do protocolo_prescricao_item em que foram gravados (ids 1..8.496), cada um com o MESMO
+"""CPE-A (ensaio_pc14): 8.496 itens de PROTOCOLO de PRLANGERAL (sem prescrição nem planejamento) ficaram no
+controle na entidade prescricao_item com o id do protocolo_prescricao_item em que foram gravados (ids 1..8.496), cada um com o MESMO
 id de um item de prescrição real. Causa: a linha registrada antes da J-2 (recusada como prescricao_item) foi gravada
 depois no alternativo, e o ON DUPLICATE KEY do registro trocava o id mas NUNCA a entidade. Os filhos (procedimento,
 medicamento, material, horário) liam o id como item de prescrição e colidiam no item real (1062).
