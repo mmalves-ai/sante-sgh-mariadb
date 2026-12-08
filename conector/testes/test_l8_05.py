@@ -215,6 +215,11 @@ class Plano(unittest.TestCase):
 
     def test_conta_auditoria_e_segurado(self):
         c = self.cols("FCCTAEXT")
+        todas = self.plano["FCCTAEXT"]["colunas"][DESTINOS["FCCTAEXT"][0]]
+        # CPE-C3: o tipo em branco tem a concorrente presumida (externa) depois da coluna da origem
+        for dc, lit in (("tipo_conta_id", "=~externa"), ("natureza", "=~externo")):
+            self.assertEqual([x["coluna"] for x in todas if x["destino"] == dc], ["TIPO_CTA", lit], dc)
+        c.update({x["destino"]: x for x in todas if x["coluna"] == "TIPO_CTA"})
         self.assertEqual(c["tipo_conta_id"]["cod"], ("tipo_conta", "codigo"))
         self.assertEqual(c["tipo_conta_id"]["valores"],
                          {"A": "ambulatorial", "E": "externa", "U": "urgencia", "I": "internacao"})

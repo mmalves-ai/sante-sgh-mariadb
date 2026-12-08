@@ -41,6 +41,11 @@ REGRAS = {
     "decimal": "NUMERIC com a escala da origem, sem perda",
     "flutuante": "DOUBLE/FLOAT vira DECIMAL pelo texto do valor (sem ruído binário)",
     "blob": "BLOB binário (SUB_TYPE 0): bytes originais, nunca convertidos, com sha256 guardado para a conciliação",
+    "texto_em_blob": "BLOB binário (SUB_TYPE 0) que a origem usa para texto livre (CPE-C2: observação do item da receita): "
+                     "CP1252 para utf8mb4 como o texto_longo, mesmo com o dicionário vivo dizendo binário (em bytes crus o "
+                     "texto acentuado é recusado pelo MariaDB, 1366); vazio vira NULL; byte de controle (fora de tabulação, "
+                     "CR e LF) sai do texto, que fica, com a pendência baixa texto_controle_removido (CPE-C6); byte nulo "
+                     "em mais de 10% do conteúdo é binário de verdade: NULL com valor_fora_do_dominio (CPE-C5)",
     "chave_origem": "id de outra tabela da origem: resolvido pelo conector_origem; pai ausente ou pendente: pai_pendente",
     "preenchido": "texto ou valor presente vira TRUE, vazio (só espaços) FALSE; nulo fica nulo (padrão do destino)",
     "data_preenchida": "DATE/TIMESTAMP presente vira TRUE; data sentinela (1899-12-30, 1900-01-01, ano < 1800: a origem "
@@ -361,6 +366,9 @@ def _data(v):
 
 
 _CODIGO_NEGOCIO = re.compile(r"[A-Za-z0-9_]+")
+# CPE-C5/C6: no texto_em_blob, o byte de controle (fora de tabulação, CR e LF) sai do texto (pendência baixa
+# texto_controle_removido); byte nulo em mais de 10% do conteúdo é binário: valor_fora_do_dominio
+_CONTROLE_BLOB = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 
 def aplicar(regra, v):
@@ -530,6 +538,14 @@ def aplicar(regra, v):
             return None, None
         # o padrão vale para o texto ORIGINAL (só ASCII): 'maß'.upper() seria 'MASS' e colidiria com outro código
         return (s.upper(), None) if _CODIGO_NEGOCIO.fullmatch(s) else (None, "valor_fora_do_dominio")
+    if regra == "texto_em_blob":
+        t = _txt(v, "integral")
+        if t is None or not _CONTROLE_BLOB.search(t):
+            return t, None
+        if t.count("\x00") * 10 > len(t):  # CPE-C5: byte nulo em mais de 10% do conteúdo = binário, não texto
+            return None, "valor_fora_do_dominio"
+        t = _CONTROLE_BLOB.sub("", t)  # CPE-C6: só os bytes de controle saem; o texto fica, com o aviso visível
+        return (t if t.strip() else None), "texto_controle_removido"
     if regra == "texto_longo":
         return _txt(v, "integral"), None
     if regra == "booleano_sn":

@@ -288,6 +288,7 @@ GRAVIDADE_REGRA.update({"adocao_por_valor_presumido": "alta"})
 # recusas-fase3: o presumido retirado para não fundir pessoas; o secundário que não grava sem a coluna exigida
 GRAVIDADE_REGRA.update({"valor_presumido_retirado": "media", "secundario_sem_pai": "media"})
 GRAVIDADE_REGRA.update({"idade_sem_limite": "baixa"})
+GRAVIDADE_REGRA.update({"texto_controle_removido": "baixa"})  # CPE-C6: texto_em_blob sem os bytes de controle
 GRAVIDADE_REGRA.update({"periodo_invertido": "media", "destino_alternativo": "baixa",
                         "destino_alternativo_principal_mantido": "media", "pai_inexistente_criado": "baixa",
                         "periodo_aproximado": "baixa", "unidade_ausente": "media", "virada_de_dia": "baixa",
@@ -2458,6 +2459,11 @@ class CargaMapa(carga.Carga):
                 return None, None, None
             if x is None and not pr and not anulavel and self._pai_branco_lixo(c["referencia"], raw):
                 return None, (carga.DESCARTADA_LIXO, "baixa"), None  # rodada K (K2): branco -> pai em branco lixo
+            if x is None and not pr and not anulavel and _eh_zero(raw) and _fecho(c) == carga.DESCARTADA_LIXO and \
+                    self._fecho_l(t, chave, linha, c):
+                # CPE-C3: o 0 (sem chave 0 no pai) em coluna obrigatória com `pai_inexistente_lixo` é o pai que nunca
+                # existiu (ex.: aplicação do protocolo 0: 12 de 8.215); fecha como lixo, nunca 1048 em silêncio
+                return None, (carga.DESCARTADA_LIXO, "baixa"), None
             if pr == "pai_inexistente" and c.get("normalizar"):  # recusas-fase3 (R2b): UPPER/TRIM, par único
                 kn = self._chave_normalizada(c["referencia"], raw)
                 if kn is not None:
@@ -3562,8 +3568,16 @@ class CargaMapa(carga.Carga):
         # `presumida`) ainda preenche na gravação (o secundário tem o que gravar): marcada `adia`, a pendência só é
         # registrada se a coluna ficar nula na gravação, ou se a linha for recusada (como antes)
         sai = {(dt, dc) for dt in p["destinos"] for dc, ref in self._plano_colunas(p, dt)["sai"] if vals.get(ref)}
+        # CPE-C6: só o secundário criado com valor presumido (`=~x`/`presumida`, sinal visível `valor_presumido`)
+        pres_ref = {d for d, _ in getattr(self, "_presumidas", ())}
+        sai_pres = {(dt, dc) for dt in p["destinos"] for dc, ref in self._plano_colunas(p, dt)["sai"]
+                    if vals.get(ref) and ref in pres_ref}
         for x in pend:
-            if getattr(x, "col", None) in sai and x[0] in self._plano_colunas(p, x.col[0])["psn_regras"]:
+            if getattr(x, "col", None) in sai and (x[0] in self._plano_colunas(p, x.col[0])["psn_regras"]
+                                                   or (x[0] == "pai_inexistente" and x.col in sai_pres)):
+                # CPE-C5: também o `pai_inexistente` da referência da coluna que o `@id:` (senao) preenche (a sala
+                # ausente do cadastro criada pela linha): só fica se a coluna continuar nula na gravação. CPE-C6: só
+                # quando o secundário criado marca `valor_presumido` (sem ele, o pai ausente ficaria sem sinal)
                 x.adia = True
         return vals, campos, pend, None, adiadas
 
@@ -4207,7 +4221,7 @@ class CargaMapa(carga.Carga):
         fora = _fora_do_bloco(p)
         for dt in p["destinos"]:
             op = ops.get(dt) or {}
-            if op.get("complementa"):
+            if op.get("complementa") or op.get("adotar_implicito"):  # CPE-C6: a adoção da implícita é linha a linha
                 return False
             if op.get("agrupar"):
                 # V6B: cabeçalho de grupo secundário (sem `adotar_maior:` e afins): a linha que o cria ou adota segue
@@ -4694,7 +4708,7 @@ class CargaMapa(carga.Carga):
         return lido
 
     def _gravar_ou_adotar(self, dt, v, adotar, complementa=False, maior=(), ativo=(), fixas=(), nulo=(), ultima=None,
-                         ordem_col=None):
+                         ordem_col=None, implicito=()):
         """(id, adotado): com `adotar`, a linha do destino que já tem as mesmas colunas (uma só) é adotada; com
         `complementa`, a linha do pai (`id` resolvido pela referência) recebe as colunas por UPDATE. `fixas`:
         (destino, coluna) de constante ou presumida da declaração, fora da mescla da adoção (não é valor da origem)."""
@@ -4744,6 +4758,10 @@ class CargaMapa(carga.Carga):
                             [x for m in maiores for x in (v[m], v[m])] + [ids[0][0]])
                 self._mesclar(dt, ids[0][0], {k: x for k, x in v.items() if k not in maiores and (dt, k) not in fixas})
                 return ids[0][0], True
+        if implicito and all(v.get(a) is not None for a in implicito):
+            rid = self._adotar_implicita(dt, v, implicito)
+            if rid is not None:
+                return rid, True
         rid = self._inserir(dt, v)
         if ultima is not None:  # J-14: a versão que cria o registro é a vigente até chegar outra mais recente
             self._ultima_vence(dt, rid, v, adotar, fixas, ultima, criada=True)
@@ -4751,6 +4769,35 @@ class CargaMapa(carga.Carga):
         if novo and novo[-1][0] == dt and novo[-1][2] is None:
             novo[-1] = (dt, novo[-1][1], rid)
         return rid, False
+
+    def _adotar_implicita(self, dt, v, chaves):
+        """CPE-C6 (`adotar_implicito:<c1>,<c2>`): a linha do destino com a mesma chave única que o conector criou como
+        IMPLÍCITA (`origem` = 'migracao' e nenhuma chave desta tabela da origem ligada a ela no controle; ex.: a sala do
+        ato ausente do cadastro, inativa e com descrição presumida) é adotada pelo cadastro, que a SUBSTITUI: as colunas
+        da linha recebem as do cadastro e as que o cadastro não traz voltam ao padrão da coluna (a situação `inativa` e
+        a descrição presumida saem). Sem ela (nenhuma, várias, do produto ou já do cadastro): None (insere, como antes)."""
+        ids = self._todas("SELECT id FROM `%s` WHERE %s LIMIT 2" % (dt, " AND ".join("`%s`=%%s" % a for a in chaves)),
+                          tuple(v[a] for a in chaves))
+        if len(ids) != 1 or not sincronizar_mod.criado_pelo_conector(self, dt, ids[0][0]):
+            return None
+        rid = ids[0][0]
+        t = (self._linha or ("", ""))[0]
+        if self._todas("SELECT 1 FROM %s.conector_origem WHERE entidade_destino=%%s AND id_destino=%%s"
+                       " AND tabela_origem=%%s LIMIT 1" % self.ctl, (dt, rid, t)):
+            return None  # a linha já é do próprio cadastro: a chave repetida segue o caminho de antes
+        info = self._info(dt)
+        sistema = {"id", "origem", "criado_em", "criado_por", "alterado_em", "alterado_por", "versao", "excluido_em",
+                   "excluido_por"}
+        cols = [k for k in v if k not in ("id", "origem")]
+        # padrão da coluna: a que tem DEFAULT (`info[c][3]`) ou aceita nulo (`info[c][0]`)
+        padrao = [k for k in info if k not in sistema and k not in v and (info[k][0] or info[k][3])]
+        self.__dict__.get("_lido_cab", {}).pop((dt, rid), None)
+        with self._c() as c:
+            c.execute("UPDATE `%s` SET %s WHERE id=%%s" % (dt, ", ".join(
+                ["`%s`=%%s" % k for k in cols] + ["`%s`=DEFAULT(`%s`)" % (k, k) for k in padrao])),
+                [v[k] for k in cols] + [rid])
+        self.cont["implicitas_adotadas"] = self.cont.get("implicitas_adotadas", 0) + 1
+        return rid
 
     def _versoes_legado(self, dt, rid, t, chave, cols, ordem_col):
         """J-16: as versões de um registro anterior à J-14 (as outras chaves de `t` gravadas nele, pelo controle), com a
@@ -4978,7 +5025,8 @@ class CargaMapa(carga.Carga):
                     else:
                         rid, adotado = self._gravar_ou_adotar(dt, v, op.get("adotar"), op.get("complementa"),
                                                               ativo=op.get("adotar_ativo") or (),
-                                                              nulo=op.get("adotar_nulo") or ())
+                                                              nulo=op.get("adotar_nulo") or (),
+                                                              implicito=op.get("adotar_implicito") or ())
                 if adotado:
                     self._pendencia(t, chave, "adotado_existente", "baixa")
                     self.cont["adotadas"] = self.cont.get("adotadas", 0) + 1
@@ -5849,7 +5897,8 @@ class CargaMapa(carga.Carga):
                                         ativo=op.get("adotar_ativo") or (), fixas=fixas,
                                         nulo=op.get("adotar_nulo") or (),  # R2a: sem id, cria
                                         ultima=_ordem_versao(linha.get(op["ultima_vence"]), chave)
-                                        if op.get("ultima_vence") else None, ordem_col=op.get("ultima_vence"))
+                                        if op.get("ultima_vence") else None, ordem_col=op.get("ultima_vence"),
+                                        implicito=op.get("adotar_implicito") or ())
                         for x in dif:  # recusas fase 3: a coluna ficou nula mesmo com o `@id:` (senao): a pendência
                             if x.col[0] == dt and v.get(x.col[1]) is None and id(x) not in dif_feitas:
                                 dif_feitas.add(id(x))

@@ -158,6 +158,43 @@ class TestSigtapHistorico(unittest.TestCase):
         self.assertEqual(r, [("999903", "OUTRA FALSA NOME NOVO", False, "201001"),
                              ("999901", "OCUPACAO FALSA ANTIGA", True, "200801")])
 
+    def test_ocupacao_cbo_sus_com_letra_entra(self):
+        """CPE-C3: o CBO-SUS de edição antiga com letra (família de 4 dígitos + letra + dígito, ex.: 2235C1) é oficial
+        no pacote histórico e entra como os numéricos; código fora do formato fica fora."""
+        sig = _mod("sigtap")
+        with tempfile.TemporaryDirectory() as d:
+            nome = Path(d) / "TabelaUnificada_200801.zip"
+            with zipfile.ZipFile(nome, "w") as z:
+                z.writestr("tb_ocupacao.txt", "\r\n".join(f"{c}{n:<150}" for c, n in [
+                    ("9999Z1", "OCUPACAO FALSA COM LETRA"), ("99X999", "FORA DO FORMATO")]).encode("cp1252"))
+                z.writestr("rl_procedimento_ocupacao.txt", b"")
+            r = sig.ocupacoes_historicas([nome], set(), "202611")
+        self.assertEqual(r, [("9999Z1", "OCUPACAO FALSA COM LETRA", False, "200801")])
+
+    def test_procedimentos_revogados_so_os_ausentes_mais_novo_primeiro(self):
+        """CPE-C: procedimento revogado em uso (equivalência da CIHA) vem do pacote histórico mais novo que o tem;
+        o que está no vigente, o sem nome e o de pacote mais novo que o vigente ficam fora."""
+        sig = _mod("sigtap")
+        with tempfile.TemporaryDirectory() as d:
+            def pacote(nome, procs):
+                linhas = [f"{c}{n:<250}2I99999999000099999999{'':>40}" for c, n in procs]
+                with zipfile.ZipFile(Path(d) / nome, "w") as z:
+                    z.writestr("tb_procedimento.txt", "\r\n".join(linhas).encode("cp1252"))
+                return Path(d) / nome
+            velho = pacote("TabelaUnificada_200801.zip", [("0999999991", "PROC FALSO ANTIGO"),
+                                                          ("0999999992", "PROC FALSO VIGENTE"),
+                                                          ("0999999993", "OUTRO NOME VELHO"),
+                                                          ("0999999995", "")])
+            meio = pacote("TabelaUnificada_201605_v1605180923.zip", [("0999999993", "OUTRO NOME NOVO")])
+            futuro = pacote("TabelaUnificada_203001.zip", [("0999999994", "DO FUTURO")])
+            r = sig.procedimentos_historicos([velho, futuro, meio], {"0999999992"}, "202611")
+        self.assertEqual([(x["proc"], x["nome"], x["sexo"], x["cplx"], x["idmax"], hc, seg) for x, hc, seg in r],
+                         [("0999999993", "OUTRO NOME NOVO", "I", "2", "9999", "200801", None),  # CPE-C5: início no mais antigo
+                          ("0999999991", "PROC FALSO ANTIGO", "I", "2", "9999", "200801", "201605")])
+        # revisão CPE-C2: a vigência do revogado termina na véspera do pacote histórico seguinte que já não o traz
+        self.assertEqual(sig.vespera("201605"), "2016-04-30")
+        self.assertEqual(sig.vespera("202301"), "2022-12-31")
+
 
 if __name__ == "__main__":
     unittest.main()
