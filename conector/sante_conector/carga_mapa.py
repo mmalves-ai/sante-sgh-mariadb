@@ -2848,8 +2848,78 @@ class CargaMapa(carga.Carga):
         if p.get("destinos") and _alternativos(p) and (self._faixa_lim is None or self._faixa_lim[0] is None):
             n = self._reparar_desviadas(p, ent0)
             n += self._reparar_ids_repetidos(p, ent0)
+            n += self._reparar_registro_duplo(p, ent0)
             if n:
                 self._commit()
+
+    def _reparar_registro_duplo(self, p, ent0):
+        """ESC-B2 (exec 82, PRITENSGERAL: 8.549 chaves registradas no principal E em `<chave>/<alt>`, as duas gravadas
+        antes da J-2): a mesma linha da origem não pode viver nas duas entidades. Só uma vale, pela condição de hoje:
+        o pai na condição do alternativo (item de protocolo) fica no alternativo e o principal sai; o pai item de
+        paciente fica no principal e o alternativo sai. O hash zerado faz o Sincronizar decidir linha a linha
+        (`_retirar_anterior` no `gravar`) e os filhos têm o hash zerado (referência refeita, J-2 visível).
+        Idempotente: depois do Sincronizar não sobra `<chave>/<alt>` com id; antes dele, a chave já zerada fica fora."""
+        dts, ops = p.get("destinos") or (), p.get("opcoes") or {}
+        alt = ((ops.get(dts[0]) or {}).get("senao_destino") or {}).get("destino") if dts else None
+        if not ent0 or not alt or not p.get("chave"):
+            return 0
+        t = p["tabela"]
+        ks = [k for k, in self._todas(
+            "SELECT a.chave_original FROM %s.conector_origem a JOIN %s.conector_origem b ON b.tabela_origem="
+            "a.tabela_origem AND b.chave_original=CONCAT(a.chave_original, %%s) WHERE a.tabela_origem=%%s AND"
+            " a.entidade_destino=%%s AND a.id_destino IS NOT NULL AND b.id_destino IS NOT NULL AND a.hash_linha<>%%s"
+            % (self.ctl, self.ctl), ("/" + alt, t, ent0, carga.HASH_ZERO))]
+        if not ks:
+            return 0
+        self._zerar_hash(t, ks)
+        self._zerar_filhos(t, ks)
+        self.cont["registros_duplos"] = self.cont.get("registros_duplos", 0) + len(ks)
+        return len(ks)
+
+    def _excluir_logico(self, dt, rid):
+        """ESC-B2: exclusão lógica da linha do destino (como `sincronizar._marcar`), nunca DELETE físico. Sem
+        `excluido_em` no destino: False (nada muda; a pendência fica visível)."""
+        info = self._info(dt)
+        if "excluido_em" not in info:
+            return False
+        extra = "".join(s for c, s in (("versao", ", versao=versao+1"), ("alterado_em", ", alterado_em=%s" % AGORA))
+                        if c in info)
+        self._executar("UPDATE `%s` SET excluido_em=%s%s WHERE id=%%s AND excluido_em IS NULL" % (dt, AGORA, extra),
+                       (rid,))
+        return True
+
+    def _retirar_anterior(self, t, chave, dt_alt, dt_sai, rid_sai, ent_sai):
+        """ESC-B2: a linha de carga anterior que a condição de hoje retira (registro duplo, `_reparar_registro_duplo`).
+        A linha `rid_sai` de `dt_sai` tem exclusão lógica e o registro `<chave>/<alt>` sai do controle. Caso (b), sai o
+        alternativo: o registro é apagado (a linha não é mais do alternativo). Caso (a), sai o principal: o registro
+        vira a exclusão dele (`<chave>/<principal>` com `excluido_em`), como o motor registra a linha apagada na
+        origem: a conciliação a conta como apagada, nunca como linha viva. Pendência média visível."""
+        if not self._excluir_logico(dt_sai, rid_sai):
+            self._pendencia(t, chave, "destino_retirado_sem_exclusao", "media")
+            return False
+        ka, ex = "%s/%s" % (chave, dt_alt), self.existente.get(t)
+        if dt_sai == dt_alt:
+            self._executar("DELETE FROM %s.conector_origem WHERE tabela_origem=%%s AND chave_original=%%s" % self.ctl,
+                           (t, ka))
+        else:
+            ks = "%s/%s" % (chave, dt_sai)
+            self._executar("DELETE FROM %s.conector_origem WHERE tabela_origem=%%s AND chave_original=%%s" % self.ctl,
+                           (t, ks))
+            self._executar("UPDATE %s.conector_origem SET chave_original=%%s, entidade_destino=%%s, id_destino=%%s,"
+                           " excluido_em=%s, alterado_em=%s, versao=versao+1 WHERE tabela_origem=%%s AND"
+                           " chave_original=%%s" % (self.ctl, AGORA, AGORA), (ks, ent_sai, rid_sai, t, ka))
+            self.__dict__.setdefault("_excluidas", {}).setdefault(t, set()).add(ks)
+            if ex is not None:
+                ex[ks] = (rid_sai,) + tuple((ex.get(ka) or (None,) * 5)[1:])
+        if ex is not None:
+            ex.pop(ka, None)
+        self._pendencia(t, chave, "destino_retirado_pela_condicao", "media")
+        self.cont["retiradas_pela_condicao"] = self.cont.get("retiradas_pela_condicao", 0) + 1
+        return True
+
+    def _executar(self, sql, args):
+        with self._c() as c:
+            c.execute(sql, args)
 
     def _ent_do_id_antigo(self, p, t, chave, id_antigo, ent0):
         """CPE-A: o id antigo fica na entidade em que estava (a linha desviada ao alternativo segue nele)."""
@@ -6381,8 +6451,14 @@ class CargaMapa(carga.Carga):
                 alts.discard(None)
                 # R3a (correção): no Sincronizar, a entidade em que a linha está registrada (principal ou alternativo)
                 ent_ant = self._ent_registrada(t, chave) if alts and self._atualizar is not None else None
+                # ESC-B2 (caso a): registro duplo de carga anterior à J-2 (principal e `<chave>/<alt>`): a linha
+                # desviada hoje segue o id do alternativo que já existe e o principal antigo sai (`_retirar_anterior`)
+                dup = None
                 if alt_p and ent_ant is not None and ent_ant != alt_p and self._atualizar[0] is not None:
-                    self._pendencia(t, chave, "destino_alternativo_principal_mantido", "media")
+                    a = self.existente.get(t, {}).get("%s/%s" % (chave, alt_p))
+                    dup = a[0] if a is not None and a[0] is not None and vals.get(alt_p) else None
+                    if dup is None:
+                        self._pendencia(t, chave, "destino_alternativo_principal_mantido", "media")
                 del hds[:], cabs[:]
                 ops = p.get("opcoes") or {}
                 ordem = p.get("ordem_gravacao")  # recusas-fase2 (M4): `antes` pela dependência de @id:
@@ -6433,7 +6509,7 @@ class CargaMapa(carga.Carga):
                             manter = False
                             if dt == alt_p:  # R3a (correção): desviada no Sincronizar: o MESMO id do alternativo
                                 kx = chave
-                                alvo = self._atualizar[0] if self._atualizar is not None and ent_ant == dt else None
+                                alvo = self._atualizar[0] if self._atualizar is not None and ent_ant == dt else dup
                             elif i == 0:
                                 alvo = sincronizar_mod.alvo(self, t, kx, dt, op) if self._atualizar is not None else None
                                 if alvo is None and op.get("cria") and v.get("id") is None \
@@ -6540,6 +6616,8 @@ class CargaMapa(carga.Carga):
                         self._registrar(t, chave, ents[0], primeiro, h, hashlib.sha256(
                             b"".join(x[2] for x in hds if x[0] == ents[0])).digest())
                     ids[dt] = primeiro
+                if dup is not None and ids.get(alt_p) is not None:  # ESC-B2 (caso a): o principal antigo sai
+                    self._retirar_anterior(t, chave, alt_p, dts[0], self._atualizar[0], ents[0])
                 return [ids.get(dt) for dt in dts]
             self._adiar_linha = (adiavel and sit == "nova" and self._atualizar is None and completar is None
                                  # revisão CPE-E3: a linha barrada (J-20) marca o registro dela: linha a linha
@@ -6584,6 +6662,11 @@ class CargaMapa(carga.Carga):
                 for dt, k, rid in self._cab_novo:  # M2
                     if rid is not None and dt in (getattr(self, "_ad_cabeca", None) or {}):
                         self._ad_cabeca[dt][k] = rid
+                if self._atualizar is not None and ids[0] is not None:  # ESC-B2 (caso b): o alternativo antigo sai
+                    alt0 = (((p.get("opcoes") or {}).get(dts[0]) or {}).get("senao_destino") or {}).get("destino")
+                    a = self.existente.get(t, {}).get("%s/%s" % (chave, alt0)) if alt0 in dts else None
+                    if a is not None and a[0] is not None and vals is not None and not vals.get(alt0):
+                        self._retirar_anterior(t, chave, alt0, alt0, a[0], ents[dts.index(alt0)])
                 for ent, k, hd in hds:
                     tabela(self.origem, ent, ResumoOrigem)[k] = hd.hex()
                 a0 = len(self.adiadas)
@@ -6699,6 +6782,8 @@ class CargaMapa(carga.Carga):
         """Linha já carregada: principal e secundárias entram na soma da origem pelo que foi gravado. Opcional sem
         linha não entra; desdobrada (também no principal) entra um item por rótulo gravado."""
         t, ex = p["tabela"], self.existente.get(p["tabela"], {})
+        alt0 = (((p.get("opcoes") or {}).get(p["destinos"][0]) or {}).get("senao_destino") or {}).get("destino") \
+            if p["destinos"] else None
         # X-conc (exec 75): o alternativo de `senao_destino` só tem a linha que foi gravada nele (PRCARACTLAN: 11.545 de
         # 85.663 no item de protocolo); como o opcional, sem linha gravada não entra. Antes, a linha igual entrava no
         # alternativo pelo resumo do principal e a conciliação dele divergia (85.646 x 11.545)
@@ -6716,6 +6801,9 @@ class CargaMapa(carga.Carga):
                 for rot in self._itens_por_pai(t, dt).get(chave, ()):
                     self._ja_carregada(ent, chave + "/" + rot, sit, ex[base + "/" + rot])
             elif op.get("opcional") or op.get("se") or op.get("se_sem_ref") or op.get("exige") or dt in alts:
+                # o `<chave>/<alt>` vivo (registro duplo anterior à J-2) segue na soma até a regravação o retirar (o
+                # reparo no início o leva à regravação; a retirada tira o registro do de-para); a desviada entra pela
+                # chave sem sufixo (J-8)
                 if base in ex:
                     self._ja_carregada(ent, chave, sit, ex[base])
             else:

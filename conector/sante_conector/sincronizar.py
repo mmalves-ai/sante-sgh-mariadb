@@ -216,9 +216,13 @@ def _marcar(cm, tab, chave, excluir):
     por_ent = _destinos_da_tabela(cm, tab)
     ops = (_plano(cm, tab) or {}).get("opcoes") or {}
     like = chave.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "/%"
-    rs = cm._todas("SELECT id, entidade_destino, id_destino FROM %s.conector_origem WHERE tabela_origem=%%s AND"
-                   " (chave_original=%%s OR chave_original LIKE %%s) AND id_destino IS NOT NULL" % cm.ctl,
-                   (tab, chave, like))
+    rs = cm._todas("SELECT id, entidade_destino, id_destino, chave_original FROM %s.conector_origem WHERE"
+                   " tabela_origem=%%s AND (chave_original=%%s OR chave_original LIKE %%s) AND id_destino IS NOT NULL"
+                   % cm.ctl, (tab, chave, like))
+    dt0 = ((_plano(cm, tab) or {}).get("destinos") or [None])[0]
+    if not excluir:  # ESC-B2: o principal retirado pela condição (`<chave>/<principal>`) não volta com a chave
+        rs = [r for r in rs if not (r[3] != chave and (por_ent.get(r[1]) or _dt_da_entidade(r[1])) == dt0)]
+    rs = [r[:3] for r in rs]
     cids = [r[0] for r in rs]
     marcadas = sem_suporte = 0
     with cm._c() as c:
