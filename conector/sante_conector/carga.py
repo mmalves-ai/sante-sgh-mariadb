@@ -1251,7 +1251,8 @@ class Carga:
             c.execute("INSERT INTO %s.conector_origem (tabela_origem, chave_original, entidade_destino, id_destino,"
                       " hash_linha, hash_destino, regra_recusa, gravidade_recusa, imagem_id, criado_em)"
                       " VALUES (%%s,%%s,%%s,%%s,%%s,%%s,%%s,%%s,%%s,%s)"
-                      " ON DUPLICATE KEY UPDATE id_destino=VALUES(id_destino), hash_linha=VALUES(hash_linha),"
+                      " ON DUPLICATE KEY UPDATE entidade_destino=VALUES(entidade_destino), id_destino=VALUES(id_destino),"
+                      " hash_linha=VALUES(hash_linha),"
                       " hash_destino=VALUES(hash_destino), regra_recusa=VALUES(regra_recusa),"
                       " gravidade_recusa=VALUES(gravidade_recusa), imagem_id=VALUES(imagem_id), alterado_em=%s,"
                       " versao=versao+1" % (self.ctl, AGORA, AGORA),
