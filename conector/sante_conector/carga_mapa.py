@@ -1313,19 +1313,6 @@ def _marcar_coluna(pend, n0, dt, dc):
             pend[i] = x
 
 
-def _assinatura_com_remapear(a, linhas):
-    """J-21 (CPE-E): assinatura guardada da tabela com as entradas de `declarado/remapear.tsv` (tabela e motivo): a
-    entrada nova (ou de motivo novo) muda a assinatura e regrava a tabela no lugar uma vez; a mesma entrada, na passada
-    seguinte, já está na assinatura guardada e não regrava de novo. Sem entrada, a assinatura é a do mapa (inalterada)."""
-    if not linhas:
-        return a
-    import hashlib
-    import json
-    marcas = sorted(json.dumps({k: v for k, v in r.items() if k != "_arquivo"}, ensure_ascii=False, sort_keys=True,
-                               default=str) for r in linhas)
-    return hashlib.sha256(json.dumps([a, "remapear"] + marcas, ensure_ascii=False).encode()).hexdigest()
-
-
 def _nulos_por_pendencia(pend):
     """J-20: `destino.coluna` que ficou nula nesta linha por referência não resolvida (pai pendente, ambíguo ou
     inexistente), pelo detalhe da pendência (`<origem>><destino>.<coluna>:<classe>`)."""
@@ -6278,7 +6265,7 @@ class CargaMapa(carga.Carga):
             t = p["tabela"]
             if t in self.pular:
                 continue
-            a = _assinatura_com_remapear(mapa.assinatura_tabela(self.mapa_exec, t), remap.get(t))
+            a = mapa.assinatura_declarada(self.mapa_exec, t)  # J-21: a mesma do Retomar (motor, continuar)
             mudou = t in ant and ant[t] != a
             # J-21 (CPE-E): a linha de remapear.tsv entra na assinatura guardada: a tabela é regravada UMA vez por
             # entrada (e de novo só se a entrada ou o mapa dela mudar), nunca em todo Sincronizar (SITABELE: 407

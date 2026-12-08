@@ -9,6 +9,7 @@ Decisão 65: os avisos usam `telefone_invalido` (baixa que pede ação, segue li
 cadeia); o agregável antigo nunca é resolvido por ausência (test_l10).
 """
 import unittest
+from unittest import mock
 
 from sante_conector import continuar, controle, relatorio
 
@@ -380,6 +381,39 @@ class Achado148ForaDaPassada(unittest.TestCase):
         cr2 = Cr()
         relatorio.resolver(cr2, "ctl", 57)
         self.assertNotIn("tabela_origem NOT IN", cr2.sqls[0])
+
+    def test_ramo_da_cadeia_tambem_filtra(self):
+        """Revisão CPE-E (2): a resolução das execuções da cadeia (ramo 1) também deixa de fora a tabela não relida."""
+        from sante_conector import controle, relatorio
+        sqls = []
+
+        class Cur:
+            rowcount = 0
+
+            def __enter__(s):
+                return s
+
+            def __exit__(s, *a):
+                return False
+
+            def execute(s, sql, args=()):
+                sqls.append(sql)
+
+        class Cr:
+            def cursor(s):
+                return Cur()
+        with mock.patch.object(controle, "vigentes_cur", lambda *a: {}), \
+                mock.patch.object(controle, "condicao_vigente", lambda *a: "(1=0)"):
+            relatorio.resolver(Cr(), "ctl", 57, cadeia=[55, 56, 57], nao_lidas=["SIGLICEMIA"])
+        ramo1 = [q for q in sqls if "p.execucao_id IN (" in q]
+        self.assertEqual(len(ramo1), 1)
+        self.assertTrue(all("p.tabela_origem NOT IN ('SIGLICEMIA')" in q for q in sqls if "UPDATE" in q), sqls)
+
+    def test_adiadas_por_dependencia_sao_nao_lidas(self):
+        """Revisão CPE-E (1): a tabela que a carga pelo mapa tirou do plano por depender de uma adiada não foi relida."""
+        from sante_conector import motor
+        self.assertEqual(motor.nao_lidas_da_passada(["A"], {"adiadas_por_dependencia": ["B"]}), ["A", "B"])
+        self.assertEqual(motor.nao_lidas_da_passada(None, None), [])
 
     def test_motor_guarda_as_tabelas_fora_da_passada(self):
         from sante_conector import motor

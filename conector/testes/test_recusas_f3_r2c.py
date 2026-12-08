@@ -6,6 +6,7 @@
 import datetime
 import os
 import unittest
+from unittest import mock
 
 from sante_conector import carga, carga_mapa, mapa, relatorio, semente_espelho
 
@@ -109,6 +110,20 @@ class Assinatura(unittest.TestCase):
         self.assertEqual(cm3._tabelas_a_regravar()[0], {"U"})  # entrada de motivo novo: regrava uma vez
         _cm4, (reg, _g), _p = self._regravar({"T": ant["T"], "V": ant["V"]}, True, remap=("U",))
         self.assertEqual(reg, {"U"})  # nunca guardada: regrava (como antes)
+
+    def test_j21_retomar_compara_a_mesma_assinatura(self):
+        """Revisão CPE-E (3): a assinatura que a carga grava (com o remapear) é a que o Retomar compara."""
+        from sante_conector import mapa as mapa_mod
+        m = {"remapear": [{"tabela": "SITABELE", "motivo": "x"}, {"tabela": "OUTRA", "motivo": "y"}]}
+        with mock.patch.object(mapa_mod, "assinatura_tabela", lambda me, t: "a-" + t):
+            a = mapa_mod.assinatura_declarada(m, "SITABELE")
+            self.assertNotEqual(a, "a-SITABELE")
+            self.assertEqual(mapa_mod.assinatura_declarada(m, "SEM"), "a-SEM")
+            self.assertEqual(a, mapa_mod._assinatura_com_remapear("a-SITABELE", [{"tabela": "SITABELE", "motivo": "x"}]))
+        import inspect
+        from sante_conector import carga_mapa, motor
+        self.assertIn("mapa.assinatura_declarada(", inspect.getsource(motor))
+        self.assertIn("mapa.assinatura_declarada(self.mapa_exec, t)", inspect.getsource(carga_mapa))
 
     def test_j21_linha_igual_com_blob_nao_e_regravada(self):
         """J-21 (CPE-E): o hash da linha com texto longo (BLOB em bytes) é estável, e fora da lista de regravar a linha

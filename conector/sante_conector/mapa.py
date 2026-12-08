@@ -1659,6 +1659,27 @@ def assinatura_tabela(mapa_exec, tabela):
 
 
 
+def _assinatura_com_remapear(a, linhas):
+    """J-21 (CPE-E): assinatura guardada da tabela com as entradas de `declarado/remapear.tsv` (tabela e motivo): a
+    entrada nova (ou de motivo novo) muda a assinatura e regrava a tabela no lugar uma vez; a mesma entrada, na passada
+    seguinte, já está na assinatura guardada e não regrava de novo. Sem entrada, a assinatura é a do mapa (inalterada)."""
+    if not linhas:
+        return a
+    import hashlib
+    import json
+    marcas = sorted(json.dumps({k: v for k, v in r.items() if k != "_arquivo"}, ensure_ascii=False, sort_keys=True,
+                               default=str) for r in linhas)
+    return hashlib.sha256(json.dumps([a, "remapear"] + marcas, ensure_ascii=False).encode()).hexdigest()
+
+
+def assinatura_declarada(mapa_exec, tabela):
+    """J-21 (revisão CPE-E): a assinatura guardada da tabela (conector_mapa_assinatura): a do mapa com as entradas de
+    `remapear.tsv` dela. A carga grava e o Retomar (motor, `continuar.concluidas`) compara esta mesma: com a pura, a
+    tabela com entrada nunca era pulada."""
+    return _assinatura_com_remapear(assinatura_tabela(mapa_exec, tabela),
+                                    [r for r in (mapa_exec or {}).get("remapear") or () if r.get("tabela") == tabela])
+
+
 def assinatura_pulo(mapa_exec, tabela):
     """Decisão 121 (revisão R-V3b): assinatura de TUDO o que o mapa diz da tabela, para a continuação decidir se a marca
     de concluída ainda vale. Além das linhas declaradas (assinatura_tabela: colunas.d e valores.d), entra toda linha de

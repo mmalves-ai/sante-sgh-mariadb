@@ -64,6 +64,13 @@ def motivo_conciliacao(entidades, ruins):
     return "; ".join(partes)
 
 
+def nao_lidas_da_passada(nao_lidas, carga_mapa_cont):
+    """Achado 148 (revisão CPE-E): as tabelas fora da passada (CONECTOR_ADIAR/CONECTOR_SO) e as que a carga pelo mapa
+    tirou do plano por depender de uma adiada (`adiadas_por_dependencia`): nenhuma foi relida, e a ausência da
+    pendência delas não prova nada."""
+    return sorted(set(nao_lidas or ()) | set((carga_mapa_cont or {}).get("adiadas_por_dependencia") or ()))
+
+
 def _relatorio(eid, usuario, rel, cont, mapa_exec, resolver_pendencias=True):
     """L10: relatório curto da execução (ADR 0007, item 22) em `contadores.relatorio`: pendências abertas, críticas e
     resolvidas por entidade e regra, o que não carregou, a prova de não copiar e as decisões do cliente."""
@@ -368,7 +375,7 @@ def _carregar(conn, eid, ex, ctl, usuario, senha, iid, tabelas, contagens, sha_a
                                        assinaturas={p["tabela"]: mapa.assinatura_pulo(mapa_exec, p["tabela"])
                                                     for p in plano},  # decisão 121
                                        # I-3: marca sem assinatura (código anterior) confere a guardada pela R2c
-                                       assinaturas_decl={p["tabela"]: mapa.assinatura_tabela(mapa_exec, p["tabela"])
+                                       assinaturas_decl={p["tabela"]: mapa.assinatura_declarada(mapa_exec, p["tabela"])
                                                          for p in plano})
             painel.log.linha("continuação: tabelas concluídas decididas em %.1f s" % (time.monotonic() - t0))
         except continuar.SemImagem:  # pausada (ou caída) antes da imagem: nada concluído, roda tudo (hash pula)
@@ -449,6 +456,7 @@ def _carregar(conn, eid, ex, ctl, usuario, senha, iid, tabelas, contagens, sha_a
                 resumo["carga"]["mapa"] = rm["carga"]
                 cont["sincronizar"] = rm["sincronizar"]  # L9: contagens, conflitos (sem valores), alertas
                 rel["provas"] = rm.get("provas") or {}
+                rel["nao_lidas"] = nao_lidas_da_passada(rel.get("nao_lidas"), rm.get("carga"))
             rel["entidades"] = resumo["entidades"]
             # Dono, 07/12/2026: o usuário migrado entra vinculado ao estabelecimento e com o perfil do grupo da origem
             # (os grupos entram na L5, depois do usuário do L3). A falha não derruba a carga: vira pendência visível.

@@ -155,6 +155,7 @@ def resolver(cr, ctl, eid, cadeia=None, pular=None, nao_lidas=None):
         if outras:
             vig = controle.vigentes_cur(c, ctl, {t: e for t, e in (pular or {}).items()})
             c.execute((sets + " WHERE p.execucao_id IN ({o}) AND p.situacao='aberta' AND p.amostra IS NULL" + nao_agreg +
+                       _fora_da_passada(nao_lidas) +
                        " AND NOT {v} AND NOT EXISTS"
                        " (SELECT 1 FROM `{b}`.pendencia n WHERE n.execucao_id=%s AND {m})").format(
                           b=ctl, o=",".join(str(x) for x in outras),
