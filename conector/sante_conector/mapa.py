@@ -688,6 +688,8 @@ def opcoes_destino(colunas):
                 o["antes"] = True
             elif x == "complementa":
                 o["complementa"] = True
+                if referencia_declarada(c):  # S8-CC: o pai da linha que complementa (pré-filtro das parcelas)
+                    o["complementa_pai"] = referencia_declarada(c)
             elif x == "complementa_ou_cria":  # recusas-fase3 (R2a)
                 o["complementa"] = o["cria"] = True
             elif x.startswith("adotar:"):

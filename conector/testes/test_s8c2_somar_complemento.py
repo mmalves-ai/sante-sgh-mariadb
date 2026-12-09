@@ -41,6 +41,14 @@ class _Compl(_Motor):
 
     def _c(self): return _Cur(self.banco)
 
+    def _todas(self, sql, args):
+        # S8-CC: o controle real já traz as parcelas desta execução gravadas (com o id; a recusada fica sem id)
+        if sql.startswith("SELECT chave_original FROM ctl.conector_origem WHERE entidade_destino=%s AND id_destino=%s"):
+            self.consultas.append(sql)
+            ks = list(self.ctl_chaves.get(args[1], ())) + [k for k, _, r in self.reg if r == args[1]]
+            return [(k,) for k in dict.fromkeys(ks) if k != args[3]]
+        return super()._todas(sql, args)
+
     def _linhas_mapa(self, p):
         for ch, rid, q in self._cl:
             yield {"K": ch, "PAI": rid, "QTDE": q}, ch

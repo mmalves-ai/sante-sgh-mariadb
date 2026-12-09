@@ -292,8 +292,11 @@ def _marcar(cm, tab, chave, excluir):
                 restantes = [r[0] for r in cm._todas(
                     "SELECT chave_original FROM %s.conector_origem WHERE entidade_destino=%%s AND id_destino=%%s AND"
                     " tabela_origem=%%s AND excluido_em IS NULL AND id<>%%s" % cm.ctl, (ent, rid, tab, cid))]
+                # S8-CC (4): sem parcela restante, a líquida volta a NULL (sem parcela não há quantidade líquida)
                 cm._refazer_soma(tab, dt, op, rid, restantes + ([] if excluir else [chave]))
                 cm.sinc_res["parcelas_resomadas"] = cm.sinc_res.get("parcelas_resomadas", 0) + 1
+                if not excluir:  # S8-CC (1): a reativada conta como registro com parcela (pré-filtro em cache)
+                    cm.__dict__.setdefault("_parcelas_novas", {}).setdefault(tab, set()).add(rid)
             if op.get("somar_chave") and dt == ((_plano(cm, tab) or {}).get("destinos") or [None])[0]:
                 # ESC-D2 (4): parcela do registro que soma (principal `somar_na_adocao:`): o registro é das parcelas
                 # da mesma tabela; a apagada sai da soma (refeita com as restantes, relidas da origem) e o registro só
@@ -374,6 +377,9 @@ def excluir_apagadas(cm):
         cm.sinc_res["alerta_exclusao_global"] = {"apagadas": total, "limite": cm.limite_global}
         abaixo = []
     r = cm.sinc_res
+    # S8-CC (5): a parcela que complementa com soma (`somar_no_complemento`, a líquida) sai antes da parcela do pai
+    # (a bruta): pai e complemento apagados juntos nunca deixam a líquida antiga acima da bruta já reduzida (CHECK)
+    abaixo.sort(key=lambda x: 0 if any(o.get("somar_compl") for o in (x[0].get("opcoes") or {}).values()) else 1)
     for p, t, ativas, apagar in abaixo:
         excl = cm._excluidas[t]
         for k in apagar:
