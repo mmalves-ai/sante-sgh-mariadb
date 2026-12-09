@@ -119,6 +119,8 @@ interface ItemM {
   cop: number;
   filme: number;
   perc: number;
+  /** Redução/acréscimo relativo (%) já aplicado no unitário (item migrado); ausente: sem ajuste. */
+  reducaoAcrescimo?: number | null;
   veio: string;
   pacote: string;
   conferidoPor: string;
@@ -1087,6 +1089,7 @@ export class PortaFaturamentoMemoria implements PortaFaturamento {
       cop: i.cop,
       filme: i.filme,
       perc: i.perc,
+      reducaoAcrescimo: i.reducaoAcrescimo ?? null,
       veio: i.veio,
       origemRotulo: o.rotulo,
       origemAConfirmar: o.aConfirmar,
@@ -1142,6 +1145,7 @@ export class PortaFaturamentoMemoria implements PortaFaturamento {
         filme: i.filme,
         perc: i.perc,
         percE: 0,
+        reducaoAcrescimo: i.reducaoAcrescimo ?? null,
         formula: 1,
         pacote: pacoteItemDaMarca(i.pacote),
         codigo: i.codigo,

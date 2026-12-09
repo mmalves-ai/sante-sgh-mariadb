@@ -1636,6 +1636,42 @@ def verificar_dados(analise, volume, ddl, tabelas, deps, ciclos_decl, descartes,
         if (r["estrategia"] == "depara_catalogo_oficial" or r.get("destinos_oficiais")) and r["tabela"] not in declaradas:
             erros.append("tabela com destino em catálogo oficial sem declaração em declarado/catalogos.tsv: %s"
                          % r["tabela"])
+    erros += erros_itens_hospital(catalogos_decl, por, ddl)
+    return erros
+
+
+def erros_itens_hospital(catalogos_decl, por, ddl, fontes=None):
+    """S8-E2C: a exceção "depara_catalogo_oficial + itens do hospital" (regra 7: o código próprio do hospital que a
+    edição oficial não tem entra ativo e marcado no catálogo, pelo passo `itens_hospital`). O catálogo continua sem
+    tabela carregável gravando nele; a exceção vale só com as duas pontas declaradas e coerentes: a coluna
+    `itens_hospital` = S em declarado/catalogos.tsv e a fonte em `itens_hospital.FONTES`, com a tabela da origem em
+    de-para do mesmo catálogo e a marca (item_hospital, motivo_item_hospital) no DDL."""
+    from . import itens_hospital
+    fontes = itens_hospital.FONTES if fontes is None else fontes
+    erros = []
+    marcadas = {c["tabela"]: c for c in catalogos_decl if (c.get("itens_hospital") or "").strip().upper() == "S"}
+    por_origem = {f["origem"]: f for f in fontes}
+    for t in sorted(set(marcadas) - set(por_origem)):
+        erros.append("catálogo declarado com itens do hospital sem fonte no passo itens_hospital: %s" % t)
+    for t, f in sorted(por_origem.items()):
+        if t not in por and t not in marcadas:  # mapa sem a tabela da origem (mapa sintético de teste): nada a conferir
+            continue
+        if t not in marcadas:
+            erros.append("fonte de itens do hospital sem declaração (itens_hospital=S) em declarado/catalogos.tsv: %s" % t)
+            continue
+        r = por.get(t) or {}
+        ofi = (r.get("destinos_oficiais") or "").split(";")
+        if r.get("estrategia") != "depara_catalogo_oficial" or f["catalogo"] not in ofi:
+            erros.append("itens do hospital só em tabela de de-para do próprio catálogo (depara_catalogo_oficial -> %s): "
+                         "%s" % (f["catalogo"], t))
+        if marcadas[t].get("catalogo") != "oficial:" + f["catalogo"]:
+            erros.append("itens do hospital: catálogo declarado difere da fonte (%s): %s" % (f["catalogo"], t))
+        cols = (ddl.get(f["catalogo"]) or {}).get("colunas") or []
+        falta = [c for c in (f["coluna_codigo"], "item_hospital", "motivo_item_hospital") if c not in cols]
+        if falta:
+            erros.append("itens do hospital: catálogo %s sem coluna no DDL (%s): %s" % (f["catalogo"], ",".join(falta), t))
+        if not re.search(r"\bFROM\s+%s\b" % re.escape(t), f["consulta"]):
+            erros.append("itens do hospital: a consulta da fonte não lê a própria tabela: %s" % t)
     return erros
 
 

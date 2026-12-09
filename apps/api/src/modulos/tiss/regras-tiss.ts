@@ -388,3 +388,23 @@ export function situacaoDaGlosa(
   if (aceitos === itens.length) return { situacao: 'aceita_total', valorAceito };
   return { situacao: aceitos > 0 || valorAceito > 0 ? 'aceita_parcial' : 'em_analise', valorAceito };
 }
+
+/**
+ * S8-EC: o fator de redução/acréscimo da guia pela redução/acréscimo relativo registrado no item da conta (via de
+ * acesso, urgência, ajuste do preço; o item migrado guarda o unitário JÁ ajustado). A guia leva o unitário de antes do
+ * ajuste e o fator (duas casas, como o padrão TISS) só quando o total do item continua o mesmo no centavo; senão o item
+ * segue com o unitário ajustado e fator 1 (nunca cobra diferente da conta). Pura.
+ */
+export function fatorDoRelativo(
+  quantidade: number,
+  valorUnitario: number,
+  relativo: number | null | undefined,
+): { valorUnitario: number; reducaoAcrescimo: number } | null {
+  if (relativo == null || relativo === 0 || relativo <= -100) return null;
+  const fator = Math.round((1 + relativo / 100) * 100) / 100;
+  if (Math.abs(fator - (1 + relativo / 100)) > 1e-9) return null;
+  const base = Math.round((valorUnitario / fator) * 10_000) / 10_000;
+  const total = (u: number, f: number) => Math.round(quantidade * u * f * 100) / 100;
+  if (total(base, fator) !== total(valorUnitario, 1)) return null;
+  return { valorUnitario: base, reducaoAcrescimo: fator };
+}

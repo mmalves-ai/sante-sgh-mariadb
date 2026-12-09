@@ -34,6 +34,16 @@ const contrato = (x: Partial<BaseContrato>): BaseContrato => ({
 });
 
 describe('explicar preço (regra 8)', () => {
+  it('S8-EC: redução/acréscimo relativo registrado no item é o modificador que confere', () => {
+    const c = contrato({ valores: { ch: 100, co: 0, filme: 0 } });
+    const via = explicarPreco(item({ unitario: 50, valor: 50, reducaoAcrescimo: -50 }), c);
+    expect(via.confere).toBe(true);
+    expect(via.passos.find((p) => p.etapa === 'modificadores')?.texto).toContain('redução de 50');
+    const urg = explicarPreco(item({ unitario: 130, valor: 130, reducaoAcrescimo: 30 }), c);
+    expect(urg.confere).toBe(true);
+    expect(urg.passos.find((p) => p.etapa === 'modificadores')?.texto).toContain('acréscimo de 30');
+    expect(explicarPreco(item({ unitario: 50, valor: 50 }), c).confere).toBe(false);
+  });
   it('ordem fixa das etapas e "confere" no modelo VALOR (componentes com 2 casas)', () => {
     const i = item({ unitario: 566.07, valor: 566.07, ch: 511.82, filme: 54.25 });
     const x = explicarPreco(i, contrato({ valores: { ch: 511.82, co: 0, filme: 54.25 } }));

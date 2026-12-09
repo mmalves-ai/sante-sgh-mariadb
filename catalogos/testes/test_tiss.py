@@ -54,6 +54,8 @@ class CarregadorTiss(unittest.TestCase):
             ("Tab 26", "Tabela 26 - Terminologia de conselho profissional",
              [["06", "Conselho Regional de Medicina (CRM)", 41192, ""], ["10", "Outros Conselhos ", 41192, ""],
               ["11", "Conselho Regional de Biologia (CRBio)", 44409, ""], ["", "linha sem código", "", ""]]),
+            ("Tab 38", "Tabela 38 - Terminologia de mensagens (glosas, negativas e outras)",
+             [["1705", "Valor apresentado a maior", 41192, ""], ["1001", "Número da carteira inválido", 41192, 45000]]),
             ("Tab 61", "Tabela 61 - Terminologia de via de acesso",
              [["1", "Única", 41192, ""], ["2", "Mesma via", 41192, ""], ["3", "Diferentes vias", 41192, ""]]),
             ("Tab 69", "Tabela 69 - Terminologia de versão do componente de comunicação do padrão TISS",
@@ -67,7 +69,7 @@ class CarregadorTiss(unittest.TestCase):
 
     def test_le_as_tabelas_de_dominio_com_vigencia(self):
         tab, avisos = self.mod.ler(self.arq)
-        self.assertEqual(sorted(tab), ["23", "26", "61", "69"])
+        self.assertEqual(sorted(tab), ["23", "26", "38", "61", "69"])
         self.assertEqual(tab["23"]["termos"][1], ("2", "Urgência/Emergência", "2012-10-10", None))
         self.assertEqual(tab["23"]["nome"], "Terminologia de caráter do atendimento")
         self.assertEqual(len(tab["26"]["termos"]), 3)
@@ -105,6 +107,39 @@ class CarregadorTiss(unittest.TestCase):
         for v in ("('unica', 'Única', TRUE, '1', '202609'", "('mesma_via', 'Mesma via', TRUE, '2'",
                   "('diferentes_vias', 'Diferentes vias', TRUE, '3'"):
             self.assertIn(v, sql)
+
+    def test_motivo_de_glosa_da_tabela_38(self):
+        # S8-E: o item da conta referencia motivo_glosa.codigo_tuss; o catálogo vem só da tabela 38 oficial, com a
+        # vigência da planilha (o fim, quando houver) e a edição em versao_fonte; rodar de novo não duplica
+        tab, _ = self.mod.ler(self.arq)
+        sql = self.mod.gerar_sql(tab, "202609", "0" * 64)
+        ins = [x for x in sql.split(";\n") if x.startswith("INSERT INTO motivo_glosa")]
+        self.assertEqual(len(ins), 1)
+        self.assertIn("ON DUPLICATE KEY UPDATE", ins[0])
+        self.assertRegex(ins[0], r"\('1705', 'Valor apresentado a maior', '2012-10-10', NULL, '202609'")
+        self.assertRegex(ins[0], r"\('1001', 'Número da carteira inválido', '2012-10-10', '20\d\d-\d\d-\d\d', '202609'")
+        self.assertNotIn("motivo_glosa", self.mod.gerar_sql({}, "", ""))
+
+    def test_motivo_de_glosa_do_hospital_vira_oficial_quando_a_edicao_traz_e_fim_de_quem_sai(self):
+        # S8-E2C: o código que a edição traz é oficial: a linha do hospital (codigo_local) vira a oficial (item_hospital
+        # FALSE, descrição, vigência e edição oficiais), e o código do hospital fora da edição não é tocado (o INSERT
+        # só alcança códigos da edição; o fim de vigência exclui item_hospital); o oficial que não veio na edição nova
+        # recebe o fim na véspera da edição nova
+        tab, _ = self.mod.ler(self.arq)
+        sql = self.mod.gerar_sql(tab, "202609", "0" * 64)
+        ins = next(x for x in sql.split(";\n") if x.startswith("INSERT INTO motivo_glosa"))
+        upd = ins.split("ON DUPLICATE KEY UPDATE")[1]
+        for c in ("descricao", "vigencia_inicio", "vigencia_fim", "versao_fonte"):
+            self.assertIn("%s = VALUES(%s)" % (c, c), upd)
+        # a marca sai por último (as atribuições anteriores ainda leem item_hospital da linha antiga) e junto com o
+        # motivo, como pede o CHECK ck_motivo_glosa_item_hospital
+        self.assertTrue(upd.rstrip().endswith("motivo_item_hospital = NULL, item_hospital = FALSE"))
+        self.assertLess(upd.index("alterado_em = IF(NOT item_hospital"), upd.index("item_hospital = FALSE"))
+        fim = [x for x in sql.split(";\n") if x.startswith("UPDATE motivo_glosa")]
+        self.assertEqual(len(fim), 1)
+        self.assertIn("WHERE NOT item_hospital AND vigencia_fim IS NULL AND NOT (versao_fonte <=> '202609')", fim[0])
+        self.assertIn("GREATEST(vigencia_inicio, DATE_SUB('2026-09-01', INTERVAL 1 DAY))", fim[0])
+        self.assertNotIn("UPDATE motivo_glosa", self.mod.gerar_sql(tab, "manual", "0" * 64))
 
     def test_versoes_do_padrao_na_forma_do_de_para(self):
         tab, _ = self.mod.ler(self.arq)

@@ -7310,6 +7310,15 @@ class CargaMapa(carga.Carga):
                           (t, a, self.eid))
         self._commit()
 
+    def _itens_hospital_catalogo(self):
+        """S8-E2 (ADR 0006, 4; regra 7): antes da fila, os códigos próprios do hospital que a edição oficial não tem
+        entram ATIVOS e marcados (`item_hospital`) no catálogo oficial que um consumidor do plano liga pelo código
+        (`itens_hospital.FONTES`); o oficial nunca é tocado. Só contagens."""
+        from . import itens_hospital
+        fontes = itens_hospital.usadas(self.plano, self.pular)
+        if fontes:
+            itens_hospital.gravar(self, fontes)
+
     def _semear_espelho_cliente(self):
         """M13 (ADR 0011): antes da primeira tabela que liga ao espelho de mat/med (`ligar_espelho:` ou `espelho:`),
         semeia o espelho do CLIENTE pela origem (uma vez por edição; `CONECTOR_RESSEMEAR` = lista separada por vírgula
@@ -7416,6 +7425,8 @@ class CargaMapa(carga.Carga):
         t0 = self._tempo_preparo("continuação (herdadas e de-para das puladas)", t0)
         self._semear_espelho_cliente()
         t0 = self._tempo_preparo("semente do espelho", t0)
+        self._itens_hospital_catalogo()
+        t0 = self._tempo_preparo("itens do hospital nos catálogos oficiais", t0)
         try:
             self._tempo_preparo("fila começa (matriz, fks_banco e ondas: até a primeira tabela inicio)", None)
             paralelo.carregar(self, contagens)  # um leitor e N gravadores (CONECTOR_GRAVADORES; 1 = ordem do plano)

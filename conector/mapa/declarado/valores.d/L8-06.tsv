@@ -40,3 +40,12 @@ RIPROEXT	TECNICA	conta_hospitalar_item.tecnica_termo_terminologia_id	4	3	L8-06 (
 RIPROEXT	TECNICA	conta_hospitalar_item.tecnica_termo_terminologia_id	1		L8-06 (DSO-D): 1 = sem técnica (como REPROEXT): NULL sem pendência
 RIPROEXT	TECNICA	conta_hospitalar_item.tecnica_termo_terminologia_id	0		L8-06 (DSO-D): 0 = sem técnica (como REPROEXT): NULL sem pendência
 RIPROEXT	TECNICA	conta_hospitalar_item.tecnica_termo_terminologia_id			L8-06 (DSO-D): vazio: sem técnica, NULL
+FCLANEXT	PACOTE	conta_hospitalar_item.pertence_pacote	S	1	S8-E: item dentro do pacote
+FCLANEXT	PACOTE	conta_hospitalar_item.pertence_pacote	N	0	S8-E: item fora do pacote
+FCLANEXT	PACOTE	conta_hospitalar_item.pertence_pacote	X	1	S8-EC: linha do próprio pacote cobrado: como o domínio grava (tipo_valorizacao pacote e pertence_pacote verdadeiro)
+FCLANEXT	PACOTE	conta_hospitalar_item.tipo_valorizacao	S	tabela	S8-E: item do pacote: o padrão
+FCLANEXT	PACOTE	conta_hospitalar_item.tipo_valorizacao	N	tabela	S8-E: item fora do pacote: o padrão
+FCLANEXT	PACOTE	conta_hospitalar_item.tipo_valorizacao	X	pacote	S8-E: linha do próprio pacote cobrado
+FCLANEXT	PACOTE	conta_hospitalar_item.situacao	S	sem_cobranca	S8-EC: item incluso no pacote, não cobrado à parte (o domínio grava assim)
+FCLANEXT	PACOTE	conta_hospitalar_item.situacao	N		S8-EC: fora do pacote: a situação vem da glosa (concorrente seguinte)
+FCLANEXT	PACOTE	conta_hospitalar_item.situacao	X		S8-EC: o próprio pacote cobrado: a situação vem da glosa (concorrente seguinte)

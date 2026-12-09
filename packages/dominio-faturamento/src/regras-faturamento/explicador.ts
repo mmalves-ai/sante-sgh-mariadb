@@ -34,6 +34,8 @@ export interface ItemGravado {
   readonly filme: number;
   readonly perc: number;
   readonly percE: number;
+  /** Redução (negativa) ou acréscimo (positivo) relativo, em %, já aplicado no unitário (S8-EC); ausente: nenhum. */
+  readonly reducaoAcrescimo?: number | null;
   readonly formula: number | null;
   readonly pacote: PacoteItem;
   readonly codigo: number;
@@ -94,8 +96,18 @@ export interface Explicacao {
 const n2 = (v: number) => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
 
 /** Os candidatos do modificador percentual do item (padrão de mercado; POL-1): sem, acréscimo, redução (via). */
-function candidatosModificador(base: number, perc: number): { texto: string; valor: number }[] {
+function candidatosModificador(
+  base: number,
+  perc: number,
+  relativo: number | null = null,
+): { texto: string; valor: number }[] {
   const c = [{ texto: 'sem modificador percentual', valor: base }];
+  // S8-EC: o relativo registrado no item (via de acesso, urgência, ajuste do preço) é o candidato declarado.
+  if (relativo != null && relativo !== 0 && relativo >= -100)
+    c.push({
+      texto: `${relativo < 0 ? 'redução' : 'acréscimo'} de ${n2(Math.abs(relativo))}% registrado no item`,
+      valor: base * (1 + relativo / 100),
+    });
   if (perc > 0) {
     c.push({ texto: `acréscimo de ${n2(perc)}% do item`, valor: base * (1 + perc / 100) });
     if (perc < 100)
@@ -211,7 +223,7 @@ export function explicarPreco(
   }
 
   // Modificadores: o percentual do item (o outro sistema guarda o resultado; o caminho é o candidato que confere).
-  const cand = candidatosModificador(base, item.perc);
+  const cand = candidatosModificador(base, item.perc, item.reducaoAcrescimo ?? null);
   let escolhido = cand[0]!;
   for (const c of cand)
     if (
@@ -247,7 +259,7 @@ export function explicarPreco(
   const causa: Explicacao['causa'] =
     Math.abs(unit - item.unitario) <= 0.0101
       ? 'arredondamento'
-      : item.perc > 0
+      : item.perc > 0 || (item.reducaoAcrescimo ?? 0) !== 0
         ? 'modificador'
         : 'nao-identificada';
   return fim(modelo, unit, causa);

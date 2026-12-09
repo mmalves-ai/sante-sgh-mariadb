@@ -1,4 +1,4 @@
-tabela	catalogo	coluna_codigo	motivo
+tabela	catalogo	coluna_codigo	motivo	itens_hospital
 FPCBO	cbo	COD_CBO	
 RICBOFMRPUSP	cbo	COD_CBOFMRPUSP	código numérico: casa só com 6 dígitos; o resto vira pendência
 TBCBOSUS	cbo	COD	
@@ -315,7 +315,7 @@ TBINCPRO	sigtap_auxiliar	ID_TBPROSUS>TBPROSUS>CODSUS	catálogo oficial (procedim
 TBINDICADOR_OPERA_NF	oficial:classificacao_tributaria_ibs_cbs		catálogo oficial (classificacao_tributaria_ibs_cbs): só o carregador versionado grava; a origem dá de-para pelo código (o lote declara a coluna) e referência sem correspondência vira pendência.
 TBMOCOBP	sigtap_auxiliar		catálogo oficial (procedimento_sigtap_atributo): só o carregador versionado grava; a origem dá de-para pelo código (o lote declara a coluna) e referência sem correspondência vira pendência.
 TBMODSUS	sigtap_auxiliar	ID_TBPROSUS>TBPROSUS>CODSUS	catálogo oficial (procedimento_sigtap_atributo): só o carregador versionado grava; a origem dá de-para pelo código (o lote declara a coluna) e referência sem correspondência vira pendência. Recusas fase 2 (A03): o procedimento pela coluna CODSUS da linha de TBPROSUS referenciada.
-TBMOTGLO	oficial:motivo_glosa		catálogo oficial (motivo_glosa): só o carregador versionado grava; a origem dá de-para pelo código (o lote declara a coluna) e referência sem correspondência vira pendência.
+TBMOTGLO	oficial:motivo_glosa		catálogo oficial (motivo_glosa): só o carregador versionado grava; a origem dá de-para pelo código (o lote declara a coluna) e referência sem correspondência vira pendência; S8-E2: o código do hospital fora da edição oficial entra ativo como item do hospital (item_hospital, itens_hospital.FONTES), ligado pelo código.	S
 TBNACION	oficial:nacionalidade		catálogo oficial (nacionalidade): só o carregador versionado grava; a origem dá de-para pelo código (o lote declara a coluna) e referência sem correspondência vira pendência.
 TBNACIONSPED	oficial:nacionalidade		catálogo oficial (nacionalidade): só o carregador versionado grava; a origem dá de-para pelo código (o lote declara a coluna) e referência sem correspondência vira pendência.
 TBORIGEM	sigtap_auxiliar	ID_TBPROSUS>TBPROSUS>CODSUS	catálogo oficial (procedimento_sigtap_atributo): só o carregador versionado grava; a origem dá de-para pelo código (o lote declara a coluna) e referência sem correspondência vira pendência. Recusas fase 2 (A03): o procedimento pela coluna CODSUS da linha de TBPROSUS referenciada.
