@@ -22,3 +22,21 @@ FCTISSLOTEPROT	ID_TBTISSTPGUIA	lote_tiss.tipo_guia	8	recurso_glosa	recusas fase 
 FCLANEXT	GLOSADO	conta_hospitalar_item.situacao	1	glosado	L8-06: T ou S (qualquer caixa): item glosado (só com motivo reconhecido, C12: colunas.d)
 FCLANEXT	GLOSADO	conta_hospitalar_item.situacao	0	lancado	L8-06: F ou N: item sem glosa
 FCLANEXT	GLOSADO	conta_hospitalar_item.situacao		lancado	L8-06: nulo: item sem glosa
+FCLANEXT	TECNICA	conta_hospitalar_item.tecnica_termo_terminologia_id	C	1	L8-06 (DSO-D): C = convencional (a origem converte o número 2 da técnica em C): termo 1 da TISS 48
+FCLANEXT	TECNICA	conta_hospitalar_item.tecnica_termo_terminologia_id	V	2	L8-06 (DSO-D): V = videolaparoscópica (número 3 da origem): termo 2 da TISS 48
+FCLANEXT	TECNICA	conta_hospitalar_item.tecnica_termo_terminologia_id	R	3	L8-06 (DSO-D): R = robótica (número 4 da origem): termo 3 da TISS 48
+FCLANEXT	TECNICA	conta_hospitalar_item.tecnica_termo_terminologia_id	N		L8-06 (DSO-D): N = sem técnica informada (a origem grava N para 0, 1 ou nulo): NULL sem pendência
+FCLANEXT	TECNICA	conta_hospitalar_item.tecnica_termo_terminologia_id	n		L8-06 (DSO-D): n minúsculo = N (sem técnica): NULL sem pendência
+FCLANEXT	TECNICA	conta_hospitalar_item.tecnica_termo_terminologia_id			L8-06 (DSO-D): vazio: sem técnica, NULL
+REPROEXT	TECNICA	conta_hospitalar_item.tecnica_termo_terminologia_id	2	1	L8-06 (DSO-D): 2 = convencional (a origem o converte em C): termo 1 da TISS 48
+REPROEXT	TECNICA	conta_hospitalar_item.tecnica_termo_terminologia_id	3	2	L8-06 (DSO-D): 3 = videolaparoscópica (V na origem): termo 2 da TISS 48
+REPROEXT	TECNICA	conta_hospitalar_item.tecnica_termo_terminologia_id	4	3	L8-06 (DSO-D): 4 = robótica (R na origem): termo 3 da TISS 48
+REPROEXT	TECNICA	conta_hospitalar_item.tecnica_termo_terminologia_id	1		L8-06 (DSO-D): 1 = sem técnica (a origem o converte em N): NULL sem pendência
+REPROEXT	TECNICA	conta_hospitalar_item.tecnica_termo_terminologia_id	0		L8-06 (DSO-D): 0 = sem técnica (N na origem): NULL sem pendência
+REPROEXT	TECNICA	conta_hospitalar_item.tecnica_termo_terminologia_id			L8-06 (DSO-D): vazio: sem técnica, NULL
+RIPROEXT	TECNICA	conta_hospitalar_item.tecnica_termo_terminologia_id	2	1	L8-06 (DSO-D): 2 = convencional (como REPROEXT): termo 1 da TISS 48
+RIPROEXT	TECNICA	conta_hospitalar_item.tecnica_termo_terminologia_id	3	2	L8-06 (DSO-D): 3 = videolaparoscópica (como REPROEXT): termo 2 da TISS 48
+RIPROEXT	TECNICA	conta_hospitalar_item.tecnica_termo_terminologia_id	4	3	L8-06 (DSO-D): 4 = robótica (como REPROEXT): termo 3 da TISS 48
+RIPROEXT	TECNICA	conta_hospitalar_item.tecnica_termo_terminologia_id	1		L8-06 (DSO-D): 1 = sem técnica (como REPROEXT): NULL sem pendência
+RIPROEXT	TECNICA	conta_hospitalar_item.tecnica_termo_terminologia_id	0		L8-06 (DSO-D): 0 = sem técnica (como REPROEXT): NULL sem pendência
+RIPROEXT	TECNICA	conta_hospitalar_item.tecnica_termo_terminologia_id			L8-06 (DSO-D): vazio: sem técnica, NULL
