@@ -100,6 +100,30 @@ def estado_destino(cm, p, ents):
                 cm._estado[(dt, kx)] = atual
             else:
                 cm._estado.pop((dt, kx), None)
+    _seq_antes(cm, p, ex)
+
+
+def _seq_antes(cm, p, ex):
+    """DSO-C (2): o valor da coluna `#seq:` de ANTES desta execução, só das linhas editadas no destino (`_estado`, poucas),
+    lido antes da numeração temporária (I-3) que o troca. Na regravação no lugar, `conflito` compara esse valor com o da
+    origem: a edição feita pelo usuário só na `#seq` vira conflito registrado, nunca sobrescrita sem rastro."""
+    cm._seq_antes = {}
+    for dt in p["destinos"]:
+        cols = list(dict.fromkeys(c["destino"] for c in p["colunas"][dt] if c["coluna"].startswith("#seq:")))
+        if not cols:
+            continue
+        por_id = {}
+        for d, kx in cm._estado:
+            rid = (ex.get(kx) or (None,))[0] if d == dt else None
+            if rid is not None:
+                por_id.setdefault(rid, []).append(kx)
+        ids = sorted(por_id)
+        for i in range(0, len(ids), 1000):
+            pd = ids[i:i + 1000]
+            for r in cm._todas("SELECT id, %s FROM `%s` WHERE id IN (%s)" % (
+                    ", ".join("`%s`" % c for c in cols), dt, ",".join(["%s"] * len(pd))), tuple(pd)):
+                for kx in por_id[r[0]]:
+                    cm._seq_antes[(dt, kx)] = dict(zip(cols, r[1:]))
 
 
 def alvo(cm, t, kx, dt, op):
@@ -137,8 +161,16 @@ def conflito(cm, t, kx, dt, rid, nomes, v):
     antes = dict(zip(cols, linha[0]))
     # PAR-E: a coluna `#seq:` que esta execução pôs na faixa temporária (I-3) não é edição do destino: o valor lido é
     # o temporário da própria renumeração, que a regravação troca pelo 1..n final; a edição de outra coluna segue
-    temp = [c for (_t, d, c, _l, _e, piso) in (getattr(cm, "__dict__", {}).get("_seq_temp_fim") or ())
-            if d == dt and c in antes and isinstance(antes[c], int) and antes[c] >= piso]
+    # DSO-C (2): o temporário dá lugar ao valor de ANTES da renumeração (`_seq_antes`, lido com o resumo): a edição do
+    # usuário só na `#seq` é conflito; sem esse valor (ou ele mesmo temporário de execução pausada), a coluna sai
+    pre = (getattr(cm, "__dict__", {}).get("_seq_antes") or {}).get((dt, kx)) or {}
+    temp = []
+    for (_t, d, c, _l, _e, piso) in (getattr(cm, "__dict__", {}).get("_seq_temp_fim") or ()):
+        if d == dt and c in antes and isinstance(antes[c], int) and antes[c] >= piso and c not in temp:
+            if isinstance(pre.get(c), int) and pre[c] < piso:
+                antes[c] = pre[c]
+            else:
+                temp.append(c)
     for c in temp:
         antes.pop(c)
     cols = [c for c in cols if c not in temp]

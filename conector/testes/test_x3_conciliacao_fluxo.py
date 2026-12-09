@@ -24,7 +24,7 @@ def plano(desd=False):
             "opcoes": {"d1": {"desdobrar": True}} if desd else {}}
 
 
-def cenario(divergir=False, desd=False):
+def cenario(divergir=False, desd=False, parcelas=False):
     """Estado e destino sintéticos: vistas e origem em partes no disco (CompactoPartes, com chave tirada pelo
     desfazer), recusadas, aguardam, apagada na origem (com e sem exclusão lógica), editada no destino."""
     ks = ["k%d" % i for i in range(N)]
@@ -61,11 +61,17 @@ def cenario(divergir=False, desd=False):
             v, ed = "editado", 1
         if divergir and k == "k41":
             v = "mudou"
+        if parcelas and k in ("k60", "k61"):  # DSO-C (1): registro com duas parcelas somadas, ambas com rastro
+            v, ed = "soma", 1
+        if parcelas and k in ("k70", "k71"):  # registro de duas linhas editado depois da última escrita
+            v, ed = "outra", 1
         linhas["d1"].append((k, v, ed))
         if k not in agu and k != "k10":
             linhas["d2"].append((k + "/d2" if int(k[1:]) % 2 else k, "w" + k, 0))
     for extra in ("k9998", "k9999"):  # no destino e fora das vistas
         linhas["d1"].append(((extra, None, 0) if desd else (extra, "x", 0)))
+    if parcelas:  # a última parcela guardou o registro relido (a soma); a anterior, o resumo de antes da soma
+        origem["k61"] = resumo("soma")
     o2 = {k: resumo("w" + k) for k in ks if k not in recus and k not in agu and k != "k10"}
     if divergir:
         o2.pop("k50")  # apagada na origem do secundário (sobra no destino)
@@ -76,8 +82,8 @@ def cenario(divergir=False, desd=False):
     return st, linhas
 
 
-def rodar(fluxo, divergir=False, desd=False, podado=False):
-    st, linhas = cenario(divergir, desd)
+def rodar(fluxo, divergir=False, desd=False, podado=False, parcelas=False):
+    st, linhas = cenario(divergir, desd, parcelas)
     c = carga_mapa.CargaMapa.__new__(carga_mapa.CargaMapa)
     c.__dict__.update(st)
     pend = []
@@ -91,8 +97,9 @@ def rodar(fluxo, divergir=False, desd=False, podado=False):
     ext = st["existente"][T]
 
     def fluxo_sql(sql, args):
-        if "HAVING" in sql:  # J-10: nenhum registro adotado por várias linhas
-            return iter([])
+        if "HAVING" in sql:  # J-10: nenhum registro adotado por várias linhas (DSO-C: os dois do cenário `parcelas`)
+            return iter([("k60", 900), ("k61", 900), ("k70", 901), ("k71", 901)] if parcelas and args[1] == "d1"
+                        else [])
         if "id_destino IS NULL" in sql:  # o de-para podado relido do banco
             return iter([(k, v[0] is None, v[3], v[4]) for k, v in ext.items() if k != "k25"])
         return iter(linhas[args[1]])
@@ -122,9 +129,9 @@ def sem_soma(res):
 
 
 class X3Conciliacao(unittest.TestCase):
-    def comparar(self, divergir=False, desd=False, podado=False):
-        a, pa, _ = rodar(False, divergir, desd, podado)
-        b, pb, grande = rodar(True, divergir, desd, podado)
+    def comparar(self, divergir=False, desd=False, podado=False, parcelas=False):
+        a, pa, _ = rodar(False, divergir, desd, podado, parcelas)
+        b, pb, grande = rodar(True, divergir, desd, podado, parcelas)
         self.assertTrue(grande)  # N >= estado_min (com CONECTOR_ESTADO_MIN do teste) ou o padrão
         self.assertEqual(sem_soma(a), sem_soma(b))
         self.assertEqual(pa, pb)
@@ -146,6 +153,19 @@ class X3Conciliacao(unittest.TestCase):
         self.assertIn((T, "k10", "apagada_aguarda_sincronizar"), pa)
         self.assertNotIn((T, "k9999", "apagada_aguarda_sincronizar"), pa)  # exclusão lógica: sem pendência
         self.assertIn((T, "k40", "edicao_no_destino"), pa)
+
+    def test_parcelas_somadas_coerentes_sem_edicao(self):
+        """DSO-C (1): exec 84 e 85, GECTRVMM: o registro de parcelas somadas (J-10 coerente: o destino é o resumo da
+        última parcela) com rastro de edição dava `edicao_no_destino` na parcela anterior só no fluxo (a edição era
+        julgada antes do registro). Agora igual ao antigo: nenhuma pendência; o registro mudado depois continua."""
+        a, pa = self.comparar(parcelas=True)
+        self.assertTrue(a["d1"]["conferido"], a)
+        self.assertEqual(a["d1"]["adotadas_coerentes"], 2)
+        self.assertNotIn((T, "k60", "edicao_no_destino"), pa)
+        self.assertNotIn((T, "k61", "edicao_no_destino"), pa)
+        self.assertIn((T, "k70", "edicao_no_destino"), pa)
+        self.assertIn((T, "k71", "edicao_no_destino"), pa)
+        self.assertEqual(a["d1"]["editados_no_destino"], 3)  # k40, k70, k71
 
     def test_divergencia_detectada_igual(self):
         a, _ = self.comparar(divergir=True)
