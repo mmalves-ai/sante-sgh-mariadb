@@ -79,7 +79,10 @@ class CondicaoIgual(unittest.TestCase):
         self.assertEqual(sorted(set(juntas)), sorted({
             ("CCSALAS", "HORARIO_INICIAL_AGENDA_WEB"), ("PREXTRATOITEM_SUBST", "ID_PRCHKGERAL"),
             ("CCCADCIR", "#data_hora:DATA,HORA_IA"), ("CCCADCIR", "#data_hora:DATA,HORA_TA,HORA_IA"),
-            ("CCCADCIR", "#data_hora:DATA,HORA_I"), ("CCCADCIR", "#data_hora:DATA,HORA_T,HORA_I")}))
+            ("CCCADCIR", "#data_hora:DATA,HORA_I"), ("CCCADCIR", "#data_hora:DATA,HORA_T,HORA_I"),
+            # S8-D2 (decisão 149): o `se:` anula o peso de 1000 kg ou mais e o `pendencia_se:` deixa o aviso
+            # peso_fora_da_faixa só nessa linha (teste pelo motor em test_s8d2_sobras)
+            ("CCCADCIR", "PESO")}))
 
 
 class JanelaVaziaComAviso(unittest.TestCase):

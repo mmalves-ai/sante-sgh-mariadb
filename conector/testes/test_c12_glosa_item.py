@@ -45,6 +45,10 @@ class Mapa(unittest.TestCase):
     def test_situacao_em_tres_concorrentes(self):
         cs = [c for c in self.plano["FCLANEXT"]["colunas"]["conta_hospitalar_item"]
               if c["destino"] == "situacao"]
+        # S8-EC (decisão 157): o item incluso no pacote (PACOTE S) fica sem_cobranca antes da glosa; N e X sem par
+        # passam à concorrente seguinte
+        self.assertEqual(cs[0]["coluna"], "PACOTE")
+        cs = cs[1:]
         self.assertEqual([c["coluna"] for c in cs], ["GLOSADO", "=lancado", "=~lancado"])
         self.assertEqual(cs[0]["se"]["cod"], COD)                            # glosado só com motivo reconhecido
         self.assertEqual(cs[0]["regra"], "booleano_sn")

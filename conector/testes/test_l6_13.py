@@ -32,11 +32,19 @@ class L6_13(unittest.TestCase):
     def test_profissional_sempre_pela_inscricao(self):
         for c in self.decl:
             if c["coluna"].startswith("ID_TBCBOPRO") and c.get("destino"):
-                self.assertEqual(c["via"].split(";")[0], "ref:TBCBOPRO>ID_TBPROFIS>TBPROFIS", c["coluna"])
+                # S8-IT: a via pode começar pelo destino da linha (filho do item de PROTOCOLO, S8-B, decisão 146);
+                # a ligação (o único `ref:`) é sempre pela inscrição
+                refs = [x for x in c["via"].split(";") if x.startswith("ref:")]
+                self.assertEqual(refs, ["ref:TBCBOPRO>ID_TBPROFIS>TBPROFIS"], (c["tabela"], c["coluna"], c["destino"]))
 
     def test_item_prescritivel_pela_linha_de_parametros_do_insumo(self):
-        refs = {c["via"].split(";")[0] for c in self.decl if (c.get("destino") or "").endswith(".item_prescritivel_id")}
-        self.assertEqual(refs, {"ref:PRITEM_GEITENS/item_prescritivel"})
+        # S8-IT: inclui as linhas do item de PROTOCOLO (S8-B, decisão 146), cuja via começa pelo destino: a ligação
+        # (o único `ref:` de cada linha) segue a mesma linha de parâmetros do insumo
+        refs = [tuple(x for x in c["via"].split(";") if x.startswith("ref:")) for c in self.decl
+                if (c.get("destino") or "").endswith(".item_prescritivel_id")]
+        self.assertEqual(set(refs), {("ref:PRITEM_GEITENS/item_prescritivel",)})
+        self.assertTrue(any(c["destino"].startswith("protocolo_") for c in self.decl
+                            if (c.get("destino") or "").endswith(".item_prescritivel_id")))
 
     def test_evento_derivado_da_situacao(self):
         v = {(x["tabela"], x["coluna"], x["destino"], x["valor_origem"]): x["valor_destino"] for x in self.m["valores"]}

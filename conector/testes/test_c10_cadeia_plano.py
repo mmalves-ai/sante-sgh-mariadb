@@ -43,8 +43,12 @@ class Mapa(unittest.TestCase):
         self.assertEqual(pend, [("escolha_pelo_menor", "baixa")])
 
     def test_percentual_negativo_do_item_volta_ao_padrao(self):
+        # S8-E/EC (decisões 156 e 157): o PERC da origem é relativo, já aplicado no unitário (negativo = redução,
+        # positivo = acréscimo) e vai a percentual_reducao_acrescimo; a cobrança do item migrado é 100 declarada
         cs = self.conc("FCLANEXT", "conta_hospitalar_item", "percentual_cobranca")
-        self.assertEqual([c["regra"] for c in cs], ["decimal_nao_negativo"])
+        self.assertEqual([c["coluna"] for c in cs], ["=100"])
+        cs = self.conc("FCLANEXT", "conta_hospitalar_item", "percentual_reducao_acrescimo")
+        self.assertEqual([(c["coluna"], c["regra"]) for c in cs], [("PERC", "decimal")])
         self.assertEqual(sentinela.aplicar("decimal_nao_negativo", D("-20")), (None, "valor_fora_do_dominio"))
         self.assertEqual(sentinela.aplicar("decimal_nao_negativo", D("100"))[1], None)
 

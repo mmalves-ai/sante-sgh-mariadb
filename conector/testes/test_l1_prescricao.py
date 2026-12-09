@@ -52,7 +52,11 @@ class PrescricaoL1(unittest.TestCase):
         p = self.plano[tab]
         linha = {c["coluna"]: None for cs in p["colunas"].values() for c in cs if c.get("coluna")}
         linha.update(extra)
-        vals, _campos, pend, recusa, _adiadas = _Falso(p)._valores(p, linha, "1")
+        vals, campos, pend, recusa, _adiadas = _Falso(p)._valores(p, linha, "1")
+        if vals is not None and recusa is None:
+            # S8-IT: como o motor (carga_mapa, gravação da linha): o destino alternativo (`senao_destino`, item de
+            # PROTOCOLO da S8-B) que a linha não usa sai com as pendências dele
+            carga_mapa.CargaMapa._senao_destino(p, p["destinos"], vals, campos, pend, recusa)
         return vals, [r for r, _ in pend], recusa
 
     def test_item_prescritivel_so_sem_nao_padronizado(self):
