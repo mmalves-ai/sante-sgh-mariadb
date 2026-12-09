@@ -218,12 +218,25 @@ class HorarioDeItemDePlanejamento(unittest.TestCase):
                  "PRPLANPRESC": (["ID", "ID_HTATENDIMENTO"], [(6, 7)]),
                  "HTATENDIMENTO": (["ID", "ID_ATCABECATEND"], [(7, 8)]), "ATCABECATEND": (["ID"], [(8,)]),
                  "PRPRESC": (["ID"], [])}
-        cm = _mk(dados, {"ATCABECATEND": {"8": gravada(61)}})
+        cm = _mk(dados, {"ATCABECATEND": {"8": gravada(61)}, "PRPLANPRESC": {"6/prescricao": gravada(73)}})
         v, pend, rec = _rodar(cm, p, _linha(p, ID=1, ID_PRLANGERAL=5,
                                             DATA_HORA_CHECAR=datetime.datetime(2024, 5, 3, 8, 0)))
         self.assertIsNone(rec)
         self.assertEqual(v["horario_administracao"]["atendimento_id"], 61)
-        self.assertIsNone(v["horario_administracao"]["prescricao_id"])
+        # S8-A: a prescrição é a prescrição futura que o planejamento grava (a mesma do item), não mais nula (era 1048)
+        self.assertEqual(v["horario_administracao"]["prescricao_id"], 73)
+
+    def test_item_com_prescricao_segue_pela_prescricao(self):
+        p = _plano("PRCHKGERAL")
+        dados = {"PRLANGERAL": (["ID", "ID_PRPRESC", "ID_PRPLANPRESC"], [(5, 4, 6)]),
+                 "PRPRESC": (["ID", "ID_HTATENDIMENTO"], [(4, 7)]), "PRPLANPRESC": (["ID", "ID_HTATENDIMENTO"], [(6, 7)]),
+                 "HTATENDIMENTO": (["ID", "ID_ATCABECATEND"], [(7, 8)]), "ATCABECATEND": (["ID"], [(8,)])}
+        cm = _mk(dados, {"ATCABECATEND": {"8": gravada(61)}, "PRPRESC": {"4": gravada(44)},
+                         "PRPLANPRESC": {"6/prescricao": gravada(73)}})
+        v, pend, rec = _rodar(cm, p, _linha(p, ID=1, ID_PRLANGERAL=5,
+                                            DATA_HORA_CHECAR=datetime.datetime(2024, 5, 3, 8, 0)))
+        self.assertIsNone(rec)
+        self.assertEqual(v["horario_administracao"]["prescricao_id"], 44)
 
 
 if __name__ == "__main__":
