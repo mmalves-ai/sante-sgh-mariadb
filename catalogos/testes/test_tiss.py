@@ -120,6 +120,20 @@ class CarregadorTiss(unittest.TestCase):
         self.assertRegex(ins[0], r"\('1001', 'Número da carteira inválido', '2012-10-10', '20\d\d-\d\d-\d\d', '202609'")
         self.assertNotIn("motivo_glosa", self.mod.gerar_sql({}, "", ""))
 
+    def test_motivo_de_glosa_do_hospital_intocado_e_fim_de_quem_sai(self):
+        # S8-E2: o motivo próprio do hospital (item_hospital) não é alterado pela edição oficial; o código oficial que
+        # não veio na edição nova (versao_fonte de outra edição) recebe o fim de vigência na véspera da edição nova
+        tab, _ = self.mod.ler(self.arq)
+        sql = self.mod.gerar_sql(tab, "202609", "0" * 64)
+        ins = next(x for x in sql.split(";\n") if x.startswith("INSERT INTO motivo_glosa"))
+        for c in ("descricao", "vigencia_inicio", "vigencia_fim", "versao_fonte"):
+            self.assertIn("%s = IF(item_hospital, %s, VALUES(%s))" % (c, c, c), ins)
+        fim = [x for x in sql.split(";\n") if x.startswith("UPDATE motivo_glosa")]
+        self.assertEqual(len(fim), 1)
+        self.assertIn("WHERE NOT item_hospital AND vigencia_fim IS NULL AND NOT (versao_fonte <=> '202609')", fim[0])
+        self.assertIn("GREATEST(vigencia_inicio, DATE_SUB('2026-09-01', INTERVAL 1 DAY))", fim[0])
+        self.assertNotIn("UPDATE motivo_glosa", self.mod.gerar_sql(tab, "manual", "0" * 64))
+
     def test_versoes_do_padrao_na_forma_do_de_para(self):
         tab, _ = self.mod.ler(self.arq)
         sql = self.mod.gerar_sql(tab, "202609", "0" * 64)

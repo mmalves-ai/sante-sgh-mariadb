@@ -286,12 +286,21 @@ def gerar_sql(tabelas, versao, sha):
                 continue
             linhas.append(f"({_q(c[:10])}, {_q(d[:500])}, {_q(ini)}, {_q(f)}, {_q(versao)}, UTC_TIMESTAMP(3), 1)")
         if linhas:
+            # S8-E2: o motivo próprio do hospital (item_hospital, gravado pelo conector a partir do cadastro da
+            # origem) nunca é alterado pelo carregador oficial (ADR 0006, 4; como sigtap.py); o código oficial que
+            # sai da edição nova recebe o fim de vigência na véspera da edição (segue ligável, não some).
             p.append("INSERT INTO motivo_glosa (codigo_tuss, descricao, vigencia_inicio, vigencia_fim, versao_fonte, "
                      "criado_em, versao) VALUES\n" + ",\n".join(linhas) + "\nON DUPLICATE KEY UPDATE "
-                     "descricao = VALUES(descricao), vigencia_inicio = VALUES(vigencia_inicio), "
-                     "vigencia_fim = VALUES(vigencia_fim), "
-                     "alterado_em = IF(versao_fonte <=> VALUES(versao_fonte), alterado_em, UTC_TIMESTAMP(3)), "
-                     "versao_fonte = VALUES(versao_fonte);")
+                     "descricao = IF(item_hospital, descricao, VALUES(descricao)), "
+                     "vigencia_inicio = IF(item_hospital, vigencia_inicio, VALUES(vigencia_inicio)), "
+                     "vigencia_fim = IF(item_hospital, vigencia_fim, VALUES(vigencia_fim)), "
+                     "alterado_em = IF(item_hospital OR versao_fonte <=> VALUES(versao_fonte), alterado_em, "
+                     "UTC_TIMESTAMP(3)), "
+                     "versao_fonte = IF(item_hospital, versao_fonte, VALUES(versao_fonte));")
+            if vig:
+                p.append("UPDATE motivo_glosa SET vigencia_fim = GREATEST(vigencia_inicio, "
+                         f"DATE_SUB({_q(vig)}, INTERVAL 1 DAY)), alterado_em = UTC_TIMESTAMP(3), versao = versao + 1 "
+                         f"WHERE NOT item_hospital AND vigencia_fim IS NULL AND NOT (versao_fonte <=> {_q(versao)});")
     if "69" in tabelas:
         linhas = []
         for c, d, a, f in tabelas["69"]["termos"]:
