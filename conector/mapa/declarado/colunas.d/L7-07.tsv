@@ -336,7 +336,7 @@ GELANNFS	MES	movimento_estoque.usuario_id	chave_origem		movimento_estoque;ref:GE
 GERASVALNFS	ID_GELANNFS	movimento_lote.movimento_estoque_id	chave_origem		ref:GELANNFS/movimento_estoque	L7-07 r3: movimento de entrada gravado pelo item da nota
 GERASVALNFS	#seq:ID_GELANNFS	movimento_lote.sequencia				L7-07 r3: sequência do lote no movimento
 GERASVALNFS	ID_GEVALMEM	movimento_lote.lote_insumo_id	chave_origem		ref:GEVALMEM	L7-07 r3: lote (o lote por local adota o lote físico)
-GERASVALNFS	QTDE	movimento_lote.quantidade	decimal			L7-07 r3: quantidade do lote
+GERASVALNFS	QTDE	movimento_lote.quantidade	decimal		somar_na_adocao:movimento_estoque_id,lote_insumo_id	L7-07 r3: quantidade do lote | S8-C (decisão N?): duas linhas da origem com variantes de grafia do mesmo lote no mesmo movimento (o lote por local adota o mesmo lote físico) somam a quantidade num registro (como GECTRVMM, ESC-D), nunca 1062
 GERASVALTRANSFLOTE	ID_GELANTRA	movimento_lote.movimento_estoque_id	chave_origem		ref:GELANTRA/movimento_estoque	L7-07 r3: movimento de saída da transferência gravado pelo item (GELANTRA, L7-05: pedido mov_transferencia no saida/L7-07.json)
 GERASVALTRANSFLOTE	#seq:ID_GELANTRA	movimento_lote.sequencia				L7-07 r3: sequência do lote no movimento
 GERASVALTRANSFLOTE	ID_GEVALMEM_ORI	movimento_lote.lote_insumo_id	chave_origem		ref:GEVALMEM	L7-07 r3: lote (o lote por local adota o lote físico)

@@ -298,8 +298,8 @@ GELANDEV	ID_GECADDEV	movimento_estoque.centro_custo_id	chave_origem		ref:GECADDE
 GELANDEV	ID_GECADDEV	movimento_estoque.paciente_id	chave_origem		ref:GECADDEV>ID_RICADPAC>RICADPAC	L7-08: paciente do documento
 GERASVALDEVLOTE	ID_GELANDEV	movimento_lote.movimento_estoque_id	chave_origem		ref:GELANDEV/movimento_estoque	L7-08: movimento de entrada da devolução (destino secundário de GELANDEV); sem devolução: NOT NULL recusa
 GERASVALDEVLOTE	#seq:ID_GELANDEV	movimento_lote.sequencia				L7-08: ordem do lote no movimento
-GERASVALDEVLOTE	ID_GEVALMEM	movimento_lote.lote_insumo_id	chave_origem			L7-08: lote devolvido; sem lote: NOT NULL recusa
-GERASVALDEVLOTE	QTDE	movimento_lote.quantidade	decimal			L7-08: quantidade devolvida no lote; zero ou negativa: CHECK recusa
+GERASVALDEVLOTE	ID_GEVALMEM	movimento_lote.lote_insumo_id	chave_origem		so_se:ID_GEVALMEM!movimento_sem_lote	L7-08: lote devolvido; sem lote: NOT NULL recusa | S8-C: devolução sem lote na origem (dado ausente provado: 1 linha): o movimento da devolução fica, sem linha de lote (regra do GECTRVMM, filtrada com prova)
+GERASVALDEVLOTE	QTDE	movimento_lote.quantidade	decimal		somar_na_adocao:movimento_estoque_id,lote_insumo_id	L7-08: quantidade devolvida no lote; zero ou negativa: CHECK recusa | S8-C (decisão N?): duas linhas da origem com variantes de grafia do mesmo lote no mesmo movimento (o lote por local adota o mesmo lote físico) somam a quantidade num registro (como GECTRVMM, ESC-D), nunca 1062
 GERASVALDEVLOTE	ID_GERASVALSAIDLOTE		chave_origem			L7-08: não carregada: lote da saída devolvida: o mesmo lote vem por ID_GEVALMEM
 GERASVALDEVLOTE	DATA		data			L7-08: não carregada: validade repetida do cadastro do lote
 GERASVALDEVLOTE	LOTE		texto			L7-08: não carregada: número do lote repetido do cadastro
