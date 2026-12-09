@@ -117,6 +117,9 @@ export const esquemaItemConta = z.object({
   cop: n,
   filme: n,
   perc: n,
+  /** Redução (negativa) ou acréscimo (positivo) relativo, em %, já aplicado no unitário (via de acesso, urgência,
+   * ajuste do preço; fator de redução/acréscimo da TISS). Nulo: sem ajuste registrado. */
+  reducaoAcrescimo: nulo(n),
   veio: texto,
   origemRotulo: texto,
   origemAConfirmar: z.boolean(),

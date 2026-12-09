@@ -318,9 +318,18 @@ function resumoDaConta(x: Linha, hoje: string): ContaResumo {
   };
 }
 
+/** O passo informativo da redução/acréscimo relativo do item (S8-EC): já está no unitário, não muda o cálculo. */
+export function passoReducaoAcrescimo(v: unknown): { ordem: number; etapa: string; texto: string; valor: number }[] {
+  if (v == null) return [];
+  const p = n(v);
+  if (p === 0) return [];
+  const t = `${p < 0 ? 'Redução' : 'Acréscimo'} de ${Math.abs(p)}% já aplicado no valor unitário`;
+  return [{ ordem: 6, etapa: 'reducao-acrescimo', texto: t, valor: p }];
+}
+
 const SELECAO_ITEM = `
   SELECT ci.id, ci.versao, ci.conta_hospitalar_id, ci.realizado_em, ci.quantidade, ci.valor_unitario,
-         ci.percentual_cobranca, ci.valor_honorario, ci.valor_custo_operacional, ci.valor_filme, ci.valor_acrescimo,
+         ci.percentual_cobranca, ci.percentual_reducao_acrescimo, ci.valor_honorario, ci.valor_custo_operacional, ci.valor_filme, ci.valor_acrescimo,
          ci.valor_desconto, ci.valor_total, ci.pertence_pacote, ci.situacao, ci.tipo_valorizacao,
          i.codigo AS item_codigo, i.descricao AS item_nome, i.tipo_item,
          ol.codigo AS origem_codigo, ol.descricao AS origem_nome,
@@ -353,6 +362,7 @@ function itemDaConta(x: Linha, fuso: string): ItemConta {
     cop: n(x['valor_custo_operacional']),
     filme: n(x['valor_filme']),
     perc: n(x['percentual_cobranca']),
+    reducaoAcrescimo: x['percentual_reducao_acrescimo'] == null ? null : n(x['percentual_reducao_acrescimo']),
     veio: texto(x['origem_codigo']) || 'manual',
     origemRotulo: texto(x['origem_nome']) || 'Lançamento manual',
     origemAConfirmar: false,
@@ -785,6 +795,7 @@ export class PortaFaturamentoPropria implements PortaFaturamento {
           { ordem: 3, etapa: 'percentual', texto: `Percentual de cobrança ${perc}%`, valor: perc },
           { ordem: 4, etapa: 'acrescimo', texto: 'Acréscimo', valor: acrescimo },
           { ordem: 5, etapa: 'desconto', texto: 'Desconto', valor: desconto },
+          ...passoReducaoAcrescimo(x['percentual_reducao_acrescimo']),
         ],
         calculado,
         gravado,

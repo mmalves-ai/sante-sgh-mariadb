@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   caraterTiss,
+  fatorDoRelativo,
   codigosDaInternacao,
   indicadorAcidenteGuia,
   conferirGuiaComConta,
@@ -212,5 +213,18 @@ describe('protocolo e glosa', () => {
       situacao: 'em_recurso',
       valorAceito: 10,
     });
+  });
+});
+
+describe('S8-EC: fator de redução/acréscimo da guia pelo relativo do item', () => {
+  it('via de acesso a 50% e urgência +30%: unitário de antes do ajuste e o fator, mesmo total', () => {
+    expect(fatorDoRelativo(2, 50, -50)).toEqual({ valorUnitario: 100, reducaoAcrescimo: 0.5 });
+    expect(fatorDoRelativo(1, 130, 30)).toEqual({ valorUnitario: 100, reducaoAcrescimo: 1.3 });
+  });
+  it('sem ajuste, fator de mais de duas casas ou total diferente no centavo: fica como está', () => {
+    expect(fatorDoRelativo(1, 100, null)).toBeNull();
+    expect(fatorDoRelativo(1, 100, 0)).toBeNull();
+    expect(fatorDoRelativo(1, 138.24, 38.24)).toBeNull();
+    expect(fatorDoRelativo(1000, 1.0001, -30)).toBeNull();
   });
 });

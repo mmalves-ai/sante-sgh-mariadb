@@ -138,8 +138,9 @@ class Plano(unittest.TestCase):
         self.assertEqual(it["sequencia"]["coluna"], "#seq:ID_FCCTAEXT")
         self.assertEqual(self.plano["FCLANEXT"]["destinos"], ["conta_hospitalar_item", "trilha_auditoria"])
         sit = [c for c in self.plano["FCLANEXT"]["colunas"]["conta_hospitalar_item"] if c["destino"] == "situacao"]
-        self.assertEqual(sit[0]["valores"], {"1": "glosado", "0": "lancado", "": "lancado"})  # C12: só com motivo
-        self.assertEqual([c["coluna"] for c in sit], ["GLOSADO", "=lancado", "=~lancado"])
+        self.assertEqual(sit[0]["valores"], {"S": "sem_cobranca", "N": "", "X": ""})  # S8-EC: incluso no pacote
+        self.assertEqual(sit[1]["valores"], {"1": "glosado", "0": "lancado", "": "lancado"})  # C12: só com motivo
+        self.assertEqual([c["coluna"] for c in sit], ["PACOTE", "GLOSADO", "=lancado", "=~lancado"])
         self.assertEqual(tuple(it["motivo_glosa_id"]["cod"]), ("motivo_glosa", "codigo_tuss"))
         tec = it["tecnica_termo_terminologia_id"]
         self.assertEqual((tec["depara"], tec["cod_tiss"]), ("valores", "48"))  # DSO-D: a letra pelo de-para declarado
@@ -233,7 +234,8 @@ class PercentualEPacotePeloMotor(unittest.TestCase):
     INFO = {"percentual_reducao_acrescimo": (True, "decimal", None, False, None),
             "percentual_cobranca": (False, "decimal", None, False, 100),
             "pertence_pacote": (False, "tinyint", None, False, 0),
-            "tipo_valorizacao": (False, "varchar", 20, False, "tabela")}
+            "tipo_valorizacao": (False, "varchar", 20, False, "tabela"),
+            "situacao": (False, "varchar", 20, False, "lancado")}
 
     @classmethod
     def setUpClass(cls):
@@ -247,27 +249,31 @@ class PercentualEPacotePeloMotor(unittest.TestCase):
         cm = motor(todas=lambda sql, a=(): [])
         cm._cod, cm.data_carga = {}, datetime.date(2026, 12, 9)
         cm.info = {"conta_hospitalar_item": dict(self.INFO)}
-        vals, _campos, pend, recusa, _ = cm._valores(p, {"PERC": None, "PACOTE": "N", **linha}, "1")
+        vals, _campos, pend, recusa, _ = cm._valores(p, {"PERC": None, "PACOTE": "N", "GLOSADO": "F", "MOTGLO": 0,
+                                                         **linha}, "1")
         self.assertIsNone(recusa)
         return vals["conta_hospitalar_item"][0][1], sorted({x[0] for x in pend})
 
     def test_percentual_relativo_nao_vai_a_cobranca(self):
+        # S8-EC: a cobrança é 100 DECLARADA (o Sincronizar regrava os itens já gravados com o relativo, 3,09 M com 0)
         import decimal
-        self.assertNotIn("percentual_cobranca", {c["destino"] for c in
-                                                 self.plano["FCLANEXT"]["colunas"]["conta_hospitalar_item"]})
         for perc in ("-20.00", "-50.00", "0.00", "38.24", "30.00"):
             v, pend = self._um({"PERC": decimal.Decimal(perc)})
             self.assertEqual(pend, [], perc)
             self.assertEqual(v.get("percentual_reducao_acrescimo"), decimal.Decimal(perc), perc)
-            self.assertNotIn("percentual_cobranca", v, perc)
+            self.assertEqual(decimal.Decimal(str(v["percentual_cobranca"])), 100, perc)
 
-    def test_pacote_s_n_x(self):
-        for letra, dentro, valorizacao in (("S", 1, "tabela"), ("N", 0, "tabela"), ("X", 0, "pacote")):
+    def test_pacote_s_n_x_no_padrao_do_dominio(self):
+        # S8-EC: como o domínio grava (conta-ajustes-propria): o pacote cobrado = 'pacote' + pertence; o incluso =
+        # pertence + sem_cobranca (fora da soma da conta); N e X levam a situação da glosa
+        for letra, dentro, valorizacao, situacao in (("S", 1, "tabela", "sem_cobranca"), ("N", 0, "tabela", "lancado"),
+                                                     ("X", 1, "pacote", "lancado")):
             v, pend = self._um({"PACOTE": letra})
             self.assertEqual(pend, [], letra)
-            self.assertEqual((int(v["pertence_pacote"]), v["tipo_valorizacao"]), (dentro, valorizacao), letra)
+            self.assertEqual((int(v["pertence_pacote"]), v["tipo_valorizacao"], v["situacao"]),
+                             (dentro, valorizacao, situacao), letra)
         _v, pend = self._um({"PACOTE": "Q"})
-        self.assertEqual(pend, ["valor_fora_do_dominio"])
+        self.assertIn("valor_fora_do_dominio", pend)
 
 
 class Regras(unittest.TestCase):

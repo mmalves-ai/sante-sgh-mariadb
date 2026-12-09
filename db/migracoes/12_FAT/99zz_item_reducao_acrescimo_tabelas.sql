@@ -6,6 +6,6 @@
 -- O item migrado fica com percentual_cobranca = 100 (o total já está no unitário) e o ajuste da origem nesta coluna,
 -- como o fator de redução/acréscimo da guia TISS. Idempotente e válida em qualquer ordem.
 ALTER TABLE conta_hospitalar_item
-  ADD COLUMN IF NOT EXISTS percentual_reducao_acrescimo DECIMAL(9,4) NULL COMMENT 'Redução (negativo) ou acréscimo (positivo) já aplicado ao valor unitário: via de acesso, urgência, ajuste do preço sobre a referência' AFTER percentual_cobranca;
+  ADD COLUMN IF NOT EXISTS percentual_reducao_acrescimo DECIMAL(7,4) NULL COMMENT 'Redução (negativo) ou acréscimo (positivo) já aplicado ao valor unitário: via de acesso, urgência, ajuste do preço sobre a referência' AFTER percentual_cobranca;
 ALTER TABLE conta_hospitalar_item
   ADD CONSTRAINT IF NOT EXISTS ck_conta_hospitalar_item_reducao_acrescimo CHECK (percentual_reducao_acrescimo IS NULL OR percentual_reducao_acrescimo >= -100);

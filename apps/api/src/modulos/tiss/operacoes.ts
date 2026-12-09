@@ -74,6 +74,7 @@ import {
   diaDaCompetencia,
   type ExecutanteGuia,
   executanteDaGuia,
+  fatorDoRelativo,
   recusaCadastroTiss,
   reusoDoProtocolo,
   tipoConsultaTiss,
@@ -264,7 +265,7 @@ async function contaTiss(
   const rotulo = texto(ct['numero']) || String(n(ct['id']));
   const todos = await tx.consultar<Linha>(
     `SELECT ci.id, ci.sequencia, ci.realizado_em, ci.quantidade, ci.valor_unitario, ci.valor_total, f.codigo, f.descricao,
-            f.tipo_item
+            f.tipo_item, ci.percentual_reducao_acrescimo
        FROM conta_hospitalar_item ci JOIN item_faturavel f ON f.id = ci.item_faturavel_id
       WHERE ci.conta_hospitalar_id = ? AND ci.excluido_em IS NULL AND ci.situacao NOT IN ${SITUACOES_SEM_COBRANCA}
       ORDER BY ci.sequencia`,
@@ -413,9 +414,14 @@ async function contaTiss(
   const reducao = reducaoComercialDaGuia(itensGuia, abatimentoGuia);
   const fechamento = conferirReducaoComercialDaGuia(rotulo, reducao, alvo, comercial.abatimento);
   if (fechamento) throw recusa(fechamento.codigo, fechamento.mensagem);
+  // S8-EC: sem abatimento comercial no item, o fator é a redução/acréscimo registrado no item (via de acesso,
+  // urgência), com o unitário de antes do ajuste e o mesmo total; o abatimento comercial prevalece quando houver.
   const itensReduzidos = itensGuia.map((i, k) => {
     const f = reducao.fatores[k] ?? 1;
-    return f === 1 ? i : { ...i, reducaoAcrescimo: f };
+    if (f !== 1) return { ...i, reducaoAcrescimo: f };
+    const rel = itens[k]?.['percentual_reducao_acrescimo'];
+    const r = fatorDoRelativo(i.quantidade, i.valorUnitario, rel == null ? null : n(rel));
+    return r ? { ...i, ...r } : i;
   });
 
   const avisos: string[] = [];
