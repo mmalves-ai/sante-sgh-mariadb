@@ -669,6 +669,13 @@ def opcoes_destino(colunas):
                 # correção R2b: coluna da origem e regra de cada coluna somada (o Sincronizar refaz a soma)
                 o.setdefault("somar_fonte", {})[(c.get("destino") or "").partition(".")[2]] = (
                     c.get("coluna"), c.get("regra") or "decimal")
+            elif x == "somar_no_complemento":  # S8-C2: no `complementa`, o registro do pai recebe a SOMA da coluna
+                # de todas as chaves desta tabela ligadas a ele (as parcelas do pai adotado por `somar_na_adocao`),
+                # nunca só a da última linha por cima da anterior; refeita no Sincronizar
+                o["somar_compl"] = True
+                o["somar"].append((c.get("destino") or "").partition(".")[2])
+                o.setdefault("somar_fonte", {})[(c.get("destino") or "").partition(".")[2]] = (
+                    c.get("coluna"), c.get("regra") or "decimal")
             elif x == "sem_vazios_iguais":  # recusas-fase3: desdobrar sem o item de valores todos iguais
                 o["sem_vazios_iguais"] = True
             elif x == "por_pai":       # uma linha do destino por pai da chave alternativa repetida (resíduo r4)

@@ -3163,6 +3163,18 @@ class CargaMapa(carga.Carga):
         if cols and dt in ach and all(v.get(a) is not None for a in cols):
             ach[dt].add(_chave_adocao([v[a] for a in cols]))
 
+    def _somar_complemento(self, t, chave, dt, op, v):
+        """S8-C2 (`somar_no_complemento`): a linha que complementa o registro `v["id"]` grava nas colunas somadas a soma
+        dela com as das OUTRAS chaves desta tabela ligadas ao mesmo registro (as do controle, de execuções anteriores, e
+        as desta execução, ainda na fila), relidas da origem; sem outra chave, o valor da própria linha."""
+        rid = v["id"]
+        vistas = self.__dict__.setdefault("_compl_vistas", {}).setdefault((t, dt, rid), set())
+        outras = (set(self._parcelas_outras(t, dt, rid, chave)) | vistas) - {chave}
+        vistas.add(chave)
+        if outras:
+            self._somar_parcelas(t, chave, op, v, sorted(outras))
+        return v
+
     def _somar_na_adocao(self, t, chave, dt, v, op, regra=None):
         """recusas-fase3 (R2b, `somar_na_adocao:<chave>`): a linha do secundário com a mesma chave única já gravada
         recebe a SOMA das colunas declaradas (como o `#grupo_somar`); id dela ou None (nenhuma ou várias). ESC-D: no
@@ -6731,6 +6743,8 @@ class CargaMapa(carga.Carga):
                             kx = chave if i == 0 and not itens_principal else "%s/%s%s" % (
                                 chave, dt, "/" + suf if suf else "")
                             manter = False
+                            if op.get("somar_compl") and op.get("complementa") and v.get("id") is not None:
+                                self._somar_complemento(t, chave, dt, op, v)  # S8-C2: a soma das parcelas do pai
                             if dt == alt_p:  # R3a (correção): desviada no Sincronizar: o MESMO id do alternativo
                                 kx = chave
                                 alvo = self._atualizar[0] if self._atualizar is not None and ent_ant == dt else dup

@@ -38,8 +38,8 @@ class Comparador(unittest.TestCase):
         self.assertEqual(dentro, [3, "1,5", 0.01])
 
     def test_mapa_declarado(self):
-        self.assertEqual([r["via"] for r in _decl("L7-08.tsv", "GERASVALSAIDLOTE") if r["via"].startswith("so_se:")],
-                         ["so_se:QTDE>0!lote_quantidade_zero"])
+        self.assertEqual([x for r in _decl("L7-08.tsv", "GERASVALSAIDLOTE") for x in r["via"].split(";")
+                          if x.startswith("so_se:")], ["so_se:QTDE>0!lote_quantidade_zero"])  # S8-C2: + somar_na_adocao
         vias = [r["via"] for r in _decl("L7-07.tsv", "GEUNIPRESC") if r["via"].startswith("so_se:")]
         self.assertEqual(vias, ["so_se:FATOR_CONV>0!fator_conversao_zero"])
         self.assertIsNotNone(mapa.condicao(vias[0][6:]))
