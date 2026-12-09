@@ -7806,14 +7806,19 @@ class CargaMapa(carga.Carga):
                             dalt[i] += sum(1 for k in d if k in desv)
                             # I-2: o conteúdo da desviada no alternativo contra o resumo dela (principal, senão o dele)
                             ddiv[i] += sum(1 for k in d if k in desv and (por[0][0].get(k) or o.get(k)) != d[k][0])
+                    # DSO-C (1): a linha de registro adotado por várias linhas (J-10) é decidida por registro, ANTES da
+                    # edição, como no caminho antigo (`_conferir` com o `ajuste`): no registro coerente, a linha anterior
+                    # só guardou o resumo de antes da última escrita (parcelas somadas de GECTRVMM: 31 registros com
+                    # `edicao_no_destino` a cada execução nas exec 84 e 85); o registro incoerente com rastro de edição
+                    # continua `edicao_no_destino` (fase J-10 abaixo)
+                    for k, rid in grp[i].items():
+                        if k not in fora and k in o and k in d:
+                            bc.por(rid, (i, rid, k, o[k], d[k][0], d[k][1]))
+                            fora.add(k)
                     for k, (hx, ed) in d.items():  # o `_conferir`, balde a balde
                         if k not in fora and ed and o.get(k) != hx:
                             self._pendencia(t, k, "edicao_no_destino", "media")
                             editados[i] += 1
-                            fora.add(k)
-                    for k, rid in grp[i].items():  # J-10: decidido por registro, depois da fase B
-                        if k not in fora and k in o and k in d:
-                            bc.por(rid, (i, rid, k, o[k], d[k][0]))
                             fora.add(k)
                     so[i] += sum(cf.elemento(k, v) for k, v in o.items() if k not in fora)
                     sd[i] += sum(cf.elemento(k, v[0]) for k, v in d.items() if k not in fora)
@@ -7824,12 +7829,18 @@ class CargaMapa(carga.Carga):
             # J-10: registro de destino adotado por várias linhas (pelo id)
             for j in range(bc.n):
                 gs = {}
-                for i, rid, k, ho, hd in bc.balde(j):
-                    gs.setdefault((i, rid), []).append((k, ho, hd))
+                for i, rid, k, ho, hd, ed in bc.balde(j):
+                    gs.setdefault((i, rid), []).append((k, ho, hd, ed))
                 for (i, _), ms in gs.items():
-                    if len(ms) > 1 and self._grupo_coerente(ms):
+                    if len(ms) > 1 and self._grupo_coerente([m[:3] for m in ms]):
                         nad[i] += len(ms)
-                        ms = [(k, hd, hd) for k, _, hd in ms]
+                        ms = [(k, hd, hd) for k, _, hd, _ in ms]
+                    else:  # o `_conferir` do caminho antigo: diferente com rastro de edição, pendência e fora da soma
+                        for k, ho, hd, ed in ms:
+                            if ed and ho != hd:
+                                self._pendencia(t, k, "edicao_no_destino", "media")
+                                editados[i] += 1
+                        ms = [(k, ho, hd) for k, ho, hd, ed in ms if not (ed and ho != hd)]
                     so[i] += sum(cf.elemento(k, ho) for k, ho, _ in ms)
                     sd[i] += sum(cf.elemento(k, hd) for k, _, hd in ms)
                 del gs
