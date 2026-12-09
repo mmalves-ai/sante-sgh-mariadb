@@ -17,6 +17,7 @@ Destino (idempotente; rodar de novo não duplica):
   os que o de-para do conector procura; outro código novo da ANS vira o termo sem acento);
 - via_acesso_cirurgico (tabela 61: via de acesso; código pelo termo sem acento, codigo_tiss e versao_tiss da planilha;
   o percentual de remuneração não vem da ANS e fica como o hospital definir);
+- motivo_glosa (tabela 38: mensagens de glosa; código, descrição e vigência da planilha, versao_fonte da edição);
 - versao_padrao_tiss (tabela 69: versões do componente de comunicação, componente 'troca'; o código 'MM.mm.pp' da
   planilha vira 'M.mm.pp', a forma do de-para versao_tiss do conector; vigência da planilha).
 As tabelas 18, 19, 20 e 22 (TUSS de diárias e taxas, materiais, medicamentos e procedimentos) não estão nesta planilha:
@@ -273,6 +274,24 @@ def gerar_sql(tabelas, versao, sha):
         p.append("INSERT INTO via_acesso_cirurgico (codigo, descricao, ativo, codigo_tiss, versao_tiss, vigencia_inicio, "
                  f"criado_em, versao) VALUES\n{vals}\nON DUPLICATE KEY UPDATE codigo_tiss = VALUES(codigo_tiss), "
                  "versao_tiss = VALUES(versao_tiss), vigencia_inicio = VALUES(vigencia_inicio);")
+    if "38" in tabelas:
+        # S8-E (09/12/2026): motivo_glosa (tabela 38, mensagens de glosa) é o catálogo oficial que o item da conta, a
+        # glosa e o recurso referenciam pelo código; sem ele, 405 mil itens glosados ficavam sem motivo (pendência
+        # codigo_inexistente_destino) e sem a situação glosado. O início de vigência é o da planilha, ou o da edição.
+        linhas = []
+        for c, d, a, f in tabelas["38"]["termos"]:
+            ini = a or vig
+            if not ini:
+                AVISOS.append(f"tabela 38, código {c}: sem início de vigência na planilha nem na edição, fora")
+                continue
+            linhas.append(f"({_q(c[:10])}, {_q(d[:500])}, {_q(ini)}, {_q(f)}, {_q(versao)}, UTC_TIMESTAMP(3), 1)")
+        if linhas:
+            p.append("INSERT INTO motivo_glosa (codigo_tuss, descricao, vigencia_inicio, vigencia_fim, versao_fonte, "
+                     "criado_em, versao) VALUES\n" + ",\n".join(linhas) + "\nON DUPLICATE KEY UPDATE "
+                     "descricao = VALUES(descricao), vigencia_inicio = VALUES(vigencia_inicio), "
+                     "vigencia_fim = VALUES(vigencia_fim), "
+                     "alterado_em = IF(versao_fonte <=> VALUES(versao_fonte), alterado_em, UTC_TIMESTAMP(3)), "
+                     "versao_fonte = VALUES(versao_fonte);")
     if "69" in tabelas:
         linhas = []
         for c, d, a, f in tabelas["69"]["termos"]:
@@ -302,7 +321,7 @@ def carregar(banco: str) -> dict:
         # o domínio "tipo de tabela" não depende da planilha: as tabelas próprias entram mesmo sem ela
         _sql(banco, gerar_sql({}, "", ""))
         return {"termo_terminologia": 0, "carater_atendimento_tiss": 0, "conselho_classe": 0, "carater_admissao": 0,
-                "via_acesso_cirurgico": 0, "versao_padrao_tiss": 0}
+                "via_acesso_cirurgico": 0, "versao_padrao_tiss": 0, "motivo_glosa": 0}
     arquivo, versao = reg
     tabelas, avisos = ler(arquivo)
     AVISOS.extend(avisos)
@@ -316,7 +335,9 @@ def carregar(banco: str) -> dict:
                 "(SELECT COUNT(*) FROM conselho_classe), (SELECT COUNT(*) FROM terminologia WHERE tipo = 'dominio_tiss'), "
                 "(SELECT COUNT(*) FROM carater_admissao WHERE codigo_tiss IS NOT NULL), "
                 "(SELECT COUNT(*) FROM via_acesso_cirurgico WHERE codigo_tiss IS NOT NULL), "
-                "(SELECT COUNT(*) FROM versao_padrao_tiss WHERE componente = 'troca')").split()
+                "(SELECT COUNT(*) FROM versao_padrao_tiss WHERE componente = 'troca'), "
+                "(SELECT COUNT(*) FROM motivo_glosa)").split()
     return {"termo_terminologia": int(cont[0]), "carater_atendimento_tiss": int(cont[1]),
             "conselho_classe": int(cont[2]), "terminologia": int(cont[3]), "carater_admissao": int(cont[4]),
-            "via_acesso_cirurgico": int(cont[5]), "versao_padrao_tiss": int(cont[6])}
+            "via_acesso_cirurgico": int(cont[5]), "versao_padrao_tiss": int(cont[6]),
+            "motivo_glosa": int(cont[7])}

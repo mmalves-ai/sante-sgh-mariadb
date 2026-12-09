@@ -189,7 +189,7 @@ FCLANEXT	#data_hora:DATA,HORA	conta_hospitalar_item.realizado_em				L8-06: reali
 FCLANEXT	#data_hora:DATA,HORA_FINAL,HORA	conta_hospitalar_item.realizado_fim_em				L8-06: fim da realização; antes do início passa para o dia seguinte (virada_de_dia)
 FCLANEXT	QTDE	conta_hospitalar_item.quantidade	decimal			L8-06: quantidade; zero ou negativa: CHECK recusa, visível
 FCLANEXT	UNIT_C	conta_hospitalar_item.valor_unitario	decimal			L8-06: valor unitário cobrado (4 casas)
-FCLANEXT	PERC	conta_hospitalar_item.percentual_cobranca	decimal_nao_negativo			L8-06: percentual de cobrança (múltiplos, via de acesso); nulo: padrão 100; C10 (carga real): negativo (medido só em material: -10, -15, -20, -25, -50 em 1.138 de 25.143 itens do recorte; o valor total já é unitário x quantidade) é ajuste de preço da origem, não percentual de cobrança: vira o padrão 100 com valor_fora_do_dominio (antes: CHECK 4025 recusava o item)
+FCLANEXT	PERC	conta_hospitalar_item.percentual_reducao_acrescimo	decimal			S8-E (09/12): redução (negativo) ou acréscimo (positivo) RELATIVO já aplicado no valor unitário (medido na origem: total = quantidade x unitário em 4,3 milhões de itens com qualquer percentual; o gatilho do lançamento divide o valor por (percentual + 100) / 100; material -50 a +38,24 por fonte pagadora, procedimento -50 via de acesso e +30 urgência); 0 = sem ajuste. Antes ia a percentual_cobranca, que o domínio aplica por cima: 3,1 milhões de itens com cobrança 0 e 423 mil negativos com valor_fora_do_dominio. O item migrado fica com o padrão 100 de percentual_cobranca (o total já está no unitário)
 FCLANEXT	VLR_CH	conta_hospitalar_item.valor_honorario	decimal			L8-06: valor do honorário
 FCLANEXT	VLR_COP	conta_hospitalar_item.valor_custo_operacional	decimal			L8-06: custo operacional
 FCLANEXT	VLR_FILME	conta_hospitalar_item.valor_filme	decimal			L8-06: valor do filme
@@ -197,7 +197,8 @@ FCLANEXT	CH	conta_hospitalar_item.quantidade_ch	decimal			L8-06: quantidade de c
 FCLANEXT	VLR_DESC	conta_hospitalar_item.valor_desconto	decimal			L8-06: desconto
 FCLANEXT	VALOR_C	conta_hospitalar_item.valor_total	decimal			L8-06: valor total cobrado do item; vazio: NOT NULL recusa, visível
 FCLANEXT	VLR_PG	conta_hospitalar_item.valor_pago	decimal			L8-06: valor pago pela fonte pagadora
-FCLANEXT	PACOTE	conta_hospitalar_item.pertence_pacote	booleano_sn			L8-06: S/N
+FCLANEXT	PACOTE	conta_hospitalar_item.pertence_pacote	codigo_char	valores		S8-E (09/12): S item dentro do pacote (não cobrado à parte), N fora, X a linha do próprio pacote, cobrada (medido na origem: nas 19.838 contas com X, o total da conta = soma dos itens menos os S em 19.829, e = soma dos X em 19.706); X não pertence ao pacote e vira tipo_valorizacao pacote (linha seguinte); pares em valores.d
+FCLANEXT	PACOTE	conta_hospitalar_item.tipo_valorizacao	codigo_char	valores		S8-E (09/12): a linha X da origem é o próprio pacote cobrado: valorização por pacote; S e N, por tabela (o padrão); pares em valores.d
 FCLANEXT	ID_TBCBOPRO_TITULAR	conta_hospitalar_item.executante_profissional_id			ref:TBCBOPRO>ID_TBPROFIS>TBPROFIS	L8-06: executante pela inscrição no conselho
 FCLANEXT	ID_TBCBOPRO_SOLICITANTE	conta_hospitalar_item.solicitante_profissional_id			ref:TBCBOPRO>ID_TBPROFIS>TBPROFIS	L8-06: solicitante pela inscrição no conselho
 FCLANEXT	CDC	conta_hospitalar_item.centro_custo_id			ref:TBCENCUS	L8-06: centro de custo; 0 = nenhum

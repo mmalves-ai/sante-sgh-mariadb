@@ -225,6 +225,51 @@ class TecnicaPeloMotor(unittest.TestCase):
         self.assertEqual(self._um("REPROEXT", 5)[:2], (None, ["valor_fora_do_dominio"]))
 
 
+class PercentualEPacotePeloMotor(unittest.TestCase):
+    """S8-E: pelo motor (`_valores`) com a declaração real da FCLANEXT. O percentual da origem é RELATIVO e já está no
+    valor unitário: vai a percentual_reducao_acrescimo (negativo, zero e positivo, sem pendência) e o percentual de
+    cobrança fica no padrão 100 (nunca 0 nem o ajuste); PACOTE S/N/X: S dentro do pacote, X a linha do próprio pacote
+    (valorização por pacote, fora de outro pacote), sem valor_fora_do_dominio; letra sem par segue visível."""
+    INFO = {"percentual_reducao_acrescimo": (True, "decimal", None, False, None),
+            "percentual_cobranca": (False, "decimal", None, False, 100),
+            "pertence_pacote": (False, "tinyint", None, False, 0),
+            "tipo_valorizacao": (False, "varchar", 20, False, "tabela")}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.plano = {p["tabela"]: p for p in carga_mapa.planejar(mapa.carregar_execucao(), {"FCLANEXT"})}
+
+    def _um(self, linha):
+        from testes._motor_recusas_falso import motor
+        c = [x for x in self.plano["FCLANEXT"]["colunas"]["conta_hospitalar_item"] if x["destino"] in self.INFO]
+        p = {"tabela": "FCLANEXT", "destinos": ["conta_hospitalar_item"], "duas_fases": set(),
+             "colunas": {"conta_hospitalar_item": c}}
+        cm = motor(todas=lambda sql, a=(): [])
+        cm._cod, cm.data_carga = {}, datetime.date(2026, 12, 9)
+        cm.info = {"conta_hospitalar_item": dict(self.INFO)}
+        vals, _campos, pend, recusa, _ = cm._valores(p, {"PERC": None, "PACOTE": "N", **linha}, "1")
+        self.assertIsNone(recusa)
+        return vals["conta_hospitalar_item"][0][1], sorted({x[0] for x in pend})
+
+    def test_percentual_relativo_nao_vai_a_cobranca(self):
+        import decimal
+        self.assertNotIn("percentual_cobranca", {c["destino"] for c in
+                                                 self.plano["FCLANEXT"]["colunas"]["conta_hospitalar_item"]})
+        for perc in ("-20.00", "-50.00", "0.00", "38.24", "30.00"):
+            v, pend = self._um({"PERC": decimal.Decimal(perc)})
+            self.assertEqual(pend, [], perc)
+            self.assertEqual(v.get("percentual_reducao_acrescimo"), decimal.Decimal(perc), perc)
+            self.assertNotIn("percentual_cobranca", v, perc)
+
+    def test_pacote_s_n_x(self):
+        for letra, dentro, valorizacao in (("S", 1, "tabela"), ("N", 0, "tabela"), ("X", 0, "pacote")):
+            v, pend = self._um({"PACOTE": letra})
+            self.assertEqual(pend, [], letra)
+            self.assertEqual((int(v["pertence_pacote"]), v["tipo_valorizacao"]), (dentro, valorizacao), letra)
+        _v, pend = self._um({"PACOTE": "Q"})
+        self.assertEqual(pend, ["valor_fora_do_dominio"])
+
+
 class Regras(unittest.TestCase):
     def test_conversoes_da_fatia(self):
         a = sentinela.aplicar

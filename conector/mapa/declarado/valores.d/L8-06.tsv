@@ -40,3 +40,9 @@ RIPROEXT	TECNICA	conta_hospitalar_item.tecnica_termo_terminologia_id	4	3	L8-06 (
 RIPROEXT	TECNICA	conta_hospitalar_item.tecnica_termo_terminologia_id	1		L8-06 (DSO-D): 1 = sem técnica (como REPROEXT): NULL sem pendência
 RIPROEXT	TECNICA	conta_hospitalar_item.tecnica_termo_terminologia_id	0		L8-06 (DSO-D): 0 = sem técnica (como REPROEXT): NULL sem pendência
 RIPROEXT	TECNICA	conta_hospitalar_item.tecnica_termo_terminologia_id			L8-06 (DSO-D): vazio: sem técnica, NULL
+FCLANEXT	PACOTE	conta_hospitalar_item.pertence_pacote	S	1	S8-E: item dentro do pacote
+FCLANEXT	PACOTE	conta_hospitalar_item.pertence_pacote	N	0	S8-E: item fora do pacote
+FCLANEXT	PACOTE	conta_hospitalar_item.pertence_pacote	X	0	S8-E: linha do próprio pacote, cobrada: não pertence a outro pacote
+FCLANEXT	PACOTE	conta_hospitalar_item.tipo_valorizacao	S	tabela	S8-E: item do pacote: o padrão
+FCLANEXT	PACOTE	conta_hospitalar_item.tipo_valorizacao	N	tabela	S8-E: item fora do pacote: o padrão
+FCLANEXT	PACOTE	conta_hospitalar_item.tipo_valorizacao	X	pacote	S8-E: linha do próprio pacote cobrado
