@@ -141,7 +141,9 @@ class Plano(unittest.TestCase):
         self.assertEqual(sit[0]["valores"], {"1": "glosado", "0": "lancado", "": "lancado"})  # C12: só com motivo
         self.assertEqual([c["coluna"] for c in sit], ["GLOSADO", "=lancado", "=~lancado"])
         self.assertEqual(tuple(it["motivo_glosa_id"]["cod"]), ("motivo_glosa", "codigo_tuss"))
-        self.assertEqual(it["tecnica_termo_terminologia_id"]["depara"], "tiss:48")
+        tec = it["tecnica_termo_terminologia_id"]
+        self.assertEqual((tec["depara"], tec["cod_tiss"]), ("valores", "48"))  # DSO-D: a letra pelo de-para declarado
+        self.assertEqual({k: v for k, v in tec["valores"].items() if v}, {"C": "1", "V": "2", "R": "3"})
         tr = self.cols("FCLANEXT", "trilha_auditoria")
         self.assertEqual((tr["entidade"]["coluna"], tr["entidade_id"]["coluna"]), ("=conta_hospitalar_item", "@id"))
         self.assertTrue(mapa.opcoes_destino([x for x in self.mapa["colunas_decl"]
@@ -157,7 +159,9 @@ class Plano(unittest.TestCase):
             self.assertEqual(self.cols(t, "trilha_auditoria")["entidade"]["coluna"], ent, t)
             self.assertEqual(self.cols(t, "trilha_auditoria")["dados_depois"]["coluna"], "#retrato:*", t)
         for t in ("REPROEXT", "RIPROEXT"):
-            self.assertEqual(self.cols(t, "conta_hospitalar_item")["tecnica_termo_terminologia_id"]["depara"], "tiss:48")
+            tec = self.cols(t, "conta_hospitalar_item")["tecnica_termo_terminologia_id"]
+            self.assertEqual((tec["depara"], tec["cod_tiss"]), ("valores", "48"), t)
+            self.assertEqual({k: v for k, v in tec["valores"].items() if v}, {"2": "1", "3": "2", "4": "3"}, t)
 
     def test_procedimento_externo_principal_e_retrato(self):
         # recusas fase 3: o principal da REPROEXT e da RIPROEXT é o procedimento do atendimento (opção `principal`
@@ -173,6 +177,53 @@ class Plano(unittest.TestCase):
         self.assertEqual(len(r), 1)
         self.assertNotEqual(r[0], "#retrato:*")
         self.assertLessEqual(len(r[0].split(":", 1)[1].split(",")), 8)
+
+class TecnicaPeloMotor(unittest.TestCase):
+    """DSO-D: a técnica do item da conta passa pelo motor (`_valores`) com a declaração real: a letra (FCLANEXT) ou o
+    número (REPROEXT) da origem vira o código do termo da TISS 48 e o id dele; N e 0/1 ficam NULL sem pendência; a
+    letra sem par fica NULL e visível (valor_fora_do_dominio), nunca catalogo_codigo_inexistente."""
+    TERMOS = {"1": 901, "2": 902, "3": 903}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.plano = {p["tabela"]: p for p in carga_mapa.planejar(mapa.carregar_execucao(), {"FCLANEXT", "REPROEXT"})}
+
+    def _um(self, t, valor):
+        from testes._motor_recusas_falso import motor
+        c = [x for x in self.plano[t]["colunas"]["conta_hospitalar_item"]
+             if x["destino"] == "tecnica_termo_terminologia_id"]
+        p = {"tabela": t, "destinos": ["conta_hospitalar_item"], "duas_fases": set(),
+             "colunas": {"conta_hospitalar_item": c}}
+        sqls = []
+
+        def todas(sql, a=()):
+            sqls.append(a)
+            return [(self.TERMOS[a[1]],)] if a[0] == "48" and a[1] in self.TERMOS else []
+        cm = motor(todas=todas)
+        cm._cod, cm.data_carga = {}, datetime.date(2026, 12, 9)
+        cm.info = {"conta_hospitalar_item": {"tecnica_termo_terminologia_id": (True, "bigint", None, False, 0)}}
+        vals, _campos, pend, recusa, _ = cm._valores(p, {"TECNICA": valor}, "1")
+        self.assertIsNone(recusa)
+        v = vals["conta_hospitalar_item"][0][1].get("tecnica_termo_terminologia_id")
+        return v, sorted({x[0] for x in pend}), sqls
+
+    def test_letras_do_item(self):
+        for letra, termo in (("C", 901), ("V", 902), ("R", 903)):
+            v, pend, sqls = self._um("FCLANEXT", letra)
+            self.assertEqual((v, pend), (termo, []), letra)
+            self.assertEqual(sqls[-1][0], "48")  # só na terminologia TISS 48
+        for sem in ("N", "n", None):
+            self.assertEqual(self._um("FCLANEXT", sem)[:2], (None, []), sem)
+        v, pend, _ = self._um("FCLANEXT", "d")
+        self.assertEqual((v, pend), (None, ["valor_fora_do_dominio"]))
+
+    def test_numero_do_complemento(self):
+        for n, termo in ((2, 901), (3, 902), (4, 903)):
+            self.assertEqual(self._um("REPROEXT", n)[:2], (termo, []), n)
+        for sem in (0, 1):
+            self.assertEqual(self._um("REPROEXT", sem)[:2], (None, []), sem)
+        self.assertEqual(self._um("REPROEXT", 5)[:2], (None, ["valor_fora_do_dominio"]))
+
 
 class Regras(unittest.TestCase):
     def test_conversoes_da_fatia(self):

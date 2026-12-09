@@ -100,7 +100,8 @@ PAIS_EXTERNOS = {"TBCONVEN": ["1", "2", "3"], "TBTISSSCHEMA": ["1", "2"], "FCCTA
                  "TBMATMED": ["7", "7/item_faturavel", "8"]}
 # a conferência cria só as tabelas de destino da fatia: o estabelecimento único do cliente de exemplo vem daqui
 # e os catálogos oficiais usados (papel do carregador oficial): versão TISS 3.05.00 de troca e o termo '1' da
-# terminologia TISS 48 (técnica utilizada); o termo '5' fica ausente
+# terminologia TISS 48 (técnica utilizada); a origem guarda C (item) e 2 (complemento), ligados ao termo '1'
+# pelo de-para declarado
 PREPARO_DESTINO = ";\n".join([
     "CREATE TABLE IF NOT EXISTS estabelecimento (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,"
     " nome VARCHAR(40) NOT NULL); INSERT INTO estabelecimento (nome) VALUES ('Unidade exemplo')",
@@ -289,7 +290,7 @@ def _rodada3(ins):
         # presumido, motivo no retrato; antes o CHECK da glosa recusava)
         fin = {1: dict(GLOSADO="T", MOTGLO=1001, VLR_PG=D("60"), DT_PG=DA(2025, 5, 10), VLR_RE=D("40.12"),
                        QTD_RE=D("1"), DT_RE=DA(2025, 5, 20), MOTREA=2, N_PROCES="PROC-EX-1", NOTA=123456,
-                       TECNICA="1", COD_AUTORIZ="AUT-EX-1", USUARIO="usuario.exemplo",
+                       TECNICA="C", COD_AUTORIZ="AUT-EX-1", USUARIO="usuario.exemplo",
                        SEQUENCIAL_ITEM_FATURADO=1),
                2: dict(GLOSADO="n", MOTGLO=0, USUARIO="usuario.fora", NOTA=0, COD_AUTORIZ="  "),
                7: dict(GLOSADO="T", MOTGLO=9999)}.get(i, {})
@@ -297,10 +298,11 @@ def _rodada3(ins):
           HORA=h, HORA_FINAL=hf, QTDE=qt, UNIT_C=D("100.1234"), VALOR_C=D("100.12"), PACOTE="N", PROCTO=1, LOCAL=1,
           ATO=42, ID_TBCBOPRO_TITULAR=1, CDC=1, VLR_CH=D("10"), OBS="Observação de exemplo", **fin)
     # complementos do item: lote do imunobiológico e técnica
-    q("REPROEXT", REG=1, PROCTO=1, CRM=1, SEQ=1, ATO=1, ID_FCLANEXT=1, LOTE="LOTE-EX-1", TECNICA=1)
+    # DSO-D: técnica 2 da origem = convencional = termo 1 da TISS 48
+    q("REPROEXT", REG=1, PROCTO=1, CRM=1, SEQ=1, ATO=1, ID_FCLANEXT=1, LOTE="LOTE-EX-1", TECNICA=2)
     q("REPROEXT", REG=1, PROCTO=1, CRM=1, SEQ=2, ATO=1, ID_FCLANEXT=3, LOTE="LOTE-EX-2")  # item recusado
     q("REPROEXT", REG=1, PROCTO=1, CRM=1, SEQ=3, ATO=1, ID_FCLANEXT=None, LOTE="LOTE-EX-3")  # sem item
-    q("RIPROEXT", REG=1, CONTA=1.0, PROCTO=1, SEQ=1, ID_FCLANEXT=2, TECNICA=5)  # técnica fora do catálogo
+    q("RIPROEXT", REG=1, CONTA=1.0, PROCTO=1, SEQ=1, ID_FCLANEXT=2, TECNICA=5)  # fora do de-para
     # produção do repasse (C11: o ATO 42 do item é grupo de ato, sem grau de participação igual; a função é o titular)
     for i, it, dt in [(1, 1, DT(2025, 3, 31, 18)), (2, 3, DT(2025, 3, 31)), (3, 1, None)]:  # 2: item recusado; 3: sem data (C10: a do item, gravada)
         q("FCINTEGRPA", ID=i, ID_TBTIPOLANCVLR=1, ID_FCLANEXT=it, ID_RPLANEVE=1, VALOR=D("30"), PERCENTUAL=D("30"),
@@ -352,7 +354,7 @@ ESPERADO_R3 = {
     "FCLANEXT": _e(4, pai_inexistente=5, restricao_destino_1048=4, restricao_destino_4025=1, virada_de_dia=1,
                    codigo_inexistente_destino=1, valor_presumido=1),
     "REPROEXT": _e(1, pai_inexistente=1, pai_pendente=1),
-    "RIPROEXT": _e(1, catalogo_codigo_inexistente=1),
+    "RIPROEXT": _e(1, valor_fora_do_dominio=1),
     "FCINTEGRPA": _e(2, pai_pendente=1, valor_presumido=1),  # 3: data estimada pela do item, visível (presumida)
     "FCLANAUD": _e(2, pai_inexistente=2),
     # item 3 recusado: a trilha dele também (pai_pendente); item 99 nunca visto: grava com o item NULL
