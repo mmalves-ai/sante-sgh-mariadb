@@ -140,12 +140,18 @@ def resolver(cr, ctl, eid, cadeia=None, pular=None, nao_lidas=None):
     CONECTOR_SO, CONECTOR_ADIAR) não foi relida, e a pendência dela nunca é resolvida por ausência (a execução 57, só
     de três tabelas, marcou resolvidas 832 horários, 280 glicemias, 1.863 substituições e 4.363 filtradas de outras).
 
+    S8-F: a pendência da recusa cuja causa segue no controle (`conector_origem` da mesma tabela e chave, viva, com
+    `regra_recusa` igual à regra) nunca é resolvida, qualquer que seja o caminho (tabela fora da passada, eco perdido).
+    Medido em 09/12 (controle do ensaio, exec 87): 63 recusas de 40 tabelas (PSBENEFI, PSBENCPL, PSATVASS, PSPLNASS,
+    TBFORNEC...) só com pendência resolvida (execuções 53, 61 e 63, parciais anteriores ao achado 148).
+
     Devolve o número de linhas marcadas."""
     from . import carga, continuar, controle
     cad = sorted(set(int(x) for x in (cadeia or ())) | {int(eid)})
     # decisão 65: a agregada e o aviso agregável antigo (linha a linha) nunca são resolvidos por ausência
     nao_agreg = " AND NOT (p.gravidade='baixa' AND p.regra IN (%s))" % ",".join(
         "'%s'" % r for r in sorted(carga.AGREGADAS))
+    nao_agreg += _CAUSA_PRESENTE.format(b=ctl)
     ids = ",".join(str(x) for x in cad)
     sets = ("UPDATE `{b}`.pendencia p SET p.situacao='resolvida', p.resolvida_execucao_id=%s,"
             " p.alterado_em=UTC_TIMESTAMP(3), p.versao=p.versao+1").format(b=ctl)
@@ -169,6 +175,33 @@ def resolver(cr, ctl, eid, cadeia=None, pular=None, nao_lidas=None):
                    " AND n.regra=p.regra AND n.chave_original <=> p.chave_original)").format(b=ctl, ids=ids),
                   (eid, eid, eid))
         n += c.rowcount
+    return n
+
+
+# S8-F: a causa da pendência de recusa ainda está no controle (a linha da origem segue recusada pela mesma regra)
+_CAUSA_PRESENTE = (" AND NOT EXISTS (SELECT 1 FROM `{b}`.conector_origem o WHERE o.tabela_origem=p.tabela_origem"
+                   " AND o.chave_original=p.chave_original AND o.regra_recusa=p.regra AND o.excluido_em IS NULL)")
+
+
+def reabrir_com_causa_presente(cr, ctl, tabelas):
+    """S8-F, reparo: reabre a pendência de recusa dada como resolvida com a causa ainda presente (ver `resolver`), só
+    a da execução mais recente de cada (tabela, chave, regra) e só quando nenhuma da mesma chave e regra está aberta.
+    `tabelas`: as tabelas da origem a reparar (lista explícita: a varredura é pelo índice da pendência por tabela).
+    Devolve o número de linhas reabertas."""
+    n = 0
+    with cr.cursor() as c:
+        for t in sorted({str(x) for x in tabelas or () if x}):
+            c.execute(("UPDATE `{b}`.pendencia p JOIN (SELECT r.regra, r.chave_original, MAX(r.execucao_id) e"
+                       " FROM `{b}`.pendencia r JOIN `{b}`.conector_origem o ON o.tabela_origem=r.tabela_origem"
+                       " AND o.chave_original=r.chave_original AND o.regra_recusa=r.regra AND o.excluido_em IS NULL"
+                       " WHERE r.tabela_origem=%s AND r.situacao='resolvida' AND r.amostra IS NULL"
+                       " AND NOT EXISTS (SELECT 1 FROM `{b}`.pendencia a WHERE a.tabela_origem=r.tabela_origem"
+                       " AND a.regra=r.regra AND a.chave_original=r.chave_original AND a.situacao='aberta')"
+                       " GROUP BY r.regra, r.chave_original) u ON p.tabela_origem=%s AND p.regra=u.regra"
+                       " AND p.chave_original=u.chave_original AND p.execucao_id=u.e"
+                       " SET p.situacao='aberta', p.resolvida_execucao_id=NULL, p.alterado_em=UTC_TIMESTAMP(3),"
+                       " p.versao=p.versao+1").format(b=ctl), (t, t))
+            n += c.rowcount
     return n
 
 
