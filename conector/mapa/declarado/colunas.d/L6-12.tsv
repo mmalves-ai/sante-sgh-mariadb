@@ -95,6 +95,7 @@ PRALERGIAPAC	ID_TBALERGIA	alergia_paciente.alergeno_id				alérgeno; sem pai o C
 PRALERGIAPAC	=alergia	alergia_paciente.tipo_registro				a origem só registra alergia
 PRALERGIAPAC	OBSERVACAO	alergia_paciente.observacao	texto			observação
 PRALERGIAPAC	ID_PRCABEVOL	alergia_paciente.registrado_em	data_hora		ref:PRCABEVOL>DATA_HORA_EVOLUCAO	registrada no momento clínico do registro (encadeada terminada em coluna)
+PRALERGIAPAC	ID_PRCABEVOL	alergia_paciente.registrado_em	data_hora		ref:PRCABEVOL>DATA_HORA_LANCAMENTO;presumida;concorrente	S8-B2: registro de origem com data clínica sentinela (1 na ProntoCardio, ano 1899): vale a data de lançamento do registro, a mesma presunção do registro_assistencial.data_hora_clinica
 PRALERGIAPAC	ID_PRCABEVOL	alergia_paciente.registrado_profissional_id			ref:PRCABEVOL>ID_TBCBOPRO_EVOLUCAO>TBCBOPRO>ID_TBPROFIS>TBPROFIS	autor do registro (encadeada)
 PRALERGIAPAC	RETIRAR_VINCULO_PACIENTE	alergia_paciente.ativa	booleano_sn	valores		retirada do paciente = inativa (valores.d/L6-12.tsv: S->0, N->1; nulo fica o padrão ativa)
 PRALERGIAPAC	RETIRAR_VINCULO_PACIENTE	alergia_paciente.motivo_inativacao	booleano_sn	valores		motivo fixo da retirada migrada (valores.d/L6-12.tsv; F: sem motivo)
@@ -105,6 +106,7 @@ PRALERGIAPAC	@id	alergia_paciente_evento.alergia_paciente_id				evento ligado à
 PRALERGIAPAC	=inclusao	alergia_paciente_evento.operacao				evento de inclusão da alergia
 PRALERGIAPAC	=inclusao	alergia_paciente_evento.evento				o evento migrado é a inclusão no registro clínico (momento e autor do registro); a inativação fica na própria alergia (inativado_em e inativado_por_usuario_id)
 PRALERGIAPAC	ID_PRCABEVOL	alergia_paciente_evento.ocorrido_em	data_hora		ref:PRCABEVOL>DATA_HORA_EVOLUCAO	momento da inclusão = momento clínico do registro (encadeada)
+PRALERGIAPAC	ID_PRCABEVOL	alergia_paciente_evento.ocorrido_em	data_hora		ref:PRCABEVOL>DATA_HORA_LANCAMENTO;presumida;concorrente	S8-B2: data clínica sentinela no registro: a data de lançamento do registro, como no registro_assistencial
 PRALERGIAPAC	ID_PRCABEVOL	alergia_paciente_evento.registro_assistencial_id			ref:PRCABEVOL	registro da inclusão
 PRALERGIAPAC	ID_PRCABEVOL	alergia_paciente_evento.profissional_id			ref:PRCABEVOL>ID_TBCBOPRO_EVOLUCAO>TBCBOPRO>ID_TBPROFIS>TBPROFIS	autor do registro (encadeada)
 PRATESTREQIMP	@estabelecimento	documento_emitido.estabelecimento_id				único estabelecimento
@@ -423,6 +425,6 @@ PRPLANPRESC	DATA_HORA_INICIAL_VIGENCIA_UTC		texto			L6-12 r5 (ADR 0006): não ap
 PRPLANPRESC	DATA_HORA_FINAL_VIGENCIA_UTC		texto			L6-12 r5 (ADR 0006): não aproveitada: sem coluna no destino (lida pela via de outra coluna ou só da tela antiga)
 PRPLANPRESC	DATA_HORA_PRESCRICAO_UTC		texto			L6-12 r5 (ADR 0006): não aproveitada: sem coluna no destino (lida pela via de outra coluna ou só da tela antiga)
 PRPLANPRESC	DATA_HORA_GRAVACAO_UTC		texto			L6-12 r5 (ADR 0006): não aproveitada: sem coluna no destino (lida pela via de outra coluna ou só da tela antiga)
-PRASS_DOC_PREXAMEASS	ID_PREXAMEASSINATURA	exame_item_assinatura.id			ref:PREXAMEASSINATURA;complementa	L6-12 r5 (ADR 0006): COMPLEMENTA a assinatura do exame (L7-04) com o documento desta ligação; assinatura recusada: pai_pendente
+PRASS_DOC_PREXAMEASS	ID_PREXAMEASSINATURA	exame_item_assinatura.id			ref:PREXAMEASSINATURA;complementa;so_se:ID_PREXAMEASSINATURA>PREXAMEASSINATURA>ID_SILANEXA=||ID_PREXAMEASSINATURA>PREXAMEASSINATURA>ID_SILANEXA>SILANEXA>ID!assinatura_exame_excluido_origem	L6-12 r5 (ADR 0006): COMPLEMENTA a assinatura do exame (L7-04) com o documento desta ligação; assinatura recusada: pai_pendente; S8-B2: o documento da assinatura de exame excluído na origem segue o filtro da própria assinatura (mesma prova, assinatura_exame_excluido_origem; 148 na ProntoCardio eram pai_pendente)
 PRASS_DOC_PREXAMEASS	ID_PRASSINATURA_DOC	exame_item_assinatura.documento_prontuario_id			ref:PRASSINATURA_DOC>ID_PRASSINATURA_CAB>PRASSINATURA_CAB	L6-12 r5 (ADR 0006): documento do prontuário pelo evento -> cabeçalho (mesmo caminho da L7-04, gravado de novo pela ligação: idempotente)
 PRASS_DOC_PREXAMEASS	ID		chave_origem			L6-12 r5 (ADR 0006): não aproveitada: sem coluna no destino (lida pela via de outra coluna ou só da tela antiga)
