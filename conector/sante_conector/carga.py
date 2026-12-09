@@ -1737,7 +1737,9 @@ class Carga:
             k = "%s/%s" % (chave, sub)
             ant = self.existente.get("RICADPAC", {}).get(k)
             if ant is not None and ant[0] is not None:
-                self._reemitir_avisos("RICADPAC", k)
+                # S8-FC: paciente alterado no Importar (`pais_fora` na conciliação: a subentidade dele não é conferida)
+                # reemite a edição real do endereço/telefone; o igual é conferido de novo (reemitir seria eco)
+                self._reemitir_avisos("RICADPAC", k, alterada=not somar)
             if not somar:
                 if ant is not None and ant[0] is None and ant[3] not in FECHADAS:
                     self._pendencia("RICADPAC", k, ant[3] or "recusa_sem_regra_registrada", ant[4] or "baixa")

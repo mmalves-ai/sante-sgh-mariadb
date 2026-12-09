@@ -7667,8 +7667,16 @@ class CargaMapa(carga.Carga):
             dv = ndesv if i == 0 else sum(1 for k in desv if k in destino) if dt == alt else 0
             # I-2 (J-8): a desviada fica fora das somas, mas no alternativo o conteúdo é conferido: o resumo dela (no
             # principal, onde a pulada o deixa; senão no alternativo) contra o resumo do destino do alternativo
-            ddiv = sum(1 for k in desv if k in destino and (self.origem.get(ents0, {}).get(k)
-                                                             or org.get(k)) != destino[k][0]) if dt == alt else 0
+            ddiv = 0
+            if dt == alt:  # S8-FC: a desviada com rastro de edição no alternativo é conferida (edição real visível)
+                agp = self.aguardam.get(ents0, set())
+                for k in desv:
+                    if k in destino and (self.origem.get(ents0, {}).get(k) or org.get(k)) != destino[k][0]:
+                        if destino[k][1] and k not in aguardam and k not in agp:
+                            self._pendencia(t, k, "edicao_no_destino", "media")
+                            editados += 1
+                        else:
+                            ddiv += 1
             recusadas, descartadas, filtradas_ = carga.contar_recusadas(self.existente.get(t, {}), vistas, True)
             lidos = int(contagens.get(t, 0))
             if desd:
@@ -7813,7 +7821,15 @@ class CargaMapa(carga.Carga):
                         if dts[i] == alt:
                             dalt[i] += sum(1 for k in d if k in desv)
                             # I-2: o conteúdo da desviada no alternativo contra o resumo dela (principal, senão o dele)
-                            ddiv[i] += sum(1 for k in d if k in desv and (por[0][0].get(k) or o.get(k)) != d[k][0])
+                            # S8-FC: a desviada com rastro de edição (e não alterada na origem) é a edição real no
+                            # destino: pendência, como no `_conferir` (fora de `fora`, que só tira das somas)
+                            for k in d:
+                                if k in desv and (por[0][0].get(k) or o.get(k)) != d[k][0]:
+                                    if d[k][1] and k not in a and k not in por[0][1]:
+                                        self._pendencia(t, k, "edicao_no_destino", "media")
+                                        editados[i] += 1
+                                    else:
+                                        ddiv[i] += 1
                     # DSO-C (1): a linha de registro adotado por várias linhas (J-10) é decidida por registro, ANTES da
                     # edição, como no caminho antigo (`_conferir` com o `ajuste`): no registro coerente, a linha anterior
                     # só guardou o resumo de antes da última escrita (parcelas somadas de GECTRVMM: 31 registros com

@@ -27,7 +27,7 @@ def plano():
             "opcoes": {"princ": {"senao_destino": {"destino": "alt", "coluna": "valor"}}}}
 
 
-def rodar(fluxo, falta_no_alt=False, perdida=False, sem_j8=False, errada=False):
+def rodar(fluxo, falta_no_alt=False, perdida=False, sem_j8=False, errada=False, editada=False, pend=None, aguardam=None):
     ks = ["k%d" % i for i in range(N)]
     vistas = paralelo.CompactoPartes(set())
     origem = paralelo.CompactoPartes(ResumoOrigem())
@@ -40,7 +40,8 @@ def rodar(fluxo, falta_no_alt=False, perdida=False, sem_j8=False, errada=False):
             origem.despejar()
     ext = {k: ((None, b"", None, "regra_x", "alta") if k in RECUS else (1, b"", None, None, None)) for k in ks}
     linhas = {"princ": [(k, "v" + k, 0) for k in ks if k not in RECUS and k not in DESV and not (perdida and k == "k7")],
-              "alt": [(k, ("zz" if errada and k == "k130" else "w") + k, 0) for k in sorted(DESV)
+              "alt": [(k, ("zz" if (errada or editada) and k == "k130" else "w") + k, int(editada and k == "k130"))
+                      for k in sorted(DESV)
                       if not (falta_no_alt and k == "k120")]
               + [("k7/alt", "x7", 0)]}  # um secundário normal da mesma tabela no alternativo (chave com /alt)
     ctl = [(k,) for k in sorted(DESV)] + [("k5/alt",)]
@@ -48,8 +49,8 @@ def rodar(fluxo, falta_no_alt=False, perdida=False, sem_j8=False, errada=False):
     o_alt = ResumoOrigem()
     o_alt["k7"] = resumo("x7")
     c.__dict__.update({"vistas": {T: vistas}, "origem": {"princ": origem, "alt": o_alt},
-                       "aguardam": {}, "existente": {T: ext}, "_excluidas": {T: set()}, "pular": set(), "ctl": "ctl"})
-    c._pendencia = lambda *a, **kw: None
+                       "aguardam": aguardam or {}, "existente": {T: ext}, "_excluidas": {T: set()}, "pular": set(), "ctl": "ctl"})
+    c._pendencia = lambda *a, **kw: None if pend is None else pend.append(a[:3])
     c._nome_ent = lambda t, dt: dt
     c._info = lambda dt: {"versao": (True,), "alterado_em": (True,), "valor": (True,)}
 
