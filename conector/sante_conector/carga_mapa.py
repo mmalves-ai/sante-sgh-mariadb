@@ -1574,6 +1574,29 @@ def principal_da_origem(mapa_exec, tab):
     return dts[0]
 
 
+class _RidsVistos:
+    """S8-CC (2): ids de registro já vistos numa tabela, um bit por id em faixas de 32.768 ids (4 KiB por faixa usada;
+    ~0,1 B por id na numeração densa do destino), nunca um `int` num `set` (~60 B por linha). Id não inteiro ou
+    negativo: sempre "já visto" (consulta o controle: correto, só mais lento)."""
+    __slots__ = ("f",)
+
+    def __init__(self):
+        self.f = {}
+
+    def ver(self, rid):
+        """Marca `rid`; True se já estava marcado."""
+        if not isinstance(rid, int) or rid < 0:
+            return True
+        b, i = divmod(rid, 32768)
+        a = self.f.get(b)
+        if a is None:
+            a = self.f[b] = bytearray(4096)
+        j, m = i >> 3, 1 << (i & 7)
+        antes = a[j] & m
+        a[j] = a[j] | m
+        return bool(antes)
+
+
 class CargaMapa(carga.Carga):
     def __init__(self, leitor, cr, ctl, eid, imagem_id, mapa_exec, progresso=None, entidades_usadas=(),
                  sincronizar=False, limite_exclusao=None, confirmar_exclusao_em_massa=False, limite_global=None,
@@ -3162,6 +3185,35 @@ class CargaMapa(carga.Carga):
         ach = self.__dict__.get("_ad_chaves") or {}
         if cols and dt in ach and all(v.get(a) is not None for a in cols):
             ach[dt].add(_chave_adocao([v[a] for a in cols]))
+
+    def _somar_complemento(self, t, chave, dt, op, v):
+        """S8-C2 (`somar_no_complemento`): a linha que complementa o registro `v["id"]` grava nas colunas somadas a soma
+        dela com as das OUTRAS chaves desta tabela ligadas ao mesmo registro, pelo controle (as de execuções anteriores
+        e as desta execução já gravadas: a recusada fica no controle sem id e nunca entra na soma), relidas da origem;
+        sem outra chave, o valor da própria linha. S8-CC (revisão RC2): (1) só o registro que pode ter parcela consulta
+        o controle (pré-filtro PAR-A(3): mais de uma parcela desta tabela ou do pai no controle, parcela somada nesta
+        execução, ou id já visto nesta tabela); a linha comum não consulta nem esvazia a fila do bloco; (2) o visto é um
+        bit por id (`_RidsVistos`), sem guardar chave nem detalhe por linha, liberado ao fim da tabela."""
+        rid = v["id"]
+        vistos = self.__dict__.setdefault("_compl_vistos", {})
+        bits = vistos.get((t, dt))
+        if bits is None:
+            bits = vistos[(t, dt)] = _RidsVistos()
+        if not bits.ver(rid) and not self._compl_com_parcela(t, dt, rid, op):
+            return v
+        outras = self._parcelas_outras(t, dt, rid, chave)
+        if outras:
+            self._somar_parcelas(t, chave, op, v, sorted(outras))
+        return v
+
+    def _compl_com_parcela(self, t, dt, rid, op):
+        """S8-CC (1): o registro `rid` tem (ou ganhou nesta execução) mais de uma parcela: desta tabela no controle, ou
+        do pai (`ref:` da linha que complementa) no controle ou somada nesta execução (`_somar_na_adocao`)."""
+        novas = self.__dict__.get("_parcelas_novas") or {}
+        if rid in novas.get(t, ()) or rid in self._parcelas_rids(t, dt):
+            return True
+        pai = op.get("complementa_pai")
+        return bool(pai) and (rid in novas.get(pai, ()) or rid in self._parcelas_rids(pai, dt))
 
     def _somar_na_adocao(self, t, chave, dt, v, op, regra=None):
         """recusas-fase3 (R2b, `somar_na_adocao:<chave>`): a linha do secundário com a mesma chave única já gravada
@@ -6731,6 +6783,8 @@ class CargaMapa(carga.Carga):
                             kx = chave if i == 0 and not itens_principal else "%s/%s%s" % (
                                 chave, dt, "/" + suf if suf else "")
                             manter = False
+                            if op.get("somar_compl") and op.get("complementa") and v.get("id") is not None:
+                                self._somar_complemento(t, chave, dt, op, v)  # S8-C2: a soma das parcelas do pai
                             if dt == alt_p:  # R3a (correção): desviada no Sincronizar: o MESMO id do alternativo
                                 kx = chave
                                 alvo = self._atualizar[0] if self._atualizar is not None and ent_ant == dt else dup
@@ -6922,6 +6976,7 @@ class CargaMapa(carga.Carga):
         self._rl, self._rl_rid, self._rl_cache = None, None, {}
         self._rl_lote, self._rl_pos = [], {}
         self._ad_chaves, self._ad_lote = {}, {}
+        self.__dict__.pop("_compl_vistos", None)  # S8-CC (2): os vistos da tabela saem ao fim dela
         if self._salto is not None:
             n += self._salto["linhas"]
         self._salto = self._h_salto = self._salto_armado = None
