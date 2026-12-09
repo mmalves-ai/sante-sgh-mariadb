@@ -108,8 +108,11 @@ def _seq_antes(cm, p, ex):
     lido antes da numeração temporária (I-3) que o troca. Na regravação no lugar, `conflito` compara esse valor com o da
     origem: a edição feita pelo usuário só na `#seq` vira conflito registrado, nunca sobrescrita sem rastro."""
     cm._seq_antes = {}
+    if not cm._estado:  # nenhuma linha editada no destino: nada a guardar
+        return
     for dt in p["destinos"]:
-        cols = list(dict.fromkeys(c["destino"] for c in p["colunas"][dt] if c["coluna"].startswith("#seq:")))
+        cols = list(dict.fromkeys(c["destino"] for c in (p.get("colunas") or {}).get(dt, ())
+                                  if c["coluna"].startswith("#seq:")))
         if not cols:
             continue
         por_id = {}
