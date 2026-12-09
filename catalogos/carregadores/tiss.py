@@ -286,17 +286,19 @@ def gerar_sql(tabelas, versao, sha):
                 continue
             linhas.append(f"({_q(c[:10])}, {_q(d[:500])}, {_q(ini)}, {_q(f)}, {_q(versao)}, UTC_TIMESTAMP(3), 1)")
         if linhas:
-            # S8-E2: o motivo próprio do hospital (item_hospital, gravado pelo conector a partir do cadastro da
-            # origem) nunca é alterado pelo carregador oficial (ADR 0006, 4; como sigtap.py); o código oficial que
-            # sai da edição nova recebe o fim de vigência na véspera da edição (segue ligável, não some).
+            # S8-E2/E2C: o motivo próprio do hospital (item_hospital, gravado pelo conector a partir do cadastro da
+            # origem) só existe enquanto a edição oficial não traz o código: o código que a edição traz é oficial, e a
+            # linha do hospital vira a oficial (item_hospital FALSE, descrição, vigência e edição oficiais; o id e a
+            # ligação dos itens ficam). O código do hospital fora da edição nunca é alterado (o UPDATE de fim de
+            # vigência abaixo o exclui). O oficial que sai da edição nova recebe o fim na véspera (segue ligável).
             p.append("INSERT INTO motivo_glosa (codigo_tuss, descricao, vigencia_inicio, vigencia_fim, versao_fonte, "
                      "criado_em, versao) VALUES\n" + ",\n".join(linhas) + "\nON DUPLICATE KEY UPDATE "
-                     "descricao = IF(item_hospital, descricao, VALUES(descricao)), "
-                     "vigencia_inicio = IF(item_hospital, vigencia_inicio, VALUES(vigencia_inicio)), "
-                     "vigencia_fim = IF(item_hospital, vigencia_fim, VALUES(vigencia_fim)), "
-                     "alterado_em = IF(item_hospital OR versao_fonte <=> VALUES(versao_fonte), alterado_em, "
+                     "alterado_em = IF(NOT item_hospital AND versao_fonte <=> VALUES(versao_fonte), alterado_em, "
                      "UTC_TIMESTAMP(3)), "
-                     "versao_fonte = IF(item_hospital, versao_fonte, VALUES(versao_fonte));")
+                     "versao = versao + IF(item_hospital, 1, 0), "
+                     "descricao = VALUES(descricao), vigencia_inicio = VALUES(vigencia_inicio), "
+                     "vigencia_fim = VALUES(vigencia_fim), versao_fonte = VALUES(versao_fonte), "
+                     "motivo_item_hospital = NULL, item_hospital = FALSE;")
             if vig:
                 p.append("UPDATE motivo_glosa SET vigencia_fim = GREATEST(vigencia_inicio, "
                          f"DATE_SUB({_q(vig)}, INTERVAL 1 DAY)), alterado_em = UTC_TIMESTAMP(3), versao = versao + 1 "

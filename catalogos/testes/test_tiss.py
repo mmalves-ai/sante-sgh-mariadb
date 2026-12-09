@@ -120,14 +120,21 @@ class CarregadorTiss(unittest.TestCase):
         self.assertRegex(ins[0], r"\('1001', 'Número da carteira inválido', '2012-10-10', '20\d\d-\d\d-\d\d', '202609'")
         self.assertNotIn("motivo_glosa", self.mod.gerar_sql({}, "", ""))
 
-    def test_motivo_de_glosa_do_hospital_intocado_e_fim_de_quem_sai(self):
-        # S8-E2: o motivo próprio do hospital (item_hospital) não é alterado pela edição oficial; o código oficial que
-        # não veio na edição nova (versao_fonte de outra edição) recebe o fim de vigência na véspera da edição nova
+    def test_motivo_de_glosa_do_hospital_vira_oficial_quando_a_edicao_traz_e_fim_de_quem_sai(self):
+        # S8-E2C: o código que a edição traz é oficial: a linha do hospital (codigo_local) vira a oficial (item_hospital
+        # FALSE, descrição, vigência e edição oficiais), e o código do hospital fora da edição não é tocado (o INSERT
+        # só alcança códigos da edição; o fim de vigência exclui item_hospital); o oficial que não veio na edição nova
+        # recebe o fim na véspera da edição nova
         tab, _ = self.mod.ler(self.arq)
         sql = self.mod.gerar_sql(tab, "202609", "0" * 64)
         ins = next(x for x in sql.split(";\n") if x.startswith("INSERT INTO motivo_glosa"))
+        upd = ins.split("ON DUPLICATE KEY UPDATE")[1]
         for c in ("descricao", "vigencia_inicio", "vigencia_fim", "versao_fonte"):
-            self.assertIn("%s = IF(item_hospital, %s, VALUES(%s))" % (c, c, c), ins)
+            self.assertIn("%s = VALUES(%s)" % (c, c), upd)
+        # a marca sai por último (as atribuições anteriores ainda leem item_hospital da linha antiga) e junto com o
+        # motivo, como pede o CHECK ck_motivo_glosa_item_hospital
+        self.assertTrue(upd.rstrip().endswith("motivo_item_hospital = NULL, item_hospital = FALSE"))
+        self.assertLess(upd.index("alterado_em = IF(NOT item_hospital"), upd.index("item_hospital = FALSE"))
         fim = [x for x in sql.split(";\n") if x.startswith("UPDATE motivo_glosa")]
         self.assertEqual(len(fim), 1)
         self.assertIn("WHERE NOT item_hospital AND vigencia_fim IS NULL AND NOT (versao_fonte <=> '202609')", fim[0])

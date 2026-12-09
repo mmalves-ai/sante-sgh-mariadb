@@ -13,11 +13,11 @@ import datetime
 VERSAO_FONTE = "hospital"
 MOTIVO = "codigo_local"
 
-# origem -> catálogo: consulta da origem (código, descrição, permite reapresentação, início de vigência), códigos que
+# origem -> catálogo: consulta da origem (código, descrição, permite reapresentação, início e fim de vigência), códigos que
 # significam "sem valor" na referência (o consumidor os grava nulos) e a descrição quando a origem não tem
 FONTES = (
     {"origem": "TBMOTGLO", "catalogo": "motivo_glosa", "coluna_codigo": "codigo_tuss", "tamanho_codigo": 10,
-     "consulta": "SELECT CODIGO, NOME, REAPRESENTA, DATA_VIGENCIA_INICIAL FROM TBMOTGLO",
+     "consulta": "SELECT CODIGO, NOME, REAPRESENTA, DATA_VIGENCIA_INICIAL, DATA_VIGENCIA_FINAL FROM TBMOTGLO",
      "nulos": frozenset({"0"}), "sem_descricao": "Motivo de glosa %s do hospital"},
 )
 
@@ -34,15 +34,25 @@ def _data(v):
     return v if isinstance(v, datetime.date) and v.year > 1900 else None
 
 
+def _fim(v):
+    """Fim de vigência da origem: ano 9000 em diante é a sentinela "sem fim" (a origem usa 9999); sentinela 1899 e
+    ausente também são "sem fim"."""
+    d = _data(v)
+    return d if d and d.year < 9000 else None
+
+
 def planejar(fonte, linhas, destino):
     """(linhas a gravar, contagens). `linhas`: as da consulta da origem; `destino`: {código: item_hospital} do catálogo.
     Código oficial presente: nada (liga pelo código). Ausente ou já do hospital: grava (idempotente pelo código).
-    Início de vigência ausente ou sentinela: o menor válido da origem (presumido, contado)."""
+    Início de vigência ausente ou sentinela: o menor válido da origem (presumido, contado). Fim de vigência: o da origem
+    (o vencido entra com o fim declarado e segue ligável pelo histórico; contado); fim antes do início presumido fica no
+    início (contado)."""
     validas = [d for d in (_data(x[3]) for x in linhas) if d]
     presumida = min(validas) if validas else datetime.date(1901, 1, 1)
     saida, vistos = [], set()
-    cont = {"origem": len(linhas), "oficial": 0, "nulo": 0, "repetido": 0, "presumida": 0, "longo": 0}
-    for cod, nome, reap, ini in linhas:
+    cont = {"origem": len(linhas), "oficial": 0, "nulo": 0, "repetido": 0, "presumida": 0, "longo": 0, "vencido": 0,
+            "fim_ajustado": 0}
+    for cod, nome, reap, ini, fim in linhas:
         c = normalizar(cod)
         if not c or c in fonte["nulos"]:
             cont["nulo"] += 1
@@ -61,7 +71,13 @@ def planejar(fonte, linhas, destino):
         if d is None:
             cont["presumida"] += 1
         desc = " ".join(str(nome or "").split())[:500] or fonte["sem_descricao"] % c
-        saida.append((c, desc, str(reap or "").strip().upper() in ("T", "S"), d or presumida))
+        d, f = d or presumida, _fim(fim)
+        if f is not None and f < d:
+            cont["fim_ajustado"] += 1
+            f = d
+        if f is not None and f < datetime.date.today():
+            cont["vencido"] += 1
+        saida.append((c, desc, str(reap or "").strip().upper() in ("T", "S"), d, f))
     cont["gravar"] = len(saida)
     return saida, cont
 
@@ -69,12 +85,13 @@ def planejar(fonte, linhas, destino):
 def sql_gravar(fonte):
     """INSERT idempotente: o item do hospital é criado ou atualizado; o oficial (item_hospital FALSE) não muda."""
     return ("INSERT INTO %s (%s, descricao, permite_reapresentacao, vigencia_inicio, vigencia_fim, versao_fonte, "
-            "item_hospital, motivo_item_hospital, criado_em, versao) VALUES (%%s, %%s, %%s, %%s, NULL, '%s', TRUE, '%s', "
+            "item_hospital, motivo_item_hospital, criado_em, versao) VALUES (%%s, %%s, %%s, %%s, %%s, '%s', TRUE, '%s', "
             "UTC_TIMESTAMP(3), 1) ON DUPLICATE KEY UPDATE "
             "alterado_em = IF(item_hospital AND NOT (descricao <=> VALUES(descricao) AND permite_reapresentacao <=> "
-            "VALUES(permite_reapresentacao)), UTC_TIMESTAMP(3), alterado_em), "
+            "VALUES(permite_reapresentacao) AND vigencia_fim <=> VALUES(vigencia_fim)), UTC_TIMESTAMP(3), alterado_em), "
             "descricao = IF(item_hospital, VALUES(descricao), descricao), "
-            "permite_reapresentacao = IF(item_hospital, VALUES(permite_reapresentacao), permite_reapresentacao)"
+            "permite_reapresentacao = IF(item_hospital, VALUES(permite_reapresentacao), permite_reapresentacao), "
+            "vigencia_fim = IF(item_hospital, VALUES(vigencia_fim), vigencia_fim)"
             % (fonte["catalogo"], fonte["coluna_codigo"], VERSAO_FONTE, MOTIVO))
 
 
@@ -91,18 +108,28 @@ def gravar(cm, fontes=FONTES):
             continue
         destino = {normalizar(c): bool(h) for c, h in cm._todas(
             "SELECT %s, item_hospital FROM %s" % (f["coluna_codigo"], f["catalogo"]))}
+        if not any(not h for h in destino.values()):
+            # S8-E2C: sem a edição oficial carregada, todo código pareceria do hospital e o oficial ficaria congelado
+            # como local: o passo não roda; a referência segue pendente, visível, até o carregador oficial rodar
+            cm._pendencia(f["origem"], "*", "catalogo_oficial_vazio", "alta", f["catalogo"])
+            res[f["catalogo"]] = {"situacao": "sem_oficial"}
+            continue
         linhas, cont = planejar(f, list(cm.lt.consultar(f["consulta"])), destino)
         sql = sql_gravar(f)
         for x in linhas:
             cm._executar(sql, x)
         cm._commit()
-        for k in ("gravar", "presumida"):
+        for k, n in (("gravar", "gravados"), ("presumida", "vigencia_presumida"), ("vencido", "vencidos"),
+                     ("fim_ajustado", "fim_ajustado")):
             if cont[k]:
-                nome = "itens_hospital_%s_%s" % (f["catalogo"], "gravados" if k == "gravar" else "vigencia_presumida")
+                nome = "itens_hospital_%s_%s" % (f["catalogo"], n)
                 cm.cont[nome] = cm.cont.get(nome, 0) + cont[k]
         if cont["presumida"]:
             cm._pendencia(f["origem"], "*", "vigencia_item_hospital_presumida", "baixa",
                           "%s: %d" % (f["catalogo"], cont["presumida"]))
+        if cont["fim_ajustado"]:
+            cm._pendencia(f["origem"], "*", "vigencia_item_hospital_fim_antes_do_inicio", "baixa",
+                          "%s: %d" % (f["catalogo"], cont["fim_ajustado"]))
         res[f["catalogo"]] = cont
     return res
 

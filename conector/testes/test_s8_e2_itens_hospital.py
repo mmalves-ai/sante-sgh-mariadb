@@ -36,13 +36,14 @@ class _Motor:
 
     def _executar(self, sql, args):
         assert sql == itens_hospital.sql_gravar(F)
-        c, desc, reap, ini = args
+        c, desc, reap, ini, fim = args
+        assert fim is None or fim >= ini  # ck_motivo_glosa_vigencia
         x = self.cat.get(c)
         if x is None:
             self.cat[c] = {"descricao": desc, "item_hospital": True, "motivo": "codigo_local", "ini": ini,
-                           "fim": None, "reap": reap}
+                           "fim": fim, "reap": reap}
         elif x["item_hospital"]:
-            x.update(descricao=desc, reap=reap)
+            x.update(descricao=desc, reap=reap, fim=fim)
 
     def _commit(self):
         self.commits += 1
@@ -56,12 +57,13 @@ def _oficial(desc):
             "reap": False}
 
 
-ORIGEM = [(1705, "Nome local de um código oficial", "T", D(2016, 1, 1)),
-          (1005, "Motivo do hospital A", "T", D(2006, 5, 1)),
-          (" 1007 ", "  Motivo   do hospital B ", "F", datetime.datetime(1899, 12, 30)),
-          (0, "Sem glosa", "T", D(1899, 12, 30)),
-          ("01005", "Repetido pela normalização", "T", D(2006, 5, 1)),
-          (9999, None, None, None)]
+SEM_FIM = D(9999, 12, 31)  # sentinela "sem fim" da origem
+ORIGEM = [(1705, "Nome local de um código oficial", "T", D(2016, 1, 1), SEM_FIM),
+          (1005, "Motivo do hospital A", "T", D(2006, 5, 1), SEM_FIM),
+          (" 1007 ", "  Motivo   do hospital B ", "F", datetime.datetime(1899, 12, 30), None),
+          (0, "Sem glosa", "T", D(1899, 12, 30), SEM_FIM),
+          ("01005", "Repetido pela normalização", "T", D(2006, 5, 1), SEM_FIM),
+          (9999, None, None, None, None)]
 
 
 class TestItensHospitalPeloMotor(unittest.TestCase):
@@ -92,36 +94,102 @@ class TestItensHospitalPeloMotor(unittest.TestCase):
         antes = {c: dict(x) for c, x in m.cat.items()}
         m._itens_hospital_catalogo()
         self.assertEqual(m.cat, antes)
-        m.lt.linhas = [(1005, "Motivo do hospital A renomeado", "F", D(2006, 5, 1))]
+        m.lt.linhas = [(1005, "Motivo do hospital A renomeado", "F", D(2006, 5, 1), SEM_FIM)]
         m._itens_hospital_catalogo()
         self.assertEqual(m.cat["1005"]["descricao"], "Motivo do hospital A renomeado")
         self.assertEqual(m.cat["1705"], _oficial("Valor apresentado a maior"))
 
     def test_sem_a_migracao_fica_pendente_visivel(self):
-        m = _Motor(ORIGEM, {}, com_coluna=False)
+        m = _Motor(ORIGEM, {"1705": _oficial("x")}, com_coluna=False)
         m._itens_hospital_catalogo()
-        self.assertEqual(m.cat, {})
+        self.assertEqual(sorted(m.cat), ["1705"])
         self.assertIn(("TBMOTGLO", "catalogo_sem_item_hospital", "alta"), m.pend)
 
     def test_so_roda_quando_o_plano_usa_o_catalogo(self):
-        m = _Motor(ORIGEM, {}, plano=[{"tabela": "TBPACIEN", "colunas": {"paciente": [{"coluna": "X"}]}}])
+        ofi = lambda: {"1705": _oficial("x")}  # noqa: E731
+        m = _Motor(ORIGEM, ofi(), plano=[{"tabela": "TBPACIEN", "colunas": {"paciente": [{"coluna": "X"}]}}])
         m._itens_hospital_catalogo()
-        self.assertEqual(m.cat, {})
-        m = _Motor(ORIGEM, {}, plano=[{"tabela": "TBMOTGLO", "colunas": {}}])
+        self.assertEqual(sorted(m.cat), ["1705"])
+        m = _Motor(ORIGEM, ofi(), plano=[{"tabela": "TBMOTGLO", "colunas": {}}])
         m._itens_hospital_catalogo()
         self.assertIn("1005", m.cat)
-        m = _Motor(ORIGEM, {})
+        m = _Motor(ORIGEM, ofi())
         m.pular = {"FCLANEXT"}
         m._itens_hospital_catalogo()
-        self.assertEqual(m.cat, {})
+        self.assertEqual(sorted(m.cat), ["1705"])
+
+    def test_catalogo_sem_oficial_nao_congela_o_oficial_como_do_hospital(self):
+        # S8-E2C: sem a edição oficial (vazio ou só itens do hospital), o passo não roda: pendência alta, nada gravado
+        for cat in ({}, {"1005": dict(_oficial("h"), item_hospital=True, motivo="codigo_local")}):
+            m = _Motor(ORIGEM, {c: dict(x) for c, x in cat.items()})
+            m._itens_hospital_catalogo()
+            self.assertEqual(m.cat, cat)
+            self.assertIn(("TBMOTGLO", "catalogo_oficial_vazio", "alta"), m.pend)
+            self.assertNotIn("itens_hospital_motivo_glosa_gravados", m.cont)
+        # depois do carregador oficial, o mesmo passo grava e o oficial liga pelo código
+        m.cat["1705"] = _oficial("Valor apresentado a maior")
+        m.pend.clear()
+        m._itens_hospital_catalogo()
+        self.assertEqual(m.cat["1705"], _oficial("Valor apresentado a maior"))
+        self.assertTrue(m.cat["1007"]["item_hospital"])
+        self.assertNotIn(("TBMOTGLO", "catalogo_oficial_vazio", "alta"), m.pend)
+
+    def test_fim_de_vigencia_da_origem(self):
+        # S8-E2C: o vencido entra com o fim declarado (segue ligável pelo histórico); 9999 = sem fim; fim antes do
+        # início presumido fica no início, contado e visível
+        origem = [(1705, "oficial", "T", D(2016, 1, 1), SEM_FIM),
+                  (2001, "Vencido", "T", D(2006, 5, 1), D(2015, 12, 31)),
+                  (2002, "Vigente", "F", D(2006, 5, 1), SEM_FIM),
+                  (2003, "Fim antes do início presumido", "F", None, D(2000, 1, 1))]
+        m = _Motor(origem, {"1705": _oficial("x")})
+        m._itens_hospital_catalogo()
+        self.assertEqual(m.cat["2001"]["fim"], D(2015, 12, 31))
+        self.assertTrue(m.cat["2001"]["item_hospital"])
+        self.assertIsNone(m.cat["2002"]["fim"])
+        self.assertEqual((m.cat["2003"]["ini"], m.cat["2003"]["fim"]), (D(2006, 5, 1), D(2006, 5, 1)))
+        self.assertEqual(m.cont["itens_hospital_motivo_glosa_vencidos"], 2)
+        self.assertEqual(m.cont["itens_hospital_motivo_glosa_fim_ajustado"], 1)
+        self.assertIn(("TBMOTGLO", "vigencia_item_hospital_fim_antes_do_inicio", "baixa"), m.pend)
+        # a origem muda o fim: o Sincronizar regrava o fim do item do hospital
+        m.lt.linhas = [(2002, "Vigente", "F", D(2006, 5, 1), D(2026, 1, 31))]
+        m._itens_hospital_catalogo()
+        self.assertEqual(m.cat["2002"]["fim"], D(2026, 1, 31))
 
     def test_sql_nunca_altera_o_oficial(self):
         sql = itens_hospital.sql_gravar(F)
         self.assertIn("descricao = IF(item_hospital, VALUES(descricao), descricao)", sql)
         self.assertIn("permite_reapresentacao = IF(item_hospital, VALUES(permite_reapresentacao), "
                       "permite_reapresentacao)", sql)
-        self.assertNotIn("vigencia_fim =", sql.split("ON DUPLICATE KEY UPDATE")[1])
+        self.assertIn("vigencia_fim = IF(item_hospital, VALUES(vigencia_fim), vigencia_fim)", sql)
+        self.assertNotIn("vigencia_inicio =", sql.split("ON DUPLICATE KEY UPDATE")[1])
         self.assertNotIn("versao_fonte =", sql.split("ON DUPLICATE KEY UPDATE")[1])
+
+
+class TestItensHospitalNoVerificador(unittest.TestCase):
+    """S8-E2C: a exceção depara_catalogo_oficial + itens do hospital só passa declarada nas duas pontas."""
+
+    def setUp(self):
+        from sante_conector import mapa
+        self.mapa = mapa
+        self.decl = [{"tabela": "TBMOTGLO", "catalogo": "oficial:motivo_glosa", "itens_hospital": "S"}]
+        self.por = {"TBMOTGLO": {"estrategia": "depara_catalogo_oficial", "destinos_oficiais": "motivo_glosa"}}
+        self.ddl = {"motivo_glosa": {"colunas": ["id", "codigo_tuss", "item_hospital", "motivo_item_hospital"]}}
+
+    def test_mapa_real_ok(self):
+        d = self.mapa.carregar()
+        por = {r["tabela"]: r for r in d["tabelas"]}
+        self.assertEqual(self.mapa.erros_itens_hospital(d["catalogos_decl"], por, d["ddl"]), [])
+
+    def test_recusa_sem_declaracao_sem_marca_no_ddl_ou_tabela_gravavel(self):
+        e = self.mapa.erros_itens_hospital
+        self.assertEqual(e(self.decl, self.por, self.ddl), [])
+        self.assertTrue(e([dict(self.decl[0], itens_hospital="")], self.por, self.ddl)[0].startswith(
+            "fonte de itens do hospital sem declaração"))
+        self.assertIn("sem coluna no DDL", e(self.decl, self.por, {"motivo_glosa": {"colunas": ["codigo_tuss"]}})[0])
+        por = {"TBMOTGLO": {"estrategia": "hash_linha", "destinos_oficiais": ""}}
+        self.assertIn("só em tabela de de-para", e(self.decl, por, self.ddl)[0])
+        extra = self.decl + [{"tabela": "TBX", "catalogo": "oficial:x", "itens_hospital": "S"}]
+        self.assertIn("sem fonte no passo itens_hospital: TBX", e(extra, self.por, self.ddl)[0])
 
 
 if __name__ == "__main__":
