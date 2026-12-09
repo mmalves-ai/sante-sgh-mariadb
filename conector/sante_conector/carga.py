@@ -1322,10 +1322,18 @@ class Carga:
 
     # Pendências que só existem enquanto o estado vale (recalculadas a cada execução) ou que registram um fato da
     # execução que as gerou: nunca reemitidas para a linha que não foi reprocessada.
+    # S8-F: `destino_retirado_pela_condicao` também é fato da execução que retirou o destino (exec 84: 4.618 reais e
+    # 20.094 reemitidas da linha igual).
     NAO_REEMITIR = frozenset(("alteracao_aguarda_sincronizar", "conflito_origem_venceu",
-                              "mescla_conflito_origem_guardada"))
+                              "mescla_conflito_origem_guardada", "destino_retirado_pela_condicao"))
+    # S8-F (refaz a DSO-C2): as regras que a conciliação refaz a cada execução (continuar.CONCILIACAO_PROPRIA, aqui por
+    # extenso: continuar importa este módulo) só são reemitidas pela linha ALTERADA na origem e não regravada (Importar:
+    # vai para `aguardam`, fora da busca de edição da conciliação, e sem a reemissão a edição real no destino seria
+    # dada como resolvida). A linha igual é conferida de novo pela conciliação: reemitir era eco (exec 86, GECTRVMM: 0
+    # edições na conciliação e 31 `edicao_no_destino` reemitidas da exec 85).
+    SO_ALTERADA = frozenset(("apagada_aguarda_sincronizar", "edicao_no_destino"))
 
-    def _reemitir_avisos(self, tab, chave, ja=None, recusada=False):
+    def _reemitir_avisos(self, tab, chave, ja=None, recusada=False, alterada=False):
         """L10: linha da origem que esta execução NÃO reprocessa (igual; ou alterada no Importar, que não regrava)
         mantém as pendências abertas da execução anterior (ex.: segredo_aguarda_cofre, vigencia_sem_fonte): são
         copiadas para esta execução, para o relatório não as dar como resolvidas só porque a linha foi pulada.
@@ -1337,7 +1345,7 @@ class Carga:
             self._avisos_ant[tab] = self._ler_avisos_anteriores(tab)
         ck = str(chave)[:500]
         for r, g in sorted(self._avisos_ant[tab].get(ck, ())):
-            if r in self.NAO_REEMITIR or r == ja:
+            if r in self.NAO_REEMITIR or r == ja or (r in self.SO_ALTERADA and not alterada):
                 continue
             if agregavel(r, g):  # decisão 65: o agregável antigo fica aberto onde nasceu (nunca resolvido)
                 continue
@@ -1450,7 +1458,8 @@ class Carga:
         if ant[0] is None and not MAPA.get(tab, {}).get("sem_destino") and ant[3] not in FECHADAS:
             ja = ant[3] or "recusa_sem_regra_registrada"
             self._pendencia(tab, chave, ja, ant[4] or "alta", recusa=True)
-        self._reemitir_avisos(tab, chave, ja, recusada=ant[0] is None)  # no Importar a linha já vista nunca é regravada
+        alterada = not (ant[1] == h or e_leve(ant))  # vai para `aguardam` (a conciliação não a confere)
+        self._reemitir_avisos(tab, chave, ja, recusada=ant[0] is None, alterada=alterada)  # no Importar a linha já vista nunca é regravada
         # M6b (R''-2): a filha leve (recusa em cascata, sem o resumo verdadeiro) é a mesma recusa, reemitida acima:
         # nunca "alterada" nem alteracao_aguarda_sincronizar (chave repetida, gravador que renasce, execução seguinte)
         if ant[1] == h or e_leve(ant):
@@ -1728,7 +1737,9 @@ class Carga:
             k = "%s/%s" % (chave, sub)
             ant = self.existente.get("RICADPAC", {}).get(k)
             if ant is not None and ant[0] is not None:
-                self._reemitir_avisos("RICADPAC", k)
+                # S8-FC: paciente alterado no Importar (`pais_fora` na conciliação: a subentidade dele não é conferida)
+                # reemite a edição real do endereço/telefone; o igual é conferido de novo (reemitir seria eco)
+                self._reemitir_avisos("RICADPAC", k, alterada=not somar)
             if not somar:
                 if ant is not None and ant[0] is None and ant[3] not in FECHADAS:
                     self._pendencia("RICADPAC", k, ant[3] or "recusa_sem_regra_registrada", ant[4] or "baixa")
