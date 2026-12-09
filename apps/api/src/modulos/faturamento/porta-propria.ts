@@ -319,7 +319,9 @@ function resumoDaConta(x: Linha, hoje: string): ContaResumo {
 }
 
 /** O passo informativo da redução/acréscimo relativo do item (S8-EC): já está no unitário, não muda o cálculo. */
-export function passoReducaoAcrescimo(v: unknown): { ordem: number; etapa: string; texto: string; valor: number }[] {
+export function passoReducaoAcrescimo(
+  v: unknown,
+): { ordem: number; etapa: string; texto: string; valor: number }[] {
   if (v == null) return [];
   const p = n(v);
   if (p === 0) return [];

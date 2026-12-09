@@ -5,9 +5,30 @@ import { describe, expect, it } from 'vitest';
 import { passoReducaoAcrescimo } from './porta-propria.js';
 
 const base = {
-  id: 1, versao: '1', tipo: 1, grupo: '', data: '', hora: '', codigo: 1, nome: '', quantidade: 1, unitario: 50,
-  valor: 50, ch: 0, cop: 0, filme: 0, perc: 100, veio: 'manual', origemRotulo: '', origemAConfirmar: false,
-  documentoOrigem: null, noPacote: false, pacoteRotulo: '', conferidoPor: '', usuario: '', sigtap: null,
+  id: 1,
+  versao: '1',
+  tipo: 1,
+  grupo: '',
+  data: '',
+  hora: '',
+  codigo: 1,
+  nome: '',
+  quantidade: 1,
+  unitario: 50,
+  valor: 50,
+  ch: 0,
+  cop: 0,
+  filme: 0,
+  perc: 100,
+  veio: 'manual',
+  origemRotulo: '',
+  origemAConfirmar: false,
+  documentoOrigem: null,
+  noPacote: false,
+  pacoteRotulo: '',
+  conferidoPor: '',
+  usuario: '',
+  sigtap: null,
 };
 
 describe('S8-EC: redução/acréscimo relativo do item da conta', () => {
@@ -18,7 +39,12 @@ describe('S8-EC: redução/acréscimo relativo do item da conta', () => {
   });
   it('o explicador mostra o ajuste já aplicado, sem passo quando não há', () => {
     expect(passoReducaoAcrescimo('-50.0000')).toEqual([
-      { ordem: 6, etapa: 'reducao-acrescimo', texto: 'Redução de 50% já aplicado no valor unitário', valor: -50 },
+      {
+        ordem: 6,
+        etapa: 'reducao-acrescimo',
+        texto: 'Redução de 50% já aplicado no valor unitário',
+        valor: -50,
+      },
     ]);
     expect(passoReducaoAcrescimo(30)[0]?.texto).toBe('Acréscimo de 30% já aplicado no valor unitário');
     expect(passoReducaoAcrescimo(null)).toEqual([]);
