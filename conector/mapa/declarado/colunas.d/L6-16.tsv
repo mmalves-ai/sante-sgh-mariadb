@@ -154,7 +154,7 @@ CCCADCIR	CONV	ato_cirurgico.fonte_pagadora_id			ref:TBCONVEN	L6-16 r3: convênio
 CCCADCIR	#codigo_derivado:CID10:6	ato_cirurgico.codigo_cid10_pre_operatorio	texto			L6-16 r3: CID-10 pré-operatório como código texto, como está na origem (a coluna do modelo é o código sem tabela do catálogo; o de-para oficial cid10 gravaria o id do termo, não o código)
 CCCADCIR	CID10		texto			L6-16 r3: lida pela especial #codigo_derivado:CID10:6 (código sem prefixo)
 CCCADCIR	DIAG	ato_cirurgico.diagnostico_pre_operatorio	texto			L6-16 r3: diagnóstico pré-operatório
-CCCADCIR	PESO	ato_cirurgico.peso_kg	decimal_zero_nulo			L6-16 r3: peso do paciente no ato; 0 vira NULL (CHECK peso > 0)
+CCCADCIR	PESO	ato_cirurgico.peso_kg	decimal_zero_nulo		se:PESO<1000;pendencia_se_nulo:peso_fora_da_faixa;pendencia_se:PESO>=1000	L6-16 r3: peso do paciente no ato; 0 vira NULL (CHECK peso > 0) | S8-D2 (decisão N?): peso de 1000 kg ou mais não cabe no campo (até 999,99) nem é peso humano (1 ato de 4.301; a origem tem 2 acima de 300 kg): NULL com a pendência visível peso_fora_da_faixa; o ato entra (antes: recusa 1264)
 CCCADCIR	SUPUR	ato_cirurgico.supuracao	booleano_sn			L6-16 r3: supuração no sítio (CCIH); nula fica o padrão FALSE
 CCCADCIR	USUARIO	ato_cirurgico.criado_por			ref:TBUSERS	L6-16 r3: quem registrou o ato, pelo login (L3)
 CCCADCIR	#data_hora:DATA,HORA_I	ato_cirurgico.inicio_cirurgia_em				L6-16 r3: incisão: data do ato + hora HHMM em texto; hora inválida: NULL com hora_invalida
