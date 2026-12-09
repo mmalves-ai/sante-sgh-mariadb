@@ -178,7 +178,7 @@ PRLANCNEXODATA	ID_PRTPASSINATURA		chave_origem			L8-17 r5 (ADR 0006): tipo de as
 SIWSLANCETQTA	@estabelecimento	etiqueta_amostra_apoio.estabelecimento_id			principal	L8-17 r5 (ADR 0006): etiqueta devolvida pelo laboratório de apoio
 SIWSLANCETQTA	ID_SILANEXA	etiqueta_amostra_apoio.exame_item_id			ref:SILANEXA	L8-17 r5 (ADR 0006): exame
 SIWSLANCETQTA	ID_SILANEXA	etiqueta_amostra_apoio.laboratorio_apoio_id			ref:SILANEXA>ID_SITPEQV>SITPEQV/laboratorio_apoio	L8-17 r5 (ADR 0006): laboratório do exame | CPE-C2: pela interface do pedido (SILANEXA.ID_SITPEQV, a interface do laboratório de apoio, que grava laboratorio_apoio): o exame_item não guarda laboratório (0 de 1,96 M), e as 128 etiquetas eram recusadas (1048)
-SIWSLANCETQTA	ID_SIWSETIQUETA	etiqueta_amostra_apoio.amostra_biologica_id			ref:SIWSETIQUETA/etiqueta_amostra_apoio@amostra_biologica_id	L8-17 r5 (ADR 0006): amostra da etiqueta
+SIWSLANCETQTA	ID_SIWSETIQUETA		chave_origem			S8-D (decisão N?): o leiaute da etiqueta (SIWSETIQUETA é o modelo de etiqueta do laboratório de apoio, que entra em modelo_etiqueta_amostra_biologica), não a amostra: a origem não registra amostra biológica (nenhuma tabela alimenta amostra_biologica; as 128 etiquetas eram recusadas 1048); amostra e comando nulos só no migrado (17_INTG/99zv_s8d)
 SIWSLANCETQTA	IDENT_LIS	etiqueta_amostra_apoio.identificador_externo	texto			L8-17 r5 (ADR 0006): identificador no laboratório
 SIWSLANCETQTA	DATA_HORA_RETORNO	etiqueta_amostra_apoio.recebido_em	data_hora			L8-17 r5 (ADR 0006): retorno
 SIWSLANCETQTA	ID		chave_origem			L8-17 r5 (ADR 0006): chave interna
