@@ -38,5 +38,33 @@ class VarianteDoLote(unittest.TestCase):
         self.assertIn("so_se:ID_GEVALMEM!movimento_sem_lote", linha[0]["via"])
 
 
+class FornecedorPessoaFisica(unittest.TestCase):
+    """S8-C: a física com CPF curto (sem zeros à esquerda) cujo número completado a 14 dígitos passa no dígito do CNPJ
+    gravava cnpj e cpf juntos (ck_empresa_fornecedora_documento, 4025, 5 linhas). O CNPJ agora só vem da jurídica."""
+
+    def test_cnpj_so_da_juridica(self):
+        cs = {r["destino"]: r["via"] for r in _decl_glob("TBFORNEC") if r["coluna"] == "CGC"}
+        self.assertIn("se:PESSOA=J", cs["empresa_fornecedora.cnpj"].split(";"))
+        self.assertIn("se:PESSOA=F", cs["empresa_fornecedora.cpf"].split(";"))
+        self.assertIn("adotar:cnpj", cs["empresa_fornecedora.cnpj"].split(";"))
+        self.assertFalse(mapa.condicao("PESSOA=J")["regra"])  # condição válida, sem regra de recusa
+
+    def test_o_caso_existe_cpf_curto_valido_tambem_como_cnpj(self):
+        from sante_conector.carga import cnpj, cpf
+        n = next(n for n in range(100000000, 100200000) if cpf(n)[0] and cnpj(n)[0])
+        self.assertEqual((len(cpf(n)[0]), len(cnpj(n)[0])), (11, 14))  # sem o `se:`, os dois seriam gravados
+
+
+def _decl_glob(tab):
+    import csv
+    import glob
+    import os
+    out = []
+    for a in sorted(glob.glob(os.path.join(os.path.dirname(__file__), "..", "mapa", "declarado", "colunas.d", "*.tsv"))):
+        with open(a, encoding="utf-8") as f:
+            out += [r for r in csv.DictReader(f, delimiter="\t", quoting=csv.QUOTE_NONE) if r["tabela"] == tab]
+    return out
+
+
 if __name__ == "__main__":
     unittest.main()
