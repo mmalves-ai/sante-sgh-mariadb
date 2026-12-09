@@ -5914,11 +5914,19 @@ class CargaMapa(carga.Carga):
         if t in cache:
             return
         ex, novas = self.existente.get(t, {}), []
+        # DSO-B2 (exec 86, ensaio_pc14): o alternativo de `senao_destino` nunca é secundário a completar. A linha
+        # gravada nele fica registrada pela chave simples (sem `<chave>/<alt>`), então ele parecia "declarado depois" e
+        # toda linha igual do principal ganhava um alternativo junto (3.792 materiais e 11.503 características de
+        # dieta de item de prescrição de PACIENTE gravados como componente de item de PROTOCOLO, com o id do item do
+        # paciente no lugar do item de protocolo; 1.239.374 + 85.542 `secundario_ausente`). Esses impostores ocupavam
+        # a sequência e a característica dos componentes verdadeiros: as recusas por 1062. O alternativo só grava pelo
+        # gatilho do `_senao_destino`, nunca junto com o principal.
+        alts = {(o.get("senao_destino") or {}).get("destino") for o in ops.values() if isinstance(o, dict)}
         if ex and not self._desdobrado(p, p["destinos"][0]):
             for dt in p["destinos"][1:]:
                 op = ops.get(dt) or {}
-                if any(op.get(x) for x in ("opcional", "se", "desdobrar", "por_pai", "complementa", "se_sem_ref",
-                                           "exige")):
+                if dt in alts or any(op.get(x) for x in ("opcional", "se", "desdobrar", "por_pai", "complementa",
+                                                         "se_sem_ref", "exige")):
                     continue
                 marca = "/" + dt
                 if not any(isinstance(k, str) and k.endswith(marca) for k in ex):
