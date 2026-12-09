@@ -5797,7 +5797,16 @@ class CargaMapa(carga.Carga):
                 if e is not None and e[0] == rid:
                     self.existente[t][k] = e[:2] + (hd,) + e[3:]
                 o = self.origem.get(ent)
-                if o is not None and ko in o:
+                if o is None:
+                    continue
+                # S8-QX (a exec 90 caiu aqui com TypeError aos 2,03 M de 6,28 M linhas da PRCHKGERAL): `ent` é a da
+                # tabela em curso; na tabela grande, depois da poda X-1, `origem[ent]` é `CompactoPartes`, sem `in`. A
+                # chave do lote está em `atual` (`tem`: a releitura é do lote ainda não gravado) e a escrita vale
+                # sobre as partes no `abrir`. `Compacto` inteiro só existe com a tabela terminada (fora deste caminho).
+                if isinstance(o, paralelo.CompactoPartes):
+                    if o.tem(ko):
+                        o[ko] = hd.hex()
+                elif not isinstance(o, paralelo.Compacto) and ko in o:
                     o[ko] = hd.hex()
 
     def _mesclar(self, dt, rid, v):
