@@ -52,7 +52,12 @@ class PrescricaoL1(unittest.TestCase):
         p = self.plano[tab]
         linha = {c["coluna"]: None for cs in p["colunas"].values() for c in cs if c.get("coluna")}
         linha.update(extra)
-        vals, campos, pend, recusa, _adiadas = _Falso(p)._valores(p, linha, "1")
+        for c in p["chave"]:
+            linha.setdefault(c, None)
+        f = _Falso(p)
+        f._linhas_mapa = lambda _p: iter([(linha, "1")])  # S9-A2: grupos de leitura (`#grupo_pausa:`) pela linha
+        f._montar_leituras(p)
+        vals, campos, pend, recusa, _adiadas = f._valores(p, linha, "1")
         if vals is not None and recusa is None:
             # S8-IT: como o motor (carga_mapa, gravação da linha): o destino alternativo (`senao_destino`, item de
             # PROTOCOLO da S8-B) que a linha não usa sai com as pendências dele

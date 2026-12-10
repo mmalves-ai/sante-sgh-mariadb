@@ -12,6 +12,19 @@ from testes.test_l1_prescricao import _T, _Falso
 
 D = decimal.Decimal
 R = "decimal_zero_nulo_sem_negativo"
+PAUSA = "#grupo_pausa:VELOCIDADE@ID_PRPRESCSOL"
+
+
+class _FalsoLeit(_Falso):
+    """S9-A2: o motor monta os grupos de leitura (`_montar_leituras`) pelas linhas lidas da tabela inteira."""
+
+    def __init__(self, p, linhas):
+        super().__init__(p)
+        self._lidas = linhas
+
+    def _linhas_mapa(self, p):
+        for x in self._lidas:
+            yield x, None
 
 
 class SolucaoNaoInformada(unittest.TestCase):
@@ -22,14 +35,29 @@ class SolucaoNaoInformada(unittest.TestCase):
     def setUpClass(cls):
         cls.plano = {p["tabela"]: p for p in carga_mapa.planejar(mapa.carregar_execucao(), set(_T))}
 
-    def _linha(self, tab, **extra):
+    def _base(self, tab, **extra):
         p = self.plano[tab]
         linha = {c["coluna"]: None for cs in p["colunas"].values() for c in cs if c.get("coluna")}
+        linha.update({"ETAPA": 1, "SEQ": 1} if tab == "PRVELOCINFUSAO" else {"ID": 1})
         linha.update(extra)
-        vals, campos, pend, recusa, _adiadas = _Falso(p)._valores(p, linha, "1")
-        if vals is not None and recusa is None:
-            carga_mapa.CargaMapa._senao_destino(p, p["destinos"], vals, campos, pend, recusa)
-        return vals, [r for r, _ in pend], recusa
+        return linha
+
+    def _varias(self, tab, linhas, grav=False):
+        """As linhas da tabela pelo motor: grupos de leitura montados de todas, depois `_valores` de cada uma."""
+        p = self.plano[tab]
+        f = _FalsoLeit(p, linhas)
+        f._montar_leituras(p)
+        res = []
+        for linha in linhas:
+            chave = "|".join(f._chave(linha[c]) for c in p["chave"])
+            vals, campos, pend, recusa, _adiadas = f._valores(p, linha, chave)
+            if vals is not None and recusa is None:
+                carga_mapa.CargaMapa._senao_destino(p, p["destinos"], vals, campos, pend, recusa)
+            res.append((vals, list(pend) if grav else [r for r, _ in pend], recusa))
+        return res
+
+    def _linha(self, tab, **extra):
+        return self._varias(tab, [self._base(tab, **extra)])[0]
 
     def test_regra(self):
         a = sentinela.aplicar
@@ -85,6 +113,68 @@ class SolucaoNaoInformada(unittest.TestCase):
         self.assertIsNone(vals[dt][0][1]["volume_ml"])
         self.assertEqual(pend.count("valor_fora_do_dominio"), fora + 1, pend)
 
+    def test_negativo_nao_e_nao_informado(self):
+        """S9-A2 (2): a origem informou (negativo): só valor_fora_do_dominio, nunca o aviso de não informado."""
+        for tab, col, aviso, extra in (
+                ("PRVELOCINFUSAO", "VOLUME", "volume_nao_informado_na_origem", {"VELOCIDADE": D(21)}),
+                ("PRVELOCINFUSAO", "VELOCIDADE", "velocidade_nao_informada_na_origem", {"VOLUME": D(500)}),
+                ("PRITENSESQ", "QTDE", "quantidade_nao_informada_na_origem", {"QTDE_DOSE": D(2)})):
+            _, pend, recusa = self._linha(tab, **{col: D(-3)}, **extra)
+            self.assertIsNone(recusa)
+            self.assertIn("valor_fora_do_dominio", pend, col)
+            self.assertNotIn(aviso, pend, col)
+
+    def test_pausa_da_infusao_titulada_e_fato(self):
+        """S9-A2 (1): 0 depois de velocidade > 0 do mesmo item em etapa anterior = pausa (0, sem aviso); 0 na 1ª etapa
+        ou sem velocidade anterior = não informada (NULL com aviso). A ordem é a numérica da etapa (10 depois de 9)."""
+        b = self._base
+        linhas = [b("PRVELOCINFUSAO", ID_PRPRESCSOL=7, ETAPA=1, VELOCIDADE=D(0)),   # 1ª: não informada
+                  b("PRVELOCINFUSAO", ID_PRPRESCSOL=7, ETAPA=2, VELOCIDADE=D(30)),  # titulação
+                  b("PRVELOCINFUSAO", ID_PRPRESCSOL=7, ETAPA=3, VELOCIDADE=D(0)),   # pausa
+                  b("PRVELOCINFUSAO", ID_PRPRESCSOL=8, ETAPA=10, VELOCIDADE=D("0.000")),  # depois da 9 (> 0): pausa
+                  b("PRVELOCINFUSAO", ID_PRPRESCSOL=8, ETAPA=9, VELOCIDADE=D(12)),
+                  b("PRVELOCINFUSAO", ID_PRPRESCSOL=9, ETAPA=2, VELOCIDADE=D(0)),   # outro item: sem anterior
+                  b("PRVELOCINFUSAO", ID_PRPRESCSOL=9, ETAPA=3, VELOCIDADE=None)]   # vazio: não informada
+        res = self._varias("PRVELOCINFUSAO", linhas)
+        # o falso não acha o pai (PRPRESCSOL): a linha vai ao destino do protocolo (`senao_destino`), que tem a mesma
+        # declaração da velocidade (#grupo_pausa); o que se prova é o valor e o aviso
+        vel = [next(v[0][1]["velocidade"] for d, v in r[0].items() if v and d.endswith("_velocidade")) for r in res]
+        avisos = [r[1].count("velocidade_nao_informada_na_origem") for r in res]
+        self.assertEqual(vel, [None, D(30), D(0), D(0), D(12), None, None])
+        self.assertEqual(avisos, [1, 0, 0, 0, 0, 1, 1])
+        fora = res[1][1].count("valor_fora_do_dominio")  # a do falso (pai não achado), igual em todas
+        for r in res:
+            self.assertIsNone(r[2])
+            self.assertEqual(r[1].count("valor_fora_do_dominio"), fora, r[1])
+
+    def test_aviso_de_dado_ausente_e_baixo_e_agregado(self):
+        """S9-A2 (3): sem ação por linha: baixa e agregada (decisão 65), com a contagem e a amostra."""
+        from sante_conector import carga
+        _, pend, _ = self._varias("PRVELOCINFUSAO", [self._base("PRVELOCINFUSAO", VELOCIDADE=D(0), VOLUME=D(0))],
+                                  grav=True)[0]
+        g = {r: gr for r, gr in pend}
+        for r in ("velocidade_nao_informada_na_origem", "volume_nao_informado_na_origem"):
+            self.assertEqual(g.get(r), "baixa", pend)
+            self.assertTrue(carga.agregavel(r, g[r]))
+        _, pend, _ = self._varias("PRITENSESQ", [self._base("PRITENSESQ", QTDE=D(0), QTDE_DOSE=D(2))], grav=True)[0]
+        self.assertIn(("quantidade_nao_informada_na_origem", "baixa"), [tuple(x) for x in pend])
+        self.assertTrue(carga.agregavel("quantidade_nao_informada_na_origem", "baixa"))
+
+    def test_componente_principal_e_o_veiculo(self):
+        """S9-A2 (5): ITEM_PRINCIPAL é a ordem do componente, 0 = o veículo (soro): componente_principal só no 0;
+        1 a 11 (os aditivos) entram falsos, sem valor_fora_do_dominio."""
+        for dt, extra in (("prescricao_item_solucao_etapa", {}),):
+            for v, esperado in ((0, True), (1, None), (2, None), (11, None)):
+                vals, pend, recusa = self._linha("PRITENSESQ", ITEM_PRINCIPAL=v, QTDE=D(1), QTDE_DOSE=D(1), **extra)
+                self.assertIsNone(recusa)
+                x = vals[dt][0][1].get("componente_principal")
+                self.assertEqual(bool(x) if esperado else x, esperado, v)  # None: o padrão do destino (falso)
+                self.assertNotIn("valor_fora_do_dominio", pend, v)
+        cs = [c for dt in ("prescricao_item_solucao_etapa", "protocolo_prescricao_item_componente")
+              for c in self.plano["PRITENSESQ"]["colunas"][dt] if c["destino"] == "componente_principal"]
+        self.assertEqual(len(cs), 2)
+        self.assertTrue(all(c["coluna"] == "=1" for c in cs), cs)
+
     def test_mapa_declara_a_regra_nos_dois_destinos(self):
         for tab, dests in (("PRITENSESQ", {"prescricao_item_solucao_etapa": ["quantidade"],
                                            "protocolo_prescricao_item_componente": ["quantidade"]}),
@@ -93,7 +183,10 @@ class SolucaoNaoInformada(unittest.TestCase):
             for dt, cols in dests.items():
                 for dc in cols:
                     cs = [c for c in self.plano[tab]["colunas"][dt] if c["destino"] == dc]
-                    self.assertEqual({c.get("regra") for c in cs}, {R}, (tab, dt, dc))
+                    if dc == "velocidade":  # S9-A2: a pausa (0 depois de > 0) pelo grupo de leitura
+                        self.assertEqual({c["coluna"] for c in cs}, {PAUSA}, (tab, dt, dc))
+                    else:
+                        self.assertEqual({c.get("regra") for c in cs}, {R}, (tab, dt, dc))
                     self.assertTrue(all(c.get("pendencia_se_nulo") for c in cs), (tab, dt, dc))
 
 
