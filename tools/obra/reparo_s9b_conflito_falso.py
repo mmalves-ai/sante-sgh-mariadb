@@ -19,7 +19,7 @@ import argparse
 import re
 import sys
 
-MOTIVO = "S9-B: conflito falso por mudança do mapa (decisão N?)"
+MOTIVO = "S9-B: conflito falso por mudança do mapa (decisão 160)"
 LOTE = 50000
 
 
