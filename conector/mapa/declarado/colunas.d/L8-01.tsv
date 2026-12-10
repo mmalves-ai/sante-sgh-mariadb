@@ -163,7 +163,7 @@ FCORCPAD	@estabelecimento	modelo_orcamento.estabelecimento_id				L8-01 r3: model
 FCORCPAD	#codigo_derivado:NOME:30:orc_	modelo_orcamento.codigo				L8-01 r3: código de negócio pelo nome do modelo com prefixo de domínio (a chave é composta); nome repetido recusa (1062, visível)
 FCORCPAD	NOME	modelo_orcamento.descricao	texto_nome			L8-01 r3: nome do modelo; vazio recusa (NOT NULL)
 FCORCPAD	PROCTO	modelo_orcamento.item_faturavel_id			ref:TBPROCTO.(ID_TBCTRTHM,COD_PROCEDIMENTO)=(CONV>TBCONVEN>THM,PROCTO)	recusas fase 2 (P6) (R3): procedimento pela tabela de honorários do convênio (TBCONVEN.THM) e o código: par único (1 de 1); componente encadeado na chave composta (M2 do C1); convênio sem THM: pai_ambiguo visível
-FCORCPAD	ID_TBTIPOACOMOD	modelo_orcamento.categoria_acomodacao_id			ref:TBTIPOACOMOD	L8-01 r3: acomodação do modelo pela chave da categoria
+FCORCPAD	ID_TBTIPOACOMOD	modelo_orcamento.categoria_acomodacao_id			ref:TBTIPOACOMOD;zero_e_chave	L8-01 r3: acomodação do modelo pela chave da categoria; S10-R2: a categoria 0 existe no cadastro de acomodações da origem e é carregada (conector_origem TBTIPOACOMOD '0' com destino): o zero é chave, não ausência (zero_e_chave)
 FCORCPAD	CONV	modelo_orcamento.fonte_pagadora_id			ref:TBCONVEN	L8-01 r3: convênio da tabela de preço do modelo; dependência pedida
 FCORCPAD	QTDE	modelo_orcamento.quantidade	decimal_positivo			L8-01 r3: quantidade do procedimento; vazia fica o padrão (1)
 FCORCPAD	VALOR	modelo_orcamento.valor_total	decimal_nao_negativo			L8-01 r3: valor do modelo

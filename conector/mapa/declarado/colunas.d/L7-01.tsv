@@ -110,7 +110,7 @@ SHBOLSA	SOROLOGIA	bolsa_hemocomponente.sorologia_aprovada	inteiro	valores		L7-01
 SHBOLSA	BOLSA	bolsa_hemocomponente.numero	texto			L7-01: número da bolsa; nulo recusa a linha
 SHBOLSA	COD_PRODUTO	bolsa_hemocomponente.codigo_produto	texto			L7-01: código do produto no rótulo
 SHBOLSA	SEGMENTO	bolsa_hemocomponente.segmento	texto			L7-01: segmento
-SHBOLSA	HEMOCOMPONENTE	bolsa_hemocomponente.hemocomponente_id			ref:PRHEMOTLAN.CODALF	L7-01: hemocomponente pela sigla (chave alternativa no cadastro de hemocomponentes); sem par: pai_inexistente e recusa
+SHBOLSA	HEMOCOMPONENTE	bolsa_hemocomponente.hemocomponente_id			ref:PRHEMOTLAN.CODALF	L7-01: hemocomponente pela sigla (chave alternativa no cadastro de hemocomponentes); sem par: pai_inexistente e recusa; S10-R2 (decisão N?): o cadastro de hemocomponentes da origem está vazio na ProntoCardio (0 linhas) e a única bolsa traz uma sigla sem par: registro assistencial, nunca descartado; entra com o hemocomponente nulo só no migrado (10_SADT/99zz_s10r2, precedente da decisão 72), com o aviso pai_inexistente aberto até o hospital completar
 SHBOLSA	SANGUE	bolsa_hemocomponente.grupo_sanguineo_id			ref:TBTPSANGUINEO	L7-01: grupo ABO pela chave do cadastro; dependência pedida no L7-01.json
 SHBOLSA	FATOR	bolsa_hemocomponente.fator_rh_id			ref:TBFATORRH	L7-01: fator Rh pela chave do cadastro; dependência pedida no L7-01.json
 SHBOLSA	VOLUME	bolsa_hemocomponente.volume_ml	faixa:1,1000			L7-01: volume em mL; fora de 1..1000: valor_fora_do_dominio e recusa (NOT NULL)
