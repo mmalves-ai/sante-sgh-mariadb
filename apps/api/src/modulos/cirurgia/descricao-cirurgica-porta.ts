@@ -147,7 +147,7 @@ const SQL_ATO = `
     FROM ato_cirurgico a
     JOIN paciente p ON p.id = a.paciente_id
     JOIN pessoa_fisica pf ON pf.id = p.pessoa_fisica_id
-    JOIN sala_cirurgica s ON s.id = a.sala_cirurgica_id
+    LEFT JOIN sala_cirurgica s ON s.id = a.sala_cirurgica_id -- S9-D: o ato migrado pode vir sem a sala (08_CC/99zz_s9d)
    WHERE a.id = ? AND a.estabelecimento_id = ? AND a.excluido_em IS NULL AND a.situacao <> 'cancelado'`;
 const NOME_PROF = `COALESCE(pr.nome_exibicao, pfp.nome)`;
 const descreve = (e: Record<string, unknown>) =>
