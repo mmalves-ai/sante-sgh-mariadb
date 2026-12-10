@@ -14,9 +14,11 @@ class _Lt:
     def __init__(self, linhas):
         self.linhas = linhas
 
-    def consultar(self, sql):
-        assert sql == F["consulta"]
-        return self.linhas
+    def ler_tudo(self, tabela, colunas):
+        # como o leitor real: texto em bytes crus da origem (CP1252, CHAR com preenchimento)
+        assert tabela == F["origem"] and colunas == itens_hospital.colunas_da_consulta(F)
+        return colunas, iter([tuple(v.encode("cp1252") + b"  " if isinstance(v, str) else v for v in r)
+                              for r in self.linhas])
 
 
 class _Motor:
@@ -194,3 +196,13 @@ class TestItensHospitalNoVerificador(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class S8QYTextoDaOrigem(unittest.TestCase):
+    """S8-QY: a exec 94 caiu com UnicodeDecodeError lendo a TBMOTGLO; o texto vem em bytes CP1252 e é decodificado."""
+
+    def test_descricao_acentuada_cp1252(self):
+        lt = _Lt([("1999", "Glosa por ausência de autorização", "S", None, None)])
+        linhas = itens_hospital.ler_origem(lt, F)
+        self.assertEqual(linhas[0][0], "1999")
+        self.assertEqual(linhas[0][1], "Glosa por ausência de autorização")

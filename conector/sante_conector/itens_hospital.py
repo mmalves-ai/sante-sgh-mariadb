@@ -10,6 +10,8 @@ Fontes declaradas em `FONTES` (uma por catálogo). Só contagens saem daqui (o c
 """
 import datetime
 
+from .texto import cp1252_para_texto
+
 VERSAO_FONTE = "hospital"
 MOTIVO = "codigo_local"
 
@@ -39,6 +41,21 @@ def _fim(v):
     ausente também são "sem fim"."""
     d = _data(v)
     return d if d and d.year < 9000 else None
+
+
+def colunas_da_consulta(fonte):
+    """As colunas da `consulta` declarada, na ordem (a consulta é só documentação conferida pelo verificador)."""
+    sel = fonte["consulta"].split("SELECT", 1)[1].split("FROM", 1)[0]
+    return [c.strip() for c in sel.split(",")]
+
+
+def ler_origem(lt, fonte):
+    """S8-QY (exec 94 caiu com UnicodeDecodeError ao ler a TBMOTGLO por `consultar` com charset UTF8): lê pelo
+    `ler_tudo` do leitor, que traz o texto em bytes crus (CAST para OCTETS, nada transliterado), e decodifica como o
+    resto do conector (CP1252, preenchimento de CHAR aparado)."""
+    _nomes, linhas = lt.ler_tudo(fonte["origem"], colunas_da_consulta(fonte))
+    return [tuple(cp1252_para_texto(v, aparar=True) if isinstance(v, (bytes, bytearray)) else v for v in r)
+            for r in linhas]
 
 
 def planejar(fonte, linhas, destino):
@@ -114,7 +131,7 @@ def gravar(cm, fontes=FONTES):
             cm._pendencia(f["origem"], "*", "catalogo_oficial_vazio", "alta", f["catalogo"])
             res[f["catalogo"]] = {"situacao": "sem_oficial"}
             continue
-        linhas, cont = planejar(f, list(cm.lt.consultar(f["consulta"])), destino)
+        linhas, cont = planejar(f, ler_origem(cm.lt, f), destino)
         sql = sql_gravar(f)
         for x in linhas:
             cm._executar(sql, x)
