@@ -238,7 +238,7 @@ GELANESI	DOC	inventario_estoque_item.contagem_usuario_id	chave_origem		ref:GEEST
 GELANESI	DOC	inventario_estoque_item.contado_em	data		ref:GEESTINI>DATA	L7-05: data do documento de estoque inicial (tipar: DATETIME)
 GELANESI	TOTAL		decimal			L7-05: sem destino: derivado (quantidade x custo médio)
 GELANESI	ID		chave_origem			L7-05: chave da origem (conector_origem); ordena a sequência
-GEDESPDS	OQUE	pedido_compra_item.id	chave_origem		complementa;ref:GELANPED.(OQUE,ANO,DOC,SEQ)=(OQUE,ANO,DOC,SEQ)	L7-05: completa o item do pedido/processo de compra (GELANPED) pelo tipo, ano, documento e sequência; sem item: pai_inexistente e recusa; repetido: pai_ambiguo
+GEDESPDS	OQUE	pedido_compra_item.id	chave_origem		complementa;ref:GELANPED.(OQUE,ANO,DOC,SEQ)=(OQUE,ANO,DOC,SEQ)>min:ID+ITEM	L7-05: completa o item do pedido/processo de compra (GELANPED) pelo tipo, ano, documento e sequência; sem item: pai_inexistente e recusa; repetido: pai_ambiguo; S10-R1: a GELANPED não é única por (OQUE,ANO,DOC,SEQ) (56.363 grupos repetidos); medido na cópia: 16 das 23 chaves da GEDESPDS acham mais de um item, sempre do MESMO insumo (0 com insumo diferente): desempate pela menor chave (ID, o primeiro lançamento), com a pendência baixa escolha_pelo_menor; S10-R1C: só desempata quando todos os candidatos têm o mesmo ITEM (min:ID+ITEM); ITEM diferente ou nulo: pai_ambiguo e recusa
 GEDESPDS	DESCRICAO	pedido_compra_item.descricao_servico	texto_longo			L7-05: especificação do serviço comprado (texto longo, sem alteração)
 GEDESPDS	ANO		inteiro			L7-05: parte da referência ao item
 GEDESPDS	DOC		inteiro			L7-05: parte da referência ao item

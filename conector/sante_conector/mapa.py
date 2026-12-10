@@ -170,7 +170,7 @@ def _partes_ref(spec):
     return out + [atual]
 _COL_ORIGEM = re.compile(r"[A-Z0-9_$]+")
 _COLS_PASSO = re.compile(r"\((%s)\)" % _LISTA)
-_ESCOLHA = re.compile(r"(max|min):([A-Z0-9_$]+)")
+_ESCOLHA = re.compile(r"(max|min):([A-Z0-9_$]+)(?:\+([A-Z0-9_$]+))?")
 
 
 def passos_ref(spec):
@@ -192,6 +192,8 @@ def passos_ref(spec):
     - literal entre as colunas da chave alternativa composta: `T.(K1,K2)=(C1,=1)` (a 2ª casa a constante '1');
     - `max:<COL>` (ou `min:<COL>`) logo depois de um passo por chave alternativa: vários pais casam e vale o de MAIOR
       (menor) COL, empate pela menor chave, com a pendência baixa `escolha_pelo_maior` (nenhum: pai_inexistente);
+      `min:<COL>+<IGUAL>` (S10-R1C) só escolhe quando todos os candidatos têm o mesmo valor (não nulo) de IGUAL;
+      senão fica o pai_ambiguo (a trava não se afrouxa: o desempate nunca troca o conteúdo ligado);
     - chave composta num passo SEGUINTE: `...>(C1,C2,C3)>U` monta a chave de U pelas colunas da linha do passo
       anterior (ex.: a natureza do rateio pelo grupo, subgrupo e item)."""
     out = []
@@ -204,6 +206,8 @@ def passos_ref(spec):
             if tabela_agora or not out or out[-1].get("modo") not in ("alt", "alt_composta") or "escolha" in out[-1]:
                 return None
             out[-1]["escolha"] = (me.group(1), me.group(2))
+            if me.group(3):  # S10-R1C: `min:ID+ITEM` só escolhe quando todos os candidatos têm o mesmo ITEM
+                out[-1]["escolha_igual"] = me.group(3)
             continue
         if tabela_agora:
             tabela_agora = False
@@ -421,7 +425,7 @@ def ref_simples(spec):
 
 # colunas especiais da carga dirigida pelo mapa (carga_mapa.py); `=<texto>` é literal (e `=~<texto>`, presumido)
 _ESPECIAIS = re.compile(r"@id|@id:[a-z][a-z0-9_]*|@estabelecimento|@tuss|@tuss_codigo|@unico:[a-z][a-z0-9_]*|@vigencia_carga|#item[2-9]?|#item@[A-Z0-9_$]+|#rotulo[2-9]?|#retrato|#seq:[A-Z0-9_$]+|#sha256:[A-Z0-9_$]+"
-                        r"|#cofre:[A-Z0-9_$]+|#arquivo:[A-Z0-9_$]+(?::[a-z][a-z0-9_]{0,59})?|#data:[A-Z0-9_$]+,[A-Z0-9_$]+(?:,[A-Z0-9_$]+)?|#data_hora:[A-Z0-9_$]+,[A-Z0-9_$]+(?:,[A-Z0-9_$]+)?|#codigo_derivado:[A-Z0-9_$]+:[1-9][0-9]*(?::[^:\t]{1,80})?"
+                        r"|#cofre:[A-Z0-9_$]+|#arquivo:[A-Z0-9_$]+(?::[a-z][a-z0-9_]{0,59})?|#data:[A-Z0-9_$]+,[A-Z0-9_$]+(?:,[A-Z0-9_$]+)?|#data_hora:[A-Z0-9_$]+,[A-Z0-9_$]+(?:,[A-Z0-9_$]+){0,2}|#codigo_derivado:[A-Z0-9_$]+:[1-9][0-9]*(?::[^:\t]{1,80})?"
                         r"|#dias:[A-Z0-9_$]+,(?:[A-Z0-9_$]+|=[a-z]+)"
                         r"|(?:#sha256:)?#retrato:(?:\*(?:-[A-Z0-9_$]+(?:,[A-Z0-9_$]+)*)?|[A-Z0-9_$]+(?:,[A-Z0-9_$]+)*)"
                         r"|#sha256:#retrato|#grupo_contar|#grupo_seq|#grupo_(?:somar|min|max):[A-Z0-9_$]+"
@@ -867,6 +871,10 @@ def erros_especiais_e_opcoes(colunas_decl, tabelas, ddl):
                 erros.append("redundante_gemea mal formada: %s.%s" % (c["tabela"], n))
             if x.startswith("aplicar_fonte:") and not re.fullmatch(r"[A-Z0-9_$]+\.[A-Z0-9_$]+", x[14:]):
                 erros.append("aplicar_fonte mal formada: %s.%s" % (c["tabela"], n))
+        for x in [y for y in via if y.startswith("fim_pela_proxima:")]:  # S10-R1
+            if not re.fullmatch(r"fim_pela_proxima:[A-Z0-9_$]+(?::[A-Z0-9_$]+\.[A-Z0-9_$]+:[A-Z0-9_$]+,[A-Z0-9_$]+)?", x) \
+                    or not n.startswith("#data_hora:") or "fim" not in (c.get("destino") or ""):
+                erros.append("fim_pela_proxima mal formado ou fora de #data_hora: de coluna de fim: %s.%s" % (c["tabela"], n))
         if "periodo_invertido" in via and not (c.get("destino") or "").endswith("fim_em"):
             erros.append("periodo_invertido fora de coluna fim_em: %s.%s" % (c["tabela"], n))
         if "juntar_nao_vazios" in via and not (n.startswith("#codigo_derivado:") and "+" in n.split(":")[1]):
