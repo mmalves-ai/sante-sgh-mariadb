@@ -85,9 +85,14 @@ def estado_destino(cm, p, ents):
       ao guardado, então a linha igual não precisa estar aqui (mesmo resultado, sem o custo por linha)."""
     cm._estado = {}
     ex = cm.existente.get(p["tabela"]) or {}
+    antes = resumo_anterior(cm, p)
     for i, dt in enumerate(p["destinos"]):
         desd = i == 0 and cm._desdobrado(p, dt)
-        for k, txt, _ed, base in cm._destino_linhas(p, dt, ents[i], i == 0, paginado=True):
+        alt = antes.get(dt)
+        if alt is SEM_BASE:
+            continue  # S9-B: resumo guardado com outra lista de colunas, desconhecida: não há edição verificável
+        for k, txt, _ed, base, *alt_txt in cm._destino_linhas(p, dt, ents[i], i == 0, paginado=True,
+                                                             **({"alt": alt} if alt else {})):
             kx = _chave_ctl(k, base, dt, i == 0, desd)
             if kx is None:
                 continue
@@ -96,11 +101,88 @@ def estado_destino(cm, p, ents):
                 cm._estado.pop((dt, kx), None)  # a última linha da mesma chave decide, como no dicionário de antes
                 continue
             atual = hashlib.sha256(txt.encode()).digest()
-            if atual != guardado:
+            if atual != guardado and not (alt_txt and hashlib.sha256(alt_txt[0].encode()).digest() == guardado):
                 cm._estado[(dt, kx)] = atual
             else:
                 cm._estado.pop((dt, kx), None)
     _seq_antes(cm, p, ex)
+
+
+SEM_BASE = "sem_base"
+REGRA_SEM_BASE = "conflito_nao_verificavel_mapa_alterado"
+
+
+def colunas_resumo(cm, p, dt):
+    """S9-B: os nomes das colunas do destino `dt` no resumo (`hash_destino`) que o mapa atual grava."""
+    return [c["destino"] for c in cm._cols_resumo(p, dt)]
+
+
+def garantir_tabela(cm):
+    from . import controle
+    ddl = next(st for st in controle.DDL.format(b=cm.ctl if str(cm.ctl).startswith("`") else "`%s`" % cm.ctl)
+               .split(";\n") if "conector_resumo_colunas (" in st)
+    cm._garantir("conector_resumo_colunas", ddl)
+
+
+def _guardadas(cm, t):
+    garantir_tabela(cm)
+    return {r[0]: json.loads(r[1]) for r in cm._todas(
+        "SELECT tabela_destino, colunas FROM %s.conector_resumo_colunas WHERE tabela_origem=%%s" % cm.ctl, (t,))}
+
+
+def resumo_anterior(cm, p):
+    """S9-B (conflito falso da exec 95: FCLANEXT, ~4,32 M `conflito_origem_venceu` depois de o mapa ganhar
+    `percentual_reducao_acrescimo` e mudar `percentual_cobranca`): o `hash_destino` guardado é o resumo das colunas que
+    o mapa da ÚLTIMA gravação da linha declarava. Mudou o mapa (ou a migração tirou/pôs colunas no resumo), o resumo
+    atual pela lista nova difere em toda linha sem edição nenhuma. Conflito é só edição feita por fora desde a última
+    gravação do conector: a linha cujo resumo pela lista guardada (`conector_resumo_colunas`, gravada com a assinatura
+    do mapa) ainda é o guardado não foi editada. Vale também para a linha já regravada pelo mapa novo numa execução que
+    caiu (o resumo pela lista atual bate).
+
+    Devolve {destino: lista guardada (diferente da atual) | SEM_BASE}. SEM_BASE: o mapa mudou desde a assinatura
+    guardada e a lista daquela gravação não existe (controle anterior a S9-B) ou cita coluna que o destino não tem mais:
+    a edição não é verificável; nenhuma linha vira conflito e a tabela leva UMA pendência baixa agregada
+    `conflito_nao_verificavel_mapa_alterado` (a regravação deixa o resumo novo e o próximo Sincronizar volta a ver)."""
+    t = p["tabela"]
+    if "_criadas" not in getattr(cm, "__dict__", {}):
+        return {}  # falso de teste sem a base de controle (o motor real sempre a tem)
+    guard = _guardadas(cm, t)
+    res = {}
+    mudou = None
+    for dt in p["destinos"]:
+        atual = colunas_resumo(cm, p, dt)
+        g = guard.get(dt)
+        if g is not None:
+            if g != atual:
+                info = cm._info(dt)
+                res[dt] = g if all(c in info for c in g) else SEM_BASE
+            continue
+        if mudou is None:
+            from . import mapa
+            ant = cm._todas("SELECT assinatura FROM %s.conector_mapa_assinatura WHERE tabela_origem=%%s" % cm.ctl, (t,))
+            mudou = bool(ant) and ant[0][0] != mapa.assinatura_declarada(getattr(cm, "mapa_exec", None), t)
+        if mudou:
+            res[dt] = SEM_BASE
+    if SEM_BASE in res.values():
+        cm._pendencia(t, "*", REGRA_SEM_BASE, "baixa")
+    return res
+
+
+def gravar_resumo_colunas(cm, tabelas):
+    """S9-B: guarda a lista de colunas do resumo de cada destino das `tabelas` (junto da assinatura do mapa)."""
+    if not tabelas:
+        return
+    garantir_tabela(cm)
+    with cm._c() as c:
+        for p in cm.plano:
+            if p["tabela"] not in tabelas:
+                continue
+            for dt in p["destinos"]:
+                c.execute("INSERT INTO %s.conector_resumo_colunas (tabela_origem, tabela_destino, colunas, execucao_id,"
+                          " criado_em) VALUES (%%s,%%s,%%s,%%s,UTC_TIMESTAMP(3)) ON DUPLICATE KEY UPDATE"
+                          " colunas=VALUES(colunas), execucao_id=VALUES(execucao_id), alterado_em=UTC_TIMESTAMP(3),"
+                          " versao=versao+1" % cm.ctl,
+                          (p["tabela"], dt, json.dumps(colunas_resumo(cm, p, dt)), cm.eid))
 
 
 def _seq_antes(cm, p, ex):

@@ -21,6 +21,8 @@ GRAVIDADES = ("critica", "alta", "media", "baixa")
 # ---------------- classe da decisão de cada regra (a quem cabe resolver) ----------------
 # plataforma: a equipe da plataforma corrige o mapa, o catálogo, o espelho ou a infraestrutura (nunca o hospital)
 PLATAFORMA = {
+    "conflito_nao_verificavel_mapa_alterado": "nenhuma: o mapa mudou antes de o controle guardar as colunas do resumo;"
+                                              " o próximo Sincronizar volta a verificar a edição no destino",
     "tabela_sem_mapa": "mapear a tabela no conector (a origem deste cliente tem linhas que a referência não tinha)",
     "prova_nao_conferida": "rever a prova de não copiar: a informação não bateu linha a linha no destino",
     "filho_pai_divergente": "rever a referência do mapa: filho ligado a pai diferente do da origem",

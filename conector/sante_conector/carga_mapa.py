@@ -7288,7 +7288,7 @@ class CargaMapa(carga.Carga):
         for r in (self.mapa_exec or {}).get("remapear") or ():
             remap.setdefault(r.get("tabela"), []).append(r)
         refaz = carga.refazer()
-        regravar, gravar = set(), {}
+        regravar, gravar, iguais = set(), {}, set()
         for p in self.plano:
             t = p["tabela"]
             if t in self.pular:
@@ -7302,14 +7302,27 @@ class CargaMapa(carga.Carga):
                 regravar.add(t)
             if t not in ant or t in regravar:
                 gravar[t] = a
+            elif not mudou:
+                iguais.add(t)  # S9-B: a lista de colunas do resumo de hoje é a da assinatura guardada
             elif mudou:
                 self._pendencia(t, "*", "mapa_alterado_aguarda_reprocessar", "baixa")
         self.cont["tabelas_regravadas_pelo_mapa"] = len(regravar)
+        # S9-B: assinatura igual e a lista do resumo ainda não guardada (controle anterior): guarda a de hoje no fim
+        guardadas = {r[0] for r in self._todas("SELECT DISTINCT tabela_origem FROM %s.conector_resumo_colunas"
+                                                % self.ctl)} if iguais and self._garantir_resumo_colunas() is None else set()
+        self._resumo_completar = iguais - guardadas
         return regravar, gravar
 
+    def _garantir_resumo_colunas(self):
+        sincronizar_mod.garantir_tabela(self)
+
     def _gravar_assinaturas(self):
-        """recusas-fase3 (R2c): guarda a assinatura do mapa das tabelas carregadas nesta passada (depois da carga)."""
+        """recusas-fase3 (R2c): guarda a assinatura do mapa das tabelas carregadas nesta passada (depois da carga).
+        S9-B: e, com ela, a lista de colunas do resumo do destino (a da assinatura igual que faltava também)."""
+        sincronizar_mod.gravar_resumo_colunas(
+            self, set(self.__dict__.get("_assin") or ()) | set(self.__dict__.get("_resumo_completar") or ()))
         if not self.__dict__.get("_assin"):
+            self._commit()
             return
         with self._c() as c:
             for t, a in sorted(self._assin.items()):
@@ -7510,7 +7523,25 @@ class CargaMapa(carga.Carga):
     # ----- conciliação (destino relido do banco) -----
     _PAGINA_DESTINO = 50000
 
-    def _destino_linhas(self, p, dt, ent, principal, fluxo=False, paginado=False, marcar=False):
+    def _cols_resumo(self, p, dt):
+        """As colunas declaradas de `dt` que entram no resumo canônico do destino (`hash_destino`), na ordem do resumo."""
+        info = self._info(dt)
+        cols, vistos = [], set()
+        # recusas fase 3 (motor da suíte): coluna só da criação fora do resumo (como no _valores)
+        so_cri = {c["destino"] for c in p["colunas"][dt] if c.get("so_criacao")} - {
+            c["destino"] for c in p["colunas"][dt] if not c.get("so_criacao")}
+        for c in p["colunas"][dt]:
+            if c["coluna"].startswith("@id") or c["coluna"].startswith("#item@") or c["destino"] in vistos or \
+                    c["destino"] in so_cri or (
+                    _passos_em_duas_fases(c, p) and (info.get(c["destino"]) or (True,))[0]) or (
+                    not _especial(c["coluna"]) and (c["regra"] == "chave_origem" and c["referencia"] in p["duas_fases"]
+                                                    and not c.get("passos") and not depara.conhecido(c["depara"]))):
+                continue
+            vistos.add(c["destino"])  # coluna concorrente (várias declarações): uma vez, como no resumo da origem
+            cols.append(c)
+        return cols
+
+    def _destino_linhas(self, p, dt, ent, principal, fluxo=False, paginado=False, marcar=False, alt=None):
         """Linhas do destino da tabela, com o resumo canônico. `fluxo`: cursor sem buffer (nada mais pode falar com o
         banco pela mesma conexão até o fim). `paginado` (X-mem 2, 07/12/2026): páginas de `_PAGINA_DESTINO` linhas em
         ordem de `chave_original` pelo índice único (tabela_origem, chave_original); entre uma página e outra quem lê
@@ -7526,21 +7557,14 @@ class CargaMapa(carga.Carga):
         sufixo por último, e quem guarda por chave (`_destino`, fase A da conciliação em fluxo, Sincronizar) chega ao
         mesmo resultado. `marcar`: acrescenta à linha se a chave tinha o `/<dt>` (para o desempate explícito)."""
         info = self._info(dt)
-        cols, vistos = [], set()
-        # recusas fase 3 (motor da suíte): coluna só da criação fora do resumo (como no _valores)
-        so_cri = {c["destino"] for c in p["colunas"][dt] if c.get("so_criacao")} - {
-            c["destino"] for c in p["colunas"][dt] if not c.get("so_criacao")}
-        for c in p["colunas"][dt]:
-            if c["coluna"].startswith("@id") or c["coluna"].startswith("#item@") or c["destino"] in vistos or \
-                    c["destino"] in so_cri or (
-                    _passos_em_duas_fases(c, p) and (info.get(c["destino"]) or (True,))[0]) or (
-                    not _especial(c["coluna"]) and (c["regra"] == "chave_origem" and c["referencia"] in p["duas_fases"]
-                                                    and not c.get("passos") and not depara.conhecido(c["depara"]))):
-                continue
-            vistos.add(c["destino"])  # coluna concorrente (várias declarações): uma vez, como no resumo da origem
-            cols.append(c)
+        cols = self._cols_resumo(p, dt)
         ed = "(d.versao > 1 OR d.alterado_em IS NOT NULL)" if {"versao", "alterado_em"} <= set(info) else "0"
-        sel = ", ".join(["co.chave_original"] + ["d.`%s`" % c["destino"] for c in cols] + [ed])
+        # S9-B: `alt` (nomes de colunas do destino): o resumo também por essa lista (a do mapa da gravação anterior),
+        # na mesma consulta, como último item da linha
+        alt = list(alt or ())
+        sel = ", ".join(["co.chave_original"] + ["d.`%s`" % c["destino"] for c in cols] + [ed]
+                        + ["d.`%s`" % c for c in alt])
+        n = len(cols)
         # paginado: o índice único (tabela_origem, chave_original) FORÇADO; sem ele a primeira página escolhia o índice
         # do destino e ordenava a tabela inteira num temporário a cada página (51 GB em /tmp, 0 linhas em 44 min)
         # CPE-B (08/12/2026): e STRAIGHT_JOIN (o controle sempre lidera); sem ele, com o destino vazio ou pequeno, o
@@ -7579,8 +7603,9 @@ class CargaMapa(carga.Carga):
                     base, k, item = k[:j], k[:j] + k[j + len(marca):], True
                     suf = True
             # principal desdobrado: a linha (sem rótulo) só conta as linhas; os itens entram na soma
-            lin = (k if item or not desd else (k, "linha"), "|".join(canon(x) for x in r[1:-1]), bool(r[-1]), base)
-            yield lin + (suf,) if marcar else lin
+            lin = (k if item or not desd else (k, "linha"), "|".join(canon(x) for x in r[1:n + 1]), bool(r[n + 1]), base)
+            lin = lin + (suf,) if marcar else lin
+            yield lin + ("|".join(canon(x) for x in r[n + 2:]),) if alt else lin
 
     _LIMITE_INDICE = 100000
 

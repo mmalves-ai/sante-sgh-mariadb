@@ -113,6 +113,16 @@ CREATE TABLE IF NOT EXISTS {b}.conector_mapa_assinatura (
   criado_em DATETIME(3) NOT NULL, criado_por BIGINT UNSIGNED NULL,
   alterado_em DATETIME(3) NULL, alterado_por BIGINT UNSIGNED NULL, versao INT UNSIGNED NOT NULL DEFAULT 1
 ) COMMENT='Assinatura do mapa por tabela da origem: mudou, a passada com reprocessar regrava as linhas carregadas';
+CREATE TABLE IF NOT EXISTS {b}.conector_resumo_colunas (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  tabela_origem VARCHAR(63) NOT NULL,
+  tabela_destino VARCHAR(64) NOT NULL,
+  colunas TEXT NOT NULL COMMENT 'JSON: colunas do destino no resumo (hash_destino), na ordem, pelo mapa da assinatura',
+  execucao_id BIGINT UNSIGNED NULL COMMENT 'Execução que gravou a lista (com a assinatura do mapa)',
+  criado_em DATETIME(3) NOT NULL, criado_por BIGINT UNSIGNED NULL,
+  alterado_em DATETIME(3) NULL, alterado_por BIGINT UNSIGNED NULL, versao INT UNSIGNED NOT NULL DEFAULT 1,
+  UNIQUE KEY uq_conector_resumo_colunas (tabela_origem, tabela_destino)
+) COMMENT='S9-B: colunas do resumo do destino na assinatura guardada; mapa mudado sem edição por fora não é conflito';
 CREATE TABLE IF NOT EXISTS {b}.conector_generator (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   nome VARCHAR(63) NOT NULL,
