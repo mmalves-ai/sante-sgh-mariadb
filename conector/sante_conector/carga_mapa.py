@@ -1572,7 +1572,11 @@ def _tipo_declaracao(c):
 X1_OPCOES_SEGURAS = frozenset({"opcional", "se", "exige", "antes", "adotar", "agrupar"})
 # ESC-D2: a soma no PRINCIPAL (`somar_na_adocao:`) não lê o de-para: a parcela acha o registro pela chave única no
 # destino (`_somar_na_adocao`) e as outras parcelas pelo controle (`_parcelas_outras`, índice do id do destino)
-X1_PRINCIPAL_SEGURAS = frozenset({"somar_chave", "somar", "somar_fonte"})
+# S10-VC (X-1, PRCHKGERAL 6,28 M fora da poda): a adoção no PRINCIPAL também não lê o de-para de outra chave: o destino
+# adotado é achado no banco pela chave de adoção (`_adotar_implicita`, `_ad_chaves`), o dono pelo controle
+# (`conector_origem` por id) e as versões de `ultima_vence:` por `versao_mescla_migracao` (`_ultima_vence`,
+# `_rl_prefetch`); a linha só lê o próprio registro, que o prefetch do bloco traz
+X1_PRINCIPAL_SEGURAS = frozenset({"somar_chave", "somar", "somar_fonte", "adotar", "adotar_nulo", "ultima_vence"})
 
 
 def pendencias_coluna(r):
@@ -2910,6 +2914,7 @@ class CargaMapa(carga.Carga):
             n += self._reparar_ids_repetidos(p, ent0)
             n += self._reparar_registro_duplo(p, ent0)
             n += self._reparar_pai_desviado(p, ent0)
+            n += self._reparar_retirado_sem_exclusao(p, ent0)
             if n:
                 self._commit()
 
@@ -2936,6 +2941,80 @@ class CargaMapa(carga.Carga):
         self._zerar_filhos(t, ks)
         self.cont["registros_duplos"] = self.cont.get("registros_duplos", 0) + len(ks)
         return len(ks)
+
+    def _reparar_retirado_sem_exclusao(self, p, ent0):
+        """S10-VC (ensaio_pc14, PRVELOCINFUSAO: 827 velocidades do principal sem dono no controle): a retirada pela
+        condição (`_retirar_anterior`) que falhou por falta de `excluido_em` no destino deixou a pendência
+        `destino_retirado_sem_exclusao` e a linha antiga viva; o registro `<chave>` passou ao alternativo e a linha do
+        principal perdeu o dono, e nada a achava de novo. Com a coluna presente, a linha é achada pelo pai retirado
+        (registro `<pai>/<entidade do pai>` com `excluido_em`), pelas demais colunas da chave que vão ao destino e pela
+        chave da pendência; só com UM candidato ela sai como em `_retirar_anterior`: exclusão lógica e o registro
+        `<chave>/<principal>` com `excluido_em` (a conciliação a conta como apagada). Ambígua: nada sai e a pendência
+        volta, visível. Idempotente (a linha com registro fica fora)."""
+        dts = p.get("destinos") or ()
+        if not ent0 or not dts or not p.get("chave"):
+            return 0
+        t, dt0, chave = p["tabela"], dts[0], list(p["chave"])
+        cols = {c["coluna"]: c for c in (p.get("colunas") or {}).get(dt0, ())
+                if c.get("coluna") in chave and c.get("destino")}
+        pai = next((c for c in cols.values() if c.get("referencia") and c["destino"].endswith("_id")), None)
+        if pai is None:
+            return 0
+        pend = [k for k, in self._todas(
+            "SELECT DISTINCT chave_original FROM %s.pendencia WHERE tabela_origem=%%s AND regra=%%s AND"
+            " chave_original IS NOT NULL" % self.ctl, (t, "destino_retirado_sem_exclusao"))]
+        info = self._info(dt0) if pend else {}
+        if not pend or "excluido_em" not in info or "origem" not in info:
+            return 0
+        pos, outras = {c: i for i, c in enumerate(chave)}, [c for c in chave if c in cols and c != pai["coluna"]]
+        idx = {}
+        for k in pend:
+            ps = k.split("|")
+            if len(ps) == len(chave):
+                idx.setdefault((ps[pos[pai["coluna"]]],) + tuple(ps[pos[c]] for c in outras), []).append(k)
+        orf = self._todas(
+            "SELECT %s FROM `%s` v JOIN %s.conector_origem o ON o.tabela_origem=%%s AND o.entidade_destino=%%s AND"
+            " o.id_destino=v.`%s` AND o.excluido_em IS NOT NULL AND o.chave_original=CONCAT(SUBSTRING_INDEX("
+            "o.chave_original, '/', 1), '/', o.entidade_destino) WHERE v.excluido_em IS NULL AND v.origem='migracao'"
+            " AND NOT EXISTS (SELECT 1 FROM %s.conector_origem c WHERE c.entidade_destino=%%s AND c.id_destino=v.id)"
+            % (", ".join(["v.id", "SUBSTRING_INDEX(o.chave_original, '/', 1)"] +
+                         ["v.`%s`" % cols[c]["destino"] for c in outras]), dt0, self.ctl, pai["destino"], self.ctl),
+            (pai["referencia"], pai["destino"][:-3], ent0))
+        alvo, amb = [], set()
+        for x in orf:
+            ks = idx.get((str(x[1]),) + tuple(self._chave(v) for v in x[2:])) or []
+            if len(ks) == 1:
+                alvo.append((int(x[0]), ks[0]))
+            else:
+                amb.update(ks)
+        reg, alts, n, ex = {}, _alternativos(p), 0, self.existente.get(t)
+        for i in range(0, len(alvo), 500):
+            b = [k for _, k in alvo[i:i + 500]]
+            b += ["%s/%s" % (k, dt0) for k in b]
+            reg.update((k, (e, h)) for k, e, h in self._todas(
+                "SELECT chave_original, entidade_destino, hash_linha FROM %s.conector_origem WHERE tabela_origem=%%s"
+                " AND chave_original IN (%s)" % (self.ctl, ",".join(["%s"] * len(b))), [t] + b))
+        for rid, k in alvo:
+            ks = "%s/%s" % (k, dt0)
+            if ks in reg:  # já retirada (idempotente)
+                continue
+            if (reg.get(k) or (None,))[0] not in alts:  # o registro da chave não está no alternativo: sem prova
+                amb.add(k)
+                continue
+            if not self._excluir_logico(dt0, rid):
+                continue
+            self._executar("INSERT INTO %s.conector_origem (tabela_origem, chave_original, entidade_destino, id_destino,"
+                           " hash_linha, imagem_id, excluido_em, criado_em) VALUES (%%s,%%s,%%s,%%s,%%s,%%s,%s,%s)"
+                           % (self.ctl, AGORA, AGORA), (t, ks, ent0, rid, reg[k][1], getattr(self, "img", None)))
+            self.__dict__.setdefault("_excluidas", {}).setdefault(t, set()).add(ks)
+            if ex is not None:
+                ex[ks] = (rid, reg[k][1], None, None, None)
+            self._pendencia(t, k, "destino_retirado_pela_condicao", "media")
+            n += 1
+        for k in sorted(amb):
+            self._pendencia(t, k, "destino_retirado_sem_exclusao", "media")
+        self.cont["retiradas_sem_dono_reparadas"] = self.cont.get("retiradas_sem_dono_reparadas", 0) + n
+        return n
 
     def _reparar_pai_desviado(self, p, ent0):
         """PAR-C (ensaio_pc14, PRCARACTLAN: 485 características de dieta de item de PROTOCOLO só no principal; os pais,
