@@ -2330,6 +2330,12 @@ class CargaMapa(carga.Carga):
             return _AMBIGUO
         if s.get("escolha"):
             tipo, col = s["escolha"]
+            ig = s.get("escolha_igual")
+            if ig:  # S10-R1C: candidatos com conteúdo diferente (ou nulo) em IGUAL: nunca escolhe, fica ambíguo
+                vi = self._coluna_pai(s["tabela"], ig)
+                iguais = {self._chave(vi.get(cp)) if vi.get(cp) is not None else None for cp in cands}
+                if None in iguais or len(iguais) != 1:
+                    return _AMBIGUO
             vals = self._coluna_pai(s["tabela"], col)
             validos = [(vals.get(cp), cp) for cp in cands if vals.get(cp) is not None]
             if validos:
@@ -4282,7 +4288,8 @@ class CargaMapa(carga.Carga):
         período em que o fim NULL quer dizer "vigente" (ex.: a ocupação de leito). O fim ANTES do início (registro
         migrado) passa a ser o início da PRÓXIMA linha do mesmo GRUPO (o menor início maior que o desta); sem próxima, o
         fim do pai (`#data_hora:DATA,HORA` da linha do PAI pela CHAVE_PAI = GRUPO, ex.: a alta da internação) quando
-        posterior ao início; sem nenhum dos dois, NULL (vigente). A pendência `periodo_invertido` fica aberta (o
+        posterior ao início; sem próxima e sem alta, NULL (vigente, situação 'ativa'); com a alta no início ou antes, nada
+        (fica a recusa pelo CHECK: nem vigente nem fim coerente, S10-R1C). A pendência `periodo_invertido` fica aberta (o
         hospital confere). Lido da origem inteira em duas passadas (a 1ª acha os grupos com período invertido, a 2ª
         lê só os inícios desses grupos e o fim do pai deles): memória do tamanho dos grupos invertidos, nunca da
         tabela; o mesmo resultado na carga completa e no Sincronizar que relê só a linha mudada.
@@ -4347,13 +4354,19 @@ class CargaMapa(carga.Carga):
                         m[chv] = min(prox)
                     else:
                         fp = fim_pai.get(k)
-                        m[chv] = fp if fp is not None and fp > a else None
+                        if fp is None:
+                            m[chv] = None  # sem próxima e sem alta: vigente (situação ativa no `_aplicar`)
+                        elif fp > a:
+                            m[chv] = fp
+                        # S10-R1C: alta no início ou antes: nem vigente nem fim coerente; fica o fim da origem e a
+                        # recusa pelo CHECK do período (nunca "encerrada sem fim")
                 out[(dt, c["destino"])] = m
         return out
 
     def _aplicar_fim_pela_proxima(self, dt, v, nomes, cs, pend, chave):
         """S10-R1: o fim preparado por `_preparar_fim_pela_proxima` na linha de período invertido, com a pendência
-        `periodo_invertido` aberta (média) e o motivo (próxima, fim do pai ou vigente), nunca a recusa pelo CHECK."""
+        `periodo_invertido` aberta (média) e o motivo (próxima, fim do pai ou vigente: fim nulo e situação 'ativa').
+        S10-R1C: com a alta no início ou antes, a linha não está no preparo e fica a recusa pelo CHECK."""
         for (d, dc), m in self._fim_proxima.items():
             if d != dt or chave not in m or dc not in v:
                 continue
@@ -4365,6 +4378,12 @@ class CargaMapa(carga.Carga):
             v[dc] = x
             if dc in nomes:
                 cs[nomes.index(dc)] = x
+            if x is None and v.get("situacao") == "encerrada":
+                # S10-R1C: vigente é situação 'ativa' com fim nulo (internacao_vigente_id/leito_vigente_id da DDL);
+                # a saída preenchida da origem tinha dado 'encerrada', que deixaria uma "encerrada sem fim"
+                v["situacao"] = "ativa"
+                if "situacao" in nomes:
+                    cs[nomes.index("situacao")] = "ativa"
             pend.append(("periodo_invertido", "media", "fim=%s" % (
                 "vigente" if x is None else "proxima_ou_fim_do_pai")))
 

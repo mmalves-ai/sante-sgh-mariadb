@@ -60,12 +60,25 @@ class OcupacaoComFimInvertido(unittest.TestCase):
         self.assertIn("periodo_invertido", pend)
 
     def test_sem_proxima_e_sem_alta_fica_vigente(self):
+        """S10-R1C: vigente é fim nulo E situação 'ativa' (a DDL: internacao_vigente_id), nunca "encerrada sem fim"."""
         a = (1, 9, 1, 1, 1, D(2024, 5, 3), "1400", D(2024, 5, 1), "0900")
-        for altas in ([(9, None, None)], [(9, D(2024, 5, 2), "1000")]):  # sem alta, ou alta antes do início
+        for altas in ([(9, None, None)], []):  # internação sem alta, ou sem a linha da internação
             cm, p = self._mk([a], altas)
             v, pend = self._rodar(cm, p, a)
             self.assertIsNone(v["data_hora_fim"], altas)
+            self.assertEqual(v["situacao"], "ativa", altas)
             self.assertIn("periodo_invertido", pend)
+
+    def test_alta_antes_do_inicio_mantem_a_recusa_pelo_check(self):
+        """S10-R1C: sem próxima e com a alta no início ou antes não há fim coerente nem vigente: o fim invertido da
+        origem fica (a recusa pelo CHECK ck_ocupacao_leito_periodo), sem o aviso de correção."""
+        a = (1, 9, 1, 1, 1, D(2024, 5, 3), "1400", D(2024, 5, 1), "0900")
+        cm, p = self._mk([a], [(9, D(2024, 5, 2), "1000")])
+        v, pend = self._rodar(cm, p, a)
+        self.assertEqual(v["data_hora_fim"], TS(2024, 5, 1, 9, 0))
+        self.assertLess(v["data_hora_fim"], v["data_hora_inicio"])
+        self.assertEqual(v["situacao"], "encerrada")
+        self.assertNotIn("periodo_invertido", pend)
 
     def test_periodo_certo_nao_muda_e_sem_aviso(self):
         a = (1, 7, 1, 1, 1, D(2024, 5, 3), "1000", D(2024, 5, 4), "0900")
@@ -126,6 +139,27 @@ class ItemDoPedidoRepetido(unittest.TestCase):
         self.assertEqual(str(v["pedido_compra_item"]["id"]), "400")
         self.assertIn("escolha_pelo_menor", pend)
         self.assertNotIn("pai_ambiguo", pend)
+
+    def _pedido(self, linhas):
+        p = C4._plano("GEDESPDS")
+        cols = ["ID", "OQUE", "ANO", "DOC", "SEQ", "ITEM"]
+        cm = C4._mk({"GELANPED": (cols, linhas)}, {"GELANPED": {str(r[0]): C4.gravada(10 * r[0]) for r in linhas}},
+                    chaves={"GELANPED": ["ID"], "GEDESPDS": ["ANO", "OQUE", "DOC", "SEQ"]})
+        return C4._rodar(cm, p, C4._linha(p, OQUE="P", ANO=2024, DOC=5, SEQ=1, DESCRICAO="servico"))
+
+    def test_itens_diferentes_fica_pai_ambiguo(self):
+        """S10-R1C: candidatos com ITEM diferente (ou nulo): nunca o insumo errado, a trava pai_ambiguo fica."""
+        for linhas in ([(90, "P", 2024, 5, 1, 7), (40, "P", 2024, 5, 1, 8)],
+                       [(90, "P", 2024, 5, 1, 7), (40, "P", 2024, 5, 1, None)]):
+            v, pend, rec = self._pedido(linhas)
+            self.assertIn("pai_ambiguo", pend, linhas)
+            self.assertNotIn("escolha_pelo_menor", pend, linhas)
+            self.assertNotEqual(str((v.get("pedido_compra_item") or {}).get("id")), "400", linhas)
+
+    def test_mapa_declara_o_desempate_so_com_item_igual(self):
+        from sante_conector import mapa
+        ps = mapa.passos_ref("GELANPED.(OQUE,ANO,DOC,SEQ)=(OQUE,ANO,DOC,SEQ)>min:ID+ITEM")
+        self.assertEqual((ps[-1]["escolha"], ps[-1]["escolha_igual"]), (("min", "ID"), "ITEM"))
 
 if __name__ == "__main__":
     unittest.main()
