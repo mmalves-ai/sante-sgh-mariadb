@@ -42,10 +42,13 @@ class SolucaoNaoInformada(unittest.TestCase):
         linha.update(extra)
         return linha
 
-    def _varias(self, tab, linhas, grav=False):
-        """As linhas da tabela pelo motor: grupos de leitura montados de todas, depois `_valores` de cada uma."""
+    def _varias(self, tab, linhas, grav=False, pai=None):
+        """As linhas da tabela pelo motor: grupos de leitura montados de todas, depois `_valores` de cada uma. `pai`:
+        (tabela da origem, chave) do pai já gravado (a linha vai à prescrição; sem ele, ao protocolo, `senao_destino`)."""
         p = self.plano[tab]
         f = _FalsoLeit(p, linhas)
+        if pai:
+            f.existente[pai[0]] = {pai[1]: (70, None, None, None, None)}
         f._montar_leituras(p)
         res = []
         for linha in linhas:
@@ -148,17 +151,22 @@ class SolucaoNaoInformada(unittest.TestCase):
             self.assertEqual(r[1].count("valor_fora_do_dominio"), fora, r[1])
 
     def test_aviso_de_dado_ausente_e_baixo_e_agregado(self):
-        """S9-A2 (3): sem ação por linha: baixa e agregada (decisão 65), com a contagem e a amostra."""
+        """S9-A2 (3): na prescrição do paciente (passado, sem ação por linha): baixa e agregada (decisão 65), com a
+        contagem e a amostra. S9-A2C: no protocolo (modelo vivo, o hospital corrige o item): média por linha, uma só
+        (sem a cópia baixa do destino que saiu). Vale também para PRITENSGERAL.QTDE_DOSE (material da prescrição)."""
         from sante_conector import carga
-        _, pend, _ = self._varias("PRVELOCINFUSAO", [self._base("PRVELOCINFUSAO", VELOCIDADE=D(0), VOLUME=D(0))],
-                                  grav=True)[0]
-        g = {r: gr for r, gr in pend}
-        for r in ("velocidade_nao_informada_na_origem", "volume_nao_informado_na_origem"):
-            self.assertEqual(g.get(r), "baixa", pend)
-            self.assertTrue(carga.agregavel(r, g[r]))
-        _, pend, _ = self._varias("PRITENSESQ", [self._base("PRITENSESQ", QTDE=D(0), QTDE_DOSE=D(2))], grav=True)[0]
-        self.assertIn(("quantidade_nao_informada_na_origem", "baixa"), [tuple(x) for x in pend])
-        self.assertTrue(carga.agregavel("quantidade_nao_informada_na_origem", "baixa"))
+        casos = (("PRVELOCINFUSAO", ("PRPRESCSOL", "7"), dict(ID_PRPRESCSOL=7, VELOCIDADE=D(0), VOLUME=D(0)),
+                  ("velocidade_nao_informada_na_origem", "volume_nao_informado_na_origem")),
+                 ("PRITENSESQ", ("PRPRESCSOL", "7"), dict(ID_PRPRESCSOL=7, QTDE=D(0), QTDE_DOSE=D(2)),
+                  ("quantidade_nao_informada_na_origem",)),
+                 ("PRITENSGERAL", ("PRLANGERAL", "7"), dict(ID_PRLANGERAL=7, QTDE_DOSE=D(0)),
+                  ("quantidade_nao_informada_na_origem",)))
+        for tab, pai, kw, regras in casos:
+            for com_pai, grav in ((True, "baixa"), (False, "media")):
+                _, pend, _ = self._varias(tab, [self._base(tab, **kw)], grav=True, pai=pai if com_pai else None)[0]
+                for r in regras:
+                    self.assertEqual([g for x, g in pend if x == r], [grav], (tab, com_pai, pend))
+                    self.assertEqual(carga.agregavel(r, grav), com_pai)
 
     def test_componente_principal_e_o_veiculo(self):
         """S9-A2 (5): ITEM_PRINCIPAL é a ordem do componente, 0 = o veículo (soro): componente_principal só no 0;

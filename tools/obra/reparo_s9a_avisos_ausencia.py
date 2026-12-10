@@ -10,6 +10,10 @@ RECUSA com a causa viva; o aviso de valor não tem marca no conector_origem e fi
 Reabre só a linha que:
   - foi resolvida por uma das execuções dadas, e essa execução NÃO carregou a tabela da linha;
   - não é a agregada de gravidade baixa (decisão 65) nem amostra;
+  - não é de regra que passou a agregada (S9-A2C: `excluir`, as de carga_mapa.GRAVIDADE_PSN, quantidade, velocidade e
+    volume não informados): os avisos antigos delas (~229 mil, 'media' por linha) NÃO se reabrem; a tabela refeita
+    (PRITENSESQ, PRVELOCINFUSAO, PRITENSGERAL) emite o aviso agregado baixo com a contagem, e o protocolo, o médio por
+    linha (o resolvedor fecha o antigo por ausência na mesma execução);
   - nenhuma execução POSTERIOR à resolvedora carregou a tabela (S9-RA: se releu a tabela e o aviso não voltou, a causa
     sumiu de verdade, e reabrir seria um aviso falso que nenhum resolvedor fecharia de novo);
   - não tem ocorrência posterior da mesma tabela, chave e regra (casada sem o detalhe, como o resolvedor em
@@ -26,7 +30,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "conector"))
 
 
-def gerar(ctl, execucoes, agregadas):
+def gerar(ctl, execucoes, agregadas, excluir=()):
     if not re.fullmatch(r"[A-Za-z0-9_]{1,64}", ctl):
         raise ValueError("banco de controle inválido")
     ids = sorted({int(x) for x in execucoes})
@@ -34,6 +38,9 @@ def gerar(ctl, execucoes, agregadas):
         raise ValueError("sem execução")
     agreg = ",".join("'%s'" % r for r in sorted(agregadas) if re.fullmatch(r"[a-z0-9_]+", r))
     nao_agreg = (" AND NOT (p.gravidade='baixa' AND p.regra IN (%s))" % agreg) if agreg else ""
+    exc = ",".join("'%s'" % r for r in sorted(excluir) if re.fullmatch(r"[a-z0-9_]+", r))
+    if exc:
+        nao_agreg += " AND p.regra NOT IN (%s)" % exc
     out = ["-- S9-A: reabre avisos resolvidos por ausência por execução que não releu a tabela (gerado; idempotente)"]
     for e in ids:  # uma execução por comando: a busca é pelo índice ix_pendencia_resolvida
         out.append(
@@ -54,9 +61,9 @@ def main(argv):
     if len(argv) < 2:
         print(__doc__, file=sys.stderr)
         return 2
-    from sante_conector import carga
+    from sante_conector import carga, carga_mapa
     execs = argv[2].split(",") if len(argv) > 2 else ("53", "61", "63")
-    sys.stdout.write(gerar(argv[1], execs, carga.AGREGADAS))
+    sys.stdout.write(gerar(argv[1], execs, carga.AGREGADAS, carga_mapa.GRAVIDADE_PSN))
     return 0
 
 

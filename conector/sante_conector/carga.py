@@ -214,7 +214,7 @@ AGREGADAS = frozenset(("valor_presumido", "adotado_existente", "data_sentinela",
                        "valor_elevado_ao_minimo", "texto_resumido", "ligado_espelho", "ligado_tuss",
                        "sufixo_na_colisao",
                        "escolha_pelo_menor", "virada_de_dia", "carater_nao_informado",
-                       # S9-A2 (10/12): dado ausente da solução prescrita, sem ação por linha (carga_mapa.GRAVIDADE_PSN)
+                       # S9-A2 (10/12): dado ausente da prescrição do paciente, sem ação por linha (carga_mapa.gravidade_psn; protocolo: média)
                        "quantidade_nao_informada_na_origem", "velocidade_nao_informada_na_origem",
                        "volume_nao_informado_na_origem"))
 AMOSTRA_AGREGADA = 20

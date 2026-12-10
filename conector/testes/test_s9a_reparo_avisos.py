@@ -34,8 +34,8 @@ class ReparoAvisosAusencia(unittest.TestCase):
                         " gravidade, situacao, resolvida_execucao_id) VALUES (?,?,?,?,?,?,?,?,?)",
                         (i, ex, tab, "k%d" % i, regra, det, grav, sit, res))
 
-    def _rodar(self):
-        sql = "\n".join(l for l in reparo.gerar("ctl", ["53"], {"agregada_baixa"}).splitlines()
+    def _rodar(self, excluir=()):
+        sql = "\n".join(l for l in reparo.gerar("ctl", ["53"], {"agregada_baixa"}, excluir).splitlines()
                         if not l.startswith("--"))
         cmds = [c for c in sql.split(";") if c.strip()]
         self.assertEqual(len(cmds), 1)
@@ -59,6 +59,23 @@ class ReparoAvisosAusencia(unittest.TestCase):
         self.assertEqual(sit, {1: "aberta", 2: "resolvida", 3: "resolvida", 4: "resolvida", 5: "aberta",
                                6: "resolvida"})
         self.assertEqual(self._rodar(), sit)        # idempotente
+
+    def test_regra_que_passou_a_agregada_nao_reabre(self):
+        """S9-A2C: o aviso antigo 'media' por linha de quantidade/velocidade/volume não informados (agora baixos e
+        agregados, carga_mapa.GRAVIDADE_PSN) não se reabre como média por linha; as outras regras da tabela, sim."""
+        from sante_conector import carga, carga_mapa
+        for i, r in enumerate(sorted(carga_mapa.GRAVIDADE_PSN), 1):
+            self._pend(i, 48, "PRVELOCINFUSAO", regra=r)            # media, por linha, resolvida pela 53 parcial
+        self._pend(9, 48, "PRVELOCINFUSAO")                          # valor_fora_do_dominio: reabre
+        sql = reparo.gerar("ctl", ["53"], carga.AGREGADAS, carga_mapa.GRAVIDADE_PSN)
+        for cmd in [c for c in "\n".join(l for l in sql.splitlines() if not l.startswith("--")).split(";")
+                    if c.strip()]:
+            self.db.execute(_sqlite(cmd.strip()))
+        self.assertEqual(dict(self.db.execute("SELECT id, situacao FROM pendencia")),
+                         {1: "resolvida", 2: "resolvida", 3: "resolvida", 9: "aberta"})
+        # sem a exclusão (o reparo anterior), as três se reabririam: o teste prova a exclusão
+        self.db.execute("UPDATE pendencia SET situacao='resolvida', resolvida_execucao_id=53")
+        self.assertEqual(set(self._rodar().values()), {"aberta"})
 
 
 if __name__ == "__main__":

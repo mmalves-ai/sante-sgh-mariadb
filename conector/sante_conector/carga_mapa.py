@@ -315,14 +315,26 @@ GRAVIDADE_REGRA.update({"agenda_web_sem_janela": "baixa", "sala_nao_informada_na
                         "item_sem_objeto_na_origem": "media"})  # rodada F (C2); rodada G (G3-3)
 GRAVIDADE_REGRA.update({"formula_sem_expressao": "baixa", "diaria_nao_informada": "media",
                         "ocupacao_nao_informada": "media"})  # recusas-fase3 (R2d)
-GRAVIDADE_REGRA.update({"item_faturavel_criado_do_termo": "media"})
+GRAVIDADE_REGRA.update({"item_faturavel_criado_do_termo": "media"})  # recusas-fase3 (R4): item próprio do termo
 # S9-A2 (10/12): gravidade própria do aviso `pendencia_se_nulo` (o padrão segue média). Dado ausente da solução prescrita
 # no passado (quantidade a dispensar, velocidade e volume da infusão gravados 0 na origem): nenhuma ação possível por
 # linha (prescrição já administrada não se reescreve), ~229 mil linhas na ProntoCardio: baixa e agregada (decisão 65,
-# carga.AGREGADAS), com a contagem e a amostra; a coluna nula fica marcada pela origem 'migracao' (decisão 72)
+# carga.AGREGADAS), com a contagem e a amostra; a coluna nula fica marcada pela origem 'migracao' (decisão 72).
+# S9-A2C: a mesma regra na quantidade do item material/medicamento da prescrição (PRITENSGERAL.QTDE_DOSE, 302 zeros de
+# 1.240.202, nenhum nulo nem negativo) segue a mesma razão (prescrição do passado). No PROTOCOLO (modelo vivo, que o
+# hospital corrige e reaplica) há ação por linha: o aviso segue médio por linha (`gravidade_psn`)
 GRAVIDADE_PSN = {"quantidade_nao_informada_na_origem": "baixa", "velocidade_nao_informada_na_origem": "baixa",
                  "volume_nao_informado_na_origem": "baixa"}
-GRAVIDADE_REGRA.update(GRAVIDADE_PSN)  # recusas-fase3 (R4): item próprio do termo
+PSN_DESTINO_COM_ACAO = "protocolo_"  # prefixo do destino em que o dado ausente tem ação por linha
+
+
+def gravidade_psn(regra, dt):
+    """S9-A2C: gravidade do aviso `pendencia_se_nulo` da regra no destino `dt` (média fora de GRAVIDADE_PSN)."""
+    if str(dt).startswith(PSN_DESTINO_COM_ACAO):
+        return "media"
+    return GRAVIDADE_PSN.get(regra, "media")
+
+
 GRAVIDADE_REGRA.update({"ligado_espelho": "baixa", "ligacao_espelho_desfeita": "media",
                         "espelho_nao_carregado": "alta", "personalizacao_hospital_sem_destino": "media"})
 GRAVIDADE_REGRA.update({"ligado_tuss": "baixa", "tuss_nao_carregado": "media", "tuss_ambiguo": "media"})  # Y1
@@ -2703,6 +2715,9 @@ class CargaMapa(carga.Carga):
                     pend[:] = [x for x in pend if not any(x is y for y in da_col)]
                     if novo:  # J-2: as pendências dos destinos que saíram saem com eles (nunca gravados)
                         pend[:] = [x for x in pend if getattr(x, "dest", None) not in sai]
+                    else:  # S9-A2C: a mesma regra também no alternativo, que grava: a do destino que saiu é a cópia
+                        no_alt = {x[0] for x in pend if getattr(x, "dest", None) == alt}
+                        pend[:] = [x for x in pend if not (getattr(x, "dest", None) in sai and x[0] in no_alt)]
                     pend.append(("destino_alternativo", "baixa"))
                     achou = (dt, alt)
                     continue
@@ -4040,7 +4055,7 @@ class CargaMapa(carga.Carga):
                 pend.append(("pai_inexistente_criado", "baixa"))
             pc = self._plano_colunas(p, dt, op)
             for c in pc["psn"]:  # recusas-fase2: `pendencia_se_nulo:<regra>` pelo valor FINAL da coluna
-                gp = GRAVIDADE_PSN.get(c.get("pendencia_se_nulo"), "media")  # S9-A2: informativa sem ação: baixa
+                gp = gravidade_psn(c.get("pendencia_se_nulo"), dt)  # S9-A2: informativa sem ação: baixa
                 if c.get("pendencia_se_nulo") and c["destino"] in pos and modelo[pos[c["destino"]]][1] is None \
                         and (c["pendencia_se_nulo"], gp) not in pend \
                         and not (c.get("se") and not c.get("pendencia_se") and not self._cond(linha, c["se"])) \
