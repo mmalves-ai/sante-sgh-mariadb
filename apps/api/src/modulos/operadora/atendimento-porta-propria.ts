@@ -121,7 +121,7 @@ const INTERACAO_DO_PORTAL = `SELECT a.id, p.prestador_rede_id, p.situacao
     AND a.acao = 'interacao' AND a.excluido_em IS NULL AND p.excluido_em IS NULL`;
 
 /** As recusas da resposta do portal, iguais às da porta em memória (o protocolo e a interação, antes de gravar). */
-function conferirInteracaoDoPortal(x: Linha | undefined, prestador: number): void {
+function conferirInteracaoDoPortal(x: Linha | null | undefined, prestador: number): void {
   if (!x)
     throw recusa(
       'interacao-inexistente',
@@ -140,7 +140,8 @@ function conferirInteracaoDoPortal(x: Linha | undefined, prestador: number): voi
 function conferirRespostaDoPortal(a: EntradaRespostaPrestador) {
   const anexo = a.anexo ? { ...conferirAnexoResposta(a.anexo), bytes: a.anexo.bytes } : null;
   const texto = a.texto.trim();
-  if (texto.length < 3) throw recusa('texto-curto', 'Escreva a resposta (ao menos 3 caracteres).', 'texto');
+  if (texto.length < 3)
+    throw recusa('texto-curto', 'Escreva a resposta (ao menos 3 caracteres).', { campos: ['texto'] });
   return { texto: texto.slice(0, 1000), anexo };
 }
 
