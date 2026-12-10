@@ -39,14 +39,16 @@ const CONTRATO =
   'aguarda o contrato novo da tela (exame pelo id e versão do banco, setor executante no lugar de prestador e local)';
 
 /**
- * Operações que o banco do cliente ainda não grava, com o motivo mostrado na tela (a tela fica em consulta). Cada uma
- * está no pedido do lote 02-09 (contrato e operação no banco).
+ * Operações do contrato antigo que o banco do cliente não grava por este caminho, com o motivo mostrado na tela (a tela
+ * fica em consulta). A entrada delas leva identificadores do sistema de origem (exame e convênio pelo código, prestador
+ * e local) e o modelo do contrato antigo (a requisição vazia, aberta antes dos exames), que o banco do cliente não tem:
+ * a requisição nasce com os exames e o setor executante. O banco do cliente grava o mesmo efeito pelo contrato novo, na
+ * rota citada no motivo (aplicacao/pedido-propria.ts e aplicacao/orcamento-propria.ts, com contrato de efeito e teste).
  */
 export const OPERACOES_SADT_PENDENTES: Readonly<Record<string, string>> = {
-  'sadt.lancarExame': `o lançamento de exame no setor ${CONTRATO}`,
-  'sadt.criarOrcamento': `o orçamento do diagnóstico ${CONTRATO}`,
-  'sadt.registrarVisualizacaoPortal': `a visualização no portal ${CONTRATO}`,
-  'sadt.abrirRequisicao': `a abertura da requisição ${CONTRATO}`,
+  'sadt.lancarExame': `o lançamento de exame no setor ${CONTRATO}; no banco do cliente, lance pelo pedido de exames (POST /api/sadt/pedidos, tipo lançado no setor)`,
+  'sadt.criarOrcamento': `o orçamento do diagnóstico ${CONTRATO}; no banco do cliente, grave pelo orçamento de exames (POST /api/sadt/orcamentos-exames)`,
+  'sadt.abrirRequisicao': `a abertura da requisição vazia ${CONTRATO}; no banco do cliente, a requisição abre com os exames (POST /api/sadt/pedidos)`,
 };
 
 /**
@@ -70,5 +72,7 @@ export const OPERACOES_SADT_NO_CONTRATO_NOVO: Readonly<Record<string, string>> =
  */
 export const OPERACOES_SADT_DIRETAS: ReadonlySet<string> = new Set([
   'sadt.emitirLaudo',
+  // A primeira abertura do laudo no portal (a publicação pelo id, a ação e o IP; porta-propria OPERACAO_VISUALIZACAO_PORTAL).
+  'sadt.registrarVisualizacaoPortal',
   ...Object.keys(OPERACOES_SADT_NO_CONTRATO_NOVO),
 ]);
