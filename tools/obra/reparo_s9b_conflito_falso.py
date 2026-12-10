@@ -29,7 +29,7 @@ def _nome(x):
     return x
 
 
-def gerar(ctl, tabela, execucoes, colunas, resolvida_em):
+def gerar(ctl, tabela, execucoes, colunas, resolvida_em, maximo=5000000):
     ctl, tabela = _nome(ctl), _nome(tabela)
     colunas = [_nome(c) for c in colunas]
     eids = ",".join(str(int(e)) for e in execucoes)
@@ -38,12 +38,12 @@ def gerar(ctl, tabela, execucoes, colunas, resolvida_em):
     filtro_p = ("p.tabela_origem='%s' AND p.regra='conflito_origem_venceu' AND p.execucao_id IN (%s)" % (tabela, eids))
     contar = ("SELECT 'pendencias', p.execucao_id, p.situacao, COUNT(*) FROM `%s`.pendencia p WHERE %s"
               " GROUP BY p.execucao_id, p.situacao;" % (ctl, filtro_p))
+    maximo = max(LOTE, -(-int(maximo) // LOTE) * LOTE)
     return "\n".join([
         "-- S9-B reparo gerado: tabela %s, execuções %s, colunas do mapa %s" % (tabela, eids, ",".join(colunas)),
         contar,
         "CREATE TABLE IF NOT EXISTS %s (id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,"
-        " execucao_id BIGINT UNSIGNED NOT NULL, chave_original VARCHAR(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin"
-        " NOT NULL, KEY ix_s9b (execucao_id, chave_original(190)));" % w,
+        " execucao_id BIGINT UNSIGNED NOT NULL, chave_original VARCHAR(500) NOT NULL, KEY ix_s9b (execucao_id, chave_original(190)));" % w,
         "TRUNCATE TABLE %s;" % w,
         # o conflito cuja lista de colunas divergentes está toda dentro das colunas que o mapa mudou
         # (todos os conflitos da mesma linha na execução, um por destino: TODOS só nas colunas do mapa)
@@ -53,21 +53,19 @@ def gerar(ctl, tabela, execucoes, colunas, resolvida_em):
         " HAVING MIN(JSON_LENGTH(c.colunas) > 0 AND JSON_LENGTH(c.colunas) = (%s)) = 1;"
         % (w, ctl, eids, tabela, soma),
         "SELECT 'conflitos_so_do_mapa', COUNT(*) FROM %s;" % w,
-        "BEGIN NOT ATOMIC",
-        "  DECLARE i BIGINT DEFAULT 0;",
-        "  DECLARE m BIGINT DEFAULT 0;",
-        "  SELECT COALESCE(MAX(id), 0) INTO m FROM %s;" % w,
-        "  WHILE i < m DO",
-        "    UPDATE %s f STRAIGHT_JOIN `%s`.pendencia p ON p.tabela_origem='%s' AND p.regra='conflito_origem_venceu'"
-        " AND p.chave_original=f.chave_original AND p.execucao_id=f.execucao_id"
+    ] + [
+        # revisão S9-RB, achado 2: sem bloco BEGIN NOT ATOMIC (o cliente `mariadb` sem DELIMITER corta o bloco nos `;`
+        # internos): um UPDATE por faixa de id da tabela de trabalho, cada um a sua transação (autocommit); a última
+        # faixa é aberta, então nada passa do limite; faixa vazia custa só a leitura da chave primária
+        "UPDATE %s f STRAIGHT_JOIN `%s`.pendencia p ON p.tabela_origem='%s' AND p.regra='conflito_origem_venceu'"
+        " AND p.chave_original=f.chave_original AND BINARY p.chave_original=BINARY f.chave_original"
+        " AND p.execucao_id=f.execucao_id"
         " SET p.situacao='resolvida', p.resolvida_execucao_id=%d, p.detalhe='%s',"
         " p.alterado_em=UTC_TIMESTAMP(3), p.versao=p.versao+1"
-        " WHERE f.id > i AND f.id <= i + %d AND p.situacao='aberta';"
-        % (w, ctl, tabela, int(resolvida_em), MOTIVO, LOTE),
-        "    COMMIT;",
-        "    SET i = i + %d;" % LOTE,
-        "  END WHILE;",
-        "END;",
+        " WHERE f.id > %d%s AND p.situacao='aberta';"
+        % (w, ctl, tabela, int(resolvida_em), MOTIVO, i, (" AND f.id <= %d" % (i + LOTE)) if i + LOTE < maximo else "")
+        for i in range(0, maximo, LOTE)
+    ] + [
         contar,
         "DROP TABLE %s;" % w,
         ""])
@@ -81,9 +79,11 @@ def main():
     a.add_argument("--colunas", default="percentual_reducao_acrescimo,percentual_cobranca",
                    help="colunas do destino que a mudança do mapa alterou")
     a.add_argument("--resolvida-em", required=True, type=int)
+    a.add_argument("--maximo", type=int, default=5000000,
+                   help="faixa de ids coberta em lotes de %d (a última faixa é aberta: acima disso vai num UPDATE só)" % LOTE)
     x = a.parse_args()
     sys.stdout.write(gerar(x.ctl, x.tabela, [e for e in x.execucoes.split(",") if e],
-                           [c for c in x.colunas.split(",") if c], x.resolvida_em))
+                           [c for c in x.colunas.split(",") if c], x.resolvida_em, x.maximo))
 
 
 if __name__ == "__main__":

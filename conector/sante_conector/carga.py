@@ -1324,8 +1324,10 @@ class Carga:
     # execução que as gerou: nunca reemitidas para a linha que não foi reprocessada.
     # S8-F: `destino_retirado_pela_condicao` também é fato da execução que retirou o destino (exec 84: 4.618 reais e
     # 20.094 reemitidas da linha igual).
+    # S9-B: `conflito_possivel_mapa_alterado` é o conflito da execução cujo mapa mudou sem a lista do resumo anterior.
     NAO_REEMITIR = frozenset(("alteracao_aguarda_sincronizar", "conflito_origem_venceu",
-                              "mescla_conflito_origem_guardada", "destino_retirado_pela_condicao"))
+                              "mescla_conflito_origem_guardada", "destino_retirado_pela_condicao",
+                              "conflito_possivel_mapa_alterado"))
     # S8-F (refaz a DSO-C2): as regras que a conciliação refaz a cada execução (continuar.CONCILIACAO_PROPRIA, aqui por
     # extenso: continuar importa este módulo) só são reemitidas pela linha ALTERADA na origem e não regravada (Importar:
     # vai para `aguardam`, fora da busca de edição da conciliação, e sem a reemissão a edição real no destino seria

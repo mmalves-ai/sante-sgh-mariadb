@@ -55,6 +55,7 @@ class _Motor(carga_mapa.CargaMapa):
         self.existente = {"FCLANEXT": {}}
         self.plano = [P_V2]
         self.mapa_exec = {}
+        self.mexidas = set()  # ids com versao > 1 ou alterado_em (marca de editada do destino)
 
     def _info(self, dt):
         return {c: (True,) for c in ("id", "quantidade", "percentual_cobranca", "percentual_reducao_acrescimo",
@@ -96,7 +97,7 @@ class _Motor(carga_mapa.CargaMapa):
                 elif c.startswith("d.`"):
                     r.append(lin[c[3:-1]])
                 else:  # a marca de editada (versao/alterado_em)
-                    r.append(0)
+                    r.append(1 if rid in self.mexidas else 0)
             out.append(tuple(r))
         return out
 
@@ -176,6 +177,37 @@ class ConflitoFalsoPorMapaMudado(unittest.TestCase):
         finally:
             mapa.assinatura_declarada = orig
 
+    def test_sem_lista_guardada_a_edicao_real_fica_guardada_com_pendencia_baixa(self):
+        # revisão S9-RB, achado 1: SEM_BASE não pode descartar a edição feita por fora (L9: edição guardada)
+        orig = mapa.assinatura_declarada
+        mapa.assinatura_declarada = lambda me, t: "nova"
+        try:
+            m = self._motor(assinatura="antiga")
+            m.linhas[2]["quantidade"] = 7  # editada por fora: o destino marca a linha como mexida
+            m.mexidas.add(2)
+            self.assertEqual(_sincronizar(m, P_V2), [])  # nenhum conflito_origem_venceu (média)
+        finally:
+            mapa.assinatura_declarada = orig
+        self.assertEqual(sorted(x[1:] for x in m.pend),
+                         [("*", sincronizar.REGRA_SEM_BASE, "baixa"), ("k2", sincronizar.REGRA_SEM_BASE_LINHA, "baixa")])
+        ins = [a for s, a in m.executados if "conflito_sincronizar" in s]
+        self.assertEqual(len(ins), 1)
+        self.assertEqual(ins[0][2], "k2")
+        self.assertEqual(json.loads(ins[0][6])["quantidade"], "7")  # a edição de antes guardada
+        self.assertEqual(m.sinc_res["conflitos"], 0)
+        self.assertEqual(m.sinc_res["conflitos_possiveis"], 1)
+
+    def test_sem_lista_guardada_linha_nunca_mexida_nao_vai_ao_conflito(self):
+        orig = mapa.assinatura_declarada
+        mapa.assinatura_declarada = lambda me, t: "nova"
+        try:
+            m = self._motor(assinatura="antiga")
+            _sincronizar(m, P_V2)
+        finally:
+            mapa.assinatura_declarada = orig
+        self.assertEqual(m._estado, {})
+        self.assertEqual([a for s, a in m.executados if "conflito_sincronizar" in s], [])
+
     def test_coluna_guardada_que_o_destino_nao_tem_mais_nao_verificavel(self):
         m = self._motor(guardadas={DT: ["quantidade", "coluna_removida"]})
         self.assertEqual(_sincronizar(m, P_V2), [])
@@ -187,6 +219,30 @@ class ConflitoFalsoPorMapaMudado(unittest.TestCase):
         ins = [a for s, a in m.executados if "conector_resumo_colunas" in s]
         self.assertEqual(ins, [("FCLANEXT", DT, json.dumps(
             ["quantidade", "percentual_cobranca", "percentual_reducao_acrescimo"]), 96)])
+
+
+class ReparoGerado(unittest.TestCase):
+    """Revisão S9-RB, achado 2: o SQL do reparo vai direto ao cliente `mariadb` (sem DELIMITER): cada comando numa linha
+    e terminado em `;`, sem bloco composto; as faixas de id cobrem tudo (a última é aberta)."""
+
+    def _gerar(self, maximo):
+        import importlib.util
+        import pathlib
+        cam = pathlib.Path(__file__).resolve().parents[2] / "tools" / "obra" / "reparo_s9b_conflito_falso.py"
+        spec = importlib.util.spec_from_file_location("reparo_s9b", cam)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod.gerar("ctl", "FCLANEXT", ["95"], ["percentual_cobranca"], 99, maximo)
+
+    def test_comandos_simples_e_faixas_cobrem_tudo(self):
+        sql = self._gerar(120000)
+        linhas = [x for x in sql.splitlines() if x and not x.startswith("--")]
+        for x in linhas:
+            self.assertTrue(x.endswith(";") and x.count(";") == 1, x[:60])
+        self.assertNotRegex(sql, r"BEGIN|DELIMITER|WHILE|DECLARE")
+        faixas = re.findall(r"WHERE f\.id > (\d+)(?: AND f\.id <= (\d+))? AND p\.situacao='aberta'", sql)
+        self.assertEqual(faixas, [("0", "50000"), ("50000", "100000"), ("100000", "")])
+        self.assertIn("BINARY p.chave_original=BINARY f.chave_original", sql)
 
 
 if __name__ == "__main__":

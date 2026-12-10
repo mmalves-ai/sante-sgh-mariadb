@@ -84,20 +84,27 @@ def estado_destino(cm, p, ents):
     - só fica a linha cujo resumo atual difere do guardado: `conflito` dá False quando o resumo atual falta ou é igual
       ao guardado, então a linha igual não precisa estar aqui (mesmo resultado, sem o custo por linha)."""
     cm._estado = {}
+    cm._sem_base = set()
     ex = cm.existente.get(p["tabela"]) or {}
     antes = resumo_anterior(cm, p)
     for i, dt in enumerate(p["destinos"]):
         desd = i == 0 and cm._desdobrado(p, dt)
         alt = antes.get(dt)
-        if alt is SEM_BASE:
-            continue  # S9-B: resumo guardado com outra lista de colunas, desconhecida: não há edição verificável
-        for k, txt, _ed, base, *alt_txt in cm._destino_linhas(p, dt, ents[i], i == 0, paginado=True,
-                                                             **({"alt": alt} if alt else {})):
+        sem_base = alt is SEM_BASE
+        if sem_base:
+            # S9-B (revisão, achado 1): resumo guardado com outra lista de colunas, desconhecida: a edição não é
+            # verificável pelo resumo. A linha que o destino marca como mexida (versao > 1 ou alterado_em) continua
+            # indo ao `conflito`, que guarda a edição (`conflito_sincronizar`, L9) com regra própria de gravidade baixa
+            # (`REGRA_SEM_BASE_LINHA`); a linha nunca mexida desde a inserção não foi editada por fora
+            cm._sem_base.add(dt)
+            alt = None
+        for k, txt, ed, base, *alt_txt in cm._destino_linhas(p, dt, ents[i], i == 0, paginado=True,
+                                                            **({"alt": alt} if alt else {})):
             kx = _chave_ctl(k, base, dt, i == 0, desd)
             if kx is None:
                 continue
             guardado = (ex.get(kx) or (None, None, None))[2]
-            if guardado is None:
+            if guardado is None or (sem_base and not ed):
                 cm._estado.pop((dt, kx), None)  # a última linha da mesma chave decide, como no dicionário de antes
                 continue
             atual = hashlib.sha256(txt.encode()).digest()
@@ -110,6 +117,7 @@ def estado_destino(cm, p, ents):
 
 SEM_BASE = "sem_base"
 REGRA_SEM_BASE = "conflito_nao_verificavel_mapa_alterado"
+REGRA_SEM_BASE_LINHA = "conflito_possivel_mapa_alterado"
 
 
 def colunas_resumo(cm, p, dt):
@@ -141,8 +149,10 @@ def resumo_anterior(cm, p):
 
     Devolve {destino: lista guardada (diferente da atual) | SEM_BASE}. SEM_BASE: o mapa mudou desde a assinatura
     guardada e a lista daquela gravação não existe (controle anterior a S9-B) ou cita coluna que o destino não tem mais:
-    a edição não é verificável; nenhuma linha vira conflito e a tabela leva UMA pendência baixa agregada
-    `conflito_nao_verificavel_mapa_alterado` (a regravação deixa o resumo novo e o próximo Sincronizar volta a ver)."""
+    a edição não é verificável pelo resumo; a tabela leva UMA pendência baixa agregada
+    `conflito_nao_verificavel_mapa_alterado` (a regravação deixa o resumo novo e o próximo Sincronizar volta a ver) e a
+    linha marcada como mexida no destino (versao > 1 ou alterado_em) que diverge da origem guarda a edição em
+    `conflito_sincronizar` com a pendência baixa `conflito_possivel_mapa_alterado` (nunca sobrescrita sem rastro)."""
     t = p["tabela"]
     if "_criadas" not in getattr(cm, "__dict__", {}):
         return {}  # falso de teste sem a base de controle (o motor real sempre a tem)
@@ -269,8 +279,13 @@ def conflito(cm, t, kx, dt, rid, nomes, v):
                   (cm.eid, t, kx, dt, rid, json.dumps(difs),
                    json.dumps({c: _legivel(antes[c]) for c in cols}, ensure_ascii=False),
                    json.dumps({c: _legivel(v[c]) for c in difs}, ensure_ascii=False)))
-    cm._pendencia(t, kx, "conflito_origem_venceu", "media")
     r = cm.sinc_res
+    if dt in (getattr(cm, "__dict__", {}).get("_sem_base") or ()):
+        # S9-B: mapa mudado sem a lista do resumo anterior: a edição fica guardada, mas pode ser só a mudança do mapa
+        cm._pendencia(t, kx, REGRA_SEM_BASE_LINHA, "baixa")
+        r["conflitos_possiveis"] = r.get("conflitos_possiveis", 0) + 1
+        return True
+    cm._pendencia(t, kx, "conflito_origem_venceu", "media")
     r["conflitos"] += 1
     if len(r["conflitos_itens"]) < MAX_ITENS_RESUMO:
         r["conflitos_itens"].append({"tabela_origem": t, "chave_original": kx, "tabela_destino": dt,

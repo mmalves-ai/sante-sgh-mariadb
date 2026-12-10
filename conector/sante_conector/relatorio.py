@@ -45,6 +45,8 @@ PLATAFORMA_PREFIXOS = ("catalogo_oficial_ausente",)
 CLIENTE = {
     "exclusao_em_massa_aguarda_confirmacao": "confirmar a exclusão em massa no Sincronizar ou corrigir a origem",
     "conflito_origem_venceu": "rever a edição do destino guardada (a origem venceu) e decidir se a reaplica",
+    "conflito_possivel_mapa_alterado": "rever a edição do destino guardada (a origem venceu; o mapa mudou, a diferença"
+                                       " pode ser só da mudança do mapa) e decidir se a reaplica",
     "edicao_no_destino": "rever a edição feita no destino (mantida) e decidir se fica",
     "mescla_conflito_origem_guardada": "rever o valor da origem guardado no histórico da mescla",
     "apagada_aguarda_sincronizar": "Sincronizar para inativar o que sumiu da origem, ou manter",
