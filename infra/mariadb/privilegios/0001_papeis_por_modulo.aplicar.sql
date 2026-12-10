@@ -1,4 +1,4 @@
--- 0001_papeis_por_modulo.aplicar (alcance b2703553bff8). Gerado por pnpm privilegios:gerar; não edite à mão.
+-- 0001_papeis_por_modulo.aplicar (alcance 565a14d12346). Gerado por pnpm privilegios:gerar; não edite à mão.
 -- Rodar no banco de cada cliente (USE <banco do cliente>), pela TI, com autorização do dono para o passo.
 -- Sem efeito sozinho: o papel só reduz privilégio quando a conta da API o usa (conta por módulo com
 -- SET DEFAULT ROLE, ou SET ROLE por operação no núcleo). Esse passo está pedido e ainda não existe.
@@ -2849,6 +2849,7 @@ GRANT SELECT, INSERT, UPDATE ON regra_valoracao_item TO sgh_mod_operadora;
 GRANT SELECT, INSERT, UPDATE ON remessa_desconto_folha TO sgh_mod_operadora;
 GRANT SELECT, INSERT, UPDATE ON remessa_desconto_folha_item TO sgh_mod_operadora;
 GRANT SELECT, INSERT, UPDATE ON responsavel_operadora TO sgh_mod_operadora;
+GRANT SELECT, INSERT ON resposta_prestador_interacao TO sgh_mod_operadora;
 GRANT SELECT, INSERT, UPDATE ON ressarcimento_sus_atendimento TO sgh_mod_operadora;
 GRANT SELECT, INSERT, UPDATE ON retencao_titulo TO sgh_mod_operadora;
 GRANT SELECT ON rol_procedimento_ans TO sgh_mod_operadora;
@@ -3747,6 +3748,7 @@ GRANT SELECT ON microrganismo TO sgh_mod_qualidade;
 GRANT SELECT, INSERT, UPDATE ON modelo_checklist_qualidade TO sgh_mod_qualidade;
 GRANT SELECT, INSERT, UPDATE ON modelo_checklist_qualidade_item TO sgh_mod_qualidade;
 GRANT SELECT, INSERT, UPDATE ON modelo_checklist_qualidade_versao TO sgh_mod_qualidade;
+GRANT SELECT ON modelo_documento_clinico TO sgh_mod_qualidade;
 GRANT SELECT ON motivo_bloqueio_leito TO sgh_mod_qualidade;
 GRANT SELECT ON motivo_encerramento_manifestacao TO sgh_mod_qualidade;
 GRANT SELECT ON motivo_nao_administracao TO sgh_mod_qualidade;
@@ -3782,6 +3784,7 @@ GRANT SELECT, INSERT, UPDATE ON queixa_tecnica_produto TO sgh_mod_qualidade;
 GRANT SELECT, INSERT, UPDATE ON queixa_tecnica_produto_evento TO sgh_mod_qualidade;
 GRANT SELECT ON reacao_transfusional TO sgh_mod_qualidade;
 GRANT SELECT ON reavaliacao_escala TO sgh_mod_qualidade;
+GRANT SELECT ON registro_assistencial TO sgh_mod_qualidade;
 GRANT SELECT ON requisicao_exame TO sgh_mod_qualidade;
 GRANT SELECT, INSERT, UPDATE ON resposta_pesquisa_satisfacao TO sgh_mod_qualidade;
 GRANT SELECT ON resultado_analito TO sgh_mod_qualidade;

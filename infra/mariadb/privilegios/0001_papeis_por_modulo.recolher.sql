@@ -1,4 +1,4 @@
--- 0001_papeis_por_modulo.recolher (alcance b2703553bff8). Gerado por pnpm privilegios:gerar; não edite à mão.
+-- 0001_papeis_por_modulo.recolher (alcance 565a14d12346). Gerado por pnpm privilegios:gerar; não edite à mão.
 -- Rodar no banco de cada cliente (USE <banco do cliente>), pela TI, com autorização do dono para o passo.
 -- Sem efeito sozinho: o papel só reduz privilégio quando a conta da API o usa (conta por módulo com
 -- SET DEFAULT ROLE, ou SET ROLE por operação no núcleo). Esse passo está pedido e ainda não existe.
@@ -2799,6 +2799,7 @@ REVOKE SELECT, INSERT, UPDATE ON regra_valoracao_item FROM sgh_mod_operadora;
 REVOKE SELECT, INSERT, UPDATE ON remessa_desconto_folha FROM sgh_mod_operadora;
 REVOKE SELECT, INSERT, UPDATE ON remessa_desconto_folha_item FROM sgh_mod_operadora;
 REVOKE SELECT, INSERT, UPDATE ON responsavel_operadora FROM sgh_mod_operadora;
+REVOKE SELECT, INSERT ON resposta_prestador_interacao FROM sgh_mod_operadora;
 REVOKE SELECT, INSERT, UPDATE ON ressarcimento_sus_atendimento FROM sgh_mod_operadora;
 REVOKE SELECT, INSERT, UPDATE ON retencao_titulo FROM sgh_mod_operadora;
 REVOKE SELECT ON rol_procedimento_ans FROM sgh_mod_operadora;
@@ -3697,6 +3698,7 @@ REVOKE SELECT ON microrganismo FROM sgh_mod_qualidade;
 REVOKE SELECT, INSERT, UPDATE ON modelo_checklist_qualidade FROM sgh_mod_qualidade;
 REVOKE SELECT, INSERT, UPDATE ON modelo_checklist_qualidade_item FROM sgh_mod_qualidade;
 REVOKE SELECT, INSERT, UPDATE ON modelo_checklist_qualidade_versao FROM sgh_mod_qualidade;
+REVOKE SELECT ON modelo_documento_clinico FROM sgh_mod_qualidade;
 REVOKE SELECT ON motivo_bloqueio_leito FROM sgh_mod_qualidade;
 REVOKE SELECT ON motivo_encerramento_manifestacao FROM sgh_mod_qualidade;
 REVOKE SELECT ON motivo_nao_administracao FROM sgh_mod_qualidade;
@@ -3732,6 +3734,7 @@ REVOKE SELECT, INSERT, UPDATE ON queixa_tecnica_produto FROM sgh_mod_qualidade;
 REVOKE SELECT, INSERT, UPDATE ON queixa_tecnica_produto_evento FROM sgh_mod_qualidade;
 REVOKE SELECT ON reacao_transfusional FROM sgh_mod_qualidade;
 REVOKE SELECT ON reavaliacao_escala FROM sgh_mod_qualidade;
+REVOKE SELECT ON registro_assistencial FROM sgh_mod_qualidade;
 REVOKE SELECT ON requisicao_exame FROM sgh_mod_qualidade;
 REVOKE SELECT, INSERT, UPDATE ON resposta_pesquisa_satisfacao FROM sgh_mod_qualidade;
 REVOKE SELECT ON resultado_analito FROM sgh_mod_qualidade;
