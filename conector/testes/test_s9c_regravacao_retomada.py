@@ -195,6 +195,7 @@ class _Regrava(_Grava):
         super().__init__(lambda: None, sinc=True)
         self.banco, self.cair, self.commits = banco, cair_no_commit, 0
         self.ctl, self.eid, self.lt = "ctl", 9, lt or _Lt()
+        self.plano = []  # integração com a S9-B: `_gravar_assinaturas` guarda a lista do resumo pelo plano (aqui vazio)
         # a origem não mudou entre as execuções (mesmo resumo da linha): só o mapa (assinatura) mudou
         self.existente["T"] = {str(k): (k, bytes.fromhex(carga_mapa.hash_linha([k, "M2"])), b"\x02" * 32, None, None)
                                for k in range(1, _N + 1)}
