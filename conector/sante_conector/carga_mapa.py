@@ -142,6 +142,10 @@ Mecanismos da rodada 4 de cobertura (pedidos das fatias; prova em `sintetica_d/e
 - grupos de leitura sem cabeçalho: `#grupo_seq@C1,C2` (posição na leitura pela chave; `#grupo_seq@*`: na tabela
   inteira, rodada 6) e `#grupo_razao:V@C1,C2`
   (V / soma de V do grupo x 100, na escala do destino; soma zero: NULL com valor_fora_do_dominio);
+- S9-A2: `#grupo_pausa:V@C1,C2`: V numérico em que 0 é "não informado", SALVO depois de um V > 0 do mesmo grupo (as
+  demais colunas da chave, numéricas, dão a ordem): aí 0 é fato (a pausa da infusão titulada) e grava 0 sem aviso;
+  0 sem V > 0 anterior (ou vazio): NULL (o aviso vem do `pendencia_se_nulo` da coluna); negativo: NULL com
+  valor_fora_do_dominio;
 - agregados das tabelas FILHAS da origem: `#filhos_min|max|somar|contar:T1.C1|T2.C2@FK` (linhas de T com FK = chave
   desta linha; min/max sem valor: NULL com `sem_filho_com_valor`; somar sem filho: 0); CPE-D5: `#filhos_moda` (o valor
   mais frequente, empate pelo menor; mais de um valor distinto: pendência baixa `escolha_pela_moda`) e NETOS por uma
@@ -312,6 +316,25 @@ GRAVIDADE_REGRA.update({"agenda_web_sem_janela": "baixa", "sala_nao_informada_na
 GRAVIDADE_REGRA.update({"formula_sem_expressao": "baixa", "diaria_nao_informada": "media",
                         "ocupacao_nao_informada": "media"})  # recusas-fase3 (R2d)
 GRAVIDADE_REGRA.update({"item_faturavel_criado_do_termo": "media"})  # recusas-fase3 (R4): item próprio do termo
+# S9-A2 (10/12): gravidade própria do aviso `pendencia_se_nulo` (o padrão segue média). Dado ausente da solução prescrita
+# no passado (quantidade a dispensar, velocidade e volume da infusão gravados 0 na origem): nenhuma ação possível por
+# linha (prescrição já administrada não se reescreve), ~229 mil linhas na ProntoCardio: baixa e agregada (decisão 65,
+# carga.AGREGADAS), com a contagem e a amostra; a coluna nula fica marcada pela origem 'migracao' (decisão 72).
+# S9-A2C: a mesma regra na quantidade do item material/medicamento da prescrição (PRITENSGERAL.QTDE_DOSE, 302 zeros de
+# 1.240.202, nenhum nulo nem negativo) segue a mesma razão (prescrição do passado). No PROTOCOLO (modelo vivo, que o
+# hospital corrige e reaplica) há ação por linha: o aviso segue médio por linha (`gravidade_psn`)
+GRAVIDADE_PSN = {"quantidade_nao_informada_na_origem": "baixa", "velocidade_nao_informada_na_origem": "baixa",
+                 "volume_nao_informado_na_origem": "baixa"}
+PSN_DESTINO_COM_ACAO = "protocolo_"  # prefixo do destino em que o dado ausente tem ação por linha
+
+
+def gravidade_psn(regra, dt):
+    """S9-A2C: gravidade do aviso `pendencia_se_nulo` da regra no destino `dt` (média fora de GRAVIDADE_PSN)."""
+    if str(dt).startswith(PSN_DESTINO_COM_ACAO):
+        return "media"
+    return GRAVIDADE_PSN.get(regra, "media")
+
+
 GRAVIDADE_REGRA.update({"ligado_espelho": "baixa", "ligacao_espelho_desfeita": "media",
                         "espelho_nao_carregado": "alta", "personalizacao_hospital_sem_destino": "media"})
 GRAVIDADE_REGRA.update({"ligado_tuss": "baixa", "tuss_nao_carregado": "media", "tuss_ambiguo": "media"})  # Y1
@@ -748,7 +771,7 @@ def fontes_especial(nome):
         return nome[12:].split(",")
     if nome.startswith("#grupo_seq@"):
         return [x for x in nome[11:].split(",") if x != "*"]
-    if nome.startswith("#grupo_razao:"):
+    if nome.startswith("#grupo_razao:") or nome.startswith("#grupo_pausa:"):
         v, cols = nome[13:].split("@", 1)
         return [v] + cols.split(",")
     if nome.startswith("#data_hora_mais:"):  # recusas-fase3: a duração literal `=<minutos>` não é coluna da origem
@@ -1529,7 +1552,7 @@ def _tipo_declaracao(c):
     if c.get("vigencia", False) is not False and "vigencia" in c:
         return _K_VIG
     for k, pre in ((_K_ESTAB, None), (_K_UNICO, "@unico:"), (_K_SEQ, "#seq:"), (_K_SEQ_LIVRE, "#seq_livre:"),
-                   (_K_SEQ_FAIXA, "#seq_faixa:"), (_K_RETRATO, None), (_K_GRUPO_LEIT, ("#grupo_seq@", "#grupo_razao:")),
+                   (_K_SEQ_FAIXA, "#seq_faixa:"), (_K_RETRATO, None), (_K_GRUPO_LEIT, ("#grupo_seq@", "#grupo_razao:", "#grupo_pausa:")),
                    (_K_GRUPO, "#grupo_"), (_K_FILHOS, "#filhos_"), (_K_DH_MAIS, "#data_hora_mais:"),
                    (_K_SHA, "#sha256:"), (_K_COD_DER, "#codigo_derivado:"), (_K_DATA, "#data:"),
                    (_K_DATA_HORA, "#data_hora:"), (_K_DIAS, "#dias:"), (_K_ARIT, ("#dif:", "#soma:", "#texto_junto:")),
@@ -2692,6 +2715,9 @@ class CargaMapa(carga.Carga):
                     pend[:] = [x for x in pend if not any(x is y for y in da_col)]
                     if novo:  # J-2: as pendências dos destinos que saíram saem com eles (nunca gravados)
                         pend[:] = [x for x in pend if getattr(x, "dest", None) not in sai]
+                    else:  # S9-A2C: a mesma regra também no alternativo, que grava: a do destino que saiu é a cópia
+                        no_alt = {x[0] for x in pend if getattr(x, "dest", None) == alt}
+                        pend[:] = [x for x in pend if not (getattr(x, "dest", None) in sai and x[0] in no_alt)]
                     pend.append(("destino_alternativo", "baixa"))
                     achou = (dt, alt)
                     continue
@@ -3637,9 +3663,10 @@ class CargaMapa(carga.Carga):
         (ordem da chave) e soma de V do grupo, de todas as linhas lidas."""
         self._leit = {}
         specs = [c for dt in p["destinos"] for c in p["colunas"][dt]
-                 if c["coluna"].startswith("#grupo_seq@") or c["coluna"].startswith("#grupo_razao:")]
+                 if c["coluna"].startswith(("#grupo_seq@", "#grupo_razao:", "#grupo_pausa:"))]
         if not specs:
             return
+        pausa = {}  # S9-A2: `#grupo_pausa:` nome -> grupo -> [(ordem, chave, V)], resolvido depois da leitura
         for linha, ch_sem in self._linhas_mapa(p):
             chave = ch_sem or "|".join(self._chave(linha[c]) for c in p["chave"])
             for c in specs:
@@ -3649,6 +3676,13 @@ class CargaMapa(carga.Carga):
                           else linha[x] for x in cols]
                 g = "|".join("" if x is None else self._chave(x) for x in partes)
                 por, cont, soma_g = self._leit.setdefault(n, ({}, {}, {}))
+                if n.startswith("#grupo_pausa:"):
+                    col = n[13:].split("@")[0]
+                    v = linha[col]
+                    v = None if v is None else v if isinstance(v, decimal.Decimal) else decimal.Decimal(str(v))
+                    ordem = tuple((x is not None, x) for x in (linha[y] for y in p["chave"] if y not in cols))
+                    pausa.setdefault(n, {}).setdefault(g, []).append((ordem, chave, v))
+                    continue
                 cont[g] = cont.get(g, 0) + 1
                 v = None
                 if n.startswith("#grupo_razao:"):
@@ -3659,12 +3693,27 @@ class CargaMapa(carga.Carga):
                         v = decimal.Decimal(str(v))
                         soma_g[g] = soma_g.get(g, decimal.Decimal(0)) + v
                 por[chave] = (g, cont[g], v)
+        for n, grupos in pausa.items():  # S9-A2: 0 depois de V > 0 do mesmo grupo, na ordem numérica da chave
+            por = self._leit[n][0]
+            for g, ls in grupos.items():
+                ls.sort(key=lambda x: x[0])
+                antes = False
+                for _, chave, v in ls:
+                    por[chave] = (g, v == 0 and antes, v)
+                    antes = antes or (v is not None and v > 0)
 
     def _leitura(self, nome, chave, escala, pend):
         por, _, soma_g = self._leit[nome]
         g, pos, v = por[chave]
         if nome.startswith("#grupo_seq@"):
             return pos
+        if nome.startswith("#grupo_pausa:"):  # S9-A2: `pos` = há V > 0 anterior no grupo
+            if v is None or (v == 0 and not pos):
+                return None
+            if v < 0:
+                pend.append(("valor_fora_do_dominio", "media"))
+                return None
+            return v
         tot = soma_g.get(g)
         if v is None:
             return None
@@ -4006,13 +4055,14 @@ class CargaMapa(carga.Carga):
                 pend.append(("pai_inexistente_criado", "baixa"))
             pc = self._plano_colunas(p, dt, op)
             for c in pc["psn"]:  # recusas-fase2: `pendencia_se_nulo:<regra>` pelo valor FINAL da coluna
+                gp = gravidade_psn(c.get("pendencia_se_nulo"), dt)  # S9-A2: informativa sem ação: baixa
                 if c.get("pendencia_se_nulo") and c["destino"] in pos and modelo[pos[c["destino"]]][1] is None \
-                        and (c["pendencia_se_nulo"], "media") not in pend \
+                        and (c["pendencia_se_nulo"], gp) not in pend \
                         and not (c.get("se") and not c.get("pendencia_se") and not self._cond(linha, c["se"])) \
                         and not (c.get("pendencia_se") and not self._cond(linha, c["pendencia_se"])):
                     # R2g: só onde o `se:` da coluna e o `pendencia_se:` (condição só da pendência) valem; rodada G
                     # (G1): com `pendencia_se:`, ele governa a pendência no lugar do `se:` (aviso onde o `se:` anulou)
-                    x = _PendCol((c["pendencia_se_nulo"], "media"))
+                    x = _PendCol((c["pendencia_se_nulo"], gp))
                     x.col, x.dest = (dt, c["destino"]), dt  # recusas fase 3: o `@id:` com `senao` ainda preenche
                     pend.append(x)
             for c in pc["pfs"]:  # CPE-D3: `pendencia_fora_se:<regra>` onde o `se:` da coluna a anulou

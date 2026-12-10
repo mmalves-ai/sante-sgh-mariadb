@@ -430,6 +430,7 @@ _ESPECIAIS = re.compile(r"@id|@id:[a-z][a-z0-9_]*|@estabelecimento|@tuss|@tuss_c
                         r"|#codigo_derivado:[A-Z0-9_$]+(?:\+[A-Z0-9_$]+)+:[1-9][0-9]*(?::[^:\t]{1,80})?"
                         r"|#grupo_json:[A-Z0-9_$]+(?:,[A-Z0-9_$]+)*"
                         r"|#grupo_seq@(?:\*|[A-Z0-9_$]+(?:,[A-Z0-9_$]+)*)|#grupo_razao:[A-Z0-9_$]+@[A-Z0-9_$]+(?:,[A-Z0-9_$]+)*"
+                        r"|#grupo_pausa:[A-Z0-9_$]+@[A-Z0-9_$]+(?:,[A-Z0-9_$]+)*"  # S9-A2
                         r"|#filhos_(?:min|max|somar|contar|moda):[A-Z0-9_$]+\.[A-Z0-9_$]+(?:\|[A-Z0-9_$]+\.[A-Z0-9_$]+)*"
                         r"@[A-Z0-9_$]+(?:>[A-Z0-9_$]+\([A-Z0-9_$]+\)\.[A-Z0-9_$]+)?"
                         # recusas-fase3 (R4): código derivado das colunas CRUAS do item do desdobrar

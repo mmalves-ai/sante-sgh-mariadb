@@ -213,7 +213,10 @@ GRAVADOR_BASE_PEND = [0]  # no gravador: tamanho da lista `pend` herdada no fork
 AGREGADAS = frozenset(("valor_presumido", "adotado_existente", "data_sentinela", "hora_com_data", "codigo_derivado",
                        "valor_elevado_ao_minimo", "texto_resumido", "ligado_espelho", "ligado_tuss",
                        "sufixo_na_colisao",
-                       "escolha_pelo_menor", "virada_de_dia", "carater_nao_informado"))
+                       "escolha_pelo_menor", "virada_de_dia", "carater_nao_informado",
+                       # S9-A2 (10/12): dado ausente da prescrição do paciente, sem ação por linha (carga_mapa.gravidade_psn; protocolo: média)
+                       "quantidade_nao_informada_na_origem", "velocidade_nao_informada_na_origem",
+                       "volume_nao_informado_na_origem"))
 AMOSTRA_AGREGADA = 20
 # recusas-fase3 (28/11/2026): regra de FECHAMENTO da linha provada lixo (sem dado útil, ou só existe pela chave de um pai
 # lixo). Gravada em conector_origem.regra_recusa no lugar da recusa (id_destino nulo), gravidade baixa, agregada como
