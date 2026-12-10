@@ -23,7 +23,7 @@ PROXIGENOTERAPIA	ID	tipo_oxigenoterapia.codigo	inteiro			L6-06: código de negó
 PROXIGENOTERAPIA	NOME	tipo_oxigenoterapia.descricao	texto_nome			L6-06: descrição; vazia recusa (NOT NULL)
 PROXIGENOTERAPIA	ID_DIGITAL	tipo_oxigenoterapia.codigo_interoperabilidade	texto			L6-06: código do dispositivo na terminologia de interoperabilidade (36 caracteres); vazio fica NULL
 PRPADRECEITA	DESCRICAO	modelo_receita.nome	texto			L6-06: nome da receita padrão; nulo ou vazio recusa (NOT NULL)
-PRPADRECEITA	RECEITA	modelo_receita.texto	texto_longo			L6-06: conteúdo (BLOB de texto, sem colapso); sem texto recusa (CHECK: formato livre exige texto)
+PRPADRECEITA	RECEITA	modelo_receita.texto	texto_longo		so_se:RECEITA!descartada_lixo	L6-06: conteúdo (BLOB de texto, sem colapso); sem texto recusa (CHECK: formato livre exige texto); S9-E2: receita padrão sem texto na origem (RECEITA nula: 2 de 628 na ProntoCardio, só contagem) é modelo vazio, sem conteúdo a aplicar: descartada_lixo, nunca texto presumido
 PRPADRECEITA	=livre	modelo_receita.formato				L6-06: a origem guarda a receita como texto, sem itens estruturados: formato livre e nenhuma linha em modelo_receita_item
 PRPADRECEITA	USUARIO	modelo_receita.criado_por	chave_origem		ref:TBUSERS	L6-06: usuário que criou a receita (L3, pela chave de login); nunca visto: NULL com pai_inexistente
 PRPADRECEITA	USUARIO	modelo_receita.profissional_id			ref:TBPROFIS.ID_TBUSERS	L6-06: dono da receita = profissional cujo cadastro aponta o login de quem a criou (chave alternativa ID_TBUSERS de TBPROFIS, L5-06); login sem profissional: NULL com pai_inexistente; login em dois profissionais: NULL com pai_ambiguo; receita pessoal (GERAL=N) sem profissional recusa pelo CHECK de dono

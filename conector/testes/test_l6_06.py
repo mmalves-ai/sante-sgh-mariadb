@@ -135,7 +135,9 @@ class L6_06(unittest.TestCase):
                                 "se:USUARIO>TBPROFIS.ID_TBUSERS>ID=~sem_pai"),
                                # rodada J (J1): ponto fora de 1..5 não grava (pendência baixa)
                                ("PRSAE_LIKERT", "PONTO_LIKERT", "escala_resultado_enfermagem.ponto",
-                                "so_se:PONTO_LIKERT=1,2,3,4,5!ponto_fora_da_escala")})
+                                "so_se:PONTO_LIKERT=1,2,3,4,5!ponto_fora_da_escala"),
+                           # S9-E2: receita padrão sem texto é modelo vazio (lixo provado, 2 de 628)
+                           ("PRPADRECEITA", "RECEITA", "modelo_receita.texto", "so_se:RECEITA!descartada_lixo")})
         self.assertEqual(set(l6_06.PAIS_EXTERNOS), {"TBUSERS", "TBPESSOA"})
 
     def test_vigencia_do_protocolo_suspensa_ate_o_pedido(self):
