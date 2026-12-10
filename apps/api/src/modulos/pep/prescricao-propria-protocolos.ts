@@ -237,7 +237,66 @@ function componenteDe(c: Record<string, unknown>) {
     observacaoEnfermagem: txt(c['observacao_enfermagem']),
     caracteristicaDieta: numOuNull(c['caracteristica_dieta_id']),
     resposta: txt(c['resposta']),
+    // S9-F: componente da solução (tipo 'componente_solucao'), com a etapa, a dose e o componente principal
+    etapa: numOuNull(c['etapa']),
+    dose: numOuNull(c['dose']),
+    principal: bool(c['componente_principal']),
   };
+}
+
+/** S9-F: velocidade de infusão de uma etapa da solução do item de protocolo. */
+function velocidadeDe(v: Record<string, unknown>) {
+  return {
+    etapa: num(v['etapa']),
+    velocidade: numOuNull(v['velocidade']),
+    unidadeInfusao: numOuNull(v['unidade_infusao_id']),
+    volumeMl: numOuNull(v['volume_ml']),
+    arredondar: bool(v['arredondar']),
+    inicioEm: txt(v['ini']),
+    fimEm: txt(v['fim']),
+    profissional: numOuNull(v['profissional_id']),
+  };
+}
+
+/** S9-F: uma faixa da escala de glicemia do item de protocolo (mg/dL; dose 0 = não aplicar). */
+function faixaGlicemiaDe(g: Record<string, unknown>) {
+  return {
+    sequencia: num(g['sequencia']),
+    glicemiaMinima: num(g['glicemia_minima']),
+    glicemiaMaxima: numOuNull(g['glicemia_maxima']),
+    dose: num(g['dose']),
+    unidade: numOuNull(g['unidade_prescricao_id']),
+    via: numOuNull(g['via_de_uso_id']),
+    item: numOuNull(g['item_prescritivel_id']),
+    itemNaoPadronizado: numOuNull(g['item_nao_padronizado_id']),
+    justificativaNaoPadronizado: txt(g['justificativa_nao_padronizado']),
+    justificativaAlergia: txt(g['justificativa_alergia']),
+  };
+}
+
+/**
+ * S9-F: consulta um detalhe do item de protocolo em lotes de no máximo LOTE_IN ids por IN e agrupa por item
+ * (coluna `it`) num Map, numa passada. `sql` recebe os marcadores do IN.
+ */
+async function detalhePorItem<T>(
+  l: Leitor,
+  ids: readonly number[],
+  sql: (marcadores: string) => string,
+  de: (linha: Record<string, unknown>) => T,
+  teto = 200_000,
+): Promise<Map<number, T[]>> {
+  const porItem = new Map<number, T[]>();
+  for (let k = 0; k < ids.length; k += LOTE_IN) {
+    const lote = ids.slice(k, k + LOTE_IN);
+    const linhas = await l.consultar(sql(lote.map(() => '?').join(',')), lote, { teto });
+    for (const x of linhas) {
+      const it = num(x['it']);
+      const lista = porItem.get(it);
+      if (lista) lista.push(de(x));
+      else porItem.set(it, [de(x)]);
+    }
+  }
+  return porItem;
 }
 
 export class CadastroProtocolosPrescricaoPropria {
@@ -294,7 +353,8 @@ export class CadastroProtocolosPrescricaoPropria {
         ? await l.consultar(
             `SELECT i.id, i.protocolo_prescricao_id AS p, i.sequencia, i.tipo_item, i.item_prescritivel_id, i.descricao,
                     i.dose_padrao, i.unidade_prescricao_id, i.quantidade, i.frequencia_administracao_id,
-                    i.via_de_uso_id, i.se_necessario, i.pre_selecionado, i.observacao, ip.descricao AS item_nome
+                    i.via_de_uso_id, i.se_necessario, i.pre_selecionado, i.observacao, ip.descricao AS item_nome,
+                    i.tipo_infusao_id, i.kit_prescricao_id, i.volume_total, i.volume_total_unidade_prescricao_id
                FROM protocolo_prescricao_item i
                LEFT JOIN item_prescritivel ip ON ip.id = i.item_prescritivel_id
               WHERE i.protocolo_prescricao_id IN (${ids.map(() => '?').join(',')}) AND i.ativo
@@ -304,32 +364,59 @@ export class CadastroProtocolosPrescricaoPropria {
             { teto: 100_000 },
           )
         : [];
-      // J-2b (decisão 118): componentes do item (materiais e características da dieta), na ordem do tipo e da sequência;
-      // consultados em lotes de no máximo LOTE_IN ids por IN e agrupados por item num Map (uma passada)
+      // J-2b (decisão 118): componentes do item (materiais, características da dieta e, S9-F, componentes da solução
+      // por etapa), na ordem do tipo e da sequência; consultados em lotes de no máximo LOTE_IN ids por IN e agrupados
+      // por item num Map (uma passada)
       const idsItens = its.map((i) => num(i['id']));
-      const comps: Record<string, unknown>[] = [];
-      for (let k = 0; k < idsItens.length; k += LOTE_IN) {
-        const lote = idsItens.slice(k, k + LOTE_IN);
-        comps.push(
-          ...(await l.consultar(
-            `SELECT c.protocolo_prescricao_item_id AS it, c.tipo_componente, c.sequencia, c.insumo_id,
+      const porItem = await detalhePorItem(
+        l,
+        idsItens,
+        (m) =>
+          `SELECT c.protocolo_prescricao_item_id AS it, c.tipo_componente, c.sequencia, c.insumo_id,
                     c.item_nao_padronizado_id, c.quantidade, c.unidade_prescricao_id, c.formula_calculo_dose_id,
-                    c.kit_prescricao_id, c.item_de_kit, c.observacao_enfermagem, c.caracteristica_dieta_id, c.resposta
+                    c.kit_prescricao_id, c.item_de_kit, c.observacao_enfermagem, c.caracteristica_dieta_id, c.resposta,
+                    c.etapa, c.dose, c.componente_principal
                FROM protocolo_prescricao_item_componente c
-              WHERE c.protocolo_prescricao_item_id IN (${lote.map(() => '?').join(',')}) AND c.excluido_em IS NULL
+              WHERE c.protocolo_prescricao_item_id IN (${m}) AND c.excluido_em IS NULL
               ORDER BY c.protocolo_prescricao_item_id, c.tipo_componente, c.sequencia, c.id`,
-            lote,
-            { teto: 200_000 },
-          )),
-        );
-      }
-      const porItem = new Map<number, ReturnType<typeof componenteDe>[]>();
-      for (const c of comps) {
-        const it = num(c['it']);
-        const lista = porItem.get(it);
-        if (lista) lista.push(componenteDe(c));
-        else porItem.set(it, [componenteDe(c)]);
-      }
+        componenteDe,
+      );
+      // S9-F: os detalhes do item de protocolo da migração 99zz_s8b (velocidade por etapa da solução, escala de
+      // glicemia e condições "se necessário"), no mesmo método: só os vivos, em lotes, agrupados por item
+      const velocidades = await detalhePorItem(
+        l,
+        idsItens,
+        (m) =>
+          `SELECT v.protocolo_prescricao_item_id AS it, v.etapa, v.velocidade, v.unidade_infusao_id, v.volume_ml,
+                    v.arredondar, DATE_FORMAT(v.inicio_em, '%Y-%m-%dT%H:%i:%s') AS ini,
+                    DATE_FORMAT(v.fim_em, '%Y-%m-%dT%H:%i:%s') AS fim, v.profissional_id
+               FROM protocolo_prescricao_item_velocidade v
+              WHERE v.protocolo_prescricao_item_id IN (${m}) AND v.excluido_em IS NULL
+              ORDER BY v.protocolo_prescricao_item_id, v.etapa`,
+        velocidadeDe,
+      );
+      const glicemias = await detalhePorItem(
+        l,
+        idsItens,
+        (m) =>
+          `SELECT g.protocolo_prescricao_item_id AS it, g.sequencia, g.glicemia_minima, g.glicemia_maxima, g.dose,
+                    g.unidade_prescricao_id, g.via_de_uso_id, g.item_prescritivel_id, g.item_nao_padronizado_id,
+                    g.justificativa_nao_padronizado, g.justificativa_alergia
+               FROM protocolo_prescricao_item_glicemia g
+              WHERE g.protocolo_prescricao_item_id IN (${m}) AND g.excluido_em IS NULL
+              ORDER BY g.protocolo_prescricao_item_id, g.sequencia`,
+        faixaGlicemiaDe,
+      );
+      const condicoes = await detalhePorItem(
+        l,
+        idsItens,
+        (m) =>
+          `SELECT s.protocolo_prescricao_item_id AS it, s.condicao_se_necessario_id
+               FROM protocolo_prescricao_item_se_necessario s
+              WHERE s.protocolo_prescricao_item_id IN (${m}) AND s.excluido_em IS NULL
+              ORDER BY s.protocolo_prescricao_item_id, s.condicao_se_necessario_id`,
+        (s) => num(s['condicao_se_necessario_id']),
+      );
       const compsDo = (id: number) => porItem.get(id) ?? [];
       return ps.map((p) => ({
         id: num(p['id']),
@@ -363,6 +450,14 @@ export class CadastroProtocolosPrescricaoPropria {
             preSelecionado: bool(i['pre_selecionado']),
             observacao: txt(i['observacao']),
             componentes: compsDo(num(i['id'])),
+            // S9-F: a solução do item (tipo de infusão, kit, volume total) e os detalhes por item
+            tipoInfusao: numOuNull(i['tipo_infusao_id']),
+            kitSolucao: numOuNull(i['kit_prescricao_id']),
+            volumeTotal: numOuNull(i['volume_total']),
+            unidadeVolumeTotal: numOuNull(i['volume_total_unidade_prescricao_id']),
+            velocidades: velocidades.get(num(i['id'])) ?? [],
+            glicemia: glicemias.get(num(i['id'])) ?? [],
+            condicoesSeNecessario: condicoes.get(num(i['id'])) ?? [],
           })),
       }));
     });
