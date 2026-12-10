@@ -21,9 +21,15 @@ import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import MensagemErro from '../../../casca/MensagemErro.vue';
+import { listarCondicoes } from '../api-catalogo-prescricao.js';
 import { buscarProdutos, lerDominiosPrescricao } from '../api-prescricao.js';
 import {
+  corpoDosDetalhes,
+  type DetalhesItemProtocoloEdicao,
+  detalhesDoItemLido,
+  detalhesVazios,
   gravarKitPadrao,
+  type ItemProtocoloLido,
   gravarProtocoloPadrao,
   gravarReceitaPadrao,
   type KitPadrao,
@@ -50,6 +56,8 @@ interface ItemForm {
   quantidade: number | null;
   papel: (typeof PAPEIS_ITEM_KIT)[number];
   posologia: string;
+  /** S10-P: detalhes do item de protocolo (solução, velocidades, glicemia, "se necessário"). */
+  detalhes: DetalhesItemProtocoloEdicao;
 }
 interface Form {
   id: number | null;
@@ -85,6 +93,7 @@ const itemVazio = (sequencia: number): ItemForm => ({
   quantidade: null,
   papel: 'componente',
   posologia: '',
+  detalhes: detalhesVazios(),
 });
 const vazio = (): Form => ({
   id: null,
@@ -128,9 +137,43 @@ const dominios = useQuery({
   queryFn: () => lerDominiosPrescricao(),
   staleTime: 300_000,
 });
+// S10-P: a gravação dos padrões leva o id da unidade (a lista `unidades` traz a sigla, que não é o id)
 const opcoesUnidade = computed(() => [
   { valor: '', rotulo: '—' },
-  ...(dominios.data.value?.['unidades'] ?? []).map((u) => ({ valor: u.id, rotulo: u.nome })),
+  ...(dominios.data.value?.['unidadesPorId'] ?? []).map((u) => ({ valor: u.id, rotulo: u.nome })),
+]);
+/** S10-P: opções de um domínio pelo id numérico, com o vazio primeiro. */
+const opcoesPorId = (chave: string) =>
+  computed(() => [
+    { valor: null as number | null, rotulo: '—' },
+    ...(dominios.data.value?.[chave] ?? []).map((o) => ({
+      valor: Number(o.id) as number | null,
+      rotulo: o.nome,
+    })),
+  ]);
+const opUnidade = opcoesPorId('unidadesPorId');
+const opVia = opcoesPorId('viasPorId');
+const opTipoInfusao = opcoesPorId('tiposInfusao');
+const opUnidadeInfusao = opcoesPorId('unidadesInfusao');
+const ehProtocolos = computed(() => props.secao === 'protocolos');
+const condicoes = useQuery({
+  queryKey: ['presc', 'catalogo', 'condicoes'],
+  queryFn: () => listarCondicoes(),
+  enabled: ehProtocolos,
+  staleTime: 300_000,
+});
+const kitsDoProtocolo = useQuery({
+  queryKey: ['presc', 'padroes', 'kits'],
+  queryFn: () => listarKitsPadrao(),
+  enabled: ehProtocolos,
+  staleTime: 60_000,
+});
+const opKit = computed(() => [
+  { valor: null as number | null, rotulo: '—' },
+  ...(kitsDoProtocolo.data.value ?? []).map((k) => ({
+    valor: k.id as number | null,
+    rotulo: `${k.codigo} · ${k.nome}`,
+  })),
 ]);
 const opcoes = <T extends string>(valores: readonly T[], grupo: string) =>
   valores.map((v) => ({ valor: v, rotulo: t(`pep.padroes.${grupo}.${v}`) }));
@@ -157,6 +200,10 @@ function abrir(linha: LinhaPadrao): void {
       descricao: textoOu(i['descricao']) || textoOu(i['descricaoLivre']),
       unidade: i['unidade'] === null || i['unidade'] === undefined ? '' : String(i['unidade']),
       posologia: textoOu(i['posologia']),
+      detalhes:
+        props.secao === 'protocolos'
+          ? detalhesDoItemLido(i as unknown as ItemProtocoloLido)
+          : detalhesVazios(),
     })),
   });
   aberto.value = true;
@@ -168,10 +215,65 @@ function incluirItem(): void {
 function retirarItem(i: number): void {
   form.itens.splice(i, 1);
 }
+// S10-P: edição dos detalhes do item de protocolo
+const proximo = (xs: readonly number[]) => Math.max(0, ...xs) + 1;
+function incluirComponente(d: DetalhesItemProtocoloEdicao): void {
+  const etapa = d.componentesSolucao.at(-1)?.etapa ?? 1;
+  d.componentesSolucao.push({
+    sequencia: proximo(d.componentesSolucao.map((c) => c.sequencia)),
+    etapa,
+    item: null,
+    itemNome: '',
+    itemNaoPadronizado: null,
+    dose: null,
+    unidade: null,
+    principal: !d.componentesSolucao.some((c) => c.etapa === etapa && c.principal),
+  });
+}
+function incluirVelocidade(d: DetalhesItemProtocoloEdicao): void {
+  d.velocidades.push({
+    etapa: proximo(d.velocidades.map((v) => v.etapa)),
+    velocidade: null,
+    unidadeInfusao: null,
+    volumeMl: null,
+    arredondar: false,
+  });
+}
+function incluirFaixa(d: DetalhesItemProtocoloEdicao): void {
+  const ultima = d.glicemia.at(-1);
+  d.glicemia.push({
+    glicemiaMinima: ultima ? (ultima.glicemiaMaxima ?? ultima.glicemiaMinima) + 1 : 0,
+    glicemiaMaxima: null,
+    dose: 0,
+    unidade: ultima?.unidade ?? null,
+    via: ultima?.via ?? null,
+    item: ultima?.item ?? null,
+    itemNome: ultima?.itemNome ?? '',
+    itemNaoPadronizado: ultima?.itemNaoPadronizado ?? null,
+  });
+}
+function alternarCondicao(d: DetalhesItemProtocoloEdicao, id: number, marcada: boolean): void {
+  d.condicoesSeNecessario = marcada
+    ? [...new Set([...d.condicoesSeNecessario, id])]
+    : d.condicoesSeNecessario.filter((c) => c !== id);
+}
+/** Condições ativas do catálogo e as já marcadas no item (mesmo que inativas depois). */
+const opcoesCondicao = (d: DetalhesItemProtocoloEdicao) => {
+  const cs = condicoes.data.value ?? [];
+  const conhecidas = new Set(cs.map((c) => c.id));
+  return [
+    ...cs
+      .filter((c) => c.ativo || d.condicoesSeNecessario.includes(c.id))
+      .map((c) => ({ id: c.id, rotulo: c.descricao })),
+    ...d.condicoesSeNecessario
+      .filter((c) => !conhecidas.has(c))
+      .map((c) => ({ id: c, rotulo: t('pep.padroes.detalhe.condicaoN', { n: c }) })),
+  ];
+};
 
 // Busca do item no catálogo da prescrição (lista sugerida; o nome escolhido vira o id do item).
 const sugestoes = ref<{ produto: number; nome: string }[]>([]);
-async function digitar(it: ItemForm): Promise<void> {
+async function digitar(it: { item: number | null; itemNome: string }): Promise<void> {
   it.item = sugestoes.value.find((s) => s.nome === it.itemNome)?.produto ?? null;
   if (it.item !== null || it.itemNome.trim().length < 3) return;
   sugestoes.value = (await buscarProdutos(it.itemNome.trim()).catch(() => [])).map((s) => ({
@@ -208,6 +310,7 @@ const corpoProtocolo = computed(() => ({
     dose: i.dose,
     unidade: unidade(i.unidade),
     quantidade: i.quantidade,
+    ...corpoDosDetalhes(i.tipoItem, i.detalhes),
   })),
 }));
 const corpoKit = computed(() => ({
@@ -468,6 +571,250 @@ async function salvar(): Promise<void> {
               :opcoes="opcoesUnidade"
               :data-testid="`padrao-item-unidade-${i}`"
             />
+            <div v-if="secao === 'protocolos'" class="detalhes" :data-testid="`padrao-detalhes-${i}`">
+              <label class="marca"
+                ><input
+                  v-model="it.detalhes.seNecessario"
+                  type="checkbox"
+                  :data-testid="`padrao-se-necessario-${i}`"
+                />
+                <span>{{ t('pep.padroes.detalhe.seNecessario') }}</span></label
+              >
+              <fieldset v-if="it.detalhes.seNecessario" :data-testid="`padrao-condicoes-${i}`">
+                <legend>{{ t('pep.padroes.detalhe.condicoes') }}</legend>
+                <label v-for="c in opcoesCondicao(it.detalhes)" :key="c.id" class="marca"
+                  ><input
+                    type="checkbox"
+                    :checked="it.detalhes.condicoesSeNecessario.includes(c.id)"
+                    :data-testid="`padrao-condicao-${i}-${c.id}`"
+                    @change="alternarCondicao(it.detalhes, c.id, ($event.target as HTMLInputElement).checked)"
+                  />
+                  <span>{{ c.rotulo }}</span></label
+                >
+              </fieldset>
+
+              <fieldset v-if="it.tipoItem === 'solucao'" :data-testid="`padrao-solucao-${i}`">
+                <legend>{{ t('pep.padroes.detalhe.solucao') }}</legend>
+                <div class="linha-detalhe">
+                  <SanteSelecao
+                    v-model="it.detalhes.tipoInfusao"
+                    :rotulo="t('pep.padroes.detalhe.tipoInfusao')"
+                    :opcoes="opTipoInfusao"
+                    :data-testid="`padrao-tipo-infusao-${i}`"
+                  />
+                  <SanteSelecao
+                    v-model="it.detalhes.kitSolucao"
+                    :rotulo="t('pep.padroes.detalhe.kit')"
+                    :opcoes="opKit"
+                    :data-testid="`padrao-kit-${i}`"
+                  />
+                  <label
+                    ><span>{{ t('pep.padroes.detalhe.volumeTotal') }}</span
+                    ><input
+                      v-model.number="it.detalhes.volumeTotal"
+                      type="number"
+                      min="0"
+                      step="any"
+                      :data-testid="`padrao-volume-${i}`"
+                  /></label>
+                  <SanteSelecao
+                    v-model="it.detalhes.unidadeVolumeTotal"
+                    :rotulo="t('pep.padroes.detalhe.unidadeVolume')"
+                    :opcoes="opUnidade"
+                    :data-testid="`padrao-volume-unidade-${i}`"
+                  />
+                </div>
+                <h4>{{ t('pep.padroes.detalhe.componentes') }}</h4>
+                <div
+                  v-for="(c, k) in it.detalhes.componentesSolucao"
+                  :key="c.sequencia"
+                  class="linha-detalhe"
+                  :data-testid="`padrao-componente-${i}-${k}`"
+                >
+                  <label
+                    ><span>{{ t('pep.padroes.detalhe.etapa') }}</span
+                    ><input
+                      v-model.number="c.etapa"
+                      type="number"
+                      min="1"
+                      max="24"
+                      :data-testid="`padrao-componente-etapa-${i}-${k}`"
+                  /></label>
+                  <label
+                    ><span>{{ t('pep.padroes.item.catalogo') }}</span
+                    ><input
+                      v-model="c.itemNome"
+                      :placeholder="c.item ? t('pep.padroes.detalhe.itemN', { n: c.item }) : ''"
+                      :list="`padrao-sugestoes-c-${i}-${k}`"
+                      :data-testid="`padrao-componente-item-${i}-${k}`"
+                      @input="digitar(c)" />
+                    <datalist :id="`padrao-sugestoes-c-${i}-${k}`">
+                      <option v-for="s in sugestoes" :key="s.produto" :value="s.nome" /></datalist
+                  ></label>
+                  <label
+                    ><span>{{ t('pep.padroes.item.dose') }}</span
+                    ><input
+                      v-model.number="c.dose"
+                      type="number"
+                      min="0"
+                      step="any"
+                      :data-testid="`padrao-componente-dose-${i}-${k}`"
+                  /></label>
+                  <SanteSelecao
+                    v-model="c.unidade"
+                    :rotulo="t('pep.padroes.item.unidade')"
+                    :opcoes="opUnidade"
+                    :data-testid="`padrao-componente-unidade-${i}-${k}`"
+                  />
+                  <label class="marca"
+                    ><input
+                      v-model="c.principal"
+                      type="checkbox"
+                      :data-testid="`padrao-componente-principal-${i}-${k}`"
+                    />
+                    <span>{{ t('pep.padroes.detalhe.principal') }}</span></label
+                  >
+                  <SanteBotao
+                    :rotulo="t('pep.padroes.item.retirar')"
+                    variante="secundario"
+                    :data-testid="`padrao-componente-retirar-${i}-${k}`"
+                    @acionar="it.detalhes.componentesSolucao.splice(k, 1)"
+                  />
+                </div>
+                <SanteBotao
+                  :rotulo="t('pep.padroes.detalhe.incluirComponente')"
+                  variante="secundario"
+                  :data-testid="`padrao-componente-incluir-${i}`"
+                  @acionar="incluirComponente(it.detalhes)"
+                />
+                <h4>{{ t('pep.padroes.detalhe.velocidades') }}</h4>
+                <div
+                  v-for="(v, k) in it.detalhes.velocidades"
+                  :key="k"
+                  class="linha-detalhe"
+                  :data-testid="`padrao-velocidade-${i}-${k}`"
+                >
+                  <label
+                    ><span>{{ t('pep.padroes.detalhe.etapa') }}</span
+                    ><input
+                      v-model.number="v.etapa"
+                      type="number"
+                      min="1"
+                      max="24"
+                      :data-testid="`padrao-velocidade-etapa-${i}-${k}`"
+                  /></label>
+                  <label
+                    ><span>{{ t('pep.padroes.detalhe.velocidade') }}</span
+                    ><input
+                      v-model.number="v.velocidade"
+                      type="number"
+                      min="0"
+                      step="any"
+                      :data-testid="`padrao-velocidade-valor-${i}-${k}`"
+                  /></label>
+                  <SanteSelecao
+                    v-model="v.unidadeInfusao"
+                    :rotulo="t('pep.padroes.detalhe.unidadeInfusao')"
+                    :opcoes="opUnidadeInfusao"
+                    :data-testid="`padrao-velocidade-unidade-${i}-${k}`"
+                  />
+                  <label
+                    ><span>{{ t('pep.padroes.detalhe.volumeMl') }}</span
+                    ><input
+                      v-model.number="v.volumeMl"
+                      type="number"
+                      min="0"
+                      step="any"
+                      :data-testid="`padrao-velocidade-volume-${i}-${k}`"
+                  /></label>
+                  <SanteBotao
+                    :rotulo="t('pep.padroes.item.retirar')"
+                    variante="secundario"
+                    :data-testid="`padrao-velocidade-retirar-${i}-${k}`"
+                    @acionar="it.detalhes.velocidades.splice(k, 1)"
+                  />
+                </div>
+                <SanteBotao
+                  :rotulo="t('pep.padroes.detalhe.incluirVelocidade')"
+                  variante="secundario"
+                  :data-testid="`padrao-velocidade-incluir-${i}`"
+                  @acionar="incluirVelocidade(it.detalhes)"
+                />
+              </fieldset>
+
+              <fieldset :data-testid="`padrao-glicemia-${i}`">
+                <legend>{{ t('pep.padroes.detalhe.glicemia') }}</legend>
+                <div
+                  v-for="(g, k) in it.detalhes.glicemia"
+                  :key="k"
+                  class="linha-detalhe"
+                  :data-testid="`padrao-faixa-${i}-${k}`"
+                >
+                  <label
+                    ><span>{{ t('pep.padroes.detalhe.glicemiaMinima') }}</span
+                    ><input
+                      v-model.number="g.glicemiaMinima"
+                      type="number"
+                      min="0"
+                      max="1000"
+                      :data-testid="`padrao-faixa-min-${i}-${k}`"
+                  /></label>
+                  <label
+                    ><span>{{ t('pep.padroes.detalhe.glicemiaMaxima') }}</span
+                    ><input
+                      v-model.number="g.glicemiaMaxima"
+                      type="number"
+                      min="0"
+                      max="1000"
+                      :data-testid="`padrao-faixa-max-${i}-${k}`"
+                  /></label>
+                  <label
+                    ><span>{{ t('pep.padroes.detalhe.doseFaixa') }}</span
+                    ><input
+                      v-model.number="g.dose"
+                      type="number"
+                      min="0"
+                      step="any"
+                      :data-testid="`padrao-faixa-dose-${i}-${k}`"
+                  /></label>
+                  <SanteSelecao
+                    v-model="g.unidade"
+                    :rotulo="t('pep.padroes.item.unidade')"
+                    :opcoes="opUnidade"
+                    :data-testid="`padrao-faixa-unidade-${i}-${k}`"
+                  />
+                  <SanteSelecao
+                    v-model="g.via"
+                    :rotulo="t('pep.padroes.detalhe.via')"
+                    :opcoes="opVia"
+                    :data-testid="`padrao-faixa-via-${i}-${k}`"
+                  />
+                  <label
+                    ><span>{{ t('pep.padroes.item.catalogo') }}</span
+                    ><input
+                      v-model="g.itemNome"
+                      :placeholder="g.item ? t('pep.padroes.detalhe.itemN', { n: g.item }) : ''"
+                      :list="`padrao-sugestoes-g-${i}-${k}`"
+                      :data-testid="`padrao-faixa-item-${i}-${k}`"
+                      @input="digitar(g)" />
+                    <datalist :id="`padrao-sugestoes-g-${i}-${k}`">
+                      <option v-for="s in sugestoes" :key="s.produto" :value="s.nome" /></datalist
+                  ></label>
+                  <SanteBotao
+                    :rotulo="t('pep.padroes.item.retirar')"
+                    variante="secundario"
+                    :data-testid="`padrao-faixa-retirar-${i}-${k}`"
+                    @acionar="it.detalhes.glicemia.splice(k, 1)"
+                  />
+                </div>
+                <SanteBotao
+                  :rotulo="t('pep.padroes.detalhe.incluirFaixa')"
+                  variante="secundario"
+                  :data-testid="`padrao-faixa-incluir-${i}`"
+                  @acionar="incluirFaixa(it.detalhes)"
+                />
+              </fieldset>
+            </div>
             <label v-if="secao === 'receitas'"
               ><span>{{ t('pep.padroes.item.posologia') }}</span
               ><input v-model="it.posologia" maxlength="2000"
@@ -567,6 +914,23 @@ async function salvar(): Promise<void> {
   border-radius: var(--sgh-raio);
 }
 .item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--sgh-espaco-2);
+}
+.detalhes {
+  flex-basis: 100%;
+  display: grid;
+  gap: var(--sgh-espaco-2);
+}
+.detalhes fieldset {
+  display: grid;
+  gap: var(--sgh-espaco-2);
+  border: 1px solid var(--sgh-borda);
+  border-radius: var(--sgh-raio);
+}
+.linha-detalhe {
   display: flex;
   flex-wrap: wrap;
   align-items: end;

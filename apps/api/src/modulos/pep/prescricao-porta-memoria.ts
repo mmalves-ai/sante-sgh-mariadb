@@ -160,6 +160,15 @@ const DOMINIOS: Record<string, OpcaoDominio[]> = {
     { id: '2', nome: 'Intermitente' },
   ],
   unidadesInfusao: [{ id: '1', nome: 'mL/h' }],
+  unidadesPorId: [
+    { id: '1', nome: 'mg' },
+    { id: '2', nome: 'mL' },
+    { id: '3', nome: 'UI' },
+  ],
+  viasPorId: [
+    { id: '1', nome: 'Endovenosa' },
+    { id: '2', nome: 'Subcutânea' },
+  ],
   viasAereas: [
     { id: '1', nome: 'Tubo orotraqueal' },
     { id: '2', nome: 'Máscara facial' },
