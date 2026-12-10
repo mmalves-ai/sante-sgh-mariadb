@@ -113,6 +113,14 @@ CREATE TABLE IF NOT EXISTS {b}.conector_mapa_assinatura (
   criado_em DATETIME(3) NOT NULL, criado_por BIGINT UNSIGNED NULL,
   alterado_em DATETIME(3) NULL, alterado_por BIGINT UNSIGNED NULL, versao INT UNSIGNED NOT NULL DEFAULT 1
 ) COMMENT='Assinatura do mapa por tabela da origem: mudou, a passada com reprocessar regrava as linhas carregadas';
+CREATE TABLE IF NOT EXISTS {b}.conector_mapa_assinatura_parcial (
+  tabela_origem VARCHAR(63) NOT NULL PRIMARY KEY,
+  assinatura CHAR(64) NOT NULL COMMENT 'Assinatura do mapa com que as linhas até ate_chave já foram regravadas',
+  ate_chave BIGINT NOT NULL COMMENT 'Maior chave (inteira, lida em ordem) já regravada e confirmada no mesmo commit',
+  execucao_id BIGINT UNSIGNED NULL COMMENT 'Execução que regravou a faixa',
+  criado_em DATETIME(3) NOT NULL, criado_por BIGINT UNSIGNED NULL,
+  alterado_em DATETIME(3) NULL, alterado_por BIGINT UNSIGNED NULL, versao INT UNSIGNED NOT NULL DEFAULT 1
+) COMMENT='S9-C: progresso da regravação pelo mapa, por faixa de chave; o Sincronizar seguinte a uma queda retoma dela';
 CREATE TABLE IF NOT EXISTS {b}.conector_generator (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   nome VARCHAR(63) NOT NULL,

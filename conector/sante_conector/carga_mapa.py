@@ -6369,9 +6369,22 @@ class CargaMapa(carga.Carga):
         return self.ent[k]
 
     # ----- carga de uma tabela -----
+    def _regravada_na_faixa(self, tab, chave):
+        """S9-C: a linha já foi regravada com esta assinatura antes da queda (faixa guardada): caminho de sempre."""
+        de = (self.__dict__.get("_regravar_de") or {}).get(tab)
+        if de is None:
+            return False
+        try:
+            if int(chave) > de:
+                return False
+        except (TypeError, ValueError):
+            return False
+        self.cont["regravacao_retomada_puladas"] = self.cont.get("regravacao_retomada_puladas", 0) + 1
+        return True
+
     def _situacao(self, tab, chave, h):
-        if tab in self.__dict__.get("_regravar", ()):  # recusas-fase3 (R2c): linha já carregada regravada no lugar pelo mapa atual
-            ant0 = self.existente.get(tab, {}).get(chave)
+        if tab in self.__dict__.get("_regravar", ()) and not self._regravada_na_faixa(tab, chave):  # recusas-fase3 (R2c)
+            ant0 = self.existente.get(tab, {}).get(chave)  # linha já carregada regravada no lugar pelo mapa atual
             if ant0 is not None and ant0[0] is not None and ant0[1] != carga.HASH_ZERO \
                     and chave not in self._excluidas.get(tab, ()):
                 self.vistas.setdefault(tab, set()).add(chave)
@@ -6549,8 +6562,10 @@ class CargaMapa(carga.Carga):
         self._d7_filtros = [f for f in p.get("filtros") or []
                             if not f.get("passos") and not f.get("cod") and not f.get("comparar_pai")
                             and not f.get("ou") and not f.get("todas")]
+        self._regravacao_parcial_inicio(p, nulas)  # S9-C
         for linha, ch_sem in self._linhas_tabela(p):
             if n and n % LOTE_COMMIT == 0:
+                self._regravacao_parcial_marcar()  # S9-C: a faixa já regravada, no mesmo commit das linhas
                 # commit do lote ENTRE linhas, no começo da seguinte: vale também para a linha que sai pelo `continue`
                 # (igual, alterada, filtrada). Antes só a linha gravada chegava ao commit do fim do laço, e a tabela
                 # toda "igual" (execução 25: 6,2 milhões de linhas) segurava a transação, o buffer das pendências
@@ -6558,6 +6573,7 @@ class CargaMapa(carga.Carga):
                 self._commit()
             n += 1
             chave = ch_sem or "|".join(self._chave(linha[c]) for c in p["chave"])
+            self._regravacao_parcial_vista(chave)
             self._contar_seq(seqs, cont_seq, linha)
             h = self.__dict__.get("_h_salto") or bytes.fromhex(hash_linha([linha[c] for c in p["lidas"]]))
             if self._bloco is not None:
@@ -6925,7 +6941,12 @@ class CargaMapa(carga.Carga):
             self._rl_rid = None
             if (self._rl is not None and not self._adiar_linha and self._atualizar is not None and completar is None
                     and not aplicar and sd is None and not dif and chave not in colide and len(vals[dts[0]]) == 1
-                    and not any(isinstance(x, _PADRAO) for _, cs in campos[dts[0]] for x in cs)
+                    # S9-C: o padrão do destino no PRINCIPAL não tira a linha do bloco. Com `ultima_vence:` o principal
+                    # vai sempre por `_gravar_ou_adotar` -> `_ultima_vence` (sincronizar.alvo = None), que só grava as
+                    # colunas de `v` (a de padrão nunca está em `v`) e relê o resumo do registro adotado: o mesmo efeito
+                    # da linha a linha. Antes, `lancamento_retroativo` sem justificativa (6.278.543 de 6.279.243 horários)
+                    # mandava toda linha da PRCHKGERAL à linha a linha (~10 idas ao banco, ~350 linhas/s na exec 91).
+                    # O secundário com padrão segue fora do bloco (`_rl_secundarios`: o UPDATE dele usaria DEFAULT)
                     and self._rl_secundarios(t, chave, vals, campos)):
                 self._rl_rid = self._rl_decidir(t, chave, self._atualizar, vals[dts[0]][0][1], pnul)  # ESC-C
                 self._adiar_linha = self._rl_rid is not None
@@ -6941,6 +6962,7 @@ class CargaMapa(carga.Carga):
             if rl_linha:
                 if self._rl_rid is not None:  # a linha decidida não passou pela regravação em bloco: erro do motor
                     raise ErroCarga("regravação em bloco não aplicada em %s %s" % (t, chave))
+                self.cont["regravadas_em_bloco"] = self.cont.get("regravadas_em_bloco", 0) + 1  # S9-C: a prova no resumo
                 a_rl = self._atualizar
 
                 def ao_falhar(t=t, chave=chave, a=a_rl):  # como a linha a linha: a linha antiga fica, à espera
@@ -6982,6 +7004,7 @@ class CargaMapa(carga.Carga):
             else:
                 self.prop.registrar(t, chave, self.existente[t][chave][3] or "recusada", "critica")
         self._atualizar = None
+        self._rg_parc = None  # S9-C: a faixa não passa para a próxima tabela
         self._rl, self._rl_rid, self._rl_cache = None, None, {}
         self._rl_lote, self._rl_pos = [], {}
         self._ad_chaves, self._ad_lote = {}, {}
@@ -7288,7 +7311,8 @@ class CargaMapa(carga.Carga):
         for r in (self.mapa_exec or {}).get("remapear") or ():
             remap.setdefault(r.get("tabela"), []).append(r)
         refaz = carga.refazer()
-        regravar, gravar = set(), {}
+        parc = self._regravacao_parcial_guardada()
+        regravar, gravar, self._regravar_de = set(), {}, {}
         for p in self.plano:
             t = p["tabela"]
             if t in self.pular:
@@ -7300,12 +7324,79 @@ class CargaMapa(carga.Carga):
             # analitos, GECADTRA: 26.767 e CCTPURGENCIA: 3 regravados com hash da origem igual nas execuções 58 e 59)
             if self.reprocessar and ((t in remap and t not in ant) or mudou or t in refaz):  # I-3: REFAZER sempre
                 regravar.add(t)
+                # S9-C: a regravação pelo mapa que caiu no meio (mesma assinatura guardada na faixa) retoma depois da
+                # faixa já regravada; REFAZER e a 1ª entrada do remapear regravam inteiras (pedido explícito)
+                if mudou and t not in refaz and t in parc and parc[t][0] == a and self._regravacao_parcial_cabe(p):
+                    self._regravar_de[t] = parc[t][1]
             if t not in ant or t in regravar:
                 gravar[t] = a
             elif mudou:
                 self._pendencia(t, "*", "mapa_alterado_aguarda_reprocessar", "baixa")
         self.cont["tabelas_regravadas_pelo_mapa"] = len(regravar)
+        if self._regravar_de:
+            self.cont["regravacao_retomada_tabelas"] = len(self._regravar_de)
         return regravar, gravar
+
+    # ----- S9-C: assinatura parcial (progresso da regravação pelo mapa por faixa de chave) -----
+    # A assinatura do mapa só é guardada no fim da passada (`_gravar_assinaturas`): uma queda no meio da regravação de
+    # uma tabela grande (PRCHKGERAL, 6,28 M) obrigava o Sincronizar seguinte a regravar tudo de novo. Agora, a cada
+    # commit do laço (LOTE_COMMIT), a maior chave já regravada vai a `conector_mapa_assinatura_parcial` NA MESMA
+    # transação das linhas (nunca à frente do que está no banco), com a assinatura nova. O Sincronizar seguinte com a
+    # MESMA assinatura trata as linhas até essa chave pelo caminho de sempre (hash igual: "igual", nada regravado) e
+    # regrava só o resto. Só no Sincronizar (Iniciar = completa, relê e regrava tudo), chave inteira única lida em ordem
+    # crescente (fora de ordem: nenhuma faixa é marcada), sem `#seq:` (numeração temporária da tabela toda, I-3) e sem
+    # coluna em duas fases nem referência adiada (a fase 2 refaz depois do laço: a faixa só vale com ela feita).
+
+    def _regravacao_parcial_guardada(self):
+        if not getattr(self, "sinc", False):
+            return {}
+        from . import controle
+        ctl = self.ctl if str(self.ctl).startswith("`") else "`%s`" % self.ctl
+        ddl = next(st for st in controle.DDL.format(b=ctl).split(";\n")
+                   if "conector_mapa_assinatura_parcial (" in st)
+        self._garantir("conector_mapa_assinatura_parcial", ddl)
+        return {r[0]: (r[1], int(r[2])) for r in self._todas(
+            "SELECT tabela_origem, assinatura, ate_chave FROM %s.conector_mapa_assinatura_parcial" % self.ctl)}
+
+    def _regravacao_parcial_cabe(self, p):
+        if not getattr(self, "sinc", False) or len(p.get("chave") or ()) != 1:
+            return False
+        return not any(c["coluna"].startswith("#seq:") for dt in p["destinos"] for c in p["colunas"][dt])
+
+    def _regravacao_parcial_inicio(self, p, nulas):
+        """Estado da marcação da faixa da tabela em curso: [tabela, assinatura, última chave, em ordem, adiadas]."""
+        t = p["tabela"]
+        a = (self.__dict__.get("_assin") or {}).get(t)
+        ok = (t in self.__dict__.get("_regravar", ()) and a is not None and not nulas
+              and self._regravacao_parcial_cabe(p) and t not in carga.refazer())
+        self._rg_parc = [t, a, None, True, len(getattr(self, "adiadas", ()))] if ok else None
+
+    def _regravacao_parcial_vista(self, chave):
+        rp = self.__dict__.get("_rg_parc")
+        if rp is None or not rp[3]:
+            return
+        try:
+            k = int(chave)
+        except (TypeError, ValueError):
+            k = None
+        if k is None or (rp[2] is not None and k <= rp[2]):
+            rp[3] = False  # fora de ordem (ou chave não inteira): nenhuma faixa desta passada é marcada
+            return
+        rp[2] = k
+
+    def _regravacao_parcial_marcar(self):
+        """Antes do commit do lote: a faixa até a última chave processada, na mesma transação das linhas."""
+        rp = self.__dict__.get("_rg_parc")
+        if rp is None or not rp[3] or rp[2] is None:
+            return
+        if len(getattr(self, "adiadas", ())) != rp[4]:  # referência adiada à fase 2: a faixa só valeria depois dela
+            rp[3] = False
+            return
+        with self._c() as c:  # `_c` grava antes o bloco adiado (ESC-C): a faixa nunca fica à frente do banco
+            c.execute("INSERT INTO %s.conector_mapa_assinatura_parcial (tabela_origem, assinatura, ate_chave,"
+                      " execucao_id, criado_em) VALUES (%%s,%%s,%%s,%%s,UTC_TIMESTAMP(3)) ON DUPLICATE KEY UPDATE"
+                      " assinatura=VALUES(assinatura), ate_chave=VALUES(ate_chave), execucao_id=VALUES(execucao_id),"
+                      " alterado_em=UTC_TIMESTAMP(3), versao=versao+1" % self.ctl, (rp[0], rp[1], rp[2], self.eid))
 
     def _gravar_assinaturas(self):
         """recusas-fase3 (R2c): guarda a assinatura do mapa das tabelas carregadas nesta passada (depois da carga)."""
@@ -7317,6 +7408,10 @@ class CargaMapa(carga.Carga):
                           " VALUES (%%s,%%s,%%s,UTC_TIMESTAMP(3)) ON DUPLICATE KEY UPDATE assinatura=VALUES(assinatura),"
                           " execucao_id=VALUES(execucao_id), alterado_em=UTC_TIMESTAMP(3), versao=versao+1" % self.ctl,
                           (t, a, self.eid))
+            if getattr(self, "sinc", False) and "conector_mapa_assinatura_parcial" in self.__dict__.get("_criadas", ()):
+                # S9-C: tabela inteira com a assinatura nova: a faixa da queda deixa de valer (mesmo commit)
+                c.execute("DELETE FROM %s.conector_mapa_assinatura_parcial WHERE tabela_origem IN (%s)" % (
+                    self.ctl, ",".join(["%s"] * len(self._assin))), sorted(self._assin))
         self._commit()
 
     def _itens_hospital_catalogo(self):
