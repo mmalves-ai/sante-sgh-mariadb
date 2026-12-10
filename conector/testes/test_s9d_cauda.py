@@ -51,5 +51,31 @@ class SalaNaoInformadaDoAto(unittest.TestCase):
         self.assertNotIn("sala_nao_informada_na_origem", pend)
 
 
+class HorarioBloqueadoComPacienteRealizado(unittest.TestCase):
+    """S9-D2: CCAGENDA.HORA_BLOQUEADA é CHAR com T/F na origem (1 T em 2.250 preenchidas, com prontuário e situação S).
+    O bloqueio da grade só vale sem paciente; com paciente, a situação da origem (S = realizado) e sem recusa."""
+    def setUp(self):
+        self.p = C4._plano("CCAGENDA")
+        dados = {"CCSALAS": (["COD"], [(2,)]), "RICADPAC": (["PRONT"], [(4,)])}
+        self.cm = C4._mk(dados, {"CCSALAS": {"2": C4.gravada(71)}, "RICADPAC": {"4": C4.gravada(81)}})
+
+    def _lin(self, pront, bloq, sit):
+        return C4._linha(self.p, ID=1, PRONT=pront, SALA=2, HORA_BLOQUEADA=bloq, ID_TBSITAGE=sit, ATEND="I",
+                         DATA_HORA=datetime.datetime(2024, 5, 3, 8, 0), DURACAO=datetime.datetime(1899, 12, 30, 1, 30))
+
+    def test_bloqueado_com_paciente_e_realizado_entra_realizado(self):
+        v, pend, rec = C4._rodar(self.cm, self.p, self._lin(4, "T", "S"))
+        self.assertIsNone(rec)
+        self.assertEqual(v["agendamento_cirurgico"]["situacao"], "realizado")
+
+    def test_bloqueado_sem_paciente_segue_horario_bloqueado(self):
+        v, pend, rec = C4._rodar(self.cm, self.p, self._lin(None, "T", None))
+        self.assertEqual(v["agendamento_cirurgico"]["situacao"], "horario_bloqueado")
+
+    def test_livre_com_paciente_segue_a_situacao(self):
+        v, pend, rec = C4._rodar(self.cm, self.p, self._lin(4, "F", "C"))
+        self.assertEqual(v["agendamento_cirurgico"]["situacao"], "confirmado")
+
+
 if __name__ == "__main__":
     unittest.main()
