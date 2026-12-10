@@ -864,7 +864,8 @@ export class CatalogoPrescricaoPropria {
         `SELECT i.id, i.protocolo_prescricao_id, i.tipo_item, i.item_prescritivel_id, i.quantidade, i.dose_padrao,
                 i.urgente, i.observacao, i.frequencia_administracao_id, f.descricao AS frequencia_nome,
                 f.doses_por_dia, COALESCE(v.sigla, v.descricao) AS via, up.sigla AS unidade,
-                ip.descricao AS produto_nome, ip.principio_ativo_id, t.id AS tipo_id, t.categoria, t.descricao AS tipo_nome
+                ip.descricao AS produto_nome, ip.principio_ativo_id, t.id AS tipo_id, t.categoria, t.descricao AS tipo_nome,
+                i.se_necessario, i.volume_total, i.tipo_infusao_id
            FROM protocolo_prescricao_item i
            JOIN protocolo_prescricao pp ON pp.id = i.protocolo_prescricao_id
            LEFT JOIN item_prescritivel ip ON ip.id = i.item_prescritivel_id
@@ -878,8 +879,54 @@ export class CatalogoPrescricaoPropria {
           ORDER BY i.sequencia, i.id`,
         [protocolo, est.id],
       );
+      // S9-P: os detalhes do item de protocolo (99zz_s8b) vão junto: componentes da solução com a velocidade por
+      // etapa, escala de glicemia e condições "se necessário" (só os vivos; um IN pelos itens deste protocolo)
+      const ids = ls.map((x) => num(x['id']));
+      const porItem = async (sql: string) => {
+        const m = new Map<number, Record<string, unknown>[]>();
+        if (ids.length === 0) return m;
+        for (const r of await l.consultar(sql.replace('(?)', `(${ids.map(() => '?').join(',')})`), ids)) {
+          const k = num(r['it']);
+          m.set(k, [...(m.get(k) ?? []), r]);
+        }
+        return m;
+      };
+      const comps = await porItem(
+        `SELECT c.protocolo_prescricao_item_id AS it, c.item_prescritivel_id, ip.descricao AS nome, c.dose,
+                up.sigla AS unidade, c.componente_principal, c.etapa
+           FROM protocolo_prescricao_item_componente c
+           LEFT JOIN item_prescritivel ip ON ip.id = c.item_prescritivel_id
+           LEFT JOIN unidade_prescricao up ON up.id = c.unidade_prescricao_id
+          WHERE c.protocolo_prescricao_item_id IN (?) AND c.tipo_componente = 'componente_solucao'
+            AND c.excluido_em IS NULL
+          ORDER BY c.protocolo_prescricao_item_id, c.etapa, c.sequencia`,
+      );
+      const vels = await porItem(
+        `SELECT v.protocolo_prescricao_item_id AS it, v.etapa, v.velocidade, v.unidade_infusao_id
+           FROM protocolo_prescricao_item_velocidade v
+          WHERE v.protocolo_prescricao_item_id IN (?) AND v.excluido_em IS NULL
+          ORDER BY v.protocolo_prescricao_item_id, v.etapa`,
+      );
+      const glis = await porItem(
+        `SELECT g.protocolo_prescricao_item_id AS it, g.glicemia_minima, g.glicemia_maxima, g.item_prescritivel_id,
+                g.dose, up.sigla AS unidade
+           FROM protocolo_prescricao_item_glicemia g
+           LEFT JOIN unidade_prescricao up ON up.id = g.unidade_prescricao_id
+          WHERE g.protocolo_prescricao_item_id IN (?) AND g.excluido_em IS NULL
+          ORDER BY g.protocolo_prescricao_item_id, g.glicemia_minima`,
+      );
+      const conds = await porItem(
+        `SELECT s.protocolo_prescricao_item_id AS it, s.condicao_se_necessario_id
+           FROM protocolo_prescricao_item_se_necessario s
+          WHERE s.protocolo_prescricao_item_id IN (?) AND s.excluido_em IS NULL
+          ORDER BY s.protocolo_prescricao_item_id, s.condicao_se_necessario_id`,
+      );
       return ls.map((x): ItemPrescricaoLido => {
         const tipoItem = String(x['tipo_item']);
+        const idItem = num(x['id']);
+        const motivos = verdadeiro(x['se_necessario'])
+          ? (conds.get(idItem) ?? []).map((s) => num(s['condicao_se_necessario_id']))
+          : [];
         const categoria = textoOuNull(x['categoria']) ?? tipoItem;
         const plano =
           PLANO_DA_CATEGORIA[categoria] ??
@@ -909,12 +956,48 @@ export class CatalogoPrescricaoPropria {
                 unidade: textoOuNull(x['unidade']),
                 agora: verdadeiro(x['urgente']),
                 naoAjustar: false,
-                motivosSeNecessario: [],
+                motivosSeNecessario: motivos,
                 justificativaNaoPadronizado: null,
                 justificativaAlergia: null,
                 principios: x['principio_ativo_id'] === null ? [] : [num(x['principio_ativo_id'])],
               }
-            : { tipo: 'outro', id: null },
+            : comps.has(idItem)
+              ? {
+                  tipo: 'solucao',
+                  id: idItem,
+                  volumeTotal: numOuNull(x['volume_total']),
+                  tipoInfusao: numOuNull(x['tipo_infusao_id']),
+                  componentes: comps.get(idItem)!.map((c) => ({
+                    produto: numOuNull(c['item_prescritivel_id']),
+                    nome: textoOuNull(c['nome']),
+                    dose: numOuNull(c['dose']),
+                    unidade: textoOuNull(c['unidade']),
+                    principal: verdadeiro(c['componente_principal']),
+                    etapa: numOuNull(c['etapa']) ?? 1,
+                  })),
+                  etapas: (vels.get(idItem) ?? []).map((v) => ({
+                    etapa: num(v['etapa']),
+                    velocidade: numOuNull(v['velocidade']),
+                    unidadeInfusao: numOuNull(v['unidade_infusao_id']),
+                  })),
+                }
+              : glis.has(idItem) && x['item_prescritivel_id'] !== null
+                ? {
+                    tipo: 'procedimento',
+                    id: idItem,
+                    procedimento: num(x['item_prescritivel_id']),
+                    procedimentoNome: textoOuNull(x['produto_nome']),
+                    faixas: glis.get(idItem)!.map((g) => ({
+                      de: num(g['glicemia_minima']),
+                      ate: numOuNull(g['glicemia_maxima']) ?? 1_000,
+                      produto: numOuNull(g['item_prescritivel_id']),
+                      dose: numOuNull(g['dose']),
+                      unidade: textoOuNull(g['unidade']),
+                    })),
+                    agora: verdadeiro(x['urgente']),
+                    motivosSeNecessario: motivos,
+                  }
+                : { tipo: 'outro', id: null },
           horarios: [],
         };
       });

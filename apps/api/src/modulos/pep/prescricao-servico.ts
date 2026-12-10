@@ -1354,6 +1354,28 @@ export function detalheParaCopia(i: ItemPrescricaoLido): DetalheItem | null {
         via: i.via ?? 'SC',
       })),
     };
+  else if (d.tipo === 'solucao' && d.etapas?.length && i.via)
+    // S9-P: a solução do protocolo vem com os componentes por etapa e a velocidade de cada etapa; o que faltar
+    // (dose, unidade, velocidade) deixa a sugestão de fora e o prescritor completa
+    bruto = {
+      tipo: 'solucao',
+      via: i.via,
+      frequencia: i.frequencia,
+      ...(d.volumeTotal ? { volumeTotal: d.volumeTotal } : {}),
+      ...(d.tipoInfusao ? { tipoInfusao: d.tipoInfusao } : {}),
+      componentes: d.componentes.map((c) => ({
+        produto: c.produto,
+        dose: c.dose,
+        unidade: c.unidade,
+        principal: c.principal,
+        ...(c.etapa ? { etapa: c.etapa } : {}),
+      })),
+      etapas: d.etapas.map((e) => ({
+        etapa: e.etapa,
+        velocidade: e.velocidade,
+        unidadeInfusao: e.unidadeInfusao,
+      })),
+    };
   else if (d.tipo === 'dieta' && (tipo === 'jejum' || tipo === 'dieta-livre'))
     bruto = { tipo, dieta: d.dieta, frequencia: i.frequencia };
   else if (d.tipo === 'dieta' && tipo === 'dieta-oral')

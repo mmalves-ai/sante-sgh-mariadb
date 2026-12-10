@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  problemasDoDetalheDoItem,
   planoDosItens,
   problemasDaReceitaPadrao,
   problemasDoKit,
@@ -202,5 +203,78 @@ describe('acerto dos itens e protocolos aplicados', () => {
     expect(
       protocolosAplicados([{ protocolo: 4 }, {}, { protocolo: 4 }, { protocolo: 2 }, { protocolo: null }]),
     ).toEqual([4, 2]);
+  });
+});
+
+describe('S9-P: detalhes do item de protocolo', () => {
+  const item = {
+    sequencia: 1,
+    tipoItem: 'solucao' as const,
+    item: 1,
+    descricao: null,
+    dose: null,
+    quantidade: null,
+    seNecessario: true,
+  };
+  const c = (sequencia: number, etapa: number, principal: boolean, it: number | null = 9) => ({
+    sequencia,
+    etapa,
+    item: it,
+    dose: 10,
+    unidade: 2,
+    principal,
+  });
+  const f = (glicemiaMinima: number, glicemiaMaxima: number | null, dose = 2) => ({
+    glicemiaMinima,
+    glicemiaMaxima,
+    dose,
+    unidade: 2,
+    via: 3,
+    item: 9,
+  });
+  const codigos = (i: Parameters<typeof problemasDoDetalheDoItem>[0]) =>
+    problemasDoDetalheDoItem(i).map((p) => p.codigo);
+
+  it('solução completa passa', () => {
+    expect(
+      codigos({
+        ...item,
+        volumeTotal: 500,
+        unidadeVolumeTotal: 2,
+        componentesSolucao: [c(1, 1, true), c(2, 1, false), c(3, 2, true)],
+        velocidades: [{ etapa: 1, velocidade: 0, unidadeInfusao: null, volumeMl: null }],
+        glicemia: [f(0, 180, 0), f(181, 250), f(251, null)],
+        condicoesSeNecessario: [4],
+      }),
+    ).toEqual([]);
+  });
+  it('recusa detalhe de solução fora do item de solução, principal repetido na etapa e componente sem item', () => {
+    expect(codigos({ ...item, tipoItem: 'medicamento', componentesSolucao: [c(1, 1, true)] })).toContain(
+      'detalhe-so-da-solucao',
+    );
+    expect(codigos({ ...item, componentesSolucao: [c(1, 1, true), c(2, 1, true)] })).toEqual([
+      'principal-da-etapa-repetido',
+    ]);
+    expect(codigos({ ...item, componentesSolucao: [c(1, 1, true, null)] })).toEqual(['componente-sem-item']);
+    expect(codigos({ ...item, volumeTotal: 500, unidadeVolumeTotal: null })).toEqual(['volume-sem-unidade']);
+  });
+  it('recusa velocidade sem unidade, etapa repetida, faixas invertidas, sobrepostas ou incompletas e condição sem "se necessário"', () => {
+    expect(
+      codigos({
+        ...item,
+        velocidades: [
+          { etapa: 1, velocidade: 20, unidadeInfusao: null, volumeMl: null },
+          { etapa: 1, velocidade: 20, unidadeInfusao: 1, volumeMl: null },
+        ],
+      }),
+    ).toEqual(['etapa-repetida', 'velocidade-invalida']);
+    expect(codigos({ ...item, glicemia: [f(200, 100)] })).toEqual(['faixa-glicemia-invertida']);
+    expect(codigos({ ...item, glicemia: [f(0, 200), f(150, null)] })).toEqual(['faixa-glicemia-sobreposta']);
+    expect(codigos({ ...item, glicemia: [{ ...f(0, null), item: null }] })).toEqual([
+      'faixa-glicemia-incompleta',
+    ]);
+    expect(codigos({ ...item, seNecessario: false, condicoesSeNecessario: [1] })).toEqual([
+      'condicao-sem-se-necessario',
+    ]);
   });
 });

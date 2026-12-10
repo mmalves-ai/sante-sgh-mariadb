@@ -110,6 +110,7 @@ describe('protocolos: componentes do item de protocolo (J-2b)', () => {
         observacaoEnfermagem: 'trocar a cada 24 h',
         caracteristicaDieta: null,
         resposta: null,
+        item: null,
         etapa: null,
         dose: null,
         principal: false,
