@@ -7,6 +7,7 @@ import hashlib
 import unittest
 
 from sante_conector import paralelo
+from sante_conector.carga import ErroCarga
 from sante_conector.carga_mapa import CargaMapa, canon
 
 
@@ -26,10 +27,10 @@ class _Cm:
         self.origem, self.existente = origem, {}
 
 
-def _rec(ko, j=0):
+def _rec(ko, j=0, ent_reg="horario_administracao", ent="horario_administracao"):
     reg = [("t", ko, "horario_administracao", 7, None, b"x" * 32, None)]
     return {"reg": reg, "reler": [("horario_administracao", 7, ("previsto_em",), "PRCHKGERAL", ko,
-                                   "horario_administracao", ko, j)]}
+                                   ent_reg, ent, ko, j)]}
 
 
 HD = hashlib.sha256("|".join(canon(x) for x in ("2024-01-01 08:00:00",)).encode()).hexdigest()
@@ -59,10 +60,23 @@ class RelerComEstadoEmPartes(unittest.TestCase):
         CargaMapa._rl_reler(_Cm({"horario_administracao": o}), _Cursor({7: ("2024-01-01 08:00:00",)}), [_rec("2")])
         self.assertEqual(o["2"], HD)
 
-    def test_compacto_inteiro_nao_derruba(self):
+    def test_compacto_inteiro_para_a_carga(self):
+        """S9-M (baixa da RQX): o estado inteiro é o da tabela terminada; pular em silêncio deixava o resumo de espera."""
         c = paralelo.Compacto({"2": "antigo"})
-        CargaMapa._rl_reler(_Cm({"horario_administracao": c}), _Cursor({7: ("2024-01-01 08:00:00",)}), [_rec("2")])
+        with self.assertRaises(ErroCarga):
+            CargaMapa._rl_reler(_Cm({"horario_administracao": c}), _Cursor({7: ("2024-01-01 08:00:00",)}), [_rec("2")])
         self.assertEqual(c.abrir()["2"], "antigo")
+
+    def test_destino_secundario_resumo_na_entidade_da_origem(self):
+        """S9-M (baixa da RQX): no secundário a entidade do de-para é o destino (`dts[i]`) e a do resumo da origem é
+        `ents[i]`; o relido vai à da origem (antes ia à do de-para, e a da origem ficava com o resumo de espera)."""
+        espera = bytes(32).hex()
+        o_ent, o_dt = {"2/s": espera}, {}
+        cm = _Cm({"PRCHKGERAL:horario_administracao": o_ent, "horario_administracao": o_dt})
+        CargaMapa._rl_reler(cm, _Cursor({7: ("2024-01-01 08:00:00",)}),
+                            [_rec("2/s", ent_reg="horario_administracao", ent="PRCHKGERAL:horario_administracao")])
+        self.assertEqual(o_ent["2/s"], HD)
+        self.assertEqual(o_dt, {})
 
 
 if __name__ == "__main__":

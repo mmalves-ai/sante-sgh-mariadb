@@ -11,8 +11,13 @@ D = datetime.date
 
 
 class _Lt:
-    def __init__(self, linhas):
+    def __init__(self, linhas, nomes=None):
         self.linhas = linhas
+        self.nomes = itens_hospital.colunas_da_consulta(F) if nomes is None else nomes
+
+    def colunas(self, tabela):  # o catálogo da origem (leitor.colunas): só o nome importa ao passo
+        assert tabela == F["origem"]
+        return [{"nome": n} for n in self.nomes]
 
     def ler_tudo(self, tabela, colunas):
         # como o leitor real: texto em bytes crus da origem (CP1252, CHAR com preenchimento)
@@ -194,9 +199,6 @@ class TestItensHospitalNoVerificador(unittest.TestCase):
         self.assertIn("sem fonte no passo itens_hospital: TBX", e(extra, self.por, self.ddl)[0])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class S8QYTextoDaOrigem(unittest.TestCase):
     """S8-QY: a exec 94 caiu com UnicodeDecodeError lendo a TBMOTGLO; o texto vem em bytes CP1252 e é decodificado."""
@@ -206,3 +208,41 @@ class S8QYTextoDaOrigem(unittest.TestCase):
         linhas = itens_hospital.ler_origem(lt, F)
         self.assertEqual(linhas[0][0], "1999")
         self.assertEqual(linhas[0][1], "Glosa por ausência de autorização")
+
+
+class _LtTiposReais(_Lt):
+    """S9-M (baixa da RQY): o falso com os TIPOS REAIS da TBMOTGLO na cópia da origem (RDB$FIELDS, 10/12): CODIGO
+    INTEGER (int), NOME BLOB texto charset NONE e REAPRESENTA CHAR(1) charset NONE (bytes crus pelo CAST para OCTETS),
+    DATA_VIGENCIA_INICIAL e DATA_VIGENCIA_FINAL DATE (datetime.date)."""
+
+    def ler_tudo(self, tabela, colunas):
+        assert tabela == F["origem"] and colunas == itens_hospital.colunas_da_consulta(F)
+        for c, nome, rep, ini, fim in self.linhas:
+            assert isinstance(c, int) and isinstance(nome, bytes) and (rep is None or isinstance(rep, bytes))
+            assert all(x is None or type(x) is D for x in (ini, fim))
+        return colunas, iter(self.linhas)
+
+
+class S9MTiposReaisEColunaAusente(unittest.TestCase):
+    def test_tipos_reais_da_origem(self):
+        m = _Motor([], {"1705": _oficial("x")})
+        m.lt = _LtTiposReais([(1705, b"Nome local", b"T", D(2016, 1, 1), D(9999, 12, 31)),
+                              (1005, "Glosa por ausência".encode("cp1252"), b"F", D(2006, 5, 1), None),
+                              (1006, b"Sem reapresenta", None, D(2006, 5, 1), D(2007, 1, 1))])
+        m._itens_hospital_catalogo()
+        self.assertEqual(sorted(m.cat), ["1005", "1006", "1705"])
+        self.assertEqual(m.cat["1005"]["descricao"], "Glosa por ausência")
+        self.assertTrue(m.cat["1005"]["item_hospital"])
+        self.assertFalse(m.cat["1705"]["item_hospital"])  # o oficial intocado
+
+    def test_coluna_ausente_vira_pendencia_alta(self):
+        m = _Motor(ORIGEM, {"1705": _oficial("x")})
+        m.lt = _Lt(ORIGEM, nomes=["CODIGO", "NOME", "REAPRESENTA", "DATA_VIGENCIA_INICIAL"])  # base de outra versão
+        m._itens_hospital_catalogo()  # antes: KeyError em leitor._select
+        self.assertEqual(sorted(m.cat), ["1705"])
+        self.assertIn(("TBMOTGLO", "coluna_ausente_na_origem", "alta"), m.pend)
+        self.assertEqual(m.commits, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

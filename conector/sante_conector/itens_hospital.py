@@ -49,6 +49,13 @@ def colunas_da_consulta(fonte):
     return [c.strip() for c in sel.split(",")]
 
 
+def colunas_ausentes(lt, fonte):
+    """S9-M (baixa da RQY): as colunas da consulta que a tabela da origem não tem (catálogo `RDB$RELATION_FIELDS` do
+    leitor); a tabela ausente dá todas. Sem isso, `leitor._select` (`por[c]`) derrubava a carga com KeyError."""
+    tem = {c["nome"] for c in lt.colunas(fonte["origem"])}
+    return [c for c in colunas_da_consulta(fonte) if c not in tem]
+
+
 def ler_origem(lt, fonte):
     """S8-QY (exec 94 caiu com UnicodeDecodeError ao ler a TBMOTGLO por `consultar` com charset UTF8): lê pelo
     `ler_tudo` do leitor, que traz o texto em bytes crus (CAST para OCTETS, nada transliterado), e decodifica como o
@@ -130,6 +137,11 @@ def gravar(cm, fontes=FONTES):
             # como local: o passo não roda; a referência segue pendente, visível, até o carregador oficial rodar
             cm._pendencia(f["origem"], "*", "catalogo_oficial_vazio", "alta", f["catalogo"])
             res[f["catalogo"]] = {"situacao": "sem_oficial"}
+            continue
+        faltam = colunas_ausentes(cm.lt, f)
+        if faltam:  # S9-M (baixa da RQY): base de outra versão sem a coluna: pendência visível, nunca KeyError na carga
+            cm._pendencia(f["origem"], "*", "coluna_ausente_na_origem", "alta", ",".join(faltam)[:80])
+            res[f["catalogo"]] = {"situacao": "coluna_ausente", "colunas": faltam}
             continue
         linhas, cont = planejar(f, ler_origem(cm.lt, f), destino)
         sql = sql_gravar(f)

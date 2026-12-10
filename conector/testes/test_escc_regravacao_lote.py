@@ -147,7 +147,7 @@ def _em_bloco(c, k, v, rid):
         assert adot and c._rl_rid is None
         _evento(c, k, r)
         c._registrar(T, k, DT, r, H, carga_mapa._HD_RELER)
-        c._fila[-1].setdefault("reler", []).append((DT, r, NOMES, T, k, DT, k, len(c._fila[-1]["reg"]) - 1))
+        c._fila[-1].setdefault("reler", []).append((DT, r, NOMES, T, k, DT, DT, k, len(c._fila[-1]["reg"]) - 1))
         return [r]
     ant = c.existente[T][k]
     c._rl_bloco = True
