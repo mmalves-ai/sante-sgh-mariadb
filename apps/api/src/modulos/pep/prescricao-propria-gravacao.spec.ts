@@ -463,12 +463,6 @@ describe('leituras da família sobre o Leitor dublê', () => {
       }),
     ).rejects.toMatchObject({ problema: { status: 409, codigo: 'profissional-sem-cbo' } });
   });
-
-  it('ficha e regra ainda sem adaptador: 501', async () => {
-    const { porta } = dubleNucleo([]);
-    await expect(porta.registrarFicha()).rejects.toMatchObject({ problema: { status: 501 } });
-    await expect(porta.gravarRegra()).rejects.toMatchObject({ problema: { status: 501 } });
-  });
 });
 
 // O tipo do executor fica referenciado para o dublê (o teste de unidade nunca grava).

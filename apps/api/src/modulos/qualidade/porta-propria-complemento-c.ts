@@ -15,14 +15,16 @@
 //   (recepção), que é a dona dos protocolos gerenciados.
 // - expostos: os pacientes expostos ao item e ao lote pelo rastreio reverso da OPME (suprimentos): as saídas do lote no
 //   estoque; sem saída, os consumos em sala.
-// - historicoRiscos: continua 503 `modelo-pendente`. O histórico era a contagem por ano de um formulário de
-//   gerenciamento de riscos descontinuado; no modelo próprio o registro existe (registro_assistencial), mas nada marca
-//   qual modelo de documento é esse formulário, e fixar o código de um hospital no produto é proibido (ADR 0002). Pede a
-//   decisão de um marcador do modelo (parâmetro do cliente ou finalidade do modelo de documento).
+// - historicoRiscos (S10-Q3): a contagem por ano civil do estabelecimento dos registros assistenciais (finalizados ou
+//   aguardando coassinatura, não excluídos) dos modelos de documento marcados como formulário de gerenciamento de riscos
+//   (modelo_documento_clinico.gerenciamento_risco, migração 99zz_s10). Quem marca é o cliente, no cadastro do modelo:
+//   fixar o código de um hospital no produto é proibido (ADR 0002). Sem nenhum modelo marcado, falha fechada (503
+//   `modelo-nao-marcado`), nunca zero.
 //
 // Ligação (integrador): a PortaQualidadePropria delega os cinco métodos a esta classe (texto exato no relatório).
 import type { EstagioLpp } from '@sgh/contratos';
 import { ESTAGIOS_LPP } from '@sgh/contratos';
+import { ErroOperacao } from '@sgh/nucleo';
 import type { ContextoClassificacao } from '../recepcao/classificacao-porta.js';
 import { PortaClassificacaoPropria } from '../recepcao/classificacao-porta-propria.js';
 import type { NucleoRecepcao } from '../recepcao/porta-propria.js';
@@ -30,7 +32,6 @@ import { PortaOpmePropria } from '../suprimentos/opme-porta-propria.js';
 import { civilDe, FUSO_PADRAO, instanteDe } from '../enfermagem/banco-apoio.js';
 import {
   type L,
-  leituraPendente,
   lerNoEstabelecimento,
   n,
   nn,
@@ -46,8 +47,20 @@ import type { ProtocoloDoPaciente, VersaoProtocoloGerenciado } from './tipos.js'
 /** Teto de cada fonte de candidatos (o mesmo do legado: a regra corta em `TETO_SUGESTOES_POR_FONTE`). */
 export const TETO_CANDIDATOS = 200;
 
-const HISTORICO_RISCOS =
-  'O histórico do formulário de gerenciamento de riscos assistenciais (nenhum marcador do modelo de documento no banco)';
+/** Os registros que contam no histórico (o suspenso e o corrigido ficam fora: a correção conta uma vez só). */
+const REGISTROS_DO_HISTORICO = `FROM registro_assistencial r
+   JOIN modelo_documento_clinico m ON m.id = r.modelo_documento_clinico_id AND m.gerenciamento_risco = TRUE
+  WHERE r.estabelecimento_id = ? AND r.excluido_em IS NULL AND r.situacao IN ('finalizado','aguardando_coassinatura')`;
+
+/** Sem nenhum modelo marcado, o histórico não existe (falha fechada, nunca zero). */
+const semModeloMarcado = () =>
+  new ErroOperacao(
+    503,
+    'modelo-nao-marcado',
+    'Histórico de riscos sem o formulário',
+    'Nenhum modelo de documento está marcado como formulário de gerenciamento de riscos assistenciais. ' +
+      'Marque o modelo no cadastro de modelos de documento para ver o histórico (não é "nenhum registro").',
+  );
 
 const ESTAGIOS = new Set<string>(ESTAGIOS_LPP);
 const estagioLpp = (v: unknown): EstagioLpp | null => {
@@ -271,10 +284,33 @@ export class ComplementoQualidadeC {
     });
   }
 
-  /** Ver o cabeçalho: sem o marcador do modelo do formulário, falha fechada (nunca zero). */
-  historicoRiscos(_c: ContextoQualidade): Promise<{ ano: number; registros: number }[]> {
-    void _c;
-    return Promise.reject(leituraPendente(HISTORICO_RISCOS));
+  /**
+   * Ver o cabeçalho: a contagem por ano civil (no fuso do estabelecimento) dos registros dos modelos marcados como
+   * formulário de gerenciamento de riscos, em ordem de ano, só os anos com registro. Os limites de cada ano são o
+   * instante UTC da meia-noite de 1º de janeiro no fuso (o banco guarda UTC), numa consulta só.
+   */
+  historicoRiscos(c: ContextoQualidade): Promise<{ ano: number; registros: number }[]> {
+    return this.ler(c, async (l, est) => {
+      const marcados = await l.uma(
+        'SELECT COUNT(*) AS n FROM modelo_documento_clinico WHERE gerenciamento_risco = TRUE AND excluido_em IS NULL',
+      );
+      if (n(marcados?.['n']) === 0) throw semModeloMarcado();
+      const fuso = await fusoDoEstabelecimento(l, est);
+      const faixa = await l.uma(
+        `SELECT MIN(r.data_hora_clinica) AS inicio, MAX(r.data_hora_clinica) AS fim ${REGISTROS_DO_HISTORICO}`,
+        [est],
+      );
+      const primeiro = civilDe(faixa?.['inicio'], fuso);
+      const ultimo = civilDe(faixa?.['fim'], fuso);
+      if (primeiro === null || ultimo === null) return [];
+      const anos: number[] = [];
+      for (let a = Number(primeiro.slice(0, 4)); a <= Number(ultimo.slice(0, 4)); a++) anos.push(a);
+      const limite = (a: number) => instanteDe(`${a}-01-01T00:00:00`, fuso);
+      const colunas = anos.map((a) => `SUM(r.data_hora_clinica >= ? AND r.data_hora_clinica < ?) AS a${a}`);
+      const params = anos.flatMap((a) => [limite(a), limite(a + 1)]);
+      const linha = await l.uma(`SELECT ${colunas.join(', ')} ${REGISTROS_DO_HISTORICO}`, [...params, est]);
+      return anos.map((ano) => ({ ano, registros: n(linha?.[`a${ano}`]) })).filter((x) => x.registros > 0);
+    });
   }
 
   /** As versões publicadas dos protocolos gerenciados e as inclusões do período (a leitura da classificação). */

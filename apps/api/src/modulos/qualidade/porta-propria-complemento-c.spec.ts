@@ -233,11 +233,43 @@ describe('complemento qualidade-c: painel de adesão', () => {
 });
 
 describe('complemento qualidade-c: histórico de riscos', () => {
-  it('falha fechada com 503 modelo-pendente', async () => {
-    const { nucleo } = nucleoFalso(() => []);
+  it('sem modelo marcado como formulário de gerenciamento de riscos: falha fechada (503), nunca zero', async () => {
+    const { nucleo } = nucleoFalso((sql) => (sql.includes('COUNT(*)') ? [{ n: 0 }] : []));
     await expect(new ComplementoQualidadeC(nucleo).historicoRiscos(c)).rejects.toMatchObject({
-      problema: { status: 503, codigo: 'modelo-pendente' },
+      problema: { status: 503, codigo: 'modelo-nao-marcado' },
     });
+  });
+
+  it('marcado e sem registro: lista vazia, sem a consulta por ano', async () => {
+    const { nucleo, sqls } = nucleoFalso((sql) =>
+      sql.includes('COUNT(*)') ? [{ n: 1 }] : sql.includes('MIN(') ? [{ inicio: null, fim: null }] : [],
+    );
+    expect(await new ComplementoQualidadeC(nucleo).historicoRiscos(c)).toEqual([]);
+    expect(sqls.some((x) => x.sql.includes('SUM('))).toBe(false);
+  });
+
+  it('conta por ano civil do fuso (limite de 1º de janeiro em UTC), só os anos com registro, só os modelos marcados', async () => {
+    const { nucleo, sqls } = nucleoFalso((sql) => {
+      if (sql.includes('COUNT(*)')) return [{ n: 2 }];
+      // 2024-01-01 01:00 UTC ainda é 2023 em São Paulo (22h de 31/12).
+      if (sql.includes('MIN(')) return [{ inicio: '2024-01-01 01:00:00', fim: '2026-03-10 12:00:00' }];
+      if (sql.includes('SUM(')) return [{ a2023: '4', a2024: '0', a2025: 7, a2026: 1 }];
+      return [];
+    });
+    expect(await new ComplementoQualidadeC(nucleo).historicoRiscos(c)).toEqual([
+      { ano: 2023, registros: 4 },
+      { ano: 2025, registros: 7 },
+      { ano: 2026, registros: 1 },
+    ]);
+    const soma = sqls.find((x) => x.sql.includes('SUM('))!;
+    expect(soma.sql).toContain('m.gerenciamento_risco = TRUE');
+    expect(soma.sql).toContain("r.situacao IN ('finalizado','aguardando_coassinatura')");
+    expect(soma.sql).toContain('r.excluido_em IS NULL');
+    // Os limites: 2023-01-01 00:00 em São Paulo = 03:00 UTC; o último parâmetro é o estabelecimento.
+    expect((soma.p[0] as Date).toISOString()).toBe('2023-01-01T03:00:00.000Z');
+    expect((soma.p[1] as Date).toISOString()).toBe('2024-01-01T03:00:00.000Z');
+    expect(soma.p).toHaveLength(4 * 2 + 1);
+    expect(soma.p.at(-1)).toBe(7);
   });
 });
 

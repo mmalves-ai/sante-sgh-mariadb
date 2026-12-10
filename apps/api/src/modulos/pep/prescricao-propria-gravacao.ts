@@ -11,8 +11,8 @@
 // Tabelas: prescricao, prescricao_item, prescricao_item_medicamento, horario_administracao, prescricao_evento,
 // decisao_alerta, planejamento_prescricao, reconciliacao_medicamentosa, reconciliacao_item, ficha_antimicrobiano,
 // grade_horario_classe (migração 06_PEP/95_prescricao_gravacao).
-// Todos os tipos de item têm adaptador (prescricao-propria-itens.ts). registrarFicha e gravarRegra desta classe seguem
-// 501: a porta própria os liga a prescricao-propria-regras-2.ts.
+// Todos os tipos de item têm adaptador (prescricao-propria-itens.ts). registrarFicha e gravarRegra ficam em
+// prescricao-propria-regras-2.ts (a porta própria os liga lá; S10-Q3 tirou daqui os 501 que não eram mais chamados).
 import { createHash, randomUUID } from 'node:crypto';
 import {
   type ContextoOperacao,
@@ -205,15 +205,6 @@ export async function conferirKitsAplicados(
   );
   if (vivos.length !== ids.length)
     throw recusar(404, 'registro-inexistente', 'O kit aplicado não existe ou está inativo.');
-}
-
-export function recusaPendenteGravacao(oque: string): ErroOperacao {
-  return new ErroOperacao(
-    501,
-    'pendente-modelo-proprio',
-    'Ainda não disponível no banco próprio',
-    `A gravação de ${oque} na prescrição ainda não tem adaptador no banco próprio.`,
-  );
 }
 
 /**
@@ -1345,16 +1336,6 @@ export class GravacaoPrescricaoPropria {
       null,
       { id },
     );
-  }
-
-  /** Ainda sem adaptador: a ficha pede o cadastro de antimicrobiano, finalidade e sítio do modelo próprio. */
-  async registrarFicha(): Promise<number> {
-    throw recusaPendenteGravacao('ficha de antimicrobiano');
-  }
-
-  /** Ainda sem adaptador: a regra pede o cenário de alerta do cadastro próprio (família do catálogo). */
-  async gravarRegra(): Promise<{ id: number; versao: number }> {
-    throw recusaPendenteGravacao('regra de alerta');
   }
 
   // ── Executor ────────────────────────────────────────────────────────────────────────────────────
