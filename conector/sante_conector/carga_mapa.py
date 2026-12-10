@@ -2171,7 +2171,8 @@ class CargaMapa(carga.Carga):
                     continue
                 # diferencial: o bloco inteiro é lido, resumido e comparado com o guardado antes de qualquer linha
                 ls = [dict(zip(nomes, x)) for x in it]
-                hs = [bytes.fromhex(hash_linha([d[c] for c in p["lidas"]])) for d in ls]
+                hs = [self._hash_dependente(self._chave(d[ch[0]]), bytes.fromhex(hash_linha([d[c] for c in p["lidas"]])))
+                      for d in ls]  # S10-V: a pausa depende da linha anterior do grupo
                 px = self._x1_chaves(t, nomes)  # X-1: a própria chave (o salto também a lê), com o de-para no banco
                 if px:  # X-1b: o bloco inteiro de uma vez (o prefetch parte em lotes; `_x1_ult` cobre o bloco todo)
                     px(ls)
@@ -3677,8 +3678,12 @@ class CargaMapa(carga.Carga):
         """Grupos de leitura sem cabeçalho (`#grupo_seq@C1,C2`, `#grupo_razao:V@C1,C2`): posição da linha no grupo
         (ordem da chave) e soma de V do grupo, de todas as linhas lidas."""
         self._leit = {}
-        specs = [c for dt in p["destinos"] for c in p["colunas"][dt]
-                 if c["coluna"].startswith(("#grupo_seq@", "#grupo_razao:", "#grupo_pausa:"))]
+        self._pausa_nomes = ()
+        # S10-V: a mesma declaração em dois destinos (PRVELOCINFUSAO: prescrição e item de protocolo) é UM grupo:
+        # lida uma vez por linha (antes cada linha entrava duas vezes na lista do `#grupo_pausa` e contava duas vezes
+        # no `#grupo_seq`/`#grupo_razao`)
+        specs = list({c["coluna"]: c for dt in p["destinos"] for c in p["colunas"][dt]
+                      if c["coluna"].startswith(("#grupo_seq@", "#grupo_razao:", "#grupo_pausa:"))}.values())
         if not specs:
             return
         pausa = {}  # S9-A2: `#grupo_pausa:` nome -> grupo -> [(ordem, chave, V)], resolvido depois da leitura
@@ -3710,12 +3715,24 @@ class CargaMapa(carga.Carga):
                 por[chave] = (g, cont[g], v)
         for n, grupos in pausa.items():  # S9-A2: 0 depois de V > 0 do mesmo grupo, na ordem numérica da chave
             por = self._leit[n][0]
-            for g, ls in grupos.items():
+            while grupos:
+                g, ls = grupos.popitem()  # S10-V: a lista do grupo sai da memória assim que resolvida
                 ls.sort(key=lambda x: x[0])
                 antes = False
                 for _, chave, v in ls:
-                    por[chave] = (g, v == 0 and antes, v)
+                    por[chave] = (None, v == 0 and antes, v)  # o grupo não é lido de volta (`_leitura` usa pos e V)
                     antes = antes or (v is not None and v > 0)
+        self._pausa_nomes = tuple(pausa)
+
+    def _hash_dependente(self, chave, h):
+        """S10-V: o 0 do `#grupo_pausa` que é pausa (há V > 0 antes no grupo) depende de OUTRA linha. O hash da linha
+        leva essa dependência: o Sincronizar que relê a tabela regrava a linha quando a anterior muda (V > 0 vira 0 ou
+        o contrário), como a carga completa. Só a linha pausa muda de hash; as demais seguem com o hash puro."""
+        for n in self.__dict__.get("_pausa_nomes") or ():
+            e = self._leit[n][0].get(chave)
+            if e is not None and e[1]:
+                return bytes.fromhex(hash_linha([h.hex(), "#grupo_pausa"]))
+        return h
 
     def _leitura(self, nome, chave, escala, pend):
         por, _, soma_g = self._leit[nome]
@@ -6646,7 +6663,8 @@ class CargaMapa(carga.Carga):
             chave = ch_sem or "|".join(self._chave(linha[c]) for c in p["chave"])
             self._regravacao_parcial_vista(chave)
             self._contar_seq(seqs, cont_seq, linha)
-            h = self.__dict__.get("_h_salto") or bytes.fromhex(hash_linha([linha[c] for c in p["lidas"]]))
+            h = self.__dict__.get("_h_salto") or self._hash_dependente(
+                chave, bytes.fromhex(hash_linha([linha[c] for c in p["lidas"]])))
             if self._bloco is not None:
                 hb = blocos.get(self._bloco)
                 if hb is None:

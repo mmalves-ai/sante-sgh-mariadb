@@ -4079,7 +4079,8 @@ GRANT SELECT, INSERT, UPDATE ON prescricao_item_solucao_componente TO papel_apli
 REVOKE DELETE ON prescricao_item_solucao_componente FROM papel_aplicacao;
 GRANT SELECT, INSERT, UPDATE ON prescricao_item_solucao_etapa TO papel_aplicacao;
 REVOKE DELETE ON prescricao_item_solucao_etapa FROM papel_aplicacao;
-GRANT SELECT, INSERT, UPDATE, DELETE ON prescricao_item_velocidade TO papel_aplicacao;
+GRANT SELECT, INSERT, UPDATE ON prescricao_item_velocidade TO papel_aplicacao;
+REVOKE DELETE ON prescricao_item_velocidade FROM papel_aplicacao;
 GRANT SELECT, INSERT, UPDATE ON prescricao_item_ventilacao TO papel_aplicacao;
 REVOKE DELETE ON prescricao_item_ventilacao FROM papel_aplicacao;
 GRANT SELECT, INSERT, UPDATE ON prescricao_lente TO papel_aplicacao;
