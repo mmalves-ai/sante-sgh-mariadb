@@ -81,8 +81,12 @@ describe.skipIf(SEM_BANCO_QUA)('complemento qualidade-c da porta própria, contr
     expect(r.cortada).toBe(false);
   });
 
-  it('histórico de riscos: falha fechada (503 modelo-pendente), nunca zero', async () => {
-    expect(await codigo(porta.historicoRiscos(c))).toBe('503:modelo-pendente');
+  it('histórico de riscos: sem modelo marcado (gerenciamento_risco), falha fechada (503 modelo-nao-marcado), nunca zero', async () => {
+    const [x] = await m.nucleo.lerSomente({ cliente: c.cliente, correlacao: 'qc' }, (l) =>
+      l.consultar('SELECT COUNT(*) AS n FROM modelo_documento_clinico WHERE gerenciamento_risco = TRUE'),
+    );
+    if (Number(x?.['n']) === 0) expect(await codigo(porta.historicoRiscos(c))).toBe('503:modelo-nao-marcado');
+    else for (const a of await porta.historicoRiscos(c)) expect(a.registros).toBeGreaterThan(0);
   });
 
   it('sem estabelecimento na sessão, a leitura recusa', async () => {

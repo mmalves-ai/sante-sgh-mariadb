@@ -19,11 +19,23 @@
 // Melhoria: o tipo de prazo guarda imediato, complexo ou padrão (CHECK); o padrão volta pela instância e pela classe.
 // P10: a credencial da conta do portal (resumo da senha, segredo do autenticador cifrado, código de ativação de uso
 // único e bloqueio temporário) fica na própria conta, como no portal do profissional externo (migração 99zv_p10).
-// Ainda indisponível (pedido em saida/09-operadora.json):
-// os anexos da resposta do prestador, que esperam o armazenamento de arquivos (ADR 0004).
+// S10-Q3: a resposta do prestador a uma interação da operadora, pelo portal, é um andamento novo do protocolo
+// (`resposta_prestador`) e um registro em resposta_prestador_interacao, ligado à interação respondida; o anexo opcional
+// vai à porta de armazenamento de arquivos (ADR 0004: disco, imutável), guardado dentro da gravação, antes da primeira
+// leitura da transação e depois da conferência (domínio e protocolo, por leitura à parte); se a transação falha, o
+// arquivo novo sem dono sai da porta; depois do COMMIT, a guarda legal é fixada. Mesmo padrão da P09 (autorização).
 import { FUNCAO_PORTAL } from '@sgh/contratos';
 import { funcoesDoTexto } from '@sgh/dominio-operadora';
-import { type Leitor, type Linha, recusa, type TxOperacao } from '@sgh/nucleo';
+import {
+  type Leitor,
+  type Linha,
+  type NucleoArmazem,
+  type OpcoesExecucao,
+  recusa,
+  type TxOperacao,
+} from '@sgh/nucleo';
+import type { RegistroTrilhaTela } from '../cadastro/tipos.js';
+import { type ArquivosDoModulo, arquivosDoAmbiente, dataDaqui } from '../arquivos-locais.js';
 import {
   BasePortaOperadoraPropria,
   data,
@@ -34,11 +46,11 @@ import {
   bool,
   num,
   numOuNulo,
-  pendente,
   txt,
   txtOuNulo,
   versaoDe,
 } from './apoio-porta-propria.js';
+import { conferirAnexoResposta, type TipoAnexoResposta } from './aplicacao/regras-portas.js';
 import type {
   ContextoAtendimento,
   DominiosAtendimento,
@@ -61,6 +73,7 @@ import type {
   TotaisProtocolos,
 } from './dados-portas.js';
 import { LIMITE_PAGINA_PROTOCOLOS } from './dados-portas.js';
+import type { ContextoGravacaoOperadora } from './contexto-gravacao.js';
 import type { PortaOperadora } from './porta.js';
 import type { PortaRedeOperadora, Prestador } from './rede-porta.js';
 
@@ -71,7 +84,65 @@ export const TABELAS_ATENDIMENTO = [
   'conta_portal_prestador',
   'conta_portal_prestador_funcao',
   'consulta_elegibilidade_recebida',
+  'resposta_prestador_interacao',
 ] as const;
+
+/** A finalidade do anexo da resposta do prestador na porta de arquivos e a guarda legal fixada depois do COMMIT. */
+export const FINALIDADE_ANEXO_RESPOSTA_PRESTADOR = 'resposta_prestador_interacao';
+const ANOS_GUARDA_ANEXO_RESPOSTA = 20;
+
+/** O anexo já conferido pelo domínio, pronto para a porta de arquivos. */
+interface AnexoRespostaConferido {
+  readonly nome: string;
+  readonly tipo: TipoAnexoResposta;
+  readonly tamanho: number;
+  readonly sha256: string;
+  readonly bytes: Uint8Array;
+}
+type GuardarAnexoResposta = (x: AnexoRespostaConferido) => Promise<number>;
+type EntradaRespostaPrestador = Parameters<GravadorAtendimento['responderInteracaoPrestador']>[0];
+
+/** O gravador próprio: a resposta com a guarda do anexo (só pelo `gravar` desta porta). */
+interface GravadorAtendimentoPropria extends GravadorAtendimento {
+  responderComArquivo(
+    a: EntradaRespostaPrestador,
+    guardar: GuardarAnexoResposta,
+  ): ReturnType<GravadorAtendimento['responderInteracaoPrestador']>;
+}
+
+/** As situações do banco em que o prestador ainda responde (as da tela em SITUACOES_RESPOSTA_PRESTADOR). */
+const SITUACOES_BANCO_RESPOSTA = ['aberto', 'em_andamento', 'aguardando_solicitante', 'respondido'] as const;
+
+/** A interação que a resposta alcança: do protocolo, do estabelecimento e do prestador, ainda aberta à resposta. */
+const INTERACAO_DO_PORTAL = `SELECT a.id, p.prestador_rede_id, p.situacao
+   FROM protocolo_beneficiario_andamento a
+   JOIN protocolo_beneficiario p ON p.id = a.protocolo_beneficiario_id
+  WHERE a.id = ? AND a.protocolo_beneficiario_id = ? AND p.estabelecimento_id = ?
+    AND a.acao = 'interacao' AND a.excluido_em IS NULL AND p.excluido_em IS NULL`;
+
+/** As recusas da resposta do portal, iguais às da porta em memória (o protocolo e a interação, antes de gravar). */
+function conferirInteracaoDoPortal(x: Linha | undefined, prestador: number): void {
+  if (!x)
+    throw recusa(
+      'interacao-inexistente',
+      'Esta interação não existe neste protocolo ou não pede resposta. Abra o protocolo de novo.',
+    );
+  if (numOuNulo(x['prestador_rede_id']) !== prestador)
+    throw recusa('protocolo-de-outro-prestador', 'Este protocolo não é do seu credenciamento.');
+  if (!(SITUACOES_BANCO_RESPOSTA as readonly string[]).includes(txt(x['situacao'])))
+    throw recusa(
+      'protocolo-fechado',
+      'O protocolo foi encerrado ou cancelado: a resposta não entra mais. Abra um novo contato, se precisar.',
+    );
+}
+
+/** O texto da resposta (ao menos 3 caracteres) e o anexo conferido pelo conteúdo, antes de qualquer gravação. */
+function conferirRespostaDoPortal(a: EntradaRespostaPrestador) {
+  const anexo = a.anexo ? { ...conferirAnexoResposta(a.anexo), bytes: a.anexo.bytes } : null;
+  const texto = a.texto.trim();
+  if (texto.length < 3) throw recusa('texto-curto', 'Escreva a resposta (ao menos 3 caracteres).', 'texto');
+  return { texto: texto.slice(0, 1000), anexo };
+}
 
 /** P10: o código da função no catálogo (funcao_portal_prestador.codigo) é o nome da função do contrato. */
 const CODIGO_DA_FUNCAO: Readonly<Record<number, string>> = Object.fromEntries(
@@ -502,22 +573,144 @@ export class PortaAtendimentoOperadoraPropria
     });
   }
 
-  /**
-   * As respostas do prestador pelo portal: o modelo ainda não guarda a resposta com anexo (armazenamento de arquivos
-   * pendente), então não há resposta a listar. A ficha do protocolo abre; só abrir o anexo responde 501.
-   */
-  async respostasPrestador(): Promise<DadosRespostaPrestador[]> {
-    return [];
+  /** As respostas do prestador pelo portal no protocolo (sem o conteúdo do anexo), na ordem em que chegaram. */
+  respostasPrestador(c: ContextoAtendimento, id: number): Promise<DadosRespostaPrestador[]> {
+    return this.ler(c, async (l) =>
+      (
+        await l.consultar(
+          `SELECT r.id, r.interacao_andamento_id, r.resposta_andamento_id, r.prestador_rede_id,
+                  r.conta_portal_prestador_id, r.texto, r.nome_arquivo, r.tipo_mime, r.tamanho_bytes, r.hash_sha256,
+                  r.arquivo_id, r.respondido_em, cp.login
+             FROM resposta_prestador_interacao r
+             LEFT JOIN conta_portal_prestador cp ON cp.id = r.conta_portal_prestador_id
+            WHERE r.protocolo_beneficiario_id = ? AND r.estabelecimento_id = ? AND r.excluido_em IS NULL
+            ORDER BY r.id`,
+          [id, c.estabelecimento ?? 0],
+        )
+      ).map((r) => ({
+        id: num(r['id']),
+        interacao: num(r['interacao_andamento_id']),
+        evento: num(r['resposta_andamento_id']),
+        prestador: num(r['prestador_rede_id']),
+        acesso: num(r['conta_portal_prestador_id']),
+        texto: txt(r['texto']),
+        anexo:
+          r['arquivo_id'] === null || r['arquivo_id'] === undefined
+            ? null
+            : {
+                nome: txt(r['nome_arquivo']),
+                tipo: txt(r['tipo_mime']),
+                tamanho: num(r['tamanho_bytes']),
+                sha256: txt(r['hash_sha256']),
+              },
+        em: instante(r['respondido_em']) ?? '',
+        por: txt(r['login']),
+      })),
+    );
   }
 
-  async anexoDaResposta(): Promise<{
-    protocolo: number;
-    nome: string;
-    tipo: string;
-    sha256: string;
-    bytes: Buffer;
-  } | null> {
-    return pendente('Anexo da resposta do prestador (armazenamento de arquivos)');
+  /** O anexo de uma resposta, com o conteúdo lido da porta de arquivos (do prestador, se dado); sem anexo, nulo. */
+  async anexoDaResposta(
+    c: ContextoAtendimento,
+    resposta: number,
+    prestador?: number,
+  ): Promise<{ protocolo: number; nome: string; tipo: string; sha256: string; bytes: Buffer } | null> {
+    const x = await this.ler(c, (l) =>
+      l.uma(
+        `SELECT r.protocolo_beneficiario_id, r.arquivo_id, r.nome_arquivo, r.tipo_mime, r.hash_sha256
+           FROM resposta_prestador_interacao r
+          WHERE r.id = ? AND r.estabelecimento_id = ? AND r.excluido_em IS NULL AND r.arquivo_id IS NOT NULL
+            AND (? IS NULL OR r.prestador_rede_id = ?)`,
+        [resposta, c.estabelecimento ?? 0, prestador ?? null, prestador ?? null],
+      ),
+    );
+    if (!x) return null;
+    const lido = await this.arquivosDe().ler(c.hospital, num(x['arquivo_id']));
+    if (!lido) return null;
+    const sha256 = txt(x['hash_sha256']);
+    if (lido.metadado.hash !== sha256)
+      throw new Error(
+        `resposta_prestador_interacao ${resposta}: o hash do registro difere do arquivo guardado`,
+      );
+    return {
+      protocolo: num(x['protocolo_beneficiario_id']),
+      nome: txt(x['nome_arquivo']),
+      tipo: txt(x['tipo_mime']),
+      sha256,
+      bytes: lido.conteudo,
+    };
+  }
+
+  /** Porta de arquivos (disco local, ADR 0004); `undefined` até o primeiro uso, nos testes injetada. */
+  arquivos?: ArquivosDoModulo | null;
+
+  private arquivosDe(): ArquivosDoModulo {
+    if (this.arquivos === undefined)
+      this.arquivos = arquivosDoAmbiente(this.nucleo as unknown as NucleoArmazem, this.cliente);
+    if (!this.arquivos)
+      throw recusa('armazenamento-indisponivel', 'O armazenamento de arquivos não está configurado.');
+    return this.arquivos;
+  }
+
+  /**
+   * A gravação com a guarda do anexo da resposta do prestador. O arquivo vai à porta de arquivos dentro da gravação,
+   * depois das conferências (domínio, e protocolo e interação por leitura à parte; a transação confere de novo) e antes
+   * da primeira leitura da transação (a FK para `arquivo`, confirmado noutra conexão, sob o isolamento por instantâneo);
+   * se a transação falha, o arquivo novo (não reaproveitado) sai da porta; depois do COMMIT, a guarda legal é fixada.
+   */
+  override async gravar<T>(
+    c: ContextoGravacaoOperadora,
+    trilha: RegistroTrilhaTela | ((r: T) => RegistroTrilhaTela),
+    fn: (g: GravadorAtendimento) => Promise<T>,
+    opcoes: OpcoesExecucao = {},
+  ): Promise<T> {
+    const novos: number[] = [];
+    const guardados: number[] = [];
+    const guardar: GuardarAnexoResposta = async (x) => {
+      const a = await this.arquivosDe().guardar(c.hospital, {
+        conteudo: x.bytes,
+        nomeOriginal: x.nome,
+        tipoMime: x.tipo,
+        finalidade: FINALIDADE_ANEXO_RESPOSTA_PRESTADOR,
+        entidade: 'resposta_prestador_interacao',
+      });
+      if (!a.reaproveitado) novos.push(a.id);
+      guardados.push(a.id);
+      return a.id;
+    };
+    let r: T;
+    try {
+      r = await super.gravar(
+        c,
+        trilha,
+        (g) =>
+          fn({
+            ...g,
+            responderInteracaoPrestador: async (a) => {
+              if (a.anexo) {
+                conferirRespostaDoPortal(a);
+                await this.ler(c, async (l) =>
+                  conferirInteracaoDoPortal(
+                    (await l.consultar(INTERACAO_DO_PORTAL, [a.interacao, a.id, c.estabelecimento ?? 0]))[0],
+                    a.prestador,
+                  ),
+                );
+              }
+              return (g as GravadorAtendimentoPropria).responderComArquivo(a, guardar);
+            },
+          }),
+        opcoes,
+      );
+    } catch (e) {
+      for (const id of novos)
+        await this.arquivosDe()
+          .excluir(c.hospital, id)
+          .catch(() => undefined);
+      throw e;
+    }
+    for (const id of guardados)
+      await this.arquivosDe().fixarRetencao(c.hospital, id, dataDaqui(ANOS_GUARDA_ANEXO_RESPOSTA));
+    return r;
   }
 
   // ---- contas do portal do prestador ----
@@ -582,7 +775,7 @@ export class PortaAtendimentoOperadoraPropria
 
   // ---- gravação ----
 
-  protected gravador(tx: TxOperacao): GravadorAtendimento {
+  protected gravador(tx: TxOperacao): GravadorAtendimentoPropria {
     const est = tx.contexto.estabelecimento ?? 0;
     const protocolo = async (id: number) => {
       const p = await versaoDe(tx, 'protocolo_beneficiario', id, 'O protocolo');
@@ -639,7 +832,12 @@ export class PortaAtendimentoOperadoraPropria
           [id, f],
         );
     };
-    const andamento = async (id: number, tipo: string, acao: string, mensagem: string | null) => {
+    const andamento = async (
+      id: number,
+      tipo: string,
+      acao: string,
+      mensagem: string | null,
+    ): Promise<number> => {
       const seq =
         num(
           (
@@ -649,7 +847,7 @@ export class PortaAtendimentoOperadoraPropria
             )
           )?.['s'],
         ) + 1;
-      await tx.incluir('protocolo_beneficiario_andamento', {
+      return tx.incluir('protocolo_beneficiario_andamento', {
         protocolo_beneficiario_id: id,
         sequencia: seq,
         tipo,
@@ -725,6 +923,37 @@ export class PortaAtendimentoOperadoraPropria
       });
       await andamento(id, 'mudanca_fase', 'registro', `Protocolo ${r.protocolo}`);
       return { id, versao: 1 };
+    };
+    const responderComArquivo: GravadorAtendimentoPropria['responderComArquivo'] = async (a, guardar) => {
+      const conf = conferirRespostaDoPortal(a);
+      // O arquivo vai à porta antes da primeira leitura desta transação (ver o invólucro em `gravar`).
+      const arquivo = conf.anexo ? await guardar(conf.anexo) : null;
+      conferirInteracaoDoPortal(await tx.uma(INTERACAO_DO_PORTAL, [a.interacao, a.id, est]), a.prestador);
+      await protocolo(a.id);
+      // A situação não muda: a resposta entra no histórico e a versão sobe (trava otimista da tela do prestador).
+      const versao = await tx.alterar('protocolo_beneficiario', a.id, a.versao, {});
+      const evento = await andamento(
+        a.id,
+        'mensagem',
+        'resposta_prestador',
+        `Resposta do prestador: ${conf.texto}${conf.anexo ? ` [anexo: ${conf.anexo.nome}]` : ''}`,
+      );
+      const resposta = await tx.incluir('resposta_prestador_interacao', {
+        estabelecimento_id: est,
+        protocolo_beneficiario_id: a.id,
+        interacao_andamento_id: a.interacao,
+        resposta_andamento_id: evento,
+        prestador_rede_id: a.prestador,
+        conta_portal_prestador_id: a.acesso,
+        texto: conf.texto,
+        arquivo_id: arquivo,
+        nome_arquivo: conf.anexo?.nome ?? null,
+        tipo_mime: conf.anexo?.tipo ?? null,
+        tamanho_bytes: conf.anexo?.tamanho ?? null,
+        hash_sha256: conf.anexo?.sha256 ?? null,
+        respondido_em: new Date(),
+      });
+      return { id: a.id, versao, resposta, evento };
     };
     return {
       proximoProtocolo: async () => (await tx.proximoNumero('protocolo_atendimento')).valor,
@@ -950,7 +1179,13 @@ export class PortaAtendimentoOperadoraPropria
         });
         return { id: a.id, versao };
       },
-      responderInteracaoPrestador: () => pendente('Resposta do prestador pelo portal (anexos)'),
+      // Fora da gravação com a guarda (gravar desta porta), a resposta com anexo não tem onde guardar o arquivo.
+      async responderInteracaoPrestador(a) {
+        if (a.anexo)
+          throw recusa('armazenamento-indisponivel', 'O armazenamento de arquivos não está configurado.');
+        return responderComArquivo(a, async () => 0);
+      },
+      responderComArquivo,
       async registrarElegibilidade(x) {
         await exigirOperadora(tx, est, x.operadora);
         const id = await tx.incluir('consulta_elegibilidade_recebida', {
