@@ -297,7 +297,7 @@ GRAVIDADE_REGRA.update({"adocao_por_valor_presumido": "alta"})
 GRAVIDADE_REGRA.update({"valor_presumido_retirado": "media", "secundario_sem_pai": "media"})
 GRAVIDADE_REGRA.update({"idade_sem_limite": "baixa"})
 GRAVIDADE_REGRA.update({"texto_controle_removido": "baixa"})  # CPE-C6: texto_em_blob sem os bytes de controle
-GRAVIDADE_REGRA.update({"periodo_invertido": "media", "destino_alternativo": "baixa",
+GRAVIDADE_REGRA.update({"fim_do_dia": "baixa", "periodo_invertido": "media", "destino_alternativo": "baixa",
                         "destino_alternativo_principal_mantido": "media", "pai_inexistente_criado": "baixa",
                         "periodo_aproximado": "baixa", "unidade_ausente": "media", "virada_de_dia": "baixa",
                         "sem_item_a_gravar": "baixa"})
@@ -919,6 +919,20 @@ def data_hora_composta(data, hora, hora_ref=None, com_ref=False):
     return x + datetime.timedelta(days=1), "virada_de_dia"
 
 
+def data_hora_fim_do_dia(data, hora, data_ini, hora_ini):
+    """S10-R1: (fim, pendência) de `#data_hora:DATA_FIM,HORA_FIM,DATA_INI,HORA_INI`: a hora final 00:00 na MESMA data
+    do início quer dizer "até o fim do dia" (a origem grava o dia inteiro indisponível como 00:00 a 00:00): o fim vira
+    00:00 do dia seguinte, com a pendência baixa `fim_do_dia`. Fora disso, o `#data_hora:D,H` de sempre (o fim antes
+    do início segue recusado pelo CHECK, visível)."""
+    x, pr = _data_hora(data, hora)
+    if x is None or not _tem_hora(hora) or x.time() != datetime.time():
+        return x, pr
+    i, _ = _data_hora(data_ini, hora_ini)
+    if i is None or i.date() != x.date():
+        return x, pr
+    return x + datetime.timedelta(days=1), "fim_do_dia"
+
+
 def _tem_hora(h):
     return h is not None and not (isinstance(h, (str, bytes, bytearray)) and not sentinela.aplicar("texto", h)[0])
 
@@ -1045,6 +1059,9 @@ def planejar(mapa_exec, presentes, excluir=frozenset(carga.ORDEM)):
             ctiss = [x[9:] for x in via if x.startswith("cod_tiss:")]
             if ctiss:  # recusas-fase3 (R4, correção): o termo só na terminologia de número TISS declarado
                 col["cod_tiss"] = ctiss[0]
+            fpp = [x[17:] for x in via if x.startswith("fim_pela_proxima:")]
+            if fpp:  # S10-R1: fim invertido = início da próxima do grupo, ou o fim do pai (ex.: a alta), ou vigente
+                col["fim_pela_proxima"] = fpp[0]
             psq = [x[23:] for x in via if x.startswith("pendencia_se_reemissao:")]
             if psq:  # rodada G (G3-3): `#grupo_seq@` maior que 1 (o mesmo número reemitido na origem) deixa o aviso
                 col["pendencia_se_reemissao"] = psq[0]
@@ -3964,7 +3981,7 @@ class CargaMapa(carga.Carga):
                     algum = algum or x is not None
                 elif k == _K_DATA_HORA:
                     xs = [linha[y] for y in nome[11:].split(",")]
-                    x, pr = data_hora_composta(*xs, com_ref=len(xs) == 3)
+                    x, pr = data_hora_fim_do_dia(*xs) if len(xs) == 4 else data_hora_composta(*xs, com_ref=len(xs) == 3)
                     if pr:
                         pend.append((pr, GRAVIDADE_REGRA.get(pr, "media")))
                     algum = algum or x is not None
@@ -4200,6 +4217,8 @@ class CargaMapa(carga.Carga):
                 if "origem" in info and "origem" not in v and not atualiza:
                     v["origem"] = "migracao"
                 self._periodo_invertido(info, v, nomes, cs, pend, pc["periodo"])
+                if self.__dict__.get("_fim_proxima"):
+                    self._aplicar_fim_pela_proxima(dt, v, nomes, cs, pend, chave)
                 vals[dt].append((rot, v))
                 campos[dt].append((nomes, cs))
             _marcar_destino(pend, n_dt, dt)
@@ -4257,6 +4276,97 @@ class CargaMapa(carga.Carga):
                 if dc in nomes:
                     cs[nomes.index(dc)] = None
                 pend.append(("periodo_invertido", "media"))
+
+    def _preparar_fim_pela_proxima(self, p):
+        """S10-R1: `fim_pela_proxima:<GRUPO>[:<PAI>.<CHAVE_PAI>:<DATA>,<HORA>]` na coluna de fim `#data_hora:D,H` de um
+        período em que o fim NULL quer dizer "vigente" (ex.: a ocupação de leito). O fim ANTES do início (registro
+        migrado) passa a ser o início da PRÓXIMA linha do mesmo GRUPO (o menor início maior que o desta); sem próxima, o
+        fim do pai (`#data_hora:DATA,HORA` da linha do PAI pela CHAVE_PAI = GRUPO, ex.: a alta da internação) quando
+        posterior ao início; sem nenhum dos dois, NULL (vigente). A pendência `periodo_invertido` fica aberta (o
+        hospital confere). Lido da origem inteira em duas passadas (a 1ª acha os grupos com período invertido, a 2ª
+        lê só os inícios desses grupos e o fim do pai deles): memória do tamanho dos grupos invertidos, nunca da
+        tabela; o mesmo resultado na carga completa e no Sincronizar que relê só a linha mudada.
+        {(destino, coluna): {chave da linha: fim novo (ou None)}}."""
+        out = {}
+        for dt in p["destinos"]:
+            cols = p["colunas"][dt]
+            for c in cols:
+                spec = c.get("fim_pela_proxima")
+                if not spec or not c["coluna"].startswith("#data_hora:"):
+                    continue
+                ini = c["destino"][::-1].replace("mif", "oicini", 1)[::-1]
+                ci = [y for y in cols if y["destino"] == ini and y["coluna"].startswith("#data_hora:")]
+                if not ci:
+                    continue
+                partes = spec.split(":")
+                g = partes[0]
+                di, hi = ci[-1]["coluna"][11:].split(",")[:2]
+                df, hf = c["coluna"][11:].split(",")[:2]
+                ch = list(p["chave"])
+                # sem chave (ex.: RICTRLOC), a chave da linha é a do `_linhas`: o hash das colunas lidas + a ocorrência
+                lidas = list(dict.fromkeys(ch + [g, di, hi, df, hf])) if ch else list(p["lidas"])
+                nomes, it = self.lt.ler_tudo(p["tabela"], colunas=lidas)
+                invertidas, ocorr = {}, {}
+                for x in it:  # 1ª passada: só as linhas invertidas (chave, grupo, início)
+                    d = dict(zip(nomes, x))
+                    a, b = _data_hora(d[di], d[hi])[0], _data_hora(d[df], d[hf])[0]
+                    if a is not None and b is not None and b < a:
+                        if ch:
+                            k = "|".join(self._chave(d[y]) for y in ch)
+                        else:
+                            h = hash_linha(list(x))
+                            ocorr[h] = ocorr.get(h, 0) + 1
+                            k = "h:%s#%d" % (h, ocorr[h])
+                        invertidas[k] = (self._chave(d[g]), a)
+                if not invertidas:
+                    out[(dt, c["destino"])] = {}
+                    continue
+                grupos = {k: [] for k, _ in invertidas.values()}
+                nomes, it = self.lt.ler_tudo(p["tabela"], colunas=list(dict.fromkeys([g, di, hi])))
+                for x in it:  # 2ª passada: os inícios dos grupos invertidos
+                    d = dict(zip(nomes, x))
+                    k = self._chave(d[g])
+                    if k in grupos:
+                        a = _data_hora(d[di], d[hi])[0]
+                        if a is not None:
+                            grupos[k].append(a)
+                fim_pai = {}
+                if len(partes) == 3:
+                    pt, pc = partes[1].split(".")
+                    pd, ph = partes[2].split(",")
+                    nomes, it = self.lt.ler_tudo(pt, colunas=list(dict.fromkeys([pc, pd, ph])))
+                    for x in it:
+                        d = dict(zip(nomes, x))
+                        k = self._chave(d[pc])
+                        if k in grupos:
+                            fim_pai[k] = _data_hora(d[pd], d[ph])[0]
+                m = {}
+                for chv, (k, a) in invertidas.items():
+                    prox = [y for y in grupos.get(k, ()) if y > a]
+                    if prox:
+                        m[chv] = min(prox)
+                    else:
+                        fp = fim_pai.get(k)
+                        m[chv] = fp if fp is not None and fp > a else None
+                out[(dt, c["destino"])] = m
+        return out
+
+    def _aplicar_fim_pela_proxima(self, dt, v, nomes, cs, pend, chave):
+        """S10-R1: o fim preparado por `_preparar_fim_pela_proxima` na linha de período invertido, com a pendência
+        `periodo_invertido` aberta (média) e o motivo (próxima, fim do pai ou vigente), nunca a recusa pelo CHECK."""
+        for (d, dc), m in self._fim_proxima.items():
+            if d != dt or chave not in m or dc not in v:
+                continue
+            ini = dc[::-1].replace("mif", "oicini", 1)[::-1]
+            a, b = v.get(ini), v.get(dc)
+            if a is None or b is None or not b < a:
+                continue  # o fim gravado não está invertido (já corrigido na origem): fica o da origem
+            x = m[chave]
+            v[dc] = x
+            if dc in nomes:
+                cs[nomes.index(dc)] = x
+            pend.append(("periodo_invertido", "media", "fim=%s" % (
+                "vigente" if x is None else "proxima_ou_fim_do_pai")))
 
     # ----- recusas-fase2 (C1): numeração livre no grupo, faixa própria e sufixo na colisão -----
     def _preparar_seq_livre(self, p):
@@ -6603,6 +6713,7 @@ class CargaMapa(carga.Carga):
         seqs = list(dict.fromkeys(c["coluna"][5:] for dt in dts for c in p["colunas"][dt]
                                   if c["coluna"].startswith("#seq:")))
         self._seq_livre = self._preparar_seq_livre(p)
+        self._fim_proxima = self._preparar_fim_pela_proxima(p)
         cont_seq = {}
         inicio, n = time.monotonic(), 0
         remap = t in self.__dict__.get("_regravar", ())  # recusas-fase3 (R2c): regravar no lugar, pelo caminho do Sincronizar

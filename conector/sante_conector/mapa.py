@@ -421,7 +421,7 @@ def ref_simples(spec):
 
 # colunas especiais da carga dirigida pelo mapa (carga_mapa.py); `=<texto>` é literal (e `=~<texto>`, presumido)
 _ESPECIAIS = re.compile(r"@id|@id:[a-z][a-z0-9_]*|@estabelecimento|@tuss|@tuss_codigo|@unico:[a-z][a-z0-9_]*|@vigencia_carga|#item[2-9]?|#item@[A-Z0-9_$]+|#rotulo[2-9]?|#retrato|#seq:[A-Z0-9_$]+|#sha256:[A-Z0-9_$]+"
-                        r"|#cofre:[A-Z0-9_$]+|#arquivo:[A-Z0-9_$]+(?::[a-z][a-z0-9_]{0,59})?|#data:[A-Z0-9_$]+,[A-Z0-9_$]+(?:,[A-Z0-9_$]+)?|#data_hora:[A-Z0-9_$]+,[A-Z0-9_$]+(?:,[A-Z0-9_$]+)?|#codigo_derivado:[A-Z0-9_$]+:[1-9][0-9]*(?::[^:\t]{1,80})?"
+                        r"|#cofre:[A-Z0-9_$]+|#arquivo:[A-Z0-9_$]+(?::[a-z][a-z0-9_]{0,59})?|#data:[A-Z0-9_$]+,[A-Z0-9_$]+(?:,[A-Z0-9_$]+)?|#data_hora:[A-Z0-9_$]+,[A-Z0-9_$]+(?:,[A-Z0-9_$]+){0,2}|#codigo_derivado:[A-Z0-9_$]+:[1-9][0-9]*(?::[^:\t]{1,80})?"
                         r"|#dias:[A-Z0-9_$]+,(?:[A-Z0-9_$]+|=[a-z]+)"
                         r"|(?:#sha256:)?#retrato:(?:\*(?:-[A-Z0-9_$]+(?:,[A-Z0-9_$]+)*)?|[A-Z0-9_$]+(?:,[A-Z0-9_$]+)*)"
                         r"|#sha256:#retrato|#grupo_contar|#grupo_seq|#grupo_(?:somar|min|max):[A-Z0-9_$]+"
@@ -867,6 +867,10 @@ def erros_especiais_e_opcoes(colunas_decl, tabelas, ddl):
                 erros.append("redundante_gemea mal formada: %s.%s" % (c["tabela"], n))
             if x.startswith("aplicar_fonte:") and not re.fullmatch(r"[A-Z0-9_$]+\.[A-Z0-9_$]+", x[14:]):
                 erros.append("aplicar_fonte mal formada: %s.%s" % (c["tabela"], n))
+        for x in [y for y in via if y.startswith("fim_pela_proxima:")]:  # S10-R1
+            if not re.fullmatch(r"fim_pela_proxima:[A-Z0-9_$]+(?::[A-Z0-9_$]+\.[A-Z0-9_$]+:[A-Z0-9_$]+,[A-Z0-9_$]+)?", x) \
+                    or not n.startswith("#data_hora:") or "fim" not in (c.get("destino") or ""):
+                erros.append("fim_pela_proxima mal formado ou fora de #data_hora: de coluna de fim: %s.%s" % (c["tabela"], n))
         if "periodo_invertido" in via and not (c.get("destino") or "").endswith("fim_em"):
             erros.append("periodo_invertido fora de coluna fim_em: %s.%s" % (c["tabela"], n))
         if "juntar_nao_vazios" in via and not (n.startswith("#codigo_derivado:") and "+" in n.split(":")[1]):
