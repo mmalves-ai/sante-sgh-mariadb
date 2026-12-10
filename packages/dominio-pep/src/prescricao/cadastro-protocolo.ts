@@ -35,6 +35,20 @@ export const MENSAGENS_CADASTRO_PROTOCOLO: Readonly<Record<string, string>> = {
   'abrangencia-sem-dono': 'A receita da especialidade precisa da especialidade; a pessoal, do profissional.',
   'texto-obrigatorio': 'A receita em texto livre precisa do texto.',
   'duracao-sem-unidade': 'A duração do tratamento precisa da unidade.',
+  // S9-P: detalhes do item de protocolo (solução, velocidade por etapa, escala de glicemia, "se necessário")
+  'detalhe-so-da-solucao': 'Componentes, velocidades e volume total são do item de solução.',
+  'componente-sem-item': 'O componente da solução precisa do item do catálogo.',
+  'componente-repetido': 'Dois componentes da solução com a mesma sequência.',
+  'principal-da-etapa-repetido': 'Cada etapa da solução tem um componente principal só.',
+  'etapa-repetida': 'Duas velocidades para a mesma etapa da solução.',
+  'velocidade-invalida':
+    'A velocidade não pode ser negativa e, quando maior que zero, precisa da unidade de infusão.',
+  'volume-sem-unidade': 'O volume total da solução tem de ser maior que zero e precisa da unidade.',
+  'faixa-glicemia-invertida': 'O fim da faixa de glicemia tem de ser maior ou igual ao início.',
+  'faixa-glicemia-sobreposta': 'As faixas da escala de glicemia não podem se sobrepor.',
+  'faixa-glicemia-incompleta':
+    'A faixa de glicemia precisa da unidade e da via; com dose, do item do catálogo.',
+  'condicao-sem-se-necessario': 'As condições "se necessário" só valem no item marcado como "se necessário".',
 };
 
 export const TIPOS_ITEM_PROTOCOLO = [
@@ -64,6 +78,99 @@ export interface ItemProtocoloEntrada {
   readonly dose: number | null;
   readonly quantidade: number | null;
   readonly ativo?: boolean;
+  /** S9-P: detalhes do item (ausentes: a gravação não mexe neles). */
+  readonly seNecessario?: boolean | undefined;
+  readonly volumeTotal?: number | null | undefined;
+  readonly unidadeVolumeTotal?: number | null | undefined;
+  readonly componentesSolucao?: readonly ComponenteSolucaoProtocolo[] | undefined;
+  readonly velocidades?: readonly VelocidadeEtapaProtocolo[] | undefined;
+  readonly glicemia?: readonly FaixaGlicemiaProtocolo[] | undefined;
+  readonly condicoesSeNecessario?: readonly number[] | undefined;
+}
+/** S9-P: componente da solução do item de protocolo, por etapa. */
+export interface ComponenteSolucaoProtocolo {
+  readonly sequencia: number;
+  readonly etapa: number;
+  readonly item: number | null;
+  readonly itemNaoPadronizado?: number | null | undefined;
+  readonly dose: number | null;
+  readonly unidade: number | null;
+  readonly principal: boolean;
+}
+/** S9-P: velocidade de infusão de uma etapa da solução do item de protocolo. */
+export interface VelocidadeEtapaProtocolo {
+  readonly etapa: number;
+  readonly velocidade: number | null;
+  readonly unidadeInfusao: number | null;
+  readonly volumeMl: number | null;
+}
+/** S9-P: faixa da escala de glicemia (mg/dL) do item de protocolo; dose 0 = não aplicar. */
+export interface FaixaGlicemiaProtocolo {
+  readonly glicemiaMinima: number;
+  readonly glicemiaMaxima: number | null;
+  readonly dose: number;
+  readonly unidade: number | null;
+  readonly via: number | null;
+  readonly item: number | null;
+  readonly itemNaoPadronizado?: number | null | undefined;
+}
+
+/** S9-P: problemas dos detalhes de um item de protocolo (solução, velocidades, glicemia, "se necessário"). */
+export function problemasDoDetalheDoItem(i: ItemProtocoloEntrada): ProblemaProtocolo[] {
+  const ps: ProblemaProtocolo[] = [];
+  const campo = `item-${i.sequencia}`;
+  const comps = i.componentesSolucao ?? [];
+  const vels = i.velocidades ?? [];
+  const temVolume = i.volumeTotal !== undefined && i.volumeTotal !== null;
+  if (i.tipoItem !== 'solucao' && (comps.length > 0 || vels.length > 0 || temVolume))
+    ps.push({ codigo: 'detalhe-so-da-solucao', campo });
+  if (temVolume && (i.volumeTotal! <= 0 || !i.unidadeVolumeTotal))
+    ps.push({ codigo: 'volume-sem-unidade', campo });
+  if (
+    comps.some(
+      (c) => (c.item === null) === (c.itemNaoPadronizado === null || c.itemNaoPadronizado === undefined),
+    )
+  )
+    ps.push({ codigo: 'componente-sem-item', campo });
+  if (comps.some((c) => !positivoOuNulo(c.dose))) ps.push({ codigo: 'valor-nao-positivo', campo });
+  if (new Set(comps.map((c) => c.sequencia)).size !== comps.length)
+    ps.push({ codigo: 'componente-repetido', campo });
+  const principais = comps.filter((c) => c.principal).map((c) => c.etapa);
+  if (new Set(principais).size !== principais.length)
+    ps.push({ codigo: 'principal-da-etapa-repetido', campo });
+  if (new Set(vels.map((v) => v.etapa)).size !== vels.length) ps.push({ codigo: 'etapa-repetida', campo });
+  if (
+    vels.some(
+      (v) =>
+        (v.velocidade !== null && (v.velocidade < 0 || (v.velocidade > 0 && v.unidadeInfusao === null))) ||
+        !positivoOuNulo(v.volumeMl),
+    )
+  )
+    ps.push({ codigo: 'velocidade-invalida', campo });
+  const faixas = [...(i.glicemia ?? [])].sort((a, b) => a.glicemiaMinima - b.glicemiaMinima);
+  if (faixas.some((f) => f.glicemiaMaxima !== null && f.glicemiaMaxima < f.glicemiaMinima))
+    ps.push({ codigo: 'faixa-glicemia-invertida', campo });
+  else if (
+    faixas.some(
+      (f, k) =>
+        k > 0 &&
+        (faixas[k - 1]!.glicemiaMaxima === null || faixas[k - 1]!.glicemiaMaxima! >= f.glicemiaMinima),
+    )
+  )
+    ps.push({ codigo: 'faixa-glicemia-sobreposta', campo });
+  if (
+    faixas.some(
+      (f) =>
+        f.dose < 0 ||
+        f.unidade === null ||
+        f.via === null ||
+        (f.dose > 0 && f.item === null && !f.itemNaoPadronizado),
+    )
+  )
+    ps.push({ codigo: 'faixa-glicemia-incompleta', campo });
+  if ((i.condicoesSeNecessario ?? []).length > 0 && i.seNecessario === false)
+    ps.push({ codigo: 'condicao-sem-se-necessario', campo });
+  return ps;
 }
 export interface ProtocoloEntrada {
   readonly codigo: string;
@@ -154,6 +261,7 @@ export function problemasDoProtocolo(p: ProtocoloEntrada): ProblemaProtocolo[] {
       ps.push({ codigo: 'item-do-catalogo', campo: `item-${i.sequencia}` });
     if (!positivoOuNulo(i.dose) || !positivoOuNulo(i.quantidade))
       ps.push({ codigo: 'valor-nao-positivo', campo: `item-${i.sequencia}` });
+    ps.push(...problemasDoDetalheDoItem(i));
   }
   return ps;
 }

@@ -48,6 +48,11 @@ const TABELAS = [
   'kit_prescricao_item',
   'modelo_receita',
   'modelo_receita_item',
+  // S9-P: detalhes do item de protocolo (99zz_s8b), gravados com o item
+  'protocolo_prescricao_item_componente',
+  'protocolo_prescricao_item_velocidade',
+  'protocolo_prescricao_item_glicemia',
+  'protocolo_prescricao_item_se_necessario',
 ] as const;
 
 const num = (v: unknown): number => Number(v);
@@ -60,6 +65,39 @@ const nulo = <T extends z.ZodTypeAny>(t: T) => t.nullable().default(null);
 const data = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const seq = z.number().int().min(1).max(999);
 
+// S9-P: detalhes editáveis do item de protocolo (componentes da solução por etapa, velocidade por etapa, escala de
+// glicemia). As colunas que a tela não edita (início/fim da velocidade, justificativas) ficam como estão.
+const esquemaComponenteSolucaoProtocolo = z
+  .object({
+    sequencia: seq,
+    etapa: z.number().int().min(1).max(24),
+    item: nulo(id),
+    itemNaoPadronizado: nulo(id),
+    dose: nulo(z.number()),
+    unidade: nulo(id),
+    principal: z.boolean().default(false),
+  })
+  .strict();
+const esquemaVelocidadeProtocolo = z
+  .object({
+    etapa: z.number().int().min(1).max(24),
+    velocidade: nulo(z.number().max(99_999)),
+    unidadeInfusao: nulo(id),
+    volumeMl: nulo(z.number().max(99_999)),
+    arredondar: z.boolean().default(false),
+  })
+  .strict();
+const esquemaFaixaGlicemiaProtocolo = z
+  .object({
+    glicemiaMinima: z.number().int().min(0).max(1_000),
+    glicemiaMaxima: nulo(z.number().int().min(0).max(1_000)),
+    dose: z.number().min(0),
+    unidade: nulo(id),
+    via: nulo(id),
+    item: nulo(id),
+    itemNaoPadronizado: nulo(id),
+  })
+  .strict();
 const esquemaProtocolo = z
   .object({
     id: id.optional(),
@@ -92,6 +130,15 @@ const esquemaProtocolo = z
             seNecessario: z.boolean().default(false),
             preSelecionado: z.boolean().default(true),
             observacao: nulo(z.string().trim().max(2000)),
+            // S9-P: detalhes do item; ausente = a gravação não mexe (o cliente antigo não apaga o que não conhece)
+            tipoInfusao: id.nullable().optional(),
+            kitSolucao: id.nullable().optional(),
+            volumeTotal: z.number().max(99_999).nullable().optional(),
+            unidadeVolumeTotal: id.nullable().optional(),
+            componentesSolucao: z.array(esquemaComponenteSolucaoProtocolo).max(40).optional(),
+            velocidades: z.array(esquemaVelocidadeProtocolo).max(24).optional(),
+            glicemia: z.array(esquemaFaixaGlicemiaProtocolo).max(30).optional(),
+            condicoesSeNecessario: z.array(id).max(20).optional(),
           })
           .strict(),
       )
@@ -203,18 +250,26 @@ const inexistente = (o: string): ErroOperacao =>
   new ErroOperacao(404, 'registro-inexistente', `${o} não encontrado`, `${o} não existe neste cliente.`);
 
 /** Todos os ids existem (e ativos, quando a tabela tem ativo)? Lista vazia passa. */
+const TABELAS_CONFERIDAS = [
+  'item_prescritivel',
+  'unidade_prescricao',
+  'unidade_infusao',
+  'via_de_uso',
+  'tipo_infusao',
+  'kit_prescricao',
+  'condicao_se_necessario',
+  'item_nao_padronizado',
+] as const;
 async function conferirIds(
   tx: TxOperacao,
-  tabela: 'item_prescritivel' | 'unidade_prescricao',
+  tabela: (typeof TABELAS_CONFERIDAS)[number],
   ids: number[],
   o: string,
 ) {
   const u = [...new Set(ids)];
   if (u.length === 0) return;
-  const sql =
-    tabela === 'item_prescritivel'
-      ? `SELECT COUNT(*) AS n FROM item_prescritivel WHERE id IN (${u.map(() => '?').join(',')})`
-      : `SELECT COUNT(*) AS n FROM unidade_prescricao WHERE id IN (${u.map(() => '?').join(',')})`;
+  if (!TABELAS_CONFERIDAS.includes(tabela)) throw new Error(`Tabela não conferível: ${tabela}.`);
+  const sql = `SELECT COUNT(*) AS n FROM ${tabela} WHERE id IN (${u.map(() => '?').join(',')})`;
   const r = await tx.consultar(sql, u);
   if (num(r[0]?.['n']) !== u.length) throw inexistente(o);
 }
@@ -237,7 +292,318 @@ function componenteDe(c: Record<string, unknown>) {
     observacaoEnfermagem: txt(c['observacao_enfermagem']),
     caracteristicaDieta: numOuNull(c['caracteristica_dieta_id']),
     resposta: txt(c['resposta']),
+    item: numOuNull(c['item_prescritivel_id']), // S9-P: o item do catálogo do componente da solução
+    // S9-F: componente da solução (tipo 'componente_solucao'), com a etapa, a dose e o componente principal
+    etapa: numOuNull(c['etapa']),
+    dose: numOuNull(c['dose']),
+    principal: bool(c['componente_principal']),
   };
+}
+
+/** S9-F: velocidade de infusão de uma etapa da solução do item de protocolo. */
+function velocidadeDe(v: Record<string, unknown>) {
+  return {
+    etapa: num(v['etapa']),
+    velocidade: numOuNull(v['velocidade']),
+    unidadeInfusao: numOuNull(v['unidade_infusao_id']),
+    volumeMl: numOuNull(v['volume_ml']),
+    arredondar: bool(v['arredondar']),
+    inicioEm: txt(v['ini']),
+    fimEm: txt(v['fim']),
+    profissional: numOuNull(v['profissional_id']),
+  };
+}
+
+/** S9-F: uma faixa da escala de glicemia do item de protocolo (mg/dL; dose 0 = não aplicar). */
+function faixaGlicemiaDe(g: Record<string, unknown>) {
+  return {
+    sequencia: num(g['sequencia']),
+    glicemiaMinima: num(g['glicemia_minima']),
+    glicemiaMaxima: numOuNull(g['glicemia_maxima']),
+    dose: num(g['dose']),
+    unidade: numOuNull(g['unidade_prescricao_id']),
+    via: numOuNull(g['via_de_uso_id']),
+    item: numOuNull(g['item_prescritivel_id']),
+    itemNaoPadronizado: numOuNull(g['item_nao_padronizado_id']),
+    justificativaNaoPadronizado: txt(g['justificativa_nao_padronizado']),
+    justificativaAlergia: txt(g['justificativa_alergia']),
+  };
+}
+
+/**
+ * S9-F: consulta um detalhe do item de protocolo em lotes de no máximo LOTE_IN ids por IN e agrupa por item
+ * (coluna `it`) num Map, numa passada. `sql` recebe os marcadores do IN.
+ */
+async function detalhePorItem<T>(
+  l: Leitor,
+  ids: readonly number[],
+  sql: (marcadores: string) => string,
+  de: (linha: Record<string, unknown>) => T,
+  teto = 200_000,
+): Promise<Map<number, T[]>> {
+  const porItem = new Map<number, T[]>();
+  for (let k = 0; k < ids.length; k += LOTE_IN) {
+    const lote = ids.slice(k, k + LOTE_IN);
+    const linhas = await l.consultar(sql(lote.map(() => '?').join(',')), lote, { teto });
+    for (const x of linhas) {
+      const it = num(x['it']);
+      const lista = porItem.get(it);
+      if (lista) lista.push(de(x));
+      else porItem.set(it, [de(x)]);
+    }
+  }
+  return porItem;
+}
+
+// ── S9-P: gravação dos detalhes do item de protocolo (99zz_s8b) ─────────────────────────────────
+
+type ItemProtocoloApi = EntradaProtocoloApi['itens'][number];
+
+/** Colunas da solução no próprio item; só as que vieram (ausente = não mexe). */
+function colunasDaSolucao(i: ItemProtocoloApi): Record<string, unknown> {
+  const v: Record<string, unknown> = {};
+  if (i.tipoInfusao !== undefined) v['tipo_infusao_id'] = i.tipoInfusao;
+  if (i.kitSolucao !== undefined) v['kit_prescricao_id'] = i.kitSolucao;
+  if (i.volumeTotal !== undefined) v['volume_total'] = i.volumeTotal;
+  if (i.unidadeVolumeTotal !== undefined) v['volume_total_unidade_prescricao_id'] = i.unidadeVolumeTotal;
+  return v;
+}
+
+/** Os ids citados nos detalhes existem no cliente (sem isso a chave estrangeira daria erro genérico). */
+async function conferirDetalhesDoProtocolo(tx: TxOperacao, itens: readonly ItemProtocoloApi[]) {
+  const de = <T>(f: (i: ItemProtocoloApi) => readonly (T | null | undefined)[]) =>
+    itens.flatMap((i) => f(i).filter((x): x is T => x !== null && x !== undefined));
+  const comps = (i: ItemProtocoloApi) => i.componentesSolucao ?? [];
+  const faixas = (i: ItemProtocoloApi) => i.glicemia ?? [];
+  await conferirIds(
+    tx,
+    'item_prescritivel',
+    de((i) => [...comps(i).map((c) => c.item), ...faixas(i).map((f) => f.item)]),
+    'O item',
+  );
+  await conferirIds(
+    tx,
+    'unidade_prescricao',
+    de((i) => [i.unidadeVolumeTotal, ...comps(i).map((c) => c.unidade), ...faixas(i).map((f) => f.unidade)]),
+    'A unidade',
+  );
+  await conferirIds(
+    tx,
+    'item_nao_padronizado',
+    de((i) => [...comps(i).map((c) => c.itemNaoPadronizado), ...faixas(i).map((f) => f.itemNaoPadronizado)]),
+    'O item não padronizado',
+  );
+  await conferirIds(
+    tx,
+    'unidade_infusao',
+    de((i) => (i.velocidades ?? []).map((v) => v.unidadeInfusao)),
+    'A unidade de infusão',
+  );
+  await conferirIds(
+    tx,
+    'via_de_uso',
+    de((i) => faixas(i).map((f) => f.via)),
+    'A via',
+  );
+  await conferirIds(
+    tx,
+    'tipo_infusao',
+    de((i) => [i.tipoInfusao]),
+    'O tipo de infusão',
+  );
+  await conferirIds(
+    tx,
+    'kit_prescricao',
+    de((i) => [i.kitSolucao]),
+    'O kit',
+  );
+  await conferirIds(
+    tx,
+    'condicao_se_necessario',
+    de((i) => i.condicoesSeNecessario ?? []),
+    'A condição',
+  );
+}
+
+/** Valor normalizado para comparar o gravado com o novo (decimal vem como texto; booleano como 0/1). */
+const normal = (v: unknown): string | null => {
+  if (v === null || v === undefined) return null;
+  if (typeof v === 'boolean') return v ? '1' : '0';
+  const n = Number(v);
+  return typeof v !== 'object' && String(v).trim() !== '' && Number.isFinite(n) ? String(n) : String(v);
+};
+const mudou = (atual: Record<string, unknown>, novo: Record<string, unknown>) =>
+  Object.keys(novo).some((k) => normal(atual[k]) !== normal(novo[k]));
+
+type TabelaDetalhe =
+  | 'protocolo_prescricao_item_componente'
+  | 'protocolo_prescricao_item_velocidade'
+  | 'protocolo_prescricao_item_glicemia'
+  | 'protocolo_prescricao_item_se_necessario';
+
+/**
+ * Acerta as linhas de um detalhe do item pela chave natural (a da UNIQUE da tabela): a linha da chave que continua é
+ * alterada só se algo mudou (e revive, se estava excluída); a que saiu fica excluída com autor e hora (nunca apagada);
+ * a chave nova é incluída. Como a UNIQUE vale também para a linha excluída, a chave que volta reaproveita a mesma
+ * linha. `segunda` (a glicemia tem duas UNIQUE: a faixa e a sequência): a coluna é estacionada acima de 1000 na linha
+ * que a cede, antes de a dar à outra.
+ */
+async function acertarPorChave<N>(
+  tx: TxOperacao,
+  tabela: TabelaDetalhe,
+  item: number,
+  existentes: readonly Record<string, unknown>[],
+  chaveDaLinha: (l: Record<string, unknown>) => string,
+  novos: readonly N[],
+  chaveDoNovo: (n: N) => string,
+  valores: (n: N) => Record<string, unknown>,
+  segunda?: 'sequencia',
+): Promise<void> {
+  const porChave = new Map(existentes.map((l) => [chaveDaLinha(l), l]));
+  const novasChaves = new Set(novos.map(chaveDoNovo));
+  const morta = { excluido_em: new Date(), excluido_por: tx.contexto.usuario };
+  const viva = (l: Record<string, unknown>) => l['excluido_em'] === null || l['excluido_em'] === undefined;
+  const versao = new Map(existentes.map((l) => [num(l['id']), num(l['versao'])]));
+  const alterar = async (l: Record<string, unknown>, v: Record<string, unknown>) => {
+    const idl = num(l['id']);
+    versao.set(idl, await tx.alterar(tabela, idl, versao.get(idl)!, v));
+  };
+  // a segunda UNIQUE: a linha que fica com outro valor ou sai cede o seu antes de alguém o tomar
+  let topo = Math.max(1000, ...existentes.map((l) => num(l[segunda ?? 'id'] ?? 0)));
+  const destinos = new Set(segunda ? novos.map((n) => normal(valores(n)[segunda])) : []);
+  for (const l of existentes) {
+    const fica = novasChaves.has(chaveDaLinha(l));
+    const v: Record<string, unknown> = {};
+    if (!fica && viva(l)) Object.assign(v, morta);
+    if (segunda && destinos.has(normal(l[segunda]))) {
+      const novo = fica ? novos.find((n) => chaveDoNovo(n) === chaveDaLinha(l)) : undefined;
+      if (!novo || normal(valores(novo)[segunda]) !== normal(l[segunda])) v[segunda] = ++topo;
+    }
+    if (Object.keys(v).length) await alterar(l, v);
+  }
+  for (const n of novos) {
+    const l = porChave.get(chaveDoNovo(n));
+    const v = valores(n);
+    if (!l) await tx.incluir(tabela, { protocolo_prescricao_item_id: item, ...v });
+    else if (!viva(l) || mudou(l, v))
+      await alterar(l, { ...v, ...(viva(l) ? {} : { excluido_em: null, excluido_por: null }) });
+  }
+}
+
+/**
+ * S9-P: grava os detalhes de um item de protocolo que vieram na entrada (componentes da solução, velocidade por etapa,
+ * escala de glicemia e condições "se necessário"); o detalhe ausente fica como está. Só os componentes do tipo
+ * 'componente_solucao' são acertados aqui (materiais e características da dieta seguem sem mudança).
+ */
+export async function acertarDetalhesDoItemProtocolo(
+  tx: TxOperacao,
+  item: number,
+  i: ItemProtocoloApi,
+): Promise<void> {
+  const chave = (...xs: unknown[]) => xs.map(normal).join('|');
+  if (i.componentesSolucao) {
+    const ls = await tx.consultar(
+      `SELECT id, versao, sequencia, etapa, item_prescritivel_id, item_nao_padronizado_id, dose,
+              unidade_prescricao_id, componente_principal, excluido_em
+         FROM protocolo_prescricao_item_componente
+        WHERE protocolo_prescricao_item_id = ? AND tipo_componente = 'componente_solucao'`,
+      [item],
+    );
+    for (const c of i.componentesSolucao)
+      if (c.itemNaoPadronizado !== null && !ls.some((l) => num(l['sequencia']) === c.sequencia))
+        recusar([{ codigo: 'componente-sem-item', campo: `item-${i.sequencia}` }]);
+    await acertarPorChave(
+      tx,
+      'protocolo_prescricao_item_componente',
+      item,
+      ls,
+      (l) => chave(l['sequencia']),
+      i.componentesSolucao,
+      (c) => chave(c.sequencia),
+      (c) => ({
+        tipo_componente: 'componente_solucao',
+        sequencia: c.sequencia,
+        etapa: c.etapa,
+        item_prescritivel_id: c.item,
+        item_nao_padronizado_id: c.itemNaoPadronizado,
+        dose: c.dose,
+        unidade_prescricao_id: c.unidade,
+        componente_principal: c.principal,
+      }),
+    );
+  }
+  if (i.velocidades) {
+    const ls = await tx.consultar(
+      `SELECT id, versao, etapa, velocidade, unidade_infusao_id, volume_ml, arredondar, excluido_em
+         FROM protocolo_prescricao_item_velocidade WHERE protocolo_prescricao_item_id = ?`,
+      [item],
+    );
+    await acertarPorChave(
+      tx,
+      'protocolo_prescricao_item_velocidade',
+      item,
+      ls,
+      (l) => chave(l['etapa']),
+      i.velocidades,
+      (v) => chave(v.etapa),
+      (v) => ({
+        etapa: v.etapa,
+        velocidade: v.velocidade,
+        unidade_infusao_id: v.unidadeInfusao,
+        volume_ml: v.volumeMl,
+        arredondar: v.arredondar,
+      }),
+    );
+  }
+  if (i.glicemia) {
+    const ls = await tx.consultar(
+      `SELECT id, versao, sequencia, glicemia_minima, glicemia_maxima, dose, unidade_prescricao_id, via_de_uso_id,
+              item_prescritivel_id, item_nao_padronizado_id, excluido_em
+         FROM protocolo_prescricao_item_glicemia WHERE protocolo_prescricao_item_id = ?`,
+      [item],
+    );
+    // a faixa é identificada pelo início (UNIQUE); a sequência é a ordem das faixas pelo início
+    const faixas = [...i.glicemia]
+      .sort((a, b) => a.glicemiaMinima - b.glicemiaMinima)
+      .map((f, k) => ({ ...f, sequencia: k + 1 }));
+    await acertarPorChave(
+      tx,
+      'protocolo_prescricao_item_glicemia',
+      item,
+      ls,
+      (l) => chave(l['glicemia_minima']),
+      faixas,
+      (f) => chave(f.glicemiaMinima),
+      (f) => ({
+        sequencia: f.sequencia,
+        glicemia_minima: f.glicemiaMinima,
+        glicemia_maxima: f.glicemiaMaxima,
+        dose: f.dose,
+        unidade_prescricao_id: f.unidade,
+        via_de_uso_id: f.via,
+        item_prescritivel_id: f.item,
+        item_nao_padronizado_id: f.itemNaoPadronizado,
+      }),
+      'sequencia',
+    );
+  }
+  if (i.condicoesSeNecessario) {
+    const ls = await tx.consultar(
+      `SELECT id, versao, condicao_se_necessario_id, excluido_em
+         FROM protocolo_prescricao_item_se_necessario WHERE protocolo_prescricao_item_id = ?`,
+      [item],
+    );
+    await acertarPorChave(
+      tx,
+      'protocolo_prescricao_item_se_necessario',
+      item,
+      ls,
+      (l) => chave(l['condicao_se_necessario_id']),
+      [...new Set(i.condicoesSeNecessario)],
+      (c) => chave(c),
+      (c) => ({ condicao_se_necessario_id: c }),
+    );
+  }
 }
 
 export class CadastroProtocolosPrescricaoPropria {
@@ -294,7 +660,8 @@ export class CadastroProtocolosPrescricaoPropria {
         ? await l.consultar(
             `SELECT i.id, i.protocolo_prescricao_id AS p, i.sequencia, i.tipo_item, i.item_prescritivel_id, i.descricao,
                     i.dose_padrao, i.unidade_prescricao_id, i.quantidade, i.frequencia_administracao_id,
-                    i.via_de_uso_id, i.se_necessario, i.pre_selecionado, i.observacao, ip.descricao AS item_nome
+                    i.via_de_uso_id, i.se_necessario, i.pre_selecionado, i.observacao, ip.descricao AS item_nome,
+                    i.tipo_infusao_id, i.kit_prescricao_id, i.volume_total, i.volume_total_unidade_prescricao_id
                FROM protocolo_prescricao_item i
                LEFT JOIN item_prescritivel ip ON ip.id = i.item_prescritivel_id
               WHERE i.protocolo_prescricao_id IN (${ids.map(() => '?').join(',')}) AND i.ativo
@@ -304,32 +671,59 @@ export class CadastroProtocolosPrescricaoPropria {
             { teto: 100_000 },
           )
         : [];
-      // J-2b (decisão 118): componentes do item (materiais e características da dieta), na ordem do tipo e da sequência;
-      // consultados em lotes de no máximo LOTE_IN ids por IN e agrupados por item num Map (uma passada)
+      // J-2b (decisão 118): componentes do item (materiais, características da dieta e, S9-F, componentes da solução
+      // por etapa), na ordem do tipo e da sequência; consultados em lotes de no máximo LOTE_IN ids por IN e agrupados
+      // por item num Map (uma passada)
       const idsItens = its.map((i) => num(i['id']));
-      const comps: Record<string, unknown>[] = [];
-      for (let k = 0; k < idsItens.length; k += LOTE_IN) {
-        const lote = idsItens.slice(k, k + LOTE_IN);
-        comps.push(
-          ...(await l.consultar(
-            `SELECT c.protocolo_prescricao_item_id AS it, c.tipo_componente, c.sequencia, c.insumo_id,
+      const porItem = await detalhePorItem(
+        l,
+        idsItens,
+        (m) =>
+          `SELECT c.protocolo_prescricao_item_id AS it, c.tipo_componente, c.sequencia, c.insumo_id,
                     c.item_nao_padronizado_id, c.quantidade, c.unidade_prescricao_id, c.formula_calculo_dose_id,
-                    c.kit_prescricao_id, c.item_de_kit, c.observacao_enfermagem, c.caracteristica_dieta_id, c.resposta
+                    c.kit_prescricao_id, c.item_de_kit, c.observacao_enfermagem, c.caracteristica_dieta_id, c.resposta,
+                    c.etapa, c.dose, c.componente_principal, c.item_prescritivel_id
                FROM protocolo_prescricao_item_componente c
-              WHERE c.protocolo_prescricao_item_id IN (${lote.map(() => '?').join(',')}) AND c.excluido_em IS NULL
+              WHERE c.protocolo_prescricao_item_id IN (${m}) AND c.excluido_em IS NULL
               ORDER BY c.protocolo_prescricao_item_id, c.tipo_componente, c.sequencia, c.id`,
-            lote,
-            { teto: 200_000 },
-          )),
-        );
-      }
-      const porItem = new Map<number, ReturnType<typeof componenteDe>[]>();
-      for (const c of comps) {
-        const it = num(c['it']);
-        const lista = porItem.get(it);
-        if (lista) lista.push(componenteDe(c));
-        else porItem.set(it, [componenteDe(c)]);
-      }
+        componenteDe,
+      );
+      // S9-F: os detalhes do item de protocolo da migração 99zz_s8b (velocidade por etapa da solução, escala de
+      // glicemia e condições "se necessário"), no mesmo método: só os vivos, em lotes, agrupados por item
+      const velocidades = await detalhePorItem(
+        l,
+        idsItens,
+        (m) =>
+          `SELECT v.protocolo_prescricao_item_id AS it, v.etapa, v.velocidade, v.unidade_infusao_id, v.volume_ml,
+                    v.arredondar, DATE_FORMAT(v.inicio_em, '%Y-%m-%dT%H:%i:%s') AS ini,
+                    DATE_FORMAT(v.fim_em, '%Y-%m-%dT%H:%i:%s') AS fim, v.profissional_id
+               FROM protocolo_prescricao_item_velocidade v
+              WHERE v.protocolo_prescricao_item_id IN (${m}) AND v.excluido_em IS NULL
+              ORDER BY v.protocolo_prescricao_item_id, v.etapa`,
+        velocidadeDe,
+      );
+      const glicemias = await detalhePorItem(
+        l,
+        idsItens,
+        (m) =>
+          `SELECT g.protocolo_prescricao_item_id AS it, g.sequencia, g.glicemia_minima, g.glicemia_maxima, g.dose,
+                    g.unidade_prescricao_id, g.via_de_uso_id, g.item_prescritivel_id, g.item_nao_padronizado_id,
+                    g.justificativa_nao_padronizado, g.justificativa_alergia
+               FROM protocolo_prescricao_item_glicemia g
+              WHERE g.protocolo_prescricao_item_id IN (${m}) AND g.excluido_em IS NULL
+              ORDER BY g.protocolo_prescricao_item_id, g.sequencia`,
+        faixaGlicemiaDe,
+      );
+      const condicoes = await detalhePorItem(
+        l,
+        idsItens,
+        (m) =>
+          `SELECT s.protocolo_prescricao_item_id AS it, s.condicao_se_necessario_id
+               FROM protocolo_prescricao_item_se_necessario s
+              WHERE s.protocolo_prescricao_item_id IN (${m}) AND s.excluido_em IS NULL
+              ORDER BY s.protocolo_prescricao_item_id, s.condicao_se_necessario_id`,
+        (s) => num(s['condicao_se_necessario_id']),
+      );
       const compsDo = (id: number) => porItem.get(id) ?? [];
       return ps.map((p) => ({
         id: num(p['id']),
@@ -363,6 +757,14 @@ export class CadastroProtocolosPrescricaoPropria {
             preSelecionado: bool(i['pre_selecionado']),
             observacao: txt(i['observacao']),
             componentes: compsDo(num(i['id'])),
+            // S9-F: a solução do item (tipo de infusão, kit, volume total) e os detalhes por item
+            tipoInfusao: numOuNull(i['tipo_infusao_id']),
+            kitSolucao: numOuNull(i['kit_prescricao_id']),
+            volumeTotal: numOuNull(i['volume_total']),
+            unidadeVolumeTotal: numOuNull(i['volume_total_unidade_prescricao_id']),
+            velocidades: velocidades.get(num(i['id'])) ?? [],
+            glicemia: glicemias.get(num(i['id'])) ?? [],
+            condicoesSeNecessario: condicoes.get(num(i['id'])) ?? [],
           })),
       }));
     });
@@ -687,7 +1089,7 @@ export class CadastroProtocolosPrescricaoPropria {
     valores: (i: I) => Record<string, unknown>,
     retirada: (tx: TxOperacao) => Record<string, unknown>,
     revive: Record<string, unknown>,
-  ): Promise<void> {
+  ): Promise<Map<number, number>> {
     const sql =
       tabela === 'protocolo_prescricao_item'
         ? `SELECT id, versao, sequencia, (ativo AND excluido_em IS NULL) AS vivo FROM protocolo_prescricao_item
@@ -715,8 +1117,14 @@ export class CadastroProtocolosPrescricaoPropria {
         ...valores(porSeq.get(a.sequencia)!),
         ...revive,
       });
+    const idDaSeq = new Map<number, number>();
+    for (const a of plano.alterar) idDaSeq.set(a.sequencia, a.id);
     for (const s of plano.incluir)
-      await tx.incluir(tabela, { [colunaPai]: pai, sequencia: s, ...valores(porSeq.get(s)!) });
+      idDaSeq.set(
+        s,
+        await tx.incluir(tabela, { [colunaPai]: pai, sequencia: s, ...valores(porSeq.get(s)!) }),
+      );
+    return idDaSeq;
   }
 
   /** Protocolo de prescrição com os itens. Código único no cliente; o de outro estabelecimento não se altera. */
@@ -790,12 +1198,14 @@ export class CadastroProtocolosPrescricaoPropria {
           'O protocolo',
           `AND (estabelecimento_id IS NULL OR estabelecimento_id = ${Number(est)})`,
         );
-        await CadastroProtocolosPrescricaoPropria.itens(
+        await conferirDetalhesDoProtocolo(tx, e.itens);
+        const idDaSeq = await CadastroProtocolosPrescricaoPropria.itens(
           tx,
           'protocolo_prescricao_item',
           g.id,
           e.itens,
           (i) => ({
+            ...colunasDaSolucao(i),
             tipo_item: i.tipoItem,
             item_prescritivel_id: i.item,
             descricao: i.descricao,
@@ -811,6 +1221,7 @@ export class CadastroProtocolosPrescricaoPropria {
           () => ({ ativo: false }),
           { ativo: true },
         );
+        for (const i of e.itens) await acertarDetalhesDoItemProtocolo(tx, idDaSeq.get(i.sequencia)!, i);
         return g;
       },
     );

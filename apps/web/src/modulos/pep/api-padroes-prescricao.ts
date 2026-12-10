@@ -35,9 +35,45 @@ const t = z.string().nullable();
 const esquemaGravado = z.object({ id: z.number().int(), versao: z.number().int() });
 export type Gravado = z.infer<typeof esquemaGravado>;
 
+// S9-F: componente do item de protocolo (material, característica da dieta ou componente da solução por etapa) e os
+// detalhes da migração 99zz_s8b (velocidade por etapa, escala de glicemia, condições "se necessário"). Opcionais e com
+// padrão: a tela ainda não os edita, mas a lista de protocolos os recebe sem recusar.
+const esquemaComponenteProtocolo = z.object({
+  tipo: z.string(),
+  sequencia: n,
+  insumo: n,
+  itemNaoPadronizado: n,
+  quantidade: n,
+  unidade: n,
+  caracteristicaDieta: n,
+  resposta: t,
+  etapa: n.optional(),
+  dose: n.optional(),
+  principal: z.boolean().optional(),
+});
+const esquemaVelocidadeProtocolo = z.object({
+  etapa: z.number().int(),
+  velocidade: n,
+  unidadeInfusao: n,
+  volumeMl: n,
+  arredondar: z.boolean(),
+  inicioEm: t,
+  fimEm: t,
+});
+const esquemaFaixaGlicemiaProtocolo = z.object({
+  sequencia: z.number().int(),
+  glicemiaMinima: z.number(),
+  glicemiaMaxima: n,
+  dose: z.number(),
+  unidade: n,
+  via: n,
+  item: n,
+  itemNaoPadronizado: n,
+});
 const esquemaItemProtocolo = z.object({
   sequencia: z.number().int(),
-  tipoItem: z.string(),
+  // J-2: nulo só no item de protocolo migrado sem o tipo na origem; a tela pede o tipo ao salvar
+  tipoItem: t,
   item: n,
   itemNome: t,
   descricao: t,
@@ -49,6 +85,14 @@ const esquemaItemProtocolo = z.object({
   seNecessario: z.boolean(),
   preSelecionado: z.boolean(),
   observacao: t,
+  componentes: z.array(esquemaComponenteProtocolo).default([]),
+  tipoInfusao: n.default(null),
+  kitSolucao: n.default(null),
+  volumeTotal: n.default(null),
+  unidadeVolumeTotal: n.default(null),
+  velocidades: z.array(esquemaVelocidadeProtocolo).default([]),
+  glicemia: z.array(esquemaFaixaGlicemiaProtocolo).default([]),
+  condicoesSeNecessario: z.array(z.number().int()).default([]),
 });
 const esquemaProtocolo = z.object({
   id: z.number().int(),

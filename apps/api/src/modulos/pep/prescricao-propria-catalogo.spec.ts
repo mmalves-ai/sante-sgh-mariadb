@@ -4,6 +4,7 @@
 import type { Leitor, Linha } from '@sgh/nucleo';
 import { describe, expect, it } from 'vitest';
 import { PortaPrescricaoMemoria } from './prescricao-porta-memoria.js';
+import { detalheParaCopia } from './prescricao-servico.js';
 import {
   CatalogoPrescricaoPropria,
   instanteDoCivil,
@@ -608,5 +609,149 @@ describe('CatalogoPrescricaoPropria (dublê)', () => {
       '2026-06-30T23:00:30.000Z',
     );
     expect(() => instanteDoCivil('ontem', 'UTC')).toThrow(/formato/);
+  });
+});
+
+describe('S9-P: aplicar o protocolo leva solução, velocidade, glicemia e "se necessário"', () => {
+  const base = {
+    protocolo_prescricao_id: 1,
+    quantidade: null,
+    dose_padrao: null,
+    urgente: 0,
+    observacao: null,
+    frequencia_administracao_id: null,
+    frequencia_nome: null,
+    doses_por_dia: null,
+    unidade: null,
+    principio_ativo_id: null,
+    volume_total: null,
+    tipo_infusao_id: null,
+  };
+  it('item de solução com componentes por etapa e velocidade; glicemia com faixas; medicamento com as condições', async () => {
+    const { cat } = duble((sql) =>
+      /FROM protocolo_prescricao_item i/.test(sql)
+        ? [
+            {
+              ...base,
+              id: 20,
+              tipo_item: 'solucao',
+              item_prescritivel_id: 600,
+              via: 'EV',
+              produto_nome: 'SF',
+              tipo_id: 2,
+              categoria: 'solucao',
+              tipo_nome: 'Soluções',
+              se_necessario: 0,
+              volume_total: '500.0000',
+              tipo_infusao_id: 4,
+            },
+            {
+              ...base,
+              id: 21,
+              tipo_item: 'procedimento',
+              item_prescritivel_id: 700,
+              via: 'SC',
+              produto_nome: 'HGT',
+              tipo_id: 3,
+              categoria: 'glicemia',
+              tipo_nome: 'Glicemia',
+              se_necessario: 0,
+            },
+            {
+              ...base,
+              id: 22,
+              tipo_item: 'medicamento',
+              item_prescritivel_id: 501,
+              via: 'EV',
+              produto_nome: 'DIPIRONA',
+              dose_padrao: '1',
+              unidade: 'G',
+              tipo_id: 1,
+              categoria: 'medicamento',
+              tipo_nome: 'Medicamentos',
+              se_necessario: 1,
+            },
+          ]
+        : /FROM protocolo_prescricao_item_componente/.test(sql)
+          ? [
+              {
+                it: 20,
+                item_prescritivel_id: 601,
+                nome: 'SF 0,9%',
+                dose: '500.0000',
+                unidade: 'ML',
+                componente_principal: 1,
+                etapa: 1,
+              },
+              {
+                it: 20,
+                item_prescritivel_id: 602,
+                nome: 'KCL',
+                dose: '10.0000',
+                unidade: 'ML',
+                componente_principal: 0,
+                etapa: 1,
+              },
+            ]
+          : /FROM protocolo_prescricao_item_velocidade/.test(sql)
+            ? [{ it: 20, etapa: 1, velocidade: '21.0000', unidade_infusao_id: 8 }]
+            : /FROM protocolo_prescricao_item_glicemia/.test(sql)
+              ? [
+                  {
+                    it: 21,
+                    glicemia_minima: 0,
+                    glicemia_maxima: 180,
+                    item_prescritivel_id: null,
+                    dose: '0',
+                    unidade: 'UI',
+                  },
+                  {
+                    it: 21,
+                    glicemia_minima: 181,
+                    glicemia_maxima: null,
+                    item_prescritivel_id: 800,
+                    dose: '2',
+                    unidade: 'UI',
+                  },
+                ]
+              : /FROM protocolo_prescricao_item_se_necessario/.test(sql)
+                ? [{ it: 22, condicao_se_necessario_id: 6 }]
+                : [],
+    );
+    const itens = await cat.itensDoProtocolo(C, 1);
+    expect(itens[0]!.detalhe).toEqual({
+      tipo: 'solucao',
+      id: 20,
+      volumeTotal: 500,
+      tipoInfusao: 4,
+      componentes: [
+        { produto: 601, nome: 'SF 0,9%', dose: 500, unidade: 'ML', principal: true, etapa: 1 },
+        { produto: 602, nome: 'KCL', dose: 10, unidade: 'ML', principal: false, etapa: 1 },
+      ],
+      etapas: [{ etapa: 1, velocidade: 21, unidadeInfusao: 8 }],
+    });
+    expect(itens[1]!.detalhe).toMatchObject({
+      tipo: 'procedimento',
+      procedimento: 700,
+      faixas: [
+        { de: 0, ate: 180, produto: null, dose: 0, unidade: 'UI' },
+        { de: 181, ate: 1000, produto: 800, dose: 2, unidade: 'UI' },
+      ],
+      motivosSeNecessario: [],
+    });
+    expect(itens[2]!.detalhe).toMatchObject({ tipo: 'medicamento', motivosSeNecessario: [6] });
+    // a sugestão de cópia da solução sai completa (componentes, etapa e velocidade)
+    expect(detalheParaCopia(itens[0]!)).toMatchObject({
+      tipo: 'solucao',
+      via: 'EV',
+      volumeTotal: 500,
+      tipoInfusao: 4,
+      componentes: [expect.objectContaining({ produto: 601, principal: true, etapa: 1 }), expect.anything()],
+      etapas: [{ etapa: 1, velocidade: 21, unidadeInfusao: 8 }],
+    });
+    expect(detalheParaCopia(itens[2]!)).toMatchObject({
+      tipo: 'medicamento',
+      seNecessario: { motivos: [6] },
+    });
   });
 });

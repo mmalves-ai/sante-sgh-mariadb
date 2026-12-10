@@ -1668,6 +1668,15 @@ export type DetalheLido =
         dose: number | null;
         unidade: string | null;
         principal: boolean;
+        /** S9-P: etapa da solução (o item do protocolo a traz; ausente: a primeira). */
+        etapa?: number;
+      }[];
+      /** S9-P: tipo de infusão e velocidade por etapa (o item do protocolo os traz). */
+      readonly tipoInfusao?: number | null;
+      readonly etapas?: readonly {
+        etapa: number;
+        velocidade: number | null;
+        unidadeInfusao: number | null;
       }[];
     }
   | {
