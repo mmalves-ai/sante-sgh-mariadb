@@ -112,5 +112,20 @@ class BloqueioDiaInteiro(unittest.TestCase):
         self.assertIn("fim_do_dia", pend)
 
 
+class ItemDoPedidoRepetido(unittest.TestCase):
+    """GEDESPDS completa o item do pedido pela (OQUE, ANO, DOC, SEQ), que a GELANPED repete: a menor chave (ID), com o
+    aviso escolha_pelo_menor, e nunca pai_ambiguo. Tipos reais: OQUE CHAR, ANO/DOC/SEQ e ID inteiros."""
+    def test_dois_itens_iguais_escolhe_o_menor_id(self):
+        p = C4._plano("GEDESPDS")
+        cols = ["ID", "OQUE", "ANO", "DOC", "SEQ", "ITEM"]
+        cm = C4._mk({"GELANPED": (cols, [(90, "P", 2024, 5, 1, 7), (40, "P", 2024, 5, 1, 7), (41, "P", 2024, 6, 1, 7)])},
+                    {"GELANPED": {"90": C4.gravada(900), "40": C4.gravada(400), "41": C4.gravada(410)}},
+                    chaves={"GELANPED": ["ID"], "GEDESPDS": ["ANO", "OQUE", "DOC", "SEQ"]})
+        lin = C4._linha(p, OQUE="P", ANO=2024, DOC=5, SEQ=1, DESCRICAO="servico")
+        v, pend, rec = C4._rodar(cm, p, lin)
+        self.assertEqual(str(v["pedido_compra_item"]["id"]), "400")
+        self.assertIn("escolha_pelo_menor", pend)
+        self.assertNotIn("pai_ambiguo", pend)
+
 if __name__ == "__main__":
     unittest.main()
