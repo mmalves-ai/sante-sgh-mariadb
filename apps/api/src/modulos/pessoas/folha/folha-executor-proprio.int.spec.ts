@@ -603,7 +603,8 @@ describe.skipIf(SEM_BANCO_O3)(`gravador próprio do cálculo da folha (cliente $
         ),
       ),
     ).toBe('processo-obrigatorio');
-    expect(await codigo(gravar((g) => g.obrigacaoComTrava(1)))).toBe('modelo-pendente');
+    // As obrigações vão ao gravador próprio (nunca modelo-pendente): a de outro estabelecimento ou inexistente não existe.
+    expect(await gravar((g) => g.obrigacaoComTrava(2_000_000_000))).toBeNull();
   });
 
   it('ficha do eSocial: nova, troca pela versão, recusa a desatualizada e o vínculo de fora', async () => {

@@ -1341,6 +1341,7 @@
     "src/modulos/pessoas/esocial/porta-esocial.ts",
     "src/modulos/pessoas/esocial/porta-esocial-propria.ts",
     "src/modulos/pessoas/esocial/porta-esocial-propria.int.spec.ts",
+    "src/modulos/pessoas/esocial/ficha-esocial-propria.spec.ts",
     "src/modulos/pessoas/esocial/porta-esocial-memoria.ts",
     "src/modulos/pessoas/esocial/cache-catalogos-esocial.ts",
     "src/modulos/pessoas/esocial/cache-catalogos-esocial.spec.ts",

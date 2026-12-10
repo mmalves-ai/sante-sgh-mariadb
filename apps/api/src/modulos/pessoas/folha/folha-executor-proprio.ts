@@ -28,7 +28,7 @@ import {
   type UnidadeLinhaFolha,
   type PapelLinhaFolha,
 } from '@sgh/contratos';
-import { ErroOperacao, type Leitor, recusa, type TxOperacao } from '@sgh/nucleo';
+import { type Leitor, recusa, type TxOperacao } from '@sgh/nucleo';
 import { exigirUsuario } from '../../qualidade/apoio-propria.js';
 import {
   exigirRescisaoAlteravel,
@@ -36,7 +36,7 @@ import {
   lerRescisaoPorId,
   lerRescisoes,
 } from './folha-porta-propria-calculo.js';
-import { gravadorFolhaObrigacoes } from './folha-porta-propria-obrigacoes.js';
+import { type ArquivosObrigacoes, gravadorFolhaObrigacoes } from './folha-porta-propria-obrigacoes.js';
 import type { GravadorCalculoFolha } from './porta-calculo.js';
 import type { LinhaCalculoDoVinculo, ProcessoDaFolha, ResumoVinculoDoProcesso } from './tipos-folha.js';
 
@@ -106,14 +106,6 @@ const recusaFechado = () =>
   );
 const desatualizado = () =>
   recusa('desatualizado', 'O registro mudou desde a leitura: abra de novo e confira.');
-function erroModeloPendente(operacao: string, falta: string): ErroOperacao {
-  return new ErroOperacao(
-    409,
-    'modelo-pendente',
-    'Operação indisponível no modelo atual',
-    `${operacao}: o modelo do banco ainda não tem ${falta}. A operação volta quando a tabela for criada.`,
-  );
-}
 
 async function periodoFechado(
   l: Pick<Leitor, 'uma'>,
@@ -300,25 +292,30 @@ export const TABELAS_FOLHA_EXECUTOR = [
   'parametro_obrigacao',
 ] as const;
 
-const FALTA = {
-  obrigacoes:
-    'a obrigação gerada no formato do cálculo (o arquivo cifrado pela porta de armazenamento, as situações entregue e substituída e a numeração por período)',
-} as const;
-
-export function gravadorFolhaExecutor(tx: TxOperacao, est: number): GravadorFolhaExecutor {
+/**
+ * O gravador do processamento, da rescisão, das férias e das obrigações da folha. As férias e as obrigações gravam pelo
+ * gravador próprio (folha-porta-propria-obrigacoes.ts): a obrigação com o arquivo cifrado no armazenamento de arquivos
+ * da instalação (ADR 0004), as situações entregue, substituída e cancelada e a numeração por período. Sem `arquivos`
+ * (o efeito do autoatendimento, que só alcança as férias), gravar e baixar o arquivo da obrigação recusam com 503. O
+ * cliente do arquivo é o informado ou, sem ele, o do contexto da transação.
+ */
+export function gravadorFolhaExecutor(
+  tx: TxOperacao,
+  est: number,
+  opcoes: { readonly cliente?: string; readonly arquivos: ArquivosObrigacoes | null } = { arquivos: null },
+): GravadorFolhaExecutor {
   const daSessao = (empresa: number) => {
     if (empresa !== est)
       throw recusa('empresa-fora-da-sessao', 'A empresa da folha é o estabelecimento da sessão.');
   };
-  const sem = (operacao: string, falta: string) => () => Promise.reject(erroModeloPendente(operacao, falta));
   let ferias: ReturnType<typeof gravadorFolhaObrigacoes> | null = null;
   const feriasProprias = () =>
     (ferias ??= gravadorFolhaObrigacoes(tx, est, {
-      // O cliente só serve ao arquivo da obrigação (sem armazenamento aqui): lido quando for usado.
+      // O cliente só serve ao arquivo da obrigação: lido quando for usado.
       get cliente() {
-        return tx.contexto.cliente;
+        return opcoes.cliente ?? tx.contexto.cliente;
       },
-      arquivos: null,
+      arquivos: opcoes.arquivos,
     }));
   const trava = leitorComTrava(tx);
   /** O desligamento da rescisão: o registrado no vínculo nesta data ou, quando o desligamento do domínio só marcou o
@@ -608,11 +605,12 @@ export function gravadorFolhaExecutor(tx: TxOperacao, est: number): GravadorFolh
         dados: JSON.stringify(dados),
       });
     },
-    obrigacoesEmVigorComTrava: sem('Ler as obrigações em vigor', FALTA.obrigacoes),
-    obrigacaoComTrava: sem('Ler a obrigação', FALTA.obrigacoes),
-    incluirObrigacao: sem('Gravar a obrigação', FALTA.obrigacoes),
-    substituirObrigacao: sem('Substituir a obrigação', FALTA.obrigacoes),
-    registrarEntregaObrigacao: sem('Registrar a entrega da obrigação', FALTA.obrigacoes),
-    cancelarObrigacao: sem('Cancelar a obrigação', FALTA.obrigacoes),
+    obrigacoesEmVigorComTrava: (empresa, tipo, periodo) =>
+      feriasProprias().obrigacoesEmVigorComTrava(empresa, tipo, periodo),
+    obrigacaoComTrava: (id) => feriasProprias().obrigacaoComTrava(id),
+    incluirObrigacao: (x) => feriasProprias().incluirObrigacao(x),
+    substituirObrigacao: (x) => feriasProprias().substituirObrigacao(x),
+    registrarEntregaObrigacao: (x) => feriasProprias().registrarEntregaObrigacao(x),
+    cancelarObrigacao: (x) => feriasProprias().cancelarObrigacao(x),
   };
 }
