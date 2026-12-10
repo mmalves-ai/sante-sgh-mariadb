@@ -3215,6 +3215,16 @@ class CargaMapa(carga.Carga):
         pai = op.get("complementa_pai")
         return bool(pai) and (rid in novas.get(pai, ()) or rid in self._parcelas_rids(pai, dt))
 
+    def _complementam(self, t, dt):
+        """S9-M: as tabelas do plano que só complementam (`complementa` com `ref:` a `t`) o registro de `t` no destino
+        `dt`; calculado uma vez por (t, dt)."""
+        cache = self.__dict__.setdefault("_complementam_c", {})
+        if (t, dt) not in cache:
+            cache[(t, dt)] = sorted({p["tabela"] for p in (self.__dict__.get("plano") or ()) if p["tabela"] != t
+                                     and dt in p.get("destinos", ())
+                                     and ((p.get("opcoes") or {}).get(dt) or {}).get("complementa_pai") == t})
+        return cache[(t, dt)]
+
     def _somar_na_adocao(self, t, chave, dt, v, op, regra=None):
         """recusas-fase3 (R2b, `somar_na_adocao:<chave>`): a linha do secundário com a mesma chave única já gravada
         recebe a SOMA das colunas declaradas (como o `#grupo_somar`); id dela ou None (nenhuma ou várias). ESC-D: no
@@ -3228,10 +3238,15 @@ class CargaMapa(carga.Carga):
         if len(ids) != 1:
             return None
         if regra:  # ESC-D2 (5): só soma no registro criado pela MESMA tabela da origem (outro escritor: 1062 visível)
+            # S9-M (movimento_lote 1062 das execs 81 e 93, GERASVALSAIDLOTE 6 + a cascata GEQTDELOTEVALLOTEDOCSAIDA 6): a
+            # tabela que só COMPLEMENTA o registro desta (`complementa` com `ref:` a esta tabela, a quantidade líquida
+            # do lote na saída) não é outro escritor: o registro segue sendo desta tabela e a parcela soma nele.
+            mesmas = [t] + self._complementam(t, dt)
             n, outro = self._todas(
-                "SELECT COUNT(*), COALESCE(SUM(tabela_origem<>%%s), 0) FROM %s.conector_origem WHERE id_destino=%%s AND"
-                " (entidade_destino=%%s OR entidade_destino LIKE %%s) AND excluido_em IS NULL" % self.ctl,
-                (t, ids[0][0], dt, dt.replace("_", "\\_") + "#%"))[0]
+                "SELECT COUNT(*), COALESCE(SUM(tabela_origem NOT IN (%s)), 0) FROM %s.conector_origem WHERE id_destino=%%s"
+                " AND (entidade_destino=%%s OR entidade_destino LIKE %%s) AND excluido_em IS NULL" % (
+                    ", ".join(["%s"] * len(mesmas)), self.ctl),
+                tuple(mesmas) + (ids[0][0], dt, dt.replace("_", "\\_") + "#%"))[0]
             if not n or outro:
                 return None
             self.cont["parcelas_somadas"] = self.cont.get("parcelas_somadas", 0) + 1
@@ -5789,7 +5804,9 @@ class CargaMapa(carga.Carga):
                 c.execute("SELECT id, %s FROM `%s` WHERE id IN (%s)" % (
                     ", ".join("`%s`" % k for k in nomes), dt, ",".join(["%s"] * len(ids))), ids)
                 lido.update((r[0], r[1:]) for r in c.fetchall())
-            for rec, (_dt, rid, _n, t, k, ent, ko, j) in xs:
+            # S9-M (baixa da RQX): o resumo da ORIGEM é o de `ents[i]` (como `hds`), não a entidade do de-para
+            # (`dts[i]` no destino secundário): antes, o secundário relido ficava com o resumo de espera na origem.
+            for rec, (_dt, rid, _n, t, k, _ent_reg, ent, ko, j) in xs:
                 hd = hashlib.sha256("|".join(canon(x) for x in lido[rid]).encode()).digest()
                 r = rec["reg"][j]
                 rec["reg"][j] = r[:5] + (hd,) + r[6:]
@@ -5806,7 +5823,11 @@ class CargaMapa(carga.Carga):
                 if isinstance(o, paralelo.CompactoPartes):
                     if o.tem(ko):
                         o[ko] = hd.hex()
-                elif not isinstance(o, paralelo.Compacto) and ko in o:
+                elif isinstance(o, paralelo.Compacto):
+                    # S9-M (baixa da RQX): `Compacto` inteiro é a tabela terminada; a releitura é do lote em curso. Pular
+                    # deixaria o resumo de espera na origem (diferencial errado no Sincronizar seguinte): a carga para.
+                    raise ErroCarga("releitura do lote com o estado da origem já fechado (%s, %s)" % (ent, t))
+                elif ko in o:
                     o[ko] = hd.hex()
 
     def _mesclar(self, dt, rid, v):
@@ -6915,8 +6936,8 @@ class CargaMapa(carga.Carga):
                         self._registrar(t, k, dts[i] if i else ents[0], rid, h, hd)  # R3a: alt_p, chave da linha
                         if cs is None:
                             self._fila[-1].setdefault("reler", []).append((
-                                dt, rid, tuple(nomes), t, k, dts[i] if i else ents[0], chave + ("/" + suf if suf else ""),
-                                len(self._fila[-1]["reg"]) - 1))
+                                dt, rid, tuple(nomes), t, k, dts[i] if i else ents[0], ents[i],
+                                chave + ("/" + suf if suf else ""), len(self._fila[-1]["reg"]) - 1))
                         hds.append((ents[i], chave + ("/" + suf if suf else ""), hd))
                         primeiro = primeiro or rid
                         if suf:

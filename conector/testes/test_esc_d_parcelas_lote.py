@@ -51,6 +51,7 @@ class _Motor(carga_mapa.CargaMapa):
         self.banco = {"updates": 0}
         self._ids_repetidos = lambda *a: {}
         self.ctl, self.outro, self.ctl_chaves, self.consultas = "ctl", set(), {}, []
+        self.escritores = {}  # S9-M: {id do registro: tabelas da origem de OUTRAS linhas do controle nele}
 
     def _nome_ent(self, t, dt): return dt
     def _preparar(self, p): pass
@@ -88,10 +89,11 @@ class _Motor(carga_mapa.CargaMapa):
 
     def _todas(self, sql, args):
         self.consultas.append(sql)
-        if sql.startswith("SELECT COUNT(*), COALESCE(SUM(tabela_origem<>%s), 0) FROM ctl.conector_origem"):
-            rid = args[1]  # ESC-D2 (5): dono do registro pelo controle
-            return [(sum(1 for _, _, r in self.reg if r == rid) + len(self.ctl_chaves.get(rid, ())),
-                     1 if rid in self.outro else 0)]
+        if sql.startswith("SELECT COUNT(*), COALESCE(SUM(tabela_origem NOT IN ("):
+            mesmas, rid = args[:-3], args[-3]  # ESC-D2 (5): dono do registro pelo controle; S9-M: + as que complementam
+            esc = self.escritores.get(rid, ())
+            return [(sum(1 for _, _, r in self.reg if r == rid) + len(self.ctl_chaves.get(rid, ())) + len(esc),
+                     (1 if rid in self.outro else 0) + sum(1 for x in esc if x not in mesmas))]
         if sql.startswith("SELECT chave_original FROM ctl.conector_origem WHERE entidade_destino=%s AND id_destino=%s"):
             return [(k,) for k in self.ctl_chaves.get(args[1], ()) if k != args[3]]
         if sql.startswith("SELECT id_destino FROM ctl.conector_origem WHERE tabela_origem=%s AND entidade_destino=%s"):
@@ -217,6 +219,36 @@ class DonoDoRegistro(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "1062"):
             g._tabela(_plano())
         self.assertEqual(g.banco["updates"], 0)
+
+    def _complemento(self, g, pai="T"):
+        """S9-M: no plano, a tabela C que só complementa o registro de `pai` (como GEQTDELOTEVALLOTEDOCSAIDA)."""
+        g.plano = [_plano(), {"tabela": "C", "destinos": ["movimento_lote"],
+                              "opcoes": {"movimento_lote": {"complementa": True, "complementa_pai": pai}}}]
+
+    def test_complemento_da_mesma_tabela_nao_e_outro_escritor(self):
+        """S9-M (movimento_lote 1062 das execs 81 e 93): o registro criado por uma linha desta tabela e já complementado
+        pela tabela C (ref: a esta) recebe a parcela da outra linha (o mesmo movimento e o mesmo lote do destino):
+        soma, sem 1062; antes, a C contava como outro escritor e a linha ficava recusada a cada Sincronizar."""
+        g = _Motor([("b", 1, 7, 3)])
+        g.banco[901] = {"movimento_estoque_id": 1, "lote_insumo_id": 7, "quantidade": 2}
+        g.ctl_chaves = {901: ["a"]}  # a parcela da execução anterior
+        g.escritores = {901: ["C"]}  # a linha da C que complementa o registro (quantidade líquida)
+        self._complemento(g)
+        g._tabela(_plano())
+        self.assertEqual(g.recusas, [])
+        self.assertEqual(g.banco[901]["quantidade"], 5)  # 2 + 3
+        self.assertEqual([r for k, _, r in g.reg if k == "b"], [901])
+        self.assertIn(("b", "parcelas_somadas_no_registro", "baixa"), g.pend_)
+
+    def test_complemento_de_outra_tabela_segue_1062(self):
+        """S9-M: a C que complementa OUTRA tabela (não esta) segue como outro escritor: 1062 visível, nada somado."""
+        g = _Motor([("b", 1, 7, 3)])
+        g.banco[901] = {"movimento_estoque_id": 1, "lote_insumo_id": 7, "quantidade": 2}
+        g.ctl_chaves, g.escritores = {901: ["a"]}, {901: ["C"]}
+        self._complemento(g, pai="OUTRA")
+        with self.assertRaisesRegex(AssertionError, "1062"):
+            g._tabela(_plano())
+        self.assertEqual(g.banco[901]["quantidade"], 2)
 
     def test_registro_fora_do_controle_segue_1062(self):  # existia antes da migração: ninguém da tabela o criou
         g = _Motor([("b", 1, 7, 3)])
