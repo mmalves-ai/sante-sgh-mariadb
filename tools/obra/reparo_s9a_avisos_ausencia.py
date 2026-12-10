@@ -10,8 +10,11 @@ RECUSA com a causa viva; o aviso de valor não tem marca no conector_origem e fi
 Reabre só a linha que:
   - foi resolvida por uma das execuções dadas, e essa execução NÃO carregou a tabela da linha;
   - não é a agregada de gravidade baixa (decisão 65) nem amostra;
-  - não tem ocorrência posterior da mesma tabela, chave, regra e detalhe (a posterior, aberta ou resolvida por uma
-    execução que releu a tabela, é a que vale).
+  - nenhuma execução POSTERIOR à resolvedora carregou a tabela (S9-RA: se releu a tabela e o aviso não voltou, a causa
+    sumiu de verdade, e reabrir seria um aviso falso que nenhum resolvedor fecharia de novo);
+  - não tem ocorrência posterior da mesma tabela, chave e regra (casada sem o detalhe, como o resolvedor em
+    relatorio.py; a posterior, aberta ou resolvida por uma execução que releu a tabela, é a que vale; casar pelo detalhe
+    deixaria abertas as duas, contadas em dobro).
 Rodar de novo não muda nada (a reaberta deixa de ser 'resolvida'). NÃO executa: imprime o SQL.
 
 Uso: python3 -I tools/obra/reparo_s9a_avisos_ausencia.py <banco_controle> [execuções resolvedoras, padrão 53,61,63]
@@ -39,8 +42,10 @@ def gerar(ctl, execucoes, agregadas):
             " WHERE p.resolvida_execucao_id={e} AND p.situacao='resolvida' AND p.amostra IS NULL{na}"
             " AND NOT EXISTS (SELECT 1 FROM `{b}`.conector_tabela_concluida t WHERE t.execucao_id={e}"
             " AND t.tabela_origem=p.tabela_origem AND t.origem='carregada')"
+            " AND NOT EXISTS (SELECT 1 FROM `{b}`.conector_tabela_concluida t WHERE t.execucao_id>{e}"
+            " AND t.tabela_origem=p.tabela_origem AND t.origem='carregada')"
             " AND NOT EXISTS (SELECT 1 FROM `{b}`.pendencia n WHERE n.tabela_origem=p.tabela_origem"
-            " AND n.regra=p.regra AND n.chave_original <=> p.chave_original AND n.detalhe <=> p.detalhe"
+            " AND n.regra=p.regra AND n.chave_original <=> p.chave_original"
             " AND n.execucao_id > p.execucao_id);".format(b=ctl, e=e, na=nao_agreg))
     return "\n".join(out) + "\n"
 
