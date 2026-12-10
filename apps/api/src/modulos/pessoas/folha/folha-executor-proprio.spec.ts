@@ -181,15 +181,69 @@ describe('recusas do gravador sem tocar no banco', () => {
     expect((e as ErroOperacao).problema.codigo).toBe('empresa-fora-da-sessao');
   });
 
-  it('as obrigações: modelo-pendente', async () => {
-    for (const p of [
-      g.obrigacoesEmVigorComTrava(3, 'sefip', '2098-07'),
-      g.obrigacaoComTrava(1),
-      g.incluirObrigacao({} as never),
-      g.substituirObrigacao({} as never),
-      g.registrarEntregaObrigacao({} as never),
-      g.cancelarObrigacao({} as never),
-    ])
-      expect(await codigo(p)).toBe('modelo-pendente');
+  it('as obrigações gravam pelo gravador próprio (nunca modelo-pendente): empresa fora da sessão recusa sem tocar no banco', async () => {
+    expect(await codigo(g.obrigacoesEmVigorComTrava(4, 'sefip', '2098-07'))).toBe('empresa-fora-da-sessao');
+    expect(await codigo(g.incluirObrigacao({ empresa: 4 } as never))).toBe('empresa-fora-da-sessao');
+  });
+});
+
+describe('obrigações da folha pelo executor (gravador próprio, transação falsa)', () => {
+  /** Cada consulta devolve a próxima resposta da fila; gravar falha (nada é gravado). */
+  const txFalsa = (respostas: Record<string, unknown>[][]): TxOperacao => {
+    const fila = [...respostas];
+    const proxima = async () => fila.shift() ?? [];
+    const naoGrava = async () => {
+      throw new Error('não devia gravar');
+    };
+    return {
+      consultar: proxima,
+      consultarParaAtualizar: proxima,
+      uma: async () => (await proxima())[0] ?? null,
+      incluir: naoGrava,
+      alterar: naoGrava,
+      contexto: { cliente: 'c' },
+    } as unknown as TxOperacao;
+  };
+  const obrigacao = {
+    empresa: 7,
+    tipo: 'fgts-digital' as const,
+    periodo: '2025-01',
+    numero: 1,
+    leiaute: '1.0',
+    leiauteConferido: true,
+    nomeArquivo: 'fgts.txt',
+    conteudoCifrado: 'cifrado',
+    tamanho: 10,
+    resumo: 'a'.repeat(64),
+    totais: {
+      trabalhadores: 1,
+      remuneracao: 1000,
+      remuneracaoDecimo: 0,
+      baseFgts: 1000,
+      fgts: 80,
+      rescisorio: 0,
+      admissoes: 0,
+      desligamentos: 0,
+    },
+    fechamentos: [],
+    por: 'dp',
+  };
+
+  it('sem o armazenamento de arquivos, gravar a obrigação falha fechado (503), sem gravar', async () => {
+    const e = await gravadorFolhaExecutor(txFalsa([[], [{ id: 3 }]]), 7)
+      .incluirObrigacao(obrigacao)
+      .catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(ErroOperacao);
+    expect((e as ErroOperacao).problema.status).toBe(503);
+    expect((e as ErroOperacao).problema.codigo).toBe('armazenamento-indisponivel');
+  });
+
+  it('obrigação já entregue não se cancela: desatualizada', async () => {
+    const g7 = gravadorFolhaExecutor(txFalsa([[{ id: 1, situacao: 'transmitida', versao: 2 }]]), 7, {
+      arquivos: null,
+    });
+    expect(await codigo(g7.cancelarObrigacao({ id: 1, versao: 2, motivo: 'erro', por: 'dp' }))).toBe(
+      'desatualizado',
+    );
   });
 });

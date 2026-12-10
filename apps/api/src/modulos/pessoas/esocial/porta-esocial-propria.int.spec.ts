@@ -721,11 +721,54 @@ describe.skipIf(SEM_BANCO)('porta própria do eSocial: contrato de efeito no Mar
     expect(await l()).toBe(lotesAntes);
   });
 
-  it('a ficha do vínculo recusa dizendo o que fica indisponível (nunca vazio calado)', async () => {
-    await expect(porta.ficha(contexto(), 1)).rejects.toThrow(/ficha/);
-    await expect(porta.ficha(contexto(), 1)).rejects.toMatchObject({
-      problema: { codigo: 'modelo-pendente' },
-    });
+  it('a ficha do vínculo pela porta: nova, relida, troca pela versão, desatualizada e outro estabelecimento', async (t) => {
+    const v = await banco(
+      `SELECT v.id FROM vinculo_trabalho v
+        WHERE v.estabelecimento_id = ? AND v.excluido_em IS NULL
+          AND NOT EXISTS (SELECT 1 FROM ficha_esocial_vinculo f WHERE f.vinculo_trabalho_id = v.id)
+        ORDER BY v.id LIMIT 1`,
+      [est],
+    );
+    if (!v) return t.skip();
+    const vinculo = Number(v['id']);
+    const gravar = (x: { dadosCifrados: string; versao: number | null }, c = contexto()) =>
+      porta.gravarSgh(c, trilhaDo('ficha_esocial_vinculo'), (g) =>
+        g.gravarFicha({ vinculo, por: LOGIN, ...x }),
+      );
+    let id = 0;
+    try {
+      expect(await porta.ficha(contexto(), vinculo)).toBeNull();
+      const a = await gravar({ dadosCifrados: 'cifra-sintetica-1', versao: null });
+      id = a.id;
+      expect(await porta.ficha(contexto(), vinculo)).toMatchObject({
+        id,
+        vinculo,
+        dadosCifrados: 'cifra-sintetica-1',
+        versao: a.versao,
+        alteradoPor: LOGIN,
+      });
+      await expect(gravar({ dadosCifrados: 'x', versao: null })).rejects.toMatchObject({
+        problema: { codigo: 'desatualizado' },
+      });
+      const b = await gravar({ dadosCifrados: 'cifra-sintetica-2', versao: a.versao });
+      expect(b).toEqual({ id, versao: a.versao + 1 });
+      await expect(gravar({ dadosCifrados: 'y', versao: a.versao })).rejects.toMatchObject({
+        problema: { codigo: 'desatualizado' },
+      });
+      expect((await porta.ficha(contexto(), vinculo))?.dadosCifrados).toBe('cifra-sintetica-2');
+      const outro = { ...contexto(), estabelecimento: est + 1_000_000 };
+      expect(await porta.ficha(outro, vinculo)).toBeNull();
+      await expect(gravar({ dadosCifrados: 'z', versao: b.versao }, outro)).rejects.toThrow();
+      expect(await porta.ficha(contexto(), vinculo)).toMatchObject({
+        dadosCifrados: 'cifra-sintetica-2',
+        versao: b.versao,
+      });
+    } finally {
+      if (id)
+        await nucleo!.escrever({ cliente: CLIENTE, correlacao: 'f22-03-05-limpeza' }, (e) =>
+          e.executar('DELETE FROM ficha_esocial_vinculo WHERE id = ?', [id]),
+        );
+    }
   });
 
   it('não lê registro de outro estabelecimento e lê os catálogos do cliente', async () => {

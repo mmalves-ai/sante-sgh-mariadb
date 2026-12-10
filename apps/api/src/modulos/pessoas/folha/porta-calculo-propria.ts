@@ -50,7 +50,6 @@ import { TETO_FECHAMENTOS_FOLHA } from './apoio-folha.js';
 import { gravadorFolhaExecutor, TABELAS_FOLHA_EXECUTOR } from './folha-executor-proprio.js';
 import {
   type ArquivosObrigacoes,
-  gravadorFolhaObrigacoes,
   LeiturasObrigacoesFolhaPropria,
   TABELAS_FOLHA_OBRIGACOES,
 } from './folha-porta-propria-obrigacoes.js';
@@ -246,10 +245,9 @@ function gravadorCalculo(
       throw recusa('empresa-fora-da-sessao', 'A empresa da folha é o estabelecimento da sessão.');
   };
   return {
-    // O processamento, a rescisão e as férias (folha-executor-proprio.ts); a inclusão e o cálculo das férias e as
-    // obrigações (folha-porta-propria-obrigacoes.ts) sobrescrevem as entradas de mesmo nome do executor.
-    ...gravadorFolhaExecutor(tx, est),
-    ...gravadorFolhaObrigacoes(tx, est, { cliente, arquivos: porta.arquivos }),
+    // O processamento, a rescisão, as férias e as obrigações (folha-executor-proprio.ts); as férias e as obrigações
+    // gravam pelo gravador próprio (folha-porta-propria-obrigacoes.ts), com o armazenamento de arquivos da instalação.
+    ...gravadorFolhaExecutor(tx, est, { cliente, arquivos: porta.arquivos }),
     salarios: (vinculos) => lerSalarios(tx, est, vinculos),
     async incluirSalario(x) {
       const [v] = await tx.consultarParaAtualizar(

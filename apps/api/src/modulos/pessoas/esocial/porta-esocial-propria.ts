@@ -33,9 +33,9 @@
 // metade nem se inventa o código). A leitura lê a rede inteira (exceção, com o motivo): o transmissor é único por raiz
 // de CNPJ e a regra confere as vigências das outras empresas da mesma raiz; a gravação só no estabelecimento da sessão.
 // A linha migrada sem algum parâmetro volta com o campo nulo, e o serviço a descarta pelo contrato (nunca se inventa).
-// Pendente (pedido no lote p-pessoas-esocial da F2.4): a ficha do eSocial do vínculo. O DDL decidiu guardá-la no
-// cadastro estruturado (pessoa, endereço, estágio, regime de jornada, vínculo), mas o contrato da porta ainda recebe a
-// ficha cifrada inteira; até a troca do contrato, ler e gravar a ficha recusam com `modelo-pendente`.
+// A ficha do eSocial do vínculo: o contrato da porta recebe a ficha cifrada inteira, que fica em ficha_esocial_vinculo
+// (migração 15_RH/96, ficha-esocial-propria.ts), com a versão da tela (trava otimista) e o vínculo da sessão; o
+// desdobramento no cadastro estruturado (pessoa, endereço, estágio, jornada) segue como evolução.
 import {
   type AmbienteEsocial,
   esquemaEmpregadorEsocial,
@@ -60,6 +60,7 @@ import {
 import { gravacaoDireta } from '../../enfermagem/gravacao-direta.js';
 import { type ContextoPortaM18, portaIndisponivel, type TrilhaDaGravacao } from '../../exames/public-api.js';
 import { comCacheCurtoDosCatalogos } from './cache-catalogos-esocial.js';
+import { gravarFichaEsocial, lerFichaEsocial, TABELA_FICHA_ESOCIAL } from './ficha-esocial-propria.js';
 import {
   type ContextoEsocial,
   type EventoDoCatalogoEsocial,
@@ -101,6 +102,8 @@ export const TABELAS_ESOCIAL = [
   'cadastro_empregador_motivo_afastamento',
   // P10 P02: o RPA informado ao eSocial (situação e instante), na transação dos eventos do autônomo.
   'rpa',
+  // A ficha do eSocial do vínculo (cifrada, com versão).
+  TABELA_FICHA_ESOCIAL,
 ] as const;
 
 /** Tipo da sequência do sequencial do Id do evento (por estabelecimento). */
@@ -113,17 +116,6 @@ const MODELO_PENDENTE = (o: string) =>
   recusa(
     'modelo-pendente',
     `${o} ainda não tem lugar no modelo do banco (pedido de DDL registrado na obra). Nada foi gravado.`,
-  );
-/** Leitura que alimenta decisão e ainda não tem lugar no modelo: recusa dizendo o que fica indisponível. */
-const LEITURA_PENDENTE = (o: string, indisponivel: string) =>
-  recusa(
-    'modelo-pendente',
-    `${o} ainda não tem lugar no modelo do banco (pedido de DDL registrado na obra). Indisponível até lá: ${indisponivel}.`,
-  );
-const FICHA_PENDENTE = () =>
-  LEITURA_PENDENTE(
-    'A ficha do eSocial do vínculo',
-    'registrar e consultar a ficha e gerar os eventos do trabalhador',
   );
 // ── Traduções entre a tela e o banco ─────────────────────────────────────────────────────────────────────────
 
@@ -685,7 +677,7 @@ function gravador(tx: TxOperacao, est: number, ambienteEventos: AmbienteBanco): 
       daEmpresa(x.empresa);
       return incluirVigenciaEmpregador(tx, est, x);
     },
-    gravarFicha: () => Promise.reject(MODELO_PENDENTE('A ficha do eSocial do vínculo')),
+    gravarFicha: (x) => gravarFichaEsocial(tx, est, x),
     eventos: (f) => eventosDe(tx, est, f),
     async eventosComTrava(ids) {
       if (ids.length === 0) return [];
@@ -1071,10 +1063,9 @@ export class PortaEsocialPropria implements PortaEsocial {
     return this.ler(c, (l) => empregadoresDe(l, empresa));
   }
 
-  /** Pendente de contrato (ficha do eSocial do vínculo, estruturada): recusa (nunca "não preenchida" calado). */
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- assinatura da porta; a operação aguarda o modelo
-  async ficha(_c: ContextoEsocial, _vinculo: number): Promise<FichaEsocialCifrada | null> {
-    throw FICHA_PENDENTE();
+  /** A ficha do eSocial do vínculo no estabelecimento da sessão (null sem ficha). */
+  ficha(c: ContextoEsocial, vinculo: number): Promise<FichaEsocialCifrada | null> {
+    return this.ler(c, (l, est) => lerFichaEsocial(l, est, vinculo));
   }
 
   eventos(c: ContextoEsocial, f: FiltroRegistrosEventoEsocial): Promise<RegistroEventoEsocial[]> {
