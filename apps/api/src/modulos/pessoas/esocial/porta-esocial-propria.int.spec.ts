@@ -14,6 +14,7 @@ import { randomInt } from 'node:crypto';
 import { type ContextoNucleo, NucleoProprio } from '@sgh/nucleo';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { TrilhaDaGravacao } from '../../exames/public-api.js';
+import { encerrarMassaO3, prepararMassaO3 } from '../avaliacao/massa.spec-util.js';
 import type { NovoRegistroEvento, PortaEsocial } from './porta-esocial.js';
 import { PortaEsocialMemoria } from './porta-esocial-memoria.js';
 import {
@@ -721,53 +722,108 @@ describe.skipIf(SEM_BANCO)('porta própria do eSocial: contrato de efeito no Mar
     expect(await l()).toBe(lotesAntes);
   });
 
-  it('a ficha do vínculo pela porta: nova, relida, troca pela versão, desatualizada e outro estabelecimento', async (t) => {
-    const v = await banco(
-      `SELECT v.id FROM vinculo_trabalho v
-        WHERE v.estabelecimento_id = ? AND v.excluido_em IS NULL
-          AND NOT EXISTS (SELECT 1 FROM ficha_esocial_vinculo f WHERE f.vinculo_trabalho_id = v.id)
-        ORDER BY v.id LIMIT 1`,
-      [est],
-    );
-    if (!v) return t.skip();
-    const vinculo = Number(v['id']);
-    const gravar = (x: { dadosCifrados: string; versao: number | null }, c = contexto()) =>
-      porta.gravarSgh(c, trilhaDo('ficha_esocial_vinculo'), (g) =>
-        g.gravarFicha({ vinculo, por: LOGIN, ...x }),
+  it('a ficha do vínculo pela porta: nova, relida, troca pela versão, desatualizada, outro estabelecimento e o banco', async () => {
+    // Massa própria (vínculo sintético num estabelecimento do teste): o caso nunca pula por falta de vínculo.
+    const m = await prepararMassaO3('F24E');
+    const ctx = (estabelecimento = m.est): ContextoNucleo => ({
+      cliente: CLIENTE,
+      estabelecimento,
+      usuario: m.usuario,
+      correlacao: 'f22-03-05-ficha',
+    });
+    const trilha = (id: unknown): TrilhaDaGravacao =>
+      ({
+        estabelecimento: m.est,
+        usuario: m.usuario,
+        acao: 'operacao',
+        entidade: 'ficha_esocial_vinculo',
+        entidadeId: typeof id === 'number' ? id : null,
+        correlacao: 'f22-03-05-ficha',
+      }) as unknown as TrilhaDaGravacao;
+    const vinculo = m.vinculo;
+    const gravar = (x: { dadosCifrados: string; versao: number | null }, c = ctx()) =>
+      porta.gravarSgh(c, trilha, (g) => g.gravarFicha({ vinculo, por: m.login, ...x }));
+    const linha = () =>
+      banco(
+        'SELECT estabelecimento_id, vinculo_trabalho_id, dados_cifrados, criado_por, alterado_por, alterado_em, versao FROM ficha_esocial_vinculo WHERE vinculo_trabalho_id = ?',
+        [vinculo],
       );
-    let id = 0;
+    const limpar = () =>
+      nucleo!.escrever({ cliente: CLIENTE, correlacao: 'f22-03-05-limpeza' }, (e) =>
+        e.executar('DELETE FROM ficha_esocial_vinculo WHERE vinculo_trabalho_id = ?', [vinculo]),
+      );
+    await limpar();
     try {
-      expect(await porta.ficha(contexto(), vinculo)).toBeNull();
+      expect(await porta.ficha(ctx(), vinculo)).toBeNull();
       const a = await gravar({ dadosCifrados: 'cifra-sintetica-1', versao: null });
-      id = a.id;
-      expect(await porta.ficha(contexto(), vinculo)).toMatchObject({
-        id,
+      expect(await porta.ficha(ctx(), vinculo)).toMatchObject({
+        id: a.id,
         vinculo,
         dadosCifrados: 'cifra-sintetica-1',
         versao: a.versao,
-        alteradoPor: LOGIN,
       });
+      // Contrato de efeito no banco: as colunas da 15_RH/96, o autor da sessão e a trilha da operação.
+      const l1 = await linha();
+      expect(Number(l1['estabelecimento_id'])).toBe(m.est);
+      expect(Number(l1['versao'])).toBe(a.versao);
+      expect(l1['dados_cifrados']).toBe('cifra-sintetica-1');
+      expect(Number(l1['criado_por'])).toBe(m.usuario);
+      expect(l1['alterado_em']).toBeNull();
+      expect(
+        Number(
+          (
+            await banco(
+              "SELECT COUNT(*) AS n FROM trilha_auditoria WHERE entidade = 'ficha_esocial_vinculo' AND entidade_id = ? AND usuario_id = ?",
+              [a.id, m.usuario],
+            )
+          )['n'],
+        ),
+      ).toBeGreaterThanOrEqual(1);
       await expect(gravar({ dadosCifrados: 'x', versao: null })).rejects.toMatchObject({
         problema: { codigo: 'desatualizado' },
       });
+      await expect(gravar({ dadosCifrados: '', versao: a.versao })).rejects.toMatchObject({
+        problema: { codigo: 'ficha-vazia' },
+      });
       const b = await gravar({ dadosCifrados: 'cifra-sintetica-2', versao: a.versao });
-      expect(b).toEqual({ id, versao: a.versao + 1 });
+      expect(b).toEqual({ id: a.id, versao: a.versao + 1 });
+      const l2 = await linha();
+      expect(l2['dados_cifrados']).toBe('cifra-sintetica-2');
+      expect(Number(l2['versao'])).toBe(b.versao);
+      expect(Number(l2['alterado_por'])).toBe(m.usuario);
+      expect(l2['alterado_em']).not.toBeNull();
       await expect(gravar({ dadosCifrados: 'y', versao: a.versao })).rejects.toMatchObject({
         problema: { codigo: 'desatualizado' },
       });
-      expect((await porta.ficha(contexto(), vinculo))?.dadosCifrados).toBe('cifra-sintetica-2');
-      const outro = { ...contexto(), estabelecimento: est + 1_000_000 };
-      expect(await porta.ficha(outro, vinculo)).toBeNull();
-      await expect(gravar({ dadosCifrados: 'z', versao: b.versao }, outro)).rejects.toThrow();
-      expect(await porta.ficha(contexto(), vinculo)).toMatchObject({
+      // Outro estabelecimento: não lê e não grava (o vínculo não é dele).
+      expect(await porta.ficha(ctx(m.outro), vinculo)).toBeNull();
+      await expect(gravar({ dadosCifrados: 'z', versao: b.versao }, ctx(m.outro))).rejects.toMatchObject({
+        problema: { codigo: 'vinculo-inexistente' },
+      });
+      // O banco recusa a segunda ficha do mesmo vínculo (UNIQUE) e a ficha vazia (CHECK), mesmo fora da porta.
+      await expect(
+        nucleo!.escrever({ cliente: CLIENTE, correlacao: 'f22-03-05-trava' }, (e) =>
+          e.executar(
+            'INSERT INTO ficha_esocial_vinculo (estabelecimento_id, vinculo_trabalho_id, dados_cifrados, criado_em) VALUES (?, ?, ?, NOW(3))',
+            [m.est, vinculo, 'duplicada'],
+          ),
+        ),
+      ).rejects.toThrow(/Duplicate|uq_ficha_esocial_vinculo_vinculo/i);
+      await expect(
+        nucleo!.escrever({ cliente: CLIENTE, correlacao: 'f22-03-05-trava' }, (e) =>
+          e.executar('UPDATE ficha_esocial_vinculo SET dados_cifrados = ? WHERE vinculo_trabalho_id = ?', [
+            '',
+            vinculo,
+          ]),
+        ),
+      ).rejects.toThrow(/CONSTRAINT|ck_ficha_esocial_vinculo_dados/i);
+      expect(await porta.ficha(ctx(), vinculo)).toMatchObject({
         dadosCifrados: 'cifra-sintetica-2',
         versao: b.versao,
       });
     } finally {
-      if (id)
-        await nucleo!.escrever({ cliente: CLIENTE, correlacao: 'f22-03-05-limpeza' }, (e) =>
-          e.executar('DELETE FROM ficha_esocial_vinculo WHERE id = ?', [id]),
-        );
+      await limpar();
+      await encerrarMassaO3(m);
     }
   });
 
