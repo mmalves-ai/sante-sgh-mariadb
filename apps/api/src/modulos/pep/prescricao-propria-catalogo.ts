@@ -355,6 +355,14 @@ export class CatalogoPrescricaoPropria {
         unidadesInfusao: await ops(
           `SELECT id, COALESCE(sigla, descricao) AS nome FROM unidade_infusao WHERE ativo ORDER BY descricao, id`,
         ),
+        // S10-P: unidade e via pelo id (o cadastro dos padrões grava o id; `unidades` e `vias` trazem a sigla)
+        unidadesPorId: await ops(
+          `SELECT id, COALESCE(sigla, descricao) AS nome FROM unidade_prescricao WHERE ativo AND permite_prescricao
+            ORDER BY sigla, id`,
+        ),
+        viasPorId: await ops(
+          `SELECT id, descricao AS nome FROM via_de_uso WHERE ativo ORDER BY ordem IS NULL, ordem, descricao, id`,
+        ),
         viasAereas: await ops(
           `SELECT id, descricao AS nome FROM via_aerea WHERE ativo ORDER BY descricao, id`,
         ),

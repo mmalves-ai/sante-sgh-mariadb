@@ -47,6 +47,7 @@ const esquemaComponenteProtocolo = z.object({
   unidade: n,
   caracteristicaDieta: n,
   resposta: t,
+  item: n.default(null), // S10-P: o item do catálogo do componente da solução
   etapa: n.optional(),
   dose: n.optional(),
   principal: z.boolean().optional(),
@@ -112,6 +113,164 @@ const esquemaProtocolo = z.object({
   itens: z.array(esquemaItemProtocolo),
 });
 export type ProtocoloPadrao = z.infer<typeof esquemaProtocolo>;
+export type ItemProtocoloLido = ProtocoloPadrao['itens'][number];
+
+// ── S10-P: detalhes do item de protocolo na tela (componentes da solução por etapa, velocidade por etapa, escala de
+// glicemia, condições "se necessário", tipo de infusão, kit e volume total). O salvar manda o estado da tela inteiro:
+// o que a tela tirou sai do banco (exclusão lógica, na API); o item que não é solução manda a solução vazia.
+export interface ComponenteSolucaoEdicao {
+  sequencia: number;
+  etapa: number;
+  item: number | null;
+  itemNome: string;
+  itemNaoPadronizado: number | null;
+  dose: number | null;
+  unidade: number | null;
+  principal: boolean;
+}
+export interface VelocidadeEtapaEdicao {
+  etapa: number;
+  velocidade: number | null;
+  unidadeInfusao: number | null;
+  volumeMl: number | null;
+  arredondar: boolean;
+}
+export interface FaixaGlicemiaEdicao {
+  glicemiaMinima: number;
+  glicemiaMaxima: number | null;
+  dose: number;
+  unidade: number | null;
+  via: number | null;
+  item: number | null;
+  itemNome: string;
+  itemNaoPadronizado: number | null;
+}
+export interface DetalhesItemProtocoloEdicao {
+  frequencia: number | null;
+  via: number | null;
+  seNecessario: boolean;
+  preSelecionado: boolean;
+  observacao: string | null;
+  tipoInfusao: number | null;
+  kitSolucao: number | null;
+  volumeTotal: number | null;
+  unidadeVolumeTotal: number | null;
+  componentesSolucao: ComponenteSolucaoEdicao[];
+  velocidades: VelocidadeEtapaEdicao[];
+  glicemia: FaixaGlicemiaEdicao[];
+  condicoesSeNecessario: number[];
+}
+export const detalhesVazios = (): DetalhesItemProtocoloEdicao => ({
+  frequencia: null,
+  via: null,
+  seNecessario: false,
+  preSelecionado: true,
+  observacao: null,
+  tipoInfusao: null,
+  kitSolucao: null,
+  volumeTotal: null,
+  unidadeVolumeTotal: null,
+  componentesSolucao: [],
+  velocidades: [],
+  glicemia: [],
+  condicoesSeNecessario: [],
+});
+/** Os detalhes do item lido, prontos para editar (só os componentes do tipo solução; o resto a API não toca). */
+export function detalhesDoItemLido(i: ItemProtocoloLido): DetalhesItemProtocoloEdicao {
+  return {
+    frequencia: i.frequencia,
+    via: i.via,
+    seNecessario: i.seNecessario,
+    preSelecionado: i.preSelecionado,
+    observacao: i.observacao,
+    tipoInfusao: i.tipoInfusao,
+    kitSolucao: i.kitSolucao,
+    volumeTotal: i.volumeTotal,
+    unidadeVolumeTotal: i.unidadeVolumeTotal,
+    componentesSolucao: i.componentes
+      .filter((c) => c.tipo === 'componente_solucao')
+      .map((c, k) => ({
+        sequencia: c.sequencia ?? k + 1,
+        etapa: c.etapa ?? 1,
+        item: c.item,
+        itemNome: '',
+        itemNaoPadronizado: c.itemNaoPadronizado,
+        dose: c.dose ?? null,
+        unidade: c.unidade,
+        principal: c.principal ?? false,
+      })),
+    velocidades: i.velocidades.map((v) => ({
+      etapa: v.etapa,
+      velocidade: v.velocidade,
+      unidadeInfusao: v.unidadeInfusao,
+      volumeMl: v.volumeMl,
+      arredondar: v.arredondar,
+    })),
+    glicemia: i.glicemia.map((g) => ({
+      glicemiaMinima: g.glicemiaMinima,
+      glicemiaMaxima: g.glicemiaMaxima,
+      dose: g.dose,
+      unidade: g.unidade,
+      via: g.via,
+      item: g.item,
+      itemNome: '',
+      itemNaoPadronizado: g.itemNaoPadronizado,
+    })),
+    condicoesSeNecessario: [...i.condicoesSeNecessario],
+  };
+}
+/** Campo numérico da tela: vazio (o `v-model.number` dá '') ou não finito vira nulo. */
+export const numeroOuNulo = (v: unknown): number | null =>
+  typeof v === 'number' && Number.isFinite(v) ? v : null;
+/**
+ * Os campos de detalhe do item no corpo do salvar (`POST /padroes/protocolos`, contrato da API S9-P). A solução
+ * (componentes, velocidades, volume) só vai no item de solução; as condições só no item "se necessário".
+ */
+export function corpoDosDetalhes(tipoItem: string | null, d: DetalhesItemProtocoloEdicao) {
+  const solucao = tipoItem === 'solucao';
+  const volumeTotal = solucao ? numeroOuNulo(d.volumeTotal) : null;
+  return {
+    frequencia: d.frequencia,
+    via: d.via,
+    seNecessario: d.seNecessario,
+    preSelecionado: d.preSelecionado,
+    observacao: d.observacao,
+    tipoInfusao: d.tipoInfusao,
+    kitSolucao: d.kitSolucao,
+    volumeTotal,
+    unidadeVolumeTotal: volumeTotal === null ? null : d.unidadeVolumeTotal,
+    componentesSolucao: solucao
+      ? d.componentesSolucao.map((c) => ({
+          sequencia: c.sequencia,
+          etapa: numeroOuNulo(c.etapa) ?? 1,
+          item: c.item,
+          itemNaoPadronizado: c.itemNaoPadronizado,
+          dose: numeroOuNulo(c.dose),
+          unidade: c.unidade,
+          principal: c.principal,
+        }))
+      : [],
+    velocidades: solucao
+      ? d.velocidades.map((v) => ({
+          etapa: numeroOuNulo(v.etapa) ?? 1,
+          velocidade: numeroOuNulo(v.velocidade),
+          unidadeInfusao: v.unidadeInfusao,
+          volumeMl: numeroOuNulo(v.volumeMl),
+          arredondar: v.arredondar,
+        }))
+      : [],
+    glicemia: d.glicemia.map((g) => ({
+      glicemiaMinima: numeroOuNulo(g.glicemiaMinima) ?? 0,
+      glicemiaMaxima: numeroOuNulo(g.glicemiaMaxima),
+      dose: numeroOuNulo(g.dose) ?? 0,
+      unidade: g.unidade,
+      via: g.via,
+      item: g.item,
+      itemNaoPadronizado: g.itemNaoPadronizado,
+    })),
+    condicoesSeNecessario: d.seNecessario ? [...new Set(d.condicoesSeNecessario)] : [],
+  };
+}
 
 const esquemaItemKit = z.object({
   sequencia: z.number().int(),
