@@ -7359,9 +7359,22 @@ class CargaMapa(carga.Carga):
             "SELECT tabela_origem, assinatura, ate_chave FROM %s.conector_mapa_assinatura_parcial" % self.ctl)}
 
     def _regravacao_parcial_cabe(self, p):
-        if not getattr(self, "sinc", False) or len(p.get("chave") or ()) != 1:
+        """Só a leitura por faixa de PK inteira (`ler_faixa`, ORDER BY numérico no `_linhas_mapa`). A chave inteira que
+        não é a PK inteira da origem é lida em ordem de TEXTO ("10000".."49999" antes de "5000"): a faixa até a maior
+        chave vista não provaria que as menores já passaram (revisão S9-RC, 1)."""
+        ch = p.get("chave") or ()
+        lt = getattr(self, "lt", None)
+        if not getattr(self, "sinc", False) or len(ch) != 1 or lt is None:
             return False
-        return not any(c["coluna"].startswith("#seq:") for dt in p["destinos"] for c in p["colunas"][dt])
+        if any(c["coluna"].startswith("#seq:") for dt in p["destinos"] for c in p["colunas"][dt]):
+            return False
+        try:
+            if list(lt.chave_primaria(p["tabela"]) or ()) != list(ch):
+                return False
+            col = next((c for c in lt.colunas(p["tabela"]) if c["nome"] == ch[0]), None)
+        except Exception:  # noqa: BLE001 - tabela ausente na base de outra versão: regrava inteira, como antes
+            return False
+        return col is not None and col.get("codigo_tipo") in TIPOS_INT
 
     def _regravacao_parcial_inicio(self, p, nulas):
         """Estado da marcação da faixa da tabela em curso: [tabela, assinatura, última chave, em ordem, adiadas]."""
@@ -7380,7 +7393,12 @@ class CargaMapa(carga.Carga):
         except (TypeError, ValueError):
             k = None
         if k is None or (rp[2] is not None and k <= rp[2]):
-            rp[3] = False  # fora de ordem (ou chave não inteira): nenhuma faixa desta passada é marcada
+            # fora de ordem (ou chave não inteira; não acontece na leitura por faixa da PK, a única que `_cabe` aceita):
+            # nenhuma faixa desta passada é marcada e a já marcada SAI, para o Sincronizar seguinte regravar inteiro
+            # (revisão S9-RC, 1: a faixa até a maior chave vista não provaria que as menores passaram)
+            rp[3] = False
+            self._regravacao_parcial_apagar([rp[0]])
+            self._commit()
             return
         rp[2] = k
 
@@ -7408,11 +7426,24 @@ class CargaMapa(carga.Carga):
                           " VALUES (%%s,%%s,%%s,UTC_TIMESTAMP(3)) ON DUPLICATE KEY UPDATE assinatura=VALUES(assinatura),"
                           " execucao_id=VALUES(execucao_id), alterado_em=UTC_TIMESTAMP(3), versao=versao+1" % self.ctl,
                           (t, a, self.eid))
-            if getattr(self, "sinc", False) and "conector_mapa_assinatura_parcial" in self.__dict__.get("_criadas", ()):
-                # S9-C: tabela inteira com a assinatura nova: a faixa da queda deixa de valer (mesmo commit)
-                c.execute("DELETE FROM %s.conector_mapa_assinatura_parcial WHERE tabela_origem IN (%s)" % (
-                    self.ctl, ",".join(["%s"] * len(self._assin))), sorted(self._assin))
+        # S9-C: tabela inteira com a assinatura nova: a faixa da queda deixa de valer, também depois de um Iniciar
+        # (revisão S9-RC, 2: Sincronizar com M2 cai -> Iniciar com M3 -> mapa de volta a M2 -> a faixa velha de M2
+        # faria as linhas dela, já com o dado de M3, passarem como "iguais"). Mesmo commit da assinatura.
+        self._regravacao_parcial_apagar(sorted(self._assin))
         self._commit()
+
+    def _regravacao_parcial_apagar(self, tabelas):
+        """Tira a faixa guardada das tabelas (na transação corrente). Garante a tabela antes, também no Iniciar."""
+        if not tabelas:
+            return
+        from . import controle
+        ctl = self.ctl if str(self.ctl).startswith("`") else "`%s`" % self.ctl
+        ddl = next(st for st in controle.DDL.format(b=ctl).split(";\n")
+                   if "conector_mapa_assinatura_parcial (" in st)
+        self._garantir("conector_mapa_assinatura_parcial", ddl)
+        with self._c() as c:
+            c.execute("DELETE FROM %s.conector_mapa_assinatura_parcial WHERE tabela_origem IN (%s)" % (
+                self.ctl, ",".join(["%s"] * len(tabelas))), list(tabelas))
 
     def _itens_hospital_catalogo(self):
         """S8-E2 (ADR 0006, 4; regra 7): antes da fila, os códigos próprios do hospital que a edição oficial não tem
