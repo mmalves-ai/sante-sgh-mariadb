@@ -43,6 +43,7 @@ import {
   type SetorSadt,
   type ValorConferencia,
   type ValorCriticoLido,
+  esquemaRegistrarVisualizacaoPortal,
 } from '@sgh/contratos';
 import {
   type ContextoNucleo,
@@ -729,6 +730,55 @@ const GRAVACAO_SOLICITANTE = {
   tabelas: [...OPERACAO_CADASTRAR_SOLICITANTE.tabelas],
 } as const;
 
+/**
+ * sadt.registrarVisualizacaoPortal no banco do cliente: a primeira abertura do laudo publicado no portal (paciente ou
+ * médico externo). A publicação é a liberacao_resultado_portal deste estabelecimento: a retirada (situação diferente de
+ * liberado ou excluída) não existe para o portal (404); a vencida pelo prazo é recusada. A primeira abertura marca a
+ * publicação (primeira_visualizacao_em) e deixa no registro de acessos (acesso_resultado_portal) a ação (visualização ou
+ * download) e o IP de quem abriu; a repetida é recusada com "ja-visto" (o portal segue a leitura). A contagem das
+ * leituras (visualizacoes) fica com a leitura do resultado (registrarLeitura), que vem logo depois: aqui não soma.
+ */
+export const OPERACAO_VISUALIZACAO_PORTAL = definirOperacao({
+  nome: 'sadt.registrar-visualizacao-portal',
+  tabelas: ['liberacao_resultado_portal', 'acesso_resultado_portal'],
+  entrada: esquemaRegistrarVisualizacaoPortal,
+  async gravar(tx, e, ctx) {
+    const est = ctx.estabelecimento;
+    if (est === null || est === undefined)
+      throw recusa('sem-estabelecimento', 'Escolha o estabelecimento da sessão.');
+    const quando = new Date();
+    const [lp] = await tx.consultarParaAtualizar(
+      `SELECT id, versao, situacao, disponivel_ate, primeira_visualizacao_em, excluido_em
+         FROM liberacao_resultado_portal WHERE id = ? AND estabelecimento_id = ?`,
+      [e.liberacao, est],
+      { teto: 1 },
+    );
+    if (!lp || lp['excluido_em'] !== null)
+      throw new ErroOperacao(404, 'liberacao-inexistente', 'Laudo não encontrado', 'A liberação não existe.');
+    if (texto(lp['situacao']) !== 'liberado')
+      throw recusa('liberacao-substituida', 'Esta versão do laudo foi substituída.');
+    const ate = lp['disponivel_ate'];
+    if (ate !== null && ate !== undefined && new Date(ate as string | Date).getTime() <= quando.getTime())
+      throw recusa('liberacao-vencida', 'O prazo de publicação deste laudo no portal terminou.');
+    if (lp['primeira_visualizacao_em'] !== null)
+      throw recusa('ja-visto', 'A visualização deste laudo já foi registrada.');
+    await tx.alterar('liberacao_resultado_portal', n(lp['id']), n(lp['versao']), {
+      primeira_visualizacao_em: quando,
+    });
+    await tx.incluir('acesso_resultado_portal', {
+      liberacao_resultado_portal_id: n(lp['id']),
+      operacao: 'inclusao',
+      ocorrido_em: quando,
+      usuario_id: ctx.usuario ?? null,
+      tipo_acesso: e.acao,
+      endereco_ip: e.ip.slice(0, 45),
+      detalhe: 'primeira abertura no portal',
+    });
+    return { liberacao: n(lp['id']) };
+  },
+  alvo: (_e, r) => ({ tabela: 'liberacao_resultado_portal', id: r.liberacao }),
+});
+
 export class PortaSadtPropria implements PortaSadt {
   readonly destino = 'banco' as const;
   private readonly executor: Executor;
@@ -793,6 +843,18 @@ export class PortaSadtPropria implements PortaSadt {
       });
       return {
         resultado: { solicitante: Number(r.resultado.solicitante) },
+        repetida: r.repetida,
+        trilha: r.trilha,
+      };
+    }
+    if (op === 'sadt.registrarVisualizacaoPortal') {
+      const r = await this.executor.executar(OPERACAO_VISUALIZACAO_PORTAL, c.cliente, entrada, {
+        ...ctx,
+        cliente: c.cliente,
+        estabelecimento: c.estabelecimento,
+      });
+      return {
+        resultado: { liberacao: Number(r.resultado.liberacao) },
         repetida: r.repetida,
         trilha: r.trilha,
       };
