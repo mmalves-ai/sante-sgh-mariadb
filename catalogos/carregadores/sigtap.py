@@ -154,16 +154,51 @@ def _q(v):
     return "'" + str(v).replace("\\", "\\\\").replace("'", "''") + "'"
 
 
-def _upsert(banco, tabela, colunas, linhas, atualizar, antes=()):
-    if not linhas:
-        return
-    upd = ", ".join(list(antes) + [f"{c} = VALUES({c})" for c in atualizar]) + ", alterado_em = UTC_TIMESTAMP(3)"
+def sql_upsert(tabela, colunas, linhas, atualizar, antes=(), depois=()):
+    """O texto do INSERT ... ON DUPLICATE KEY UPDATE em lotes. As atribuições valem da esquerda para a direita (a
+    seguinte já vê o valor novo): `antes`, as de `atualizar`, `alterado_em` e, por último, `depois`."""
+    upd = ", ".join(list(antes) + [f"{c} = VALUES({c})" for c in atualizar] + ["alterado_em = UTC_TIMESTAMP(3)"]
+                    + list(depois))
     partes = []
     for i in range(0, len(linhas), LOTE):
         vals = ",\n".join("(" + ", ".join(_q(v) for v in ln) + ")" for ln in linhas[i:i + LOTE])
         partes.append(f"INSERT INTO {tabela} ({', '.join(colunas)}) VALUES\n{vals}\n"
                       f"ON DUPLICATE KEY UPDATE {upd};")
-    _sql(banco, "SET NAMES utf8mb4;\n" + "\n".join(partes))
+    return "\n".join(partes)
+
+
+def _upsert(banco, tabela, colunas, linhas, atualizar, antes=(), depois=()):
+    if not linhas:
+        return
+    _sql(banco, "SET NAMES utf8mb4;\n" + sql_upsert(tabela, colunas, linhas, atualizar, antes, depois))
+
+
+# S11-AC: o código que o pacote oficial (vigente ou histórico) traz é oficial. A linha que o conector gravou como item
+# do hospital (TBPROSUS, código ausente da competência carregada antes) vira a oficial: item_hospital FALSE, motivo
+# nulo, descrição, grupo, atributos, vigência e edição oficiais; o id e as ligações ficam (o mesmo do motivo_glosa no
+# carregador tiss). Sem isso a linha ficava item do hospital para sempre e a sincronização seguinte do conector
+# sobrescrevia o oficial com a TBPROSUS. `PROMOVER` vai no fim (as atribuições anteriores ainda veem item_hospital).
+PROMOVER = ("versao = versao + IF(item_hospital, 1, 0)", "motivo_item_hospital = NULL", "item_hospital = FALSE")
+PROC_VIGENTE_COLUNAS = ("codigo_sigtap", "descricao", "descricao_detalhada", "grupo_sigtap_id", "sexo",
+                        "idade_minima_meses", "idade_maxima_meses", "quantidade_maxima", "permanencia_dias", "pontos",
+                        "complexidade_dominio_sigtap_id", "financiamento_dominio_sigtap_id",
+                        "rubrica_dominio_sigtap_id", "ortese_protese", "vigencia_inicio", "versao_fonte", "ativo",
+                        "criado_em", "versao")
+PROC_VIGENTE_ATUALIZAR = ("descricao", "descricao_detalhada", "grupo_sigtap_id", "sexo", "idade_minima_meses",
+                          "idade_maxima_meses", "quantidade_maxima", "permanencia_dias", "pontos",
+                          "complexidade_dominio_sigtap_id", "financiamento_dominio_sigtap_id",
+                          "rubrica_dominio_sigtap_id", "ortese_protese", "versao_fonte", "ativo")
+PROC_HISTORICO_COLUNAS = ("codigo_sigtap", "descricao", "grupo_sigtap_id", "sexo", "idade_minima_meses",
+                          "idade_maxima_meses", "quantidade_maxima", "permanencia_dias", "pontos",
+                          "complexidade_dominio_sigtap_id", "ortese_protese", "ativo", "vigencia_inicio",
+                          "vigencia_fim", "versao_fonte", "criado_em", "versao")
+PROC_VIGENTE_ANTES = ("vigencia_inicio = IF(ativo AND NOT item_hospital, vigencia_inicio, VALUES(vigencia_inicio))",
+                      "vigencia_fim = IF(ativo AND NOT item_hospital, vigencia_fim, NULL)")
+PROC_HISTORICO_ATRIBUTOS = ("descricao", "grupo_sigtap_id", "sexo", "idade_minima_meses", "idade_maxima_meses",
+                            "quantidade_maxima", "permanencia_dias", "pontos", "complexidade_dominio_sigtap_id",
+                            "ortese_protese", "vigencia_inicio", "versao_fonte")
+PROC_HISTORICO_ANTES = tuple(f"{c} = IF(item_hospital, VALUES({c}), {c})" for c in PROC_HISTORICO_ATRIBUTOS) + (
+    "ativo = FALSE", "vigencia_fim = VALUES(vigencia_fim)")
 
 
 def _pacote():
@@ -378,19 +413,9 @@ def carregar(banco: str) -> dict:
                       did[("financiamento", r["fin"])] if r["fin"] else None,
                       did[("rubrica", r["rub"])] if r["rub"] else None,
                       c.startswith("07"), vig, ver, True, AGORA, 1])
-    _upsert(banco, "procedimento_sigtap",
-            ["codigo_sigtap", "descricao", "descricao_detalhada", "grupo_sigtap_id", "sexo", "idade_minima_meses",
-             "idade_maxima_meses", "quantidade_maxima", "permanencia_dias", "pontos",
-             "complexidade_dominio_sigtap_id", "financiamento_dominio_sigtap_id", "rubrica_dominio_sigtap_id",
-             "ortese_protese", "vigencia_inicio", "versao_fonte", "ativo", "criado_em", "versao"],
-            procs,
-            ["descricao", "descricao_detalhada", "grupo_sigtap_id", "sexo", "idade_minima_meses",
-             "idade_maxima_meses", "quantidade_maxima", "permanencia_dias", "pontos",
-             "complexidade_dominio_sigtap_id", "financiamento_dominio_sigtap_id", "rubrica_dominio_sigtap_id",
-             "ortese_protese", "versao_fonte", "ativo"],
-            # vigencia_inicio só muda na reativação de um procedimento que tinha saído do pacote
-            antes=["vigencia_inicio = IF(ativo, vigencia_inicio, VALUES(vigencia_inicio))",
-                   "vigencia_fim = IF(ativo, vigencia_fim, NULL)"])
+    # vigencia_inicio só muda na reativação de um procedimento que tinha saído do pacote (ou na promoção, S11-AC)
+    _upsert(banco, "procedimento_sigtap", PROC_VIGENTE_COLUNAS, procs, PROC_VIGENTE_ATUALIZAR,
+            antes=PROC_VIGENTE_ANTES, depois=PROMOVER)
     # CPE-C (decisão N?): procedimento revogado que o hospital usou (ex.: equivalência da CIHA) entra inativo, com a
     # vigência da competência histórica até a véspera do pacote histórico seguinte que já não o traz (senão, da
     # vigente: validação por data não aceita cobrança depois da revogação), para o de-para sigtap achar o código
@@ -408,12 +433,8 @@ def carregar(banco: str) -> dict:
                      _int(r["qt"], True), _int(r["perm"], True), _int(r["pontos"]),
                      did.get(("complexidade", r["cplx"])), c.startswith("07"), False, f"{hc[:4]}-{hc[4:]}-01",
                      vespera(hseg) if hseg else _Raw(f"DATE_SUB('{vig}', INTERVAL 1 DAY)"), hc, AGORA, 1])
-    _upsert(banco, "procedimento_sigtap",
-            ["codigo_sigtap", "descricao", "grupo_sigtap_id", "sexo", "idade_minima_meses", "idade_maxima_meses",
-             "quantidade_maxima", "permanencia_dias", "pontos", "complexidade_dominio_sigtap_id", "ortese_protese",
-             "ativo", "vigencia_inicio", "vigencia_fim", "versao_fonte", "criado_em", "versao"],
-            hlin, [], antes=["ativo = IF(item_hospital, ativo, FALSE)",
-                             "vigencia_fim = IF(item_hospital, vigencia_fim, VALUES(vigencia_fim))"])
+    _upsert(banco, "procedimento_sigtap", PROC_HISTORICO_COLUNAS, hlin, [], antes=PROC_HISTORICO_ANTES,
+            depois=PROMOVER)
     if hlin or hsem:
         AVISOS.append(f"procedimento_sigtap: {len(hlin)} procedimentos de edições anteriores, ausentes da competência "
                       f"{comp}, gravados inativos; {hsem} sem forma de organização ou sexo no pacote vigente, fora")
