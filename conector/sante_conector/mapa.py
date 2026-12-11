@@ -382,8 +382,11 @@ def condicao(spec):
                 "comparar": (mc.group(2), mc.group(3))}
     negar = spec.startswith("~")
     dentro = "?pai_ausente=dentro" in spec
+    # S11-B: `~COL>...?vazio=ausente`: na negação pela encadeada, a chave VAZIA (nula ou só espaços) também é "o pai
+    # não existe" (ex.: a agenda de nome vazio que a marcação cita: nenhuma agenda tem esse nome); só onde declarado
+    vazio = negar and "?vazio=ausente" in spec
     spec = spec[1:] if negar else spec
-    spec = spec.replace("?pai_ausente=dentro", "")
+    spec = spec.replace("?pai_ausente=dentro", "").replace("?vazio=ausente", "")
     m = _COND.fullmatch(spec)
     if not m:
         return None
@@ -397,7 +400,8 @@ def condicao(spec):
     return {"coluna": m.group(1), "passos": passos,
             "valores": None if m.group(3) is None else m.group(3).split(","), "regra": m.group(6) or "",
             "cod": (m.group(4), m.group(5)) if m.group(4) else None,
-            **({"negar": True} if negar else {}), **({"pai_ausente_dentro": True} if dentro else {})}
+            **({"negar": True} if negar else {}), **({"pai_ausente_dentro": True} if dentro else {}),
+            **({"vazio_ausente": True} if vazio and passos else {})}
 
 
 _COD_COMPOSTO = re.compile(r"([a-z][a-z0-9_]*)\.\(([a-z0-9_]+(?:,[a-z0-9_]+)+)\)=\(((?:valor|=[^,()]*)"

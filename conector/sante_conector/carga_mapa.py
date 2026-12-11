@@ -1879,6 +1879,10 @@ class CargaMapa(carga.Carga):
             if cond.get("negar"):  # recusas-fase3: `~` = o pai NÃO existe (ambíguo: falsa, com a pendência)
                 if pr == "pai_inexistente":
                     return True
+                if not pr and cond.get("vazio_ausente"):  # S11-B: `?vazio=ausente`, a chave vazia não acha pai
+                    cru = linha.get(cond["coluna"])
+                    if cru is None or (isinstance(cru, str) and cru.strip() == ""):
+                        return True
                 if pr and pend is not None:
                     pend.append((pr, "media"))
                 return False
