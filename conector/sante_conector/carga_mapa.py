@@ -1898,7 +1898,8 @@ class CargaMapa(carga.Carga):
                     return True
                 if not pr and cond.get("vazio_ausente"):  # S11-B: `?vazio=ausente`, a chave vazia não acha pai
                     cru = linha.get(cond["coluna"])
-                    if cru is None or (isinstance(cru, str) and cru.strip() == ""):
+                    # S13-M: o leitor entrega o texto em bytes crus (OCTETS): `b""` também é a chave vazia
+                    if cru is None or (isinstance(cru, (str, bytes, bytearray)) and not self._chave(cru).strip()):
                         return True
                 if pr and pend is not None:
                     pend.append((pr, "media"))
