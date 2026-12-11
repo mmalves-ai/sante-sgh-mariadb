@@ -376,6 +376,18 @@ PROVISORIO = {"TBCONVEN": "fonte_pagadora", "TBCBOPRO": "profissional"}
 # S11-B: inversão do período até a qual a ocupação com a alta no início ou antes colapsa no fim (início = fim)
 _INVERSAO_CURTA = datetime.timedelta(days=2)
 
+
+def _ponto_fora_dos_periodos(ponto, periodos):
+    """S11-BC: o instante do período colapsado (início = fim) fora de todo período (início, fim) do grupo: enquanto
+    algum o cobre (início <= ponto < fim), o ponto vai ao fim dele (a troca de leito no mesmo instante vale)."""
+    mudou = True
+    while mudou:
+        mudou = False
+        for a, b in periodos:
+            if a <= ponto < b:
+                ponto, mudou = b, True
+    return ponto
+
 class _CheckOutro(Exception):
     """M2: CHECK fora da gramática simples (função, tipo misto): avaliada no servidor."""
 
@@ -4433,14 +4445,18 @@ class CargaMapa(carga.Carga):
                     out[(dt, c["destino"])] = {}
                     continue
                 grupos = {k: [] for k, _, _ in invertidas.values()}
-                nomes, it = self.lt.ler_tudo(p["tabela"], colunas=list(dict.fromkeys([g, di, hi])))
-                for x in it:  # 2ª passada: os inícios dos grupos invertidos
+                periodos = {k: [] for k in grupos}  # S11-BC: os períodos coerentes do grupo (início, fim)
+                nomes, it = self.lt.ler_tudo(p["tabela"], colunas=list(dict.fromkeys([g, di, hi, df, hf])))
+                for x in it:  # 2ª passada: os inícios (e os períodos coerentes) dos grupos invertidos
                     d = dict(zip(nomes, x))
                     k = self._chave(d[g])
                     if k in grupos:
                         a = _data_hora(d[di], d[hi])[0]
                         if a is not None:
                             grupos[k].append(a)
+                            b = _data_hora(d[df], d[hf])[0]
+                            if b is not None and b >= a:
+                                periodos[k].append((a, b))
                 fim_pai = {}
                 if len(partes) == 3:
                     pt, pc = partes[1].split(".")
@@ -4467,7 +4483,12 @@ class CargaMapa(carga.Carga):
                             # do grupo têm 1 a 2 dias, a saída no dia da alta ou um antes): o início registrado é
                             # posterior à alta (impossível); o período colapsa no menor entre a saída e a alta
                             # (início = fim, encerrada), dentro da internação, com o aviso aberto
-                            m[chv] = ("colapsa", fp)
+                            # S11-BC: o ponto não pode cair dentro de outro período do grupo (o paciente em dois
+                            # leitos ao mesmo tempo): coberto, vai ao fim do período que o cobre; passando da alta,
+                            # não há ponto coerente e fica a recusa pelo CHECK (como na inversão longa)
+                            ponto = _ponto_fora_dos_periodos(min(b, fp), periodos.get(k, ()))
+                            if ponto <= fp:
+                                m[chv] = ("colapsa", ponto)
                         # S10-R1C: alta no início ou antes: nem vigente nem fim coerente; fica o fim da origem e a
                         # recusa pelo CHECK do período (nunca "encerrada sem fim")
                 out[(dt, c["destino"])] = m
@@ -4486,7 +4507,7 @@ class CargaMapa(carga.Carga):
                 continue  # o fim gravado não está invertido (já corrigido na origem): fica o da origem
             x = m[chave]
             if isinstance(x, tuple):  # S11-B: inversão curta com a alta no início ou antes: início = fim
-                x = min(b, x[1])
+                x = x[1]  # S11-BC: o ponto já sai do preparo fora dos outros períodos do grupo e até a alta
                 v[ini] = v[dc] = x
                 for y in (ini, dc):
                     if y in nomes:

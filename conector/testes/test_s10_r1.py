@@ -99,6 +99,36 @@ class OcupacaoComFimInvertido(unittest.TestCase):
         self.assertEqual((v["data_hora_inicio"], v["data_hora_fim"]), (TS(2024, 5, 1, 6, 0), TS(2024, 5, 1, 6, 0)))
         self.assertIn("periodo_invertido", pend)
 
+    def test_s11bc_ponto_coberto_pela_ocupacao_anterior_vai_ao_fim_dela(self):
+        """S11-BC (revisão: as 3 linhas medidas têm ocupação anterior na mesma internação): o ponto do colapso nunca
+        cai dentro de outro período do grupo (o paciente em dois leitos ao mesmo tempo); vai ao fim do anterior."""
+        ant = (0, 9, 1, 1, 2, D(2024, 4, 28), "1000", D(2024, 5, 1), "1700")  # cobre a saída de 15 h
+        a = (1, 9, 1, 1, 1, D(2024, 5, 2), "0900", D(2024, 5, 1), "1500")
+        cm, p = self._mk([ant, a], [(9, D(2024, 5, 1), "1800")])
+        v, pend = self._rodar(cm, p, a)
+        self.assertEqual((v["data_hora_inicio"], v["data_hora_fim"]), (TS(2024, 5, 1, 17, 0), TS(2024, 5, 1, 17, 0)))
+        self.assertEqual(v["situacao"], "encerrada")
+        self.assertIn("periodo_invertido", pend)
+        va, _ = self._rodar(cm, p, ant)  # o anterior fica como está, sem sobreposição com o ponto
+        self.assertEqual(va["data_hora_fim"], TS(2024, 5, 1, 17, 0))
+
+    def test_s11bc_anterior_terminando_na_saida_nao_desloca(self):
+        ant = (0, 9, 1, 1, 2, D(2024, 4, 28), "1000", D(2024, 5, 1), "1500")  # troca de leito no mesmo instante
+        a = (1, 9, 1, 1, 1, D(2024, 5, 2), "0900", D(2024, 5, 1), "1500")
+        cm, p = self._mk([ant, a], [(9, D(2024, 5, 1), "1800")])
+        v, _ = self._rodar(cm, p, a)
+        self.assertEqual(v["data_hora_fim"], TS(2024, 5, 1, 15, 0))
+
+    def test_s11bc_anterior_passando_da_alta_mantem_a_recusa(self):
+        """Sem ponto coerente (o anterior cobre até depois da alta): fica a recusa pelo CHECK, sem o aviso."""
+        ant = (0, 9, 1, 1, 2, D(2024, 4, 28), "1000", D(2024, 5, 1), "1900")
+        a = (1, 9, 1, 1, 1, D(2024, 5, 2), "0900", D(2024, 5, 1), "1500")
+        cm, p = self._mk([ant, a], [(9, D(2024, 5, 1), "1800")])
+        v, pend = self._rodar(cm, p, a)
+        self.assertEqual(v["data_hora_fim"], TS(2024, 5, 1, 15, 0))
+        self.assertLess(v["data_hora_fim"], v["data_hora_inicio"])
+        self.assertNotIn("periodo_invertido", pend)
+
     def test_s11b_inversao_curta_sem_alta_segue_vigente(self):
         a = (1, 9, 1, 1, 1, D(2024, 5, 2), "0800", D(2024, 5, 1), "0700")
         cm, p = self._mk([a], [(9, None, None)])

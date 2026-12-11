@@ -2,6 +2,7 @@
 motor de colunas (`_valores` sobre o plano real do mapa), com os TIPOS REAIS da origem (catálogo da cópia: RICTRLOC.REG
 INTEGER; REPACAGD.NOME/CRM texto, vazio e não nulo nas 4 linhas medidas). Só dados falsos."""
 import datetime
+import os
 import unittest
 
 try:
@@ -42,6 +43,49 @@ class OcupacaoOrfaDaInternacao(unittest.TestCase):
                / "99zz_s11b_ocupacao_leito_migrada_sem_internacao_tabelas.sql").read_text()
         self.assertIn("CHECK (internacao_id IS NOT NULL OR origem = 'migracao')", sql)
         self.assertIn("DROP CONSTRAINT IF EXISTS ck_ocupacao_leito_internacao_informada", sql)
+
+
+
+@unittest.skipUnless(os.path.isdir("/app/sante_conector") and os.path.isdir("/app/db/migracoes"),
+                     "só no container do conector, com o MariaDB")
+class OcupacaoOrfaNoBanco(unittest.TestCase):
+    """S11-BC (revisão): no banco de teste, com o DDL real da ocupação de leito (07_INT/99zz_s11b aplicada duas vezes,
+    idempotente): a ocupação migrada entra com internação NULL e a do sistema (ou da integração) é recusada pelo CHECK
+    ck_ocupacao_leito_internacao_informada (4025). Sem dado real. Escrito, não rodado (BRIEF: só no container)."""
+    BANCO = "s11b_ocupacao_orfa_teste"
+
+    def test_migrada_entra_com_internacao_nula_e_a_do_sistema_recusa(self):
+        import pymysql
+        from sante_conector import banco, conferencia, mapa
+        ddl = mapa.ler_ddl(conferencia.RAIZ_APP)["ocupacao_leito"]
+        root = banco.conectar(None, multi=True)
+        try:
+            with root.cursor() as c:
+                c.execute("DROP DATABASE IF EXISTS `%s`" % self.BANCO)
+                c.execute("CREATE DATABASE `%s` CHARACTER SET utf8mb4 COLLATE utf8mb4_uca1400_ai_ci" % self.BANCO)
+                c.execute("USE `%s`" % self.BANCO)
+                c.execute(conferencia._sem_fk(ddl["create"]))
+                for _ in range(2):  # idempotente
+                    for a in ddl["alter"]:
+                        if "FOREIGN KEY" not in a:
+                            c.execute(a)
+                ins = ("INSERT INTO ocupacao_leito (estabelecimento_id, internacao_id, leito_hospitalar_id,"
+                       " unidade_internacao_id, acomodacao_id, data_hora_inicio, data_hora_fim, situacao, origem,"
+                       " criado_em) VALUES (1, NULL, 1, 1, 1, '2020-03-01 10:00', '2020-03-02 09:00', 'encerrada', %s,"
+                       " UTC_TIMESTAMP(3))")
+                c.execute(ins, ("migracao",))
+                c.execute("SELECT COUNT(*) FROM ocupacao_leito WHERE internacao_id IS NULL AND origem = 'migracao'")
+                self.assertEqual(c.fetchone()[0], 1)
+                for origem in ("sistema", "integracao"):
+                    with self.assertRaises(pymysql.err.OperationalError) as e:
+                        c.execute(ins, (origem,))
+                    self.assertEqual(e.exception.args[0], 4025, origem)
+                c.execute("SELECT COUNT(*) FROM ocupacao_leito")
+                self.assertEqual(c.fetchone()[0], 1)
+        finally:
+            with root.cursor() as c:
+                c.execute("DROP DATABASE IF EXISTS `%s`" % self.BANCO)
+            root.close()
 
 
 class MarcacaoDeAgendaSemNome(unittest.TestCase):
