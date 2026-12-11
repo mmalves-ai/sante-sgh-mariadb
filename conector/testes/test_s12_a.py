@@ -52,11 +52,11 @@ class ProcedimentoDoItemPelaTabelaDoConvenio(unittest.TestCase):
     COD_PROCEDIMENTO INTEGER); o orçamento (FCORCAME.CON INTEGER) aponta o convênio (TBCONVEN.THM INTEGER): vale a
     tabela do convênio, como no modelo de orçamento, e não fica ambíguo (antes: CHECK de alvo, 4025)."""
 
-    def _item(self, thm_conv):
+    def _item(self, thm_conv, con=7, procto=((10, 1, 31001), (20, 2, 31001))):
         cols = ["COD", "PROCTO", "TIPO", "SUBTIPO", "NOME", "VALOR", "QTDE"]
-        dados = {"FCORLAME": (cols, []), "FCORCAME": (["COD", "CON"], [(1, 7)]),
+        dados = {"FCORLAME": (cols, []), "FCORCAME": (["COD", "CON"], [(1, con)]),
                  "TBCONVEN": (["COD", "THM"], [(7, thm_conv)]),
-                 "TBPROCTO": (["ID", "ID_TBCTRTHM", "COD_PROCEDIMENTO"], [(10, 1, 31001), (20, 2, 31001)])}
+                 "TBPROCTO": (["ID", "ID_TBCTRTHM", "COD_PROCEDIMENTO"], list(procto))}
         cm = C4._mk(dados, {"FCORCAME": {"1": C4.gravada(50)},
                             "TBPROCTO": {"10": C4.gravada(110), "20": C4.gravada(120)}},
                     chaves={"FCORLAME": ["COD", "PROCTO", "TIPO", "SUBTIPO"], "FCORCAME": ["COD"],
@@ -77,6 +77,16 @@ class ProcedimentoDoItemPelaTabelaDoConvenio(unittest.TestCase):
         v, pend = self._item(9)
         self.assertIsNone(v)
         self.assertTrue(pend)
+
+    def test_sem_convenio_ou_sem_tabela_ou_codigo_so_em_outra_tabela_fica_visivel(self):
+        """Medido na cópia (11/12): FCORLAME tem 1 linha, com convênio e THM, e o código em 2 tabelas (antes ambígua,
+        agora resolvida); nenhuma linha resolvia antes e deixa de resolver. Decisão: sem a tabela do convênio do
+        orçamento não se escolhe preço de outra tabela; a linha fica recusada e visível (CHECK de alvo)."""
+        for caso in ({"thm_conv": 2, "con": None}, {"thm_conv": None},
+                     {"thm_conv": 2, "procto": ((10, 1, 31001),)}):
+            v, pend = self._item(**caso)
+            self.assertIsNone(v, caso)
+            self.assertTrue(pend, caso)
 
 
 if __name__ == "__main__":
