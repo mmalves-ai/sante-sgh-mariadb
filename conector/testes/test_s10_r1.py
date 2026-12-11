@@ -119,15 +119,19 @@ class OcupacaoComFimInvertido(unittest.TestCase):
         v, _ = self._rodar(cm, p, a)
         self.assertEqual(v["data_hora_fim"], TS(2024, 5, 1, 15, 0))
 
-    def test_s11bc_anterior_passando_da_alta_mantem_a_recusa(self):
-        """Sem ponto coerente (o anterior cobre até depois da alta): fica a recusa pelo CHECK, sem o aviso."""
+    def test_s12b2_anterior_passando_da_alta_colapsa_no_fim_dele(self):
+        """S12-B2 (as 2 recusas medidas: outra ocupação do grupo termina 1 e 5 dias depois da alta): o ponto vai ao
+        fim do período que o cobre, mesmo além da alta (data que a origem registrou, nenhuma inventada), com o aviso;
+        o anterior fica como está e a linha não é descartada nem recusada."""
         ant = (0, 9, 1, 1, 2, D(2024, 4, 28), "1000", D(2024, 5, 1), "1900")
         a = (1, 9, 1, 1, 1, D(2024, 5, 2), "0900", D(2024, 5, 1), "1500")
         cm, p = self._mk([ant, a], [(9, D(2024, 5, 1), "1800")])
         v, pend = self._rodar(cm, p, a)
-        self.assertEqual(v["data_hora_fim"], TS(2024, 5, 1, 15, 0))
-        self.assertLess(v["data_hora_fim"], v["data_hora_inicio"])
-        self.assertNotIn("periodo_invertido", pend)
+        self.assertEqual((v["data_hora_inicio"], v["data_hora_fim"]), (TS(2024, 5, 1, 19, 0), TS(2024, 5, 1, 19, 0)))
+        self.assertEqual(v["situacao"], "encerrada")
+        self.assertIn("periodo_invertido", pend)
+        va, _ = self._rodar(cm, p, ant)
+        self.assertEqual(va["data_hora_fim"], TS(2024, 5, 1, 19, 0))
 
     def test_s11b_inversao_curta_sem_alta_segue_vigente(self):
         a = (1, 9, 1, 1, 1, D(2024, 5, 2), "0800", D(2024, 5, 1), "0700")

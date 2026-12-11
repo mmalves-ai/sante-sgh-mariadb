@@ -227,7 +227,7 @@ class Plano(unittest.TestCase):
         sit = lambda col, v: self._valor_de("CCAGENDA", "agendamento_cirurgico", col, "situacao", v)
         for cod, esperado in (("C", "confirmado"), ("A", "confirmado"), ("S", "realizado"), ("N", "nao_informada"),
                               ("R", "agendado"), ("X", "cancelado"), ("F", "cancelado"), ("U", "suspenso"),
-                              ("HR", "horario_bloqueado"), ("Q", "horario_bloqueado")):
+                              ("HR", "agendado"), ("Q", "horario_bloqueado")):
             self.assertEqual(sit("ID_TBSITAGE", cod), (esperado, []), cod)
         self.assertEqual(sit("ID_TBSITAGE", "ZZ"), (None, ["valor_fora_do_dominio"]))
         self.assertEqual(sit("ID_TBSITAGE", None), (None, []))

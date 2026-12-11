@@ -4492,11 +4492,12 @@ class CargaMapa(carga.Carga):
                             # posterior à alta (impossível); o período colapsa no menor entre a saída e a alta
                             # (início = fim, encerrada), dentro da internação, com o aviso aberto
                             # S11-BC: o ponto não pode cair dentro de outro período do grupo (o paciente em dois
-                            # leitos ao mesmo tempo): coberto, vai ao fim do período que o cobre; passando da alta,
-                            # não há ponto coerente e fica a recusa pelo CHECK (como na inversão longa)
-                            ponto = _ponto_fora_dos_periodos(min(b, fp), periodos.get(k, ()))
-                            if ponto <= fp:
-                                m[chv] = ("colapsa", ponto)
+                            # leitos ao mesmo tempo): coberto, vai ao fim do período que o cobre
+                            # S12-B2 (medido na cópia: as 2 recusas que sobraram têm outra ocupação do grupo terminando
+                            # 1 e 5 dias depois da alta): o ponto além da alta é sempre o fim de um período coerente
+                            # do grupo (a troca de leito que a origem registrou; nenhuma data é inventada e a
+                            # incoerência com a alta já é do outro período), então o colapso vale sempre aqui
+                            m[chv] = ("colapsa", _ponto_fora_dos_periodos(min(b, fp), periodos.get(k, ())))
                         # S10-R1C: alta no início ou antes: nem vigente nem fim coerente; fica o fim da origem e a
                         # recusa pelo CHECK do período (nunca "encerrada sem fim")
                 out[(dt, c["destino"])] = m

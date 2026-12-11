@@ -207,7 +207,7 @@ CCAGENDA	ID_TBSITAGE	agendamento_cirurgico.situacao	V	cancelado	L6-16 r3b: situa
 CCAGENDA	ID_TBSITAGE	agendamento_cirurgico.situacao	W	cancelado	L6-16 r3b: situação da origem (mesmo domínio de TBSITAGE.COD, evidência do L6-04): Alta
 CCAGENDA	ID_TBSITAGE	agendamento_cirurgico.situacao	Z	cancelado	L6-16 r3b: situação da origem (mesmo domínio de TBSITAGE.COD, evidência do L6-04): Outras intercorrências
 CCAGENDA	ID_TBSITAGE	agendamento_cirurgico.situacao	U	suspenso	L6-16 r3b: situação da origem (mesmo domínio de TBSITAGE.COD, evidência do L6-04): Suspenso
-CCAGENDA	ID_TBSITAGE	agendamento_cirurgico.situacao	HR	horario_bloqueado	L6-16 r3b: situação da origem (mesmo domínio de TBSITAGE.COD, evidência do L6-04): Horário reservado: não é cirurgia (recusa)
+CCAGENDA	ID_TBSITAGE	agendamento_cirurgico.situacao	HR	agendado	S12-B2 (medido 11/12: as 2 agendas HR da cópia não são bloqueio de grade, HORA_BLOQUEADA=F; a com prontuário tem cirurgião, procedimento e internação): horário reservado para a cirurgia é a cirurgia marcada (agendado); a reserva sem paciente segue recusada pelo CHECK do paciente; L6-16 r3b: situação da origem (mesmo domínio de TBSITAGE.COD, evidência do L6-04): Horário reservado
 CCAGENDA	ID_TBSITAGE	agendamento_cirurgico.situacao	Q	horario_bloqueado	L6-16 r3b: situação da origem (mesmo domínio de TBSITAGE.COD, evidência do L6-04): Feriado: não é cirurgia (recusa)
 CCAGENDA	ID_TBSITAGE	agendamento_cirurgico.situacao	P	horario_bloqueado	L6-16 r3b: situação da origem (mesmo domínio de TBSITAGE.COD, evidência do L6-04): Manutenção: não é cirurgia (recusa)
 CCAGENDA	QTSAN	agendamento_cirurgico.reserva_hemocomponente	1.000	1	L6-16 r3b: sangue reservado (quantidade maior que zero) -> TRUE
