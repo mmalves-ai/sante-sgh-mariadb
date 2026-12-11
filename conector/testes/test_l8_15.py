@@ -116,7 +116,7 @@ class Plano(unittest.TestCase):
         cs = self.cols("PSBENEFI", "beneficiario_plano")
         decl = {c["destino"]: (c["coluna"], c.get("via") or "") for c in self.mapa["colunas_decl"]
                 if c["tabela"] == "PSBENEFI" and c.get("destino")}
-        self.assertEqual(decl["beneficiario_plano.contrato_plano_id"], ("EMP", "ref:PSEMPBEN;pai_inexistente_lixo;lixo_se:PLANO=,0;lixo_se:ADESAO=~sentinela"))  # R3a (correção: a prova por linha)
+        self.assertEqual(decl["beneficiario_plano.contrato_plano_id"], ("EMP", "ref:PSEMPBEN;pai_inexistente_lixo;lixo_se:PLANO=,0;lixo_se:ADESAO=~sentinela||ADESAO=1899-12-31"))  # R3a (correção: a prova por linha)
         self.assertEqual(decl["beneficiario_plano.plano_comercializado_id"], ("PLANO", "ref:PSPLANOS"))
         self.assertEqual(decl["beneficiario_plano.pessoa_fisica_id"], ("@id:pessoa_fisica", ""))
         # obrigatórias do destino todas com fonte; situação presumida, nunca afirmada
@@ -215,7 +215,9 @@ class Plano(unittest.TestCase):
         self.assertEqual(cs["estabelecimento_id"]["coluna"], "@estabelecimento")
         decl = {c["destino"]: c.get("via") for c in self.mapa["colunas_decl"] if c["tabela"] == "PSVENDAS"
                 and c.get("destino")}
-        self.assertEqual(decl["proposta_adesao.plano_comercializado_id"], "ref:PSBENEFI>PLANO>PSPLANOS")
+        self.assertEqual(decl["proposta_adesao.plano_comercializado_id"], "ref:PSBENEFI>PLANO>PSPLANOS;pai_inexistente_lixo;lixo_se:ID_PSBENEFI;"
+                         "lixo_se:ID_PSBENEFI>PSBENEFI>PLANO=,0;lixo_se:ID_PSBENEFI>PSBENEFI>EMP=,0;"
+                         "lixo_se:ID_PSBENEFI>PSBENEFI>ADESAO=~sentinela||ID_PSBENEFI>PSBENEFI>ADESAO=1899-12-31")  # S13-C, S13-CC
         self.assertEqual(decl["proposta_adesao.contrato_plano_id"], "ref:PSBENEFI>EMP>PSEMPBEN")
 
     def test_modelo_de_email_entra_inativo(self):
