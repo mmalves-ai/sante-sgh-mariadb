@@ -1961,16 +1961,27 @@ class CargaMapa(carga.Carga):
         """Chaves das linhas cujo código `codigo_char` colide pela caixa num destino de chave única sem caixa."""
         # recusas-fase2 V3a: `#codigo_derivado:X:n[:prefixo]` de uma coluna só também entra (o prefixo de domínio não
         # tira a colisão pela caixa: 'GA' e 'Ga' colidem como 'A' e 'a'), senão a primeira lida vencia pela ordem
-        alvo = [c["coluna"] for dt in p["destinos"] for c in p["colunas"][dt]
-                if c["regra"] == "codigo_char" and c["destino"] in self._unicos_sem_caixa(dt)
-                and (not _especial(c["coluna"]) or (c["coluna"].startswith("#codigo_derivado:")
-                                                    and len(fontes_especial(c["coluna"])) == 1))]
-        if not alvo:
+        self._colide_sec = {}
+        opcoes = p.get("opcoes") or {}
+        alvo, sec = [], {}  # sec: coluna -> (destino, coluna destino) do secundário `opcional`
+        for dt in p["destinos"]:
+            for c in p["colunas"][dt]:
+                if c["regra"] == "codigo_char" and c["destino"] in self._unicos_sem_caixa(dt) \
+                        and (not _especial(c["coluna"]) or (c["coluna"].startswith("#codigo_derivado:")
+                                                            and len(fontes_especial(c["coluna"])) == 1)):
+                    if dt != p["destinos"][0] and (opcoes.get(dt) or {}).get("opcional"):
+                        # s13-b: no secundário opcional a colisão não recusa a linha (o principal é dela)
+                        sec.setdefault(c["coluna"], (dt, c["destino"]))
+                    else:
+                        alvo.append(c["coluna"])
+        alvo = list(dict.fromkeys(alvo))
+        alvo_sec = [c for c in sec if c not in alvo]
+        if not alvo and not alvo_sec:
             return set()
-        por_col = {c: {} for c in alvo}
+        por_col = {c: {} for c in alvo + alvo_sec}
         for linha, ch_sem in self._linhas_mapa(p):
             chave = ch_sem or "|".join(self._chave(linha[c]) for c in p["chave"])
-            for c in alvo:
+            for c in por_col:
                 if c.startswith("#codigo_derivado:"):
                     _, fonte, n, pre = (c.split(":") + [""])[:4]
                     y = sentinela.aplicar("codigo_char", linha[fonte])[0]
@@ -1982,6 +1993,16 @@ class CargaMapa(carga.Carga):
         saida = set()
         for c, cods in por_col.items():
             for grupo in sentinela.colisoes_caixa(cods):
+                if c in sec:
+                    # fica com o secundário só a variante igual, com a mesma caixa, ao código que já existe no
+                    # destino (a adoção por código acharia a mesma linha para todas); nenhuma igual: nenhuma grava
+                    dt, dc = sec[c]
+                    ja = {str(r[0]) for r in self._todas(
+                        f"SELECT `{dc}` FROM `{dt}` WHERE `{dc}` IN ({','.join(['%s'] * len(grupo))})", tuple(grupo))}
+                    for cod in grupo:
+                        if cod not in ja:
+                            self._colide_sec.setdefault(dt, set()).update(cods[cod])
+                    continue
                 for cod in grupo:
                     saida.update(cods[cod])
         return saida
@@ -3946,6 +3967,13 @@ class CargaMapa(carga.Carga):
             op = (p.get("opcoes") or {}).get(dt) or {}
             if op.get("se") and not self._cond(linha, op["se"], pend):  # destino_se: o secundário não grava
                 vals[dt], campos[dt] = [], []
+                continue
+            if chave in (getattr(self, "_colide_sec", None) or {}).get(dt, ()):
+                # s13-b: o código do secundário `opcional` colide pela caixa com o de outra linha e não é o que já
+                # existe no destino com a mesma caixa: o secundário não grava (não adota o do vizinho nem cria) e a
+                # linha fica, com o aviso codigo_colisao_caixa (ex.: 'm' Mês × 'M' Metro na unidade de dose)
+                vals[dt], campos[dt] = [], []
+                pend.append(("codigo_colisao_caixa", GRAVIDADE_REGRA["codigo_colisao_caixa"]))
                 continue
             if op.get("se_sem_ref") and not self._sem_ref(linha, op["se_sem_ref"]):
                 vals[dt], campos[dt] = [], []  # recusas-fase3: o pai existe na origem (gravado ou recusado)
