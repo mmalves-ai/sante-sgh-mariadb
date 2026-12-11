@@ -506,8 +506,9 @@ describe.skipIf(SEM_BANCO)('porta própria das contas médicas recebidas (MariaD
       };
       const conta = await nucleo.escrever({ cliente: CLIENTE, correlacao: 't2074' }, (e) =>
         e.inserir(
-          `INSERT INTO conta_portal_prestador (operadora_saude_id, prestador_rede_id, login, situacao, ativada_em, criado_em, versao)
-           VALUES (?, ?, 'portal.c2074', 'ativa', NOW(3), NOW(3), 1)`,
+          `INSERT INTO conta_portal_prestador (operadora_saude_id, prestador_rede_id, login, situacao, resumo_senha,
+             segredo_segundo_fator_cifrado, ativada_em, criado_em, versao)
+           VALUES (?, ?, 'portal.c2074', 'ativa', 'resumo-sintetico-c2074', 'segredo-sintetico-c2074', NOW(3), NOW(3), 1)`,
           [m.operadora, m.prestador],
         ),
       );
