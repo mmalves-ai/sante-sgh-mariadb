@@ -2,6 +2,8 @@
 - tabela 03, natureza das rubricas da folha -> natureza_rubrica (código, nome, descrição, vigência);
 - tabela 10, tipos de lotação tributária -> tabela_esocial ('esocial', '10') + codigo_esocial (código, descrição e, nos
   atributos, como preencher o número de inscrição).
+- tabela 08, classificação tributária -> tabela_esocial ('esocial', '08') + codigo_esocial (S12-C);
+- tabela 04, códigos FPAS -> fpas (código e descrição; as alíquotas de terceiros ficam nulas) (S12-C).
 
 Fonte: a mesma página pública das tabelas do leiaute do eSocial (gov.br/esocial) que o carregador logradouro lê,
 catalogos/cache/logradouro/tabelas.html, baixada por `python3 -I catalogos/baixar.py logradouro` e registrada com o
@@ -24,7 +26,7 @@ ARQUIVO = RAIZ / "catalogos/cache/logradouro/tabelas.html"
 REGISTRO = RAIZ / "catalogos/cache/registro.tsv"
 FONTE = "logradouro"  # o arquivo das tabelas do eSocial é registrado com o nome da primeira fonte que o usou
 URL = "https://www.gov.br/esocial/pt-br/documentacao-tecnica/leiautes-esocial-versao-s-1-3-nt-08-2026/tabelas.html"
-MINIMO = {"03": 100, "10": 5}  # abaixo disso o arquivo está truncado ou mudou de forma
+MINIMO = {"03": 100, "10": 5, "04": 20, "08": 10}  # abaixo disso o arquivo está truncado ou mudou de forma
 AVISOS = []
 
 
@@ -112,7 +114,29 @@ def ler(html):
             raise RuntimeError(f"esocial: tabela 10, linha {n}: código fora da forma ou repetido")
         cods.add(cod)
         lotacoes.append((cod, desc[:300], preench))
-    return {"03": naturezas, "10": lotacoes}
+    # S12-C (11/12/2026): tabela 04 (códigos FPAS) -> fpas e tabela 08 (classificação tributária) -> codigo_esocial da
+    # tabela '08'. A 04 tem linhas de terceiros com rowspan: a linha do FPAS é a que abre com o código de 3 dígitos.
+    t04 = _Tabela("04")
+    t04.feed(html)
+    if "fpas" not in t04.titulo.lower():
+        raise RuntimeError("esocial: a tabela 04 do arquivo não é a de códigos FPAS")
+    fpas, cods = [], set()
+    for n, cels in enumerate(t04.linhas, 1):
+        if not cels or not re.fullmatch(r"\d{3}", cels[0]):
+            continue
+        if len(cels) < 2 or not cels[1] or cels[0] in cods:
+            raise RuntimeError(f"esocial: tabela 04, linha {n}: FPAS sem descrição ou repetido")
+        cods.add(cels[0])
+        fpas.append((cels[0], cels[1][:255]))
+    if len(fpas) < MINIMO["04"]:
+        raise RuntimeError(f"esocial: só {len(fpas)} códigos FPAS na tabela 04; arquivo incompleto?")
+    classes, cods = [], set()
+    for n, (cod, desc) in enumerate(_tabela(html, "08", "classificação tributária", 2), 1):
+        if not re.fullmatch(r"\d{2}", cod) or cod in cods:
+            raise RuntimeError(f"esocial: tabela 08, linha {n}: código fora da forma ou repetido")
+        cods.add(cod)
+        classes.append((cod, desc[:300], None))
+    return {"03": naturezas, "10": lotacoes, "04": fpas, "08": classes}
 
 
 def versao():
@@ -137,9 +161,9 @@ def gerar_sql(tab, v):
     """Script idempotente da carga (sem acesso ao banco: testável)."""
     nat = ",\n".join(f"({_q(c)}, {_q(n)}, {_q(d)}, {_q(i)}, {_q(f)}, {_q(v)}, UTC_TIMESTAMP(3), 1)"
                      for c, n, d, i, f in tab["03"])
-    lot = ",\n".join(f"({_q(c)}, {_q(d)}, {_q(json.dumps({'preenchimento_numero_inscricao': p}, ensure_ascii=False))})"
-                     for c, d, p in tab["10"])
-    cods = ", ".join(_q(c) for c, _, _ in tab["10"])
+    lot = [(c, d, json.dumps({'preenchimento_numero_inscricao': p}, ensure_ascii=False)) for c, d, p in tab["10"]]
+    fpas = ",\n".join(f"({_q(c)}, {_q(d)}, {_q(v)}, UTC_TIMESTAMP(3), 1)" for c, d in tab["04"])
+    cods_fpas = ", ".join(_q(c) for c, _ in tab["04"])
     return f"""SET NAMES utf8mb4;
 START TRANSACTION;
 INSERT INTO natureza_rubrica (codigo_esocial, descricao, descricao_detalhada, vigencia_inicio, vigencia_fim, versao_fonte,
@@ -147,28 +171,50 @@ INSERT INTO natureza_rubrica (codigo_esocial, descricao, descricao_detalhada, vi
 {nat}
 ON DUPLICATE KEY UPDATE descricao = VALUES(descricao), descricao_detalhada = VALUES(descricao_detalhada),
   vigencia_fim = VALUES(vigencia_fim), versao_fonte = VALUES(versao_fonte);
-INSERT INTO tabela_esocial (fonte, codigo_oficial, descricao, url_fonte, versao_fonte, criado_em, versao)
-  SELECT 'esocial', '10', 'Tipos de lotação tributária', {_q(URL)}, {_q(v)}, UTC_TIMESTAMP(3), 1 FROM DUAL
-  WHERE NOT EXISTS (SELECT 1 FROM tabela_esocial WHERE fonte = 'esocial' AND codigo_oficial = '10');
-SET @t = (SELECT MIN(id) FROM tabela_esocial WHERE fonte = 'esocial' AND codigo_oficial = '10');
-UPDATE tabela_esocial SET versao_fonte = {_q(v)}, url_fonte = {_q(URL)}, quantidade_itens = {len(tab["10"])},
+{_codigos("10", "Tipos de lotação tributária", lot, v)}{_codigos("08", "Classificação tributária", tab["08"], v)}INSERT INTO fpas (codigo_fpas, descricao, versao_fonte, criado_em, versao) VALUES
+{fpas}
+ON DUPLICATE KEY UPDATE descricao = VALUES(descricao), vigencia_fim = NULL, versao_fonte = VALUES(versao_fonte);
+UPDATE fpas SET vigencia_fim = COALESCE(vigencia_fim, UTC_DATE()), versao_fonte = {_q(v)}
+  WHERE codigo_fpas NOT IN ({cods_fpas}) AND vigencia_fim IS NULL AND (vigencia_inicio IS NULL OR vigencia_inicio <= UTC_DATE());
+COMMIT;
+SELECT (SELECT COUNT(*) FROM natureza_rubrica WHERE versao_fonte = {_q(v)}),
+  {_contar("10", tab["10"])}, {_contar("08", tab["08"])},
+  (SELECT COUNT(*) FROM fpas WHERE vigencia_fim IS NULL AND codigo_fpas IN ({cods_fpas}));
+"""
+
+
+def _contar(oficial, linhas):
+    cods = ", ".join(_q(c) for c, _, _ in linhas)
+    return (f"(SELECT COUNT(*) FROM codigo_esocial c JOIN tabela_esocial t ON t.id = c.tabela_esocial_id WHERE t.fonte = "
+            f"'esocial' AND t.codigo_oficial = {_q(oficial)} AND c.vigencia_fim IS NULL AND c.codigo_esocial IN ({cods}))")
+
+
+def _codigos(oficial, descricao, linhas, v):
+    """Uma tabela do eSocial em tabela_esocial + codigo_esocial (linhas: código, descrição, atributos JSON ou None):
+    uma tabela_esocial por código oficial (o de-para codigo_esocial:<código> do conector acha o pai), uma linha por
+    código, atualizada a cada versão; o código que sai ganha fim de vigência; o item do hospital nunca é alterado."""
+    tmp = f"tmp_codigo_esocial_{oficial}"
+    vals = ",\n".join(f"({_q(c)}, {_q(d)}, {_q(a)})" for c, d, a in linhas)
+    cods = ", ".join(_q(c) for c, _, _ in linhas)
+    return f"""INSERT INTO tabela_esocial (fonte, codigo_oficial, descricao, url_fonte, versao_fonte, criado_em, versao)
+  SELECT 'esocial', {_q(oficial)}, {_q(descricao)}, {_q(URL)}, {_q(v)}, UTC_TIMESTAMP(3), 1 FROM DUAL
+  WHERE NOT EXISTS (SELECT 1 FROM tabela_esocial WHERE fonte = 'esocial' AND codigo_oficial = {_q(oficial)});
+SET @t = (SELECT MIN(id) FROM tabela_esocial WHERE fonte = 'esocial' AND codigo_oficial = {_q(oficial)});
+UPDATE tabela_esocial SET versao_fonte = {_q(v)}, url_fonte = {_q(URL)}, quantidade_itens = {len(linhas)},
   carregado_em = UTC_TIMESTAMP(3) WHERE id = @t;
-CREATE TEMPORARY TABLE tmp_lotacao_tributaria (codigo VARCHAR(20) NOT NULL, descricao VARCHAR(300) NOT NULL, atributos JSON);
-INSERT INTO tmp_lotacao_tributaria VALUES
-{lot};
-UPDATE codigo_esocial c JOIN tmp_lotacao_tributaria t ON t.codigo = c.codigo_esocial
+CREATE TEMPORARY TABLE {tmp} (codigo VARCHAR(20) NOT NULL, descricao VARCHAR(300) NOT NULL, atributos JSON);
+INSERT INTO {tmp} VALUES
+{vals};
+UPDATE codigo_esocial c JOIN {tmp} t ON t.codigo = c.codigo_esocial
   SET c.descricao = t.descricao, c.atributos = t.atributos, c.vigencia_fim = NULL, c.versao_fonte = {_q(v)}
   WHERE c.tabela_esocial_id = @t AND NOT c.item_hospital;
 INSERT INTO codigo_esocial (tabela_esocial_id, codigo_esocial, descricao, atributos, versao_fonte, criado_em, versao)
-  SELECT @t, t.codigo, t.descricao, t.atributos, {_q(v)}, UTC_TIMESTAMP(3), 1 FROM tmp_lotacao_tributaria t
+  SELECT @t, t.codigo, t.descricao, t.atributos, {_q(v)}, UTC_TIMESTAMP(3), 1 FROM {tmp} t
   WHERE NOT EXISTS (SELECT 1 FROM codigo_esocial c WHERE c.tabela_esocial_id = @t AND c.codigo_esocial = t.codigo);
 UPDATE codigo_esocial SET vigencia_fim = COALESCE(vigencia_fim, UTC_DATE()), versao_fonte = {_q(v)}
   WHERE tabela_esocial_id = @t AND NOT item_hospital AND codigo_esocial NOT IN ({cods}) AND vigencia_fim IS NULL
     AND (vigencia_inicio IS NULL OR vigencia_inicio <= UTC_DATE());
-DROP TEMPORARY TABLE tmp_lotacao_tributaria;
-COMMIT;
-SELECT (SELECT COUNT(*) FROM natureza_rubrica WHERE versao_fonte = {_q(v)}),
-  (SELECT COUNT(*) FROM codigo_esocial WHERE tabela_esocial_id = @t AND vigencia_fim IS NULL AND codigo_esocial IN ({cods}));
+DROP TEMPORARY TABLE {tmp};
 """
 
 
@@ -176,13 +222,15 @@ def carregar(banco: str) -> dict:
     if not ARQUIVO.exists():
         # nunca de outra fonte: sem o arquivo oficial, nada é carregado e o aviso fica no evento
         AVISOS.append("fonte das tabelas do eSocial não baixada: rode `python3 -I catalogos/baixar.py logradouro`")
-        return {"natureza_rubrica": 0, "codigo_esocial_10": 0}
+        return {"natureza_rubrica": 0, "codigo_esocial_10": 0, "codigo_esocial_08": 0, "fpas": 0}
     tab = ler(ARQUIVO.read_text(encoding="utf-8"))
     r = subprocess.run([str(RAIZ / "tools/db/sql.sh"), banco, "-N"], input=gerar_sql(tab, versao()),
                        capture_output=True, text=True)
     if r.returncode:
         raise RuntimeError(f"erro no SQL do carregador esocial: {r.stderr.strip()[:500]}")
-    nat, lot = (int(x) for x in r.stdout.strip().splitlines()[-1].split())
-    if nat != len(tab["03"]) or lot != len(tab["10"]):
-        raise RuntimeError(f"esocial: esperava {len(tab['03'])} naturezas e {len(tab['10'])} lotações, ficaram {nat} e {lot}")
-    return {"natureza_rubrica": nat, "codigo_esocial_10": lot}
+    nat, lot, cla, fp = (int(x) for x in r.stdout.strip().splitlines()[-1].split())
+    esperado = (len(tab["03"]), len(tab["10"]), len(tab["08"]), len(tab["04"]))
+    if (nat, lot, cla, fp) != esperado:
+        raise RuntimeError(f"esocial: esperava {esperado} (naturezas, lotações, classificações, FPAS); ficaram "
+                           f"{(nat, lot, cla, fp)}")
+    return {"natureza_rubrica": nat, "codigo_esocial_10": lot, "codigo_esocial_08": cla, "fpas": fp}
