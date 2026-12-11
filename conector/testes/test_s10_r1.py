@@ -119,15 +119,63 @@ class OcupacaoComFimInvertido(unittest.TestCase):
         v, _ = self._rodar(cm, p, a)
         self.assertEqual(v["data_hora_fim"], TS(2024, 5, 1, 15, 0))
 
-    def test_s11bc_anterior_passando_da_alta_mantem_a_recusa(self):
-        """Sem ponto coerente (o anterior cobre até depois da alta): fica a recusa pelo CHECK, sem o aviso."""
+    def test_s12b2_anterior_passando_da_alta_colapsa_no_fim_dele(self):
+        """S12-B2 (as 2 recusas medidas: outra ocupação do grupo termina 1 e 5 dias depois da alta): o ponto vai ao
+        fim do período que o cobre, mesmo além da alta (data que a origem registrou, nenhuma inventada), com o aviso;
+        o anterior fica como está e a linha não é descartada nem recusada."""
         ant = (0, 9, 1, 1, 2, D(2024, 4, 28), "1000", D(2024, 5, 1), "1900")
+        a = (1, 9, 1, 1, 1, D(2024, 5, 2), "0900", D(2024, 5, 1), "1500")
+        cm, p = self._mk([ant, a], [(9, D(2024, 5, 1), "1800")])
+        v, pend = self._rodar(cm, p, a)
+        self.assertEqual((v["data_hora_inicio"], v["data_hora_fim"]), (TS(2024, 5, 1, 19, 0), TS(2024, 5, 1, 19, 0)))
+        self.assertEqual(v["situacao"], "encerrada")
+        self.assertIn("periodo_invertido", pend)
+        self.assertIn("ponto_apos_alta", pend)  # S12-B2C: o aviso próprio do ponto além da alta
+        va, _ = self._rodar(cm, p, ant)
+        self.assertEqual(va["data_hora_fim"], TS(2024, 5, 1, 19, 0))
+
+    def test_s12b2c_cobertura_longa_alem_da_alta_mantem_a_recusa(self):
+        """S12-B2C (revisão): o fim vizinho meses depois da alta (digitação provável) não arrasta a ocupação: além de
+        `_ALEM_DA_ALTA`, fica o fim da origem e a recusa pelo CHECK, sem aviso de colapso."""
+        ant = (0, 9, 1, 1, 2, D(2024, 4, 28), "1000", D(2024, 9, 1), "1900")
         a = (1, 9, 1, 1, 1, D(2024, 5, 2), "0900", D(2024, 5, 1), "1500")
         cm, p = self._mk([ant, a], [(9, D(2024, 5, 1), "1800")])
         v, pend = self._rodar(cm, p, a)
         self.assertEqual(v["data_hora_fim"], TS(2024, 5, 1, 15, 0))
         self.assertLess(v["data_hora_fim"], v["data_hora_inicio"])
         self.assertNotIn("periodo_invertido", pend)
+        self.assertNotIn("ponto_apos_alta", pend)
+
+    def test_s12b2c_cadeia_de_periodos_dentro_do_teto(self):
+        """S12-B2C: dois períodos encadeados cobrem o ponto; ele vai ao fim do último (5 dias além da alta, dentro do
+        teto), com os dois avisos."""
+        p1 = (0, 9, 1, 1, 2, D(2024, 4, 28), "1000", D(2024, 5, 1), "1700")  # cobre a saída de 15 h
+        p2 = (2, 9, 1, 1, 3, D(2024, 5, 1), "1700", D(2024, 5, 6), "1200")  # cobre o fim do p1
+        a = (1, 9, 1, 1, 1, D(2024, 5, 2), "0900", D(2024, 5, 1), "1500")
+        cm, p = self._mk([p1, p2, a], [(9, D(2024, 5, 1), "1800")])
+        v, pend = self._rodar(cm, p, a)
+        self.assertEqual((v["data_hora_inicio"], v["data_hora_fim"]), (TS(2024, 5, 6, 12, 0), TS(2024, 5, 6, 12, 0)))
+        self.assertIn("periodo_invertido", pend)
+        self.assertIn("ponto_apos_alta", pend)
+
+    def test_s12b2c_cadeia_alem_do_teto_mantem_a_recusa(self):
+        p1 = (0, 9, 1, 1, 2, D(2024, 4, 28), "1000", D(2024, 5, 1), "1700")
+        p2 = (2, 9, 1, 1, 3, D(2024, 5, 1), "1700", D(2024, 5, 9), "1200")  # a cadeia passa 7 dias além da alta
+        a = (1, 9, 1, 1, 1, D(2024, 5, 2), "0900", D(2024, 5, 1), "1500")
+        cm, p = self._mk([p1, p2, a], [(9, D(2024, 5, 1), "1800")])
+        v, pend = self._rodar(cm, p, a)
+        self.assertLess(v["data_hora_fim"], v["data_hora_inicio"])
+        self.assertNotIn("periodo_invertido", pend)
+
+    def test_s12b2c_ponto_exatamente_na_alta_sem_aviso_de_alem(self):
+        """O período que cobre o ponto termina na própria alta: colapsa na alta, sem `ponto_apos_alta`."""
+        ant = (0, 9, 1, 1, 2, D(2024, 4, 28), "1000", D(2024, 5, 1), "1800")
+        a = (1, 9, 1, 1, 1, D(2024, 5, 2), "0900", D(2024, 5, 1), "1500")
+        cm, p = self._mk([ant, a], [(9, D(2024, 5, 1), "1800")])
+        v, pend = self._rodar(cm, p, a)
+        self.assertEqual((v["data_hora_inicio"], v["data_hora_fim"]), (TS(2024, 5, 1, 18, 0), TS(2024, 5, 1, 18, 0)))
+        self.assertIn("periodo_invertido", pend)
+        self.assertNotIn("ponto_apos_alta", pend)
 
     def test_s11b_inversao_curta_sem_alta_segue_vigente(self):
         a = (1, 9, 1, 1, 1, D(2024, 5, 2), "0800", D(2024, 5, 1), "0700")

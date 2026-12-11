@@ -301,7 +301,7 @@ GRAVIDADE_REGRA.update({"texto_controle_removido": "baixa"})  # CPE-C6: texto_em
 GRAVIDADE_REGRA.update({"fim_do_dia": "baixa", "periodo_invertido": "media", "destino_alternativo": "baixa",
                         "destino_alternativo_principal_mantido": "media", "pai_inexistente_criado": "baixa",
                         "periodo_aproximado": "baixa", "unidade_ausente": "media", "virada_de_dia": "baixa",
-                        "sem_item_a_gravar": "baixa"})
+                        "sem_item_a_gravar": "baixa", "ponto_apos_alta": "media"})
 GRAVIDADE_REGRA.update({"grupo_divergente_aguarda_sincronizar": "media"})
 GRAVIDADE_REGRA.update({"armazenamento_indefinido": "alta", "arquivo_divergente_no_armazenamento": "alta"})
 GRAVIDADE_REGRA.update({"duracao_ausente": "media", "escolha_pela_moda": "baixa", "escolha_pelo_maior": "baixa", "escolha_pelo_menor": "baixa",
@@ -376,6 +376,10 @@ PROVISORIO = {"TBCONVEN": "fonte_pagadora", "TBCBOPRO": "profissional"}
 # carga-velocidade V1-a: opções do destino que tiram a tabela com `adotar:` da gravação em bloco (fica linha a linha)
 # S11-B: inversão do período até a qual a ocupação com a alta no início ou antes colapsa no fim (início = fim)
 _INVERSAO_CURTA = datetime.timedelta(days=2)
+# S12-B2C: até onde o ponto do colapso pode ir além da alta (fim de outra ocupação do grupo; medido na cópia: 1 e 5 dias).
+# Mais longe que isso, o fim do outro período é erro de digitação provável: não se arrasta a ocupação até ele (fica a
+# recusa pelo CHECK, como na inversão longa). Dentro do teto, o aviso próprio `ponto_apos_alta` acompanha a linha.
+_ALEM_DA_ALTA = datetime.timedelta(days=7)
 
 
 def _ponto_fora_dos_periodos(ponto, periodos):
@@ -4492,11 +4496,16 @@ class CargaMapa(carga.Carga):
                             # posterior à alta (impossível); o período colapsa no menor entre a saída e a alta
                             # (início = fim, encerrada), dentro da internação, com o aviso aberto
                             # S11-BC: o ponto não pode cair dentro de outro período do grupo (o paciente em dois
-                            # leitos ao mesmo tempo): coberto, vai ao fim do período que o cobre; passando da alta,
-                            # não há ponto coerente e fica a recusa pelo CHECK (como na inversão longa)
+                            # leitos ao mesmo tempo): coberto, vai ao fim do período que o cobre
+                            # S12-B2 (medido na cópia: as 2 recusas que sobraram têm outra ocupação do grupo terminando
+                            # 1 e 5 dias depois da alta): o ponto além da alta é sempre o fim de um período coerente
+                            # do grupo (a troca de leito que a origem registrou; nenhuma data é inventada e a
+                            # incoerência com a alta já é do outro período), então o colapso vale aqui
+                            # S12-B2C: só até `_ALEM_DA_ALTA` além da alta e com o aviso próprio `ponto_apos_alta`;
+                            # mais longe, fica a recusa pelo CHECK (fim vizinho digitado errado não arrasta a ocupação)
                             ponto = _ponto_fora_dos_periodos(min(b, fp), periodos.get(k, ()))
-                            if ponto <= fp:
-                                m[chv] = ("colapsa", ponto)
+                            if ponto <= fp + _ALEM_DA_ALTA:
+                                m[chv] = ("colapsa", ponto, ponto > fp)
                         # S10-R1C: alta no início ou antes: nem vigente nem fim coerente; fica o fim da origem e a
                         # recusa pelo CHECK do período (nunca "encerrada sem fim")
                 out[(dt, c["destino"])] = m
@@ -4515,12 +4524,14 @@ class CargaMapa(carga.Carga):
                 continue  # o fim gravado não está invertido (já corrigido na origem): fica o da origem
             x = m[chave]
             if isinstance(x, tuple):  # S11-B: inversão curta com a alta no início ou antes: início = fim
-                x = x[1]  # S11-BC: o ponto já sai do preparo fora dos outros períodos do grupo e até a alta
+                x = x[1]  # S11-BC: o ponto já sai do preparo fora dos outros períodos do grupo e até `_ALEM_DA_ALTA` além da alta
                 v[ini] = v[dc] = x
                 for y in (ini, dc):
                     if y in nomes:
                         cs[nomes.index(y)] = x
                 pend.append(("periodo_invertido", "media", "inicio=fim=saida_ou_alta"))
+                if len(m[chave]) > 2 and m[chave][2]:  # S12-B2C: o ponto ficou além da alta (fim de outra ocupação)
+                    pend.append(("ponto_apos_alta", "media", "inicio=fim=fim_de_outra_ocupacao"))
                 continue
             v[dc] = x
             if dc in nomes:
