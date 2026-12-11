@@ -172,6 +172,18 @@ const lerUm = async (item: unknown) =>
   (await listarProtocolosPadrao(buscar({ protocolos: [protocolo([item])] })))[0]!.itens[0]!;
 
 describe('detalhes do item de protocolo no salvar (S10-P)', () => {
+  it('S12-P: o componente e a faixa lidos trazem o nome do item do catálogo para a tela', async () => {
+    const lida = {
+      ...solucaoLida,
+      componentes: solucaoLida.componentes.map((c) =>
+        c.tipo === 'componente_solucao' ? { ...c, itemNome: 'SORO FISIOLOGICO 0,9%' } : c,
+      ),
+      glicemia: solucaoLida.glicemia.map((g) => ({ ...g, itemNome: 'INSULINA REGULAR' })),
+    };
+    const d = detalhesDoItemLido(await lerUm(lida));
+    expect(d.componentesSolucao.map((c) => [c.item, c.itemNome])).toEqual([[11, 'SORO FISIOLOGICO 0,9%']]);
+    expect(d.glicemia.map((g) => [g.item, g.itemNome])).toEqual([[12, 'INSULINA REGULAR']]);
+  });
   it('lê só os componentes da solução e devolve o contrato estrito da API', async () => {
     const d = detalhesDoItemLido(await lerUm(solucaoLida));
     expect(d.componentesSolucao).toEqual([

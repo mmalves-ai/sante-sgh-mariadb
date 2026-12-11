@@ -46,29 +46,6 @@ export const esquemaExameLido = z
   .strict();
 export type ExameLido = z.infer<typeof esquemaExameLido>;
 
-// ── sadt.abrirRequisicao ──────────────────────────────────────────────────────────────────────────────
-
-export const esquemaAbrirRequisicao = z
-  .object({
-    /** O cabeçalho do atendimento (aberto no novo ou no outro sistema). */
-    atendimento: id,
-    /** Profissional que pede (vínculo × CBO) quando é do hospital; senão o médico externo do cadastro. */
-    solicitante: id.optional(),
-    medicoExterno: id.optional(),
-    /** Médico emissor da requisição (o executante do setor). */
-    emissor: id,
-    guia: livre(20).optional(),
-    senhaConvenio: livre(20).optional(),
-    dataAutorizacao: dataIso.optional(),
-    dataRequisicao: dataIso.optional(),
-  })
-  .strict()
-  .refine((e) => e.solicitante !== undefined || e.medicoExterno !== undefined, {
-    path: ['solicitante'],
-    message: 'Informe o médico solicitante.',
-  });
-export type AbrirRequisicaoEntrada = z.infer<typeof esquemaAbrirRequisicao>;
-
 // ── sadt.receberSolicitacao ───────────────────────────────────────────────────────────────────────────
 
 export const esquemaReceberSolicitacao = z
@@ -231,33 +208,6 @@ export const esquemaEmitirLaudo = z
     message: 'Informe o motivo da 2ª via.',
   });
 export type EmitirLaudoEntrada = z.infer<typeof esquemaEmitirLaudo>;
-
-// ── sadt.criarOrcamento ───────────────────────────────────────────────────────────────────────────────
-
-export const esquemaCriarOrcamento = z
-  .object({
-    /** Paciente do cadastro, quando tem; senão o nome como a recepção escreve. */
-    paciente: id.optional(),
-    nome: maiusculas(70).pipe(z.string().min(3, 'Informe o nome.')),
-    convenio: smallint.refine((c) => c > 0, 'Informe o convênio.'),
-    /** Setor do orçamento (o legado guarda um orçamento por ato). */
-    ato: smallint,
-    itens: z
-      .array(
-        z
-          .object({
-            exame: z.string().min(1).max(4),
-            /** Valor do exame (tabela do convênio; o mesmo tipo numérico do legado: 2 casas). */
-            valor: z.number().finite().min(0).max(9_999_999),
-          })
-          .strict(),
-      )
-      .min(1)
-      .max(80),
-    validadeDias: z.number().int().min(1).max(180).default(30),
-  })
-  .strict();
-export type CriarOrcamentoEntrada = z.infer<typeof esquemaCriarOrcamento>;
 
 /** Conversão do orçamento: o atendimento (aberto) que recebe os mesmos exames e valores (regra 13). */
 export const esquemaConverterOrcamento = z

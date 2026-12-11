@@ -293,6 +293,7 @@ function componenteDe(c: Record<string, unknown>) {
     caracteristicaDieta: numOuNull(c['caracteristica_dieta_id']),
     resposta: txt(c['resposta']),
     item: numOuNull(c['item_prescritivel_id']), // S9-P: o item do catálogo do componente da solução
+    itemNome: txt(c['item_nome']), // S12-P: o nome do item do catálogo, para a tela não mostrar só o id
     // S9-F: componente da solução (tipo 'componente_solucao'), com a etapa, a dose e o componente principal
     etapa: numOuNull(c['etapa']),
     dose: numOuNull(c['dose']),
@@ -324,6 +325,7 @@ function faixaGlicemiaDe(g: Record<string, unknown>) {
     unidade: numOuNull(g['unidade_prescricao_id']),
     via: numOuNull(g['via_de_uso_id']),
     item: numOuNull(g['item_prescritivel_id']),
+    itemNome: txt(g['item_nome']), // S12-P: o nome do item do catálogo da faixa
     itemNaoPadronizado: numOuNull(g['item_nao_padronizado_id']),
     justificativaNaoPadronizado: txt(g['justificativa_nao_padronizado']),
     justificativaAlergia: txt(g['justificativa_alergia']),
@@ -682,8 +684,9 @@ export class CadastroProtocolosPrescricaoPropria {
           `SELECT c.protocolo_prescricao_item_id AS it, c.tipo_componente, c.sequencia, c.insumo_id,
                     c.item_nao_padronizado_id, c.quantidade, c.unidade_prescricao_id, c.formula_calculo_dose_id,
                     c.kit_prescricao_id, c.item_de_kit, c.observacao_enfermagem, c.caracteristica_dieta_id, c.resposta,
-                    c.etapa, c.dose, c.componente_principal, c.item_prescritivel_id
+                    c.etapa, c.dose, c.componente_principal, c.item_prescritivel_id, ip.descricao AS item_nome
                FROM protocolo_prescricao_item_componente c
+               LEFT JOIN item_prescritivel ip ON ip.id = c.item_prescritivel_id
               WHERE c.protocolo_prescricao_item_id IN (${m}) AND c.excluido_em IS NULL
               ORDER BY c.protocolo_prescricao_item_id, c.tipo_componente, c.sequencia, c.id`,
         componenteDe,
@@ -708,8 +711,9 @@ export class CadastroProtocolosPrescricaoPropria {
         (m) =>
           `SELECT g.protocolo_prescricao_item_id AS it, g.sequencia, g.glicemia_minima, g.glicemia_maxima, g.dose,
                     g.unidade_prescricao_id, g.via_de_uso_id, g.item_prescritivel_id, g.item_nao_padronizado_id,
-                    g.justificativa_nao_padronizado, g.justificativa_alergia
+                    g.justificativa_nao_padronizado, g.justificativa_alergia, ip.descricao AS item_nome
                FROM protocolo_prescricao_item_glicemia g
+               LEFT JOIN item_prescritivel ip ON ip.id = g.item_prescritivel_id
               WHERE g.protocolo_prescricao_item_id IN (${m}) AND g.excluido_em IS NULL
               ORDER BY g.protocolo_prescricao_item_id, g.sequencia`,
         faixaGlicemiaDe,

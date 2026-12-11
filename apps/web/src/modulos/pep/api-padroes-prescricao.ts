@@ -48,6 +48,7 @@ const esquemaComponenteProtocolo = z.object({
   caracteristicaDieta: n,
   resposta: t,
   item: n.default(null), // S10-P: o item do catálogo do componente da solução
+  itemNome: t.default(null), // S12-P: o nome do item do catálogo (a tela mostra o nome, não o id)
   etapa: n.optional(),
   dose: n.optional(),
   principal: z.boolean().optional(),
@@ -69,6 +70,7 @@ const esquemaFaixaGlicemiaProtocolo = z.object({
   unidade: n,
   via: n,
   item: n,
+  itemNome: t.default(null), // S12-P: o nome do item do catálogo da faixa
   itemNaoPadronizado: n,
 });
 const esquemaItemProtocolo = z.object({
@@ -193,7 +195,7 @@ export function detalhesDoItemLido(i: ItemProtocoloLido): DetalhesItemProtocoloE
         sequencia: c.sequencia ?? k + 1,
         etapa: c.etapa ?? 1,
         item: c.item,
-        itemNome: '',
+        itemNome: c.itemNome ?? '',
         itemNaoPadronizado: c.itemNaoPadronizado,
         dose: c.dose ?? null,
         unidade: c.unidade,
@@ -213,7 +215,7 @@ export function detalhesDoItemLido(i: ItemProtocoloLido): DetalhesItemProtocoloE
       unidade: g.unidade,
       via: g.via,
       item: g.item,
-      itemNome: '',
+      itemNome: g.itemNome ?? '',
       itemNaoPadronizado: g.itemNaoPadronizado,
     })),
     condicoesSeNecessario: [...i.condicoesSeNecessario],

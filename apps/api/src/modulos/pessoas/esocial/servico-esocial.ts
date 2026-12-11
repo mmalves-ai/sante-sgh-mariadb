@@ -496,8 +496,9 @@ export class ServicoEsocial {
       s,
       E.pessoasEsocialFichaGravada.codigo,
       P.gerar,
+      // A trilha aponta para a ficha gravada (o id é o da ficha), não para o vínculo; o vínculo vai na chave.
       (r: { id: number }) => ({
-        tabela: 'vinculo_trabalho',
+        tabela: 'ficha_esocial_vinculo',
         id: String(r.id),
         chave: `vinculo:${vinculo}`,
       }),
