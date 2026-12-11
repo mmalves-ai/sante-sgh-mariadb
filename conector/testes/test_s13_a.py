@@ -15,7 +15,7 @@ except ImportError:
 COLS = ["ANOPRO", "MESPRO", "COD", "DIAG", "VAL_CAR", "CARGO", "PADRAO", "CLASSE", "UND_ADM", "AFINIDADE", "N_ORDEM"]
 
 
-def _rodar(ricontas=(), fcctaext=(), fcdiaext=(), gravadas=None, linha=(2021, 3, 100)):
+def _rodar(ricontas=(), fcctaext=(), fcdiaext=(), gravadas=None, linha=(2021, 3, 100), gravidade=False):
     dados = {"FCDIAINT": (COLS, []),
              "RICONTAS": (["ANOPRO", "MESPRO", "COD", "MATRIC"], list(ricontas)),
              "FCCTAEXT": (["ID", "ANOPRO", "MESPRO", "TIPO_CTA", "COD"], list(fcctaext)),
@@ -33,6 +33,8 @@ def _rodar(ricontas=(), fcctaext=(), fcdiaext=(), gravadas=None, linha=(2021, 3,
     if vals is None:  # descartada (lixo provado)
         return None, [x[0] for x in pend]
     seg = dict(vals["conta_hospitalar_segurado"][0][1]) if vals.get("conta_hospitalar_segurado") else {}
+    if gravidade:  # S13-AC: regra -> gravidade
+        return seg, {x[0]: x[1] for x in pend}
     return seg, [x[0] for x in pend]
 
 
@@ -41,6 +43,17 @@ class ContaDeOutraCompetencia(unittest.TestCase):
         seg, pend = _rodar(ricontas=[(2020, 2, 100, "M1")], gravadas={"RICONTAS": {"2020|2|100": C4.gravada(70)}})
         self.assertEqual(seg.get("conta_hospitalar_id"), 70)
         self.assertIn("valor_presumido", pend)
+
+    def test_conta_de_outra_competencia_deixa_aviso_medio(self):
+        # S13-AC (revisão S13-RA, MÉDIA): sem paciente nem atendimento no formulário para confirmar a conta, a ligação
+        # pelo código só nunca fica só na pendência baixa: o aviso MÉDIO conta_de_outra_competencia é visível
+        for kw in ({"ricontas": [(2020, 2, 100, "M1")], "gravadas": {"RICONTAS": {"2020|2|100": C4.gravada(70)}}},
+                   {"fcctaext": [(9, 2019, 5, "I", 100)], "gravadas": {"FCCTAEXT": {"9": C4.gravada(80)}}},
+                   {"fcctaext": [(9, 2024, 1, "E", 100)], "gravadas": {"FCCTAEXT": {"9": C4.gravada(81)}}}):
+            seg, grav = _rodar(gravidade=True, **kw)
+            self.assertIsNotNone(seg.get("conta_hospitalar_id"))
+            self.assertEqual(grav.get("conta_de_outra_competencia"), "media")
+            self.assertEqual(grav.get("valor_presumido"), "baixa")
 
     def test_conta_externa_em_outra_competencia_pelo_codigo(self):
         seg, pend = _rodar(fcctaext=[(9, 2024, 1, "E", 100)], gravadas={"FCCTAEXT": {"9": C4.gravada(81)}})
@@ -52,6 +65,7 @@ class ContaDeOutraCompetencia(unittest.TestCase):
                            gravadas={"RICONTAS": {"2021|3|100": C4.gravada(70)}})
         self.assertEqual(seg.get("conta_hospitalar_id"), 70)
         self.assertNotIn("valor_presumido", pend)
+        self.assertNotIn("conta_de_outra_competencia", pend)
 
     def test_codigo_ausente_em_tudo_segue_lixo(self):
         seg, _ = _rodar(ricontas=[(2020, 2, 7, "M1")], gravadas={"RICONTAS": {"2020|2|7": C4.gravada(70)}})
