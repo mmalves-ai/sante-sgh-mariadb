@@ -47,5 +47,37 @@ class NumeroDoOrcamentoPelaChave(unittest.TestCase):
         self.assertEqual(c["regra"], "texto")
 
 
+class ProcedimentoDoItemPelaTabelaDoConvenio(unittest.TestCase):
+    """FCORLAME.PROCTO (INTEGER) está em 2 tabelas de honorários na cópia (TBPROCTO.ID INTEGER, ID_TBCTRTHM INTEGER,
+    COD_PROCEDIMENTO INTEGER); o orçamento (FCORCAME.CON INTEGER) aponta o convênio (TBCONVEN.THM INTEGER): vale a
+    tabela do convênio, como no modelo de orçamento, e não fica ambíguo (antes: CHECK de alvo, 4025)."""
+
+    def _item(self, thm_conv):
+        cols = ["COD", "PROCTO", "TIPO", "SUBTIPO", "NOME", "VALOR", "QTDE"]
+        dados = {"FCORLAME": (cols, []), "FCORCAME": (["COD", "CON"], [(1, 7)]),
+                 "TBCONVEN": (["COD", "THM"], [(7, thm_conv)]),
+                 "TBPROCTO": (["ID", "ID_TBCTRTHM", "COD_PROCEDIMENTO"], [(10, 1, 31001), (20, 2, 31001)])}
+        cm = C4._mk(dados, {"FCORCAME": {"1": C4.gravada(50)},
+                            "TBPROCTO": {"10": C4.gravada(110), "20": C4.gravada(120)}},
+                    chaves={"FCORLAME": ["COD", "PROCTO", "TIPO", "SUBTIPO"], "FCORCAME": ["COD"],
+                            "TBCONVEN": ["COD"], "TBPROCTO": ["ID"]})
+        p = C4._plano("FCORLAME")
+        cm.seq = {"COD": 1}
+        lin = C4._linha(p, COD=1, PROCTO=31001, TIPO=1, SUBTIPO=0, NOME=None, VALOR=100, QTDE=None)
+        cm.info = {dt: {c["destino"]: (False, C4._tipo(c["destino"]), None, False, None) for c in p["colunas"][dt]}
+                   for dt in p["destinos"]}
+        vals, _, pend, _, _ = cm._valores(dict(p, duas_fases=set()), lin, "1|31001|1|0")
+        return dict(vals["orcamento_particular_item"][0][1]).get("item_faturavel_id"), [x[0] for x in pend]
+
+    def test_vale_a_tabela_do_convenio_do_orcamento(self):
+        self.assertEqual(self._item(2)[0], 120)
+        self.assertEqual(self._item(1)[0], 110)
+
+    def test_convenio_sem_a_tabela_do_codigo_fica_visivel(self):
+        v, pend = self._item(9)
+        self.assertIsNone(v)
+        self.assertTrue(pend)
+
+
 if __name__ == "__main__":
     unittest.main()
