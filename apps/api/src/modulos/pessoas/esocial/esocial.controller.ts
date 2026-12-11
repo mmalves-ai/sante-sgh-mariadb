@@ -214,14 +214,14 @@ export class EsocialController {
   @Auditar(E.pessoasEsocialFichaLida.codigo)
   ficha(@Param('vinculo') v: string, @Req() req: RequisicaoAutorizada): Promise<FichaEsocialDoVinculo> {
     const id = idDaRota(v);
-    req.sghAlvo = { tabelaAlvo: 'SGH_PES_ESOCIAL_FICHA', idAlvo: String(id), chaveNaturalAlvo: 'vinculo' };
+    req.sghAlvo = { tabelaAlvo: 'vinculo_trabalho', idAlvo: String(id), chaveNaturalAlvo: 'ficha_esocial' };
     return this.servico.ficha(sessaoDe(req), id);
   }
 
   @Post('fichas/:vinculo')
   @HttpCode(200)
   @Permissao(P.gerar)
-  @AuditadoNoHandler(NA_TABELA('SGH_PES_ESOCIAL_FICHA'))
+  @AuditadoNoHandler(NA_TABELA('ficha_esocial_vinculo'))
   registrarFicha(
     @Param('vinculo') v: string,
     @Body() b: unknown,

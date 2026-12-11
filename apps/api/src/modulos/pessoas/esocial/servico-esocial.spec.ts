@@ -4,8 +4,9 @@
 // coletor fora de produção (regra 3), o retorno com recibo, a retificação e a exclusão, o descarte, as pendências do
 // outro sistema só contadas (regra 2), a conciliação com o repasse e as chaves desligadas.
 import type { FichaEsocialVinculo, RubricaFolha } from '@sgh/contratos';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { RegistradorTrilhaMemoria } from '../../../autorizacao/trilha.js';
+import { ApoioGravacao } from '../../exames/public-api.js';
 import { ErroProblema } from '../../../problema.filter.js';
 import type { SessaoCadastro } from '../../cadastro/comum.js';
 import {
@@ -410,7 +411,21 @@ describe('eSocial (serviço)', () => {
     const v = await admitir(m);
     const s = sessao();
     expect((await m.servico.ficha(s, v)).preenchida).toBe(false);
+    // S12-P: o alvo da trilha é a FICHA gravada (tabela e id dela), com o vínculo na chave natural.
+    const espiao = vi.spyOn(ApoioGravacao.prototype, 'sgh');
     const f = await m.servico.registrarFicha(s, v, { ficha: FICHA, versao: null });
+    const alvo = espiao.mock.calls.at(-1)![3] as (r: { id: number }) => unknown;
+    espiao.mockRestore();
+    const idFicha = (await m.porta.ficha(CTX, v))!.id;
+    expect(alvo({ id: idFicha })).toEqual({
+      tabela: 'ficha_esocial_vinculo',
+      id: String(idFicha),
+      chave: `vinculo:${v}`,
+    });
+    expect(m.trilha.eventos.at(-1)).toMatchObject({
+      evento: 'pessoas.esocial.ficha_gravada',
+      idAlvo: String(idFicha),
+    });
     expect(f).toMatchObject({ vinculo: v, preenchida: true, versao: 0, ficha: FICHA });
     const guardada = await m.porta.ficha(CTX, v);
     expect(guardada!.dadosCifrados).toMatch(/^t1\./);

@@ -111,6 +111,7 @@ describe('protocolos: componentes do item de protocolo (J-2b)', () => {
         caracteristicaDieta: null,
         resposta: null,
         item: null,
+        itemNome: null,
         etapa: null,
         dose: null,
         principal: false,
@@ -227,6 +228,8 @@ describe('protocolos: detalhe da solução, glicemia e se necessário do item de
               etapa: 1,
               dose: '500.0000',
               componente_principal: 1,
+              item_prescritivel_id: 60,
+              item_nome: 'SORO FISIOLOGICO 0,9%',
             },
             {
               it: 21,
@@ -291,6 +294,7 @@ describe('protocolos: detalhe da solução, glicemia e se necessário do item de
               unidade_prescricao_id: 5,
               via_de_uso_id: 6,
               item_prescritivel_id: 70,
+              item_nome: 'INSULINA REGULAR',
               item_nao_padronizado_id: null,
               justificativa_nao_padronizado: null,
               justificativa_alergia: 'sem alternativa',
@@ -357,6 +361,11 @@ describe('protocolos: detalhe da solução, glicemia e se necessário do item de
       ['componente_solucao', 1, 500, true],
       ['componente_solucao', 2, null, false], // dose ausente fica nula, nunca inventada
     ]);
+    // S12-P: o nome do item do catálogo vem com o componente (a tela não mostra só o id); sem item, nulo
+    expect((sol!['componentes'] as Linha[]).map((c) => [c['item'], c['itemNome']])).toEqual([
+      [60, 'SORO FISIOLOGICO 0,9%'],
+      [null, null],
+    ]);
     expect(sol!['velocidades']).toEqual([
       {
         etapa: 1,
@@ -389,6 +398,7 @@ describe('protocolos: detalhe da solução, glicemia e se necessário do item de
         glicemiaMaxima: null,
         dose: 4,
         item: 70,
+        itemNome: 'INSULINA REGULAR',
         justificativaAlergia: 'sem alternativa',
       }),
     ]);
@@ -402,6 +412,10 @@ describe('protocolos: detalhe da solução, glicemia e se necessário do item de
       expect(q[0]!.params).toEqual([21, 22, 23]);
       expect(q[0]!.sql).toContain('excluido_em IS NULL');
     }
+    for (const t of ['componente', 'glicemia'])
+      expect(consultas.find((c) => c.sql.includes(`FROM protocolo_prescricao_item_${t}`))!.sql).toMatch(
+        /LEFT JOIN item_prescritivel ip ON ip\.id = \w\.item_prescritivel_id/,
+      );
   });
 
   it('muitos itens: cada detalhe também em lotes de no máximo LOTE_IN ids por IN', async () => {
