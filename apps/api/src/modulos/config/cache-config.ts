@@ -12,6 +12,21 @@ export const CACHE_CONFIG = Symbol('CACHE_CONFIG');
 
 export const TTL_CONFIG_NOVO_S = 300;
 
+const processoPorFonte = new WeakMap<object, string>();
+
+/**
+ * O "processo" da fonte em memória: o mesmo para a mesma fonte. Duas instâncias da API sobre a MESMA fonte em memória
+ * (o teste do Valkey com duas instâncias) dividem o estado e invalidam juntas; fontes diferentes nunca se leem.
+ */
+export function processoDaFonte(fonte: object): string {
+  let p = processoPorFonte.get(fonte);
+  if (!p) {
+    p = randomUUID();
+    processoPorFonte.set(fonte, p);
+  }
+  return p;
+}
+
 /**
  * O espaço do cache de configuração (C2-060): o cliente quando a fonte é o banco dele (todos os processos do cliente
  * compartilham e invalidam juntos); com a fonte em memória (sintética), o próprio processo, porque cada processo tem o
@@ -20,7 +35,7 @@ export const TTL_CONFIG_NOVO_S = 300;
 export function espacoDoCache(
   cliente: string | null | undefined,
   comNucleo: boolean,
-  processo = randomUUID(),
+  processo: string = randomUUID(),
 ): string {
   return comNucleo && cliente ? `cliente-${cliente}` : `memoria-${processo.slice(0, 8)}`;
 }

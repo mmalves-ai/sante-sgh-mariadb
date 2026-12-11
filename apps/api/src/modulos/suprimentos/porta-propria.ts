@@ -1037,7 +1037,7 @@ async function consultarDocumentos(
                 u.login, (SELECT COUNT(*) FROM nota_entrada_item i WHERE i.nota_entrada_id = d.id AND i.excluido_em IS NULL) AS itens
            FROM nota_entrada d
            JOIN local_estoque le ON le.id = d.local_estoque_id
-           -- C1-126: a doação de pessoa não tem emitente; o doador do cadastro entra no lugar dele.
+           -- C1-126: a doação de pessoa não tem emitente, e o doador do cadastro entra no lugar dele.
            LEFT JOIN empresa_fornecedora fo ON fo.id = d.empresa_fornecedora_id
            LEFT JOIN pessoa_fisica pf ON pf.id = d.doador_pessoa_fisica_id
            LEFT JOIN usuario u ON u.id = COALESCE(d.recebido_por_usuario_id, d.criado_por)

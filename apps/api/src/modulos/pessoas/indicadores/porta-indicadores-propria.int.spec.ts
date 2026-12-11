@@ -331,8 +331,15 @@ describe.skipIf(SEM_BANCO)('porta própria dos indicadores de pessoas (MariaDB, 
       await ponto(v1.id, '2025-12-01', '2025-12-31', 'fechado', 999, 999, 999);
 
       // Folha: a rubrica de hora extra (proventos) nas competências do período.
+      // A rubrica do produto tem natureza do eSocial (ck_rubrica_natureza); só a migrada pode vir sem ela.
+      const natureza = await g.inserir('natureza_rubrica', {});
       const rubrica = (adicional: string | null) =>
-        g.inserir('rubrica', { estabelecimento_id: ids.estA, adicional, vigencia_inicio: '2020-01-01' });
+        g.inserir('rubrica', {
+          estabelecimento_id: ids.estA,
+          adicional,
+          natureza_rubrica_id: natureza,
+          vigencia_inicio: '2020-01-01',
+        });
       const rHe = await rubrica('hora_extra');
       const rSal = await rubrica(null);
       const comp = (mes: number) =>
