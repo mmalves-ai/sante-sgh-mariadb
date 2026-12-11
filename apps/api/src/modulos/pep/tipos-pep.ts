@@ -351,6 +351,7 @@ export interface FormularioNovoLido {
   readonly definicao: unknown;
   readonly contentHash: string | null;
   readonly ponte: PonteFormularioNovo;
+  readonly gerenciamentoRisco: boolean;
   readonly baseadoEm: number | null;
   readonly autor: string;
   readonly aprovadoPor: string | null;
@@ -388,6 +389,13 @@ export interface SalvarFormularioNovo {
   readonly casos: readonly { readonly nome: string; readonly caso: unknown }[];
   readonly autor: string;
   readonly versaoEsperada: string | null;
+}
+
+/** Marcador do histórico de riscos da Qualidade no modelo (todas as versões do código), operação própria. */
+export interface MarcacaoRiscoFormularioNovo {
+  readonly id: number;
+  readonly gerenciamentoRisco: boolean;
+  readonly por: string;
 }
 
 export type PassoFormularioNovo =

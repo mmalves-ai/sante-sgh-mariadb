@@ -129,6 +129,7 @@ export class ServicoFormularioNovo {
       estado: v.estado,
       contentHash: v.contentHash,
       ponte: v.ponte,
+      gerenciamentoRisco: v.gerenciamentoRisco,
       casos: v.casos.length,
       casosVerdes: verdes,
       atualizadoEm: v.atualizadoEm,

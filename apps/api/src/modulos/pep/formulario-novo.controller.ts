@@ -27,12 +27,14 @@ import {
   esquemaEnviarRevisaoFormularioNovo,
   esquemaPreviaResumoFormularioNovo,
   esquemaPublicarFormularioNovo,
+  esquemaMarcarRiscoFormularioNovo,
   esquemaSalvarFormularioNovo,
   EVENTOS_AUDITAVEIS,
   type ListaFormulariosNovos,
   type PerguntaDoBanco,
   type ResultadoCasoFormularioNovo,
   type ResultadoFormularioNovo,
+  type ResultadoRiscoFormularioNovo,
   type VersaoFormularioNovoDetalhe,
 } from '@sgh/contratos';
 import { conferirDefinicao, executarCasos, rtfDoResumo, textoDoResumo } from '@sgh/dominio-pep';
@@ -409,6 +411,43 @@ export class FormularioNovoController {
       'Versão publicada. Ela ainda não aparece no prontuário: vale só neste sistema até a criação do modelo ser liberada.',
       'so-sante',
     );
+  }
+
+  /**
+   * S11-PC: o marcador do histórico de riscos da Qualidade é operação própria (nunca junto do salvar do rascunho):
+   * muda o histórico das versões publicadas, por isso exige a permissão de quem publica e deixa o evento próprio.
+   */
+  @Post(':id/gerenciamento-risco')
+  @HttpCode(201)
+  @Permissao('pep.formularioNovo.publicar')
+  @AuditadoNoHandler(
+    'pep.marcarRiscoFormularioNovo: modelo_documento_clinico (gerenciamento_risco) com a SGH_TRILHA',
+  )
+  async marcarRisco(
+    @Param('id') id: string,
+    @Body() b: unknown,
+    @Req() req: RequisicaoAutorizada,
+  ): Promise<ResultadoRiscoFormularioNovo> {
+    const s = sessaoDe(req);
+    const e = corpo(esquemaMarcarRiscoFormularioNovo, { ...(b as object), id: idDaRota(id) });
+    const v = await this.servico().lerVersao(s.porta, e.id);
+    const estado = e.gerenciamentoRisco ? 'marcado' : 'desmarcado';
+    const r = await this.apoio.sgh(
+      s,
+      E.formularioNovoRiscoMarcado.codigo,
+      'pep.formularioNovo',
+      { tabela: TABELA, id: String(e.id), chave: `${v.codigo}:risco:${estado}` },
+      (g) => g.marcarRisco({ id: e.id, gerenciamentoRisco: e.gerenciamentoRisco, por: s.login }),
+    );
+    return {
+      id: e.id,
+      codigo: r.codigo,
+      gerenciamentoRisco: e.gerenciamentoRisco,
+      alterado: r.alterado,
+      mensagem: e.gerenciamentoRisco
+        ? 'Formulário marcado: os registros dele entram no histórico de riscos da Qualidade.'
+        : 'Formulário desmarcado: os registros dele saem do histórico de riscos da Qualidade.',
+    };
   }
 
   @Post(':id/aposentar')

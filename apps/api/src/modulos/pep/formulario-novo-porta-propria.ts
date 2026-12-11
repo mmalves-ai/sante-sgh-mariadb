@@ -122,7 +122,7 @@ const COLUNAS_VERSAO = `v.id, m.id AS modelo_id, m.codigo, m.versao AS versao_mo
   ua.login AS autor, uap.login AS aprovador, v.aprovada_em, v.parecer, up.login AS publicador, v.publicada_em,
   upo.login AS aposentador, v.aposentada_em, v.motivo_aposentadoria, v.versao,
   COALESCE(v.alterado_em, v.criado_em) AS atualizado_em, m.titulo AS titulo_modelo,
-  m.tipo_registro AS tipo_registro_modelo`;
+  m.tipo_registro AS tipo_registro_modelo, m.gerenciamento_risco`;
 const DE_VERSAO = `FROM modelo_documento_versao v
   JOIN modelo_documento_clinico m ON m.id = v.modelo_documento_clinico_id
   LEFT JOIN usuario ua ON ua.id = v.usuario_id
@@ -375,6 +375,7 @@ function versaoLida(
     definicao: derivada ?? json(x['dados']),
     contentHash: textoOuNull(x['hash_definicao']),
     ponte: PONTE_DO_DESTINO[String(x['destino_publicacao'])] ?? 'so-sante',
+    gerenciamentoRisco: Number(x['gerenciamento_risco'] ?? 0) === 1,
     baseadoEm: numOuNull(x['baseado_em']),
     autor: String(x['autor'] ?? ''),
     aprovadoPor: textoOuNull(x['aprovador']),
@@ -942,6 +943,20 @@ function gravador(tx: TxOperacao, usuarioDaSessao: number | null): GravadorFormu
       }
       await evento(m.id, p.tipo, por, hash, texto);
       return { versaoLinha: String(nova) };
+    },
+
+    marcarRisco: async (m) => {
+      await conta(m.por);
+      // A versão e o modelo travados (FOR UPDATE); a troca confere a `versao` do modelo pelo tx.alterar.
+      const v = await travar(m.id);
+      if (!v) throw recusa('nao-encontrado', 'Formulário novo não encontrado neste estabelecimento.');
+      const codigo = String(v['codigo']);
+      if ((Number(v['gerenciamento_risco'] ?? 0) === 1) === m.gerenciamentoRisco)
+        return { codigo, alterado: false };
+      await tx.alterar('modelo_documento_clinico', num(v['modelo_id']), num(v['versao_modelo']), {
+        gerenciamento_risco: m.gerenciamentoRisco,
+      });
+      return { codigo, alterado: true };
     },
   };
 }

@@ -181,6 +181,8 @@ export interface VersaoFormularioNovoResumo {
   /** SHA-256 do conteúdo canônico (JCS) da definição; só no publicado e no aposentado. */
   readonly contentHash: string | null;
   readonly ponte: PonteFormularioNovo;
+  /** O formulário entra no histórico de riscos da Qualidade (marcador do modelo). */
+  readonly gerenciamentoRisco: boolean;
   readonly casos: number;
   readonly casosVerdes: number | null;
   readonly atualizadoEm: string;
@@ -235,6 +237,27 @@ export const esquemaSalvarFormularioNovo = z.object({
   versaoEsperada: z.string().nullable(),
 });
 export type SalvarFormularioNovo = z.infer<typeof esquemaSalvarFormularioNovo>;
+
+/**
+ * Marcar ou desmarcar o formulário como registro de risco do paciente, que entra no histórico de riscos da Qualidade
+ * (modelo_documento_clinico.gerenciamento_risco, vale para todas as versões do código). Operação própria, com a
+ * permissão de quem publica e o evento próprio na trilha: nunca muda junto com o salvar de um rascunho.
+ */
+export const esquemaMarcarRiscoFormularioNovo = z.object({
+  id: z.number().int().positive(),
+  gerenciamentoRisco: z.boolean(),
+});
+export type MarcarRiscoFormularioNovo = z.infer<typeof esquemaMarcarRiscoFormularioNovo>;
+
+export const esquemaResultadoRiscoFormularioNovo = z.object({
+  id: z.number(),
+  codigo: z.string(),
+  gerenciamentoRisco: z.boolean(),
+  /** false quando o modelo já estava assim (nada gravado além da trilha). */
+  alterado: z.boolean(),
+  mensagem: z.string(),
+});
+export type ResultadoRiscoFormularioNovo = z.infer<typeof esquemaResultadoRiscoFormularioNovo>;
 
 export const esquemaEnviarRevisaoFormularioNovo = z.object({
   id: z.number().int().positive(),
@@ -328,6 +351,8 @@ export const esquemaVersaoFormularioNovoResumo = z.object({
   estado: z.enum(ESTADOS_FORMULARIO_NOVO),
   contentHash: z.string().nullable(),
   ponte: z.enum(PONTES_FORMULARIO_NOVO),
+  /** O formulário entra no histórico de riscos da Qualidade (marcado no cadastro do modelo). */
+  gerenciamentoRisco: z.boolean().default(false),
   casos: z.number(),
   casosVerdes: z.number().nullable(),
   atualizadoEm: z.string(),

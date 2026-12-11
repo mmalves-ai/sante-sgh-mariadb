@@ -42,6 +42,7 @@ import {
   lerFormularioNovo,
   lerFormulariosNovos,
   publicarFormularioNovo,
+  marcarRiscoFormularioNovo,
   salvarFormularioNovo,
 } from '../api-formulario-novo.js';
 
@@ -89,12 +90,15 @@ const editavel = computed(
   () => podeEditar.value && (novo.value !== null || aberto.value?.estado === 'rascunho'),
 );
 
+/** O formulário entra no histórico de riscos da Qualidade (marcador do modelo, vale para todas as versões). */
+const gerenciamentoRisco = ref(false);
 async function abrir(id: number): Promise<void> {
   erro.value = null;
   mensagem.value = null;
   const d = await lerFormularioNovo(id);
   aberto.value = d;
   novo.value = null;
+  gerenciamentoRisco.value = d.gerenciamentoRisco;
   def.value = copia(d.definicao);
   casos.value = copia(d.casosTeste);
   selecionada.value = null;
@@ -103,6 +107,7 @@ async function abrir(id: number): Promise<void> {
 function criar(): void {
   aberto.value = null;
   novo.value = { baseadoEm: null };
+  gerenciamentoRisco.value = false;
   def.value = copia(FORMULARIO_NOVO_SINTETICO);
   def.value.codigo = '';
   casos.value = copia(CASOS_FORMULARIO_NOVO_SINTETICO);
@@ -434,6 +439,9 @@ const salvar = () =>
       chaveFormularioNovo('salvar'),
     ),
   );
+/** O marcador é operação própria (permissão de quem publica): só num formulário já salvo, nunca junto do rascunho. */
+const marcarRisco = (marcar: boolean) =>
+  acao(() => marcarRiscoFormularioNovo(aberto.value!.id, marcar, chaveFormularioNovo('risco')));
 const enviarRevisao = () =>
   acao(() =>
     enviarRevisaoFormularioNovo(aberto.value!.id, aberto.value!.versaoLinha, chaveFormularioNovo('revisao')),
@@ -610,6 +618,16 @@ async function confirmarDialogo(): Promise<void> {
             :rotulo="t('pep.formNovo.definicao.tipoRegistro')"
             :opcoes="opcoesTipoRegistro"
           />
+          <label v-if="aberto" class="campo-marcar">
+            <input
+              :checked="gerenciamentoRisco"
+              type="checkbox"
+              data-testid="fn-gerenciamento-risco"
+              :disabled="!podePublicar || ocupado"
+              @change="marcarRisco(($event.target as HTMLInputElement).checked)"
+            />
+            {{ t('pep.formNovo.definicao.gerenciamentoRisco') }}
+          </label>
           <SanteSelecao
             v-model="especialidadeEscolhida"
             data-testid="fn-especialidade"

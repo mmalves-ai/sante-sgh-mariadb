@@ -5052,6 +5052,12 @@ export const EVENTOS_AUDITAVEIS = {
       'Formulário novo enviado à revisão, aprovado ou devolvido pela comissão de prontuário (com o parecer)',
     legado: null,
   },
+  formularioNovoRiscoMarcado: {
+    codigo: 'pep.formularioNovo.riscoMarcado',
+    descricao:
+      'Formulário novo marcado ou desmarcado como registro de risco do paciente (histórico de riscos da Qualidade; código e novo estado)',
+    legado: null,
+  },
   formularioNovoPublicado: {
     codigo: 'pep.formularioNovo.publicado',
     descricao:

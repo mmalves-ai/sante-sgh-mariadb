@@ -433,6 +433,52 @@ describe.skipIf(SEM_BANCO)('PortaFormularioNovoPropria contra o MariaDB (cliente
     expect(await modelo(`${COD}U`)).toBeNull();
   });
 
+  it('S11-PC: o marcador do histórico de riscos é operação própria: marcar, manter no salvar, desmarcar, com a versão do modelo', async () => {
+    const codigo = `${COD}RK`;
+    const doModelo = () =>
+      nucleo.lerSomente({ cliente: CLIENTE, correlacao: P }, async (l) => {
+        const x = await l.uma<{ risco: number; versao: number }>(
+          'SELECT gerenciamento_risco AS risco, versao FROM modelo_documento_clinico WHERE codigo = ?',
+          [codigo],
+        );
+        return { risco: Number(x!.risco), versao: Number(x!.versao) };
+      });
+    const marcar = (id: number, valor: boolean, login = 'publicador') =>
+      gravar((g) => g.marcarRisco({ id, gerenciamentoRisco: valor, por: `${P}.${login}` }), login);
+    const v1 = await novo(codigo);
+    const m0 = await doModelo();
+    expect(m0.risco).toBe(0);
+    expect((await porta.versao(C, v1.id))?.gerenciamentoRisco).toBe(false);
+
+    // Marcar: grava no modelo pela troca com a versão conferida (tx.alterar sobe a versão em 1).
+    expect(await marcar(v1.id, true)).toEqual({ codigo, alterado: true });
+    const m1 = await doModelo();
+    expect(m1).toEqual({ risco: 1, versao: m0.versao + 1 });
+    expect((await porta.versao(C, v1.id))?.gerenciamentoRisco).toBe(true);
+
+    // Manter: marcar de novo não grava; salvar o rascunho não toca o marcador nem a versão do modelo.
+    expect(await marcar(v1.id, true)).toEqual({ codigo, alterado: false });
+    const lida = await porta.versao(C, v1.id);
+    await novo(codigo, { id: v1.id, versaoEsperada: lida!.versaoLinha });
+    expect(await doModelo()).toEqual(m1);
+
+    // A conta de quem marca é a da sessão.
+    expect(
+      await codigoDaRecusa(
+        gravar(
+          (g) => g.marcarRisco({ id: v1.id, gerenciamentoRisco: false, por: `${P}.autora` }),
+          'publicador',
+        ),
+      ),
+    ).toBe('usuario-inexistente');
+    expect(await doModelo()).toEqual(m1);
+
+    // Desmarcar.
+    expect(await marcar(v1.id, false)).toEqual({ codigo, alterado: true });
+    expect(await doModelo()).toEqual({ risco: 0, versao: m1.versao + 1 });
+    expect(await codigoDaRecusa(marcar(987654321, true))).toBe('nao-encontrado');
+  });
+
   it('leituras de apoio: hoje, especialidades e a ponte fechada', async () => {
     expect(await porta.hoje(C)).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect((await porta.especialidades(C)).some((e) => e.codigo === especialidade)).toBe(true);

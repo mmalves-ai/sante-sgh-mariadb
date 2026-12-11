@@ -325,6 +325,58 @@ describe('construtor de formulários novos (M45, etapa 1)', () => {
     });
     expect(nunca.json().codigo).toBe('resposta-invalida');
   });
+  it('S11-PC: o marcador do histórico de riscos é operação própria (permissão de quem publica, evento próprio); o salvar do rascunho não o muda', async () => {
+    const def = { ...DEF, codigo: 'RISCO_S11P' };
+    // O campo no salvar é ignorado: um rascunho nunca muda o histórico de riscos da Qualidade.
+    const r = await post(adm, '', {
+      id: null,
+      baseadoEm: null,
+      definicao: def,
+      casos: [],
+      versaoEsperada: null,
+      gerenciamentoRisco: true,
+    });
+    expect(r.statusCode).toBe(201);
+    const id = r.json().id as number;
+    const d1 = (await get(adm, `/${id}`)).json();
+    expect(d1.gerenciamentoRisco).toBe(false);
+    // Sem a permissão de quem publica: 403 e nada muda.
+    const rec = await entrar('SINT.RECEPCAO');
+    expect((await post(rec, `/${id}/gerenciamento-risco`, { gerenciamentoRisco: true })).statusCode).toBe(
+      403,
+    );
+    expect((await get(adm, `/${id}`)).json().gerenciamentoRisco).toBe(false);
+    expect((await post(com, `/${id}/gerenciamento-risco`, {})).statusCode).toBe(400);
+    // Marcar, com o evento próprio na trilha.
+    const antes = eventos('pep.formularioNovo.riscoMarcado');
+    const m = await post(com, `/${id}/gerenciamento-risco`, { gerenciamentoRisco: true });
+    expect(m.statusCode).toBe(201);
+    expect(m.json()).toMatchObject({ id, codigo: 'RISCO_S11P', gerenciamentoRisco: true, alterado: true });
+    expect(eventos('pep.formularioNovo.riscoMarcado')).toBe(antes + 1);
+    const d2 = (await get(adm, `/${id}`)).json();
+    expect(d2.gerenciamentoRisco).toBe(true);
+    // Salvar o rascunho depois (com o campo false) não desmarca.
+    const r2 = await post(adm, '', {
+      id,
+      baseadoEm: null,
+      definicao: def,
+      casos: [],
+      versaoEsperada: d2.versaoLinha,
+      gerenciamentoRisco: false,
+    });
+    expect(r2.statusCode).toBe(201);
+    expect((await get(adm, `/${id}`)).json().gerenciamentoRisco).toBe(true);
+    // Marcar de novo: nada a gravar. Desmarcar: volta a false.
+    expect(
+      (await post(com, `/${id}/gerenciamento-risco`, { gerenciamentoRisco: true })).json().alterado,
+    ).toBe(false);
+    const dm = await post(com, `/${id}/gerenciamento-risco`, { gerenciamentoRisco: false });
+    expect(dm.json()).toMatchObject({ gerenciamentoRisco: false, alterado: true });
+    expect((await get(adm, `/${id}`)).json().gerenciamentoRisco).toBe(false);
+    expect((await post(com, '/999999/gerenciamento-risco', { gerenciamentoRisco: true })).statusCode).toBe(
+      404,
+    );
+  });
 });
 
 // Com a ponte ligada, o executor tem de poder gravar: a recusa dele (a operação ainda especificada, POL-3) recusa a

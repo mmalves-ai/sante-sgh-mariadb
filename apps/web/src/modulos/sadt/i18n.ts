@@ -92,10 +92,10 @@ export const mensagensSadt = {
   atendimentos: {
     titulo: 'Atendimento SADT',
     texto:
-      'Os atendimentos externos do dia que pedem exame, com a requisição de exames do setor (convênio, solicitante, autorização e guia).',
+      'Os atendimentos externos do dia que pedem exame e a requisição de exames: o pedido abre a requisição com os exames.',
     conta: 'Requisição',
     semConta: 'Sem requisição',
-    abrir: 'Abrir requisição',
+    abrir: 'Pedir exames',
     emissor: 'Médico emissor',
     medicoExterno: 'Médico solicitante externo',
     guia: 'Guia',

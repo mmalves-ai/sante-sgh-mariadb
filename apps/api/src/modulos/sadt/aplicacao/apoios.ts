@@ -22,7 +22,6 @@ import type { GravadorSghSadt, PortaSadt, VinculoDaSessao } from '../porta.js';
 /** As operações do laboratório e a permissão de agir de cada uma. */
 const OPERACOES_LABORATORIO: Readonly<Record<string, string>> = {
   'sadt.receberSolicitacao': 'sadt.lancamento.receber',
-  'sadt.lancarExame': 'sadt.lancamento.lancar',
   'sadt.registrarResultado': 'sadt.resultado.digitar',
   'sadt.liberarExame': 'sadt.resultado.liberar',
   'sadt.retificarResultado': 'sadt.resultado.retificar',
@@ -31,7 +30,6 @@ const OPERACOES_LABORATORIO: Readonly<Record<string, string>> = {
 /** Imagem, métodos gráficos e endoscopia: o laudo (escrever e assinar) é privativo de médico (regra 8). */
 const OPERACOES_LAUDO: Readonly<Record<string, string>> = {
   'sadt.receberSolicitacao': 'sadt.lancamento.receber',
-  'sadt.lancarExame': 'sadt.lancamento.lancar',
   'sadt.registrarLaudo': 'sadt.laudo.criar',
   'sadt.liberarExame': 'sadt.laudo.assinar',
   'sadt.retificarResultado': 'sadt.resultado.retificar',
@@ -73,12 +71,10 @@ export class ApoiosSadt {
       metodosGraficos: apoio(CHAVES_SADT.metodosGraficos, NOMES_SETOR.metodosGraficos, OPERACOES_LAUDO),
       endoscopia: apoio(CHAVES_SADT.endoscopia, NOMES_SETOR.endoscopia, OPERACOES_LAUDO),
     };
-    this.requisicao = apoio(CHAVES_SADT.requisicao, 'a requisição de exames', {
-      'sadt.abrirRequisicao': 'sadt.requisicao.criar',
-    });
-    this.orcamento = apoio(CHAVES_SADT.orcamento, 'o orçamento de exames', {
-      'sadt.criarOrcamento': 'sadt.orcamento.criar',
-    });
+    // A requisição abre com os exames pelo pedido (POST /api/sadt/pedidos) e o orçamento grava e converte por
+    // /api/sadt/orcamentos-exames: os apoios ficam só com a liberação da funcionalidade e os parâmetros.
+    this.requisicao = apoio(CHAVES_SADT.requisicao, 'a requisição de exames', {});
+    this.orcamento = apoio(CHAVES_SADT.orcamento, 'o orçamento de exames', {});
     this.rastreio = apoio(CHAVES_SADT.rastreio, 'o rastreio de amostra', {});
     this.critico = apoio(CHAVES_SADT.critico, 'o aviso de valor crítico', {});
     this.portal = apoio(CHAVES_SADT.portal, 'o portal de resultados', {
