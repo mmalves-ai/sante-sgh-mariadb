@@ -55,8 +55,10 @@ describe.skipIf(SEM_BANCO)('S10-Q3: resposta do prestador à interação do prot
     await limparNegocio(nucleo, m);
     conta = await nucleo.escrever({ cliente: CLIENTE, correlacao: 'ts10q3' }, (e) =>
       e.inserir(
-        `INSERT INTO conta_portal_prestador (operadora_saude_id, prestador_rede_id, login, situacao, ativada_em, criado_em, versao)
-         VALUES (?, ?, ?, 'ativa', NOW(3), NOW(3), 1)`,
+        // Conta ativa com credencial (ck_conta_portal_prestador_credencial): resumo e segredo sintéticos.
+        `INSERT INTO conta_portal_prestador (operadora_saude_id, prestador_rede_id, login, situacao, resumo_senha,
+           segredo_segundo_fator_cifrado, ativada_em, criado_em, versao)
+         VALUES (?, ?, ?, 'ativa', 'resumo-sintetico-s10q3', 'segredo-sintetico-s10q3', NOW(3), NOW(3), 1)`,
         [m.operadora, m.prestador, LOGIN],
       ),
     );
@@ -197,7 +199,7 @@ describe.skipIf(SEM_BANCO)('S10-Q3: resposta do prestador à interação do prot
       'protocolo-de-outro-prestador',
     );
     await nucleo.escrever({ cliente: CLIENTE, correlacao: 'ts10q3' }, (e) =>
-      e.executar("UPDATE protocolo_beneficiario SET situacao = 'cancelado' WHERE id = ?", [p.id]),
+      e.executar("UPDATE protocolo_beneficiario SET situacao = 'cancelado', encerrado_em = NOW(3) WHERE id = ?", [p.id]),
     );
     expect(await tenta(entrada({ ...p, versao: v }, PDF))).toBe('protocolo-fechado');
     expect(Number((await ler('SELECT COUNT(*) AS n FROM arquivo'))[0]!['n'])).toBe(arquivosAntes);
