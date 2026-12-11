@@ -52,5 +52,35 @@ class VersaoDoEmpregadorComInstanteSentinela(unittest.TestCase):
         self.assertNotIn("vigencia_sem_fonte", pend)
 
 
+class LancamentoComDataSentinela(unittest.TestCase):
+    """MFLANCTO.DATA DATE (sentinela 1899-12-30) e DATA_HORA_INCLUSAO TIMESTAMP, como na cópia. Só o plano e a condição:
+    o `_valores` da linha pede o desdobramento das contas, que o falso não monta (fica para o teste com banco)."""
+
+    def test_plano_declara_a_inclusao_so_com_data_sentinela(self):
+        from sante_conector import mapa
+        p = C4._plano("MFLANCTO")
+        cs = [c for c in p["colunas"]["movimento_bancario"] if c["destino"] == "data_movimento"]
+        self.assertEqual([c["coluna"] for c in cs], ["DATA", "DATA_HORA_INCLUSAO"])
+        self.assertIsNotNone(mapa.condicao("DATA=~sentinela"))
+
+
+class TipoAjusteRendimentoIsento(unittest.TestCase):
+    def test_tipo_16_vira_abatimento_presumido(self):
+        p = C4._plano("MFREFDES")
+        cm = C4._mk({"TBITEDES": (["GRUPO", "SUBGRUPO", "ITEM"], []), "TBFINCODRECOL": (["ID"], [])}, {})
+        for tipo, nat in ((16, "abatimento"), (0, "desconto")):
+            v, _pend, rec = C4._rodar(cm, p, C4._linha(p, COD=9990, EMPRESA=1, TIPO=tipo, DESCRICAO="x"))
+            self.assertEqual(v["tipo_ajuste_titulo"]["natureza"], nat, tipo)
+
+
+class TituloReceberSemDataReal(unittest.TestCase):
+    def test_plano_declara_a_inclusao_so_com_apresentacao_sentinela(self):
+        p = C4._plano("MFCTAREC")
+        for dt, dest in (("titulo_receber", "data_emissao"), ("parcela_receber", "vencimento"),
+                         ("parcela_receber", "vencimento_original")):
+            cs = [c for c in p["colunas"][dt] if c["destino"] == dest]
+            self.assertEqual([c["coluna"] for c in cs][-1], "DATA_HORA_INCLUSAO", dest)
+
+
 if __name__ == "__main__":
     unittest.main()
