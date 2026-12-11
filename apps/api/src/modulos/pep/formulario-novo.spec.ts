@@ -325,6 +325,42 @@ describe('construtor de formulários novos (M45, etapa 1)', () => {
     });
     expect(nunca.json().codigo).toBe('resposta-invalida');
   });
+  it('S11-P: o marcador do histórico de riscos (gerenciamentoRisco) é gravado pelo cadastro e lido no detalhe', async () => {
+    const def = { ...DEF, codigo: 'RISCO_S11P' };
+    const r = await post(adm, '', {
+      id: null,
+      baseadoEm: null,
+      definicao: def,
+      casos: [],
+      versaoEsperada: null,
+      gerenciamentoRisco: true,
+    });
+    expect(r.statusCode).toBeLessThan(300);
+    const id = r.json().id as number;
+    const d1 = (await get(adm, `/${id}`)).json();
+    expect(d1.gerenciamentoRisco).toBe(true);
+    // Sem o campo, o marcador fica como está; com false, desmarca.
+    const r2 = await post(adm, '', {
+      id,
+      baseadoEm: null,
+      definicao: def,
+      casos: [],
+      versaoEsperada: d1.versaoLinha,
+    });
+    expect(r2.statusCode).toBeLessThan(300);
+    const d2 = (await get(adm, `/${id}`)).json();
+    expect(d2.gerenciamentoRisco).toBe(true);
+    const r3 = await post(adm, '', {
+      id,
+      baseadoEm: null,
+      definicao: def,
+      casos: [],
+      versaoEsperada: d2.versaoLinha,
+      gerenciamentoRisco: false,
+    });
+    expect(r3.statusCode).toBeLessThan(300);
+    expect((await get(adm, `/${id}`)).json().gerenciamentoRisco).toBe(false);
+  });
 });
 
 // Com a ponte ligada, o executor tem de poder gravar: a recusa dele (a operação ainda especificada, POL-3) recusa a

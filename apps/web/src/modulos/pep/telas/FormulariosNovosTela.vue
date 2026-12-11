@@ -89,12 +89,15 @@ const editavel = computed(
   () => podeEditar.value && (novo.value !== null || aberto.value?.estado === 'rascunho'),
 );
 
+/** O formulário entra no histórico de riscos da Qualidade (marcador do modelo, vale para todas as versões). */
+const gerenciamentoRisco = ref(false);
 async function abrir(id: number): Promise<void> {
   erro.value = null;
   mensagem.value = null;
   const d = await lerFormularioNovo(id);
   aberto.value = d;
   novo.value = null;
+  gerenciamentoRisco.value = d.gerenciamentoRisco;
   def.value = copia(d.definicao);
   casos.value = copia(d.casosTeste);
   selecionada.value = null;
@@ -103,6 +106,7 @@ async function abrir(id: number): Promise<void> {
 function criar(): void {
   aberto.value = null;
   novo.value = { baseadoEm: null };
+  gerenciamentoRisco.value = false;
   def.value = copia(FORMULARIO_NOVO_SINTETICO);
   def.value.codigo = '';
   casos.value = copia(CASOS_FORMULARIO_NOVO_SINTETICO);
@@ -430,6 +434,7 @@ const salvar = () =>
         definicao: def.value as DefinicaoFormularioNovo,
         casos: casos.value as CasoFormularioNovo[],
         versaoEsperada: aberto.value?.versaoLinha ?? null,
+        gerenciamentoRisco: gerenciamentoRisco.value,
       },
       chaveFormularioNovo('salvar'),
     ),
@@ -610,6 +615,10 @@ async function confirmarDialogo(): Promise<void> {
             :rotulo="t('pep.formNovo.definicao.tipoRegistro')"
             :opcoes="opcoesTipoRegistro"
           />
+          <label class="campo-marcar">
+            <input v-model="gerenciamentoRisco" type="checkbox" data-testid="fn-gerenciamento-risco" />
+            {{ t('pep.formNovo.definicao.gerenciamentoRisco') }}
+          </label>
           <SanteSelecao
             v-model="especialidadeEscolhida"
             data-testid="fn-especialidade"

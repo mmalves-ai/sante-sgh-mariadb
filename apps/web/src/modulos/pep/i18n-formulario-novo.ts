@@ -40,6 +40,7 @@ export const mensagensFormularioNovo = {
       'Letras maiúsculas, números e sublinhado, até 10 caracteres. Um código já usado não pode ser repetido.',
     tituloCampo: 'Título',
     tipoRegistro: 'Tipo de registro',
+    gerenciamentoRisco: 'Registra risco do paciente (entra no histórico de riscos da Qualidade)',
     tiposRegistro: {
       diagnostico: 'Diagnóstico',
       evolucao: 'Evolução',

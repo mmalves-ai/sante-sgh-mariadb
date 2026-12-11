@@ -181,6 +181,8 @@ export interface VersaoFormularioNovoResumo {
   /** SHA-256 do conteúdo canônico (JCS) da definição; só no publicado e no aposentado. */
   readonly contentHash: string | null;
   readonly ponte: PonteFormularioNovo;
+  /** O formulário entra no histórico de riscos da Qualidade (marcador do modelo). */
+  readonly gerenciamentoRisco: boolean;
   readonly casos: number;
   readonly casosVerdes: number | null;
   readonly atualizadoEm: string;
@@ -233,6 +235,11 @@ export const esquemaSalvarFormularioNovo = z.object({
   definicao: esquemaDefinicaoFormularioNovo,
   casos: z.array(esquemaCasoFormularioNovo).max(LIMITES_FORMULARIO_NOVO.casos),
   versaoEsperada: z.string().nullable(),
+  /**
+   * O formulário registra risco do paciente e entra no histórico de riscos da Qualidade
+   * (modelo_documento_clinico.gerenciamento_risco). Ausente: fica como está.
+   */
+  gerenciamentoRisco: z.boolean().optional(),
 });
 export type SalvarFormularioNovo = z.infer<typeof esquemaSalvarFormularioNovo>;
 
@@ -328,6 +335,8 @@ export const esquemaVersaoFormularioNovoResumo = z.object({
   estado: z.enum(ESTADOS_FORMULARIO_NOVO),
   contentHash: z.string().nullable(),
   ponte: z.enum(PONTES_FORMULARIO_NOVO),
+  /** O formulário entra no histórico de riscos da Qualidade (marcado no cadastro do modelo). */
+  gerenciamentoRisco: z.boolean().default(false),
   casos: z.number(),
   casosVerdes: z.number().nullable(),
   atualizadoEm: z.string(),

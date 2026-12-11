@@ -40,6 +40,7 @@ export const salvarFormularioNovo = (
     definicao: DefinicaoFormularioNovo;
     casos: CasoFormularioNovo[];
     versaoEsperada: string | null;
+    gerenciamentoRisco?: boolean;
   },
   chave: string,
 ): Promise<ResultadoFormularioNovo> => enviar(B, corpo, esquemaResultadoFormularioNovo, chave);

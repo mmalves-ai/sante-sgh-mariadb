@@ -247,6 +247,7 @@ export class FormularioNovoController {
           casos: e.casos.map((c) => ({ nome: c.nome, caso: c })),
           autor: s.login,
           versaoEsperada: e.versaoEsperada,
+          ...(e.gerenciamentoRisco === undefined ? {} : { gerenciamentoRisco: e.gerenciamentoRisco }),
         }),
     );
     return this.resultado(r.id, r.versao, r.versaoLinha, 'rascunho', 'Rascunho salvo.');

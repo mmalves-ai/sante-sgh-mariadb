@@ -122,7 +122,7 @@ const COLUNAS_VERSAO = `v.id, m.id AS modelo_id, m.codigo, m.versao AS versao_mo
   ua.login AS autor, uap.login AS aprovador, v.aprovada_em, v.parecer, up.login AS publicador, v.publicada_em,
   upo.login AS aposentador, v.aposentada_em, v.motivo_aposentadoria, v.versao,
   COALESCE(v.alterado_em, v.criado_em) AS atualizado_em, m.titulo AS titulo_modelo,
-  m.tipo_registro AS tipo_registro_modelo`;
+  m.tipo_registro AS tipo_registro_modelo, m.gerenciamento_risco`;
 const DE_VERSAO = `FROM modelo_documento_versao v
   JOIN modelo_documento_clinico m ON m.id = v.modelo_documento_clinico_id
   LEFT JOIN usuario ua ON ua.id = v.usuario_id
@@ -375,6 +375,7 @@ function versaoLida(
     definicao: derivada ?? json(x['dados']),
     contentHash: textoOuNull(x['hash_definicao']),
     ponte: PONTE_DO_DESTINO[String(x['destino_publicacao'])] ?? 'so-sante',
+    gerenciamentoRisco: Number(x['gerenciamento_risco'] ?? 0) === 1,
     baseadoEm: numOuNull(x['baseado_em']),
     autor: String(x['autor'] ?? ''),
     aprovadoPor: textoOuNull(x['aprovador']),
@@ -742,6 +743,14 @@ function gravador(tx: TxOperacao, usuarioDaSessao: number | null): GravadorFormu
       const autor = await conta(p.autor);
       const tipoRegistro = paraBanco(p.tipoRegistro);
       const dados = JSON.stringify(p.definicao);
+      // O marcador do histórico de riscos da Qualidade fica no modelo (vale para todas as versões); só grava se mudou.
+      const marcarRisco = async (x: Record<string, unknown>): Promise<void> => {
+        if (p.gerenciamentoRisco === undefined) return;
+        if ((Number(x['gerenciamento_risco'] ?? 0) === 1) === p.gerenciamentoRisco) return;
+        await tx.alterar('modelo_documento_clinico', num(x['modelo_id']), num(x['versao_modelo']), {
+          gerenciamento_risco: p.gerenciamentoRisco,
+        });
+      };
       if (p.id !== null) {
         const v = await travar(p.id);
         if (!v) throw recusa('nao-encontrado', 'Formulário novo não encontrado neste estabelecimento.');
@@ -767,6 +776,7 @@ function gravador(tx: TxOperacao, usuarioDaSessao: number | null): GravadorFormu
           usuario_id: autor,
         });
         await gravarCasos(p.id, p.casos, autor);
+        await marcarRisco(v);
         await evento(p.id, 'salvo', autor, null, null);
         return { id: p.id, versao: num(v['numero_versao']), versaoLinha: String(nova) };
       }
@@ -784,6 +794,7 @@ function gravador(tx: TxOperacao, usuarioDaSessao: number | null): GravadorFormu
         if (String(b['codigo']) !== p.codigo)
           throw recusa('codigo-mudou', 'A versão nova mantém o código do formulário.');
         modeloId = num(b['modelo_id']);
+        await marcarRisco(b);
         const aberta = await tx.uma(
           `SELECT id FROM modelo_documento_versao
             WHERE modelo_documento_clinico_id = ? AND situacao IN ('rascunho', 'revisao')
@@ -811,6 +822,7 @@ function gravador(tx: TxOperacao, usuarioDaSessao: number | null): GravadorFormu
           tipo_registro: tipoRegistro,
           situacao: 'rascunho',
           origem: 'sistema',
+          gerenciamento_risco: p.gerenciamentoRisco ?? false,
         });
         numero = 1;
       }

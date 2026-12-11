@@ -133,6 +133,9 @@ export class PortaFormularioNovoMemoria implements PortaFormularioNovo {
             );
           if (v.codigo !== p.codigo)
             throw recusa('codigo-mudou', 'O código de um formulário não muda depois de criado.');
+          if (p.gerenciamentoRisco !== undefined)
+            for (const y of s.versoes.filter((z) => z.codigo === p.codigo))
+              trocar(y.id, (z) => ({ ...z, gerenciamentoRisco: p.gerenciamentoRisco! }));
           trocar(v.id, (x) => ({
             ...x,
             titulo: p.titulo,
@@ -174,6 +177,7 @@ export class PortaFormularioNovoMemoria implements PortaFormularioNovo {
           definicao: structuredClone(p.definicao),
           contentHash: null,
           ponte: 'so-sante',
+          gerenciamentoRisco: p.gerenciamentoRisco ?? doCodigo.at(-1)?.gerenciamentoRisco ?? false,
           baseadoEm: p.baseadoEm,
           autor: p.autor,
           aprovadoPor: null,

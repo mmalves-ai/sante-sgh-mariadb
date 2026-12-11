@@ -351,6 +351,7 @@ export interface FormularioNovoLido {
   readonly definicao: unknown;
   readonly contentHash: string | null;
   readonly ponte: PonteFormularioNovo;
+  readonly gerenciamentoRisco: boolean;
   readonly baseadoEm: number | null;
   readonly autor: string;
   readonly aprovadoPor: string | null;
@@ -387,6 +388,8 @@ export interface SalvarFormularioNovo {
   readonly definicao: unknown;
   readonly casos: readonly { readonly nome: string; readonly caso: unknown }[];
   readonly autor: string;
+  /** Marca o modelo para o histórico de riscos da Qualidade; ausente: fica como está. */
+  readonly gerenciamentoRisco?: boolean;
   readonly versaoEsperada: string | null;
 }
 
