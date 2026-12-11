@@ -514,7 +514,11 @@ OPCOES_DESTINO = ("opcional", "adotar:", "adotar_nulo:", "adotar_maior:", "adota
 # ligação); fora dela a linha é RECUSADA com a regra da referência, como se a coluna fosse NOT NULL
 OPCOES_COLUNA = ("exige_dominio", "senao", "marca", "autor", "presumida", "zero_e_chave", "sufixo_colisao",
                  "pai_inexistente_lixo", "so_criacao", "pai_inexistente_redundante", "normalizar", "concorrente",
-                 "juntar_nao_vazios", "periodo_invertido", "cria_item_do_termo", "pai_lixo_nulo")
+                 "juntar_nao_vazios", "periodo_invertido", "cria_item_do_termo", "pai_lixo_nulo", "nulo_na_colisao")
+# S11-C: `nulo_na_colisao` na coluna ANULÁVEL de identificador (ex.: o CNS da pessoa): o valor que já existe numa
+# chave única do destino em OUTRO registro (nem o adotado pela chave de adoção da mesma linha, nem o próprio registro
+# reaplicado) fica NULL com a pendência média `identificador_repetido_outro_registro`, e a linha grava; sem a opção, a
+# chave única recusa a linha (1062). Nunca adota pelo identificador repetido: a pessoa de outra fonte pode ser outra
 # rodada K (K2): `pai_lixo_nulo` na referência simples de coluna ANULÁVEL: o pai descartado como lixo (registro vazio
 # provado) deixa a coluna NULL com a pendência baixa `pai_descartado_lixo`, e a linha do filho é gravada; sem a opção,
 # o filho de pai lixo continua lixo (recusas-fase3)

@@ -292,6 +292,7 @@ GRAVIDADE_REGRA.update({"valor_elevado_ao_minimo": "baixa", "texto_resumido": "b
                         "segredo_aguarda_cofre": "media", "adotado_existente": "baixa", "vigencia_sem_fonte": "baixa",
                         "pai_ambiguo": "media", "documento_invalido": "media"})
 GRAVIDADE_REGRA.update({"codigo_inexistente_destino": "media", "cadastro_unico_indefinido": "alta"})
+GRAVIDADE_REGRA.update({"identificador_repetido_outro_registro": "media"})  # S11-C: `nulo_na_colisao`
 GRAVIDADE_REGRA.update({"adocao_por_valor_presumido": "alta"})
 # recusas-fase3: o presumido retirado para não fundir pessoas; o secundário que não grava sem a coluna exigida
 GRAVIDADE_REGRA.update({"valor_presumido_retirado": "media", "secundario_sem_pai": "media"})
@@ -3892,6 +3893,8 @@ class CargaMapa(carga.Carga):
              "psn_regras": [c.get("pendencia_se_nulo") for c in cols],
              "sufixo": tuple(dict.fromkeys(c["destino"] for c in cols if c.get("sufixo_colisao")
                                            and c["destino"] not in (op.get("adotar") or ()))),
+             "nulo_col": tuple(dict.fromkeys(c["destino"] for c in cols if c.get("nulo_na_colisao")
+                                             and c["destino"] not in (op.get("adotar") or ()))),
              "cis": {mapa.posicao_item(c["coluna"]): c for c in cols
                      if c["coluna"].startswith("#item") and not c["coluna"].startswith("#item@")},
              "cis_col": {c["coluna"][6:]: c for c in cols if c["coluna"].startswith("#item@")},
@@ -4335,6 +4338,11 @@ class CargaMapa(carga.Carga):
                     if dc in v and x != v[dc]:
                         v[dc] = x
                         cs[nomes.index(dc)] = x
+                for dc in pc["nulo_col"]:  # S11-C: identificador repetido em OUTRO registro fica NULL, com aviso
+                    if v.get(dc) is not None and dc in nomes and self._colide_outro(dt, dc, v, op.get("adotar") or (), t):
+                        v[dc] = None
+                        cs[nomes.index(dc)] = None
+                        pend.append(("identificador_repetido_outro_registro", "media"))
                 if "origem" in info and "origem" not in v and not atualiza:
                     v["origem"] = "migracao"
                 self._periodo_invertido(info, v, nomes, cs, pend, pc["periodo"])
@@ -4656,6 +4664,36 @@ class CargaMapa(carga.Carga):
                 idx.setdefault(nome, []).append((int(seq), col))
             cache[(dt, dc)] = [[c for _, c in sorted(v)] for v in idx.values() if dc in {c for _, c in v}]
         return cache[(dt, dc)]
+
+    def _colide_outro(self, dt, dc, v, adotar, t):
+        """S11-C (`nulo_na_colisao`): o valor de `dc` já existe, numa chave única do destino, em OUTRO registro: nem o
+        que a chave de adoção desta linha adota (todas as colunas dela com valor e iguais), nem o próprio registro
+        reaplicado (Sincronizar), nem outra linha desta execução com a mesma chave de adoção."""
+        at = getattr(self, "_atualizar", None)
+        proprio = at[0] if at is not None and at[0] is not None and dt == self._principal(t) else None
+        ad = [a for a in adotar if v.get(a) is not None] if all(v.get(a) is not None for a in adotar) else []
+        vistos = self.__dict__.setdefault("_nulo_col_vistos", {})
+        colide = False
+        for cols in self._unicos_com(dt, dc):
+            if any(v.get(c) is None for c in cols):
+                continue
+            k = (dt, tuple(cols), tuple(str(v[c]).strip().lower() for c in cols))
+            dono = tuple(v[a] for a in ad) if ad else None
+            if k in vistos and (dono is None or vistos[k] != dono):
+                colide = True
+            w = " AND ".join("`%s`=%%s" % c for c in cols)
+            args = [v[c] for c in cols]
+            if ad:
+                w += " AND NOT (%s)" % " AND ".join("`%s`<=>%%s" % a for a in ad)
+                args += [v[a] for a in ad]
+            if proprio is not None:
+                w += " AND id<>%s"
+                args.append(proprio)
+            if not colide and self._um("SELECT COUNT(*) FROM `%s` WHERE %s" % (dt, w), args):
+                colide = True
+            if not colide:
+                vistos[k] = dono
+        return colide
 
     def _sufixo_colisao(self, dt, dc, v, chave, pend, principal=None):
         """`sufixo_colisao` (M11): o texto que já existe numa chave única do destino (ou numa linha desta execução)
