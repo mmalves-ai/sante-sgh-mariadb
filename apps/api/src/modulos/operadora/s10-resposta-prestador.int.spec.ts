@@ -199,7 +199,10 @@ describe.skipIf(SEM_BANCO)('S10-Q3: resposta do prestador à interação do prot
       'protocolo-de-outro-prestador',
     );
     await nucleo.escrever({ cliente: CLIENTE, correlacao: 'ts10q3' }, (e) =>
-      e.executar("UPDATE protocolo_beneficiario SET situacao = 'cancelado', encerrado_em = NOW(3) WHERE id = ?", [p.id]),
+      e.executar(
+        "UPDATE protocolo_beneficiario SET situacao = 'cancelado', encerrado_em = NOW(3) WHERE id = ?",
+        [p.id],
+      ),
     );
     expect(await tenta(entrada({ ...p, versao: v }, PDF))).toBe('protocolo-fechado');
     expect(Number((await ler('SELECT COUNT(*) AS n FROM arquivo'))[0]!['n'])).toBe(arquivosAntes);
