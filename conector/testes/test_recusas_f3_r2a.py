@@ -204,7 +204,7 @@ class Mapa(unittest.TestCase):
         (f,) = [c for c in self.linhas("RICONTAS") if c["destino"] == "conta_hospitalar.fim_em"]
         self.assertIn("periodo_invertido", f["via"].split(";"))
         ids = [c for c in self.linhas("FCDIAINT") if c["destino"] == "conta_hospitalar.id"]
-        self.assertEqual([c["coluna"] for c in ids], ["MESPRO", "COD", "ANOPRO"])
+        self.assertEqual([c["coluna"] for c in ids], ["MESPRO", "COD", "ANOPRO", "COD", "COD", "COD"])  # S13-A
         self.assertIn("=E,COD", ids[2]["via"])
         com = [c for c in self.cols if "periodo_invertido" in (c.get("via") or "").split(";")]
         self.assertFalse([e for e in mapa.erros_especiais_e_opcoes(com, self.tabs, {}) if "periodo_invertido" in e])
