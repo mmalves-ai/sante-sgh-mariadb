@@ -641,7 +641,15 @@ describe.skipIf(SEM_BANCO)(
 
       // GET painel: o formato que a tela lê (api-reinf.ts), campo a campo.
       const p = (await rotas.painel(PERIODO, req())) as Awaited<ReturnType<typeof painelReinf>>;
-      expect(Object.keys(p).sort()).toEqual(['eventos', 'periodo', 'processos', 'titulosSemDocumento']);
+      // C2-094: as entradas de serviço com retenção sem CPF nem CNPJ do fornecedor (nenhuma nesta massa).
+      expect(Object.keys(p).sort()).toEqual([
+        'entradasSemDocumento',
+        'eventos',
+        'periodo',
+        'processos',
+        'titulosSemDocumento',
+      ]);
+      expect(p.entradasSemDocumento).toEqual([]);
       expect(p.periodo).toBe(PERIODO);
       expect(p.titulosSemDocumento.length).toBe(1);
       const novo = p.eventos.find((e) => e.beneficiario === CPF && e.situacao === 'gerado')!;
