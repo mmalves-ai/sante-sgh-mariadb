@@ -1055,26 +1055,6 @@ export class PortaSadtMemoria implements PortaSadt {
         }
         return { impressao, exames: ids.length };
       }
-      case 'sadt.criarOrcamento': {
-        const id = s.proximo++;
-        s.orcamentos.push({
-          id,
-          nome: x['nome'] as string,
-          paciente: (x['paciente'] as number | undefined) ?? null,
-          convenio: x['convenio'] as number,
-          ato: x['ato'] as number,
-          data: hojeLocal(),
-          validade: somarDias(hojeLocal(), x['validadeDias'] as number),
-          itens: (x['itens'] as { exame: string; valor: number }[]).map((i) => {
-            const cat = CATALOGO_SADT_SINTETICO.find((y) => y.ato === x['ato'] && y.codigo === i.exame);
-            if (!cat || !cat.ativo)
-              throw recusa('exame-inativo', `O exame ${i.exame} está inativo.`, { campos: ['itens'] });
-            return { exame: i.exame, nome: cat.nome, valor: i.valor };
-          }),
-          convertido: null,
-        });
-        return { itens: (x['itens'] as unknown[]).length, orcamento: id };
-      }
       case 'sadt.registrarVisualizacaoPortal': {
         for (const e of s.exames.values()) {
           const l = e.liberacoes.find((y) => y.id === x['liberacao']);
@@ -1093,14 +1073,6 @@ export class PortaSadtMemoria implements PortaSadt {
           'Laudo não encontrado',
           'A liberação não existe.',
         );
-      }
-      case 'sadt.abrirRequisicao': {
-        const a = x['atendimento'] as number;
-        if (s.contas.has(a))
-          throw recusa('requisicao-aberta', 'O atendimento já tem a requisição de exames aberta.');
-        const conta = { id: s.proximo++, numero: 1 };
-        s.contas.set(a, conta);
-        return { conta: conta.id };
       }
       case 'cadastro.cadastrarSolicitante': {
         const registro = `${x['numero']}/${x['uf']}`;

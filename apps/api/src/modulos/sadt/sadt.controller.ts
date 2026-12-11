@@ -8,7 +8,6 @@
 //   GET  /api/sadt/atendimentos/:id                  o atendimento para o lançamento (conta do setor, retratos)
 //   GET  /api/sadt/atendimentos?numero               busca do atendimento pelo número
 //   GET  /api/sadt/requisicoes?data&termo            atendimentos externos do dia e a requisição
-//   POST /api/sadt/requisicoes                       sadt.abrirRequisicao
 //   POST /api/sadt/requisicoes/:reg/protocolo        o protocolo do portal do paciente (o código sai uma vez)
 //   GET  /api/sadt/orcamentos?inicio&fim&termo       orçamentos (gravar e converter: só por /api/sadt/orcamentos-exames)
 //   GET  /api/sadt/coleta?data&unidade&de&ate        lista de coleta por paciente e tubo (unidade e janela)
@@ -52,7 +51,6 @@ import {
   CODIGOS_ESTADO_AMOSTRA,
   CODIGOS_SETOR_SADT,
   type ColetaRegistrada,
-  esquemaAbrirRequisicao,
   esquemaCadastrarSolicitante,
   esquemaColetarAmostra,
   esquemaComunicarAviso,
@@ -326,14 +324,6 @@ export class SadtController implements OnModuleInit, OnModuleDestroy {
         ...(q['termo']?.trim() ? { termo: q['termo'].slice(0, 60) } : {}),
       })),
     };
-  }
-
-  @Post('requisicoes')
-  @HttpCode(200)
-  @Permissao('sadt.requisicao.criar')
-  @AuditadoNoHandler('sadt.abrirRequisicao pelo executor (trilha na mesma transação)')
-  abrirRequisicao(@Body() b: unknown, @Req() req: RequisicaoAutorizada): Promise<ResultadoSadt> {
-    return this.servico.abrirRequisicao(sessaoDe(req), corpo(esquemaAbrirRequisicao, b));
   }
 
   @Post('requisicoes/:reg/protocolo')

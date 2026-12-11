@@ -317,6 +317,8 @@ describe('laudo de imagem, parâmetros, orçamento e autocadastro', () => {
     };
     expect((await post(s, '/sadt/orcamentos', antigo)).statusCode).toBe(404);
     expect((await post(s, '/sadt/orcamentos/1/converter', { atendimento: 1 })).statusCode).toBe(404);
+    // S11-P: a requisição vazia do contrato antigo saiu; a requisição abre com os exames por POST /api/sadt/pedidos.
+    expect((await post(s, '/sadt/requisicoes', { atendimento: 1, emissor: 1, solicitante: 1 })).statusCode).toBe(404);
   });
 
   it('autocadastro: cadastrar o médico solicitante (cadastro.cadastrarSolicitante) grava sem o banco; o repetido é recusado', async () => {

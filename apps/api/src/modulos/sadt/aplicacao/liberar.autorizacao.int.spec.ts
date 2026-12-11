@@ -30,13 +30,13 @@ describe.skipIf(SEM_BANCO)('liberação do exame no banco (pendência explícita
     await nucleo.encerrar();
   });
 
-  it('podeGravar diz o motivo; executar recusa 409 sem gravar', async () => {
+  it('podeGravar diz o motivo; executar recusa a operação antiga sem gravar', async () => {
     const c = contexto(m!);
-    for (const op of Object.keys(OPERACOES_SADT_PENDENTES)) {
-      const p = await porta.podeGravar(c, op);
-      expect(p).toMatchObject({ pode: false, codigo: 'operacao-nao-liberada' });
-      expect(p.motivo).toContain('contrato novo');
-    }
+    // S11-P: as operações do contrato antigo saíram (a requisição abre pelo pedido de exames, o orçamento por
+    // /api/sadt/orcamentos-exames): não há mais pendência, e o banco do cliente as recusa como desconhecidas.
+    expect(Object.keys(OPERACOES_SADT_PENDENTES)).toEqual([]);
+    for (const op of ['sadt.abrirRequisicao', 'sadt.criarOrcamento', 'sadt.lancarExame'])
+      expect(await porta.podeGravar(c, op)).toMatchObject({ pode: false, codigo: 'operacao-desconhecida' });
     for (const op of ['sadt.registrarResultado', 'sadt.liberarExame', 'sadt.retificarResultado']) {
       expect(OPERACOES_SADT_PENDENTES[op]).toBeUndefined();
       expect(OPERACOES_SADT_NO_CONTRATO_NOVO[op]).toContain('/api/sadt/exames-pedidos/:exame/resultado');
@@ -60,7 +60,7 @@ describe.skipIf(SEM_BANCO)('liberação do exame no banco (pendência explícita
       )
       .catch((e: unknown) => e);
     expect(erro).toBeInstanceOf(ErroOperacao);
-    expect((erro as ErroOperacao).problema).toMatchObject({ status: 409, codigo: 'modelo-pendente' });
+    expect((erro as ErroOperacao).problema).toMatchObject({ codigo: 'operacao-desconhecida' });
     const depois = await nucleo.lerSomente({ cliente: CLIENTE, correlacao: 't' }, (l) =>
       l.uma<{ n: number }>('SELECT COUNT(*) AS n FROM trilha_auditoria WHERE entidade LIKE ?', [
         'resultado%',

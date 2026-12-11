@@ -172,12 +172,8 @@ export const listarAutocadastros = (): Promise<AutocadastroLido[]> =>
 // ── Gravações ─────────────────────────────────────────────────────────────────────────────────────
 export const receberPedidos = (corpo: unknown, chave: string) =>
   gravar(`${S}/exames-pedidos/receber`, corpo, chave);
-export const abrirRequisicao = (corpo: unknown, chave: string) => gravar(`${S}/requisicoes`, corpo, chave);
 export const emitirProtocolo = (reg: number, chave: string) =>
   enviar(`${S}/requisicoes/${reg}/protocolo`, {}, esquemaProtocolo, chave);
-export const criarOrcamento = (corpo: unknown, chave: string) => gravar(`${S}/orcamentos`, corpo, chave);
-export const converterOrcamento = (id: number, corpo: unknown, chave: string) =>
-  gravar(`${S}/orcamentos/${id}/converter`, corpo, chave);
 export const coletarAmostra = (corpo: unknown, chave: string): Promise<ColetaRegistrada> =>
   enviar(`${S}/coleta`, corpo, esquemaColetaRegistrada, chave);
 export const mudarEstadoAmostra = (id: number, corpo: unknown, chave: string): Promise<AmostraDetalhe> =>

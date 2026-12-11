@@ -1,86 +1,36 @@
 <script setup lang="ts">
-// Atendimento SADT de externo (ficha do M26, seção 7): `/sadt/atendimentos`. Os atendimentos externos do dia que pedem
-// exame, com a requisição de exames do setor (a conta do diagnóstico): abrir a requisição com o médico emissor e o
-// solicitante (o médico externo do cadastro), a guia e a senha do convênio; e o protocolo do portal de resultados para
-// o paciente (o código sai uma vez, para imprimir).
-import { SanteBotao, SanteSelecao } from '@sgh/ui';
-import { useQuery, useQueryClient } from '@tanstack/vue-query';
+// Atendimentos externos do dia e a requisição de exames. A requisição abre com os exames pelo pedido de exames (tela
+// /sadt/pedido, POST /api/sadt/pedidos), com o atendimento já escolhido; aqui fica o protocolo do portal do paciente.
+import { SanteBotao } from '@sgh/ui';
+import { useQuery } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import {
-  abrirRequisicao,
-  buscarSolicitantesSadt,
-  emitirProtocolo,
-  listarRequisicoes,
-  novaChave,
-} from '../api-sadt.js';
-import AvisoSadt from '../componentes/AvisoSadt.vue';
+import { useRouter } from 'vue-router';
+import { usarSessao } from '../../../casca/sessao/sessao.js';
+import { emitirProtocolo, listarRequisicoes, novaChave } from '../api-sadt.js';
 import ErroSadt from '../componentes/ErroSadt.vue';
 import PacienteSadt from '../componentes/PacienteSadt.vue';
 import { hojeLocal, usarSadt } from '../usar-sadt.js';
 
 const { t } = useI18n();
-const cliente = useQueryClient();
+const roteador = useRouter();
+const { permissoes } = usarSessao();
 const data = ref(hojeLocal());
 const termo = ref('');
 const buscado = ref('');
-const { gravacao, apoio, pode } = usarSadt();
+const { pode } = usarSadt();
 const lista = useQuery({
   queryKey: computed(() => ['sadt', 'requisicoes', data.value, buscado.value]),
   queryFn: () => listarRequisicoes(data.value, buscado.value || null),
 });
-const motivoRequisicao = computed(() =>
-  gravacao.data.value && !gravacao.data.value.requisicao.ligada
-    ? gravacao.data.value.requisicao.motivo
-    : null,
-);
-const podeAbrir = computed(() => pode('requisicao', 'sadt.abrirRequisicao'));
+/** A mesma permissão da tela do pedido (rota /sadt/pedido). */
+const podePedir = computed(() => permissoes.value.has('sadt.requisicao.criar'));
 const podeProtocolo = computed(() => pode('portal', 'protocolo'));
-const emissores = computed(() => [
-  { valor: '', rotulo: t('sadt.escolha') },
-  ...(apoio.data.value?.executantes ?? []).map((e) => ({ valor: String(e.id), rotulo: e.nome })),
-]);
-const emissor = ref('');
-const termoSolicitante = ref('');
-const solicitantes = ref<{ id: number; nome: string; registro: string }[]>([]);
-const medicoExterno = ref('');
-const guia = ref('');
-async function buscarSolicitante(): Promise<void> {
-  solicitantes.value = await buscarSolicitantesSadt(termoSolicitante.value);
-}
-const opcoesSolicitantes = computed(() => [
-  { valor: '', rotulo: t('sadt.escolha') },
-  ...solicitantes.value.map((s) => ({ valor: String(s.id), rotulo: `${s.nome} (${s.registro})` })),
-]);
-const aberto = ref<string | null>(null);
 const protocolo = ref<string | null>(null);
 const ocupado = ref(false);
 const erro = ref<unknown>(null);
-const mensagem = ref<string | null>(null);
-async function abrir(atendimento: string): Promise<void> {
-  erro.value = null;
-  mensagem.value = null;
-  ocupado.value = true;
-  try {
-    const r = await abrirRequisicao(
-      {
-        atendimento: Number(atendimento),
-        emissor: Number(emissor.value),
-        ...(medicoExterno.value
-          ? { medicoExterno: Number(medicoExterno.value) }
-          : { solicitante: Number(emissor.value) }),
-        ...(guia.value.trim() ? { guia: guia.value.trim() } : {}),
-      },
-      novaChave('requisicao'),
-    );
-    mensagem.value = r.mensagem;
-    aberto.value = null;
-    await cliente.invalidateQueries({ queryKey: ['sadt', 'requisicoes'] });
-  } catch (x) {
-    erro.value = x;
-  } finally {
-    ocupado.value = false;
-  }
+function pedir(reg: number): void {
+  void roteador.push({ name: 'sadt.pedido', query: { atendimento: String(reg) } });
 }
 async function gerarProtocolo(reg: number): Promise<void> {
   erro.value = null;
@@ -101,7 +51,6 @@ async function gerarProtocolo(reg: number): Promise<void> {
   <section class="tela-agenda" aria-labelledby="atd-sadt-titulo" data-testid="tela-sadt-atendimentos">
     <h1 id="atd-sadt-titulo">{{ t('sadt.atendimentos.titulo') }}</h1>
     <p>{{ t('sadt.atendimentos.texto') }}</p>
-    <AvisoSadt :motivo="motivoRequisicao" />
     <div class="filtros">
       <span class="campo">
         <label for="atd-sadt-data">{{ t('sadt.data') }}</label>
@@ -145,11 +94,11 @@ async function gerarProtocolo(reg: number): Promise<void> {
           </td>
           <td class="acoes">
             <SanteBotao
-              v-if="podeAbrir && !r.conta"
+              v-if="podePedir"
               variante="secundario"
               :rotulo="t('sadt.atendimentos.abrir')"
               :data-testid="`requisicao-abrir-${r.reg}`"
-              @acionar="aberto = r.atendimento"
+              @acionar="pedir(r.reg)"
             />
             <SanteBotao
               v-if="podeProtocolo"
@@ -163,47 +112,9 @@ async function gerarProtocolo(reg: number): Promise<void> {
         </tr>
       </tbody>
     </table>
-    <section v-if="aberto" class="painel" aria-labelledby="abrir-req-titulo">
-      <h2 id="abrir-req-titulo">{{ t('sadt.atendimentos.abrir') }} · {{ aberto }}</h2>
-      <div class="filtros">
-        <SanteSelecao
-          v-model="emissor"
-          :rotulo="t('sadt.atendimentos.emissor')"
-          :opcoes="emissores"
-          data-testid="requisicao-emissor"
-        />
-        <span class="campo">
-          <label for="req-solicitante">{{ t('sadt.atendimentos.medicoExterno') }}</label>
-          <input
-            id="req-solicitante"
-            v-model="termoSolicitante"
-            type="search"
-            @keyup.enter="buscarSolicitante"
-          />
-        </span>
-        <SanteBotao variante="secundario" :rotulo="t('sadt.buscar')" @acionar="buscarSolicitante" />
-        <SanteSelecao
-          v-if="solicitantes.length"
-          v-model="medicoExterno"
-          :rotulo="t('sadt.solicitante')"
-          :opcoes="opcoesSolicitantes"
-        />
-        <span class="campo">
-          <label for="req-guia">{{ t('sadt.atendimentos.guia') }}</label>
-          <input id="req-guia" v-model="guia" maxlength="20" />
-        </span>
-        <SanteBotao
-          :rotulo="t('sadt.atendimentos.abrir')"
-          :desabilitado="ocupado || !emissor"
-          data-testid="requisicao-gravar"
-          @acionar="abrir(aberto)"
-        />
-      </div>
-    </section>
     <p v-if="protocolo" role="status" data-testid="requisicao-protocolo">
       {{ t('sadt.atendimentos.protocoloEmitido', { codigo: protocolo }) }}
     </p>
-    <p v-if="mensagem" role="status" data-testid="requisicao-mensagem">{{ mensagem }}</p>
     <ErroSadt v-if="erro" :erro="erro" />
   </section>
 </template>

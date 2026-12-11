@@ -9,6 +9,7 @@ import { SanteBotao, SanteSelecao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useRoute } from 'vue-router';
 import {
   type AtendimentoPedido,
   type AvaliacaoPedido,
@@ -38,7 +39,10 @@ const kits = useQuery({ queryKey: ['sadt', 'kits'], queryFn: listarKits });
 // ── Paciente e atendimento ──
 const busca = ref('');
 const encontrados = ref<AtendimentoPedido[] | null>(null);
-const atendimento = ref<number | null>(null);
+// O atendimento vindo da tela de atendimentos do SADT (?atendimento=<id>): abre o cabeçalho, e o paciente continua a
+// ser confirmado antes do pedido.
+const doLink = Number(useRoute().query['atendimento']);
+const atendimento = ref<number | null>(Number.isSafeInteger(doLink) && doLink > 0 ? doLink : null);
 const pacienteConfirmado = ref(false);
 const doAtendimento = useQuery({
   queryKey: computed(() => ['sadt', 'pedido', 'atendimento', atendimento.value]),

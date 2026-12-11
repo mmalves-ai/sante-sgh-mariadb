@@ -21,7 +21,7 @@
 // acesso_resultado_portal) e os autocadastros de médicos externos (pedido_vinculo_profissional_externo) com a decisão.
 // O portal de resultados lê e grava o protocolo do paciente (protocolo_acesso_portal) e a credencial do médico externo
 // (pedido e conta do portal). Pendência (a tela recebe o motivo, nada em silêncio): as operações do executor
-// (OPERACOES_SADT_PENDENTES: contrato novo da tela, pedido p-sadt).
+// (OPERACOES_SADT_PENDENTES: vazio desde a S11-P; a requisição e o orçamento gravam pelo contrato novo).
 import { comCalculo, lerFormulasDoExame, lerTextosPadraoDoExame } from './aplicacao/formulas-leitura.js';
 import { lerBancadasDoMapa } from './aplicacao/mapa-trabalho-propria.js';
 import {

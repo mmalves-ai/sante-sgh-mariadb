@@ -7,12 +7,9 @@
 // gravação condicionada a uma conferência externa nem o aviso de conferência pendente.
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
-  type AbrirRequisicaoEntrada,
   type AmostraDetalhe,
   type ColetaRegistrada,
   type ComunicarAvisoEntrada,
-  type ConverterOrcamentoEntrada,
-  type CriarOrcamentoEntrada,
   EVENTOS_AUDITAVEIS,
   type ExameSadt,
   type IndicadoresSadt,
@@ -24,7 +21,6 @@ import {
   type ReceberSolicitacaoEntrada,
   type ResultadoSadt,
   type SetorSadt,
-  setorDoAto,
   type ValorCriticoEntrada,
 } from '@sgh/contratos';
 import { enfileirarZpl, ErroZpl } from '@sgh/dominio-documento';
@@ -155,37 +151,6 @@ export class ServicoSadt {
           ? 'Pedido recebido no setor.'
           : `${e.exames.length} pedidos recebidos no setor.`,
       );
-    this.notificador?.avisar(s.hospital);
-    return resultado(r);
-  }
-
-  /**
-   * O lançamento no setor: os retratos vigentes do atendimento e o intervalo de repetição do parâmetro. Sem rota
-   * própria desde a C2-006 (o pedido do setor nasce em /sadt/pedido, com a restrição clínica): só a conversão do
-   * orçamento o usa.
-   */
-  async lancar(s: SessaoCadastro, bruto: Record<string, unknown>): Promise<ResultadoSadt> {
-    const atendimento = Number(bruto['atendimento']);
-    const a = Number.isSafeInteger(atendimento) ? await this.porta.atendimento(ctx(s), atendimento) : null;
-    if (!a) return naoEncontrado('O atendimento não existe.');
-    if (!a.conta)
-      recusa(
-        'Requisição não aberta',
-        'O atendimento ainda não tem a requisição de exames aberta: abra a requisição antes de lançar.',
-        'sem-conta-de-exames',
-      );
-    if (!a.retratos)
-      recusa('Atendimento incompleto', 'O atendimento não tem o retrato vigente do paciente.', 'sem-retrato');
-    const ato = Number(bruto['ato']);
-    const apoio = this.apoios.doAto(ato);
-    const repeticao = await apoio.parametro(s, 'sadt.repeticaoMinimaHoras');
-    const entrada = {
-      ...bruto,
-      atend: a.atend,
-      retratos: a.retratos,
-      repeticaoMinimaHoras: repeticao || 24,
-    };
-    const r = await apoio.executar(s, 'sadt.lancarExame', entrada, 'Exames lançados no setor.');
     this.notificador?.avisar(s.hospital);
     return resultado(r);
   }
@@ -649,90 +614,7 @@ export class ServicoSadt {
     }
   }
 
-  // ── Orçamento e requisição ───────────────────────────────────────────────────────────────────────
-
-  async criarOrcamento(s: SessaoCadastro, e: CriarOrcamentoEntrada): Promise<ResultadoSadt> {
-    const validade = await this.apoios.orcamento.parametro(s, 'sadt.validadeOrcamentoDias');
-    const r = await this.apoios.orcamento.executar(
-      s,
-      'sadt.criarOrcamento',
-      { ...e, validadeDias: e.validadeDias || validade || 30 },
-      'Orçamento gravado.',
-    );
-    return resultado(r);
-  }
-
-  /** A conversão do orçamento: os mesmos exames e valores lançados no atendimento (regra 13). */
-  async converterOrcamento(
-    s: SessaoCadastro,
-    id: number,
-    e: Omit<ConverterOrcamentoEntrada, 'orcamento'>,
-  ): Promise<ResultadoSadt> {
-    if (!s.pode('sadt.orcamento.converter'))
-      throw new ErroProblema(
-        'sem-permissao',
-        403,
-        'Sem permissão',
-        'Seu perfil não permite converter o orçamento.',
-        { codigo: 'sem-permissao' },
-      );
-    const { hoje } = await this.porta.relogio(ctx(s));
-    const validadeDias = (await this.apoios.orcamento.parametro(s, 'sadt.validadeOrcamentoDias')) || 30;
-    const o = await this.porta.orcamento(ctx(s), id, { hoje, validadeDias });
-    if (!o) return naoEncontrado('O orçamento não existe.');
-    if (o.situacao === 'convertido')
-      recusa('Já convertido', 'O orçamento já foi convertido.', 'orcamento-convertido');
-    if (o.situacao === 'vencido')
-      recusa(
-        'Orçamento vencido',
-        'A validade do orçamento passou: faça um novo orçamento.',
-        'orcamento-vencido',
-      );
-    await this.apoios.orcamento.exigirLiberacao(s);
-    const apoio = await this.porta.apoio(ctx(s), setorDoAto(o.ato) ?? undefined);
-    const itens = o.itens.map((i) => {
-      const x = apoio.exames.find(
-        (y: { ato: number; codigo: string }) => y.ato === o.ato && y.codigo === i.exame,
-      );
-      if (!x)
-        return recusa(
-          'Exame inativo',
-          `O exame ${i.exame} do orçamento não está mais ativo.`,
-          'exame-inativo',
-        );
-      return { exame: x.id, urgente: false };
-    });
-    const r = await this.lancar(s, {
-      atendimento: e.atendimento,
-      ato: o.ato,
-      itens,
-      executante: e.executante,
-      prestador: e.prestador,
-      local: e.local,
-      confirmarAlertas: true,
-    });
-    await this.apoios.orcamento.sgh(
-      s,
-      EVENTOS_AUDITAVEIS.sadtOrcamentoConvertido.codigo,
-      'sadt.orcamento.converter',
-      { tabela: TABELA_ORCAMENTO, id: String(id) },
-      (g) => g.marcarOrcamentoConvertido({ orcamento: id, atendimento: e.atendimento, usuario: s.login }),
-    );
-    return {
-      ...r,
-      mensagem: 'Orçamento convertido: os exames foram lançados no atendimento com os mesmos valores.',
-    };
-  }
-
-  async abrirRequisicao(s: SessaoCadastro, e: AbrirRequisicaoEntrada): Promise<ResultadoSadt> {
-    const r = await this.apoios.requisicao.executar(
-      s,
-      'sadt.abrirRequisicao',
-      e,
-      'Requisição de exames aberta.',
-    );
-    return resultado(r);
-  }
+  // ── Requisição (o protocolo do portal; a requisição abre pelo pedido de exames, POST /api/sadt/pedidos) ───────────────────────────────────────────────────────────────────────
 
   /** O protocolo do portal do paciente para o atendimento (o código sai uma vez, para imprimir; guarda-se o resumo). */
   async protocolo(s: SessaoCadastro, reg: number): Promise<{ protocolo: string; mensagem: string }> {
