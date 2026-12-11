@@ -17,10 +17,10 @@ const ato = (agendamento: number | null, incisao: string | null, reg = 77010) =>
   potencialContaminacao: 'L',
   carater: 2,
   tipoAnestesia: 1,
-  inicio: '0800',
-  fim: '0930',
-  inicioAnestesia: '0745',
-  fimAnestesia: '0940',
+  inicio: '08:00',
+  fim: '09:30',
+  inicioAnestesia: '07:45',
+  fimAnestesia: '09:40',
   cid10: 'K80.2',
   pressao: '120x80',
   pulso: 72,
@@ -40,7 +40,7 @@ const ato = (agendamento: number | null, incisao: string | null, reg = 77010) =>
       equipe: { cirurgiao: { id: 5001, cod: 9001 }, anestesista: { id: 5002, cod: 9002 } },
     },
   ],
-  extensao: { entradaSala: '0740', incisao, saidaSala: '0950', asa: 2, observacao: null },
+  extensao: { entradaSala: '07:40', incisao, saidaSala: '09:50', asa: 2, observacao: null },
 });
 const itens = (m: MomentoChecklist) => LISTA_CHECKLIST_V1.itens.filter((i) => i.momento === m);
 
@@ -57,7 +57,7 @@ describe('trava da incisão ligada', () => {
     const bloco = await a.entrar('SINT.BLOCO');
     const enf = await a.entrar('SINT.ENF.BLOCO');
     const anest = await a.entrar('SINT.ANESTESISTA');
-    const sem = await a.postSemChave(bloco, '/api/cirurgia/realizadas', ato(AG, '0805'));
+    const sem = await a.postSemChave(bloco, '/api/cirurgia/realizadas', ato(AG, '08:05'));
     expect(sem.statusCode, sem.body).toBe(422);
     expect(sem.json().codigo).toBe('incisao-sem-timeout');
     expect(a.trilha.eventos.filter((x) => x.evento === 'cirurgia.incisao.recusada')).toHaveLength(1);
@@ -91,9 +91,9 @@ describe('trava da incisão ligada', () => {
       expect(c.statusCode, c.body).toBe(201);
       versao += 1;
     }
-    const antes = await a.postSemChave(bloco, '/api/cirurgia/realizadas', ato(AG, '0815'));
+    const antes = await a.postSemChave(bloco, '/api/cirurgia/realizadas', ato(AG, '08:15'));
     expect(antes.json().codigo).toBe('incisao-antes-do-timeout');
-    const depois = await a.postSemChave(bloco, '/api/cirurgia/realizadas', ato(AG, '0825'));
+    const depois = await a.postSemChave(bloco, '/api/cirurgia/realizadas', ato(AG, '08:25'));
     expect(depois.statusCode, depois.body).toBe(201);
     const marcoOk = await a.post(anest, `/api/cirurgia/anestesia/${AG}/ficha/marcos`, {
       agendamento: AG,
@@ -113,7 +113,7 @@ describe('trava da incisão ligada', () => {
       em: `${HOJE}T08:00`,
     });
     expect(exc.statusCode, exc.body).toBe(201);
-    const r = await a.postSemChave(bloco, '/api/cirurgia/realizadas', ato(702, '0805', 77011));
+    const r = await a.postSemChave(bloco, '/api/cirurgia/realizadas', ato(702, '08:05', 77011));
     expect(r.statusCode, r.body).toBe(201);
     // Sem agendamento, o supervisor (a opção dos parâmetros do bloco) informa a incisão só em urgência e com o motivo
     // (regra 2: a mesma exceção do checklist); a trilha registra a exceção com o caráter e o motivo.
@@ -121,19 +121,19 @@ describe('trava da incisão ligada', () => {
     const recusas = a.trilha.eventos.filter((x) => x.evento === 'cirurgia.incisao.recusada').length;
     const motivo = 'Urgência: sangramento ativo sem tempo para a pausa';
     const eletiva = await a.postSemChave(bloco, '/api/cirurgia/realizadas', {
-      ...ato(null, '0805', 77012),
+      ...ato(null, '08:05', 77012),
       motivoExcecaoIncisao: motivo,
     });
     expect(eletiva.statusCode, eletiva.body).toBe(422);
     expect(eletiva.json().codigo).toBe('excecao-so-urgencia');
     const semMotivo = await a.postSemChave(bloco, '/api/cirurgia/realizadas', {
-      ...ato(null, '0805', 77012),
+      ...ato(null, '08:05', 77012),
       carater: 1,
     });
     expect(semMotivo.statusCode, semMotivo.body).toBe(422);
     expect(semMotivo.json().codigo).toBe('excecao-sem-motivo');
     const curto = await a.postSemChave(bloco, '/api/cirurgia/realizadas', {
-      ...ato(null, '0805', 77012),
+      ...ato(null, '08:05', 77012),
       carater: 1,
       motivoExcecaoIncisao: 'urgente',
     });
@@ -142,7 +142,7 @@ describe('trava da incisão ligada', () => {
       recusas + 3,
     );
     const semAg = await a.postSemChave(bloco, '/api/cirurgia/realizadas', {
-      ...ato(null, '0805', 77012),
+      ...ato(null, '08:05', 77012),
       carater: 1,
       motivoExcecaoIncisao: motivo,
     });
@@ -164,7 +164,7 @@ describe('trava da incisão desligada', () => {
       const s = await b.entrar('SINT.BLOCO');
       const t = (await b.get(s, `/${AG}/checklist`)).json();
       expect(t.trava.ligada).toBe(false);
-      const r = await b.postSemChave(s, '/api/cirurgia/realizadas', ato(AG, '0805'));
+      const r = await b.postSemChave(s, '/api/cirurgia/realizadas', ato(AG, '08:05'));
       expect(r.statusCode, r.body).toBe(201);
       expect(b.trilha.eventos.some((x) => x.evento === 'cirurgia.incisao.recusada')).toBe(false);
     } finally {

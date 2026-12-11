@@ -178,8 +178,9 @@ describe.skipIf(SEM_BANCO)('porta própria do atendimento ao beneficiário (Mari
     });
     const conta = await nucleo.escrever({ cliente: CLIENTE, correlacao: 't0209' }, (e) =>
       e.inserir(
-        `INSERT INTO conta_portal_prestador (operadora_saude_id, prestador_rede_id, login, situacao, ativada_em, criado_em, versao)
-         VALUES (?, ?, 'portal.l0209', 'ativa', NOW(3), NOW(3), 1)`,
+        `INSERT INTO conta_portal_prestador (operadora_saude_id, prestador_rede_id, login, situacao, resumo_senha,
+           segredo_segundo_fator_cifrado, ativada_em, criado_em, versao)
+         VALUES (?, ?, 'portal.l0209', 'ativa', 'resumo-sintetico-l0209', 'segredo-sintetico-l0209', NOW(3), NOW(3), 1)`,
         [m.operadora, m.prestador],
       ),
     );

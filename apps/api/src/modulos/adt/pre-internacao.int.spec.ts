@@ -115,7 +115,7 @@ describe.skipIf(SEM_BANCO_ADT)(`pré-internação: contrato de efeito (MariaDB, 
     expect(a?.situacao).toBe('em_espera');
     expect(Number(a?.clinica_assistencial_id)).toBe(cfg.clinica);
     expect(a?.plano_fonte_pagadora_id).not.toBeNull();
-    expect((await porta.preDoPaciente(contextoAdt(M()), semData!))?.clinica).toBe('C');
+    expect((await porta.preDoPaciente(contextoAdt(M()), semData!))?.clinica).toBe('cirurgica');
 
     const lista = await porta.preInternacoes(contextoAdt(M()), { situacao: 'todas' });
     const ordem = lista.itens.map((x) => x.paciente).filter((x) => x === semData || x === comData);

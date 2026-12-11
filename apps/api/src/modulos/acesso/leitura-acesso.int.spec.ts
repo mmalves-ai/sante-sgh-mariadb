@@ -85,6 +85,11 @@ describe.skipIf(SEM_BANCO)('leitura própria das telas de consulta do acesso (cl
             [codigo, `Ação sintética ${codigo}`, ids.modulo, tipo, agora],
           ),
         );
+      // A recarga do catálogo (tools/db/carregar_acoes.py) inativa as ações fora do produto, como estas sintéticas.
+      await e.executar(
+        'UPDATE acao_sistema SET ativo = TRUE WHERE id IN (?, ?) AND NOT ativo',
+        ids.acoes.slice(0, 2),
+      );
       await e.executar('DELETE FROM perfil_acao WHERE perfil_acesso_id = ?', [ids.perfil]);
       await e.inserir(
         'INSERT INTO perfil_acao (perfil_acesso_id, acao_sistema_id, permitido, criado_em) VALUES (?, ?, TRUE, ?), (?, ?, FALSE, ?)',

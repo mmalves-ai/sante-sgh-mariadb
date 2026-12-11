@@ -348,8 +348,8 @@ describe.skipIf(SEM_BANCO)('fonte própria da administração (MariaDB, cliente 
       await codigo(fonte.executar('acesso.desbloquearUsuario', { login: `${P}.ALVO` }, ctxG(m.gestor))),
     ).toBe('gravou');
     expect((await fonte.fichaUsuario(c, `${P}.ALVO`, false))?.bloqueado).toBe(false);
-    expect(fonte.receita('acesso.criarUsuario').ligada).toBe(false);
-    expect(await codigo(fonte.executar('acesso.criarUsuario', {}, ctxG(m.gestor)))).toBe('operacao-pendente');
+    // A criação da conta foi ligada na F3.9-01 (contrato de efeito em operacoes-usuario-propria.int.spec.ts).
+    expect(fonte.receita('acesso.criarUsuario').ligada).toBe(true);
   });
 
   it('o bloqueio é da conta: exige permissão em todos os estabelecimentos do vínculo e confere o último gestor em cada um', async () => {

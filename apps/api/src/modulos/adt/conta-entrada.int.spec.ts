@@ -110,7 +110,8 @@ describe.skipIf(SEM_BANCO_ADT)(
         [conta, `${prefixo}%`],
       );
 
-    // Tipos de conta sintéticos de internação deixados ativos por outros contratos no mesmo cliente (ordem 0) empatam a
+    // Tipos de conta sintéticos de internação deixados ativos por outros contratos no mesmo cliente (ordem 0; todo tipo
+    // fora o nativo da semente, cujo código é a própria natureza, como D9633 da TISS e F3EC da farmácia) empatam a
     // escolha do tipo de conta da natureza (empate é recusa, nunca "o primeiro"): desligados durante este contrato e
     // religados no fim, como o caso "sem tipo de conta" faz com todos.
     let sinteticos: number[] = [];
@@ -131,7 +132,7 @@ describe.skipIf(SEM_BANCO_ADT)(
         (
           await lerAdt<{ ids: string | null }>(
             M(),
-            "SELECT GROUP_CONCAT(id) AS ids FROM tipo_conta WHERE natureza = 'internacao' AND ativo = TRUE AND codigo LIKE 'L0%'",
+            "SELECT GROUP_CONCAT(id) AS ids FROM tipo_conta WHERE natureza = 'internacao' AND ativo = TRUE AND codigo <> natureza",
             [],
           )
         )?.ids ?? '',

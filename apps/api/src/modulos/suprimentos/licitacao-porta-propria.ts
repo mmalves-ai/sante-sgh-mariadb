@@ -64,6 +64,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { ErroProblema } from '../../problema.filter.js';
+import { lerFeriadosDoPeriodo } from '../agenda/dias-sem-expediente-leitor.js';
 import type { ContextoPortaM18, TrilhaDaGravacao } from '../exames/public-api.js';
 import { portaIndisponivel } from '../exames/public-api.js';
 import type { FornecedorContrato, UsuarioContrato } from './contrato-porta.js';
@@ -289,14 +290,14 @@ async function carregar(q: Leitor, est: number, id: number) {
   return { processo, itens, precos, propostas, eventos };
 }
 
-async function feriadosDe(q: Leitor, est: number): Promise<string[]> {
-  return (
-    await q.consultar(
-      `SELECT data FROM feriado WHERE ativo AND NOT ponto_facultativo AND (estabelecimento_id IS NULL OR estabelecimento_id = ?)`,
-      [est],
-      { teto: 5_000 },
-    )
-  ).map((x) => dataIso(x['data'])!);
+/**
+ * Os feriados (dia inteiro, fora o ponto facultativo) que os prazos do processo podem cruzar, pelo leitor comum do
+ * cadastro único `dia_nao_util` (a tabela `feriado` saiu na 05_AGE/91): do começo do ano de 3 anos antes ao fim do
+ * ano de 2 anos depois de hoje, que cobre a fase externa (aviso, impugnação, recurso) dos processos em curso e o detalhe dos encerrados recentes.
+ */
+async function feriadosDe(q: Leitor, est: number, hoje: string): Promise<string[]> {
+  const ano = Number(hoje.slice(0, 4));
+  return (await lerFeriadosDoPeriodo(q, est, `${ano - 3}-01-01`, `${ano + 2}-12-31`)).map((f) => f.data);
 }
 
 function estadoDe(
@@ -329,7 +330,7 @@ function gravadorSobre(tx: TxOperacao, est: number, hoje: string, agora: Date): 
     return usuarioId;
   };
   let feriados: string[] | null = null;
-  const calendario = async () => (feriados ??= await feriadosDe(tx, est));
+  const calendario = async () => (feriados ??= await feriadosDe(tx, est, hoje));
 
   async function porChave(
     chave: string,
@@ -1030,7 +1031,7 @@ export class PortaLicitacaoPropria implements PortaLicitacao {
       const k = await carregar(l, est, id);
       if (!k) return null;
       return montarLicitacao(
-        estadoDe(k, this.hoje(), o.parametros, await feriadosDe(l, est)),
+        estadoDe(k, this.hoje(), o.parametros, await feriadosDe(l, est, this.hoje())),
         o.usuario,
         o.conduz,
       );

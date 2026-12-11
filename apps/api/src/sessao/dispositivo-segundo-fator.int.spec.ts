@@ -202,14 +202,18 @@ describe.skipIf(SEM_BANCO)('chave do dispositivo (WebAuthn) no banco próprio', 
              WHERE t.entidade = 'credencial_dispositivo' AND u.login = '${LOGIN}'`).trim(),
       );
     const trilhaAntes = trilhaDispositivos();
+    // O teste roda de novo no mesmo cliente: as revogações do gestor nas execuções anteriores ficam na conta.
+    const idGestor = sql(`SELECT id FROM usuario WHERE login = '${GESTOR}'`).trim();
+    const revogadasPeloGestor = () =>
+      contar(`AND d.revogada_em IS NOT NULL AND d.revogada_por = ${idGestor}`);
+    const revogadasAntes = revogadasPeloGestor();
     // A própria conta não usa este caminho.
     await expect(servico.revogarTodosDeOutro(ator, LOGIN)).rejects.toMatchObject({
       problema: { codigo: 'remocao-recusada' },
     });
     await expect(servico.revogarTodosDeOutro(gestor, LOGIN)).resolves.toBe(2);
     expect(contar('AND d.revogada_em IS NULL')).toBe(0);
-    const idGestor = sql(`SELECT id FROM usuario WHERE login = '${GESTOR}'`).trim();
-    expect(contar(`AND d.revogada_em IS NOT NULL AND d.revogada_por = ${idGestor}`)).toBe(2);
+    expect(revogadasPeloGestor()).toBe(revogadasAntes + 2);
     expect(trilhaDispositivos()).toBe(trilhaAntes + 2);
     // Sem aparelho ativo, a entrada não pede mais o dispositivo e a segunda chamada não revoga nada.
     await expect(servico.iniciarValidacao('sessao-3', ator)).rejects.toMatchObject({
