@@ -220,7 +220,6 @@ Vale para as frentes A, B e P. O revisor lê só o diff da frente, devolve os ac
 - Próxima rodada:
   1. Cauda de 51 recusas, entre elas:
      - segurado da conta 14;
-     - item de pedido 16? Conferir no painel v8;
      - marcação 4;
      - agendamento cirúrgico 3;
      - pessoal/FPAS;
