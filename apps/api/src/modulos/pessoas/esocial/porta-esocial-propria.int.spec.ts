@@ -731,13 +731,14 @@ describe.skipIf(SEM_BANCO)('porta própria do eSocial: contrato de efeito no Mar
       usuario: m.usuario,
       correlacao: 'f22-03-05-ficha',
     });
-    const trilha = (id: unknown): TrilhaDaGravacao =>
+    // A trilha recebe a saída do gravador ({ id, versao }): a entidade é a ficha gravada.
+    const trilha = (r: { id: number }): TrilhaDaGravacao =>
       ({
         estabelecimento: m.est,
         usuario: m.usuario,
         acao: 'operacao',
         entidade: 'ficha_esocial_vinculo',
-        entidadeId: typeof id === 'number' ? id : null,
+        entidadeId: r.id,
         correlacao: 'f22-03-05-ficha',
       }) as unknown as TrilhaDaGravacao;
     const vinculo = m.vinculo;
