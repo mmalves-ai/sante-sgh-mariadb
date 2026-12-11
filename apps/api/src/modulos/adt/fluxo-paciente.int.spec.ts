@@ -74,7 +74,7 @@ describe.skipIf(SEM_BANCO_ADT)(
         { cliente: CLIENTE_ADT, correlacao: 'int-fluxo-paciente' },
         (l) =>
           l.consultar<{ id: number; ordem: number; sintetico: number }>(
-            "SELECT id, ordem, (codigo LIKE 'L0%') AS sintetico FROM tipo_conta WHERE natureza = 'internacao' AND ativo = TRUE ORDER BY ordem, id",
+            "SELECT id, ordem, (codigo <> natureza) AS sintetico FROM tipo_conta WHERE natureza = 'internacao' AND ativo = TRUE ORDER BY ordem, id",
             [],
           ),
       );

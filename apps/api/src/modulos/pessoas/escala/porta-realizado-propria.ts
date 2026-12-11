@@ -49,6 +49,7 @@ import {
   type ResultadoOperacao,
   type TxOperacao,
 } from '@sgh/nucleo';
+import { lerFeriadosDoPeriodo } from '../../agenda/dias-sem-expediente-leitor.js';
 import { gravadorEventoRepasse, TABELAS_EVENTO_REPASSE } from '../../repasse/public-api.js';
 import type { GravacaoFeita, LiberacaoGravacao, TrilhaDaGravacao } from '../../exames/public-api.js';
 import {
@@ -136,9 +137,31 @@ const SQL_REGRA_PLANTAO = `SELECT id, descricao, profissional_id, escala_id, set
   tolerancia_minutos, vigencia_inicio, vigencia_fim
   FROM regra_repasse_plantao WHERE estabelecimento_id = ? AND ativo = TRUE`;
 
-/** Os feriados do estabelecimento (e os gerais), fora o ponto facultativo. */
-const SQL_FERIADO = `SELECT data FROM feriado WHERE ativo AND NOT ponto_facultativo
-  AND (estabelecimento_id IS NULL OR estabelecimento_id = ?)`;
+/**
+ * Os feriados (dia inteiro, fora o ponto facultativo) do período dos realizados lidos, pelo leitor comum do cadastro
+ * único `dia_nao_util` (a tabela `feriado` saiu na 05_AGE/91). A margem de um dia cobre o plantão que vira a noite.
+ */
+async function feriadosDosRealizados(
+  l: Leitor,
+  est: number,
+  fuso: string,
+  linhas: readonly Record<string, unknown>[],
+): Promise<Set<string>> {
+  const datas = linhas
+    .flatMap((r) => [
+      civilDoUtc(r['entrada_registrada_em'], fuso),
+      civilDoUtc(r['saida_registrada_em'], fuso),
+    ])
+    .map((x) => x.slice(0, 10))
+    .filter((x) => x !== '')
+    .sort();
+  const de = datas[0];
+  const ate = datas[datas.length - 1];
+  if (de === undefined || ate === undefined) return new Set();
+  const dia = (iso: string, n: number) =>
+    new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+  return new Set((await lerFeriadosDoPeriodo(l, est, dia(de, -1), dia(ate, 1))).map((f) => f.data));
+}
 
 const decimalOuNulo = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 
@@ -317,19 +340,16 @@ const leitura = {
     filtro: string,
     params: unknown[],
   ): Promise<RegistroRealizado[]> {
+    const linhas = await l.consultar(
+      `${SQL_REALIZADO} ${filtro} ORDER BY p.entrada_registrada_em, p.id LIMIT 5000`,
+      [est, ...params],
+    );
     const valoracao: Valoracao = {
       tarifas: await leitura.tarifas(l, est),
       regras: await leitura.regrasPlantao(l, est),
-      feriados: new Set(
-        (await l.consultar(SQL_FERIADO, [est], { teto: 5_000 })).map((x) => dataIso(x['data'])),
-      ),
+      feriados: await feriadosDosRealizados(l, est, fuso, linhas),
     };
-    return (
-      await l.consultar(`${SQL_REALIZADO} ${filtro} ORDER BY p.entrada_registrada_em, p.id LIMIT 5000`, [
-        est,
-        ...params,
-      ])
-    ).map((r) => realizadoDe(r, fuso, valoracao));
+    return linhas.map((r) => realizadoDe(r, fuso, valoracao));
   },
   async plantao(
     l: Leitor,
