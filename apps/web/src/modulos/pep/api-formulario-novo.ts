@@ -8,6 +8,7 @@ import {
   esquemaListaFormulariosNovos,
   esquemaPerguntaDoBanco,
   esquemaResultadoFormularioNovo,
+  esquemaResultadoRiscoFormularioNovo,
   esquemaVersaoFormularioNovoDetalhe,
   type ListaFormulariosNovos,
   type PerguntaDoBanco,
@@ -40,7 +41,6 @@ export const salvarFormularioNovo = (
     definicao: DefinicaoFormularioNovo;
     casos: CasoFormularioNovo[];
     versaoEsperada: string | null;
-    gerenciamentoRisco?: boolean;
   },
   chave: string,
 ): Promise<ResultadoFormularioNovo> => enviar(B, corpo, esquemaResultadoFormularioNovo, chave);
@@ -59,6 +59,15 @@ export const publicarFormularioNovo = (
   corpo: { versaoEsperada: string; contentHashEsperado: string; senha: string },
   chave: string,
 ) => enviar(`${B}/${id}/publicar`, corpo, esquemaResultadoFormularioNovo, chave);
+
+/** Marca ou desmarca o formulário no histórico de riscos da Qualidade (operação própria, permissão de quem publica). */
+export const marcarRiscoFormularioNovo = (id: number, gerenciamentoRisco: boolean, chave: string) =>
+  enviar(
+    `${B}/${id}/gerenciamento-risco`,
+    { gerenciamentoRisco },
+    esquemaResultadoRiscoFormularioNovo,
+    chave,
+  );
 
 export const aposentarFormularioNovo = (
   id: number,

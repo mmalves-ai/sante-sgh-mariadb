@@ -388,9 +388,14 @@ export interface SalvarFormularioNovo {
   readonly definicao: unknown;
   readonly casos: readonly { readonly nome: string; readonly caso: unknown }[];
   readonly autor: string;
-  /** Marca o modelo para o histórico de riscos da Qualidade; ausente: fica como está. */
-  readonly gerenciamentoRisco?: boolean;
   readonly versaoEsperada: string | null;
+}
+
+/** Marcador do histórico de riscos da Qualidade no modelo (todas as versões do código), operação própria. */
+export interface MarcacaoRiscoFormularioNovo {
+  readonly id: number;
+  readonly gerenciamentoRisco: boolean;
+  readonly por: string;
 }
 
 export type PassoFormularioNovo =

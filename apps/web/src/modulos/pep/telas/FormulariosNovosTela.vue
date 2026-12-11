@@ -42,6 +42,7 @@ import {
   lerFormularioNovo,
   lerFormulariosNovos,
   publicarFormularioNovo,
+  marcarRiscoFormularioNovo,
   salvarFormularioNovo,
 } from '../api-formulario-novo.js';
 
@@ -434,11 +435,13 @@ const salvar = () =>
         definicao: def.value as DefinicaoFormularioNovo,
         casos: casos.value as CasoFormularioNovo[],
         versaoEsperada: aberto.value?.versaoLinha ?? null,
-        gerenciamentoRisco: gerenciamentoRisco.value,
       },
       chaveFormularioNovo('salvar'),
     ),
   );
+/** O marcador é operação própria (permissão de quem publica): só num formulário já salvo, nunca junto do rascunho. */
+const marcarRisco = (marcar: boolean) =>
+  acao(() => marcarRiscoFormularioNovo(aberto.value!.id, marcar, chaveFormularioNovo('risco')));
 const enviarRevisao = () =>
   acao(() =>
     enviarRevisaoFormularioNovo(aberto.value!.id, aberto.value!.versaoLinha, chaveFormularioNovo('revisao')),
@@ -615,8 +618,14 @@ async function confirmarDialogo(): Promise<void> {
             :rotulo="t('pep.formNovo.definicao.tipoRegistro')"
             :opcoes="opcoesTipoRegistro"
           />
-          <label class="campo-marcar">
-            <input v-model="gerenciamentoRisco" type="checkbox" data-testid="fn-gerenciamento-risco" />
+          <label v-if="aberto" class="campo-marcar">
+            <input
+              :checked="gerenciamentoRisco"
+              type="checkbox"
+              data-testid="fn-gerenciamento-risco"
+              :disabled="!podePublicar || ocupado"
+              @change="marcarRisco(($event.target as HTMLInputElement).checked)"
+            />
             {{ t('pep.formNovo.definicao.gerenciamentoRisco') }}
           </label>
           <SanteSelecao

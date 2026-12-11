@@ -235,13 +235,29 @@ export const esquemaSalvarFormularioNovo = z.object({
   definicao: esquemaDefinicaoFormularioNovo,
   casos: z.array(esquemaCasoFormularioNovo).max(LIMITES_FORMULARIO_NOVO.casos),
   versaoEsperada: z.string().nullable(),
-  /**
-   * O formulário registra risco do paciente e entra no histórico de riscos da Qualidade
-   * (modelo_documento_clinico.gerenciamento_risco). Ausente: fica como está.
-   */
-  gerenciamentoRisco: z.boolean().optional(),
 });
 export type SalvarFormularioNovo = z.infer<typeof esquemaSalvarFormularioNovo>;
+
+/**
+ * Marcar ou desmarcar o formulário como registro de risco do paciente, que entra no histórico de riscos da Qualidade
+ * (modelo_documento_clinico.gerenciamento_risco, vale para todas as versões do código). Operação própria, com a
+ * permissão de quem publica e o evento próprio na trilha: nunca muda junto com o salvar de um rascunho.
+ */
+export const esquemaMarcarRiscoFormularioNovo = z.object({
+  id: z.number().int().positive(),
+  gerenciamentoRisco: z.boolean(),
+});
+export type MarcarRiscoFormularioNovo = z.infer<typeof esquemaMarcarRiscoFormularioNovo>;
+
+export const esquemaResultadoRiscoFormularioNovo = z.object({
+  id: z.number(),
+  codigo: z.string(),
+  gerenciamentoRisco: z.boolean(),
+  /** false quando o modelo já estava assim (nada gravado além da trilha). */
+  alterado: z.boolean(),
+  mensagem: z.string(),
+});
+export type ResultadoRiscoFormularioNovo = z.infer<typeof esquemaResultadoRiscoFormularioNovo>;
 
 export const esquemaEnviarRevisaoFormularioNovo = z.object({
   id: z.number().int().positive(),

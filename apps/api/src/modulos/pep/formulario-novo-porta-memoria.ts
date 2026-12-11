@@ -133,9 +133,6 @@ export class PortaFormularioNovoMemoria implements PortaFormularioNovo {
             );
           if (v.codigo !== p.codigo)
             throw recusa('codigo-mudou', 'O código de um formulário não muda depois de criado.');
-          if (p.gerenciamentoRisco !== undefined)
-            for (const y of s.versoes.filter((z) => z.codigo === p.codigo))
-              trocar(y.id, (z) => ({ ...z, gerenciamentoRisco: p.gerenciamentoRisco! }));
           trocar(v.id, (x) => ({
             ...x,
             titulo: p.titulo,
@@ -177,7 +174,7 @@ export class PortaFormularioNovoMemoria implements PortaFormularioNovo {
           definicao: structuredClone(p.definicao),
           contentHash: null,
           ponte: 'so-sante',
-          gerenciamentoRisco: p.gerenciamentoRisco ?? doCodigo.at(-1)?.gerenciamentoRisco ?? false,
+          gerenciamentoRisco: doCodigo.at(-1)?.gerenciamentoRisco ?? false,
           baseadoEm: p.baseadoEm,
           autor: p.autor,
           aprovadoPor: null,
@@ -289,6 +286,15 @@ export class PortaFormularioNovoMemoria implements PortaFormularioNovo {
         }
         evento(v.id, p.tipo, m.por, hash, texto);
         return { versaoLinha };
+      },
+      marcarRisco: async (m) => {
+        const v = s.versoes.find((x) => x.id === m.id);
+        if (!v) throw recusa('nao-encontrado', 'Formulário novo não encontrado neste estabelecimento.');
+        if (v.gerenciamentoRisco === m.gerenciamentoRisco) return { codigo: v.codigo, alterado: false };
+        // O marcador é do modelo: vale para todas as versões do código, como na porta própria.
+        for (const y of s.versoes.filter((z) => z.codigo === v.codigo))
+          trocar(y.id, (z) => ({ ...z, gerenciamentoRisco: m.gerenciamentoRisco }));
+        return { codigo: v.codigo, alterado: true };
       },
     };
     try {

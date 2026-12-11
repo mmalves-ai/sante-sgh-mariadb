@@ -9,6 +9,7 @@ import type {
   EspecialidadeLida,
   EventoFormularioNovoLido,
   FormularioNovoLido,
+  MarcacaoRiscoFormularioNovo,
   MudancaFormularioNovo,
   PerguntaDoBancoLida,
   RespostaCadastradaLida,
@@ -26,6 +27,8 @@ export interface GravadorFormularioNovo {
     p: Omit<SalvarFormularioNovo, 'hospital'>,
   ): Promise<{ id: number; versao: number; versaoLinha: string }>;
   mudar(m: Omit<MudancaFormularioNovo, 'hospital'>): Promise<{ versaoLinha: string }>;
+  /** Marca ou desmarca o modelo do código da versão; `alterado` false quando já estava assim. */
+  marcarRisco(m: MarcacaoRiscoFormularioNovo): Promise<{ codigo: string; alterado: boolean }>;
 }
 
 export interface PortaFormularioNovo extends PortaGravacaoM18<GravadorFormularioNovo> {
