@@ -2618,6 +2618,12 @@ class CargaMapa(carga.Carga):
             raw, alvo, pr = self._seguir(linha, nome, c["passos"], pend, zero=bool(c.get("zero_e_chave")))
             if pr == "pai_inexistente" and self._fecho_l(t, chave, linha, c):
                 return None, (self._fecho_l(t, chave, linha, c), "baixa"), None  # recusas-fase3: pai que nunca existiu (lixo/redundante)
+            if alvo is None and not pr and not anulavel and c.get("lixo_se") and \
+                    _fecho(c) == carga.DESCARTADA_LIXO and self._fecho_l(t, chave, linha, c):
+                # S13-C: a encadeada que para no 0 ou no vazio (sem pai a seguir) em coluna obrigatória fecha como lixo
+                # só com a prova `lixo_se:` declarada e conferida na linha (como o CPE-C3 da referência simples); sem a
+                # prova, NULL e a recusa visível como antes
+                return None, (carga.DESCARTADA_LIXO, "baixa"), None
             if pr and self._nulo_fora(linha, c, pr):  # J-16: sem par fora do `nulo_so_se:` recusa a linha
                 return None, (pr, GRAVIDADE_REGRA.get(pr, "media")), None
             if pr:

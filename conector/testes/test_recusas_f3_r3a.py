@@ -329,7 +329,7 @@ class MapaDeclarado(unittest.TestCase):
         f = [x for x in _decl("L8-08.tsv", "FHLEITOUTI") if x["coluna"] == "QTDE_LEITO"][0]
         self.assertEqual((f["regra"], f["via"]), ("inteiro_zero_nulo", "so_se:QTDE_LEITO!descartada_lixo"))
         p = [x for x in _decl("L8-15.tsv", "PSBENEFI") if x["coluna"] == "EMP"][0]
-        self.assertEqual(p["via"], "ref:PSEMPBEN;pai_inexistente_lixo;lixo_se:PLANO=,0;lixo_se:ADESAO=~sentinela")
+        self.assertEqual(p["via"], "ref:PSEMPBEN;pai_inexistente_lixo;lixo_se:PLANO=,0;lixo_se:ADESAO=~sentinela||ADESAO=1899-12-31")
         e = [x for x in _decl("L5-04.tsv", "TBESPPRO") if x["destino"].endswith("item_faturavel_id")]
         self.assertEqual(len(e), 3)
         self.assertNotIn("pai_inexistente_lixo", e[0]["via"])  # o procedimento da origem primeiro
