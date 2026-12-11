@@ -39,10 +39,10 @@ class BeneficiarioDePreenchimento(unittest.TestCase):
 
 
 class VendaDoBeneficiarioDePreenchimento(unittest.TestCase):
-    def _rodar(self, emp, plano, id_ben=1):
+    def _rodar(self, emp, plano, id_ben=1, adesao=datetime.date(1899, 12, 31)):
         p = C4._plano("PSVENDAS")
         ben = (["ID", "EMP", "PLANO", "ADESAO", "DATA_HORA_INCLUSAO"],
-               [(1, emp, plano, datetime.date(1899, 12, 31), datetime.datetime(2010, 1, 1, 8, 0))])
+               [(1, emp, plano, adesao, datetime.datetime(2010, 1, 1, 8, 0))])
         cm = C4._mk(dict(VAZIOS, PSBENEFI=ben), {})
         return C4._rodar(cm, p, C4._linha(p, ID_PSBENEFI=id_ben, DATA_VENDA=datetime.date(2010, 1, 1), PROPOSTA="P1"))
 
@@ -54,6 +54,16 @@ class VendaDoBeneficiarioDePreenchimento(unittest.TestCase):
         v, pend, rec = self._rodar(0, 7)
         self.assertNotEqual(rec, LIXO)
         self.assertTrue(rec is not None or "pai_inexistente" in pend, (rec, pend))
+
+    def test_sentinela_da_adesao_tambem_fecha(self):
+        _v, _pend, rec = self._rodar(0, 0, adesao=datetime.date(1899, 12, 30))
+        self.assertEqual(rec, LIXO)
+
+    def test_beneficiario_sem_plano_e_sem_contrato_com_adesao_real_nao_fecha(self):
+        # S13-CC: o beneficiário 0/0 com adesão real segue recusa visível; a venda dele acompanha, nunca lixo
+        v, _pend, rec = self._rodar(0, 0, adesao=datetime.date(2015, 3, 2))
+        self.assertNotEqual(rec, LIXO)
+        self.assertIsNone(v["proposta_adesao"]["plano_comercializado_id"])
 
     def test_contrato_informado_nao_fecha(self):
         _v, _pend, rec = self._rodar(3, 0)

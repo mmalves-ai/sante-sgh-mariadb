@@ -216,7 +216,8 @@ class Plano(unittest.TestCase):
         decl = {c["destino"]: c.get("via") for c in self.mapa["colunas_decl"] if c["tabela"] == "PSVENDAS"
                 and c.get("destino")}
         self.assertEqual(decl["proposta_adesao.plano_comercializado_id"], "ref:PSBENEFI>PLANO>PSPLANOS;pai_inexistente_lixo;lixo_se:ID_PSBENEFI;"
-                         "lixo_se:ID_PSBENEFI>PSBENEFI>PLANO=,0;lixo_se:ID_PSBENEFI>PSBENEFI>EMP=,0")  # S13-C
+                         "lixo_se:ID_PSBENEFI>PSBENEFI>PLANO=,0;lixo_se:ID_PSBENEFI>PSBENEFI>EMP=,0;"
+                         "lixo_se:ID_PSBENEFI>PSBENEFI>ADESAO=~sentinela||ID_PSBENEFI>PSBENEFI>ADESAO=1899-12-31")  # S13-C, S13-CC
         self.assertEqual(decl["proposta_adesao.contrato_plano_id"], "ref:PSBENEFI>EMP>PSEMPBEN")
 
     def test_modelo_de_email_entra_inativo(self):
