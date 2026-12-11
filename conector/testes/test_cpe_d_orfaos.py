@@ -26,7 +26,7 @@ class OrfaosCpeD(unittest.TestCase):
 
     def test_formulario_internacao_sem_conta_e_lixo_com_conta_nao(self):
         cols = self._cols("FCDIAINT", "conta_hospitalar_segurado", "conta_hospitalar_id")
-        self.assertEqual(len(cols), 3)
+        self.assertEqual(len(cols), 6)  # S13-A: + as 3 pelo código só (outra competência, presumidas)
         linha = {"ANOPRO": 2020, "MESPRO": 5, "COD": 30}
         casos = (({}, True),
                  ({"RICONTAS": (["ID", "ANOPRO", "MESPRO", "COD"], [(1, 2020, 5, 30)])}, False),

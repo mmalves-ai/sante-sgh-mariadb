@@ -65,7 +65,8 @@ class DonoPorColuna(unittest.TestCase):
     def test_diagnostico_vazio_nao_apaga_a_observacao(self):
         p = self.pl["FCDIAINT"]
         dados = {"FCCTAEXT": (COLS_CONTA, [(55, 2024, 5, "I", 123)]),
-                 "RICONTAS": (["REG", "CONTA", "ANOPRO", "MESPRO", "COD", "MATRIC"], [])}
+                 "RICONTAS": (["REG", "CONTA", "ANOPRO", "MESPRO", "COD", "MATRIC"], []),
+                 "FCDIAEXT": (["ANOPRO", "MESPRO", "COD"], [])}  # S13-A: o número do segurado olha o externo
         cm = motor(dados=dados, existente={"FCCTAEXT": {"55": gravada(9055)}})
         cm._cod, cm.seq = {}, {"COD": 1}
         base = {"ANOPRO": 2024, "MESPRO": 5, "COD": 123, "CARGO": "AUX"}
