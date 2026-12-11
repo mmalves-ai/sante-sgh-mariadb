@@ -207,3 +207,4 @@ velocidade e retomada da tabela grande, e a cauda de recusas fechada.
      (período invertido da ocupação de leito, agenda sem nome, hora final 00:00, pai ambíguo do pedido de compra).
   3. Tela do protocolo de prescrição (PadroesPrescricaoTela.vue) e os 15 métodos do produto.
   4. Baixas abertas: `#grupo_pausa` duplicado na memória; diferencial da pausa; teste X-1 que já falhava na base.
+- 17h00 Painel republicado (versão 6): recusas que pedem ação de **135 para 96** (41 grupos); no destino +34; fora com prova 2.436.513; outras 840.
