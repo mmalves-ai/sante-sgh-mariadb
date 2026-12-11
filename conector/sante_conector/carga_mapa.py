@@ -373,6 +373,21 @@ TXT_DESTINO = {"char", "varchar", "text", "tinytext", "mediumtext", "longtext"}
 PROVISORIO = {"TBCONVEN": "fonte_pagadora", "TBCBOPRO": "profissional"}
 
 # carga-velocidade V1-a: opções do destino que tiram a tabela com `adotar:` da gravação em bloco (fica linha a linha)
+# S11-B: inversão do período até a qual a ocupação com a alta no início ou antes colapsa no fim (início = fim)
+_INVERSAO_CURTA = datetime.timedelta(days=2)
+
+
+def _ponto_fora_dos_periodos(ponto, periodos):
+    """S11-BC: o instante do período colapsado (início = fim) fora de todo período (início, fim) do grupo: enquanto
+    algum o cobre (início <= ponto < fim), o ponto vai ao fim dele (a troca de leito no mesmo instante vale)."""
+    mudou = True
+    while mudou:
+        mudou = False
+        for a, b in periodos:
+            if a <= ponto < b:
+                ponto, mudou = b, True
+    return ponto
+
 class _CheckOutro(Exception):
     """M2: CHECK fora da gramática simples (função, tipo misto): avaliada no servidor."""
 
@@ -1876,6 +1891,10 @@ class CargaMapa(carga.Carga):
             if cond.get("negar"):  # recusas-fase3: `~` = o pai NÃO existe (ambíguo: falsa, com a pendência)
                 if pr == "pai_inexistente":
                     return True
+                if not pr and cond.get("vazio_ausente"):  # S11-B: `?vazio=ausente`, a chave vazia não acha pai
+                    cru = linha.get(cond["coluna"])
+                    if cru is None or (isinstance(cru, str) and cru.strip() == ""):
+                        return True
                 if pr and pend is not None:
                     pend.append((pr, "media"))
                 return False
@@ -4385,7 +4404,8 @@ class CargaMapa(carga.Carga):
         migrado) passa a ser o início da PRÓXIMA linha do mesmo GRUPO (o menor início maior que o desta); sem próxima, o
         fim do pai (`#data_hora:DATA,HORA` da linha do PAI pela CHAVE_PAI = GRUPO, ex.: a alta da internação) quando
         posterior ao início; sem próxima e sem alta, NULL (vigente, situação 'ativa'); com a alta no início ou antes, nada
-        (fica a recusa pelo CHECK: nem vigente nem fim coerente, S10-R1C). A pendência `periodo_invertido` fica aberta (o
+        (fica a recusa pelo CHECK: nem vigente nem fim coerente, S10-R1C), salvo a inversão curta (até 2 dias, S11-B):
+        o período colapsa no menor entre a saída e a alta (início = fim). A pendência `periodo_invertido` fica aberta (o
         hospital confere). Lido da origem inteira em duas passadas (a 1ª acha os grupos com período invertido, a 2ª
         lê só os inícios desses grupos e o fim do pai deles): memória do tamanho dos grupos invertidos, nunca da
         tabela; o mesmo resultado na carga completa e no Sincronizar que relê só a linha mudada.
@@ -4420,19 +4440,23 @@ class CargaMapa(carga.Carga):
                             h = hash_linha(list(x))
                             ocorr[h] = ocorr.get(h, 0) + 1
                             k = "h:%s#%d" % (h, ocorr[h])
-                        invertidas[k] = (self._chave(d[g]), a)
+                        invertidas[k] = (self._chave(d[g]), a, b)
                 if not invertidas:
                     out[(dt, c["destino"])] = {}
                     continue
-                grupos = {k: [] for k, _ in invertidas.values()}
-                nomes, it = self.lt.ler_tudo(p["tabela"], colunas=list(dict.fromkeys([g, di, hi])))
-                for x in it:  # 2ª passada: os inícios dos grupos invertidos
+                grupos = {k: [] for k, _, _ in invertidas.values()}
+                periodos = {k: [] for k in grupos}  # S11-BC: os períodos coerentes do grupo (início, fim)
+                nomes, it = self.lt.ler_tudo(p["tabela"], colunas=list(dict.fromkeys([g, di, hi, df, hf])))
+                for x in it:  # 2ª passada: os inícios (e os períodos coerentes) dos grupos invertidos
                     d = dict(zip(nomes, x))
                     k = self._chave(d[g])
                     if k in grupos:
                         a = _data_hora(d[di], d[hi])[0]
                         if a is not None:
                             grupos[k].append(a)
+                            b = _data_hora(d[df], d[hf])[0]
+                            if b is not None and b >= a:
+                                periodos[k].append((a, b))
                 fim_pai = {}
                 if len(partes) == 3:
                     pt, pc = partes[1].split(".")
@@ -4444,7 +4468,7 @@ class CargaMapa(carga.Carga):
                         if k in grupos:
                             fim_pai[k] = _data_hora(d[pd], d[ph])[0]
                 m = {}
-                for chv, (k, a) in invertidas.items():
+                for chv, (k, a, b) in invertidas.items():
                     prox = [y for y in grupos.get(k, ()) if y > a]
                     if prox:
                         m[chv] = min(prox)
@@ -4454,6 +4478,17 @@ class CargaMapa(carga.Carga):
                             m[chv] = None  # sem próxima e sem alta: vigente (situação ativa no `_aplicar`)
                         elif fp > a:
                             m[chv] = fp
+                        elif a - b <= _INVERSAO_CURTA:
+                            # S11-B: alta no início ou antes, inversão curta (até 2 dias; medido na cópia: as 3 linhas
+                            # do grupo têm 1 a 2 dias, a saída no dia da alta ou um antes): o início registrado é
+                            # posterior à alta (impossível); o período colapsa no menor entre a saída e a alta
+                            # (início = fim, encerrada), dentro da internação, com o aviso aberto
+                            # S11-BC: o ponto não pode cair dentro de outro período do grupo (o paciente em dois
+                            # leitos ao mesmo tempo): coberto, vai ao fim do período que o cobre; passando da alta,
+                            # não há ponto coerente e fica a recusa pelo CHECK (como na inversão longa)
+                            ponto = _ponto_fora_dos_periodos(min(b, fp), periodos.get(k, ()))
+                            if ponto <= fp:
+                                m[chv] = ("colapsa", ponto)
                         # S10-R1C: alta no início ou antes: nem vigente nem fim coerente; fica o fim da origem e a
                         # recusa pelo CHECK do período (nunca "encerrada sem fim")
                 out[(dt, c["destino"])] = m
@@ -4471,6 +4506,14 @@ class CargaMapa(carga.Carga):
             if a is None or b is None or not b < a:
                 continue  # o fim gravado não está invertido (já corrigido na origem): fica o da origem
             x = m[chave]
+            if isinstance(x, tuple):  # S11-B: inversão curta com a alta no início ou antes: início = fim
+                x = x[1]  # S11-BC: o ponto já sai do preparo fora dos outros períodos do grupo e até a alta
+                v[ini] = v[dc] = x
+                for y in (ini, dc):
+                    if y in nomes:
+                        cs[nomes.index(y)] = x
+                pend.append(("periodo_invertido", "media", "inicio=fim=saida_ou_alta"))
+                continue
             v[dc] = x
             if dc in nomes:
                 cs[nomes.index(dc)] = x

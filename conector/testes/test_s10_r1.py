@@ -80,6 +80,62 @@ class OcupacaoComFimInvertido(unittest.TestCase):
         self.assertEqual(v["situacao"], "encerrada")
         self.assertNotIn("periodo_invertido", pend)
 
+    def test_s11b_inversao_curta_com_alta_no_dia_da_saida_colapsa_na_saida(self):
+        """S11-B (medido na cópia: 3 linhas, 1 a 2 dias de inversão, sem próxima, alta no dia da saída ou no do início
+        sem passar dele): o início registrado é posterior à alta; o período colapsa no menor entre a saída e a alta
+        (início = fim, encerrada), com a pendência periodo_invertido aberta; nunca a recusa nem o descarte."""
+        a = (1, 9, 1, 1, 1, D(2024, 5, 2), "0900", D(2024, 5, 1), "1500")  # saída 18 h antes do início
+        cm, p = self._mk([a], [(9, D(2024, 5, 1), "1600")])  # alta depois da saída e antes do início
+        v, pend = self._rodar(cm, p, a)
+        self.assertEqual(v["data_hora_inicio"], TS(2024, 5, 1, 15, 0))
+        self.assertEqual(v["data_hora_fim"], TS(2024, 5, 1, 15, 0))
+        self.assertEqual(v["situacao"], "encerrada")
+        self.assertIn("periodo_invertido", pend)
+
+    def test_s11b_inversao_curta_com_alta_antes_da_saida_colapsa_na_alta(self):
+        a = (1, 9, 1, 1, 1, D(2024, 5, 2), "0800", D(2024, 5, 1), "0700")  # 1 dia e 1 h de inversão
+        cm, p = self._mk([a], [(9, D(2024, 5, 1), "0600")])
+        v, pend = self._rodar(cm, p, a)
+        self.assertEqual((v["data_hora_inicio"], v["data_hora_fim"]), (TS(2024, 5, 1, 6, 0), TS(2024, 5, 1, 6, 0)))
+        self.assertIn("periodo_invertido", pend)
+
+    def test_s11bc_ponto_coberto_pela_ocupacao_anterior_vai_ao_fim_dela(self):
+        """S11-BC (revisão: as 3 linhas medidas têm ocupação anterior na mesma internação): o ponto do colapso nunca
+        cai dentro de outro período do grupo (o paciente em dois leitos ao mesmo tempo); vai ao fim do anterior."""
+        ant = (0, 9, 1, 1, 2, D(2024, 4, 28), "1000", D(2024, 5, 1), "1700")  # cobre a saída de 15 h
+        a = (1, 9, 1, 1, 1, D(2024, 5, 2), "0900", D(2024, 5, 1), "1500")
+        cm, p = self._mk([ant, a], [(9, D(2024, 5, 1), "1800")])
+        v, pend = self._rodar(cm, p, a)
+        self.assertEqual((v["data_hora_inicio"], v["data_hora_fim"]), (TS(2024, 5, 1, 17, 0), TS(2024, 5, 1, 17, 0)))
+        self.assertEqual(v["situacao"], "encerrada")
+        self.assertIn("periodo_invertido", pend)
+        va, _ = self._rodar(cm, p, ant)  # o anterior fica como está, sem sobreposição com o ponto
+        self.assertEqual(va["data_hora_fim"], TS(2024, 5, 1, 17, 0))
+
+    def test_s11bc_anterior_terminando_na_saida_nao_desloca(self):
+        ant = (0, 9, 1, 1, 2, D(2024, 4, 28), "1000", D(2024, 5, 1), "1500")  # troca de leito no mesmo instante
+        a = (1, 9, 1, 1, 1, D(2024, 5, 2), "0900", D(2024, 5, 1), "1500")
+        cm, p = self._mk([ant, a], [(9, D(2024, 5, 1), "1800")])
+        v, _ = self._rodar(cm, p, a)
+        self.assertEqual(v["data_hora_fim"], TS(2024, 5, 1, 15, 0))
+
+    def test_s11bc_anterior_passando_da_alta_mantem_a_recusa(self):
+        """Sem ponto coerente (o anterior cobre até depois da alta): fica a recusa pelo CHECK, sem o aviso."""
+        ant = (0, 9, 1, 1, 2, D(2024, 4, 28), "1000", D(2024, 5, 1), "1900")
+        a = (1, 9, 1, 1, 1, D(2024, 5, 2), "0900", D(2024, 5, 1), "1500")
+        cm, p = self._mk([ant, a], [(9, D(2024, 5, 1), "1800")])
+        v, pend = self._rodar(cm, p, a)
+        self.assertEqual(v["data_hora_fim"], TS(2024, 5, 1, 15, 0))
+        self.assertLess(v["data_hora_fim"], v["data_hora_inicio"])
+        self.assertNotIn("periodo_invertido", pend)
+
+    def test_s11b_inversao_curta_sem_alta_segue_vigente(self):
+        a = (1, 9, 1, 1, 1, D(2024, 5, 2), "0800", D(2024, 5, 1), "0700")
+        cm, p = self._mk([a], [(9, None, None)])
+        v, _ = self._rodar(cm, p, a)
+        self.assertIsNone(v["data_hora_fim"])
+        self.assertEqual(v["data_hora_inicio"], TS(2024, 5, 2, 8, 0))
+
     def test_periodo_certo_nao_muda_e_sem_aviso(self):
         a = (1, 7, 1, 1, 1, D(2024, 5, 3), "1000", D(2024, 5, 4), "0900")
         cm, p = self._mk([a], [(7, D(2024, 5, 20), "1500")])
