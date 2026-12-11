@@ -86,6 +86,12 @@ import {
   type VacinaAplicada,
 } from './sae-tipos.js';
 
+/**
+ * A terminologia inteira vai à tela de uma vez (diagnósticos, características, fatores, resultados e intervenções de
+ * todas as edições vigentes): passa do teto padrão de linhas, então cada consulta dela declara o próprio teto.
+ */
+const TETO_TERMINOLOGIA = 40000;
+
 /** O mínimo do núcleo que a porta usa. */
 export type NucleoSae = Pick<NucleoProprio, 'lerSomente' | 'criarExecutor'>;
 
@@ -650,7 +656,9 @@ export class PortaSaePropria implements PortaSae {
            SELECT 'resultado', codigo, NULL, descricao, FALSE FROM resultado_enfermagem WHERE ativo = TRUE
            UNION ALL
            SELECT 'intervencao', codigo, NULL, descricao, FALSE FROM intervencao_enfermagem WHERE ativo = TRUE
-           ORDER BY 1, 2, 3 LIMIT 40000`,
+           ORDER BY 1, 2, 3 LIMIT ${TETO_TERMINOLOGIA}`,
+          [],
+          { teto: TETO_TERMINOLOGIA },
         )
       ).map((t) => ({
         tipo: texto(t['tipo']),
@@ -668,20 +676,27 @@ export class PortaSaePropria implements PortaSae {
            LEFT JOIN ligacao_termo_enfermagem g ON g.termo_terminologia_enfermagem_id = t.id
            LEFT JOIN termo_terminologia_enfermagem s ON s.id = g.superior_termo_terminologia_enfermagem_id
           WHERE ${filtro}
-          ORDER BY e.pacote DESC, t.tipo, t.codigo, s.codigo LIMIT 40000`,
+          ORDER BY e.pacote DESC, t.tipo, t.codigo, s.codigo LIMIT ${TETO_TERMINOLOGIA}`,
         vigentes.vigentes.flatMap((v) => [v.pacote, v.edicao]),
+        { teto: TETO_TERMINOLOGIA },
       );
       const inativos = await l.consultar(
         `SELECT 'diagnostico_enfermagem' AS tabela, codigo FROM diagnostico_enfermagem WHERE ativo = FALSE
          UNION ALL SELECT 'caracteristica_diagnostico_enfermagem', codigo FROM caracteristica_diagnostico_enfermagem WHERE ativo = FALSE
          UNION ALL SELECT 'resultado_enfermagem', codigo FROM resultado_enfermagem WHERE ativo = FALSE
-         UNION ALL SELECT 'intervencao_enfermagem', codigo FROM intervencao_enfermagem WHERE ativo = FALSE`,
+         UNION ALL SELECT 'intervencao_enfermagem', codigo FROM intervencao_enfermagem WHERE ativo = FALSE
+         LIMIT ${TETO_TERMINOLOGIA}`,
+        [],
+        { teto: TETO_TERMINOLOGIA },
       );
       const excluidos = await l.consultar(
         `SELECT d.codigo AS d, c.codigo AS c FROM diagnostico_enfermagem_caracteristica x
            JOIN diagnostico_enfermagem d ON d.id = x.diagnostico_enfermagem_id
            JOIN caracteristica_diagnostico_enfermagem c ON c.id = x.caracteristica_diagnostico_enfermagem_id
-          WHERE x.excluido_em IS NOT NULL`,
+          WHERE x.excluido_em IS NOT NULL
+          LIMIT ${TETO_TERMINOLOGIA}`,
+        [],
+        { teto: TETO_TERMINOLOGIA },
       );
       return comporTerminologiaSae({
         vigentes,

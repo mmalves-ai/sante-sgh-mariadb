@@ -349,8 +349,8 @@ describe.skipIf(SEM_BANCO)('regra de apresentação TISS na fonte própria (Mari
     // A regra casa item a item com a conta do banco: usa uma conta da massa do cliente de teste só pelo id, com dois
     // lançamentos copiados do dela (apagados no fim; nenhum valor sai), para ter três itens a repartir.
     const base0 = await escrever((e) =>
-      e.uma<{ id: number; conta: number }>(
-        `SELECT ci.id, ci.conta_hospitalar_id AS conta FROM conta_hospitalar_item ci
+      e.uma<{ id: number; conta: number; sequencia: number }>(
+        `SELECT ci.id, ci.conta_hospitalar_id AS conta, ci.sequencia FROM conta_hospitalar_item ci
            JOIN item_faturavel f ON f.id = ci.item_faturavel_id
           WHERE ci.excluido_em IS NULL AND ci.situacao NOT IN ('sem_cobranca','transferido','estornado')
           ORDER BY ci.id LIMIT 1`,
@@ -358,6 +358,14 @@ describe.skipIf(SEM_BANCO)('regra de apresentação TISS na fonte própria (Mari
       ),
     );
     expect(base0).not.toBeNull();
+    // As cópias de uma execução que caiu antes do DELETE do fim (mesma conta; o UPDATE soma 901 e depois 902
+    // à sequência: + 901 e + 1803) saem antes.
+    await escrever((e) =>
+      e.executar(
+        'DELETE FROM conta_hospitalar_item WHERE conta_hospitalar_id = ? AND sequencia IN (?, ?) AND id <> ?',
+        [base0?.conta, Number(base0?.sequencia) + 901, Number(base0?.sequencia) + 1803, base0?.id],
+      ),
+    );
     const copias = await escrever(async (e) => {
       await e.executar(
         'CREATE TEMPORARY TABLE copia_item_f377 AS SELECT * FROM conta_hospitalar_item WHERE id = ?',

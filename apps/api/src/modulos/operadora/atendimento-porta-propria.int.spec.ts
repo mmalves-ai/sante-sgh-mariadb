@@ -198,10 +198,12 @@ describe.skipIf(SEM_BANCO)('porta própria do atendimento ao beneficiário (Mari
       motivoEncerramento: 'Desligado da clínica',
     });
     expect((await porta.dominios(contexto(m))).origem.map((x) => x.id)).toContain(m.origemProtocolo);
-    const pend = await porta
+    // P10 construiu a criação do acesso ao portal: sem operadora nem prestador do estabelecimento, é inexistente
+    // (antes respondia modelo-pendente).
+    const semOperadora = await porta
       .gravar(contexto(m), T('x'), (g) => g.criarAcesso({} as never))
       .catch((e: unknown) => codigoDe(e));
-    expect(pend).toBe('modelo-pendente');
+    expect(semOperadora).toBe('registro-inexistente');
   });
 
   it('registra, interage, prorroga, pede e envia a resposta por escrito e abre a reanálise', async () => {

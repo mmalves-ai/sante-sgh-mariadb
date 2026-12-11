@@ -71,11 +71,28 @@ export async function conferirChavesTratadas(e: Escritor): Promise<void> {
   const [b] = await e.consultar<{ banco: string }>('SELECT DATABASE() AS banco');
   const banco = String(b?.banco ?? '');
   if (conferidos.has(banco)) return;
-  const l = await e.consultar<{ tabela: string; coluna: string }>(
-    `SELECT TABLE_NAME AS tabela, COLUMN_NAME AS coluna FROM information_schema.KEY_COLUMN_USAGE
-      WHERE TABLE_SCHEMA = DATABASE() AND REFERENCED_TABLE_SCHEMA = DATABASE()
+  // KEY_COLUMN_USAGE filtrado só pela tabela referenciada abre todas as tabelas do banco (~11 s no banco sintético,
+  // e passava dos 15 s sob carga). As chaves saem de REFERENTIAL_CONSTRAINTS (só metadado, < 1 s) e as colunas, das
+  // tabelas delas.
+  const fks = await e.consultar<{ tabela: string; nome: string }>(
+    `SELECT TABLE_NAME AS tabela, CONSTRAINT_NAME AS nome FROM information_schema.REFERENTIAL_CONSTRAINTS
+      WHERE CONSTRAINT_SCHEMA = DATABASE() AND UNIQUE_CONSTRAINT_SCHEMA = DATABASE()
         AND REFERENCED_TABLE_NAME IN ('trilha_auditoria', 'evento_auditoria')`,
+    [],
+    { tempoMaximoMs: 120_000 },
   );
+  const tabelas = [...new Set(fks.map((x) => String(x.tabela)))];
+  const l =
+    tabelas.length === 0
+      ? []
+      : await e.consultar<{ tabela: string; coluna: string }>(
+          `SELECT TABLE_NAME AS tabela, COLUMN_NAME AS coluna FROM information_schema.KEY_COLUMN_USAGE
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (${tabelas.map(() => '?').join(', ')})
+              AND REFERENCED_TABLE_SCHEMA = DATABASE()
+              AND REFERENCED_TABLE_NAME IN ('trilha_auditoria', 'evento_auditoria')`,
+          tabelas,
+          { tempoMaximoMs: 120_000 },
+        );
   const faltam = [...new Set(l.map((x) => `${String(x.tabela)}.${String(x.coluna)}`))]
     .filter((c) => !CHAVES_TRATADAS.includes(c))
     .sort();

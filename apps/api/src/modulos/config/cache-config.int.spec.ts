@@ -2,6 +2,7 @@
 // commit — duas instâncias da API sobre o mesmo Valkey: a segunda vê o valor novo definido pela primeira logo
 // depois do commit (não espera os 5 min do TTL); o atraso entre o commit e a invalidação é medido. Chaves com
 // uma rede de teste única (apagadas no fim); fonte em memória (nada vai à cópia); usuário sintético.
+import { espacoDoCache, processoDaFonte } from './cache-config.js';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -27,6 +28,8 @@ describe('cache de configuração no Valkey (regra 10)', () => {
   let a: NestFastifyApplication;
   let b: NestFastifyApplication;
   let configuracao: FonteConfiguracao;
+  // C2-060: a chave do cache tem o espaço da fonte; as duas instâncias dividem a MESMA fonte em memória.
+  const espaco = () => espacoDoCache(null, false, processoDaFonte(configuracao));
   beforeAll(async () => {
     armazem = new ArmazemValkey(URL_VALKEY);
     const trilha = new RegistradorTrilhaMemoria();
@@ -43,9 +46,9 @@ describe('cache de configuração no Valkey (regra 10)', () => {
   afterAll(async () => {
     await a?.close();
     await b?.close();
-    await armazem?.apagar(`sgh:${REDE}:cfg:aa:parametros-novos`);
-    await armazem?.apagar(`sgh:${REDE}:cfg:aa:liberacao`);
-    await armazem?.apagar(`sgh:${REDE}:cfg:aa:parametros-legado:SINT.ADMIN`);
+    await armazem?.apagar(`sgh:${REDE}:cfg:${espaco()}:aa:parametros-novos`);
+    await armazem?.apagar(`sgh:${REDE}:cfg:${espaco()}:aa:liberacao`);
+    await armazem?.apagar(`sgh:${REDE}:cfg:${espaco()}:aa:parametros-legado:SINT.ADMIN`);
     await armazem?.encerrar();
   });
 
@@ -80,7 +83,7 @@ describe('cache de configuração no Valkey (regra 10)', () => {
         .json()
         .novos.find((p: { chave: string }) => p.chave === 'cadastro.itensPorPagina').explicacao.valor;
     expect(await ler()).toBe('25'); // B carrega e põe no Valkey
-    expect(await armazem.obter(`sgh:${REDE}:cfg:aa:parametros-novos`)).not.toBeNull();
+    expect(await armazem.obter(`sgh:${REDE}:cfg:${espaco()}:aa:parametros-novos`)).not.toBeNull();
     const r = await a.inject({
       method: 'PUT',
       url: '/api/administracao/parametros/cadastro.itensPorPagina',

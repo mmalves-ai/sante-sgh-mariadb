@@ -20,7 +20,7 @@ import { PreInternacaoPlanoController } from '../adt/pre-internacao-plano.contro
 import { CirurgiaController } from '../cirurgia/cirurgia.controller.js';
 import { ContencaoController } from '../enfermagem/contencao.controller.js';
 import { AnotacoesAdministrativasController } from '../pep/anotacoes-administrativas.controller.js';
-import { DocumentosController } from '../pep/documentos.controller.js';
+import { DocumentosPepController } from '../pep/documentos.controller.js';
 import { OrcamentoExamesController } from '../sadt/orcamento-exames.controller.js';
 import { PedidoSadtController } from '../sadt/pedido.controller.js';
 import { InterceptadorAcessoRestrito } from './acesso-restrito.interceptor.js';
@@ -284,8 +284,8 @@ describe.skipIf(SEM_BANCO)('paciente com acesso restrito no banco próprio (f22_
     };
     const ctx = {
       getType: () => 'http',
-      getClass: () => DocumentosController,
-      getHandler: () => DocumentosController.prototype.cabecalho,
+      getClass: () => DocumentosPepController,
+      getHandler: () => DocumentosPepController.prototype.cabecalho,
       switchToHttp: () => ({ getRequest: () => req }),
     } as unknown as ExecutionContext;
     let rodou = false;
@@ -387,6 +387,16 @@ describe.skipIf(SEM_BANCO)('paciente com acesso restrito no banco próprio (f22_
       'SELECT motivo FROM paciente_acesso_restrito WHERE id = ?',
       [marca],
     );
+    // O caráter da cirurgia é cadastro do hospital, sem semente: o banco sintético pode não ter nenhum.
+    const caraterCirurgia = async () =>
+      Number(
+        (await um<{ id: unknown }>('SELECT id FROM carater_cirurgia ORDER BY id LIMIT 1', []))?.id ??
+          (await criar(
+            'carater_cirurgia',
+            "INSERT INTO carater_cirurgia (codigo, descricao, criado_em) VALUES (?, 'CARATER SINTETICO', NOW(3))",
+            [`${MARCA}-CC`],
+          )),
+      );
     try {
       const est = m!.estabelecimento;
       const atd = await criar(
@@ -420,14 +430,7 @@ describe.skipIf(SEM_BANCO)('paciente com acesso restrito no banco próprio (f22_
         'agendamento_cirurgico',
         `INSERT INTO agendamento_cirurgico (estabelecimento_id, numero, paciente_id, cirurgiao_profissional_id, carater_cirurgia_id,
            fonte_pagadora_id, solicitado_em, criado_em) VALUES (?, ?, ?, ?, ?, ?, NOW(3), NOW(3))`,
-        [
-          est,
-          `${MARCA}-AC2`,
-          paciente,
-          outro,
-          await id1('SELECT id FROM carater_cirurgia ORDER BY id LIMIT 1'),
-          m!.fonte,
-        ],
+        [est, `${MARCA}-AC2`, paciente, outro, await caraterCirurgia(), m!.fonte],
       );
       const agi = await criar(
         'agendamento_internacao',
