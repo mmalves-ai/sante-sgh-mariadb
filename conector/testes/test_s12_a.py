@@ -1,0 +1,51 @@
+"""S12-A (11/12/2026): número do orçamento particular (SIORCAME) derivado da chave da origem (NOME, ATO), pelo
+COMPORTAMENTO do motor de colunas (`_valores` sobre o plano real do mapa) e com os TIPOS REAIS da cópia (SIORCAME.NOME
+VARCHAR, ATO INTEGER, DATA DATE). Só dados falsos.
+- dois interessados que diferem só por um espaço interno repetido são 2 orçamentos distintos na origem (a chave os
+  separa): o número não pode fundi-los (antes: hash do nome normalizado, 1062 no destino);
+- o número do interessado sem espaço repetido não muda (o hash é o mesmo de antes: estável no Sincronizar)."""
+import datetime
+import hashlib
+import unittest
+
+from sante_conector import carga_mapa
+
+try:
+    from testes import test_cpe_c4_resultado as C4
+except ImportError:
+    import test_cpe_c4_resultado as C4
+
+COLS = ["NOME", "ATO", "CONV", "PERC", "DATA", "USUARIO", "PRONT"]
+
+
+class NumeroDoOrcamentoPelaChave(unittest.TestCase):
+    def _numero(self, nome, ato=3):
+        dados = {"SIORCAME": (COLS, []), "TBCONVEN": (["COD"], []), "TBUSERS": (["LOGIN"], []),
+                 "RICADPAC": (["PRONT"], [])}
+        cm = C4._mk(dados, {}, chaves={"SIORCAME": ["NOME", "ATO"], "TBCONVEN": ["COD"], "TBUSERS": ["LOGIN"],
+                                       "RICADPAC": ["PRONT"]})
+        p = C4._plano("SIORCAME")
+        lin = C4._linha(p, NOME=nome, ATO=ato, CONV=None, PERC=None, DATA=datetime.date(2024, 5, 3), USUARIO=None,
+                        PRONT=None)
+        cm.info = {dt: {c["destino"]: (False, C4._tipo(c["destino"]), None, False, None) for c in p["colunas"][dt]}
+                   for dt in p["destinos"]}
+        vals, _, pend, _, _ = cm._valores(dict(p, duas_fases=set()), lin, "%s|%s" % (nome, ato))
+        return dict(vals["orcamento_particular"][0][1])["numero"]
+
+    def test_espaco_interno_repetido_nao_funde_dois_orcamentos(self):
+        a, b = self._numero("MARIA DA SILVA"), self._numero("MARIA  DA SILVA")
+        self.assertNotEqual(a, b)
+        self.assertTrue(a.startswith("S~") and len(a) == 10 and b.startswith("S~") and len(b) == 10)
+
+    def test_sem_espaco_repetido_o_numero_e_o_de_antes(self):
+        antes = "S~" + hashlib.sha256("MARIA DA SILVA_3".encode("utf-8")).hexdigest()[:8]
+        self.assertEqual(self._numero("MARIA DA SILVA"), antes)
+        self.assertEqual(self._numero("  MARIA DA SILVA  "), antes)  # pontas aparadas, como antes
+
+    def test_mapa_declara_texto_e_nao_nome_normalizado(self):
+        c = [c for c in C4._plano("SIORCAME")["colunas"]["orcamento_particular"] if c["destino"] == "numero"][0]
+        self.assertEqual(c["regra"], "texto")
+
+
+if __name__ == "__main__":
+    unittest.main()
