@@ -15,17 +15,42 @@ from .texto import cp1252_para_texto
 VERSAO_FONTE = "hospital"
 MOTIVO = "codigo_local"
 
-# origem -> catálogo: consulta da origem (código, descrição, permite reapresentação, início e fim de vigência), códigos que
-# significam "sem valor" na referência (o consumidor os grava nulos) e a descrição quando a origem não tem
+# origem -> catálogo: consulta da origem (código, descrição, coluna própria do catálogo, início e fim de vigência),
+# códigos que significam "sem valor" na referência (o consumidor os grava nulos) e a descrição quando a origem não tem.
+# S11-A: cada fonte declara a coluna própria do catálogo (`coluna_extra`, com a expressão SQL do valor), como a origem
+# dá a vigência (`vigencia`: data ou competência AAAAMM), a normalização do código (a do de-para oficial que o
+# consumidor usa, `depara`) e o tamanho da descrição no DDL.
 FONTES = (
     {"origem": "TBMOTGLO", "catalogo": "motivo_glosa", "coluna_codigo": "codigo_tuss", "tamanho_codigo": 10,
      "consulta": "SELECT CODIGO, NOME, REAPRESENTA, DATA_VIGENCIA_INICIAL, DATA_VIGENCIA_FINAL FROM TBMOTGLO",
-     "nulos": frozenset({"0"}), "sem_descricao": "Motivo de glosa %s do hospital"},
+     "nulos": frozenset({"0"}), "sem_descricao": "Motivo de glosa %s do hospital",
+     "coluna_extra": "permite_reapresentacao", "expr_extra": "%s", "vigencia": "data", "tamanho_descricao": 500},
+    # S11-A (equivalencia_sigtap_item 1048, 13 linhas): o procedimento da tabela unificada que o hospital usa e a
+    # competência carregada não tem (medido: 2 de 128 códigos usados; 564 de 5.404 da TBPROSUS) entra como item do
+    # hospital, ligado pelo código de 10 dígitos; o grupo é a forma de organização vigente dos 6 primeiros dígitos
+    {"origem": "TBPROSUS", "catalogo": "procedimento_sigtap", "depara": "sigtap", "coluna_codigo": "codigo_sigtap",
+     "tamanho_codigo": 10, "consulta": "SELECT CODSUS, NOME, COMP_INICIAL, COMP_FINAL FROM TBPROSUS",
+     "linha": lambda r: (r[0], r[1], r[0], r[2], r[3]),  # a coluna própria (grupo) sai do próprio código
+     "nulos": frozenset(), "sem_descricao": "Procedimento %s do hospital",
+     "coluna_extra": "grupo_sigtap_id", "vigencia": "competencia", "tamanho_descricao": 250,
+     "extra": lambda v: (normalizar_sigtap(v) or "")[:6] or None,
+     "expr_extra": "(SELECT g.id FROM grupo_sigtap g WHERE g.nivel = 'forma_organizacao' AND g.codigo_sigtap = %s "
+                   "ORDER BY g.vigencia_fim IS NULL DESC, g.vigencia_inicio DESC LIMIT 1)",
+     "grupos": "SELECT DISTINCT codigo_sigtap FROM grupo_sigtap WHERE nivel = 'forma_organizacao'"},
 )
 
 
-def normalizar(cod):
-    """O código como o consumidor o liga: sem espaços; numérico sem zeros à esquerda (o `cod:` compara o inteiro)."""
+def normalizar_sigtap(v):
+    from .depara import norm_sigtap
+    return norm_sigtap(v)
+
+
+def normalizar(cod, fonte=None):
+    """O código como o consumidor o liga: sem espaços; numérico sem zeros à esquerda (o `cod:` compara o inteiro).
+    Fonte com de-para oficial (`depara`): a normalização dele (sigtap: 10 dígitos com zeros; inválido dá vazio)."""
+    if fonte is not None and fonte.get("depara"):
+        from . import depara
+        return depara.catalogo(fonte["depara"])["normalizar"](cod) or ""
     s = "" if cod is None else str(cod).strip()
     return str(int(s)) if s.isdigit() else s.upper()
 
@@ -34,6 +59,21 @@ def _data(v):
     if isinstance(v, datetime.datetime):
         v = v.date()
     return v if isinstance(v, datetime.date) and v.year > 1900 else None
+
+
+def _competencia(v, fim=False):
+    """Competência AAAAMM da origem (INTEGER): o primeiro dia do mês, ou o último quando é fim de vigência. Zero,
+    ausente ou fora do formato: None (início presumido, fim "sem fim")."""
+    try:
+        n = int(v)
+    except (TypeError, ValueError):
+        return None
+    a, m = divmod(n, 100)
+    if not (1901 <= a <= 8999 and 1 <= m <= 12):
+        return None
+    if not fim:
+        return datetime.date(a, m, 1)
+    return datetime.date(a + (m == 12), m % 12 + 1, 1) - datetime.timedelta(days=1)
 
 
 def _fim(v):
@@ -61,7 +101,8 @@ def ler_origem(lt, fonte):
     `ler_tudo` do leitor, que traz o texto em bytes crus (CAST para OCTETS, nada transliterado), e decodifica como o
     resto do conector (CP1252, preenchimento de CHAR aparado)."""
     _nomes, linhas = lt.ler_tudo(fonte["origem"], colunas_da_consulta(fonte))
-    return [tuple(cp1252_para_texto(v, aparar=True) if isinstance(v, (bytes, bytearray)) else v for v in r)
+    adapta = fonte.get("linha") or (lambda r: r)
+    return [adapta(tuple(cp1252_para_texto(v, aparar=True) if isinstance(v, (bytes, bytearray)) else v for v in r))
             for r in linhas]
 
 
@@ -71,13 +112,17 @@ def planejar(fonte, linhas, destino):
     Início de vigência ausente ou sentinela: o menor válido da origem (presumido, contado). Fim de vigência: o da origem
     (o vencido entra com o fim declarado e segue ligável pelo histórico; contado); fim antes do início presumido fica no
     início (contado)."""
-    validas = [d for d in (_data(x[3]) for x in linhas) if d]
+    comp = fonte.get("vigencia") == "competencia"
+    ini_de = (lambda v: _competencia(v)) if comp else _data
+    fim_de = (lambda v: _competencia(v, fim=True)) if comp else _fim
+    extra_de = fonte.get("extra") or (lambda v: str(v or "").strip().upper() in ("T", "S"))
+    validas = [d for d in (ini_de(x[3]) for x in linhas) if d]
     presumida = min(validas) if validas else datetime.date(1901, 1, 1)
     saida, vistos = [], set()
     cont = {"origem": len(linhas), "oficial": 0, "nulo": 0, "repetido": 0, "presumida": 0, "longo": 0, "vencido": 0,
             "fim_ajustado": 0}
-    for cod, nome, reap, ini, fim in linhas:
-        c = normalizar(cod)
+    for cod, nome, extra, ini, fim in linhas:
+        c = normalizar(cod, fonte)
         if not c or c in fonte["nulos"]:
             cont["nulo"] += 1
             continue
@@ -91,32 +136,35 @@ def planejar(fonte, linhas, destino):
         if c in destino and not destino[c]:
             cont["oficial"] += 1
             continue
-        d = _data(ini)
+        d = ini_de(ini)
         if d is None:
             cont["presumida"] += 1
-        desc = " ".join(str(nome or "").split())[:500] or fonte["sem_descricao"] % c
-        d, f = d or presumida, _fim(fim)
+        desc = " ".join(str(nome or "").split())[:fonte.get("tamanho_descricao", 500)] or fonte["sem_descricao"] % c
+        d, f = d or presumida, fim_de(fim)
         if f is not None and f < d:
             cont["fim_ajustado"] += 1
             f = d
         if f is not None and f < datetime.date.today():
             cont["vencido"] += 1
-        saida.append((c, desc, str(reap or "").strip().upper() in ("T", "S"), d, f))
+        saida.append((c, desc, extra_de(extra), d, f))
     cont["gravar"] = len(saida)
     return saida, cont
 
 
 def sql_gravar(fonte):
-    """INSERT idempotente: o item do hospital é criado ou atualizado; o oficial (item_hospital FALSE) não muda."""
-    return ("INSERT INTO %s (%s, descricao, permite_reapresentacao, vigencia_inicio, vigencia_fim, versao_fonte, "
-            "item_hospital, motivo_item_hospital, criado_em, versao) VALUES (%%s, %%s, %%s, %%s, %%s, '%s', TRUE, '%s', "
+    """INSERT idempotente: o item do hospital é criado ou atualizado; o oficial (item_hospital FALSE) não muda.
+    A coluna própria do catálogo (`coluna_extra`) vem da expressão declarada (`expr_extra`, um parâmetro)."""
+    x = fonte.get("coluna_extra", "permite_reapresentacao")
+    return ("INSERT INTO %s (%s, descricao, %s, vigencia_inicio, vigencia_fim, versao_fonte, "
+            "item_hospital, motivo_item_hospital, criado_em, versao) VALUES (%%s, %%s, %s, %%s, %%s, '%s', TRUE, '%s', "
             "UTC_TIMESTAMP(3), 1) ON DUPLICATE KEY UPDATE "
-            "alterado_em = IF(item_hospital AND NOT (descricao <=> VALUES(descricao) AND permite_reapresentacao <=> "
-            "VALUES(permite_reapresentacao) AND vigencia_fim <=> VALUES(vigencia_fim)), UTC_TIMESTAMP(3), alterado_em), "
+            "alterado_em = IF(item_hospital AND NOT (descricao <=> VALUES(descricao) AND %s <=> "
+            "VALUES(%s) AND vigencia_fim <=> VALUES(vigencia_fim)), UTC_TIMESTAMP(3), alterado_em), "
             "descricao = IF(item_hospital, VALUES(descricao), descricao), "
-            "permite_reapresentacao = IF(item_hospital, VALUES(permite_reapresentacao), permite_reapresentacao), "
+            "%s = IF(item_hospital, VALUES(%s), %s), "
             "vigencia_fim = IF(item_hospital, VALUES(vigencia_fim), vigencia_fim)"
-            % (fonte["catalogo"], fonte["coluna_codigo"], VERSAO_FONTE, MOTIVO))
+            % (fonte["catalogo"], fonte["coluna_codigo"], x, fonte.get("expr_extra", "%s"), VERSAO_FONTE, MOTIVO,
+               x, x, x, x, x))
 
 
 def gravar(cm, fontes=FONTES):
@@ -130,7 +178,7 @@ def gravar(cm, fontes=FONTES):
             cm._pendencia(f["origem"], "*", "catalogo_sem_item_hospital", "alta", f["catalogo"])
             res[f["catalogo"]] = {"situacao": "sem_coluna"}
             continue
-        destino = {normalizar(c): bool(h) for c, h in cm._todas(
+        destino = {normalizar(c, f): bool(h) for c, h in cm._todas(
             "SELECT %s, item_hospital FROM %s" % (f["coluna_codigo"], f["catalogo"]))}
         if not any(not h for h in destino.values()):
             # S8-E2C: sem a edição oficial carregada, todo código pareceria do hospital e o oficial ficaria congelado
@@ -144,6 +192,14 @@ def gravar(cm, fontes=FONTES):
             res[f["catalogo"]] = {"situacao": "coluna_ausente", "colunas": faltam}
             continue
         linhas, cont = planejar(f, ler_origem(cm.lt, f), destino)
+        if f.get("grupos"):  # S11-A: sem o grupo no catálogo oficial o item não entra (NOT NULL): pendência visível
+            grupos = {str(g).strip() for (g,) in cm._todas(f["grupos"])}
+            sem = [x for x in linhas if x[2] not in grupos]
+            if sem:
+                linhas = [x for x in linhas if x[2] in grupos]
+                cont["sem_grupo"], cont["gravar"] = len(sem), len(linhas)
+                cm._pendencia(f["origem"], "*", "item_hospital_sem_grupo_oficial", "alta",
+                              "%s: %d" % (f["catalogo"], len(sem)))
         sql = sql_gravar(f)
         for x in linhas:
             cm._executar(sql, x)
@@ -159,14 +215,17 @@ def gravar(cm, fontes=FONTES):
         if cont["fim_ajustado"]:
             cm._pendencia(f["origem"], "*", "vigencia_item_hospital_fim_antes_do_inicio", "baixa",
                           "%s: %d" % (f["catalogo"], cont["fim_ajustado"]))
+        if cont["gravar"] and f.get("depara"):  # o de-para já lido (tabela pulada) relê com os itens novos
+            getattr(cm, "deparas", {}).pop(f["depara"], None)
         res[f["catalogo"]] = cont
     return res
 
 
 def usadas(plano, pular=()):
     """As fontes que a execução precisa: a própria tabela da origem no plano ou um consumidor que liga ao catálogo pelo
-    código (`cod:` catálogo.coluna)."""
+    código (`cod:` catálogo.coluna) ou pelo de-para oficial do catálogo (S11-A: `depara` sigtap)."""
     tabs = {p["tabela"] for p in plano if p["tabela"] not in pular}
-    cats = {c["cod"][0] for p in plano if p["tabela"] not in pular
-            for cs in (p.get("colunas") or {}).values() for c in cs if c.get("cod")}
-    return tuple(f for f in FONTES if f["origem"] in tabs or f["catalogo"] in cats)
+    cols = [c for p in plano if p["tabela"] not in pular for cs in (p.get("colunas") or {}).values() for c in cs]
+    cats = {c["cod"][0] for c in cols if c.get("cod")}
+    deps = {c["depara"] for c in cols if c.get("depara")}
+    return tuple(f for f in FONTES if f["origem"] in tabs or f["catalogo"] in cats or f.get("depara") in deps)

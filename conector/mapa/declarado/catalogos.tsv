@@ -66,7 +66,7 @@ TBTPACOMTISS	tiss_ans		terminologia da ANS/TISS: carregador oficial pendente; re
 TBTPDOCUMENTO_PIXPDQ	tiss_ans		terminologia da ANS/TISS: carregador oficial pendente; referências viram pendência até ele existir
 TBMUIBGE	ibge_municipio	COD	município pelos 6 dígitos (o verificador fica em DIGITO)
 TBCIAP	tiss_ans		terminologia da ANS/TISS: carregador oficial pendente; referências viram pendência até ele existir
-TBPROSUS	sigtap	CODSUS	recusas fase 2 (A03): o código da tabela unificada é a coluna CODSUS (10 dígitos); COD é número interno e não casa com o catálogo; CODSUS fora do padrão: catalogo_codigo_invalido
+TBPROSUS	sigtap	CODSUS	recusas fase 2 (A03): o código da tabela unificada é a coluna CODSUS (10 dígitos); COD é número interno e não casa com o catálogo; CODSUS fora do padrão: catalogo_codigo_invalido	S
 HTPROSUS	sigtap	ID_TBPROSUS>TBPROSUS>CODSUS	histórico da SIGTAP: código pela coluna CODSUS da linha de TBPROSUS referenciada (recusas fase 2, A03; a tabela não tem CODSUS próprio)
 TBAPACS	sigtap_auxiliar	ID_TBPROSUS_P>TBPROSUS>CODSUS,ID_TBPROSUS_S>TBPROSUS>CODSUS	tabela auxiliar da SIGTAP: o carregador oficial a preenche; a origem só dá de-para pelo código Recusas fase 2 (A03): o procedimento pela coluna CODSUS da linha de TBPROSUS referenciada.
 TBCOMREG	sigtap_auxiliar	ID_TBPROSUS_PROC>TBPROSUS>CODSUS,ID_TBPROSUS_COMP>TBPROSUS>CODSUS	tabela auxiliar da SIGTAP: o carregador oficial a preenche; a origem só dá de-para pelo código Recusas fase 2 (A03): o procedimento pela coluna CODSUS da linha de TBPROSUS referenciada.

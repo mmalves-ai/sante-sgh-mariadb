@@ -1673,7 +1673,7 @@ def erros_itens_hospital(catalogos_decl, por, ddl, fontes=None):
         if r.get("estrategia") != "depara_catalogo_oficial" or f["catalogo"] not in ofi:
             erros.append("itens do hospital só em tabela de de-para do próprio catálogo (depara_catalogo_oficial -> %s): "
                          "%s" % (f["catalogo"], t))
-        if marcadas[t].get("catalogo") != "oficial:" + f["catalogo"]:
+        if marcadas[t].get("catalogo") not in ("oficial:" + f["catalogo"], f.get("depara") or "oficial:" + f["catalogo"]):
             erros.append("itens do hospital: catálogo declarado difere da fonte (%s): %s" % (f["catalogo"], t))
         cols = (ddl.get(f["catalogo"]) or {}).get("colunas") or []
         falta = [c for c in (f["coluna_codigo"], "item_hospital", "motivo_item_hospital") if c not in cols]
