@@ -1,4 +1,4 @@
--- 0001_papeis_por_modulo.aplicar (alcance 565a14d12346). Gerado por pnpm privilegios:gerar; não edite à mão.
+-- 0001_papeis_por_modulo.aplicar (alcance 730cb6e03a70). Gerado por pnpm privilegios:gerar; não edite à mão.
 -- Rodar no banco de cada cliente (USE <banco do cliente>), pela TI, com autorização do dono para o passo.
 -- Sem efeito sozinho: o papel só reduz privilégio quando a conta da API o usa (conta por módulo com
 -- SET DEFAULT ROLE, ou SET ROLE por operação no núcleo). Esse passo está pedido e ainda não existe.
@@ -654,6 +654,7 @@ GRANT SELECT, INSERT, UPDATE ON amostra_pre_transfusional TO sgh_mod_cadastro;
 GRANT SELECT, INSERT, UPDATE ON analise_cultura_positiva TO sgh_mod_cadastro;
 GRANT SELECT, INSERT, UPDATE ON anexo_prontuario TO sgh_mod_cadastro;
 GRANT SELECT, INSERT, UPDATE ON anotacao_administrativa_caso TO sgh_mod_cadastro;
+GRANT SELECT, INSERT, UPDATE ON aparelho_comunicacao_paciente TO sgh_mod_cadastro;
 GRANT SELECT, INSERT, UPDATE ON aplicacao_escala TO sgh_mod_cadastro;
 GRANT SELECT ON area_ddd TO sgh_mod_cadastro;
 GRANT SELECT ON arquivo TO sgh_mod_cadastro;
@@ -770,6 +771,7 @@ GRANT SELECT, INSERT, UPDATE ON exposicao_biologica TO sgh_mod_cadastro;
 GRANT SELECT ON faixa_etaria TO sgh_mod_cadastro;
 GRANT SELECT, INSERT, UPDATE ON faixa_numeracao_guia TO sgh_mod_cadastro;
 GRANT SELECT, INSERT, UPDATE ON fechamento_censo_paciente TO sgh_mod_cadastro;
+GRANT SELECT, INSERT, UPDATE ON fechamento_checagem_paciente TO sgh_mod_cadastro;
 GRANT SELECT ON fechamento_horario_checagem TO sgh_mod_cadastro;
 GRANT SELECT, INSERT, UPDATE ON ficha_antimicrobiano TO sgh_mod_cadastro;
 GRANT SELECT ON fonte_pagadora TO sgh_mod_cadastro;
@@ -832,7 +834,7 @@ GRANT SELECT, INSERT, UPDATE ON marco_linha_tempo_paciente TO sgh_mod_cadastro;
 GRANT SELECT, INSERT, UPDATE ON material_terceiro_reprocessamento TO sgh_mod_cadastro;
 GRANT SELECT, INSERT, UPDATE ON medicamento_uso_previo TO sgh_mod_cadastro;
 GRANT SELECT, INSERT, UPDATE ON membro_cooperativa TO sgh_mod_cadastro;
-GRANT SELECT ON meta_cuidado_24h TO sgh_mod_cadastro;
+GRANT SELECT, INSERT, UPDATE ON meta_cuidado_24h TO sgh_mod_cadastro;
 GRANT SELECT, INSERT, UPDATE ON modulo_recepcao TO sgh_mod_cadastro;
 GRANT SELECT, INSERT, UPDATE ON monitorizacao_paciente TO sgh_mod_cadastro;
 GRANT SELECT, INSERT, UPDATE ON movimento_estoque TO sgh_mod_cadastro;
@@ -965,6 +967,7 @@ GRANT SELECT, INSERT, UPDATE ON resultado_laboratorio_apoio TO sgh_mod_cadastro;
 GRANT SELECT, INSERT, UPDATE ON revisao_obito TO sgh_mod_cadastro;
 GRANT SELECT, INSERT, UPDATE ON revisao_prontuario TO sgh_mod_cadastro;
 GRANT SELECT, INSERT, UPDATE ON senha_emitida TO sgh_mod_cadastro;
+GRANT SELECT, INSERT, UPDATE ON senha_prontuario_paciente TO sgh_mod_cadastro;
 GRANT SELECT, INSERT, UPDATE ON sequencia_negocio TO sgh_mod_cadastro;
 GRANT SELECT, INSERT, UPDATE ON sessao_hemodialise TO sgh_mod_cadastro;
 GRANT SELECT, INSERT, UPDATE ON setor_funcional TO sgh_mod_cadastro;

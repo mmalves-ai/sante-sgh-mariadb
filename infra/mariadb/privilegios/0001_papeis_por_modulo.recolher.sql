@@ -1,4 +1,4 @@
--- 0001_papeis_por_modulo.recolher (alcance 565a14d12346). Gerado por pnpm privilegios:gerar; não edite à mão.
+-- 0001_papeis_por_modulo.recolher (alcance 730cb6e03a70). Gerado por pnpm privilegios:gerar; não edite à mão.
 -- Rodar no banco de cada cliente (USE <banco do cliente>), pela TI, com autorização do dono para o passo.
 -- Sem efeito sozinho: o papel só reduz privilégio quando a conta da API o usa (conta por módulo com
 -- SET DEFAULT ROLE, ou SET ROLE por operação no núcleo). Esse passo está pedido e ainda não existe.
@@ -604,6 +604,7 @@ REVOKE SELECT, INSERT, UPDATE ON amostra_pre_transfusional FROM sgh_mod_cadastro
 REVOKE SELECT, INSERT, UPDATE ON analise_cultura_positiva FROM sgh_mod_cadastro;
 REVOKE SELECT, INSERT, UPDATE ON anexo_prontuario FROM sgh_mod_cadastro;
 REVOKE SELECT, INSERT, UPDATE ON anotacao_administrativa_caso FROM sgh_mod_cadastro;
+REVOKE SELECT, INSERT, UPDATE ON aparelho_comunicacao_paciente FROM sgh_mod_cadastro;
 REVOKE SELECT, INSERT, UPDATE ON aplicacao_escala FROM sgh_mod_cadastro;
 REVOKE SELECT ON area_ddd FROM sgh_mod_cadastro;
 REVOKE SELECT ON arquivo FROM sgh_mod_cadastro;
@@ -720,6 +721,7 @@ REVOKE SELECT, INSERT, UPDATE ON exposicao_biologica FROM sgh_mod_cadastro;
 REVOKE SELECT ON faixa_etaria FROM sgh_mod_cadastro;
 REVOKE SELECT, INSERT, UPDATE ON faixa_numeracao_guia FROM sgh_mod_cadastro;
 REVOKE SELECT, INSERT, UPDATE ON fechamento_censo_paciente FROM sgh_mod_cadastro;
+REVOKE SELECT, INSERT, UPDATE ON fechamento_checagem_paciente FROM sgh_mod_cadastro;
 REVOKE SELECT ON fechamento_horario_checagem FROM sgh_mod_cadastro;
 REVOKE SELECT, INSERT, UPDATE ON ficha_antimicrobiano FROM sgh_mod_cadastro;
 REVOKE SELECT ON fonte_pagadora FROM sgh_mod_cadastro;
@@ -782,7 +784,7 @@ REVOKE SELECT, INSERT, UPDATE ON marco_linha_tempo_paciente FROM sgh_mod_cadastr
 REVOKE SELECT, INSERT, UPDATE ON material_terceiro_reprocessamento FROM sgh_mod_cadastro;
 REVOKE SELECT, INSERT, UPDATE ON medicamento_uso_previo FROM sgh_mod_cadastro;
 REVOKE SELECT, INSERT, UPDATE ON membro_cooperativa FROM sgh_mod_cadastro;
-REVOKE SELECT ON meta_cuidado_24h FROM sgh_mod_cadastro;
+REVOKE SELECT, INSERT, UPDATE ON meta_cuidado_24h FROM sgh_mod_cadastro;
 REVOKE SELECT, INSERT, UPDATE ON modulo_recepcao FROM sgh_mod_cadastro;
 REVOKE SELECT, INSERT, UPDATE ON monitorizacao_paciente FROM sgh_mod_cadastro;
 REVOKE SELECT, INSERT, UPDATE ON movimento_estoque FROM sgh_mod_cadastro;
@@ -915,6 +917,7 @@ REVOKE SELECT, INSERT, UPDATE ON resultado_laboratorio_apoio FROM sgh_mod_cadast
 REVOKE SELECT, INSERT, UPDATE ON revisao_obito FROM sgh_mod_cadastro;
 REVOKE SELECT, INSERT, UPDATE ON revisao_prontuario FROM sgh_mod_cadastro;
 REVOKE SELECT, INSERT, UPDATE ON senha_emitida FROM sgh_mod_cadastro;
+REVOKE SELECT, INSERT, UPDATE ON senha_prontuario_paciente FROM sgh_mod_cadastro;
 REVOKE SELECT, INSERT, UPDATE ON sequencia_negocio FROM sgh_mod_cadastro;
 REVOKE SELECT, INSERT, UPDATE ON sessao_hemodialise FROM sgh_mod_cadastro;
 REVOKE SELECT, INSERT, UPDATE ON setor_funcional FROM sgh_mod_cadastro;
