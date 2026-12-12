@@ -54,6 +54,7 @@ TBREPGER	QTDE	regra_repasse_item.quantidade_inicial	decimal_zero_nulo			L8-06: 0
 TBREPGER	QTDE_FIN	regra_repasse_item.quantidade_final	decimal_zero_nulo			L8-06: 0 = sem limite
 TBREPGER	PERC	regra_repasse_item.percentual	decimal_nao_negativo			L8-06: percentual; o CHECK exige percentual OU valor fixo (os dois ou nenhum recusa, visível)
 TBREPGER	=~0	regra_repasse_item.percentual			se:VALOR=	recusas fase 2 (P6) (A06): regra sem percentual nem valor fixo (183): repasse zero PRESUMIDO (valor_presumido, visível) na regra migrada (CHECK de migração do K1, 12_FAT/99z); concorrente
+TBREPGER	=0.00	regra_repasse_item.valor_fixo			se:PERC>0&&VALOR>0;presumida;presumida_pendencia:valor_fixo_com_percentual	S14-A2 (decisão N?): percentual E valor fixo na mesma regra (1 de 105.430 na cópia; o CHECK do destino exige um dos dois): vale o percentual, como no cálculo do produto (dominio-repasse calculo.ts: com percentual, o fixo não entra); o valor fixo fica zero com o aviso médio valor_fixo_com_percentual, para o cliente revisar a regra; concorrente antes do VALOR
 TBREPGER	VALOR	regra_repasse_item.valor_fixo	decimal_nao_negativo			L8-06: valor fixo
 TBREPGER	=0	regra_repasse_item.valor_fixo			se:PERC=	recusas fase 2 (P6) (A06): sem percentual nem valor fixo: valor zero, que acompanha o percentual zero presumido; concorrente
 TBREPGER	PERC_FERIADO	regra_repasse_item.percentual_feriado	decimal_nao_negativo			L8-06: acréscimo em feriado
