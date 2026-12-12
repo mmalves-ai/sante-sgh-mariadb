@@ -1490,6 +1490,14 @@ class Carga:
         """Recusada já vista que esta passada tenta de novo (reprocessar_recusadas): id_destino nulo COM regra de recusa
         (a linha sem destino por natureza nunca é recusa). Gravando, nenhuma pendência dela se repete nesta execução, e
         a antiga fica resolvida (relatorio.resolver); recusada de novo, a pendência é a recalculada agora."""
+        if ant[0] is None and ant[3] == "pai_pendente" and not self.reprocessar \
+                and (ant[4] or "alta") != GRAVIDADE_FILTRO and not MAPA.get(tab, {}).get("sem_destino"):
+            # S14-A1 (lote_tiss_conta FCCTAEXT_FCTISSLOTEPROT, aberta desde a exec 62): a linha recusada só porque o pai
+            # estava recusado não muda na origem quando o pai entra; com o hash igual ela era pulada para sempre. É
+            # tentada de novo (o pai gravado liga; ainda recusado, volta a pai_pendente). A cascata de pai FILTRADO
+            # com prova (gravidade baixa, ex.: milhões de movimento_sem_lote) não muda sem mudar a origem do pai: fica.
+            self.cont["pai_pendente_retentadas"] = self.cont.get("pai_pendente_retentadas", 0) + 1
+            return True
         if not (self.reprocessar and ant[0] is None and ant[3]) or MAPA.get(tab, {}).get("sem_destino") \
                 or ant[3] in FECHADAS:  # recusas-fase3: a linha fechada como lixo não é retentada
             return False
