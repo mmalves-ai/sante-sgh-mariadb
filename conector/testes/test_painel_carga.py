@@ -191,6 +191,34 @@ class VelocidadeTeste(unittest.TestCase):
             self.assertNotIn("linhas_por_segundo", j)  # recomeço da contagem: a janela recomeça
 
 
+class PercentualMonotonoTeste(unittest.TestCase):
+    def test_preparo_gstat_gravando_e_carga_nunca_recuam(self):
+        """S14-F3: a contagem do preparo leva o percentual a 5; o gstat, o "gravando" e o começo da carga (linhas
+        processadas ~0) pedem 1. O percentual gravado na plataforma nunca recua (a spec do onboarding exige)."""
+        from sante_conector import motor
+        vistos = []
+        pn = motor.Painel(None, 1, {}, mock.Mock())
+        with mock.patch.object(motor.plataforma, "progresso", lambda c, e, pct, *a, **k: vistos.append(pct)), \
+                mock.patch.object(motor.plataforma, "mudar_estado",
+                                  lambda c, e, novo, **kw: vistos.append(kw.get("percentual", vistos[-1]
+                                                                                 if vistos else 0))), \
+                mock.patch.object(pn, "checar_pausa", lambda forcar=False: False):
+            pn.estado("lendo", etapa="contando", percentual=1)
+            for i in range(1, 4):
+                pn.progresso(1 + 4 * (i - 1) / 3, "contando %d" % i)
+            pn.progresso(5, "contadas")
+            pn.progresso(1, "confrontando com o gstat")
+            pn.estado("gravando", etapa="gravando a imagem", percentual=1)
+            pn.placar.planejar({"A": 1000}, {"A": "a"})
+            pn.carga(0.0, "carga")  # nenhuma linha ainda: pediria 1
+            pn.placar.somar({"t": {"A": [500, 500, 0, 0, 0]}})
+            pn.carga(0.5, "carga")
+            pn.estado("conciliando", etapa="conferindo", percentual=95)
+        self.assertEqual(vistos, sorted(vistos))
+        self.assertEqual((vistos[4], vistos[5], vistos[6], vistos[7]), (5, 5, 5, 5))
+        self.assertEqual((vistos[-2], vistos[-1]), (50.0, 95))
+
+
 class RegistroLogTeste(unittest.TestCase):
     def test_arquivo_linhas_e_sem_mensagem(self):
         with tempfile.TemporaryDirectory() as d:

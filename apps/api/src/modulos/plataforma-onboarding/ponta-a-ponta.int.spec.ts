@@ -212,13 +212,24 @@ describe.skipIf(SEM_BANCO)(
       expect(ent['endereco_pessoa']?.registrosDestino).toBeGreaterThan(0);
       // no banco do cliente, independente da conciliação do motor
       const b = `cliente_${CLIENTE}`;
-      for (const [tabela, chave] of [
-        ['estabelecimento', 'estabelecimento'],
-        ['usuario', 'usuario'],
-        ['paciente', 'paciente'],
-        ['atendimento', 'atendimento'],
+      // usuario: as pessoas vindas da origem; a conta de SERVIÇO da migração (criada pelo motor antes da carga, com
+      // origem 'migracao', inativa e sem linha da origem) é contada à parte: exatamente uma (S14-F3)
+      for (const [tabela, chave, extra] of [
+        ['estabelecimento', 'estabelecimento', ''],
+        ['usuario', 'usuario', ` AND tipo_conta <> 'servico'`],
+        ['paciente', 'paciente', ''],
+        ['atendimento', 'atendimento', ''],
       ] as const)
-        expect(valor(b, `SELECT COUNT(*) FROM ${tabela} WHERE origem = 'migracao'`), tabela).toBe(esp[chave]);
+        expect(valor(b, `SELECT COUNT(*) FROM ${tabela} WHERE origem = 'migracao'${extra}`), tabela).toBe(
+          esp[chave],
+        );
+      expect(
+        valor(
+          b,
+          `SELECT COUNT(*) FROM usuario WHERE origem = 'migracao' AND tipo_conta = 'servico' AND situacao = 'inativo'`,
+        ),
+        'conta de serviço da migração',
+      ).toBe(1);
       expect(
         valor(b, `SELECT COUNT(*) FROM pessoa_fisica pf JOIN paciente p ON p.pessoa_fisica_id = pf.id`),
       ).toBe(esp['paciente']);

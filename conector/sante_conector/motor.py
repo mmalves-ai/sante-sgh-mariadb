@@ -218,7 +218,9 @@ class Painel:
 
     def progresso(self, pct=None, etapa=None, extra=None):
         if pct is not None:
-            self.pct = pct
+            # S14-F3: o percentual da execução nunca recua (a contagem do preparo chega a 5 e o "gravando"/gstat
+            # pedem 1; a carga começa em max(1, linhas)): o painel mostra o maior já alcançado
+            self.pct = max(self.pct, pct)
         if etapa is not None:
             self.etapa = etapa
         self.checar_pausa()
@@ -245,13 +247,15 @@ class Painel:
             raise carga.PausaPedida()
         if "contadores" in kw and kw["contadores"] is not None and self.placar.contagens:
             kw["contadores"] = dict(kw["contadores"], progresso=self.progresso_json())
+        if kw.get("percentual") is not None:
+            kw["percentual"] = max(self.pct, kw["percentual"])  # S14-F3: nunca recua (ver progresso)
         plataforma.mudar_estado(self.conn, self.eid, novo, **kw)
         self.estado_atual = novo
         if novo == "conciliando":  # pausando -> concluida não existe: o pedido tardio fica para a próxima execução
             self.sem_pausa = True
         if kw.get("etapa"):
             self.etapa = kw["etapa"]
-        if "percentual" in kw:
+        if kw.get("percentual") is not None:
             self.pct = kw["percentual"]
         self.log.etapa(novo, kw.get("etapa"))
 
