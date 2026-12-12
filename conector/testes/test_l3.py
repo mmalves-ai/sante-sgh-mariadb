@@ -271,6 +271,28 @@ class C8Contatos(unittest.TestCase):
         self.assertEqual([v for _, _, v in out], [carga.RECUSADO])
         self.assertEqual(self._regras(c), ["endereco_sem_cep_ou_municipio"])
 
+    def test_sem_cep_com_municipio_ibge_grava_sem_cep_e_avisa(self):
+        """S14-B2C: sem CEP e com o município pelo IBGE, o endereço migrado grava sem CEP (03_CAD/99zy) com o aviso
+        cep_nao_informado; nada recusado, nenhum CEP presumido e nenhuma nota na pessoa."""
+        c, b = self._carga()
+        gravados, inserir = [], c._inserir
+        c._inserir = lambda tabela, cols: (gravados.append((tabela, dict(cols))), inserir(tabela, cols))[1]
+        out = c._sub_paciente("7", self._linha(end="Rua B", ibge="1111111"), 9, b"h" * 16)
+        self.assertNotIn(carga.RECUSADO, [v for _, _, v in out])
+        self.assertEqual([(e, k) for e, k, _ in out], [("endereco_pessoa", "7/endereco")])
+        self.assertEqual([t for t, _ in gravados], ["endereco_pessoa"])
+        end = gravados[0][1]
+        self.assertEqual((end["cep"], end["municipio_ibge_id"], end["origem"]), (None, 50, "migracao"))
+        self.assertEqual(self._regras(c), ["cep_nao_informado"])
+        self.assertEqual([p[3] for p in c.pend if p[2] == "cep_nao_informado"], ["media"])
+        self.assertFalse(any(x.startswith("UPDATE pessoa_fisica SET observacao") for x in b.log))
+
+    def test_sem_cep_com_ibge_fora_do_catalogo_segue_recusado(self):
+        c, b = self._carga()
+        out = c._sub_paciente("8", self._linha(end="Rua B", ibge="9999999"), 9, b"h" * 16)
+        self.assertEqual([v for _, _, v in out], [carga.RECUSADO])
+        self.assertEqual(self._regras(c), ["endereco_sem_cep_ou_municipio"])
+
 
 if __name__ == "__main__":
     unittest.main()
