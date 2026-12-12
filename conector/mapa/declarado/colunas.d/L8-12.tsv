@@ -239,7 +239,7 @@ MFDESACR	CONTA		inteiro			L8-12: sem destino: conta contábil antiga: o plano de
 MFDESACR	ID_MFCONPAG_DARF		chave_origem			L8-12: sem destino: guia de recolhimento da retenção: vai com a retenção
 MFDESACR	TP_ACRESCIMO_GER_EMI_DARF		inteiro			L8-12: sem destino: controle da emissão de guia do software antigo
 MFPAGADF	ID_MFCONPAG	compensacao_adiantamento.parcela_pagar_id	chave_origem		ref:MFCONPAG	L8-12: parcela compensada pela chave da parcela (4.560 de 4.560 casam com MFCONPAG.ID; pelo título e parcela só 3.430; medição na referência 2026-11-21, só contagens)
-MFPAGADF	ID_MFADIFOR	compensacao_adiantamento.adiantamento_id	chave_origem		ref:MFADIFOR	L8-12: adiantamento (MFADIFOR, L8-11)
+MFPAGADF	ID_MFADIFOR	compensacao_adiantamento.adiantamento_id	chave_origem		ref:MFADIFOR;pai_inexistente_redundante;redundante_se:VLR_UTIL>0;redundante_se:VLR_UTIL<=[ID_MFCONPAG>MFCONPAG>PAGO];redundante_se:ID_MFCONPAG>MFCONPAG>DT_PGTO	L8-12: adiantamento (MFADIFOR, L8-11); S14-C: adiantamento que não existe na origem (1 de 4.560) fecha como REDUNDANTE só com a prova na linha: valor compensado > 0, a parcela compensada existe e tem PAGO >= VLR_UTIL e data de pagamento (a baixa dela, que já inclui a compensação, guarda o pagamento); sem a prova, segue visível
 MFPAGADF	ID_MFCONPAG	compensacao_adiantamento.baixa_titulo_id	chave_origem		ref:MFCONPAG/baixa_titulo	L8-12: baixa da própria parcela (o PAGO dela já inclui a compensação: sem segunda baixa, sem pagamento em dobro); parcela aberta compensada (31 na referência) fica sem baixa e o NOT NULL recusa (visível)
 MFPAGADF	VLR_UTIL	compensacao_adiantamento.valor_compensado	decimal			L8-12: valor compensado
 MFPAGADF	DATA_COMP	compensacao_adiantamento.data_compensacao	data			L8-12: data da compensação
