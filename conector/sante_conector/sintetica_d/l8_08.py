@@ -201,8 +201,9 @@ def _ddl():
             defs.append("PRIMARY KEY (%s)" % chave)
         saida.append("CREATE TABLE %s (%s);" % (t, ", ".join(defs)))
     # procedimento da tabela unificada na origem (catálogo oficial, nunca gravado): só o código, lido pela encadeada
-    # o código é INTEGER na origem (conferido no dicionário da imagem de referência): os zeros à esquerda somem
-    saida.append("CREATE TABLE TBPROSUS (ID INTEGER NOT NULL, COD INTEGER, PRIMARY KEY (ID));")
+    # como na origem (dicionário da imagem de referência): COD INTEGER e CODSUS VARCHAR(10), o código da tabela unificada
+    # com os zeros à esquerda, que é o que o mapa lê (ref:TBPROSUS>CODSUS); COD difere do CODSUS e não é lido
+    saida.append("CREATE TABLE TBPROSUS (ID INTEGER NOT NULL, COD INTEGER, CODSUS VARCHAR(10), PRIMARY KEY (ID));")
     return "\n".join(saida) + "\n"
 
 
@@ -317,9 +318,9 @@ def linhas(r, ins):
     # (se gravasse, o item ficaria com duas vigentes e a contagem de adotadas cairia para 1); o item 880803 nunca tem
     # equivalência válida: 9104 código fora do catálogo (catalogo_codigo_inexistente), 9106 procedimento inexistente na
     # origem (pai_inexistente), 9107 procedimento sem código: recusa pelo NOT NULL (1048); 9105 lançamento inexistente
-    # (pai_inexistente, 1048). Código INTEGER como na origem (zeros à esquerda completados pelo de-para)
+    # (pai_inexistente, 1048). CODSUS em texto de 10 dígitos como na origem; COD inteiro e diferente, nunca lido
     for i, cod in [(1, 301010072), (2, 202010503), (3, 399999999), (4, None)]:
-        ins("TBPROSUS", [i, cod])
+        ins("TBPROSUS", [i, None if cod is None else 7000 + i, None if cod is None else "%010d" % cod])
     for lan, pro in [(9101, 1), (9102, 1), (9103, 2), (9104, 3), (9105, 1), (9106, 77), (9107, 4), (9108, 2)]:
         _ins(ins, "FCCTRLANCIHA", ID_FCLANEXT=lan, ID_TBPROSUS=pro)
     ciha = {"gravados": 4, "pendencias": {"vigencia_sem_fonte": 8, "adotado_existente": 2, "catalogo_codigo_inexistente": 1,
