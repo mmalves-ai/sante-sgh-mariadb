@@ -625,7 +625,7 @@ def executar(trab, eid):
             org = caminho.validar_origem(ex["origem_caminho"])
             if org["tamanho"] != ex["origem_tamanho"]:
                 raise FalhaExecucao("o arquivo mudou de tamanho desde o vínculo; vincule de novo")
-            painel.progresso(2, "conferindo o resumo sha256 do arquivo")
+            painel.progresso(1, "conferindo o resumo sha256 do arquivo")  # S14-T3: o preparo fica em 1 (percentual monótono)
             sha_antes = caminho.sha256_arquivo(org["absoluto"])
             if not ex["origem_sha256"] or sha_antes != ex["origem_sha256"]:
                 raise FalhaExecucao("o arquivo mudou desde o vínculo (sha256 diferente); vincule de novo")
