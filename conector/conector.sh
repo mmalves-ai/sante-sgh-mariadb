@@ -26,6 +26,10 @@
 set -euo pipefail
 AQUI=$(cd "$(dirname "$0")" && pwd)
 RAIZ=$(cd "$AQUI/.." && pwd)
+# arquivo de ambiente: o mesmo do núcleo e do tools/db/sql.sh (SGH_ARQUIVO_AMBIENTE, absoluto ou relativo à raiz;
+# padrão .env). Um worktree sem .env aponta para o da árvore principal; nada é impresso.
+ARQ_AMB=${SGH_ARQUIVO_AMBIENTE:-.env}
+case $ARQ_AMB in /*) ;; *) ARQ_AMB=$RAIZ/$ARQ_AMB ;; esac
 # reconstrói quando pedido ou quando o Dockerfile mudou (rótulo com o resumo dele); a etiqueta leva o resumo, para
 # duas cópias do repositório (worktrees) com Dockerfiles diferentes não se reconstruírem uma à outra
 FICHA=$(sha256sum "$AQUI/Dockerfile" | cut -c1-16)
@@ -44,8 +48,8 @@ MARIADB_CT=${CONECTOR_MARIADB_CONTAINER:-sante-sgh-mariadb}
 # lê VAR do ambiente ou do .env da raiz, sem imprimir
 herdar() {
   local VAR=$1 VALOR
-  if [ -z "${!VAR:-}" ] && [ -f "$RAIZ/.env" ]; then
-    VALOR=$(grep "^$VAR=" "$RAIZ/.env" | cut -d= -f2- || true)
+  if [ -z "${!VAR:-}" ] && [ -f "$ARQ_AMB" ]; then
+    VALOR=$(grep "^$VAR=" "$ARQ_AMB" | cut -d= -f2- || true)
     [ -n "$VALOR" ] && export "$VAR=$VALOR"
   fi
   return 0
@@ -139,7 +143,7 @@ fi
 # de arquivo (chave mestra + COFRE_DIR só leitura) ou, fora de produção, pela referência env:NOME. Nada é impresso.
 if [ "$1" = testar-origem ] || [ "$1" = acesso-migrado ]; then  # acesso-migrado: mesmo caminho (reparo)
   rede_interna
-  CONECTOR_MARIADB_SENHA=${CONECTOR_MARIADB_SENHA:-$(grep '^MARIADB_SENHA=' "$RAIZ/.env" | cut -d= -f2-)}  # worktree sem .env: herda do ambiente
+  CONECTOR_MARIADB_SENHA=${CONECTOR_MARIADB_SENHA:-$(grep '^MARIADB_SENHA=' "$ARQ_AMB" | cut -d= -f2-)}  # worktree sem .env: herda do ambiente
   CONECTOR_MOTOR_SENHA=$(senha_motor)
   export CONECTOR_MARIADB_SENHA CONECTOR_MOTOR_SENHA
   SUBREDE=$(docker network inspect "$REDE_INT" -f '{{(index .IPAM.Config 0).Subnet}}')
@@ -199,7 +203,7 @@ case "$1" in
   vincular|enfileirar|cancelar|execucao|fila|worker|testes|conferir-fatia|semear-espelho|medir-carga|migrar-controle|descartar-pendencias-copiadas|pausar)
     rede_interna
     REDE=(--network "$REDE_INT")
-    CONECTOR_MARIADB_SENHA=${CONECTOR_MARIADB_SENHA:-$(grep '^MARIADB_SENHA=' "$RAIZ/.env" | cut -d= -f2-)}  # worktree sem .env: herda do ambiente
+    CONECTOR_MARIADB_SENHA=${CONECTOR_MARIADB_SENHA:-$(grep '^MARIADB_SENHA=' "$ARQ_AMB" | cut -d= -f2-)}  # worktree sem .env: herda do ambiente
     export CONECTOR_MARIADB_SENHA
     ;;
 esac
@@ -223,8 +227,8 @@ trap 'docker volume rm -f "$VOL" >/dev/null 2>&1 || true' EXIT
 # Só no processo que executa a fila (worker): testes e conferência de fatia usam pasta e cofre descartáveis próprios.
 ARQ=()
 [ "$1" = worker-separado ] && for VAR in ARQUIVOS_RAIZ PLATAFORMA_CHAVE_MESTRA; do
-  if [ -z "${!VAR:-}" ] && [ -f "$RAIZ/.env" ]; then
-    VALOR=$(grep "^$VAR=" "$RAIZ/.env" | cut -d= -f2-)
+  if [ -z "${!VAR:-}" ] && [ -f "$ARQ_AMB" ]; then
+    VALOR=$(grep "^$VAR=" "$ARQ_AMB" | cut -d= -f2-)
     [ -n "$VALOR" ] && export "$VAR=$VALOR"
   fi
 done

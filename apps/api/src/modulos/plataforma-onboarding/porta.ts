@@ -14,8 +14,10 @@ export class ErroOnboarding extends Error {
   constructor(
     readonly tipo: 'conflito' | 'invalido' | 'inexistente' | 'indisponivel',
     mensagem: string,
+    /** Diagnóstico interno (fim do stderr do comando); nunca vai na resposta ao usuário. */
+    readonly detalhe?: string,
   ) {
-    super(mensagem);
+    super(mensagem, detalhe ? { cause: detalhe } : undefined);
   }
 }
 

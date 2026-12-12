@@ -36,7 +36,7 @@ export class PonteConectorScript implements PonteConector, PonteCarga {
       CONECTOR_PLATAFORMA_BANCO: this.o.plataforma,
     };
     return new Promise((ok, falha) => {
-      execFile(cmd, [...args], { env, timeout: limiteMs, maxBuffer: 8 << 20 }, (erro, stdout) => {
+      execFile(cmd, [...args], { env, timeout: limiteMs, maxBuffer: 8 << 20 }, (erro, stdout, stderr) => {
         const texto = String(stdout ?? '').trim();
         let json: unknown;
         try {
@@ -46,8 +46,14 @@ export class PonteConectorScript implements PonteConector, PonteCarga {
           json = null;
         }
         const codigo = erro ? Number((erro as { code?: unknown }).code ?? 1) || 1 : 0;
-        if (erro && json === null)
-          return falha(new ErroOnboarding('indisponivel', 'O serviço do conector não respondeu.'));
+        if (erro && json === null) {
+          // o fim do stderr (sem segredos: o conector.sh lê a senha do .env e não a imprime) fica no erro, como
+          // causa, para o diagnóstico; a mensagem ao usuário continua genérica
+          const detalhe = `${erro.message.split('\n')[0]} | ${String(stderr ?? '')
+            .trim()
+            .slice(-2000)}`;
+          return falha(new ErroOnboarding('indisponivel', 'O serviço do conector não respondeu.', detalhe));
+        }
         ok({ codigo, json });
       });
     });

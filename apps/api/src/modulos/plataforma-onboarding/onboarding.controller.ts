@@ -8,6 +8,7 @@ import {
   Header,
   HttpCode,
   Inject,
+  Logger,
   Param,
   Post,
   Put,
@@ -51,6 +52,8 @@ const HTTP: Record<ErroOnboarding['tipo'], [TipoProblema, number, string]> = {
   indisponivel: ['indisponivel', 503, 'Serviço indisponível'],
 };
 
+const LOG = new Logger('Onboarding');
+
 @Controller('plataforma/onboarding')
 export class OnboardingController {
   constructor(@Inject(SERVICO_ONBOARDING) private readonly servico: ServicoOnboarding | null) {}
@@ -69,6 +72,8 @@ export class OnboardingController {
     } catch (e) {
       if (e instanceof ErroOnboarding) {
         const [codigo, status, titulo] = HTTP[e.tipo];
+        // o diagnóstico interno (fim do stderr do comando) fica só no log do servidor
+        if (e.detalhe) LOG.warn(`${e.message} ${e.detalhe}`);
         throw new ErroProblema(codigo, status, titulo, e.message);
       }
       throw e;
