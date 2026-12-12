@@ -1,6 +1,6 @@
 // Integração do ADR 0009 na API (serviço das rotas de preço particular, credenciamento e agenda estruturada) contra o
-// MariaDB, no cliente de teste do agente (SGH_CLIENTE_TESTE, padrão adr9_api, criado por
-// `python3 -I tools/db/criar_cliente.py adr9_api ...` e apagado no fim). Massa SINTÉTICA com o prefixo a9a. Prova as
+// MariaDB, no cliente de teste sintético (SGH_CLIENTE_TESTE, padrão f22_o5, registrado na plataforma como os demais f22; o
+// adr9_api de antes não existia mais e o arquivo caía inteiro, S14-T 12/12). Massa SINTÉTICA com o prefixo a9a. Prova as
 // perguntas de aceite da seção 6 pela API (valor, convênio e subplano, preparo, restrições) com o texto ao lado, o
 // alerta e o bloqueio sem credenciamento e a recusa de preço por médico em convênio. SGH_NUCLEO_SEM_BANCO=1 pula.
 import { randomUUID } from 'node:crypto';
@@ -19,7 +19,7 @@ import { PortaAtendimentoPropria } from '../atendimento/porta-propria.js';
 import { ServicoAgendaPreco } from './agenda-preco.servico.js';
 import { conferirCredenciamentoNoFluxo } from './credenciamento-fluxo.js';
 
-const CLIENTE = process.env['SGH_CLIENTE_TESTE']?.trim() || 'adr9_api';
+const CLIENTE = process.env['SGH_CLIENTE_TESTE']?.trim() || 'f22_o5';
 const SEM_BANCO = process.env['SGH_NUCLEO_SEM_BANCO'] === '1';
 const DIA = '2026-11-22';
 const TEXTO =
@@ -35,7 +35,7 @@ async function codigoDaRecusa(p: Promise<unknown>): Promise<string | null> {
   }
 }
 
-describe.skipIf(SEM_BANCO)('ADR 0009 na API (cliente de teste adr9_api)', () => {
+describe.skipIf(SEM_BANCO)('ADR 0009 na API (cliente de teste sintético)', () => {
   let nucleo: NucleoProprio;
   let s: ServicoAgendaPreco;
   const ids = { est: 0, usuario: 0, prof: 0, prof2: 0, part: 0, conv: 0, ouro: 0, bronze: 0, agenda: 0 };
@@ -60,6 +60,10 @@ describe.skipIf(SEM_BANCO)('ADR 0009 na API (cliente de teste adr9_api)', () => 
     await e.executar(`DELETE FROM atendimento_conta WHERE conta_hospitalar_id IN ${ct}`);
     await e.executar(
       `DELETE FROM conta_hospitalar_item_memoria WHERE conta_hospitalar_item_id IN (SELECT id FROM conta_hospitalar_item WHERE conta_hospitalar_id IN ${ct})`,
+    );
+    // O lançamento na conta também deixa o procedimento do atendimento ligado ao item da conta (FK).
+    await e.executar(
+      `DELETE FROM atendimento_procedimento WHERE conta_hospitalar_item_id IN (SELECT id FROM conta_hospitalar_item WHERE conta_hospitalar_id IN ${ct})`,
     );
     await e.executar(`DELETE FROM conta_hospitalar_item WHERE conta_hospitalar_id IN ${ct}`);
     await e.executar(`DELETE FROM conta_hospitalar WHERE estabelecimento_id IN ${est}`);

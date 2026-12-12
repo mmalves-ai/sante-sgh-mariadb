@@ -98,7 +98,9 @@ describe.skipIf(SEM_BANCO)('recusa de senha contra o MariaDB (cliente senhaui_in
       CLIENTE,
     );
     servico = new ServicoSessao(fonte, new ArmazemMemoria(), () => Date.now(), { senha: porta });
-  });
+    // O criar_cliente cria o banco inteiro (865 migrações) e copia o espelho padrão (2,67 M linhas): medido em 157 s
+    // sozinho na VM (12/12), perto do teto geral de 180 s dos ganchos; este gancho tem teto próprio.
+  }, 480_000);
 
   afterAll(async () => {
     await nucleo?.encerrar();

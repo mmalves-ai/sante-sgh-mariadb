@@ -2,7 +2,9 @@
 -- (protocolo_prescricao_item) guarda o conteúdo principal do item; os materiais que acompanham o item e as
 -- características marcadas na dieta do item ficam nesta tabela filha, com os mesmos dados que o item da PRESCRIÇÃO guarda
 -- em prescricao_item_material e prescricao_item_dieta_caracteristica (nada se perde na migração). O tipo do componente
--- diz quais colunas valem (CHECK). Só para frente e idempotente (ADR 0002, parte 2). Sem gatilho.
+-- diz quais colunas valem (CHECK). As chaves para insumo (11_SUP) e caracteristica_dieta (09_HOT) ficam no
+-- arquivo de chaves 99zw_j2b_componente_item_protocolo_chaves.sql: essas tabelas nascem em módulos posteriores e o
+-- banco novo (criar cliente) recusava a FK adiantada (errno 150). Só para frente e idempotente (ADR 0002, parte 2). Sem gatilho.
 CREATE TABLE IF NOT EXISTS protocolo_prescricao_item_componente (
   id                                BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   protocolo_prescricao_item_id      BIGINT UNSIGNED NOT NULL COMMENT 'Item do protocolo a que o componente pertence',
@@ -56,9 +58,7 @@ CREATE TABLE IF NOT EXISTS protocolo_prescricao_item_componente (
   CONSTRAINT fk_protocolo_prescricao_item_componente_item FOREIGN KEY (protocolo_prescricao_item_id) REFERENCES protocolo_prescricao_item (id) ON DELETE RESTRICT,
   CONSTRAINT fk_protocolo_prescricao_item_componente_item_prescritivel FOREIGN KEY (item_prescritivel_id) REFERENCES item_prescritivel (id) ON DELETE RESTRICT,
   CONSTRAINT fk_protocolo_prescricao_item_componente_nao_padronizado FOREIGN KEY (item_nao_padronizado_id) REFERENCES item_nao_padronizado (id) ON DELETE RESTRICT,
-  CONSTRAINT fk_protocolo_prescricao_item_componente_insumo FOREIGN KEY (insumo_id) REFERENCES insumo (id) ON DELETE RESTRICT,
   CONSTRAINT fk_protocolo_prescricao_item_componente_unidade FOREIGN KEY (unidade_prescricao_id) REFERENCES unidade_prescricao (id) ON DELETE RESTRICT,
   CONSTRAINT fk_protocolo_prescricao_item_componente_formula FOREIGN KEY (formula_calculo_dose_id) REFERENCES formula_calculo_dose (id) ON DELETE RESTRICT,
-  CONSTRAINT fk_protocolo_prescricao_item_componente_kit FOREIGN KEY (kit_prescricao_id) REFERENCES kit_prescricao (id) ON DELETE RESTRICT,
-  CONSTRAINT fk_protocolo_prescricao_item_componente_caracteristica_dieta FOREIGN KEY (caracteristica_dieta_id) REFERENCES caracteristica_dieta (id) ON DELETE RESTRICT
+  CONSTRAINT fk_protocolo_prescricao_item_componente_kit FOREIGN KEY (kit_prescricao_id) REFERENCES kit_prescricao (id) ON DELETE RESTRICT
 ) COMMENT='Componentes do item de protocolo de prescrição: materiais do item e características da dieta do item';
