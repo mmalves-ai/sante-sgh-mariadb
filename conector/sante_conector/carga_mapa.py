@@ -5792,6 +5792,16 @@ class CargaMapa(carga.Carga):
                 dt, " AND ".join("`%s`=%%s" % a for a in ativo)), tuple(v[a] for a in ativo))
             if ids:
                 return ids[0][0], True
+            if v.get("ativo") is not None and not v["ativo"] and adotar and any(
+                    v.get(a) is None and a not in nulo for a in adotar):
+                # S14-B1 (decisão N?, GETABVIA: a via INATIVA sem código, com a gêmea de mesma descrição também
+                # inativa): a linha inativa que não tem a própria chave de adoção (gravaria NULL na chave: 1048) adota
+                # a ÚNICA linha com as mesmas colunas, mesmo inativa (redundante provado por elas); duas ou mais:
+                # ambíguo, segue para a gravação (recusa visível). A linha ativa nunca adota a inativa
+                ids = self._todas("SELECT id FROM `%s` WHERE %s ORDER BY id LIMIT 2" % (
+                    dt, " AND ".join("`%s`=%%s" % a for a in ativo)), tuple(v[a] for a in ativo))
+                if len(ids) == 1:
+                    return ids[0][0], True
         if adotar and all(v.get(a) is not None or a in nulo for a in adotar):
             rl = self.__dict__.get("_rl_rid")
             if rl is not None and ultima is not None and getattr(self, "_adiando", False):
