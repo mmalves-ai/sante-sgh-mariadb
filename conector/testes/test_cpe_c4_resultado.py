@@ -84,6 +84,7 @@ class _PelaGravacao(_Grava):
         super().__init__(lambda: r)
         self.existente, self._lin, self.gravado = {p["tabela"]: {}}, linha, []
         self._ids_repetidos = lambda *a: {}  # CPE-F: a trava do reparo no início lê o controle (sem banco aqui)
+        self._reparar_retirado_sem_exclusao = lambda *a: 0  # s14-v: idem (pendências do controle, sem banco aqui)
         self._tabela(p)
 
     def _linhas_mapa(self, p):
