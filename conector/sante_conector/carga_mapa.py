@@ -3218,6 +3218,7 @@ class CargaMapa(carga.Carga):
             if "invalida" in cd or not self._cond(linha, cd):
                 return None
         if c.get("redundante_gemea") and not self._gemea_gravada(t, chave, linha, c["redundante_gemea"]):
+            self.__dict__["_gemea_falta"] = (t, chave)  # S14-R: a linha pode voltar na 2ª fase (fim da tabela)
             return None
         return f
 
@@ -3231,9 +3232,34 @@ class CargaMapa(carga.Carga):
             g.setdefault((p["tabela"], cols), set()).add(self._chave_gemea(linha, cols))
 
     def _gemea_gravada(self, t, chave, linha, cols):
-        """Outra linha de `t` com os mesmos valores em `cols` já gravada nesta passada (a gêmea que vem DEPOIS na
-        leitura não conta: a linha fica recusada, visível, e fecha na retentativa)."""
+        """Outra linha de `t` com os mesmos valores em `cols` já gravada nesta passada (ou carregada antes). A gêmea que
+        vem DEPOIS na leitura é vista na 2ª fase (S14-R, `_linhas_com_gemeas`): a linha volta no fim da tabela."""
         return self._chave_gemea(linha, cols) in self.__dict__.get("_gemeas", {}).get((t, tuple(cols)), ())
+
+    GEMEAS_ADIADAS_MAX = 100000  # S14-R: teto da 2ª fase por tabela; acima dele, o caminho de sempre (recusa visível)
+
+    def _gemea_adiavel(self, p, seqs, sit, completar):
+        """S14-R: a linha sem a gêmea lida antes volta na 2ª fase só se nada da 1ª passada depender de vê-la agora:
+        linha nova (sem alteração a reaplicar nem provisório a completar), sem `#seq:` (contagem na ordem da leitura)
+        nem cabeçalho agrupado, e dentro do teto (a memória é a das linhas adiadas, nunca a da tabela)."""
+        g = self.__dict__.get("_gemeas_adiadas")
+        return (isinstance(g, list) and len(g) < self.GEMEAS_ADIADAS_MAX and sit == "nova" and completar is None
+                and self._atualizar is None and not seqs and not self._grupos and p["tabela"] not in PROVISORIO)
+
+    def _linhas_com_gemeas(self, p):
+        """S14-R (regra_documento_internacao RICONFIC 1048): as linhas da tabela e, no fim delas, a 2ª fase das linhas
+        cuja prova `redundante_gemea:` faltou porque a gêmea vem DEPOIS na leitura (a ordem se repete em toda
+        retentativa). Elas passam de novo pelo mesmo laço, com o índice das gêmeas completo: com a gêmea gravada, fecham
+        como redundante; sem ela, seguem o caminho de sempre (nunca adiadas de novo). Sem reler a tabela; a memória é
+        só a das linhas adiadas."""
+        for linha, ch_sem in self._linhas_tabela(p):
+            yield linha, ch_sem, None
+        adiadas, self._gemeas_adiadas = self._gemeas_adiadas or [], None
+        if adiadas:
+            self.cont["gemea_segunda_fase"] = self.cont.get("gemea_segunda_fase", 0) + len(adiadas)
+        for i in range(len(adiadas)):
+            (linha, estado), adiadas[i] = adiadas[i], None
+            yield linha, None, estado
 
     def _soma_das_variantes(self, t, chave, dt, op, v, rid, principal=None):
         """recusas-fase3 (R2b, correção, `somar_na_adocao` no Sincronizar): a linha que muda grava a SOMA de todas as
@@ -7004,45 +7030,52 @@ class CargaMapa(carga.Carga):
                             if not f.get("passos") and not f.get("cod") and not f.get("comparar_pai")
                             and not f.get("ou") and not f.get("todas")]
         self._regravacao_parcial_inicio(p, nulas)  # S9-C
-        for linha, ch_sem in self._linhas_tabela(p):
-            if n and n % LOTE_COMMIT == 0:
-                self._regravacao_parcial_marcar()  # S9-C: a faixa já regravada, no mesmo commit das linhas
-                # commit do lote ENTRE linhas, no começo da seguinte: vale também para a linha que sai pelo `continue`
-                # (igual, alterada, filtrada). Antes só a linha gravada chegava ao commit do fim do laço, e a tabela
-                # toda "igual" (execução 25: 6,2 milhões de linhas) segurava a transação, o buffer das pendências
-                # reemitidas e a janela das reemitidas até o fim, sem batimento nem pausa
-                self._commit()
-            n += 1
-            chave = ch_sem or "|".join(self._chave(linha[c]) for c in p["chave"])
-            self._regravacao_parcial_vista(chave)
-            self._contar_seq(seqs, cont_seq, linha)
-            h = self.__dict__.get("_h_salto") or self._hash_dependente(
-                chave, bytes.fromhex(hash_linha([linha[c] for c in p["lidas"]])))
-            if self._bloco is not None:
-                hb = blocos.get(self._bloco)
-                if hb is None:
-                    hb = blocos[self._bloco] = sincronizar_mod.HashBloco()
-                if isinstance(hb, list):  # bloco que o salto já guardou como lista (não acontece; por segurança)
-                    hb.append(h)
-                else:
-                    hb.add(h)
-            self._grp = self._grupo_linha(linha, chave)
-            prov = self.existente.get(t, {}).get(chave)
-            completar = None
-            if prov and prov[0] is not None and prov[1] == carga.HASH_ZERO and PROVISORIO.get(t) == dts[0]:
-                # cadastro provisório (criado pelo L3 para um atendimento antes desta tabela): a linha real o
-                # COMPLETA (UPDATE do principal, mesmo id), em vez de ficar como alteração à espera do Sincronizar
-                completar = prov[0]
-                del self.existente[t][chave]
-            elif prov and prov[0] is not None and prov[1] == carga.HASH_ZERO and t in PROVISORIO:
-                # J-9: provisório de OUTRA entidade (TBCBOPRO: profissional; o principal é a inscrição) guardado sob a
-                # chave da linha por carga anterior: vai para a chave própria `<chave>/<entidade>` (mesmo id, o
-                # atendimento continua ligado a ele) e a linha real entra como nova no principal
-                self._mover_provisorio(t, chave)
-            sit, ant = self._situacao(t, chave, h)
-            if p.get("gemeas") and ant is not None and ant[0] is not None:  # correção R2b: gêmea já gravada
-                self._marcar_gemeas(p, linha)
-            self._atualizar = self._desfeito = None
+        self._gemeas_adiadas = []  # S14-R: linhas sem a gêmea lida antes (2ª fase no fim da tabela)
+        for linha, ch_sem, adiada in self._linhas_com_gemeas(p):
+            if adiada is not None:  # S14-R: 2ª fase da gêmea gravada depois: o estado guardado da 1ª passada
+                chave, h, sit, ant, (self._nova_atual, self._vista_atual) = adiada
+                prov = completar = None
+                self._grp = self._grupo_linha(linha, chave)
+                self._atualizar = self._desfeito = None
+            else:
+                if n and n % LOTE_COMMIT == 0:
+                    self._regravacao_parcial_marcar()  # S9-C: a faixa já regravada, no mesmo commit das linhas
+                    # commit do lote ENTRE linhas, no começo da seguinte: vale também para a linha que sai pelo
+                    # `continue` (igual, alterada, filtrada). Antes só a linha gravada chegava ao commit do fim do laço,
+                    # e a tabela toda "igual" (execução 25: 6,2 milhões de linhas) segurava a transação, o buffer das
+                    # pendências reemitidas e a janela das reemitidas até o fim, sem batimento nem pausa
+                    self._commit()
+                n += 1
+                chave = ch_sem or "|".join(self._chave(linha[c]) for c in p["chave"])
+                self._regravacao_parcial_vista(chave)
+                self._contar_seq(seqs, cont_seq, linha)
+                h = self.__dict__.get("_h_salto") or self._hash_dependente(
+                    chave, bytes.fromhex(hash_linha([linha[c] for c in p["lidas"]])))
+                if self._bloco is not None:
+                    hb = blocos.get(self._bloco)
+                    if hb is None:
+                        hb = blocos[self._bloco] = sincronizar_mod.HashBloco()
+                    if isinstance(hb, list):  # bloco que o salto já guardou como lista (não acontece; por segurança)
+                        hb.append(h)
+                    else:
+                        hb.add(h)
+                self._grp = self._grupo_linha(linha, chave)
+                prov = self.existente.get(t, {}).get(chave)
+                completar = None
+                if prov and prov[0] is not None and prov[1] == carga.HASH_ZERO and PROVISORIO.get(t) == dts[0]:
+                    # cadastro provisório (criado pelo L3 para um atendimento antes desta tabela): a linha real o
+                    # COMPLETA (UPDATE do principal, mesmo id), em vez de ficar como alteração à espera do Sincronizar
+                    completar = prov[0]
+                    del self.existente[t][chave]
+                elif prov and prov[0] is not None and prov[1] == carga.HASH_ZERO and t in PROVISORIO:
+                    # J-9: provisório de OUTRA entidade (TBCBOPRO: profissional; o principal é a inscrição) guardado sob
+                    # a chave da linha por carga anterior: vai para a chave própria `<chave>/<entidade>` (mesmo id, o
+                    # atendimento continua ligado a ele) e a linha real entra como nova no principal
+                    self._mover_provisorio(t, chave)
+                sit, ant = self._situacao(t, chave, h)
+                if p.get("gemeas") and ant is not None and ant[0] is not None:  # correção R2b: gêmea já gravada
+                    self._marcar_gemeas(p, linha)
+                self._atualizar = self._desfeito = None
             if sit == "alterada" and (self.sinc or remap):
                 if suporta:
                     self._atualizar = ant
@@ -7118,7 +7151,15 @@ class CargaMapa(carga.Carga):
                     vals, campos, pend, adiadas = None, None, [], []
                 else:
                     self._col_atual = None
+                    self.__dict__["_gemea_falta"] = None
                     vals, campos, pend, recusa, adiadas = self._valores(p, linha, chave)
+                    if adiada is None and self.__dict__.get("_gemea_falta") == (t, chave) \
+                            and self._gemea_adiavel(p, seqs, sit, completar):
+                        # S14-R: a prova `redundante_gemea:` faltou só porque a gêmea vem DEPOIS na leitura; a linha
+                        # volta na 2ª fase (fim da tabela), sem nada gravado nem pendência emitida nesta passada
+                        marcas = (self.__dict__.get("_nova_atual"), self.__dict__.get("_vista_atual"))  # decisão 65
+                        self._gemeas_adiadas.append((linha, (chave, h, sit, ant, marcas)))
+                        continue
                     if recusa is not None and self.__dict__.get("_col_atual") is not None:
                         rc = [recusa]  # W1: recusa de coluna (ex.: `exige_dominio`) com o detalhe da coluna
                         _detalhar(rc, 0, self._col_atual)
@@ -7512,6 +7553,8 @@ class CargaMapa(carga.Carga):
                     or chave in graves or self._secundarias_a_completar(p, chave)):
                 return False
         vistas = self.vistas.setdefault(t, set())
+        for d in ls if p.get("gemeas") else ():  # S14-R: a linha do bloco pulado também é gêmea gravada
+            self._marcar_gemeas(p, d)
         for chave in chaves:
             ant = ex[chave]
             vistas.add(chave)
