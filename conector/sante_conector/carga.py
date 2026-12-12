@@ -1209,7 +1209,10 @@ class Carga:
                       " FROM %s.conector_origem FORCE INDEX (uq_conector_origem_chave)"
                       " WHERE tabela_origem=%%s AND chave_original IN (%s)"
                       % (self.ctl, ",".join(["%s"] * len(chaves))), [tab] + list(chaves))
-            return [(k, (i, bytes(h), bytes(hd) if hd is not None else None, r, g)) for k, i, h, hd, r, g in c.fetchall()]
+            linhas = c.fetchall()
+            for k, i, _h, _hd, r, g in linhas:
+                self._anotar_pai_pendente(tab, k, i, r, g)
+            return [(k, (i, bytes(h), bytes(hd) if hd is not None else None, r, g)) for k, i, h, hd, r, g in linhas]
         finally:
             c.close()
 
@@ -1244,9 +1247,21 @@ class Carga:
                 for k, i, h, hd, r, g in bloco:
                     d[k] = (i, bytes(h), bytes(hd) if hd is not None else None, nomes.setdefault(r, r),
                             nomes.setdefault(g, g))
+                    if i is None and r == "pai_pendente":
+                        self._anotar_pai_pendente(tab, k, i, r, g)
         finally:
             c.close()
         return d
+
+    def _anotar_pai_pendente(self, tab, k, i, r, g):
+        """S14-A1C: a recusa em cascata (`pai_pendente`, gravidade acima da do filtro) LIDA DO BANCO, isto é, de uma
+        execução anterior, é a única que `_retentar` tenta de novo. O de-para (`DePara`, `DeParaBloco`) a guarda leve
+        (M6: `RESUMO_LEVE`), igual à filha recusada nesta execução; por isso a marca vem da leitura, não do valor. Cada
+        chave é retentada uma vez por execução (`_pp_feitas`: a releitura por bloco não a marca de novo). Medido em
+        12/12/2026 no controle do ensaio pc14: 1 linha crítica e 1 baixa em todo o conector_origem."""
+        if i is None and r == "pai_pendente" and (g or "alta") != GRAVIDADE_FILTRO \
+                and k not in self.__dict__.get("_pp_feitas", {}).get(tab, ()):
+            self.__dict__.setdefault("_pp_banco", {}).setdefault(tab, set()).add(k)
 
     def _registrar(self, tab, chave, entidade, id_destino, h, hd=None, recusa=None):
         regra, grav = recusa or (None, None)
@@ -1457,7 +1472,7 @@ class Carga:
         self._nova_atual, self._vista_atual = _marcas_linha(tab, chave, ant)
         if ant is None:
             return "nova", None
-        if self._retentar(tab, ant) or self._cobertura_desfeita(tab, chave, ant):
+        if self._retentar(tab, ant, chave) or self._cobertura_desfeita(tab, chave, ant):
             return "nova", None
         ja = None
         if ant[0] is None and not MAPA.get(tab, {}).get("sem_destino") and ant[3] not in FECHADAS:
@@ -1486,17 +1501,21 @@ class Carga:
         self.cont["cobertas_reabertas"] = self.cont.get("cobertas_reabertas", 0) + 1
         return True
 
-    def _retentar(self, tab, ant):
+    def _retentar(self, tab, ant, chave=None):
         """Recusada já vista que esta passada tenta de novo (reprocessar_recusadas): id_destino nulo COM regra de recusa
         (a linha sem destino por natureza nunca é recusa). Gravando, nenhuma pendência dela se repete nesta execução, e
         a antiga fica resolvida (relatorio.resolver); recusada de novo, a pendência é a recalculada agora."""
-        if ant[0] is None and ant[3] == "pai_pendente" and not self.reprocessar and not e_leve(ant) \
+        pp = self.__dict__.get("_pp_banco", {}).get(tab)
+        if ant[0] is None and ant[3] == "pai_pendente" and not self.reprocessar and pp and chave in pp \
                 and (ant[4] or "alta") != GRAVIDADE_FILTRO and not MAPA.get(tab, {}).get("sem_destino"):
+            pp.discard(chave)
+            self.__dict__.setdefault("_pp_feitas", {}).setdefault(tab, set()).add(chave)
             # S14-A1 (lote_tiss_conta FCCTAEXT_FCTISSLOTEPROT, aberta desde a exec 62): a linha recusada só porque o pai
             # estava recusado não muda na origem quando o pai entra; com o hash igual ela era pulada para sempre. É
             # tentada de novo (o pai gravado liga; ainda recusado, volta a pai_pendente). A cascata de pai FILTRADO
             # com prova (gravidade baixa, ex.: milhões de movimento_sem_lote) não muda sem mudar a origem do pai: fica.
-            # A filha leve (M6b: recusada NESTA execução, chave repetida ou gravador que renasce) é a mesma recusa.
+            # A filha leve (M6b: recusada NESTA execução, chave repetida ou gravador que renasce) é a mesma recusa: só
+            # a lida do banco (`_anotar_pai_pendente`) é retentada, uma vez por execução (S14-A1C).
             self.cont["pai_pendente_retentadas"] = self.cont.get("pai_pendente_retentadas", 0) + 1
             return True
         if not (self.reprocessar and ant[0] is None and ant[3]) or MAPA.get(tab, {}).get("sem_destino") \

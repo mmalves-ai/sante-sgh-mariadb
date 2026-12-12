@@ -38,7 +38,7 @@ class _Insc(_Grava):
     _situacao = carga.Carga._situacao
     _chave_provisorio = carga.Carga._chave_provisorio
 
-    def _retentar(self, tab, ant): return False
+    def _retentar(self, tab, ant, chave=None): return False
     def _cobertura_desfeita(self, *a): return False
     def _reemitir_avisos(self, *a, **k): pass
 

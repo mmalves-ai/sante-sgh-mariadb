@@ -201,7 +201,7 @@ class ReparoDoIdRepetido(unittest.TestCase):
 
     def test_hash_zerado_leva_a_linha_a_regravar_ou_inserir(self):
         m = self._motor({})
-        m._excluidas, m._retentar, m.sinc, m.vistas = {}, (lambda t, a: False), True, {}  # Sincronizar
+        m._excluidas, m._retentar, m.sinc, m.vistas = {}, (lambda t, a, c=None: False), True, {}  # Sincronizar
         m.existente = {"PRITENSGERAL": {"10": (1, carga.HASH_ZERO, None, None, None),
                                         "31": (None, carga.HASH_ZERO, None, None, None)}}
         self.assertEqual(m._situacao("PRITENSGERAL", "31", H)[0], "nova")
