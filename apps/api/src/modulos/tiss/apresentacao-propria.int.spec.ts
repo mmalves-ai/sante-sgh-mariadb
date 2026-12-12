@@ -347,12 +347,19 @@ describe.skipIf(SEM_BANCO)('regra de apresentação TISS na fonte própria (Mari
       valorUnitario: valor,
     });
     // A regra casa item a item com a conta do banco: usa uma conta da massa do cliente de teste só pelo id, com dois
-    // lançamentos copiados do dela (apagados no fim; nenhum valor sai), para ter três itens a repartir.
+    // lançamentos copiados do dela (apagados no fim; nenhum valor sai), para ter três itens a repartir. A conta tem
+    // de ter um só lançamento cobrável (fora as cópias de uma execução que caiu): com mais, a guia de três itens não
+    // casa com a origem e o montador recusa, como deve.
     const base0 = await escrever((e) =>
       e.uma<{ id: number; conta: number; sequencia: number }>(
         `SELECT ci.id, ci.conta_hospitalar_id AS conta, ci.sequencia FROM conta_hospitalar_item ci
            JOIN item_faturavel f ON f.id = ci.item_faturavel_id
           WHERE ci.excluido_em IS NULL AND ci.situacao NOT IN ('sem_cobranca','transferido','estornado')
+            AND NOT EXISTS (
+              SELECT 1 FROM conta_hospitalar_item o JOIN item_faturavel g ON g.id = o.item_faturavel_id
+               WHERE o.conta_hospitalar_id = ci.conta_hospitalar_id AND o.id <> ci.id AND o.excluido_em IS NULL
+                 AND o.situacao NOT IN ('sem_cobranca','transferido','estornado')
+                 AND o.sequencia NOT IN (ci.sequencia + 901, ci.sequencia + 1803))
           ORDER BY ci.id LIMIT 1`,
         [],
       ),

@@ -453,7 +453,20 @@ describe.skipIf(SEM_BANCO)('paciente com acesso restrito no banco próprio (f22_
           est,
           atd,
           paciente,
-          await id1('SELECT id FROM categoria_anotacao_administrativa ORDER BY id LIMIT 1'),
+          // Categoria da anotação é cadastro do hospital, sem semente: o banco sintético pode não ter nenhuma.
+          Number(
+            (
+              await um<{ id: unknown }>(
+                'SELECT id FROM categoria_anotacao_administrativa ORDER BY id LIMIT 1',
+                [],
+              )
+            )?.id ??
+              (await criar(
+                'categoria_anotacao_administrativa',
+                "INSERT INTO categoria_anotacao_administrativa (codigo, descricao, criado_em) VALUES (?, 'CATEGORIA SINTETICA', NOW(3))",
+                [`${MARCA}-CA`],
+              )),
+          ),
           m!.usuario,
           `Anotação sintética ${MARCA}`,
         ],
