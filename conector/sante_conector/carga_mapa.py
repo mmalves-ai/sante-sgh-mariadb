@@ -3974,10 +3974,11 @@ class CargaMapa(carga.Carga):
             if op.get("se") and not self._cond(linha, op["se"], pend):  # destino_se: o secundário não grava
                 vals[dt], campos[dt] = [], []
                 continue
-            if chave in (getattr(self, "_colide_sec", None) or {}).get(dt, ()):
+            if dt != p["destinos"][0] and chave in (getattr(self, "_colide_sec", None) or {}).get(dt, ()):
                 # s13-b: o código do secundário `opcional` colide pela caixa com o de outra linha e não é o que já
                 # existe no destino com a mesma caixa: o secundário não grava (não adota o do vizinho nem cria) e a
                 # linha fica, com o aviso codigo_colisao_caixa (ex.: 'm' Mês × 'M' Metro na unidade de dose)
+                # (s14-v: só nos secundários; o principal que colide é recusado por `_colisoes`, nunca pulado aqui)
                 vals[dt], campos[dt] = [], []
                 pend.append(("codigo_colisao_caixa", GRAVIDADE_REGRA["codigo_colisao_caixa"]))
                 continue
