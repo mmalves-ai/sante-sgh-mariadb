@@ -19,7 +19,8 @@ DESTINOS = {
 # bloco cirúrgico (rodada 3): destinos na ordem da gravação (o primeiro é o principal)
 DESTINOS_BLOCO = {
     "CCSALAS": ["sala_cirurgica"], "CCSALAS_TBUSERS": ["permissao_sala_usuario"], "CCCADCIR": ["ato_cirurgico", "sala_cirurgica"],
-    "CCAGENDA": ["agendamento_cirurgico", "procedimento_cirurgico", "agendamento_cirurgico_procedimento"],
+    "CCAGENDA": ["agendamento_cirurgico", "procedimento_cirurgico", "agendamento_cirurgico_procedimento",
+                 "motivo_bloqueio_sala_cirurgica", "bloqueio_sala_cirurgica"],  # S14-B1: reserva sem paciente
     "CCHISAGE": ["reagendamento_cirurgico"],
     "CCPROEXT": ["agendamento_cirurgico_procedimento", "procedimento_cirurgico"],
     "CCLANCIR": ["ato_cirurgico_procedimento", "procedimento_cirurgico"]}
@@ -40,6 +41,8 @@ OBRIGATORIAS = {
     "agendamento_cirurgico": {"estabelecimento_id", "numero", "paciente_id", "cirurgiao_profissional_id",
                               "carater_cirurgia_id", "solicitado_em"},
     "procedimento_cirurgico": {"codigo", "descricao"},
+    "motivo_bloqueio_sala_cirurgica": {"codigo", "descricao", "categoria"},  # S14-B1
+    "bloqueio_sala_cirurgica": {"sala_cirurgica_id", "motivo_bloqueio_sala_cirurgica_id", "inicio_em", "fim_em"},
     "agendamento_cirurgico_procedimento": {"agendamento_cirurgico_id", "sequencia", "procedimento_cirurgico_id"},
     "reagendamento_cirurgico": {"agendamento_cirurgico_id", "operacao", "ocorrido_em", "usuario_id"},
     "ato_cirurgico_procedimento": {"ato_cirurgico_id", "sequencia", "procedimento_cirurgico_id"}}
