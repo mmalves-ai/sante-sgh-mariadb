@@ -5607,7 +5607,8 @@ class CargaMapa(carga.Carga):
         try:
             ids = fazer()
         except BaseException:
-            self._fila.pop()
+            if self._fila and self._fila[-1] is rec:  # S14-F: nunca outra linha nem IndexError por cima do erro
+                self._fila.pop()
             raise
         finally:
             self._adiando = False
@@ -5706,6 +5707,10 @@ class CargaMapa(carga.Carga):
         self._esvaziando = True
         try:
             fila, self._fila = self._fila, []
+            # S14-F (queda do Sincronizar na GECTRVMM, exec 108): a consulta no meio da linha adiada (`_c`, ex.: as
+            # outras parcelas do registro pelo controle, `_parcelas_outras`) grava só as linhas ANTERIORES do bloco; a
+            # linha em montagem (a última da fila, `_adiando`) fica na fila, com os índices de memória corrigidos
+            corrente = fila.pop() if self._adiando and fila else None
             ordem = {}  # destinos na ordem da primeira inserção (pai antes do filho dentro da linha)
             for rec in fila:
                 for tabela, _, _, _ in rec["ins"]:
@@ -5732,18 +5737,47 @@ class CargaMapa(carga.Carga):
                 if rec["adiadas"]:
                     del self.adiadas[rec["adiadas"][0]:rec["adiadas"][1]]
                 desfeitos.update((tb, a[cols.index("id")]) for tb, cols, _, a in rec["ins"][rec["falhou_em"]:])
+                if corrente is not None:  # a memória desfeita estava antes da linha em montagem: os índices dela andam
+                    di, pi, bi = corrente["ini"]
+                    corrente["ini"] = (di - (d1 - d0), pi - (p1 - p0), bi - (b1 - b0))
+                    for k, x in rec["dcont"].items():  # o contador desfeito não entra na conta da linha em montagem
+                        corrente["cont"][k] = corrente["cont"].get(k, 0) - x
             if desfeitos:  # filho -> pai como linha a linha: só fica o que chegou ao banco
                 for (dt, _, _), lst in self._filho_pai.items():
                     lst[:] = [x for x in lst if (dt, x[0]) not in desfeitos]
-            for rec, cod, _, det in falhas:
-                tab, chave, entidade, h = rec["linha"]
-                self.cont["recusas_por_restricao"] += 1
-                self._recusar(tab, chave, entidade, h, "restricao_destino_%d" % cod, "critica", det)
-                if rec.get("ao_falhar"):  # ESC-C: regravação recusada: a linha antiga fica, como na linha a linha
-                    rec["ao_falhar"]()
-                    continue
-                self.prop.registrar(tab, chave, self.existente[tab][chave][3] or "recusada", "critica")
-            self._prox_id = {}
+            # S14-F: a recusa das linhas anteriores é gravada como fora do bloco (`_registrar` direto, nunca na fila da
+            # linha em montagem); a memória dela vai para ANTES da linha em montagem, e os contadores ficam fora dela
+            marca = (len(self._diario), len(self.pend), len(self._buf), dict(self.cont))
+            self._adiando = False
+            try:
+                for rec, cod, _, det in falhas:
+                    tab, chave, entidade, h = rec["linha"]
+                    self.cont["recusas_por_restricao"] += 1
+                    self._recusar(tab, chave, entidade, h, "restricao_destino_%d" % cod, "critica", det)
+                    if rec.get("ao_falhar"):  # ESC-C: regravação recusada: a linha antiga fica, como na linha a linha
+                        rec["ao_falhar"]()
+                        continue
+                    self.prop.registrar(tab, chave, self.existente[tab][chave][3] or "recusada", "critica")
+            finally:
+                self._adiando = corrente is not None
+            if corrente is not None:
+                ini = list(corrente["ini"])
+                for j, lst in enumerate((self._diario, self.pend, self._buf)):
+                    novos = lst[marca[j]:]
+                    del lst[marca[j]:]
+                    lst[ini[j]:ini[j]] = novos
+                    ini[j] += len(novos)
+                corrente["ini"] = tuple(ini)
+                for k, x in self.cont.items():
+                    if isinstance(x, int) and x != marca[3].get(k, 0):
+                        corrente["cont"][k] = corrente["cont"].get(k, 0) + x - marca[3].get(k, 0)
+            if corrente is None:
+                self._prox_id = {}
+            else:  # os ids já reservados pela linha em montagem seguem reservados (o MAX+1 do banco não os vê)
+                minhas = {x[0] for x in corrente["ins"]}
+                self._prox_id = {tb: n for tb, n in self._prox_id.items() if tb in minhas}
+                corrente["seq"] = 0
+                self._fila = [corrente]
         finally:
             self._esvaziando = False
 
