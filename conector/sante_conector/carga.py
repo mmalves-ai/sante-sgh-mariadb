@@ -34,6 +34,7 @@ import datetime
 import decimal
 import hashlib
 import heapq
+import itertools
 import json
 import os
 import re
@@ -2515,21 +2516,68 @@ class Carga:
         sd = soma("%s|%s" % (k, v[0]) for k, v in destino.items() if k not in fora)
         return so, sd, editados
 
+    # S14-F2 (execuções 48 e 109 do ensaio_pc14: paciente `conferido=false` só pela soma, 3 de 47.063 linhas): o registro
+    # da pessoa que esta carga criou e que uma tabela do mapa ADOTOU depois (TBPROFIS -> pessoa_fisica, pelo CPF) recebe
+    # na mescla não destrutiva (ADR 0007, 20) a coluna que aqui veio vazia (nome da mãe), sem rastro de edição; o resumo
+    # guardado na gravação fica velho para sempre. {entidade: (SELECT das chaves com a prova da adoção por OUTRA tabela,
+    # posições do resumo que a mescla pode preencher)}. A prova linha a linha está no `_mesclados`.
+    MESCLA = {
+        "paciente": ("SELECT DISTINCT co.chave_original FROM {ctl}.conector_origem co JOIN paciente d ON d.id=co.id_destino"
+                     " JOIN {ctl}.conector_origem o2 ON o2.entidade_destino='pessoa_fisica'"
+                     " AND o2.id_destino=d.pessoa_fisica_id AND o2.tabela_origem<>'RICADPAC'"
+                     " WHERE co.tabela_origem='RICADPAC' AND co.entidade_destino='paciente'"
+                     " AND co.chave_original IN ({ks})",
+                     (1, 2, 4, 5, 6, 7)),  # data_nascimento, cpf, nome, nome_mae, cns, data_obito (pessoa_fisica)
+    }
+
+    def _mesclados(self, ent, cands, destino):
+        """S14-F2: {chave: resumo do destino} das linhas cujo registro foi completado pela mescla de uma adoção de outra
+        tabela, com prova linha a linha: (1) outra tabela da origem tem a adoção registrada no mesmo registro (controle);
+        (2) o resumo guardado na gravação é EXATAMENTE o resumo do destino de hoje com algumas colunas preenchíveis
+        (`MESCLA`) vazias, isto é, tudo o mais igual e essas colunas vazias na origem (coluna vazia preenchida, nunca
+        valor trocado). Só então os dois lados usam o resumo do destino (o `ajuste` do `_conferir`, como na J-10). Linha
+        com rastro de edição, que aguarda o Sincronizar ou que não passa nas duas provas fica como estava: divergente."""
+        m = self.MESCLA.get(ent)
+        if not m or not cands:
+            return {}
+        sql, cols = m
+        ks, prova = sorted(cands), set()
+        for i in range(0, len(ks), 1000):
+            lote = ks[i:i + 1000]
+            prova.update(r[0] for r in self._todas(sql.format(ctl=self.ctl, ks=",".join(["%s"] * len(lote))),
+                                                   tuple(lote)))
+        org, ajuste = self.origem.get(ent, {}), {}
+        for k in ks:
+            if k not in prova:
+                continue
+            campos = list(cands[k])
+            cheias = [j for j in cols if campos[j] is not None]
+            alvo = org.get(k)
+            for n in range(1, len(cheias) + 1):
+                if any(resumo([None if j in vazias else x for j, x in enumerate(campos)]).hex() == alvo
+                       for vazias in itertools.combinations(cheias, n)):
+                    ajuste[k] = destino[k][0]
+                    break
+        return ajuste
+
     def conciliar(self, contagens):
         res = {}
         for ent, (tab, sql) in self.DESTINO.items():
             if tab not in self.tabelas:
                 continue
             vistas = self.vistas.get(tab, set())
-            destino, apagadas = {}, 0
+            destino, apagadas, cands = {}, 0, {}
+            org, aguardam = self.origem.get(ent, {}), self.aguardam.get(ent, set())
             for r in self._todas(sql.format(ctl=self.ctl, ed=self.EDITADO)):
                 if r[0] not in vistas:
                     apagadas += 1
                     self._pendencia(tab, r[0], "apagada_aguarda_sincronizar", "media")
                     continue
                 destino[r[0]] = (resumo(r[1:-1]).hex(), bool(r[-1]))
-            aguardam = self.aguardam.get(ent, set())
-            so, sd, editados = self._conferir(ent, tab, destino, vistas, aguardam)
+                if ent in self.MESCLA and not r[-1] and r[0] not in aguardam and org.get(r[0]) != destino[r[0]][0]:
+                    cands[r[0]] = r[1:-1]  # S14-F2: só a linha que diverge (poucas), para a prova da mescla
+            ajuste = self._mesclados(ent, cands, destino)
+            so, sd, editados = self._conferir(ent, tab, destino, vistas, aguardam, ajuste=ajuste)
             recusadas, descartadas, filtradas_ = contar_recusadas(self.existente.get(tab, {}), vistas, True)
             lidos = int(contagens.get(tab, 0))
             ok = conciliacao_conferida(lidos, len(vistas), len(destino), recusadas + descartadas, so, sd)
@@ -2537,7 +2585,7 @@ class Carga:
                         "recusados": recusadas, "descartados_provados": descartadas, "filtrados": filtradas_,
                         "aguardam_sincronizar": len(aguardam),
                         "editados_no_destino": editados, "apagados_na_origem": apagadas,
-                        "soma_origem": so, "soma_destino": sd, "conferido": ok}
+                        "soma_origem": so, "soma_destino": sd, "conferido": ok, "mesclados_por_adocao": len(ajuste)}
         if "RICADPAC" in self.tabelas:
             pais_fora = self.aguardam.get("paciente", set())
             vistos = self.vistas.get("RICADPAC", set())
