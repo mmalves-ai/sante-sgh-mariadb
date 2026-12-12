@@ -1828,6 +1828,11 @@ class Carga:
                 self._registrar("RICADPAC", "%s/endereco" % chave, "endereco_pessoa", None, h,
                                 recusa=(self.AGUARDA_EVIDENCIA, "baixa"))
                 out.append((ADIAR_ENDERECO, "%s/endereco" % chave, (chave, l, pfid, h)))
+            elif not cep and mun:
+                # S14-B2 (decisão N?, precedente da 72): sem CEP na origem e com o município pelo IBGE, o endereço
+                # migrado grava sem CEP (CHECK só do migrado, 03_CAD/99zy) com o aviso; nunca um CEP presumido
+                self._gravar_endereco(chave, l, pfid, h, None, mun, ibge, sub)
+                self._pendencia("RICADPAC", "%s/endereco" % chave, "cep_nao_informado", "media")
             elif not cep:
                 sub("endereco", "endereco_pessoa", None, None, ("endereco_sem_cep_ou_municipio", "media"))
                 notas.append(nota_endereco(l))

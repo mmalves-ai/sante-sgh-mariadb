@@ -115,7 +115,7 @@ SHBOLSA	SANGUE	bolsa_hemocomponente.grupo_sanguineo_id			ref:TBTPSANGUINEO	L7-01
 SHBOLSA	FATOR	bolsa_hemocomponente.fator_rh_id			ref:TBFATORRH	L7-01: fator Rh pela chave do cadastro; dependência pedida no L7-01.json
 SHBOLSA	VOLUME	bolsa_hemocomponente.volume_ml	faixa:1,1000			L7-01: volume em mL; fora de 1..1000: valor_fora_do_dominio e recusa (NOT NULL)
 SHBOLSA	DATA	bolsa_hemocomponente.coletada_em	data			L7-01: data da coleta
-SHBOLSA	VENCIMENTO	bolsa_hemocomponente.validade_em	data			L7-01: validade da bolsa; nula recusa a linha
+SHBOLSA	VENCIMENTO	bolsa_hemocomponente.validade_em	data		so_se:~ID_BOLSA=0||~VENCIMENTO=~sentinela||~RECEBIMENTO=~sentinela!descartada_lixo	L7-01: validade da bolsa; nula recusa a linha; S14-B2: a linha de preenchimento da tabela (chave 0, validade e recebimento na data sentinela de 1899, grupo sanguíneo vazio, doação, fornecedor, pedido e volume zero: 1 de 1 na origem da ProntoCardio, 12/12) é lixo provado linha a linha pelas três condições juntas; bolsa real com validade ou recebimento vazio segue recusada
 SHBOLSA	RECEBIMENTO	bolsa_hemocomponente.recebida_em	data_hora			L7-01: recebimento; nulo recusa a linha
 SHBOLSA	USUARIO	bolsa_hemocomponente.recebida_por_usuario_id			ref:TBUSERS	L7-01: quem recebeu, pelo login
 SHBOLSA	CODFORNEC	bolsa_hemocomponente.servico_hemoterapia_fornecedor_id			ref:SHCLIENT	L7-01: serviço fornecedor (SHCLIENT)
