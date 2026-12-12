@@ -727,6 +727,10 @@ def tipar(x, tipo):
     if isinstance(x, str) and tipo in ("time", "date", "datetime", "timestamp"):  # literal (`=~23:59:59`)
         try:
             if tipo == "time":
+                m = re.fullmatch(r"(\d{2,3}):([0-5]\d):([0-5]\d)", x.strip())
+                if m and 24 <= int(m.group(1)) <= 838:  # S14-B2: o TIME do MariaDB vai a 838:59:59 (`=24:00:00`, a
+                    # faixa até a meia-noite): `time` do Python para em 23:59:59 e o literal virava NULL (1048)
+                    return datetime.timedelta(hours=int(m.group(1)), minutes=int(m.group(2)), seconds=int(m.group(3)))
                 return datetime.time.fromisoformat(x.strip())
             if tipo == "date":
                 return datetime.date.fromisoformat(x.strip())
