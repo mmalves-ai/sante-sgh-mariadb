@@ -325,22 +325,35 @@ export class FonteDominiosPropria implements FonteDominios {
     return this.ler(async (l) => {
       const r = await this.linha(l, d, await this.estabelecimento(l, hospital), codigo);
       if (!r) throw new ErroProblema('nao-encontrado', 404, 'Item não encontrado');
-      const refs = await l.consultar<{ tabela: string; coluna: string; regra: string }>(
-        `SELECT k.TABLE_NAME AS tabela, k.COLUMN_NAME AS coluna, rc.DELETE_RULE AS regra
-           FROM information_schema.KEY_COLUMN_USAGE k
-           JOIN information_schema.REFERENTIAL_CONSTRAINTS rc
-             ON rc.CONSTRAINT_SCHEMA = k.CONSTRAINT_SCHEMA AND rc.CONSTRAINT_NAME = k.CONSTRAINT_NAME
-          WHERE k.TABLE_SCHEMA = DATABASE() AND k.REFERENCED_TABLE_NAME = ? ORDER BY k.TABLE_NAME, k.COLUMN_NAME`,
+      // Duas etapas, sem junção entre as visões do information_schema: a junção relia REFERENTIAL_CONSTRAINTS
+      // de todos os esquemas para cada linha (abre as ~3,7 mil tabelas de cada cliente) e passava de 15 s; a
+      // KEY_COLUMN_USAGE sozinha leva ~0,3 s, e a regra de exclusão sai por tabela (nome constante: o servidor
+      // abre só aquela tabela, ~0,05 s).
+      const refs = await l.consultar<{ tabela: string; coluna: string; restricao: string }>(
+        `SELECT TABLE_NAME AS tabela, COLUMN_NAME AS coluna, CONSTRAINT_NAME AS restricao
+           FROM information_schema.KEY_COLUMN_USAGE
+          WHERE TABLE_SCHEMA = DATABASE() AND REFERENCED_TABLE_NAME = ? ORDER BY TABLE_NAME, COLUMN_NAME`,
         [d.tabela],
         { teto: 200 },
       );
+      const regras = new Map<string, string>();
+      for (const tabela of new Set(refs.map((x) => x.tabela))) {
+        const rs = await l.consultar<{ restricao: string; regra: string }>(
+          `SELECT CONSTRAINT_NAME AS restricao, DELETE_RULE AS regra FROM information_schema.REFERENTIAL_CONSTRAINTS
+            WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = ?`,
+          [tabela],
+          { teto: 2000 },
+        );
+        for (const x of rs) regras.set(`${tabela}\u0000${x.restricao}`, x.regra);
+      }
       const usos: ReferenciaUso[] = [];
       for (const ref of refs) {
         const u = await l.uma<{ usado: number }>(
           `SELECT EXISTS(SELECT 1 FROM ${conferirNome(ref.tabela)} WHERE ${conferirNome(ref.coluna)} = ?) AS usado`,
           [r['id']],
         );
-        const regra = REGRAS.has(ref.regra) ? (ref.regra as ReferenciaUso['regra']) : 'RESTRICT';
+        const bruta = regras.get(`${ref.tabela}\u0000${ref.restricao}`) ?? '';
+        const regra = REGRAS.has(bruta) ? (bruta as ReferenciaUso['regra']) : 'RESTRICT';
         usos.push({ regra, usos: Number(u?.usado) === 1 });
       }
       return usos;
