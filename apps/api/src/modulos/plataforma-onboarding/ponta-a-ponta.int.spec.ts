@@ -153,19 +153,17 @@ describe.skipIf(SEM_BANCO)(
           `SELECT COUNT(*) FROM cliente_evento WHERE tipo='criado' AND administrador_plataforma_id IS NOT NULL`,
         ),
       ).toBe(1);
-      // catálogos OFICIAIS que a carga consulta e nunca cria (o carregador oficial do TISS 23 ainda não existe):
-      // a prova semeia o caráter do atendimento e um município, como faria o carregador.
-      sql(
-        `cliente_${CLIENTE}`,
-        `INSERT INTO carater_atendimento_tiss (codigo_tiss, descricao, versao_fonte, criado_em)
-         VALUES ('1', 'Eletiva', 'teste-tiss-23', UTC_TIMESTAMP(3)), ('2', 'Urgência/Emergência', 'teste-tiss-23', UTC_TIMESTAMP(3));
-       SET FOREIGN_KEY_CHECKS = 0;
-       INSERT INTO unidade_federativa (id, sigla, descricao, codigo_ibge, pais_referencia_id, criado_em)
-         VALUES (35, 'SP', 'São Paulo', '35', 1, UTC_TIMESTAMP(3));
-       INSERT INTO municipio_ibge (codigo_ibge, nome, unidade_federativa_id, versao_fonte, criado_em)
-         VALUES ('3550308', 'São Paulo', 35, 'teste-ibge', UTC_TIMESTAMP(3));
-       SET FOREIGN_KEY_CHECKS = 1;`,
-      );
+      // catálogos OFICIAIS que a carga consulta e nunca cria: o cliente novo já os recebe do espelho padrão da base
+      // (carregador oficial do TISS e do IBGE, ADR 0006). A prova confere que chegaram, em vez de semeá-los à mão.
+      expect(
+        valor(
+          `cliente_${CLIENTE}`,
+          `SELECT COUNT(*) FROM carater_atendimento_tiss WHERE codigo_tiss IN ('1','2')`,
+        ),
+      ).toBe(2);
+      expect(
+        valor(`cliente_${CLIENTE}`, `SELECT COUNT(*) FROM municipio_ibge WHERE codigo_ibge = '3550308'`),
+      ).toBe(1);
       expect(await problemaStatus(c.criar(req, { codigo: CLIENTE, nome: 'De novo' }))).toBe(409);
     }, 600_000);
 
