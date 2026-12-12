@@ -38,6 +38,11 @@ const ENV_CONECTOR = {
   CONECTOR_ORIGENS_DIR: ORIGENS,
   CONECTOR_SAIDA_DIR: ORIGENS,
   CONECTOR_RESERVA_GB: '1',
+  // a imagem `--fatias lotes` junta as recusas DELIBERADAS de todas as fatias (ex.: login duplicado no usuário) e tem
+  // 3 estabelecimentos, então as fatias de `@estabelecimento` são recusadas inteiras (`estabelecimento_indefinido`,
+  // correto). Isso passa do alerta C9 de recusa em entidade principal, que é da carga real; como na conferência de
+  // fatia (conferencia.py), aqui ele não é divergência. A conta origem = destino + recusados continua exigida abaixo.
+  CONECTOR_RECUSA_LIMITE_PERCENTUAL: '100',
 };
 
 function sql(banco: string | null, texto: string): string {
@@ -307,8 +312,10 @@ describe.skipIf(SEM_BANCO)(
       expect(
         valor(
           ctl,
+          // o aviso agregado (decisão 65: `amostra` preenchida, chave `*<execução>`) fica aberto onde nasceu, nunca
+          // reemitido nem resolvido; toda pendência linha a linha aberta antes reaparece no Sincronizar
           `SELECT COUNT(*) FROM pendencia p WHERE p.execucao_id<${execucao} AND p.situacao='aberta'
-            AND NOT EXISTS (SELECT 1 FROM pendencia n WHERE n.execucao_id=${execucao}
+            AND p.amostra IS NULL AND NOT EXISTS (SELECT 1 FROM pendencia n WHERE n.execucao_id=${execucao}
                             AND n.tabela_origem=p.tabela_origem AND n.regra=p.regra
                             AND n.chave_original <=> p.chave_original)`,
         ),
@@ -395,10 +402,14 @@ async function conferirRelatorio(
 }
 
 /** Linhas recusadas (fora o de-para sem destino) sem pendência na execução `eid`: tem de ser 0. */
+// linha recusada sem pendência na execução. As FECHADAS com prova (carga.DESCARTADA_LIXO, DESCARTADA_REDUNDANTE,
+// COBERTO_PELO_ESPELHO; recusas-fase3) nunca são abertas nem reemitidas: ficam só em conector_origem.regra_recusa
 function semPendencia(eid: number): number {
   return valor(
     `conector_ctl_${CLIENTE}`,
     `SELECT COUNT(*) FROM conector_origem co WHERE co.id_destino IS NULL AND co.tabela_origem<>'TBTPEMP'
+       AND NOT (co.regra_recusa <=> 'descartada_lixo' OR co.regra_recusa <=> 'descartada_redundante'
+                OR co.regra_recusa <=> 'coberto_pelo_espelho')
        AND NOT EXISTS (SELECT 1 FROM pendencia p WHERE p.execucao_id=${eid} AND p.tabela_origem=co.tabela_origem
                        AND p.chave_original=co.chave_original COLLATE utf8mb4_bin)`,
   );
