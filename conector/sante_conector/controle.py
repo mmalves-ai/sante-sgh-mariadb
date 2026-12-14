@@ -27,6 +27,16 @@ DDL_RESUMO_TABELA = """CREATE TABLE IF NOT EXISTS {b}.conector_resumo_tabela (
 ) COMMENT='Situação da base por tabela da origem, no fim de cada tabela lida inteira (painel de carga)'
 """
 
+DDL_COMPLEMENTO_PREENCHIDO = """CREATE TABLE IF NOT EXISTS {b}.complemento_preenchido (
+  tabela_destino VARCHAR(64) NOT NULL,
+  registro_id BIGINT UNSIGNED NOT NULL,
+  coluna VARCHAR(64) NOT NULL COMMENT 'Coluna que a tabela dona também declara e deixou vazia',
+  tabela_origem VARCHAR(63) NOT NULL COMMENT 'Tabela do complemento dona do valor (o último que a preencheu)',
+  criado_em DATETIME(3) NOT NULL, criado_por BIGINT UNSIGNED NULL,
+  alterado_em DATETIME(3) NULL, alterado_por BIGINT UNSIGNED NULL, versao INT UNSIGNED NOT NULL DEFAULT 1,
+  PRIMARY KEY (tabela_destino, registro_id, coluna)
+) COMMENT='S15-M: coluna da tabela dona preenchida pelo complemento (o Sincronizar dele a troca e a limpa)'"""
+
 DDL = """
 CREATE TABLE IF NOT EXISTS {b}.imagem (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -77,6 +87,7 @@ ALTER TABLE {b}.conector_origem
     COMMENT 'sha256 do resumo dos campos gravados no destino (texto em bytes CP1252): base da conciliação e do L9',
   ADD COLUMN IF NOT EXISTS regra_recusa VARCHAR(80) NULL COMMENT 'Regra que recusou a linha (nunca o valor)',
   ADD COLUMN IF NOT EXISTS gravidade_recusa VARCHAR(10) NULL;
+""" + DDL_COMPLEMENTO_PREENCHIDO + """;
 CREATE TABLE IF NOT EXISTS {b}.conflito_sincronizar (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   execucao_id BIGINT UNSIGNED NOT NULL,

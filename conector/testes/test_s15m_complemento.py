@@ -34,6 +34,12 @@ class _Cur:
                 self.g.banco[args[-1]][c] = x
         elif sql.startswith("INSERT INTO historico_mescla_migracao"):
             self.g.historico.append(tuple(args))
+        elif sql.startswith("CREATE TABLE IF NOT EXISTS ctl.complemento_preenchido"):
+            pass
+        elif sql.startswith("INSERT INTO ctl.complemento_preenchido"):
+            self.g.marcas[tuple(args[:3])] = args[3]
+        elif sql.startswith("DELETE FROM ctl.complemento_preenchido"):
+            del self.g.marcas[tuple(args)]
         else:
             raise AssertionError(sql)
 
@@ -41,10 +47,13 @@ class _Cur:
 class _Item(_Motor):
     """Linhas do complemento (chave, id do item, técnica, lote); o item já existe no `banco` (gravado pela conta)."""
 
-    def __init__(self, linhas, banco, pai_declara=(COL,)):
+    def __init__(self, linhas, banco, pai_declara=(COL,), marcas=None, sinc=False):
         super().__init__([])
         self._cl = linhas
         self.banco = {k: dict(r) for k, r in banco.items()}
+        self.marcas = dict(marcas or {})  # (destino, id, coluna) -> complemento dono do valor (controle)
+        if sinc:  # Sincronizar: a linha do complemento mudou na origem
+            self._atualizar = ()
         self.existente = {COMPL: {}}
         self.historico, self.sql = [], []
         self.plano = [{"tabela": PAI, "destinos": [DT], "colunas": {DT: [{"coluna": "X", "destino": c}
@@ -62,7 +71,17 @@ class _Item(_Motor):
             cols = [x.strip("` ") for x in sql[len("SELECT "):].split(" FROM ")[0].split(",")]
             r = self.banco.get(args[0])
             return [tuple(r[c] for c in cols)] if r else []
+        if sql.startswith("SELECT id, `") and (" FROM `%s` WHERE id IN (" % DT) in sql:
+            cols = [x.strip("` ") for x in sql[len("SELECT id, "):].split(" FROM ")[0].split(",")]
+            return [(i,) + tuple(self.banco[i][c] for c in cols) for i in args if i in self.banco]
+        if sql.startswith("SELECT registro_id, coluna, tabela_origem FROM ctl.complemento_preenchido"):
+            return [(i, c, d) for (t, i, c), d in self.marcas.items() if t == args[0] and i in args[1:]]
+        if sql.startswith("SELECT coluna, tabela_origem FROM ctl.complemento_preenchido"):
+            return [(c, d) for (t, i, c), d in self.marcas.items() if (t, i) == tuple(args)]
         raise AssertionError(sql)
+
+    def _info(self, dt):
+        return {}
 
     def _linhas_mapa(self, p):
         for ch, rid, tec, lote in self._cl:
@@ -151,10 +170,64 @@ class Complemento(unittest.TestCase):
         self.assertIsNone(g.banco[501][COL])
 
     def test_sincronizar_tambem_preserva(self):
-        import inspect
-        src = inspect.getsource(carga_mapa.CargaMapa._tabela)
-        i = src.index("complementa no Sincronizar")
-        self.assertIn("_complemento_preserva", src[i:i + 400])
+        _, p = _plano()  # revisão S15-RM (5): pelo caminho do Sincronizar, não pelo código-fonte
+        g = _Item([("r1", 501, None, "L9")], {501: {COL: 2, LOTE: None}}, sinc=True)
+        g._tabela(p)
+        self.assertEqual(g.banco[501], {COL: 2, LOTE: "L9"})
+
+    def test_preenchido_pelo_complemento_segue_a_origem_dele_no_sincronizar(self):
+        _, p = _plano()  # revisão S15-RM (1): a dona deixou vazio, o complemento preencheu (marca) e depois mudou
+        g = _Item([("r1", 501, 1, None)], {501: {COL: None, LOTE: None}})
+        g._tabela(p)
+        self.assertEqual(g.marcas, {(DT, 501, COL): COMPL})
+        s = _Item([("r1", 501, 3, None)], g.banco, marcas=g.marcas, sinc=True)
+        s._tabela(p)
+        self.assertEqual((s.banco[501][COL], s.historico, s.pend_), (3, [], []))
+        self.assertEqual(s.reg[-1][3], _resumo(3, None))
+
+    def test_ultimo_complemento_vence_o_outro_complemento(self):
+        _, p = _plano()  # revisão S15-RM (1): dois complementos na mesma coluna da dona (REPROEXT e RIPROEXT)
+        g = _Item([("r1", 501, 3, None)], {501: {COL: 1, LOTE: None}}, marcas={(DT, 501, COL): "RIPROEXT"})
+        g._tabela(p)
+        self.assertEqual((g.banco[501][COL], g.historico), (3, []))
+        self.assertEqual(g.marcas, {(DT, 501, COL): COMPL})
+
+    def test_limpeza_do_proprio_complemento_chega_ao_destino(self):
+        _, p = _plano()  # revisão S15-RM (2): a origem do complemento dono do valor o limpou
+        g = _Item([("r1", 501, None, None)], {501: {COL: 1, LOTE: "L1"}}, marcas={(DT, 501, COL): COMPL}, sinc=True)
+        g._tabela(p)
+        self.assertEqual(g.banco[501], {COL: None, LOTE: None})  # a coluna só do complemento também limpa
+        self.assertEqual(g.marcas, {})
+        self.assertEqual(g.reg[-1][3], _resumo(None, None))  # resumo da origem: destino diferente segue divergente
+
+    def test_vazio_de_outro_complemento_nao_apaga(self):
+        _, p = _plano()
+        g = _Item([("r1", 501, None, None)], {501: {COL: 1, LOTE: None}}, marcas={(DT, 501, COL): "RIPROEXT"})
+        g._tabela(p)
+        self.assertEqual(g.banco[501][COL], 1)
+        self.assertEqual(g.marcas, {(DT, 501, COL): "RIPROEXT"})
+
+    def test_conflito_com_a_dona_continua_divergente_sem_o_historico(self):
+        _, p = _plano()  # o valor mantido só vai ao resumo com o do complemento guardado (prova da conferência)
+        g = _Item([("r1", 501, 3, None)], {501: {COL: 2, LOTE: None}})
+        g._tabela(p)
+        self.assertEqual(len(g.historico), 1)
+        self.assertNotEqual(g.reg[-1][3], _resumo(3, None))
+
+    def test_leitura_do_destino_em_lote_por_bloco(self):
+        _, p = _plano()  # revisão S15-RM (3): 1 consulta por bloco, nenhuma por linha
+        g = _Item([], {501: {COL: 2, LOTE: None}, 502: {COL: None, LOTE: None}})
+        g.existente[PAI] = {"k1": (501, None, None), "k2": (502, None, None)}
+        g._compl_alvo = g._compl_alvos(p)
+        self.assertEqual(g._compl_alvo, {PAI: [(DT, [COL])]})
+        g._compl_prefetch({PAI: ["k1", "k2", "k9"]})
+        g.sql.clear()
+        op = p["opcoes"][DT]
+        v1, v2 = {"id": 501, COL: None, LOTE: "L"}, {"id": 502, COL: 4, LOTE: None}
+        self.assertEqual(g._complemento_preserva(COMPL, "r1", DT, op, v1), {COL: 2})
+        self.assertEqual(g._complemento_preserva(COMPL, "r2", DT, op, v2), {})
+        self.assertFalse([q for q in g.sql if q.startswith("SELECT")])
+        self.assertEqual(g.marcas, {(DT, 502, COL): COMPL})
 
 
 class LocalMigracao(unittest.TestCase):

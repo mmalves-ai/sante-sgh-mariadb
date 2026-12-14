@@ -2135,6 +2135,7 @@ class CargaMapa(carga.Carga):
 
     def _prefetch_bloco(self, ix, buf, nomes=None, comp=()):
         buf = self._d7_dentro(buf, nomes)
+        alvo, compl = self.__dict__.get("_compl_alvo") or {}, {}
         for r, cols in ix:
             ks = []
             for x in buf:
@@ -2149,8 +2150,12 @@ class CargaMapa(carga.Carga):
                     if k.strip():
                         ks.append(k)
             self.prefetch_depara(r, ks)
+            if r in alvo:
+                compl.setdefault(r, []).extend(ks)
         if comp:
             self._d7_coletar(buf, nomes, comp)
+        if alvo:
+            self._compl_prefetch(compl)  # S15-M: o registro que o complemento completa, em lote (depois do de-para)
 
     def _d7_coletar(self, buf, nomes, comp):
         """D10: as chaves dos pais por bloco que as referências com passos do bloco vão pedir, juntadas antes numa
@@ -6336,35 +6341,142 @@ class CargaMapa(carga.Carga):
                                          for c in p["colunas"].get(dt, ()))
         return cache[(pai, dt)]
 
+    def _compl_alvos(self, p):
+        """S15-M (revisão, achado 3): {tabela dona: [(destino, colunas da dona que o complemento declara)]} da tabela
+        em curso, para a leitura do destino em lote por bloco (`_compl_prefetch`). Fora: a soma no complemento
+        (`somar_compl`, que regrava o registro antes da decisão) e o complemento sem coluna da dona (não lê nada)."""
+        alvo = {}
+        for dt in p["destinos"]:
+            op = (p.get("opcoes") or {}).get(dt) or {}
+            pai = op.get("complementa_pai")
+            if not op.get("complementa") or not pai or op.get("somar_compl"):
+                continue
+            dona = self._colunas_do_pai(pai, dt)
+            cols = sorted({c["destino"] for c in p["colunas"].get(dt, ())
+                           if c["destino"] in dona and c["destino"] not in ("id", "origem", "criado_em")})
+            if cols:
+                alvo.setdefault(pai, []).append((dt, cols))
+        return alvo
+
+    def _compl_prefetch(self, chaves):
+        """S15-M (revisão, achado 3): antes do bloco, o registro da dona que cada linha do complemento vai completar
+        (pela chave do pai que a D7 já trouxe ao de-para) é lido numa consulta por lote de 1000, com as marcas de
+        `complemento_preenchido`. A linha consome o seu (`_compl_ler`); o que não foi previsto (pai por passos,
+        chave composta) segue linha a linha, com a mesma resposta. O cache vale só para o bloco."""
+        self._compl_cache, self._compl_marcas = {}, {}
+        alvo = self.__dict__.get("_compl_alvo") or {}
+        for pai, ks in chaves.items():
+            ex = self.existente.get(pai)
+            if ex is None or pai not in alvo:
+                continue
+            rids = set()
+            for k in ks:
+                try:
+                    a = ex.get(k)
+                except Exception:  # noqa: BLE001 - previsão: a falha só deixa a linha ler sozinha
+                    a = None
+                if a and isinstance(a[0], int):
+                    rids.add(a[0])
+            rids = sorted(rids)
+            for dt, cols in alvo[pai]:
+                for i in range(0, len(rids), 1000):
+                    ids = rids[i:i + 1000]
+                    em = ",".join(["%s"] * len(ids))
+                    for r in self._todas("SELECT id, %s FROM `%s` WHERE id IN (%s)" % (
+                            ", ".join("`%s`" % c for c in cols), dt, em), tuple(ids)):
+                        self._compl_cache[(dt, r[0])] = (tuple(cols), dict(zip(cols, r[1:])))
+                    self._compl_marca_garantir()
+                    for rid in ids:
+                        self._compl_marcas[(dt, rid)] = {}
+                    q = ("SELECT registro_id, coluna, tabela_origem FROM %s.complemento_preenchido"
+                         " WHERE tabela_destino=%%s AND registro_id IN (%s)" % (self.ctl, em))
+                    for rid, c, dono in self._todas(q, (dt,) + tuple(ids)):
+                        self._compl_marcas[(dt, rid)][c] = dono
+
+    def _compl_marca_garantir(self):
+        if not self.__dict__.get("_compl_marca_ok"):
+            from .controle import DDL_COMPLEMENTO_PREENCHIDO
+            with self._c() as c:
+                c.execute(DDL_COMPLEMENTO_PREENCHIDO.format(b=self.ctl))
+            self._compl_marca_ok = True
+
+    def _compl_ler(self, dt, rid, cols):
+        """O registro (colunas `cols`) lido no lote do bloco, consumido pela linha; senão, lido agora."""
+        x = (self.__dict__.get("_compl_cache") or {}).pop((dt, rid), None)
+        if x is not None and set(cols) <= set(x[0]):
+            return x[1]
+        lido = self._todas("SELECT %s FROM `%s` WHERE id=%%s" % (", ".join("`%s`" % c for c in cols), dt), (rid,))
+        return dict(zip(cols, lido[0])) if lido else None
+
+    def _compl_marcas_de(self, dt, rid):
+        """{coluna: tabela do complemento dona do valor} do registro (lote do bloco ou leitura agora)."""
+        x = (self.__dict__.get("_compl_marcas") or {}).pop((dt, rid), None)
+        if x is not None:
+            return x
+        self._compl_marca_garantir()
+        return {c: d for c, d in self._todas("SELECT coluna, tabela_origem FROM %s.complemento_preenchido WHERE"
+                                             " tabela_destino=%%s AND registro_id=%%s" % self.ctl, (dt, rid))}
+
     def _complemento_preserva(self, t, chave, dt, op, v):
-        """S15-M (decisão N?): o complemento (`complementa`) nunca troca um valor preenchido do registro por vazio, e
-        o conflito de dois valores válidos numa coluna que a tabela dona do registro também declara não troca o valor
-        dela: sem regra declarada no mapa, o valor existente fica, o do complemento vai ao `historico_mescla_migracao`
-        e a linha recebe `mescla_conflito_origem_guardada` (baixa), como a mescla da adoção (decisão 128, `_mesclar`).
+        """S15-M (decisão N?; revisão S15-RM): só nas colunas que a tabela DONA do registro também declara (as
+        outras, só do complemento, seguem a última linha, inclusive o vazio, como antes). Dono do valor do destino:
+        - a dona (ou a edição do destino): o vazio do complemento não o apaga (ausência, não valor); dois valores
+          válidos em conflito, sem regra declarada no mapa, mantêm o dela, e o do complemento vai ao
+          `historico_mescla_migracao` com `mescla_conflito_origem_guardada` (baixa), como a mescla da adoção
+          (decisão 128, `_mesclar`);
+        - um complemento, que preencheu a coluna que a dona deixou vazia (marca em `complemento_preenchido` do
+          controle): o valor novo de qualquer complemento vence (o último, como antes), e o vazio do MESMO complemento
+          limpa (a limpeza da origem chega no Sincronizar); o vazio de outro complemento não apaga.
         Caso medido: o item de conta com técnica "videolaparoscópica" na conta e "sem técnica" no procedimento da
         recepção ficava com a técnica NULL. Tira de `v` as colunas mantidas e devolve {coluna: valor do destino}."""
         rid = v.get("id")
         pai = self._colunas_do_pai(op.get("complementa_pai"), dt)
+        cols = [c for c in v if c not in ("id", "origem", "criado_em") and c in pai]
+        if rid is None or not cols:
+            return {}  # coluna só do complemento: nada a decidir, sem leitura do destino
+        atual = self._compl_ler(dt, rid, cols)
+        if atual is None:
+            return {}
 
         def vazio(x):
             return x is None or (isinstance(x, str) and not x.strip())
 
-        cols = [c for c in v if c not in ("id", "origem", "criado_em")]
-        if rid is None or not any(vazio(v[c]) or c in pai for c in cols):
-            return {}  # nada a decidir: sem leitura do destino (tabelas de milhões)
-        lido = self._todas("SELECT %s FROM `%s` WHERE id=%%s" % (", ".join("`%s`" % c for c in cols), dt), (rid,))
-        if not lido:
-            return {}
-        atual = dict(zip(cols, lido[0]))
-        mantidas, conflito = {}, []
+        mantidas, conflito, marcar, limpar, marcas = {}, [], [], [], None
         for c in cols:
-            if vazio(atual[c]):
+            a, b = atual[c], v[c]
+            if vazio(a):
+                if not vazio(b):
+                    marcar.append(c)  # o complemento preenche o vazio da dona: o valor passa a ser dele
                 continue
-            if vazio(v[c]):
-                mantidas[c] = atual[c]
-            elif c in pai and canon(atual[c]) != canon(v[c]):
-                mantidas[c] = atual[c]
+            if not vazio(b) and canon(a) == canon(b):
+                continue
+            if marcas is None:
+                marcas = self._compl_marcas_de(dt, rid)
+            dono = marcas.get(c)
+            if dono is not None:  # valor de um complemento
+                if not vazio(b):
+                    if dono != t:
+                        marcar.append(c)
+                    continue  # o último complemento vence
+                if dono == t:
+                    limpar.append(c)  # a origem do próprio complemento limpou: limpa
+                    continue
+            mantidas[c] = a
+            if not vazio(b):
                 conflito.append(c)
+        if marcar or limpar:
+            self._compl_marca_garantir()
+            with self._c() as cur:
+                for c in marcar:
+                    cur.execute("INSERT INTO %s.complemento_preenchido (tabela_destino, registro_id, coluna,"
+                                " tabela_origem, criado_em) VALUES (%%s,%%s,%%s,%%s,%s) ON DUPLICATE KEY UPDATE"
+                                " tabela_origem=VALUES(tabela_origem), alterado_em=%s, versao=versao+1"
+                                % (self.ctl, AGORA, AGORA), (dt, rid, c, t))
+                for c in limpar:
+                    cur.execute("DELETE FROM %s.complemento_preenchido WHERE tabela_destino=%%s AND registro_id=%%s"
+                                " AND coluna=%%s" % self.ctl, (dt, rid, c))
+            self.cont["complemento_preenchido"] = self.cont.get("complemento_preenchido", 0) + len(marcar)
+            self.cont["complemento_limpo"] = self.cont.get("complemento_limpo", 0) + len(limpar)
         if conflito:
             self._garantir("historico_mescla_migracao", continuidade.DDL_MESCLA)
             with self._c() as cur:
@@ -7103,6 +7215,7 @@ class CargaMapa(carga.Carga):
             self._carregar_existente(t)
         self._reparo_no_inicio(p, ents[0] if ents else None)  # CPE-A
         self._local_migracao(p)  # S15-M: o local presumido existe antes da linha que o presume
+        self._compl_alvo, self._compl_cache, self._compl_marcas = self._compl_alvos(p), {}, {}  # S15-M
         self._preparar(p)
         colide = self._colisoes(p)
         self._colide_maiusculo = self._colisoes_maiusculo(p)
