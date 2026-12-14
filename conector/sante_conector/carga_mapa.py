@@ -185,6 +185,7 @@ Resíduo do motor da rodada 4 (pedidos que ainda bloqueavam tabelas; prova em `s
 O hash da linha cobre as colunas lidas (chave + declaradas): declarar uma coluna nova numa tabela já carregada faz as
 linhas aparecerem como alteradas (ficam para o Sincronizar), nunca regravadas em silêncio.
 """
+import array
 import datetime
 import decimal
 import hashlib
@@ -221,6 +222,10 @@ _AD_COMPACTO = 200000  # CPE-E2: a partir daqui as chaves de adoção do destino
 # `sorted`, logo as mesmas chaves e a mesma numeração por pai da execução anterior.
 ORDENAR_MEMORIA = 300000
 _DESPEJO_LOTE = 5000
+# S15-P: `_adotadas_conc` lê só pelo índice ix(entidade_destino, id_destino) (entradas por página) e vai à linha pela
+# chave primária, em ordem, em lotes de ids
+_ADOTADAS_PAGINA = 50000
+_ADOTADAS_LOTE_ID = 5000
 
 
 def _ordenar_memoria():
@@ -8331,15 +8336,71 @@ class CargaMapa(carga.Carga):
         if principal and self._desdobrado(p, dt):
             return
         marca = "/" + dt
-        sql = ("SELECT co.chave_original, co.id_destino FROM %s.conector_origem co JOIN (SELECT id_destino FROM"
-               " %s.conector_origem WHERE tabela_origem=%%s AND entidade_destino=%%s AND id_destino IS NOT NULL"
-               " GROUP BY id_destino HAVING COUNT(*) > 1) g ON g.id_destino=co.id_destino WHERE co.tabela_origem=%%s"
-               " AND co.entidade_destino=%%s" % (self.ctl, self.ctl))
-        e = ent if principal else dt
-        for k, rid in self._linhas_fluxo(sql, (p["tabela"], e, p["tabela"], e)):
+        e, ix = ent if principal else dt, "%s.conector_origem FORCE INDEX (ix_conector_origem_destino)" % self.ctl
+        for k, rid in self._adotadas_linhas(p["tabela"], e, ix):
             if not principal and k.endswith(marca):
                 k = k[:-len(marca)]
             yield k, rid
+
+    def _adotadas_linhas(self, t, e, ix):
+        """S15-P: (chave, id_destino) das linhas de `t` na entidade `e` cujo registro tem 2 ou mais linhas de `t`.
+        Antes,
+        uma autojunção GROUP BY sobre o conector_origem ia à linha (chave primária, fora de ordem) duas vezes por
+        entrada da entidade, para filtrar a tabela: PREVOLPAC x modelo_campo_opcao (28,7 M entradas na entidade,
+        execução 111) passou de 35 min. Agora: (1) os registros repetidos na entidade, qualquer tabela, só pelo índice
+        (cobre: `Using index`, 25 s na mesma entidade; 5.441 registros, 14,26 M linhas); (2) os ids das linhas deles
+        pelo mesmo índice, em páginas de até `_ADOTADAS_PAGINA` (o registro gigante por chave de página no id); (3) a
+        linha pela chave primária, em ordem, em lotes de `_ADOTADAS_LOTE_ID`, só as de `t`. Memória: os registros
+        repetidos em dois vetores de 8 bytes e uma página por vez. A linha de `t` só sai quando o registro tem a segunda
+        linha de `t`."""
+        rids, ns = array.array("q"), array.array("q")
+        for rid, n in self._linhas_fluxo(
+                "SELECT id_destino, COUNT(*) FROM %s WHERE entidade_destino=%%s AND id_destino IS NOT NULL GROUP BY"
+                " id_destino HAVING COUNT(*) > 1" % ix, (e,)):
+            rids.append(int(rid))
+            ns.append(int(n))
+        sel = ("SELECT id_destino, chave_original FROM %s.conector_origem WHERE tabela_origem=%%s AND id IN (%%s)"
+               % self.ctl)
+
+        def linhas(ids, estado):
+            ids = sorted(ids)
+            for a in range(0, len(ids), _ADOTADAS_LOTE_ID):
+                pedaco = ids[a:a + _ADOTADAS_LOTE_ID]
+                for rid, k in self._todas(sel % ("%s", ",".join(["%s"] * len(pedaco))), [t] + pedaco):
+                    primeira = estado.get(rid)
+                    if primeira is None:
+                        estado[rid] = k  # a primeira linha de `t` do registro espera a segunda
+                        continue
+                    if primeira is not True:
+                        estado[rid] = True
+                        yield primeira, rid
+                    yield k, rid
+
+        lote, soma_n = [], 0
+        for rid, n in zip(rids, ns):
+            if n > _ADOTADAS_PAGINA:  # registro gigante: os ids por página, na ordem do índice
+                estado, ult = {}, 0
+                while True:
+                    ids = [x[0] for x in self._todas(
+                        "SELECT id FROM %s WHERE entidade_destino=%%s AND id_destino=%%s AND id > %%s ORDER BY id"
+                        " LIMIT %d" % (ix, _ADOTADAS_PAGINA), (e, rid, ult))]
+                    if not ids:
+                        break
+                    ult = ids[-1]
+                    yield from linhas(ids, estado)
+                continue
+            lote.append(rid)
+            soma_n += n
+            if soma_n >= _ADOTADAS_PAGINA:
+                yield from self._adotadas_lote(e, ix, lote, linhas)
+                lote, soma_n = [], 0
+        if lote:
+            yield from self._adotadas_lote(e, ix, lote, linhas)
+
+    def _adotadas_lote(self, e, ix, lote, linhas):
+        ids = [x[0] for x in self._todas("SELECT id FROM %s WHERE entidade_destino=%%s AND id_destino IN (%s)"
+                                         % (ix, ",".join(["%s"] * len(lote))), [e] + lote)]
+        yield from linhas(ids, {})
 
     @staticmethod
     def _grupo_coerente(membros):

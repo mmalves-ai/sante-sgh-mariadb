@@ -11,6 +11,7 @@ from unittest import mock
 from sante_conector import carga_mapa, conciliar_fluxo, paralelo
 from sante_conector.carga_mapa import canon
 from sante_conector.depara_compacto import ResumoOrigem
+from testes.test_s15_p_adotadas import grupos as controle, rotear
 
 T = "TBALTA"
 N = 3000
@@ -45,14 +46,11 @@ def rodar(fluxo, mudado=False, sem_grupo=False):
     c._info = lambda dt: {"versao": (True,), "alterado_em": (True,), "valor": (True,)}
 
     def todas(sql, args):
-        if "HAVING" in sql:
-            assert args == (T, "alta", T, "alta"), args
-            return [] if sem_grupo else list(grupos)
         if "SELECT chave_original FROM" in sql:
             return []
         return list(linhas)
-    c._todas = todas
-    c._linhas_fluxo = lambda sql, args: iter(todas(sql, args))
+    ctl = controle(T, "alta", [] if sem_grupo else grupos)  # S15-P: as consultas da adoção no controle falso
+    c._todas, c._linhas_fluxo = rotear(ctl, todas, lambda sql, args: iter(todas(sql, args)))
     p = {"tabela": T, "destinos": ["alta"], "colunas": {"alta": COLS}, "duas_fases": set(), "opcoes": {}}
     res = {}
     with mock.patch.object(conciliar_fluxo, "POR_BALDE", 97), mock.patch.object(conciliar_fluxo, "LOTE", 8):
@@ -108,12 +106,10 @@ class J10DiagSoma(unittest.TestCase):
         c._info = lambda dt: {"valor": (True,)}
 
         def sql(q, args):
-            if "HAVING" in q:
-                return iter(reg.items())
             if "hash_destino" in q:
                 return iter((k, hashlib.sha256(canon(v).encode()).digest()) for k, v in g.items())
             return iter((k, v, 0) for k, v in d.items())
-        c._linhas_fluxo = sql
+        c._todas, c._linhas_fluxo = rotear(controle(T, "alta", list(reg.items())), None, sql)
         p = {"tabela": T, "destinos": ["alta"], "colunas": {"alta": COLS}, "duas_fases": set(), "opcoes": {}}
         r = diag_soma.por_chave(c, p, 0)
         self.assertEqual(r, {"chaves": 8, "iguais": 3, "dif_adotado_coerente": 1, "dif_adotado_incoerente": 2,

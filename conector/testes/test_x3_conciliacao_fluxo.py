@@ -8,6 +8,7 @@ from unittest import mock
 from sante_conector import carga_mapa, conciliar_fluxo, depara_bloco, paralelo
 from sante_conector.carga_mapa import canon
 from sante_conector.depara_compacto import ResumoOrigem
+from testes.test_s15_p_adotadas import grupos, rotear
 
 T = "TBSINT"
 N = 3000
@@ -97,13 +98,12 @@ def rodar(fluxo, divergir=False, desd=False, podado=False, parcelas=False):
     ext = st["existente"][T]
 
     def fluxo_sql(sql, args):
-        if "HAVING" in sql:  # J-10: nenhum registro adotado por várias linhas (DSO-C: os dois do cenário `parcelas`)
-            return iter([("k60", 900), ("k61", 900), ("k70", 901), ("k71", 901)] if parcelas and args[1] == "d1"
-                        else [])
         if "id_destino IS NULL" in sql:  # o de-para podado relido do banco
             return iter([(k, v[0] is None, v[3], v[4]) for k, v in ext.items() if k != "k25"])
         return iter(linhas[args[1]])
-    c._linhas_fluxo = fluxo_sql
+    # J-10: nenhum registro adotado por várias linhas (DSO-C: os dois do cenário `parcelas`), pelo controle falso
+    ctl = grupos(T, "d1", [("k60", 900), ("k61", 900), ("k70", 901), ("k71", 901)] if parcelas else [])
+    c._todas, c._linhas_fluxo = rotear(ctl, c._todas, fluxo_sql)
     if podado == "ausente":  # de-para não lido no coordenador: só o banco
         c.existente = {}
         c._carregar_existente = lambda t: c.existente.__setitem__(t, {k: v for k, v in ext.items() if k != "k25"})
