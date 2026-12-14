@@ -204,6 +204,7 @@ import pymysql
 
 from . import sincronizar as sincronizar_mod
 from . import carga, conciliar_fluxo, continuar, continuidade, depara, depara_bloco, mapa, memoria, paralelo, sentinela
+from . import publicar_modelos
 from .carga import AGORA, ErroCarga, chave_txt, soma
 from .depara_compacto import DePara, ResumoOrigem, tabela
 from .leitor import hash_bloco, hash_linha
@@ -6309,6 +6310,86 @@ class CargaMapa(carga.Carga):
                 elif ko in o:
                     o[ko] = hd.hex()
 
+    def _local_migracao(self, p):
+        """S15-M: a tabela que presume o local de estoque de migração (`=~migracao` com `cod:local_estoque.codigo`)
+        encontra o local criado. O motor o cria antes da carga (publicar_modelos.garantir_local_migracao), mas na carga
+        do zero os estabelecimentos ainda não existem nessa hora (0 locais criados no ensaio_pc15, execução 111: as 4
+        saídas sem documento da origem recusadas com `codigo_inexistente_destino`, e com elas os 2 lotes da saída e os
+        3 complementos). Aqui, já com os estabelecimentos gravados, o local é garantido uma vez por processo."""
+        if self.__dict__.get("_local_mig_ok"):
+            return
+        alvo = ("=" + publicar_modelos.LOCAL_CODIGO, "=~" + publicar_modelos.LOCAL_CODIGO)
+        if not any(c.get("coluna") in alvo and tuple(c.get("cod") or ())[:2] == ("local_estoque", "codigo")
+                   for dt in p["destinos"] for c in p["colunas"].get(dt, ())):
+            return
+        with self._c() as c:
+            n = publicar_modelos.criar_locais_migracao(c)
+        self._local_mig_ok = True
+        if n:
+            self.cont["locais_migracao_criados"] = self.cont.get("locais_migracao_criados", 0) + n
+
+    def _colunas_do_pai(self, pai, dt):
+        """S15-M: as colunas de `dt` que a própria tabela `pai` declara (o valor que o complemento encontra veio dela)."""
+        cache = self.__dict__.setdefault("_colunas_pai_c", {})
+        if (pai, dt) not in cache:
+            cache[(pai, dt)] = frozenset(c["destino"] for p in (self.__dict__.get("plano") or ()) if p["tabela"] == pai
+                                         for c in p["colunas"].get(dt, ()))
+        return cache[(pai, dt)]
+
+    def _complemento_preserva(self, t, chave, dt, op, v):
+        """S15-M (decisão N?): o complemento (`complementa`) nunca troca um valor preenchido do registro por vazio, e
+        o conflito de dois valores válidos numa coluna que a tabela dona do registro também declara não troca o valor
+        dela: sem regra declarada no mapa, o valor existente fica, o do complemento vai ao `historico_mescla_migracao`
+        e a linha recebe `mescla_conflito_origem_guardada` (baixa), como a mescla da adoção (decisão 128, `_mesclar`).
+        Caso medido: o item de conta com técnica "videolaparoscópica" na conta e "sem técnica" no procedimento da
+        recepção ficava com a técnica NULL. Tira de `v` as colunas mantidas e devolve {coluna: valor do destino}."""
+        rid = v.get("id")
+        pai = self._colunas_do_pai(op.get("complementa_pai"), dt)
+
+        def vazio(x):
+            return x is None or (isinstance(x, str) and not x.strip())
+
+        cols = [c for c in v if c not in ("id", "origem", "criado_em")]
+        if rid is None or not any(vazio(v[c]) or c in pai for c in cols):
+            return {}  # nada a decidir: sem leitura do destino (tabelas de milhões)
+        lido = self._todas("SELECT %s FROM `%s` WHERE id=%%s" % (", ".join("`%s`" % c for c in cols), dt), (rid,))
+        if not lido:
+            return {}
+        atual = dict(zip(cols, lido[0]))
+        mantidas, conflito = {}, []
+        for c in cols:
+            if vazio(atual[c]):
+                continue
+            if vazio(v[c]):
+                mantidas[c] = atual[c]
+            elif c in pai and canon(atual[c]) != canon(v[c]):
+                mantidas[c] = atual[c]
+                conflito.append(c)
+        if conflito:
+            self._garantir("historico_mescla_migracao", continuidade.DDL_MESCLA)
+            with self._c() as cur:
+                for c in conflito:
+                    cur.execute("INSERT INTO historico_mescla_migracao (tabela_destino, registro_id, coluna, valor_origem,"
+                                " tabela_origem, chave_origem, criado_em) VALUES (%%s,%%s,%%s,%%s,%%s,%%s,%s)"
+                                " ON DUPLICATE KEY UPDATE valor_origem=VALUES(valor_origem), alterado_em=%s,"
+                                " versao=versao+1" % (AGORA, AGORA), (dt, rid, c, _valor_legivel(v[c]), t, chave))
+            self.cont["complemento_conflitos"] = self.cont.get("complemento_conflitos", 0) + len(conflito)
+            self._pendencia(t, chave, "mescla_conflito_origem_guardada", "baixa")
+        if len(mantidas) > len(conflito):
+            self.cont["complemento_vazio_mantido"] = self.cont.get("complemento_vazio_mantido", 0) + \
+                len(mantidas) - len(conflito)
+        for c in mantidas:
+            v.pop(c)
+        return mantidas
+
+    @staticmethod
+    def _complemento_resumo(nomes, cs, mantidas):
+        """S15-M: o resumo da linha do complemento é o que ficou no registro (a coluna mantida, com o valor do destino):
+        a conferência relê o destino e compara com ele."""
+        for c, x in mantidas.items():
+            if c in nomes:
+                cs[nomes.index(c)] = x
+
     def _mesclar(self, dt, rid, v):
         """Mescla NÃO destrutiva (ADR 0007, 20): coluna vazia no destino recebe a da origem; conflito mantém o
         destino e guarda o valor da origem em `historico_mescla_migracao` (pendência baixa, sem valor)."""
@@ -7021,6 +7102,7 @@ class CargaMapa(carga.Carga):
         if t not in self.existente:  # de-para sob demanda (liberado depois da última onda que o usa)
             self._carregar_existente(t)
         self._reparo_no_inicio(p, ents[0] if ents else None)  # CPE-A
+        self._local_migracao(p)  # S15-M: o local presumido existe antes da linha que o presume
         self._preparar(p)
         colide = self._colisoes(p)
         self._colide_maiusculo = self._colisoes_maiusculo(p)
@@ -7352,6 +7434,7 @@ class CargaMapa(carga.Carga):
                                 self._ad_chave_nova(dt, v)  # ESC-D2: a chave nova do registro atualizado conta no bloco
                             elif op.get("complementa") and self._atualizar is not None and v.get("id") is not None:
                                 # complementa no Sincronizar: a edição do destino nessas colunas vai ao conflito
+                                self._complemento_resumo(nomes, cs, self._complemento_preserva(t, chave, dt, op, v))
                                 sincronizar_mod.conflito(self, t, kx, dt, v["id"], nomes, v)
                                 rid, adotado = sincronizar_mod.atualizar(self, dt, v["id"], v), False
                             else:
@@ -7367,6 +7450,8 @@ class CargaMapa(carga.Carga):
                                 if rid is None and not ad_ok:
                                     rid, adotado = self._gravar_ou_adotar(dt, v, None, False, fixas=fixas)
                                     self._marcar_barrada(dt, rid)  # revisão CPE-E3: nem adota nem é adotado
+                                if rid is None and op.get("complementa") and v.get("id") is not None:
+                                    self._complemento_resumo(nomes, cs, self._complemento_preserva(t, chave, dt, op, v))
                                 if rid is None:
                                     rid, adotado = self._gravar_ou_adotar(
                                         dt, v, op.get("adotar"), op.get("complementa") and v.get("id") is not None,

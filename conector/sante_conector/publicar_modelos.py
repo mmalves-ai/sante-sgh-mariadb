@@ -97,6 +97,23 @@ class LocalMigracaoOcupado(RuntimeError):
     pass
 
 
+def criar_locais_migracao(c):
+    """O local de migração de cada estabelecimento que ainda não o tem (cursor do chamador, sem commit). S15-M: também
+    chamado pela carga do mapa antes da tabela que o presume, porque na carga do zero os estabelecimentos só existem
+    depois que a carga os grava (antes da carga, 0 locais criados). Local 'migracao' de outra origem: falha visível.
+    A chave única (estabelecimento, código) torna a criação concorrente inofensiva (ON DUPLICATE KEY: nada muda)."""
+    if _q(c, "SELECT COUNT(*) FROM local_estoque WHERE codigo = %s AND origem <> 'migracao'", (LOCAL_CODIGO,))[0][0]:
+        raise LocalMigracaoOcupado("o código do local de migração pertence a outro local")  # sem valor
+    criados = 0
+    for (eid,) in _q(c, "SELECT e.id FROM estabelecimento e WHERE NOT EXISTS (SELECT 1 FROM local_estoque l"
+                        " WHERE l.estabelecimento_id = e.id AND l.codigo = %s) ORDER BY e.id", (LOCAL_CODIGO,)):
+        c.execute("INSERT INTO local_estoque (estabelecimento_id, codigo, nome, tipo, ativo, origem, criado_em)"
+                  " VALUES (%%s, %%s, %%s, 'outro', FALSE, 'migracao', %s)"
+                  " ON DUPLICATE KEY UPDATE id = id" % AGORA, (eid, LOCAL_CODIGO, LOCAL_NOME))
+        criados += 1
+    return criados
+
+
 def garantir_local_migracao(conn):
     """recusas-fase3 (L7-08): antes da carga do mapa, cada estabelecimento do cliente tem o local de estoque INATIVO de
     código 'migracao' (origem 'migracao'), que o mapa presume onde a origem não diz o local (saída sem documento).
@@ -107,16 +124,7 @@ def garantir_local_migracao(conn):
             if not _q(c, "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()"
                          " AND TABLE_NAME = 'local_estoque'")[0][0]:
                 return {"pulado": "banco sem a tabela de locais de estoque"}
-            if _q(c, "SELECT COUNT(*) FROM local_estoque WHERE codigo = %s AND origem <> 'migracao'",
-                  (LOCAL_CODIGO,))[0][0]:
-                raise LocalMigracaoOcupado("o código do local de migração pertence a outro local")  # sem valor
-            criados = 0
-            for (eid,) in _q(c, "SELECT e.id FROM estabelecimento e WHERE NOT EXISTS (SELECT 1 FROM local_estoque l"
-                                " WHERE l.estabelecimento_id = e.id AND l.codigo = %s) ORDER BY e.id", (LOCAL_CODIGO,)):
-                c.execute("INSERT INTO local_estoque (estabelecimento_id, codigo, nome, tipo, ativo, origem, criado_em)"
-                          " VALUES (%%s, %%s, %%s, 'outro', FALSE, 'migracao', %s)" % AGORA,
-                          (eid, LOCAL_CODIGO, LOCAL_NOME))
-                criados += 1
+            criados = criar_locais_migracao(c)
         conn.commit()
     except Exception:
         conn.rollback()
