@@ -8351,6 +8351,118 @@ class CargaMapa(carga.Carga):
         ds = {d for _, _, d in membros}
         return len(ds) == 1 and next(iter(ds)) in {o for _, o, _ in membros}
 
+    # S15-C1: teto de combinações por linha na prova da mescla (acima dele a linha fica divergente, nunca aceita) e
+    # teto de linhas divergentes guardadas para a prova (acima dele, divergentes sem prova: memória limitada)
+    _MESCLA_TETO = 4096
+    _MESCLA_MAX = 200000
+
+    @staticmethod
+    def _canon_hist(h):
+        """S15-C1: as formas canônicas possíveis do valor legível guardado no histórico da mescla (`_valor_legivel`:
+        texto, número canônico, data ISO). Mais de uma forma é inofensivo: a prova é o resumo inteiro da linha bater
+        exatamente com o guardado. O resumo de bytes (`sha256:`) não volta ao valor: nenhuma forma."""
+        if h is None or h.startswith("sha256:"):
+            return []
+        fs = [canon(h)]
+        for conv in (decimal.Decimal, datetime.datetime.fromisoformat, datetime.date.fromisoformat,
+                     datetime.time.fromisoformat):
+            try:
+                x = canon(conv(h))
+            except (ValueError, TypeError, ArithmeticError):
+                continue
+            if x not in fs:
+                fs.append(x)
+        return fs
+
+    def _mesclados_conc(self, p, dt, ent, principal, cands):
+        """S15-C1 (execução 111 do ensaio do zero: pessoa_juridica 1, guia_fonte_pagadora 7.905 e
+        conta_hospitalar_item 3 linhas divergentes só pelo resumo): a S14-F2 do paciente
+        (`Carga._mesclados`) generalizada e declarada pelo
+        próprio mapa. `cands` {chave: (resumo guardado, resumo do destino)}: só as linhas que divergem, sem rastro de
+        edição. Devolve {chave: resumo do destino} das linhas com prova linha a linha de que não houve perda:
+        (1) OUTRA tabela da origem tem no controle o mesmo registro (`conector_origem`, mesmo `id_destino`, entidade do
+        mesmo destino: `dt` ou `dt#n`);
+        (2) o resumo guardado é EXATAMENTE o do registro de hoje com (a) algumas colunas que essas outras tabelas
+        escrevem pelo mapa vazias (vazio preenchido pela complementação/adoção) e/ou (b) algumas colunas com o valor
+        que o `historico_mescla_migracao` guarda DESTA linha (tabela e chave) para o registro e a coluna ("última
+        vence", decisão 128: a versão substituída está guardada).
+        Valor apagado sem histórico (ex.: a técnica hoje vazia com as duas origens preenchidas) não passa: fica
+        divergente. O principal desdobrado não entra (linhas e itens têm conta própria)."""
+        if not cands or (principal and self._desdobrado(p, dt)):
+            return {}
+        t, marca = p["tabela"], "/" + dt
+        nomes = [c["destino"] for c in self._cols_resumo(p, dt)]
+        e = ent if principal else dt
+        ks = sorted(cands)
+        linhas = {}  # chave -> (id do registro, valores do resumo relidos)
+        sel = "".join(", d.`%s`" % c for c in nomes)
+        for i in range(0, len(ks), 500):
+            lote = ks[i:i + 500]
+            chs = lote if principal else lote + [k + marca for k in lote]
+            for r in self._todas("SELECT STRAIGHT_JOIN co.chave_original, co.id_destino%s FROM %s.conector_origem co"
+                                 " FORCE INDEX (uq_conector_origem_chave) JOIN `%s` d ON d.id=co.id_destino"
+                                 " WHERE co.tabela_origem=%%s AND co.entidade_destino=%%s"
+                                 " AND co.chave_original IN (%s)"
+                                 % (sel, self.ctl, dt, ",".join(["%s"] * len(chs))), tuple([t, e] + chs)):
+                suf = not principal and r[0].endswith(marca)
+                k = r[0][:-len(marca)] if suf else r[0]
+                if k in cands and (suf or k not in linhas):  # CPE-B3: com o sufixo vale
+                    linhas[k] = (r[1], list(r[2:]))
+        # o registro relido tem de ser o que a conferência viu
+        linhas = {k: v for k, v in linhas.items()
+                  if hashlib.sha256("|".join(canon(x) for x in v[1]).encode()).hexdigest() == cands[k][1]}
+        if not linhas:
+            return {}
+        rids = sorted({v[0] for v in linhas.values()})
+        ents = [dt] + [r[0] for r in self._todas(
+            "SELECT DISTINCT entidade_destino FROM %s.conector_origem WHERE entidade_destino LIKE %%s" % self.ctl,
+            (dt.replace("\\", "\\\\").replace("_", "\\_").replace("%", "\\%") + "#%",))]
+        adot, hist = {}, {}
+        for i in range(0, len(rids), 1000):
+            lote = rids[i:i + 1000]
+            for rid, ta in self._todas(
+                    "SELECT DISTINCT id_destino, tabela_origem FROM %s.conector_origem WHERE entidade_destino IN (%s)"
+                    " AND id_destino IN (%s) AND tabela_origem<>%%s" % (self.ctl, ",".join(["%s"] * len(ents)),
+                                                                     ",".join(["%s"] * len(lote))),
+                    tuple(ents + lote + [t])):
+                adot.setdefault(rid, set()).add(ta)
+        if not adot:
+            return {}
+        self._garantir("historico_mescla_migracao", continuidade.DDL_MESCLA)
+        rids = sorted(adot)
+        for i in range(0, len(rids), 1000):
+            lote = rids[i:i + 1000]
+            for rid, col, ch, val in self._todas(
+                    "SELECT registro_id, coluna, chave_origem, valor_origem FROM historico_mescla_migracao WHERE"
+                    " tabela_destino=%%s AND tabela_origem=%%s AND registro_id IN (%s)" % ",".join(["%s"] * len(lote)),
+                    tuple([dt, t] + lote)):
+                hist.setdefault((rid, col, str(ch)), []).append(val)
+        escreve = {}  # tabela -> colunas de `dt` que ela escreve pelo mapa
+        for p2 in self.plano:
+            if p2["tabela"] != t and dt in (p2.get("colunas") or {}):
+                escreve.setdefault(p2["tabela"], set()).update(
+                    c["destino"] for c in p2["colunas"][dt] if not c["coluna"].startswith(("@id", "#item@")))
+        vazio, ajuste = canon(None), {}
+        for k, (rid, vals) in linhas.items():
+            if rid not in adot:
+                continue
+            m = set().union(*(escreve.get(x, ()) for x in adot[rid]))
+            opcoes, n = [], 1
+            for nome, v in zip(nomes, vals):
+                op = [canon(v)]
+                if v is not None and nome in m:
+                    op.append(vazio)
+                for h in hist.get((rid, nome, k), ()):
+                    op.extend(x for x in self._canon_hist(h) if x not in op)
+                opcoes.append(op)
+                n *= len(op)
+            if n == 1 or n > self._MESCLA_TETO:
+                continue
+            alvo = cands[k][0]
+            if any(hashlib.sha256("|".join(c).encode()).hexdigest() == alvo for c in itertools.product(*opcoes)):
+                ajuste[k] = cands[k][1]
+        return ajuste
+
     def _desviadas_conc(self, p):
         """J-8 (conciliação da execução 48): linhas do principal gravadas só no destino alternativo (`senao_destino` do
         principal, R3a/J-2): (alternativo, chaves pelo controle). Ficam registradas na entidade do alternativo com a chave
@@ -8407,6 +8519,15 @@ class CargaMapa(carga.Carga):
                 if len(ms) > 1 and self._grupo_coerente(ms):
                     ajuste.update((k, d) for k, _, d in ms)
                     n_ad += len(ms)
+            # S15-C1: só a linha que diverge sem rastro de edição vai à prova da mescla por outra tabela
+            cands = {}
+            for k, (hx, ed) in destino.items():
+                ho = org.get(k)
+                if not ed and ho is not None and ho != hx and k not in ajuste and k not in aguardam and k not in desv \
+                        and len(cands) < self._MESCLA_MAX:
+                    cands[k] = (ho, hx)
+            mescl = self._mesclados_conc(p, dt, ent, i == 0, cands)
+            ajuste.update(mescl)
             so, sd, editados = self._conferir(ent, t, destino, vistas, set(aguardam) | desv if desv else aguardam,
                                               ajuste=ajuste)
             dv = ndesv if i == 0 else sum(1 for k in desv if k in destino) if dt == alt else 0
@@ -8440,7 +8561,7 @@ class CargaMapa(carga.Carga):
                         "filtrados": filtradas_ if i == 0 else 0,
                         "aguardam_sincronizar": len(aguardam), "editados_no_destino": editados,
                         "apagados_na_origem": apagadas, "soma_origem": so, "soma_destino": sd, "conferido": ok,
-                        "adotadas_coerentes": n_ad}
+                        "adotadas_coerentes": n_ad, "mesclados_por_adocao": len(mescl)}
 
     def _conciliar_em_fluxo(self, p):
         """X-3: tabela grande (vistas >= paralelo.estado_min()) concilia em fluxo (conciliar_fluxo); a pequena, pelo
@@ -8462,6 +8583,8 @@ class CargaMapa(carga.Carga):
         vv = self.vistas.get(t)
         ba, bb, bc = cf.Baldes(len(vv or ())), cf.Baldes(len(vv or ())), cf.Baldes(len(vv or ()))
         nad = [0] * len(dts)  # J-10: linhas de registro adotado coerente (resumo do registro nos dois lados)
+        # S15-C1: linhas que divergem sem rastro de edição, guardadas (até `_MESCLA_MAX`) para a prova da mescla
+        cands, nmes = [{} for _ in dts], [0] * len(dts)
         apagadas, linhas = [0] * len(dts), [0] * len(dts)
         nd, no, na, editados, so, sd = ([0] * len(dts) for _ in range(6))
         igual = [True] * len(dts)
@@ -8589,6 +8712,10 @@ class CargaMapa(carga.Carga):
                             self._pendencia(t, k, "edicao_no_destino", "media")
                             editados[i] += 1
                             fora.add(k)
+                        elif k not in fora and not ed and not desds[i] and k in o and o[k] != hx \
+                                and len(cands[i]) < self._MESCLA_MAX:
+                            cands[i][k] = (o[k], hx)  # S15-C1: decidida depois, na prova da mescla
+                            fora.add(k)
                     so[i] += sum(cf.elemento(k, v) for k, v in o.items() if k not in fora)
                     sd[i] += sum(cf.elemento(k, v[0]) for k, v in d.items() if k not in fora)
                     nd[i], no[i], na[i] = nd[i] + len(d), no[i] + len(o), na[i] + len(a)
@@ -8609,10 +8736,24 @@ class CargaMapa(carga.Carga):
                             if ed and ho != hd:
                                 self._pendencia(t, k, "edicao_no_destino", "media")
                                 editados[i] += 1
-                        ms = [(k, ho, hd) for k, ho, hd, ed in ms if not (ed and ho != hd)]
+                        ms2 = []
+                        for k, ho, hd, ed in ms:
+                            if ed and ho != hd:
+                                continue
+                            if ho != hd and not desds[i] and len(cands[i]) < self._MESCLA_MAX:
+                                cands[i][k] = (ho, hd)  # S15-C1: como a linha comum, à prova da mescla
+                            else:
+                                ms2.append((k, ho, hd))
+                        ms = ms2
                     so[i] += sum(cf.elemento(k, ho) for k, ho, _ in ms)
                     sd[i] += sum(cf.elemento(k, hd) for k, _, hd in ms)
                 del gs
+            for i, dt in enumerate(dts):  # S15-C1: a prova da mescla, só sobre as linhas divergentes
+                aj = self._mesclados_conc(p, dt, ents[i], i == 0, cands[i])
+                nmes[i] = len(aj)
+                so[i] += sum(cf.elemento(k, hd if k in aj else ho) for k, (ho, hd) in cands[i].items())
+                sd[i] += sum(cf.elemento(k, hd) for k, (_ho, hd) in cands[i].items())
+            del cands
         finally:
             ba.fechar()
             bb.fechar()
@@ -8635,7 +8776,7 @@ class CargaMapa(carga.Carga):
                         "filtrados": filtradas_ if i == 0 else 0,
                         "aguardam_sincronizar": na[i], "editados_no_destino": editados[i],
                         "apagados_na_origem": apagadas[i], "soma_origem": s_o, "soma_destino": s_d, "conferido": ok,
-                        "adotadas_coerentes": nad[i]}
+                        "adotadas_coerentes": nad[i], "mesclados_por_adocao": nmes[i]}
 
     def _ids_repetidos(self, p, ent=None):
         """CPE-A: {entidade principal: ids} com duas ou mais chaves no MESMO id. Só nas tabelas com destino alternativo
