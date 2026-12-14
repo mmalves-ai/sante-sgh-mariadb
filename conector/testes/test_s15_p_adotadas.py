@@ -17,9 +17,12 @@ class ControleFalso:
     def __init__(self, linhas):
         self.linhas = sorted(linhas, key=lambda r: r[0])  # (id, tabela_origem, chave_original, entidade, id_destino)
         self.sqls = []
+        self.lidas = 0  # linhas devolvidas pela ida à linha (chave primária)
 
     def fluxo(self, sql, args):
         self.sqls.append(sql)
+        if "FORCE INDEX (uq_conector_origem_chave) WHERE tabela_origem=%s ORDER BY id" in sql:
+            return iter([(i,) for i, tb, _k, _e, _r in self.linhas if tb == args[0]])
         assert "GROUP BY id_destino HAVING COUNT(*) > 1" in sql and "FORCE INDEX (ix_conector_origem_destino)" in sql
         n = {}
         for _i, _t, _k, e, rid in self.linhas:
@@ -30,6 +33,15 @@ class ControleFalso:
     def todas(self, sql, args):
         self.sqls.append(sql)
         args = list(args)
+        if "SELECT COUNT(*) FROM (SELECT id FROM" in sql and "FORCE INDEX (uq_conector_origem_chave)" in sql:
+            lim = int(re.search(r"LIMIT (\d+)", sql).group(1))
+            return [(min(lim, sum(1 for r in self.linhas if r[1] == args[0])),)]
+        if "WHERE tabela_origem=%s AND entidade_destino=%s AND id IN (" in sql:
+            t, e, ids = args[0], args[1], set(args[2:])
+            assert len(ids) <= carga_mapa._ADOTADAS_LOTE_ID
+            r = [(r, k) for i, tb, k, en, r in self.linhas if i in ids and tb == t and en == e]
+            self.lidas += len(r)
+            return r
         if "AND id_destino=%s AND id > %s ORDER BY id LIMIT" in sql:
             lim = int(re.search(r"LIMIT (\d+)", sql).group(1))
             e, rid, ult = args
@@ -40,11 +52,15 @@ class ControleFalso:
         if "WHERE tabela_origem=%s AND id IN (" in sql:
             t, ids = args[0], set(args[1:])
             assert len(ids) <= carga_mapa._ADOTADAS_LOTE_ID
-            return [(r, k) for i, tb, k, _e, r in self.linhas if i in ids and tb == t]
+            r = [(r, k) for i, tb, k, _e, r in self.linhas if i in ids and tb == t]
+            self.lidas += len(r)
+            return r
         raise AssertionError(sql)
 
 
-_SQL_ADOTADAS = ("AND id_destino=%s AND id > %s ORDER BY id LIMIT", "AND id_destino IN (", "WHERE tabela_origem=%s AND id IN (")
+_SQL_ADOTADAS = ("AND id_destino=%s AND id > %s ORDER BY id LIMIT", "AND id_destino IN (", "WHERE tabela_origem=%s AND id IN (",
+                 " FROM (SELECT id FROM ctl.conector_origem FORCE INDEX (uq_conector_origem_chave)",
+                 "WHERE tabela_origem=%s AND entidade_destino=%s AND id IN (")
 
 
 def rotear(ctl, todas, fluxo):
@@ -53,7 +69,8 @@ def rotear(ctl, todas, fluxo):
         return ctl.todas(sql, args) if any(x in sql for x in _SQL_ADOTADAS) else todas(sql, args)
 
     def f(sql, args=()):
-        return ctl.fluxo(sql, args) if "HAVING COUNT(*) > 1" in sql else fluxo(sql, args)
+        ok = "HAVING COUNT(*) > 1" in sql or "(uq_conector_origem_chave) WHERE tabela_origem=%s ORDER BY id" in sql
+        return ctl.fluxo(sql, args) if ok else fluxo(sql, args)
     return t, f
 
 
@@ -105,10 +122,12 @@ class AdotadasEquivalencia(unittest.TestCase):
     def test_igual_a_consulta_antiga(self):
         for semente in range(6):
             linhas = sinteticas(semente)
-            for pag, lote in ((50000, 5000), (7, 3), (1, 1)):  # pequeno: o registro 7 (gigante) vai por página
+            for pag, lote, fmax in ((50000, 5000, 5000000), (7, 3, 0), (1, 1, 5000000), (7, 3, 400)):
+                # pequeno: o registro 7 (gigante) vai por página; fmax 0 e 400: pelo ix; o padrão: TB e TC pelo uq
                 with mock.patch.object(carga_mapa, "_ADOTADAS_PAGINA", pag), \
-                        mock.patch.object(carga_mapa, "_ADOTADAS_LOTE_ID", lote):
-                    for t in ("TA", "TB", "TZ"):
+                        mock.patch.object(carga_mapa, "_ADOTADAS_LOTE_ID", lote), \
+                        mock.patch.object(carga_mapa, "_ADOTADAS_FILTRO_MAX", fmax):
+                    for t in ("TA", "TB", "TC", "TZ"):
                         r, _ = self._rodar(linhas, t, "opcao")
                         self.assertEqual(len(r), len(set(r)), (semente, pag, t))  # nenhuma linha repetida
                         self.assertEqual(sorted(r), antiga(linhas, t, "opcao"), (semente, pag, t))
@@ -128,12 +147,35 @@ class AdotadasEquivalencia(unittest.TestCase):
         self.assertEqual(list(carga(ctl, True)._adotadas_conc({"tabela": "TA", "destinos": ["e"]}, "e", "e", True)), [])
         self.assertEqual(ctl.sqls, [])
 
+    def test_tabela_pequena_na_entidade_da_grande_nao_le_a_grande(self):
+        # S15-PC (PRRESPOSTA x PREVOLPAC na modelo_campo_opcao): a pequena não vai à linha da grande nem pagina o ix
+        linhas, i = [], 0
+        for rid in range(1, 41):  # grande: 40 registros com 50 linhas (um gigante) e a pequena com 2 linhas em 3 deles
+            for _ in range(500 if rid == 1 else 50):
+                i += 1
+                linhas.append((i, "GRANDE", "g%d" % i, "opcao", rid))
+        for j, rid in enumerate((1, 1, 2, 2, 3, 9999)):
+            linhas.append((i + 1 + j, "PEQ", "p%d/opcao" % j, "opcao", rid))
+        linhas.append((i + 10, "PEQ", "fora", "outra", 1))
+        with mock.patch.object(carga_mapa, "_ADOTADAS_PAGINA", 100), mock.patch.object(carga_mapa, "_ADOTADAS_LOTE_ID", 4):
+            ctl = ControleFalso(linhas)
+            r = list(carga(ctl)._adotadas_conc({"tabela": "PEQ", "destinos": ["x", "opcao"]}, "opcao", "ent", False))
+            self.assertEqual(sorted(r), [("p0", 1), ("p1", 1), ("p2", 2), ("p3", 2)])
+            self.assertEqual(ctl.lidas, 6)  # só as linhas da pequena na entidade (7 dela no controle)
+            self.assertEqual(sum("ORDER BY id LIMIT" in s or "id_destino IN (" in s for s in ctl.sqls), 0)
+            self.assertEqual(len(ctl.sqls), 5)  # repetidos, contagem, ids pelo uq e 2 lotes de 4 ids
+            g = ControleFalso(linhas)  # a grande lê as linhas dela dos registros repetidos, nada da pequena
+            list(carga(g)._adotadas_conc({"tabela": "GRANDE", "destinos": ["opcao"]}, "opcao", "opcao", True))
+            self.assertEqual(g.lidas, 500 + 39 * 50)
+
     def test_so_indice_e_chave_primaria(self):
         with mock.patch.object(carga_mapa, "_ADOTADAS_PAGINA", 7), mock.patch.object(carga_mapa, "_ADOTADAS_LOTE_ID", 3):
             _r, ctl = self._rodar(sinteticas(2), "TA", "opcao")
         for s in ctl.sqls:
             self.assertNotIn("JOIN", s)
-            if "tabela_origem=" in s:  # a ida à linha é pela chave primária, nunca pela tabela
+            if "uq_conector_origem_chave" in s:  # a contagem da tabela e os ids dela: só o índice uq
+                self.assertIn("FORCE INDEX (uq_conector_origem_chave) WHERE tabela_origem=%s", s)
+            elif "tabela_origem=" in s:  # a ida à linha é pela chave primária, nunca pela tabela
                 self.assertIn("AND id IN (", s)
             else:
                 self.assertIn("FORCE INDEX (ix_conector_origem_destino) WHERE entidade_destino=%s", s)

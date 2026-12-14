@@ -186,6 +186,7 @@ O hash da linha cobre as colunas lidas (chave + declaradas): declarar uma coluna
 linhas aparecerem como alteradas (ficam para o Sincronizar), nunca regravadas em silêncio.
 """
 import array
+import bisect
 import datetime
 import decimal
 import hashlib
@@ -226,6 +227,9 @@ _DESPEJO_LOTE = 5000
 # chave primária, em ordem, em lotes de ids
 _ADOTADAS_PAGINA = 50000
 _ADOTADAS_LOTE_ID = 5000
+# S15-PC: tabela com até tantas linhas no controle, e menos que as linhas dos registros repetidos da entidade, vai à
+# linha só pelos ids dela (índice uq), sem percorrer as linhas das outras tabelas da entidade (PRRESPOSTA x PREVOLPAC)
+_ADOTADAS_FILTRO_MAX = 5000000
 
 
 def _ordenar_memoria():
@@ -8352,15 +8356,49 @@ class CargaMapa(carga.Carga):
         pelo mesmo índice, em páginas de até `_ADOTADAS_PAGINA` (o registro gigante por chave de página no id); (3) a
         linha pela chave primária, em ordem, em lotes de `_ADOTADAS_LOTE_ID`, só as de `t`. Memória: os registros
         repetidos em dois vetores de 8 bytes e uma página por vez. A linha de `t` só sai quando o registro tem a segunda
-        linha de `t`."""
+        linha de `t`. S15-PC: a tabela com menos linhas que os registros repetidos da entidade (até `_ADOTADAS_FILTRO_MAX`)
+        não passa pelos passos 2 e 3: os ids dela pelo índice uq e a ida à linha só deles, na entidade."""
         rids, ns = array.array("q"), array.array("q")
         for rid, n in self._linhas_fluxo(
                 "SELECT id_destino, COUNT(*) FROM %s WHERE entidade_destino=%%s AND id_destino IS NOT NULL GROUP BY"
                 " id_destino HAVING COUNT(*) > 1" % ix, (e,)):
             rids.append(int(rid))
             ns.append(int(n))
+        if not rids:
+            return
         sel = ("SELECT id_destino, chave_original FROM %s.conector_origem WHERE tabela_origem=%%s AND id IN (%%s)"
                % self.ctl)
+        uq = "%s.conector_origem FORCE INDEX (uq_conector_origem_chave)" % self.ctl
+        n_t = self._todas("SELECT COUNT(*) FROM (SELECT id FROM %s WHERE tabela_origem=%%s LIMIT %d) x"
+                          % (uq, _ADOTADAS_FILTRO_MAX + 1), (t,))[0][0]
+        if n_t == 0:
+            return
+        if n_t <= _ADOTADAS_FILTRO_MAX and n_t < sum(ns):
+            # S15-PC: a tabela é menor que os registros repetidos da entidade (destino secundário, entidade dividida
+            # com uma tabela grande): as linhas de `t` pelo índice uq (só ids, em ordem) e a linha pela chave primária
+            # só delas, na entidade; o registro tem de estar entre os repetidos. Nada das linhas das outras tabelas.
+            ids_t = array.array("q", (int(x[0]) for x in self._linhas_fluxo(
+                "SELECT id FROM %s WHERE tabela_origem=%%s ORDER BY id" % uq, (t,))))
+            sel_e = ("SELECT id_destino, chave_original FROM %s.conector_origem WHERE tabela_origem=%%s AND"
+                     " entidade_destino=%%s AND id IN (%%s)" % self.ctl)
+            estado, rep = {}, array.array("q", sorted(rids))
+            for a in range(0, len(ids_t), _ADOTADAS_LOTE_ID):
+                pedaco = list(ids_t[a:a + _ADOTADAS_LOTE_ID])
+                for rid, k in self._todas(sel_e % ("%s", "%s", ",".join(["%s"] * len(pedaco))), [t, e] + pedaco):
+                    if rid is None:
+                        continue
+                    j = bisect.bisect_left(rep, rid)
+                    if j == len(rep) or rep[j] != rid:
+                        continue
+                    primeira = estado.get(rid)
+                    if primeira is None:
+                        estado[rid] = k
+                        continue
+                    if primeira is not True:
+                        estado[rid] = True
+                        yield primeira, rid
+                    yield k, rid
+            return
 
         def linhas(ids, estado):
             ids = sorted(ids)
