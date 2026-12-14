@@ -91,8 +91,15 @@ class Equivalencia(unittest.TestCase):
                 self.assertEqual(fb[k], fi[k], k)
 
     def test_padrao_so_pai_gigante(self):
+        # S15-P: o padrão está no código (10 M), sem depender do ambiente do serviço; o 0 explícito desliga
         with mock.patch.dict(os.environ, {"CONECTOR_DEPARA_BLOCO_MIN": ""}):
-            self.assertEqual(depara_bloco.minimo(), 0)  # E4: desligado até a medida a 5 M ou mais
+            self.assertEqual(depara_bloco.minimo(), 10_000_000)
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("CONECTOR_DEPARA_BLOCO_MIN", None)
+            self.assertEqual(depara_bloco.minimo(), 10_000_000)
+        for valor, esperado in (("0", 0), (" 0 ", 0), ("5000000", 5_000_000), ("abc", 10_000_000), ("-3", 0)):
+            with mock.patch.dict(os.environ, {"CONECTOR_DEPARA_BLOCO_MIN": valor}):
+                self.assertEqual(depara_bloco.minimo(), esperado, valor)
 
     def test_outras_fatias(self):
         for fatia in ("exemplo_d1", "exemplo", "exemplo_w2", "exemplo_k1", "exemplo_v7"):

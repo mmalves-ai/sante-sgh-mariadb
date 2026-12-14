@@ -1,6 +1,6 @@
 """D7 (carga-memoria): de-para de pai gigante resolvido por bloco, sem ler a tabela inteira.
 
-No gravador, o de-para de um pai com CONECTOR_DEPARA_BLOCO_MIN entradas ou mais no conector_origem (padrão 1.000.000)
+No gravador, o de-para de um pai com CONECTOR_DEPARA_BLOCO_MIN entradas ou mais no conector_origem (padrão 10.000.000)
 não é relido inteiro: `DeParaBloco` responde chave a chave pelo banco (consulta por lote de até 5 mil chaves, pelo
 índice único `uq_conector_origem_chave`), com um LRU limitado em MB (CONECTOR_DEPARA_LRU_MB, padrão 256) que guarda
 também as ausências. O laço das linhas junta antes as chaves do bloco (`prefetch`), para não virar uma consulta por
@@ -37,18 +37,29 @@ def _rastro(tab, pedidas, achadas, tipo="lote"):
             f.write("%s %d %d %s %s\n" % (tab, pedidas, achadas, ROTULO[0], tipo))
 
 
+PADRAO_MINIMO = 10_000_000  # S15-P: só o pai gigante (desenho do E2)
+
+
 def minimo():
-    """Entradas a partir das quais o pai vai por bloco (0 desliga). Padrão DESLIGADO (30/11, revisão E4): o ganho de
-    memória a 5 M ou mais não foi medido (a medida prendia a foto do teste, ~15 GB), e a regra D11 só liga com a prova.
-    Com CONECTOR_DEPARA_BLOCO_MIN=10000000 vale o desenho do E2 (29/11): só o pai gigante (na
+    """Entradas a partir das quais o pai vai por bloco (0 desliga). Até a s14 o padrão era DESLIGADO (30/11, revisão
+    E4): o ganho de memória a 5 M ou mais não foi medido (a medida prendia a foto do teste, ~15 GB), e a regra D11 só
+    liga com a prova. Com CONECTOR_DEPARA_BLOCO_MIN=10000000 vale o desenho do E2 (29/11): só o pai gigante (na
     ProntoCardio, a TBCABTRILHA, 32,9 M, lida pela TBLANTRILHASGH; o de-para inteiro dela custa ~11,8 GB no gravador).
     A 1 M (D11) o LRU de 256 MB guardava ~75% do pai e não havia ganho. As duas garantias da revisão D11: o bloco só vale
     com o pai CONCLUÍDO nesta execução (`carga._pai_concluido`: a leitura viva é uma foto estável) e sem consulta
-    pontual escondida no caminho com passos (`_d7_coletar` até o ponto fixo; toda ida ao banco contada aqui)."""
+    pontual escondida no caminho com passos (`_d7_coletar` até o ponto fixo; toda ida ao banco contada aqui).
+
+    S15-P (14/12): o padrão passa a PADRAO_MINIMO (10.000.000) no código. O ensaio do zero 111 rodou sem a variável
+    no ambiente do serviço e o gravador chegou a 27,6 GiB na leitura da TBLANTRILHASGH (o de-para
+    inteiro da TBCABTRILHA).
+    Variável ausente, vazia ou inválida: o padrão; "0" explícito continua desligando."""
+    valor = (os.environ.get("CONECTOR_DEPARA_BLOCO_MIN") or "").strip()
+    if not valor:
+        return PADRAO_MINIMO
     try:
-        return int(os.environ.get("CONECTOR_DEPARA_BLOCO_MIN") or 0)
+        return max(0, int(valor))
     except ValueError:
-        return 0
+        return PADRAO_MINIMO
 
 
 def lru_mb():
