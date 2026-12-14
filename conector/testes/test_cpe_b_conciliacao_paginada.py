@@ -122,7 +122,8 @@ class ConciliacaoPaginada(unittest.TestCase):
         self.assertEqual(pa, pb)
         for e in b:
             self.assertEqual(a[e]["soma_origem"] == a[e]["soma_destino"], b[e]["soma_origem"] == b[e]["soma_destino"])
-        dest = [s for s in sqls if " JOIN `" in s and "HAVING" not in s]
+        # S15-C1: a releitura por chave das linhas divergentes (prova da mescla) não é página
+        dest = [s for s in sqls if " JOIN `" in s and "HAVING" not in s and "chave_original IN (" not in s]
         self.assertGreater(len(dest), N // 7)  # páginas de verdade, não uma leitura só
         for s in dest:
             self.assertTrue(s.startswith("SELECT STRAIGHT_JOIN "), s)
