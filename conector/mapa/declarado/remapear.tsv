@@ -3,3 +3,6 @@ GECADTRA	recusas fase 2 A05: número com prefixo de domínio 3; a transferência
 CCTPURGENCIA	recusas fase 3: natureza do caráter da cirurgia pelo nome ('Acidente' deixa de ser eletiva) regravada antes da agenda cirúrgica
 SITABELE	recusas fase 3 (R2b, correção): o analito regravado no lugar grava a faixa de referência (opcional) antes do histórico de versões (SIHISTVLREFELEMENTO), que a referencia; sem isso a versão ficaria sem a faixa
 FCCTAEXT	ESC-A (08/12/2026): a observação da conta volta ao dono (FCCTAEXT.OBS) depois que o diagnóstico do formulário do órgão (FCDIAINT.DIAG) passou à coluna própria do formulário; 8.592 observações apagadas no ensaio_pc14 (exec 81) regravadas uma vez
+FCLANEXT	S15-M (14/12/2026): o item de conta cuja técnica o complemento da REPROEXT apagou (código 1 = sem técnica gravado por cima de V) volta ao valor da conta; regrava os itens uma vez, antes dos complementos
+REPROEXT	S15-M (14/12/2026): complemento não destrutivo (só as colunas da dona preservam o valor preenchido; conflito vai ao histórico da mescla) reaplicado depois da FCLANEXT regravada
+RIPROEXT	S15-M (14/12/2026): também complementa a técnica do item de conta; reaplicado com a regra nova
