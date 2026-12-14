@@ -8372,32 +8372,52 @@ class CargaMapa(carga.Carga):
         """S15-C2 (exec 111, GESALDOKITRAS -> kit_rastreavel_item#2, 14.700 = os itens com lote): a linha que complementa
         com a condição da coluna fora não grava a coluna, e o resumo guardado é o das OUTRAS colunas. {chave: resumo do
         destino} das `cands` ({chave: resumo guardado}, só as divergentes) cujo resumo guardado é EXATAMENTE o resumo do
-        registro de hoje sem algumas colunas omitíveis (`_omitiveis_conc`): o que a linha gravou está intacto e a coluna
-        omitida não é dela. Coluna que a linha gravou e que mudou depois fica no resumo: continua divergente."""
+        registro de hoje sem as colunas cujo `se:` é FALSO na origem (S15-C2C: relido da origem só para as candidatas,
+        como as parcelas da soma). Posição omitível só quando TODAS as colunas do mapa para aquele destino têm `se:` e
+        nenhum vale na linha (subconjunto exato do `fora_se` do UPDATE). `se:` verdadeiro e coluna fora do resumo (o
+        motor deixou de gravar o que devia), linha não achada na origem, condição que não se avalia, ou coluna que a
+        linha gravou e mudou depois: sem prova, continua divergente."""
         pos = self._omitiveis_conc(p, dt)
         if not pos or not cands or (principal and self._desdobrado(p, dt)):
             return {}
         cols = self._cols_resumo(p, dt)
+        conds = {}
+        for j in pos:
+            dc = cols[j]["destino"]
+            fontes = [c for c in p["colunas"][dt] if c["destino"] == dc]
+            if fontes and all(c.get("se") for c in fontes):
+                conds[j] = [c["se"] for c in fontes]
+        if not conds:
+            return {}
+        orig = []
+        for cs in conds.values():
+            for cd in cs:
+                _ler_cond(cd, lambda x: x and x not in orig and orig.append(x))
         sel = ", ".join("d.`%s`" % c["destino"] for c in cols)
         ks, out = sorted(cands), {}
         suf = "" if principal else "/" + dt
         for i in range(0, len(ks), 1000):
             lote = ks[i:i + 1000]
+            linhas = self._parcelas_origem(p["tabela"], sorted(orig), lote)
             for r in self._todas(
                     "SELECT co.chave_original, %s FROM %s.conector_origem co JOIN `%s` d ON d.id=co.id_destino WHERE"
                     " co.tabela_origem=%%s AND co.entidade_destino=%%s AND co.chave_original IN (%s)"
                     % (sel, self.ctl, dt, ",".join(["%s"] * len(lote))),
                     (p["tabela"], ent if principal else dt) + tuple(k + suf for k in lote)):
                 k = r[0][:-len(suf)] if suf and r[0].endswith(suf) else r[0]
-                if k not in cands:
+                linha = linhas.get(k)
+                if k not in cands or linha is None:
+                    continue
+                try:
+                    fora = {j for j, cs in conds.items() if not any(self._cond(linha, cd, []) for cd in cs)}
+                except Exception:  # noqa: BLE001 - condição que não se avalia fora da carga: sem prova (diverge)
+                    continue
+                if not fora:
                     continue
                 vals = [canon(x) for x in r[1:]]
-                todas = hashlib.sha256("|".join(vals).encode()).hexdigest()
-                for n in range(1, len(pos) + 1):
-                    if any(hashlib.sha256("|".join(x for j, x in enumerate(vals) if j not in fora).encode())
-                           .hexdigest() == cands[k] for fora in itertools.combinations(pos, n)):
-                        out[k] = todas
-                        break
+                if hashlib.sha256("|".join(x for j, x in enumerate(vals) if j not in fora).encode()) \
+                        .hexdigest() == cands[k]:
+                    out[k] = hashlib.sha256("|".join(vals).encode()).hexdigest()
         return out
 
     def _prova_soma(self, p, dt, ent, principal, rid, membros):

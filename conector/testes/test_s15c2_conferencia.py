@@ -14,7 +14,7 @@ import hashlib
 import unittest
 from unittest import mock
 
-from sante_conector import carga_mapa, conciliar_fluxo, paralelo
+from sante_conector import carga_mapa, conciliar_fluxo, mapa, paralelo
 from sante_conector.carga_mapa import canon
 from sante_conector.depara_compacto import ResumoOrigem
 
@@ -75,14 +75,22 @@ def conciliar(c, p, fluxo, lidos):
 
 
 COLS_KIT = [{"coluna": "A", "destino": "valor", "regra": "direta", "referencia": None, "depara": None},
-            {"coluna": "B", "destino": "saldo", "regra": "direta", "referencia": None, "depara": None, "se": "C="}]
+            {"coluna": "B", "destino": "saldo", "regra": "direta", "referencia": None, "depara": None,
+             "se": mapa.condicao("C=S")}]
 
 
-def kit(fluxo, com_se=True, saldo_mudado=False, valor_mudado=False):
-    """Item k<i>: com a condição fora (i par) a linha guardou só o `valor`; com ela (i ímpar), valor|saldo."""
+def kit(fluxo, com_se=True, saldo_mudado=False, valor_mudado=False, omitida_com_se=False, sem_origem=False):
+    """Item k<i>: com a condição fora na origem (i par, C=N) a linha guardou só o `valor`; com ela (i ímpar, C=S),
+    valor|saldo."""
     ks = ["k%d" % i for i in range(N)]
     hoje = {k: ("v%d" % i, "s%d" % i) for i, k in enumerate(ks)}
     guardado = {k: resumo(hoje[k][0]) if i % 2 == 0 else resumo(*hoje[k]) for i, k in enumerate(ks)}
+    origem = {k: {"C": "N" if i % 2 == 0 else "S"} for i, k in enumerate(ks)}
+    if omitida_com_se:  # S15-C2C: o `se:` vale na origem, mas o motor deixou o saldo fora do resumo: perda real
+        guardado["k3"] = resumo(hoje["k3"][0])
+        hoje["k3"] = ("v3", "s-do-criador")
+    if sem_origem:  # a linha não é achada na origem: o `se:` não se prova falso
+        del origem["k4"]
     if saldo_mudado:  # a linha que GRAVOU o saldo e o saldo mudou depois: perda real
         hoje["k1"] = ("v1", "s1-outro")
     if valor_mudado:  # a linha com a condição fora e o valor que ela gravou mudou depois: perda real
@@ -91,7 +99,7 @@ def kit(fluxo, com_se=True, saldo_mudado=False, valor_mudado=False):
     if not com_se:
         del cols[1]["se"]
     linhas = [(k, hoje[k][0], hoje[k][1], 0) for k in ks]
-    c, p, _ = montar(ks, guardado.get, linhas, "item", {"complementa": True}, cols, extra=hoje)
+    c, p, _ = montar(ks, guardado.get, linhas, "item", {"complementa": True}, cols, extra=hoje, parcelas=origem)
     return conciliar(c, p, fluxo, N)
 
 
@@ -175,6 +183,18 @@ class S15C2Conferencia(unittest.TestCase):
     def test_kit_valor_gravado_e_mudado_continua_divergente(self):
         for fluxo in (False, True):
             r = kit(fluxo, valor_mudado=True)
+            self.assertFalse(r["conferido"], fluxo)
+            self.assertEqual(r["provadas_complemento"], N // 2 - 1, fluxo)
+
+    def test_kit_se_verdadeiro_e_coluna_omitida_continua_divergente(self):
+        for fluxo in (False, True):
+            r = kit(fluxo, omitida_com_se=True)
+            self.assertFalse(r["conferido"], fluxo)
+            self.assertEqual(r["provadas_complemento"], N // 2, fluxo)
+
+    def test_kit_linha_sem_origem_continua_divergente(self):
+        for fluxo in (False, True):
+            r = kit(fluxo, sem_origem=True)
             self.assertFalse(r["conferido"], fluxo)
             self.assertEqual(r["provadas_complemento"], N // 2 - 1, fluxo)
 
