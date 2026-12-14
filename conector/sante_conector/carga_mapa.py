@@ -7647,6 +7647,8 @@ class CargaMapa(carga.Carga):
             elif op.get("por_pai"):  # rótulos = chaves dos pais gravadas (índice montado uma vez por tabela)
                 for rot in self._itens_por_pai(t, dt).get(chave, ()):
                     self._ja_carregada(ent, chave + "/" + rot, sit, ex[base + "/" + rot])
+                if base in ex:  # S15-C2: o item de rótulo vazio (`<chave>/<dt>`) entra pela chave da linha
+                    self._ja_carregada(ent, chave, sit, ex[base])
             elif op.get("opcional") or op.get("se") or op.get("se_sem_ref") or op.get("exige") or dt in alts:
                 # o `<chave>/<alt>` vivo (registro duplo anterior à J-2) segue na soma até a regravação o retirar (o
                 # reparo no início o leva à regravação; a retirada tira o registro do de-para); a desviada entra pela
@@ -8256,6 +8258,12 @@ class CargaMapa(carga.Carga):
                     j = k.rfind(marca + "/")
                     base, k, item = k[:j], k[:j] + k[j + len(marca):], True
                     suf = True
+                elif desd and k.endswith(marca):
+                    # S15-C2 (exec 111, PRRESPOSTA, 88): item de rótulo vazio do principal `por_pai` (a declaração
+                    # seguinte da coluna decidiu sem pai: um item só, `<chave>/<dt>`, com a chave da linha na soma da
+                    # origem). Antes era lido como LINHA de base `<chave>/<dt>`, fora das vistas: "apagada na origem"
+                    base = k = k[:-len(marca)]
+                    item = suf = True
             # principal desdobrado: a linha (sem rótulo) só conta as linhas; os itens entram na soma
             lin = (k if item or not desd else (k, "linha"), "|".join(canon(x) for x in r[1:n + 1]), bool(r[n + 1]), base)
             lin = lin + (suf,) if marcar else lin
@@ -8561,6 +8569,108 @@ class CargaMapa(carga.Carga):
             if any(hashlib.sha256("|".join(c).encode()).hexdigest() == alvo for c in itertools.product(*opcoes)):
                 ajuste[k] = cands[k][1]
         return ajuste
+    def _omitiveis_conc(self, p, dt):
+        """S15-C2: posições do resumo de `dt` que o complemento (`complementa`, sem `cria`) deixa FORA do UPDATE e do
+        resumo guardado quando o `se:` da coluna não vale (R2a, `fora_se`). Vazio: a prova não se aplica."""
+        op = (p.get("opcoes") or {}).get(dt) or {}
+        if not op.get("complementa") or op.get("cria"):
+            return []
+        com_se = {c["destino"] for c in p["colunas"][dt] if c.get("se")}
+        return [j for j, c in enumerate(self._cols_resumo(p, dt)) if c["destino"] in com_se]
+
+    def _prova_omitidas(self, p, dt, ent, principal, cands):
+        """S15-C2 (exec 111, GESALDOKITRAS -> kit_rastreavel_item#2, 14.700 = os itens com lote): a linha que complementa
+        com a condição da coluna fora não grava a coluna, e o resumo guardado é o das OUTRAS colunas. {chave: resumo do
+        destino} das `cands` ({chave: resumo guardado}, só as divergentes) cujo resumo guardado é EXATAMENTE o resumo do
+        registro de hoje sem as colunas cujo `se:` é FALSO na origem (S15-C2C: relido da origem só para as candidatas,
+        como as parcelas da soma). Posição omitível só quando TODAS as colunas do mapa para aquele destino têm `se:` e
+        nenhum vale na linha (subconjunto exato do `fora_se` do UPDATE). `se:` verdadeiro e coluna fora do resumo (o
+        motor deixou de gravar o que devia), linha não achada na origem, condição que não se avalia, ou coluna que a
+        linha gravou e mudou depois: sem prova, continua divergente."""
+        pos = self._omitiveis_conc(p, dt)
+        if not pos or not cands or (principal and self._desdobrado(p, dt)):
+            return {}
+        cols = self._cols_resumo(p, dt)
+        conds = {}
+        for j in pos:
+            dc = cols[j]["destino"]
+            fontes = [c for c in p["colunas"][dt] if c["destino"] == dc]
+            if fontes and all(c.get("se") for c in fontes):
+                conds[j] = [c["se"] for c in fontes]
+        if not conds:
+            return {}
+        orig = []
+        for cs in conds.values():
+            for cd in cs:
+                _ler_cond(cd, lambda x: x and x not in orig and orig.append(x))
+        sel = ", ".join("d.`%s`" % c["destino"] for c in cols)
+        ks, out = sorted(cands), {}
+        suf = "" if principal else "/" + dt
+        for i in range(0, len(ks), 1000):
+            lote = ks[i:i + 1000]
+            linhas = self._parcelas_origem(p["tabela"], sorted(orig), lote)
+            for r in self._todas(
+                    "SELECT co.chave_original, %s FROM %s.conector_origem co JOIN `%s` d ON d.id=co.id_destino WHERE"
+                    " co.tabela_origem=%%s AND co.entidade_destino=%%s AND co.chave_original IN (%s)"
+                    % (sel, self.ctl, dt, ",".join(["%s"] * len(lote))),
+                    (p["tabela"], ent if principal else dt) + tuple(k + suf for k in lote)):
+                k = r[0][:-len(suf)] if suf and r[0].endswith(suf) else r[0]
+                linha = linhas.get(k)
+                if k not in cands or linha is None:
+                    continue
+                try:
+                    fora = {j for j, cs in conds.items() if not any(self._cond(linha, cd, []) for cd in cs)}
+                except Exception:  # noqa: BLE001 - condição que não se avalia fora da carga: sem prova (diverge)
+                    continue
+                if not fora:
+                    continue
+                vals = [canon(x) for x in r[1:]]
+                if hashlib.sha256("|".join(x for j, x in enumerate(vals) if j not in fora).encode()) \
+                        .hexdigest() == cands[k]:
+                    out[k] = hashlib.sha256("|".join(vals).encode()).hexdigest()
+        return out
+
+    def _prova_soma(self, p, dt, ent, principal, rid, membros):
+        """S15-C2 (exec 111, GEQTDELOTEVALLOTEDOCSAIDA -> movimento_lote#5, 5 registros de 2 parcelas): no
+        `somar_no_complemento` cada linha guarda o resumo com a PRÓPRIA parcela, e o registro tem a soma (S8-C2). O
+        registro adotado incoerente (J-10) só se confere pela soma: prova (1) cada linha do grupo guardou exatamente o
+        resumo do registro de hoje com as colunas somadas trocadas pela sua parcela relida da origem; (2) a soma das
+        parcelas de todas as linhas do grupo é o valor do registro em cada coluna somada. Então todas usam o resumo do
+        registro (nenhuma fica com o resumo da parcela). Parcela faltando, valor fora da soma ou outra coluna mudada:
+        False (continua divergente). `membros`: [(chave, resumo guardado, resumo do destino)]."""
+        op = (p.get("opcoes") or {}).get(dt) or {}
+        fonte = op.get("somar_fonte") or {}
+        somar = [x for x in op.get("somar") or () if x in fonte]
+        if not (op.get("somar_compl") and op.get("complementa") and somar) or (principal and self._desdobrado(p, dt)):
+            return False
+        cols = self._cols_resumo(p, dt)
+        nomes = [c["destino"] for c in cols]
+        if not set(somar) & set(nomes):
+            return False
+        r = self._todas("SELECT %s FROM `%s` WHERE id=%%s" % (", ".join("`%s`" % x for x in nomes), dt), (rid,))
+        if not r:
+            return False
+        vals = [canon(x) for x in r[0]]
+        if any(hashlib.sha256("|".join(vals).encode()).hexdigest() != hd for _, _, hd in membros):
+            return False
+        ks = sorted(k for k, _, _ in membros)
+        lidas = self._parcelas_origem(p["tabela"], sorted({fonte[x][0] for x in somar}), ks)
+        tot = {x: (decimal.Decimal(0), False) for x in somar}
+        for k, ho, _ in membros:
+            d = lidas.get(k)
+            if d is None:
+                return False
+            meus = list(vals)
+            for x in somar:
+                col, regra = fonte[x]
+                y = sentinela.aplicar(regra, d.get(col))[0]
+                if y is not None:
+                    tot[x] = (tot[x][0] + decimal.Decimal(str(y)), True)
+                if x in nomes:
+                    meus[nomes.index(x)] = canon(y if y is None else decimal.Decimal(str(y)))
+            if hashlib.sha256("|".join(meus).encode()).hexdigest() != ho:
+                return False
+        return all(canon(t if algum else None) == vals[nomes.index(x)] for x, (t, algum) in tot.items() if x in nomes)
 
     def _desviadas_conc(self, p):
         """J-8 (conciliação da execução 48): linhas do principal gravadas só no destino alternativo (`senao_destino` do
@@ -8610,14 +8720,23 @@ class CargaMapa(carga.Carga):
                 destino[k] = (hashlib.sha256(txt.encode()).hexdigest(), ed)
             aguardam = self.aguardam.get(ent, set())
             ajuste, n_ad = {}, 0  # J-10: registro adotado por várias linhas, coerente: o resumo do registro nos dois lados
-            org, grupos = self.origem.get(ent, {}), {}
+            org, grupos, n_pv = self.origem.get(ent, {}), {}, 0
+            if self._omitiveis_conc(p, dt):  # S15-C2: complemento com a coluna fora do `se:` (só as divergentes)
+                ajuste = self._prova_omitidas(p, dt, ent, i == 0, {
+                    k: org[k] for k in destino if org.get(k) is not None and org[k] != destino[k][0]
+                    and k not in aguardam and k not in desv})
+                n_pv = len(ajuste)
+                org = dict(org, **ajuste) if ajuste else org
             for k, rid in self._adotadas_conc(p, dt, ent, i == 0):
                 if k in destino and org.get(k) is not None and k not in aguardam and k not in desv:
                     grupos.setdefault(rid, []).append((k, org.get(k), destino[k][0]))
-            for ms in grupos.values():
+            for rid, ms in grupos.items():
                 if len(ms) > 1 and self._grupo_coerente(ms):
                     ajuste.update((k, d) for k, _, d in ms)
                     n_ad += len(ms)
+                elif len(ms) > 1 and self._prova_soma(p, dt, ent, i == 0, rid, ms):  # S15-C2: parcelas somadas
+                    ajuste.update((k, d) for k, _, d in ms)
+                    n_pv += len(ms)
             # S15-C1: só a linha que diverge sem rastro de edição vai à prova da mescla por outra tabela
             cands = {}
             for k, (hx, ed) in destino.items():
@@ -8660,7 +8779,7 @@ class CargaMapa(carga.Carga):
                         "filtrados": filtradas_ if i == 0 else 0,
                         "aguardam_sincronizar": len(aguardam), "editados_no_destino": editados,
                         "apagados_na_origem": apagadas, "soma_origem": so, "soma_destino": sd, "conferido": ok,
-                        "adotadas_coerentes": n_ad, "mesclados_por_adocao": len(mescl)}
+                        "adotadas_coerentes": n_ad, "mesclados_por_adocao": len(mescl), "provadas_complemento": n_pv}
 
     def _conciliar_em_fluxo(self, p):
         """X-3: tabela grande (vistas >= paralelo.estado_min()) concilia em fluxo (conciliar_fluxo); a pequena, pelo
@@ -8684,6 +8803,8 @@ class CargaMapa(carga.Carga):
         nad = [0] * len(dts)  # J-10: linhas de registro adotado coerente (resumo do registro nos dois lados)
         # S15-C1: linhas que divergem sem rastro de edição, guardadas (até `_MESCLA_MAX`) para a prova da mescla
         cands, nmes = [{} for _ in dts], [0] * len(dts)
+        npv = [0] * len(dts)  # S15-C2: linhas com a prova do complemento (coluna fora do `se:`, parcelas somadas)
+        omit = [bool(self._omitiveis_conc(p, dt)) for dt in dts]
         apagadas, linhas = [0] * len(dts), [0] * len(dts)
         nd, no, na, editados, so, sd = ([0] * len(dts) for _ in range(6))
         igual = [True] * len(dts)
@@ -8802,6 +8923,11 @@ class CargaMapa(carga.Carga):
                     # só guardou o resumo de antes da última escrita (parcelas somadas de GECTRVMM: 31 registros com
                     # `edicao_no_destino` a cada execução nas exec 84 e 85); o registro incoerente com rastro de edição
                     # continua `edicao_no_destino` (fase J-10 abaixo)
+                    if omit[i]:  # S15-C2: a prova da coluna fora do `se:`, só nas divergentes do balde
+                        pv = self._prova_omitidas(p, dts[i], ents[i], i == 0, {
+                            k: o[k] for k in d if k not in fora and o.get(k) is not None and o[k] != d[k][0]})
+                        o.update(pv)
+                        npv[i] += len(pv)
                     for k, rid in grp[i].items():
                         if k not in fora and k in o and k in d:
                             bc.por(rid, (i, rid, k, o[k], d[k][0], d[k][1]))
@@ -8826,9 +8952,12 @@ class CargaMapa(carga.Carga):
                 gs = {}
                 for i, rid, k, ho, hd, ed in bc.balde(j):
                     gs.setdefault((i, rid), []).append((k, ho, hd, ed))
-                for (i, _), ms in gs.items():
+                for (i, rid), ms in gs.items():
                     if len(ms) > 1 and self._grupo_coerente([m[:3] for m in ms]):
                         nad[i] += len(ms)
+                        ms = [(k, hd, hd) for k, _, hd, _ in ms]
+                    elif len(ms) > 1 and self._prova_soma(p, dts[i], ents[i], i == 0, rid, [m[:3] for m in ms]):
+                        npv[i] += len(ms)  # S15-C2: parcelas somadas, provadas pela soma
                         ms = [(k, hd, hd) for k, _, hd, _ in ms]
                     else:  # o `_conferir` do caminho antigo: diferente com rastro de edição, pendência e fora da soma
                         for k, ho, hd, ed in ms:
@@ -8875,7 +9004,7 @@ class CargaMapa(carga.Carga):
                         "filtrados": filtradas_ if i == 0 else 0,
                         "aguardam_sincronizar": na[i], "editados_no_destino": editados[i],
                         "apagados_na_origem": apagadas[i], "soma_origem": s_o, "soma_destino": s_d, "conferido": ok,
-                        "adotadas_coerentes": nad[i], "mesclados_por_adocao": nmes[i]}
+                        "adotadas_coerentes": nad[i], "mesclados_por_adocao": nmes[i], "provadas_complemento": npv[i]}
 
     def _ids_repetidos(self, p, ent=None):
         """CPE-A: {entidade principal: ids} com duas ou mais chaves no MESMO id. Só nas tabelas com destino alternativo
