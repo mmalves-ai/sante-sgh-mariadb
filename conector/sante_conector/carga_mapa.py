@@ -216,6 +216,9 @@ from .texto import texto_para_cp1252
 VERSAO = "mapa-2026-11-21"
 LOTE_COMMIT = 2000
 _AD_COMPACTO = 200000  # CPE-E2: a partir daqui as chaves de adoção do destino ficam compactas (`_ChavesAdocao`)
+# X-3: intervalo das linhas de andamento da conferência no log da execução
+CONCILIACAO_LOG_S = 60
+
 # Ordenação da tabela lida inteira (sem chave inteira de faixa) com transbordo em disco (importação inteira da
 # ProntoCardio, execução 27, 28/11/2026): a tabela de auditoria sem chave (17 milhões de linhas) era ordenada por
 # `sorted` com todas as linhas e resumos na memória e levou o container ao teto (24 GB) e a VM à troca. Passado o
@@ -9222,7 +9225,11 @@ class CargaMapa(carga.Carga):
 
     def conciliar(self, contagens):
         res = {}
-        for p in self.plano:
+        # X-3 (ensaio pc17, exec 116: 5 h de conferência sem nenhuma linha no log): uma linha de andamento a cada
+        # CONCILIACAO_LOG_S (só nomes, contagens e segundos) e toda tabela que levou mais que isso
+        ini = ult = time.monotonic()
+        for n_t, p in enumerate(self.plano, 1):
+            t_tab = time.monotonic()
             self._abrir_estado(p, abrir=False, carregar=False)  # tabela pulada refeita do controle
             if self._conciliar_em_fluxo(p):
                 self._conciliar_tabela_fluxo(p, contagens, res)
@@ -9234,6 +9241,13 @@ class CargaMapa(carga.Carga):
                 if r is not None:
                     r["ids_repetidos"], r["conferido"] = n, False
                 self._pendencia(p["tabela"], "*", "id_destino_repetido", "alta", "%s: %d ids" % (ent, n))
+            agora = time.monotonic()
+            if agora - ult >= CONCILIACAO_LOG_S or agora - t_tab >= CONCILIACAO_LOG_S:
+                ult = agora
+                paralelo._linha_log(self, "conferência: %d de %d tabelas, %d entidades, %.0f s; última %s (%.0f s)"
+                                    % (n_t, len(self.plano), len(res), agora - ini, p["tabela"], agora - t_tab))
+        paralelo._linha_log(self, "conferência das tabelas: %d tabelas, %d entidades, %.0f s"
+                            % (len(self.plano), len(res), time.monotonic() - ini))
         carga.aplicar_limite_recusa(res)
         principal = {p["tabela"]: self._nome_ent(p["tabela"], p["destinos"][0]) for p in self.plano}
         h, self._herdadas = getattr(self, "_herdadas", None), None
@@ -9245,8 +9259,10 @@ class CargaMapa(carga.Carga):
             ag = continuar.agregadas_da_cadeia(self, [p["tabela"] for p in self.plano])
             self.pend_repetidas.extend(ag)
             self.cont["pendencias_repetidas"] = self.cont.get("pendencias_repetidas", 0) + sum(x[4] for x in ag)
+        paralelo._linha_log(self, "conferência: pendências herdadas e agregadas, %.0f s" % (time.monotonic() - ini))
         pend = carga.resumo_pendencias(self.pend, self.pend_repetidas, lambda t: principal.get(t, "outra"),
                                        self.__dict__.get("pend_dobradas"))
+        paralelo._linha_log(self, "conferência: resumo das pendências, %.0f s" % (time.monotonic() - ini))
         with self._c() as c:
             for ent, r in res.items():
                 c.execute("INSERT INTO %s.conciliacao (execucao_id, entidade, registros_origem, registros_destino,"

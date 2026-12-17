@@ -1775,8 +1775,13 @@ def _gravador(cm, con):
                 cm._x1_grande = None
                 cm.__dict__.pop("_x1_ult", None)
             if isinstance(tarefa, int):  # tabela inteira: volta compactada pelo canal
+                grande = p["tabela"] in _GRANDES[0]
+                if grande:  # X-1: a RAM do gravador no fim da tabela grande inteira (stderr do worker)
+                    memoria.marco("gravador fim %s: commit" % p["tabela"])
                 _compactar_tabela(cm, p)
                 _soltar_tabela_grande(cm, p)  # V-1: a grande devolve a memória antes de a tarefa seguinte crescer
+                if grande:
+                    memoria.marco("gravador fim %s: compactada e solta" % p["tabela"])
             feito, sujo = (tarefa if isinstance(tarefa, int) else (i, tarefa[2])), True
         for parte in _partir(_delta(cm, base)):  # em partes: o coordenador pulsa entre elas (T4)
             con.send((0, "parte", (parte,)))
@@ -1862,6 +1867,8 @@ def _servir(cm, filhos, fila, ao_feito, somar=frozenset(), agenda=None):
             pulsar(lidas[0])
     def aplicar(con, ops):  # diferença de um gravador juntada no coordenador (no "fim" e na junção do reutilizado)
         cont.seq += 1
+        por_attr = _tamanho_diferenca(ops)
+        antes = memoria.medir() if por_attr else None
         if agenda is not None:
             ops = agenda.sem_depara_grande(ops)
         juntadas.update(((o[1], o[3]), cont.seq) for o in ops if o[0] == "" and o[1] in _COMPACTAVEIS
@@ -1869,6 +1876,8 @@ def _servir(cm, filhos, fila, ao_feito, somar=frozenset(), agenda=None):
         _juntar(cm, ops, somar, entre=batida)
         if agenda is not None:
             agenda.registrar(con, ops)
+        if por_attr:
+            _log_juncao_grande(cm, por_attr, antes, agenda)
 
     def derrubar():
         for p in vivos.values():
@@ -2026,6 +2035,41 @@ def _parar_na_pausa(cm, k, completas):
             if not (e.args and e.args[0] == 1146):
                 raise
     raise PausaPedida()
+
+
+# X-1 (ensaio pc17: o coordenador foi de 1,5 a 11,8 GB ao juntar a PREVOLPACTMP, 7,5 M linhas, chave de 4 colunas,
+# sem que o de-para, as vistas, a origem ou as pendências medidas crescessem): a diferença com JUNCAO_LOG_MIN entradas
+# ou mais vai ao log da execução por atributo (só nomes do código e contagens), com a RAM antes e depois e o diário
+JUNCAO_LOG_MIN = 1000000
+
+
+def _tamanho_diferenca(ops):
+    """{atributo: [operações, entradas]} da diferença, ou {} abaixo de JUNCAO_LOG_MIN entradas."""
+    por, total = {}, 0
+    for o in ops:
+        try:
+            x = o[4]
+            n = int(x.n) if isinstance(x, Compacto) else int(x) if isinstance(x, _NoBanco) else (
+                len(x) if isinstance(x, (dict, set, list, tuple, frozenset)) else 1)
+        except Exception:  # noqa: BLE001 - só medida
+            n = 1
+        a = por.setdefault(("%s.%s" % (o[0], o[1])) if o[0] else str(o[1]), [0, 0])
+        a[0] += 1
+        a[1] += n
+        total += n
+    return por if total >= JUNCAO_LOG_MIN else {}
+
+
+def _log_juncao_grande(cm, por_attr, antes, agenda):
+    try:
+        depois = memoria.medir()
+        top = sorted(por_attr.items(), key=lambda kv: -kv[1][1])[:8]
+        diario = sum(len(b) for _, _, b in getattr(agenda, "diario", ())) if agenda is not None else 0
+        _linha_log(cm, "memoria juncao: rss %s -> %s MB, diario %.0f MB, por atributo %s" % (
+            (antes or {}).get("rss_mb"), depois.get("rss_mb"), diario / 2 ** 20,
+            json.dumps({k: v for k, v in top}, sort_keys=True)))
+    except Exception:  # noqa: BLE001 - o log nunca derruba a carga
+        pass
 
 
 def _linha_log(cm, texto):
@@ -3141,21 +3185,38 @@ def _carregar_fila(cm, contagens, mz, n, refs, ws, pular, conflitos=None):
     try:
         ag.lancar()
         pausados = _servir(cm, ag.vivos, [], None, ag.somar, agenda=ag)
-    except BaseException:
+    except BaseException as e:
         # qualquer saída com erro: nenhum gravador fica vivo gravando no cliente, nem como zumbi
-        for pid in ag.vivos.values():
-            try:
-                os.kill(pid, signal.SIGKILL)
-            except OSError:
-                pass
-            try:
-                _esperar_fim(pid)
-            except OSError:
-                pass
+        _matar_vivos(ag)
+        from .carga import PausaPedida
+        if isinstance(e, PausaPedida):
+            # X-2 (ensaio pc17, exec 114: a evento_auditoria_registro, 17,1 M linhas, terminou e foi relatada, mas a
+            # pausa levantou no commit do coordenador em `juntou` (ou no batimento) dentro de `_servir`, e esta saída
+            # pulava a marca: a continuação releu a tabela inteira, ~2h40). As relatadas já estão commitadas pelo
+            # gravador; a marca delas é a mesma da pausa pelo caminho normal (`marcar_relatadas`)
+            cm._parando = True
+            cm._commit()
+            ag.marcar_relatadas()
         raise
     finally:
         for con in ag.cons:
             con.close()
+    _depois_de_servir(cm, ag, pl, pausados)
+
+
+def _matar_vivos(ag):
+    for pid in ag.vivos.values():
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+        try:
+            _esperar_fim(pid)
+        except OSError:
+            pass
+
+
+def _depois_de_servir(cm, ag, pl, pausados):
     if pl is not None and (pausados or pl.pausa_pedida):
         cm._parando = True  # o commit e a marca seguem; a pausa vem depois deles
         cm._commit()
