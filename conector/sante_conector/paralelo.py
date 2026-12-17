@@ -1839,6 +1839,7 @@ def _servir(cm, filhos, fila, ao_feito, somar=frozenset(), agenda=None):
     cont = agenda if agenda is not None else types.SimpleNamespace(seq=0, nasc={})
     pulsar, lidas = getattr(getattr(cm, "progresso", None), "pulsar", None), [0]  # batimento da onda (carga.Batimento), só aqui
     pl, pausados, juntando = _placar(cm), [], set()
+    medida_juncao = {}  # X-1: canal do gravador -> medida da junção dele (somada parte a parte)
     # (atributo, chave) compactável juntado: nº da junção (`cont.seq`); chave None: o atributo inteiro trocado. O gravador
     # nascido na junção `cont.nasc[con]` herdou tudo o que foi juntado até ela (na onda: 0, nada juntado antes)
     juntadas = {}
@@ -1867,8 +1868,7 @@ def _servir(cm, filhos, fila, ao_feito, somar=frozenset(), agenda=None):
             pulsar(lidas[0])
     def aplicar(con, ops):  # diferença de um gravador juntada no coordenador (no "fim" e na junção do reutilizado)
         cont.seq += 1
-        por_attr = _tamanho_diferenca(ops)
-        antes = memoria.medir() if por_attr else None
+        _somar_diferenca(medida_juncao, con, ops)
         if agenda is not None:
             ops = agenda.sem_depara_grande(ops)
         juntadas.update(((o[1], o[3]), cont.seq) for o in ops if o[0] == "" and o[1] in _COMPACTAVEIS
@@ -1876,8 +1876,6 @@ def _servir(cm, filhos, fila, ao_feito, somar=frozenset(), agenda=None):
         _juntar(cm, ops, somar, entre=batida)
         if agenda is not None:
             agenda.registrar(con, ops)
-        if por_attr:
-            _log_juncao_grande(cm, por_attr, antes, agenda)
 
     def derrubar():
         for p in vivos.values():
@@ -1889,6 +1887,9 @@ def _servir(cm, filhos, fila, ao_feito, somar=frozenset(), agenda=None):
 
     def juntou_partes(con):  # H1: a diferença do gravador já entrou parte a parte; a reserva da junção sai
         juntando.discard(con)
+        m = medida_juncao.pop(con, None)  # X-1: a junção inteira do gravador (todas as partes)
+        if m is not None and m[2] >= JUNCAO_LOG_MIN:
+            _log_juncao_grande(cm, m[0], m[1], agenda)
         if agenda is not None:
             agenda.trava.soltar(("juncao", con))
     while vivos:
@@ -2043,8 +2044,22 @@ def _parar_na_pausa(cm, k, completas):
 JUNCAO_LOG_MIN = 1000000
 
 
-def _tamanho_diferenca(ops):
-    """{atributo: [operações, entradas]} da diferença, ou {} abaixo de JUNCAO_LOG_MIN entradas."""
+def _somar_diferenca(medida, con, ops):
+    """Soma a parte da diferença na medida da junção do gravador `con`: [por atributo, RAM antes da 1a parte, total].
+    A diferença chega em partes de até PARTE_JUNCAO elementos: o limiar vale para a junção inteira (`juntou_partes`)."""
+    m = medida.get(con)
+    if m is None:
+        m = medida[con] = [{}, memoria.medir(), 0]
+    for k, v in _tamanho_diferenca(ops, 0).items():
+        a = m[0].setdefault(k, [0, 0])
+        a[0] += v[0]
+        a[1] += v[1]
+        m[2] += v[1]
+
+
+def _tamanho_diferenca(ops, minimo=None):
+    """{atributo: [operações, entradas]} da diferença, ou {} abaixo de `minimo` (JUNCAO_LOG_MIN) entradas."""
+    minimo = JUNCAO_LOG_MIN if minimo is None else minimo
     por, total = {}, 0
     for o in ops:
         try:
@@ -2057,7 +2072,7 @@ def _tamanho_diferenca(ops):
         a[0] += 1
         a[1] += n
         total += n
-    return por if total >= JUNCAO_LOG_MIN else {}
+    return por if total >= minimo else {}
 
 
 def _log_juncao_grande(cm, por_attr, antes, agenda):
@@ -3194,9 +3209,13 @@ def _carregar_fila(cm, contagens, mz, n, refs, ws, pular, conflitos=None):
             # pausa levantou no commit do coordenador em `juntou` (ou no batimento) dentro de `_servir`, e esta saída
             # pulava a marca: a continuação releu a tabela inteira, ~2h40). As relatadas já estão commitadas pelo
             # gravador; a marca delas é a mesma da pausa pelo caminho normal (`marcar_relatadas`)
-            cm._parando = True
-            cm._commit()
-            ag.marcar_relatadas()
+            try:
+                cm._parando = True
+                cm._commit()
+                ag.marcar_relatadas()
+            except Exception as e2:  # noqa: BLE001 - a saída continua sendo a pausa (só o tipo do erro no log)
+                _linha_log(cm, "pausa: marca das relatadas falhou (%s); a continuação relê o que ficou sem marca"
+                           % type(e2).__name__)
         raise
     finally:
         for con in ag.cons:

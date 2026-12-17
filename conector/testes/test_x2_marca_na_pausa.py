@@ -48,6 +48,22 @@ class MarcaNaPausa(unittest.TestCase):
         self.assertTrue(cm._parando)  # o commit da marca não levanta a pausa de novo
         self.assertEqual(cm.commits, 1)
 
+    def test_erro_na_marca_mantem_a_pausa(self):
+        class Falha(_Agenda):
+            def marcar_relatadas(self):
+                raise RuntimeError("banco")
+        cm, linhas = _Cm(), []
+
+        def servir(*a, **kw):
+            raise carga.PausaPedida()
+        with mock.patch.object(paralelo, "_Agenda", Falha), mock.patch.object(paralelo, "_servir", servir), \
+                mock.patch.object(paralelo, "_placar", lambda cm: None), \
+                mock.patch.object(paralelo, "_linha_log", lambda c, t: linhas.append(t)):
+            with self.assertRaises(carga.PausaPedida):
+                paralelo._carregar_fila(cm, {}, None, 1, {}, [], set())
+        self.assertEqual(len(linhas), 1)
+        self.assertIn("RuntimeError", linhas[0])
+
     def test_erro_nao_marca(self):
         cm, ag = self._rodar(RuntimeError("falha"))
         self.assertEqual(ag.marcou, 0)
@@ -91,6 +107,15 @@ class MedidaDaJuncao(unittest.TestCase):
         self.assertEqual(len(linhas), 1)
         self.assertIn("memoria juncao: rss 10 ->", linhas[0])
         self.assertNotIn('"T"', linhas[0])
+
+    def test_soma_das_partes_do_mesmo_gravador(self):  # a diferença chega em partes de até PARTE_JUNCAO elementos
+        medida = {}
+        with mock.patch.object(paralelo.memoria, "medir", lambda: {"rss_mb": 1}):
+            for _ in range(3):
+                paralelo._somar_diferenca(medida, "g1", [("", "vistas", "upd", "T", {1, 2})])
+            paralelo._somar_diferenca(medida, "g2", [("", "vistas", "upd", "T", {1})])
+        self.assertEqual(medida["g1"], [{"vistas": [3, 6]}, {"rss_mb": 1}, 6])
+        self.assertEqual(medida["g2"][2], 1)
 
 
 if __name__ == "__main__":
