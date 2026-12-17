@@ -244,7 +244,7 @@ class ProvaListaFixaR5(unittest.TestCase):
             self.assertTrue(pares, t)
             # códigos consecutivos a partir de 1, ou de 0 quando a lista real começa em 0 (SDNATRECEITA, X-provas 17/12)
             ini = int(pares[0][0])
-            self.assertIn(ini, (0, 1), t)
+            self.assertEqual(ini, 0 if t == "SDNATRECEITA" else 1, t)
             self.assertEqual([int(k) for k, _ in pares], list(range(ini, ini + len(pares))), t)
             bloco = self._bloco(tabela)
             self.assertRegex(bloco, r"\n\s+%s\s" % coluna, (t, coluna))
