@@ -9,4 +9,4 @@ WHERE e.dominio IS NULL OR EXISTS (SELECT 1 FROM information_schema.CHECK_CONSTR
                  AND c.CONSTRAINT_NAME = 'ck_verificacao_backup_situacao'
                  AND LOCATE(CONCAT('''', e.dominio, ''''), c.CHECK_CLAUSE) > 0)
 -- 0 'Não Reportado' sem valor no produto: é estado do registro de cópias do sistema antigo (consumidora TBLANBACKUP, 0 linhas)
--- X-provas (17/12): códigos e rótulos reais 0 a 3 (antes presumidos 1 a 4); 1 a 3 só contam com o valor no CHECK vivo.
+-- X-provas (17/12): códigos e rótulos reais 0 a 3 (antes presumidos 1 a 4), 1 a 3 só contam com o valor no CHECK vivo.

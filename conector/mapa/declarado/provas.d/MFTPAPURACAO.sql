@@ -8,5 +8,5 @@ WHERE EXISTS (SELECT 1 FROM information_schema.CHECK_CONSTRAINTS c
                  AND LOCATE(CONCAT('''', d.valor_produto, ''''), c.CHECK_CLAUSE) > 0)
 -- prova de não copiar (ADR 0006, 1) de MFTPAPURACAO: cada item da lista fixa da origem, por código E rótulo (NOME), tem o valor
 -- equivalente no domínio do produto (tributo.forma_apuracao, periodicidade da apuração da contribuição sindical). Lista real conferida na imagem de referência (X-provas, 17/12): 1 Mensal, 2 Anual (não pagamento/emissão, que era o presumido).
--- O valor tem de existir no CHECK vivo do banco (guarda acima); a conferência contra as migrações está em conector/testes/test_l8_10.py. Item novo ou removido, ou rótulo
+-- O valor tem de existir no CHECK vivo do banco (guarda acima), a conferência contra as migrações está em conector/testes/test_l8_10.py. Item novo ou removido, ou rótulo
 -- trocado no mesmo código: prova_nao_conferida (alta), visível.

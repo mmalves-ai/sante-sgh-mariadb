@@ -15,5 +15,5 @@ WHERE EXISTS (SELECT 1 FROM information_schema.CHECK_CONSTRAINTS c
 -- prova de não copiar (ADR 0006, 1) de PODIA (L5-11): lista fixa do sistema de origem, conferida linha a linha por
 -- código E rótulo, cada item tem o valor equivalente no domínio fixo do produto:
 -- dia da jornada (horario_jornada.dia) (CHECK ck_horario_jornada_dia, a pertinência ao CHECK vivo é conferida no próprio SQL e nos testes da fatia). Lista real conferida na imagem de
--- referência (X-provas, 17/12): 1 segunda a 7 domingo; 8 Dia variável = ciclo (melhor estimativa, ADR 0007, 18: o consumidor POCICLO usa a lista). Item novo, faltando ou rótulo diferente na origem = prova_nao_conferida
+-- referência (X-provas, 17/12): 1 segunda a 7 domingo, 8 Dia variável = ciclo (melhor estimativa, ADR 0007, 18: o consumidor POCICLO usa a lista). Item novo, faltando ou rótulo diferente na origem = prova_nao_conferida
 -- (alta), visível.
