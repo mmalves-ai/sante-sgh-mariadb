@@ -13,7 +13,7 @@ JOIN (
   JOIN conta_hospitalar ch ON ch.id = cf.id_destino
   JOIN {ctl}.conector_origem ce ON ce.tabela_origem = 'RECADATE' AND ce.id_destino = ch.atendimento_id
     AND ce.entidade_destino IN ('atendimento', 'externo') AND ce.excluido_em IS NULL
-  WHERE cf.tabela_origem = 'FCCTAEXT' AND cf.entidade_destino IN ('conta_hospitalar', 'externo')
+  WHERE cf.tabela_origem = 'FCCTAEXT' AND cf.entidade_destino IN ('conta_hospitalar', 'conta_hospitalar#2', 'externo')
     AND cf.excluido_em IS NULL
 ) x ON x.conta_id = ac.conta_hospitalar_id
 WHERE ac.excluido_em IS NULL

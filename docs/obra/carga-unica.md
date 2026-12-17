@@ -15,6 +15,18 @@ Esta obra vem depois da `recusas-fase3`. O seu critério de pronto passa a ser o
   - "Reprocessar recusadas".
 - **Sem perda de dados:** no fim, a conferência origem × destino fecha por tabela. Só fica fora o redundante ou o lixo
   provado por contagem, com a prova registrada.
+- **Ponto de conclusão (dono, 17/12/2026, para não virar ciclo sem fim).** Nem toda linha da origem precisa entrar:
+  muitas são dispensáveis, e algumas têm erro que só caberia num banco com as relações deformadas (ADR 0002: o modelo
+  não se deforma para aceitar a linha antiga). O ensaio está **concluído** quando:
+  1. a execução é única (acima) e a conferência dá **0 entidades divergentes**;
+  2. **toda linha que ficou fora** está numa classe conhecida (filtrada com prova pela regra do mapa, ou recusa por
+     regra nomeada), com a contagem, o que ela é em termos da área hospitalar e o **dano de seguir sem ela**, na lista
+     [`linhas-fora-da-carga.md`](linhas-fora-da-carga.md);
+  3. **toda prova de "não copiar"** confere, ou a falha tem causa registrada (defeito da prova corrigido, ou informação
+     ausente com o dano avaliado).
+  - Linha fora com dano **nenhum ou baixo** não reabre o ensaio: fica na lista de entrega.
+  - Só reabre o que tiver dano **alto**: informação clínica, financeira ou legal que o hospital usa e que se perderia.
+  - Um achado novo no ensaio vira item da lista com o dano avaliado, não um novo ciclo de ensaios.
 - **Memória medida:** o pico do conector e o do MariaDB cabem no hardware de produção do cliente e vão para a
   documentação do instalador, com o teto de cada um.
 
