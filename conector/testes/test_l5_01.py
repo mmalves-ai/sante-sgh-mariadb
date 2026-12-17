@@ -254,7 +254,7 @@ class ProvasComRotulo(unittest.TestCase):
                   "TBTPPERM_RICADPAC"):
             self.assertIn("information_schema.CHECK_CONSTRAINTS", pv[t]["sql"], t)
             self.assertNotIn("%", pv[t]["sql"], t)  # pymysql formata com args=()
-        self.assertIn("'Titular' AS rotulo, 'paciente'", pv["TBTIPOREPRE"]["sql"])
+        self.assertIn("'Paciente' AS rotulo, 'paciente'", pv["TBTIPOREPRE"]["sql"])  # rótulo real (X-provas 17/12)
         # filiação e CNS 4: com o parâmetro reduzido a uma regra única do campo, a prova falha (visível)
         self.assertIn("r.campo = 'filiacao'", pv["TBDIGITAR_FILIACAO"]["sql"])
         self.assertIn("r.campo = 'cns'", pv["TBDIGITAR_CNSCADPAC"]["sql"])

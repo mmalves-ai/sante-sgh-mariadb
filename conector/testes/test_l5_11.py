@@ -138,7 +138,7 @@ class FatiaL511(unittest.TestCase):
         raiz = pathlib.Path("/app") if pathlib.Path("/app/db/migracoes").exists() else mapa.RAIZ
         pv = {x["tabela"]: x for x in mapa.carregar_execucao().get("provas") or []}
         sqls = "\n".join(open(f, encoding="utf-8").read() for f in glob.glob(str(raiz / "db/migracoes/*/*.sql")))
-        for t, ck in {'PODIA': 'ck_horario_jornada_dia', 'POTPINIBANCO': 'ck_regra_banco_horas_criterio'}.items():
+        for t, ck in {'PODIA': 'ck_horario_jornada_dia', 'POTPINIBANCO': 'ck_regra_banco_horas_inicio_ciclo'}.items():
             self.assertEqual((pv[t]["tipo"], pv[t]["chave"], [v[0] for v in pv[t]["valores"]]), ("derivado", ["ID"], ["ID", "NOME"]))
             m = re.search(r"CONSTRAINT %s CHECK \((.*?)\),?\n" % ck, sqls)
             self.assertTrue(m, ck)

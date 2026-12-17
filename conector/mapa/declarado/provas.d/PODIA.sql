@@ -1,15 +1,15 @@
-SELECT d.id, d.id, d.rotulo FROM (
-  SELECT 1 AS id, 'Domingo' AS rotulo, 'domingo' AS valor_produto
-  UNION ALL SELECT 2 AS id, 'Segunda' AS rotulo, 'segunda' AS valor_produto
-  UNION ALL SELECT 3 AS id, 'Terça' AS rotulo, 'terca' AS valor_produto
-  UNION ALL SELECT 4 AS id, 'Quarta' AS rotulo, 'quarta' AS valor_produto
-  UNION ALL SELECT 5 AS id, 'Quinta' AS rotulo, 'quinta' AS valor_produto
-  UNION ALL SELECT 6 AS id, 'Sexta' AS rotulo, 'sexta' AS valor_produto
-  UNION ALL SELECT 7 AS id, 'Sábado' AS rotulo, 'sabado' AS valor_produto
-  UNION ALL SELECT 8 AS id, 'Feriado' AS rotulo, 'feriado' AS valor_produto
+SELECT d.item, d.item, d.rotulo FROM (
+  SELECT 1 AS item, 'segunda' AS valor_produto, 'Segunda- Feira' AS rotulo
+  UNION ALL SELECT 2 AS item, 'terca' AS valor_produto, 'Terça- Feira' AS rotulo
+  UNION ALL SELECT 3 AS item, 'quarta' AS valor_produto, 'Quarta- Feira' AS rotulo
+  UNION ALL SELECT 4 AS item, 'quinta' AS valor_produto, 'Quinta- Feira' AS rotulo
+  UNION ALL SELECT 5 AS item, 'sexta' AS valor_produto, 'Sexta-Feira' AS rotulo
+  UNION ALL SELECT 6 AS item, 'sabado' AS valor_produto, 'Sábado' AS rotulo
+  UNION ALL SELECT 7 AS item, 'domingo' AS valor_produto, 'Domingo' AS rotulo
+  UNION ALL SELECT 8 AS item, 'ciclo' AS valor_produto, 'Dia variável' AS rotulo
 ) d
 -- prova de não copiar (ADR 0006, 1) de PODIA (L5-11): lista fixa do sistema de origem, conferida linha a linha por
--- código E rótulo contra a lista conhecida, cada item tem o valor equivalente no domínio fixo do produto:
--- dia da jornada (horario_jornada.dia) (CHECK ck_horario_jornada_dia, a pertinência ao CHECK está nos testes da fatia). Rótulos: melhor estimativa pelo
--- significado (ADR 0007, 18), a 1.ª carga real confirma: item novo, faltando ou rótulo diferente na origem =
--- prova_nao_conferida (alta), visível, e o SQL é corrigido com a tradução certa.
+-- código E rótulo, cada item tem o valor equivalente no domínio fixo do produto:
+-- dia da jornada (horario_jornada.dia) (CHECK ck_horario_jornada_dia, a pertinência ao CHECK está nos testes da fatia). Lista real conferida na imagem de
+-- referência (X-provas, 17/12): 1 segunda a 7 domingo; 8 Dia variável = ciclo (melhor estimativa, ADR 0007, 18: o consumidor POCICLO usa a lista). Item novo, faltando ou rótulo diferente na origem = prova_nao_conferida
+-- (alta), visível.
