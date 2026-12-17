@@ -262,12 +262,21 @@ class ProvasComRotulo(unittest.TestCase):
     def test_prova_da_identidade(self):
         m = mapa.carregar_execucao()
         pv = {p["tabela"]: p for p in m["provas"]}["TBPESSOA"]
-        self.assertEqual((pv["tipo"], pv["chave"]), ("derivado", ["CPF_CNPJ"]))
+        # x-provas (17/12): cobertura (a sobra de outros consumidores só é informada); o documento do fornecedor vem
+        # das colunas próprias (empresa_fornecedora.cnpj/cpf, o fornecedor não liga pessoa); pessoa só com vínculo de carga
+        self.assertEqual((pv["tipo"], pv["chave"]), ("cobertura", ["CPF_CNPJ"]))
         self.assertIn("{ctl}.conector_origem", pv["sql"])
-        self.assertNotIn("%", pv["sql"])
-        for x in ("entidade_destino = 'pessoa_fisica'", "entidade_destino = 'pessoa_juridica'", "beneficiario_plano",
-                  "mantenedora", "profissional", "empresa_fornecedora"):
+        self.assertEqual(re.findall(r"%+", pv["sql"]), ["%%", "%%"])  # pymysql formata com args=(): '%%' vira '%'
+        for x in ("LIKE 'pessoa\\_fisica%%'", "LIKE 'pessoa\\_juridica%%'", "entidade_destino = 'paciente'",
+                  "entidade_destino = 'profissional'", "tabela_origem = 'TBFORNEC'", "f.cnpj AS doc, 'J'",
+                  "f.cpf AS doc, 'F'"):
             self.assertIn(x, pv["sql"], x)
+        self.assertEqual(pv["sql"] % (), pv["sql"].replace("%%", "%"))
+        # a fatia sintética cria as tabelas que a prova consulta (paciente entra pelo FROM do EXISTS)
+        from sante_conector import conferencia
+        ddl = conferencia.ddl_destino([], provas=[pv["sql"]])
+        for t in ("paciente", "profissional", "pessoa_fisica", "pessoa_juridica", "empresa_fornecedora"):
+            self.assertRegex(ddl, r"CREATE TABLE `?%s`?\b" % t, t)
 
 if __name__ == "__main__":
     unittest.main()

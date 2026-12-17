@@ -56,6 +56,37 @@ class Sintaxe(unittest.TestCase):
         ruins = [dict(ex.MAPA_TESTE["provas"][0], sql="DELETE FROM x"), dict(ex.MAPA_TESTE["provas"][0], tipo="?")]
         self.assertEqual(len(mapa.erros_provas(ruins, oc)), 2)
 
+    def test_prova_cobertura(self):
+        """x-provas (17/12): `cobertura` = o destino contém a origem; falta e divergência reprovam, a sobra é informada."""
+        def provar(destino):
+            cm = carga_mapa.CargaMapa.__new__(carga_mapa.CargaMapa)
+            pend = []
+
+            class Lt:
+                def tabelas(self):
+                    return ["EX6_DOC"]
+
+                def ler_tudo(self, t, colunas):
+                    return ["DOC", "TIPO"], iter([["00000000191", "F"], ["00000000000272", "J"]])
+            cm.lt, cm.ctl = Lt(), "ctl_falso"
+            cm.mapa_exec = {"colunas": [], "provas": [{"tabela": "EX6_DOC", "tipo": "cobertura", "chave": ["DOC"],
+                                                      "valores": [("TIPO", "codigo_char")], "sql": "SELECT 1"}]}
+            cm._todas = lambda sql, args=(): destino
+            cm._pendencia = lambda *a: pend.append(a)
+            r = cm._provas({"EX6_DOC"})["EX6_DOC"]
+            return (r["tipo"], r["conferido"], r["iguais"], r["faltando_no_destino"], r["divergentes"],
+                    r["sobrando_no_destino"], len(pend))
+        base = [("00000000191", "F"), ("00000000000272", "J")]
+        # passa com sobra (documento de outro consumidor no destino): só informado, sem pendência
+        self.assertEqual(provar(base + [("00000000353", "F")]), ("cobertura", True, 2, 0, 0, 1, 0))
+        # DEVE falhar: documento da origem faltando no destino (mesmo com sobra)
+        self.assertEqual(provar(base[:1] + [("00000000353", "F")]), ("cobertura", False, 1, 1, 0, 1, 1))
+        # DEVE falhar: documento com o tipo trocado (F no lugar de J)
+        self.assertEqual(provar(base[:1] + [("00000000000272", "F")]), ("cobertura", False, 1, 0, 1, 0, 1))
+        oc = {"EX6_DOC": {"DOC", "TIPO"}}
+        ok = {"tabela": "EX6_DOC", "tipo": "cobertura", "chave": ["DOC"], "valores": [("TIPO", "")], "sql": "SELECT 1"}
+        self.assertEqual(mapa.erros_provas([ok], oc), [])
+
     def test_plano(self):
         plano = {p["tabela"]: p for p in carga_mapa.planejar(ex.MAPA_TESTE, TABS, excluir=frozenset())}
         self.assertNotIn(ex.SAL, plano)

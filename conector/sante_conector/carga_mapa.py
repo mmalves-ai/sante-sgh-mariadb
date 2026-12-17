@@ -7012,7 +7012,9 @@ class CargaMapa(carga.Carga):
         """Prova de "não copiar" (ADR 0006, 1) das tabelas declaradas em `declarado/provas.tsv` presentes na origem:
         as linhas da origem (chave e valores pela regra) contra as recalculadas no destino pelo SQL da prova
         (`declarado/provas.d/<TABELA>.sql`, `{ctl}` = base de controle). Derivado: igual linha a linha; mecanismo:
-        o estado carregado vale pelo menos o da origem (ex. próximo número >= último + 1)."""
+        o estado carregado vale pelo menos o da origem (ex. próximo número >= último + 1); cobertura (x-provas, 17/12):
+        toda linha da origem está no destino com os mesmos valores, e o que sobra no destino (de outros consumidores,
+        ex. o índice de pessoas da TBPESSOA contra todas as pessoas carregadas) só é informado, sem reprovar."""
         res = {}
         for pv in self.mapa_exec.get("provas") or []:
             t = pv["tabela"]
@@ -7037,6 +7039,8 @@ class CargaMapa(carga.Carga):
             o = {k: "|".join(canon(x) for x in v) for k, v in origem.items()}
             d = {k: "|".join(canon(x) for x in v) for k, v in destino.items()}
             r = continuidade.comparar(o, d)
+            if pv["tipo"] == "cobertura":  # o destino contém a origem: falta e divergência reprovam; a sobra é informada
+                r["conferido"] = r["divergentes"] == 0 and r["faltando_no_destino"] == 0
             r["tipo"] = pv["tipo"]
             res[t] = r
             if not r["conferido"]:

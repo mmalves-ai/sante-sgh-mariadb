@@ -1817,8 +1817,8 @@ def erros_provas(provas, origem_cols):
     for pv in provas:
         t = pv["tabela"]
         cols = origem_cols.get(t)
-        if pv["tipo"] not in ("derivado", "mecanismo"):
-            erros.append("prova com tipo desconhecido (derivado|mecanismo): %s" % t)
+        if pv["tipo"] not in ("derivado", "mecanismo", "cobertura"):
+            erros.append("prova com tipo desconhecido (derivado|mecanismo|cobertura): %s" % t)
         if not pv["chave"] or not pv["valores"]:
             erros.append("prova sem chave ou sem valores: %s" % t)
         if cols is not None and any(c not in cols for c in pv["chave"] + [v[0] for v in pv["valores"]]):
