@@ -4,6 +4,7 @@ TBOID	OID	oid_icp.oid	texto			L5-03: identificador em notação pontuada (único
 TBOID	DESCRICAO	oid_icp.descricao	texto			L5-03
 TBOID	ID_TBTIPOOID	oid_icp.tipo_oid	texto_nome	valores	ref:TBTIPOOID>NOME	r5 ADR 0006/0007: tipo do OID pelo NOME do tipo (pedido da L5-02; nomes públicos da ICP-Brasil); sem par: a seguinte
 TBOID	=~outro	oid_icp.tipo_oid				r5 ADR 0006/0007: tipo sem par ou nulo: outro presumido (visível)
+TBOID	ID_TBCONSPROF	oid_icp.conselho_classe_id	texto	conselho_classe	ref:TBCONSPROF>COD_CONSELHO_PROF	X-provas (TBTIPOOID): conselho do OID pela sigla do conselho que a própria linha guarda (FK da origem; na árvore de OID é o mesmo conselho do nó pai: 42 de 42 filhos iguais ao pai no ensaio pc17), de-para oficial conselho_classe (nunca gravado); sem conselho na origem: nulo; sigla fora do catálogo: catalogo_codigo_inexistente e nulo (coluna anulável). Sem isso a assinatura não acha OID de registro em conselho (oidsDeConselho)
 TBTPMINISTCER	COD_TBTPMINISTCER	orgao_certificador.codigo	texto			L5-03: sem código recusa a linha (NOT NULL)
 TBTPMINISTCER	NOME	orgao_certificador.descricao	texto_nome			L5-03
 TBTPACAOAUDIT	ID	tipo_acao_auditavel.codigo	texto			L5-03: código é a chave da origem, gravado como texto; esta tabela é a única alimentadora de tipo_acao_auditavel (o teste da fatia acusa outra declaração no mesmo código; pedido no L5-03.json)

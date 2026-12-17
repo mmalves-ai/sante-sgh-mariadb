@@ -144,7 +144,7 @@ class Sintetica(unittest.TestCase):
 
     def test_ddl_da_fatia_e_das_cadeias(self):
         criadas = {l.split()[2] for l in l5_03.DDL.splitlines() if l.startswith("CREATE TABLE")}
-        self.assertEqual(criadas, NA_IMAGEM | {"TBCBOSUS"})
+        self.assertEqual(criadas, NA_IMAGEM | {"TBCBOSUS", "TBCONSPROF"})  # X-provas: conselho do OID (só origem)
 
     def test_dados_falsos(self):
         vals = []
@@ -171,6 +171,33 @@ class ContinuidadeR5(unittest.TestCase):
         o = [c for c in m["colunas_decl"] if c["tabela"] == "TBOID" and c["destino"] == "oid_icp.tipo_oid"]
         self.assertEqual([c["coluna"] for c in o], ["ID_TBTIPOOID", "=~outro"])
         self.assertIn("TBTPPERM_RICADPAC", {p["tabela"] for p in m["provas"]})
+
+
+class TipoOidProvaLigadaAoDepara(unittest.TestCase):
+    """X-provas (TBTIPOOID): a prova da lista só vale se cada rótulo do SQL tiver a sua linha no de-para da L5-03 com o
+    mesmo valor do domínio; sem isso a prova fica verde e os OIDs entram como 'outro'. E o conselho do OID entra."""
+    def test_cada_rotulo_da_prova_tem_par_no_depara(self):
+        import re
+        m = mapa.carregar_execucao()
+        sql = {p["tabela"]: p for p in m["provas"]}["TBTIPOOID"]["sql"]
+        pares = re.findall(r"SELECT\s+(\d+)\s+AS id,\s*'([^']*)'\s+AS rotulo,\s*'([^']*)'\s+AS dominio", sql)
+        self.assertEqual([int(i) for i, _, _ in pares], list(range(1, 11)))
+        dep = {}
+        for v in m["valores"]:
+            if (v["tabela"], v["coluna"], v["destino"]) == ("TBOID", "ID_TBTIPOOID", "oid_icp.tipo_oid"):
+                dep.setdefault(v["valor_origem"], set()).add(v["valor_destino"])
+        for _, rotulo, dominio in pares:
+            self.assertEqual(dep.get(rotulo), {dominio}, rotulo)
+        # os rótulos que o produto sabe classificar não podem cair em 'outro'
+        self.assertEqual(sum(1 for _, _, d in pares if d != "outro"), 6)
+
+    def test_conselho_do_oid_pelo_catalogo_oficial(self):
+        m = mapa.carregar_execucao()
+        c = [c for c in m["colunas_decl"] if c["tabela"] == "TBOID" and c["destino"] == "oid_icp.conselho_classe_id"]
+        self.assertEqual([(x["coluna"], x["via"]) for x in c], [("ID_TBCONSPROF", "ref:TBCONSPROF>COD_CONSELHO_PROF")])
+        plano = {p["tabela"]: p for p in carga_mapa.planejar(m, NA_IMAGEM | {"TBCONSPROF"})}
+        self.assertIn("conselho_classe_id", {x["destino"] for x in plano["TBOID"]["colunas"]["oid_icp"]})
+
 
 if __name__ == "__main__":
     unittest.main()

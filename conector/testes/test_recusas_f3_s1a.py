@@ -151,6 +151,7 @@ class Opcoes(unittest.TestCase):
     def test_conselho_apelidos(self):
         self.assertEqual(depara.norm_conselho("OUT"), "OUTROS")
         self.assertEqual(depara.norm_conselho("CRB"), "OUTROS")
+        self.assertEqual(depara.norm_conselho("CRFA"), "CREFONO")   # X-provas: fonoaudiologia na origem
         self.assertEqual(depara.norm_conselho("crm"), "CRM")
         self.assertIsNone(depara.norm_conselho(""))
 

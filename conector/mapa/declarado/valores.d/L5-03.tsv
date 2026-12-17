@@ -32,3 +32,11 @@ TBOID	ID_TBTIPOOID	oid_icp.tipo_oid	RESPONSÁVEL	responsavel	r5 ADR 0006/0007: n
 TBOID	ID_TBTIPOOID	oid_icp.tipo_oid	Responsável	responsavel	r5 ADR 0006/0007: nome público do campo de OID da ICP-Brasil
 TBOID	ID_TBTIPOOID	oid_icp.tipo_oid	RESPONSAVEL	responsavel	r5 ADR 0006/0007: nome público do campo de OID da ICP-Brasil
 TBOID	ID_TBTIPOOID	oid_icp.tipo_oid	Responsavel	responsavel	r5 ADR 0006/0007: nome público do campo de OID da ICP-Brasil
+TBOID	ID_TBTIPOOID	oid_icp.tipo_oid	Número de registro	registro_conselho	X-provas: rótulo real da lista da origem (ensaio pc17), número do registro no conselho
+TBOID	ID_TBTIPOOID	oid_icp.tipo_oid	UF de registro	uf_conselho	X-provas: rótulo real da lista da origem (ensaio pc17), UF do registro no conselho
+TBOID	ID_TBTIPOOID	oid_icp.tipo_oid	CPF do paciente	cpf	X-provas: rótulo real da lista da origem (ensaio pc17)
+TBOID	ID_TBTIPOOID	oid_icp.tipo_oid	CNPJ da unidade de saúde	cnpj	X-provas: rótulo real da lista da origem (ensaio pc17)
+TBOID	ID_TBTIPOOID	oid_icp.tipo_oid	Entidades de Classe	outro	X-provas: nó da árvore de OID, sem campo próprio no certificado
+TBOID	ID_TBTIPOOID	oid_icp.tipo_oid	Conselho	outro	X-provas: nó do conselho na árvore de OID, sem campo próprio (o conselho vai em conselho_classe_id)
+TBOID	ID_TBTIPOOID	oid_icp.tipo_oid	Dados do paciente	outro	X-provas: nó da árvore de OID, sem campo próprio no certificado
+TBOID	ID_TBTIPOOID	oid_icp.tipo_oid	Dados da unidade de saude	outro	X-provas: nó da árvore de OID, sem campo próprio no certificado (rótulo da origem sem acento)

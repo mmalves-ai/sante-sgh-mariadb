@@ -85,6 +85,8 @@ CREATE TABLE TBALERTA (ID INTEGER NOT NULL PRIMARY KEY, NOME VARCHAR(40) NOT NUL
   REPETIR_ACRITERIODOUSR CHAR(1), REPETIR_HORAS SMALLINT, REPETIR_MINUTOS SMALLINT, GRAVAR_LOG CHAR(1));
 CREATE TABLE TBTPACAOAUDIT (ID SMALLINT NOT NULL PRIMARY KEY, OLD_COD_TP_ACAO_AUDITORIA SMALLINT, NOME VARCHAR(80));
 CREATE TABLE TBCBOSUS (ID INTEGER NOT NULL PRIMARY KEY, COD VARCHAR(6));
+CREATE TABLE TBCONSPROF (ID SMALLINT NOT NULL PRIMARY KEY, COD_CONSELHO_PROF VARCHAR(7) NOT NULL,
+  NOME VARCHAR(70) NOT NULL, ID_TBTISSCONSPROF SMALLINT NOT NULL);
 """ + "\n".join(_create(t) for t in TABELAS + CADEIA) + "\n"
 
 A, B, C, D, Z = "USR.ANA", "USR.BETO", "USR.CAIO", "USR.DORA", "USR.NINGUEM"
@@ -112,6 +114,8 @@ PREPARO_DESTINO = (
     "INSERT INTO estabelecimento () VALUES ();\n"
     "INSERT INTO ocupacao_cbo (codigo_cbo, descricao, criado_em) VALUES ('%s', 'Ocupação exemplo', UTC_TIMESTAMP(3));\n"
     "INSERT INTO preferencia_usuario (usuario_id, criado_em) VALUES (%d, UTC_TIMESTAMP(3));\n"
+    # X-provas: conselho do OID pelo de-para oficial (sigla); INSERT IGNORE: outras fatias usam o mesmo código
+    "INSERT IGNORE INTO conselho_classe (codigo_tiss, sigla, descricao, criado_em) VALUES ('06', 'CRM', 'Conselho exemplo um', UTC_TIMESTAMP(3));\n"
     % (CBO_VALIDO, id_externo("TBUSERS", A)))
 
 
@@ -122,6 +126,7 @@ def _linha(t, **v):
 def linhas(r, ins):
     ts = datetime.datetime(2025, 3, 10, 8, 30)
     # --- cadastros (TBOID, TBTPMINISTCER, TBTPACAOAUDIT) ---
+    ins("TBCONSPROF", [7, "CRM", "Conselho exemplo um", 6])   # só origem do conselho do OID (catálogo oficial)
     for i in range(1, 13):
         oid = "9.99.%d.%d" % (1 + i % 3 if i != 12 else 1, 100 + (3 if i == 12 else i))
         descr = "Atributo exemplo %d" % i if i != 4 else "  Atributo\r\ncom quebra  "
