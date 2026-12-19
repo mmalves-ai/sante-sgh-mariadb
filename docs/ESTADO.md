@@ -2,6 +2,40 @@
 
 Atualizado em: 2026-11-20, 23:00. **Em andamento, sem parar** (dono). Retome por `docs/obra/passagens/RETOMADA.md`.
 
+## ⚠ Pendente agora (dono, 19/12/2026): leia antes de qualquer outro comando
+
+**Só faltam as 3 correções de memória do motor da carga.** Todo agente, em qualquer ferramenta, avisa o dono disso no
+início da sessão e pergunta se começa por elas.
+
+**Situação:**
+- O ensaio do zero pc18 (execução 117, cliente `ensaio_pc18`) fechou em 19/12 pelo critério 226: execução única e
+  0 divergentes em 1.699 entidades.
+- O detalhe está em `docs/obra/linhas-fora-da-carga.md`.
+- O painel 5310 aponta para `ensaio_pc18`.
+
+**As 3 correções** (`conector/sante_conector/paralelo.py`):
+1. **Contagem por faixa** no lugar de `origem`, `vistas` e `existente` linha a linha nas tabelas grandes carregadas em
+   banco vazio. Junções medidas no pc18:
+   - auditoria: 5,8 → 8,8 GB;
+   - cópia de trabalho da evolução: 4,4 → 7,3 GB;
+   - evolução do paciente: 3,1 → 5,8 GB.
+2. **Gravador reciclado** (processo novo) depois de uma tabela grande. Ele chegou a 11,9 GB, e a evolução gravou 20% mais
+   devagar.
+3. **Troca (swap) fora da conta do freio de memória**, a confirmar. O freio ficou preso 4h07 em 18/12 e travou 8 vezes no
+   total.
+
+**Estimativa:**
+- cerca de 1 dia (11 a 16 h): código, revisão, ci-sim VERDE e medição pelo caminho real, recarregando só as 3 tabelas
+  grandes;
+- depois, um ensaio do zero de prova, de ~45 h.
+
+Produção depende ainda da LGPD F5.1 e dos itens da decisão 227.
+
+**Na volta da máquina:**
+- subir o painel: `API_MODULOS=todos CLIENTE_PADRAO=ensaio_pc18 REDE_PADRAO=prontocardio SEM_BUILD=1 tools/dev/subir-login.sh subir`;
+- conferir os containers;
+- religar `tools/obra/vigia-disco.sh 130`.
+
 ## Fase atual
 
 | Fase | Marco | Status | Observação |
