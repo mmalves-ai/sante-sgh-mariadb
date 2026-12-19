@@ -46,6 +46,7 @@ A tabela da origem não é copiada por desenho, e a prova confere se a informaç
 | Prova | Situação | Dano |
 |---|---|---|
 | Atendimento × conta (ATCONTA) | **Defeito da prova.** Os 224.431 vínculos estão gravados. A prova não via as contas externas (entidade `conta_hospitalar#2`). Corrigida (cefc9211f). | nenhum |
+| Atendimento × conta (ATCONTA), no pc18 | Ainda falha com a correção: 218.248 pares na origem, 198.476 iguais no destino, 19.772 só na origem, 1 só no destino. **Causa provada por contagem** (abaixo). | nenhum a baixo |
 | Índice de pessoas por documento (TBPESSOA) | **Defeito da prova.** Os 3.187 documentos estão no destino com o tipo certo. A prova exigia igualdade exata, e o destino tem mais pessoas que a origem. Corrigida: tipo de prova "cobertura" (cefc9211f). | nenhum |
 | Inscrição no conselho do RPA (RPRPA_TBCBOPRO; RPA é o recibo de pagamento a autônomo) | **Defeito da prova** em 4.639 de 4.812, e **falta real** em 173: o produto não liga o RPA à inscrição do profissional, só ao profissional. | baixo: o profissional está certo |
 | 19 listas fixas do sistema (dias, tipos, situações, finalidades) | **Defeito da prova.** O rótulo foi presumido e o real é outro. A informação está no destino. Corrigida (cefc9211f). | nenhum |
@@ -65,3 +66,33 @@ A tabela da origem não é copiada por desenho, e a prova confere se a informaç
   - inscrição do conselho no RPA;
   - filiação "só mãe" ou "só pai";
   - tipo de controle da operadora.
+
+## Ensaio pc18 (execução 117, cefc9211f, concluída em 19/12/2026 12h03)
+
+Execução única, sem pausa nem falha: gravação de 38h41 (164.089.865 de 166.527.245 linhas), conferência de 5h01.
+
+| Critério (decisão 226) | Resultado |
+|---|---|
+| Execução única | sim |
+| Divergentes | **0** em 1.699 entidades |
+| Recusas | 815, as mesmas regras e números do pc17 |
+| Filtradas com prova | 13 regras, as mesmas e com os mesmos números da execução 111 |
+| Provas de "não copiar" | 6 com conferido = 0, todas com causa: TBDIGITAR_FILIACAO, RPRPA_TBCBOPRO, CDTPCTRCONTRAT, TBLOCSUS e TBDISPON (seção 3) e ATCONTA (abaixo) |
+| Tipo do OID ICP-Brasil | corrigido: registro_conselho 15, uf_conselho 14, especialidade 15, cpf 1, cnpj 1, cnes 1, outro 38; vínculo com o conselho em 56 de 85 |
+| Valores de exame estruturado (36) | as 36 entram em `descartada_lixo` (só o rótulo do elemento, sem resultado, unidade nem faixa) |
+
+### ATCONTA: os 19.772 pares só na origem
+
+Os 224.431 vínculos atendimento × conta estão gravados (208.034 de contas externas e 16.397 de contas de internação). A
+comparação por par, refeita fora do motor, reproduz o número do motor (198.477). Os pares que faltam:
+
+| Pares | O que são | Dano |
+|---:|---|---|
+| 10.100 | O registro é a **própria ficha do atendimento**, que não tem conta na origem. No destino a ficha é o mesmo atendimento (10.100 de 10.100), e não existe conta a ligar. | nenhum |
+| 9.640 | O registro **não existe em nenhuma tabela da origem** (ficha, internação, conta de internação ou conta externa): ligação órfã. Em 9.617 deles o mesmo atendimento tem outro registro válido, que está ligado. | nenhum |
+| 32 | O registro é de conta externa cuja ficha não existe na origem: conta sem atendimento (pendência `atendimento_ausente_migrado`). | baixo |
+
+A ligação pela internação (16.292 contas externas de internação ligam o atendimento pela internação, não pela ficha) não
+muda a contagem: esses pares já entram pelo registro da conta de internação. A prova segue `derivado` (igual linha a
+linha) e falha por desenho nos dois primeiros grupos; não é perda da carga. Pelo critério 226 (dano baixo não reabre
+ensaio), **o ensaio pc18 está concluído.**
