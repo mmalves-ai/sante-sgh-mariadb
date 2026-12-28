@@ -10,6 +10,7 @@
 //   POST /api/faturamento/kits                           faturamento.regra.editar (cadastro do kit com os componentes)
 //   GET  /api/faturamento/itens-cobranca?termo=          faturamento.regra.editar (itens para o cadastro do kit)
 //   POST /api/faturamento/contas/:id/transferencias      faturamento.auditoria.ajustar (itens para outra conta)
+//   GET/POST /api/faturamento/caixas-cadastro          faturamento.regra.editar (caixas do balcão e operadores)
 // As gravações levam Idempotency-Key e passam pelo executor (trilha e autoria na mesma transação).
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
 import type { ContextoNucleo, Executor, Leitor, NucleoProprio } from '@sgh/nucleo';
@@ -25,6 +26,7 @@ import {
   movimentosContaPropria,
   type NomeOperacaoMovimentos,
 } from './conta-movimentos-propria.js';
+import { caixasDoCadastro } from './caixa-cadastro-propria.js';
 
 export const SERVICO_MOVIMENTOS_CONTA = Symbol('SERVICO_MOVIMENTOS_CONTA');
 const EXECUTOR = 'executor: trilha e autoria na mesma transação';
@@ -153,6 +155,22 @@ export class MovimentosContaController {
         ...objeto(corpo),
         contaId: inteiro(id, 'id'),
       }),
+    );
+  }
+
+  @Get('faturamento/caixas-cadastro')
+  @Permissao('faturamento.regra.editar')
+  caixas(@Req() req: RequisicaoAutorizada) {
+    return this.rodar(() => this.s().ler(ctxDe(req, 'caixa-cadastro'), (l, est) => caixasDoCadastro(l, est)));
+  }
+
+  @Post('faturamento/caixas-cadastro')
+  @HttpCode(200)
+  @Permissao('faturamento.regra.editar')
+  @AuditadoNoHandler(EXECUTOR)
+  gravarCaixa(@Body() corpo: unknown, @Req() req: RequisicaoAutorizada) {
+    return this.rodar(() =>
+      this.s().gravar('caixa.gravar', contextoOperacao(req, 'caixa-cadastro'), objeto(corpo)),
     );
   }
 

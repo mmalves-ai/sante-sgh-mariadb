@@ -41,6 +41,7 @@ import { estornarItem, lancarItem, totalDosItens } from './operacoes.js';
 import { lancarLinhasDoKit } from './kit-lancamento.js';
 import { conferirLancamentoNoPeriodo } from './conta-periodos-propria.js';
 import { type PrecoVigente, precoVigente, tabelasDePreco } from './preco-conta.js';
+import { opGravarCaixa } from './caixa-cadastro-propria.js';
 import { criticarCoberturaDoItemConta } from './cobertura-item-conta.js';
 
 type Linha = Record<string, unknown>;
@@ -1074,6 +1075,7 @@ export const OPERACOES_MOVIMENTOS = {
   'kit.cadastrar': opCadastrarKit,
   transferir: opTransferir,
   'item.excluir': estornarItem,
+  'caixa.gravar': opGravarCaixa,
 } as const;
 export type NomeOperacaoMovimentos = keyof typeof OPERACOES_MOVIMENTOS;
 

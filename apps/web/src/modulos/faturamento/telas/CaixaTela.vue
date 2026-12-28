@@ -18,10 +18,12 @@ import {
   receber,
 } from '../api-faturamento.js';
 import AvisoFaturamento from '../componentes/AvisoFaturamento.vue';
+import CadastroCaixas from '../componentes/CadastroCaixas.vue';
 import CartaoRecebimento, { type CartaoEscolhido } from '../componentes/CartaoRecebimento.vue';
 import ErroFaturamento from '../componentes/ErroFaturamento.vue';
 import MensagemFaturamento from '../componentes/MensagemFaturamento.vue';
 import { numero, quando, reais, usarFaturamento } from '../usar-faturamento.js';
+import { pode as tem } from '../../../casca/sessao/pode.js';
 
 const { t } = useI18n();
 const qc = useQueryClient();
@@ -222,6 +224,7 @@ const opcoesOrcamento = computed(() => [
         </form>
       </template>
     </template>
+    <CadastroCaixas v-if="tem('faturamento.regra.editar')" />
     <h2>{{ t('faturamento.caixa.recibos') }}</h2>
     <label
       ><input v-model="antigos" type="checkbox" data-testid="cx-antigos" />

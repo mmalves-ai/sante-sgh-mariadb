@@ -1970,7 +1970,7 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghFaturamento {
       if (!caixa)
         throw recusa(
           'sem-caixa',
-          'Você não é operador de nenhum caixa de recebimento ativo neste estabelecimento.',
+          'Você não é operador de nenhum caixa ativo neste hospital. Peça ao responsável pelo faturamento para incluir você em Recibos e caixa, Caixas e operadores.',
         );
       const numero = await tx.proximoNumero('sessao_caixa');
       return tx.incluir('sessao_caixa', {
