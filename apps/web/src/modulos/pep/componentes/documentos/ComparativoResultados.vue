@@ -5,7 +5,7 @@
 import { SanteAlerta, SanteBotao, SanteSelecao } from '@sgh/ui';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import MensagemErro from '../../../../casca/MensagemErro.vue';
+import MensagemErro from '../ErroProntuario.vue';
 import {
   type Comparativo,
   excluirFiltro,

@@ -10,12 +10,26 @@
 // Melhoria: a recusa de negócio da abertura (motivo inexistente, sessão sem conta) responde como recusa, não como 503.
 // A rota de demonstração (só AMBIENTE=dev) abre o "prontuário" de um paciente SINTÉTICO de recurso novo
 // (vínculo sempre exigido), para provar a decisão em passos e o diálogo no E2E até o PEP (M15).
+import { randomUUID } from 'node:crypto';
 import { emitirAvisoClinicoNaTx, TABELAS_EMISSAO_AVISO_CLINICO } from '../pep/aviso-clinico-emissao.js';
-import { Body, Controller, Get, HttpCode, Inject, NotFoundException, Param, Post, Req } from '@nestjs/common';
 import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Inject,
+  NotFoundException,
+  Optional,
+  Param,
+  Post,
+  Req,
+} from '@nestjs/common';
+import {
+  definicaoParametro,
   EVENTOS_AUDITAVEIS,
   type EmergenciaAberta,
   esquemaPedidoEmergencia,
+  type MotivosEmergencia,
   PERMISSOES_ACESSO,
 } from '@sgh/contratos';
 import {
@@ -23,10 +37,13 @@ import {
   emergenciaVigente,
   exigeVinculo,
   fimDaEmergencia,
+  MOTIVOS_EMERGENCIA,
   prazoEmergencia,
   recusaDaEmergencia,
   type VinculoAssistencialPort,
+  VinculoSintetico,
 } from '@sgh/dominio-acesso';
+import { resolverParametro, valorTipado } from '@sgh/dominio-config';
 import { definirOperacao, ErroOperacao, type Executor, type Leitor, recusa } from '@sgh/nucleo';
 import { z } from 'zod';
 import { CONFIGURACAO, type Configuracao } from '../../configuracao.js';
@@ -40,6 +57,7 @@ import type { RegistradorTrilha } from '../../autorizacao/trilha.js';
 import { CABECALHO_CSRF, COOKIE_CSRF, lerCookie } from '../../sessao/cookies.js';
 import { ErroSessao, type ServicoSessao } from '../../sessao/servico-sessao.js';
 import { ALERTA_AUDITOR, type AlertaAuditor } from './alerta.js';
+import { FONTE_CONFIGURACAO, type FonteConfiguracao } from '../config/configuracao-fonte.js';
 import { SERVICO_SESSAO } from './acesso.controller.js';
 
 export const REGISTRO_EMERGENCIA = Symbol('REGISTRO_EMERGENCIA');
@@ -56,6 +74,13 @@ export interface AberturaRegistrada {
   readonly fim: Date;
   /** O alerta ao Auditor já está no outbox da mesma transação (banco do cliente). */
   readonly alertaNaOutbox?: boolean;
+}
+
+/** Motivo ativo da lista do hospital, com o prazo próprio (null: o do hospital). */
+export interface MotivoEmergencia {
+  readonly codigo: string;
+  readonly descricao: string;
+  readonly prazoMinutos: number | null;
 }
 
 /** Onde a abertura fica: acesso_emergencial com a trilha (banco do cliente) ou memória (fonte sintética). */
@@ -76,6 +101,10 @@ export interface RegistroEmergencia {
     correlacao: string;
   }): Promise<AberturaRegistrada>;
   vigente(hospital: string, login: string, idPaciente: number): Promise<{ id: string; fim: Date } | null>;
+  /** Motivos ativos da lista do hospital. */
+  motivos(): Promise<readonly MotivoEmergencia[]>;
+  /** A conta representa um profissional ativo com inscrição ativa no conselho? null: vale o perfil da sessão. */
+  temConselho(login: string): Promise<boolean | null>;
 }
 
 /** Registro em memória (dev/ci sintético); a trilha vai ao registrador (memória). */
@@ -90,10 +119,25 @@ export class RegistroEmergenciaMemoria implements RegistroEmergencia {
     inicio?: Date;
     motivo?: string;
   }[] = [];
-  constructor(private readonly trilha: RegistradorTrilha) {}
+  /** `existe`: os pacientes que esta memória conhece (padrão: só o da demonstração). */
+  constructor(
+    private readonly trilha: RegistradorTrilha,
+    private readonly existe: (idPaciente: number) => boolean = (id) => id === PACIENTE_DEMONSTRACAO.id,
+  ) {}
+  motivos() {
+    return Promise.resolve(
+      Object.entries(MOTIVOS_EMERGENCIA).map(([codigo, descricao]) => ({
+        codigo,
+        descricao,
+        prazoMinutos: null,
+      })),
+    );
+  }
+  temConselho() {
+    return Promise.resolve(null);
+  }
   async abrir(a: Parameters<RegistroEmergencia['abrir']>[0]): Promise<AberturaRegistrada> {
-    // Só o paciente sintético da demonstração existe na fonte sintética.
-    if (a.idPaciente !== PACIENTE_DEMONSTRACAO.id) throw new ErroPacienteInexistente();
+    if (!this.existe(a.idPaciente)) throw new ErroPacienteInexistente();
     const inicio = new Date();
     const fim = fimDaEmergencia(inicio, a.minutos);
     // Número da abertura em memória: crescente entre reinícios (o alerta e o Mailpit não confundem aberturas).
@@ -137,6 +181,21 @@ export class RegistroEmergenciaMemoria implements RegistroEmergencia {
   }
 }
 
+/** O motivo no formato de código que o e-mail do Auditor aceita (sem acento nem espaço). */
+export const codigoDoAlerta = (motivo: string): string =>
+  motivo
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/[^A-Za-z0-9._:-]/g, '-');
+
+const TEXTO_RECUSA: Readonly<Record<string, string>> = {
+  'sem-permissao': 'O seu perfil não tem o acesso de emergência.',
+  'sem-conselho': 'O acesso de emergência é só para profissional com registro ativo no conselho de classe.',
+  'justificativa-curta': 'Escreva a justificativa com pelo menos 15 caracteres.',
+  'justificativa-longa': 'A justificativa tem mais de 500 caracteres.',
+  'reautenticacao-necessaria': 'Confirme a sua senha.',
+};
+
 /** Paciente SINTÉTICO da demonstração (nenhum dado real; recurso novo: vínculo sempre exigido). */
 export const PACIENTE_DEMONSTRACAO = { id: 999_000_001, nome: 'Paciente Fictício Um', prontuario: '000001' };
 
@@ -148,9 +207,55 @@ export class EmergenciaController {
     @Inject(RESOLVEDOR_SESSAO) private readonly resolvedor: ResolvedorSessao,
     @Inject(REGISTRO_EMERGENCIA) private readonly registro: RegistroEmergencia,
     @Inject(ALERTA_AUDITOR) private readonly alerta: AlertaAuditor,
-    @Inject(VINCULO_ASSISTENCIAL) private readonly vinculo: VinculoAssistencialPort,
     @Inject(REGISTRADOR_TRILHA) private readonly trilha: RegistradorTrilha,
+    // Sem o módulo do prontuário no processo, ninguém tem vínculo (falha fechada).
+    @Optional()
+    @Inject(VINCULO_ASSISTENCIAL)
+    private readonly vinculo: VinculoAssistencialPort = new VinculoSintetico(),
+    @Optional() @Inject(FONTE_CONFIGURACAO) private readonly configuracao: FonteConfiguracao | null = null,
   ) {}
+
+  /** Prazo do hospital pelo parâmetro acesso.emergenciaMinutos (estabelecimento ou rede); sem ele, o do ambiente. */
+  private async minutosDoHospital(rede: string, hospital: string, login: string): Promise<number> {
+    const def = definicaoParametro('acesso.emergenciaMinutos');
+    const valores = this.configuracao
+      ? await this.configuracao.valoresParametro(rede, hospital).catch(() => [])
+      : [];
+    if (def && valores.some((v) => v.chave === def.chave)) {
+      const v = valorTipado(
+        def,
+        resolverParametro(
+          def,
+          valores,
+          { rede, empresa: null, estabelecimento: hospital, unidade: null, perfis: [], usuario: login },
+          new Date(),
+        ).valor,
+      );
+      if (typeof v === 'number') return v;
+    }
+    return Number(process.env['ACESSO_EMERGENCIA_MINUTOS'] ?? '');
+  }
+
+  /** Os motivos ativos do hospital; sem o banco, 503 (o diálogo não abre com uma lista inventada). */
+  private async motivosAtivos(): Promise<readonly MotivoEmergencia[]> {
+    try {
+      return await this.registro.motivos();
+    } catch {
+      throw new ErroProblema(
+        'indisponivel',
+        503,
+        'Acesso de emergência indisponível',
+        'Não foi possível ler a lista de motivos; nada foi aberto. Tente de novo em instantes.',
+      );
+    }
+  }
+
+  @Get('emergencias/motivos')
+  @Permissao(PERMISSOES_ACESSO.emergenciaSolicitar)
+  async motivos(): Promise<MotivosEmergencia> {
+    const m = await this.motivosAtivos();
+    return { motivos: m.map(({ codigo, descricao }) => ({ codigo, descricao })) };
+  }
 
   /** Reautenticação: sessão real, CSRF e a senha conferida de novo (SBIS-07). */
   private async reautenticar(req: RequisicaoAutorizada, senha: string): Promise<number> {
@@ -196,17 +301,6 @@ export class EmergenciaController {
         'Dados inválidos',
         'Escolha o motivo e escreva a justificativa (de 15 a 500 caracteres).',
       );
-    const reautenticadoEm = await this.reautenticar(req, r.data.senha);
-    const recusa = recusaDaEmergencia({
-      permissoes: new Set(a.sessao.permissoes),
-      temConselho: a.sessao.perfil?.complementares.includes('assistencial-com-conselho') ?? false,
-      motivo: r.data.motivo,
-      justificativa: r.data.justificativa,
-      reautenticadoEm,
-      agora: Date.now(),
-    });
-    if (recusa)
-      throw new ErroProblema('sem-permissao', 403, 'Quebra de vidro não permitida', `Motivo: ${recusa}.`);
     // Decisão do dono (b): o administrador da plataforma não é usuário do cliente (não tem usuario.id numérico); a quebra
     // de vidro grava o idUsuario e é pessoal: recusada a esse ator.
     if (a.sessao.usuario.ator === 'plataforma')
@@ -216,9 +310,37 @@ export class EmergenciaController {
         'Quebra de vidro não permitida',
         'A quebra de vidro é de um usuário do cliente; o administrador da plataforma não a abre.',
       );
+    const reautenticadoEm = await this.reautenticar(req, r.data.senha);
     const login = a.sessao.usuario.login ?? a.sessao.usuario.id;
     const hospital = a.sessao.estabelecimentoAtivo ?? '';
     const rede = a.sessao.rede ?? '';
+    const motivos = await this.motivosAtivos();
+    // Falha ao conferir o conselho: sem conselho (falha fechada). Sem o banco, o perfil da sessão responde.
+    const conselho = await this.registro.temConselho(login).catch(() => false);
+    const recusa = recusaDaEmergencia({
+      permissoes: new Set(a.sessao.permissoes),
+      temConselho: conselho ?? a.sessao.perfil?.complementares.includes('assistencial-com-conselho') ?? false,
+      motivo: r.data.motivo,
+      motivosAtivos: new Set(motivos.map((m) => m.codigo)),
+      justificativa: r.data.justificativa,
+      reautenticadoEm,
+      agora: Date.now(),
+    });
+    if (recusa === 'motivo-invalido')
+      throw new ErroProblema(
+        'recusa-de-negocio',
+        409,
+        'Motivo não cadastrado',
+        'Este motivo não está na lista do hospital. Escolha outro.',
+        { codigo: 'motivo-inexistente' },
+      );
+    if (recusa)
+      throw new ErroProblema(
+        'sem-permissao',
+        403,
+        'Acesso de emergência não permitido',
+        TEXTO_RECUSA[recusa],
+      );
     let aberta: AberturaRegistrada;
     try {
       aberta = await this.registro.abrir({
@@ -230,7 +352,10 @@ export class EmergenciaController {
         atendimento: r.data.atendimento ?? null,
         motivo: r.data.motivo,
         justificativa: r.data.justificativa,
-        minutos: prazoEmergencia(Number(process.env['ACESSO_EMERGENCIA_MINUTOS'] ?? '')),
+        minutos: prazoEmergencia(
+          motivos.find((m) => m.codigo === r.data.motivo)?.prazoMinutos ??
+            (await this.minutosDoHospital(rede, hospital, login)),
+        ),
         estacao: estacaoDaRequisicao(req),
         enderecoIp: req.sghComo ? null : (req.ip ?? '').replace(/[^0-9a-fA-F:.]/g, '').slice(0, 45) || null,
         correlacao: correlacaoDaRequisicao(req, 'emergencia'),
@@ -268,7 +393,8 @@ export class EmergenciaController {
           hospital,
           idEmergencia: aberta.id,
           idUsuario: a.sessao.usuario.id,
-          motivo: r.data.motivo,
+          // O e-mail só aceita código: o hospital pode ter posto espaço ou acento no dele.
+          motivo: codigoDoAlerta(r.data.motivo),
           inicio: aberta.inicio.toISOString(),
           fim: aberta.fim.toISOString(),
         });
@@ -345,10 +471,10 @@ export interface NucleoEmergencia {
  */
 export const PONTO_ALERTA_EMERGENCIA = 'acesso.emergencia.aberta';
 /**
- * O relay já entrega este ponto à fila de e-mail? Enquanto for false, a abertura devolve alertaNaOutbox: false e o
- * controlador enfileira o alerta direto (o Auditor nunca fica sem aviso). Vira true junto com o mapeamento no relay.
+ * O relay do worker entrega este ponto à fila de e-mail (TIPO_DO_EMAIL em relay-outbox.ts): o alerta sai do outbox, com
+ * nova tentativa enquanto a fila estiver fora, e o controlador não enfileira de novo.
  */
-export const RELAY_ENTREGA_ALERTA_EMERGENCIA = false;
+export const RELAY_ENTREGA_ALERTA_EMERGENCIA = true;
 
 const ABRIR_EMERGENCIA = definirOperacao({
   // O nome da operação é o código auditável da quebra de vidro: é o que o histórico de acessos ao prontuário procura.
@@ -417,7 +543,7 @@ const ABRIR_EMERGENCIA = definirOperacao({
         hospital: e.hospital,
         idEmergencia: String(r.id),
         idUsuario: String(ctx.usuario),
-        motivo: e.motivo,
+        motivo: codigoDoAlerta(e.motivo),
         inicio: e.inicio.toISOString(),
         fim: e.fim.toISOString(),
       },
@@ -473,10 +599,44 @@ export class RegistroEmergenciaPropria implements RegistroEmergencia {
         usuario: Number(x.usuario['id']),
         correlacao: a.correlacao.slice(0, 64),
         ...(a.enderecoIp ? { enderecoIp: a.enderecoIp } : {}),
-        chaveIdempotencia: `emergencia-${a.correlacao}`.replace(/[^A-Za-z0-9._:-]/g, '-').slice(0, 80),
+        // Única por abertura: a correlação se repete (sem o cabeçalho, é sempre a mesma) e a segunda abertura do
+        // cliente devolveria a primeira, de outro paciente, sem gravar nada.
+        chaveIdempotencia: `emergencia-${randomUUID()}`,
       },
     );
     return { id: String(r.resultado.id), inicio, fim, alertaNaOutbox: RELAY_ENTREGA_ALERTA_EMERGENCIA };
+  }
+
+  async motivos(): Promise<readonly MotivoEmergencia[]> {
+    const l = await this.nucleo.lerSomente({ cliente: this.cliente, correlacao: 'emergencia-motivos' }, (x) =>
+      x.consultar(
+        'SELECT codigo, descricao, prazo_minutos FROM motivo_acesso_emergencial WHERE ativo ORDER BY descricao, id',
+        [],
+        { teto: 200 },
+      ),
+    );
+    return l.map((x) => ({
+      codigo: String(x['codigo']),
+      descricao: String(x['descricao']),
+      prazoMinutos: x['prazo_minutos'] === null ? null : Number(x['prazo_minutos']),
+    }));
+  }
+
+  async temConselho(login: string): Promise<boolean> {
+    const l = await this.nucleo.lerSomente(
+      { cliente: this.cliente, correlacao: 'emergencia-conselho' },
+      (x) =>
+        x.uma(
+          `SELECT ic.id FROM usuario u
+             JOIN usuario_profissional up ON up.usuario_id = u.id AND up.excluido_em IS NULL
+              AND up.vigencia_inicio <= CURRENT_DATE() AND (up.vigencia_fim IS NULL OR up.vigencia_fim >= CURRENT_DATE())
+             JOIN profissional p ON p.id = up.profissional_id AND p.situacao = 'ativo' AND p.excluido_em IS NULL
+             JOIN inscricao_conselho ic ON ic.profissional_id = p.id AND ic.situacao = 'ativa' AND ic.excluido_em IS NULL
+            WHERE u.login = ? AND u.excluido_em IS NULL LIMIT 1`,
+          [login],
+        ),
+    );
+    return l !== null && l !== undefined;
   }
 
   async vigente(hospital: string, login: string, idPaciente: number) {

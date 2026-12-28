@@ -34,6 +34,13 @@ describe('quebra de vidro (regra 8)', () => {
     );
   });
 
+  it('com a lista do hospital, vale só o motivo ativo nela (nem o de fábrica desligado, nem nome herdado)', () => {
+    const motivosAtivos = new Set(['transferencia-uti']);
+    expect(recusaDaEmergencia({ ...pedido, motivo: 'transferencia-uti', motivosAtivos })).toBeNull();
+    expect(recusaDaEmergencia({ ...pedido, motivosAtivos })).toBe('motivo-invalido');
+    expect(recusaDaEmergencia({ ...pedido, motivo: 'toString' })).toBe('motivo-invalido');
+  });
+
   it('prazo configurável dentro do teto; vigência', () => {
     expect(prazoEmergencia(undefined)).toBe(PRAZO_PADRAO_MINUTOS);
     expect(prazoEmergencia(30)).toBe(30);

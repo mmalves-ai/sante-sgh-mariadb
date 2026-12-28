@@ -10,7 +10,7 @@ import { useQuery } from '@tanstack/vue-query';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
-import MensagemErro from '../../../casca/MensagemErro.vue';
+import MensagemErro from '../componentes/ErroProntuario.vue';
 import { listarModelosRegistro } from '../api-registro.js';
 
 const props = defineProps<{ paciente: string }>();

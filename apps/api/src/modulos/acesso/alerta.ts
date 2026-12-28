@@ -3,6 +3,7 @@
 // leva só identificadores e códigos (nunca nome de paciente nem a justificativa). Sem VALKEY_URL (dev sem
 // Valkey), o alerta fica só no log e na trilha, e a resposta diz "sem-fila".
 import { Queue } from 'bullmq';
+import { logger } from '../../logger.js';
 
 export interface AlertaEmergencia {
   readonly rede: string;
@@ -61,19 +62,24 @@ export function prefixoDasFilas(env: NodeJS.ProcessEnv): string {
 }
 
 export function filaDeEmail(rede: string): string {
-  if (!/^[a-z0-9-]{1,63}$/.test(rede)) throw new Error('Código de rede inválido para a fila.');
+  if (!/^[a-z0-9_-]{1,63}$/.test(rede)) throw new Error('Código de rede inválido para a fila.');
   return `email-${rede}`;
 }
 
 export class AlertaPorFila implements AlertaAuditor {
   private readonly filas = new Map<string, Queue>();
-  constructor(private readonly url: string) {
+  /** `cliente`: a fila que o worker lê é a do cliente (o código da rede da sessão pode ser outro). */
+  constructor(
+    private readonly url: string,
+    private readonly cliente: string | null = null,
+  ) {
     const u = new URL(url);
     if (u.protocol !== 'redis:' || !['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname))
       throw new Error('VALKEY_URL: só redis:// em loopback.');
   }
 
-  private fila(rede: string): Queue {
+  private fila(redeDaSessao: string): Queue {
+    const rede = this.cliente ?? redeDaSessao;
     let f = this.filas.get(rede);
     if (!f) {
       const u = new URL(this.url);
@@ -151,5 +157,24 @@ export class AlertaSemFila implements AlertaAuditor {
       sessao: a.idSessao,
     });
     return Promise.resolve('sem-fila');
+  }
+}
+
+/**
+ * O aviso ao Auditor pela fila de e-mail da rede (worker; fora de produção, captura local: regra 6). Sem VALKEY_URL
+ * (dev sem Valkey) ou fora de loopback, só o log e a trilha.
+ */
+export function alertaAuditorDoAmbiente(
+  env: Readonly<Record<string, string | undefined>>,
+  cliente: string | null = null,
+): AlertaAuditor {
+  const semFila = new AlertaSemFila((m, c) => logger.warn(c, m));
+  const url = env['VALKEY_URL']?.trim();
+  if (!url) return semFila;
+  try {
+    return new AlertaPorFila(url, cliente);
+  } catch (e) {
+    logger.warn({ erro: (e as Error).message }, 'aviso ao Auditor sem fila (VALKEY_URL recusada)');
+    return semFila;
   }
 }

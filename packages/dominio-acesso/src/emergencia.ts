@@ -33,6 +33,8 @@ export interface PedidoEmergencia {
   readonly permissoes: ReadonlySet<string>;
   readonly temConselho: boolean;
   readonly motivo: string;
+  /** Códigos dos motivos ativos do hospital; sem a lista, valem os de fábrica. */
+  readonly motivosAtivos?: ReadonlySet<string>;
   readonly justificativa: string;
   readonly reautenticadoEm: number | null;
   readonly agora: number;
@@ -42,7 +44,8 @@ export interface PedidoEmergencia {
 export function recusaDaEmergencia(p: PedidoEmergencia): RecusaEmergencia | null {
   if (!p.permissoes.has('acesso.emergencia.solicitar')) return 'sem-permissao';
   if (!p.temConselho) return 'sem-conselho';
-  if (!(p.motivo in MOTIVOS_EMERGENCIA)) return 'motivo-invalido';
+  if (!(p.motivosAtivos ? p.motivosAtivos.has(p.motivo) : Object.hasOwn(MOTIVOS_EMERGENCIA, p.motivo)))
+    return 'motivo-invalido';
   const j = p.justificativa.trim();
   if (j.length < JUSTIFICATIVA_MIN) return 'justificativa-curta';
   if (j.length > JUSTIFICATIVA_MAX) return 'justificativa-longa';

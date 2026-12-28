@@ -9,7 +9,7 @@ import { useQuery } from '@tanstack/vue-query';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
-import MensagemErro from '../../../casca/MensagemErro.vue';
+import MensagemErro from '../componentes/ErroProntuario.vue';
 import { buscarPalavra, listarRegistros } from '../api-pep.js';
 import CabecalhoProntuario from '../componentes/CabecalhoProntuario.vue';
 import DialogoMotivo from '../componentes/DialogoMotivo.vue';

@@ -21,6 +21,8 @@ import { PORTA_KIT_IMPLANTACAO, PortaKitImplantacaoPropria } from './kit-implant
 import { PORTA_IMPLANTACAO, type PortaImplantacao, portaImplantacaoIndisponivel } from './porta.js';
 import { PortaImplantacaoMemoria } from './porta-memoria.js';
 import { PortaImplantacaoPropria } from './porta-propria.js';
+import { SondaImplantacaoController } from './sonda.controller.js';
+import { provedoresSonda } from './sonda.js';
 
 export interface OpcoesModuloImplantacao {
   /** Porta pronta (testes). */
@@ -50,7 +52,12 @@ export function modulo(ctx: ContextoModulo, opcoes: OpcoesModuloImplantacao = {}
   const porta = opcoes.porta ?? portaDaImplantacao(ctx, scripts);
   return {
     module: ModuloImplantacao,
-    controllers: [ConferenciaInstalacaoController, FumacaServidorController, KitImplantacaoController],
+    controllers: [
+      ConferenciaInstalacaoController,
+      FumacaServidorController,
+      KitImplantacaoController,
+      SondaImplantacaoController,
+    ],
     providers: [
       { provide: PORTA_IMPLANTACAO, useValue: porta },
       { provide: SCRIPTS_DO_PACOTE, useValue: scripts },
@@ -63,6 +70,7 @@ export function modulo(ctx: ContextoModulo, opcoes: OpcoesModuloImplantacao = {}
             ? new PortaKitImplantacaoPropria(ctx.nucleo, ctx.configuracao.clientePadrao)
             : null,
       },
+      ...provedoresSonda(ctx),
       VersaoService,
     ],
     exports: [PORTA_IMPLANTACAO],

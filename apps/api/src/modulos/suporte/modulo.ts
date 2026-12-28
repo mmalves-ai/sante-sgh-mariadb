@@ -20,7 +20,7 @@ import { logger } from '../../logger.js';
 import { nucleoPlataforma } from '../../sessao/fonte-plataforma.js';
 import { fontesSinteticas } from '../../sessao/montar.js';
 import { lerRedePadrao } from '../../sessao/rede.js';
-import { type AlertaAuditor, AlertaPorFila, AlertaSemFila } from '../acesso/alerta.js';
+import { alertaAuditorDoAmbiente, type AlertaAuditor } from '../acesso/alerta.js';
 import { lerEstabelecimentosSinteticos } from '../acesso/estabelecimentos-sinteticos.js';
 import { FonteAcessoSintetica } from '../acesso/fonte-sintetica.js';
 import type { ContextoModulo } from '../registro.js';
@@ -66,15 +66,7 @@ export interface OpcoesModuloSuporte {
  * Sem VALKEY_URL (dev sem Valkey) ou fora de loopback, só o log; o registro do aviso no banco é o que fecha a sessão.
  */
 export function alertaDoSuporte(env: ContextoModulo['env']): AlertaAuditor {
-  const semFila = new AlertaSemFila((m, c) => logger.warn(c, m));
-  const url = env['VALKEY_URL']?.trim();
-  if (!url) return semFila;
-  try {
-    return new AlertaPorFila(url);
-  } catch (e) {
-    logger.warn({ erro: (e as Error).message }, 'aviso ao Auditor do suporte sem fila (VALKEY_URL recusada)');
-    return semFila;
-  }
+  return alertaAuditorDoAmbiente(env);
 }
 
 /** Os serviços do suporte pela regra do módulo; liga os ganchos tardios do "como" na sessão da base. */

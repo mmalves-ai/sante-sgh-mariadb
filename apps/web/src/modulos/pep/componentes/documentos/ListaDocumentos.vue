@@ -5,7 +5,7 @@ import type { DocumentoResumo, DocumentosPaciente } from '@sgh/contratos';
 import { SanteBotao, SanteDialogo } from '@sgh/ui';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import MensagemErro from '../../../../casca/MensagemErro.vue';
+import MensagemErro from '../ErroProntuario.vue';
 import { suspenderDocumento } from '../../api-documentos.js';
 import { dataHoraBr } from '../../formato.js';
 import AvisoConsulta from './AvisoConsulta.vue';

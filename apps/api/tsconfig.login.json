@@ -67,6 +67,8 @@
     "src/versao.spec.ts",
     "vitest.config.ts",
     "vitest.pendente.config.ts",
-    "suite-base.ts"
+    "suite-base.ts",
+    "src/controladores-ligados.spec.ts",
+    "src/modulos/cadastro/acesso-restrito.interceptor.spec.ts"
   ]
 }

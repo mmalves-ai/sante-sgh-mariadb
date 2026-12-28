@@ -3,7 +3,7 @@
 import { useQuery } from '@tanstack/vue-query';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import MensagemErro from '../../../../casca/MensagemErro.vue';
+import MensagemErro from '../../componentes/ErroProntuario.vue';
 import { lerTempos } from '../../api-documentos.js';
 import { dataHoraBr } from '../../formato.js';
 

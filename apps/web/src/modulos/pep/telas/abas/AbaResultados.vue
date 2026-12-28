@@ -5,7 +5,7 @@ import { SanteAlerta, SanteBotao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import MensagemErro from '../../../../casca/MensagemErro.vue';
+import MensagemErro from '../../componentes/ErroProntuario.vue';
 import { darCiencia, lancarExameExterno, lerCabecalho, lerResultados } from '../../api-documentos.js';
 import AvisoConsulta from '../../componentes/documentos/AvisoConsulta.vue';
 import ComparativoResultados from '../../componentes/documentos/ComparativoResultados.vue';

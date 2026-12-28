@@ -9,7 +9,7 @@ import { useQuery } from '@tanstack/vue-query';
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
-import MensagemErro from '../../../casca/MensagemErro.vue';
+import MensagemErro from '../componentes/ErroProntuario.vue';
 import { abrirRegistro, lerAba } from '../api-pep.js';
 import CabecalhoProntuario from '../componentes/CabecalhoProntuario.vue';
 import CamposFormulario from '../componentes/CamposFormulario.vue';

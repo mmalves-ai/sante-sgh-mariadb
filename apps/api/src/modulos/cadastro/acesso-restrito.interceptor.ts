@@ -24,7 +24,7 @@ import {
   type NestInterceptor,
   Optional,
 } from '@nestjs/common';
-import { EVENTOS_AUDITAVEIS } from '@sgh/contratos';
+import { EVENTOS_AUDITAVEIS, PERMISSOES_ACESSO } from '@sgh/contratos';
 import { acessoRestritoPermite, mascararNomesRestritos, pacientesNaResposta } from '@sgh/dominio-cadastro';
 import { PATH_METADATA } from '@nestjs/common/constants';
 import { abrirRetencao, ErroGravacaoIncompleta, foraDaRetencao, type RetencaoEscritas } from '@sgh/nucleo';
@@ -411,15 +411,19 @@ export class InterceptadorAcessoRestrito implements NestInterceptor {
         chaveNaturalAlvo: `paciente-restrito:${decisao.desfecho}`,
       }),
     )?.catch(() => undefined);
+    // A oferta é só de quem pode usá-la (a recepção e quem não tem a permissão recebem só a negativa).
+    const oferece =
+      decisao.desfecho === 'quebra-de-vidro' &&
+      (a.sessao.permissoes ?? []).includes(PERMISSOES_ACESSO.emergenciaSolicitar);
     // O tipo é o da falta de vínculo: a tela do prontuário já oferece a quebra de vidro nele; o código distingue.
     throw new ErroProblema(
       'sem-vinculo',
       403,
       'Paciente com acesso restrito',
-      decisao.desfecho === 'quebra-de-vidro'
-        ? 'O prontuário deste paciente só abre para os profissionais liberados e para quem o atende agora. Em emergência, use a quebra de vidro.'
+      oferece
+        ? 'O prontuário deste paciente só abre para os profissionais liberados e para quem o atende agora. Em emergência, use o acesso de emergência.'
         : 'O prontuário deste paciente só abre para os profissionais liberados e para quem o atende agora.',
-      { quebraDeVidro: decisao.desfecho === 'quebra-de-vidro', codigo: 'paciente-restrito' },
+      { quebraDeVidro: oferece, codigo: 'paciente-restrito' },
     );
   }
 }

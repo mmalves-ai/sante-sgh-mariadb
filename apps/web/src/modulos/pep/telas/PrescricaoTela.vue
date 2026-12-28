@@ -7,7 +7,7 @@ import { useQuery } from '@tanstack/vue-query';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
-import MensagemErro from '../../../casca/MensagemErro.vue';
+import MensagemErro from '../componentes/ErroProntuario.vue';
 import { lerContexto, listarPrescricoes } from '../api-prescricao.js';
 import AlertaAntimicrobiano from '../../qualidade/ccih/componentes/AlertaAntimicrobiano.vue';
 import CabecalhoProntuario from '../componentes/CabecalhoProntuario.vue';

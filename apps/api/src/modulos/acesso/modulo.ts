@@ -6,8 +6,9 @@
 // em dev/ci sem núcleo): sem nenhuma das duas, os controladores do RH e do usuário-modelo não são montados.
 // Integração da onda 2 (ondas finais): com a fonte da gestão, também a gestão, a recertificação, os pedidos de acesso,
 // a consulta do acesso, a comunicação (mensagens, comunicados, avisos), as contas dormentes e o conselho; a identidade
-// (segundo fator) pela porta própria; as contas do banco pela porta própria. Fica fora a emergência ("quebra de
-// vidro"), que depende do alerta ao auditor e do vínculo assistencial ainda sem dono registrado.
+// (segundo fator) pela porta própria; as contas do banco pela porta própria. O acesso de emergência ("quebra de vidro")
+// com o registro próprio (banco do cliente) ou em memória (dev/ci); o alerta ao Auditor e o registro são exportados às
+// guardas do prontuário; o vínculo assistencial é o do módulo do prontuário.
 import { chaveMestra, formulasSenhaMigrada } from '@sgh/dominio-acesso';
 import { randomBytes } from 'node:crypto';
 import type { DynamicModule, Provider, Type } from '@nestjs/common';
@@ -16,6 +17,7 @@ import { fontesSinteticas } from '../../sessao/montar.js';
 import { ligarMapaEstabelecimentos } from '../cadastro/contexto-nucleo.js';
 import { FONTE_CONFIGURACAO, type FonteConfiguracao } from '../config/configuracao-fonte.js';
 import type { ContextoModulo } from '../registro.js';
+import { ALERTA_AUDITOR, type AlertaAuditor, alertaAuditorDoAmbiente } from './alerta.js';
 import { AvisosClinicosController } from './avisos-clinicos.controller.js';
 import { EntradaOidc } from './entrada-oidc.js';
 import { ENTRADA_OIDC, ProvedorIdentidadeController } from './provedor-identidade.controller.js';
@@ -33,6 +35,13 @@ import {
   PortaContasBancoPropria,
   portaContasBancoIndisponivel,
 } from './contas-banco/porta-propria.js';
+import {
+  EmergenciaController,
+  REGISTRO_EMERGENCIA,
+  type RegistroEmergencia,
+  RegistroEmergenciaMemoria,
+  RegistroEmergenciaPropria,
+} from './emergencia.controller.js';
 import { GestaoAcessoController } from './gestao.controller.js';
 import { FONTE_GESTAO, type FonteGestao, fonteGestaoMemoria } from './gestao-fonte.js';
 import { IdentidadeController, SERVICO_IDENTIDADE } from './identidade/identidade.controller.js';
@@ -60,6 +69,8 @@ export interface OpcoesModuloAcesso {
   readonly executorSaneamento?: ExecutorSaneamento | null;
   /** A fonte da gestão do acesso (montagem do integrador ou testes). */
   readonly fonteGestao?: FonteGestao;
+  /** Testes: o alerta ao Auditor do acesso de emergência. */
+  readonly alertaAuditor?: AlertaAuditor;
 }
 
 /** A porta e o executor do saneamento pela regra do módulo. */
@@ -148,6 +159,8 @@ export async function moduloAcesso(
       PedidosAcessoGestaoController,
       ConsultaAcessoController,
     );
+  const emergencia = emergenciaDoModulo(ctx);
+  if (emergencia) controllers.push(EmergenciaController);
   const identidade = identidadeDoModulo(ctx);
   if (identidade) {
     controllers.push(IdentidadeController);
@@ -176,6 +189,17 @@ export async function moduloAcesso(
         provide: ENTRADA_OIDC,
         useValue: ctx.nucleo && cliente ? new EntradaOidc(undefined, cofreDaEntrada(ctx.env)) : null,
       },
+      ...(emergencia
+        ? [
+            { provide: REGISTRO_EMERGENCIA, useValue: emergencia },
+            {
+              provide: ALERTA_AUDITOR,
+              useValue:
+                opcoes.alertaAuditor ??
+                alertaAuditorDoAmbiente(ctx.env, ctx.nucleo ? (cliente ?? null) : null),
+            },
+          ]
+        : []),
       ...(identidade ? [{ provide: SERVICO_IDENTIDADE, useValue: identidade }] : []),
       ...(gestao
         ? [
@@ -195,8 +219,20 @@ export async function moduloAcesso(
       PORTA_CONTAS_BANCO,
       ...comunicacao.exports,
       ...(gestao ? [FONTE_GESTAO] : []),
+      ...(emergencia ? [REGISTRO_EMERGENCIA, ALERTA_AUDITOR] : []),
     ],
   };
+}
+
+/** O registro do acesso de emergência: próprio com o núcleo; memória só em dev/ci sintético; senão, sem a rota. */
+function emergenciaDoModulo(ctx: ContextoModulo): RegistroEmergencia | null {
+  const cliente = ctx.configuracao.clientePadrao;
+  if (ctx.nucleo && cliente) return new RegistroEmergenciaPropria(ctx.nucleo, cliente);
+  if (!ctx.nucleo && fontesSinteticas(ctx.env)) {
+    // Os pacientes sintéticos ficam na memória dos outros módulos: aqui, todo paciente existe.
+    return new RegistroEmergenciaMemoria(ctx.trilha, () => true);
+  }
+  return null;
 }
 
 /** A porta das contas do banco pela regra do F2-L: própria com o núcleo, memória só em dev/ci sintético. */

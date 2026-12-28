@@ -20,7 +20,7 @@ import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
-import MensagemErro from '../../../casca/MensagemErro.vue';
+import MensagemErro from '../componentes/ErroProntuario.vue';
 import { ErroApi } from '../../../casca/erros/problem-details.js';
 import {
   abrirPdf,

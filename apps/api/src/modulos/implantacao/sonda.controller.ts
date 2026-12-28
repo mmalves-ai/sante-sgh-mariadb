@@ -48,8 +48,8 @@ type Resultado = { ok: boolean; detalhe: string };
 export class SondaImplantacaoController {
   constructor(
     @Inject(PORTA_SONDA) private readonly porta: PortaSonda,
-    @Inject(FONTE_CONFIGURACAO) private readonly fonte: FonteConfiguracao,
-    @Inject(CATALOGO_OPERACOES) private readonly catalogo: CatalogoOperacoesLiberacao,
+    @Optional() @Inject(FONTE_CONFIGURACAO) private readonly fonte: FonteConfiguracao | null,
+    @Optional() @Inject(CATALOGO_OPERACOES) private readonly catalogo: CatalogoOperacoesLiberacao | null,
     @Inject(CONFIGURACAO) private readonly cfg: Configuracao,
     private readonly versaoService: VersaoService,
     @Optional() @Inject(SERVICO_SESSAO) private readonly sessoes: ServicoSessao | null = null,
@@ -113,6 +113,8 @@ export class SondaImplantacaoController {
       };
     });
     await medir('recusa-negocio', async () => {
+      // Sem o módulo da configuração no processo não há como provar a recusa: a sonda não fica verde.
+      if (!this.fonte || !this.catalogo) return { ok: false, detalhe: 'liberação indisponível' };
       const producao = this.cfg.ambiente === 'producao';
       const login = (process.env['SONDA_LOGIN'] ?? '').trim();
       const grava =

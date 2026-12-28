@@ -8,7 +8,13 @@ import {
   MAX_TENTATIVAS_RELAY,
   type NucleoRelay,
 } from './relay-outbox-proprio.js';
-import { conexaoValkey, dadosDoJobOutbox, filaDeEventos, type PendenteOutbox } from './relay-outbox.js';
+import {
+  conexaoValkey,
+  dadosDoJobOutbox,
+  filaDeEventos,
+  type PendenteOutbox,
+  tipoDoEmail,
+} from './relay-outbox.js';
 
 describe('relay da outbox no worker', () => {
   it('fila de eventos por cliente (sem ":" no nome, que o BullMQ recusa)', () => {
@@ -112,5 +118,13 @@ describe('relay da outbox no worker', () => {
     ]);
     expect(comandos[2]![2]).toBe('erro');
     expect(esperaDaTentativa(20)).toBe(600_000);
+  });
+});
+
+describe('alerta do acesso de emergência ao Auditor', () => {
+  it('o evento do outbox vira o job de e-mail do Auditor; o evento comum segue à fila de eventos', () => {
+    expect(tipoDoEmail('acesso.emergencia.aberta')).toBe('alerta-emergencia');
+    expect(tipoDoEmail('alerta-suporte')).toBe('alerta-suporte');
+    expect(tipoDoEmail('acesso.emergencia.revisada')).toBeNull();
   });
 });

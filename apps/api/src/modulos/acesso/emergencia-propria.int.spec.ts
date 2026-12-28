@@ -5,7 +5,9 @@
 // que o relay e o EmailService do worker consomem; e a recusa do motivo inexistente.
 // SGH_NUCLEO_SEM_BANCO=1 pula o arquivo.
 import { randomUUID } from 'node:crypto';
-import { EVENTOS_AUDITAVEIS } from '@sgh/contratos';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { EVENTOS_AUDITAVEIS, MOTIVOS_QUEBRA_DE_VIDRO } from '@sgh/contratos';
 import { type Escritor, NucleoProprio } from '@sgh/nucleo';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -121,7 +123,7 @@ describe.skipIf(SEM_BANCO)('registro próprio da quebra de vidro contra o MariaD
 
   it('abre: linha com IP e estação, trilha com o código auditável e alerta no outbox no formato do worker', async () => {
     const r = await registro.abrir(pedido());
-    // Enquanto o relay não entrega o ponto, o controlador manda o alerta direto (alertaNaOutbox false).
+    // O relay do worker entrega o ponto ao e-mail do Auditor: o controlador não enfileira de novo.
     expect(r.alertaNaOutbox).toBe(RELAY_ENTREGA_ALERTA_EMERGENCIA);
     const id = Number(r.id);
     expect(
@@ -163,6 +165,51 @@ describe.skipIf(SEM_BANCO)('registro próprio da quebra de vidro contra o MariaD
     for (const k of ['rede', 'hospital', 'idEmergencia', 'idUsuario', 'motivo', 'inicio', 'fim'])
       expect(carga[k]).toMatch(/^[A-Za-z0-9._:-]{1,64}$/);
     expect(await registro.vigente(EST, LOGIN, ids.paciente)).toMatchObject({ id: r.id });
+  });
+
+  it('a segunda abertura com a mesma correlação grava outra linha (a requisição sem cabeçalho repete a correlação)', async () => {
+    const p = { ...pedido(), correlacao: 'emergencia' };
+    const a = await registro.abrir(p);
+    const b = await registro.abrir(p);
+    expect(b.id).not.toBe(a.id);
+  });
+
+  it('o prazo vence: o acesso deixa de valer sem ninguém encerrar', async () => {
+    const r = await registro.abrir(pedido());
+    expect(await registro.vigente(EST, LOGIN, ids.paciente)).not.toBeNull();
+    await nucleo.escrever({ cliente: CLIENTE, correlacao: 'vence-l0104e' }, (e) =>
+      e.executar(
+        'UPDATE acesso_emergencial SET inicio_em = ?, fim_em = ? WHERE estabelecimento_id = ? AND id <= ?',
+        [new Date(Date.now() - 7_200_000), new Date(Date.now() - 1_000), ids.est, Number(r.id)],
+      ),
+    );
+    expect(await registro.vigente(EST, LOGIN, ids.paciente)).toBeNull();
+  });
+
+  it('a migração dos motivos de fábrica é idempotente e deixa a lista que o diálogo usa', async () => {
+    const sql = readFileSync(
+      resolve(
+        import.meta.dirname,
+        '../../../../../db/migracoes/02_ADM/99zzd_motivos_acesso_emergencia_nativos_tabelas.sql',
+      ),
+      'utf8',
+    )
+      .replace(/^--.*$/gm, '')
+      .replace(/;\s*$/, '');
+    const aplicar = () =>
+      nucleo.escrever({ cliente: CLIENTE, correlacao: 'motivos-l0104e' }, (e) => e.executar(sql));
+    await aplicar();
+    const uma = (await registro.motivos()).length;
+    await aplicar();
+    const lista = await registro.motivos();
+    expect(lista).toHaveLength(uma);
+    expect(lista.map((m) => m.codigo)).toEqual(expect.arrayContaining([...MOTIVOS_QUEBRA_DE_VIDRO]));
+  });
+
+  it('a lista do hospital traz só os motivos ativos; a conta sem profissional com conselho não tem conselho', async () => {
+    const codigos = (await registro.motivos()).map((m) => m.codigo);
+    expect(codigos).toContain(MOTIVO);
+    expect(await registro.temConselho(LOGIN)).toBe(false);
   });
 
   it('motivo fora do domínio do cliente é recusa de negócio (409), sem linha nem alerta', async () => {

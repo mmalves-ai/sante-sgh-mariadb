@@ -1,5 +1,11 @@
 // Cliente das telas de acesso do M06 (grupos, mapa, quebra de vidro), validado pelos contratos.
-import { type EmergenciaAberta, esquemaEmergenciaAberta, type PedidoEmergencia } from '@sgh/contratos';
+import {
+  type EmergenciaAberta,
+  esquemaEmergenciaAberta,
+  esquemaMotivosEmergencia,
+  type MotivosEmergencia,
+  type PedidoEmergencia,
+} from '@sgh/contratos';
 import { z } from 'zod';
 import { erroDaResposta } from '../../casca/erros/problem-details.js';
 
@@ -84,6 +90,14 @@ export async function abrirProntuarioDemonstracao(
   return lerJson(
     await buscar(`/api/acesso/emergencias/demonstracao/pacientes/${id}`, { headers: JSON_ACEITO }),
     esquemaProntuarioDemonstracao,
+  );
+}
+
+/** Os motivos ativos da lista do hospital. */
+export async function lerMotivosEmergencia(buscar: typeof fetch = fetch): Promise<MotivosEmergencia> {
+  return lerJson(
+    await buscar('/api/acesso/emergencias/motivos', { headers: JSON_ACEITO }),
+    esquemaMotivosEmergencia,
   );
 }
 

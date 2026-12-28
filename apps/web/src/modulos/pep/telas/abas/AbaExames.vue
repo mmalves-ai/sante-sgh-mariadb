@@ -8,7 +8,7 @@ import { SanteAlerta, SanteBotao, SanteSelecao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import MensagemErro from '../../../../casca/MensagemErro.vue';
+import MensagemErro from '../../componentes/ErroProntuario.vue';
 import { type AvaliacaoRestricaoExame, lerExames, novaChave, solicitarExames } from '../../api-documentos.js';
 import { avaliarRestricoesDoPaciente } from '../../api-restricao-exame.js';
 import AvisoConsulta from '../../componentes/documentos/AvisoConsulta.vue';

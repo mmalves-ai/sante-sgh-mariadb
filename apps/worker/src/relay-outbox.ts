@@ -100,6 +100,15 @@ export const EVENTOS_DE_EMAIL: ReadonlySet<string> = new Set([
   EVENTO_ALERTA_CHAMADO,
 ]);
 
+/**
+ * O job de e-mail do evento (null: vai à fila de eventos). O acesso de emergência grava no outbox o seu código
+ * auditável; o job do Auditor tem outro nome.
+ */
+export function tipoDoEmail(tipo: string): string | null {
+  if (tipo === 'acesso.emergencia.aberta') return EVENTO_ALERTA_EMERGENCIA;
+  return EVENTOS_DE_EMAIL.has(tipo) ? tipo : null;
+}
+
 export function filaDeEmail(rede: string): string {
   if (!/^[a-z0-9_-]{1,63}$/.test(rede)) throw new Error('Código de rede inválido para a fila.');
   return `email-${rede}`;
@@ -121,9 +130,10 @@ export function filaBullmq(url: string, rede: string, tempoMs = 3_000): Fila {
       try {
         const dados = dadosDoJobOutbox(ev);
         const jobId = ev.chave.replace(/:/g, '_');
+        const tipoEmail = tipoDoEmail(ev.tipo);
         await Promise.race([
-          EVENTOS_DE_EMAIL.has(ev.tipo)
-            ? email.add(ev.tipo, dados, {
+          tipoEmail
+            ? email.add(tipoEmail, dados, {
                 jobId,
                 attempts: 5,
                 backoff: { type: 'exponential', delay: 2_000 },
