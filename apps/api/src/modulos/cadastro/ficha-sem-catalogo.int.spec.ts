@@ -113,7 +113,29 @@ describe.skipIf(SEM_BANCO)('ficha do paciente sem catálogo de DDD nem CEP', () 
       contextoGravacao(m!),
     );
     const depois = await endereco();
-    expect(depois).toMatchObject({ cep: '00000003', logradouro: 'AVENIDA NOVA', logradouro_cep_id: null });
+    // O bairro não foi mandado (a tela só envia o que mudou): fica o que ela mostrava.
+    expect(depois).toMatchObject({
+      cep: '00000003',
+      logradouro: 'AVENIDA NOVA',
+      bairro_nome: 'SÃO JOÃO',
+      logradouro_cep_id: null,
+    });
     expect(Number(depois?.['municipio_ibge_id'])).toBe(municipios[1]);
+    // Só o CEP e o município mudaram: a rua e o bairro da ficha continuam.
+    const [q] = await porta.lerPacientes(contextoPorta(m!), [id]);
+    await porta.alterar(
+      contextoPorta(m!),
+      {
+        idPaciente: id,
+        versao: q!.versao,
+        alteracoes: { cep: '00000004', municipioEndereco: municipios[0] },
+      } as never,
+      contextoGravacao(m!),
+    );
+    expect(await endereco()).toMatchObject({
+      cep: '00000004',
+      logradouro: 'AVENIDA NOVA',
+      bairro_nome: 'SÃO JOÃO',
+    });
   });
 });

@@ -233,7 +233,9 @@ const recusar = (f: readonly FalhaRegra[]): never => {
  */
 async function profDe(tx: TxOperacao): Promise<number | null> {
   const p = await tx.uma(
-    'SELECT profissional_id FROM usuario_profissional WHERE usuario_id = ? AND excluido_em IS NULL ORDER BY id LIMIT 1',
+    `SELECT profissional_id FROM usuario_profissional WHERE usuario_id = ? AND excluido_em IS NULL
+        AND vigencia_inicio <= CURRENT_DATE AND (vigencia_fim IS NULL OR vigencia_fim >= CURRENT_DATE)
+      ORDER BY id DESC LIMIT 1`,
     [tx.contexto.usuario],
   );
   return p ? num(p['profissional_id']) : null;
@@ -295,7 +297,9 @@ export class FarmacovigilanciaPropria {
           );
         const u = await l.uma(
           `SELECT u.id, (SELECT up.profissional_id FROM usuario_profissional up
-                        WHERE up.usuario_id = u.id AND up.excluido_em IS NULL ORDER BY up.id LIMIT 1) AS profissional
+                        WHERE up.usuario_id = u.id AND up.excluido_em IS NULL
+                        AND up.vigencia_inicio <= CURRENT_DATE AND (up.vigencia_fim IS NULL OR up.vigencia_fim >= CURRENT_DATE)
+                      ORDER BY up.id DESC LIMIT 1) AS profissional
            FROM usuario u WHERE u.login = ? AND u.excluido_em IS NULL`,
           [c.login],
         );

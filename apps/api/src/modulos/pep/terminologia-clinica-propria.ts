@@ -467,7 +467,8 @@ export class TerminologiaClinicaPropria {
             AND (v.vigencia_fim IS NULL OR v.vigencia_fim >= CURRENT_DATE)
          UNION ALL
          SELECT 1, u.id, u.profissional_id FROM usuario_profissional u
-          WHERE u.usuario_id = ? AND u.excluido_em IS NULL) x
+          WHERE u.usuario_id = ? AND u.excluido_em IS NULL AND u.vigencia_inicio <= CURRENT_DATE
+            AND (u.vigencia_fim IS NULL OR u.vigencia_fim >= CURRENT_DATE)) x
         ORDER BY ordem, id LIMIT 1`,
       [tx.contexto.usuario, tx.contexto.estabelecimento, tx.contexto.usuario],
     );

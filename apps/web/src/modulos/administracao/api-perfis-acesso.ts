@@ -88,7 +88,11 @@ const conta = (login: string) => `${A}/usuarios/${encodeURIComponent(login)}/pro
 export const lerProfissionalDaConta = (login: string) => ler<ProfissionalDaConta>(conta(login));
 export const buscarProfissionais = (login: string, busca: string) =>
   ler<CandidatoProfissional[]>(`${conta(login)}/candidatos?${new URLSearchParams({ busca })}`);
-export const ligarProfissional = (login: string, profissional: number, senha: string) =>
-  gravar(conta(login), { profissional, senha });
+export const ligarProfissional = (
+  login: string,
+  profissional: number,
+  senha: string,
+  pessoaConferida = false,
+) => gravar(conta(login), { profissional, senha, ...(pessoaConferida ? { pessoaConferida } : {}) });
 export const encerrarProfissional = (login: string, motivo: string, senha: string) =>
   gravar(`${conta(login)}/encerrar`, { motivo, senha });

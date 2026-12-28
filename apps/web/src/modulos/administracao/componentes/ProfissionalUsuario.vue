@@ -4,9 +4,11 @@
 // pede também o motivo e guarda o histórico. As recusas (outra pessoa, login já ligado) vêm do servidor.
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { SanteAlerta, SanteBotao, SanteCampoTexto, SanteDialogoGravacao, type PedidoGravacao } from '@sgh/ui';
-import { computed, ref, watch } from 'vue';
+import { RECUSA_PESSOA_NAO_CONFERIDA } from '@sgh/contratos';
+import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import MensagemErro from '../../../casca/MensagemErro.vue';
+import { ErroApi } from '../../../casca/erros/problem-details.js';
 import {
   buscarProfissionais,
   type CandidatoProfissional,
@@ -36,6 +38,7 @@ const { t } = useI18n({
       dialogoLigar: 'Ligar {login} a {nome}',
       dialogoLigarTexto:
         'A pessoa passa a assinar e a prescrever como este profissional. Confira o nome e o registro.',
+      confirmarPessoa: 'É a mesma pessoa: ligar',
       dialogoEncerrar: 'Encerrar a ligação de {login}',
       dialogoEncerrarTexto:
         'A pessoa deixa de assinar e de prescrever. O que ela já assinou continua no prontuário.',
@@ -76,14 +79,18 @@ function abrir(p: PedidoGravacao, mensagem: string): void {
   pedido.value = p;
   dialogo.value = true;
 }
-function pedirLigar(c: CandidatoProfissional): void {
+let ligando: CandidatoProfissional | null = null;
+/** `alerta`: o servidor não tem CPF para comparar; a pessoa confirma que é a mesma e a confirmação fica no histórico. */
+function pedirLigar(c: CandidatoProfissional, alerta?: string): void {
+  ligando = c;
   abrir(
     {
       titulo: t('dialogoLigar', { login: props.login, nome: `${c.nome}${comRegistro(c.registro)}` }),
       texto: t('dialogoLigarTexto'),
       senha: true,
-      confirmar: t('ligar'),
-      gravar: ({ senha }) => ligarProfissional(props.login, c.id, senha),
+      confirmar: alerta ? t('confirmarPessoa') : t('ligar'),
+      ...(alerta ? { alerta } : {}),
+      gravar: ({ senha }) => ligarProfissional(props.login, c.id, senha, alerta !== undefined),
     },
     t('feitoLigar'),
   );
@@ -100,6 +107,14 @@ function pedirEncerrar(): void {
     },
     t('feitoEncerrar'),
   );
+}
+async function falhou(e: unknown): Promise<void> {
+  const p = e instanceof ErroApi ? e.problema : null;
+  if (ligando && p?.codigo === RECUSA_PESSOA_NAO_CONFERIDA) {
+    // O diálogo fecha antes de reabrir, para a senha voltar vazia.
+    await nextTick();
+    pedirLigar(ligando, p.detail ?? p.title);
+  } else erro.value = e;
 }
 async function concluido(): Promise<void> {
   aviso.value = ok;
@@ -155,12 +170,7 @@ async function concluido(): Promise<void> {
         </li>
       </ul>
     </template>
-    <SanteDialogoGravacao
-      v-model:visivel="dialogo"
-      :pedido="pedido"
-      @feito="concluido"
-      @falha="erro = $event"
-    />
+    <SanteDialogoGravacao v-model:visivel="dialogo" :pedido="pedido" @feito="concluido" @falha="falhou" />
   </section>
 </template>
 

@@ -9,6 +9,7 @@ import {
 import { erroConflitoVersao, type Leitor, recusa } from '@sgh/nucleo';
 import { CATALOGO_COMPLETO, indiceDoCatalogo } from '../../autorizacao/catalogo.js';
 import { ErroProblema } from '../../problema.filter.js';
+import { LIGACOES_DA_CONTA } from '../cadastro/vinculo-login-proprio.js';
 import type { FonteAdministracao } from './fonte.js';
 import {
   clienteDeUmEstabelecimento,
@@ -170,7 +171,7 @@ export class PerfisAcessoPropria implements PortaPerfisAcesso {
       const x = await l.uma(
         `SELECT pr.id, COALESCE(pr.nome_exibicao, pf.nome) AS nome, ${REGISTRO} AS registro,
                 DATE_FORMAT(v.vigencia_inicio, '%Y-%m-%d') AS desde
-           FROM usuario u JOIN usuario_vinculo_profissional v ON v.usuario_id = u.id AND v.estabelecimento_id = ? AND ${VIGENTE}
+           FROM usuario u JOIN ${LIGACOES_DA_CONTA} v ON v.usuario_id = u.id
            JOIN profissional pr ON pr.id = v.profissional_id JOIN pessoa_fisica pf ON pf.id = pr.pessoa_fisica_id
           WHERE u.login = ? AND u.excluido_em IS NULL ORDER BY v.id DESC LIMIT 1`,
         [est, login],
@@ -193,8 +194,8 @@ export class PerfisAcessoPropria implements PortaPerfisAcesso {
       (
         await l.consultar(
           `SELECT pr.id, COALESCE(pr.nome_exibicao, pf.nome) AS nome, ${REGISTRO} AS registro,
-                  (SELECT u.login FROM usuario_vinculo_profissional v JOIN usuario u ON u.id = v.usuario_id
-                    WHERE v.profissional_id = pr.id AND v.estabelecimento_id = ? AND ${VIGENTE} ORDER BY v.id DESC LIMIT 1) AS login
+                  (SELECT u.login FROM ${LIGACOES_DA_CONTA} v JOIN usuario u ON u.id = v.usuario_id AND u.excluido_em IS NULL
+                    WHERE v.profissional_id = pr.id ORDER BY v.geral, v.id DESC LIMIT 1) AS login
              FROM profissional pr JOIN pessoa_fisica pf ON pf.id = pr.pessoa_fisica_id
             WHERE pr.excluido_em IS NULL AND pr.situacao <> 'inativo'
               AND (pf.nome LIKE ? OR pr.nome_exibicao LIKE ? OR EXISTS (SELECT 1 FROM inscricao_conselho i
@@ -261,7 +262,7 @@ export class PerfisAcessoMemoria implements PortaPerfisAcesso {
   private alvo(id: number, versao: number) {
     const p = this.perfis.find((x) => x.id === id);
     if (!p) throw this.recusar('perfil-inexistente');
-    if (p.versao !== versao) throw erroConflitoVersao();
+    if (p.versao !== versao) throw erroConflitoVersao(['versao']);
     return p;
   }
   private recusar(r: RecusaPerfilAcesso) {

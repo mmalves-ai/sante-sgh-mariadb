@@ -162,6 +162,8 @@ const cepErro = ref<string | null>(null);
 /** CEP fora do cadastro de CEPs: endereço digitado, com o município escolhido. */
 const cepManual = ref(false);
 const municipioManual = ref<number | null>(null);
+/** O CEP para o qual o município foi pedido: outro CEP pede outra escolha. */
+let cepDoMunicipio = '';
 
 const nascimentoModelo = computed<string | null>({
   get: () => form.value.nascimento || null,
@@ -175,7 +177,9 @@ const MSG_ENDERECO_MANUAL = 'O CEP não está no cadastro de CEPs: escreva a rua
 /** Ao sair do campo CEP: completa logradouro e bairro (editáveis) e mostra cidade e UF; inexistente avisa. */
 async function completarCep(): Promise<void> {
   const d = somenteDigitos(form.value.cep);
+  if (cepManual.value && d === cepDoMunicipio) return;
   cepManual.value = false;
+  municipioManual.value = null;
   if (d.length !== 8) {
     cepEndereco.value = null;
     cepErro.value = d.length === 0 ? null : t('cadastro.ficha.cepInexistente');
@@ -188,6 +192,7 @@ async function completarCep(): Promise<void> {
       cepErro.value = null;
       // O CEP que a ficha já tinha segue como está; só o novo pede o município.
       cepManual.value = novo.value || d !== somenteDigitos(lido.value.cep);
+      cepDoMunicipio = d;
       return;
     }
     cepErro.value = null;
@@ -364,6 +369,10 @@ function alteracoesDoForm(): Record<string, unknown> | null {
     }
   }
   if (cepManual.value && r['cep']) r['municipioEndereco'] = municipioManual.value;
+  // O CEP novo do cadastro traz a rua e o bairro dele: o que a tela mostra vai junto, mesmo igual ao que já estava.
+  else if (r['cep'])
+    for (const k of ['logradouro', 'bairro'] as const)
+      if (r[k] === undefined && form.value[k].trim()) r[k] = form.value[k];
   return r;
 }
 

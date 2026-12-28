@@ -398,7 +398,13 @@ export function lerVinculosProfissional(
 /** Liga, troca (login novo) ou desliga (null) o login do registro; a senha de novo vai junto (crítica). */
 export async function vincularLoginProfissional(
   id: number,
-  e: { registro: number; login: string | null; versao: string; justificativa?: string },
+  e: {
+    registro: number;
+    login: string | null;
+    versao: string;
+    justificativa?: string;
+    pessoaConferida?: boolean;
+  },
   senha: string,
   buscar: typeof fetch = fetch,
 ): Promise<{ registro: number; semRegistroAtivo: boolean }> {

@@ -9,6 +9,7 @@ import { limparTrilhaDaMassa } from '../../teste/limpar-trilha.spec-util.js';
 import { portaSenhaDoNucleo } from '../acesso/senha/porta-senha.js';
 import { cpfSintetico } from '../cadastro/massa.spec-util.js';
 import { PortaCadastroPropria } from '../cadastro/porta-propria.js';
+import { PortaRepassePropria } from '../repasse/porta-propria.js';
 import { FonteAdministracaoPropria } from './fonte-propria.js';
 import { PerfisAcessoPropria } from './perfis-acesso.js';
 import type { ContextoGestao, Ctx } from './tipos.js';
@@ -275,11 +276,57 @@ describe.skipIf(SEM_BANCO)('perfis de acesso e profissional da conta (MariaDB)',
       );
     await encerrar();
     expect(await estado()).toEqual({ ficha: null, cliente: 0 });
+    // Quem lê pela ligação do cliente também deixa de ver a pessoa como o profissional.
+    const repasse = new PortaRepassePropria(nucleo);
+    const cr = { cliente: CLIENTE, estabelecimento: est, usuario: gestor, correlacao: 'teste-pace' } as never;
+    expect(await repasse.prestadoresDoUsuario(cr, `${P}.MEDICO`)).toEqual([]);
     const fechada = await um(
       'SELECT COUNT(*) AS n FROM usuario_vinculo_profissional WHERE usuario_id = ? AND excluido_em IS NULL AND vigencia_fim < CURRENT_DATE',
       [medico],
     );
     expect(Number(fechada?.['n'])).toBe(1);
+  });
+
+  it('sem CPF para comparar, só liga com a confirmação expressa, que fica na trilha', async () => {
+    const ligar = (extra: object) =>
+      exec('acesso.ligarProfissionalUsuario', { login: `${P}.OUTRO`, profissional: prof[1], ...extra });
+    expect(await codigo(ligar({}))).toBe('pessoa-nao-conferida');
+    expect((await porta.profissionalDaConta(c, `${P}.OUTRO`)).atual).toBeNull();
+    // A conta aponta para outra pessoa do cadastro: nem com a confirmação.
+    const pessoa = (login: string, p: number | null) =>
+      escrever(
+        `UPDATE usuario SET pessoa_fisica_id = (SELECT pessoa_fisica_id FROM profissional WHERE id = ?) WHERE login = ?`,
+        [p, login],
+      );
+    await pessoa(`${P}.OUTRO`, prof[0]!);
+    expect(await codigo(ligar({ pessoaConferida: true }))).toBe('pessoas-diferentes');
+    await pessoa(`${P}.OUTRO`, null);
+    await ligar({ pessoaConferida: true });
+    expect((await porta.profissionalDaConta(c, `${P}.OUTRO`)).atual).toMatchObject({ id: prof[1] });
+    await exec('acesso.encerrarProfissionalUsuario', { login: `${P}.OUTRO`, motivo: 'saiu' });
+  });
+
+  it('a conta que só tem a ligação do cliente (base importada) aparece ligada, não troca de pessoa e encerra', async () => {
+    await escrever(
+      "INSERT INTO usuario_profissional (usuario_id, profissional_id, vigencia_inicio, criado_em) VALUES (?, ?, '2026-01-31', ?)",
+      [medico, prof[1], new Date()],
+    );
+    const ficha = async () =>
+      (await fonte.fichaUsuario(c, `${P}.MEDICO`, false))?.profissionalVinculado?.id ?? null;
+    expect(await ficha()).toBe(prof[1]);
+    expect((await porta.profissionalDaConta(c, `${P}.MEDICO`)).atual).toMatchObject({
+      id: prof[1],
+      desde: '2026-01-31',
+    });
+    expect((await porta.candidatos(c, `${P} PROF`)).map((x) => x.login)).toEqual([null, `${P}.MEDICO`]);
+    expect(
+      await codigo(exec('acesso.ligarProfissionalUsuario', { login: `${P}.MEDICO`, profissional: prof[0] })),
+    ).toBe('login-de-outro-profissional');
+    const encerrar = () =>
+      exec('acesso.encerrarProfissionalUsuario', { login: `${P}.MEDICO`, motivo: 'saiu' });
+    await encerrar();
+    expect(await ficha()).toBeNull();
+    expect(await codigo(encerrar())).toBe('sem-vinculo');
   });
 
   it('a aba "Login do sistema" do profissional grava a mesma ligação', async () => {

@@ -47,7 +47,9 @@ const senha = z.string().max(200).optional();
 const corpoCriar = esquemaCriarPerfilAcesso.extend({ senha });
 const corpoAlterar = esquemaAlterarPerfilAcesso.omit({ id: true }).extend({ senha });
 const corpoSituacao = esquemaSituacaoPerfilAcesso.omit({ id: true }).extend({ senha });
-const corpoLigar = z.object({ profissional: z.number().int().positive(), senha }).strict();
+const corpoLigar = z
+  .object({ profissional: z.number().int().positive(), pessoaConferida: z.boolean().optional(), senha })
+  .strict();
 const corpoEncerrar = z
   .object({ motivo: z.string().trim().min(3, 'Informe o motivo.').max(500), senha })
   .strict();
@@ -243,7 +245,11 @@ export class PerfisAcessoController {
     await this.gravar(
       req,
       'acesso.ligarProfissionalUsuario',
-      { login, profissional: p.profissional },
+      {
+        login,
+        profissional: p.profissional,
+        ...(p.pessoaConferida ? { pessoaConferida: true } : {}),
+      },
       p.senha,
     );
     await this.invalidarConta(req, login);

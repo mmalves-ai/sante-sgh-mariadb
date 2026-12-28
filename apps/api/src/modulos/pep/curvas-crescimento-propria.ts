@@ -452,7 +452,9 @@ export class CurvasCrescimentoPropria {
     );
     const idPar = new Map(parametros.map((p) => [String(p['codigo']), num(p['id'])]));
     const prof = await tx.uma(
-      'SELECT profissional_id FROM usuario_profissional WHERE usuario_id = ? AND excluido_em IS NULL ORDER BY id LIMIT 1',
+      `SELECT profissional_id FROM usuario_profissional WHERE usuario_id = ? AND excluido_em IS NULL
+        AND vigencia_inicio <= CURRENT_DATE AND (vigencia_fim IS NULL OR vigencia_fim >= CURRENT_DATE)
+      ORDER BY id DESC LIMIT 1`,
       [ctx.usuario],
     );
     const ref = referenciaDaMedida(

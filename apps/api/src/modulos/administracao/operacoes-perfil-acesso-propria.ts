@@ -222,12 +222,16 @@ const operacaoAlterar = definirOperacao({
     });
     await retirarAcoes(tx, e.id, plano.retirar);
     await incluirAcoes(tx, e.id, plano.incluir);
-    return { id: e.id, versao: v, incluidas: plano.incluir, retiradas: plano.retirar };
+    // O resultado da operação só leva valores simples: os códigos vão separados por espaço.
+    return { id: e.id, versao: v, incluidas: plano.incluir.join(' '), retiradas: plano.retirar.join(' ') };
   },
   alvo: (e) => ({ tabela: 'perfil_acesso', id: e.id }),
   trilha: (e, r) => ({
     motivo: e.motivo,
-    dados: { acoesIncluidas: r.incluidas, acoesRetiradas: r.retiradas },
+    dados: {
+      acoesIncluidas: r.incluidas.split(' ').filter(Boolean),
+      acoesRetiradas: r.retiradas.split(' ').filter(Boolean),
+    },
   }),
 });
 
@@ -275,7 +279,9 @@ export const NOMES_OPERACOES_PERFIL_ACESSO = Object.keys(OPERACOES_PERFIL_ACESSO
 const operacaoLigarProfissional = definirOperacao({
   nome: 'acesso.ligar_profissional_usuario',
   tabelas: [...TABELAS_VINCULO_PROFISSIONAL],
-  entrada: z.object({ login: esquemaLogin, profissional: id }).strict(),
+  entrada: z
+    .object({ login: esquemaLogin, profissional: id, pessoaConferida: z.boolean().optional() })
+    .strict(),
   acao: 'inclusao',
   critica: true,
   async gravar(tx, e, ctx) {
@@ -283,6 +289,7 @@ const operacaoLigarProfissional = definirOperacao({
       login: e.login,
       profissional: e.profissional,
       est: num(ctx.estabelecimento),
+      pessoaConferida: e.pessoaConferida,
     });
   },
   alvo: (_e, r) => ({ tabela: 'usuario_vinculo_profissional', id: r.vinculo }),
@@ -292,7 +299,14 @@ const operacaoLigarProfissional = definirOperacao({
       carga: { idUsuario: r.usuario, profissional: e.profissional },
     },
   ],
-  trilha: (e, r) => ({ dados: { idUsuario: r.usuario, profissional: e.profissional } }),
+  trilha: (e, r) => ({
+    dados: {
+      idUsuario: r.usuario,
+      profissional: e.profissional,
+      // Sem CPF para comparar, valeu a palavra de quem ligou.
+      pessoaConferida: r.conferidaPeloCadastro ? 'pelo cadastro' : 'por quem ligou',
+    },
+  }),
 });
 
 const operacaoEncerrarProfissional = definirOperacao({
@@ -308,7 +322,7 @@ const operacaoEncerrarProfissional = definirOperacao({
     const r = await desligarContaDoProfissional(tx, { usuario, est: num(ctx.estabelecimento) });
     return { usuario, ...r };
   },
-  alvo: (_e, r) => ({ tabela: 'usuario_vinculo_profissional', id: r.vinculo }),
+  alvo: (_e, r) => ({ tabela: r.tabela, id: r.vinculo }),
   eventos: (_e, r) => [
     {
       tipo: 'acesso.usuario.profissional_encerrado',

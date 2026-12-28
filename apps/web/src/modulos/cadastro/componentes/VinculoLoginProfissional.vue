@@ -13,10 +13,15 @@
 // Operador de sistema ativo); sem registro ativo, o aviso diz que o login não fará ato de profissional.
 // Revisão: o vínculo é a identidade clínica — só quem gere os acessos liga, troca ou desliga (e ninguém o próprio);
 // sem a permissão ou com a gravação recusada pelo executor, a aba mostra o login só para consulta.
-import { type FichaProfissional, loginsDistintosDoProfissional, tipoDoProblema } from '@sgh/contratos';
+import {
+  type FichaProfissional,
+  loginsDistintosDoProfissional,
+  RECUSA_PESSOA_NAO_CONFERIDA,
+  tipoDoProblema,
+} from '@sgh/contratos';
 import { type PedidoGravacao, SanteAlerta, SanteBotao, SanteDialogoGravacao, SanteSelecao } from '@sgh/ui';
 import { useQuery } from '@tanstack/vue-query';
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import MensagemErro from '../../../casca/MensagemErro.vue';
 import { ErroApi } from '../../../casca/erros/problem-details.js';
@@ -107,6 +112,8 @@ const erro = ref<unknown>(null);
 const aviso = ref('');
 const dialogo = ref(false);
 const pedido = ref<PedidoGravacao | null>(null);
+/** Sem CPF para o servidor comparar: o mesmo pedido, com a confirmação de que é a mesma pessoa (fica no histórico). */
+let confirmarPessoa: ((aviso: string) => PedidoGravacao) | null = null;
 
 function abrir(
   titulo: string,
@@ -125,8 +132,19 @@ function abrir(
     ...(login && semAtivo.value ? { alerta: T('semRegistroAtivo') } : {}),
     senha: true,
     confirmar,
-    gravar: ({ motivo, senha }) =>
-      vincularLoginProfissional(props.ficha.id, { registro, login, versao, justificativa: motivo }, senha),
+    gravar: ({ motivo, senha }) => {
+      const corpo = { registro, login, versao, justificativa: motivo };
+      confirmarPessoa = (alerta) => ({
+        titulo,
+        texto,
+        alerta,
+        senha: true,
+        confirmar: 'É a mesma pessoa: ligar',
+        gravar: (x) =>
+          vincularLoginProfissional(props.ficha.id, { ...corpo, pessoaConferida: true }, x.senha),
+      });
+      return vincularLoginProfissional(props.ficha.id, corpo, senha);
+    },
   };
   dialogo.value = true;
 }
@@ -213,7 +231,14 @@ function feito(): void {
   escolhaOcupacao.value = null;
   emit('gravado');
 }
-function falha(e: unknown): void {
+async function falha(e: unknown): Promise<void> {
+  if (e instanceof ErroApi && e.problema?.codigo === RECUSA_PESSOA_NAO_CONFERIDA && confirmarPessoa) {
+    // O diálogo fecha antes de reabrir, para a senha voltar vazia.
+    await nextTick();
+    pedido.value = confirmarPessoa(e.problema.detail ?? e.problema.title);
+    dialogo.value = true;
+    return;
+  }
   const tipo = e instanceof ErroApi && e.problema ? tipoDoProblema(e.problema) : null;
   if (
     (tipo === 'recusa-de-negocio' || tipo === 'conflito-de-versao' || tipo === 'entrada-invalida') &&

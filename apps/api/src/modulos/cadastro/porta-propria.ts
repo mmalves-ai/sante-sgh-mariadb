@@ -64,6 +64,7 @@ import type { ContextoPorta, GravacaoFeita, PortaCadastro } from './porta.js';
 import { CadastroProprioConsentimento } from './porta-propria-consentimento.js';
 import type { OperacaoProfissionalTela } from './profissionais-memoria.js';
 import { operacaoProfissionalPropria, vinculosDoProfissional } from './profissionais-proprio.js';
+import { LIGACOES_DA_CONTA } from './vinculo-login-proprio.js';
 import type {
   ContextoGravacao,
   CriterioBuscaDireta,
@@ -1230,12 +1231,11 @@ export class PortaCadastroPropria implements PortaCadastro {
     return this.ler(c, async (l) => {
       const est = await this.estabelecimentoDe(c, l);
       const linhas = await l.consultar(
-        `SELECT ic.id AS registro, u.login FROM usuario_vinculo_profissional v
-           JOIN usuario u ON u.id = v.usuario_id
+        `SELECT ic.id AS registro, u.login FROM ${LIGACOES_DA_CONTA} v
+           JOIN usuario u ON u.id = v.usuario_id AND u.excluido_em IS NULL
            JOIN inscricao_conselho ic ON ic.profissional_id = v.profissional_id AND ic.principal AND ic.excluido_em IS NULL
-          WHERE v.profissional_id = ? AND v.estabelecimento_id <=> ? AND v.excluido_em IS NULL
-            AND (v.vigencia_fim IS NULL OR v.vigencia_fim >= CURRENT_DATE)`,
-        [id, est],
+          WHERE v.profissional_id = ? ORDER BY v.geral, v.id DESC`,
+        [est, id],
         { teto: 100 },
       );
       return linhas.map((x) => ({ registro: Number(x['registro']), login: String(x['login']) }));
@@ -1758,7 +1758,7 @@ export const OPERACAO_ALTERAR_PACIENTE = definirOperacao({
     if (a.cep !== undefined) {
       const x = await enderecoDoCep(tx, a.cep, {
         municipio: a.municipioEndereco,
-        logradouro: a.logradouro ?? atual.endereco.logradouro ?? undefined,
+        logradouro: a.logradouro ?? atual.logradouro ?? undefined,
       });
       Object.assign(end, {
         cep: a.cep,
@@ -1766,7 +1766,8 @@ export const OPERACAO_ALTERAR_PACIENTE = definirOperacao({
         especie_logradouro_id: x.especie,
         municipio_ibge_id: x.municipio,
         bairro_id: x.bairro,
-        bairro_nome: null,
+        // CEP fora do cadastro: sem bairro novo no pedido, vale o que a ficha já mostrava (como a rua).
+        bairro_nome: x.id === null ? atual.bairro : null,
         logradouro: a.logradouro ?? x.logradouro ?? '',
       });
     }

@@ -218,7 +218,9 @@ async function restricaoVigente(l: Leitor, est: number, paciente: number): Promi
 
 async function profissionalDe(l: Leitor, usuario: number): Promise<number | null> {
   const p = await l.uma<Linha>(
-    'SELECT profissional_id FROM usuario_profissional WHERE usuario_id = ? AND excluido_em IS NULL ORDER BY id LIMIT 1',
+    `SELECT profissional_id FROM usuario_profissional WHERE usuario_id = ? AND excluido_em IS NULL
+        AND vigencia_inicio <= CURRENT_DATE AND (vigencia_fim IS NULL OR vigencia_fim >= CURRENT_DATE)
+      ORDER BY id DESC LIMIT 1`,
     [usuario],
   );
   return p ? num(p['profissional_id']) : null;

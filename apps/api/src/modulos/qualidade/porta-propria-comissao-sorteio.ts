@@ -178,7 +178,8 @@ async function resolverMembro(tx: TxOperacao, m: MembroDaTela): Promise<MembroRe
       `SELECT CONCAT('c:', id) AS k FROM colaborador WHERE usuario_id = ? AND excluido_em IS NULL
        UNION SELECT CONCAT('p:', profissional_id) FROM colaborador
               WHERE usuario_id = ? AND excluido_em IS NULL AND profissional_id IS NOT NULL
-       UNION SELECT CONCAT('p:', profissional_id) FROM usuario_profissional WHERE usuario_id = ? AND excluido_em IS NULL`,
+       UNION SELECT CONCAT('p:', profissional_id) FROM usuario_profissional WHERE usuario_id = ? AND excluido_em IS NULL
+              AND vigencia_inicio <= CURRENT_DATE AND (vigencia_fim IS NULL OR vigencia_fim >= CURRENT_DATE)`,
       [usuario, usuario, usuario],
       { teto: 100 },
     )

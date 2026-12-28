@@ -288,6 +288,39 @@ describe.skipIf(SEM_BANCO)('plano de cuidado e estratificação de risco (banco 
     expect(tela.podeEscrever).toBe(true);
   });
 
+  it('a conta que passou a outro profissional registra no nome do atual; ligação encerrada não registra', async () => {
+    const executar = (sql: string, p: unknown[]) =>
+      nucleo.escrever({ cliente: CLIENTE, correlacao: 'preparo-c3019' }, (e) => e.executar(sql, p));
+    const [outro] = await ler<{ id: number }>(
+      'SELECT id FROM profissional WHERE id > ? OR id < ? ORDER BY id DESC LIMIT 1',
+      [ids.prof, ids.prof],
+    );
+    const criar = () =>
+      gravar({ acao: 'criar', paciente: ids.paciente, risco: 'baixo', inicio: '2026-11-26' });
+    try {
+      await executar(
+        "UPDATE usuario_profissional SET vigencia_fim = '2026-01-31' WHERE usuario_id = ? AND profissional_id = ?",
+        [ids.medico, ids.prof],
+      );
+      await expect(criar()).rejects.toMatchObject({ problema: { status: 409 } });
+      await executar(
+        "INSERT INTO usuario_profissional (usuario_id, profissional_id, vigencia_inicio, criado_em) VALUES (?, ?, '2026-02-01', ?)",
+        [ids.medico, outro!.id, new Date()],
+      );
+      const r = await criar();
+      expect(await plano(r.resultado.plano)).toMatchObject({ responsavel_profissional_id: outro!.id });
+    } finally {
+      await executar('DELETE FROM usuario_profissional WHERE usuario_id = ? AND profissional_id <> ?', [
+        ids.medico,
+        ids.prof,
+      ]);
+      await executar('UPDATE usuario_profissional SET vigencia_fim = NULL WHERE usuario_id = ?', [
+        ids.medico,
+      ]);
+      await nucleo.escrever({ cliente: CLIENTE, correlacao: 'limpeza-c3019' }, (e) => limpar(e));
+    }
+  });
+
   it('cancela o plano com motivo, registra a não criação com justificativa e recusa sem gravar', async () => {
     const id = (await gravar({ acao: 'criar', paciente: ids.paciente, inicio: '2026-11-26' })).resultado
       .plano;

@@ -973,6 +973,7 @@ export class PortaNutricaoPropria implements PortaNutricao {
       const r = await l.uma(
         `SELECT COUNT(DISTINCT up.profissional_id) AS q FROM usuario u
            JOIN usuario_profissional up ON up.usuario_id = u.id AND up.excluido_em IS NULL
+            AND up.vigencia_inicio <= CURRENT_DATE AND (up.vigencia_fim IS NULL OR up.vigencia_fim >= CURRENT_DATE)
           WHERE u.login = ? AND u.excluido_em IS NULL`,
         [login],
       );

@@ -204,6 +204,8 @@ export const esquemaVincularLoginProfissional = z
     login: z.union([esquemaLoginSistema, z.null()]),
     versao: z.string().max(31),
     justificativa: esquemaMotivoProfissional.optional(),
+    /** Sem CPF para conferir: quem liga confirma que a conta e o profissional são a mesma pessoa. */
+    pessoaConferida: z.boolean().optional(),
   })
   .strict();
 export type VincularLoginProfissionalEntrada = z.infer<typeof esquemaVincularLoginProfissional>;
@@ -216,6 +218,11 @@ export type VincularLoginProfissionalEntrada = z.infer<typeof esquemaVincularLog
 
 /** Código da recusa: o profissional já tem outro login ligado a outro registro dele. */
 export const RECUSA_OUTRO_LOGIN_NO_PROFISSIONAL = 'outro-login-no-profissional';
+
+/** Código da recusa: falta CPF na conta ou no profissional, e quem liga ainda não confirmou que são a mesma pessoa. */
+export const RECUSA_PESSOA_NAO_CONFERIDA = 'pessoa-nao-conferida';
+export const MENSAGEM_PESSOA_NAO_CONFERIDA =
+  'Não dá para conferir se a conta e o profissional são a mesma pessoa: falta o CPF em um dos dois cadastros. Confira o nome e o registro com a pessoa. Quem fica ligado assina e prescreve como este profissional.';
 
 /** A mensagem da recusa (a mesma no executor e na memória da API). */
 export function mensagemOutroLoginNoProfissional(login: string): string {

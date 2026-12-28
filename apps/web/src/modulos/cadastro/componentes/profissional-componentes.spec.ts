@@ -9,7 +9,7 @@
 //   com dois logins aparece todo, com o aviso e o Desligar de cada um, sem Ligar nem Trocar;
 // - EdicaoProfissional: encerrar o registro só aparece para quem pode inativar (as horas da lotação "1,5" recusadas
 //   estão em profissional-tela.spec e no E2E).
-import type { FichaProfissional } from '@sgh/contratos';
+import { type FichaProfissional, urnProblema } from '@sgh/contratos';
 import { criarI18n, instalarUi, resolverMarca, SanteSelecao } from '@sgh/ui';
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
@@ -214,6 +214,56 @@ describe('VinculoLoginProfissional', () => {
     );
     await confirmar('Médico admitido no corpo clínico');
     expect(corpos).toEqual([expect.objectContaining({ registro: 16, login: 'SINT.LIVRE1', versao: '' })]);
+    w.unmount();
+  });
+
+  it('sem CPF para comparar: o aviso abre a confirmação e a senha volta vazia', async () => {
+    const corpos: Record<string, unknown>[] = [];
+    const AVISO = 'Falta o CPF em um dos dois cadastros.';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (!(String(url).endsWith('/login') && init?.method === 'PUT')) return json(LOGINS);
+        const c = JSON.parse(String(init.body)) as Record<string, unknown>;
+        corpos.push(c);
+        return c['pessoaConferida']
+          ? json({ registro: 16, semRegistroAtivo: false })
+          : json(
+              {
+                type: urnProblema('recusa-de-negocio'),
+                title: 'Recusa',
+                status: 409,
+                detail: AVISO,
+                codigo: 'pessoa-nao-conferida',
+              },
+              409,
+            );
+      }),
+    );
+    definirSessaoDaTela({ permissoes: ['cadastro.profissional.ler', 'acesso.perfil.gerir'] } as never);
+    const w = montar({ ...TRES, loginsRegistro: [] } as FichaProfissional);
+    await flushPromises();
+    await escolherCombo(w, 'login-escolha', 'SINT.LIVRE1');
+    await w.find('[data-testid="login-gravar"] button, button[data-testid="login-gravar"]').trigger('click');
+    await flushPromises();
+    await confirmar('Médico admitido no corpo clínico');
+    expect(document.querySelector('[data-testid="dialogo-alerta"]')?.textContent).toContain(AVISO);
+    const senha = document.querySelector<HTMLInputElement>('[data-testid="dialogo-senha"]')!;
+    expect(senha.value).toBe('');
+    expect(document.querySelector('[data-testid="dialogo-motivo"]')).toBeNull();
+    senha.value = 'Sintetico#2026';
+    senha.dispatchEvent(new Event('input'));
+    await flushPromises();
+    document
+      .querySelector<HTMLFormElement>('[data-testid="form-gravacao"]')!
+      .dispatchEvent(new Event('submit'));
+    await flushPromises();
+    expect(corpos).toHaveLength(2);
+    expect(corpos[1]).toMatchObject({
+      login: 'SINT.LIVRE1',
+      justificativa: 'Médico admitido no corpo clínico',
+      pessoaConferida: true,
+    });
     w.unmount();
   });
 

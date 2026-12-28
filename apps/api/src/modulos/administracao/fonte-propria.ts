@@ -69,6 +69,7 @@ import {
   OPERACOES_PREFERENCIAS_PROPRIA,
 } from './operacoes-preferencias-propria.js';
 import { CODIGOS_PAPEL, PERFIL_GESTOR_ACESSOS } from '../acesso/gestao-tipos.js';
+import { LIGACOES_DA_CONTA } from '../cadastro/vinculo-login-proprio.js';
 import type { FonteAdministracao } from './fonte.js';
 import {
   type AcaoMenu,
@@ -956,13 +957,12 @@ export class FonteAdministracaoPropria implements FonteAdministracao {
         [id],
       );
       const prof = await l.uma(
-        // O vínculo deste estabelecimento: é o que o prontuário lê para assinar e prescrever.
-        `SELECT pr.id, COALESCE(pr.nome_exibicao, pf.nome) AS nome FROM usuario_vinculo_profissional v
+        // O vínculo deste estabelecimento ou, sem nenhum, o do cliente: é por eles que o prontuário assina e prescreve.
+        `SELECT pr.id, COALESCE(pr.nome_exibicao, pf.nome) AS nome FROM ${LIGACOES_DA_CONTA} v
            JOIN profissional pr ON pr.id = v.profissional_id JOIN pessoa_fisica pf ON pf.id = pr.pessoa_fisica_id
-          WHERE v.usuario_id = ? AND v.estabelecimento_id = ? AND v.excluido_em IS NULL AND v.vigencia_inicio <= CURRENT_DATE
-            AND (v.vigencia_fim IS NULL OR v.vigencia_fim >= CURRENT_DATE)
+          WHERE v.usuario_id = ? AND v.vigencia_inicio <= CURRENT_DATE
           ORDER BY v.vigencia_inicio DESC, v.id DESC LIMIT 1`,
-        [id, est],
+        [est, id],
       );
       return {
         login: txt(u['login']),

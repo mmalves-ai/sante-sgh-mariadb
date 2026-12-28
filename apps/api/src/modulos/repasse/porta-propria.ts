@@ -1602,6 +1602,7 @@ export class PortaRepassePropria implements PortaRepasse {
         await l.consultar(
           `SELECT DISTINCT up.profissional_id FROM usuario u
              JOIN usuario_profissional up ON up.usuario_id = u.id AND up.excluido_em IS NULL
+              AND up.vigencia_inicio <= CURRENT_DATE AND (up.vigencia_fim IS NULL OR up.vigencia_fim >= CURRENT_DATE)
             WHERE u.login = ? AND u.excluido_em IS NULL`,
           [login],
           { teto: 20 },
