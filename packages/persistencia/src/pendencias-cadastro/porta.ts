@@ -112,7 +112,10 @@ export interface PendenciaMemoria extends PendenciaCadastro {
 
 /** Porta em memória (fonte sintética e testes): a mesma regra de "sai quando corrigido" e a mesma paginação. */
 export class PortaPendenciasCadastroMemoria implements PortaPendenciasCadastro {
-  constructor(readonly linhas: PendenciaMemoria[] = []) {}
+  readonly linhas: PendenciaMemoria[];
+  constructor(linhas: PendenciaMemoria[] = []) {
+    this.linhas = linhas;
+  }
 
   async listar(c: ConsultaPendenciasCadastro): Promise<PaginaPendenciasCadastro> {
     const abertas = this.linhas.filter((x) => x.aindaInvalido && (x.situacao ?? 'aberta') === 'aberta');
@@ -146,10 +149,11 @@ export class PortaPendenciasCadastroMemoria implements PortaPendenciasCadastro {
 
 /** Recusa da porta em memória (a API traduz pelo status e pelo código). */
 export class ErroPendenciaMemoria extends Error {
-  constructor(
-    readonly status: 404 | 409,
-    readonly codigo: string,
-  ) {
+  readonly status: 404 | 409;
+  readonly codigo: string;
+  constructor(status: 404 | 409, codigo: string) {
     super(codigo);
+    this.status = status;
+    this.codigo = codigo;
   }
 }
