@@ -1,7 +1,9 @@
 """Fatia L6-17 (prontuário, assinatura e assistência, módulo HOT): declarações planejadas, regras das colunas e
 coerência da imagem sintética. Sem banco; só valores inventados. A carga e a conciliação rodam em
 `conector.sh conferir-fatia L6-17`."""
+import pathlib
 import random
+import re
 import unittest
 
 from sante_conector import carga_mapa, mapa, sentinela
@@ -147,6 +149,16 @@ class Plano(unittest.TestCase):
 
     def test_nenhuma_bloqueada(self):
         self.assertEqual(BLOQUEADAS, set())
+
+
+class NativosDaLimpeza(unittest.TestCase):
+    def test_ordem_nativa_longe_da_ordem_da_carga(self):
+        # A carga presume a ordem pela posição (1, 2, 3...), e a ordem é única: a etapa nativa ali recusaria a do hospital.
+        sql = (pathlib.Path(__file__).parents[2] / "db/migracoes/09_HOT/"
+               "99zzd_higienizacao_visitantes_nativos_tabelas.sql").read_text(encoding="utf-8")
+        ordem = re.search(r"SELECT GREATEST\(COALESCE\(MAX\(m\.ordem\), 0\), (\d+)\) FROM situacao_limpeza m\) \+ s\.ordem", sql)
+        self.assertIsNotNone(ordem)
+        self.assertGreaterEqual(int(ordem.group(1)), 1000)
 
 
 class Regras(unittest.TestCase):

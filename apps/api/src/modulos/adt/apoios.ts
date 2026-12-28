@@ -4,6 +4,7 @@
 import { definicaoParametro, type GravacaoInternacao } from '@sgh/contratos';
 import { resolverParametro, valorTipado } from '@sgh/dominio-config';
 import { ApoioGravacao } from '../exames/public-api.js';
+import { medicoComConselhoAtivo } from './ato-medico.js';
 import { ApoioGravacaoIdempotente } from './apoio-idempotente.js';
 import type { RegistradorTrilha } from '../../autorizacao/trilha.js';
 import type { SessaoCadastro } from '../cadastro/comum.js';
@@ -129,7 +130,7 @@ export class ApoiosAdt {
       this.porta.profissional(ctxAdt(s), s.login).catch(() => null),
     ]);
     const temPermissao = s.pode('internacao.altaMedica.registrar');
-    const medico = prof !== null && prof.conselhoAtivo;
+    const medico = medicoComConselhoAtivo(prof);
     const altaMedica = !temPermissao
       ? { pode: false, motivo: 'Seu perfil não permite registrar a alta médica.' }
       : !medico

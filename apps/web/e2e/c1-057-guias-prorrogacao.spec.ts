@@ -78,7 +78,9 @@ test.describe('@C1-057 autorização da internação e prorrogações', () => {
     await expect(page.getByTestId('tabela-historico-guias')).toHaveCount(0);
 
     // A prorrogação vai só na conta parcial: sem ela, o aviso, nenhuma conta para escolher e o botão desabilitado.
-    await expect(page.getByTestId('guias-sem-parcial')).toContainText('Nenhuma conta parcial aberta');
+    await expect(page.getByTestId('guias-sem-parcial')).toContainText(
+      'Nenhuma conta aberta neste atendimento',
+    );
     await esperarOpcoes(page.getByTestId('guia-conta'), 1);
     await expect(page.getByTestId('guia-gravar')).toBeDisabled();
     // Número, início e quem autorizou preenchidos não bastam: sem a conta parcial, nada grava.

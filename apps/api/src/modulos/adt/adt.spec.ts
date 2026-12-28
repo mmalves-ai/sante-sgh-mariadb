@@ -7,7 +7,7 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { criarApp } from '../../app.js';
 import { RegistradorTrilhaMemoria } from '../../autorizacao/trilha.js';
 import { lerConfiguracao } from '../../configuracao.js';
@@ -227,10 +227,27 @@ describe('alta em dois tempos e a higienização até a liberação', () => {
       (await post(medico, `/internacoes/${reg}/alta-medica`, { motivo: 41, destino: 'domicilio' }))
         .statusCode,
     ).toBe(400);
+    // Conselho ativo não basta: a enfermeira (COREN) não registra nem cancela a alta médica, e a tela já avisa.
+    const daSessao = vi.spyOn(adt, 'profissional');
+    const ficha = { vinculo: 7101, crm: 52001, nome: 'PROFISSIONAL SINTETICO', conselhoAtivo: true };
+    daSessao.mockResolvedValue({ ...ficha, codigoCbo: '223505', siglaConselho: 'COREN' });
+    expect((await get(medico, '/internacoes/gravacao')).json().altaMedica.pode).toBe(false);
+    const cancelar = { motivo: 'Decisão revista' };
+    for (const [rota, corpo] of [
+      ['alta-medica', { motivo: 12, destino: 'domicilio' }],
+      ['alta-medica/cancelar', cancelar],
+    ] as const) {
+      const r = await post(medico, `/internacoes/${reg}/${rota}`, corpo);
+      expect([rota, r.statusCode, r.json().codigo]).toEqual([rota, 403, 'ato-medico']);
+    }
+    // O médico com o CRM ativo e sem o CBO na inscrição (campo opcional) registra.
+    daSessao.mockResolvedValue({ ...ficha, codigoCbo: '', siglaConselho: 'CRM' });
+    expect((await get(medico, '/internacoes/gravacao')).json().altaMedica.pode).toBe(true);
     expect(
       (await post(medico, `/internacoes/${reg}/alta-medica`, { motivo: 12, destino: 'domicilio' }))
         .statusCode,
     ).toBe(201);
+    daSessao.mockRestore();
     const lista = (await get(s, '/internacoes')).json();
     expect(lista.itens.find((x: { reg: number }) => x.reg === reg).altaMedica.motivo).toBe(12);
     const v = (await get(s, `/internacoes/${reg}`)).json().versao as string;

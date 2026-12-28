@@ -47,7 +47,6 @@ import {
 } from '@nestjs/common';
 import {
   CHAVE_LIBERACAO_NIR,
-  ehMedico,
   esquemaAlterarBarreira,
   esquemaAlterarReserva,
   esquemaAprovarDepara,
@@ -87,6 +86,7 @@ import {
   situacaoEquivalente,
   transicao,
 } from '@sgh/dominio-internacao';
+import { medicoComConselhoAtivo } from './ato-medico.js';
 import { AuditadoNoHandler, Auditar, Permissao } from '../../autorizacao/decoradores.js';
 import type { RequisicaoAutorizada } from '../../autorizacao/guarda.js';
 import { reautenticar } from '../../autorizacao/reautenticacao.js';
@@ -196,7 +196,7 @@ export class NirController {
   /** Ato médico (regra 9; ATO-01): o vínculo da sessão de médico com o conselho ativo. */
   private async exigirMedico(s: SessaoCadastro, acao: string) {
     const prof = await this.portaAdt.profissional(ctxAdt(s), s.login).catch(() => null);
-    if (!prof?.conselhoAtivo || !ehMedico(prof.codigoCbo))
+    if (!medicoComConselhoAtivo(prof))
       throw new ErroProblema(
         'sem-permissao',
         403,
@@ -235,7 +235,7 @@ export class NirController {
       this.apoio.gravacao(s, ACOES_NIR),
       this.portaAdt.profissional(ctxAdt(s), s.login).catch(() => null),
     ]);
-    const medico = !!prof?.conselhoAtivo && ehMedico(prof.codigoCbo);
+    const medico = medicoComConselhoAtivo(prof);
     const operacoes = { ...g.operacoes };
     for (const a of ['solicitar', 'dpa', 'retirarDpa'] as const)
       if (operacoes[a]?.pode && !medico)

@@ -22,7 +22,6 @@
 import { createHash } from 'node:crypto';
 import { Body, Controller, Get, HttpCode, Inject, Optional, Param, Post, Query, Req } from '@nestjs/common';
 import {
-  ehMedico,
   type ApoioInternacaoTela,
   type DestinoAlta,
   esquemaCorrigirPreInternacao,
@@ -55,6 +54,7 @@ import {
   IMPRESSAO_IDENTIFICACAO,
 } from '../administracao/impressao-identificacao-emissao.js';
 import type { ImpressaoIdentificacaoPropria } from '../administracao/impressao-identificacao-propria.js';
+import { medicoComConselhoAtivo } from './ato-medico.js';
 import { AuditadoNoHandler, Auditar, Permissao } from '../../autorizacao/decoradores.js';
 import { correlacaoDaRequisicao, estacaoDaRequisicao } from '../../autorizacao/estacao.js';
 import type { RequisicaoAutorizada } from '../../autorizacao/guarda.js';
@@ -414,7 +414,7 @@ export class InternacaoController {
     const s = sessaoDe(req);
     const e = corpo(esquemaRegistrarAltaMedica, { ...(b as object), internacao: idDaRota(reg) });
     const prof = await this.porta.profissional(ctxAdt(s), s.login);
-    if (!prof?.conselhoAtivo || !ehMedico(prof.codigoCbo))
+    if (!medicoComConselhoAtivo(prof))
       throw new ErroProblema(
         'sem-permissao',
         403,
@@ -480,7 +480,7 @@ export class InternacaoController {
     const s = sessaoDe(req);
     const e = corpo(esquemaCancelarAltaMedicaBanco, { ...(b as object), internacao: idDaRota(reg) });
     const prof = await this.porta.profissional(ctxAdt(s), s.login);
-    if (!prof?.conselhoAtivo || !ehMedico(prof.codigoCbo))
+    if (!medicoComConselhoAtivo(prof))
       throw new ErroProblema(
         'sem-permissao',
         403,

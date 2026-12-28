@@ -625,6 +625,51 @@ async function concluirPedido(
   });
 }
 
+/**
+ * O isolamento é do paciente e vai com ele: na troca de leito, a precaução ativa passa ao leito novo. Os vizinhos que ela
+ * bloqueava no quarto antigo são liberados, salvo se outra precaução ativa segue naquele quarto. O bloqueio aberto pela
+ * auditoria do isolamento fica: só a CCIH o resolve.
+ */
+async function levarIsolamento(
+  tx: TxOperacao,
+  est: number,
+  usuario: number,
+  internacao: number,
+  destino: Linha,
+  agora: Date,
+): Promise<void> {
+  const ativos = await tx.consultarParaAtualizar(
+    `SELECT id, versao FROM isolamento_paciente
+      WHERE internacao_id = ? AND estabelecimento_id = ? AND situacao = 'ativo' AND excluido_em IS NULL`,
+    [internacao, est],
+  );
+  for (const iso of ativos)
+    await tx.alterar('isolamento_paciente', n(iso['id']), n(iso['versao']), {
+      leito_hospitalar_id: n(destino['id']),
+    });
+  for (const iso of ativos) {
+    const bloqueios = await tx.consultarParaAtualizar(
+      `SELECT ps.id, ps.versao, ps.leito_hospitalar_id FROM periodo_situacao_leito ps
+         JOIN motivo_bloqueio_leito mb ON mb.id = ps.motivo_bloqueio_leito_id AND mb.codigo = 'isolamento'
+         JOIN leito_hospitalar lh ON lh.id = ps.leito_hospitalar_id
+        WHERE ps.isolamento_paciente_id = ? AND ps.data_hora_fim IS NULL AND lh.acomodacao_id <> ?
+          AND JSON_VALUE(ps.dados, '$.auditoriaIsolamento') IS NULL
+          AND NOT EXISTS (SELECT 1 FROM isolamento_paciente ip JOIN leito_hospitalar l2 ON l2.id = ip.leito_hospitalar_id
+                           WHERE l2.acomodacao_id = lh.acomodacao_id AND ip.situacao = 'ativo' AND ip.excluido_em IS NULL)`,
+      [n(iso['id']), n(destino['acomodacao_id'])],
+    );
+    for (const b of bloqueios) {
+      await tx.alterar('periodo_situacao_leito', n(b['id']), n(b['versao']), {
+        data_hora_fim: agora,
+        operacao: 'alteracao',
+        ocorrido_em: agora,
+        usuario_id: usuario,
+      });
+      await situarLeito(tx, n(b['leito_hospitalar_id']));
+    }
+  }
+}
+
 const transferirLeito = definirOperacao<TransferirLeitoBancoEntrada, ResultadoOperacao>({
   nome: 'internacao.transferir-leito',
   tabelas: [
@@ -635,6 +680,8 @@ const transferirLeito = definirOperacao<TransferirLeitoBancoEntrada, ResultadoOp
     'reserva_leito',
     'pedido_leito',
     'leito_hospitalar',
+    'isolamento_paciente',
+    'periodo_situacao_leito',
   ],
   entrada: esquemaTransferirLeitoBanco,
   async gravar(tx, e, ctx) {
@@ -702,6 +749,7 @@ const transferirLeito = definirOperacao<TransferirLeitoBancoEntrada, ResultadoOp
       acomodacao_id: n(destino['acomodacao_id']),
       unidade_internacao_id: n(destino['unidade_internacao_id']),
     });
+    await levarIsolamento(tx, est, usuario, e.internacao, destino, agora);
     if (reserva !== null) {
       const r = await tx.uma('SELECT versao FROM reserva_leito WHERE id = ?', [reserva]);
       await tx.alterar('reserva_leito', reserva, n(r?.['versao']), {

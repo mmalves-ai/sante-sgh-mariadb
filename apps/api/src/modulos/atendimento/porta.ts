@@ -104,6 +104,8 @@ export interface ProfissionalDaSessao {
   readonly crm: number;
   readonly nome: string;
   readonly codigoCbo: string;
+  /** Sigla do conselho da inscrição principal (CRM, COREN...). */
+  readonly siglaConselho?: string | null;
   readonly conselhoAtivo: boolean;
 }
 

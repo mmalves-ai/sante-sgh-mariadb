@@ -142,6 +142,7 @@ const BASE_PRONTUARIO: Readonly<Record<string, number>> = {
   K: 931_100,
   F: 931_200,
   Q: 931_300,
+  V: 931_400,
 };
 const BASE_ORDEM: Readonly<Record<string, number>> = {
   A: 3010,
@@ -155,6 +156,7 @@ const BASE_ORDEM: Readonly<Record<string, number>> = {
   K: 3110,
   F: 3120,
   Q: 3130,
+  V: 3140,
 };
 
 export async function prepararMassaAdt(marca: string): Promise<MassaAdt> {

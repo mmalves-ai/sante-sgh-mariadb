@@ -935,6 +935,10 @@ export class PortaAdtPropria implements PortaAdt {
   }
 
   /** As etapas da limpeza pelos instantes da solicitação, da execução e da inspeção. */
+  /**
+   * As etapas de cada limpeza. A precaução é a do período do leito aberto por ela; sem período (leito ocupado), a do
+   * último paciente que esteve no leito até o pedido, enquanto nenhuma outra limpeza foi concluída depois da saída dele.
+   */
   private async etapasDe(l: Leitor, ids: readonly number[]): Promise<Map<number, EtapaDaLimpeza[]>> {
     const m = new Map<number, EtapaDaLimpeza[]>();
     if (ids.length === 0) return m;
@@ -945,10 +949,20 @@ export class PortaAdtPropria implements PortaAdt {
               COALESCE((SELECT JSON_VALUE(p.dados, '$.precaucao') FROM periodo_situacao_leito p
                          WHERE p.solicitacao_limpeza_id = s.id ORDER BY p.id LIMIT 1),
                        (SELECT tp.codigo FROM solicitacao_limpeza_local x
-                          JOIN isolamento_paciente ip ON ip.leito_hospitalar_id = x.leito_hospitalar_id
+                          JOIN ocupacao_leito o ON o.id = (
+                               SELECT o2.id FROM ocupacao_leito o2
+                                WHERE o2.leito_hospitalar_id = x.leito_hospitalar_id AND o2.situacao <> 'cancelada'
+                                  AND o2.excluido_em IS NULL AND o2.data_hora_inicio <= s.solicitada_em
+                                ORDER BY o2.data_hora_inicio DESC, o2.id DESC LIMIT 1)
+                          JOIN isolamento_paciente ip ON ip.internacao_id = o.internacao_id
                                AND ip.situacao = 'ativo' AND ip.excluido_em IS NULL
                           JOIN tipo_precaucao tp ON tp.id = ip.tipo_precaucao_id
                          WHERE x.solicitacao_limpeza_id = s.id AND x.excluido_em IS NULL
+                           AND NOT EXISTS (
+                               SELECT 1 FROM solicitacao_limpeza s2
+                                 JOIN solicitacao_limpeza_local x2 ON x2.solicitacao_limpeza_id = s2.id AND x2.excluido_em IS NULL
+                                WHERE x2.leito_hospitalar_id = x.leito_hospitalar_id AND s2.id <> s.id AND s2.excluido_em IS NULL
+                                  AND s2.concluida_em >= o.data_hora_fim AND s2.concluida_em <= s.solicitada_em)
                          ORDER BY ip.data_hora_inicio DESC LIMIT 1)) AS precaucao
          FROM solicitacao_limpeza s
          LEFT JOIN modalidade_limpeza m ON m.id = s.modalidade_limpeza_id
@@ -961,7 +975,7 @@ export class PortaAdtPropria implements PortaAdt {
       const base = {
         tipoLimpeza: nn(r['modalidade_limpeza_id']),
         profissional: nn(r['profissional_higienizacao_id']),
-        precaucao: r['precaucao'] ? texto(r['precaucao']) : null,
+        precaucao: r['precaucao'] ? (texto(r['precaucao']) as EtapaDaLimpeza['precaucao']) : null,
         checklist: [] as string[],
         foto: null,
         registradoPor: texto(r['login']),
@@ -1594,7 +1608,8 @@ export class PortaAdtPropria implements PortaAdt {
   profissional(c: ContextoAdt, login: string): Promise<ProfissionalDaSessao | null> {
     return this.ler(c, async (l, est) => {
       const x = await l.uma(
-        `SELECT pr.id, pf.nome, ic.numero_inscricao, ic.situacao AS situacao_inscricao, cbo.codigo_cbo
+        `SELECT pr.id, pf.nome, ic.numero_inscricao, ic.situacao AS situacao_inscricao, cbo.codigo_cbo,
+                cc.sigla AS sigla_conselho
            FROM usuario u
            JOIN usuario_vinculo_profissional v ON v.usuario_id = u.id AND v.estabelecimento_id = ? AND v.excluido_em IS NULL
                 AND v.vigencia_inicio <= CURRENT_DATE AND (v.vigencia_fim IS NULL OR v.vigencia_fim >= CURRENT_DATE)
@@ -1603,6 +1618,7 @@ export class PortaAdtPropria implements PortaAdt {
            LEFT JOIN inscricao_conselho ic ON ic.id = (
              SELECT i2.id FROM inscricao_conselho i2 WHERE i2.profissional_id = pr.id AND i2.excluido_em IS NULL
               ORDER BY i2.principal DESC, i2.sequencia LIMIT 1)
+           LEFT JOIN conselho_classe cc ON cc.id = ic.conselho_classe_id
            LEFT JOIN ocupacao_cbo cbo ON cbo.id = ic.ocupacao_cbo_id
           WHERE u.login = ? AND u.excluido_em IS NULL
           ORDER BY v.vigencia_inicio DESC LIMIT 1`,
@@ -1615,6 +1631,7 @@ export class PortaAdtPropria implements PortaAdt {
         crm: num && /^\d{1,9}$/.test(num) ? Number(num) : 0,
         nome: texto(x['nome']),
         codigoCbo: texto(x['codigo_cbo']),
+        siglaConselho: texto(x['sigla_conselho']),
         conselhoAtivo: ['ativa', 'provisoria'].includes(texto(x['situacao_inscricao'])),
       };
     });

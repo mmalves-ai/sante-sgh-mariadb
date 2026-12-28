@@ -1,9 +1,10 @@
 -- Higienização e portaria (revisão das telas): as etapas e os tipos de limpeza e os tipos, a identificação e a situação
 -- de acesso do visitante. Sem eles, o hospital novo não pede a limpeza do leito na alta nem registra visitante.
 -- Só para frente e idempotente: a etapa ou o tipo que o hospital já tem (com qualquer código) não ganha outro; os
--- cadastros do visitante só entram quando o hospital não tem nenhum.
+-- cadastros do visitante só entram quando o hospital não tem nenhum. A ordem das etapas nativas começa em 1001: a ordem é
+-- única, e as posições baixas ficam para as situações que o hospital traz na carga.
 INSERT IGNORE INTO situacao_limpeza (codigo, descricao, ordem, cor, etapa, libera_leito, criado_em)
-  SELECT s.etapa, s.descricao, (SELECT COALESCE(MAX(m.ordem), 0) FROM situacao_limpeza m) + s.ordem, s.cor, s.etapa, s.etapa = 'liberada', UTC_TIMESTAMP(3)
+  SELECT s.etapa, s.descricao, (SELECT GREATEST(COALESCE(MAX(m.ordem), 0), 1000) FROM situacao_limpeza m) + s.ordem, s.cor, s.etapa, s.etapa = 'liberada', UTC_TIMESTAMP(3)
     FROM (SELECT 'solicitada' AS etapa, 'Solicitada' AS descricao, 1 AS ordem, '#F9A825' AS cor
           UNION ALL SELECT 'aguardando', 'Aguardando o início', 2, '#EF6C00'
           UNION ALL SELECT 'em_higienizacao', 'Em higienização', 3, '#1565C0'
