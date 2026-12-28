@@ -169,12 +169,12 @@ export const gravarMotorista = (
   e: MotoristaEntrada,
   alvo: { id: number; versao: number } | null,
   chave = novaChaveRomaneio('motorista'),
-): Promise<RespostaRomaneio> =>
-  postar(
-    alvo ? `${R}/motoristas/${alvo.id}` : `${R}/motoristas`,
-    alvo ? { ...e, versao: alvo.versao } : e,
-    chave,
-  );
+): Promise<RespostaRomaneio> => {
+  if (!alvo) return postar(`${R}/motoristas`, e, chave);
+  // O nome e o CPF são do cadastro único da pessoa: a alteração não os leva.
+  const resto = Object.fromEntries(Object.entries(e).filter(([k]) => k !== 'nome' && k !== 'cpf'));
+  return postar(`${R}/motoristas/${alvo.id}`, { ...resto, versao: alvo.versao }, chave);
+};
 
 export const gravarVeiculo = (
   e: VeiculoEntrada,

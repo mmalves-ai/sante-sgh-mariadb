@@ -78,7 +78,11 @@ const { filtro, pagina, lista, haSeguinte } = usarListaDocumentos('devolucao');
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="dev-titulo" data-testid="tela-suprimentos-devolucoes">
+  <section
+    class="tela-agenda tela-estoque"
+    aria-labelledby="dev-titulo"
+    data-testid="tela-suprimentos-devolucoes"
+  >
     <h1 id="dev-titulo">{{ t('suprimentos.devolucoes.titulo') }}</h1>
     <p>{{ t('suprimentos.devolucoes.texto') }}</p>
     <AvisoSuprimentos
@@ -186,6 +190,7 @@ const { filtro, pagina, lista, haSeguinte } = usarListaDocumentos('devolucao');
     <ErroSuprimentos v-if="lista.isError.value" :erro="lista.error.value" />
     <p v-else-if="!lista.data.value" role="status">{{ t('suprimentos.carregando') }}</p>
     <ul v-else>
+      <li v-if="lista.data.value.itens.length === 0">{{ t('suprimentos.nenhum') }}</li>
       <li v-for="d in lista.data.value.itens" :key="d.id">
         <RouterLink :to="`/suprimentos/documentos/devolucao/${d.chave.ano}/${d.chave.mes}/${d.chave.doc}`">{{
           chaveDoc(d.chave)
@@ -197,3 +202,4 @@ const { filtro, pagina, lista, haSeguinte } = usarListaDocumentos('devolucao');
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-estoque.css"></style>

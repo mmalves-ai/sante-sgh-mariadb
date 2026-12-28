@@ -22,6 +22,7 @@ import {
 import BuscaFornecedorOpme from '../componentes/BuscaFornecedorOpme.vue';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import './estilo-opme.css';
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 
 const { t } = useI18n();
 const rota = useRoute();
@@ -119,9 +120,9 @@ async function solicitar(): Promise<void> {
 
 // ── Acompanhar e autorizar ───────────────────────────────────────────────────────────────────────────────────
 
-const hoje = new Date().toISOString().slice(0, 10);
+const hoje = hojeNoEstabelecimento();
 const de = ref(hoje);
-const ate = ref(new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10));
+const ate = ref(hojeNoEstabelecimento(Date.now() + 14 * 86_400_000));
 const lista = useQuery({
   queryKey: computed(() => ['opme', 'solicitacoes', de.value, ate.value]),
   queryFn: () => lerSolicitacoesOpme(de.value || null, ate.value || null),

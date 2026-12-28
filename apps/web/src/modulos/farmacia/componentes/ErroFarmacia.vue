@@ -13,5 +13,5 @@ const texto = computed(() => textoDaRecusa(props.erro));
   <div v-if="texto" role="alert" data-testid="recusa-farmacia">
     <SanteAlerta variante="alerta" :texto="texto" />
   </div>
-  <MensagemErro v-else :erro="erro" />
+  <MensagemErro v-else-if="erro" :erro="erro" />
 </template>

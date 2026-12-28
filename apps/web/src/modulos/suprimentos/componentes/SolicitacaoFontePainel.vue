@@ -16,6 +16,9 @@ import {
 } from '../api-ata-empenho.js';
 import { qtd, reais } from '../usar-suprimentos.js';
 import ErroSuprimentos from './ErroSuprimentos.vue';
+import { pode } from '../../../casca/sessao/pode.js';
+
+const podeConduzir = computed(() => pode('suprimentos.licitacao.conduzir'));
 
 interface FonteMontada {
   origem: number;
@@ -142,7 +145,7 @@ async function registrar(): Promise<void> {
       {{ t('ataEmpenho.solicitacaoFonte.semFonte') }}
     </p>
 
-    <form data-testid="scf-nova" @submit.prevent="registrar">
+    <form v-if="podeConduzir" data-testid="scf-nova" @submit.prevent="registrar">
       <div class="grade">
         <SanteSelecao
           v-model="local"

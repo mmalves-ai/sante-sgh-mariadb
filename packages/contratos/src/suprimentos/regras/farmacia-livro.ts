@@ -21,6 +21,10 @@ export const LIVROS_CONTROLADOS = [
   { id: 4, titulo: 'Retinoides e imunossupressores (listas C2 e C3)', listas: ['C2', 'C3'] },
 ] as const satisfies readonly { id: number; titulo: string; listas: readonly ListaPortaria[] }[];
 
+const br = (iso: string) => iso.slice(0, 10).split('-').reverse().join('/');
+/** O título do livro no meio da frase: só a primeira letra minúscula (as listas A1, B2… ficam como são). */
+const noMeioDaFrase = (titulo: string) => titulo.charAt(0).toLowerCase() + titulo.slice(1);
+
 export type IdLivro = (typeof LIVROS_CONTROLADOS)[number]['id'];
 
 /** Guarda mínima do livro e dos documentos (Portaria 344, art. 67: 2 anos). */
@@ -91,8 +95,8 @@ export function montarLivro(c: {
     titulo: def.titulo,
     inicio: c.inicio,
     fim: c.fim,
-    termoAbertura: `Termo de abertura: este livro, de ${paginas.length} página(s) numerada(s), destina-se à escrituração de ${def.titulo.toLowerCase()} de ${c.estabelecimento}, no período de ${c.inicio} a ${c.fim}.${modo === 'conferencia' ? ' Relatório de conferência: não substitui o livro oficial.' : ''}`,
-    termoEncerramento: `Termo de encerramento: contém ${paginas.length} página(s), escrituradas de ${c.inicio} a ${c.fim}.`,
+    termoAbertura: `Termo de abertura: este livro, de ${paginas.length} página(s) numerada(s), destina-se à escrituração de ${noMeioDaFrase(def.titulo)} de ${c.estabelecimento}, no período de ${br(c.inicio)} a ${br(c.fim)}.${modo === 'conferencia' ? ' Relatório de conferência: não substitui o livro oficial.' : ''}`,
+    termoEncerramento: `Termo de encerramento: contém ${paginas.length} página(s), escrituradas de ${br(c.inicio)} a ${br(c.fim)}.`,
     paginas,
     modo,
   };
@@ -201,12 +205,11 @@ export function textoDoTermo(
   livro: { titulo: string; inicio: string; fim: string; oficial: boolean },
 ): string {
   const paginas = Math.max(1, t.paginaFinal - t.paginaInicial + 1);
-  const br = (iso: string) => iso.slice(0, 10).split('-').reverse().join('/');
   const emitente = `${t.razaoSocial}, CNPJ ${cnpjFormatado(t.cnpj)}`;
   const assinatura = `Responsável técnico: ${t.responsavel || 'não identificado'}. Emitido em ${br(t.emitidoEm)}.`;
   const corpo =
     t.tipo === 'abertura'
-      ? `Termo de abertura: este livro contém ${paginas} página(s), numeradas de ${t.paginaInicial} a ${t.paginaFinal}, e destina-se à escrituração de ${livro.titulo.toLowerCase()} de ${emitente}, no período de ${br(livro.inicio)} a ${br(livro.fim)}.`
+      ? `Termo de abertura: este livro contém ${paginas} página(s), numeradas de ${t.paginaInicial} a ${t.paginaFinal}, e destina-se à escrituração de ${noMeioDaFrase(livro.titulo)} de ${emitente}, no período de ${br(livro.inicio)} a ${br(livro.fim)}.`
       : `Termo de encerramento: este livro, de ${emitente}, contém ${paginas} página(s), numeradas de ${t.paginaInicial} a ${t.paginaFinal}, escrituradas de ${br(livro.inicio)} a ${br(livro.fim)}.${t.conteudoGuardado ? ' O conteúdo fechado está guardado no arquivo do livro.' : ''}`;
   return `${corpo} ${assinatura}${livro.oficial ? '' : ' Relatório de conferência: não substitui o livro oficial.'}`;
 }

@@ -7,6 +7,11 @@ export const mensagensRomaneio = {
   carregando: 'Carregando…',
   escolha: 'Escolha',
   nenhum: 'Nenhum',
+  soConsulta:
+    'Seu acesso é só de consulta: enviar material a outra unidade pede o direito de enviar transferência.',
+  nomeDoCadastro: 'O nome vem do cadastro da pessoa.',
+  situacaoAtivo: 'Ativo',
+  situacaoInativo: 'Inativo',
   abaRomaneios: 'Romaneios',
   abaMontar: 'Montar romaneio',
   abaEnvio: 'Enviar a outra unidade',

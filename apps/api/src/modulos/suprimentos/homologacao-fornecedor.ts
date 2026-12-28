@@ -653,6 +653,12 @@ export class PortaHomologacaoFornecedorPropria implements PortaHomologacaoFornec
           ]);
           if (!i) throw recusa('insumo-inexistente', 'O produto não existe.', { campos: ['insumo'] });
         }
+        const avaliador = tx.contexto.usuario;
+        if (avaliador === null)
+          throw recusa(
+            'sem-usuario',
+            'A avaliação leva o nome de quem avaliou: entre com um usuário do hospital.',
+          );
         const calculo = calcularNotaHomologacao(q.perguntas, e.respostas);
         recusarTodas(calculo.recusas);
         const nota = calculo.nota!;
@@ -664,7 +670,7 @@ export class PortaHomologacaoFornecedorPropria implements PortaHomologacaoFornec
           questionario_homologacao_id: q.id,
           insumo_id: e.insumo,
           categoria_fornecimento_id: q.categoria,
-          avaliador_usuario_id: tx.contexto.usuario,
+          avaliador_usuario_id: avaliador,
           avaliado_em: new Date(),
           nota: nota.nota,
           faixa_avaliacao_fornecedor_id: cl.faixa?.id ?? null,

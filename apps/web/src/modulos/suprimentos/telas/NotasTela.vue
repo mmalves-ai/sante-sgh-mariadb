@@ -30,6 +30,7 @@ import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import FiltroDocumentos from '../componentes/FiltroDocumentos.vue';
 import { usarListaDocumentos } from '../componentes/usar-lista-documentos.js';
 import { chaveDoc, data, numero, reais, usarSuprimentos } from '../usar-suprimentos.js';
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 
 interface LinhaNota {
   item: number;
@@ -51,7 +52,7 @@ const { pode, motivo, motivoFuncionalidade, locaisDoTipo, nomeLocal } = usarSupr
 const fornecedor = ref('');
 const numeroNota = ref('');
 const serie = ref('1');
-const emissao = ref(new Date().toISOString().slice(0, 10));
+const emissao = ref(hojeNoEstabelecimento());
 const local = ref('');
 const pedidoAno = ref('');
 const pedidoDoc = ref('');
@@ -240,13 +241,15 @@ const { filtro, pagina, lista, haSeguinte } = usarListaDocumentos('nota');
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="nf-titulo" data-testid="tela-suprimentos-notas">
+  <section class="tela-agenda tela-estoque" aria-labelledby="nf-titulo" data-testid="tela-suprimentos-notas">
     <h1 id="nf-titulo">{{ t('suprimentos.notas.titulo') }}</h1>
     <p>{{ t('suprimentos.notas.texto') }}</p>
-    <RouterLink to="/suprimentos/notas-fiscais/conferencias" data-testid="nf-conferencias">{{
-      kc('atalho')
-    }}</RouterLink>
-    · <RouterLink to="/suprimentos/doacoes" data-testid="nf-doacoes">{{ kd.atalho }}</RouterLink>
+    <p class="atalhos">
+      <RouterLink to="/suprimentos/notas-fiscais/conferencias" data-testid="nf-conferencias">{{
+        kc('atalho')
+      }}</RouterLink>
+      · <RouterLink to="/suprimentos/doacoes" data-testid="nf-doacoes">{{ kd.atalho }}</RouterLink>
+    </p>
     <AvisoSuprimentos
       :motivo="pode('suprimentos.registrarEntradaNF') ? null : motivo('suprimentos.registrarEntradaNF')"
     />
@@ -498,3 +501,4 @@ const { filtro, pagina, lista, haSeguinte } = usarListaDocumentos('nota');
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-estoque.css"></style>

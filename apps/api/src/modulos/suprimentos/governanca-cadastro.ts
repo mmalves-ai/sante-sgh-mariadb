@@ -890,7 +890,7 @@ export class PortaGovernancaCadastroPropria implements PortaGovernancaCadastro {
         await l.consultar<Linha>(
           `SELECT u.id, u.numero, p.nome AS permanece, u.motivo, u.situacao, u.solicitante_usuario_id, u.solicitado_em,
                   u.executado_em, u.versao,
-                  (SELECT GROUP_CONCAT(i.descricao_absorvido ORDER BY i.sequencia SEPARATOR '; ') FROM unificacao_insumo_item i
+                  (SELECT GROUP_CONCAT(i.descricao_absorvido ORDER BY i.sequencia SEPARATOR ' · ') FROM unificacao_insumo_item i
                     WHERE i.unificacao_insumo_id = u.id AND i.excluido_em IS NULL) AS absorvidos,
                   (SELECT COALESCE(SUM(i.referencias_transferidas), 0) FROM unificacao_insumo_item i
                     WHERE i.unificacao_insumo_id = u.id AND i.excluido_em IS NULL) AS referencias

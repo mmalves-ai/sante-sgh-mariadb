@@ -103,7 +103,11 @@ async function registrar(): Promise<void> {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="ctrl-titulo" data-testid="tela-farmacia-controlados">
+  <section
+    class="tela-agenda tela-estoque"
+    aria-labelledby="ctrl-titulo"
+    data-testid="tela-farmacia-controlados"
+  >
     <h1 id="ctrl-titulo">{{ t('farmacia.controlados.titulo') }}</h1>
     <p>{{ t('farmacia.controlados.texto') }}</p>
     <p class="atalhos">
@@ -148,6 +152,9 @@ async function registrar(): Promise<void> {
         </tr>
       </thead>
       <tbody>
+        <tr v-if="lista.data.value?.itens?.length === 0">
+          <td colspan="8">{{ t('farmacia.nenhum') }}</td>
+        </tr>
         <tr v-for="s in lista.data.value?.itens ?? []" :key="s.item" :data-testid="`ctrl-item-${s.item}`">
           <td>{{ s.nome }}</td>
           <td>{{ s.lista }}</td>
@@ -262,3 +269,6 @@ async function registrar(): Promise<void> {
     </section>
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="../../suprimentos/telas/estilo-estoque.css"></style>

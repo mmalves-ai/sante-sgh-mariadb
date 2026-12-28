@@ -40,6 +40,10 @@ import {
   textoConferencia as k,
 } from '../i18n-conferencia-recebimento.js';
 import { data, numero, qtd, quando, usarSuprimentos } from '../usar-suprimentos.js';
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
+import { pode } from '../../../casca/sessao/pode.js';
+
+const podeRegistrar = computed(() => pode('suprimentos.nota.registrar'));
 
 interface LinhaConferida {
   item: number;
@@ -54,7 +58,7 @@ interface LinhaConferida {
 }
 
 const { locaisDoTipo } = usarSuprimentos();
-const hoje = new Date().toISOString().slice(0, 10);
+const hoje = hojeNoEstabelecimento();
 
 // ── Lista ──
 const filtro = ref('');
@@ -288,14 +292,18 @@ async function cancelar(): Promise<void> {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="conf-titulo" data-testid="tela-conferencia-recebimento">
+  <section
+    class="tela-agenda tela-estoque"
+    aria-labelledby="conf-titulo"
+    data-testid="tela-conferencia-recebimento"
+  >
     <h1 id="conf-titulo">{{ k('titulo') }}</h1>
     <p>{{ k('texto') }}</p>
     <RouterLink to="/suprimentos/notas-fiscais">{{ k('voltar') }}</RouterLink>
     <ErroSuprimentos :erro="erro" />
     <p v-if="mensagem" role="status" data-testid="conf-mensagem">{{ mensagem }}</p>
 
-    <form class="painel" data-testid="conf-form" @submit.prevent="registrar">
+    <form v-if="podeRegistrar" class="painel" data-testid="conf-form" @submit.prevent="registrar">
       <h2>{{ k('nova') }}</h2>
       <div class="filtros">
         <SanteSelecao v-model="tipo" :rotulo="k('tipo')" :opcoes="opcoesTipo" data-testid="conf-tipo" />
@@ -480,7 +488,7 @@ async function cancelar(): Promise<void> {
           </tr>
         </tbody>
       </table>
-      <form v-if="podeValidarAgora" class="filtros" @submit.prevent="validar">
+      <form v-if="podeRegistrar && podeValidarAgora" class="filtros" @submit.prevent="validar">
         <span class="campo">
           <label for="conf-just">{{ k('justificativa') }}</label>
           <input id="conf-just" v-model="justificativa" size="40" data-testid="conf-justificativa" />
@@ -492,11 +500,15 @@ async function cancelar(): Promise<void> {
           data-testid="conf-validar"
         />
       </form>
-      <p v-if="podeValidarAgora && avisoValidar" role="alert" data-testid="conf-aviso-validar">
+      <p
+        v-if="podeRegistrar && podeValidarAgora && avisoValidar"
+        role="alert"
+        data-testid="conf-aviso-validar"
+      >
         {{ avisoValidar }}
       </p>
       <form
-        v-if="detalhe.situacao !== 'cancelada' && detalhe.nota === null"
+        v-if="podeRegistrar && detalhe.situacao !== 'cancelada' && detalhe.nota === null"
         class="filtros"
         @submit.prevent="cancelar"
       >
@@ -566,3 +578,4 @@ async function cancelar(): Promise<void> {
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-estoque.css"></style>

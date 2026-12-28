@@ -52,6 +52,9 @@ describe('livro de controlados (regra 9)', () => {
     expect(l.paginas[0]).toMatchObject({ anterior: 5, entradas: 10, saidas: 2, final: 13 });
     expect(l.paginas[0]!.movimentos.map((m) => m.documento)).toEqual(['N-1', 'S-2']);
     expect(l.termoAbertura).toMatch(/2 página\(s\).*Relatório de conferência/);
+    // Datas em dd/mm/aaaa e as listas como são na portaria (A1, e não a1).
+    expect(l.termoAbertura).not.toMatch(/\d{4}-\d{2}-\d{2}|lista a1|listas a1/);
+    expect(l.termoEncerramento).toMatch(/escrituradas de \d{2}\/\d{2}\/\d{4} a \d{2}\/\d{2}\/\d{4}\./);
     expect(l.termoEncerramento).toMatch(/contém 2 página/);
     const oficial = montarLivro({
       ...l,

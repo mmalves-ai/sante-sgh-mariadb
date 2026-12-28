@@ -28,6 +28,7 @@ import BuscaCodigoNome from '../componentes/BuscaCodigoNome.vue';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import TaxaConsignacaoPainel from '../componentes/TaxaConsignacaoPainel.vue';
 import './estilo-opme.css';
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 
 type Aba = 'saldo' | 'consumos' | 'remessa' | 'devolucao' | 'movimentos' | 'taxas';
 const { t } = useI18n();
@@ -204,7 +205,7 @@ const formRemessa = reactive({
   quantidade: 1,
   nfNumero: '',
   nfSerie: '',
-  nfEmissao: new Date().toISOString().slice(0, 10),
+  nfEmissao: hojeNoEstabelecimento(),
   lote: '',
   serie: '',
   validade: '',

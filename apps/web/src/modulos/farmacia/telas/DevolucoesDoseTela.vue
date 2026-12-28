@@ -65,7 +65,11 @@ async function cancelar(dose: number): Promise<void> {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="devd-titulo" data-testid="tela-farmacia-devolucoes">
+  <section
+    class="tela-agenda tela-estoque"
+    aria-labelledby="devd-titulo"
+    data-testid="tela-farmacia-devolucoes"
+  >
     <h1 id="devd-titulo">{{ t('farmacia.devolucoes.titulo') }}</h1>
     <p>{{ t('farmacia.devolucoes.texto') }}</p>
     <AvisoFarmacia :motivo="pode('suprimentos.devolverDose') ? null : motivo('suprimentos.devolverDose')" />
@@ -187,3 +191,6 @@ async function cancelar(dose: number): Promise<void> {
     </table>
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="../../suprimentos/telas/estilo-estoque.css"></style>

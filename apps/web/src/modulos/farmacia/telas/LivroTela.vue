@@ -78,7 +78,7 @@ async function fechar(comoOficial: boolean): Promise<void> {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="livro-titulo" data-testid="tela-farmacia-livro">
+  <section class="tela-agenda tela-estoque" aria-labelledby="livro-titulo" data-testid="tela-farmacia-livro">
     <h1 id="livro-titulo">{{ t('farmacia.livro.titulo') }}</h1>
     <p>{{ t('farmacia.livro.texto') }}</p>
     <AvisoFarmacia :motivo="motivoFuncionalidade('livroOficial')" />
@@ -192,3 +192,6 @@ async function fechar(comoOficial: boolean): Promise<void> {
     </template>
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="../../suprimentos/telas/estilo-estoque.css"></style>

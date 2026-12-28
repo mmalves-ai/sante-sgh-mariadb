@@ -29,7 +29,11 @@ const abaixo = (q: number, min: number | null) => min !== null && q < min;
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="locais-titulo" data-testid="tela-suprimentos-locais">
+  <section
+    class="tela-agenda tela-estoque"
+    aria-labelledby="locais-titulo"
+    data-testid="tela-suprimentos-locais"
+  >
     <h1 id="locais-titulo">{{ t('suprimentos.locais.titulo') }}</h1>
     <p>{{ t('suprimentos.locais.texto') }}</p>
     <p v-if="podeEditar" class="atalhos">
@@ -54,6 +58,9 @@ const abaixo = (q: number, min: number | null) => min !== null && q < min;
         </tr>
       </thead>
       <tbody>
+        <tr v-if="locais.length === 0">
+          <td colspan="2">{{ t('suprimentos.nenhum') }}</td>
+        </tr>
         <tr v-for="l in locais" :key="l.codigo">
           <td>{{ l.codigo }}</td>
           <td>{{ l.nome }}</td>
@@ -98,3 +105,4 @@ const abaixo = (q: number, min: number | null) => min !== null && q < min;
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-estoque.css"></style>

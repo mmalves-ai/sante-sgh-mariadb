@@ -168,7 +168,11 @@ watch(local, () => {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="end-titulo" data-testid="tela-suprimentos-enderecamento">
+  <section
+    class="tela-agenda tela-estoque"
+    aria-labelledby="end-titulo"
+    data-testid="tela-suprimentos-enderecamento"
+  >
     <h1 id="end-titulo">{{ M.titulo }}</h1>
     <p>{{ M.texto }}</p>
     <ErroSuprimentos v-if="erro" :erro="erro" />
@@ -408,3 +412,6 @@ input[type='checkbox'] {
   block-size: 1.5rem;
 }
 </style>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-estoque.css"></style>

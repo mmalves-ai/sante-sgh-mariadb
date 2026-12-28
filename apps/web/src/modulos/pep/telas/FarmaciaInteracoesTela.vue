@@ -11,6 +11,7 @@ import MensagemErro from '../../../casca/MensagemErro.vue';
 import { pode } from '../../../casca/sessao/pode.js';
 import { gravarRegra, lerRegras, simular } from '../api-prescricao.js';
 import GrupoDominiosTela from '../../config/telas/GrupoDominiosTela.vue';
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 
 const props = withDefaults(defineProps<{ consulta?: boolean }>(), { consulta: false });
 const { t } = useI18n();
@@ -31,7 +32,7 @@ const nova = ref({
   codigo: '',
   tipo: 'duplicidade' as TipoAlerta,
   nivel: 'justificar' as (typeof NIVEIS_ALERTA)[number],
-  vigenteDesde: new Date().toISOString().slice(0, 10),
+  vigenteDesde: hojeNoEstabelecimento(),
   ativa: true,
   descricao: '',
   justificativa: '',
@@ -129,7 +130,7 @@ async function fazerSimulacao(): Promise<void> {
             <td>{{ t(`pep.presc.farmacia.tiposAlerta.${x.tipo}`) }}</td>
             <td>{{ t(`pep.presc.alertas.niveis.${x.nivel}`) }}</td>
             <td>{{ x.versao }}</td>
-            <td>{{ x.vigenteDesde }}</td>
+            <td>{{ x.vigenteDesde.slice(0, 10).split('-').reverse().join('/') }}</td>
             <td>{{ x.ativa ? t('pep.presc.farmacia.sim') : t('pep.presc.farmacia.nao') }}</td>
             <td>{{ x.descricao }}</td>
           </tr>
@@ -249,6 +250,7 @@ async function fazerSimulacao(): Promise<void> {
 .tela,
 .bloco {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--sgh-espaco-3);
 }
 .barra {

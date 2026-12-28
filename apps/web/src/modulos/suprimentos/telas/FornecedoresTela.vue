@@ -49,7 +49,11 @@ const prestadores = useQuery({
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="forn-titulo" data-testid="tela-suprimentos-fornecedores">
+  <section
+    class="tela-agenda tela-estoque"
+    aria-labelledby="forn-titulo"
+    data-testid="tela-suprimentos-fornecedores"
+  >
     <h1 id="forn-titulo">{{ t('suprimentos.fornecedores.titulo') }}</h1>
     <p>{{ t('suprimentos.fornecedores.texto') }}</p>
     <section aria-labelledby="forn-cadastro-titulo" data-testid="forn-cadastro">
@@ -221,3 +225,4 @@ const prestadores = useQuery({
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-estoque.css"></style>

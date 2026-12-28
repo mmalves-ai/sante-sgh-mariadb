@@ -259,7 +259,11 @@ const gravacaoKit = useMutation({
 </script>
 
 <template>
-  <section aria-labelledby="prod-titulo" data-testid="tela-farmacia-producao-interna">
+  <section
+    class="tela-agenda tela-estoque"
+    aria-labelledby="prod-titulo"
+    data-testid="tela-farmacia-producao-interna"
+  >
     <h1 id="prod-titulo">{{ M.titulo }}</h1>
     <p>{{ M.texto }}</p>
     <ErroSuprimentos v-if="painel.error.value" :erro="painel.error.value" />
@@ -518,3 +522,6 @@ const gravacaoKit = useMutation({
     </template>
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-estoque.css"></style>

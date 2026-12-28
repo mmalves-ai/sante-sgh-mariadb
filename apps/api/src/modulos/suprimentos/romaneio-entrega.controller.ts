@@ -56,6 +56,9 @@ export const esquemaMotorista = z
   })
   .strict();
 
+/** A alteração não leva o nome nem o CPF: são do cadastro único da pessoa e não mudam por aqui. */
+export const esquemaAlteracaoMotorista = esquemaMotorista.omit({ nome: true, cpf: true });
+
 export const esquemaVeiculo = z
   .object({
     versao: z.number().int().positive().optional(),
@@ -181,7 +184,8 @@ export class RomaneioEntregaController {
   @Permissao(ENVIAR)
   @AuditadoNoHandler('suprimentos.romaneio.gravar-motorista pelo executor (trilha na mesma transação)')
   async alterarMotorista(@Param('id') id: string, @Body() b: unknown, @Req() req: RequisicaoAutorizada) {
-    const { versao, ...e } = corpo(esquemaMotorista, b);
+    const { versao, ...x } = corpo(esquemaAlteracaoMotorista, b);
+    const e = { ...x, nome: '', cpf: '' };
     const r = await this.porta.gravarMotorista(sessaoDe(req).porta, e, alvoDe(id, versao), chaveDe(req));
     return { ok: true, ...r, mensagem: 'Motorista alterado.' };
   }

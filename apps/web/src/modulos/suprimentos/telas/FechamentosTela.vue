@@ -46,7 +46,11 @@ async function reabrir(x: { ano: number; mes: number }): Promise<void> {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="fec-titulo" data-testid="tela-suprimentos-fechamentos">
+  <section
+    class="tela-agenda tela-estoque"
+    aria-labelledby="fec-titulo"
+    data-testid="tela-suprimentos-fechamentos"
+  >
     <h1 id="fec-titulo">{{ t('suprimentos.fechamentos.titulo') }}</h1>
     <p>{{ t('suprimentos.fechamentos.texto') }}</p>
     <AvisoSuprimentos :motivo="pode('suprimentos.fecharMes') ? null : motivo('suprimentos.fecharMes')" />
@@ -79,6 +83,9 @@ async function reabrir(x: { ano: number; mes: number }): Promise<void> {
           </tr>
         </thead>
         <tbody>
+          <tr v-if="f.data.value.fechados.length === 0">
+            <td colspan="3">{{ t('suprimentos.nenhum') }}</td>
+          </tr>
           <tr v-for="x in f.data.value.fechados" :key="`${x.ano}-${x.mes}`">
             <td>{{ mm(x) }}</td>
             <td>{{ x.exportado ? t('suprimentos.sim') : t('suprimentos.nao') }}</td>
@@ -108,3 +115,4 @@ async function reabrir(x: { ano: number; mes: number }): Promise<void> {
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-estoque.css"></style>

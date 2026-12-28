@@ -34,7 +34,11 @@ async function decidir(p: { id: number; ano: number; doc: number }, decisao: 'ap
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="apr-titulo" data-testid="tela-suprimentos-aprovacoes">
+  <section
+    class="tela-agenda tela-estoque"
+    aria-labelledby="apr-titulo"
+    data-testid="tela-suprimentos-aprovacoes"
+  >
     <h1 id="apr-titulo">{{ t('suprimentos.aprovacoes.titulo') }}</h1>
     <p>{{ t('suprimentos.aprovacoes.texto') }}</p>
     <ErroSuprimentos v-if="fila.error.value" :erro="fila.error.value" />
@@ -90,3 +94,4 @@ async function decidir(p: { id: number; ano: number; doc: number }, decisao: 'ap
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-estoque.css"></style>

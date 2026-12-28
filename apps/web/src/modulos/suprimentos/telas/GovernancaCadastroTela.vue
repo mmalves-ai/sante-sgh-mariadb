@@ -274,7 +274,7 @@ const gravarSub = (ativo: boolean, item = itemSub.s.valor, substituto = itemSubs
 </script>
 
 <template>
-  <section class="pagina" data-testid="gov-tela">
+  <section class="tela-agenda tela-estoque" data-testid="gov-tela">
     <h1>{{ M.titulo }}</h1>
     <p>{{ M.texto }}</p>
 
@@ -641,3 +641,4 @@ const gravarSub = (ativo: boolean, item = itemSub.s.valor, substituto = itemSubs
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-estoque.css"></style>

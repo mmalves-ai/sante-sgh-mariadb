@@ -122,7 +122,11 @@ async function escolher(item: number, seq: number): Promise<void> {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="cot-titulo" data-testid="tela-suprimentos-cotacao">
+  <section
+    class="tela-agenda tela-estoque"
+    aria-labelledby="cot-titulo"
+    data-testid="tela-suprimentos-cotacao"
+  >
     <h1 id="cot-titulo">{{ t('suprimentos.cotacao.mapa', { n: `${doc}/${ano}` }) }}</h1>
     <RouterLink to="/suprimentos/pedidos">{{ t('suprimentos.cotacao.voltar') }}</RouterLink>
     <AvisoSuprimentos
@@ -269,3 +273,4 @@ async function escolher(item: number, seq: number): Promise<void> {
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-estoque.css"></style>

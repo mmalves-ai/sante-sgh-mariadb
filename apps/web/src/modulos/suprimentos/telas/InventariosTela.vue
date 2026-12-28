@@ -118,7 +118,11 @@ const SIT: Record<string, string> = {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="inv-titulo" data-testid="tela-suprimentos-inventarios">
+  <section
+    class="tela-agenda tela-estoque"
+    aria-labelledby="inv-titulo"
+    data-testid="tela-suprimentos-inventarios"
+  >
     <h1 id="inv-titulo">{{ t('suprimentos.inventarios.titulo') }}</h1>
     <p>{{ t('suprimentos.inventarios.texto') }}</p>
     <AvisoSuprimentos :motivo="motivoFuncionalidade('suprimentos.inventario')" />
@@ -260,6 +264,7 @@ const SIT: Record<string, string> = {
     <ErroSuprimentos v-if="erro" :erro="erro" />
     <h2>{{ t('suprimentos.inventarios.inicial') }}</h2>
     <ul v-if="inicial.data.value">
+      <li v-if="inicial.data.value.length === 0">{{ t('suprimentos.nenhum') }}</li>
       <li v-for="e in inicial.data.value" :key="`${e.doc}-${e.local}`">
         {{ t('suprimentos.documento') }} {{ e.doc }} · {{ data(e.data) }} · {{ nomeLocal(e.local) }} ·
         {{ t('suprimentos.inventarios.nItens', { n: e.itens }) }}
@@ -269,3 +274,4 @@ const SIT: Record<string, string> = {
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-estoque.css"></style>

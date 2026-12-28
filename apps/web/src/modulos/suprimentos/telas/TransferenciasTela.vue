@@ -121,7 +121,11 @@ async function cancelar(e: TransferenciaEnviada): Promise<void> {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="tra-titulo" data-testid="tela-suprimentos-transferencias">
+  <section
+    class="tela-agenda tela-estoque"
+    aria-labelledby="tra-titulo"
+    data-testid="tela-suprimentos-transferencias"
+  >
     <h1 id="tra-titulo">{{ t('suprimentos.transferencias.titulo') }}</h1>
     <p>{{ t('suprimentos.transferencias.texto') }}</p>
     <AvisoSuprimentos :motivo="pode('suprimentos.transferir') ? null : motivo('suprimentos.transferir')" />
@@ -258,3 +262,4 @@ async function cancelar(e: TransferenciaEnviada): Promise<void> {
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-estoque.css"></style>

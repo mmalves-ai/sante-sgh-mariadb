@@ -53,7 +53,7 @@ async function conferir(k: KitRastreavel): Promise<void> {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="kit-titulo" data-testid="tela-suprimentos-kits">
+  <section class="tela-agenda tela-estoque" aria-labelledby="kit-titulo" data-testid="tela-suprimentos-kits">
     <h1 id="kit-titulo">{{ t('suprimentos.kits.titulo') }}</h1>
     <p>{{ t('suprimentos.kits.texto') }}</p>
     <AvisoSuprimentos :motivo="motivoFuncionalidade('suprimentos.kits')" />
@@ -163,3 +163,4 @@ async function conferir(k: KitRastreavel): Promise<void> {
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-estoque.css"></style>

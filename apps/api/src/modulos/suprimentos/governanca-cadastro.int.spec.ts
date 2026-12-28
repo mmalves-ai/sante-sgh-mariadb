@@ -222,6 +222,11 @@ describe.skipIf(SEM_BANCO)('governança do cadastro de itens (MariaDB)', () => {
     };
     const u = await porta.unificar(c1, entrada, chaveCriar);
     unificacoes.push(u.id);
+    // A lista da tela lê do banco (o caminho de leitura recusa ponto e vírgula no comando).
+    expect((await porta.unificacoes(c1)).find((x) => x.id === u.id)).toMatchObject({
+      situacao: 'solicitada',
+      referenciasTransferidas: 0,
+    });
     const repetida = await porta.unificar(c1, entrada, chaveCriar);
     expect(repetida.id).toBe(u.id);
     expect(

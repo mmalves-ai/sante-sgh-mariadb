@@ -107,7 +107,7 @@ export const mensagensFarmacia = {
   controlados: {
     titulo: 'Medicamentos controlados (Portaria 344)',
     texto:
-      'O saldo por substância no período, com as entradas, as saídas e as devoluções feitas em qualquer dos dois sistemas. A saída de controlado exige o prescritor; a segunda conferência é de outro farmacêutico, com a senha.',
+      'O saldo por substância no período, com as entradas, as saídas e as devoluções. A saída de controlado exige o prescritor; a segunda conferência é de outro farmacêutico, com a senha.',
     lista: 'Lista',
     livro: 'Livro',
     anterior: 'Saldo anterior',
@@ -160,7 +160,7 @@ export const mensagensFarmacia = {
   avaliacao: {
     titulo: 'Avaliação farmacêutica da prescrição',
     texto:
-      'A fila começa pelo alto risco e pelo antimicrobiano; as regras automáticas aprovam o baixo risco sem achado. A decisão e a intervenção ficam registradas no novo; a situação no outro sistema continua a dele até a decisão da farmácia clínica.',
+      'A fila começa pelo alto risco e pelo antimicrobiano; as regras automáticas aprovam o baixo risco sem achado. A decisão e a intervenção ficam registradas.',
     grupos: {
       'a-avaliar': 'A avaliar',
       liberado: 'Liberado',

@@ -186,7 +186,11 @@ async function gravarGrade(): Promise<void> {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="par-titulo" data-testid="tela-farmacia-parametros">
+  <section
+    class="tela-agenda tela-estoque"
+    aria-labelledby="par-titulo"
+    data-testid="tela-farmacia-parametros"
+  >
     <h1 id="par-titulo">{{ t('farmacia.parametros.titulo') }}</h1>
     <p>{{ t('farmacia.parametros.texto') }}</p>
     <ErroFarmacia v-if="p.error.value" :erro="p.error.value" />
@@ -212,6 +216,9 @@ async function gravarGrade(): Promise<void> {
           </tr>
         </thead>
         <tbody>
+          <tr v-if="p.data.value.regras.length === 0">
+            <td colspan="8">{{ t('farmacia.nenhum') }}</td>
+          </tr>
           <tr v-for="r in p.data.value.regras" :key="r.regra" :data-testid="`par-regra-${r.regra}`">
             <td>{{ r.escopoNome }}</td>
             <td>{{ r.localNome }}</td>
@@ -432,6 +439,9 @@ async function gravarGrade(): Promise<void> {
           </tr>
         </thead>
         <tbody>
+          <tr v-if="p.data.value.grades.length === 0">
+            <td colspan="5">{{ t('farmacia.nenhum') }}</td>
+          </tr>
           <tr
             v-for="g in p.data.value.grades"
             :key="`${g.grade ?? 0}-${g.dosesPorDia}`"
@@ -503,3 +513,6 @@ async function gravarGrade(): Promise<void> {
     </template>
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="../../suprimentos/telas/estilo-estoque.css"></style>

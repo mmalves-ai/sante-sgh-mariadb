@@ -21,7 +21,11 @@ const c = useQuery({
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="con-titulo" data-testid="tela-suprimentos-consumo">
+  <section
+    class="tela-agenda tela-estoque"
+    aria-labelledby="con-titulo"
+    data-testid="tela-suprimentos-consumo"
+  >
     <h1 id="con-titulo">{{ t('suprimentos.consumo.titulo') }}</h1>
     <p>{{ t('suprimentos.consumo.texto') }}</p>
     <div class="filtros">
@@ -67,6 +71,9 @@ const c = useQuery({
           </tr>
         </thead>
         <tbody>
+          <tr v-if="c.data.value.porCentroCusto.length === 0">
+            <td colspan="3">{{ t('suprimentos.nenhum') }}</td>
+          </tr>
           <tr v-for="x in c.data.value.porCentroCusto" :key="x.centroCusto">
             <td>
               {{ x.centroCusto }} · {{ x.nome
@@ -93,6 +100,9 @@ const c = useQuery({
           </tr>
         </thead>
         <tbody>
+          <tr v-if="c.data.value.porLocal.length === 0">
+            <td colspan="5">{{ t('suprimentos.nenhum') }}</td>
+          </tr>
           <tr v-for="x in c.data.value.porLocal" :key="x.local">
             <td>{{ x.localNome }}</td>
             <td>{{ qtd(x.saida) }}</td>
@@ -107,3 +117,4 @@ const c = useQuery({
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-estoque.css"></style>

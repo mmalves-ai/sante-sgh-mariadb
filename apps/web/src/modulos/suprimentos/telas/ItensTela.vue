@@ -37,7 +37,11 @@ const sim = (b: boolean) => (b ? t('suprimentos.sim') : t('suprimentos.nao'));
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="itens-titulo" data-testid="tela-suprimentos-itens">
+  <section
+    class="tela-agenda tela-estoque"
+    aria-labelledby="itens-titulo"
+    data-testid="tela-suprimentos-itens"
+  >
     <h1 id="itens-titulo">{{ t('suprimentos.itensTela.titulo') }}</h1>
     <p>{{ t('suprimentos.itensTela.texto') }}</p>
     <p v-if="podeEditar" class="atalhos">
@@ -161,6 +165,7 @@ const sim = (b: boolean) => (b ? t('suprimentos.sim') : t('suprimentos.nao'));
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-estoque.css"></style>
 <style scoped>
 .ficha {
   display: grid;

@@ -41,6 +41,10 @@ import {
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import { mensagensRomaneio as M, rotulosSituacaoRomaneio as S } from '../i18n-romaneio.js';
 import { reais } from '../usar-suprimentos.js';
+import { pode } from '../../../casca/sessao/pode.js';
+
+const podeEnviar = computed(() => pode('suprimentos.transferencia.enviar'));
+const podeReceber = computed(() => pode('suprimentos.transferencia.receber'));
 
 type Chave = keyof typeof M;
 const k = (chave: Chave, p: Record<string, string | number> = {}): string =>
@@ -388,7 +392,7 @@ const motoristaEntrada = () => ({
   ativo: motorista.ativo,
   motivoInativacao: motorista.motivoInativacao.trim() || null,
 });
-const recusasMotorista = computed(() => conferirMotorista(motoristaEntrada()));
+const recusasMotorista = computed(() => conferirMotorista(motoristaEntrada(), motorista.id > 0));
 function editarMotorista(m: MotoristaTela): void {
   Object.assign(motorista, motoristaVazio(), {
     id: m.id,
@@ -474,7 +478,7 @@ const opcoesFrota = [
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="romaneio-titulo" data-testid="tela-romaneios">
+  <section class="tela-agenda tela-estoque" aria-labelledby="romaneio-titulo" data-testid="tela-romaneios">
     <h1 id="romaneio-titulo">{{ k('titulo') }}</h1>
     <p>{{ k('texto') }}</p>
     <ErroSuprimentos :erro="erro" />
@@ -553,7 +557,11 @@ const opcoesFrota = [
 
           <!-- Expedição: aberto ou liberado -->
           <form
-            v-if="detalhe.daUnidade && (detalhe.situacao === 'aberto' || detalhe.situacao === 'liberado')"
+            v-if="
+              podeEnviar &&
+              detalhe.daUnidade &&
+              (detalhe.situacao === 'aberto' || detalhe.situacao === 'liberado')
+            "
             class="filtros"
             data-testid="romaneio-expedicao"
             @submit.prevent="expedir"
@@ -654,7 +662,7 @@ const opcoesFrota = [
             {{ k('conferenciaOutraUnidade') }}
           </p>
           <form
-            v-if="detalhe.situacao === 'em_transito' && detalhe.pendentesAqui > 0"
+            v-if="podeReceber && detalhe.situacao === 'em_transito' && detalhe.pendentesAqui > 0"
             class="filtros"
             data-testid="romaneio-conferencia"
             @submit.prevent="conferir"
@@ -687,7 +695,11 @@ const opcoesFrota = [
 
           <!-- Cancelamento: só antes da saída -->
           <form
-            v-if="detalhe.daUnidade && (detalhe.situacao === 'aberto' || detalhe.situacao === 'liberado')"
+            v-if="
+              podeEnviar &&
+              detalhe.daUnidade &&
+              (detalhe.situacao === 'aberto' || detalhe.situacao === 'liberado')
+            "
             class="filtros"
             data-testid="romaneio-cancelamento"
             @submit.prevent="cancelar"
@@ -714,7 +726,8 @@ const opcoesFrota = [
 
       <!-- Envio entre unidades -->
       <div v-else-if="aba === 'envio'" role="tabpanel" data-testid="romaneio-envio">
-        <form class="filtros" @submit.prevent="enviar">
+        <p v-if="!podeEnviar" class="secundario">{{ k('soConsulta') }}</p>
+        <form v-else class="filtros" @submit.prevent="enviar">
           <SanteSelecao
             v-model="envio.origem"
             :rotulo="k('origemEnvio')"
@@ -823,6 +836,7 @@ const opcoesFrota = [
               </td>
               <td>
                 <SanteBotao
+                  v-if="podeEnviar"
                   variante="secundario"
                   :rotulo="k('cancelarEnvio')"
                   :desabilitado="gravando || recusasCancelarEnvio.length > 0"
@@ -833,12 +847,12 @@ const opcoesFrota = [
             </tr>
           </tbody>
         </table>
-        <span class="campo">
+        <span v-if="podeEnviar" class="campo">
           <label for="romaneio-motivo-envio">{{ k('motivoCancelarEnvio') }}</label>
           <input id="romaneio-motivo-envio" v-model="motivoEnvio" data-testid="romaneio-motivo-envio" />
         </span>
         <p class="secundario">{{ k('selecionadas', { n: montagem.documentos.length }) }}</p>
-        <form class="filtros" @submit.prevent="montar">
+        <form v-if="podeEnviar" class="filtros" @submit.prevent="montar">
           <span class="campo">
             <label for="romaneio-descricao">{{ k('descricao') }}</label>
             <input id="romaneio-descricao" v-model="montagem.descricao" data-testid="romaneio-descricao" />
@@ -916,15 +930,33 @@ const opcoesFrota = [
                 }}{{ m.habilitacaoVencida ? ` (${k('vencida')})` : '' }}
               </td>
               <td>{{ m.transportaControlado ? k('sim') : k('nao') }}</td>
-              <td>{{ m.situacao }}</td>
-              <td><SanteBotao variante="secundario" :rotulo="k('editar')" @click="editarMotorista(m)" /></td>
+              <td>{{ m.situacao === 'ativo' ? k('situacaoAtivo') : k('situacaoInativo') }}</td>
+              <td>
+                <SanteBotao
+                  v-if="podeEnviar"
+                  variante="secundario"
+                  :rotulo="k('editar')"
+                  @click="editarMotorista(m)"
+                />
+              </td>
             </tr>
           </tbody>
         </table>
-        <form class="filtros" data-testid="romaneio-form-motorista" @submit.prevent="gravarOMotorista">
+        <form
+          v-if="podeEnviar"
+          class="filtros"
+          data-testid="romaneio-form-motorista"
+          @submit.prevent="gravarOMotorista"
+        >
           <span class="campo">
             <label for="mot-nome">{{ k('nome') }}</label>
-            <input id="mot-nome" v-model="motorista.nome" data-testid="mot-nome" />
+            <input
+              id="mot-nome"
+              v-model="motorista.nome"
+              :disabled="motorista.id > 0"
+              data-testid="mot-nome"
+            />
+            <small v-if="motorista.id">{{ k('nomeDoCadastro') }}</small>
           </span>
           <span v-if="!motorista.id" class="campo">
             <label for="mot-cpf">{{ k('cpf') }}</label>
@@ -1028,11 +1060,23 @@ const opcoesFrota = [
               <td>{{ v.refrigerado ? k('sim') : k('nao') }}</td>
               <td>{{ v.capacidadeCargaKg ?? '' }}</td>
               <td>{{ v.ativo ? k('sim') : k('nao') }}</td>
-              <td><SanteBotao variante="secundario" :rotulo="k('editar')" @click="editarVeiculo(v)" /></td>
+              <td>
+                <SanteBotao
+                  v-if="podeEnviar"
+                  variante="secundario"
+                  :rotulo="k('editar')"
+                  @click="editarVeiculo(v)"
+                />
+              </td>
             </tr>
           </tbody>
         </table>
-        <form class="filtros" data-testid="romaneio-form-veiculo" @submit.prevent="gravarOVeiculo">
+        <form
+          v-if="podeEnviar"
+          class="filtros"
+          data-testid="romaneio-form-veiculo"
+          @submit.prevent="gravarOVeiculo"
+        >
           <span class="campo">
             <label for="vei-codigo">{{ k('codigo') }}</label>
             <input id="vei-codigo" v-model="veiculo.codigo" data-testid="vei-codigo" />
@@ -1101,3 +1145,6 @@ const opcoesFrota = [
     </template>
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-estoque.css"></style>

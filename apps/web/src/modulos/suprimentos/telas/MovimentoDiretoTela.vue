@@ -55,7 +55,11 @@ async function gravar(): Promise<void> {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="mov-titulo" data-testid="tela-suprimentos-movimento">
+  <section
+    class="tela-agenda tela-estoque"
+    aria-labelledby="mov-titulo"
+    data-testid="tela-suprimentos-movimento"
+  >
     <h1 id="mov-titulo">{{ t('suprimentos.movimento.titulo') }}</h1>
     <p>{{ t('suprimentos.movimento.texto') }}</p>
     <AvisoSuprimentos
@@ -104,3 +108,4 @@ async function gravar(): Promise<void> {
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-estoque.css"></style>

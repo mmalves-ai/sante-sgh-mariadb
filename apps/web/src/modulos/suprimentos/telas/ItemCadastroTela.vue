@@ -277,7 +277,11 @@ function incluirApresentacao() {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="item-cad-titulo" data-testid="tela-suprimentos-item-cadastro">
+  <section
+    class="tela-agenda tela-estoque"
+    aria-labelledby="item-cad-titulo"
+    data-testid="tela-suprimentos-item-cadastro"
+  >
     <h1 id="item-cad-titulo">{{ t('cadastroEstoque.item.titulo') }}</h1>
     <p>{{ t('cadastroEstoque.item.texto') }}</p>
     <form class="filtros" @submit.prevent="router.push(`/suprimentos/itens/cadastro/${abrirId}`)">
@@ -687,3 +691,6 @@ function incluirApresentacao() {
     <VinculoReferenciaPreco v-if="id" :item="id" />
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-estoque.css"></style>

@@ -28,6 +28,7 @@ import BuscaItem from '../componentes/BuscaItem.vue';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import KitPadraoNoPedido from '../componentes/KitPadraoNoPedido.vue';
 import { chaveDoc, data, numero, qtd, usarSuprimentos } from '../usar-suprimentos.js';
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 
 const { t } = useI18n();
 const cliente = useQueryClient();
@@ -116,7 +117,7 @@ async function abrir(r: RequisicaoPendente): Promise<void> {
 async function sugerir(): Promise<void> {
   const r = atendendo.value;
   if (!r) return;
-  const hoje = new Date().toISOString().slice(0, 10);
+  const hoje = hojeNoEstabelecimento();
   for (const i of r.itens.filter((x) => x.rastreavel)) {
     const ds = await lotesDoLocal(i.item, r.local);
     lotes.value[i.seq] = sugerirLotes(
@@ -168,7 +169,11 @@ const podeAtender = computed(() => gravacao.data.value?.operacoes['atenderRequis
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="req-titulo" data-testid="tela-suprimentos-requisicoes">
+  <section
+    class="tela-agenda tela-estoque"
+    aria-labelledby="req-titulo"
+    data-testid="tela-suprimentos-requisicoes"
+  >
     <h1 id="req-titulo">{{ t('suprimentos.requisicoes.titulo') }}</h1>
     <p>{{ t('suprimentos.requisicoes.texto') }}</p>
     <p>
@@ -333,3 +338,4 @@ const podeAtender = computed(() => gravacao.data.value?.operacoes['atenderRequis
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-estoque.css"></style>

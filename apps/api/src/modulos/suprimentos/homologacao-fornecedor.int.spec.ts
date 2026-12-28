@@ -295,6 +295,16 @@ describe.skipIf(SEM_DB)('Homologação do fornecedor contra o MariaDB (cliente f
     ]);
   });
 
+  it('a conta sem usuário no banco do cliente recebe o motivo em português (e nada grava)', async () => {
+    await expect(
+      porta.avaliar(
+        { ...ctxA, usuario: null },
+        { fornecedor: fornB, questionario, insumo: null, respostas: [] },
+        `c1070-u-${sufixo}`,
+      ),
+    ).rejects.toMatchObject({ problema: { codigo: 'sem-usuario' } });
+  });
+
   it('a eliminatória reprova sem validade; a obrigatória sem resposta é recusada e nada grava', async () => {
     await expect(
       porta.avaliar(

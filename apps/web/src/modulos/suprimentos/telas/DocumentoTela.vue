@@ -46,7 +46,11 @@ async function desfazer(): Promise<void> {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="doc-titulo" data-testid="tela-suprimentos-documento">
+  <section
+    class="tela-agenda tela-estoque"
+    aria-labelledby="doc-titulo"
+    data-testid="tela-suprimentos-documento"
+  >
     <h1 id="doc-titulo">{{ t(`suprimentos.tipos.${tipo}`) }} {{ chaveDoc(chave) }}</h1>
     <ErroSuprimentos v-if="doc.isError.value" :erro="doc.error.value" />
     <p v-else-if="!doc.data.value" role="status">{{ t('suprimentos.carregando') }}</p>
@@ -138,3 +142,4 @@ async function desfazer(): Promise<void> {
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-estoque.css"></style>

@@ -154,7 +154,11 @@ async function reimprimir(): Promise<void> {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="etiquetas-titulo" data-testid="tela-suprimentos-etiquetas">
+  <section
+    class="tela-agenda tela-estoque"
+    aria-labelledby="etiquetas-titulo"
+    data-testid="tela-suprimentos-etiquetas"
+  >
     <h1 id="etiquetas-titulo">{{ M.titulo }}</h1>
     <p>{{ M.texto }}</p>
     <form class="painel" @submit.prevent="emitir">
@@ -253,3 +257,4 @@ async function reimprimir(): Promise<void> {
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-estoque.css"></style>

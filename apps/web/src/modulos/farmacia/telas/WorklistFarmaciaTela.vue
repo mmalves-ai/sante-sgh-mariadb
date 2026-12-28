@@ -19,7 +19,7 @@ usarAvisosFarmacia(CANAL_AVALIACAO, () => void w.refetch());
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="wf-titulo" data-testid="tela-worklist-farmacia">
+  <section class="tela-agenda tela-estoque" aria-labelledby="wf-titulo" data-testid="tela-worklist-farmacia">
     <h1 id="wf-titulo">{{ t('farmacia.worklist.titulo') }}</h1>
     <p>{{ t('farmacia.worklist.texto') }}</p>
     <SanteBotao variante="secundario" :rotulo="t('farmacia.atualizar')" @acionar="() => void w.refetch()" />
@@ -45,3 +45,6 @@ usarAvisosFarmacia(CANAL_AVALIACAO, () => void w.refetch());
     }}</RouterLink>
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="../../suprimentos/telas/estilo-estoque.css"></style>

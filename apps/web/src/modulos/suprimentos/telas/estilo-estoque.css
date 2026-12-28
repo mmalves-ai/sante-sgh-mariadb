@@ -1,0 +1,55 @@
+/* Formulários do estoque e da farmácia (junto do estilo-agenda.css): rótulo em cima do campo também quando o próprio
+   <label> envolve o campo, campos em linha que quebra no celular e botão alinhado pela base dos campos. */
+.tela-estoque label.campo {
+  font-weight: 600;
+  max-width: 100%;
+}
+.tela-estoque label.campo > :is(input, select, textarea, small) {
+  font-weight: 400;
+}
+.tela-estoque .painel.filtros,
+.tela-estoque form.painel:has(> .campo) {
+  flex-flow: row wrap;
+  align-items: flex-end;
+  gap: var(--sgh-espaco-2) var(--sgh-espaco-3);
+}
+.tela-estoque
+  :is(form, fieldset):has(> .campo)
+  > :is(h2, h3, h4, p, ul, ol, table, div, fieldset, section, small) {
+  flex-basis: 100%;
+  margin-block: 0;
+}
+.tela-estoque fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sgh-espaco-2) var(--sgh-espaco-3);
+  min-width: 0;
+  border: 1px solid var(--sgh-borda);
+  border-radius: 6px;
+}
+.tela-estoque fieldset > p {
+  flex-basis: 100%;
+  margin-block: 0;
+}
+/* Caixa de marcar: ao lado do texto, nunca em cima dele. */
+.tela-estoque .campo:has(> input[type='checkbox']) {
+  flex-direction: row;
+  align-items: center;
+}
+.tela-estoque .painel.filtros > button,
+.tela-estoque form.painel:has(> .campo) > button {
+  align-self: flex-end;
+}
+/* Nome longo num botão da tabela quebra em vez de empurrar as colunas. */
+.tela-estoque td button {
+  overflow-wrap: anywhere;
+}
+.tela-estoque .abas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sgh-espaco-2);
+}
+.tela-estoque .atalhos {
+  margin: 0;
+}

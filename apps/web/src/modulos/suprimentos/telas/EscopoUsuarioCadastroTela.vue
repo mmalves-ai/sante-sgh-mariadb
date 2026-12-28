@@ -21,6 +21,7 @@ import {
   retirarEscopoLocal,
 } from '../api-cadastro-estoque.js';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 
 const { t } = useI18n();
 const apoio = useQuery({ queryKey: ['suprimentos', 'cadastro', 'apoio'], queryFn: apoioCadastroEstoque });
@@ -31,7 +32,7 @@ const grade = ref<Record<number, PermissaoLocalUsuario[]>>({});
 const erro = ref<unknown>(null);
 /** O motivo da retirada (vai à trilha); a concessão futura ou de hoje é cancelada, a que já valia é encerrada. */
 const motivoRetirada = ref('');
-const hoje = new Date().toISOString().slice(0, 10);
+const hoje = hojeNoEstabelecimento();
 const podeRetirar = (x: { fim: string | null }) => !x.fim || x.fim >= hoje;
 const novoLocal = ref('');
 const cl = ref({
@@ -90,7 +91,11 @@ const nomeLocal = (l: number) =>
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="esc-titulo" data-testid="tela-suprimentos-escopo-cadastro">
+  <section
+    class="tela-agenda tela-estoque"
+    aria-labelledby="esc-titulo"
+    data-testid="tela-suprimentos-escopo-cadastro"
+  >
     <h1 id="esc-titulo">{{ t('cadastroEstoque.escopo.titulo') }}</h1>
     <p>{{ t('cadastroEstoque.escopo.texto') }}</p>
     <form class="filtros" @submit.prevent="buscar">
@@ -321,3 +326,6 @@ const nomeLocal = (l: number) =>
     </template>
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-estoque.css"></style>

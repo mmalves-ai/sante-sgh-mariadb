@@ -18,6 +18,10 @@ import {
 } from '../api-ata-empenho.js';
 import { reais } from '../usar-suprimentos.js';
 import ErroSuprimentos from './ErroSuprimentos.vue';
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
+import { pode } from '../../../casca/sessao/pode.js';
+
+const podeHomologar = computed(() => pode('suprimentos.licitacao.homologar'));
 
 const props = defineProps<{ empenhos: readonly EmpenhoTela[] }>();
 const { t } = useI18n();
@@ -31,7 +35,7 @@ const titulo = ref('');
 const erro = ref<unknown>(null);
 const mensagem = ref<string | null>(null);
 const gravando = ref(false);
-const hoje = new Date().toISOString().slice(0, 10);
+const hoje = hojeNoEstabelecimento();
 const inicio = ref(`${hoje.slice(0, 7)}-01`);
 const fim = ref(hoje);
 
@@ -129,7 +133,7 @@ const urlCsv = computed(() => urlExportacaoEmpenhos(inicio.value, fim.value));
         </li>
         <li v-if="refs.pedidos.length === 0">{{ t('ataEmpenho.referencia.nenhum') }}</li>
       </ul>
-      <div class="filtros">
+      <div v-if="podeHomologar" class="filtros">
         <SanteSelecao
           v-model="pedido"
           :rotulo="t('ataEmpenho.referencia.pedido')"
@@ -151,7 +155,7 @@ const urlCsv = computed(() => urlExportacaoEmpenhos(inicio.value, fim.value));
         </li>
         <li v-if="refs.titulos.length === 0">{{ t('ataEmpenho.referencia.nenhum') }}</li>
       </ul>
-      <div class="filtros">
+      <div v-if="podeHomologar" class="filtros">
         <SanteSelecao
           v-model="titulo"
           :rotulo="t('ataEmpenho.referencia.tituloPagar')"

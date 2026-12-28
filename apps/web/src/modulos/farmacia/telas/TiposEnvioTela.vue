@@ -10,7 +10,7 @@ const l = useQuery({ queryKey: ['farmacia', 'tipos'], queryFn: () => lerTipos() 
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="tp-titulo" data-testid="tela-farmacia-tipos">
+  <section class="tela-agenda tela-estoque" aria-labelledby="tp-titulo" data-testid="tela-farmacia-tipos">
     <h1 id="tp-titulo">{{ t('farmacia.tipos.titulo') }}</h1>
     <p>{{ t('farmacia.tipos.texto') }}</p>
     <ErroFarmacia v-if="l.error.value" :erro="l.error.value" />
@@ -28,6 +28,9 @@ const l = useQuery({ queryKey: ['farmacia', 'tipos'], queryFn: () => lerTipos() 
         </tr>
       </thead>
       <tbody>
+        <tr v-if="l.data.value?.length === 0">
+          <td colspan="3">{{ t('farmacia.nenhum') }}</td>
+        </tr>
         <tr v-for="x in l.data.value ?? []" :key="x.id">
           <td>{{ x.id }} · {{ x.nome }}</td>
           <td>{{ x.ativo ? 'sim' : 'não' }}</td>
@@ -37,3 +40,6 @@ const l = useQuery({ queryKey: ['farmacia', 'tipos'], queryFn: () => lerTipos() 
     </table>
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="../../suprimentos/telas/estilo-estoque.css"></style>

@@ -161,7 +161,7 @@ const registro = useMutation({
 
 <template>
   <section
-    class="tela-agenda"
+    class="tela-agenda tela-estoque"
     aria-labelledby="devf-titulo"
     data-testid="tela-suprimentos-devolucao-fornecedor"
   >
@@ -382,3 +382,4 @@ const registro = useMutation({
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-estoque.css"></style>

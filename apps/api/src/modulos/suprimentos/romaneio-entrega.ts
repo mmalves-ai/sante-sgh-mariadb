@@ -671,7 +671,7 @@ export class PortaRomaneioEntregaPropria implements PortaRomaneioEntrega {
       trilha,
       chave,
       async (tx, est) => {
-        recusarTodas(conferirMotorista(e));
+        recusarTodas(conferirMotorista(e, alvo !== null));
         let empresa: number | null = null;
         if (e.tipoVinculo === 'terceiro' && e.transportadora !== null) {
           empresa = (await transportadoraDe(tx, e.transportadora)).pessoaJuridica;

@@ -172,6 +172,7 @@ export const mensagensCadastroEstoque = {
     escopoUsuarios: 'Editar o escopo do usuário',
   },
   separacao: {
+    tituloSemNumero: 'Separação da requisição',
     abrir: 'Lista de separação',
     titulo: 'Lista de separação da requisição {n}',
     texto: 'Na ordem do caminho no armazém, só o que falta atender, com os lotes de validade mais próxima.',

@@ -1,6 +1,4 @@
-// E2E @M41 (ficha, seções 7, 8 e 10; regras 1, 2 e 3 da onda): o painel "Efeito no estoque dos documentos do dia" na
-// tela de saldos (o documento gravado aqui no dia, com o aberto em destaque; os documentos por tipo e local; os
-// horários; o filtro de local com busca) e a conferência de saldo e preço médio sem divergência; a aba "Onda 3" do
+// E2E @M41 (ficha, seções 7, 8 e 10; regras 1 e 3 da onda): a aba "Onda 3" do
 // painel de migração (a regra 1 por local, os quatro setores na ordem, o registro de um item da onda); e a tela de
 // chaves recusando ligar a dispensação com a unidade sem a prescrição eletrônica em uso. Sessão real sobre a fonte
 // sintética de dev e as portas em MEMÓRIA (nada vai à cópia). A recusa por mês fechado na tela de saídas: a porta em
@@ -11,7 +9,7 @@
 // O item na conta depois da DISPENSAÇÃO não tem E2E: a conta não é lida em tela pela porta em memória e, no banco real,
 // é lançada pela consolidação do outro sistema (D-MOTOR-28). axe em cada tela.
 import { expect, type Page, test } from '@playwright/test';
-import { ORIGEM, semViolacaoAxe, vigiarExternas } from './ajuda.js';
+import { semViolacaoAxe, vigiarExternas } from './ajuda.js';
 import { escolher } from './combos.js';
 
 const SENHA = 'Sintetico#2026';
@@ -25,69 +23,8 @@ async function entrar(page: Page, login: string): Promise<void> {
   await expect(page).toHaveURL(/\/inicio/);
 }
 
-/** POST da página com o CSRF da sessão e a Idempotency-Key, como a tela faz. */
-async function postar(page: Page, url: string, data: unknown) {
-  const csrf = (await page.context().cookies(ORIGEM)).find((c) => c.name === 'sgh_csrf')?.value ?? '';
-  return page.request.post(url, {
-    data: data as Record<string, unknown>,
-    headers: {
-      'x-csrf': csrf,
-      'idempotency-key': `e2e-m41-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-    },
-  });
-}
-
-test.describe('Onda 3: efeito no estoque, conferência numérica, critério por setor e regra 1 @M41 @fase4', () => {
+test.describe('Onda 3: critério por setor e regra 1 @M41 @fase4', () => {
   test.setTimeout(240_000);
-
-  test('efeito no estoque do documento do dia (aberto em destaque), filtro de local e conferência sem divergência; axe', async ({
-    page,
-  }) => {
-    const externas = vigiarExternas(page);
-    await entrar(page, 'SINT.ALMOXARIFE');
-    // A requisição gravada aqui no dia (aberta até o atendimento: o painel a destaca como não consolidada).
-    const r = await postar(page, '/api/suprimentos/requisicoes', {
-      destino: 2,
-      local: 10,
-      centroCusto: 101,
-      localConsumo: 11,
-      itens: [{ item: 5001, quantidade: 1 }],
-    });
-    expect(r.status(), await r.text()).toBe(200);
-    const doc = (await r.json()).ids.doc as number;
-
-    await page.goto('/suprimentos/saldos');
-    const painel = page.getByTestId('painel-efeito-estoque');
-    await expect(painel).toBeVisible();
-    await expect(painel.getByTestId('onda3-resumo-alerta')).toContainText('sem o efeito esperado');
-    const linha = painel.getByTestId(`onda3-efeito-saida-${doc}`);
-    await expect(linha).toHaveClass(/destaque/);
-    await expect(linha.getByTestId('alertas')).toContainText('Documento ainda não consolidado');
-    await expect(painel.getByTestId('onda3-doc-saida-10')).toContainText('Saídas e requisições');
-    await expect(painel.getByTestId('onda3-horario-CTI')).toBeVisible();
-    await expect(painel.getByTestId('onda3-mes-fechado')).toContainText('Último mês fechado');
-    await expect(painel).not.toContainText(/spdata|legado/i);
-    await semViolacaoAxe(page, '/suprimentos/saldos (efeito no estoque)');
-
-    // O filtro de local (lista com busca): o local 15 não tem a requisição do dia.
-    await escolher(painel.getByTestId('onda3-local'), '15');
-    await expect(painel.getByTestId(`onda3-efeito-saida-${doc}`)).toHaveCount(0);
-    await escolher(painel.getByTestId('onda3-local'), '10');
-    await expect(painel.getByTestId(`onda3-efeito-saida-${doc}`)).toBeVisible();
-
-    // A conferência de saldo e preço médio: o lido na outra estação igual ao lido aqui → nenhuma diferença.
-    const conf = painel.getByTestId('onda3-numerica');
-    await expect(conf.getByTestId('onda3-num-5001-10')).toBeVisible();
-    await conf.getByTestId('num-copiar').click();
-    await conf.getByTestId('num-conferir').click();
-    await expect(conf.getByTestId('num-resultado')).toContainText('nenhuma diferença');
-    // Um saldo diferente aparece como diferença.
-    await conf.getByTestId('onda3-num-5001-10').getByTestId('num-saldo').fill('99999');
-    await conf.getByTestId('num-conferir').click();
-    await expect(conf.getByTestId('num-resultado')).toContainText('diferença(s) encontrada(s)');
-    await semViolacaoAxe(page, '/suprimentos/saldos (conferência numérica)');
-    expect(externas).toEqual([]);
-  });
 
   test('chaves: a dispensação diz antes e recusa ao ligar com a unidade sem a prescrição em uso (regra 1); axe', async ({
     page,

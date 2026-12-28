@@ -12,6 +12,7 @@ import type { LeituraCodigo as Leitura } from '../api-etiqueta.js';
 import BuscaItem from './BuscaItem.vue';
 import LeituraCodigo from './LeituraCodigo.vue';
 import type { LinhaItem } from './linhas.js';
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 
 const props = defineProps<{ local: number | null; controlado?: boolean; testid?: string }>();
 const linhas = defineModel<LinhaItem[]>({ required: true });
@@ -52,7 +53,7 @@ function retirar(item: number): void {
   linhas.value = linhas.value.filter((l) => l.item !== item);
 }
 function sugerir(l: LinhaItem): void {
-  const hoje = new Date().toISOString().slice(0, 10);
+  const hoje = hojeNoEstabelecimento();
   const s = sugerirLotes(
     l.disponiveis.map((d) => ({ id: d.id, lote: d.lote, validade: d.validade, saldo: d.quantidade })),
     numero(l.quantidade) || 0,

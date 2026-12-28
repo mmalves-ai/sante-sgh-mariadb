@@ -118,7 +118,7 @@ async function lancar(i: ItemDisputaTela): Promise<void> {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="lance-titulo" data-testid="tela-lances-pregao">
+  <section class="tela-agenda tela-estoque" aria-labelledby="lance-titulo" data-testid="tela-lances-pregao">
     <h1 id="lance-titulo">{{ k('titulo') }}</h1>
     <p>{{ k('texto') }}</p>
     <RouterLink to="/suprimentos/licitacao">{{ k('voltar') }}</RouterLink>
@@ -243,3 +243,6 @@ async function lancar(i: ItemDisputaTela): Promise<void> {
     </template>
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-estoque.css"></style>

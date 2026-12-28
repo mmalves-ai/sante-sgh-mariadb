@@ -88,7 +88,11 @@ async function aplicar(): Promise<void> {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="rec-titulo" data-testid="tela-suprimentos-recalculos">
+  <section
+    class="tela-agenda tela-estoque"
+    aria-labelledby="rec-titulo"
+    data-testid="tela-suprimentos-recalculos"
+  >
     <h1 id="rec-titulo">{{ t('suprimentos.recalculos.titulo') }}</h1>
     <p>{{ t('suprimentos.recalculos.texto') }}</p>
     <AvisoSuprimentos :motivo="pode(OP) ? null : motivoOp(OP)" />
@@ -235,3 +239,4 @@ async function aplicar(): Promise<void> {
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-estoque.css"></style>

@@ -255,7 +255,11 @@ const urlEtiquetas = computed(() => {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="disp-titulo" data-testid="tela-farmacia-dispensacao">
+  <section
+    class="tela-agenda tela-estoque"
+    aria-labelledby="disp-titulo"
+    data-testid="tela-farmacia-dispensacao"
+  >
     <h1 id="disp-titulo">{{ t('farmacia.dispensacao.titulo') }}</h1>
     <p>{{ t('farmacia.dispensacao.texto') }}</p>
     <p class="atalhos">
@@ -461,3 +465,6 @@ const urlEtiquetas = computed(() => {
     </template>
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="../../suprimentos/telas/estilo-estoque.css"></style>

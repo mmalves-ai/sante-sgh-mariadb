@@ -129,7 +129,7 @@ function incluirGrupo() {
 
 <template>
   <section
-    class="tela-agenda"
+    class="tela-agenda tela-estoque"
     aria-labelledby="loc-cad-titulo"
     data-testid="tela-suprimentos-locais-cadastro"
   >
@@ -150,6 +150,9 @@ function incluirGrupo() {
           </tr>
         </thead>
         <tbody>
+          <tr v-if="locais.data.value?.length === 0">
+            <td colspan="3">{{ t('suprimentos.nenhum') }}</td>
+          </tr>
           <tr v-for="l in locais.data.value ?? []" :key="l.id">
             <td>{{ l.codigo }}</td>
             <td>
@@ -328,3 +331,6 @@ function incluirGrupo() {
     </div>
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-estoque.css"></style>

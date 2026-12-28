@@ -119,6 +119,7 @@
 }
 .tela-opme .abas {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--sgh-espaco-1);
 }
 .tela-opme .abas [aria-selected='true'] {

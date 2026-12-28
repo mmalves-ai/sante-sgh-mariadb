@@ -279,7 +279,11 @@ const imprimir = () => window.print();
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="unit-titulo" data-testid="tela-farmacia-unitarizacao">
+  <section
+    class="tela-agenda tela-estoque"
+    aria-labelledby="unit-titulo"
+    data-testid="tela-farmacia-unitarizacao"
+  >
     <h1 id="unit-titulo">{{ M.titulo }}</h1>
     <p>{{ M.texto }}</p>
     <ErroSuprimentos v-if="erro" :erro="erro" />
@@ -592,3 +596,6 @@ const imprimir = () => window.print();
     </template>
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-estoque.css"></style>

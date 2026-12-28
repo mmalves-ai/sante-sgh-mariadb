@@ -13,13 +13,14 @@ import { lerConciliacaoOpme } from '../api-opme.js';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import RastreioOpmePainel from '../componentes/RastreioOpmePainel.vue';
 import './estilo-opme.css';
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 
 const { t } = useI18n();
 const aba = ref<'conciliacao' | 'rastreio'>('conciliacao');
 // O rastreio reverso só aparece com a permissão dele (o servidor exige suprimentos.lote.rastrear); quem só tem a
 // permissão do rastreio entra pela rota própria, /suprimentos/opme/rastreio.
 const podeRastrear = computed(() => pode('suprimentos.lote.rastrear'));
-const hoje = new Date().toISOString().slice(0, 10);
+const hoje = hojeNoEstabelecimento();
 const de = ref(`${hoje.slice(0, 8)}01`);
 const ate = ref(hoje);
 const filtro = ref<'todos' | 'pendentes'>('todos');

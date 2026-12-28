@@ -62,10 +62,11 @@ const dataHora = (s: string) => s.replace('T', ' ').slice(0, 16);
 
 <template>
   <section
-    class="tela-agenda separacao"
+    class="tela-agenda tela-estoque separacao"
     aria-labelledby="sep-titulo"
     data-testid="tela-suprimentos-separacao"
   >
+    <h1 v-if="!lista.data.value" id="sep-titulo">{{ t('cadastroEstoque.separacao.tituloSemNumero') }}</h1>
     <ErroSuprimentos v-if="lista.error.value" :erro="lista.error.value" />
     <p v-else-if="!lista.data.value">{{ t('cadastroEstoque.carregando') }}</p>
     <template v-else>
@@ -212,3 +213,6 @@ const dataHora = (s: string) => s.replace('T', ' ').slice(0, 16);
   }
 }
 </style>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-estoque.css"></style>

@@ -22,7 +22,11 @@ const h = useQuery({
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="hist-titulo" data-testid="tela-suprimentos-historico">
+  <section
+    class="tela-agenda tela-estoque"
+    aria-labelledby="hist-titulo"
+    data-testid="tela-suprimentos-historico"
+  >
     <h1 id="hist-titulo">{{ t('suprimentos.historico.titulo') }}</h1>
     <p>{{ t('suprimentos.historico.texto') }}</p>
     <BuscaItem testid="hist-busca" @escolher="(i) => (item = i)" />
@@ -74,3 +78,4 @@ const h = useQuery({
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-estoque.css"></style>

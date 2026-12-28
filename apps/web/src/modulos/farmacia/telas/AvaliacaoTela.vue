@@ -121,7 +121,11 @@ async function registrarIntervencao(): Promise<void> {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="aval-titulo" data-testid="tela-farmacia-avaliacao">
+  <section
+    class="tela-agenda tela-estoque"
+    aria-labelledby="aval-titulo"
+    data-testid="tela-farmacia-avaliacao"
+  >
     <h1 id="aval-titulo">{{ t('farmacia.avaliacao.titulo') }}</h1>
     <p>{{ t('farmacia.avaliacao.texto') }}</p>
     <p class="atalhos">
@@ -160,6 +164,9 @@ async function registrarIntervencao(): Promise<void> {
         </tr>
       </thead>
       <tbody>
+        <tr v-if="itens.length === 0">
+          <td colspan="6">{{ t('farmacia.nenhum') }}</td>
+        </tr>
         <tr v-for="i in itens" :key="i.item" :data-testid="`aval-item-${i.item}`">
           <td>{{ i.prioridade }} · {{ t(`farmacia.avaliacao.destinos.${i.destino}`) }}</td>
           <td>{{ i.leito }} · {{ i.iniciais }}</td>
@@ -244,3 +251,6 @@ async function registrarIntervencao(): Promise<void> {
     </aside>
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="../../suprimentos/telas/estilo-estoque.css"></style>

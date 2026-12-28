@@ -33,7 +33,11 @@ async function responderA(id: number, resposta: 'aceita' | 'recusada'): Promise<
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="int-titulo" data-testid="tela-farmacia-intervencoes">
+  <section
+    class="tela-agenda tela-estoque"
+    aria-labelledby="int-titulo"
+    data-testid="tela-farmacia-intervencoes"
+  >
     <h1 id="int-titulo">{{ t('farmacia.intervencoes.titulo') }}</h1>
     <p>{{ t('farmacia.intervencoes.texto') }}</p>
     <ErroFarmacia v-if="erro" :erro="erro" />
@@ -61,3 +65,6 @@ async function responderA(id: number, resposta: 'aceita' | 'recusada'): Promise<
     </article>
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="../../suprimentos/telas/estilo-estoque.css"></style>

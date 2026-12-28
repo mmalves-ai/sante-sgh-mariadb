@@ -2,10 +2,6 @@
 // CSRF e a Idempotency-Key (uma por intenção de gravar: repetir o pedido não grava duas vezes); Problem Details viram
 // ErroApi e a recusa de negócio traz o texto em português do servidor (saldo insuficiente, lote vencido…).
 import {
-  type ConferenciaNumericaOnda3,
-  esquemaConferenciaNumerica,
-  esquemaPainelOnda3,
-  type PainelOnda3,
   type AprovacaoPendente,
   type ApoioSuprimentos,
   type ConsumoEstoque,
@@ -297,25 +293,4 @@ export const listarEstoqueInicial = () =>
   ler(
     `${S}/estoque-inicial`,
     z.array(z.object({ doc: z.number(), data: z.string(), local: z.number(), itens: z.number() })),
-  );
-
-// ── Onda 3 (M41): efeito no estoque dos documentos do novo e a conferência numérica ───────────────────────
-
-export const lerPainelOnda3 = (f: { dia?: string; local?: number | null }): Promise<PainelOnda3> =>
-  ler(`${S}/onda3/painel${qs({ dia: f.dia, local: f.local })}`, esquemaPainelOnda3);
-export const lerRetratoNumerico = (f: {
-  dia?: string;
-  local?: number | null;
-}): Promise<ConferenciaNumericaOnda3> =>
-  ler(`${S}/onda3/conferencia-numerica${qs({ dia: f.dia, local: f.local })}`, esquemaConferenciaNumerica);
-/** Leitura que compara (nada grava): o POST leva a chave só porque o cliente manda uma em todo POST. */
-export const conferirNumerica = (
-  dia: string,
-  esperado: readonly { item: number; local: number | null; saldo: number; precoMedio: number }[],
-): Promise<ConferenciaNumericaOnda3> =>
-  enviar(
-    `${S}/onda3/conferencia-numerica`,
-    { dia, esperado },
-    esquemaConferenciaNumerica,
-    novaChave('conferencia'),
   );

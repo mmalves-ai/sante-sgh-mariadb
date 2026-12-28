@@ -7,12 +7,22 @@ import { useI18n } from 'vue-i18n';
 import { lerParametros } from '../api-suprimentos.js';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 
-const { t } = useI18n();
+const { t, te } = useI18n();
+const tipoDocumento = (x: string) => {
+  const chave = `suprimentos.parametros.documentos.${x}`;
+  return te(chave) ? t(chave) : x;
+};
+/** "AAAA-MM" → "MM/AAAA"; o que não é competência fica como veio. */
+const competencia = (x: string) => x.replace(/^(\d{4})-(\d{2})$/, '$2/$1');
 const p = useQuery({ queryKey: ['suprimentos', 'parametros'], queryFn: () => lerParametros() });
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="par-titulo" data-testid="tela-suprimentos-parametros">
+  <section
+    class="tela-agenda tela-estoque"
+    aria-labelledby="par-titulo"
+    data-testid="tela-suprimentos-parametros"
+  >
     <h1 id="par-titulo">{{ t('suprimentos.parametros.titulo') }}</h1>
     <p>{{ t('suprimentos.parametros.texto') }}</p>
     <ErroSuprimentos v-if="p.error.value" :erro="p.error.value" />
@@ -21,7 +31,7 @@ const p = useQuery({ queryKey: ['suprimentos', 'parametros'], queryFn: () => ler
       <table class="tabela" data-testid="par-parametros">
         <caption>
           {{
-            t('suprimentos.parametros.doUsuario', { u: p.data.value.usuario })
+            t('suprimentos.parametros.doUsuario')
           }}
         </caption>
         <thead>
@@ -31,6 +41,9 @@ const p = useQuery({ queryKey: ['suprimentos', 'parametros'], queryFn: () => ler
           </tr>
         </thead>
         <tbody>
+          <tr v-if="p.data.value.parametros.length === 0">
+            <td colspan="2">{{ t('suprimentos.nenhum') }}</td>
+          </tr>
           <tr v-for="x in p.data.value.parametros" :key="x.chave">
             <td>{{ x.rotulo }}</td>
             <td>{{ x.valor }}</td>
@@ -51,9 +64,12 @@ const p = useQuery({ queryKey: ['suprimentos', 'parametros'], queryFn: () => ler
           </tr>
         </thead>
         <tbody>
+          <tr v-if="p.data.value.numeracao.length === 0">
+            <td colspan="3">{{ t('suprimentos.nenhum') }}</td>
+          </tr>
           <tr v-for="x in p.data.value.numeracao" :key="`${x.tipo}-${x.competencia}`">
-            <td>{{ x.tipo }}</td>
-            <td>{{ x.competencia }}</td>
+            <td>{{ tipoDocumento(x.tipo) }}</td>
+            <td>{{ competencia(x.competencia) }}</td>
             <td>{{ x.ultimo }}</td>
           </tr>
         </tbody>
@@ -73,6 +89,9 @@ const p = useQuery({ queryKey: ['suprimentos', 'parametros'], queryFn: () => ler
           </tr>
         </thead>
         <tbody>
+          <tr v-if="p.data.value.sequencias.length === 0">
+            <td colspan="4">{{ t('suprimentos.nenhum') }}</td>
+          </tr>
           <tr v-for="x in p.data.value.sequencias" :key="`${x.codigo}-${x.ano}`">
             <td>{{ x.codigo }}</td>
             <td>{{ x.nome }}</td>
@@ -86,3 +105,4 @@ const p = useQuery({ queryKey: ['suprimentos', 'parametros'], queryFn: () => ler
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-estoque.css"></style>

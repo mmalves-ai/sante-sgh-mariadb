@@ -25,12 +25,13 @@ import BuscaCodigoNome from '../componentes/BuscaCodigoNome.vue';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import { mensagensProducaoInterna as MP } from '../i18n-producao-interna.js';
 import './estilo-opme.css';
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 
 type Aba = 'itens' | 'ordens' | 'capelas';
 const { t } = useI18n();
 const aba = ref<Aba>('itens');
-const hoje = new Date().toISOString().slice(0, 10);
-const de = ref(new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10));
+const hoje = hojeNoEstabelecimento();
+const de = ref(hojeNoEstabelecimento(Date.now() - 2 * 86_400_000));
 const ate = ref(hoje);
 const painel = useQuery({
   queryKey: computed(() => ['manipulacao', de.value, ate.value]),

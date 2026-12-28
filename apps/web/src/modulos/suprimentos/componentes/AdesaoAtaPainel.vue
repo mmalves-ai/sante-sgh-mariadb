@@ -17,6 +17,10 @@ import {
 } from '../api-ata-empenho.js';
 import { qtd, reais } from '../usar-suprimentos.js';
 import ErroSuprimentos from './ErroSuprimentos.vue';
+import { pode } from '../../../casca/sessao/pode.js';
+
+const podeConduzir = computed(() => pode('suprimentos.licitacao.conduzir'));
+const podeHomologar = computed(() => pode('suprimentos.licitacao.homologar'));
 
 const props = defineProps<{ atas: readonly AtaTela[]; hoje: string }>();
 const { t } = useI18n();
@@ -144,7 +148,7 @@ async function decidir(a: AdesaoTela, decisao: 'autorizar' | 'negar'): Promise<v
     <ErroSuprimentos :erro="erro" />
     <p v-if="mensagem" role="status" data-testid="ade-mensagem">{{ mensagem }}</p>
 
-    <form data-testid="ade-nova" @submit.prevent="solicitar">
+    <form v-if="podeConduzir" data-testid="ade-nova" @submit.prevent="solicitar">
       <h3>{{ t('ataEmpenho.adesao.nova') }}</h3>
       <div class="filtros">
         <span class="campo">
@@ -229,7 +233,7 @@ async function decidir(a: AdesaoTela, decisao: 'autorizar' | 'negar'): Promise<v
         }}
         <template v-if="a.motivoDecisao"> · {{ a.motivoDecisao }}</template>
       </p>
-      <template v-if="a.situacao === 'solicitada' || a.situacao === 'em_analise'">
+      <template v-if="podeHomologar && (a.situacao === 'solicitada' || a.situacao === 'em_analise')">
         <SanteBotao
           v-if="decidindo !== a.id"
           variante="secundario"

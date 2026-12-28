@@ -50,7 +50,11 @@ const TIPO: Record<string, string> = {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="ras-titulo" data-testid="tela-suprimentos-rastreio">
+  <section
+    class="tela-agenda tela-estoque"
+    aria-labelledby="ras-titulo"
+    data-testid="tela-suprimentos-rastreio"
+  >
     <h1 id="ras-titulo">{{ t('suprimentos.rastreio.titulo') }}</h1>
     <p>{{ t('suprimentos.rastreio.texto') }}</p>
     <p>
@@ -149,3 +153,4 @@ const TIPO: Record<string, string> = {
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-estoque.css"></style>

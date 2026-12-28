@@ -98,7 +98,11 @@ const podeGravar = computed(() => pode('suprimentos.registrarSaida'));
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="saidas-titulo" data-testid="tela-suprimentos-saidas">
+  <section
+    class="tela-agenda tela-estoque"
+    aria-labelledby="saidas-titulo"
+    data-testid="tela-suprimentos-saidas"
+  >
     <h1 id="saidas-titulo">{{ t('suprimentos.saidas.titulo') }}</h1>
     <p>{{ t('suprimentos.saidas.texto') }}</p>
     <AvisoSuprimentos :motivo="podeGravar ? null : motivo('suprimentos.registrarSaida')" />
@@ -211,3 +215,4 @@ const podeGravar = computed(() => pode('suprimentos.registrarSaida'));
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-estoque.css"></style>

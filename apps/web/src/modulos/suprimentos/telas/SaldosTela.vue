@@ -11,7 +11,6 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { corrigirValidade, listarSaldos, novaChave } from '../api-suprimentos.js';
 import AvisoSuprimentos from '../componentes/AvisoSuprimentos.vue';
-import EfeitoEstoquePainel from '../componentes/EfeitoEstoquePainel.vue';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import { data, qtd, reais, usarSuprimentos } from '../usar-suprimentos.js';
 
@@ -60,7 +59,11 @@ const ALERTA: Record<string, string> = {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="sal-titulo" data-testid="tela-suprimentos-saldos">
+  <section
+    class="tela-agenda tela-estoque"
+    aria-labelledby="sal-titulo"
+    data-testid="tela-suprimentos-saldos"
+  >
     <h1 id="sal-titulo">{{ t('suprimentos.saldos.titulo') }}</h1>
     <p>{{ t('suprimentos.saldos.texto') }}</p>
     <form class="filtros" @submit.prevent="busca = termo.trim()">
@@ -186,12 +189,11 @@ const ALERTA: Record<string, string> = {
     </form>
     <p v-if="mensagem" role="status">{{ mensagem }}</p>
     <ErroSuprimentos v-if="erro" :erro="erro" />
-    <!-- M41: o efeito no estoque dos documentos gravados aqui (painel de acompanhamento da onda 3). -->
-    <EfeitoEstoquePainel />
   </section>
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-estoque.css"></style>
 <style scoped>
 .lotes {
   list-style: none;

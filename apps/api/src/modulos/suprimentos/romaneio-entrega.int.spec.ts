@@ -305,6 +305,31 @@ describe.skipIf(SEM_DB)('Romaneio de entrega entre unidades contra o MariaDB (cl
     ).toBe('veiculo-duplicado');
   });
 
+  it('altera o motorista sem o nome e o CPF (são da pessoa); a versão velha é recusada', async () => {
+    const [antes] = await ler<Record<string, unknown>>('SELECT versao FROM motorista WHERE id = ?', [
+      motoristaTerceiro,
+    ]);
+    const alvo = { id: motoristaTerceiro, versao: Number(antes!['versao']) };
+    const e = {
+      ...MOTORISTA,
+      nome: '',
+      cpf: '',
+      tipoVinculo: 'terceiro' as const,
+      transportadora,
+      categorias: ['d' as const, 'e' as const],
+      vencimentoHabilitacao: '2028-02-29',
+    };
+    await porta.gravarMotorista(ctx, e, alvo, chave('mot-alt'));
+    const [m] = await ler<Record<string, unknown>>(
+      `SELECT DATE_FORMAT(m.vencimento_habilitacao, '%Y-%m-%d') AS venc, m.categoria_e, pf.nome, pf.cpf
+         FROM motorista m JOIN pessoa_fisica pf ON pf.id = m.pessoa_fisica_id WHERE m.id = ?`,
+      [motoristaTerceiro],
+    );
+    expect(m).toMatchObject({ venc: '2028-02-29', nome: MOTORISTA.nome, cpf: CPF_2 });
+    expect(Number(m!['categoria_e'])).toBe(1);
+    await expect(porta.gravarMotorista(ctx, e, alvo, chave('mot-velha'))).rejects.toThrow();
+  });
+
   const saldoDe = async (local: number, insumo: number) =>
     Number(
       (

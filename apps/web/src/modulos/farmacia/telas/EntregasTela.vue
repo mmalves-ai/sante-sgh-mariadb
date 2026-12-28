@@ -74,7 +74,7 @@ async function aceitarEntrega(controle: number, modo: 'leitura' | 'tablet'): Pro
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="ent-titulo" data-testid="tela-farmacia-entregas">
+  <section class="tela-agenda tela-estoque" aria-labelledby="ent-titulo" data-testid="tela-farmacia-entregas">
     <h1 id="ent-titulo">{{ t('farmacia.entregas.titulo') }}</h1>
     <p>{{ t('farmacia.entregas.texto') }}</p>
     <AvisoFarmacia
@@ -174,3 +174,6 @@ async function aceitarEntrega(controle: number, modo: 'leitura' | 'tablet'): Pro
     </article>
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="../../suprimentos/telas/estilo-estoque.css"></style>

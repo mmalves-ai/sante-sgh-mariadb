@@ -60,7 +60,11 @@ async function escriturar(): Promise<void> {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="amb-titulo" data-testid="tela-farmacia-ambulatorial">
+  <section
+    class="tela-agenda tela-estoque"
+    aria-labelledby="amb-titulo"
+    data-testid="tela-farmacia-ambulatorial"
+  >
     <h1 id="amb-titulo">{{ t('farmacia.ambulatorial.titulo') }}</h1>
     <p>{{ t('farmacia.ambulatorial.texto') }}</p>
     <AvisoFarmacia :motivo="a.data.value && !a.data.value.ligada ? (a.data.value.motivo ?? '') : null" />
@@ -118,3 +122,6 @@ async function escriturar(): Promise<void> {
     </template>
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="../../suprimentos/telas/estilo-estoque.css"></style>

@@ -80,7 +80,11 @@ async function criar(): Promise<void> {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="ped-titulo" data-testid="tela-suprimentos-pedidos">
+  <section
+    class="tela-agenda tela-estoque"
+    aria-labelledby="ped-titulo"
+    data-testid="tela-suprimentos-pedidos"
+  >
     <h1 id="ped-titulo">
       {{ props.modo === 'cotacao' ? t('suprimentos.cotacao.titulo') : t('suprimentos.pedidos.titulo') }}
     </h1>
@@ -112,6 +116,9 @@ async function criar(): Promise<void> {
         </tr>
       </thead>
       <tbody>
+        <tr v-if="lista.data.value.itens.length === 0">
+          <td colspan="7">{{ t('suprimentos.nenhum') }}</td>
+        </tr>
         <tr v-for="p in lista.data.value.itens" :key="p.id" :data-testid="`ped-${p.ano}-${p.doc}`">
           <td>{{ p.doc }}/{{ p.ano }}</td>
           <td>{{ data(p.data) }}</td>
@@ -226,3 +233,4 @@ async function criar(): Promise<void> {
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-estoque.css"></style>

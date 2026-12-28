@@ -30,9 +30,15 @@ import SolicitacaoFontePainel from '../componentes/SolicitacaoFontePainel.vue';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import ReferenciaEmpenhoPainel from '../componentes/ReferenciaEmpenhoPainel.vue';
 import { data, numero, qtd, reais } from '../usar-suprimentos.js';
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
+import { pode } from '../../../casca/sessao/pode.js';
+
+// Os mesmos direitos que a API pede: registrar a ata e solicitar (conduzir); empenhar, anular e autorizar (homologar).
+const podeConduzir = computed(() => pode('suprimentos.licitacao.conduzir'));
+const podeHomologar = computed(() => pode('suprimentos.licitacao.homologar'));
 
 const { t } = useI18n();
-const hoje = new Date().toISOString().slice(0, 10);
+const hoje = hojeNoEstabelecimento();
 const atas = ref<AtaTela[]>([]);
 const empenhos = ref<EmpenhoTela[]>([]);
 const processos = ref<ProcessoParaAtaTela[]>([]);
@@ -213,14 +219,18 @@ async function confirmarAnulacao(e: EmpenhoTela): Promise<void> {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="arp-titulo" data-testid="tela-atas-registro-preco">
+  <section
+    class="tela-agenda tela-estoque"
+    aria-labelledby="arp-titulo"
+    data-testid="tela-atas-registro-preco"
+  >
     <h1 id="arp-titulo">{{ t('ataEmpenho.titulo') }}</h1>
     <p>{{ t('ataEmpenho.texto') }}</p>
     <ErroSuprimentos :erro="erro" />
     <p v-if="mensagem" role="status" data-testid="arp-mensagem">{{ mensagem }}</p>
     <p v-if="carregando">{{ t('ataEmpenho.carregando') }}</p>
 
-    <form class="painel" data-testid="arp-nova" @submit.prevent="salvarAta">
+    <form v-if="podeConduzir" class="painel" data-testid="arp-nova" @submit.prevent="salvarAta">
       <h2>{{ t('ataEmpenho.novaAta') }}</h2>
       <p v-if="!carregando && processos.length === 0" class="secundario">{{ t('ataEmpenho.semProcesso') }}</p>
       <SanteSelecao
@@ -347,7 +357,7 @@ async function confirmarAnulacao(e: EmpenhoTela): Promise<void> {
         </tbody>
       </table>
       <SanteBotao
-        v-if="a.situacao === 'vigente'"
+        v-if="podeHomologar && a.situacao === 'vigente'"
         variante="secundario"
         :rotulo="t('ataEmpenho.empenhar')"
         data-testid="arp-empenhar"
@@ -422,7 +432,7 @@ async function confirmarAnulacao(e: EmpenhoTela): Promise<void> {
             <template v-if="e.motivoAnulacao"> · {{ e.motivoAnulacao }}</template>
           </td>
           <td>
-            <template v-if="e.situacao === 'emitido'">
+            <template v-if="podeHomologar && e.situacao === 'emitido'">
               <SanteBotao
                 v-if="anulando !== e.id"
                 variante="secundario"
@@ -448,3 +458,6 @@ async function confirmarAnulacao(e: EmpenhoTela): Promise<void> {
     <ReferenciaEmpenhoPainel :empenhos="empenhos" />
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-estoque.css"></style>

@@ -228,7 +228,11 @@ const gravacao = useMutation({
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="doa-titulo" data-testid="tela-suprimentos-doacoes">
+  <section
+    class="tela-agenda tela-estoque"
+    aria-labelledby="doa-titulo"
+    data-testid="tela-suprimentos-doacoes"
+  >
     <h1 id="doa-titulo">{{ M.titulo }}</h1>
     <p>{{ M.texto }}</p>
     <RouterLink to="/suprimentos/notas-fiscais" data-testid="doa-voltar">{{ M.voltarNotas }}</RouterLink>
@@ -460,3 +464,6 @@ const gravacao = useMutation({
     </section>
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-estoque.css"></style>

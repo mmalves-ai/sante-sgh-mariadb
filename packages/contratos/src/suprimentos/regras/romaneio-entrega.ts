@@ -56,10 +56,13 @@ export interface MotoristaEntrada {
 }
 
 /** O cadastro do motorista conferido na hora (a tela mostra todas as recusas juntas). */
-export function conferirMotorista(e: MotoristaEntrada): RecusaSuprimentos[] {
+/** Na alteração, o nome e o CPF não entram: são do cadastro único da pessoa, que o romaneio não muda. */
+export function conferirMotorista(e: MotoristaEntrada, alteracao = false): RecusaSuprimentos[] {
   const r: RecusaSuprimentos[] = [];
-  if (!e.nome.trim()) r.push(recusa('motorista-nome', 'Informe o nome do motorista.', ['nome']));
-  if (!cpfValido(e.cpf)) r.push(recusa('motorista-cpf', 'O CPF do motorista não é válido.', ['cpf']));
+  if (!alteracao && !e.nome.trim())
+    r.push(recusa('motorista-nome', 'Informe o nome do motorista.', ['nome']));
+  if (!alteracao && !cpfValido(e.cpf))
+    r.push(recusa('motorista-cpf', 'O CPF do motorista não é válido.', ['cpf']));
   if (!HABILITACAO.test(e.numeroHabilitacao))
     r.push(recusa('motorista-habilitacao', 'O número da habilitação tem 11 dígitos.', ['numeroHabilitacao']));
   if (e.categorias.length === 0)

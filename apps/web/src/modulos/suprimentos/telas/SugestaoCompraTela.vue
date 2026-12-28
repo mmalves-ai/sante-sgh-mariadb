@@ -75,7 +75,11 @@ async function gerar(): Promise<void> {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="sug-titulo" data-testid="tela-suprimentos-sugestao">
+  <section
+    class="tela-agenda tela-estoque"
+    aria-labelledby="sug-titulo"
+    data-testid="tela-suprimentos-sugestao"
+  >
     <h1 id="sug-titulo">{{ t('suprimentos.sugestao.titulo') }}</h1>
     <p>{{ t('suprimentos.sugestao.texto') }}</p>
     <AvisoSuprimentos :motivo="pode('suprimentos.criarPedido') ? null : motivo('suprimentos.criarPedido')" />
@@ -189,3 +193,4 @@ async function gerar(): Promise<void> {
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-estoque.css"></style>
