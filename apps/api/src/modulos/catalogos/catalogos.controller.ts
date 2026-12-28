@@ -432,6 +432,13 @@ export class CatalogosController {
     return { entidade, ...r, ...pg };
   }
 
+  /** Tabelas que o banco deste hospital consulta (null: todas as do contrato): a tela oferece só estas. */
+  @Get('consulta')
+  @Permissao('catalogo.item.ler')
+  entidadesConsultaveis(): { entidades: readonly string[] | null } {
+    return { entidades: this.servico.fonte.entidadesConsultaveis?.() ?? null };
+  }
+
   @Get('consulta/:entidade')
   @Permissao('catalogo.item.ler')
   async consulta(

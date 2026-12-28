@@ -35,8 +35,186 @@ interface ConsultaPropria {
 
 const c = (campo: string, rotulo: string, sql: string): Coluna => ({ campo, rotulo, sql });
 
+/** Entidades que são uma terminologia oficial guardada em `termo_terminologia`: o código da terminologia. */
+const TERMINOLOGIAS: Readonly<Record<string, string>> = {
+  cidMorfologia: 'cid_o',
+  cboAns: 'tiss_24',
+  tissCapacidadeFuncional: 'tiss_30',
+  tissCaraterAtendimento: 'tiss_23',
+  tissCategoriaDespesa: 'tiss_68',
+  tissCoberturaEspecial: 'tiss_75',
+  tissConselhoProfissional: 'tiss_26',
+  tissDiagnosticoImagem: 'tiss_29',
+  tissEstadiamentoTumor: 'tiss_31',
+  tissEtapaAutorizacao: 'tiss_73',
+  tissFinalidadeTratamento: 'tiss_33',
+  tissFormaEnvioPadrao: 'tiss_70',
+  tissFormaPagamento: 'tiss_34',
+  tissGrauParticipacao: 'tiss_35',
+  tissIdentificacaoBeneficiario: 'tiss_72',
+  tissIndicadorAcidente: 'tiss_36',
+  tissMetastase: 'tiss_65',
+  tissMotivoAusenciaValidacao: 'tiss_74',
+  tissNodulo: 'tiss_66',
+  tissRegimeAtendimento: 'tiss_76',
+  tissRegimeInternacao: 'tiss_41',
+  tissSaudeOcupacional: 'tiss_77',
+  tissSituacaoCancelamento: 'tiss_46',
+  tissSituacaoProtocolo: 'tiss_47',
+  tissSituacaoSolicitacao: 'tiss_45',
+  tissTipoAcomodacao: 'tiss_49',
+  tissTipoAtendimento: 'tiss_50',
+  tissTipoConsulta: 'tiss_52',
+  tissTipoDebitoCredito: 'tiss_27',
+  tissTipoDemonstrativo: 'tiss_53',
+  tissTipoFaturamento: 'tiss_55',
+  tissTipoGuia: 'tiss_54',
+  tissTipoInternacao: 'tiss_57',
+  tissTipoQuimioterapia: 'tiss_58',
+  tissTumor: 'tiss_67',
+  tissUnidadeMedida: 'tiss_60',
+  tissViaAcesso: 'tiss_61',
+  tissViaAdministracao: 'tiss_62',
+  procedimentoTuss: 'tiss_22',
+  versaoTiss: 'tiss_69',
+};
+
+/** Consulta de uma terminologia (o código e o título vêm da lista branca e do contrato, nunca da entrada). */
+const daTerminologia = (entidade: string, codigo: string): ConsultaPropria => ({
+  titulo: entidadeConsultaCatalogo(entidade)?.titulo ?? entidade,
+  de: `termo_terminologia t JOIN terminologia g ON g.id = t.terminologia_id AND g.codigo = '${codigo}'`,
+  colunas: [
+    c('codigo', 'Código', 't.codigo_termo'),
+    c('nome', 'Descrição', 't.descricao'),
+    c('ativo', 'Ativo', 't.ativo'),
+  ],
+  codigo: "REPLACE(t.codigo_termo, '.', '')",
+  descricao: 't.descricao',
+  ordem: 't.codigo_termo',
+});
+
+const VIGENCIA = (a: string) => [
+  c('vigenciaInicio', 'Início da vigência', `${a}.vigencia_inicio`),
+  c('vigenciaFim', 'Fim da vigência', `${a}.vigencia_fim`),
+];
+
 /** Lista branca: entidade do contrato → tabela própria. */
 export const CONSULTAS: Readonly<Record<string, ConsultaPropria>> = Object.freeze({
+  ...Object.fromEntries(Object.entries(TERMINOLOGIAS).map(([e, g]) => [e, daTerminologia(e, g)])),
+  motivoGlosa: {
+    titulo: 'Motivos de glosa (TUSS 38)',
+    de: 'motivo_glosa m',
+    colunas: [
+      c('codigo', 'Código', 'm.codigo_tuss'),
+      c('nome', 'Descrição', 'm.descricao'),
+      ...VIGENCIA('m'),
+    ],
+    codigo: 'm.codigo_tuss',
+    descricao: 'm.descricao',
+    ordem: 'm.codigo_tuss, m.id',
+  },
+  dcb: {
+    titulo: 'DCB',
+    de: 'principio_ativo a',
+    colunas: [
+      c('codigo', 'Código', 'a.codigo_dcb'),
+      c('nome', 'Denominação', 'a.descricao'),
+      c('cas', 'Número CAS', 'a.numero_cas'),
+      c('ativo', 'Ativo', 'a.ativo'),
+    ],
+    codigo: 'a.codigo_dcb',
+    descricao: 'a.descricao',
+    ordem: 'a.descricao, a.id',
+  },
+  banco: {
+    titulo: 'Bancos',
+    de: 'banco b',
+    colunas: [
+      c('codigo', 'Código', 'b.codigo_compensacao'),
+      c('nome', 'Banco', 'b.descricao'),
+      c('ispb', 'ISPB', 'b.codigo_ispb'),
+      ...VIGENCIA('b'),
+    ],
+    codigo: 'b.codigo_compensacao',
+    descricao: 'b.descricao',
+    ordem: 'b.descricao, b.id',
+  },
+  atividade: {
+    titulo: 'Atividades econômicas',
+    de: 'atividade_economica a',
+    colunas: [
+      c('codigo', 'Código', 'a.codigo_cnae'),
+      c('nome', 'Atividade', 'a.descricao'),
+      ...VIGENCIA('a'),
+    ],
+    codigo: 'a.codigo_cnae',
+    descricao: 'a.descricao',
+    ordem: 'a.codigo_cnae, a.id',
+  },
+  cfop: {
+    titulo: 'CFOP',
+    de: 'cfop f',
+    colunas: [
+      c('codigo', 'Código', 'f.codigo_cfop'),
+      c('nome', 'Descrição', 'f.descricao'),
+      ...VIGENCIA('f'),
+    ],
+    codigo: 'f.codigo_cfop',
+    descricao: 'f.descricao',
+    ordem: 'f.codigo_cfop, f.id',
+    soDigitos: true,
+  },
+  codigoReceita: {
+    titulo: 'Códigos de receita',
+    de: 'codigo_receita_federal r',
+    colunas: [
+      c('codigo', 'Código', 'r.codigo_receita'),
+      c('nome', 'Descrição', 'r.descricao'),
+      ...VIGENCIA('r'),
+    ],
+    codigo: 'r.codigo_receita',
+    descricao: 'r.descricao',
+    ordem: 'r.codigo_receita, r.id',
+  },
+  uf: {
+    titulo: 'Unidades da federação',
+    de: 'unidade_federativa u',
+    colunas: [
+      c('codigo', 'Código IBGE', 'u.codigo_ibge'),
+      c('uf', 'UF', 'u.sigla'),
+      c('nome', 'Nome', 'u.descricao'),
+      c('ativo', 'Ativo', 'u.ativo'),
+    ],
+    codigo: 'u.sigla',
+    descricao: 'u.descricao',
+    ordem: 'u.descricao, u.id',
+  },
+  ddd: {
+    titulo: 'DDD',
+    de: 'area_ddd d JOIN unidade_federativa u ON u.id = d.unidade_federativa_id',
+    colunas: [
+      c('codigo', 'DDD', 'd.codigo_anatel'),
+      c('nome', 'Área', 'd.descricao'),
+      c('uf', 'UF', 'u.sigla'),
+      c('ativo', 'Ativo', 'd.ativo'),
+    ],
+    codigo: 'd.codigo_anatel',
+    descricao: 'd.descricao',
+    ordem: 'd.codigo_anatel, d.id',
+  },
+  versaoTissPadrao: {
+    titulo: 'Versões do padrão TISS',
+    de: 'versao_padrao_tiss v',
+    colunas: [
+      c('codigo', 'Versão', 'v.codigo_tiss'),
+      c('nome', 'Descrição', 'v.descricao'),
+      ...VIGENCIA('v'),
+      c('ativo', 'Ativo', 'v.ativo'),
+    ],
+    codigo: "REPLACE(v.codigo_tiss, '.', '')",
+    descricao: 'v.descricao',
+    ordem: 'v.codigo_tiss DESC, v.id',
+  },
   cid10: {
     titulo: 'CID-10',
     de: "termo_terminologia t JOIN terminologia g ON g.id = t.terminologia_id AND g.codigo = 'cid10'",

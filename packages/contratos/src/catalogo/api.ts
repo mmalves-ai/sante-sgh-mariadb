@@ -174,6 +174,9 @@ export const esquemaConsultaCatalogo = z.object({
 });
 export type ConsultaCatalogo = z.infer<typeof esquemaConsultaCatalogo>;
 
+/** As tabelas que o banco do hospital consulta (null: todas as do contrato). */
+export const esquemaEntidadesConsultaveis = z.object({ entidades: z.array(z.string()).nullable() });
+
 export const esquemaHistoricoSigtap = z.object({
   procedimento: z.string(),
   nome: z.string().nullable(),

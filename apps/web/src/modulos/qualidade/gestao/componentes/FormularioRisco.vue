@@ -25,6 +25,7 @@ import {
   previaEficaciaControles,
   previaGut,
 } from '../regras-gestao.js';
+import CampoArea from './CampoArea.vue';
 import ErroGestao from './ErroGestao.vue';
 import ErrosFormulario from './ErrosFormulario.vue';
 
@@ -108,13 +109,7 @@ async function gravar(): Promise<void> {
       data-testid="risco-descricao"
     />
     <div class="linha-ccih">
-      <SanteCampoTexto
-        v-model="f.area"
-        :rotulo="t('gestaoQualidade.area')"
-        :max-bytes="80"
-        obrigatorio
-        data-testid="risco-area"
-      />
+      <CampoArea v-model="f.area" obrigatorio data-testid="risco-area" />
       <SanteSelecao
         v-model="f.categoria"
         :rotulo="t('gestaoQualidade.riscos.form.categoria')"

@@ -223,7 +223,7 @@ function criar(): void {
               }}</RouterLink>
             </th>
             <td>{{ unidadeNome(e.unidade, e.unidadeNome) }}</td>
-            <td>{{ e.setor }}</td>
+            <td>{{ e.setor === e.unidadeNome ? '' : e.setor }}</td>
             <td>{{ TIPOS_ESCALA[e.tipo] }}</td>
             <td>{{ ESTADOS_ESCALA[e.estado] }}</td>
             <td>{{ e.plantoes }}</td>
@@ -250,6 +250,7 @@ function criar(): void {
             data-testid="nova-unidade"
           />
           <SanteCampoTexto
+            v-if="a?.setorLivre !== false"
             v-model="nova.setor"
             :rotulo="t('pessoas.escala.nova.setor')"
             :max-bytes="60"

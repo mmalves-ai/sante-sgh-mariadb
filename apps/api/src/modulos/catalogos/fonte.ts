@@ -179,6 +179,8 @@ export interface FonteCatalogos {
     entidade: string,
     f: { busca: string | null; pagina: number; porPagina: number; competencia?: string | null },
   ): Promise<ConsultaCatalogo | null>;
+  /** Tabelas que esta fonte consulta (ausente: todas as do contrato). A tela só oferece as que existem. */
+  entidadesConsultaveis?(): readonly string[];
   historico(c: CtxCatalogos, procedimento: string): Promise<HistoricoSigtap | null>;
   /**
    * Fonte em memória: publica a carga aprovada na hora (os lotes que o worker publicaria). Na fonte do banco

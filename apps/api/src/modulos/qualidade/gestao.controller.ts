@@ -117,7 +117,7 @@ import {
   type RecusaCorrecaoGestao,
 } from '@sgh/dominio-qualidade';
 import { metaDoTexto } from '@sgh/dominio-relatorio';
-import { AuditadoNoHandler, Auditar, Permissao } from '../../autorizacao/decoradores.js';
+import { AuditadoNoHandler, Auditar, Permissao, PermissaoOu } from '../../autorizacao/decoradores.js';
 import { reautenticar } from '../../autorizacao/reautenticacao.js';
 import { RESOLVEDOR_SESSAO, type ResolvedorSessao } from '../../autorizacao/resolvedor-sessao.js';
 import type { ServicoSessao } from '../../sessao/servico-sessao.js';
@@ -298,6 +298,14 @@ export class GestaoQualidadeController {
   // ── Documentos ───────────────────────────────────────────────────────────────────────────────────────────────
 
   /** Os setores do estabelecimento para a área do documento (combo da publicação). */
+  /** A área de risco, auditoria, não conformidade e manifestação é um setor ativo: a tela sugere estes. */
+  @Get('qualidade/gestao/setores')
+  @Permissao(P.gestaoLer)
+  @PermissaoOu(P.ouvidoriaLer)
+  async setoresDaGestao(@Req() req: RequisicaoAutorizada) {
+    return { itens: await this.porta.setoresDaArea(sessaoDe(req).porta) };
+  }
+
   @Get('qualidade/documentos/setores')
   @Permissao(P.documentoPublicar)
   async setoresDaArea(@Req() req: RequisicaoAutorizada) {
@@ -775,7 +783,7 @@ export class GestaoQualidadeController {
     const itens = await this.indicadores(s, f.competencia);
     res.header('content-type', 'text/csv; charset=utf-8');
     res.header('content-disposition', `attachment; filename="indicadores-qualidade-${f.competencia}.csv"`);
-    return csvIndicadores(itens);
+    return `\uFEFF${csvIndicadores(itens)}`;
   }
 
   /** W0-04 (M2 e M3): a série mensal de um indicador (até 12 competências terminando em `ate`), com as parcelas. */

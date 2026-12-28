@@ -1136,6 +1136,17 @@ export class PortaPessoasPropria implements PortaPessoas {
     );
   }
 
+  setoresDaEscala(c: ContextoPessoas): Promise<OpcaoCodigo[]> {
+    return this.ler(c, async (l, est) =>
+      (
+        await l.consultar(
+          'SELECT id, nome FROM setor_funcional WHERE estabelecimento_id = ? AND excluido_em IS NULL AND ativo ORDER BY nome, id',
+          [est],
+        )
+      ).map((r) => ({ codigo: n(r['id']), nome: texto(r['nome']) })),
+    );
+  }
+
   /** Catálogo da rede inteira (o tipo de rescisão não tem estabelecimento). */
   catalogosAdmissao(c: ContextoPessoas): Promise<CatalogosAdmissao> {
     return this.ler(c, async (l, est) => {

@@ -545,7 +545,7 @@ export class PortaGestaoPropria implements PortaGestao {
     return this.ler(c, async (l, est) => {
       const r = await l.consultar<Linha>(
         `SELECT id, codigo, nome FROM setor_funcional
-          WHERE estabelecimento_id = ? AND excluido_em IS NULL ORDER BY nome, id LIMIT 2000`,
+          WHERE estabelecimento_id = ? AND ativo = TRUE AND excluido_em IS NULL ORDER BY nome, id LIMIT 2000`,
         [est],
       );
       return r.map((x) => ({

@@ -170,7 +170,7 @@ export const RELATORIOS_CATALOGO: readonly RelatorioCatalogo[] = [
     fonte: 'copia-diaria',
     regua: 'escolha',
     formula:
-      'Cobrado = soma de VALOR_C dos itens; pago = soma de VLR_PG dos itens. Competência: itens das contas com mês e ano de produção no período. Data do item: itens lançados no período (DATA do item), as contas contadas mês a mês (a conta com itens em dois meses conta em cada um). Por convênio da conta.',
+      'Cobrado = soma do valor cobrado dos itens; pago = soma do valor pago dos itens. Competência: itens das contas com mês e ano de produção no período. Data do item: itens lançados no período (data do item), as contas contadas mês a mês (a conta com itens em dois meses conta em cada um). Por convênio da conta.',
     opcoesLegado: [...OPCOES_RELATORIO_FATURAMENTO, 1169, 6785],
     parametros: [MES_INICIO, MES_FIM, REGUA, CONVENIO],
     colunas: [
@@ -201,7 +201,7 @@ export const RELATORIOS_CATALOGO: readonly RelatorioCatalogo[] = [
     fonte: 'copia-diaria',
     regua: 'escolha',
     formula:
-      'Glosa = VALOR_C − VLR_PG dos itens com GLOSADO = T (a marca de item baixado); percentual = glosa ÷ cobrado dos baixados. Item sem baixa não entra (o mês recente sem baixa mostra "sem baixa", nunca 0% de glosa).',
+      'Glosa = valor cobrado menos valor pago dos itens já baixados; percentual = glosa ÷ cobrado dos baixados. Item sem baixa não entra (o mês recente sem baixa mostra "sem baixa", nunca 0% de glosa).',
     opcoesLegado: [...OPCOES_RELATORIO_FATURAMENTO, 1169],
     parametros: [MES_INICIO, MES_FIM, REGUA, CONVENIO],
     colunas: [
@@ -245,7 +245,7 @@ export const RELATORIOS_CATALOGO: readonly RelatorioCatalogo[] = [
     fonte: 'ao-vivo',
     regua: null,
     formula:
-      'Conta com alta (ALTA) no período e emissão diferente de T (não emitida) ou fechamento N (aberta). Situação: "não emitida" quando IND_EMI ≠ T; "aberta" quando FECHADA = N.',
+      'Conta com alta no período ainda não emitida ou ainda não fechada. Situação: "não emitida" quando falta a emissão; "aberta" quando falta o fechamento.',
     opcoesLegado: [5649, 6409, 6411, 6412, 5641, 5592, 6994, 6995, 5638, 5640, 5656, 6799, 5573],
     parametros: [
       INICIO,
@@ -292,7 +292,7 @@ export const RELATORIOS_CATALOGO: readonly RelatorioCatalogo[] = [
     fonte: 'ao-vivo',
     regua: null,
     formula:
-      'Exames = lançamentos do setor no período (DATA do lançamento); liberados = com RESLIB = T; pendentes = sem resultado digitado (DIGRES ≠ T).',
+      'Exames = lançamentos do setor no período (data do lançamento); liberados = com o resultado liberado; pendentes = sem resultado digitado.',
     opcoesLegado: [2804, 2799, 2882, 2879, 5621],
     parametros: [INICIO, FIM],
     colunas: [
@@ -319,7 +319,7 @@ export const RELATORIOS_CATALOGO: readonly RelatorioCatalogo[] = [
     onda: 2,
     fonte: 'ao-vivo',
     regua: null,
-    formula: 'Cirurgias registradas com DATA igual ao dia, em ordem de sala e hora de início.',
+    formula: 'Cirurgias registradas com data igual ao dia, em ordem de sala e hora de início.',
     opcoesLegado: [2284, 2293, 2294],
     parametros: [{ campo: 'dia', rotulo: 'Dia', tipo: 'data', obrigatorio: true, padrao: 'hoje' }],
     colunas: [
@@ -349,7 +349,7 @@ export const RELATORIOS_CATALOGO: readonly RelatorioCatalogo[] = [
     onda: 0,
     fonte: 'copia-diaria',
     regua: null,
-    formula: 'Contagem das cirurgias registradas por DATA e tipo de cirurgia.',
+    formula: 'Contagem das cirurgias registradas por data e tipo de cirurgia.',
     opcoesLegado: [2284, 2294, 6785],
     parametros: [INICIO, FIM],
     colunas: [
@@ -404,7 +404,7 @@ export const RELATORIOS_CATALOGO: readonly RelatorioCatalogo[] = [
     onda: 0,
     fonte: 'copia-diaria',
     regua: null,
-    formula: 'Contagem dos atendimentos ativos por dia de entrada (DATA_HORA_ENTRADA) e tipo.',
+    formula: 'Contagem dos atendimentos ativos por dia de entrada e tipo.',
     opcoesLegado: [2324, 6785, 6789, 5591, 5414],
     parametros: [INICIO, FIM],
     colunas: [
@@ -499,7 +499,7 @@ export const RELATORIOS_CATALOGO: readonly RelatorioCatalogo[] = [
     fonte: 'copia-diaria',
     regua: 'competencia',
     formula:
-      'Itens das contas com mês e ano de produção no período (competência da conta), por registro do profissional titular do item (vazio = sem titular) e setor (ato) do item. Quantidade = soma de QTDE; cobrado = soma de VALOR_C.',
+      'Itens das contas com mês e ano de produção no período (competência da conta), por registro do profissional titular do item (vazio = sem titular) e setor (ato) do item. Quantidade = soma das quantidades; cobrado = soma do valor cobrado.',
     opcoesLegado: [...OPCOES_RELATORIO_FATURAMENTO, 1169],
     parametros: [MES_INICIO, MES_FIM],
     colunas: [
@@ -762,7 +762,7 @@ export const RELATORIOS_CATALOGO: readonly RelatorioCatalogo[] = [
     fonte: 'copia-diaria',
     regua: 'competencia',
     formula:
-      'Competência do SUS (ano e mês de processamento). BPA: linhas do boletim de produção ambulatorial por procedimento, quantidade = soma de QTDE e valor = soma de VALOR. AIH: autorizações de internação da competência por procedimento realizado, quantidade = número de AIHs e valor = soma do valor total da AIH.',
+      'Competência do SUS (ano e mês de processamento). BPA: linhas do boletim de produção ambulatorial por procedimento, quantidade = soma das quantidades e valor = soma dos valores. AIH: autorizações de internação da competência por procedimento realizado, quantidade = número de AIHs e valor = soma do valor total da AIH.',
     opcoesLegado: [693, 724],
     parametros: [MES_INICIO, MES_FIM],
     colunas: [

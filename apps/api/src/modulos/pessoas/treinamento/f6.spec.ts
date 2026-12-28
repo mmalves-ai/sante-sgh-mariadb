@@ -520,6 +520,7 @@ describe('gestão de pessoas, fatia F6, pela HTTP', { timeout: 180_000 }, () => 
     ]);
     const csv = await rep.get(`${R}/repasse/csv?competencia=2026-10`);
     expect(csv.body).toContain('1470.00');
+    expect(csv.body.startsWith('\uFEFF')).toBe(true); // os acentos abrem certos na planilha
     // O pedido com outro conjunto de realizados (o relatório mudou) é recusado sem gravar.
     const mudou = await rep.post(`${R}/repasse/lancamento`, {
       competencia: '2026-10',

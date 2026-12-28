@@ -17,6 +17,7 @@ import {
   montarNaoConformidade,
   ORIGENS_COM_REGISTRO,
 } from '../regras-gestao.js';
+import CampoArea from './CampoArea.vue';
 import ErroGestao from './ErroGestao.vue';
 import ErrosFormulario from './ErrosFormulario.vue';
 
@@ -96,13 +97,7 @@ async function gravar(): Promise<void> {
         obrigatorio
         data-testid="nc-classificacao"
       />
-      <SanteCampoTexto
-        v-model="f.area"
-        :rotulo="t('gestaoQualidade.area')"
-        :max-bytes="80"
-        obrigatorio
-        data-testid="nc-area"
-      />
+      <CampoArea v-model="f.area" obrigatorio data-testid="nc-area" />
     </div>
     <SanteCampoTexto
       v-model="f.descricao"

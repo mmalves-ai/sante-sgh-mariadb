@@ -503,9 +503,9 @@ export class DominiosController {
     }
     res.header('Content-Type', 'text/csv; charset=utf-8');
     res.header('Content-Disposition', `attachment; filename="${d.recurso}.csv"`);
-    return gerarCsv(
+    return `\uFEFF${gerarCsv(
       d.campos.filter((c) => c.campo !== 'codigo'),
       lida.itens,
-    );
+    )}`;
   }
 }

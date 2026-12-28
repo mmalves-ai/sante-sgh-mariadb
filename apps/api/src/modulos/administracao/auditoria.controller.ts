@@ -285,7 +285,9 @@ export class AuditoriaController {
       'content-disposition',
       `attachment; filename="trilha-${r.periodo.inicio}-${r.periodo.fim}.${formato}"`,
     );
-    return exportarTrilha(r.itens, formato, { cortado: r.cortado, teto: TETO_EXPORTACAO_TRILHA });
+    const arquivo = exportarTrilha(r.itens, formato, { cortado: r.cortado, teto: TETO_EXPORTACAO_TRILHA });
+    // A marca de UTF-8 no começo faz a planilha abrir os acentos certos (como nas demais exportações).
+    return formato === 'csv' ? `\uFEFF${arquivo}` : arquivo;
   }
 
   @Get('auditoria/trilha/exportar-sbis')

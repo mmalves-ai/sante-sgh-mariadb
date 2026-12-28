@@ -8,8 +8,11 @@ import { resolve } from 'node:path';
 import { type ContextoNucleo, ErroOperacao, NucleoProprio } from '@sgh/nucleo';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { TrilhaDaGravacao } from '../../exames/public-api.js';
+import { CifraCpf } from '../cifra-cpf.js';
 import { PortaEscalaPropria } from '../escala/porta-escala-propria.js';
 import { PortaRealizadoPropria } from '../escala/porta-realizado-propria.js';
+import { setoresDaEscala } from '../porta.js';
+import { PortaPessoasPropria } from '../porta-propria.js';
 
 const CLIENTE = process.env['SGH_CLIENTE_TESTE']?.trim() || 'f22_o3';
 const SEM_BANCO = process.env['SGH_NUCLEO_SEM_BANCO'] === '1';
@@ -289,6 +292,16 @@ describe.skipIf(SEM_BANCO)('portas próprias da escala e do realizado (MariaDB, 
         await e.executar(`DELETE FROM setor_funcional WHERE ${em}`, ests);
       });
     await nucleo?.encerrar();
+  });
+
+  it('a lista de setores da escala traz o setor funcional que a escala grava (não a unidade assistencial)', async () => {
+    const pessoas = new PortaPessoasPropria(nucleo, new CifraCpf(Buffer.alloc(32, 7)));
+    const setores = await setoresDaEscala(pessoas, ctx() as never);
+    const nome = await nucleo.lerSomente(ctx(), (l) =>
+      l.uma<{ nome: string }>('SELECT nome FROM setor_funcional WHERE id = ?', [m.setor]),
+    );
+    expect(setores).toContainEqual({ codigo: m.setor, nome: nome?.nome });
+    expect(setores.some((x) => x.codigo === m.setorOutro)).toBe(false);
   });
 
   it('regime: inclui e altera com trava otimista, trilha na mesma transação; sigla repetida é recusada', async () => {

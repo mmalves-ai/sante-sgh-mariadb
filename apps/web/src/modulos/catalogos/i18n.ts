@@ -94,6 +94,7 @@ export const mensagensCatalogos = {
   },
   consulta: {
     escolher: 'Tabela do catálogo',
+    semTabela: 'Nenhuma tabela desta lista está carregada neste hospital.',
     sim: 'Sim',
     nao: 'Não',
     opcaoSecao: '{secao} · {tabela}',

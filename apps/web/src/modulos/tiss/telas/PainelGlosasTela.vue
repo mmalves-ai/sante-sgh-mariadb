@@ -7,13 +7,20 @@
 import { useQuery } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { pode } from '../../../casca/sessao/pode.js';
 import ErroFaturamento from '../../faturamento/componentes/ErroFaturamento.vue';
 import AcompanhamentoCompetenciaPainel from '../componentes/AcompanhamentoCompetenciaPainel.vue';
-import { lerPainel, urlExportacaoPainel } from '../api-tiss.js';
-import { quando, reais, usarTiss } from '../usar-tiss.js';
+import { lerApoio, lerPainel, urlExportacaoPainel } from '../api-tiss.js';
+import { quando, reais } from '../usar-tiss.js';
 
 const { t } = useI18n();
-const { apoio } = usarTiss('glosa');
+// O dia do banco vem do apoio das glosas: quem só tem o relatório vê o painel sem ele (a API recusaria a leitura).
+const apoio = useQuery({
+  queryKey: ['tiss', 'apoio'],
+  queryFn: lerApoio,
+  staleTime: 60_000,
+  enabled: pode('faturamento.glosa.ler'),
+});
 const de = ref('');
 const ate = ref('');
 const filtro = ref<{ de?: string; ate?: string }>({});
@@ -173,7 +180,9 @@ function aplicar() {
           </tr>
         </tbody>
       </table>
-      <p class="secundario">{{ t('tiss.painel.hoje', { hoje: dia(apoio.data.value?.hoje) }) }}</p>
+      <p v-if="apoio.data.value" class="secundario">
+        {{ t('tiss.painel.hoje', { hoje: dia(apoio.data.value.hoje) }) }}
+      </p>
     </template>
     <!-- M42: acompanhamento da competência da onda 4 (campo 7), na mesma rota do painel. -->
     <AcompanhamentoCompetenciaPainel />

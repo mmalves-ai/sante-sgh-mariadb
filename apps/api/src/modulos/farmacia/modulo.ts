@@ -3,7 +3,6 @@
 // porta indisponível (503 em tudo, falha fechada) — a mesma regra do F2-L.
 // A liberação e os parâmetros vêm da FONTE_CONFIGURACAO do módulo de configuração (global); na memória sem ele, a
 // fonte sintética local. O PDF do livro de controlados sai pelo conversor HTML → PDF/A do módulo do documento.
-// Os avisos de atendimento (tempo real da enfermagem) entram com o lote que migrar o vigia (pedido ao integrador).
 import { type DynamicModule, Module } from '@nestjs/common';
 import { fontesSinteticas } from '../../sessao/montar.js';
 import { ligarMapaEstabelecimentos } from '../cadastro/contexto-nucleo.js';
@@ -14,10 +13,11 @@ import {
   parametrosIniciaisSinteticos,
   prerequisitosIniciaisSinteticos,
 } from '../config/public-api.js';
+import { AvisosAtendimento } from '../atendimento/public-api.js';
 import { converterHtmlEmPdfA } from '../documento/infra/gotenberg.js';
 import { configuracaoPedida } from '../especialidades/modulo.js';
 import type { ContextoModulo } from '../registro.js';
-import { FarmaciaController, GERADOR_PDF_FARMACIA } from './farmacia.controller.js';
+import { AVISOS_FARMACIA, FarmaciaController, GERADOR_PDF_FARMACIA } from './farmacia.controller.js';
 import { PORTA_FARMACIA, type PortaFarmacia } from './porta.js';
 import { PortaFarmaciaMemoria } from './porta-memoria.js';
 import { portaFarmaciaIndisponivel, PortaFarmaciaPropria } from './porta-propria.js';
@@ -67,6 +67,8 @@ export async function moduloFarmacia(
     providers: [
       { provide: PORTA_FARMACIA, useValue: porta },
       { provide: GERADOR_PDF_FARMACIA, useValue: geradorPdf },
+      // Os avisos ao vivo da fila e da avaliação (sem o vigia: os eventos vêm das gravações deste módulo).
+      { provide: AVISOS_FARMACIA, useValue: new AvisosAtendimento(null) },
       ...(configuracao ? [{ provide: FONTE_CONFIGURACAO, useValue: configuracao }] : []),
     ],
   };

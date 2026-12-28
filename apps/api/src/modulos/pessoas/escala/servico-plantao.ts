@@ -77,7 +77,7 @@ import { ErroProblema } from '../../../problema.filter.js';
 import type { SessaoCadastro } from '../../cadastro/comum.js';
 import type { CacheConfig, FonteConfiguracao } from '../../config/public-api.js';
 import { ApoioGravacao } from '../../exames/public-api.js';
-import type { PortaPessoas } from '../porta.js';
+import { type PortaPessoas, setoresDaEscala } from '../porta.js';
 import type { GravadorEscala, PortaEscala } from './porta-escala.js';
 import { CHAVE_PESSOAS_ESCALA, descricaoPlantao, ServicoEscala } from './servico-escala.js';
 
@@ -190,7 +190,7 @@ export class ServicoPlantao {
     const agora = this.agora();
     const [publicadas, unidades, liberacao] = await Promise.all([
       this.porta.escalas(s.porta, { estado: 'publicada' }),
-      this.pessoas.unidades(s.porta),
+      setoresDaEscala(this.pessoas, s.porta),
       this.apoio.liberacao(s),
     ]);
     const nomes = new Map(unidades.map((u) => [u.codigo, u.nome]));
@@ -669,7 +669,7 @@ export class ServicoPlantao {
         ...(f.setor ? { setor: f.setor } : {}),
         ...(f.tipo ? { tipo: f.tipo } : {}),
       }),
-      this.pessoas.unidades(s.porta),
+      setoresDaEscala(this.pessoas, s.porta),
       this.apoio.liberacao(s),
     ]);
     const emCurso = plantoesNoInstante(lidos, instante);
@@ -862,7 +862,7 @@ export class ServicoPlantao {
   async apoioDimensionamento(s: SessaoCadastro): Promise<ApoioDimensionamento> {
     const [hoje, unidades, internacao, minimo, liberacao, escala] = await Promise.all([
       this.pessoas.hoje(s.porta),
-      this.pessoas.unidades(s.porta),
+      setoresDaEscala(this.pessoas, s.porta),
       this.porta.unidadesInternacao(s.porta).catch(() => []),
       this.minimoEnfermeiros(s),
       this.apoioDim.liberacao(s),
@@ -900,7 +900,7 @@ export class ServicoPlantao {
     s: SessaoCadastro,
     e: CalcularDimensionamentoEntrada,
   ): Promise<{ d: DimensionamentoLido; nasPacientes: number }> {
-    const unidades = await this.pessoas.unidades(s.porta);
+    const unidades = await setoresDaEscala(this.pessoas, s.porta);
     const u = unidades.find((x) => x.codigo === e.unidade);
     if (!u)
       throw recusaRegra('unidade-desconhecida', 'A unidade não existe neste estabelecimento.', ['unidade']);
@@ -1025,7 +1025,7 @@ export class ServicoPlantao {
   ): Promise<ListaDimensionamentos> {
     const [lidos, unidades] = await Promise.all([
       this.porta.dimensionamentos(s.porta, f.unidade !== undefined ? { unidade: f.unidade } : {}),
-      this.pessoas.unidades(s.porta),
+      setoresDaEscala(this.pessoas, s.porta),
     ]);
     const nomes = new Map(unidades.map((u) => [u.codigo, u.nome]));
     return {

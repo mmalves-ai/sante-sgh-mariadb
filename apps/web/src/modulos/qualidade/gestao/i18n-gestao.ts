@@ -26,6 +26,7 @@ export const mensagensGestaoQualidade = {
   cortada: 'A lista mostra os primeiros registros: escolha uma competência mais curta para ver os demais.',
   competencia: 'Competência',
   area: 'Área',
+  areaSetor: 'Área (escolha um setor da lista)',
   responsavel: 'Responsável',
   prazo: 'Prazo',
   situacao: 'Situação',

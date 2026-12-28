@@ -100,10 +100,19 @@ export interface GravadorPessoas {
   outbox(ev: { tipo: string; chave: string; carga: Record<string, string | number> }): Promise<string>;
 }
 
+/** Setores da escala: os da porta ou, sem eles, as unidades. */
+export const setoresDaEscala = (p: PortaPessoas, c: ContextoPessoas): Promise<OpcaoCodigo[]> =>
+  p.setoresDaEscala ? p.setoresDaEscala(c) : p.unidades(c);
+
 export interface PortaPessoas extends PortaGravacaoM18<GravadorPessoas> {
   hoje(c: ContextoPessoas): Promise<string>;
   centrosDeCusto(c: ContextoPessoas): Promise<CentroCustoPessoas[]>;
   unidades(c: ContextoPessoas): Promise<OpcaoCodigo[]>;
+  /**
+   * Os setores em que se monta escala, plantão, dimensionamento e tarifa (essas tabelas guardam o setor funcional, não
+   * a unidade assistencial). Ausente (memória): valem as unidades.
+   */
+  setoresDaEscala?(c: ContextoPessoas): Promise<OpcaoCodigo[]>;
   tiposRescisao(c: ContextoPessoas): Promise<OpcaoCodigo[]>;
   /** C1-111: sexo, categoria do trabalhador e tipo de vínculo de trabalho vigentes, para a ficha da admissão. */
   catalogosAdmissao(c: ContextoPessoas): Promise<CatalogosAdmissao>;

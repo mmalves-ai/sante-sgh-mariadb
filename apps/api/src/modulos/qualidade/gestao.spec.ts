@@ -475,7 +475,7 @@ describe('W0-04 (M2 e M3): segurança do paciente e linhas de cuidado no catálo
     expect(csv.statusCode, csv.body).toBe(200);
     expect(csv.headers['content-type']).toMatch(/^text\/csv/);
     const linhas = csv.body.split('\r\n');
-    expect(linhas[0]).toMatch(/^codigo;indicador;origem;competencia;numerador;denominador;fator;valor/);
+    expect(linhas[0]).toMatch(/^\uFEFFcodigo;indicador;origem;competencia;numerador;denominador;fator;valor/);
     expect(linhas.find((l) => l.startsWith('taxaQueda;'))).toContain(
       ';seguranca;2026-09;2;300;1000;6,67;densidade;',
     );

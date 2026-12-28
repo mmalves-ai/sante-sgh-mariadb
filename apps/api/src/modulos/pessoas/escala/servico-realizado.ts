@@ -53,7 +53,7 @@ import { ErroProblema } from '../../../problema.filter.js';
 import type { SessaoCadastro } from '../../cadastro/comum.js';
 import type { CacheConfig, FonteConfiguracao } from '../../config/public-api.js';
 import { ApoioGravacao } from '../../exames/public-api.js';
-import type { PortaPessoas } from '../porta.js';
+import { type PortaPessoas, setoresDaEscala } from '../porta.js';
 import type { PortaPonto } from '../ponto/porta-ponto.js';
 import type { GravadorRealizado, PortaRealizado } from './porta-realizado.js';
 
@@ -158,7 +158,7 @@ export class ServicoRealizado {
   }
 
   private async nomesUnidades(s: SessaoCadastro): Promise<Map<number, string>> {
-    return new Map((await this.pessoas.unidades(s.porta)).map((u) => [u.codigo, u.nome]));
+    return new Map((await setoresDaEscala(this.pessoas, s.porta)).map((u) => [u.codigo, u.nome]));
   }
 
   private async vinculosDoLogin(s: SessaoCadastro): Promise<number[]> {
@@ -182,7 +182,7 @@ export class ServicoRealizado {
   async apoioTela(s: SessaoCadastro): Promise<ApoioRealizado> {
     const [relogio, unidades, gravacao, repasse] = await Promise.all([
       this.porta.relogio(s.porta),
-      this.pessoas.unidades(s.porta),
+      setoresDaEscala(this.pessoas, s.porta),
       this.apoio.gravacao(s),
       this.situacaoRepasse(s),
     ]);

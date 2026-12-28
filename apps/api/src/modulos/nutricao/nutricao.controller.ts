@@ -95,7 +95,7 @@ import {
   exigirAtivo,
   exigirProprioAutor,
 } from '@sgh/dominio-pep';
-import { AuditadoNoHandler, Auditar, Permissao } from '../../autorizacao/decoradores.js';
+import { AuditadoNoHandler, Auditar, Permissao, PermissaoOu } from '../../autorizacao/decoradores.js';
 import { correlacaoDaRequisicao, estacaoDaRequisicao } from '../../autorizacao/estacao.js';
 import type { RequisicaoAutorizada } from '../../autorizacao/guarda.js';
 import { REGISTRADOR_TRILHA } from '../../autorizacao/simbolos.js';
@@ -739,6 +739,8 @@ export class NutricaoController {
 
   @Get('nutricao/mapa/opcoes')
   @Permissao(P.mapaLer)
+  // A triagem nutricional filtra pelas mesmas unidades (só nomes de unidade e refeição, nenhum dado de paciente).
+  @PermissaoOu(P.nutricaoLer)
   async opcoesMapa(@Req() req: RequisicaoAutorizada, @Query('unidade') unidade?: string) {
     const s = sessaoDe(req);
     // Os cortes das refeições são os da unidade escolhida (sem ela, os do estabelecimento).

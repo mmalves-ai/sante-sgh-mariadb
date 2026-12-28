@@ -15,6 +15,7 @@ import {
   montarAuditoria,
   previaChecklist,
 } from '../regras-gestao.js';
+import CampoArea from './CampoArea.vue';
 import ErroGestao from './ErroGestao.vue';
 import ErrosFormulario from './ErrosFormulario.vue';
 
@@ -109,13 +110,7 @@ async function gravar(): Promise<void> {
       data-testid="aud-titulo"
     />
     <div class="linha-ccih">
-      <SanteCampoTexto
-        v-model="f.area"
-        :rotulo="t('gestaoQualidade.area')"
-        :max-bytes="80"
-        obrigatorio
-        data-testid="aud-area"
-      />
+      <CampoArea v-model="f.area" obrigatorio data-testid="aud-area" />
       <SanteSelecao
         v-model="f.referencial"
         :rotulo="t('gestaoQualidade.auditorias.form.referencial')"

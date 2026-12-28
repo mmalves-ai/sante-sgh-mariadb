@@ -14,6 +14,7 @@ import { definirSessaoDaTela } from '../../../casca/sessao/pode.js';
 import { mensagensWeb } from '../../../i18n/pt-BR.js';
 import AuditoriasTela from './telas/AuditoriasTela.vue';
 import ComissoesTela from './telas/ComissoesTela.vue';
+import CampoArea from './componentes/CampoArea.vue';
 import DocumentosTela from './telas/DocumentosTela.vue';
 import EnviosRegulatoriosTela from './telas/EnviosRegulatoriosTela.vue';
 import IndicadoresTela from './telas/IndicadoresTela.vue';
@@ -50,8 +51,9 @@ if (!('ResizeObserver' in window)) {
 }
 const ui = { install: (app: App) => instalarUi(app, resolverMarca(undefined).pacote) };
 const montados: { unmount: () => void }[] = [];
-const montar = (c: unknown) => {
+const montar = (c: unknown, props: Record<string, unknown> = {}) => {
   const w = mount(c as never, {
+    props: props as never,
     attachTo: document.body,
     global: {
       plugins: [
@@ -248,6 +250,22 @@ describe('gestão documental', () => {
     expect(w.find('[data-testid="doc-pendentes-ciencia"]').text()).toContain(
       'Enfermeira sintética (SINT.ENFERMEIRA)',
     );
+  });
+
+  it('a área sugere os setores do cadastro (o servidor só aceita um setor do hospital)', async () => {
+    sessao('qualidade.gestao.ler');
+    simular(
+      base((url) =>
+        url === '/api/qualidade/gestao/setores'
+          ? { itens: [{ id: 5, codigo: 'SFAR', nome: 'Farmácia central' }] }
+          : undefined,
+      ),
+    );
+    const w = montar(CampoArea, { modelValue: '' });
+    await flushPromises();
+    const lista = w.find('datalist');
+    expect(lista.find('option').attributes('value')).toBe('Farmácia central');
+    expect(w.find('input').attributes('list')).toBe(lista.attributes('id'));
   });
 
   it('quem publica: o novo documento vai com o código em maiúsculas e a vigência de 24 meses', async () => {

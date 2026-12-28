@@ -171,6 +171,8 @@ export interface ApoioEscala {
   readonly folgas: readonly OpcaoPessoas[];
   readonly regimes: readonly RegimeLido[];
   readonly interjornadaMinimaMin: number;
+  /** Falso: a escala é do setor escolhido na lista (sem o setor escrito à mão, que o banco não guarda). */
+  readonly setorLivre?: boolean;
   /** Liberação da chave `pessoas.escala` no estabelecimento e o motivo, se desligada. */
   readonly gravacao: { readonly ligada: boolean; readonly motivo: string | null };
   /** O que esta sessão pode fazer (permissão e liberação; o servidor confere de novo em cada gravação). */

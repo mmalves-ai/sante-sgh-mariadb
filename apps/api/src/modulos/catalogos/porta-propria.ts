@@ -32,7 +32,12 @@ import {
 } from '@sgh/nucleo';
 import { z } from 'zod';
 import { ErroProblema } from '../../problema.filter.js';
-import { consultaPropria, edicaoPropria, historicoProprio } from './consultas-proprias.js';
+import {
+  consultaPropria,
+  edicaoPropria,
+  ENTIDADES_PROPRIAS,
+  historicoProprio,
+} from './consultas-proprias.js';
 import { leituraPropria } from './leitura-propria.js';
 import {
   type CargaDeCatalogo,
@@ -542,6 +547,10 @@ export class FonteCatalogosPropria implements FonteCatalogos {
     f: { busca: string | null; pagina: number; porPagina: number; competencia?: string | null },
   ): Promise<ConsultaCatalogo | null> {
     return this.ler(c, (l) => consultaPropria(l, entidade, f));
+  }
+
+  entidadesConsultaveis(): readonly string[] {
+    return ENTIDADES_PROPRIAS;
   }
 
   historico(c: CtxCatalogos, procedimento: string): Promise<HistoricoSigtap | null> {

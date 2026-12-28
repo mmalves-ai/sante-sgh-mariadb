@@ -79,7 +79,7 @@ import type { SessaoCadastro } from '../../cadastro/comum.js';
 import type { CacheConfig, FonteConfiguracao } from '../../config/public-api.js';
 import { ApoioGravacao } from '../../exames/public-api.js';
 import { LiberacaoPep } from '../../pep/public-api.js';
-import type { PortaPessoas } from '../porta.js';
+import { type PortaPessoas, setoresDaEscala } from '../porta.js';
 import type { PortaPonto } from '../ponto/porta-ponto.js';
 import type { GravadorEscala, JanelaPlantoes, PlantoesDaRede, PortaEscala } from './porta-escala.js';
 
@@ -274,7 +274,7 @@ export class ServicoEscala {
   async apoioTela(s: SessaoCadastro): Promise<ApoioEscala> {
     const [hoje, unidades, dom, regimes, gravacao] = await Promise.all([
       this.pessoas.hoje(s.porta),
-      this.pessoas.unidades(s.porta),
+      setoresDaEscala(this.pessoas, s.porta),
       this.dominios(s),
       this.porta.regimes(s.porta),
       this.apoio.gravacao(s, { montar: P.montar, publicar: P.publicar, editarRegime: P.regimeEditar }),
@@ -295,6 +295,7 @@ export class ServicoEscala {
       folgas: dom.folgas.map((x) => ({ codigo: x.codigo, rotulo: x.nome })),
       regimes: regimes.map((r) => this.regimeLido(r, dom)),
       interjornadaMinimaMin: INTERJORNADA_MINIMA_MIN,
+      setorLivre: !this.pessoas.setoresDaEscala,
       gravacao: { ligada: gravacao.ligada, motivo: gravacao.motivo },
       acoes: {
         montar,
@@ -557,7 +558,7 @@ export class ServicoEscala {
   }
 
   private async mapaUnidades(s: SessaoCadastro): Promise<Map<number, string>> {
-    return new Map((await this.pessoas.unidades(s.porta)).map((u) => [u.codigo, u.nome]));
+    return new Map((await setoresDaEscala(this.pessoas, s.porta)).map((u) => [u.codigo, u.nome]));
   }
 
   async escalas(s: SessaoCadastro, f: FiltroEscalasEntrada): Promise<ListaEscalas> {

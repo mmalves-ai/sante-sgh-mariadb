@@ -442,14 +442,13 @@ export const lerDocumento = (id: number): Promise<DocumentoCompletoTela> =>
 export const lerCientes = (id: number) => ler(`${Q}/documentos/${String(id)}/ciencias`, esquemaCientes);
 export const lerPendentesCiencia = (id: number) =>
   ler(`${Q}/documentos/${String(id)}/pendentes-ciencia`, esquemaPendentesCiencia);
+const esquemaSetoresArea = z.object({
+  itens: z.array(z.object({ id: z.number(), codigo: z.string().nullable(), nome: z.string() })),
+});
+/** Os setores do estabelecimento para sugerir a área de risco, auditoria, não conformidade e manifestação. */
+export const listarSetoresGestao = () => ler(`${Q}/gestao/setores`, esquemaSetoresArea);
 /** Os setores do estabelecimento para escolher a área do documento pelo id. */
-export const listarSetoresDocumento = () =>
-  ler(
-    `${Q}/documentos/setores`,
-    z.object({
-      itens: z.array(z.object({ id: z.number(), codigo: z.string().nullable(), nome: z.string() })),
-    }),
-  );
+export const listarSetoresDocumento = () => ler(`${Q}/documentos/setores`, esquemaSetoresArea);
 export const publicarDocumento = (e: PublicarDocumentoEntrada, chave: string) =>
   enviar(`${Q}/documentos`, e, esquemaPublicado, chave);
 export const retirarDocumento = (id: number, e: Omit<RetirarDocumentoEntrada, 'documento'>, chave: string) =>

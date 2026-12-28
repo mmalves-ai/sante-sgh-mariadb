@@ -49,6 +49,7 @@ import AvisoAtendimento from '../componentes/AvisoAtendimento.vue';
 import ErroAtendimento from '../componentes/ErroAtendimento.vue';
 import ElegibilidadeNaAbertura from '../componentes/ElegibilidadeNaAbertura.vue';
 import RegraPlanoNaAbertura from '../componentes/RegraPlanoNaAbertura.vue';
+import { pode as permiteTela } from '../../../casca/sessao/pode.js';
 import { usarAtendimento } from '../usar-atendimento.js';
 import { lerServicosAbertura } from '../api-regras-plano.js';
 
@@ -342,6 +343,7 @@ const unidades = computed(() =>
 const servicosAbertura = useQuery({
   queryKey: ['atendimento', 'regras-plano', 'servicos'],
   queryFn: lerServicosAbertura,
+  enabled: permiteTela('atendimento.atendimento.abrir'),
   staleTime: 300_000,
   retry: false,
 });

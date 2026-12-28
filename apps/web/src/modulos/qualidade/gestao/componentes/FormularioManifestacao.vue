@@ -10,6 +10,7 @@ import { useI18n } from 'vue-i18n';
 import { buscarPacientes } from '../../../cadastro/api-cadastro.js';
 import { novaChaveGestao, type PesquisaTela, registrarManifestacao } from '../api-gestao.js';
 import { montarManifestacao } from '../regras-gestao.js';
+import CampoArea from './CampoArea.vue';
 import ErroGestao from './ErroGestao.vue';
 import ErrosFormulario from './ErrosFormulario.vue';
 
@@ -107,13 +108,7 @@ async function gravar(): Promise<void> {
         obrigatorio
         data-testid="man-tipo"
       />
-      <SanteCampoTexto
-        v-model="f.area"
-        :rotulo="t('gestaoQualidade.area')"
-        :max-bytes="80"
-        obrigatorio
-        data-testid="man-area"
-      />
+      <CampoArea v-model="f.area" obrigatorio data-testid="man-area" />
     </div>
     <template v-if="!daPesquisa">
       <label class="marcar-gestao"

@@ -20,6 +20,7 @@ import {
 import { z } from 'zod';
 import type { SessaoCadastro } from '../cadastro/comum.js';
 import type { TrilhaDaGravacao } from '../exames/public-api.js';
+import { ErroProblema } from '../../problema.filter.js';
 import { estabelecimentoDe } from './banco-apoio.js';
 
 /** O que o gravador acrescenta à trilha da operação (o motivo e os dados que só a transação conhece). */
@@ -96,6 +97,8 @@ export async function gravacaoDireta<G, T>(
   const ato = atoDe(c);
   let saida: { valor: T } | null = null;
   const anotacao: AnotacaoGravacao = { motivo: null, dados: null };
+  // A recusa de tela (ErroProblema) levantada dentro da transação: o executor desfaz tudo e a traduziria como erro interno.
+  let recusaDaTela: ErroProblema | null = null;
   const linha = (): TrilhaDaGravacao | null =>
     typeof p.trilha === 'function' ? (saida ? p.trilha(saida.valor) : null) : p.trilha;
   const op = definirOperacao({
@@ -103,7 +106,14 @@ export async function gravacaoDireta<G, T>(
     tabelas: p.tabelas,
     entrada: z.object({ chave: z.string(), assinatura: z.string() }),
     async gravar(tx) {
-      const valor = await p.fn(p.gravador(tx, est, anotacao));
+      recusaDaTela = null;
+      let valor: T;
+      try {
+        valor = await p.fn(p.gravador(tx, est, anotacao));
+      } catch (e) {
+        if (e instanceof ErroProblema) recusaDaTela = e;
+        throw e;
+      }
       saida = { valor };
       return { valor: valor === undefined ? null : valor } as unknown as ResultadoOperacao;
     },
@@ -122,18 +132,22 @@ export async function gravacaoDireta<G, T>(
     },
   });
   const chave = ato?.chave ?? `direta:${randomUUID()}`;
-  const r = await executor.executar(
-    op,
-    c.cliente,
-    { chave, assinatura: ato?.assinatura ?? '' },
-    {
-      cliente: c.cliente,
-      estabelecimento: est,
-      usuario: c.usuario,
-      correlacao: (c.correlacao || p.nome).slice(0, 64),
-      chaveIdempotencia: chave,
-    },
-  );
+  const r = await executor
+    .executar(
+      op,
+      c.cliente,
+      { chave, assinatura: ato?.assinatura ?? '' },
+      {
+        cliente: c.cliente,
+        estabelecimento: est,
+        usuario: c.usuario,
+        correlacao: (c.correlacao || p.nome).slice(0, 64),
+        chaveIdempotencia: chave,
+      },
+    )
+    .catch((e: unknown) => {
+      throw recusaDaTela ?? e;
+    });
   if (ato) ato.repetida = r.repetida;
   if (r.repetida) return (r.resultado as unknown as { valor: T }).valor;
   if (!saida) throw new Error('Gravação direta sem resultado.');

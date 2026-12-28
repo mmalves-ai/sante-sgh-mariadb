@@ -6,6 +6,7 @@ import {
   type DetalheCargaCatalogo,
   esquemaCargaCatalogo,
   esquemaConsultaCatalogo,
+  esquemaEntidadesConsultaveis,
   esquemaDetalheCargaCatalogo,
   esquemaHistoricoSigtap,
   esquemaPainelCatalogos,
@@ -108,6 +109,9 @@ export const consultarCatalogo = (
     }${qs({ busca, pagina, porPagina: o.porPagina ?? 50, competencia: o.competencia })}`,
     esquemaConsultaCatalogo,
   );
+
+export const buscarEntidadesConsultaveis = (): Promise<{ entidades: string[] | null }> =>
+  ler('/api/catalogos/consulta', esquemaEntidadesConsultaveis);
 
 export const buscarHistoricoSigtap = (procedimento: string): Promise<HistoricoSigtap> =>
   ler(`/api/catalogos/sigtap/${procedimento}/historico`, esquemaHistoricoSigtap);

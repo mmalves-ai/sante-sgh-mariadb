@@ -23,6 +23,7 @@ import {
   TIPOS_COM_PROCEDENCIA,
 } from '../regras-gestao.js';
 import HistoricoVersoes from '../../componentes/HistoricoVersoes.vue';
+import CampoArea from './CampoArea.vue';
 import CorrecoesGestao from './CorrecoesGestao.vue';
 import ErroGestao from './ErroGestao.vue';
 import ErrosFormulario from './ErrosFormulario.vue';
@@ -216,10 +217,9 @@ async function gravar(): Promise<void> {
 
     <form v-if="parte" class="painel-ccih" :data-testid="`form-${parte}`" @submit.prevent="gravar">
       <template v-if="parte === 'encaminhar'">
-        <SanteCampoTexto
+        <CampoArea
           v-model="encaminhadaA"
           :rotulo="t('gestaoQualidade.ouvidoria.form.encaminharA')"
-          :max-bytes="80"
           obrigatorio
           data-testid="man-encaminhada-a"
         />

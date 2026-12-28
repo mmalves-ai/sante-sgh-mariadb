@@ -28,6 +28,7 @@ import {
 } from '../../api-correcao.js';
 import DialogoCorrecao, { type PedidoCorrecao } from '../../componentes/DialogoCorrecao.vue';
 import type { AuditoriaTela, ManifestacaoTela, NaoConformidadeTela, ReuniaoTela } from '../api-gestao.js';
+import CampoArea from './CampoArea.vue';
 
 const emit = defineEmits<{ alterado: [texto: string] }>();
 const { t } = useI18n();
@@ -323,7 +324,7 @@ defineExpose({
         :max-bytes="200"
         data-testid="correcao-aud-titulo"
       />
-      <SanteCampoTexto v-model="aud.area" :rotulo="t('gestaoQualidade.area')" :max-bytes="80" />
+      <CampoArea v-model="aud.area" data-testid="correcao-aud-area" />
       <SanteData v-model="aud.realizadaEm" :rotulo="t('gestaoQualidade.auditorias.colData')" editavel />
       <SanteCampoTexto
         v-model="aud.auditores"
@@ -401,12 +402,7 @@ defineExpose({
         obrigatorio
         data-testid="correcao-man-tipo"
       />
-      <SanteCampoTexto
-        v-model="man.area"
-        :rotulo="t('gestaoQualidade.area')"
-        :max-bytes="80"
-        data-testid="correcao-man-area"
-      />
+      <CampoArea v-model="man.area" data-testid="correcao-man-area" />
       <SanteCampoTexto
         v-model="man.relato"
         :rotulo="t('gestaoQualidade.ouvidoria.form.relato')"

@@ -9,22 +9,36 @@ import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import MensagemErro from '../../../casca/MensagemErro.vue';
 import { pode } from '../../../casca/sessao/pode.js';
-import { buscarPainel, consultarCatalogo } from '../api-catalogos.js';
+import { buscarEntidadesConsultaveis, buscarPainel, consultarCatalogo } from '../api-catalogos.js';
 
 const props = defineProps<{ grupo: string }>();
 const { t } = useI18n();
 
 // As tabelas de cada tela vêm do contrato (as mesmas que a API consulta), em seções.
 type Grupo = GrupoConsultaCatalogo;
-const grupo = computed<Grupo>(
-  () =>
-    (Object.hasOwn(GRUPOS_CONSULTA_CATALOGO, props.grupo) ? GRUPOS_CONSULTA_CATALOGO[props.grupo] : null) ?? {
-      catalogo: null,
-      entidades: [],
-    },
+// Só as tabelas que o banco deste hospital tem: a que não existe daria "não encontrado" ao ser escolhida.
+const consultaveis = useQuery({
+  queryKey: ['catalogos', 'consultaveis'],
+  queryFn: buscarEntidadesConsultaveis,
+  staleTime: 300_000,
+});
+const grupo = computed<Grupo>(() => {
+  const g = Object.hasOwn(GRUPOS_CONSULTA_CATALOGO, props.grupo)
+    ? GRUPOS_CONSULTA_CATALOGO[props.grupo]
+    : undefined;
+  if (!g) return { catalogo: null, entidades: [] };
+  const existe = consultaveis.data.value?.entidades;
+  if (existe === undefined) return consultaveis.isError.value ? g : { ...g, entidades: [] };
+  return existe === null ? g : { ...g, entidades: g.entidades.filter((e) => existe.includes(e.codigo)) };
+});
+const entidade = ref('');
+watch(
+  grupo,
+  (g) => {
+    if (!g.entidades.some((e) => e.codigo === entidade.value)) entidade.value = g.entidades[0]?.codigo ?? '';
+  },
+  { immediate: true },
 );
-const entidade = ref(grupo.value.entidades[0]?.codigo ?? '');
-watch(grupo, (g) => (entidade.value = g.entidades[0]?.codigo ?? ''));
 const secoes = computed(() => {
   const r = new Map<string, Grupo['entidades'][number][]>();
   for (const e of grupo.value.entidades) (r.get(e.secao) ?? r.set(e.secao, []).get(e.secao))?.push(e);
@@ -131,7 +145,10 @@ function buscar(): void {
         </li>
       </ul>
     </nav>
-    <form class="filtros" data-testid="form-consulta" @submit.prevent="buscar">
+    <p v-if="consultaveis.isSuccess.value && grupo.entidades.length === 0" data-testid="consulta-sem-tabela">
+      {{ t('catalogos.consulta.semTabela') }}
+    </p>
+    <form v-else class="filtros" data-testid="form-consulta" @submit.prevent="buscar">
       <div class="campo">
         <SanteSelecao
           id="consulta-tabela"
@@ -159,7 +176,9 @@ function buscar(): void {
       <SanteBotao :rotulo="t('catalogos.comum.buscar')" tipo="submit" data-testid="consulta-buscar" />
     </form>
     <MensagemErro v-if="consulta.isError.value" :erro="consulta.error.value" />
-    <p v-else-if="consulta.isLoading.value">{{ t('catalogos.comum.carregando') }}</p>
+    <p v-else-if="consultaveis.isLoading.value || consulta.isLoading.value">
+      {{ t('catalogos.comum.carregando') }}
+    </p>
     <template v-else-if="consulta.data.value">
       <p v-if="consulta.data.value.itens.length === 0">{{ t('catalogos.comum.nenhum') }}</p>
       <div v-else class="rolagem" tabindex="0" role="region" :aria-label="t('catalogos.comum.tabela')">

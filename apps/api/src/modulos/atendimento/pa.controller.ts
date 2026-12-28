@@ -37,7 +37,7 @@ import {
 } from '@sgh/contratos';
 import { pode } from '@sgh/dominio-acesso';
 import { etapaAtual, podeRegistrarEtapa } from '@sgh/dominio-atendimento';
-import { AuditadoNoHandler, Auditar, Permissao } from '../../autorizacao/decoradores.js';
+import { AuditadoNoHandler, Auditar, Permissao, PermissaoOu } from '../../autorizacao/decoradores.js';
 import { RESOLVEDOR_SESSAO, type ResolvedorSessao } from '../../autorizacao/resolvedor-sessao.js';
 import type { RequisicaoAutorizada } from '../../autorizacao/guarda.js';
 import { REGISTRADOR_TRILHA } from '../../autorizacao/simbolos.js';
@@ -164,12 +164,21 @@ export class PaController {
 
   @Get('quadro/eventos')
   @Permissao('pa.quadro.ler')
+  // O canal só diz "mudou" (nenhum dado): a fila da classificação e o relógio de protocolos também o escutam.
+  @PermissaoOu('recepcao.classificacao.ler', 'recepcao.protocoloPaciente.ler')
   eventos(
     @Req() req: RequisicaoAutorizada & RequisicaoBrutaAtendimento,
     @Res() res: RespostaEventosAtendimento,
   ): void {
     if (!this.avisos) throw new ErroProblema('indisponivel', 503, 'Avisos de mudança indisponíveis');
-    this.avisos.abrirCanal(req, res, sessaoDe(req).hospital, 'pa.quadro.ler', this.resolvedor, this.batidaMs);
+    this.avisos.abrirCanal(
+      req,
+      res,
+      sessaoDe(req).hospital,
+      req.sgh?.permissao ?? 'pa.quadro.ler',
+      this.resolvedor,
+      this.batidaMs,
+    );
   }
 
   @Post(':reg/etapa')

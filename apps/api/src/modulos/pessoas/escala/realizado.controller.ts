@@ -254,7 +254,7 @@ export class RealizadoController {
     ];
     res.header('content-type', 'text/csv; charset=utf-8');
     res.header('content-disposition', `attachment; filename="plantoes-realizados-${c}.csv"`);
-    return res.send(`${linhas.join('\n')}\n`);
+    return res.send(`\uFEFF${linhas.join('\r\n')}\r\n`);
   }
 
   @Post('repasse/lancamento')

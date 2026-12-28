@@ -7,6 +7,7 @@ import { CADASTROS_PATRIMONIO_PARAMETROS } from '@sgh/contratos';
 import { useQuery } from '@tanstack/vue-query';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { buscarIndiceDominios } from '../config/api-m08.js';
 import { lerApoioPatrimonio } from './api-patrimonio.js';
 import CadastrosPatrimonio from './CadastrosPatrimonio.vue';
 
@@ -15,10 +16,18 @@ const apoio = useQuery({
   queryKey: ['patrimonio', 'apoio', 'bens'],
   queryFn: () => lerApoioPatrimonio('bens'),
 });
+// Só os cadastros que o banco deste hospital tem (o índice das tabelas auxiliares): o que não existe daria erro.
+const existentes = useQuery({
+  queryKey: ['dominios', 'indice'],
+  queryFn: () => buscarIndiceDominios(),
+  retry: false,
+});
 const cadastros = computed<readonly string[]>(() => {
   const a = apoio.data.value;
-  if (!a) return CADASTROS_PATRIMONIO_PARAMETROS;
-  return CADASTROS_PATRIMONIO_PARAMETROS.filter((c) => a.cadastros.includes(c));
+  const lista = existentes.data.value?.dominios;
+  return CADASTROS_PATRIMONIO_PARAMETROS.filter(
+    (c) => (!a || a.cadastros.includes(c)) && (!lista || lista.some((d) => `${d.modulo}.${d.recurso}` === c)),
+  );
 });
 </script>
 
@@ -30,7 +39,9 @@ const cadastros = computed<readonly string[]>(() => {
   >
     <h1 id="parametros-pat-titulo">{{ t('patrimonio.parametros.titulo') }}</h1>
     <p>{{ t('patrimonio.parametros.descricao') }}</p>
-    <p v-if="apoio.isPending.value" role="status">{{ t('patrimonio.carregando') }}</p>
+    <p v-if="apoio.isPending.value || existentes.isPending.value" role="status">
+      {{ t('patrimonio.carregando') }}
+    </p>
     <p v-else-if="cadastros.length === 0" data-testid="parametros-nenhum">
       {{ t('patrimonio.parametros.nenhum') }}
     </p>
