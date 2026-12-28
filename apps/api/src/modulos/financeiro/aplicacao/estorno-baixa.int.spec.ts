@@ -12,6 +12,7 @@ import {
   recebimentosDoTitulo,
 } from '../estorno-baixa-propria.js';
 import { PortaFinanceiroPropria } from '../porta-propria.js';
+import { OPERACOES_RENEGOCIACAO } from '../renegociacao-propria.js';
 import {
   CLIENTE,
   codigoDaGravacao,
@@ -234,5 +235,100 @@ describe.skipIf(SEM_BANCO)('estorno da baixa manual e cancelamento do título da
     await estornar('financeiro.cancelarTituloReceber', { titulo, motivo: MOTIVO }, m.lanca);
     expect(await lido()).toEqual(['cancelado', 0, 0, 'cancelada']);
     expect(await reabrir()).toBe('gravou');
+  });
+
+  it('receber: com o saldo num acordo, o recebimento não se estorna nem o título se cancela até desfazer o acordo', async () => {
+    const c = m.ctx(m.lanca);
+    const criado = await porta.executar(
+      c,
+      'financeiro.criarTituloReceber',
+      {
+        contas: [{ conta: m.contasHospitalares[1]!, versao: null }],
+        vencimento: HOJE,
+        documento: 965_003,
+        referente: '',
+      },
+      op(c),
+    );
+    const titulo = Number(criado.resultado['titulo']);
+    const lido = async () => {
+      const r = await uma(
+        `SELECT t.situacao, t.valor_recebido, t.valor_liquido, p.id, p.saldo, p.situacao AS parcela
+           FROM titulo_receber t JOIN parcela_receber p ON p.titulo_receber_id = t.id WHERE t.id = ?`,
+        [titulo],
+      );
+      return {
+        titulo: r?.['situacao'],
+        recebido: Number(r?.['valor_recebido']),
+        valor: Number(r?.['valor_liquido']),
+        saldo: Number(r?.['saldo']),
+        parcela: r?.['parcela'],
+        idParcela: Number(r?.['id']),
+      };
+    };
+    const { valor, idParcela } = await lido();
+    const renegociar = () =>
+      rodar(
+        OPERACOES_RENEGOCIACAO['financeiro.renegociarTitulosReceber'] as never,
+        { titulos: [titulo], quantidadeParcelas: 2, primeiroVencimento: HOJE },
+        m.lanca,
+      );
+    const desfazer = (renegociacao: unknown) =>
+      rodar(
+        OPERACOES_RENEGOCIACAO['financeiro.desfazerRenegociacaoReceber'] as never,
+        { renegociacao: Number(renegociacao), motivo: MOTIVO },
+        m.lanca,
+      );
+    await porta.executar(
+      m.ctx(m.paga),
+      'financeiro.baixarTitulo',
+      {
+        cenario: 'receber',
+        titulo,
+        versao: null,
+        conta: m.contaA,
+        dataRecebimento: HOJE,
+        valorRecebido: 50.1,
+        formaPagamento: 1,
+        motivo: 'Baixa de teste',
+      },
+      op(m.ctx(m.paga)),
+    );
+    const [r] = await m.nucleo.lerSomente({ cliente: CLIENTE, correlacao: 'eb-02-07' }, (l) =>
+      recebimentosDoTitulo(l, m.est, titulo),
+    );
+    const estorno = () => estornar('financeiro.estornarRecebimento', { recebimento: r!.id, motivo: MOTIVO });
+    const cancelar = () => estornar('financeiro.cancelarTituloReceber', { titulo, motivo: MOTIVO }, m.lanca);
+    const restante = Math.round((valor - 50.1) * 100) / 100;
+    const conta = await saldoDaConta();
+
+    const acordo = await renegociar();
+    expect(await codigoDaGravacao(estorno())).toBe('titulo-renegociado');
+    expect(await lido()).toMatchObject({ titulo: 'renegociado', recebido: 50.1, saldo: 0 });
+    expect(await saldoDaConta()).toBeCloseTo(conta, 2);
+
+    // Desfeito o acordo, o saldo levado volta inteiro e o estorno segue.
+    await desfazer(acordo.resultado['renegociacao']);
+    expect(await lido()).toMatchObject({ titulo: 'recebido_parcial', saldo: restante, parcela: 'parcial' });
+
+    // Parcela em protesto ou dada como perda também não volta a "aberta" pelo estorno.
+    const situar = (tabela: string, id: number, situacao: string) =>
+      m.nucleo.escrever({ cliente: CLIENTE, correlacao: 'eb-02-07' }, (e) =>
+        e.executar(`UPDATE ${tabela} SET situacao = ? WHERE id = ?`, [situacao, id]),
+      );
+    for (const situacao of ['protestada', 'perdida']) {
+      await situar('parcela_receber', idParcela, situacao);
+      expect(await codigoDaGravacao(estorno())).toBe('parcela-encerrada');
+    }
+    await situar('parcela_receber', idParcela, 'parcial');
+    await estorno();
+    expect(await lido()).toMatchObject({ titulo: 'aberto', recebido: 0, saldo: valor, parcela: 'aberta' });
+
+    // Título reaberto por engano com o acordo ainda ativo (gravação antiga): o cancelamento é barrado pelo acordo.
+    const outro = await renegociar();
+    await situar('titulo_receber', titulo, 'aberto');
+    expect(await codigoDaGravacao(cancelar())).toBe('titulo-amarrado');
+    await desfazer(outro.resultado['renegociacao']);
+    expect(await codigoDaGravacao(cancelar())).toBe('gravou');
   });
 });

@@ -189,17 +189,28 @@ const estornarRecebimento = definirOperacao<z.infer<typeof esquemaEstornarRecebi
         'Só a baixa manual se estorna aqui: a que veio do demonstrativo, do banco, do cartão, do Pix ou do encontro de contas se desfaz na tela de origem.',
       );
     const [p] = await tx.consultarParaAtualizar<Linha>(
-      'SELECT id, versao, titulo_receber_id, saldo, valor_recebido FROM parcela_receber WHERE id = ? AND excluido_em IS NULL',
+      'SELECT id, versao, situacao, titulo_receber_id, saldo, valor_recebido FROM parcela_receber WHERE id = ? AND excluido_em IS NULL',
       [n(r['parcela_receber_id'])],
       { teto: 1 },
     );
     if (!p) throw recusa('titulo-inexistente', 'O título deste recebimento não existe mais.');
     const [t] = await tx.consultarParaAtualizar<Linha>(
-      'SELECT id, versao, valor_recebido FROM titulo_receber WHERE id = ? AND excluido_em IS NULL',
+      'SELECT id, versao, situacao, valor_recebido FROM titulo_receber WHERE id = ? AND excluido_em IS NULL',
       [n(p['titulo_receber_id'])],
       { teto: 1 },
     );
     if (!t) throw recusa('titulo-inexistente', 'O título deste recebimento não existe mais.');
+    // O saldo já seguiu outro caminho (acordo, protesto, perda): reabrir a parcela aqui tiraria o valor desse caminho.
+    if (t['situacao'] === 'renegociado' || p['situacao'] === 'renegociada')
+      throw recusa(
+        'titulo-renegociado',
+        'O saldo deste título entrou num acordo: desfaça o acordo antes de estornar o recebimento.',
+      );
+    if (t['situacao'] === 'cancelado' || !['aberta', 'parcial', 'recebida'].includes(String(p['situacao'])))
+      throw recusa(
+        'parcela-encerrada',
+        'O título deste recebimento está cancelado, em protesto ou baixado como perda: o recebimento não se estorna.',
+      );
     const texto = e.motivo.trim();
     await estornarMovimento(
       tx,
@@ -260,6 +271,12 @@ const AMARRAS: readonly { readonly sql: string; readonly o: string }[] = [
     sql: `SELECT 1 FROM encontro_contas_item x JOIN encontro_contas c ON c.id = x.encontro_contas_id
            WHERE x.parcela_receber_id = ? AND x.excluido_em IS NULL AND c.situacao <> 'cancelado'`,
     o: 'um encontro de contas',
+  },
+  {
+    sql: `SELECT 1 FROM titulo_renegociado x JOIN renegociacao r ON r.id = x.renegociacao_id
+           WHERE x.parcela_receber_id = ? AND x.excluido_em IS NULL AND r.excluido_em IS NULL
+             AND r.situacao <> 'cancelada'`,
+    o: 'um acordo de renegociação',
   },
   {
     sql: `SELECT 1 FROM nota_servico s JOIN parcela_receber p ON p.titulo_receber_id = s.titulo_receber_id

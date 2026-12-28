@@ -11,7 +11,7 @@ import { novaChave } from '../api-financeiro.js';
 import { data, reais, usarFinanceiro } from '../usar-financeiro.js';
 
 const props = defineProps<{ lado: LadoDoTitulo; titulo: number; cancelavel?: boolean }>();
-const emit = defineEmits<{ mudou: [] }>();
+const emit = defineEmits<{ mudou: []; cancelado: [mensagem: string] }>();
 const { t } = useI18n();
 const qc = useQueryClient();
 const { tem } = usarFinanceiro();
@@ -49,7 +49,9 @@ async function confirmar() {
         : await cancelarTituloReceber(props.titulo, motivo.value, novaChave('cancelar-titulo'));
     alvo.value = null;
     mensagem.value = r.mensagem;
-    emit('mudou');
+    // O título cancelado sai das leituras: quem mostra a tela guarda a mensagem antes de as consultas se refazerem.
+    if (a.tipo === 'titulo') emit('cancelado', r.mensagem);
+    else emit('mudou');
     await qc.invalidateQueries({ queryKey: ['financeiro'] });
   } catch (e) {
     erro.value = e;

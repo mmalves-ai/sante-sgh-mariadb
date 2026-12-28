@@ -24,9 +24,13 @@ const { t } = useI18n();
 const qc = useQueryClient();
 const { apoio, pode, motivo } = usarFinanceiro();
 const n = computed(() => Number(props.id));
+/** A mensagem do cancelamento feito aqui: o título cancelado não é mais lido, e a tela mostra só o resultado. */
+const cancelado = ref<string | null>(null);
+watch(n, () => (cancelado.value = null));
 const titulo = useQuery({
   queryKey: computed(() => ['financeiro', 'receber', 'titulo', n.value]),
   queryFn: () => lerTituloReceber(n.value),
+  enabled: computed(() => cancelado.value === null),
 });
 const contas = computed(() => opcoesContas(apoio.data.value?.contas, t('financeiro.escolha')));
 const formas = computed(() =>
@@ -85,11 +89,13 @@ async function baixar() {
     <h1 id="trd-titulo">{{ t('financeiro.receber.detalhe') }} {{ id }}</h1>
     <RouterLink to="/financeiro/receber/titulos">{{ t('financeiro.voltar') }}</RouterLink>
     <RouterLink
+      v-if="!cancelado"
       :to="`/financeiro/gerencial/reclassificar?alvo=titulo_receber&id=${id}`"
       data-testid="trd-reclassificar"
       >{{ t('financeiro.gestao.reclassificar.titulo') }}</RouterLink
     >
-    <ErroFaturamento v-if="titulo.error.value" :erro="titulo.error.value" />
+    <MensagemFaturamento v-if="cancelado" :texto="cancelado" testid="trd-cancelado" />
+    <ErroFaturamento v-else-if="titulo.error.value" :erro="titulo.error.value" />
     <p v-else-if="titulo.isLoading.value">{{ t('financeiro.carregando') }}</p>
     <template v-else-if="titulo.data.value">
       <dl class="resumo" data-testid="trd-resumo">
@@ -132,6 +138,7 @@ async function baixar() {
         :titulo="n"
         :cancelavel="titulo.data.value.situacao === 'aberto' || titulo.data.value.situacao === 'vencido'"
         @mudou="form.valorRecebido = ''"
+        @cancelado="(m) => (cancelado = m)"
       />
       <form
         v-if="titulo.data.value.situacao !== 'recebido'"
