@@ -110,7 +110,7 @@ async function exigirAlcadaDosTitulos(
   if (titulos.length === 0) return;
   const alc = await import('./operacoes.js');
   const faixas = await alc.faixasLidas(tx, est);
-  const pagador = (await alc.loginDe(tx, usuario)) ?? '';
+  const pagador = (await alc.pessoaDaSessao(tx, usuario)) ?? '';
   const aprovacoes = await alc.aprovacoesPorTitulo(tx, est, titulos);
   for (const titulo of titulos) {
     const t = await tx.uma(
@@ -134,7 +134,7 @@ async function exigirAlcadaDosTitulos(
         faixa,
         aprovacoes: aprovacoes.get(titulo) ?? [],
         pagador,
-        lancador: await alc.loginDe(tx, t['criado_por']),
+        lancador: await alc.pessoaDoRegistro(tx, 'titulo_pagar', titulo, t['criado_por']),
       }) ?? {},
     );
   }
@@ -321,10 +321,15 @@ const efetivarEncontro = definirOperacao<z.infer<typeof esquemaEfetivarEncontro>
       { teto: 1 },
     );
     if (!c) throw recusa('encontro-inexistente', 'O encontro de contas não existe neste estabelecimento.');
+    const { pessoaDaSessao, pessoaDoRegistro } = await import('./operacoes.js');
+    // A conta técnica da plataforma é de várias pessoas: o mesmo id só é a mesma pessoa se a trilha disser.
+    const mesmaPessoa =
+      (await pessoaDoRegistro(tx, 'encontro_contas', c['id'], c['criado_por'])) ===
+      (await pessoaDaSessao(tx, usuario));
     recusar(
       conferirAprovacaoEncontro({
         situacao: String(c['situacao']),
-        propostoPor: c['criado_por'] === null ? null : numero(c['criado_por']),
+        propostoPor: mesmaPessoa ? usuario : null,
         aprovador: usuario,
       }) ?? {},
     );

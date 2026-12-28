@@ -17,7 +17,8 @@
 // CNPJ do fornecedor entra no encontro (lista de parceiros, parcelas do parceiro, proposta e efetivação), e o encontro
 // guarda a fonte pagadora.
 import { randomUUID } from 'node:crypto';
-import type { ContextoNucleo } from '@sgh/nucleo';
+import { type ContextoNucleo, executarComoPlataforma } from '@sgh/nucleo';
+import { ContaPlataforma } from '../../../sessao/conta-plataforma.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parceirosComEncontro, parcelasDoParceiro } from '../compensacao-previsao-propria.js';
 import { PortaFinanceiroPropria } from '../porta-propria.js';
@@ -418,6 +419,31 @@ describe.skipIf(SEM_BANCO)('encontro de contas, previsão e provisão (MariaDB)'
         executar('financeiro.estornarEncontroContas', { encontro, motivo: 'de novo por engano' }, m.aprova),
       ),
     ).toBe('encontro-nao-efetivado');
+  });
+
+  it('administradores da plataforma (mesma conta técnica): quem propôs não efetiva; outra pessoa efetiva', async () => {
+    const tecnica = await new ContaPlataforma(m.nucleo, CLIENTE).id('plataforma:l0207.um');
+    if (tecnica === null) throw new Error('sem a conta técnica');
+    const como = <T>(quem: string, fn: () => Promise<T>) =>
+      executarComoPlataforma({ login: `plataforma:l0207.${quem}` }, fn);
+    const t = resultado(await executar('financeiro.criarTituloPagar', tituloDaMassa(m, 920_868_009, 90)));
+    const pagar = await parcelasPagarDo(Number(t['tituloPagar']));
+    const receber = await tituloReceber(90, '920869009');
+    await aprovarTitulo(pagar[0]!, m.aprova);
+    const proposta = resultado(
+      await como('um', () =>
+        executar(
+          'financeiro.proporEncontroContas',
+          { fornecedor: m.fornecedor, data: HOJE, parcelasPagar: pagar, parcelasReceber: [receber] },
+          tecnica,
+        ),
+      ),
+    );
+    const encontro = Number(proposta['encontro']);
+    const efetivar = (quem: string) =>
+      como(quem, () => executar('financeiro.efetivarEncontroContas', { encontro }, tecnica));
+    expect(await codigoDaGravacao(efetivar('um'))).toBe('aprovador-igual-proponente');
+    expect(resultado(await efetivar('dois'))).toMatchObject({ situacao: 'efetivado' });
   });
 
   it('título da faixa de duas aprovações com uma só: a efetivação do encontro é recusada e nada muda', async () => {

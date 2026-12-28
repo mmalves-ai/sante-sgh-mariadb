@@ -3,7 +3,14 @@
 // segregação, sem aprovação, conflito de versão, outro estabelecimento, modelo pendente). A bateria comum de recusas
 // roda sobre as duas fábricas (memória e banco) num describe.each. SGH_NUCLEO_SEM_BANCO=1 pula o banco.
 import { randomUUID } from 'node:crypto';
-import { type ContextoNucleo, type ContextoOperacao, definirOperacao, type Escritor } from '@sgh/nucleo';
+import {
+  type ContextoNucleo,
+  type ContextoOperacao,
+  definirOperacao,
+  type Escritor,
+  executarComoPlataforma,
+} from '@sgh/nucleo';
+import { ContaPlataforma } from '../../sessao/conta-plataforma.js';
 import { z } from 'zod';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -235,6 +242,64 @@ describe.skipIf(SEM_BANCO)('porta própria do financeiro (MariaDB, cliente f22_o
     const det = await porta.tituloPagar(c, parcela, new Date().toISOString().slice(0, 10));
     expect(det?.situacao).toBe('pago');
     expect(det?.aprovacoesFeitas.map((a) => a.aprovador)).toEqual(['l0207.aprova']);
+  });
+
+  it('administradores da plataforma (mesma conta técnica): três pessoas lançam, aprovam e pagam; a mesma é recusada', async () => {
+    const tecnica = await new ContaPlataforma(m.nucleo, CLIENTE).id('plataforma:l0207.um');
+    if (tecnica === null) throw new Error('sem a conta técnica');
+    const c = m.ctx(tecnica);
+    const como = <T>(quem: string, fn: () => Promise<T>) =>
+      executarComoPlataforma({ login: `plataforma:l0207.${quem}` }, fn);
+    // A faixa sem centro nem tipo pode já existir (o teste anterior a grava): só entra se faltar.
+    if (!(await porta.faixas(c)).some((f) => f.ativa && f.centroCusto === null && f.tipoCredor === null))
+      await porta.gravarSgh(comChave(c), trilha, (g) =>
+        g.salvarFaixa({
+          id: null,
+          centroCusto: null,
+          tipoCredor: null,
+          valorDe: 0,
+          valorAte: null,
+          aprovacoes: 1,
+          permissao: 'financeiro.tituloPagar.aprovar',
+          vigenciaInicio: '2000-01-01',
+          vigenciaFim: null,
+          ativa: true,
+          usuario: 'x',
+        }),
+      );
+    const r = await como('um', () =>
+      porta.executar(c, 'financeiro.criarTituloPagar', tituloDaMassa(m, 7102, 210), op(c)),
+    );
+    const parcela = Number(r.resultado['titulo']);
+    const aprovar = (quem: string) =>
+      como(quem, () =>
+        porta.gravarSgh(comChave(c), trilha, (g) =>
+          g.aprovarTitulo({ titulo: parcela, observacao: '', usuario: 'x', temPermissao: () => true }),
+        ),
+      );
+    const pagar = (quem: string) =>
+      como(quem, () =>
+        porta.executar(
+          c,
+          'financeiro.baixarTitulo',
+          {
+            cenario: 'pagar',
+            titulos: [{ titulo: parcela, versao: null }],
+            conta: m.contaA,
+            dataPagamento: new Date().toISOString().slice(0, 10),
+            formaPagamento: 1,
+            porBordero: false,
+          },
+          op(c),
+        ),
+      );
+    expect(await codigoDaGravacao(aprovar('um'))).toBe('segregacao-lancou-aprova');
+    expect((await aprovar('dois')).aprovado).toBe(true);
+    expect(await codigoDaGravacao(pagar('um'))).toBe('segregacao-lancou-paga');
+    expect(await codigoDaGravacao(pagar('dois'))).toBe('segregacao-aprovou-paga');
+    expect((await pagar('tres')).resultado['titulos']).toBe(1);
+    const det = await porta.tituloPagar(c, parcela, new Date().toISOString().slice(0, 10));
+    expect(det?.aprovacoesFeitas.map((a) => a.aprovador)).toEqual(['plataforma:l0207.dois']);
   });
 
   it('C2-112: a aprovação real do título sob regra de bloqueio sem exceção não aprova; com saldo, aprova e deixa a reserva', async () => {

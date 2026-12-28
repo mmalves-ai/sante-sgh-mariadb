@@ -37,7 +37,7 @@ const plataforma: FontePlataforma = {
           }
         : { desfecho: 'credencial-invalida' },
     ),
-  conferir: () => Promise.resolve(false),
+  conferir: (_id, senha) => Promise.resolve(senha === 'Sintetica#2026'),
   gravarSenha: () => Promise.reject(new Error('fora do teste')),
   situacao: () => Promise.resolve({ ativo: true, senhaAlteradaEm: 1 }),
 };
@@ -47,6 +47,13 @@ async function limpar(e: Escritor): Promise<void> {
   await e.executar(`DELETE FROM item_agendavel WHERE codigo LIKE '${P}%'`);
   for (const t of ['local_atendimento', 'ponto_recepcao'])
     await e.executar(`DELETE FROM ${t} WHERE estabelecimento_id IN ${est}`).catch(() => 0);
+  await e.executar(
+    `DELETE i FROM recertificacao_acesso_item i JOIN recertificacao_acesso c ON c.id = i.recertificacao_acesso_id
+      WHERE c.estabelecimento_id IN ${est}`,
+  );
+  await e.executar(`DELETE FROM recertificacao_acesso WHERE estabelecimento_id IN ${est}`);
+  await e.executar(`DELETE FROM usuario_estabelecimento WHERE estabelecimento_id IN ${est}`);
+  await e.executar(`DELETE FROM usuario WHERE login = '${P}.pessoa'`);
   await e.executar(`DELETE FROM perfil_acesso WHERE codigo = '${P}'`);
   await limparTrilhaDaMassa(e, { codigos: [P] });
   await e.executar('DELETE FROM estabelecimento WHERE codigo = ?', [P]);
@@ -112,6 +119,14 @@ describe.skipIf(SEM_BANCO)('conta técnica do administrador da plataforma', () =
       ids.perfil = await e.inserir(
         'INSERT INTO perfil_acesso (codigo, nome, estabelecimento_id, criado_em) VALUES (?, ?, ?, ?)',
         [P, `Perfil sintético ${P}`, ids.est, agora],
+      );
+      const pessoa = await e.inserir(
+        'INSERT INTO usuario (login, nome, dispensa_cpf, criado_em) VALUES (?, ?, TRUE, ?)',
+        [`${P}.pessoa`, 'Pessoa sintética do hospital', agora],
+      );
+      await e.inserir(
+        'INSERT INTO usuario_estabelecimento (usuario_id, estabelecimento_id, vigencia_inicio, criado_em) VALUES (?, ?, ?, ?)',
+        [pessoa, ids.est, '2026-01-01', agora],
       );
     });
     const env = {
@@ -220,6 +235,31 @@ describe.skipIf(SEM_BANCO)('conta técnica do administrador da plataforma', () =
     });
     expect(outro.status, outro.texto).toBe(200);
     expect(await trilha('item_agendavel')).toEqual({ ...doUm, ator: `plataforma:${P}.dois` });
+  });
+
+  it('decisão pessoal do hospital: recertificação e restrição de prontuário recusadas, sem gravar nada', async () => {
+    const um = await entrar(`${P}.um`);
+    const abrir = await um('POST', 'acesso/gestao/recertificacoes', {
+      escopo: 'todos',
+      alvo: null,
+      prazo: new Date(Date.now() + 15 * 86_400_000).toISOString().slice(0, 10),
+      motivo: 'Revisão semestral dos acessos',
+      senha: 'Sintetica#2026',
+    });
+    expect(abrir.corpo?.codigo, abrir.texto).toBe('conta-da-plataforma');
+    const encerrar = await um('POST', 'pep/prontuario-restrito/restricoes/encerrar', {
+      restricao: 1,
+      versao: 1,
+    });
+    expect(encerrar.corpo?.codigo, encerrar.texto).toBe('usuario-sem-conta');
+    const restringir = await um('POST', 'pep/prontuario-restrito/restricoes', {});
+    expect(restringir.corpo?.codigo, restringir.texto).toBe('usuario-sem-conta');
+    const [n] = await linhas(
+      `SELECT (SELECT COUNT(*) FROM recertificacao_acesso WHERE estabelecimento_id = ?)
+            + (SELECT COUNT(*) FROM restricao_prontuario WHERE estabelecimento_id = ?) AS n`,
+      [ids.est, ids.est],
+    );
+    expect(Number(n?.['n'])).toBe(0);
   });
 
   it('ato de um profissional: recusado com o motivo, e a recusa fica na trilha com o login real', async () => {

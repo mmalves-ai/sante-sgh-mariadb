@@ -1733,7 +1733,8 @@ class FonteGestaoPropria implements FonteGestao {
     (def, hospital, quem, entrada, fn) =>
       this.gravar(def, hospital, quem, entrada, (tx, e, est, operador) => {
         // A decisão de acesso é pessoal (o banco exige quem decidiu): a conta da plataforma não decide pelo hospital.
-        if (operador === null)
+        // A sessão dela chega com o login e o id da conta técnica do cliente: só o id nulo não basta para barrar.
+        if (operador === null || ehLoginDaPlataforma(quem.usuario))
           throw recusa(
             'conta-da-plataforma',
             'O pedido e a revisão de acesso são decididos por uma pessoa do hospital: entre com uma conta deste estabelecimento.',
@@ -1762,7 +1763,8 @@ class FonteGestaoPropria implements FonteGestao {
     (def, hospital, quem, entrada, fn) =>
       this.gravar(def, hospital, quem, entrada, (tx, e, est, operador) => {
         // A decisão de acesso é pessoal (o banco exige quem decidiu): a conta da plataforma não decide pelo hospital.
-        if (operador === null)
+        // A sessão dela chega com o login e o id da conta técnica do cliente: só o id nulo não basta para barrar.
+        if (operador === null || ehLoginDaPlataforma(quem.usuario))
           throw recusa(
             'conta-da-plataforma',
             'O pedido e a revisão de acesso são decididos por uma pessoa do hospital: entre com uma conta deste estabelecimento.',

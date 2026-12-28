@@ -1086,12 +1086,12 @@ export class PortaProntuarioRestritoPropria {
     configuracao = false,
   ) {
     const q = await this.ler((l) => this.quem(l, c));
-    // Só a configuração aceita o administrador da plataforma (sem conta no cliente): pedido, decisão e abertura são de
-    // um usuário responsável.
-    if (q.usuario === null && !(configuracao && ehLoginDaPlataforma(c.login)))
+    // Só a configuração aceita o administrador da plataforma: restrição, pedido, decisão e abertura são de um usuário
+    // responsável do hospital. A sessão dele chega com a conta técnica do cliente, que tem id.
+    if (ehLoginDaPlataforma(c.login) ? !configuracao : q.usuario === null)
       throw recusa(
         'usuario-sem-conta',
-        `${exigencia} exige uma conta de usuário do cliente (o responsável fica no registro).`,
+        `${exigencia} exige a conta de uma pessoa do hospital (o responsável fica no registro).`,
       );
     const ctx: ContextoOperacao = {
       cliente: this.cliente,

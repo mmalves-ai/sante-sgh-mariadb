@@ -40,12 +40,14 @@ import {
   type TipoCredor,
 } from '@sgh/dominio-financeiro';
 import {
+  atorPlataformaAtual,
   type ContextoOperacao,
   definirOperacao,
   erroConflitoVersao,
   ErroOperacao,
   garantirSequencia,
   type Leitor,
+  LOGIN_CONTA_PLATAFORMA,
   type Operacao,
   recusa,
   type ResultadoOperacao,
@@ -176,11 +178,53 @@ export const conferirVersao = (lida: string | null | undefined, atual: unknown) 
 
 // ── Leituras comuns (porta e operações) ─────────────────────────────────────────────────────────────────────────
 
-/** Login de um usuário (a segregação compara pessoas pelo login). */
-export async function loginDe(l: Leitor, usuario: unknown): Promise<string | null> {
+/** Login de um usuário. */
+async function loginDe(l: Leitor, usuario: unknown): Promise<string | null> {
   if (usuario === null || usuario === undefined) return null;
   const r = await l.uma<{ login: string }>('SELECT login FROM usuario WHERE id = ?', [usuario]);
   return r?.login ?? null;
+}
+
+/** Quem está gravando: a segregação compara pessoas, e a conta técnica da plataforma é de várias. */
+export async function pessoaDaSessao(l: Leitor, usuario: unknown): Promise<string | null> {
+  return atorPlataformaAtual()?.login ?? loginDe(l, usuario);
+}
+
+/** Tabelas cujo autor entra na segregação (o nome vai no SQL: nunca vem da entrada). */
+type TabelaComAutor =
+  | 'titulo_pagar'
+  | 'adiantamento'
+  | 'decisao_aprovacao'
+  | 'baixa_titulo'
+  | 'recebimento'
+  | 'movimento_bancario'
+  | 'encontro_contas';
+
+/**
+ * A pessoa que incluiu o registro. Pela conta técnica da plataforma, o login real está na trilha da mesma transação
+ * (dados.ator, com o registro na lista de escritas; o instante da trilha é o do começo da operação). Sem essa linha,
+ * na dúvida vale a pessoa da sessão da plataforma: a segregação recusa em vez de liberar.
+ */
+export async function pessoaDoRegistro(
+  l: Leitor,
+  tabela: TabelaComAutor,
+  id: unknown,
+  usuario: unknown,
+): Promise<string | null> {
+  const login = await loginDe(l, usuario);
+  if (login !== LOGIN_CONTA_PLATAFORMA) return login;
+  const t = await l.uma<{ ator: string | null }>(
+    `SELECT JSON_VALUE(t.dados_depois, '$.dados.ator') AS ator
+       FROM ${tabela} r
+       JOIN trilha_auditoria t ON t.usuario_id = ?
+        AND t.ocorrido_em BETWEEN r.criado_em - INTERVAL 10 MINUTE AND r.criado_em
+      WHERE r.id = ?
+        AND JSON_CONTAINS(t.dados_depois,
+              JSON_OBJECT('acao', 'inclusao', 'tabela', ?, 'id', CAST(? AS UNSIGNED)), '$.escritas')
+      ORDER BY t.id DESC LIMIT 1`,
+    [usuario, id, tabela, id],
+  );
+  return t?.ator ?? atorPlataformaAtual()?.login ?? login;
 }
 
 /**
@@ -275,10 +319,9 @@ export async function aprovacoesPorTitulo(
   const m = new Map<number, (AprovacaoRegistrada & { usuario: number })[]>();
   if (titulos.length === 0) return m;
   const linhas = await l.consultar(
-    `SELECT p.entidade_id, p.resumo_documento, d.nivel, d.ocorrido_em, d.aprovador_usuario_id, u.login
+    `SELECT p.entidade_id, p.resumo_documento, d.id AS decisao, d.nivel, d.ocorrido_em, d.aprovador_usuario_id
        FROM pedido_aprovacao p
        JOIN decisao_aprovacao d ON d.pedido_aprovacao_id = p.id AND d.decisao = 'aprovado'
-       JOIN usuario u ON u.id = d.aprovador_usuario_id
       WHERE p.estabelecimento_id = ? AND p.entidade = 'titulo_pagar' AND p.excluido_em IS NULL
         AND p.situacao <> 'cancelado' AND p.entidade_id IN (${lista(titulos.length)})
       ORDER BY d.ocorrido_em, d.id`,
@@ -295,7 +338,8 @@ export async function aprovacoesPorTitulo(
       faixa = 0;
     }
     const a = {
-      aprovador: String(r['login'] ?? ''),
+      aprovador:
+        (await pessoaDoRegistro(l, 'decisao_aprovacao', r['decisao'], r['aprovador_usuario_id'])) ?? '',
       ordem: (numero(r['nivel']) === 2 ? 2 : 1) as 1 | 2,
       faixa,
       em: r['ocorrido_em'] instanceof Date ? r['ocorrido_em'].toISOString() : String(r['ocorrido_em'] ?? ''),
@@ -729,7 +773,7 @@ async function pagar(
       campos: ['formaPagamento'],
     });
   await exigirContaDoEscopo(tx, est, usuario, e.conta, 'pagamento');
-  const pagador = (await loginDe(tx, usuario)) ?? '';
+  const pagador = (await pessoaDaSessao(tx, usuario)) ?? '';
   const faixas = await faixasLidas(tx, est);
   const lidos: Linha[] = [];
   // F3.8 (07-FIN linha 63): a baixa de cada parcela, com o valor pago, o desconto e os acréscimos informados.
@@ -783,7 +827,8 @@ async function pagar(
       e.dataPagamento,
     );
     const aprovacoes = (await aprovacoesPorTitulo(tx, est, [titulo])).get(titulo) ?? [];
-    recusar(conferirPagamento({ faixa, aprovacoes, pagador, lancador: await loginDe(tx, p['criado_por']) }));
+    const lancador = await pessoaDoRegistro(tx, 'titulo_pagar', titulo, p['criado_por']);
+    recusar(conferirPagamento({ faixa, aprovacoes, pagador, lancador }));
     lidos.push(p);
   }
   const baixaDe = (p: Linha): BaixaPagarCalculada => baixas.get(numero(p['id'])) as BaixaPagarCalculada;

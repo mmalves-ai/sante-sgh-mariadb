@@ -93,8 +93,9 @@ import {
   efeitoDaGlosa,
   itemGlosavelDe,
   faixasLidas,
-  loginDe,
   OPERACOES_FINANCEIRO,
+  pessoaDaSessao,
+  pessoaDoRegistro,
   recusar,
   SITUACOES_CONTA_TITULAVEL,
   TIPO_APROVACAO_TITULO,
@@ -1589,7 +1590,7 @@ async function declaracoesGeradas(l: Leitor, est: number): Promise<RegistroFisca
 function gravadorSobre(tx: TxOperacao, est: number): GravadorSghFinanceiro {
   const usuario = tx.contexto.usuario;
   const agora = () => new Date();
-  const login = () => loginDe(tx, usuario);
+  const login = () => pessoaDaSessao(tx, usuario);
   const foraDoEscopo = () =>
     new ErroOperacao(
       403,
@@ -1690,16 +1691,16 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghFinanceiro {
   /** As aprovações registradas do pedido de adiantamento (decisões aprovadas, com a faixa do pedido). */
   async function aprovacoesDoAdiantamento(id: number): Promise<AprovacaoRegistrada[]> {
     const linhas = await tx.consultar(
-      `SELECT p.resumo_documento, d.nivel, d.ocorrido_em, u.login
+      `SELECT p.resumo_documento, d.id AS decisao, d.nivel, d.ocorrido_em, d.aprovador_usuario_id
          FROM pedido_aprovacao p
          JOIN decisao_aprovacao d ON d.pedido_aprovacao_id = p.id AND d.decisao = 'aprovado'
-         JOIN usuario u ON u.id = d.aprovador_usuario_id
         WHERE p.estabelecimento_id = ? AND p.entidade = 'adiantamento' AND p.entidade_id = ?
           AND p.excluido_em IS NULL AND p.situacao <> 'cancelado'
         ORDER BY d.ocorrido_em, d.id`,
       [est, id],
     );
-    return linhas.map((r) => {
+    const feitas: AprovacaoRegistrada[] = [];
+    for (const r of linhas) {
       const faixa = (() => {
         try {
           const bruto = r['resumo_documento'];
@@ -1710,13 +1711,15 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghFinanceiro {
           return 0;
         }
       })();
-      return {
-        aprovador: texto(r['login']),
+      feitas.push({
+        aprovador:
+          (await pessoaDoRegistro(tx, 'decisao_aprovacao', r['decisao'], r['aprovador_usuario_id'])) ?? '',
         ordem: (numero(r['nivel']) === 2 ? 2 : 1) as 1 | 2,
         faixa,
         em: r['ocorrido_em'] instanceof Date ? r['ocorrido_em'].toISOString() : texto(r['ocorrido_em']),
-      };
-    });
+      });
+    }
+    return feitas;
   }
 
   async function tipoAprovacao(): Promise<number> {
@@ -1933,7 +1936,7 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghFinanceiro {
           faixa,
           aprovacoes,
           aprovador,
-          lancador: await loginDe(tx, p['criado_por']),
+          lancador: await pessoaDoRegistro(tx, 'titulo_pagar', titulo, p['criado_por']),
           temPermissaoDaFaixa: faixa ? d.temPermissao(faixa.permissao) : false,
           valor: numero(p['valor_bruto']),
           emAberto: texto(p['situacao']) === 'aberto',
@@ -2142,6 +2145,7 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghFinanceiro {
       }
       let mov: Linha | null = null;
       let pagou: unknown = null;
+      let autorDe: ['movimento_bancario' | 'baixa_titulo' | 'recebimento', unknown] | null = null;
       const escopoMov = await contasDoEscopo(tx, est, usuario, 'movimentar');
       if (!escopoMov.includes(conta)) throw foraDoEscopo();
       if (d.alvo.tipo === 'movimento')
@@ -2152,22 +2156,24 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghFinanceiro {
         );
       else if (d.alvo.tipo === 'titulo-pagar') {
         const b = await tx.uma(
-          `SELECT b.movimento_bancario_id, b.criado_por FROM baixa_titulo b
+          `SELECT b.id, b.movimento_bancario_id, b.criado_por FROM baixa_titulo b
             WHERE b.parcela_pagar_id = ? AND b.estabelecimento_id = ? AND b.situacao = 'efetivada' AND b.excluido_em IS NULL
             ORDER BY b.id DESC LIMIT 1`,
           [d.alvo.id, est],
         );
         pagou = b?.['criado_por'] ?? null;
+        autorDe = ['baixa_titulo', b?.['id']];
         if (b?.['movimento_bancario_id'])
           mov = await tx.uma(SQL_MOVIMENTO_CONCILIAVEL, [b['movimento_bancario_id'], conta]);
       } else {
         const r = await tx.uma(
-          `SELECT r.movimento_bancario_id, r.criado_por FROM recebimento r JOIN parcela_receber p ON p.id = r.parcela_receber_id
+          `SELECT r.id, r.movimento_bancario_id, r.criado_por FROM recebimento r JOIN parcela_receber p ON p.id = r.parcela_receber_id
             WHERE p.titulo_receber_id = ? AND r.estabelecimento_id = ? AND r.situacao = 'efetivado' AND r.excluido_em IS NULL
             ORDER BY r.id DESC LIMIT 1`,
           [d.alvo.id, est],
         );
         pagou = r?.['criado_por'] ?? null;
+        autorDe = ['recebimento', r?.['id']];
         if (r?.['movimento_bancario_id'])
           mov = await tx.uma(SQL_MOVIMENTO_CONCILIAVEL, [r['movimento_bancario_id'], conta]);
       }
@@ -2176,7 +2182,10 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghFinanceiro {
       if (Number(mov['conciliado'] ?? 0))
         throw recusa('movimento-conciliado', 'O movimento já foi conciliado.');
       // Quem lançou o movimento (ou registrou o pagamento ou o recebimento que o gerou) não o concilia.
-      pagou ??= mov['criado_por'] ?? null;
+      if (pagou === null || autorDe === null) {
+        pagou = mov['criado_por'] ?? null;
+        autorDe = ['movimento_bancario', mov['id']];
+      }
       recusar(
         conferirLinhaContraMovimento(numero(x['valor']), {
           natureza: texto(mov['natureza']) === 'credito' ? 'credito' : 'debito',
@@ -2187,7 +2196,7 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghFinanceiro {
         conferirSegregacao('conciliar', (await login()) ?? '', {
           lancou: null,
           aprovaram: [],
-          pagou: await loginDe(tx, pagou),
+          pagou: await pessoaDoRegistro(tx, autorDe[0], autorDe[1], pagou),
         }),
       );
       const [aberta] = await tx.consultarParaAtualizar(
@@ -2319,7 +2328,7 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghFinanceiro {
           faixa,
           aprovacoes,
           aprovador,
-          lancador: await loginDe(tx, a['criado_por']),
+          lancador: await pessoaDoRegistro(tx, 'adiantamento', a['id'], a['criado_por']),
           temPermissaoDaFaixa: faixa ? d.temPermissao(faixa.permissao) : false,
           valor: numero(a['valor']),
           emAberto: true,
@@ -2395,7 +2404,7 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghFinanceiro {
           faixa: await faixaDoAdiantamento(a),
           aprovacoes: await aprovacoesDoAdiantamento(d.adiantamento),
           pagador: (await login()) ?? '',
-          lancador: await loginDe(tx, a['criado_por']),
+          lancador: await pessoaDoRegistro(tx, 'adiantamento', a['id'], a['criado_por']),
         }),
       );
       // L'4a (G3): o adiantamento migrado sem credor ligado não sai até o hospital ligar o credor.
@@ -2501,7 +2510,7 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghFinanceiro {
           ),
           aprovacoes: (await aprovacoesPorTitulo(tx, est, [titulo])).get(titulo) ?? [],
           pagador: (await login()) ?? '',
-          lancador: await loginDe(tx, p['criado_por']),
+          lancador: await pessoaDoRegistro(tx, 'titulo_pagar', titulo, p['criado_por']),
         }),
       );
       const baixa = await tx.incluir('baixa_titulo', {
