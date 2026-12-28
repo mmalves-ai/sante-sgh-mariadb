@@ -87,7 +87,8 @@
   gap: var(--sgh-espaco-1);
   min-height: var(--sgh-alvo-minimo);
 }
-/* A linha de campos quebra no celular e põe o rótulo em cima do campo; botão e lista não esticam na coluna. */
+/* A linha de campos quebra no celular e põe o rótulo em cima do campo; botão e lista não esticam na coluna (na
+   barra, que é em linha, a base do botão alinha com a do campo). */
 .tela-enf div.linha {
   flex-wrap: wrap;
   align-items: flex-end;
@@ -98,7 +99,7 @@
   flex-direction: column;
   gap: var(--sgh-espaco-1);
 }
-:where(.tela-enf, .tela-enf form) > :is(button, .sgh-selecao) {
+:where(.tela-enf, .tela-enf form:not(.barra)) > :is(button, .sgh-selecao) {
   align-self: flex-start;
 }
 

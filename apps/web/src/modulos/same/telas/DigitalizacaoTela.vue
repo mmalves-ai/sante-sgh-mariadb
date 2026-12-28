@@ -298,7 +298,7 @@ const dia = (s: string) => `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}`
         <ErroDigitalizacao v-if="paciente.isError.value" :erro="paciente.error.value" />
         <form
           v-if="paciente.data.value"
-          class="formulario"
+          class="formulario formulario-coluna"
           data-testid="form-captura"
           @submit.prevent="capturar"
         >

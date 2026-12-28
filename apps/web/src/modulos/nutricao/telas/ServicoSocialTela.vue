@@ -277,7 +277,7 @@ const nomeEncaminhamento = (c: string) => ENCAMINHAMENTOS_SOCIAIS.find((v) => v.
       <section class="painel" aria-labelledby="social-novo">
         <h2 id="social-novo">{{ t('nutricao.social.novo') }}</h2>
         <p v-if="!pode" class="secundario">{{ motivoPode }}</p>
-        <form v-else class="formulario" data-testid="form-social" @submit.prevent="gravar">
+        <form v-else class="formulario formulario-coluna" data-testid="form-social" @submit.prevent="gravar">
           <div class="grade">
             <SanteSelecao v-model="tipo" :rotulo="t('nutricao.social.tipo')" :opcoes="tipos" />
             <SanteSelecao

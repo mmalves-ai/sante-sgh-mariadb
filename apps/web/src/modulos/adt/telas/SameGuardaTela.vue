@@ -367,8 +367,13 @@ const quando = (s: string | null) => (s ? new Date(s).toLocaleString('pt-BR') : 
             data-testid="guarda-deliberacao"
           />
           <SanteCampoTexto v-model="doVolume(v).observacao" :rotulo="k('observacao')" :max-bytes="2000" />
+          <!-- O descarte elimina o volume e tem direito próprio na API; os demais movimentos usam o de movimentar. -->
           <SanteBotao
-            v-if="podePermissao('same.movimento.criar')"
+            v-if="
+              operacaoDe(v)?.encerraGuarda
+                ? podePermissao('same.movimento.excluir')
+                : podePermissao('same.movimento.criar')
+            "
             :rotulo="k('movimentar')"
             :desabilitado="!operacaoDe(v) || problemas(v).length > 0"
             data-testid="guarda-movimentar"
