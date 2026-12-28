@@ -17,6 +17,8 @@ import LinhasItens from '../componentes/LinhasItens.vue';
 import { mensagensEtiqueta as M } from '../i18n-etiqueta.js';
 import { itensDaEntrada, type LinhaItem } from '../componentes/linhas.js';
 import { chaveDoc, data, numero, reais, usarSuprimentos } from '../usar-suprimentos.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-estoque.css';
 
 const { t } = useI18n();
 const cliente = useQueryClient();
@@ -213,6 +215,3 @@ const podeGravar = computed(() => pode('suprimentos.registrarSaida'));
     </table>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-estoque.css"></style>

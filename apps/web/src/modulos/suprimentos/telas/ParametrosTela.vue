@@ -6,6 +6,8 @@ import { useQuery } from '@tanstack/vue-query';
 import { useI18n } from 'vue-i18n';
 import { lerParametros } from '../api-suprimentos.js';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-estoque.css';
 
 const { t, te } = useI18n();
 const tipoDocumento = (x: string) => {
@@ -103,6 +105,3 @@ const p = useQuery({ queryKey: ['suprimentos', 'parametros'], queryFn: () => ler
     </template>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-estoque.css"></style>

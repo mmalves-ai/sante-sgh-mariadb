@@ -23,6 +23,9 @@ import {
 } from '../api-financeiro.js';
 import BuscaCredor from '../componentes/BuscaCredor.vue';
 import { data, opcoesContas, reais, usarFinanceiro } from '../usar-financeiro.js';
+import '../componentes/estilo-formularios.css';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../componentes/estilo-financeiro.css';
 
 const { t, te } = useI18n();
 const qc = useQueryClient();
@@ -314,7 +317,3 @@ const devolver = (id: number) =>
     <p v-else>{{ t('financeiro.nenhum') }}</p>
   </section>
 </template>
-
-<style src="../componentes/estilo-formularios.css"></style>
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../componentes/estilo-financeiro.css"></style>

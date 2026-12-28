@@ -135,6 +135,30 @@ describe('porta própria: alcance dos privilégios', () => {
 @Module({})
 class ContasBancoTeste {}
 
+describe('nomes reais do MariaDB', () => {
+  it('conta em minúsculas e com ponto passa no contrato: o inventário responde em vez de dar 500', async () => {
+    const linhas: Record<string, unknown[]> = {
+      SCHEMA_PRIVILEGES: [
+        { titular: "'app_sante'@'%'", acao: 'SELECT' },
+        { titular: "'mariadb.sys'@'localhost'", acao: 'SELECT' },
+      ],
+      TABLES: [{ objeto: 'paciente' }],
+    };
+    const leitor = {
+      consultar: async (sql: string) =>
+        Object.entries(linhas).find(([v]) => sql.includes(`information_schema.${v}`))?.[1] ?? [],
+      uma: async () => ({ n: 1 }),
+    };
+    const porta = new PortaContasBancoPropria(
+      { lerSomente: async (_c, fn) => fn(leitor as never) },
+      'cliente',
+      { aplicacao: ['app_sante', 'mariadb.sys'], scripts: null, leitura: null },
+    );
+    const inv = await new ServicoContasBanco({ porta, agora: () => AGORA }).inventario(C);
+    expect(inv.contas.map((c) => c.nome)).toEqual(expect.arrayContaining(['app_sante', 'mariadb.sys']));
+  });
+});
+
 describe('rotas /api/administracao/acesso/contas-banco', () => {
   const env: Record<string, string> = { ...envTeste, AMBIENTE: 'dev', API_MODULOS: 'contas_banco_teste' };
   let app: NestFastifyApplication;

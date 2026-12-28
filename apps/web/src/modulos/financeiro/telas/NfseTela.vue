@@ -8,6 +8,9 @@ import { useI18n } from 'vue-i18n';
 import AvisoFaturamento from '../../faturamento/componentes/AvisoFaturamento.vue';
 import NotasServicoCiclo from '../componentes/NotasServicoCiclo.vue';
 import { usarFinanceiro } from '../usar-financeiro.js';
+import '../componentes/estilo-formularios.css';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../componentes/estilo-financeiro.css';
 
 const { t } = useI18n();
 const { gravacao, pode, motivoFuncionalidade } = usarFinanceiro();
@@ -30,7 +33,3 @@ const { gravacao, pode, motivoFuncionalidade } = usarFinanceiro();
     <NotasServicoCiclo :pode="pode('emitirNfse')" />
   </section>
 </template>
-
-<style src="../componentes/estilo-formularios.css"></style>
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../componentes/estilo-financeiro.css"></style>

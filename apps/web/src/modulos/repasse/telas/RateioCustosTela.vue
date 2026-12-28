@@ -24,6 +24,9 @@ import {
   situacaoTipoDesconto,
 } from '../api-rateio-custo.js';
 import { data, reais, usarRepasse } from '../usar-repasse.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../estilo-repasse.css';
+import '../../financeiro/componentes/estilo-formularios.css';
 
 const { t } = useI18n();
 const qc = useQueryClient();
@@ -742,7 +745,3 @@ const naturezas = ['adiantamento', 'taxa', 'multa', 'custo', 'glosa', 'outro'] a
     </fieldset>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../estilo-repasse.css"></style>
-<style src="../../financeiro/componentes/estilo-formularios.css"></style>

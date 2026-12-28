@@ -46,6 +46,7 @@ import {
 } from '../api-transplante.js';
 import { mensagensTransplante } from '../i18n-transplante.js';
 import { data as dataBr } from '../usar-faturamento.js';
+import '../estilo-faturamento.css';
 
 const { t } = useI18n({ useScope: 'local', messages: mensagensTransplante });
 const v = (x: string | null | undefined) => (x ? t(`valores.${x}`) : '');
@@ -876,5 +877,3 @@ caption {
   }
 }
 </style>
-
-<style src="../estilo-faturamento.css"></style>

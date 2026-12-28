@@ -13,6 +13,9 @@ import MensagemFaturamento from '../../faturamento/componentes/MensagemFaturamen
 import TabelaRegistros from '../componentes/TabelaRegistros.vue';
 import { gerarRemessa, lerFilaAprovacao, listarRemessas, novaChave } from '../api-financeiro.js';
 import { data, opcoesContas, reais, usarFinanceiro } from '../usar-financeiro.js';
+import '../componentes/estilo-formularios.css';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../componentes/estilo-financeiro.css';
 
 const { t } = useI18n();
 const qc = useQueryClient();
@@ -152,7 +155,3 @@ async function gerar() {
     <TabelaRegistros v-else :registros="remessas.data.value ?? []" :colunas="colunas" testid="rm-lista" />
   </section>
 </template>
-
-<style src="../componentes/estilo-formularios.css"></style>
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../componentes/estilo-financeiro.css"></style>

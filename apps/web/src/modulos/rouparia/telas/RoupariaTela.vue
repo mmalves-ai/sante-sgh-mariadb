@@ -13,6 +13,8 @@ import FormMovimentoRoupa from '../componentes/FormMovimentoRoupa.vue';
 import NavRouparia from '../componentes/NavRouparia.vue';
 import { dataCurta, fmtKg, instanteCurto } from '../regras-rouparia.js';
 import { ROTULO_LAVANDERIA, ROTULO_SITUACAO, ROTULO_TIPO, usarPainelRouparia } from '../usar-rouparia.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-rouparia.css';
 
 const { t } = useI18n();
 const { painel, d, pode, motivoPode, aviso, nomeSetor } = usarPainelRouparia();
@@ -163,6 +165,3 @@ function cancelado(m: string): void {
     </template>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-rouparia.css"></style>

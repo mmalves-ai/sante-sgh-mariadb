@@ -9,6 +9,9 @@ import ErroFaturamento from '../../faturamento/componentes/ErroFaturamento.vue';
 import { lerEntradas } from '../api-financeiro.js';
 import EscrituracaoFiscalPainel from '../componentes/EscrituracaoFiscalPainel.vue';
 import { data } from '../usar-financeiro.js';
+import '../componentes/estilo-formularios.css';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../componentes/estilo-financeiro.css';
 
 const { t } = useI18n();
 const filtro = reactive({ competencia: '' });
@@ -77,7 +80,3 @@ function consultar() {
     <EscrituracaoFiscalPainel v-if="competencia" :competencia="competencia" />
   </section>
 </template>
-
-<style src="../componentes/estilo-formularios.css"></style>
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../componentes/estilo-financeiro.css"></style>

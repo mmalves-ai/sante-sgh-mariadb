@@ -11,6 +11,8 @@ import { pode } from '../../../casca/sessao/pode.js';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import { mensagensEnderecamento } from '../i18n-enderecamento.js';
 import { qtd, usarSuprimentos } from '../usar-suprimentos.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-estoque.css';
 
 const { t } = useI18n();
 const { locais } = usarSuprimentos();
@@ -103,6 +105,3 @@ const abaixo = (q: number, min: number | null) => min !== null && q < min;
     <p v-if="grade.data.value?.cortada" role="status">{{ t('suprimentos.cortada') }}</p>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-estoque.css"></style>

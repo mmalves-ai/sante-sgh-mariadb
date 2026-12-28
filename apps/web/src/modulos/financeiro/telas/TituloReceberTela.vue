@@ -14,6 +14,9 @@ import RetencaoSofridaTitulo from '../componentes/RetencaoSofridaTitulo.vue';
 import { baixaManual, lerTituloReceber, novaChave } from '../api-financeiro.js';
 import { data, opcoesContas, reais, usarFinanceiro } from '../usar-financeiro.js';
 import { periodoLegivel } from '../regras-tela.js';
+import '../componentes/estilo-formularios.css';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../componentes/estilo-financeiro.css';
 
 const props = defineProps<{ id: string }>();
 const { t } = useI18n();
@@ -173,7 +176,3 @@ async function baixar() {
     <MensagemFaturamento :texto="mensagem" testid="trd-mensagem" />
   </section>
 </template>
-
-<style src="../componentes/estilo-formularios.css"></style>
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../componentes/estilo-financeiro.css"></style>

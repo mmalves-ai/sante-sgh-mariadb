@@ -11,6 +11,8 @@ import { pode } from '../../../casca/sessao/pode.js';
 import BuscaItem from '../componentes/BuscaItem.vue';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import { qtd, reais } from '../usar-suprimentos.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-estoque.css';
 
 const { t } = useI18n();
 // Quem tem o cadastro do item no cargo vê os atalhos; a guarda do servidor decide.
@@ -163,9 +165,6 @@ const sim = (b: boolean) => (b ? t('suprimentos.sim') : t('suprimentos.nao'));
     </div>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-estoque.css"></style>
 <style scoped>
 .ficha {
   display: grid;

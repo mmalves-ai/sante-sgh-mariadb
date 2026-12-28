@@ -10,6 +10,8 @@ import type { LotesDoPaciente, RastreioLote } from '@sgh/contratos';
 import { lotesDoPaciente, rastrearLote } from '../api-suprimentos.js';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import { chaveDoc, data, qtd, usarSuprimentos } from '../usar-suprimentos.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-estoque.css';
 
 const { t } = useI18n();
 const rota = useRoute();
@@ -151,6 +153,3 @@ const TIPO: Record<string, string> = {
     </div>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-estoque.css"></style>

@@ -42,6 +42,8 @@ import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import { mensagensRomaneio as M, rotulosSituacaoRomaneio as S } from '../i18n-romaneio.js';
 import { reais } from '../usar-suprimentos.js';
 import { pode } from '../../../casca/sessao/pode.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-estoque.css';
 
 const podeEnviar = computed(() => pode('suprimentos.transferencia.enviar'));
 const podeReceber = computed(() => pode('suprimentos.transferencia.receber'));
@@ -1145,6 +1147,3 @@ const opcoesFrota = [
     </template>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-estoque.css"></style>

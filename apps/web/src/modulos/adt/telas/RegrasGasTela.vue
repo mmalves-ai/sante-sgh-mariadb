@@ -18,6 +18,8 @@ import { encerrarRegraGas, incluirRegraGas, lerRegrasGas, type RegraGas } from '
 import ErroAdt from '../componentes/ErroAdt.vue';
 import { hojeNoEstabelecimento, instanteTela } from '../../internacao/formato.js';
 import { pode } from '../../../casca/sessao/pode.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-formulario.css';
 
 const { t } = useI18n();
 // O botão usa a mesma permissão que a API exige: quem só consulta não o vê.
@@ -289,6 +291,3 @@ const novoSimultaneo = () => f.simultaneos.push({ gas: null, tratamento: 'cobra_
     </table>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-formulario.css"></style>

@@ -19,6 +19,8 @@ import {
 } from '../api-gases-setor.js';
 import ErroAdt from '../componentes/ErroAdt.vue';
 import { pode } from '../../../casca/sessao/pode.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-formulario.css';
 
 const { t } = useI18n();
 // O botão usa a mesma permissão que a API exige: quem só consulta não o vê.
@@ -315,6 +317,3 @@ const n = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: 2 })
     </template>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-formulario.css"></style>

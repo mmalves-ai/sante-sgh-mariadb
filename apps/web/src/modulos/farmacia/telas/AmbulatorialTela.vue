@@ -10,6 +10,8 @@ import { dispensarAmbulatorial, escriturarSngpc, lerAmbulatorial, novaChave } fr
 import AvisoFarmacia from '../componentes/AvisoFarmacia.vue';
 import ErroFarmacia from '../componentes/ErroFarmacia.vue';
 import { horario, numero, qtd } from '../usar-farmacia.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../../suprimentos/telas/estilo-estoque.css';
 
 const { t } = useI18n();
 const a = useQuery({ queryKey: ['farmacia', 'ambulatorial'], queryFn: () => lerAmbulatorial() });
@@ -122,6 +124,3 @@ async function escriturar(): Promise<void> {
     </template>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../../suprimentos/telas/estilo-estoque.css"></style>

@@ -29,6 +29,8 @@ import {
   registrarEntregaEfd,
 } from '../api-escrituracao.js';
 import { usarFinanceiro } from '../usar-financeiro.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-financeiro.css';
 
 const props = defineProps<{ competencia: string }>();
 const { t } = useI18n({
@@ -699,6 +701,3 @@ const apuracao = computed(() => {
     </template>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-financeiro.css"></style>

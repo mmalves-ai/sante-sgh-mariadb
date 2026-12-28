@@ -38,6 +38,7 @@ import {
 } from '../api-raas.js';
 import { mensagensRaas } from '../i18n-raas.js';
 import { data as dataBr, rotuloCodigo } from '../usar-faturamento.js';
+import '../estilo-faturamento.css';
 
 const { t } = useI18n({ useScope: 'local', messages: mensagensRaas });
 const cliente = useQueryClient();
@@ -768,5 +769,3 @@ caption {
   clip: rect(0 0 0 0);
 }
 </style>
-
-<style src="../estilo-faturamento.css"></style>

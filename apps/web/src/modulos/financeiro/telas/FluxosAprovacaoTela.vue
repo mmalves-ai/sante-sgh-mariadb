@@ -32,6 +32,9 @@ import {
 } from '../api-fluxo-aprovacao.js';
 import { novaChave } from '../api-financeiro.js';
 import { data, reais } from '../usar-financeiro.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../componentes/estilo-financeiro.css';
+import '../componentes/estilo-formularios.css';
 
 const PREFIXO_I18N = 'financeiro.fluxoAprovacao';
 const { t } = useI18n();
@@ -622,10 +625,6 @@ const faixa = (min: number, max: number | null) =>
     </form>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../componentes/estilo-financeiro.css"></style>
-<style src="../componentes/estilo-formularios.css"></style>
 <style scoped>
 .etapa {
   border: 1px solid var(--sgh-borda);

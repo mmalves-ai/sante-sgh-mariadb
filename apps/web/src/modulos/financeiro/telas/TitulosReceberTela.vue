@@ -21,6 +21,9 @@ import {
 import { lerTiposDocumentoReceber } from '../api-gestao.js';
 import { data, reais, somarDias, usarFinanceiro } from '../usar-financeiro.js';
 import { periodoLegivel } from '../regras-tela.js';
+import '../componentes/estilo-formularios.css';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../componentes/estilo-financeiro.css';
 
 const { t } = useI18n();
 const qc = useQueryClient();
@@ -344,7 +347,3 @@ const dasMarcadas = () =>
     <MensagemFaturamento :texto="mensagem" :avisos="avisos" testid="tr-mensagem" />
   </section>
 </template>
-
-<style src="../componentes/estilo-formularios.css"></style>
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../componentes/estilo-financeiro.css"></style>

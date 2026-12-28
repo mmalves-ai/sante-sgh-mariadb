@@ -4,6 +4,8 @@ import { useQuery } from '@tanstack/vue-query';
 import { useI18n } from 'vue-i18n';
 import { lerTipos } from '../api-farmacia.js';
 import ErroFarmacia from '../componentes/ErroFarmacia.vue';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../../suprimentos/telas/estilo-estoque.css';
 
 const { t } = useI18n();
 const l = useQuery({ queryKey: ['farmacia', 'tipos'], queryFn: () => lerTipos() });
@@ -40,6 +42,3 @@ const l = useQuery({ queryKey: ['farmacia', 'tipos'], queryFn: () => lerTipos() 
     </table>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../../suprimentos/telas/estilo-estoque.css"></style>

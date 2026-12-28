@@ -16,6 +16,8 @@ import EscolhaContrato from '../componentes/EscolhaContrato.vue';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import { data, numero, reais, usarSuprimentos } from '../usar-suprimentos.js';
 import EnviarParaAprovacao from '../../financeiro/componentes/EnviarParaAprovacao.vue';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-estoque.css';
 
 const props = withDefaults(defineProps<{ modo?: 'pedidos' | 'cotacao' }>(), { modo: 'pedidos' });
 const { t } = useI18n();
@@ -231,6 +233,3 @@ async function criar(): Promise<void> {
     </form>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-estoque.css"></style>

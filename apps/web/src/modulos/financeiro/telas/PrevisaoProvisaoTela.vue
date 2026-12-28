@@ -36,6 +36,9 @@ import {
 } from '../api-compensacao.js';
 import { novaChave } from '../api-financeiro.js';
 import { data, reais, somarMeses, usarFinanceiro } from '../usar-financeiro.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../componentes/estilo-financeiro.css';
+import '../componentes/estilo-formularios.css';
 
 const MOTIVO_MINIMO = 5;
 const PERIODICIDADES = [
@@ -853,7 +856,3 @@ function gravarProvisao() {
     </form>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../componentes/estilo-financeiro.css"></style>
-<style src="../componentes/estilo-formularios.css"></style>

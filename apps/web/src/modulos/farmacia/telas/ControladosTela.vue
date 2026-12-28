@@ -12,6 +12,8 @@ import { conferir, lerControlados, lerMovimentos, novaChave, registrarPerda } fr
 import AvisoFarmacia from '../componentes/AvisoFarmacia.vue';
 import ErroFarmacia from '../componentes/ErroFarmacia.vue';
 import { data, numero, qtd, usarFarmacia } from '../usar-farmacia.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../../suprimentos/telas/estilo-estoque.css';
 
 const { t } = useI18n();
 const { pode, motivo, motivoFuncionalidade } = usarFarmacia();
@@ -269,6 +271,3 @@ async function registrar(): Promise<void> {
     </section>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../../suprimentos/telas/estilo-estoque.css"></style>

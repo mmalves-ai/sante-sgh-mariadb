@@ -21,6 +21,7 @@ import {
   lerOpcoesLeitosUti,
 } from '../api-leitos-uti.js';
 import { lerPainelAih } from '../api-sus-aih.js';
+import '../estilo-faturamento.css';
 
 const { t } = useI18n();
 const cliente = useQueryClient();
@@ -283,5 +284,3 @@ caption {
   color: var(--sgh-alerta-texto);
 }
 </style>
-
-<style src="../estilo-faturamento.css"></style>

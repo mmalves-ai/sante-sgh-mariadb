@@ -96,7 +96,7 @@ async function botaoEm(permissoes: string[]): Promise<{ saida: boolean; descarte
   const comOperacao = async (codigo: string) => {
     const selecao = w
       .findAllComponents(SanteSelecao)
-      .find((s) => (s.props('opcoes') as { valor: string }[]).some((o) => o.valor === codigo));
+      .find((s) => (s.props() as { opcoes: { valor: string }[] }).opcoes.some((o) => o.valor === codigo));
     selecao!.vm.$emit('update:modelValue', codigo);
     await flushPromises();
     return w.find('[data-testid="guarda-movimentar"]').exists();

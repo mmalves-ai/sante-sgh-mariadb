@@ -97,7 +97,7 @@ export function ehTabelaClinica(tabela: string): boolean {
 export const deleteClinicoProibido = (tabela: string): boolean =>
   ehTabelaClinica(tabela) && !EXCECOES.has(tabela.trim().toUpperCase());
 
-const identBanco = z.string().regex(/^[A-Z][A-Z0-9_$]{0,62}$/);
+const identBanco = z.string().regex(/^[A-Za-z_][A-Za-z0-9_$.-]{0,127}$/);
 const contagem = z.union([z.number().int().nonnegative(), z.literal('<5')]);
 
 /** Resposta de GET /api/administracao/acesso/contas-banco/imutabilidade. */

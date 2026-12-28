@@ -22,6 +22,8 @@ import {
   novaChave,
 } from '../api-farmacia.js';
 import ErroFarmacia from '../componentes/ErroFarmacia.vue';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../../suprimentos/telas/estilo-estoque.css';
 
 const { t } = useI18n();
 const p = useQuery({
@@ -513,6 +515,3 @@ async function gravarGrade(): Promise<void> {
     </template>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../../suprimentos/telas/estilo-estoque.css"></style>

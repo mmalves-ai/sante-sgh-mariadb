@@ -13,6 +13,8 @@ import { corrigirValidade, listarSaldos, novaChave } from '../api-suprimentos.js
 import AvisoSuprimentos from '../componentes/AvisoSuprimentos.vue';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import { data, qtd, reais, usarSuprimentos } from '../usar-suprimentos.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-estoque.css';
 
 const { t } = useI18n();
 const cliente = useQueryClient();
@@ -191,9 +193,6 @@ const ALERTA: Record<string, string> = {
     <ErroSuprimentos v-if="erro" :erro="erro" />
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-estoque.css"></style>
 <style scoped>
 .lotes {
   list-style: none;

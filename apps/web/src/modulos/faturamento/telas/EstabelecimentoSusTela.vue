@@ -32,6 +32,7 @@ import {
   resolverCriticaCnes,
   type TipoEncerravel,
 } from '../api-estabelecimento-sus.js';
+import '../estilo-faturamento.css';
 
 const { t } = useI18n();
 const k = (c: string) => t(`faturamentoSus.estabelecimento.${c}`);
@@ -918,5 +919,3 @@ td {
   color: var(--sgh-alerta-texto);
 }
 </style>
-
-<style src="../estilo-faturamento.css"></style>

@@ -40,6 +40,7 @@ import EquivalenciaSusDialogo from '../componentes/EquivalenciaSusDialogo.vue';
 import JustificativaSusDialogo from '../componentes/JustificativaSusDialogo.vue';
 import MinhaCompetenciaTrabalho from '../../tiss/componentes/MinhaCompetenciaTrabalho.vue';
 import { lerCompetenciaTrabalho } from '../../tiss/api-competencia-trabalho.js';
+import '../estilo-faturamento.css';
 
 const POR_PAGINA = 25;
 const { t } = useI18n();
@@ -619,5 +620,3 @@ tr.selecionada {
   margin-top: var(--sgh-espaco-3);
 }
 </style>
-
-<style src="../estilo-faturamento.css"></style>

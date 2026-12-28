@@ -24,6 +24,8 @@ import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import LeituraCodigo from '../componentes/LeituraCodigo.vue';
 import { mensagensEtiqueta as M } from '../i18n-etiqueta.js';
 import { numero, usarSuprimentos } from '../usar-suprimentos.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-estoque.css';
 
 const { locais } = usarSuprimentos();
 const item = ref<{ codigo: number; nome: string; rastreavel: boolean } | null>(null);
@@ -255,6 +257,3 @@ async function reimprimir(): Promise<void> {
     </template>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-estoque.css"></style>

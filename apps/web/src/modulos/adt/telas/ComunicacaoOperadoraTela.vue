@@ -36,6 +36,8 @@ import { URL_TRANSPORTE_COMUNICACAO } from '../../tiss/api-elegibilidade.js';
 import ErroAdt from '../componentes/ErroAdt.vue';
 import { instanteTela } from '../../internacao/formato.js';
 import { pode } from '../../../casca/sessao/pode.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-formulario.css';
 
 const props = defineProps<{ reg: string }>();
 const { t } = useI18n();
@@ -250,6 +252,3 @@ const verMensagem = async (c: Comunicacao) => {
     <pre v-if="mensagem" data-testid="com-op-mensagem">{{ mensagem }}</pre>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-formulario.css"></style>

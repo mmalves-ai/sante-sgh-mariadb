@@ -12,6 +12,8 @@ import ErroRouparia from '../componentes/ErroRouparia.vue';
 import NavRouparia from '../componentes/NavRouparia.vue';
 import { cotasAlteradas, instanteCurto, nomeDe } from '../regras-rouparia.js';
 import { CHAVE_PAINEL_ROUPARIA, usarPainelRouparia } from '../usar-rouparia.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-rouparia.css';
 
 const { t } = useI18n();
 const cliente = useQueryClient();
@@ -166,6 +168,3 @@ async function gravar(): Promise<void> {
     </template>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-rouparia.css"></style>

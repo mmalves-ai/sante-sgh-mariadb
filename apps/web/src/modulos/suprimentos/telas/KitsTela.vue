@@ -13,6 +13,8 @@ import AvisoSuprimentos from '../componentes/AvisoSuprimentos.vue';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import KitPadraoCadastro from '../componentes/KitPadraoCadastro.vue';
 import { data, qtd, quando, usarSuprimentos } from '../usar-suprimentos.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-estoque.css';
 
 const { t } = useI18n();
 const cliente = useQueryClient();
@@ -161,6 +163,3 @@ async function conferir(k: KitRastreavel): Promise<void> {
     <KitPadraoCadastro :pode-editar="pode('suprimentos.gravarKitPadrao')" />
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-estoque.css"></style>

@@ -15,6 +15,8 @@ import AvisoSuprimentos from '../componentes/AvisoSuprimentos.vue';
 import BuscaItem from '../componentes/BuscaItem.vue';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import { quando, usarSuprimentos } from '../usar-suprimentos.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-estoque.css';
 
 const OP = 'suprimentos.recalcularSaldos';
 const { t } = useI18n();
@@ -237,6 +239,3 @@ async function aplicar(): Promise<void> {
     </template>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-estoque.css"></style>

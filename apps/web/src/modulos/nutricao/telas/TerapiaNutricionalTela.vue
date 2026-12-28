@@ -44,6 +44,8 @@ import CartaoPerfil from '../componentes/CartaoPerfil.vue';
 import DialogoCorrecao from '../componentes/DialogoCorrecao.vue';
 import ErroNutricao from '../componentes/ErroNutricao.vue';
 import { combinaBusca, dataLonga, instanteCurto, leitoTexto, percentual } from '../regras-nutricao.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../componentes/estilo-correcao.css';
 
 const { t } = useI18n();
 const rota = useRoute();
@@ -1055,9 +1057,6 @@ const correcaoTexto = (c: CorrecaoLida, chave: string) =>
     </template>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../componentes/estilo-correcao.css"></style>
 <style scoped>
 .grade {
   display: grid;

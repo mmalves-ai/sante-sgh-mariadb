@@ -380,7 +380,9 @@ const verFoto = (alvo: 'caixas' | 'pecas', id: number, nome: string) =>
       </button>
     </div>
 
-    <p v-if="!painel.data.value && !painel.isError.value" role="status">{{ t('cirurgia.carregando') }}</p>
+    <template v-if="!painel.data.value">
+      <p v-if="!painel.isError.value" role="status">{{ t('cirurgia.carregando') }}</p>
+    </template>
 
     <!-- ── Produtos reprocessáveis ── -->
     <template v-else-if="aba === 'produtos'">

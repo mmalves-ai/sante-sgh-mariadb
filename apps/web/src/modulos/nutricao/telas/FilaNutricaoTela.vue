@@ -31,6 +31,8 @@ import DialogoCorrecao from '../componentes/DialogoCorrecao.vue';
 import ErroNutricao from '../componentes/ErroNutricao.vue';
 import TriagemDialogo from '../componentes/TriagemDialogo.vue';
 import { combinaBusca, corDaSituacao, instanteCurto, leitoTexto } from '../regras-nutricao.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../componentes/estilo-correcao.css';
 
 const { t } = useI18n();
 const gravacao = useQuery({
@@ -400,9 +402,6 @@ const resumo = computed(() => {
     />
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../componentes/estilo-correcao.css"></style>
 <style scoped>
 .marca[data-cor='vermelho'] {
   color: var(--sgh-alerta);

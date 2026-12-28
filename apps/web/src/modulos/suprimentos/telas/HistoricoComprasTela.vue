@@ -10,6 +10,8 @@ import { lerHistorico, urlHistoricoCsv } from '../api-suprimentos.js';
 import BuscaItem from '../componentes/BuscaItem.vue';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import { data, qtd, reais } from '../usar-suprimentos.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-estoque.css';
 
 const { t } = useI18n();
 const item = ref<ItemBusca | null>(null);
@@ -76,6 +78,3 @@ const h = useQuery({
     </template>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-estoque.css"></style>

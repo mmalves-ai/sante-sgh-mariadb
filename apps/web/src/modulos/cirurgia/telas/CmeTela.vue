@@ -332,7 +332,9 @@ const salvarEquipamento = () =>
       </template>
     </div>
 
-    <p v-if="!p && !painel.isError.value" role="status">{{ t('cirurgia.carregando') }}</p>
+    <template v-if="!p">
+      <p v-if="!painel.isError.value" role="status">{{ t('cirurgia.carregando') }}</p>
+    </template>
     <template v-else>
       <h2>{{ t('cirurgia.cme.solicitacoes') }}</h2>
       <form class="filtros" data-testid="cme-solicitacao-form" @submit.prevent="pedir">

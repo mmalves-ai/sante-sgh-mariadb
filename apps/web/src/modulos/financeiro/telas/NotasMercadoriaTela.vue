@@ -32,6 +32,9 @@ import {
   type NotaMercadoriaTela,
 } from '../api-nota-mercadoria.js';
 import { data, quando, reais, usarFinanceiro } from '../usar-financeiro.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../componentes/estilo-financeiro.css';
+import '../componentes/estilo-formularios.css';
 
 const PERM_EMITIR = 'financeiro.notaMercadoria.emitir';
 const SITUACOES = ['autorizada', 'rejeitada', 'assinada', 'cancelada'] as const;
@@ -742,7 +745,3 @@ async function abrirDanfe(n: NotaMercadoriaTela) {
     </form>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../componentes/estilo-financeiro.css"></style>
-<style src="../componentes/estilo-formularios.css"></style>

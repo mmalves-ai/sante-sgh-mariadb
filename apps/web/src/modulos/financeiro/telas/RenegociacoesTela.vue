@@ -23,6 +23,9 @@ import {
 } from '../api-acordos.js';
 import { listarRenegociacoes, novaChave } from '../api-financeiro.js';
 import { data, quando, reais, usarFinanceiro } from '../usar-financeiro.js';
+import '../componentes/estilo-formularios.css';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../componentes/estilo-financeiro.css';
 
 const { t } = useI18n();
 const qc = useQueryClient();
@@ -528,7 +531,3 @@ async function desfazer(a: Acordo) {
     </template>
   </section>
 </template>
-
-<style src="../componentes/estilo-formularios.css"></style>
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../componentes/estilo-financeiro.css"></style>

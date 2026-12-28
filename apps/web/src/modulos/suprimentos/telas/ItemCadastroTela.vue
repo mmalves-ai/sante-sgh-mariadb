@@ -27,6 +27,8 @@ import {
 } from '../api-cadastro-estoque.js';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import VinculoReferenciaPreco from '../componentes/VinculoReferenciaPreco.vue';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-estoque.css';
 
 const { t } = useI18n();
 const rota = useRoute();
@@ -691,6 +693,3 @@ function incluirApresentacao() {
     <VinculoReferenciaPreco v-if="id" :item="id" />
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-estoque.css"></style>

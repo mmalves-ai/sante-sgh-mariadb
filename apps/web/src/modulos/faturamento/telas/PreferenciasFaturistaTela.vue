@@ -17,6 +17,7 @@ import { useI18n } from 'vue-i18n';
 import MensagemErro from '../../../casca/MensagemErro.vue';
 import { novaChave } from '../../exames/api-exames.js';
 import { gravarPreferenciasFaturista, lerParametrosFaturamento } from '../api-parametros-faturamento.js';
+import '../estilo-faturamento.css';
 
 const { t } = useI18n();
 const P = 'parametrosFaturamento';
@@ -190,5 +191,3 @@ watch(
   font-weight: 600;
 }
 </style>
-
-<style src="../estilo-faturamento.css"></style>

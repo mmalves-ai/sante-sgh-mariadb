@@ -27,6 +27,9 @@ import {
 } from '../api-nota-credito-debito.js';
 import { novaChave } from '../api-financeiro.js';
 import { data, reais, usarFinanceiro } from '../usar-financeiro.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../componentes/estilo-financeiro.css';
+import '../componentes/estilo-formularios.css';
 
 const JUSTIFICATIVA_MINIMA = 5;
 const PERM = {
@@ -613,7 +616,3 @@ async function confirmarCancelamento() {
     </form>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../componentes/estilo-financeiro.css"></style>
-<style src="../componentes/estilo-formularios.css"></style>

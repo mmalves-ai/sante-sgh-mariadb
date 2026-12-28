@@ -46,6 +46,8 @@ import { lerRegulacao } from '../api-nir.js';
 import ErroAdt from '../componentes/ErroAdt.vue';
 import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { pode } from '../../../casca/sessao/pode.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-formulario.css';
 
 const props = defineProps<{ aba: 'obito' | 'isolamento' | 'regulacao' }>();
 const { t } = useI18n();
@@ -873,6 +875,3 @@ const gravarEvento = () =>
     </template>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-formulario.css"></style>

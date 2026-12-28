@@ -17,6 +17,8 @@ import {
 import AvisoEspecialidade from '../componentes/AvisoEspecialidade.vue';
 import ErroEspecialidade from '../componentes/ErroEspecialidade.vue';
 import { dataLonga, instanteCurto, numero } from '../regras-especialidades.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-especialidades.css';
 
 const { t } = useI18n();
 const gravacao = useQuery({
@@ -177,6 +179,3 @@ async function validar(id: number, n: number): Promise<void> {
     </article>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-especialidades.css"></style>

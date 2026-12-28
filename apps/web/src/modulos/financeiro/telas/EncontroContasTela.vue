@@ -26,6 +26,9 @@ import {
 } from '../api-encontro-contas.js';
 import { novaChave } from '../api-financeiro.js';
 import { data, reais, usarFinanceiro } from '../usar-financeiro.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../componentes/estilo-financeiro.css';
+import '../componentes/estilo-formularios.css';
 
 const MOTIVO_MINIMO = 5;
 const LADOS = ['pagar', 'receber'] as const;
@@ -387,7 +390,3 @@ const pendente = (e: EncontroContas) => e.situacao === 'aguardando_aprovacao' ||
     </form>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../componentes/estilo-financeiro.css"></style>
-<style src="../componentes/estilo-formularios.css"></style>

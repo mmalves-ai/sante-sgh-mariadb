@@ -16,6 +16,8 @@ import {
 } from '../api-gases.js';
 import { pode } from '../../../casca/sessao/pode.js';
 import ErroAdt from '../componentes/ErroAdt.vue';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-formulario.css';
 
 const props = defineProps<{ atd: string | number }>();
 // O atalho da regra aparece só para quem pode ver o contrato (a enfermagem registra o uso; a regra é do convênio).
@@ -182,6 +184,3 @@ const hora = (s: string | null) => (s ? new Date(s).toLocaleString('pt-BR') : ''
     </template>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-formulario.css"></style>

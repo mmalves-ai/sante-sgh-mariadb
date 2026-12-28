@@ -35,6 +35,9 @@ import {
 } from '../api-cartao.js';
 import { novaChave } from '../api-financeiro.js';
 import { data, numero, opcoesContas, reais, somarDias, usarFinanceiro } from '../usar-financeiro.js';
+import '../componentes/estilo-formularios.css';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../componentes/estilo-financeiro.css';
 
 const { t } = useI18n();
 const qc = useQueryClient();
@@ -644,7 +647,3 @@ const enviarAdministradora = () =>
     </template>
   </section>
 </template>
-
-<style src="../componentes/estilo-formularios.css"></style>
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../componentes/estilo-financeiro.css"></style>

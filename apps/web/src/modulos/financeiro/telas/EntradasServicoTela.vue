@@ -31,6 +31,9 @@ import {
 } from '../api-entrada-servico.js';
 import { data, reais, usarFinanceiro } from '../usar-financeiro.js';
 import { periodoLegivel } from '../regras-tela.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../componentes/estilo-financeiro.css';
+import '../componentes/estilo-formularios.css';
 
 const PERM_LANCAR = 'financeiro.entradaServico.lancar';
 const SITUACOES = ['aberta', 'concluida', 'cancelada'] as const;
@@ -772,7 +775,3 @@ async function cancelar() {
     </form>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../componentes/estilo-financeiro.css"></style>
-<style src="../componentes/estilo-formularios.css"></style>

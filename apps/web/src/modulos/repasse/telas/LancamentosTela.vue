@@ -15,6 +15,9 @@ import MinhaCompetenciaTrabalho from '../../tiss/componentes/MinhaCompetenciaTra
 import BuscaPrestador from '../componentes/BuscaPrestador.vue';
 import { lancar, lerLancamentos, novaChave } from '../api-repasse.js';
 import { data, opcoes, reais, usarRepasse } from '../usar-repasse.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../../financeiro/componentes/estilo-formularios.css';
+import '../estilo-repasse.css';
 
 const { t } = useI18n();
 const qc = useQueryClient();
@@ -229,7 +232,3 @@ async function gravar() {
     <MensagemFaturamento :texto="mensagem" testid="lc-mensagem" />
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../../financeiro/componentes/estilo-formularios.css"></style>
-<style src="../estilo-repasse.css"></style>

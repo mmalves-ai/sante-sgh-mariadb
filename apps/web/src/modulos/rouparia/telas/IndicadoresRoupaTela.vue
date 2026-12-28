@@ -12,6 +12,8 @@ import ErroRouparia from '../componentes/ErroRouparia.vue';
 import NavRouparia from '../componentes/NavRouparia.vue';
 import { dataCurta, fmtKg, fmtNumero, fmtReais, menosDias } from '../regras-rouparia.js';
 import { usarPainelRouparia } from '../usar-rouparia.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-rouparia.css';
 
 const { t } = useI18n();
 const { painel, d, nomeSetor } = usarPainelRouparia();
@@ -182,9 +184,6 @@ const setorTexto = (cc: number) => nomeSetor(cc) ?? String(cc);
     </section>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-rouparia.css"></style>
 <style scoped>
 .indicadores {
   display: grid;

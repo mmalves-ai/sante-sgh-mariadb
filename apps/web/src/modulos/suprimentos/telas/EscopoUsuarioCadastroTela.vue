@@ -22,6 +22,8 @@ import {
 } from '../api-cadastro-estoque.js';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import { hojeNoEstabelecimento } from '../../internacao/formato.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-estoque.css';
 
 const { t } = useI18n();
 const apoio = useQuery({ queryKey: ['suprimentos', 'cadastro', 'apoio'], queryFn: apoioCadastroEstoque });
@@ -326,6 +328,3 @@ const nomeLocal = (l: number) =>
     </template>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-estoque.css"></style>

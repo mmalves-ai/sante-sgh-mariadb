@@ -12,6 +12,8 @@ import { mensagensEnderecamento as R } from '../i18n-enderecamento.js';
 import { pode } from '../../../casca/sessao/pode.js';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import { qtd } from '../usar-suprimentos.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-estoque.css';
 
 const { t } = useI18n();
 const rota = useRoute();
@@ -213,6 +215,3 @@ const dataHora = (s: string) => s.replace('T', ' ').slice(0, 16);
   }
 }
 </style>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-estoque.css"></style>

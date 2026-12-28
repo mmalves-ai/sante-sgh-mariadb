@@ -10,6 +10,8 @@ import AvisoSuprimentos from '../componentes/AvisoSuprimentos.vue';
 import BuscaItem from '../componentes/BuscaItem.vue';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import { numero, usarSuprimentos } from '../usar-suprimentos.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-estoque.css';
 
 const { t } = useI18n();
 const { pode, motivo, locaisDoTipo, centros } = usarSuprimentos();
@@ -106,6 +108,3 @@ async function gravar(): Promise<void> {
     <ErroSuprimentos v-if="erro" :erro="erro" />
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-estoque.css"></style>

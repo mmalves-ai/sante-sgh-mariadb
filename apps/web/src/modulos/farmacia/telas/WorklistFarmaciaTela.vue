@@ -8,6 +8,8 @@ import { RouterLink } from 'vue-router';
 import { CANAL_AVALIACAO, lerWorklist } from '../api-farmacia.js';
 import ErroFarmacia from '../componentes/ErroFarmacia.vue';
 import { horario, usarAvisosFarmacia } from '../usar-farmacia.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../../suprimentos/telas/estilo-estoque.css';
 
 const { t } = useI18n();
 const w = useQuery({
@@ -45,6 +47,3 @@ usarAvisosFarmacia(CANAL_AVALIACAO, () => void w.refetch());
     }}</RouterLink>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../../suprimentos/telas/estilo-estoque.css"></style>

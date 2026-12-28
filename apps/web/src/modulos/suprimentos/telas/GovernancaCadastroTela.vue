@@ -35,6 +35,8 @@ import {
 } from '../api-governanca-cadastro.js';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import { mensagensGovernancaCadastro as M } from '../i18n-governanca-cadastro.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-estoque.css';
 
 type Aba = 'solicitacoes' | 'unificacao' | 'substituicao';
 const abas: readonly Aba[] = ['solicitacoes', 'unificacao', 'substituicao'];
@@ -639,6 +641,3 @@ const gravarSub = (ativo: boolean, item = itemSub.s.valor, substituto = itemSubs
     </div>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-estoque.css"></style>

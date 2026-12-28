@@ -28,6 +28,8 @@ import {
   salvarRegraDoc,
 } from '../api-documentos-internacao.js';
 import ErroAdt from '../componentes/ErroAdt.vue';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-formulario.css';
 
 const { t } = useI18n();
 const fila = useQueryClient();
@@ -499,6 +501,3 @@ const numero = (v: string) => (v === '' ? null : Number(v));
     </template>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-formulario.css"></style>

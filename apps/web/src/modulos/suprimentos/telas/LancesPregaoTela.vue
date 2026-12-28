@@ -20,6 +20,8 @@ import {
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import { mensagensLancePregao as M } from '../i18n-lance-pregao.js';
 import { reais } from '../usar-suprimentos.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-estoque.css';
 
 type Chave = keyof typeof M;
 const k = (chave: Chave, p: Record<string, string | number> = {}): string =>
@@ -243,6 +245,3 @@ async function lancar(i: ItemDisputaTela): Promise<void> {
     </template>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-estoque.css"></style>

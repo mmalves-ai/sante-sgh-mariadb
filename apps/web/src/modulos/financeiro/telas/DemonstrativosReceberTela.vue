@@ -14,6 +14,9 @@ import BaixaPorDemonstrativo from '../componentes/BaixaPorDemonstrativo.vue';
 import GlosaDoTitulo from '../componentes/GlosaDoTitulo.vue';
 import { lerTituloReceber, listarTitulosReceber, novaChave, registrarGlosa } from '../api-financeiro.js';
 import { data, reais, usarFinanceiro } from '../usar-financeiro.js';
+import '../componentes/estilo-formularios.css';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../componentes/estilo-financeiro.css';
 
 const { t } = useI18n();
 const rota = useRoute();
@@ -145,7 +148,3 @@ async function registrar() {
     <MensagemFaturamento :texto="mensagem" testid="dm-mensagem" />
   </section>
 </template>
-
-<style src="../componentes/estilo-formularios.css"></style>
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../componentes/estilo-financeiro.css"></style>

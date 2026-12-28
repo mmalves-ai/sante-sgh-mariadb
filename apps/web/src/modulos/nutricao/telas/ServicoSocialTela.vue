@@ -40,6 +40,8 @@ import DialogoCorrecao from '../componentes/DialogoCorrecao.vue';
 import ErroNutricao from '../componentes/ErroNutricao.vue';
 import AtalhoAnotacoesAdministrativas from '../../pep/componentes/AtalhoAnotacoesAdministrativas.vue';
 import { dataLonga, instanteCurto, leitoTexto } from '../regras-nutricao.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../componentes/estilo-correcao.css';
 
 const { t } = useI18n();
 const rota = useRoute();
@@ -377,9 +379,6 @@ const nomeEncaminhamento = (c: string) => ENCAMINHAMENTOS_SOCIAIS.find((v) => v.
     </template>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../componentes/estilo-correcao.css"></style>
 <style scoped>
 .formulario {
   display: flex;

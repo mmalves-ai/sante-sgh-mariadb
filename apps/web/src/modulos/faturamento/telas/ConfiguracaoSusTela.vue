@@ -26,6 +26,7 @@ import {
   lerConfiguracaoSus,
 } from '../api-sus-configuracao.js';
 import { data as dataBr } from '../usar-faturamento.js';
+import '../estilo-faturamento.css';
 
 const { t } = useI18n();
 const P = 'faturamentoSus.configuracao';
@@ -392,5 +393,3 @@ td {
   color: var(--sgh-alerta-texto);
 }
 </style>
-
-<style src="../estilo-faturamento.css"></style>

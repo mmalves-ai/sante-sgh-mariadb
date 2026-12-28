@@ -13,6 +13,9 @@ import TabelaRegistros from '../componentes/TabelaRegistros.vue';
 import DeParaContabilPainel from '../componentes/DeParaContabilPainel.vue';
 import { exportarLote, listarLotes, novaChave } from '../api-financeiro.js';
 import { usarFinanceiro } from '../usar-financeiro.js';
+import '../componentes/estilo-formularios.css';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../componentes/estilo-financeiro.css';
 
 const { t } = useI18n();
 const qc = useQueryClient();
@@ -100,7 +103,3 @@ async function exportar() {
     <DeParaContabilPainel :periodo="periodo" :regua="regua" :pode-editar="podeEditarDePara" />
   </section>
 </template>
-
-<style src="../componentes/estilo-formularios.css"></style>
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../componentes/estilo-financeiro.css"></style>

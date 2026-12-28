@@ -34,6 +34,9 @@ import {
   type TipoFavorecido,
 } from '../api-favorecidos.js';
 import { data, usarRepasse } from '../usar-repasse.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../../financeiro/componentes/estilo-formularios.css';
+import '../estilo-repasse.css';
 
 const { t } = useI18n();
 const qc = useQueryClient();
@@ -833,7 +836,3 @@ async function alternarAtivo(id: number, versao: number, ativo: boolean) {
     </fieldset>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../../financeiro/componentes/estilo-formularios.css"></style>
-<style src="../estilo-repasse.css"></style>

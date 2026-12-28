@@ -29,6 +29,7 @@ import {
   type ResumoApuracaoSus,
 } from '../api-repasse-sus.js';
 import { mensagensRepasseSus } from '../i18n-repasse-sus.js';
+import '../estilo-faturamento.css';
 
 const { t } = useI18n({ useScope: 'local', messages: { 'pt-BR': mensagensRepasseSus } });
 const cliente = useQueryClient();
@@ -647,5 +648,3 @@ td {
   align-items: end;
 }
 </style>
-
-<style src="../estilo-faturamento.css"></style>

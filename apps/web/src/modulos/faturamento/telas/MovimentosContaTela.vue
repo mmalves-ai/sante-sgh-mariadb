@@ -22,6 +22,8 @@ import ErroFaturamento from '../componentes/ErroFaturamento.vue';
 import KitCadastro from '../componentes/KitCadastro.vue';
 import TransferenciaContaPainel from '../componentes/TransferenciaContaPainel.vue';
 import { rotuloCodigo } from '../usar-faturamento.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../estilo-faturamento.css';
 
 const props = defineProps<{ id: string }>();
 const { t } = useI18n();
@@ -445,7 +447,3 @@ async function transferir() {
     </template>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-
-<style src="../estilo-faturamento.css"></style>

@@ -38,6 +38,9 @@ import {
   pagarPixSimulado,
 } from '../api-pix.js';
 import { data, opcoesContas, quando, reais, usarFinanceiro } from '../usar-financeiro.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../componentes/estilo-financeiro.css';
+import '../componentes/estilo-formularios.css';
 
 const { t, te } = useI18n();
 const qc = useQueryClient();
@@ -722,7 +725,3 @@ const desativarChave = (id: number) =>
     </template>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../componentes/estilo-financeiro.css"></style>
-<style src="../componentes/estilo-formularios.css"></style>

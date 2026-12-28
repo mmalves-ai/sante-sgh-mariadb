@@ -20,7 +20,7 @@ export const PREFIXO_PAPEL_MODULO = PREFIXO_PAPEL_SGH;
 /** Tabelas só de inclusão (SGH_TRILHA e a cadeia): nenhum módulo recebe UPDATE nem DELETE nelas. */
 export const SO_INCLUSAO: readonly RegExp[] = [/^SGH_TRILHA(_|$)/];
 
-const IDENT = /^[A-Z][A-Z0-9_$]{0,62}$/;
+const IDENT = /^[A-Za-z_][A-Za-z0-9_$]{0,127}$/;
 const ORDEM_ACAO: readonly AcaoPrivilegioModulo[] = [
   'SELECT',
   'INSERT',

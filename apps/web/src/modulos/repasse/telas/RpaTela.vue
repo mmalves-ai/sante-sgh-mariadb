@@ -25,6 +25,9 @@ import {
   urlRpaPdf,
 } from '../api-repasse.js';
 import { data, reais, usarRepasse } from '../usar-repasse.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../../financeiro/componentes/estilo-formularios.css';
+import '../estilo-repasse.css';
 
 const { t } = useI18n();
 const qc = useQueryClient();
@@ -294,7 +297,3 @@ async function emitir() {
     <p v-else>{{ t('repasse.nenhum') }}</p>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../../financeiro/componentes/estilo-formularios.css"></style>
-<style src="../estilo-repasse.css"></style>

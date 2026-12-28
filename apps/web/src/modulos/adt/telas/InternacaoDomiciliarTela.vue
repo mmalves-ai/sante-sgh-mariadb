@@ -47,6 +47,8 @@ import { buscarPacientes } from '../../cadastro/api-cadastro.js';
 import { pode } from '../../../casca/sessao/pode.js';
 import ErroAdt from '../componentes/ErroAdt.vue';
 import { hojeNoEstabelecimento, instanteTela } from '../../internacao/formato.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-formulario.css';
 
 const props = defineProps<{ pac?: string }>();
 const { t } = useI18n();
@@ -854,6 +856,3 @@ const opTiposCh = computed(() => comVazio(t(`${D}.escolha`), op.value?.tiposCham
     </table>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-formulario.css"></style>

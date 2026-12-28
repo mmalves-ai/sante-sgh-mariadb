@@ -11,6 +11,8 @@ import { cancelarDose, devolver, lerDoses, novaChave } from '../api-farmacia.js'
 import AvisoFarmacia from '../componentes/AvisoFarmacia.vue';
 import ErroFarmacia from '../componentes/ErroFarmacia.vue';
 import { horario, numero, qtd, usarFarmacia } from '../usar-farmacia.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../../suprimentos/telas/estilo-estoque.css';
 
 const { t } = useI18n();
 const { pode, motivo } = usarFarmacia();
@@ -191,6 +193,3 @@ async function cancelar(dose: number): Promise<void> {
     </table>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../../suprimentos/telas/estilo-estoque.css"></style>

@@ -35,6 +35,9 @@ import {
 } from '../api-cobranca-bancaria.js';
 import { barrasItf, linhaDigitavelFormatada } from '../codigo-barras-itf.js';
 import { data, opcoesContas, reais, usarFinanceiro } from '../usar-financeiro.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../componentes/estilo-financeiro.css';
+import '../componentes/estilo-formularios.css';
 
 const { t, te } = useI18n();
 const situacaoRetorno = (s: string) =>
@@ -993,7 +996,3 @@ const desativarCarteira = (id: number) =>
     </template>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../componentes/estilo-financeiro.css"></style>
-<style src="../componentes/estilo-formularios.css"></style>

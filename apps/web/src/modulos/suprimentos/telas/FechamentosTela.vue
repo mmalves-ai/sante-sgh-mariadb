@@ -10,6 +10,8 @@ import { fecharMes, lerFechamentos, novaChave, reabrirMes } from '../api-suprime
 import AvisoSuprimentos from '../componentes/AvisoSuprimentos.vue';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import { quando, usarSuprimentos } from '../usar-suprimentos.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-estoque.css';
 
 const { t } = useI18n();
 const cliente = useQueryClient();
@@ -113,6 +115,3 @@ async function reabrir(x: { ano: number; mes: number }): Promise<void> {
     <ErroSuprimentos v-if="erro" :erro="erro" />
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-estoque.css"></style>

@@ -8,6 +8,8 @@ import { useI18n } from 'vue-i18n';
 import { lerConsumo, urlConsumoCsv } from '../api-suprimentos.js';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import { qtd, reais } from '../usar-suprimentos.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-estoque.css';
 
 const { t } = useI18n();
 const hoje = new Date();
@@ -115,6 +117,3 @@ const c = useQuery({
     </template>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-estoque.css"></style>

@@ -42,6 +42,8 @@ import {
 import { data, numero, qtd, quando, usarSuprimentos } from '../usar-suprimentos.js';
 import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { pode } from '../../../casca/sessao/pode.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-estoque.css';
 
 const podeRegistrar = computed(() => pode('suprimentos.nota.registrar'));
 
@@ -576,6 +578,3 @@ async function cancelar(): Promise<void> {
     </table>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-estoque.css"></style>

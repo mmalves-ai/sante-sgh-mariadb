@@ -10,6 +10,8 @@ import { useI18n } from 'vue-i18n';
 import { lerUsuarioEstoque, listarUsuariosEstoque } from '../api-suprimentos.js';
 import { pode } from '../../../casca/sessao/pode.js';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-estoque.css';
 
 const { t } = useI18n();
 const termo = ref('');
@@ -127,9 +129,6 @@ const sim = (b: boolean) => (b ? t('suprimentos.sim') : t('suprimentos.nao'));
     </div>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-estoque.css"></style>
 <style scoped>
 .ficha {
   display: grid;

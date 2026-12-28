@@ -40,6 +40,8 @@ import {
 import { lerInternacaoTransporte, listarTransportes } from '../api-transporte.js';
 import { pode } from '../../../casca/sessao/pode.js';
 import ErroAdt from '../componentes/ErroAdt.vue';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-formulario.css';
 
 const props = defineProps<{ reg?: string }>();
 const { t } = useI18n();
@@ -650,6 +652,3 @@ const destinoDe = (x: Chamado) => [x.rotaNome, x.destino].filter(Boolean).join('
     </template>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-formulario.css"></style>

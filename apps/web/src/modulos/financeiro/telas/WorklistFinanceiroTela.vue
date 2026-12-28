@@ -8,6 +8,9 @@ import { RouterLink } from 'vue-router';
 import ErroFaturamento from '../../faturamento/componentes/ErroFaturamento.vue';
 import { lerWorklist } from '../api-financeiro.js';
 import { data } from '../usar-financeiro.js';
+import '../componentes/estilo-formularios.css';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../componentes/estilo-financeiro.css';
 
 const { t } = useI18n();
 const fila = useQuery({ queryKey: ['financeiro', 'worklist'], queryFn: () => lerWorklist() });
@@ -30,7 +33,3 @@ const fila = useQuery({ queryKey: ['financeiro', 'worklist'], queryFn: () => ler
     <p v-else>{{ t('financeiro.fila.vazia') }}</p>
   </section>
 </template>
-
-<style src="../componentes/estilo-formularios.css"></style>
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../componentes/estilo-financeiro.css"></style>

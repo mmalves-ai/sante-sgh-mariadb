@@ -16,6 +16,9 @@ import SaldoCompensarPainel from '../componentes/SaldoCompensarPainel.vue';
 import TabelaRegistros from '../componentes/TabelaRegistros.vue';
 import { gerarDeclaracao, listarDeclaracoes, novaChave } from '../api-financeiro.js';
 import { usarFinanceiro } from '../usar-financeiro.js';
+import '../componentes/estilo-formularios.css';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../componentes/estilo-financeiro.css';
 
 const props = defineProps<{ tipo: 'dmed' | 'reinf' }>();
 const { t } = useI18n();
@@ -126,7 +129,3 @@ async function gerar() {
     />
   </section>
 </template>
-
-<style src="../componentes/estilo-formularios.css"></style>
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../componentes/estilo-financeiro.css"></style>

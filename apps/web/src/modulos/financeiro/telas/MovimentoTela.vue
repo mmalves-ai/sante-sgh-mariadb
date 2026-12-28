@@ -21,6 +21,9 @@ import {
   somarDias,
   usarFinanceiro,
 } from '../usar-financeiro.js';
+import '../componentes/estilo-formularios.css';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../componentes/estilo-financeiro.css';
 
 const { t } = useI18n();
 const qc = useQueryClient();
@@ -262,7 +265,3 @@ async function lancar() {
     <MensagemFaturamento :texto="mensagem" testid="mv-mensagem" />
   </section>
 </template>
-
-<style src="../componentes/estilo-formularios.css"></style>
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../componentes/estilo-financeiro.css"></style>

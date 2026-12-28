@@ -17,6 +17,8 @@ import {
   situacaoLocal,
 } from '../api-cadastro-estoque.js';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-estoque.css';
 
 const { t } = useI18n();
 const qc = useQueryClient();
@@ -331,6 +333,3 @@ function incluirGrupo() {
     </div>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-estoque.css"></style>

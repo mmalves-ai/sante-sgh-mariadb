@@ -21,6 +21,8 @@ import {
 } from '../api-particular.js';
 import { usarSessao } from '../../../casca/sessao/sessao.js';
 import ErroFaturamento from '../componentes/ErroFaturamento.vue';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../estilo-faturamento.css';
 
 const { t, te } = useI18n();
 // Quem só lê (faturamento.orcamento.ler) consulta os modelos e a prévia; cadastrar e inativar pedem
@@ -404,7 +406,3 @@ const cadastrar = () =>
     </form>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-
-<style src="../estilo-faturamento.css"></style>

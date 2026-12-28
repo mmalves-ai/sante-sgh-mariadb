@@ -21,6 +21,8 @@ import LentesPainel from '../componentes/LentesPainel.vue';
 import CabecalhoInternacao from '../componentes/CabecalhoInternacao.vue';
 import ErroEspecialidade from '../componentes/ErroEspecialidade.vue';
 import { instanteCurto, numero } from '../regras-especialidades.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-especialidades.css';
 
 const { t } = useI18n();
 const rota = useRoute();
@@ -325,6 +327,3 @@ async function gravar(): Promise<void> {
     </template>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-especialidades.css"></style>

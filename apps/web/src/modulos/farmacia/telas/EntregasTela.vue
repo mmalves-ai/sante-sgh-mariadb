@@ -11,6 +11,8 @@ import { aceitar, lerEntregas, lerGravacaoEntrega, lerJanelaEntregas, novaChave 
 import AvisoFarmacia from '../componentes/AvisoFarmacia.vue';
 import ErroFarmacia from '../componentes/ErroFarmacia.vue';
 import { horario, qtd, usarFarmacia } from '../usar-farmacia.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../../suprimentos/telas/estilo-estoque.css';
 
 const { t } = useI18n();
 const { pode, motivo } = usarFarmacia(lerGravacaoEntrega);
@@ -174,6 +176,3 @@ async function aceitarEntrega(controle: number, modo: 'leitura' | 'tablet'): Pro
     </article>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../../suprimentos/telas/estilo-estoque.css"></style>

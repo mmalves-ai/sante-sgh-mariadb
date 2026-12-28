@@ -23,6 +23,8 @@ import {
 import AvisoFarmacia from '../componentes/AvisoFarmacia.vue';
 import ErroFarmacia from '../componentes/ErroFarmacia.vue';
 import { horario, qtd, usarAvisosFarmacia, usarFarmacia } from '../usar-farmacia.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../../suprimentos/telas/estilo-estoque.css';
 
 const { t } = useI18n();
 const { pode, motivoFuncionalidade } = usarFarmacia();
@@ -251,6 +253,3 @@ async function registrarIntervencao(): Promise<void> {
     </aside>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../../suprimentos/telas/estilo-estoque.css"></style>

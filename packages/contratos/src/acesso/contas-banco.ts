@@ -145,7 +145,7 @@ export interface ContaBancoLida {
 /** Uso medido de uma conta na janela (sessões e consultas; trace ou amostras de MON$ATTACHMENTS). */
 export const esquemaUsoContaBanco = z
   .object({
-    conta: z.string().regex(/^[A-Z][A-Z0-9_$]{0,62}$/),
+    conta: z.string().regex(/^[A-Za-z_][A-Za-z0-9_$.-]{0,127}$/),
     /** Início e fim da janela medida (ISO, dia). */
     inicio: z.iso.date(),
     fim: z.iso.date(),
@@ -219,7 +219,8 @@ export const papelModuloBanco = (modulo: string): string =>
 export const contaModuloBanco = (modulo: string): string =>
   `${PREFIXO_CONTA_MODULO_BANCO}${sufixoModuloBanco(modulo)}`;
 
-const identBanco = z.string().regex(/^[A-Z][A-Z0-9_$]{0,62}$/);
+/** Conta, papel ou tabela do MariaDB: minúsculas, ponto e hífen valem (root, mariadb.sys). */
+const identBanco = z.string().regex(/^[A-Za-z_][A-Za-z0-9_$.-]{0,127}$/);
 const contagemFaixa = z.union([z.number().int().nonnegative(), z.literal('<5')]);
 
 /** Uma linha do painel "Contas do banco de dados e privilégios" (só conta técnica e contagens). */

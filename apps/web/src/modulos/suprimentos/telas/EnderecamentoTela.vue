@@ -26,6 +26,8 @@ import {
 } from '../api-enderecamento.js';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import { mensagensEnderecamento as M } from '../i18n-enderecamento.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-estoque.css';
 
 const fmt = (s: string, v: Record<string, string | number>) =>
   s.replace(/\{(\w+)\}/g, (_x, k: string) => String(v[k] ?? ''));
@@ -412,6 +414,3 @@ input[type='checkbox'] {
   block-size: 1.5rem;
 }
 </style>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-estoque.css"></style>

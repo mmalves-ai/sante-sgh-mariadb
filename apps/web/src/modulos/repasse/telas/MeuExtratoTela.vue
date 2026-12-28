@@ -10,6 +10,9 @@ import { useI18n } from 'vue-i18n';
 import ErroFaturamento from '../../faturamento/componentes/ErroFaturamento.vue';
 import { lerContaDoMedico, lerExtrato } from '../api-repasse.js';
 import { data, reais, usarRepasse } from '../usar-repasse.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../../financeiro/componentes/estilo-formularios.css';
+import '../estilo-repasse.css';
 
 const { t } = useI18n();
 const { apoio } = usarRepasse();
@@ -152,7 +155,3 @@ const conta = useQuery({
     </template>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../../financeiro/componentes/estilo-formularios.css"></style>
-<style src="../estilo-repasse.css"></style>

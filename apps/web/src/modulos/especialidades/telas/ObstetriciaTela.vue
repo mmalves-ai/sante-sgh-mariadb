@@ -35,6 +35,8 @@ import {
   numero,
   pontoNoGrafico,
 } from '../regras-especialidades.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-especialidades.css';
 
 const { t } = useI18n();
 const rota = useRoute();
@@ -545,6 +547,3 @@ async function gravarRn(): Promise<void> {
     </template>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-especialidades.css"></style>

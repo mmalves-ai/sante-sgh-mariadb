@@ -21,6 +21,8 @@ import {
 } from '../api-fluxo-aprovacao.js';
 import { novaChave } from '../api-financeiro.js';
 import { data, reais } from '../usar-financeiro.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../componentes/estilo-financeiro.css';
 
 const { t } = useI18n();
 const qc = useQueryClient();
@@ -209,9 +211,6 @@ const quando = (iso: string) => `${data(iso.slice(0, 10))} ${iso.slice(11, 16)}`
     </ul>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../componentes/estilo-financeiro.css"></style>
 <style scoped>
 .cartoes {
   list-style: none;

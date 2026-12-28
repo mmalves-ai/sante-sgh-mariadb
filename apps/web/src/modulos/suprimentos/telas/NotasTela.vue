@@ -31,6 +31,8 @@ import FiltroDocumentos from '../componentes/FiltroDocumentos.vue';
 import { usarListaDocumentos } from '../componentes/usar-lista-documentos.js';
 import { chaveDoc, data, numero, reais, usarSuprimentos } from '../usar-suprimentos.js';
 import { hojeNoEstabelecimento } from '../../internacao/formato.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-estoque.css';
 
 interface LinhaNota {
   item: number;
@@ -499,6 +501,3 @@ const { filtro, pagina, lista, haSeguinte } = usarListaDocumentos('nota');
     </ul>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-estoque.css"></style>

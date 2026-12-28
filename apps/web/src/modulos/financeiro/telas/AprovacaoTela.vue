@@ -12,6 +12,9 @@ import MensagemFaturamento from '../../faturamento/componentes/MensagemFaturamen
 import { aprovarTitulo, lerFilaAprovacao, novaChave } from '../api-financeiro.js';
 import { data, reais, usarFinanceiro } from '../usar-financeiro.js';
 import { nomeDaAprovacao } from '../regras-tela.js';
+import '../componentes/estilo-formularios.css';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../componentes/estilo-financeiro.css';
 
 const { t } = useI18n();
 const qc = useQueryClient();
@@ -113,7 +116,3 @@ async function aprovar(id: number) {
     <p v-else>{{ t('financeiro.nenhum') }}</p>
   </section>
 </template>
-
-<style src="../componentes/estilo-formularios.css"></style>
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../componentes/estilo-financeiro.css"></style>

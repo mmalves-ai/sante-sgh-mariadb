@@ -25,6 +25,9 @@ import {
   OPERACOES_TIPO,
 } from '../api-gestao.js';
 import { usarFinanceiro } from '../usar-financeiro.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../componentes/estilo-financeiro.css';
+import '../componentes/estilo-formularios.css';
 
 const { t } = useI18n();
 const qc = useQueryClient();
@@ -274,7 +277,3 @@ const alternarRestricao = (restrito: boolean) =>
     </template>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../componentes/estilo-financeiro.css"></style>
-<style src="../componentes/estilo-formularios.css"></style>

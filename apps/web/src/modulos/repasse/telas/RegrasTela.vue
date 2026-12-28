@@ -20,6 +20,9 @@ import RegraPlantaoRepasse from '../componentes/RegraPlantaoRepasse.vue';
 import { decidirRegra, lerRegras, lerVersoes, novaChave, proporRegra, simular } from '../api-repasse.js';
 import { opcoes, reais, usarRepasse } from '../usar-repasse.js';
 import { periodoLegivel } from '../../financeiro/regras-tela.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../../financeiro/componentes/estilo-formularios.css';
+import '../estilo-repasse.css';
 
 const { t } = useI18n();
 const qc = useQueryClient();
@@ -541,7 +544,3 @@ const regraTexto = (p: VersaoRegraResposta['proposta']) =>
     <RegraPlantaoRepasse />
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../../financeiro/componentes/estilo-formularios.css"></style>
-<style src="../estilo-repasse.css"></style>

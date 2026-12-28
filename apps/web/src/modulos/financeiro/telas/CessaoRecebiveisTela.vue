@@ -35,6 +35,9 @@ import {
 } from '../api-cessao-recebivel.js';
 import { novaChave } from '../api-financeiro.js';
 import { data, reais, usarFinanceiro } from '../usar-financeiro.js';
+import '../componentes/estilo-formularios.css';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../componentes/estilo-financeiro.css';
 
 const MOTIVO_MINIMO = 5;
 const PERM = {
@@ -765,7 +768,3 @@ async function confirmarCancelamento() {
     </form>
   </section>
 </template>
-
-<style src="../componentes/estilo-formularios.css"></style>
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../componentes/estilo-financeiro.css"></style>

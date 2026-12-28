@@ -22,6 +22,9 @@ import {
   pedirReabertura,
 } from '../api-periodo.js';
 import { data, opcoesContas, quando, reais, somarMeses, usarFinanceiro } from '../usar-financeiro.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../componentes/estilo-financeiro.css';
+import '../componentes/estilo-formularios.css';
 
 const MINIMO = 15;
 const { t } = useI18n();
@@ -301,7 +304,3 @@ const saldos = useQuery({
     <p v-else-if="saldos.data.value" data-testid="pf-sem-saldo">{{ t('financeiro.periodo.semSaldo') }}</p>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../componentes/estilo-financeiro.css"></style>
-<style src="../componentes/estilo-formularios.css"></style>

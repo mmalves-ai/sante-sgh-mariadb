@@ -6,6 +6,9 @@ import { useI18n } from 'vue-i18n';
 import ErroFaturamento from '../../faturamento/componentes/ErroFaturamento.vue';
 import { contaCorrenteConvenios } from '../api-financeiro.js';
 import { data, reais } from '../usar-financeiro.js';
+import '../componentes/estilo-formularios.css';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../componentes/estilo-financeiro.css';
 
 const { t } = useI18n();
 const lista = useQuery({ queryKey: ['financeiro', 'convenios'], queryFn: () => contaCorrenteConvenios() });
@@ -42,7 +45,3 @@ const lista = useQuery({ queryKey: ['financeiro', 'convenios'], queryFn: () => c
     <p v-else>{{ t('financeiro.nenhum') }}</p>
   </section>
 </template>
-
-<style src="../componentes/estilo-formularios.css"></style>
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../componentes/estilo-financeiro.css"></style>

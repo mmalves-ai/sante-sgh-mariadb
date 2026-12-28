@@ -30,6 +30,8 @@ import BuscaItem from '../componentes/BuscaItem.vue';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import { mensagensEntradaDoacao as M } from '../i18n-entrada-doacao.js';
 import { usarSuprimentos } from '../usar-suprimentos.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-estoque.css';
 
 interface LoteLinha {
   lote: string;
@@ -464,6 +466,3 @@ const gravacao = useMutation({
     </section>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-estoque.css"></style>

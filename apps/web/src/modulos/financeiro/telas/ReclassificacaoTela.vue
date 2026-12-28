@@ -21,6 +21,9 @@ import {
 } from '../api-gestao.js';
 import { quando, reais, usarFinanceiro } from '../usar-financeiro.js';
 import { periodoLegivel } from '../regras-tela.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../componentes/estilo-financeiro.css';
+import '../componentes/estilo-formularios.css';
 
 const MINIMO = 10;
 const ALVOS: AlvoReclassificacao[] = ['titulo_pagar', 'titulo_receber', 'movimento_bancario'];
@@ -296,7 +299,3 @@ async function confirmar() {
     </div>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../componentes/estilo-financeiro.css"></style>
-<style src="../componentes/estilo-formularios.css"></style>

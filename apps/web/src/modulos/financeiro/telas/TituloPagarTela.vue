@@ -22,6 +22,9 @@ import { data, quando, reais, usarFinanceiro } from '../usar-financeiro.js';
 import EnviarParaAprovacao from '../componentes/EnviarParaAprovacao.vue';
 import AlterarTituloPagar from '../componentes/AlterarTituloPagar.vue';
 import DevolucaoFornecedor from '../componentes/DevolucaoFornecedor.vue';
+import '../componentes/estilo-formularios.css';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../componentes/estilo-financeiro.css';
 
 const props = defineProps<{ id: string }>();
 const { t } = useI18n();
@@ -387,7 +390,3 @@ async function excluir() {
     <MensagemFaturamento :texto="mensagem" testid="tpd-mensagem" />
   </section>
 </template>
-
-<style src="../componentes/estilo-formularios.css"></style>
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../componentes/estilo-financeiro.css"></style>

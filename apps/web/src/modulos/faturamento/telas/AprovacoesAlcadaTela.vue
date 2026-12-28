@@ -17,6 +17,7 @@ import {
   lerPedidosAlcada,
   pedirAlcada,
 } from '../api-parametros-faturamento.js';
+import '../estilo-faturamento.css';
 
 const { t, n } = useI18n();
 const P = 'parametrosFaturamento.alcada';
@@ -224,5 +225,3 @@ const brl = (v: number) => n(v, { style: 'currency', currency: 'BRL' });
   align-items: center;
 }
 </style>
-
-<style src="../estilo-faturamento.css"></style>

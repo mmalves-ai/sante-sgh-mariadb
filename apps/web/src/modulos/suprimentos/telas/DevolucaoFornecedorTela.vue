@@ -22,6 +22,8 @@ import {
 import { novaChaveContrato } from '../api-contrato.js';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import { mensagensDevolucaoFornecedor as M } from '../i18n-devolucao-fornecedor.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-estoque.css';
 
 const fmt = (s: string, v: Record<string, string | number>) =>
   s.replace(/\{(\w+)\}/g, (_x, k: string) => String(v[k] ?? ''));
@@ -380,6 +382,3 @@ const registro = useMutation({
     </table>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-estoque.css"></style>

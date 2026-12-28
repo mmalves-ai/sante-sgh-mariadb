@@ -389,7 +389,9 @@ const MARCAS = ['exigeLateralidade', 'exigeExameImagem', 'exigePlano', 'obstetri
       >
     </div>
 
-    <p v-if="!lista.data.value && !lista.isError.value" role="status">{{ t('cirurgia.carregando') }}</p>
+    <template v-if="!lista.data.value">
+      <p v-if="!lista.isError.value" role="status">{{ t('cirurgia.carregando') }}</p>
+    </template>
     <p v-else-if="lista.data.value.itens.length === 0" data-testid="procedimentos-nenhum">
       {{ t('cirurgia.procedimentoCirurgico.nenhum') }}
     </p>

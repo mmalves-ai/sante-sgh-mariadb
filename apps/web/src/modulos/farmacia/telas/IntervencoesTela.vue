@@ -9,6 +9,8 @@ import { useI18n } from 'vue-i18n';
 import { lerMinhasIntervencoes, novaChave, responder } from '../api-farmacia.js';
 import ErroFarmacia from '../componentes/ErroFarmacia.vue';
 import { horario } from '../usar-farmacia.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../../suprimentos/telas/estilo-estoque.css';
 
 const { t } = useI18n();
 const lista = useQuery({
@@ -65,6 +67,3 @@ async function responderA(id: number, resposta: 'aceita' | 'recusada'): Promise<
     </article>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../../suprimentos/telas/estilo-estoque.css"></style>

@@ -27,6 +27,7 @@ import PaginacaoCadastro from '../../cadastro/componentes/PaginacaoCadastro.vue'
 import { carimboBr } from '../../cadastro/formato.js';
 import ErroFaturamento from '../componentes/ErroFaturamento.vue';
 import { importarRetornoSus, lerPainelAih, lerRetornosSus, tratarRetornoSus } from '../api-sus-aih.js';
+import '../estilo-faturamento.css';
 
 const { t } = useI18n();
 /** A primeira linha do arquivo de retorno (D-RETORNO-51): os nomes das colunas, como o arquivo traz. */
@@ -429,5 +430,3 @@ td {
   font-size: var(--sgh-fonte-pequena);
 }
 </style>
-
-<style src="../estilo-faturamento.css"></style>

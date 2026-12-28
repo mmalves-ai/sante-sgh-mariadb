@@ -8,6 +8,8 @@ import AvisoRouparia from '../componentes/AvisoRouparia.vue';
 import ErroRouparia from '../componentes/ErroRouparia.vue';
 import FormMovimentoRoupa from '../componentes/FormMovimentoRoupa.vue';
 import { usarPainelRouparia } from '../usar-rouparia.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-rouparia.css';
 
 const { t } = useI18n();
 const { painel, d, pode, motivoPode, aviso } = usarPainelRouparia();
@@ -37,9 +39,6 @@ const mensagem = ref<string | null>(null);
     <RouterLink to="/hotelaria/rouparia">{{ t('rouparia.celular.completa') }}</RouterLink>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-rouparia.css"></style>
 <style scoped>
 .app-rouparia {
   max-width: 36rem;

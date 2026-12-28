@@ -13,6 +13,8 @@ import ErroRouparia from '../componentes/ErroRouparia.vue';
 import NavRouparia from '../componentes/NavRouparia.vue';
 import { dataCurta, fmtKg, instanteCurto, itensTexto, menosDias } from '../regras-rouparia.js';
 import { OPCOES_TIPO, ROTULO_SITUACAO, ROTULO_TIPO, usarPainelRouparia } from '../usar-rouparia.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-rouparia.css';
 
 const { t } = useI18n();
 const { painel, d, pode, aviso, opcoesSetor, nomeSetor } = usarPainelRouparia();
@@ -161,6 +163,3 @@ async function cancelado(m: string): Promise<void> {
     </template>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-rouparia.css"></style>

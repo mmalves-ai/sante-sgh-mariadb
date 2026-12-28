@@ -46,7 +46,7 @@ export interface AlcanceCalculado {
   readonly descartes: readonly string[];
 }
 
-const IDENT = /^[A-Z][A-Z0-9_$]{0,62}$/;
+const IDENT = /^[A-Za-z_][A-Za-z0-9_$.-]{0,127}$/;
 const DML: readonly AcaoPrivilegioModulo[] = ['SELECT', 'INSERT', 'UPDATE', 'DELETE'];
 const ESCRITA = new Set(['INSERT', 'UPDATE', 'DELETE']);
 

@@ -26,6 +26,7 @@ import {
 import { pode } from '../../../casca/sessao/pode.js';
 import ErroFaturamento from '../componentes/ErroFaturamento.vue';
 import { data as dataBr } from '../usar-faturamento.js';
+import '../estilo-faturamento.css';
 
 const { t } = useI18n();
 const qc = useQueryClient();
@@ -433,5 +434,3 @@ async function anexar() {
   font-weight: 600;
 }
 </style>
-
-<style src="../estilo-faturamento.css"></style>

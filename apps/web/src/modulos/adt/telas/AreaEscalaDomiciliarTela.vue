@@ -31,6 +31,8 @@ import {
 import { pode } from '../../../casca/sessao/pode.js';
 import ErroAdt from '../componentes/ErroAdt.vue';
 import { hojeNoEstabelecimento, instanteTela } from '../../internacao/formato.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-formulario.css';
 
 const { t } = useI18n();
 const cliente = useQueryClient();
@@ -561,6 +563,3 @@ const vigenciaTxt = (inicio: string, fim: string | null) =>
     </ul>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-formulario.css"></style>

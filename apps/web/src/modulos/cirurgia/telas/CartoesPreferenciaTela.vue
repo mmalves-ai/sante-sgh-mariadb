@@ -467,7 +467,9 @@ const nomeOpcao = (xs: OpcaoCartao[] | undefined, id: number | null) =>
       :opcoes="opcoesFiltro"
       data-testid="cartao-filtro"
     />
-    <p v-if="!lista.data.value && !lista.isError.value" role="status">{{ t('cirurgia.carregando') }}</p>
+    <template v-if="!lista.data.value">
+      <p v-if="!lista.isError.value" role="status">{{ t('cirurgia.carregando') }}</p>
+    </template>
     <p v-else-if="lista.data.value.itens.length === 0" data-testid="cartoes-nenhum">
       {{ t('cirurgia.cartaoPreferencia.nenhum') }}
     </p>

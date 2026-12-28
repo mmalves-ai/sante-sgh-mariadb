@@ -29,6 +29,8 @@ import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import KitPadraoNoPedido from '../componentes/KitPadraoNoPedido.vue';
 import { chaveDoc, data, numero, qtd, usarSuprimentos } from '../usar-suprimentos.js';
 import { hojeNoEstabelecimento } from '../../internacao/formato.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-estoque.css';
 
 const { t } = useI18n();
 const cliente = useQueryClient();
@@ -336,6 +338,3 @@ const podeAtender = computed(() => gravacao.data.value?.operacoes['atenderRequis
     <ErroSuprimentos v-if="erro" :erro="erro" />
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-estoque.css"></style>

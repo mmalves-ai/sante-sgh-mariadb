@@ -30,6 +30,8 @@ import {
 import BuscaItem from '../componentes/BuscaItem.vue';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import { mensagensProducaoInterna as M } from '../i18n-producao-interna.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-estoque.css';
 
 const fmt = (s: string, v: Record<string, string | number>) =>
   s.replace(/\{(\w+)\}/g, (_x, k: string) => String(v[k] ?? ''));
@@ -522,6 +524,3 @@ const gravacaoKit = useMutation({
     </template>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-estoque.css"></style>

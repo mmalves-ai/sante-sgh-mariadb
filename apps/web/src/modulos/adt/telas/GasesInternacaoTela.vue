@@ -8,6 +8,8 @@ import { useI18n } from 'vue-i18n';
 import { lerAtendimentoDaInternacao } from '../api-gases.js';
 import ErroAdt from '../componentes/ErroAdt.vue';
 import GasesTela from './GasesTela.vue';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-formulario.css';
 
 const props = defineProps<{ reg: string }>();
 const { t } = useI18n();
@@ -31,6 +33,3 @@ const atd = useQuery({
     <p v-else role="status">{{ t('adt.gases.buscandoAtendimento') }}</p>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-formulario.css"></style>

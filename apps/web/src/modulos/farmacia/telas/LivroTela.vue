@@ -14,6 +14,8 @@ import { fecharLivro, lerLivro, novaChave, urlPdfLivro } from '../api-farmacia.j
 import AvisoFarmacia from '../componentes/AvisoFarmacia.vue';
 import ErroFarmacia from '../componentes/ErroFarmacia.vue';
 import { data, horario, qtd, usarFarmacia } from '../usar-farmacia.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../../suprimentos/telas/estilo-estoque.css';
 
 const { t } = useI18n();
 const { pode, motivoFuncionalidade } = usarFarmacia();
@@ -192,6 +194,3 @@ async function fechar(comoOficial: boolean): Promise<void> {
     </template>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../../suprimentos/telas/estilo-estoque.css"></style>

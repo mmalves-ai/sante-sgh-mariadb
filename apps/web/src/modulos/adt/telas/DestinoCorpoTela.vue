@@ -33,6 +33,8 @@ import {
 } from '../api-destino-corpo.js';
 import { pode } from '../../../casca/sessao/pode.js';
 import ErroAdt from '../componentes/ErroAdt.vue';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-formulario.css';
 
 const { t } = useI18n();
 const rota = useRoute();
@@ -522,6 +524,3 @@ const trocarUso = useMutation({
     </form>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-formulario.css"></style>

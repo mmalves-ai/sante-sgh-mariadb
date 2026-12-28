@@ -37,6 +37,9 @@ import {
 } from '../api-pagamento-eletronico.js';
 import BuscaCredor from '../componentes/BuscaCredor.vue';
 import { data, opcoesContas, reais, usarFinanceiro } from '../usar-financeiro.js';
+import '../componentes/estilo-formularios.css';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../componentes/estilo-financeiro.css';
 
 const { t } = useI18n();
 const qc = useQueryClient();
@@ -778,7 +781,3 @@ function cadastrarChave(tipo: 'fornecedor' | 'profissional') {
     </template>
   </section>
 </template>
-
-<style src="../componentes/estilo-formularios.css"></style>
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../componentes/estilo-financeiro.css"></style>

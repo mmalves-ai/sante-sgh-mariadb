@@ -27,6 +27,7 @@ import {
   SITUACOES_ENVIO_SUS_TELA,
   type SituacaoEnvioSusTela,
 } from '../api-sus-servico-web.js';
+import '../estilo-faturamento.css';
 
 const { t } = useI18n();
 const P = 'faturamentoSus.servicoWeb';
@@ -420,5 +421,3 @@ td {
   clip: rect(0 0 0 0);
 }
 </style>
-
-<style src="../estilo-faturamento.css"></style>

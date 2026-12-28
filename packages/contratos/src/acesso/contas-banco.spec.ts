@@ -35,7 +35,7 @@ describe('contas técnicas do banco (M59-F1)', () => {
     }
   });
 
-  it('uso medido: conta em maiúsculas, janela em dias ISO, sem campos a mais', () => {
+  it('uso medido: conta com o nome do MariaDB (minúsculas valem, espaço não), janela em dias ISO, sem campos a mais', () => {
     const ok = {
       conta: 'EXCEL_FIN',
       inicio: '2026-07-01',
@@ -46,7 +46,8 @@ describe('contas técnicas do banco (M59-F1)', () => {
       fonte: 'trace',
     };
     expect(esquemaUsoContaBanco.parse(ok)).toEqual(ok);
-    expect(esquemaUsoContaBanco.safeParse({ ...ok, conta: 'excel' }).success).toBe(false);
+    expect(esquemaUsoContaBanco.safeParse({ ...ok, conta: 'app_sante' }).success).toBe(true);
+    expect(esquemaUsoContaBanco.safeParse({ ...ok, conta: 'excel fin' }).success).toBe(false);
     expect(esquemaUsoContaBanco.safeParse({ ...ok, sessoes: -1 }).success).toBe(false);
     expect(esquemaUsoContaBanco.safeParse({ ...ok, extra: 1 }).success).toBe(false);
   });

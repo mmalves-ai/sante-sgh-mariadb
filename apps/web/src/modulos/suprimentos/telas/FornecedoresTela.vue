@@ -13,6 +13,8 @@ import AvisoSuprimentos from '../componentes/AvisoSuprimentos.vue';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import FornecedorCadastroPainel from '../componentes/FornecedorCadastroPainel.vue';
 import { mensagensCadastroFornecedor as MC } from '../i18n-cadastro-fornecedor.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-estoque.css';
 
 const { t } = useI18n();
 // O cadastro: o painel traz categorias, bancos e o que o usuário pode; a ficha abre pela busca ou vazia (novo).
@@ -223,6 +225,3 @@ const prestadores = useQuery({
     </template>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-estoque.css"></style>

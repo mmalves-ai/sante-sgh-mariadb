@@ -9,6 +9,9 @@ import { RouterLink } from 'vue-router';
 import ErroFaturamento from '../../faturamento/componentes/ErroFaturamento.vue';
 import { lerDemonstrativo, urlDemonstrativoPdf } from '../api-repasse.js';
 import { reais } from '../usar-repasse.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../../financeiro/componentes/estilo-formularios.css';
+import '../estilo-repasse.css';
 
 const props = defineProps<{ apuracao: string; beneficiario: string }>();
 const { t } = useI18n();
@@ -70,7 +73,3 @@ const pdf = computed(() => urlDemonstrativoPdf(Number(props.apuracao), Number(pr
     </template>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../../financeiro/componentes/estilo-formularios.css"></style>
-<style src="../estilo-repasse.css"></style>

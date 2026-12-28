@@ -9,6 +9,8 @@ import { useI18n } from 'vue-i18n';
 import { aprovarPedido, listarAprovacoes, novaChave } from '../api-suprimentos.js';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import { data, reais } from '../usar-suprimentos.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-estoque.css';
 
 const { t } = useI18n();
 const cliente = useQueryClient();
@@ -92,6 +94,3 @@ async function decidir(p: { id: number; ano: number; doc: number }, decisao: 'ap
     <ErroSuprimentos v-if="erro" :erro="erro" />
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-estoque.css"></style>

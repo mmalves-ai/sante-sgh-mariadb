@@ -46,6 +46,9 @@ import {
 import AvisoEspecialidade from '../componentes/AvisoEspecialidade.vue';
 import ErroEspecialidade from '../componentes/ErroEspecialidade.vue';
 import { dataLonga, instanteCurto, leitoTexto, numero } from '../regras-especialidades.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-especialidades.css';
+import '../../nutricao/componentes/estilo-correcao.css';
 
 const { t } = useI18n();
 const rota = useRoute();
@@ -826,10 +829,6 @@ const emAndamento = computed(
     </template>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-especialidades.css"></style>
-<style src="../../nutricao/componentes/estilo-correcao.css"></style>
 <style scoped>
 .versoes-anteriores {
   display: grid;

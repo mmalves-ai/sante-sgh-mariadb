@@ -24,6 +24,8 @@ import {
   ROTULO_CATEGORIA,
   usarPainelRouparia,
 } from '../usar-rouparia.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-rouparia.css';
 
 const { t } = useI18n();
 const cliente = useQueryClient();
@@ -251,6 +253,3 @@ async function gravar(): Promise<void> {
     </template>
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-rouparia.css"></style>

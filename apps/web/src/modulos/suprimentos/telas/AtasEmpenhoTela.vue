@@ -32,6 +32,8 @@ import ReferenciaEmpenhoPainel from '../componentes/ReferenciaEmpenhoPainel.vue'
 import { data, numero, qtd, reais } from '../usar-suprimentos.js';
 import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { pode } from '../../../casca/sessao/pode.js';
+import '../../agenda/componentes/estilo-agenda.css';
+import './estilo-estoque.css';
 
 // Os mesmos direitos que a API pede: registrar a ata e solicitar (conduzir); empenhar, anular e autorizar (homologar).
 const podeConduzir = computed(() => pode('suprimentos.licitacao.conduzir'));
@@ -458,6 +460,3 @@ async function confirmarAnulacao(e: EmpenhoTela): Promise<void> {
     <ReferenciaEmpenhoPainel :empenhos="empenhos" />
   </section>
 </template>
-
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="./estilo-estoque.css"></style>

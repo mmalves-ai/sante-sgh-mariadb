@@ -14,6 +14,9 @@ import MensagemFaturamento from '../../faturamento/componentes/MensagemFaturamen
 import { lerFilaAprovacao, listarBorderos, novaChave, pagarTitulos } from '../api-financeiro.js';
 import { type CamposBaixa, camposBaixaVazios, previaBaixa } from '../regras-baixa.js';
 import { data, opcoesContas, reais, usarFinanceiro } from '../usar-financeiro.js';
+import '../componentes/estilo-formularios.css';
+import '../../agenda/componentes/estilo-agenda.css';
+import '../componentes/estilo-financeiro.css';
 
 const { t } = useI18n();
 const qc = useQueryClient();
@@ -241,7 +244,3 @@ async function pagar() {
     <p v-else>{{ t('financeiro.nenhum') }}</p>
   </section>
 </template>
-
-<style src="../componentes/estilo-formularios.css"></style>
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
-<style src="../componentes/estilo-financeiro.css"></style>
