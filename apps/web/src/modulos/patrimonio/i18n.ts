@@ -114,6 +114,9 @@ export const mensagensPatrimonio = {
       ajuda:
         'A baixa é definitiva: o bem sai do inventário e deprecia até o mês anterior. Pede o termo ou laudo e a sua senha.',
       motivoCadastro: 'Motivo da baixa',
+      semMotivos:
+        'Não há motivo de baixa ativo no cadastro, e sem ele a baixa não pode ser confirmada. Cadastre ou reative um motivo e volte a esta ficha.',
+      irMotivos: 'Abrir os motivos de baixa do bem',
       termo: 'Número do termo ou laudo de baixa',
       venda: 'Valor de venda (se houver)',
       confirmar: 'Confirmar a baixa',

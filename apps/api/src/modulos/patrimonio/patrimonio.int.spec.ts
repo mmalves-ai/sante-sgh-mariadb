@@ -5,6 +5,7 @@
 // `formatarPlaqueta` real do domínio (o mesmo do serviço). A baixa grava o motivo de baixa do cadastro. As operações do
 // lote não publicam mensagem de saída: o outbox (integracao_mensagem) fica vazio para a entidade gravada.
 // SGH_NUCLEO_SEM_BANCO=1 pula este arquivo.
+import { readFileSync } from 'node:fs';
 import { formatarPlaqueta } from '@sgh/dominio-patrimonio';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -44,6 +45,34 @@ describe.skipIf(SEM_BANCO_PAT)('porta própria do patrimônio (MariaDB, cliente 
   });
   afterAll(async () => {
     await encerrarMassaPatrimonio(m);
+  });
+
+  it('todo cliente tem motivo de baixa de fábrica para cada tipo, e a migração pode rodar de novo', async () => {
+    const c = contextoPat(M());
+    const migracao = readFileSync(
+      new URL(
+        '../../../../../db/migracoes/14_FIN/99zzb_motivos_baixa_bem_nativos_tabelas.sql',
+        import.meta.url,
+      ),
+      'utf8',
+    );
+    const aplicar = () =>
+      M().nucleo.escrever({ cliente: CLIENTE_PAT, correlacao: 'int-motivos-baixa' }, (e) =>
+        e.executar(migracao, []),
+      );
+    await aplicar();
+    const antes = (await porta.dominios(c)).motivosBaixa;
+    expect([...new Set(antes.map((x) => x.tipo))].sort()).toEqual([
+      'doacao',
+      'furto',
+      'obsolescencia',
+      'outro',
+      'perda',
+      'sinistro',
+      'venda',
+    ]);
+    await aplicar();
+    expect((await porta.dominios(c)).motivosBaixa).toEqual(antes);
   });
 
   const bemNovo = (plaqueta: string | null, centro: number): BemNovo => ({

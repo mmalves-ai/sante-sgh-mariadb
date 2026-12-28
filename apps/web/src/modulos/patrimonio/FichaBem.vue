@@ -403,6 +403,12 @@ async function confirmarBaixa() {
       <form v-if="baixando" class="bloco" data-testid="ficha-form-baixa" @submit.prevent>
         <h3>{{ t('patrimonio.ficha.baixa.titulo') }}</h3>
         <p class="secundario">{{ t('patrimonio.ficha.baixa.ajuda') }}</p>
+        <p v-if="opcoesMotivoBaixa.length === 0" role="alert" data-testid="baixa-sem-motivos">
+          {{ t('patrimonio.ficha.baixa.semMotivos') }}
+          <RouterLink to="/cadastros/dominios/financeiro/motivoBaixaBem" data-testid="baixa-ir-motivos">{{
+            t('patrimonio.ficha.baixa.irMotivos')
+          }}</RouterLink>
+        </p>
         <div class="campos">
           <SanteData
             v-model="baixa.data"

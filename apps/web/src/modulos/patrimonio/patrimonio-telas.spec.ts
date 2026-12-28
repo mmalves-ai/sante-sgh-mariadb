@@ -632,6 +632,7 @@ describe('tela dos bens', () => {
     expect(w.find('[data-testid="ficha-mensagem"]').text()).toContain('gravados');
 
     await clicar(w, 'ficha-baixar');
+    expect(w.find('[data-testid="baixa-sem-motivos"]').exists()).toBe(false);
     expect(w.find('[data-testid="baixa-confirmar"]').attributes('disabled')).toBeDefined();
     await digitar(w, 'baixa-termo', 'LAUDO-9');
     await digitar(w, 'baixa-motivo', 'Obsolescência sintética');
@@ -658,6 +659,23 @@ describe('tela dos bens', () => {
       '/api/patrimonio/bens/1/termo-baixa',
     );
     expect(w.find('[data-testid="ficha-baixar"]').exists()).toBe(false);
+  });
+
+  it('sem motivo de baixa ativo, o formulário diz por que não confirma e leva ao cadastro', async () => {
+    simular((u) =>
+      u.startsWith('/api/patrimonio/apoio') ? { corpo: { ...apoio(), motivosBaixa: [] } } : null,
+    );
+    const w = montar(BensTela);
+    await flushPromises();
+    await flushPromises();
+    await clicar(w, 'bem-abrir-1');
+    await flushPromises();
+    await clicar(w, 'ficha-baixar');
+    expect(w.find('[data-testid="baixa-confirmar"]').attributes('disabled')).toBeDefined();
+    expect(w.find('[data-testid="baixa-sem-motivos"]').text()).toContain('Não há motivo de baixa ativo');
+    expect(w.find('[data-testid="baixa-ir-motivos"]').attributes('href')).toBe(
+      '/cadastros/dominios/financeiro/motivoBaixaBem',
+    );
   });
 
   it('a recusa conhecida aparece com o texto da tela', async () => {
