@@ -78,6 +78,38 @@ const texto = (v: unknown) => (v === null || v === undefined ? '' : String(v));
 const vigente = (a: string) =>
   `${a}.vigencia_inicio <= CURRENT_DATE AND (${a}.vigencia_fim IS NULL OR ${a}.vigencia_fim >= CURRENT_DATE)`;
 
+/** O módulo pelo prefixo do código da permissão (`suprimentos.pedido.ler` → `suprimentos`). */
+export const moduloDaAcao = (codigo: string): string => codigo.split('.')[0] ?? codigo;
+
+/** Faixa dos ids dos grupos por prefixo, longe dos ids de modulo_sistema. */
+const BASE_GRUPO = 1_000_000_000;
+
+/**
+ * O carregador do catálogo grava a ação SEM módulo (modulo_sistema_id nulo: os recortes de acesso por módulo dependem
+ * disso para falhar fechados). Para a tela, a ação sem módulo entra no módulo cujo código é o prefixo dela ou, quando
+ * ele não está em modulo_sistema, num grupo próprio do prefixo (id estável: o da primeira ação).
+ */
+function agruparPorPrefixo(
+  modulos: readonly (ModuloLido & { readonly codigo: string })[],
+  acoes: readonly AcaoLida[],
+): { modulos: ModuloLido[]; acoes: AcaoLida[] } {
+  const porCodigo = new Map(modulos.map((m) => [m.codigo, m.id]));
+  const grupos = new Map<string, ModuloLido>();
+  const comModulo = acoes.map((a) => {
+    if (a.modulo !== null) return a;
+    const prefixo = moduloDaAcao(a.codigo);
+    const id = porCodigo.get(prefixo) ?? grupos.get(prefixo)?.id ?? BASE_GRUPO + a.id;
+    if (id >= BASE_GRUPO && !grupos.has(prefixo))
+      grupos.set(prefixo, { id, nome: prefixo, sistema: prefixo });
+    return { ...a, modulo: id };
+  });
+  const novos = [...grupos.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  return {
+    modulos: [...modulos.map(({ id, nome, sistema }) => ({ id, nome, sistema })), ...novos],
+    acoes: comModulo,
+  };
+}
+
 export class LeituraAcesso {
   private catalogoLido: Promise<Catalogo> | null = null;
   constructor(
@@ -113,14 +145,14 @@ export class LeituraAcesso {
           [],
           { teto: TETO_ACOES },
         );
-        return {
-          em: this.agora(),
-          modulos: modulos.map((m) => ({
+        const lidos = agruparPorPrefixo(
+          modulos.map((m) => ({
             id: Number(m['id']),
+            codigo: texto(m['codigo']),
             nome: texto(m['descricao']),
             sistema: texto(m['area']) || texto(m['codigo']),
           })),
-          acoes: acoes.map((a) => ({
+          acoes.map((a) => ({
             id: Number(a['id']),
             modulo: a['modulo_sistema_id'] === null ? null : Number(a['modulo_sistema_id']),
             codigo: texto(a['codigo']),
@@ -129,7 +161,8 @@ export class LeituraAcesso {
             ativa: verdadeiro(a['ativo']),
             permissionavel: verdadeiro(a['permissionavel']),
           })),
-        };
+        );
+        return { em: this.agora(), ...lidos };
       });
     })();
     this.catalogoLido = p;

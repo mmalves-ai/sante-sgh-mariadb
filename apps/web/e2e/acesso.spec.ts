@@ -60,7 +60,7 @@ test.describe('permissões do legado e quebra de vidro @M06', () => {
     ).toBeVisible();
     const seletor = page.getByLabel('Módulo');
     await expect.poll(async () => (await rotulosDoCombo(seletor)).length).toBeGreaterThan(1);
-    await escolher(seletor, { rotulo: /^pep \(/ });
+    await escolher(seletor, { rotulo: /^Prontuário do paciente \(/ });
     const arvore = page.getByTestId('arvore-mapa');
     await expect(arvore).toContainText('pep.modulo.acessar');
     const { modulos } = (await (await page.request.get('/api/acesso/mapa')).json()) as {

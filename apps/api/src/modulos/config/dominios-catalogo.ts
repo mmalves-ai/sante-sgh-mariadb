@@ -14,6 +14,7 @@ import {
 import type { AcaoDominio, CampoDescrito, NaturezaDominio, SubitemDominio, ValorCampo } from '@sgh/contratos';
 import { CADASTROS_ESTRUTURA, type CadastroEstrutura } from './dominios-estrutura.js';
 import { TABELAS_DOMINIO } from './dominios-tabelas.js';
+import { valoresAceitos } from './dominios-valores.js';
 
 /** Coluna como o information_schema a descreve (só o que a declaração usa). */
 export interface ColunaMeta {
@@ -30,6 +31,8 @@ export interface ColunaMeta {
   readonly gerada: boolean;
   /** Tabela referenciada pela FK da coluna, quando há. */
   readonly referencia: string | null;
+  /** Valores que a regra do banco aceita na coluna (CHECK com lista), na ordem da regra. */
+  readonly valores?: readonly string[];
 }
 
 export interface CampoDominio extends CampoDescrito {
@@ -348,6 +351,8 @@ export function campoDaColuna(c: ColunaMeta, recursoDe: (tabela: string) => stri
   if (c.tipo === 'time') return { ...base, tipo: 'hora' };
   if (c.tipo === 'datetime' || c.tipo === 'timestamp')
     return { ...base, tipo: 'texto', editavel: false, naInclusao: false };
+  if (c.valores?.length && c.coluna !== 'codigo')
+    return { ...base, tipo: 'letra', valores: valoresAceitos(c.valores) };
   if (['varchar', 'char', 'text', 'mediumtext', 'tinytext'].includes(c.tipo))
     return { ...base, tipo: 'texto', ...(c.tamanho ? { maxBytes: c.tamanho } : {}) };
   return null;

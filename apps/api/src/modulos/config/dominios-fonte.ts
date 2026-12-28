@@ -34,6 +34,7 @@ import {
   tabelasDeDominio,
   valorParaTela,
 } from './dominios-catalogo.js';
+import { listaDaRegra } from './dominios-valores.js';
 
 export const FONTE_DOMINIOS = Symbol('FONTE_DOMINIOS');
 
@@ -288,11 +289,23 @@ export class FonteDominiosPropria implements FonteDominios {
         nomes,
         { teto: 100_000 },
       );
+      const regras = await l.consultar<{ tabela: string; regra: string }>(
+        `SELECT TABLE_NAME AS tabela, CHECK_CLAUSE AS regra FROM information_schema.CHECK_CONSTRAINTS
+          WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME IN (${marcas})`,
+        nomes,
+        { teto: 100_000 },
+      );
+      const aceitos = new Map<string, readonly string[]>();
+      for (const r of regras) {
+        const lista = listaDaRegra(String(r.regra));
+        if (lista) aceitos.set(`${r.tabela}.${lista.coluna}`, lista.valores);
+      }
       const porTabela = new Map<string, ColunaMeta[]>();
       for (const c of colunas) {
         const t = String(c['tabela']);
         const ref = fks.find((f) => f.tabela === t && f.coluna === c['coluna']);
         const lista = porTabela.get(t) ?? [];
+        const valores = aceitos.get(`${t}.${String(c['coluna'])}`);
         lista.push({
           coluna: String(c['coluna']),
           tipo: String(c['tipo']).toLowerCase(),
@@ -304,6 +317,7 @@ export class FonteDominiosPropria implements FonteDominios {
           comentario: String(c['comentario'] ?? ''),
           gerada: /GENERATED|VIRTUAL|PERSISTENT|STORED/i.test(String(c['extra'] ?? '')),
           referencia: ref ? String(ref.referencia) : null,
+          ...(valores ? { valores } : {}),
         });
         porTabela.set(t, lista);
       }
@@ -665,7 +679,14 @@ export function dominiosSinteticos(): DominioDeclarado[] {
     'criticidade_area',
     'HOT',
     'Classificação de risco da área para limpeza (crítica, semicrítica, não crítica)',
-    [...BASICAS, col('classificacao_sanitaria', 'varchar', { tamanho: 30 }), ...AUDITORIA],
+    [
+      ...BASICAS,
+      col('classificacao_sanitaria', 'varchar', {
+        tamanho: 30,
+        valores: ['critica', 'semicritica', 'nao_critica'],
+      }),
+      ...AUDITORIA,
+    ],
   );
   const limpeza = declararDominio(
     'modalidade_limpeza',
@@ -673,7 +694,10 @@ export function dominiosSinteticos(): DominioDeclarado[] {
     'Tipo de limpeza (concorrente, terminal, desinfecção) com tempo previsto',
     [
       ...BASICAS,
-      col('tipo', 'varchar', { tamanho: 30 }),
+      col('tipo', 'varchar', {
+        tamanho: 30,
+        valores: ['concorrente', 'terminal', 'imediata', 'desinfeccao', 'programada'],
+      }),
       col('tempo_previsto_minutos', 'smallint', { tipoColuna: 'smallint(5) unsigned' }),
       col('criticidade_area_id', 'bigint', {
         nulo: true,
@@ -689,7 +713,15 @@ export function dominiosSinteticos(): DominioDeclarado[] {
     'carater_cirurgia',
     'CC',
     'Caráter da cirurgia (eletiva, urgência, emergência, acidente)',
-    [...BASICAS, col('natureza', 'varchar', { tamanho: 30 }), ...AUDITORIA],
+    [
+      ...BASICAS,
+      col('natureza', 'varchar', {
+        tamanho: 30,
+        temPadrao: true,
+        valores: ['eletiva', 'urgencia', 'emergencia', 'acidente', 'outro'],
+      }),
+      ...AUDITORIA,
+    ],
   );
   const preparo = declararDominio('orientacao_preparo', 'SADT', 'Orientações de preparo do exame', [
     ...BASICAS,
@@ -763,14 +795,14 @@ export function fonteDominiosMemoria(): FonteDominios {
     descricao: 'Área não crítica (sintética)',
     classificacao_sanitaria: 'nao_critica',
   });
-  for (const [codigo, descricao, tempo, criticidade] of [
-    ['CONC', 'Concorrente (sintética)', 30, null],
-    ['TERM', 'Terminal (sintética)', 60, critica],
-    ['DESINF', 'Desinfecção (sintética)', 90, null],
+  for (const [codigo, descricao, tipo, tempo, criticidade] of [
+    ['CONC', 'Concorrente (sintética)', 'concorrente', 30, null],
+    ['TERM', 'Terminal (sintética)', 'terminal', 60, critica],
+    ['DESINF', 'Desinfecção (sintética)', 'desinfeccao', 90, null],
   ] as const)
     semear('modalidade_limpeza', codigo, {
       descricao,
-      tipo: 'limpeza',
+      tipo,
       tempo_previsto_minutos: tempo,
       criticidade_area_id: criticidade,
       exige_inspecao: false,

@@ -35,6 +35,8 @@ const ctx = (): ContextoDominio => ({
 async function limpar(): Promise<void> {
   await nucleo!.escrever({ cliente: CLIENTE, correlacao: 'limpeza-f22-0103' }, async (e) => {
     await e.executar("DELETE FROM aparelho_radioterapia WHERE codigo LIKE 'F22O103%'");
+    for (const t of ['modalidade_limpeza', 'carater_cirurgia', 'criticidade_area'])
+      await e.executar(`DELETE FROM ${t} WHERE codigo LIKE 'F22O103%'`);
     await e.executar("DELETE FROM setor_funcional WHERE codigo LIKE 'F22O103%'");
     await e.executar("DELETE FROM grau_priorizacao_gut WHERE codigo LIKE 'F22O103%'");
     await e.executar("DELETE FROM dimensao_priorizacao_gut WHERE codigo LIKE 'F22O103%'");
@@ -316,5 +318,43 @@ describe.skipIf(SEM_BANCO)('CRUD genérico no banco: contrato de efeito', () => 
       natureza: 'sistema',
       acoes: ['ler', 'exportar'],
     });
+  });
+
+  it('campo com lista de valores na regra do banco: a mesma lista na memória, a massa da memória cabe e cada valor grava', async () => {
+    const fonte = new FonteDominiosPropria(nucleo!, CLIENTE);
+    const memoria = fonteDominiosMemoria();
+    const cat = await fonte.catalogo();
+    const catMemoria = await memoria.catalogo();
+    const casos = [
+      ['modalidade_limpeza', 'tipo', { tempoPrevistoMinutos: 45 }],
+      ['carater_cirurgia', 'natureza', {}],
+      ['criticidade_area', 'classificacaoSanitaria', {}],
+    ] as const;
+    for (const [tabela, campo, resto] of casos) {
+      const d = cat.find((x) => x.tabela === tabela)!;
+      const dm = catMemoria.find((x) => x.tabela === tabela)!;
+      const c = d.campos.find((x) => x.campo === campo)!;
+      expect(c, tabela).toMatchObject({ tipo: 'letra' });
+      expect(
+        dm.campos.find((x) => x.campo === campo)!,
+        tabela,
+      ).toMatchObject({
+        tipo: 'letra',
+        obrigatorio: c.obrigatorio,
+        valores: c.valores,
+      });
+      const aceitos = c.valores!.map((v) => v.valor);
+      const massa = await memoria.listar(H, dm, true);
+      for (const i of massa.itens) expect(aceitos, `${tabela} ${i.codigo}`).toContain(i.valores[campo]);
+      for (const [n, valor] of aceitos.entries()) {
+        const codigo = `F22O103L${n}`;
+        await fonte.incluir(
+          ctx(),
+          d,
+          valoresParaBanco(d, { codigo, descricao: 'Sintético', [campo]: valor, ...resto }, 'incluir'),
+        );
+        expect((await fonte.item(H, d, codigo))?.valores[campo]).toBe(valor);
+      }
+    }
   });
 });

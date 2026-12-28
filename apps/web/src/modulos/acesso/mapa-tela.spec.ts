@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // "Permissões, menus e papéis SBIS": a ação fora de uso aparece com o motivo que a API manda, ao lado da permissão
 // (antes a tela só mostrava o motivo quando não havia permissão, e no modelo próprio toda ação tem uma).
-import { criarI18n, instalarUi, resolverMarca } from '@sgh/ui';
+import { criarI18n, instalarUi, resolverMarca, SanteSelecao } from '@sgh/ui';
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -58,6 +58,11 @@ describe('mapa de permissões', () => {
       },
     });
     await flushPromises();
+    // O módulo que só tem o prefixo do código aparece com o nome dele, não com a sigla.
+    expect(w.findComponent(SanteSelecao).props('opcoes')).toContainEqual({
+      valor: '1',
+      rotulo: 'Prontuário do paciente (SGH, 3)',
+    });
     const linhas = w.findAll('[data-testid="arvore-mapa"] li').map((l) => l.text());
     expect(linhas[0]).toBe('Ação sintética 1pep.a.ler');
     expect(linhas[1]).toContain('pep.b.ler');

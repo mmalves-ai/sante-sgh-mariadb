@@ -185,6 +185,7 @@
     "src/modulos/config/configuracao-propria.ts",
     "src/modulos/config/dominios-catalogo.ts",
     "src/modulos/config/dominios-tabelas.ts",
+    "src/modulos/config/dominios-valores.ts",
     "src/modulos/config/configuracao-propria.int.spec.ts",
     "src/modulos/config/dominios-propria.int.spec.ts",
     "src/modulos/config/dominios-catalogo.spec.ts",

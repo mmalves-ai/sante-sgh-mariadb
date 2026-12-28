@@ -7,6 +7,7 @@ import { useQuery } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import MensagemErro from '../../../casca/MensagemErro.vue';
+import { nomeDoModulo } from '../../administracao/perfis-acesso-tela.js';
 import { buscarMapa } from '../api-acesso.js';
 
 const { t } = useI18n();
@@ -19,7 +20,7 @@ const opcoesModulo = computed(() => [
   { valor: '', rotulo: t('acesso.mapa.escolha') },
   ...(consulta.data.value?.modulos ?? [])
     .filter((m) => m.opcoes > 0)
-    .map((m) => ({ valor: String(m.id), rotulo: `${m.nome} (${m.sistema}, ${m.opcoes})` })),
+    .map((m) => ({ valor: String(m.id), rotulo: `${nomeDoModulo(m.nome)} (${m.sistema}, ${m.opcoes})` })),
 ]);
 const nos = computed(() => consulta.data.value?.nos ?? []);
 </script>
@@ -55,8 +56,14 @@ const nos = computed(() => consulta.data.value?.nos ?? []);
 }
 .arvore li {
   display: flex;
-  gap: var(--sgh-espaco-2);
+  flex-wrap: wrap;
+  gap: 0 var(--sgh-espaco-2);
   padding-block: 2px;
+}
+/* O código da permissão é uma palavra só (até 103 letras): quebra na linha em vez de alargar a página. */
+.arvore li > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .arvore code {
   color: var(--sgh-texto-secundario);

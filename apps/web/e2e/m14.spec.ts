@@ -33,7 +33,7 @@ test.describe('domínios em massa, consultas e matriz @M14', () => {
     const form = page.getByTestId('form-dominio');
     await form.getByLabel('Código').fill('E2E');
     await form.getByLabel('Descrição').fill('Caráter sintético E2E');
-    await form.getByLabel('Natureza').fill('eletiva');
+    await escolher(form.getByTestId('campo-natureza'), { rotulo: 'Eletiva' });
     await form.getByTestId('botao-salvar').click();
     await expect(page.getByTestId('mensagem-dominio')).toContainText('Incluído com o código');
     const linha = page

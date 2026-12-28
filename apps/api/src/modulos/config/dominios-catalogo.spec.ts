@@ -17,6 +17,8 @@ import {
   valorParaTela,
   valoresParaBanco,
 } from './dominios-catalogo.js';
+import { fonteDominiosMemoria } from './dominios-fonte.js';
+import { listaDaRegra, rotuloDoValor } from './dominios-valores.js';
 
 const col = (coluna: string, tipo: string, o: Partial<ColunaMeta> = {}): ColunaMeta => ({
   coluna,
@@ -351,6 +353,33 @@ describe('cadastros de estrutura (bloco, unidade de internação, centro de cust
     expect(setor.campos.map((c) => c.campo)).toEqual(['codigo', 'nome', 'tipo', 'numeracaoAutomatica']);
     expect(() => valoresParaBanco(setor, { tipo: 'inventado' }, 'alterar')).toThrow(ErroValorCampo);
     expect(valoresParaBanco(setor, { tipo: 'imagem' }, 'alterar')).toEqual({ tipo: 'imagem' });
+  });
+
+  it('coluna com lista de valores no banco vira escolha com rótulo em português e recusa outro valor', async () => {
+    const regra = "`tipo` in ('concorrente','terminal','desinfeccao','nao_critica')";
+    expect(listaDaRegra(regra)).toEqual({
+      coluna: 'tipo',
+      valores: ['concorrente', 'terminal', 'desinfeccao', 'nao_critica'],
+    });
+    expect(listaDaRegra("`grau` is null or `grau` in ('alto','medio')")?.valores).toEqual(['alto', 'medio']);
+    expect(listaDaRegra("`gera` = 0 or `tipo` in ('compra','outra')")).toBeNull();
+    expect(listaDaRegra("`a` is null or `b` in ('x')")).toBeNull();
+    expect(listaDaRegra('`sinal` in (-1,0,1)')).toBeNull();
+    const cat = await fonteDominiosMemoria().catalogo();
+    const d = cat.find((x) => x.tabela === 'modalidade_limpeza')!;
+    const tipo = d.campos.find((c) => c.campo === 'tipo')!;
+    expect(tipo).toMatchObject({ tipo: 'letra', obrigatorio: true });
+    expect(tipo.valores).toContainEqual({ valor: 'desinfeccao', rotulo: 'Desinfecção' });
+    expect(() => valoresParaBanco(d, { tipo: 'limpeza' }, 'alterar')).toThrow(ErroValorCampo);
+    expect(valoresParaBanco(d, { tipo: 'terminal' }, 'alterar')).toEqual({ tipo: 'terminal' });
+  });
+
+  it('rótulo do valor: acento, sigla, expressão pronta e código sem letra', () => {
+    expect(
+      ['nao_critica', 'uti_adulto', 'pre_faturamento', 'balcao', 'email', 'variavel', 'AB', '01'].map(
+        rotuloDoValor,
+      ),
+    ).toEqual(['Não crítica', 'UTI adulto', 'Pré-faturamento', 'Balcão', 'E-mail', 'Variável', 'AB', '01']);
   });
 
   it('campo com padrão no banco: vazio na inclusão fica com o padrão; na alteração é recusado, nunca nulo', () => {

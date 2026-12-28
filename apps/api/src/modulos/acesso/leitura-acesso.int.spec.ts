@@ -130,4 +130,34 @@ describe.skipIf(SEM_BANCO)('leitura própria das telas de consulta do acesso (cl
       expect.objectContaining({ opcao: ids.acoes[0], permissao: ids.codigo, exclusao: null }),
     );
   });
+
+  it('ação carregada sem módulo entra pelo prefixo do código: nenhuma ação do catálogo fica fora do mapa', async () => {
+    const semModulo = 'l0203y.teste.ver';
+    const total = await nucleo.escrever({ cliente: CLIENTE, correlacao: 'preparo-l0203g' }, async (e) => {
+      await garantir(
+        e,
+        'SELECT id FROM acao_sistema WHERE codigo = ?',
+        [semModulo],
+        "INSERT INTO acao_sistema (codigo, descricao, tipo_acao, criado_em) VALUES (?, 'Ação sintética sem módulo', 'ver', ?)",
+        [semModulo, new Date()],
+      );
+      return Number((await e.uma<{ n: number }>('SELECT COUNT(*) AS n FROM acao_sistema'))!.n);
+    });
+    try {
+      const leitura = new LeituraAcesso({
+        cliente: CLIENTE,
+        lerSomente: (c, fn) => nucleo.lerSomente(c, fn),
+      });
+      const modulos = await leitura.modulos(EST);
+      expect(new Set(modulos.map((m) => m.id)).size).toBe(modulos.length);
+      expect(modulos.reduce((n, m) => n + m.opcoes, 0)).toBe(total);
+      const grupo = modulos.find((m) => m.nome === 'l0203y')!;
+      expect(grupo.opcoes).toBe(1);
+      expect((await leitura.mapa(EST, grupo.id)).map((n) => n.permissao)).toEqual([semModulo]);
+    } finally {
+      await nucleo.escrever({ cliente: CLIENTE, correlacao: 'limpeza-l0203g' }, (e) =>
+        e.executar('DELETE FROM acao_sistema WHERE codigo = ?', [semModulo]),
+      );
+    }
+  });
 });

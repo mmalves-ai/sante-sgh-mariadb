@@ -33,7 +33,7 @@ test.describe('CRUD genérico, parâmetros e funcionalidades @M08', () => {
     const form = page.getByTestId('form-dominio');
     await form.getByLabel('Código').fill('E2E-1');
     await form.getByLabel('Descrição').fill('Limpeza sintética E2E');
-    await form.getByLabel('Tipo').fill('terminal');
+    await escolher(form.getByTestId('campo-tipo'), { rotulo: 'Terminal' });
     await form.getByTestId('campo-tempoPrevistoMinutos').fill('45');
     await semViolacaoAxe(page, 'formulário de inclusão');
     await form.getByTestId('botao-salvar').click();
@@ -43,7 +43,7 @@ test.describe('CRUD genérico, parâmetros e funcionalidades @M08', () => {
     await page.getByTestId('botao-incluir').click();
     await form.getByLabel('Código').fill('E2E-1');
     await form.getByLabel('Descrição').fill('Outra limpeza');
-    await form.getByLabel('Tipo').fill('terminal');
+    await escolher(form.getByTestId('campo-tipo'), { rotulo: 'Terminal' });
     await form.getByTestId('campo-tempoPrevistoMinutos').fill('30');
     await form.getByTestId('botao-salvar').click();
     await expect(form.getByText(/Já existe um item com este código/)).toBeVisible();
