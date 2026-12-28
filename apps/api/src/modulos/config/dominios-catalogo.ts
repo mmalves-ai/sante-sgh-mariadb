@@ -12,6 +12,7 @@ import {
   SUBITENS_DOMINIOS,
 } from '@sgh/contratos';
 import type { AcaoDominio, CampoDescrito, NaturezaDominio, SubitemDominio, ValorCampo } from '@sgh/contratos';
+import { CADASTROS_ESTRUTURA, type CadastroEstrutura } from './dominios-estrutura.js';
 import { TABELAS_DOMINIO } from './dominios-tabelas.js';
 
 /** Coluna como o information_schema a descreve (só o que a declaração usa). */
@@ -36,6 +37,8 @@ export interface CampoDominio extends CampoDescrito {
   readonly booleano?: boolean;
   /** Tabela referenciada (só no servidor; nunca vai à resposta). */
   readonly tabelaReferencia?: string;
+  /** Coluna sem nulo e com padrão no banco: vazio na inclusão fica com o padrão; na alteração, é recusado. */
+  readonly vazioUsaPadrao?: boolean;
 }
 
 export interface DominioDeclarado {
@@ -53,6 +56,9 @@ export interface DominioDeclarado {
   /** estabelecimento_id NOT NULL: a inclusão grava o estabelecimento da sessão; nulo: a linha vale para a rede. */
   readonly estabelecimentoObrigatorio: boolean;
   readonly exclusaoLogica: boolean;
+  /** Cadastro de estrutura (dominios-estrutura.ts): a coluna do nome e as regras próprias. */
+  readonly colunaNome?: string;
+  readonly estrutura?: CadastroEstrutura;
 }
 
 /** Área do modelo → módulo dono (prefixo das permissões `<modulo>.<recurso>.<acao>`). */
@@ -312,6 +318,7 @@ export function campoDaColuna(c: ColunaMeta, recursoDe: (tabela: string) => stri
     naInclusao: true,
     naLista: c.coluna === 'codigo' || c.coluna === 'descricao',
     ...(c.coluna === 'codigo' ? { codigo: 'manual' as const } : {}),
+    ...(!c.nulo && c.temPadrao ? { vazioUsaPadrao: true } : {}),
   };
   if (c.referencia)
     return {
@@ -350,6 +357,7 @@ export function campoDaColuna(c: ColunaMeta, recursoDe: (tabela: string) => stri
 export function tabelasDeDominio(): ReadonlyMap<string, string> {
   const m = new Map<string, string>();
   for (const [area, tabelas] of Object.entries(TABELAS_DOMINIO)) for (const t of tabelas) m.set(t, area);
+  for (const t of Object.keys(CADASTROS_ESTRUTURA)) m.set(t, '');
   return m;
 }
 
@@ -364,6 +372,8 @@ export function declararDominio(
   colunas: readonly ColunaMeta[],
   recursoDe: (tabela: string) => string = recursoDaTabela,
 ): DominioDeclarado | null {
+  const estrutura = CADASTROS_ESTRUTURA[tabela];
+  if (estrutura) return declararEstrutura(tabela, estrutura, colunas, recursoDe);
   const nomes = new Set(colunas.map((c) => c.coluna));
   const modulo = MODULO_DA_AREA[area];
   if (!modulo || !['codigo', 'descricao', 'ativo', 'versao'].every((c) => nomes.has(c))) return null;
@@ -383,6 +393,47 @@ export function declararDominio(
     porEstabelecimento: est !== undefined,
     estabelecimentoObrigatorio: est !== undefined && !est.nulo,
     exclusaoLogica: nomes.has('excluido_em'),
+  };
+}
+
+/** Cadastro de estrutura: só as colunas declaradas, com os rótulos, os valores e os limites próprios. */
+function declararEstrutura(
+  tabela: string,
+  c: CadastroEstrutura,
+  colunas: readonly ColunaMeta[],
+  recursoDe: (tabela: string) => string,
+): DominioDeclarado | null {
+  const porNome = new Map(colunas.map((x) => [x.coluna, x]));
+  if (!['codigo', 'ativo', 'versao', 'estabelecimento_id'].every((x) => porNome.has(x))) return null;
+  const campos = Object.entries(c.campos).flatMap(([coluna, x]): CampoDominio[] => {
+    const meta = porNome.get(coluna);
+    const base = meta ? campoDaColuna(meta, recursoDe) : null;
+    if (!base) return [];
+    return [
+      {
+        ...base,
+        rotulo: x.rotulo,
+        naLista: coluna === 'codigo' || x.naLista === true,
+        ...(x.valores ? { tipo: 'letra' as const, valores: [...x.valores] } : {}),
+        ...(x.minimo !== undefined ? { minimo: x.minimo } : {}),
+        ...(x.maximo !== undefined ? { maximo: x.maximo } : {}),
+      },
+    ];
+  });
+  return {
+    modulo: c.modulo,
+    recurso: c.recurso,
+    tabela,
+    rotulo: { ...c.rotulo },
+    subitem: c.subitem,
+    natureza: 'editavel',
+    acoes: ['ler', 'criar', 'editar', 'inativar', 'exportar'],
+    campos,
+    porEstabelecimento: true,
+    estabelecimentoObrigatorio: true,
+    exclusaoLogica: porNome.has('excluido_em'),
+    colunaNome: porNome.has('nome') ? 'nome' : 'descricao',
+    estrutura: c,
   };
 }
 
@@ -442,8 +493,8 @@ export function valoresParaBanco(
     }
     const vazio = bruto === null || (typeof bruto === 'string' && bruto.trim() === '');
     if (vazio) {
-      if (c.obrigatorio) erros.push(c.campo);
-      else saida[c.coluna] = null;
+      if (c.obrigatorio || (c.vazioUsaPadrao && modo === 'alterar')) erros.push(c.campo);
+      else if (!c.vazioUsaPadrao) saida[c.coluna] = null;
       continue;
     }
     const v = typeof bruto === 'string' ? bruto.trim() : bruto;
@@ -452,7 +503,8 @@ export function valoresParaBanco(
     if (c.booleano) {
       ok = v === 'sim' || v === 'nao';
       valor = v === 'sim';
-    } else if (c.tipo === 'inteiro' || c.tipo === 'referencia') {
+    } else if (c.valores) ok = c.valores.some((x) => x.valor === v);
+    else if (c.tipo === 'inteiro' || c.tipo === 'referencia') {
       const n = typeof v === 'number' ? v : Number(v);
       ok =
         Number.isSafeInteger(n) &&

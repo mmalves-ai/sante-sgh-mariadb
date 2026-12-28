@@ -1,13 +1,12 @@
 <script setup lang="ts">
 // "Blocos, acomodações e leitos" (M10, ficha seções 5 e 7; cap-06a §6.1): um cadastro só, em árvore bloco →
-// acomodação → leito, com as contagens de ativos e ocupados; incluir e alterar acomodação, incluir leito, alterar o
-// ramal, inativar e reativar (as receitas do executor, sempre com a senha de novo). A inclusão pede o que o banco
-// sempre tem preenchido (andar, centro de custo, local de conta, tipo TISS); idades e diária vazias ficam com o
-// valor do banco, nunca vazio. A conferência com o espelho do sistema de origem saiu (ADR 0003; a rota também).
+// acomodação → leito, com as contagens de ativos e ocupados; incluir, alterar, inativar e reativar acomodação e leito
+// (as receitas do executor, sempre com a senha de novo). A acomodação pertence a uma unidade de internação e a uma
+// categoria (que traz o tipo do padrão TISS); bloco, unidade e categoria se cadastram nas tabelas do fim da tela.
 // A ocupação vem da internação (M15) e não se edita aqui; leito ocupado não se inativa (o servidor recusa).
 import {
-  CONVENIOS_ACOMODACAO,
   type AcomodacaoTela,
+  COBERTURAS_ACOMODACAO,
   type LeitoTela,
   SEXOS_ACOMODACAO,
   tipoDoProblema,
@@ -67,13 +66,34 @@ async function situacao(l: LeitoTela, inativar: boolean): Promise<void> {
   await executar(inativar ? 'inativarLeito' : 'reativarLeito', { id: l.id, versao: l.versao });
 }
 
-// ── Alterar acomodação (nome, andar e quantidade de leitos, com a versão lida) ──
+/** O que identifica a acomodação na gravação: o bloco, a unidade de internação e o código. */
+const chaveDe = (bloco: string, a: AcomodacaoTela) => ({
+  bloco,
+  unidade: a.unidade,
+  acomodacao: a.acomodacao,
+});
+async function situacaoAcomodacao(bloco: string, a: AcomodacaoTela, inativar: boolean): Promise<void> {
+  await executar(inativar ? 'inativarAcomodacao' : 'reativarAcomodacao', {
+    ...chaveDe(bloco, a),
+    versao: a.versao,
+  });
+}
+
+// ── Alterar acomodação (só o que mudou, com a versão lida) ──
 const dialogoAlterar = ref(false);
 const alterando = ref<{ bloco: string; a: AcomodacaoTela } | null>(null);
-const edicao = ref({ nome: '', andar: '', leitos: '' });
+const edicao = ref({ nome: '', andar: '', leitos: '', sexo: '', tipo: '', cobertura: '', centroCusto: '' });
 function abrirAlterar(bloco: string, a: AcomodacaoTela): void {
   alterando.value = { bloco, a };
-  edicao.value = { nome: a.nome, andar: String(a.andar ?? ''), leitos: String(a.leitosPrevistos ?? '') };
+  edicao.value = {
+    nome: a.nome,
+    andar: String(a.andar ?? ''),
+    leitos: String(a.leitosPrevistos ?? ''),
+    sexo: a.sexo ?? '',
+    tipo: String(a.tipo ?? ''),
+    cobertura: a.cobertura ?? '',
+    centroCusto: String(a.centroCusto ?? ''),
+  };
   dialogoAlterar.value = true;
 }
 async function alterarAcomodacao(): Promise<void> {
@@ -81,12 +101,17 @@ async function alterarAcomodacao(): Promise<void> {
   const { bloco, a } = alterando.value;
   const x = edicao.value;
   const ok = await executar('alterarAcomodacao', {
-    bloco,
-    acomodacao: a.acomodacao,
+    ...chaveDe(bloco, a),
     versao: a.versao,
     ...(x.nome.trim() !== a.nome ? { nome: x.nome.trim() } : {}),
     ...(num(x.andar) !== undefined && num(x.andar) !== a.andar ? { andar: num(x.andar) } : {}),
     ...(num(x.leitos) !== undefined && num(x.leitos) !== a.leitosPrevistos ? { leitos: num(x.leitos) } : {}),
+    ...(x.sexo && x.sexo !== a.sexo ? { sexo: x.sexo } : {}),
+    ...(x.tipo && Number(x.tipo) !== a.tipo ? { tipo: Number(x.tipo) } : {}),
+    ...(x.cobertura && x.cobertura !== a.cobertura ? { cobertura: x.cobertura } : {}),
+    ...(x.centroCusto !== String(a.centroCusto ?? '')
+      ? { centroCusto: x.centroCusto ? Number(x.centroCusto) : null }
+      : {}),
   });
   if (ok) dialogoAlterar.value = false;
 }
@@ -99,21 +124,22 @@ const acomVazia = () => ({
   nome: '',
   andar: '',
   leitos: '1',
-  sexo: 'A',
+  unidade: '',
+  sexo: 'indiferente',
   tipo: '',
-  convenio: 'A',
+  cobertura: 'todas',
   centroCusto: '',
-  localConta: '',
-  tiss: '',
   idadeMinima: '',
   idadeMaxima: '',
 });
 const acom = ref(acomVazia());
-/** Os combos obrigatórios (tipo, centro de custo, local de conta e tipo TISS) sem escolha: a gravação não sai. */
+/** Os combos obrigatórios (unidade de internação e tipo) sem escolha: a gravação não sai. */
 const faltaAcom = ref(false);
 function abrirAcomodacao(bloco: string): void {
   blocoNovo.value = bloco;
-  acom.value = acomVazia();
+  // Uma unidade só no bloco: já vem escolhida.
+  const doBloco = (leitos.data.value?.opcoes.unidades ?? []).filter((u) => u.bloco === bloco);
+  acom.value = { ...acomVazia(), unidade: doBloco.length === 1 ? String(doBloco[0]!.valor) : '' };
   faltaAcom.value = false;
   dialogoAcomodacao.value = true;
 }
@@ -123,31 +149,42 @@ const semEscolha = { valor: '', rotulo: '—', desabilitada: true };
 const opcoesSexo = computed(() =>
   SEXOS_ACOMODACAO.map((s) => ({ valor: s, rotulo: t(`adm.leitos.sexos.${s}`) })),
 );
-const opcoesConvenio = computed(() =>
-  CONVENIOS_ACOMODACAO.map((c) => ({ valor: c, rotulo: t(`adm.leitos.convenios.${c}`) })),
+const opcoesCobertura = computed(() =>
+  COBERTURAS_ACOMODACAO.map((c) => ({ valor: c, rotulo: t(`adm.leitos.coberturas.${c}`) })),
 );
 const opcoesTipo = computed(() => comoTexto(leitos.data.value?.opcoes.tipos));
-const opcoesCentroCusto = computed(() => [semEscolha, ...comoTexto(leitos.data.value?.opcoes.centrosCusto)]);
-const opcoesLocalConta = computed(() => [semEscolha, ...comoTexto(leitos.data.value?.opcoes.locaisConta)]);
-const opcoesTiss = computed(() => [semEscolha, ...comoTexto(leitos.data.value?.opcoes.tiposTiss)]);
+const opcoesCentroCusto = computed(() => [
+  { valor: '', rotulo: t('adm.leitos.semCentroCusto') },
+  ...comoTexto(leitos.data.value?.opcoes.centrosCusto),
+]);
+const opcoesUnidade = computed(() => [semEscolha, ...comoTexto(leitos.data.value?.opcoes.unidades)]);
+/** O que o hospital novo ainda precisa cadastrar antes da primeira acomodação. */
+const faltaCadastrar = computed(() => {
+  const l = leitos.data.value;
+  if (!l) return [];
+  return [
+    ...(l.blocos.length ? [] : [t('adm.leitos.faltaBloco')]),
+    ...(l.opcoes.unidades.length ? [] : [t('adm.leitos.faltaUnidade')]),
+    ...(l.opcoes.tipos.length ? [] : [t('adm.leitos.faltaCategoria')]),
+  ];
+});
 /** Campo numérico (o v-model de input number pode entregar número ou texto). */
 const num = (s: string | number) => (String(s).trim() === '' ? undefined : Number(s));
 async function incluirAcomodacao(): Promise<void> {
   const a = acom.value;
-  faltaAcom.value = !a.tipo || !a.centroCusto || !a.localConta || !a.tiss;
+  faltaAcom.value = !a.tipo || !a.unidade;
   if (faltaAcom.value) return;
   const ok = await executar('incluirAcomodacao', {
     bloco: blocoNovo.value,
+    unidade: Number(a.unidade),
     acomodacao: a.acomodacao.trim(),
     nome: a.nome.trim(),
     leitos: Number(a.leitos),
     sexo: a.sexo,
-    tipo: Number(a.tipo || '0'),
-    convenio: a.convenio,
+    tipo: Number(a.tipo),
+    cobertura: a.cobertura,
     andar: Number(a.andar),
-    centroCusto: Number(a.centroCusto),
-    localConta: Number(a.localConta),
-    acomodacaoTiss: Number(a.tiss),
+    centroCusto: a.centroCusto ? Number(a.centroCusto) : null,
     ...(num(a.idadeMinima) !== undefined ? { idadeMinima: num(a.idadeMinima) } : {}),
     ...(num(a.idadeMaxima) !== undefined ? { idadeMaxima: num(a.idadeMaxima) } : {}),
   });
@@ -157,14 +194,10 @@ async function incluirAcomodacao(): Promise<void> {
 // ── Novo leito ──
 const dialogoLeito = ref(false);
 const alvo = ref<{ bloco: string; acomodacao: AcomodacaoTela } | null>(null);
-const hoje = new Date();
 const leitoVazio = (andar: number | null = null) => ({
   leito: '',
   ramal: '',
   andar: andar === null ? '' : String(andar),
-  diaria: '',
-  mes: String(hoje.getMonth() + 1),
-  ano: String(hoje.getFullYear()),
 });
 const novoLeito = ref(leitoVazio());
 function abrirLeito(bloco: string, acomodacao: AcomodacaoTela): void {
@@ -176,14 +209,10 @@ async function incluirLeito(): Promise<void> {
   if (!alvo.value) return;
   const n = novoLeito.value;
   const ok = await executar('incluirLeito', {
-    bloco: alvo.value.bloco,
-    acomodacao: alvo.value.acomodacao.acomodacao,
+    ...chaveDe(alvo.value.bloco, alvo.value.acomodacao),
     leito: n.leito.trim(),
-    mesVigente: Number(n.mes),
-    anoVigente: Number(n.ano),
     andar: Number(n.andar),
     ...(num(n.ramal) !== undefined ? { ramal: num(n.ramal) } : {}),
-    ...(num(n.diaria) !== undefined ? { diaria: num(n.diaria) } : {}),
   });
   if (ok) dialogoLeito.value = false;
 }
@@ -217,6 +246,12 @@ async function incluirLeito(): Promise<void> {
       <p v-if="leitos.data.value.orfaos.length">
         {{ t('adm.leitos.orfaos', { n: leitos.data.value.orfaos.length }) }}
       </p>
+      <div v-if="faltaCadastrar.length" data-testid="leitos-falta-cadastrar">
+        <p>{{ t('adm.leitos.faltaCadastrar') }}</p>
+        <ul>
+          <li v-for="f in faltaCadastrar" :key="f">{{ f }}</li>
+        </ul>
+      </div>
       <ul class="arvore" data-testid="arvore-leitos">
         <li v-for="b in leitos.data.value.blocos" :key="b.bloco" :data-testid="`bloco-${b.bloco}`">
           <strong>{{ b.bloco }} — {{ b.nome }}</strong>
@@ -239,10 +274,11 @@ async function incluirLeito(): Promise<void> {
           <ul>
             <li
               v-for="a in b.acomodacoes"
-              :key="a.acomodacao"
+              :key="`${a.unidade}-${a.acomodacao}`"
               :data-testid="`acomodacao-${b.bloco}-${a.acomodacao}`"
             >
-              {{ t('adm.leitos.acomodacao', { codigo: a.acomodacao, nome: a.nome }) }} ·
+              {{ t('adm.leitos.acomodacao', { codigo: a.acomodacao, nome: a.nome }) }} · {{ a.unidadeNome }} ·
+              <template v-if="!a.ativa">{{ t('adm.leitos.acomodacaoInativa') }} ·</template>
               {{
                 t('adm.leitos.leitosDaAcomodacao', {
                   ativos: a.ativos,
@@ -258,11 +294,26 @@ async function incluirLeito(): Promise<void> {
                 @acionar="abrirAlterar(b.bloco, a)"
               />
               <SanteBotao
-                v-if="podeEditar && ligada('incluirLeito')"
+                v-if="podeEditar && a.ativa && ligada('incluirLeito')"
                 :rotulo="t('adm.leitos.novoLeito')"
                 variante="texto"
                 :data-testid="`novo-leito-${b.bloco}-${a.acomodacao}`"
                 @acionar="abrirLeito(b.bloco, a)"
+              />
+              <SanteBotao
+                v-if="podeEditar && a.ativa && a.ativos === 0 && ligada('inativarAcomodacao')"
+                :rotulo="t('adm.leitos.inativarAcomodacao')"
+                variante="destrutivo"
+                :confirmacao="t('adm.leitos.confirmarInativarAcomodacao', { codigo: a.acomodacao })"
+                :data-testid="`inativar-acomodacao-${b.bloco}-${a.acomodacao}`"
+                @acionar="situacaoAcomodacao(b.bloco, a, true)"
+              />
+              <SanteBotao
+                v-if="podeEditar && !a.ativa && ligada('reativarAcomodacao')"
+                :rotulo="t('adm.leitos.reativarAcomodacao')"
+                variante="texto"
+                :data-testid="`reativar-acomodacao-${b.bloco}-${a.acomodacao}`"
+                @acionar="situacaoAcomodacao(b.bloco, a, false)"
               />
               <table v-if="a.leitos.length">
                 <caption class="oculto">
@@ -340,23 +391,32 @@ async function incluirLeito(): Promise<void> {
     <SanteDialogo v-model:visivel="dialogoAcomodacao" :titulo="t('adm.leitos.novaAcomodacao')">
       <form class="form" data-testid="form-acomodacao" @submit.prevent="incluirAcomodacao">
         <p>{{ t('adm.leitos.bloco') }}: {{ blocoNovo }}</p>
+        <SanteSelecao
+          id="acom-unidade"
+          v-model="acom.unidade"
+          obrigatorio
+          class="campo"
+          :rotulo="t('adm.leitos.unidade')"
+          :opcoes="opcoesUnidade"
+          data-testid="acom-unidade"
+        />
         <div class="campo">
           <label for="acom-codigo">{{ t('adm.leitos.codigoAcomodacao') }}</label>
           <input
             id="acom-codigo"
             v-model="acom.acomodacao"
-            maxlength="6"
+            maxlength="20"
             required
             data-testid="acom-codigo"
           />
         </div>
         <div class="campo">
           <label for="acom-nome">{{ t('adm.leitos.nome') }}</label>
-          <input id="acom-nome" v-model="acom.nome" maxlength="40" required data-testid="acom-nome" />
+          <input id="acom-nome" v-model="acom.nome" maxlength="100" required data-testid="acom-nome" />
         </div>
         <div class="campo">
           <label for="acom-qtd">{{ t('adm.leitos.quantidade') }}</label>
-          <input id="acom-qtd" v-model="acom.leitos" type="number" min="1" max="99" required />
+          <input id="acom-qtd" v-model="acom.leitos" type="number" min="1" max="999" required />
         </div>
         <div class="campo">
           <label for="acom-andar">{{ t('adm.leitos.andar') }}</label>
@@ -365,7 +425,7 @@ async function incluirLeito(): Promise<void> {
             v-model="acom.andar"
             type="number"
             min="0"
-            max="99"
+            max="200"
             required
             data-testid="acom-andar"
           />
@@ -387,46 +447,27 @@ async function incluirLeito(): Promise<void> {
           data-testid="acom-tipo"
         />
         <SanteSelecao
-          id="acom-convenio"
-          v-model="acom.convenio"
+          id="acom-cobertura"
+          v-model="acom.cobertura"
           class="campo"
-          :rotulo="t('adm.leitos.convenio')"
-          :opcoes="opcoesConvenio"
+          :rotulo="t('adm.leitos.cobertura')"
+          :opcoes="opcoesCobertura"
         />
         <SanteSelecao
           id="acom-cc"
           v-model="acom.centroCusto"
-          obrigatorio
           class="campo"
           :rotulo="t('adm.leitos.centroCusto')"
           :opcoes="opcoesCentroCusto"
           data-testid="acom-cc"
         />
-        <SanteSelecao
-          id="acom-lc"
-          v-model="acom.localConta"
-          obrigatorio
-          class="campo"
-          :rotulo="t('adm.leitos.localConta')"
-          :opcoes="opcoesLocalConta"
-          data-testid="acom-lc"
-        />
-        <SanteSelecao
-          id="acom-tiss"
-          v-model="acom.tiss"
-          obrigatorio
-          class="campo"
-          :rotulo="t('adm.leitos.tiss')"
-          :opcoes="opcoesTiss"
-          data-testid="acom-tiss"
-        />
         <div class="campo">
           <label for="acom-idmin">{{ t('adm.leitos.idadeMinima') }}</label>
-          <input id="acom-idmin" v-model="acom.idadeMinima" type="number" min="0" max="999" />
+          <input id="acom-idmin" v-model="acom.idadeMinima" type="number" min="0" max="150" />
         </div>
         <div class="campo">
           <label for="acom-idmax">{{ t('adm.leitos.idadeMaxima') }}</label>
-          <input id="acom-idmax" v-model="acom.idadeMaxima" type="number" min="0" max="999" />
+          <input id="acom-idmax" v-model="acom.idadeMaxima" type="number" min="0" max="150" />
         </div>
         <SanteAlerta
           v-if="faltaAcom"
@@ -457,7 +498,7 @@ async function incluirLeito(): Promise<void> {
           <input
             id="leito-codigo"
             v-model="novoLeito.leito"
-            maxlength="5"
+            maxlength="20"
             required
             data-testid="leito-codigo"
           />
@@ -473,22 +514,10 @@ async function incluirLeito(): Promise<void> {
             v-model="novoLeito.andar"
             type="number"
             min="0"
-            max="99"
+            max="200"
             required
             data-testid="leito-andar"
           />
-        </div>
-        <div class="campo">
-          <label for="leito-diaria">{{ t('adm.leitos.diaria') }}</label>
-          <input id="leito-diaria" v-model="novoLeito.diaria" type="number" min="0" max="32767" />
-        </div>
-        <div class="campo">
-          <label for="leito-mes">{{ t('adm.leitos.mesVigente') }}</label>
-          <input id="leito-mes" v-model="novoLeito.mes" type="number" min="1" max="12" required />
-        </div>
-        <div class="campo">
-          <label for="leito-ano">{{ t('adm.leitos.anoVigente') }}</label>
-          <input id="leito-ano" v-model="novoLeito.ano" type="number" min="1900" max="9999" required />
         </div>
         <SenhaConfirmacao v-model="senha" testid="leito-senha" />
         <div class="acoes">
@@ -504,11 +533,11 @@ async function incluirLeito(): Promise<void> {
       <form class="form" data-testid="form-alterar-acomodacao" @submit.prevent="alterarAcomodacao">
         <div class="campo">
           <label for="alt-nome">{{ t('adm.leitos.nome') }}</label>
-          <input id="alt-nome" v-model="edicao.nome" maxlength="40" required data-testid="alt-nome" />
+          <input id="alt-nome" v-model="edicao.nome" maxlength="100" required data-testid="alt-nome" />
         </div>
         <div class="campo">
           <label for="alt-andar">{{ t('adm.leitos.andar') }}</label>
-          <input id="alt-andar" v-model="edicao.andar" type="number" min="0" max="99" required />
+          <input id="alt-andar" v-model="edicao.andar" type="number" min="0" max="200" required />
         </div>
         <div class="campo">
           <label for="alt-qtd">{{ t('adm.leitos.quantidade') }}</label>
@@ -517,11 +546,43 @@ async function incluirLeito(): Promise<void> {
             v-model="edicao.leitos"
             type="number"
             min="1"
-            max="99"
+            max="999"
             required
             data-testid="alt-qtd"
           />
         </div>
+        <SanteSelecao
+          id="alt-sexo"
+          v-model="edicao.sexo"
+          class="campo"
+          :rotulo="t('adm.leitos.sexo')"
+          :opcoes="opcoesSexo"
+          data-testid="alt-sexo"
+        />
+        <SanteSelecao
+          id="alt-tipo"
+          v-model="edicao.tipo"
+          class="campo"
+          :rotulo="t('adm.leitos.tipo')"
+          :opcoes="opcoesTipo"
+          data-testid="alt-tipo"
+        />
+        <SanteSelecao
+          id="alt-cobertura"
+          v-model="edicao.cobertura"
+          class="campo"
+          :rotulo="t('adm.leitos.cobertura')"
+          :opcoes="opcoesCobertura"
+          data-testid="alt-cobertura"
+        />
+        <SanteSelecao
+          id="alt-cc"
+          v-model="edicao.centroCusto"
+          class="campo"
+          :rotulo="t('adm.leitos.centroCusto')"
+          :opcoes="opcoesCentroCusto"
+          data-testid="alt-cc"
+        />
         <SenhaConfirmacao v-model="senha" testid="alt-senha" />
         <div class="acoes">
           <SanteBotao :rotulo="t('adm.comum.salvar')" tipo="submit" data-testid="salvar-alteracao" />

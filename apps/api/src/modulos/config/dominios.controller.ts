@@ -182,15 +182,18 @@ export class DominiosController {
       acoes: [...d.acoes],
       permitidas: this.permitidas(req, d),
       campos: d.campos.map((c) => {
-        const { coluna, booleano, tabelaReferencia, ...campo } = c;
+        const { coluna, booleano, tabelaReferencia, vazioUsaPadrao, ...campo } = c;
         void coluna;
         void booleano;
         void tabelaReferencia;
+        void vazioUsaPadrao;
         return campo;
       }),
       campoCodigo: 'codigo',
-      campoDescricao: 'descricao',
+      campoDescricao: d.colunaNome ?? 'descricao',
       campoSituacao: 'ativo',
+      // Todo cadastro inativado pela situação volta por ela: sem isto a tela não oferecia o Reativar que a API aceita.
+      ...(d.acoes.includes('inativar') ? { reativaNaSituacao: true } : {}),
       exportarExigeJustificativa: false,
       estados: {},
     };

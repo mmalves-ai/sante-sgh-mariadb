@@ -47,6 +47,7 @@ const COLUNAS = [
   col('versao', 'int', { temPadrao: true }),
 ];
 
+import { CADASTROS_ESTRUTURA, faixaInvertida } from './dominios-estrutura.js';
 describe('declaração do domínio pelos metadados', () => {
   const d = declararDominio('exemplo_dominio', 'CAD', 'Exemplos de domínio', COLUNAS)!;
 
@@ -310,5 +311,71 @@ describe('permissão, recurso e data do domínio', () => {
     expect(valoresParaBanco(d, { inicio: '2026-12-31' }, 'alterar')).toEqual({ inicio: '2026-12-31' });
     for (const inicio of ['2026-02-29', '2026-02-30', '2026-04-31'])
       expect(() => valoresParaBanco(d, { inicio }, 'alterar')).toThrow();
+  });
+});
+
+describe('cadastros de estrutura (bloco, unidade de internação, centro de custo e setor de diagnóstico)', () => {
+  const col = (coluna: string, o: Partial<ColunaMeta> = {}): ColunaMeta => ({
+    coluna,
+    tipo: 'varchar',
+    tipoColuna: 'varchar(100)',
+    nulo: false,
+    temPadrao: false,
+    tamanho: 100,
+    escala: null,
+    comentario: '',
+    gerada: false,
+    referencia: null,
+    ...o,
+  });
+  const logico = { tipo: 'tinyint', tipoColuna: 'tinyint(1)', temPadrao: true, tamanho: null };
+  const setor = declararDominio('setor_diagnostico', '', '', [
+    col('id'),
+    col('estabelecimento_id'),
+    col('codigo'),
+    col('nome'),
+    col('tipo'),
+    col('cabecalho_laudo', { nulo: true }),
+    col('numeracao_automatica', logico),
+    col('ativo', logico),
+    col('versao'),
+  ])!;
+
+  it('a tabela com nome (sem descrição) é declarada só com os campos escolhidos e os valores aceitos', () => {
+    expect(setor).toMatchObject({
+      modulo: 'sadt',
+      recurso: 'setorDiagnostico',
+      subitem: 'setoresSadt',
+      colunaNome: 'nome',
+    });
+    expect(setor.campos.map((c) => c.campo)).toEqual(['codigo', 'nome', 'tipo', 'numeracaoAutomatica']);
+    expect(() => valoresParaBanco(setor, { tipo: 'inventado' }, 'alterar')).toThrow(ErroValorCampo);
+    expect(valoresParaBanco(setor, { tipo: 'imagem' }, 'alterar')).toEqual({ tipo: 'imagem' });
+  });
+
+  it('campo com padrão no banco: vazio na inclusão fica com o padrão; na alteração é recusado, nunca nulo', () => {
+    expect(
+      valoresParaBanco(
+        setor,
+        { codigo: 'A', nome: 'B', tipo: 'outro', numeracaoAutomatica: null },
+        'incluir',
+      ),
+    ).toEqual({ codigo: 'A', nome: 'B', tipo: 'outro' });
+    expect(() => valoresParaBanco(setor, { numeracaoAutomatica: null }, 'alterar')).toThrow(ErroValorCampo);
+  });
+
+  it('a faixa invertida é apontada; vazio não limita e a data do banco compara com o texto da tela', () => {
+    const c = CADASTROS_ESTRUTURA['centro_custo']!;
+    const inicio = new Date(2026, 1, 28);
+    expect(faixaInvertida(c, { vigencia_inicio: inicio, vigencia_fim: '2026-02-27' })?.codigo).toBe(
+      'vigencia-invertida',
+    );
+    expect(faixaInvertida(c, { vigencia_inicio: inicio, vigencia_fim: '2026-02-28' })).toBeNull();
+    expect(faixaInvertida(c, { vigencia_inicio: inicio, vigencia_fim: null })).toBeNull();
+    const u = CADASTROS_ESTRUTURA['unidade_internacao']!;
+    expect(faixaInvertida(u, { idade_minima_anos: 9, idade_maxima_anos: 10 })).toBeNull();
+    expect(faixaInvertida(u, { idade_minima_anos: 10, idade_maxima_anos: 9 })?.codigo).toBe(
+      'idade-invertida',
+    );
   });
 });

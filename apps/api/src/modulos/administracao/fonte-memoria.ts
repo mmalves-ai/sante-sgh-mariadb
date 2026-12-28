@@ -52,6 +52,9 @@ interface UsuarioMem {
   senhaDefinida: boolean;
 }
 
+/** A única unidade de internação da memória (id). */
+const UNIDADE_SINTETICA = 1;
+
 interface AcomodacaoMem {
   readonly bloco: string;
   readonly acomodacao: string;
@@ -60,9 +63,9 @@ interface AcomodacaoMem {
   leitos: number;
   sexo: string;
   tipo: number;
-  convenio: string;
+  cobertura: string;
   centroCusto: number | null;
-  localConta: number | null;
+  ativa: boolean;
 }
 
 interface LeitoMem {
@@ -173,11 +176,11 @@ export class EstadoM10Sintetico {
         nome,
         andar: 1,
         leitos,
-        sexo: 'A',
+        sexo: 'indiferente',
         tipo: 1,
-        convenio: 'A',
+        cobertura: 'todas',
         centroCusto: 300100,
-        localConta: 11,
+        ativa: true,
       });
     ac('INT-1', '101', 'Apartamento 101', 2);
     ac('INT-1', '102', 'Enfermaria 102', 3);
@@ -269,7 +272,15 @@ const versaoNumerica = (texto: string): number => {
   return h;
 };
 const versaoAcomodacao = (a: AcomodacaoMem) =>
-  JSON.stringify([a.nome, String(a.andar ?? ''), String(a.leitos), a.sexo, String(a.tipo), a.convenio]);
+  JSON.stringify([
+    a.nome,
+    String(a.andar ?? ''),
+    String(a.leitos),
+    a.sexo,
+    String(a.tipo),
+    a.cobertura,
+    a.ativa,
+  ]);
 
 /** Aceites sintéticos da versão vigente: os implícitos das contas (até a 1ª republicação) e os dados pela tela. */
 function aceitesSinteticos(desde: string): { login: string; em: string }[] {
@@ -417,12 +428,10 @@ function aplicarM10(nome: string, e: Record<string, unknown>, operador: string):
       if (!m.blocos.has(String(e['bloco']))) throw recusa('bloco-inexistente', 'Bloco inexistente.');
       if (m.acomodacoes.has(k)) throw recusa('acomodacao-existente', 'Já existe esta acomodação no bloco.');
       // Os códigos conferidos no cadastro de origem, como a receita do banco (os sintéticos da memória).
-      if (Number(e['centroCusto']) !== 300100)
+      if (e['centroCusto'] != null && Number(e['centroCusto']) !== 300100)
         throw recusa('centro-custo-inexistente', 'Centro de custo inexistente ou inativo.');
-      if (Number(e['localConta']) !== 11)
-        throw recusa('local-conta-inexistente', 'Local de conta inexistente ou inativo.');
-      if (Number(e['acomodacaoTiss']) !== 3)
-        throw recusa('acomodacao-tiss-inexistente', 'Tipo de acomodação TISS inexistente.');
+      if (Number(e['unidade']) !== UNIDADE_SINTETICA)
+        throw recusa('unidade-inexistente', 'Unidade de internação inexistente ou inativa.');
       m.acomodacoes.set(k, {
         bloco: String(e['bloco']),
         acomodacao: String(e['acomodacao']),
@@ -431,13 +440,15 @@ function aplicarM10(nome: string, e: Record<string, unknown>, operador: string):
         leitos: Number(e['leitos']),
         sexo: String(e['sexo']),
         tipo: Number(e['tipo']),
-        convenio: String(e['convenio']),
-        centroCusto: Number(e['centroCusto']),
-        localConta: Number(e['localConta']),
+        cobertura: String(e['cobertura']),
+        centroCusto: e['centroCusto'] == null ? null : Number(e['centroCusto']),
+        ativa: true,
       });
       return { id: m.novoId() };
     }
-    case 'organizacao.alterarAcomodacao': {
+    case 'organizacao.alterarAcomodacao':
+    case 'organizacao.inativarAcomodacao':
+    case 'organizacao.reativarAcomodacao': {
       const a = m.acomodacoes.get(`${String(e['bloco'])}|${String(e['acomodacao'])}`);
       if (!a) throw recusa('acomodacao-inexistente', 'Acomodação inexistente.');
       if (String(versaoNumerica(versaoAcomodacao(a))) !== String(e['versao']))
@@ -447,7 +458,27 @@ function aplicarM10(nome: string, e: Record<string, unknown>, operador: string):
           'Operação recusada',
           'A acomodação foi alterada por outra pessoa desde a leitura. Releia.',
         );
+      if (nome !== 'organizacao.alterarAcomodacao') {
+        const inativar = nome === 'organizacao.inativarAcomodacao';
+        if (a.ativa !== inativar)
+          throw recusa(
+            inativar ? 'ja-inativa' : 'ja-ativa',
+            `A acomodação já está ${inativar ? 'inativa' : 'ativa'}.`,
+          );
+        const comLeito = [...m.leitos.values()].some(
+          (l) => l.bloco === a.bloco && l.acomodacao === a.acomodacao && l.status === 'A',
+        );
+        if (inativar && comLeito)
+          throw recusa('acomodacao-com-leitos', 'A acomodação tem leitos ativos: inative-os antes.');
+        a.ativa = !inativar;
+        return { id: 0 };
+      }
       if (e['nome'] !== undefined) a.nome = String(e['nome']);
+      if (e['sexo'] !== undefined) a.sexo = String(e['sexo']);
+      if (e['tipo'] !== undefined) a.tipo = Number(e['tipo']);
+      if (e['cobertura'] !== undefined) a.cobertura = String(e['cobertura']);
+      if (e['centroCusto'] !== undefined)
+        a.centroCusto = e['centroCusto'] === null ? null : Number(e['centroCusto']);
       if (e['andar'] !== undefined) a.andar = Number(e['andar']);
       if (e['leitos'] !== undefined) a.leitos = Number(e['leitos']);
       return { id: 0 };
@@ -1020,14 +1051,17 @@ export function fonteAdministracaoMemoria(
           leitosPrevistos: a.leitos,
           sexo: a.sexo || null,
           tipo: a.tipo,
-          convenio: a.convenio || null,
+          cobertura: a.cobertura || null,
           centroCusto: a.centroCusto,
-          localConta: a.localConta,
+          unidade: UNIDADE_SINTETICA,
+          unidadeNome: 'Internação (sintética)',
+          ativa: a.ativa,
           versao: versaoNumerica(versaoAcomodacao(a)),
         })),
         leitos: [...s.leitos.values()].map((l) => ({
           id: l.id,
           bloco: l.bloco,
+          unidade: UNIDADE_SINTETICA,
           acomodacao: l.acomodacao,
           leito: l.leito,
           ativo: l.status !== 'I',
@@ -1043,8 +1077,7 @@ export function fonteAdministracaoMemoria(
             { valor: 3, rotulo: 'UTI' },
           ],
           centrosCusto: [{ valor: 300100, rotulo: 'Internação (sintético)' }],
-          locaisConta: [{ valor: 11, rotulo: 'Posto de enfermagem (sintético)' }],
-          tiposTiss: [{ valor: 3, rotulo: 'Enfermaria (sintético)' }],
+          unidades: [{ valor: UNIDADE_SINTETICA, rotulo: 'Internação (sintética)', bloco: '' }],
         },
       });
     },

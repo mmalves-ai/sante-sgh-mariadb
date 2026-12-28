@@ -2,7 +2,6 @@
 // unidades; blocos, acomodações e leitos num cadastro só, com a conferência contra o registro de conferência que
 // o banco mantém (o novo nunca o grava). Credenciais de estabelecimento nunca entram no SELECT.
 import { z } from 'zod';
-import { textoCp1252 } from '../texto-cp1252.js';
 import { idBanco } from '../validacao/id-banco.js';
 
 export const esquemaEstrutura = z.object({
@@ -53,9 +52,13 @@ export const esquemaAcomodacaoTela = z.object({
   leitosPrevistos: z.number().int().nullable(),
   sexo: z.string().nullable(),
   tipo: z.number().int().nullable(),
-  convenio: z.string().nullable(),
+  /** Que tipo de cobertura pode ocupar (COBERTURAS_ACOMODACAO). */
+  cobertura: z.string().nullable(),
   centroCusto: z.number().int().nullable(),
-  localConta: z.number().int().nullable(),
+  /** Unidade de internação (id e nome) a que a acomodação pertence. */
+  unidade: z.number().int(),
+  unidadeNome: z.string(),
+  ativa: z.boolean(),
   ativos: z.number().int(),
   ocupados: z.number().int(),
   leitos: z.array(esquemaLeitoTela),
@@ -81,10 +84,9 @@ export const esquemaLeitos = z.object({
   /** Domínios dos campos da acomodação (sem as sentinelas). */
   opcoes: z.object({
     tipos: z.array(z.object({ valor: z.number().int(), rotulo: z.string() })),
-    locaisConta: z.array(z.object({ valor: z.number().int(), rotulo: z.string() })),
     centrosCusto: z.array(z.object({ valor: z.number().int(), rotulo: z.string() })),
-    /** Tipos de acomodação TISS. */
-    tiposTiss: z.array(z.object({ valor: z.number().int(), rotulo: z.string() })),
+    /** Unidades de internação ativas, com o código do bloco delas (vazio: sem bloco). */
+    unidades: z.array(z.object({ valor: z.number().int(), rotulo: z.string(), bloco: z.string() })),
   }),
   operacoes: z.array(
     z.object({
@@ -124,58 +126,69 @@ const chave = (max: number, rotulo: string) =>
     .min(1, `Informe ${rotulo}.`)
     .max(max, `${rotulo} tem no máximo ${max} caracteres.`)
     .regex(/^[A-Za-z0-9._/-]+$/, `Use só letras sem acento, números e . _ / - em ${rotulo}.`);
+/** Código já cadastrado (só localiza o registro: não refaz a regra de quem o criou). */
+const codigoExistente = z.string().min(1).max(20);
+const nomeAcomodacao = z.string().trim().min(1, 'Informe o nome.').max(100);
 
-export const SEXOS_ACOMODACAO = ['A', 'F', 'M'] as const;
-export const CONVENIOS_ACOMODACAO = ['C', 'P', 'S', 'T', 'A'] as const;
+export const SEXOS_ACOMODACAO = ['indiferente', 'feminino', 'masculino'] as const;
+export const COBERTURAS_ACOMODACAO = ['todas', 'saude_suplementar', 'particular', 'publica'] as const;
+
+/** A acomodação pelo bloco, pela unidade de internação e pelo código. */
+const chaveAcomodacao = { bloco: codigoExistente, unidade: idBanco, acomodacao: codigoExistente };
+const caracteristicas = {
+  andar: z.number().int().min(0).max(200),
+  leitos: z.number().int().min(1).max(999),
+  sexo: z.enum(SEXOS_ACOMODACAO),
+  /** Categoria da acomodação (tabela auxiliar): traz o código do tipo no padrão TISS. */
+  tipo: idBanco,
+  cobertura: z.enum(COBERTURAS_ACOMODACAO),
+};
 
 export const esquemaIncluirAcomodacao = z
   .object({
-    bloco: chave(5, 'o bloco'),
-    acomodacao: chave(6, 'a acomodação'),
-    nome: textoCp1252(40).refine((n) => n.trim().length > 0, { message: 'Informe o nome.' }),
-    // Andar, centro de custo, local de conta e tipo TISS: preenchidos em todas as acomodações do banco (perfil
-    // da cópia pc: nenhum vazio); a inclusão os exige (nunca grava vazio onde o cadastro nunca tem vazio).
-    andar: z.number().int().min(0).max(99),
-    leitos: z.number().int().min(1).max(99),
-    sexo: z.enum(SEXOS_ACOMODACAO),
-    tipo: z.number().int().min(0).max(32767),
-    convenio: z.enum(CONVENIOS_ACOMODACAO),
-    centroCusto: idBanco,
-    localConta: z.number().int().positive().max(32767),
-    acomodacaoTiss: z.number().int().positive().max(99),
-    /** Sem valor: 0 (sem idade mínima), como as acomodações do banco. */
-    idadeMinima: z.number().int().min(0).max(999).optional(),
-    /** Sem valor: 999 (sem idade máxima), como todas as acomodações do banco. */
-    idadeMaxima: z.number().int().min(0).max(999).optional(),
+    ...chaveAcomodacao,
+    acomodacao: chave(20, 'o código da acomodação'),
+    nome: nomeAcomodacao,
+    ...caracteristicas,
+    centroCusto: idBanco.nullable().optional(),
+    /** Em anos; sem valor, não há limite. */
+    idadeMinima: z.number().int().min(0).max(150).nullable().optional(),
+    idadeMaxima: z.number().int().min(0).max(150).nullable().optional(),
   })
-  .strict();
+  .strict()
+  .refine((a) => a.idadeMinima == null || a.idadeMaxima == null || a.idadeMinima <= a.idadeMaxima, {
+    message: 'A idade máxima é menor que a idade mínima.',
+    path: ['idadeMaxima'],
+  });
 export type IncluirAcomodacaoEntrada = z.infer<typeof esquemaIncluirAcomodacao>;
 
 export const esquemaAlterarAcomodacao = z
   .object({
-    bloco: chave(5, 'o bloco'),
-    acomodacao: chave(6, 'a acomodação'),
-    versao: z.string().min(2).max(2000),
-    nome: textoCp1252(40).optional(),
-    leitos: z.number().int().min(1).max(99).optional(),
-    andar: z.number().int().min(0).max(99).optional(),
+    ...chaveAcomodacao,
+    versao: z.string().min(1).max(2000),
+    nome: nomeAcomodacao.optional(),
+    leitos: caracteristicas.leitos.optional(),
+    andar: caracteristicas.andar.optional(),
+    sexo: caracteristicas.sexo.optional(),
+    tipo: caracteristicas.tipo.optional(),
+    cobertura: caracteristicas.cobertura.optional(),
+    /** Nulo tira o centro de custo; sem valor, não muda. */
+    centroCusto: idBanco.nullable().optional(),
   })
   .strict();
 export type AlterarAcomodacaoEntrada = z.infer<typeof esquemaAlterarAcomodacao>;
 
+export const esquemaSituacaoAcomodacao = z
+  .object({ ...chaveAcomodacao, versao: z.string().min(1).max(2000) })
+  .strict();
+export type SituacaoAcomodacaoEntrada = z.infer<typeof esquemaSituacaoAcomodacao>;
+
 export const esquemaIncluirLeito = z
   .object({
-    bloco: chave(5, 'o bloco'),
-    acomodacao: chave(6, 'a acomodação'),
-    leito: chave(5, 'o leito'),
-    /** Preenchido em todos os leitos do banco (perfil): obrigatório. */
-    andar: z.number().int().min(0).max(99),
-    ramal: z.number().int().min(0).max(32767).optional(),
-    /** Código da diária do leito (tabela de diárias e taxas, tabela 1); sem valor: 0, como o banco. */
-    diaria: z.number().int().min(0).max(32767).optional(),
-    /** Vigência da diária (mês e ano). */
-    anoVigente: z.number().int().min(1900).max(9999),
-    mesVigente: z.number().int().min(1).max(12),
+    ...chaveAcomodacao,
+    leito: chave(20, 'o código do leito'),
+    andar: z.number().int().min(0).max(200),
+    ramal: z.number().int().min(0).max(99_999_999).optional(),
   })
   .strict();
 export type IncluirLeitoEntrada = z.infer<typeof esquemaIncluirLeito>;
@@ -183,22 +196,24 @@ export type IncluirLeitoEntrada = z.infer<typeof esquemaIncluirLeito>;
 export const esquemaAlterarLeito = z
   .object({
     id: z.number().int().positive(),
-    versao: z.string().min(2).max(2000),
-    ramal: z.number().int().min(0).max(32767).nullable().optional(),
+    versao: z.string().min(1).max(2000),
+    ramal: z.number().int().min(0).max(99_999_999).nullable().optional(),
     /** O andar nunca fica vazio (perfil): sem valor, não muda. */
-    andar: z.number().int().min(0).max(99).optional(),
+    andar: z.number().int().min(0).max(200).optional(),
   })
   .strict();
 export type AlterarLeitoEntrada = z.infer<typeof esquemaAlterarLeito>;
 
 export const esquemaSituacaoLeito = z
-  .object({ id: z.number().int().positive(), versao: z.string().min(2).max(2000) })
+  .object({ id: z.number().int().positive(), versao: z.string().min(1).max(2000) })
   .strict();
 export type SituacaoLeitoEntrada = z.infer<typeof esquemaSituacaoLeito>;
 
 export const OPERACOES_LEITOS = {
   'organizacao.incluirAcomodacao': 'Incluir acomodação',
   'organizacao.alterarAcomodacao': 'Alterar acomodação',
+  'organizacao.inativarAcomodacao': 'Inativar acomodação',
+  'organizacao.reativarAcomodacao': 'Reativar acomodação',
   'organizacao.incluirLeito': 'Incluir leito',
   'organizacao.alterarLeito': 'Alterar leito',
   'organizacao.inativarLeito': 'Inativar leito',

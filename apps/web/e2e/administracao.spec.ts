@@ -336,6 +336,21 @@ test.describe('Acesso, organização e auditoria @M10', () => {
     await semViolacaoAxe(page, 'novo leito');
     await page.getByTestId('salvar-leito').click();
     await expect(page.getByTestId('leito-INT-1-102-E2E')).toBeVisible();
+    // Acomodação nova: unidade de internação e tipo obrigatórios; sem leito, pode ser inativada e volta.
+    await page.getByTestId('nova-acomodacao-INT-1').click();
+    await page.getByTestId('acom-codigo').fill('103');
+    await page.getByTestId('acom-nome').fill('Enfermaria São José');
+    await page.getByTestId('acom-andar').fill('1');
+    await page.getByTestId('acom-senha').fill(SENHA);
+    await page.getByTestId('salvar-acomodacao').click();
+    await expect(page.getByTestId('acom-falta')).toBeVisible();
+    await escolher(page.getByTestId('acom-unidade'), '1');
+    await escolher(page.getByTestId('acom-tipo'), '2');
+    await semViolacaoAxe(page, 'nova acomodação');
+    await page.getByTestId('salvar-acomodacao').click();
+    const nova = page.getByTestId('acomodacao-INT-1-103');
+    await expect(nova).toContainText('Enfermaria São José');
+    await expect(nova).toContainText('Internação (sintética)');
     // A conferência com o espelho do sistema de origem saiu (ADR 0003): a tela não tem mais a aba nem a rota.
     await expect(page.getByTestId('aba-conferencia')).toHaveCount(0);
   });

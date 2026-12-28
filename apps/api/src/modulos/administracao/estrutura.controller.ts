@@ -79,9 +79,12 @@ export class EstruturaController {
   async leitos(@Req() req: RequisicaoAutorizada): Promise<Leitos> {
     const c = ctxDe(req, 'estrutura-leitos');
     const l = await this.fonte.leitos(c).catch((x: unknown) => problema(x));
+    // O mesmo código pode repetir em unidades diferentes do bloco: a árvore liga o leito pela unidade e pelo código.
+    const naUnidade = (x: { unidade: number; acomodacao: string }) => `${x.unidade}|${x.acomodacao}`;
+    const semUnidade = (chave: string) => chave.slice(chave.indexOf('|') + 1);
     const acs = l.acomodacoes.map((a) => ({
       bloco: a.bloco,
-      acomodacao: a.acomodacao,
+      acomodacao: naUnidade(a),
       nome: a.nome,
       leitosPrevistos: a.leitosPrevistos,
       clinica: null,
@@ -93,14 +96,14 @@ export class EstruturaController {
       l.leitos.map((x) => ({
         id: x.id,
         bloco: x.bloco,
-        acomodacao: x.acomodacao,
+        acomodacao: naUnidade(x),
         leito: x.leito,
         ativo: x.ativo,
         ocupado: x.ocupado,
         ramal: x.ramal,
       })),
     );
-    const daAcomodacao = new Map(l.acomodacoes.map((x) => [`${x.bloco}|${x.acomodacao}`, x]));
+    const daAcomodacao = new Map(l.acomodacoes.map((x) => [`${x.bloco}|${naUnidade(x)}`, x]));
     const doLeito = new Map(l.leitos.map((x) => [x.id, x]));
     return semSegredos({
       blocos: a.blocos.map((b) => ({
@@ -112,15 +115,17 @@ export class EstruturaController {
         acomodacoes: b.acomodacoes.map((ac) => {
           const r = daAcomodacao.get(`${ac.bloco}|${ac.acomodacao}`);
           return {
-            acomodacao: ac.acomodacao,
+            acomodacao: semUnidade(ac.acomodacao),
             nome: ac.nome,
             andar: r?.andar ?? null,
             leitosPrevistos: ac.leitosPrevistos,
             sexo: r?.sexo ?? null,
             tipo: r?.tipo ?? null,
-            convenio: r?.convenio ?? null,
+            cobertura: r?.cobertura ?? null,
             centroCusto: ac.centroCusto,
-            localConta: r?.localConta ?? null,
+            unidade: r?.unidade ?? 0,
+            unidadeNome: r?.unidadeNome ?? '',
+            ativa: r?.ativa ?? false,
             ativos: ac.ativos,
             ocupados: ac.ocupados,
             versao: String(r?.versao ?? 0),
@@ -139,7 +144,12 @@ export class EstruturaController {
           };
         }),
       })),
-      orfaos: a.orfaos.map((x) => ({ id: x.id, bloco: x.bloco, acomodacao: x.acomodacao, leito: x.leito })),
+      orfaos: a.orfaos.map((x) => ({
+        id: x.id,
+        bloco: x.bloco,
+        acomodacao: semUnidade(x.acomodacao),
+        leito: x.leito,
+      })),
       totais: a.totais,
       opcoes: {
         tipos: opcoesSemSentinela(
@@ -148,12 +158,7 @@ export class EstruturaController {
         centrosCusto: opcoesSemSentinela(
           l.opcoes.centrosCusto.map((o) => ({ ...o, codigo: o.valor, descricao: o.rotulo })),
         ).map((o) => ({ valor: o.valor, rotulo: o.rotulo })),
-        locaisConta: opcoesSemSentinela(
-          l.opcoes.locaisConta.map((o) => ({ ...o, codigo: o.valor, descricao: o.rotulo })),
-        ).map((o) => ({ valor: o.valor, rotulo: o.rotulo })),
-        tiposTiss: opcoesSemSentinela(
-          l.opcoes.tiposTiss.map((o) => ({ ...o, codigo: o.valor, descricao: o.rotulo })),
-        ).map((o) => ({ valor: o.valor, rotulo: o.rotulo })),
+        unidades: l.opcoes.unidades.map((o) => ({ ...o })),
       },
       operacoes: NOMES_OPERACOES_LEITOS.map((operacao) => {
         const r = this.fonte.receita(operacao, c.hospital);

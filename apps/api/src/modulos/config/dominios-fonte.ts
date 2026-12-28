@@ -25,6 +25,7 @@ import {
 } from '@sgh/nucleo';
 import { z } from 'zod';
 import { ErroProblema } from '../../problema.filter.js';
+import { faixaInvertida } from './dominios-estrutura.js';
 import {
   type CampoDominio,
   type ColunaMeta,
@@ -166,6 +167,52 @@ async function conferirReferencias(
         campos: [c.campo],
       });
   }
+}
+
+/** As regras do cadastro de estrutura antes de incluir ou alterar: faixa em ordem e árvore sem ciclo. */
+async function conferirEstrutura(
+  tx: Pick<Leitor, 'uma'>,
+  d: DominioDeclarado,
+  valores: Record<string, unknown>,
+  id: number | null,
+): Promise<void> {
+  if (!d.estrutura) return;
+  const atual =
+    id !== null && d.estrutura.faixas?.length
+      ? await tx.uma(
+          `SELECT ${d.estrutura.faixas.flatMap((f) => [conferirNome(f.inicio), conferirNome(f.fim)]).join(', ')}
+             FROM ${conferirNome(d.tabela)} WHERE id = ?`,
+          [id],
+        )
+      : null;
+  const f = faixaInvertida(d.estrutura, { ...atual, ...valores });
+  if (f)
+    throw recusa(f.codigo, f.mensagem, {
+      campos: d.campos.filter((c) => c.coluna === f.fim).map((c) => c.campo),
+    });
+  if (id === null) return;
+  for (const c of d.campos) {
+    if (c.tabelaReferencia !== d.tabela) continue;
+    let acima = Number(valores[c.coluna] ?? 0);
+    // A subida para no próprio registro (ciclo) ou na raiz; o teto cobre uma árvore já gravada em ciclo.
+    for (let n = 0; acima > 0 && n < 100; n++) {
+      if (acima === id)
+        throw recusa('ciclo', `${c.rotulo}: o escolhido é o próprio registro ou está abaixo dele.`, {
+          campos: [c.campo],
+        });
+      const p = await tx.uma<{ acima: number | null }>(
+        `SELECT ${conferirNome(c.coluna)} AS acima FROM ${conferirNome(d.tabela)} WHERE id = ?`,
+        [acima],
+      );
+      acima = Number(p?.acima ?? 0);
+    }
+  }
+}
+
+/** O que impede a inativação do cadastro de estrutura (algo ativo ainda pendurado nele). */
+async function conferirInativacao(tx: Pick<Leitor, 'uma'>, d: DominioDeclarado, id: number): Promise<void> {
+  for (const i of d.estrutura?.impedimentos ?? [])
+    if (await tx.uma(i.sql, [id])) throw recusa(i.codigo, i.mensagem);
 }
 
 /** O que a fonte usa do NucleoProprio (os testes trocam). */
@@ -431,8 +478,10 @@ export class FonteDominiosPropria implements FonteDominios {
         const est = cx.estabelecimento!;
         if (verbo === 'incluir' || verbo === 'alterar') await conferirReferencias(tx, d, e.valores, est);
         if (verbo === 'incluir') {
+          await conferirEstrutura(tx, d, e.valores, null);
           const id = await tx.incluir(d.tabela, {
             ...e.valores,
+            ...d.estrutura?.completar?.(e.valores),
             ativo: true,
             ...(d.porEstabelecimento && d.estabelecimentoObrigatorio ? { estabelecimento_id: est } : {}),
           });
@@ -446,7 +495,21 @@ export class FonteDominiosPropria implements FonteDominios {
         );
         if (!atual) throw erroRegistroInexistente();
         const id = Number(atual.id);
-        const valores = verbo === 'alterar' ? e.valores : { ativo: verbo === 'reativar' };
+        if (verbo === 'alterar') await conferirEstrutura(tx, d, e.valores, id);
+        if (verbo === 'inativar') await conferirInativacao(tx, d, id);
+        const inativa = verbo === 'inativar';
+        const valores =
+          verbo === 'alterar'
+            ? e.valores
+            : {
+                ativo: !inativa,
+                ...(d.estrutura?.registraDesativacao
+                  ? {
+                      desativado_em: inativa ? new Date() : null,
+                      desativado_por_usuario_id: inativa ? cx.usuario : null,
+                    }
+                  : {}),
+              };
         await tx.alterar(d.tabela, id, e.versao!, valores);
         return { id, codigo: e.codigo! };
       },

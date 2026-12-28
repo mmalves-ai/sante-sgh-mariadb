@@ -5,7 +5,16 @@
 // chave da trilha).
 // Melhoria: a trilha é uma só (trilha_auditoria do produto); a junção de duas trilhas e o "espelho" das tabelas de
 // origem saíram (ADR 0003: nada de convivência).
-import { esquemaAlterarUsuario, esquemaCriarUsuario } from '@sgh/contratos';
+import {
+  esquemaAlterarUsuario,
+  esquemaCriarUsuario,
+  esquemaAlterarAcomodacao,
+  esquemaAlterarLeito,
+  esquemaIncluirAcomodacao,
+  esquemaIncluirLeito,
+  esquemaSituacaoAcomodacao,
+  esquemaSituacaoLeito,
+} from '@sgh/contratos';
 import { z } from 'zod';
 
 /** Contexto de leitura da fonte: a rede, o estabelecimento (código) da sessão e a correlação da requisição. */
@@ -248,15 +257,19 @@ export interface AcomodacaoLida {
   readonly leitosPrevistos: number | null;
   readonly sexo: string | null;
   readonly tipo: number | null;
-  readonly convenio: string | null;
+  readonly cobertura: string | null;
   readonly centroCusto: number | null;
-  readonly localConta: number | null;
+  readonly unidade: number;
+  readonly unidadeNome: string;
+  readonly ativa: boolean;
   readonly versao: number;
 }
 
 export interface LeitoLido {
   readonly id: number;
   readonly bloco: string;
+  /** Unidade de internação da acomodação do leito. */
+  readonly unidade: number;
   readonly acomodacao: string;
   readonly leito: string;
   readonly ativo: boolean;
@@ -273,8 +286,7 @@ export interface LeitosLidos {
   readonly opcoes: {
     tipos: { valor: number; rotulo: string }[];
     centrosCusto: { valor: number; rotulo: string }[];
-    locaisConta: { valor: number; rotulo: string }[];
-    tiposTiss: { valor: number; rotulo: string }[];
+    unidades: { valor: number; rotulo: string; bloco: string }[];
   };
 }
 
@@ -525,31 +537,41 @@ export const OPERACOES_GESTAO: Readonly<
   'organizacao.incluirAcomodacao': {
     evento: 'organizacao.leito.alterado',
     recurso: 'organizacao.leito',
-    entrada: livre,
+    entrada: esquemaIncluirAcomodacao,
   },
   'organizacao.alterarAcomodacao': {
     evento: 'organizacao.leito.alterado',
     recurso: 'organizacao.leito',
-    entrada: livre,
+    entrada: esquemaAlterarAcomodacao,
+  },
+  'organizacao.inativarAcomodacao': {
+    evento: 'organizacao.leito.alterado',
+    recurso: 'organizacao.leito',
+    entrada: esquemaSituacaoAcomodacao,
+  },
+  'organizacao.reativarAcomodacao': {
+    evento: 'organizacao.leito.alterado',
+    recurso: 'organizacao.leito',
+    entrada: esquemaSituacaoAcomodacao,
   },
   'organizacao.incluirLeito': {
     evento: 'organizacao.leito.alterado',
     recurso: 'organizacao.leito',
-    entrada: livre,
+    entrada: esquemaIncluirLeito,
   },
   'organizacao.alterarLeito': {
     evento: 'organizacao.leito.alterado',
     recurso: 'organizacao.leito',
-    entrada: livre,
+    entrada: esquemaAlterarLeito,
   },
   'organizacao.inativarLeito': {
     evento: 'organizacao.leito.alterado',
     recurso: 'organizacao.leito',
-    entrada: livre,
+    entrada: esquemaSituacaoLeito,
   },
   'organizacao.reativarLeito': {
     evento: 'organizacao.leito.alterado',
     recurso: 'organizacao.leito',
-    entrada: livre,
+    entrada: esquemaSituacaoLeito,
   },
 };

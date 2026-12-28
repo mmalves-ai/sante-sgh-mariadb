@@ -57,6 +57,7 @@ import {
   OPERACOES_PREFERENCIAS_PROPRIA,
 } from './operacoes-preferencias-propria.js';
 import { CODIGOS_PAPEL, PERFIL_GESTOR_ACESSOS } from '../acesso/gestao-tipos.js';
+import { NOMES_OPERACOES_LEITOS_PROPRIA, OPERACOES_LEITOS_PROPRIA } from './operacoes-leitos-propria.js';
 import type { FonteAdministracao } from './fonte.js';
 import {
   type AcaoMenu,
@@ -164,6 +165,8 @@ export const OPERACOES_IMPLEMENTADAS = [
 export const MOTIVO_PENDENTE =
   'Esta operação não está disponível: as permissões vêm dos perfis concedidos a cada pessoa. Nada foi gravado.';
 
+  // Acomodação e leito (cadastro de estrutura): operacoes-leitos-propria.ts.
+  ...NOMES_OPERACOES_LEITOS_PROPRIA,
 const entradaLogin = z
   .object({ login: z.string().trim().min(1).max(60), motivo: z.string().max(500).optional() })
   .strict();
@@ -426,6 +429,7 @@ function pedidoDaLinha(l: Linha): PedidoTitularLido {
   const tipo = txt(l['tipo']);
   const motivo = txtOuNull(l['motivo_indeferimento']);
   return {
+  ...OPERACOES_LEITOS_PROPRIA,
     id: String(l['id']),
     protocolo: txt(l['numero']),
     tipo: TIPO_TELA[tipo] ?? tipo,
@@ -1408,14 +1412,15 @@ export class FonteAdministracaoPropria implements FonteAdministracao {
       );
       const acs = await l.consultar(
         `SELECT a.codigo, a.nome, a.andar, a.quantidade_leitos, a.sexo_permitido, a.abrangencia_cobertura, a.centro_custo_id, a.versao,
-            a.categoria_acomodacao_id, b.codigo AS bloco
-           FROM acomodacao a LEFT JOIN bloco_internacao b ON b.id = a.bloco_internacao_id
+            a.categoria_acomodacao_id, a.ativo, a.unidade_internacao_id, u.descricao AS unidade_nome, b.codigo AS bloco
+           FROM acomodacao a JOIN unidade_internacao u ON u.id = a.unidade_internacao_id LEFT JOIN bloco_internacao b ON b.id = a.bloco_internacao_id
           WHERE a.estabelecimento_id = ? AND a.excluido_em IS NULL ORDER BY b.codigo, a.codigo`,
         [est],
         { teto: TETO },
       );
       const leitos = await l.consultar(
-        `SELECT lh.id, lh.codigo, lh.ativo, lh.ramal, lh.andar, lh.versao, a.codigo AS acomodacao, b.codigo AS bloco,
+        `SELECT lh.id, lh.codigo, lh.ativo, lh.ramal, lh.andar, lh.versao, a.codigo AS acomodacao, a.unidade_internacao_id,
+            b.codigo AS bloco,
             EXISTS (SELECT 1 FROM ocupacao_leito o WHERE o.leito_hospitalar_id = lh.id AND o.data_hora_fim IS NULL
                       AND o.excluido_em IS NULL) AS ocupado
            FROM leito_hospitalar lh JOIN acomodacao a ON a.id = lh.acomodacao_id
@@ -1450,10 +1455,19 @@ export class FonteAdministracaoPropria implements FonteAdministracao {
           andar: numOuNull(a['andar']),
           leitosPrevistos: numOuNull(a['quantidade_leitos']),
           sexo: txtOuNull(a['sexo_permitido']),
+      const unidades = await l.consultar(
+        `SELECT u.id, u.descricao, COALESCE(b.codigo, '') AS bloco
+           FROM unidade_internacao u LEFT JOIN bloco_internacao b ON b.id = u.bloco_internacao_id
+          WHERE u.estabelecimento_id = ? AND u.ativo AND u.excluido_em IS NULL ORDER BY u.descricao`,
+        [est],
+        { teto: TETO },
+      );
           tipo: numOuNull(a['categoria_acomodacao_id']),
-          convenio: txtOuNull(a['abrangencia_cobertura']),
+          cobertura: txtOuNull(a['abrangencia_cobertura']),
           centroCusto: numOuNull(a['centro_custo_id']),
-          localConta: null,
+          unidade: num(a['unidade_internacao_id']),
+          unidadeNome: txt(a['unidade_nome']),
+          ativa: bool(a['ativo']),
           versao: num(a['versao']),
         })),
         leitos: leitos.map((x) => ({
@@ -1470,8 +1484,12 @@ export class FonteAdministracaoPropria implements FonteAdministracao {
         opcoes: {
           tipos: categorias.map((x) => ({ valor: num(x['id']), rotulo: txt(x['descricao']) })),
           centrosCusto: centros.map((x) => ({ valor: num(x['id']), rotulo: txt(x['nome']) })),
-          locaisConta: [],
-          tiposTiss: [],
+          unidades: unidades.map((x) => ({
+            valor: num(x['id']),
+            rotulo: txt(x['descricao']),
+            bloco: txt(x['bloco']),
+          })),
+          unidade: num(x['unidade_internacao_id']),
         },
       };
     });

@@ -437,11 +437,10 @@ describe('estrutura e leitos', () => {
     expect(l.totais.leitos).toBeGreaterThan(0);
     const novo = {
       bloco: 'INT-1',
+      unidade: 1,
       acomodacao: '102',
       leito: 'C',
       andar: 1,
-      anoVigente: 2026,
-      mesVigente: 10,
       ramal: 210,
     };
     // Reautenticação (ficha seção 5; regra 8): sem a senha, 401 em Problem Details; senha errada, 401.
@@ -458,7 +457,7 @@ describe('estrutura e leitos', () => {
     });
     expect(inc.statusCode, inc.body).toBe(200);
     const dup = await post(s, '/api/cadastros/estrutura/leitos/incluirLeito', {
-      entrada: { bloco: 'INT-1', acomodacao: '102', leito: 'C', andar: 1, anoVigente: 2026, mesVigente: 10 },
+      entrada: { bloco: 'INT-1', unidade: 1, acomodacao: '102', leito: 'C', andar: 1 },
       senha: SENHA,
     });
     expect(dup.statusCode).toBe(409);
