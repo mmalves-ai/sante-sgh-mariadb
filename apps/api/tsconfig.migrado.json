@@ -1581,6 +1581,7 @@
     "src/modulos/telemedicina/public-api.ts",
     "src/modulos/telemedicina/servico.ts",
     "src/modulos/telemedicina/telemedicina.controller.ts",
+    "src/modulos/telemedicina/portal-teleconsulta.spec.ts",
     "src/modulos/telemedicina/telemedicina.spec.ts",
     "src/modulos/tiss/acompanhamento.spec.ts",
     "src/modulos/tiss/acompanhamento.ts",

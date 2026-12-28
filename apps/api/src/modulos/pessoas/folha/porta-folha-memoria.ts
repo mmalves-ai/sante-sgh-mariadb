@@ -244,7 +244,7 @@ export class PortaFolhaMemoria implements PortaFolha {
    * vencimento), como a porta do banco faz; e a marca de lançado que o `incluir-folha` grava.
    */
   retornoParaTitulos(estabelecimento: number | string, id: number): RetornoParaTitulos | null {
-    const s = this.e({ estabelecimento: Number(estabelecimento) } as ContextoFolha);
+    const s = this.e({ estabelecimento } as ContextoFolha);
     const l = s.lotes.find((x) => x.id === id);
     if (!l) return null;
     const acc = new Map<
@@ -282,9 +282,7 @@ export class PortaFolhaMemoria implements PortaFolha {
     };
   }
   marcarLancado(estabelecimento: number | string, id: number): void {
-    const l = this.e({ estabelecimento: Number(estabelecimento) } as ContextoFolha).lotes.find(
-      (x) => x.id === id,
-    );
+    const l = this.e({ estabelecimento } as ContextoFolha).lotes.find((x) => x.id === id);
     if (l) Object.assign(l, { situacao: 'lancado', versao: l.versao + 1 });
   }
 

@@ -170,6 +170,8 @@ test.describe('controladoria, fatia F3: balancete, razão, diário, DRE, balanç
     // O diário de 10/2026: os lançamentos com as partidas, os totais e as parcelas; exportado em XLSX.
     await abrirDemonstracoes(page);
     await page.getByTestId('demonstracoes-aba-diario').click();
+    await data(page, 'diario-de', '01/10/2026');
+    await data(page, 'diario-ate', '31/10/2026');
     await page.getByTestId('diario-consultar').click();
     await expect(page.getByTestId('tabela-diario')).toBeVisible({ timeout: 30_000 });
     await expect(page.locator('[data-testid^="diario-lancamento-"]')).toHaveCount(3);

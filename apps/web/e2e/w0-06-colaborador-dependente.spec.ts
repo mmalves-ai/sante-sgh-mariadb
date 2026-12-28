@@ -132,8 +132,8 @@ test.describe('W0-06 (parte 3a-3): correção do colaborador e versão do depend
     await page.getByTestId('abrir-dependente').click();
     const fd = page.getByTestId('form-dependente');
     await fd.getByLabel('Nome completo').fill(dependente);
-    // C1-111: filho com mais de 21 anos no tipo 03 da tabela 07: a tela sugere o 04 e o usuário confirma.
-    await fd.getByLabel('Nascimento').fill('10/05/2000');
+    // C1-111: filho de 22 anos no tipo 03 da tabela 07: a tela sugere o 04 e o usuário confirma.
+    await fd.getByLabel('Nascimento').fill(`01/01/${new Date().getFullYear() - 22}`);
     await fd.getByLabel('Nascimento').press('Tab');
     await escolher(page.getByTestId('dependente-parentesco'), { rotulo: /^Filho\(a\) ou enteado\(a\)$/ });
     await expect(page.getByTestId('dependente-sugestao')).toContainText('tipo 04');

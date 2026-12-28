@@ -67,6 +67,7 @@ test.describe('portal do médico externo, etapa 3: vínculo, agenda, extrato e p
     await med.getByTestId('medico-nome').fill('Cirurgiao Externo Sintetico');
     await med.getByTestId('medico-uf').fill('SP');
     await med.getByTestId('medico-numero').fill('54321');
+    await med.getByTestId('medico-cpf').fill('52998224725');
     await med.getByTestId('medico-email').fill('cirurgiao.portal@exemplo.invalid');
     await med.getByTestId('medico-senha').fill(SENHA_MEDICO);
     await med.getByTestId('medico-aceite').check();

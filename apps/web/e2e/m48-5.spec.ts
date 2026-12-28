@@ -45,7 +45,7 @@ test.describe('Gestão da qualidade: POP e ciência, ouvidoria com prazo e respo
     await expect(form).toBeVisible();
     await form.getByTestId('doc-codigo').locator('input').fill('pop-e2e-01');
     await escolher(form.getByTestId('doc-tipo'), 'pop');
-    await form.getByTestId('doc-area').locator('input').fill('Enfermagem');
+    await escolher(form.getByTestId('doc-setor'), { rotulo: /UTI adulto/ });
     await form.getByTestId('doc-titulo').locator('input').fill('Higienização das mãos (texto sintético)');
     await form
       .getByTestId('doc-conteudo')

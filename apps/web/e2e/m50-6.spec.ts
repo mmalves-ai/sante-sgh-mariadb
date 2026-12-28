@@ -60,7 +60,7 @@ async function preencherSerie(page: Page, inicioBr: string, hora: string): Promi
   await escolher(page.getByTestId('serie-duracao'), '2');
   await page.getByLabel('Duração da sessão (minutos)').fill('90');
   await page.getByLabel('Primeira sessão').fill(inicioBr);
-  await page.getByLabel('Hora (HHMM)').fill(hora);
+  await page.getByLabel('Hora (HH:MM)').fill(hora);
   await page.getByLabel('Número de sessões').fill('3');
   await page.getByLabel('Dias entre as sessões').fill('7');
   await page

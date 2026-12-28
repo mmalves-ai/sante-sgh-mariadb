@@ -53,7 +53,7 @@ const pad = (v: string, n: number) => v.slice(0, n).padEnd(n, ' ');
 const comCrc = (corpo: string) => `${corpo}${crc16(corpo)}`;
 function afd(de: string, ate: string, marcas: readonly [number, string][], doc: string): string {
   const cab = comCrc(
-    `0000000001100000000000191${pad('', 14)}${pad('HOSPITAL SINTETICO E2E', 150)}${pad('00004000000000452', 17)}${de}${ate}${ate}T23:00:00-03000031${pad('00000000000191', 14)}${pad('RELOGIO SINTETICO', 30)}`,
+    `0000000001100000000000191${pad('', 14)}${pad('HOSPITAL SINTETICO E2E', 150)}${pad('00004000000000537', 17)}${de}${ate}${ate}T23:00:00-03000031${pad('00000000000191', 14)}${pad('RELOGIO SINTETICO', 30)}`,
   );
   const linhas = marcas.map(([nsr, q]) => comCrc(`${String(nsr).padStart(9, '0')}3${q}:00-03000${doc}`));
   const trailer = `999999999${'0'.repeat(9)}${String(marcas.length).padStart(9, '0')}${'0'.repeat(36)}9`;
@@ -159,6 +159,15 @@ test.describe('folha de pagamento, etapa F6: periódicos do eSocial e fechamento
     await page.getByLabel('Cargo', { exact: true }).fill('Auxiliar de departamento pessoal');
     await page.getByLabel('Carga semanal (horas)').fill('44');
     await escolher(page.getByTestId('admissao-centro-custo'), { rotulo: /Recursos humanos/ });
+    await page.getByLabel('Matrícula').fill(`E2E-M53-7-${Date.now() % 1_000_000}`);
+    // A ficha da admissão (C1-111): sem ela a revisão não abre.
+    await page.getByLabel('Data de nascimento').fill('14/03/1990');
+    await page.getByLabel('Data de nascimento').press('Tab');
+    await escolher(page.getByTestId('admissao-sexo'), { rotulo: 'Feminino' });
+    await escolher(page.getByTestId('admissao-grau-instrucao'), { rotulo: /^09 - / });
+    await escolher(page.getByTestId('admissao-categoria'), { rotulo: /^101 - / });
+    await escolher(page.getByTestId('admissao-natureza'), { rotulo: /^Empregatício/ });
+    await page.getByLabel('Salário-base (R$)').fill('3800,00');
     await page.getByTestId('admissao-revisar').click();
     await page.getByTestId('admissao-gravar').click();
     await expect(page.getByTestId('admissao-concluida')).toBeVisible();

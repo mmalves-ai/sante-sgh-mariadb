@@ -133,7 +133,14 @@ export async function modulo(
     ? estabelecimentosDoVerificador(opcoes.estabelecimentos, null)
     : porta instanceof PortaAssinaturaPropria
       ? estabelecimentosComCache(() => porta.estabelecimentosAtivos())
-      : [];
+      : // Sessão sintética (sem banco): os do ambiente; sem eles, o verificador responde indisponível.
+        estabelecimentosDoVerificador(
+          (ctx.env['ESTABELECIMENTOS'] ?? '')
+            .split(',')
+            .map((x) => x.trim())
+            .filter(Boolean),
+          null,
+        );
   const rede = ctx.configuracao.rede ?? 'rede-sintetica';
   return {
     module: ModuloAssinatura,

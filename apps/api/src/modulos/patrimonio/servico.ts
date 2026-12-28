@@ -264,6 +264,7 @@ export class ServicoPatrimonio {
       })),
       origens: d.origens,
       tiposResponsavel: d.tiposResponsavel,
+      motivosBaixa: d.motivosBaixa.map((m) => ({ id: m.id, descricao: m.descricao })),
       coeficientes: d.coeficientes,
       centros: d.centros,
       empresas: d.empresas,

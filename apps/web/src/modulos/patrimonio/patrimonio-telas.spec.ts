@@ -181,6 +181,7 @@ function apoio(
       { id: 2, nome: 'Doação', depreciar: true },
     ],
     tiposResponsavel: [{ id: 3, nome: 'Chefe do setor' }],
+    motivosBaixa: [{ id: 7, descricao: 'Sem conserto' }],
     coeficientes: [{ id: 4, descricao: 'Dois turnos', percentual: 150 }],
     centros: CENTROS,
     empresas: [{ id: 1, nome: 'EMPRESA SINTÉTICA' }],
@@ -635,6 +636,9 @@ describe('tela dos bens', () => {
     await digitar(w, 'baixa-termo', 'LAUDO-9');
     await digitar(w, 'baixa-motivo', 'Obsolescência sintética');
     await digitar(w, 'baixa-senha', 'segredo-sintetico');
+    // Sem o motivo do cadastro a API recusa a baixa: a tela segura o botão até a escolha.
+    expect(w.find('[data-testid="baixa-confirmar"]').attributes('disabled')).toBeDefined();
+    await escolher(w, 'baixa-motivo-cadastro', 7);
     await clicar(w, 'baixa-confirmar');
     await confirmarDestrutivo();
     const bx = posts(ps, '/baixa')[0]!;
@@ -643,6 +647,7 @@ describe('tela dos bens', () => {
       versao: 4,
       termoNumero: 'LAUDO-9',
       motivo: 'Obsolescência sintética',
+      motivoBaixa: 7,
       senha: 'segredo-sintetico',
       valorVendaCent: null,
       data: '2026-10-28',

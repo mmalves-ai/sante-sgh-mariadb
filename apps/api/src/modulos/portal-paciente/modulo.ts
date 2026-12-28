@@ -191,6 +191,8 @@ export async function moduloPortalPaciente(
   if (!opcoes.porta) ligarPortalSintetico(porta);
   return {
     module: ModuloPortalPaciente,
+    // Global: a teleconsulta do paciente (telemedicina) usa a sessão do portal; sem isto respondia 503 sempre.
+    global: true,
     controllers: [
       PortalPacienteController,
       PortalPacienteInternoController,

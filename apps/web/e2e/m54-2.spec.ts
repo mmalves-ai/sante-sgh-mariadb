@@ -149,7 +149,8 @@ test.describe('controladoria, fatia F2: lançamentos, estorno, conciliação e e
     // A conciliação do a receber: o débito do original com o crédito do estorno (D = C).
     await page.getByTestId('lancamentos-aba-conciliacao').click();
     await escolher(page.getByTestId('conciliacao-conta'), { rotulo: /Convênios a receber/ });
-    await data(page, 'conciliacao-ate', '31/10/2026');
+    // O estorno leva a data do dia em que é feito: a conciliação vai até hoje.
+    await data(page, 'conciliacao-ate', new Date().toLocaleDateString('pt-BR'));
     await expect(page.getByTestId('tabela-pendentes')).toBeVisible({ timeout: 30_000 });
     const pares = page.locator('[data-testid^="pendente-"]').filter({ hasText: 'R$ 1.250,00' });
     await expect(pares).toHaveCount(2);

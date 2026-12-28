@@ -14,7 +14,7 @@ import {
   type LinhaMapa,
 } from '@sgh/contratos';
 import { SanteAlerta, SanteBotao, SanteCampoTexto, SanteData, SanteDialogo, SanteSelecao } from '@sgh/ui';
-import { useQuery } from '@tanstack/vue-query';
+import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
@@ -41,6 +41,7 @@ const { t } = useI18n();
 // dessa função, as etiquetas como ação principal e o foco nelas quando o mapa abre.
 const route = useRoute();
 const modoEtiquetas = computed(() => route.query['aba'] === 'etiquetas');
+const consultas = useQueryClient();
 const gravacao = useQuery({
   queryKey: ['nutricao', 'mapa-gravacao'],
   queryFn: lerGravacaoMapa,
@@ -154,6 +155,8 @@ async function fazer(fn: () => Promise<string>): Promise<void> {
   ocupado.value = true;
   try {
     mensagem.value = await fn();
+    // A lista do acompanhante guardada na tela venceu: sem isto, reabrir o diálogo mostrava o estado de antes.
+    await consultas.invalidateQueries({ queryKey: ['nutricao', 'acompanhantes'] });
     await mapa.refetch();
   } catch (x) {
     erro.value = x;

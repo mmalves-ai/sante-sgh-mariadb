@@ -7,6 +7,7 @@
 // dela (a fonte própria com núcleo; a sintética só em dev/ci), como o atendimento.
 // Pendente: a central de avisos (pendência de prontuário ao médico) entra quando o módulo do Início a exportar; até lá a
 // revisão de prontuários registra a pendência sem o aviso no sino (o controlador a recebe como opcional).
+import { cadastroMemoriaAtual } from '../cadastro/porta-memoria.js';
 import { randomBytes } from 'node:crypto';
 import { type DynamicModule, Module } from '@nestjs/common';
 import { chaveMestra } from '@sgh/dominio-acesso';
@@ -102,7 +103,19 @@ export async function portasDaQualidade(ctx: ContextoModulo): Promise<PortasQual
     return {
       qualidade: PortaQualidadeMemoria.sintetica(),
       ccih: new PortaCcihMemoria(),
-      agravo: new PortaAgravoMemoria(),
+      // O caso sem sugestão escolhe o paciente pela busca do cadastro (D-BUSCA-48.4).
+      agravo: new PortaAgravoMemoria({
+        cadastro: async (c, ids) =>
+          ((await cadastroMemoriaAtual()?.lerPacientes(c as never, ids)) ?? []).map((p) => ({
+            id: p.id,
+            nome: p.nome,
+            prontuario: p.prontuario ?? null,
+            nascimento: p.nascimento ?? null,
+            sexo: p.sexo ?? null,
+            mae: null,
+            cns: null,
+          })),
+      }),
       gestao: gestaoQualidadeSintetica(),
     };
   return {

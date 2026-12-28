@@ -88,6 +88,15 @@ async function admitir(page: Page, base9: string, nome: string, cargo: string): 
   await page.getByLabel('Cargo', { exact: true }).fill(cargo);
   await page.getByLabel('Carga semanal (horas)').fill('36');
   await escolher(page.getByTestId('admissao-centro-custo'), { rotulo: /Enfermagem da clínica médica/ });
+  await page.getByLabel('Matrícula').fill(`E2E-M52-3-${Date.now() % 1_000_000}`);
+  // A ficha da admissão (C1-111): sem ela a revisão não abre.
+  await page.getByLabel('Data de nascimento').fill('14/03/1990');
+  await page.getByLabel('Data de nascimento').press('Tab');
+  await escolher(page.getByTestId('admissao-sexo'), { rotulo: 'Feminino' });
+  await escolher(page.getByTestId('admissao-grau-instrucao'), { rotulo: /^09 - / });
+  await escolher(page.getByTestId('admissao-categoria'), { rotulo: /^101 - / });
+  await escolher(page.getByTestId('admissao-natureza'), { rotulo: /^Empregatício/ });
+  await page.getByLabel('Salário-base (R$)').fill('3800,00');
   await page.getByTestId('admissao-revisar').click();
   await page.getByTestId('admissao-gravar').click();
   await expect(page.getByTestId('admissao-concluida')).toBeVisible();

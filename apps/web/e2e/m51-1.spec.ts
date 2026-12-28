@@ -1,8 +1,8 @@
 // E2E @M51.1 (ficha do M51, seção 10, na parte da etapa 1): o faturista SUS abre a CIHA pelo menu, abre a competência,
 // roda a crítica, vê o atendimento sem equivalente SIGTAP, registra o equivalente (a correção do de-para da CIHA) e roda
 // a crítica de novo (a bloqueante vira "corrigida"), justifica o aviso, gera a CIHA e baixa o arquivo com o hash
-// conferido; fecha e reabre a competência com justificativa. O BPA aparece desligado (DP-35); quem não tem a
-// permissão não lê; o faturista com escopo parcial não gera. axe sem violação séria. Sessão real sobre a fonte
+// conferido; fecha e reabre a competência com justificativa. Todo instrumento vale pela permissão do cargo, sem
+// chave de liberação (ADR 0002); quem não tem a permissão não lê; o faturista com escopo parcial não gera. axe sem violação séria. Sessão real sobre a fonte
 // sintética de dev e a porta em MEMÓRIA (massa sintética); nenhum dado de pessoa.
 import { createHash } from 'node:crypto';
 import { expect, type Page, test } from '@playwright/test';
@@ -55,9 +55,10 @@ test.describe('@M51.1 Faturamento SUS: competência, crítica e CIHA', () => {
     await expect(page.getByTestId('ciha-fonte-do-envio')).toContainText('para conferência');
     await semViolacaoAxe(page, 'CIHA');
 
-    // A tela das competências: o BPA desligado por estabelecimento (DP-35).
+    // A tela das competências: o BPA também vale para o cargo, sem aviso de desligado (ADR 0002).
     await page.goto('/faturamento/sus/competencias?instrumento=bpa');
-    await expect(page.getByTestId('instrumento-sus-desligado')).toBeVisible();
+    await expect(page.getByLabel('Nova competência')).toBeVisible();
+    await expect(page.getByTestId('instrumento-sus-desligado')).toHaveCount(0);
     await escolher(page.getByTestId('filtro-instrumento-sus'), 'ciha');
     await expect(page.getByTestId('instrumento-sus-desligado')).toHaveCount(0);
 

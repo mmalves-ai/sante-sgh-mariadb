@@ -113,6 +113,7 @@ export const mensagensPatrimonio = {
       titulo: 'Baixa do bem',
       ajuda:
         'A baixa é definitiva: o bem sai do inventário e deprecia até o mês anterior. Pede o termo ou laudo e a sua senha.',
+      motivoCadastro: 'Motivo da baixa',
       termo: 'Número do termo ou laudo de baixa',
       venda: 'Valor de venda (se houver)',
       confirmar: 'Confirmar a baixa',

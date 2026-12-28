@@ -119,7 +119,16 @@ async function gravarAlteracao() {
 
 // ── Baixa ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 const baixando = ref(false);
-const baixa = ref({ data: props.hoje as string | null, motivo: '', termo: '', venda: '' });
+const baixa = ref({
+  data: props.hoje as string | null,
+  motivoBaixa: null as number | null,
+  motivo: '',
+  termo: '',
+  venda: '',
+});
+const opcoesMotivoBaixa = computed(() =>
+  props.apoio.motivosBaixa.map((m) => ({ valor: m.id as number | null, rotulo: m.descricao })),
+);
 const senha = ref('');
 const podeBaixar = computed(
   () => props.apoio.acoes.baixar && b.value?.situacao === 'ativo' && b.value.movimentoPendente === null,
@@ -127,6 +136,7 @@ const podeBaixar = computed(
 const baixaPronta = computed(
   () =>
     !!baixa.value.data &&
+    baixa.value.motivoBaixa !== null &&
     baixa.value.motivo.trim() !== '' &&
     baixa.value.termo.trim() !== '' &&
     centavosOuZero(baixa.value.venda) !== null &&
@@ -142,6 +152,7 @@ async function confirmarBaixa() {
       versao: b.value.versao,
       data: baixa.value.data!,
       motivo: baixa.value.motivo.trim(),
+      motivoBaixa: baixa.value.motivoBaixa!,
       termoNumero: baixa.value.termo.trim(),
       valorVendaCent: venda > 0 ? venda : null,
       senha: senha.value,
@@ -399,6 +410,13 @@ async function confirmarBaixa() {
             editavel
             :maximo="hoje"
             data-testid="baixa-data"
+          />
+          <SanteSelecao
+            v-model="baixa.motivoBaixa"
+            :rotulo="t('patrimonio.ficha.baixa.motivoCadastro')"
+            :opcoes="opcoesMotivoBaixa"
+            obrigatorio
+            data-testid="baixa-motivo-cadastro"
           />
           <SanteCampoTexto
             v-model="baixa.termo"

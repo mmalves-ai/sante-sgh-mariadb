@@ -296,6 +296,9 @@ test.describe('CRUD da nutrição, do serviço social, da oncologia e do lactár
     await data.press('Tab');
     await c.getByLabel('Peso do dia (kg)').fill('70');
     await c.getByLabel('Altura (cm)').fill('170');
+    // O ciclo 1 abre o tratamento: pede o diagnóstico e a intenção.
+    await escolher(c.getByTestId('ciclo-diagnostico'), { indice: 1 });
+    await escolher(c.getByTestId('ciclo-intencao'), { indice: 1 });
     await c.getByTestId('ciclo-gravar').click();
     await expect(page.getByTestId('ciclo-mensagem')).toContainText('superfície');
     const ciclo = page.locator('article[data-testid^="ciclo-"]').filter({ hasText: 'W005-ONC' }).first();

@@ -58,6 +58,13 @@ describe('integração da folha em memória sobre o retorno da F0', () => {
     expect(folha.retornoParaTitulos('1', id + 1)).toBeNull();
   });
 
+  it('acha o retorno também quando o estabelecimento é o código (sessão sintética), não só o número', () => {
+    const folha = new PortaFolhaMemoria();
+    expect(folha.retornoParaTitulos('pc', 1)).toBeNull();
+    const estados = (folha as unknown as { estados: Map<string, unknown> }).estados;
+    expect([...estados.keys()]).toEqual(['pc']);
+  });
+
   it('a integração lê o retorno da folha em memória; sem a folha, só o semeado', async () => {
     const { folha, id } = await comRetorno();
     const comFolha = new PortaIntegracaoFolhaMemoria(folha);

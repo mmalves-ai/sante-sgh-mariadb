@@ -80,6 +80,8 @@ describe('sugestão do tipo de dependente do eSocial pela idade', () => {
   it('filho acima de 21 anos: sugere o universitário (04); até 21 com 04, volta ao 03', () => {
     expect(sugerirTipoDependente('03', '2004-01-01', dia)).toMatchObject({ sugerido: '04' });
     expect(sugerirTipoDependente('03', '2006-01-01', dia)).toBeNull();
+    // Mais de 24 anos: vai direto ao tipo 11 (sugerir o 04 levava a uma segunda sugestão depois de aceita).
+    expect(sugerirTipoDependente('03', '2000-01-01', dia)).toMatchObject({ sugerido: '11' });
     expect(sugerirTipoDependente('04', '2010-01-01', dia)).toMatchObject({ sugerido: '03' });
   });
   it('universitário acima de 24: só incapaz (11); guarda do menor acaba aos 18', () => {

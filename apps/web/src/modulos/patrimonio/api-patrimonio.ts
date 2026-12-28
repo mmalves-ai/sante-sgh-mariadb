@@ -84,6 +84,7 @@ export const baixarBem = (
     versao: number;
     data: string;
     motivo: string;
+    motivoBaixa: number;
     termoNumero: string;
     valorVendaCent: number | null;
     senha: string;

@@ -662,6 +662,8 @@ export interface ApoioPatrimonio {
   }[];
   readonly origens: readonly { readonly id: number; readonly nome: string; readonly depreciar: boolean }[];
   readonly tiposResponsavel: readonly { readonly id: number; readonly nome: string }[];
+  /** Motivos de baixa ativos do cadastro: a baixa exige um deles. */
+  readonly motivosBaixa: readonly { readonly id: number; readonly descricao: string }[];
   readonly coeficientes: readonly {
     readonly id: number;
     readonly descricao: string;

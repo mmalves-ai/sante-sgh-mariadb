@@ -112,6 +112,11 @@ export function sugerirTipoDependente(
   dia: string,
 ): SugestaoTipoDependente | null {
   const idade = idadeEm(nascimento, dia);
+  if ((parentesco === '03' || parentesco === '04') && idade > 24)
+    return {
+      sugerido: '11',
+      motivo: `Filho(a) com ${idade} anos só segue dependente se incapaz, com tutela ou curatela (tipo 11).`,
+    };
   if (parentesco === '03' && idade > 21)
     return {
       sugerido: '04',
@@ -119,11 +124,6 @@ export function sugerirTipoDependente(
     };
   if (parentesco === '04' && idade <= 21)
     return { sugerido: '03', motivo: `Filho(a) com ${idade} anos é dependente pelo tipo 03.` };
-  if (parentesco === '04' && idade > 24)
-    return {
-      sugerido: '11',
-      motivo: `Filho(a) com ${idade} anos só segue dependente se incapaz, com tutela ou curatela (tipo 11).`,
-    };
   if (parentesco === '10' && idade >= 18)
     return { sugerido: '99', motivo: `A guarda do menor acaba aos 18 anos (${idade} anos hoje).` };
   return null;

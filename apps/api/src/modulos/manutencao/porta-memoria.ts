@@ -3,6 +3,7 @@
 // regras da gravação (código único, versão vista, a mudança só sobre a situação lida, a execução que sobe a versão do
 // plano, o aviso uma vez por destinatário e objeto). Uma falha no meio desfaz tudo (como o ROLLBACK). Nada vai à cópia;
 // nenhum nome é de pessoa real.
+import { relogioDoEstabelecimento } from '../recepcao/porta-memoria.js';
 import {
   type AlertaEquipamento,
   CODIGOS_TIPO_RECURSO_AGENDA,
@@ -153,11 +154,10 @@ interface Estado {
   seq: number;
 }
 
-const p2 = (n: number) => String(n).padStart(2, '0');
+/** Hora do estabelecimento (o processo roda em UTC na instalação). */
 function agoraLocal(): { hoje: string; agora: string } {
-  const d = new Date();
-  const agora = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`;
-  return { hoje: agora.slice(0, 10), agora };
+  const r = relogioDoEstabelecimento();
+  return { hoje: r.hoje, agora: r.agora.slice(0, 16) };
 }
 const mesmo = (a: string, b: string) => a.trim().toUpperCase() === b.trim().toUpperCase();
 const login = (x: string) => x.trim().toUpperCase().slice(0, 31);

@@ -165,6 +165,7 @@ test.describe('controladoria, fatia F6: patrimônio @M54.6', () => {
     await expect(ficha.getByTestId('ficha-dados')).toContainText('CENTRO CIRURGICO SINTETICO');
     await ficha.getByTestId('ficha-baixar').click();
     const baixa = ficha.getByTestId('ficha-form-baixa');
+    await escolher(baixa.getByTestId('baixa-motivo-cadastro'), { indice: 0 });
     await campo(baixa.getByTestId('baixa-termo')).fill('LAUDO-E2E-546');
     await campo(baixa.getByTestId('baixa-motivo')).fill('Sem conserto (E2E M54.6).');
     await baixa.getByTestId('baixa-senha').fill(SENHA);
