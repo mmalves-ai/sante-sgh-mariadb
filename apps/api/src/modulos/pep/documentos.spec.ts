@@ -241,6 +241,30 @@ describe('prontuário de uso diário (M23)', () => {
     expect(de_novo.statusCode).toBe(409);
   });
 
+  it('o exame de fora volta na leitura com o método, os valores, o achado crítico e o laudo lançados', async () => {
+    const nomeExame = 'GLICEMIA DE FORA SINTÉTICA';
+    const r = await post(medico, '/api/pep/paciente/1001/resultados/externo', {
+      atendimento: 10011,
+      nomeExame,
+      metodo: 'Enzimático',
+      realizadoEm: '2024-02-29T23:59',
+      critico: true,
+      itens: [{ elemento: 'Glicose', tipo: 'N', resultado: '0,05', unidade: 'g/L', faixa: '0,7 a 0,99' }],
+      laudo: 'Conclusão: ação não esperada.',
+    });
+    expect(r.statusCode).toBe(201);
+    const lido = (await get(medico, '/api/pep/paciente/1001/resultados'))
+      .json()
+      .resultados.find((x: { nome: string }) => x.nome === nomeExame);
+    expect(lido.liberadoEm).toContain('2024-02-29T23:59');
+    expect(lido.texto.filter((l: string) => l.trim() !== '')).toEqual([
+      'Método: Enzimático',
+      'Glicose: 0,05 g/L (0,7 a 0,99)',
+      'Achado crítico',
+      'Conclusão: ação não esperada.',
+    ]);
+  });
+
   it('receita de controle especial e atestado com CID autorizado; CID sem autorização recusa; suspensão e correção', async () => {
     const rec = await post(medico, '/api/pep/paciente/1001/receitas', {
       atendimento: 10011,

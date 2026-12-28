@@ -3,10 +3,12 @@
 // linha, com a prévia ao lado de como o médico verá o sumário (as seções que valem, na ordem, com as obrigatórias
 // marcadas). Validação na hora, a mesma regra do domínio na API. Tirar uma seção de uso é desmarcar "Em uso": nada é
 // apagado. Embaixo, os períodos de consulta próprios do cliente (horas antes da alta).
-// Ler exige pep.admin.ler; gravar, pep.admin.editar.
+// Ler exige pep.admin.ler; gravar, pep.admin.editar; o que vale para o cliente inteiro (a seção do cliente e os
+// períodos), também pep.admin.cliente.
 import { SanteAlerta, SanteSelecao } from '@sgh/ui';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { pode } from '../../../casca/sessao/pode.js';
 import {
   type Componente,
   gravarPeriodo,
@@ -24,6 +26,10 @@ import {
 
 const { t } = useI18n();
 const k = (c: string) => t(`pep.sumarioSecoes.${c}`);
+// As mesmas permissões da API: gravar pede a de editar; o que vale para o cliente inteiro, também a do cliente.
+const podeEditar = computed(() => pode('pep.admin.editar'));
+const podeCliente = computed(() => podeEditar.value && pode('pep.admin.cliente'));
+const podeSecao = (c: Componente) => (c.estabelecimento === null ? podeCliente.value : podeEditar.value);
 const opcoesTipo = computed(() => TIPOS_ATENDIMENTO.map((x) => ({ valor: x, rotulo: k(`tipos.${x}`) })));
 const opcoesConteudo = computed(() => TIPOS_CONTEUDO.map((x) => ({ valor: x, rotulo: k(`conteudos.${x}`) })));
 const opcoesPeriodo = computed(() => [
@@ -35,7 +41,7 @@ const opcoesPeriodo = computed(() => [
 ]);
 const opcoesAbrangencia = computed(() => [
   { valor: 0, rotulo: k('doEstabelecimento') },
-  { valor: null, rotulo: k('doCliente') },
+  ...(podeCliente.value ? [{ valor: null, rotulo: k('doCliente') }] : []),
 ]);
 const tipo = ref<TipoAtendimentoSecao>('internacao');
 const itens = ref<Componente[]>([]);
@@ -149,110 +155,118 @@ onMounted(carregar);
     <p v-if="salvo" role="status" data-testid="sec-salvo">{{ salvo }}</p>
     <SanteSelecao v-model="tipo" :rotulo="k('tipo')" :opcoes="opcoesTipo" data-testid="sec-tipo" />
     <div class="lado">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">{{ k('ordem') }}</th>
-            <th scope="col">{{ k('codigo') }}</th>
-            <th scope="col">{{ k('descricao') }}</th>
-            <th scope="col">{{ k('conteudo') }}</th>
-            <th scope="col">{{ k('periodo') }}</th>
-            <th scope="col">{{ k('obrigatoria') }}</th>
-            <th scope="col">{{ k('abrangencia') }}</th>
-            <th scope="col">{{ k('ativa') }}</th>
-            <th scope="col">
-              <span class="sr">{{ k('gravar') }}</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="c in [...itens, nova]"
-            :key="c.id ?? 'nova'"
-            :data-testid="c.id ? `sec-linha-${c.codigo}` : 'sec-nova'"
-          >
-            <td>
-              <input v-model.number="c.ordem" inputmode="numeric" size="4" :aria-label="k('ordem')" />
-            </td>
-            <td>
-              <span v-if="c.id">{{ c.codigo }}</span>
-              <input
-                v-else
-                v-model.trim="c.codigo"
-                size="12"
-                :aria-label="k('codigo')"
-                data-testid="sec-codigo"
-              />
-            </td>
-            <td>
-              <input
-                v-model="c.descricao"
-                maxlength="150"
-                :aria-label="k('descricao')"
-                data-testid="sec-descricao"
-              />
-            </td>
-            <td>
-              <SanteSelecao
-                :model-value="c.tipoConteudo"
-                ocultar-rotulo
-                :rotulo="k('conteudo')"
-                :opcoes="opcoesConteudo"
-                data-testid="sec-conteudo"
-                @update:model-value="
-                  (v) => {
-                    c.tipoConteudo = v;
-                    conteudo(c);
-                  }
-                "
-              />
-            </td>
-            <td>
-              <SanteSelecao
-                :model-value="valorPeriodo(c)"
-                :desabilitado="!TIPOS_COM_PERIODO.has(c.tipoConteudo)"
-                ocultar-rotulo
-                :rotulo="k('periodo')"
-                :opcoes="opcoesPeriodo"
-                data-testid="sec-periodo"
-                @update:model-value="(v) => escolherPeriodo(c, v)"
-              />
-            </td>
-            <td>
-              <input
-                v-model="c.obrigatorio"
-                type="checkbox"
-                :aria-label="k('obrigatoria')"
-                data-testid="sec-obrigatoria"
-              />
-            </td>
-            <td>
-              <span v-if="c.id">{{
-                c.estabelecimento === null ? k('doCliente') : k('doEstabelecimento')
-              }}</span>
-              <SanteSelecao
-                v-else
-                v-model="c.estabelecimento"
-                ocultar-rotulo
-                :rotulo="k('abrangencia')"
-                :opcoes="opcoesAbrangencia"
-                data-testid="sec-abrangencia"
-              />
-            </td>
-            <td>
-              <input v-model="c.ativo" type="checkbox" :aria-label="k('ativa')" data-testid="sec-ativa" />
-            </td>
-            <td>
-              <button type="button" :disabled="!!problema(c)" data-testid="sec-gravar" @click="salvar(c)">
-                {{ c.id ? k('gravar') : k('incluir') }}
-              </button>
-              <small v-if="problema(c) && (c.id || c.codigo || c.descricao)" role="status">{{
-                problema(c)
-              }}</small>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+      <div class="rolagem">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">{{ k('ordem') }}</th>
+              <th scope="col">{{ k('codigo') }}</th>
+              <th scope="col">{{ k('descricao') }}</th>
+              <th scope="col">{{ k('conteudo') }}</th>
+              <th scope="col">{{ k('periodo') }}</th>
+              <th scope="col">{{ k('obrigatoria') }}</th>
+              <th scope="col">{{ k('abrangencia') }}</th>
+              <th scope="col">{{ k('ativa') }}</th>
+              <th scope="col">
+                <span class="sr">{{ k('gravar') }}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="c in podeEditar ? [...itens, nova] : itens"
+              :key="c.id ?? 'nova'"
+              :data-testid="c.id ? `sec-linha-${c.codigo}` : 'sec-nova'"
+            >
+              <td>
+                <input v-model.number="c.ordem" inputmode="numeric" size="4" :aria-label="k('ordem')" />
+              </td>
+              <td>
+                <span v-if="c.id">{{ c.codigo }}</span>
+                <input
+                  v-else
+                  v-model.trim="c.codigo"
+                  size="12"
+                  :aria-label="k('codigo')"
+                  data-testid="sec-codigo"
+                />
+              </td>
+              <td>
+                <input
+                  v-model="c.descricao"
+                  maxlength="150"
+                  :aria-label="k('descricao')"
+                  data-testid="sec-descricao"
+                />
+              </td>
+              <td>
+                <SanteSelecao
+                  :model-value="c.tipoConteudo"
+                  ocultar-rotulo
+                  :rotulo="k('conteudo')"
+                  :opcoes="opcoesConteudo"
+                  data-testid="sec-conteudo"
+                  @update:model-value="
+                    (v) => {
+                      c.tipoConteudo = v;
+                      conteudo(c);
+                    }
+                  "
+                />
+              </td>
+              <td>
+                <SanteSelecao
+                  :model-value="valorPeriodo(c)"
+                  :desabilitado="!TIPOS_COM_PERIODO.has(c.tipoConteudo)"
+                  ocultar-rotulo
+                  :rotulo="k('periodo')"
+                  :opcoes="opcoesPeriodo"
+                  data-testid="sec-periodo"
+                  @update:model-value="(v) => escolherPeriodo(c, v)"
+                />
+              </td>
+              <td>
+                <input
+                  v-model="c.obrigatorio"
+                  type="checkbox"
+                  :aria-label="k('obrigatoria')"
+                  data-testid="sec-obrigatoria"
+                />
+              </td>
+              <td>
+                <span v-if="c.id">{{
+                  c.estabelecimento === null ? k('doCliente') : k('doEstabelecimento')
+                }}</span>
+                <SanteSelecao
+                  v-else
+                  v-model="c.estabelecimento"
+                  ocultar-rotulo
+                  :rotulo="k('abrangencia')"
+                  :opcoes="opcoesAbrangencia"
+                  data-testid="sec-abrangencia"
+                />
+              </td>
+              <td>
+                <input v-model="c.ativo" type="checkbox" :aria-label="k('ativa')" data-testid="sec-ativa" />
+              </td>
+              <td>
+                <button
+                  v-if="podeSecao(c)"
+                  type="button"
+                  :disabled="!!problema(c)"
+                  data-testid="sec-gravar"
+                  @click="salvar(c)"
+                >
+                  {{ c.id ? k('gravar') : k('incluir') }}
+                </button>
+                <small v-if="problema(c) && (c.id || c.codigo || c.descricao)" role="status">{{
+                  problema(c)
+                }}</small>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
       <aside data-testid="sec-previa">
         <h2>{{ k('vigentes') }}</h2>
         <ol>
@@ -266,49 +280,58 @@ onMounted(carregar);
     </div>
 
     <h2>{{ k('periodos') }}</h2>
-    <table data-testid="sec-periodos">
-      <thead>
-        <tr>
-          <th scope="col">{{ k('codigo') }}</th>
-          <th scope="col">{{ k('descricao') }}</th>
-          <th scope="col">{{ k('inteiro') }}</th>
-          <th scope="col">{{ k('horas') }}</th>
-          <th scope="col">{{ k('ativa') }}</th>
-          <th scope="col">
-            <span class="sr">{{ k('gravar') }}</span>
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="p in [...periodos, novoPeriodo]" :key="p.id ?? 'novo'">
-          <td>
-            <span v-if="p.id">{{ p.codigo }}</span>
-            <input v-else v-model.trim="p.codigo" size="12" :aria-label="k('codigo')" />
-          </td>
-          <td><input v-model="p.descricao" maxlength="150" :aria-label="k('descricao')" /></td>
-          <td><input v-model="p.atendimentoInteiro" type="checkbox" :aria-label="k('inteiro')" /></td>
-          <td>
-            <input
-              :value="p.horasRetroativas ?? ''"
-              :disabled="p.atendimentoInteiro"
-              inputmode="numeric"
-              size="4"
-              :aria-label="k('horas')"
-              @input="p.horasRetroativas = horas(($event.target as HTMLInputElement).value)"
-            />
-          </td>
-          <td><input v-model="p.ativo" type="checkbox" :aria-label="k('ativa')" /></td>
-          <td>
-            <button type="button" :disabled="!!problemaPeriodo(p)" @click="salvarPeriodo(p)">
-              {{ p.id ? k('gravar') : k('incluir') }}
-            </button>
-            <small v-if="problemaPeriodo(p) && (p.id || p.codigo)" role="status">{{
-              problemaPeriodo(p)
-            }}</small>
-          </td>
-        </tr>
-      </tbody>
-    </table>
+    <p v-if="!podeCliente" class="dica" data-testid="sec-so-consulta">{{ k('soConsultaPeriodos') }}</p>
+    <div class="rolagem">
+      <table data-testid="sec-periodos">
+        <thead>
+          <tr>
+            <th scope="col">{{ k('codigo') }}</th>
+            <th scope="col">{{ k('descricao') }}</th>
+            <th scope="col">{{ k('inteiro') }}</th>
+            <th scope="col">{{ k('horas') }}</th>
+            <th scope="col">{{ k('ativa') }}</th>
+            <th scope="col">
+              <span class="sr">{{ k('gravar') }}</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="p in podeCliente ? [...periodos, novoPeriodo] : periodos" :key="p.id ?? 'novo'">
+            <td>
+              <span v-if="p.id">{{ p.codigo }}</span>
+              <input v-else v-model.trim="p.codigo" size="12" :aria-label="k('codigo')" />
+            </td>
+            <td><input v-model="p.descricao" maxlength="150" :aria-label="k('descricao')" /></td>
+            <td><input v-model="p.atendimentoInteiro" type="checkbox" :aria-label="k('inteiro')" /></td>
+            <td>
+              <input
+                :value="p.horasRetroativas ?? ''"
+                :disabled="p.atendimentoInteiro"
+                inputmode="numeric"
+                size="4"
+                :aria-label="k('horas')"
+                @input="p.horasRetroativas = horas(($event.target as HTMLInputElement).value)"
+              />
+            </td>
+            <td><input v-model="p.ativo" type="checkbox" :aria-label="k('ativa')" /></td>
+            <td>
+              <button
+                v-if="podeCliente"
+                type="button"
+                data-testid="sec-periodo-gravar"
+                :disabled="!!problemaPeriodo(p)"
+                @click="salvarPeriodo(p)"
+              >
+                {{ p.id ? k('gravar') : k('incluir') }}
+              </button>
+              <small v-if="problemaPeriodo(p) && (p.id || p.codigo)" role="status">{{
+                problemaPeriodo(p)
+              }}</small>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   </section>
 </template>
 
@@ -321,11 +344,21 @@ onMounted(carregar);
   text-align: left;
   padding: 0.25rem 0.5rem;
 }
+.sec {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: var(--sgh-espaco-3);
+}
 .lado {
-  display: flex;
-  gap: 1.5rem;
-  align-items: flex-start;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sgh-espaco-3);
+  width: 100%;
+}
+.rolagem {
+  max-width: 100%;
+  overflow-x: auto;
 }
 .sr {
   position: absolute;

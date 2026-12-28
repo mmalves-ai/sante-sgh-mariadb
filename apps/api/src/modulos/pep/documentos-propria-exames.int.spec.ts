@@ -453,7 +453,9 @@ describe.skipIf(SEM_BANCO)('DocumentosPropriaExames contra o MariaDB (cliente f2
             ...Object.values(extra),
           ].map((v, i) => (i === 0 ? ids.est : v)),
         );
-      const ext = await externo(`${PM} HEMOGRAMA DE FORA`, {});
+      const ext = await externo(`${PM} HEMOGRAMA DE FORA`, {
+        resultado: 'Método: sintético\nHEMOGLOBINA: 0,05 g/dL',
+      });
       for (const [seq, el] of [
         [1, 'HEMOGLOBINA'],
         [2, 'LEUCOCITOS'],
@@ -537,8 +539,8 @@ describe.skipIf(SEM_BANCO)('DocumentosPropriaExames contra o MariaDB (cliente f2
 
   it('exames de fora: só o ativo, com os elementos lançados', async () => {
     const xs = await porta.examesExternos(C(), ids.paciente);
-    expect(xs.map((x) => [x.nome, x.elementos])).toEqual([
-      [`${PM} HEMOGRAMA DE FORA`, ['HEMOGLOBINA', 'LEUCOCITOS']],
+    expect(xs.map((x) => [x.nome, x.elementos, x.conteudo])).toEqual([
+      [`${PM} HEMOGRAMA DE FORA`, ['HEMOGLOBINA', 'LEUCOCITOS'], 'Método: sintético\nHEMOGLOBINA: 0,05 g/dL'],
     ]);
   });
 

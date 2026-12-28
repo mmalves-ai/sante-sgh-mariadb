@@ -87,6 +87,11 @@
   gap: var(--sgh-espaco-2);
   align-items: center;
 }
+/* Botão solto no formulário e marcador solto na aba ficam no tamanho do texto, não esticados na largura da tela. */
+.form > button,
+.aba > .marcador {
+  align-self: flex-start;
+}
 h2,
 h3 {
   margin: 0;

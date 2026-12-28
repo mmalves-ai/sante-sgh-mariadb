@@ -164,6 +164,7 @@ const nomeEncaminhamento = (c: string) => ENCAMINHAMENTOS_SOCIAIS.find((v) => v.
     aria-labelledby="social-titulo"
     data-testid="tela-servico-social"
   >
+    <h1 v-if="!dados.data.value || dados.isError.value">{{ t('nutricao.social.titulo') }}</h1>
     <ErroNutricao v-if="dados.isError.value" :erro="dados.error.value" />
     <p v-else-if="!dados.data.value" role="status">{{ t('nutricao.carregando') }}</p>
     <template v-else>

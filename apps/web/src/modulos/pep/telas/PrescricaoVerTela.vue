@@ -216,6 +216,7 @@ async function imprimir(): Promise<void> {
 
 <template>
   <section class="tela" aria-labelledby="presc-ver-titulo" data-testid="tela-prescricao-ver">
+    <h1 v-if="!p">{{ t('pep.presc.paciente.titulo') }}</h1>
     <MensagemErro v-if="presc.isError.value" :erro="presc.error.value" />
     <p v-else-if="!p" role="status">{{ t('pep.presc.carregando') }}</p>
     <template v-else>

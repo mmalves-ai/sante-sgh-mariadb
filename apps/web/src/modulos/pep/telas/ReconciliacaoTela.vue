@@ -48,7 +48,7 @@ const opcoes = computed(() =>
   (c.value?.atendimentos ?? []).map((a) => ({
     valor: String(a.id),
     rotulo: t('pep.presc.paciente.atendimentoRotulo', {
-      tipo: a.tipo,
+      tipo: t(a.tipo === 'I' ? 'pep.doc.internacao' : 'pep.doc.externo'),
       numero: a.numero ?? a.id,
       unidade: a.unidade ?? '',
     }),

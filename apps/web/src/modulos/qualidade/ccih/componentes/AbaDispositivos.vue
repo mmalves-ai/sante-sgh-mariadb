@@ -584,6 +584,10 @@ async function feito(): Promise<void> {
 </template>
 
 <style scoped>
+.aba > button {
+  justify-self: start;
+  align-self: flex-start;
+}
 .cartao-dispositivo {
   border: 1px solid var(--sgh-borda);
   border-radius: 6px;

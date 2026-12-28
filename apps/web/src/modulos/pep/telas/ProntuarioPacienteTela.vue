@@ -67,13 +67,23 @@ const ABAS = [
   // W0-04 (M1): os dispositivos invasivos (o mesmo registro da CCIH), para quem tem a permissão da aba.
   'dispositivos',
 ] as const;
-const abasVisiveis = computed(() =>
-  ABAS.filter(
-    (a) =>
-      (a !== 'dispositivos' || pode('qualidade.dispositivoInvasivo.ler')) &&
-      (a !== 'pedidos-vaga' || pode('pep.pedidoVaga.ler')),
-  ),
-);
+/** A permissão que a rota de cada aba exige (a mesma de rotas.ts): a aba que a pessoa não pode abrir não aparece. */
+const PERMISSAO_DA_ABA: Record<(typeof ABAS)[number], readonly string[]> = {
+  'linha-do-tempo': ['pep.prontuario.ler'],
+  alergias: ['pep.alergia.ler'],
+  problemas: ['pep.problema.ler'],
+  exames: ['pep.pedidoExame.ler'],
+  resultados: ['pep.resultado.ler'],
+  receitas: ['pep.receita.ler'],
+  atestados: ['pep.atestado.ler'],
+  tcle: ['pep.tcle.ler'],
+  'pedidos-vaga': ['pep.pedidoVaga.ler'],
+  alta: ['pep.sumarioAlta.ler', 'pep.declaracaoObito.cancelarOutro'],
+  anexos: ['pep.anexo.ler'],
+  tempos: ['pep.tempoEvento.ler'],
+  dispositivos: ['qualidade.dispositivoInvasivo.ler'],
+};
+const abasVisiveis = computed(() => ABAS.filter((a) => PERMISSAO_DA_ABA[a].some((p) => pode(p))));
 
 // ── Pedir parecer (regra 10): categoria ou especialidade, prioridade e prazo ──────────────────────────
 const roteador = useRouter();
@@ -172,17 +182,23 @@ onUnmounted(() => {
         <AvisoRedePaciente :paciente="id" />
         <NotasAlertaPaciente :paciente="id" />
         <div class="acoes">
-          <RouterLink :to="`/pep/${id}/registro`" data-testid="novo-registro">{{
-            t('pep.doc.prontuario.novoRegistro')
-          }}</RouterLink>
+          <RouterLink
+            v-if="pode('pep.evolucao.criar')"
+            :to="`/pep/${id}/registro`"
+            data-testid="novo-registro"
+            >{{ t('pep.doc.prontuario.novoRegistro') }}</RouterLink
+          >
           <SanteBotao
+            v-if="pode('pep.interconsulta.criar')"
             variante="secundario"
             :rotulo="t('pep.doc.prontuario.pedirParecer')"
             data-testid="pedir-parecer"
             @acionar="pedindo = true"
           />
           <RouterLink
-            v-if="cab.data.value.categoria && cab.data.value.categoria !== 'medico'"
+            v-if="
+              pode('pep.evolucao.criar') && cab.data.value.categoria && cab.data.value.categoria !== 'medico'
+            "
             :to="{
               path: `/pep/paciente/${id}/registros/novo`,
               query: { categoria: cab.data.value.categoria },
@@ -224,8 +240,10 @@ onUnmounted(() => {
           <AtalhoAnotacoesAdministrativas :paciente="id" />
           <AtalhoEquipeAssistencial :atendimento="cab.data.value.atendimentoAtual" />
           <SanteBotao
+            v-if="pode('pep.prontuario.exportar')"
             variante="secundario"
             :rotulo="t('pep.doc.prontuario.exportar')"
+            data-testid="exportar-prontuario"
             @acionar="exportando = true"
           />
         </div>

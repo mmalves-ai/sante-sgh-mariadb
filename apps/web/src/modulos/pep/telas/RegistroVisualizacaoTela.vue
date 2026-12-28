@@ -249,6 +249,9 @@ async function confirmarSuspensao(): Promise<void> {
   gap: var(--sgh-espaco-2);
   max-width: 32rem;
 }
+.motivo > button {
+  align-self: flex-start;
+}
 .rotulo {
   font-weight: 600;
   display: block;

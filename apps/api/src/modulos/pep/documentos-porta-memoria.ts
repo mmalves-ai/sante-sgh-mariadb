@@ -1174,7 +1174,7 @@ export class PortaDocumentosMemoria implements PortaDocumentos {
   async examesExternos(c: ContextoDocs, paciente: number) {
     return this.est(c.hospital)
       .legados.filter((d) => d.familia === 'externo' && d.paciente === paciente && !d.suspensoEm)
-      .map((d) => ({ id: d.id, nome: d.titulo, em: d.emitidoEm, elementos: [] }));
+      .map((d) => ({ id: d.id, nome: d.titulo, em: d.emitidoEm, elementos: [], conteudo: d.rtf ?? null }));
   }
   async anexos(c: ContextoDocs, paciente: number) {
     return this.est(c.hospital)

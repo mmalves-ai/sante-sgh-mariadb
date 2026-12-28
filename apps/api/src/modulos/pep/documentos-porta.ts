@@ -157,7 +157,8 @@ export interface PortaDocumentos {
   examesExternos(
     c: ContextoDocs,
     paciente: number,
-  ): Promise<{ id: number; nome: string; em: string | null; elementos: string[] }[]>;
+    /** `conteudo`: o documento gravado no lançamento (método, valores e laudo), como texto formatado. */
+  ): Promise<{ id: number; nome: string; em: string | null; elementos: string[]; conteudo: string | null }[]>;
   anexos(c: ContextoDocs, paciente: number): Promise<AnexoLido[]>;
   arquivoAnexo(c: ContextoDocs, id: number): Promise<{ paciente: number; pdf: Buffer } | null>;
   tiposTermo(c: ContextoDocs): Promise<{ id: number; nome: string }[]>;

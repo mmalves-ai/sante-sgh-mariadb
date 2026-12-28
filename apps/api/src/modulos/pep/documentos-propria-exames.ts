@@ -365,11 +365,13 @@ export class DocumentosPropriaExames {
   examesExternos(
     c: ContextoDocs,
     paciente: number,
-  ): Promise<{ id: number; nome: string; em: string | null; elementos: string[] }[]> {
+  ): Promise<
+    { id: number; nome: string; em: string | null; elementos: string[]; conteudo: string | null }[]
+  > {
     return this.ler(c, 'exames.externos', async (l, est) => {
       const ls = await l
         .consultar(
-          `SELECT el.id, COALESCE(ex.nome, el.nome_exame) AS nome, el.realizado_em
+          `SELECT el.id, COALESCE(ex.nome, el.nome_exame) AS nome, el.realizado_em, el.resultado
            FROM exame_lancado_prontuario el
            LEFT JOIN exame ex ON ex.id = el.exame_id
           WHERE el.estabelecimento_id = ? AND el.paciente_id = ? AND el.excluido_em IS NULL AND el.situacao = 'ativo'
@@ -393,6 +395,7 @@ export class DocumentosPropriaExames {
         nome: String(x['nome']),
         em: dataHora(x['realizado_em'], est.fuso),
         elementos: elementos.get(num(x['id'])) ?? [],
+        conteudo: textoOuNull(x['resultado']),
       }));
     });
   }

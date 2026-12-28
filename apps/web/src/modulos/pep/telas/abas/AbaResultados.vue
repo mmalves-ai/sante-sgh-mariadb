@@ -45,8 +45,17 @@ const realizado = ref('');
 const laudo = ref('');
 const itens = ref('');
 const critico = ref(false);
+/** Linhas que não estão no formato "elemento = resultado": a gravação espera a correção, nunca as descarta calada. */
+const linhasRuins = computed(() =>
+  itens.value.split('\n').filter((l) => {
+    const i = l.indexOf('=');
+    return l.trim() !== '' && (i < 0 || !l.slice(0, i).trim() || !l.slice(i + 1).trim());
+  }),
+);
 async function lancar(): Promise<void> {
+  if (linhasRuins.value.length > 0) return;
   erro.value = null;
+  mensagem.value = null;
   try {
     await lancarExameExterno(props.paciente, {
       nomeExame: nome.value.trim(),
@@ -56,17 +65,24 @@ async function lancar(): Promise<void> {
       critico: critico.value,
       itens: itens.value
         .split('\n')
-        .map((l) => l.split('='))
-        .filter((p) => p.length === 2 && p[0]!.trim() && p[1]!.trim())
-        .map(([e, r]) => ({
-          elemento: e!.trim(),
-          resultado: r!.trim(),
-          tipo: /^-?\d+([.,]\d+)?$/.test(r!.trim()) ? ('N' as const) : ('T' as const),
-        })),
+        .filter((l) => l.trim() !== '')
+        .map((l) => {
+          const i = l.indexOf('=');
+          const resultado = l.slice(i + 1).trim();
+          return {
+            elemento: l.slice(0, i).trim(),
+            resultado,
+            tipo: /^-?\d+([.,]\d+)?$/.test(resultado) ? ('N' as const) : ('T' as const),
+          };
+        }),
     });
     mensagem.value = t('pep.doc.gravado');
     nome.value = '';
+    metodo.value = '';
+    realizado.value = '';
+    laudo.value = '';
     itens.value = '';
+    critico.value = false;
     await cliente.invalidateQueries({ queryKey: ['pep', 'doc'] });
   } catch (e) {
     erro.value = e;
@@ -195,8 +211,11 @@ async function lancar(): Promise<void> {
         </div>
         <label
           ><span>{{ t('pep.doc.resultados.externoItens') }}</span
-          ><textarea v-model="itens" rows="3" />
+          ><textarea v-model="itens" rows="3" data-testid="externo-itens" />
         </label>
+        <p v-if="linhasRuins.length" role="alert" data-testid="externo-linhas">
+          {{ t('pep.doc.resultados.externoLinhas', { linhas: linhasRuins.join('; ') }) }}
+        </p>
         <label
           ><span>{{ t('pep.doc.resultados.externoLaudo') }}</span
           ><textarea v-model="laudo" rows="3" maxlength="4000" />
@@ -204,7 +223,12 @@ async function lancar(): Promise<void> {
         <label class="marca"
           ><input v-model="critico" type="checkbox" />{{ t('pep.doc.resultados.externoCritico') }}</label
         >
-        <SanteBotao tipo="submit" :rotulo="t('pep.doc.salvar')" />
+        <SanteBotao
+          tipo="submit"
+          :rotulo="t('pep.doc.salvar')"
+          :desabilitado="linhasRuins.length > 0"
+          data-testid="externo-salvar"
+        />
       </form>
       <p v-if="mensagem" role="status">{{ mensagem }}</p>
       <MensagemErro v-if="erro" :erro="erro" />

@@ -11,6 +11,7 @@ export const mensagensCopiasProntuario = {
   abrir: 'Abrir pedidos do paciente',
   novo: 'Novo pedido',
   solicitanteTipo: 'Quem pede',
+  falta: 'Falta preencher ou corrigir: {campos}.',
   solicitanteNome: 'Nome de quem pede',
   solicitanteCpf: 'CPF de quem pede',
   parentesco: 'Parentesco ou representação',

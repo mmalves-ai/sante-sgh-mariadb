@@ -253,6 +253,14 @@ export function paragrafosDoDocumento(rtf: string | null, xml: string | null): s
   );
 }
 
+/** O que o profissional lançou no exame de fora (método, valores e laudo); sem conteúdo, os nomes dos elementos. */
+export function textoDoExterno(conteudo: string | null, elementos: readonly string[]): string[] {
+  const linhas = conteudo?.includes('{\\rtf')
+    ? paragrafosDoDocumento(conteudo, null)
+    : limpar((conteudo ?? '').split(/\r?\n/));
+  return linhas.length > 0 ? linhas : [...elementos];
+}
+
 function limpar(ls: string[]): string[] {
   const r: string[] = [];
   for (const l of ls) if (l.trim() !== '' || (r.length > 0 && r[r.length - 1] !== '')) r.push(l);
@@ -1403,7 +1411,7 @@ export class ServicoDocumentos {
         liberadoEm: x.em,
         origem: 'externo',
         valores: [],
-        texto: x.elementos,
+        texto: textoDoExterno(x.conteudo, x.elementos),
         critico: false,
         ciencia: null,
       });
@@ -1485,6 +1493,7 @@ export class ServicoDocumentos {
         (i) =>
           `${i.elemento}: ${i.resultado}${i.unidade ? ` ${i.unidade}` : ''}${i.faixa ? ` (${i.faixa})` : ''}`,
       ),
+      ...(e.critico ? ['Achado crítico'] : []),
       ...(e.laudo ? ['', e.laudo] : []),
     ];
     const rtf = rtfDoCampo(paragrafosDoTexto(linhas.join('\n') || e.nomeExame));

@@ -1,6 +1,8 @@
 // Textos das seções configuráveis do sumário de alta (F3.3, linha 03-PEP L124).
 export const mensagensSumarioSecoes = {
   titulo: 'Seções do sumário de alta',
+  soConsultaPeriodos:
+    'Os períodos valem para todos os estabelecimentos: só quem configura o cliente inteiro pode mudar.',
   explica:
     'Escolha as seções do sumário, a ordem, as obrigatórias e o recorte de tempo dos dados. A linha do estabelecimento vale sobre a do cliente; a do tipo de atendimento vale sobre "todos". Sem nenhuma linha, vale o conjunto padrão.',
   tipo: 'Tipo de atendimento',

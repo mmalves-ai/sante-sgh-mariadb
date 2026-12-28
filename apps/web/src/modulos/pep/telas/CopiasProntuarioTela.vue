@@ -366,7 +366,7 @@ function entregar(p: PedidoCopiaTela) {
         /></label>
       </div>
       <p v-if="faltasPedido.length" class="faltas" data-testid="copias-faltas">
-        {{ faltasPedido.join(' · ') }}
+        {{ t('pep.copias.falta', { campos: faltasPedido.join(', ') }) }}
       </p>
       <SanteBotao
         tipo="submit"

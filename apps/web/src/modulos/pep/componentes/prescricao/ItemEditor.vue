@@ -1052,7 +1052,11 @@ const opcoesModo = computed(() => op('modos', (g) => !g || g === (tipo.value ===
 <style scoped>
 .editor-item {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--sgh-espaco-2);
+}
+.editor-item > button {
+  justify-self: start;
 }
 .linha {
   display: flex;

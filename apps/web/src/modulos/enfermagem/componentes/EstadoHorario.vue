@@ -14,6 +14,7 @@ const { t } = useI18n();
 <style scoped>
 .estado-horario {
   display: inline-block;
+  white-space: nowrap;
   padding: 0 var(--sgh-espaco-2);
   border-radius: 999px;
   border: 1px solid var(--sgh-borda-forte);

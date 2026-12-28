@@ -256,6 +256,7 @@ export const mensagensDocumentos = {
     externoRealizado: 'Realizado em',
     externoLaudo: 'Laudo',
     externoItens: 'Itens (um por linha: elemento = resultado)',
+    externoLinhas: 'Escreva cada linha como elemento = resultado. Confira: {linhas}.',
     externoCritico: 'Achado crítico',
     origem: { interno: 'Laboratório do estabelecimento', externo: 'Exame externo' },
   },

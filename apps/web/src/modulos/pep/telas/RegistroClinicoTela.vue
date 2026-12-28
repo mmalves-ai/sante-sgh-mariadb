@@ -675,8 +675,15 @@ const opcoesAtendimento = computed(() =>
   gap: var(--sgh-espaco-2);
   position: sticky;
   bottom: 0;
+  z-index: 1;
   background: var(--sgh-fundo);
   padding: var(--sgh-espaco-2) 0;
+}
+/* No celular a barra fixa cobria os campos (e os alvos ficavam abaixo de 24 px): ela fica no fim do formulário. */
+@media (width <= 48rem) {
+  .acoes {
+    position: static;
+  }
 }
 .bloco h2 {
   margin: 0 0 var(--sgh-espaco-1);

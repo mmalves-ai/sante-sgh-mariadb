@@ -48,12 +48,17 @@ export function gravaNoCliente(corpo: unknown): boolean {
 
 /** Recusa (403) a seção do cliente inteiro a quem só administra o estabelecimento. */
 export function exigirNivelDoCliente(corpo: unknown, pode: (codigo: string) => boolean): void {
-  if (gravaNoCliente(corpo) && !pode(PERMISSOES_SUMARIO_SECOES.cliente))
+  if (gravaNoCliente(corpo)) exigirPermissaoDoCliente(pode);
+}
+
+/** O período de consulta não tem estabelecimento: gravar um muda o recorte de todos, e pede a permissão do cliente. */
+export function exigirPermissaoDoCliente(pode: (codigo: string) => boolean): void {
+  if (!pode(PERMISSOES_SUMARIO_SECOES.cliente))
     throw new ErroProblema(
       'sem-permissao',
       403,
       'Sem permissão para o cliente inteiro',
-      'A seção que vale para todos os estabelecimentos exige a permissão de configurar o cliente.',
+      'O que vale para todos os estabelecimentos exige a permissão de configurar o cliente.',
       { codigo: 'sem-permissao-cliente' },
     );
 }
@@ -110,6 +115,7 @@ export class SumarioAltaSecoesController {
   @AuditadoNoHandler('executor: trilha na mesma transação da configuração do sumário de alta')
   @Permissao(PERMISSOES_SUMARIO_SECOES.editar)
   gravarPeriodo(@Req() req: RequisicaoAutorizada, @Body() corpo: unknown) {
+    exigirPermissaoDoCliente(sessaoDe(req).pode);
     return this.com(req, (p, c) => p.gravarPeriodo(c, corpo));
   }
 }
