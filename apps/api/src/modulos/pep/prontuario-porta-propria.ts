@@ -595,13 +595,16 @@ export class PortaProntuarioPropria implements PortaProntuario {
       const vis = await this.visibilidadeDoRegistro(l, c, est, registro);
       const x = await l.uma(
         `SELECT pp.nome AS paciente_nome, pp.nome_social, pp.data_nascimento, a.numero, a.entrada_em,
-                u.nome AS unidade, fp.nome AS convenio, COALESCE(pa.nome_exibicao, pfa.nome) AS assistente,
+                u.nome AS unidade, lh.codigo AS leito, fp.nome AS convenio, COALESCE(pa.nome_exibicao, pfa.nome) AS assistente,
                 COALESCE(p.nome_exibicao, pf.nome) AS profissional_nome, ${CBO_DO_REGISTRO} AS codigo_cbo
            FROM registro_assistencial r
            JOIN paciente pc ON pc.id = r.paciente_id
            JOIN pessoa_fisica pp ON pp.id = pc.pessoa_fisica_id
            LEFT JOIN atendimento a ON a.id = r.atendimento_id
-           LEFT JOIN unidade_assistencial u ON u.id = a.unidade_assistencial_id
+           LEFT JOIN internacao i ON i.atendimento_id = a.id AND i.excluido_em IS NULL
+           LEFT JOIN unidade_internacao uin ON uin.id = i.unidade_internacao_id
+           LEFT JOIN unidade_assistencial u ON u.id = COALESCE(uin.unidade_assistencial_id, a.unidade_assistencial_id)
+           LEFT JOIN leito_hospitalar lh ON lh.id = i.leito_hospitalar_id
            LEFT JOIN fonte_pagadora fp ON fp.id = a.fonte_pagadora_id
            LEFT JOIN profissional pa ON pa.id = a.profissional_id
            LEFT JOIN pessoa_fisica pfa ON pfa.id = pa.pessoa_fisica_id
@@ -626,8 +629,8 @@ export class PortaProntuarioPropria implements PortaProntuario {
         atendimentoNumero: numero !== null && /^\d{1,15}$/.test(numero) ? Number(numero) : null,
         entrada: dataHora(x['entrada_em'], est.fuso),
         unidade: textoOuNull(x['unidade']),
-        // O leito vem da ocupação de leito (porta da internação); o CID, da terminologia do atendimento.
-        leito: null,
+        // Unidade e leito são os da internação; o CID vem da terminologia do atendimento.
+        leito: textoOuNull(x['leito']),
         convenio: textoOuNull(x['convenio']),
         cidPrincipal: null,
         cidSecundario: null,

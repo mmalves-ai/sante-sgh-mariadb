@@ -6,8 +6,12 @@
 // estabelecimento, as contas e os cadastros que a trilha só-inclusão referencia). SGH_NUCLEO_SEM_BANCO=1 pula.
 import { randomUUID } from 'node:crypto';
 import { programacaoPorMudancaDeQuadro } from '@sgh/dominio-enfermagem';
+import { regraDaUnidade } from '@sgh/dominio-pep';
 import { type ContextoNucleo, type Escritor, NucleoProprio } from '@sgh/nucleo';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { PortaDocumentosPropria } from '../pep/documentos-porta-propria.js';
+import { PortaPrescricaoPropria } from '../pep/prescricao-porta-propria.js';
+import { PortaRegistroPropria } from '../pep/registro-porta-propria.js';
 import { PortaAgenciaPropria, provaCruzadaDoResultado } from './agencia-porta-propria.js';
 import { PortaBalancoPropria } from './balanco-porta-propria.js';
 import { PortaEscoresPropria } from './escores-porta-propria.js';
@@ -532,6 +536,74 @@ describe.skipIf(SEM_BANCO)('portas próprias da enfermagem do lote 02-04 (MariaD
   });
 
   describe('beira-leito', () => {
+    it('o prontuário e a prescrição leem a unidade, o leito e o bloco da internação, não os do atendimento', async () => {
+      const c = { ...ctx(m!), hospital: P };
+      const registro = new PortaRegistroPropria(nucleo, CLIENTE);
+      const documentos = new PortaDocumentosPropria(nucleo, CLIENTE);
+      const prescricao = new PortaPrescricaoPropria(nucleo, CLIENTE);
+      const cp = { hospital: c.hospital, usuario: m!.usuario, login: m!.login, correlacao: c.correlacao };
+      expect((await registro.atendimentos(cp as never, m!.paciente))[0]).toMatchObject({
+        unidade: 'UTI SINTETICA',
+        leito: '01',
+      });
+      expect((await documentos.atendimentos(cp as never, m!.paciente))[0]).toMatchObject({
+        unidade: 'UTI SINTETICA',
+        leito: '01',
+      });
+      const lugar = await nucleo.lerSomente(ctx(m!), (l) =>
+        l.uma<{ ua: number; bloco: number }>(
+          `SELECT ui.unidade_assistencial_id AS ua, lh.bloco_internacao_id AS bloco
+             FROM internacao i JOIN unidade_internacao ui ON ui.id = i.unidade_internacao_id
+             JOIN leito_hospitalar lh ON lh.id = i.leito_hospitalar_id WHERE i.atendimento_id = ?`,
+          [m!.atendimento],
+        ),
+      );
+      expect(await prescricao.atendimento(cp as never, m!.atendimento)).toMatchObject({
+        unidade: Number(lugar?.ua),
+        bloco: String(lugar?.bloco),
+      });
+    });
+
+    it('horários-padrão: a regra da unidade vale na unidade, com a geral do hospital por baixo', async () => {
+      const [ui, grade] = await nucleo.escrever(ctx(m!), async (e) => {
+        const u = await e.uma<{ id: number }>(
+          'SELECT id FROM unidade_internacao WHERE estabelecimento_id = ? AND codigo = ?',
+          [m!.est, UNIDADE],
+        );
+        const agora = new Date();
+        const g = await e.inserir(
+          "INSERT INTO grade_horario_unidade (estabelecimento_id, tipo_atendimento, unidade_internacao_id, hora_inicio_dia, criado_em) VALUES (?, 'internacao', ?, '07:00', ?)",
+          [m!.est, u!.id, agora],
+        );
+        for (const [regra, doses, hora] of [
+          [null, 1, '10:00'],
+          [null, 2, '09:00'],
+          [g, 1, '06:00'],
+        ])
+          await e.executar(
+            'INSERT INTO horario_padrao_dose (estabelecimento_id, grade_horario_unidade_id, doses_por_dia, ordem_dose, horario, criado_em) VALUES (?, ?, ?, 1, ?, ?)',
+            [m!.est, regra, doses, hora, agora],
+          );
+        return [Number(u!.id), g];
+      });
+      try {
+        const { regras, porBloco } = await enf.regrasHorario(ctx(m!));
+        const daUnidade = regraDaUnidade(regras, porBloco, UNIDADE, 'I');
+        expect(daUnidade?.id).toBe(grade);
+        expect([...regras.find((r) => r.id === grade)!.grade]).toEqual([
+          [1, ['06:00']],
+          [2, ['09:00']],
+        ]);
+        const geral = regraDaUnidade(regras, porBloco, 'OUTRA', 'I');
+        expect(regras.find((r) => r.id === geral?.id)?.grade.get(1)).toEqual(['10:00']);
+      } finally {
+        await nucleo.escrever(ctx(m!), async (e) => {
+          await e.executar('DELETE FROM horario_padrao_dose WHERE estabelecimento_id = ?', [m!.est]);
+          await e.executar('DELETE FROM grade_horario_unidade WHERE unidade_internacao_id = ?', [ui]);
+        });
+      }
+    });
+
     it('lê a unidade, o internado com a alergia, os horários pendentes e o vínculo de enfermagem', async () => {
       const c = ctx(m!);
       expect((await enf.unidades(c)).find((u) => u.unidade === UNIDADE)).toMatchObject({ internados: 1 });

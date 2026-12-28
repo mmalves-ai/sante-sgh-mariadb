@@ -43,6 +43,7 @@ import {
   type ProdutoAlerta,
   REGRAS_PADRAO,
   type RegraAlerta,
+  REGRA_SEM_CADASTRO,
   regraDaUnidade,
   rotuloChecagem,
   situacaoDoItem,
@@ -242,15 +243,11 @@ export class ServicoPrescricao {
 
   /** A regra do horário de medicação da unidade e os períodos de agora. */
   async vigencias(c: ContextoPrescricao, a: AtendimentoDaPrescricao, agora: string) {
-    const { regras, porBloco } = await this.porta.regras(c);
-    const regra = regraDaUnidade(regras, porBloco, a.bloco, a.tipo === 'I' ? 'I' : 'E');
-    if (!regra)
-      throw recusaPrescricao(
-        'sem-regra-horario',
-        409,
-        'Sem regra de horário de medicação',
-        'A unidade do atendimento não tem regra de horário de medicação cadastrada (Enfermagem › Horários-padrão de medicação por unidade).',
-      );
+    const { regras, porBloco, porUnidade } = await this.porta.regras(c);
+    const daUnidade = a.unidade === null ? undefined : porUnidade.get(a.unidade);
+    // Hospital sem nenhuma regra cadastrada (o recém-criado): a prescrição vale 24 horas a partir da hora dela.
+    const regra =
+      regraDaUnidade(regras, porBloco, a.bloco, a.tipo === 'I' ? 'I' : 'E', daUnidade) ?? REGRA_SEM_CADASTRO;
     const grade = regras.find((r) => r.id === regra.id)?.grade ?? new Map();
     return { regra, grade, ...periodos(regra, agora.slice(0, 16)) };
   }

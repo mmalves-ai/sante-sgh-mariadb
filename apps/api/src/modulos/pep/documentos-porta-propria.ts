@@ -955,7 +955,8 @@ export class PortaDocumentosPropria implements PortaDocumentos {
            JOIN categoria_atendimento k ON k.id = a.categoria_atendimento_id
            LEFT JOIN unidade_assistencial ua ON ua.id = a.unidade_assistencial_id
            LEFT JOIN internacao i ON i.atendimento_id = a.id AND i.excluido_em IS NULL
-           LEFT JOIN unidade_assistencial ui ON ui.id = i.unidade_internacao_id
+           LEFT JOIN unidade_internacao uin ON uin.id = i.unidade_internacao_id
+           LEFT JOIN unidade_assistencial ui ON ui.id = uin.unidade_assistencial_id
            LEFT JOIN leito_hospitalar lh ON lh.id = i.leito_hospitalar_id
            LEFT JOIN fonte_pagadora fp ON fp.id = a.fonte_pagadora_id
            LEFT JOIN profissional pm ON pm.id = COALESCE(i.medico_assistente_profissional_id, a.profissional_id)

@@ -65,6 +65,10 @@ describe('vigência', () => {
     expect(regraDaUnidade(regras, blocos, 'OUTRO', 'I')?.id).toBe(2);
     expect(regraDaUnidade(regras, blocos, null, 'E')).toMatchObject({ id: 1, considerar: 3 });
     expect(regraDaUnidade(regras, blocos, null, 'U')).toBeNull();
+    // A regra da própria unidade vem antes da do bloco e da padrão, e só vale no mesmo tipo de atendimento.
+    expect(regraDaUnidade(regras, blocos, 'UTI-1', 'I', 2)?.id).toBe(2);
+    expect(regraDaUnidade(regras, blocos, null, 'I', 4)?.id).toBe(4);
+    expect(regraDaUnidade(regras, blocos, 'UTI-1', 'I', 1)?.id).toBe(4);
     expect(
       regraDaUnidade(
         [{ id: 9, tipoAtendimento: 'I', horarioInicial: null, considerar: null, padrao: true }],

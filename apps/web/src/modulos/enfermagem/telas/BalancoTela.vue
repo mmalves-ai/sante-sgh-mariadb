@@ -106,6 +106,7 @@ function usarPeso(): void {
 const pode = (op: string) => b.value?.gravacao.operacoes[op]?.pode === true;
 const ligada = computed(() => b.value?.gravacao.ligada === true);
 const nomeGrupo = (c: number | null) => b.value?.dominios.grupos.find((g) => g.codigo === c)?.nome ?? '';
+const nomeVia = (c: string | null) => b.value?.dominios.vias.find((v) => v.codigo === c)?.nome ?? c;
 const nomeTipo = (c: number | null) =>
   b.value?.dominios.tiposEliminacao.find((x) => x.codigo === c)?.nome ?? '';
 const nomeIntensidade = (c: number | null) =>
@@ -114,7 +115,7 @@ const classificacao = (
   l: Pick<LancamentoBalancoLido, 'sentido' | 'grupo' | 'tipoEliminacao' | 'intensidade' | 'via'>,
 ) =>
   l.sentido === 'ganho'
-    ? [nomeGrupo(l.grupo), l.via].filter(Boolean).join(' · ')
+    ? [nomeGrupo(l.grupo), nomeVia(l.via)].filter(Boolean).join(' · ')
     : [nomeTipo(l.tipoEliminacao), l.intensidade ? nomeIntensidade(l.intensidade) : '']
         .filter(Boolean)
         .join(' · ');

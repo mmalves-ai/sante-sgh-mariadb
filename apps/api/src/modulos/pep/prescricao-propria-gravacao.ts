@@ -472,16 +472,18 @@ export class GravacaoPrescricaoPropria {
         `SELECT p.id, p.atendimento_id, p.vigencia_fim_em, p.paciente_id, pf.nome,
                 CASE WHEN pc.usa_nome_social THEN pc.nome_social
                      WHEN pf.usa_nome_social THEN pf.nome_social END AS nome_social,
-                a.unidade_assistencial_id, ua.nome AS unidade_nome, lh.codigo AS leito
+                ua.id AS unidade_assistencial_id, ua.nome AS unidade_nome, lh.codigo AS leito
            FROM prescricao p
            JOIN atendimento a ON a.id = p.atendimento_id
            LEFT JOIN paciente pc ON pc.id = p.paciente_id
            LEFT JOIN pessoa_fisica pf ON pf.id = pc.pessoa_fisica_id
-           LEFT JOIN unidade_assistencial ua ON ua.id = a.unidade_assistencial_id
-           LEFT JOIN leito_hospitalar lh ON lh.id = p.leito_hospitalar_id
+           LEFT JOIN internacao i ON i.atendimento_id = a.id AND i.excluido_em IS NULL
+           LEFT JOIN unidade_internacao uin ON uin.id = i.unidade_internacao_id
+           LEFT JOIN unidade_assistencial ua ON ua.id = COALESCE(uin.unidade_assistencial_id, a.unidade_assistencial_id)
+           LEFT JOIN leito_hospitalar lh ON lh.id = COALESCE(i.leito_hospitalar_id, p.leito_hospitalar_id)
           WHERE ${VISIVEL('p')} AND p.situacao = 'vigente' AND p.suspensa_em IS NULL AND p.periodo = 'atual'
             AND p.vigencia_fim_em >= ? AND p.vigencia_fim_em <= ?
-            AND (? IS NULL OR a.unidade_assistencial_id = ?)
+            AND (? IS NULL OR ua.id = ?)
           ORDER BY p.vigencia_fim_em, p.id LIMIT ${TETO_LISTA}`,
         [est.id, de, atePara, unidade, unidade],
       );
@@ -518,7 +520,9 @@ export class GravacaoPrescricaoPropria {
         `SELECT a.id, a.numero, a.paciente_id, k.descricao AS categoria, k.tipo_base, ua.nome AS unidade
            FROM atendimento a
            JOIN categoria_atendimento k ON k.id = a.categoria_atendimento_id
-           LEFT JOIN unidade_assistencial ua ON ua.id = a.unidade_assistencial_id
+           LEFT JOIN internacao i ON i.atendimento_id = a.id AND i.excluido_em IS NULL
+           LEFT JOIN unidade_internacao uin ON uin.id = i.unidade_internacao_id
+           LEFT JOIN unidade_assistencial ua ON ua.id = COALESCE(uin.unidade_assistencial_id, a.unidade_assistencial_id)
           WHERE a.id = ? AND a.estabelecimento_id = ? AND a.excluido_em IS NULL`,
         [retratos.htAtendimento, est.id],
       );

@@ -185,10 +185,14 @@ export class PortaRegistroPropria implements PortaRegistro {
   atendimentos(c: ContextoRegistro, paciente: number): Promise<AtendimentoLido[]> {
     return this.ler(c, 'atendimentos', async (l, est) => {
       const linhas = await l.consultar(
-        `SELECT a.id, a.numero, k.tipo_base, a.situacao, a.entrada_em, u.nome AS unidade, a.alta_medica_em, a.saida_em
+        `SELECT a.id, a.numero, k.tipo_base, a.situacao, a.entrada_em, u.nome AS unidade, lh.codigo AS leito,
+                a.alta_medica_em, a.saida_em
            FROM atendimento a
            JOIN categoria_atendimento k ON k.id = a.categoria_atendimento_id
-           LEFT JOIN unidade_assistencial u ON u.id = a.unidade_assistencial_id
+           LEFT JOIN internacao i ON i.atendimento_id = a.id AND i.excluido_em IS NULL
+           LEFT JOIN unidade_internacao uin ON uin.id = i.unidade_internacao_id
+           LEFT JOIN unidade_assistencial u ON u.id = COALESCE(uin.unidade_assistencial_id, a.unidade_assistencial_id)
+           LEFT JOIN leito_hospitalar lh ON lh.id = i.leito_hospitalar_id
           WHERE a.paciente_id = ? AND a.estabelecimento_id = ? AND a.excluido_em IS NULL
           ORDER BY a.entrada_em DESC, a.id DESC
           LIMIT ${TETO_ATENDIMENTOS}`,
@@ -205,8 +209,8 @@ export class PortaRegistroPropria implements PortaRegistro {
           aberto: atendimentoEmCurso({ situacao, altaMedica, saida }),
           entrada: dataHora(x['entrada_em'], est.fuso),
           unidade: textoOuNull(x['unidade']),
-          // O leito vem da ocupação de leito (internação), lida pela porta da internação: aqui fica vazio.
-          leito: null,
+          // Unidade e leito são os da internação: é ela que muda na transferência, não o atendimento.
+          leito: textoOuNull(x['leito']),
           altaMedica,
           saida,
         };

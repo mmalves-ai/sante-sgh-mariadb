@@ -219,6 +219,15 @@ describe('ganhos da checagem (regra 6: sem redigitação, uma vez só mesmo com 
 describe('lançamento (regras 6 e 15)', () => {
   const ctx = { agora: '2026-10-25T10:00', horaCorte: '0700', fechadas: new Set(['2026-10-24T07:00']) };
   const e = (x: Record<string, unknown>) => esquemaLancamentoBalanco.parse({ volumeMl: 100, ...x });
+  it('a via vai pelo código do cadastro, do jeito que a lista da tela o traz (minúsculo ou longo)', () => {
+    for (const via of ['iv', 'VO', 'sonda_nasoenteral'])
+      expect(
+        esquemaLancamentoBalanco.safeParse({ sentido: 'ganho', grupo: 1, volumeMl: 100, via }).success,
+      ).toBe(true);
+    expect(esquemaLancamentoBalanco.safeParse({ sentido: 'ganho', volumeMl: 100, via: 'a b' }).success).toBe(
+      false,
+    );
+  });
   it('o ganho leva o grupo e, opcional, a via do cadastro', () => {
     const r = conferirLancamento(
       e({ sentido: 'ganho', grupo: 1, via: 'VO', horaReal: '2026-10-25T09:00' }),

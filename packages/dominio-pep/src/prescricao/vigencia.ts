@@ -70,7 +70,13 @@ export function periodoLivre(vigencia: Periodo, ativas: readonly Periodo[]): boo
   return !ativas.some((p) => sobrepoe(p, vigencia));
 }
 
-/** Regra da unidade: a do bloco do leito; senão a do tipo de atendimento marcada como padrão (a de menor código). */
+/** Sem regra de horário cadastrada, a prescrição vale 24 horas a partir do minuto em que é feita. */
+export const REGRA_SEM_CADASTRO = { id: 0, horarioInicial: '0000', considerar: 3 } as const;
+
+/**
+ * Regra do atendimento: a da própria unidade (`daUnidade`, quando é do mesmo tipo de atendimento); senão a do bloco do
+ * leito; senão a do tipo de atendimento marcada como padrão (a de menor código).
+ */
 export function regraDaUnidade(
   regras: readonly {
     readonly id: number;
@@ -82,9 +88,13 @@ export function regraDaUnidade(
   porBloco: ReadonlyMap<string, number>,
   bloco: string | null,
   tipoAtendimento: string,
+  daUnidade?: number,
 ): (RegraVigencia & { readonly id: number }) | null {
   const doBloco = bloco ? porBloco.get(bloco.trim()) : undefined;
   const r =
+    (daUnidade !== undefined
+      ? regras.find((x) => x.id === daUnidade && x.tipoAtendimento === tipoAtendimento)
+      : undefined) ??
     (doBloco !== undefined ? regras.find((x) => x.id === doBloco) : undefined) ??
     [...regras]
       .filter((x) => x.tipoAtendimento === tipoAtendimento && x.padrao)

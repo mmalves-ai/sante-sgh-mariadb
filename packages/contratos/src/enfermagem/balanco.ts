@@ -90,7 +90,7 @@ export const esquemaLancamentoBalanco = z
     /** Ganho: a via do cadastro de vias (opcional). */
     via: z
       .string()
-      .regex(/^[A-Z0-9]{1,2}$/, 'Via inválida.')
+      .regex(/^[A-Za-z0-9._-]{1,30}$/, 'Via inválida.')
       .nullable()
       .default(null),
     /** Perda: o tipo de eliminação do domínio. */

@@ -200,9 +200,13 @@ export class PortaPrescricaoPropria implements PortaPrescricao {
     return this.ler(c, 'atendimento', async (l, est) => {
       const x = await l.uma(
         `SELECT a.id, a.numero, a.paciente_id, k.tipo_base, a.situacao, a.alta_medica_em, a.saida_em,
-                a.unidade_assistencial_id, a.fonte_pagadora_id
+                COALESCE(uin.unidade_assistencial_id, a.unidade_assistencial_id) AS unidade_assistencial_id,
+                COALESCE(lh.bloco_internacao_id, uin.bloco_internacao_id) AS bloco, a.fonte_pagadora_id
            FROM atendimento a
            JOIN categoria_atendimento k ON k.id = a.categoria_atendimento_id
+           LEFT JOIN internacao i ON i.atendimento_id = a.id AND i.excluido_em IS NULL
+           LEFT JOIN unidade_internacao uin ON uin.id = i.unidade_internacao_id
+           LEFT JOIN leito_hospitalar lh ON lh.id = i.leito_hospitalar_id
           WHERE a.id = ? AND a.estabelecimento_id = ? AND a.excluido_em IS NULL`,
         [id, est.id],
       );
@@ -219,8 +223,8 @@ export class PortaPrescricaoPropria implements PortaPrescricao {
           altaMedica: dataHora(x['alta_medica_em'], est.fuso),
           saida: dataHora(x['saida_em'], est.fuso),
         }),
-        // Sem bloco no modelo próprio: a regra de horário vai pela unidade.
-        bloco: null,
+        // Bloco e unidade da internação: a regra de horário é a da unidade, senão a do bloco, senão a geral.
+        bloco: numOuNull(x['bloco']) === null ? null : String(num(x['bloco'])),
         unidade: numOuNull(x['unidade_assistencial_id']),
         convenio: numOuNull(x['fonte_pagadora_id']),
       };
