@@ -25,6 +25,7 @@ import {
 } from '../api-auditoria-tramite.js';
 import { pode } from '../../../casca/sessao/pode.js';
 import ErroFaturamento from '../componentes/ErroFaturamento.vue';
+import { data as dataBr } from '../usar-faturamento.js';
 
 const { t } = useI18n();
 const qc = useQueryClient();
@@ -181,7 +182,7 @@ async function anexar() {
 </script>
 
 <template>
-  <section class="tela" data-testid="guias-convenio">
+  <section class="tela tela-faturamento" data-testid="guias-convenio">
     <h1>{{ t('auditoriaTramite.guia.titulo') }}</h1>
     <ErroFaturamento v-if="fila.error.value" :erro="fila.error.value" />
     <ErroFaturamento v-if="erro" :erro="erro" />
@@ -278,7 +279,7 @@ async function anexar() {
       </p>
       <p v-if="guia.data.value.senha">
         {{ t('auditoriaTramite.guia.senha') }}: {{ guia.data.value.senha }}
-        <span v-if="guia.data.value.validadeSenha"> · {{ guia.data.value.validadeSenha }}</span>
+        <span v-if="guia.data.value.validadeSenha"> · {{ dataBr(guia.data.value.validadeSenha) }}</span>
       </p>
 
       <p v-if="!podeEditar" class="secundario" data-testid="gc-somente-consulta">
@@ -432,3 +433,5 @@ async function anexar() {
   font-weight: 600;
 }
 </style>
+
+<style src="../estilo-faturamento.css"></style>

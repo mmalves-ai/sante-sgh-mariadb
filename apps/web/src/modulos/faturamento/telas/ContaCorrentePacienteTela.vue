@@ -213,7 +213,7 @@ const cancelarPedido = (devolucao: number) => {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="cc-titulo" data-testid="tela-conta-corrente">
+  <section class="tela-agenda tela-faturamento" aria-labelledby="cc-titulo" data-testid="tela-conta-corrente">
     <h1 id="cc-titulo">{{ t('particular.cc.titulo') }}</h1>
     <ErroFaturamento v-if="q.error.value || erro" :erro="q.error.value ?? erro" />
     <p v-if="aviso" role="status" data-testid="cc-aviso">{{ aviso }}</p>
@@ -530,3 +530,5 @@ const cancelarPedido = (devolucao: number) => {
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+
+<style src="../estilo-faturamento.css"></style>

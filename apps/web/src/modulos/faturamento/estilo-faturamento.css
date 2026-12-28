@@ -1,0 +1,63 @@
+/* Formulários das telas do faturamento: rótulo em cima do campo, campos afastados e alinhados pela base, blocos
+   (títulos, listas, tabelas, mensagens) na linha inteira. Vale para a tela com a classe .tela-faturamento;
+   :where() deixa o estilo próprio da tela prevalecer. */
+:where(.tela-faturamento)
+  :where(form, fieldset, .filtros, .formulario, .acoes, .abas, .busca-item, fieldset > div) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sgh-espaco-2);
+  align-items: flex-end;
+}
+:where(.tela-faturamento) :where(form, .filtros, .formulario, .abas) {
+  margin-block: var(--sgh-espaco-2);
+}
+:where(.tela-faturamento)
+  :where(form, fieldset)
+  > :where(h2, h3, p, ul, dl, table, section, fieldset, .problemas) {
+  flex-basis: 100%;
+  margin-block: 0;
+}
+:where(.tela-faturamento) label {
+  display: inline-block;
+  max-width: 100%;
+  font-weight: 600;
+}
+:where(.tela-faturamento)
+  label
+  > :where(input:not([type='checkbox'], [type='radio']), textarea, .sgh-selecao) {
+  display: block;
+  margin-top: var(--sgh-espaco-1);
+  font-weight: 400;
+}
+:where(.tela-faturamento) label:has(> :is(input[type='checkbox'], input[type='radio'])) {
+  display: inline-flex;
+  gap: var(--sgh-espaco-1);
+  align-items: center;
+  min-height: var(--sgh-alvo-minimo);
+  font-weight: 400;
+}
+:where(.tela-faturamento) .campo:not(label, fieldset) {
+  display: inline-flex;
+  flex-direction: column;
+  gap: var(--sgh-espaco-1);
+  max-width: 100%;
+}
+:where(.tela-faturamento) .campo:not(label, fieldset) > label:not(:has(> input)) {
+  font-weight: 600;
+}
+:where(.tela-faturamento) .campo:not(label, fieldset) > input {
+  margin-top: 0;
+}
+:where(.tela-faturamento) table {
+  position: relative;
+}
+:where(.tela-faturamento) .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+:where(.tela-faturamento) code {
+  overflow-wrap: anywhere;
+}

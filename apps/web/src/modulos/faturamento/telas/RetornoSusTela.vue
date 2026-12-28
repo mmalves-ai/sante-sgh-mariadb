@@ -175,7 +175,7 @@ const podeTratar = (r: RetornoSusLido) =>
 </script>
 
 <template>
-  <section class="tela" aria-labelledby="retorno-titulo" data-testid="tela-retorno-sus">
+  <section class="tela tela-faturamento" aria-labelledby="retorno-titulo" data-testid="tela-retorno-sus">
     <h1 id="retorno-titulo">{{ t('faturamentoSus.retorno.titulo') }}</h1>
     <p>{{ t('faturamentoSus.retorno.explicacao') }}</p>
     <nav class="linha" :aria-label="t('faturamentoSus.aih.atalhos')">
@@ -429,3 +429,5 @@ td {
   font-size: var(--sgh-fonte-pequena);
 }
 </style>
+
+<style src="../estilo-faturamento.css"></style>

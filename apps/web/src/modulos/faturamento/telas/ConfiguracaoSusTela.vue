@@ -25,6 +25,7 @@ import {
   incluirPermissaoSetorSus,
   lerConfiguracaoSus,
 } from '../api-sus-configuracao.js';
+import { data as dataBr } from '../usar-faturamento.js';
 
 const { t } = useI18n();
 const P = 'faturamentoSus.configuracao';
@@ -172,7 +173,11 @@ const modelos = Object.fromEntries(
 </script>
 
 <template>
-  <section class="tela" aria-labelledby="configuracao-sus-titulo" data-testid="tela-configuracao-sus">
+  <section
+    class="tela tela-faturamento"
+    aria-labelledby="configuracao-sus-titulo"
+    data-testid="tela-configuracao-sus"
+  >
     <h1 id="configuracao-sus-titulo">{{ t(`${P}.titulo`) }}</h1>
     <p class="ajuda">{{ t(`${P}.explicacao`) }}</p>
     <MensagemErro v-if="tela.isError.value" :erro="tela.error.value" />
@@ -248,7 +253,10 @@ const modelos = Object.fromEntries(
             <td>{{ p.usuario.nome }} ({{ p.usuario.login }})</td>
             <td>{{ p.setor.nome }}</td>
             <td>{{ t(`${P}.permissoes.tipos.${p.tipo}`) }}</td>
-            <td>{{ p.vigenciaInicio }} — {{ p.vigenciaFim ?? t(`${P}.permissoes.abertaAte`) }}</td>
+            <td>
+              {{ dataBr(p.vigenciaInicio) }} —
+              {{ p.vigenciaFim ? dataBr(p.vigenciaFim) : t(`${P}.permissoes.abertaAte`) }}
+            </td>
             <td :data-testid="`permissao-sus-situacao-${p.id}`">
               {{ p.vigente ? t(`${P}.permissoes.vigente`) : t(`${P}.permissoes.encerrada`) }}
             </td>
@@ -384,3 +392,5 @@ td {
   color: var(--sgh-alerta-texto);
 }
 </style>
+
+<style src="../estilo-faturamento.css"></style>

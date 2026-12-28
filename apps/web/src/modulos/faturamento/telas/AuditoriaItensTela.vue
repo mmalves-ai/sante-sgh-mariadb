@@ -25,6 +25,7 @@ import {
   registrarParecer,
 } from '../api-auditoria-tramite.js';
 import ErroFaturamento from '../componentes/ErroFaturamento.vue';
+import { rotuloCodigo } from '../usar-faturamento.js';
 
 const props = defineProps<{ id: string }>();
 const { t } = useI18n();
@@ -139,7 +140,8 @@ const cadastrarEmpresa = () =>
 </script>
 
 <template>
-  <section class="tela" data-testid="auditoria-itens">
+  <section class="tela tela-faturamento" data-testid="auditoria-itens">
+    <h1 v-if="!q.data.value">{{ t('auditoriaTramite.auditoria.tituloGeral') }}</h1>
     <p v-if="q.isLoading.value">{{ t('auditoriaTramite.carregando') }}</p>
     <ErroFaturamento v-if="q.error.value" :erro="q.error.value" />
     <template v-if="q.data.value">
@@ -302,7 +304,7 @@ const cadastrarEmpresa = () =>
           <tr v-for="h in q.data.value.historico" :key="h.id">
             <td>{{ t(`auditoriaTramite.auditoria.modalidades.${h.modalidade}`) }}</td>
             <td>{{ h.empresa ?? h.auditor }}</td>
-            <td>{{ h.situacao }}{{ h.resultado ? ` · ${h.resultado}` : '' }}</td>
+            <td>{{ rotuloCodigo(h.situacao) }}{{ h.resultado ? ` · ${h.resultado}` : '' }}</td>
             <td>
               {{ moeda(h.valorOriginal) }} {{ '→' }}
               {{ h.valorAuditado === null ? '—' : moeda(h.valorAuditado) }}
@@ -341,3 +343,5 @@ const cadastrarEmpresa = () =>
     </template>
   </section>
 </template>
+
+<style src="../estilo-faturamento.css"></style>

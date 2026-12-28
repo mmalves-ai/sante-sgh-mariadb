@@ -41,6 +41,7 @@ import {
 import BuscaItemCobravel from '../componentes/BuscaItemCobravel.vue';
 import ErroFaturamento from '../componentes/ErroFaturamento.vue';
 import MensagemFaturamento from '../componentes/MensagemFaturamento.vue';
+import { rotuloCodigo } from '../usar-faturamento.js';
 
 const { t } = useI18n({
   useScope: 'local',
@@ -513,7 +514,11 @@ const opcoesDe = (lista: readonly { id: number; descricao: string }[] | undefine
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="sa-titulo" data-testid="tela-servicos-acessorios">
+  <section
+    class="tela-agenda tela-faturamento"
+    aria-labelledby="sa-titulo"
+    data-testid="tela-servicos-acessorios"
+  >
     <h1 id="sa-titulo">{{ t('titulo') }}</h1>
     <div role="tablist" class="abas">
       <button
@@ -861,10 +866,10 @@ const opcoesDe = (lista: readonly { id: number; descricao: string }[] | undefine
           <tbody>
             <tr v-for="l in comercial.data.value.ligacoes" :key="l.id">
               <td>{{ l.iniciadaEm }}</td>
-              <td>{{ l.tipo }}</td>
+              <td>{{ rotuloCodigo(l.tipo) }}</td>
               <td>{{ l.duracaoSegundos }}</td>
               <td>{{ reais(l.valor) }}</td>
-              <td>{{ l.situacao }}</td>
+              <td>{{ rotuloCodigo(l.situacao) }}</td>
             </tr>
           </tbody>
         </table>
@@ -919,3 +924,5 @@ const opcoesDe = (lista: readonly { id: number; descricao: string }[] | undefine
     </div>
   </section>
 </template>
+
+<style src="../estilo-faturamento.css"></style>

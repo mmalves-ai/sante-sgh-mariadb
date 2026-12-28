@@ -122,6 +122,8 @@ export type DecidirLancamentoTardioEntrada = z.infer<typeof esquemaDecidirLancam
 export const esquemaEditarRegraFaturabilidade = z
   .object({
     id: z.number().int().positive().nullable().default(null),
+    /** A versão lida pela tela: se outra pessoa alterou a regra depois da leitura, a gravação dá conflito. */
+    versao: z.number().int().positive().optional(),
     regra: esquemaRegraFaturabilidade,
     ativa: z.boolean().default(true),
   })
@@ -131,6 +133,8 @@ export type EditarRegraFaturabilidadeEntrada = z.infer<typeof esquemaEditarRegra
 export const esquemaEditarPacote = z
   .object({
     id: z.number().int().positive().nullable().default(null),
+    /** A versão lida do acordo com o convênio: alterado por outra pessoa depois da leitura, a gravação dá conflito. */
+    versao: z.number().int().positive().optional(),
     convenio: z.number().int().min(0),
     codigo: codigoItem,
     nome: texto(80).pipe(z.string().min(3)),

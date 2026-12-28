@@ -37,6 +37,7 @@ import {
   retirarAcaoRaas,
 } from '../api-raas.js';
 import { mensagensRaas } from '../i18n-raas.js';
+import { data as dataBr, rotuloCodigo } from '../usar-faturamento.js';
 
 const { t } = useI18n({ useScope: 'local', messages: mensagensRaas });
 const cliente = useQueryClient();
@@ -348,7 +349,7 @@ const gerar = () => {
 </script>
 
 <template>
-  <section class="tela" aria-labelledby="raas-titulo" data-testid="tela-raas">
+  <section class="tela tela-faturamento" aria-labelledby="raas-titulo" data-testid="tela-raas">
     <h1 id="raas-titulo">{{ t('titulo') }}</h1>
     <p>{{ t('explicacao') }}</p>
 
@@ -503,8 +504,8 @@ const gerar = () => {
             <td>{{ r.numero }}</td>
             <td>{{ r.prontuario }} — {{ r.pacienteNome }}</td>
             <td>{{ t(`tipos.${r.tipo}`) }}</td>
-            <td>{{ r.dataAdmissao }}</td>
-            <td>{{ r.situacao }}</td>
+            <td>{{ dataBr(r.dataAdmissao) }}</td>
+            <td>{{ rotuloCodigo(r.situacao) }}</td>
             <td>{{ r.acoes }}</td>
             <td :class="{ problemas: r.bloqueantes > 0 }">{{ r.criticasAbertas }}</td>
             <td>
@@ -538,7 +539,7 @@ const gerar = () => {
               <td>{{ a.sequencia }}</td>
               <td>{{ a.procedimento }} {{ a.procedimentoDescricao }}</td>
               <td>{{ a.cbo }}</td>
-              <td>{{ a.dataInicio }}{{ a.dataFim ? ` a ${a.dataFim}` : '' }}</td>
+              <td>{{ dataBr(a.dataInicio) }}{{ a.dataFim ? ` a ${dataBr(a.dataFim)}` : '' }}</td>
               <td>{{ a.quantidade }}</td>
               <td>{{ t(`locais.${a.local}`) }}</td>
               <td>
@@ -711,7 +712,7 @@ const gerar = () => {
             <tr v-for="x in painel.data.value.remessas" :key="x.id">
               <td>{{ x.numero }}</td>
               <td>{{ x.tipo in mensagensRaas['pt-BR'].tipos ? t(`tipos.${x.tipo}`) : x.tipo }}</td>
-              <td>{{ x.situacao }}</td>
+              <td>{{ rotuloCodigo(x.situacao) }}</td>
               <td>{{ x.registros }}</td>
               <td>{{ x.nomeArquivo }}</td>
             </tr>
@@ -767,3 +768,5 @@ caption {
   clip: rect(0 0 0 0);
 }
 </style>
+
+<style src="../estilo-faturamento.css"></style>

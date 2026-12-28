@@ -40,6 +40,7 @@ import {
   registrarFaixaAih,
 } from '../api-sus-aih.js';
 import { lerArquivosSus, lerCompetenciasSus } from '../api-sus.js';
+import { data as dataBr } from '../usar-faturamento.js';
 
 const { t } = useI18n();
 const cliente = useQueryClient();
@@ -461,7 +462,7 @@ const situacaoArquivo = (a: ArquivoSusLido) => t(`faturamentoSus.ciha.situacoes.
               <td>{{ f.inicial }}</td>
               <td>{{ f.final }}</td>
               <td>
-                {{ f.orgaoEmissor }} <span class="pequeno">{{ f.dataLiberacao }}</span>
+                {{ f.orgaoEmissor }} <span class="pequeno">{{ dataBr(f.dataLiberacao) }}</span>
               </td>
               <td>{{ f.usados }} / {{ f.total }}</td>
               <td>{{ f.proximo ?? '—' }}</td>
@@ -704,7 +705,7 @@ const situacaoArquivo = (a: ArquivoSusLido) => t(`faturamentoSus.ciha.situacoes.
             <dt>{{ t('faturamentoSus.aih.solicitante') }}</dt>
             <dd>{{ aih.solicitanteNome ?? aih.solicitante }}</dd>
             <dt>{{ t('faturamentoSus.aih.dataLaudo') }}</dt>
-            <dd>{{ aih.dataLaudo }}</dd>
+            <dd>{{ dataBr(aih.dataLaudo) }}</dd>
             <dt>{{ t('faturamentoSus.aih.permanencia') }}</dt>
             <dd data-testid="aih-permanencia">
               {{ esp.permanencia.dias ?? '—' }}

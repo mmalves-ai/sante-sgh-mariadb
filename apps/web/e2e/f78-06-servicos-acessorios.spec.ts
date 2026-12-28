@@ -135,7 +135,7 @@ test.describe('@C1-015 serviços acessórios da conta (06-FAT linha 23)', () => 
     await page.goto(`/faturamento/servicos-acessorios?conta=${CONTA}`);
     await expect(page.getByTestId('tela-servicos-acessorios')).toBeVisible();
     await expect(page.getByTestId('sa-conta-cabecalho')).toContainText('C-7815');
-    await expect(page.getByTestId('sa-conta-ligacoes')).toContainText('pendente');
+    await expect(page.getByTestId('sa-conta-ligacoes')).toContainText('Pendente');
 
     // Layout novo: a coluna repetida trava o salvar enquanto se digita.
     await page.getByTestId('sa-aba-tarifador').click();

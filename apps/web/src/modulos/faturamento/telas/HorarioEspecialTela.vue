@@ -21,6 +21,7 @@ import {
 import { novaChave } from '../api-faturamento.js';
 import ErroFaturamento from '../componentes/ErroFaturamento.vue';
 import MensagemFaturamento from '../componentes/MensagemFaturamento.vue';
+import { data as dataBr } from '../usar-faturamento.js';
 
 const { t } = useI18n({
   useScope: 'local',
@@ -305,7 +306,8 @@ async function gravarPeriodos() {
               <span v-if="x.aplicaFeriado">{{ t('feriado') }}.</span>
             </td>
             <td>
-              {{ x.vigenciaInicio }}{{ x.vigenciaFim ? ` ${t('vigenciaFim')} ${x.vigenciaFim}` : '' }} ·
+              {{ dataBr(x.vigenciaInicio)
+              }}{{ x.vigenciaFim ? ` ${t('vigenciaFim')} ${dataBr(x.vigenciaFim)}` : '' }} ·
               {{ x.ativo ? t('ativa') : t('inativa') }}
             </td>
             <td>

@@ -134,7 +134,11 @@ const erroAcao = computed(
 </script>
 
 <template>
-  <section class="tela" aria-labelledby="servicos-web-sus-titulo" data-testid="tela-servicos-web-sus">
+  <section
+    class="tela tela-faturamento"
+    aria-labelledby="servicos-web-sus-titulo"
+    data-testid="tela-servicos-web-sus"
+  >
     <h1 id="servicos-web-sus-titulo">{{ t(`${P}.titulo`) }}</h1>
     <p class="ajuda">{{ t(`${P}.explicacao`) }}</p>
 
@@ -416,3 +420,5 @@ td {
   clip: rect(0 0 0 0);
 }
 </style>
+
+<style src="../estilo-faturamento.css"></style>

@@ -6,7 +6,7 @@
 //   GET  /api/faturamento/alcada?documento=&valor=&solicitante=   faturamento.conta.ler (prévia: o usuário da sessão
 //        aprova o documento deste valor? quem pede não aprova)
 //   GET  /api/faturamento/alcada/pedidos?situacao=     faturamento.conta.ler (pedidos de aprovação do estabelecimento)
-//   POST /api/faturamento/alcada/pedidos               faturamento.conta.ler (pede a aprovação de um documento fat_*)
+//   POST /api/faturamento/alcada/pedidos               faturamento.conta.ler e o direito do documento (pede a aprovação)
 //   POST /api/faturamento/contas/:id/cancelar          faturamento.conta.fechar (cancela a conta sozinha: motivo do
 //        catálogo, justificativa quando o motivo exige, e a aprovação fat_cancelamento_conta consumida; C1-135)
 //   POST /api/faturamento/alcada/pedidos/:id/decisao   faturamento.conta.ler (aprova ou recusa; a alçada do decisor é
@@ -15,6 +15,8 @@
 // Idempotency-Key e passam pelo executor (trilha e autoria na mesma transação).
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
 import type { ContextoNucleo, Executor, Leitor, NucleoProprio } from '@sgh/nucleo';
+import { pode } from '@sgh/dominio-acesso';
+import type { DocumentoAlcadaFaturamento } from '@sgh/dominio-faturamento';
 import { recusa } from '@sgh/nucleo';
 import { AuditadoNoHandler, Permissao } from '../../autorizacao/decoradores.js';
 import type { RequisicaoAutorizada } from '../../autorizacao/guarda.js';
@@ -24,6 +26,7 @@ import {
   decidirAlcadaFaturamento,
   listarPedidosAlcada,
   pedirAlcadaFaturamento,
+  PERMISSAO_DO_DOCUMENTO,
 } from './alcada-pedido-propria.js';
 import { cancelarConta } from './conta-cancelamento-propria.js';
 import {
@@ -66,6 +69,10 @@ export class ServicoParametrosFaturamento {
 
 const objeto = (c: unknown): Record<string, unknown> =>
   c !== null && typeof c === 'object' && !Array.isArray(c) ? (c as Record<string, unknown>) : {};
+
+/** O direito da sessão (o mesmo que a guarda das rotas confere). */
+const permitido = (req: RequisicaoAutorizada, permissao: string): boolean =>
+  req.sgh?.ability !== undefined && pode(req.sgh.ability, permissao);
 
 @Controller()
 export class ParametrosFaturamentoController {
@@ -140,7 +147,12 @@ export class ParametrosFaturamentoController {
   @Permissao('faturamento.conta.ler')
   @AuditadoNoHandler(EXECUTOR)
   pedir(@Body() corpo: unknown, @Req() req: RequisicaoAutorizada) {
-    return this.rodar(() => this.s().pedirAlcada(contextoOperacao(req, ORIGEM), objeto(corpo)));
+    const e = objeto(corpo);
+    const exigida = PERMISSAO_DO_DOCUMENTO[e['documento'] as DocumentoAlcadaFaturamento] as
+      string | undefined;
+    if (exigida && !permitido(req, exigida))
+      throw new ErroProblema('sem-permissao', 403, 'Sem permissão', 'Seu perfil não permite esta ação.');
+    return this.rodar(() => this.s().pedirAlcada(contextoOperacao(req, ORIGEM), e));
   }
 
   @Post('faturamento/alcada/pedidos/:id/decisao')
@@ -150,7 +162,13 @@ export class ParametrosFaturamentoController {
   decidir(@Param('id') id: string, @Body() corpo: unknown, @Req() req: RequisicaoAutorizada) {
     const pedido = inteiro(id, 'pedido');
     return this.rodar(() =>
-      this.s().decidirAlcada(contextoOperacao(req, ORIGEM), { ...objeto(corpo), pedido }),
+      this.s().decidirAlcada(contextoOperacao(req, ORIGEM), {
+        ...objeto(corpo),
+        pedido,
+        documentosPermitidos: Object.entries(PERMISSAO_DO_DOCUMENTO)
+          .filter(([, p]) => permitido(req, p))
+          .map(([d]) => d),
+      }),
     );
   }
 

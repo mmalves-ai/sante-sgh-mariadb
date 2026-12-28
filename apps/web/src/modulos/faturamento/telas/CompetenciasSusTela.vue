@@ -306,7 +306,11 @@ function origemTexto(c: CriticaSusLida): string {
 </script>
 
 <template>
-  <section class="tela" aria-labelledby="sus-competencias-titulo" data-testid="tela-competencias-sus">
+  <section
+    class="tela tela-faturamento"
+    aria-labelledby="sus-competencias-titulo"
+    data-testid="tela-competencias-sus"
+  >
     <h1 id="sus-competencias-titulo">{{ t('faturamentoSus.competencias.titulo') }}</h1>
     <p>
       <RouterLink to="/faturamento/sus/ciha">{{ t('faturamentoSus.competencias.irCiha') }}</RouterLink>
@@ -314,6 +318,7 @@ function origemTexto(c: CriticaSusLida): string {
       <RouterLink to="/faturamento/sus/bpa">{{ t('faturamentoSus.competencias.irBpa') }}</RouterLink>
       ·
       <RouterLink to="/faturamento/sus/apac">{{ t('faturamentoSus.competencias.irApac') }}</RouterLink>
+      ·
       <RouterLink to="/faturamento/sus/aih">{{ t('faturamentoSus.competencias.irAih') }}</RouterLink>
     </p>
     <SanteAlerta
@@ -614,3 +619,5 @@ tr.selecionada {
   margin-top: var(--sgh-espaco-3);
 }
 </style>
+
+<style src="../estilo-faturamento.css"></style>

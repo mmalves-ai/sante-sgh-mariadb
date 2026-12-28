@@ -27,7 +27,7 @@ import { novaChave } from '../api-faturamento.js';
 import ErroFaturamento from '../componentes/ErroFaturamento.vue';
 import MensagemFaturamento from '../componentes/MensagemFaturamento.vue';
 import PeriodosFaturamentoConta from '../componentes/PeriodosFaturamentoConta.vue';
-import { quando } from '../usar-faturamento.js';
+import { quando, rotuloCodigo } from '../usar-faturamento.js';
 
 const props = defineProps<{ id: string }>();
 const conta = computed(() => Number(props.id));
@@ -204,7 +204,11 @@ const gravarSeg = () =>
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="cc-titulo" data-testid="tela-complementos-conta">
+  <section
+    class="tela-agenda tela-faturamento"
+    aria-labelledby="cc-titulo"
+    data-testid="tela-complementos-conta"
+  >
     <h1 id="cc-titulo">{{ t('titulo') }}</h1>
     <RouterLink :to="{ name: 'faturamento.conta', params: { id: props.id } }">{{ t('voltar') }}</RouterLink>
     <MensagemFaturamento :texto="mensagem" />
@@ -352,7 +356,7 @@ const gravarSeg = () =>
         <tbody>
           <tr v-for="g in guias.data.value.guias" :key="g.id" :data-testid="`cc-guia-${g.id}`">
             <td>{{ g.numero }} · {{ g.tipoGuia }}</td>
-            <td>{{ g.situacao }}</td>
+            <td>{{ rotuloCodigo(g.situacao) }}</td>
             <td :class="{ erros: g.faltam.length > 0 }" data-testid="cc-guia-faltam">
               {{ g.faltam.length ? g.faltam.join(', ') : g.campos ? t('completa') : t('semCampos') }}
             </td>
@@ -367,3 +371,5 @@ const gravarSeg = () =>
     </template>
   </section>
 </template>
+
+<style src="../estilo-faturamento.css"></style>

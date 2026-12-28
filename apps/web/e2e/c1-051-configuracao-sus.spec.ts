@@ -63,7 +63,7 @@ test.describe('@C1-051 Faturamento SUS: permissão por setor e parâmetros por i
     await page.getByTestId('permissao-sus-encerrar-fim').fill('2026-01-15');
     await page.getByTestId('permissao-sus-encerrar-confirmar').click();
     await expect(page.getByTestId(`permissao-sus-situacao-${id}`)).toHaveText('Fora da vigência');
-    await expect(linha).toContainText('2026-01-15');
+    await expect(linha).toContainText('15/01/2026');
 
     // Parâmetros do BPA: o CNPJ inválido mostra o erro ao lado do campo antes de gravar.
     const cnpj = page.getByTestId('parametros-sus-bpa-cnpjPrestador');

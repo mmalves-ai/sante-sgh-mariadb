@@ -181,6 +181,7 @@ export const mensagensFaturamento = {
   sigtap: {
     titulo: 'Itens SUS da conta {id}',
     texto: 'O vínculo com a tabela SUS de cada honorário e exame, gravado automaticamente.',
+    coluna: 'Item na tabela SUS',
     semVinculo: 'sem vínculo',
   },
   automatico: {
@@ -241,7 +242,7 @@ export const mensagensFaturamento = {
     vigencia: 'Vigência',
     gruposAlvo: 'Grupos de item (vazio: todos)',
     ativa: 'Ativa',
-    convenioTodos: 'Todos os convênios',
+    escolhaConvenio: 'Escolha o convênio',
     salvar: 'Salvar a regra {id}',
   },
   simulador: {
@@ -317,7 +318,7 @@ export const mensagensFaturamento = {
     pagador: 'Pagador',
     referente: 'Referente a',
     recibos: 'Recibos',
-    antigos: 'Mostrar os recibos antigos (2020 a 2021)',
+    antigos: 'Mostrar os recibos antigos',
     numero: 'Número',
     recebido: 'Recebido',
   },

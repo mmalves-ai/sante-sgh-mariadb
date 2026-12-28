@@ -173,7 +173,7 @@ const justDesc = ref('');
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="aj-titulo" data-testid="tela-ajustes-conta">
+  <section class="tela-agenda tela-faturamento" aria-labelledby="aj-titulo" data-testid="tela-ajustes-conta">
     <h1 id="aj-titulo">{{ t('titulo') }}</h1>
     <RouterLink :to="{ name: 'faturamento.conta', params: { id: props.id } }">{{ t('voltar') }}</RouterLink>
     <MensagemFaturamento :texto="mensagem" />
@@ -450,3 +450,5 @@ const justDesc = ref('');
     </template>
   </section>
 </template>
+
+<style src="../estilo-faturamento.css"></style>

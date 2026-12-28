@@ -21,7 +21,8 @@ const { pode, motivoFuncionalidade, apoio } = usarFaturamento();
 const q = useQuery({ queryKey: ['faturamento', 'pacotes'], queryFn: () => lerPacotes() });
 const vazio = () => ({
   id: null as number | null,
-  convenio: '0',
+  versao: undefined as number | undefined,
+  convenio: '',
   codigo: '',
   nome: '',
   valor: '',
@@ -33,18 +34,21 @@ const novo = ref(vazio());
 // 06-FAT linha 20: composição (exceções, tetos, diárias por acomodação) e versões do pacote, abertas na mesma tela.
 const composicaoAberta = ref<number | null>(null);
 const opcoesConvenio = computed(() => [
-  { valor: '0', rotulo: t('faturamento.regras.convenioTodos') },
+  { valor: '', rotulo: t('faturamento.regras.escolhaConvenio') },
   ...(apoio.data.value?.convenios ?? []).map((c) => ({
     valor: String(c.codigo),
     rotulo: `${c.codigo} — ${c.nome}`,
   })),
 ]);
+const nomeConvenio = (c: number) =>
+  apoio.data.value?.convenios.find((x) => x.codigo === c)?.nome ?? String(c || '—');
 const erro = ref<unknown>(null);
 const mensagem = ref<string | null>(null);
 const faltaItem = ref(false);
 function editar(p: PacoteLido) {
   novo.value = {
     id: p.id,
+    versao: p.versao,
     convenio: String(p.convenio),
     codigo: String(p.codigo),
     nome: p.nome,
@@ -77,6 +81,7 @@ async function gravar() {
   if (faltaItem.value) return;
   const ok = await enviar({
     id: novo.value.id,
+    versao: novo.value.versao,
     convenio: Number(novo.value.convenio),
     codigo: Number(novo.value.codigo),
     nome: novo.value.nome,
@@ -90,6 +95,7 @@ async function gravar() {
 function desativar(p: PacoteLido) {
   return enviar({
     id: p.id,
+    versao: p.versao,
     convenio: p.convenio,
     codigo: p.codigo,
     nome: p.nome,
@@ -130,7 +136,7 @@ function desativar(p: PacoteLido) {
             <td colspan="8">{{ t('faturamento.nenhum') }}</td>
           </tr>
           <tr v-for="p in q.data.value.pacotes" :key="p.id">
-            <td>{{ p.convenio }}</td>
+            <td>{{ nomeConvenio(p.convenio) }}</td>
             <td>{{ p.codigo }}</td>
             <td>{{ p.nome }}</td>
             <td>{{ reais(p.valor) }}</td>
@@ -220,7 +226,7 @@ function desativar(p: PacoteLido) {
           </button>
           <p v-if="faltaItem" role="alert">{{ t('faturamento.pacotes.semItens') }}</p>
         </fieldset>
-        <button type="submit" data-testid="pac-gravar">
+        <button type="submit" :disabled="novo.convenio === ''" data-testid="pac-gravar">
           {{ novo.id ? t('faturamento.pacotes.salvar', { id: novo.id }) : t('faturamento.pacotes.novo') }}
         </button>
         <button v-if="novo.id" type="button" data-testid="pac-cancelar" @click="novo = vazio()">

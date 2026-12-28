@@ -481,7 +481,7 @@ export function validarNovaVersao(
   const ultima = [...versoes].sort((a, b) => b.numero - a.numero)[0];
   if (ultima && inicio <= ultima.vigenciaInicio)
     erros['vigenciaInicio'] =
-      `A nova versão começa depois de ${ultima.vigenciaInicio} (início da versão ${ultima.numero}).`;
+      `A nova versão começa depois de ${ultima.vigenciaInicio.split('-').reverse().join('/')} (início da versão ${ultima.numero}).`;
   if (valor !== null && valor < 0) erros['valor'] = 'O valor não pode ser negativo.';
   return erros;
 }

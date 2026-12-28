@@ -32,6 +32,7 @@ import {
 } from '../api-regras-comerciais.js';
 import ErroFaturamento from '../componentes/ErroFaturamento.vue';
 import MensagemFaturamento from '../componentes/MensagemFaturamento.vue';
+import { rotuloCodigo } from '../usar-faturamento.js';
 
 const { t } = useI18n({
   useScope: 'local',
@@ -489,7 +490,11 @@ async function aplicar() {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="df-titulo" data-testid="tela-descontos-franquias">
+  <section
+    class="tela-agenda tela-faturamento"
+    aria-labelledby="df-titulo"
+    data-testid="tela-descontos-franquias"
+  >
     <h1 id="df-titulo">{{ t('titulo') }}</h1>
     <p>{{ t('explica') }}</p>
     <div role="tablist" class="abas">
@@ -873,7 +878,7 @@ async function aplicar() {
       </form>
       <ErroFaturamento v-if="comercial.error.value" :erro="comercial.error.value" />
       <template v-if="c">
-        <h2 data-testid="df-conta-cabecalho">{{ c.conta.numero }} · {{ c.conta.situacao }}</h2>
+        <h2 data-testid="df-conta-cabecalho">{{ c.conta.numero }} · {{ rotuloCodigo(c.conta.situacao) }}</h2>
         <dl class="formulario" data-testid="df-conta-valores">
           <dt>{{ t('itens') }}</dt>
           <dd>{{ reais(c.conta.valorItens) }}</dd>
@@ -943,3 +948,5 @@ async function aplicar() {
     </div>
   </section>
 </template>
+
+<style src="../estilo-faturamento.css"></style>

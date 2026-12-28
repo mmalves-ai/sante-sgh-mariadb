@@ -1009,7 +1009,7 @@ export class PortaFaturamentoPropria implements PortaFaturamento {
   regras(c: ContextoFaturamento): Promise<RegraLida[]> {
     return this.ler(c, async (l, est) => {
       const r = await l.consultar<Linha>(
-        `SELECT r.id, r.fonte_pagadora_id, r.nome, r.exige, r.seletor, r.bloqueia_fechamento, r.vigencia_inicio,
+        `SELECT r.id, r.versao, r.fonte_pagadora_id, r.nome, r.exige, r.seletor, r.bloqueia_fechamento, r.vigencia_inicio,
                 r.vigencia_fim, r.ativo, COALESCE(ua.login, uc.login) AS autor
            FROM regra_faturabilidade r
            LEFT JOIN usuario ua ON ua.id = r.alterado_por
@@ -1023,6 +1023,7 @@ export class PortaFaturamentoPropria implements PortaFaturamento {
         const tipo = texto(sel['tipoConta']);
         return {
           id: n(x['id']),
+          versao: n(x['versao']),
           convenio: n(x['fonte_pagadora_id']),
           nome: texto(x['nome']),
           exige: exigeDaTela(x['exige']),
@@ -1045,7 +1046,7 @@ export class PortaFaturamentoPropria implements PortaFaturamento {
   pacotes(c: ContextoFaturamento): Promise<PacoteLido[]> {
     return this.ler(c, async (l, est) => {
       const r = await l.consultar<Linha>(
-        `SELECT pc.id AS contrato_id, p.id, pc.fonte_pagadora_id, p.codigo, p.descricao,
+        `SELECT pc.id AS contrato_id, pc.versao, p.id, pc.fonte_pagadora_id, p.codigo, p.descricao,
                 COALESCE(pc.valor, p.valor, 0) AS valor, pc.vigencia_inicio, pc.vigencia_fim, p.situacao
            FROM pacote_contrato pc JOIN pacote p ON p.id = pc.pacote_id
           WHERE (p.estabelecimento_id = ? OR p.estabelecimento_id IS NULL)
@@ -1067,6 +1068,7 @@ export class PortaFaturamentoPropria implements PortaFaturamento {
       return r.map((x) => ({
         id: n(x['contrato_id']),
         pacoteId: n(x['id']),
+        versao: n(x['versao']),
         convenio: n(x['fonte_pagadora_id']),
         codigo: codigoNumerico(x['codigo'], n(x['id'])),
         nome: texto(x['descricao']),
@@ -1608,7 +1610,7 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghFaturamento {
         { teto: 1 },
       );
       if (!x) throw new ErroOperacao(404, 'registro-inexistente', 'Regra inexistente', 'A regra não existe.');
-      await tx.alterar('regra_faturabilidade', r.id, n(x['versao']), valores);
+      await tx.alterar('regra_faturabilidade', r.id, r.versao ?? n(x['versao']), valores);
       return r.id;
     },
     async editarPacote(p) {
@@ -1697,7 +1699,7 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghFaturamento {
           throw new ErroOperacao(404, 'registro-inexistente', 'Pacote inexistente', 'O pacote não existe.');
         contrato = p.id;
         pacote = n(pc['pacote_id']);
-        await tx.alterar('pacote_contrato', contrato, n(pc['versao']), {
+        await tx.alterar('pacote_contrato', contrato, p.versao ?? n(pc['versao']), {
           fonte_pagadora_id: p.convenio,
           valor: p.valor,
           vigencia_inicio: p.inicio,

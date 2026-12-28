@@ -25,6 +25,7 @@ import {
   lerLinhasBpa,
   lerParametrosLegadoSus,
 } from '../api-sus.js';
+import { data as dataBr } from '../usar-faturamento.js';
 
 const { t } = useI18n();
 const cliente = useQueryClient();
@@ -335,7 +336,7 @@ const situacaoArquivo = (a: ArquivoSusLido) => t(`faturamentoSus.ciha.situacoes.
                     <td>{{ x.cbo }}</td>
                     <td>{{ x.idade ?? '—' }}</td>
                     <td>{{ x.quantidade }}</td>
-                    <td>{{ x.data ?? '—' }}</td>
+                    <td>{{ dataBr(x.data) }}</td>
                     <td>
                       <RouterLink
                         v-if="x.conta !== null"

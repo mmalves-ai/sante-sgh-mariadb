@@ -11,6 +11,7 @@ import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
 import { listarFaturasDocumentacao, type SituacaoDocumentacao } from '../api-nota-vinculo.js';
 import ErroFaturamento from '../componentes/ErroFaturamento.vue';
+import { rotuloCodigo } from '../usar-faturamento.js';
 
 const { t } = useI18n({
   useScope: 'local',
@@ -62,7 +63,7 @@ function filtrar() {
 </script>
 
 <template>
-  <section class="tela" aria-labelledby="fnf-titulo" data-testid="faturas-nota">
+  <section class="tela tela-faturamento" aria-labelledby="fnf-titulo" data-testid="faturas-nota">
     <h1 id="fnf-titulo">{{ t('titulo') }}</h1>
     <p>{{ t('texto') }}</p>
     <form class="filtros" @submit.prevent="filtrar">
@@ -108,7 +109,7 @@ function filtrar() {
           <td>{{ f.numero }}</td>
           <td>{{ mes(f.competencia) }}</td>
           <td>{{ f.fontePagadora ?? '—' }}</td>
-          <td>{{ f.situacao }}</td>
+          <td>{{ rotuloCodigo(f.situacao) }}</td>
           <td>{{ dinheiro(f.valorDocumentavel) }}</td>
           <td>{{ dinheiro(f.valorDocumentado) }}</td>
           <td :data-testid="`fnf-falta-${f.id}`">{{ dinheiro(f.saldo) }}</td>
@@ -127,3 +128,5 @@ function filtrar() {
     <p v-else-if="!consulta.isLoading.value" data-testid="fnf-vazio">{{ t('vazio') }}</p>
   </section>
 </template>
+
+<style src="../estilo-faturamento.css"></style>

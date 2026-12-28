@@ -173,7 +173,11 @@ const cadastrar = () =>
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="mo-titulo" data-testid="tela-modelos-orcamento">
+  <section
+    class="tela-agenda tela-faturamento"
+    aria-labelledby="mo-titulo"
+    data-testid="tela-modelos-orcamento"
+  >
     <h1 id="mo-titulo">{{ t('particular.mo.titulo') }}</h1>
     <ErroFaturamento v-if="modelos.error.value || erro" :erro="modelos.error.value ?? erro" />
     <p v-if="aviso" role="status" data-testid="mo-aviso">{{ aviso }}</p>
@@ -402,3 +406,5 @@ const cadastrar = () =>
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+
+<style src="../estilo-faturamento.css"></style>

@@ -381,6 +381,8 @@ describe.skipIf(SEM_BANCO)('parâmetros, preferências e alçada do faturamento 
     // Recusa: só com motivo; o pedido recusado libera um novo pedido do mesmo documento.
     const p2 = Number((await pedir('faturista', 300))['pedido']);
     expect(await codigoDo(decidir('supervisor', p2, false))).toBe('motivo-obrigatorio');
+    // Quem não tem a alçada do valor nem o direito do documento não recusa o pedido dos outros.
+    expect(await codigoDo(decidir('auxiliar', p2, false, 'sem direito'))).toBe('fora-da-alcada');
     expect(await decidir('supervisor', p2, false, 'sem justificativa')).toMatchObject({
       situacao: 'recusado',
     });

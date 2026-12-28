@@ -45,6 +45,7 @@ import {
   urlConferenciaTransplante,
 } from '../api-transplante.js';
 import { mensagensTransplante } from '../i18n-transplante.js';
+import { data as dataBr } from '../usar-faturamento.js';
 
 const { t } = useI18n({ useScope: 'local', messages: mensagensTransplante });
 const v = (x: string | null | undefined) => (x ? t(`valores.${x}`) : '');
@@ -385,7 +386,7 @@ const imprimir = () => window.print();
 </script>
 
 <template>
-  <section class="tela" aria-labelledby="transplante-titulo" data-testid="tela-transplante">
+  <section class="tela tela-faturamento" aria-labelledby="transplante-titulo" data-testid="tela-transplante">
     <h1 id="transplante-titulo">{{ t('titulo') }}</h1>
     <p class="nao-imprime">{{ t('explicacao') }}</p>
 
@@ -603,7 +604,7 @@ const imprimir = () => window.print();
           >
             <td>{{ x.prontuario }} — {{ x.pacienteNome }}</td>
             <td>{{ x.orgaoDescricao }}</td>
-            <td>{{ x.dataInscricao }}</td>
+            <td>{{ dataBr(x.dataInscricao) }}</td>
             <td>
               {{ v(x.situacao) }}{{ x.apto ? '' : ` (${v('nao')} ${t('receptor.apto').toLowerCase()})` }}
             </td>
@@ -875,3 +876,5 @@ caption {
   }
 }
 </style>
+
+<style src="../estilo-faturamento.css"></style>

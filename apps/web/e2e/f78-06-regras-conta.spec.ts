@@ -132,7 +132,7 @@ test.describe('@C2-029 criação e quebra automática de contas (06-FAT linha 13
     await page.getByTestId('rc-simular').click();
     await expect(page.getByTestId('rc-sim-criacao')).toContainText('Vale a regra #11');
     await expect(page.getByTestId('rc-sim-quebra')).toContainText('Vale a regra #12');
-    await expect(page.getByTestId('rc-sim-quebra')).toContainText('Conta de 2026-11-23 a 2026-11-29');
+    await expect(page.getByTestId('rc-sim-quebra')).toContainText('Conta de 23/11/2026 a 29/11/2026');
     expect(enviados).toContainEqual({ simulacao: String(ATENDIMENTO) });
     await semViolacaoAxe(page, 'criação e quebra de contas');
   });

@@ -18,6 +18,7 @@ export const mensagensAuditoriaTramite = {
   auditoria: {
     link: 'Auditoria item a item',
     titulo: 'Auditoria da conta {numero}',
+    tituloGeral: 'Auditoria da conta',
     fechada:
       'A conta não está aberta: a auditoria pode ser registrada, mas os ajustes só valem com a conta reaberta.',
     semAuditoria: 'Nenhuma auditoria em andamento nesta conta.',

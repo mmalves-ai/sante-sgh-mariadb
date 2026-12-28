@@ -21,6 +21,7 @@ import { pode } from '../../../casca/sessao/pode.js';
 import ErroFaturamento from '../componentes/ErroFaturamento.vue';
 import KitCadastro from '../componentes/KitCadastro.vue';
 import TransferenciaContaPainel from '../componentes/TransferenciaContaPainel.vue';
+import { rotuloCodigo } from '../usar-faturamento.js';
 
 const props = defineProps<{ id: string }>();
 const { t } = useI18n();
@@ -184,7 +185,12 @@ async function transferir() {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="mov-titulo" data-testid="tela-movimentos-conta">
+  <section
+    class="tela-agenda tela-faturamento"
+    aria-labelledby="mov-titulo"
+    data-testid="tela-movimentos-conta"
+  >
+    <h1 v-if="q.error.value || !q.data.value" id="mov-titulo">{{ t('movimentosConta.tituloGeral') }}</h1>
     <ErroFaturamento v-if="q.error.value" :erro="q.error.value" />
     <p v-else-if="!q.data.value" role="status">{{ t('movimentosConta.carregando') }}</p>
     <template v-else>
@@ -221,7 +227,7 @@ async function transferir() {
             <td>{{ i.codigo }} · {{ i.descricao }}</td>
             <td>{{ i.quantidade }}</td>
             <td>{{ moeda(i.valorTotal) }}</td>
-            <td>{{ i.situacao }}</td>
+            <td>{{ rotuloCodigo(i.situacao) }}</td>
             <td>
               <span v-if="!i.equipe.length" class="secundario">{{ t('movimentosConta.semEquipe') }}</span>
               <span v-for="p in i.equipe" :key="p.sequencia"
@@ -441,3 +447,5 @@ async function transferir() {
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+
+<style src="../estilo-faturamento.css"></style>

@@ -21,7 +21,7 @@ import {
 } from '../api-nota-vinculo.js';
 import ErroFaturamento from '../componentes/ErroFaturamento.vue';
 import MensagemFaturamento from '../componentes/MensagemFaturamento.vue';
-import { quando } from '../usar-faturamento.js';
+import { quando, rotuloCodigo } from '../usar-faturamento.js';
 
 const props = defineProps<{ id: string; tipo: TipoAlvo }>();
 const alvoId = computed(() => Number(props.id));
@@ -29,6 +29,7 @@ const { t } = useI18n({
   useScope: 'local',
   messages: {
     'pt-BR': {
+      tituloGeral: 'Notas fiscais',
       tituloFatura: 'Nota fiscal da fatura {numero}',
       tituloConta: 'Nota fiscal da conta {numero}',
       valor: 'Valor a documentar',
@@ -137,7 +138,8 @@ const desligar = (id: number, versao: number) =>
 </script>
 
 <template>
-  <section class="tela" data-testid="nota-fiscal-alvo">
+  <section class="tela tela-faturamento" data-testid="nota-fiscal-alvo">
+    <h1 v-if="!dados">{{ t('tituloGeral') }}</h1>
     <ErroFaturamento v-if="consulta.error.value" :erro="consulta.error.value" />
     <template v-else-if="dados">
       <h1>
@@ -178,7 +180,7 @@ const desligar = (id: number, versao: number) =>
             <td>{{ l.rps }}</td>
             <td>{{ l.emitidaEm ? quando(l.emitidaEm) : '—' }}</td>
             <td :data-testid="`nf-situacao-${l.id}`">
-              {{ l.situacaoNota }}
+              {{ rotuloCodigo(l.situacaoNota) }}
               <strong v-if="!l.documenta" class="erro">({{ t('naoDocumenta') }})</strong>
             </td>
             <td :class="{ riscado: !l.documenta }">{{ dinheiro(l.valorApropriado) }}</td>
@@ -286,7 +288,7 @@ const desligar = (id: number, versao: number) =>
           <tr v-for="h in dados.historico" :key="h.id">
             <td>{{ h.em ? quando(h.em) : '—' }}</td>
             <td>{{ t(h.acao) }}</td>
-            <td>{{ h.notaServicoId }} ({{ h.situacaoNota }})</td>
+            <td>{{ h.notaServicoId }} ({{ rotuloCodigo(h.situacaoNota) }})</td>
             <td>{{ h.valorAnterior === null ? '—' : dinheiro(h.valorAnterior) }}</td>
             <td>{{ h.valor === null ? '—' : dinheiro(h.valor) }}</td>
             <td>{{ h.motivo ?? '' }}</td>
@@ -297,3 +299,5 @@ const desligar = (id: number, versao: number) =>
     </template>
   </section>
 </template>
+
+<style src="../estilo-faturamento.css"></style>

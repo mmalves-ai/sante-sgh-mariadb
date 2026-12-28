@@ -124,7 +124,7 @@ const motivoCancelamento = ref('');
 </script>
 
 <template>
-  <section class="tela" data-testid="protocolos-tramite">
+  <section class="tela tela-faturamento" data-testid="protocolos-tramite">
     <h1>{{ t('auditoriaTramite.protocolo.titulo') }}</h1>
     <ErroFaturamento v-if="q.error.value" :erro="q.error.value" />
     <ErroFaturamento v-if="erro" :erro="erro" />
@@ -312,3 +312,5 @@ const motivoCancelamento = ref('');
     </template>
   </section>
 </template>
+
+<style src="../estilo-faturamento.css"></style>

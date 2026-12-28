@@ -87,7 +87,7 @@ watch(
 
 <template>
   <section
-    class="tela"
+    class="tela tela-faturamento"
     aria-labelledby="preferencias-faturista-titulo"
     data-testid="tela-preferencias-faturista"
   >
@@ -190,3 +190,5 @@ watch(
   font-weight: 600;
 }
 </style>
+
+<style src="../estilo-faturamento.css"></style>

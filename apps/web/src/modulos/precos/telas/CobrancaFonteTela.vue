@@ -390,7 +390,7 @@ const fmt = (v: unknown) =>
       </div>
       <div class="campo">
         <label for="cf-data">{{ t('cobrancaFonte.campos.data') }}</label>
-        <input id="cf-data" v-model="cf.data" pattern="\d{4}-\d{2}-\d{2}" />
+        <input id="cf-data" v-model="cf.data" type="date" />
       </div>
       <SanteBotao
         :rotulo="t('cobrancaFonte.conferir')"
@@ -488,7 +488,7 @@ const fmt = (v: unknown) =>
       </div>
       <div class="campo">
         <label for="dp-inicio">{{ t('cobrancaFonte.campos.inicio') }}</label>
-        <input id="dp-inicio" v-model="dp.inicio" pattern="\d{4}-\d{2}-\d{2}" />
+        <input id="dp-inicio" v-model="dp.inicio" type="date" />
       </div>
       <ul v-if="errosDePara.length" class="erros" data-testid="dp-erros">
         <li v-for="e in errosDePara" :key="e">{{ e }}</li>
@@ -530,7 +530,7 @@ const fmt = (v: unknown) =>
       </div>
       <div class="campo">
         <label for="cr-inicio">{{ t('cobrancaFonte.campos.inicio') }}</label>
-        <input id="cr-inicio" v-model="cr.inicio" pattern="\d{4}-\d{2}-\d{2}" />
+        <input id="cr-inicio" v-model="cr.inicio" type="date" />
       </div>
       <label class="marcar"
         ><input v-model="cr.direto" type="checkbox" /> {{ t('cobrancaFonte.campos.recebeDireto') }}</label
@@ -600,7 +600,7 @@ const fmt = (v: unknown) =>
       </div>
       <div class="campo">
         <label for="ex-inicio">{{ t('cobrancaFonte.campos.inicio') }}</label>
-        <input id="ex-inicio" v-model="ex.inicio" pattern="\d{4}-\d{2}-\d{2}" />
+        <input id="ex-inicio" v-model="ex.inicio" type="date" />
       </div>
       <ul v-if="errosExcecao.length" class="erros" data-testid="ex-erros">
         <li v-for="e in errosExcecao" :key="e">{{ e }}</li>
@@ -667,7 +667,7 @@ const fmt = (v: unknown) =>
         </div>
         <div class="campo">
           <label for="mm-inicio">{{ t('cobrancaFonte.campos.inicio') }}</label>
-          <input id="mm-inicio" v-model="mm.inicio" pattern="\d{4}-\d{2}-\d{2}" />
+          <input id="mm-inicio" v-model="mm.inicio" type="date" />
         </div>
         <ul v-if="errosMatmed.length" class="erros" data-testid="mm-erros">
           <li v-for="e in errosMatmed" :key="e">{{ e }}</li>
@@ -716,7 +716,7 @@ const fmt = (v: unknown) =>
       <h2 class="largo">{{ t('cobrancaFonte.confirmarEncerramento', { id: encerrando.id }) }}</h2>
       <div class="campo">
         <label for="enc-fim">{{ t('cobrancaFonte.campos.fim') }}</label>
-        <input id="enc-fim" v-model="fimEnc.fim" pattern="\d{4}-\d{2}-\d{2}" data-testid="enc-fim" />
+        <input id="enc-fim" v-model="fimEnc.fim" type="date" data-testid="enc-fim" />
       </div>
       <div class="campo largo">
         <label for="enc-motivo">{{ t('cobrancaFonte.campos.motivo') }}</label>

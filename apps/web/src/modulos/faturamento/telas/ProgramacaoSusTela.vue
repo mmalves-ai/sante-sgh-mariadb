@@ -24,6 +24,7 @@ import {
   remanejarCotaSus,
   type SaldoSus,
 } from '../api-programacao-sus.js';
+import { rotuloCodigo } from '../usar-faturamento.js';
 
 const { t } = useI18n();
 const cliente = useQueryClient();
@@ -254,18 +255,24 @@ const decidir = (id: number, versao: number, aprovar: boolean) => {
 </script>
 
 <template>
-  <section class="tela" aria-labelledby="programacao-sus-titulo" data-testid="tela-programacao-sus">
+  <section
+    class="tela tela-faturamento"
+    aria-labelledby="programacao-sus-titulo"
+    data-testid="tela-programacao-sus"
+  >
     <h1 id="programacao-sus-titulo">{{ t('faturamentoSus.programacao.titulo') }}</h1>
     <p>{{ t('faturamentoSus.programacao.explicacao') }}</p>
     <RouterLink to="/faturamento/sus/contratualizacao">{{
       t('faturamentoSus.programacao.linkContratualizacao')
     }}</RouterLink>
-    <span aria-hidden="true">{{ t('faturamentoSus.programacao.separador') }}</span>
+    <span aria-hidden="true">{{ ` ${t('faturamentoSus.programacao.separador')} ` }}</span>
     <RouterLink to="/faturamento/sus/bpa">{{ t('faturamentoSus.programacao.linkBpa') }}</RouterLink>
-    <label class="campo">
-      {{ t('faturamentoSus.programacao.competencia') }}
-      <input v-model="mes" type="month" data-testid="programacao-competencia" />
-    </label>
+    <div class="filtros">
+      <label class="campo">
+        {{ t('faturamentoSus.programacao.competencia') }}
+        <input v-model="mes" type="month" data-testid="programacao-competencia" />
+      </label>
+    </div>
     <p v-if="aviso" role="status" data-testid="programacao-aviso">{{ aviso }}</p>
     <MensagemErro v-if="erro" :erro="erro" />
     <MensagemErro v-if="painel.isError.value" :erro="painel.error.value" />
@@ -426,7 +433,7 @@ const decidir = (id: number, versao: number, aprovar: boolean) => {
               motivo: r.motivo,
             })
           }}
-          <strong>{{ r.situacao }}</strong>
+          <strong>{{ rotuloCodigo(r.situacao) }}</strong>
           <template v-if="r.situacao === 'solicitada' && podeAprovar && !r.doUsuario">
             <button type="button" :data-testid="`aprovar-${r.id}`" @click="decidir(r.id, r.versao, true)">
               {{ t('faturamentoSus.programacao.remanejamento.aprovar') }}
@@ -482,7 +489,7 @@ const decidir = (id: number, versao: number, aprovar: boolean) => {
             </td>
             <td>{{ p.itens }}</td>
             <td>{{ moeda(p.valorTotal) }}</td>
-            <td>{{ p.situacao }}</td>
+            <td>{{ rotuloCodigo(p.situacao) }}</td>
             <td>
               <template v-if="podeEditar && p.situacao === 'rascunho'">
                 <button
@@ -627,3 +634,5 @@ const decidir = (id: number, versao: number, aprovar: boolean) => {
     </template>
   </section>
 </template>
+
+<style src="../estilo-faturamento.css"></style>

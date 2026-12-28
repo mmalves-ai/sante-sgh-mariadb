@@ -392,7 +392,7 @@ const ABAS: Aba[] = ['restricoes', 'pares', 'justificativas', 'atendimento'];
 </script>
 
 <template>
-  <section class="tela" data-testid="cobertura">
+  <section class="tela tela-faturamento" data-testid="cobertura">
     <h1>{{ t('cobertura.titulo') }}</h1>
     <p class="secundario">{{ t('cobertura.explicacao') }}</p>
     <div v-if="semBanco" role="alert" data-testid="cob-sem-banco">
@@ -885,3 +885,5 @@ const ABAS: Aba[] = ['restricoes', 'pares', 'justificativas', 'atendimento'];
     </section>
   </section>
 </template>
+
+<style src="../estilo-faturamento.css"></style>

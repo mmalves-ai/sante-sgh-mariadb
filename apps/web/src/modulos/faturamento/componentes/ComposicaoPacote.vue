@@ -23,6 +23,7 @@ import {
 import { novaChave } from '../api-faturamento.js';
 import ErroFaturamento from './ErroFaturamento.vue';
 import MensagemFaturamento from './MensagemFaturamento.vue';
+import { data as dataBr } from '../usar-faturamento.js';
 
 const props = defineProps<{ pacote: number }>();
 const emit = defineEmits<{ fechar: [] }>();
@@ -241,7 +242,7 @@ function gravar() {
           </tr>
           <tr v-for="v in q.data.value.versoes" :key="v.id">
             <td>{{ v.numero }}</td>
-            <td>{{ v.vigenciaInicio }}</td>
+            <td>{{ dataBr(v.vigenciaInicio) }}</td>
             <td>{{ v.vigenciaFim ?? t('vigente') }}</td>
             <td>{{ v.valor ?? '' }}</td>
             <td>{{ v.quantidadeDiarias ?? '' }}</td>

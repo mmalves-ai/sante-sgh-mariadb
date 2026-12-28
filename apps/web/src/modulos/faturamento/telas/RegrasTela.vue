@@ -21,7 +21,8 @@ const EXIGE = ['senha', 'carteira-valida', 'guia', 'cid', 'autorizacao'] as cons
 const GRUPOS = ['diarias-taxas', 'honorarios', 'sadt', 'matmed'] as const;
 const vazia = () => ({
   id: null as number | null,
-  convenio: '0',
+  versao: undefined as number | undefined,
+  convenio: '',
   nome: '',
   exige: 'senha' as string,
   grupos: [] as string[],
@@ -34,17 +35,20 @@ const opcoesExige = computed(() =>
   EXIGE.map((x) => ({ valor: x as string, rotulo: t(`faturamento.regras.exigencias.${x}`) })),
 );
 const opcoesConvenio = computed(() => [
-  { valor: '0', rotulo: t('faturamento.regras.convenioTodos') },
+  { valor: '', rotulo: t('faturamento.regras.escolhaConvenio') },
   ...(apoio.data.value?.convenios ?? []).map((c) => ({
     valor: String(c.codigo),
     rotulo: `${c.codigo} — ${c.nome}`,
   })),
 ]);
+const nomeConvenio = (c: number) =>
+  apoio.data.value?.convenios.find((x) => x.codigo === c)?.nome ?? String(c || '—');
 const erro = ref<unknown>(null);
 const mensagem = ref<string | null>(null);
 function editar(r: RegraLida) {
   nova.value = {
     id: r.id,
+    versao: r.versao,
     convenio: String(r.convenio),
     nome: r.nome,
     exige: r.exige,
@@ -54,11 +58,16 @@ function editar(r: RegraLida) {
     fim: r.fim ? r.fim.slice(0, 10) : '',
   };
 }
-async function enviar(regra: Record<string, unknown>, id: number | null, ativa: boolean) {
+async function enviar(
+  regra: Record<string, unknown>,
+  id: number | null,
+  versao: number | undefined,
+  ativa: boolean,
+) {
   erro.value = null;
   mensagem.value = null;
   try {
-    mensagem.value = (await editarRegra({ id, regra, ativa }, novaChave('regra'))).mensagem;
+    mensagem.value = (await editarRegra({ id, versao, regra, ativa }, novaChave('regra'))).mensagem;
     await qc.invalidateQueries({ queryKey: ['faturamento', 'regras'] });
     return true;
   } catch (e) {
@@ -78,6 +87,7 @@ async function gravar() {
       fim: nova.value.fim || null,
     },
     nova.value.id,
+    nova.value.versao,
     true,
   );
   if (ok) nova.value = vazia();
@@ -98,6 +108,7 @@ function alternar(r: RegraLida) {
       fim: r.fim ? r.fim.slice(0, 10) : null,
     },
     r.id,
+    r.versao,
     !r.ativa,
   );
 }
@@ -130,7 +141,7 @@ function alternar(r: RegraLida) {
           <td colspan="8">{{ t('faturamento.nenhum') }}</td>
         </tr>
         <tr v-for="r in q.data.value" :key="r.id">
-          <td>{{ r.convenio || t('faturamento.todos') }}</td>
+          <td>{{ nomeConvenio(r.convenio) }}</td>
           <td>{{ r.nome }}</td>
           <td>{{ t(`faturamento.regras.exigencias.${r.exige}`) }}</td>
           <td>
@@ -195,7 +206,7 @@ function alternar(r: RegraLida) {
         ><label for="reg-fim">{{ t('faturamento.pacotes.fim') }}</label
         ><input id="reg-fim" v-model="nova.fim" type="date"
       /></span>
-      <button type="submit" data-testid="reg-gravar">
+      <button type="submit" :disabled="nova.convenio === ''" data-testid="reg-gravar">
         {{ nova.id ? t('faturamento.regras.salvar', { id: nova.id }) : t('faturamento.regras.nova') }}
       </button>
       <button v-if="nova.id" type="button" data-testid="reg-cancelar" @click="nova = vazia()">

@@ -30,6 +30,13 @@ const REFERENCIA: Readonly<
   fat_cancelamento_conta: { tabela: 'conta_hospitalar', doEstabelecimento: true },
 };
 
+/** O direito de quem executa cada documento: só ele pede a aprovação (quem só consulta não abre pedido). */
+export const PERMISSAO_DO_DOCUMENTO: Readonly<Record<DocumentoAlcadaFaturamento, string>> = {
+  fat_reabertura_competencia: 'faturamento.competencia.reabrir',
+  fat_aceite_glosa: 'faturamento.glosa.decidir',
+  fat_cancelamento_conta: 'faturamento.conta.fechar',
+};
+
 const documentoValido = (d: string): d is DocumentoAlcadaFaturamento =>
   (DOCUMENTOS_ALCADA_FATURAMENTO as readonly string[]).includes(d);
 
@@ -43,6 +50,8 @@ const esquemaDecidir = z.object({
   pedido: z.number().int().positive(),
   aprovar: z.boolean(),
   motivo: z.string().trim().max(250).optional(),
+  /** Preenchido pelo servidor (nunca pelo cliente): documentos que o decisor executa; esses ele pode recusar sem alçada. */
+  documentosPermitidos: z.array(z.string()).default([]),
 });
 
 export const opPedirAlcadaFaturamento = definirOperacao({
@@ -112,8 +121,10 @@ export const opDecidirAlcadaFaturamento = definirOperacao({
     const solicitante = n(p['solicitado_por_usuario_id']);
     if (ctx.usuario === null || ctx.usuario === undefined || ctx.usuario === solicitante)
       throw recusa('quem-pede-nao-aprova', 'Quem pede não aprova: peça a outro usuário com a alçada.');
+    if (!e.aprovar && (!e.motivo || e.motivo.length < 3))
+      throw recusa('motivo-obrigatorio', 'Informe o motivo da recusa.', { campos: ['motivo'] });
     let nivel: number | null = null;
-    if (e.aprovar) {
+    if (e.aprovar || !e.documentosPermitidos.includes(String(p['documento']))) {
       const r = await conferirAlcadaFaturamentoNoBanco(
         tx,
         est,
@@ -123,9 +134,8 @@ export const opDecidirAlcadaFaturamento = definirOperacao({
         ctx.usuario,
       );
       if (!r.pode) throw recusa('fora-da-alcada', r.motivo ?? 'Fora da sua alçada.');
-      nivel = r.nivel;
-    } else if (!e.motivo || e.motivo.length < 3)
-      throw recusa('motivo-obrigatorio', 'Informe o motivo da recusa.', { campos: ['motivo'] });
+      if (e.aprovar) nivel = r.nivel;
+    }
     await tx.alterar(TABELA, n(p['id']), n(p['versao']), {
       situacao: e.aprovar ? 'aprovado' : 'recusado',
       decidido_por_usuario_id: ctx.usuario,

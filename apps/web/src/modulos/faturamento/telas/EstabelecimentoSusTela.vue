@@ -328,7 +328,11 @@ const alvoRegra = (x: {
 </script>
 
 <template>
-  <section class="tela" aria-labelledby="estab-sus-titulo" data-testid="tela-estabelecimento-sus">
+  <section
+    class="tela tela-faturamento"
+    aria-labelledby="estab-sus-titulo"
+    data-testid="tela-estabelecimento-sus"
+  >
     <h1 id="estab-sus-titulo">{{ k('titulo') }}</h1>
     <p>{{ k('explicacao') }}</p>
     <p data-testid="estab-sus-tipo-prestador">
@@ -877,6 +881,7 @@ const alvoRegra = (x: {
 <style scoped>
 .abas {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--sgh-espaco-1);
   margin: var(--sgh-espaco-2) 0;
 }
@@ -913,3 +918,5 @@ td {
   color: var(--sgh-alerta-texto);
 }
 </style>
+
+<style src="../estilo-faturamento.css"></style>

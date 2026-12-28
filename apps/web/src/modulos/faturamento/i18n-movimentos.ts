@@ -3,6 +3,7 @@
 export const mensagensMovimentosConta = {
   link: 'Equipe, kits e transferência',
   titulo: 'Equipe, kits e transferência da conta {numero}',
+  tituloGeral: 'Equipe, kits e transferência da conta',
   carregando: 'Carregando…',
   fechada: 'A conta não está aberta: só consulta.',
   itens: 'Itens da conta',

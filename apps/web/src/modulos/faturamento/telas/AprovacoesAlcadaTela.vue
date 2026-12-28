@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import MensagemErro from '../../../casca/MensagemErro.vue';
+import { pode } from '../../../casca/sessao/pode.js';
 import { novaChave } from '../../exames/api-exames.js';
 import {
   decidirAlcada,
@@ -23,15 +24,21 @@ const CHAVE = ['faturamento', 'alcada', 'pedidos'];
 const cliente = useQueryClient();
 const lista = useQuery({ queryKey: CHAVE, queryFn: lerPedidosAlcada });
 
+/** Só quem executa o documento pede a aprovação dele (o mesmo direito que a API exige). */
+const DIREITO: Record<DocumentoAlcada, string> = {
+  fat_reabertura_competencia: 'faturamento.competencia.reabrir',
+  fat_aceite_glosa: 'faturamento.glosa.decidir',
+  fat_cancelamento_conta: 'faturamento.conta.fechar',
+};
+const documentos = DOCUMENTOS_ALCADA.filter((d) => pode(DIREITO[d]));
+
 const f = reactive({
-  documento: 'fat_reabertura_competencia' as DocumentoAlcada,
+  documento: (documentos[0] ?? 'fat_reabertura_competencia') as DocumentoAlcada,
   referencia: '' as string | number,
   valor: '' as string | number,
   motivo: '',
 });
-const opDocumentos = computed(() =>
-  DOCUMENTOS_ALCADA.map((d) => ({ valor: d, rotulo: t(`${P}.documentos.${d}`) })),
-);
+const opDocumentos = computed(() => documentos.map((d) => ({ valor: d, rotulo: t(`${P}.documentos.${d}`) })));
 const valido = computed(
   () =>
     Number(f.referencia) > 0 &&
@@ -82,12 +89,21 @@ const brl = (v: number) => n(v, { style: 'currency', currency: 'BRL' });
 </script>
 
 <template>
-  <section class="tela" aria-labelledby="alcada-faturamento-titulo" data-testid="tela-alcada-faturamento">
+  <section
+    class="tela tela-faturamento"
+    aria-labelledby="alcada-faturamento-titulo"
+    data-testid="tela-alcada-faturamento"
+  >
     <h1 id="alcada-faturamento-titulo">{{ t(`${P}.titulo`) }}</h1>
     <p class="ajuda">{{ t(`${P}.explicacao`) }}</p>
 
-    <h2>{{ t(`${P}.novo`) }}</h2>
-    <form class="formulario" data-testid="alcada-pedido-form" @submit.prevent="valido && pedir.mutate()">
+    <h2 v-if="documentos.length">{{ t(`${P}.novo`) }}</h2>
+    <form
+      v-if="documentos.length"
+      class="formulario"
+      data-testid="alcada-pedido-form"
+      @submit.prevent="valido && pedir.mutate()"
+    >
       <SanteSelecao
         v-model="f.documento"
         :rotulo="t(`${P}.documento`)"
@@ -208,3 +224,5 @@ const brl = (v: number) => n(v, { style: 'currency', currency: 'BRL' });
   align-items: center;
 }
 </style>
+
+<style src="../estilo-faturamento.css"></style>

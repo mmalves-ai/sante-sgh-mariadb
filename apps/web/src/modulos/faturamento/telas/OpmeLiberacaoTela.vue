@@ -59,7 +59,7 @@ async function decidir(p: PedidoLiberacaoOpme, decisao: 'aprovar' | 'recusar' | 
 </script>
 
 <template>
-  <section class="tela" data-testid="opme-liberacao">
+  <section class="tela tela-faturamento" data-testid="opme-liberacao">
     <h1>{{ t('opmeLiberacao.titulo') }}</h1>
     <p class="secundario">{{ t('opmeLiberacao.explicacao') }}</p>
     <ErroFaturamento v-if="q.error.value" :erro="q.error.value" />
@@ -149,3 +149,5 @@ async function decidir(p: PedidoLiberacaoOpme, decisao: 'aprovar' | 'recusar' | 
     </template>
   </section>
 </template>
+
+<style src="../estilo-faturamento.css"></style>

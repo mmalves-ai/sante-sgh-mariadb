@@ -160,12 +160,12 @@ test.describe('pacote: composição, versões e reclassificação @C2-075', () =
     await expect(page.getByTestId('tela-faturamento-pacotes')).toBeVisible();
     await page.getByTestId('pac-composicao-9061').click();
     await expect(page.getByTestId('pacote-composicao')).toBeVisible();
-    await expect(page.getByTestId('pc-versoes')).toContainText('2025-01-01');
+    await expect(page.getByTestId('pc-versoes')).toContainText('01/01/2025');
     await semViolacaoAxe(page, '/faturamento/pacotes (composição)');
 
     // Nova versão: começar antes da última é recusado na hora; depois, sai com o valor e as diárias.
     await page.getByTestId('pc-ini').fill('2024-12-01');
-    await expect(page.getByTestId('pc-erro-ini')).toContainText('começa depois de 2025-01-01');
+    await expect(page.getByTestId('pc-erro-ini')).toContainText('começa depois de 01/01/2025');
     await expect(page.getByTestId('pc-criar-versao')).toBeDisabled();
     await page.getByTestId('pc-ini').fill('2026-02-01');
     await page.getByTestId('pc-valor').fill('950');

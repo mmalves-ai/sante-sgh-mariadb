@@ -17,6 +17,7 @@ import {
   retirarLaudoEspecifico,
 } from '../api-apac-complementos.js';
 import { mensagensApacComplementos } from '../i18n-apac-complementos.js';
+import { data as dataBr } from '../usar-faturamento.js';
 
 const props = defineProps<{ laudo: number; podeRegistrar: boolean }>();
 const emit = defineEmits<{ alterada: [] }>();
@@ -668,7 +669,7 @@ const cancelar = (id: number, versao: number) =>
           </thead>
           <tbody>
             <tr v-for="s in dados.sessoes" :key="s.id" data-testid="apac-sessao-linha">
-              <td>{{ s.data }}</td>
+              <td>{{ dataBr(s.data) }}</td>
               <td>{{ s.competencia }} ({{ s.tipoApac }})</td>
               <td>{{ t(`ses.${s.comparecimento}`) }}</td>
               <td>{{ s.modalidade ?? '-' }}{{ s.kits ? ` · ${s.kits}` : '' }}</td>

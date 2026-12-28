@@ -159,7 +159,7 @@ async function apurar() {
 </script>
 
 <template>
-  <section class="tela" data-testid="tela-receita-contabil">
+  <section class="tela tela-faturamento" data-testid="tela-receita-contabil">
     <h1>{{ t('titulo') }}</h1>
     <p>{{ t('explicacao') }}</p>
     <ErroFaturamento v-if="painel.error.value" :erro="painel.error.value" />
@@ -313,3 +313,5 @@ async function apurar() {
     </template>
   </section>
 </template>
+
+<style src="../estilo-faturamento.css"></style>

@@ -244,7 +244,7 @@ const alvo = (p: string | null, g: string | null) =>
 </script>
 
 <template>
-  <section class="tela" aria-labelledby="repasse-sus-titulo" data-testid="tela-repasse-sus">
+  <section class="tela tela-faturamento" aria-labelledby="repasse-sus-titulo" data-testid="tela-repasse-sus">
     <h1 id="repasse-sus-titulo">{{ t('titulo') }}</h1>
     <p>{{ t('explicacao') }}</p>
     <nav class="abas" role="tablist">
@@ -609,6 +609,7 @@ const alvo = (p: string | null, g: string | null) =>
 <style scoped>
 .abas {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--sgh-espaco-1);
   margin: var(--sgh-espaco-2) 0;
 }
@@ -646,3 +647,5 @@ td {
   align-items: end;
 }
 </style>
+
+<style src="../estilo-faturamento.css"></style>

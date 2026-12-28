@@ -26,6 +26,7 @@ import {
 } from '../api-regras-comerciais.js';
 import ErroFaturamento from '../componentes/ErroFaturamento.vue';
 import MensagemFaturamento from '../componentes/MensagemFaturamento.vue';
+import { data as dataBr } from '../usar-faturamento.js';
 
 const { t } = useI18n({
   useScope: 'local',
@@ -263,7 +264,7 @@ async function simular() {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="rc-titulo" data-testid="tela-regras-conta">
+  <section class="tela-agenda tela-faturamento" aria-labelledby="rc-titulo" data-testid="tela-regras-conta">
     <h1 id="rc-titulo">{{ t('titulo') }}</h1>
     <p>{{ t('explica') }}</p>
     <MensagemFaturamento :texto="mensagem" testid="rc-mensagem" />
@@ -291,7 +292,7 @@ async function simular() {
             <td>{{ t(`acao_${r.acao}`) }}</td>
             <td>{{ criteriosDe(r) }}</td>
             <td>{{ destinoDe(r) }}</td>
-            <td>{{ r.vigenciaInicio }}</td>
+            <td>{{ dataBr(r.vigenciaInicio) }}</td>
             <td>{{ r.ativo ? t('sim') : t('nao') }}</td>
             <td>
               <button type="button" :data-testid="`rc-editar-${r.id}`" @click="editar(r)">
@@ -427,7 +428,13 @@ async function simular() {
           <p>
             {{ resumoSim(k)?.regraId ? t('vale', { id: resumoSim(k)?.regraId }) : t('naoVale') }}
             <template v-if="resumoSim(k)?.periodo">
-              · {{ t('periodo', { inicio: resumoSim(k)?.periodo?.inicio, fim: resumoSim(k)?.periodo?.fim }) }}
+              ·
+              {{
+                t('periodo', {
+                  inicio: dataBr(resumoSim(k)?.periodo?.inicio),
+                  fim: dataBr(resumoSim(k)?.periodo?.fim),
+                })
+              }}
             </template>
           </p>
           <ul>
@@ -440,3 +447,5 @@ async function simular() {
     </template>
   </section>
 </template>
+
+<style src="../estilo-faturamento.css"></style>

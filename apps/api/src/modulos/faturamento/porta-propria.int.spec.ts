@@ -1132,8 +1132,12 @@ describe.skipIf(SEM_BANCO)('porta própria da conta do paciente (MariaDB, client
       natureza_conta: 'internacao',
     });
     await porta.gravarSgh(c, t, (g) =>
-      g.editarRegra({ id, regra: { ...regra, fim: '2026-12-31' }, ativa: false, usuario: 'x' }),
+      g.editarRegra({ id, versao: 1, regra: { ...regra, fim: '2026-12-31' }, ativa: false, usuario: 'x' }),
     );
+    await expect(
+      porta.gravarSgh(c, t, (g) => g.editarRegra({ id, versao: 1, regra, ativa: true, usuario: 'x' })),
+      'a versão lida antes da alteração dá conflito',
+    ).rejects.toMatchObject({ problema: { status: 409 } });
     expect((await porta.regras(c)).find((r) => r.id === id)).toMatchObject({
       fim: '2026-12-31',
       ativa: false,
@@ -1160,6 +1164,11 @@ describe.skipIf(SEM_BANCO)('porta própria da conta do paciente (MariaDB, client
       ativo: true,
     };
     const id = await porta.gravarSgh(c, t, (g) => g.editarPacote({ ...base, id: null, usuario: 'x' }));
+    expect((await porta.pacotes(c)).find((p) => p.id === id)?.versao).toBe(1);
+    await expect(
+      porta.gravarSgh(c, t, (g) => g.editarPacote({ ...base, id, versao: 99, valor: 1, usuario: 'x' })),
+      'versão velha dá conflito',
+    ).rejects.toMatchObject({ problema: { status: 409 } });
     expect((await porta.pacotes(c)).find((x) => x.id === id)).toMatchObject({
       convenio: ids.fonte,
       codigo: 82_080_001,
@@ -1203,6 +1212,11 @@ describe.skipIf(SEM_BANCO)('porta própria da conta do paciente (MariaDB, client
       ativo: true,
     };
     const id = await porta.gravarSgh(c, t, (g) => g.editarPacote({ ...base, id: null, usuario: 'x' }));
+    expect((await porta.pacotes(c)).find((p) => p.id === id)?.versao).toBe(1);
+    await expect(
+      porta.gravarSgh(c, t, (g) => g.editarPacote({ ...base, id, versao: 99, valor: 1, usuario: 'x' })),
+      'versão velha dá conflito',
+    ).rejects.toMatchObject({ problema: { status: 409 } });
     await escrever("UPDATE pacote SET estabelecimento_id = NULL WHERE codigo = '82080001'", []);
     const pacoteDaRede = async () =>
       lerUma(

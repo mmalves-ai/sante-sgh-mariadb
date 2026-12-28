@@ -24,7 +24,7 @@ import DadosNaoInformadosConta from '../componentes/DadosNaoInformadosConta.vue'
 import { dadosQueFaltamDaRecusa } from '../api-dado-informado-conta.js';
 import ErroFaturamento from '../componentes/ErroFaturamento.vue';
 import MensagemFaturamento from '../componentes/MensagemFaturamento.vue';
-import { competenciaTexto, data, quando, reais, usarFaturamento } from '../usar-faturamento.js';
+import { competenciaTexto, data, quando, reais, rotuloCodigo, usarFaturamento } from '../usar-faturamento.js';
 
 const props = defineProps<{ id: string }>();
 const { t } = useI18n();
@@ -89,7 +89,8 @@ const emConferencia = computed(
 
 <template>
   <section class="tela-agenda" aria-labelledby="cta-titulo" data-testid="tela-faturamento-conta">
-    <ErroFaturamento v-if="c.error.value" :erro="c.error.value" />
+    <h1 v-if="!c.data.value" id="cta-titulo">{{ t('faturamento.conta.titulo', { id }) }}</h1>
+    <ErroFaturamento v-if="c.error.value && !c.data.value" :erro="c.error.value" />
     <p v-else-if="!c.data.value" role="status">{{ t('faturamento.carregando') }}</p>
     <template v-else>
       <h1 id="cta-titulo">{{ t('faturamento.conta.titulo', { id }) }} · {{ c.data.value.paciente }}</h1>
@@ -339,7 +340,7 @@ const emConferencia = computed(
           <tbody>
             <tr v-for="e in c.data.value.etapas" :key="e.id">
               <td>{{ e.etapa }}</td>
-              <td>{{ e.situacao }}</td>
+              <td>{{ rotuloCodigo(e.situacao) }}</td>
               <td>{{ e.usuario }}</td>
               <td>{{ quando(e.inicio) }}</td>
               <td>{{ e.observacao }}</td>

@@ -277,7 +277,7 @@ const simularDeNovo = (cenario: { id: number; dataReferencia: string }) =>
 </script>
 
 <template>
-  <section class="tela" data-testid="tela-simulacao-receita">
+  <section class="tela tela-faturamento" data-testid="tela-simulacao-receita">
     <h1>{{ t('titulo') }}</h1>
     <p>{{ t('explicacao') }}</p>
     <ErroFaturamento v-if="painel.error.value" :erro="painel.error.value" />
@@ -703,3 +703,5 @@ const simularDeNovo = (cenario: { id: number; dataReferencia: string }) =>
     </section>
   </section>
 </template>
+
+<style src="../estilo-faturamento.css"></style>

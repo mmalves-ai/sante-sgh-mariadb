@@ -118,7 +118,7 @@ const situacao = (x: LeitoUti) =>
 </script>
 
 <template>
-  <section class="tela" aria-labelledby="leitos-uti-titulo" data-testid="tela-leitos-uti">
+  <section class="tela tela-faturamento" aria-labelledby="leitos-uti-titulo" data-testid="tela-leitos-uti">
     <h1 id="leitos-uti-titulo">{{ t('faturamentoSus.aih.leitosUti') }}</h1>
     <p>{{ t('faturamentoSus.aih.leitosUtiExplicacao') }}</p>
     <RouterLink to="/faturamento/sus/aih">{{ t('faturamentoSus.retorno.irAih') }}</RouterLink>
@@ -283,3 +283,5 @@ caption {
   color: var(--sgh-alerta-texto);
 }
 </style>
+
+<style src="../estilo-faturamento.css"></style>

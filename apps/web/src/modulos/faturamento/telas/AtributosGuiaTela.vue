@@ -28,6 +28,7 @@ const { t } = useI18n({
   messages: {
     'pt-BR': {
       tituloFonte: 'Campos adicionais da operadora na guia',
+      tituloGuiaGeral: 'Campos adicionais da guia',
       tituloGuia: 'Campos adicionais da guia {numero}',
       nenhum: 'Esta operadora não exige campos adicionais nesta guia.',
       faltam: 'Obrigatórios sem preenchimento: {campos}.',
@@ -218,11 +219,12 @@ const TIPOS_GUIA = [
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="ag-titulo" data-testid="tela-atributos-guia">
+  <section class="tela-agenda tela-faturamento" aria-labelledby="ag-titulo" data-testid="tela-atributos-guia">
     <MensagemFaturamento :texto="mensagem" />
     <ErroFaturamento v-if="erro" :erro="erro" />
 
     <template v-if="modoGuia">
+      <h1 v-if="!qGuia.data.value" id="ag-titulo">{{ t('tituloGuiaGeral') }}</h1>
       <ErroFaturamento v-if="qGuia.error.value" :erro="qGuia.error.value" />
       <template v-else-if="qGuia.data.value">
         <h1 id="ag-titulo">{{ t('tituloGuia', { numero: qGuia.data.value.guia.numero }) }}</h1>
@@ -385,3 +387,5 @@ const TIPOS_GUIA = [
     </template>
   </section>
 </template>
+
+<style src="../estilo-faturamento.css"></style>

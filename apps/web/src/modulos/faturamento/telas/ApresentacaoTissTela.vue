@@ -25,6 +25,7 @@ import {
   lerOpcoesApresentacaoTiss,
 } from '../api-apresentacao-tiss.js';
 import ErroFaturamento from '../componentes/ErroFaturamento.vue';
+import { data as dataBr } from '../usar-faturamento.js';
 
 const { t } = useI18n();
 const qc = useQueryClient();
@@ -346,7 +347,7 @@ function encerrarPadrao(p: PadraoApresentacaoTela) {
 </script>
 
 <template>
-  <section class="tela" aria-labelledby="apt-titulo" data-testid="apresentacao-tiss">
+  <section class="tela tela-faturamento" aria-labelledby="apt-titulo" data-testid="apresentacao-tiss">
     <h1 id="apt-titulo">{{ t('apresentacaoTiss.titulo') }}</h1>
     <p class="secundario">{{ t('apresentacaoTiss.explicacao') }}</p>
     <div class="campo largo">
@@ -677,7 +678,7 @@ function encerrarPadrao(p: PadraoApresentacaoTela) {
             >· {{ t('apresentacaoTiss.padrao.todosEstabelecimentos') }}</span
           >
           <span v-if="p.regraId !== null">· {{ t('apresentacaoTiss.padrao.daRegra') }}</span>
-          · {{ p.vigenciaInicio }}
+          · {{ dataBr(p.vigenciaInicio) }}
           <span v-if="p.vigenciaFim">{{ t('apresentacaoTiss.padrao.ate', { data: p.vigenciaFim }) }}</span>
           <template v-if="vigente(p)">
             · {{ t('apresentacaoTiss.padrao.vigente') }}
@@ -753,3 +754,5 @@ function encerrarPadrao(p: PadraoApresentacaoTela) {
     </template>
   </section>
 </template>
+
+<style src="../estilo-faturamento.css"></style>

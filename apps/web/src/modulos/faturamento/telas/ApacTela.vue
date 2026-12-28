@@ -47,6 +47,7 @@ import {
   lerLinhasApac,
   registrarApac,
 } from '../api-sus.js';
+import { data as dataBr } from '../usar-faturamento.js';
 
 const { t } = useI18n();
 const cliente = useQueryClient();
@@ -709,7 +710,7 @@ const situacaoArquivo = (a: ArquivoSusLido) => t(`faturamentoSus.ciha.situacoes.
               </template>
             </dd>
             <dt>{{ t('faturamentoSus.apac.detalheDataLaudo') }}</dt>
-            <dd>{{ aberta.dataSolicitacao }}</dd>
+            <dd>{{ dataBr(aberta.dataSolicitacao) }}</dd>
             <dt>{{ t('faturamentoSus.apac.detalheJustificativa') }}</dt>
             <dd class="texto" data-testid="apac-detalhe-justificativa">{{ aberta.justificativa }}</dd>
             <dt>{{ t('faturamentoSus.apac.detalheLaudoEspecifico') }}</dt>
