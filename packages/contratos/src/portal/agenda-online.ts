@@ -16,8 +16,6 @@ export const CHAVE_PORTAL_PAGAMENTO = 'portal.pagamento';
 export const TIPOS_AGENDA_ONLINE = ['consulta', 'exame'] as const;
 export type TipoAgendaOnline = (typeof TIPOS_AGENDA_ONLINE)[number];
 
-/** Convênio particular (código 10 do cadastro de convênios): o único cobrado pelo portal. */
-export const CONVENIO_PARTICULAR_PORTAL = 10;
 /** Teto de horários devolvidos numa busca do portal (ficha, seção 4). */
 export const TETO_HORARIOS_PORTAL = 200;
 /** Dias depois do atendimento em que a pesquisa de satisfação fica aberta. */

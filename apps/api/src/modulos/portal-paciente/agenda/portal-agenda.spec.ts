@@ -443,6 +443,52 @@ describe('agendamento online pelo portal', () => {
     expect((await p(cinthya, 'POST', `/pagamentos/consulta/999999`, { forma: 'pix' })).statusCode).toBe(404);
   });
 
+  it('o particular vem do tipo do cadastro: com outro identificador, cobra só ele e não pede a carteirinha', async () => {
+    const lista = async () =>
+      (await p(cinthya, 'GET', '/agenda/marcacoes')).json().itens as {
+        id: string;
+        pagamento: { valor: number | null };
+        situacao: string;
+      }[];
+    const m = (await lista()).find((x) => x.pagamento.valor === 150 && x.situacao === 'marcado')!;
+    const carteirinha = async () =>
+      (await p(cinthya, 'GET', `/pre-checkin/consulta/${m.id}`)).json().pedeCarteirinha as boolean;
+    expect(await carteirinha()).toBe(false);
+    // O hospital em que o identificador 10 é de uma operadora e o particular é o 306.
+    const espia = vi.spyOn(agendaOnline, 'fontesParticulares').mockResolvedValue(new Set([306]));
+    try {
+      expect((await lista()).find((x) => x.id === m.id)!.pagamento.valor).toBeNull();
+      expect(await carteirinha()).toBe(true);
+      expect(
+        (await p(cinthya, 'POST', `/pagamentos/consulta/${m.id}`, { forma: 'pix' })).json(),
+      ).toMatchObject({ codigo: 'sem-cobranca' });
+      // A agenda aceita 10 e 306: sem nenhum particular entre eles, o valor é recusado; com um, vale.
+      const ag = await entrar('SINT.AGENDA');
+      const k = (await interno(ag, 'GET', '/agenda/online/consulta/902')).json();
+      const pedido = {
+        tipo: 'consulta',
+        agenda: 902,
+        ativa: true,
+        convenios: k.config.convenios,
+        servicos: k.config.servicos,
+        antecedenciaHoras: k.config.antecedenciaHoras,
+        horizonteDias: k.config.horizonteDias,
+        cancelaAteHoras: k.config.cancelaAteHoras,
+        precheckin: k.config.precheckin,
+        valorParticular: 150,
+        versao: k.config.versao,
+      };
+      espia.mockResolvedValue(new Set([77]));
+      expect((await interno(ag, 'PUT', '/agenda/online', pedido)).json()).toMatchObject({
+        codigo: 'sem-particular',
+      });
+      espia.mockResolvedValue(new Set([306]));
+      expect((await interno(ag, 'PUT', '/agenda/online', pedido)).statusCode).toBe(200);
+    } finally {
+      espia.mockRestore();
+    }
+  });
+
   it('pesquisa de satisfação: aberta depois do atendimento, uma vez', async () => {
     const lista = (await p(cinthya, 'GET', '/agenda/marcacoes')).json().itens as {
       id: string;

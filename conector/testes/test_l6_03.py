@@ -1,7 +1,9 @@
 """Fatia L6-03 (agenda: cadastros, grade, horários e cancelamentos): declarações, plano e imagem sintética. Sem banco;
 só valores inventados. A carga e a conciliação na imagem SINTÉTICA rodam em `conector.sh conferir-fatia L6-03`."""
 import random
+import re
 import unittest
+from pathlib import Path
 
 from sante_conector import carga_mapa, mapa, sentinela
 from sante_conector.sintetica_d import l6_03
@@ -177,6 +179,22 @@ class FatiaL603(unittest.TestCase):
         vs = {v["valor_origem"]: v["valor_destino"] for v in self.m["valores"]
               if (v["tabela"], v["coluna"], v["destino"]) == ("REPACAGI", "SITUACAO", "motivo_bloqueio_agenda.codigo")}
         self.assertEqual(vs, {"HR": "horario_reservado", "Q": "feriado", "P": "manutencao"})
+
+    def test_motivo_da_carga_igual_ao_nativo_do_produto(self):
+        """A semente do produto cria o motivo antes da carga, e a busca pelo código ignora maiúsculas: o código e a
+        descrição têm de ser iguais, senão cada horário bloqueado vira conflito guardado em vez de adoção limpa."""
+        raiz = Path("/app") if Path("/app/db/migracoes").is_dir() else mapa.RAIZ
+        sql = (raiz / "db/migracoes/05_AGE/99zzc_dominios_agenda_nativos_tabelas.sql").read_text(encoding="utf-8")
+        bloco = sql.split("INTO motivo_bloqueio_agenda", 1)[1].split(";", 1)[0]
+        nativos = {c.lower(): (c, d) for c, d in re.findall(r"\('([^']+)', '([^']+)',", bloco)}
+        carga = {}
+        for v in self.m["valores"]:
+            if v["destino"].startswith("motivo_bloqueio_agenda.") and v["tabela"] in ("REPACAGI", "SIPACAGI"):
+                carga.setdefault((v["tabela"], v["valor_origem"]), {})[v["destino"].split(".")[1]] = v["valor_destino"]
+        comuns = [(x["codigo"], x["descricao"]) for x in carga.values() if x["codigo"].lower() in nativos]
+        self.assertEqual({c for c, _ in comuns}, {"feriado", "manutencao"})
+        for c, d in comuns:
+            self.assertEqual(nativos[c.lower()], (c, d))
 
     def test_agenda_tem_dono_pelo_setor_da_unidade(self):
         self._d("REAGENDA", "@id:setor_funcional", "agenda_servico.setor_funcional_id")

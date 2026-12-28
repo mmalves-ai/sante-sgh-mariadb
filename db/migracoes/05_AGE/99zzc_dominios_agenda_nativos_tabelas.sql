@@ -23,13 +23,15 @@ INSERT IGNORE INTO canal_marcacao (codigo, descricao, canal_digital, criado_em) 
   ('portal', 'Portal do paciente', TRUE, UTC_TIMESTAMP(3)),
   ('nao-informado', 'Não informado', FALSE, UTC_TIMESTAMP(3));
 
+-- 'feriado' e 'manutencao' têm o código e a descrição que a carga do hospital também usa para o horário bloqueado: a
+-- linha da carga adota a daqui sem diferença para guardar.
 INSERT IGNORE INTO motivo_bloqueio_agenda (codigo, descricao, criado_em) VALUES
   ('FERIAS', 'Férias do profissional', UTC_TIMESTAMP(3)),
   ('LICENCA', 'Licença do profissional', UTC_TIMESTAMP(3)),
   ('CONGRESSO', 'Congresso ou curso', UTC_TIMESTAMP(3)),
   ('PLANTAO', 'Plantão em outro setor', UTC_TIMESTAMP(3)),
-  ('MANUTENCAO', 'Manutenção da sala ou equipamento', UTC_TIMESTAMP(3)),
-  ('FERIADO', 'Feriado ou ponto facultativo', UTC_TIMESTAMP(3)),
+  ('manutencao', 'Manutenção', UTC_TIMESTAMP(3)),
+  ('feriado', 'Feriado', UTC_TIMESTAMP(3)),
   ('OUTRO', 'Outro motivo', UTC_TIMESTAMP(3));
 
 INSERT IGNORE INTO situacao_confirmacao (codigo, descricao, significado, ordem, criado_em) VALUES

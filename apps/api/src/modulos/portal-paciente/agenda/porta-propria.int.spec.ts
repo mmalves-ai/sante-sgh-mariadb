@@ -297,6 +297,21 @@ describe.skipIf(SEM_BANCO)(`porta própria da agenda online do portal (MariaDB, 
     expect(linha.map((x) => [Number(x['criado_por']), Number(x['alterado_por'])])).toEqual([[u, u]]);
   });
 
+  it('o particular é o tipo da fonte pagadora no cadastro, e não um número fixo', async () => {
+    const particular = await nucleo.escrever({ cliente: CLIENTE, correlacao: 'teste-pao2ao' }, (e) =>
+      garantir(
+        e,
+        'SELECT id FROM fonte_pagadora WHERE codigo = ?',
+        ['PAO2AOP'],
+        "INSERT INTO fonte_pagadora (codigo, nome, tipo, situacao, criado_em) VALUES ('PAO2AOP', 'PARTICULAR SINTETICO AO', 'particular', 'ativa', ?)",
+        [new Date()],
+      ),
+    );
+    const ids = await porta.fontesParticulares(c);
+    expect(ids.has(particular)).toBe(true);
+    expect(ids.has(m.fonte)).toBe(false);
+  });
+
   it('pré-check-in: envia, lê, reserva, decide, recusa o reenvio do conferido e cancela', async () => {
     const envio = {
       tipo: 'consulta' as const,

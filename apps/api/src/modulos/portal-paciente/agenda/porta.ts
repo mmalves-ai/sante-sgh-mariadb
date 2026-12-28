@@ -70,6 +70,8 @@ export interface PortaAgendaOnline {
   ): Promise<T>;
   configs(c: ContextoAgendaOnline): Promise<ConfigAgendaOnline[]>;
   config(c: ContextoAgendaOnline, tipo: TipoAgendaOnline, agenda: number): Promise<ConfigAgendaOnline | null>;
+  /** Os identificadores das fontes pagadoras do tipo particular (as únicas cobradas pelo portal, sem carteirinha). */
+  fontesParticulares(c: ContextoAgendaOnline): Promise<ReadonlySet<number>>;
   preCheckinDaMarcacao(
     c: ContextoAgendaOnline,
     tipo: TipoAgendaOnline,
@@ -94,6 +96,7 @@ export const METODOS_PORTA_AGENDA_ONLINE: ReadonlySet<string> = new Set([
   'gravar',
   'configs',
   'config',
+  'fontesParticulares',
   'preCheckinDaMarcacao',
   'preCheckinPorId',
   'preCheckinsDoPaciente',

@@ -10,6 +10,7 @@ import { RegistradorTrilhaMemoria } from '../../autorizacao/trilha.js';
 import { lerConfiguracao } from '../../configuracao.js';
 import { envTeste, SENHA } from '../../sessao/teste.spec-util.js';
 import { type EscopoAgenda, ESCOPO_LIVRE } from './escopo.js';
+import { rotuloBloqueio } from './apoio.controller.js';
 import { moduloAgenda, pacientesSinteticos } from './modulo.js';
 import type { ContextoAgenda } from './porta.js';
 import { GRUPOS_PRIORIDADE_SINTETICOS, PortaAgendaMemoria } from './porta-memoria.js';
@@ -83,6 +84,15 @@ const marcar = (s: Sessao, hora: string, extra: Record<string, unknown> = {}) =>
     canal: 'telefone',
     ...extra,
   });
+
+describe('rótulo do motivo do bloqueio', () => {
+  it('acha o motivo da tela sem distinguir maiúsculas; código próprio do hospital fica como está', () => {
+    expect(rotuloBloqueio('feriado')).toBe(rotuloBloqueio('FERIADO'));
+    expect(rotuloBloqueio('feriado')).not.toBe('feriado');
+    expect(rotuloBloqueio('manutencao')).toBe(rotuloBloqueio('MANUTENCAO'));
+    expect(rotuloBloqueio('horario_reservado')).toBe('horario_reservado');
+  });
+});
 
 describe('permissões e liberação', () => {
   it('sem as opções da agenda, 403; com elas, a lista e o estado da gravação ligado', async () => {

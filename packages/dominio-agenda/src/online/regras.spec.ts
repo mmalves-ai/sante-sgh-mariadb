@@ -119,10 +119,10 @@ describe('o que o paciente pode fazer', () => {
     expect(podeMudarPeloPortal({ ...m, estado: 'confirmada' }, CFG, R).pode).toBe(true);
   });
   it('valor só no particular com o valor configurado', () => {
-    expect(valorDoPortal(CFG, 10)).toBe(250);
-    expect(valorDoPortal(CFG, 306)).toBeNull();
-    expect(valorDoPortal({ valorParticular: null }, 10)).toBeNull();
-    expect(valorDoPortal(null, 10)).toBeNull();
+    expect(valorDoPortal(CFG, true)).toBe(250);
+    expect(valorDoPortal(CFG, false)).toBeNull();
+    expect(valorDoPortal({ valorParticular: null }, true)).toBeNull();
+    expect(valorDoPortal(null, true)).toBeNull();
   });
   it('pesquisa: depois da chegada ou do atendimento, por 30 dias, uma vez', () => {
     const veio = { data: '2026-10-20', hora: '0900', estado: 'atendida' as const };

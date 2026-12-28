@@ -24,6 +24,7 @@ import {
   valorNaQuantidade,
 } from '@sgh/dominio-atendimento';
 import { definirOperacao, ErroOperacao, type Linha, recusa, type TxOperacao } from '@sgh/nucleo';
+import { idDoParentesco } from './parentesco-responsavel.js';
 import { solicitanteQueRespondeHoje } from '../cadastro/solicitante-vigente.js';
 import { totalDosItens } from '../faturamento/operacoes.js';
 import { contaAceitaLancamento } from '@sgh/dominio-faturamento';
@@ -275,11 +276,8 @@ export const OPERACAO_ALTERAR_ATENDIMENTO = definirOperacao({
       muda('carater_atendimento_tiss_id', Number(car['id']));
     }
     if (e.responsavel) {
-      const g = await tx.uma('SELECT id FROM grau_parentesco_dependente WHERE codigo = ? AND ativo', [
-        String(e.responsavel.parentesco),
-      ]);
       muda('responsavel_nome', e.responsavel.nome);
-      muda('responsavel_grau_parentesco_dependente_id', num(g?.['id']));
+      muda('responsavel_grau_parentesco_dependente_id', await idDoParentesco(tx, e.responsavel.parentesco));
       muda('responsavel_telefone', e.responsavel.telefone ?? null);
     }
     let principal: Linha | null = null;

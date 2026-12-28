@@ -97,6 +97,7 @@ import {
 import { lancarItem } from '../faturamento/operacoes.js';
 import { conferirCredenciamentoNoFluxo } from '../precos/credenciamento-fluxo.js';
 import { conferirDocumentosExigidos } from '../pep/obrigatoriedade-documento-propria.js';
+import { idDoParentesco, parentescoDaTela } from './parentesco-responsavel.js';
 import { conferirRegraDoPlanoNaAbertura } from './regra-plano-propria.js';
 import { ENTRADAS_OPERACOES_ATENDIMENTO } from './operacoes.js';
 import { gravarImpressoEmitido, lerFichasDoAtendimento } from './regras-impressao.js';
@@ -679,9 +680,7 @@ export class PortaAtendimentoPropria implements PortaAtendimento {
         responsavel: texto(ids?.['responsavel_nome'])
           ? {
               nome: texto(ids?.['responsavel_nome']) ?? '',
-              parentesco: /^[0-8]$/.test(texto(ids?.['parentesco']) ?? '')
-                ? Number(ids?.['parentesco'])
-                : null,
+              parentesco: parentescoDaTela(ids?.['parentesco']),
               telefone: texto(ids?.['responsavel_telefone']) ?? '',
             }
           : null,
@@ -1746,18 +1745,9 @@ const OPERACAO_ABRIR = definirOperacao({
         );
       teleVersao = Number(tx1.versao);
     }
-    // Responsável declarado na recepção: o parentesco pelo código do domínio do cliente (sem ele, só nome e telefone).
+    // Responsável declarado na recepção: o parentesco pelo grau do cadastro do hospital.
     const resp = e['responsavel'] as { nome: string; parentesco: number; telefone?: string } | undefined;
-    const parentesco = resp
-      ? inteiro(
-          (
-            await tx.uma<{ id: unknown }>(
-              'SELECT id FROM grau_parentesco_dependente WHERE codigo = ? AND ativo',
-              [String(resp.parentesco)],
-            )
-          )?.id,
-        )
-      : null;
+    const parentesco = resp ? await idDoParentesco(tx, resp.parentesco) : null;
     // Plano da fonte pagadora, pelo nome (o contrato ainda manda o nome; pedido ao orquestrador para mandar o id).
     const planoNome = texto(e['plano']);
     const plano = planoNome

@@ -347,6 +347,10 @@ export class PortaAgendaOnlineMemoria implements PortaAgendaOnline {
     const x = this.e(c).configs.find((k) => k.tipo === tipo && k.agenda === agenda);
     return x ? structuredClone(x) : null;
   }
+  /** Na massa sintética o particular é o convênio 10. */
+  async fontesParticulares(): Promise<ReadonlySet<number>> {
+    return new Set([10]);
+  }
   async preCheckinDaMarcacao(c: ContextoAgendaOnline, tipo: 'consulta' | 'exame', marcacao: number) {
     const x = this.e(c).precheckins.find((k) => k.tipo === tipo && k.marcacao === marcacao);
     return x ? this.visto(x) : null;

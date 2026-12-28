@@ -359,6 +359,14 @@ export class PortaAgendaOnlinePropria implements PortaAgendaOnline {
     return l ? configDaLinha(l) : null;
   }
 
+  /** Inclui a fonte excluída ou suspensa: a marcação antiga dela continua particular. */
+  async fontesParticulares(c: ContextoAgendaOnline): Promise<ReadonlySet<number>> {
+    const ls = await this.ler(c, (l) =>
+      l.consultar("SELECT id FROM fonte_pagadora WHERE tipo = 'particular'", []),
+    );
+    return new Set(ls.map((x) => num(x['id'])));
+  }
+
   // ---------------------------------------------------------------- pré-check-in
 
   private async preCheckins(

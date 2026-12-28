@@ -350,6 +350,11 @@ function semear(r: RelogioM): Estado {
     902: { ini: '0800', fim: '1000' },
     903: { ini: '1400', fim: '1700' },
   };
+  // Três dias para trás; mais, quando o feriado emendado no fim de semana não deixa nenhum dia útil entre eles (sem isso,
+  // na segunda depois do feriado de sexta a massa ficava sem as marcações passadas).
+  const diaUtil = (d: string) => semana(d) !== 1 && semana(d) !== 7 && !ehFeriado(d);
+  let primeiro = -3;
+  while (!Array.from({ length: -primeiro }, (_, i) => somar(r.hoje, -1 - i)).some(diaUtil)) primeiro--;
   for (const a of agendas.slice(0, 3)) {
     const f = faixas[a.id] as { ini: string; fim: string };
     const dur = min(a.duracao);
@@ -367,9 +372,9 @@ function semear(r: RelogioM): Estado {
     const geracao: GeracaoM = {
       id: ++e.seq,
       agenda: a.id,
-      inicio: somar(r.hoje, -3),
+      inicio: somar(r.hoje, primeiro),
       fim: somar(r.hoje, 21),
-      em: `${somar(r.hoje, -3)}T09:00`,
+      em: `${somar(r.hoje, primeiro)}T09:00`,
       duracao: a.duracao,
       semanas: 'FTTTTTF',
       autor: `COORDENACAO.${M}`,
@@ -377,9 +382,9 @@ function semear(r: RelogioM): Estado {
       lista: [],
     };
     e.geracoes.push(geracao);
-    for (let i = -3; i <= 21; i++) {
+    for (let i = primeiro; i <= 21; i++) {
       const d = somar(r.hoje, i);
-      if (semana(d) === 1 || semana(d) === 7 || ehFeriado(d)) continue;
+      if (!diaUtil(d)) continue;
       for (let m = min(f.ini); m + dur <= min(f.fim); m += dur) {
         geracao.lista.push({ data: d, hora: hhmm(m) });
         e.horarios.push({

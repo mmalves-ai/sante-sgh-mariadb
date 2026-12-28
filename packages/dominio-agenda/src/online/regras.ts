@@ -3,7 +3,7 @@
 // center) e sobre o que o paciente pode fazer com a marcação. A gravação continua nas receitas do M17 e do M18, que
 // reconferem tudo sob a trava (o horário ocupado por outro canal depois da leitura é recusado lá, e aqui só se escolhe
 // o próximo livre para oferecer).
-import { CONVENIO_PARTICULAR_PORTAL, DIAS_PESQUISA_PORTAL, TETO_HORARIOS_PORTAL } from '@sgh/contratos';
+import { DIAS_PESQUISA_PORTAL, TETO_HORARIOS_PORTAL } from '@sgh/contratos';
 import { diasEntre, type Horario, horarioJaPassou, paraMinutos, type Relogio, somarDias } from '../tempo.js';
 
 export interface ConfigOnline {
@@ -146,12 +146,15 @@ export function podeMudarPeloPortal(
   return sim;
 }
 
-/** Valor cobrado pelo portal: só no particular e só quando a agenda tem o valor configurado. */
+/**
+ * Valor cobrado pelo portal: só no particular e só quando a agenda tem o valor configurado. Quem diz se a fonte pagadora
+ * é particular é o tipo dela no cadastro, nunca o número: o identificador muda de hospital para hospital.
+ */
 export function valorDoPortal(
   cfg: Pick<ConfigOnline, 'valorParticular'> | null,
-  convenio: number,
+  particular: boolean,
 ): number | null {
-  if (!cfg || cfg.valorParticular === null || convenio !== CONVENIO_PARTICULAR_PORTAL) return null;
+  if (!cfg || cfg.valorParticular === null || !particular) return null;
   return cfg.valorParticular;
 }
 

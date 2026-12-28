@@ -4,6 +4,7 @@
 // (encerrado, exclusão sem reautenticação, leito ocupado, outro estabelecimento). Massa SINTÉTICA, limpa no fim.
 import { EVENTOS_AUDITAVEIS } from '@sgh/contratos';
 import { NucleoProprio } from '@sgh/nucleo';
+import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   CEP_TESTE,
@@ -19,6 +20,7 @@ import {
   SEM_BANCO,
 } from '../cadastro/massa.spec-util.js';
 import { PortaCadastroPropria } from '../cadastro/porta-propria.js';
+import { GRAUS_PARENTESCO_RESPONSAVEL } from './parentesco-responsavel.js';
 import { PortaAtendimentoPropria } from './porta-propria.js';
 
 describe.skipIf(SEM_BANCO)('porta própria do atendimento contra o MariaDB (cliente f22_o1)', () => {
@@ -42,6 +44,23 @@ describe.skipIf(SEM_BANCO)('porta própria do atendimento contra o MariaDB (clie
     m = await prepararMassa(nucleo);
     await limparMassa(nucleo, m);
     porta = new PortaAtendimentoPropria(nucleo, CLIENTE_F22);
+    // A própria semente nativa (idempotente): os graus de parentesco que a abertura procura.
+    const semente = readFileSync(
+      new URL(
+        '../../../../../db/migracoes/16_SGO/99zzc_graus_parentesco_nativos_tabelas.sql',
+        import.meta.url,
+      ),
+      'utf8',
+    );
+    await nucleo.escrever({ cliente: CLIENTE_F22, correlacao: 'f22-0102-graus' }, (w) =>
+      w.executar(
+        semente
+          .replace(/^--.*$/gm, '')
+          .trim()
+          .replace(/;$/, ''),
+        [],
+      ),
+    );
     const cad = new PortaCadastroPropria(nucleo, CLIENTE_F22);
     const r = await cad.cadastrar(
       contextoPorta(m),
@@ -422,10 +441,31 @@ describe.skipIf(SEM_BANCO)('porta própria do atendimento contra o MariaDB (clie
       local_atendimento_id: mm.local,
     });
     // A ficha lida devolve o responsável gravado (antes voltava sempre vazio).
-    expect((await porta.detalhe(c, comSenha))?.responsavel).toMatchObject({
+    expect((await porta.detalhe(c, comSenha))?.responsavel).toEqual({
       nome: `RESPONSAVEL ${MARCA}`,
+      parentesco: 1,
       telefone: '31988887777',
     });
+    // Todo parentesco da lista da tela tem o grau no cadastro e volta igual na correção da ficha.
+    for (const parentesco of GRAUS_PARENTESCO_RESPONSAVEL.keys()) {
+      const versao = (await ler('SELECT versao FROM atendimento WHERE id = ?', [comSenha]))?.['versao'];
+      await porta.executar(
+        c,
+        'atendimento.alterarAtendimento',
+        {
+          atendimento: comSenha,
+          responsavel: { nome: `RESPONSÁVEL ${MARCA}`, parentesco, telefone: '31977776666' },
+          justificativa: 'Correção do responsável no teste',
+          versao: `v${Number(versao)}`,
+        },
+        contextoGravacao(mm),
+      );
+      expect((await porta.detalhe(c, comSenha))?.responsavel).toEqual({
+        nome: `RESPONSÁVEL ${MARCA}`,
+        parentesco,
+        telefone: '31977776666',
+      });
+    }
     // O procedimento sugerido pela tela é um item do hospital, que a gravação aceita (e não o código TUSS solto).
     for (const p of (await porta.apoio(c)).procedimentosPadrao ?? [{ codigo: 10101012 }])
       expect(

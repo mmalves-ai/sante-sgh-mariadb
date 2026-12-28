@@ -58,7 +58,9 @@ import { ServicoAgenda } from './servico.js';
 
 /** Tabela real da lista de espera (script 0185), também na linha da trilha. */
 const TABELA_ESPERA = 'lista_espera';
-const rotuloBloqueio = (c: string) => MOTIVOS_BLOQUEIO.find((m) => m.codigo === c)?.rotulo ?? c;
+/** O código do cadastro vale sem distinção de maiúsculas, como na busca do banco ('feriado' é o FERIADO da tela). */
+export const rotuloBloqueio = (c: string) =>
+  MOTIVOS_BLOQUEIO.find((m) => m.codigo === c.toUpperCase())?.rotulo ?? c;
 
 export function bloqueioResposta(b: BloqueioAgenda): Bloqueio {
   return {

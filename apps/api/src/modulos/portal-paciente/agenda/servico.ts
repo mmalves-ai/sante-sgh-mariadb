@@ -27,7 +27,6 @@ import {
   type ConfigAgendaOnlineDetalhe,
   type ConfigAgendaOnlineEntrada,
   type ConfigAgendaOnlineItem,
-  CONVENIO_PARTICULAR_PORTAL,
   type DetalhePreCheckin,
   EVENTOS_AUDITAVEIS,
   esquemaAlteracoesPaciente,
@@ -546,8 +545,11 @@ export class ServicoAgendaPortal {
         'convenio-fora-da-agenda',
         `Convênio que a agenda não aceita: ${fora.join(', ')}. Ajuste a cobertura da agenda antes.`,
       );
-    if (e.valorParticular !== null && daAgenda.length > 0 && !daAgenda.includes(CONVENIO_PARTICULAR_PORTAL))
-      recusa('sem-particular', 'A agenda não atende particular: deixe o valor em branco.');
+    if (e.valorParticular !== null && daAgenda.length > 0) {
+      const particulares = await this.porta.fontesParticulares(c);
+      if (!daAgenda.some((x) => particulares.has(x)))
+        recusa('sem-particular', 'A agenda não atende particular: deixe o valor em branco.');
+    }
     await this.gravar(
       c,
       (g) =>
@@ -929,18 +931,19 @@ export class ServicoAgendaPortal {
   /** "Meus agendamentos e atendimentos" (100 / p95 < 500 ms): as marcações do titular, com o que dá para fazer. */
   async agendamentos(n: PortalNoPedido): Promise<ListaAgendamentosPortal> {
     const t = this.portal.titularComEscopo(n, 'agendamentos');
-    const [{ lista, truncado }, cfgs, pres, pags, pesq, r] = await Promise.all([
+    const [{ lista, truncado }, cfgs, pres, pags, pesq, r, particulares] = await Promise.all([
       this.marcacoesDoTitular(n.c, t.paciente),
       this.porta.configs(n.c),
       this.porta.preCheckinsDoPaciente(n.c, t.paciente),
       this.porta.pagamentosDoPaciente(n.c, t.paciente),
       this.porta.pesquisasDoPaciente(n.c, t.paciente),
       this.relogio(n.c),
+      this.porta.fontesParticulares(n.c),
     ]);
     const ligado = await this.agendaLigada(n.c.hospital);
     const teles = this.teleconsulta ? await this.teleconsulta.doPaciente(n, t.paciente) : new Map();
     const itens = lista.map((m) => ({
-      ...this.item(m, cfgs, pres, pags, pesq, r, ligado),
+      ...this.item(m, cfgs, pres, pags, pesq, r, ligado, particulares.has(m.convenio)),
       teleconsulta: m.tipo === 'consulta' ? (teles.get(m.id) ?? null) : null,
     }));
     return { itens, truncado };
@@ -954,6 +957,7 @@ export class ServicoAgendaPortal {
     pesq: readonly { tipo: string; marcacao: number }[],
     r: { hoje: string; hhmm: string },
     ligado: boolean,
+    particular: boolean,
   ): Omit<AgendamentoPortal, 'teleconsulta'> {
     const k =
       m.agenda === null ? null : (cfgs.find((x) => x.tipo === m.tipo && x.agenda === m.agenda) ?? null);
@@ -997,7 +1001,7 @@ export class ServicoAgendaPortal {
         situacao: pre?.situacao ?? null,
         motivoRecusa: pre?.situacao === 'recusado' ? pre.motivoRecusa : null,
       },
-      pagamento: { valor: valorDoPortal(cfg, m.convenio), situacao: pag?.situacao ?? null },
+      pagamento: { valor: valorDoPortal(cfg, particular), situacao: pag?.situacao ?? null },
       // Com o agendamento pelo portal desligado, a pesquisa não é oferecida (a resposta grava sob a mesma chave).
       pesquisa: respondida ? 'respondida' : ligado && pesquisaAberta(m, false, r) ? 'pendente' : null,
     };
@@ -1150,7 +1154,7 @@ export class ServicoAgendaPortal {
       documentos: (pre?.documentos ?? []).map((d) => ({ tipo: d.tipo as TipoDocumentoPreCheckin })),
       carteirinha: pre?.carteirinha ? { numero: pre.carteirinha, validade: pre.carteirinhaValidade } : null,
       termo: pre?.termos ?? '',
-      pedeCarteirinha: m.convenio !== CONVENIO_PARTICULAR_PORTAL,
+      pedeCarteirinha: !(await this.porta.fontesParticulares(n.c)).has(m.convenio),
     };
   }
 
@@ -1623,7 +1627,8 @@ export class ServicoAgendaPortal {
       );
     const m = await this.marcacaoDoTitular(n, t, tipo, id);
     const k = m.agenda === null ? null : await this.porta.config(n.c, tipo, m.agenda);
-    const valor = valorDoPortal(k && k.ativa ? paraCfg(k) : null, m.convenio);
+    const particular = (await this.porta.fontesParticulares(n.c)).has(m.convenio);
+    const valor = valorDoPortal(k && k.ativa ? paraCfg(k) : null, particular);
     if (valor === null) recusa('sem-cobranca', 'Esta marcação não tem pagamento pelo portal.');
     if (m.estado !== 'marcada' && m.estado !== 'confirmada')
       recusa('situacao', 'Só marcações ainda não atendidas são pagas pelo portal.');

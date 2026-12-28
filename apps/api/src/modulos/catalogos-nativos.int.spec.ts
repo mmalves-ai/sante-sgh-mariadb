@@ -9,6 +9,7 @@ import {
 } from '@sgh/contratos';
 import { NucleoProprio } from '@sgh/nucleo';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { GRAUS_PARENTESCO_RESPONSAVEL } from './atendimento/parentesco-responsavel.js';
 import { TIPO_MOVIMENTO } from './suprimentos/porta-propria.js';
 
 const CLIENTE = process.env['SGH_CLIENTE_TESTE']?.trim() || 'f22_o1';
@@ -21,6 +22,20 @@ const NATIVOS: readonly (readonly [string, readonly string[]])[] = [
   ['motivo_bloqueio_agenda', MOTIVOS_BLOQUEIO.map((m) => m.codigo)],
   ['situacao_confirmacao', RESULTADOS_CONFIRMACAO.map((r) => r.codigo)],
   ['categoria_atendimento', ['consulta', 'pa', 'exame', 'requisicaoLab']],
+  ['grau_parentesco_dependente', GRAUS_PARENTESCO_RESPONSAVEL],
+  [
+    'desfecho_internacao',
+    [
+      'alta_melhorado',
+      'alta_curado',
+      'alta_a_pedido',
+      'alta_administrativa',
+      'transferencia',
+      'evasao',
+      'obito',
+      'permanencia',
+    ],
+  ],
   ['tipo_movimento_estoque', Object.values(TIPO_MOVIMENTO)],
   ['tipo_entrada_estoque', ['compra', 'doacao']],
   ['motivo_ajuste_estoque', ['inventario']],
@@ -44,6 +59,8 @@ describe.skipIf(SEM_BANCO)('códigos nativos do cliente (MariaDB)', () => {
         { teto: 100 },
       ),
     );
-    expect(achados.map((x) => x.codigo).sort()).toEqual([...codigos].sort());
+    // Sem distinção de maiúsculas, como a busca da API no banco (o código tem unicidade nessa mesma comparação).
+    const chaves = (l: readonly string[]) => l.map((x) => x.toLowerCase()).sort();
+    expect(chaves(achados.map((x) => x.codigo))).toEqual(chaves(codigos));
   });
 });
