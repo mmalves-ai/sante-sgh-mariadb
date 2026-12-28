@@ -8,7 +8,7 @@
 // (parametros-faturamento.spec.ts) e pelo contrato de efeito parametros-faturamento.int.spec.ts. Axe.
 import { expect, type Page, test } from '@playwright/test';
 import { semViolacaoAxe, vigiarExternas } from './ajuda.js';
-import { escolher, esperarSemSelectNativo, esperarValor } from './combos.js';
+import { escolher, esperarSemSelectNativo, esperarValor, rotulosDoCombo } from './combos.js';
 
 const SENHA = 'Sintetico#2026';
 
@@ -104,7 +104,8 @@ test.describe('faturamento: aprovações da alçada @C1-135', () => {
     const externas = vigiarExternas(page);
     const gravacoes: Gravacao[] = [];
     await alcadaSintetica(page, gravacoes);
-    await entrar(page, 'SINT.ADMIN');
+    // Só pede a aprovação quem executa o documento: o cancelamento da conta é de quem fecha contas.
+    await entrar(page, 'SINT.CONTAS');
     await page.goto('/faturamento/alcada');
     const tela = page.getByTestId('tela-alcada-faturamento');
     await expect(tela).toBeVisible();
@@ -115,7 +116,11 @@ test.describe('faturamento: aprovações da alçada @C1-135', () => {
     const pedir = page.getByTestId('alcada-pedir');
     await expect(pedir).toBeDisabled();
 
-    // 1) Cancelamento da conta.
+    // 1) Cancelamento da conta: o aceite da glosa, que é de quem a decide, não é oferecido.
+    expect(await rotulosDoCombo(page.getByTestId('alcada-documento'))).toEqual([
+      'Reabertura da competência com contas apresentadas',
+      'Cancelamento da conta do paciente',
+    ]);
     await escolher(page.getByTestId('alcada-documento'), { rotulo: 'Cancelamento da conta do paciente' });
     await esperarValor(page.getByTestId('alcada-documento'), 'fat_cancelamento_conta');
     await page.getByTestId('alcada-referencia').fill('9301');
@@ -127,7 +132,10 @@ test.describe('faturamento: aprovações da alçada @C1-135', () => {
     await expect(page.getByTestId('alcada-aviso')).toBeVisible();
     await expect(page.getByTestId('alcada-situacao-7001')).toHaveText('Pendente');
 
-    // 2) Aceite da glosa sem recurso.
+    // 2) Aceite da glosa sem recurso: pede quem decide a glosa.
+    await entrar(page, 'SINT.TISS');
+    await page.goto('/faturamento/alcada');
+    await expect(page.getByTestId('alcada-situacao-7001')).toHaveText('Pendente');
     await escolher(page.getByTestId('alcada-documento'), { rotulo: 'Aceite da glosa sem recurso' });
     await esperarValor(page.getByTestId('alcada-documento'), 'fat_aceite_glosa');
     await page.getByTestId('alcada-referencia').fill('55');

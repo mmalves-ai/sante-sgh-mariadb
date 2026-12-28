@@ -116,7 +116,7 @@ test.describe('Catálogo de relatórios e integrações @M34', () => {
       page.getByRole('heading', { level: 1, name: 'Monitor de filas e reprocessamento' }),
     ).toBeVisible();
     await expect(page.getByTestId('monitor-alerta')).toContainText('há mais de 4 horas sem tratamento');
-    await expect(page.getByTestId('monitor-em-uso')).toContainText('OUT_ADT_A04');
+    await expect(page.getByTestId('monitor-em-uso')).toContainText('parceiro.lab-apoio-sintetico.saida');
     await semViolacaoAxe(page, '/admin/integracoes/monitor');
     const morto = page.getByTestId('tabela-mortos').locator('tbody tr').first();
     await morto.getByRole('button', { name: 'Tratar' }).click();

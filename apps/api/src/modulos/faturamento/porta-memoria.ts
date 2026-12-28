@@ -205,6 +205,15 @@ interface Estado {
   idem: Map<string, { hash: string; resultado: Record<string, number | string> }>;
 }
 
+/** A porta em memória que o módulo faturamento do processo usa: o acompanhamento da competência (TISS) lê as contas dela. */
+let faturamentoMemoriaDoProcesso: PortaFaturamentoMemoria | null = null;
+export function lembrarFaturamentoMemoria(porta: PortaFaturamentoMemoria): void {
+  faturamentoMemoriaDoProcesso = porta;
+}
+export function faturamentoMemoriaAtual(): PortaFaturamentoMemoria | null {
+  return faturamentoMemoriaDoProcesso;
+}
+
 export class PortaFaturamentoMemoria implements PortaFaturamento {
   readonly destino = 'memoria' as const;
   private readonly estados = new Map<string, Estado>();

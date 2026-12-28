@@ -49,6 +49,7 @@ async function simularApi(page: Page) {
           solicitacao: 900,
           paciente: { id: 501, nome: 'PACIENTE SINTETICO REGULACAO' },
           estadoSolicitacao: 'pendente',
+          situacaoPedido: null,
           prioridade: 'alta',
           solicitadoEm,
           vigente: {
@@ -71,6 +72,7 @@ async function simularApi(page: Page) {
       contagens: { solicitada: 1 },
       conector: { ligado: false, motivo: 'Envio manual pelo portal da central', modo: 'desligado' },
       acoes: { registrar: true, motivo: null },
+      depara: { completo: true, aConfirmar: 0 },
       lidoEm: new Date().toISOString(),
     });
   });

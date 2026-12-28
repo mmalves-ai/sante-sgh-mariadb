@@ -9,7 +9,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { type BrowserContext, expect, type Page, test } from '@playwright/test';
-import { semViolacaoAxe, vigiarExternas } from './ajuda.js';
+import { conectadoNaRedeIsolada, semViolacaoAxe, vigiarExternas } from './ajuda.js';
 import { escolher } from './combos.js';
 
 const SENHA = 'Sintetico#2026';
@@ -21,6 +21,7 @@ const UTI3 = { atendimento: 25103, pulseira: 'P25003|A25203' };
 const ENF4 = { atendimento: 25104, pulseira: 'P25004|A25204' };
 
 async function entrar(page: Page, login: string): Promise<void> {
+  await conectadoNaRedeIsolada(page);
   await page.goto('/entrar');
   await page.getByTestId('campo-login').fill(login);
   await page.getByTestId('campo-senha').fill(SENHA);

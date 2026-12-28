@@ -46,6 +46,8 @@ const TIPOS = new Map<number, string>([
 ]);
 /** Leito inativo do cadastro sintético (aparece como inativo no painel). */
 const INATIVO = '1/APT1/04';
+/** Leitos livres que cada acomodação sintética tem todo dia. */
+const LEITOS_LIVRES_MINIMO = 2;
 const INICIAIS = ['AS', 'MCB', 'JPO', 'LFR', 'RMN', 'TQS', 'BCA', 'EVL', 'GHP', 'KDO', 'NSR', 'PZA'];
 const CONVENIOS = ['CONVÊNIO SINTÉTICO A', 'CONVÊNIO SINTÉTICO B', 'PARTICULAR SINTÉTICO'];
 
@@ -204,8 +206,31 @@ export class FonteInternacaoMemoria implements FonteInternacao {
         });
       }
     }
+    this.manterLeitosLivres(estadas, agora);
     this.geradas.set(semente, { estadas, geradoEm: agora });
     return estadas;
+  }
+
+  /**
+   * A ocupação sorteada muda com a data e, em alguns dias, enche a enfermaria ou os apartamentos: as jornadas de
+   * admissão e de reserva precisam de leito livre todo dia. Onde faltar, as internações abertas mais antigas da
+   * acomodação têm alta ontem às 16 h (ou, se entraram depois, uma hora depois da entrada).
+   */
+  private manterLeitosLivres(estadas: Estada[], agora: number): void {
+    const ontem16h = Math.floor(agora / DIA) * DIA - 8 * 3_600_000;
+    for (const a of ACOMODACOES) {
+      const naAcomodacao = (e: Estada) => e.fim === null && e.trechos.at(-1)!.ac === a;
+      const inativos = INATIVO.startsWith(`${a.bloco}/${a.acomodacao}/`) ? 1 : 0;
+      let livres = a.leitos - inativos - estadas.filter(naAcomodacao).length;
+      for (let i = 0; i < estadas.length && livres < LEITOS_LIVRES_MINIMO; i++) {
+        const e = estadas[i]!;
+        const ultimo = e.trechos.at(-1)!;
+        const alta = Math.max(ontem16h, ultimo.ini + 3_600_000);
+        if (!naAcomodacao(e) || alta >= agora) continue;
+        estadas[i] = { ...e, fim: alta, trechos: [...e.trechos.slice(0, -1), { ...ultimo, fim: alta }] };
+        livres++;
+      }
+    }
   }
 
   /** A internação gravada por fora (o arquivo do E2E), ou null. */

@@ -15,6 +15,7 @@ import {
   parametrosIniciaisSinteticos,
   prerequisitosIniciaisSinteticos,
 } from '../config/public-api.js';
+import { faturamentoMemoriaAtual } from '../faturamento/porta-memoria.js';
 import { converterHtmlEmPdfA } from '../documento/infra/gotenberg.js';
 import type { ContextoModulo } from '../registro.js';
 import { type ArmazemXmlTiss, armazemXmlLocal, localizadorDoNucleo } from './armazem-xml.js';
@@ -72,7 +73,16 @@ export async function portaDoTiss(ctx: ContextoModulo, armazem?: ArmazemXmlTiss)
     await ligarMapaEstabelecimentos(cliente, ctx.nucleo);
     return new PortaTissPropria(ctx.nucleo, cliente, armazem ?? armazemDoAmbiente(ctx));
   }
-  if (!ctx.nucleo && fontesSinteticas(ctx.env)) return new PortaTissMemoria(null);
+  if (!ctx.nucleo && fontesSinteticas(ctx.env)) {
+    const porta = new PortaTissMemoria(null);
+    // As contas do paciente (módulo faturamento, também em memória), lidas a cada consulta: a ordem de carga não importa.
+    porta.fonteContas = {
+      linhas: (hospital, ano, mes) =>
+        faturamentoMemoriaAtual()?.linhasDaCompetencia(hospital, ano, mes) ?? [],
+      gravacoes: (hospital) => faturamentoMemoriaAtual()?.gravacoesAqui(hospital) ?? new Map(),
+    };
+    return porta;
+  }
   return portaTissIndisponivel();
 }
 

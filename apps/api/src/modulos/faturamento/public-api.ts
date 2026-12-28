@@ -9,6 +9,6 @@ export {
   portaFaturamentoIndisponivel,
 } from './porta.js';
 export { type NucleoFaturamento, PortaFaturamentoPropria } from './porta-propria.js';
-export { PortaFaturamentoMemoria } from './porta-memoria.js';
+export { faturamentoMemoriaAtual, PortaFaturamentoMemoria } from './porta-memoria.js';
 export { OPERACOES_CONTA, precoVigente, tabelasDePreco } from './operacoes.js';
 export { modulo, type OpcoesModuloFaturamento, portaDoFaturamento } from './modulo.js';

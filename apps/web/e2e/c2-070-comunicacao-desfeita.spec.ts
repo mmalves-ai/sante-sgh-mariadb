@@ -87,7 +87,7 @@ test.describe('C2-070 comunicação à operadora desfeita @C2-070', () => {
     await expect(page.getByTestId('tela-comunicacao-operadora')).toBeVisible();
 
     await expect(page.getByTestId('com-op-desfeita-901')).toContainText(
-      'Desfeita em 2026-11-25 11:00: Alta cancelada',
+      'Desfeita em 25/11/2026 11:00: Alta cancelada',
     );
     await expect(page.getByTestId('com-op-retificacao-901')).toBeVisible();
     await expect(page.getByTestId('com-op-desfeita-902')).toContainText('Internação excluída');

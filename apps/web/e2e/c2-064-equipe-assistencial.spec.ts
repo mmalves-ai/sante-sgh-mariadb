@@ -8,13 +8,14 @@
 // packages/dominio-pep/src/equipe-painel/equipe-fim-padrao.spec.ts. Sessão real sobre a fonte sintética de dev.
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { escolher } from './combos.js';
-import { semViolacaoAxe, vigiarExternas } from './ajuda.js';
+import { conectadoNaRedeIsolada, semViolacaoAxe, vigiarExternas } from './ajuda.js';
 
 const SENHA = 'Sintetico#2026';
 const ATENDIMENTO = 7001;
 const PACIENTE = 1001;
 
 async function entrar(page: Page, login: string): Promise<void> {
+  await conectadoNaRedeIsolada(page);
   await page.context().clearCookies();
   await page.goto('/entrar');
   await page.getByTestId('campo-login').fill(login);

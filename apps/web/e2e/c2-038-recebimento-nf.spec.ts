@@ -232,8 +232,8 @@ test.describe('Recebimento por nota fiscal com conferência física e impostos @
     expect(conferencia).toBeGreaterThan(0);
 
     // ── Validação por outra pessoa ──
-    estado.login = 'SINT.COMPRADOR';
-    await entrar(page, 'SINT.COMPRADOR');
+    estado.login = 'SINT.SUPERVISOR.ESTOQUE';
+    await entrar(page, 'SINT.SUPERVISOR.ESTOQUE');
     await page.goto('/suprimentos/notas-fiscais/conferencias');
     await escolher(tela.getByTestId('conf-filtro'), { rotulo: 'Divergente' });
     await tela.getByTestId(`conf-abrir-${conferencia}`).click();
@@ -286,7 +286,7 @@ test.describe('Recebimento por nota fiscal com conferência física e impostos @
     expect(estado.notas[0]?.['conferencia']).toBe(conferencia);
     const depois = estado.confs.find((c) => c.id === conferencia);
     expect(depois?.situacao).toBe('validada');
-    expect(depois?.validador).toBe('SINT.COMPRADOR');
+    expect(depois?.validador).toBe('SINT.SUPERVISOR.ESTOQUE');
     expect(depois?.nota).not.toBeNull();
     expect(externas).toEqual([]);
   });

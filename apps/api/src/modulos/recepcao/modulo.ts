@@ -18,6 +18,10 @@ import {
 } from '../config/public-api.js';
 import { FONTE_RISCO_PA, PORTA_ATENDIMENTO, type PortaAtendimento } from '../atendimento/public-api.js';
 import { agendaMemoriaAtual } from '../agenda/public-api.js';
+import { contextoDoEstabelecimento } from '../cadastro/contexto-nucleo.js';
+import { PORTA_BLOCO_SEGURO, type PortaBlocoSeguro } from '../cirurgia/bloco-seguro-porta.js';
+import { PainelBlocoFamilia } from '../cirurgia/painel-bloco-familia.js';
+import { PORTA_CIRURGIA, type PortaCirurgia } from '../cirurgia/porta.js';
 import { intervaloDoAmbiente, MOTOR_VIGIA, type MotorVigia } from '../internacao/public-api.js';
 import type { ContextoModulo } from '../registro.js';
 import {
@@ -46,7 +50,7 @@ import { lembrarRecepcaoMemoria, PortaRecepcaoMemoria } from './porta-memoria.js
 import { PortaRecepcaoPropria } from './porta-propria.js';
 import { ProtocoloGerenciadoController } from './protocolo-gerenciado.controller.js';
 import { RecepcaoController } from './recepcao.controller.js';
-import { CENTRAL_CHAMADAS, PAINEL_PA_TV, REDE_RECEPCAO } from './simbolos.js';
+import { CENTRAL_CHAMADAS, PAINEL_BLOCO_TV, PAINEL_PA_TV, REDE_RECEPCAO } from './simbolos.js';
 import { TermosRecepcaoController } from './termos.controller.js';
 import { VigiaSenhasPorSelo, vigiaSenhasDoMotor } from './vigia-senhas.js';
 import { PORTA_GUIAS, WorklistRecepcaoController } from './worklist.controller.js';
@@ -176,6 +180,27 @@ export function moduloRecepcao(ctx: ContextoModulo, opcoes: OpcoesModuloRecepcao
         provide: FONTE_RISCO_PA,
         useFactory: (a: PortaAtendimento | null) => (a ? fonteRiscoPa(classificacao, a) : null),
         inject: [{ token: PORTA_ATENDIMENTO, optional: true }],
+      },
+      // O painel para familiares do centro cirúrgico (TV da espera, token do aparelho): lê o rastreio do bloco pelas
+      // portas da cirurgia (global); sem o módulo dela, o aparelho é recusado.
+      {
+        provide: PAINEL_BLOCO_TV,
+        useFactory: (bloco: PortaBlocoSeguro | null, cirurgia: PortaCirurgia | null) => {
+          if (!bloco || !cirurgia) return null;
+          const painel = new PainelBlocoFamilia(bloco, cirurgia);
+          return {
+            painel: (c: { rede: string; hospital: string }) =>
+              painel.painel({
+                ...contextoDoEstabelecimento(c.hospital),
+                usuario: null,
+                correlacao: 'painel-bloco-familia',
+              }),
+          };
+        },
+        inject: [
+          { token: PORTA_BLOCO_SEGURO, optional: true },
+          { token: PORTA_CIRURGIA, optional: true },
+        ],
       },
       {
         provide: PAINEL_PA_TV,

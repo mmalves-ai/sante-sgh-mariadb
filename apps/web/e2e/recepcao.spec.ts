@@ -7,7 +7,7 @@
 import { rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { semViolacaoAxe, vigiarExternas } from './ajuda.js';
+import { conectadoNaRedeIsolada, semViolacaoAxe, vigiarExternas } from './ajuda.js';
 import { escolher } from './combos.js';
 
 const SENHA = 'Sintetico#2026';
@@ -16,6 +16,7 @@ const SENHA = 'Sintetico#2026';
 const POR_FORA = resolve(import.meta.dirname, '../../../.tmp/e2e-recepcao-por-fora.json');
 
 async function entrar(page: Page, login: string): Promise<void> {
+  await conectadoNaRedeIsolada(page);
   await page.goto('/entrar');
   await page.getByTestId('campo-login').fill(login);
   await page.getByTestId('campo-senha').fill(SENHA);

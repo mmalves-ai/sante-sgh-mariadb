@@ -250,7 +250,7 @@ test.describe('equipe, kit e transferência da conta @F3.7', () => {
       justificativaCobertura: null,
     });
     await expect(page.getByTestId('mov-historico')).toContainText('Saiu para a conta 7402');
-    await expect(page.getByTestId('mov-item-2')).toContainText('transferido');
+    await expect(page.getByTestId('mov-item-2')).toContainText('Transferido');
     await semViolacaoAxe(page, '/faturamento/contas/:id/movimentos (depois)');
   });
 

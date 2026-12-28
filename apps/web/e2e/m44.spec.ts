@@ -6,13 +6,14 @@
 // médico entra na lista de reclassificação e é reclassificado com a justificativa em CP1252. axe sem violação séria em
 // cada tela. Sessão real sobre a fonte sintética e as portas em MEMÓRIA (dados SINTÉTICOS; nada vai à cópia).
 import { type APIRequestContext, type Browser, expect, type Page, test } from '@playwright/test';
-import { ORIGEM, semViolacaoAxe, vigiarExternas } from './ajuda.js';
+import { ORIGEM, conectadoNaRedeIsolada, semViolacaoAxe, vigiarExternas } from './ajuda.js';
 import { escolher } from './combos.js';
 
 const SENHA = 'Sintetico#2026';
 const CP1252 = 'Piora na espera: dor irradiada, sudorese — atenção à pressão (ação nº 2, coração)';
 
 async function entrar(page: Page, login: string): Promise<void> {
+  await conectadoNaRedeIsolada(page);
   await page.goto('/entrar');
   await page.getByTestId('campo-login').fill(login);
   await page.getByTestId('campo-senha').fill(SENHA);
@@ -23,6 +24,7 @@ async function entrar(page: Page, login: string): Promise<void> {
 async function novaAba(browser: Browser, login: string): Promise<Page> {
   const ctx = await browser.newContext({ baseURL: ORIGEM, timezoneId: 'America/Sao_Paulo' });
   const p = await ctx.newPage();
+  await conectadoNaRedeIsolada(p);
   await entrar(p, login);
   return p;
 }

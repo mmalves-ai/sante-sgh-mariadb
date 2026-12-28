@@ -37,8 +37,7 @@ const vigia = new MotorVigia({
 let app: NestFastifyApplication;
 let base = '';
 
-beforeAll(async () => {
-  // O canal de eventos é do estabelecimento por id: o mapa código → id do cliente de teste (sem banco).
+const ligarMapaDeTeste = async () => {
   await ligarMapaEstabelecimentos('teste', {
     lerSomente: async <T>() =>
       [
@@ -46,6 +45,11 @@ beforeAll(async () => {
         { id: 12, codigo: 'bb' },
       ] as T,
   });
+};
+
+beforeAll(async () => {
+  // O canal de eventos é do estabelecimento por id: o mapa código → id do cliente de teste (sem banco).
+  await ligarMapaDeTeste();
   app = await criarApp(lerConfiguracao(env), null, env, {
     trilha,
     registro: registroDeTeste(
@@ -325,6 +329,22 @@ describe('canal de eventos do vigia (regra 15)', () => {
     const saude = vigia.saude().canais.find((c) => c.canal === 'leitos');
     expect(saude?.mudancas).toBeGreaterThanOrEqual(1);
     expect(saude?.consultasUltimoCiclo).toBe(1);
+  });
+
+  it('sem banco (fonte sintética, sem mapa de estabelecimentos) o canal abre, em vez de recusar a sessão', async () => {
+    const s = await entrar('SINT.LEITOS');
+    desligarMapaEstabelecimentos();
+    try {
+      const ctl = new AbortController();
+      const resp = await fetch(`${base}/api/internacao/leitos/eventos`, {
+        headers: { cookie: s.cookie, accept: 'text/event-stream' },
+        signal: ctl.signal,
+      });
+      expect(resp.status).toBe(200);
+      ctl.abort();
+    } finally {
+      await ligarMapaDeTeste();
+    }
   });
 
   it('sessão encerrada no meio do canal: a batida seguinte reconfere a sessão e fecha o canal', async () => {

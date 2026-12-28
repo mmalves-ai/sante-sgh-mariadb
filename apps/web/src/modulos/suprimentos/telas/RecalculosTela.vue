@@ -239,3 +239,11 @@ async function aplicar(): Promise<void> {
     </template>
   </section>
 </template>
+
+<style scoped>
+/* Alvo de toque de 24 px: a caixa crua do navegador tem 13 px. */
+input[type='checkbox'] {
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+}
+</style>

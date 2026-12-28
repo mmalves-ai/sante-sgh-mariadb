@@ -65,7 +65,7 @@ import {
   ServicoExcecaoRegra,
 } from './regra-excecao.controller.js';
 import { PORTA_FATURAMENTO, type PortaFaturamento, portaFaturamentoIndisponivel } from './porta.js';
-import { PortaFaturamentoMemoria } from './porta-memoria.js';
+import { lembrarFaturamentoMemoria, PortaFaturamentoMemoria } from './porta-memoria.js';
 import { PortaFaturamentoPropria } from './porta-propria.js';
 import { RotinaDiariaContas } from './rotina-diaria.js';
 import {
@@ -97,6 +97,7 @@ export class ModuloFaturamento {}
 
 export function modulo(ctx: ContextoModulo, opcoes: OpcoesModuloFaturamento = {}): DynamicModule {
   const porta = opcoes.porta ?? portaDoFaturamento(ctx);
+  if (porta instanceof PortaFaturamentoMemoria) lembrarFaturamentoMemoria(porta);
   return {
     module: ModuloFaturamento,
     controllers: [

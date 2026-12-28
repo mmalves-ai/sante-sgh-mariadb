@@ -6,6 +6,8 @@
 import type { DynamicModule } from '@nestjs/common';
 import { ErroProblema } from '../../problema.filter.js';
 import { fontesSinteticas } from '../../sessao/montar.js';
+import { contextoDoEstabelecimento } from '../cadastro/contexto-nucleo.js';
+import { cadastroMemoriaAtual } from '../cadastro/porta-memoria.js';
 import type { ContextoModulo } from '../registro.js';
 import {
   chavesIniciaisSinteticas,
@@ -27,7 +29,7 @@ import { ITENS_AGENDAVEIS, ItensAgendaveisController } from './itens-agendaveis.
 import { ItensAgendaveisPropria } from './itens-agendaveis.js';
 import { PERFIS_MARCACAO, PerfisMarcacaoController } from './perfil-marcacao.controller.js';
 import { PerfisMarcacaoPropria } from './perfil-marcacao.js';
-import { PORTA_AGENDA, type PortaAgenda } from './porta.js';
+import { type ContextoAgenda, PORTA_AGENDA, type PortaAgenda } from './porta.js';
 import { TURMAS_ATIVIDADE, TurmasAtividadeController } from './turma-atividade.controller.js';
 import { TurmasAtividadePropria } from './turma-atividade.js';
 import { lembrarAgendaMemoria, PortaAgendaMemoria, type PacienteSintetico } from './porta-memoria.js';
@@ -76,6 +78,37 @@ export function pacientesSinteticos(ids: readonly number[]): PacienteSintetico[]
     }));
 }
 
+/**
+ * Os pacientes da agenda em memória: os da massa e os cadastrados na sessão pelo módulo cadastro (também em memória).
+ */
+export async function lerPacientesDaMemoria(
+  c: ContextoAgenda,
+  ids: readonly number[],
+): Promise<PacienteSintetico[]> {
+  const daMassa = pacientesSinteticos(ids);
+  const faltam = ids.filter((id) => !daMassa.some((p) => p.id === id));
+  const contexto = {
+    ...contextoDoEstabelecimento(c.hospital),
+    usuario: null,
+    correlacao: 'agenda-memoria',
+    rede: c.rede,
+    hospital: c.hospital,
+  };
+  const cadastrados =
+    faltam.length > 0 ? await cadastroMemoriaAtual()?.lerPacientes(contexto, faltam) : undefined;
+  return [
+    ...daMassa,
+    ...(cadastrados ?? []).map((p) => ({
+      id: p.id,
+      nome: p.nome,
+      prontuario: p.prontuario ?? 0,
+      telefone: null,
+      celular: null,
+      ativo: p.ativo,
+    })),
+  ];
+}
+
 export interface OpcoesModuloAgenda {
   /** Testes: a porta já montada. */
   readonly porta?: PortaAgenda;
@@ -91,7 +124,11 @@ export function moduloAgenda(ctx: ContextoModulo, opcoes: OpcoesModuloAgenda = {
     (ctx.nucleo && cliente
       ? new PortaAgendaPropria(ctx.nucleo, cliente)
       : memoria
-        ? lembrarAgendaMemoria(new PortaAgendaMemoria(null, async (_c, ids) => pacientesSinteticos(ids)))
+        ? lembrarAgendaMemoria(
+            new PortaAgendaMemoria(null, lerPacientesDaMemoria, undefined, {
+              arquivoPorFora: ctx.env['AGENDA_SINTETICA_POR_FORA']?.trim() || null,
+            }),
+          )
         : portaAgendaIndisponivel());
   const configuracao =
     opcoes.configuracao ??

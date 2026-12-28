@@ -66,7 +66,7 @@ async function devolver(): Promise<void> {
           .map((l) => ({ loteSaida: l.id, quantidade: numero(lotes.value[l.id] ?? '') })),
       }));
     const r = await registrarDevolucao(
-      { saida: s.chave, local: Number(local.value), itens },
+      { saida: s.id, local: Number(local.value), itens },
       novaChave('devolucao'),
     );
     mensagem.value = r.mensagem;

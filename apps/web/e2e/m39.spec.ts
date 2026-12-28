@@ -11,7 +11,7 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
-import { semViolacaoAxe, vigiarExternas } from './ajuda.js';
+import { conectadoNaRedeIsolada, semViolacaoAxe, vigiarExternas } from './ajuda.js';
 import { escolher } from './combos.js';
 
 const SENHA = 'Sintetico#2026';
@@ -33,6 +33,7 @@ function diaUtil(): string {
 }
 
 async function entrar(page: Page, login: string): Promise<void> {
+  await conectadoNaRedeIsolada(page);
   await page.context().clearCookies();
   await page.goto('/entrar');
   await page.getByTestId('campo-login').fill(login);
@@ -236,6 +237,7 @@ test.describe('Onda 1: recepção ambulatorial com o outro sistema ao lado @M39 
     await page.goto('/recepcao/guiche');
     await expect(page.getByTestId('tela-guiche')).toBeVisible();
     const tv = await (await browser.newContext()).newPage();
+    await conectadoNaRedeIsolada(tv);
     await tv.goto(new URL(texto).pathname + new URL(texto).hash);
     await expect(tv.getByTestId('painel-chamada')).toBeVisible();
     // Uma chamada do outro sistema com a TV no ar: em até 2 s.

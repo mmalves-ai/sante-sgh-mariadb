@@ -229,7 +229,10 @@ export class LeitosController implements OnModuleDestroy {
     const s = sessaoDe(req);
     await this.cfg.exigir(sujeitoDe(s), 'painel');
     if (!this.vigia) throw new ErroProblema('indisponivel', 503, 'Avisos de mudança indisponíveis');
-    if (s.porta.estabelecimento === null)
+    // Sem banco (fonte sintética) não há mapa de estabelecimentos: o cliente vem vazio e o canal é um só, com a chave
+    // que a versão do painel já usa (estabelecimento 0).
+    const alvo = s.porta.cliente === '' ? { ...s.porta, estabelecimento: 0 } : s.porta;
+    if (alvo.estabelecimento === null)
       throw new ErroProblema(
         'nao-autenticado',
         401,
@@ -244,7 +247,7 @@ export class LeitosController implements OnModuleDestroy {
       connection: 'keep-alive',
     });
     res.raw.write('retry: 3000\n\n');
-    const cancelar = this.vigia.assinar(s.porta, 'leitos', (e) =>
+    const cancelar = this.vigia.assinar(alvo, 'leitos', (e) =>
       res.raw.write(`event: mudanca\ndata: ${JSON.stringify(e)}\n\n`),
     );
     let fechado = false;

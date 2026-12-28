@@ -248,4 +248,9 @@ const rotuloAcao = (a: Acao) => t(`atendimento.${a}.titulo`);
 .destaque {
   font-weight: 700;
 }
+/* Alvo de toque de 24 px ou mais: os atalhos da linha ficam lado a lado e quebram na coluna estreita. */
+.acoes a {
+  display: inline-block;
+  min-height: 1.5rem;
+}
 </style>

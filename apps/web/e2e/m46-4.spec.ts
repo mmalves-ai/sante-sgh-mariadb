@@ -72,8 +72,9 @@ test.describe('Consignados e manipulação @M46 @M46.4 @fase5', () => {
     await sup.goto('/suprimentos/opme?aba=autorizacao');
     await sup.getByTestId('opme-de').fill(hojeSp());
     await sup.getByTestId('opme-ate').fill(dia);
-    const linha = sup.locator('[data-testid^="opme-sol-situacao-"]').first();
-    await expect(linha).toHaveText('Solicitada');
+    // Outra jornada do OPME pode ter deixado solicitações já encerradas: a desta é a única ainda "Solicitada".
+    const linha = sup.locator('[data-testid^="opme-sol-situacao-"]').filter({ hasText: /^Solicitada$/ });
+    await expect(linha).toHaveCount(1);
     const id = ((await linha.getAttribute('data-testid')) ?? '').replace('opme-sol-situacao-', '');
     await sup.getByTestId(`opme-sol-abrir-${id}`).click();
     await escolher(sup.getByTestId('opme-etapa'), 'autorizacao');

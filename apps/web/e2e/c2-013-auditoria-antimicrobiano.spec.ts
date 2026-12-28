@@ -12,7 +12,7 @@
 // ligada à prescrição (porta da prescrição em memória, fonte sintética) e a CCIH a encontra pendente na fila da
 // auditoria (a fila é simulada com a ficha que a prescrição acabou de enviar).
 import { expect, type Page, type Route, test } from '@playwright/test';
-import { semViolacaoAxe } from './ajuda.js';
+import { conectadoNaRedeIsolada, semViolacaoAxe } from './ajuda.js';
 import { escolher } from './combos.js';
 
 const SENHA = 'Sintetico#2026';
@@ -21,6 +21,7 @@ const FICHA = 8801;
 const TIPO_SUSPENDER = 3;
 
 async function entrar(page: Page, login: string): Promise<void> {
+  await conectadoNaRedeIsolada(page);
   await page.context().clearCookies();
   await page.goto('/entrar');
   await page.getByTestId('campo-login').fill(login);

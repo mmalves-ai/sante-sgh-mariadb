@@ -67,6 +67,14 @@ describe('senha e painel (regras 6 e 7)', () => {
     expect(chamadasEntreRetratos(antes, depois)).toEqual([
       { id: 1, contagem: 1 },
       { id: 3, contagem: 3 },
+      // Emitida e já chamada entre os dois retratos: o painel anuncia (antes a chamada se perdia).
+      { id: 4, contagem: 1 },
     ]);
+  });
+
+  it('a senha emitida e chamada entre dois retratos é anunciada; a emitida e ainda aguardando, não', () => {
+    const nova = { id: 9, guiche: 7, situacao: 'chamada', chamadasNoFluxo: 0 } as never;
+    const espera = { id: 10, guiche: 0, situacao: 'aguardando', chamadasNoFluxo: 0 } as never;
+    expect(chamadasEntreRetratos(new Map(), [nova, espera])).toEqual([{ id: 9, contagem: 1 }]);
   });
 });

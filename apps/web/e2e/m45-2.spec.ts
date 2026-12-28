@@ -6,12 +6,13 @@
 // e a conduta. axe sem violação séria nas telas. Sessão real sobre a fonte sintética e as portas em MEMÓRIA (dados
 // SINTÉTICOS; nada vai à cópia).
 import { type Browser, expect, type Page, test } from '@playwright/test';
-import { ORIGEM, semViolacaoAxe, vigiarExternas } from './ajuda.js';
+import { conectadoNaRedeIsolada, ORIGEM, semViolacaoAxe, vigiarExternas } from './ajuda.js';
 import { escolher } from './combos.js';
 
 const SENHA = 'Sintetico#2026';
 
 async function entrar(page: Page, login: string): Promise<void> {
+  await conectadoNaRedeIsolada(page);
   await page.goto('/entrar');
   await page.getByTestId('campo-login').fill(login);
   await page.getByTestId('campo-senha').fill(SENHA);

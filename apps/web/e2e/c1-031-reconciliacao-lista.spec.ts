@@ -10,13 +10,14 @@
 // cada inclusão e na reconciliação é conferido. O contexto do paciente e a liberação são as rotas reais. O que fica no
 // banco é provado pelo contrato de efeito farmacovigilancia-propria.int.spec.ts.
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { semViolacaoAxe, vigiarExternas } from './ajuda.js';
+import { conectadoNaRedeIsolada, semViolacaoAxe, vigiarExternas } from './ajuda.js';
 import { escolher } from './combos.js';
 
 const SENHA = 'Sintetico#2026';
 const PACIENTE = 1001;
 
 async function entrar(page: Page, login: string): Promise<void> {
+  await conectadoNaRedeIsolada(page);
   await page.goto('/entrar');
   await page.getByTestId('campo-login').fill(login);
   await page.getByTestId('campo-senha').fill(SENHA);
