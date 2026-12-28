@@ -581,18 +581,27 @@ export class PortaFaturamentoPropria implements PortaFaturamento {
   }
 
   conta(c: ContextoFaturamento, id: number, hoje: string): Promise<ContaDetalhe | null> {
+    // A carteira informada na recepção fica na cobertura do atendimento: é ela que vale para esta conta; sem ela, a do
+    // cadastro do paciente.
     return this.ler(c, async (l, est) => {
       const x = await l.uma<Linha>(
         `${SELECAO_CONTA.replace(
           'ch.inicio_em,',
           `ch.inicio_em, ch.senha_autorizacao, uf.login AS fechada_por, g.numero_guia_operadora, g.numero AS guia_numero,
-           cob.numero_carteira, cob.validade AS validade_carteira, pfp.descricao AS plano_nome, pf.cpf,`,
+           COALESCE(ca.numero_carteira, cob.numero_carteira) AS numero_carteira,
+           IF(ca.numero_carteira IS NULL, cob.validade, ca.validade_carteira) AS validade_carteira,
+           pfp.descricao AS plano_nome, pf.cpf,`,
         ).replace(
           'JOIN atendimento a ON a.id = ch.atendimento_id',
           `JOIN atendimento a ON a.id = ch.atendimento_id
            LEFT JOIN usuario uf ON uf.id = ch.fechada_por_usuario_id
            LEFT JOIN guia_fonte_pagadora g ON g.id = ch.guia_fonte_pagadora_id
            LEFT JOIN cobertura_paciente cob ON cob.id = ch.cobertura_paciente_id
+           LEFT JOIN cobertura_atendimento ca ON ca.id = (
+             SELECT x.id FROM cobertura_atendimento x
+              WHERE x.atendimento_id = ch.atendimento_id AND x.fonte_pagadora_id = ch.fonte_pagadora_id
+                AND x.excluido_em IS NULL
+              ORDER BY x.numero_carteira IS NULL, x.ordem, x.id LIMIT 1)
            LEFT JOIN plano_fonte_pagadora pfp ON pfp.id = ch.plano_fonte_pagadora_id`,
         )} WHERE ch.id = ? AND ch.estabelecimento_id = ? AND ch.excluido_em IS NULL`,
         [id, est],

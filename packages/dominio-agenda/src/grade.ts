@@ -33,6 +33,8 @@ export const DURACAO_MAXIMA = 240;
 export const ANTECEDENCIA_HOJE_MIN = 60;
 /** Dias da semana que o legado gera (2 = segunda … 6 = sexta). */
 export const SEMANAS_VISTAS: readonly number[] = [2, 3, 4, 5, 6];
+/** Os sete dias (1 = domingo … 7 = sábado): o hospital decide em que dias atende, inclusive no fim de semana. */
+export const SEMANA_INTEIRA: readonly number[] = [1, 2, 3, 4, 5, 6, 7];
 
 export const NOME_DO_DIA: Readonly<Record<number, string>> = {
   1: 'domingo',

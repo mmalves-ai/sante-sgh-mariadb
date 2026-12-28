@@ -264,6 +264,16 @@ describe('bloqueio, lista de espera, grade, escala e indicadores', () => {
     expect(g.statusCode).toBe(201);
   });
 
+  it('a grade gera sábado e domingo: o hospital decide em que dias atende', async () => {
+    const s = await entrar('SINT.AGENDA');
+    const faixas = [1, 7].map((semana) => ({ semana, inicio: '08:00', fim: '09:00' }));
+    // 7 e 8 de novembro de 2026: sábado e domingo.
+    const p = await post(s, '/grade/previa', { agenda: 901, de: '2026-11-07', ate: '2026-11-08', faixas });
+    expect(p.statusCode).toBe(200);
+    expect(p.body).toContain('2026-11-07');
+    expect(p.body).toContain('2026-11-08');
+  });
+
   it('planeja a escala com vigência futura; data passada é 400', async () => {
     const s = await entrar('SINT.AGENDA');
     const faixas = [{ semana: 2, inicio: '08:00', fim: '12:00' }];

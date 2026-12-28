@@ -30,6 +30,7 @@ import {
   NOME_DO_DIA,
   nomeMascarado,
   planejarGrade,
+  SEMANA_INTEIRA,
   rotuloCategoria,
   rotuloTipoHorario,
   ROTULOS_ESTADO_EXAME,
@@ -509,6 +510,7 @@ export class ServicoExame {
           feriados: feriados ?? [],
           bloqueios: [],
           existentes: new Set(existentes),
+          semanasPermitidas: SEMANA_INTEIRA,
         },
       );
     } catch (e) {

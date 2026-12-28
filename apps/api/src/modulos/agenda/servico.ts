@@ -45,6 +45,7 @@ import {
   ordenarPainelComEncaixes,
   partesDoNome,
   planejarGrade,
+  SEMANA_INTEIRA,
   recortarJanela,
   resumoDoDia,
   riscoDeFalta,
@@ -459,6 +460,7 @@ export class ServicoAgenda {
             horaFim: b.horaFim,
           })),
           existentes: new Set(horarios.itens.map((h) => `${h.data} ${h.hora}`)),
+          semanasPermitidas: SEMANA_INTEIRA,
         },
       );
     } catch (e) {

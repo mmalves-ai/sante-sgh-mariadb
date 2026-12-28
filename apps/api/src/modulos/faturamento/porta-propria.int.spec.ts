@@ -480,6 +480,26 @@ describe.skipIf(SEM_BANCO)('porta própria da conta do paciente (MariaDB, client
     expect(await porta.hoje(c)).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
+  it('a conta mostra a carteira e a validade informadas na abertura do atendimento', async () => {
+    const cobertura = await nucleo.escrever(op(), (e) =>
+      e.inserir(
+        `INSERT INTO cobertura_atendimento (atendimento_id, ordem, fonte_pagadora_id, numero_carteira, validade_carteira, criado_em)
+         VALUES (?, 1, ?, 'CART-L0208', '2028-12-31', UTC_TIMESTAMP(3))`,
+        [ids.atendimento, ids.fonte],
+      ),
+    );
+    try {
+      expect((await porta.conta(c, ids.conta, hoje))?.beneficiario).toMatchObject({
+        matricula: 'CART-L0208',
+        validadeCarteira: '2028-12-31',
+      });
+    } finally {
+      await nucleo.escrever(op(), (e) =>
+        e.executar('DELETE FROM cobertura_atendimento WHERE id = ?', [cobertura]),
+      );
+    }
+  });
+
   it('conta migrada sem paciente nem atendimento (nula só no migrado): aparece na lista e no detalhe com o rótulo', async () => {
     const migrada = await nucleo.escrever({ cliente: CLIENTE, correlacao: 'preparo-teste-02-08' }, (e) =>
       e.inserir(
