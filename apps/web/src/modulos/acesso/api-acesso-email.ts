@@ -11,6 +11,8 @@ const COM_CORPO = { ...JSON_ACEITO, 'content-type': 'application/json' };
 export const esquemaMetodoSegundoFator = z.object({
   metodo: z.enum(['aplicativo', 'email', 'dispositivo']),
   emailDisponivel: z.boolean(),
+  aplicativoPrevalece: z.boolean().default(false),
+  motivoSoAplicativo: z.string().nullable().default(null),
 });
 export type MetodoSegundoFatorTela = z.infer<typeof esquemaMetodoSegundoFator>;
 

@@ -2,7 +2,7 @@
 // A escolha do segundo fator da própria conta (família acesso-ligacao): o código do aplicativo autenticador ou o
 // código enviado ao e-mail a cada entrada. O servidor exige a senha confirmada há pouco (reautenticação) e o CSRF.
 import { SanteAlerta } from '@sgh/ui';
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ErroApi } from '../../../casca/erros/problem-details.js';
 import {
@@ -11,15 +11,32 @@ import {
   type MetodoSegundoFatorTela,
 } from '../api-acesso-email.js';
 
+const props = defineProps<{
+  /** A situação do aplicativo na tela: mudou, o método é lido de novo. */ situacao?: string;
+}>();
 const { t } = useI18n();
 const estado = ref<MetodoSegundoFatorTela | null>(null);
 const aviso = ref('');
 const erro = ref('');
 const ocupado = ref(false);
 
-onMounted(async () => {
+// O método que a próxima entrada pede: o aplicativo ativo (ou exigido) prevalece sobre a escolha gravada.
+const emVigor = computed(() => (estado.value?.aplicativoPrevalece ? 'aplicativo' : estado.value?.metodo));
+const soAplicativo = computed(() => !!estado.value?.motivoSoAplicativo);
+
+async function carregar(): Promise<void> {
   estado.value = await lerMetodoSegundoFator().catch(() => null);
-});
+}
+onMounted(carregar);
+watch(
+  () => props.situacao,
+  (_nova, antes) => {
+    if (antes === undefined) return;
+    aviso.value = '';
+    erro.value = '';
+    void carregar();
+  },
+);
 
 async function escolher(metodo: MetodoSegundoFatorTela['metodo']): Promise<void> {
   if (ocupado.value || !estado.value || estado.value.metodo === metodo) return;
@@ -49,7 +66,7 @@ async function escolher(metodo: MetodoSegundoFatorTela['metodo']): Promise<void>
           type="radio"
           name="metodo-segundo-fator"
           value="aplicativo"
-          :checked="estado.metodo === 'aplicativo'"
+          :checked="emVigor === 'aplicativo'"
           data-testid="metodo-aplicativo"
           @change="escolher('aplicativo')"
         />
@@ -60,8 +77,8 @@ async function escolher(metodo: MetodoSegundoFatorTela['metodo']): Promise<void>
           type="radio"
           name="metodo-segundo-fator"
           value="email"
-          :checked="estado.metodo === 'email'"
-          :disabled="!estado.emailDisponivel"
+          :checked="emVigor === 'email'"
+          :disabled="!estado.emailDisponivel || soAplicativo"
           data-testid="metodo-email"
           @change="escolher('email')"
         />
@@ -72,13 +89,20 @@ async function escolher(metodo: MetodoSegundoFatorTela['metodo']): Promise<void>
           type="radio"
           name="metodo-segundo-fator"
           value="dispositivo"
-          :checked="estado.metodo === 'dispositivo'"
+          :checked="emVigor === 'dispositivo'"
+          :disabled="soAplicativo"
           data-testid="metodo-dispositivo"
           @change="escolher('dispositivo')"
         />
         {{ t('acessoEmail.metodo.dispositivo') }}
       </label>
     </fieldset>
+    <SanteAlerta
+      v-if="estado.motivoSoAplicativo"
+      variante="info"
+      :texto="estado.motivoSoAplicativo"
+      data-testid="metodo-so-aplicativo"
+    />
     <small>{{ t('acessoEmail.metodo.dispositivoAjuda') }}</small>
     <small>{{
       estado.emailDisponivel ? t('acessoEmail.metodo.ajuda') : t('acessoEmail.metodo.emailIndisponivel')

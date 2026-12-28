@@ -9,6 +9,7 @@ import {
   pedirRecuperacaoPlataforma,
   usarRecuperacaoPlataforma,
 } from './api-acesso-email.js';
+import MetodoSegundoFator from './componentes/MetodoSegundoFator.vue';
 import { mensagensAcessoEmail } from './i18n-acesso-email.js';
 import { textoRecusaSegundoFator } from './identidade-tela.js';
 import RecuperarSenhaPlataformaTela from './telas/RecuperarSenhaPlataformaTela.vue';
@@ -77,5 +78,43 @@ describe('tela do "Esqueci a senha" da plataforma', () => {
     await flushPromises();
     expect(w.get('[data-testid="plataforma-recuperar-mensagem"]').text()).toContain('Resposta genérica');
     globalThis.fetch = fetchOriginal;
+  });
+});
+
+describe('escolha do método do segundo fator', () => {
+  it('ativado o aplicativo, a tela lê de novo, marca o aplicativo e explica por que os outros não valem', async () => {
+    const fetchOriginal = globalThis.fetch;
+    globalThis.fetch = vi
+      .fn()
+      .mockResolvedValueOnce(resposta(200, { metodo: 'dispositivo', emailDisponivel: true }))
+      .mockResolvedValueOnce(
+        resposta(200, {
+          metodo: 'dispositivo',
+          emailDisponivel: true,
+          aplicativoPrevalece: true,
+          motivoSoAplicativo: 'Você já usa o aplicativo autenticador.',
+        }),
+      ) as typeof fetch;
+    try {
+      const i18n = createI18n({
+        legacy: false,
+        locale: 'pt-BR',
+        messages: { 'pt-BR': { acessoEmail: mensagensAcessoEmail } },
+      });
+      const w = mount(MetodoSegundoFator, { props: { situacao: 'pendente' }, global: { plugins: [i18n] } });
+      await flushPromises();
+      const opcao = (m: string) => w.get(`[data-testid="metodo-${m}"]`).element as HTMLInputElement;
+      expect(opcao('dispositivo').checked).toBe(true);
+      expect(opcao('dispositivo').disabled).toBe(false);
+      expect(w.find('[data-testid="metodo-so-aplicativo"]').exists()).toBe(false);
+      await w.setProps({ situacao: 'ativo' });
+      await flushPromises();
+      expect(opcao('aplicativo').checked).toBe(true);
+      expect(opcao('dispositivo').disabled).toBe(true);
+      expect(opcao('email').disabled).toBe(true);
+      expect(w.get('[data-testid="metodo-so-aplicativo"]').text()).toContain('já usa o aplicativo');
+    } finally {
+      globalThis.fetch = fetchOriginal;
+    }
   });
 });

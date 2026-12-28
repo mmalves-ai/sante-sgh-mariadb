@@ -283,7 +283,7 @@ async function remover(): Promise<void> {
       </template>
     </template>
 
-    <MetodoSegundoFator />
+    <MetodoSegundoFator v-bind="meu.data.value ? { situacao: meu.data.value.situacao } : {}" />
     <!-- A chave do dispositivo é da conta do cliente; a da plataforma usa o aplicativo ou o e-mail. -->
     <DispositivosSegundoFator v-if="!contaPlataforma" />
     <MeuPin />

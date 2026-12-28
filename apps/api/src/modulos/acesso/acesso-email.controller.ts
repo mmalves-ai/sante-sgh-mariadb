@@ -49,6 +49,10 @@ export interface MetodoSegundoFatorTela {
   readonly metodo: MetodoSegundoFator;
   /** O código por e-mail pode ser escolhido (envio de e-mail montado). */
   readonly emailDisponivel: boolean;
+  /** A próxima entrada pede o código do aplicativo, seja qual for o método gravado. */
+  readonly aplicativoPrevalece: boolean;
+  /** Por que o e-mail e a chave do dispositivo não podem ser escolhidos agora (null: podem). */
+  readonly motivoSoAplicativo: string | null;
 }
 
 const AMBIENTES_SEM_PREFIXO = new Set(['dev', 'ci']);
@@ -69,6 +73,16 @@ export function recusaEmailPelaPolitica(
   if (sf.cadastrado)
     return `Você já usa o aplicativo autenticador; ${substituto} não o substitui. Remova o aplicativo antes.`;
   return null;
+}
+
+/** O que a tela precisa saber da política: se o aplicativo prevalece na entrada e por que os outros não valem. */
+export function efeitoDaPolitica(
+  sf: Registro['segundoFator'],
+): Pick<MetodoSegundoFatorTela, 'aplicativoPrevalece' | 'motivoSoAplicativo'> {
+  return {
+    aplicativoPrevalece: !!sf && (sf.cadastrado || sf.exigencia === 'obrigatorio'),
+    motivoSoAplicativo: recusaEmailPelaPolitica(sf ? { segundoFator: sf } : {}, 'outro método'),
+  };
 }
 
 @Controller()
@@ -227,6 +241,7 @@ export class AcessoEmailController {
       return {
         metodo: await this.metodoDe(lido.registro),
         emailDisponivel: this.emailDisponivel(lido.registro),
+        ...efeitoDaPolitica(await this.sessao!.situacaoSegundoFator(lido.registro)),
       };
     } catch (e) {
       this.erro(e);
@@ -264,12 +279,15 @@ export class AcessoEmailController {
           'A conta da plataforma usa o aplicativo autenticador ou o código no e-mail.',
           { codigo: 'dispositivo-so-cliente' },
         );
-      // Como o e-mail, o dispositivo substitui o aplicativo só onde a política não o exige.
+      // Como o e-mail, o dispositivo substitui o aplicativo só onde a política não o exige. Vale a situação de agora,
+      // não a da entrada: o aplicativo pode ter sido ativado ou removido nesta mesma sessão.
+      const sf = await this.sessao!.situacaoSegundoFator(reg);
+      const situacao = sf ? { segundoFator: sf } : {};
       const recusa =
         r.data.metodo === 'email'
-          ? recusaEmailPelaPolitica(reg)
+          ? recusaEmailPelaPolitica(situacao)
           : r.data.metodo === 'dispositivo'
-            ? recusaEmailPelaPolitica(reg, 'a chave do dispositivo')
+            ? recusaEmailPelaPolitica(situacao, 'a chave do dispositivo')
             : null;
       if (recusa)
         throw new ErroProblema(
@@ -298,7 +316,11 @@ export class AcessoEmailController {
           },
           r.data.metodo,
         );
-      return { metodo: r.data.metodo, emailDisponivel: this.emailDisponivel(reg) };
+      return {
+        metodo: r.data.metodo,
+        emailDisponivel: this.emailDisponivel(reg),
+        ...efeitoDaPolitica(sf),
+      };
     } catch (e) {
       this.erro(e);
     }

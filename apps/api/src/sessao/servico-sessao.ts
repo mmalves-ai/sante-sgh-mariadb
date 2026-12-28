@@ -1214,6 +1214,24 @@ export class ServicoSessao {
     }
   }
 
+  /**
+   * A situação do segundo fator AGORA (cadastro do aplicativo e política do perfil), a mesma que a próxima entrada vai
+   * aplicar. A da sessão é a do momento da entrada: quem ativou ou removeu o aplicativo depois dela teria a escolha do
+   * método aceita sem efeito, ou recusada sem motivo. A conta da plataforma não tem política: vale a da sessão.
+   */
+  async situacaoSegundoFator(r: Registro): Promise<InfoSegundoFatorSessao | undefined> {
+    if (r.plataforma || !this.fatorAplicativo) return r.segundoFator;
+    const d = await this.previaSegundoFator(r, await this.autorizacaoDe(r));
+    if (d.tipo === 'entrar') return d.info;
+    const cadastrado = d.tipo !== 'cadastro-obrigatorio';
+    return {
+      cadastrado,
+      disponivel: true,
+      exigencia: cadastrado ? (r.segundoFator?.exigencia ?? 'opcional') : 'obrigatorio',
+      prazoAdesaoAte: null,
+    };
+  }
+
   /** M59-F2 (regra 3): o código, a política e a adesão; recusa com o código da extensão para a tela. */
   private async conferirSegundoFator(
     r: Registro,
