@@ -3,6 +3,8 @@
 // idempotência na mesma transação); as regras são do @sgh/dominio-preco. Efeitos:
 // - contrato: contrato_fonte_pagadora e um retrato em contrato_fonte_pagadora_versao a cada mudança (original, aditivo,
 //   rescisão); encerrar exige motivo e nunca apaga; contrato encerrado não muda mais.
+// - plano: nome, cobertura e situação são da rede (plano_fonte_pagadora); a tabela escolhida é só do hospital da sessão
+//   (plano_fonte_pagadora_estabelecimento).
 // - tabela: tabela_preco do estabelecimento da sessão (a da rede só se consulta) já com a primeira edição em
 //   versao_tabela_preco; encerrada a última edição, a tabela deixa de dar preço à conta (preco-conta.ts).
 // - preço: preco_procedimento + preco_procedimento_valor; a correção na mesma data e a retirada gravam a linha de
@@ -279,13 +281,13 @@ const opIncluirTabelaDoContrato = definirOperacao({
       });
     if (
       !(await tx.uma(
-        `SELECT id FROM tabela_preco WHERE id = ? AND excluido_em IS NULL AND situacao <> 'inativa'
+        `SELECT id FROM tabela_preco WHERE id = ? AND excluido_em IS NULL AND situacao = 'ativa'
             AND (estabelecimento_id = ? OR estabelecimento_id IS NULL)
             AND (fonte_pagadora_id = ? OR fonte_pagadora_id IS NULL)`,
         [e.dados.tabelaId, est, e.fonteId],
       ))
     )
-      throw recusa('tabela-inexistente', 'A tabela não existe, está inativa ou é de outro convênio.', {
+      throw recusa('tabela-inexistente', 'A tabela não existe, não está ativa ou é de outro convênio.', {
         campos: ['tabelaId'],
       });
     const outras = await tx.consultar<Linha>(
@@ -343,16 +345,30 @@ function exigirFimMenor(v: Linha, fim: string): void {
 
 // ── Cobertura do plano ──────────────────────────────────────────────────────────────────────────────
 
+/** A tabela padrão do plano na rede, quando vale neste hospital (a exclusiva de outro hospital não vale). */
+async function tabelaDaRedeNoHospital(
+  l: Pick<Leitor, 'uma'>,
+  est: number,
+  tabela: number | null,
+): Promise<number | null> {
+  if (tabela === null) return null;
+  const t = await l.uma<Linha>(
+    'SELECT id FROM tabela_preco WHERE id = ? AND excluido_em IS NULL AND (estabelecimento_id = ? OR estabelecimento_id IS NULL)',
+    [tabela, est],
+  );
+  return t ? tabela : null;
+}
+
 const opCoberturaDoPlano = definirOperacao({
   nome: 'convenio.alterar-cobertura-do-plano',
-  tabelas: ['plano_fonte_pagadora'],
+  tabelas: ['plano_fonte_pagadora', 'plano_fonte_pagadora_estabelecimento'],
   entrada: z.object({ fonteId: id, id, dados: esquemaCoberturaDoPlano }),
   async gravar(tx, e) {
     const est = estDe(tx);
     const d = e.dados;
     const p = await travar(
       tx,
-      'SELECT id, tabela_preco_id FROM plano_fonte_pagadora WHERE id = ? AND fonte_pagadora_id = ? AND excluido_em IS NULL',
+      'SELECT id, situacao, tabela_preco_id FROM plano_fonte_pagadora WHERE id = ? AND fonte_pagadora_id = ? AND excluido_em IS NULL',
       [e.id, e.fonteId],
       'O plano',
     );
@@ -365,17 +381,26 @@ const opCoberturaDoPlano = definirOperacao({
       throw recusa('codigo-repetido', 'Outro plano deste convênio já usa este código.', {
         campos: ['codigo'],
       });
+    const daRede = await tabelaDaRedeNoHospital(tx, est, nn(p['tabela_preco_id']));
+    const doHospital = await tx.consultarParaAtualizar<Linha>(
+      `SELECT id, versao, tabela_preco_id FROM plano_fonte_pagadora_estabelecimento
+        WHERE plano_fonte_pagadora_id = ? AND estabelecimento_id = ? AND excluido_em IS NULL
+        ORDER BY vigencia_inicio DESC, id DESC`,
+      [e.id, est],
+    );
+    const escolhida = doHospital.find((x) => x['tabela_preco_id'] !== null);
+    const atual = nn(escolhida?.['tabela_preco_id']) ?? daRede;
     if (
       d.tabelaId !== null &&
-      d.tabelaId !== nn(p['tabela_preco_id']) &&
+      (d.tabelaId !== atual || (d.situacao === 'ativo' && tx_(p['situacao']) !== 'ativo')) &&
       !(await tx.uma(
-        `SELECT id FROM tabela_preco WHERE id = ? AND excluido_em IS NULL AND situacao <> 'inativa'
+        `SELECT id FROM tabela_preco WHERE id = ? AND excluido_em IS NULL AND situacao = 'ativa'
             AND (estabelecimento_id = ? OR estabelecimento_id IS NULL)
             AND (fonte_pagadora_id = ? OR fonte_pagadora_id IS NULL)`,
         [d.tabelaId, est, e.fonteId],
       ))
     )
-      throw recusa('tabela-inexistente', 'A tabela não existe, está inativa ou é de outro convênio.', {
+      throw recusa('tabela-inexistente', 'A tabela não existe, não está ativa ou é de outro convênio.', {
         campos: ['tabelaId'],
       });
     if (
@@ -383,11 +408,42 @@ const opCoberturaDoPlano = definirOperacao({
       !(await tx.uma('SELECT id FROM categoria_acomodacao WHERE id = ?', [d.acomodacaoId]))
     )
       throw recusa('acomodacao-inexistente', 'A acomodação não existe.', { campos: ['acomodacaoId'] });
+    // O plano é da rede inteira: a tabela escolhida aqui fica na linha deste hospital e não muda a dos outros.
+    const tirarDaRede = d.tabelaId === null && daRede !== null;
+    if (
+      tirarDaRede &&
+      (await tx.uma(
+        `SELECT fe.id FROM fonte_pagadora_estabelecimento fe JOIN tabela_preco t ON t.id = ? AND t.estabelecimento_id IS NULL
+          WHERE fe.fonte_pagadora_id = ? AND fe.estabelecimento_id <> ? AND fe.excluido_em IS NULL LIMIT 1`,
+        [daRede, e.fonteId, est],
+      ))
+    )
+      throw recusa(
+        'tabela-da-rede',
+        'Esta é a tabela do plano em toda a rede. Para mudar só neste hospital, escolha outra tabela.',
+        { campos: ['tabelaId'] },
+      );
+    if (d.tabelaId !== atual) {
+      for (const x of doHospital)
+        if (nn(x['tabela_preco_id']) !== d.tabelaId)
+          await tx.alterar('plano_fonte_pagadora_estabelecimento', n(x['id']), n(x['versao']), {
+            tabela_preco_id: d.tabelaId,
+          });
+      if (!doHospital.length && d.tabelaId !== null) {
+        const f = await tx.uma<Linha>('SELECT fuso_horario FROM estabelecimento WHERE id = ?', [est]);
+        await tx.incluir('plano_fonte_pagadora_estabelecimento', {
+          plano_fonte_pagadora_id: e.id,
+          estabelecimento_id: est,
+          vigencia_inicio: relogioNoFuso(tx_(f?.['fuso_horario']) || FUSO_PADRAO).hoje,
+          tabela_preco_id: d.tabelaId,
+        });
+      }
+    }
     await tx.alterar('plano_fonte_pagadora', e.id, d.versao, {
       codigo: d.codigo,
       descricao: d.descricao,
       registro_ans: d.registroAns,
-      tabela_preco_id: d.tabelaId,
+      ...(tirarDaRede ? { tabela_preco_id: null } : {}),
       categoria_acomodacao_id: d.acomodacaoId,
       coparticipacao: d.coparticipacao,
       permite_ambulatorio: d.permiteAmbulatorio,
@@ -477,6 +533,59 @@ const opIncluirTabela = definirOperacao({
   alvo: (_e, r) => ({ tabela: 'tabela_preco', id: r.id }),
 });
 
+/** O plano `p` usa a tabela: como padrão da rede ou escolhida por um hospital (dois parâmetros: a tabela). */
+const PLANO_USA_TABELA = `(p.tabela_preco_id = ? OR EXISTS (SELECT 1 FROM plano_fonte_pagadora_estabelecimento pe
+                 WHERE pe.plano_fonte_pagadora_id = p.id AND pe.tabela_preco_id = ? AND pe.excluido_em IS NULL))`;
+
+/**
+ * A tabela que outro convênio já usa (plano, contrato ou conta) não troca de dono: ele passaria a cobrar pela tabela
+ * alheia, e o preço já usado nas contas dele deixaria de ser protegido. Sem dono (tabela geral), vale para todos.
+ */
+async function conferirTrocaDeDono(
+  tx: TxOperacao,
+  tabela: number,
+  antes: number | null,
+  novo: number | null,
+): Promise<void> {
+  if (novo === null || novo === antes) return;
+  const emUso =
+    (await tx.uma(
+      `SELECT p.id FROM plano_fonte_pagadora p
+        WHERE p.fonte_pagadora_id <> ? AND p.excluido_em IS NULL AND ${PLANO_USA_TABELA} LIMIT 1`,
+      [novo, tabela, tabela],
+    )) ??
+    (await tx.uma(
+      `SELECT v.id FROM contrato_tabela_vigencia v JOIN contrato_fonte_pagadora k ON k.id = v.contrato_fonte_pagadora_id
+        WHERE v.tabela_preco_id = ? AND k.fonte_pagadora_id <> ? AND k.excluido_em IS NULL LIMIT 1`,
+      [tabela, novo],
+    )) ??
+    (await tx.uma(
+      `SELECT m.id FROM conta_hospitalar_item_memoria m JOIN conta_hospitalar_item ci ON ci.id = m.conta_hospitalar_item_id
+         JOIN conta_hospitalar ch ON ch.id = ci.conta_hospitalar_id
+        WHERE m.tabela_preco_id = ? AND ch.fonte_pagadora_id <> ? AND ci.excluido_em IS NULL
+          AND ci.situacao <> 'estornado' LIMIT 1`,
+      [tabela, novo],
+    )) ??
+    // A conta sem memória do cálculo (importada): item da tabela valorado para o dono de hoje.
+    (antes === null
+      ? null
+      : await tx.uma(
+          `SELECT ci.id FROM preco_procedimento pp JOIN conta_hospitalar_item ci ON ci.item_faturavel_id = pp.item_faturavel_id
+             JOIN conta_hospitalar ch ON ch.id = ci.conta_hospitalar_id
+            WHERE pp.tabela_preco_id = ? AND ch.fonte_pagadora_id = ? AND ch.estabelecimento_id = ?
+              AND ci.tipo_valorizacao = 'tabela' AND ci.excluido_em IS NULL AND ci.situacao <> 'estornado'
+              AND ci.realizado_em >= (SELECT MIN(pv.vigencia_inicio) FROM preco_procedimento_valor pv
+                                       WHERE pv.preco_procedimento_id = pp.id) LIMIT 1`,
+          [tabela, antes, estDe(tx)],
+        ));
+  if (emUso)
+    throw recusa(
+      'tabela-em-uso',
+      'Outro convênio já usa esta tabela em plano, contrato ou conta de paciente. Crie uma tabela nova para este convênio.',
+      { campos: ['convenioId'] },
+    );
+}
+
 const opAlterarTabela = definirOperacao({
   nome: 'preco.alterar-tabela',
   tabelas: ['tabela_preco'],
@@ -487,9 +596,9 @@ const opAlterarTabela = definirOperacao({
     await conferirDonoDaTabela(tx, d.referencia, d.convenioId);
     if (d.situacao !== 'ativa' && tx_(t['situacao']) === 'ativa') {
       const uso = await tx.uma<Linha>(
-        `SELECT p.descricao FROM plano_fonte_pagadora p WHERE p.tabela_preco_id = ? AND p.situacao = 'ativo'
+        `SELECT p.descricao FROM plano_fonte_pagadora p WHERE ${PLANO_USA_TABELA} AND p.situacao = 'ativo'
             AND p.excluido_em IS NULL LIMIT 1`,
-        [e.id],
+        [e.id, e.id],
       );
       if (uso)
         throw recusa(
@@ -498,6 +607,7 @@ const opAlterarTabela = definirOperacao({
           { campos: ['situacao'] },
         );
     }
+    await conferirTrocaDeDono(tx, e.id, nn(t['fonte_pagadora_id']), d.convenioId);
     await tx.alterar('tabela_preco', e.id, d.versao, {
       descricao: d.descricao,
       tipo_item: d.tipoItem,
@@ -853,13 +963,29 @@ export async function acordosDoConvenio(
   const tabelas = await l.consultar<Linha>(
     `SELECT id, codigo, descricao, fonte_pagadora_id FROM tabela_preco
       WHERE excluido_em IS NULL AND (estabelecimento_id = ? OR estabelecimento_id IS NULL)
-        AND ((situacao <> 'inativa' AND (fonte_pagadora_id = ? OR fonte_pagadora_id IS NULL))
+        AND ((situacao = 'ativa' AND (fonte_pagadora_id = ? OR fonte_pagadora_id IS NULL))
              OR id IN (SELECT tabela_preco_id FROM plano_fonte_pagadora
-                        WHERE fonte_pagadora_id = ? AND tabela_preco_id IS NOT NULL))
+                        WHERE fonte_pagadora_id = ? AND tabela_preco_id IS NOT NULL)
+             OR id IN (SELECT pe.tabela_preco_id FROM plano_fonte_pagadora_estabelecimento pe
+                         JOIN plano_fonte_pagadora p ON p.id = pe.plano_fonte_pagadora_id
+                        WHERE p.fonte_pagadora_id = ? AND pe.estabelecimento_id = ? AND pe.excluido_em IS NULL
+                          AND pe.tabela_preco_id IS NOT NULL))
       ORDER BY fonte_pagadora_id IS NULL, descricao, id`,
-    [est, fonte, fonte],
+    [est, fonte, fonte, fonte, est],
     { teto: 2_000 },
   );
+  // A tabela do plano neste hospital: a escolhida por ele; sem ela, a padrão da rede (se for da rede ou dele).
+  const escolhidas = await l.consultar<Linha>(
+    `SELECT pe.plano_fonte_pagadora_id, pe.tabela_preco_id FROM plano_fonte_pagadora_estabelecimento pe
+       JOIN plano_fonte_pagadora p ON p.id = pe.plano_fonte_pagadora_id
+      WHERE p.fonte_pagadora_id = ? AND pe.estabelecimento_id = ? AND pe.excluido_em IS NULL
+        AND pe.tabela_preco_id IS NOT NULL ORDER BY pe.vigencia_inicio DESC, pe.id DESC`,
+    [fonte, est],
+    { teto: 5_000 },
+  );
+  const tabelaNoHospital = (p: Linha) =>
+    nn(escolhidas.find((x) => n(x['plano_fonte_pagadora_id']) === n(p['id']))?.['tabela_preco_id']) ??
+    (tabelas.some((t) => n(t['id']) === n(p['tabela_preco_id'])) ? n(p['tabela_preco_id']) : null);
   const acom = await l.consultar<Linha>(
     'SELECT id, descricao FROM categoria_acomodacao ORDER BY descricao, id',
     [],
@@ -909,7 +1035,7 @@ export async function acordosDoConvenio(
       codigo: tx_(p['codigo']),
       descricao: tx_(p['descricao']),
       registroAns: txn(p['registro_ans']),
-      tabelaId: nn(p['tabela_preco_id']),
+      tabelaId: tabelaNoHospital(p),
       acomodacaoId: nn(p['categoria_acomodacao_id']),
       coparticipacao: sim(p['coparticipacao']),
       permiteAmbulatorio: sim(p['permite_ambulatorio']),

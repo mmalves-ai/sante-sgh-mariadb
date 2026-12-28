@@ -26,10 +26,12 @@ export const mensagensComercial = {
   proxima: 'Próxima',
   pagina: 'Página {pagina} de {total} ({n} no total)',
   somenteConsulta: 'Somente consulta: para gravar é preciso a permissão de editar o contrato do convênio.',
+  somenteConsultaPrecos:
+    'Somente consulta: para gravar é preciso a permissão de cadastrar tabelas, itens e preços.',
   contratos: {
     titulo: 'Contratos com o convênio',
     texto:
-      'O contrato diz o período, os prazos e as regras gerais de cobrança. Só o contrato em vigor vale para a conta. Encerrar não apaga: o contrato continua na lista.',
+      'O contrato diz o período, os prazos e as regras gerais de cobrança. Rascunho ou suspenso, ele não dá índice, porte nem regra de cobrança à conta; os preços fixos seguem as tabelas do plano e do convênio (para parar um preço, mexa na tabela). O contrato de um plano vale antes do geral, só para aquele plano. Encerrar não apaga: o contrato continua na lista.',
     vazio: 'Nenhum contrato cadastrado.',
     novo: 'Novo contrato',
     numero: 'Número do contrato',
@@ -73,7 +75,7 @@ export const mensagensComercial = {
   planos: {
     titulo: 'Cobertura e tabela dos planos',
     texto:
-      'A tabela de preço do plano é a primeira que a conta usa. Crie o plano acima e complete aqui o que ele cobre.',
+      'A tabela de preço do plano é a primeira que a conta usa e vale só para este hospital. O nome, a cobertura e a situação do plano valem para todos os hospitais da rede. Crie o plano acima e complete aqui o que ele cobre.',
     vazio: 'Nenhum plano cadastrado.',
     descricao: 'Nome do plano',
     registroAns: 'Registro do plano na ANS (agência dos planos de saúde)',

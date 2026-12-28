@@ -7,7 +7,7 @@
 //   POST /api/cadastros/convenios/:cod/acordos/:id/tabelas/:vigencia/encerramento
 //   PUT  /api/cadastros/convenios/:cod/planos/:id/cobertura
 //   GET  /api/precos/cadastro/tabelas | itens | tabelas/:id/precos          preco.tabela.ler
-//   POST /api/precos/cadastro/tabelas | itens                               convenio.contrato.editar (daqui para baixo)
+//   POST /api/precos/cadastro/tabelas | itens                               preco.tabela.editar (daqui para baixo)
 //   PUT  /api/precos/cadastro/tabelas/:id | itens/:id
 //   POST /api/precos/cadastro/tabelas/:id/edicoes[/:edicao/encerramento]
 //   POST /api/precos/cadastro/tabelas/:id/precos[/:preco/(vigencias|retirada|situacao)]
@@ -237,7 +237,7 @@ export class CadastroComercialController {
 
   @Post('precos/cadastro/tabelas')
   @HttpCode(201)
-  @Permissao('convenio.contrato.editar')
+  @Permissao('preco.tabela.editar')
   @AuditadoNoHandler(EXECUTOR)
   incluirTabela(@Body() dados: unknown, @Req() req: RequisicaoAutorizada) {
     return this.rodar(async () => {
@@ -248,7 +248,7 @@ export class CadastroComercialController {
 
   @Put('precos/cadastro/tabelas/:id')
   @HttpCode(200)
-  @Permissao('convenio.contrato.editar')
+  @Permissao('preco.tabela.editar')
   @AuditadoNoHandler(EXECUTOR)
   alterarTabela(@Param('id') id: string, @Body() dados: unknown, @Req() req: RequisicaoAutorizada) {
     return this.rodar(async () => {
@@ -259,7 +259,7 @@ export class CadastroComercialController {
 
   @Post('precos/cadastro/tabelas/:id/edicoes')
   @HttpCode(201)
-  @Permissao('convenio.contrato.editar')
+  @Permissao('preco.tabela.editar')
   @AuditadoNoHandler(EXECUTOR)
   incluirEdicao(@Param('id') id: string, @Body() dados: unknown, @Req() req: RequisicaoAutorizada) {
     return this.rodar(async () =>
@@ -269,7 +269,7 @@ export class CadastroComercialController {
 
   @Post('precos/cadastro/tabelas/:id/edicoes/:edicao/encerramento')
   @HttpCode(200)
-  @Permissao('convenio.contrato.editar')
+  @Permissao('preco.tabela.editar')
   @AuditadoNoHandler(EXECUTOR)
   encerrarEdicao(
     @Param('id') id: string,
@@ -295,7 +295,7 @@ export class CadastroComercialController {
 
   @Post('precos/cadastro/itens')
   @HttpCode(201)
-  @Permissao('convenio.contrato.editar')
+  @Permissao('preco.tabela.editar')
   @AuditadoNoHandler(EXECUTOR)
   incluirItem(@Body() dados: unknown, @Req() req: RequisicaoAutorizada) {
     return this.rodar(async () => this.gravar(req, 'item.incluir', dados));
@@ -303,7 +303,7 @@ export class CadastroComercialController {
 
   @Put('precos/cadastro/itens/:id')
   @HttpCode(200)
-  @Permissao('convenio.contrato.editar')
+  @Permissao('preco.tabela.editar')
   @AuditadoNoHandler(EXECUTOR)
   alterarItem(@Param('id') id: string, @Body() dados: unknown, @Req() req: RequisicaoAutorizada) {
     return this.rodar(async () => this.gravar(req, 'item.alterar', { id: inteiro(id, 'item'), dados }));
@@ -321,7 +321,7 @@ export class CadastroComercialController {
 
   @Post('precos/cadastro/tabelas/:id/precos')
   @HttpCode(201)
-  @Permissao('convenio.contrato.editar')
+  @Permissao('preco.tabela.editar')
   @AuditadoNoHandler(EXECUTOR)
   incluirPreco(@Param('id') id: string, @Body() dados: unknown, @Req() req: RequisicaoAutorizada) {
     return this.rodar(async () => this.gravar(req, 'preco.incluir', { id: await this.tab(req, id), dados }));
@@ -329,7 +329,7 @@ export class CadastroComercialController {
 
   @Post('precos/cadastro/tabelas/:id/precos/:preco/vigencias')
   @HttpCode(201)
-  @Permissao('convenio.contrato.editar')
+  @Permissao('preco.tabela.editar')
   @AuditadoNoHandler(EXECUTOR)
   vigencia(
     @Param('id') id: string,
@@ -342,7 +342,7 @@ export class CadastroComercialController {
 
   @Post('precos/cadastro/tabelas/:id/precos/:preco/retirada')
   @HttpCode(200)
-  @Permissao('convenio.contrato.editar')
+  @Permissao('preco.tabela.editar')
   @AuditadoNoHandler(EXECUTOR)
   retirada(
     @Param('id') id: string,
@@ -355,7 +355,7 @@ export class CadastroComercialController {
 
   @Post('precos/cadastro/tabelas/:id/precos/:preco/situacao')
   @HttpCode(200)
-  @Permissao('convenio.contrato.editar')
+  @Permissao('preco.tabela.editar')
   @AuditadoNoHandler(EXECUTOR)
   situacao(
     @Param('id') id: string,

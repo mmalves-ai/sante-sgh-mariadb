@@ -249,6 +249,11 @@ export const PERFIS_COMPLEMENTARES = [
    */
   'faturamento-de-para',
   /**
+   * Tabelas de preço do hospital: cadastra tabela, edição, item faturável e o preço de cada item, sem editar o contrato
+   * do convênio (segregação de funções). Só por concessão nominal ou pelo mapa aprovado.
+   */
+  'faturamento-tabela-preco',
+  /**
    * C1-092 (05-SADT linha 14): laboratório de apoio: monta, fecha, envia e cancela a remessa de amostras, imprime as
    * etiquetas do apoio e mantém o de-para de analito e de material, sem conferir o resultado que volta (privativo do
    * responsável técnico habilitado). Só por concessão nominal da gestão de acessos ou pelo mapa aprovado.

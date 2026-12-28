@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { limparTrilhaDaMassa } from '../../teste/limpar-trilha.spec-util.js';
 import { PortaFaturamentoPropria } from '../faturamento/porta-propria.js';
 import { precoVigente, tabelasDePreco } from '../faturamento/preco-conta.js';
+import { regrasVigentesDaConta } from '../faturamento/regras-acordo-conta.js';
 import {
   acordosDoConvenio,
   itensFaturaveis,
@@ -15,6 +16,7 @@ import {
   tabelasDoCadastro,
 } from './cadastro-comercial-propria.js';
 import { ServicoComercial } from './cadastro-comercial.controller.js';
+import { indicesNaDataPropria, tabelaPorteAnestesicoNaDataPropria } from './indices-propria.js';
 
 const CLIENTE = process.env['SGH_CLIENTE_TESTE']?.trim() || 'f22_o2';
 const P = 'CCOM';
@@ -64,11 +66,19 @@ describe.skipIf(process.env['SGH_NUCLEO_SEM_BANCO'] === '1')('cadastros comercia
     await em(`DELETE FROM conta_hospitalar_etapa WHERE conta_hospitalar_id IN ${contas}`);
     await em('DELETE FROM conta_hospitalar WHERE estabelecimento_id = ?');
     await em('DELETE FROM atendimento WHERE estabelecimento_id = ?');
+    await em(
+      'DELETE r FROM regra_desconto_grupo r JOIN contrato_fonte_pagadora k ON k.id = r.contrato_fonte_pagadora_id WHERE k.estabelecimento_id = ?',
+    );
     const k = '(SELECT id FROM contrato_fonte_pagadora WHERE estabelecimento_id = ?)';
     await em(`DELETE FROM contrato_tabela_vigencia WHERE contrato_fonte_pagadora_id IN ${k}`);
     await em(`DELETE FROM contrato_fonte_pagadora_versao WHERE contrato_fonte_pagadora_id IN ${k}`);
     await em('DELETE FROM contrato_fonte_pagadora WHERE estabelecimento_id = ?');
+    await e.executar(
+      'DELETE pe FROM plano_fonte_pagadora_estabelecimento pe JOIN plano_fonte_pagadora p ON p.id = pe.plano_fonte_pagadora_id WHERE p.fonte_pagadora_id = ?',
+      [ids['fonte']],
+    );
     await e.executar('DELETE FROM plano_fonte_pagadora WHERE fonte_pagadora_id = ?', [ids['fonte']]);
+    await e.executar('DELETE FROM valor_indice WHERE fonte_pagadora_id = ?', [ids['fonte']]);
     const t = '(SELECT id FROM tabela_preco WHERE estabelecimento_id = ?)';
     await em(
       `DELETE v FROM preco_procedimento_valor v JOIN preco_procedimento p ON p.id = v.preco_procedimento_id WHERE p.tabela_preco_id IN ${t}`,
@@ -76,6 +86,12 @@ describe.skipIf(process.env['SGH_NUCLEO_SEM_BANCO'] === '1')('cadastros comercia
     await em(`DELETE FROM preco_procedimento WHERE tabela_preco_id IN ${t}`);
     await em(`DELETE FROM versao_tabela_preco WHERE tabela_preco_id IN ${t}`);
     await em('DELETE FROM tabela_preco WHERE estabelecimento_id = ?');
+    // A tabela do segundo hospital da rede.
+    await e.executar(
+      'DELETE v FROM versao_tabela_preco v JOIN tabela_preco t ON t.id = v.tabela_preco_id WHERE t.codigo = ?',
+      [`${P}TB`],
+    );
+    await e.executar('DELETE FROM tabela_preco WHERE codigo = ?', [`${P}TB`]);
     await e.executar('DELETE FROM item_faturavel WHERE codigo IN (?, ?)', [String(COD), String(COD + 1)]);
   };
 
@@ -109,20 +125,35 @@ describe.skipIf(process.env['SGH_NUCLEO_SEM_BANCO'] === '1')('cadastros comercia
       });
       await g('usuario', 'usuario', 'login', 'ccom.teste', { nome: `TESTE ${P}`, tipo_conta: 'servico' });
       await g('fonte', 'fonte_pagadora', 'codigo', `${P}FP`, { nome: `OPERADORA ${P}`, tipo: 'operadora' });
+      await g('estB', 'estabelecimento', 'codigo', `${P}B`, {
+        nome_fantasia: `ESTAB B ${P}`,
+        razao_social: `ESTAB B ${P}`,
+      });
+      await g('fonte2', 'fonte_pagadora', 'codigo', `${P}F2`, { nome: `OUTRA ${P}`, tipo: 'operadora' });
+      await g('ch', 'indice_cobranca', 'codigo', `${P}CH`, {
+        descricao: `CH ${P}`,
+        tipo_indice: 'coeficiente_honorario',
+      });
       await g('grupo', 'grupo_faturamento', 'codigo', `${P}G`, {
         descricao: `GRUPO ${P}`,
         tipo_grupo: 'honorario',
       });
       await limpar(e);
-      const fe = await e.uma(
-        'SELECT id FROM fonte_pagadora_estabelecimento WHERE fonte_pagadora_id = ? AND estabelecimento_id = ?',
+      for (const [f, est] of [
         [ids['fonte'], ids['est']],
-      );
-      if (!fe)
-        await e.inserir(
-          'INSERT INTO fonte_pagadora_estabelecimento (fonte_pagadora_id, estabelecimento_id, criado_em) VALUES (?, ?, ?)',
-          [ids['fonte'], ids['est'], agora],
-        );
+        [ids['fonte'], ids['estB']],
+        [ids['fonte2'], ids['est']],
+      ])
+        if (
+          !(await e.uma(
+            'SELECT id FROM fonte_pagadora_estabelecimento WHERE fonte_pagadora_id = ? AND estabelecimento_id = ?',
+            [f, est],
+          ))
+        )
+          await e.inserir(
+            'INSERT INTO fonte_pagadora_estabelecimento (fonte_pagadora_id, estabelecimento_id, criado_em) VALUES (?, ?, ?)',
+            [f, est, agora],
+          );
       ids['plano'] = await e.inserir(
         "INSERT INTO plano_fonte_pagadora (fonte_pagadora_id, codigo, descricao, criado_em) VALUES (?, 'P1', 'PLANO SINTETICO', ?)",
         [ids['fonte'], agora],
@@ -168,7 +199,7 @@ describe.skipIf(process.env['SGH_NUCLEO_SEM_BANCO'] === '1')('cadastros comercia
     if (!nucleo) return;
     await escrever(async (e) => {
       await limpar(e);
-      await limparTrilhaDaMassa(e, { ids: [ids['est']] });
+      await limparTrilhaDaMassa(e, { ids: [ids['est'], ids['estB']] });
     });
     await nucleo.encerrar();
   });
@@ -410,5 +441,170 @@ describe.skipIf(process.env['SGH_NUCLEO_SEM_BANCO'] === '1')('cadastros comercia
     expect(await recusaDe(gravar('tabela.alterar', { id: tId, dados: { ...t, situacao: 'inativa' } }))).toBe(
       'tabela-em-uso',
     );
+  });
+
+  const novaTabela = async (codigo: string, situacao: string, convenioId: number | null, contexto = op()) =>
+    (
+      await s.gravar('tabela.incluir', contexto, {
+        codigo,
+        descricao: `Tabela sintética ${codigo}`,
+        tipoItem: 'misto',
+        referencia: 'propria',
+        codigoTabelaTiss: null,
+        convenioId,
+        situacao,
+        observacao: null,
+        primeiraEdicao: { edicao: '2026', inicio: '2026-01-01', fim: null },
+      })
+    ).id;
+  const noHospital = <T>(est: number, fn: Parameters<typeof nucleo.lerSomente<T>>[1]) =>
+    nucleo.lerSomente({ cliente: CLIENTE, estabelecimento: est, correlacao: 'teste-ccom' }, fn);
+  const planoEm = async (est: number) =>
+    (await noHospital(est, (l) => acordosDoConvenio(l, est, ids['fonte']!)))!.planos.find(
+      (x) => x.id === ids['plano'],
+    )!;
+  const tabelasEm = (est: number) =>
+    noHospital(est, (l) => tabelasDePreco(l, est, ids['fonte']!, ids['plano']!));
+
+  it('plano da rede: a tabela que um hospital escolhe não muda a do outro', async () => {
+    const [a, b] = [ids['est']!, ids['estB']!];
+    const naB = { ...op(), estabelecimento: b };
+    ids['tabelaB'] = await novaTabela(`${P}TB`, 'ativa', null, naB);
+    expect((await planoEm(b)).tabelaId).toBeNull();
+    const { id, ...p } = await planoEm(b);
+    await s.gravar('plano.cobertura', naB, {
+      fonteId: ids['fonte'],
+      id,
+      dados: { ...p, tabelaId: ids['tabelaB'] },
+    });
+    expect((await planoEm(b)).tabelaId).toBe(ids['tabelaB']);
+    expect((await planoEm(a)).tabelaId).toBe(ids['tabela']);
+    expect((await tabelasEm(a))[0]).toBe(ids['tabela']);
+    expect(await tabelasEm(a)).not.toContain(ids['tabelaB']);
+    expect(await tabelasEm(b)).toEqual([ids['tabelaB']]);
+    // A tabela exclusiva de A gravada no plano da rede (como antes desta regra) também não vale em B.
+    await escrever((e) =>
+      e.executar('UPDATE plano_fonte_pagadora SET tabela_preco_id = ? WHERE id = ?', [
+        ids['tabela'],
+        ids['plano'],
+      ]),
+    );
+    const { id: idB, ...pb } = await planoEm(b);
+    await s.gravar(
+      'plano.cobertura',
+      { ...naB, chaveIdempotencia: `ccom-${randomUUID()}` },
+      {
+        fonteId: ids['fonte'],
+        id: idB,
+        dados: { ...pb, tabelaId: null },
+      },
+    );
+    expect((await planoEm(b)).tabelaId).toBeNull();
+    expect(await tabelasEm(b)).toEqual([]);
+    expect((await planoEm(a)).tabelaId).toBe(ids['tabela']);
+  });
+
+  it('tabela em elaboração: não entra no plano nem dá preço à conta', async () => {
+    const rascunho = await novaTabela(`${P}T27`, 'em_elaboracao', ids['fonte']!);
+    expect((await acordos()).tabelas.map((t) => t.id)).not.toContain(rascunho);
+    const { id, ...p } = await planoEm(ids['est']!);
+    expect(
+      await recusaDe(
+        gravar('plano.cobertura', { fonteId: ids['fonte'], id, dados: { ...p, tabelaId: rascunho } }),
+      ),
+    ).toBe('tabela-inexistente');
+    await escrever((e) =>
+      e.executar(
+        'UPDATE plano_fonte_pagadora_estabelecimento SET tabela_preco_id = ? WHERE plano_fonte_pagadora_id = ? AND estabelecimento_id = ?',
+        [rascunho, ids['plano'], ids['est']],
+      ),
+    );
+    expect(await tabelasEm(ids['est']!)).toEqual([ids['tabela']]);
+    await escrever((e) =>
+      e.executar(
+        'UPDATE plano_fonte_pagadora_estabelecimento SET tabela_preco_id = ? WHERE plano_fonte_pagadora_id = ? AND estabelecimento_id = ?',
+        [ids['tabela'], ids['plano'], ids['est']],
+      ),
+    );
+  });
+
+  it('troca do convênio dono: recusada com a tabela em uso, aceita na tabela ainda sem uso', async () => {
+    const dono = async (id: number, convenioId: number | null) => {
+      const t = (await ler((l) => tabelasDoCadastro(l, ids['est']!, null))).tabelas.find((x) => x.id === id)!;
+      const { id: tId, codigo, convenio, daRede, itens, edicoes, ...dados } = t;
+      void [tId, codigo, convenio, daRede, itens, edicoes];
+      return recusaDe(gravar('tabela.alterar', { id, dados: { ...dados, convenioId } }));
+    };
+    expect(await dono(ids['tabela']!, ids['fonte2']!)).toBe('tabela-em-uso');
+    // Fora do plano e do contrato, a conta já valorada por ela ainda segura o dono.
+    await escrever(async (e) => {
+      await e.executar('DELETE FROM contrato_tabela_vigencia WHERE tabela_preco_id = ?', [ids['tabela']]);
+      await e.executar('UPDATE plano_fonte_pagadora SET tabela_preco_id = NULL WHERE id = ?', [ids['plano']]);
+      await e.executar(
+        'UPDATE plano_fonte_pagadora_estabelecimento SET tabela_preco_id = NULL WHERE plano_fonte_pagadora_id = ?',
+        [ids['plano']],
+      );
+    });
+    expect(await dono(ids['tabela']!, ids['fonte2']!)).toBe('tabela-em-uso');
+    const livre = await novaTabela(`${P}TL`, 'ativa', ids['fonte']!);
+    expect(await dono(livre, ids['fonte2']!)).toBe('gravou');
+  });
+
+  it('contrato de um plano vale só para ele; suspenso não dá índice, porte nem regra', async () => {
+    const f = { fonteId: ids['fonte'] };
+    const em = '2027-06-15';
+    const [geral, ouro] = [
+      await novaTabela(`${P}TX`, 'ativa', ids['fonte']!),
+      await novaTabela(`${P}TY`, 'ativa', ids['fonte']!),
+    ];
+    const criar = async (numero: string, planoId: number | null, inicio: string, tabelaId: number) => {
+      const id = await gravar('contrato.incluir', { ...f, dados: { ...contrato, numero, planoId, inicio } });
+      const t = { tipoItem: 'honorario_internacao', tabelaId, inicio, fim: null };
+      await gravar('contrato.tabela.incluir', { ...f, id, dados: t });
+      return id;
+    };
+    const kGeral = await criar('CT-GERAL', null, '2027-01-01', geral);
+    const kOuro = await criar('CT-OURO', ids['plano']!, '2027-06-01', ouro);
+    await escrever((e) =>
+      e.inserir(
+        `INSERT INTO valor_indice (indice_cobranca_id, operacao, ocorrido_em, fonte_pagadora_id, vigencia_inicio,
+           valor_indice, criado_em) VALUES (?, 'inclusao', ?, ?, '2027-01-01', 0.5, ?)`,
+        [ids['ch'], new Date(), ids['fonte'], new Date()],
+      ),
+    );
+    const est = ids['est']!;
+    const porte = (plano: number | null) =>
+      ler((l) => tabelaPorteAnestesicoNaDataPropria(l, est, ids['fonte']!, 'internacao', em, plano));
+    const indice = async (plano: number | null) =>
+      (await ler((l) => indicesNaDataPropria(l, est, ids['fonte']!, em, plano))).get(1);
+    const outroPlano = 999_999_999;
+    expect([await porte(ids['plano']!), await porte(outroPlano), await porte(null)]).toEqual([
+      ouro,
+      geral,
+      geral,
+    ]);
+    // O desconto do contrato do plano não alcança o paciente de outro plano.
+    await escrever((e) =>
+      e.inserir(
+        `INSERT INTO regra_desconto_grupo (contrato_fonte_pagadora_id, grupo_faturamento_id, vigencia_inicio, percentual_desconto, criado_em)
+         VALUES (?, ?, '2027-06-01', 10, ?)`,
+        [kOuro, ids['grupo'], new Date()],
+      ),
+    );
+    const descontos = (plano: number | null) =>
+      ler(
+        async (l) =>
+          (await regrasVigentesDaConta(l as never, est, ids['fonte']!, em, plano)).descontos.length,
+      );
+    expect([await descontos(ids['plano']!), await descontos(outroPlano)]).toEqual([1, 0]);
+
+    expect(await indice(outroPlano)).toBe(0.5);
+    await gravar('contrato.alterar', {
+      ...f,
+      id: kGeral,
+      dados: { ...contrato, numero: 'CT-GERAL', inicio: '2027-01-01', situacao: 'suspenso', versao: 1 },
+    });
+    expect([await porte(outroPlano), await indice(outroPlano)]).toEqual([null, undefined]);
+    expect([await porte(ids['plano']!), await indice(ids['plano']!)]).toEqual([ouro, 0.5]);
   });
 });

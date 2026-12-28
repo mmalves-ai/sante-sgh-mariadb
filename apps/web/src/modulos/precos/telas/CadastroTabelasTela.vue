@@ -28,7 +28,7 @@ import {
 } from '../formulario-comercial.js';
 import { usarComercial } from '../usar-comercial.js';
 
-const podeEditar = computed(() => pode('convenio.contrato.editar'));
+const podeEditar = computed(() => pode('preco.tabela.editar'));
 const q = useQuery({ queryKey: ['tabelas-cadastro'], queryFn: lerTabelasCadastro });
 const escolhida = ref(0);
 const tabela = computed(() => q.data.value?.tabelas.find((x) => x.id === escolhida.value) ?? null);
@@ -463,7 +463,7 @@ const tituloDoForm = computed(() =>
         </div>
       </template>
     </template>
-    <p v-if="!podeEditar">{{ tc('somenteConsulta') }}</p>
+    <p v-if="!podeEditar">{{ tc('somenteConsultaPrecos') }}</p>
   </section>
 </template>
 

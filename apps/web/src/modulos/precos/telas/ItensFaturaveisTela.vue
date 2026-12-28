@@ -19,7 +19,7 @@ import {
 } from '../formulario-comercial.js';
 import { usarComercial } from '../usar-comercial.js';
 
-const podeEditar = computed(() => pode('convenio.contrato.editar'));
+const podeEditar = computed(() => pode('preco.tabela.editar'));
 const busca = ref('');
 const termo = ref('');
 const pagina = ref(0);
@@ -223,7 +223,7 @@ function buscar(): void {
         />
       </div>
     </template>
-    <p v-if="!podeEditar">{{ tc('somenteConsulta') }}</p>
+    <p v-if="!podeEditar">{{ tc('somenteConsultaPrecos') }}</p>
   </section>
 </template>
 

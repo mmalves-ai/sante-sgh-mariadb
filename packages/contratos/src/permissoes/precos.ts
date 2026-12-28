@@ -86,6 +86,17 @@ export const PERMISSOES_M12: readonly DeclaracaoPermissao[] = [
     categoria: 'financeira',
   },
   {
+    // Quem põe o preço à mão: separado de quem edita o contrato do convênio. Ninguém a ganha sem concessão.
+    codigo: 'preco.tabela.editar',
+    descricao:
+      'Cadastrar tabela de preço, edição e item faturável, e incluir, corrigir ou retirar o preço de um item (crítica)',
+
+    concessaoPorPerfil: 'por-perfil',
+    perfis: ['faturamento-tabela-preco', 'administrador-sistema'],
+    categoria: 'financeira',
+    criticidade: 'critica',
+  },
+  {
     codigo: 'preco.reajuste.aplicar',
     descricao: 'Reajustar tabela de honorários como nova vigência (crítica; autoria registrada)',
 

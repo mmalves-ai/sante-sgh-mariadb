@@ -448,13 +448,15 @@ export const opExecutarSimulacaoReceita = definirOperacao({
                   tabelasDePreco(tx, est, fonte, plano, nn(p['tabela_preco_id'])),
                 );
         const fonteAlvo = regra.fonteDestinoId ?? fonte;
-        const chave = `${tabelas.join(',')}|${fonteAlvo}|${plan.itemCobradoId}|${data}|${txt(p['natureza'])}`;
+        const planoAlvo = regra.fonteDestinoId !== null ? regra.planoDestinoId : plano;
+        const chave = `${tabelas.join(',')}|${fonteAlvo}|${planoAlvo ?? ''}|${plan.itemCobradoId}|${data}|${txt(p['natureza'])}`;
         let preco = precoCache.get(chave);
         if (!preco) {
           try {
             const v = await precoVigente(tx, tabelas, plan.itemCobradoId, data, {
               est,
               fonte: fonteAlvo,
+              plano: planoAlvo,
               conta: n(p['conta_id']),
             });
             preco = { unitario: v ? v.unitario : null, detalhe: null };

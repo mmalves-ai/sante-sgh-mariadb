@@ -211,32 +211,33 @@ const SQL_ENDERECO_PJ = `
 const CAMPOS_UF: ReadonlySet<string> = new Set(['uf', 'nfUf']);
 
 // A situação vale por estabelecimento; a fonte inativa na rede fica inativa em todos.
+// A tabela é a do contrato geral em vigor; a do contrato de um só plano aparece quando não há geral.
 const SQL_CONVENIO = `
   SELECT f.id, f.nome, CASE WHEN f.situacao = 'ativa' THEN fe.situacao ELSE f.situacao END AS situacao, f.registro_ans, f.classe_fonte_pagadora_id, cl.descricao AS classe,
          (SELECT ctv.tabela_preco_id FROM contrato_tabela_vigencia ctv JOIN contrato_fonte_pagadora k
              ON k.id = ctv.contrato_fonte_pagadora_id
            WHERE k.fonte_pagadora_id = f.id AND k.estabelecimento_id = ? AND k.excluido_em IS NULL
-             AND ctv.tipo_item = 'honorario_internacao' AND ctv.vigencia_inicio <= CURRENT_DATE
+             AND k.situacao IN ('vigente', 'encerrado') AND ctv.tipo_item = 'honorario_internacao' AND ctv.vigencia_inicio <= CURRENT_DATE
              AND (ctv.vigencia_fim IS NULL OR ctv.vigencia_fim >= CURRENT_DATE)
-           ORDER BY ctv.vigencia_inicio DESC LIMIT 1) AS tab_internacao,
+           ORDER BY k.plano_fonte_pagadora_id IS NOT NULL, ctv.vigencia_inicio DESC LIMIT 1) AS tab_internacao,
          (SELECT ctv.tabela_preco_id FROM contrato_tabela_vigencia ctv JOIN contrato_fonte_pagadora k
              ON k.id = ctv.contrato_fonte_pagadora_id
            WHERE k.fonte_pagadora_id = f.id AND k.estabelecimento_id = ? AND k.excluido_em IS NULL
-             AND ctv.tipo_item = 'honorario_ambulatorial' AND ctv.vigencia_inicio <= CURRENT_DATE
+             AND k.situacao IN ('vigente', 'encerrado') AND ctv.tipo_item = 'honorario_ambulatorial' AND ctv.vigencia_inicio <= CURRENT_DATE
              AND (ctv.vigencia_fim IS NULL OR ctv.vigencia_fim >= CURRENT_DATE)
-           ORDER BY ctv.vigencia_inicio DESC LIMIT 1) AS tab_externa,
+           ORDER BY k.plano_fonte_pagadora_id IS NOT NULL, ctv.vigencia_inicio DESC LIMIT 1) AS tab_externa,
          (SELECT ctv.tabela_preco_id FROM contrato_tabela_vigencia ctv JOIN contrato_fonte_pagadora k
              ON k.id = ctv.contrato_fonte_pagadora_id
            WHERE k.fonte_pagadora_id = f.id AND k.estabelecimento_id = ? AND k.excluido_em IS NULL
-             AND ctv.tipo_item = 'diaria_taxa' AND ctv.vigencia_inicio <= CURRENT_DATE
+             AND k.situacao IN ('vigente', 'encerrado') AND ctv.tipo_item = 'diaria_taxa' AND ctv.vigencia_inicio <= CURRENT_DATE
              AND (ctv.vigencia_fim IS NULL OR ctv.vigencia_fim >= CURRENT_DATE)
-           ORDER BY ctv.vigencia_inicio DESC LIMIT 1) AS tab_diarias,
+           ORDER BY k.plano_fonte_pagadora_id IS NOT NULL, ctv.vigencia_inicio DESC LIMIT 1) AS tab_diarias,
          (SELECT ctv.tabela_preco_id FROM contrato_tabela_vigencia ctv JOIN contrato_fonte_pagadora k
              ON k.id = ctv.contrato_fonte_pagadora_id
            WHERE k.fonte_pagadora_id = f.id AND k.estabelecimento_id = ? AND k.excluido_em IS NULL
-             AND ctv.tipo_item = 'matmed' AND ctv.vigencia_inicio <= CURRENT_DATE
+             AND k.situacao IN ('vigente', 'encerrado') AND ctv.tipo_item = 'matmed' AND ctv.vigencia_inicio <= CURRENT_DATE
              AND (ctv.vigencia_fim IS NULL OR ctv.vigencia_fim >= CURRENT_DATE)
-           ORDER BY ctv.vigencia_inicio DESC LIMIT 1) AS tab_matmed
+           ORDER BY k.plano_fonte_pagadora_id IS NOT NULL, ctv.vigencia_inicio DESC LIMIT 1) AS tab_matmed
     FROM fonte_pagadora f
     JOIN fonte_pagadora_estabelecimento fe
       ON fe.fonte_pagadora_id = f.id AND fe.estabelecimento_id = ? AND fe.excluido_em IS NULL
@@ -533,7 +534,7 @@ export class FontePrecosPropria implements FontePrecos {
            LEFT JOIN contrato_fonte_pagadora k ON k.id = (
                   SELECT x.id FROM contrato_fonte_pagadora x
                    WHERE x.fonte_pagadora_id = f.id AND x.estabelecimento_id = ? AND x.excluido_em IS NULL
-                   ORDER BY x.situacao = 'vigente' DESC, x.vigencia_inicio DESC LIMIT 1)
+                   ORDER BY x.situacao = 'vigente' DESC, x.plano_fonte_pagadora_id IS NOT NULL, x.vigencia_inicio DESC LIMIT 1)
           WHERE f.id = ? AND f.excluido_em IS NULL`,
         [est, est, cod],
       );

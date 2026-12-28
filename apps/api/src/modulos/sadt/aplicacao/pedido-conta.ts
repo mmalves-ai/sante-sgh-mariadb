@@ -127,7 +127,13 @@ export async function lancarExamesNaConta(
   for (const i of itens) {
     const itemFat = nn(i['item_faturavel_id']);
     const preco =
-      itemFat !== null && contaId !== null ? await precoVigente(tx, tabelas, itemFat, hoje) : null;
+      itemFat !== null && conta
+        ? await precoVigente(tx, tabelas, itemFat, hoje, {
+            est,
+            fonte: n(conta['fonte_pagadora_id']),
+            plano: nn(conta['plano_fonte_pagadora_id']),
+          })
+        : null;
     const c = cobrancaDoExame({
       quantidade: n(i['quantidade']),
       percentual: n(i['percentual_faturamento']),

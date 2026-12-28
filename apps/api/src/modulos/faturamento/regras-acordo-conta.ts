@@ -67,15 +67,17 @@ export async function regrasVigentesDaConta(
   est: number,
   fonte: number,
   data: string,
+  plano: number | null = null,
 ): Promise<RegrasVigentesCalc> {
-  // O acordo da fonte vigente na data do item (o mais recente, se dois se sobrepõem): desconto por grupo e alto custo
+  // O acordo da fonte vigente na data do item (o do plano da conta antes do geral, nunca o de outro plano): desconto por grupo e alto custo
   // são do acordo, e a regra de um acordo velho não vale no novo.
   const acordo = await tx.uma<Linha>(
     `SELECT k.id FROM contrato_fonte_pagadora k
       WHERE k.fonte_pagadora_id = ? AND k.estabelecimento_id = ? AND k.excluido_em IS NULL
         AND k.situacao IN ('vigente', 'encerrado') AND ${VIGENTE('k')}
-      ORDER BY k.vigencia_inicio DESC, k.id DESC LIMIT 1`,
-    [fonte, est, data, data],
+        AND (k.plano_fonte_pagadora_id IS NULL OR k.plano_fonte_pagadora_id = ?)
+      ORDER BY (k.plano_fonte_pagadora_id IS NULL), k.vigencia_inicio DESC, k.id DESC LIMIT 1`,
+    [fonte, est, data, data, plano],
   );
   const contrato = acordo ? n(acordo['id']) : 0;
   const percentuais = await tx.consultar<Linha>(
@@ -263,7 +265,10 @@ export async function aplicarAcordoNoItem(
     ordemNoAto: i.via?.ordem ?? null,
     jaCobrado: await jaCobrado(tx, conta.id, i.item, i.grupo),
   };
-  const r = aplicarRegrasAcordo(entrada, await regrasVigentesDaConta(tx, est, conta.fonte, i.data));
+  const r = aplicarRegrasAcordo(
+    entrada,
+    await regrasVigentesDaConta(tx, est, conta.fonte, i.data, conta.plano),
+  );
   return regime.alerta ? { ...r, alertas: [...r.alertas, regime.alerta] } : r;
 }
 

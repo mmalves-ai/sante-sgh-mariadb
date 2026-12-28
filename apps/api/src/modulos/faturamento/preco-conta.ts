@@ -24,6 +24,27 @@ const n = (v: unknown) => Number(v ?? 0);
 const texto = (v: unknown) => (v === null || v === undefined ? '' : String(v));
 const r2 = (x: number) => Math.round(x * 100) / 100;
 
+/**
+ * A tabela do plano neste hospital: a escolhida por ele (plano_fonte_pagadora_estabelecimento) ou, sem ela, a padrão do
+ * plano na rede. O plano é da rede inteira: a tabela exclusiva de outro hospital nunca vale aqui, nem a que ainda está
+ * em elaboração ou foi inativada.
+ */
+export async function tabelaDoPlano(l: Leitor, est: number, plano: number): Promise<number | null> {
+  const t = await l.uma<Linha>(
+    `SELECT t.id FROM (
+        SELECT pe.tabela_preco_id, 0 AS ordem, pe.vigencia_inicio AS inicio FROM plano_fonte_pagadora_estabelecimento pe
+         WHERE pe.plano_fonte_pagadora_id = ? AND pe.estabelecimento_id = ? AND pe.excluido_em IS NULL
+           AND pe.tabela_preco_id IS NOT NULL
+        UNION ALL
+        SELECT p.tabela_preco_id, 1, NULL FROM plano_fonte_pagadora p WHERE p.id = ?) x
+       JOIN tabela_preco t ON t.id = x.tabela_preco_id
+      WHERE t.excluido_em IS NULL AND t.situacao = 'ativa' AND (t.estabelecimento_id = ? OR t.estabelecimento_id IS NULL)
+      ORDER BY x.ordem, x.inicio DESC LIMIT 1`,
+    [plano, est, plano, est],
+  );
+  return t ? n(t['id']) : null;
+}
+
 /** As tabelas de preço que valem para a conta: a da própria conta, a do plano e as da fonte pagadora. */
 export async function tabelasDePreco(
   l: Leitor,
@@ -35,8 +56,8 @@ export async function tabelasDePreco(
   const ids: number[] = [];
   if (daConta !== null) ids.push(daConta);
   if (plano !== null) {
-    const p = await l.uma<Linha>('SELECT tabela_preco_id FROM plano_fonte_pagadora WHERE id = ?', [plano]);
-    if (p?.['tabela_preco_id']) ids.push(n(p['tabela_preco_id']));
+    const t = await tabelaDoPlano(l, est, plano);
+    if (t !== null && !ids.includes(t)) ids.push(t);
   }
   const r = await l.consultar<Linha>(
     `SELECT id FROM tabela_preco WHERE fonte_pagadora_id = ? AND excluido_em IS NULL AND situacao = 'ativa'
@@ -69,6 +90,8 @@ export interface PrecoVigente {
 export interface AlvoPrecoConta {
   readonly est: number;
   readonly fonte: number;
+  /** O plano do paciente (o contrato dele vale antes do geral); não dito, é o da conta. */
+  readonly plano?: number | null;
   /** A conta: o regime do atendimento dela escolhe o índice do setor e a tabela do porte anestésico. */
   readonly conta?: number | null;
   /** Setor do lançamento (setor funcional do estabelecimento): o índice do setor no acordo. */
@@ -97,11 +120,12 @@ async function precoPeloIndice(
       'O item é cobrado pelo índice e a tabela não está ligada a uma fonte pagadora com acordo neste estabelecimento.',
       { campos: ['codigo'] },
     );
+  let plano = alvo?.plano ?? null;
   let regimeId: number | null = null;
   let regimePorte: 'internacao' | 'ambulatorial' = alvo?.regime ?? 'ambulatorial';
   if (alvo?.conta) {
     const c = await l.uma<Linha>(
-      `SELECT c.natureza, a.regime_atendimento_id, ra.codigo_tiss AS regime, ct.urgencia
+      `SELECT c.natureza, c.plano_fonte_pagadora_id, a.regime_atendimento_id, ra.codigo_tiss AS regime, ct.urgencia
          FROM conta_hospitalar c
          LEFT JOIN atendimento a ON a.id = c.atendimento_id
          LEFT JOIN regime_atendimento ra ON ra.id = a.regime_atendimento_id
@@ -109,6 +133,8 @@ async function precoPeloIndice(
         WHERE c.id = ?`,
       [alvo.conta],
     );
+    if (alvo.plano === undefined)
+      plano = c?.['plano_fonte_pagadora_id'] == null ? null : n(c['plano_fonte_pagadora_id']);
     regimeId = c?.['regime_atendimento_id'] == null ? null : n(c['regime_atendimento_id']);
     // O regime pelo código oficial do atendimento; sem ele, pela natureza da conta (nunca pela descrição).
     const pelo = regimesDoAtendimento(
@@ -120,12 +146,15 @@ async function precoPeloIndice(
         ? 'internacao'
         : 'ambulatorial';
   }
-  const acordo = await indicesNaDataPropria(l, est, fonte, data);
-  const dif = await indicesDiferenciadosNaDataPropria(l, est, fonte, data, {
-    itemFaturavel: item,
-    setor: alvo?.setor ?? null,
-    regimeAtendimento: regimeId,
-  });
+  const acordo = await indicesNaDataPropria(l, est, fonte, data, plano);
+  const dif = await indicesDiferenciadosNaDataPropria(
+    l,
+    est,
+    fonte,
+    data,
+    { itemFaturavel: item, setor: alvo?.setor ?? null, regimeAtendimento: regimeId },
+    plano,
+  );
   const indices = resolverIndices({ acordo, setor: dif.setor, item: dif.item });
   const porte = v['porte'] == null ? null : texto(v['porte']);
   const porteAnest = v['porte_anestesico'] == null ? null : texto(v['porte_anestesico']);
@@ -140,9 +169,9 @@ async function precoPeloIndice(
     },
     vigente: null,
     indices,
-    porte: porte ? await porteNaDataPropria(l, est, fonte, porte, data) : null,
+    porte: porte ? await porteNaDataPropria(l, est, fonte, porte, data, plano) : null,
     porteAnestesico: porteAnest
-      ? await porteAnestesicoNaDataPropria(l, est, fonte, regimePorte, porteAnest, data)
+      ? await porteAnestesicoNaDataPropria(l, est, fonte, regimePorte, porteAnest, data, plano)
       : null,
     horarioEspecial: alvo?.horarioEspecial === true,
   };

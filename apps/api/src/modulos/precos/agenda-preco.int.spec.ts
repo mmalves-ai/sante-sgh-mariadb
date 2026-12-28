@@ -65,6 +65,10 @@ describe.skipIf(SEM_BANCO)('ADR 0009 na API (cliente de teste sintético)', () =
     await e.executar(
       `DELETE FROM atendimento_procedimento WHERE conta_hospitalar_item_id IN (SELECT id FROM conta_hospitalar_item WHERE conta_hospitalar_id IN ${ct})`,
     );
+    // O repasse que o lançamento do item gerou sai antes do item.
+    await e.executar(
+      `DELETE FROM producao_repasse WHERE conta_hospitalar_item_id IN (SELECT id FROM conta_hospitalar_item WHERE conta_hospitalar_id IN ${ct})`,
+    );
     await e.executar(`DELETE FROM conta_hospitalar_item WHERE conta_hospitalar_id IN ${ct}`);
     await e.executar(`DELETE FROM conta_hospitalar WHERE estabelecimento_id IN ${est}`);
     await e.executar(`DELETE FROM atendimento WHERE estabelecimento_id IN ${est}`);

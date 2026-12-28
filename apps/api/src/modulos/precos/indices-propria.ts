@@ -37,12 +37,21 @@ export function valorDoIndice(r: Linha): number {
 }
 
 /**
+ * O contrato que vale para o paciente na data: em vigor (o encerrado vale até o seu último dia; rascunho e suspenso
+ * nunca) e geral ou do plano dele. O do plano vale antes do geral; o de outro plano não vale.
+ */
+const CONTRATO_DO_PLANO = `k.situacao IN ('vigente', 'encerrado')
+        AND (k.plano_fonte_pagadora_id IS NULL OR k.plano_fonte_pagadora_id = ?)`;
+/** A tabela em elaboração ainda não dá valor nenhum. */
+const TABELA_PRONTA = `t.situacao <> 'em_elaboracao'`;
+
+/**
  * O acordo da fonte pagadora no estabelecimento: existe (fora do rascunho, não excluído e, com data, com a vigência
  * cobrindo a data) e quais são as tabelas de honorários dele vigentes na data (sem data: todas as que já teve, para a
  * linha do tempo da tela). Sem acordo, nada do índice nem do porte vale para o estabelecimento.
  */
 const SQL_ACORDO = (comData: boolean) => `
-  SELECT k.id AS contrato, ctv.tabela_preco_id
+  SELECT k.plano_fonte_pagadora_id AS plano, ctv.tipo_item, ctv.tabela_preco_id
     FROM contrato_fonte_pagadora k
     LEFT JOIN contrato_tabela_vigencia ctv ON ctv.contrato_fonte_pagadora_id = k.id
          AND ctv.tipo_item IN ('honorario_internacao', 'honorario_ambulatorial')${
@@ -50,10 +59,11 @@ const SQL_ACORDO = (comData: boolean) => `
              ? ' AND ctv.vigencia_inicio <= ? AND (ctv.vigencia_fim IS NULL OR ctv.vigencia_fim >= ?)'
              : ''
          }
-         AND EXISTS (SELECT 1 FROM tabela_preco t WHERE t.id = ctv.tabela_preco_id AND t.estabelecimento_id = k.estabelecimento_id)
-   WHERE k.fonte_pagadora_id = ? AND k.estabelecimento_id = ? AND k.excluido_em IS NULL AND k.situacao <> 'rascunho'${
-     comData ? ' AND k.vigencia_inicio <= ? AND (k.vigencia_fim IS NULL OR k.vigencia_fim >= ?)' : ''
-   }`;
+         AND EXISTS (SELECT 1 FROM tabela_preco t WHERE t.id = ctv.tabela_preco_id AND t.estabelecimento_id = k.estabelecimento_id
+                      AND ${TABELA_PRONTA})
+   WHERE k.fonte_pagadora_id = ? AND k.estabelecimento_id = ? AND k.excluido_em IS NULL AND ${
+     comData ? CONTRATO_DO_PLANO : "k.situacao <> 'rascunho'"
+   }${comData ? ' AND k.vigencia_inicio <= ? AND (k.vigencia_fim IS NULL OR k.vigencia_fim >= ?)' : ''}`;
 
 interface Acordo {
   readonly existe: boolean;
@@ -82,16 +92,25 @@ function escopo(alias: string, conv: number, a: Acordo, est: number): { sql: str
   };
 }
 
-async function acordo(l: Leitor, conv: number, est: number, data: string | null): Promise<Acordo> {
+async function acordo(
+  l: Leitor,
+  conv: number,
+  est: number,
+  data: string | null,
+  plano: number | null = null,
+): Promise<Acordo> {
   const ls = await l.consultar(
     SQL_ACORDO(data !== null),
-    data !== null ? [data, data, conv, est, data, data] : [conv, est],
+    data !== null ? [data, data, conv, est, plano, data, data] : [conv, est],
     { teto: 200 },
   );
+  const doPlano = new Set(ls.filter((r) => r['plano'] !== null).map((r) => r['tipo_item']));
   const tabelas = [
     ...new Set(
       ls
         .filter((r) => r['tabela_preco_id'] !== null && r['tabela_preco_id'] !== undefined)
+        // Na data, a tabela do contrato do plano substitui a do contrato geral no mesmo tipo de item.
+        .filter((r) => data === null || r['plano'] !== null || !doPlano.has(r['tipo_item']))
         .map((r) => Number(r['tabela_preco_id'])),
     ),
   ];
@@ -104,8 +123,9 @@ export async function indicesNaDataPropria(
   est: number,
   conv: number,
   data: string,
+  plano: number | null = null,
 ): Promise<Map<number, number>> {
-  const e = escopo('v', conv, await acordo(l, conv, est, data), est);
+  const e = escopo('v', conv, await acordo(l, conv, est, data, plano), est);
   const ls = await l.consultar(
     `SELECT ic.id AS indice, ic.codigo, ic.tipo_indice, (v.fonte_pagadora_id IS NULL) AS da_tabela, (v.estabelecimento_id IS NULL) AS da_rede, v.valor_indice, v.valor_honorario, v.valor_custo_operacional, v.valor_filme_m2
        FROM valor_indice v JOIN indice_cobranca ic ON ic.id = v.indice_cobranca_id
@@ -150,8 +170,9 @@ export async function porteNaDataPropria(
   conv: number,
   porte: string,
   data: string,
+  plano: number | null = null,
 ): Promise<number | null> {
-  const e = escopo('v', conv, await acordo(l, conv, est, data), est);
+  const e = escopo('v', conv, await acordo(l, conv, est, data, plano), est);
   const r = await l.uma(
     `SELECT v.valor FROM valor_porte_medico v JOIN porte_procedimento po ON po.id = v.porte_procedimento_id
       WHERE po.codigo = ? AND po.tipo_porte = 'honorario' AND v.operacao <> 'exclusao' AND ${e.sql}
@@ -269,19 +290,21 @@ export async function tabelaPorteAnestesicoNaDataPropria(
   conv: number,
   regime: RegimePorte,
   data: string,
+  plano: number | null = null,
 ): Promise<number | null> {
   const r = await l.uma(
     `SELECT ctv.tabela_preco_id FROM contrato_tabela_vigencia ctv
        JOIN contrato_fonte_pagadora k ON k.id = ctv.contrato_fonte_pagadora_id
        JOIN tabela_preco t ON t.id = ctv.tabela_preco_id AND t.estabelecimento_id = k.estabelecimento_id
-      WHERE k.fonte_pagadora_id = ? AND k.estabelecimento_id = ? AND k.excluido_em IS NULL AND k.situacao <> 'rascunho'
-        AND k.vigencia_inicio <= ? AND (k.vigencia_fim IS NULL OR k.vigencia_fim >= ?)
+      WHERE k.fonte_pagadora_id = ? AND k.estabelecimento_id = ? AND k.excluido_em IS NULL AND ${CONTRATO_DO_PLANO}
+        AND ${TABELA_PRONTA} AND k.vigencia_inicio <= ? AND (k.vigencia_fim IS NULL OR k.vigencia_fim >= ?)
         AND ctv.tipo_item IN ('honorario_internacao', 'honorario_ambulatorial')
         AND ctv.vigencia_inicio <= ? AND (ctv.vigencia_fim IS NULL OR ctv.vigencia_fim >= ?)
-      ORDER BY (ctv.tipo_item = ?) DESC, ctv.vigencia_inicio DESC, ctv.id DESC LIMIT 1`,
+      ORDER BY (ctv.tipo_item = ?) DESC, (k.plano_fonte_pagadora_id IS NULL), ctv.vigencia_inicio DESC, ctv.id DESC LIMIT 1`,
     [
       conv,
       est,
+      plano,
       data,
       data,
       data,
@@ -300,8 +323,9 @@ export async function porteAnestesicoNaDataPropria(
   regime: RegimePorte,
   porte: string,
   data: string,
+  plano: number | null = null,
 ): Promise<{ tabela: number; valor: number; valorHorarioEspecial: number | null } | null> {
-  const tabela = await tabelaPorteAnestesicoNaDataPropria(l, est, conv, regime, data);
+  const tabela = await tabelaPorteAnestesicoNaDataPropria(l, est, conv, regime, data, plano);
   if (tabela === null) return null;
   const r = await l.uma(
     `SELECT v.valor, v.valor_horario_especial FROM valor_porte_anestesico v
@@ -356,10 +380,11 @@ export async function indicesDiferenciadosNaDataPropria(
   conv: number,
   data: string,
   alvo: AlvoIndiceDiferenciado,
+  plano: number | null = null,
 ): Promise<{ setor: Map<number, number>; item: Map<number, number> }> {
   const setor = new Map<number, number>();
   const item = new Map<number, number>();
-  const ac = await acordo(l, conv, est, data);
+  const ac = await acordo(l, conv, est, data, plano);
   if (!ac.existe) return { setor, item };
   if (alvo.setor !== null) {
     const e = escopo('v', conv, ac, est);

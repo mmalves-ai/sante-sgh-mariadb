@@ -1059,6 +1059,7 @@ async function lancarItem(
           ),
           item,
           data,
+          { est, fonte: n(c['fonte_pagadora_id']), plano: nn(c['plano_fonte_pagadora_id']) },
         )
       : null;
   if (unitarioFixo === null && !preco)

@@ -748,6 +748,7 @@ export async function precosNoDestino(
       await precoVigente(l as Leitor, tabelas, i.itemFaturavel, diaDe(i.realizadoEm) ?? diaDe(new Date())!, {
         est: destino.estabelecimento,
         fonte: destino.fontePagadora,
+        plano: destino.plano,
       }),
     );
   return precos;

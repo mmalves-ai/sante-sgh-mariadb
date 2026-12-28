@@ -563,7 +563,10 @@ export async function apurarConta(
       d.tabelaPreco !== null ? [d.tabelaPreco, ...tabelas.filter((t) => t !== d.tabelaPreco)] : tabelas;
     // A diária incluída no pacote entra sem cobrança (valor zero; o preço fechado é o do pacote).
     const incluida = Boolean(d.semCobranca);
-    const preco = d.valorFixo !== null || incluida ? null : await precoVigente(tx, daRegra, d.item, d.dia);
+    const preco =
+      d.valorFixo !== null || incluida
+        ? null
+        : await precoVigente(tx, daRegra, d.item, d.dia, { est, fonte, plano });
     const unitario = incluida ? 0 : (d.valorFixo ?? preco?.unitario ?? 0);
     const origemPreco = incluida
       ? 'incluido_pacote'

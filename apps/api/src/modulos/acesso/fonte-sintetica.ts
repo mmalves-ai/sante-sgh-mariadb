@@ -816,7 +816,8 @@ export const CONTAS_SINTETICAS: Readonly<Record<string, ContaSintetica>> = {
       ],
     },
     // C1-040: o supervisor do faturamento também mantém o de-para da fonte pagadora (perfil próprio).
-    perfisConcedidos: ['faturamento-de-para'],
+    // Também cadastra as tabelas de preço, os itens e os preços (perfil próprio).
+    perfisConcedidos: ['faturamento-de-para', 'faturamento-tabela-preco'],
   },
   /** M12: faturista só de consulta (sem códigos de prestador, sem dados bancários, sem alterar nada). */
   'SINT.FATURISTA': {

@@ -73,6 +73,7 @@ import {
 } from '@sgh/persistencia';
 import { z } from 'zod';
 import { precoVigente, tabelasDePreco } from '../faturamento/operacoes.js';
+import { tabelaDoPlano } from '../faturamento/preco-conta.js';
 
 const id = z.number().int().positive();
 const data = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -552,12 +553,11 @@ export class ServicoAgendaPreco {
     let planoSuperior: number | null = null;
     let tabelaPlano: number | null = null;
     if (p.planoId !== null) {
-      const pl = await l.uma<Linha>(
-        'SELECT plano_superior_id, tabela_preco_id FROM plano_fonte_pagadora WHERE id = ?',
-        [p.planoId],
-      );
+      const pl = await l.uma<Linha>('SELECT plano_superior_id FROM plano_fonte_pagadora WHERE id = ?', [
+        p.planoId,
+      ]);
       planoSuperior = pl?.['plano_superior_id'] == null ? null : Number(pl['plano_superior_id']);
-      tabelaPlano = pl?.['tabela_preco_id'] == null ? null : Number(pl['tabela_preco_id']);
+      tabelaPlano = await tabelaDoPlano(l, est, p.planoId);
     }
     const candidatas = particular
       ? await candidatasPrecoParticular(l, {
@@ -571,7 +571,11 @@ export class ServicoAgendaPreco {
     let tabela = null;
     if (p.itemFaturavelId !== null) {
       const ids = await tabelasDePreco(l, est, fonte, p.planoId, p.tabelaContaId);
-      const v = await precoVigente(l, ids, p.itemFaturavelId, p.data);
+      const v = await precoVigente(l, ids, p.itemFaturavelId, p.data, {
+        est,
+        fonte,
+        plano: p.planoId,
+      });
       if (v)
         tabela = {
           valor: v.unitario,
