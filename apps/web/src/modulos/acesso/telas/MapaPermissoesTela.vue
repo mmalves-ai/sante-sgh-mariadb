@@ -39,7 +39,9 @@ const nos = computed(() => consulta.data.value?.nos ?? []);
       <li v-for="n in nos" :key="n.opcao" :style="{ paddingLeft: `${n.nivel * 1.25}rem` }">
         <span>{{ n.titulo }}</span>
         <code v-if="n.permissao">{{ n.permissao }}</code>
-        <em v-else>{{ t(`acesso.mapa.exclusoes.${n.exclusao ?? 'sem-permissao'}`) }}</em>
+        <em v-if="n.exclusao || !n.permissao">{{
+          n.exclusao ?? t('acesso.mapa.exclusoes.sem-permissao')
+        }}</em>
       </li>
     </ul>
     <p v-else-if="modulo !== '' && !consulta.isPending.value">{{ t('acesso.mapa.vazio') }}</p>

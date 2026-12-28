@@ -5,6 +5,7 @@
 // MEMÓRIA (nada vai à cópia); axe sem violação séria em cada tela.
 import { expect, test, type Page } from '@playwright/test';
 import { semViolacaoAxe, vigiarExternas } from './ajuda.js';
+import { chamar } from './acesso-ajuda.js';
 import { escolher, rotulosDoCombo } from './combos.js';
 
 const SENHA = 'Sintetico#2026';
@@ -18,7 +19,7 @@ async function entrar(page: Page, login: string): Promise<void> {
 }
 
 test.describe('domínios em massa, consultas e matriz @M14', () => {
-  test('catálogo: acha o domínio, inclui e inativa; travado e oficial sem edição; axe', async ({ page }) => {
+  test('catálogo: acha o domínio, inclui e inativa; o do sistema sem edição; axe', async ({ page }) => {
     const externas = vigiarExternas(page);
     await entrar(page, 'SINT.ADMIN');
     await page.goto('/cadastros/dominios');
@@ -27,10 +28,12 @@ test.describe('domínios em massa, consultas e matriz @M14', () => {
     await expect(page.getByTestId('marcador-cirurgia.caraterCirurgia')).toHaveText('editável');
     await semViolacaoAxe(page, '/cadastros/dominios (catálogo)');
     await page.getByTestId('dominio-cirurgia.caraterCirurgia').click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Caráter da cirurgia' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: /^Caráter da cirurgia/ })).toBeVisible();
     await page.getByTestId('botao-incluir').click();
     const form = page.getByTestId('form-dominio');
+    await form.getByLabel('Código').fill('E2E');
     await form.getByLabel('Descrição').fill('Caráter sintético E2E');
+    await form.getByLabel('Natureza').fill('eletiva');
     await form.getByTestId('botao-salvar').click();
     await expect(page.getByTestId('mensagem-dominio')).toContainText('Incluído com o código');
     const linha = page
@@ -46,44 +49,46 @@ test.describe('domínios em massa, consultas e matriz @M14', () => {
     await page.getByTestId('form-gravacao').getByTestId('dialogo-confirmar').click();
     await expect(page.getByTestId('mensagem-dominio')).toContainText('Inativado');
     await semViolacaoAxe(page, '/cadastros/dominios/cirurgia/caraterCirurgia');
-    // Travado (regra 6) e oficial (regra 4): só consulta, sem incluir.
+    // Catálogo do próprio sistema (regras 4 e 6): só consulta, com o motivo; a API também recusa a inclusão.
     await page.goto('/cadastros/dominios');
-    await escolher(page.getByTestId('filtro-natureza'), 'travado');
-    await expect(page.getByTestId('dominio-agenda.situacaoAgenda')).toBeVisible();
-    await page.getByTestId('dominio-agenda.situacaoAgenda').click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Situações de agenda' })).toBeVisible();
-    await expect(page.getByText(/Só consulta: travado/)).toBeVisible();
+    await escolher(page.getByTestId('filtro-natureza'), 'sistema');
+    await expect(page.getByTestId('dominio-cirurgia.caraterCirurgia')).toHaveCount(0);
+    await page.getByTestId('dominio-administracao.acaoSistema').click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Ações do sistema' })).toBeVisible();
+    await expect(page.getByText(/Só consulta: Catálogo de ações do sistema/)).toBeVisible();
+    await expect(page.getByTestId('tabela-dominio').locator('tbody tr')).toHaveCount(1);
     await expect(page.getByTestId('botao-incluir')).toHaveCount(0);
-    await page.goto('/cadastros/dominios/pep/motivoAlta');
-    await expect(page.getByRole('heading', { level: 1, name: 'Motivos de alta' })).toBeVisible();
-    await expect(page.getByTestId('botao-incluir')).toHaveCount(0);
-    await semViolacaoAxe(page, 'domínio oficial');
+    await expect(page.locator('[data-testid^="alterar-"], [data-testid^="inativar-"]')).toHaveCount(0);
+    const recusada = await chamar(page, 'POST', '/api/cadastros/dominios/administracao/acaoSistema/itens', {
+      valores: { codigo: 'E2E', descricao: 'Não pode' },
+    });
+    expect(recusada.status).toBe(403);
+    await semViolacaoAxe(page, 'domínio do sistema');
     expect(externas).toEqual([]);
   });
 
-  test('laboratório: exame, elementos do exame e histórico de referência; axe', async ({ page }) => {
+  test('laboratório: catálogo de exames e histórico de referência filtrado; axe', async ({ page }) => {
     await entrar(page, 'SINT.LABORATORIO');
     await page.goto('/cadastros/exames');
     await expect(page.getByTestId('grupo-dominios-exames')).toBeVisible();
-    await expect(page.getByTestId('tela-dominio-sadt.exame')).toBeVisible();
     await semViolacaoAxe(page, '/cadastros/exames');
-    await page
-      .getByTestId('tela-dominio-sadt.exame')
-      .getByRole('button', { name: 'Ver os itens' })
-      .first()
-      .click();
-    await expect(page.getByTestId('grupo-detalhes')).toBeVisible();
-    await expect(page.getByTestId('tela-dominio-sadt.elemento').getByTestId('tabela-dominio')).toBeVisible();
-    // Correção do M14: o histórico de referência do exame escolhido abre já filtrado por ele.
-    const historico = page
-      .getByTestId('grupo-detalhes')
-      .getByTestId('tela-consulta-sadt.versaoFaixasReferenciaExame');
-    await expect(historico.getByTestId('consulta-filtrada')).toBeVisible();
-    await expect(historico.getByTestId('contagem')).toBeVisible();
-    await semViolacaoAxe(page, 'exame com o histórico filtrado');
+    // O exame, as faixas, as fórmulas e as opções são cadastrados no catálogo de exames, a um clique daqui.
+    await page.getByTestId('grupo-atalho').click();
+    await expect(page).toHaveURL(/\/sadt\/catalogo/);
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Catálogo de exames');
+    await page.goto('/cadastros/exames');
     // Histórico de valores de referência (consulta somente leitura do item).
     await escolher(page.getByTestId('grupo-escolha'), { rotulo: /faixas de referência por exame/i });
-    await expect(page.getByTestId('tabela-consulta')).toBeVisible();
+    const historico = page.getByTestId('tela-consulta-sadt.versaoFaixasReferenciaExame');
+    const linhas = historico.getByTestId('tabela-consulta').locator('tbody tr');
+    await expect(linhas.first()).toBeVisible();
+    // O histórico se filtra pelo registro escolhido: sobra só ele.
+    expect(await linhas.count()).toBeGreaterThan(1);
+    const id = (await linhas.nth(1).locator('td').first().innerText()).trim();
+    await historico.getByTestId('filtro-id').fill(id);
+    await historico.getByTestId('consultar').click();
+    await expect(linhas).toHaveCount(1);
+    await expect(linhas.first().locator('td').first()).toHaveText(id);
     await semViolacaoAxe(page, 'histórico de referência');
   });
 
@@ -92,8 +97,8 @@ test.describe('domínios em massa, consultas e matriz @M14', () => {
     await page.goto('/consultas/auditoria/trilha');
     await expect(page.getByTestId('aviso-exige-filtro')).toBeVisible();
     await expect(page.getByTestId('tabela-consulta')).toHaveCount(0);
-    await page.getByTestId('de-dataHoraAcao').fill('2026-07-01');
-    await page.getByTestId('ate-dataHoraAcao').fill('2026-07-31');
+    await page.getByTestId('de-criadoEm').fill('2026-07-01');
+    await page.getByTestId('ate-criadoEm').fill('2026-07-31');
     await page.getByTestId('consultar').click();
     await expect(page.getByTestId('tabela-consulta')).toBeVisible();
     await expect(page.getByTestId('contagem')).toContainText('registro');
@@ -101,7 +106,11 @@ test.describe('domínios em massa, consultas e matriz @M14', () => {
     await semViolacaoAxe(page, '/consultas/auditoria/trilha');
     // Correção do M14: o auditor exporta consulta de conteúdo clínico escolhendo a justificativa (rota das consultas;
     // ele não lê o domínio das justificativas).
-    await page.goto('/consultas/pep/vinculoDocumentoProntuarioAssinaturaExam');
+    await page.goto('/consultas/pep/extratoHorario');
+    await expect(page.getByTestId('aviso-exige-filtro')).toBeVisible();
+    await page.getByTestId('de-criadoEm').fill('2026-07-01');
+    await page.getByTestId('ate-criadoEm').fill('2026-07-31');
+    await page.getByTestId('consultar').click();
     await expect(page.getByTestId('tabela-consulta')).toBeVisible();
     await expect(page.getByTestId('sem-justificativas')).toHaveCount(0);
     // A opção 0 é "escolha" (vazia); a 1 é a primeira justificativa.
@@ -113,12 +122,17 @@ test.describe('domínios em massa, consultas e matriz @M14', () => {
     await semViolacaoAxe(page, 'exportação de consulta clínica pelo auditor');
   });
 
-  // M52.1: o cadastro de colaboradores ganhou a tela própria; a consulta provisória da Fase 6 segue no ponto eletrônico.
-  test('RH: consulta provisória do ponto eletrônico com o aviso da fase; axe', async ({ page }) => {
+  // M52.1: o cadastro de colaboradores ganhou a tela própria; M52.4: o ponto também; a consulta do item é de apoio e leva a ela.
+  test('RH: consulta de apoio do ponto eletrônico leva à tela do ponto; axe', async ({ page }) => {
     await entrar(page, 'SINT.RH');
     await page.goto('/consultas/item/gestao-de-pessoas.ponto-eletronico-marcacoes-justificativas');
-    await expect(page.getByTestId('aviso-fase')).toContainText('Fase 6');
+    await expect(page.getByTestId('aviso-fase')).toHaveCount(0);
+    const apoio = page.getByTestId('aviso-apoio');
+    await expect(apoio).toContainText('somente leitura');
+    await expect(apoio.getByRole('link')).toHaveAttribute('href', '/pessoas/ponto');
     await expect(page.getByTestId('tabela-consulta')).toBeVisible();
-    await semViolacaoAxe(page, 'consulta provisória do ponto eletrônico');
+    await semViolacaoAxe(page, 'consulta de apoio do ponto eletrônico');
+    await apoio.getByRole('link').click();
+    await expect(page).toHaveURL(/\/pessoas\/ponto/);
   });
 });

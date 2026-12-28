@@ -22,27 +22,31 @@ test.describe('CRUD genérico, parâmetros e funcionalidades @M08', () => {
     await entrar(page, 'SINT.ADMIN');
     await page.goto('/cadastros/dominios/grupo/hotelaria');
     await expect(page.getByRole('heading', { level: 1, name: 'Cadastros auxiliares' })).toBeVisible();
-    await expect(page.getByTestId('dominio-internacao.tipoLimpeza')).toBeVisible();
+    await expect(page.getByTestId('dominio-hotelaria.modalidadeLimpeza')).toBeVisible();
     await semViolacaoAxe(page, '/cadastros/dominios/grupo/hotelaria');
-    await page.getByTestId('dominio-internacao.tipoLimpeza').click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Tipos de limpeza' })).toBeVisible();
+    await page.getByTestId('dominio-hotelaria.modalidadeLimpeza').click();
+    await expect(page.getByRole('heading', { level: 1, name: /^Tipo de limpeza/ })).toBeVisible();
     await expect(page.getByTestId('tabela-dominio').locator('tbody tr')).toHaveCount(3);
-    await semViolacaoAxe(page, '/cadastros/dominios/internacao/tipoLimpeza');
+    await semViolacaoAxe(page, '/cadastros/dominios/hotelaria/modalidadeLimpeza');
     // Incluir
     await page.getByTestId('botao-incluir').click();
     const form = page.getByTestId('form-dominio');
+    await form.getByLabel('Código').fill('E2E-1');
     await form.getByLabel('Descrição').fill('Limpeza sintética E2E');
-    await form.getByLabel('Tempo previsto (HH:MM)').fill('00:45');
+    await form.getByLabel('Tipo').fill('terminal');
+    await form.getByTestId('campo-tempoPrevistoMinutos').fill('45');
     await semViolacaoAxe(page, 'formulário de inclusão');
     await form.getByTestId('botao-salvar').click();
-    await expect(page.getByTestId('mensagem-dominio')).toContainText('Incluído com o código');
+    await expect(page.getByTestId('mensagem-dominio')).toContainText('Incluído com o código E2E-1');
     await expect(page.getByTestId('tabela-dominio').locator('tbody tr')).toHaveCount(4);
-    // Duplicidade (regra 3): mesma descrição sem acento e em minúsculas → recusa em português.
+    // Duplicidade (regra 3): o código é o que não se repete → recusa em português, com o formulário aberto.
     await page.getByTestId('botao-incluir').click();
-    await form.getByLabel('Descrição').fill('limpeza sintetica e2e');
-    await form.getByLabel('Tempo previsto (HH:MM)').fill('00:30');
+    await form.getByLabel('Código').fill('E2E-1');
+    await form.getByLabel('Descrição').fill('Outra limpeza');
+    await form.getByLabel('Tipo').fill('terminal');
+    await form.getByTestId('campo-tempoPrevistoMinutos').fill('30');
     await form.getByTestId('botao-salvar').click();
-    await expect(form.getByText(/Já existe item ativo/)).toBeVisible();
+    await expect(form.getByText(/Já existe um item com este código/)).toBeVisible();
     await form.getByRole('button', { name: 'Cancelar' }).click();
     // Alterar o tempo previsto do item incluído
     const linha = page
@@ -50,10 +54,14 @@ test.describe('CRUD genérico, parâmetros e funcionalidades @M08', () => {
       .locator('tbody tr', { hasText: 'Limpeza sintética E2E' });
     const codigo = (await linha.locator('td').first().innerText()).trim();
     await page.getByTestId(`alterar-${codigo}`).click();
-    await form.getByLabel('Tempo previsto (HH:MM)').fill('01:15');
+    await expect(form.getByTestId('campo-tempoPrevistoMinutos')).toHaveValue('45');
+    await form.getByTestId('campo-tempoPrevistoMinutos').fill('75');
     await form.getByTestId('botao-salvar').click();
     await expect(page.getByTestId('mensagem-dominio')).toContainText('Alterado');
-    await expect(linha).toContainText('01:15');
+    // Relido do servidor: o tempo gravado volta no formulário.
+    await page.getByTestId(`alterar-${codigo}`).click();
+    await expect(form.getByTestId('campo-tempoPrevistoMinutos')).toHaveValue('75');
+    await form.getByRole('button', { name: 'Cancelar' }).click();
     // Inativar (com a confirmação do botão destrutivo)
     await page.getByTestId(`inativar-${codigo}`).click();
     // Revisão do W0-02: a inativação pede o motivo (diálogo de gravação).

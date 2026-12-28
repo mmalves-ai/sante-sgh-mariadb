@@ -9,10 +9,12 @@ import { escolher, esperarOpcoes } from './combos.js';
 const SENHA = 'Sintetico#Plataforma2026';
 
 async function entrarPlataforma(page: Page, email: string): Promise<void> {
+  // Uma entrada só: o endereço antigo leva à tela principal, e o e-mail abre a conta da plataforma.
   await page.goto('/plataforma/entrar');
-  await page.getByTestId('plataforma-email').fill(email);
-  await page.getByTestId('plataforma-senha').fill(SENHA);
-  await page.getByTestId('plataforma-acessar').click();
+  await expect(page).toHaveURL(/\/entrar$/);
+  await page.getByTestId('campo-login').fill(email);
+  await page.getByTestId('campo-senha').fill(SENHA);
+  await page.getByTestId('botao-entrar').click();
   await expect(page.getByTestId('plataforma-inicio')).toBeVisible();
 }
 

@@ -37,11 +37,11 @@ test.describe('@F3.1 cadastros', () => {
     await expect(linhas.first()).toBeVisible();
     const par = Number(((await linhas.first().getAttribute('data-testid')) ?? '').replace('par-', ''));
     const fila = (await (await page.request.get('/api/cadastros/pacientes/duplicidades')).json()) as {
-      itens: { id: number; a: number; b: number }[];
+      itens: { id: number; a: { id: number }; b: { id: number } }[];
     };
     const item = fila.itens.find((x) => x.id === par);
     expect(item).toBeTruthy();
-    const [idAbsorvido, idSobrevivente] = [item!.a, item!.b];
+    const [idAbsorvido, idSobrevivente] = [item!.a.id, item!.b.id];
 
     // Unificar pela tela: fica o lado b.
     await page.getByTestId(`comparar-${par}`).click();

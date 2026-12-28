@@ -216,8 +216,9 @@ test.describe('Pacientes e profissionais @M11', () => {
       await semViolacaoAxe(page, rota);
     }
     // O prestador terceiro é cadastrado com os favorecidos do repasse; os conselhos são só consulta.
+    // Quem não consulta o repasse é recusado; o fim do teste entra com quem consulta.
     await page.goto('/cadastros/prestadores');
-    await expect(page).toHaveURL(/\/repasse\/favorecidos/);
+    await expect(page).toHaveURL(/\/sem-permissao/);
     await page.goto('/cadastros/profissionais/conselhos');
     await expect(page.getByTestId('tabela-siglas')).toBeVisible();
     // Solicitantes: repetido por conselho + UF + número aparece marcado.
@@ -234,6 +235,11 @@ test.describe('Pacientes e profissionais @M11', () => {
     await expect(page.getByTestId('tabela-solicitantes').locator('tbody tr')).toHaveCount(1);
     await expect(page.getByTestId('tabela-solicitantes')).toContainText('70003');
     await semViolacaoAxe(page, 'solicitante pelo registro');
+    await page.context().clearCookies();
+    await entrar(page, 'SINT.REP.ANALISTA');
+    await page.goto('/cadastros/prestadores');
+    await expect(page).toHaveURL(/\/repasse\/favorecidos/);
+    await expect(page.getByRole('heading', { level: 1, name: /favorecidos/i })).toBeVisible();
   });
 
   test('linha do tempo do cadastro do paciente (SAME); axe', async ({ page }) => {

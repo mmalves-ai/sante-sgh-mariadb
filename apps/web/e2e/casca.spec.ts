@@ -76,9 +76,9 @@ test.describe('casca @M07', () => {
     const esperados = [
       'Minha fila de trabalho',
       'Mensagens internas e avisos',
+      'Notificar incidente',
       'Dicionário ortográfico pessoal',
       'Aparência e segurança da conta',
-      'Matriz de riscos e não conformidades',
       'Profissionais, registros e especialidades',
       'Médicos solicitantes externos',
       'Rede, empresa, hospital e unidades',
@@ -89,8 +89,8 @@ test.describe('casca @M07', () => {
       'Simulador de permissões',
       'Parâmetros por módulo',
       'Funcionalidades por estabelecimento',
-      'Estabelecimentos e conexões',
-      'Integridade de gravação',
+      'Conexões e avisos de colisão',
+      'Carga e sincronismo',
     ];
     const posicoes = esperados.map((e) => textos.indexOf(e));
     expect(
@@ -99,6 +99,9 @@ test.describe('casca @M07', () => {
     ).toEqual([]);
     expect([...posicoes].sort((a, b) => a - b)).toEqual(posicoes);
     expect(textos.slice(0, 4)).toEqual(esperados.slice(0, 4));
+    // As telas do sistema anterior saíram do menu.
+    for (const fora of ['Estabelecimentos e conexões', 'Integridade de gravação'])
+      expect(textos).not.toContain(fora);
     await expect(menu.getByRole('link', { name: 'Centros de custo e clínicas' })).toHaveCount(0);
     // Telas técnicas de convivência com o banco: área própria, só com as permissões técnicas.
     await expect(menu.getByRole('heading', { name: 'Técnico' })).toBeVisible();

@@ -144,6 +144,41 @@ describe('DominioTela: escrita recusada pela liberação (M38)', () => {
   });
 });
 
+describe('DominioTela: texto corrido', () => {
+  it('coluna de texto longo abre em caixa de várias linhas, com as quebras de linha; a curta segue numa linha', async () => {
+    const d = descricao();
+    const texto = { ...d.campos[1]!, campo: 'texto', rotulo: 'Texto', maxBytes: 65_535, naLista: false };
+    const campos = [{ ...d.campos[0]!, maxBytes: 30 }, { ...d.campos[1]!, maxBytes: 150 }, texto];
+    const item = { ...lista.itens[0]!, valores: { ...lista.itens[0]!.valores, texto: 'Linha 1\nLinha 2' } };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const u = String(url);
+        const corpo = /\/itens\/1$/.test(u)
+          ? item
+          : u.includes('/itens')
+            ? { ...lista, itens: [item] }
+            : { ...d, campos };
+        return new Response(JSON.stringify(corpo), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }),
+    );
+    const w = montar();
+    await flushPromises();
+    await flushPromises();
+    await w.get('[data-testid="alterar-1"]').trigger('click');
+    await flushPromises();
+    const form = document.body.querySelector('[data-testid="form-dominio"]')!;
+    const caixas = [...form.querySelectorAll('textarea')];
+    expect(caixas.map((c) => c.value)).toEqual(['Linha 1\nLinha 2']);
+    expect(form.querySelectorAll('input[type="text"], input:not([type])').length).toBe(1);
+    w.unmount();
+    document.body.innerHTML = '';
+  });
+});
+
 describe('DominioTela aberta num item (M53.2: o detalhe da rubrica leva ao cadastro)', () => {
   function servidorItem(recusadas?: Record<string, string>): string[] {
     const urls: string[] = [];

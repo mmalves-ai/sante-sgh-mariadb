@@ -42,7 +42,7 @@ test.afterEach(async () => {
 });
 
 test.describe('Convênios, contratos e tabelas de preço @M12', () => {
-  test('contrato em abas, com o código "a confirmar"; axe em cada aba', async ({ page }) => {
+  test('contrato em abas, sem código "a confirmar"; axe em cada aba', async ({ page }) => {
     const externas = vigiarExternas(page);
     await entrar(page, 'SINT.FATURAMENTO');
     await page.goto('/cadastros/convenios');
@@ -66,7 +66,12 @@ test.describe('Convênios, contratos e tabelas de preço @M12', () => {
     ]) {
       await page.getByTestId(`aba-${aba}`).click();
       await expect(page.getByTestId(`painel-${aba}`)).toBeVisible();
-      if (aba === 'tiss') await expect(page.getByTestId('a-confirmar').first()).toBeVisible();
+      // O contrato do modelo próprio não tem código de significado incerto: os campos aparecem sem a marca.
+      if (aba === 'tiss')
+        await expect(
+          page.getByTestId('painel-tiss').getByRole('row').filter({ hasText: 'Versão TISS' }),
+        ).toContainText('4.01.00');
+      await expect(page.getByTestId('a-confirmar')).toHaveCount(0);
       if (aba === 'cadastro' || aba === 'tiss') await semViolacaoAxe(page, `contrato: ${aba}`);
     }
     // Editar a aba financeiro com a senha de novo.
@@ -99,11 +104,11 @@ test.describe('Convênios, contratos e tabelas de preço @M12', () => {
     await expect(page.getByTestId('valor-total')).toHaveText('130,00');
     await expect(page.getByTestId('resultado-valor')).toContainText('vigência 15/01/2026');
     await semViolacaoAxe(page, '/precos/consulta');
-    // Modelo CH: o total é a soma dos componentes (regra da sante-api); o modelo fica só na explicação.
+    // Modelo CH: o total é o índice do acordo × quantidade (0,5 × 12,5), nunca a soma da vigência (109,25).
     await escolher(page.getByTestId('valor-convenio'), '53');
     await page.getByTestId('valor-item').fill('53001');
     await page.getByTestId('valor-consultar').click();
-    await expect(page.getByTestId('valor-total')).toHaveText('109,25');
+    await expect(page.getByTestId('valor-total')).toHaveText('6,25');
     await expect(page.getByTestId('valor-estimativa')).toContainText('6,25');
   });
 

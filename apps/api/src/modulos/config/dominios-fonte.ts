@@ -2,7 +2,7 @@
 //   - `FonteDominiosPropria`: o banco MariaDB do cliente. A declaração vem dos metadados (dominios-catalogo.ts); a
 //     leitura filtra o estabelecimento da sessão e a exclusão lógica; a gravação passa pelo Executor do @sgh/nucleo
 //     (trilha, outbox e idempotência na mesma transação; trava otimista pela versao);
-//   - `fonteDominiosMemoria`: a sessão sintética (dev/ci; testes): dois domínios sintéticos com a mesma declaração
+//   - `fonteDominiosMemoria`: a sessão sintética (dev/ci; testes): domínios sintéticos com a mesma declaração
 //     derivada, em memória. Nada vai a banco;
 //   - `fonteDominiosIndisponivel`: fora de dev/ci SEM o núcleo: toda chamada responde 503 (nunca cai na memória).
 // Melhoria: a inativação grava a coluna ativo do próprio domínio (sem tabela paralela "só no novo"); a exclusão física
@@ -659,7 +659,56 @@ export function dominiosSinteticos(): DominioDeclarado[] {
     'Intenção do tratamento oncológico (curativa, paliativa, adjuvante)',
     [...BASICAS, ...AUDITORIA],
   );
-  return [dimensao!, grau!, local!, especialidade!, intencao!];
+  // As formas que as telas do CRUD genérico têm de saber mostrar: número e booleano com padrão, referência opcional e
+  // obrigatória (entre domínios), texto longo e catálogo do próprio sistema (só consulta).
+  const criticidade = declararDominio(
+    'criticidade_area',
+    'HOT',
+    'Classificação de risco da área para limpeza (crítica, semicrítica, não crítica)',
+    [...BASICAS, col('classificacao_sanitaria', 'varchar', { tamanho: 30 }), ...AUDITORIA],
+  );
+  const limpeza = declararDominio(
+    'modalidade_limpeza',
+    'HOT',
+    'Tipo de limpeza (concorrente, terminal, desinfecção) com tempo previsto',
+    [
+      ...BASICAS,
+      col('tipo', 'varchar', { tamanho: 30 }),
+      col('tempo_previsto_minutos', 'smallint', { tipoColuna: 'smallint(5) unsigned' }),
+      col('criticidade_area_id', 'bigint', {
+        nulo: true,
+        temPadrao: true,
+        referencia: 'criticidade_area',
+        comentario: 'Criticidade de área a que se aplica (nulo para todas)',
+      }),
+      col('exige_inspecao', 'tinyint', { tipoColuna: 'tinyint(1)', temPadrao: true }),
+      ...AUDITORIA,
+    ],
+  );
+  const carater = declararDominio(
+    'carater_cirurgia',
+    'CC',
+    'Caráter da cirurgia (eletiva, urgência, emergência, acidente)',
+    [...BASICAS, col('natureza', 'varchar', { tamanho: 30 }), ...AUDITORIA],
+  );
+  const preparo = declararDominio('orientacao_preparo', 'SADT', 'Orientações de preparo do exame', [
+    ...BASICAS,
+    col('texto', 'text', { tamanho: 65_535, comentario: 'Texto entregue ao paciente' }),
+    ...AUDITORIA,
+  ]);
+  const acao = declararDominio('acao_sistema', 'ADM', 'Ações do sistema', [...BASICAS, ...AUDITORIA]);
+  return [
+    dimensao!,
+    grau!,
+    local!,
+    especialidade!,
+    intencao!,
+    criticidade!,
+    limpeza!,
+    carater!,
+    preparo!,
+    acao!,
+  ];
 }
 
 interface LinhaMemoria {
@@ -701,6 +750,34 @@ export function fonteDominiosMemoria(): FonteDominios {
     versao: 1,
     valores: { descricao: 'Curativa (sintética)' },
   });
+  const semear = (tabela: string, codigo: string, valores: Record<string, unknown>): number => {
+    const id = proximo++;
+    linhas.get(tabela)!.push({ id, codigo, ativo: true, versao: 1, valores });
+    return id;
+  };
+  const critica = semear('criticidade_area', 'CRITICA', {
+    descricao: 'Área crítica (sintética)',
+    classificacao_sanitaria: 'critica',
+  });
+  semear('criticidade_area', 'NAO-CRITICA', {
+    descricao: 'Área não crítica (sintética)',
+    classificacao_sanitaria: 'nao_critica',
+  });
+  for (const [codigo, descricao, tempo, criticidade] of [
+    ['CONC', 'Concorrente (sintética)', 30, null],
+    ['TERM', 'Terminal (sintética)', 60, critica],
+    ['DESINF', 'Desinfecção (sintética)', 90, null],
+  ] as const)
+    semear('modalidade_limpeza', codigo, {
+      descricao,
+      tipo: 'limpeza',
+      tempo_previsto_minutos: tempo,
+      criticidade_area_id: criticidade,
+      exige_inspecao: false,
+    });
+  semear('carater_cirurgia', 'ELET', { descricao: 'Eletiva (sintética)', natureza: 'eletiva' });
+  semear('orientacao_preparo', 'JEJUM', { descricao: 'Jejum (sintético)', texto: 'Jejum de 8 horas.' });
+  semear('acao_sistema', 'sintetica.ler', { descricao: 'Ação sintética' });
   const deTabela = (d: DominioDeclarado) => linhas.get(d.tabela) ?? [];
   const paraLinha = (l: LinhaMemoria): Linha => ({
     id: l.id,

@@ -210,6 +210,8 @@
     "src/modulos/acesso/alerta.ts",
     "src/modulos/acesso/aplicacao/copia.spec-util.ts",
     "src/modulos/acesso/emergencia.controller.ts",
+    "src/modulos/acesso/mapa-catalogo.ts",
+    "src/modulos/acesso/mapa-catalogo.spec.ts",
     "src/modulos/documento/aplicacao/emissao.service.ts",
     "src/modulos/documento/documento.controller.ts",
     "src/modulos/documento/fonte.ts",

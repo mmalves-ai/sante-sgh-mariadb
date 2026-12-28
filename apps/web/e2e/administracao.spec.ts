@@ -99,7 +99,7 @@ test.describe('Acesso, organização e auditoria @M10', () => {
     await expect(page).toHaveURL(/busca=SINT\.MEDICO/);
     await page.getByTestId('abrir-usuario-SINT.MEDICO').click();
     await expect(page.getByTestId('ficha-aba-dados')).toHaveAttribute('aria-selected', 'true');
-    for (const aba of ['escopos', 'papeis', 'flags', 'sessoes']) {
+    for (const aba of ['escopos', 'papeis', 'sessoes']) {
       await page.getByTestId(`ficha-aba-${aba}`).click();
       await expect(page.locator(`#ficha-painel-${aba}`)).toBeVisible();
       await semViolacaoAxe(page, `ficha, aba ${aba}`);

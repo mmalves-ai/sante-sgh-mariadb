@@ -28,7 +28,13 @@ test.describe('permissões do legado e quebra de vidro @M06', () => {
     await menu.getByRole('link', { name: /Grupos de usuários e perfis/ }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Grupos de usuários e perfis' })).toBeVisible();
     const linhas = page.getByTestId('tabela-grupos').locator('tbody tr');
-    await expect(linhas).toHaveCount(42);
+    // Todos os grupos que a API devolve, um por linha (a contagem é a da API, nunca fixa: o cadastro cresce).
+    const { grupos } = (await (await page.request.get('/api/acesso/grupos')).json()) as {
+      grupos: { grupo: string }[];
+    };
+    expect(grupos.length).toBeGreaterThanOrEqual(42);
+    await expect(linhas).toHaveCount(grupos.length);
+    for (const g of ['SAME', 'MEDICOS']) expect(grupos.map((x) => x.grupo)).toContain(g);
     await expect(page.getByTestId('tabela-grupos')).toContainText('Caso a caso');
     await semViolacaoAxe(page, 'grupos');
 
@@ -46,7 +52,7 @@ test.describe('permissões do legado e quebra de vidro @M06', () => {
     expect(r.status()).toBe(403);
   });
 
-  test('mapa: a árvore de um módulo do legado com a permissão de cada opção', async ({ page }) => {
+  test('mapa: as ações de um módulo com a permissão de cada uma', async ({ page }) => {
     await entrar(page, 'SINT.GESTOR');
     await page.goto('/administracao/acesso/mapa');
     await expect(
@@ -54,10 +60,13 @@ test.describe('permissões do legado e quebra de vidro @M06', () => {
     ).toBeVisible();
     const seletor = page.getByLabel('Módulo');
     await expect.poll(async () => (await rotulosDoCombo(seletor)).length).toBeGreaterThan(1);
-    await escolher(seletor, '23'); // P.E.P. (sghpep)
+    await escolher(seletor, { rotulo: /^pep \(/ });
     const arvore = page.getByTestId('arvore-mapa');
     await expect(arvore).toContainText('pep.modulo.acessar');
-    await expect(arvore).toContainText('opção inativa');
+    const { modulos } = (await (await page.request.get('/api/acesso/mapa')).json()) as {
+      modulos: { nome: string; opcoes: number }[];
+    };
+    await expect(arvore.locator('li')).toHaveCount(modulos.find((m) => m.nome === 'pep')!.opcoes);
     await semViolacaoAxe(page, 'mapa');
   });
 

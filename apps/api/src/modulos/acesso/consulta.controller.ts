@@ -4,6 +4,7 @@
 import { Controller, Get, Inject, Optional, Query, Req, ServiceUnavailableException } from '@nestjs/common';
 import { EVENTOS_AUDITAVEIS, PERMISSOES_ACESSO } from '@sgh/contratos';
 import { destinoDoGrupo } from '@sgh/dominio-acesso';
+import { mapaDoCatalogo, modulosDoCatalogo } from './mapa-catalogo.js';
 import { ErroProblema } from '../../problema.filter.js';
 import { FONTE_GESTAO, type FonteGestao } from './gestao-fonte.js';
 import { Auditar, Permissao } from '../../autorizacao/decoradores.js';
@@ -34,12 +35,13 @@ export class ConsultaAcessoController {
   private async comCriadosNaMemoria(req: RequisicaoAutorizada, vivos: GrupoTela[]): Promise<GrupoTela[]> {
     const g = this.gestao;
     const s = req.sgh?.sessao;
-    const criados = g?.gruposCriadosNaMemoria?.() ?? [];
-    if (!g || g.destino !== 'memoria' || !criados.length || !s?.rede || !s.estabelecimentoAtivo) return vivos;
+    if (!g || g.destino !== 'memoria' || !s?.rede || !s.estabelecimentoAtivo) return vivos;
     const rede = s.rede;
     const hospital = s.estabelecimentoAtivo;
-    const vistos = new Set(vivos.map((x) => x.grupo));
+    // Sem o núcleo não há lista ao vivo: os grupos são todos os da memória.
     const mem = new Map((await g.grupos(rede, hospital)).map((x) => [x.nome, x]));
+    const criados = this.leitura ? (g.gruposCriadosNaMemoria?.() ?? []) : [...mem.keys()];
+    const vistos = new Set(vivos.map((x) => x.grupo));
     const novos = await Promise.all(
       criados
         .filter((n) => !vistos.has(n) && mem.has(n))
@@ -65,8 +67,10 @@ export class ConsultaAcessoController {
     return [...vivos, ...novos];
   }
 
-  private exigir(req: RequisicaoAutorizada): { l: LeituraAcesso; hospital: string } {
-    if (!this.leitura) throw new ServiceUnavailableException('Núcleo do legado não configurado.');
+  private exigir(req: RequisicaoAutorizada): { l: LeituraAcesso | null; hospital: string } {
+    // Só a gestão em memória (dev/ci) dispensa o núcleo; fora dela, falha fechada.
+    if (!this.leitura && this.gestao?.destino !== 'memoria')
+      throw new ServiceUnavailableException('Núcleo do legado não configurado.');
     const hospital = req.sgh?.sessao.estabelecimentoAtivo;
     if (!hospital) throw new ErroProblema('nao-autenticado', 401, 'Sessão necessária');
     return { l: this.leitura, hospital };
@@ -77,7 +81,7 @@ export class ConsultaAcessoController {
   @Auditar(EVENTOS_AUDITAVEIS.grupoConsultado.codigo)
   async grupos(@Req() req: RequisicaoAutorizada): Promise<{ grupos: GrupoTela[] }> {
     const { l, hospital } = this.exigir(req);
-    return { grupos: await this.comCriadosNaMemoria(req, await l.grupos(hospital)) };
+    return { grupos: await this.comCriadosNaMemoria(req, l ? await l.grupos(hospital) : []) };
   }
 
   @Get('mapa')
@@ -88,10 +92,11 @@ export class ConsultaAcessoController {
     @Query('modulo') modulo?: string,
   ): Promise<{ modulos: Awaited<ReturnType<LeituraAcesso['modulos']>>; nos: NoMapaTela[] }> {
     const { l, hospital } = this.exigir(req);
-    const modulos = await l.modulos(hospital);
+    const modulos = l ? await l.modulos(hospital) : modulosDoCatalogo();
     const id = modulo === undefined || modulo === '' ? null : Number(modulo);
     if (id !== null && (!Number.isInteger(id) || !modulos.some((m) => m.id === id)))
       throw new ErroProblema('entrada-invalida', 400, 'Módulo inválido', 'Escolha um módulo da lista.');
-    return { modulos, nos: id === null ? [] : await l.mapa(hospital, id) };
+    if (id === null) return { modulos, nos: [] };
+    return { modulos, nos: l ? await l.mapa(hospital, id) : mapaDoCatalogo(id) };
   }
 }

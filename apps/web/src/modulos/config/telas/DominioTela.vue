@@ -164,6 +164,8 @@ const textosLongosOriginais = ref<Record<string, string>>({});
 
 // Campos digitados (os demais, fora o texto, escolhem de uma lista: valores vistos ou referência).
 const TIPOS_DIGITADOS = new Set<CampoDescrito['tipo']>(['inteiro', 'decimal', 'data', 'hora']);
+/** Coluna de texto corrido: na caixa de uma linha, o navegador apagaria as quebras de linha ao abrir e salvar. */
+const textoDeVariasLinhas = (c: CampoDescrito): boolean => (c.maxBytes ?? 0) >= 500;
 const rotuloDoCampo = (c: CampoDescrito) =>
   c.aConfirmar ? `${c.rotulo}(${t('dominios.aConfirmar')})` : c.rotulo;
 // Opções de cada campo de escolha do formulário (o texto com referência guarda o código como texto).
@@ -788,6 +790,7 @@ watch(
               v-model="textos[c.campo]!"
               :rotulo="c.rotulo"
               :max-bytes="c.maxBytes ?? 1"
+              :multilinha="textoDeVariasLinhas(c)"
               :obrigatorio="c.obrigatorio"
               :data-testid="`campo-${c.campo}`"
             />

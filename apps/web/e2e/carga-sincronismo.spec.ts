@@ -81,10 +81,12 @@ async function simularApi(page: Page): Promise<void> {
 }
 
 async function entrarComoTotal(page: Page): Promise<void> {
+  // Uma entrada só: o endereço antigo leva à tela principal, e o e-mail abre a conta da plataforma.
   await page.goto('/plataforma/entrar');
-  await page.getByTestId('plataforma-email').fill('plataforma@sintetico.invalid');
-  await page.getByTestId('plataforma-senha').fill(SENHA);
-  await page.getByTestId('plataforma-acessar').click();
+  await expect(page).toHaveURL(/\/entrar$/);
+  await page.getByTestId('campo-login').fill('plataforma@sintetico.invalid');
+  await page.getByTestId('campo-senha').fill(SENHA);
+  await page.getByTestId('botao-entrar').click();
   await expect(page.getByTestId('plataforma-inicio')).toBeVisible();
   await expect(page.getByTestId('link-carga')).toBeVisible();
   await page.getByTestId('abrir-como').click();
