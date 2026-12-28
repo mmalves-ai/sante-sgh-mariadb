@@ -259,6 +259,9 @@ export interface AcomodacaoLida {
   readonly tipo: number | null;
   readonly cobertura: string | null;
   readonly centroCusto: number | null;
+  /** Faixa etária em anos completos; nulo não limita. */
+  readonly idadeMinima: number | null;
+  readonly idadeMaxima: number | null;
   readonly unidade: number;
   readonly unidadeNome: string;
   readonly ativa: boolean;

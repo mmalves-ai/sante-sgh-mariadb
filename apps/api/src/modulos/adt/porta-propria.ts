@@ -762,8 +762,13 @@ export class PortaAdtPropria implements PortaAdt {
         [est],
       );
       const atributos = await l.consultar(
-        `SELECT ${posicao}, lh.sexo_permitido, lh.criticidade FROM leito_hospitalar lh ${juntar}
-          WHERE lh.estabelecimento_id = ? AND lh.excluido_em IS NULL AND (lh.sexo_permitido <> 'qualquer' OR lh.criticidade <> 'baixa')`,
+        // A faixa etária é da acomodação. Máximo de zero dias vindo da migração é campo sem preencher, não limite.
+        `SELECT ${posicao}, lh.sexo_permitido, lh.criticidade, ac.idade_minima_dias,
+                IF(ac.origem = 'migracao' AND ac.idade_maxima_dias = 0, NULL, ac.idade_maxima_dias) AS idade_maxima_dias
+           FROM leito_hospitalar lh ${juntar}
+          WHERE lh.estabelecimento_id = ? AND lh.excluido_em IS NULL
+            AND (lh.sexo_permitido <> 'qualquer' OR lh.criticidade <> 'baixa'
+                 OR ac.idade_minima_dias IS NOT NULL OR ac.idade_maxima_dias IS NOT NULL)`,
         [est],
       );
       const reservas = await l.consultar(
@@ -817,8 +822,8 @@ export class PortaAdtPropria implements PortaAdt {
             a['sexo_permitido'] === 'masculino' || a['sexo_permitido'] === 'feminino'
               ? texto(a['sexo_permitido'])
               : null,
-          idadeMinima: null,
-          idadeMaxima: null,
+          idadeMinima: anosDaFaixa(a['idade_minima_dias']),
+          idadeMaxima: anosDaFaixa(a['idade_maxima_dias']),
           criticidade:
             CRITICIDADES.indexOf(texto(a['criticidade']) as (typeof CRITICIDADES)[number]) + 1 || null,
         })),
@@ -1586,6 +1591,9 @@ export class PortaAdtPropria implements PortaAdt {
 
 /** Idade da tela (anos, 0 a 130) → dias do atributo do tipo de acomodação (o banco guarda a faixa etária em dias). */
 const DIAS_POR_ANO = 365;
+/** A faixa etária gravada em dias, em anos completos (a idade do paciente é comparada em anos). */
+const anosDaFaixa = (d: unknown): number | null =>
+  d === null || d === undefined ? null : Math.floor(Number(d) / DIAS_POR_ANO);
 const anosParaDias = (anos: number | null | undefined): number | null =>
   anos === null || anos === undefined ? null : anos * DIAS_POR_ANO;
 

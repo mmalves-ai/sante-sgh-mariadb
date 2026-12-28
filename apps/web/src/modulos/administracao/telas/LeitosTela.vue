@@ -79,10 +79,28 @@ async function situacaoAcomodacao(bloco: string, a: AcomodacaoTela, inativar: bo
   });
 }
 
+/** A faixa etária atendida, por extenso; vazia sem limite. */
+function faixaIdade(a: AcomodacaoTela): string {
+  if (a.idadeMinima !== null && a.idadeMaxima !== null)
+    return t('adm.leitos.faixaIdade', { a: a.idadeMinima, b: a.idadeMaxima });
+  if (a.idadeMinima !== null) return t('adm.leitos.aPartirDe', { a: a.idadeMinima });
+  return a.idadeMaxima !== null ? t('adm.leitos.ateAnos', { b: a.idadeMaxima }) : '';
+}
+
 // ── Alterar acomodação (só o que mudou, com a versão lida) ──
 const dialogoAlterar = ref(false);
 const alterando = ref<{ bloco: string; a: AcomodacaoTela } | null>(null);
-const edicao = ref({ nome: '', andar: '', leitos: '', sexo: '', tipo: '', cobertura: '', centroCusto: '' });
+const edicao = ref({
+  nome: '',
+  andar: '',
+  leitos: '',
+  sexo: '',
+  tipo: '',
+  cobertura: '',
+  centroCusto: '',
+  idadeMinima: '',
+  idadeMaxima: '',
+});
 function abrirAlterar(bloco: string, a: AcomodacaoTela): void {
   alterando.value = { bloco, a };
   edicao.value = {
@@ -93,6 +111,8 @@ function abrirAlterar(bloco: string, a: AcomodacaoTela): void {
     tipo: String(a.tipo ?? ''),
     cobertura: a.cobertura ?? '',
     centroCusto: String(a.centroCusto ?? ''),
+    idadeMinima: String(a.idadeMinima ?? ''),
+    idadeMaxima: String(a.idadeMaxima ?? ''),
   };
   dialogoAlterar.value = true;
 }
@@ -112,6 +132,9 @@ async function alterarAcomodacao(): Promise<void> {
     ...(x.centroCusto !== String(a.centroCusto ?? '')
       ? { centroCusto: x.centroCusto ? Number(x.centroCusto) : null }
       : {}),
+    // Vazio tira o limite de idade.
+    ...((num(x.idadeMinima) ?? null) !== a.idadeMinima ? { idadeMinima: num(x.idadeMinima) ?? null } : {}),
+    ...((num(x.idadeMaxima) ?? null) !== a.idadeMaxima ? { idadeMaxima: num(x.idadeMaxima) ?? null } : {}),
   });
   if (ok) dialogoAlterar.value = false;
 }
@@ -278,6 +301,7 @@ async function incluirLeito(): Promise<void> {
               :data-testid="`acomodacao-${b.bloco}-${a.acomodacao}`"
             >
               {{ t('adm.leitos.acomodacao', { codigo: a.acomodacao, nome: a.nome }) }} · {{ a.unidadeNome }} ·
+              <template v-if="faixaIdade(a)">{{ faixaIdade(a) }} ·</template>
               <template v-if="!a.ativa">{{ t('adm.leitos.acomodacaoInativa') }} ·</template>
               {{
                 t('adm.leitos.leitosDaAcomodacao', {
@@ -583,6 +607,28 @@ async function incluirLeito(): Promise<void> {
           :opcoes="opcoesCentroCusto"
           data-testid="alt-cc"
         />
+        <div class="campo">
+          <label for="alt-idmin">{{ t('adm.leitos.idadeMinima') }}</label>
+          <input
+            id="alt-idmin"
+            v-model="edicao.idadeMinima"
+            type="number"
+            min="0"
+            max="150"
+            data-testid="alt-idmin"
+          />
+        </div>
+        <div class="campo">
+          <label for="alt-idmax">{{ t('adm.leitos.idadeMaxima') }}</label>
+          <input
+            id="alt-idmax"
+            v-model="edicao.idadeMaxima"
+            type="number"
+            min="0"
+            max="150"
+            data-testid="alt-idmax"
+          />
+        </div>
         <SenhaConfirmacao v-model="senha" testid="alt-senha" />
         <div class="acoes">
           <SanteBotao :rotulo="t('adm.comum.salvar')" tipo="submit" data-testid="salvar-alteracao" />

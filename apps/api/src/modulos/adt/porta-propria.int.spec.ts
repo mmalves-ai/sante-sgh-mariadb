@@ -3,6 +3,7 @@
 // solicitacao_limpeza, periodo_situacao_leito, alta_medica, inspecao_limpeza), a `versao`, a situação atual do leito, a
 // trilha (entidade real) e a mensagem de saída; as recusas (versão velha, leito ocupado, leito em higienização,
 // paciente já internado, outro estabelecimento) e a idempotência da gravação direta. SGH_NUCLEO_SEM_BANCO=1 pula.
+import { compativelComPaciente } from '@sgh/dominio-internacao';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   CLIENTE_ADT,
@@ -515,6 +516,29 @@ describe.skipIf(SEM_BANCO_ADT)(`porta própria da internação (MariaDB, cliente
     await expect(gravar({ chave: '999999999', sexo: 'feminino' })).rejects.toSatisfy(
       (e) => codigoDe(e) === 'tipo-acomodacao-inexistente',
     );
+  });
+
+  it('a faixa etária da acomodação vale para os leitos dela no mapa; máximo zero da migração não é limite', async () => {
+    const faixa = (minima: number | null, maxima: number | null, origem = 'sistema') =>
+      M().nucleo.escrever({ cliente: CLIENTE_ADT, correlacao: 'teste-adt' }, (e) =>
+        e.executar(
+          "UPDATE acomodacao SET idade_minima_dias = ?, idade_maxima_dias = ?, origem = ? WHERE estabelecimento_id = ? AND codigo = 'Q1'",
+          [minima, maxima, origem, M().est],
+        ),
+      );
+    const doLeito = async () =>
+      (await porta.estadosDoMapa(contextoAdt(M()))).atributos.find((a) => a.chave === 'B1|Q1|02');
+    try {
+      await faixa(null, 12 * 365);
+      const a = await doLeito();
+      expect(a).toMatchObject({ idadeMinima: null, idadeMaxima: 12 });
+      expect(compativelComPaciente(a!, { sexo: null, idade: 40 })).toBe('Leito para pacientes até 12 anos.');
+      expect(compativelComPaciente(a!, { sexo: null, idade: 12 })).toBeNull();
+      await faixa(0, 0, 'migracao');
+      expect(await doLeito()).toMatchObject({ idadeMinima: 0, idadeMaxima: null });
+    } finally {
+      await faixa(null, null);
+    }
   });
 
   it('registro do arquivo de prontuários sem movimento: ocorrência gravada; motivo, aval do descarte e outra conta recusam', async () => {

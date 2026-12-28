@@ -55,6 +55,9 @@ export const esquemaAcomodacaoTela = z.object({
   /** Que tipo de cobertura pode ocupar (COBERTURAS_ACOMODACAO). */
   cobertura: z.string().nullable(),
   centroCusto: z.number().int().nullable(),
+  /** Faixa etária em anos completos; nulo não limita. */
+  idadeMinima: z.number().int().nullable(),
+  idadeMaxima: z.number().int().nullable(),
   /** Unidade de internação (id e nome) a que a acomodação pertence. */
   unidade: z.number().int(),
   unidadeNome: z.string(),
@@ -174,6 +177,9 @@ export const esquemaAlterarAcomodacao = z
     cobertura: caracteristicas.cobertura.optional(),
     /** Nulo tira o centro de custo; sem valor, não muda. */
     centroCusto: idBanco.nullable().optional(),
+    /** Nulo tira o limite de idade; sem valor, não muda (a ordem da faixa é conferida com a gravada). */
+    idadeMinima: z.number().int().min(0).max(150).nullable().optional(),
+    idadeMaxima: z.number().int().min(0).max(150).nullable().optional(),
   })
   .strict();
 export type AlterarAcomodacaoEntrada = z.infer<typeof esquemaAlterarAcomodacao>;

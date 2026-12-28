@@ -55,6 +55,8 @@ interface UsuarioMem {
 /** A única unidade de internação da memória (id). */
 const UNIDADE_SINTETICA = 1;
 
+const anosOuNulo = (v: unknown): number | null => (v == null ? null : Number(v));
+
 interface AcomodacaoMem {
   readonly bloco: string;
   readonly acomodacao: string;
@@ -65,6 +67,8 @@ interface AcomodacaoMem {
   tipo: number;
   cobertura: string;
   centroCusto: number | null;
+  idadeMinima: number | null;
+  idadeMaxima: number | null;
   ativa: boolean;
 }
 
@@ -180,6 +184,8 @@ export class EstadoM10Sintetico {
         tipo: 1,
         cobertura: 'todas',
         centroCusto: 300100,
+        idadeMinima: null,
+        idadeMaxima: null,
         ativa: true,
       });
     ac('INT-1', '101', 'Apartamento 101', 2);
@@ -279,6 +285,8 @@ const versaoAcomodacao = (a: AcomodacaoMem) =>
     a.sexo,
     String(a.tipo),
     a.cobertura,
+    a.idadeMinima,
+    a.idadeMaxima,
     a.ativa,
   ]);
 
@@ -442,6 +450,8 @@ function aplicarM10(nome: string, e: Record<string, unknown>, operador: string):
         tipo: Number(e['tipo']),
         cobertura: String(e['cobertura']),
         centroCusto: e['centroCusto'] == null ? null : Number(e['centroCusto']),
+        idadeMinima: anosOuNulo(e['idadeMinima']),
+        idadeMaxima: anosOuNulo(e['idadeMaxima']),
         ativa: true,
       });
       return { id: m.novoId() };
@@ -473,6 +483,12 @@ function aplicarM10(nome: string, e: Record<string, unknown>, operador: string):
         a.ativa = !inativar;
         return { id: 0 };
       }
+      const minima = e['idadeMinima'] === undefined ? a.idadeMinima : anosOuNulo(e['idadeMinima']);
+      const maxima = e['idadeMaxima'] === undefined ? a.idadeMaxima : anosOuNulo(e['idadeMaxima']);
+      if (minima !== null && maxima !== null && maxima < minima)
+        throw recusa('idade-invertida', 'A idade máxima é menor que a idade mínima.');
+      a.idadeMinima = minima;
+      a.idadeMaxima = maxima;
       if (e['nome'] !== undefined) a.nome = String(e['nome']);
       if (e['sexo'] !== undefined) a.sexo = String(e['sexo']);
       if (e['tipo'] !== undefined) a.tipo = Number(e['tipo']);
@@ -1053,6 +1069,8 @@ export function fonteAdministracaoMemoria(
           tipo: a.tipo,
           cobertura: a.cobertura || null,
           centroCusto: a.centroCusto,
+          idadeMinima: a.idadeMinima,
+          idadeMaxima: a.idadeMaxima,
           unidade: UNIDADE_SINTETICA,
           unidadeNome: 'Internação (sintética)',
           ativa: a.ativa,

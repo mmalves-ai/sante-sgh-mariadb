@@ -25,7 +25,7 @@ import {
 } from '@sgh/nucleo';
 import { z } from 'zod';
 import { ErroProblema } from '../../problema.filter.js';
-import { faixaInvertida } from './dominios-estrutura.js';
+import { faixaInvertida, marcasDoTipo } from './dominios-estrutura.js';
 import {
   type CampoDominio,
   type ColunaMeta,
@@ -207,6 +207,21 @@ async function conferirEstrutura(
       acima = Number(p?.acima ?? 0);
     }
   }
+}
+
+/** A mudança do tipo leva as marcas que ele define (a tela reenvia as marcas antigas junto com o tipo novo). */
+async function marcasNaAlteracao(
+  tx: Pick<Leitor, 'uma'>,
+  d: DominioDeclarado,
+  valores: Record<string, unknown>,
+  id: number,
+): Promise<Record<string, unknown>> {
+  if (!d.estrutura?.marcas || valores['tipo'] === undefined) return {};
+  const colunas = ['tipo', ...Object.keys(d.estrutura.marcas)].map((c) => conferirNome(c));
+  const atual = await tx.uma(`SELECT ${colunas.join(', ')} FROM ${conferirNome(d.tabela)} WHERE id = ?`, [
+    id,
+  ]);
+  return atual ? marcasDoTipo(d.estrutura, valores, atual) : {};
 }
 
 /** O que impede a inativação do cadastro de estrutura (algo ativo ainda pendurado nele). */
@@ -481,7 +496,7 @@ export class FonteDominiosPropria implements FonteDominios {
           await conferirEstrutura(tx, d, e.valores, null);
           const id = await tx.incluir(d.tabela, {
             ...e.valores,
-            ...d.estrutura?.completar?.(e.valores),
+            ...(d.estrutura ? marcasDoTipo(d.estrutura, e.valores, null) : {}),
             ativo: true,
             ...(d.porEstabelecimento && d.estabelecimentoObrigatorio ? { estabelecimento_id: est } : {}),
           });
@@ -500,7 +515,7 @@ export class FonteDominiosPropria implements FonteDominios {
         const inativa = verbo === 'inativar';
         const valores =
           verbo === 'alterar'
-            ? e.valores
+            ? { ...e.valores, ...(await marcasNaAlteracao(tx, d, e.valores, id)) }
             : {
                 ativo: !inativa,
                 ...(d.estrutura?.registraDesativacao

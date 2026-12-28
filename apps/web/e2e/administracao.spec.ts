@@ -323,10 +323,12 @@ test.describe('Acesso, organização e auditoria @M10', () => {
     await page.getByTestId('alterar-acomodacao-INT-1-102').click();
     await page.getByTestId('alt-nome').fill('Enfermaria E2E');
     await page.getByTestId('alt-qtd').fill('6');
+    await page.getByTestId('alt-idmax').fill('12');
     await page.getByTestId('alt-senha').fill(SENHA);
     await semViolacaoAxe(page, 'alterar acomodação');
     await page.getByTestId('salvar-alteracao').click();
     await expect(page.getByTestId('acomodacao-INT-1-102')).toContainText('Enfermaria E2E');
+    await expect(page.getByTestId('acomodacao-INT-1-102')).toContainText('até 12 anos');
     // Leito novo: andar (vem da acomodação), ramal e a senha.
     await page.getByTestId('novo-leito-INT-1-102').click();
     await page.getByTestId('leito-codigo').fill('E2E');

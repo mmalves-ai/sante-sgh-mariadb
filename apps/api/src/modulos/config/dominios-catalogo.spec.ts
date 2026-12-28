@@ -47,7 +47,7 @@ const COLUNAS = [
   col('versao', 'int', { temPadrao: true }),
 ];
 
-import { CADASTROS_ESTRUTURA, faixaInvertida } from './dominios-estrutura.js';
+import { CADASTROS_ESTRUTURA, faixaInvertida, marcasDoTipo } from './dominios-estrutura.js';
 describe('declaração do domínio pelos metadados', () => {
   const d = declararDominio('exemplo_dominio', 'CAD', 'Exemplos de domínio', COLUNAS)!;
 
@@ -362,6 +362,37 @@ describe('cadastros de estrutura (bloco, unidade de internação, centro de cust
       ),
     ).toEqual({ codigo: 'A', nome: 'B', tipo: 'outro' });
     expect(() => valoresParaBanco(setor, { numeracaoAutomatica: null }, 'alterar')).toThrow(ErroValorCampo);
+  });
+
+  it('as marcas seguem o tipo na inclusão e quando ele muda; a escolha da pessoa prevalece', () => {
+    const u = CADASTROS_ESTRUTURA['unidade_internacao']!;
+    const nada = { intensiva: 0, semi_intensiva: 0, hospital_dia: 0 };
+    expect(marcasDoTipo(u, { tipo: 'uti_adulto', hospital_dia: true }, null)).toEqual({
+      intensiva: true,
+      semi_intensiva: false,
+    });
+    // A tela reenvia "não" (o gravado) junto com o tipo novo: a marca segue o tipo.
+    expect(
+      marcasDoTipo(u, { tipo: 'uti_adulto', intensiva: false }, { tipo: 'enfermaria', ...nada }),
+    ).toMatchObject({ intensiva: true });
+    expect(
+      marcasDoTipo(u, { tipo: 'enfermaria', intensiva: true }, { tipo: 'uti_adulto', ...nada, intensiva: 1 }),
+    ).toMatchObject({ intensiva: false });
+    // Mudada agora pela pessoa, ou já diferente do tipo antigo: fica como ela decidiu.
+    expect(
+      marcasDoTipo(u, { tipo: 'isolamento', intensiva: true }, { tipo: 'enfermaria', ...nada }),
+    ).not.toHaveProperty('intensiva');
+    expect(
+      marcasDoTipo(
+        u,
+        { tipo: 'apartamento', intensiva: true },
+        { tipo: 'enfermaria', ...nada, intensiva: 1 },
+      ),
+    ).not.toHaveProperty('intensiva');
+    expect(marcasDoTipo(u, { tipo: 'enfermaria' }, { tipo: 'enfermaria', ...nada, intensiva: 1 })).toEqual(
+      {},
+    );
+    expect(marcasDoTipo(u, { descricao: 'X' }, { tipo: 'uti_adulto', ...nada })).toEqual({});
   });
 
   it('a faixa invertida é apontada; vazio não limita e a data do banco compara com o texto da tela', () => {

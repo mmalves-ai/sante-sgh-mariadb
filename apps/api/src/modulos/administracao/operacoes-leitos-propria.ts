@@ -18,8 +18,14 @@ const num = (v: unknown): number => Number(v);
 const bool = (v: unknown): boolean => v === true || num(v) === 1;
 /** O banco guarda a faixa etária em dias (a mesma conversão dos atributos do tipo de acomodação). */
 const dias = (anos: number | null | undefined): number | null => (anos == null ? null : anos * 365);
+/** A faixa etária gravada, em anos completos, como a tela a mostra. */
+export const anosDaFaixa = (d: unknown): number | null => (d == null ? null : Math.floor(num(d) / 365));
+/** A faixa etária da acomodação `a`: máximo de zero dias vindo da migração é campo sem preencher, não limite. */
+export const IDADES_ACOMODACAO_SQL = `a.idade_minima_dias,
+            IF(a.origem = 'migracao' AND a.idade_maxima_dias = 0, NULL, a.idade_maxima_dias) AS idade_maxima_dias`;
 /** O sexo da acomodação no vocabulário do leito. */
 const SEXO_DO_LEITO: Readonly<Record<string, string>> = { feminino: 'feminino', masculino: 'masculino' };
+const sexoDoLeito = (daAcomodacao: unknown): string => SEXO_DO_LEITO[String(daAcomodacao)] ?? 'qualquer';
 
 interface ChaveAcomodacao {
   readonly bloco: string;
@@ -73,7 +79,8 @@ const conferirCategoria = (tx: TxOperacao, id: number) =>
 /** A acomodação travada para a gravação (a unidade e o código a identificam; o bloco confere). */
 async function acomodacaoTravada(tx: TxOperacao, e: ChaveAcomodacao) {
   const [a] = await tx.consultarParaAtualizar(
-    `SELECT a.id, a.versao, a.ativo, a.sexo_permitido, a.bloco_internacao_id
+    `SELECT a.id, a.versao, a.ativo, a.sexo_permitido, a.bloco_internacao_id,
+            ${IDADES_ACOMODACAO_SQL}
        FROM acomodacao a JOIN bloco_internacao b ON b.id = a.bloco_internacao_id
       WHERE a.estabelecimento_id = ? AND a.unidade_internacao_id = ? AND a.codigo = ? AND b.codigo = ?
         AND a.excluido_em IS NULL`,
@@ -174,7 +181,7 @@ const incluirAcomodacao = definirOperacao({
 
 const alterarAcomodacao = definirOperacao({
   nome: 'organizacao.alterar_acomodacao',
-  tabelas: ['acomodacao'],
+  tabelas: ['acomodacao', 'leito_hospitalar'],
   entrada: esquemaAlterarAcomodacao,
   acao: 'alteracao',
   async gravar(tx, e) {
@@ -182,6 +189,12 @@ const alterarAcomodacao = definirOperacao({
     const versao = conferirVersao(a, e.versao);
     if (e.tipo !== undefined) await conferirCategoria(tx, e.tipo);
     if (e.centroCusto != null) await conferirCentro(tx, e.centroCusto);
+    const minima = e.idadeMinima === undefined ? a['idade_minima_dias'] : dias(e.idadeMinima);
+    const maxima = e.idadeMaxima === undefined ? a['idade_maxima_dias'] : dias(e.idadeMaxima);
+    if (minima != null && maxima != null && num(maxima) < num(minima))
+      throw recusa('idade-invertida', 'A idade máxima é menor que a idade mínima.', {
+        campos: ['idadeMaxima'],
+      });
     const valores = {
       ...(e.nome !== undefined ? { nome: e.nome } : {}),
       ...(e.leitos !== undefined ? { quantidade_leitos: e.leitos } : {}),
@@ -190,8 +203,22 @@ const alterarAcomodacao = definirOperacao({
       ...(e.tipo !== undefined ? { categoria_acomodacao_id: e.tipo } : {}),
       ...(e.cobertura !== undefined ? { abrangencia_cobertura: e.cobertura } : {}),
       ...(e.centroCusto !== undefined ? { centro_custo_id: e.centroCusto } : {}),
+      ...(e.idadeMinima !== undefined ? { idade_minima_dias: dias(e.idadeMinima) } : {}),
+      ...(e.idadeMaxima !== undefined ? { idade_maxima_dias: dias(e.idadeMaxima) } : {}),
     };
     if (Object.keys(valores).length) await tx.alterar('acomodacao', num(a['id']), versao, valores);
+    // A internação confere o sexo do leito: o leito que seguia a acomodação continua seguindo; o que tem sexo próprio
+    // (definido no mapa de leitos) fica como está.
+    const antes = sexoDoLeito(a['sexo_permitido']);
+    if (e.sexo !== undefined && sexoDoLeito(e.sexo) !== antes)
+      for (const l of await tx.consultarParaAtualizar(
+        `SELECT id, versao FROM leito_hospitalar
+          WHERE acomodacao_id = ? AND sexo_permitido = ? AND excluido_em IS NULL ORDER BY id`,
+        [a['id'], antes],
+      ))
+        await tx.alterar('leito_hospitalar', num(l['id']), num(l['versao']), {
+          sexo_permitido: sexoDoLeito(e.sexo),
+        });
     return { id: num(a['id']) };
   },
   alvo: (_e, r) => ({ tabela: 'acomodacao', id: r.id }),
@@ -220,6 +247,22 @@ const situacaoAcomodacao = (inativar: boolean) =>
         ))
       )
         throw recusa('acomodacao-com-leitos', 'A acomodação tem leitos ativos: inative-os antes.');
+      if (!inativar) {
+        // Como na inclusão: não há acomodação ativa em bloco ou unidade inativos (o bloco travado espera a inativação).
+        const [b] = await tx.consultarParaAtualizar(
+          'SELECT id FROM bloco_internacao WHERE id = ? AND ativo AND excluido_em IS NULL',
+          [a['bloco_internacao_id']],
+        );
+        if (!b) throw recusa('bloco-inativo', 'O bloco está inativo: reative-o antes.');
+        await conferirAtivo(
+          tx,
+          'unidade_internacao',
+          e.unidade,
+          'unidade-inativa',
+          'A unidade de internação está inativa: reative-a antes.',
+          'unidade',
+        );
+      }
       await tx.alterar('acomodacao', num(a['id']), versao, { ativo: !inativar });
       return { id: num(a['id']) };
     },
@@ -248,7 +291,7 @@ const incluirLeito = definirOperacao({
       codigo: e.leito,
       andar: e.andar,
       ramal: e.ramal === undefined ? null : String(e.ramal),
-      sexo_permitido: SEXO_DO_LEITO[String(a['sexo_permitido'])] ?? 'qualquer',
+      sexo_permitido: sexoDoLeito(a['sexo_permitido']),
       situacao_leito_id: await situacaoBase(tx, 'livre'),
       data_ativacao: await hojeNoHospital(tx),
     });

@@ -274,6 +274,8 @@ describe.skipIf(SEM_BANCO)('cadastros de estrutura do hospital novo no banco pr�
       tipo: ids.cat,
       cobertura: 'publica',
       centroCusto: ids.centro,
+      idadeMinima: 14,
+      idadeMaxima: null,
       unidadeNome: 'Clínica médica',
       ativa: true,
       versao: 1,
@@ -285,9 +287,14 @@ describe.skipIf(SEM_BANCO)('cadastros de estrutura do hospital novo no banco pr�
         ],
       ),
     ).toBe(5110);
+    expect(await codigo(gravar('alterarAcomodacao', { ...chave, versao: '1', idadeMaxima: 13 }))).toBe(
+      'idade-invertida',
+    );
     await gravar('alterarAcomodacao', {
       ...chave,
       versao: '1',
+      idadeMinima: null,
+      idadeMaxima: 12,
       nome: 'Enfermaria 201',
       leitos: 3,
       centroCusto: null,
@@ -298,6 +305,8 @@ describe.skipIf(SEM_BANCO)('cadastros de estrutura do hospital novo no banco pr�
       leitosPrevistos: 3,
       centroCusto: null,
       cobertura: 'todas',
+      idadeMinima: null,
+      idadeMaxima: 12,
       versao: 2,
     });
     expect(await codigo(gravar('alterarAcomodacao', { ...chave, versao: '1', nome: 'Velha' }))).toBe(
@@ -346,6 +355,75 @@ describe.skipIf(SEM_BANCO)('cadastros de estrutura do hospital novo no banco pr�
     await gravar('reativarAcomodacao', { ...chave, versao: '3' });
     await gravar('reativarLeito', { id: l.id, versao: '3' });
     expect(await linha()).toMatchObject({ situacao_base: 'livre', desativado: 0 });
+  });
+
+  it('mudar o sexo da acomodação muda o dos leitos que a seguiam; o leito com sexo próprio fica como está', async () => {
+    const chave = { bloco: 'B1', unidade: ids.unidade, acomodacao: '201' };
+    await gravar('incluirLeito', { ...chave, leito: 'B', andar: 2 });
+    const b = await leito('B');
+    await nucleo.escrever({ cliente: CLIENTE, correlacao: 'teste-estrl' }, (e) =>
+      e.executar("UPDATE leito_hospitalar SET sexo_permitido = 'qualquer' WHERE id = ?", [b.id]),
+    );
+    const sexos = async () => {
+      const r: Record<string, string> = {};
+      for (const c of ['A', 'B'])
+        r[c] = String(
+          (await um('SELECT sexo_permitido AS s FROM leito_hospitalar WHERE id = ?', [(await leito(c)).id]))![
+            's'
+          ],
+        );
+      return r;
+    };
+    const mudar = async (sexo: string) =>
+      gravar('alterarAcomodacao', { ...chave, versao: String((await acomodacao('201')).versao), sexo });
+    expect(await sexos()).toEqual({ A: 'feminino', B: 'qualquer' });
+    await mudar('masculino');
+    expect(await sexos()).toEqual({ A: 'masculino', B: 'qualquer' });
+    await mudar('indiferente');
+    expect(await sexos()).toEqual({ A: 'qualquer', B: 'qualquer' });
+    await mudar('feminino');
+    expect(await sexos()).toEqual({ A: 'feminino', B: 'feminino' });
+  });
+
+  it('acomodação não é reativada em bloco ou unidade inativos', async () => {
+    const chave = { bloco: 'B1', unidade: ids.unidade, acomodacao: '201' };
+    const b = await cadastro('bloco_internacao');
+    const u = await cadastro('unidade_internacao');
+    const situacao = async (c: typeof b, item: string, ativo: boolean) =>
+      c.situacao(item, Number((await c.item(item))!.versao), ativo);
+    const reativar = async () =>
+      codigo(gravar('reativarAcomodacao', { ...chave, versao: String((await acomodacao('201')).versao) }));
+    for (const c of ['A', 'B']) {
+      const l = await leito(c);
+      await gravar('inativarLeito', { id: l.id, versao: String(l.versao) });
+    }
+    await gravar('inativarAcomodacao', { ...chave, versao: String((await acomodacao('201')).versao) });
+    await situacao(u, 'U1', false);
+    await situacao(b, 'B1', false);
+    expect(await reativar()).toBe('bloco-inativo');
+    await situacao(b, 'B1', true);
+    expect(await reativar()).toBe('unidade-inativa');
+    await situacao(u, 'U1', true);
+    expect(await reativar()).toBe('gravou');
+    expect(await acomodacao('201')).toMatchObject({ ativa: true });
+  });
+
+  it('unidade que muda de tipo leva a marca de terapia intensiva, mesmo com a tela reenviando a antiga', async () => {
+    const u = await cadastro('unidade_internacao');
+    await u.incluir({
+      codigo: 'U3',
+      descricao: 'Ala nova',
+      tipo: 'enfermaria',
+      unidadeAssistencialId: ids.ua,
+      intensiva: 'nao',
+    });
+    await u.alterar('U3', 1, { tipo: 'uti_adulto', intensiva: 'nao', semiIntensiva: 'nao' });
+    expect((await u.item('U3'))!.valores).toMatchObject({ tipo: 'uti_adulto', intensiva: 'sim' });
+    await u.alterar('U3', 2, { tipo: 'semi_intensiva', intensiva: 'sim', semiIntensiva: 'nao' });
+    expect((await u.item('U3'))!.valores).toMatchObject({ intensiva: 'nao', semiIntensiva: 'sim' });
+    // Sem mudar o tipo, vale o que a pessoa marcou.
+    await u.alterar('U3', 3, { tipo: 'semi_intensiva', intensiva: 'sim' });
+    expect((await u.item('U3'))!.valores).toMatchObject({ intensiva: 'sim', semiIntensiva: 'sim' });
   });
 
   it('setor de diagnóstico: inclui, lê igual, altera, inativa com a data e reativa', async () => {

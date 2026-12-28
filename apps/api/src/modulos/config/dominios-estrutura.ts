@@ -38,8 +38,8 @@ export interface CadastroEstrutura {
   readonly impedimentos?: readonly ImpedimentoInativacao[];
   /** A tabela guarda quando e por quem o registro foi desativado. */
   readonly registraDesativacao?: boolean;
-  /** Valores que a inclusão deduz quando a pessoa não os informou. */
-  readonly completar?: (valores: Readonly<Record<string, unknown>>) => Record<string, unknown>;
+  /** Marcas (sim ou não) que o tipo do registro define: a coluna da marca e os tipos em que ela é sim. */
+  readonly marcas?: Readonly<Record<string, readonly string[]>>;
 }
 
 const op = (valor: string, rotulo: string) => ({ valor, rotulo });
@@ -134,14 +134,11 @@ export const CADASTROS_ESTRUTURA: Readonly<Record<string, CadastroEstrutura>> = 
         mensagem: 'A unidade tem acomodações ativas: inative-as antes.',
       },
     ],
-    // O tipo já diz se a unidade é intensiva, semi-intensiva ou hospital-dia: a marca segue o tipo quando não veio.
-    completar: (v) => {
-      const tipo = String(v['tipo'] ?? '');
-      return {
-        intensiva: v['intensiva'] ?? tipo.startsWith('uti_'),
-        semi_intensiva: v['semi_intensiva'] ?? tipo === 'semi_intensiva',
-        hospital_dia: v['hospital_dia'] ?? tipo === 'hospital_dia',
-      };
+    // O tipo já diz se a unidade é intensiva, semi-intensiva ou hospital-dia: a marca segue o tipo (marcasDoTipo).
+    marcas: {
+      intensiva: ['uti_adulto', 'uti_pediatrica', 'uti_neonatal'],
+      semi_intensiva: ['semi_intensiva'],
+      hospital_dia: ['hospital_dia'],
     },
   },
   centro_custo: {
@@ -211,6 +208,33 @@ export const CADASTROS_ESTRUTURA: Readonly<Record<string, CadastroEstrutura>> = 
     registraDesativacao: true,
   },
 };
+
+/**
+ * As marcas que o tipo define. Na inclusão (sem `atual`), a que a pessoa não respondeu. Na alteração, só quando o tipo
+ * muda: a marca que seguia o tipo antigo passa a seguir o novo; a que a pessoa mudou agora, ou que já era diferente
+ * do tipo, fica como ela decidiu.
+ */
+export function marcasDoTipo(
+  c: CadastroEstrutura,
+  valores: Readonly<Record<string, unknown>>,
+  atual: Readonly<Record<string, unknown>> | null,
+): Record<string, boolean> {
+  const sim = (v: unknown) => v === true || Number(v) === 1;
+  const r: Record<string, boolean> = {};
+  const tipo = String(valores['tipo'] ?? '');
+  if (atual && (!tipo || tipo === String(atual['tipo']))) return r;
+  for (const [marca, tipos] of Object.entries(c.marcas ?? {})) {
+    const veio = valores[marca];
+    if (!atual) {
+      if (veio === undefined || veio === null) r[marca] = tipos.includes(tipo);
+      continue;
+    }
+    const antes = sim(atual[marca]);
+    const mudouAgora = veio !== undefined && veio !== null && sim(veio) !== antes;
+    if (!mudouAgora && antes === tipos.includes(String(atual['tipo']))) r[marca] = tipos.includes(tipo);
+  }
+  return r;
+}
 
 /** A primeira faixa invertida nos valores (os gravados com os novos por cima), ou null. */
 export function faixaInvertida(

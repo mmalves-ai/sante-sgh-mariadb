@@ -42,12 +42,6 @@ import { PERMISSOES_M10_CODIGOS } from '@sgh/contratos';
 import { conferirUltimoGestor, mensagemUltimoGestor } from '@sgh/dominio-acesso';
 import { z } from 'zod';
 import { ErroProblema } from '../../problema.filter.js';
-import {
-  NOMES_OPERACOES_PERFIL_ACESSO,
-  NOMES_OPERACOES_PROFISSIONAL_USUARIO,
-  OPERACOES_PERFIL_ACESSO,
-  OPERACOES_PROFISSIONAL_USUARIO,
-} from './operacoes-perfil-acesso-propria.js';
 import { NOMES_OPERACOES_USUARIO_PROPRIA, OPERACOES_USUARIO_PROPRIA } from './operacoes-usuario-propria.js';
 import {
   NOMES_OPERACOES_VINCULO_USUARIO_PROPRIA,
@@ -58,17 +52,17 @@ import {
   OPERACOES_IMPRESSAO_PROPRIA,
 } from './operacoes-impressao-propria.js';
 import {
-  anosDaFaixa,
-  IDADES_ACOMODACAO_SQL,
-  NOMES_OPERACOES_LEITOS_PROPRIA,
-  OPERACOES_LEITOS_PROPRIA,
-} from './operacoes-leitos-propria.js';
-import {
   lerPreferenciasDoUsuario,
   NOMES_OPERACOES_PREFERENCIAS_PROPRIA,
   OPERACOES_PREFERENCIAS_PROPRIA,
 } from './operacoes-preferencias-propria.js';
 import { CODIGOS_PAPEL, PERFIL_GESTOR_ACESSOS } from '../acesso/gestao-tipos.js';
+import {
+  anosDaFaixa,
+  IDADES_ACOMODACAO_SQL,
+  NOMES_OPERACOES_LEITOS_PROPRIA,
+  OPERACOES_LEITOS_PROPRIA,
+} from './operacoes-leitos-propria.js';
 import type { FonteAdministracao } from './fonte.js';
 import {
   type AcaoMenu,
@@ -174,9 +168,6 @@ export const OPERACOES_IMPLEMENTADAS = [
   ...NOMES_OPERACOES_LEITOS_PROPRIA,
   // Preferências da própria conta (01-ADM L84): operacoes-preferencias-propria.ts.
   ...NOMES_OPERACOES_PREFERENCIAS_PROPRIA,
-  // Perfil de acesso e profissional da conta: operacoes-perfil-acesso-propria.ts.
-  ...NOMES_OPERACOES_PERFIL_ACESSO,
-  ...NOMES_OPERACOES_PROFISSIONAL_USUARIO,
 ];
 export const MOTIVO_PENDENTE =
   'Esta operação não está disponível: as permissões vêm dos perfis concedidos a cada pessoa. Nada foi gravado.';
@@ -436,8 +427,6 @@ const OPERACOES = {
   ...OPERACOES_IMPRESSAO_PROPRIA,
   ...OPERACOES_LEITOS_PROPRIA,
   ...OPERACOES_PREFERENCIAS_PROPRIA,
-  ...OPERACOES_PERFIL_ACESSO,
-  ...OPERACOES_PROFISSIONAL_USUARIO,
 } as const;
 
 /** Pedido do titular lido do modelo, na forma da tela. */
@@ -956,13 +945,11 @@ export class FonteAdministracaoPropria implements FonteAdministracao {
         [id],
       );
       const prof = await l.uma(
-        // O vínculo deste estabelecimento: é o que o prontuário lê para assinar e prescrever.
-        `SELECT pr.id, COALESCE(pr.nome_exibicao, pf.nome) AS nome FROM usuario_vinculo_profissional v
-           JOIN profissional pr ON pr.id = v.profissional_id JOIN pessoa_fisica pf ON pf.id = pr.pessoa_fisica_id
-          WHERE v.usuario_id = ? AND v.estabelecimento_id = ? AND v.excluido_em IS NULL AND v.vigencia_inicio <= CURRENT_DATE
-            AND (v.vigencia_fim IS NULL OR v.vigencia_fim >= CURRENT_DATE)
-          ORDER BY v.vigencia_inicio DESC, v.id DESC LIMIT 1`,
-        [id, est],
+        `SELECT pr.id, COALESCE(pr.nome_exibicao, pf.nome) AS nome FROM usuario_profissional up
+           JOIN profissional pr ON pr.id = up.profissional_id JOIN pessoa_fisica pf ON pf.id = pr.pessoa_fisica_id
+          WHERE up.usuario_id = ? AND up.excluido_em IS NULL AND (up.vigencia_fim IS NULL OR up.vigencia_fim >= CURRENT_DATE)
+          ORDER BY up.id DESC LIMIT 1`,
+        [id],
       );
       return {
         login: txt(u['login']),

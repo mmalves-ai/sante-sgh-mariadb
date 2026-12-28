@@ -123,6 +123,8 @@ export class EstruturaController {
             tipo: r?.tipo ?? null,
             cobertura: r?.cobertura ?? null,
             centroCusto: ac.centroCusto,
+            idadeMinima: r?.idadeMinima ?? null,
+            idadeMaxima: r?.idadeMaxima ?? null,
             unidade: r?.unidade ?? 0,
             unidadeNome: r?.unidadeNome ?? '',
             ativa: r?.ativa ?? false,
