@@ -82,6 +82,75 @@ describe.skipIf(SEM_BANCO)('portas próprias da escala e do realizado (MariaDB, 
     profissional: null,
     colaborador: null,
   };
+  /** O que o teste do acionamento cria: o médico com registro no conselho, o paciente e os atendimentos. */
+  const criados: { tabela: string; id: number }[] = [];
+  const NUMERO_ATENDIMENTO = Number(String(Date.now()).slice(-9));
+  const NUMERO_DE_OUTRO = NUMERO_ATENDIMENTO + 1;
+  const massaAcionamento = () =>
+    nucleo.escrever({ cliente: CLIENTE, correlacao: `${MARCA}-acionamento` }, async (e) => {
+      const agora = new Date();
+      const criar = async (tabela: string, campos: Record<string, unknown>) => {
+        const c = { ...campos, criado_em: agora };
+        const id = await e.inserir(
+          `INSERT INTO ${tabela} (${Object.keys(c).join(', ')}) VALUES (${Object.keys(c)
+            .map(() => '?')
+            .join(', ')})`,
+          Object.values(c),
+        );
+        criados.unshift({ tabela, id });
+        return id;
+      };
+      const catalogo = async (sql: string) => {
+        const r = await e.uma<{ id: number }>(sql);
+        if (!r) throw new Error(`catálogo vazio no cliente de teste: ${sql}`);
+        return Number(r.id);
+      };
+      const profissional = await criar('profissional', {
+        pessoa_fisica_id: await criar('pessoa_fisica', { nome: `MEDICO ${MARCA} SOBREAVISO SINTETICO` }),
+        tipo: 'corpo_clinico',
+      });
+      const registro = await criar('inscricao_conselho', {
+        profissional_id: profissional,
+        sequencia: 1,
+        conselho_classe_id: await catalogo('SELECT id FROM conselho_classe ORDER BY id LIMIT 1'),
+        unidade_federativa_id: await catalogo('SELECT id FROM unidade_federativa ORDER BY id LIMIT 1'),
+        numero_inscricao: String(NUMERO_ATENDIMENTO),
+      });
+      const base = {
+        paciente_id: await criar('paciente', {
+          pessoa_fisica_id: await criar('pessoa_fisica', { nome: `PACIENTE ${MARCA} SINTETICO` }),
+          numero_prontuario: NUMERO_ATENDIMENTO,
+        }),
+        categoria_atendimento_id: await criar('categoria_atendimento', {
+          codigo: `${MARCA}C`,
+          descricao: 'CATEGORIA SINTETICA',
+          tipo_base: 'internacao',
+        }),
+        carater_atendimento_tiss_id: await criar('carater_atendimento_tiss', {
+          codigo_tiss: MARCA,
+          descricao: 'CARATER SINTETICO',
+          versao_fonte: 'teste',
+        }),
+        fonte_pagadora_id: await criar('fonte_pagadora', {
+          codigo: `${MARCA}F`,
+          nome: 'OPERADORA SINTETICA',
+          tipo: 'operadora',
+        }),
+        profissional_id: profissional,
+        entrada_em: agora,
+      };
+      const atendimento = await criar('atendimento', {
+        ...base,
+        estabelecimento_id: m.est,
+        numero: String(NUMERO_ATENDIMENTO),
+      });
+      await criar('atendimento', {
+        ...base,
+        estabelecimento_id: m.outroEst,
+        numero: String(NUMERO_DE_OUTRO),
+      });
+      return { profissional, registro, atendimento };
+    });
   const um = (sql: string, p: unknown[]) =>
     nucleo.lerSomente({ cliente: CLIENTE, correlacao: `t-${MARCA}` }, (l) => l.uma(sql, p));
 
@@ -196,6 +265,7 @@ describe.skipIf(SEM_BANCO)('portas próprias da escala e do realizado (MariaDB, 
         await e.executar(`DELETE FROM favorecido_repasse WHERE ${em}`, ests);
         await e.executar(`DELETE FROM evento_repasse WHERE ${em}`, ests);
         await e.executar(`DELETE FROM plantao WHERE ${em}`, ests);
+        for (const c of criados) await e.executar(`DELETE FROM ${c.tabela} WHERE id = ?`, [c.id]);
         await e.executar(`DELETE FROM valor_hora_plantao WHERE ${em}`, ests);
         await e.executar(`DELETE FROM escala WHERE ${em}`, ests);
         await e.executar('DELETE FROM vigencia_regime_colaborador WHERE colaborador_id IN (?, ?)', [
@@ -382,6 +452,7 @@ describe.skipIf(SEM_BANCO)('portas próprias da escala e do realizado (MariaDB, 
         ),
       ),
     ).toBe('setor-inexistente');
+    const massa = await massaAcionamento();
     const plantao = (inicio: string, fim: string, tipo = 'presencial') =>
       porta.gravarSgh(
         ctx(),
@@ -391,8 +462,8 @@ describe.skipIf(SEM_BANCO)('portas próprias da escala e do realizado (MariaDB, 
             escala,
             vinculo: m.vinculo ?? 0,
             pessoa: m.colab,
-            profissional: null,
-            registro: null,
+            profissional: tipo === 'sobreaviso' ? massa.profissional : null,
+            registro: tipo === 'sobreaviso' ? massa.registro : null,
             tipo,
             inicio,
             fim,
@@ -464,21 +535,34 @@ describe.skipIf(SEM_BANCO)('portas próprias da escala e do realizado (MariaDB, 
     expect(
       (await porta.plantoesNoInstante(ctx(), '2031-03-02T10:00', '2031-03-01T10:00', {})).map((p) => p.id),
     ).toEqual([p1]);
-    const a = await porta.gravarSgh(
-      ctx(),
-      (r: number) => linha('pessoas.sobreaviso.acionado', 'acionamento_sobreaviso', r),
-      (g) =>
-        g.incluirAcionamento({
-          plantao: p2,
-          acionadoEm: '2031-03-03T22:00',
-          prazoChegada: '2031-03-03T22:40',
-          motivo: 'Chamado sintético',
-          atendimento: null,
-          por: 'x',
-        }),
-    );
+    // O tempo de chegada e o registro no conselho (coluna Conselho e filtro de especialidade) voltam na leitura.
+    expect(await porta.plantoesNoInstante(ctx(), '2031-03-03T22:00', '2031-03-02T22:00', {})).toMatchObject([
+      { id: p2, chegadaMin: 40, profissional: massa.profissional, registro: massa.registro },
+    ]);
+    const acionar = (atendimento: number | null) =>
+      porta.gravarSgh(
+        ctx(),
+        (r: number) => linha('pessoas.sobreaviso.acionado', 'acionamento_sobreaviso', r),
+        (g) =>
+          g.incluirAcionamento({
+            plantao: p2,
+            acionadoEm: '2031-03-03T22:00',
+            prazoChegada: '2031-03-03T22:40',
+            motivo: 'Chamado sintético',
+            atendimento,
+            por: 'x',
+          }),
+      );
+    // O que se digita é o número: o id de um atendimento e o número de outro estabelecimento são recusados.
+    expect(await codigoDe(acionar(massa.atendimento))).toBe('atendimento-inexistente');
+    expect(await codigoDe(acionar(NUMERO_DE_OUTRO))).toBe('atendimento-inexistente');
+    const a = await acionar(NUMERO_ATENDIMENTO);
+    expect(await um('SELECT atendimento_id FROM acionamento_sobreaviso WHERE id = ?', [a])).toMatchObject({
+      atendimento_id: massa.atendimento,
+    });
     expect(await porta.acionamento(ctx(), a)).toMatchObject({
       situacao: 'acionado',
+      atendimento: NUMERO_ATENDIMENTO,
       acionadoEm: '2031-03-03T22:00',
       prazoChegada: '2031-03-03T22:40',
       versao: 1,

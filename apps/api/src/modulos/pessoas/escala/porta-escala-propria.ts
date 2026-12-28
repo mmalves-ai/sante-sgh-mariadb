@@ -203,9 +203,10 @@ const SQL_TROCA = `SELECT t.*, p.versao AS versao_plantao, pc.versao AS versao_c
   WHERE t.estabelecimento_id = ? AND t.excluido_em IS NULL`;
 
 const SQL_ACIONAMENTO = `SELECT a.id, a.plantao_id, a.situacao, a.chamado_em, a.motivo, a.chegada_em, a.observacao, a.versao,
-  a.atendimento_id, a.prazo_chegada_em,
+  atd.numero AS atendimento_numero, a.prazo_chegada_em,
   u.login AS acionado_por, ua.login AS alterado_por_login
   FROM acionamento_sobreaviso a JOIN plantao p ON p.id = a.plantao_id
+  LEFT JOIN atendimento atd ON atd.id = a.atendimento_id
   LEFT JOIN usuario u ON u.id = a.acionado_por_usuario_id
   LEFT JOIN usuario ua ON ua.id = a.alterado_por
   WHERE p.estabelecimento_id = ? AND a.excluido_em IS NULL`;
@@ -390,7 +391,8 @@ function acionamentoDe(r: Linha, fuso: string): RegistroAcionamento {
     acionadoEm: civilDoUtc(r['chamado_em'], fuso),
     acionadoPor: texto(r['acionado_por']),
     motivo: texto(r['motivo']),
-    atendimento: numOuNulo(r['atendimento_id']),
+    // A tela pede e mostra o número do atendimento; o banco guarda a ligação pelo id.
+    atendimento: numOuNulo(r['atendimento_numero']),
     // Sem o prazo gravado (acionamento migrado), o atraso não é calculável: nulo, nunca o horário do chamado.
     prazoChegada: civilOuNulo(r['prazo_chegada_em'], fuso),
     chegouEm: civilOuNulo(r['chegada_em'], fuso),
@@ -894,6 +896,18 @@ function gravadorSobre(
       );
       if (!p || p['colaborador_id'] === null)
         throw recusa('plantao-inexistente', 'O plantão de sobreaviso não existe neste estabelecimento.');
+      const atendimento =
+        a.atendimento === null
+          ? null
+          : await tx.uma(
+              'SELECT id FROM atendimento WHERE estabelecimento_id = ? AND numero = ? AND excluido_em IS NULL',
+              [est, String(a.atendimento)],
+            );
+      if (a.atendimento !== null && !atendimento)
+        throw recusa(
+          'atendimento-inexistente',
+          `O atendimento ${a.atendimento} não existe neste estabelecimento. Confira o número ou deixe o campo em branco.`,
+        );
       const s = await tx.uma(
         'SELECT COALESCE(MAX(sequencia), 0) + 1 AS n FROM acionamento_sobreaviso WHERE plantao_id = ?',
         [a.plantao],
@@ -908,7 +922,7 @@ function gravadorSobre(
         setor_funcional_id: num(p['setor_funcional_id']),
         situacao: 'acionado',
         prazo_chegada_em: utcDoCivil(a.prazoChegada, fuso),
-        atendimento_id: a.atendimento,
+        atendimento_id: atendimento ? num(atendimento['id']) : null,
       });
       return id;
     },
@@ -1283,7 +1297,8 @@ export class PortaEscalaPropria implements PortaEscala {
       }
       const r = await l.consultar(
         `SELECT p.id, p.escala_id, e.setor_funcional_id, s.nome AS setor, e.tipo AS tipo_escala, p.colaborador_id,
-                col.nome, p.profissional_id, p.tipo, p.inicio_em, p.fim_em, p.situacao,
+                col.nome, p.profissional_id, p.inscricao_conselho_id, p.tolerancia_chegada_minutos, p.tipo,
+                p.inicio_em, p.fim_em, p.situacao,
                 ${vinculoDo('p.colaborador_id', 'p.estabelecimento_id')} AS vinculo
            FROM plantao p JOIN escala e ON e.id = p.escala_id JOIN setor_funcional s ON s.id = e.setor_funcional_id
            LEFT JOIN colaborador col ON col.id = p.colaborador_id
@@ -1302,11 +1317,11 @@ export class PortaEscalaPropria implements PortaEscala {
         vinculo: num(x['vinculo']),
         nome: texto(x['nome']) || `Vínculo ${num(x['vinculo'])}`,
         profissional: numOuNulo(x['profissional_id']),
-        registro: null,
+        registro: numOuNulo(x['inscricao_conselho_id']),
         tipo: texto(x['tipo']),
         inicio: civilDoUtc(x['inicio_em'], fuso),
         fim: civilDoUtc(x['fim_em'], fuso),
-        chegadaMin: null,
+        chegadaMin: numOuNulo(x['tolerancia_chegada_minutos']),
         situacao: texto(x['situacao']),
       }));
     });
