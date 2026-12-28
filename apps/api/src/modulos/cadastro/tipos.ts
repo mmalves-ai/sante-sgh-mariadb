@@ -27,6 +27,8 @@ export interface PacienteFicha {
   readonly ufNaturalidade: string | null;
   readonly nacionalidade: string | null;
   readonly nacionalidadeCodigo: number | null;
+  /** Pela marca do cadastro de nacionalidades; ausente, vale o código (10 = brasileira). */
+  readonly estrangeiro?: boolean;
   readonly cep: string | null;
   readonly logradouro: string | null;
   readonly numero: number | null;

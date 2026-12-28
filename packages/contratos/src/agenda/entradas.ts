@@ -7,12 +7,13 @@ import { lerHoraDigitada } from '../formatacao/hora.js';
 import { esquemaDataIso } from '../preco/entradas.js';
 import { textoCp1252 } from '../texto-cp1252.js';
 import { CANAIS_MARCACAO, MOTIVOS_BLOQUEIO, MOTIVOS_CANCELAMENTO } from './vocabulario.js';
-import { idBanco } from '../validacao/id-banco.js';
+import { idBanco, idBancoOuZero } from '../validacao/id-banco.js';
 
 export const TETO_HORARIOS_POR_GRAVACAO = 400;
 
 const id = idBanco;
-const smallint = z.number().int().min(0).max(32767);
+/** fonte_pagadora.id: o convênio pelo identificador (o código do cadastro pode ter letras). */
+const idConvenio = idBancoOuZero;
 /**
  * @deprecated Transição: só o contrato do portal do médico externo ainda o importa (pedido ao lote 21 da F2.4 para
  * trocar por `esquemaHora`). Mantém, sem mudança, a regra antiga desse contrato (hora de quatro dígitos sem os
@@ -113,7 +114,7 @@ const baseMarcacao = {
   hora: esquemaHoraAgenda,
   /** Paciente do cadastro único: o prontuário e o contato vêm dele. */
   paciente: id,
-  convenio: smallint,
+  convenio: idConvenio,
   retorno: z.boolean(),
   observacao: observacao.optional(),
   canal: esquemaCanal,
@@ -185,7 +186,7 @@ export const esquemaRemarcarConsulta = z
     marcacao: id,
     destino: z.object({ agenda: id, data: esquemaDataIso, hora: esquemaHoraAgenda }).strict(),
     modo: z.enum(MODOS_REMARCACAO),
-    convenio: smallint.optional(),
+    convenio: idConvenio.optional(),
     observacao: observacao.optional(),
     canal: esquemaCanal,
     motivo: esquemaMotivoCancelamento.default('PAC-OUTRA-DATA'),
@@ -220,7 +221,7 @@ export const ACOES_VINCULO = ['incluir', 'remover'] as const;
 export const esquemaDefinirCobertura = z
   .object({
     agenda: id,
-    convenio: smallint,
+    convenio: idConvenio,
     acao: z.enum(ACOES_VINCULO),
     /** Remover o último convênio faz a agenda aceitar TODOS: só com esta confirmação explícita. */
     confirmarAceitarTodos: z.boolean().default(false),
@@ -229,7 +230,7 @@ export const esquemaDefinirCobertura = z
 export type DefinirCoberturaEntrada = z.infer<typeof esquemaDefinirCobertura>;
 
 export const esquemaDefinirEspecialidade = z
-  .object({ agenda: id, especialidade: z.number().int().min(0).max(99), acao: z.enum(ACOES_VINCULO) })
+  .object({ agenda: id, especialidade: id, acao: z.enum(ACOES_VINCULO) })
   .strict();
 export type DefinirEspecialidadeEntrada = z.infer<typeof esquemaDefinirEspecialidade>;
 
@@ -291,7 +292,7 @@ export const esquemaAgendarSemProntuario = z
     telefone: z.string().regex(/^\d{8,15}$/, 'Telefone só com dígitos (8 a 15).'),
     /** A central conferiu os pacientes de mesmo nome e nascimento e confirma que é outra pessoa. */
     cadastroConferido: z.boolean().optional(),
-    convenio: smallint,
+    convenio: idConvenio,
     canal: esquemaCanal,
   })
   .strict();

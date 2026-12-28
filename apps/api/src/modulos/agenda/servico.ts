@@ -314,7 +314,7 @@ export class ServicoAgenda {
     return {
       agenda: resumo,
       versao: { duracaoMinutos: a.duracaoMinutos, ativa: a.ativa, teleatendimento: a.teleatendimento },
-      convenios: conv.map((x) => ({ ...x, particular: x.codigo === 10 })),
+      convenios: conv.map((x) => ({ ...x, particular: x.particular ?? x.codigo === 10 })),
       aceitaTodos: conv.length === 0,
       especialidades: esp,
       escala: escala.map(linhaEscala),

@@ -40,7 +40,22 @@ describe.skipIf(SEM_BANCO)('02-AGE 48: lista de espera pelo grupo de prioridade 
   let nucleo: NucleoProprio;
   let porta: PortaAgendaPropria;
   let portaAmanha: PortaAgendaPropria;
-  const ids = { est: 0, a: 0, b: 0, c: 0, d: 0, e: 0, f: 0, g: 0, g1: 0, g3: 0, ag97: 0, ag95: 0 };
+  const ids = {
+    est: 0,
+    a: 0,
+    b: 0,
+    c: 0,
+    d: 0,
+    e: 0,
+    f: 0,
+    g: 0,
+    g1: 0,
+    g3: 0,
+    ag97: 0,
+    ag95: 0,
+    esp97: 0,
+    esp96: 0,
+  };
   const ped = { a: 0, b: 0, c: 0, d: 0, e: 0, f: 0, g: 0, h: 0 };
 
   async function garantir(e: Escritor, sel: string, p: unknown[], ins: string, pi: unknown[]) {
@@ -81,14 +96,14 @@ describe.skipIf(SEM_BANCO)('02-AGE 48: lista de espera pelo grupo de prioridade 
         'INSERT INTO usuario (login, nome, dispensa_cpf, criado_em) VALUES (?, ?, TRUE, ?)',
         [LOGIN, 'USUARIO SINTETICO F324E', agora],
       );
-      await garantir(
+      ids.esp97 = await garantir(
         e,
         "SELECT id FROM especialidade_medica WHERE codigo = '97'",
         [],
         "INSERT INTO especialidade_medica (codigo, descricao, tipo, criado_em) VALUES ('97', 'ESPECIALIDADE SINTETICA L0104', 'medica', ?)",
         [agora],
       );
-      await garantir(
+      ids.esp96 = await garantir(
         e,
         "SELECT id FROM especialidade_medica WHERE codigo = '96'",
         [],
@@ -203,7 +218,7 @@ describe.skipIf(SEM_BANCO)('02-AGE 48: lista de espera pelo grupo de prioridade 
       paciente: number,
       prioridade: 'normal' | 'urgente',
       prioridadeLegal: number | null = null,
-      especialidade = 97,
+      especialidade = ids.esp97,
     ) =>
       porta.gravar(ctx(), (g) =>
         g.incluirEspera({
@@ -237,7 +252,7 @@ describe.skipIf(SEM_BANCO)('02-AGE 48: lista de espera pelo grupo de prioridade 
     ped.e = await pedido(ids.e, 'normal'); // 59 anos hoje
     ped.f = await pedido(ids.f, 'normal'); // cadastro peso 3 que vence hoje
     ped.g = await pedido(ids.g, 'urgente', ids.g3); // urgência clínica com grupo legal
-    ped.h = await pedido(ids.a, 'normal', null, 96); // outra fila (especialidade 96)
+    ped.h = await pedido(ids.a, 'normal', null, ids.esp96); // outra fila (especialidade 96)
     expect(await contar()).toBe(8);
 
     const linhas = await ler<{ id: number; prioridade: string; grupo_prioridade_legal_id: number | null }>(

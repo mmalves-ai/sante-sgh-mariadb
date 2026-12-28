@@ -44,9 +44,11 @@ const COLUNA_DO_CAMPO_PACIENTE: Readonly<Record<string, string>> = {
   nascimento: 'NASC',
   sexo: 'SEXO',
   nomeMae: 'MAE',
+  nomePai: 'PAI',
   naturalidade: 'NAT',
   ufNaturalidade: 'NATUF',
   cpf: 'CPF',
+  cns: 'CNS',
   identidade: 'IDENT',
   estadoCivil: 'ECIV',
   cep: 'CEP',
@@ -67,7 +69,7 @@ const CAMPO_DA_COLUNA: Readonly<Record<string, string>> = {
 };
 /** Colunas da versão opaca (o carimbo é obrigatório; documentos saem para quem não os vê). */
 const COLUNAS_VERSAO_PACIENTE = ['CARIMBO', ...Object.values(COLUNA_DO_CAMPO_PACIENTE), 'ATIVO'] as const;
-const COLUNAS_DOCUMENTO_VERSAO: readonly string[] = ['CPF', 'IDENT'];
+const COLUNAS_DOCUMENTO_VERSAO: readonly string[] = ['CPF', 'CNS', 'IDENT'];
 
 function versaoDaLinhaPaciente(l: Linha): string {
   return versaoDasColunas(COLUNAS_VERSAO_PACIENTE, l);
@@ -413,7 +415,9 @@ const COLUNAS_RETRATO: Readonly<Record<string, string>> = {
   nascimento: 'NASC',
   sexo: 'SEXO',
   nomeMae: 'MAE',
+  nomePai: 'PAI',
   cpf: 'CPF',
+  cns: 'CNS',
   identidade: 'IDENT',
   estadoCivil: 'ECIV',
   naturalidade: 'NAT',

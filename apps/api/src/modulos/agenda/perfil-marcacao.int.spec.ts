@@ -311,15 +311,17 @@ describe.skipIf(SEM_BANCO)('perfis de marcação (porta própria, MariaDB)', () 
   });
 
   it('na marcação: recusa fora do perfil, aceita dentro; sem perfil e administrador seguem no escopo', async () => {
-    await expect(marcar(LOGINS.b, '08:00', OUTRO)).rejects.toMatchObject(recusada('fora-do-perfil-marcacao'));
+    await expect(marcar(LOGINS.b, '08:00', ids.fpB)).rejects.toMatchObject(
+      recusada('fora-do-perfil-marcacao'),
+    );
     const [n0] = await ler<{ n: number }>(
       'SELECT COUNT(*) AS n FROM marcacao_horario WHERE estabelecimento_id = ? AND excluido_em IS NULL',
       [ids.est],
     );
     expect(Number(n0!.n)).toBe(0);
-    await marcar(LOGINS.b, '08:00', CONVENIO);
-    await marcar(LOGINS.c, '08:15', OUTRO);
-    await marcar(LOGINS.b, '08:30', OUTRO, true);
+    await marcar(LOGINS.b, '08:00', ids.fpA);
+    await marcar(LOGINS.c, '08:15', ids.fpB);
+    await marcar(LOGINS.b, '08:30', ids.fpB, true);
     const ms = await ler<{ fonte_pagadora_id: number; responsavel_usuario_id: number }>(
       'SELECT fonte_pagadora_id, responsavel_usuario_id FROM marcacao_horario WHERE estabelecimento_id = ? AND excluido_em IS NULL ORDER BY id',
       [ids.est],
@@ -381,6 +383,6 @@ describe.skipIf(SEM_BANCO)('perfis de marcação (porta própria, MariaDB)', () 
     );
     expect(us).toHaveLength(1);
     expect(us[0]!.excluido_em).not.toBeNull();
-    await marcar(LOGINS.b, '08:45', OUTRO);
+    await marcar(LOGINS.b, '08:45', ids.fpB);
   });
 });

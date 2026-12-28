@@ -28,7 +28,18 @@ describe.skipIf(SEM_BANCO)('lista nominal de usuários por agenda (porta própri
   let nucleo: NucleoProprio;
   let usuarios: UsuariosAgendaPropria;
   let porta: PortaAgendaPropria;
-  const ids = { est: 0, agenda: 0, livre: 0, a: 0, b: 0, c: 0, paciente: 0, marcacao: 0, naLivre: 0 };
+  const ids = {
+    est: 0,
+    agenda: 0,
+    livre: 0,
+    a: 0,
+    b: 0,
+    c: 0,
+    paciente: 0,
+    marcacao: 0,
+    naLivre: 0,
+    convenio: 0,
+  };
 
   const garantir = async (e: Escritor, sel: string, p: unknown[], ins: string, pi: unknown[]) => {
     const l = await e.uma<{ id: number }>(sel, p);
@@ -102,7 +113,7 @@ describe.skipIf(SEM_BANCO)('lista nominal de usuários por agenda (porta própri
     data: DIA,
     hora,
     paciente: ids.paciente,
-    convenio: CONVENIO,
+    convenio: ids.convenio,
     retorno: false,
     canal: 'telefone',
   });
@@ -201,7 +212,7 @@ describe.skipIf(SEM_BANCO)('lista nominal de usuários por agenda (porta própri
         'INSERT INTO paciente (pessoa_fisica_id, numero_prontuario, criado_em) VALUES (?, ?, ?)',
         [pp, 9322001, agora],
       );
-      await garantir(
+      ids.convenio = await garantir(
         e,
         'SELECT id FROM fonte_pagadora WHERE codigo = ?',
         [String(CONVENIO)],

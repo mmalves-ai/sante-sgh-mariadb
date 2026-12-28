@@ -5,6 +5,7 @@
 // da coluna legada; maiúsculas como o legado grava (4.222 de 4.222 nomes em maiúsculas).
 import { z } from 'zod';
 import { textoCp1252 } from '../texto-cp1252.js';
+import { cnsValido } from '../validacao/cns.js';
 import { cpfValido, somenteDigitos } from '../validacao/cpf.js';
 
 // Maiúsculas antes de validar o charset e o tamanho: 'µ' (CP1252) vira 'Μ' (fora dele) e 'ß' vira 'SS' (mais longo).
@@ -20,6 +21,12 @@ const dataCivil = z
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use AAAA-MM-DD.')
   .refine((d) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)), 'Data inválida.');
 
+/** Cartão Nacional de Saúde: 15 dígitos com o dígito verificador do Ministério da Saúde. */
+const cartaoNacional = z
+  .string()
+  .transform(somenteDigitos)
+  .refine(cnsValido, 'Cartão Nacional de Saúde inválido: confira os 15 dígitos.');
+
 export const esquemaCadastrarPaciente = z
   .object({
     nome: obrigatorio(70),
@@ -31,6 +38,10 @@ export const esquemaCadastrarPaciente = z
       .transform(somenteDigitos)
       .refine(cpfValido, 'CPF inválido: confira os dígitos (sequência repetida não é CPF).'),
     nomeMae: maiusculas(70).optional(),
+    nomePai: maiusculas(70).optional(),
+    cns: cartaoNacional.optional(),
+    identidade: maiusculas(15).optional(),
+    estadoCivil: z.number().int().min(1).max(99).optional(),
     naturalidade: obrigatorio(30),
     ufNaturalidade: z
       .string()
@@ -89,6 +100,7 @@ export const esquemaAlteracoesPaciente = z
     nascimento: dataCivil.optional(),
     sexo: z.enum(['M', 'F']).optional(),
     nomeMae: textoOuApagar(70),
+    nomePai: textoOuApagar(70),
     naturalidade: obrigatorio(30).optional(),
     ufNaturalidade: z
       .union([
@@ -104,6 +116,7 @@ export const esquemaAlteracoesPaciente = z
       .transform(somenteDigitos)
       .refine(cpfValido, 'CPF inválido: confira os dígitos (sequência repetida não é CPF).')
       .optional(),
+    cns: z.union([cartaoNacional, z.null()]).optional(),
     identidade: textoOuApagar(15),
     /** Estado civil (só os valores já vistos no cadastro do paciente). */
     estadoCivil: z.union([z.number().int().min(1).max(99), z.null()]).optional(),
@@ -141,9 +154,11 @@ export const CAMPOS_ALTERAVEIS_PACIENTE = [
   'nascimento',
   'sexo',
   'nomeMae',
+  'nomePai',
   'naturalidade',
   'ufNaturalidade',
   'cpf',
+  'cns',
   'identidade',
   'estadoCivil',
   'cep',

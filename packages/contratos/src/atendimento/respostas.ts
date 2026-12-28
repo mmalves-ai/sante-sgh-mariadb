@@ -69,7 +69,8 @@ export const esquemaAtendimentoDetalhe = esquemaAtendimentoResumo.extend({
   senhaConvenio: txt,
   validadeSenha: nul(txt),
   plano: txt,
-  responsavel: nul(z.object({ nome: txt, parentesco: n, telefone: txt })),
+  /** Parentesco nulo: o hospital não tem o grau informado no cadastro. */
+  responsavel: nul(z.object({ nome: txt, parentesco: nul(n), telefone: txt })),
   procedimento: z.object({ codigo: n, nome: txt, valor: n }),
   extras: z.array(esquemaProcedimentoExtraLido),
   conta: esquemaSituacaoConta,

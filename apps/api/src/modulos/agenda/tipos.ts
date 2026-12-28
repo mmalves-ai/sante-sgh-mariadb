@@ -52,6 +52,8 @@ export interface ConvenioDaAgenda {
   readonly codigo: number;
   readonly nome: string;
   readonly ativo: boolean;
+  /** Convênio particular pelo tipo do cadastro; ausente na memória sintética (código 10). */
+  readonly particular?: boolean;
   readonly marcadosFuturos: number;
 }
 

@@ -421,6 +421,18 @@ describe.skipIf(SEM_BANCO)('porta própria do atendimento contra o MariaDB (clie
       responsavel_telefone: '31988887777',
       local_atendimento_id: mm.local,
     });
+    // A ficha lida devolve o responsável gravado (antes voltava sempre vazio).
+    expect((await porta.detalhe(c, comSenha))?.responsavel).toMatchObject({
+      nome: `RESPONSAVEL ${MARCA}`,
+      telefone: '31988887777',
+    });
+    // O procedimento sugerido pela tela é um item do hospital, que a gravação aceita (e não o código TUSS solto).
+    for (const p of (await porta.apoio(c)).procedimentosPadrao ?? [{ codigo: 10101012 }])
+      expect(
+        await ler("SELECT COUNT(*) AS n FROM item_faturavel WHERE id = ? AND tipo_item = 'procedimento'", [
+          p.codigo,
+        ]),
+      ).toMatchObject({ n: 1 });
     expect(
       await ler('SELECT situacao, paciente_id, versao FROM senha_emitida WHERE id = ?', [senhas.hoje]),
     ).toMatchObject({

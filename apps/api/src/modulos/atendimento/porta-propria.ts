@@ -24,6 +24,7 @@
 // Pendente (pedido ao orquestrador): impressos, paciente
 // não identificado, escore do PA, sinais e marcação respondem 501 (ou vazio no quadro) até a regra e o
 // modelo chegarem.
+import { PROCEDIMENTOS_PADRAO } from './tipos.js';
 import { randomUUID } from 'node:crypto';
 import {
   type AtendimentoDetalhe,
@@ -641,7 +642,10 @@ export class PortaAtendimentoPropria implements PortaAtendimento {
           : null;
       };
       const ids = await l.uma(
-        'SELECT cid_principal_termo_terminologia_id AS c1, cid_secundario_termo_terminologia_id AS c2, solicitante_externo_id AS s FROM atendimento WHERE id = ?',
+        `SELECT a.cid_principal_termo_terminologia_id AS c1, a.cid_secundario_termo_terminologia_id AS c2, a.solicitante_externo_id AS s,
+                a.responsavel_nome, a.responsavel_telefone, g.codigo AS parentesco
+           FROM atendimento a LEFT JOIN grau_parentesco_dependente g ON g.id = a.responsavel_grau_parentesco_dependente_id
+          WHERE a.id = ?`,
         [reg],
       );
       const sol = ids?.['s']
@@ -672,7 +676,15 @@ export class PortaAtendimentoPropria implements PortaAtendimento {
         senhaConvenio: texto(cob?.['senha_autorizacao']) ?? '',
         validadeSenha: data(cob?.['validade_senha']),
         plano: texto(cob?.['plano']) ?? '',
-        responsavel: null,
+        responsavel: texto(ids?.['responsavel_nome'])
+          ? {
+              nome: texto(ids?.['responsavel_nome']) ?? '',
+              parentesco: /^[0-8]$/.test(texto(ids?.['parentesco']) ?? '')
+                ? Number(ids?.['parentesco'])
+                : null,
+              telefone: texto(ids?.['responsavel_telefone']) ?? '',
+            }
+          : null,
         procedimento: principal
           ? { codigo: Number(principal['item']), nome: texto(principal['descricao']) ?? '', valor: 0 }
           : { codigo: 0, nome: '', valor: 0 },
@@ -963,6 +975,7 @@ export class PortaAtendimentoPropria implements PortaAtendimento {
         motivosExclusao: (
           await lista('SELECT id, descricao FROM motivo_cancelamento_operacao WHERE ativo ORDER BY descricao')
         ).map((x) => ({ codigo: Number(x['id']), nome: texto(x['descricao']) ?? '' })),
+        procedimentosPadrao: await procedimentosPadraoDoHospital(lista),
         ...(await (async () => {
           const h = await lerEscoposHeranca(l, est, c.usuario);
           return {
@@ -2052,3 +2065,22 @@ const OPERACOES_PROPRIAS: Readonly<Record<string, Operacao<any, ResultadoOperaca
   'atendimento.definirMeuPadraoAbertura': OPERACAO_DEFINIR_MEU_PADRAO_ABERTURA,
   ...OPERACOES_CORRECAO_FICHA,
 };
+
+/** O item cobrável do hospital com o código TUSS sugerido em cada tipo; o tipo sem item fica sem sugestão. */
+async function procedimentosPadraoDoHospital(
+  lista: (sql: string, p?: readonly unknown[]) => Promise<readonly Record<string, unknown>[]>,
+) {
+  const codigos = PROCEDIMENTOS_PADRAO.map((p) => String(p.codigo));
+  const itens = await lista(
+    `SELECT i.id, i.descricao, i.codigo, t.codigo_termo AS tuss FROM item_faturavel i
+       LEFT JOIN termo_terminologia t ON t.id = i.termo_terminologia_id
+      WHERE i.tipo_item = 'procedimento' AND i.situacao = 'ativo' AND i.excluido_em IS NULL
+        AND (i.codigo IN (?, ?) OR t.codigo_termo IN (?, ?)) ORDER BY i.id`,
+    [...codigos, ...codigos],
+  );
+  return PROCEDIMENTOS_PADRAO.flatMap((p) => {
+    const cod = String(p.codigo);
+    const i = itens.find((x) => String(x['codigo']) === cod) ?? itens.find((x) => String(x['tuss']) === cod);
+    return i ? [{ codigo: Number(i['id']), nome: texto(i['descricao']) ?? p.nome, tipo: p.tipo }] : [];
+  });
+}

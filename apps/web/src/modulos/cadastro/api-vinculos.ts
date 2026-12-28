@@ -12,6 +12,7 @@ export interface Opcoes {
   planos: { id: number; fontePagadora: number; descricao: string }[];
   tiposIndicacao: { id: number; descricao: string; exigeProfissional: boolean; exigeComplemento: boolean }[];
   parentescos: { id: number; descricao: string }[];
+  estadosCivis?: { id: number; descricao: string }[];
   canais: string[];
 }
 export interface Carteira {

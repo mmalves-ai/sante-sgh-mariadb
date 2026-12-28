@@ -178,7 +178,7 @@ const SELECT_PACIENTE = `
          p.alergia_texto_legado AS alergia, p.medicamentos_texto_legado AS medicamentos,
          pf.id AS pessoa_id, pf.nome, pf.nome_social, pf.data_nascimento, sx.sigla AS sexo, pf.nome_mae,
          pf.mae_desconhecida, pf.nome_pai, pf.cpf, pf.cns, pf.estado_civil_id, pf.classificacao_raca_cor_id,
-         pf.crenca_religiosa_id, pf.nacionalidade_id, nac.descricao AS nacionalidade, pf.data_obito,
+         pf.crenca_religiosa_id, pf.nacionalidade_id, nac.descricao AS nacionalidade, nac.brasileira AS nacionalidade_brasileira, pf.data_obito,
          p.data_hora_obito, dob.numero AS obito_declaracao, estdo.fuso_horario AS obito_fuso,
          (SELECT c.descricao FROM declaracao_obito_causa c
            WHERE c.declaracao_obito_id = dob.id AND c.parte = 'I' AND c.excluido_em IS NULL
@@ -267,6 +267,7 @@ export function pacienteDaLinha(l: Linha): PacienteFicha {
     ufNaturalidade: texto(l['uf_naturalidade']),
     nacionalidade: texto(l['nacionalidade']),
     nacionalidadeCodigo: inteiro(l['nacionalidade_id']),
+    estrangeiro: inteiro(l['nacionalidade_id']) !== null && !booleano(l['nacionalidade_brasileira']),
     cep: texto(l['cep']),
     logradouro: texto(l['logradouro']),
     numero: inteiro(l['numero_endereco']),
@@ -1410,7 +1411,7 @@ async function enderecoDoCep(
   };
 }
 
-/** Naturalidade: o município do IBGE pelo nome (e a UF, quando informada). */
+/** Naturalidade: o município do IBGE pelo nome (e a UF, quando informada), com ou sem hífen e apóstrofo. */
 async function municipioDaNaturalidade(
   tx: TxOperacao,
   nome: string,
@@ -1418,8 +1419,15 @@ async function municipioDaNaturalidade(
 ): Promise<number> {
   const linhas = await tx.consultar<{ id: unknown }>(
     `SELECT m.id FROM municipio_ibge m JOIN unidade_federativa u ON u.id = m.unidade_federativa_id
-      WHERE m.nome = ? AND (? IS NULL OR u.sigla = ?) AND m.ativo LIMIT 2`,
-    [nome, uf ?? null, uf ?? null],
+      WHERE REPLACE(REPLACE(m.nome, '-', ' '), '''', ' ') = ? AND (? IS NULL OR u.sigla = ?) AND m.ativo LIMIT 2`,
+    [
+      nome
+        .replace(/[-'’´`]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim(),
+      uf ?? null,
+      uf ?? null,
+    ],
     { teto: 2 },
   );
   if (linhas.length !== 1)
@@ -1600,6 +1608,27 @@ function recusaDeUnicidade(e: unknown): never {
   throw e;
 }
 
+/** A identidade informada substitui a vigente (exclusão lógica); null apaga. */
+async function trocarIdentidade(tx: TxOperacao, pessoa: number, numero: string | null): Promise<void> {
+  const tipo = await idDoDominio(
+    tx,
+    'tipo_documento_identificacao',
+    CODIGOS_DOMINIO_CADASTRO.documentoIdentidade,
+  );
+  await tx.executar(
+    'UPDATE documento_pessoa SET excluido_em = ?, excluido_por = ? WHERE pessoa_fisica_id = ? AND tipo_documento_identificacao_id = ? AND excluido_em IS NULL',
+    [new Date(), tx.contexto.usuario, pessoa, tipo],
+  );
+  if (numero)
+    await tx.incluir('documento_pessoa', {
+      pessoa_fisica_id: pessoa,
+      sequencia: await proximaSequencia(tx, 'documento_pessoa', pessoa),
+      tipo_documento_identificacao_id: tipo,
+      numero,
+      principal: true,
+    });
+}
+
 export const OPERACAO_CADASTRAR_PACIENTE = definirOperacao({
   nome: 'cadastro.cadastrar-paciente',
   tabelas: TABELAS_PACIENTE,
@@ -1647,6 +1676,9 @@ export const OPERACAO_CADASTRAR_PACIENTE = definirOperacao({
             sexo_id: await idDoSexo(tx, e.sexo),
             nome_mae: e.nomeMae ?? null,
             mae_desconhecida: !e.nomeMae,
+            nome_pai: e.nomePai ?? null,
+            cns: e.cns ?? null,
+            estado_civil_id: e.estadoCivil ?? null,
             naturalidade_municipio_ibge_id: naturalidade,
           })
           .catch(recusaDeUnicidade);
@@ -1689,6 +1721,7 @@ export const OPERACAO_CADASTRAR_PACIENTE = definirOperacao({
         e.contatoNome ?? null,
       );
     if (e.email) await gravarEmail(tx, pessoa, e.email);
+    if (e.identidade) await trocarIdentidade(tx, pessoa, e.identidade);
     await gravarRetrato(tx, paciente, 'inclusao', 'alteracao_cadastro');
     return { idPaciente: paciente, prontuario: numero.valor };
   },
@@ -1734,7 +1767,9 @@ export const OPERACAO_ALTERAR_PACIENTE = definirOperacao({
       pf['nome_mae'] = a.nomeMae;
       pf['mae_desconhecida'] = a.nomeMae === null;
     }
+    if (a.nomePai !== undefined) pf['nome_pai'] = a.nomePai;
     if (a.cpf !== undefined) pf['cpf'] = a.cpf;
+    if (a.cns !== undefined) pf['cns'] = a.cns;
     if (a.estadoCivil !== undefined) pf['estado_civil_id'] = a.estadoCivil;
     if (a.naturalidade !== undefined || a.ufNaturalidade !== undefined)
       pf['naturalidade_municipio_ibge_id'] = await municipioDaNaturalidade(
@@ -1834,23 +1869,7 @@ export const OPERACAO_ALTERAR_PACIENTE = definirOperacao({
       mudou = true;
     }
     if (a.identidade !== undefined) {
-      const tipo = await idDoDominio(
-        tx,
-        'tipo_documento_identificacao',
-        CODIGOS_DOMINIO_CADASTRO.documentoIdentidade,
-      );
-      await tx.executar(
-        'UPDATE documento_pessoa SET excluido_em = ?, excluido_por = ? WHERE pessoa_fisica_id = ? AND tipo_documento_identificacao_id = ? AND excluido_em IS NULL',
-        [new Date(), tx.contexto.usuario, pessoa, tipo],
-      );
-      if (a.identidade !== null)
-        await tx.incluir('documento_pessoa', {
-          pessoa_fisica_id: pessoa,
-          sequencia: await proximaSequencia(tx, 'documento_pessoa', pessoa),
-          tipo_documento_identificacao_id: tipo,
-          numero: a.identidade,
-          principal: true,
-        });
+      await trocarIdentidade(tx, pessoa, a.identidade);
       mudou = true;
     }
     const [depois] = await lerPacientesPorIds(tx, [e.idPaciente]);

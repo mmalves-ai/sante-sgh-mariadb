@@ -155,6 +155,8 @@ export interface ApoioAtendimentoDados {
   }[];
   readonly centrosCusto: { codigo: number; nome: string }[];
   readonly motivosExclusao: { codigo: number; nome: string }[];
+  /** O procedimento sugerido de cada tipo, com o identificador que a gravação espera; sem ele, valem os códigos TUSS. */
+  readonly procedimentosPadrao?: { codigo: number; nome: string; tipo: string }[];
   /** As marcas da herança em vigor para a sessão, pela chave da regra (`HERANCAS[].chave`). */
   readonly heranca: Record<string, boolean>;
   /** A configuração por escopo: a do estabelecimento (sem as regras pessoais) e as regras pessoais do usuário. */
@@ -214,3 +216,9 @@ export function termoDoDia(
   if (sen) return { tipo: 'senha', letra: sen[1] as string, n: Number(sen[2]) };
   return t.length >= 2 ? { tipo: 'nome', t } : null;
 }
+
+/** Procedimento sugerido na abertura de cada tipo de atendimento, pelo código TUSS (a porta própria troca pelo item do hospital). */
+export const PROCEDIMENTOS_PADRAO = [
+  { codigo: 10101012, nome: 'Consulta em consultório', tipo: 'consulta' },
+  { codigo: 10101039, nome: 'Consulta em pronto socorro', tipo: 'pa' },
+];

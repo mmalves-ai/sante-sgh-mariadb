@@ -2,6 +2,7 @@
 // novo) e decide no servidor o que a tela só mostra: a ordem da fila do consultório, as colunas do quadro do PA com os
 // tempos, o alerta da observação (24 h), os indicadores com as parcelas, a prévia da exclusão, a herança e o que cada
 // impresso exige. Nenhuma regra mora na tela.
+import { PROCEDIMENTOS_PADRAO } from './tipos.js';
 import {
   type AlertaEscorePa,
   type ApoioAtendimento,
@@ -49,12 +50,6 @@ import type { ContextoAtendimento, DadosImpresso, FonteRiscoPa, PortaAtendimento
 
 const ETAPAS = new Set<string>(ETAPAS_PA.map((e) => e.codigo));
 const SITUACOES_NOVO = new Set<string>(['aguardando', 'chamado', 'emAtendimento', 'liberado']);
-
-/** Sugestão do procedimento pelo tipo (a pessoa confirma ou troca na tela). */
-const PROCEDIMENTOS_PADRAO = [
-  { codigo: 10101012, nome: 'Consulta em consultório', tipo: 'consulta' },
-  { codigo: 10101039, nome: 'Consulta em pronto socorro', tipo: 'pa' },
-];
 
 export function exigirDia(v: string | null | undefined, hoje: string): string {
   if (v === undefined || v === null || v === '') return hoje;
@@ -309,7 +304,7 @@ export class ServicoAtendimento {
         })),
       centrosCusto: a.centrosCusto,
       locais: locais.map((l) => ({ id: l.id, descricao: l.descricao })),
-      procedimentosPadrao: PROCEDIMENTOS_PADRAO,
+      procedimentosPadrao: a.procedimentosPadrao ?? PROCEDIMENTOS_PADRAO,
       motivosExclusao: a.motivosExclusao,
       heranca: HERANCAS.filter((h) => herdados.has(h.campo)).map((h) => ({
         campo: h.campo,

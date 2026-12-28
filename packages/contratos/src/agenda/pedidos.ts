@@ -105,7 +105,7 @@ export const esquemaPedidoEspera = z
   .object({
     paciente: id,
     agenda: id.nullable().optional(),
-    especialidade: z.number().int().min(0).max(99).nullable().optional(),
+    especialidade: id.nullable().optional(),
     // Urgência clínica, indicada por quem pede a vaga; a prioridade legal vai no grupo (02-AGE 48).
     prioridade: z.enum(URGENCIAS_ESPERA),
     prioridadeLegal: id.nullable().optional(),
@@ -174,7 +174,7 @@ export type PedidoRemarcarLote = z.infer<typeof esquemaPedidoRemarcarLote>;
 export const esquemaPedidoLigacao = z
   .object({
     profissional: id.nullable(),
-    especialidade: z.number().int().min(0).max(99).nullable(),
+    especialidade: id.nullable(),
     local: id.nullable().default(null),
     unidade: z.number().int().min(1).max(32_767).nullable().default(null),
   })

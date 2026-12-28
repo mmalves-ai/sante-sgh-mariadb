@@ -231,7 +231,7 @@ const MARCACAO_NA_GRADE = "(s.significado <> 'cancelada' OR cm.horario_liberado 
 
 const SELECT_MARCACAO = `SELECT m.id, m.paciente_id, m.retorno, m.encaixe, m.marcado_em, m.observacao, m.motivo_encaixe,
   m.remarcada_marcacao_horario_id, m.horario_agenda_id, h.agenda_servico_id, h.data_referencia, h.inicio_em,
-  a.nome AS nome_agenda, s.significado, c.codigo AS canal, fp.codigo AS convenio, fp.nome AS nome_convenio,
+  a.nome AS nome_agenda, s.significado, c.codigo AS canal, fp.id AS convenio, fp.nome AS nome_convenio,
   COALESCE(pf.nome, pc.nome, IF(pc.id IS NOT NULL, '(sem nome na origem)', NULL)) AS paciente, p.numero_prontuario, p.pessoa_fisica_id, pc.telefone AS pc_telefone,
   pc.celular AS pc_celular, u.login AS marcado_por, gpl.descricao AS prioridade_legal,
   gpl.peso AS prioridade_legal_peso, m.pre_cadastro_id, pc.situacao AS pre_cadastro_situacao
@@ -468,7 +468,7 @@ export class PortaAgendaPropria implements PortaAgenda {
     return this.ler(c, async (l, e) =>
       (
         await l.consultar(
-          `SELECT fp.codigo, fp.nome, fp.situacao,
+          `SELECT fp.id AS codigo, fp.nome, fp.situacao, fp.tipo,
              (SELECT COUNT(*) FROM marcacao_horario m JOIN horario_agenda h ON h.id = m.horario_agenda_id
                JOIN situacao_marcacao s ON s.id = m.situacao_marcacao_id
                WHERE h.agenda_servico_id = f.agenda_servico_id AND m.fonte_pagadora_id = fp.id
@@ -488,6 +488,7 @@ export class PortaAgendaPropria implements PortaAgenda {
                 codigo,
                 nome: String(x['nome']),
                 ativo: x['situacao'] === 'ativa',
+                particular: x['tipo'] === 'particular',
                 marcadosFuturos: num(x['futuros']),
               },
             ];
@@ -500,7 +501,7 @@ export class PortaAgendaPropria implements PortaAgenda {
     return this.ler(c, async (l, e) => {
       const m = new Map<number, number[]>();
       const linhas = await l.consultar(
-        `SELECT f.agenda_servico_id, fp.codigo FROM agenda_fonte_pagadora f
+        `SELECT f.agenda_servico_id, fp.id AS codigo FROM agenda_fonte_pagadora f
          JOIN fonte_pagadora fp ON fp.id = f.fonte_pagadora_id JOIN agenda_servico a ON a.id = f.agenda_servico_id
          WHERE a.estabelecimento_id = ? AND f.excluido_em IS NULL AND f.agenda_servico_id IN (${marcadores(ids.length)})`,
         [e.id, ...ids],
@@ -519,7 +520,7 @@ export class PortaAgendaPropria implements PortaAgenda {
     return this.ler(c, async (l, e) =>
       (
         await l.consultar(
-          `SELECT em.codigo, em.descricao FROM agenda_especialidade x
+          `SELECT em.id AS codigo, em.descricao FROM agenda_especialidade x
            JOIN especialidade_medica em ON em.id = x.especialidade_medica_id
            JOIN agenda_servico a ON a.id = x.agenda_servico_id
            WHERE x.agenda_servico_id = ? AND a.estabelecimento_id = ? AND x.excluido_em IS NULL
@@ -538,9 +539,11 @@ export class PortaAgendaPropria implements PortaAgenda {
       // Fontes pagadoras e especialidades são da rede inteira (cadastro único do cliente).
       const [conv, esp, loc, uni, gpl, cat, prof, setores] = await Promise.all([
         l.consultar(
-          'SELECT codigo, nome, situacao FROM fonte_pagadora WHERE excluido_em IS NULL ORDER BY nome',
+          'SELECT id AS codigo, nome, situacao FROM fonte_pagadora WHERE excluido_em IS NULL ORDER BY nome',
         ),
-        l.consultar('SELECT codigo, descricao FROM especialidade_medica WHERE ativo ORDER BY descricao'),
+        l.consultar(
+          'SELECT id AS codigo, descricao FROM especialidade_medica WHERE ativo ORDER BY descricao',
+        ),
         l.consultar(
           'SELECT id, descricao FROM local_atendimento WHERE estabelecimento_id = ? AND ativo AND excluido_em IS NULL ORDER BY descricao',
           [e.id],
@@ -1196,11 +1199,11 @@ export class PortaAgendaPropria implements PortaAgenda {
         params.push(f.agenda);
       }
       if (f.especialidade !== null && f.especialidade !== undefined) {
-        filtros.push('AND em.codigo = ?');
-        params.push(String(f.especialidade));
+        filtros.push('AND em.id = ?');
+        params.push(f.especialidade);
       }
       const linhas = await l.consultar(
-        `SELECT le.id, le.paciente_id, p.numero_prontuario, le.agenda_servico_id, em.codigo AS especialidade,
+        `SELECT le.id, le.paciente_id, p.numero_prontuario, le.agenda_servico_id, em.id AS especialidade,
            le.prioridade, le.situacao, le.observacao, le.entrada_em, le.marcacao_horario_id,
            le.grupo_prioridade_legal_id, gpl.descricao AS grupo_descricao, gpl.peso AS grupo_peso,
            (SELECT hh.dados FROM lista_espera_historico hh WHERE hh.lista_espera_id = le.id AND hh.evento = 'oferta'
@@ -1303,7 +1306,7 @@ export class PortaAgendaPropria implements PortaAgenda {
     return this.ler(c, async (l, e) => {
       const linhas = await l.consultar(
         `SELECT a.id, a.profissional_id, a.local_atendimento_id, a.unidade_assistencial_id,
-           (SELECT em.codigo FROM agenda_especialidade x JOIN especialidade_medica em ON em.id = x.especialidade_medica_id
+           (SELECT em.id FROM agenda_especialidade x JOIN especialidade_medica em ON em.id = x.especialidade_medica_id
              WHERE x.agenda_servico_id = a.id AND x.excluido_em IS NULL ORDER BY x.principal DESC, x.id LIMIT 1) AS especialidade
          FROM agenda_servico a WHERE a.estabelecimento_id = ? AND a.excluido_em IS NULL`,
         [e.id],
@@ -1524,12 +1527,12 @@ export class PortaAgendaPropria implements PortaAgenda {
         gravar: async (tx, e, ctx) => {
           await this.travarAgenda(tx, ctx, e.agenda);
           const cob = nome === 'agenda.definirCobertura';
-          const cod = String(cob ? e.convenio : e.especialidade);
+          const cod = Number(cob ? e.convenio : e.especialidade);
           const tabela = cob ? 'agenda_fonte_pagadora' : 'agenda_especialidade';
           const coluna = cob ? 'fonte_pagadora_id' : 'especialidade_medica_id';
           const alvo = cob
-            ? await tx.uma('SELECT id FROM fonte_pagadora WHERE codigo = ? AND excluido_em IS NULL', [cod])
-            : await tx.uma('SELECT id FROM especialidade_medica WHERE codigo = ? AND ativo', [cod]);
+            ? await tx.uma('SELECT id FROM fonte_pagadora WHERE id = ? AND excluido_em IS NULL', [cod])
+            : await tx.uma('SELECT id FROM especialidade_medica WHERE id = ? AND ativo', [cod]);
           if (!alvo)
             throw recusa(
               cob ? 'convenio-inexistente' : 'especialidade-inexistente',
@@ -1574,9 +1577,7 @@ export class PortaAgendaPropria implements PortaAgenda {
               excluido_por: ctx.usuario,
             });
           }
-          return cob
-            ? { agenda: e.agenda, convenio: Number(cod) }
-            : { agenda: e.agenda, especialidade: Number(cod) };
+          return cob ? { agenda: e.agenda, convenio: cod } : { agenda: e.agenda, especialidade: cod };
         },
         alvo: (e) => ({ tabela: 'agenda_servico', id: e.agenda }),
       });
@@ -2139,9 +2140,7 @@ export class PortaAgendaPropria implements PortaAgenda {
           const esp =
             e.especialidade === null
               ? null
-              : await tx.uma('SELECT id FROM especialidade_medica WHERE codigo = ? AND ativo', [
-                  String(e.especialidade),
-                ]);
+              : await tx.uma('SELECT id FROM especialidade_medica WHERE id = ? AND ativo', [e.especialidade]);
           if (e.especialidade !== null && !esp)
             throw recusa('especialidade-inexistente', 'A especialidade não existe.');
           const agora = this.agora();
@@ -2275,8 +2274,8 @@ export class PortaAgendaPropria implements PortaAgenda {
             unidade_assistencial_id: e.unidade,
           });
           if (e.especialidade !== null) {
-            const esp = await tx.uma('SELECT id FROM especialidade_medica WHERE codigo = ? AND ativo', [
-              String(e.especialidade),
+            const esp = await tx.uma('SELECT id FROM especialidade_medica WHERE id = ? AND ativo', [
+              e.especialidade,
             ]);
             if (!esp) throw recusa('especialidade-inexistente', 'A especialidade não existe.');
             const linhas = await tx.consultarParaAtualizar(
@@ -2341,7 +2340,7 @@ export class PortaAgendaPropria implements PortaAgenda {
   private async travarMarcacao(tx: TxOperacao, ctx: ContextoOperacao, id: number): Promise<Linha> {
     const [m] = await tx.consultarParaAtualizar(
       `SELECT m.id, m.versao, m.horario_agenda_id, m.paciente_id, m.pre_cadastro_id, m.encaixe, m.retorno, m.observacao, m.chegada_em,
-         m.atendido_em, m.canal_marcacao_id, m.grupo_prioridade_legal_id, m.item_agendavel_id, m.plano_fonte_pagadora_id, s.significado, fp.codigo AS convenio, h.inicio_em,
+         m.atendido_em, m.canal_marcacao_id, m.grupo_prioridade_legal_id, m.item_agendavel_id, m.plano_fonte_pagadora_id, s.significado, fp.id AS convenio, h.inicio_em,
          h.agenda_servico_id AS agenda_nominal
        FROM marcacao_horario m JOIN situacao_marcacao s ON s.id = m.situacao_marcacao_id
        JOIN fonte_pagadora fp ON fp.id = m.fonte_pagadora_id JOIN horario_agenda h ON h.id = m.horario_agenda_id
@@ -2388,12 +2387,12 @@ export class PortaAgendaPropria implements PortaAgenda {
         campos: ['agenda'],
       });
     const esps = await tx.consultar(
-      `SELECT em.codigo FROM agenda_especialidade x JOIN especialidade_medica em ON em.id = x.especialidade_medica_id
+      `SELECT em.id AS codigo FROM agenda_especialidade x JOIN especialidade_medica em ON em.id = x.especialidade_medica_id
         WHERE x.agenda_servico_id = ? AND x.excluido_em IS NULL`,
       [e.agenda],
     );
     const fila = await tx.consultar(
-      `SELECT le.id, le.paciente_id, le.agenda_servico_id, em.codigo AS especialidade, le.prioridade, le.situacao,
+      `SELECT le.id, le.paciente_id, le.agenda_servico_id, em.id AS especialidade, le.prioridade, le.situacao,
           le.entrada_em, le.grupo_prioridade_legal_id
          FROM lista_espera le LEFT JOIN especialidade_medica em ON em.id = le.especialidade_medica_id
         WHERE le.estabelecimento_id = ? AND le.excluido_em IS NULL AND le.paciente_id IS NOT NULL
@@ -2567,10 +2566,9 @@ export class PortaAgendaPropria implements PortaAgenda {
       if (pac['numero_prontuario'] === null)
         throw recusa('sem-prontuario', 'O paciente não tem prontuário: complete o cadastro antes de marcar.');
     }
-    const fp = await tx.uma(
-      'SELECT id, situacao FROM fonte_pagadora WHERE codigo = ? AND excluido_em IS NULL',
-      [String(p.convenio)],
-    );
+    const fp = await tx.uma('SELECT id, situacao FROM fonte_pagadora WHERE id = ? AND excluido_em IS NULL', [
+      p.convenio,
+    ]);
     if (!fp) throw recusa('convenio-inexistente', 'O convênio não existe.', { campos: ['convenio'] });
     if (fp['situacao'] !== 'ativa')
       throw recusa('convenio-inativo', 'O convênio está suspenso: não aceita marcação.', {

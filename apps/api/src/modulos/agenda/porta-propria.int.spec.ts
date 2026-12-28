@@ -162,6 +162,9 @@ bateria('memória', () => ({
 describe.skipIf(SEM_BANCO)('porta própria da agenda contra o MariaDB (cliente f22_o1)', () => {
   let nucleo: NucleoProprio;
   let porta: PortaAgendaPropria;
+  /** O convênio e a especialidade vão pelo identificador; o código do cadastro pode ter letras. */
+  const conv: Record<string, number> = {};
+  let esp97 = 0;
   const ids = {
     est: 0,
     estB: 0,
@@ -337,14 +340,14 @@ describe.skipIf(SEM_BANCO)('porta própria da agenda contra o MariaDB (cliente f
         await dominio('motivo_cancelamento_operacao', m);
       await dominio('motivo_bloqueio_agenda', 'CONGRESSO');
       for (const fp of ['9141', '9142'])
-        await garantir(
+        conv[fp] = await garantir(
           e,
           'SELECT id FROM fonte_pagadora WHERE codigo = ?',
           [fp],
           "INSERT INTO fonte_pagadora (codigo, nome, tipo, criado_em) VALUES (?, ?, 'particular', ?)",
           [fp, `CONVENIO SINTETICO ${fp}`, agora],
         );
-      await garantir(
+      esp97 = await garantir(
         e,
         "SELECT id FROM especialidade_medica WHERE codigo = '97'",
         [],
@@ -421,7 +424,7 @@ describe.skipIf(SEM_BANCO)('porta própria da agenda contra o MariaDB (cliente f
     agenda: ids.agenda,
     paciente: ids.pacienteA,
     outro: ids.pacienteB,
-    convenio: 9141,
+    convenio: conv['9141']!,
     data: DIA,
     hora: '09:45',
     outroDia: '2030-03-13',
@@ -550,7 +553,7 @@ describe.skipIf(SEM_BANCO)('porta própria da agenda contra o MariaDB (cliente f
         data: DIA,
         hora: '08:00',
         paciente: ids.pacienteA,
-        convenio: 9141,
+        convenio: conv['9141']!,
         retorno: false,
         canal: 'telefone',
       }),
@@ -581,7 +584,7 @@ describe.skipIf(SEM_BANCO)('porta própria da agenda contra o MariaDB (cliente f
       data: DIA,
       hora: '08:45',
       paciente: ids.pacienteB,
-      convenio: 9141,
+      convenio: conv['9141']!,
       retorno: false,
       canal: 'telefone',
     };
@@ -627,7 +630,7 @@ describe.skipIf(SEM_BANCO)('porta própria da agenda contra o MariaDB (cliente f
       data: DIA,
       hora: '08:45',
       paciente: ids.pacienteA,
-      convenio: 9141,
+      convenio: conv['9141']!,
       retorno: false,
       canal: 'telefone',
       prioridadeLegal: grupo,
@@ -668,7 +671,7 @@ describe.skipIf(SEM_BANCO)('porta própria da agenda contra o MariaDB (cliente f
       agenda: ids.agenda,
       data: DIA,
       hora: '08:45',
-      convenio: 9141,
+      convenio: conv['9141']!,
       canal: 'telefone',
       ...pessoa,
     };
@@ -792,7 +795,7 @@ describe.skipIf(SEM_BANCO)('porta própria da agenda contra o MariaDB (cliente f
       data: DIA,
       hora: '08:00',
       paciente: ids.pacienteA,
-      convenio: 9141,
+      convenio: conv['9141']!,
       retorno: false,
       canal: 'telefone',
       observacao: 'Recado sintético',
@@ -862,17 +865,17 @@ describe.skipIf(SEM_BANCO)('porta própria da agenda contra o MariaDB (cliente f
   it('cobertura: convênio não aceito é recusado; o último só sai com confirmação', async () => {
     await porta.executar(ctx(), 'agenda.definirCobertura', {
       agenda: ids.agenda,
-      convenio: 9142,
+      convenio: conv['9142']!,
       acao: 'incluir',
     });
-    expect((await porta.cobertura(ctx(), [ids.agenda])).get(ids.agenda)).toEqual([9142]);
+    expect((await porta.cobertura(ctx(), [ids.agenda])).get(ids.agenda)).toEqual([conv['9142']]);
     await expect(
       porta.executar(ctx(), 'agenda.agendarConsulta', {
         agenda: ids.agenda,
         data: DIA,
         hora: '08:30',
         paciente: ids.pacienteA,
-        convenio: 9141,
+        convenio: conv['9141']!,
         retorno: false,
         canal: 'telefone',
       }),
@@ -880,13 +883,13 @@ describe.skipIf(SEM_BANCO)('porta própria da agenda contra o MariaDB (cliente f
     await expect(
       porta.executar(ctx(), 'agenda.definirCobertura', {
         agenda: ids.agenda,
-        convenio: 9142,
+        convenio: conv['9142']!,
         acao: 'remover',
       }),
     ).rejects.toMatchObject(recusada('confirmar-aceitar-todos'));
     await porta.executar(ctx(), 'agenda.definirCobertura', {
       agenda: ids.agenda,
-      convenio: 9142,
+      convenio: conv['9142']!,
       acao: 'remover',
       confirmarAceitarTodos: true,
     });
@@ -900,7 +903,7 @@ describe.skipIf(SEM_BANCO)('porta própria da agenda contra o MariaDB (cliente f
         data: DIA,
         hora: '08:30',
         paciente: ids.pacienteA,
-        convenio: 9141,
+        convenio: conv['9141']!,
         retorno: false,
         canal: 'telefone',
         ...(op === 'agenda.encaixar' ? { motivo: 'Encaixe sintético' } : {}),
@@ -932,7 +935,7 @@ describe.skipIf(SEM_BANCO)('porta própria da agenda contra o MariaDB (cliente f
       data: DIA,
       hora: '08:30',
       paciente: ids.pacienteB,
-      convenio: 9141,
+      convenio: conv['9141']!,
       retorno: false,
       canal: 'presencial',
       motivo: 'Retorno com exame urgente',
@@ -967,7 +970,7 @@ describe.skipIf(SEM_BANCO)('porta própria da agenda contra o MariaDB (cliente f
         data: DIA,
         hora: '09:00',
         paciente: ids.pacienteB,
-        convenio: 9141,
+        convenio: conv['9141']!,
         retorno: false,
         canal: 'presencial',
         motivo: 'Encaixe no horário bloqueado',
@@ -1038,7 +1041,7 @@ describe.skipIf(SEM_BANCO)('porta própria da agenda contra o MariaDB (cliente f
       await g.gravarVinculo({
         agenda: ids.agenda,
         profissional: ids.profissional,
-        especialidade: 97,
+        especialidade: esp97,
         local: null,
         unidade: null,
       });
@@ -1067,7 +1070,7 @@ describe.skipIf(SEM_BANCO)('porta própria da agenda contra o MariaDB (cliente f
       await contar('SELECT COUNT(*) AS n FROM lista_espera_historico WHERE lista_espera_id = ?', [r.espera]),
     ).toBe(2);
     expect((await porta.vinculos(ctx())).get(ids.agenda)).toMatchObject({
-      especialidade: 97,
+      especialidade: esp97,
       situacao: 'revisada',
     });
     const b = (await porta.bloqueios(ctx(), { agenda: ids.agenda, ativos: true })).find(
@@ -1168,13 +1171,13 @@ describe.skipIf(SEM_BANCO)('porta própria da agenda contra o MariaDB (cliente f
   it('ADR 0009, decisão 25 na marcação (agenda.encaixar): alerta sem credenciamento; bloqueio do convênio recusa sem gravar; credenciado só num plano, com a marcação sem plano, só alerta', async () => {
     const op = await nucleo.escrever({ cliente: CLIENTE, correlacao: 'teste-l0104-cred' }, async (e) => {
       const agora = new Date();
-      const fonte = await garantir(
+      const fonte = (conv['9143'] = await garantir(
         e,
         'SELECT id FROM fonte_pagadora WHERE codigo = ?',
         ['9143'],
         "INSERT INTO fonte_pagadora (codigo, nome, tipo, situacao, criado_em) VALUES ('9143', 'OPERADORA SINTETICA 9143', 'operadora', 'ativa', ?)",
         [agora],
-      );
+      ));
       const plano = await garantir(
         e,
         'SELECT id FROM plano_fonte_pagadora WHERE fonte_pagadora_id = ? AND codigo = ?',
@@ -1202,7 +1205,7 @@ describe.skipIf(SEM_BANCO)('porta própria da agenda contra o MariaDB (cliente f
         data: DIA,
         hora,
         paciente,
-        convenio: 9143,
+        convenio: conv['9143']!,
         retorno: false,
         canal: 'presencial',
         motivo: 'Encaixe sintético da decisão 25',
@@ -1321,15 +1324,15 @@ describe.skipIf(SEM_BANCO)('porta própria da agenda contra o MariaDB (cliente f
       data: DIA,
       hora,
       paciente: ids.pacienteA,
-      convenio: 9141,
+      convenio: conv['9141']!,
       retorno: false,
       canal: 'telefone',
     });
     const id = Number(m.resultado['marcacao']);
     const antes = (await porta.indicadores(ctx(), DIA, DIA)).funil.marcados;
     const futurosDoConvenio = async (): Promise<number> =>
-      (await porta.conveniosDaAgenda(ctx(), ids.agenda)).find((x) => x.codigo === 9141)?.marcadosFuturos ??
-      -1;
+      (await porta.conveniosDaAgenda(ctx(), ids.agenda)).find((x) => x.codigo === conv['9141'])
+        ?.marcadosFuturos ?? -1;
     // O convênio da marcação aceito pela agenda (a massa não o liga; o teste liga só a do 9141 e a desliga no finally).
     const SO_9141 = `agenda_servico_id = ? AND fonte_pagadora_id IN (SELECT id FROM fonte_pagadora WHERE codigo = '9141')`;
     await nucleo.escrever({ cliente: CLIENTE, correlacao: 'preparo-l0104-convenio' }, async (e) => {

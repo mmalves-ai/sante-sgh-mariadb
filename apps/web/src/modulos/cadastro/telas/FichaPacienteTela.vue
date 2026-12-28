@@ -40,7 +40,7 @@ import {
   lerFicha,
   lerGravacaoCadastro,
 } from '../api-cadastro.js';
-import { converterPreCadastro, previaConversao } from '../api-vinculos.js';
+import { converterPreCadastro, lerOpcoes, previaConversao } from '../api-vinculos.js';
 import MunicipioSemCep from '../componentes/MunicipioSemCep.vue';
 import ConsentimentosPaciente from '../componentes/ConsentimentosPaciente.vue';
 import DemografiaPaciente from '../componentes/DemografiaPaciente.vue';
@@ -87,10 +87,13 @@ interface Formulario {
   nome: string;
   nascimento: string;
   sexo: '' | 'F' | 'M';
+  estadoCivil: string;
   nomeMae: string;
+  nomePai: string;
   naturalidade: string;
   ufNaturalidade: string;
   cpf: string;
+  cns: string;
   identidade: string;
   cep: string;
   logradouro: string;
@@ -107,10 +110,13 @@ const VAZIO: Formulario = {
   nome: '',
   nascimento: '',
   sexo: '',
+  estadoCivil: '',
   nomeMae: '',
+  nomePai: '',
   naturalidade: '',
   ufNaturalidade: '',
   cpf: '',
+  cns: '',
   identidade: '',
   cep: '',
   logradouro: '',
@@ -129,10 +135,13 @@ function formularioDa(x: FichaPaciente): Formulario {
     nome: x.identificacao.nome,
     nascimento: x.identificacao.nascimento ?? '',
     sexo: x.identificacao.sexo ?? '',
+    estadoCivil: x.identificacao.estadoCivil ? String(x.identificacao.estadoCivil.codigo) : '',
     nomeMae: x.filiacao.mae ?? '',
+    nomePai: x.filiacao.pai ?? '',
     naturalidade: x.identificacao.naturalidade ?? '',
     ufNaturalidade: x.identificacao.ufNaturalidade ?? '',
     cpf: x.documentos.mascarados ? '' : somenteDigitos(x.documentos.cpf ?? ''),
+    cns: x.documentos.mascarados ? '' : somenteDigitos(x.documentos.cns ?? ''),
     identidade: x.documentos.identidade ?? '',
     cep: x.endereco.cep ?? '',
     logradouro: x.endereco.logradouro ?? '',
@@ -146,6 +155,17 @@ function formularioDa(x: FichaPaciente): Formulario {
     contatoTelefone: x.responsavel.telefone ?? '',
   };
 }
+
+// O estado civil vem do cadastro do hospital; sem a lista, o campo some e o que está gravado não muda.
+const opcoesFicha = useQuery({
+  queryKey: ['cadastro', 'opcoes-ficha'],
+  queryFn: () => lerOpcoes(),
+  staleTime: 300_000,
+});
+const opcoesEstadoCivil = computed(() => [
+  { valor: '', rotulo: '' },
+  ...(opcoesFicha.data.value?.estadosCivis ?? []).map((x) => ({ valor: String(x.id), rotulo: x.descricao })),
+]);
 
 const editando = ref(false);
 const lido = ref<Formulario>({ ...VAZIO });
@@ -315,6 +335,9 @@ function entradaDoCadastro(): Record<string, unknown> | null {
   };
   const opcionais: [string, string | undefined][] = [
     ['nomeMae', opcional(x.nomeMae)],
+    ['nomePai', opcional(x.nomePai)],
+    ['cns', opcional(somenteDigitos(x.cns))],
+    ['identidade', opcional(x.identidade)],
     ['ufNaturalidade', opcional(x.ufNaturalidade)],
     ['logradouro', opcional(x.logradouro)],
     ['complemento', opcional(x.complemento)],
@@ -326,6 +349,7 @@ function entradaDoCadastro(): Record<string, unknown> | null {
     ['contatoTelefone', opcional(somenteDigitos(x.contatoTelefone))],
   ];
   for (const [k, v] of opcionais) if (v !== undefined) e[k] = v;
+  if (x.estadoCivil) e['estadoCivil'] = Number(x.estadoCivil);
   if (x.numero.trim()) e['numero'] = Number(x.numero);
   if (cepManual.value) e['municipioEndereco'] = municipioManual.value;
   return e;
@@ -345,12 +369,14 @@ function alteracoesDoForm(): Record<string, unknown> | null {
         break;
       }
       case 'numero':
+      case 'estadoCivil':
         r[k] = v.trim() === '' ? null : Number(v);
         break;
       case 'cpf':
       case 'cep':
         r[k] = somenteDigitos(v);
         break;
+      case 'cns':
       case 'telefone':
       case 'celular':
       case 'contatoTelefone':
@@ -358,6 +384,7 @@ function alteracoesDoForm(): Record<string, unknown> | null {
         break;
       case 'ufNaturalidade':
       case 'nomeMae':
+      case 'nomePai':
       case 'identidade':
       case 'complemento':
       case 'email':
@@ -733,11 +760,22 @@ const sim = (b: boolean) => (b ? t('cadastro.sim') : t('cadastro.nao'));
             </template>
             <p v-else>{{ t('cadastro.ficha.cpfLivre') }}</p>
           </div>
+          <div v-if="cpfEditavel" class="campo">
+            <label for="campo-cns">{{ t('cadastro.ficha.cns') }}</label>
+            <input
+              id="campo-cns"
+              v-model="form.cns"
+              inputmode="numeric"
+              maxlength="18"
+              data-testid="campo-cns"
+            />
+          </div>
           <SanteCampoTexto
             v-if="cpfEditavel"
             v-model="form.identidade"
             :rotulo="t('cadastro.ficha.identidade')"
             :max-bytes="15"
+            data-testid="campo-identidade"
           />
         </fieldset>
 
@@ -762,6 +800,13 @@ const sim = (b: boolean) => (b ? t('cadastro.sim') : t('cadastro.nao'));
             :opcoes="opcoesSexo"
             data-testid="campo-sexo"
           />
+          <SanteSelecao
+            v-if="opcoesEstadoCivil.length > 1"
+            v-model="form.estadoCivil"
+            :rotulo="t('cadastro.ficha.estadoCivil')"
+            :opcoes="opcoesEstadoCivil"
+            data-testid="campo-estado-civil"
+          />
           <SanteCampoTexto
             v-model="form.naturalidade"
             :rotulo="t('cadastro.ficha.naturalidade')"
@@ -783,6 +828,12 @@ const sim = (b: boolean) => (b ? t('cadastro.sim') : t('cadastro.nao'));
             :rotulo="t('cadastro.ficha.mae')"
             :max-bytes="70"
             data-testid="campo-mae"
+          />
+          <SanteCampoTexto
+            v-model="form.nomePai"
+            :rotulo="t('cadastro.ficha.pai')"
+            :max-bytes="70"
+            data-testid="campo-pai"
           />
         </fieldset>
 

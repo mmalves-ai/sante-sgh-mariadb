@@ -746,6 +746,7 @@ export interface OpcoesVinculos {
     exigeComplemento: boolean;
   }[];
   readonly parentescos: { id: number; descricao: string }[];
+  readonly estadosCivis: { id: number; descricao: string }[];
   readonly canais: string[];
 }
 
@@ -1130,6 +1131,9 @@ export class CadastroVinculosProprio {
       const parentescos = await l.consultar(
         'SELECT id, descricao FROM tipo_parentesco WHERE ativo AND usado_em_dependente ORDER BY descricao LIMIT 200',
       );
+      const estadosCivis = await l.consultar(
+        'SELECT id, descricao FROM estado_civil WHERE ativo ORDER BY id LIMIT 99',
+      );
       return {
         fontes: fontes.map((x: Linha) => ({
           id: n(x['id']),
@@ -1149,6 +1153,7 @@ export class CadastroVinculosProprio {
           exigeComplemento: bool(x['exige_complemento']),
         })),
         parentescos: parentescos.map((x: Linha) => ({ id: n(x['id']), descricao: String(x['descricao']) })),
+        estadosCivis: estadosCivis.map((x: Linha) => ({ id: n(x['id']), descricao: String(x['descricao']) })),
         canais: [...CANAIS_CAPTACAO],
       };
     });

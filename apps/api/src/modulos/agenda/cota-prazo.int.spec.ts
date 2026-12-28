@@ -325,7 +325,7 @@ describe.skipIf(SEM_BANCO)('cotas e prazos de marcação (porta própria, MariaD
   });
 
   it('o prazo de aviso recusa a marcação sem a antecedência mínima e devolve o aviso ao paciente', async () => {
-    await expect(marcar('08:00', CONVENIO)).rejects.toMatchObject(recusada('antecedencia-minima'));
+    await expect(marcar('08:00', ids.fpA)).rejects.toMatchObject(recusada('antecedencia-minima'));
     // Versão velha não altera (409).
     await expect(
       cotas.salvarPrazo(ctxG(), { ...prazoBase(), id: ids.prazo, versao: 9, antecedenciaMinimaHoras: 12 }),
@@ -341,20 +341,20 @@ describe.skipIf(SEM_BANCO)('cotas e prazos de marcação (porta própria, MariaD
       [ids.prazo],
     );
     expect([Number(p!.antecedencia_minima_horas), Number(p!.versao)]).toEqual([12, 2]);
-    const r = await marcar('08:00', CONVENIO);
+    const r = await marcar('08:00', ids.fpA);
     expect(r.avisos).toBe('Aviso ao paciente: Chegue 15 minutos antes com a carteirinha.');
   });
 
   it('a cota bloqueia no limite e, mudada para alertar, deixa passar com o aviso; a leitura mostra o uso', async () => {
-    await marcar('08:15', CONVENIO);
-    await expect(marcar('08:30', CONVENIO)).rejects.toMatchObject(recusada('cota-esgotada'));
+    await marcar('08:15', ids.fpA);
+    await expect(marcar('08:30', ids.fpA)).rejects.toMatchObject(recusada('cota-esgotada'));
     const [n] = await ler<{ n: number }>(
       'SELECT COUNT(*) AS n FROM marcacao_horario WHERE estabelecimento_id = ? AND fonte_pagadora_id = ?',
       [ids.est, ids.fpA],
     );
     expect(Number(n!.n)).toBe(2);
     await cotas.salvarCota(ctxG(), { ...cotaBase(), id: ids.cota, versao: 1, acao: 'alertar' });
-    const r = await marcar('08:30', CONVENIO);
+    const r = await marcar('08:30', ids.fpA);
     expect(r.avisos).toContain('2 de 2');
     const lido = await cotas.listar({ hospital: EST, login: LOGIN });
     const k = lido.cotas.find((x) => x.id === ids.cota)!;
@@ -373,20 +373,20 @@ describe.skipIf(SEM_BANCO)('cotas e prazos de marcação (porta própria, MariaD
         ),
       );
     await regra('confirmada');
-    await expect(marcar('08:45', OUTRO)).rejects.toMatchObject(recusada('restricao-agenda'));
+    await expect(marcar('08:45', ids.fpB)).rejects.toMatchObject(recusada('restricao-agenda'));
     await nucleo.escrever({ cliente: CLIENTE, correlacao: 'restricao-f107c' }, (e) =>
       e.executar("UPDATE agenda_restricao SET situacao_revisao = 'estimada' WHERE agenda_servico_id = ?", [
         ids.agenda,
       ]),
     );
-    const r = await marcar('08:45', OUTRO);
+    const r = await marcar('08:45', ids.fpB);
     expect(r.avisos).toContain('Regra da agenda ainda a confirmar');
   });
 
   it('a remarcação com a cota no limite passa (a origem sai da contagem) e devolve o aviso ao paciente', async () => {
     // A cota do convênio A volta a bloquear, no limite das 3 marcações ativas (08:00, 08:15 e 08:30).
     await cotas.salvarCota(ctxG(), { ...cotaBase(), id: ids.cota, versao: 2, quantidadeMaxima: 3 });
-    await expect(marcar('09:00', CONVENIO)).rejects.toMatchObject(recusada('cota-esgotada'));
+    await expect(marcar('09:00', ids.fpA)).rejects.toMatchObject(recusada('cota-esgotada'));
     const [origem] = await ler<{ id: number }>(
       `SELECT m.id FROM marcacao_horario m JOIN horario_agenda h ON h.id = m.horario_agenda_id
         WHERE m.estabelecimento_id = ? AND h.inicio_em = ?`,
@@ -445,16 +445,16 @@ describe.skipIf(SEM_BANCO)('cotas e prazos de marcação (porta própria, MariaD
       item: ids.item,
       quantidadeMaxima: 1,
     });
-    await expect(marcar('09:15', OUTRO, { item: ids.itemFora })).rejects.toMatchObject(
+    await expect(marcar('09:15', ids.fpB, { item: ids.itemFora })).rejects.toMatchObject(
       recusada('item-fora-da-agenda'),
     );
-    const r = await marcar('09:15', OUTRO);
+    const r = await marcar('09:15', ids.fpB);
     const [m] = await ler<{ item_agendavel_id: number | null }>(
       'SELECT item_agendavel_id FROM marcacao_horario WHERE id = ?',
       [r.marcacao],
     );
     expect(Number(m!.item_agendavel_id)).toBe(ids.item);
-    await expect(marcar('09:30', OUTRO)).rejects.toMatchObject(recusada('cota-esgotada'));
+    await expect(marcar('09:30', ids.fpB)).rejects.toMatchObject(recusada('cota-esgotada'));
   });
 
   it('a restrição confirmada por plano vale só para a marcação daquele plano; plano de outro convênio é recusado', async () => {
@@ -470,13 +470,13 @@ describe.skipIf(SEM_BANCO)('cotas e prazos de marcação (porta própria, MariaD
         [ids.agenda, ids.fpB, ids.plano],
       );
     });
-    await expect(marcar('09:30', CONVENIO, { plano: ids.plano })).rejects.toMatchObject(
+    await expect(marcar('09:30', ids.fpA, { plano: ids.plano })).rejects.toMatchObject(
       recusada('plano-de-outro-convenio'),
     );
-    await expect(marcar('09:30', OUTRO, { plano: ids.plano })).rejects.toMatchObject(
+    await expect(marcar('09:30', ids.fpB, { plano: ids.plano })).rejects.toMatchObject(
       recusada('restricao-agenda'),
     );
-    const r = await marcar('09:30', OUTRO);
+    const r = await marcar('09:30', ids.fpB);
     const [m] = await ler<{ plano_fonte_pagadora_id: number | null }>(
       'SELECT plano_fonte_pagadora_id FROM marcacao_horario WHERE id = ?',
       [r.marcacao],
