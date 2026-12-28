@@ -25,6 +25,7 @@ import {
   type SituacaoAuditoria,
 } from '../api-auditoria-checagem.js';
 import ErroEnfermagem from '../componentes/ErroEnfermagem.vue';
+import { instanteTela } from '../../internacao/formato.js';
 
 const { t } = useI18n();
 const { permissoes } = usarSessao();
@@ -47,7 +48,7 @@ const apoio = useQuery({
   queryKey: ['enfermagem', 'auditoria-checagem', 'apoio'],
   queryFn: () => lerApoioAuditoria(),
 });
-const hora = (iso: string | null | undefined) => (iso ? iso.slice(0, 16).replace('T', ' ') : '—');
+const hora = (iso: string | null | undefined) => instanteTela(iso);
 
 const erro = ref<unknown>(null);
 const mensagem = ref<string | null>(null);

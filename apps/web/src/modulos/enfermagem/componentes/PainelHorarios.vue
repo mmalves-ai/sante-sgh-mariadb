@@ -25,6 +25,7 @@ import { usarAvisosEnfermagem, usarEnfermagem } from '../usar-enfermagem.js';
 import ErroEnfermagem from './ErroEnfermagem.vue';
 import EstadoHorario from './EstadoHorario.vue';
 import FormChecagem from './FormChecagem.vue';
+import { instanteTela } from '../../internacao/formato.js';
 
 const props = defineProps<{ atendimento: number; pulseiraLida?: string | null }>();
 const emit = defineEmits<{ carregado: [d: HorariosDoPaciente] }>();
@@ -196,7 +197,7 @@ async function infusao(h: HorarioEnfermagem): Promise<void> {
     erro.value = x;
   }
 }
-const hora = (iso: string) => iso.slice(0, 16).replace('T', ' ');
+const hora = (iso: string) => instanteTela(iso);
 const checavel = (h: HorarioEnfermagem) => ['pendente', 'atrasada', 'omitida'].includes(h.estado);
 </script>
 

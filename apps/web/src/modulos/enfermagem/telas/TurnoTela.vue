@@ -19,6 +19,7 @@ import FechamentoChecagemTurno from '../componentes/FechamentoChecagemTurno.vue'
 import EstadoHorario from '../componentes/EstadoHorario.vue';
 import SeletorUnidade from '../componentes/SeletorUnidade.vue';
 import { usarAvisosEnfermagem, usarEnfermagem } from '../usar-enfermagem.js';
+import { instanteTela } from '../../internacao/formato.js';
 
 const props = withDefaults(defineProps<{ modo?: 'tela' | 'beira' }>(), { modo: 'tela' });
 // M45 (etapa 4): a prescrição de enfermagem do turno, para quem lê o processo de enfermagem.
@@ -109,7 +110,7 @@ async function ultimaContingencia(): Promise<void> {
     window.open(url, '_blank', 'noopener');
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
     contingenciaMensagem.value = t('enfermagem.contingencia.ultimaAberta', {
-      em: r.geradoEm.slice(0, 16).replace('T', ' '),
+      em: instanteTela(r.geradoEm),
       pacientes: r.pacientes,
     });
   } catch (e) {
@@ -271,7 +272,7 @@ function sinais(paciente: number): void {
             {{ nomes.get(s.paciente)?.nome ?? s.paciente }} ·
             {{
               s.ultimo
-                ? t('enfermagem.turno.ultimoSinal', { quando: s.ultimo.slice(0, 16).replace('T', ' ') })
+                ? t('enfermagem.turno.ultimoSinal', { quando: instanteTela(s.ultimo) })
                 : t('enfermagem.turno.nuncaRegistrado')
             }}
             <SanteBotao

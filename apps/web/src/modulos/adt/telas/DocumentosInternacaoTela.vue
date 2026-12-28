@@ -203,7 +203,11 @@ const numero = (v: string) => (v === '' ? null : Number(v));
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="doc-int-titulo" data-testid="tela-documentos-internacao">
+  <section
+    class="tela-agenda tela-adt"
+    aria-labelledby="doc-int-titulo"
+    data-testid="tela-documentos-internacao"
+  >
     <h1 id="doc-int-titulo">{{ t('adt.documentos.titulo') }}</h1>
     <p>{{ t('adt.documentos.texto') }}</p>
     <ErroAdt v-if="config.isError.value" :erro="config.error.value" />
@@ -497,3 +501,4 @@ const numero = (v: string) => (v === '' ? null : Number(v));
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-formulario.css"></style>

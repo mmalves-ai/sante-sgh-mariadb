@@ -44,6 +44,7 @@ import DialogoCorrecao, { type DadosCorrecao } from '../componentes/DialogoCorre
 import ErroEnfermagem from '../componentes/ErroEnfermagem.vue';
 import SeletorUnidade from '../componentes/SeletorUnidade.vue';
 import { usarEnfermagem } from '../usar-enfermagem.js';
+import { hojeNoEstabelecimento, instanteTela } from '../../internacao/formato.js';
 
 const { t } = useI18n();
 const uid = `trr-${useId()}`;
@@ -62,7 +63,7 @@ const agir = computed(() => dados.value?.gravacao.agir === true);
 const mensagem = ref<string | null>(null);
 const erro = ref<unknown>(null);
 const hora = (x: string | null | undefined) => (x ? x.slice(11, 16) : '—');
-const quando = (x: string) => x.slice(0, 16).replace('T', ' ');
+const quando = (x: string) => instanteTela(x);
 
 async function feito(p: Promise<{ mensagem: string }>): Promise<boolean> {
   erro.value = null;
@@ -306,7 +307,7 @@ const anteriores = (eventos: readonly EventoTrrLido[], tipo: 'chegada' | 'desfec
     .join('; ');
 
 // ── Os indicadores ──────────────────────────────────────────────────────────────────────
-const hoje = new Date().toISOString().slice(0, 10);
+const hoje = hojeNoEstabelecimento();
 const de = ref(`${hoje.slice(0, 8)}01`);
 const ate = ref(hoje);
 const indicadores = ref<Awaited<ReturnType<typeof lerIndicadoresTrr>> | null>(null);

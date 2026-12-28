@@ -252,7 +252,11 @@ const trocarUso = useMutation({
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="destino-corpo-titulo" data-testid="tela-destino-corpo">
+  <section
+    class="tela-agenda tela-adt"
+    aria-labelledby="destino-corpo-titulo"
+    data-testid="tela-destino-corpo"
+  >
     <h1 id="destino-corpo-titulo">{{ t(`${k}.titulo`) }}</h1>
     <p>{{ t(`${k}.texto`) }}</p>
     <ErroAdt v-if="apoio.isError.value" :erro="apoio.error.value" />
@@ -520,3 +524,4 @@ const trocarUso = useMutation({
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-formulario.css"></style>

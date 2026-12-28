@@ -236,6 +236,19 @@ test.describe('@C2-046 produção hospitalar mensal', () => {
     const api = simular(page);
     await api.ligar();
     // A produção hospitalar mensal é da diretoria (opção 2517, Censo/estatísticas hospitalar mensal → internacao.censo.ler).
+    // Quem apura, classifica e mantém as faixas: as três permissões que a API exige (sem elas a tela só consulta).
+    await page.route('**/api/sessao', async (rota) => {
+      if (rota.request().method() !== 'GET') return rota.fallback();
+      const r = await rota.fetch();
+      const sessao = (await r.json()) as { permissoes?: string[] };
+      if (sessao.permissoes)
+        sessao.permissoes.push(
+          'faturamento.competencia.fechar',
+          'internacao.troca.criar',
+          'faturamento.regra.editar',
+        );
+      return rota.fulfill({ response: r, json: sessao });
+    });
     await entrar(page, 'SINT.DIRETORIA');
 
     await page.goto('/internacao/producao-hospitalar');

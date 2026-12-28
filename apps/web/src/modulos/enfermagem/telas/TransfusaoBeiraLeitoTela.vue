@@ -37,11 +37,12 @@ import {
 import ErroTransfusao from '../../sadt/componentes/ErroTransfusao.vue';
 import { novaChave } from '../api-enfermagem.js';
 import DialogoCorrecao, { type DadosCorrecao } from '../componentes/DialogoCorrecao.vue';
+import { instanteTela } from '../../internacao/formato.js';
 
 const props = defineProps<{ req: string }>();
 const { t } = useI18n();
 const T = (k: string, p?: Record<string, unknown>) => t(`sadt.transfusao.${k}`, p ?? {});
-const hora = (x: string | null) => (x ? x.slice(0, 16).replace('T', ' ') : '—');
+const hora = (x: string | null) => instanteTela(x);
 const id = computed(() => Number(props.req) || 0);
 
 const dados = useQuery({

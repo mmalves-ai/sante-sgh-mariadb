@@ -82,7 +82,7 @@ const hora = (s: string | null) => (s ? new Date(s).toLocaleString('pt-BR') : ''
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="gases-titulo" data-testid="tela-gases">
+  <section class="tela-agenda tela-adt" aria-labelledby="gases-titulo" data-testid="tela-gases">
     <h1 id="gases-titulo">{{ t('adt.gases.titulo') }}</h1>
     <p>{{ t('adt.gases.texto') }}</p>
     <p>
@@ -184,3 +184,4 @@ const hora = (s: string | null) => (s ? new Date(s).toLocaleString('pt-BR') : ''
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-formulario.css"></style>

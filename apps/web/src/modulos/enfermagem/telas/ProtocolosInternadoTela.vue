@@ -29,6 +29,7 @@ import DialogoCorrecao, { type DadosCorrecao } from '../componentes/DialogoCorre
 import ErroEnfermagem from '../componentes/ErroEnfermagem.vue';
 import SeletorUnidade from '../componentes/SeletorUnidade.vue';
 import { usarEnfermagem } from '../usar-enfermagem.js';
+import { instanteTela } from '../../internacao/formato.js';
 
 const { t } = useI18n();
 const uid = `pi-${useId()}`;
@@ -43,7 +44,7 @@ const tela = useQuery({
 });
 const dados = computed(() => tela.data.value ?? null);
 const mensagem = ref<string | null>(null);
-const hora = (x: string | null | undefined) => (x ? x.slice(0, 16).replace('T', ' ') : '—');
+const hora = (x: string | null | undefined) => instanteTela(x);
 const horaCurta = (x: string | null | undefined) => (x ? x.slice(11, 16) : '—');
 const nomeTipo = (tipo: string) => t(`protocolos.tipos.${tipo}`);
 const agoraLocal = () => {
@@ -424,7 +425,10 @@ const acoes = computed(() => dados.value?.acoes ?? null);
         <h2 :id="`${uid}-ind`">{{ t('enfermagem.protocoloInternado.indicadores.titulo') }}</h2>
         <p v-if="periodo" class="discreto">
           {{
-            t('enfermagem.protocoloInternado.indicadores.periodo', { de: periodo.desde, ate: periodo.ate })
+            t('enfermagem.protocoloInternado.indicadores.periodo', {
+              de: instanteTela(periodo.desde),
+              ate: instanteTela(periodo.ate),
+            })
           }}
         </p>
         <form class="barra" @submit.prevent="calcular">

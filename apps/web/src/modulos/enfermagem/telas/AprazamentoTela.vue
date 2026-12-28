@@ -11,6 +11,7 @@ import { confirmarAprazamento, lerAprazamento, novaChave } from '../api-enfermag
 import ErroEnfermagem from '../componentes/ErroEnfermagem.vue';
 import SeletorUnidade from '../componentes/SeletorUnidade.vue';
 import { usarEnfermagem } from '../usar-enfermagem.js';
+import { instanteTela } from '../../internacao/formato.js';
 
 const { t } = useI18n();
 const { unidade, escolherUnidade, opcoesUnidade, gravacao, pode, motivoDe } = usarEnfermagem();
@@ -87,7 +88,7 @@ const ACOES = ['aprazar', 'reaprazar', 'suprimir'] as const;
 const opcoesAcao = computed(() =>
   ACOES.map((a) => ({ valor: a, rotulo: t(`enfermagem.aprazamento.acoes.${a}`) })),
 );
-const hora = (iso: string) => iso.slice(0, 16).replace('T', ' ');
+const hora = (iso: string) => instanteTela(iso);
 </script>
 
 <template>

@@ -23,6 +23,7 @@ import ErroAdt from '../componentes/ErroAdt.vue';
 import ResumoInternacao from '../componentes/ResumoInternacao.vue';
 import { usarAdt } from '../usar-adt.js';
 import { usarInternacao } from '../usar-internacao.js';
+import { instanteTela } from '../../internacao/formato.js';
 
 const props = defineProps<{ reg: string }>();
 const { t, te } = useI18n();
@@ -204,7 +205,7 @@ async function confirmar(): Promise<void> {
           <p v-if="ficha.data.value.altaMedica" data-testid="alta-medica-decidida">
             {{
               t('adt.alta.decidida', {
-                em: ficha.data.value.altaMedica.decididaEm.replace('T', ' ').slice(0, 16),
+                em: instanteTela(ficha.data.value.altaMedica.decididaEm),
                 motivo: nomeMotivo(ficha.data.value.altaMedica.motivo),
                 destino: nomeDestino(ficha.data.value.altaMedica.destino),
               })

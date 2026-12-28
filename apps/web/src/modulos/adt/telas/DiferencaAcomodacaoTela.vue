@@ -15,8 +15,12 @@ import {
   registrarDiferenca,
 } from '../api-diferenca-acomodacao.js';
 import ErroAdt from '../componentes/ErroAdt.vue';
+import { instanteTela } from '../../internacao/formato.js';
+import { pode } from '../../../casca/sessao/pode.js';
 
 const { t } = useI18n();
+// O botão usa a mesma permissão que a API exige: quem só consulta não o vê.
+const podeGravar = computed(() => pode('internacao.troca.criar'));
 const cliente = useQueryClient();
 const moeda = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -105,8 +109,13 @@ const propor = () =>
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="diferenca-titulo" data-testid="tela-diferenca-acomodacao">
+  <section
+    class="tela-agenda tela-adt"
+    aria-labelledby="diferenca-titulo"
+    data-testid="tela-diferenca-acomodacao"
+  >
     <h1 id="diferenca-titulo">{{ t('adt.diferencaAcomodacao.titulo') }}</h1>
+    <p v-if="!podeGravar" role="note" data-testid="somente-consulta">{{ t('adt.somenteConsulta') }}</p>
     <p>{{ t('adt.diferencaAcomodacao.texto') }}</p>
     <form class="filtros" data-testid="diferenca-busca" @submit.prevent="aberto = numero.trim()">
       <label
@@ -149,8 +158,8 @@ const propor = () =>
             <td>
               {{
                 t('adt.diferencaAcomodacao.periodo', {
-                  inicio: d.inicio,
-                  fim: d.fim ?? t('adt.diferencaAcomodacao.emAberto'),
+                  inicio: instanteTela(d.inicio),
+                  fim: instanteTela(d.fim, t('adt.diferencaAcomodacao.emAberto')),
                 })
               }}
             </td>
@@ -160,7 +169,7 @@ const propor = () =>
                 {{
                   t('adt.diferencaAcomodacao.aceiteDe', {
                     responsavel: d.responsavel ?? '',
-                    quando: d.aceiteEm,
+                    quando: instanteTela(d.aceiteEm),
                     conta: d.conta ?? '',
                   })
                 }}
@@ -176,7 +185,7 @@ const propor = () =>
             </td>
             <td>
               <form
-                v-if="d.situacao === 'proposta'"
+                v-if="podeGravar && d.situacao === 'proposta'"
                 class="filtros"
                 :data-testid="`diferenca-aceite-${d.id}`"
                 @submit.prevent="
@@ -227,7 +236,7 @@ const propor = () =>
                   {{ t('adt.diferencaAcomodacao.recusar') }}
                 </button>
               </form>
-              <div v-else-if="d.situacao === 'aceita'" class="filtros">
+              <div v-else-if="podeGravar && d.situacao === 'aceita'" class="filtros">
                 <label
                   >{{ t('adt.diferencaAcomodacao.encerrarEm') }}
                   <input
@@ -255,7 +264,7 @@ const propor = () =>
                 </button>
               </div>
               <button
-                v-if="d.situacao === 'proposta' || d.situacao === 'aceita'"
+                v-if="podeGravar && (d.situacao === 'proposta' || d.situacao === 'aceita')"
                 type="button"
                 :disabled="acao.isPending.value"
                 :data-testid="`diferenca-cancelar-${d.id}`"
@@ -270,7 +279,7 @@ const propor = () =>
         </tbody>
       </table>
 
-      <form class="filtros" data-testid="diferenca-proposta" @submit.prevent="propor">
+      <form v-if="podeGravar" class="filtros" data-testid="diferenca-proposta" @submit.prevent="propor">
         <h2>{{ t('adt.diferencaAcomodacao.nova') }}</h2>
         <SanteSelecao
           v-model="f.direito"
@@ -324,3 +333,6 @@ const propor = () =>
     </template>
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-formulario.css"></style>

@@ -29,6 +29,7 @@ import ErroEnfermagem from '../componentes/ErroEnfermagem.vue';
 import SeletorUnidade from '../componentes/SeletorUnidade.vue';
 import { usarChecagem } from '../usar-checagem.js';
 import { usarEnfermagem } from '../usar-enfermagem.js';
+import { instanteTela } from '../../internacao/formato.js';
 
 const props = withDefaults(defineProps<{ id?: string; modo?: 'tela' | 'beira' }>(), { id: '', modo: 'tela' });
 const { t } = useI18n();
@@ -220,7 +221,7 @@ async function enviar(): Promise<void> {
     erro.value = x;
   }
 }
-const hora = (iso: string) => iso.slice(0, 16).replace('T', ' ');
+const hora = (iso: string) => instanteTela(iso);
 // Sem rede, a hora do sinal é a do aparelho acertada pelo relógio do estabelecimento (lido com o turno).
 watch(
   () => turno.data.value?.agora,

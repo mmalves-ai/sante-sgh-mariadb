@@ -24,10 +24,14 @@ import {
   vincularLeitoPrograma,
 } from '../api-leitos-sus.js';
 import ErroAdt from '../componentes/ErroAdt.vue';
+import { hojeNoEstabelecimento, instanteTela } from '../../internacao/formato.js';
+import { pode } from '../../../casca/sessao/pode.js';
 
 const { t } = useI18n();
+// O botão usa a mesma permissão que a API exige: quem só consulta não o vê.
+const podeEditar = computed(() => pode('faturamento.susLeitoUti.editar'));
 const cliente = useQueryClient();
-const hoje = () => new Date().toISOString().slice(0, 10);
+const hoje = () => hojeNoEstabelecimento();
 const aba = ref<'habilitacoes' | 'capacidade'>('habilitacoes');
 const habilitacoes = useQuery({
   queryKey: ['adt', 'leitos-sus', 'habilitacoes'],
@@ -113,8 +117,9 @@ const acao = useMutation({
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="leitos-sus-titulo" data-testid="tela-leitos-sus">
+  <section class="tela-agenda tela-adt" aria-labelledby="leitos-sus-titulo" data-testid="tela-leitos-sus">
     <h1 id="leitos-sus-titulo">{{ t('adt.leitosSus.titulo') }}</h1>
+    <p v-if="!podeEditar" role="note" data-testid="somente-consulta">{{ t('adt.somenteConsulta') }}</p>
     <p>{{ t('adt.leitosSus.texto') }}</p>
     <div role="tablist">
       <button
@@ -135,6 +140,7 @@ const acao = useMutation({
     <template v-if="aba === 'habilitacoes'">
       <ErroAdt v-if="habilitacoes.isError.value" :erro="habilitacoes.error.value" />
       <form
+        v-if="podeEditar"
         class="filtros"
         data-testid="habilitacao-sus-form"
         @submit.prevent="acao.mutate(() => incluirHabilitacaoSus(corpoHab()))"
@@ -212,15 +218,15 @@ const acao = useMutation({
             <td>{{ x.codigo }}</td>
             <td>{{ x.nome }}</td>
             <td>{{ x.numeroPortaria ?? '—' }}</td>
-            <td>{{ x.vigenciaInicio }}</td>
-            <td>{{ x.vigenciaFim ?? '—' }}</td>
+            <td>{{ instanteTela(x.vigenciaInicio) }}</td>
+            <td>{{ instanteTela(x.vigenciaFim) }}</td>
             <td>{{ x.leitosNoPrograma }} / {{ x.quantidadeLeitosHabilitados ?? '—' }}</td>
             <td>
               <button type="button" :data-testid="`hab-ver-${x.codigo}`" @click="selecionada = x.id">
                 {{ t('adt.leitosSus.verLeitos') }}
               </button>
               <button
-                v-if="!x.vigenciaFim"
+                v-if="podeEditar && !x.vigenciaFim"
                 type="button"
                 @click="acao.mutate(() => encerrarHabilitacaoSus(x.id, x.versao, hoje()))"
               >
@@ -233,6 +239,7 @@ const acao = useMutation({
       <fieldset v-if="selecionada !== null" data-testid="leitos-programa">
         <legend>{{ t('adt.leitosSus.verLeitos') }}</legend>
         <form
+          v-if="podeEditar"
           class="filtros"
           @submit.prevent="
             acao.mutate(() =>
@@ -257,9 +264,10 @@ const acao = useMutation({
             :key="l.id"
             :data-testid="`vinculo-${l.leitoCodigo}`"
           >
-            {{ l.leitoCodigo }}: {{ l.vigenciaInicio }} — {{ l.vigenciaFim ?? t('adt.leitosSus.vigente') }}
+            {{ l.leitoCodigo }}: {{ instanteTela(l.vigenciaInicio) }} —
+            {{ instanteTela(l.vigenciaFim, t('adt.leitosSus.vigente')) }}
             <button
-              v-if="!l.vigenciaFim"
+              v-if="podeEditar && !l.vigenciaFim"
               type="button"
               @click="acao.mutate(() => encerrarLeitoPrograma(l.id, l.versao, hoje()))"
             >
@@ -277,6 +285,7 @@ const acao = useMutation({
       /></label>
       <ErroAdt v-if="capacidade.isError.value" :erro="capacidade.error.value" />
       <form
+        v-if="podeEditar"
         class="filtros"
         data-testid="capacidade-sus-form"
         @submit.prevent="
@@ -342,13 +351,13 @@ const acao = useMutation({
             <td>
               <span v-for="hh in x.historico" :key="hh.id">
                 {{
-                  `${t(`adt.leitosSus.operacoes.${hh.operacao}`)} ${hh.quantidadeLeitos} (${hh.ocorridoEm.slice(0, 10)}); `
+                  `${t(`adt.leitosSus.operacoes.${hh.operacao}`)} ${hh.quantidadeLeitos} (${instanteTela(hh.ocorridoEm.slice(0, 10))}); `
                 }}
               </span>
             </td>
             <td>
               <button
-                v-if="x.quantidadeLeitos > 0"
+                v-if="podeEditar && x.quantidadeLeitos > 0"
                 type="button"
                 @click="
                   acao.mutate(() =>
@@ -371,3 +380,6 @@ const acao = useMutation({
     </template>
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-formulario.css"></style>

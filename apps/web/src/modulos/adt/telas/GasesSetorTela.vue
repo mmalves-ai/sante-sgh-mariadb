@@ -18,8 +18,11 @@ import {
   registrarConsumoGasSetor,
 } from '../api-gases-setor.js';
 import ErroAdt from '../componentes/ErroAdt.vue';
+import { pode } from '../../../casca/sessao/pode.js';
 
 const { t } = useI18n();
+// O botão usa a mesma permissão que a API exige: quem só consulta não o vê.
+const podeRegistrar = computed(() => pode('enfermagem.cuidado.checar'));
 const cliente = useQueryClient();
 const diaIso = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -124,8 +127,9 @@ const n = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: 2 })
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="gases-setor-titulo" data-testid="tela-gases-setor">
+  <section class="tela-agenda tela-adt" aria-labelledby="gases-setor-titulo" data-testid="tela-gases-setor">
     <h1 id="gases-setor-titulo">{{ t('adt.gasesSetor.titulo') }}</h1>
+    <p v-if="!podeRegistrar" role="note" data-testid="somente-consulta">{{ t('adt.somenteConsulta') }}</p>
     <p>{{ t('adt.gasesSetor.texto') }}</p>
     <ErroAdt v-if="opcoes.isError.value" :erro="opcoes.error.value" />
     <ErroAdt v-if="erro" :erro="erro" />
@@ -201,8 +205,8 @@ const n = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: 2 })
       </tbody>
     </table>
 
-    <h2>{{ t('adt.gasesSetor.registrar') }}</h2>
-    <form class="filtros" data-testid="gases-setor-form" @submit.prevent="registrar">
+    <h2 v-if="podeRegistrar">{{ t('adt.gasesSetor.registrar') }}</h2>
+    <form v-if="podeRegistrar" class="filtros" data-testid="gases-setor-form" @submit.prevent="registrar">
       <SanteSelecao
         v-model="setor"
         :rotulo="t('adt.gasesSetor.setor')"
@@ -289,7 +293,7 @@ const n = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: 2 })
             </td>
             <td>
               <button
-                v-if="c.situacao === 'em_uso'"
+                v-if="podeRegistrar && c.situacao === 'em_uso'"
                 type="button"
                 :disabled="acao.isPending.value"
                 @click="encerrar(c)"
@@ -297,7 +301,7 @@ const n = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: 2 })
                 {{ t('adt.gasesSetor.encerrar') }}
               </button>
               <button
-                v-if="c.situacao === 'em_uso' || c.situacao === 'encerrado'"
+                v-if="podeRegistrar && (c.situacao === 'em_uso' || c.situacao === 'encerrado')"
                 type="button"
                 :disabled="acao.isPending.value || motivo.trim().length < 5"
                 @click="cancelar(c)"
@@ -313,3 +317,4 @@ const n = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: 2 })
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-formulario.css"></style>

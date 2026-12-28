@@ -29,6 +29,7 @@ import {
   type RegraEnvio,
 } from '../api-direito-refeicao.js';
 import ErroNutricao from '../componentes/ErroNutricao.vue';
+import { instanteTela } from '../../internacao/formato.js';
 
 const { t } = useI18n();
 const rota = useRoute();
@@ -187,7 +188,7 @@ const faixa = (r: RegraDireito) =>
     ? T('qualquerIdade')
     : `${r.idadeMinima ?? 0}–${r.idadeMaxima ?? '…'}`;
 const vigencia = (r: RegraDireito) =>
-  `${r.vigenciaInicio.slice(0, 10)} – ${r.vigenciaFim?.slice(0, 10) ?? ''}`;
+  `${instanteTela(r.vigenciaInicio.slice(0, 10))} – ${instanteTela(r.vigenciaFim?.slice(0, 10), '')}`;
 
 // ---- Por internação ----
 const regInicial = typeof rota.query['reg'] === 'string' ? rota.query['reg'] : '';
@@ -370,7 +371,7 @@ const cancelar = (r: RefeicaoAcompanhante) =>
           </thead>
           <tbody>
             <tr v-for="r in lancadas.data.value" :key="r.id" :data-testid="`lancada-${r.id}`">
-              <td>{{ r.data.slice(0, 10) }}</td>
+              <td>{{ instanteTela(r.data.slice(0, 10)) }}</td>
               <td>{{ r.refeicaoDescricao ?? nomeRefeicao(r.refeicao) }}</td>
               <td>{{ r.quantidade }}</td>
               <td>

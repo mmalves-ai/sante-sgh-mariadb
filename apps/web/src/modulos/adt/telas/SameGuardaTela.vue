@@ -10,6 +10,7 @@ import { SanteBotao, SanteCampoTexto, SanteSelecao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { pode as podePermissao } from '../../../casca/sessao/pode.js';
 import {
   abrirVolume,
   buscarGuarda,
@@ -367,6 +368,7 @@ const quando = (s: string | null) => (s ? new Date(s).toLocaleString('pt-BR') : 
           />
           <SanteCampoTexto v-model="doVolume(v).observacao" :rotulo="k('observacao')" :max-bytes="2000" />
           <SanteBotao
+            v-if="podePermissao('same.movimento.criar')"
             :rotulo="k('movimentar')"
             :desabilitado="!operacaoDe(v) || problemas(v).length > 0"
             data-testid="guarda-movimentar"
@@ -385,12 +387,14 @@ const quando = (s: string | null) => (s ? new Date(s).toLocaleString('pt-BR') : 
             data-testid="guarda-motivo"
           />
           <SanteBotao
+            v-if="podePermissao('same.movimento.excluir')"
             :rotulo="k('desfazer')"
             :desabilitado="doVolume(v).motivo.trim().length < 10"
             data-testid="guarda-desfazer"
             @click="desfazer(v)"
           />
           <SanteBotao
+            v-if="podePermissao('same.movimento.criar')"
             :rotulo="k('extravio')"
             :desabilitado="doVolume(v).motivo.trim().length < 10"
             data-testid="guarda-extravio"
@@ -424,6 +428,7 @@ const quando = (s: string | null) => (s ? new Date(s).toLocaleString('pt-BR') : 
             />
           </template>
           <SanteBotao
+            v-if="podePermissao('same.movimento.criar')"
             :rotulo="v.guardaExterna ? k('guardaExternaRetornar') : k('guardaExternaEnviar')"
             :desabilitado="problemasExterna(v).length > 0"
             data-testid="guarda-externa-gravar"
@@ -464,6 +469,7 @@ const quando = (s: string | null) => (s ? new Date(s).toLocaleString('pt-BR') : 
         <SanteCampoTexto v-model="novo.coluna" :rotulo="k('coluna')" :max-bytes="10" />
         <SanteSelecao v-model="novo.setor" :rotulo="k('setor')" :opcoes="opSetores" />
         <SanteBotao
+          v-if="podePermissao('same.movimento.criar')"
           tipo="submit"
           :rotulo="k('abrir')"
           :desabilitado="!novo.tipoDocumento || !novo.local"
@@ -495,6 +501,7 @@ const quando = (s: string | null) => (s ? new Date(s).toLocaleString('pt-BR') : 
         <SanteSelecao v-model="local.pai" :rotulo="k('pai')" :opcoes="opLocais" />
         <SanteCampoTexto v-model="local.capacidade" :rotulo="k('capacidade')" :max-bytes="7" />
         <SanteBotao
+          v-if="podePermissao('same.movimento.criar')"
           tipo="submit"
           :rotulo="k('incluirLocal')"
           :desabilitado="!local.codigo || !local.descricao"

@@ -17,6 +17,7 @@ import {
 } from '../api-sae.js';
 import DialogoCorrecao, { type DadosCorrecao } from '../componentes/DialogoCorrecao.vue';
 import ErroEnfermagem from '../componentes/ErroEnfermagem.vue';
+import { instanteTela } from '../../internacao/formato.js';
 
 const props = withDefaults(defineProps<{ reg?: string }>(), { reg: '' });
 const { t } = useI18n();
@@ -177,7 +178,7 @@ function reemitir(r: {
   form.itens = r.itens.map((x) => ({ ...x }));
   mensagem.value = null;
 }
-const hora = (iso: string | null | undefined) => (iso ? iso.slice(0, 16).replace('T', ' ') : '');
+const hora = (iso: string | null | undefined) => instanteTela(iso, '');
 </script>
 
 <template>

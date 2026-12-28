@@ -87,6 +87,20 @@
   gap: var(--sgh-espaco-1);
   min-height: var(--sgh-alvo-minimo);
 }
+/* A linha de campos quebra no celular e põe o rótulo em cima do campo; botão e lista não esticam na coluna. */
+.tela-enf div.linha {
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sgh-espaco-2);
+}
+.tela-enf div.linha > label:not(:has(> input[type='checkbox'])) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sgh-espaco-1);
+}
+:where(.tela-enf, .tela-enf form) > :is(button, .sgh-selecao) {
+  align-self: flex-start;
+}
 
 /* W0-03: o registro estornado ou invalidado fica visível, inativo e tachado (com o motivo). */
 .inativo {

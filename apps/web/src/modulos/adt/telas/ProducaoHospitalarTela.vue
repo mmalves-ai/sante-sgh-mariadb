@@ -20,10 +20,16 @@ import {
   lerPainelProducao,
 } from '../api-producao-hospitalar.js';
 import ErroAdt from '../componentes/ErroAdt.vue';
+import { hojeNoEstabelecimento, instanteTela } from '../../internacao/formato.js';
+import { pode } from '../../../casca/sessao/pode.js';
 
 const { t } = useI18n();
+// O botão usa a mesma permissão que a API exige: quem só consulta não o vê.
+const podeApurar = computed(() => pode('faturamento.competencia.fechar'));
+const podeClassificar = computed(() => pode('internacao.troca.criar'));
+const podeFaixa = computed(() => pode('faturamento.regra.editar'));
 const cliente = useQueryClient();
-const hoje = () => new Date().toISOString().slice(0, 10);
+const hoje = () => hojeNoEstabelecimento();
 const agoraLocal = () => {
   const d = new Date();
   d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
@@ -153,7 +159,11 @@ const acao = useMutation({
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="producao-titulo" data-testid="tela-producao-hospitalar">
+  <section
+    class="tela-agenda tela-adt"
+    aria-labelledby="producao-titulo"
+    data-testid="tela-producao-hospitalar"
+  >
     <h1 id="producao-titulo">{{ t('adt.producao.titulo') }}</h1>
     <p>{{ t('adt.producao.texto') }}</p>
     <div role="tablist">
@@ -179,6 +189,7 @@ const acao = useMutation({
           <input v-model="mes" type="month" :max="hoje().slice(0, 7)" data-testid="producao-mes"
         /></label>
         <button
+          v-if="podeApurar"
           type="button"
           :disabled="!painel.data.value || painel.data.value.situacao === 'fechada' || acao.isPending.value"
           data-testid="producao-apurar"
@@ -187,6 +198,7 @@ const acao = useMutation({
           {{ t('adt.producao.apurar') }}
         </button>
         <button
+          v-if="podeApurar"
           type="button"
           :disabled="!mesTerminou || painel.data.value?.situacao === 'fechada' || acao.isPending.value"
           :title="mesTerminou ? '' : t('adt.producao.fecharSoDepois')"
@@ -202,8 +214,8 @@ const acao = useMutation({
           {{ t(`adt.producao.situacao.${painel.data.value.situacao}`) }} ·
           {{
             t('adt.producao.contadoAte', {
-              de: painel.data.value.aoVivo.de,
-              ate: painel.data.value.aoVivo.ate,
+              de: instanteTela(painel.data.value.aoVivo.de),
+              ate: instanteTela(painel.data.value.aoVivo.ate),
               dias: painel.data.value.aoVivo.dias,
             })
           }}
@@ -278,9 +290,9 @@ const acao = useMutation({
       <ErroAdt v-if="categorias.isError.value" :erro="categorias.error.value" />
       <template v-if="categorias.data.value">
         <p data-testid="producao-paciente">
-          {{ t('adt.producao.entrada') }}: {{ categorias.data.value.atendimento.entrada.replace('T', ' ') }} ·
+          {{ t('adt.producao.entrada') }}: {{ instanteTela(categorias.data.value.atendimento.entrada) }} ·
           {{ t('adt.producao.saida') }}:
-          {{ categorias.data.value.atendimento.saida?.replace('T', ' ') ?? t('adt.producao.internado') }}
+          {{ instanteTela(categorias.data.value.atendimento.saida, t('adt.producao.internado')) }}
         </p>
         <p v-if="categorias.data.value.periodos.length === 0">{{ t('adt.producao.vazio') }}</p>
         <table v-else data-testid="producao-periodos">
@@ -308,8 +320,8 @@ const acao = useMutation({
                 {{ p.clinica ?? t('adt.producao.semCategoria') }}
                 <small v-if="p.implicito">{{ t('adt.producao.implicito') }}</small>
               </td>
-              <td>{{ p.inicio.replace('T', ' ') }}</td>
-              <td>{{ p.emAberto ? t('adt.producao.emAberto') : (p.fim?.replace('T', ' ') ?? '') }}</td>
+              <td>{{ instanteTela(p.inicio) }}</td>
+              <td>{{ p.emAberto ? t('adt.producao.emAberto') : instanteTela(p.fim, '') }}</td>
               <td>{{ p.diarias }}</td>
               <td>{{ moeda(p.valor) }}</td>
             </tr>
@@ -322,6 +334,7 @@ const acao = useMutation({
           </tfoot>
         </table>
         <form
+          v-if="podeClassificar"
           class="filtros"
           data-testid="producao-troca"
           @submit.prevent="
@@ -360,6 +373,7 @@ const acao = useMutation({
 
     <template v-else>
       <form
+        v-if="podeFaixa"
         class="filtros"
         data-testid="producao-faixa-form"
         @submit.prevent="acao.mutate(() => incluirFaixaCategoria(corpoFaixa()))"
@@ -420,11 +434,14 @@ const acao = useMutation({
               {{ x.clinica }} <small v-if="x.vigente">({{ t('adt.producao.vigente') }})</small>
             </td>
             <td>{{ moeda(x.valorDiaria) }}</td>
-            <td>{{ x.inicio }}</td>
-            <td>{{ x.fim ?? '—' }}</td>
+            <td>{{ instanteTela(x.inicio) }}</td>
+            <td>{{ instanteTela(x.fim) }}</td>
           </tr>
         </tbody>
       </table>
     </template>
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-formulario.css"></style>

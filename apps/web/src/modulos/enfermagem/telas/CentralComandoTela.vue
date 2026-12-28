@@ -48,8 +48,13 @@ import {
   type SituacaoMeta,
 } from '../api-central-comando.js';
 import ErroEnfermagem from '../componentes/ErroEnfermagem.vue';
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
+import { pode } from '../../../casca/sessao/pode.js';
 
 const { t } = useI18n();
+// O botão usa a mesma permissão que a API exige.
+const podeRegistrar = computed(() => pode('enfermagem.escore.registrar'));
+const podeConfigurar = computed(() => pode('recepcao.protocolo.publicar'));
 const qc = useQueryClient();
 const k = (s: string) => `enfermagem.centralComando.${s}`;
 const CHAVE = 'central-comando';
@@ -247,7 +252,7 @@ const criterioVazio = (): CriterioTela => ({
   maximo: '',
   presenca: 'presente',
 });
-const hoje = () => new Date().toISOString().slice(0, 10);
+const hoje = () => hojeNoEstabelecimento();
 const novaRegra = ref({
   codigo: '',
   nome: '',
@@ -357,7 +362,12 @@ const opcoesUnidadeAlerta = computed(() => [
         :opcoes="opcoesUnidade"
         data-testid="cc-unidade"
       />
-      <SanteBotao :rotulo="t(k('apurar'))" data-testid="cc-apurar" @acionar="apurarAgora" />
+      <SanteBotao
+        :desabilitado="!podeRegistrar"
+        :rotulo="t(k('apurar'))"
+        data-testid="cc-apurar"
+        @acionar="apurarAgora"
+      />
     </div>
     <p v-if="mensagem" role="status" data-testid="cc-mensagem">{{ mensagem }}</p>
     <ErroEnfermagem v-if="erro" :erro="erro" />
@@ -492,19 +502,19 @@ const opcoesUnidadeAlerta = computed(() => [
               <SanteBotao
                 v-if="o.situacao === 'aberta'"
                 :rotulo="t(k('reconhecer'))"
-                :desabilitado="!!problemaConduta(o, 'reconhecer')"
+                :desabilitado="!podeRegistrar || !!problemaConduta(o, 'reconhecer')"
                 :data-testid="`cc-reconhecer-${o.id}`"
                 @acionar="passar(o, 'reconhecer')"
               />
               <SanteBotao
                 :rotulo="t(k('resolver'))"
-                :desabilitado="!!problemaConduta(o, 'resolver')"
+                :desabilitado="!podeRegistrar || !!problemaConduta(o, 'resolver')"
                 :data-testid="`cc-resolver-${o.id}`"
                 @acionar="passar(o, 'resolver')"
               />
               <SanteBotao
                 :rotulo="t(k('descartar'))"
-                :desabilitado="!!problemaConduta(o, 'descartar')"
+                :desabilitado="!podeRegistrar || !!problemaConduta(o, 'descartar')"
                 :data-testid="`cc-descartar-${o.id}`"
                 @acionar="passar(o, 'descartar')"
               />
@@ -548,19 +558,20 @@ const opcoesUnidadeAlerta = computed(() => [
                       :data-testid="`cc-justificativa-${m.id}`"
                   /></label>
                   <SanteBotao
+                    :desabilitado="!podeRegistrar"
                     :rotulo="t(k('cumprir'))"
                     :data-testid="`cc-cumprir-${m.id}`"
                     @acionar="encerrar(m, 'cumprida')"
                   />
                   <SanteBotao
                     :rotulo="t(k('naoCumprir'))"
-                    :desabilitado="!!problemaEncerrar(m, 'nao_cumprida')"
+                    :desabilitado="!podeRegistrar || !!problemaEncerrar(m, 'nao_cumprida')"
                     :data-testid="`cc-nao-cumprir-${m.id}`"
                     @acionar="encerrar(m, 'nao_cumprida')"
                   />
                   <SanteBotao
                     :rotulo="t(k('cancelarMeta'))"
-                    :desabilitado="!!problemaEncerrar(m, 'cancelada')"
+                    :desabilitado="!podeRegistrar || !!problemaEncerrar(m, 'cancelada')"
                     :data-testid="`cc-cancelar-meta-${m.id}`"
                     @acionar="encerrar(m, 'cancelada')"
                   />
@@ -599,7 +610,7 @@ const opcoesUnidadeAlerta = computed(() => [
         </p>
         <SanteBotao
           :rotulo="t(k('incluirMeta'))"
-          :desabilitado="!!problemaMeta"
+          :desabilitado="!podeRegistrar || !!problemaMeta"
           data-testid="cc-incluir-meta"
           @acionar="incluirNovaMeta"
         />
@@ -629,7 +640,7 @@ const opcoesUnidadeAlerta = computed(() => [
       </p>
       <SanteBotao
         :rotulo="t(k('incluirTema'))"
-        :desabilitado="temaInvalido"
+        :desabilitado="!podeConfigurar || temaInvalido"
         data-testid="cc-incluir-tema"
         @acionar="incluirNovoTema"
       />
@@ -653,7 +664,7 @@ const opcoesUnidadeAlerta = computed(() => [
               /></label>
               <SanteBotao
                 :rotulo="r.ativo ? t(k('desligar')) : t(k('ligar'))"
-                :desabilitado="(motivosRegra[r.id] ?? '').trim().length < 10"
+                :desabilitado="!podeConfigurar || (motivosRegra[r.id] ?? '').trim().length < 10"
                 :data-testid="`cc-ativar-regra-${r.codigo}`"
                 @acionar="
                   gravar(() => ativarRegra(r.id, r.versao, !r.ativo, (motivosRegra[r.id] ?? '').trim()))
@@ -765,7 +776,7 @@ const opcoesUnidadeAlerta = computed(() => [
       </div>
       <SanteBotao
         :rotulo="t(k('gravarRegra'))"
-        :desabilitado="problemasRegra.length > 0"
+        :desabilitado="!podeConfigurar || problemasRegra.length > 0"
         data-testid="cc-gravar-regra"
         @acionar="gravarRegra"
       />
@@ -782,7 +793,7 @@ const opcoesUnidadeAlerta = computed(() => [
                 <label>{{ t(k('motivo')) }} <input v-model="motivosAlerta[a.id]" maxlength="500" /></label>
                 <SanteBotao
                   :rotulo="t(k('inativarLimite'))"
-                  :desabilitado="(motivosAlerta[a.id] ?? '').trim().length < 10"
+                  :desabilitado="!podeConfigurar || (motivosAlerta[a.id] ?? '').trim().length < 10"
                   @acionar="gravar(() => inativarAlerta(a.id, a.versao, (motivosAlerta[a.id] ?? '').trim()))"
                 />
               </template>
@@ -818,7 +829,7 @@ const opcoesUnidadeAlerta = computed(() => [
       </p>
       <SanteBotao
         :rotulo="t(k('incluirLimite'))"
-        :desabilitado="!!problemaAlerta"
+        :desabilitado="!podeConfigurar || !!problemaAlerta"
         data-testid="cc-incluir-limite"
         @acionar="incluirNovoAlerta"
       />

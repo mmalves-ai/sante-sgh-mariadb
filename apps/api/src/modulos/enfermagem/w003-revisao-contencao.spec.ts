@@ -169,4 +169,17 @@ describe('revisão W0-03: quem prescreve a contenção', () => {
     expect(await pode(controlador('322205'), sessao(['pep.prescricao.criar']))).toBe(true);
     expect(await pode(controlador('223505'), sessao([]))).toBe(false);
   });
+
+  it('o autor que perdeu o direito de prescrever também não inativa a ordem: 403 antes de ler o pedido', async () => {
+    const req = {
+      sgh: {
+        sessao: { usuario: { id: 1, login: 'SINT.X' }, rede: 'r', estabelecimentoAtivo: 'aa' },
+        ability: { can: () => false },
+      },
+      headers: {},
+    };
+    await expect(controlador('322205').inativar('1', {}, req as never)).rejects.toMatchObject({
+      status: 403,
+    });
+  });
 });

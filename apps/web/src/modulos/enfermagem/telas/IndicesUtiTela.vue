@@ -33,6 +33,7 @@ import {
 } from '../api-escores.js';
 import DialogoCorrecao, { type DadosCorrecao } from '../componentes/DialogoCorrecao.vue';
 import ErroEnfermagem from '../componentes/ErroEnfermagem.vue';
+import { instanteTela } from '../../internacao/formato.js';
 
 const props = withDefaults(defineProps<{ atendimento?: string }>(), { atendimento: '' });
 const { t } = useI18n();
@@ -280,7 +281,7 @@ async function calcularSmrTela(): Promise<void> {
 }
 
 const pct = (v: number | null) => (v === null ? '—' : `${(v * 100).toFixed(1).replace('.', ',')}%`);
-const hora = (iso: string | null | undefined) => (iso ? iso.slice(0, 16).replace('T', ' ') : '—');
+const hora = (iso: string | null | undefined) => instanteTela(iso);
 watch(
   () => detalhe.data.value,
   (d) => {

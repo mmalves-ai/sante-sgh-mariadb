@@ -18,6 +18,7 @@ import {
   type ValorAfericaoEntrada,
 } from '../api-sinais-detalhe.js';
 import ErroEnfermagem from './ErroEnfermagem.vue';
+import { instanteTela } from '../../internacao/formato.js';
 
 const props = defineProps<{ paciente: number; atendimento: number | null; podeCriar: boolean }>();
 const { t } = useI18n();
@@ -291,7 +292,7 @@ function detalhe(v: { instrumento: string | null; local: string | null; posicao:
             :key="v.id"
             :class="{ fora: v.nivel && v.nivel !== 'normal' }"
           >
-            <td>{{ v.aferidoEm?.slice(0, 16).replace('T', ' ') ?? '' }}</td>
+            <td>{{ instanteTela(v.aferidoEm, '') }}</td>
             <td>{{ v.descricao }}</td>
             <td v-if="v.naoAferido">
               {{ t('enfermagem.sinaisDetalhe.naoAferido') }}: {{ v.motivo ?? '' }}

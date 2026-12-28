@@ -87,3 +87,19 @@
 .tela-agenda .cartoes strong {
   font-size: 1.3rem;
 }
+/* Botão e lista de escolha têm o tamanho do conteúdo: na coluna, não esticam até a borda da tela. */
+:where(.tela-agenda, .tela-agenda .painel, .tela-agenda form) > :is(button, .sgh-selecao) {
+  align-self: flex-start;
+}
+/* Botão solto na tela ou no painel (colunas flex): na largura do texto, sem esticar. */
+.tela-agenda > .p-button,
+.tela-agenda .painel > .p-button {
+  align-self: flex-start;
+}
+/* A célula de ações continua célula: em flex ela se solta da linha da tabela. */
+.tela-agenda td.acoes {
+  display: table-cell;
+}
+.tela-agenda td.acoes > * {
+  margin: 0 var(--sgh-espaco-2) var(--sgh-espaco-1) 0;
+}

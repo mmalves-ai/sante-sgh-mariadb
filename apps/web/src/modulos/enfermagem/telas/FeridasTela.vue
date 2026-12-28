@@ -57,6 +57,7 @@ import DialogoCorrecao, { type DadosCorrecao } from '../componentes/DialogoCorre
 import ErroEnfermagem from '../componentes/ErroEnfermagem.vue';
 import SeletorUnidade from '../componentes/SeletorUnidade.vue';
 import { usarEnfermagem } from '../usar-enfermagem.js';
+import { hojeNoEstabelecimento, instanteTela } from '../../internacao/formato.js';
 
 const { t } = useI18n();
 const uid = `fe-${useId()}`;
@@ -76,7 +77,7 @@ const pode = computed(() => dados.value?.gravacao ?? null);
 const agir = computed(() => pode.value?.agir === true);
 const agora = computed(() => (dados.value?.agora ?? new Date().toISOString()).slice(0, 16));
 const mensagem = ref<string | null>(null);
-const hora = (x: string | null | undefined) => (x ? x.slice(0, 16).replace('T', ' ') : '—');
+const hora = (x: string | null | undefined) => instanteTela(x);
 const lesoesDe = (atendimento: number) =>
   (dados.value?.lesoes ?? []).filter((l) => l.atendimento === atendimento);
 const resumo = (l: LesaoLida) =>
@@ -379,7 +380,7 @@ async function inativar(c: DadosCorrecao): Promise<void> {
 const historicoDe = ref<number | null>(null);
 
 // ── A incidência de LPP ──────────────────────────────────────────────────────────────────
-const hoje = new Date().toISOString().slice(0, 10);
+const hoje = hojeNoEstabelecimento();
 const de = ref(`${hoje.slice(0, 8)}01`);
 const ate = ref(hoje);
 const incidencia = ref<IncidenciaLpp | null>(null);

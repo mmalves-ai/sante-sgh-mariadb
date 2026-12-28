@@ -314,7 +314,7 @@ const destinoDe = (x: Chamado) => [x.rotaNome, x.destino].filter(Boolean).join('
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="ambulancia-titulo" data-testid="tela-ambulancia">
+  <section class="tela-agenda tela-adt" aria-labelledby="ambulancia-titulo" data-testid="tela-ambulancia">
     <h1 id="ambulancia-titulo">
       {{ internacaoId ? t('adt.ambulancia.tituloInternacao') : t('adt.ambulancia.tituloFila') }}
     </h1>
@@ -652,3 +652,4 @@ const destinoDe = (x: Chamado) => [x.rotaNome, x.destino].filter(Boolean).join('
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-formulario.css"></style>

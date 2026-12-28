@@ -20,8 +20,17 @@ const atd = useQuery({
 
 <template>
   <GasesTela v-if="atd.data.value" :atd="atd.data.value.atendimento" />
-  <section v-else class="tela-agenda" data-testid="tela-gases-internacao">
+  <section
+    v-else
+    class="tela-agenda tela-adt"
+    aria-labelledby="gases-int-titulo"
+    data-testid="tela-gases-internacao"
+  >
+    <h1 id="gases-int-titulo">{{ t('adt.gases.titulo') }}</h1>
     <ErroAdt v-if="atd.isError.value" :erro="atd.error.value" />
     <p v-else role="status">{{ t('adt.gases.buscandoAtendimento') }}</p>
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-formulario.css"></style>

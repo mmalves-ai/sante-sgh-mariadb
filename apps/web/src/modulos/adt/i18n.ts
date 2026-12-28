@@ -47,6 +47,7 @@ export const mensagensAdt = {
   // C2-048, 04-INT L70: plano previsto da pré-internação e fila de espera (i18n-pre-internacao-plano.ts).
   prePlano: mensagensPrePlano,
   carregando: 'Carregando…',
+  somenteConsulta: 'Você só consulta: seu perfil não permite gravar nesta tela.',
   nenhum: 'Nada encontrado.',
   cortada: 'A lista passou do limite e foi cortada; filtre mais.',
   emConsulta: 'Só consulta',

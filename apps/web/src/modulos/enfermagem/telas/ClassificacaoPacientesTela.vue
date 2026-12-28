@@ -14,6 +14,7 @@ import DialogoCorrecao, { type DadosCorrecao } from '../componentes/DialogoCorre
 import ErroEnfermagem from '../componentes/ErroEnfermagem.vue';
 import SeletorUnidade from '../componentes/SeletorUnidade.vue';
 import { usarEnfermagem } from '../usar-enfermagem.js';
+import { instanteTela } from '../../internacao/formato.js';
 
 const { t } = useI18n();
 const { unidade, escolherUnidade, opcoesUnidade } = usarEnfermagem();
@@ -139,7 +140,7 @@ async function estornar(d: DadosCorrecao): Promise<void> {
   mensagem.value = r.mensagem;
   await carga.refetch();
 }
-const hora = (iso: string | null | undefined) => (iso ? iso.slice(0, 16).replace('T', ' ') : '—');
+const hora = (iso: string | null | undefined) => instanteTela(iso);
 </script>
 
 <template>

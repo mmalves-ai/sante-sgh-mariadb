@@ -458,6 +458,8 @@ export class ContencaoController implements OnModuleInit, OnModuleDestroy {
   )
   async inativar(@Param('id') id: string, @Body() b: unknown, @Req() req: RequisicaoAutorizada) {
     const s = sessaoDe(req);
+    // A inativação é da ordem: o autor que perdeu o direito de prescrever também não a inativa.
+    await this.exigirPrescrever(s);
     const contencao = idDaRota(id);
     const e = corpo(esquemaInativarContencao, b);
     const o = await this.ordem(s, contencao);
@@ -482,7 +484,7 @@ export class ContencaoController implements OnModuleInit, OnModuleDestroy {
     await this.a.apoio.sgh(
       s,
       EVENTOS_AUDITAVEIS.enfermagemContencaoEncerrada.codigo,
-      P.horarioLer,
+      this.recursoPrescrever(s),
       {
         tabela: 'contencao_paciente',
         id: String(contencao),

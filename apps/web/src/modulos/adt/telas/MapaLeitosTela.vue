@@ -37,6 +37,7 @@ import { agruparMapa, classeSituacao } from '../regras-tela.js';
 import { usarAdt } from '../usar-adt.js';
 import { usarAvisos } from '../vigia.js';
 import DialogoAlteracaoNir from '../componentes/DialogoAlteracaoNir.vue';
+import { instanteTela } from '../../internacao/formato.js';
 
 const { t } = useI18n();
 const cliente = useQueryClient();
@@ -312,7 +313,7 @@ function soltar(ev: DragEvent, destino: LeitoMapa): void {
         :key="`conf-${l.chave}`"
         variante="alerta"
         anunciar
-        :texto="`${l.leito.acomodacao} ${l.leito.leito}: ${t(l.conflito?.reserva ? 'adt.mapa.conflitoReservaTexto' : 'adt.mapa.conflitoTexto', { desde: (l.conflito?.desde ?? '').replace('T', ' ').slice(0, 16) })}`"
+        :texto="`${l.leito.acomodacao} ${l.leito.leito}: ${t(l.conflito?.reserva ? 'adt.mapa.conflitoReservaTexto' : 'adt.mapa.conflitoTexto', { desde: instanteTela(l.conflito?.desde, '') })}`"
       />
       <section v-for="g in grupos" :key="g.bloco" class="painel" :aria-label="g.nome">
         <h2>{{ g.nome }}</h2>

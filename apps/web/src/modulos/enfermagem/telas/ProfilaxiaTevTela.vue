@@ -11,6 +11,7 @@ import { useI18n } from 'vue-i18n';
 import { decidirProfilaxia, lerProfilaxiasPendentes } from '../api-escores.js';
 import ErroEnfermagem from '../componentes/ErroEnfermagem.vue';
 import SeletorUnidade from '../componentes/SeletorUnidade.vue';
+import { instanteTela } from '../../internacao/formato.js';
 
 const { t } = useI18n();
 const unidade = ref('');
@@ -32,7 +33,7 @@ watch(
 const pendentes = computed(() => (dados.value?.unidade ? dados.value.pendentes : []));
 const podeDecidir = computed(() => dados.value?.decidir === true);
 
-const hora = (iso: string | null | undefined) => (iso ? iso.slice(0, 16).replace('T', ' ') : '—');
+const hora = (iso: string | null | undefined) => instanteTela(iso);
 const nomeEscala = (e: string) => ROTULOS_ESCALA[e as EscalaEscore].split(' (')[0];
 
 const erro = ref<unknown>(null);

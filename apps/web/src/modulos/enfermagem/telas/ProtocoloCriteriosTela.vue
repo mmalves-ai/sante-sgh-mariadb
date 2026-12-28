@@ -32,8 +32,12 @@ import {
 } from '../api-protocolo-criterios.js';
 import { incluirProtocoloInternado, lerVigentesInternado } from '../api-protocolo-internado.js';
 import ErroEnfermagem from '../componentes/ErroEnfermagem.vue';
+import { pode } from '../../../casca/sessao/pode.js';
 
 const { t } = useI18n();
+// O botão usa a mesma permissão que a API exige.
+const podeRegistrar = computed(() => pode('recepcao.protocoloPaciente.registrar'));
+const podeConfigurar = computed(() => pode('recepcao.protocolo.publicar'));
 const qc = useQueryClient();
 const k = (s: string) => `enfermagem.protocoloCriterios.${s}`;
 
@@ -293,6 +297,7 @@ const metas = ref<Record<number, string>>({});
       <template v-if="!etapas.data.value.etapas.length">
         <p>{{ t(k('semEtapas')) }}</p>
         <SanteBotao
+          :desabilitado="!podeRegistrar"
           :rotulo="t(k('iniciarEtapas'))"
           data-testid="pc-iniciar"
           @acionar="gravar(() => iniciarEtapas(aberta!))"
@@ -332,14 +337,14 @@ const metas = ref<Record<number, string>>({});
                 />
                 <SanteBotao
                   :rotulo="t(k('concluir'))"
-                  :desabilitado="perdida(e) && textoCurto(e.id)"
+                  :desabilitado="!podeRegistrar || (perdida(e) && textoCurto(e.id))"
                   :data-testid="`pc-concluir-${e.sequencia}`"
                   @acionar="concluir(e)"
                 />
                 <SanteBotao
                   v-if="!e.obrigatoria"
                   :rotulo="t(k('cancelar'))"
-                  :desabilitado="textoCurto(e.id)"
+                  :desabilitado="!podeRegistrar || textoCurto(e.id)"
                   :data-testid="`pc-cancelar-${e.sequencia}`"
                   @acionar="cancelar(e)"
                 />
@@ -369,6 +374,7 @@ const metas = ref<Record<number, string>>({});
     />
     <template v-if="protocolo !== null && definicao.data.value">
       <SanteBotao
+        :desabilitado="!podeConfigurar"
         v-if="definicao.data.value.protocolo.temModelo"
         :rotulo="t(k('aplicarModelo'))"
         data-testid="pc-modelo"
@@ -388,7 +394,7 @@ const metas = ref<Record<number, string>>({});
                 <input :id="`pc-mot-${c.id}`" v-model="motivos[c.id]" maxlength="300" />
                 <SanteBotao
                   :rotulo="t(k('inativar'))"
-                  :desabilitado="(motivos[c.id] ?? '').trim().length < 10"
+                  :desabilitado="!podeConfigurar || (motivos[c.id] ?? '').trim().length < 10"
                   @acionar="gravar(() => inativarCriterio(c.id, c.versao, (motivos[c.id] ?? '').trim()))"
                 />
               </template>
@@ -434,7 +440,7 @@ const metas = ref<Record<number, string>>({});
       <p v-if="problemaCriterio" role="alert" data-testid="pc-problema-criterio">{{ problemaCriterio }}</p>
       <SanteBotao
         :rotulo="t(k('incluirCriterio'))"
-        :desabilitado="!!problemaCriterio"
+        :desabilitado="!podeConfigurar || !!problemaCriterio"
         data-testid="pc-incluir-criterio"
         @acionar="incluirNovoCriterio"
       />
@@ -446,7 +452,7 @@ const metas = ref<Record<number, string>>({});
       <p v-if="problemaFormula" role="alert" data-testid="pc-problema-formula">{{ problemaFormula }}</p>
       <SanteBotao
         :rotulo="t(k('gravarFormula'))"
-        :desabilitado="!!problemaFormula"
+        :desabilitado="!podeConfigurar || !!problemaFormula"
         data-testid="pc-gravar-formula"
         @acionar="
           gravar(() =>
@@ -472,7 +478,7 @@ const metas = ref<Record<number, string>>({});
               />
               <SanteBotao
                 :rotulo="t(k('gravarMeta'))"
-                :desabilitado="!metas[e.id]"
+                :desabilitado="!podeConfigurar || !metas[e.id]"
                 @acionar="gravar(() => ajustarMeta(e.id, e.versao, numero(metas[e.id] ?? ''), e.obrigatoria))"
               />
             </td>
@@ -502,7 +508,7 @@ const metas = ref<Record<number, string>>({});
       </div>
       <SanteBotao
         :rotulo="t(k('incluirEtapa'))"
-        :desabilitado="novaEtapa.nome.trim().length < 3"
+        :desabilitado="!podeConfigurar || novaEtapa.nome.trim().length < 3"
         data-testid="pc-incluir-etapa"
         @acionar="
           gravar(() =>

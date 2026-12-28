@@ -16,10 +16,14 @@ import { computed, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { encerrarRegraGas, incluirRegraGas, lerRegrasGas, type RegraGas } from '../api-gases.js';
 import ErroAdt from '../componentes/ErroAdt.vue';
+import { hojeNoEstabelecimento, instanteTela } from '../../internacao/formato.js';
+import { pode } from '../../../casca/sessao/pode.js';
 
 const { t } = useI18n();
+// O botão usa a mesma permissão que a API exige: quem só consulta não o vê.
+const podeEditar = computed(() => pode('convenio.contrato.editar'));
 const cliente = useQueryClient();
-const hoje = () => new Date().toISOString().slice(0, 10);
+const hoje = () => hojeNoEstabelecimento();
 
 const gasBusca = ref<number | null>(null);
 const regras = useQuery({
@@ -123,14 +127,15 @@ const novoSimultaneo = () => f.simultaneos.push({ gas: null, tratamento: 'cobra_
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="regras-gas-titulo" data-testid="tela-regras-gas">
+  <section class="tela-agenda tela-adt" aria-labelledby="regras-gas-titulo" data-testid="tela-regras-gas">
     <h1 id="regras-gas-titulo">{{ t('adt.gases.regras.titulo') }}</h1>
+    <p v-if="!podeEditar" role="note" data-testid="somente-consulta">{{ t('adt.somenteConsulta') }}</p>
     <p>{{ t('adt.gases.regras.texto') }}</p>
     <ErroAdt v-if="regras.isError.value" :erro="regras.error.value" />
     <ErroAdt v-if="erro" :erro="erro" />
     <p v-if="aviso" role="status" data-testid="regras-gas-aviso">{{ aviso }}</p>
 
-    <form class="filtros" data-testid="regra-gas-form" @submit.prevent="salvar">
+    <form v-if="podeEditar" class="filtros" data-testid="regra-gas-form" @submit.prevent="salvar">
       <label
         >{{ t('adt.gases.regras.gas') }}
         <input v-model.number="gasBusca" type="number" min="1" required data-testid="regra-gas"
@@ -265,12 +270,17 @@ const novoSimultaneo = () => f.simultaneos.push({ gas: null, tratamento: 'cobra_
         <tr v-for="r in regras.data.value.itens" :key="r.id" :data-testid="`regra-gas-${r.id}`">
           <td>{{ t(`adt.gases.regras.unidades.${r.regra.unidade}`) }}</td>
           <td>{{ r.fonte ?? t('adt.gases.regras.todas') }}</td>
-          <td>{{ r.vigenciaInicio }}</td>
-          <td>{{ r.vigenciaFim ?? '' }}</td>
+          <td>{{ instanteTela(r.vigenciaInicio) }}</td>
+          <td>{{ instanteTela(r.vigenciaFim, '') }}</td>
           <td>{{ r.regra.faixas.length }}</td>
           <td>{{ r.regra.simultaneos.length }}</td>
           <td>
-            <button v-if="!r.vigenciaFim" type="button" :disabled="acao.isPending.value" @click="encerrar(r)">
+            <button
+              v-if="podeEditar && !r.vigenciaFim"
+              type="button"
+              :disabled="acao.isPending.value"
+              @click="encerrar(r)"
+            >
               {{ t('adt.gases.regras.encerrar') }}
             </button>
           </td>
@@ -281,3 +291,4 @@ const novoSimultaneo = () => f.simultaneos.push({ gas: null, tratamento: 'cobra_
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-formulario.css"></style>

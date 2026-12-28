@@ -44,12 +44,18 @@ import {
 } from '../api-controles-assistenciais.js';
 import { lerRegulacao } from '../api-nir.js';
 import ErroAdt from '../componentes/ErroAdt.vue';
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
+import { pode } from '../../../casca/sessao/pode.js';
 
 const props = defineProps<{ aba: 'obito' | 'isolamento' | 'regulacao' }>();
 const { t } = useI18n();
+// O botão usa a mesma permissão que a API exige: quem só consulta não o vê.
+const podeObito = computed(() => pode('pep.declaracaoObito.emitir'));
+const podeIsolar = computed(() => pode('qualidade.precaucao.definir'));
+const podeRegular = computed(() => pode('internacao.regulacao.registrar'));
 const cliente = useQueryClient();
 const K = 'adt.controles';
-const hoje = () => new Date().toISOString().slice(0, 10);
+const hoje = () => hojeNoEstabelecimento();
 const quando = (v: string | null) => (v ? new Date(v).toLocaleString() : '—');
 const abas = [
   { aba: 'obito', rota: '/internacao/controles/formularios-obito' },
@@ -407,7 +413,11 @@ const gravarEvento = () =>
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="controles-titulo" data-testid="tela-controles-internacao">
+  <section
+    class="tela-agenda tela-adt"
+    aria-labelledby="controles-titulo"
+    data-testid="tela-controles-internacao"
+  >
     <h1 id="controles-titulo">{{ t(`${K}.titulo`) }}</h1>
     <nav class="filtros" :aria-label="t(`${K}.titulo`)">
       <RouterLink
@@ -446,13 +456,13 @@ const gravarEvento = () =>
         </p>
         <p v-if="formularios.data.value.declaracoesSemFormulario">
           {{ t(`${K}.obito.semFormulario`, { n: formularios.data.value.declaracoesSemFormulario }) }}
-          <button type="button" data-testid="obito-conciliar" @click="conciliar">
+          <button v-if="podeObito" type="button" data-testid="obito-conciliar" @click="conciliar">
             {{ t(`${K}.obito.conciliar`) }}
           </button>
         </p>
       </template>
 
-      <form class="filtros" data-testid="obito-lote-form" @submit.prevent="receber">
+      <form v-if="podeObito" class="filtros" data-testid="obito-lote-form" @submit.prevent="receber">
         <h2>{{ t(`${K}.obito.lote`) }}</h2>
         <label
           >{{ t(`${K}.obito.inicial`) }}
@@ -506,7 +516,7 @@ const gravarEvento = () =>
             <td>{{ f.declaracao?.numero ?? '—' }}</td>
             <td>{{ f.motivo ?? '' }}</td>
             <td>
-              <template v-if="f.situacao !== 'devolvido' && f.situacao !== 'extraviado'">
+              <template v-if="podeObito && f.situacao !== 'devolvido' && f.situacao !== 'extraviado'">
                 <SanteSelecao
                   v-model="linha(f).acao"
                   :rotulo="t(`${K}.obito.acao`)"
@@ -552,11 +562,12 @@ const gravarEvento = () =>
           <p v-if="a.leitosBloqueados.length" role="alert" :data-testid="`iso-aviso-bloqueio-${a.id}`">
             {{ t(`${K}.isolamento.leitosBloqueados`, { leitos: a.leitosBloqueados.join(', ') }) }}
           </p>
-          <label
+          <label v-if="podeIsolar"
             >{{ t(`${K}.isolamento.providencia`) }}
             <input v-model="providencias[a.id]" maxlength="2000" :data-testid="`iso-providencia-${a.id}`"
           /></label>
           <button
+            v-if="podeIsolar"
             type="button"
             :disabled="(providencias[a.id] ?? '').trim().length < 3 || acao.isPending.value"
             :data-testid="`iso-resolver-${a.id}`"
@@ -589,7 +600,12 @@ const gravarEvento = () =>
               {{ i.auditoriaPendente ? t(`${K}.isolamento.pendente`) : quando(i.proximaAuditoria) }}
             </td>
             <td>
-              <button type="button" :data-testid="`iso-auditar-${i.isolamento}`" @click="auditar(i)">
+              <button
+                v-if="podeIsolar"
+                type="button"
+                :data-testid="`iso-auditar-${i.isolamento}`"
+                @click="auditar(i)"
+              >
                 {{ t(`${K}.isolamento.auditar`) }}
               </button>
             </td>
@@ -652,7 +668,7 @@ const gravarEvento = () =>
         </button>
       </form>
       <form
-        v-if="escolhido"
+        v-if="podeIsolar && escolhido"
         class="filtros"
         data-testid="iso-criterio-form"
         @submit.prevent="incluirCriterio"
@@ -703,7 +719,7 @@ const gravarEvento = () =>
           {{ t(`${K}.regulacao.envioManualAjuda`) }}
         </p>
 
-        <form data-testid="reg-quadro-form" @submit.prevent="gravarQuadro">
+        <form v-if="podeRegular" data-testid="reg-quadro-form" @submit.prevent="gravarQuadro">
           <h2>{{ t(`${K}.regulacao.quadro`) }}</h2>
           <label
             >{{ t(`${K}.regulacao.quadroClinico`) }}
@@ -788,7 +804,7 @@ const gravarEvento = () =>
           </button>
         </form>
 
-        <form class="filtros" data-testid="reg-evento-form" @submit.prevent="gravarEvento">
+        <form v-if="podeRegular" class="filtros" data-testid="reg-evento-form" @submit.prevent="gravarEvento">
           <h2>{{ t(`${K}.regulacao.evento`) }}</h2>
           <SanteSelecao
             v-model="ev.tipo"
@@ -857,3 +873,6 @@ const gravarEvento = () =>
     </template>
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-formulario.css"></style>

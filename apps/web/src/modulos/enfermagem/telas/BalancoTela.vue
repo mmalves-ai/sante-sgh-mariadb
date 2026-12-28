@@ -26,6 +26,7 @@ import {
   lerUnidadesBalanco,
 } from '../api-balanco.js';
 import ErroEnfermagem from '../componentes/ErroEnfermagem.vue';
+import { instanteTela } from '../../internacao/formato.js';
 
 const props = withDefaults(defineProps<{ reg?: string }>(), { reg: '' });
 const { t } = useI18n();
@@ -77,7 +78,7 @@ watch(
     if (p && peso.value === '') peso.value = String(p.valor).replace('.', ',');
   },
 );
-const hora = (x: string) => x.slice(0, 16).replace('T', ' ');
+const hora = (x: string) => instanteTela(x);
 const ml = (v: number) => v.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const opcoesJanela = computed(() =>
   (b.value?.janelas ?? []).map((j) => ({

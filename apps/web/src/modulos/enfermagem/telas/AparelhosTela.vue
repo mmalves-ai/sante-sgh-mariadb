@@ -20,6 +20,7 @@ import ErroEnfermagem from '../componentes/ErroEnfermagem.vue';
 import SeletorUnidade from '../componentes/SeletorUnidade.vue';
 import { guardarIdentificadorDoAparelho } from '../usar-checagem.js';
 import { usarEnfermagem } from '../usar-enfermagem.js';
+import { instanteTela } from '../../internacao/formato.js';
 
 const { t } = useI18n();
 const { gravacao, unidade, escolherUnidade, opcoesUnidade, pode } = usarEnfermagem();
@@ -138,7 +139,7 @@ function retirarEmVez(id: number): void {
   recusaExclusao.value = null;
   alternar(id, false);
 }
-const hora = (iso: string | null) => (iso ? iso.slice(0, 16).replace('T', ' ') : '—');
+const hora = (iso: string | null) => instanteTela(iso);
 </script>
 
 <template>

@@ -46,6 +46,7 @@ import {
 import { buscarPacientes } from '../../cadastro/api-cadastro.js';
 import { pode } from '../../../casca/sessao/pode.js';
 import ErroAdt from '../componentes/ErroAdt.vue';
+import { hojeNoEstabelecimento, instanteTela } from '../../internacao/formato.js';
 
 const props = defineProps<{ pac?: string }>();
 const { t } = useI18n();
@@ -79,7 +80,7 @@ const enumOpcoes = (lista: readonly string[], chave: string, vazio?: string) => 
   ...(vazio !== undefined ? [{ valor: '', rotulo: vazio }] : []),
   ...lista.map((x) => ({ valor: x, rotulo: t(`${D}.${chave}.${x}`) })),
 ];
-const hoje = () => new Date().toISOString().slice(0, 10);
+const hoje = () => hojeNoEstabelecimento();
 const instante = (local: string) => (local ? new Date(local).toISOString() : null);
 const hora = (s: string | null) => (s ? new Date(s).toLocaleString('pt-BR') : '');
 const reais = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -358,7 +359,11 @@ const opTiposCh = computed(() => comVazio(t(`${D}.escolha`), op.value?.tiposCham
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="domiciliar-titulo" data-testid="tela-internacao-domiciliar">
+  <section
+    class="tela-agenda tela-adt"
+    aria-labelledby="domiciliar-titulo"
+    data-testid="tela-internacao-domiciliar"
+  >
     <h1 id="domiciliar-titulo">{{ pacienteId ? t(`${D}.tituloPaciente`) : t(`${D}.titulo`) }}</h1>
     <p>{{ pacienteId ? t(`${D}.textoPaciente`) : t(`${D}.texto`) }}</p>
     <p v-if="pacienteId" class="acoes">
@@ -555,7 +560,7 @@ const opTiposCh = computed(() => comVazio(t(`${D}.escolha`), op.value?.tiposCham
           </td>
           <td>{{ t(`${D}.situacoes.${o.situacao}`) }} · {{ reais(o.valorTotal) }}</td>
           <td>{{ o.fonteNome ?? t(`${D}.tiposOrcamento.particular`) }}</td>
-          <td>{{ o.validade }}</td>
+          <td>{{ instanteTela(o.validade) }}</td>
           <td>
             <template v-if="podeGravar">
               <button
@@ -849,3 +854,6 @@ const opTiposCh = computed(() => comVazio(t(`${D}.escolha`), op.value?.tiposCham
     </table>
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-formulario.css"></style>

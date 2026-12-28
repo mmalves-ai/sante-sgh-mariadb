@@ -6,6 +6,7 @@ import type { SolicitacaoLimpeza } from '@sgh/contratos';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { leitoTexto, minutosAtePrazo } from '../regras-tela.js';
+import { instanteTela } from '../../internacao/formato.js';
 
 const props = defineProps<{ item: SolicitacaoLimpeza; agora: number; historico?: boolean }>();
 const { t } = useI18n();
@@ -41,7 +42,7 @@ const falta = computed(() => minutosAtePrazo(props.item.prazo, props.agora));
         {{
           t('adt.hig.porQuem', {
             etapa: t(`adt.hig.etapas.${h.etapa}`),
-            em: h.em.replace('T', ' ').slice(0, 16),
+            em: instanteTela(h.em),
             por: h.por,
           })
         }}

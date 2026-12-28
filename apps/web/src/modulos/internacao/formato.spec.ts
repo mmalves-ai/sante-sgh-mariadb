@@ -6,6 +6,7 @@ import {
   formatarNumero,
   formatarValor,
   hojeNoEstabelecimento,
+  instanteTela,
   segundosDesde,
   semMovimentoRecente,
 } from './formato.js';
@@ -33,6 +34,15 @@ describe('formatação do M16', () => {
     expect(formatarValor(1000, 'reais')).toMatch(/R\$\s?1\.000/);
     expect(formatarNumero(null)).toBe('—');
     expect(formatarNumero(2)).toBe('2');
+  });
+
+  it('o instante da API aparece em dd/mm/aaaa, sem converter fuso', () => {
+    expect(instanteTela('2026-12-28T09:03:00')).toBe('28/12/2026 09:03');
+    expect(instanteTela('2024-02-29 23:59')).toBe('29/02/2024 23:59');
+    expect(instanteTela('2026-12-31')).toBe('31/12/2026');
+    expect(instanteTela(null)).toBe('—');
+    expect(instanteTela(undefined, '')).toBe('');
+    expect(instanteTela('em aberto')).toBe('em aberto');
   });
 
   it('aviso de movimento parado', () => {

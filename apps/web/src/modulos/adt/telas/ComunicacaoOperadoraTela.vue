@@ -34,9 +34,13 @@ import {
 import EstadoTransporteTiss from '../../tiss/componentes/EstadoTransporteTiss.vue';
 import { URL_TRANSPORTE_COMUNICACAO } from '../../tiss/api-elegibilidade.js';
 import ErroAdt from '../componentes/ErroAdt.vue';
+import { instanteTela } from '../../internacao/formato.js';
+import { pode } from '../../../casca/sessao/pode.js';
 
 const props = defineProps<{ reg: string }>();
 const { t } = useI18n();
+// O botão usa a mesma permissão que a API exige.
+const podeRegistrar = computed(() => pode('internacao.guia.editar'));
 const cliente = useQueryClient();
 const internacao = computed(() => Number(props.reg));
 const lista = useQuery({
@@ -94,7 +98,7 @@ const aplicar = (c: Comunicacao, a: AcaoComunicacao) => {
     }),
   );
 };
-const quando = (iso: string | null) => iso?.slice(0, 16).replace('T', ' ') ?? '—';
+const quando = (iso: string | null) => instanteTela(iso);
 const podeTransmitir = (c: Comunicacao) =>
   c.situacao === 'pendente' && eventoDaMensagem(c.tipo as TipoComunicacaoOperadora) !== null;
 const transmitir = (c: Comunicacao) => {
@@ -117,7 +121,11 @@ const verMensagem = async (c: Comunicacao) => {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="com-op-titulo" data-testid="tela-comunicacao-operadora">
+  <section
+    class="tela-agenda tela-adt"
+    aria-labelledby="com-op-titulo"
+    data-testid="tela-comunicacao-operadora"
+  >
     <h1 id="com-op-titulo">{{ t('adt.leitosSus.comunicacao.titulo') }}</h1>
     <p>{{ t('adt.leitosSus.comunicacao.texto') }}</p>
     <EstadoTransporteTiss :url="URL_TRANSPORTE_COMUNICACAO" />
@@ -126,7 +134,11 @@ const verMensagem = async (c: Comunicacao) => {
     <ul v-if="avisos.length" class="problemas" data-testid="com-op-problemas">
       <li v-for="p in avisos" :key="p">{{ p }}</li>
     </ul>
-    <form class="filtros" @submit.prevent="acao.mutate(() => registrarComunicacao(internacao, tipo))">
+    <form
+      v-if="podeRegistrar"
+      class="filtros"
+      @submit.prevent="acao.mutate(() => registrarComunicacao(internacao, tipo))"
+    >
       <SanteSelecao
         v-model="tipo"
         :rotulo="t('adt.leitosSus.comunicacao.tipo')"
@@ -180,7 +192,7 @@ const verMensagem = async (c: Comunicacao) => {
           <td>{{ quando(c.enviadoEm) }}</td>
           <td>{{ quando(c.respondidoEm) }}</td>
           <td>
-            <template v-if="acoesDe(c).length">
+            <template v-if="podeRegistrar && acoesDe(c).length">
               <label
                 >{{ t('adt.leitosSus.comunicacao.protocolo') }}
                 <input v-model="campo(c.id).protocolo" maxlength="50"
@@ -193,7 +205,7 @@ const verMensagem = async (c: Comunicacao) => {
                 {{ t(`adt.leitosSus.comunicacao.acoes.${a}`) }}
               </button>
             </template>
-            <template v-if="c.retificacaoPendente">
+            <template v-if="podeRegistrar && c.retificacaoPendente">
               <label v-if="!acoesDe(c).length"
                 >{{ t('adt.leitosSus.comunicacao.motivoCancelamento') }}
                 <input
@@ -211,7 +223,7 @@ const verMensagem = async (c: Comunicacao) => {
               </button>
             </template>
             <button
-              v-if="podeTransmitir(c)"
+              v-if="podeRegistrar && podeTransmitir(c)"
               type="button"
               :disabled="acao.isPending.value"
               :data-testid="`com-op-transmitir-${c.id}`"
@@ -220,7 +232,7 @@ const verMensagem = async (c: Comunicacao) => {
               {{ t('adt.leitosSus.comunicacao.transmitir') }}
             </button>
             <button
-              v-if="c.pelaIntegracao && c.situacao === 'enviada'"
+              v-if="podeRegistrar && c.pelaIntegracao && c.situacao === 'enviada'"
               type="button"
               :disabled="acao.isPending.value"
               :data-testid="`com-op-retorno-${c.id}`"
@@ -238,3 +250,6 @@ const verMensagem = async (c: Comunicacao) => {
     <pre v-if="mensagem" data-testid="com-op-mensagem">{{ mensagem }}</pre>
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-formulario.css"></style>

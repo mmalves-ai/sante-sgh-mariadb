@@ -22,6 +22,7 @@ import {
 } from '../api-sae.js';
 import DialogoCorrecao, { type DadosCorrecao } from '../componentes/DialogoCorrecao.vue';
 import ErroEnfermagem from '../componentes/ErroEnfermagem.vue';
+import { instanteTela } from '../../internacao/formato.js';
 
 const props = withDefaults(defineProps<{ reg?: string }>(), { reg: '' });
 const { t } = useI18n();
@@ -108,7 +109,7 @@ const pronto = computed(
   () =>
     !!form.imunobiologico && form.lote.trim().length >= 2 && /^\d{4}-\d{2}-\d{2}$/.test(form.validadeLote),
 );
-const hora = (x: string) => x.slice(0, 16).replace('T', ' ');
+const hora = (x: string) => instanteTela(x);
 
 async function registrar(): Promise<void> {
   if (!atendimento.value) return;
@@ -426,7 +427,7 @@ async function verRia(id: number): Promise<void> {
                 {{
                   t('enfermagem.correcao.vacina.original', {
                     lote: x.original.lote,
-                    validade: x.original.validadeLote,
+                    validade: instanteTela(x.original.validadeLote),
                     dose: t(`enfermagem.vacina.doses.${x.original.dose}`),
                     via: x.original.via,
                     local: x.original.local,

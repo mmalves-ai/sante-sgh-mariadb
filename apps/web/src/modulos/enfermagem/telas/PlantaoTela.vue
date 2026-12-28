@@ -18,6 +18,7 @@ import DialogoCorrecao, { type DadosCorrecao } from '../componentes/DialogoCorre
 import ErroEnfermagem from '../componentes/ErroEnfermagem.vue';
 import SeletorUnidade from '../componentes/SeletorUnidade.vue';
 import { usarEnfermagem } from '../usar-enfermagem.js';
+import { instanteTela } from '../../internacao/formato.js';
 
 const { t } = useI18n();
 const { unidade, escolherUnidade, opcoesUnidade, gravacao, login } = usarEnfermagem();
@@ -99,7 +100,7 @@ async function responder(id: number, aceite: boolean): Promise<void> {
     erro.value = x;
   }
 }
-const hora = (iso: string | null) => (iso ? iso.slice(0, 16).replace('T', ' ') : '');
+const hora = (iso: string | null) => instanteTela(iso, '');
 const minhaVez = (recebedorDa: string, situacao: string) =>
   situacao === 'aguardandoAceite' && recebedorDa.toUpperCase() === login.value.toUpperCase();
 // W0-03: quem passou cancela, com o motivo, antes do aceite (o servidor devolve 409 depois do aceite).

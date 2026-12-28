@@ -46,6 +46,7 @@ import ErroEnfermagem from '../componentes/ErroEnfermagem.vue';
 import SeletorUnidade from '../componentes/SeletorUnidade.vue';
 import { usarEnfermagem } from '../usar-enfermagem.js';
 import { usarSessao } from '../../../casca/sessao/sessao.js';
+import { instanteTela } from '../../internacao/formato.js';
 
 const { t } = useI18n();
 const rota = useRoute();
@@ -80,7 +81,7 @@ const erro = ref<unknown>(null);
 const mensagem = ref<string | null>(null);
 const resultado = ref<ResultadoEscore | null>(null);
 const ocupado = ref(false);
-const hora = (iso: string | null | undefined) => (iso ? iso.slice(0, 16).replace('T', ' ') : '—');
+const hora = (iso: string | null | undefined) => instanteTela(iso);
 
 function abrir(at: number): void {
   resultado.value = null;

@@ -30,6 +30,16 @@ export function formatarData(iso: string | null | undefined): string {
   return `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 }
 
+/**
+ * O instante já na hora do estabelecimento, como a API devolve ("2026-12-28T09:03:00" ou "2026-12-28 09:03"), escrito
+ * "28/12/2026 09:03"; só com a data, "28/12/2026". Sem converter fuso. O texto que não é data volta como veio.
+ */
+export function instanteTela(iso: string | null | undefined, vazio = '—'): string {
+  if (!iso) return vazio;
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}:\d{2}))?/.exec(iso);
+  return m ? `${m[3]}/${m[2]}/${m[1]}${m[4] ? ` ${m[4]}` : ''}` : iso;
+}
+
 /** "AAAA-MM" → "mm/aaaa". */
 export function formatarMes(mes: string): string {
   return /^\d{4}-\d{2}$/.test(mes) ? `${mes.slice(5, 7)}/${mes.slice(0, 4)}` : mes;

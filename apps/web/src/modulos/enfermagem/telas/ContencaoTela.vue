@@ -43,6 +43,7 @@ import DialogoCorrecao, { type DadosCorrecao } from '../componentes/DialogoCorre
 import ErroEnfermagem from '../componentes/ErroEnfermagem.vue';
 import SeletorUnidade from '../componentes/SeletorUnidade.vue';
 import { usarEnfermagem } from '../usar-enfermagem.js';
+import { hojeNoEstabelecimento, instanteTela } from '../../internacao/formato.js';
 
 const { t } = useI18n();
 const rota = useRoute();
@@ -60,7 +61,7 @@ const tela = useQuery({
 const dados = computed(() => tela.data.value ?? null);
 const mensagem = ref<string | null>(null);
 const erro = ref<unknown>(null);
-const hora = (x: string | null | undefined) => (x ? x.slice(0, 16).replace('T', ' ') : '—');
+const hora = (x: string | null | undefined) => instanteTela(x);
 const horaCurta = (x: string) => x.slice(11, 16);
 const membros = (ms: readonly MembroContencao[]) => ms.map((m) => ROTULOS_MEMBRO_CONTENCAO[m]).join(', ');
 // O paciente vindo do aviso da central (`?atendimento=`) abre o histórico dele.
@@ -243,7 +244,7 @@ async function recarregar(atendimento: number): Promise<void> {
 }
 
 // ── O indicador ─────────────────────────────────────────────────────────────────────
-const hoje = new Date().toISOString().slice(0, 10);
+const hoje = hojeNoEstabelecimento();
 const de = ref(`${hoje.slice(0, 8)}01`);
 const ate = ref(hoje);
 const indicador = ref<Awaited<ReturnType<typeof lerIndicadorContencao>> | null>(null);

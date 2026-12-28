@@ -28,6 +28,7 @@ import {
 } from '../api-sae.js';
 import ErroEnfermagem from '../componentes/ErroEnfermagem.vue';
 import TabelaCuidados from '../componentes/TabelaCuidados.vue';
+import { instanteTela } from '../../internacao/formato.js';
 
 const props = withDefaults(defineProps<{ reg?: string }>(), { reg: '' });
 const { t } = useI18n();
@@ -129,7 +130,7 @@ const pode = (op: string) => s.value?.gravacao.operacoes[op]?.pode === true;
 const mensagem = ref<string | null>(null);
 const erro = ref<unknown>(null);
 const ocupado = ref(false);
-const hora = (x: string) => x.slice(0, 16).replace('T', ' ');
+const hora = (x: string) => instanteTela(x);
 const rotuloEscala = (c: number | null) => s.value?.dominios.escala.find((p) => p.codigo === c)?.rotulo ?? '';
 const rotuloMeta = (c: number | null) => s.value?.dominios.metas.find((p) => p.codigo === c)?.rotulo ?? '';
 const frequencia = (n: number) =>
@@ -918,7 +919,8 @@ async function estornar(checagem: number, motivo: string): Promise<void> {
   display: flex;
   flex-wrap: wrap;
   gap: var(--sgh-espaco-2) var(--sgh-espaco-4);
-  padding-left: var(--sgh-espaco-4);
+  padding-left: 0;
+  list-style-position: inside;
 }
 .riscado {
   text-decoration: line-through;

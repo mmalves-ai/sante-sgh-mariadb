@@ -30,6 +30,7 @@ import {
 } from '../api-area-escala-domiciliar.js';
 import { pode } from '../../../casca/sessao/pode.js';
 import ErroAdt from '../componentes/ErroAdt.vue';
+import { hojeNoEstabelecimento, instanteTela } from '../../internacao/formato.js';
 
 const { t } = useI18n();
 const cliente = useQueryClient();
@@ -37,7 +38,7 @@ const podeGravar = computed(() => pode('internacao.internacao.criar'));
 const D = 'adt.areaEscalaDomiciliar';
 type Id = number | '';
 const nulo = (v: Id) => (v === '' ? null : v);
-const hoje = () => new Date().toISOString().slice(0, 10);
+const hoje = () => hojeNoEstabelecimento();
 
 const dados = useQuery({ queryKey: ['adt', 'domiciliar', 'areas'], queryFn: lerAreasDomiciliares });
 const escalas = useQuery({ queryKey: ['adt', 'domiciliar', 'escalas'], queryFn: lerEscalasDomiciliares });
@@ -232,11 +233,15 @@ const criarTurno = () =>
     }),
   );
 const vigenciaTxt = (inicio: string, fim: string | null) =>
-  `${inicio} · ${fim ? t(`${D}.ate`, { fim }) : t(`${D}.semFim`)}`;
+  `${instanteTela(inicio)} · ${fim ? t(`${D}.ate`, { fim: instanteTela(fim) }) : t(`${D}.semFim`)}`;
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="area-escala-titulo" data-testid="tela-area-escala-domiciliar">
+  <section
+    class="tela-agenda tela-adt"
+    aria-labelledby="area-escala-titulo"
+    data-testid="tela-area-escala-domiciliar"
+  >
     <h1 id="area-escala-titulo">{{ t(`${D}.titulo`) }}</h1>
     <p>{{ t(`${D}.texto`) }}</p>
     <p class="acoes">
@@ -537,7 +542,7 @@ const vigenciaTxt = (inicio: string, fim: string | null) =>
     <ErroAdt v-if="grade.isError.value" :erro="grade.error.value" />
     <ul v-if="grade.data.value" data-testid="escala-grade">
       <li v-for="d in grade.data.value.dias" :key="d.data" :data-testid="`escala-grade-${d.data}`">
-        <strong>{{ d.data }}</strong>
+        <strong>{{ instanteTela(d.data) }}</strong>
         <span v-if="d.feriado" :data-testid="`escala-grade-feriado-${d.data}`">
           · {{ t(`${D}.diaFeriado`) }}</span
         >
@@ -556,3 +561,6 @@ const vigenciaTxt = (inicio: string, fim: string | null) =>
     </ul>
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="./estilo-formulario.css"></style>

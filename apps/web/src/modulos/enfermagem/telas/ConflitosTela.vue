@@ -10,6 +10,7 @@ import { useI18n } from 'vue-i18n';
 import { lerConflitos, novaChave, resolverConflito } from '../api-enfermagem.js';
 import ErroEnfermagem from '../componentes/ErroEnfermagem.vue';
 import { usarAvisosEnfermagem, usarEnfermagem } from '../usar-enfermagem.js';
+import { instanteTela } from '../../internacao/formato.js';
 
 const { t } = useI18n();
 const { pode } = usarEnfermagem();
@@ -53,7 +54,7 @@ async function resolver(): Promise<void> {
   }
 }
 const sit = (c: string) => (SITUACOES_CHECAGEM as Record<string, string>)[c] ?? c;
-const hora = (iso: string | null) => (iso ? iso.slice(0, 16).replace('T', ' ') : '');
+const hora = (iso: string | null) => instanteTela(iso, '');
 </script>
 
 <template>

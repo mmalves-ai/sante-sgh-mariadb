@@ -1,0 +1,45 @@
+/* Formulários crus da internação (rótulo que envolve o campo, sem componente): o rótulo em cima do campo, os campos
+   em linha que quebra no celular, as listas e tabelas na linha inteira e as abas com respiro entre elas. */
+.tela-adt :is(form, fieldset, .filtros, .acoes) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sgh-espaco-2) var(--sgh-espaco-3);
+}
+.tela-adt fieldset {
+  border: 1px solid var(--sgh-borda);
+  border-radius: 6px;
+}
+.tela-adt :is(form, fieldset, .filtros) > :is(h2, h3, h4, p, ul, ol, table, fieldset, textarea) {
+  flex-basis: 100%;
+  margin-block: 0;
+}
+.tela-adt label:has(> :is(input:not([type='checkbox'], [type='radio']), select, textarea)) {
+  display: inline-flex;
+  flex-direction: column;
+  gap: var(--sgh-espaco-1);
+  max-width: 100%;
+}
+.tela-adt [role='tablist'] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sgh-espaco-2);
+}
+.tela-adt .grade-form {
+  flex-direction: column;
+  align-items: stretch;
+  flex-wrap: nowrap;
+  gap: var(--sgh-espaco-1);
+}
+.tela-adt .grade-form > :is(input, button) {
+  align-self: flex-start;
+}
+.tela-adt > label {
+  align-self: flex-start;
+}
+.tela-adt fieldset > p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sgh-espaco-2) var(--sgh-espaco-3);
+}
