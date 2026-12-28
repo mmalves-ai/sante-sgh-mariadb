@@ -218,9 +218,10 @@ const alternar = (r: RegraCabecalhoTela) =>
       </template>
     </aside>
 
-    <p v-if="dados.isLoading.value">{{ t('pep.carregando') }}</p>
-    <p v-else-if="!d?.regras.length" data-testid="cabecalhos-vazio">{{ t('pep.copias.cab.nenhuma') }}</p>
-    <table v-else class="regras" data-testid="cabecalhos-lista">
+    <MensagemErro v-if="dados.isError.value" :erro="dados.error.value" />
+    <p v-if="dados.isPending.value">{{ t('pep.carregando') }}</p>
+    <p v-else-if="d && !d.regras.length" data-testid="cabecalhos-vazio">{{ t('pep.copias.cab.nenhuma') }}</p>
+    <table v-else-if="d" class="regras" data-testid="cabecalhos-lista">
       <thead>
         <tr>
           <th>{{ t('pep.copias.cab.tipo') }}</th>
@@ -231,7 +232,7 @@ const alternar = (r: RegraCabecalhoTela) =>
       </thead>
       <tbody>
         <tr
-          v-for="r in d?.regras ?? []"
+          v-for="r in d.regras"
           :key="r.id"
           :class="{ inativa: !r.ativo }"
           :data-testid="`cabecalho-regra-${r.id}`"
