@@ -472,7 +472,7 @@ export const mensagensWeb = {
       relatorioPaineisTv: 'Painéis de TV de setores',
       higienizacaoCadastros: 'Áreas, profissionais e tipos de limpeza',
     },
-    nenhum: 'Seu perfil não lê nenhum domínio deste grupo.',
+    nenhum: 'Nenhum cadastro disponível para o seu perfil neste grupo.',
     carregando: 'Carregando…',
     somenteConsulta: 'Só consulta: {motivo}',
     semInclusao: 'Sem inclusão por aqui: {motivo}.',

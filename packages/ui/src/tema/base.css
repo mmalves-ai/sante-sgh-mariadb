@@ -126,6 +126,8 @@ kbd,
 }
 @media screen and (max-width: 1024px) {
   :where(table:not([class^='p-'], [class*=' p-'])) {
+    /* relative: o texto só para leitor de tela fica preso à tabela e não alarga a página. */
+    position: relative;
     display: block;
     max-width: 100%;
     overflow-x: auto;

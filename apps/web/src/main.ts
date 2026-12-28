@@ -4,6 +4,7 @@ import { createPinia } from 'pinia';
 import { createApp } from 'vue';
 import { buscarMarca } from './api.js';
 import CascaApp from './casca/CascaApp.vue';
+import { repetirLeitura } from './casca/erros/problem-details.js';
 import { CHAVE_SESSAO } from './casca/sessao/sessao.js';
 import { usarPreferencias } from './casca/preferencias/preferencias.js';
 import { CHAVE_MARCA } from './configuracao.js';
@@ -27,7 +28,7 @@ const produto = marca?.produto ?? 'SGH';
 
 // Cache curto e releitura ao voltar ao foco: o legado grava nos mesmos dados (roteiro, seção 3.2).
 const cliente = new QueryClient({
-  defaultOptions: { queries: { staleTime: 15_000, refetchOnWindowFocus: true, retry: 1 } },
+  defaultOptions: { queries: { staleTime: 15_000, refetchOnWindowFocus: true, retry: repetirLeitura } },
 });
 const app = createApp(CascaApp, { pacote, produto, treino: marca?.treino === true });
 app.use(criarI18n(mensagensWeb as unknown as Record<string, unknown>));

@@ -83,7 +83,7 @@ describe('subitem do índice de domínios: a chave, nos dois lados', () => {
     const w = montar(GrupoDominiosTela, { subitem: 'prescricaoLocais' });
     await flushPromises();
     await flushPromises();
-    expect(w.text()).not.toContain('Seu perfil não lê nenhum domínio deste grupo');
+    expect(w.text()).not.toContain('Nenhum cadastro disponível para o seu perfil neste grupo');
     expect(w.get('[data-testid="dominio-aberto"]').text()).toBe('pep.localAssistencia');
     expect(w.text()).not.toContain('Tipos de interação');
   });

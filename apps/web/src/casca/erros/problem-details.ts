@@ -12,6 +12,12 @@ export class ErroApi extends Error {
   }
 }
 
+/** Repete a leitura uma vez só quando repetir pode resolver: recusa da API (4xx) aparece na hora, sem "Carregando...". */
+export function repetirLeitura(falhas: number, erro: unknown): boolean {
+  if (erro instanceof ErroApi && erro.status >= 400 && erro.status < 500) return false;
+  return falhas < 1;
+}
+
 export interface MensagemErro {
   /** Chaves i18n (erros.<tipo>.titulo / .texto). */
   readonly titulo: string;
