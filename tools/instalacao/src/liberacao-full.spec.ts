@@ -337,8 +337,9 @@ describe('liberacao:ligar-tudo fora de dev', () => {
     expect(fora.has('catalogo.cid.responsavel')).toBe(true);
     expect(fora.has('financeiro.fiscal')).toBe(false);
     expect(h.aguardandoCatalogo.map((c) => c.chave)).toEqual(OPERACOES);
-    // Sem o avaliador do critério do setor no terminal, as chaves das ondas 2 a 4 ficam pendentes (falha fechada).
-    expect(h.pendentes.some((p) => /Critério de liberação incompleto/.test(p.motivo))).toBe(true);
+    // Sem o avaliador do critério do setor no terminal, as chaves das ondas 2 a 4 ficam pendentes: o alerta pede a
+    // confirmação e o motivo de uma pessoa, na tela de funcionalidades.
+    expect(h.pendentes.some((p) => /Confira o setor antes de ligar/.test(p.motivo))).toBe(true);
     // Contrato, certificado e credenciamento nunca se dispensam por comando em produção.
     expect(h.prerequisitosPendentes.some((p) => p.chave === 'faturamento.susCiha')).toBe(false);
     expect(h.prerequisitosPendentes.map((p) => p.tipoPrerequisito)).not.toContain('aprovacao');

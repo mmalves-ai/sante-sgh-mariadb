@@ -2942,6 +2942,11 @@ const valorEscopo = textoCp1252(40)
 /** Linha de ESTADO.md › Autorizações (texto que o banco grava em WIN1252). */
 const referenciaAutorizacao = textoCp1252(200).pipe(z.string().min(3));
 
+/** Motivo de quem liga apesar do alerta: mandar este campo é a confirmação explícita (vai para o lote e a trilha). */
+const motivoConfirmacao = textoCp1252(200).pipe(
+  z.string().trim().min(10, 'Escreva por que ligar mesmo assim (10 caracteres ou mais).'),
+);
+
 export const esquemaChaveDescrita = z.object({
   escopo: z.enum(ESCOPOS_LIBERACAO),
   valor: z.string(),
@@ -2977,6 +2982,8 @@ export const esquemaFuncionalidadeDescrita = z.object({
   prerequisitos: z.array(esquemaPrerequisitoDescrito),
   podeLigar: z.boolean(),
   motivoBloqueio: z.string().nullable(),
+  /** O que convém conferir antes de ligar: não impede; quem liga confirma e escreve o motivo (ADR 0002). */
+  alerta: z.string().nullable().default(null),
 });
 export type FuncionalidadeDescrita = z.infer<typeof esquemaFuncionalidadeDescrita>;
 
@@ -3000,6 +3007,7 @@ export const esquemaPedidoLiberacao = z.object({
   senha: z.string().min(1).max(200),
   /** Linha de ESTADO.md › Autorizações (obrigatória para LIGAR qualquer chave em produção). */
   referenciaAutorizacao: referenciaAutorizacao.optional(),
+  motivoConfirmacao: motivoConfirmacao.optional(),
 });
 export type PedidoLiberacao = z.infer<typeof esquemaPedidoLiberacao>;
 
@@ -3009,6 +3017,7 @@ export const esquemaReverterLote = z.object({
   senha: z.string().min(1).max(200),
   /** Obrigatória em produção quando a reversão volta a LIGAR alguma linha. */
   referenciaAutorizacao: referenciaAutorizacao.optional(),
+  motivoConfirmacao: motivoConfirmacao.optional(),
 });
 
 /**

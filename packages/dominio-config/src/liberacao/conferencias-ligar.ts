@@ -3,7 +3,11 @@
 // `pnpm liberacao:ligar-tudo` usem as MESMAS regras: em produção, a autorização do dono e a operação `liberada` no
 // catálogo; a farmácia (prescrição eletrônica em uso) e a entrada UTF-8 (conversão verificada) em todo ambiente; o
 // critério do setor das ondas 2, 3 e 4 fora de dev/ci; os pré-requisitos do recurso; e a fonte única de cor do PA.
-// Puras: os avaliadores que leem o banco chegam de fora; sem avaliador, a regra recusa (falha fechada). Desligar nunca
+// Critério de uso (a prescrição em uso para a farmácia; o critério do setor das ondas) é ALERTA: a recusa volta com
+// `confirmavel`, e quem liga pela tela segue com a confirmação e o motivo, gravados no lote e na trilha (ADR 0002: o
+// sistema dá ferramentas e alertas, não trava). Pré-requisito técnico (banco em UTF-8, pré-requisito declarado do
+// recurso, fonte única de cor) continua impedindo.
+// Puras: os avaliadores que leem o banco chegam de fora; sem avaliador, a regra não se dá por cumprida. Desligar nunca
 // passa por aqui. Devolvem a recusa (com o código do problema) em vez de lançar: a API a converte no problema HTTP, o
 // comando a registra como pendência e segue com as outras chaves.
 import {
@@ -34,6 +38,8 @@ export interface RecusaLigar {
   readonly titulo: string;
   readonly motivo: string;
   readonly codigo: string | null;
+  /** É alerta de uso: liga com a confirmação e o motivo de quem liga. */
+  readonly confirmavel?: true;
 }
 
 /** O que falta para ligar (null: pode). Lê o banco do estabelecimento; quem chama já sabe qual. */
@@ -79,6 +85,13 @@ export function conferirLigarEmProducao(p: {
 }
 
 /**
+ * O motivo gravado no lote e na trilha (até 500 caracteres): a justificativa, o motivo de quem confirmou e o alerta.
+ */
+export function justificativaComAlerta(justificativa: string, motivo: string, alerta: string): string {
+  return `${justificativa} | Ligada com alerta confirmado: ${motivo} | Alerta: ${alerta}`.slice(0, 500);
+}
+
+/**
  * As regras de negócio ao ligar: a farmácia e a entrada UTF-8 em todo ambiente; fora de dev/ci, o critério do setor
  * das ondas 2, 3 e 4 (uma chave de mais de um setor usa o avaliador, que decide; D-CHAVE-40).
  */
@@ -93,7 +106,7 @@ export async function conferirRegrasDeLigar(p: {
   if (chaveExigePrescricao(chave)) {
     const motivo = a.regraFarmacia
       ? await a.regraFarmacia(tipo, chave)
-      : 'a regra da farmácia (prescrição eletrônica em uso nas unidades atendidas) não pôde ser conferida agora.';
+      : 'Não foi possível conferir agora se a prescrição eletrônica está em uso nas unidades atendidas.';
     if (motivo)
       return {
         problema: 'recusa-de-negocio',
@@ -101,12 +114,13 @@ export async function conferirRegrasDeLigar(p: {
         titulo: 'Prescrição eletrônica ainda não em uso',
         motivo,
         codigo: CODIGO_FARMACIA_SEM_PRESCRICAO,
+        confirmavel: true,
       };
   }
   if (tipo === 'recurso' && chave === CHAVE_ENTRADA_UTF8) {
     const motivo = a.regraEntradaUtf8
       ? await a.regraEntradaUtf8()
-      : 'a conversão do banco para UTF-8 não pôde ser conferida agora.';
+      : 'O preparo do banco de dados para aceitar qualquer caractere não pôde ser conferido agora.';
     if (motivo)
       return {
         problema: 'recusa-de-negocio',
@@ -124,18 +138,19 @@ export async function conferirRegrasDeLigar(p: {
   if (!onda2 && !onda3 && !onda4) return null;
   const motivo = a.criterioSetor
     ? await a.criterioSetor(tipo, chave)
-    : 'o critério de liberação do setor não pôde ser conferido agora.';
+    : 'O sistema não tem o registro de que o setor está pronto para usar este recurso: confira com o responsável do setor o treinamento, os cadastros e o plano para voltar atrás.';
   if (!motivo) return null;
   return {
     problema: 'recusa-de-negocio',
     status: 409,
-    titulo: 'Critério de liberação incompleto',
+    titulo: 'Confira o setor antes de ligar',
     motivo,
     codigo: onda2
       ? CODIGO_CRITERIO_ONDA_2_INCOMPLETO
       : onda3
         ? CODIGO_CRITERIO_ONDA_3_INCOMPLETO
         : CODIGO_CRITERIO_ONDA_4_INCOMPLETO,
+    confirmavel: true,
   };
 }
 

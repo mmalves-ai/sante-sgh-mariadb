@@ -331,6 +331,7 @@ export async function reverterLote(
   justificativa: string,
   senha: string,
   referenciaAutorizacao?: string,
+  motivoConfirmacao?: string,
   buscar: typeof fetch = fetch,
 ): Promise<ResultadoLiberacao> {
   return lerJson(
@@ -340,6 +341,7 @@ export async function reverterLote(
         justificativa,
         senha,
         ...(referenciaAutorizacao ? { referenciaAutorizacao } : {}),
+        ...(motivoConfirmacao ? { motivoConfirmacao } : {}),
       }),
     ),
     esquemaResultadoLiberacao,

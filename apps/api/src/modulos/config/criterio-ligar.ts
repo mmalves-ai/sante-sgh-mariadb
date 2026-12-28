@@ -1,8 +1,11 @@
-// Critério do setor ao ligar uma chave pela tela "Chaves de liberação" (M40, regras 1 e 2: quem liga em produção é a
-// pessoa designada, pela tela de chaves). O critério de cada setor das ondas clínicas é calculado pelo módulo de
-// coexistência (catálogo, itens registrados pelo comitê e teste de invasão); este registro é o ponto em que ele se
-// apresenta ao módulo config sem que o config dependa da coexistência (fronteira dos módulos da API). Sem avaliador
-// registrado, a chave de um setor da onda 2 não liga fora de dev/ci (falha fechada).
+// O que se confere ao ligar uma chave pela tela "Funcionalidades por estabelecimento" (M40 a M42 e M58-F5), lido do
+// banco do cliente. O critério de uso (a prescrição eletrônica em uso para a farmácia; o critério do setor das ondas 2
+// a 4) é alerta: quem liga confirma e escreve o motivo (ADR 0002). O banco em UTF-8 é pré-requisito técnico: sem ele,
+// `entrada.utf8` não liga.
+import { motivoLigarRegraFarmacia } from '@sgh/dominio-config';
+import type { NucleoProprio } from '@sgh/nucleo';
+import { lerRegraFarmacia } from '@sgh/persistencia';
+
 export const CRITERIO_LIGAR_SETOR = Symbol('CRITERIO_LIGAR_SETOR');
 
 export interface ContextoCriterioLigar {
@@ -10,7 +13,7 @@ export interface ContextoCriterioLigar {
   readonly hospital: string;
 }
 
-/** O que falta para ligar a chave (null: pode ligar, ou a chave não é de setor da onda 2). */
+/** O que convém conferir antes de ligar a chave (null: nada). */
 export type AvaliadorLigarSetor = (
   c: ContextoCriterioLigar,
   tipo: 'recurso' | 'operacao',
@@ -18,29 +21,48 @@ export type AvaliadorLigarSetor = (
 ) => Promise<string | null>;
 
 export interface CriterioLigarSetor {
-  avaliar: AvaliadorLigarSetor | null;
-  /**
-   * M41 (regra 1 da onda 3): o que falta para ligar a dispensação ou a entrega (a prescrição eletrônica em uso nas
-   * unidades atendidas), registrado pelo módulo do estoque. Vale em todo ambiente (é regra de negócio, não critério de
-   * homologação); sem o avaliador, a chave da regra 1 não liga (falha fechada).
-   */
-  regraFarmacia: AvaliadorLigarSetor | null;
-  /**
-   * M58-F5 (regra 6): o que falta para ligar `entrada.utf8` (a conversão para UTF-8 autorizada, executada e verificada
-   * na produção, com o banco e o parâmetro em UTF-8), registrado pelo módulo de coexistência. Vale em todo ambiente;
-   * sem o avaliador, a chave não liga (falha fechada).
-   */
-  regraEntradaUtf8: ((c: ContextoCriterioLigar) => Promise<string | null>) | null;
-  /** M41: o mapa da regra 1 (local → unidades atendidas e as que faltam) para o painel da onda 3. */
-  mapaRegra1: ((c: ContextoCriterioLigar) => Promise<MapaRegra1>) | null;
+  /** O critério do setor das ondas 2, 3 e 4; sem avaliador, fora de dev/ci o alerta pede a conferência à pessoa. */
+  readonly avaliar: AvaliadorLigarSetor | null;
+  /** M41, regra 1: a prescrição eletrônica em uso nas unidades atendidas (alerta, em todo ambiente). */
+  readonly regraFarmacia: AvaliadorLigarSetor | null;
+  /** M58-F5, regra 6: o banco em UTF-8 (impede ligar `entrada.utf8`, em todo ambiente). */
+  readonly regraEntradaUtf8: ((c: ContextoCriterioLigar) => Promise<string | null>) | null;
 }
 
-export interface MapaRegra1 {
-  readonly lido: boolean;
-  readonly locais: readonly { local: number; unidades: string[]; faltam: string[] }[];
-  readonly unidadesComPrescricao: readonly string[];
+/** Sem banco (fonte sintética em memória): nenhuma prescrição lida, e a memória aceita qualquer caractere. */
+export function criterioLigarMemoria(): CriterioLigarSetor {
+  return {
+    avaliar: null,
+    regraFarmacia: async (_c, _tipo, chave) =>
+      motivoLigarRegraFarmacia(chave, { atendidas: [], prescricoes: [] }, []),
+    regraEntradaUtf8: async () => null,
+  };
 }
 
-export function criterioLigarSetor(): CriterioLigarSetor {
-  return { avaliar: null, regraFarmacia: null, regraEntradaUtf8: null, mapaRegra1: null };
+/** As conferências sobre o banco do cliente. */
+export function criterioLigarProprio(
+  nucleo: Pick<NucleoProprio, 'lerSomente'>,
+  cliente: string,
+): CriterioLigarSetor {
+  const ctx = { cliente, correlacao: 'config-criterio-ligar' };
+  return {
+    avaliar: null,
+    regraFarmacia: (c, _tipo, chave) =>
+      nucleo.lerSomente(ctx, async (l) => {
+        const e = await l.uma<{ id: unknown }>(
+          'SELECT id FROM estabelecimento WHERE codigo = ? AND excluido_em IS NULL',
+          [c.hospital],
+        );
+        if (!e) return motivoLigarRegraFarmacia(chave, null, []);
+        const { leitura, chaves } = await lerRegraFarmacia(l, Number(e.id), new Date());
+        return motivoLigarRegraFarmacia(chave, leitura, chaves);
+      }),
+    regraEntradaUtf8: () =>
+      nucleo.lerSomente(ctx, async (l) => {
+        const r = await l.uma<{ conjunto: unknown }>('SELECT @@character_set_database AS conjunto');
+        return String(r?.conjunto) === 'utf8mb4'
+          ? null
+          : 'O banco de dados deste hospital ainda não aceita qualquer caractere (UTF-8): a TI precisa convertê-lo antes.';
+      }),
+  };
 }

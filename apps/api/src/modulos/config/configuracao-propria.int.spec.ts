@@ -10,7 +10,10 @@ import { RegistradorTrilhaMemoria } from '../../autorizacao/trilha.js';
 import { ErroProblema } from '../../problema.filter.js';
 import { type FonteConfiguracao, fonteConfiguracaoMemoria, type TrilhaConfig } from './configuracao-fonte.js';
 import { FonteConfiguracaoPropria } from './configuracao-propria.js';
+import { catalogoOperacoesProprio } from './catalogo-operacoes.js';
+import { criterioLigarProprio } from './criterio-ligar.js';
 import { falhaDaConfiguracao } from './falha-configuracao.js';
+import { LiberacaoController } from './liberacao.controller.js';
 import { limparTrilhaDaMassa } from '../../teste/limpar-trilha.spec-util.js';
 
 const CLIENTE = process.env['SGH_CLIENTE_TESTE']?.trim() || 'f22_o1';
@@ -563,3 +566,103 @@ describe.skipIf(SEM_BANCO)('fonte própria de configuração: contrato de efeito
     expect(Math.abs(h.getTime() - Date.now())).toBeLessThan(60_000);
   });
 });
+
+// ADR 0002: o critério de uso alerta e o banco guarda quem ligou, por quê e com que alerta; o que impede é técnico.
+describe.skipIf(SEM_BANCO)(
+  'ligar pela tela, sobre o banco próprio: alerta confirmável e motivo gravado',
+  () => {
+    const controlador = (ambiente: string) => {
+      const cache = { chave: () => 'k', lerOuCarregar: (_k: string, _t: number, f: () => unknown) => f() };
+      return new LiberacaoController(
+        new FonteConfiguracaoPropria(nucleo!, CLIENTE),
+        { ...cache, invalidar: async () => undefined } as never,
+        { csrfConfere: async () => true, reautenticar: async () => undefined } as never,
+        { idSessao: () => 'sessao', rede: () => 'rede-teste' } as never,
+        { ambiente } as never,
+        catalogoOperacoesProprio(),
+        criterioLigarProprio(nucleo!, CLIENTE),
+      );
+    };
+    const req = () =>
+      ({
+        sgh: {
+          real: true,
+          sessao: {
+            estabelecimentoAtivo: H,
+            rede: 'rede-teste',
+            usuario: { id: String(idUsuario), login: LOGIN },
+          },
+        },
+        headers: { cookie: 'sgh_csrf=x', 'x-csrf': 'x', 'idempotency-key': `f22o103-${randomUUID()}` },
+        ip: '127.0.0.1',
+      }) as never;
+    const pedido = (chave: string, extra: Record<string, unknown> = {}) => ({
+      chave,
+      tipo: 'operacao',
+      escopo: 'hospital',
+      valores: ['*'],
+      ligar: true,
+      justificativa: 'Hospital novo, começo da farmácia',
+      senha: 'sintetica',
+      ...extra,
+    });
+    const recusado = (p: Promise<unknown>) =>
+      p.then(
+        () => null,
+        (e: unknown) => (e as ErroProblema).extras,
+      );
+    const gravado = () =>
+      nucleo!.lerSomente({ cliente: CLIENTE, correlacao: 'teste-f22-0103' }, (l) =>
+        l.uma<{ justificativa: string; chave: string }>(
+          `SELECT l.chave, l.justificativa FROM liberacao_lote l JOIN estabelecimento e ON e.id = l.estabelecimento_id
+          WHERE e.codigo = ? ORDER BY l.id DESC LIMIT 1`,
+          [H],
+        ),
+      );
+
+    it('hospital novo liga a dispensação e a entrega com o motivo; sem ele, 409 confirmável', async () => {
+      const c = controlador('dev');
+      for (const chave of ['suprimentos.dispensarHorario', 'suprimentos.confirmarEntrega']) {
+        expect(await recusado(c.aplicar(pedido(chave), req()))).toEqual({
+          codigo: 'farmacia-sem-prescricao',
+          confirmavel: true,
+        });
+        const motivoConfirmacao = 'Equipe treinada; a prescrição começa hoje';
+        expect(await c.aplicar(pedido(chave, { motivoConfirmacao }), req())).toMatchObject({ alteradas: 1 });
+        const g = await gravado();
+        expect(g?.chave).toBe(chave);
+        expect(g?.justificativa).toContain(`Ligada com alerta confirmado: ${motivoConfirmacao}`);
+        expect(g?.justificativa).toContain('Nenhuma unidade tem a prescrição eletrônica em uso');
+      }
+      const trilhas = await nucleo!.lerSomente({ cliente: CLIENTE, correlacao: 'teste-f22-0103' }, (l) =>
+        l.uma<{ n: number }>(
+          `SELECT COUNT(*) AS n FROM trilha_auditoria t JOIN estabelecimento e ON e.id = t.estabelecimento_id
+          WHERE e.codigo = ? AND t.motivo LIKE '%alerta confirmado%'`,
+          [H],
+        ),
+      );
+      expect(Number(trilhas?.n)).toBe(2);
+    });
+
+    it('entrada em UTF-8: o banco próprio já está pronto; o pré-requisito declarado continua impedindo', async () => {
+      expect(
+        await criterioLigarProprio(nucleo!, CLIENTE).regraEntradaUtf8!({ rede: 'rede-teste', hospital: H }),
+      ).toBeNull();
+      const p = pedido('entrada.utf8', { tipo: 'recurso', motivoConfirmacao: 'Quero ligar mesmo assim' });
+      expect(await recusado(controlador('dev').aplicar(p, req()))).toEqual({
+        codigo: 'prerequisito-pendente',
+      });
+    });
+
+    it('produção: a chave de um setor das ondas alerta no painel e liga com a autorização e o motivo', async () => {
+      const c = controlador('producao');
+      const chave = 'suprimentos.registrarSaida';
+      const f = (await c.painel(req())).funcionalidades.find((x) => x.chave === chave);
+      expect(f).toMatchObject({ podeLigar: true, alerta: expect.stringContaining('responsável do setor') });
+      const base = { referenciaAutorizacao: 'Autorização sintética do dono' };
+      expect(await recusado(c.aplicar(pedido(chave, base), req()))).toMatchObject({ confirmavel: true });
+      const ok = { ...base, motivoConfirmacao: 'Setor treinado e cadastros conferidos' };
+      expect(await c.aplicar(pedido(chave, ok), req())).toMatchObject({ alteradas: 1 });
+    });
+  },
+);

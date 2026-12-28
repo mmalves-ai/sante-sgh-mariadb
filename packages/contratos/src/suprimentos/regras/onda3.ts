@@ -20,9 +20,10 @@ export type DecisaoFarmaciaUnidades =
   | { readonly permitido: false; readonly faltam: readonly string[]; readonly mensagem: string };
 
 /**
- * A chave da dispensação de um local de estoque só liga quando TODAS as unidades atendidas por ele já têm a
- * prescrição eletrônica ligada (a fila de horários nasce da prescrição liberada). Desligar nunca recusa (recolher).
- * Local sem unidade atendida conhecida não liga: sem o mapa, não há como provar a regra.
+ * A chave da dispensação de um local de estoque liga sem alerta quando TODAS as unidades atendidas por ele já têm a
+ * prescrição eletrônica em uso (a fila de horários nasce da prescrição liberada). Desligar nunca alerta (recolher).
+ * Local sem unidade atendida conhecida também alerta: sem o mapa, não há como provar a regra. Quem liga pode seguir,
+ * com a confirmação e o motivo (ADR 0002: o sistema alerta, não trava).
  */
 export function decidirChaveFarmacia(
   ligar: boolean,
@@ -36,7 +37,7 @@ export function decidirChaveFarmacia(
       permitido: false,
       faltam: [],
       mensagem:
-        'Não pode ligar: o local não tem unidade atendida registrada; a dispensação nasce da prescrição da unidade.',
+        'Nenhum local de estoque tem unidade atendida registrada; a dispensação nasce da prescrição da unidade.',
     };
   const com = new Set(unidadesComPrescricao.map((u) => u.trim()));
   const faltam = atendidas.filter((u) => !com.has(u));
@@ -44,7 +45,7 @@ export function decidirChaveFarmacia(
   return {
     permitido: false,
     faltam,
-    mensagem: `Não pode ligar: a prescrição eletrônica ainda não está ligada na(s) unidade(s) ${faltam.join(', ')}.`,
+    mensagem: `A prescrição eletrônica ainda não está em uso na(s) unidade(s) ${faltam.join(', ')}.`,
   };
 }
 

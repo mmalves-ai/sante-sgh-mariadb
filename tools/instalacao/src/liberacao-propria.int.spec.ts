@@ -7,7 +7,8 @@ import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { conferirNome, type Escritor, NucleoProprio } from '@sgh/nucleo';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { inicioMesAnterior, PortaLiberacaoPropria } from './liberacao-propria.ts';
+import { inicioMesAnterior } from '@sgh/persistencia';
+import { PortaLiberacaoPropria } from './liberacao-propria.ts';
 
 const CLIENTE = process.env['SGH_CLIENTE_TESTE']?.trim() || 'f22_o5';
 const H = 'fo513l';

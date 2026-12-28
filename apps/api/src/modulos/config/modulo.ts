@@ -27,7 +27,7 @@ import {
   prerequisitosIniciaisSinteticos,
 } from './configuracao-fonte.js';
 import { FonteConfiguracaoPropria } from './configuracao-propria.js';
-import { CRITERIO_LIGAR_SETOR, criterioLigarSetor } from './criterio-ligar.js';
+import { CRITERIO_LIGAR_SETOR, criterioLigarMemoria, criterioLigarProprio } from './criterio-ligar.js';
 import { DominiosController } from './dominios.controller.js';
 import {
   FONTE_DOMINIOS,
@@ -139,7 +139,10 @@ export async function modulo(ctx: ContextoModulo, opcoes: OpcoesModuloConfig = {
         ),
       },
       { provide: CATALOGO_OPERACOES, useValue: catalogo },
-      { provide: CRITERIO_LIGAR_SETOR, useValue: criterioLigarSetor() },
+      {
+        provide: CRITERIO_LIGAR_SETOR,
+        useValue: ctx.nucleo && cliente ? criterioLigarProprio(ctx.nucleo, cliente) : criterioLigarMemoria(),
+      },
     ],
     exports: [
       ...(fonte ? [FONTE_CONFIGURACAO] : []),

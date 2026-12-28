@@ -23,6 +23,7 @@ import {
   anterioresNaoLiberados,
   chaveExigePrescricao,
   ehSetorOnda3,
+  motivoLigarRegraFarmacia,
   motivoRegra1,
   passoDoSetorOnda3,
   prioridadeOnda3,
@@ -198,12 +199,25 @@ describe('regra 1: a farmácia só depois da prescrição em uso na unidade', ()
     expect(unidadesComPrescricaoEmUso([], lidas)).toEqual([]);
   });
 
-  it('por local: as unidades atendidas e as que faltam; ligar recusa enquanto faltar; desligar nunca recusa', () => {
+  it('por local: as unidades atendidas e as que faltam; ligar alerta enquanto faltar; desligar nunca alerta', () => {
     const por = regra1PorLocal(atendidas, ['CTI']);
     expect(por).toEqual([{ local: 10, unidades: ['2A', 'CTI'], faltam: ['2A'] }]);
     expect(motivoRegra1(true, por, ['CTI'])).toContain('2A');
     expect(motivoRegra1(true, regra1PorLocal(atendidas, ['CTI', '2A']), ['CTI', '2A'])).toBeNull();
     expect(motivoRegra1(false, por, [])).toBeNull();
-    expect(motivoRegra1(true, [], ['CTI'])).toContain('não tem unidade atendida');
+    expect(motivoRegra1(true, [], ['CTI'])).toContain('tem unidade atendida');
+  });
+
+  it('hospital novo, sem dispensação: alerta sem prescrição em uso; nada a alertar com ela', () => {
+    const chaves = [{ escopo: 'hospital', valor: '*', ligada: true }];
+    const novo = (n: number) =>
+      motivoLigarRegraFarmacia(
+        'suprimentos.dispensacao',
+        { atendidas: [], prescricoes: [{ unidade: 'ENF', n }] },
+        chaves,
+      );
+    expect(novo(0)).toContain('Nenhuma unidade tem a prescrição eletrônica em uso');
+    expect(novo(1)).toBeNull();
+    expect(motivoLigarRegraFarmacia('suprimentos.dispensacao', null, chaves)).toContain('conferir agora');
   });
 });

@@ -26,13 +26,7 @@ export {
   catalogoOperacoesProprio,
 } from './catalogo-operacoes.js';
 export { operacaoLiberada, type QuemPergunta, sujeitoDe } from './liberacao-operacao.js';
-export {
-  type AvaliadorLigarSetor,
-  CRITERIO_LIGAR_SETOR,
-  type CriterioLigarSetor,
-  criterioLigarSetor,
-  type MapaRegra1,
-} from './criterio-ligar.js';
+export { type AvaliadorLigarSetor, CRITERIO_LIGAR_SETOR, type CriterioLigarSetor } from './criterio-ligar.js';
 export {
   type ChaveLiberacao,
   destinoNoContrato,

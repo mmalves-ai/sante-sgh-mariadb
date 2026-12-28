@@ -99,10 +99,10 @@ export function regra1PorLocal(
 }
 
 /**
- * O que falta para ligar a chave da dispensação ou da entrega (null: pode). A chave de liberação não tem o escopo de
+ * O alerta ao ligar a chave da dispensação ou da entrega (null: nada falta). A chave de liberação não tem o escopo de
  * local de estoque (o setor da chave é a unidade da sessão): ligar em qualquer escopo vale para quem dispensa de
  * qualquer local, então todas as unidades atendidas por todos os locais com dispensação precisam da prescrição em uso
- * (D-REGRA1-41, falha fechada). Sem o mapa (nenhuma dispensação lida), não liga.
+ * (D-REGRA1-41). Sem o mapa (nenhuma dispensação lida), também alerta.
  */
 export function motivoRegra1(
   ligar: boolean,
@@ -132,7 +132,8 @@ export interface LeituraRegraFarmacia {
 
 /**
  * A conferência da farmácia ao ligar (M41, regra 1; a mesma da tela de chaves e do comando `liberacao:ligar-tudo`): o que
- * falta para ligar a dispensação ou a entrega (null: pode, ou a chave não é da regra 1). Sem a leitura (null), não liga.
+ * convém conferir antes de ligar a dispensação ou a entrega (null: nada, ou a chave não é da regra 1). É alerta: quem
+ * liga pela tela segue com a confirmação e o motivo. Hospital novo, sem dispensação ainda: basta a prescrição em uso.
  */
 export function motivoLigarRegraFarmacia(
   chave: string,
@@ -143,8 +144,10 @@ export function motivoLigarRegraFarmacia(
   if (!leitura)
     return 'Não foi possível conferir agora as unidades atendidas e a prescrição eletrônica em uso (regra da farmácia).';
   const com = unidadesComPrescricaoEmUso(chavesPrescricao, leitura.prescricoes);
-  const m = motivoRegra1(true, regra1PorLocal(leitura.atendidas, com), com);
-  return m
-    ? `${m} A dispensação só liga quando a prescrição eletrônica está em uso (gravada aqui nos últimos ${DIAS_PRESCRICAO_EM_USO} dias) em todas as unidades atendidas.`
-    : null;
+  const fila = `A fila da farmácia nasce da prescrição eletrônica liberada (conferida nos últimos ${DIAS_PRESCRICAO_EM_USO} dias): sem ela, a unidade não aparece na fila.`;
+  const porLocal = regra1PorLocal(leitura.atendidas, com);
+  if (porLocal.length === 0)
+    return com.length > 0 ? null : `Nenhuma unidade tem a prescrição eletrônica em uso. ${fila}`;
+  const m = motivoRegra1(true, porLocal, com);
+  return m ? `${m} ${fila}` : null;
 }

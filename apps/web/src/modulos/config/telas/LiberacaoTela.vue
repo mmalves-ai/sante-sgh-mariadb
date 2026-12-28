@@ -3,7 +3,8 @@
 // desligado com descrição, estado, pré-requisitos e o que falta; as operações de gravação com o estado no
 // catálogo. Ligar ou desligar por estabelecimento, setores, grupos ou pessoas numa ação só (lote reversível),
 // com justificativa e a senha de novo (crítica); registrar pré-requisito (situação, validade e a referência da
-// evidência, nunca o segredo). O servidor recusa ligar com pré-requisito pendente e diz o que falta.
+// evidência, nunca o segredo). O servidor recusa ligar com pré-requisito pendente e diz o que falta. O critério de uso é
+// alerta: aparece antes, e quem liga marca a confirmação e escreve o motivo, que vão para o lote e a trilha.
 import type { FuncionalidadeDescrita } from '@sgh/contratos';
 import { ESCOPOS_LIBERACAO, SITUACOES_PREREQUISITO } from '@sgh/contratos';
 import { SanteAlerta, SanteBotao, SanteCampoTexto, SanteSelecao } from '@sgh/ui';
@@ -13,6 +14,7 @@ import { useI18n } from 'vue-i18n';
 import MensagemErro from '../../../casca/MensagemErro.vue';
 import { ErroApi } from '../../../casca/erros/problem-details.js';
 import { aplicarLiberacao, buscarLiberacao, registrarPrerequisito, reverterLote } from '../api-m08.js';
+import { mensagensAlertaLiberacao as ma } from '../i18n-liberacao.js';
 
 const { t } = useI18n();
 const consulta = useQuery({ queryKey: ['liberacao'], queryFn: () => buscarLiberacao() });
@@ -31,7 +33,11 @@ const pedido = reactive({
   justificativa: '',
   senha: '',
   referenciaAutorizacao: '',
+  confirmado: false,
+  motivoConfirmacao: '',
 });
+/** O alerta a confirmar para ligar: o que o painel já mostrava ou o que o servidor devolveu agora. */
+const alerta = ref<string | null>(null);
 const prereq = reactive({
   tipo: '',
   situacao: 'cumprido',
@@ -62,6 +68,9 @@ function abrir(f: FuncionalidadeDescrita): void {
   pedido.justificativa = '';
   pedido.senha = '';
   pedido.referenciaAutorizacao = '';
+  pedido.confirmado = false;
+  pedido.motivoConfirmacao = '';
+  alerta.value = f.alerta;
   prereq.tipo = f.prerequisitos.find((p) => p.falta)?.tipo ?? f.prerequisitos[0]?.tipo ?? '';
   prereq.situacao = 'cumprido';
   prereq.validade = '';
@@ -73,7 +82,9 @@ function abrir(f: FuncionalidadeDescrita): void {
 }
 
 function tratar(e: unknown): void {
-  if (e instanceof ErroApi && e.problema?.detail && (e.status === 409 || e.status === 400))
+  if (e instanceof ErroApi && e.problema?.['confirmavel'] === true && e.problema.detail)
+    alerta.value = e.problema.detail;
+  else if (e instanceof ErroApi && e.problema?.detail && (e.status === 409 || e.status === 400))
     recusa.value = e.problema.detail;
   else erro.value = e;
 }
@@ -82,6 +93,11 @@ async function aplicar(): Promise<void> {
   if (!alvo.value) return;
   recusa.value = null;
   erro.value = null;
+  const comAlerta = pedido.ligar && alerta.value !== null;
+  if (comAlerta && (!pedido.confirmado || pedido.motivoConfirmacao.trim().length < 10)) {
+    recusa.value = ma.motivoCurto;
+    return;
+  }
   try {
     const r = await aplicarLiberacao({
       chave: alvo.value.chave,
@@ -97,6 +113,7 @@ async function aplicar(): Promise<void> {
       ...(pedido.referenciaAutorizacao.trim()
         ? { referenciaAutorizacao: pedido.referenciaAutorizacao.trim() }
         : {}),
+      ...(comAlerta ? { motivoConfirmacao: pedido.motivoConfirmacao.trim() } : {}),
     });
     ultimoLote.value = r.lote || null;
     mensagem.value =
@@ -111,12 +128,15 @@ async function aplicar(): Promise<void> {
 
 async function reverter(): Promise<void> {
   if (!ultimoLote.value) return;
+  recusa.value = null;
+  erro.value = null;
   try {
     const r = await reverterLote(
       ultimoLote.value,
       pedido.justificativa || 'reversão do lote pela tela',
       pedido.senha,
       pedido.referenciaAutorizacao.trim() || undefined,
+      pedido.confirmado ? pedido.motivoConfirmacao.trim() || undefined : undefined,
     );
     mensagem.value = t('liberacao.revertido', { n: r.alteradas });
     ultimoLote.value = null;
@@ -179,6 +199,12 @@ async function registrar(): Promise<void> {
             </li>
           </ul>
           <SanteAlerta v-if="f.motivoBloqueio" :texto="f.motivoBloqueio" variante="aviso" />
+          <SanteAlerta
+            v-if="f.alerta"
+            :texto="`${ma.antes}: ${f.alerta}`"
+            variante="aviso"
+            data-testid="alerta-recurso"
+          />
           <SanteBotao
             :rotulo="f.ligadaNoEstabelecimento ? t('liberacao.desligar') : t('liberacao.ligar')"
             variante="secundario"
@@ -206,7 +232,13 @@ async function registrar(): Promise<void> {
           <tr v-for="f in operacoes" :key="f.chave" :data-testid="`operacao-${f.chave}`">
             <th scope="row">
               <code>{{ f.chave }}</code>
-              <!-- M41 (regra 1): a dispensação e a entrega dizem antes por que ainda não podem ligar. -->
+              <!-- M41 (regra 1): a dispensação e a entrega dizem antes o que conferir; o alerta não impede. -->
+              <SanteAlerta
+                v-if="f.alerta"
+                :texto="`${ma.antes}: ${f.alerta}`"
+                variante="aviso"
+                data-testid="alerta-operacao"
+              />
               <SanteAlerta
                 v-if="f.motivoBloqueio"
                 :texto="f.motivoBloqueio"
@@ -277,6 +309,25 @@ async function registrar(): Promise<void> {
               data-testid="liberacao-senha"
             />
           </div>
+          <template v-if="pedido.ligar && alerta">
+            <SanteAlerta
+              :texto="`${ma.antes}: ${alerta}`"
+              variante="aviso"
+              anunciar
+              data-testid="alerta-liberacao"
+            />
+            <label class="confirmacao">
+              <input v-model="pedido.confirmado" type="checkbox" data-testid="alerta-confirmar" />
+              {{ ma.confirmar }}
+            </label>
+            <SanteCampoTexto
+              v-model="pedido.motivoConfirmacao"
+              :rotulo="ma.motivo"
+              :max-bytes="200"
+              obrigatorio
+              data-testid="alerta-motivo"
+            />
+          </template>
           <SanteAlerta
             v-if="recusa"
             :texto="recusa"
@@ -382,6 +433,12 @@ td {
   gap: var(--sgh-espaco-2);
   max-width: 40rem;
   margin: var(--sgh-espaco-2) 0;
+}
+/* O rótulo acompanha a caixa na mesma linha, também no celular. */
+.confirmacao {
+  display: flex;
+  align-items: center;
+  gap: var(--sgh-espaco-1);
 }
 .botoes {
   display: flex;

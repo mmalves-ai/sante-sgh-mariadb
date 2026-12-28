@@ -6,3 +6,4 @@ export * from './agenda-preco/porta.js';
 export * from './repasse-producao/porta.js';
 export * from './operadora-cancelamento/efetivacao.js';
 export * from './pendencias-cadastro/porta.js';
+export * from './liberacao/regra-farmacia.js';

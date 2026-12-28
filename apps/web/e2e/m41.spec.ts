@@ -1,6 +1,6 @@
 // E2E @M41 (ficha, seções 7, 8 e 10; regras 1 e 3 da onda): a aba "Onda 3" do
 // painel de migração (a regra 1 por local, os quatro setores na ordem, o registro de um item da onda); e a tela de
-// chaves recusando ligar a dispensação com a unidade sem a prescrição eletrônica em uso. Sessão real sobre a fonte
+// chaves alertando ao ligar a dispensação sem a prescrição eletrônica em uso, e ligando com a confirmação e o motivo. Sessão real sobre a fonte
 // sintética de dev e as portas em MEMÓRIA (nada vai à cópia). A recusa por mês fechado na tela de saídas: a porta em
 // memória não fecha o mês corrente (o fechamento só aceita mês terminado), então o aviso da competência e a recusa do
 // servidor são simulados pela rota com o texto da regra; a recusa no banco real é o cenário `mes-fechado` da assinatura
@@ -26,20 +26,28 @@ async function entrar(page: Page, login: string): Promise<void> {
 test.describe('Onda 3: critério por setor e regra 1 @M41 @fase4', () => {
   test.setTimeout(240_000);
 
-  test('chaves: a dispensação diz antes e recusa ao ligar com a unidade sem a prescrição em uso (regra 1); axe', async ({
+  test('chaves: a dispensação alerta antes de ligar sem a prescrição em uso e liga com a confirmação e o motivo (regra 1); axe', async ({
     page,
   }) => {
     await entrar(page, 'SINT.ADMIN');
     await page.goto('/administracao/liberacao');
     const linha = page.getByTestId('operacao-suprimentos.dispensarHorario');
-    await expect(linha.getByTestId('bloqueio-operacao')).toContainText('2A');
+    await expect(linha.getByTestId('alerta-operacao')).toContainText('prescrição eletrônica em uso');
     await linha.getByRole('button').click();
     const form = page.getByTestId('form-liberacao');
-    await form.getByLabel('Justificativa').fill('Tentativa sintética de ligar a dispensação');
+    await form.getByTestId('opcao-ligar').check();
+    await escolher(form.getByTestId('liberacao-escopo'), 'setor');
+    await form.getByTestId('liberacao-valores').fill('ENFNOVA');
+    await form.getByLabel('Justificativa').fill('Começo sintético da dispensação');
     await form.getByTestId('liberacao-senha').fill(SENHA);
+    await form.getByTestId('alerta-motivo').locator('input').fill('Equipe treinada, começa hoje');
     await form.getByTestId('liberacao-aplicar').click();
-    await expect(form.getByTestId('recusa-liberacao')).toContainText('2A');
+    // Sem marcar a confirmação, nada é enviado.
+    await expect(form.getByTestId('recusa-liberacao')).toContainText('Marque a confirmação');
+    await form.getByTestId('alerta-confirmar').check();
     await semViolacaoAxe(page, '/administracao/liberacao (regra 1)');
+    await form.getByTestId('liberacao-aplicar').click();
+    await expect(page.getByTestId('mensagem-liberacao')).toContainText('1 chave');
   });
 
   test('saída em mês fechado: o aviso da competência e a recusa em português, nada registrado; axe', async ({

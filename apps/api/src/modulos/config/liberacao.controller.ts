@@ -12,16 +12,16 @@
 // desligar é sempre permitido (recolher). Em PRODUÇÃO, LIGAR qualquer chave (operação ou recurso, também
 // pela reversão de um lote) exige a referência da autorização do dono (ESTADO.md › Autorizações), e a
 // operação tem de estar `liberada` no catálogo. A decisão de gravar é tomada DENTRO da transação, sobre
-// o estado relido com trava (chaves e pré-requisitos); o cache só serve a tela. Fora de dev/ci, ligar a chave
-// de um setor da onda 2, 3 ou 4 também exige o critério do setor completo (M40 a M42; 409 criterio-onda2-incompleto,
-// criterio-onda3-incompleto ou criterio-onda4-incompleto). Em todo ambiente, ligar a dispensação ou a entrega exige a prescrição eletrônica em uso
-// nas unidades atendidas (M41, regra 1; 409 farmacia-sem-prescricao). Vale sem
+// o estado relido com trava (chaves e pré-requisitos); o cache só serve a tela. Critério de uso é ALERTA (ADR 0002): a
+// prescrição eletrônica em uso para a dispensação e a entrega (M41, regra 1; 409 farmacia-sem-prescricao) e, fora de
+// dev/ci, o critério do setor das ondas 2 a 4 (409 criterio-onda<n>-incompleto) voltam com `confirmavel`; o pedido
+// repetido com `motivoConfirmacao` liga, e o motivo e o alerta ficam no lote e na trilha. O banco sem UTF-8 impede
+// ligar `entrada.utf8` (409 entrada-utf8-sem-conversao). Vale sem
 // nova implantação:
 // o executor lê as chaves a cada gravação; o cache é invalidado depois do commit.
 import { Body, Controller, Get, HttpCode, Inject, Optional, Param, Post, Put, Req } from '@nestjs/common';
 import {
   CHAVE_CLASSIFICACAO_EXTERNA,
-  CHAVE_ENTRADA_UTF8,
   esquemaPedidoLiberacao,
   esquemaPedidoPrerequisito,
   esquemaReverterLote,
@@ -34,11 +34,11 @@ import {
 } from '@sgh/contratos';
 import {
   chaveLibera,
-  chaveExigePrescricao,
   conferirLigarEmProducao,
   conferirPrerequisitosDeLigar,
   conferirRegrasDeLigar,
   faltasDoRecurso,
+  justificativaComAlerta,
   planejarLote,
   type RecusaLigar,
   reverterLote,
@@ -172,6 +172,7 @@ export class LiberacaoController {
         faltas.length === 0
           ? null
           : `Falta: ${faltas.map((f) => `${f.descricao} (${MOTIVO[f.motivo]})`).join('; ')}.`,
+      alerta: null,
     };
   }
 
@@ -180,30 +181,23 @@ export class LiberacaoController {
   async painel(@Req() req: RequisicaoAutorizada): Promise<PainelLiberacao> {
     const { rede, hospital } = this.sessao(req);
     const { chaves, prerequisitos } = await this.dados(rede, hospital);
-    // M41 (regra 1): a dispensação e a entrega mostram, antes de ligar, as unidades sem a prescrição em uso.
     const base = this.descreverTodas(hospital, chaves, prerequisitos);
-    const daRegra1 = (f: FuncionalidadeDescrita) =>
-      chaveExigePrescricao(f.chave) && !f.ligadaNoEstabelecimento;
-    const avaliar = this.criterio?.regraFarmacia;
-    const regra1 =
-      avaliar && base.some(daRegra1)
-        ? await avaliar({ rede, hospital }, 'recurso', 'suprimentos.dispensacao').catch(() => null)
-        : null;
-    // M58-F5 (regra 6): a entrada sem restrição mostra, antes de ligar, o que falta da conversão para UTF-8.
-    const daUtf8 = (f: FuncionalidadeDescrita) =>
-      f.chave === CHAVE_ENTRADA_UTF8 && !f.ligadaNoEstabelecimento;
-    const avaliarUtf8 = this.criterio?.regraEntradaUtf8;
-    const utf8 = base.some(daUtf8)
-      ? avaliarUtf8
-        ? await avaliarUtf8({ rede, hospital }).catch(() => null)
-        : 'a conversão do banco para UTF-8 não pôde ser conferida agora.'
-      : null;
-    const funcionalidades = base.map((f) => {
-      const extra = (regra1 && daRegra1(f) ? regra1 : null) ?? (utf8 && daUtf8(f) ? utf8 : null);
-      return extra
-        ? { ...f, podeLigar: false, motivoBloqueio: [f.motivoBloqueio, extra].filter(Boolean).join(' ') }
-        : f;
-    });
+    // O mesmo que se confere ao ligar aparece antes: o alerta (confirmável) e o que impede. A regra da farmácia é a
+    // mesma para as chaves dela: o banco é lido uma vez. A conferência que falha não derruba o painel.
+    const conferir = this.conferencia(rede, hospital);
+    const funcionalidades = await Promise.all(
+      base.map(async (f) => {
+        if (f.ligadaNoEstabelecimento) return f;
+        const r = await conferir(f.tipo, f.chave).catch(() => null);
+        if (!r) return f;
+        if (r.confirmavel) return { ...f, alerta: r.motivo };
+        return {
+          ...f,
+          podeLigar: false,
+          motivoBloqueio: [f.motivoBloqueio, r.motivo].filter(Boolean).join(' '),
+        };
+      }),
+    );
     return { estabelecimento: hospital, destino: destinoNoContrato(this.fonte.destino), funcionalidades };
   }
 
@@ -239,7 +233,10 @@ export class LiberacaoController {
    */
   private recusar(r: RecusaLigar | null): void {
     if (!r) return;
-    throw new ErroProblema(r.problema, r.status, r.titulo, r.motivo, r.codigo ? { codigo: r.codigo } : {});
+    throw new ErroProblema(r.problema, r.status, r.titulo, r.motivo, {
+      ...(r.codigo ? { codigo: r.codigo } : {}),
+      ...(r.confirmavel ? { confirmavel: true } : {}),
+    });
   }
 
   /** Em produção, ligar exige a autorização registrada do dono; a operação, ainda, `liberada` no catálogo. */
@@ -259,32 +256,41 @@ export class LiberacaoController {
     );
   }
 
-  /**
-   * M40 a M42 (regras 1 e 2): fora de dev/ci, a chave de um setor da onda 2, 3 ou 4 passa pelo critério do setor (409
-   * `criterio-onda<n>-incompleto`); em todo ambiente, a farmácia (M41, regra 1; 409 `farmacia-sem-prescricao`) e a entrada
-   * UTF-8 (M58-F5, regra 6; 409 `entrada-utf8-sem-conversao`). Sem o avaliador registrado, não liga (falha fechada).
-   */
-  private async conferirCriterioDoSetor(
-    rede: string,
-    tipo: 'recurso' | 'operacao',
-    chave: string,
-    hospital: string,
-  ): Promise<void> {
+  /** As conferências de ligar neste estabelecimento (as mesmas no painel, ao ligar e ao reverter). */
+  private conferencia(rede: string, hospital: string) {
     const c = { rede, hospital };
     const cr = this.criterio;
-    this.recusar(
-      await conferirRegrasDeLigar({
+    const nomes = this.catalogo.operacoes().map((o) => o.nome);
+    let farmacia: Promise<string | null> | null = null;
+    return (tipo: 'recurso' | 'operacao', chave: string): Promise<RecusaLigar | null> =>
+      conferirRegrasDeLigar({
         ambiente: this.cfg.ambiente,
         tipo,
         chave,
-        nomesOperacoes: () => this.catalogo.operacoes().map((o) => o.nome),
+        nomesOperacoes: () => nomes,
         avaliadores: {
           criterioSetor: cr?.avaliar ? (t, k) => cr.avaliar!(c, t, k) : null,
-          regraFarmacia: cr?.regraFarmacia ? (t, k) => cr.regraFarmacia!(c, t, k) : null,
+          regraFarmacia: cr?.regraFarmacia ? (t, k) => (farmacia ??= cr.regraFarmacia!(c, t, k)) : null,
           regraEntradaUtf8: cr?.regraEntradaUtf8 ? () => cr.regraEntradaUtf8!(c) : null,
         },
-      }),
-    );
+      });
+  }
+
+  /**
+   * Confere as regras ao ligar e devolve a justificativa a gravar. O alerta de uso pede a confirmação de quem liga
+   * (`motivoConfirmacao`), que vai com o alerta para o lote e a trilha; o que impede é recusado sempre.
+   */
+  private async justificativaConferida(
+    rede: string,
+    hospital: string,
+    tipo: 'recurso' | 'operacao',
+    chave: string,
+    p: { readonly justificativa: string; readonly motivoConfirmacao?: string | undefined },
+  ): Promise<string> {
+    const r = await this.conferencia(rede, hospital)(tipo, chave);
+    if (!r) return p.justificativa;
+    if (!r.confirmavel || !p.motivoConfirmacao) this.recusar(r);
+    return justificativaComAlerta(p.justificativa, p.motivoConfirmacao!, r.motivo);
   }
 
   /** Pré-requisitos do recurso (sobre o estado relido na transação): ligar com falta é recusado (409). */
@@ -314,9 +320,10 @@ export class LiberacaoController {
     } else if (!this.catalogo.operacoes().some((o) => o.nome === pedido.chave)) {
       throw new ErroProblema('nao-encontrado', 404, 'Operação não está no catálogo');
     }
+    let justificativa = pedido.justificativa;
     if (pedido.ligar) {
       this.conferirLigarEmProducao(pedido.tipo, pedido.chave, hospital, pedido.referenciaAutorizacao);
-      await this.conferirCriterioDoSetor(rede, pedido.tipo, pedido.chave, hospital);
+      justificativa = await this.justificativaConferida(rede, hospital, pedido.tipo, pedido.chave, pedido);
     }
     // M44, regra 6: uma fonte de cor no PA (a externa recusada onde a própria está ligada; ligar a própria desliga
     // a externa nos mesmos escopos na MESMA transação, antes dela: se a própria falhar, a externa continua ligada).
@@ -331,7 +338,7 @@ export class LiberacaoController {
           this.conferirPrerequisitos(pedido.chave, estado.prerequisitos);
         return planejarLote(estado.chaves, pedido.escopo, pedido.valores, pedido.ligar);
       },
-      justificativa: pedido.justificativa,
+      justificativa,
       autor: login,
       referenciaAutorizacao: pedido.referenciaAutorizacao ?? null,
     };
@@ -359,7 +366,7 @@ export class LiberacaoController {
               chave: CHAVE_CLASSIFICACAO_EXTERNA,
               planejar: planoExterna,
               justificativa:
-                `Regra 6 (uma fonte de cor): desligada ao ligar a classificação de risco própria. ${pedido.justificativa}`.slice(
+                `Regra 6 (uma fonte de cor): desligada ao ligar a classificação de risco própria. ${justificativa}`.slice(
                   0,
                   500,
                 ),
@@ -402,9 +409,16 @@ export class LiberacaoController {
       antes: l.ligadaAntes,
     });
     // A reversão que volta a LIGAR passa pelas mesmas conferências de ligar (produção e pré-requisito).
+    let justificativa = p.data.justificativa;
     if (reverterLote(linhas.map(comoMudanca)).some((v) => v.ligada === true)) {
       this.conferirLigarEmProducao(primeira.tipo, primeira.chave, hospital, p.data.referenciaAutorizacao);
-      await this.conferirCriterioDoSetor(rede, primeira.tipo, primeira.chave, hospital);
+      justificativa = await this.justificativaConferida(
+        rede,
+        hospital,
+        primeira.tipo,
+        primeira.chave,
+        p.data,
+      );
     }
     const r = await this.fonte
       .aplicarLote(
@@ -429,7 +443,7 @@ export class LiberacaoController {
               this.conferirPrerequisitos(primeira.chave, estado.prerequisitos);
             return volta;
           },
-          justificativa: p.data.justificativa,
+          justificativa,
           autor: login,
           referenciaAutorizacao: p.data.referenciaAutorizacao ?? null,
         },

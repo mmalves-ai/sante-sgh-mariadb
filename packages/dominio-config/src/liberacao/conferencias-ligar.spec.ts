@@ -5,6 +5,7 @@ import {
   conferirLigarEmProducao,
   conferirPrerequisitosDeLigar,
   conferirRegrasDeLigar,
+  justificativaComAlerta,
 } from './conferencias-ligar.js';
 
 const semAvaliador = { criterioSetor: null, regraFarmacia: null, regraEntradaUtf8: null };
@@ -21,7 +22,7 @@ describe('conferências ao ligar', () => {
       conferirLigarEmProducao({ ...base, ambiente: 'dev', tipo: 'operacao', referenciaAutorizacao: null }),
     ).toBeNull();
   });
-  it('farmácia e UTF-8 em todo ambiente, falha fechada sem avaliador', async () => {
+  it('farmácia: alerta confirmável; UTF-8: impede; os dois em todo ambiente', async () => {
     const nomes = () => [];
     const farm = await conferirRegrasDeLigar({
       ambiente: 'dev',
@@ -30,7 +31,16 @@ describe('conferências ao ligar', () => {
       nomesOperacoes: nomes,
       avaliadores: semAvaliador,
     });
-    expect(farm?.codigo).toBe('farmacia-sem-prescricao');
+    expect(farm).toMatchObject({ codigo: 'farmacia-sem-prescricao', confirmavel: true });
+    const semLeitura = await conferirRegrasDeLigar({
+      ambiente: 'dev',
+      tipo: 'recurso',
+      chave: 'entrada.utf8',
+      nomesOperacoes: nomes,
+      avaliadores: semAvaliador,
+    });
+    expect(semLeitura?.codigo).toBe('entrada-utf8-sem-conversao');
+    expect(semLeitura?.confirmavel).toBeUndefined();
     const utf8 = await conferirRegrasDeLigar({
       ambiente: 'dev',
       tipo: 'recurso',
@@ -48,7 +58,9 @@ describe('conferências ao ligar', () => {
       avaliadores: semAvaliador,
     };
     expect(await conferirRegrasDeLigar({ ...p, ambiente: 'dev' })).toBeNull();
-    expect((await conferirRegrasDeLigar({ ...p, ambiente: 'producao' }))?.codigo).toMatch(/^criterio-onda/);
+    const alerta = await conferirRegrasDeLigar({ ...p, ambiente: 'producao' });
+    expect(alerta?.codigo).toMatch(/^criterio-onda/);
+    expect(alerta?.confirmavel).toBe(true);
     expect(
       await conferirRegrasDeLigar({
         ...p,
@@ -56,6 +68,13 @@ describe('conferências ao ligar', () => {
         avaliadores: { ...semAvaliador, criterioSetor: async () => null },
       }),
     ).toBeNull();
+  });
+  it('o motivo da confirmação e o alerta vão juntos na justificativa, no tamanho do lote', () => {
+    const j = justificativaComAlerta('Hospital novo', 'A equipe já foi treinada', 'Sem prescrição em uso.');
+    expect(j).toBe(
+      'Hospital novo | Ligada com alerta confirmado: A equipe já foi treinada | Alerta: Sem prescrição em uso.',
+    );
+    expect(justificativaComAlerta('a'.repeat(200), 'b'.repeat(200), 'c'.repeat(400))).toHaveLength(500);
   });
   it('pré-requisito pendente recusa', () => {
     const agora = new Date('2026-10-30T12:00:00Z');

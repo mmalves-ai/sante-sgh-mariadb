@@ -24,6 +24,8 @@ export interface ExtrasProblema {
   readonly quebraDeVidro?: boolean;
   /** M08: código da recusa e campos envolvidos (sem valores). */
   readonly codigo?: string;
+  /** Alerta ao ligar uma funcionalidade: repetir o pedido com a confirmação e o motivo liga. */
+  readonly confirmavel?: boolean;
   readonly campos?: readonly string[];
   /** M25: o conflito de sincronização aberto e os bloqueios e avisos dos nove certos (sem dado clínico). */
   readonly conflito?: number;
@@ -142,6 +144,7 @@ export class ProblemaFilter implements ExceptionFilter {
         ...(erro.extras.alteradoPor ? { alteradoPor: erro.extras.alteradoPor } : {}),
         ...(erro.extras.quebraDeVidro !== undefined ? { quebraDeVidro: erro.extras.quebraDeVidro } : {}),
         ...(erro.extras.codigo ? { codigo: erro.extras.codigo } : {}),
+        ...(erro.extras.confirmavel ? { confirmavel: true } : {}),
         ...(erro.extras.campos ? { campos: [...erro.extras.campos] } : {}),
         ...(erro.extras.conflito !== undefined ? { conflito: erro.extras.conflito } : {}),
         ...(erro.extras.bloqueios ? { bloqueios: [...erro.extras.bloqueios] } : {}),

@@ -418,6 +418,44 @@ describe('parâmetros e funcionalidades por estabelecimento (regras 7, 8, 9 e 9a
     expect(trilha.eventos.some((x) => x.evento === EVENTOS_AUDITAVEIS.liberacaoRevertida.codigo)).toBe(true);
   });
 
+  it('ADR 0002: a farmácia sem a prescrição em uso é alerta; liga com o motivo, que vai para o lote e a trilha', async () => {
+    const s = await entrar('SINT.ADMIN');
+    const url = '/api/administracao/liberacao';
+    const ler = async (chave: string) =>
+      (await app.inject({ method: 'GET', url, headers: { cookie: s.cookie } }))
+        .json()
+        .funcionalidades.find((f: { chave: string }) => f.chave === chave);
+    const chave = 'suprimentos.dispensarHorario';
+    expect(await ler(chave)).toMatchObject({
+      podeLigar: true,
+      motivoBloqueio: null,
+      alerta: expect.stringContaining('prescrição eletrônica em uso'),
+    });
+    const pedido = {
+      chave,
+      tipo: 'operacao',
+      escopo: 'setor',
+      valores: ['ENFNOVA'],
+      ligar: true,
+      justificativa: 'Começo da farmácia no hospital novo',
+      senha: SENHA,
+    };
+    const enviar = (extra: Record<string, unknown> = {}) =>
+      app.inject({ method: 'POST', url, headers: h(s), payload: { ...pedido, ...extra } });
+    const semConfirmar = await enviar();
+    expect(semConfirmar.statusCode).toBe(409);
+    expect(semConfirmar.json()).toMatchObject({ codigo: 'farmacia-sem-prescricao', confirmavel: true });
+    expect((await enviar({ motivoConfirmacao: 'curto' })).statusCode).toBe(400);
+    const liga = await enviar({ motivoConfirmacao: 'Equipe treinada; a prescrição começa hoje' });
+    expect(liga.json()).toMatchObject({ alteradas: 1 });
+    const depois = await ler(chave);
+    expect(depois.chaves).toContainEqual(
+      expect.objectContaining({ escopo: 'setor', valor: 'ENFNOVA', ligada: true }),
+    );
+    // Desligar nunca pede confirmação; o pré-requisito declarado continua impedindo, mesmo com o motivo.
+    expect((await enviar({ ligar: false })).json()).toMatchObject({ alteradas: 1 });
+  });
+
   it('POL-3 (revisão): evidência e autorização no pré-requisito; data real; ligar de novo não grava', async () => {
     const s = await entrar('SINT.ADMIN');
     const base = {
