@@ -29,7 +29,9 @@ const falhaDe = async (p: Promise<unknown>) => {
     await p;
     return 'gravou';
   } catch (e) {
-    return `${codigoDe(e)} ${detalheDe(e)}`;
+    // O campo vem na lista `campos`, fora da frase que a pessoa lê.
+    const campos = (e as { problema?: { campos?: readonly string[] } }).problema?.campos ?? [];
+    return [codigoDe(e), ...campos, detalheDe(e)].join(' ');
   }
 };
 

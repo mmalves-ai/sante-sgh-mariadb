@@ -14,6 +14,7 @@ import {
 import { type ContextoNucleo, definirOperacao, type Executor, recusa, type TxOperacao } from '@sgh/nucleo';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { dataIsoReal } from '../data-iso.js';
 import type { NucleoSadt } from '../porta-propria.js';
 import type { ContextoSadt } from '../porta.js';
 
@@ -36,7 +37,7 @@ export const TABELAS_CADASTRO_MICROBIOLOGIA = [
 ] as const;
 
 const id = z.number().int().positive();
-const data = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const data = dataIsoReal;
 
 export const esquemaPainel = z.object({
   codigo: z.string().trim().min(1).max(30),

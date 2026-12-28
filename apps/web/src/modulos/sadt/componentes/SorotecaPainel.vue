@@ -9,6 +9,7 @@ import { SanteBotao, SanteSelecao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { pode as podePermissao } from '../../../casca/sessao/pode.js';
 import { lerOpcoesCatalogo } from '../api-limites.js';
 import { novaChave } from '../api-sadt.js';
 import {
@@ -399,6 +400,7 @@ const nomeExame = (id: number | null) =>
           </details>
         </template>
         <SanteBotao
+          v-if="podePermissao('sadt.amostra.receber')"
           :rotulo="t('sadt.soroteca.guardar')"
           :desabilitado="ocupado || !podeGuardar"
           data-testid="soroteca-guardar"
@@ -415,7 +417,9 @@ const nomeExame = (id: number | null) =>
               suporte: atual.suporteCodigo ?? '—',
               linha: atual.linha ?? '—',
               coluna: atual.coluna ?? '—',
-              descarte: atual.descartePrevistoEm ?? t('sadt.soroteca.semPrazo'),
+              descarte: atual.descartePrevistoEm
+                ? quando(atual.descartePrevistoEm)
+                : t('sadt.soroteca.semPrazo'),
             })
           }}
         </p>
@@ -431,6 +435,7 @@ const nomeExame = (id: number | null) =>
             <input id="soroteca-obs" v-model="retirada.observacao" maxlength="500" />
           </span>
           <SanteBotao
+            v-if="podePermissao('sadt.amostra.receber')"
             variante="secundario"
             :rotulo="t('sadt.soroteca.retirar')"
             :desabilitado="ocupado || !retirada.motivo"
@@ -439,7 +444,7 @@ const nomeExame = (id: number | null) =>
           />
         </div>
         <SanteBotao
-          v-else
+          v-else-if="podePermissao('sadt.amostra.receber')"
           :rotulo="t('sadt.soroteca.devolver')"
           :desabilitado="ocupado"
           data-testid="soroteca-devolver"
@@ -483,7 +488,7 @@ const nomeExame = (id: number | null) =>
               {{ g.codigo }} · {{ g.equipamentoDescricao }} {{ g.suporteCodigo ?? '' }} {{ g.linha ?? '' }}-{{
                 g.coluna ?? ''
               }}
-              · {{ g.descartePrevistoEm }}
+              · {{ quando(g.descartePrevistoEm) }}
             </label>
           </li>
         </ul>
@@ -495,6 +500,7 @@ const nomeExame = (id: number | null) =>
             data-testid="soroteca-motivo-expurgo"
           />
           <SanteBotao
+            v-if="podePermissao('sadt.amostra.rejeitar')"
             variante="secundario"
             :rotulo="t('sadt.soroteca.expurgar')"
             :desabilitado="ocupado || marcadas.length === 0 || !motivoExpurgo"
@@ -513,7 +519,7 @@ const nomeExame = (id: number | null) =>
           {{ e.codigo }} · {{ e.descricao }} · {{ t(`sadt.soroteca.tiposEquipamento.${e.tipo}`) }} ·
           {{ t('sadt.soroteca.guardadas', { quantas: e.guardadas }) }}
           <SanteBotao
-            v-if="e.ativo"
+            v-if="e.ativo && podePermissao('sadt.catalogo.editar')"
             variante="secundario"
             :rotulo="t('sadt.soroteca.desativar')"
             :desabilitado="ocupado"
@@ -545,6 +551,7 @@ const nomeExame = (id: number | null) =>
           <input id="equip-max" v-model="novoEquip.maxima" inputmode="decimal" />
         </span>
         <SanteBotao
+          v-if="podePermissao('sadt.catalogo.editar')"
           :rotulo="t('sadt.soroteca.incluirEquipamento')"
           :desabilitado="ocupado || !novoEquip.codigo.trim() || !novoEquip.descricao.trim()"
           data-testid="equip-incluir"
@@ -558,7 +565,7 @@ const nomeExame = (id: number | null) =>
           {{ s.codigo }} · {{ s.descricao }} · {{ `${s.quantidadeLinhas}×${s.quantidadeColunas}` }} ·
           {{ t('sadt.soroteca.guardadas', { quantas: s.ocupadas.length }) }}
           <SanteBotao
-            v-if="s.ativo"
+            v-if="s.ativo && podePermissao('sadt.catalogo.editar')"
             variante="secundario"
             :rotulo="t('sadt.soroteca.desativar')"
             :desabilitado="ocupado"
@@ -608,7 +615,7 @@ const nomeExame = (id: number | null) =>
           {{ r.descricao }} · {{ t(`sadt.soroteca.abrangencias.${r.abrangencia}`) }}
           {{ nomeExame(r.exame) }} · {{ r.diasGuarda }} {{ t('sadt.soroteca.dias').toLowerCase() }}
           <SanteBotao
-            v-if="r.ativo"
+            v-if="r.ativo && podePermissao('sadt.catalogo.editar')"
             variante="secundario"
             :rotulo="t('sadt.soroteca.desativar')"
             :desabilitado="ocupado"
@@ -652,6 +659,7 @@ const nomeExame = (id: number | null) =>
           <input id="regra-prioridade" v-model="novaRegra.prioridade" inputmode="numeric" />
         </span>
         <SanteBotao
+          v-if="podePermissao('sadt.catalogo.editar')"
           :rotulo="t('sadt.soroteca.incluirRegra')"
           :desabilitado="ocupado || !regraCompleta"
           @acionar="incluirRegra"

@@ -27,6 +27,13 @@ const parametros = useQuery({
   queryFn: () => lerParametrosSadt(setor.value || 'laboratorio'),
   enabled: veParametros,
 });
+/** O parâmetro de ligado ou desligado como Sim ou Não, e o vazio com traço: nunca o valor cru do cadastro. */
+const valorDoParametro = (v: unknown): string => {
+  const x = String(v ?? '').trim();
+  if (x === 'true') return t('sadt.parametros.sim');
+  if (x === 'false') return t('sadt.parametros.nao');
+  return x || '—';
+};
 const setores = computed(() => [
   { valor: '', rotulo: t('sadt.situacoes.todos') },
   ...(['laboratorio', 'imagem', 'metodosGraficos', 'endoscopia'] as const).map((s) => ({
@@ -114,7 +121,7 @@ const setores = computed(() => [
       <dl>
         <template v-for="c in parametros.data.value.campos" :key="c.campo">
           <dt>{{ c.rotulo }}</dt>
-          <dd>{{ c.valor }}</dd>
+          <dd>{{ valorDoParametro(c.valor) }}</dd>
         </template>
       </dl>
       <p v-if="parametros.data.value.ocultos.length" class="secundario">

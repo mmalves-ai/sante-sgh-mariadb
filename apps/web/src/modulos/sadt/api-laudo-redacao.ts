@@ -232,6 +232,7 @@ const esquemaModelos = z.object({
   itens: z.array(
     z.object({
       id: n,
+      versao: n,
       codigo: txt,
       nome: txt,
       tipo: txt,
@@ -254,6 +255,7 @@ export type ModeloDeLaudo = ModelosDeLaudo['itens'][number];
 export const lerModelosDeLaudo = () => ler(`${S}/modelos`, esquemaModelos);
 export interface CorpoModelo {
   id: number | null;
+  versao: number | null;
   codigo: string;
   nome: string;
   exame: number | null;

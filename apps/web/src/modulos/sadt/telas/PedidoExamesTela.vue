@@ -25,6 +25,7 @@ import {
   lerPedidosDoAtendimento,
   listarKits,
 } from '../api-pedido.js';
+import { pode as podePermissao } from '../../../casca/sessao/pode.js';
 import { buscarRegioes } from '../../pep/api-terminologia-clinica.js';
 import { novaChave } from '../api-sadt.js';
 import ErroSadt from '../componentes/ErroSadt.vue';
@@ -302,8 +303,10 @@ async function verEventos(item: number): Promise<void> {
     <h1>{{ t('sadt.pedido.titulo') }}</h1>
 
     <div v-if="atendimento === null" class="linha">
-      <label for="pedido-busca">{{ t('sadt.pedido.buscarPaciente') }}</label>
-      <input id="pedido-busca" v-model="busca" data-testid="pedido-busca" @keyup.enter="buscar" />
+      <label for="pedido-busca"
+        >{{ t('sadt.pedido.buscarPaciente') }}
+        <input id="pedido-busca" v-model="busca" data-testid="pedido-busca" @keyup.enter="buscar" />
+      </label>
       <SanteBotao
         :rotulo="t('sadt.pedido.buscar')"
         :desabilitado="busca.trim().length < 2"
@@ -439,6 +442,7 @@ async function verEventos(item: number): Promise<void> {
         </template>
       </div>
       <SanteBotao
+        v-if="podePermissao('sadt.requisicao.criar')"
         :rotulo="t('sadt.pedido.gravar')"
         :desabilitado="!podeGravar"
         data-testid="pedido-gravar"
@@ -456,7 +460,7 @@ async function verEventos(item: number): Promise<void> {
       <h2>{{ t('sadt.pedido.anteriores') }}</h2>
       <p v-if="doAtendimento.data.value.requisicoes.length === 0">{{ t('sadt.pedido.semAnteriores') }}</p>
       <SanteBotao
-        v-if="temPendente"
+        v-if="temPendente && podePermissao('sadt.requisicao.criar')"
         :rotulo="t('sadt.pedido.lancarPendentes')"
         data-testid="pedido-lancar-pendentes"
         @acionar="lancarPendentes"
@@ -488,6 +492,7 @@ async function verEventos(item: number): Promise<void> {
               maxlength="500"
             />
             <SanteBotao
+              v-if="podePermissao('sadt.requisicao.criar')"
               :rotulo="t('sadt.pedido.cancelar')"
               :desabilitado="!motivoCancelar[i.id]"
               :data-testid="`pedido-cancelar-${i.id}`"
@@ -539,3 +544,5 @@ fieldset {
   color: var(--sgh-alerta);
 }
 </style>
+
+<style scoped src="../estilo-formulario.css"></style>

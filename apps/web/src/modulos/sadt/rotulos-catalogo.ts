@@ -1,0 +1,63 @@
+// Os códigos do catálogo de exames com o nome que a pessoa lê: a tela nunca mostra o código gravado.
+const ROTULOS: Record<string, string> = {
+  laboratorio: 'Laboratório',
+  imagem: 'Imagem',
+  metodo_grafico: 'Método gráfico',
+  anatomia_patologica: 'Anatomia patológica',
+  hemoterapia: 'Hemoterapia',
+  outro: 'Outro',
+  numerico: 'Número',
+  texto: 'Texto livre',
+  texto_padrao: 'Resposta padronizada',
+  lista: 'Lista de respostas',
+  laudo: 'Laudo',
+  cultura: 'Cultura',
+  misto: 'Misto (números e textos)',
+  calculado: 'Calculado por fórmula',
+  antibiograma: 'Antibiograma',
+  titulo: 'Título de seção',
+  nenhuma: 'Nenhuma',
+  gestante: 'Gestante',
+  jejum: 'Em jejum',
+  pos_prandial: 'Depois da refeição',
+  pos_menopausa: 'Depois da menopausa',
+  pre_menopausa: 'Antes da menopausa',
+  qualitativo: 'Qualitativo',
+  semiquantitativo: 'Semiquantitativo',
+  descritivo: 'Descritivo',
+  resultado: 'Resultado',
+  analito: 'Analito',
+  dado_paciente: 'Dado do paciente',
+  digitado: 'Digitado na hora',
+  peso: 'Peso',
+  altura: 'Altura',
+  idade: 'Idade',
+  sexo: 'Sexo',
+  superficie_corporal: 'Superfície corporal',
+  raca_cor: 'Raça ou cor',
+  direito: 'Direito',
+  esquerdo: 'Esquerdo',
+  bilateral: 'Bilateral',
+  ambiente: 'Temperatura ambiente',
+  refrigerado: 'Refrigerado',
+  congelado: 'Congelado',
+  protegido_luz: 'Protegido da luz',
+  gelo: 'Em gelo',
+  todos: 'Todos',
+  adulto: 'Adulto',
+  crianca: 'Criança',
+  pediatrico: 'Pediátrico',
+  neonatal: 'Neonatal',
+  idoso: 'Idoso',
+  secundario: 'Feito junto com este',
+  correlacionado: 'Correlacionado',
+  incluido: 'Já incluído neste',
+};
+
+/** O nome de um código do catálogo; o código sem nome cadastrado sai sem sublinhado e com inicial maiúscula. */
+export const rotuloCatalogo = (codigo: string): string => {
+  const r = ROTULOS[codigo];
+  if (r) return r;
+  const x = codigo.replaceAll('_', ' ');
+  return x.charAt(0).toUpperCase() + x.slice(1);
+};

@@ -39,6 +39,7 @@ import {
 } from '@sgh/dominio-sadt';
 import { ErroOperacao, type Leitor, type TxOperacao } from '@sgh/nucleo';
 import { z } from 'zod';
+import { dataIsoReal } from './data-iso.js';
 import {
   bool,
   type ContextoPortaPropria,
@@ -119,7 +120,7 @@ const esquemaSalvar = z
   .strict();
 const esquemaVersao = z.object({ versao: id }).strict();
 const esquemaCancelar = z.object({ versao: id, motivo: z.string().trim().min(3).max(500) }).strict();
-const data = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const data = dataIsoReal;
 const esquemaPeriodo = z.object({ de: data, ate: data }).strict();
 
 type EntradaRegistro = z.infer<typeof esquemaIniciar>;

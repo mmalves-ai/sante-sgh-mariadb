@@ -16,6 +16,7 @@ import {
   listarRecoletas,
   pedirRecoleta,
 } from '../api-pedido.js';
+import { pode as podePermissao } from '../../../casca/sessao/pode.js';
 import { listarPostos, reimprimirEtiqueta } from '../api-posto-coleta.js';
 import { lerAmostraPorCodigo, novaChave } from '../api-sadt.js';
 import ErroSadt from '../componentes/ErroSadt.vue';
@@ -132,8 +133,10 @@ const cancelar = (id: number) =>
   <section class="recoletas" data-testid="recoletas">
     <h1>{{ t('sadt.pedido.recoletas') }}</h1>
     <div class="linha">
-      <label for="recoleta-codigo">{{ t('sadt.pedido.codigoAmostra') }}</label>
-      <input id="recoleta-codigo" v-model="codigo" data-testid="recoleta-codigo" />
+      <label for="recoleta-codigo"
+        >{{ t('sadt.pedido.codigoAmostra') }}
+        <input id="recoleta-codigo" v-model="codigo" data-testid="recoleta-codigo" />
+      </label>
       <SanteSelecao
         v-model="motivo"
         :rotulo="t('sadt.pedido.motivo')"
@@ -141,18 +144,21 @@ const cancelar = (id: number) =>
         data-testid="recoleta-motivo"
       />
       <SanteBotao
+        v-if="podePermissao('sadt.amostra.rejeitar')"
         :rotulo="t('sadt.pedido.pedirRecoleta')"
         :desabilitado="!codigo || !motivo"
         data-testid="recoleta-pedir"
         @acionar="pedir"
       />
       <SanteBotao
+        v-if="podePermissao('sadt.amostra.receber')"
         :rotulo="t('sadt.pedido.gerarAliquotas')"
         :desabilitado="!codigo"
         data-testid="recoleta-aliquotar"
         @acionar="aliquotar"
       />
       <SanteBotao
+        v-if="podePermissao('sadt.amostra.coletar')"
         :rotulo="t('sadt.pedido.postos.reimprimir')"
         :desabilitado="!codigo"
         data-testid="recoleta-reimprimir"
@@ -203,6 +209,7 @@ const cancelar = (id: number) =>
           @update:model-value="(v: string) => (posto = { ...posto, [r.id]: v })"
         />
         <SanteBotao
+          v-if="podePermissao('sadt.amostra.coletar')"
           :rotulo="t('sadt.pedido.coletar')"
           :desabilitado="!identificadores[r.id] || !(estacao[r.id] ?? '').trim()"
           :data-testid="`recoleta-coletar-${r.id}`"
@@ -227,6 +234,7 @@ const cancelar = (id: number) =>
           @update:model-value="(v: string) => (motivoExames = { ...motivoExames, [r.id]: v })"
         />
         <SanteBotao
+          v-if="podePermissao('sadt.amostra.rejeitar')"
           :rotulo="t('sadt.pedido.cancelarRecoleta')"
           :desabilitado="!podeCancelar(r.id)"
           @acionar="cancelar(r.id)"
@@ -248,3 +256,5 @@ const cancelar = (id: number) =>
   align-items: end;
 }
 </style>
+
+<style scoped src="../estilo-formulario.css"></style>

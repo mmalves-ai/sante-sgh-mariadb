@@ -14,8 +14,10 @@ import {
   type ModelosDeLaudo,
   salvarModeloDeLaudo,
 } from '../api-laudo-redacao.js';
+import { pode as podePermissao } from '../../../casca/sessao/pode.js';
 import { novaChave } from '../api-sadt.js';
 import ErroSadt from '../componentes/ErroSadt.vue';
+import SoConsulta from '../componentes/SoConsulta.vue';
 
 const M = {
   titulo: 'Modelos de laudo',
@@ -70,6 +72,7 @@ const mensagem = ref<string | null>(null);
 const gravando = ref(false);
 const f = reactive({
   id: null as number | null,
+  versao: null as number | null,
   codigo: '',
   nome: '',
   tipo: 'texto' as string,
@@ -116,6 +119,7 @@ async function carregar(): Promise<void> {
 function novo(): void {
   Object.assign(f, {
     id: null,
+    versao: null,
     codigo: '',
     nome: '',
     tipo: 'texto',
@@ -131,6 +135,7 @@ function novo(): void {
 function editar(m: ModeloDeLaudo): void {
   Object.assign(f, {
     id: m.id,
+    versao: m.versao,
     codigo: m.codigo,
     nome: m.nome,
     tipo: m.tipo,
@@ -152,6 +157,7 @@ async function salvar(): Promise<void> {
     const r = await salvarModeloDeLaudo(
       {
         id: f.id,
+        versao: f.versao,
         codigo: f.codigo.trim(),
         nome: f.nome.trim(),
         exame: f.exame ? Number(f.exame) : null,
@@ -167,6 +173,7 @@ async function salvar(): Promise<void> {
     f.id = r.id;
     mensagem.value = M.salvo;
     await carregar();
+    f.versao = dados.value?.itens.find((m) => m.id === r.id)?.versao ?? null;
   } catch (x) {
     erro.value = x;
   } finally {
@@ -179,10 +186,16 @@ void carregar();
 <template>
   <section class="modelos" data-testid="laudo-modelos">
     <h1>{{ M.titulo }}</h1>
+    <SoConsulta permissao="sadt.laudo.criar" />
     <p>{{ M.texto }}</p>
     <div class="linha">
       <RouterLink :to="{ name: 'sadt.laudos' }" data-testid="modelos-voltar">{{ M.voltar }}</RouterLink>
-      <SanteBotao :rotulo="M.novo" data-testid="modelo-novo" @acionar="novo" />
+      <SanteBotao
+        v-if="podePermissao('sadt.laudo.criar')"
+        :rotulo="M.novo"
+        data-testid="modelo-novo"
+        @acionar="novo"
+      />
     </div>
     <ErroSadt v-if="erro" :erro="erro" />
     <p v-if="mensagem" role="status" data-testid="modelo-mensagem">{{ mensagem }}</p>
@@ -210,7 +223,12 @@ void carregar();
               <td>{{ m.pessoal ? M.pessoalRotulo : M.doEstabelecimento }}</td>
               <td>{{ m.ativo ? M.ativo : M.inativo }}</td>
               <td>
-                <SanteBotao :rotulo="M.editar" :data-testid="`modelo-editar-${m.id}`" @acionar="editar(m)" />
+                <SanteBotao
+                  v-if="podePermissao('sadt.laudo.criar')"
+                  :rotulo="M.editar"
+                  :data-testid="`modelo-editar-${m.id}`"
+                  @acionar="editar(m)"
+                />
               </td>
             </tr>
           </tbody>
@@ -255,6 +273,7 @@ void carregar();
         >
         <div class="linha">
           <SanteBotao
+            v-if="podePermissao('sadt.laudo.criar')"
             :rotulo="M.salvar"
             tipo="submit"
             :desabilitado="gravando || falta !== null"
@@ -334,3 +353,5 @@ input[type='checkbox'] {
   }
 }
 </style>
+
+<style scoped src="../estilo-formulario.css"></style>

@@ -28,6 +28,7 @@ import {
   lerFilaBuscaAtiva,
   registrarContatoBuscaAtiva,
 } from '../api-busca-ativa.js';
+import { pode as podePermissao } from '../../../casca/sessao/pode.js';
 import { novaChave } from '../api-sadt.js';
 import ErroSadt from '../componentes/ErroSadt.vue';
 
@@ -285,7 +286,7 @@ onMounted(() =>
           </li>
         </ul>
         <SanteBotao
-          v-if="candidatos.length > 0"
+          v-if="candidatos.length > 0 && podePermissao('sadt.avisoCritico.comunicar')"
           :rotulo="t('sadt.buscaAtiva.abrirCasos', { quantos: candidatos.length })"
           :desabilitado="carregando"
           data-testid="busca-ativa-abrir-casos"
@@ -446,6 +447,7 @@ onMounted(() =>
             <li v-for="p in problemasContato" :key="p.campo + p.mensagem">{{ p.mensagem }}</li>
           </ul>
           <SanteBotao
+            v-if="podePermissao('sadt.avisoCritico.comunicar')"
             :rotulo="t('sadt.buscaAtiva.registrarContato')"
             :desabilitado="!podeContato"
             data-testid="busca-ativa-registrar-contato"
@@ -475,6 +477,7 @@ onMounted(() =>
             <li v-for="p in problemasConclusao" :key="p.campo + p.mensagem">{{ p.mensagem }}</li>
           </ul>
           <SanteBotao
+            v-if="podePermissao('sadt.avisoCritico.comunicar')"
             :rotulo="t('sadt.buscaAtiva.confirmarConclusao')"
             :desabilitado="!podeConcluir"
             data-testid="busca-ativa-concluir"
@@ -502,6 +505,7 @@ onMounted(() =>
               <li v-for="p in problemasCancelamento" :key="p.campo + p.mensagem">{{ p.mensagem }}</li>
             </ul>
             <SanteBotao
+              v-if="podePermissao('sadt.avisoCritico.comunicar')"
               :rotulo="t('sadt.buscaAtiva.confirmarCancelamento')"
               :desabilitado="!podeCancelar"
               data-testid="busca-ativa-cancelar"
@@ -558,3 +562,5 @@ small {
   color: var(--sgh-texto-secundario);
 }
 </style>
+
+<style scoped src="../estilo-formulario.css"></style>

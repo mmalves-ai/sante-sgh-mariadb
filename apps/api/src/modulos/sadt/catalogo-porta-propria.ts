@@ -33,6 +33,7 @@ import {
   type TxOperacao,
 } from '@sgh/nucleo';
 import { randomUUID } from 'node:crypto';
+import { dataIsoReal } from './data-iso.js';
 import { z } from 'zod';
 
 export const CATALOGO_SADT = Symbol('CATALOGO_SADT');
@@ -52,7 +53,7 @@ const id = z.number().int().positive();
 const idNulo = id.nullable().default(null);
 const inteiroNulo = z.number().int().min(0).nullable().default(null);
 const texto = (max: number) => z.string().trim().max(max).nullable().default(null);
-const dataIso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const dataIso = dataIsoReal;
 const versao = z.number().int().positive().optional();
 
 export const esquemaExameCatalogo = z.object({
@@ -298,7 +299,8 @@ export function recusar(falhas: readonly FalhaCatalogo[]): never {
     422,
     'regra-catalogo',
     'Catálogo de exames',
-    falhas.map((f) => `${f.campo}: ${f.mensagem}`).join(' '),
+    falhas.map((f) => f.mensagem).join(' '),
+    { campos: [...new Set(falhas.map((f) => f.campo))] },
   );
 }
 
@@ -822,7 +824,12 @@ export class PortaCatalogoSadtPropria {
           'Escolha o estabelecimento.',
         );
       if (!c.usuario)
-        throw new ErroOperacao(401, 'sem-usuario', 'Procedimento operacional', 'Falta a conta da sessão.');
+        throw new ErroOperacao(
+          409,
+          'sem-usuario',
+          'Procedimento operacional',
+          'O procedimento leva o nome de quem o elaborou: entre com a sua conta do hospital. A conta de administrador da plataforma não elabora procedimento.',
+        );
       const [ex] = await tx.consultarParaAtualizar(
         `SELECT id FROM exame WHERE id = ? AND excluido_em IS NULL`,
         [exameId],

@@ -38,10 +38,11 @@ import {
 import ErroTransfusao from '../componentes/ErroTransfusao.vue';
 import { novaChave } from '../../enfermagem/api-enfermagem.js';
 import DialogoCorrecao, { type DadosCorrecao } from '../../enfermagem/componentes/DialogoCorrecao.vue';
+import { quando } from '../usar-sadt.js';
 
 const { t } = useI18n();
 const T = (k: string, p?: Record<string, unknown>) => t(`sadt.agencia.${k}`, p ?? {});
-const hora = (x: string | null) => (x ? x.slice(0, 16).replace('T', ' ') : '—');
+const hora = (x: string | null) => quando(x?.replace(' ', 'T'));
 const rotuloSituacao = (c: string) => SITUACOES_BOLSA.find((x) => x.codigo === c)?.rotulo ?? c;
 const rotuloAcao = (c: string) => ACOES_BOLSA.find((x) => x.codigo === c)?.rotulo ?? c;
 const rotuloRh = (r: string | null) =>

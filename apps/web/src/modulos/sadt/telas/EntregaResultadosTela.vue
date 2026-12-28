@@ -15,6 +15,7 @@ import {
   type ProtocoloEntrega,
   registrarEntrega,
 } from '../api-entrega.js';
+import { pode as podePermissao } from '../../../casca/sessao/pode.js';
 import { novaChave } from '../api-sadt.js';
 import ErroSadt from '../componentes/ErroSadt.vue';
 
@@ -242,6 +243,7 @@ function imprimir(p: ProtocoloEntrega): void {
               {{ t('sadt.entrega.faltaResponsavel') }}
             </p>
             <SanteBotao
+              v-if="podePermissao('sadt.laudo.imprimir')"
               :rotulo="t('sadt.entrega.registrar')"
               :desabilitado="!podeRegistrar"
               data-testid="entrega-registrar"
@@ -300,7 +302,7 @@ function imprimir(p: ProtocoloEntrega): void {
                   @acionar="imprimir(p)"
                 />
                 <SanteBotao
-                  v-if="cancelando !== p.id"
+                  v-if="cancelando !== p.id && podePermissao('sadt.laudo.imprimir')"
                   :rotulo="t('sadt.entrega.cancelar')"
                   :data-testid="`entrega-cancelar-${p.id}`"
                   @acionar="
@@ -314,6 +316,7 @@ function imprimir(p: ProtocoloEntrega): void {
                     }}<input v-model="motivo" maxlength="500" data-testid="entrega-motivo"
                   /></label>
                   <SanteBotao
+                    v-if="podePermissao('sadt.laudo.imprimir')"
                     :rotulo="t('sadt.entrega.confirmarCancelamento')"
                     :desabilitado="motivo.trim().length < 5"
                     data-testid="entrega-confirmar-cancelamento"
@@ -391,3 +394,5 @@ li label {
   }
 }
 </style>
+
+<style scoped src="../estilo-formulario.css"></style>

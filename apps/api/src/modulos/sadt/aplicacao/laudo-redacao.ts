@@ -110,6 +110,8 @@ export const esquemaRetificarLaudo = z
   .refine(semCriticoVazio, msgCritico);
 export const esquemaModeloLaudo = z.object({
   id: id.nullable().default(null),
+  /** A versão que a pessoa viu: a alteração sem ela, ou com uma já superada, é recusada. */
+  versao: z.number().int().positive().nullable().default(null),
   codigo: z.string().trim().min(1).max(30),
   nome: z.string().trim().min(2).max(150),
   exame: id.nullable().default(null),
@@ -1404,7 +1406,12 @@ export class ServicoLaudoRedacao {
       // do estabelecimento vira pessoal de quem o edita).
       const dono = nn(m['profissional_id']);
       daRegra(() => conferirDonoDoModelo(dono, sessao));
-      await tx.alterar('modelo_laudo', p.id, n(m['versao']), { ...dados, profissional_id: dono });
+      if (p.versao === null)
+        throw recusa(
+          'modelo-sem-versao',
+          'Abra o modelo de novo antes de gravar: falta a versão que você viu.',
+        );
+      await tx.alterar('modelo_laudo', p.id, p.versao, { ...dados, profissional_id: dono });
       return { id: p.id, campos: camposDoModelo(p.texto) };
     });
   }

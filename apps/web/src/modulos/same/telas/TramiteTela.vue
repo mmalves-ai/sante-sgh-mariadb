@@ -25,6 +25,7 @@ import { PERMISSOES_M21_CODIGOS } from '@sgh/contratos';
 import { SanteBotao, SanteCampoTexto, SanteSelecao } from '@sgh/ui';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { pode as podePermissao } from '../../../casca/sessao/pode.js';
 import { usarSessao } from '../../../casca/sessao/sessao.js';
 import {
   type ApoioTramite,
@@ -482,6 +483,7 @@ onMounted(() =>
           <li v-for="m in faltaConferencia(p)" :key="m">{{ m }}</li>
         </ul>
         <SanteBotao
+          v-if="podePermissao('same.movimento.criar')"
           :rotulo="k('gravarConferencia')"
           :desabilitado="faltaConferencia(p).length > 0"
           data-testid="tramite-gravar-conferencia"
@@ -541,6 +543,7 @@ onMounted(() =>
           @acionar="itensLote.push({ ...novoItem(), tipo: itensLote.at(-1)?.tipo ?? 'volume_prontuario' })"
         />
         <SanteBotao
+          v-if="podePermissao('same.movimento.criar')"
           :rotulo="k('emitir')"
           :desabilitado="!lote.remetente || !lote.destinatario || faltaLote.length > 0"
           data-testid="tramite-emitir"
@@ -567,6 +570,7 @@ onMounted(() =>
               data-testid="tramite-motivo-cancelar"
             />
             <SanteBotao
+              v-if="podePermissao('same.movimento.criar')"
               variante="secundario"
               :rotulo="k('cancelar')"
               :desabilitado="!(motivoCancelar[p.id] ?? '').trim()"
@@ -632,6 +636,7 @@ onMounted(() =>
             @acionar="linhasPedido.push(novaLinha())"
           />
           <SanteBotao
+            v-if="podePermissao('same.movimento.criar')"
             :rotulo="k('solicitar')"
             :desabilitado="!podeSolicitar"
             data-testid="sol-solicitar"
@@ -723,6 +728,7 @@ onMounted(() =>
                   >{{ faltaVolumeEntrega(s, i) }}</span
                 >
                 <SanteBotao
+                  v-if="podePermissao('same.movimento.criar')"
                   :rotulo="k('entregar')"
                   :desabilitado="
                     faltaEntrega(s).length > 0 ||
@@ -739,6 +745,7 @@ onMounted(() =>
                   data-testid="sol-onde-procurou"
                 />
                 <SanteBotao
+                  v-if="podePermissao('same.movimento.criar')"
                   variante="secundario"
                   :rotulo="k('naoLocalizado')"
                   :desabilitado="faltaNaoLocalizado(s, i).length > 0"
@@ -757,6 +764,7 @@ onMounted(() =>
             data-testid="sol-motivo-cancelar"
           />
           <SanteBotao
+            v-if="podePermissao('same.movimento.criar')"
             variante="secundario"
             :rotulo="k('cancelarSolicitacao')"
             :desabilitado="faltaCancelarSol(s).length > 0"
@@ -796,6 +804,7 @@ onMounted(() =>
             data-testid="emp-prazo"
           />
           <SanteBotao
+            v-if="podePermissao('same.movimento.criar')"
             :rotulo="k('emprestar')"
             :desabilitado="!podeEmprestar"
             data-testid="emp-emprestar"
@@ -856,14 +865,14 @@ onMounted(() =>
             <td>{{ e.cobrancas }}</td>
             <td class="linha">
               <SanteBotao
-                v-if="e.diasAtraso > 0"
+                v-if="e.diasAtraso > 0 && podePermissao('same.movimento.criar')"
                 variante="secundario"
                 :rotulo="k('cobrar')"
                 data-testid="emp-cobrar"
                 @acionar="cobrarEmp(e)"
               />
               <SanteBotao
-                v-if="e.id !== null"
+                v-if="e.id !== null && podePermissao('same.movimento.criar')"
                 :rotulo="k('devolver')"
                 data-testid="emp-devolver"
                 @acionar="devolverEmp(e)"
@@ -880,10 +889,12 @@ onMounted(() =>
 .tramite,
 .painel {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--sgh-espaco-2);
 }
 .abas {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--sgh-espaco-1);
 }
 .abas button {

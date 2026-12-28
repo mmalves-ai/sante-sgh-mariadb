@@ -200,6 +200,22 @@ describe.skipIf(SEM_BANCO)('redação do laudo e laudo estruturado (MariaDB, cli
     });
     ids.modelo = modelo.id;
     expect(modelo.campos).toEqual(['fe', 'massa_ve', 'superficie_corporal']);
+    // Duas pessoas no mesmo modelo: a segunda gravação, com a versão já superada, é recusada em vez de apagar a primeira.
+    const outro = { codigo: `V${m!.marca}`.slice(0, 30), nome: 'Modelo a dois', texto: 'Texto um.' };
+    const doDois = await servico.salvarModelo(c, outro);
+    const visto = (await servico.modelos(c)).itens.find((x) => x.id === doDois.id)!;
+    await servico.salvarModelo(c, { ...outro, id: doDois.id, versao: visto.versao, texto: 'Texto dois.' });
+    expect(
+      await falha(
+        servico.salvarModelo(c, { ...outro, id: doDois.id, versao: visto.versao, texto: 'Texto três.' }),
+      ),
+    ).toBe('conflito-versao');
+    expect(await falha(servico.salvarModelo(c, { ...outro, id: doDois.id, texto: 'Sem versão.' }))).toBe(
+      'modelo-sem-versao',
+    );
+    expect(await um('SELECT texto FROM modelo_laudo WHERE id = ?', [doDois.id])).toEqual({
+      texto: 'Texto dois.',
+    });
     expect(await trilha('modelo_laudo', modelo.id)).toBe(1);
     const previa = await servico.previaModelo(c, item, modelo.id, {
       valores: [{ grandeza: ids.fe, numero: 62, texto: null }],

@@ -13,6 +13,7 @@ import { pode } from '../../../casca/sessao/pode.js';
 import GrupoDominiosTela from '../../config/telas/GrupoDominiosTela.vue';
 import RemessaApoio from '../componentes/RemessaApoio.vue';
 import { codigoDaRecusa, conferirRetorno, lerInterfacesApoio, lerRetornos } from '../api-integracoes.js';
+import { quando } from '../../sadt/usar-sadt.js';
 
 const { t, te } = useI18n();
 const cliente = useQueryClient();
@@ -80,7 +81,7 @@ const numero = (v: number | null) => (v === null ? '—' : v.toLocaleString('pt-
       </h3>
       <p class="secundario">
         {{ t('integracoes.apoio.paciente', { n: r.paciente.id ?? '—' }) }} ·
-        {{ r.recebidoEm.slice(0, 16).replace('T', ' ') }}
+        {{ quando(r.recebidoEm.replace(' ', 'T')) }}
       </p>
       <table class="tabela">
         <caption>

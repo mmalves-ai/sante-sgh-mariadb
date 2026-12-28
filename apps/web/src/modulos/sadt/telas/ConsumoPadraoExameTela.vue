@@ -663,3 +663,5 @@ input[type='checkbox'] {
   block-size: 1.5rem;
 }
 </style>
+
+<style scoped src="../estilo-formulario.css"></style>

@@ -18,6 +18,7 @@ import { SanteAlerta, SanteBotao, SanteSelecao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { pode as podePermissao } from '../../../casca/sessao/pode.js';
 import { ErroApi } from '../../../casca/erros/problem-details.js';
 import {
   buscarNaEscala,
@@ -32,6 +33,7 @@ import {
 } from '../api-escala-execucao.js';
 import { codigoDaRecusa, novaChave } from '../api-sadt.js';
 import ErroSadt from '../componentes/ErroSadt.vue';
+import SoConsulta from '../componentes/SoConsulta.vue';
 
 const { t, te } = useI18n();
 const cliente = useQueryClient();
@@ -333,6 +335,7 @@ const horaLocal = (iso: string): string =>
 <template>
   <section class="escala" data-testid="escala-execucao">
     <h1>{{ t('sadt.escala.titulo') }}</h1>
+    <SoConsulta permissao="sadt.catalogo.editar" />
     <p>{{ t('sadt.escala.ajuda') }}</p>
     <ErroSadt v-if="opcoes.isError.value" :erro="opcoes.error.value" />
     <ErroSadt v-else-if="escalas.isError.value" :erro="escalas.error.value" />
@@ -419,6 +422,7 @@ const horaLocal = (iso: string): string =>
                     />
                   </label>
                   <SanteBotao
+                    v-if="podePermissao('sadt.catalogo.editar')"
                     variante="secundario"
                     :rotulo="t('sadt.escala.encerrar.botao')"
                     :desabilitado="!fimDe[l.escala.id]"
@@ -648,12 +652,14 @@ const horaLocal = (iso: string): string =>
         </div>
         <div class="linha">
           <SanteBotao
+            v-if="podePermissao('sadt.catalogo.editar')"
             :rotulo="t('sadt.escala.form.gravar')"
             :desabilitado="!podeGravar"
             data-testid="escala-gravar"
             @acionar="gravar"
           />
           <SanteBotao
+            v-if="podePermissao('sadt.catalogo.editar')"
             variante="secundario"
             :rotulo="t('sadt.escala.form.limpar')"
             data-testid="escala-limpar"
@@ -809,3 +815,5 @@ td > span {
   outline: 2px solid var(--sgh-alerta);
 }
 </style>
+
+<style scoped src="../estilo-formulario.css"></style>

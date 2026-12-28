@@ -19,9 +19,11 @@ import {
   REGRAS_RESTRICAO,
   salvarPerfilPortal,
 } from '../api-entrega.js';
+import { pode as podePermissao } from '../../../casca/sessao/pode.js';
 import { lerOpcoesCatalogo } from '../api-limites.js';
 import { novaChave } from '../api-sadt.js';
 import ErroSadt from '../componentes/ErroSadt.vue';
+import SoConsulta from '../componentes/SoConsulta.vue';
 
 const { t, tm, rt } = useI18n();
 const P = 'sadt.entrega.cadastro';
@@ -198,6 +200,7 @@ const desativar = (tipo: 'prazo' | 'restricao' | 'perfil', id: number) =>
 <template>
   <section class="cadastro" data-testid="entrega-cadastro">
     <h1>{{ t(`${P}.titulo`) }}</h1>
+    <SoConsulta permissao="sadt.catalogo.editar" />
     <p>{{ t(`${P}.explicacao`) }}</p>
     <p v-if="mensagem" role="status" data-testid="entrega-cadastro-mensagem">{{ mensagem }}</p>
     <ErroSadt v-if="erro" :erro="erro" />
@@ -252,6 +255,7 @@ const desativar = (tipo: 'prazo' | 'restricao' | 'perfil', id: number) =>
           >
         </fieldset>
         <SanteBotao
+          v-if="podePermissao('sadt.catalogo.editar')"
           :rotulo="t(`${P}.incluir`)"
           :desabilitado="!prazoValido"
           data-testid="prazo-incluir"
@@ -274,7 +278,7 @@ const desativar = (tipo: 'prazo' | 'restricao' | 'perfil', id: number) =>
           {{ diasDaSemana.filter((_, i) => p.diasDaSemana[i]).join(' ') }}
           <span v-if="!p.ativo"> · {{ t(`${P}.inativo`) }}</span>
           <SanteBotao
-            v-else
+            v-else-if="podePermissao('sadt.catalogo.editar')"
             :rotulo="t(`${P}.desativar`)"
             :data-testid="`prazo-desativar-${p.id}`"
             @acionar="desativar('prazo', p.id)"
@@ -305,6 +309,7 @@ const desativar = (tipo: 'prazo' | 'restricao' | 'perfil', id: number) =>
         <label>{{ t(`${P}.motivo`) }}<input v-model="restricao.motivo" maxlength="500" /></label>
         <label><input v-model="restricao.global" type="checkbox" /> {{ t(`${P}.global`) }}</label>
         <SanteBotao
+          v-if="podePermissao('sadt.catalogo.editar')"
           :rotulo="t(`${P}.incluir`)"
           :desabilitado="!restricaoValida"
           data-testid="restricao-incluir"
@@ -322,7 +327,7 @@ const desativar = (tipo: 'prazo' | 'restricao' | 'perfil', id: number) =>
           <template v-if="r.global"> · {{ t(`${P}.globalCurto`) }}</template>
           <span v-if="!r.ativo"> · {{ t(`${P}.inativo`) }}</span>
           <SanteBotao
-            v-else
+            v-else-if="podePermissao('sadt.catalogo.editar')"
             :rotulo="t(`${P}.desativar`)"
             :data-testid="`restricao-desativar-${r.id}`"
             @acionar="desativar('restricao', r.id)"
@@ -370,6 +375,7 @@ const desativar = (tipo: 'prazo' | 'restricao' | 'perfil', id: number) =>
           >
         </fieldset>
         <SanteBotao
+          v-if="podePermissao('sadt.catalogo.editar')"
           :rotulo="t(`${P}.salvar`)"
           :desabilitado="!perfilValido"
           data-testid="perfil-salvar"
@@ -393,12 +399,13 @@ const desativar = (tipo: 'prazo' | 'restricao' | 'perfil', id: number) =>
           <template v-if="p.global"> · {{ t(`${P}.globalCurto`) }}</template>
           <span v-if="!p.ativo"> · {{ t(`${P}.inativo`) }}</span>
           <SanteBotao
+            v-if="podePermissao('sadt.catalogo.editar')"
             :rotulo="t(`${P}.editar`)"
             :data-testid="`perfil-editar-${p.id}`"
             @acionar="editar(p)"
           />
           <SanteBotao
-            v-if="p.ativo"
+            v-if="p.ativo && podePermissao('sadt.catalogo.editar')"
             :rotulo="t(`${P}.desativar`)"
             :data-testid="`perfil-desativar-${p.id}`"
             @acionar="desativar('perfil', p.id)"
@@ -436,3 +443,5 @@ label {
   opacity: 0.6;
 }
 </style>
+
+<style scoped src="../estilo-formulario.css"></style>

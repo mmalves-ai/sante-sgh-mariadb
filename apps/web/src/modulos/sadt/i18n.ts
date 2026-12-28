@@ -224,7 +224,7 @@ export const mensagensSadt = {
     textoPadrao: 'Inserir texto padrão na observação',
     escolha: 'Escolha',
     importar:
-      'A importação de equipamento fica para a interface do laboratório (decisão pendente): digite os valores.',
+      'Digite aqui os valores do exame. O resultado recebido do equipamento entra sozinho e espera a conferência.',
   },
   liberacao: {
     titulo: 'Liberação de exames',
@@ -307,6 +307,8 @@ export const mensagensSadt = {
     grandezas: 'Grandezas do exame (siglas)',
   },
   parametros: {
+    sim: 'Sim',
+    nao: 'Não',
     titulo: 'Indicadores e parâmetros do diagnóstico',
     texto:
       'O tempo do pedido à liberação, do pedido à coleta e da coleta à liberação por setor e prioridade (cada média com quantos exames entram nela), a produção por dia e os parâmetros do setor, sem os segredos guardados.',

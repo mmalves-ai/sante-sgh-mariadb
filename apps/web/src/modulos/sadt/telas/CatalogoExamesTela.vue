@@ -20,6 +20,7 @@ import {
 import { SanteBotao, SanteSelecao } from '@sgh/ui';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { z } from 'zod';
+import { pode as podePermissao } from '../../../casca/sessao/pode.js';
 import { enviar, ler } from '../../exames/api-exames.js';
 import { novaChave } from '../api-sadt.js';
 import CadastroAnalitos from '../componentes/CadastroAnalitos.vue';
@@ -27,6 +28,9 @@ import LaudoEstruturadoCadastro from '../componentes/LaudoEstruturadoCadastro.vu
 import ProcedimentosExame from '../componentes/ProcedimentosExame.vue';
 import RegioesAnatomicasExame from '../componentes/RegioesAnatomicasExame.vue';
 import RespostasTextosExame from '../componentes/RespostasTextosExame.vue';
+import SoConsulta from '../componentes/SoConsulta.vue';
+import { rotuloCatalogo } from '../rotulos-catalogo.js';
+import { quando } from '../usar-sadt.js';
 
 type Linha = Record<string, unknown>;
 type Opcao = { id: number; nome: string };
@@ -97,6 +101,9 @@ const T = {
   qualquer: 'qualquer',
   escolha: 'Escolha',
   semLimite: 'sem limite',
+  nenhumExame: 'Nenhum exame encontrado.',
+  tipoResultado: 'Tipo de resultado',
+  orientacao: 'Orientação geral ao paciente',
   ate: 'até',
 } as const;
 
@@ -117,12 +124,13 @@ const comVazio = (vazio: string | undefined) =>
   vazio === undefined ? [] : [{ valor: '' as ValorCombo, rotulo: vazio }];
 const opFixas = (xs: readonly string[], vazio?: string) => [
   ...comVazio(vazio),
-  ...xs.map((x) => ({ valor: x as ValorCombo, rotulo: x })),
+  ...xs.map((x) => ({ valor: x as ValorCombo, rotulo: rotuloCatalogo(x) })),
 ];
 const opLista = (xs: readonly Opcao[] | undefined, vazio?: string) => [
   ...comVazio(vazio),
   ...(xs ?? []).map((o) => ({ valor: o.id as ValorCombo, rotulo: o.nome })),
 ];
+const TIPOS_RESULTADO = ['numerico', 'texto', 'lista', 'laudo', 'cultura', 'misto'] as const;
 const DADOS_PACIENTE = ['peso', 'altura', 'idade', 'sexo', 'superficie_corporal', 'raca_cor'] as const;
 const exame = reactive<Linha>({});
 
@@ -167,6 +175,7 @@ const recarregarOpcoes = async () => {
   opcoes.value = (await ler(`${B}/opcoes`, qualquer)) as Record<string, Opcao[]>;
 };
 
+const dia = (v: unknown) => quando(v ? String(v).slice(0, 10) : null);
 const numOuNulo = (v: unknown) => (v === '' || v === null || v === undefined ? null : Number(v));
 const nomeDe = (qual: string, id: unknown) =>
   opcoes.value[qual]?.find((o) => o.id === Number(id))?.nome ??
@@ -188,9 +197,12 @@ async function tentar(fn: () => Promise<unknown>, ok: string) {
   }
 }
 
+/** A lista já foi buscada: sem isso a tela diria que não há exame antes da primeira busca. */
+const buscou = ref(false);
 async function buscar() {
   const q = new URLSearchParams({ termo: termo.value, ...(tipo.value ? { tipo: tipo.value } : {}) });
   lista.value = (await ler(`${B}/exames?${q}`, qualquer)) as Linha[];
+  buscou.value = true;
 }
 
 async function abrir(id: number) {
@@ -204,7 +216,14 @@ function novoExame() {
   cadastroAnalitos.value = false;
   ficha.value = null;
   for (const k of Object.keys(exame)) delete exame[k];
-  Object.assign(exame, { codigo: '', sigla: '', nome: '', tipoServico: 'laboratorio', ativo: true });
+  Object.assign(exame, {
+    codigo: '',
+    sigla: '',
+    nome: '',
+    tipoServico: 'laboratorio',
+    tipoResultado: 'numerico',
+    ativo: true,
+  });
 }
 
 onMounted(async () => {
@@ -222,6 +241,9 @@ const corpoExame = computed(() => ({
   nome: String(exame['nome'] ?? '').trim(),
   nomePopular: (exame['nomePopular'] as string) || null,
   tipoServico: String(exame['tipoServico'] ?? ''),
+  tipoResultado: String(exame['tipoResultado'] ?? 'numerico'),
+  sexoId: numOuNulo(exame['sexoId']),
+  orientacaoGeral: String(exame['orientacaoGeral'] ?? '').trim() || null,
   modalidadeImagemId: numOuNulo(exame['modalidadeImagemId']),
   especialidadeDiagnosticaId: numOuNulo(exame['especialidadeDiagnosticaId']),
   idadeMinimaDias: numOuNulo(exame['idadeMinimaDias']),
@@ -436,7 +458,7 @@ const rotulo = (v: Linha) =>
       v['descricaoPreparo'] ??
       v['nomeLigado'] ??
       v['nomeAnalito'] ??
-      v['lado'] ??
+      (v['lado'] ? rotuloCatalogo(String(v['lado'])) : null) ??
       v['id'],
   );
 /** Filtro do seletor com busca: digita parte do nome e a lista encolhe. */
@@ -451,9 +473,12 @@ const filtrada = (qual: string, chave: string) => {
 <template>
   <section class="catalogo" data-testid="catalogo-exames">
     <h1>{{ T.titulo }}</h1>
+    <SoConsulta permissao="sadt.catalogo.editar" />
+    <p v-if="erro" role="alert" class="erro">{{ erro }}</p>
+    <p v-if="aviso" role="status">{{ aviso }}</p>
     <div class="grade">
       <aside>
-        <form @submit.prevent="buscar">
+        <form @submit.prevent="tentar(buscar, '')">
           <input v-model="termo" :placeholder="T.busca" :aria-label="T.buscarExame" />
           <SanteSelecao
             v-model="tipo"
@@ -462,16 +487,25 @@ const filtrada = (qual: string, chave: string) => {
             :opcoes="opFixas(TIPOS_SERVICO_EXAME, T.todos)"
           />
           <SanteBotao :rotulo="T.buscar" tipo="submit" />
-          <SanteBotao :rotulo="T.novoExame" @acionar="novoExame" />
+          <SanteBotao
+            v-if="podePermissao('sadt.catalogo.editar')"
+            :rotulo="T.novoExame"
+            @acionar="novoExame"
+          />
           <SanteBotao
             :rotulo="T.analitosCadastro"
             data-testid="abrir-analitos"
             @acionar="cadastroAnalitos = true"
           />
         </form>
-        <ul>
+        <p v-if="buscou && lista.length === 0" data-testid="catalogo-vazio">{{ T.nenhumExame }}</p>
+        <ul class="exames">
           <li v-for="e in lista" :key="String(e['id'])">
-            <button type="button" :class="{ inativo: !e['ativo'] }" @click="abrir(Number(e['id']))">
+            <button
+              type="button"
+              :class="{ inativo: !e['ativo'] }"
+              @click="tentar(() => abrir(Number(e['id'])), '')"
+            >
               {{ e['sigla'] }} · {{ e['nome'] }}
             </button>
           </li>
@@ -485,8 +519,6 @@ const filtrada = (qual: string, chave: string) => {
         />
       </main>
       <main v-else-if="exame['codigo'] !== undefined">
-        <p v-if="erro" role="alert" class="erro">{{ erro }}</p>
-        <p v-if="aviso" role="status">{{ aviso }}</p>
         <form class="exame" data-testid="form-exame" @submit.prevent="salvarExame">
           <label
             >{{ T.codigo }} <input v-model="exame['codigo']" required maxlength="30" name="codigo" />
@@ -507,6 +539,24 @@ const filtrada = (qual: string, chave: string) => {
               :rotulo="T.tipo"
               :opcoes="opFixas(TIPOS_SERVICO_EXAME)"
               @update:model-value="(v) => (exame['tipoServico'] = v)"
+            />
+          </div>
+          <div class="campo-selecao">
+            <SanteSelecao
+              :model-value="valorDe(exame, 'tipoResultado')"
+              :rotulo="T.tipoResultado"
+              :opcoes="opFixas(TIPOS_RESULTADO)"
+              data-testid="exame-tipo-resultado"
+              @update:model-value="(v) => (exame['tipoResultado'] = v)"
+            />
+          </div>
+          <div class="campo-selecao">
+            <SanteSelecao
+              :model-value="valorDe(exame, 'sexoId')"
+              :rotulo="T.sexo"
+              :opcoes="opLista(opcoes['sexos'], T.todos)"
+              data-testid="exame-sexo"
+              @update:model-value="(v) => (exame['sexoId'] = v)"
             />
           </div>
           <div v-if="exame['tipoServico'] === 'imagem'" class="campo-selecao">
@@ -550,9 +600,14 @@ const filtrada = (qual: string, chave: string) => {
               falhasExame['custoUnitario']
             }}</small></label
           >
+          <label class="largo"
+            >{{ T.orientacao }}
+            <textarea v-model="exame['orientacaoGeral'] as string" rows="3" maxlength="4000" />
+          </label>
           <label><input v-model="exame['exigeLaudo']" type="checkbox" /> {{ T.exigeLaudo }}</label>
           <label><input v-model="exame['ativo']" type="checkbox" /> {{ T.ativo }}</label>
           <SanteBotao
+            v-if="podePermissao('sadt.catalogo.editar')"
             :rotulo="T.gravarExame"
             tipo="submit"
             data-testid="salvar-exame"
@@ -570,7 +625,7 @@ const filtrada = (qual: string, chave: string) => {
               >
                 {{ rotulo(v) }}<span v-if="v['padrao']"> {{ T.padrao }}</span>
                 <SanteBotao
-                  v-if="v['ativo']"
+                  v-if="v['ativo'] && podePermissao('sadt.catalogo.editar')"
                   :rotulo="T.inativar"
                   :data-testid="`inativar-${s.t}-${v['id']}`"
                   @acionar="inativar(s.t, v)"
@@ -600,8 +655,8 @@ const filtrada = (qual: string, chave: string) => {
                           :key="String(f['id'])"
                           :class="{ vigente: !f['vigenciaFim'] }"
                         >
-                          <td>{{ f['vigenciaInicio'] }}</td>
-                          <td>{{ f['vigenciaFim'] ?? T.emVigor }}</td>
+                          <td>{{ dia(f['vigenciaInicio']) }}</td>
+                          <td>{{ f['vigenciaFim'] ? dia(f['vigenciaFim']) : T.emVigor }}</td>
                           <td>{{ f['sexoId'] ? nomeDe('sexos', f['sexoId']) : T.todos }}</td>
                           <td>
                             {{ f['idadeMinimaDias'] ?? 0 }} {{ T.ate }}
@@ -614,7 +669,7 @@ const filtrada = (qual: string, chave: string) => {
                                 : T.qualquer
                             }}
                           </td>
-                          <td>{{ f['condicao'] }}</td>
+                          <td>{{ rotuloCatalogo(String(f['condicao'] ?? 'nenhuma')) }}</td>
                           <td>
                             {{
                               f['referenciaTexto'] ??
@@ -703,12 +758,21 @@ const filtrada = (qual: string, chave: string) => {
                           @acionar="faixas.splice(i, 1)"
                         />
                       </fieldset>
-                      <SanteBotao :rotulo="T.outraFaixa" @acionar="faixas.push(faixaVazia())" />
-                      <SanteBotao :rotulo="T.novaFaixa" tipo="submit" :desabilitado="faixasComFalha" />
+                      <SanteBotao
+                        v-if="podePermissao('sadt.catalogo.editar')"
+                        :rotulo="T.outraFaixa"
+                        @acionar="faixas.push(faixaVazia())"
+                      />
+                      <SanteBotao
+                        v-if="podePermissao('sadt.catalogo.editar')"
+                        :rotulo="T.novaFaixa"
+                        tipo="submit"
+                        :desabilitado="faixasComFalha"
+                      />
                     </form>
                     <p v-for="fo in v['formulas'] as Linha[]" :key="String(fo['id'])">
-                      {{ fo['vigenciaInicio'] }}: {{ fo['expressao'] }}
-                      {{ fo['vigenciaFim'] ? `(${T.ate} ${fo['vigenciaFim']})` : `(${T.emVigor})` }}
+                      {{ dia(fo['vigenciaInicio']) }}: {{ fo['expressao'] }}
+                      {{ fo['vigenciaFim'] ? `(${T.ate} ${dia(fo['vigenciaFim'])})` : `(${T.emVigor})` }}
                     </p>
                     <form
                       v-if="v['calculado']"
@@ -753,6 +817,7 @@ const filtrada = (qual: string, chave: string) => {
                         </div>
                       </fieldset>
                       <SanteBotao
+                        v-if="podePermissao('sadt.catalogo.editar')"
                         :rotulo="T.maisVariavel"
                         @acionar="(formula['variaveis'] as Linha[]).push(variavelVazia())"
                       />
@@ -763,6 +828,7 @@ const filtrada = (qual: string, chave: string) => {
                         >{{ T.inicio }} <input v-model="formula['vigenciaInicio']" type="date" required
                       /></label>
                       <SanteBotao
+                        v-if="podePermissao('sadt.catalogo.editar')"
                         :rotulo="T.novaFormula"
                         tipo="submit"
                         :desabilitado="Object.keys(falhasFormula).length > 0"
@@ -815,7 +881,7 @@ const filtrada = (qual: string, chave: string) => {
                   step="any"
                   :name="c.k"
               /></label>
-              <SanteBotao :rotulo="T.incluir" tipo="submit" />
+              <SanteBotao v-if="podePermissao('sadt.catalogo.editar')" :rotulo="T.incluir" tipo="submit" />
             </form>
           </section>
           <RespostasTextosExame
@@ -839,8 +905,22 @@ const filtrada = (qual: string, chave: string) => {
 <style scoped>
 .grade {
   display: grid;
-  grid-template-columns: minmax(16rem, 1fr) 3fr;
+  grid-template-columns: minmax(16rem, 1fr) minmax(0, 3fr);
   gap: 1rem;
+}
+.exames {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0;
+  list-style: none;
+}
+.largo {
+  flex: 1 1 100%;
+}
+@media (max-width: 900px) {
+  .grade {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .inativo {
   /* Sem opacidade: a cor secundária do tema mantém o contraste (WCAG AA) do texto e dos botões da linha. */
@@ -867,3 +947,5 @@ fieldset {
   border: 1px solid var(--sgh-borda);
 }
 </style>
+
+<style scoped src="../estilo-formulario.css"></style>

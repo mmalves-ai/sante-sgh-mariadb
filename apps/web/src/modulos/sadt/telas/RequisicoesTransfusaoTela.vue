@@ -34,10 +34,11 @@ import {
 import ErroTransfusao from '../componentes/ErroTransfusao.vue';
 import DialogoCorrecao, { type DadosCorrecao } from '../../enfermagem/componentes/DialogoCorrecao.vue';
 import { novaChave } from '../../enfermagem/api-enfermagem.js';
+import { quando } from '../usar-sadt.js';
 
 const { t } = useI18n();
 const T = (k: string, p?: Record<string, unknown>) => t(`sadt.transfusao.${k}`, p ?? {});
-const hora = (x: string | null) => (x ? x.slice(0, 16).replace('T', ' ') : '—');
+const hora = (x: string | null) => quando(x?.replace(' ', 'T'));
 
 const itens = useQuery({ queryKey: ['transfusao', 'itens'], queryFn: () => lerItens() });
 const filtro = reactive({ estado: '', urgencia: '', de: '', ate: '', termo: '' });
@@ -99,7 +100,7 @@ const opcoesTermo = computed(() => [
   { valor: '', rotulo: T('requisicoes.semTermo') },
   ...(detalhe.value?.termos ?? []).map((x) => ({
     valor: String(x.id),
-    rotulo: `${x.procedimento} · ${x.em.slice(0, 10)}`,
+    rotulo: `${x.procedimento} · ${quando(x.em.slice(0, 10))}`,
   })),
 ]);
 async function abrirRequisicao(item: number): Promise<void> {

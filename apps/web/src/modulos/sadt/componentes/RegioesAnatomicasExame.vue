@@ -5,6 +5,10 @@
 import { SanteBotao, SanteSelecao } from '@sgh/ui';
 import { computed, onMounted, ref, watch } from 'vue';
 import { buscarRegioes, gravarRegiaoExame, type RegiaoTela } from '../../pep/api-terminologia-clinica.js';
+import { pode as podePermissao } from '../../../casca/sessao/pode.js';
+
+/** A mesma permissão que a rota da região exige. */
+const CATALOGO = 'sadt.catalogo.editar';
 
 const props = defineProps<{ exameId: number }>();
 
@@ -104,13 +108,14 @@ async function tornarPadrao(r: RegiaoTela) {
         {{ r.descricao }} ({{ r.codigo }})
         <strong v-if="r.padrao" :data-testid="`regiao-marca-padrao-${r.codigo}`"> · {{ T.padrao }}</strong>
         <SanteBotao
-          v-if="!r.padrao"
+          v-if="!r.padrao && podePermissao(CATALOGO)"
           variante="secundario"
           :rotulo="T.tornarPadrao"
           :data-testid="`regiao-padrao-${r.codigo}`"
           @acionar="tornarPadrao(r)"
         />
         <SanteBotao
+          v-if="podePermissao(CATALOGO)"
           variante="secundario"
           :rotulo="T.retirar"
           :data-testid="`regiao-retirar-${r.codigo}`"
@@ -118,7 +123,12 @@ async function tornarPadrao(r: RegiaoTela) {
         />
       </li>
     </ul>
-    <form class="regioes__nova" data-testid="regioes-ligar" @submit.prevent="ligar">
+    <form
+      v-if="podePermissao(CATALOGO)"
+      class="regioes__nova"
+      data-testid="regioes-ligar"
+      @submit.prevent="ligar"
+    >
       <label
         >{{ T.buscar }}
         <input v-model="busca" type="search" maxlength="100" data-testid="regioes-busca" />
@@ -146,3 +156,5 @@ async function tornarPadrao(r: RegiaoTela) {
   align-items: end;
 }
 </style>
+
+<style scoped src="../estilo-formulario.css"></style>

@@ -339,6 +339,7 @@ const limites = (p: {
           </tbody>
         </table>
         <SanteBotao
+          class="ao-inicio"
           v-if="podeEditar"
           variante="secundario"
           :rotulo="t('sadt.microbiologia.cadastro.novoPainel')"
@@ -479,6 +480,7 @@ const limites = (p: {
           />
           <p v-if="recusaPainel" role="alert" data-testid="painel-recusa">{{ recusaPainel }}</p>
           <SanteBotao
+            class="ao-inicio"
             :rotulo="t('sadt.microbiologia.cadastro.gravarPainel')"
             :desabilitado="
               ocupado || !pItens.length || !!recusaPainel || !pCodigo.trim() || pDescricao.trim().length < 3
@@ -619,6 +621,7 @@ const limites = (p: {
           </div>
           <p v-if="recusaPonto" role="alert" data-testid="ponto-recusa">{{ recusaPonto }}</p>
           <SanteBotao
+            class="ao-inicio"
             :rotulo="t('sadt.microbiologia.cadastro.gravarPonto')"
             :desabilitado="ocupado || !!recusaPonto"
             data-testid="ponto-gravar"
@@ -633,3 +636,5 @@ const limites = (p: {
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+
+<style scoped src="../estilo-formulario.css"></style>

@@ -13,8 +13,10 @@ import {
 import { SanteBotao, SanteSelecao } from '@sgh/ui';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { z } from 'zod';
+import { pode as podePermissao } from '../../../casca/sessao/pode.js';
 import { enviar, ler } from '../../exames/api-exames.js';
 import { novaChave } from '../api-sadt.js';
+import { rotuloCatalogo } from '../rotulos-catalogo.js';
 
 type Linha = Record<string, unknown>;
 type ValorCombo = string | number | null;
@@ -72,7 +74,8 @@ const textoAberto = computed(() => t['codigo'] !== undefined);
 const txt = (v: unknown) => (typeof v === 'string' ? v : v === null || v === undefined ? '' : String(v));
 const ouNulo = (v: unknown) => (txt(v).trim() === '' ? null : txt(v).trim());
 const mensagem = (e: unknown) => (e instanceof Error ? e.message : String(e));
-const opFixas = (xs: readonly string[]) => xs.map((x) => ({ valor: x as ValorCombo, rotulo: x }));
+const opFixas = (xs: readonly string[]) =>
+  xs.map((x) => ({ valor: x as ValorCombo, rotulo: rotuloCatalogo(x) }));
 const opGrupos = computed(() => [
   { valor: '' as ValorCombo, rotulo: T.semGrupo },
   ...grupos.value
@@ -278,7 +281,12 @@ const inativarTexto = (l: Linha) =>
         </button>
       </li>
     </ul>
-    <SanteBotao :rotulo="T.novoGrupo" data-testid="novo-grupo" @acionar="abrirGrupo(null)" />
+    <SanteBotao
+      v-if="podePermissao('sadt.catalogo.editar')"
+      :rotulo="T.novoGrupo"
+      data-testid="novo-grupo"
+      @acionar="abrirGrupo(null)"
+    />
     <form v-if="grupoAberto" class="grupo" data-testid="form-grupo" @submit.prevent="salvarGrupo">
       <label>{{ T.codigo }} <input v-model="g['codigo']" name="codigo" maxlength="30" required /></label>
       <label
@@ -377,6 +385,7 @@ const inativarTexto = (l: Linha) =>
         </tbody>
       </table>
       <SanteBotao
+        v-if="podePermissao('sadt.catalogo.editar')"
         :rotulo="T.maisResposta"
         data-testid="mais-resposta"
         @acionar="respostas.push(respostaVazia())"
@@ -385,6 +394,7 @@ const inativarTexto = (l: Linha) =>
         <li v-for="(f, i) in falhasGrupo" :key="i">{{ f.mensagem }}</li>
       </ul>
       <SanteBotao
+        v-if="podePermissao('sadt.catalogo.editar')"
         :rotulo="T.gravarGrupo"
         tipo="submit"
         :desabilitado="falhasGrupo.length > 0"
@@ -398,16 +408,26 @@ const inativarTexto = (l: Linha) =>
         <span
           >{{ x['descricao'] }}<template v-if="x['mnemonico']"> · {{ x['mnemonico'] }}</template></span
         >
-        <SanteBotao :rotulo="T.editar" :data-testid="`alterar-texto-${x['id']}`" @acionar="abrirTexto(x)" />
         <SanteBotao
-          v-if="x['ativo']"
+          v-if="podePermissao('sadt.catalogo.editar')"
+          :rotulo="T.editar"
+          :data-testid="`alterar-texto-${x['id']}`"
+          @acionar="abrirTexto(x)"
+        />
+        <SanteBotao
+          v-if="x['ativo'] && podePermissao('sadt.catalogo.editar')"
           :rotulo="T.inativar"
           :data-testid="`inativar-texto-${x['id']}`"
           @acionar="inativarTexto(x)"
         />
       </li>
     </ul>
-    <SanteBotao :rotulo="T.novoTexto" data-testid="novo-texto" @acionar="abrirTexto(null)" />
+    <SanteBotao
+      v-if="podePermissao('sadt.catalogo.editar')"
+      :rotulo="T.novoTexto"
+      data-testid="novo-texto"
+      @acionar="abrirTexto(null)"
+    />
     <form v-if="textoAberto" class="texto" data-testid="form-texto" @submit.prevent="salvarTexto">
       <label>{{ T.codigo }} <input v-model="t['codigo']" name="codigo" maxlength="30" required /></label>
       <label
@@ -435,6 +455,7 @@ const inativarTexto = (l: Linha) =>
         <li v-for="(f, i) in falhasTexto" :key="i">{{ f.mensagem }}</li>
       </ul>
       <SanteBotao
+        v-if="podePermissao('sadt.catalogo.editar')"
         :rotulo="T.gravarTexto"
         tipo="submit"
         :desabilitado="falhasTexto.length > 0"
@@ -474,3 +495,5 @@ table {
   width: 100%;
 }
 </style>
+
+<style scoped src="../estilo-formulario.css"></style>

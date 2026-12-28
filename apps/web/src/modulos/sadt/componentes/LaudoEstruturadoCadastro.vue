@@ -24,7 +24,9 @@ import {
   type LaudoEstruturado,
   lerLaudoEstruturado,
 } from '../api-laudo-estruturado.js';
+import { pode as podePermissao } from '../../../casca/sessao/pode.js';
 import { novaChave } from '../api-sadt.js';
+import { quando } from '../usar-sadt.js';
 
 type ValorCombo = string | number | null;
 const props = defineProps<{ exameId: number }>();
@@ -364,7 +366,7 @@ const idadeTexto = (f: FaixaCadastro) =>
 const faixaTexto = (f: FaixaCadastro) =>
   `${sexoDe(f.sexoId)}${idadeTexto(f)} · ${f.referenciaMinima ?? '…'}–${f.referenciaMaxima ?? '…'}${
     f.indexadaSuperficie ? ' /m²' : ''
-  } · ${T.vigente} ${f.vigenciaInicio}${f.vigenciaFim ? ` ${T.ate} ${f.vigenciaFim}` : ''}`;
+  } · ${T.vigente} ${quando(f.vigenciaInicio)}${f.vigenciaFim ? ` ${T.ate} ${quando(f.vigenciaFim)}` : ''}`;
 
 // ── Fórmula ──
 const variaveis = computed(() =>
@@ -464,6 +466,7 @@ const gravarFormula = () =>
           >{{ T.ordem }} <input v-model="s.ordem" type="number" min="1" data-testid="le-secao-ordem"
         /></label>
         <SanteBotao
+          v-if="podePermissao('sadt.catalogo.editar')"
           :rotulo="T.incluirSecao"
           tipo="submit"
           :desabilitado="pendSecao.length > 0"
@@ -504,6 +507,7 @@ const gravarFormula = () =>
             <td class="linha">
               <template v-if="x.ativo">
                 <SanteBotao
+                  v-if="podePermissao('sadt.catalogo.editar')"
                   :rotulo="T.alterar"
                   :data-testid="`le-alterar-${x.codigo}`"
                   @acionar="editarMedida(x)"
@@ -514,6 +518,7 @@ const gravarFormula = () =>
                   @acionar="detalhar(x)"
                 />
                 <SanteBotao
+                  v-if="podePermissao('sadt.catalogo.editar')"
                   :rotulo="T.inativar"
                   :desabilitado="usadaEmFormula(x.id)"
                   :data-testid="`le-inativar-${x.codigo}`"
@@ -532,7 +537,7 @@ const gravarFormula = () =>
           <li v-for="f in medidaAberta.faixas" :key="f.id" :class="{ inativo: !f.ativo }">
             {{ faixaTexto(f) }}
             <SanteBotao
-              v-if="f.ativo && !f.vigenciaFim"
+              v-if="f.ativo && !f.vigenciaFim && podePermissao('sadt.catalogo.editar')"
               :rotulo="T.encerrar"
               :data-testid="`le-faixa-encerrar-${f.id}`"
               @acionar="encerrarFaixa(f)"
@@ -563,6 +568,7 @@ const gravarFormula = () =>
             >{{ T.inicio }} <input v-model="fx.inicio" type="date" data-testid="le-faixa-inicio"
           /></label>
           <SanteBotao
+            v-if="podePermissao('sadt.catalogo.editar')"
             :rotulo="T.incluirFaixa"
             tipo="submit"
             :desabilitado="pendFaixa.length > 0"
@@ -578,8 +584,8 @@ const gravarFormula = () =>
           <p v-if="!medidaAberta.formulas.length" data-testid="le-sem-formula">{{ T.semFormula }}</p>
           <ul v-else data-testid="le-formulas">
             <li v-for="f in medidaAberta.formulas" :key="f.id">
-              <code>{{ f.expressao }}</code> · {{ T.vigente }} {{ f.vigenciaInicio
-              }}<template v-if="f.vigenciaFim"> {{ T.ate }} {{ f.vigenciaFim }}</template>
+              <code>{{ f.expressao }}</code> · {{ T.vigente }} {{ quando(f.vigenciaInicio)
+              }}<template v-if="f.vigenciaFim"> {{ T.ate }} {{ quando(f.vigenciaFim) }}</template>
             </li>
           </ul>
           <form data-testid="le-form-formula" @submit.prevent="gravarFormula">
@@ -591,6 +597,7 @@ const gravarFormula = () =>
               >{{ T.inicio }} <input v-model="fo.inicio" type="date" data-testid="le-formula-inicio"
             /></label>
             <SanteBotao
+              v-if="podePermissao('sadt.catalogo.editar')"
               :rotulo="T.gravarFormula"
               tipo="submit"
               :desabilitado="pendFormula.length > 0"
@@ -635,12 +642,18 @@ const gravarFormula = () =>
           {{ T.obrigatoria }}</label
         >
         <SanteBotao
+          v-if="podePermissao('sadt.catalogo.editar')"
           :rotulo="T.gravarMedida"
           tipo="submit"
           :desabilitado="pendMedida.length > 0"
           data-testid="le-medida-gravar"
         />
-        <SanteBotao v-if="g.id" :rotulo="T.novaMedida" data-testid="le-medida-nova" @acionar="novaMedida" />
+        <SanteBotao
+          v-if="g.id && podePermissao('sadt.catalogo.editar')"
+          :rotulo="T.novaMedida"
+          data-testid="le-medida-nova"
+          @acionar="novaMedida"
+        />
       </form>
       <p
         v-if="(g.codigo || g.descricao) && pendMedida.length"
@@ -683,3 +696,5 @@ table {
   width: 100%;
 }
 </style>
+
+<style scoped src="../estilo-formulario.css"></style>

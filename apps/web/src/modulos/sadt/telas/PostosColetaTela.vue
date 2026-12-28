@@ -7,6 +7,7 @@ import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
+import { pode as podePermissao } from '../../../casca/sessao/pode.js';
 import { lerMotivosPedido } from '../api-pedido.js';
 import {
   type CorpoPosto,
@@ -20,6 +21,7 @@ import {
 } from '../api-posto-coleta.js';
 import { novaChave } from '../api-sadt.js';
 import ErroSadt from '../componentes/ErroSadt.vue';
+import SoConsulta from '../componentes/SoConsulta.vue';
 
 const { t } = useI18n();
 const cliente = useQueryClient();
@@ -106,6 +108,7 @@ const situar = (p: PostoDeColeta) =>
 <template>
   <section class="postos" data-testid="postos-coleta">
     <h1>{{ t('sadt.pedido.postos.titulo') }}</h1>
+    <SoConsulta permissao="sadt.catalogo.editar" />
     <p>{{ t('sadt.pedido.postos.ajuda') }}</p>
     <RouterLink to="/sadt/recoletas" data-testid="postos-voltar">{{
       t('sadt.pedido.postos.voltar')
@@ -165,12 +168,18 @@ const situar = (p: PostoDeColeta) =>
     </p>
     <div class="linha">
       <SanteBotao
+        v-if="podePermissao('sadt.catalogo.editar')"
         :rotulo="t('sadt.pedido.postos.salvar')"
         :desabilitado="problema !== null"
         data-testid="posto-salvar"
         @acionar="gravar"
       />
-      <SanteBotao :rotulo="t('sadt.pedido.postos.limpar')" data-testid="posto-limpar" @acionar="limpar" />
+      <SanteBotao
+        v-if="podePermissao('sadt.catalogo.editar')"
+        :rotulo="t('sadt.pedido.postos.limpar')"
+        data-testid="posto-limpar"
+        @acionar="limpar"
+      />
     </div>
     <p v-if="mensagem" role="status" data-testid="posto-mensagem">{{ mensagem }}</p>
     <ErroSadt v-if="erro" :erro="erro" />
@@ -194,11 +203,13 @@ const situar = (p: PostoDeColeta) =>
       </p>
       <div class="linha">
         <SanteBotao
+          v-if="podePermissao('sadt.catalogo.editar')"
           :rotulo="t('sadt.pedido.postos.editar')"
           :data-testid="`posto-editar-${p.id}`"
           @acionar="editar(p)"
         />
         <SanteBotao
+          v-if="podePermissao('sadt.catalogo.editar')"
           :rotulo="p.ativo ? t('sadt.pedido.postos.inativar') : t('sadt.pedido.postos.reativar')"
           :data-testid="`posto-situar-${p.id}`"
           @acionar="situar(p)"
@@ -220,3 +231,5 @@ const situar = (p: PostoDeColeta) =>
   align-items: end;
 }
 </style>
+
+<style scoped src="../estilo-formulario.css"></style>

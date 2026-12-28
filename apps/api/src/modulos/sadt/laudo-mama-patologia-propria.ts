@@ -59,6 +59,7 @@ import {
 } from '@sgh/dominio-sadt';
 import { ErroOperacao, garantirSequencia, type Leitor, type TxOperacao } from '@sgh/nucleo';
 import { z } from 'zod';
+import { dataIsoReal } from './data-iso.js';
 import {
   bool,
   type ContextoPortaPropria,
@@ -192,7 +193,7 @@ const DO_USUARIO = `(pr.pessoa_fisica_id = u.pessoa_fisica_id OR EXISTS (SELECT 
     AND (v.vigencia_fim IS NULL OR v.vigencia_fim >= CURRENT_DATE)))`;
 /** O laudo vigente do exame: o retificado e o cancelado ficam no histórico. */
 const VIGENTE = "situacao NOT IN ('retificado','cancelado') AND excluido_em IS NULL";
-const data = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const data = dataIsoReal;
 const esquemaFila = z.object({ de: data, ate: data, tipo: z.enum(['mama', 'anatomopatologico']) }).strict();
 const esquemaPeriodo = z.object({ de: data, ate: data }).strict();
 

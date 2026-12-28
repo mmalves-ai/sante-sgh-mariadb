@@ -14,6 +14,7 @@ import { SanteAlerta, SanteBotao, SanteSelecao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { pode as podePermissao } from '../../../casca/sessao/pode.js';
 import MensagemErro from '../../../casca/MensagemErro.vue';
 import { codigoDaRecusa, novaChave } from '../../exames/api-exames.js';
 import {
@@ -28,6 +29,7 @@ import {
   salvarDeParaExame,
   salvarInterfaceEquipamento,
 } from '../api-interfaces-equipamento.js';
+import SoConsulta from '../../sadt/componentes/SoConsulta.vue';
 
 const { t, te } = useI18n();
 const cliente = useQueryClient();
@@ -337,6 +339,7 @@ const quando = (v: string | null) => (v ? new Date(v).toLocaleString('pt-BR') : 
 <template>
   <section class="interfaces" aria-labelledby="interfaces-titulo" data-testid="tela-interfaces">
     <h1 id="interfaces-titulo">{{ t('integracoes.interfaces.titulo') }}</h1>
+    <SoConsulta permissao="sadt.catalogo.editar" />
     <p>{{ t('integracoes.interfaces.texto') }}</p>
     <p v-if="mensagem" role="status" data-testid="interfaces-mensagem">{{ mensagem }}</p>
     <div v-if="recusa" role="alert" data-testid="interfaces-recusa">
@@ -346,7 +349,7 @@ const quando = (v: string | null) => (v ? new Date(v).toLocaleString('pt-BR') : 
     <MensagemErro v-if="lista.isError.value" :erro="lista.error.value" />
 
     <SanteBotao
-      v-if="!editando"
+      v-if="!editando && podePermissao('sadt.catalogo.editar')"
       :rotulo="t('integracoes.interfaces.nova')"
       data-testid="interface-nova"
       @acionar="novo"
@@ -463,6 +466,7 @@ const quando = (v: string | null) => (v ? new Date(v).toLocaleString('pt-BR') : 
       </ul>
       <div class="linha">
         <SanteBotao
+          v-if="podePermissao('sadt.catalogo.editar')"
           :rotulo="t('integracoes.interfaces.gravar')"
           :desabilitado="problemas.length > 0"
           data-testid="interface-gravar"
@@ -531,6 +535,7 @@ const quando = (v: string | null) => (v ? new Date(v).toLocaleString('pt-BR') : 
               @acionar="selecionada = i.id"
             />
             <SanteBotao
+              v-if="podePermissao('sadt.catalogo.editar')"
               :rotulo="t('integracoes.interfaces.editar')"
               variante="secundario"
               :data-testid="`interface-editar-${i.id}`"
@@ -563,6 +568,7 @@ const quando = (v: string | null) => (v ? new Date(v).toLocaleString('pt-BR') : 
             {{ t('integracoes.interfaces.dePara.enviaAnalitos') }}</label
           >
           <SanteBotao
+            v-if="podePermissao('sadt.catalogo.editar')"
             :rotulo="t('integracoes.interfaces.incluir')"
             :desabilitado="!dpExameValido"
             data-testid="depara-exame-incluir"
@@ -581,7 +587,7 @@ const quando = (v: string | null) => (v ? new Date(v).toLocaleString('pt-BR') : 
             {{ x.exameNome }} · {{ x.codigo }}
             <span v-if="!x.editavel"> · {{ t('integracoes.interfaces.dePara.daCarga') }}</span>
             <SanteBotao
-              v-else
+              v-else-if="podePermissao('sadt.catalogo.editar')"
               :rotulo="x.ativo ? t('integracoes.interfaces.inativar') : t('integracoes.interfaces.reativar')"
               variante="secundario"
               @acionar="alternarExame(x)"
@@ -615,6 +621,7 @@ const quando = (v: string | null) => (v ? new Date(v).toLocaleString('pt-BR') : 
             }}<input v-model="dpAnalito.casas" inputmode="numeric" maxlength="1"
           /></label>
           <SanteBotao
+            v-if="podePermissao('sadt.catalogo.editar')"
             :rotulo="t('integracoes.interfaces.incluir')"
             :desabilitado="!dpAnalitoValido"
             data-testid="depara-analito-incluir"
@@ -626,6 +633,7 @@ const quando = (v: string | null) => (v ? new Date(v).toLocaleString('pt-BR') : 
             {{ x.analitoNome }} ·
             {{ t('integracoes.interfaces.dePara.resumoAnalito', { codigo: x.codigo, fator: x.fator }) }}
             <SanteBotao
+              v-if="podePermissao('sadt.catalogo.editar')"
               :rotulo="x.ativo ? t('integracoes.interfaces.inativar') : t('integracoes.interfaces.reativar')"
               variante="secundario"
               @acionar="alternarAnalito(x)"
@@ -647,7 +655,11 @@ const quando = (v: string | null) => (v ? new Date(v).toLocaleString('pt-BR') : 
               · {{ t('integracoes.interfaces.mensagens.pendencia') }}: {{ g.erro }}</template
             >
             <SanteBotao
-              v-if="g.direcao === 'entrada' && (g.situacao === 'erro' || g.situacao === 'pendente')"
+              v-if="
+                g.direcao === 'entrada' &&
+                (g.situacao === 'erro' || g.situacao === 'pendente') &&
+                podePermissao('sadt.resultado.digitar')
+              "
               :rotulo="t('integracoes.interfaces.mensagens.reprocessar')"
               :data-testid="`mensagem-reprocessar-${g.id}`"
               @acionar="reprocessar(g.id)"
@@ -690,3 +702,5 @@ td {
   margin: 0;
 }
 </style>
+
+<style scoped src="../../sadt/estilo-formulario.css"></style>

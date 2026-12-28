@@ -155,6 +155,9 @@ export const ERRO_BANCO = Object.freeze({
   ROW_IS_REFERENCED_OLD: 1217,
   NO_REFERENCED_ROW_OLD: 1216,
   DATA_TOO_LONG: 1406,
+  /** Número fora do limite da coluna e data ou valor que a coluna não aceita. */
+  OUT_OF_RANGE: 1264,
+  VALOR_INCORRETO: 1292,
   ROW_IS_REFERENCED: 1451,
   NO_REFERENCED_ROW: 1452,
   STATEMENT_TIMEOUT: 1969,
@@ -252,6 +255,12 @@ export function restricaoViolada(erro: unknown): RestricaoViolada | null {
       return { tipo: 'nulo', nome: pegar(new RegExp(`Column '${NOME}'`)) };
     case ERRO_BANCO.DATA_TOO_LONG:
       return { tipo: 'tamanho', nome: pegar(new RegExp(`column '${NOME}'`, 'i')) };
+    // Só com a coluna na mensagem: o mesmo 1292 numa conta ou num filtro é defeito do comando, não dado de quem digitou.
+    case ERRO_BANCO.OUT_OF_RANGE:
+    case ERRO_BANCO.VALOR_INCORRETO: {
+      const coluna = pegar(new RegExp(`column (?:\`[^\`]+\`\\.)*['\`]${NOME}['\`]`, 'i'));
+      return coluna ? { tipo: 'tamanho', nome: coluna } : null;
+    }
     default:
       return null;
   }

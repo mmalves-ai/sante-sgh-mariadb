@@ -30,6 +30,7 @@ import {
 } from '@sgh/nucleo';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { dataIsoReal } from '../data-iso.js';
 import { FUSO_PADRAO, relogioNoFuso } from '../../exames/relogio.js';
 import type { NucleoSadt } from '../porta-propria.js';
 import type { ContextoSadt } from '../porta.js';
@@ -49,7 +50,7 @@ const instante = (v: unknown): Date => (v instanceof Date ? v : new Date(`${Stri
 // ── Cadastro: entradas ─────────────────────────────────────────────────────────────────────────────────────────
 
 const id = z.number().int().positive();
-const data = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const data = dataIsoReal;
 const acao = z.enum(['bloquear', 'alertar', 'exigir_justificativa']);
 
 export const esquemaCota = z.object({

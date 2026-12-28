@@ -835,6 +835,10 @@ const quando = (s: string | null) =>
 .erro-campo {
   color: var(--sgh-alerta);
 }
+/* Sem exame aberto, a fila ocupa a tela inteira. */
+.colunas:not(:has(> :nth-child(2))) {
+  grid-template-columns: minmax(0, 1fr);
+}
 @media (max-width: 60rem) {
   .colunas {
     grid-template-columns: 1fr;

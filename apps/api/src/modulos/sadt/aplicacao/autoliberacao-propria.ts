@@ -33,6 +33,7 @@ import {
 } from '@sgh/nucleo';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { dataIsoReal } from '../data-iso.js';
 import type { NucleoSadt } from '../porta-propria.js';
 import type { ContextoSadt } from '../porta.js';
 
@@ -264,7 +265,7 @@ export async function retidoParaConferencia(tx: Leitor, resultado: number): Prom
 // ── Cadastro e fila ────────────────────────────────────────────────────────────────────────────────────────────
 
 const id = z.number().int().positive();
-const data = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const data = dataIsoReal;
 const decimal = z.number().finite().nullable().default(null);
 
 export const esquemaCondicao = z

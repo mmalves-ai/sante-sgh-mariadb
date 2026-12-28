@@ -208,7 +208,7 @@ export async function versaoDoLaudo(l: Leitor, est: number, item: number, numero
 export async function modelosParaManutencao(l: Leitor, est: number, profissional: number | null) {
   const itens = (
     await l.consultar(
-      `SELECT m.id, m.codigo, m.nome, m.tipo, m.atalho, m.texto, m.ativo, m.exame_id, m.setor_diagnostico_id,
+      `SELECT m.id, m.versao, m.codigo, m.nome, m.tipo, m.atalho, m.texto, m.ativo, m.exame_id, m.setor_diagnostico_id,
               m.profissional_id, ex.nome AS exame_nome, sd.nome AS setor_nome
          FROM modelo_laudo m LEFT JOIN exame ex ON ex.id = m.exame_id
          LEFT JOIN setor_diagnostico sd ON sd.id = m.setor_diagnostico_id
@@ -219,6 +219,7 @@ export async function modelosParaManutencao(l: Leitor, est: number, profissional
     )
   ).map((r) => ({
     id: n(r['id']),
+    versao: n(r['versao']),
     codigo: texto(r['codigo']),
     nome: texto(r['nome']),
     tipo: texto(r['tipo']),

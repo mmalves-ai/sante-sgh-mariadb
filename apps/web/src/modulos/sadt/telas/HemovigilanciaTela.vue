@@ -12,10 +12,11 @@ import { computed, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { lerHemovigilancia, lerNotificacao, marcarNotificada } from '../api-transfusao.js';
 import ErroTransfusao from '../componentes/ErroTransfusao.vue';
+import { quando } from '../usar-sadt.js';
 
 const { t } = useI18n();
 const T = (k: string, p?: Record<string, unknown>) => t(`sadt.transfusao.${k}`, p ?? {});
-const hora = (x: string | null) => (x ? x.slice(0, 16).replace('T', ' ') : '—');
+const hora = (x: string | null) => quando(x?.replace(' ', 'T'));
 const periodo = reactive({ de: '', ate: '' });
 const aplicado = ref({ de: '', ate: '' });
 const dados = useQuery({
@@ -97,7 +98,9 @@ async function registrarEnvio(): Promise<void> {
     <ErroTransfusao v-if="dados.isError.value" :erro="dados.error.value" />
     <p v-else-if="!h" role="status">{{ T('carregando') }}</p>
     <template v-else>
-      <p class="secundario">{{ T('reacao.periodo') }}: {{ T('intervalo', { de: h.de, ate: h.ate }) }}</p>
+      <p class="secundario">
+        {{ T('reacao.periodo') }}: {{ T('intervalo', { de: quando(h.de), ate: quando(h.ate) }) }}
+      </p>
       <section aria-labelledby="hv-ind">
         <h2 id="hv-ind">{{ T('reacao.indicadores') }}</h2>
         <table class="tabela" data-testid="hv-indicadores">

@@ -718,3 +718,5 @@ td {
   }
 }
 </style>
+
+<style scoped src="../estilo-formulario.css"></style>

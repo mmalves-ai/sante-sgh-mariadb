@@ -1,0 +1,42 @@
+/* Formulário das telas do diagnóstico: rótulo em cima do campo, como nos componentes; caixa de marcação ao lado do
+   texto e com alvo de 24 px. Importado como estilo da própria tela (scoped). */
+label:has(> input:not([type='checkbox'], [type='radio']), > textarea, > select, > .sgh-selecao) {
+  display: inline-grid;
+  gap: var(--sgh-espaco-1);
+  align-content: end;
+  min-width: 0;
+  max-width: 100%;
+  font-weight: 600;
+}
+label:has(> textarea) {
+  display: grid;
+}
+label > :is(input, textarea, small) {
+  font-weight: 400;
+}
+label:has(> input[type='checkbox'], > input[type='radio']) {
+  display: inline-flex;
+  gap: var(--sgh-espaco-1);
+  align-items: center;
+  min-height: var(--sgh-alvo-minimo);
+  font-weight: 400;
+}
+label > input:is([type='checkbox'], [type='radio']) {
+  flex: none;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  margin: 0;
+}
+fieldset {
+  border: 1px solid var(--sgh-borda);
+  border-radius: 6px;
+  padding: var(--sgh-espaco-2);
+}
+[role='tab'][aria-selected='true'] {
+  font-weight: 600;
+  border-bottom: 2px solid var(--sgh-primaria);
+}
+/* Botão solto numa grade: do tamanho do texto, não da linha inteira. */
+.ao-inicio {
+  justify-self: start;
+}

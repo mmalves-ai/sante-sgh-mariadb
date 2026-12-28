@@ -34,10 +34,11 @@ import {
 } from '../api-agencia.js';
 import ErroTransfusao from '../componentes/ErroTransfusao.vue';
 import { novaChave } from '../../enfermagem/api-enfermagem.js';
+import { quando } from '../usar-sadt.js';
 
 const { t } = useI18n();
 const T = (k: string, p?: Record<string, unknown>) => t(`sadt.agencia.${k}`, p ?? {});
-const hora = (x: string | null) => (x ? x.slice(0, 16).replace('T', ' ') : '—');
+const hora = (x: string | null) => quando(x?.replace(' ', 'T'));
 const rotuloEstado = (c: string) => ESTADOS_IMUNO.find((x) => x.codigo === c)?.rotulo ?? c;
 const rotuloTipo = (c: TipoExameImuno) => TIPOS_EXAME_IMUNO.find((x) => x.codigo === c)?.rotulo ?? c;
 

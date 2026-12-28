@@ -20,6 +20,7 @@ import {
   liberarRetido,
   type RetidoNaFila,
 } from '../api-autoliberacao.js';
+import { pode as podePermissao } from '../../../casca/sessao/pode.js';
 import { codigoDaRecusa, novaChave } from '../api-sadt.js';
 import ErroSadt from '../componentes/ErroSadt.vue';
 
@@ -334,6 +335,7 @@ const resumoCondicao = (c: {
             }}</span>
             <span v-if="r.interferentes.length"> ({{ r.interferentes.join(', ') }})</span>
             <SanteBotao
+              v-if="podePermissao('sadt.resultado.liberar')"
               :rotulo="t('sadt.autoliberacao.fila.liberar')"
               data-testid="autolib-liberar"
               @acionar="liberar(r)"
@@ -409,6 +411,7 @@ const resumoCondicao = (c: {
         /></label>
         <label>{{ t('sadt.autoliberacao.campos.sexo') }}<input v-model="regra.sexo" maxlength="1" /></label>
         <SanteBotao
+          v-if="podePermissao('sadt.catalogo.editar')"
           :rotulo="t('sadt.autoliberacao.incluir')"
           :desabilitado="!regraValida"
           data-testid="regra-incluir"
@@ -429,7 +432,7 @@ const resumoCondicao = (c: {
           {{ r.condicoes.map(resumoCondicao).join('; ') }}
           <span v-if="!r.ativo"> · {{ t('sadt.autoliberacao.inativa') }}</span>
           <SanteBotao
-            v-else
+            v-else-if="podePermissao('sadt.catalogo.editar')"
             variante="secundario"
             :rotulo="t('sadt.autoliberacao.desativar')"
             @acionar="desativar('regras', r.id)"
@@ -467,6 +470,7 @@ const resumoCondicao = (c: {
         />
         <label>{{ t('sadt.autoliberacao.campos.inicio') }}<input v-model="delta.inicio" type="date" /></label>
         <SanteBotao
+          v-if="podePermissao('sadt.catalogo.editar')"
           :rotulo="t('sadt.autoliberacao.incluir')"
           :desabilitado="!deltaValido"
           data-testid="delta-incluir"
@@ -486,7 +490,7 @@ const resumoCondicao = (c: {
           {{ t(`sadt.autoliberacao.acoesDelta.${d.acao}`) }}
           <span v-if="!d.ativo"> · {{ t('sadt.autoliberacao.inativa') }}</span>
           <SanteBotao
-            v-else
+            v-else-if="podePermissao('sadt.catalogo.editar')"
             variante="secundario"
             :rotulo="t('sadt.autoliberacao.desativar')"
             @acionar="desativar('limites-delta', d.id)"
@@ -534,6 +538,7 @@ const resumoCondicao = (c: {
           {{ t('sadt.autoliberacao.campos.bloqueia') }}</label
         >
         <SanteBotao
+          v-if="podePermissao('sadt.catalogo.editar')"
           :rotulo="t('sadt.autoliberacao.incluir')"
           :desabilitado="!interfValido"
           data-testid="interf-incluir"
@@ -553,7 +558,7 @@ const resumoCondicao = (c: {
           {{ t(`sadt.autoliberacao.efeitos.${i.efeito}`) }}
           <span v-if="!i.ativo"> · {{ t('sadt.autoliberacao.inativa') }}</span>
           <SanteBotao
-            v-else
+            v-else-if="podePermissao('sadt.catalogo.editar')"
             variante="secundario"
             :rotulo="t('sadt.autoliberacao.desativar')"
             @acionar="desativar('interferentes', i.id)"
@@ -586,3 +591,5 @@ label {
   opacity: 0.6;
 }
 </style>
+
+<style scoped src="../estilo-formulario.css"></style>

@@ -29,6 +29,7 @@ import {
 } from '@sgh/nucleo';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { dataIsoReal } from '../data-iso.js';
 import { civil, FUSO_PADRAO, instanteCivil, relogioNoFuso } from '../../exames/relogio.js';
 import type { NucleoSadt } from '../porta-propria.js';
 import type { ContextoSadt } from '../porta.js';
@@ -56,7 +57,7 @@ export const LIMITE_DA_FILA = 200;
 const LIMITE_DA_BUSCA = 30;
 
 const id = z.number().int().positive();
-const data = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const data = dataIsoReal;
 
 export const esquemaEscalaExecucao = z.object({
   setor: id,

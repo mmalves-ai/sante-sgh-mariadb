@@ -16,8 +16,10 @@ import {
   lerOpcoesCatalogo,
   listarLimites,
 } from '../api-limites.js';
+import { pode as podePermissao } from '../../../casca/sessao/pode.js';
 import { novaChave } from '../api-sadt.js';
 import ErroSadt from '../componentes/ErroSadt.vue';
+import SoConsulta from '../componentes/SoConsulta.vue';
 
 const { t } = useI18n();
 const cliente = useQueryClient();
@@ -210,6 +212,7 @@ const desativar = (tipo: 'cota' | 'intervalo' | 'resultado', id: number) =>
 <template>
   <section class="limites" data-testid="limites-exame">
     <h1>{{ t('sadt.limites.titulo') }}</h1>
+    <SoConsulta permissao="sadt.catalogo.editar" />
     <p>{{ t('sadt.limites.explicacao') }}</p>
     <p v-if="mensagem" role="status" data-testid="limites-mensagem">{{ mensagem }}</p>
     <ErroSadt v-if="erro" :erro="erro" />
@@ -257,6 +260,7 @@ const desativar = (tipo: 'cota' | 'intervalo' | 'resultado', id: number) =>
         /></label>
         <label>{{ t('sadt.limites.fim') }}<input v-model="cota.fim" type="date" /></label>
         <SanteBotao
+          v-if="podePermissao('sadt.catalogo.editar')"
           :rotulo="t('sadt.limites.incluir')"
           :desabilitado="!cotaValida"
           data-testid="cota-incluir"
@@ -280,7 +284,11 @@ const desativar = (tipo: 'cota' | 'intervalo' | 'resultado', id: number) =>
           </template>
           <template v-if="c.percentualLimite !== null"> · {{ c.percentualLimite }}%</template>
           <span v-if="!c.ativo"> · {{ t('sadt.limites.inativa') }}</span>
-          <SanteBotao v-else :rotulo="t('sadt.limites.desativar')" @acionar="desativar('cota', c.id)" />
+          <SanteBotao
+            v-else-if="podePermissao('sadt.catalogo.editar')"
+            :rotulo="t('sadt.limites.desativar')"
+            @acionar="desativar('cota', c.id)"
+          />
         </li>
       </ul>
     </fieldset>
@@ -308,6 +316,7 @@ const desativar = (tipo: 'cota' | 'intervalo' | 'resultado', id: number) =>
         <SanteSelecao v-model="intervalo.acao" :rotulo="t('sadt.limites.acao')" :opcoes="acoes" />
         <label>{{ t('sadt.limites.mensagem') }}<input v-model="intervalo.mensagem" maxlength="500" /></label>
         <SanteBotao
+          v-if="podePermissao('sadt.catalogo.editar')"
           :rotulo="t('sadt.limites.incluir')"
           :desabilitado="!intervaloValido"
           data-testid="intervalo-incluir"
@@ -330,7 +339,11 @@ const desativar = (tipo: 'cota' | 'intervalo' | 'resultado', id: number) =>
           ·
           {{ t(`sadt.limites.acoes.${r.acao}`) }}
           <span v-if="!r.ativo"> · {{ t('sadt.limites.inativa') }}</span>
-          <SanteBotao v-else :rotulo="t('sadt.limites.desativar')" @acionar="desativar('intervalo', r.id)" />
+          <SanteBotao
+            v-else-if="podePermissao('sadt.catalogo.editar')"
+            :rotulo="t('sadt.limites.desativar')"
+            @acionar="desativar('intervalo', r.id)"
+          />
         </li>
       </ul>
     </fieldset>
@@ -356,6 +369,7 @@ const desativar = (tipo: 'cota' | 'intervalo' | 'resultado', id: number) =>
         <label>{{ t('sadt.limites.mensagem') }}<input v-model="resultado.mensagem" maxlength="500" /></label>
         <label><input v-model="resultado.global" type="checkbox" /> {{ t('sadt.limites.global') }}</label>
         <SanteBotao
+          v-if="podePermissao('sadt.catalogo.editar')"
           :rotulo="t('sadt.limites.incluir')"
           :desabilitado="!resultadoValido"
           @acionar="gravarResultado"
@@ -373,7 +387,11 @@ const desativar = (tipo: 'cota' | 'intervalo' | 'resultado', id: number) =>
             }}</span></template
           >
           <span v-if="!b.ativo"> · {{ t('sadt.limites.inativa') }}</span>
-          <SanteBotao v-else :rotulo="t('sadt.limites.desativar')" @acionar="desativar('resultado', b.id)" />
+          <SanteBotao
+            v-else-if="podePermissao('sadt.catalogo.editar')"
+            :rotulo="t('sadt.limites.desativar')"
+            @acionar="desativar('resultado', b.id)"
+          />
         </li>
       </ul>
     </fieldset>
@@ -399,3 +417,5 @@ label {
   opacity: 0.6;
 }
 </style>
+
+<style scoped src="../estilo-formulario.css"></style>

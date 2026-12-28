@@ -9,6 +9,7 @@ import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
 import type { ResultadoBuscaPaciente } from '@sgh/contratos';
+import { pode as podePermissao } from '../../../casca/sessao/pode.js';
 import { buscarPacientes } from '../../cadastro/api-cadastro.js';
 import {
   type AtendimentoConversao,
@@ -343,6 +344,7 @@ async function converter(id: number): Promise<void> {
           @acionar="itens.push({ exame: '', quantidade: '1', valor: '' })"
         />
         <SanteBotao
+          v-if="podePermissao('sadt.orcamento.criar')"
           :rotulo="t('sadt.gravar')"
           :desabilitado="ocupado || !previa || (!paciente && nome.trim().length < 3)"
           data-testid="orcamento-gravar"
@@ -386,6 +388,7 @@ async function converter(id: number): Promise<void> {
       </p>
       <div v-if="o.situacao === 'aberto'" class="filtros">
         <SanteBotao
+          v-if="podePermissao('sadt.orcamento.converter')"
           variante="secundario"
           :rotulo="t('sadt.orcamentos.verAtendimentos')"
           :data-testid="`orcamento-atendimentos-${o.id}`"
@@ -457,6 +460,7 @@ async function converter(id: number): Promise<void> {
         </template>
         <p v-else class="secundario">{{ t('sadt.orcamentos.semAvisos') }}</p>
         <SanteBotao
+          v-if="podePermissao('sadt.orcamento.converter')"
           :rotulo="t('sadt.orcamentos.converter')"
           :desabilitado="ocupado || !podeConverter(o.id)"
           :data-testid="`orcamento-converter-${o.id}`"

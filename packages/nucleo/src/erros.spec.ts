@@ -70,6 +70,30 @@ describe('erros do núcleo', () => {
       tipo: 'tamanho',
       nome: 'codigo',
     });
+    // Número fora do limite e data que não existe: dado inválido com a coluna, nunca erro inesperado.
+    expect(
+      restricaoViolada(
+        erroDoBanco(
+          1264,
+          'ER_WARN_DATA_OUT_OF_RANGE',
+          "Out of range value for column 'custo_unitario' at row 1",
+        ),
+      ),
+    ).toEqual({ tipo: 'tamanho', nome: 'custo_unitario' });
+    expect(
+      restricaoViolada(
+        erroDoBanco(
+          1292,
+          'ER_TRUNCATED_WRONG_VALUE',
+          "Incorrect date value: '2027-02-29' for column `cliente`.`faixa`.`vigencia_inicio` at row 1",
+        ),
+      ),
+    ).toEqual({ tipo: 'tamanho', nome: 'vigencia_inicio' });
+    expect(
+      restricaoViolada(
+        erroDoBanco(1292, 'ER_TRUNCATED_WRONG_VALUE', "Truncated incorrect DOUBLE value: 'x'"),
+      ),
+    ).toBeNull();
     expect(restricaoViolada(new Error('qualquer'))).toBeNull();
   });
 

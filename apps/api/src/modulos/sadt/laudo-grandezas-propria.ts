@@ -22,6 +22,7 @@ import {
 } from '@sgh/nucleo';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { dataIsoReal } from './data-iso.js';
 import {
   camel,
   colunas,
@@ -36,7 +37,7 @@ export const GRANDEZAS_LAUDO = Symbol('GRANDEZAS_LAUDO');
 const id = z.number().int().positive();
 const idNulo = id.nullable().default(null);
 const versao = z.number().int().positive().optional();
-const dataIso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const dataIso = dataIsoReal;
 const curto = (max: number) =>
   z
     .string()

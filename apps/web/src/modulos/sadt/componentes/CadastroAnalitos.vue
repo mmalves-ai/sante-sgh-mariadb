@@ -7,8 +7,10 @@ import { TIPOS_RESULTADO_ANALITO, validarAnalito } from '@sgh/dominio-sadt';
 import { SanteBotao, SanteSelecao } from '@sgh/ui';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { z } from 'zod';
+import { pode as podePermissao } from '../../../casca/sessao/pode.js';
 import { enviar, ler } from '../../exames/api-exames.js';
 import { novaChave } from '../api-sadt.js';
+import { rotuloCatalogo } from '../rotulos-catalogo.js';
 
 type Linha = Record<string, unknown>;
 type Opcao = { id: number; nome: string };
@@ -140,7 +142,12 @@ onMounted(() => buscar().catch((e) => (erro.value = e instanceof Error ? e.messa
     <form @submit.prevent="buscar">
       <input v-model="termo" :placeholder="T.busca" :aria-label="T.busca" />
       <SanteBotao :rotulo="T.buscar" tipo="submit" />
-      <SanteBotao :rotulo="T.novo" data-testid="novo-analito" @acionar="novo" />
+      <SanteBotao
+        v-if="podePermissao('sadt.catalogo.editar')"
+        :rotulo="T.novo"
+        data-testid="novo-analito"
+        @acionar="novo"
+      />
     </form>
     <ul>
       <li v-for="l in lista" :key="String(l['id'])">
@@ -167,7 +174,9 @@ onMounted(() => buscar().catch((e) => (erro.value = e instanceof Error ? e.messa
         <SanteSelecao
           :model-value="valorDe('tipoResultado')"
           :rotulo="T.tipo"
-          :opcoes="TIPOS_RESULTADO_ANALITO.map((x) => ({ valor: x as ValorCombo, rotulo: x }))"
+          :opcoes="
+            TIPOS_RESULTADO_ANALITO.map((x) => ({ valor: x as ValorCombo, rotulo: rotuloCatalogo(x) }))
+          "
           data-testid="analito-tipo"
           @update:model-value="(v) => (a['tipoResultado'] = v)"
         />
@@ -212,6 +221,7 @@ onMounted(() => buscar().catch((e) => (erro.value = e instanceof Error ? e.messa
       >
       <label><input v-model="a['ativo']" type="checkbox" name="ativo-analito" /> {{ T.ativo }}</label>
       <SanteBotao
+        v-if="podePermissao('sadt.catalogo.editar')"
         :rotulo="T.gravar"
         tipo="submit"
         data-testid="salvar-analito"
@@ -238,3 +248,5 @@ form {
   margin: 0.5rem 0;
 }
 </style>
+
+<style scoped src="../estilo-formulario.css"></style>

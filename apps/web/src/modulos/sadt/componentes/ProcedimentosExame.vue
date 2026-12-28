@@ -7,6 +7,7 @@
 import { SanteBotao } from '@sgh/ui';
 import { computed, reactive, ref } from 'vue';
 import { z } from 'zod';
+import { pode as podePermissao } from '../../../casca/sessao/pode.js';
 import { enviar } from '../../exames/api-exames.js';
 import { novaChave } from '../api-sadt.js';
 
@@ -151,9 +152,10 @@ async function gravar(situacao?: string) {
         {{ p['codigoDocumento'] }} · {{ p['titulo'] }} · {{ T.versao }} {{ p['versaoDocumento'] }} ·
         <strong>{{ SITUACAO[String(p['situacao'])] }}</strong>
         <span v-if="p['aprovadoEm']"> · {{ T.aprovadoPor }} {{ dia(p['aprovadoEm']) }}</span>
-        <SanteBotao :rotulo="T.editar" @acionar="preencher(p)" />
+        <SanteBotao v-if="podePermissao('sadt.catalogo.editar')" :rotulo="T.editar" @acionar="preencher(p)" />
         <template v-if="p['situacao'] === 'aprovado'">
           <SanteBotao
+            v-if="podePermissao('sadt.catalogo.editar')"
             :rotulo="T.novaVersao"
             data-testid="nova-versao-procedimento"
             @acionar="novaVersao(p)"
@@ -161,7 +163,12 @@ async function gravar(situacao?: string) {
         </template>
       </li>
     </ul>
-    <SanteBotao :rotulo="T.novo" data-testid="novo-procedimento" @acionar="novo" />
+    <SanteBotao
+      v-if="podePermissao('sadt.catalogo.editar')"
+      :rotulo="T.novo"
+      data-testid="novo-procedimento"
+      @acionar="novo"
+    />
     <form v-if="aberto" data-testid="form-procedimento" @submit.prevent="gravar()">
       <label
         >{{ T.codigo }}
@@ -197,24 +204,25 @@ async function gravar(situacao?: string) {
       </label>
       <template v-if="editavel">
         <SanteBotao
+          v-if="podePermissao('sadt.catalogo.editar')"
           :rotulo="T.gravar"
           tipo="submit"
           data-testid="salvar-procedimento"
           :desabilitado="Object.keys(falhas).length > 0"
         />
         <SanteBotao
-          v-if="doc['situacao'] === 'rascunho' && doc['id']"
+          v-if="doc['situacao'] === 'rascunho' && doc['id'] && podePermissao('sadt.catalogo.editar')"
           :rotulo="T.paraRevisao"
           data-testid="revisao-procedimento"
           @acionar="gravar('em_revisao')"
         />
         <SanteBotao
-          v-if="doc['situacao'] === 'em_revisao'"
+          v-if="doc['situacao'] === 'em_revisao' && podePermissao('sadt.catalogo.editar')"
           :rotulo="T.devolver"
           @acionar="gravar('rascunho')"
         />
         <SanteBotao
-          v-if="doc['situacao'] === 'em_revisao'"
+          v-if="doc['situacao'] === 'em_revisao' && podePermissao('sadt.catalogo.editar')"
           :rotulo="T.aprovar"
           data-testid="aprovar-procedimento"
           @acionar="gravar('aprovado')"
@@ -247,3 +255,5 @@ form {
   width: 100%;
 }
 </style>
+
+<style scoped src="../estilo-formulario.css"></style>

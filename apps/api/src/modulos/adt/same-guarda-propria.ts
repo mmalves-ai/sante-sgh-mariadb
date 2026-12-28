@@ -48,6 +48,7 @@ import {
   recusaRegra,
   txtOuNull,
 } from '../../porta-estabelecimento-propria.js';
+import { dataIsoReal } from '../sadt/data-iso.js';
 import { instanteCivil } from '../exames/relogio.js';
 
 export const PORTA_SAME_GUARDA = Symbol('PORTA_SAME_GUARDA');
@@ -61,7 +62,7 @@ const TABELAS = [
 
 const id = z.number().int().positive();
 const texto = (max: number) => z.string().trim().min(1).max(max);
-const dataIso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const dataIso = dataIsoReal;
 
 const esquemaLocal = z
   .object({

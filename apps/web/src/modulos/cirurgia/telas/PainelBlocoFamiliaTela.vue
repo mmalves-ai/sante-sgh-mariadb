@@ -30,6 +30,7 @@ const hora = (x: string | null | undefined) => (x ? x.replace('T', ' ').slice(11
 
 <template>
   <main class="painel-familia" data-testid="painel-bloco-familia">
+    <h1 v-if="!painel.data.value" class="sgh-visualmente-oculto">{{ t('blocoSeguro.painel.titulo') }}</h1>
     <p v-if="!token" class="mensagem-grande" role="alert">{{ t('blocoSeguro.painel.naoConfigurado') }}</p>
     <p v-else-if="recusado" class="mensagem-grande" role="alert">
       {{ t('blocoSeguro.painel.foraDeServico') }}

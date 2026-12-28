@@ -10,6 +10,7 @@ import { SanteBotao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { pode as podePermissao } from '../../../casca/sessao/pode.js';
 import { novaChave } from '../api-sadt.js';
 import { abrirLote, fecharLote, imprimirLote, lerLotes, type LoteDeTrabalho } from '../api-lote-trabalho.js';
 import { quando } from '../usar-sadt.js';
@@ -96,6 +97,7 @@ const imprimir = (id: number) =>
     </p>
     <template v-else>
       <SanteBotao
+        v-if="podePermissao('sadt.resultado.digitar')"
         :rotulo="t('sadt.lote.abrir')"
         :desabilitado="ocupado || foraDeLote === 0"
         :title="t('sadt.lote.abrirDica')"
@@ -159,14 +161,14 @@ const imprimir = (id: number) =>
         </table>
         <div class="acoes">
           <SanteBotao
-            v-if="l.situacao !== 'cancelado'"
+            v-if="l.situacao !== 'cancelado' && podePermissao('sadt.resultado.digitar')"
             :rotulo="t('sadt.lote.imprimir')"
             :desabilitado="ocupado"
             data-testid="lote-imprimir"
             @acionar="imprimir(l.id)"
           />
           <SanteBotao
-            v-if="emAndamento(l.situacao)"
+            v-if="emAndamento(l.situacao) && podePermissao('sadt.resultado.digitar')"
             :rotulo="t('sadt.lote.fechar')"
             :desabilitado="ocupado"
             data-testid="lote-fechar"
