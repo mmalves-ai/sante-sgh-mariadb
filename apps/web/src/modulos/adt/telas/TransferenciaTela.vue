@@ -18,7 +18,7 @@ import { usarAdt } from '../usar-adt.js';
 const { t } = useI18n();
 const rota = useRoute();
 const cliente = useQueryClient();
-const { pode, motivoDe } = usarAdt('leitos');
+const { apoio, pode, motivoDe } = usarAdt('leitos');
 const podeTransferir = pode('internacao.transferirLeito');
 const aviso = motivoDe('internacao.transferirLeito');
 const internados = useQuery({ queryKey: ['adt', 'internados', ''], queryFn: () => listarInternacoes() });
@@ -43,6 +43,13 @@ const incompativeis = computed(() =>
 );
 const destino = ref(typeof rota.query['destino'] === 'string' ? (rota.query['destino'] as string) : '');
 const justificativa = ref('');
+// Com um só motivo de troca no cadastro o servidor o usa; com mais de um, a tela pergunta.
+const motivoTroca = ref('');
+const motivos = computed(() => apoio.data.value?.motivosTroca ?? []);
+const opcoesMotivo = computed(() => [
+  { valor: '', rotulo: t('adt.escolha') },
+  ...motivos.value.map((m) => ({ valor: String(m.codigo), rotulo: m.nome })),
+]);
 const escolhida = computed(
   () => internados.data.value?.itens.find((i) => String(i.reg) === reg.value) ?? null,
 );
@@ -77,6 +84,7 @@ async function gravar(): Promise<void> {
         internacao: i.reg,
         destino: d,
         versao: i.versao,
+        ...(motivoTroca.value ? { motivoTroca: Number(motivoTroca.value) } : {}),
         ...(justificativa.value.trim() ? { justificativa: justificativa.value.trim() } : {}),
         ...(solicitacaoNir ? { solicitacaoNir } : {}),
       },
@@ -117,6 +125,13 @@ async function gravar(): Promise<void> {
         :opcoes="opcoes.destinos"
         data-testid="transf-destino"
       />
+      <SanteSelecao
+        v-if="motivos.length > 1"
+        v-model="motivoTroca"
+        :rotulo="t('adt.transferencia.motivo')"
+        :opcoes="opcoesMotivo"
+        data-testid="transf-motivo"
+      />
     </div>
     <details
       v-if="escolhida && incompativeis.length > 0"
@@ -133,7 +148,9 @@ async function gravar(): Promise<void> {
     <SanteCampoTexto v-model="justificativa" :rotulo="t('adt.transferencia.justificativa')" :max-bytes="80" />
     <SanteBotao
       :rotulo="t('adt.transferencia.gravar')"
-      :desabilitado="!podeTransferir || !escolhida || !destino || ocupado"
+      :desabilitado="
+        !podeTransferir || !escolhida || !destino || (motivos.length > 1 && !motivoTroca) || ocupado
+      "
       data-testid="transf-gravar"
       @acionar="gravar"
     />

@@ -450,6 +450,22 @@ export class ServicoResultadoSadt {
     ordem: readonly number[],
     justificativa: string | null,
   ): Promise<{ anormal: boolean; critico: boolean }> {
+    // O limite aceito do cadastro do analito vale mesmo sem faixa de referência para o paciente: fora dele é digitação.
+    const comNumero = valores.filter((v) => v.numero !== null);
+    if (comNumero.length) {
+      const limites = await tx.consultar<Record<string, unknown>>(
+        `SELECT id, limite_minimo_aceito, limite_maximo_aceito FROM analito
+          WHERE id IN (${comNumero.map(() => '?').join(', ')})`,
+        comNumero.map((v) => v.analito),
+      );
+      for (const v of comNumero) {
+        const l = limites.find((x) => n(x['id']) === v.analito);
+        const min = num(l?.['limite_minimo_aceito']);
+        const max = num(l?.['limite_maximo_aceito']);
+        if ((min !== null && v.numero! < min) || (max !== null && v.numero! > max))
+          throw recusa('valor-absurdo', MENSAGEM_RESULTADO['valor-absurdo'], { campos: ['valores'] });
+      }
+    }
     let anormal = false;
     let critico = false;
     for (const v of valores) {

@@ -116,6 +116,17 @@ describe.skipIf(SEM_BANCO)('resultado: digitar, liberar e retificar (MariaDB, cl
       ),
     ).toBe('exame-inexistente');
 
+    // Limite aceito do cadastro do analito: dentro da faixa plausível, mas fora do limite, também é recusado.
+    const limite = (max: number | null) =>
+      nucleo.escrever(COR, (e) =>
+        e.executar('UPDATE analito SET limite_maximo_aceito = ? WHERE id = ?', [max, an]),
+      );
+    await limite(3);
+    expect(await tenta(servico.registrar(c, item, { valores: [{ analito: an, numero: 4 }] }))).toBe(
+      'valor-absurdo',
+    );
+    await limite(null);
+
     const r = await servico.registrar(c, item, {
       valores: [{ analito: an, numero: 4 }],
       observacao: 'Amostra lipêmica',

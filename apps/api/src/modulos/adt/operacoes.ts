@@ -372,6 +372,7 @@ const TABELAS_INTERNAR = [
   'reserva_leito',
   'pedido_leito',
   'leito_hospitalar',
+  'isolamento_paciente',
   // F3.0: a conta do paciente nasce com a internação e recebe a diária do dia (mesma transação).
   ...TABELAS_CONTA_ENTRADA,
 ];
@@ -522,6 +523,32 @@ const internar = definirOperacao<InternarBancoEntrada, ResultadoOperacao>({
     });
     // F3.4 (04-INT 67): o CID da admissão vira o diagnóstico de entrada (e o secundário), na lista da internação.
     await gravarDiagnosticosDaAdmissao(tx, id, e.cidPrincipal, e.cidSecundario, agora, e.medicoAssistente);
+    // O isolamento marcado na admissão abre a precaução do paciente: a CCIH e o mapa a leem de isolamento_paciente.
+    if (e.isolamento) {
+      if (!e.precaucao)
+        throw recusa('precaucao-obrigatoria', 'Informe a precaução do isolamento.', {
+          campos: ['precaucao'],
+        });
+      await tx.incluir('isolamento_paciente', {
+        estabelecimento_id: est,
+        paciente_id: e.paciente,
+        atendimento_id: atendimento,
+        internacao_id: id,
+        tipo_precaucao_id: await apoio(
+          tx,
+          'SELECT id FROM tipo_precaucao WHERE codigo = ? AND ativo = TRUE',
+          [e.precaucao],
+          `a precaução "${e.precaucao}"`,
+        ),
+        motivo_precaucao: 'outro',
+        motivo_outro: 'Informado na admissão',
+        origem_indicacao: 'manual',
+        multirresistente: false,
+        leito_hospitalar_id: n(leito['id']),
+        data_hora_inicio: agora,
+        situacao: 'ativo',
+      });
+    }
     // F3.4 (04-INT 67): o acidente informado na admissão (mesma transação) e o indicador de acidente da guia TISS no
     // atendimento (sem acidente, "não acidente").
     if (e.acidente) await gravarAcidenteDaAdmissao(tx, est, id, agora, e.acidente);
@@ -1301,8 +1328,9 @@ function troca(
       exigirAberta(i);
       const tipo = await apoio(
         tx,
-        'SELECT id FROM tipo_troca_internacao WHERE dado_trocado = ? AND ativo = TRUE ORDER BY id LIMIT 1',
-        [dado],
+        `SELECT id FROM tipo_troca_internacao WHERE dado_trocado IN (?, ?) AND ativo = TRUE
+          ORDER BY dado_trocado = ? DESC, id LIMIT 1`,
+        [dado, dado === 'clinica' ? 'modalidade' : dado, dado],
         `o tipo de troca "${dado}"`,
       );
       const t = await aplicar(tx, i, e);
@@ -1356,7 +1384,8 @@ const trocarEspecialidade = troca(
 const trocarClinica = troca(
   'internacao.trocar-clinica',
   esquemaTrocarClinica as never,
-  'modalidade',
+  // O tipo de troca de fábrica é o da clínica (o dado gravado é a modalidade da internação).
+  'clinica',
   async (tx, i, e) => {
     const nova = await modalidadeDaClinica(tx, texto(e['clinica']));
     if (nova === n(i['modalidade_internacao_id'])) throw recusa('mesmo-valor', 'A clínica nova é a atual.');
@@ -1525,6 +1554,7 @@ const solicitarLimpeza = definirOperacao<
         solicitacao_limpeza_id: id,
         operacao: 'inclusao',
         dados: JSON.stringify({ estado: 'higienizacao', motivo: null, precaucao: e.precaucao ?? null }),
+        observacao: e.observacao ?? null,
         ocorrido_em: agora,
         usuario_id: usuario,
       });

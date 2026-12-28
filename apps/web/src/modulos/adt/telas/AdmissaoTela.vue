@@ -10,6 +10,7 @@ import {
   leitoDaChaveTexto,
   NIVEIS_CUIDADO,
   ORIGENS_INTERNACAO,
+  PRECAUCOES,
 } from '@sgh/contratos';
 import { conferirAcidente, ehAcidenteDeTrabalho, TIPOS_ACIDENTE } from '@sgh/dominio-internacao';
 import { SanteAlerta, SanteBotao, SanteCampoTexto, SanteSelecao } from '@sgh/ui';
@@ -100,6 +101,45 @@ const nivel = ref('');
 const unidade = ref('');
 const centroCusto = ref('');
 const isolamento = ref(false);
+const precaucao = ref('');
+// Os cadastros que o servidor resolve sozinho quando há um só; com mais de um do mesmo grupo, a tela pergunta (sem isto a
+// admissão era recusada com "escolha um" e não havia onde escolher).
+const escolhidos = ref({ caraterAdmissao: '', caraterTiss: '', categoriaAtendimento: '', modalidade: '' });
+type CampoEscolha = keyof typeof escolhidos.value;
+const escolhas = computed(() => {
+  const e = apoio.data.value?.escolhas;
+  if (!e) return [];
+  const doGrupo: Record<CampoEscolha, string | null> = {
+    caraterAdmissao: carater.value,
+    caraterTiss: carater.value,
+    categoriaAtendimento: null,
+    modalidade: clinica.value,
+  };
+  return (Object.keys(doGrupo) as CampoEscolha[])
+    .map((campo) => ({
+      campo,
+      itens: e[campo].filter((x) => doGrupo[campo] === null || x.grupo === doGrupo[campo]),
+    }))
+    .filter((x) => x.itens.length > 1)
+    .map((x) => ({
+      campo: x.campo,
+      opcoes: [
+        { valor: '', rotulo: t('adt.escolha') },
+        ...x.itens.map((i) => ({ valor: String(i.codigo), rotulo: i.nome })),
+      ],
+    }));
+});
+// O que foi escolhido só vale enquanto a opção continua na lista (mudar o caráter ou a clínica troca a lista).
+const escolhasValidas = computed(() =>
+  escolhas.value.map((x) => ({
+    campo: x.campo,
+    valor: x.opcoes.some((o) => o.valor === escolhidos.value[x.campo]) ? escolhidos.value[x.campo] : '',
+  })),
+);
+const opcoesPrecaucao = computed(() => [
+  { valor: '', rotulo: t('adt.escolha') },
+  ...PRECAUCOES.map((p) => ({ valor: p.codigo as string, rotulo: p.rotulo })),
+]);
 // F3.4 (04-INT 67): o acidente que motivou a internação, conferido na hora pela regra do domínio (o servidor confere de
 // novo e grava na mesma transação da admissão, com o indicador de acidente da guia TISS).
 const acidente = ref({
@@ -240,6 +280,8 @@ const leitoEscolhido = computed(() => leitoDaChaveTexto(leito.value));
 const completo = computed(
   () =>
     (!guia.value.trim() || Number(diariasGuia.value) >= 1) &&
+    escolhasValidas.value.every((x) => !!x.valor) &&
+    (!isolamento.value || !!precaucao.value) &&
     conferenciaAcidente.value === null &&
     paciente.value !== null &&
     leitoEscolhido.value !== null &&
@@ -284,6 +326,8 @@ async function gravar(): Promise<void> {
         clinica: clinica.value,
         origem: origem.value,
         isolamento: isolamento.value,
+        ...(isolamento.value ? { precaucao: precaucao.value } : {}),
+        ...Object.fromEntries(escolhasValidas.value.map((x) => [x.campo, Number(x.valor)])),
         ...(matricula.value.trim() ? { matricula: matricula.value.trim() } : {}),
         ...(validadeCarteira.value ? { validadeCarteira: validadeCarteira.value } : {}),
         ...(senhaConvenio.value.trim() ? { senhaConvenio: senhaConvenio.value.trim() } : {}),
@@ -473,6 +517,14 @@ const textoLeito = (k: string) => {
             data-testid="admissao-clinica"
           />
           <SanteSelecao v-model="carater" :rotulo="t('adt.admissao.carater')" :opcoes="opcoes.carateres" />
+          <SanteSelecao
+            v-for="x in escolhas"
+            :key="x.campo"
+            v-model="escolhidos[x.campo]"
+            :rotulo="t(`adt.admissao.escolhas.${x.campo}`)"
+            :opcoes="x.opcoes"
+            :data-testid="`admissao-${x.campo}`"
+          />
           <SanteSelecao v-model="nivel" :rotulo="t('adt.admissao.nivelCuidado')" :opcoes="opcoes.niveis" />
         </div>
         <form class="filtros" role="search" @submit.prevent="pedidoMedico = termoMedico.trim()">
@@ -556,6 +608,13 @@ const textoLeito = (k: string) => {
             obrigatorio
           />
           <label><input v-model="isolamento" type="checkbox" /> {{ t('adt.isolamento') }}</label>
+          <SanteSelecao
+            v-if="isolamento"
+            v-model="precaucao"
+            :rotulo="t('adt.hig.precaucao')"
+            :opcoes="opcoesPrecaucao"
+            data-testid="admissao-precaucao"
+          />
         </div>
         <fieldset class="filtros" data-testid="admissao-acidente">
           <legend>{{ t('adt.admissao.acidente') }}</legend>

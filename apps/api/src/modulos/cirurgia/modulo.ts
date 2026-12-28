@@ -41,6 +41,8 @@ import { CartaoPreferenciaController } from './cartao-preferencia.controller.js'
 import { PORTA_CARTAO_PREFERENCIA, PortaCartaoPreferenciaPropria } from './cartao-preferencia-propria.js';
 import { PORTA_TEXTO_PADRAO_CIRURGIA, PortaTextoPadraoCirurgiaPropria } from './texto-padrao-propria.js';
 import { GastoSalaController } from './gasto-sala.controller.js';
+import { SalaCirurgicaController } from './sala-cirurgica.controller.js';
+import { PORTA_SALA_CIRURGICA, PortaSalaCirurgicaPropria } from './sala-cirurgica-propria.js';
 import { GradeSalaController } from './grade-sala.controller.js';
 import { PORTA_GRADE_SALA, PortaGradeSalaPropria } from './grade-sala-propria.js';
 import { PORTA_GASTO_SALA, PortaGastoSalaPropria } from './gasto-sala-propria.js';
@@ -151,6 +153,7 @@ export async function moduloCirurgia(
       DescricaoCirurgicaController,
       GastoSalaController,
       GradeSalaController,
+      SalaCirurgicaController,
       KitAgendamentoController,
       CmeController,
       CmeCadastroController,
@@ -199,6 +202,11 @@ export async function moduloCirurgia(
           ctx.nucleo && ctx.configuracao.clientePadrao
             ? new PortaGastoSalaPropria(ctx.nucleo, ctx.configuracao.clientePadrao)
             : null,
+      },
+      {
+        provide: PORTA_SALA_CIRURGICA,
+        useValue:
+          ctx.nucleo && ctx.configuracao.clientePadrao ? new PortaSalaCirurgicaPropria(ctx.nucleo) : null,
       },
       // F3.4 (04-CC linha 92): grade de funcionamento da sala no banco do cliente; sem núcleo, 503.
       {

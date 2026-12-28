@@ -426,6 +426,17 @@ export const esquemaApoioInternacao = z.object({
   motivosExclusao: z.array(codNome),
   unidades: z.array(codNome),
   centrosCusto: z.array(codNome),
+  /** Cadastros que a admissão resolve sozinha com um só registro; com mais de um do mesmo grupo, a tela pergunta. */
+  escolhas: z
+    .object({
+      caraterAdmissao: z.array(codNome.extend({ grupo: z.string() })),
+      caraterTiss: z.array(codNome.extend({ grupo: z.string() })),
+      categoriaAtendimento: z.array(codNome.extend({ grupo: z.string() })),
+      modalidade: z.array(codNome.extend({ grupo: z.string() })),
+    })
+    .optional(),
+  /** Motivos de troca de leito (a transferência pergunta quando há mais de um). */
+  motivosTroca: z.array(codNome).optional(),
 });
 export type ApoioInternacaoTela = z.infer<typeof esquemaApoioInternacao>;
 

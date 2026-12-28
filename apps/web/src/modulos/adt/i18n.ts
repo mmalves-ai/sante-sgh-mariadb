@@ -149,6 +149,12 @@ export const mensagensAdt = {
     corrigida: 'Data corrigida.',
   },
   admissao: {
+    escolhas: {
+      caraterAdmissao: 'Caráter no cadastro do hospital',
+      caraterTiss: 'Caráter na guia do convênio',
+      categoriaAtendimento: 'Categoria do atendimento',
+      modalidade: 'Modalidade da internação',
+    },
     incompativeis: '{n} leito(s) livre(s) não aceitam este paciente (sexo ou faixa de idade)',
     titulo: 'Admissão (nova internação)',
     acidente: 'Acidente que motivou a internação',
@@ -190,7 +196,7 @@ export const mensagensAdt = {
   guias: {
     titulo: 'Guias e autorizações do convênio',
     texto:
-      'As guias de cada conta da internação, com o alerta de vencimento. A guia da conta principal nasce com a admissão; a prorrogação vai na conta parcial aberta pelo faturamento.',
+      'As guias de cada conta da internação, com o alerta de vencimento. A guia da conta principal nasce com a admissão; a prorrogação vai na conta aberta do atendimento.',
     conta: 'Conta',
     guia: 'Guia',
     senha: 'Senha',
@@ -201,7 +207,8 @@ export const mensagensAdt = {
     validade: 'Validade (dias)',
     vencimento: { vigente: 'Vigente', 'vence-hoje': 'Vence até amanhã', vencida: 'Vencida' },
     registrar: 'Registrar a guia',
-    semContaParcial: 'Nenhuma conta parcial aberta: a prorrogação espera o faturamento abrir a conta.',
+    semContaParcial:
+      'Nenhuma conta aberta neste atendimento: a prorrogação espera o faturamento abrir a conta.',
     historico: 'Histórico das autorizações',
     tipo: { inicial: 'Inicial', prorrogacao: 'Prorrogação' },
     autorizador: 'Quem autorizou na operadora',
@@ -425,6 +432,7 @@ export const mensagensAdt = {
   },
   transferencia: {
     titulo: 'Transferência de leito',
+    motivo: 'Motivo da troca',
     texto:
       'Escolha o paciente internado e o leito de destino livre. Quem chega depois ao mesmo leito recebe o aviso de leito ocupado.',
     origem: 'Leito atual',
@@ -447,6 +455,23 @@ export const mensagensAdt = {
     pagina: 'Página {p}',
   },
   hig: {
+    prof: {
+      titulo: 'Quem faz a limpeza',
+      texto:
+        'Os profissionais que podem assumir a limpeza dos leitos. Com o usuário preenchido, a pessoa vê só a própria fila no aplicativo.',
+      vinculo: 'Vínculo',
+      vinculos: { proprio: 'Colaborador do hospital', terceirizado: 'Empresa terceirizada' },
+      colaborador: 'Colaborador',
+      empresa: 'Empresa',
+      nome: 'Nome',
+      login: 'Usuário do sistema (opcional)',
+      ativo: 'Ativo',
+      inativo: 'inativo',
+      alterar: 'Alterar {nome}',
+      incluir: 'Incluir profissional',
+      gravar: 'Gravar alteração',
+      gravado: 'Profissional gravado.',
+    },
     emSeuNome: 'As etapas saem em seu nome: {nome}.',
     painel: 'Painel da higienização',
     painelTexto:

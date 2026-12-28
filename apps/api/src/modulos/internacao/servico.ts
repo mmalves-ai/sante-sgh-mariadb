@@ -57,6 +57,8 @@ import type { ArmazemSessao } from '../../sessao/armazem.js';
 import type { MotorVigia } from './vigia.js';
 
 const TTL_PAINEL_MS = 30_000;
+/** Sem ninguém no canal de avisos a versão não anda: o painel só reaproveita a leitura de instantes atrás. */
+const TTL_PAINEL_SEM_AVISO_MS = 1_000;
 const TTL_MOTOR_MS = 120_000;
 const TTL_COPIA_DIARIA_MS = 6 * 3_600_000;
 /** Mais de 2 dias sem movimento: a tela avisa (cópia parada ou estabelecimento sem movimento). */
@@ -80,7 +82,8 @@ export class ServicoInternacao {
 
   constructor(
     private readonly fonte: FonteInternacao,
-    private readonly vigia: Pick<MotorVigia, 'versao' | 'ultimoCiclo'> | null,
+    private readonly vigia:
+      (Pick<MotorVigia, 'versao' | 'ultimoCiclo'> & Partial<Pick<MotorVigia, 'acompanhando'>>) | null,
     private readonly relogio: () => number = () => Date.now(),
     /** Armazém compartilhado (Valkey) dos painéis da cópia diária; null: só a memória do processo. */
     private readonly armazem: ArmazemSessao | null = null,
@@ -122,7 +125,9 @@ export class ServicoInternacao {
       this.paineis,
       `${chaveDoCtx(c)}:${p.intensivas.join(',')}`,
       this.versao(c),
-      TTL_PAINEL_MS,
+      !c.porta || !this.vigia?.acompanhando || this.vigia.acompanhando(c.porta, 'leitos')
+        ? TTL_PAINEL_MS
+        : TTL_PAINEL_SEM_AVISO_MS,
       async () => {
         const l = await this.fonte.leiturasPainel(c);
         const lidoEm = new Date(this.relogio()).toISOString();

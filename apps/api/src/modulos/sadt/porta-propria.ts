@@ -69,6 +69,7 @@ import {
   SEQUENCIA_NUMERO_LAUDO,
 } from '@sgh/dominio-sadt';
 import { registroDaVia } from '@sgh/dominio-pep';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { type LiberacaoGravacao, portaIndisponivel, type TrilhaDaGravacao } from '../exames/public-api.js';
@@ -243,10 +244,22 @@ function acessoDoProtocoloLido(r: Linha): AcessoPortalLido {
 }
 const verdadeiro = (v: unknown) => v === true || v === 1 || v === '1' || v === 1n;
 const lista = (k: number) => Array.from({ length: k }, () => '?').join(', ');
-/** DATETIME do banco → "AAAA-MM-DDTHH:MM:SS". */
-const instante = (v: unknown): string =>
+/** DATETIME do banco → "AAAA-MM-DDTHH:MM:SS", como está gravado (UTC): a marca de versão e as datas sem hora. */
+const instanteGravado = (v: unknown): string =>
   v instanceof Date ? v.toISOString().slice(0, 19) : v ? String(v).replace(' ', 'T').slice(0, 19) : '';
-const dataIso = (v: unknown): string | null => (v ? instante(v).slice(0, 10) : null);
+/** O fuso do estabelecimento da leitura em curso (`ler`): a tela mostra a hora do hospital, não a do banco. */
+const fusoDaLeitura = new AsyncLocalStorage<string>();
+const instante = (v: unknown): string => {
+  const g = instanteGravado(v);
+  const fuso = fusoDaLeitura.getStore();
+  const d = fuso && g.length >= 16 ? new Date(`${g}Z`) : null;
+  if (!fuso || !d || Number.isNaN(d.getTime())) return g;
+  const r = relogioNoFuso(fuso, d);
+  return `${r.hoje}T${r.hora}${g.slice(16)}`;
+};
+const dataIso = (v: unknown): string | null => (v ? instanteGravado(v).slice(0, 10) : null);
+/** O dia, no hospital, de um momento gravado com hora. */
+const diaDe = (v: unknown): string | null => (v ? instante(v).slice(0, 10) : null);
 const idadeAnos = (nasc: string | null, hoje: string): number | null => {
   if (!nasc) return null;
   const [a, m, d] = nasc.split('-').map(Number) as [number, number, number];
@@ -311,7 +324,7 @@ function exameDe(r: Linha, hoje: string): ExameSadt {
   return {
     id: n(r['id']),
     chave: {
-      data: dataIso(r['solicitado_em']) ?? hoje,
+      data: diaDe(r['solicitado_em']) ?? hoje,
       reg: n(r['atendimento_id']),
       conta: n(r['requisicao']),
       atend: verdadeiro(r['internado']) ? 'I' : 'E',
@@ -319,7 +332,7 @@ function exameDe(r: Linha, hoje: string): ExameSadt {
       exame: (texto(r['sigla']) || texto(r['exame_codigo'])).slice(0, 4),
       sequencia: n(r['sequencia']),
     },
-    versao: instante(r['alterado_em'] ?? r['criado_em']) || null,
+    versao: instanteGravado(r['alterado_em'] ?? r['criado_em']) || null,
     paciente: {
       id: n(r['paciente_id']),
       prontuario: Number(texto(r['numero_prontuario']).replace(/\D/g, '')) || 0,
@@ -656,7 +669,7 @@ async function itensDeLiberacao(l: Leitor, exames: readonly ExameSadt[]): Promis
     return {
       exame,
       valores: vs,
-      digitadoEm: r ? dataIso(r['digitado_em']) : null,
+      digitadoEm: r ? diaDe(r['digitado_em']) : null,
       digitadoPor: r && texto(r['por']) ? texto(r['por']) : null,
       critico: (r ? verdadeiro(r['critico']) : false) || vs.some((v) => v.critico),
       versoes: (r ? versoes.get(n(r['id'])) : undefined) ?? [],
@@ -692,7 +705,7 @@ function laudoDoPortal(r: Linha, comPaciente: boolean): LaudoPortal {
     exame: n(r['item']),
     nome: texto(r['nome']),
     setor: rotuloDoSetor(setorDoTipo(texto(r['tipo'])) ?? 'laboratorio'),
-    data: dataIso(r['solicitado_em']) ?? '',
+    data: diaDe(r['solicitado_em']) ?? '',
     liberadoEm: instante(r['liberado_em'] ?? r['publicado_em']),
     visualizado: r['primeira_visualizacao_em'] !== null,
     paciente: comPaciente ? texto(r['paciente_nome']) : null,
@@ -794,7 +807,13 @@ export class PortaSadtPropria implements PortaSadt {
     const est = c.estabelecimento;
     if (est === null)
       return Promise.reject(recusa('sem-estabelecimento', 'Escolha o estabelecimento da sessão.'));
-    return this.nucleo.lerSomente(contextoDe(c), (l) => fn(l, est));
+    return this.nucleo.lerSomente(contextoDe(c), async (l) => {
+      const e = await l.uma<{ fuso_horario: string | null }>(
+        'SELECT fuso_horario FROM estabelecimento WHERE id = ?',
+        [est],
+      );
+      return fusoDaLeitura.run(e?.fuso_horario || FUSO_PADRAO, () => fn(l, est));
+    });
   }
 
   /** O dia civil do estabelecimento (AAAA-MM-DD) como o intervalo de instantes [início, fim) que o banco guarda. */
@@ -1040,8 +1059,8 @@ export class PortaSadtPropria implements PortaSadt {
       const exame = exameDe(r, hoje);
       // A faixa, o crítico e a idade valem na data do exame (coleta; sem ela, a solicitação), nunca na de hoje.
       const dia = dataDaReferencia({
-        coletadaEm: dataIso(r['coletada_em']),
-        solicitadoEm: dataIso(r['solicitado_em']),
+        coletadaEm: diaDe(r['coletada_em']),
+        solicitadoEm: diaDe(r['solicitado_em']),
         hoje,
       });
       const pac = await l.uma(
@@ -1803,7 +1822,7 @@ export class PortaSadtPropria implements PortaSadt {
           reg: n(r['id']),
           paciente: pacienteDe(r, hoje),
           convenio: { codigo: n(r['fp_id']), nome: texto(r['fp_nome']) },
-          data: dataIso(r['entrada_em']) ?? o.data,
+          data: diaDe(r['entrada_em']) ?? o.data,
           conta:
             r['conta_id'] === null
               ? null

@@ -22,6 +22,7 @@
 import { createHash } from 'node:crypto';
 import { Body, Controller, Get, HttpCode, Inject, Optional, Param, Post, Query, Req } from '@nestjs/common';
 import {
+  ehMedico,
   type ApoioInternacaoTela,
   type DestinoAlta,
   esquemaCorrigirPreInternacao,
@@ -413,7 +414,7 @@ export class InternacaoController {
     const s = sessaoDe(req);
     const e = corpo(esquemaRegistrarAltaMedica, { ...(b as object), internacao: idDaRota(reg) });
     const prof = await this.porta.profissional(ctxAdt(s), s.login);
-    if (!prof?.conselhoAtivo)
+    if (!prof?.conselhoAtivo || !ehMedico(prof.codigoCbo))
       throw new ErroProblema(
         'sem-permissao',
         403,
@@ -479,7 +480,7 @@ export class InternacaoController {
     const s = sessaoDe(req);
     const e = corpo(esquemaCancelarAltaMedicaBanco, { ...(b as object), internacao: idDaRota(reg) });
     const prof = await this.porta.profissional(ctxAdt(s), s.login);
-    if (!prof?.conselhoAtivo)
+    if (!prof?.conselhoAtivo || !ehMedico(prof.codigoCbo))
       throw new ErroProblema(
         'sem-permissao',
         403,

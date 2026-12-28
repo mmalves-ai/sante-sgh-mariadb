@@ -1,6 +1,7 @@
 // Entradas das operações de gravação da internação, dos leitos e da higienização (M21): o mesmo Zod dos
 // contratos na tela, na API, na porta de memória e nas operações do Executor sobre o banco do cliente.
 import {
+  CODIGOS_PRECAUCAO,
   esquemaCancelarAlta,
   esquemaCancelarAltaMedica,
   esquemaCorrigirPreInternacao,
@@ -35,6 +36,8 @@ export const esquemaInternarBanco = esquemaInternar.safeExtend({
   categoriaAtendimento: idCadastro.optional(),
   modalidade: idCadastro.optional(),
   procedimentoOrigem: z.enum(['sigtap', 'item']).optional(),
+  /** A precaução do isolamento marcado na admissão. */
+  precaucao: z.enum(CODIGOS_PRECAUCAO).optional(),
 });
 export type InternarBancoEntrada = z.infer<typeof esquemaInternarBanco>;
 export const esquemaCancelarAltaBanco = esquemaCancelarAlta.safeExtend({

@@ -451,6 +451,14 @@ export class PortaAdtPropria implements PortaAdt {
            FROM guia_internacao WHERE internacao_id = ? AND excluido_em IS NULL ORDER BY sequencia`,
         [reg],
       );
+      const contas = await l.consultar(
+        `SELECT ch.id, ch.inicio_em, ch.fim_em
+           FROM atendimento_conta ac JOIN conta_hospitalar ch ON ch.id = ac.conta_hospitalar_id
+          WHERE ac.atendimento_id = ? AND ac.excluido_em IS NULL AND ch.excluido_em IS NULL
+            AND ch.cancelada_em IS NULL
+          ORDER BY ch.inicio_em, ch.id`,
+        [n(extra?.['atendimento_id'])],
+      );
       const trechos = await l.consultar(
         `SELECT o.data_hora_inicio, o.data_hora_fim, COALESCE(b.codigo, '') AS bloco, ac.codigo AS acomodacao,
                 lh.codigo AS leito, ca.id AS tipo, ca.descricao AS tipo_nome
@@ -465,7 +473,8 @@ export class PortaAdtPropria implements PortaAdt {
       );
       const trocas = await l.consultar(
         `SELECT t.ocorrido_em, tt.dado_trocado, fa.nome AS fa, fn.nome AS fn, ea.descricao AS ea, en.descricao AS en,
-                COALESCE(pa.nome_exibicao, pfa.nome) AS pa, COALESCE(pn.nome_exibicao, pfn.nome) AS pn, u.login
+                COALESCE(pa.nome_exibicao, pfa.nome) AS pa, COALESCE(pn.nome_exibicao, pfn.nome) AS pn, u.login,
+                ma.descricao AS ma, mn.descricao AS mn
            FROM troca_internacao t
            JOIN tipo_troca_internacao tt ON tt.id = t.tipo_troca_internacao_id
            LEFT JOIN fonte_pagadora fa ON fa.id = t.anterior_fonte_pagadora_id
@@ -476,6 +485,8 @@ export class PortaAdtPropria implements PortaAdt {
            LEFT JOIN pessoa_fisica pfa ON pfa.id = pa.pessoa_fisica_id
            LEFT JOIN profissional pn ON pn.id = t.novo_profissional_id
            LEFT JOIN pessoa_fisica pfn ON pfn.id = pn.pessoa_fisica_id
+           LEFT JOIN modalidade_internacao ma ON ma.id = JSON_VALUE(t.dados, '$.modalidadeAnterior')
+           LEFT JOIN modalidade_internacao mn ON mn.id = JSON_VALUE(t.dados, '$.modalidadeNova')
            LEFT JOIN usuario u ON u.id = t.usuario_id
           WHERE t.internacao_id = ? ORDER BY t.ocorrido_em`,
         [reg],
@@ -493,7 +504,7 @@ export class PortaAdtPropria implements PortaAdt {
           ? 'convenio'
           : d === 'especialidade'
             ? 'especialidade'
-            : d === 'modalidade'
+            : d === 'modalidade' || d === 'clinica'
               ? 'clinica'
               : 'medico';
       return {
@@ -556,7 +567,9 @@ export class PortaAdtPropria implements PortaAdt {
               ? [t['fa'], t['fn']]
               : tipo === 'especialidade'
                 ? [t['ea'], t['en']]
-                : [t['pa'], t['pn']];
+                : tipo === 'clinica'
+                  ? [t['ma'], t['mn']]
+                  : [t['pa'], t['pn']];
           return {
             tipo,
             data: d.data,
@@ -566,15 +579,14 @@ export class PortaAdtPropria implements PortaAdt {
             usuario: texto(t['login']),
           };
         }) as DetalheInternacao['trocas'],
-        contas: [
-          {
-            conta: n(extra?.['atendimento_id']),
-            inicio: resumo.entrada,
-            fim: resumo.alta,
-            tipo: 'internacao',
-            guias: extra?.['numero_guia'] ? 1 : 0,
-          },
-        ],
+        // As contas de verdade do atendimento (a guia é gravada nelas): sem conta aberta, a lista vem vazia.
+        contas: contas.map((k) => ({
+          conta: n(k['id']),
+          inicio: dia(k['inicio_em'])?.data ?? resumo.entrada,
+          fim: dia(k['fim_em'])?.data ?? null,
+          tipo: 'internacao',
+          guias: historicoGuias.filter((g) => nn(g['conta_hospitalar_id']) === n(k['id'])).length,
+        })),
         procedimentosExtras: [],
         historicoPaciente: historico.map((h) => ({
           reg: n(h['id']),
@@ -929,7 +941,15 @@ export class PortaAdtPropria implements PortaAdt {
     const linhas = await l.consultar(
       `SELECT s.id, s.solicitada_em, s.fim_aguardando_em, s.inicio_higienizacao_em, s.fim_higienizacao_em, s.concluida_em,
               s.cancelada_em, s.modalidade_limpeza_id, s.profissional_higienizacao_id, s.motivo_geracao, m.tempo_previsto_minutos,
-              u.login, i.inspecionado_em, i.resultado, i.checklist
+              u.login, i.inspecionado_em, i.resultado, i.checklist,
+              COALESCE((SELECT JSON_VALUE(p.dados, '$.precaucao') FROM periodo_situacao_leito p
+                         WHERE p.solicitacao_limpeza_id = s.id ORDER BY p.id LIMIT 1),
+                       (SELECT tp.codigo FROM solicitacao_limpeza_local x
+                          JOIN isolamento_paciente ip ON ip.leito_hospitalar_id = x.leito_hospitalar_id
+                               AND ip.situacao = 'ativo' AND ip.excluido_em IS NULL
+                          JOIN tipo_precaucao tp ON tp.id = ip.tipo_precaucao_id
+                         WHERE x.solicitacao_limpeza_id = s.id AND x.excluido_em IS NULL
+                         ORDER BY ip.data_hora_inicio DESC LIMIT 1)) AS precaucao
          FROM solicitacao_limpeza s
          LEFT JOIN modalidade_limpeza m ON m.id = s.modalidade_limpeza_id
          LEFT JOIN usuario u ON u.id = s.solicitante_usuario_id
@@ -941,7 +961,7 @@ export class PortaAdtPropria implements PortaAdt {
       const base = {
         tipoLimpeza: nn(r['modalidade_limpeza_id']),
         profissional: nn(r['profissional_higienizacao_id']),
-        precaucao: null,
+        precaucao: r['precaucao'] ? texto(r['precaucao']) : null,
         checklist: [] as string[],
         foto: null,
         registradoPor: texto(r['login']),
@@ -1303,7 +1323,32 @@ export class PortaAdtPropria implements PortaAdt {
           [est],
         ),
       ]);
+      const esc = (rs: Linha[]) => rs.map((r) => ({ ...cn([r])[0]!, grupo: texto(r['grupo']) }));
+      const [carater, caraterTiss, categoria, modalidade, motivoTroca] = await Promise.all([
+        l.consultar(
+          "SELECT id, descricao AS nome, IF(urgencia, 'urgencia', 'eletivo') AS grupo FROM carater_admissao WHERE ativo = TRUE ORDER BY id",
+        ),
+        l.consultar(
+          "SELECT id, descricao AS nome, IF(urgencia, 'urgencia', 'eletivo') AS grupo FROM carater_atendimento_tiss ORDER BY id",
+        ),
+        l.consultar(
+          "SELECT id, descricao AS nome, '' AS grupo FROM categoria_atendimento WHERE tipo_base = 'internacao' AND ativo = TRUE ORDER BY id",
+        ),
+        l.consultar(
+          'SELECT id, descricao AS nome, classificacao AS grupo FROM modalidade_internacao WHERE ativo = TRUE ORDER BY id',
+        ),
+        l.consultar(
+          "SELECT id, descricao AS nome FROM motivo_troca_leito WHERE aplica_a IN ('internacao','ambos') AND ativo = TRUE ORDER BY descricao",
+        ),
+      ]);
       return {
+        escolhas: {
+          caraterAdmissao: esc(carater),
+          caraterTiss: esc(caraterTiss),
+          categoriaAtendimento: esc(categoria),
+          modalidade: esc(modalidade),
+        },
+        motivosTroca: cn(motivoTroca),
         convenios: cn(conv),
         especialidades: cn(esp),
         clinicas: cn(clinicas),

@@ -79,6 +79,11 @@ import {
   PortaControlesAssistenciaisPropria,
 } from './controles-assistenciais-propria.js';
 
+import { ProfissionalHigienizacaoController } from './profissional-higienizacao.controller.js';
+import {
+  PORTA_PROFISSIONAL_HIGIENIZACAO,
+  PortaProfissionalHigienizacao,
+} from './profissional-higienizacao-propria.js';
 import { LeitosSusController } from './leitos-sus.controller.js';
 import { PORTA_LEITOS_SUS, PortaLeitosSusPropria } from './leitos-sus-propria.js';
 import { ComunicacaoOperadoraController } from './comunicacao-operadora.controller.js';
@@ -181,6 +186,7 @@ export async function modulo(ctx: ContextoModulo, opcoes: OpcoesModuloAdt = {}):
       DestinoCorpoController,
       PreInternacaoPlanoController,
       LeitosSusController,
+      ProfissionalHigienizacaoController,
       ComunicacaoOperadoraController,
       ProducaoHospitalarController,
       DiferencaAcomodacaoController,
@@ -293,6 +299,11 @@ export async function modulo(ctx: ContextoModulo, opcoes: OpcoesModuloAdt = {}):
             : null,
       },
       // F78.04-2 (04-INT L79 e L80): leitos do sistema público e comunicação à operadora; sem núcleo, 503.
+      {
+        provide: PORTA_PROFISSIONAL_HIGIENIZACAO,
+        useValue:
+          ctx.nucleo && ctx.configuracao.clientePadrao ? new PortaProfissionalHigienizacao(ctx.nucleo) : null,
+      },
       {
         provide: PORTA_LEITOS_SUS,
         useValue:

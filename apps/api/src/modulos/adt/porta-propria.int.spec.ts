@@ -712,4 +712,60 @@ describe.skipIf(SEM_BANCO_ADT)(`porta própria da internação (MariaDB, cliente
     });
     expect(l?.local).toBeNull();
   });
+
+  it('isolamento da admissão, contas reais, escolhas da tela, troca de clínica e alta médica no detalhe', async () => {
+    const livre = (
+      await lerAdt<{ codigo: string }>(
+        M(),
+        "SELECT lh.codigo FROM leito_hospitalar lh JOIN situacao_leito s ON s.id = lh.situacao_leito_id WHERE lh.estabelecimento_id = ? AND s.situacao_base = 'livre' ORDER BY lh.codigo LIMIT 1",
+        [M().est],
+      )
+    )?.codigo;
+    expect(livre).toBeDefined();
+    const p = (await lerAdt<{ id: number }>(
+      M(),
+      `SELECT p.id FROM paciente p WHERE p.id IN (${M()
+        .pacientes.map(() => '?')
+        .join(', ')})
+            AND NOT EXISTS (SELECT 1 FROM internacao i JOIN atendimento a ON a.id = i.atendimento_id
+                             WHERE a.paciente_id = p.id AND i.situacao IN ('ativa', 'alta_medica')) LIMIT 1`,
+      M().pacientes,
+    ))!.id;
+    // Isolamento sem dizer a precaução era aceito e perdido.
+    await expect(internar(p, livre!, { isolamento: true })).rejects.toSatisfy(
+      (e) => codigoDe(e) === 'precaucao-obrigatoria',
+    );
+    const id = Number((await internar(p, livre!, { isolamento: true, precaucao: 'contato' }))['internacao']);
+    expect(
+      await conta(
+        "SELECT COUNT(*) AS n FROM isolamento_paciente WHERE paciente_id = ? AND situacao = 'ativo'",
+        [p],
+      ),
+    ).toBe(1);
+    const apoio = await porta.apoio(contextoAdt(M()));
+    expect(apoio.escolhas?.modalidade.some((x) => x.codigo === M().modalidade)).toBe(true);
+    expect(apoio.motivosTroca?.some((x) => x.codigo === M().motivoTroca)).toBe(true);
+    // A troca de clínica era sempre recusada (o tipo de troca procurado não existe no cadastro de fábrica).
+    const outra = apoio.escolhas!.modalidade.find(
+      (x, _k, todas) => x.grupo !== 'clinica' && todas.filter((y) => y.grupo === x.grupo).length === 1,
+    );
+    expect(outra, 'o cliente de teste tem uma clínica com modalidade única').toBeDefined();
+    await executar('internacao.trocarClinica', {
+      internacao: id,
+      clinica: outra!.grupo,
+      versao: await versaoDe(id),
+    });
+    expect((await porta.detalhe(contextoAdt(M()), id))!.trocas[0]!.para).toBe(outra!.nome);
+    // As contas do detalhe são as do atendimento, nunca o número do atendimento.
+    const d = await porta.detalhe(contextoAdt(M()), id);
+    const at = (await lerAdt<{ a: number }>(M(), 'SELECT atendimento_id AS a FROM internacao WHERE id = ?', [
+      id,
+    ]))!.a;
+    expect(d!.contas).toHaveLength(
+      await conta(
+        'SELECT COUNT(*) AS n FROM atendimento_conta WHERE atendimento_id = ? AND excluido_em IS NULL',
+        [at],
+      ),
+    );
+  });
 });

@@ -52,6 +52,25 @@ describe('serviço do M16', () => {
     expect(hospitais.filter((h) => h === 'movimento:pc')).toHaveLength(1);
   });
 
+  it('sem ninguém no canal de avisos, o painel não fica 30 segundos atrasado', async () => {
+    const { fonte, hospitais } = contando(new FonteInternacaoMemoria());
+    let agora = 1_000_000;
+    let escuta = false;
+    const vigia = { versao: () => 0, ultimoCiclo: () => null, acompanhando: () => escuta };
+    const s = new ServicoInternacao(fonte, vigia, () => agora);
+    const lidas = () => hospitais.filter((h) => h === 'leiturasPainel:pc').length;
+    await s.painel(ctx('pc'), PARAMETROS_PADRAO);
+    agora += 2_000;
+    await s.painel(ctx('pc'), PARAMETROS_PADRAO);
+    expect(lidas()).toBe(2);
+    escuta = true;
+    await s.painel(ctx('pc'), PARAMETROS_PADRAO);
+    agora += 2_000;
+    const antes = lidas();
+    await s.painel(ctx('pc'), PARAMETROS_PADRAO);
+    expect(lidas()).toBe(antes);
+  });
+
   it('falha da leitura não fica no cache', async () => {
     let falhar = true;
     const f = new FonteInternacaoMemoria();

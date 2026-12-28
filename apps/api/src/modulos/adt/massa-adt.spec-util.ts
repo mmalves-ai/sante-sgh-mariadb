@@ -72,6 +72,8 @@ export async function limparGravacoesAdt(e: Escritor, ests: readonly number[]): 
   );
   await e.executar(`DELETE FROM diagnostico_internacao WHERE internacao_id IN (${internacoes})`, ests);
   await e.executar(`DELETE FROM acidente_internacao WHERE internacao_id IN (${internacoes})`, ests);
+  await e.executar(`DELETE FROM isolamento_paciente WHERE internacao_id IN (${internacoes})`, ests);
+  await e.executar(`DELETE FROM troca_internacao WHERE internacao_id IN (${internacoes})`, ests);
   await e.executar(`DELETE FROM guia_internacao WHERE internacao_id IN (${internacoes})`, ests);
   await e.executar(
     `DELETE FROM permissao_unidade_usuario WHERE unidade_internacao_id IN (SELECT id FROM unidade_internacao WHERE estabelecimento_id IN (${em}))`,

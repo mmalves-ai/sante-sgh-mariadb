@@ -1,14 +1,16 @@
 <script setup lang="ts">
 // Salas cirúrgicas e usuários permitidos (ficha do M18, seção 7): `/cirurgia/salas`. As salas com o centro de custo
 // e a contagem de usuários; na sala escolhida, os usuários permitidos (a mesma lista que vale nas duas pontas):
-// incluir e retirar pelo login (cirurgia.definirSalaUsuario). Incluir e alterar a sala é pelo cadastro de domínios.
+// incluir e retirar pelo login (cirurgia.definirSalaUsuario). Incluir e alterar a sala: componentes/CadastroDeSalas.vue.
 // 04-CC linha 92: na mesma sala, a grade de funcionamento (componentes/GradeDaSala.vue, cirurgia.sala.editar).
 import { SanteBotao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { definirUsuarioDaSala, lerUsuariosDaSala, listarSalas, novaChave } from '../api-cirurgia.js';
+import { pode as podeNaSessao } from '../../../casca/sessao/pode.js';
 import AvisoCirurgia from '../componentes/AvisoCirurgia.vue';
+import CadastroDeSalas from '../componentes/CadastroDeSalas.vue';
 import ErroCirurgia from '../componentes/ErroCirurgia.vue';
 import GradeDaSala from '../componentes/GradeDaSala.vue';
 import { usarCirurgia } from '../usar-cirurgia.js';
@@ -23,6 +25,7 @@ const usuarios = useQuery({
   queryFn: () => lerUsuariosDaSala(sala.value ?? 0),
   enabled: computed(() => sala.value !== null),
 });
+const podeCadastrar = podeNaSessao('cirurgia.sala.editar');
 const podeEditar = pode('cirurgia.definirSalaUsuario');
 const nomeDaSala = computed(
   () => salas.data.value?.find((s) => s.codigo === sala.value)?.nome ?? String(sala.value ?? ''),
@@ -50,9 +53,6 @@ async function definir(acao: 'incluir' | 'remover', usuario: string): Promise<vo
     <h1 id="salas-titulo">{{ t('cirurgia.salas.titulo') }}</h1>
     <p>{{ t('cirurgia.salas.texto') }}</p>
     <AvisoCirurgia :motivo="motivoAgenda" />
-    <p class="acoes">
-      <RouterLink to="/cadastros/dominios/cirurgia/sala">{{ t('cirurgia.salas.cadastro') }}</RouterLink>
-    </p>
     <ErroCirurgia v-if="salas.isError.value" :erro="salas.error.value" />
     <p v-else-if="!salas.data.value" role="status">{{ t('cirurgia.carregando') }}</p>
     <table v-else class="tabela" data-testid="tabela-salas">
@@ -82,6 +82,7 @@ async function definir(acao: 'incluir' | 'remover', usuario: string): Promise<vo
         </tr>
       </tbody>
     </table>
+    <CadastroDeSalas v-if="podeCadastrar" />
     <section
       v-if="usuarios.data.value"
       class="painel"

@@ -263,6 +263,23 @@ export const mensagensCirurgia = {
     gastoSalaDo: 'Lançar o gasto de sala da cirurgia de {data} na sala {sala}',
   },
   salas: {
+    cad: {
+      escolha: 'Escolha',
+      semUnidade:
+        'Nenhuma unidade do tipo centro cirúrgico: cadastre a unidade assistencial antes de incluir a sala.',
+      codigo: 'Código',
+      nome: 'Nome da sala',
+      nomeCurto: 'Nome curto',
+      unidade: 'Centro cirúrgico',
+      preparo: 'Preparo entre cirurgias (minutos)',
+      situacao: 'Situação',
+      situacoes: { ativa: 'Ativa', interditada: 'Interditada', inativa: 'Inativa' },
+      alterar: 'Alterar {sala}',
+      incluir: 'Incluir sala',
+      gravar: 'Gravar alteração',
+      cancelar: 'Cancelar',
+      gravada: 'Sala gravada.',
+    },
     titulo: 'Salas cirúrgicas e usuários permitidos',
     texto:
       'As salas do centro cirúrgico e quem pode agendar e registrar em cada uma. A mesma lista vale em todo o bloco.',

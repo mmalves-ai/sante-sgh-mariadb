@@ -8,13 +8,16 @@ import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
+import { pode as podeNaSessao } from '../../../casca/sessao/pode.js';
 import { lerMapa, novaChave, solicitarLimpeza } from '../api-adt.js';
 import AvisoAdt from '../componentes/AvisoAdt.vue';
 import ErroAdt from '../componentes/ErroAdt.vue';
+import ProfissionaisLimpeza from '../componentes/ProfissionaisLimpeza.vue';
 import { leitoTexto } from '../regras-tela.js';
 import { usarAdt } from '../usar-adt.js';
 
 const { t } = useI18n();
+const supervisor = podeNaSessao('hotelaria.limpeza.liberar');
 const rota = useRoute();
 const cliente = useQueryClient();
 const { apoio, pode, motivoDe } = usarAdt('higienizacao');
@@ -105,6 +108,7 @@ async function gravar(): Promise<void> {
     />
     <p v-if="mensagem" role="status" data-testid="sol-feita">{{ mensagem }}</p>
     <ErroAdt v-if="erro" :erro="erro" />
+    <ProfissionaisLimpeza v-if="supervisor" />
   </section>
 </template>
 

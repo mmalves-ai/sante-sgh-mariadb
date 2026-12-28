@@ -248,7 +248,7 @@ export class MapaLeitosController implements OnModuleDestroy {
     this.avisos?.avisar(s.hospital);
     const msg =
       e.estado === 'bloqueio'
-        ? 'Leito bloqueado no novo.'
+        ? 'Leito bloqueado.'
         : e.estado === 'precaucao'
           ? 'Precaução registrada.'
           : 'Leito extra registrado.';

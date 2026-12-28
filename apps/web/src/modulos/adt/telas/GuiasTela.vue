@@ -24,7 +24,10 @@ const aviso = motivoDe('internacao.registrarGuia');
 const reg = computed(() => Number(props.reg));
 const { ficha, recarregar } = usarInternacao(reg);
 const parciais = computed(() =>
-  (ficha.data.value?.contas ?? []).filter((c) => c.conta !== reg.value && c.tipo === 'P'),
+  // As contas ainda abertas do atendimento; a conta com o número da própria internação já tem a guia da admissão.
+  (ficha.data.value?.contas ?? []).filter(
+    (c) => c.tipo === 'internacao' || (c.conta !== reg.value && c.tipo === 'P'),
+  ),
 );
 const opcoesConta = computed(() => [
   { valor: '', rotulo: t('adt.escolha') },

@@ -155,6 +155,11 @@ export class MotorVigia {
     return this.canais.get(this.chave(alvo, canal))?.versao ?? 0;
   }
 
+  /** O laço do canal está ligado (alguém escuta): só assim a versão acompanha as mudanças do banco. */
+  acompanhando(alvo: AlvoVigia, canal: CanalVigia): boolean {
+    return (this.canais.get(this.chave(alvo, canal))?.ouvintes.size ?? 0) > 0;
+  }
+
   /** Momento do último ciclo bem-sucedido do canal (ISO), ou null ("dados até", regra 14). */
   ultimoCiclo(alvo: AlvoVigia, canal: CanalVigia): string | null {
     const t = this.canais.get(this.chave(alvo, canal))?.ultimoCiclo;
