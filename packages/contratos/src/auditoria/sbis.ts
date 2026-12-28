@@ -806,6 +806,10 @@ export type IdentificacaoExportacao = z.infer<typeof esquemaIdentificacaoExporta
 
 export const esquemaProvaCadeia = z.object({
   dias: z.number().int().nonnegative(),
+  /** Primeiro e último dia da cadeia conferidos: dias de UTC, que cobrem os dias do hospital no arquivo. */
+  primeiroDiaUtc: z.iso.date().nullable(),
+  ultimoDiaUtc: z.iso.date().nullable(),
+  /** Eventos dos dias inteiros da cadeia (pode passar dos que estão no arquivo). */
   eventos: z.number().int().nonnegative(),
   integra: z.boolean(),
   /** Dia (AAAA-MM-DD) e ID do primeiro elo que não fecha. */

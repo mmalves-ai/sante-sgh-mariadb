@@ -46,6 +46,8 @@ export interface IdentificacaoEstabelecimento {
   readonly nome: string | null;
   readonly cnes: string | null;
   readonly cnpj: string | null;
+  /** O fuso do cadastro (o dia do arquivo é o do hospital; o da cadeia é o de UTC). */
+  readonly fuso: string;
 }
 
 export interface ConfigSeguranca {

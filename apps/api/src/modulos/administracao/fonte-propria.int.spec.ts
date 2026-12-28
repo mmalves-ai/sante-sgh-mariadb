@@ -7,7 +7,8 @@ import { randomUUID } from 'node:crypto';
 import { ErroOperacao, type Escritor, NucleoProprio } from '@sgh/nucleo';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ErroProblema } from '../../problema.filter.js';
-import { FonteAdministracaoPropria, comecoDoDia, naHoraDoHospital } from './fonte-propria.js';
+import { FonteAdministracaoPropria } from './fonte-propria.js';
+import { comecoDoDia, naHoraDoHospital } from './fuso-hospital.js';
 import type { ContextoGestao, Ctx, TrilhaGestao } from './tipos.js';
 
 const CLIENTE = process.env['SGH_CLIENTE_TESTE']?.trim() || 'f22_o2';

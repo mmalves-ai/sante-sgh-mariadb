@@ -22,6 +22,7 @@ export class PortaSbisMemoria implements PortaSbis {
     nome: 'Hospital de teste',
     cnes: '0000000',
     cnpj: '00000000000000',
+    fuso: 'America/Sao_Paulo',
   };
   config: ConfigSeguranca = { limiteTentativas: 5, inatividadeSegundos: 900 };
   dias = new Map<string, VerificacaoDiaTrilha>();

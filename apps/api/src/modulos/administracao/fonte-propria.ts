@@ -71,6 +71,7 @@ import {
 import { CODIGOS_PAPEL, PERFIL_GESTOR_ACESSOS } from '../acesso/gestao-tipos.js';
 import { LIGACOES_DA_CONTA } from '../cadastro/vinculo-login-proprio.js';
 import type { FonteAdministracao } from './fonte.js';
+import { comecoDoDia, FUSO_PADRAO, naHoraDoHospital } from './fuso-hospital.js';
 import {
   type AcaoMenu,
   type AcessoProntuarioLido,
@@ -114,20 +115,6 @@ const txtOuNull = (v: unknown): string | null => (v === null || v === undefined 
 const bool = (v: unknown): boolean => v === true || Number(v) === 1;
 const data = (v: unknown): Date | null => (v instanceof Date ? v : v ? new Date(String(v)) : null);
 const iso = (v: unknown): string => (data(v) ?? new Date(0)).toISOString();
-const FUSO_PADRAO = 'America/Sao_Paulo';
-/** O instante do banco (UTC) na hora do hospital, "AAAA-MM-DDTHH:MM:SS". */
-export const naHoraDoHospital = (v: unknown, fuso: string): string =>
-  new Intl.DateTimeFormat('sv-SE', { timeZone: fuso, dateStyle: 'short', timeStyle: 'medium' })
-    .format(data(v) ?? new Date(0))
-    .replace(' ', 'T');
-/** O começo do dia do hospital, no instante (UTC) que o banco guarda. */
-export function comecoDoDia(dia: string, fuso: string): Date {
-  const alvo = Date.parse(`${dia.slice(0, 10)}T00:00:00Z`);
-  let t = alvo;
-  // Duas voltas: a segunda acerta o dia em que o fuso muda.
-  for (let i = 0; i < 2; i++) t += alvo - Date.parse(`${naHoraDoHospital(new Date(t), fuso)}Z`);
-  return new Date(t);
-}
 const dia = (v: unknown): string | null => {
   const d = data(v);
   return d

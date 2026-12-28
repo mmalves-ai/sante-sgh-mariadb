@@ -24,6 +24,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   CONCESSOES_COEXISTENCIA,
+  FUSO_PADRAO,
   type ItemCicloSbis,
   type NivelSbis,
   type OrigemNcSbis,
@@ -696,7 +697,7 @@ export class PortaSbisPropria implements PortaSbis {
   async identificacao(h: string): Promise<IdentificacaoEstabelecimento> {
     const x = await this.ler(`sbis-identificacao-${h}`, (l) =>
       l.uma<Linha>(
-        'SELECT nome_fantasia, razao_social, codigo_cnes, cnpj FROM estabelecimento WHERE codigo = ? AND excluido_em IS NULL',
+        'SELECT nome_fantasia, razao_social, codigo_cnes, cnpj, fuso_horario FROM estabelecimento WHERE codigo = ? AND excluido_em IS NULL',
         [h],
       ),
     );
@@ -711,6 +712,7 @@ export class PortaSbisPropria implements PortaSbis {
       nome: textoOuNulo(x['nome_fantasia']) ?? textoOuNulo(x['razao_social']),
       cnes: textoOuNulo(x['codigo_cnes']),
       cnpj: textoOuNulo(x['cnpj']),
+      fuso: textoOuNulo(x['fuso_horario']) || FUSO_PADRAO,
     };
   }
 

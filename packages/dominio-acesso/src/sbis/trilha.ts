@@ -28,6 +28,8 @@ export function provaDaCadeia(verificacoes: readonly VerificacaoDia[]): ProvaCad
   const quebra = verificacoes.find((v) => !v.ok) ?? null;
   return {
     dias: verificacoes.length,
+    primeiroDiaUtc: verificacoes[0]?.dia ?? null,
+    ultimoDiaUtc: verificacoes.at(-1)?.dia ?? null,
     eventos: verificacoes.reduce((s, v) => s + v.linhas, 0),
     integra: quebra === null,
     quebraDia: quebra?.dia ?? null,
@@ -64,6 +66,8 @@ export function camposIdentificacao(i: IdentificacaoExportacao): [string, string
 export function camposProva(p: ProvaCadeia): [string, string][] {
   return [
     ['diasVerificados', String(p.dias)],
+    ['primeiroDiaVerificadoUtc', p.primeiroDiaUtc ?? ''],
+    ['ultimoDiaVerificadoUtc', p.ultimoDiaUtc ?? ''],
     ['eventosVerificados', String(p.eventos)],
     ['cadeiaIntegra', p.integra ? 'sim' : 'nao'],
     ['quebraDia', p.quebraDia ?? ''],

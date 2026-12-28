@@ -56,6 +56,7 @@ import {
 } from '@sgh/dominio-acesso';
 import { ErroOperacao } from '@sgh/nucleo';
 import { ErroProblema } from '../../../problema.filter.js';
+import { deslocamentoMinutos, diasUtcDoPeriodo } from '../fuso-hospital.js';
 import { type FontesMedidas, medirConcessoes, segundoFatorCriticos } from './medidas.js';
 import type { CicloCertificacao, PortaSbis, RecursoSbis, TrilhaSbis } from './porta.js';
 
@@ -449,20 +450,23 @@ export class ServicoSbis {
 
   // ── exportação da trilha para a auditoria ──────────────────────────────────────────────────────
 
-  /** A identificação do arquivo e a prova da cadeia do período (até 31 dias, dia a dia). */
+  /**
+   * A identificação do arquivo e a prova da cadeia do período (até 31 dias do hospital). O arquivo traz os dias do
+   * hospital e a cadeia é por dia de UTC: a prova confere todos os dias da cadeia que cobrem o período, até um a mais.
+   */
   async identificacaoEProva(
     a: AtorSbis,
     inicio: string,
     fim: string,
-  ): Promise<{ identificacao: IdentificacaoExportacao; prova: ProvaCadeia }> {
+  ): Promise<{ identificacao: IdentificacaoExportacao; prova: ProvaCadeia; fuso: string }> {
     const v = this.d.versao();
-    const [est, cadeia] = await Promise.all([
-      // Sem a identificação (CNES e CNPJ), o arquivo não serve à auditoria: falha como a da cadeia, nunca em branco.
-      this.d.porta.identificacao(a.hospital).catch(indisponivel),
-      this.d.porta
-        .verificarDias(a.hospital, diasDoPeriodo(inicio, fim, DIAS_MAXIMOS_PROVA_CADEIA))
-        .catch(indisponivel),
-    ]);
+    // Sem a identificação (CNES e CNPJ), o arquivo não serve à auditoria: falha como a da cadeia, nunca em branco.
+    const est = await this.d.porta.identificacao(a.hospital).catch(indisponivel);
+    const utc = diasUtcDoPeriodo(inicio, fim, est.fuso);
+    const cadeia = await this.d.porta
+      .verificarDias(a.hospital, diasDoPeriodo(utc.inicio, utc.fim, DIAS_MAXIMOS_PROVA_CADEIA + 1))
+      .catch(indisponivel);
+    const agora = this.agora();
     return {
       identificacao: {
         software: v.produto,
@@ -473,10 +477,11 @@ export class ServicoSbis {
         cnpj: est.cnpj,
         inicio,
         fim,
-        geradoEm: rfc3339(this.agora()),
+        geradoEm: rfc3339(agora, deslocamentoMinutos(agora, est.fuso)),
         geradoPor: a.login,
       },
       prova: provaDaCadeia(cadeia),
+      fuso: est.fuso,
     };
   }
 }

@@ -13,6 +13,7 @@ import {
 } from '@sgh/contratos';
 import { describe, expect, it } from 'vitest';
 import { ErroProblema } from '../../../problema.filter.js';
+import { comFusoEscrito } from '../fuso-hospital.js';
 import { exportarTrilhaSbis } from './exportacao.js';
 import {
   INDISPONIVEL,
@@ -308,7 +309,13 @@ describe('painel, backup e exportação', () => {
       geradoEm: '2027-02-15T12:00:00.000-03:00',
       geradoPor: 'SINT.AUDITOR',
     });
-    expect(prova).toMatchObject({ dias: 3, integra: true });
+    // Três dias do hospital: a noite do último está na cadeia do dia seguinte (UTC).
+    expect(prova).toMatchObject({
+      dias: 4,
+      primeiroDiaUtc: '2027-02-01',
+      ultimoDiaUtc: '2027-02-04',
+      integra: true,
+    });
     const linha = {
       id: '1',
       origem: 'novo' as const,
@@ -338,6 +345,31 @@ describe('painel, backup e exportação', () => {
     expect(xml).toContain('<identificacao software="Sante SGH"');
     expect(xml).toContain('cadeiaIntegra="sim"');
     expect(xml).toContain('<trilha cortada="true"');
+  });
+});
+
+describe('prova da cadeia no dia do hospital', () => {
+  it('a linha adulterada das 23h (cadeia do dia seguinte em UTC) derruba a prova; o fuso é o do cadastro', async () => {
+    const { porta, s } = montar();
+    porta.dias.set('2027-02-02', { dia: '2027-02-02', linhas: 1, ok: false, quebraEm: '77' });
+    const r = await s.identificacaoEProva(A, '2027-02-01', '2027-02-01');
+    expect(r.prova).toMatchObject({ dias: 2, integra: false, quebraDia: '2027-02-02', quebraEm: '77' });
+    porta.identificacaoFixa = { ...porta.identificacaoFixa, fuso: 'UTC' };
+    const utc = await s.identificacaoEProva(A, '2027-02-01', '2027-02-01');
+    expect(utc.prova).toMatchObject({ dias: 1, integra: true });
+    expect(utc.identificacao.geradoEm).toBe('2027-02-15T15:00:00.000+00:00');
+  });
+
+  it('31 dias do hospital conferem os 32 da cadeia', async () => {
+    const { s } = montar();
+    const { prova } = await s.identificacaoEProva(A, '2027-01-01', '2027-01-31');
+    expect(prova).toMatchObject({ dias: 32, ultimoDiaUtc: '2027-02-01' });
+  });
+
+  it('a hora da linha leva o fuso escrito; a que já tem fuso não muda', () => {
+    expect(comFusoEscrito('2026-12-28T23:30:15', 'America/Sao_Paulo')).toBe('2026-12-28T23:30:15-03:00');
+    expect(comFusoEscrito('2026-12-28T23:30:15', 'America/Rio_Branco')).toBe('2026-12-28T23:30:15-05:00');
+    expect(comFusoEscrito('2026-12-28T23:30:15Z', 'America/Sao_Paulo')).toBe('2026-12-28T23:30:15Z');
   });
 });
 

@@ -472,6 +472,8 @@ describe('prova da trilha (SBIS-16 a 19, 21)', () => {
   it('prova íntegra ou com o primeiro dia quebrado', () => {
     expect(provaDaCadeia([{ dia: '2027-01-01', linhas: 3, ok: true, quebraEm: null }])).toEqual({
       dias: 1,
+      primeiroDiaUtc: '2027-01-01',
+      ultimoDiaUtc: '2027-01-01',
       eventos: 3,
       integra: true,
       quebraDia: null,

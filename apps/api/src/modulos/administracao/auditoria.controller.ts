@@ -68,6 +68,7 @@ import type { RequisicaoAutorizada } from '../../autorizacao/guarda.js';
 import { ErroProblema } from '../../problema.filter.js';
 import { analisar, ctxDe, idempotencia, problema, sessaoDe, trilhaDe } from './comum.js';
 import { FONTE_ADMINISTRACAO, type FonteAdministracao } from './fonte.js';
+import { comFusoEscrito } from './fuso-hospital.js';
 import { type Ctx, type LinhaTrilhaLida, type PedidoTitularLido, registroDaChave } from './tipos.js';
 import { correlacaoDaRequisicao, estacaoDaRequisicao } from '../../autorizacao/estacao.js';
 import { exportarTrilhaSbis } from './sbis/exportacao.js';
@@ -307,7 +308,7 @@ export class AuditoriaController {
     void _f;
     const r = await this.consultar(req, resto, TETO_PAGINA_TRILHA, true);
     const s = sessaoDe(req);
-    const { identificacao, prova } = await this.sbis.identificacaoEProva(
+    const { identificacao, prova, fuso } = await this.sbis.identificacaoEProva(
       {
         rede: s.rede,
         hospital: s.hospital,
@@ -325,7 +326,8 @@ export class AuditoriaController {
       'content-disposition',
       `attachment; filename="trilha-sbis-${r.periodo.inicio}-${r.periodo.fim}.${formato}"`,
     );
-    return exportarTrilhaSbis(r.itens, formato, identificacao, prova, {
+    const itens = r.itens.map((l) => ({ ...l, dataHora: comFusoEscrito(l.dataHora, fuso) }));
+    return exportarTrilhaSbis(itens, formato, identificacao, prova, {
       cortado: r.cortado,
       teto: TETO_EXPORTACAO_TRILHA,
     });

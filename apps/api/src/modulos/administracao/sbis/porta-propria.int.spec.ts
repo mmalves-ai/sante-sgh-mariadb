@@ -8,12 +8,13 @@
 // em porta-propria.spec.ts, sobre o dublê do núcleo. O reenvio com a mesma Idempotency-Key grava uma linha só.
 // Os estabelecimentos e os usuários de teste ficam (a trilha aponta para eles); o resto sai no fim.
 // SGH_NUCLEO_SEM_BANCO=1 pula este arquivo.
-import { REQUISITOS_SBIS } from '@sgh/contratos';
+import { REQUISITOS_SBIS, type Versao } from '@sgh/contratos';
 import { type Escritor, fecharDiasTrilha, gravarTrilha, NucleoProprio } from '@sgh/nucleo';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ErroProblema } from '../../../problema.filter.js';
 import type { TrilhaSbis } from './porta.js';
 import { PortaSbisPropria, TABELAS_SBIS } from './porta-propria.js';
+import { ServicoSbis } from './servico.js';
 
 const CLIENTE = process.env['SGH_CLIENTE_TESTE']?.trim() || 'f22_o2';
 const SEM_BANCO = process.env['SGH_NUCLEO_SEM_BANCO'] === '1';
@@ -314,6 +315,7 @@ describe.skipIf(SEM_BANCO)('porta própria da certificação SBIS contra o Maria
       nome: `Hospital sintético ${EST_A}`,
       cnes: '0020601',
       cnpj: null,
+      fuso: 'America/Sao_Paulo',
     });
     expect(await codigo(porta.identificacao('f0206zz'))).toBe('nao-encontrado');
     const cfg = await porta.configSeguranca(EST_A);
@@ -454,6 +456,55 @@ describe.skipIf(SEM_BANCO)('porta própria da certificação SBIS contra o Maria
     expect(await porta.verificarDias(codigoC, [hoje])).toEqual([
       { dia: hoje, linhas: 8, ok: false, quebraEm: 'elo-entre-dias' },
     ]);
+  });
+
+  it('exportação do dia do hospital: a linha das 23h, na cadeia do dia seguinte, entra na prova', async () => {
+    const codigoN = `n${RODADA}`.slice(0, 10);
+    const ctx = { cliente: CLIENTE, correlacao: `f22l0206-noite-${RODADA}`.slice(0, 64) };
+    const quando = new Date('2026-01-11T02:00:00.000Z'); // 23h do dia 10 em São Paulo
+    const id = await nucleo.escrever(ctx, async (e) => {
+      const est = await garantir(
+        e,
+        'SELECT id FROM estabelecimento WHERE codigo = ?',
+        [codigoN],
+        'INSERT INTO estabelecimento (codigo, nome_fantasia, razao_social, criado_em) VALUES (?, ?, ?, ?)',
+        [codigoN, `Hospital sintético ${codigoN}`, `Hospital sintético ${codigoN} (fictício)`, new Date()],
+      );
+      await e.executar('SET timestamp = ?', [quando.getTime() / 1000]);
+      try {
+        return await gravarTrilha(e, {
+          estabelecimento: est,
+          usuario: usuA,
+          acao: 'operacao',
+          entidade: 'teste_cadeia',
+          entidadeId: 1,
+          motivo: 'noite sintética',
+          correlacao: ctx.correlacao,
+          ocorridoEm: quando,
+        });
+      } finally {
+        await e.executar('SET timestamp = DEFAULT');
+      }
+    });
+    const servico = new ServicoSbis({
+      porta,
+      situacao: async () => ({ desligado: true, contingenciaAtiva: false }),
+      ambiente: 'teste',
+      versao: () => ({ produto: 'Sante SGH', identificacao: '1.0.0' }) as Versao,
+    });
+    const provar = async () =>
+      (
+        await servico.identificacaoEProva(
+          { rede: '', hospital: codigoN, login: LOGIN_A, estacao: null, correlacao: ctx.correlacao },
+          '2026-01-10',
+          '2026-01-10',
+        )
+      ).prova;
+    expect(await provar()).toMatchObject({ dias: 2, eventos: 1, integra: true });
+    await nucleo.escrever(ctx, (e) =>
+      e.executar("UPDATE trilha_auditoria SET motivo = 'adulterado' WHERE id = ?", [id]),
+    );
+    expect(await provar()).toMatchObject({ integra: false, quebraDia: '2026-01-11', quebraEm: String(id) });
   });
 
   it('ciclo (quando as tabelas existem): abrir, avaliar, corrigir, verificar por outra pessoa, concluir', async (ctx) => {

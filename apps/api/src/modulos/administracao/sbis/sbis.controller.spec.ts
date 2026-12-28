@@ -227,4 +227,18 @@ describe('rotas do M59-F5', () => {
     });
     expect(r.prova.integra).toBe(true);
   });
+
+  it('o arquivo da auditoria traz a hora de cada evento com o fuso e os dias da cadeia conferidos', async () => {
+    const auditor = await entrar('SINT.AUDITOR');
+    const dia = new Date().toISOString().slice(0, 10);
+    const r = await app.inject({
+      method: 'GET',
+      url: `/api/administracao/auditoria/trilha/exportar-sbis?formato=csv&inicio=${dia}&fim=${dia}`,
+      headers: { cookie: auditor },
+    });
+    expect(r.statusCode).toBe(200);
+    expect(r.headers['x-cadeia-integra']).toBe('sim');
+    expect(r.body).toContain(`"# primeiroDiaVerificadoUtc";"${dia}"`);
+    expect(r.body).toMatch(/^"novo";"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d-03:00";/m);
+  });
 });

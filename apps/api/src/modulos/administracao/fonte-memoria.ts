@@ -21,6 +21,7 @@ import {
 } from '../acesso/fonte-sintetica.js';
 import { NOMES_PAPEL } from '../acesso/gestao-fonte.js';
 import type { FonteAdministracao } from './fonte.js';
+import { FUSO_PADRAO, naHoraDoHospital } from './fuso-hospital.js';
 import { preferenciasMemoria } from './preferencias-memoria.js';
 import {
   type AcaoMenu,
@@ -732,7 +733,7 @@ export function fonteAdministracaoMemoria(
       .reverse()
       .map((x) => ({
         id: `N${x.id}`,
-        dataHora: ((x as { em?: string }).em ?? new Date().toISOString()).slice(0, 19),
+        dataHora: naHoraDoHospital((x as { em?: string }).em ?? new Date(), FUSO_PADRAO),
         usuario: x.usuario,
         acao: x.evento,
         opcao: x.recurso ?? null,
