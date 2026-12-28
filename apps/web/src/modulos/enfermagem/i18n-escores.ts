@@ -145,6 +145,7 @@ export const mensagensIndices = {
   pacientes: 'Pacientes',
   abrir: 'Abrir {nome}',
   semIndice: 'sem índice',
+  semUnidade: 'Nenhuma unidade de internação cadastrada neste estabelecimento.',
   configuracao: 'Configuração dos índices (consulta)',
   indice: 'Índice',
   coletadoEm: 'Coleta (pior valor das primeiras 24 horas)',

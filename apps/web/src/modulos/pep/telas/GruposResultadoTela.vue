@@ -16,6 +16,7 @@ import {
 const { t } = useI18n();
 const k = (c: string) => t(`pep.resultadosGrupos.admin.${c}`);
 const grupos = ref<Grupo[]>([]);
+const lidos = ref(false);
 const atual = ref<Grupo | null>(null);
 const termo = ref('');
 const achados = ref<ExameBusca[]>([]);
@@ -27,6 +28,7 @@ const opcoesTipo = computed(() => TIPOS.map((x) => ({ valor: x, rotulo: k(`tipos
 async function carregar(): Promise<void> {
   try {
     grupos.value = (await lerGrupos()).itens;
+    lidos.value = true;
   } catch (e) {
     erro.value = e;
   }
@@ -88,12 +90,13 @@ async function gravar(): Promise<void> {
 </script>
 
 <template>
-  <main class="grupos" aria-labelledby="grupos-titulo" data-testid="tela-grupos-resultado">
+  <section class="grupos" aria-labelledby="grupos-titulo" data-testid="tela-grupos-resultado">
     <h1 id="grupos-titulo">{{ k('titulo') }}</h1>
     <p>{{ k('explica') }}</p>
     <MensagemErro v-if="erro" :erro="erro" />
     <SanteAlerta v-if="mensagem" variante="info" :texto="mensagem" />
     <SanteBotao data-testid="grupo-novo" @acionar="novo" :rotulo="k('novo')" />
+    <p v-if="lidos && grupos.length === 0" data-testid="grupos-vazio">{{ k('nenhum') }}</p>
     <table v-if="grupos.length" data-testid="grupos-lista">
       <thead>
         <tr>
@@ -110,7 +113,7 @@ async function gravar(): Promise<void> {
           </td>
           <td>{{ k(`tipos.${g.tipoExame}`) }}</td>
           <td>{{ g.itens.map((i) => i.rotulo || i.nomeAnalito || i.nomeExame).join(', ') }}</td>
-          <td>{{ g.ativo ? '✓' : '—' }}</td>
+          <td>{{ g.ativo ? k('sim') : k('nao') }}</td>
         </tr>
       </tbody>
     </table>
@@ -173,12 +176,13 @@ async function gravar(): Promise<void> {
       </ol>
       <SanteBotao tipo="submit" data-testid="grupo-gravar" :rotulo="k('gravar')" />
     </form>
-  </main>
+  </section>
 </template>
 
 <style scoped>
-.grupos {
-  padding: 1rem;
+.linha label:not(:has(input[type='checkbox'])) {
+  display: grid;
+  gap: var(--sgh-espaco-1);
 }
 .editor .linha {
   display: flex;

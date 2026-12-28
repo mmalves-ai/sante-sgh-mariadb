@@ -28,6 +28,7 @@ import {
   type RegraDocumentoExigido,
   type RegraDocumentoPedido,
 } from '../api-documentos-exigidos.js';
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 
 const { t } = useI18n({
   useScope: 'local',
@@ -173,7 +174,7 @@ const vazio = () => ({
   exigencia: 'alertar' as RegraDocumentoExigido['exigencia'],
   prazoHoras: '',
   intervalo: '',
-  vigenciaInicio: new Date().toISOString().slice(0, 10) as string | null,
+  vigenciaInicio: hojeNoEstabelecimento() as string | null,
   vigenciaFim: null as string | null,
   todosEstabelecimentos: false,
 });

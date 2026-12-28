@@ -48,6 +48,11 @@ describe('estudo', () => {
   it('fim antes do início é recusado', () => {
     expect(conferirEstudo({ ...estudo, fim: '2025-12-31' }, 'em_aprovacao')[0]?.campo).toBe('fim');
   });
+  it('a recusa da mudança de situação fala a língua da tela, sem o código', () => {
+    expect(conferirTransicaoEstudo('em_aprovacao', 'em_andamento')[0]?.mensagem).toBe(
+      'O estudo não passa de "em aprovação" para "em andamento".',
+    );
+  });
   it('ciclo da situação e recrutamento', () => {
     expect(conferirTransicaoEstudo('em_aprovacao', 'aprovada')).toEqual([]);
     expect(conferirTransicaoEstudo('em_aprovacao', 'recrutando')).toHaveLength(1);

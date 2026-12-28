@@ -216,7 +216,7 @@ export class PortaCabecalhoImpressaoPropria extends PortaEstabelecimentoPropria 
   async incluir(c: ContextoPortaPropria, entrada: unknown) {
     const e = entradaValida(esquemaRegra, entrada);
     this.conferir(e);
-    return this.gravar(c, 'pep.cabecalho.incluir', [CABECALHO], async (tx, est) => {
+    return this.gravarConfiguracao(c, 'pep.cabecalho.incluir', [CABECALHO], async (tx, est) => {
       if (
         e.tipoDocumento !== null &&
         !(await tx.uma('SELECT id FROM tipo_documento_clinico WHERE id = ?', [e.tipoDocumento]))
@@ -248,7 +248,7 @@ export class PortaCabecalhoImpressaoPropria extends PortaEstabelecimentoPropria 
   async alterar(c: ContextoPortaPropria, regra: number, entrada: unknown) {
     const e = entradaValida(esquemaAlterar, entrada);
     this.conferir(e);
-    return this.gravar(c, 'pep.cabecalho.alterar', [CABECALHO], async (tx, est) => {
+    return this.gravarConfiguracao(c, 'pep.cabecalho.alterar', [CABECALHO], async (tx, est) => {
       await this.travar(tx, est.id, regra, e.versao);
       await tx.alterar(CABECALHO, regra, e.versao, {
         fonte_dados: e.fonte,
@@ -263,7 +263,7 @@ export class PortaCabecalhoImpressaoPropria extends PortaEstabelecimentoPropria 
 
   async ativar(c: ContextoPortaPropria, regra: number, entrada: unknown) {
     const e = entradaValida(esquemaAtivo, entrada);
-    return this.gravar(c, 'pep.cabecalho.ativar', [CABECALHO], async (tx, est) => {
+    return this.gravarConfiguracao(c, 'pep.cabecalho.ativar', [CABECALHO], async (tx, est) => {
       await this.travar(tx, est.id, regra, e.versao);
       await tx.alterar(CABECALHO, regra, e.versao, { ativo: e.ativo });
       return { tabela: CABECALHO, id: regra, ativo: e.ativo };

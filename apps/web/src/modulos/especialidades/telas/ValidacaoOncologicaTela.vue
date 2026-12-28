@@ -79,7 +79,7 @@ async function validar(id: number, n: number): Promise<void> {
       anunciar
       data-testid="validacao-mensagem"
     />
-    <p v-if="!pode && gravacao.data.value" class="secundario">{{ motivoPode }}</p>
+    <p v-if="!pode && gravacao.data.value && motivoPode !== aviso" class="secundario">{{ motivoPode }}</p>
     <ErroEspecialidade v-if="fila.isError.value" :erro="fila.error.value" />
     <p v-else-if="!fila.data.value" role="status">{{ t('especialidades.carregando') }}</p>
     <p v-else-if="fila.data.value.itens.length === 0">{{ t('especialidades.oncologia.semPendentes') }}</p>

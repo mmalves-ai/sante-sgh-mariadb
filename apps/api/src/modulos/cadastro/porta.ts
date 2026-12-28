@@ -53,6 +53,8 @@ export const PORTA_CADASTRO = Symbol('PORTA_CADASTRO');
 export interface ContextoPorta extends ContextoNucleo {
   readonly rede: string;
   readonly hospital: string;
+  /** Login do administrador da plataforma (sem conta no cliente): a gravação de configuração o leva na trilha. */
+  readonly plataforma?: string;
 }
 
 /** O estado de cada operação no catálogo do estabelecimento (memória de dev/ci). */

@@ -84,6 +84,7 @@ export const mensagensCopiasProntuario = {
   formas: { presencial: 'No balcão', correio: 'Pelo correio', digital: 'Digital' },
   cab: {
     titulo: 'Cabeçalhos por tipo de documento',
+    nenhuma: 'Nenhuma regra cadastrada: vale o padrão da prévia.',
     explicacao:
       'O documento usa a regra mais específica: deste estabelecimento e do tipo; de todos para o tipo; o padrão deste estabelecimento; o padrão de todos.',
     tipo: 'Tipo de documento',

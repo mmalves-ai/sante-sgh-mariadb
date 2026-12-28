@@ -45,6 +45,7 @@ import {
   marcarRiscoFormularioNovo,
   salvarFormularioNovo,
 } from '../api-formulario-novo.js';
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 
 type Ed<T> = T extends readonly (infer U)[]
   ? Ed<U>[]
@@ -337,7 +338,7 @@ function reaproveitar(b: (typeof achadas.value)[number]): void {
 
 // ── Conferência, prévia e casos (o domínio puro, ao vivo) ──
 const problemas = computed(() => (def.value ? conferirDefinicao(def.value as DefinicaoFormularioNovo) : []));
-const hoje = new Date().toISOString().slice(0, 10);
+const hoje = hojeNoEstabelecimento();
 const respostasPrevia = ref<Record<string, ValorCasoFormularioNovo>>({});
 const avaliado = computed(() => {
   if (!def.value || problemas.value.length) return null;

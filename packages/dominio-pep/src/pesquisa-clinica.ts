@@ -87,10 +87,25 @@ export function conferirEstudo(e: DadosEstudo, situacao: SituacaoEstudo): Proble
   return p;
 }
 
+const ROTULO_SITUACAO_ESTUDO: Record<SituacaoEstudo, string> = {
+  em_aprovacao: 'em aprovação',
+  aprovada: 'aprovado',
+  recrutando: 'recrutando',
+  em_andamento: 'em andamento',
+  suspensa: 'suspenso',
+  encerrada: 'encerrado',
+  cancelada: 'cancelado',
+};
+
 export function conferirTransicaoEstudo(de: SituacaoEstudo, para: SituacaoEstudo): ProblemaPesquisa[] {
   return TRANSICOES_ESTUDO[de].includes(para)
     ? []
-    : [{ campo: 'situacao', mensagem: `O estudo não passa de "${de}" para "${para}".` }];
+    : [
+        {
+          campo: 'situacao',
+          mensagem: `O estudo não passa de "${ROTULO_SITUACAO_ESTUDO[de]}" para "${ROTULO_SITUACAO_ESTUDO[para]}".`,
+        },
+      ];
 }
 
 /** Só o estudo que recruta recebe triagem e inclusão de participantes. */
@@ -228,6 +243,18 @@ export const SITUACOES_PARTICIPANTE = [
   'obito',
 ] as const;
 export type SituacaoParticipante = (typeof SITUACOES_PARTICIPANTE)[number];
+const ROTULO_SITUACAO_PARTICIPANTE: Record<SituacaoParticipante, string> = {
+  elegivel: 'elegível',
+  convidado: 'convidado',
+  recusou: 'recusou',
+  incluido: 'incluído',
+  em_tratamento: 'em tratamento',
+  em_acompanhamento: 'em acompanhamento',
+  concluido: 'concluído',
+  retirado: 'retirado',
+  excluido_por_criterio: 'excluído por critério',
+  obito: 'óbito',
+};
 const SAIDAS: readonly SituacaoParticipante[] = ['retirado', 'excluido_por_criterio', 'obito'];
 const TRANSICOES_PARTICIPANTE: Readonly<Record<SituacaoParticipante, readonly SituacaoParticipante[]>> = {
   elegivel: ['convidado', 'incluido', 'recusou'],
@@ -267,7 +294,10 @@ export function conferirMudancaParticipante(
 ): ProblemaPesquisa[] {
   const p: ProblemaPesquisa[] = [];
   if (!TRANSICOES_PARTICIPANTE[de].includes(para))
-    p.push({ campo: 'situacao', mensagem: `O participante não passa de "${de}" para "${para}".` });
+    p.push({
+      campo: 'situacao',
+      mensagem: `O participante não passa de "${ROTULO_SITUACAO_PARTICIPANTE[de]}" para "${ROTULO_SITUACAO_PARTICIPANTE[para]}".`,
+    });
   if ((SAIDAS.includes(para) || para === 'recusou') && !motivo?.trim())
     p.push({ campo: 'motivo', mensagem: 'Informe o motivo da saída ou da recusa.' });
   return p;

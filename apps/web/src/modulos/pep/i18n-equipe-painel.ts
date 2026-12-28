@@ -68,6 +68,8 @@ export const mensagensEquipePainel = {
     incluir: 'Incluir',
     escolha: 'Escolha',
     escolhaSetor: 'Escolha o setor.',
+    soConsulta: 'Seu perfil só consulta as regras do prontuário por setor.',
+    semRegra: 'Nenhum setor com regra própria.',
     toleranciaSemRetroativo: 'A tolerância só vale com o registro retroativo permitido.',
     toleranciaFora: 'A tolerância vai de 1 a 720 horas.',
     padraoEstabelecimento:

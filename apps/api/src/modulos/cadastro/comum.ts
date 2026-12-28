@@ -11,7 +11,7 @@ import { correlacaoDaRequisicao, estacaoDaRequisicao } from '../../autorizacao/e
 import type { RequisicaoAutorizada } from '../../autorizacao/guarda.js';
 import type { RegistradorTrilha } from '../../autorizacao/trilha.js';
 import { ErroProblema } from '../../problema.filter.js';
-import { contextoDoEstabelecimento, idUsuarioDaSessao } from './contexto-nucleo.js';
+import { contextoDoEstabelecimento, ehLoginDaPlataforma, idUsuarioDaSessao } from './contexto-nucleo.js';
 import type { ContextoPorta } from './porta.js';
 import { ROTULOS_CAMPOS_PACIENTE } from './servico.js';
 import type { ContextoGravacao, RegistroTrilhaTela } from './tipos.js';
@@ -33,17 +33,19 @@ export function sessaoDe(req: RequisicaoAutorizada): SessaoCadastro {
   const hospital = a.sessao.estabelecimentoAtivo;
   if (!hospital) throw new ErroProblema('nao-autenticado', 401, 'Escolha o estabelecimento');
   const rede = a.sessao.rede ?? '';
+  const login = a.sessao.usuario.login ?? a.sessao.usuario.id;
   return {
     req,
     hospital,
     rede,
-    login: a.sessao.usuario.login ?? a.sessao.usuario.id,
+    login,
     porta: {
       ...contextoDoEstabelecimento(hospital),
       usuario: idUsuarioDaSessao(a.sessao.usuario.id),
       correlacao: correlacaoDaRequisicao(req, 'leitura').slice(0, 64),
       rede,
       hospital,
+      ...(ehLoginDaPlataforma(login) ? { plataforma: login } : {}),
     },
     pode: (codigo) => pode(a.ability, codigo),
   };

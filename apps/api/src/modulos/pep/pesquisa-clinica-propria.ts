@@ -372,7 +372,7 @@ export class PesquisaClinicaPropria extends PortaEstabelecimentoPropria {
   async cadastrarEstudo(c: ContextoPortaPropria, entrada: unknown) {
     const e = entradaValida(esquemaEstudo, entrada);
     recusa('Estudo recusado', conferirEstudo({ ...e, aprovacaoEticaEm: null }, 'em_aprovacao'));
-    return this.gravar(
+    return this.gravarConfiguracao(
       c,
       'pep.pesquisa.estudo',
       ['pesquisa_clinica', 'pesquisa_clinica_equipe'],
@@ -415,7 +415,7 @@ export class PesquisaClinicaPropria extends PortaEstabelecimentoPropria {
 
   async mudarSituacao(c: ContextoPortaPropria, estudo: number, entrada: unknown) {
     const e = entradaValida(esquemaSituacao, entrada);
-    return this.gravar(c, 'pep.pesquisa.situacao', ['pesquisa_clinica'], async (tx, est) => {
+    return this.gravarConfiguracao(c, 'pep.pesquisa.situacao', ['pesquisa_clinica'], async (tx, est) => {
       const p = await this.estudoDoEst(tx, est.id, estudo);
       const de = String(p['situacao']) as SituacaoEstudo;
       const caae = e.numeroCaae ?? txtOuNull(p['numero_caae']);
@@ -447,7 +447,7 @@ export class PesquisaClinicaPropria extends PortaEstabelecimentoPropria {
 
   async incluirMembro(c: ContextoPortaPropria, estudo: number, entrada: unknown) {
     const e = entradaValida(esquemaMembro, entrada);
-    return this.gravar(c, 'pep.pesquisa.equipe', ['pesquisa_clinica_equipe'], async (tx, est) => {
+    return this.gravarConfiguracao(c, 'pep.pesquisa.equipe', ['pesquisa_clinica_equipe'], async (tx, est) => {
       await this.estudoDoEst(tx, est.id, estudo);
       await this.existe(tx, 'profissional', e.profissional, 'Profissional');
       const dup = await tx.uma(
@@ -472,40 +472,45 @@ export class PesquisaClinicaPropria extends PortaEstabelecimentoPropria {
   async incluirCriterio(c: ContextoPortaPropria, estudo: number, entrada: unknown) {
     const e = entradaValida(esquemaCriterio, entrada);
     recusa('Critério recusado', conferirCriterio(e));
-    return this.gravar(c, 'pep.pesquisa.criterio', ['pesquisa_clinica_criterio'], async (tx, est) => {
-      await this.estudoDoEst(tx, est.id, estudo);
-      if (e.exame !== null) await this.existe(tx, 'exame', e.exame, 'Exame');
-      if (e.item !== null) await this.existe(tx, 'item_prescritivel', e.item, 'Item prescritível');
-      if (
-        e.parametroVital !== null &&
-        !(await tx.uma('SELECT id FROM parametro_vital WHERE id = ?', [e.parametroVital]))
-      )
-        throw naoEncontrado('Parâmetro vital');
-      const s = await tx.uma(
-        'SELECT COALESCE(MAX(sequencia), 0) + 1 AS s FROM pesquisa_clinica_criterio WHERE pesquisa_clinica_id = ?',
-        [estudo],
-      );
-      const criterio = await tx.incluir('pesquisa_clinica_criterio', {
-        pesquisa_clinica_id: estudo,
-        sequencia: num(s?.['s'] ?? 1),
-        tipo: e.tipo,
-        grupo_logico: e.grupo,
-        descricao: e.descricao,
-        fonte_dado: e.fonte,
-        item_prescritivel_id: e.item,
-        exame_id: e.exame,
-        parametro_vital_id: e.parametroVital,
-        valor_texto: e.valorTexto,
-        valor_minimo: e.valorMinimo,
-        valor_maximo: e.valorMaximo,
-      });
-      return { tabela: 'pesquisa_clinica_criterio', id: criterio, criterio };
-    });
+    return this.gravarConfiguracao(
+      c,
+      'pep.pesquisa.criterio',
+      ['pesquisa_clinica_criterio'],
+      async (tx, est) => {
+        await this.estudoDoEst(tx, est.id, estudo);
+        if (e.exame !== null) await this.existe(tx, 'exame', e.exame, 'Exame');
+        if (e.item !== null) await this.existe(tx, 'item_prescritivel', e.item, 'Item prescritível');
+        if (
+          e.parametroVital !== null &&
+          !(await tx.uma('SELECT id FROM parametro_vital WHERE id = ?', [e.parametroVital]))
+        )
+          throw naoEncontrado('Parâmetro vital');
+        const s = await tx.uma(
+          'SELECT COALESCE(MAX(sequencia), 0) + 1 AS s FROM pesquisa_clinica_criterio WHERE pesquisa_clinica_id = ?',
+          [estudo],
+        );
+        const criterio = await tx.incluir('pesquisa_clinica_criterio', {
+          pesquisa_clinica_id: estudo,
+          sequencia: num(s?.['s'] ?? 1),
+          tipo: e.tipo,
+          grupo_logico: e.grupo,
+          descricao: e.descricao,
+          fonte_dado: e.fonte,
+          item_prescritivel_id: e.item,
+          exame_id: e.exame,
+          parametro_vital_id: e.parametroVital,
+          valor_texto: e.valorTexto,
+          valor_minimo: e.valorMinimo,
+          valor_maximo: e.valorMaximo,
+        });
+        return { tabela: 'pesquisa_clinica_criterio', id: criterio, criterio };
+      },
+    );
   }
 
   async desativarCriterio(c: ContextoPortaPropria, estudo: number, criterio: number, entrada: unknown) {
     const e = entradaValida(esquemaVersao, entrada);
-    return this.gravar(
+    return this.gravarConfiguracao(
       c,
       'pep.pesquisa.criterio.desativar',
       ['pesquisa_clinica_criterio'],

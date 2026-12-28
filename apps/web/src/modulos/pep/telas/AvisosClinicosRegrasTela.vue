@@ -16,6 +16,8 @@ import {
 import { SanteAlerta, SanteSelecao } from '@sgh/ui';
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { pode } from '../../../casca/sessao/pode.js';
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import {
   type AlvoAviso,
   type AvisoEmitido,
@@ -46,7 +48,7 @@ const opcoes = ref<Record<AlvoAviso, { id: number; nome: string }[]>>({
 });
 const erro = ref<string | null>(null);
 const salvo = ref<string | null>(null);
-const hoje = () => new Date().toISOString().slice(0, 10);
+const podeEditar = computed(() => pode('pep.admin.editar'));
 
 function tipoVazio(): TipoAviso {
   return {
@@ -69,7 +71,7 @@ function regraVazia(): RegraAviso {
     mensagem: '',
     canais: ['sistema'],
     alvos: [],
-    vigenciaInicio: hoje(),
+    vigenciaInicio: hojeNoEstabelecimento(),
     vigenciaFim: null,
     ativo: true,
     motivo: null,
@@ -245,7 +247,7 @@ onMounted(carregar);
           <td>{{ x.exigeCiencia ? k('sim') : '' }}</td>
           <td></td>
         </tr>
-        <tr data-testid="avr-tipo-novo">
+        <tr v-if="podeEditar" data-testid="avr-tipo-novo">
           <td>
             <input
               v-model.trim="novoTipo.codigo"
@@ -322,7 +324,7 @@ onMounted(carregar);
           <td>{{ r.canais.map((c) => t(`pep.avisosRegras.canal.${c}`)).join(', ') }}</td>
           <td>{{ r.alvos.map(nomeDoAlvo).join(', ') }}</td>
           <td>
-            <button type="button" :data-testid="`avr-editar-${r.id}`" @click="editar(r)">
+            <button v-if="podeEditar" type="button" :data-testid="`avr-editar-${r.id}`" @click="editar(r)">
               {{ k('editar') }}
             </button>
           </td>
@@ -330,7 +332,8 @@ onMounted(carregar);
       </tbody>
     </table>
 
-    <fieldset class="form" data-testid="avr-form">
+    <p v-if="!podeEditar" class="dica" data-testid="avr-so-consulta">{{ k('soConsulta') }}</p>
+    <fieldset v-if="podeEditar" class="form" data-testid="avr-form">
       <legend>{{ regra.id ? `${k('editar')}: ${regra.nome}` : k('novaRegra') }}</legend>
       <label>
         {{ k('nome') }}
@@ -360,7 +363,7 @@ onMounted(carregar);
       </label>
       <fieldset>
         <legend>{{ k('canais') }}</legend>
-        <label v-for="c in CANAIS" :key="c">
+        <label v-for="c in CANAIS" :key="c" class="marca">
           <input
             type="checkbox"
             :checked="regra.canais.includes(c)"
@@ -436,35 +439,38 @@ onMounted(carregar);
       </div>
     </fieldset>
 
-    <h2>{{ k('emitirTitulo') }}</h2>
-    <p data-testid="avr-emitir-dica">{{ k('emitirDica') }}</p>
-    <div class="linha" data-testid="avr-emitir-form">
-      <SanteSelecao
-        v-model="evento.tipoAviso"
-        :rotulo="k('evento')"
-        :opcoes="opcoesEventoEmitir"
-        data-testid="avr-emitir-evento"
-      />
-      <SanteSelecao
-        v-model="evento.setor"
-        :rotulo="k('setor')"
-        :opcoes="opcoesDe('setor')"
-        data-testid="avr-emitir-setor"
-      />
-      <SanteSelecao
-        v-model="evento.especialidade"
-        :rotulo="k('especialidade')"
-        :opcoes="opcoesDe('especialidade')"
-        data-testid="avr-emitir-especialidade"
-      />
-      <button type="button" :disabled="!evento.tipoAviso" data-testid="avr-emitir" @click="emitir">
-        {{ k('emitir') }}
-      </button>
-    </div>
-    <p v-if="resultado" role="status" data-testid="avr-resultado">{{ resultado }}</p>
+    <template v-if="podeEditar">
+      <h2>{{ k('emitirTitulo') }}</h2>
+      <p data-testid="avr-emitir-dica">{{ k('emitirDica') }}</p>
+      <div class="linha" data-testid="avr-emitir-form">
+        <SanteSelecao
+          v-model="evento.tipoAviso"
+          :rotulo="k('evento')"
+          :opcoes="opcoesEventoEmitir"
+          data-testid="avr-emitir-evento"
+        />
+        <SanteSelecao
+          v-model="evento.setor"
+          :rotulo="k('setor')"
+          :opcoes="opcoesDe('setor')"
+          data-testid="avr-emitir-setor"
+        />
+        <SanteSelecao
+          v-model="evento.especialidade"
+          :rotulo="k('especialidade')"
+          :opcoes="opcoesDe('especialidade')"
+          data-testid="avr-emitir-especialidade"
+        />
+        <button type="button" :disabled="!evento.tipoAviso" data-testid="avr-emitir" @click="emitir">
+          {{ k('emitir') }}
+        </button>
+      </div>
+      <p v-if="resultado" role="status" data-testid="avr-resultado">{{ resultado }}</p>
+    </template>
 
     <h2>{{ k('recentes') }}</h2>
-    <table data-testid="avr-recentes">
+    <p v-if="recentes.length === 0" class="dica">{{ k('semRecentes') }}</p>
+    <table v-else data-testid="avr-recentes">
       <thead>
         <tr>
           <th scope="col">{{ k('evento') }}</th>
@@ -491,6 +497,8 @@ onMounted(carregar);
 
 <style scoped>
 .avisos table {
+  /* O texto só para leitor de tela (.sr) fica preso à tabela: sem isto, ele alarga a página no celular. */
+  position: relative;
   width: 100%;
   border-collapse: collapse;
 }
@@ -507,6 +515,12 @@ onMounted(carregar);
 .form label {
   display: flex;
   flex-direction: column;
+}
+.form label.marca {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--sgh-espaco-1);
+  min-height: var(--sgh-alvo-minimo);
 }
 .largo {
   grid-column: 1 / -1;

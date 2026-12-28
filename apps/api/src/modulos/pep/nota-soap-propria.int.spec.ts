@@ -465,6 +465,29 @@ describe.skipIf(SEM_BANCO)('nota clínica em quatro partes codificada (banco pr�
     );
   });
 
+  it('administrador da plataforma, sem conta no cliente, grava a configuração e a trilha leva o login dele; a nota segue de um usuário', async () => {
+    const [a] = await ler('SELECT versao FROM configuracao_nota_soap WHERE id = ?', [ids.config]);
+    await notas.gravarConfiguracao(ctx('plataforma:dono'), {
+      id: ids.config,
+      versao: Number(a!['versao']),
+      estabelecimento: ids.est,
+      descricao: `Ambulatório sintético ${P}`,
+      usaCiap: true,
+    });
+    await expect(notas.criarNota(ctx('plataforma:dono'), nota())).rejects.toMatchObject(
+      recusada('usuario-sem-conta'),
+    );
+    const [t] = await ler<Record<string, unknown>>(
+      'SELECT usuario_id, dados_depois FROM trilha_auditoria WHERE entidade = ? AND entidade_id = ? ORDER BY id DESC LIMIT 1',
+      ['configuracao_nota_soap', ids.config],
+    );
+    const depois = t?.['dados_depois'];
+    expect(t?.['usuario_id']).toBeNull();
+    expect((typeof depois === 'string' ? JSON.parse(depois) : depois).dados).toMatchObject({
+      ator: 'plataforma:dono',
+    });
+  });
+
   it('as rotas exigem o vínculo assistencial com o paciente', async () => {
     const PERMS = ['pep.prontuario.ler', 'pep.evolucao.criar'];
     const montar = (vinculo: boolean) => {

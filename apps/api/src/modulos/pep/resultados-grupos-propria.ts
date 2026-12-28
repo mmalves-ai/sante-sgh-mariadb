@@ -33,6 +33,7 @@ import { z } from 'zod';
 import type { ContextoDocs } from './documentos-porta.js';
 import type { NucleoEquipePainel } from './equipe-painel-propria.js';
 import { dataHora, fusoValido } from './registro-porta-propria.js';
+import { semUsuario, trilhaDoAtor } from '../../porta-estabelecimento-propria.js';
 
 export const PORTA_GRUPOS_RESULTADO = Symbol('PORTA_GRUPOS_RESULTADO');
 
@@ -218,29 +219,33 @@ export class PortaGruposResultadoPropria {
   }
 
   private exigirUsuario(c: ContextoDocs): number {
-    if (c.usuario === null)
-      throw new ErroOperacao(
-        403,
-        'usuario-inexistente',
-        'Operação recusada',
-        'A sessão não tem usuário neste cliente.',
-      );
+    if (c.usuario === null) throw semUsuario();
     return c.usuario;
   }
 
+  /** O filtro é do usuário da sessão: sem conta no cliente, nada se grava. */
   private async gravar(
     c: ContextoDocs,
     nome: string,
     tabela: string,
     fn: (tx: TxOperacao, usuario: number) => Promise<number>,
-    extras: readonly string[] = [],
   ): Promise<{ id: number }> {
     const usuario = this.exigirUsuario(c);
+    return this.executar(c, nome, tabela, (tx) => fn(tx, usuario));
+  }
+
+  private async executar(
+    c: ContextoDocs,
+    nome: string,
+    tabela: string,
+    fn: (tx: TxOperacao) => Promise<number>,
+    extras: readonly string[] = [],
+  ): Promise<{ id: number }> {
     const est = await this.ler(c, 'identidade', async (_l, e) => e.id);
     const contexto: ContextoOperacao = {
       cliente: this.banco(c),
       estabelecimento: est,
-      usuario,
+      usuario: c.usuario,
       correlacao: (c.correlacao || nome).slice(0, 64),
       chaveIdempotencia: `${nome}:${randomUUID()}`,
     };
@@ -250,10 +255,11 @@ export class PortaGruposResultadoPropria {
       tabelas: [tabela, ...extras],
       entrada: z.object({}).strict(),
       gravar: async (tx: TxOperacao) => {
-        feito = await fn(tx, usuario);
+        feito = await fn(tx);
         return { tabela, id: feito };
       },
       alvo: (_e, s) => ({ tabela: String(s['tabela']), id: Number(s['id']) }),
+      trilha: () => trilhaDoAtor(c.usuario, c.plataforma),
     });
     await this.executor.executar(op, this.banco(c), {}, contexto);
     if (feito === null) throw new Error(`A operação ${nome} terminou sem resultado.`);
@@ -338,7 +344,9 @@ export class PortaGruposResultadoPropria {
     const itens = x.itens.map((i) => ({ ...i, rotulo: i.rotulo?.trim() ? i.rotulo.trim() : null }));
     const erros = validarGrupoResultado({ nome: x.nome, tipoExame: x.tipoExame, itens });
     if (erros.length) throw recusa(erros);
-    return this.gravar(
+    // Configuração do hospital: o administrador da plataforma, sem conta no cliente, também grava (login na trilha).
+    if (c.usuario === null && !c.plataforma) throw semUsuario();
+    return this.executar(
       c,
       'pep.resultados.configurar_grupo',
       'painel_resultado_grupo',
@@ -443,7 +451,9 @@ export class PortaGruposResultadoPropria {
   // ── Filtros do usuário ────────────────────────────────────────────────────────────────────────────
 
   filtros(c: ContextoDocs): Promise<FiltroLido[]> {
-    const usuario = this.exigirUsuario(c);
+    // O administrador da plataforma não tem conta no cliente: lê, e a lista dele é vazia.
+    const usuario = c.usuario;
+    if (usuario === null) return Promise.resolve([]);
     return this.ler(c, 'filtros', async (l) =>
       (
         await l.consultar(

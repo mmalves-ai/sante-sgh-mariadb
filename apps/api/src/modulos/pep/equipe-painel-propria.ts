@@ -45,6 +45,7 @@ import {
 import { z } from 'zod';
 import type { ContextoDocs } from './documentos-porta.js';
 import { dataHora, fusoValido } from './registro-porta-propria.js';
+import { semUsuario, trilhaDoAtor } from '../../porta-estabelecimento-propria.js';
 
 export interface NucleoEquipePainel {
   lerSomente<T>(
@@ -322,19 +323,36 @@ export class PortaEquipePainelPropria {
     tabelas: readonly string[],
     fn: (tx: TxOperacao, est: Est, usuario: number) => Promise<T & { tabela: string; id: number | null }>,
   ): Promise<T> {
-    if (c.usuario === null)
-      throw new ErroOperacao(
-        403,
-        'usuario-inexistente',
-        'Operação recusada',
-        'A sessão não tem usuário neste cliente.',
-      );
+    if (c.usuario === null) throw semUsuario();
     const usuario = c.usuario;
+    return this.executar(c, nome, tabelas, (tx, est) => fn(tx, est, usuario));
+  }
+
+  /**
+   * Gravação de configuração (sem autoria clínica nem dado pessoal): também a do administrador da plataforma, que pode
+   * tudo (ADR 0002) e não tem conta no cliente. Vai sem usuário, e a trilha leva o login dele em `ator`.
+   */
+  private async gravarConfiguracao<T extends Record<string, unknown>>(
+    c: ContextoDocs,
+    nome: string,
+    tabelas: readonly string[],
+    fn: (tx: TxOperacao, est: Est) => Promise<T & { tabela: string; id: number | null }>,
+  ): Promise<T> {
+    if (c.usuario === null && !c.plataforma) throw semUsuario();
+    return this.executar(c, nome, tabelas, fn);
+  }
+
+  private async executar<T extends Record<string, unknown>>(
+    c: ContextoDocs,
+    nome: string,
+    tabelas: readonly string[],
+    fn: (tx: TxOperacao, est: Est) => Promise<T & { tabela: string; id: number | null }>,
+  ): Promise<T> {
     const est = await this.ler(c, 'identidade', async (_l, e) => e);
     const contexto: ContextoOperacao = {
       cliente: this.banco(c),
       estabelecimento: est.id,
-      usuario,
+      usuario: c.usuario,
       correlacao: (c.correlacao || nome).slice(0, 64),
       chaveIdempotencia: `${nome}:${randomUUID()}`,
     };
@@ -344,11 +362,12 @@ export class PortaEquipePainelPropria {
       tabelas: tabelas.filter((t) => TABELAS.includes(t)),
       entrada: z.object({}).strict(),
       gravar: async (tx: TxOperacao) => {
-        const r = await fn(tx, est, usuario);
+        const r = await fn(tx, est);
         feito = r;
         return { tabela: r.tabela, id: r.id };
       },
       alvo: (_e, s) => ({ tabela: String(s['tabela']), id: s['id'] === null ? null : Number(s['id']) }),
+      trilha: () => trilhaDoAtor(c.usuario, c.plataforma),
     });
     await this.executor.executar(op, this.banco(c), {}, contexto);
     if (!feito) throw new Error(`A operação ${nome} terminou sem resultado.`);
@@ -554,7 +573,7 @@ export class PortaEquipePainelPropria {
     const x = entradaValida(esquemaConfiguracaoSetor, entrada);
     const erros = validarConfiguracaoSetor(x);
     if (erros.length) throw recusaRegra(erros);
-    return this.gravar(
+    return this.gravarConfiguracao(
       c,
       'pep.prontuario.configurar_setor',
       ['configuracao_setor_prontuario'],
@@ -1029,7 +1048,7 @@ export class PortaEquipePainelPropria {
   /** Grava a equipe padrão do setor ou serviço (pelas regras do domínio), com os membros na ordem dada. */
   async gravarPadrao(c: ContextoDocs, entrada: unknown): Promise<{ id: number }> {
     const x = entradaValida(esquemaEquipePadrao, entrada);
-    return this.gravar(
+    return this.gravarConfiguracao(
       c,
       'pep.equipe.gravar_padrao',
       ['equipe_assistencial_padrao', 'equipe_assistencial_padrao_membro'],
@@ -1096,15 +1115,20 @@ export class PortaEquipePainelPropria {
   /** Desativa a equipe padrão (deixa de ser sugerida; o histórico de quem a usou fica). */
   async desativarPadrao(c: ContextoDocs, padrao: number, entrada: unknown): Promise<{ id: number }> {
     const x = entradaValida(esquemaVersao, entrada);
-    return this.gravar(c, 'pep.equipe.desativar_padrao', ['equipe_assistencial_padrao'], async (tx, est) => {
-      const p = await tx.uma(
-        'SELECT id FROM equipe_assistencial_padrao WHERE id = ? AND estabelecimento_id = ? AND ativo = TRUE',
-        [padrao, est.id],
-      );
-      if (!p) throw naoEncontrado('Equipe padrão');
-      await tx.alterar('equipe_assistencial_padrao', padrao, x.versao, { ativo: false });
-      return { tabela: 'equipe_assistencial_padrao', id: padrao };
-    });
+    return this.gravarConfiguracao(
+      c,
+      'pep.equipe.desativar_padrao',
+      ['equipe_assistencial_padrao'],
+      async (tx, est) => {
+        const p = await tx.uma(
+          'SELECT id FROM equipe_assistencial_padrao WHERE id = ? AND estabelecimento_id = ? AND ativo = TRUE',
+          [padrao, est.id],
+        );
+        if (!p) throw naoEncontrado('Equipe padrão');
+        await tx.alterar('equipe_assistencial_padrao', padrao, x.versao, { ativo: false });
+        return { tabela: 'equipe_assistencial_padrao', id: padrao };
+      },
+    );
   }
 
   /**

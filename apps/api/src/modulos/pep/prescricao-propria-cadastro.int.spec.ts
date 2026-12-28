@@ -231,6 +231,22 @@ describe.skipIf(SEM_BANCO)('cadastro editável do catálogo da prescrição (ban
     expect(await ler("SELECT id FROM frequencia_administracao WHERE codigo LIKE 'C1115%'")).toHaveLength(1);
   });
 
+  it('administrador da plataforma, sem conta no cliente, grava a configuração e a trilha leva o login dele', async () => {
+    const { id } = await cad.gravarFrequencia(
+      { ...ctx(), login: 'plataforma:dono' },
+      { codigo: 'c1115 dono', descricao: 'C1115 da plataforma', tipo: 'continuo' },
+    );
+    const [t] = await ler<Record<string, unknown>>(
+      'SELECT usuario_id, dados_depois FROM trilha_auditoria WHERE entidade = ? AND entidade_id = ? ORDER BY id DESC LIMIT 1',
+      ['frequencia_administracao', id],
+    );
+    const depois = t?.['dados_depois'];
+    expect(t?.['usuario_id']).toBeNull();
+    expect((typeof depois === 'string' ? JSON.parse(depois) : depois).dados).toMatchObject({
+      ator: 'plataforma:dono',
+    });
+  });
+
   it('frequência por dias da semana grava só os dias marcados', async () => {
     const r = await cad.gravarFrequencia(ctx(), {
       codigo: 'C1115SEG',

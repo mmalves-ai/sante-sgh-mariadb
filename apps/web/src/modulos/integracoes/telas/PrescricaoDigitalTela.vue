@@ -101,6 +101,8 @@ const cancelamento = useMutation({
   onError: (e) => (erro.value = e),
 });
 
+/** Data sem hora (aaaa-mm-dd): pelo texto, porque `Date` a leria em UTC e mostraria o dia anterior. */
+const dia = (iso: string) => iso.slice(0, 10).split('-').reverse().join('/');
 const data = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR') : '');
 const assinaturaTexto = (r: ReceitaPrescricao) =>
   t(`assinatura.${r.assinatura ?? 'nenhuma'}`) + (r.nivelAssinatura === 'icp-brasil' ? ' (ICP-Brasil)' : '');
@@ -169,7 +171,7 @@ const assinaturaTexto = (r: ReceitaPrescricao) =>
         <h2>{{ t('receita', { numero: r.numero }) }}</h2>
         <p>
           {{ r.tipo }} · {{ t('emitida', { data: data(r.emitidaEm) }) }}
-          <template v-if="r.validadeAte"> · {{ t('validade', { data: r.validadeAte }) }}</template>
+          <template v-if="r.validadeAte"> · {{ t('validade', { data: dia(r.validadeAte) }) }}</template>
           <template v-if="r.controleEspecial"> · {{ t('controle') }}</template>
         </p>
         <p v-if="r.prescritor">{{ t('prescritor', { nome: r.prescritor }) }} · {{ assinaturaTexto(r) }}</p>
@@ -247,6 +249,11 @@ const assinaturaTexto = (r: ReceitaPrescricao) =>
   flex-wrap: wrap;
   gap: var(--sgh-espaco-3);
   align-items: end;
+}
+.prescricao-filtros label,
+.prescricao-cancelamento label {
+  display: grid;
+  gap: var(--sgh-espaco-1);
 }
 .prescricao-pacientes {
   list-style: none;

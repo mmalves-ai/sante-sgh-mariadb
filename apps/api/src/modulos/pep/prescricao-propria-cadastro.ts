@@ -36,6 +36,8 @@ import {
   type TxOperacao,
 } from '@sgh/nucleo';
 import { z } from 'zod';
+import { trilhaDoAtor } from '../../porta-estabelecimento-propria.js';
+import { ehLoginDaPlataforma } from '../cadastro/contexto-nucleo.js';
 
 export const CADASTRO_CATALOGO_PRESCRICAO = Symbol('CADASTRO_CATALOGO_PRESCRICAO');
 
@@ -414,7 +416,8 @@ export class CadastroCatalogoPrescricaoPropria {
       const u = await l.uma('SELECT id FROM usuario WHERE login = ? AND excluido_em IS NULL', [c.login]);
       return { est, usuario: u ? num(u['id']) : null };
     });
-    if (q.usuario === null)
+    // O administrador da plataforma pode tudo e não tem conta no cliente: grava sem usuário (login na trilha).
+    if (q.usuario === null && !ehLoginDaPlataforma(c.login))
       throw new ErroOperacao(
         422,
         'usuario-sem-conta',
@@ -446,6 +449,7 @@ export class CadastroCatalogoPrescricaoPropria {
       entrada: esquema,
       gravar: (tx, e) => fn(tx, e, Number(ctx.estabelecimento)),
       alvo: (_e, r) => ({ tabela, id: r.id }),
+      trilha: () => trilhaDoAtor(ctx.usuario, c.login),
     });
     return (await this.executor.executar(op, this.cliente, entrada, ctx)).resultado;
   }

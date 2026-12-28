@@ -1,5 +1,7 @@
 // Textos da central de regras de aviso clínico (F3.3, linha 03-PEP L133).
 export const mensagensAvisosRegras = {
+  soConsulta: 'Seu perfil só consulta as regras de aviso.',
+  semRecentes: 'Nenhum aviso emitido recentemente.',
   titulo: 'Regras de aviso clínico',
   explica:
     'Cada regra diz qual evento clínico avisa quem e por onde: o setor de lotação, a especialidade, a categoria profissional, o perfil ou a pessoa, na central de avisos e, se quiser, também por e-mail. Quem causou o evento não é avisado.',

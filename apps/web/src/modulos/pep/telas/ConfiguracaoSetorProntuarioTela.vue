@@ -9,6 +9,7 @@
 import { SanteAlerta, SanteSelecao } from '@sgh/ui';
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { pode } from '../../../casca/sessao/pode.js';
 import {
   type ConfiguracaoSetor,
   gravarConfiguracaoSetor,
@@ -17,6 +18,7 @@ import {
 } from '../api-equipe-painel.js';
 
 const { t } = useI18n();
+const podeEditar = computed(() => pode('pep.admin.editar'));
 const TIPOS: TipoAtendimento[] = [
   'todos',
   'internacao',
@@ -111,7 +113,11 @@ onMounted(carregar);
         })
       }}
     </p>
-    <table>
+    <p v-if="!podeEditar" class="dica" data-testid="cfg-so-consulta">
+      {{ t('pep.equipe.setor.soConsulta') }}
+    </p>
+    <p v-if="!podeEditar && itens.length === 0" class="dica">{{ t('pep.equipe.setor.semRegra') }}</p>
+    <table v-else>
       <thead>
         <tr>
           <th scope="col">{{ t('pep.equipe.setor.setor') }}</th>
@@ -129,7 +135,7 @@ onMounted(carregar);
       </thead>
       <tbody>
         <tr
-          v-for="c in [...itens, nova]"
+          v-for="c in podeEditar ? [...itens, nova] : itens"
           :key="c.id ?? 'nova'"
           :data-testid="c.id ? `cfg-linha-${c.id}` : 'cfg-nova'"
         >
@@ -159,6 +165,7 @@ onMounted(carregar);
             <input
               type="checkbox"
               :checked="c.permiteRetroativo"
+              :disabled="!podeEditar"
               :aria-label="t('pep.equipe.setor.retroativo')"
               data-testid="cfg-retroativo"
               @change="retroativo(c, ($event.target as HTMLInputElement).checked)"
@@ -167,7 +174,7 @@ onMounted(carregar);
           <td>
             <input
               :value="c.toleranciaRetroativoHoras ?? ''"
-              :disabled="!c.permiteRetroativo"
+              :disabled="!podeEditar || !c.permiteRetroativo"
               inputmode="numeric"
               size="4"
               :aria-label="t('pep.equipe.setor.tolerancia')"
@@ -181,6 +188,7 @@ onMounted(carregar);
               ocultar-rotulo
               :rotulo="t('pep.equipe.setor.assinatura')"
               :opcoes="opcoesAssinatura"
+              :desabilitado="!podeEditar"
               data-testid="cfg-assinatura"
             />
           </td>
@@ -188,6 +196,7 @@ onMounted(carregar);
             <input
               v-model="c.exigeEvolucaoMedica"
               type="checkbox"
+              :disabled="!podeEditar"
               :aria-label="t('pep.equipe.setor.evolucaoMedica')"
             />
           </td>
@@ -195,12 +204,26 @@ onMounted(carregar);
             <input
               v-model="c.exigeEvolucaoEnfermagem"
               type="checkbox"
+              :disabled="!podeEditar"
               :aria-label="t('pep.equipe.setor.evolucaoEnfermagem')"
             />
           </td>
-          <td><input v-model="c.ativo" type="checkbox" :aria-label="t('pep.equipe.setor.ativa')" /></td>
           <td>
-            <button type="button" :disabled="!!problema(c)" data-testid="cfg-gravar" @click="salvar(c)">
+            <input
+              v-model="c.ativo"
+              type="checkbox"
+              :disabled="!podeEditar"
+              :aria-label="t('pep.equipe.setor.ativa')"
+            />
+          </td>
+          <td>
+            <button
+              v-if="podeEditar"
+              type="button"
+              :disabled="!!problema(c)"
+              data-testid="cfg-gravar"
+              @click="salvar(c)"
+            >
               {{ c.id ? t('pep.equipe.setor.gravar') : t('pep.equipe.setor.incluir') }}
             </button>
             <small v-if="problema(c) && (c.id || c.setor)" role="status">{{ problema(c) }}</small>
@@ -214,6 +237,8 @@ onMounted(carregar);
 
 <style scoped>
 .cfg table {
+  /* O texto só para leitor de tela (.sr) fica preso à tabela: sem isto, ele alarga a página no celular. */
+  position: relative;
   width: 100%;
   border-collapse: collapse;
 }

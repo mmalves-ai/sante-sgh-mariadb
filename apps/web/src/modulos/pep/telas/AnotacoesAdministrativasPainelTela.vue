@@ -133,3 +133,16 @@ watch(
     </template>
   </section>
 </template>
+
+<style scoped>
+.barra {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sgh-espaco-2);
+  align-items: end;
+}
+.campo {
+  display: grid;
+  gap: var(--sgh-espaco-1);
+}
+</style>

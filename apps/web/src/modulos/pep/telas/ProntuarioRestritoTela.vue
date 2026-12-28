@@ -567,6 +567,10 @@ const gravarCfg = () =>
   gap: var(--sgh-espaco-2);
   align-items: flex-end;
 }
+.restrito__form > label:not(.restrito__largo, :has(input[type='checkbox'])) {
+  display: grid;
+  gap: var(--sgh-espaco-1);
+}
 .restrito__largo {
   flex: 1 1 100%;
   display: flex;

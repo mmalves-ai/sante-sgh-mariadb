@@ -39,6 +39,8 @@ import {
   type TxOperacao,
 } from '@sgh/nucleo';
 import { z } from 'zod';
+import { trilhaDoAtor } from '../../porta-estabelecimento-propria.js';
+import { ehLoginDaPlataforma } from '../cadastro/contexto-nucleo.js';
 
 export const PORTA_PRONTUARIO_RESTRITO = Symbol('PORTA_PRONTUARIO_RESTRITO');
 
@@ -1081,9 +1083,12 @@ export class PortaProntuarioRestritoPropria {
     c: ContextoGravacaoRestrito,
     entrada: unknown,
     exigencia: string,
+    configuracao = false,
   ) {
     const q = await this.ler((l) => this.quem(l, c));
-    if (q.usuario === null)
+    // Só a configuração aceita o administrador da plataforma (sem conta no cliente): pedido, decisão e abertura são de
+    // um usuário responsável.
+    if (q.usuario === null && !(configuracao && ehLoginDaPlataforma(c.login)))
       throw recusa(
         'usuario-sem-conta',
         `${exigencia} exige uma conta de usuário do cliente (o responsável fica no registro).`,
@@ -1096,12 +1101,13 @@ export class PortaProntuarioRestritoPropria {
       chaveIdempotencia: c.chaveIdempotencia.slice(0, 80),
       ...(c.enderecoIp ? { enderecoIp: c.enderecoIp } : {}),
     };
-    const r = await this.executor.executar(op, this.cliente, entrada, ctx);
+    const comAtor: Operacao<E, S> = { ...op, trilha: () => trilhaDoAtor(q.usuario, c.login) };
+    const r = await this.executor.executar(q.usuario === null ? comAtor : op, this.cliente, entrada, ctx);
     return { resultado: r.resultado, repetida: r.repetida };
   }
 
   configurar(c: ContextoGravacaoRestrito, e: unknown) {
-    return this.executar(this.ops.configurar, c, e, 'Configurar o prontuário restrito');
+    return this.executar(this.ops.configurar, c, e, 'Configurar o prontuário restrito', true);
   }
   restringir(c: ContextoGravacaoRestrito, e: unknown) {
     return this.executar(this.ops.restringir, c, e, 'Restringir o prontuário');

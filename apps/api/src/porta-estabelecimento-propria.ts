@@ -26,6 +26,8 @@ export interface ContextoPortaPropria {
   readonly hospital: string;
   readonly usuario: number | null;
   readonly correlacao: string;
+  /** Login do administrador da plataforma, que não tem conta no cliente. */
+  readonly plataforma?: string;
 }
 
 export interface EstabelecimentoDaSessao {
@@ -59,6 +61,18 @@ export function entradaValida<T>(esquema: z.ZodType<T>, entrada: unknown): T {
     });
   return r.data;
 }
+
+export const semUsuario = () =>
+  new ErroOperacao(
+    403,
+    'usuario-inexistente',
+    'Operação recusada',
+    'A sessão não tem usuário neste cliente.',
+  );
+
+/** Sem usuário do cliente (o administrador da plataforma), a trilha guarda o login de quem gravou em `ator`. */
+export const trilhaDoAtor = (usuario: number | null, login: string | undefined) =>
+  usuario === null && login ? { dados: { ator: login } } : {};
 
 export class PortaEstabelecimentoPropria {
   private readonly executor: Executor;
@@ -106,19 +120,40 @@ export class PortaEstabelecimentoPropria {
       usuario: number,
     ) => Promise<T & { tabela: string; id: number | null }>,
   ): Promise<T> {
-    if (c.usuario === null)
-      throw new ErroOperacao(
-        403,
-        'usuario-inexistente',
-        'Operação recusada',
-        'A sessão não tem usuário neste cliente.',
-      );
+    if (c.usuario === null) throw semUsuario();
     const usuario = c.usuario;
+    return this.executar(c, nome, tabelas, (tx, est) => fn(tx, est, usuario));
+  }
+
+  /**
+   * Gravação de configuração (sem autoria clínica nem dado pessoal): também a do administrador da plataforma, que pode
+   * tudo (ADR 0002) e não tem conta no cliente. Vai sem usuário, e a trilha leva o login dele em `ator`.
+   */
+  protected async gravarConfiguracao<T extends Record<string, unknown>>(
+    c: ContextoPortaPropria,
+    nome: string,
+    tabelas: readonly string[],
+    fn: (
+      tx: TxOperacao,
+      est: EstabelecimentoDaSessao,
+      usuario: number | null,
+    ) => Promise<T & { tabela: string; id: number | null }>,
+  ): Promise<T> {
+    if (c.usuario === null && !c.plataforma) throw semUsuario();
+    return this.executar(c, nome, tabelas, (tx, est) => fn(tx, est, c.usuario));
+  }
+
+  private async executar<T extends Record<string, unknown>>(
+    c: ContextoPortaPropria,
+    nome: string,
+    tabelas: readonly string[],
+    fn: (tx: TxOperacao, est: EstabelecimentoDaSessao) => Promise<T & { tabela: string; id: number | null }>,
+  ): Promise<T> {
     const est = await this.ler(c, 'identidade', async (_l, e) => e);
     const contexto: ContextoOperacao = {
       cliente: this.banco(c),
       estabelecimento: est.id,
-      usuario,
+      usuario: c.usuario,
       correlacao: (c.correlacao || nome).slice(0, 64),
       chaveIdempotencia: `${nome}:${randomUUID()}`,
     };
@@ -128,11 +163,12 @@ export class PortaEstabelecimentoPropria {
       tabelas: tabelas.filter((t) => this.tabelas.includes(t)),
       entrada: z.object({}).strict(),
       gravar: async (tx: TxOperacao) => {
-        const r = await fn(tx, est, usuario);
+        const r = await fn(tx, est);
         feito = r;
         return { tabela: r.tabela, id: r.id };
       },
       alvo: (_e, s) => ({ tabela: String(s['tabela']), id: s['id'] === null ? null : Number(s['id']) }),
+      trilha: () => trilhaDoAtor(c.usuario, c.plataforma),
     });
     await this.executor.executar(op, this.banco(c), {}, contexto);
     if (!feito) throw new Error(`A operação ${nome} terminou sem resultado.`);

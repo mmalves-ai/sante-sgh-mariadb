@@ -38,6 +38,8 @@ import type {
   Gravado,
   NucleoCadastroCatalogo,
 } from './prescricao-propria-cadastro.js';
+import { trilhaDoAtor } from '../../porta-estabelecimento-propria.js';
+import { ehLoginDaPlataforma } from '../cadastro/contexto-nucleo.js';
 
 export const CADASTRO_PROTOCOLOS_PRESCRICAO = Symbol('CADASTRO_PROTOCOLOS_PRESCRICAO');
 
@@ -1024,7 +1026,8 @@ export class CadastroProtocolosPrescricaoPropria {
 
   private async contexto(c: ContextoGravacaoCatalogo): Promise<ContextoOperacao> {
     const q = await this.ler(c, async (_l, est, usuario) => ({ est, usuario }));
-    if (q.usuario === null)
+    // O administrador da plataforma pode tudo e não tem conta no cliente: grava sem usuário (login na trilha).
+    if (q.usuario === null && !ehLoginDaPlataforma(c.login))
       throw new ErroOperacao(
         422,
         'usuario-sem-conta',
@@ -1056,6 +1059,7 @@ export class CadastroProtocolosPrescricaoPropria {
       entrada: esquema,
       gravar: (tx, e) => fn(tx, e, Number(ctx.estabelecimento)),
       alvo: (_e, r) => ({ tabela, id: r.id }),
+      trilha: () => trilhaDoAtor(ctx.usuario, c.login),
     });
     return (await this.executor.executar(op, this.cliente, entrada, ctx)).resultado;
   }

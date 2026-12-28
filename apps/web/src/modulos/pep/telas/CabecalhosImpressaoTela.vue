@@ -219,6 +219,7 @@ const alternar = (r: RegraCabecalhoTela) =>
     </aside>
 
     <p v-if="dados.isLoading.value">{{ t('pep.carregando') }}</p>
+    <p v-else-if="!d?.regras.length" data-testid="cabecalhos-vazio">{{ t('pep.copias.cab.nenhuma') }}</p>
     <table v-else class="regras" data-testid="cabecalhos-lista">
       <thead>
         <tr>
@@ -265,6 +266,7 @@ const alternar = (r: RegraCabecalhoTela) =>
 <style scoped>
 .cabecalhos {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--sgh-espaco-3);
 }
 .linha {

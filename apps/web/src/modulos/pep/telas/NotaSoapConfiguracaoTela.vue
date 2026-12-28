@@ -236,7 +236,7 @@ async function gravar() {
           </label>
         </div>
         <SanteAlerta
-          v-if="falhas.length"
+          v-if="falhas.length && (form.id || form.descricao)"
           variante="alerta"
           :texto="falhas.join(' ')"
           data-testid="nota-soap-config-falhas"
@@ -290,6 +290,10 @@ async function gravar() {
   flex-wrap: wrap;
   gap: var(--sgh-espaco-2);
   align-items: end;
+}
+.cfg__linha > label {
+  display: grid;
+  gap: var(--sgh-espaco-1);
 }
 .cfg__marcas {
   border: 1px solid var(--sgh-borda);

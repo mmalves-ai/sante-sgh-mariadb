@@ -209,6 +209,7 @@ async function cancelar(): Promise<void> {
     <p class="acoes">
       <RouterLink :to="{ name: 'telemedicina.lista' }">{{ t('telemedicina.detalhe.voltar') }}</RouterLink>
     </p>
+    <h1 v-if="!d" id="teled-titulo">{{ t('telemedicina.detalhe.titulo') }}</h1>
     <ErroTelemedicina v-if="det.error.value && !d" :erro="det.error.value" />
     <p v-else-if="!d" role="status">{{ t('telemedicina.carregando') }}</p>
     <template v-else>

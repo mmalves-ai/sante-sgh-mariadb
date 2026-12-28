@@ -31,6 +31,8 @@ import type {
   Gravado,
   NucleoCadastroCatalogo,
 } from './prescricao-propria-cadastro.js';
+import { trilhaDoAtor } from '../../porta-estabelecimento-propria.js';
+import { ehLoginDaPlataforma } from '../cadastro/contexto-nucleo.js';
 
 export const CADASTRO_RESTRICOES_PRESCRICAO = Symbol('CADASTRO_RESTRICOES_PRESCRICAO');
 
@@ -459,11 +461,13 @@ export class CadastroRestricoesPrescricaoPropria {
 
   private async contexto(c: ContextoGravacaoCatalogo): Promise<ContextoOperacao> {
     const q = await this.ler(c, async (_l, est, usuario) => ({ est, usuario }));
-    if (q.usuario === null) recusar(422, 'usuario-sem-conta', 'A gravação exige uma conta do cliente.');
+    // O administrador da plataforma pode tudo e não tem conta no cliente: grava sem usuário (login na trilha).
+    if (q.usuario === null && !ehLoginDaPlataforma(c.login))
+      recusar(422, 'usuario-sem-conta', 'A gravação exige uma conta do cliente.');
     return {
       cliente: this.cliente,
       estabelecimento: q.est,
-      usuario: q.usuario!,
+      usuario: q.usuario,
       correlacao: c.correlacao.slice(0, 64),
       chaveIdempotencia: c.chaveIdempotencia.slice(0, 80),
       ...(c.enderecoIp ? { enderecoIp: c.enderecoIp } : {}),
@@ -485,6 +489,7 @@ export class CadastroRestricoesPrescricaoPropria {
       entrada: esquema,
       gravar: (tx, e) => fn(tx, e, Number(ctx.estabelecimento)),
       alvo: (_e, r) => ({ tabela, id: r.id }),
+      trilha: () => trilhaDoAtor(ctx.usuario, c.login),
     });
     return (await this.executor.executar(op, this.cliente, entrada, ctx)).resultado;
   }

@@ -271,7 +271,7 @@ export class PortaRegrasAvisoClinicoPropria extends PortaEstabelecimentoPropria 
     const e = entradaValida(esquemaTipoAvisoClinico, entrada);
     const v = validarTipoAvisoClinico(e);
     if (v) throw recusar(v);
-    return this.gravar(c, 'pep.aviso_clinico.tipo', TABELAS, async (tx) => {
+    return this.gravarConfiguracao(c, 'pep.aviso_clinico.tipo', TABELAS, async (tx) => {
       const valores = {
         codigo: e.codigo,
         descricao: e.descricao,
@@ -314,7 +314,7 @@ export class PortaRegrasAvisoClinicoPropria extends PortaEstabelecimentoPropria 
       vigenciaFim: e.vigenciaFim,
     });
     if (v) throw recusar(v);
-    return this.gravar(c, 'pep.aviso_clinico.regra', TABELAS, async (tx, est, usuario) => {
+    return this.gravarConfiguracao(c, 'pep.aviso_clinico.regra', TABELAS, async (tx, est, usuario) => {
       const tipo = await tx.uma('SELECT id FROM tipo_aviso_clinico WHERE codigo = ? AND ativo', [
         e.tipoAviso,
       ]);
@@ -467,7 +467,7 @@ export class PortaRegrasAvisoClinicoPropria extends PortaEstabelecimentoPropria 
     entrada: unknown,
   ): Promise<{ avisos: number[]; destinatarios: number }> {
     const e = entradaValida(esquemaEventoAvisoClinico, entrada);
-    return this.gravar(c, 'pep.aviso_clinico.emitir', TABELAS, async (tx, est, usuario) => {
+    return this.gravarConfiguracao(c, 'pep.aviso_clinico.emitir', TABELAS, async (tx, est, usuario) => {
       const r = await emitirAvisoClinicoNaTx(tx, est.id, usuario, {
         ...e,
         teste: true,

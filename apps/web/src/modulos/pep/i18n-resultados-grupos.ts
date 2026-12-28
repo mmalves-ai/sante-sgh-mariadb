@@ -46,6 +46,9 @@ export const mensagensResultadosGrupos = {
     explica:
       'Monte os grupos que o profissional vê lado a lado no prontuário. Cada item é o exame inteiro (todos os analitos) ou um analito dele; a ordem da lista é a ordem das linhas.',
     novo: 'Novo grupo',
+    nenhum: 'Nenhum grupo cadastrado.',
+    sim: 'Sim',
+    nao: 'Não',
     nome: 'Nome',
     tipo: 'Tipo',
     ordem: 'Ordem',

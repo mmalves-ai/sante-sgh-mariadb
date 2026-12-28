@@ -305,7 +305,11 @@ watch(
     <ErroEnfermagem v-if="erro" :erro="erro" />
 
     <template v-if="!at">
-      <div class="barra">
+      <ErroEnfermagem v-if="unidades.isError.value" :erro="unidades.error.value" />
+      <p v-else-if="unidades.data.value?.length === 0" role="status" data-testid="ui-sem-unidade">
+        {{ t('enfermagem.indices.semUnidade') }}
+      </p>
+      <div v-else class="barra">
         <SanteSelecao
           v-model="unidade"
           :rotulo="t('enfermagem.indices.unidade')"
@@ -314,8 +318,8 @@ watch(
         />
       </div>
       <ErroEnfermagem v-if="pacientes.isError.value" :erro="pacientes.error.value" />
-      <p v-else-if="!pacientes.data.value" role="status">{{ t('enfermagem.comum.carregando') }}</p>
-      <div v-else class="rolagem">
+      <p v-else-if="!pacientes.data.value && unidade" role="status">{{ t('enfermagem.comum.carregando') }}</p>
+      <div v-else-if="pacientes.data.value" class="rolagem">
         <table class="grade" data-testid="ui-pacientes">
           <thead>
             <tr>

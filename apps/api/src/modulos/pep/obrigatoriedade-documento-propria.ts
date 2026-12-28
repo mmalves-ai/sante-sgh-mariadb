@@ -427,7 +427,7 @@ export class PortaObrigatoriedadeDocumentoPropria extends PortaEstabelecimentoPr
   /** Inclui a regra com os diagnósticos, na mesma transação. */
   async incluir(c: ContextoPortaPropria, entrada: unknown) {
     const e = entradaValida(esquemaRegra, entrada);
-    return this.gravar(c, 'pep.obrigatoriedade.regra-incluir', [REGRA, CID], async (tx, est) => {
+    return this.gravarConfiguracao(c, 'pep.obrigatoriedade.regra-incluir', [REGRA, CID], async (tx, est) => {
       const cids = await this.conferir(tx, est.id, e);
       const regra = await tx.incluir(REGRA, {
         estabelecimento_id: e.todosEstabelecimentos ? null : est.id,
@@ -444,43 +444,48 @@ export class PortaObrigatoriedadeDocumentoPropria extends PortaEstabelecimentoPr
   /** Altera pela versão lida; diagnóstico retirado recebe a marca de exclusão, recolocado volta pela mesma linha. */
   async alterar(c: ContextoPortaPropria, regra: number, entrada: unknown) {
     const e = entradaValida(esquemaAlterar, entrada);
-    return this.gravar(c, 'pep.obrigatoriedade.regra-alterar', [REGRA, CID], async (tx, est, usuario) => {
-      await this.regraEditavel(tx, est.id, regra);
-      const cids = await this.conferir(tx, est.id, e);
-      await tx.alterar(REGRA, regra, e.versao, {
-        ...this.colunas(e),
-        estabelecimento_id: e.todosEstabelecimentos ? null : est.id,
-      });
-      const existentes = await tx.consultar<Linha>(
-        'SELECT id, versao, codigo_cid10, excluido_em FROM regra_obrigatoriedade_cid WHERE regra_obrigatoriedade_documento_id = ?',
-        [regra],
-      );
-      const porCodigo = new Map(existentes.map((x) => [String(x['codigo_cid10']), x]));
-      const quero = new Set(cids);
-      let retirados = 0;
-      for (const x of existentes) {
-        const vivo = x['excluido_em'] === null || x['excluido_em'] === undefined;
-        const codigo = String(x['codigo_cid10']);
-        if (vivo && !quero.has(codigo)) {
-          await tx.alterar(CID, num(x['id']), num(x['versao']), {
-            excluido_em: this.relogio(),
-            excluido_por: usuario,
-          });
-          retirados++;
-        } else if (!vivo && quero.has(codigo))
-          await tx.alterar(CID, num(x['id']), num(x['versao']), { excluido_em: null, excluido_por: null });
-      }
-      for (const cid of cids)
-        if (!porCodigo.has(cid))
-          await tx.incluir(CID, { regra_obrigatoriedade_documento_id: regra, codigo_cid10: cid });
-      return { tabela: REGRA, id: regra, cids: cids.length, retirados };
-    });
+    return this.gravarConfiguracao(
+      c,
+      'pep.obrigatoriedade.regra-alterar',
+      [REGRA, CID],
+      async (tx, est, usuario) => {
+        await this.regraEditavel(tx, est.id, regra);
+        const cids = await this.conferir(tx, est.id, e);
+        await tx.alterar(REGRA, regra, e.versao, {
+          ...this.colunas(e),
+          estabelecimento_id: e.todosEstabelecimentos ? null : est.id,
+        });
+        const existentes = await tx.consultar<Linha>(
+          'SELECT id, versao, codigo_cid10, excluido_em FROM regra_obrigatoriedade_cid WHERE regra_obrigatoriedade_documento_id = ?',
+          [regra],
+        );
+        const porCodigo = new Map(existentes.map((x) => [String(x['codigo_cid10']), x]));
+        const quero = new Set(cids);
+        let retirados = 0;
+        for (const x of existentes) {
+          const vivo = x['excluido_em'] === null || x['excluido_em'] === undefined;
+          const codigo = String(x['codigo_cid10']);
+          if (vivo && !quero.has(codigo)) {
+            await tx.alterar(CID, num(x['id']), num(x['versao']), {
+              excluido_em: this.relogio(),
+              excluido_por: usuario,
+            });
+            retirados++;
+          } else if (!vivo && quero.has(codigo))
+            await tx.alterar(CID, num(x['id']), num(x['versao']), { excluido_em: null, excluido_por: null });
+        }
+        for (const cid of cids)
+          if (!porCodigo.has(cid))
+            await tx.incluir(CID, { regra_obrigatoriedade_documento_id: regra, codigo_cid10: cid });
+        return { tabela: REGRA, id: regra, cids: cids.length, retirados };
+      },
+    );
   }
 
   /** Ativa ou desativa pela versão lida (nada apagado). */
   async ativar(c: ContextoPortaPropria, regra: number, entrada: unknown) {
     const e = entradaValida(esquemaAtivo, entrada);
-    return this.gravar(c, 'pep.obrigatoriedade.regra-ativo', [REGRA], async (tx, est) => {
+    return this.gravarConfiguracao(c, 'pep.obrigatoriedade.regra-ativo', [REGRA], async (tx, est) => {
       await this.regraEditavel(tx, est.id, regra);
       await tx.alterar(REGRA, regra, e.versao, { ativo: e.ativo });
       return { tabela: REGRA, id: regra, ativo: e.ativo };

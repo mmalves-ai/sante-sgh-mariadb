@@ -26,6 +26,7 @@ import {
   lerFuncoesEquipe,
   type MembroEquipe,
 } from '../api-equipe-painel.js';
+import { dataHoraBr } from '../formato.js';
 
 const { t } = useI18n();
 const props = defineProps<{ atendimento: string }>();
@@ -50,6 +51,8 @@ const resultadoPadrao = ref<{ incluidos: number; ignorados: { sequencia: number;
 const salvandoPadrao = ref(false);
 const novoPadrao = ref({ nome: '', setor: 0 });
 const setores = ref<{ id: number; nome: string }[]>([]);
+const podeGerenciar = computed(() => pode('pep.equipe.gerenciar'));
+const lida = ref(false);
 const podeSalvarPadrao = computed(() => pode('pep.admin.editar'));
 /** As sugeridas ao setor do atendimento primeiro, depois as demais ativas. */
 const opcoesPadrao = computed(() => {
@@ -110,6 +113,7 @@ async function carregar(): Promise<void> {
     const [e, f] = await Promise.all([lerEquipe(atd.value), lerFuncoesEquipe()]);
     membros.value = e.membros;
     funcoes.value = f.itens;
+    lida.value = true;
     if (!novo.value.funcao && f.itens[0]) novo.value.funcao = f.itens[0].id;
   } catch (x) {
     erro.value = x instanceof Error ? x.message : String(x);
@@ -219,7 +223,7 @@ onMounted(() => {
     <h1>{{ t('pep.equipe.titulo') }}</h1>
     <SanteAlerta v-if="erro" :texto="erro" data-testid="equipe-erro" />
     <p v-if="aviso" role="status" data-testid="equipe-aviso-encerrada">{{ aviso }}</p>
-    <table>
+    <table v-if="lida">
       <caption>
         {{
           t('pep.equipe.agora')
@@ -243,7 +247,7 @@ onMounted(() => {
             }}<strong v-if="m.responsavelPrincipal"> {{ t('pep.equipe.responsavel') }}</strong>
           </td>
           <td>{{ m.funcaoDescricao }}</td>
-          <td>{{ m.inicio.replace('T', ' ').slice(0, 16) }}</td>
+          <td>{{ dataHoraBr(m.inicio) }}</td>
           <td>
             {{
               m.recebeNotificacao || m.responsavelPrincipal
@@ -268,7 +272,7 @@ onMounted(() => {
               <button type="button" @click="saindo = null">{{ t('pep.equipe.cancelar') }}</button>
             </template>
             <button
-              v-else
+              v-else-if="podeGerenciar"
               type="button"
               :data-testid="`equipe-sair-${m.profissional}`"
               @click="saindo = m.id"
@@ -283,7 +287,7 @@ onMounted(() => {
       </tbody>
     </table>
 
-    <div class="padrao" data-testid="equipe-padrao">
+    <div v-if="lida && podeGerenciar" class="padrao" data-testid="equipe-padrao">
       <template v-if="opcoesPadrao.length">
         <SanteSelecao
           v-model="padraoEscolhido"
@@ -316,8 +320,8 @@ onMounted(() => {
       </div>
     </div>
 
-    <form class="incluir" data-testid="equipe-incluir" @submit.prevent="incluir">
-      <label>
+    <form v-if="lida && podeGerenciar" class="incluir" data-testid="equipe-incluir" @submit.prevent="incluir">
+      <label class="campo">
         {{ t('pep.equipe.codigoProfissional') }}
         <input v-model="novo.profissional" inputmode="numeric" required data-testid="equipe-profissional" />
       </label>
@@ -345,7 +349,7 @@ onMounted(() => {
       <p class="dica">{{ t('pep.equipe.avisoCategoria') }}</p>
     </form>
 
-    <div v-if="vigentes.length" class="encerrar-equipe">
+    <div v-if="podeGerenciar && vigentes.length" class="encerrar-equipe">
       <template v-if="encerrando">
         <label>
           {{ t('pep.equipe.motivoEncerramento') }}
@@ -400,8 +404,8 @@ onMounted(() => {
             t('pep.equipe.periodo', {
               nome: m.profissionalNome,
               funcao: m.funcaoDescricao,
-              inicio: m.inicio.slice(0, 16).replace('T', ' '),
-              fim: (m.fim ?? '').slice(0, 16).replace('T', ' '),
+              inicio: dataHoraBr(m.inicio),
+              fim: dataHoraBr(m.fim),
               motivo: m.motivoSaida ?? '',
             })
           }}
@@ -413,6 +417,8 @@ onMounted(() => {
 
 <style scoped>
 .equipe table {
+  /* O texto só para leitor de tela (.sr) fica preso à tabela: sem isto, ele alarga a página no celular. */
+  position: relative;
   width: 100%;
   border-collapse: collapse;
 }
@@ -420,6 +426,10 @@ onMounted(() => {
 .equipe td {
   text-align: left;
   padding: 0.25rem 0.5rem;
+}
+.campo {
+  display: grid;
+  gap: var(--sgh-espaco-1);
 }
 .incluir {
   display: flex;

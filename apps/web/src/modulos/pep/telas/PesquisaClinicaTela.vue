@@ -24,9 +24,12 @@ import {
   registrarVisitaPesquisa,
   triarPesquisa,
 } from '../api-pesquisa-clinica.js';
+import { pode } from '../../../casca/sessao/pode.js';
 import { dataHoraBr } from '../formato.js';
 
 const { t } = useI18n();
+const podeGerir = computed(() => pode('pep.pesquisa.gerir'));
+const podeTriar = computed(() => pode('pep.pesquisa.triar'));
 const cliente = useQueryClient();
 const painel = useQuery({ queryKey: ['pep', 'pesquisa'], queryFn: () => lerPainelPesquisa(), staleTime: 0 });
 const aberto = ref<number | null>(null);
@@ -67,6 +70,7 @@ const SITUACOES = [
   'encerrada',
   'cancelada',
 ];
+const CAMINHO = SITUACOES.slice(0, 4);
 const FASES = ['fase_1', 'fase_2', 'fase_3', 'fase_4', 'observacional', 'outro'];
 const PAPEIS = ['coordenador', 'subinvestigador', 'farmaceutico', 'enfermeiro', 'monitor', 'outro'];
 const TIPOS = ['inclusao', 'exclusao', 'saida'];
@@ -126,6 +130,24 @@ const sit = reactive({
   aprovadoComite: false,
   aprovadoDiretoria: false,
 });
+// O que já foi informado do estudo aberto volta para o formulário: enviar em branco apagaria o CAAE e a aprovação.
+watch(
+  () => e.value && `${e.value.id}:${e.value.versao}`,
+  () => {
+    const x = e.value;
+    if (!x) return;
+    // Propõe o passo seguinte do caminho comum; suspender, encerrar e cancelar são sempre escolha da pessoa.
+    const passo = CAMINHO.indexOf(x.situacao);
+    Object.assign(sit, {
+      situacao: (passo >= 0 && CAMINHO[passo + 1]) || x.situacao,
+      numeroCaae: x.numeroCaae ?? '',
+      aprovacaoEticaEm: x.aprovacaoEticaEm ?? '',
+      aprovadoComite: x.aprovadoComite,
+      aprovadoDiretoria: x.aprovadoDiretoria,
+    });
+  },
+  { immediate: true },
+);
 const mudarSituacao = () =>
   fazer(() =>
     mudarSituacaoEstudo(e.value!.id, {
@@ -147,16 +169,18 @@ const crit = reactive({
   grupo: 1,
   descricao: '',
   valorTexto: '',
-  valorMinimo: null as number | null,
-  valorMaximo: null as number | null,
+  valorMinimo: null as number | '' | null,
+  valorMaximo: null as number | '' | null,
 });
+/** Campo numérico apagado vem como texto vazio: vai como não informado. */
+const numeroOuNulo = (v: number | '' | null) => (typeof v === 'number' && !Number.isNaN(v) ? v : null);
 const incluirCriterio = () =>
   fazer(() =>
     incluirCriterioPesquisa(e.value!.id, {
       ...crit,
       valorTexto: crit.valorTexto || null,
-      valorMinimo: crit.valorMinimo === null || Number.isNaN(crit.valorMinimo) ? null : crit.valorMinimo,
-      valorMaximo: crit.valorMaximo === null || Number.isNaN(crit.valorMaximo) ? null : crit.valorMaximo,
+      valorMinimo: numeroOuNulo(crit.valorMinimo),
+      valorMaximo: numeroOuNulo(crit.valorMaximo),
     }),
   );
 
@@ -290,7 +314,7 @@ const opcParticipantes = computed(() => [
       </ul>
     </template>
 
-    <form class="grade" data-testid="pesquisa-novo" @submit.prevent="cadastrar">
+    <form v-if="podeGerir" class="grade" data-testid="pesquisa-novo" @submit.prevent="cadastrar">
       <h3>{{ t('pep.pesquisa.novo') }}</h3>
       <label>{{ t('pep.pesquisa.codigo') }} <input v-model="novo.codigo" maxlength="30" required /></label>
       <label
@@ -314,10 +338,10 @@ const opcParticipantes = computed(() => [
       <h2>{{ e.codigo }} · {{ e.titulo }}</h2>
       <p>
         {{ t(`pep.pesquisa.situacoesEstudo.${e.situacao}`) }} · {{ e.numeroCaae ?? '—' }} ·
-        {{ e.aprovacaoEticaEm ?? '—' }}
+        {{ e.aprovacaoEticaEm ? dataHoraBr(e.aprovacaoEticaEm) : '—' }}
       </p>
 
-      <form class="grade" data-testid="pesquisa-situacao" @submit.prevent="mudarSituacao">
+      <form v-if="podeGerir" class="grade" data-testid="pesquisa-situacao" @submit.prevent="mudarSituacao">
         <h3>{{ t('pep.pesquisa.mudarSituacao') }}</h3>
         <SanteSelecao
           v-model="sit.situacao"
@@ -347,7 +371,7 @@ const opcParticipantes = computed(() => [
       <ul class="lista" data-testid="pesquisa-equipe">
         <li v-for="m in e.equipe" :key="m.id">{{ m.nome }} · {{ t(`pep.pesquisa.papeis.${m.papel}`) }}</li>
       </ul>
-      <form class="grade" @submit.prevent="incluirMembro">
+      <form v-if="podeGerir" class="grade" @submit.prevent="incluirMembro">
         <SanteSelecao
           v-model="membro.profissional"
           :rotulo="t('pep.pesquisa.incluirMembro')"
@@ -371,14 +395,14 @@ const opcParticipantes = computed(() => [
           {{ c.valorMinimo ?? '' }} {{ c.valorMaximo ?? '' }}
           <span v-if="!c.ativo">· {{ t('pep.pesquisa.inativo') }}</span>
           <SanteBotao
-            v-else
+            v-else-if="podeGerir"
             variante="secundario"
             :rotulo="t('pep.pesquisa.desativar', { n: c.sequencia })"
             @click="fazer(() => desativarCriterioPesquisa(e!.id, c.id, c.versao))"
           />
         </li>
       </ul>
-      <form class="grade" data-testid="pesquisa-criterio" @submit.prevent="incluirCriterio">
+      <form v-if="podeGerir" class="grade" data-testid="pesquisa-criterio" @submit.prevent="incluirCriterio">
         <SanteSelecao v-model="crit.tipo" :rotulo="t('pep.pesquisa.tipo')" :opcoes="op('tipos', TIPOS)" />
         <SanteSelecao v-model="crit.fonte" :rotulo="t('pep.pesquisa.fonte')" :opcoes="op('fontes', FONTES)" />
         <label
@@ -389,10 +413,12 @@ const opcParticipantes = computed(() => [
         /></label>
         <label>{{ t('pep.pesquisa.valorTexto') }} <input v-model="crit.valorTexto" maxlength="500" /></label>
         <label
-          >{{ t('pep.pesquisa.valorMinimo') }} <input v-model.number="crit.valorMinimo" type="number"
+          >{{ t('pep.pesquisa.valorMinimo') }}
+          <input v-model.number="crit.valorMinimo" type="number" step="any"
         /></label>
         <label
-          >{{ t('pep.pesquisa.valorMaximo') }} <input v-model.number="crit.valorMaximo" type="number"
+          >{{ t('pep.pesquisa.valorMaximo') }}
+          <input v-model.number="crit.valorMaximo" type="number" step="any"
         /></label>
         <SanteBotao
           :rotulo="t('pep.pesquisa.incluirCriterio')"
@@ -410,7 +436,7 @@ const opcParticipantes = computed(() => [
             : t('pep.pesquisa.automaticaDesligada')
         }}
       </p>
-      <div class="grade">
+      <div v-if="podeTriar" class="grade">
         <SanteSelecao
           v-model="indicado"
           :rotulo="t('pep.pesquisa.pacienteIndicado')"
@@ -450,7 +476,12 @@ const opcParticipantes = computed(() => [
           }}
         </li>
       </ul>
-      <form class="grade" data-testid="pesquisa-avaliacao" @submit.prevent="avaliar">
+      <form
+        v-if="podeTriar && e.triagens.length"
+        class="grade"
+        data-testid="pesquisa-avaliacao"
+        @submit.prevent="avaliar"
+      >
         <SanteSelecao
           v-model="candidato"
           :rotulo="t('pep.pesquisa.candidatos')"
@@ -508,7 +539,7 @@ const opcParticipantes = computed(() => [
           }}
         </li>
       </ul>
-      <div class="grade" data-testid="pesquisa-acompanhamento">
+      <div v-if="podeTriar && e.participantes.length" class="grade" data-testid="pesquisa-acompanhamento">
         <SanteSelecao
           v-model="escolhido"
           :rotulo="t('pep.pesquisa.participantes')"
@@ -546,6 +577,13 @@ const opcParticipantes = computed(() => [
   max-width: 48rem;
   margin-block: 1rem;
 }
+.grade > label:not(:has(input[type='checkbox'])) {
+  display: grid;
+  gap: var(--sgh-espaco-1);
+}
+.grade > button {
+  justify-self: start;
+}
 .lista {
   padding-left: 1.25rem;
 }
@@ -553,7 +591,7 @@ const opcParticipantes = computed(() => [
   background: none;
   border: none;
   padding: 0;
-  color: var(--sgh-cor-link, inherit);
+  color: var(--sgh-link);
   text-decoration: underline;
   cursor: pointer;
   text-align: left;

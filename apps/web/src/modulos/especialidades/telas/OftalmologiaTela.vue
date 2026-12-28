@@ -138,6 +138,12 @@ async function gravar(): Promise<void> {
 
 <template>
   <section class="tela-agenda" aria-labelledby="esp-titulo" data-testid="tela-oftalmologia">
+    <template v-if="!dados.data.value">
+      <h1 id="esp-titulo">{{ t('especialidades.oftalmologia.titulo') }}</h1>
+      <p class="acoes">
+        <RouterLink to="/pep/especialidades/oftalmologia">{{ t('especialidades.voltar') }}</RouterLink>
+      </p>
+    </template>
     <ErroEspecialidade v-if="dados.isError.value" :erro="dados.error.value" />
     <p v-else-if="!dados.data.value" role="status">{{ t('especialidades.carregando') }}</p>
     <template v-else>

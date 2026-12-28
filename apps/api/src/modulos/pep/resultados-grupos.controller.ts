@@ -21,7 +21,7 @@ import {
   Query,
   Req,
 } from '@nestjs/common';
-import { AuditadoNoHandler, Permissao } from '../../autorizacao/decoradores.js';
+import { AuditadoNoHandler, Permissao, PermissaoOu } from '../../autorizacao/decoradores.js';
 import type { RequisicaoAutorizada } from '../../autorizacao/guarda.js';
 import { ErroProblema } from '../../problema.filter.js';
 import { problemaDoCadastro, sessaoDe } from '../cadastro/comum.js';
@@ -53,6 +53,7 @@ export class ResultadosGruposController {
 
   @Get('grupos')
   @Permissao(PERMISSOES_GRUPOS_RESULTADO.ler)
+  @PermissaoOu(PERMISSOES_GRUPOS_RESULTADO.editar)
   grupos(@Req() req: RequisicaoAutorizada) {
     return this.com(req, async (p, c) => ({ itens: await p.grupos(c) }));
   }
@@ -66,6 +67,7 @@ export class ResultadosGruposController {
 
   @Get('exames')
   @Permissao(PERMISSOES_GRUPOS_RESULTADO.ler)
+  @PermissaoOu(PERMISSOES_GRUPOS_RESULTADO.editar)
   exames(@Req() req: RequisicaoAutorizada, @Query('q') q?: string) {
     return this.com(req, async (p, c) => ({ itens: await p.buscarExames(c, String(q ?? '').slice(0, 80)) }));
   }

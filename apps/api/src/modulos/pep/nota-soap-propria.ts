@@ -37,6 +37,8 @@ import {
   type TxOperacao,
 } from '@sgh/nucleo';
 import { z } from 'zod';
+import { trilhaDoAtor } from '../../porta-estabelecimento-propria.js';
+import { ehLoginDaPlataforma } from '../cadastro/contexto-nucleo.js';
 
 const num = (v: unknown): number => Number(v);
 const numOuNull = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
@@ -490,9 +492,11 @@ export class NotaSoapPropria {
     c: ContextoGravacaoNotaSoap,
     op: Parameters<Executor['executar']>[0],
     entrada: unknown,
+    configuracao = false,
   ) {
     const q = await this.quem(c);
-    if (q.usuario === null)
+    // Só a configuração aceita o administrador da plataforma (sem conta no cliente): a nota é sempre de um usuário.
+    if (q.usuario === null && !(configuracao && ehLoginDaPlataforma(c.login)))
       throw recusa('usuario-sem-conta', 'A gravação exige uma conta de usuário do cliente.');
     const ctx: ContextoOperacao = {
       cliente: this.cliente,
@@ -502,7 +506,13 @@ export class NotaSoapPropria {
       chaveIdempotencia: c.chaveIdempotencia.slice(0, 80),
       ...(c.enderecoIp ? { enderecoIp: c.enderecoIp } : {}),
     };
-    const r = await this.executor.executar(op as never, this.cliente, entrada as E, ctx);
+    const comAtor = { ...op, trilha: () => trilhaDoAtor(q.usuario, c.login) };
+    const r = await this.executor.executar(
+      (q.usuario === null ? comAtor : op) as never,
+      this.cliente,
+      entrada as E,
+      ctx,
+    );
     return { resultado: r.resultado as unknown as S, repetida: r.repetida };
   }
 
@@ -523,6 +533,7 @@ export class NotaSoapPropria {
       c,
       this.opConfigurar as never,
       entrada,
+      true,
     );
   }
 
