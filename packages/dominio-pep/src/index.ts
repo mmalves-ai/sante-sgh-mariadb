@@ -41,6 +41,7 @@ export * from './historico.js';
 export * from './prescricao/catalogo.js';
 export * from './prescricao/tempo.js';
 export * from './prescricao/vigencia.js';
+export * from './prescricao/grade-horaria.js';
 export * from './prescricao/horarios-previstos.js';
 export * from './prescricao/calculo-dose.js';
 export * from './prescricao/estados.js';

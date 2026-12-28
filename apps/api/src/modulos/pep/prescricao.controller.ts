@@ -1521,8 +1521,8 @@ export class PrescricaoController {
         padrao: x.padrao,
         grade: [...x.grade.entries()].map(([doses, horas]) => ({ doses, horas: [...new Set(horas)] })),
       })),
-      blocos: [...r.porBloco.entries()].map(([bloco, regra]) => ({ bloco, regra })),
-      unidades: [...r.porUnidade.entries()].map(([unidade, regra]) => ({ unidade, regra })),
+      blocos: [...r.porBloco].flatMap(([bloco, ids]) => ids.map((regra) => ({ bloco, regra }))),
+      unidades: [...r.porUnidade].flatMap(([unidade, ids]) => ids.map((regra) => ({ unidade, regra }))),
       porClasse: await this.servico.portaDados.grades(s.porta),
     };
   }

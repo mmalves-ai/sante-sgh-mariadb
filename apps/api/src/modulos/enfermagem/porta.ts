@@ -183,7 +183,7 @@ export interface PortaEnfermagem extends PortaGravacaoM18<GravadorSghEnfermagem>
   ): Promise<{ exame: string; nome: string; valor: number; quando: string }[]>;
   regrasHorario(
     c: ContextoEnfermagem,
-  ): Promise<{ regras: RegraHorario[]; porBloco: ReadonlyMap<string, number> }>;
+  ): Promise<{ regras: RegraHorario[]; porBloco: ReadonlyMap<string, readonly number[]> }>;
   atos(c: ContextoEnfermagem, horarios: readonly number[]): Promise<AtoChecagem[]>;
   eventosInfusao(c: ContextoEnfermagem, horarios: readonly number[]): Promise<EventoInfusao[]>;
   sinais(

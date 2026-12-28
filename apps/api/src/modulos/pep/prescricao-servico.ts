@@ -243,13 +243,29 @@ export class ServicoPrescricao {
 
   /** A regra do horário de medicação da unidade e os períodos de agora. */
   async vigencias(c: ContextoPrescricao, a: AtendimentoDaPrescricao, agora: string) {
-    const { regras, porBloco, porUnidade } = await this.porta.regras(c);
+    const { regras, porBloco, porUnidade, gerais } = await this.porta.regras(c);
     const daUnidade = a.unidade === null ? undefined : porUnidade.get(a.unidade);
-    // Hospital sem nenhuma regra cadastrada (o recém-criado): a prescrição vale 24 horas a partir da hora dela.
+    // Hospital sem nenhuma regra cadastrada (o recém-criado): a prescrição vale 24 horas a partir da hora dela, com os
+    // horários gerais do hospital. Havendo regras e nenhuma para este atendimento, falta cadastro e a tela orienta.
     const regra =
-      regraDaUnidade(regras, porBloco, a.bloco, a.tipo === 'I' ? 'I' : 'E', daUnidade) ?? REGRA_SEM_CADASTRO;
-    const grade = regras.find((r) => r.id === regra.id)?.grade ?? new Map();
-    return { regra, grade, ...periodos(regra, agora.slice(0, 16)) };
+      regraDaUnidade(regras, porBloco, a.bloco, a.tipo === 'I' ? 'I' : 'E', daUnidade) ??
+      (regras.length === 0 ? REGRA_SEM_CADASTRO : null);
+    if (!regra)
+      throw recusaPrescricao(
+        'sem-regra-horario',
+        409,
+        'Sem regra de horário de medicação',
+        'A unidade do atendimento não tem regra de horário de medicação cadastrada (Enfermagem › Horários-padrão de medicação por unidade).',
+      );
+    const grade = regras.find((r) => r.id === regra.id)?.grade ?? gerais;
+    // Só a regra que começa no minuto da prescrição precisa da vigente: o período seguinte emenda no fim dela.
+    const ativas =
+      regra.considerar === 3
+        ? (await this.porta.prescricoes(c, a.id)).flatMap((p) =>
+            p.suspensaoEm === null && p.inicio && p.fim ? [{ inicio: p.inicio, fim: p.fim }] : [],
+          )
+        : [];
+    return { regra, grade, ...periodos(regra, agora.slice(0, 16), ativas) };
   }
 
   async contexto(c: ContextoPrescricao, paciente: number, login: string, agora: string) {

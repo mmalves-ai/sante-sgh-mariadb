@@ -32,6 +32,7 @@ import {
   recusa,
   type TxOperacao,
 } from '@sgh/nucleo';
+import { horariosDasRegras } from '@sgh/dominio-pep';
 import { type LiberacaoGravacao, portaIndisponivel, type TrilhaDaGravacao } from '../exames/public-api.js';
 import {
   booleano,
@@ -526,12 +527,12 @@ export class PortaEnfermagemPropria implements PortaEnfermagem {
   }
 
   /**
-   * Horários-padrão por número de doses: a regra da unidade (a dela ou a do bloco) com a grade própria por cima da geral
-   * do hospital; sem regra da unidade, a geral. `porBloco` é pelo código da unidade, o que a tela e o serviço usam.
+   * Horários-padrão por número de doses: a regra da unidade (a dela ou a do bloco) com a grade própria por cima da regra
+   * de que é cópia (ou da padrão) e da geral do hospital, a mesma montagem da prescrição; sem regra da unidade, a geral. `porBloco` é pelo código da unidade, o que a tela e o serviço usam.
    */
   regrasHorario(
     c: ContextoEnfermagem,
-  ): Promise<{ regras: RegraHorarioDaPorta[]; porBloco: ReadonlyMap<string, number> }> {
+  ): Promise<{ regras: RegraHorarioDaPorta[]; porBloco: ReadonlyMap<string, readonly number[]> }> {
     return this.ler(c, async (l, est) => {
       const rs = await l.consultar(
         `SELECT grade_horario_unidade_id AS grade, doses_por_dia, ordem_dose, horario FROM horario_padrao_dose
@@ -549,15 +550,31 @@ export class PortaEnfermagemPropria implements PortaEnfermagem {
       }
       const geral = grades.get(0) ?? new Map<number, string[]>();
       const gs = await l.consultar(
-        `SELECT g.id, g.padrao, (g.unidade_internacao_id IS NULL AND g.bloco_internacao_id IS NULL
+        `SELECT g.id, g.padrao, g.hora_inicio_dia, g.considera_vigencia, g.permite_liberar_fora_vigencia,
+                (g.unidade_internacao_id IS NULL AND g.bloco_internacao_id IS NULL
                 AND g.unidade_assistencial_id IS NULL AND g.setor_funcional_id IS NULL) AS do_hospital, ui.codigo
            FROM grade_horario_unidade g
            LEFT JOIN unidade_internacao ui ON ui.estabelecimento_id = g.estabelecimento_id
              AND (ui.id = g.unidade_internacao_id
-                  OR (g.unidade_internacao_id IS NULL AND ui.bloco_internacao_id = g.bloco_internacao_id))
+                  OR (g.unidade_internacao_id IS NULL AND ui.unidade_assistencial_id = g.unidade_assistencial_id)
+                  OR (g.unidade_internacao_id IS NULL AND g.unidade_assistencial_id IS NULL
+                      AND ui.bloco_internacao_id = g.bloco_internacao_id))
           WHERE g.estabelecimento_id = ? AND g.ativo AND g.tipo_atendimento = 'internacao'
-          ORDER BY g.unidade_internacao_id IS NULL, g.id`,
+          ORDER BY g.unidade_internacao_id IS NULL, g.unidade_assistencial_id IS NULL, g.id`,
         [est],
+      );
+      const horarios = horariosDasRegras(
+        [...new Map(gs.map((g) => [num(g['id']), g])).values()].map((g) => ({
+          id: num(g['id']),
+          tipoAtendimento: 'internacao',
+          configuracao: [g['hora_inicio_dia'], g['considera_vigencia'], g['permite_liberar_fora_vigencia']]
+            .map(String)
+            .join('|'),
+          padrao: num(g['padrao']) === 1,
+          doHospital: num(g['do_hospital']) === 1,
+        })),
+        grades,
+        geral,
       );
       const regra = (id: number, padrao: boolean): RegraHorarioDaPorta => ({
         id,
@@ -565,15 +582,15 @@ export class PortaEnfermagemPropria implements PortaEnfermagem {
         horarioInicial: null,
         considerar: null,
         padrao,
-        grade: new Map([...geral, ...(grades.get(id) ?? [])]),
+        grade: horarios.get(id) ?? geral,
       });
       const regras = new Map<number, RegraHorarioDaPorta>();
-      const porBloco = new Map<string, number>();
+      const porBloco = new Map<string, number[]>();
       for (const g of gs) {
         const id = num(g['id']);
         regras.set(id, regra(id, num(g['do_hospital']) === 1 && num(g['padrao']) === 1));
         const codigo = g['codigo'] === null ? null : texto(g['codigo']).trim();
-        if (codigo && !porBloco.has(codigo)) porBloco.set(codigo, id);
+        if (codigo) porBloco.set(codigo, [...(porBloco.get(codigo) ?? []), id]);
       }
       // Sem regra geral marcada como padrão, valem os horários do hospital que não são de unidade nenhuma.
       if (![...regras.values()].some((r) => r.padrao)) regras.set(0, regra(0, true));

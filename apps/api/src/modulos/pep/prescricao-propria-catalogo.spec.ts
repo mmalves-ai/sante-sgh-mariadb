@@ -124,9 +124,10 @@ describe('CatalogoPrescricaoPropria (dublê)', () => {
       [1, ['2200']],
       [2, ['2200', '1000']],
     ]);
-    expect([...r.porBloco]).toEqual([['3', 4]]);
+    // A regra de unidade que também cita o bloco é só da unidade.
+    expect([...r.porBloco]).toEqual([]);
     // porUnidade pela unidade assistencial (a que o atendimento devolve), não pelo id da unidade de internação.
-    expect([...r.porUnidade]).toEqual([[19, 4]]);
+    expect([...r.porUnidade]).toEqual([[19, [4]]]);
     expect(
       chamadas.filter((c) => /grade_horario|horario_padrao/.test(c.sql)).every((c) => c.parametros[0] === 7),
     ).toBe(true);

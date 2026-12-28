@@ -366,12 +366,12 @@ describe.skipIf(SEM_BANCO)('parâmetros da integração prescrição × estoque 
       rede: 'rede-teste',
       hospital: P,
     } as never);
-    expect(aprazamento.porUnidade.get(ids.ua)).toBe(ids.gradeUnidade);
+    expect(aprazamento.porUnidade.get(ids.ua)).toEqual([ids.gradeUnidade]);
     const daRegra = aprazamento.regras.find((r) => r.id === ids.gradeUnidade);
     expect(daRegra?.grade.get(3)).toEqual(['0800', '1600', '0000']);
     // A grade só de setor não é oferecida nem aceita: gravada ali, ficaria sem efeito no aprazamento.
     expect(oferecidas).not.toContain(ids.gradeSetor);
-    expect([...aprazamento.porUnidade.values(), ...aprazamento.porBloco.values()]).not.toContain(
+    expect([...aprazamento.porUnidade.values(), ...aprazamento.porBloco.values()].flat()).not.toContain(
       ids.gradeSetor,
     );
     expect(

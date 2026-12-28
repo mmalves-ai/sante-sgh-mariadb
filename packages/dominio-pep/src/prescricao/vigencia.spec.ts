@@ -39,6 +39,28 @@ describe('vigência', () => {
     expect(p.atual).toEqual({ inicio: '2026-06-20T15:12', fim: '2026-06-21T15:11' });
     expect(minLocal(p.atual.fim) - minLocal(p.atual.inicio)).toBe(1439);
   });
+  it('regra a partir do minuto: o seguinte emenda no fim da prescrição vigente, sem intervalo', () => {
+    const vigente = { inicio: '2026-06-20T10:00', fim: '2026-06-21T09:59' };
+    const p = periodos(EXT, '2026-06-21T08:00', [vigente]);
+    expect(p.seguinte).toEqual({ inicio: '2026-06-21T10:00', fim: '2026-06-22T09:59' });
+    expect(sobrepoe(p.atual, vigente)).toBe(true);
+    // A vencida não conta; na virada fixa nada muda.
+    expect(periodos(EXT, '2026-06-21T12:00', [vigente]).seguinte.inicio).toBe('2026-06-22T12:00');
+    expect(periodos(INT, '2026-06-21T08:00', [vigente])).toEqual(periodos(INT, '2026-06-21T08:00'));
+  });
+  it('unidade e bloco com uma regra por tipo de atendimento: vale a do tipo do atendimento', () => {
+    const r = (id: number, tipoAtendimento: string) => ({
+      id,
+      tipoAtendimento,
+      horarioInicial: '0700',
+      considerar: 0,
+      padrao: false,
+    });
+    const regras = [r(5, 'E'), r(6, 'I'), r(7, 'I')];
+    expect(regraDaUnidade(regras, new Map([['B', [5, 6]]]), 'B', 'I')?.id).toBe(6);
+    expect(regraDaUnidade(regras, new Map([['B', [5]]]), 'B', 'I')).toBeNull();
+    expect(regraDaUnidade(regras, new Map([['B', [7]]]), 'B', 'I', [5, 6])?.id).toBe(6);
+  });
   it('situação: futura, vigente, vencida', () => {
     const p = periodoDe(minLocal('2026-06-20T16:01'));
     expect(situacaoVigencia(p, '2026-06-20T16:00')).toBe('futura');
@@ -60,15 +82,15 @@ describe('vigência', () => {
       { id: 2, tipoAtendimento: 'I', horarioInicial: '1300', considerar: 0, padrao: true },
       { id: 4, tipoAtendimento: 'I', horarioInicial: '1601', considerar: 0, padrao: true },
     ];
-    const blocos = new Map([['UTI-1', 4]]);
+    const blocos = new Map([['UTI-1', [4]]]);
     expect(regraDaUnidade(regras, blocos, 'UTI-1 ', 'I')?.id).toBe(4);
     expect(regraDaUnidade(regras, blocos, 'OUTRO', 'I')?.id).toBe(2);
     expect(regraDaUnidade(regras, blocos, null, 'E')).toMatchObject({ id: 1, considerar: 3 });
     expect(regraDaUnidade(regras, blocos, null, 'U')).toBeNull();
     // A regra da própria unidade vem antes da do bloco e da padrão, e só vale no mesmo tipo de atendimento.
-    expect(regraDaUnidade(regras, blocos, 'UTI-1', 'I', 2)?.id).toBe(2);
-    expect(regraDaUnidade(regras, blocos, null, 'I', 4)?.id).toBe(4);
-    expect(regraDaUnidade(regras, blocos, 'UTI-1', 'I', 1)?.id).toBe(4);
+    expect(regraDaUnidade(regras, blocos, 'UTI-1', 'I', [2])?.id).toBe(2);
+    expect(regraDaUnidade(regras, blocos, null, 'I', [4])?.id).toBe(4);
+    expect(regraDaUnidade(regras, blocos, 'UTI-1', 'I', [1])?.id).toBe(4);
     expect(
       regraDaUnidade(
         [{ id: 9, tipoAtendimento: 'I', horarioInicial: null, considerar: null, padrao: true }],

@@ -7,6 +7,7 @@
 import { randomUUID } from 'node:crypto';
 import { programacaoPorMudancaDeQuadro } from '@sgh/dominio-enfermagem';
 import { regraDaUnidade } from '@sgh/dominio-pep';
+import { CatalogoPrescricaoPropria } from '../pep/prescricao-propria-catalogo.js';
 import { type ContextoNucleo, type Escritor, NucleoProprio } from '@sgh/nucleo';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PortaDocumentosPropria } from '../pep/documentos-porta-propria.js';
@@ -600,6 +601,58 @@ describe.skipIf(SEM_BANCO)('portas próprias da enfermagem do lote 02-04 (MariaD
         await nucleo.escrever(ctx(m!), async (e) => {
           await e.executar('DELETE FROM horario_padrao_dose WHERE estabelecimento_id = ?', [m!.est]);
           await e.executar('DELETE FROM grade_horario_unidade WHERE unidade_internacao_id = ?', [ui]);
+        });
+      }
+    });
+
+    it('horários-padrão do cliente importado: a regra ligada à unidade assistencial, sem horários próprios, usa os da original', async () => {
+      const [regraUnidade, regraBloco] = await nucleo.escrever(ctx(m!), async (e) => {
+        const u = await e.uma<{ ua: number; bloco: number }>(
+          'SELECT unidade_assistencial_id AS ua, bloco_internacao_id AS bloco FROM unidade_internacao WHERE estabelecimento_id = ? AND codigo = ?',
+          [m!.est, UNIDADE],
+        );
+        const agora = new Date();
+        const grade = (ua: number | null, bloco: number | null, hora: string, padrao: boolean) =>
+          e.inserir(
+            "INSERT INTO grade_horario_unidade (estabelecimento_id, tipo_atendimento, unidade_assistencial_id, bloco_internacao_id, hora_inicio_dia, padrao, criado_em) VALUES (?, 'internacao', ?, ?, ?, ?, ?)",
+            [m!.est, ua, bloco, hora, padrao, agora],
+          );
+        const padrao = await grade(null, null, '16:01', true);
+        const original = await grade(null, null, '13:00', false);
+        const doBloco = u!.bloco === null ? null : await grade(null, u!.bloco, '16:01', false);
+        const daUnidade = await grade(u!.ua, null, '13:00', false);
+        for (const [regra, horas] of [
+          [padrao, ['22:00', '06:00', '14:00']],
+          [original, ['13:00', '21:00', '05:00']],
+        ] as const)
+          for (const [k, hora] of horas.entries())
+            await e.executar(
+              'INSERT INTO horario_padrao_dose (estabelecimento_id, grade_horario_unidade_id, doses_por_dia, ordem_dose, horario, criado_em) VALUES (?, ?, 3, ?, ?, ?)',
+              [m!.est, regra, k + 1, hora, agora],
+            );
+        return [daUnidade, doBloco];
+      });
+      try {
+        const { regras, porBloco } = await enf.regrasHorario(ctx(m!));
+        expect(regraDaUnidade(regras, porBloco, UNIDADE, 'I')?.id).toBe(regraUnidade);
+        const tres = (id: number | null) => regras.find((r) => r.id === id)?.grade.get(3);
+        expect(tres(regraUnidade!)).toEqual(['13:00', '21:00', '05:00']);
+        if (regraBloco !== null) expect(tres(regraBloco!)).toEqual(['22:00', '06:00', '14:00']);
+        // A prescrição lê a mesma regra e os mesmos horários.
+        const doPep = await new CatalogoPrescricaoPropria(nucleo, CLIENTE).regras({
+          ...ctx(m!),
+          hospital: P,
+        } as never);
+        expect([...doPep.porUnidade.values()]).toContainEqual([regraUnidade]);
+        expect(doPep.regras.find((r) => r.id === regraUnidade)?.grade.get(3)).toEqual([
+          '1300',
+          '2100',
+          '0500',
+        ]);
+      } finally {
+        await nucleo.escrever(ctx(m!), async (e) => {
+          await e.executar('DELETE FROM horario_padrao_dose WHERE estabelecimento_id = ?', [m!.est]);
+          await e.executar('DELETE FROM grade_horario_unidade WHERE estabelecimento_id = ?', [m!.est]);
         });
       }
     });

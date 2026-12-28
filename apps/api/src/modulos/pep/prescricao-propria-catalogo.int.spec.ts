@@ -557,8 +557,14 @@ describe.skipIf(SEM_BANCO)('CatalogoPrescricaoPropria contra o MariaDB (cliente 
       [m.gradeBloco, false, '0800', 3],
       [m.grade, true, '1601', 0],
     ]);
-    expect(r.porUnidade.get(UNIDADE_ASSISTENCIAL)).toBe(m.gradeUnidade);
-    expect(r.porBloco.get(String(BLOCO))).toBe(m.gradeBloco);
+    expect(r.porUnidade.get(UNIDADE_ASSISTENCIAL)).toEqual([m.gradeUnidade]);
+    expect(r.porBloco.get(String(BLOCO))).toEqual([m.gradeBloco]);
+    // Regra de unidade ou de bloco sem horários próprios: os da padrão do mesmo tipo, com a geral por baixo.
+    for (const id of [m.gradeUnidade, m.gradeBloco])
+      expect(Object.fromEntries(r.regras.find((x) => x.id === id)!.grade)).toEqual({
+        1: ['2200'],
+        2: ['2200', '1000'],
+      });
     // Sem bloco, vale a geral do estabelecimento (não a de unidade de id menor); com o bloco, a do bloco.
     expect(regraDaUnidade(r.regras, r.porBloco, null, 'I')?.id).toBe(m.grade);
     expect(regraDaUnidade(r.regras, r.porBloco, String(BLOCO), 'I')?.id).toBe(m.gradeBloco);

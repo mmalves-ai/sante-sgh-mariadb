@@ -25,11 +25,22 @@ export function periodoDe(inicioMin: number): Periodo {
   return { inicio: localDe(inicioMin), fim: localDe(inicioMin + DURACAO_MINUTOS) };
 }
 
-/** O período vigente agora e o seguinte. */
-export function periodos(regra: RegraVigencia, agora: string): { atual: Periodo; seguinte: Periodo } {
+/**
+ * O período vigente agora e o seguinte. Na regra que começa no minuto da prescrição, o seguinte começa no fim da
+ * prescrição ativa de agora (`ativas`): renovar antes de vencer não deixa o paciente sem prescrição.
+ */
+export function periodos(
+  regra: RegraVigencia,
+  agora: string,
+  ativas: readonly Periodo[] = [],
+): { atual: Periodo; seguinte: Periodo } {
   const a = minLocal(agora);
   if (regra.considerar === 3) {
-    return { atual: periodoDe(a), seguinte: periodoDe(a + DIA) };
+    const fins = ativas.filter((p) => situacaoVigencia(p, agora) === 'vigente').map((p) => minLocal(p.fim));
+    return {
+      atual: periodoDe(a),
+      seguinte: periodoDe(fins.length > 0 ? Math.max(...fins) + 1 : a + DIA),
+    };
   }
   const virada = minutoDoDia(regra.horarioInicial);
   const hoje = inicioDoDia(a) + virada;
@@ -70,12 +81,13 @@ export function periodoLivre(vigencia: Periodo, ativas: readonly Periodo[]): boo
   return !ativas.some((p) => sobrepoe(p, vigencia));
 }
 
-/** Sem regra de horário cadastrada, a prescrição vale 24 horas a partir do minuto em que é feita. */
+/** Sem nenhuma regra de horário cadastrada no hospital, a prescrição vale 24 horas a partir do minuto em que é feita. */
 export const REGRA_SEM_CADASTRO = { id: 0, horarioInicial: '0000', considerar: 3 } as const;
 
 /**
- * Regra do atendimento: a da própria unidade (`daUnidade`, quando é do mesmo tipo de atendimento); senão a do bloco do
- * leito; senão a do tipo de atendimento marcada como padrão (a de menor código).
+ * Regra do atendimento, sempre do mesmo tipo de atendimento: a da própria unidade (`daUnidade`); senão a do bloco do
+ * leito; senão a marcada como padrão (a de menor código). A unidade e o bloco podem ter uma regra para cada tipo: as
+ * listas vêm na ordem de preferência.
  */
 export function regraDaUnidade(
   regras: readonly {
@@ -85,20 +97,16 @@ export function regraDaUnidade(
     readonly considerar: number | null;
     readonly padrao: boolean;
   }[],
-  porBloco: ReadonlyMap<string, number>,
+  porBloco: ReadonlyMap<string, readonly number[]>,
   bloco: string | null,
   tipoAtendimento: string,
-  daUnidade?: number,
+  daUnidade: readonly number[] = [],
 ): (RegraVigencia & { readonly id: number }) | null {
-  const doBloco = bloco ? porBloco.get(bloco.trim()) : undefined;
+  const doTipo = regras.filter((x) => x.tipoAtendimento === tipoAtendimento);
+  const doBloco = (bloco && porBloco.get(bloco.trim())) || [];
   const r =
-    (daUnidade !== undefined
-      ? regras.find((x) => x.id === daUnidade && x.tipoAtendimento === tipoAtendimento)
-      : undefined) ??
-    (doBloco !== undefined ? regras.find((x) => x.id === doBloco) : undefined) ??
-    [...regras]
-      .filter((x) => x.tipoAtendimento === tipoAtendimento && x.padrao)
-      .sort((x, y) => x.id - y.id)[0];
+    [...daUnidade, ...doBloco].map((id) => doTipo.find((x) => x.id === id)).find((x) => x !== undefined) ??
+    doTipo.filter((x) => x.padrao).sort((x, y) => x.id - y.id)[0];
   if (!r) return null;
   return { id: r.id, horarioInicial: r.horarioInicial ?? '0000', considerar: r.considerar ?? 0 };
 }

@@ -1068,7 +1068,7 @@ export class PortaEnfermagemMemoria implements PortaEnfermagem {
     const regras: RegraHorario[] = [
       { id: 1, tipoAtendimento: 'I', horarioInicial: '1601', considerar: 0, padrao: true, grade },
     ];
-    return { regras, porBloco: new Map<string, number>() };
+    return { regras, porBloco: new Map<string, number[]>() };
   }
 
   async atos(c: ContextoEnfermagem, hs: readonly number[]) {

@@ -9,6 +9,7 @@
 // datas no fuso do estabelecimento. A especificação é a porta de memória (mesma forma de retorno). O integrador liga
 // cada método da PortaPrescricaoPropria a `new CatalogoPrescricaoPropria(nucleo, cliente).<metodo>(...)`.
 import { ErroOperacao, type Leitor } from '@sgh/nucleo';
+import { horariosDasRegras } from '@sgh/dominio-pep';
 import { PLANO_DO_TIPO, TIPOS_ALERTA, type SecaoCadastroPrescricao } from '@sgh/contratos';
 import type { ContextoPrescricao, ParametrosPrescricao } from './prescricao-porta.js';
 import { BASE_PLANO_PROPRIO } from './prescricao-propria-gravacao.js';
@@ -168,23 +169,24 @@ export class CatalogoPrescricaoPropria {
    * Regras de horário do estabelecimento (grade_horario_unidade ativa): internação vira I e os demais tipos E; a hora
    * de início do dia vira o horário inicial; sem "considera vigência" a regra começa no minuto da prescrição
    * (considerar 3), senão no dia fixo (0). A grade de cada regra é a dos horários padrão por número de doses
-   * (horario_padrao_dose: a da regra, e o que valer para o estabelecimento todo onde a regra não tiver o seu).
-   * porBloco e porUnidade ligam o bloco e a unidade de internação à regra.
+   * (horario_padrao_dose: a da regra; onde ela não tiver, a da regra de que é cópia ou da padrão do tipo, e por fim a
+   * do estabelecimento todo). porBloco e porUnidade ligam o bloco e a unidade de internação às regras.
    */
   regras(c: ContextoPrescricao): Promise<{
     regras: RegraHorarioLida[];
-    porBloco: Map<string, number>;
-    porUnidade: Map<number, number>;
+    porBloco: Map<string, number[]>;
+    porUnidade: Map<number, number[]>;
+    gerais: Map<number, string[]>;
   }> {
     return this.ler(c, 'regras', async (l, est) => {
       const gs = await l.consultar(
-        `SELECT g.id, g.tipo_atendimento, g.hora_inicio_dia, g.considera_vigencia, g.padrao,
-                g.unidade_internacao_id, g.bloco_internacao_id, g.setor_funcional_id,
-                ui.unidade_assistencial_id
+        `SELECT g.id, g.tipo_atendimento, g.hora_inicio_dia, g.considera_vigencia,
+                g.permite_liberar_fora_vigencia, g.padrao, g.unidade_internacao_id, g.bloco_internacao_id,
+                g.setor_funcional_id, COALESCE(ui.unidade_assistencial_id, g.unidade_assistencial_id) AS unidade_assistencial_id
            FROM grade_horario_unidade g
            LEFT JOIN unidade_internacao ui ON ui.id = g.unidade_internacao_id
           WHERE g.estabelecimento_id = ? AND g.ativo
-          ORDER BY g.id`,
+          ORDER BY g.unidade_internacao_id IS NULL, g.id`,
         [est.id],
       );
       const hs = await l.consultar(
@@ -194,44 +196,59 @@ export class CatalogoPrescricaoPropria {
           ORDER BY h.doses_por_dia, h.ordem_dose, h.id`,
         [est.id],
       );
-      const grades = new Map<string, Map<number, string[]>>();
+      const proprios = new Map<number, Map<number, string[]>>();
+      const gerais = new Map<number, string[]>();
       for (const h of hs) {
-        const chave =
-          h['grade_horario_unidade_id'] === null ? 'geral' : String(num(h['grade_horario_unidade_id']));
-        const g = grades.get(chave) ?? new Map<number, string[]>();
+        const regra = numOuNull(h['grade_horario_unidade_id']);
+        const g = regra === null ? gerais : (proprios.get(regra) ?? new Map<number, string[]>());
         const n = num(h['doses_por_dia']);
         g.set(n, [...(g.get(n) ?? []), hhmm(h['horario'])]);
-        grades.set(chave, g);
+        if (regra !== null) proprios.set(regra, g);
       }
-      const geral = grades.get('geral') ?? new Map<number, string[]>();
       // porBloco pelo id do bloco (texto); porUnidade pela unidade ASSISTENCIAL que a unidade de internação
-      // especializa (1:1), a mesma que o atendimento da porta própria devolve em `unidade`. Havendo mais de uma
-      // grade para o mesmo bloco ou unidade (tipos de atendimento diferentes), vale a de menor id.
-      const porBloco = new Map<string, number>();
-      const porUnidade = new Map<number, number>();
+      // especializa (1:1), a mesma que o atendimento da porta própria devolve em `unidade`; a regra pode trazer
+      // uma ou outra. O bloco e a unidade guardam todas as suas regras (uma por tipo de atendimento). Regra de
+      // unidade que também cita o bloco é só da unidade.
+      const porBloco = new Map<string, number[]>();
+      const porUnidade = new Map<number, number[]>();
+      // Só a grade geral do estabelecimento (sem unidade, bloco nem setor) é candidata a padrão do tipo: uma grade de
+      // unidade marcada como padrão não vira a grade do estabelecimento inteiro.
+      const doHospital = (g: (typeof gs)[number]) =>
+        g['unidade_internacao_id'] === null &&
+        g['unidade_assistencial_id'] === null &&
+        g['bloco_internacao_id'] === null &&
+        g['setor_funcional_id'] === null;
+      const horarios = horariosDasRegras(
+        gs.map((g) => ({
+          id: num(g['id']),
+          tipoAtendimento: String(g['tipo_atendimento']),
+          configuracao: [
+            hhmm(g['hora_inicio_dia']),
+            verdadeiro(g['considera_vigencia']),
+            verdadeiro(g['permite_liberar_fora_vigencia']),
+          ].join('|'),
+          padrao: verdadeiro(g['padrao']),
+          doHospital: doHospital(g),
+        })),
+        proprios,
+        gerais,
+      );
       const regras: RegraHorarioLida[] = gs.map((g) => {
         const id = num(g['id']);
         const bloco = g['bloco_internacao_id'] === null ? null : String(num(g['bloco_internacao_id']));
         const unidade = g['unidade_assistencial_id'] === null ? null : num(g['unidade_assistencial_id']);
-        if (bloco !== null && !porBloco.has(bloco)) porBloco.set(bloco, id);
-        if (unidade !== null && !porUnidade.has(unidade)) porUnidade.set(unidade, id);
-        // Só a grade geral do estabelecimento (sem unidade, bloco nem setor) é candidata a padrão do tipo: uma grade
-        // de unidade marcada como padrão não vira a grade do estabelecimento inteiro.
-        const geralDoEstabelecimento =
-          g['unidade_internacao_id'] === null &&
-          g['bloco_internacao_id'] === null &&
-          g['setor_funcional_id'] === null;
-        const propria = grades.get(String(id)) ?? new Map<number, string[]>();
+        if (unidade !== null) porUnidade.set(unidade, [...(porUnidade.get(unidade) ?? []), id]);
+        else if (bloco !== null) porBloco.set(bloco, [...(porBloco.get(bloco) ?? []), id]);
         return {
           id,
           tipoAtendimento: g['tipo_atendimento'] === 'internacao' ? 'I' : 'E',
           horarioInicial: hhmm(g['hora_inicio_dia']) || null,
           considerar: verdadeiro(g['considera_vigencia']) ? 0 : 3,
-          padrao: geralDoEstabelecimento && verdadeiro(g['padrao']),
-          grade: new Map([...geral, ...propria]),
+          padrao: doHospital(g) && verdadeiro(g['padrao']),
+          grade: horarios.get(id) ?? gerais,
         };
       });
-      return { regras, porBloco, porUnidade };
+      return { regras, porBloco, porUnidade, gerais };
     });
   }
 

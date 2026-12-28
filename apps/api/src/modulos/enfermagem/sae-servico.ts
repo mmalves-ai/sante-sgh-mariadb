@@ -98,7 +98,7 @@ export class ServicoSae {
   async grade(c: ContextoSae, unidade: string): Promise<Record<string, string[]>> {
     const { regras, porBloco } = await this.enfermagem.regrasHorario(c).catch(() => ({
       regras: [],
-      porBloco: new Map<string, number>(),
+      porBloco: new Map<string, number[]>(),
     }));
     const regra = regraDaUnidade(regras, porBloco, unidade || null, 'I');
     const g = regras.find((r) => r.id === regra?.id)?.grade ?? new Map<number, readonly string[]>();

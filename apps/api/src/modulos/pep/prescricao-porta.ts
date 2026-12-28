@@ -68,8 +68,11 @@ export interface PortaPrescricao {
   retratos(c: ContextoPrescricao, atendimento: number, paciente: number): Promise<RetratosAtuais | null>;
   regras(c: ContextoPrescricao): Promise<{
     regras: RegraHorarioLida[];
-    porBloco: Map<string, number>;
-    porUnidade: Map<number, number>;
+    /** As regras do bloco e da unidade (uma por tipo de atendimento), na ordem de preferência. */
+    porBloco: Map<string, number[]>;
+    porUnidade: Map<number, number[]>;
+    /** Horários do hospital que não são de regra nenhuma, por número de doses. */
+    gerais: Map<number, string[]>;
   }>;
   relativos(c: ContextoPrescricao): Promise<{ id: number; nome: string; horario: string }[]>;
   horariosDieta(c: ContextoPrescricao): Promise<Map<number, string[]>>;

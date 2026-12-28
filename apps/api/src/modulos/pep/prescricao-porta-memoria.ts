@@ -624,7 +624,12 @@ export class PortaPrescricaoMemoria implements PortaPrescricao {
       { id: 3, tipoAtendimento: 'E', horarioInicial: '0000', considerar: 3, padrao: true, grade: GRADE_I },
       { id: 4, tipoAtendimento: 'I', horarioInicial: '1601', considerar: 0, padrao: true, grade: GRADE_I },
     ];
-    return { regras, porBloco: new Map([['B1', 4]]), porUnidade: new Map([[1, 4]]) };
+    return {
+      regras,
+      porBloco: new Map([['B1', [4]]]),
+      porUnidade: new Map([[1, [4]]]),
+      gerais: new Map<number, string[]>(),
+    };
   }
 
   async relativos() {
