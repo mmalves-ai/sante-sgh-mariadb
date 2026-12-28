@@ -150,7 +150,14 @@ import {
   controlarOrcamentoDoDocumento,
   TABELAS_CONTROLE_NO_DOCUMENTO,
 } from '../orcamento/controle-orcamentario-propria.js';
+import { conferirAtendimentoMaior } from '@sgh/contratos/regras-suprimentos';
 import { conferirParcialDoLocal, conferirPolitica } from './politica-local-propria.js';
+import {
+  fornecedorDoPedido,
+  fornecedoresDoPedido,
+  itemDoFornecedor,
+  vencedorUnico,
+} from './pedido-fornecedor.js';
 import {
   chaveDaTela,
   contextoNucleo,
@@ -285,17 +292,23 @@ const SQL_LOTES = `SELECT sl.local_estoque_id, li.insumo_id, li.id AS lote_id, l
      JOIN lote_insumo li ON li.id = sl.lote_insumo_id AND li.excluido_em IS NULL
     WHERE sl.estabelecimento_id = ? AND sl.excluido_em IS NULL AND sl.quantidade > 0`;
 
-/** As contagens de um item do inventário em ordem de rodada (o contador pelo id do usuário). */
+/**
+ * As contagens de um item do inventário em ordem de rodada (o contador pelo id do usuário). Cada linha guarda o saldo do
+ * sistema na hora da contagem dela (o estoque continua andando entre a abertura e a contagem): a referência é o saldo da
+ * última contagem, e a contagem anterior é trazida para ela, para comparar duas contagens com movimento no meio.
+ */
 function itemContado(item: number, linhas: readonly Linha[]): ItemContado {
+  const contadas = linhas.filter(
+    (r) => r['quantidade_contada'] !== null && r['quantidade_contada'] !== undefined,
+  );
+  const saldoSistema = n((contadas[contadas.length - 1] ?? linhas[0])?.['saldo_sistema']);
   return {
     item,
-    saldoSistema: n(linhas[0]?.['saldo_sistema']),
-    contagens: linhas
-      .filter((r) => r['quantidade_contada'] !== null && r['quantidade_contada'] !== undefined)
-      .map((r) => ({
-        quantidade: n(r['quantidade_contada']),
-        contador: String(r['contagem_usuario_id'] ?? ''),
-      })),
+    saldoSistema,
+    contagens: contadas.map((r) => ({
+      quantidade: qtd(n(r['quantidade_contada']) + saldoSistema - n(r['saldo_sistema'])),
+      contador: String(r['contagem_usuario_id'] ?? ''),
+    })),
   };
 }
 
@@ -318,7 +331,7 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghSuprimentos {
   };
   const inventarioTravado = async (id: number) => {
     const [inv] = await tx.consultarParaAtualizar<Linha>(
-      `SELECT id, situacao, versao, limite_divergencia_pct, rodadas_maximas FROM inventario_estoque
+      `SELECT id, situacao, versao, local_estoque_id, limite_divergencia_pct, rodadas_maximas FROM inventario_estoque
         WHERE id = ? AND estabelecimento_id = ? AND excluido_em IS NULL`,
       [id, est],
     );
@@ -710,14 +723,22 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghSuprimentos {
           r['situacao_rodada'] === 'aberta',
       );
       if (!atual) throw recusa('item-resolvido', 'O item não está a contar em nenhuma rodada aberta.');
+      // O saldo de agora, travado: é com ele que a contagem se compara (a abertura pode ser de dias atrás).
+      const [sl] = await tx.consultarParaAtualizar<Linha>(
+        `SELECT quantidade FROM saldo_estoque WHERE estabelecimento_id = ? AND local_estoque_id = ? AND insumo_id = ?
+            AND excluido_em IS NULL`,
+        [est, n(inv['local_estoque_id']), cg.item],
+      );
+      const saldoAgora = n(sl?.['quantidade']);
+      const contada = { ...atual, saldo_sistema: saldoAgora, quantidade_contada: cg.quantidade };
       const antes = itemContado(cg.item, linhas);
       if (antes.contagens.length) recusar(conferirRecontagem(antes, String(usuario)));
       const limite = n(inv['limite_divergencia_pct']);
       const depois = avaliarItem(
-        {
-          ...antes,
-          contagens: [...antes.contagens, { quantidade: cg.quantidade, contador: String(usuario) }],
-        },
+        itemContado(cg.item, [
+          ...linhas.filter((r) => r !== atual),
+          { ...contada, contagem_usuario_id: usuario },
+        ]),
         limite,
       );
       const rodada = n(atual['rodada']);
@@ -729,6 +750,7 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghSuprimentos {
       const agora = new Date();
       await tx.alterar('inventario_estoque_item', n(atual['id']), n(atual['versao']), {
         quantidade_contada: cg.quantidade,
+        saldo_sistema: saldoAgora,
         contagem_usuario_id: usuario,
         contado_em: agora,
         situacao,
@@ -759,7 +781,7 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghSuprimentos {
           inventario_estoque_contagem_id: idProxima,
           insumo_id: cg.item,
           unidade_medida_id: n(atual['unidade_medida_id']),
-          saldo_sistema: n(atual['saldo_sistema']),
+          saldo_sistema: saldoAgora,
           custo_medio_unitario: atual['custo_medio_unitario'] ?? null,
           situacao: 'pendente',
         });
@@ -2150,24 +2172,19 @@ export async function registrarSaida(
       'SELECT * FROM requisicao_material_item WHERE requisicao_material_id = ? AND excluido_em IS NULL ORDER BY sequencia',
       [n(requisicao['id'])],
     );
-    // F3.6 (05-SUP linha 3): o local que não atende em parte leva tudo o que está pendente na requisição.
-    recusar(
-      await conferirParcialDoLocal(
-        tx,
-        est,
-        e.local,
-        itensRequisicao.map((r) => ({
-          pendente: qtd(
-            n(r['quantidade_solicitada']) - n(r['quantidade_cancelada']) - n(r['quantidade_atendida']),
-          ),
-          atendido: qtd(
-            e.itens
-              .filter((it) => (it.seq ? n(r['sequencia']) === it.seq : n(r['insumo_id']) === it.item))
-              .reduce((t, it) => t + it.quantidade, 0),
-          ),
-        })),
+    const emAtendimento = itensRequisicao.map((r) => ({
+      pendente: qtd(
+        n(r['quantidade_solicitada']) - n(r['quantidade_cancelada']) - n(r['quantidade_atendida']),
       ),
-    );
+      atendido: qtd(
+        e.itens
+          .filter((it) => (it.seq ? n(r['sequencia']) === it.seq : n(r['insumo_id']) === it.item))
+          .reduce((t, it) => t + it.quantidade, 0),
+      ),
+    }));
+    recusar(conferirAtendimentoMaior(emAtendimento));
+    // F3.6 (05-SUP linha 3): o local que não atende em parte leva tudo o que está pendente na requisição.
+    recusar(await conferirParcialDoLocal(tx, est, e.local, emAtendimento));
   }
   const tipo = paraPaciente ? 'saida_paciente' : e.destino === 5 ? 'saida_terceiro' : 'saida_setor';
   const tipoMov = await tipoMovimentoId(
@@ -2887,14 +2904,26 @@ async function registrarEntradaNF(
   const tipoMov = await tipoMovimentoId(tx, TIPO_MOVIMENTO.entradaNota);
   let pedido: Linha | null = null;
   let itensPedido: Linha[] = [];
+  let precoDaProposta: (item: number) => number | null = () => null;
   if (e.pedido) {
     pedido = await pedidoTravado(tx, est, e.pedido.ano, e.pedido.doc);
-    if (n(pedido['empresa_fornecedora_id']) !== e.fornecedor)
-      throw recusa('pedido-de-outro-fornecedor', 'O pedido é de outro fornecedor.', { campos: ['pedido'] });
     itensPedido = await tx.consultarParaAtualizar<Linha>(
       'SELECT * FROM pedido_compra_item WHERE pedido_compra_id = ? AND excluido_em IS NULL AND cancelado_em IS NULL ORDER BY sequencia',
       [n(pedido['id'])],
     );
+    // A entrega é de quem venceu os itens na cotação, no preço da proposta dele (no rateio, cada um tem o seu).
+    const forn = await fornecedoresDoPedido(
+      tx,
+      n(pedido['id']),
+      numeroOuNulo(pedido['empresa_fornecedora_id']),
+    );
+    const doPedido = itensPedido.map((r) => n(r['insumo_id']));
+    if (
+      !fornecedorDoPedido(forn, doPedido, e.fornecedor) ||
+      e.itens.some((i) => doPedido.includes(i.item) && !itemDoFornecedor(forn, i.item, e.fornecedor))
+    )
+      throw recusa('pedido-de-outro-fornecedor', 'O pedido é de outro fornecedor.', { campos: ['pedido'] });
+    precoDaProposta = (item) => forn.vencedores.get(item)?.get(e.fornecedor) ?? null;
   }
   const conf = conferirNota(
     e.itens.map((i) => ({
@@ -2909,7 +2938,7 @@ async function registrarEntradaNF(
           // F3.6 (05-SUP linha 20): o cancelado parcial sai do que ainda se espera receber (tolerância e estado).
           quantidade: n(r['quantidade']) - n(r['quantidade_cancelada']),
           comprada: n(r['quantidade_recebida']),
-          valorUnitario: n(r['valor_unitario']),
+          valorUnitario: precoDaProposta(n(r['insumo_id'])) ?? n(r['valor_unitario']),
           entrega: r['data_prevista_entrega'] ? dataIso(r['data_prevista_entrega']) : null,
         }))
       : null,
@@ -3266,6 +3295,20 @@ async function definirVencedorCotacao(tx: TxOperacao, est: number, e: DefinirVen
       valor_unitario: venc.valorUnitario,
       valor_total: reais2(n(pi['quantidade']) * venc.valorUnitario),
       justificativa_escolha: e.justificativa?.trim() || null,
+    });
+  // Todos os itens escolhidos e de um fornecedor só: o pedido passa a ser dele (não mais do primeiro convidado).
+  const atuais = await tx.consultar<Linha>(
+    'SELECT insumo_id FROM pedido_compra_item WHERE pedido_compra_id = ? AND excluido_em IS NULL AND cancelado_em IS NULL',
+    [n(pedido['id'])],
+  );
+  const doPedido = numeroOuNulo(pedido['empresa_fornecedora_id']);
+  const unico = vencedorUnico(
+    await fornecedoresDoPedido(tx, n(pedido['id']), doPedido),
+    atuais.map((r) => n(r['insumo_id'])),
+  );
+  if (unico !== null && unico !== doPedido)
+    await tx.alterar('pedido_compra', n(pedido['id']), n(pedido['versao']), {
+      empresa_fornecedora_id: unico,
     });
   return { item: e.item, vencedoras: e.vencedoras.length, marcas: plano.marcas.length };
 }

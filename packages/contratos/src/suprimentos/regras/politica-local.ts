@@ -125,6 +125,17 @@ export interface ItemEmAtendimento {
   readonly atendido: number;
 }
 
+/** A saída que atende a requisição não passa do que falta: o excedente seria consumo sem pedido. */
+export function conferirAtendimentoMaior(itens: readonly ItemEmAtendimento[]): RecusaSuprimentos | null {
+  return itens.some((i) => i.atendido > i.pendente + 1e-9)
+    ? recusa(
+        'atendimento-maior',
+        'O atendimento passa da quantidade que falta na requisição. Para entregar mais, faça outra requisição.',
+        ['itens'],
+      )
+    : null;
+}
+
 /**
  * Atendimento em parte: quando o local não permite, a saída que atende a requisição leva tudo o que está pendente,
  * em todos os itens (nem item de fora, nem quantidade menor).

@@ -32,6 +32,7 @@ import { z } from 'zod';
 import { ErroProblema } from '../../problema.filter.js';
 import type { ContextoPortaM18 } from '../exames/public-api.js';
 import { hojeNoEstabelecimento, insumoAtivo, localDoEstabelecimento } from './porta-propria.js';
+import { fornecedorDoPedido, fornecedoresDoPedido, itemDoFornecedor } from './pedido-fornecedor.js';
 
 export const PORTA_CONFERENCIA_RECEBIMENTO = Symbol('PORTA_CONFERENCIA_RECEBIMENTO');
 export const OPERACOES_CONFERENCIA_RECEBIMENTO = {
@@ -231,10 +232,13 @@ async function registrarConferencia(
       [est, e.pedido.ano, e.pedido.doc],
     );
     if (!p) throw recusa('pedido-inexistente', 'O pedido não existe.', { campos: ['pedido'] });
-    if (n(p['empresa_fornecedora_id']) !== e.fornecedor)
-      throw recusa('pedido-de-outro-fornecedor', 'O pedido é de outro fornecedor.', { campos: ['pedido'] });
     pedido = n(p['id']);
-    saldos = await saldosDoPedido(tx, pedido);
+    // Cada fornecedor entrega só os itens que venceu na cotação: os dos outros não entram como falta nesta conferência.
+    const todos = await saldosDoPedido(tx, pedido);
+    const forn = await fornecedoresDoPedido(tx, pedido, n(p['empresa_fornecedora_id']) || null);
+    saldos = new Map([...todos].filter(([item]) => itemDoFornecedor(forn, item, e.fornecedor)));
+    if (!saldos.size && !fornecedorDoPedido(forn, [...todos.keys()], e.fornecedor))
+      throw recusa('pedido-de-outro-fornecedor', 'O pedido é de outro fornecedor.', { campos: ['pedido'] });
   }
   const insumos = new Map<number, Linha>();
   for (const i of e.itens) insumos.set(i.item, await insumoAtivo(tx, i.item));

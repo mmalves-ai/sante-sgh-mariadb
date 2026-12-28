@@ -139,6 +139,20 @@ describe.skipIf(SEM_BANCO)('estoque na porta própria (MariaDB, cliente de teste
       ),
     ).toBe('saldo-insuficiente');
     expect(await saldo(m.localA)).toBe(10);
+    // Mais do que o pedido: recusa, nada gravado.
+    expect(
+      await codigoDe(
+        op('registrarSaida', {
+          destino: 2,
+          local: m.localA,
+          centroCusto: m.centroCusto,
+          localConsumo: 1,
+          requisicao: Number(req.resultado['id']),
+          itens: [{ item: m.insumo, quantidade: 4 }],
+        }),
+      ),
+    ).toBe('atendimento-maior');
+    expect(await saldo(m.localA)).toBe(10);
     const s = await op('registrarSaida', {
       destino: 2,
       local: m.localA,
@@ -368,6 +382,49 @@ describe.skipIf(SEM_BANCO)('estoque na porta própria (MariaDB, cliente de teste
     expect((await porta.emPedidoPorItem(c, ano)).get(m.insumo)).toBe(10);
   });
 
+  it('a nota do pedido é de quem venceu a cotação, no preço dele; a do que perdeu é recusada', async () => {
+    const p = await op('criarPedido', {
+      centroCusto: m.centroCusto,
+      fornecedores: [m.fornecedor, m.fornecedor2],
+      itens: [{ item: m.insumo, quantidade: 2 }],
+    });
+    const pedido = { ano: Number(p.resultado['ano']), doc: Number(p.resultado['doc']) };
+    const [a, b] = (await porta.pedido(c, pedido.ano, pedido.doc))!.propostas;
+    await op('registrarProposta', { pedido, proposta: a!.id, valorUnitario: 3 });
+    await op('registrarProposta', { pedido, proposta: b!.id, valorUnitario: 2 });
+    await op('definirVencedorCotacao', { pedido, item: m.insumo, seq: 1, vencedoras: [b!.id] });
+    const [dono] = await ler<{ f: unknown }>(
+      'SELECT empresa_fornecedora_id AS f FROM pedido_compra WHERE id = ?',
+      [p.resultado['id']],
+    );
+    expect(Number(dono?.f)).toBe(m.fornecedor2);
+    const nota = (fornecedor: number, valorUnitario: number, numero: number) =>
+      op('registrarEntradaNF', {
+        fornecedor,
+        numero: Number(`${numero}${RODADA.replace(/\D/g, '').slice(-6) || '1'}`),
+        emissao: hoje,
+        local: m.localA,
+        pedido,
+        itens: [
+          {
+            item: m.insumo,
+            quantidade: 2,
+            valorUnitario,
+            lotes: [{ lote: `${m.marca}LV`, validade: '2028-01-31', quantidade: 2 }],
+          },
+        ],
+      });
+    expect(await codigoDe(nota(m.fornecedor, 3, 7))).toBe('pedido-de-outro-fornecedor');
+    const nf = await nota(m.fornecedor2, 2, 8);
+    expect((await porta.pedido(c, pedido.ano, pedido.doc))?.itensDetalhe[0]?.comprada).toBe(2);
+    // Devolve o saldo da massa ao de antes para os outros testes.
+    await op('desconsolidarDocumento', {
+      tipo: 'nota',
+      documento: Number(nf.resultado['id']),
+      motivo: 'Fim do teste do vencedor da cotação',
+    });
+  });
+
   it('ponto de pedido, carrinho, balanço do inventário, fechamento e reabertura, validade suspeita', async () => {
     await porta.gravarSgh(c, trilha('suprimentos.ponto_pedido.definido', 'parametro_reposicao'), (g) =>
       g.definirPontoPedido({
@@ -448,6 +505,38 @@ describe.skipIf(SEM_BANCO)('estoque na porta própria (MariaDB, cliente de teste
       ano: bal.resultado['ano'],
       mes: bal.resultado['mes'],
       doc: bal.resultado['doc'],
+    });
+    // O estoque anda entre a abertura e a contagem: a contagem se compara com o saldo da hora dela, não com o da abertura.
+    const base2 = await saldo(m.localA2);
+    const andou = await porta.gravarSgh(
+      c,
+      trilha('suprimentos.inventario.aberto', 'inventario_estoque'),
+      (g) =>
+        g.abrirInventario({
+          local: m.localA2,
+          tipo: 'ciclico',
+          limitePct: 0,
+          itens: [{ item: m.insumo, saldo: 0 }],
+          usuario: 'x',
+        }),
+    );
+    await op('registrarSaida', {
+      destino: 2,
+      local: m.localA2,
+      centroCusto: m.centroCusto,
+      localConsumo: 1,
+      itens: [{ item: m.insumo, quantidade: 1 }],
+    });
+    await porta.gravarSgh(
+      como(m.usuario2),
+      trilha('suprimentos.inventario.contado', 'inventario_estoque_item'),
+      (g) => g.registrarContagem({ inventario: andou, item: m.insumo, quantidade: base2 - 1, usuario: 'x' }),
+    );
+    expect((await porta.inventario(c, andou, false))?.itens[0]).toMatchObject({
+      saldo: base2 - 1,
+      contado: base2 - 1,
+      diferenca: 0,
+      situacao: 'ok',
     });
     // Fechamento: só o próximo da fila (o seguinte ao fechado da massa); reabertura com motivo.
     const f = await porta.fechamentos(c, { ano: Number(hoje.slice(0, 4)), mes: Number(hoje.slice(5, 7)) });

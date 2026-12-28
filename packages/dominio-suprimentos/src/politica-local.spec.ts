@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   classificacoesDoGrupo,
+  conferirAtendimentoMaior,
   conferirAtendimentoParcial,
   conferirClassificacaoDoUsuario,
   conferirItensDoLocal,
@@ -104,6 +105,13 @@ describe('política do local de estoque', () => {
         { pendente: 0, atendido: 0 },
       ]),
     ).toBeNull();
+  });
+
+  it('o atendimento não passa do que falta, em nenhum local', () => {
+    expect(conferirAtendimentoMaior([{ pendente: 2, atendido: 2 }])).toBeNull();
+    expect(conferirAtendimentoMaior([{ pendente: 2, atendido: 5 }])?.codigo).toBe('atendimento-maior');
+    // Item já atendido por inteiro não leva mais nada.
+    expect(conferirAtendimentoMaior([{ pendente: 0, atendido: 0.001 }])?.codigo).toBe('atendimento-maior');
   });
 });
 
