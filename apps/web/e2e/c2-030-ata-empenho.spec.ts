@@ -1,6 +1,6 @@
-// E2E @C2-030 (05-SUP linha 26): ata de registro de preços e empenho pelo caminho da tela. A autoridade entra
-// pelo menu (Suprimentos > Compras > Ata de registro de preços e empenho), escolhe o processo homologado (os itens
-// adjudicados vêm prontos), vê a vigência máxima de 1 ano recusada na hora, registra a ata, empenha parte do saldo (a
+// E2E @C2-030 (05-SUP linha 26): ata de registro de preços e empenho pelo caminho da tela. Quem conduz a
+// licitação entra pelo menu (Suprimentos > Compras > Ata de registro de preços e empenho), escolhe o processo homologado (os itens
+// adjudicados vêm prontos), vê a vigência máxima de 1 ano recusada na hora e registra a ata; a autoridade que homologa entra em seguida, empenha parte do saldo (a
 // regra recusa na hora o que passa do saldo e o empenho sem fonte de recurso), confere o saldo que caiu, anula o
 // empenho com motivo e vê o saldo voltar. axe sem violação séria. A ata e o empenho só existem no banco do cliente (na
 // fonte sintética do E2E a API responde 503): as respostas são simuladas pelo Playwright com massa SINTÉTICA, no contrato
@@ -202,7 +202,7 @@ test.describe('Ata de registro de preços e empenho @C2-030', () => {
     const externas = vigiarExternas(page);
     const st: Estado = { atas: [], empenhos: [] };
     await simular(page, st);
-    await entrar(page, 'SINT.AUTORIDADE');
+    await entrar(page, 'SINT.LICITACAO');
 
     // Pelo menu (as áreas começam recolhidas: a busca do menu abre a área com o item).
     await (await itemDoMenu(page, 'Ata de registro de preços e empenho')).click();
@@ -223,6 +223,16 @@ test.describe('Ata de registro de preços e empenho @C2-030', () => {
     await expect(page.getByTestId('arp-recusa')).toHaveCount(0);
     await page.getByTestId('arp-registrar').click();
     await expect(page.getByTestId('arp-mensagem')).toContainText(`ARP${MARCA}`);
+    // Quem conduz registra a ata, mas não empenha.
+    await expect(page.getByTestId(`arp-ata-ARP${MARCA}`)).toBeVisible();
+    await expect(page.getByTestId('arp-empenhar')).toHaveCount(0);
+
+    // A autoridade que homologa empenha e anula, mas não registra ata.
+    await entrar(page, 'SINT.AUTORIDADE');
+    await (await itemDoMenu(page, 'Ata de registro de preços e empenho')).click();
+    await expect(page.getByTestId('tela-atas-registro-preco')).toBeVisible();
+    await expect(page.getByTestId(`arp-ata-ARP${MARCA}`)).toBeVisible();
+    await expect(page.getByTestId('arp-nova')).toHaveCount(0);
 
     // O empenho de 1 unidade do primeiro item: acima do saldo e sem fonte são recusados na hora.
     const ata = page.getByTestId(`arp-ata-ARP${MARCA}`);

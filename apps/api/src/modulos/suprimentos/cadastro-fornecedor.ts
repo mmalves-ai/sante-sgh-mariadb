@@ -831,6 +831,12 @@ export class PortaCadastroFornecedorPropria implements PortaCadastroFornecedor {
           [id],
         );
         if (!f) throw recusa('fornecedor-inexistente', 'O fornecedor não existe ou está inativo.');
+        const avaliador = tx.contexto.usuario;
+        if (avaliador === null)
+          throw recusa(
+            'sem-usuario',
+            'A avaliação leva o nome de quem avaliou: entre com um usuário do hospital.',
+          );
         const av = avaliarFornecedor(e.notas);
         const anteriores = await tx.consultar<Linha>(
           `SELECT nota_final FROM avaliacao_fornecedor
@@ -853,7 +859,7 @@ export class PortaCadastroFornecedorPropria implements PortaCadastroFornecedor {
           nota_preco: null,
           nota_final: av.media,
           media_periodo: mp.media,
-          avaliador_usuario_id: tx.contexto.usuario,
+          avaliador_usuario_id: avaliador,
           parecer: limpo(e.parecer),
           situacao: 'concluida',
         });

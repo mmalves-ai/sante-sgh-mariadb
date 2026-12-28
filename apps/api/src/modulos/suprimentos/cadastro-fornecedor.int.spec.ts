@@ -358,6 +358,34 @@ describe.skipIf(SEM_DB)('Cadastro do fornecedor contra o MariaDB (cliente f22_o5
     ).rejects.toMatchObject({ problema: { codigo: 'parecer' } });
   });
 
+  it('a conta sem usuário no banco do cliente recebe o motivo em português e a avaliação não grava', async () => {
+    const quantas = async () =>
+      Number(
+        (
+          await ler<{ q: number }>(
+            'SELECT COUNT(*) AS q FROM avaliacao_fornecedor WHERE empresa_fornecedora_id = ?',
+            [fornecedor],
+          )
+        )[0]!.q,
+      );
+    const antes = await quantas();
+    await expect(
+      porta.avaliar(
+        { ...ctx, usuario: null },
+        fornecedor,
+        {
+          avaliadoEm: '2026-11-20',
+          periodoInicio: null,
+          periodoFim: null,
+          notas: { qualidade: 5, prazo: 5, atendimento: 5, documentacao: 5 },
+          parecer: null,
+        },
+        `c2052-av4-${sufixo}`,
+      ),
+    ).rejects.toMatchObject({ problema: { codigo: 'sem-usuario' } });
+    expect(await quantas()).toBe(antes);
+  });
+
   it('ocorrência com número de negócio e o andamento até resolvida; transição proibida recusada', async () => {
     const o = await porta.registrarOcorrencia(
       ctx,
