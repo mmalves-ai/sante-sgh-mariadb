@@ -10,6 +10,12 @@ export const TAMANHO_LOGIN = 31;
 /** Tamanho máximo da senha digitada (100 caracteres). */
 export const TAMANHO_SENHA = 100;
 
+/**
+ * Login da conta técnica do administrador da plataforma no banco do cliente (o mesmo de @sgh/nucleo,
+ * LOGIN_CONTA_PLATAFORMA). Nenhuma entrada o aceita: a conta não entra, nem recebe senha, perfil ou reativação.
+ */
+export const LOGIN_RESERVADO_PLATAFORMA = 'administrador-da-plataforma';
+
 /** Login exato do cadastro de usuários: sem espaço nas pontas, maiúsculas contam. */
 export const esquemaLogin = textoCp1252(TAMANHO_LOGIN)
   .refine((l) => l.length > 0 && l.trim() === l, {
@@ -17,7 +23,10 @@ export const esquemaLogin = textoCp1252(TAMANHO_LOGIN)
   })
   // ':' é reservado: separa o espaço das chaves da sessão do administrador da plataforma ('plataforma:<login>'); o
   // banco garante o mesmo (ck_usuario_login_sem_dois_pontos).
-  .refine((l) => !l.includes(':'), { message: 'O login não pode ter dois-pontos (:).' });
+  .refine((l) => !l.includes(':'), { message: 'O login não pode ter dois-pontos (:).' })
+  .refine((l) => l.toLowerCase() !== LOGIN_RESERVADO_PLATAFORMA, {
+    message: 'Este login é reservado ao sistema.',
+  });
 
 /** Senha digitada: sem normalização; só caracteres do CP1252. */
 export const esquemaSenhaDigitada = z

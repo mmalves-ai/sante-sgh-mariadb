@@ -5,6 +5,7 @@
 // unicidade do banco (código, número, prefixo) fica como a última barreira. Nada é apagado: desativar grava
 // ativo = FALSE com o motivo na trilha, e só sem guichê aberto nem senha de hoje em aberto no item. A versão do
 // registro evita que duas pessoas se sobreponham.
+import { SQL_CONTA_QUE_OPERA } from '../cadastro/contexto-nucleo.js';
 import type {
   AlterarGuicheRecepcao,
   AlterarPontoRecepcao,
@@ -169,9 +170,7 @@ export class EstruturaRecepcaoPropria implements PortaEstruturaRecepcao {
   ): Promise<T> {
     const est = await this.est(c);
     const u = await this.nucleo.lerSomente({ cliente: this.cliente, correlacao: 'recepcao-estrutura' }, (l) =>
-      l.uma("SELECT id FROM usuario WHERE login = ? AND excluido_em IS NULL AND situacao = 'ativo'", [
-        a.login,
-      ]),
+      l.uma(SQL_CONTA_QUE_OPERA, [a.login]),
     );
     if (!u)
       throw recusa('usuario-inexistente', 'O usuário da sessão não está ativo no cadastro deste cliente.');

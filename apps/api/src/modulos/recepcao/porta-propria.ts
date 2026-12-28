@@ -14,6 +14,7 @@
 // termo_consentimento_recepcao (a revogação é fato novo com motivo).
 // O dispositivo do tipo painel de TV de setor liga-se ao painel_tv que exibe (painel_tv_id), escolhido pela ordem do
 // painel (portalOrdem) entre os painéis ativos do estabelecimento.
+import { SQL_CONTA_QUE_OPERA } from '../cadastro/contexto-nucleo.js';
 import { createHash, randomBytes } from 'node:crypto';
 import {
   type AssinaturaTermo,
@@ -129,9 +130,7 @@ export class PortaRecepcaoPropria implements PortaRecepcao {
     const k = login;
     const x = this.usuarios.get(k);
     if (x && this.agora() - x.em < CACHE_MS) return x.id;
-    const u = await this.nucleo.lerSomente(this.base(c), (l) =>
-      l.uma("SELECT id FROM usuario WHERE login = ? AND excluido_em IS NULL AND situacao = 'ativo'", [login]),
-    );
+    const u = await this.nucleo.lerSomente(this.base(c), (l) => l.uma(SQL_CONTA_QUE_OPERA, [login]));
     const id = u ? num(u['id']) : null;
     this.usuarios.set(k, { id, em: this.agora() });
     return id;

@@ -45,7 +45,7 @@ export function sessaoDe(req: RequisicaoAutorizada): SessaoCadastro {
       correlacao: correlacaoDaRequisicao(req, 'leitura').slice(0, 64),
       rede,
       hospital,
-      ...(ehLoginDaPlataforma(login) ? { plataforma: login } : {}),
+      ...(ehLoginDaPlataforma(login) ? { plataforma: a.plataforma ?? login } : {}),
     },
     pode: (codigo) => pode(a.ability, codigo),
   };

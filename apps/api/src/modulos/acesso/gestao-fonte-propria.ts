@@ -184,7 +184,8 @@ const ESQUEMA_ALTERACAO = z
     fim: DIA.nullable(),
     motivo: z.string().trim().min(1).max(500),
     justificativa: z.string().trim().min(1).max(500),
-    por: esquemaLogin,
+    // Quem opera, dado pela sessão (também a conta técnica do administrador da plataforma).
+    por: z.string().min(1).max(100),
     versao: z.number().int().positive().optional(),
   })
   .strict()

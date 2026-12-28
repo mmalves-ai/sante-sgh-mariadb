@@ -3,7 +3,7 @@
 // estabelecimento; o id vem do mapa código → id do banco do cliente, lido na partida do módulo e relido em segundo
 // plano. Sem o mapa (memória de dev/ci, ou o código ainda não lido), o estabelecimento fica null: a porta própria
 // resolve pelo código na própria leitura (falha fechada na gravação, nunca outro estabelecimento).
-import type { Leitor } from '@sgh/nucleo';
+import { type Leitor, LOGIN_CONTA_PLATAFORMA } from '@sgh/nucleo';
 
 /** O que o mapa usa do NucleoProprio (os testes trocam). */
 export interface NucleoDoMapa {
@@ -90,12 +90,23 @@ export function contextoDoEstabelecimento(codigo: string): {
 }
 
 /**
- * Login da sessão do administrador da plataforma: não é conta do cliente (o ':' nunca aparece no login do cliente). A
- * gravação dele vai sem usuário do cliente; a trilha da operação leva o login com o prefixo.
+ * Login da sessão do administrador da plataforma: o da pessoa ('plataforma:<login>'; o ':' nunca aparece no login do
+ * cliente) ou o da conta técnica do cliente, pela qual ele grava. A trilha leva sempre o da pessoa (dados.ator).
  */
-export const ehLoginDaPlataforma = (login: string): boolean => login.startsWith('plataforma:');
+export const ehLoginDaPlataforma = (login: string): boolean =>
+  login.startsWith('plataforma:') || login === LOGIN_CONTA_PLATAFORMA;
 
 /** Id numérico do usuário da sessão (o administrador da plataforma e contas sintéticas sem id numérico: null). */
 export function idUsuarioDaSessao(id: string | null | undefined): number | null {
   return id && /^\d{1,15}$/.test(id) && Number(id) > 0 ? Number(id) : null;
 }
+
+/**
+ * A conta da sessão que pode gravar: ativa ou a conta técnica do administrador da plataforma (inativa de propósito: não
+ * entra no sistema, e só a sessão dele a usa).
+ */
+export const SQL_CONTA_QUE_OPERA = `SELECT id FROM usuario
+  WHERE login = ? AND excluido_em IS NULL AND (situacao = 'ativo' OR login = '${LOGIN_CONTA_PLATAFORMA}')`;
+
+/** Trecho de WHERE: tira a conta técnica das listas de usuários. */
+export const SEM_CONTA_PLATAFORMA = `login <> '${LOGIN_CONTA_PLATAFORMA}'`;

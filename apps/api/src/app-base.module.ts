@@ -56,6 +56,8 @@ import { FontePlataformaPropria, nucleoPlataforma } from './sessao/fonte-platafo
 import { criarFonteAcessoPropria, FonteAcessoPropria } from './sessao/fonte-propria.js';
 import type { FontePlataforma } from './sessao/tipos-acesso.js';
 import { GanchosComoTardios } from './sessao/ganchos-como.js';
+import { ContaPlataforma } from './sessao/conta-plataforma.js';
+import { InterceptadorPlataforma } from './autorizacao/plataforma.js';
 import { fonteAcessoEfetiva, fontesSinteticas, montarServicoSessao } from './sessao/montar.js';
 import { ResolvedorRedeConfigurado } from './sessao/rede.js';
 import type { ServicoSessao } from './sessao/servico-sessao.js';
@@ -194,6 +196,7 @@ export class AppBaseModule {
       sintetica,
       resolvedorRede,
       !['dev', 'ci'].includes(configuracao.ambiente),
+      propria && nucleo && cliente ? new ContaPlataforma(nucleo, cliente, aviso) : null,
     );
     const modulos = await carregarModulos(
       { configuracao, nucleo, env, armazem, servico, trilha, ganchosComo, fontesAcesso },
@@ -216,6 +219,8 @@ export class AppBaseModule {
         { provide: RESOLVEDOR_SESSAO, useValue: resolvedorSessao },
         { provide: REGISTRADOR_TRILHA, useValue: trilha },
         { provide: APP_GUARD, useClass: GuardaPermissao },
+        // Antes do da auditoria: a trilha do evento também leva o login do administrador da plataforma.
+        { provide: APP_INTERCEPTOR, useClass: InterceptadorPlataforma },
         { provide: APP_INTERCEPTOR, useClass: InterceptadorAuditoria },
         VersaoService,
         ...(opcoes.encerrarNucleo && nucleo ? [EncerramentoNucleo] : []),

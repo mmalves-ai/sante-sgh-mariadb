@@ -26,7 +26,7 @@ export interface ContextoPortaPropria {
   readonly hospital: string;
   readonly usuario: number | null;
   readonly correlacao: string;
-  /** Login do administrador da plataforma, que não tem conta no cliente. */
+  /** Login do administrador da plataforma (o `usuario` é a conta técnica do cliente). */
   readonly plataforma?: string;
 }
 
@@ -70,7 +70,10 @@ export const semUsuario = () =>
     'A sessão não tem usuário neste cliente.',
   );
 
-/** Sem usuário do cliente (o administrador da plataforma), a trilha guarda o login de quem gravou em `ator`. */
+/**
+ * Sem usuário do cliente, a trilha guarda o login de quem gravou em `ator`. Na requisição do administrador da plataforma
+ * o núcleo já grava o login dele em toda linha (comAtorDaPlataforma), com ou sem usuário.
+ */
 export const trilhaDoAtor = (usuario: number | null, login: string | undefined) =>
   usuario === null && login ? { dados: { ator: login } } : {};
 

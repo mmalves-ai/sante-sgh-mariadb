@@ -10,6 +10,7 @@ import {
   type Executor,
   type Leitor,
   type NucleoProprio,
+  atorPlataformaAtual,
   origemComoAtual,
   recusa,
   type TxOperacao,
@@ -97,12 +98,12 @@ async function idDoEstabelecimento(l: Leitor, codigo: string): Promise<number | 
 }
 
 /**
- * O autor é o administrador da plataforma? Só pela marca do núcleo (sessão do ator da plataforma, que o Executor leva à
+ * O autor é o administrador da plataforma? Só pela marca do núcleo (a requisição dele, que o Executor leva à
  * trilha na mesma transação, com o id da conta dele no banco plataforma); nunca por coluna do banco do cliente nem
  * por campo da entrada.
  */
 function autorDaPlataforma(): boolean {
-  return origemComoAtual()?.atorTipo === 'plataforma';
+  return atorPlataformaAtual() !== null || origemComoAtual()?.atorTipo === 'plataforma';
 }
 
 /**

@@ -1,6 +1,7 @@
 // Trilha de auditoria (trilha_auditoria) e saída de integração (integracao_mensagem, o outbox): gravadas pelo
 // executor no mesmo Escritor da gravação, portanto na mesma transação. Desfeita a operação, as duas somem juntas.
 // A carga do evento leva só ids e códigos.
+import { comAtorDaPlataforma } from './plataforma.js';
 import { createHash } from 'node:crypto';
 import type { Escritor, Leitor } from './transacao.js';
 
@@ -189,7 +190,8 @@ export async function gravarTrilha(e: Escritor, l: LinhaTrilha): Promise<number>
     entidade: l.entidade.slice(0, 64),
     entidadeId: l.entidadeId,
     dadosAntes: paraJson(l.dadosAntes),
-    dadosDepois: paraJson(l.dadosDepois),
+    // Sessão do administrador da plataforma: a pessoa real vai em dados.ator (o usuário é a conta técnica).
+    dadosDepois: paraJson(comAtorDaPlataforma(l.dadosDepois)),
     motivo: l.motivo?.slice(0, 500) ?? null,
     enderecoIp: l.enderecoIp?.slice(0, 45) ?? null,
     correlacao: l.correlacao?.slice(0, 64) ?? null,

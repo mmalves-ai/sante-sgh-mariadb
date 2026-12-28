@@ -88,7 +88,7 @@ export class IdentidadeController {
   private ator(req: RequisicaoAutorizada): AtorIdentidade & { alcance: Alcance2fa } {
     const a = this.autor(req);
     const s = req.sgh?.sessao;
-    if (a.idUsuario === null)
+    if (a.idUsuario === null || s?.usuario.ator === 'plataforma')
       throw new ErroProblema(
         'recusa-de-negocio',
         409,

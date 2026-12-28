@@ -35,6 +35,7 @@ import {
 } from '@sgh/contratos';
 import { chaveGrupo } from '@sgh/dominio-acesso';
 import {
+  atorPlataformaAtual,
   type ContextoOperacao,
   definirOperacao,
   ErroOperacao,
@@ -345,7 +346,7 @@ const opAprovar = definirOperacao({
     .strict(),
   async gravar(tx, e, ctx) {
     // A aprovação da área é pessoal (o banco exige quem aprovou): a conta da plataforma não aprova pelo hospital.
-    if (ctx.usuario === null)
+    if (ctx.usuario === null || atorPlataformaAtual())
       throw recusa(
         'conta-da-plataforma',
         'A aprovação da área é dada por uma pessoa do hospital: entre com uma conta deste estabelecimento.',

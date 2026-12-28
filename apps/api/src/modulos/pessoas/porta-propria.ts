@@ -23,6 +23,7 @@
 // e salário); a alteração do dependente fecha a versão em vigor na véspera e abre a nova ligada a ela, com o tipo da
 // tabela 07 do eSocial vigente na data. Pendências de modelo: as unidades onde o registro atende; e o índice
 // do CPF por HMAC (até lá a busca por CPF compara o HMAC dos colaboradores do estabelecimento).
+import { SEM_CONTA_PLATAFORMA } from '../cadastro/contexto-nucleo.js';
 import {
   alterarAuditado,
   type ContextoOperacao,
@@ -165,8 +166,7 @@ async function unicoPorNome(
   return n(linhas[0]!['id']);
 }
 
-const SQL_USUARIO =
-  'SELECT u.id, u.login, u.situacao, u.tipo_conta FROM usuario u WHERE u.excluido_em IS NULL';
+const SQL_USUARIO = `SELECT u.id, u.login, u.situacao, u.tipo_conta FROM usuario u WHERE u.excluido_em IS NULL AND u.${SEM_CONTA_PLATAFORMA}`;
 
 function usuarioDe(r: Linha): UsuarioDaPessoa {
   const situacao = texto(r['situacao']);

@@ -38,7 +38,7 @@ export async function chaveDeRecursoNaSessao(
   const setor = a.sessao.unidadeAtiva;
   const grupo = a.sessao.grupoLegado;
   const sujeito = {
-    pessoa: a.sessao.usuario.login ?? a.sessao.usuario.id,
+    pessoa: a.plataforma ?? a.sessao.usuario.login ?? a.sessao.usuario.id,
     ...(setor !== null && setor !== undefined ? { setor: String(setor) } : {}),
     ...(grupo ? { grupo } : {}),
   };

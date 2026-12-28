@@ -14,6 +14,7 @@ export * from './concessao.js';
 export * from './segregacao.js';
 export * from './ability.js';
 export * from './decisao.js';
+export * from './ato-profissional.js';
 export * from './vinculo.js';
 export * from './emergencia.js';
 // ADR 0021: suporte técnico e "login como" (regras de quem entra e onde; cifra das contas da plataforma).

@@ -15,6 +15,7 @@ export * from './idempotencia.js';
 export * from './limitador-taxa.js';
 export * from './neutralizacao.js';
 export * from './nucleo.js';
+export * from './plataforma.js';
 export * from './pool.js';
 export * from './sequencia.js';
 export * from './telemetria.js';

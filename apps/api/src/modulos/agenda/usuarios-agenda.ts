@@ -4,6 +4,7 @@
 //   - leitura: a agenda restrita some da lista e do detalhe de quem não está nela (o gestor de agendas a vê);
 //   - marcação: marcar, encaixar e remarcar numa agenda restrita exige estar na lista com "pode marcar".
 // Retirar alguém da lista nunca apaga a linha: fica a exclusão lógica (quem e quando), e a trilha guarda o histórico.
+import { SEM_CONTA_PLATAFORMA } from '../cadastro/contexto-nucleo.js';
 import {
   acessoNominal,
   type AcessoNominal,
@@ -231,7 +232,7 @@ export class UsuariosAgendaPropria {
     return this.nucleo.lerSomente({ cliente: this.cliente, correlacao: 'agenda-usuarios' }, async (l) =>
       (
         await l.consultar(
-          `SELECT id, login, nome FROM usuario WHERE excluido_em IS NULL AND (nome LIKE ? OR login LIKE ?)
+          `SELECT id, login, nome FROM usuario WHERE excluido_em IS NULL AND ${SEM_CONTA_PLATAFORMA} AND (nome LIKE ? OR login LIKE ?)
             ORDER BY nome LIMIT 20`,
           [t, t],
         )

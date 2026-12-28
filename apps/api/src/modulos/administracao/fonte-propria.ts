@@ -1649,7 +1649,8 @@ export class FonteAdministracaoPropria implements FonteAdministracao {
         p.push(f.paciente);
       }
       const ls = await l.consultar(
-        `SELECT t.id, t.ocorrido_em, u.login, t.acao, t.entidade, t.entidade_id, t.endereco_ip
+        `SELECT t.id, t.ocorrido_em, u.login, t.acao, t.entidade, t.entidade_id, t.endereco_ip,
+                JSON_VALUE(t.dados_depois, '$.dados.ator') AS ator
            FROM trilha_auditoria t LEFT JOIN usuario u ON u.id = t.usuario_id
           WHERE ${onde.join(' AND ')} ORDER BY t.ocorrido_em DESC, t.id DESC LIMIT ?`,
         [...p, f.limite],
@@ -1666,7 +1667,8 @@ export class FonteAdministracaoPropria implements FonteAdministracao {
         alvo: x['entidade'] ? `${txt(x['entidade'])}:${txt(x['entidade_id'])}` : null,
         paciente: txt(x['entidade']) === 'paciente' ? numOuNull(x['entidade_id']) : null,
         resultado: txt(x['acao']) === 'acesso_negado' ? 'negado' : 'sucesso',
-        atorReal: null,
+        // O administrador da plataforma grava pela conta técnica: a pessoa é o ator da linha.
+        atorReal: txtOuNull(x['ator']),
       }));
     });
 

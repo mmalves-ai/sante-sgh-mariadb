@@ -7,7 +7,9 @@ import { type CanActivate, type ExecutionContext, Inject, Injectable, Optional }
 import { Reflector } from '@nestjs/core';
 import { EVENTOS_AUDITAVEIS, type Sessao } from '@sgh/contratos';
 import { type AbilitySgh, criarAbility, pode, regrasDeAcesso } from '@sgh/dominio-acesso';
+import { executarComoPlataforma } from '@sgh/nucleo';
 import { executarComo } from './como.js';
+import { atoDePessoaDoHospital } from './plataforma.js';
 import { ErroProblema } from '../problema.filter.js';
 import {
   CHAVE_CONTA_PLATAFORMA,
@@ -42,6 +44,8 @@ export interface AutorizacaoDaRequisicao {
   readonly real: boolean;
   readonly ability: AbilitySgh;
   readonly permissao: string;
+  /** Login do administrador da plataforma (a sessão opera pela conta técnica do cliente). */
+  readonly plataforma?: string;
 }
 
 /** Alvo do evento auditado, informado pelo handler ao interceptor do @Auditar (só identificadores). */
@@ -116,12 +120,13 @@ export class GuardaPermissao implements CanActivate {
         throw e;
       }
     }
-    return this.conferir(req, r, permissao, alternativas, naTroca);
+    const conferir = () => this.conferir(req, r, permissao, alternativas, naTroca);
+    return r.plataforma ? executarComoPlataforma({ login: r.plataforma }, conferir) : conferir();
   }
 
   private async conferir(
     req: RequisicaoAutorizada,
-    r: { sessao: Sessao; real: boolean },
+    r: { sessao: Sessao; real: boolean; plataforma?: string },
     permissao: string,
     alternativas: readonly string[] = [],
     naTroca = false,
@@ -139,6 +144,13 @@ export class GuardaPermissao implements CanActivate {
       );
     if (a === 'sem-permissao') {
       await this.registrarNegacao(req, r.sessao, permissao);
+      if (r.plataforma && atoDePessoaDoHospital(permissao))
+        throw new ErroProblema(
+          'sem-permissao',
+          403,
+          'Ato de um profissional do hospital',
+          'O administrador da plataforma não tem registro profissional nem assinatura no hospital. Entre com a conta de quem realiza este registro.',
+        );
       throw new ErroProblema('sem-permissao', 403, 'Sem permissão', 'Seu perfil não permite esta ação.');
     }
     req.sgh = a;
@@ -148,7 +160,7 @@ export class GuardaPermissao implements CanActivate {
   /** A sessão do hospital passa (bloqueio, CSRF nas escritas da sessão real, permissão)? Sem efeito colateral. */
   private async avaliar(
     req: RequisicaoAutorizada,
-    r: { sessao: Sessao; real: boolean },
+    r: { sessao: Sessao; real: boolean; plataforma?: string },
     permissao: string,
     alternativas: readonly string[],
     naTroca = false,
@@ -156,7 +168,13 @@ export class GuardaPermissao implements CanActivate {
     if (r.sessao.bloqueada) return 'bloqueada';
     if (r.real && !METODOS_SEGUROS.has((req.method ?? 'GET').toUpperCase()))
       if (!(await this.resolvedor.csrfConfere(req))) return 'csrf';
-    const ability = criarAbility(regrasDeAcesso(r.sessao.permissoes, r.sessao.escopos));
+    // Escrita do administrador da plataforma: tudo, menos os atos de um profissional ou da própria pessoa.
+    const escrita = !METODOS_SEGUROS.has((req.method ?? 'GET').toUpperCase());
+    const permissoes =
+      r.plataforma && escrita
+        ? r.sessao.permissoes.filter((x) => !atoDePessoaDoHospital(x))
+        : r.sessao.permissoes;
+    const ability = criarAbility(regrasDeAcesso(permissoes, r.sessao.escopos));
     // A declarada ou, se a rota tiver (@PermissaoOu), uma das alternativas: vale a primeira que a sessão tiver.
     const valeu = pode(ability, permissao) ? permissao : alternativas.find((x) => pode(ability, x));
     if (!valeu) return 'sem-permissao';
@@ -165,7 +183,13 @@ export class GuardaPermissao implements CanActivate {
     // a mesma permissão, ficam fora. Sem a troca disponível por aqui, nada é travado.
     if (r.sessao.trocaSenha === 'senha-migrada' && r.sessao.trocaSenhaPeloNovo !== false && !naTroca)
       return 'troca-pendente';
-    return { sessao: r.sessao, real: r.real, ability, permissao: valeu };
+    return {
+      sessao: r.sessao,
+      real: r.real,
+      ability,
+      permissao: valeu,
+      ...(r.plataforma ? { plataforma: r.plataforma } : {}),
+    };
   }
 
   /**

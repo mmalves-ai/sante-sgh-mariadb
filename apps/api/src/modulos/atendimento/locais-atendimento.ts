@@ -6,6 +6,7 @@
 // lógica (quem e quando) e volta pela mesma linha. Inativar o local retira, na mesma transação e também por exclusão
 // lógica, as ligações dos outros locais que apontam para ele (ninguém fica preso a um destino inativo). A faixa de horário é configuração sem exclusão lógica: a semana
 // anterior fica na trilha (entrada da operação) antes de ser trocada.
+import { SEM_CONTA_PLATAFORMA } from '../cadastro/contexto-nucleo.js';
 import {
   diferencaLista,
   type FaixaHorarioLocal,
@@ -306,7 +307,7 @@ export class LocaisAtendimentoPropria {
     return this.nucleo.lerSomente({ cliente: this.cliente, correlacao: 'locais-atendimento' }, async (l) =>
       (
         await l.consultar(
-          'SELECT id, login, nome FROM usuario WHERE excluido_em IS NULL AND (nome LIKE ? OR login LIKE ?) ORDER BY nome LIMIT 20',
+          `SELECT id, login, nome FROM usuario WHERE excluido_em IS NULL AND ${SEM_CONTA_PLATAFORMA} AND (nome LIKE ? OR login LIKE ?) ORDER BY nome LIMIT 20`,
           [t, t],
         )
       ).map((x) => ({
