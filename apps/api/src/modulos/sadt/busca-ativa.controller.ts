@@ -40,7 +40,7 @@ const idOuNulo = (v: string | undefined): number | null => {
   return n;
 };
 
-@Controller('api/sadt/busca-ativa')
+@Controller('sadt/busca-ativa')
 export class BuscaAtivaResultadoController {
   constructor(
     @Optional()

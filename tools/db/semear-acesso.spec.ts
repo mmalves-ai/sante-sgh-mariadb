@@ -1,7 +1,13 @@
 // Regras puras do semeador do acesso: leitura das variáveis (recusa só pelo nome, nunca com o valor), literal SQL e o
 // SQL do banco plataforma (só o resumo argon2id, troca obrigatória, idempotente). Sem banco.
 import { describe, expect, it } from 'vitest';
-import { MINIMO_SENHA_INICIAL, lerEntradaSemeador, sqlPlataforma, textoSql } from './semear-acesso.ts';
+import {
+  MINIMO_SENHA_INICIAL,
+  bancoPlataforma,
+  lerEntradaSemeador,
+  sqlPlataforma,
+  textoSql,
+} from './semear-acesso.ts';
 
 const SENHA_A = 'Senha#Inicial01';
 const SENHA_T = 'Teste#Inicial02';
@@ -68,5 +74,13 @@ describe('SQL do banco plataforma', () => {
     expect(sql).toMatch(/AND @tinha_cred = 1 AND FALSE;/);
     expect(sqlPlataforma(e, resumo, true)).toMatch(/AND @tinha_cred = 1 AND TRUE;/);
     expect(() => sqlPlataforma(e, 'texto-puro', false)).toThrow();
+  });
+});
+
+describe('banco da plataforma', () => {
+  it('usa o do ambiente (instância de ensaio) e, sem ele, o padrão; recusa nome inválido', () => {
+    expect(bancoPlataforma({})).toBe('plataforma');
+    expect(bancoPlataforma({ SGH_BANCO_PLATAFORMA: ' plataforma_e2e_1 ' })).toBe('plataforma_e2e_1');
+    expect(() => bancoPlataforma({ SGH_BANCO_PLATAFORMA: 'x; drop' })).toThrow('SGH_BANCO_PLATAFORMA');
   });
 });

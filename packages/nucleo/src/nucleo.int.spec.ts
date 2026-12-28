@@ -7,7 +7,8 @@ import { z } from 'zod';
 import { ErroLeitura, ErroOperacao } from './erros.js';
 import { type ContextoOperacao, MetricasExecutor, definirOperacao } from './executor.js';
 import { NucleoProprio } from './nucleo.js';
-import { garantirSequencia } from './sequencia.js';
+import { garantirSequencia, proximoNumero } from './sequencia.js';
+import { gravarTrilha } from './trilha.js';
 
 const CLIENTE = 'teste_nucleo';
 const TIPO_SEQUENCIA = 'teste_nucleo_combustivel';
@@ -177,6 +178,33 @@ describe.skipIf(SEM_BANCO)('núcleo contra o MariaDB (cliente teste_nucleo)', ()
     const numeros = saidas.map((s) => s.resultado.numero).sort((a, b) => a - b);
     expect(new Set(numeros).size).toBe(6);
     expect(numeros.at(-1)! - numeros[0]!).toBe(5);
+  });
+
+  it('leitura antes da trilha e do número: gravações simultâneas esperam a vez e a cadeia fecha', async () => {
+    const saidas = await Promise.allSettled(
+      Array.from({ length: 12 }, (_, i) =>
+        nucleo.escrever({ cliente: CLIENTE, correlacao: `trilha-concorrente-${i}` }, async (e) => {
+          // A 1ª leitura fixa a visão da transação; as outras mudam a cabeça da cadeia logo depois.
+          await e.uma('SELECT id FROM estabelecimento WHERE id = ?', [estabelecimento]);
+          await new Promise((r) => setTimeout(r, 20));
+          const agora = new Date();
+          const n = await proximoNumero(e, TIPO_SEQUENCIA, estabelecimento, { usuario: null, agora });
+          await gravarTrilha(e, {
+            estabelecimento,
+            usuario: null,
+            acao: 'consulta',
+            entidade: 'sessao',
+            entidadeId: null,
+            correlacao: `trilha-concorrente-${i}`,
+            ocorridoEm: agora,
+          });
+          return n.valor;
+        }),
+      ),
+    );
+    expect(saidas.filter((s) => s.status === 'rejected')).toEqual([]);
+    const valores = saidas.flatMap((s) => (s.status === 'fulfilled' ? [s.value] : []));
+    expect(new Set(valores).size).toBe(12);
   });
 
   it('sequência do cliente inteiro (estabelecimento null): uma só linha, mesmo em criações simultâneas', async () => {

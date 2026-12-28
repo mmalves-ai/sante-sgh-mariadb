@@ -147,6 +147,7 @@ export const erroContextoEscrita = (campo: string) =>
 
 /** Números de erro do servidor MariaDB usados pelo núcleo. */
 export const ERRO_BANCO = Object.freeze({
+  LINHA_MUDOU: 1020,
   BAD_NULL: 1048,
   DUP_ENTRY: 1062,
   LOCK_WAIT_TIMEOUT: 1205,
@@ -206,10 +207,10 @@ export function erroDeConexao(erro: unknown): boolean {
   return c !== null && CODIGOS_CONEXAO.has(c);
 }
 
-/** Trava ocupada além da espera (lock wait timeout) ou impasse (deadlock). */
+/** Trava ocupada além da espera (lock wait timeout), impasse (deadlock) ou linha mudada por outra pessoa no meio da gravação. */
 export function ehTravaOcupada(erro: unknown): boolean {
   const n = errnoDe(erro);
-  return n === ERRO_BANCO.LOCK_WAIT_TIMEOUT || n === ERRO_BANCO.DEADLOCK;
+  return n === ERRO_BANCO.LOCK_WAIT_TIMEOUT || n === ERRO_BANCO.DEADLOCK || n === ERRO_BANCO.LINHA_MUDOU;
 }
 
 export type TipoRestricao =

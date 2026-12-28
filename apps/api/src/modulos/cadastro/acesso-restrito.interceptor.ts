@@ -55,8 +55,8 @@ export const MODULOS_CLINICOS_RESTRITOS = [
   // Dado social do paciente (risco, vulnerabilidades, rede de apoio) é sensível: mesmo filtro do prontuário.
   'servico-social',
 ] as const;
-// O prefixo global é /api; os controllers declarados com 'api/sadt/...' ficam em /api/api/sadt (também cobertos).
-const CAMINHO_CLINICO = new RegExp(`^/api/(?:api/)?(?:${MODULOS_CLINICOS_RESTRITOS.join('|')})(?:/|$)`);
+// O prefixo global é /api e nenhum controlador o repete (prefixo-controladores.spec.ts).
+const CAMINHO_CLINICO = new RegExp(`^/api/(?:${MODULOS_CLINICOS_RESTRITOS.join('|')})(?:/|$)`);
 
 /**
  * O que identifica o paciente na rota: ele mesmo ou um recurso clínico que tem o paciente — os 4 de base ou um tipo do

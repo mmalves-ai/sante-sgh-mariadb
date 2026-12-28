@@ -21,7 +21,7 @@ import {
   type PortaGrandezasLaudoPropria,
 } from './laudo-grandezas-propria.js';
 
-@Controller('api/sadt/catalogo/laudo-estruturado')
+@Controller('sadt/catalogo/laudo-estruturado')
 export class LaudoGrandezasController {
   constructor(
     @Optional() @Inject(GRANDEZAS_LAUDO) private readonly porta: PortaGrandezasLaudoPropria | null,

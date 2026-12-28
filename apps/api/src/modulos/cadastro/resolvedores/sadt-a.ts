@@ -72,15 +72,15 @@ export const fatia: FatiaResolvedores = {
       motivo: 'de-para de exames do laboratório de apoio',
     },
     {
-      rota: /^\/api\/api\/sadt\/catalogo\/exames\/:id(?:\/|$)/,
+      rota: /^\/api\/sadt\/catalogo\/exames\/:id(?:\/|$)/,
       motivo: 'catálogo de exames (sem dado de paciente)',
     },
     {
-      rota: /^\/api\/api\/sadt\/catalogo\/analitos\/:id(?:\/|$)/,
+      rota: /^\/api\/sadt\/catalogo\/analitos\/:id(?:\/|$)/,
       motivo: 'catálogo de analitos (sem dado de paciente)',
     },
     {
-      rota: /^\/api\/api\/sadt\/catalogo\/analitos-exame\/:id(?:\/|$)/,
+      rota: /^\/api\/sadt\/catalogo\/analitos-exame\/:id(?:\/|$)/,
       motivo: 'faixas e fórmulas do analito no catálogo (sem dado de paciente)',
     },
     {

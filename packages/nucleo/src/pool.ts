@@ -52,11 +52,16 @@ export function opcoesDoPool(config: ConfiguracaoNucleo, banco: string): mariadb
   };
 }
 
+/** Só para o comando que trava a linha (OpcoesComando.versaoAtual): o resto da transação segue com a proteção ligada. */
+export const PREFIXO_VERSAO_ATUAL = 'SET STATEMENT innodb_snapshot_isolation=OFF FOR ';
+
 /** Conexão do driver no formato que o Leitor e o Escritor usam. */
 export function conexaoDoDriver(c: mariadb.PoolConnection): ConexaoBanco {
   return {
-    consultar: (sql, parametros, tempoMaximoMs) =>
-      c.query(tempoMaximoMs === undefined ? sql : { sql, timeout: tempoMaximoMs }, [...parametros]),
+    consultar: (texto, parametros, tempoMaximoMs, opcoes) => {
+      const sql = opcoes?.versaoAtual ? `${PREFIXO_VERSAO_ATUAL}${texto.trimStart()}` : texto;
+      return c.query(tempoMaximoMs === undefined ? sql : { sql, timeout: tempoMaximoMs }, [...parametros]);
+    },
     iniciar: () => c.beginTransaction(),
     iniciarSomenteLeitura: async () => {
       await c.query('START TRANSACTION READ ONLY');

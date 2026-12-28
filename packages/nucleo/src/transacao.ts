@@ -52,9 +52,23 @@ export interface Escritor extends Leitor {
   ): Promise<T[]>;
 }
 
+export interface OpcoesComando {
+  /**
+   * O comando trava e lê a versão ATUAL da linha, mesmo que ela tenha mudado depois da primeira leitura da transação.
+   * O MariaDB 11.6+ liga innodb_snapshot_isolation e, sem isto, recusa com o erro 1020: a cabeça da cadeia da trilha
+   * muda a cada evento, e duas pessoas usando o sistema ao mesmo tempo recebiam erro.
+   */
+  readonly versaoAtual?: boolean;
+}
+
 /** O mínimo da conexão do driver que o núcleo usa (o dublê dos testes implementa o mesmo). */
 export interface ConexaoBanco {
-  consultar(sql: string, parametros: readonly unknown[], tempoMaximoMs?: number): Promise<unknown>;
+  consultar(
+    sql: string,
+    parametros: readonly unknown[],
+    tempoMaximoMs?: number,
+    opcoes?: OpcoesComando,
+  ): Promise<unknown>;
   iniciar(): Promise<void>;
   iniciarSomenteLeitura(): Promise<void>;
   confirmar(): Promise<void>;
@@ -143,12 +157,21 @@ function leitorSobre(conexao: ConexaoBanco, config: ConfiguracaoNucleo, cliente:
   };
 }
 
+// Linhas do próprio núcleo que toda gravação disputa (cabeça da cadeia da trilha, fecho do dia e numeração): sempre
+// travadas antes de usar e lidas só sob a trava. As tabelas de negócio ficam fora: nelas, a linha que mudou desde a
+// leitura continua recusada (1020), e a pessoa recebe "tente de novo" em vez de gravar por cima.
+const LINHA_DISPUTADA_DO_NUCLEO =
+  /^\s*(?:SELECT\b.*?\bFROM|UPDATE|INSERT\s+INTO)\s+(?:trilha_cadeia|trilha_auditoria_fecho|sequencia_negocio)\b/is;
+
 function escritorSobre(conexao: ConexaoBanco, config: ConfiguracaoNucleo, cliente: string): Escritor {
   const leitor = leitorSobre(conexao, config, cliente);
   const gravar = (sql: string, parametros: readonly unknown[]) =>
     comRastro(
       { cliente, sql, parametros: parametros.length },
-      () => conexao.consultar(sql, parametros),
+      () =>
+        LINHA_DISPUTADA_DO_NUCLEO.test(sql)
+          ? conexao.consultar(sql, parametros, undefined, { versaoAtual: true })
+          : conexao.consultar(sql, parametros),
       (r) => (Array.isArray(r) ? r.length : Number((r as ResultadoGravacao)?.affectedRows ?? 0)),
       'db.response.affected_rows',
     );
@@ -179,7 +202,13 @@ function escritorSobre(conexao: ConexaoBanco, config: ConfiguracaoNucleo, client
       const r = linhasDe(
         await comRastro(
           { cliente, sql, parametros: parametros.length },
-          () => conexao.consultar(`${sql.trimEnd()} FOR UPDATE`, parametros),
+          () =>
+            conexao.consultar(
+              `${sql.trimEnd()} FOR UPDATE`,
+              parametros,
+              undefined,
+              LINHA_DISPUTADA_DO_NUCLEO.test(sql) ? { versaoAtual: true } : undefined,
+            ),
           (x) => (Array.isArray(x) ? x.length : 0),
         ),
       );

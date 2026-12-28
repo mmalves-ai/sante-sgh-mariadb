@@ -44,6 +44,13 @@ export interface EntradaSemeador {
 // eslint-disable-next-line no-control-regex -- recusa de caracteres de controle é a intenção
 const CONTROLE = /[\u0000-\u001f\u007f]/;
 
+/** O banco da plataforma da instalação (o mesmo do núcleo: SGH_BANCO_PLATAFORMA), nunca um nome fixo. */
+export function bancoPlataforma(env: Ambiente): string {
+  const nome = env['SGH_BANCO_PLATAFORMA']?.trim() || 'plataforma';
+  if (!/^[a-z0-9_]{1,64}$/.test(nome)) throw new Error('SGH_BANCO_PLATAFORMA inválido');
+  return nome;
+}
+
 /** Lê e confere as variáveis do semeador. Recusa só pelo NOME da variável, nunca com o valor. */
 export function lerEntradaSemeador(env: Ambiente): EntradaSemeador {
   const erros: string[] = [];
@@ -278,7 +285,7 @@ async function principal(argv: readonly string[]): Promise<number> {
     await nucleo.encerrar();
   }
   const sh = resolve(import.meta.dirname, 'sql.sh');
-  const r = spawnSync('sh', [sh, 'plataforma', '-N'], {
+  const r = spawnSync('sh', [sh, bancoPlataforma(env), '-N'], {
     input: sqlPlataforma(entrada.admin, resumoAdmin, redefinir),
     encoding: 'utf8',
   });

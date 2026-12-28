@@ -41,7 +41,7 @@ const idOuNulo = (v: string | undefined): number | null => {
   return n;
 };
 
-@Controller('api/sadt/consumo-padrao')
+@Controller('sadt/consumo-padrao')
 export class ConsumoPadraoExameController {
   constructor(
     @Optional()

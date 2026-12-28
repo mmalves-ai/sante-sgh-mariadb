@@ -89,6 +89,9 @@ describe('erros do núcleo', () => {
     expect(problemaDaOperacao(erroDoBanco(1213, 'ER_LOCK_DEADLOCK', 'Deadlock')).codigo).toBe(
       'registro-em-edicao',
     );
+    expect(ehTravaOcupada(erroDoBanco(1020, 'ER_CHECKREAD', 'Record has changed since last read'))).toBe(
+      true,
+    );
     expect(problemaDaOperacao(new ErroTempoEsgotado('x')).codigo).toBe('tempo-esgotado');
     const caiu = Object.assign(new Error('socket'), { code: 'ER_SOCKET_UNEXPECTED_CLOSE', fatal: true });
     expect(erroDeConexao(caiu)).toBe(true);

@@ -18,12 +18,12 @@ import {
 import { SEM_PACIENTE_DE_ROTA } from './resolvedores/index.js';
 
 describe('rotas clínicas e alvo da requisição', () => {
-  it('passa pelos módulos clínicos (inclusive internacoes, documentos-internacao e /api/api/sadt) e não pelos demais', () => {
+  it('passa pelos módulos clínicos (inclusive internacoes, e documentos-internacao) e não pelos demais', () => {
     for (const u of [
       '/api/pep/7/evolucoes',
       '/api/enfermagem/sae/3',
       '/api/sadt?paciente=1',
-      '/api/api/sadt/catalogo/1',
+      '/api/sadt/catalogo/1',
       '/api/internacao',
       '/api/internacoes/5',
       '/api/documentos-internacao/internacao/5',
@@ -38,7 +38,7 @@ describe('rotas clínicas e alvo da requisição', () => {
       '/api/cadastros/pacientes/1',
       '/api/pepx/1',
       '/api/faturamento/contas',
-      '/api/api/faturamento',
+      '/api/api/sadt/catalogo/1',
     ])
       expect(caminhoClinico(u)).toBe(false);
   });

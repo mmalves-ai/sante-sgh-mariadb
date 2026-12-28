@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { from, type Observable, switchMap } from 'rxjs';
+import { logger } from '../logger.js';
 import { ErroProblema } from '../problema.filter.js';
 import { CHAVE_AUDITAR } from './decoradores.js';
 import type { RequisicaoAutorizada } from './guarda.js';
@@ -52,7 +53,13 @@ export class InterceptadorAuditoria implements NestInterceptor {
                 resultado: 'sucesso',
                 ...(req.sghAlvo ?? {}),
               });
-            } catch {
+            } catch (erro) {
+              // Só a classe e o código: a mensagem do banco pode trazer valores.
+              const e = erro as { name?: unknown; errno?: unknown; code?: unknown } | null;
+              logger.error(
+                { evento, classe: e?.name ?? null, errno: e?.errno ?? null, codigo: e?.code ?? null },
+                'trilha da consulta não gravada: resposta retida',
+              );
               throw new ErroProblema(
                 'trilha-indisponivel',
                 503,

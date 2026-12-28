@@ -20,7 +20,7 @@ import {
   RESPOSTAS_SADT,
 } from './catalogo-respostas-propria.js';
 
-@Controller('api/sadt/catalogo')
+@Controller('sadt/catalogo')
 export class CatalogoRespostasSadtController {
   constructor(@Optional() @Inject(RESPOSTAS_SADT) private readonly porta: PortaRespostasSadtPropria | null) {}
 

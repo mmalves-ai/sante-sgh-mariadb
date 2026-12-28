@@ -36,9 +36,9 @@ export const fatia: FatiaResolvedores = {
     },
     { rota: /^\/api\/sadt\/agencia\/bolsas\/:id(?:\/|$)/, param: 'id', recurso: 'bolsa-hemocomponente' },
     { rota: /^\/api\/sadt\/agencia\/imuno\/:id(?:\/|$)/, param: 'id', recurso: 'teste-imuno-hematologico' },
-    { rota: /^\/api\/api\/sadt\/busca-ativa\/:id(?:\/|$)/, param: 'id', recurso: 'busca-ativa-resultado' },
+    { rota: /^\/api\/sadt\/busca-ativa\/:id(?:\/|$)/, param: 'id', recurso: 'busca-ativa-resultado' },
     {
-      rota: /^\/api\/api\/sadt\/consumo-padrao\/exames\/:item(?:\/|$)/,
+      rota: /^\/api\/sadt\/consumo-padrao\/exames\/:item(?:\/|$)/,
       param: 'item',
       recurso: 'exame-item',
     },
@@ -76,7 +76,7 @@ export const fatia: FatiaResolvedores = {
       motivo: 'cadastro das regras de autoliberação de resultado (sem dado de paciente)',
     },
     {
-      rota: /^\/api\/api\/sadt\/catalogo\/grupos-resposta\/:id(?:\/|$)/,
+      rota: /^\/api\/sadt\/catalogo\/grupos-resposta\/:id(?:\/|$)/,
       motivo: 'catálogo de grupos de resposta do exame (sem dado de paciente)',
     },
     {
@@ -88,7 +88,7 @@ export const fatia: FatiaResolvedores = {
       motivo: 'configuração da escala de execução de exames (sem dado de paciente)',
     },
     {
-      rota: /^\/api\/api\/sadt\/catalogo\/laudo-estruturado\/grandezas\/:id(?:\/|$)/,
+      rota: /^\/api\/sadt\/catalogo\/laudo-estruturado\/grandezas\/:id(?:\/|$)/,
       motivo: 'catálogo das grandezas do laudo estruturado (sem dado de paciente)',
     },
     {

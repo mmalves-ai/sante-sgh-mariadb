@@ -36,7 +36,7 @@ import {
 
 const TIPOS = Object.keys(ESQUEMAS_VINCULO) as TipoVinculo[];
 
-@Controller('api/sadt/catalogo')
+@Controller('sadt/catalogo')
 export class CatalogoSadtController {
   constructor(@Optional() @Inject(CATALOGO_SADT) private readonly porta: PortaCatalogoSadtPropria | null) {}
 
