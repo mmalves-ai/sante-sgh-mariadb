@@ -247,22 +247,46 @@ describe('permissão, recurso e data do domínio', () => {
   it('a tabela sem permissão no catálogo aceita a das tabelas auxiliares; a que tem a própria, só a própria', () => {
     const codigos = new Set(CATALOGO_DECLARADO.map((p) => p.codigo));
     for (const acao of ['ler', 'criar', 'editar', 'inativar', 'exportar'] as const) {
-      expect(permissoesQueValem({ modulo: 'pep', recurso: 'motivoReclassificacao' }, acao)).toEqual([
-        `pep.motivoReclassificacao.${acao}`,
-        `config.dominioAuxiliar.${acao}`,
-      ]);
+      expect(
+        permissoesQueValem({ modulo: 'pep', recurso: 'motivoReclassificacao', subitem: 'clinicos' }, acao),
+      ).toEqual([`pep.motivoReclassificacao.${acao}`, `config.dominioAuxiliar.${acao}`]);
       expect(codigos.has(`config.dominioAuxiliar.${acao}`)).toBe(true);
     }
-    expect(permissoesQueValem({ modulo: 'pep', recurso: 'localAssistencia' }, 'editar')).toEqual([
-      'pep.localAssistencia.editar',
-    ]);
+    expect(
+      permissoesQueValem(
+        { modulo: 'pep', recurso: 'localAssistencia', subitem: 'prescricaoLocais' },
+        'editar',
+      ),
+    ).toEqual(['pep.localAssistencia.editar']);
+  });
+
+  it('quem vê o item de menu próprio lê as tabelas dele; gravar continua com as auxiliares', () => {
+    const casos = [
+      ['pep', 'intencaoTratamentoOncologico', 'oncologia', 'convenio.dominio.ler'],
+      ['cadastro', 'alergeno', 'alergiasPrincipios', 'cadastro.alergia.ler'],
+      ['sadt', 'bancadaAnalitica', 'setoresSadt', 'sadt.setorSadt.ler'],
+      ['suprimentos', 'categoriaFornecimento', 'fornecedoresCategorias', 'suprimentos.categoria.ler'],
+      ['pep', 'hemocomponente', 'prescricaoHemocomponentes', 'pep.hemocomponentePrescritivel.ler'],
+    ] as const;
+    for (const [modulo, recurso, subitem, doMenu] of casos) {
+      const d = { modulo, recurso, subitem };
+      expect(permissoesQueValem(d, 'ler'), recurso).toEqual([
+        `${modulo}.${recurso}.ler`,
+        'config.dominioAuxiliar.ler',
+        doMenu,
+      ]);
+      expect(permissoesQueValem(d, 'editar'), recurso).toEqual([
+        `${modulo}.${recurso}.editar`,
+        'config.dominioAuxiliar.editar',
+      ]);
+    }
   });
 
   it('a especialidade usa o nome do contrato (menu, tela e permissão), também como referência', () => {
     expect(recursoDaTabela('especialidade_medica')).toBe('especialidade');
-    expect(permissoesQueValem({ modulo: 'cadastro', recurso: 'especialidade' }, 'ler')).toEqual([
-      'cadastro.especialidade.ler',
-    ]);
+    expect(
+      permissoesQueValem({ modulo: 'cadastro', recurso: 'especialidade', subitem: 'especialidades' }, 'ler'),
+    ).toEqual(['cadastro.especialidade.ler']);
   });
 
   it('data que não existe no calendário é recusada; 29/02 de ano bissexto e 31/12 passam', () => {

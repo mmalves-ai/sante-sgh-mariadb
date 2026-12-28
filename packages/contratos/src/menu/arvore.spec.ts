@@ -236,6 +236,7 @@ describe('menu gerado da árvore (regra 12)', () => {
         '/repasse/configuracoes', // M33 (CRUD genérico do subitem)
         '/repasse/cooperativas', // M33 (CRUD genérico do subitem)
         '/repasse/favorecidos', // F3.7 (06-FAT L46)
+        '/repasse/favorecidos', // Cadastros › Prestadores de serviço terceiros (a mesma tela)
         '/repasse/integracao-contabil', // M33 (CRUD genérico do subitem)
         '/repasse/lancamentos', // M33
         '/repasse/meu-extrato', // M33 (só o próprio médico)

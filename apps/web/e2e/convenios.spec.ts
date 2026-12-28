@@ -268,8 +268,7 @@ test.describe('Convênios, contratos e tabelas de preço @M12', () => {
       await expect(page.getByTestId(tabela)).toBeVisible();
       await semViolacaoAxe(page, rota);
     }
-    // As tabelas auxiliares sem permissão própria ficam com o administrador.
-    await entrar(page, 'SINT.ADMIN');
+    // Quem vê o item no menu (convenio.dominio.ler) lê as tabelas dele, sem ser administrador.
     await page.goto('/cadastros/convenios/classificacoes-oncologicas');
     await expect(page.getByTestId('grupo-oncologia')).toBeVisible();
     await expect(page.getByTestId('dominio-pep.intencaoTratamentoOncologico')).toBeVisible();

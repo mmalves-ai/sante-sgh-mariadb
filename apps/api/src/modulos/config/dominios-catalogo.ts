@@ -4,7 +4,13 @@
 // Melhoria: nada de declaração à mão por tabela nem de opções de menu do sistema de origem; o rótulo é o comentário
 // da tabela e da coluna, a obrigatoriedade é o NOT NULL sem padrão, o tamanho é o da coluna e a referência é a FK.
 // Melhoria: booleano é booleano (Sim/Não na tela, verdadeiro/falso no banco), sem letra S/N.
-import { CATALOGO_DECLARADO, dominioPublico, permissaoDoDominio } from '@sgh/contratos';
+import {
+  ARVORE_MENU,
+  CATALOGO_DECLARADO,
+  dominioPublico,
+  permissaoDoDominio,
+  SUBITENS_DOMINIOS,
+} from '@sgh/contratos';
 import type { AcaoDominio, CampoDescrito, NaturezaDominio, SubitemDominio, ValorCampo } from '@sgh/contratos';
 import { TABELAS_DOMINIO } from './dominios-tabelas.js';
 
@@ -179,17 +185,33 @@ export function recursoDaTabela(tabela: string): string {
 
 const CODIGOS_DO_CATALOGO: ReadonlySet<string> = new Set(CATALOGO_DECLARADO.map((p) => p.codigo));
 
+/** A permissão de quem só abre o índice: não identifica um item de menu próprio, logo não abre tabela nenhuma. */
+const PERMISSAO_DO_INDICE = 'config.dominio.ler';
+
+const PERMISSAO_DO_ITEM: ReadonlyMap<string, string | null> = new Map(
+  ARVORE_MENU.map((i) => [i.id, i.permissao]),
+);
+
+/** A permissão do item de menu próprio do grupo (ex.: Classificações oncológicas); null nos grupos gerais. */
+export function permissaoDoItemDeMenu(subitem: SubitemDominio): string | null {
+  const p = PERMISSAO_DO_ITEM.get(SUBITENS_DOMINIOS[subitem]) ?? null;
+  return p === PERMISSAO_DO_INDICE ? null : p;
+}
+
 /**
  * As permissões que valem para a ação: só a do próprio domínio, quando o catálogo a declara; senão também a das auxiliares
- * (`config.dominioAuxiliar.<acao>`). Antes a tabela sem permissão no catálogo era recusada a todos, até ao
+ * (`config.dominioAuxiliar.<acao>`) e, só para ler, a do item de menu próprio do grupo: quem vê o item no menu lê as
+ * tabelas dele (gravar continua com as auxiliares). Antes a tabela sem permissão no catálogo era recusada a todos, até ao
  * administrador da plataforma.
  */
 export function permissoesQueValem(
-  d: Pick<DominioDeclarado, 'modulo' | 'recurso'>,
+  d: Pick<DominioDeclarado, 'modulo' | 'recurso' | 'subitem'>,
   acao: AcaoDominio,
 ): readonly string[] {
   const propria = permissaoDoDominio(d, acao);
-  return CODIGOS_DO_CATALOGO.has(propria) ? [propria] : [propria, `config.dominioAuxiliar.${acao}`];
+  if (CODIGOS_DO_CATALOGO.has(propria)) return [propria];
+  const doMenu = acao === 'ler' ? permissaoDoItemDeMenu(d.subitem) : null;
+  return [propria, `config.dominioAuxiliar.${acao}`, ...(doMenu ? [doMenu] : [])];
 }
 
 /** O subitem derivado só da área (o padrão quando o contrato não declara o domínio). */

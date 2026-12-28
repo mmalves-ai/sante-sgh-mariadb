@@ -299,6 +299,9 @@ describe('tabelas de preço, reajuste e desfazer (M12)', () => {
     expect([a.total, b.total]).toEqual([110, 130]);
     expect(b).toMatchObject({ tabela: 305, modelo: 'VALOR', vigencia: '2026-01-15' });
     expect(b.passos.length).toBeGreaterThan(1);
+    // A explicação vai à tela como está: datas em dd/mm/aaaa.
+    expect(b.passos[0]).toContain('vigência 15/01/2026 (maior data até 01/06/2026)');
+    expect(b.passos.join(' ')).not.toMatch(/\d{4}-\d{2}-\d{2}/);
     const porte = (
       await get(s, '/api/precos/consulta?convenio=305&tipo=honorario&item=305001&data=2026-06-01')
     ).json();

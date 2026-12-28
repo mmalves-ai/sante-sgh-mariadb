@@ -116,6 +116,23 @@ describe('CRUD genérico (regras 2, 3 e 4)', () => {
       'especialidade:especialidades',
       'intencaoTratamentoOncologico:oncologia',
     ]);
+    // Quem tem a permissão do item de menu (Classificações oncológicas) lê a tabela dele, sem gravar.
+    const faturamento = await entrar('SINT.FATURAMENTO');
+    const rf = await app.inject({
+      method: 'GET',
+      url: '/api/cadastros/dominios',
+      headers: { cookie: faturamento.cookie },
+    });
+    expect(
+      rf.json().dominios.map((d: { recurso: string; permitidas: string[] }) => [d.recurso, d.permitidas]),
+    ).toContainEqual(['intencaoTratamentoOncologico', ['ler']]);
+    const itens = await app.inject({
+      method: 'GET',
+      url: '/api/cadastros/dominios/pep/intencaoTratamentoOncologico/itens',
+      headers: { cookie: faturamento.cookie },
+    });
+    expect(itens.statusCode).toBe(200);
+    expect(itens.json().itens).toHaveLength(1);
     const recepcao = await entrar('SINT.RECEPCAO');
     const rr = await app.inject({
       method: 'GET',

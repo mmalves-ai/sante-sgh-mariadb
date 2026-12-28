@@ -143,7 +143,7 @@ test.describe('Regras do acordo com a fonte pagadora @C2-002 @fase3', () => {
     await expect(page.getByTestId('regras-mensagem')).toContainText('Vigência encerrada');
     await expect(
       page.getByTestId('regras-lista').locator('tbody tr', { hasText: 'R$ 25000.00' }).first(),
-    ).toContainText('2099-12-31');
+    ).toContainText('31/12/2099');
     expect(corpos[1]?.['encerrar']).toEqual({ versao: 1, vigenciaFim: '2099-12-31' });
     expect(externas).toEqual([]);
   });

@@ -54,6 +54,9 @@ import { problemaDoPreco } from './base.js';
 import { type CacheConfig, TTL_CONVENIOS_S } from '../config/public-api.js';
 import type { ContextoGravacaoPreco, CtxPrecos, FontePrecos } from './fonte.js';
 
+/** A data nos textos que a tela mostra: dd/mm/aaaa; sem vigência na data, "nenhuma". */
+const dataBr = (d: string | null) => (d ? d.slice(0, 10).split('-').reverse().join('/') : 'nenhuma');
+
 const TITULOS: Readonly<Record<(typeof ABAS_CONTRATO)[number], string>> = {
   cadastro: 'Cadastro',
   tabelas: 'Tabelas e índices',
@@ -792,7 +795,7 @@ export class ServicoPrecos {
         modelo: t.modelo,
         estimativaPeloModelo: t.modelo === 'VALOR' ? null : t.total,
         passos: [
-          `Tabela ${tab} (${q.conta === 'externa' ? 'conta externa' : 'conta de internação'}); vigência ${i.vigencia ?? 'nenhuma'} (maior data ≤ ${data}).`,
+          `Tabela ${tab} (${q.conta === 'externa' ? 'conta externa' : 'conta de internação'}); vigência ${dataBr(i.vigencia)} (maior data até ${dataBr(data)}).`,
           ...t.passos,
         ],
         falta: [...t.falta],
@@ -811,7 +814,9 @@ export class ServicoPrecos {
         modelo: null,
         estimativaPeloModelo: null,
         passos: d
-          ? [`Tabela de diárias e taxas ${tab}; vigência ${d.vigencia ?? 'nenhuma'} (maior data ≤ ${data}).`]
+          ? [
+              `Tabela de diárias e taxas ${tab}; vigência ${dataBr(d.vigencia)} (maior data até ${dataBr(data)}).`,
+            ]
           : ['Item de diária ou taxa não encontrado.'],
         falta: d?.valor == null ? ['vigência na data'] : [],
       };
@@ -829,7 +834,7 @@ export class ServicoPrecos {
       estimativaPeloModelo: null,
       passos: m
         ? [
-            `Tabela de mat/med ${tab}; vigência ${m.vigencia ?? 'nenhuma'}. O valor final passa pela referência (PF/PMC) e pelos percentuais do convênio, calculados no faturamento.`,
+            `Tabela de mat/med ${tab}; vigência ${dataBr(m.vigencia)}. O valor final passa pela referência (PF/PMC) e pelos percentuais do convênio, calculados no faturamento.`,
           ]
         : ['Item de mat/med não encontrado na tabela do convênio.'],
       falta: m?.valor == null ? ['vigência na data'] : [],
