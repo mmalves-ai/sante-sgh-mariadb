@@ -13,6 +13,7 @@ import { ErroApi } from '../../../casca/erros/problem-details.js';
 import MensagemErro from '../../../casca/MensagemErro.vue';
 import { pode } from '../../../casca/sessao/pode.js';
 import { buscarArvore, buscarPainelPermissoes, opcoesDoGrupo } from '../api.js';
+import AtalhoPerfisAcesso from '../componentes/AtalhoPerfisAcesso.vue';
 import EstadoGravacoes from '../componentes/EstadoGravacoes.vue';
 import SenhaConfirmacao from '../componentes/SenhaConfirmacao.vue';
 
@@ -103,6 +104,7 @@ const podeRevogar = computed(() => pode('acesso.opcao.revogar'));
   <section class="tela" aria-labelledby="permissoes-titulo">
     <h1 id="permissoes-titulo">{{ t('adm.permissoes.titulo') }}</h1>
     <p>{{ t('adm.permissoes.texto') }}</p>
+    <p><AtalhoPerfisAcesso /></p>
     <p>
       <router-link to="/administracao/acesso/perfis">{{ t('adm.permissoes.perfis') }}</router-link> ·
       <router-link to="/administracao/acesso/mapa">{{ t('adm.permissoes.mapa') }}</router-link>

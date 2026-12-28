@@ -69,6 +69,7 @@ export * from './usuario/usuario-modelo.js';
 export * from './usuario/cadastro-usuario.js';
 export * from './usuario/credencial-inicial.js';
 export * from './usuario/vinculo-estabelecimento.js';
+export * from './usuario/perfil-acesso.js';
 export * from './preferencias/preferencias-usuario.js';
 export * from './notificacao/notificacao-regra.js';
 export * from './notificacao/email-configuracao.js';

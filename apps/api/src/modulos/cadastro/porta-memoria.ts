@@ -761,7 +761,7 @@ export class PortaCadastroMemoria implements PortaCadastro {
           campos: ['cpf'],
         },
       );
-    const cep = CEPS[e.cep];
+    const cep = CEPS[e.cep] ?? (e.municipioEndereco && e.logradouro ? {} : undefined);
     if (!cep)
       throw recusa('cep-inexistente', 'CEP não encontrado no cadastro de CEPs. Confira o CEP.', {
         campos: ['cep'],
@@ -837,7 +837,7 @@ export class PortaCadastroMemoria implements PortaCadastro {
       novo[col] = campo === 'nascimento' ? data(String(v)) : campo === 'cpf' ? Number(v) : (v ?? null);
     }
     if (a.cep !== undefined) {
-      const cep = CEPS[a.cep];
+      const cep = CEPS[a.cep] ?? (a.municipioEndereco && a.logradouro ? {} : undefined);
       if (!cep)
         throw recusa('cep-inexistente', 'CEP não encontrado no cadastro de CEPs. Confira o CEP.', {
           campos: ['cep'],

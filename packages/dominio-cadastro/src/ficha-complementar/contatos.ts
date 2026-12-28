@@ -25,6 +25,8 @@ export interface EnderecoNovo {
    */
   readonly manual?: {
     readonly especie: number | null;
+    /** O cliente não tem o catálogo de espécies carregado: não há o que escolher. */
+    readonly especieOpcional?: boolean;
     readonly municipio: number | null;
     readonly logradouro: string | null;
   } | null;
@@ -60,7 +62,7 @@ export function errosEndereco(e: EnderecoNovo): string[] {
   if (e.vigenciaFim !== null && !DATA.test(e.vigenciaFim)) erros.push('vigenciaFim');
   if (e.vigenciaInicio && e.vigenciaFim && e.vigenciaFim < e.vigenciaInicio) erros.push('vigenciaFim');
   if (e.manual) {
-    if (!e.manual.especie) erros.push('especie');
+    if (!e.manual.especie && !e.manual.especieOpcional) erros.push('especie');
     if (!e.manual.municipio) erros.push('municipio');
     if (!e.manual.logradouro?.trim()) erros.push('logradouro');
   }

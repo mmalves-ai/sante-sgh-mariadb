@@ -213,4 +213,4 @@ export const ehOperacaoConta = (nome: string): nome is OperacaoConta => Object.h
 
 /** As operações de grupo do sistema de origem: o modelo próprio não tem grupo (o perfil concede). */
 export const SEM_GRUPOS =
-  'O Sante SGH não tem grupos de usuários: as permissões vêm dos perfis concedidos a cada pessoa. Conceda ou retire o perfil.';
+  'O Sante SGH não tem grupos de usuários: as permissões vêm dos perfis concedidos a cada pessoa. Conceda ou retire o perfil. Para criar um perfil ou escolher as ações dele, abra Perfis de acesso.';

@@ -235,7 +235,7 @@ const errosEnd = computed(() => {
   if (end.value.cep && cepDigitos.value.length !== 8) e.push(t('erro.cep'));
   if (end.value.cep && !end.value.semNumero && !end.value.numero.trim()) e.push(t('erro.numero'));
   if (enderecoManual.value) {
-    if (!end.value.especie) e.push(t('erro.especie'));
+    if (!end.value.especie && opcoesEspecie.value.length > 1) e.push(t('erro.especie'));
     if (!end.value.municipio) e.push(t('erro.municipio'));
     if (!end.value.logradouro.trim()) e.push(t('erro.logradouro'));
   }

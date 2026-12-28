@@ -27,6 +27,7 @@ import {
   descreverGrupo,
   executarOperacao,
 } from '../api-gestao.js';
+import AtalhoPerfisAcesso from '../../administracao/componentes/AtalhoPerfisAcesso.vue';
 import PropostasGrupos from '../../administracao/componentes/PropostasGrupos.vue';
 
 const { t } = useI18n();
@@ -193,6 +194,7 @@ async function confirmar(): Promise<void> {
         t('saneamento.titulo')
       }}</RouterLink>
     </p>
+    <p><AtalhoPerfisAcesso /></p>
 
     <div
       v-if="gere && motivosDesligadas.length > 0"

@@ -41,6 +41,7 @@ import {
   lerGravacaoCadastro,
 } from '../api-cadastro.js';
 import { converterPreCadastro, previaConversao } from '../api-vinculos.js';
+import MunicipioSemCep from '../componentes/MunicipioSemCep.vue';
 import ConsentimentosPaciente from '../componentes/ConsentimentosPaciente.vue';
 import DemografiaPaciente from '../componentes/DemografiaPaciente.vue';
 import VinculosPaciente from '../componentes/VinculosPaciente.vue';
@@ -158,6 +159,9 @@ const salvando = ref(false);
 const candidatos = ref<CandidatosCpf['candidatos'] | null>(null);
 const cepEndereco = ref<Pick<EnderecoCep, 'cidade' | 'uf'> | null>(null);
 const cepErro = ref<string | null>(null);
+/** CEP fora do cadastro de CEPs: endereço digitado, com o município escolhido. */
+const cepManual = ref(false);
+const municipioManual = ref<number | null>(null);
 
 const nascimentoModelo = computed<string | null>({
   get: () => form.value.nascimento || null,
@@ -166,9 +170,12 @@ const nascimentoModelo = computed<string | null>({
   },
 });
 
+const MSG_ENDERECO_MANUAL = 'O CEP não está no cadastro de CEPs: escreva a rua e escolha o município.';
+
 /** Ao sair do campo CEP: completa logradouro e bairro (editáveis) e mostra cidade e UF; inexistente avisa. */
 async function completarCep(): Promise<void> {
   const d = somenteDigitos(form.value.cep);
+  cepManual.value = false;
   if (d.length !== 8) {
     cepEndereco.value = null;
     cepErro.value = d.length === 0 ? null : t('cadastro.ficha.cepInexistente');
@@ -178,7 +185,9 @@ async function completarCep(): Promise<void> {
     const r = await lerEnderecoCep(d);
     if (!r) {
       cepEndereco.value = null;
-      cepErro.value = t('cadastro.ficha.cepInexistente');
+      cepErro.value = null;
+      // O CEP que a ficha já tinha segue como está; só o novo pede o município.
+      cepManual.value = novo.value || d !== somenteDigitos(lido.value.cep);
       return;
     }
     cepErro.value = null;
@@ -258,6 +267,8 @@ function abrirEdicao(): void {
   versao.value = f.value.versao;
   cepEndereco.value = null;
   cepErro.value = null;
+  cepManual.value = false;
+  municipioManual.value = null;
   limpar();
   editando.value = true;
 }
@@ -311,6 +322,7 @@ function entradaDoCadastro(): Record<string, unknown> | null {
   ];
   for (const [k, v] of opcionais) if (v !== undefined) e[k] = v;
   if (x.numero.trim()) e['numero'] = Number(x.numero);
+  if (cepManual.value) e['municipioEndereco'] = municipioManual.value;
   return e;
 }
 
@@ -351,6 +363,7 @@ function alteracoesDoForm(): Record<string, unknown> | null {
         r[k] = v;
     }
   }
+  if (cepManual.value && r['cep']) r['municipioEndereco'] = municipioManual.value;
   return r;
 }
 
@@ -381,6 +394,10 @@ async function salvar(): Promise<void> {
   limpar();
   if (cepErro.value) {
     recusa.value = cepErro.value;
+    return;
+  }
+  if (cepManual.value && (municipioManual.value === null || !form.value.logradouro.trim())) {
+    recusa.value = MSG_ENDERECO_MANUAL;
     return;
   }
   salvando.value = true;
@@ -783,6 +800,7 @@ const sim = (b: boolean) => (b ? t('cadastro.sim') : t('cadastro.nao'));
               }}</span>
             </span>
           </div>
+          <MunicipioSemCep v-if="cepManual" v-model="municipioManual" />
           <SanteCampoTexto
             v-model="form.logradouro"
             :rotulo="t('cadastro.ficha.logradouro')"

@@ -42,6 +42,12 @@ import { PERMISSOES_M10_CODIGOS } from '@sgh/contratos';
 import { conferirUltimoGestor, mensagemUltimoGestor } from '@sgh/dominio-acesso';
 import { z } from 'zod';
 import { ErroProblema } from '../../problema.filter.js';
+import {
+  NOMES_OPERACOES_PERFIL_ACESSO,
+  NOMES_OPERACOES_PROFISSIONAL_USUARIO,
+  OPERACOES_PERFIL_ACESSO,
+  OPERACOES_PROFISSIONAL_USUARIO,
+} from './operacoes-perfil-acesso-propria.js';
 import { NOMES_OPERACOES_USUARIO_PROPRIA, OPERACOES_USUARIO_PROPRIA } from './operacoes-usuario-propria.js';
 import {
   NOMES_OPERACOES_VINCULO_USUARIO_PROPRIA,
@@ -52,12 +58,17 @@ import {
   OPERACOES_IMPRESSAO_PROPRIA,
 } from './operacoes-impressao-propria.js';
 import {
+  anosDaFaixa,
+  IDADES_ACOMODACAO_SQL,
+  NOMES_OPERACOES_LEITOS_PROPRIA,
+  OPERACOES_LEITOS_PROPRIA,
+} from './operacoes-leitos-propria.js';
+import {
   lerPreferenciasDoUsuario,
   NOMES_OPERACOES_PREFERENCIAS_PROPRIA,
   OPERACOES_PREFERENCIAS_PROPRIA,
 } from './operacoes-preferencias-propria.js';
 import { CODIGOS_PAPEL, PERFIL_GESTOR_ACESSOS } from '../acesso/gestao-tipos.js';
-import { NOMES_OPERACOES_LEITOS_PROPRIA, OPERACOES_LEITOS_PROPRIA } from './operacoes-leitos-propria.js';
 import type { FonteAdministracao } from './fonte.js';
 import {
   type AcaoMenu,
@@ -159,14 +170,17 @@ export const OPERACOES_IMPLEMENTADAS = [
   ...NOMES_OPERACOES_VINCULO_USUARIO_PROPRIA,
   // Impressora por estação e reimpressão (01-ADM L79): operacoes-impressao-propria.ts.
   ...NOMES_OPERACOES_IMPRESSAO_PROPRIA,
+  // Acomodação e leito (cadastro de estrutura): operacoes-leitos-propria.ts.
+  ...NOMES_OPERACOES_LEITOS_PROPRIA,
   // Preferências da própria conta (01-ADM L84): operacoes-preferencias-propria.ts.
   ...NOMES_OPERACOES_PREFERENCIAS_PROPRIA,
+  // Perfil de acesso e profissional da conta: operacoes-perfil-acesso-propria.ts.
+  ...NOMES_OPERACOES_PERFIL_ACESSO,
+  ...NOMES_OPERACOES_PROFISSIONAL_USUARIO,
 ];
 export const MOTIVO_PENDENTE =
   'Esta operação não está disponível: as permissões vêm dos perfis concedidos a cada pessoa. Nada foi gravado.';
 
-  // Acomodação e leito (cadastro de estrutura): operacoes-leitos-propria.ts.
-  ...NOMES_OPERACOES_LEITOS_PROPRIA,
 const entradaLogin = z
   .object({ login: z.string().trim().min(1).max(60), motivo: z.string().max(500).optional() })
   .strict();
@@ -420,7 +434,10 @@ const OPERACOES = {
   ...OPERACOES_USUARIO_PROPRIA,
   ...OPERACOES_VINCULO_USUARIO_PROPRIA,
   ...OPERACOES_IMPRESSAO_PROPRIA,
+  ...OPERACOES_LEITOS_PROPRIA,
   ...OPERACOES_PREFERENCIAS_PROPRIA,
+  ...OPERACOES_PERFIL_ACESSO,
+  ...OPERACOES_PROFISSIONAL_USUARIO,
 } as const;
 
 /** Pedido do titular lido do modelo, na forma da tela. */
@@ -429,7 +446,6 @@ function pedidoDaLinha(l: Linha): PedidoTitularLido {
   const tipo = txt(l['tipo']);
   const motivo = txtOuNull(l['motivo_indeferimento']);
   return {
-  ...OPERACOES_LEITOS_PROPRIA,
     id: String(l['id']),
     protocolo: txt(l['numero']),
     tipo: TIPO_TELA[tipo] ?? tipo,
@@ -940,11 +956,13 @@ export class FonteAdministracaoPropria implements FonteAdministracao {
         [id],
       );
       const prof = await l.uma(
-        `SELECT pr.id, COALESCE(pr.nome_exibicao, pf.nome) AS nome FROM usuario_profissional up
-           JOIN profissional pr ON pr.id = up.profissional_id JOIN pessoa_fisica pf ON pf.id = pr.pessoa_fisica_id
-          WHERE up.usuario_id = ? AND up.excluido_em IS NULL AND (up.vigencia_fim IS NULL OR up.vigencia_fim >= CURRENT_DATE)
-          ORDER BY up.id DESC LIMIT 1`,
-        [id],
+        // O vínculo deste estabelecimento: é o que o prontuário lê para assinar e prescrever.
+        `SELECT pr.id, COALESCE(pr.nome_exibicao, pf.nome) AS nome FROM usuario_vinculo_profissional v
+           JOIN profissional pr ON pr.id = v.profissional_id JOIN pessoa_fisica pf ON pf.id = pr.pessoa_fisica_id
+          WHERE v.usuario_id = ? AND v.estabelecimento_id = ? AND v.excluido_em IS NULL AND v.vigencia_inicio <= CURRENT_DATE
+            AND (v.vigencia_fim IS NULL OR v.vigencia_fim >= CURRENT_DATE)
+          ORDER BY v.vigencia_inicio DESC, v.id DESC LIMIT 1`,
+        [id, est],
       );
       return {
         login: txt(u['login']),
@@ -1412,6 +1430,7 @@ export class FonteAdministracaoPropria implements FonteAdministracao {
       );
       const acs = await l.consultar(
         `SELECT a.codigo, a.nome, a.andar, a.quantidade_leitos, a.sexo_permitido, a.abrangencia_cobertura, a.centro_custo_id, a.versao,
+            ${IDADES_ACOMODACAO_SQL},
             a.categoria_acomodacao_id, a.ativo, a.unidade_internacao_id, u.descricao AS unidade_nome, b.codigo AS bloco
            FROM acomodacao a JOIN unidade_internacao u ON u.id = a.unidade_internacao_id LEFT JOIN bloco_internacao b ON b.id = a.bloco_internacao_id
           WHERE a.estabelecimento_id = ? AND a.excluido_em IS NULL ORDER BY b.codigo, a.codigo`,
@@ -1442,6 +1461,13 @@ export class FonteAdministracaoPropria implements FonteAdministracao {
           teto: TETO,
         },
       );
+      const unidades = await l.consultar(
+        `SELECT u.id, u.descricao, COALESCE(b.codigo, '') AS bloco
+           FROM unidade_internacao u LEFT JOIN bloco_internacao b ON b.id = u.bloco_internacao_id
+          WHERE u.estabelecimento_id = ? AND u.ativo AND u.excluido_em IS NULL ORDER BY u.descricao`,
+        [est],
+        { teto: TETO },
+      );
       return {
         blocos: blocos.map((b) => ({
           bloco: txt(b['codigo']),
@@ -1455,16 +1481,11 @@ export class FonteAdministracaoPropria implements FonteAdministracao {
           andar: numOuNull(a['andar']),
           leitosPrevistos: numOuNull(a['quantidade_leitos']),
           sexo: txtOuNull(a['sexo_permitido']),
-      const unidades = await l.consultar(
-        `SELECT u.id, u.descricao, COALESCE(b.codigo, '') AS bloco
-           FROM unidade_internacao u LEFT JOIN bloco_internacao b ON b.id = u.bloco_internacao_id
-          WHERE u.estabelecimento_id = ? AND u.ativo AND u.excluido_em IS NULL ORDER BY u.descricao`,
-        [est],
-        { teto: TETO },
-      );
           tipo: numOuNull(a['categoria_acomodacao_id']),
           cobertura: txtOuNull(a['abrangencia_cobertura']),
           centroCusto: numOuNull(a['centro_custo_id']),
+          idadeMinima: anosDaFaixa(a['idade_minima_dias']),
+          idadeMaxima: anosDaFaixa(a['idade_maxima_dias']),
           unidade: num(a['unidade_internacao_id']),
           unidadeNome: txt(a['unidade_nome']),
           ativa: bool(a['ativo']),
@@ -1473,6 +1494,7 @@ export class FonteAdministracaoPropria implements FonteAdministracao {
         leitos: leitos.map((x) => ({
           id: num(x['id']),
           bloco: txt(x['bloco']),
+          unidade: num(x['unidade_internacao_id']),
           acomodacao: txt(x['acomodacao']),
           leito: txt(x['codigo']),
           ativo: bool(x['ativo']),
@@ -1489,7 +1511,6 @@ export class FonteAdministracaoPropria implements FonteAdministracao {
             rotulo: txt(x['descricao']),
             bloco: txt(x['bloco']),
           })),
-          unidade: num(x['unidade_internacao_id']),
         },
       };
     });

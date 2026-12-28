@@ -1186,6 +1186,8 @@
     "src/modulos/administracao/usuarios-cpf.spec.ts",
     "src/modulos/administracao/usuarios-painel.spec.ts",
     "src/modulos/administracao/usuarios-painel-cpf.spec.ts",
+    "src/modulos/administracao/perfis-acesso.spec.ts",
+    "src/modulos/administracao/perfis-acesso.int.spec.ts",
     "src/modulos/administracao/usuarios-redefinir-senha.spec.ts",
     "src/modulos/administracao/usuarios-administradores.spec.ts",
     "src/modulos/administracao/termo-publicar.spec.ts",

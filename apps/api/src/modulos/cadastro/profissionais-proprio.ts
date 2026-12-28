@@ -5,8 +5,7 @@
 // registro no convênio, com vigência). Melhorias: a pessoa que já existe (paciente, colaborador) ganha o papel de
 // profissional sem duplicar a pessoa; o descredenciamento fecha a vigência (nunca apaga); a exclusão por engano marca
 // excluido_em (nada some do banco). A lotação por estabelecimento e unidade tem porta própria
-// (cadastro-ligacoes-proprio.ts, F3.1); pendente (pedido de modelo): o vínculo do login (histórico próprio do vínculo,
-// com o motivo), que responde 501.
+// (cadastro-ligacoes-proprio.ts, F3.1); a ligação do login com o profissional está em vinculo-login-proprio.ts.
 import { createHash } from 'node:crypto';
 import {
   esquemaAlterarProfissional,
@@ -29,6 +28,7 @@ import {
   type TxOperacao,
 } from '@sgh/nucleo';
 import { fraseVinculos, type OperacaoProfissionalTela } from './profissionais-memoria.js';
+import { operacaoVincularLogin } from './vinculo-login-proprio.js';
 
 type Resultado = Record<string, number>;
 
@@ -350,6 +350,7 @@ const TABELAS_REGISTRO = [
 ] as const;
 
 const operacoes = {
+  'cadastro.vincularLoginProfissional': operacaoVincularLogin(),
   'cadastro.cadastrarProfissional': definirOperacao({
     nome: 'cadastro.cadastrar-profissional',
     tabelas: ['pessoa_fisica', 'profissional', ...TABELAS_REGISTRO],

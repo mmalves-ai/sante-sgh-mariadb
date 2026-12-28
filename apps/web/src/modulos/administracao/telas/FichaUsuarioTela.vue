@@ -36,6 +36,7 @@ import { ErroApi } from '../../../casca/erros/problem-details.js';
 import AlcadasDaConta from '../componentes/AlcadasDaConta.vue';
 import AplicarModelo from '../componentes/AplicarModelo.vue';
 import AtalhoVinculoConta from '../componentes/AtalhoVinculoConta.vue';
+import ProfissionalUsuario from '../componentes/ProfissionalUsuario.vue';
 import ConselhoUsuario from '../componentes/ConselhoUsuario.vue';
 import MensagemErro from '../../../casca/MensagemErro.vue';
 import { pode } from '../../../casca/sessao/pode.js';
@@ -989,6 +990,7 @@ const cpfMostrado = computed(() => {
         <!-- 01-ADM L59: em que alçadas de aprovação a conta aprova (direto ou pelo perfil). -->
         <AlcadasDaConta :login="props.login" />
         <!-- W1-01 (parte 11d): conferência do conselho no vínculo usuário–profissional (quem gere acessos). -->
+        <ProfissionalUsuario v-if="podeGerirPin" :login="props.login" @gravado="ficha.refetch()" />
         <ConselhoUsuario v-if="podeGerirPin" :login="props.login" />
         <!-- W1-01 (parte 12a): "Aplicar acessos de…" (usuário-modelo; diferença antes de gravar). -->
         <AplicarModelo v-if="podeGerirPin" :login="props.login" @aplicado="void ficha.refetch()" />

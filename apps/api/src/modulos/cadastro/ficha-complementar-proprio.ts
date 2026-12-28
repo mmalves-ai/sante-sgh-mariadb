@@ -17,6 +17,7 @@ import {
   errosEndereco,
   errosResponsavel,
   errosTelefone,
+  areaDoDdd,
   errosTelefoneNaArea,
   EXIGENCIAS_CAMPO,
   fimDoEncerramento,
@@ -275,9 +276,16 @@ const operacaoIncluirEndereco = (trilha: RegistroTrilhaTela) =>
           ['cep', 'especie', 'municipio'],
         );
       if (!c) {
+        // Sem o catálogo de espécies carregado não há o que escolher: a espécie deixa de ser exigida.
+        const temEspecies = (await tx.uma('SELECT id FROM especie_logradouro WHERE ativo LIMIT 1')) !== null;
         const errosManual = errosEndereco({
           ...e,
-          manual: { especie: especieInformada, municipio: municipioInformado, logradouro: e.logradouro },
+          manual: {
+            especie: especieInformada,
+            especieOpcional: !temEspecies,
+            municipio: municipioInformado,
+            logradouro: e.logradouro,
+          },
         });
         if (errosManual.length)
           throw recusaCampos('endereco-invalido', 'Confira os campos do endereço manual.', errosManual);
@@ -361,13 +369,16 @@ const operacaoIncluirTelefone = (trilha: RegistroTrilhaTela) =>
         erros.push(
           ...errosTelefoneNaArea(
             e,
-            a
-              ? {
-                  ativa: bool(a['ativo']),
-                  digitosFixo: Number(a['digitos_fixo']),
-                  digitosMovel: Number(a['digitos_movel']),
-                }
-              : null,
+            areaDoDdd(
+              e.ddd,
+              a
+                ? {
+                    ativa: bool(a['ativo']),
+                    digitosFixo: Number(a['digitos_fixo']),
+                    digitosMovel: Number(a['digitos_movel']),
+                  }
+                : null,
+            ),
           ),
         );
       }

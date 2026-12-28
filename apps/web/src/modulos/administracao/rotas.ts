@@ -33,6 +33,13 @@ export const rotasAdministracao: RouteRecordRaw[] = [
     meta: { permissao: C.usuarioLer },
   },
   {
+    // Perfis de acesso: criar, renomear, escolher as ações e inativar (abre de Usuários, Grupos e Permissões).
+    path: '/administracao/acesso/perfis-acesso',
+    name: 'adm.perfisAcesso',
+    component: () => import('./telas/PerfisAcessoTela.vue'),
+    meta: { permissao: 'acesso.perfil.gerir' },
+  },
+  {
     // 01-ADM L59: alçadas de aprovação (quem aprova cada documento, em que níveis e faixas); abre da lista e da ficha.
     path: '/administracao/acesso/alcadas',
     name: 'adm.alcadas',

@@ -42,6 +42,8 @@ export const esquemaCadastrarPaciente = z
       .string()
       .transform(somenteDigitos)
       .pipe(z.string().regex(/^\d{8}$/, 'CEP com 8 dígitos.')),
+    /** Município do IBGE, só quando o CEP não está no cadastro de CEPs (endereço digitado). */
+    municipioEndereco: z.number().int().positive().optional(),
     logradouro: maiusculas(40).optional(),
     numero: z.number().int().min(0).max(999_999).optional(),
     complemento: maiusculas(15).optional(),
@@ -111,6 +113,8 @@ export const esquemaAlteracoesPaciente = z
       .transform(somenteDigitos)
       .pipe(z.string().regex(/^\d{8}$/, 'CEP com 8 dígitos.'))
       .optional(),
+    /** Município do IBGE, só quando o CEP não está no cadastro de CEPs (endereço digitado). */
+    municipioEndereco: z.number().int().positive().optional(),
     logradouro: maiusculas(40).optional(),
     numero: z.union([z.number().int().min(0).max(999_999), z.null()]).optional(),
     complemento: textoOuApagar(15),

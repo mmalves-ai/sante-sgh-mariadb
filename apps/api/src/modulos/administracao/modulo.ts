@@ -17,6 +17,8 @@ import { EstruturaController } from './estrutura.controller.js';
 import { FONTE_ADMINISTRACAO, type FonteAdministracao, fonteAdministracaoIndisponivel } from './fonte.js';
 import { cadastroMemoriaAtual } from '../cadastro/porta-memoria.js';
 import { fonteAdministracaoMemoria } from './fonte-memoria.js';
+import { PerfisAcessoController } from './perfis-acesso.controller.js';
+import { PERFIS_ACESSO, PerfisAcessoMemoria, PerfisAcessoPropria } from './perfis-acesso.js';
 import { PermissoesController } from './permissoes.controller.js';
 import { RedeCpfController } from './rede-cpf.controller.js';
 import { UsuariosController } from './usuarios.controller.js';
@@ -115,6 +117,7 @@ export async function modulo(
     controllers: [
       UsuariosController,
       UsuariosVinculoController,
+      PerfisAcessoController,
       RedeCpfController,
       PermissoesController,
       EstruturaController,
@@ -132,6 +135,16 @@ export async function modulo(
       { provide: FONTE_ADMINISTRACAO, useValue: fonte },
       { provide: PORTA_SBIS, useValue: porta },
       { provide: SERVICO_SBIS, useValue: servico },
+      // Perfis de acesso e profissional da conta: banco próprio, ou memória no dev/ci sem banco.
+      {
+        provide: PERFIS_ACESSO,
+        useValue:
+          ctx.nucleo && ctx.configuracao.clientePadrao
+            ? new PerfisAcessoPropria(ctx.nucleo, ctx.configuracao.clientePadrao, fonte)
+            : !ctx.nucleo && fontesSinteticas(ctx.env)
+              ? new PerfisAcessoMemoria()
+              : null,
+      },
       // Notificação por regra (01-ADM L76): só com o banco próprio; sem ele, 503.
       {
         provide: NOTIFICACAO_REGRA,

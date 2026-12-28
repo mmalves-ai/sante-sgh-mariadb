@@ -1,11 +1,26 @@
 // Telefone brasileiro conferido pela área de DDD do plano de numeração (02-CAD linha 14). A área vem do catálogo
-// (area_ddd, carregado do plano nacional); sem área ativa com o código, o DDD é recusado. O número, sem o DDD, tem
+// (area_ddd, carregado do plano nacional); código que o catálogo não tem é conferido pela lista vigente daqui, para o
+// telefone não depender de carga. DDD fora do plano, ou inativo no catálogo, é recusado. O número, sem o DDD, tem
 // o comprimento do fixo (começa de 2 a 5) ou do móvel (começa por 9) da área.
 
 export interface AreaDdd {
   readonly ativa: boolean;
   readonly digitosFixo: number;
   readonly digitosMovel: number;
+}
+
+/** Os 67 códigos de área vigentes do plano nacional de numeração (Anatel), os mesmos do carregador catalogos/ddd. */
+export const DDDS_VIGENTES: ReadonlySet<string> = new Set(
+  (
+    '11 12 13 14 15 16 17 18 19 21 22 24 27 28 31 32 33 34 35 37 38 41 42 43 44 45 46 47 48 49 51 53 54 55 ' +
+    '61 62 63 64 65 66 67 68 69 71 73 74 75 77 79 81 82 83 84 85 86 87 88 89 91 92 93 94 95 96 97 98 99'
+  ).split(' '),
+);
+
+/** A área do telefone: a do catálogo quando ele a tem (inclusive inativa); sem ela, a do plano vigente. */
+export function areaDoDdd(ddd: string | null, doCatalogo: AreaDdd | null): AreaDdd | null {
+  if (doCatalogo) return doCatalogo;
+  return ddd !== null && DDDS_VIGENTES.has(ddd) ? { ativa: true, digitosFixo: 8, digitosMovel: 9 } : null;
 }
 
 export type ClasseNumero = 'fixo' | 'movel';

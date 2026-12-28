@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { classeDoNumero, errosTelefoneNaArea, mensagemTelefoneRecusado, type AreaDdd } from './ddd.js';
+import {
+  areaDoDdd,
+  DDDS_VIGENTES,
+  classeDoNumero,
+  errosTelefoneNaArea,
+  mensagemTelefoneRecusado,
+  type AreaDdd,
+} from './ddd.js';
 
 const AREA: AreaDdd = { ativa: true, digitosFixo: 8, digitosMovel: 9 };
 
@@ -45,5 +52,16 @@ describe('telefone pela área de DDD (02-CAD linha 14)', () => {
     expect(mensagemTelefoneRecusado('ddd')).toContain('DDD');
     expect(mensagemTelefoneRecusado('numero', 'movel')).toContain('começando por 9');
     expect(mensagemTelefoneRecusado('numero')).toContain('fixo');
+  });
+});
+
+describe('DDD sem o catálogo carregado', () => {
+  it('os 67 códigos vigentes valem; o que não existe e o inativo no catálogo não', () => {
+    expect(DDDS_VIGENTES.size).toBe(67);
+    const t = { ddi: '55', ddd: '85', numero: '988887777' };
+    expect(errosTelefoneNaArea(t, areaDoDdd('85', null), 'movel')).toEqual([]);
+    expect(errosTelefoneNaArea({ ...t, ddd: '20' }, areaDoDdd('20', null))).toEqual(['ddd']);
+    const inativa = { ativa: false, digitosFixo: 8, digitosMovel: 9 };
+    expect(errosTelefoneNaArea(t, areaDoDdd('85', inativa))).toEqual(['ddd']);
   });
 });

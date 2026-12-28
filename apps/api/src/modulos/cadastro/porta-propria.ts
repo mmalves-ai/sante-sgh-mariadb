@@ -50,6 +50,7 @@ import {
 import {
   chaveSolicitante,
   conferirRegistroDevolvido,
+  areaDoDdd,
   errosTelefoneNaArea,
   mensagemTelefoneRecusado,
   planoDeDesfazer,
@@ -1363,17 +1364,43 @@ async function idDoSexo(tx: TxOperacao, sigla: 'F' | 'M'): Promise<number> {
   return Number(x.id);
 }
 
-/** Endereço pela base postal: o CEP tem de existir (recusa com o campo). */
-async function enderecoDoCep(tx: TxOperacao, cep: string) {
+/**
+ * Endereço pela base postal. CEP que ela não tem: o endereço digitado, com o município escolhido e o logradouro (sem
+ * ligação à base postal); sem o município, a recusa aponta o CEP.
+ */
+async function enderecoDoCep(
+  tx: TxOperacao,
+  cep: string,
+  manual: { readonly municipio: number | undefined; readonly logradouro: string | undefined },
+) {
   const x = await tx.uma(
     `SELECT lc.id, lc.logradouro, lc.especie_logradouro_id, lc.bairro_id, lc.municipio_ibge_id, b.descricao AS bairro
        FROM logradouro_cep lc LEFT JOIN bairro b ON b.id = lc.bairro_id WHERE lc.codigo_cep = ? AND lc.ativo`,
     [cep],
   );
-  if (!x)
-    throw recusa('cep-inexistente', 'CEP não encontrado no cadastro de CEPs. Confira o CEP.', {
-      campos: ['cep'],
-    });
+  if (!x) {
+    if (manual.municipio === undefined)
+      throw recusa(
+        'cep-inexistente',
+        'CEP não encontrado no cadastro de CEPs. Confira o CEP ou digite o endereço e escolha o município.',
+        { campos: ['cep'] },
+      );
+    if (!manual.logradouro)
+      throw recusa('endereco-invalido', 'Informe a rua (logradouro): o CEP não está no cadastro de CEPs.', {
+        campos: ['logradouro'],
+      });
+    if (!(await tx.uma('SELECT id FROM municipio_ibge WHERE id = ? AND ativo', [manual.municipio])))
+      throw recusa('municipio-inexistente', 'Município inexistente ou inativo.', {
+        campos: ['municipioEndereco'],
+      });
+    return {
+      id: null,
+      logradouro: manual.logradouro,
+      especie: null,
+      bairro: null,
+      municipio: manual.municipio,
+    };
+  }
   return {
     id: Number(x['id']),
     logradouro: texto(x['logradouro']),
@@ -1480,13 +1507,16 @@ async function conferirTelefoneNaArea(tx: TxOperacao, codigoTipo: string, ddd: s
   const { campo, classe } = CAMPO_DO_TELEFONE[codigoTipo] ?? { campo: 'telefone' };
   const [erro] = errosTelefoneNaArea(
     { ddi: '55', ddd, numero },
-    a
-      ? {
-          ativa: Number(a.ativo) === 1,
-          digitosFixo: Number(a.digitos_fixo),
-          digitosMovel: Number(a.digitos_movel),
-        }
-      : null,
+    areaDoDdd(
+      ddd,
+      a
+        ? {
+            ativa: Number(a.ativo) === 1,
+            digitosFixo: Number(a.digitos_fixo),
+            digitosMovel: Number(a.digitos_movel),
+          }
+        : null,
+    ),
     classe,
   );
   if (erro)
@@ -1602,7 +1632,10 @@ export const OPERACAO_CADASTRAR_PACIENTE = definirOperacao({
           campos: ['cpf', 'nome', 'nascimento'],
         },
       );
-    const endereco = await enderecoDoCep(tx, e.cep);
+    const endereco = await enderecoDoCep(tx, e.cep, {
+      municipio: e.municipioEndereco,
+      logradouro: e.logradouro,
+    });
     const naturalidade = await municipioDaNaturalidade(tx, e.naturalidade, e.ufNaturalidade);
     const pessoa = existente
       ? Number(existente.id)
@@ -1723,7 +1756,10 @@ export const OPERACAO_ALTERAR_PACIENTE = definirOperacao({
     // Endereço (a linha principal): CEP pela base postal; logradouro, número, complemento e bairro digitados.
     const end: Record<string, unknown> = {};
     if (a.cep !== undefined) {
-      const x = await enderecoDoCep(tx, a.cep);
+      const x = await enderecoDoCep(tx, a.cep, {
+        municipio: a.municipioEndereco,
+        logradouro: a.logradouro ?? atual.endereco.logradouro ?? undefined,
+      });
       Object.assign(end, {
         cep: a.cep,
         logradouro_cep_id: x.id,
