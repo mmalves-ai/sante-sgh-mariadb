@@ -222,7 +222,7 @@ const quando = (em: string) => `${dataBr(em.slice(0, 10))} ${em.slice(11, 16)}`;
         <SanteCampoTexto
           v-model="form.descricao"
           :rotulo="t('pessoas.avaliacao.competencias.descricao')"
-          :max-bytes="2000"
+          :max-bytes="1000"
           multilinha
           data-testid="competencia-descricao"
         />

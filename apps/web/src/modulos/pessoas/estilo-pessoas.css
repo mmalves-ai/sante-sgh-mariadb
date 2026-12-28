@@ -28,7 +28,17 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
   gap: 0.75rem;
-  align-items: end;
+  align-items: start;
+}
+/* O botão e a marca de escolha ficam na linha do campo (abaixo do rótulo), no tamanho do texto. */
+.campos > :is(button, .marca, .acoes) {
+  justify-self: start;
+  margin-top: 1.6rem;
+}
+@media (max-width: 600px) {
+  .campos > :is(button, .marca, .acoes) {
+    margin-top: 0;
+  }
 }
 .acoes {
   display: flex;

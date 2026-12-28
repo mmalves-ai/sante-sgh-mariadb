@@ -2,6 +2,7 @@
 // e no servidor; as regras que dependem do estado (período fechado, aprovador diferente de quem pediu, marcação do
 // colaborador, inconsistências do período) ficam em @sgh/dominio-pessoas e o servidor relê o estado na transação.
 import { z } from 'zod';
+import { dataDeCalendario } from '../data-calendario.js';
 import { textoCp1252 } from '../texto-cp1252.js';
 import { esquemaCompetenciaEscala, esquemaInstanteEscala } from './escala-entradas.js';
 import {
@@ -14,7 +15,10 @@ import {
 
 const id = z.number().int().positive();
 const idTexto = z.coerce.number().int().positive();
-const data = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'Data no formato AAAA-MM-DD.');
+const data = z
+  .string()
+  .regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'Data no formato AAAA-MM-DD.')
+  .refine(dataDeCalendario, 'Data inexistente no calendário.');
 const motivo = textoCp1252(400).pipe(z.string().min(10, 'Explique com pelo menos 10 caracteres.'));
 const codigoDominio = z.number().int().min(0).max(99_999);
 

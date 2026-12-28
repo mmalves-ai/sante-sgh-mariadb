@@ -7,6 +7,7 @@
 // processamento `rescisao` com a memória por rubrica). O desligamento (data e motivo) é registrado no colaborador (M52);
 // aqui ele é lido. Valores em centavos; nenhuma resposta traz CPF ou nome: só vínculo (ID), matrícula, datas e valores.
 import { z } from 'zod';
+import { dataDeCalendario } from '../data-calendario.js';
 import { textoCp1252 } from '../texto-cp1252.js';
 import type {
   CabecalhoProcessoFolha,
@@ -17,7 +18,10 @@ import type {
   ResumoProcessoFolha,
 } from './folha-calculo.js';
 
-const data = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data no formato AAAA-MM-DD.');
+const data = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Data no formato AAAA-MM-DD.')
+  .refine(dataDeCalendario, 'Data inexistente no calendário.');
 const id = z.coerce.number().int().positive();
 const smallint = z.coerce.number().int().min(0).max(32_767);
 

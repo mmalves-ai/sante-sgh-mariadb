@@ -3,6 +3,7 @@
 // do contrato, sobreposição na Rede, motivo na escala publicada) ficam em @sgh/dominio-pessoas e o servidor relê o
 // estado na transação. Instantes em hora local de Brasília, sem fuso no texto (`AAAA-MM-DDTHH:MM`).
 import { z } from 'zod';
+import { dataDeCalendario } from '../data-calendario.js';
 import { textoCp1252 } from '../texto-cp1252.js';
 import {
   CODIGOS_ESTADO_ESCALA,
@@ -17,14 +18,18 @@ import {
 
 const id = z.number().int().positive();
 const versao = z.number().int().min(0);
-const data = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'Data no formato AAAA-MM-DD.');
+const data = z
+  .string()
+  .regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'Data no formato AAAA-MM-DD.')
+  .refine(dataDeCalendario, 'Data inexistente no calendário.');
 /** Instante local (hora de Brasília) com minutos: `2026-11-02T19:00`. */
 export const esquemaInstanteEscala = z
   .string()
   .regex(
     /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d$/,
     'Data e hora no formato AAAA-MM-DDTHH:MM.',
-  );
+  )
+  .refine((x) => dataDeCalendario(x.slice(0, 10)), 'Data inexistente no calendário.');
 /** Competência da escala (mês): `2026-11`. */
 export const esquemaCompetenciaEscala = z
   .string()

@@ -159,7 +159,7 @@ const podeTestar = computed(() => ['em_andamento', 'concluido'].includes(ciclo.d
     <ErroCirurgia v-if="erro" :erro="erro" />
     <p v-if="aviso" role="status" data-testid="cme-ciclo-aviso">{{ aviso }}</p>
 
-    <p v-if="!painel.data.value" role="status">{{ t('cirurgia.carregando') }}</p>
+    <p v-if="!painel.data.value && !painel.isError.value" role="status">{{ t('cirurgia.carregando') }}</p>
     <template v-else>
       <div class="filtros">
         <SanteSelecao
@@ -380,3 +380,4 @@ const podeTestar = computed(() => ['em_andamento', 'concluido'].includes(ciclo.d
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style scoped src="../estilo-cirurgia.css"></style>

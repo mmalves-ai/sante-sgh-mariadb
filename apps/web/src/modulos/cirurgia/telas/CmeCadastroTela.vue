@@ -380,7 +380,7 @@ const verFoto = (alvo: 'caixas' | 'pecas', id: number, nome: string) =>
       </button>
     </div>
 
-    <p v-if="!painel.data.value" role="status">{{ t('cirurgia.carregando') }}</p>
+    <p v-if="!painel.data.value && !painel.isError.value" role="status">{{ t('cirurgia.carregando') }}</p>
 
     <!-- ── Produtos reprocessáveis ── -->
     <template v-else-if="aba === 'produtos'">
@@ -773,3 +773,4 @@ const verFoto = (alvo: 'caixas' | 'pecas', id: number, nome: string) =>
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style scoped src="../estilo-cirurgia.css"></style>

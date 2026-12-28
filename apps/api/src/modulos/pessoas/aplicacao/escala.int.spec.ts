@@ -226,12 +226,12 @@ describe.skipIf(SEM_BANCO)('portas próprias da escala e do realizado (MariaDB, 
       codigo: `${MARCA}R`,
       nome: 'Plantão 12x36 sintético',
       jornada: 2,
-      contratoParcial: 0,
-      folgaPadrao: null,
+      contratoParcial: 3,
+      folgaPadrao: 1,
       minutosPlantao: 720,
       descansoMinimoMin: 660,
-      limiteSemanalHoras: 44,
-      acordo: null,
+      limiteSemanalHoras: 26,
+      acordo: 'Convenção coletiva sintética, cláusula 12ª',
       ativo: true,
     };
     const id = await porta.gravarSgh(
@@ -244,7 +244,10 @@ describe.skipIf(SEM_BANCO)('portas próprias da escala e do realizado (MariaDB, 
       id,
       codigo: `${MARCA}R`,
       jornada: 2,
-      limiteSemanalHoras: 44,
+      contratoParcial: 3,
+      folgaPadrao: 1,
+      acordo: 'Convenção coletiva sintética, cláusula 12ª',
+      limiteSemanalHoras: 26,
       versao: 1,
     });
     expect(
@@ -254,9 +257,25 @@ describe.skipIf(SEM_BANCO)('portas próprias da escala e do realizado (MariaDB, 
       ),
     ).toMatchObject({ n: 1 });
     await porta.gravarSgh(ctx(), linha('pessoas.regime.gravado', 'regime_jornada', id), (g) =>
-      g.alterarRegime({ ...campos, nome: 'Plantão 12x36 alterado', id, versao: 1, por: 'x' }),
+      g.alterarRegime({
+        ...campos,
+        nome: 'Plantão 12x36 alterado',
+        contratoParcial: 0,
+        folgaPadrao: null,
+        acordo: null,
+        id,
+        versao: 1,
+        por: 'x',
+      }),
     );
-    expect(await porta.regime(ctx(), id)).toMatchObject({ nome: 'Plantão 12x36 alterado', versao: 2 });
+    expect(await porta.regime(ctx(), id)).toMatchObject({
+      nome: 'Plantão 12x36 alterado',
+      jornada: 2,
+      contratoParcial: 0,
+      folgaPadrao: null,
+      acordo: null,
+      versao: 2,
+    });
     expect(
       await codigoDe(
         porta.gravarSgh(ctx(), linha('pessoas.regime.gravado', 'regime_jornada', id), (g) =>
@@ -377,9 +396,9 @@ describe.skipIf(SEM_BANCO)('portas próprias da escala e do realizado (MariaDB, 
             tipo,
             inicio,
             fim,
-            chegadaMin: null,
-            alertaConselho: null,
-            redeNaoConferida: false,
+            chegadaMin: tipo === 'sobreaviso' ? 40 : null,
+            alertaConselho: tipo === 'sobreaviso' ? 'Conselho sem validade conferida' : null,
+            redeNaoConferida: tipo === 'sobreaviso',
             motivo: null,
             por: 'x',
           }),
@@ -390,6 +409,11 @@ describe.skipIf(SEM_BANCO)('portas próprias da escala e do realizado (MariaDB, 
     expect(lidos.map((p) => [p.id, p.inicio, p.fim, p.situacao, p.pessoa])).toEqual([
       [p1, '2031-03-02T07:00', '2031-03-02T19:00', 'previsto', m.colab],
       [p2, '2031-03-03T19:00', '2031-03-04T07:00', 'previsto', m.colab],
+    ]);
+    // O tempo de chegada do sobreaviso e os alertas da escalação voltam na leitura.
+    expect(lidos.map((p) => [p.chegadaMin, p.alertaConselho, p.redeNaoConferida])).toEqual([
+      [null, null, false],
+      [40, 'Conselho sem validade conferida', true],
     ]);
     const janela = { de: '2031-03-02T00:00', ate: '2031-03-03T00:00', inicioDesde: '2031-03-01T00:00' };
     expect((await porta.plantoesDaPessoa(ctx(), m.colab, janela)).map((p) => p.id)).toEqual([p1]);
@@ -453,11 +477,10 @@ describe.skipIf(SEM_BANCO)('portas próprias da escala e do realizado (MariaDB, 
           por: 'x',
         }),
     );
-    // Sem o prazo no modelo, o prazo volta nulo (atraso não calculável), nunca o horário do chamado.
     expect(await porta.acionamento(ctx(), a)).toMatchObject({
       situacao: 'acionado',
       acionadoEm: '2031-03-03T22:00',
-      prazoChegada: null,
+      prazoChegada: '2031-03-03T22:40',
       versao: 1,
     });
     await porta.gravarSgh(ctx(), linha('pessoas.sobreaviso.acionado', 'acionamento_sobreaviso', a), (g) =>
@@ -773,7 +796,7 @@ describe.skipIf(SEM_BANCO)('portas próprias da escala e do realizado (MariaDB, 
             vinculo: 0,
             pessoa: x.colab,
             profissional: x.prof,
-            registro: x.prof,
+            registro: null,
             tipo: 'presencial',
             inicio: `2031-10-${dia}T07:00`,
             fim: `2031-10-${dia}T13:00`,

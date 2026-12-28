@@ -2,9 +2,13 @@
 // setor ou especialidade, com valor de fim de semana, de feriado (ou percentual), fator e hora extra. O mesmo Zod vale
 // na tela e no servidor.
 import { z } from 'zod';
+import { dataDeCalendario } from '../data-calendario.js';
 import { textoCp1252 } from '../texto-cp1252.js';
 
-const data = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data no formato AAAA-MM-DD.');
+const data = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Data no formato AAAA-MM-DD.')
+  .refine(dataDeCalendario, 'Data inexistente no calendário.');
 const idOuNulo = z.number().int().positive().nullable().default(null);
 const valorOuNulo = z.number().min(0).max(1_000_000).nullable().default(null);
 const percentualOuNulo = z.number().min(0).max(1_000).nullable().default(null);

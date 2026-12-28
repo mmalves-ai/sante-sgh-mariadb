@@ -1,0 +1,25 @@
+/* Formulários do centro cirúrgico: rótulo em cima do campo, grupos alinhados e pendências na linha de baixo. */
+.tela-agenda label:has(> :is(input:not([type='checkbox'], [type='radio']), select, textarea)) {
+  display: inline-flex;
+  flex-direction: column;
+  gap: var(--sgh-espaco-1);
+  max-width: 100%;
+  font-weight: 600;
+}
+.tela-agenda form > textarea,
+.tela-agenda label > textarea {
+  width: 24rem;
+}
+.tela-agenda fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sgh-espaco-2) var(--sgh-espaco-3);
+  align-items: flex-end;
+}
+.tela-agenda .problemas {
+  flex-basis: 100%;
+  margin: 0;
+}
+.tela-agenda > .sgh-selecao {
+  align-self: flex-start;
+}

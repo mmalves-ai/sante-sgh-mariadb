@@ -332,7 +332,7 @@ const salvarEquipamento = () =>
       </template>
     </div>
 
-    <p v-if="!p" role="status">{{ t('cirurgia.carregando') }}</p>
+    <p v-if="!p && !painel.isError.value" role="status">{{ t('cirurgia.carregando') }}</p>
     <template v-else>
       <h2>{{ t('cirurgia.cme.solicitacoes') }}</h2>
       <form class="filtros" data-testid="cme-solicitacao-form" @submit.prevent="pedir">
@@ -633,3 +633,4 @@ const salvarEquipamento = () =>
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style scoped src="../estilo-cirurgia.css"></style>

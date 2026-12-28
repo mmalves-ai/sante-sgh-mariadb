@@ -4,13 +4,17 @@
 // colaborador e rubrica com a memória. Valores em centavos; percentuais em centésimos de ponto (50% = 5000), como as
 // rubricas e as tabelas legais do M53-F1. Nenhuma resposta traz CPF ou nome: só vínculo (ID), matrícula e valores.
 import { z } from 'zod';
+import { dataDeCalendario } from '../data-calendario.js';
 import { textoCp1252 } from '../texto-cp1252.js';
 
 /** Chave de liberação da folha do Sante SGH (SGH_CFG_LIBERACAO; nasce desligada, POL-3). */
 export const CHAVE_PESSOAS_FOLHA = 'pessoas.folha';
 
 const competencia = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Competência no formato AAAA-MM.');
-const data = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data no formato AAAA-MM-DD.');
+const data = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Data no formato AAAA-MM-DD.')
+  .refine(dataDeCalendario, 'Data inexistente no calendário.');
 const id = z.coerce.number().int().positive();
 const smallint = z.coerce.number().int().min(0).max(32_767);
 const centavos = z.number().int().min(0).max(99_999_999_999);

@@ -12,11 +12,10 @@
 // do acionamento fica na observação; as violações de restrição viram mensagens de negócio (409) antes do banco.
 // Melhoria: a cobertura mínima por turno é coluna da escala (cobertura_minima_manha/tarde/noite), gravada na criação e
 // na alteração com a versão conferida; a publicação confere o furo contra ela.
-// Pendências de modelo (pedidos em docs/obra/fatias/f22/saida/03-04.json): o alerta do conselho, a Rede não conferida, o registro do conselho e a tolerância
-// de chegada no plantão, o prazo de chegada e o atendimento do acionamento, os detalhes do cálculo do dimensionamento,
-// o tempo parcial, a folga padrão e o acordo do regime, e o histórico de eventos da escala além da publicação. Até o
-// DDL, esses valores vão só na trilha da gravação (dados da linha) e voltam na leitura como nulo ou falso.
-// O prazo de chegada do acionamento é lido como nulo: o atraso fica "não calculável", sem alerta falso.
+// Melhoria: o alerta do conselho, a Rede não conferida, o registro do conselho e a tolerância de chegada do plantão, o
+// prazo de chegada e o atendimento do acionamento, o tempo parcial e o acordo do regime e os números do cálculo do
+// dimensionamento ficam nas colunas próprias. Só a folga padrão do regime e as parcelas escritas do dimensionamento não
+// têm coluna: vão na trilha da gravação e a leitura as busca lá.
 // Melhoria: toda escrita passa por tx.incluir/alterar/excluir, linha a linha, com auditoria de coluna e versão (nada de
 // UPDATE ou DELETE em massa); as vigências de regime ficam contíguas (a inclusão retroativa termina na véspera da
 // seguinte, a anulação reabre a anterior e a mesma data reativa a linha anulada, por causa do UNIQUE).
@@ -165,8 +164,14 @@ const vinculoDo = (colaborador: string, est: string) => `(SELECT v.id FROM vincu
    WHERE v.colaborador_id = ${colaborador} AND v.estabelecimento_id = ${est} AND v.excluido_em IS NULL
    ORDER BY (v.situacao IN ('ativo','afastado')) DESC, v.data_admissao DESC, v.id DESC LIMIT 1)`;
 
+/** O valor sem coluna no modelo, lido da última gravação do registro na trilha. */
+const daTrilha = (tabela: string, id: string, funcao: 'JSON_VALUE' | 'JSON_QUERY', campo: string) =>
+  `(SELECT ${funcao}(ta.dados_depois, '$.dados.pendentesDeModelo[0].${campo}') FROM trilha_auditoria ta
+   WHERE ta.entidade = '${tabela}' AND ta.entidade_id = ${id} ORDER BY ta.id DESC LIMIT 1)`;
+
 const SQL_REGIME = `SELECT r.id, r.codigo, r.descricao, r.tipo_regime, r.jornada_diaria_minutos, r.carga_semanal_minutos,
-  r.interjornada_minima_minutos, r.ativo, r.versao FROM regime_jornada r`;
+  r.interjornada_minima_minutos, r.ativo, r.versao, r.tempo_parcial, r.acordo_compensacao,
+  ${daTrilha('regime_jornada', 'r.id', 'JSON_VALUE', 'folgaPadrao')} AS folga_padrao FROM regime_jornada r`;
 
 const SQL_ESCALA = `SELECT e.id, e.setor_funcional_id, s.nome AS setor, e.competencia, e.tipo, e.situacao, e.publicada_em,
   e.cobertura_minima_manha, e.cobertura_minima_tarde, e.cobertura_minima_noite,
@@ -180,7 +185,8 @@ const SQL_ESCALA = `SELECT e.id, e.setor_funcional_id, s.nome AS setor, e.compet
   WHERE e.estabelecimento_id = ? AND e.excluido_em IS NULL`;
 
 const SQL_PLANTAO = `SELECT p.id, p.escala_id, p.colaborador_id, p.profissional_id, p.tipo, p.inicio_em, p.fim_em, p.situacao,
-  p.justificativa, p.motivo_cancelamento, p.versao, ${vinculoDo('p.colaborador_id', 'p.estabelecimento_id')} AS vinculo
+  p.justificativa, p.motivo_cancelamento, p.versao, p.inscricao_conselho_id, p.tolerancia_chegada_minutos,
+  p.alerta_conselho, p.rede_nao_conferida, ${vinculoDo('p.colaborador_id', 'p.estabelecimento_id')} AS vinculo
   FROM plantao p WHERE p.estabelecimento_id = ? AND p.excluido_em IS NULL AND p.escala_id IS NOT NULL`;
 
 const SQL_TROCA = `SELECT t.*, p.versao AS versao_plantao, pc.versao AS versao_colega, uc.login AS pedido_por,
@@ -197,6 +203,7 @@ const SQL_TROCA = `SELECT t.*, p.versao AS versao_plantao, pc.versao AS versao_c
   WHERE t.estabelecimento_id = ? AND t.excluido_em IS NULL`;
 
 const SQL_ACIONAMENTO = `SELECT a.id, a.plantao_id, a.situacao, a.chamado_em, a.motivo, a.chegada_em, a.observacao, a.versao,
+  a.atendimento_id, a.prazo_chegada_em,
   u.login AS acionado_por, ua.login AS alterado_por_login
   FROM acionamento_sobreaviso a JOIN plantao p ON p.id = a.plantao_id
   LEFT JOIN usuario u ON u.id = a.acionado_por_usuario_id
@@ -219,7 +226,11 @@ const ESTADO_ACIONAMENTO: Readonly<Record<string, string>> = {
 
 /** Uma operação do Executor por ação da tela (evento auditável), com só as tabelas que a ação grava. */
 export const ACOES_ESCALA: Readonly<Record<string, AcaoGravacao>> = {
-  'pessoas.regime.gravado': { nome: 'pessoas.regime.gravar', tabelas: ['regime_jornada'] },
+  'pessoas.regime.gravado': {
+    nome: 'pessoas.regime.gravar',
+    tabelas: ['regime_jornada'],
+    configuracao: true,
+  },
   'pessoas.regime.atribuido': { nome: 'pessoas.regime.atribuir', tabelas: ['vigencia_regime_colaborador'] },
   'pessoas.regime.vigencia_anulada': {
     nome: 'pessoas.regime.anular_vigencia',
@@ -258,19 +269,22 @@ const colunasCobertura = (c: { readonly manha: number; readonly tarde: number; r
 function regimeDe(r: Linha): RegistroRegime {
   const tipo = texto(r['tipo_regime']);
   const limite = Math.round(num(r['carga_semanal_minutos']) / 60);
+  const horasParcial = /^ate_(\d+)h$/.exec(texto(r['tempo_parcial']))?.[1];
+  // O regime migrado guarda o tempo parcial só no tipo do regime.
+  const limiteParcial = horasParcial ? Number(horasParcial) : tipo === 'tempo_parcial' ? limite : null;
   const parcial =
-    tipo === 'tempo_parcial' ? (PARCIAIS.find((x) => x.limiteSemanalHoras === limite)?.codigo ?? 0) : 0;
+    limiteParcial === null ? 0 : (PARCIAIS.find((x) => x.limiteSemanalHoras === limiteParcial)?.codigo ?? 0);
   return {
     id: num(r['id']),
     codigo: texto(r['codigo']),
     nome: texto(r['descricao']),
     jornada: JORNADAS.find((j) => j.tipoRegime === tipo)?.codigo ?? 1,
     contratoParcial: parcial,
-    folgaPadrao: null,
+    folgaPadrao: numOuNulo(r['folga_padrao']),
     minutosPlantao: num(r['jornada_diaria_minutos']),
     descansoMinimoMin: num(r['interjornada_minima_minutos']),
     limiteSemanalHoras: limite,
-    acordo: null,
+    acordo: textoOuNulo(r['acordo_compensacao']),
     ativo: r['ativo'] === true || r['ativo'] === 1 || r['ativo'] === '1',
     versao: num(r['versao']),
   };
@@ -279,13 +293,13 @@ function regimeDe(r: Linha): RegistroRegime {
 function colunasDoRegime(r: CamposRegimeJornada): Record<string, unknown> {
   if (!(r.limiteSemanalHoras > 0 && r.limiteSemanalHoras <= 72))
     throw recusa('entrada-invalida', 'O limite semanal do regime fica entre 1 e 72 horas.');
+  const parcial = PARCIAIS.find((x) => x.codigo === r.contratoParcial)?.limiteSemanalHoras ?? null;
   return {
     codigo: r.codigo,
     descricao: r.nome,
-    tipo_regime:
-      r.contratoParcial > 0
-        ? 'tempo_parcial'
-        : (JORNADAS.find((j) => j.codigo === r.jornada)?.tipoRegime ?? 'outro'),
+    tipo_regime: JORNADAS.find((j) => j.codigo === r.jornada)?.tipoRegime ?? 'outro',
+    tempo_parcial: parcial ? `ate_${parcial}h` : null,
+    acordo_compensacao: r.acordo,
     jornada_diaria_minutos: r.minutosPlantao,
     carga_semanal_minutos: Math.round(r.limiteSemanalHoras * 60),
     interjornada_minima_minutos: r.descansoMinimoMin,
@@ -327,14 +341,14 @@ function plantaoDe(r: Linha, fuso: string): RegistroPlantao {
     vinculo: num(r['vinculo']),
     pessoa: num(r['colaborador_id']),
     profissional: numOuNulo(r['profissional_id']),
-    registro: null,
+    registro: numOuNulo(r['inscricao_conselho_id']),
     tipo: texto(r['tipo']),
     inicio: civilDoUtc(r['inicio_em'], fuso),
     fim: civilDoUtc(r['fim_em'], fuso),
-    chegadaMin: null,
+    chegadaMin: numOuNulo(r['tolerancia_chegada_minutos']),
     situacao,
-    alertaConselho: null,
-    redeNaoConferida: false,
+    alertaConselho: textoOuNulo(r['alerta_conselho']),
+    redeNaoConferida: num(r['rede_nao_conferida'] ?? 0) === 1,
     motivo: textoOuNulo(situacao === 'cancelado' ? r['motivo_cancelamento'] : r['justificativa']),
     versao: num(r['versao']),
   };
@@ -376,10 +390,9 @@ function acionamentoDe(r: Linha, fuso: string): RegistroAcionamento {
     acionadoEm: civilDoUtc(r['chamado_em'], fuso),
     acionadoPor: texto(r['acionado_por']),
     motivo: texto(r['motivo']),
-    // Pendência de modelo: o atendimento e o prazo de chegada do acionamento (pedido 03-04). Sem o prazo, o atraso
-    // não é calculável: nulo, nunca o horário do chamado (que marcaria toda chegada como atrasada).
-    atendimento: null,
-    prazoChegada: null,
+    atendimento: numOuNulo(r['atendimento_id']),
+    // Sem o prazo gravado (acionamento migrado), o atraso não é calculável: nulo, nunca o horário do chamado.
+    prazoChegada: civilOuNulo(r['prazo_chegada_em'], fuso),
     chegouEm: civilOuNulo(r['chegada_em'], fuso),
     encerradoPor: encerrado ? textoOuNulo(r['alterado_por_login']) : null,
     motivoCancelamento: situacao === 'cancelado' ? textoOuNulo(r['observacao']) : null,
@@ -406,6 +419,13 @@ function historicoDe(r: Linha, vinculo: number, fuso: string): RegistroVigenciaH
   };
 }
 
+/** As parcelas escritas do cálculo, guardadas na trilha da gravação. */
+function parcelasDaTrilha(v: unknown): RegistroDimensionamento['parcelas'] {
+  if (typeof v !== 'string') return [];
+  const x: unknown = JSON.parse(v);
+  return Array.isArray(x) ? (x as RegistroDimensionamento['parcelas']) : [];
+}
+
 function dimensionamentoDe(r: Linha, fuso: string): RegistroDimensionamento {
   return {
     id: num(r['id']),
@@ -422,22 +442,22 @@ function dimensionamentoDe(r: Linha, fuso: string): RegistroDimensionamento {
       semiIntensivos: num(r['pacientes_semi_intensivo']),
       intensivos: num(r['pacientes_intensivo']),
     },
-    // Pendência de modelo: as parcelas do cálculo (NAS, KM, não classificados, categoria prevalente, cobertura sugerida).
-    nasSoma: 0,
-    nasPacientes: 0,
-    naoClassificados: null,
+    nasSoma: num(r['nas_soma'] ?? 0),
+    nasPacientes: num(r['nas_pacientes'] ?? 0),
+    naoClassificados: numOuNulo(r['pacientes_nao_classificados']),
     jornadaSemanalHoras: num(r['jornada_semanal_horas']),
-    ist: num(r['indice_seguranca_tecnica']),
+    // O banco guarda a fração (0,15); a tela usa o percentual (15).
+    ist: Math.round(num(r['indice_seguranca_tecnica']) * 10_000) / 100,
     totalHoras: num(r['total_horas_enfermagem']),
-    km: 0,
+    km: num(r['constante_marinho'] ?? 0),
     quantitativo: num(r['quantidade_profissionais_calculada']),
     totalProfissionais: num(r['quantidade_profissionais_calculada']),
     enfermeiros: num(r['quantidade_enfermeiros']),
     tecnicos: num(r['quantidade_tecnicos']),
     percentualEnfermeiros: num(r['percentual_enfermeiros']),
-    categoriaPrevalente: null,
-    coberturaSugerida: 0,
-    parcelas: [],
+    categoriaPrevalente: textoOuNulo(r['categoria_prevalente']),
+    coberturaSugerida: num(r['cobertura_sugerida'] ?? 0),
+    parcelas: parcelasDaTrilha(r['parcelas']),
     calculadoPor: texto(r['calculado_por']),
     calculadoEm: civilDoUtc(r['criado_em'], fuso),
   };
@@ -630,22 +650,14 @@ function gravadorSobre(
       if (await tx.uma('SELECT id FROM regime_jornada WHERE codigo = ?', [r.codigo]))
         throw recusa('regime-existente', 'Já existe regime com esta sigla.');
       const id = await tx.incluir('regime_jornada', colunasDoRegime(r));
-      pendente('regime_jornada', id, {
-        contratoParcial: r.contratoParcial || null,
-        folgaPadrao: r.folgaPadrao,
-        acordo: r.acordo,
-      });
+      pendente('regime_jornada', id, { folgaPadrao: r.folgaPadrao });
       return id;
     },
     async alterarRegime(r) {
       if (await tx.uma('SELECT id FROM regime_jornada WHERE codigo = ? AND id <> ?', [r.codigo, r.id]))
         throw recusa('regime-existente', 'Já existe regime com esta sigla.');
       await tx.alterar('regime_jornada', r.id, r.versao, colunasDoRegime(r));
-      pendente('regime_jornada', r.id, {
-        contratoParcial: r.contratoParcial || null,
-        folgaPadrao: r.folgaPadrao,
-        acordo: r.acordo,
-      });
+      pendente('regime_jornada', r.id, { folgaPadrao: r.folgaPadrao });
     },
     async atribuirRegime(a) {
       const col = await exigirColaborador(a.vinculo);
@@ -768,12 +780,10 @@ function gravadorSobre(
         fim_em: utcDoCivil(p.fim, fuso),
         situacao: 'previsto',
         justificativa: p.motivo,
-      });
-      pendente('plantao', id, {
-        registro: p.registro,
-        chegadaMin: p.chegadaMin,
-        alertaConselho: p.alertaConselho,
-        redeNaoConferida: p.redeNaoConferida,
+        inscricao_conselho_id: p.registro,
+        tolerancia_chegada_minutos: p.chegadaMin,
+        alerta_conselho: p.alertaConselho?.slice(0, 300) ?? null,
+        rede_nao_conferida: p.redeNaoConferida,
       });
       return id;
     },
@@ -785,12 +795,10 @@ function gravadorSobre(
         inicio_em: utcDoCivil(m.inicio, fuso),
         fim_em: utcDoCivil(m.fim, fuso),
         justificativa: m.motivo,
-      });
-      pendente('plantao', m.id, {
-        registro: m.registro,
-        chegadaMin: m.chegadaMin,
-        alertaConselho: m.alertaConselho,
-        redeNaoConferida: m.redeNaoConferida,
+        inscricao_conselho_id: m.registro,
+        tolerancia_chegada_minutos: m.chegadaMin,
+        alerta_conselho: m.alertaConselho?.slice(0, 300) ?? null,
+        rede_nao_conferida: m.redeNaoConferida,
       });
     },
     async cancelarPlantao(c) {
@@ -872,11 +880,9 @@ function gravadorSobre(
         colaborador_id: t.pessoa,
         profissional_id: t.profissional,
         justificativa: t.motivo,
-      });
-      pendente('plantao', t.id, {
-        registro: t.registro,
-        alertaConselho: t.alertaConselho,
-        redeNaoConferida: t.redeNaoConferida,
+        inscricao_conselho_id: t.registro,
+        alerta_conselho: t.alertaConselho?.slice(0, 300) ?? null,
+        rede_nao_conferida: t.redeNaoConferida,
       });
     },
     acionamento: (id) => leitura.acionamento(tx, est, fuso, id),
@@ -901,8 +907,9 @@ function gravadorSobre(
         motivo: a.motivo,
         setor_funcional_id: num(p['setor_funcional_id']),
         situacao: 'acionado',
+        prazo_chegada_em: utcDoCivil(a.prazoChegada, fuso),
+        atendimento_id: a.atendimento,
       });
-      pendente('acionamento_sobreaviso', id, { prazoChegada: a.prazoChegada, atendimento: a.atendimento });
       return id;
     },
     async registrarChegada(c) {
@@ -946,14 +953,14 @@ function gravadorSobre(
         quantidade_enfermeiros: d.enfermeiros,
         quantidade_tecnicos: d.tecnicos,
         situacao: 'calculado',
+        nas_soma: d.nasSoma,
+        nas_pacientes: d.nasPacientes,
+        pacientes_nao_classificados: d.naoClassificados,
+        constante_marinho: d.km,
+        categoria_prevalente: d.categoriaPrevalente,
+        cobertura_sugerida: d.coberturaSugerida,
       });
       pendente('dimensionamento_enfermagem', id, {
-        nasSoma: d.nasSoma,
-        nasPacientes: d.nasPacientes,
-        naoClassificados: d.naoClassificados,
-        km: d.km,
-        categoriaPrevalente: d.categoriaPrevalente,
-        coberturaSugerida: d.coberturaSugerida,
         parcelas: d.parcelas.length > 0 ? d.parcelas : null,
       });
       return id;
@@ -1316,7 +1323,8 @@ export class PortaEscalaPropria implements PortaEscala {
       if (f.unidade !== undefined) p.push(f.unidade);
       return (
         await l.consultar(
-          `SELECT d.*, s.nome AS setor, ui.codigo AS unidade_codigo, u.login AS calculado_por
+          `SELECT d.*, s.nome AS setor, ui.codigo AS unidade_codigo, u.login AS calculado_por,
+                  ${daTrilha('dimensionamento_enfermagem', 'd.id', 'JSON_QUERY', 'parcelas')} AS parcelas
              FROM dimensionamento_enfermagem d LEFT JOIN setor_funcional s ON s.id = d.setor_funcional_id
              LEFT JOIN unidade_internacao ui ON ui.id = d.unidade_internacao_id
              LEFT JOIN usuario u ON u.id = d.criado_por

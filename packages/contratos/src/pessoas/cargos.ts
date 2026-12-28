@@ -5,13 +5,17 @@
 // na tela e no servidor. A tabela salarial nasce vazia: os valores são dados do dono. O reajuste coletivo com
 // diferenças retroativas na folha fica no W1-10.
 import { z } from 'zod';
+import { dataDeCalendario } from '../data-calendario.js';
 import { textoCp1252 } from '../texto-cp1252.js';
 import type { OpcaoPessoas } from './respostas.js';
 import type { CorrecaoResposta } from './treinamento-respostas.js';
 
 const id = z.number().int().positive();
 const versao = z.number().int().min(0);
-const data = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'Data no formato AAAA-MM-DD.');
+const data = z
+  .string()
+  .regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'Data no formato AAAA-MM-DD.')
+  .refine(dataDeCalendario, 'Data inexistente no calendário.');
 const motivo = textoCp1252(400).pipe(z.string().trim().min(10, 'Explique com pelo menos 10 caracteres.'));
 const opcional = (n: number) =>
   textoCp1252(n)

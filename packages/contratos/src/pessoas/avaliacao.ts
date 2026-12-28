@@ -10,13 +10,17 @@
 //   - PDI: ação de desenvolvimento ligada à competência e ao curso, com prazo; alteração da aberta com motivo,
 //     conclusão e cancelamento com motivo (não se exclui).
 import { z } from 'zod';
+import { dataDeCalendario } from '../data-calendario.js';
 import { textoCp1252 } from '../texto-cp1252.js';
 import type { OpcaoPessoas } from './respostas.js';
 import type { CorrecaoResposta } from './treinamento-respostas.js';
 
 const id = z.number().int().positive();
 const versao = z.number().int().min(0);
-const data = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'Data no formato AAAA-MM-DD.');
+const data = z
+  .string()
+  .regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'Data no formato AAAA-MM-DD.')
+  .refine(dataDeCalendario, 'Data inexistente no calendário.');
 const motivo = textoCp1252(400).pipe(z.string().trim().min(10, 'Explique com pelo menos 10 caracteres.'));
 const opcional = (n: number) =>
   textoCp1252(n)
@@ -28,7 +32,7 @@ const opcional = (n: number) =>
 
 const dadosCompetencia = {
   nome: textoCp1252(80).pipe(z.string().trim().min(2, 'Informe o nome da competência.')),
-  descricao: opcional(2000),
+  descricao: opcional(1000),
 };
 
 export const esquemaIncluirCompetencia = z.object(dadosCompetencia).strict();
@@ -134,7 +138,7 @@ export const esquemaFinalizarAvaliacao = z.object({ avaliacao: id, versao }).str
 export type FinalizarAvaliacaoEntrada = z.infer<typeof esquemaFinalizarAvaliacao>;
 
 /** A ciência do próprio colaborador (a observação registra a discordância, se houver). */
-export const esquemaCienciaPropria = z.object({ avaliacao: id, versao, observacao: opcional(2000) }).strict();
+export const esquemaCienciaPropria = z.object({ avaliacao: id, versao, observacao: opcional(500) }).strict();
 export type CienciaPropriaEntrada = z.infer<typeof esquemaCienciaPropria>;
 
 /** A ciência registrada pelo RH (colhida em papel): a observação diz como e quando foi colhida. */
@@ -142,7 +146,7 @@ export const esquemaCienciaRegistrada = z
   .object({
     avaliacao: id,
     versao,
-    observacao: textoCp1252(2000).pipe(
+    observacao: textoCp1252(500).pipe(
       z.string().trim().min(10, 'Diga como e quando a ciência foi colhida (pelo menos 10 caracteres).'),
     ),
   })

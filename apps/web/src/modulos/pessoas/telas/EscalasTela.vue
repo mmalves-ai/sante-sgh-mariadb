@@ -17,7 +17,7 @@ import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { RouterLink, useRouter } from 'vue-router';
 import { criarEscala, lerApoioEscala, lerEscalas } from '../api-escala.js';
-import { inteiroDe, proximaCompetencia } from '../escala-comum.js';
+import { inteiroDe, proximaCompetencia, rotuloCompetencia } from '../escala-comum.js';
 import ErroPessoas from '../componentes/ErroPessoas.vue';
 
 const { t } = useI18n();
@@ -219,7 +219,7 @@ function criar(): void {
           <tr v-for="e in lista.data.value.itens" :key="e.id" :data-testid="`escala-${e.id}`">
             <th scope="row">
               <RouterLink :to="`/pessoas/escala/${e.id}`" :data-testid="`abrir-escala-${e.id}`">{{
-                e.competencia
+                rotuloCompetencia(e.competencia)
               }}</RouterLink>
             </th>
             <td>{{ unidadeNome(e.unidade, e.unidadeNome) }}</td>

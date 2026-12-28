@@ -11,10 +11,14 @@
 // no validador oficial não pode ter a entrega registrada (como a receita não provada, POL-3). Nenhuma lista traz CPF,
 // NIS ou nome: vínculo (ID), matrícula, quantidades e valores agregados. Valores em centavos.
 import { z } from 'zod';
+import { dataDeCalendario } from '../data-calendario.js';
 import { textoCp1252 } from '../texto-cp1252.js';
 
 const competencia = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Competência no formato AAAA-MM.');
-const data = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data no formato AAAA-MM-DD.');
+const data = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Data no formato AAAA-MM-DD.')
+  .refine(dataDeCalendario, 'Data inexistente no calendário.');
 const smallint = z.coerce.number().int().min(0).max(32_767);
 const digitos = (n: number, rotulo: string) =>
   z.string().regex(new RegExp(`^\\d{${n}}$`), `${rotulo}: ${n} dígitos.`);

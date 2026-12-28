@@ -4,10 +4,11 @@
 import type { ContextoAnestesiaResposta } from '@sgh/contratos';
 import { SanteAlerta } from '@sgh/ui';
 import { useI18n } from 'vue-i18n';
+import { dataBr } from '../../agenda/formato.js';
 
 defineProps<{ contexto: ContextoAnestesiaResposta; exames?: boolean }>();
 const { t } = useI18n();
-const hora = (x: string) => x.replace('T', ' ').slice(0, 16);
+const hora = (x: string) => `${dataBr(x.slice(0, 10))} ${x.slice(11, 16)}`;
 </script>
 
 <template>
@@ -40,7 +41,7 @@ const hora = (x: string) => x.replace('T', ' ').slice(0, 16);
       <summary>{{ t('anestesia.cabecalho.examesRecentes') }} ({{ contexto.examesRecentes.length }})</summary>
       <ul>
         <li v-for="x in contexto.examesRecentes" :key="x.id">
-          {{ x.data ?? '—' }} · {{ x.exame }} ·
+          {{ x.data ? dataBr(x.data.slice(0, 10)) : '—' }} · {{ x.exame }} ·
           {{ x.liberado ? t('anestesia.cabecalho.exameLiberado') : t('anestesia.cabecalho.exameAguardando') }}
         </li>
       </ul>

@@ -56,3 +56,6 @@ export function inteiroDe(texto: string): number | null {
   if (!/^\d+$/.test(t)) return null;
   return Number(t);
 }
+
+/** A competência AAAA-MM como a tela mostra: MM/AAAA. */
+export const rotuloCompetencia = (c: string): string => `${c.slice(5, 7)}/${c.slice(0, 4)}`;

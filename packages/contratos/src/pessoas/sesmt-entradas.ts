@@ -3,6 +3,7 @@
 // dosimetria e exposição a quimioterápico. O mesmo Zod vale na tela e no servidor; o vínculo vai na URL. Nenhum campo
 // identifica paciente (a fonte do material biológico é só "conhecida" ou "desconhecida").
 import { z } from 'zod';
+import { dataDeCalendario } from '../data-calendario.js';
 import { textoCp1252 } from '../texto-cp1252.js';
 import { esquemaHora } from '../formatacao/hora.js';
 import {
@@ -18,14 +19,18 @@ import {
 
 const id = z.number().int().positive();
 const smallint = z.number().int().min(0).max(32_767);
-const data = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'Data no formato AAAA-MM-DD.');
+const data = z
+  .string()
+  .regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'Data no formato AAAA-MM-DD.')
+  .refine(dataDeCalendario, 'Data inexistente no calendário.');
 /** Instante local no fuso do estabelecimento (AAAA-MM-DDTHH:MM). */
 const instante = z
   .string()
   .regex(
     /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d$/,
     'Data e hora no formato AAAA-MM-DDTHH:MM.',
-  );
+  )
+  .refine((x) => dataDeCalendario(x.slice(0, 10)), 'Data inexistente no calendário.');
 const motivo = textoCp1252(400).pipe(z.string().min(10, 'Explique com pelo menos 10 caracteres.'));
 const textoOpcional = (n: number) => textoCp1252(n).nullable().default(null);
 

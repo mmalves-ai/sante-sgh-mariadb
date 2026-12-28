@@ -168,7 +168,7 @@ const faltando = computed(() =>
       </template>
     </fieldset>
 
-    <p v-if="!lista.data.value" role="status">{{ t('cirurgia.carregando') }}</p>
+    <p v-if="!lista.data.value && !lista.isError.value" role="status">{{ t('cirurgia.carregando') }}</p>
     <p v-else-if="lista.data.value.itens.length === 0" data-testid="textos-padrao-nenhum">
       {{ t('cirurgia.textosPadrao.nenhum') }}
     </p>
@@ -210,3 +210,4 @@ const faltando = computed(() =>
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style scoped src="../estilo-cirurgia.css"></style>

@@ -85,6 +85,7 @@ export const ACOES_REALIZADO: Readonly<Record<string, AcaoGravacao>> = {
   'pessoas.tarifa_plantao.gravada': {
     nome: 'pessoas.realizado.tarifa',
     tabelas: ['valor_hora_plantao', 'regra_repasse_plantao'],
+    configuracao: true,
   },
 };
 

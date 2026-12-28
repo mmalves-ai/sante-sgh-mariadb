@@ -16,6 +16,7 @@ import {
   type TxOperacao,
 } from '@sgh/nucleo';
 import { z } from 'zod';
+import { trilhaDoAtor } from '../../../porta-estabelecimento-propria.js';
 import type { TrilhaDaGravacao } from '../../exames/public-api.js';
 import { contextoDe, fusoDe } from './porta-escala-propria.js';
 
@@ -23,6 +24,8 @@ import { contextoDe, fusoDe } from './porta-escala-propria.js';
 export interface AcaoGravacao {
   readonly nome: string;
   readonly tabelas: readonly string[];
+  /** Cadastro (regime, tarifa): também o administrador da plataforma grava, com o login dele na trilha. */
+  readonly configuracao?: boolean;
 }
 
 /** O que a gravação acumula além das linhas: dados da trilha, eventos do outbox e pendências de modelo. */
@@ -35,7 +38,8 @@ export interface ExtrasGravacao {
 /** O código do evento auditável que a linha da trilha carrega (lido antes de gravar, sem o resultado). */
 export function eventoDaTrilha<T>(trilha: TrilhaDaGravacao | ((r: T) => TrilhaDaGravacao)): string | null {
   try {
-    const vazio = new Proxy({}, { get: () => undefined }) as T;
+    // O resultado de mentira aceita campo (r.id) e também virar texto (String(id), quando o resultado é o próprio id).
+    const vazio = new Proxy({}, { get: (_a, k) => (k === Symbol.toPrimitive ? () => '' : undefined) }) as T;
     const l = typeof trilha === 'function' ? trilha(vazio) : trilha;
     const d = l?.dadosDepois as Record<string, unknown> | undefined;
     return typeof d?.['evento'] === 'string' ? d['evento'] : null;
@@ -70,9 +74,16 @@ export async function gravarPorAcao<T>(
       'Sem estabelecimento',
       'Escolha o estabelecimento da sessão.',
     );
-  if (c.usuario === null || c.usuario === undefined)
-    throw new ErroOperacao(422, 'sem-usuario', 'Sem usuário', 'A gravação exige o usuário da sessão.');
-  const usuario = c.usuario;
+  const ator = trilhaDoAtor(c.usuario ?? null, (c as { readonly plataforma?: string }).plataforma);
+  if ((c.usuario === null || c.usuario === undefined) && !(acao.configuracao && ator.dados))
+    throw new ErroOperacao(
+      422,
+      'sem-usuario',
+      'Entre com um usuário do hospital',
+      'Esta gravação fica no nome de quem a fez: entre com um usuário do hospital.',
+    );
+  // O cadastro não guarda a pessoa em coluna própria; o 0 não existe em usuario e a chave estrangeira o recusaria.
+  const usuario = c.usuario ?? 0;
   let saida: { valor: T } | null = null;
   const extras: ExtrasGravacao = { dados: {}, eventos: [], pendentes: [] };
   const linha = () => (typeof trilha === 'function' ? (saida ? trilha(saida.valor) : null) : trilha);
@@ -102,6 +113,7 @@ export async function gravarPorAcao<T>(
       const dados = {
         ...base,
         ...extras.dados,
+        ...(ator.dados ?? {}),
         ...(extras.pendentes.length > 0 ? { pendentesDeModelo: extras.pendentes } : {}),
       };
       return { dados, motivo: linha()?.motivo ?? null };

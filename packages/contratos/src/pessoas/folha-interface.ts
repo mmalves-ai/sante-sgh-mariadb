@@ -16,6 +16,7 @@
 // O CPF é a chave que os dois sistemas têm em comum: vai no arquivo do lote e em nenhum outro lugar (nunca em log,
 // nunca em resposta de lista; convencoes.md §11). O nome do colaborador não vai: o sistema de folha já o tem.
 import { z } from 'zod';
+import { dataDeCalendario } from '../data-calendario.js';
 import { cpfValido } from '../validacao/cpf.js';
 
 /** Versão do leiaute do lote (sobe a cada mudança incompatível; o simulador do Pact confere). */
@@ -101,7 +102,10 @@ export const TETO_LINHAS_LOTE_FOLHA = 20_000;
 const id = z.number().int().positive();
 const smallint = z.number().int().min(0).max(32_767);
 const competencia = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Competência no formato AAAA-MM.');
-const data = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data no formato AAAA-MM-DD.');
+const data = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Data no formato AAAA-MM-DD.')
+  .refine(dataDeCalendario, 'Data inexistente no calendário.');
 const instante = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:\d{2})$/);
 const minutos = z
   .number()

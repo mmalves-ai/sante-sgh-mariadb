@@ -36,6 +36,7 @@ import {
   type TxOperacao,
 } from '@sgh/nucleo';
 import { z } from 'zod';
+import { trilhaDoAtor } from '../../../porta-estabelecimento-propria.js';
 import type { ContextoPortaM18, TrilhaDaGravacao } from '../../exames/public-api.js';
 import { civil, FUSO_PADRAO, relogioNoFuso } from '../../exames/relogio.js';
 import type {
@@ -342,7 +343,10 @@ export class PortaCargosPropria implements PortaCargos {
     trilha: TrilhaDaGravacao | ((r: T) => TrilhaDaGravacao),
     fn: (g: GravadorCargos) => Promise<T>,
   ): Promise<T> {
-    if (c.usuario === null) throw recusa('sem-usuario', 'A gravação de cargos exige o usuário da sessão.');
+    // O administrador da plataforma (sem conta no cliente) também mantém os cargos: o login dele vai na trilha.
+    const ator = trilhaDoAtor(c.usuario, (c as { readonly plataforma?: string }).plataforma);
+    if (c.usuario === null && !ator.dados)
+      throw recusa('sem-usuario', 'Entre de novo no sistema: a gravação de cargos guarda quem a fez.');
     let saida: { valor: T } | null = null;
     const extras: Extras = { motivo: null, dados: {} };
     const linha = () => (typeof trilha === 'function' ? (saida ? trilha(saida.valor) : null) : trilha);
@@ -361,7 +365,10 @@ export class PortaCargosPropria implements PortaCargos {
       trilha: () => {
         const depois = linha()?.dadosDepois;
         const base = depois && typeof depois === 'object' ? (depois as Record<string, unknown>) : {};
-        return { dados: { ...base, ...extras.dados }, motivo: extras.motivo ?? linha()?.motivo ?? null };
+        return {
+          dados: { ...base, ...extras.dados, ...(ator.dados ?? {}) },
+          motivo: extras.motivo ?? linha()?.motivo ?? null,
+        };
       },
     });
     const chave = `cargos:${randomUUID()}`;

@@ -7,11 +7,15 @@
 // pagamento), o S-1299 (fechamento dos periódicos do empregador, depois de todos aceitos) e o S-1298 (reabertura).
 // Nenhuma resposta traz CPF ou nome: vínculo (ID), matrícula, quantidades e valores agregados.
 import { z } from 'zod';
+import { dataDeCalendario } from '../data-calendario.js';
 import { textoCp1252 } from '../texto-cp1252.js';
 import type { PendenciaEsocial } from './folha-esocial.js';
 import type { TipoProcessoFolha } from './folha-calculo.js';
 
-const data = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data no formato AAAA-MM-DD.');
+const data = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Data no formato AAAA-MM-DD.')
+  .refine(dataDeCalendario, 'Data inexistente no calendário.');
 const id = z.coerce.number().int().positive();
 const smallint = z.coerce.number().int().min(0).max(32_767);
 const motivo = textoCp1252(200).pipe(z.string().trim().min(5, 'Informe o motivo (ao menos 5 letras).'));

@@ -2,6 +2,7 @@
 // participação, versões de POP e a ciência, o plantão realizado (registro, decisão, tarifa) e o lançamento no repasse.
 // O mesmo Zod vale na tela e no servidor; textos na faixa do CP1252 (retrocompatibilidade).
 import { z } from 'zod';
+import { dataDeCalendario } from '../data-calendario.js';
 import { textoCp1252 } from '../texto-cp1252.js';
 import {
   type AproveitamentoTreinamentoCodigo,
@@ -21,7 +22,10 @@ import {
 const id = z.number().int().positive();
 const smallint = z.number().int().min(0).max(32_767);
 const versao = z.number().int().min(0);
-const data = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'Data no formato AAAA-MM-DD.');
+const data = z
+  .string()
+  .regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'Data no formato AAAA-MM-DD.')
+  .refine(dataDeCalendario, 'Data inexistente no calendário.');
 const competencia = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Competência no formato AAAA-MM.');
 /** Instante local no fuso do estabelecimento (AAAA-MM-DDTHH:MM). */
 const instante = z
@@ -29,7 +33,8 @@ const instante = z
   .regex(
     /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d$/,
     'Data e hora no formato AAAA-MM-DDTHH:MM.',
-  );
+  )
+  .refine((x) => dataDeCalendario(x.slice(0, 10)), 'Data inexistente no calendário.');
 const motivo = textoCp1252(400).pipe(z.string().min(10, 'Explique com pelo menos 10 caracteres.'));
 const textoOpcional = (n: number) => textoCp1252(n).nullable().default(null);
 const codigo = textoCp1252(20).pipe(

@@ -92,6 +92,18 @@ export interface ConfiguracaoApoio {
   readonly semLiberacao?: boolean;
 }
 
+/** O aviso da funcionalidade desligada, concordando com o artigo do nome ("o ponto", "os treinamentos"). */
+export function textoNaoLiberado(nome: string): string {
+  const verbo = /^os /.test(nome)
+    ? 'foram liberados'
+    : /^as /.test(nome)
+      ? 'foram liberadas'
+      : /^o /.test(nome)
+        ? 'foi liberado'
+        : 'foi liberada';
+  return `${maiuscula(nome)} ainda não ${verbo} para gravar neste estabelecimento ou setor: as telas ficam em consulta. A liberação é feita pelo administrador em Funcionalidades por estabelecimento.`;
+}
+
 export class ApoioGravacao<G> {
   constructor(
     readonly cfg: ConfiguracaoApoio,
@@ -102,7 +114,7 @@ export class ApoioGravacao<G> {
   ) {}
 
   private get motivoDesligado(): string {
-    return `${maiuscula(this.cfg.nome)} ainda não foi liberada para gravar neste estabelecimento ou setor: as telas ficam em consulta. A liberação é feita pelo administrador em Funcionalidades por estabelecimento.`;
+    return textoNaoLiberado(this.cfg.nome);
   }
 
   private async dadosLiberacao(s: SessaoCadastro) {

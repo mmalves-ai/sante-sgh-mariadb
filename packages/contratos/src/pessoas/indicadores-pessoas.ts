@@ -4,6 +4,7 @@
 // em @sgh/dominio-pessoas (indicadores/indicadores-pessoas.ts); aqui ficam o vocabulário e o mesmo Zod da tela e do
 // servidor.
 import { z } from 'zod';
+import { dataDeCalendario } from '../data-calendario.js';
 
 /** Os seis indicadores do painel, na ordem em que aparecem. */
 export const INDICADORES_PESSOAS = [
@@ -28,7 +29,10 @@ export const FONTES_INDICADOR_PESSOAS = {
 } as const;
 export type FonteIndicadorPessoas = keyof typeof FONTES_INDICADOR_PESSOAS;
 
-const data = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'Data no formato AAAA-MM-DD.');
+const data = z
+  .string()
+  .regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'Data no formato AAAA-MM-DD.')
+  .refine(dataDeCalendario, 'Data inexistente no calendário.');
 
 /** Filtro do painel: o período (no máximo um ano) e, se quiser, a unidade e o setor. */
 export const esquemaFiltroIndicadoresPessoas = z

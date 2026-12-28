@@ -3,13 +3,17 @@
 // servidor. A tela nunca manda ID de usuário nem login para bloquear: o servidor resolve a pessoa pelo vínculo e
 // relê o estado de cada hospital (regra 2). CPF vai só como filtro exato (ficha, seção 4) e nunca volta inteiro.
 import { z } from 'zod';
+import { dataDeCalendario } from '../data-calendario.js';
 import { textoCp1252 } from '../texto-cp1252.js';
 import { cpfValido, somenteDigitos } from '../validacao/cpf.js';
 import { CODIGOS_TIPO_VINCULO, PARENTESCOS_DEPENDENTE, type TipoVinculo } from './vocabulario.js';
 
 const id = z.number().int().positive();
 const smallint = z.number().int().min(0).max(32_767);
-const data = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'Data no formato AAAA-MM-DD.');
+const data = z
+  .string()
+  .regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'Data no formato AAAA-MM-DD.')
+  .refine(dataDeCalendario, 'Data inexistente no calendário.');
 const motivo = textoCp1252(400).pipe(z.string().min(10, 'Explique com pelo menos 10 caracteres.'));
 
 /** CPF digitado com ou sem máscara: vira 11 dígitos e precisa ter os verificadores válidos. */

@@ -4,6 +4,7 @@
 // resposta traz CPF ou nome: só vínculo (ID), matrícula, contagens e somas (convencoes.md §11). O arquivo do lote, com o
 // CPF, só sai pela rota de download, com permissão sensível e trilha.
 import { z } from 'zod';
+import { dataDeCalendario } from '../data-calendario.js';
 import { textoCp1252 } from '../texto-cp1252.js';
 import type { DivergenciaLoteFolha, ResumoLoteFolha, SituacaoLoteFolha } from './folha-interface.js';
 
@@ -52,7 +53,10 @@ export const CODIGOS_RECUSA_RETORNO = [
 export type CodigoRecusaRetorno = (typeof CODIGOS_RECUSA_RETORNO)[number];
 
 const competencia = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Competência no formato AAAA-MM.');
-const data = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data no formato AAAA-MM-DD.');
+const data = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Data no formato AAAA-MM-DD.')
+  .refine(dataDeCalendario, 'Data inexistente no calendário.');
 const smallint = z.coerce.number().int().min(0).max(32_767);
 const id = z.coerce.number().int().positive();
 

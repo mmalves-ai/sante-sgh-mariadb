@@ -8,6 +8,7 @@
 //   - o atestado (dado de saúde, LGPD arts. 11 e 46) só se lê com finalidade, e cada leitura fica na trilha; o CID só com
 //     `pessoas.atestado.verCid` (restrita) e pedido expresso (D-W006-ATESTADO-LGPD).
 import { z } from 'zod';
+import { dataDeCalendario } from '../data-calendario.js';
 import { textoCp1252 } from '../texto-cp1252.js';
 import { esquemaInstanteEscala } from './escala-entradas.js';
 import { CODIGOS_TIPO_AJUSTE, type TipoAjuste } from './ponto-vocabulario.js';
@@ -46,7 +47,10 @@ export const TETO_ARQUIVO_ATESTADO = 10_485_760;
 const id = z.number().int().positive();
 const idTexto = z.coerce.number().int().positive();
 const versao = z.number().int().min(0);
-const data = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'Data no formato AAAA-MM-DD.');
+const data = z
+  .string()
+  .regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'Data no formato AAAA-MM-DD.')
+  .refine(dataDeCalendario, 'Data inexistente no calendário.');
 const motivo = textoCp1252(400).pipe(z.string().trim().min(10, 'Explique com pelo menos 10 caracteres.'));
 const observacaoOpcional = textoCp1252(400)
   .transform((s) => s.trim() || null)

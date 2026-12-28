@@ -375,3 +375,4 @@ const gravarPermissao = () =>
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style scoped src="../estilo-cirurgia.css"></style>

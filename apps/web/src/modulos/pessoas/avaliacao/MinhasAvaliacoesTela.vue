@@ -235,7 +235,7 @@ async function darCiencia(): Promise<void> {
         <SanteCampoTexto
           v-model="observacao"
           :rotulo="t('pessoas.avaliacao.minhas.observacao')"
-          :max-bytes="2000"
+          :max-bytes="500"
           multilinha
           data-testid="minha-ciencia-observacao"
         />

@@ -6,6 +6,7 @@
 // As chaves ficam em SGH_CFG_LIBERACAO (M04, expandida no M08 com o tipo `recurso`, o grupo e o lote); os
 // pré-requisitos em SGH_CFG_PREREQUISITO (situação, validade e evidência sem segredo; o certificado em si
 // fica no cofre). As chaves de OPERAÇÃO (gravação no legado) são as do catálogo docs/operacoes/catalogo.
+import { dataDeCalendario } from '../data-calendario.js';
 import { z } from 'zod';
 import { CATALOGOS, chaveResponsavelCatalogo } from '../catalogo/definicoes.js';
 import { chaveLiberacaoRelatorio, RELATORIOS_CATALOGO } from '../relatorio/catalogo.js';
@@ -2941,15 +2942,6 @@ const valorEscopo = textoCp1252(40)
 /** Linha de ESTADO.md › Autorizações (texto que o banco grava em WIN1252). */
 const referenciaAutorizacao = textoCp1252(200).pipe(z.string().min(3));
 
-/** Data de calendário AAAA-MM-DD que existe (2026-13-45 e 2026-02-30 são recusadas no contrato). */
-export function dataDeCalendario(v: string): boolean {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
-  if (!m) return false;
-  const [a, me, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  const x = new Date(Date.UTC(a, me - 1, d));
-  return x.getUTCFullYear() === a && x.getUTCMonth() === me - 1 && x.getUTCDate() === d;
-}
-
 export const esquemaChaveDescrita = z.object({
   escopo: z.enum(ESCOPOS_LIBERACAO),
   valor: z.string(),
@@ -3049,3 +3041,5 @@ export const esquemaResultadoLiberacao = z.object({
   destino: z.enum(['legado', 'memoria']),
 });
 export type ResultadoLiberacao = z.infer<typeof esquemaResultadoLiberacao>;
+
+export { dataDeCalendario };
