@@ -11,6 +11,7 @@ import ErroFaturamento from '../../faturamento/componentes/ErroFaturamento.vue';
 import MensagemFaturamento from '../../faturamento/componentes/MensagemFaturamento.vue';
 import { aprovarTitulo, lerFilaAprovacao, novaChave } from '../api-financeiro.js';
 import { data, reais, usarFinanceiro } from '../usar-financeiro.js';
+import { nomeDaAprovacao } from '../regras-tela.js';
 
 const { t } = useI18n();
 const qc = useQueryClient();
@@ -42,7 +43,7 @@ async function aprovar(id: number) {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="ap-titulo" data-testid="tela-fin-aprovacao">
+  <section class="tela-agenda tela-formularios" aria-labelledby="ap-titulo" data-testid="tela-fin-aprovacao">
     <h1 id="ap-titulo">{{ t('financeiro.aprovacao.titulo') }}</h1>
     <p>{{ t('financeiro.aprovacao.texto') }}</p>
     <AvisoFaturamento :motivo="motivoFuncionalidade('contasPagar')" />
@@ -83,7 +84,7 @@ async function aprovar(id: number) {
           <td>{{ reais(x.valor) }}</td>
           <td>{{ x.lancadoPor }}</td>
           <td>{{ x.feitas }} / {{ x.exigidas }}</td>
-          <td>{{ x.permissaoDaFaixa ?? '—' }}</td>
+          <td>{{ nomeDaAprovacao(x.permissaoDaFaixa) }}</td>
           <td>
             <template v-if="x.feitas < x.exigidas">
               <label :for="`ap-obs-${x.id}`" class="visualmente-oculto">{{
@@ -113,5 +114,6 @@ async function aprovar(id: number) {
   </section>
 </template>
 
+<style src="../componentes/estilo-formularios.css"></style>
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
 <style src="../componentes/estilo-financeiro.css"></style>

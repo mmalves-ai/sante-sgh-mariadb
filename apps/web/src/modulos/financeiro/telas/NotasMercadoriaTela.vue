@@ -319,7 +319,11 @@ async function abrirDanfe(n: NotaMercadoriaTela) {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="nfe-titulo" data-testid="tela-fin-nota-mercadoria">
+  <section
+    class="tela-agenda tela-formularios"
+    aria-labelledby="nfe-titulo"
+    data-testid="tela-fin-nota-mercadoria"
+  >
     <h1 id="nfe-titulo">{{ t('financeiro.notaMercadoria.titulo') }}</h1>
     <p>{{ t('financeiro.notaMercadoria.texto') }}</p>
     <p v-if="apoio.data.value?.destino === 'simulador'" data-testid="nfe-simulador">
@@ -738,3 +742,7 @@ async function abrirDanfe(n: NotaMercadoriaTela) {
     </form>
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="../componentes/estilo-financeiro.css"></style>
+<style src="../componentes/estilo-formularios.css"></style>

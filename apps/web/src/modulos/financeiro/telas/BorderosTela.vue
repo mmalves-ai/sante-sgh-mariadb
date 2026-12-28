@@ -96,7 +96,7 @@ async function pagar() {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="bd-titulo" data-testid="tela-fin-borderos">
+  <section class="tela-agenda tela-formularios" aria-labelledby="bd-titulo" data-testid="tela-fin-borderos">
     <h1 id="bd-titulo">{{ t('financeiro.borderos.titulo') }}</h1>
     <p>{{ t('financeiro.borderos.texto') }}</p>
     <AvisoFaturamento :motivo="motivoFuncionalidade('contasPagar')" />
@@ -242,5 +242,6 @@ async function pagar() {
   </section>
 </template>
 
+<style src="../componentes/estilo-formularios.css"></style>
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
 <style src="../componentes/estilo-financeiro.css"></style>

@@ -12,6 +12,7 @@ import { useI18n } from 'vue-i18n';
 import ErroFaturamento from '../../faturamento/componentes/ErroFaturamento.vue';
 import { lerDre, lerIndicadores, listarApropriacoes } from '../api-financeiro.js';
 import { data, num, reais, usarFinanceiro } from '../usar-financeiro.js';
+import { periodoLegivel } from '../regras-tela.js';
 
 const { t } = useI18n();
 const { tem, apoio } = usarFinanceiro();
@@ -54,7 +55,7 @@ const valorIndicador = (v: number, u: string) => (u === '%' ? `${num(v)}%` : num
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="gr-titulo" data-testid="tela-fin-gerencial">
+  <section class="tela-agenda tela-formularios" aria-labelledby="gr-titulo" data-testid="tela-fin-gerencial">
     <h1 id="gr-titulo">{{ t('financeiro.gerencial.titulo') }}</h1>
     <p>{{ t('financeiro.gerencial.texto') }}</p>
     <form class="filtros" @submit.prevent="pedido = { ...filtro }">
@@ -96,7 +97,7 @@ const valorIndicador = (v: number, u: string) => (u === '%' ? `${num(v)}%` : num
         </thead>
         <tbody>
           <tr v-for="l in dre.data.value.linhas" :key="l.mes">
-            <td>{{ l.mes }}</td>
+            <td>{{ periodoLegivel(l.mes) }}</td>
             <td>{{ reais(l.receitaCompetencia) }}</td>
             <td>{{ reais(l.glosaAceita) }}</td>
             <td>{{ reais(l.receitaLiquidaCompetencia) }}</td>
@@ -210,5 +211,6 @@ const valorIndicador = (v: number, u: string) => (u === '%' ? `${num(v)}%` : num
   </section>
 </template>
 
+<style src="../componentes/estilo-formularios.css"></style>
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
 <style src="../componentes/estilo-financeiro.css"></style>

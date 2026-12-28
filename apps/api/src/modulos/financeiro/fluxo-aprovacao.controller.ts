@@ -63,14 +63,13 @@ export class FluxoAprovacaoController {
 
   private ler<T>(
     req: RequisicaoAutorizada,
-    fn: (l: Leitor, est: number, usuario: number) => Promise<T>,
+    fn: (l: Leitor, est: number, usuario: number | null) => Promise<T>,
   ): Promise<T> {
     const s = sessaoDe(req);
     const est = s.porta.estabelecimento;
     if (!this.nucleo) throw new ErroProblema('indisponivel', 503, 'Banco do cliente indisponível');
     if (est === null) throw new ErroProblema('entrada-invalida', 409, 'Escolha o estabelecimento da sessão');
     const usuario = s.porta.usuario;
-    if (usuario === null) throw new ErroProblema('nao-autenticado', 401, 'Sessão necessária');
     return this.nucleo.lerSomente(
       { ...s.porta, correlacao: (s.porta.correlacao || 'financeiro').slice(0, 64) },
       (l) => fn(l, est, usuario),
@@ -166,7 +165,10 @@ export class FluxoAprovacaoController {
   @Get('pendencias')
   @Permissao(PERM.decidir)
   pendencias(@Req() req: RequisicaoAutorizada) {
-    return this.ler(req, (l, est, usuario) => pendenciasDoAprovador(l, est, usuario));
+    // O administrador da plataforma não é aprovador de etapa nenhuma: a fila dele é vazia (não é sessão encerrada).
+    return this.ler(req, async (l, est, usuario) =>
+      usuario === null ? [] : pendenciasDoAprovador(l, est, usuario),
+    );
   }
 
   @Post('decidir')

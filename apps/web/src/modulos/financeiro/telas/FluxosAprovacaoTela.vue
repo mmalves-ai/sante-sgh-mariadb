@@ -271,7 +271,11 @@ const faixa = (min: number, max: number | null) =>
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="fla-titulo" data-testid="tela-fin-fluxos-aprovacao">
+  <section
+    class="tela-agenda tela-formularios"
+    aria-labelledby="fla-titulo"
+    data-testid="tela-fin-fluxos-aprovacao"
+  >
     <h1 id="fla-titulo">{{ tx('titulo') }}</h1>
     <p>{{ tx('texto') }}</p>
     <MensagemFaturamento :texto="mensagem" />
@@ -619,6 +623,9 @@ const faixa = (min: number, max: number | null) =>
   </section>
 </template>
 
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="../componentes/estilo-financeiro.css"></style>
+<style src="../componentes/estilo-formularios.css"></style>
 <style scoped>
 .etapa {
   border: 1px solid var(--sgh-borda);

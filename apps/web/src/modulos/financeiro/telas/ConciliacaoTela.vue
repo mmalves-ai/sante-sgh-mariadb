@@ -101,7 +101,11 @@ const atribuir = (id: number) =>
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="cb-titulo" data-testid="tela-fin-conciliacao">
+  <section
+    class="tela-agenda tela-formularios"
+    aria-labelledby="cb-titulo"
+    data-testid="tela-fin-conciliacao"
+  >
     <h1 id="cb-titulo">{{ t('financeiro.conciliacao.titulo') }}</h1>
     <p>{{ t('financeiro.conciliacao.texto') }}</p>
     <AvisoFaturamento :motivo="motivoFuncionalidade('tesouraria')" />
@@ -275,5 +279,6 @@ const atribuir = (id: number) =>
   </section>
 </template>
 
+<style src="../componentes/estilo-formularios.css"></style>
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
 <style src="../componentes/estilo-financeiro.css"></style>

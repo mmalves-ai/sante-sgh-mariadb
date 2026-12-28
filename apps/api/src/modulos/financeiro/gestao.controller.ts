@@ -225,7 +225,6 @@ export class GestaoFinanceiroController {
     const mem = this.estMemoria(req);
     if (mem !== null) return tiposDocumentoReceberMemoria(mem, sessaoDe(req).login);
     const usuario = sessaoDe(req).porta.usuario;
-    if (usuario === null) throw new ErroProblema('nao-autenticado', 401, 'Sessão necessária');
     return this.ler(req, (l, est) => tiposDocumentoReceberDoUsuario(l, est, usuario));
   }
 

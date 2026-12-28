@@ -12,7 +12,7 @@ const lista = useQuery({ queryKey: ['financeiro', 'convenios'], queryFn: () => c
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="cc-titulo" data-testid="tela-fin-convenios">
+  <section class="tela-agenda tela-formularios" aria-labelledby="cc-titulo" data-testid="tela-fin-convenios">
     <h1 id="cc-titulo">{{ t('financeiro.convenios.titulo') }}</h1>
     <p>{{ t('financeiro.convenios.texto') }}</p>
     <ErroFaturamento v-if="lista.error.value" :erro="lista.error.value" />
@@ -43,5 +43,6 @@ const lista = useQuery({ queryKey: ['financeiro', 'convenios'], queryFn: () => c
   </section>
 </template>
 
+<style src="../componentes/estilo-formularios.css"></style>
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
 <style src="../componentes/estilo-financeiro.css"></style>

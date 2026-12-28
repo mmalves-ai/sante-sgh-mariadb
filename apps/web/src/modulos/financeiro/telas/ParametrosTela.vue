@@ -11,6 +11,7 @@ import ErroFaturamento from '../../faturamento/componentes/ErroFaturamento.vue';
 import MensagemFaturamento from '../../faturamento/componentes/MensagemFaturamento.vue';
 import { lerAlcadas, novaChave, salvarAlcada } from '../api-financeiro.js';
 import { data, reais, usarFinanceiro } from '../usar-financeiro.js';
+import { nomeDaAprovacao } from '../regras-tela.js';
 
 const { t } = useI18n();
 const qc = useQueryClient();
@@ -42,8 +43,11 @@ const aprovacoes = [
   { valor: '2', rotulo: '2' },
 ];
 const permissoes = [
-  { valor: 'financeiro.tituloPagar.aprovar', rotulo: 'financeiro.tituloPagar.aprovar' },
-  { valor: 'financeiro.tituloPagar.aprovarDiretoria', rotulo: 'financeiro.tituloPagar.aprovarDiretoria' },
+  { valor: 'financeiro.tituloPagar.aprovar', rotulo: nomeDaAprovacao('financeiro.tituloPagar.aprovar') },
+  {
+    valor: 'financeiro.tituloPagar.aprovarDiretoria',
+    rotulo: nomeDaAprovacao('financeiro.tituloPagar.aprovarDiretoria'),
+  },
 ];
 function editar(f?: (typeof faixas.data.value & object)[number]) {
   Object.assign(
@@ -100,7 +104,7 @@ async function salvar() {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="pr-titulo" data-testid="tela-fin-parametros">
+  <section class="tela-agenda tela-formularios" aria-labelledby="pr-titulo" data-testid="tela-fin-parametros">
     <h1 id="pr-titulo">{{ t('financeiro.parametros.titulo') }}</h1>
     <p>{{ t('financeiro.parametros.texto') }}</p>
     <p>
@@ -137,9 +141,9 @@ async function salvar() {
           <td>{{ reais(f.valorDe) }}</td>
           <td>{{ f.valorAte === null ? '—' : reais(f.valorAte) }}</td>
           <td>{{ f.centroCusto ?? t('financeiro.todos') }}</td>
-          <td>{{ f.tipoCredor ?? t('financeiro.todos') }}</td>
+          <td>{{ tipos.find((x) => x.valor === (f.tipoCredor ?? ''))?.rotulo ?? f.tipoCredor }}</td>
           <td>{{ f.aprovacoes }}</td>
-          <td>{{ f.permissao }}</td>
+          <td>{{ nomeDaAprovacao(f.permissao) }}</td>
           <td>{{ data(f.vigenciaInicio) }}{{ f.vigenciaFim ? ` — ${data(f.vigenciaFim)}` : '' }}</td>
           <td>{{ f.ativa ? t('financeiro.sim') : t('financeiro.nao') }}</td>
           <td>
@@ -225,5 +229,6 @@ async function salvar() {
   </section>
 </template>
 
+<style src="../componentes/estilo-formularios.css"></style>
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
 <style src="../componentes/estilo-financeiro.css"></style>

@@ -27,7 +27,7 @@ function consultar() {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="en-titulo" data-testid="tela-fin-entradas">
+  <section class="tela-agenda tela-formularios" aria-labelledby="en-titulo" data-testid="tela-fin-entradas">
     <h1 id="en-titulo">{{ t('financeiro.entradas.titulo') }}</h1>
     <p>{{ t('financeiro.entradas.texto') }}</p>
     <p>
@@ -78,5 +78,6 @@ function consultar() {
   </section>
 </template>
 
+<style src="../componentes/estilo-formularios.css"></style>
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
 <style src="../componentes/estilo-financeiro.css"></style>

@@ -210,6 +210,8 @@ const quando = (iso: string) => `${data(iso.slice(0, 10))} ${iso.slice(11, 16)}`
   </section>
 </template>
 
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="../componentes/estilo-financeiro.css"></style>
 <style scoped>
 .cartoes {
   list-style: none;

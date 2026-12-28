@@ -30,6 +30,7 @@ import {
   registrarEntradaServico,
 } from '../api-entrada-servico.js';
 import { data, reais, usarFinanceiro } from '../usar-financeiro.js';
+import { periodoLegivel } from '../regras-tela.js';
 
 const PERM_LANCAR = 'financeiro.entradaServico.lancar';
 const SITUACOES = ['aberta', 'concluida', 'cancelada'] as const;
@@ -349,7 +350,11 @@ async function cancelar() {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="es-titulo" data-testid="tela-fin-entrada-servico">
+  <section
+    class="tela-agenda tela-formularios"
+    aria-labelledby="es-titulo"
+    data-testid="tela-fin-entrada-servico"
+  >
     <h1 id="es-titulo">{{ t('financeiro.entradaServico.titulo') }}</h1>
     <p>{{ t('financeiro.entradaServico.texto') }}</p>
     <MensagemFaturamento :texto="mensagem" />
@@ -659,7 +664,7 @@ async function cancelar() {
       <template v-if="detalhe.data.value">
         <p>
           {{ detalhe.data.value.fornecedor }} · {{ data(detalhe.data.value.emissao ?? '') }} ·
-          {{ detalhe.data.value.competencia }}
+          {{ periodoLegivel(detalhe.data.value.competencia) }}
         </p>
         <table class="tabela" data-testid="es-detalhe-itens">
           <thead>
@@ -767,3 +772,7 @@ async function cancelar() {
     </form>
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="../componentes/estilo-financeiro.css"></style>
+<style src="../componentes/estilo-formularios.css"></style>

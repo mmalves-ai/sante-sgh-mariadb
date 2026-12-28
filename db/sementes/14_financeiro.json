@@ -135,5 +135,88 @@
       "forma_apuracao": "por_pagamento",
       "incidencia": "retido"
     }
+  ],
+  "tipo_credor": [
+    {
+      "codigo": "fornecedor",
+      "descricao": "Fornecedor",
+      "natureza": "fornecedor",
+      "sentido": "pagar"
+    },
+    {
+      "codigo": "medico",
+      "descricao": "Médico",
+      "natureza": "medico",
+      "sentido": "pagar"
+    },
+    {
+      "codigo": "empresa_medica",
+      "descricao": "Empresa médica",
+      "natureza": "prestador",
+      "sentido": "pagar"
+    },
+    {
+      "codigo": "folha",
+      "descricao": "Folha de pagamento",
+      "natureza": "folha",
+      "sentido": "pagar"
+    },
+    {
+      "codigo": "colaborador",
+      "descricao": "Colaborador",
+      "natureza": "outro",
+      "sentido": "pagar"
+    },
+    {
+      "codigo": "tributos",
+      "descricao": "Tributos e encargos",
+      "natureza": "tributo",
+      "sentido": "pagar"
+    }
+  ],
+  "tipo_lancamento_bancario": [
+    {
+      "codigo": "tarifa",
+      "descricao": "Tarifa e outros débitos da conta",
+      "sentido": "debito",
+      "tarifa": true
+    },
+    {
+      "codigo": "fechamento_caixa",
+      "descricao": "Fechamento de caixa",
+      "sentido": "credito",
+      "uso_caixa": true
+    },
+    {
+      "codigo": "transferencia",
+      "descricao": "Transferência entre contas",
+      "sentido": "transferencia",
+      "transferencia": true
+    },
+    {
+      "codigo": "credito_avulso",
+      "descricao": "Crédito avulso",
+      "sentido": "credito"
+    },
+    {
+      "codigo": "debito_avulso",
+      "descricao": "Débito avulso",
+      "sentido": "debito"
+    },
+    {
+      "codigo": "pagamento_titulo",
+      "descricao": "Pagamento de título",
+      "sentido": "debito"
+    },
+    {
+      "codigo": "recebimento_titulo",
+      "descricao": "Recebimento de título",
+      "sentido": "credito"
+    },
+    {
+      "codigo": "coparticipacao",
+      "descricao": "Coparticipação descontada em folha",
+      "sentido": "credito"
+    }
   ]
 }

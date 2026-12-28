@@ -20,7 +20,11 @@ const pdf = computed(() => urlDemonstrativoPdf(Number(props.apuracao), Number(pr
 </script>
 
 <template>
-  <section class="tela-agenda tela-repasse" aria-labelledby="dm-titulo" data-testid="tela-rep-demonstrativo">
+  <section
+    class="tela-agenda tela-repasse tela-formularios"
+    aria-labelledby="dm-titulo"
+    data-testid="tela-rep-demonstrativo"
+  >
     <h1 id="dm-titulo">{{ t('repasse.apuracao.demonstrativo') }}</h1>
     <p>
       <RouterLink to="/repasse/apuracao">{{ t('repasse.apuracao.titulo') }}</RouterLink>
@@ -67,4 +71,6 @@ const pdf = computed(() => urlDemonstrativoPdf(Number(props.apuracao), Number(pr
   </section>
 </template>
 
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="../../financeiro/componentes/estilo-formularios.css"></style>
 <style src="../estilo-repasse.css"></style>

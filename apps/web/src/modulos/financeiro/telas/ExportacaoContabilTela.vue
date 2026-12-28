@@ -65,7 +65,7 @@ async function exportar() {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="ec-titulo" data-testid="tela-fin-contabil">
+  <section class="tela-agenda tela-formularios" aria-labelledby="ec-titulo" data-testid="tela-fin-contabil">
     <h1 id="ec-titulo">{{ t('financeiro.contabil.titulo') }}</h1>
     <p>{{ t('financeiro.contabil.texto') }}</p>
     <AvisoFaturamento :motivo="motivoFuncionalidade('fiscal')" />
@@ -101,5 +101,6 @@ async function exportar() {
   </section>
 </template>
 
+<style src="../componentes/estilo-formularios.css"></style>
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
 <style src="../componentes/estilo-financeiro.css"></style>

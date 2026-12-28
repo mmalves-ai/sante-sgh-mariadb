@@ -130,7 +130,11 @@ async function emitir() {
 </script>
 
 <template>
-  <section class="tela-agenda tela-repasse" aria-labelledby="rp-titulo" data-testid="tela-rep-rpa">
+  <section
+    class="tela-agenda tela-repasse tela-formularios"
+    aria-labelledby="rp-titulo"
+    data-testid="tela-rep-rpa"
+  >
     <h1 id="rp-titulo">{{ t('repasse.rpa.titulo') }}</h1>
     <p>
       <RouterLink to="/cadastros/dominios/grupo/repasseRpa" data-testid="rp-eventos">{{
@@ -291,4 +295,6 @@ async function emitir() {
   </section>
 </template>
 
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="../../financeiro/componentes/estilo-formularios.css"></style>
 <style src="../estilo-repasse.css"></style>

@@ -281,7 +281,7 @@ const enviarAdministradora = () =>
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="ct-titulo" data-testid="tela-fin-cartao">
+  <section class="tela-agenda tela-formularios" aria-labelledby="ct-titulo" data-testid="tela-fin-cartao">
     <h1 id="ct-titulo">{{ t('financeiro.cartao.titulo') }}</h1>
     <p>{{ t('financeiro.cartao.texto') }}</p>
     <p v-if="tem('financeiro.fluxoCaixa.ler')">
@@ -645,5 +645,6 @@ const enviarAdministradora = () =>
   </section>
 </template>
 
+<style src="../componentes/estilo-formularios.css"></style>
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
 <style src="../componentes/estilo-financeiro.css"></style>

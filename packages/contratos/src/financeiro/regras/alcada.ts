@@ -68,9 +68,9 @@ export function alcadaAplicavel(
 export function conferirFaixas(faixas: readonly FaixaAlcada[]): RecusaFinanceiro | null {
   for (const f of faixas) {
     if (f.valorAte !== null && f.valorAte < f.valorDe)
-      return recusaFin('faixa-invertida', `A faixa ${f.id} termina antes de começar.`, ['valorAte']);
+      return recusaFin('faixa-invertida', 'O valor final da faixa é menor que o inicial.', ['valorAte']);
     if (f.vigenciaFim !== null && f.vigenciaFim < f.vigenciaInicio)
-      return recusaFin('vigencia-invertida', `A vigência da faixa ${f.id} termina antes de começar.`, [
+      return recusaFin('vigencia-invertida', 'O fim da vigência da faixa vem antes do início.', [
         'vigenciaFim',
       ]);
   }
@@ -86,7 +86,7 @@ export function conferirFaixas(faixas: readonly FaixaAlcada[]): RecusaFinanceiro
       if (valor && tempo)
         return recusaFin(
           'faixas-sobrepostas',
-          `As faixas ${a.id} e ${b.id} se sobrepõem no valor e na vigência.`,
+          'Já existe uma faixa ativa para este valor e este período, com o mesmo centro de custo e tipo de credor.',
           ['valorDe', 'valorAte'],
         );
     }

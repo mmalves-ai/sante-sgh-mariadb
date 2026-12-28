@@ -196,7 +196,7 @@ const ajustavel = computed(() => situacao.value === 'aberta' || situacao.value =
 </script>
 
 <template>
-  <section class="tela" data-testid="tela-lalur" :aria-label="k('titulo')">
+  <section class="tela tela-formularios" data-testid="tela-lalur" :aria-label="k('titulo')">
     <h1>{{ k('titulo') }}</h1>
     <p>{{ k('explicacao') }}</p>
     <MensagemErro v-if="apoio.isError.value" :erro="apoio.error.value" />
@@ -581,6 +581,7 @@ const ajustavel = computed(() => situacao.value === 'aberta' || situacao.value =
   </section>
 </template>
 
+<style src="../financeiro/componentes/estilo-formularios.css"></style>
 <style scoped>
 .formulario {
   display: flex;

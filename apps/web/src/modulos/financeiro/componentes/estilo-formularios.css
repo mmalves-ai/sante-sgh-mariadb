@@ -1,0 +1,59 @@
+/* Formulários das telas do financeiro, do repasse, da contabilidade e do orçamento: rótulo em cima do campo, campos
+   afastados e alinhados pela base, blocos (títulos, listas, tabelas, mensagens) na linha inteira. Vale para a tela com
+   a classe .tela-formularios; :where() deixa o estilo próprio da tela prevalecer. */
+:where(.tela-formularios)
+  :where(form, fieldset, .filtros, .formulario, .acoes, .aprovador, fieldset > div):where(:not(td)) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sgh-espaco-2);
+  align-items: flex-end;
+}
+:where(.tela-formularios) :where(form, .filtros, .formulario) {
+  margin-block: var(--sgh-espaco-2);
+}
+:where(.tela-formularios)
+  :where(form, fieldset, .formulario)
+  > :where(h2, h3, p, ul, dl, table, section, fieldset, .problemas) {
+  flex-basis: 100%;
+  margin-block: 0;
+}
+:where(.tela-formularios) label {
+  display: inline-block;
+  max-width: 100%;
+  font-weight: 600;
+}
+:where(.tela-formularios)
+  label
+  > :where(input:not([type='checkbox'], [type='radio']), textarea, .sgh-selecao) {
+  display: block;
+  margin-top: var(--sgh-espaco-1);
+  font-weight: 400;
+}
+:where(.tela-formularios) label:has(> :is(input[type='checkbox'], input[type='radio'])) {
+  display: inline-flex;
+  gap: var(--sgh-espaco-1);
+  align-items: center;
+  min-height: var(--sgh-alvo-minimo);
+  font-weight: 400;
+}
+:where(.tela-formularios) .campo:not(label, fieldset) {
+  display: inline-flex;
+  flex-direction: column;
+  gap: var(--sgh-espaco-1);
+  max-width: 100%;
+}
+:where(.tela-formularios) .campo:not(label, fieldset) > input {
+  margin-top: 0;
+}
+/* Botão solto na tela em coluna: na largura do texto. */
+:where(.tela-formularios) > button {
+  align-self: flex-start;
+}
+:where(.tela-formularios) :is(.visualmente-oculto, .oculto, .sr-only) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

@@ -33,6 +33,7 @@ import {
   salvarProjeto,
 } from './api-projeto-resultado.js';
 import ErroOrcamento from './ErroOrcamento.vue';
+import { periodoLegivel } from '../financeiro/regras-tela.js';
 
 const { t } = useI18n();
 const cliente = useQueryClient();
@@ -356,7 +357,11 @@ function estornar(id: number, v: number) {
 </script>
 
 <template>
-  <section class="tela-projetos" aria-labelledby="prj-titulo" data-testid="tela-projetos-resultado">
+  <section
+    class="tela-projetos tela-formularios"
+    aria-labelledby="prj-titulo"
+    data-testid="tela-projetos-resultado"
+  >
     <h1 id="prj-titulo">{{ t(`${D}.titulo`) }}</h1>
     <p>{{ t(`${D}.texto`) }}</p>
     <p>
@@ -798,7 +803,7 @@ function estornar(id: number, v: number) {
         </thead>
         <tbody>
           <tr v-for="a in detalhe.data.value.apropriacoes" :key="a.id" :data-testid="`prj-apr-linha-${a.id}`">
-            <td>{{ a.data }}</td>
+            <td>{{ periodoLegivel(a.data) }}</td>
             <td>{{ t(`${D}.origens.${a.origem}`) }}</td>
             <td>{{ t(`${D}.naturezas.${a.natureza}`) }}</td>
             <td>{{ a.etapa ?? '' }}</td>
@@ -838,6 +843,7 @@ function estornar(id: number, v: number) {
   </section>
 </template>
 
+<style src="../financeiro/componentes/estilo-formularios.css"></style>
 <style scoped>
 .grade {
   display: flex;

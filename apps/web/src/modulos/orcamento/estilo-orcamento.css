@@ -127,3 +127,12 @@ summary {
   padding-block: 0.25rem;
   cursor: pointer;
 }
+
+/* Botão na grade dos campos: na largura do texto, sem esticar pela coluna. */
+.campos > .p-button {
+  justify-self: start;
+}
+/* Na linha em que há campo com contador embaixo, os outros sobem a altura dele: as caixas ficam na mesma linha. */
+.campos:has(.sgh-campo__rodape) > :not(:has(.sgh-campo__rodape)) {
+  margin-bottom: calc(var(--sgh-fonte-pequena) * 1.4 + var(--sgh-espaco-1));
+}

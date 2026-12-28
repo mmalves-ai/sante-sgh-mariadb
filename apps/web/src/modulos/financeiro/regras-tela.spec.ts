@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { dividirParcelas, paraCsv, somarDias, somarMeses } from './regras-tela.js';
+import {
+  dividirParcelas,
+  nomeDaAprovacao,
+  paraCsv,
+  periodoLegivel,
+  somarDias,
+  somarMeses,
+} from './regras-tela.js';
 
 describe('regras das telas do financeiro', () => {
   it('divide o valor em parcelas iguais em centavos, com a diferença na última', () => {
@@ -36,5 +43,20 @@ describe('regras das telas do financeiro', () => {
         ],
       ),
     ).toBe('a;b\r\n"x;y";1,5\r\nz;2');
+  });
+});
+
+describe('datas e aprovação legíveis na tela', () => {
+  it('dia e mês no formato brasileiro; o que não é data fica como está', () => {
+    expect(periodoLegivel('2028-02-29')).toBe('29/02/2028');
+    expect(periodoLegivel('2026-12')).toBe('12/2026');
+    expect(periodoLegivel('2026-12-31T23:59:00.000Z')).toBe('31/12/2026');
+    expect(periodoLegivel('Semana 50')).toBe('Semana 50');
+    expect(periodoLegivel(null)).toBe('');
+  });
+  it('a permissão da faixa aparece pelo nome, nunca pelo código', () => {
+    expect(nomeDaAprovacao('financeiro.tituloPagar.aprovar')).toBe('Aprovação do setor');
+    expect(nomeDaAprovacao('financeiro.tituloPagar.aprovarDiretoria')).toBe('Aprovação da diretoria');
+    expect(nomeDaAprovacao(null)).toBe('—');
   });
 });

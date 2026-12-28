@@ -19,6 +19,7 @@ import VariavelFaixaRepasse from '../componentes/VariavelFaixaRepasse.vue';
 import RegraPlantaoRepasse from '../componentes/RegraPlantaoRepasse.vue';
 import { decidirRegra, lerRegras, lerVersoes, novaChave, proporRegra, simular } from '../api-repasse.js';
 import { opcoes, reais, usarRepasse } from '../usar-repasse.js';
+import { periodoLegivel } from '../../financeiro/regras-tela.js';
 
 const { t } = useI18n();
 const qc = useQueryClient();
@@ -209,7 +210,11 @@ const regraTexto = (p: VersaoRegraResposta['proposta']) =>
 </script>
 
 <template>
-  <section class="tela-agenda tela-repasse" aria-labelledby="rg-titulo" data-testid="tela-rep-regras">
+  <section
+    class="tela-agenda tela-repasse tela-formularios"
+    aria-labelledby="rg-titulo"
+    data-testid="tela-rep-regras"
+  >
     <h1 id="rg-titulo">{{ t('repasse.regras.titulo') }}</h1>
     <p>
       <RouterLink to="/repasse/rateio-custos" data-testid="rg-ir-rateio-custos">{{
@@ -275,7 +280,7 @@ const regraTexto = (p: VersaoRegraResposta['proposta']) =>
       <tbody>
         <tr v-for="r in todas" :key="r.id">
           <td>{{ r.id }}</td>
-          <td>{{ r.vigencia }}</td>
+          <td>{{ periodoLegivel(r.vigencia) }}</td>
           <td>{{ r.profissional ?? t('repasse.qualquer') }}</td>
           <td>
             {{ r.procedimentoInicial ?? t('repasse.qualquer')
@@ -508,7 +513,7 @@ const regraTexto = (p: VersaoRegraResposta['proposta']) =>
         <tr v-for="v in versoes.data.value" :key="v.id">
           <td>{{ v.id }}</td>
           <td>{{ regraTexto(v.proposta) }} · {{ t(`repasse.regras.estado.${v.estado}`) }}</td>
-          <td>{{ v.proposta.vigencia }}</td>
+          <td>{{ periodoLegivel(v.proposta.vigencia) }}</td>
           <td>{{ v.proposta.justificativa }}</td>
           <td>
             <template
@@ -537,4 +542,6 @@ const regraTexto = (p: VersaoRegraResposta['proposta']) =>
   </section>
 </template>
 
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="../../financeiro/componentes/estilo-formularios.css"></style>
 <style src="../estilo-repasse.css"></style>

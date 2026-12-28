@@ -14,7 +14,7 @@ const { gravacao, pode, motivoFuncionalidade } = usarFinanceiro();
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="nf-titulo" data-testid="tela-fin-nfse">
+  <section class="tela-agenda tela-formularios" aria-labelledby="nf-titulo" data-testid="tela-fin-nfse">
     <h1 id="nf-titulo">{{ t('financeiro.nfse.titulo') }}</h1>
     <p>{{ t('financeiro.nfse.texto') }}</p>
     <p>
@@ -31,5 +31,6 @@ const { gravacao, pode, motivoFuncionalidade } = usarFinanceiro();
   </section>
 </template>
 
+<style src="../componentes/estilo-formularios.css"></style>
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
 <style src="../componentes/estilo-financeiro.css"></style>

@@ -122,7 +122,11 @@ const alternarRestricao = (restrito: boolean) =>
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="pfin-titulo" data-testid="tela-fin-permissoes">
+  <section
+    class="tela-agenda tela-formularios"
+    aria-labelledby="pfin-titulo"
+    data-testid="tela-fin-permissoes"
+  >
     <h1 id="pfin-titulo">{{ t('financeiro.gestao.permissoes.titulo') }}</h1>
     <p>{{ t('financeiro.gestao.permissoes.texto') }}</p>
     <MensagemFaturamento :texto="mensagem" />
@@ -270,3 +274,7 @@ const alternarRestricao = (restrito: boolean) =>
     </template>
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="../componentes/estilo-financeiro.css"></style>
+<style src="../componentes/estilo-formularios.css"></style>

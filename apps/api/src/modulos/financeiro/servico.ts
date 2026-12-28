@@ -112,7 +112,13 @@ export const resultadoFin = (
   avisos,
 });
 
-const naoEncontrado = (o: string) => new ErroProblema('nao-encontrado', 404, `${o} não encontrado`);
+/** A frase concorda com o nome: "Apuração não encontrada", "Título não encontrado". */
+const naoEncontrado = (o: string) =>
+  new ErroProblema(
+    'nao-encontrado',
+    404,
+    `${o} ${/(a|ção|são)$/.test(o.split(' ')[0] ?? '') ? 'não encontrada' : 'não encontrado'}`,
+  );
 
 export class ServicoFinanceiro {
   constructor(

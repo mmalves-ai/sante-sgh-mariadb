@@ -333,7 +333,11 @@ async function alternarAtivo(id: number, versao: number, ativo: boolean) {
 </script>
 
 <template>
-  <section class="tela-agenda tela-repasse" aria-labelledby="fv-titulo" data-testid="tela-rep-favorecidos">
+  <section
+    class="tela-agenda tela-repasse tela-formularios"
+    aria-labelledby="fv-titulo"
+    data-testid="tela-rep-favorecidos"
+  >
     <h1 id="fv-titulo">{{ t('repasse.favorecidos.titulo') }}</h1>
     <p class="secundario">{{ t('repasse.favorecidos.resumo') }}</p>
     <div class="filtros acoes">
@@ -830,4 +834,6 @@ async function alternarAtivo(id: number, versao: number, ativo: boolean) {
   </section>
 </template>
 
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="../../financeiro/componentes/estilo-formularios.css"></style>
 <style src="../estilo-repasse.css"></style>

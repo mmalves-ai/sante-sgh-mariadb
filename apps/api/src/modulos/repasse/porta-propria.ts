@@ -306,7 +306,11 @@ const exigirEstabelecimento = (est: number | null): number => {
   return est;
 };
 const exigirUsuario = (u: number | null): number => {
-  if (u === null) throw recusa('sem-usuario', 'A gravação do repasse exige o usuário da sessão.');
+  if (u === null)
+    throw recusa(
+      'sem-usuario',
+      'Esta gravação fica no nome de quem a fez: entre com um usuário do hospital.',
+    );
   return u;
 };
 

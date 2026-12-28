@@ -16,6 +16,7 @@ import {
   lerRetencaoSofrida,
   registrarRetencaoSofrida,
 } from '../api-retencao-sofrida.js';
+import { periodoLegivel } from '../regras-tela.js';
 
 const props = defineProps<{ titulo: number; data: string; pode: boolean }>();
 const emit = defineEmits<{ saldo: [number] }>();
@@ -230,7 +231,7 @@ const estornar = (retencao: number) =>
             <td>{{ brl(r.base) }}</td>
             <td>{{ r.aliquota }}</td>
             <td>{{ brl(r.valor) }}</td>
-            <td>{{ r.data }}</td>
+            <td>{{ periodoLegivel(r.data) }}</td>
             <td>
               <template v-if="r.compensada">{{ t('compensada') }}</template>
               <template v-else>

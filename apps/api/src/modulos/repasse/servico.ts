@@ -97,7 +97,13 @@ const E = EVENTOS_AUDITAVEIS;
 /** Página padrão e máxima da lista de pendentes da apuração. */
 const TAMANHO_PENDENTES = 50;
 const TAMANHO_MAXIMO_PENDENTES = 200;
-const naoEncontrado = (o: string) => new ErroProblema('nao-encontrado', 404, `${o} não encontrado`);
+/** A frase concorda com o nome: "Apuração não encontrada", "Título não encontrado". */
+const naoEncontrado = (o: string) =>
+  new ErroProblema(
+    'nao-encontrado',
+    404,
+    `${o} ${/(a|ção|são)$/.test(o.split(' ')[0] ?? '') ? 'não encontrada' : 'não encontrado'}`,
+  );
 const recusar = (codigo: string, titulo: string, detalhe: string, status = 409) =>
   new ErroProblema('recusa-de-negocio', status, titulo, detalhe, { codigo });
 
@@ -804,11 +810,11 @@ export class ServicoRepasse {
   }
 
   async decidirApuracao(s: SessaoCadastro, e: DecidirApuracaoEntrada): Promise<ResultadoRepasse> {
+    const exigida = e.acao === 'conferir' ? 'repasse.apuracao.apurar' : 'repasse.apuracao.aprovar';
+    // A permissão de agir vem antes de tudo e vai à trilha de permissão negada como a da rota (helper do cadastro).
+    await exigir(s, exigida, this.trilha);
     const a = await this.porta.apuracao(ctx(s), e.apuracao);
     if (!a) throw naoEncontrado('Apuração');
-    const exigida = e.acao === 'conferir' ? 'repasse.apuracao.apurar' : 'repasse.apuracao.aprovar';
-    // A permissão de agir vai à trilha de permissão negada como a da rota (helper do cadastro).
-    await exigir(s, exigida, this.trilha);
     const t = transicaoApuracao(
       { estado: a.estado as EstadoApuracao, apuradoPor: a.apuradoPor },
       e.acao,

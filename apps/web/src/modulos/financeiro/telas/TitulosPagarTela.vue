@@ -185,7 +185,11 @@ async function lancar() {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="tp-titulo" data-testid="tela-fin-titulos-pagar">
+  <section
+    class="tela-agenda tela-formularios"
+    aria-labelledby="tp-titulo"
+    data-testid="tela-fin-titulos-pagar"
+  >
     <h1 id="tp-titulo">{{ t('financeiro.pagar.titulo') }}</h1>
     <p>{{ t('financeiro.pagar.texto') }}</p>
     <AvisoFaturamento :motivo="motivoFuncionalidade('contasPagar')" />
@@ -460,5 +464,6 @@ async function lancar() {
   </section>
 </template>
 
+<style src="../componentes/estilo-formularios.css"></style>
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
 <style src="../componentes/estilo-financeiro.css"></style>

@@ -369,7 +369,11 @@ const desativarCarteira = (id: number) =>
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="cb-titulo" data-testid="tela-fin-cobranca-bancaria">
+  <section
+    class="tela-agenda tela-formularios"
+    aria-labelledby="cb-titulo"
+    data-testid="tela-fin-cobranca-bancaria"
+  >
     <h1 id="cb-titulo">{{ t('financeiro.cobranca.titulo') }}</h1>
     <p>{{ t('financeiro.cobranca.texto') }}</p>
     <p v-if="simulador" class="secundario" data-testid="cb-simulador">{{ t('financeiro.simulador') }}</p>
@@ -989,3 +993,7 @@ const desativarCarteira = (id: number) =>
     </template>
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="../componentes/estilo-financeiro.css"></style>
+<style src="../componentes/estilo-formularios.css"></style>

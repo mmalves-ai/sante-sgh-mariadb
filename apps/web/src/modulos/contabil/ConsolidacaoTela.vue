@@ -23,6 +23,7 @@ import {
   salvarGrupoConsolidacao,
   type TipoContaGerencial,
 } from './api-consolidacao.js';
+import { periodoLegivel } from '../financeiro/regras-tela.js';
 
 const { t } = useI18n();
 const k = (c: string, p?: Record<string, unknown>) => t(`consolidacao.${c}`, p ?? {});
@@ -272,7 +273,11 @@ const situacaoApuracao = (s: string) => k(`apuracoes.situacoes.${s}`);
 </script>
 
 <template>
-  <section class="tela" aria-labelledby="consolidacao-titulo" data-testid="tela-consolidacao">
+  <section
+    class="tela tela-formularios"
+    aria-labelledby="consolidacao-titulo"
+    data-testid="tela-consolidacao"
+  >
     <h1 id="consolidacao-titulo">{{ k('titulo') }}</h1>
     <p class="ajuda">{{ k('explicacao') }}</p>
     <MensagemErro v-if="apoio.isError.value" :erro="apoio.error.value" />
@@ -675,12 +680,12 @@ const situacaoApuracao = (s: string) => k(`apuracoes.situacoes.${s}`);
               :key="a.id"
               :data-testid="`consolidacao-apuracao-${a.id}`"
             >
-              <td>{{ a.competencia }}</td>
+              <td>{{ periodoLegivel(a.competencia) }}</td>
               <td>{{ situacaoApuracao(a.situacao) }}</td>
               <td class="num">{{ reaisDecimal(a.eliminado) }}</td>
               <td>
                 <span v-if="a.liberadoEm">{{
-                  k('apuracoes.liberadaEm', { data: a.liberadoEm.slice(0, 10) })
+                  k('apuracoes.liberadaEm', { data: periodoLegivel(a.liberadoEm) })
                 }}</span>
                 <SanteBotao
                   v-else-if="podeApurar && a.situacao === 'apurada'"
@@ -757,6 +762,7 @@ const situacaoApuracao = (s: string) => k(`apuracoes.situacoes.${s}`);
   </section>
 </template>
 
+<style src="../financeiro/componentes/estilo-formularios.css"></style>
 <style scoped>
 .formulario,
 .acoes {

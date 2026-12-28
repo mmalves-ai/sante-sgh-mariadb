@@ -20,6 +20,7 @@ import {
 } from '../api-financeiro.js';
 import { lerTiposDocumentoReceber } from '../api-gestao.js';
 import { data, reais, somarDias, usarFinanceiro } from '../usar-financeiro.js';
+import { periodoLegivel } from '../regras-tela.js';
 
 const { t } = useI18n();
 const qc = useQueryClient();
@@ -141,7 +142,11 @@ const dasMarcadas = () =>
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="tr-titulo" data-testid="tela-fin-titulos-receber">
+  <section
+    class="tela-agenda tela-formularios"
+    aria-labelledby="tr-titulo"
+    data-testid="tela-fin-titulos-receber"
+  >
     <h1 id="tr-titulo">{{ t('financeiro.receber.titulo') }}</h1>
     <p>{{ t('financeiro.receber.texto') }}</p>
     <AvisoFaturamento :motivo="motivoFuncionalidade('contasReceber')" />
@@ -269,7 +274,7 @@ const dasMarcadas = () =>
           <td>{{ c.id }}</td>
           <td>{{ c.convenio }}</td>
           <td>{{ c.tipo }}</td>
-          <td>{{ c.competencia }}</td>
+          <td>{{ periodoLegivel(c.competencia) }}</td>
           <td>{{ c.fechada }}</td>
           <td>{{ data(c.apresentacao) }}</td>
           <td>{{ reais(c.total) }}</td>
@@ -340,5 +345,6 @@ const dasMarcadas = () =>
   </section>
 </template>
 
+<style src="../componentes/estilo-formularios.css"></style>
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
 <style src="../componentes/estilo-financeiro.css"></style>

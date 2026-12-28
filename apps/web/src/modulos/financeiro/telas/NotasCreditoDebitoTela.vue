@@ -283,7 +283,7 @@ async function confirmarCancelamento() {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="ncd-titulo" data-testid="tela-fin-nota-cd">
+  <section class="tela-agenda tela-formularios" aria-labelledby="ncd-titulo" data-testid="tela-fin-nota-cd">
     <h1 id="ncd-titulo">{{ t('financeiro.notaCd.titulo') }}</h1>
     <p>{{ t('financeiro.notaCd.texto') }}</p>
     <MensagemFaturamento :texto="mensagem" />
@@ -613,3 +613,7 @@ async function confirmarCancelamento() {
     </form>
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="../componentes/estilo-financeiro.css"></style>
+<style src="../componentes/estilo-formularios.css"></style>

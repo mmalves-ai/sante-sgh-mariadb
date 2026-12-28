@@ -9,6 +9,7 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ErroFaturamento from '../../faturamento/componentes/ErroFaturamento.vue';
 import { type DarfGuia, lerApuracoesRetido, lerBatimentoReinf, lerDarf } from '../api-contabil-fiscal.js';
+import { periodoLegivel } from '../regras-tela.js';
 
 const props = defineProps<{ competencia: string }>();
 const { t } = useI18n({
@@ -122,7 +123,7 @@ const reais = (v: number) =>
             <small class="secundario">{{ t('soma', { valor: reais(a.somaParcelas) }) }}</small>
           </td>
           <td>{{ reais(a.total) }}</td>
-          <td>{{ a.vencimento ?? '' }}</td>
+          <td>{{ periodoLegivel(a.vencimento) }}</td>
           <td>
             {{ a.guiaNumero ?? '' }}
             <small v-if="a.tipoGuia" class="secundario">{{ t(`tiposGuia.${a.tipoGuia}`) }}</small>

@@ -36,7 +36,11 @@ const conta = useQuery({
 </script>
 
 <template>
-  <section class="tela-agenda tela-repasse" aria-labelledby="ex-titulo" data-testid="tela-rep-extrato">
+  <section
+    class="tela-agenda tela-repasse tela-formularios"
+    aria-labelledby="ex-titulo"
+    data-testid="tela-rep-extrato"
+  >
     <h1 id="ex-titulo">{{ t('repasse.extrato.titulo') }}</h1>
     <form class="filtros" @submit.prevent="consultada = competencia">
       <span class="campo">
@@ -149,4 +153,6 @@ const conta = useQuery({
   </section>
 </template>
 
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="../../financeiro/componentes/estilo-formularios.css"></style>
 <style src="../estilo-repasse.css"></style>

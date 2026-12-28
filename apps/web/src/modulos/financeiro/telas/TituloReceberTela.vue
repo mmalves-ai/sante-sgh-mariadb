@@ -13,6 +13,7 @@ import PortadorDoTitulo from '../componentes/PortadorDoTitulo.vue';
 import RetencaoSofridaTitulo from '../componentes/RetencaoSofridaTitulo.vue';
 import { baixaManual, lerTituloReceber, novaChave } from '../api-financeiro.js';
 import { data, opcoesContas, reais, usarFinanceiro } from '../usar-financeiro.js';
+import { periodoLegivel } from '../regras-tela.js';
 
 const props = defineProps<{ id: string }>();
 const { t } = useI18n();
@@ -70,7 +71,11 @@ async function baixar() {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="trd-titulo" data-testid="tela-fin-titulo-receber">
+  <section
+    class="tela-agenda tela-formularios"
+    aria-labelledby="trd-titulo"
+    data-testid="tela-fin-titulo-receber"
+  >
     <h1 id="trd-titulo">{{ t('financeiro.receber.detalhe') }} {{ id }}</h1>
     <RouterLink to="/financeiro/receber/titulos">{{ t('financeiro.voltar') }}</RouterLink>
     <RouterLink
@@ -100,7 +105,7 @@ async function baixar() {
       <h2>{{ t('financeiro.receber.contasLigadas') }}</h2>
       <ul data-testid="trd-contas">
         <li v-for="c in titulo.data.value.contasLigadas" :key="c.id">
-          {{ c.id }} ({{ c.tipo }}, {{ c.competencia }}): {{ reais(c.total) }}
+          {{ c.id }} ({{ c.tipo }}, {{ periodoLegivel(c.competencia) }}): {{ reais(c.total) }}
         </li>
       </ul>
       <GlosaDoTitulo :titulo="titulo.data.value" />
@@ -169,5 +174,6 @@ async function baixar() {
   </section>
 </template>
 
+<style src="../componentes/estilo-formularios.css"></style>
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
 <style src="../componentes/estilo-financeiro.css"></style>

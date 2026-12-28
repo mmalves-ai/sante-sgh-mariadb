@@ -385,7 +385,7 @@ function gravarProvisao() {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="pp-titulo" data-testid="tela-fin-previsao">
+  <section class="tela-agenda tela-formularios" aria-labelledby="pp-titulo" data-testid="tela-fin-previsao">
     <h1 id="pp-titulo">{{ t('financeiro.previsao.titulo') }}</h1>
     <p>{{ t('financeiro.previsao.texto') }}</p>
     <AvisoFaturamento :motivo="motivoFuncionalidade('tesouraria')" />
@@ -853,3 +853,7 @@ function gravarProvisao() {
     </form>
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="../componentes/estilo-financeiro.css"></style>
+<style src="../componentes/estilo-formularios.css"></style>

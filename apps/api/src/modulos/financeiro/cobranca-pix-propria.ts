@@ -49,7 +49,11 @@ function estabelecimentoDe(ctx: ContextoOperacao): number {
   return ctx.estabelecimento;
 }
 function usuarioDe(ctx: ContextoOperacao): number {
-  if (ctx.usuario === null) throw recusa('sem-usuario', 'A gravação exige o usuário da sessão.');
+  if (ctx.usuario === null)
+    throw recusa(
+      'sem-usuario',
+      'Esta gravação fica no nome de quem a fez: entre com um usuário do hospital.',
+    );
   return ctx.usuario;
 }
 /** A conta tem de estar no escopo de quem movimenta (regra 15); a importação é tardia para não criar ciclo. */

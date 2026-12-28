@@ -194,6 +194,8 @@ describe('repasse médico pela HTTP (memória)', { timeout: 30_000 }, () => {
     expect((await get(a, '/repasse/apuracoes/999999/pendentes')).statusCode).toBe(404);
     expect(ap.conferidoPor).toBeNull();
     expect((await post(a, `/repasse/apuracoes/${id}/decisao`, { acao: 'aprovar' })).statusCode).toBe(403);
+    // Sem a permissão de agir, nem se diz se a apuração existe: 403 também para a inexistente.
+    expect((await post(a, '/repasse/apuracoes/999999/decisao', { acao: 'aprovar' })).statusCode).toBe(403);
     // A negação da permissão de agir vai à trilha de permissão negada (como a da rota).
     expect(
       trilha.eventos.some(

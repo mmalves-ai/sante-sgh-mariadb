@@ -20,6 +20,7 @@ import {
   reclassificar,
 } from '../api-gestao.js';
 import { quando, reais, usarFinanceiro } from '../usar-financeiro.js';
+import { periodoLegivel } from '../regras-tela.js';
 
 const MINIMO = 10;
 const ALVOS: AlvoReclassificacao[] = ['titulo_pagar', 'titulo_receber', 'movimento_bancario'];
@@ -132,7 +133,11 @@ async function confirmar() {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="rc-titulo" data-testid="tela-fin-reclassificar">
+  <section
+    class="tela-agenda tela-formularios"
+    aria-labelledby="rc-titulo"
+    data-testid="tela-fin-reclassificar"
+  >
     <h1 id="rc-titulo">{{ t('financeiro.gestao.reclassificar.titulo') }}</h1>
     <p>{{ t('financeiro.gestao.reclassificar.texto') }}</p>
     <MensagemFaturamento :texto="mensagem" />
@@ -185,7 +190,7 @@ async function confirmar() {
         <h2>{{ t('financeiro.gestao.reclassificar.atual') }}</h2>
         <p>
           {{ t('financeiro.gestao.reclassificar.valor') }}: {{ reais(atual.data.value.valor) }} ·
-          {{ atual.data.value.data }}
+          {{ periodoLegivel(atual.data.value.data) }}
         </p>
         <p data-testid="rc-natureza-atual">
           {{ t('financeiro.gestao.reclassificar.natureza') }}:
@@ -291,3 +296,7 @@ async function confirmar() {
     </div>
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="../componentes/estilo-financeiro.css"></style>
+<style src="../componentes/estilo-formularios.css"></style>

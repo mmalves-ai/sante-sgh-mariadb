@@ -246,7 +246,7 @@ async function lancar() {
 
 <template>
   <section
-    class="tela-agenda tela-repasse"
+    class="tela-agenda tela-repasse tela-formularios"
     aria-labelledby="rv-titulo"
     data-testid="tela-rep-remuneracao-variavel"
   >
@@ -711,3 +711,7 @@ async function lancar() {
     <MensagemFaturamento :texto="mensagem" testid="rv-mensagem" />
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="../estilo-repasse.css"></style>
+<style src="../../financeiro/componentes/estilo-formularios.css"></style>

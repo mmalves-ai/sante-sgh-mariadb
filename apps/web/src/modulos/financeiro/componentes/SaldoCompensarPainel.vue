@@ -16,6 +16,7 @@ import {
   lerSaldoACompensar,
   type SaldoACompensar,
 } from '../api-retencao-sofrida.js';
+import { periodoLegivel } from '../regras-tela.js';
 
 const props = defineProps<{ competencia: string; pode: boolean }>();
 const { t } = useI18n({
@@ -124,7 +125,7 @@ const cancelar = (apuracao: number) =>
           <td>{{ brl(s.retido) }}</td>
           <td>{{ brl(s.compensado) }}</td>
           <td>{{ brl(s.aCompensar) }}</td>
-          <td>{{ s.desde ?? '' }}</td>
+          <td>{{ periodoLegivel(s.desde) }}</td>
           <td>
             <template v-if="s.aCompensar > 0 && valida">
               <small v-if="!(cabe(s) > 0)" class="secundario">
@@ -180,10 +181,10 @@ const cancelar = (apuracao: number) =>
           <tr v-for="c in feitas.data.value" :key="c.id" :data-testid="`sc-feita-${c.id}`">
             <th scope="row">{{ c.numero }}</th>
             <td>{{ c.tributo }}</td>
-            <td>{{ c.competencia }}</td>
+            <td>{{ periodoLegivel(c.competencia) }}</td>
             <td>{{ brl(c.valor) }}</td>
             <td>{{ c.retencoes }}</td>
-            <td>{{ c.em }}</td>
+            <td>{{ periodoLegivel(c.em) }}</td>
             <td>
               <button
                 v-if="pode && cancelando !== c.id"

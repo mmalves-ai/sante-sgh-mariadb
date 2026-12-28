@@ -86,7 +86,11 @@ async function registrar() {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="dm-titulo" data-testid="tela-fin-demonstrativos">
+  <section
+    class="tela-agenda tela-formularios"
+    aria-labelledby="dm-titulo"
+    data-testid="tela-fin-demonstrativos"
+  >
     <h1 id="dm-titulo">{{ t('financeiro.demonstrativos.titulo') }}</h1>
     <p>{{ t('financeiro.demonstrativos.texto') }}</p>
     <AvisoFaturamento :motivo="motivoFuncionalidade('contasReceber')" />
@@ -142,5 +146,6 @@ async function registrar() {
   </section>
 </template>
 
+<style src="../componentes/estilo-formularios.css"></style>
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
 <style src="../componentes/estilo-financeiro.css"></style>

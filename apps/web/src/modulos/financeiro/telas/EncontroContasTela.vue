@@ -174,7 +174,7 @@ const pendente = (e: EncontroContas) => e.situacao === 'aguardando_aprovacao' ||
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="ec-titulo" data-testid="tela-fin-encontro">
+  <section class="tela-agenda tela-formularios" aria-labelledby="ec-titulo" data-testid="tela-fin-encontro">
     <h1 id="ec-titulo">{{ t('financeiro.encontro.titulo') }}</h1>
     <p>{{ t('financeiro.encontro.texto') }}</p>
     <AvisoFaturamento :motivo="motivoFuncionalidade('tesouraria')" />
@@ -387,3 +387,7 @@ const pendente = (e: EncontroContas) => e.situacao === 'aguardando_aprovacao' ||
     </form>
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="../componentes/estilo-financeiro.css"></style>
+<style src="../componentes/estilo-formularios.css"></style>

@@ -10,6 +10,7 @@ import { RouterLink } from 'vue-router';
 import ErroFaturamento from '../../faturamento/componentes/ErroFaturamento.vue';
 import { lerFluxoCaixa } from '../api-financeiro.js';
 import { data, num, paraCsv, reais, usarFinanceiro } from '../usar-financeiro.js';
+import { periodoLegivel } from '../regras-tela.js';
 
 const { t } = useI18n();
 const { tem } = usarFinanceiro();
@@ -59,7 +60,11 @@ function exportar() {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="fc-titulo" data-testid="tela-fin-fluxo-caixa">
+  <section
+    class="tela-agenda tela-formularios"
+    aria-labelledby="fc-titulo"
+    data-testid="tela-fin-fluxo-caixa"
+  >
     <h1 id="fc-titulo">{{ t('financeiro.fluxo.titulo') }}</h1>
     <p>{{ t('financeiro.fluxo.texto') }}</p>
     <p v-if="tem('financeiro.movimento.ler')">
@@ -110,7 +115,7 @@ function exportar() {
             class="fluxo-barra"
             :class="{ 'fluxo-barra--negativa': l.saldo < 0 }"
             :style="{ height: `${Math.max(2, (Math.abs(l.saldo) / maior) * 100)}%` }"
-            :title="`${l.periodo}: ${reais(l.saldo)}`"
+            :title="`${periodoLegivel(l.periodo)}: ${reais(l.saldo)}`"
           ></div>
         </div>
       </figure>
@@ -127,7 +132,7 @@ function exportar() {
         </thead>
         <tbody>
           <tr v-for="l in fluxo.data.value.linhas" :key="l.periodo">
-            <td>{{ l.periodo }}</td>
+            <td>{{ periodoLegivel(l.periodo) }}</td>
             <td>{{ reais(l.entradasRealizadas) }}</td>
             <td>{{ reais(l.saidasRealizadas) }}</td>
             <td>{{ reais(l.entradasProjetadas) }}</td>
@@ -158,5 +163,6 @@ function exportar() {
   </section>
 </template>
 
+<style src="../componentes/estilo-formularios.css"></style>
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
 <style src="../componentes/estilo-financeiro.css"></style>

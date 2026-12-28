@@ -336,7 +336,7 @@ async function confirmarCancelamento() {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="ces-titulo" data-testid="tela-fin-cessao">
+  <section class="tela-agenda tela-formularios" aria-labelledby="ces-titulo" data-testid="tela-fin-cessao">
     <h1 id="ces-titulo">{{ t('financeiro.cessao.titulo') }}</h1>
     <p>{{ t('financeiro.cessao.texto') }}</p>
     <MensagemFaturamento :texto="mensagem" />
@@ -766,5 +766,6 @@ async function confirmarCancelamento() {
   </section>
 </template>
 
+<style src="../componentes/estilo-formularios.css"></style>
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
 <style src="../componentes/estilo-financeiro.css"></style>

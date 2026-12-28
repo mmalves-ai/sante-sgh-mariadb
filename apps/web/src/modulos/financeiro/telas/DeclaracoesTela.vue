@@ -73,7 +73,7 @@ async function gerar() {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="dc-titulo" :data-testid="`tela-fin-${tipo}`">
+  <section class="tela-agenda tela-formularios" aria-labelledby="dc-titulo" :data-testid="`tela-fin-${tipo}`">
     <h1 id="dc-titulo">{{ t(`financeiro.declaracoes.${tipo}.titulo`) }}</h1>
     <p>{{ t(`financeiro.declaracoes.${tipo}.texto`) }}</p>
     <AvisoFaturamento :motivo="motivoFuncionalidade('fiscal')" />
@@ -127,5 +127,6 @@ async function gerar() {
   </section>
 </template>
 
+<style src="../componentes/estilo-formularios.css"></style>
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
 <style src="../componentes/estilo-financeiro.css"></style>

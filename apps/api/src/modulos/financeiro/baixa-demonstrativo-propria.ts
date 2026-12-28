@@ -137,7 +137,11 @@ const baixarDemonstrativo = definirOperacao<z.infer<typeof esquemaBaixarDemonstr
   async gravar(tx, e, ctx: ContextoOperacao) {
     if (ctx.estabelecimento === null)
       throw recusa('sem-estabelecimento', 'Escolha o estabelecimento da sessão.');
-    if (ctx.usuario === null) throw recusa('sem-usuario', 'A gravação exige o usuário da sessão.');
+    if (ctx.usuario === null)
+      throw recusa(
+        'sem-usuario',
+        'Esta gravação fica no nome de quem a fez: entre com um usuário do hospital.',
+      );
     const est = ctx.estabelecimento;
     const usuario = ctx.usuario;
     await exigirPeriodoAberto(tx, est, e.dataRecebimento, 'dataRecebimento');
@@ -303,7 +307,11 @@ const desfazerBaixaDemonstrativo = definirOperacao<
   async gravar(tx, e, ctx: ContextoOperacao) {
     if (ctx.estabelecimento === null)
       throw recusa('sem-estabelecimento', 'Escolha o estabelecimento da sessão.');
-    if (ctx.usuario === null) throw recusa('sem-usuario', 'A gravação exige o usuário da sessão.');
+    if (ctx.usuario === null)
+      throw recusa(
+        'sem-usuario',
+        'Esta gravação fica no nome de quem a fez: entre com um usuário do hospital.',
+      );
     const est = ctx.estabelecimento;
     const usuario = ctx.usuario;
     const agora = new Date();

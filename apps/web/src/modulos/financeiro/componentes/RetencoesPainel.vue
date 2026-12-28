@@ -17,6 +17,7 @@ import {
 } from '../api-contabil-fiscal.js';
 import { buscarMunicipiosRetencao, type MunicipioEncontrado } from '../api-retencao-sofrida.js';
 import BuscaFornecedor from './BuscaFornecedor.vue';
+import { periodoLegivel } from '../regras-tela.js';
 
 const props = defineProps<{ competencia: string; podeEditar: boolean; podeRecolher: boolean }>();
 const { t } = useI18n({
@@ -227,10 +228,10 @@ const recolher = (a: { tributo: number; codigoReceita: string | null }) =>
           <td>{{ t(`participantes.${r.participante}`) }}</td>
           <td>{{ r.percentualBase }}</td>
           <td>{{ r.aliquota }}</td>
-          <td>{{ r.minimo.toFixed(2) }}</td>
+          <td>{{ r.minimo.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) }}</td>
           <td>
-            {{ r.vigenciaInicio }}
-            <template v-if="r.vigenciaFim">{{ t('ate') }} {{ r.vigenciaFim }}</template>
+            {{ periodoLegivel(r.vigenciaInicio) }}
+            <template v-if="r.vigenciaFim">{{ t('ate') }} {{ periodoLegivel(r.vigenciaFim) }}</template>
           </td>
           <td>
             <button v-if="podeEditar && !r.vigenciaFim" type="button" @click="encerrar(r.id)">

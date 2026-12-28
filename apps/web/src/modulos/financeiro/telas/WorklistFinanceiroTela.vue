@@ -14,7 +14,7 @@ const fila = useQuery({ queryKey: ['financeiro', 'worklist'], queryFn: () => ler
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="wf-titulo" data-testid="tela-fin-worklist">
+  <section class="tela-agenda tela-formularios" aria-labelledby="wf-titulo" data-testid="tela-fin-worklist">
     <h1 id="wf-titulo">{{ t('financeiro.fila.titulo') }}</h1>
     <p>{{ t('financeiro.fila.texto') }}</p>
     <ErroFaturamento v-if="fila.error.value" :erro="fila.error.value" />
@@ -31,5 +31,6 @@ const fila = useQuery({ queryKey: ['financeiro', 'worklist'], queryFn: () => ler
   </section>
 </template>
 
+<style src="../componentes/estilo-formularios.css"></style>
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
 <style src="../componentes/estilo-financeiro.css"></style>

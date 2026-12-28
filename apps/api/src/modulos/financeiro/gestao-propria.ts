@@ -45,7 +45,11 @@ function estabelecimentoDe(ctx: ContextoOperacao): number {
   return ctx.estabelecimento;
 }
 function usuarioDe(ctx: ContextoOperacao): number {
-  if (ctx.usuario === null) throw recusa('sem-usuario', 'A gravação exige o usuário da sessão.');
+  if (ctx.usuario === null)
+    throw recusa(
+      'sem-usuario',
+      'Esta gravação fica no nome de quem a fez: entre com um usuário do hospital.',
+    );
   return ctx.usuario;
 }
 
@@ -711,8 +715,9 @@ export async function tiposDoPerfil(
  * Os tipos de documento a receber ativos com a marca do que os perfis do usuário da sessão liberam (a mesma regra da
  * trava, perfil a perfil) e o padrão do cadastro: a tela da emissão só oferece o que vai passar.
  */
-export async function tiposDocumentoReceberDoUsuario(l: Leitor, est: number, usuario: number) {
-  const perfis = await perfisNoTipoLancamento(l, est, usuario, 'contas_receber');
+/** Sem usuário do hospital (administrador da plataforma) não há perfil que restrinja: todos os tipos liberados. */
+export async function tiposDocumentoReceberDoUsuario(l: Leitor, est: number, usuario: number | null) {
+  const perfis = usuario === null ? [] : await perfisNoTipoLancamento(l, est, usuario, 'contas_receber');
   const linhas = await l.consultar(
     `SELECT id, codigo, descricao FROM tipo_documento_financeiro
       WHERE ativo = TRUE AND sentido IN ('receber','ambos')

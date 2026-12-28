@@ -333,7 +333,11 @@ function alternarRegra(x: RegraLida) {
 </script>
 
 <template>
-  <section class="tela-controle" aria-labelledby="ctl-titulo" data-testid="tela-controle-orcamentario">
+  <section
+    class="tela-controle tela-formularios"
+    aria-labelledby="ctl-titulo"
+    data-testid="tela-controle-orcamentario"
+  >
     <h1 id="ctl-titulo">{{ t(`${D}.titulo`) }}</h1>
     <p>{{ t(`${D}.texto`) }}</p>
     <p>
@@ -772,6 +776,7 @@ function alternarRegra(x: RegraLida) {
   </section>
 </template>
 
+<style src="../financeiro/componentes/estilo-formularios.css"></style>
 <style scoped>
 .grade {
   display: flex;

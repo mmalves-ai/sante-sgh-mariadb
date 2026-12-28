@@ -122,7 +122,7 @@ const saldos = useQuery({
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="pf-titulo" data-testid="tela-fin-periodo">
+  <section class="tela-agenda tela-formularios" aria-labelledby="pf-titulo" data-testid="tela-fin-periodo">
     <h1 id="pf-titulo">{{ t('financeiro.periodo.titulo') }}</h1>
     <p>{{ t('financeiro.periodo.texto') }}</p>
     <AvisoFaturamento :motivo="motivoFuncionalidade('tesouraria')" />
@@ -301,3 +301,7 @@ const saldos = useQuery({
     <p v-else-if="saldos.data.value" data-testid="pf-sem-saldo">{{ t('financeiro.periodo.semSaldo') }}</p>
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="../componentes/estilo-financeiro.css"></style>
+<style src="../componentes/estilo-formularios.css"></style>

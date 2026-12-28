@@ -68,7 +68,7 @@ async function gerar() {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="rm-titulo" data-testid="tela-fin-remessas">
+  <section class="tela-agenda tela-formularios" aria-labelledby="rm-titulo" data-testid="tela-fin-remessas">
     <h1 id="rm-titulo">{{ t('financeiro.remessas.titulo') }}</h1>
     <p>{{ t('financeiro.remessas.texto') }}</p>
     <p>
@@ -153,5 +153,6 @@ async function gerar() {
   </section>
 </template>
 
+<style src="../componentes/estilo-formularios.css"></style>
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
 <style src="../componentes/estilo-financeiro.css"></style>

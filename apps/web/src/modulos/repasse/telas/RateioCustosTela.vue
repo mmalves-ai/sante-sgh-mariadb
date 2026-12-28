@@ -235,7 +235,11 @@ const naturezas = ['adiantamento', 'taxa', 'multa', 'custo', 'glosa', 'outro'] a
 </script>
 
 <template>
-  <section class="tela-agenda tela-repasse" aria-labelledby="rc-titulo" data-testid="tela-rep-rateio-custos">
+  <section
+    class="tela-agenda tela-repasse tela-formularios"
+    aria-labelledby="rc-titulo"
+    data-testid="tela-rep-rateio-custos"
+  >
     <h1 id="rc-titulo">{{ t('repasse.rateioCusto.titulo') }}</h1>
     <p class="secundario">{{ t('repasse.rateioCusto.resumo') }}</p>
     <ErroFaturamento v-if="painel.error.value" :erro="painel.error.value" />
@@ -738,3 +742,7 @@ const naturezas = ['adiantamento', 'taxa', 'multa', 'custo', 'glosa', 'outro'] a
     </fieldset>
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="../estilo-repasse.css"></style>
+<style src="../../financeiro/componentes/estilo-formularios.css"></style>

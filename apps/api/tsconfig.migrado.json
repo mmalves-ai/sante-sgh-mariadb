@@ -537,6 +537,8 @@
     "src/modulos/farmacia/porta-propria.ts",
     "src/modulos/farmacia/tipos.ts",
     "src/modulos/farmacia/gravador-avaliacao.ts",
+    "src/modulos/financeiro/leitura-administrador-plataforma.spec.ts",
+    "src/modulos/financeiro/tipos-nativos-semente.spec.ts",
     "src/modulos/financeiro/apoios.ts",
     "src/modulos/financeiro/armazem.ts",
     "src/modulos/financeiro/esquemas.ts",

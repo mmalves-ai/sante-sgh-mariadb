@@ -142,7 +142,11 @@ const devolver = (id: number) =>
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="ad-titulo" data-testid="tela-fin-adiantamentos">
+  <section
+    class="tela-agenda tela-formularios"
+    aria-labelledby="ad-titulo"
+    data-testid="tela-fin-adiantamentos"
+  >
     <h1 id="ad-titulo">{{ t('financeiro.adiantamentos.titulo') }}</h1>
     <p>{{ t('financeiro.adiantamentos.texto') }}</p>
     <AvisoFaturamento :motivo="motivoFuncionalidade('contasPagar')" />
@@ -311,5 +315,6 @@ const devolver = (id: number) =>
   </section>
 </template>
 
+<style src="../componentes/estilo-formularios.css"></style>
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
 <style src="../componentes/estilo-financeiro.css"></style>

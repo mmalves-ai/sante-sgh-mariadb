@@ -45,3 +45,15 @@ export function paraCsv(
   };
   return [cabecalho, ...linhas].map((l) => l.map(campo).join(';')).join('\r\n');
 }
+
+/** Dia ou mês como se lê: "2026-12-14" vira "14/12/2026" e "2026-12" vira "12/2026"; o resto fica como está. */
+export const periodoLegivel = (v: string | null | undefined): string =>
+  /^\d{4}(-\d{2}){1,2}(?!\d)/.test(v ?? '') ? v!.slice(0, 10).split('-').reverse().join('/') : (v ?? '');
+
+/** O nome da aprovação exigida pela faixa, em vez do código da permissão. */
+export const nomeDaAprovacao = (permissao: string | null | undefined): string =>
+  permissao === 'financeiro.tituloPagar.aprovar'
+    ? 'Aprovação do setor'
+    : permissao === 'financeiro.tituloPagar.aprovarDiretoria'
+      ? 'Aprovação da diretoria'
+      : (permissao ?? '—');

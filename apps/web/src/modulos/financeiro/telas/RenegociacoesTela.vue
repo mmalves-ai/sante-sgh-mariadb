@@ -200,7 +200,11 @@ async function desfazer(a: Acordo) {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="rn-titulo" data-testid="tela-fin-renegociacoes">
+  <section
+    class="tela-agenda tela-formularios"
+    aria-labelledby="rn-titulo"
+    data-testid="tela-fin-renegociacoes"
+  >
     <h1 id="rn-titulo">{{ t('financeiro.renegociacoes.titulo') }}</h1>
     <p>{{ t('financeiro.renegociacoes.texto') }}</p>
 
@@ -525,5 +529,6 @@ async function desfazer(a: Acordo) {
   </section>
 </template>
 
+<style src="../componentes/estilo-formularios.css"></style>
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
 <style src="../componentes/estilo-financeiro.css"></style>

@@ -318,7 +318,7 @@ const desativarChave = (id: number) =>
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="px-titulo" data-testid="tela-fin-pix">
+  <section class="tela-agenda tela-formularios" aria-labelledby="px-titulo" data-testid="tela-fin-pix">
     <h1 id="px-titulo">{{ t('financeiro.pix.titulo') }}</h1>
     <p>{{ t('financeiro.pix.texto') }}</p>
     <p v-if="simulador" class="secundario" data-testid="px-simulador">{{ t('financeiro.pix.simulador') }}</p>
@@ -722,3 +722,7 @@ const desativarChave = (id: number) =>
     </template>
   </section>
 </template>
+
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="../componentes/estilo-financeiro.css"></style>
+<style src="../componentes/estilo-formularios.css"></style>

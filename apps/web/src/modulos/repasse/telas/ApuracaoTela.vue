@@ -126,7 +126,11 @@ const podeAbrirConta = computed(() => tem('faturamento.conta.ler'));
 </script>
 
 <template>
-  <section class="tela-agenda tela-repasse" aria-labelledby="ap-titulo" data-testid="tela-rep-apuracao">
+  <section
+    class="tela-agenda tela-repasse tela-formularios"
+    aria-labelledby="ap-titulo"
+    data-testid="tela-rep-apuracao"
+  >
     <h1 id="ap-titulo">{{ t('repasse.apuracao.titulo') }}</h1>
     <form class="filtros" @submit.prevent="consultar">
       <span class="campo">
@@ -378,4 +382,6 @@ const podeAbrirConta = computed(() => tem('faturamento.conta.ler'));
   </section>
 </template>
 
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="../../financeiro/componentes/estilo-formularios.css"></style>
 <style src="../estilo-repasse.css"></style>

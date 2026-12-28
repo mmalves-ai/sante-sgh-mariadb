@@ -147,7 +147,11 @@ async function excluir() {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="tpd-titulo" data-testid="tela-fin-titulo-pagar">
+  <section
+    class="tela-agenda tela-formularios"
+    aria-labelledby="tpd-titulo"
+    data-testid="tela-fin-titulo-pagar"
+  >
     <h1 id="tpd-titulo">{{ t('financeiro.pagar.detalhe') }} {{ id }}</h1>
     <RouterLink to="/financeiro/pagar/titulos">{{ t('financeiro.voltar') }}</RouterLink>
     <RouterLink
@@ -384,5 +388,6 @@ async function excluir() {
   </section>
 </template>
 
+<style src="../componentes/estilo-formularios.css"></style>
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
 <style src="../componentes/estilo-financeiro.css"></style>

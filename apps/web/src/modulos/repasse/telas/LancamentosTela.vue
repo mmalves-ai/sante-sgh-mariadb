@@ -114,7 +114,11 @@ async function gravar() {
 </script>
 
 <template>
-  <section class="tela-agenda tela-repasse" aria-labelledby="lc-titulo" data-testid="tela-rep-lancamentos">
+  <section
+    class="tela-agenda tela-repasse tela-formularios"
+    aria-labelledby="lc-titulo"
+    data-testid="tela-rep-lancamentos"
+  >
     <h1 id="lc-titulo">{{ t('repasse.lancamentos.titulo') }}</h1>
     <MinhaCompetenciaTrabalho
       modulo="repasse"
@@ -226,4 +230,6 @@ async function gravar() {
   </section>
 </template>
 
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style src="../../financeiro/componentes/estilo-formularios.css"></style>
 <style src="../estilo-repasse.css"></style>

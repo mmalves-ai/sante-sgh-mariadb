@@ -334,7 +334,11 @@ function cadastrarChave(tipo: 'fornecedor' | 'profissional') {
 </script>
 
 <template>
-  <section class="tela-agenda" aria-labelledby="pe-titulo" data-testid="tela-fin-pagamento-eletronico">
+  <section
+    class="tela-agenda tela-formularios"
+    aria-labelledby="pe-titulo"
+    data-testid="tela-fin-pagamento-eletronico"
+  >
     <h1 id="pe-titulo">{{ t('financeiro.pagamentoEletronico.titulo') }}</h1>
     <p>{{ t('financeiro.pagamentoEletronico.texto') }}</p>
     <p>
@@ -775,5 +779,6 @@ function cadastrarChave(tipo: 'fornecedor' | 'profissional') {
   </section>
 </template>
 
+<style src="../componentes/estilo-formularios.css"></style>
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
 <style src="../componentes/estilo-financeiro.css"></style>
