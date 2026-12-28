@@ -27,6 +27,7 @@ import { buscarExclusoes, buscarTrilha, diaRelativo, type FiltroTrilhaTela, urlE
 import { urlExportacaoSbis } from '../api-sbis.js';
 import PeriodoConsulta from '../componentes/PeriodoConsulta.vue';
 import { periodoExportacaoSbis } from '../sbis-tela.js';
+import { dataHora } from '../usuarios-tela.js';
 import RegistrosAuditoria from '../componentes/RegistrosAuditoria.vue';
 
 const { t } = useI18n();
@@ -161,7 +162,8 @@ function celula(l: LinhaTrilha, coluna: string): string {
     case 'ator':
       return l.atorReal ?? '—';
     case 'dataHora':
-      return l.dataHora;
+      // "AAAA-MM-DDTHH:MM:SS" na hora do hospital; a auditoria mostra os segundos.
+      return `${dataHora(l.dataHora)}${l.dataHora.slice(16, 19)}`;
     default: {
       const v = (l as unknown as Record<string, unknown>)[coluna];
       return v === null || v === undefined || v === '' ? '—' : String(v);

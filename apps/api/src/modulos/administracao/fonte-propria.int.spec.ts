@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { ErroOperacao, type Escritor, NucleoProprio } from '@sgh/nucleo';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ErroProblema } from '../../problema.filter.js';
-import { FonteAdministracaoPropria } from './fonte-propria.js';
+import { FonteAdministracaoPropria, comecoDoDia, naHoraDoHospital } from './fonte-propria.js';
 import type { ContextoGestao, Ctx, TrilhaGestao } from './tipos.js';
 
 const CLIENTE = process.env['SGH_CLIENTE_TESTE']?.trim() || 'f22_o2';
@@ -331,6 +331,15 @@ describe.skipIf(SEM_BANCO)('fonte própria da administração (MariaDB, cliente 
     const achadas = await fonte.trilha(c, { ...filtro, usuario: ator });
     expect(achadas.map((x) => x.atorReal)).toEqual([`plataforma:${ator}`]);
     expect(await fonte.trilha(c, { ...filtro, usuario: `${ator}x` })).toEqual([]);
+    // Gravada às 10h UTC: na tela, a hora do hospital.
+    expect(achadas[0]?.dataHora).toBe('2026-01-15T07:00:00');
+  });
+
+  it('o dia da trilha é o do hospital: das 21h à meia-noite ainda é o mesmo dia', () => {
+    const fuso = 'America/Sao_Paulo';
+    expect(comecoDoDia('2026-12-28', fuso).toISOString()).toBe('2026-12-28T03:00:00.000Z');
+    expect(comecoDoDia('2026-12-28', 'America/Rio_Branco').toISOString()).toBe('2026-12-28T05:00:00.000Z');
+    expect(naHoraDoHospital(new Date('2026-12-29T02:30:15Z'), fuso)).toBe('2026-12-28T23:30:15');
   });
 
   it('bloquear e desbloquear: situação, versão e trilha; a si mesmo, repetido e outro estabelecimento recusados', async () => {

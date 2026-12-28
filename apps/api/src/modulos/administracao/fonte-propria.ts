@@ -114,7 +114,20 @@ const txtOuNull = (v: unknown): string | null => (v === null || v === undefined 
 const bool = (v: unknown): boolean => v === true || Number(v) === 1;
 const data = (v: unknown): Date | null => (v instanceof Date ? v : v ? new Date(String(v)) : null);
 const iso = (v: unknown): string => (data(v) ?? new Date(0)).toISOString();
-const isoSeg = (v: unknown): string => iso(v).slice(0, 19);
+const FUSO_PADRAO = 'America/Sao_Paulo';
+/** O instante do banco (UTC) na hora do hospital, "AAAA-MM-DDTHH:MM:SS". */
+export const naHoraDoHospital = (v: unknown, fuso: string): string =>
+  new Intl.DateTimeFormat('sv-SE', { timeZone: fuso, dateStyle: 'short', timeStyle: 'medium' })
+    .format(data(v) ?? new Date(0))
+    .replace(' ', 'T');
+/** O começo do dia do hospital, no instante (UTC) que o banco guarda. */
+export function comecoDoDia(dia: string, fuso: string): Date {
+  const alvo = Date.parse(`${dia.slice(0, 10)}T00:00:00Z`);
+  let t = alvo;
+  // Duas voltas: a segunda acerta o dia em que o fuso muda.
+  for (let i = 0; i < 2; i++) t += alvo - Date.parse(`${naHoraDoHospital(new Date(t), fuso)}Z`);
+  return new Date(t);
+}
 const dia = (v: unknown): string | null => {
   const d = data(v);
   return d
@@ -736,6 +749,11 @@ export class FonteAdministracaoPropria implements FonteAdministracao {
       { cliente: this.cliente, correlacao: c.traceId.slice(0, 64) || 'administracao' },
       async (l) => fn(l, await this.idEstabelecimento(l, c.hospital)),
     );
+  }
+
+  /** O fuso do estabelecimento da sessão (a trilha é gravada em UTC e lida na hora do hospital). */
+  private fuso(c: Ctx): string {
+    return this.estabelecimentos.find((e) => e.codigo === c.hospital)?.fuso ?? FUSO_PADRAO;
   }
 
   private async idEstabelecimento(l: Leitor, codigo: string): Promise<number> {
@@ -1673,8 +1691,9 @@ export class FonteAdministracaoPropria implements FonteAdministracao {
   // ── Auditoria ────────────────────────────────────────────────────────────────────────────────
   trilha: FonteAdministracao['trilha'] = (c, f) =>
     this.ler(c, async (l, est) => {
+      const fuso = this.fuso(c);
       const onde = ['t.estabelecimento_id = ?', 't.ocorrido_em >= ?', 't.ocorrido_em < ?'];
-      const p: unknown[] = [est, f.inicio, f.fimExclusivo];
+      const p: unknown[] = [est, comecoDoDia(f.inicio, fuso), comecoDoDia(f.fimExclusivo, fuso)];
       if (f.usuario) {
         // O administrador da plataforma grava pela conta técnica: a pessoa é o ator da linha ("plataforma:login").
         onde.push(
@@ -1700,7 +1719,7 @@ export class FonteAdministracaoPropria implements FonteAdministracao {
       );
       return ls.map((x): LinhaTrilhaLida => ({
         id: `T${String(x['id']).padStart(15, '0')}`,
-        dataHora: isoSeg(x['ocorrido_em']),
+        dataHora: naHoraDoHospital(x['ocorrido_em'], fuso),
         usuario: txtOuNull(x['login']),
         acao: txt(x['acao']),
         opcao: txtOuNull(x['entidade']),
@@ -1716,8 +1735,9 @@ export class FonteAdministracaoPropria implements FonteAdministracao {
 
   acessosProntuario: FonteAdministracao['acessosProntuario'] = (c, f) =>
     this.ler(c, async (l, est) => {
+      const fuso = this.fuso(c);
       const onde = ['r.estabelecimento_id = ?', 'r.ocorrido_em >= ?', 'r.ocorrido_em < ?'];
-      const p: unknown[] = [est, f.inicio, f.fimExclusivo];
+      const p: unknown[] = [est, comecoDoDia(f.inicio, fuso), comecoDoDia(f.fimExclusivo, fuso)];
       if (f.usuario) {
         onde.push('u.login = ?');
         p.push(f.usuario);
@@ -1736,7 +1756,7 @@ export class FonteAdministracaoPropria implements FonteAdministracao {
       );
       return ls.map((x): AcessoProntuarioLido => ({
         id: `L${String(x['id'])}`,
-        dataHora: isoSeg(x['ocorrido_em']),
+        dataHora: naHoraDoHospital(x['ocorrido_em'], fuso),
         usuario: txtOuNull(x['login']),
         acao: txt(x['tipo_acesso']),
         opcao: null,
@@ -1764,16 +1784,17 @@ export class FonteAdministracaoPropria implements FonteAdministracao {
 
   exclusoes: FonteAdministracao['exclusoes'] = (c, inicio, fim) =>
     this.ler(c, async (l, est) => {
+      const fuso = this.fuso(c);
       const tipos = await l.consultar(
         `SELECT entidade, COUNT(*) AS n FROM registro_excluido WHERE estabelecimento_id = ? AND ocorrido_em >= ? AND ocorrido_em < ?
             AND excluido_em IS NULL GROUP BY entidade ORDER BY entidade`,
-        [est, inicio, fim],
+        [est, comecoDoDia(inicio, fuso), comecoDoDia(fim, fuso)],
         { teto: TETO },
       );
       const [cx] = await l.consultar(
         `SELECT COUNT(DISTINCT usuario_id) AS n FROM trilha_auditoria WHERE estabelecimento_id = ? AND acao = 'login'
             AND ocorrido_em >= ? AND ocorrido_em < ?`,
-        [est, inicio, fim],
+        [est, comecoDoDia(inicio, fuso), comecoDoDia(fim, fuso)],
       );
       return {
         tipos: tipos.map((x) => {
@@ -1790,7 +1811,8 @@ export class FonteAdministracaoPropria implements FonteAdministracao {
 
   registrosExclusao: FonteAdministracao['registrosExclusao'] = (c, r, f) =>
     this.ler(c, async (l, est) => {
-      const p: unknown[] = [est, r.chave, f.inicio, f.fimExclusivo];
+      const fuso = this.fuso(c);
+      const p: unknown[] = [est, r.chave, comecoDoDia(f.inicio, fuso), comecoDoDia(f.fimExclusivo, fuso)];
       const filtro = f.usuario ? ' AND u.login = ?' : '';
       if (f.usuario) p.push(f.usuario);
       const ls = await l.consultar(
@@ -1801,7 +1823,7 @@ export class FonteAdministracaoPropria implements FonteAdministracao {
         { teto: f.porPagina + 1 },
       );
       return ls.map((x) => ({
-        dataHora: isoSeg(x['ocorrido_em']),
+        dataHora: naHoraDoHospital(x['ocorrido_em'], fuso),
         usuario: txtOuNull(x['login']),
         registro: numOuNull(x['entidade_id']),
         justificativa: txtOuNull(x['justificativa']),
@@ -1810,7 +1832,8 @@ export class FonteAdministracaoPropria implements FonteAdministracao {
 
   conexoes: FonteAdministracao['conexoes'] = (c, f) =>
     this.ler(c, async (l, est) => {
-      const p: unknown[] = [est, f.inicio, f.fimExclusivo];
+      const fuso = this.fuso(c);
+      const p: unknown[] = [est, comecoDoDia(f.inicio, fuso), comecoDoDia(f.fimExclusivo, fuso)];
       const filtro = f.usuario ? ' AND u.login = ?' : '';
       if (f.usuario) p.push(f.usuario);
       const ls = await l.consultar(
@@ -1821,7 +1844,7 @@ export class FonteAdministracaoPropria implements FonteAdministracao {
         { teto: f.porPagina + 1 },
       );
       return ls.map((x) => ({
-        dataHora: isoSeg(x['ocorrido_em']),
+        dataHora: naHoraDoHospital(x['ocorrido_em'], fuso),
         usuario: txt(x['login']),
         modulo: 0,
         nome: 'Sistema',
@@ -1884,7 +1907,7 @@ export class FonteAdministracaoPropria implements FonteAdministracao {
 
   hoje: FonteAdministracao['hoje'] = async (c) => {
     if (this.estabelecimentos.length === 0) await this.carregar().catch(() => undefined);
-    const fuso = this.estabelecimentos.find((e) => e.codigo === c.hospital)?.fuso ?? 'America/Sao_Paulo';
+    const fuso = this.fuso(c);
     return new Intl.DateTimeFormat('en-CA', { timeZone: fuso }).format(new Date());
   };
 }

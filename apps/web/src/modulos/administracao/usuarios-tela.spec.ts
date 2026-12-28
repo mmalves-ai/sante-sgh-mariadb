@@ -219,7 +219,10 @@ describe('usuários: regras de apresentação', () => {
     expect(iniciais('Usuário sintético (desenvolvimento)', 'X')).toBe('UD');
     expect(iniciais('  ', '..')).toBe('?');
     expect(dataHora('2026-11-01')).toBe('01/11/2026');
-    expect(dataHora('2026-11-01T10:20:33Z')).toBe('01/11/2026 10:20');
+    // Sem fuso, já veio na hora do hospital; com fuso, aparece na hora do computador (nunca a hora de Greenwich).
+    expect(dataHora('2026-11-01T10:20:33')).toBe('01/11/2026 10:20');
+    const local = new Date(2026, 10, 1, 10, 20, 33);
+    expect(dataHora(local.toISOString())).toBe('01/11/2026 10:20');
     expect(dataHora(null)).toBe('');
     expect(dataHora('ontem')).toBe('ontem');
     expect(formatarCpf('191')).toBe('000.000.001-91');

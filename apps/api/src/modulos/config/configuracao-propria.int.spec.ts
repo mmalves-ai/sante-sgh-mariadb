@@ -435,6 +435,42 @@ describe.skipIf(SEM_BANCO)('fonte própria de configuração: contrato de efeito
     expect(await fonte.valoresParametro('r', OUTRO)).toEqual([]);
   });
 
+  it('parâmetro do catálogo do produto ainda sem definição no cliente: a gravação cria a definição e o valor', async () => {
+    const chaveNova = 'acesso.emergenciaMinutos';
+    const apagar = () =>
+      nucleo!.escrever({ cliente: CLIENTE, correlacao: 'preparo-f22-0103' }, async (e) => {
+        const daChave = 'parametro_definicao_id IN (SELECT id FROM parametro_definicao WHERE chave = ?)';
+        await e.executar(
+          `DELETE FROM parametro_valor_historico WHERE parametro_valor_id IN (SELECT id FROM parametro_valor WHERE ${daChave})`,
+          [chaveNova],
+        );
+        await e.executar(`DELETE FROM parametro_valor WHERE ${daChave}`, [chaveNova]);
+        await e.executar('DELETE FROM parametro_definicao WHERE chave = ?', [chaveNova]);
+      });
+    await apagar();
+    try {
+      await fonte.definirParametro(
+        { rede: 'r', hospital: H, fechar: [], nova: { ...nova('45'), chave: chaveNova } },
+        trilha(),
+      );
+      const lidos = (await fonte.valoresParametro('r', H)).filter((x) => x.chave === chaveNova);
+      expect(lidos.map((x) => x.valor)).toEqual(['45']);
+      const d = await nucleo!.lerSomente({ cliente: CLIENTE, correlacao: 'conferencia-f22-0103' }, (l) =>
+        l.uma(
+          `SELECT d.tipo, d.valor_padrao, d.permite_estabelecimento, d.permite_usuario, d.critico, m.codigo AS modulo
+             FROM parametro_definicao d JOIN modulo_sistema m ON m.id = d.modulo_sistema_id WHERE d.chave = ?`,
+          [chaveNova],
+        ),
+      );
+      expect(d).toMatchObject({ tipo: 'inteiro', valor_padrao: '60', modulo: 'acesso' });
+      expect([d?.['permite_estabelecimento'], d?.['permite_usuario'], d?.['critico']].map(Number)).toEqual([
+        1, 0, 1,
+      ]);
+    } finally {
+      await apagar();
+    }
+  });
+
   it('parâmetro fora do cadastro do cliente é recusado (409 parametro-nao-carregado)', async () => {
     const r = await falha(
       fonte.definirParametro(

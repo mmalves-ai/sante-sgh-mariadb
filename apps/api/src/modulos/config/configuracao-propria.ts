@@ -10,7 +10,7 @@
 // Melhoria: a montagem confere as tabelas do modelo (conferirModelo) e não registra a fonte sem elas.
 // Melhoria: o alvo do parâmetro é chave estrangeira (estabelecimento, unidade, perfil, usuário), conferida no banco.
 import { randomUUID } from 'node:crypto';
-import type { NivelParametro, ValorParametro } from '@sgh/contratos';
+import { definicaoParametro, type NivelParametro, type ValorParametro } from '@sgh/contratos';
 import {
   type ContextoOperacao,
   definirOperacao,
@@ -267,11 +267,46 @@ async function travarVigentes(
   return vigentes;
 }
 
+/**
+ * A definição do parâmetro no banco do cliente. A do catálogo do produto que ainda não está lá entra na mesma transação
+ * (a tela oferece o catálogo inteiro; sem isto, gravar era recusado em todo cliente). Chave fora do catálogo: recusa.
+ */
 async function definicaoDoParametro(tx: TxOperacao, chave: string): Promise<number> {
-  const d = await tx.uma<{ id: number }>('SELECT id FROM parametro_definicao WHERE chave = ? AND ativo', [
-    chave,
-  ]);
-  if (!d)
+  const d = await tx.uma<{ id: number; ativo: unknown }>(
+    'SELECT id, ativo FROM parametro_definicao WHERE chave = ?',
+    [chave],
+  );
+  const p = d ? undefined : definicaoParametro(chave);
+  if (p) {
+    const modulo = await tx.uma<{ id: number }>('SELECT id FROM modulo_sistema WHERE codigo = ?', [p.modulo]);
+    const permite = (n: NivelParametro) => p.niveis.includes(n);
+    return tx.incluir('parametro_definicao', {
+      chave,
+      modulo_sistema_id: modulo
+        ? Number(modulo.id)
+        : await tx.incluir('modulo_sistema', {
+            codigo: p.modulo,
+            descricao: p.modulo.charAt(0).toUpperCase() + p.modulo.slice(1),
+            ativo: true,
+          }),
+      descricao: p.descricao.slice(0, 500),
+      tipo: p.tipo,
+      valor_padrao: p.padrao,
+      permite_rede: permite('rede') || permite('empresa'),
+      permite_estabelecimento: permite('estabelecimento'),
+      permite_unidade: permite('unidade'),
+      permite_perfil: permite('perfil'),
+      permite_usuario: permite('usuario'),
+      critico: p.critico,
+      minimo: p.minimo ?? null,
+      maximo: p.maximo ?? null,
+      formato_expressao: p.formato?.expressao ?? null,
+      formato_mensagem: p.formato?.mensagem ?? null,
+      area_dona: p.dono.slice(0, 100),
+      fundamento: p.origem.slice(0, 300),
+    });
+  }
+  if (!d || Number(d.ativo) !== 1)
     throw recusa(
       'parametro-nao-carregado',
       'O parâmetro ainda não está no cadastro de parâmetros deste cliente. Carregue o catálogo e tente de novo.',
@@ -422,7 +457,7 @@ export class FonteConfiguracaoPropria implements FonteConfiguracao {
     const hospital = d.hospital;
     const op = definirOperacao({
       nome: 'config.parametro.definir',
-      tabelas: ['parametro_valor', 'parametro_valor_historico'],
+      tabelas: ['parametro_valor', 'parametro_valor_historico', 'parametro_definicao', 'modulo_sistema'],
       entrada: esquemaDefinicao,
       async gravar(tx, e, c) {
         const definicao = await definicaoDoParametro(tx, e.chave);

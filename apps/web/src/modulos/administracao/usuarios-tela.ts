@@ -20,6 +20,12 @@ export function iniciais(nome: string | null | undefined, login: string): string
 /** "AAAA-MM-DD" → "dd/mm/aaaa"; "AAAA-MM-DDThh:mm…" → "dd/mm/aaaa hh:mm"; outro texto volta igual. */
 export function dataHora(texto: string | null | undefined): string {
   if (!texto) return '';
+  // Instante com fuso ("…Z"): na hora do computador; sem fuso, já veio na hora do hospital.
+  const instante = /T.*(?:Z|[+-]\d{2}:\d{2})$/.test(texto) ? new Date(texto) : null;
+  if (instante && !Number.isNaN(instante.getTime())) {
+    const p = (n: number) => String(n).padStart(2, '0');
+    return `${p(instante.getDate())}/${p(instante.getMonth() + 1)}/${instante.getFullYear()} ${p(instante.getHours())}:${p(instante.getMinutes())}`;
+  }
   const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(texto);
   if (!m) return texto;
   const data = `${m[3]}/${m[2]}/${m[1]}`;
