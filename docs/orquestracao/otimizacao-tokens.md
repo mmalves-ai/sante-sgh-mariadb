@@ -1,6 +1,6 @@
 # Protocolo de otimização de tokens na orquestração de agentes
 
-> Versão 17 · 28/12/2026 · cópia canônica: `~/.claude/protocolos/otimizacao-tokens.md` (máquina do dono).
+> Versão 18 · 28/12/2026 · cópia canônica: `~/.claude/protocolos/otimizacao-tokens.md` (máquina do dono).
 > Cada projeto guarda uma cópia idêntica em `docs/orquestracao/otimizacao-tokens.md`, apontada pelo `AGENTS.md`, para
 > que outras IAs a leiam. Peculiaridades do projeto (regras de git, linha de base) ficam no `AGENTS.md` e em
 > `docs/orquestracao/base-do-projeto.json`, nunca aqui.
@@ -316,6 +316,17 @@ return { resultados: r.map((s) => String(s).slice(0, 400)), agentes }
 
 Cada entrada traz data, rodada, o que mudou, a evidência e como desfazer. A mais recente fica no topo.
 
+- **28/12/2026 · versão 18.** Rodada sugestoes-mezzomo-2312 (Equitas): 41 agentes, 64,1 M, teto revisto 42 → 67 M (com um
+  acréscimo do dono). Média de 1,56 M por agente, 54% acima da base do projeto.
+  - **Causa do estouro:** fatias de ponta a ponta com IA, banco e tela (2,46 M por agente no último item) e três ondas de
+    revisão, das quais só a primeira estava na estimativa. **Aprendido:** estime 2,5 M para fatia de servidor com banco, IA e
+    isolamento, ou de tela com navegador; e conte pelo menos duas ondas de revisão (confirma a versão 14).
+  - **Funcionou:** contrato gravado antes, com servidor e telas em paralelo, sem conflito; revisão começando quando o
+    servidor fechou, sem esperar as telas (0,51 M e quatro defeitos médios que os testes verdes não mostravam); correção
+    pequena feita pelo orquestrador; bateria em três filas independentes na trava pesada.
+  - **Aprendido:** teste novo de trava ou de corrida tem de falhar sem a trava. Aqui, um pedido recusado logo na leitura
+    provou a espera; o caminho feliz esperaria de qualquer jeito, por outra chave do banco.
+  - Para desfazer: remova esta entrada.
 - **28/12/2026 · versão 17.** Rodada links-2812 (keyonduty-app): 2 revisores só leitura, 0,63 M contra 1,2 M estimados.
   Dentro do orçamento, nada a mudar no corpo. **Confirmado:** com a trava pesada ocupada, a bateria e o pacote saíram pela
   CI num ramo temporário e o navegador testou esse mesmo pacote. **Aprendido:** antes de repetir uma mudança em dezenas de
