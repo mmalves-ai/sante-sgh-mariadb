@@ -107,6 +107,8 @@ const formulario = useQuery({
   queryFn: () => abrirFormulario(idPaciente.value, modelo.value!.id, idRascunhoPedido.value),
   enabled: computed(() => modelo.value !== null),
   staleTime: 0,
+  // Cada abertura começa da leitura nova: uma cópia antiga do rascunho não pode preencher o formulário.
+  gcTime: 0,
 });
 const f = computed<FormularioRegistro | undefined>(() => formulario.data.value);
 
@@ -152,10 +154,19 @@ const chave = computed(() =>
     : null,
 );
 
+/** O formulário (paciente, modelo e rascunho pedido) que já preencheu a tela. */
+let preenchido: string | null = null;
 watch(
   f,
   async (x) => {
     if (!x) return;
+    const este = JSON.stringify([idPaciente.value, x.modelo.id, idRascunhoPedido.value]);
+    if (este === preenchido && (sujo.value || rascunho.value)) {
+      // Releitura do mesmo formulário (acesso de emergência aberto, volta à janela): a digitação e o rascunho ficam.
+      desvio.value = new Date(`${x.agora}:00`).getTime() - Date.now();
+      return;
+    }
+    preenchido = este;
     for (const k of Object.keys(respostas)) delete respostas[Number(k)];
     // O pré-preenchido (MANTERHIST) nas perguntas sem resposta e, por cima, as respostas do rascunho.
     for (const r of x.preenchidos) respostas[r.vinculo] = r;
@@ -272,12 +283,14 @@ const textoErro = computed(() => {
 async function gravarRascunho(automatico = false): Promise<void> {
   if (!podeGravar.value || gravando.value || !atendimento.value) return;
   gravando.value = true;
-  erro.value = null;
+  // O salvamento automático só troca o erro depois da resposta: não fecha o acesso de emergência em preenchimento.
+  if (!automatico) erro.value = null;
   try {
     const r = await salvarRascunho(
       { ...corpoComum(), ...(rascunho.value ? { rascunho: rascunho.value } : {}) },
       novaChave('rascunho'),
     );
+    erro.value = null;
     // Salvar de novo cria a versão encadeada (outro ID, como o legado): a cópia local da versão anterior sai.
     const chaveAnterior = chave.value;
     rascunho.value = { id: r.rascunho, versao: r.versao };

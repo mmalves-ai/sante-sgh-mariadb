@@ -11,6 +11,7 @@
 // A rota de demonstração (só AMBIENTE=dev) abre o "prontuário" de um paciente SINTÉTICO de recurso novo
 // (vínculo sempre exigido), para provar a decisão em passos e o diálogo no E2E até o PEP (M15).
 import { randomUUID } from 'node:crypto';
+import { profissionalDaSessao } from '../pep/registro-propria-gravacao.js';
 import { emitirAvisoClinicoNaTx, TABELAS_EMISSAO_AVISO_CLINICO } from '../pep/aviso-clinico-emissao.js';
 import {
   Body,
@@ -103,8 +104,11 @@ export interface RegistroEmergencia {
   vigente(hospital: string, login: string, idPaciente: number): Promise<{ id: string; fim: Date } | null>;
   /** Motivos ativos da lista do hospital. */
   motivos(): Promise<readonly MotivoEmergencia[]>;
-  /** A conta representa um profissional ativo com inscrição ativa no conselho? null: vale o perfil da sessão. */
-  temConselho(login: string): Promise<boolean | null>;
+  /**
+   * A conta representa, no estabelecimento, um profissional ativo com inscrição no conselho ativa ou provisória e dentro
+   * da validade? null: vale o perfil da sessão.
+   */
+  temConselho(login: string, hospital: string): Promise<boolean | null>;
 }
 
 /** Registro em memória (dev/ci sintético); a trilha vai ao registrador (memória). */
@@ -316,7 +320,7 @@ export class EmergenciaController {
     const rede = a.sessao.rede ?? '';
     const motivos = await this.motivosAtivos();
     // Falha ao conferir o conselho: sem conselho (falha fechada). Sem o banco, o perfil da sessão responde.
-    const conselho = await this.registro.temConselho(login).catch(() => false);
+    const conselho = await this.registro.temConselho(login, hospital).catch(() => false);
     const recusa = recusaDaEmergencia({
       permissoes: new Set(a.sessao.permissoes),
       temConselho: conselho ?? a.sessao.perfil?.complementares.includes('assistencial-com-conselho') ?? false,
@@ -622,21 +626,19 @@ export class RegistroEmergenciaPropria implements RegistroEmergencia {
     }));
   }
 
-  async temConselho(login: string): Promise<boolean> {
-    const l = await this.nucleo.lerSomente(
+  // A mesma regra do registro clínico: o profissional da conta no estabelecimento, com inscrição ativa ou provisória
+  // dentro da validade.
+  async temConselho(login: string, hospital: string): Promise<boolean> {
+    const p = await this.nucleo.lerSomente(
       { cliente: this.cliente, correlacao: 'emergencia-conselho' },
-      (x) =>
-        x.uma(
-          `SELECT ic.id FROM usuario u
-             JOIN usuario_profissional up ON up.usuario_id = u.id AND up.excluido_em IS NULL
-              AND up.vigencia_inicio <= CURRENT_DATE() AND (up.vigencia_fim IS NULL OR up.vigencia_fim >= CURRENT_DATE())
-             JOIN profissional p ON p.id = up.profissional_id AND p.situacao = 'ativo' AND p.excluido_em IS NULL
-             JOIN inscricao_conselho ic ON ic.profissional_id = p.id AND ic.situacao = 'ativa' AND ic.excluido_em IS NULL
-            WHERE u.login = ? AND u.excluido_em IS NULL LIMIT 1`,
-          [login],
-        ),
+      async (x) => {
+        const e = await x.uma('SELECT id FROM estabelecimento WHERE codigo = ? AND excluido_em IS NULL', [
+          hospital,
+        ]);
+        return e ? profissionalDaSessao(x, Number(e['id']), { login }) : null;
+      },
     );
-    return l !== null && l !== undefined;
+    return p !== null && p.ativo && p.inscricaoAtiva;
   }
 
   async vigente(hospital: string, login: string, idPaciente: number) {

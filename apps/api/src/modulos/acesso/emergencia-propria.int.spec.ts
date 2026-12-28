@@ -209,7 +209,78 @@ describe.skipIf(SEM_BANCO)('registro próprio da quebra de vidro contra o MariaD
   it('a lista do hospital traz só os motivos ativos; a conta sem profissional com conselho não tem conselho', async () => {
     const codigos = (await registro.motivos()).map((m) => m.codigo);
     expect(codigos).toContain(MOTIVO);
-    expect(await registro.temConselho(LOGIN)).toBe(false);
+    expect(await registro.temConselho(LOGIN, EST)).toBe(false);
+  });
+
+  it('conselho pela regra do registro clínico: ativa ou provisória, dentro da validade, profissional ativo', async () => {
+    const DESFAZER = new Error('desfaz a massa');
+    const vistos: Record<string, boolean> = {};
+    // A massa vive só nesta transação, desfeita no fim; a conferência lê por ela.
+    await expect(
+      nucleo.escrever({ cliente: CLIENTE, correlacao: 'conselho-l0104e' }, async (e) => {
+        const agora = new Date();
+        const id = async (sql: string, p: unknown[] = []) =>
+          Number((await e.uma<{ id: number }>(sql, p))?.id ?? 0);
+        const usuario = await id('SELECT id FROM usuario WHERE login = ?', [LOGIN]);
+        const conselho = await id('SELECT id FROM conselho_classe ORDER BY id LIMIT 1');
+        const uf = await id('SELECT id FROM unidade_federativa ORDER BY id LIMIT 1');
+        const pf = await e.inserir('INSERT INTO pessoa_fisica (nome, criado_em) VALUES (?, ?)', [
+          'PROFISSIONAL SINTETICO L0104E',
+          agora,
+        ]);
+        const prof = await e.inserir(
+          "INSERT INTO profissional (pessoa_fisica_id, tipo, criado_em) VALUES (?, 'corpo_clinico', ?)",
+          [pf, agora],
+        );
+        await e.inserir(
+          "INSERT INTO usuario_profissional (usuario_id, profissional_id, vigencia_inicio, criado_em) VALUES (?, ?, '2026-01-31', ?)",
+          [usuario, prof, agora],
+        );
+        const inscricao = await e.inserir(
+          'INSERT INTO inscricao_conselho (profissional_id, sequencia, conselho_classe_id, unidade_federativa_id, numero_inscricao, principal, criado_em) VALUES (?, 1, ?, ?, ?, TRUE, ?)',
+          [prof, conselho, uf, '0104901', agora],
+        );
+        const naTx = new RegistroEmergenciaPropria(
+          {
+            criarExecutor: () => null,
+            lerSomente: (_: unknown, f: (l: Escritor) => unknown) => f(e),
+          } as never,
+          CLIENTE,
+        );
+        const conferir = async (caso: string, situacao: string, validade: string | null) => {
+          await e.executar('UPDATE inscricao_conselho SET situacao = ?, validade = ? WHERE id = ?', [
+            situacao,
+            validade,
+            inscricao,
+          ]);
+          vistos[caso] = await naTx.temConselho(LOGIN, EST);
+        };
+        await conferir('ativa sem validade', 'ativa', null);
+        await conferir('ativa a vencer', 'ativa', '2099-02-28');
+        await conferir('ativa vencida', 'ativa', '2026-01-31');
+        await conferir('provisória', 'provisoria', null);
+        await conferir('provisória vencida', 'provisoria', '2026-01-31');
+        await conferir('suspensa', 'suspensa', null);
+        await e.executar("UPDATE inscricao_conselho SET situacao = 'ativa' WHERE id = ?", [inscricao]);
+        vistos['outro estabelecimento inexistente'] = await naTx.temConselho(LOGIN, 'nao-existe');
+        await e.executar("UPDATE profissional SET situacao = 'inativo', data_inativacao = ? WHERE id = ?", [
+          agora,
+          prof,
+        ]);
+        vistos['profissional inativo'] = await naTx.temConselho(LOGIN, EST);
+        throw DESFAZER;
+      }),
+    ).rejects.toBe(DESFAZER);
+    expect(vistos).toEqual({
+      'ativa sem validade': true,
+      'ativa a vencer': true,
+      'ativa vencida': false,
+      provisória: true,
+      'provisória vencida': false,
+      suspensa: false,
+      'outro estabelecimento inexistente': false,
+      'profissional inativo': false,
+    });
   });
 
   it('motivo fora do domínio do cliente é recusa de negócio (409), sem linha nem alerta', async () => {
