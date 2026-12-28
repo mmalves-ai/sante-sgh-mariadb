@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Cadastro e alteração do equipamento (M55, etapa 1; `manutencao.equipamento.editar`): código da etiqueta, tipo,
 // criticidade (a crítica gera o alerta quando para), classe de risco (só o médico-hospitalar), fabricante, modelo,
-// série, registro na Anvisa, unidade, setor e recurso de agenda que ele ocupa (todos por SanteSelecao com busca), bem
+// série, registro na Anvisa, setor (a unidade vem dele) e recurso de agenda que ele ocupa (todos por SanteSelecao com busca), bem
 // patrimonial, instalação, garantia e situação. A alteração vai com a versão lida; desativar pede o motivo.
 import {
   esquemaAlterarEquipamento,
@@ -52,12 +52,6 @@ const opcoesSetor = computed(() =>
     props.apoio.setores
       .filter((s) => s.ativo || s.codigo === r.value.centroCusto)
       .map((s) => ({ valor: s.codigo, rotulo: `${s.nome} (${s.codigo})` })),
-  ),
-);
-const opcoesUnidade = computed(() =>
-  comTodos(
-    vazio.value,
-    props.apoio.unidades.map((u) => ({ valor: u.codigo, rotulo: u.nome })),
   ),
 );
 const opcoesRecursoTipo = computed(() =>
@@ -175,13 +169,6 @@ const listaProblemas = computed(() => Object.values(problemas.value));
         :rotulo="t('manutencao.equipamentos.campos.registroAnvisa')"
         :max-bytes="11"
         data-testid="equipamento-anvisa"
-      />
-      <SanteSelecao
-        v-model="r.unidade"
-        :rotulo="t('manutencao.equipamentos.campos.unidade')"
-        :opcoes="opcoesUnidade"
-        busca
-        data-testid="equipamento-unidade"
       />
       <SanteSelecao
         v-model="r.centroCusto"
