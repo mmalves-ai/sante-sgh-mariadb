@@ -1,6 +1,6 @@
 # Protocolo de otimização de tokens na orquestração de agentes
 
-> Versão 15 · 28/12/2026 · cópia canônica: `~/.claude/protocolos/otimizacao-tokens.md` (máquina do dono).
+> Versão 16 · 28/12/2026 · cópia canônica: `~/.claude/protocolos/otimizacao-tokens.md` (máquina do dono).
 > Cada projeto guarda uma cópia idêntica em `docs/orquestracao/otimizacao-tokens.md`, apontada pelo `AGENTS.md`, para
 > que outras IAs a leiam. Peculiaridades do projeto (regras de git, linha de base) ficam no `AGENTS.md` e em
 > `docs/orquestracao/base-do-projeto.json`, nunca aqui.
@@ -107,6 +107,10 @@ dividido com as outras sessões do Claude que estejam usando a mesma máquina.
   é atômica entre sessões e recusa o que passa da capacidade. Ela vale 30 min (`--ttl-min` para mais) e é **renovada a
   cada ~20 min enquanto houver agente em curso**, junto do agendamento do relatório. Ao fechar a rodada,
   `capacidade.mjs liberar --sessao <rodada>`.
+- **Reservar vem antes, em chamada separada:** só lance a onda depois de ler a resposta da reserva. Reserva e
+  lançamento na mesma chamada deixam a onda começar mesmo com a reserva recusada.
+- **Navegador é perfil pesado:** agente que fotografa ou opera telas usa ~1,5 CPU. Dê ao robô de telas um limite global
+  (dois ao mesmo tempo) e prioridade baixa (`nice`).
 - **Desconto das reservas alheias:** nos primeiros 10 min depois de reservada, a reserva alheia é descontada inteira,
   porque os agentes dela ainda não aparecem na medição. Depois, só metade, porque parte já está na memória e na carga
   medidas e o resto é folga para picos. Se a capacidade acabar só por causa delas, o paralelo é 0 e o motivo é
@@ -166,6 +170,8 @@ a parte que **não** se economiza: é ela que garante a regra-mãe.
 - Tudo o que é pesado (esteira, cargas, baterias grandes de teste, contagens grandes) passa por um **lock de
   arquivo**: `flock ~/.claude/coordenacao/pesado.lock <comando>`. O lock é da máquina, não do projeto: as sessões se
   revezam por ele e combinam por mensagem quem usa.
+- **Trava ocupada por muito tempo:** não a fure nem espere parado. Se o projeto tem CI, mande o código para um ramo
+  temporário, rode ali a esteira sem publicar e teste localmente o pacote que ela gerou.
 - Uma carga longa de dados é o único trabalho pesado enquanto roda; a análise paralela a ela fica no perfil leve.
 - Antes de culpar o código por teste intermitente, olhe o ambiente: contêiner reiniciando em laço, rede mudando,
   memória em swap. Um pré-teste que recusa a rodada e nomeia o culpado vale mais que um tempo-limite estourado.
@@ -309,6 +315,17 @@ return { resultados: r.map((s) => String(s).slice(0, 400)), agentes }
 ## Registro de aprendizados
 
 Cada entrada traz data, rodada, o que mudou, a evidência e como desfazer. A mais recente fica no topo.
+
+- **28/12/2026 · rodada escala-2812 (keyonduty-app), versão 16.** 26 agentes, 35,2 M (estimativa 19, teto revisto 34).
+  - **Causa do estouro:** agente que refaz um módulo de tela inteiro e olha fotos custou 2,18 M, e não 1,0; a estimativa
+    por papel não tinha esse caso. Revisão executando custou 1,11 M e a segunda onda 0,89 M.
+  - **Entrou (§4 e §7):** reserva em chamada separada do lançamento; navegador conta como perfil pesado, com limite
+    global (a carga foi a 34 em 16 núcleos); saída pela CI quando a trava pesada não vem.
+  - **Funcionou:** base e servidor antes das telas, com contrato escrito (nenhum conflito em 8 telas paralelas); banco de
+    teste em memória e bateria em 12 partes, 3 por vez (de ~5 min para ~2 min); robô com conta de 10.000 chamados pronto
+    antes das telas; segunda revisão por agentes novos, que achou defeito criado pela primeira (imóvel errado quando a
+    mesma rua existe em duas cidades).
+  - **Para desfazer:** remova os três tópicos novos e esta entrada.
 
 - **28/12/2026 · pedido do dono (versão 15).** O cabeçalho "ATIVO" passa a trazer a previsão de entrega da rodada (§1,
   §11 e §14). Antes ela só aparecia no relatório de 50 min, e na rodada escala-2812 (keyonduty-app) o dono ficou sem
