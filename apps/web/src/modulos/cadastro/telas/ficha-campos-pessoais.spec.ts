@@ -3,7 +3,7 @@
 // identidade digitados no cadastro novo vão na gravação.
 import { criarI18n, instalarUi, resolverMarca } from '@sgh/ui';
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
-import { flushPromises, mount } from '@vue/test-utils';
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { expect, it, vi } from 'vitest';
 import type { App } from 'vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
@@ -61,7 +61,9 @@ it('o cadastro novo leva CNS, nome do pai, estado civil e identidade', async () 
   // Campo da biblioteca recebe o valor pelo modelo; o campo simples, pela digitação.
   const campo = async (id: string, v: string) => {
     const seletor = `[data-testid="${id}"]`;
-    const c = w.findAllComponents(seletor).find((x) => 'modelValue' in x.props());
+    const c = (w.findAllComponents(seletor) as unknown as VueWrapper[]).find(
+      (x) => 'modelValue' in x.props(),
+    );
     if (c) c.vm.$emit('update:modelValue', v);
     else await w.get(seletor).setValue(v);
     await flushPromises();

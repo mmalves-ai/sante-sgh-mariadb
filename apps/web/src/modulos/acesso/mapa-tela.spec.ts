@@ -59,7 +59,7 @@ describe('mapa de permissões', () => {
     });
     await flushPromises();
     // O módulo que só tem o prefixo do código aparece com o nome dele, não com a sigla.
-    expect(w.findComponent(SanteSelecao).props('opcoes')).toContainEqual({
+    expect((w.findComponent(SanteSelecao).props() as Record<string, unknown>)['opcoes']).toContainEqual({
       valor: '1',
       rotulo: 'Prontuário do paciente (SGH, 3)',
     });

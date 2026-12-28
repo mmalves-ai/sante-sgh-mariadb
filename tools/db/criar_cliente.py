@@ -22,6 +22,7 @@ O banco do cliente se chama cliente_<codigo>. O comando é idempotente: recusa s
 import importlib.util
 import json
 import re
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -29,7 +30,12 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parents[2]
 SQL = RAIZ / "tools/db/sql.sh"
 MIG = RAIZ / "db/migracoes"
-PLAT = re.sub(r"[^a-z0-9_]", "", __import__("os").environ.get("PLATAFORMA_BANCO", "plataforma")) or "plataforma"
+# O servidor e os testes escolhem o banco da plataforma por SGH_BANCO_PLATAFORMA: vale também aqui, para um teste apontado a
+# uma plataforma de ensaio nunca registrar cliente na plataforma real. As duas variáveis com nomes diferentes: recusa.
+_P = {v for v in (os.environ.get("PLATAFORMA_BANCO", "").strip(), os.environ.get("SGH_BANCO_PLATAFORMA", "").strip()) if v}
+if len(_P) > 1:
+    raise SystemExit("PLATAFORMA_BANCO e SGH_BANCO_PLATAFORMA apontam bancos diferentes: nada foi feito.")
+PLAT = re.sub(r"[^a-z0-9_]", "", _P.pop() if _P else "plataforma") or "plataforma"
 
 
 class Recusa(SystemExit):

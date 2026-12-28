@@ -20,7 +20,7 @@ function chave(): string {
     return `web-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
   }
 }
-async function ler<T>(url: string, esquema: z.ZodType<T, z.ZodTypeDef, unknown>): Promise<T> {
+async function ler<T>(url: string, esquema: z.ZodType<T>): Promise<T> {
   const r = await fetch(url, { headers: JSON_ACEITO });
   if (!r.ok) throw await erroDaResposta(r);
   return esquema.parse(await r.json());

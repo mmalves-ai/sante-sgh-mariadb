@@ -23,7 +23,7 @@ const doEvento = (e: Event) => (e.target as HTMLInputElement).value;
         :model-value="String(f[c.campo] ?? '')"
         :rotulo="c.rotulo"
         :opcoes="[...(c.opcoes ?? [])]"
-        :obrigatorio="c.obrigatorio"
+        :obrigatorio="!!c.obrigatorio"
         :data-testid="`${prefixo}-${c.campo}`"
         @update:model-value="(v: unknown) => mudar(c.campo, String(v ?? ''))"
       />

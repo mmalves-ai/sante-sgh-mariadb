@@ -235,7 +235,7 @@ async function falha(e: unknown): Promise<void> {
   if (e instanceof ErroApi && e.problema?.codigo === RECUSA_PESSOA_NAO_CONFERIDA && confirmarPessoa) {
     // O diálogo fecha antes de reabrir, para a senha voltar vazia.
     await nextTick();
-    pedido.value = confirmarPessoa(e.problema.detail ?? e.problema.title);
+    pedido.value = confirmarPessoa(e.problema.detail ?? e.problema.title ?? '');
     dialogo.value = true;
     return;
   }
