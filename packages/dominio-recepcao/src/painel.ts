@@ -95,9 +95,12 @@ export function chamadasEntreRetratos(
 ): { readonly id: number; readonly contagem: number }[] {
   const r: { id: number; contagem: number }[] = [];
   for (const s of depois) {
-    // Senha fora do retrato anterior: emitida depois dele. Se já vem chamada, a chamada aconteceu entre os dois retratos
-    // e o painel tem de anunciá-la (o primeiro retrato do dia não passa por aqui: não há com o que comparar).
-    const a = antes.get(s.id) ?? { guiche: 0, chamadasNoFluxo: 0 };
+    // Senha fora do retrato anterior: emitida depois dele. Se ainda está chamada, a chamada aconteceu entre os dois
+    // retratos e o painel a anuncia; já atendida ou suspensa, não há mais quem chamar. O retrato velho não passa por
+    // aqui: a central o descarta.
+    const conhecida = antes.get(s.id);
+    if (!conhecida && s.situacao !== 'chamada') continue;
+    const a = conhecida ?? { guiche: 0, chamadasNoFluxo: 0 };
     const guicheNovo = s.guiche > 0 && s.guiche !== a.guiche;
     const fluxoNovo = s.chamadasNoFluxo > a.chamadasNoFluxo;
     if (guicheNovo || fluxoNovo) r.push({ id: s.id, contagem: s.chamadasNoFluxo + (s.guiche > 0 ? 1 : 0) });

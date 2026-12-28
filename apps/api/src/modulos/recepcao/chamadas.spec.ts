@@ -8,7 +8,8 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { desligarMapaEstabelecimentos, ligarMapaEstabelecimentos } from '../cadastro/contexto-nucleo.js';
 import { CentralChamadas, chaveDaChamada } from './chamadas.js';
 import { PortaRecepcaoMemoria } from './porta-memoria.js';
-import type { ContextoGravacao } from './tipos.js';
+import type { PortaRecepcao } from './porta.js';
+import type { ContextoGravacao, SenhaRecepcao } from './tipos.js';
 import { VigiaSenhasPorSelo, vigiaSenhasDoMotor } from './vigia-senhas.js';
 
 const pasta = mkdtempSync(join(tmpdir(), 'sgh-m19-chamadas-'));
@@ -121,6 +122,88 @@ describe('central de chamadas', () => {
     expect(avisos).toHaveLength(1);
     expect((await central.chamadas('aa', { recepcao: 2, locais: [] })).chamadas).toHaveLength(1);
     cancelar();
+  });
+
+  describe('retrato velho (a TV ficou desligada)', () => {
+    const senha = (id: number, situacao: string): SenhaRecepcao =>
+      ({
+        id,
+        texto: `MC ${id}`,
+        recepcao: 2,
+        guiche: 5,
+        situacao,
+        chamadasNoFluxo: 0,
+        prioritaria: false,
+        localChamada: 2,
+        ultimoLocalChamada: null,
+      }) as unknown as SenhaRecepcao;
+    const montar = (comVigia: boolean) => {
+      const m = {
+        senhas: [] as SenhaRecepcao[],
+        agora: Date.parse('2026-12-27T20:00:00Z'),
+        avisar: () => {},
+      };
+      const porta = {
+        senhasDoDia: async () => ({ senhas: m.senhas }),
+        guichesEmUso: async () => [],
+      } as unknown as PortaRecepcao;
+      const vigia = {
+        assinar: (_h: string, _c: 'senhas', o: () => void) => {
+          m.avisar = o;
+          return () => (m.avisar = () => {});
+        },
+      };
+      const central = new CentralChamadas(porta, 'r', comVigia ? vigia : null, () => m.agora);
+      const ler = async () =>
+        (await central.chamadas('aa', { recepcao: 2, locais: [] })).chamadas.map((c) => c.senha);
+      return { m, central, ler };
+    };
+    const respiro = () => new Promise((r) => setTimeout(r, 5));
+
+    it.each([false, true])(
+      'as chamadas da manhã não saem como novas quando a TV religa (vigia: %s)',
+      async (comVigia) => {
+        const { m, central, ler } = montar(comVigia);
+        const desligar = central.assinar('aa', () => undefined);
+        expect(await ler()).toEqual([]);
+        desligar();
+        m.agora = Date.parse('2026-12-28T13:00:00Z');
+        m.senhas = [senha(101, 'atendida'), senha(102, 'chamada'), senha(103, 'suspensa')];
+        // Religa: o canal abre antes ou depois da primeira leitura, tanto faz.
+        central.assinar('aa', () => undefined);
+        expect(await ler()).toEqual([]);
+        // A partir daqui o retrato está em dia: a chamada seguinte sai.
+        m.agora += 10_000;
+        m.senhas = [...m.senhas, senha(104, 'chamada')];
+        m.avisar();
+        await respiro();
+        expect(await ler()).toEqual([104]);
+      },
+    );
+
+    it('o canal que cai e volta logo não perde a chamada do intervalo, mesmo após horas sem mudança', async () => {
+      const { m, central, ler } = montar(true);
+      const desligar = central.assinar('aa', () => undefined);
+      expect(await ler()).toEqual([]);
+      m.agora += 3 * 3_600_000;
+      desligar();
+      m.agora += 3_000;
+      m.senhas = [senha(201, 'chamada')];
+      central.assinar('aa', () => undefined);
+      await respiro();
+      expect(await ler()).toEqual([201]);
+    });
+
+    it('com o vigia ligado, a primeira chamada depois de horas paradas é anunciada', async () => {
+      const { m, central, ler } = montar(true);
+      central.assinar('aa', () => undefined);
+      expect(await ler()).toEqual([]);
+      m.agora += 12 * 3_600_000;
+      m.senhas = [senha(301, 'chamada')];
+      m.avisar();
+      await respiro();
+      expect(await ler()).toEqual([301]);
+    });
   });
 
   it('na porta própria, a central assina o canal "senhas" do vigia global', async () => {

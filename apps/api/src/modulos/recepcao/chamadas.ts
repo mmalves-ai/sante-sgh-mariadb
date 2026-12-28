@@ -23,6 +23,11 @@ export interface AvisoMudancaSenhas {
 export const TETO_CHAMADAS = 30;
 /** Sem vigia (testes) ou com o vigia parado: o retrato é refeito na leitura do painel a cada tanto. */
 export const RELEITURA_SEM_VIGIA_MS = 2_000;
+/**
+ * Sem vigia por mais que isto (TV desligada; ligada, a tela relê a cada 10 s), o retrato é velho: a leitura seguinte
+ * vale como a primeira, sem anunciar como nova a chamada de horas atrás.
+ */
+export const VALIDADE_RETRATO_MS = 60_000;
 
 export interface ChamadaInterna {
   readonly chave: string;
@@ -44,6 +49,8 @@ interface EstadoHospital {
   cancelarVigia: (() => void) | null;
   versao: number;
   ultimaLeitura: number;
+  /** Último instante em que o retrato estava em dia: a última leitura ou o desligamento do vigia. */
+  emDiaAte: number;
   lendo: Promise<void> | null;
 }
 
@@ -78,6 +85,7 @@ export class CentralChamadas {
         cancelarVigia: null,
         versao: 0,
         ultimaLeitura: 0,
+        emDiaAte: 0,
         lendo: null,
       };
       this.estados.set(hospital, x);
@@ -93,15 +101,19 @@ export class CentralChamadas {
   assinar(hospital: string, ouvinte: (versao: number) => void): () => void {
     const x = this.e(hospital);
     x.ouvintes.add(ouvinte);
-    if (this.vigia && !x.cancelarVigia)
+    if (this.vigia && !x.cancelarVigia) {
+      // O vigia só avisa do que muda daqui em diante: a leitura (que confere a idade do retrato) cobre o intervalo.
+      void this.atualizar(hospital);
       x.cancelarVigia = this.vigia.assinar(hospital, 'senhas', () => {
         void this.atualizar(hospital);
       });
+    }
     return () => {
       x.ouvintes.delete(ouvinte);
       if (x.ouvintes.size === 0 && x.cancelarVigia) {
         x.cancelarVigia();
         x.cancelarVigia = null;
+        x.emDiaAte = this.agora();
       }
     };
   }
@@ -127,10 +139,13 @@ export class CentralChamadas {
   atualizar(hospital: string): Promise<void> {
     const x = this.e(hospital);
     if (x.lendo) return x.lendo;
+    // Com o vigia ligado o retrato está em dia, por mais antiga que seja a última mudança.
+    if (!x.cancelarVigia && this.agora() - x.emDiaAte > VALIDADE_RETRATO_MS) x.retrato = null;
     x.lendo = (async () => {
       try {
         const { senhas } = await this.porta.senhasDoDia({ rede: this.rede, hospital }, {});
         x.ultimaLeitura = this.agora();
+        x.emDiaAte = x.ultimaLeitura;
         const anterior = x.retrato;
         x.retrato = new Map(senhas.map((s) => [s.id, estadoDe(s)]));
         if (!anterior) return;

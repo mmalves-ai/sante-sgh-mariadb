@@ -61,7 +61,7 @@ describe('senha e painel (regras 6 e 7)', () => {
       { id: 1, guiche: 2, situacao: 'G', chamadasNoFluxo: 0 },
       { id: 2, guiche: 3, situacao: 'G', chamadasNoFluxo: 0 },
       { id: 3, guiche: 4, situacao: 'G', chamadasNoFluxo: 2 },
-      { id: 4, guiche: 5, situacao: 'G', chamadasNoFluxo: 0 },
+      { id: 4, guiche: 5, situacao: 'chamada', chamadasNoFluxo: 0 },
       { id: 2, guiche: 0, situacao: 'S', chamadasNoFluxo: 0 },
     ];
     expect(chamadasEntreRetratos(antes, depois)).toEqual([
@@ -76,5 +76,15 @@ describe('senha e painel (regras 6 e 7)', () => {
     const nova = { id: 9, guiche: 7, situacao: 'chamada', chamadasNoFluxo: 0 } as never;
     const espera = { id: 10, guiche: 0, situacao: 'aguardando', chamadasNoFluxo: 0 } as never;
     expect(chamadasEntreRetratos(new Map(), [nova, espera])).toEqual([{ id: 9, contagem: 1 }]);
+  });
+
+  it('a senha nova que já foi atendida, está em atendimento ou foi suspensa não é anunciada', () => {
+    const encerradas = ['em_atendimento', 'atendida', 'suspensa', 'cancelada'].map((situacao, i) => ({
+      id: 20 + i,
+      guiche: 3,
+      situacao,
+      chamadasNoFluxo: 1,
+    }));
+    expect(chamadasEntreRetratos(new Map(), encerradas)).toEqual([]);
   });
 });
