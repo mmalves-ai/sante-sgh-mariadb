@@ -25,6 +25,7 @@ import { CompensacaoPrevisaoController } from './compensacao-previsao.controller
 import { ContabilFiscalController } from './contabil-fiscal.controller.js';
 import { EscrituracaoEfdController } from './escrituracao-efd.controller.js';
 import { RetencaoSofridaController } from './retencao-sofrida.controller.js';
+import { EstornoBaixaController } from './estorno-baixa.controller.js';
 import { FinanceiroController } from './financeiro.controller.js';
 import { FluxoAprovacaoController } from './fluxo-aprovacao.controller.js';
 import { GestaoFinanceiroController } from './gestao.controller.js';
@@ -93,6 +94,8 @@ export function moduloFinanceiro(ctx: ContextoModulo, opcoes: OpcoesModuloFinanc
       // F7, 09-AREA linha 78 (C2-094): entrada de serviço tomado com retenções (fonte da EFD-REINF).
       EntradaServicoController,
       ReceberAcordosController,
+      // 07-FIN: estorno da baixa manual e cancelamento do título da conta.
+      EstornoBaixaController,
       NotaCessaoController,
       // F3.8, 07-FIN linha 113: o ciclo da nota de serviço (lote, cancelamento, substituição, histórico).
       NotaServicoController,

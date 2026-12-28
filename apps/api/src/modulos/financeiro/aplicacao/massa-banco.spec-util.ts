@@ -154,6 +154,10 @@ export async function limparMassa(nucleo: NucleoProprio, ests: readonly number[]
     await x(
       `DELETE i FROM conta_hospitalar_item i JOIN conta_hospitalar c ON c.id = i.conta_hospitalar_id WHERE c.estabelecimento_id IN (${q})`,
     );
+    // A etapa da conta reaberta no teste do estorno.
+    await x(
+      `DELETE t FROM conta_hospitalar_etapa t JOIN conta_hospitalar c ON c.id = t.conta_hospitalar_id WHERE c.estabelecimento_id IN (${q})`,
+    );
     await x(`DELETE FROM conta_hospitalar WHERE estabelecimento_id IN (${q})`);
   });
 }

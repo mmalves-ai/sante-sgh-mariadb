@@ -2,6 +2,7 @@
 // natureza, situações do protocolo, grupo e tabela TISS do item, estado da glosa e desfecho do recurso.
 import { describe, expect, it } from 'vitest';
 import {
+  atendimentoDaGuia,
   caraterTiss,
   fatorDoRelativo,
   codigosDaInternacao,
@@ -226,5 +227,18 @@ describe('S8-EC: fator de redução/acréscimo da guia pelo relativo do item', (
     expect(fatorDoRelativo(1, 100, 0)).toBeNull();
     expect(fatorDoRelativo(1, 138.24, 38.24)).toBeNull();
     expect(fatorDoRelativo(1000, 1.0001, -30)).toBeNull();
+  });
+});
+
+describe('tipo e regime do atendimento na guia (TISS 04.03.00)', () => {
+  it('pronto-socorro é regime 04 com tipo consulta: o tipo 11 foi inativado e o lote inteiro era recusado', () => {
+    const ps = { tipoAtendimento: '04', regimeAtendimento: '04' };
+    expect(atendimentoDaGuia('', 'pronto_atendimento')).toEqual(ps);
+    expect(atendimentoDaGuia('11', 'ambulatorial')).toEqual(ps);
+  });
+  it('o tipo vigente da guia montada fica; nos demais, exame no regime da natureza', () => {
+    expect(atendimentoDaGuia('13', 'pronto_atendimento').tipoAtendimento).toBe('13');
+    expect(atendimentoDaGuia('', 'externo')).toEqual({ tipoAtendimento: '23', regimeAtendimento: '01' });
+    expect(atendimentoDaGuia('', 'domiciliar').regimeAtendimento).toBe('02');
   });
 });

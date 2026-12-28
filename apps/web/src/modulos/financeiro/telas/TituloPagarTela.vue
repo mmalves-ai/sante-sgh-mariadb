@@ -21,6 +21,7 @@ import {
 import { data, quando, reais, usarFinanceiro } from '../usar-financeiro.js';
 import EnviarParaAprovacao from '../componentes/EnviarParaAprovacao.vue';
 import AlterarTituloPagar from '../componentes/AlterarTituloPagar.vue';
+import BaixasDoTitulo from '../componentes/BaixasDoTitulo.vue';
 import DevolucaoFornecedor from '../componentes/DevolucaoFornecedor.vue';
 import '../componentes/estilo-formularios.css';
 import '../../agenda/componentes/estilo-agenda.css';
@@ -368,6 +369,7 @@ async function excluir() {
           @gravado="aposGravar"
         />
       </template>
+      <BaixasDoTitulo lado="pagar" :titulo="n" />
       <DevolucaoFornecedor
         v-if="tem('financeiro.notaCreditoDebito.emitir')"
         :parcelas="abertas"

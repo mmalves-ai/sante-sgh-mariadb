@@ -282,6 +282,24 @@ export function indicadorAcidenteGuia(
   return '9';
 }
 
+/** Os tipos de atendimento da TISS 04.03.00 (terminologia 50); os demais foram inativados pela ANS. */
+const TIPOS_ATENDIMENTO_VIGENTES = ['01', '02', '03', '04', '08', '09', '10', '13', '23'];
+
+/**
+ * Tipo e regime do atendimento na guia. O tipo "pronto-socorro" (11) foi inativado: o pronto-socorro hoje é o regime
+ * 04, com o tipo 04 (consulta). Código inativado na guia montada cai no padrão da natureza da conta.
+ */
+export function atendimentoDaGuia(
+  daGuia: string,
+  natureza: string,
+): { readonly tipoAtendimento: string; readonly regimeAtendimento: string } {
+  const pronto = natureza === 'pronto_atendimento' || daGuia === '11';
+  return {
+    tipoAtendimento: TIPOS_ATENDIMENTO_VIGENTES.includes(daGuia) ? daGuia : pronto ? '04' : '23',
+    regimeAtendimento: pronto ? '04' : natureza === 'domiciliar' ? '02' : '01',
+  };
+}
+
 /** Tipo de consulta: o da guia montada; sem ele, retorno → 2 (seguimento), senão 1 (primeira consulta). */
 export function tipoConsultaTiss(daGuia: string | null | undefined, retorno: boolean): '1' | '2' | '3' | '4' {
   const g = limpo(daGuia);

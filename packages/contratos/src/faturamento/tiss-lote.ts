@@ -43,6 +43,8 @@ export interface ContaTiss {
   readonly caraterAtendimento: '1' | '2';
   readonly tipoConsulta: '1' | '2' | '3' | '4';
   readonly tipoAtendimento: string;
+  /** Regime do atendimento (terminologia TISS 76: 01 ambulatorial, 04 pronto-socorro...); sem ele, 01. */
+  readonly regimeAtendimento?: string;
   readonly senha: string;
   readonly guiaSolicitacao: string;
   readonly dataAutorizacao: string;
@@ -52,7 +54,7 @@ export interface ContaTiss {
   readonly motivoEncerramento: string;
   /**
    * Indicador de acidente (terminologia TISS 36: 0 trabalho, 1 trânsito, 2 outros, 9 não acidente), o da guia montada
-   * ou o do atendimento; sem ele, 9. Só o resumo de internação o leva ao XML.
+   * ou o do atendimento; sem ele, 9. Vai em toda guia, menos na de honorários.
    */
   readonly indicadorAcidente?: '0' | '1' | '2' | '9';
   readonly profissional: ProfissionalTiss;

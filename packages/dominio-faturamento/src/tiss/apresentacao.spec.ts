@@ -283,7 +283,7 @@ describe('regra de apresentação da conta', () => {
 const vp = (x: Partial<ValorPadraoCampo>): ValorPadraoCampo => ({
   id: 1,
   campo: 'tipoAtendimento',
-  valor: '05',
+  valor: '04',
   sobrepoe: false,
   estabelecimentoId: null,
   regraId: null,
@@ -309,7 +309,7 @@ describe('valor padrão de campo', () => {
     expect(
       validarValorPadraoCampo({
         campo: 'tipoAtendimento',
-        valor: '05',
+        valor: '04',
         vigenciaInicio: '2026-01-01',
         vigenciaFim: null,
       }),
@@ -353,17 +353,17 @@ describe('valor padrão de campo', () => {
 
   it('preenche o que não veio do atendimento; só substitui o informado com sobrepoe', () => {
     const c = conta([item(1)]);
-    const naoInformado = aplicarValoresPadrao(c, [vp({ valor: '05' })], ctx, new Set());
-    expect(naoInformado.conta.tipoAtendimento).toBe('05');
+    const naoInformado = aplicarValoresPadrao(c, [vp({ valor: '04' })], ctx, new Set());
+    expect(naoInformado.conta.tipoAtendimento).toBe('04');
     expect(naoInformado.aplicados).toEqual(['tipoAtendimento']);
-    const informado = aplicarValoresPadrao(c, [vp({ valor: '05' })], ctx, new Set(['tipoAtendimento']));
+    const informado = aplicarValoresPadrao(c, [vp({ valor: '04' })], ctx, new Set(['tipoAtendimento']));
     expect(informado.conta.tipoAtendimento).toBe('23');
     const sobrepoe = aplicarValoresPadrao(
       c,
-      [vp({ valor: '05', sobrepoe: true })],
+      [vp({ valor: '04', sobrepoe: true })],
       ctx,
       new Set(['tipoAtendimento']),
     );
-    expect(sobrepoe.conta.tipoAtendimento).toBe('05');
+    expect(sobrepoe.conta.tipoAtendimento).toBe('04');
   });
 });

@@ -851,15 +851,23 @@ export async function abatimentoComercialDaConta(
   l: Pick<Consulta, 'uma'>,
   contaId: number,
   bruto: number,
-): Promise<{ abatimento: number; fator: number | null }> {
+): Promise<{ abatimento: number; fator: number | null; acrescimo?: number }> {
   const a = await l.uma<Linha>(
     `SELECT COALESCE(SUM(valor), 0) AS v FROM conta_hospitalar_franquia
       WHERE conta_hospitalar_id = ? AND excluido_em IS NULL AND tipo IN ('franquia','desconto_volume')`,
     [contaId],
   );
-  const abatimento = r2(n(a?.['v']));
+  // O desconto aprovado na conta (menos o acréscimo) sai da guia pelo mesmo fator: a guia fecha no total da conta. O
+  // acréscimo que sobra não tem campo na guia: volta à parte, para o lote recusar dizendo o que fazer.
+  const j = await l.uma<Linha>(
+    `SELECT COALESCE(SUM(CASE WHEN tipo = 'desconto' THEN valor ELSE -valor END), 0) AS v FROM ajuste_conta
+      WHERE conta_hospitalar_id = ? AND excluido_em IS NULL AND situacao = 'aprovado'`,
+    [contaId],
+  );
+  const liquido = r2(n(a?.['v']) + n(j?.['v']));
+  const abatimento = Math.max(0, liquido);
   const f = fatorReducaoGuia(bruto, abatimento);
-  return { abatimento, fator: f === 1 ? null : f };
+  return { abatimento, fator: f === 1 ? null : f, ...(liquido < 0 ? { acrescimo: r2(-liquido) } : {}) };
 }
 
 // ── Linha 23: remoção em ambulância e ligação tarifada ────────────────────────────────────────────────

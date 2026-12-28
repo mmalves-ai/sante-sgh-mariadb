@@ -453,6 +453,7 @@ describe.skipIf(SEM_BANCO)('guia TISS com franquia e desconto por volume (MariaD
       for (const id of contas) {
         await e.executar('DELETE FROM guia_tiss WHERE conta_hospitalar_id = ?', [id]);
         await e.executar('DELETE FROM conta_hospitalar_franquia WHERE conta_hospitalar_id = ?', [id]);
+        await e.executar('DELETE FROM ajuste_conta WHERE conta_hospitalar_id = ?', [id]);
       }
       await e.executar('DELETE FROM lote_tiss_conta WHERE lote_tiss_id = ?', [lote]);
       await e.executar(
@@ -545,6 +546,73 @@ describe.skipIf(SEM_BANCO)('guia TISS com franquia e desconto por volume (MariaD
         [conta],
       );
       expect(Number(ligadas?.['q'])).toBe(0);
+    } finally {
+      await apagarMassa([conta], 0);
+    }
+  }, 60_000);
+
+  /** Ajuste aprovado na conta (desconto ou acréscimo), com o total dela já refeito. */
+  const ajustar = (conta: number, tipo: 'desconto' | 'acrescimo', valor: number) =>
+    nucleo.escrever({ cliente: CLIENTE, correlacao: 'preparo-teste-ajuste-guia' }, async (e) => {
+      const agora = new Date();
+      const cod = `${P}${tipo.slice(0, 3)}`.slice(0, 30);
+      const ja = await e.uma<{ id: number }>('SELECT id FROM motivo_ajuste_conta WHERE codigo = ?', [cod]);
+      const motivo =
+        ja?.id ??
+        (await e.inserir(
+          'INSERT INTO motivo_ajuste_conta (codigo, descricao, tipo_ajuste, criado_em) VALUES (?, ?, ?, ?)',
+          [cod, 'MOTIVO SINTETICO', tipo, agora],
+        ));
+      await e.inserir(
+        `INSERT INTO ajuste_conta (estabelecimento_id, conta_hospitalar_id, tipo, motivo_ajuste_conta_id, valor,
+           justificativa, situacao, solicitado_em, solicitado_por_usuario_id, decidido_em, decidido_por_usuario_id,
+           criado_em) VALUES (?, ?, ?, ?, ?, 'AJUSTE SINTETICO', 'aprovado', ?, ?, ?, ?, ?)`,
+        [ids.est, conta, tipo, motivo, valor, agora, ids.usuario, agora, ids.usuario, agora],
+      );
+      const s = tipo === 'desconto' ? -valor : valor;
+      await e.executar(
+        `UPDATE conta_hospitalar SET valor_total = valor_total + ?, valor_desconto = valor_desconto + ?,
+           valor_acrescimo = valor_acrescimo + ? WHERE id = ?`,
+        [s, tipo === 'desconto' ? valor : 0, tipo === 'acrescimo' ? valor : 0, conta],
+      );
+    });
+  const pedirLote = async (conta: number) =>
+    porta.executar(
+      c,
+      'faturamento.gerarLote',
+      { convenio: ids.fonte, tipoGuia: 3, contas: [{ id: conta, versao: await versaoDaConta(conta) }] },
+      op(),
+    );
+
+  it('desconto aprovado na conta: a guia sai com o fator nos itens e fecha no total da conta (antes o lote era recusado)', async () => {
+    const conta = await prepararConta(`${P}-AJ`, [333.33, 333.33, 333.34], 200, 0);
+    let lote = 0;
+    try {
+      await ajustar(conta, 'desconto', 130);
+      lote = Number((await pedirLote(conta)).resultado['lote']);
+      const l = await lerUma('SELECT valor_total FROM lote_tiss WHERE id = ?', [lote]);
+      expect(Number(l?.['valor_total'])).toBe(670);
+    } finally {
+      await apagarMassa([conta], lote);
+    }
+  }, 60_000);
+
+  it('desconto que o fator de duas casas não alcança: o lote recusa e diz quantos centavos acertar', async () => {
+    const conta = await prepararConta(`${P}-AF`, [333.33, 333.33, 333.34], 200, 0);
+    try {
+      await ajustar(conta, 'desconto', 133);
+      expect(codigo(await erroDe(pedirLote(conta)))).toBe('guia-abatimento-sem-fator');
+    } finally {
+      await apagarMassa([conta], 0);
+    }
+  }, 60_000);
+
+  it('acréscimo maior que os descontos: o lote recusa e diz o que fazer, sem gravar', async () => {
+    const conta = await prepararConta(`${P}-AC`, [500, 500], 10, 0);
+    try {
+      await ajustar(conta, 'acrescimo', 60);
+      const e = await erroDe(pedirLote(conta));
+      expect(codigo(e)).toBe('guia-com-acrescimo');
     } finally {
       await apagarMassa([conta], 0);
     }

@@ -59,6 +59,16 @@ const texto = (s: string, max: number) =>
 /** O fator comercial da conta (desconto por volume e franquia, 06-FAT linha 19) só vai quando reduz. */
 const comFator = (f: number | undefined) => (f !== undefined && f !== 1 ? { reducaoAcrescimo: f } : {});
 
+/**
+ * A quantidade executada do padrão é inteira. A fracionada vai como 1 com o valor da linha inteira no unitário:
+ * arredondar só a quantidade mudaria o total da guia (2,5 × 65,00 viraria 3 × 65,00).
+ */
+function quantidadeInteira(quantidade: number, valorUnitario: number) {
+  return Number.isInteger(quantidade) && quantidade > 0
+    ? { quantidade, valorUnitario }
+    : { quantidade: 1, valorUnitario: Math.round(quantidade * valorUnitario * 100) / 100 };
+}
+
 function executado(i: ItemContaTiss, f?: number): ItemExecutado {
   return {
     ...comFator(i.reducaoAcrescimo ?? f),
@@ -69,8 +79,7 @@ function executado(i: ItemContaTiss, f?: number): ItemExecutado {
       codigo: i.codigo.slice(0, 10),
       descricao: texto(i.descricao, 150),
     },
-    quantidade: Math.max(1, Math.round(i.quantidade)),
-    valorUnitario: i.valorUnitario,
+    ...quantidadeInteira(i.quantidade, i.valorUnitario),
   };
 }
 
@@ -101,6 +110,10 @@ export function montarGuia(c: ContaTiss, p: DadosPrestador): Guia {
   const beneficiario = { numeroCarteira: texto(c.carteira, 20), atendimentoRN: c.atendimentoRN };
   // Os campos adicionais da operadora vão na observação da guia (06-FAT linha 10), em todo tipo de guia.
   const obs = c.observacao ? { observacao: c.observacao } : {};
+  const doAtendimento = {
+    ...(c.regimeAtendimento ? { regimeAtendimento: c.regimeAtendimento } : {}),
+    ...(c.indicadorAcidente ? { indicadorAcidente: c.indicadorAcidente } : {}),
+  };
   switch (c.tipoGuia) {
     case 1: {
       const proc = procs[0] ?? c.itens[0];
@@ -112,6 +125,7 @@ export function montarGuia(c: ContaTiss, p: DadosPrestador): Guia {
         profissional: c.profissional,
         dataAtendimento: c.inicio.data,
         tipoConsulta: c.tipoConsulta,
+        ...doAtendimento,
         procedimento: { codigoTabela: proc?.codigoTabela ?? '22', codigo: (proc?.codigo ?? '').slice(0, 10) },
         valor:
           c.itens.reduce(
@@ -135,6 +149,8 @@ export function montarGuia(c: ContaTiss, p: DadosPrestador): Guia {
         cnes: p.cnes,
         caraterAtendimento: c.caraterAtendimento,
         tipoAtendimento: c.tipoAtendimento,
+        ...doAtendimento,
+        ...(c.tipoAtendimento === '04' ? { tipoConsulta: c.tipoConsulta } : {}),
         itens: procs.map((i) => executado(i, c.reducaoAcrescimo)),
         despesas,
         ...obs,

@@ -8,6 +8,7 @@ import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
 import ErroFaturamento from '../../faturamento/componentes/ErroFaturamento.vue';
 import MensagemFaturamento from '../../faturamento/componentes/MensagemFaturamento.vue';
+import BaixasDoTitulo from '../componentes/BaixasDoTitulo.vue';
 import GlosaDoTitulo from '../componentes/GlosaDoTitulo.vue';
 import PortadorDoTitulo from '../componentes/PortadorDoTitulo.vue';
 import RetencaoSofridaTitulo from '../componentes/RetencaoSofridaTitulo.vue';
@@ -64,6 +65,8 @@ async function baixar() {
       novaChave('baixa-manual'),
     );
     mensagem.value = r.mensagem;
+    // O próximo recebimento parte do saldo novo, não do valor que acabou de ser baixado.
+    form.valorRecebido = '';
     await qc.invalidateQueries({ queryKey: ['financeiro'] });
   } catch (e) {
     erro.value = e;
@@ -123,6 +126,12 @@ async function baixar() {
         :data="form.dataRecebimento"
         :pode="pode('baixarManual')"
         @saldo="(s) => (form.valorRecebido = String(s))"
+      />
+      <BaixasDoTitulo
+        lado="receber"
+        :titulo="n"
+        :cancelavel="titulo.data.value.situacao === 'aberto' || titulo.data.value.situacao === 'vencido'"
+        @mudou="form.valorRecebido = ''"
       />
       <form
         v-if="titulo.data.value.situacao !== 'recebido'"

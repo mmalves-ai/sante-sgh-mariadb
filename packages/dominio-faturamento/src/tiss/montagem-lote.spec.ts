@@ -200,4 +200,28 @@ describe('campos adicionais da operadora na guia (06-FAT linha 10)', () => {
     const g = montarGuia(conta(2), prestador);
     expect('observacao' in g).toBe(false);
   });
+
+  it('pronto-socorro em SP/SADT: regime 04 com tipo 04 e tipo de consulta, acidente informado; o XML passa no XSD', async () => {
+    const c: ContaTiss = {
+      ...conta(2),
+      tipoAtendimento: '04',
+      regimeAtendimento: '04',
+      indicadorAcidente: '1',
+      itens: [item(1, 3, 210)],
+    };
+    const m = montarLote(prestador, '1', '1', [c], new Date('2026-10-20T12:00:00Z'));
+    const xml = m.xml;
+    expect(xml).toContain('<ans:tipoAtendimento>04</ans:tipoAtendimento>');
+    expect(xml).toContain('<ans:indicacaoAcidente>1</ans:indicacaoAcidente>');
+    expect(xml).toContain('<ans:tipoConsulta>1</ans:tipoConsulta>');
+    expect(xml).toContain('<ans:regimeAtendimento>04</ans:regimeAtendimento>');
+    expect((await conferirLote(m, esquemas)).erros).toEqual([]);
+  });
+
+  it('procedimento com quantidade fracionada: a guia cobra o valor da linha (2,5 × 65,00 = 162,50), nunca 3 × 65,00', () => {
+    const c = { ...conta(2), itens: [{ ...item(1, 3, 65), quantidade: 2.5 }] };
+    const { xml } = montarLote(prestador, '1', '1', [c], new Date('2026-10-20T12:00:00Z'));
+    expect(xml).toContain('<ans:quantidadeExecutada>1</ans:quantidadeExecutada>');
+    expect(xml).toContain('<ans:valorTotalGeral>162.50</ans:valorTotalGeral>');
+  });
 });

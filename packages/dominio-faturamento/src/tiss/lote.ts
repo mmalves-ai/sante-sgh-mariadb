@@ -81,6 +81,10 @@ export interface GuiaConsulta {
   readonly profissional: Profissional;
   readonly dataAtendimento: string;
   readonly tipoConsulta: '1' | '2' | '3' | '4';
+  /** Regime do atendimento (terminologia TISS 76); sem ele, 01 (ambulatorial). */
+  readonly regimeAtendimento?: string;
+  /** Indicador de acidente (terminologia TISS 36); sem ele, 9 (não acidente). */
+  readonly indicadorAcidente?: '0' | '1' | '2' | '9';
   readonly procedimento: Omit<Procedimento, 'descricao'>;
   readonly valor: number;
   /** Campos adicionais da operadora (st_texto500). */
@@ -96,6 +100,12 @@ export interface GuiaSpSadt {
   readonly cnes: string;
   readonly caraterAtendimento: '1' | '2';
   readonly tipoAtendimento: string;
+  /** Regime do atendimento (terminologia TISS 76); sem ele, 01 (ambulatorial). */
+  readonly regimeAtendimento?: string;
+  /** Indicador de acidente (terminologia TISS 36); sem ele, 9 (não acidente). */
+  readonly indicadorAcidente?: '0' | '1' | '2' | '9';
+  /** Tipo de consulta: o padrão pede quando o tipo de atendimento é consulta (04). */
+  readonly tipoConsulta?: '1' | '2' | '3' | '4';
   readonly itens: readonly ItemExecutado[];
   readonly despesas?: readonly Despesa[];
   /** M56.6: a autorização da operadora (a senha que a operadora deu), quando o atendimento foi autorizado. */
@@ -340,10 +350,10 @@ function guiaXml(g: Guia, cab: Cabecalho): Elemento {
         beneficiario(g.beneficiario),
         el('contratadoExecutante', contratado, el('CNES', g.cnes)),
         profissional('profissionalExecutante', g.profissional),
-        el('indicacaoAcidente', '9'),
+        el('indicacaoAcidente', g.indicadorAcidente ?? '9'),
         el(
           'dadosAtendimento',
-          el('regimeAtendimento', '01'),
+          el('regimeAtendimento', g.regimeAtendimento ?? '01'),
           el('dataAtendimento', g.dataAtendimento),
           el('tipoConsulta', g.tipoConsulta),
           el(
@@ -382,8 +392,9 @@ function guiaXml(g: Guia, cab: Cabecalho): Elemento {
         el(
           'dadosAtendimento',
           el('tipoAtendimento', g.tipoAtendimento),
-          el('indicacaoAcidente', '9'),
-          el('regimeAtendimento', '01'),
+          el('indicacaoAcidente', g.indicadorAcidente ?? '9'),
+          g.tipoConsulta ? el('tipoConsulta', g.tipoConsulta) : null,
+          el('regimeAtendimento', g.regimeAtendimento ?? '01'),
         ),
         g.itens.length
           ? el('procedimentosExecutados', ...g.itens.map((i) => itemExecutado(i, 'procedimentoExecutado')))

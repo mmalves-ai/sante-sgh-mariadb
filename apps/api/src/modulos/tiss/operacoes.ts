@@ -68,6 +68,7 @@ import {
 import {
   caraterTiss,
   codigosDaInternacao,
+  atendimentoDaGuia,
   indicadorAcidenteGuia,
   conferirContaParaLoteModelo,
   conferirGuiaComConta,
@@ -369,17 +370,23 @@ async function contaTiss(
 
   const paraGuia = (lista: Linha[]) =>
     lista.map((i, k) => {
-      const quantidade = n(i['quantidade']);
+      const natureza = naturezaDoItem(texto(i['tipo_item']));
+      const lancada = n(i['quantidade']);
+      // O procedimento só aceita quantidade inteira no padrão: a fracionada vai como 1 com o valor cobrado da linha.
+      const inteira = natureza !== 'procedimento' || Number.isInteger(lancada);
+      const quantidade = inteira ? lancada : 1;
       return {
         sequencial: k + 1,
         tipo: grupoTissDoItem(texto(i['tipo_item'])),
-        natureza: naturezaDoItem(texto(i['tipo_item'])),
+        natureza,
         data: dataIso(i['realizado_em']),
         codigo: texto(i['codigo']).slice(0, 10),
         codigoTabela: tabelaTissDoItem(texto(i['tipo_item'])),
         descricao: texto(i['descricao']).slice(0, 150),
         quantidade,
-        valorUnitario: unitarioDaGuia(quantidade, n(i['valor_unitario']), n(i['valor_total'])),
+        valorUnitario: inteira
+          ? unitarioDaGuia(quantidade, n(i['valor_unitario']), n(i['valor_total']))
+          : n(i['valor_total']),
       };
     });
   const itensGuia = paraGuia(itens);
@@ -393,10 +400,15 @@ async function contaTiss(
   const bruto = somaBruta(itensGuia);
   // Na conta repartida por período, a guia do período leva o valor dos itens dela; a última fecha no total da conta
   // (o total menos as anteriores) e leva o abatimento comercial da conta inteira.
-  const comercial =
+  const comercial: { abatimento: number; acrescimo?: number } =
     faixa && !faixa.ultima
       ? { abatimento: 0 }
       : await abatimentoComercialDaConta(tx, n(ct['id']), faixa ? somaBruta(paraGuia(todos)) : bruto);
+  if (comercial.acrescimo)
+    throw recusa(
+      'guia-com-acrescimo',
+      `A conta ${rotulo} tem R$ ${comercial.acrescimo.toFixed(2).replace('.', ',')} de acréscimo aprovado, que a guia da operadora não leva: cancele o acréscimo na conta e lance o valor como item. O lote não foi montado.`,
+    );
   const alvo = faixa
     ? faixa.ultima
       ? Math.round((n(ct['valor_total']) - faixa.anteriores) * 100) / 100
@@ -484,8 +496,7 @@ async function contaTiss(
       fim: { data: dataIso(fim), hora: horaIso(fim) },
       caraterAtendimento: carater!,
       tipoConsulta: tipoConsultaTiss(texto(guia?.['tipo_consulta']), Boolean(n(at?.['retorno']))),
-      tipoAtendimento:
-        texto(guia?.['tipo_atendimento']) || (ct['natureza'] === 'pronto_atendimento' ? '11' : '23'),
+      ...atendimentoDaGuia(texto(guia?.['tipo_atendimento']), texto(ct['natureza'])),
       senha: (
         texto(guia?.['senha']) ||
         texto(ct['senha_autorizacao']) ||

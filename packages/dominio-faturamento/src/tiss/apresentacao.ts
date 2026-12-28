@@ -312,7 +312,7 @@ export type CampoPadraoTiss =
 export const CAMPOS_PADRAO_TISS: Readonly<Record<CampoPadraoTiss, { nome: string; valores: RegExp }>> = {
   caraterAtendimento: { nome: 'Caráter do atendimento', valores: /^[12]$/ },
   tipoConsulta: { nome: 'Tipo de consulta', valores: /^[1-4]$/ },
-  tipoAtendimento: { nome: 'Tipo de atendimento', valores: /^(0[1-9]|1\d|2[0-3])$/ },
+  tipoAtendimento: { nome: 'Tipo de atendimento', valores: /^(0[1-489]|1[03]|23)$/ },
   tipoFaturamento: { nome: 'Tipo de faturamento', valores: /^[1-4]$/ },
   tipoInternacao: { nome: 'Tipo de internação', valores: /^[1-5]$/ },
   regimeInternacao: { nome: 'Regime de internação', valores: /^[1-3]$/ },

@@ -350,6 +350,18 @@ export const reabrirConta = definirOperacao<ReabrirContaEntrada, ResultadoOperac
       motivo: e.motivo,
     });
     if (r) throw recusaDe(r);
+    // A conta com título a receber ativo não reabre: o total mudaria e o título deixaria de bater com ela.
+    const cobrada = await tx.uma<Linha>(
+      `SELECT t.numero FROM documento_origem_titulo d JOIN titulo_receber t ON t.id = d.titulo_receber_id
+        WHERE d.entidade = 'conta_hospitalar' AND d.entidade_id = ? AND d.excluido_em IS NULL AND t.excluido_em IS NULL
+          AND t.situacao <> 'cancelado' LIMIT 1`,
+      [conta.id],
+    );
+    if (cobrada)
+      throw recusa(
+        'conta-com-titulo',
+        `A conta já virou o título a receber ${texto(cobrada['numero'])}. Peça ao financeiro para cancelar o título antes de reabrir a conta.`,
+      );
     await tx.alterar('conta_hospitalar', conta.id, conta.versao, {
       situacao: 'aberta',
       reaberta_em: new Date(),
