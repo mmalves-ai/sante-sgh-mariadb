@@ -536,7 +536,7 @@ export class PortaAgendaPropria implements PortaAgenda {
   async opcoes(c: ContextoAgenda): Promise<OpcoesDaAgenda> {
     return this.ler(c, async (l, e) => {
       // Fontes pagadoras e especialidades são da rede inteira (cadastro único do cliente).
-      const [conv, esp, loc, uni, gpl] = await Promise.all([
+      const [conv, esp, loc, uni, gpl, cat, prof, setores] = await Promise.all([
         l.consultar(
           'SELECT codigo, nome, situacao FROM fonte_pagadora WHERE excluido_em IS NULL ORDER BY nome',
         ),
@@ -551,6 +551,17 @@ export class PortaAgendaPropria implements PortaAgenda {
         ),
         // O grupo não tem exclusão lógica (só `ativo`).
         l.consultar('SELECT id, descricao FROM grupo_prioridade_legal WHERE ativo ORDER BY peso, descricao'),
+        l.consultar(
+          "SELECT id, descricao AS nome FROM categoria_agenda WHERE ativo AND natureza <> 'exame' ORDER BY descricao",
+        ),
+        l.consultar(
+          `SELECT p.id, f.nome FROM profissional p JOIN pessoa_fisica f ON f.id = p.pessoa_fisica_id
+            WHERE p.situacao = 'ativo' AND p.excluido_em IS NULL ORDER BY f.nome`,
+        ),
+        l.consultar(
+          'SELECT id, nome FROM setor_funcional WHERE estabelecimento_id = ? AND ativo AND excluido_em IS NULL ORDER BY nome',
+          [e.id],
+        ),
       ]);
       return {
         convenios: conv.flatMap((x) => {
@@ -566,6 +577,11 @@ export class PortaAgendaPropria implements PortaAgenda {
         locais: loc.map((x) => ({ codigo: num(x['id']), nome: String(x['descricao']) })),
         unidades: uni.map((x) => ({ codigo: num(x['id']), nome: String(x['nome']) })),
         gruposPrioridadeLegal: gpl.map((x) => ({ codigo: num(x['id']), nome: String(x['descricao']) })),
+        novaAgenda: {
+          categorias: cat.map((x) => ({ codigo: num(x['id']), nome: String(x['nome']) })),
+          profissionais: prof.map((x) => ({ codigo: num(x['id']), nome: String(x['nome']) })),
+          setores: setores.map((x) => ({ codigo: num(x['id']), nome: String(x['nome']) })),
+        },
       };
     });
   }
@@ -1836,15 +1852,54 @@ export class PortaAgendaPropria implements PortaAgenda {
         nome: 'agenda.incluirAgenda',
         tabelas: ['agenda_servico'],
         entrada: esquemaIncluirAgenda,
-        gravar: async () => {
-          // O modelo exige o dono da agenda (profissional, recurso ou setor) e a categoria: o pedido da tela ainda
-          // não os traz (pedido de contrato registrado). Recusa explícita, nunca agenda sem dono.
-          throw recusa(
-            'agenda-sem-dono',
-            'Inclua a agenda informando o profissional, o recurso ou o setor que atende e a categoria (a tela atual ainda não envia esses campos).',
-          );
+        gravar: async (tx, e, ctx) => {
+          // O modelo exige quem atende (profissional ou setor) e a categoria: nunca agenda sem dono.
+          if (!e.categoria || (!e.profissional && !e.setor))
+            throw recusa('agenda-sem-dono', 'Escolha a categoria e o profissional ou o setor que atende.', {
+              campos: ['categoria', 'profissional', 'setor'],
+            });
+          const [categoria, profissional, setor, mesmoNome] = await Promise.all([
+            tx.uma("SELECT id FROM categoria_agenda WHERE id = ? AND ativo AND natureza <> 'exame'", [
+              e.categoria,
+            ]),
+            e.profissional
+              ? tx.uma(
+                  "SELECT id FROM profissional WHERE id = ? AND situacao = 'ativo' AND excluido_em IS NULL",
+                  [e.profissional],
+                )
+              : null,
+            e.setor
+              ? tx.uma(
+                  'SELECT id FROM setor_funcional WHERE id = ? AND estabelecimento_id = ? AND ativo AND excluido_em IS NULL',
+                  [e.setor, ctx.estabelecimento],
+                )
+              : null,
+            tx.uma(
+              'SELECT id FROM agenda_servico WHERE estabelecimento_id = ? AND nome = ? AND excluido_em IS NULL LIMIT 1',
+              [ctx.estabelecimento, e.nome],
+            ),
+          ]);
+          if (!categoria || (e.profissional && !profissional) || (e.setor && !setor))
+            throw recusa(
+              'dono-inexistente',
+              'A categoria, o profissional ou o setor escolhido não está mais ativo: escolha de novo.',
+              { campos: ['categoria', 'profissional', 'setor'] },
+            );
+          if (mesmoNome)
+            throw recusa('nome-existente', 'Já existe agenda com este nome.', { campos: ['nome'] });
+          const agenda = await tx.incluir('agenda_servico', {
+            estabelecimento_id: ctx.estabelecimento,
+            nome: e.nome,
+            categoria_agenda_id: e.categoria,
+            profissional_id: e.profissional ?? null,
+            setor_funcional_id: e.setor ?? null,
+            duracao_horario_minutos: e.duracaoMinutos,
+            teleatendimento: e.teleatendimento,
+            observacao: e.observacao ?? null,
+          });
+          return { agenda };
         },
-        alvo: () => ({ tabela: 'agenda_servico', id: null }),
+        alvo: (_e, r) => ({ tabela: 'agenda_servico', id: num(r['agenda']) }),
       }),
       'agenda.alterarAgenda': operacao({
         nome: 'agenda.alterarAgenda',

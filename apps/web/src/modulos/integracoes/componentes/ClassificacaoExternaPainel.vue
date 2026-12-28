@@ -38,6 +38,18 @@ const { t } = useI18n({
       sistema: 'Sistema de triagem (código)',
       externo: 'Código no sistema de triagem',
       condicao: 'Condição',
+      condicoes: {
+        gestante: 'Gestante',
+        lactante: 'Lactante',
+        idoso: 'Pessoa com 60 anos ou mais',
+        idoso_80: 'Pessoa com 80 anos ou mais',
+        deficiencia: 'Pessoa com deficiência',
+        mobilidade_reduzida: 'Mobilidade reduzida',
+        crianca_colo: 'Pessoa com criança de colo',
+        autismo: 'Pessoa com autismo',
+        obesidade: 'Obesidade',
+        outro: 'Outra condição',
+      },
       ordem: 'Ordem',
       gravar: 'Gravar perfil',
       atendimento: 'Atendimento (número interno)',
@@ -70,7 +82,7 @@ const f = reactive({
 });
 const opcoesCondicao = computed(() => [
   { valor: '', rotulo: '—' },
-  ...CONDICOES.map((c) => ({ valor: c as string, rotulo: c })),
+  ...CONDICOES.map((c) => ({ valor: c as string, rotulo: t(`condicoes.${c}`) })),
 ]);
 async function salvar() {
   aviso.value = '';
@@ -150,12 +162,17 @@ const data = (v: string) => new Date(v).toLocaleString('pt-BR');
     <p v-if="aviso" role="status">{{ aviso }}</p>
     <p v-if="falha" role="alert">{{ falha }}</p>
     <table v-if="perfis.data.value" data-testid="classificacao-perfis">
+      <tr>
+        <th v-for="c in ['ordem', 'codigo', 'descricao', 'sistema', 'condicao']" :key="c" scope="col">
+          {{ t(c) }}
+        </th>
+      </tr>
       <tr v-for="x in perfis.data.value.itens" :key="x.id" :class="{ secundario: !x.ativo }">
         <td>{{ x.ordemPrioridade }}</td>
         <td>{{ x.codigo }}</td>
         <td>{{ x.descricao }}</td>
         <td>{{ x.sistemaCodigo ?? '' }} {{ x.codigoExterno ?? '' }}</td>
-        <td>{{ x.condicaoPreferencial ?? '' }}</td>
+        <td>{{ x.condicaoPreferencial ? t(`condicoes.${x.condicaoPreferencial}`) : '' }}</td>
       </tr>
     </table>
     <form v-if="sistemas.length" data-testid="classificacao-envio" @submit.prevent="enviarPerfis">
@@ -213,3 +230,20 @@ const data = (v: string) => new Date(v).toLocaleString('pt-BR');
     </table>
   </section>
 </template>
+
+<style scoped>
+form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sgh-espaco-3);
+  align-items: flex-end;
+}
+label {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sgh-espaco-1);
+  max-width: 100%;
+  font-weight: 600;
+}
+</style>

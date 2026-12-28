@@ -87,8 +87,14 @@
 .tela-agenda .cartoes strong {
   font-size: 1.3rem;
 }
-/* Botão e lista de escolha têm o tamanho do conteúdo: na coluna, não esticam até a borda da tela. */
-:where(.tela-agenda, .tela-agenda .painel, .tela-agenda form) > :is(button, .sgh-selecao) {
+/* Botão e lista de escolha têm o tamanho do conteúdo: na coluna, não esticam até a borda da tela. Só entram
+   os formulários em coluna: no formulário em linha (filtros, ações) a base do botão alinha com a do campo. */
+:where(
+    .tela-agenda,
+    .tela-agenda .painel,
+    .tela-agenda form:is(.form, .painel-nsp, .vig__form, .pg-form, .grade-form, .formulario-coluna)
+  )
+  > :is(button, .sgh-selecao) {
   align-self: flex-start;
 }
 /* Botão solto na tela ou no painel (colunas flex): na largura do texto, sem esticar. */

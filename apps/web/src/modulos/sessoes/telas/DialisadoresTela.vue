@@ -559,6 +559,11 @@ const teste = (v: string | null) => (v ? t(`${P}.testes.${v}`) : '-');
   gap: var(--sgh-espaco-3);
   grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
 }
+/* O botão da busca fica na altura do campo e na largura do texto. */
+.grade > .p-button {
+  align-self: center;
+  justify-self: start;
+}
 .campo {
   display: flex;
   flex-direction: column;

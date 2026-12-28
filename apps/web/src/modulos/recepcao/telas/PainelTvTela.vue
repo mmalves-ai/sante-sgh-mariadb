@@ -29,6 +29,7 @@ const recusado = computed(() => {
 
 <template>
   <main class="painel-setor" data-testid="painel-tv-setor">
+    <h1 v-if="!tela.data.value" class="sgh-visualmente-oculto">{{ t('recepcao.painelTv.titulo') }}</h1>
     <p v-if="!token" class="mensagem-grande" role="alert">{{ t('recepcao.painel.naoConfigurado') }}</p>
     <p v-else-if="recusado" class="mensagem-grande" role="alert">{{ t('recepcao.painel.foraDeServico') }}</p>
     <p v-else-if="tela.isError.value" class="mensagem-grande" role="alert">

@@ -67,6 +67,12 @@ export interface OpcoesDaAgenda {
   readonly unidades: readonly CodigoNome[];
   /** Grupos de prioridade legal ativos (id e descrição), na ordem do peso (02-AGE 48 e 49). */
   readonly gruposPrioridadeLegal?: readonly CodigoNome[];
+  /** Categorias, profissionais e setores que a agenda nova pode ter. */
+  readonly novaAgenda?: {
+    readonly categorias: readonly CodigoNome[];
+    readonly profissionais: readonly CodigoNome[];
+    readonly setores: readonly CodigoNome[];
+  };
 }
 
 /** Faixa da escala semanal. */

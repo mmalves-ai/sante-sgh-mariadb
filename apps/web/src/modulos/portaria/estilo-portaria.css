@@ -29,6 +29,21 @@
   flex-direction: column;
   gap: var(--sgh-espaco-1);
 }
+.tela-portaria .campo label {
+  font-weight: 600;
+}
+/* Caixa de marcar com o texto ao lado, também no celular e dentro da grade. */
+.tela-portaria label.barra {
+  flex-wrap: nowrap;
+  align-items: center;
+}
+.tela-portaria .cartao > .p-button,
+.tela-portaria .registro > .p-button {
+  align-self: flex-start;
+}
+.tela-portaria .campos > .p-button {
+  justify-self: start;
+}
 .tela-portaria .registro {
   display: flex;
   flex-direction: column;

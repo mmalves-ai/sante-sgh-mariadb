@@ -132,13 +132,15 @@ export class PortaPortalPropria implements PortaPortalPaciente {
 
   constructor(
     private readonly nucleo: NucleoPortal,
+    /** O código do cliente na plataforma. A `rede` do contexto é só o nome de exibição da sessão: não acha o banco. */
+    private readonly cliente: string,
     executor?: Executor,
   ) {
     this.executor = executor ?? nucleo.criarExecutor();
   }
 
-  private ler<T>(c: ContextoPortal, fn: (l: Leitor) => Promise<T>): Promise<T> {
-    return this.nucleo.lerSomente({ cliente: c.rede, correlacao: 'portal-paciente' }, fn);
+  private ler<T>(_c: ContextoPortal, fn: (l: Leitor) => Promise<T>): Promise<T> {
+    return this.nucleo.lerSomente({ cliente: this.cliente, correlacao: 'portal-paciente' }, fn);
   }
 
   /** O id do estabelecimento pelo código da sessão (guardado por código; estabelecimento inexistente: 404). */
@@ -165,7 +167,7 @@ export class PortaPortalPropria implements PortaPortalPaciente {
   async contexto(c: ContextoPortal): Promise<ContextoPortalNucleo> {
     const estabelecimento = await this.estabelecimento(c);
     return {
-      cliente: c.rede,
+      cliente: this.cliente,
       estabelecimento,
       usuario: null,
       correlacao: 'portal-paciente',
@@ -182,7 +184,7 @@ export class PortaPortalPropria implements PortaPortalPaciente {
     const estabelecimento = await this.estabelecimento(c);
     const correlacao = `portal-${randomUUID()}`.slice(0, 64);
     const contexto: ContextoOperacao = {
-      cliente: c.rede,
+      cliente: this.cliente,
       estabelecimento,
       // O portal grava em nome do paciente (sem usuário do hospital): o fato e a conta vão nos dados da trilha.
       usuario: null,
@@ -238,7 +240,7 @@ export class PortaPortalPropria implements PortaPortalPaciente {
       },
     });
     try {
-      await this.executor.executar(op, c.rede, { correlacao }, contexto);
+      await this.executor.executar(op, this.cliente, { correlacao }, contexto);
     } catch (e) {
       throw dominio ?? e;
     }

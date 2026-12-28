@@ -139,6 +139,7 @@ const TECLAS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
 
 <template>
   <main class="totem" data-testid="totem" aria-live="polite">
+    <h1 v-if="!config.data.value" class="visualmente-oculto">{{ t('recepcao.totem.titulo') }}</h1>
     <p v-if="!token" class="mensagem-grande" role="alert">{{ t('recepcao.totem.naoConfigurado') }}</p>
     <p v-else-if="config.isError.value" class="mensagem-grande" role="alert" data-testid="totem-fora">
       {{ textoDaFalha(config.error.value) }}

@@ -477,7 +477,7 @@ export class ServicoIntegracoes {
             ? 'motor-de-integracao'
             : 'nenhum',
         decisao:
-          'DP-16: a classificação de risco externa vai pelo gatilho em uso OU pelo motor de integração, nunca pelos dois; até a confirmação da TI e da diretoria clínica, nenhum envio novo.',
+          'A classificação de risco externa vai pelo envio em uso OU pelo motor de integração, nunca pelos dois; até a confirmação da TI e da diretoria clínica, nenhum envio novo.',
       },
       filasLegado: (saude?.filas ?? []).map((f) => ({
         fila: f.fila,

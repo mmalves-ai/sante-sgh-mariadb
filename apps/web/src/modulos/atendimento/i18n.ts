@@ -417,6 +417,8 @@ export const mensagensAtendimento = {
     'etapa-encerrada': 'O atendimento já tem a decisão registrada.',
     'impresso-indisponivel': 'Este impresso não pode sair: confira os dados do paciente.',
     'ja-marcado': 'O cadastro já está marcado como paciente não identificado.',
+    'destino-nao-identificado':
+      'O cadastro escolhido também é de um paciente não identificado: escolha o cadastro da pessoa.',
     'nada-a-alterar': 'Nada a alterar.',
     'nada-a-corrigir': 'Nada a corrigir: informe a quantidade ou a data nova.',
     'atendimento-inativo': 'O atendimento está inativo.',

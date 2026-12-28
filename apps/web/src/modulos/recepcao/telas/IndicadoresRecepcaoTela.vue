@@ -91,6 +91,9 @@ const nomeRecepcao = (id: number) =>
           </tr>
         </thead>
         <tbody>
+          <tr v-if="consulta.data.value.porHora.length === 0">
+            <td colspan="2">{{ t('recepcao.nenhuma') }}</td>
+          </tr>
           <tr v-for="h in consulta.data.value.porHora" :key="h.hora">
             <td>{{ t('recepcao.indicadores.horaDe', { h: String(h.hora).padStart(2, '0') }) }}</td>
             <td>
@@ -118,6 +121,9 @@ const nomeRecepcao = (id: number) =>
           </tr>
         </thead>
         <tbody>
+          <tr v-if="consulta.data.value.esperaPorHora.length === 0">
+            <td colspan="3">{{ t('recepcao.nenhuma') }}</td>
+          </tr>
           <tr v-for="h in consulta.data.value.esperaPorHora" :key="h.hora">
             <td>{{ t('recepcao.indicadores.horaDe', { h: String(h.hora).padStart(2, '0') }) }}</td>
             <td>{{ h.medidas }}</td>
@@ -140,6 +146,9 @@ const nomeRecepcao = (id: number) =>
           </tr>
         </thead>
         <tbody>
+          <tr v-if="consulta.data.value.porGuiche.length === 0">
+            <td colspan="4">{{ t('recepcao.nenhuma') }}</td>
+          </tr>
           <tr v-for="g in consulta.data.value.porGuiche" :key="`${g.recepcao}-${g.guiche}`">
             <td>{{ t('recepcao.indicadores.guicheDe', { g: g.guiche, r: nomeRecepcao(g.recepcao) }) }}</td>
             <td>{{ g.chamadas }}</td>
@@ -164,6 +173,9 @@ const nomeRecepcao = (id: number) =>
           </tr>
         </thead>
         <tbody>
+          <tr v-if="consulta.data.value.porDia.length === 0">
+            <td colspan="5">{{ t('recepcao.nenhuma') }}</td>
+          </tr>
           <tr v-for="d in consulta.data.value.porDia" :key="d.data">
             <td>{{ dataDe(d.data) }}</td>
             <td>{{ d.emitidas }}</td>
@@ -186,6 +198,9 @@ const nomeRecepcao = (id: number) =>
           </tr>
         </thead>
         <tbody>
+          <tr v-if="consulta.data.value.porServico.length === 0">
+            <td colspan="2">{{ t('recepcao.nenhuma') }}</td>
+          </tr>
           <tr v-for="s in consulta.data.value.porServico" :key="s.gerador">
             <td>{{ s.servico }}</td>
             <td>{{ s.senhas }}</td>
@@ -205,6 +220,9 @@ const nomeRecepcao = (id: number) =>
           </tr>
         </thead>
         <tbody>
+          <tr v-if="consulta.data.value.prioridade.length === 0">
+            <td colspan="2">{{ t('recepcao.nenhuma') }}</td>
+          </tr>
           <tr v-for="p in consulta.data.value.prioridade" :key="p.prioridade">
             <td>{{ prioridade(p.prioridade) }}</td>
             <td>{{ p.senhas }}</td>
@@ -224,6 +242,9 @@ const nomeRecepcao = (id: number) =>
           </tr>
         </thead>
         <tbody>
+          <tr v-if="consulta.data.value.porSituacao.length === 0">
+            <td colspan="2">{{ t('recepcao.nenhuma') }}</td>
+          </tr>
           <tr v-for="s in consulta.data.value.porSituacao" :key="s.situacao">
             <td>{{ situacao(s.situacao) }}</td>
             <td>{{ s.senhas }}</td>

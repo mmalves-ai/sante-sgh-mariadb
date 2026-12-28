@@ -243,6 +243,10 @@ export const esquemaIncluirAgenda = z
     nome: esquemaNomeAgenda,
     duracaoMinutos: esquemaDuracaoAgendaMinutos,
     teleatendimento: z.boolean(),
+    /** Categoria da agenda e quem atende (profissional ou setor): exigidos pelo banco do cliente. */
+    categoria: id.optional(),
+    profissional: id.nullable().optional(),
+    setor: id.nullable().optional(),
     observacao: textoCp1252(2000)
       .overwrite((t) => t.trim())
       .nullable()

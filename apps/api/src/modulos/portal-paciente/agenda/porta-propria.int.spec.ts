@@ -108,8 +108,8 @@ describe.skipIf(SEM_BANCO)(`porta própria da agenda online do portal (MariaDB, 
   const nucleo = new NucleoProprio();
   let m: Massa;
   let porta: PortaAgendaOnlinePropria;
-  const c: ContextoAgendaOnline = { rede: CLIENTE, hospital: EST };
-  const cOutro: ContextoAgendaOnline = { rede: CLIENTE, hospital: OUTRO };
+  const c: ContextoAgendaOnline = { rede: 'rede-da-sessao', hospital: EST };
+  const cOutro: ContextoAgendaOnline = { rede: 'rede-da-sessao', hospital: OUTRO };
   const ler = (sql: string, p: unknown[]) =>
     nucleo.lerSomente({ cliente: CLIENTE, correlacao: 'teste-pao2ao' }, (l) => l.consultar(sql, p));
   const hoje = new Date().toISOString().slice(0, 10);
@@ -217,7 +217,7 @@ describe.skipIf(SEM_BANCO)(`porta própria da agenda online do portal (MariaDB, 
       );
       return { est, outro, agenda, paciente, conta, marcacao, fonte, especialidade };
     });
-    porta = new PortaAgendaOnlinePropria(nucleo);
+    porta = new PortaAgendaOnlinePropria(nucleo, CLIENTE);
   });
 
   afterAll(async () => {

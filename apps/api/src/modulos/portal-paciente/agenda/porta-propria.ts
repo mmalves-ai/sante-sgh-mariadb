@@ -231,13 +231,15 @@ export class PortaAgendaOnlinePropria implements PortaAgendaOnline {
 
   constructor(
     private readonly nucleo: NucleoPortal,
+    /** O código do cliente na plataforma. A `rede` do contexto é só o nome de exibição da sessão: não acha o banco. */
+    private readonly cliente: string,
     executor?: Executor,
   ) {
     this.executor = executor ?? nucleo.criarExecutor();
   }
 
-  private ler<T>(c: ContextoAgendaOnline, fn: (l: Leitor) => Promise<T>): Promise<T> {
-    return this.nucleo.lerSomente({ cliente: c.rede, correlacao: 'portal-agenda-online' }, fn);
+  private ler<T>(_c: ContextoAgendaOnline, fn: (l: Leitor) => Promise<T>): Promise<T> {
+    return this.nucleo.lerSomente({ cliente: this.cliente, correlacao: 'portal-agenda-online' }, fn);
   }
 
   /** O id e o fuso do estabelecimento pelo código da sessão (inexistente: 404). */
@@ -282,7 +284,7 @@ export class PortaAgendaOnlinePropria implements PortaAgendaOnline {
     // do portal, gateway) deixa a operação sem usuário, como processo do portal.
     const autor = trilha && typeof trilha !== 'function' ? await this.idDoLogin(c, trilha.usuario) : null;
     const contexto: ContextoOperacao = {
-      cliente: c.rede,
+      cliente: this.cliente,
       estabelecimento,
       usuario: autor,
       correlacao,
@@ -330,7 +332,7 @@ export class PortaAgendaOnlinePropria implements PortaAgendaOnline {
       },
     });
     try {
-      await this.executor.executar(op, c.rede, { correlacao }, contexto);
+      await this.executor.executar(op, this.cliente, { correlacao }, contexto);
     } catch (e) {
       throw recusa ?? e;
     }

@@ -1,4 +1,4 @@
--- 0001_papeis_por_modulo.recolher (alcance 730cb6e03a70). Gerado por pnpm privilegios:gerar; não edite à mão.
+-- 0001_papeis_por_modulo.recolher (alcance c0d6cf1f1e0c). Gerado por pnpm privilegios:gerar; não edite à mão.
 -- Rodar no banco de cada cliente (USE <banco do cliente>), pela TI, com autorização do dono para o passo.
 -- Sem efeito sozinho: o papel só reduz privilégio quando a conta da API o usa (conta por módulo com
 -- SET DEFAULT ROLE, ou SET ROLE por operação no núcleo). Esse passo está pedido e ainda não existe.
@@ -381,6 +381,7 @@ REVOKE SELECT, INSERT, UPDATE ON agenda_usuario FROM sgh_mod_agenda;
 REVOKE SELECT, INSERT, UPDATE ON bloqueio_agenda FROM sgh_mod_agenda;
 REVOKE SELECT ON canal_marcacao FROM sgh_mod_agenda;
 REVOKE SELECT, INSERT, UPDATE ON cancelamento_marcacao FROM sgh_mod_agenda;
+REVOKE SELECT ON categoria_agenda FROM sgh_mod_agenda;
 REVOKE SELECT, INSERT, UPDATE ON confirmacao_marcacao FROM sgh_mod_agenda;
 REVOKE SELECT, INSERT, UPDATE ON contato_ativo FROM sgh_mod_agenda;
 REVOKE SELECT, INSERT, UPDATE ON cota_marcacao FROM sgh_mod_agenda;
@@ -542,11 +543,12 @@ REVOKE SELECT ON local_observacao FROM sgh_mod_atendimento;
 REVOKE SELECT, INSERT, UPDATE ON marcacao_horario FROM sgh_mod_atendimento;
 REVOKE SELECT, INSERT, UPDATE ON modelo_ficha_impressa FROM sgh_mod_atendimento;
 REVOKE SELECT ON modulo_recepcao FROM sgh_mod_atendimento;
+REVOKE SELECT, INSERT, UPDATE ON motivo_ausencia_documento_paciente FROM sgh_mod_atendimento;
 REVOKE SELECT, INSERT, UPDATE ON motivo_cancelamento_conta FROM sgh_mod_atendimento;
 REVOKE SELECT ON motivo_cancelamento_operacao FROM sgh_mod_atendimento;
 REVOKE SELECT ON ocupacao_cbo FROM sgh_mod_atendimento;
 REVOKE SELECT, INSERT, UPDATE ON ocupacao_leito_observacao FROM sgh_mod_atendimento;
-REVOKE SELECT ON paciente FROM sgh_mod_atendimento;
+REVOKE SELECT, INSERT, UPDATE ON paciente FROM sgh_mod_atendimento;
 REVOKE SELECT, INSERT, UPDATE ON pacote FROM sgh_mod_atendimento;
 REVOKE SELECT, INSERT, UPDATE ON pacote_contrato FROM sgh_mod_atendimento;
 REVOKE SELECT, INSERT, UPDATE ON pacote_diaria_acomodacao FROM sgh_mod_atendimento;
@@ -573,6 +575,7 @@ REVOKE SELECT, INSERT, UPDATE ON sequencia_negocio FROM sgh_mod_atendimento;
 REVOKE SELECT ON servico_atendimento FROM sgh_mod_atendimento;
 REVOKE SELECT ON situacao_marcacao FROM sgh_mod_atendimento;
 REVOKE SELECT ON solicitante_externo FROM sgh_mod_atendimento;
+REVOKE SELECT, INSERT, UPDATE ON suspeita_duplicidade FROM sgh_mod_atendimento;
 REVOKE SELECT, INSERT, UPDATE ON teleconsulta FROM sgh_mod_atendimento;
 REVOKE SELECT ON terminologia FROM sgh_mod_atendimento;
 REVOKE SELECT ON termo_terminologia FROM sgh_mod_atendimento;

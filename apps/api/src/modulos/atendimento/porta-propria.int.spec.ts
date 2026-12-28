@@ -2,6 +2,7 @@
 // abertura (número pela sequência do estabelecimento, histórico da situação, cobertura, procedimento principal, trilha e
 // saída), condução no consultório, desfecho, exclusão lógica com motivo e a ocupação do leito de observação; recusas
 // (encerrado, exclusão sem reautenticação, leito ocupado, outro estabelecimento). Massa SINTÉTICA, limpa no fim.
+import { EVENTOS_AUDITAVEIS } from '@sgh/contratos';
 import { NucleoProprio } from '@sgh/nucleo';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -174,6 +175,76 @@ describe.skipIf(SEM_BANCO)('porta própria do atendimento contra o MariaDB (clie
     const outro = { ...c, estabelecimento: mm.outroEstabelecimento, hospital: CODIGO_ESTAB_OUTRO };
     expect(await porta.detalhe(outro, reg)).toBeNull();
     expect((await porta.atendimentosDoDia(outro, { data: hoje })).itens).toEqual([]);
+  });
+
+  it('não identificado: marca com as características, lista a pendência e a identificação abre o par na fila de duplicidades', async () => {
+    const mm = m!;
+    const c = contextoPorta(mm);
+    const cad = new PortaCadastroPropria(nucleo, CLIENTE_F22);
+    const temporario = (
+      await cad.cadastrar(
+        contextoPorta(mm),
+        {
+          nome: `NAO IDENTIFICADO ${MARCA}`,
+          nascimento: '1970-01-01',
+          sexo: 'F',
+          cpf: cpfSintetico('990102111'),
+          naturalidade: 'BELO HORIZONTE',
+          ufNaturalidade: 'MG',
+          cep: CEP_TESTE,
+        },
+        { ...contextoGravacao(mm), chaveIdempotencia: `nao-ident-${Date.now()}` },
+      )
+    ).resultado.idPaciente;
+    const trilha = {
+      evento: EVENTOS_AUDITAVEIS.atendimentoNaoIdentificado.codigo,
+      entidade: 'paciente',
+      entidadeId: temporario,
+      dadosDepois: { evento: EVENTOS_AUDITAVEIS.atendimentoNaoIdentificado.codigo },
+    } as unknown as Parameters<PortaAtendimentoPropria['gravarSgh']>[1];
+    const marcar = () =>
+      porta.gravarSgh(c, trilha, (g) =>
+        g.marcarNaoIdentificado({
+          paciente: temporario,
+          prontuario: 0,
+          caracteristicas: 'Mulher idosa, cicatriz no braço, ação à noite (sintético)',
+          usuario: 'X',
+        }),
+      );
+    const identificar = () =>
+      porta.gravarSgh(c, trilha, (g) =>
+        g.identificarPaciente({ paciente: temporario, destino: paciente, usuario: 'X' }),
+      );
+    try {
+      await expect(identificar()).rejects.toMatchObject({ problema: { codigo: 'nao-marcado' } });
+      await marcar();
+      await expect(marcar()).rejects.toMatchObject({ problema: { codigo: 'ja-marcado' } });
+      const { hoje } = await porta.relogio(c);
+      const pendente = (await porta.naoIdentificados(c)).find((x) => x.paciente === temporario);
+      expect(pendente).toMatchObject({
+        caracteristicas: 'Mulher idosa, cicatriz no braço, ação à noite (sintético)',
+        identificadoEm: null,
+      });
+      expect(pendente?.prontuario).toBeGreaterThan(0);
+      expect(pendente?.marcadoEm.slice(0, 10)).toBe(hoje);
+      await identificar();
+      expect((await porta.naoIdentificados(c)).some((x) => x.paciente === temporario)).toBe(false);
+      expect(
+        await contar(
+          "SELECT COUNT(*) AS n FROM suspeita_duplicidade WHERE primeiro_paciente_id = ? AND segundo_paciente_id = ? AND situacao = 'aberto' AND escore = 100 AND justificativa LIKE '%cicatriz no braço%'",
+          [Math.min(paciente, temporario), Math.max(paciente, temporario)],
+        ),
+      ).toBe(1);
+      await expect(identificar()).rejects.toMatchObject({ problema: { codigo: 'nao-marcado' } });
+    } finally {
+      await nucleo.escrever({ cliente: CLIENTE_F22, correlacao: 'f22-0102-nao-ident' }, async (w) => {
+        await w.executar('DELETE FROM suspeita_duplicidade WHERE segundo_paciente_id = ?', [temporario]);
+        await w.executar(
+          'UPDATE paciente SET motivo_ausencia_documento_paciente_id = NULL, justificativa_ausencia_documento = NULL WHERE id = ?',
+          [temporario],
+        );
+      });
+    }
   });
 
   it('consultório: atender exige a chamada; a chamada fica registrada; local de outro estabelecimento recusa', async () => {

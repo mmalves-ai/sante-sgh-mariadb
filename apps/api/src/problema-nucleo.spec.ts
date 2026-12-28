@@ -2,7 +2,7 @@
 // para o contrato da tela, sem valor de coluna nem mensagem crua do banco. Dados sintéticos.
 import type { ArgumentsHost } from '@nestjs/common';
 import { esquemaProblema, urnProblema } from '@sgh/contratos';
-import { erroConflitoVersao, erroRegistroEmEdicao, recusa } from '@sgh/nucleo';
+import { ErroClienteDesconhecido, erroConflitoVersao, erroRegistroEmEdicao, recusa } from '@sgh/nucleo';
 import { describe, expect, it } from 'vitest';
 import { ProblemaFilter } from './problema.filter.js';
 
@@ -53,6 +53,15 @@ describe('Problem Details: erros do núcleo próprio', () => {
     expect(status).toBe(409);
     expect(corpo['codigo']).toBe('registro-duplicado');
     expect(JSON.stringify(corpo)).not.toContain('VALOR-SECRETO');
+  });
+
+  it('cliente que não existe é 404, sem o nome dele na resposta (nunca 500)', () => {
+    const { status, corpo } = capturar(
+      new ErroClienteDesconhecido('Cliente "x9" não registrado na plataforma.'),
+    );
+    expect(status).toBe(404);
+    expect(corpo).toMatchObject({ type: urnProblema('nao-encontrado'), codigo: 'cliente-desconhecido' });
+    expect(JSON.stringify(corpo)).not.toContain('x9');
   });
 
   it('erro qualquer sai 500 genérico, sem detalhe', () => {

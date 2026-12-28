@@ -428,6 +428,54 @@ describe.skipIf(SEM_BANCO)('porta própria da agenda contra o MariaDB (cliente f
     c: () => ctx(),
   }));
 
+  it('inclui a agenda com a categoria e quem atende; sem eles, com setor de fora ou nome repetido recusa', async () => {
+    const o = (await porta.opcoes(ctx())).novaAgenda!;
+    const base = {
+      nome: 'AGENDA NOVA AÇÃO L0104',
+      duracaoMinutos: 25,
+      teleatendimento: true,
+      observacao: 'Trazer exames: é rápido',
+    };
+    const completa = {
+      ...base,
+      categoria: o.categorias[0]!.codigo,
+      profissional: o.profissionais[0]!.codigo,
+    };
+    await expect(porta.executar(ctx(), 'agenda.incluirAgenda', base)).rejects.toMatchObject({
+      problema: { codigo: 'agenda-sem-dono' },
+    });
+    await expect(
+      porta.executar(ctx(), 'agenda.incluirAgenda', { ...completa, setor: 999_999_999 }),
+    ).rejects.toMatchObject({ problema: { codigo: 'dono-inexistente' } });
+    const r = await porta.executar(ctx(), 'agenda.incluirAgenda', completa);
+    const id = Number(r.resultado['agenda']);
+    try {
+      const linha = await nucleo.lerSomente({ cliente: CLIENTE, correlacao: 'l0104-nova' }, (l) =>
+        l.uma(
+          'SELECT nome, categoria_agenda_id, profissional_id, setor_funcional_id, duracao_horario_minutos, teleatendimento, observacao, versao FROM agenda_servico WHERE id = ?',
+          [id],
+        ),
+      );
+      expect({ ...linha, teleatendimento: Number(linha?.['teleatendimento']) }).toMatchObject({
+        nome: base.nome,
+        categoria_agenda_id: completa.categoria,
+        profissional_id: completa.profissional,
+        setor_funcional_id: null,
+        duracao_horario_minutos: 25,
+        teleatendimento: 1,
+        observacao: base.observacao,
+        versao: 1,
+      });
+      await expect(porta.executar(ctx(), 'agenda.incluirAgenda', completa)).rejects.toMatchObject({
+        problema: { codigo: 'nome-existente' },
+      });
+    } finally {
+      await nucleo.escrever({ cliente: CLIENTE, correlacao: 'l0104-nova' }, (w) =>
+        w.executar('DELETE FROM agenda_servico WHERE id = ?', [id]),
+      );
+    }
+  });
+
   it('gerar a grade: horários, geração, trilha e outbox; repetir a chave não grava de novo; prévia velha é recusada', async () => {
     expect(geracao).toBeGreaterThan(0);
     expect(

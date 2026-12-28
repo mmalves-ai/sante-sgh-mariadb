@@ -87,8 +87,8 @@ export function portasDoPortal(ctx: ContextoModulo): {
   const cliente = ctx.configuracao.clientePadrao;
   if (ctx.nucleo && cliente)
     return {
-      porta: new PortaPortalPropria(ctx.nucleo),
-      agendaOnline: new PortaAgendaOnlinePropria(ctx.nucleo),
+      porta: new PortaPortalPropria(ctx.nucleo, cliente),
+      agendaOnline: new PortaAgendaOnlinePropria(ctx.nucleo, cliente),
     };
   if (!ctx.nucleo && fontesSinteticas(ctx.env))
     return {

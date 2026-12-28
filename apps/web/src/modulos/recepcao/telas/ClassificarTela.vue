@@ -238,6 +238,12 @@ async function soSinais(): Promise<void> {
     aria-labelledby="classificar-titulo"
     :data-testid="reclass ? 'tela-reclassificar' : 'tela-classificar'"
   >
+    <template v-if="tela.isError.value || !tela.data.value">
+      <h1 id="classificar-titulo">{{ t('classificacao.fila.titulo') }}</h1>
+      <p class="acoes">
+        <RouterLink to="/pa/classificacao">{{ t('classificacao.tela.voltar') }}</RouterLink>
+      </p>
+    </template>
     <ErroClassificacao v-if="tela.isError.value" :erro="tela.error.value" />
     <p v-else-if="!tela.data.value" role="status">{{ t('classificacao.carregando') }}</p>
     <template v-else>

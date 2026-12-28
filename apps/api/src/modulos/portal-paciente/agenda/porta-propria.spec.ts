@@ -53,6 +53,7 @@ describe('PortaAgendaOnlinePropria (unidade)', () => {
               },
             ],
       ),
+      'teste',
     );
     expect(await porta.configs(c)).toEqual([
       {
@@ -118,6 +119,7 @@ describe('PortaAgendaOnlinePropria (unidade)', () => {
           },
         ];
       }),
+      'teste',
     );
     const p = await porta.preCheckinPorId(c, 4);
     expect(p).toMatchObject({
@@ -178,6 +180,7 @@ describe('PortaAgendaOnlinePropria (unidade)', () => {
           },
         ];
       }),
+      'teste',
     );
     const t = await porta.pagamentoTesouraria(c, 3);
     expect(t?.pagamento).toMatchObject({
@@ -204,7 +207,10 @@ describe('PortaAgendaOnlinePropria (unidade)', () => {
   // A confirmação do pagamento grava de fato (porta-propria-pagamento.ts): o contrato de efeito dela está em
   // porta-propria-pagamento.int.spec.ts, contra o banco real.
   it('estabelecimento inexistente: 404', async () => {
-    const vazio = new PortaAgendaOnlinePropria(nucleoFalso(() => []));
+    const vazio = new PortaAgendaOnlinePropria(
+      nucleoFalso(() => []),
+      'teste',
+    );
     await expect(vazio.configs(c)).rejects.toMatchObject({ problema: { status: 404 } });
   });
 });

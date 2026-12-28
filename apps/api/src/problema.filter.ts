@@ -2,7 +2,7 @@
 // Nenhum detalhe técnico (pilha, SQL, nome de tabela) vai ao cliente.
 import { type ArgumentsHost, Catch, type ExceptionFilter, HttpException } from '@nestjs/common';
 import { type CampoAlterado, type Problema, type TipoProblema, urnProblema } from '@sgh/contratos';
-import { problemaDoBanco, type ProblemDetails } from '@sgh/nucleo';
+import { ErroClienteDesconhecido, problemaDoBanco, type ProblemDetails } from '@sgh/nucleo';
 import { randomUUID } from 'node:crypto';
 import { logger } from './logger.js';
 
@@ -160,6 +160,16 @@ export class ProblemaFilter implements ExceptionFilter {
       const status = erro instanceof HttpException ? erro.getStatus() : statusDoFastify(erro)!;
       const tipo = tipoPorStatus(status);
       corpo = { type: urnProblema(tipo), title: tituloPadrao(tipo), status, correlacao };
+    } else if (erro instanceof ErroClienteDesconhecido) {
+      // O cliente pedido não existe (ou foi encerrado): não é falha do servidor. O nome dele só vai ao log.
+      logger.warn({ correlacao, motivo: erro.message }, 'cliente desconhecido');
+      corpo = {
+        type: urnProblema('nao-encontrado'),
+        title: tituloPadrao('nao-encontrado'),
+        status: 404,
+        codigo: 'cliente-desconhecido',
+        correlacao,
+      };
     } else {
       // Erro do núcleo (ErroOperacao) ou do banco do cliente: o núcleo traduz em Problem Details sem dado (só
       // códigos e nomes de restrição). O 5xx genérico não leva nem o código; o log leva errno, código e restrição.

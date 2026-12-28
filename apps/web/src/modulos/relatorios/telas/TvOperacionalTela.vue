@@ -378,11 +378,13 @@ td {
 }
 .tvo-parear {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--sgh-espaco-3);
   max-width: 30rem;
   margin: 10vh auto;
 }
 .tvo-codigo {
+  width: 100%;
   font-size: 3rem;
   letter-spacing: 0.3em;
   text-transform: uppercase;

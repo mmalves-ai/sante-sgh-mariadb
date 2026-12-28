@@ -1,4 +1,4 @@
--- 0001_papeis_por_modulo.aplicar (alcance 730cb6e03a70). Gerado por pnpm privilegios:gerar; não edite à mão.
+-- 0001_papeis_por_modulo.aplicar (alcance c0d6cf1f1e0c). Gerado por pnpm privilegios:gerar; não edite à mão.
 -- Rodar no banco de cada cliente (USE <banco do cliente>), pela TI, com autorização do dono para o passo.
 -- Sem efeito sozinho: o papel só reduz privilégio quando a conta da API o usa (conta por módulo com
 -- SET DEFAULT ROLE, ou SET ROLE por operação no núcleo). Esse passo está pedido e ainda não existe.
@@ -431,6 +431,7 @@ GRANT SELECT, INSERT, UPDATE ON agenda_usuario TO sgh_mod_agenda;
 GRANT SELECT, INSERT, UPDATE ON bloqueio_agenda TO sgh_mod_agenda;
 GRANT SELECT ON canal_marcacao TO sgh_mod_agenda;
 GRANT SELECT, INSERT, UPDATE ON cancelamento_marcacao TO sgh_mod_agenda;
+GRANT SELECT ON categoria_agenda TO sgh_mod_agenda;
 GRANT SELECT, INSERT, UPDATE ON confirmacao_marcacao TO sgh_mod_agenda;
 GRANT SELECT, INSERT, UPDATE ON contato_ativo TO sgh_mod_agenda;
 GRANT SELECT, INSERT, UPDATE ON cota_marcacao TO sgh_mod_agenda;
@@ -592,11 +593,12 @@ GRANT SELECT ON local_observacao TO sgh_mod_atendimento;
 GRANT SELECT, INSERT, UPDATE ON marcacao_horario TO sgh_mod_atendimento;
 GRANT SELECT, INSERT, UPDATE ON modelo_ficha_impressa TO sgh_mod_atendimento;
 GRANT SELECT ON modulo_recepcao TO sgh_mod_atendimento;
+GRANT SELECT, INSERT, UPDATE ON motivo_ausencia_documento_paciente TO sgh_mod_atendimento;
 GRANT SELECT, INSERT, UPDATE ON motivo_cancelamento_conta TO sgh_mod_atendimento;
 GRANT SELECT ON motivo_cancelamento_operacao TO sgh_mod_atendimento;
 GRANT SELECT ON ocupacao_cbo TO sgh_mod_atendimento;
 GRANT SELECT, INSERT, UPDATE ON ocupacao_leito_observacao TO sgh_mod_atendimento;
-GRANT SELECT ON paciente TO sgh_mod_atendimento;
+GRANT SELECT, INSERT, UPDATE ON paciente TO sgh_mod_atendimento;
 GRANT SELECT, INSERT, UPDATE ON pacote TO sgh_mod_atendimento;
 GRANT SELECT, INSERT, UPDATE ON pacote_contrato TO sgh_mod_atendimento;
 GRANT SELECT, INSERT, UPDATE ON pacote_diaria_acomodacao TO sgh_mod_atendimento;
@@ -623,6 +625,7 @@ GRANT SELECT, INSERT, UPDATE ON sequencia_negocio TO sgh_mod_atendimento;
 GRANT SELECT ON servico_atendimento TO sgh_mod_atendimento;
 GRANT SELECT ON situacao_marcacao TO sgh_mod_atendimento;
 GRANT SELECT ON solicitante_externo TO sgh_mod_atendimento;
+GRANT SELECT, INSERT, UPDATE ON suspeita_duplicidade TO sgh_mod_atendimento;
 GRANT SELECT, INSERT, UPDATE ON teleconsulta TO sgh_mod_atendimento;
 GRANT SELECT ON terminologia TO sgh_mod_atendimento;
 GRANT SELECT ON termo_terminologia TO sgh_mod_atendimento;

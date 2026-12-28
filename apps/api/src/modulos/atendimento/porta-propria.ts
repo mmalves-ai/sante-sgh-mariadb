@@ -73,6 +73,12 @@ import {
 import { z } from 'zod';
 import { vidaDoPaciente } from '../cadastro/vida-do-paciente.js';
 import { ErroProblema } from '../../problema.filter.js';
+import {
+  identificarPaciente,
+  lerNaoIdentificados,
+  marcarNaoIdentificado,
+  TABELAS_NAO_IDENTIFICADO,
+} from './porta-propria-nao-identificado.js';
 import { conferirCadastroNaAbertura } from '../cadastro/campos-abertura.js';
 import { nomeNoNucleo } from '../cadastro/porta-propria.js';
 import {
@@ -188,15 +194,6 @@ export function inicioDoDia(data: string, fuso: string): Date {
   return new Date(g.getTime() - (local.getTime() - g.getTime()));
 }
 
-const pendenteLeitura = (recurso: string): Promise<never> =>
-  Promise.reject(
-    new ErroProblema(
-      'indisponivel',
-      501,
-      'Recurso em construção',
-      `${recurso}: ainda não disponível sobre o banco do cliente. Nada foi lido nem gravado.`,
-    ),
-  );
 const pendenteGravacao = (recurso: string) =>
   new ErroOperacao(
     501,
@@ -398,8 +395,8 @@ function gravadorSobre(tx: TxOperacao, estabelecimento: number): GravadorSghAten
     },
     // 02-REC linha 35: cada emissão fica numerada por impresso do atendimento (a segunda em diante é reimpressão).
     registrarImpresso: (r) => gravarImpressoEmitido(tx, estabelecimento, r),
-    marcarNaoIdentificado: () => Promise.reject(pendenteGravacao('Paciente não identificado')),
-    identificarPaciente: () => Promise.reject(pendenteGravacao('Identificação do paciente')),
+    marcarNaoIdentificado: (r) => marcarNaoIdentificado(tx, r),
+    identificarPaciente: (r) => identificarPaciente(tx, r),
     registrarEscorePa: () => Promise.reject(pendenteGravacao('Escore do pronto atendimento')),
     estornarEscorePa: () => Promise.reject(pendenteGravacao('Estorno do escore do pronto atendimento')),
   };
@@ -411,6 +408,7 @@ const TABELAS_GRAVACAO_DIRETA = [
   'atendimento_situacao_historico',
   'ocupacao_leito_observacao',
   'atendimento_impresso_emitido',
+  ...TABELAS_NAO_IDENTIFICADO,
 ];
 
 export class PortaAtendimentoPropria implements PortaAtendimento {
@@ -1210,7 +1208,7 @@ export class PortaAtendimentoPropria implements PortaAtendimento {
     return prontas ? { modelos: [], selecoes: [], prontas } : null;
   }
 
-  naoIdentificados(): Promise<
+  naoIdentificados(c: ContextoAtendimento): Promise<
     {
       paciente: number;
       prontuario: number;
@@ -1219,7 +1217,10 @@ export class PortaAtendimentoPropria implements PortaAtendimento {
       identificadoEm: string | null;
     }[]
   > {
-    return pendenteLeitura('Pacientes não identificados');
+    return this.ler(c, async (l) => {
+      const fuso = await this.fuso(l, await this.estabelecimento(c, l));
+      return lerNaoIdentificados(l, (d) => localNoFuso(d, fuso));
+    });
   }
 }
 

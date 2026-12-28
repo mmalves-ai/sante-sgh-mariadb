@@ -25,6 +25,14 @@ export const esquemaOpcoesAgenda = z.object({
   unidades: z.array(esquemaOpcaoCodigo),
   /** Grupos de prioridade legal ativos, na ordem do peso (lista de espera e marcação; 02-AGE 48 e 49). */
   gruposPrioridadeLegal: z.array(esquemaOpcaoCodigo).optional(),
+  /** Para incluir agenda: as categorias e quem pode atender (ausente: a inclusão não os pede). */
+  novaAgenda: z
+    .object({
+      categorias: z.array(esquemaOpcaoCodigo),
+      profissionais: z.array(esquemaOpcaoCodigo),
+      setores: z.array(esquemaOpcaoCodigo),
+    })
+    .optional(),
   motivosCancelamento: z.array(z.object({ codigo: txt, texto: txt, solicitante: txt })),
   canais: z.array(z.object({ codigo: txt, rotulo: txt, aConfirmar: z.boolean() })),
   motivosBloqueio: z.array(z.object({ codigo: txt, rotulo: txt })),

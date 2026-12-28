@@ -51,6 +51,20 @@ const abrindo = ref(false);
 const nome = ref('');
 const duracao = ref('15');
 const tele = ref(false);
+const categoria = ref('');
+const profissional = ref('');
+const setor = ref('');
+/** Quem atende e a categoria: só quando o servidor manda as listas. */
+const donos = computed(() => opcoes.data.value?.novaAgenda ?? null);
+const paraEscolher = (l: readonly { codigo: number; nome: string }[]) => [
+  { valor: '', rotulo: t('agenda.escolha') },
+  ...l.map((x) => ({ valor: String(x.codigo), rotulo: x.nome })),
+];
+const completa = computed(
+  () =>
+    nome.value.trim() !== '' &&
+    (donos.value === null || (categoria.value !== '' && (profissional.value !== '' || setor.value !== ''))),
+);
 const chave = ref(novaChave('incluir'));
 const erro = ref<unknown>(null);
 const mensagem = ref<string | null>(null);
@@ -59,7 +73,18 @@ async function incluir(): Promise<void> {
   mensagem.value = null;
   try {
     const r = await incluirAgenda(
-      { nome: nome.value, duracaoMinutos: Number(duracao.value), teleatendimento: tele.value },
+      {
+        nome: nome.value,
+        duracaoMinutos: Number(duracao.value),
+        teleatendimento: tele.value,
+        ...(donos.value
+          ? {
+              categoria: Number(categoria.value),
+              profissional: profissional.value ? Number(profissional.value) : null,
+              setor: setor.value ? Number(setor.value) : null,
+            }
+          : {}),
+      },
       chave.value,
     );
     mensagem.value = t('agenda.agendas.incluida');
@@ -153,13 +178,36 @@ async function incluir(): Promise<void> {
       />
       <form v-else class="filtros" @submit.prevent="incluir">
         <SanteCampoTexto v-model="nome" :rotulo="t('agenda.agendas.nome')" :max-bytes="40" obrigatorio />
+        <template v-if="donos">
+          <SanteSelecao
+            v-model="categoria"
+            :rotulo="t('agenda.agendas.categoria')"
+            :opcoes="paraEscolher(donos.categorias)"
+            data-testid="agenda-nova-categoria"
+          />
+          <SanteSelecao
+            v-model="profissional"
+            :rotulo="t('agenda.agendas.profissionalQueAtende')"
+            :opcoes="paraEscolher(donos.profissionais)"
+            busca
+            data-testid="agenda-nova-profissional"
+          />
+          <SanteSelecao
+            v-model="setor"
+            :rotulo="t('agenda.agendas.setorQueAtende')"
+            :opcoes="paraEscolher(donos.setores)"
+            busca
+            data-testid="agenda-nova-setor"
+          />
+        </template>
         <div class="campo">
           <label for="agendas-duracao">{{ t('agenda.agendas.duracao') }}</label>
           <input id="agendas-duracao" v-model="duracao" type="number" min="5" max="480" step="5" required />
         </div>
         <label><input v-model="tele" type="checkbox" /> {{ t('agenda.agendas.tele') }}</label>
-        <SanteBotao tipo="submit" :rotulo="t('agenda.salvar')" />
+        <SanteBotao tipo="submit" :rotulo="t('agenda.salvar')" :desabilitado="!completa" />
       </form>
+      <p v-if="abrindo && donos" class="secundario">{{ t('agenda.agendas.quemAtende') }}</p>
     </section>
     <p v-if="mensagem" role="status">{{ mensagem }}</p>
     <ErroAgenda v-if="erro" :erro="erro" />

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Indicadores da agenda (ficha do M17, seção 4): funil do período, ocupação, absenteísmo pela antecedência e por
 // agenda e marcações por canal. Só contagens (nenhum paciente aparece).
+import { canalMarcacao } from '@sgh/contratos';
 import { SanteAlerta, SanteBotao } from '@sgh/ui';
 import { useQuery } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
@@ -113,6 +114,9 @@ const funil = computed(() => {
             </tr>
           </thead>
           <tbody>
+            <tr v-if="bloco.linhas.length === 0">
+              <td colspan="5">{{ t('agenda.nenhuma') }}</td>
+            </tr>
             <tr v-for="l in bloco.linhas" :key="l.chave">
               <td>{{ l.chave }}</td>
               <td>{{ l.marcados }}</td>
@@ -125,8 +129,11 @@ const funil = computed(() => {
       </section>
       <section class="painel" aria-labelledby="ind-canal">
         <h2 id="ind-canal">{{ t('agenda.indicadores.porCanal') }}</h2>
-        <ul>
-          <li v-for="c in ind.data.value.porCanal" :key="c.canal">{{ c.canal }}: {{ c.marcados }}</li>
+        <p v-if="ind.data.value.porCanal.length === 0">{{ t('agenda.nenhuma') }}</p>
+        <ul v-else>
+          <li v-for="c in ind.data.value.porCanal" :key="c.canal">
+            {{ canalMarcacao(c.canal)?.rotulo ?? c.canal }}: {{ c.marcados }}
+          </li>
         </ul>
       </section>
     </template>

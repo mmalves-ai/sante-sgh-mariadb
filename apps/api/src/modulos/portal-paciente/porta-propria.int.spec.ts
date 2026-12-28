@@ -69,8 +69,8 @@ describe.skipIf(SEM_BANCO)(`porta própria do portal do paciente (MariaDB, clien
   const nucleo = new NucleoProprio();
   let m: Massa;
   let porta: PortaPortalPropria;
-  const c: ContextoPortal = { rede: CLIENTE, hospital: EST };
-  const cOutro: ContextoPortal = { rede: CLIENTE, hospital: OUTRO };
+  const c: ContextoPortal = { rede: 'rede-da-sessao', hospital: EST };
+  const cOutro: ContextoPortal = { rede: 'rede-da-sessao', hospital: OUTRO };
   const ler = <T>(sql: string, p: unknown[]) =>
     nucleo.lerSomente({ cliente: CLIENTE, correlacao: 'teste-l0312' }, (l) => l.consultar(sql, p)) as Promise<
       T[]
@@ -198,7 +198,7 @@ describe.skipIf(SEM_BANCO)(`porta própria do portal do paciente (MariaDB, clien
         );
       return { est, outro, pacientes, capacidade };
     });
-    porta = new PortaPortalPropria(nucleo);
+    porta = new PortaPortalPropria(nucleo, CLIENTE);
   }, 60_000);
 
   afterAll(async () => {

@@ -116,6 +116,7 @@ const destino = (c: ChamadaPainel) => c.destino;
 
 <template>
   <main class="painel-tv" data-testid="painel-chamada">
+    <h1 v-if="!token || recusado" class="visualmente-oculto">{{ t('recepcao.painel.titulo') }}</h1>
     <p v-if="!token" class="mensagem-grande" role="alert">{{ t('recepcao.painel.naoConfigurado') }}</p>
     <p v-else-if="recusado" class="mensagem-grande" role="alert" data-testid="painel-fora">
       {{ t('recepcao.painel.foraDeServico') }}

@@ -163,7 +163,7 @@ const ACOES_SGH_AMBULATORIO = {
 const ACOES_SGH_PA = { etapa: 'pa.etapa.registrar', observacao: 'pa.observacao.alocar' };
 
 const TABELA_IMPRESSO = 'atendimento_impresso_emitido';
-const TABELA_NAO_IDENTIFICADO = 'SGH_ATD_NAO_IDENTIFICADO';
+const TABELA_NAO_IDENTIFICADO = 'paciente';
 
 /** Os apoios de gravação do M20 (uma chave de liberação cada): o controlador do PA usa os mesmos. */
 export class ApoiosAtendimento {

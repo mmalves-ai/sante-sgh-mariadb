@@ -233,6 +233,7 @@ function removerEspecialidade(codigo: number): Promise<boolean> {
 <template>
   <section class="tela-agenda" aria-labelledby="agenda-titulo" data-testid="tela-agenda">
     <RouterLink to="/agenda/consultas/agendas">{{ t('agenda.voltar') }}</RouterLink>
+    <h1 v-if="detalhe.isError.value || !d" id="agenda-titulo">{{ t('agenda.agendas.titulo') }}</h1>
     <ErroAgenda v-if="detalhe.isError.value" :erro="detalhe.error.value" />
     <p v-else-if="!d" role="status">{{ t('agenda.carregando') }}</p>
     <template v-else>
@@ -240,9 +241,9 @@ function removerEspecialidade(codigo: number): Promise<boolean> {
       <AvisoGravacao :motivo="motivoGravacao" />
       <p class="secundario">
         {{ d.agenda.ativa ? t('agenda.agendas.ativa') : t('agenda.agendas.inativa') }} ·
-        {{ t('agenda.agendas.colunas.duracao') }} {{ horaBr(d.agenda.duracao) }}
+        {{ t('agenda.agendas.colunas.duracao') }} {{ horaBr(d.agenda.duracao) }} ·
         <RouterLink :to="{ path: '/agenda/consultas/escalas', query: { agenda: d.agenda.id } }">
-          · {{ t('agenda.agendas.escala') }}
+          {{ t('agenda.agendas.escala') }}
         </RouterLink>
       </p>
 

@@ -2,6 +2,7 @@
 // Marcação (ficha do M17, seção 7): o detalhe com o contato (a leitura é registrada na trilha), as tentativas de
 // confirmação e as ações que a situação permite: cancelar com motivo padronizado, remarcar (transferir ou
 // liberar), confirmar ou registrar a tentativa, registrar a falta e desfazer o encaixe.
+import { canalMarcacao } from '@sgh/contratos';
 import { SanteAlerta, SanteBotao, SanteCampoTexto, SanteSelecao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref, watch } from 'vue';
@@ -152,6 +153,7 @@ const desfazer = () => rodar(() => desfazerEncaixe(marcacaoId.value, {}, novaCha
 <template>
   <section class="tela-agenda" aria-labelledby="marcacao-titulo" data-testid="tela-marcacao">
     <RouterLink to="/agenda/consultas/dia">{{ t('agenda.dia.titulo') }}</RouterLink>
+    <h1 v-if="detalhe.isError.value || !m" id="marcacao-titulo">{{ t('agenda.marcar.titulo') }}</h1>
     <ErroAgenda v-if="detalhe.isError.value" :erro="detalhe.error.value" />
     <p v-else-if="!m" role="status">{{ t('agenda.carregando') }}</p>
     <template v-else>
@@ -173,7 +175,7 @@ const desfazer = () => rodar(() => desfazerEncaixe(marcacaoId.value, {}, novaCha
           }}<template v-if="m.retorno"> · {{ t('agenda.marcar.retorno') }}</template>
         </dd>
         <dt>{{ t('agenda.canal') }}</dt>
-        <dd>{{ m.canal }}</dd>
+        <dd>{{ canalMarcacao(m.canal)?.rotulo ?? m.canal }}</dd>
         <dt>{{ t('agenda.marcacao.telefone') }}</dt>
         <dd>{{ m.telefone || '—' }}</dd>
         <dt>{{ t('agenda.marcacao.celular') }}</dt>

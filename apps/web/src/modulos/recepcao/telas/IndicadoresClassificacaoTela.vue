@@ -36,8 +36,8 @@ const min = (v: number | null) => (v === null ? t('classificacao.indicadores.sem
       <RouterLink to="/pa/classificacao">{{ t('classificacao.fila.titulo') }}</RouterLink>
     </p>
     <div class="acoes">
-      <SanteData v-model="inicio" :rotulo="t('classificacao.indicadores.inicio')" />
-      <SanteData v-model="fim" :rotulo="t('classificacao.indicadores.fim')" />
+      <SanteData v-model="inicio" :rotulo="t('classificacao.indicadores.inicio')" editavel />
+      <SanteData v-model="fim" :rotulo="t('classificacao.indicadores.fim')" editavel />
       <SanteBotao
         variante="secundario"
         :rotulo="t('classificacao.indicadores.consultar')"

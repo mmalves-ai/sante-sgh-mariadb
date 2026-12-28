@@ -15,6 +15,13 @@
   flex-direction: column;
   gap: var(--sgh-espaco-1);
 }
+.tela-recepcao .campo label {
+  font-weight: 600;
+}
+/* O texto só para leitor de tela (posição absoluta) fica preso à tabela que rola, sem alargar a página. */
+.tela-recepcao .tabela {
+  position: relative;
+}
 .tela-recepcao input[type='number'],
 .tela-recepcao input[type='date'],
 .tela-recepcao select {
@@ -35,7 +42,8 @@
 }
 .tela-recepcao .painel {
   border: 1px solid var(--sgh-borda);
-  padding: var(--sgh-espaco-2);
+  border-radius: 8px;
+  padding: var(--sgh-espaco-3);
   margin: var(--sgh-espaco-2) 0;
 }
 .tela-recepcao .senha-grande {

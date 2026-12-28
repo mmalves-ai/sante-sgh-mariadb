@@ -216,7 +216,7 @@ export const mensagensRecepcao = {
     exigidoNao: 'opcional',
     vazio: 'Nenhum termo cadastrado.',
     parametroDesligado:
-      'A exigência dos termos na chegada está desligada (parâmetro recepcao.termos.exigir) até a aprovação dos textos.',
+      'A exigência dos termos na chegada está desligada na configuração até a aprovação dos textos.',
     finalidades: {
       atendimento: 'Atendimento',
       comunicacao: 'Comunicação com o paciente',
@@ -417,6 +417,7 @@ export const mensagensRecepcao = {
     sugestao: 'conteúdo: {c}',
   },
   totem: {
+    titulo: 'Totem de senhas',
     bemVindo: 'Bem-vindo',
     escolha: 'Toque no serviço para retirar a sua senha',
     prioridade: 'Você tem direito a atendimento prioritário?',
@@ -449,6 +450,7 @@ export const mensagensRecepcao = {
     digito: 'Dígito {d}',
   },
   painel: {
+    titulo: 'Painel de chamada',
     chamando: 'Chamando',
     ultimas: 'Últimas chamadas',
     semChamada: 'Aguarde a chamada da sua senha.',
@@ -461,6 +463,7 @@ export const mensagensRecepcao = {
     relogio: 'Hora atual',
   },
   painelTv: {
+    titulo: 'Painel de TV do setor',
     semConteudo: 'O conteúdo deste painel ainda não está disponível.',
     atualizado: 'Atualizado às {hora}',
   },
