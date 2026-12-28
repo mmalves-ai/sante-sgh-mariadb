@@ -1,6 +1,6 @@
 # Protocolo de otimização de tokens na orquestração de agentes
 
-> Versão 16 · 28/12/2026 · cópia canônica: `~/.claude/protocolos/otimizacao-tokens.md` (máquina do dono).
+> Versão 17 · 28/12/2026 · cópia canônica: `~/.claude/protocolos/otimizacao-tokens.md` (máquina do dono).
 > Cada projeto guarda uma cópia idêntica em `docs/orquestracao/otimizacao-tokens.md`, apontada pelo `AGENTS.md`, para
 > que outras IAs a leiam. Peculiaridades do projeto (regras de git, linha de base) ficam no `AGENTS.md` e em
 > `docs/orquestracao/base-do-projeto.json`, nunca aqui.
@@ -316,6 +316,11 @@ return { resultados: r.map((s) => String(s).slice(0, 400)), agentes }
 
 Cada entrada traz data, rodada, o que mudou, a evidência e como desfazer. A mais recente fica no topo.
 
+- **28/12/2026 · versão 17.** Rodada links-2812 (keyonduty-app): 2 revisores só leitura, 0,63 M contra 1,2 M estimados.
+  Dentro do orçamento, nada a mudar no corpo. **Confirmado:** com a trava pesada ocupada, a bateria e o pacote saíram pela
+  CI num ramo temporário e o navegador testou esse mesmo pacote. **Aprendido:** antes de repetir uma mudança em dezenas de
+  telas, procure o ponto único por onde todas passam (aqui, o histórico do roteador): a obra coube no orquestrador, sem
+  onda de implementação. Para desfazer: remova esta entrada.
 - **28/12/2026 · rodada escala-2812 (keyonduty-app), versão 16.** 26 agentes, 35,2 M (estimativa 19, teto revisto 34).
   - **Causa do estouro:** agente que refaz um módulo de tela inteiro e olha fotos custou 2,18 M, e não 1,0; a estimativa
     por papel não tinha esse caso. Revisão executando custou 1,11 M e a segunda onda 0,89 M.
