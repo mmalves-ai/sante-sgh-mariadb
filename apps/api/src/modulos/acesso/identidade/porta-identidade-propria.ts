@@ -197,11 +197,13 @@ export class PortaIdentidadePropria implements PortaIdentidade {
     return est;
   }
 
-  /** Grava pelo Executor: a operação declara as tabelas; a trilha leva o evento e nunca valor sensível. */
+  /**
+   * Grava pelo Executor: a operação declara as tabelas; a trilha leva o evento e nunca valor sensível. Quem age sem
+   * conta no cliente (o administrador da plataforma) fica na trilha pelo login, em `ator`.
+   */
   private async gravar<T extends ResultadoOperacao>(
     h: string,
-    usuario: number | null,
-    correlacao: string,
+    quem: Pick<TrilhaIdentidade, 'idUsuario' | 'correlacao'> & Partial<Pick<TrilhaIdentidade, 'usuario'>>,
     nome: string,
     tabela: string,
     fn: (tx: TxOperacao, est: number) => Promise<T & { id: number | null }>,
@@ -215,13 +217,13 @@ export class PortaIdentidadePropria implements PortaIdentidade {
       entrada: ENTRADA,
       gravar: (tx: TxOperacao) => fn(tx, est),
       alvo: (_e, r) => ({ tabela, id: typeof r.id === 'number' ? r.id : null }),
-      trilha: () => ({ dados: trilha }),
+      trilha: () => ({ dados: quem.idUsuario === null ? { ...trilha, ator: quem.usuario } : trilha }),
     });
     const ctx: ContextoOperacao = {
       cliente: this.cliente,
       estabelecimento: est,
-      usuario,
-      correlacao: correlacao.slice(0, 64) || 'acesso-identidade',
+      usuario: quem.idUsuario,
+      correlacao: quem.correlacao.slice(0, 64) || 'acesso-identidade',
       chaveIdempotencia: chave,
     };
     const r = await this.executor.executar(op, this.cliente, { chave }, ctx);
@@ -301,8 +303,7 @@ export class PortaIdentidadePropria implements PortaIdentidade {
     if (!atual || texto(atual['algoritmo']) === FORTE) return;
     await this.gravar(
       h,
-      t.idUsuario,
-      t.correlacao,
+      t,
       'acesso.identidade.converter-credencial',
       'credencial_usuario',
       async (tx, est) => {
@@ -367,8 +368,7 @@ export class PortaIdentidadePropria implements PortaIdentidade {
   iniciar2fa: PortaIdentidade['iniciar2fa'] = async (h, c, t) => {
     const r = await this.gravar(
       h,
-      t.idUsuario,
-      t.correlacao,
+      t,
       'acesso.identidade.iniciar-segundo-fator',
       'segundo_fator_usuario',
       async (tx) => {
@@ -417,8 +417,7 @@ export class PortaIdentidadePropria implements PortaIdentidade {
     if (!/^\d{1,18}$/.test(id)) return false;
     const r = await this.gravar(
       h,
-      t.idUsuario,
-      t.correlacao,
+      t,
       nome,
       'segundo_fator_usuario',
       async (tx, est) => {
@@ -464,8 +463,7 @@ export class PortaIdentidadePropria implements PortaIdentidade {
     if (!dono) return false;
     const r = await this.gravar(
       h,
-      Number(dono.usuario_id),
-      'acesso-identidade-login',
+      { idUsuario: Number(dono.usuario_id), correlacao: 'acesso-identidade-login' },
       'acesso.identidade.conferir-segundo-fator',
       'segundo_fator_usuario',
       async (tx) => {
@@ -520,7 +518,8 @@ export class PortaIdentidadePropria implements PortaIdentidade {
         inicio: texto(r['inicio']),
         prazoAdesaoDias: Number(r['prazo_adesao_dias']),
         motivo: texto(r['motivo']),
-        criadaPor: texto(r['criada_por']),
+        // Sem usuário do cliente: foi o administrador da plataforma (o login dele está na trilha).
+        criadaPor: texto(r['criada_por']) || 'administrador da plataforma',
         criadaEm: data(r['criado_em']),
         encerradaEm: data(r['encerrada_em']),
       }));
@@ -580,8 +579,7 @@ export class PortaIdentidadePropria implements PortaIdentidade {
   incluirPolitica: PortaIdentidade['incluirPolitica'] = async (h, p, t) => {
     const r = await this.gravar(
       h,
-      t.idUsuario,
-      t.correlacao,
+      t,
       'acesso.identidade.incluir-politica-segundo-fator',
       'politica_segundo_fator',
       async (tx, est) => ({
@@ -610,8 +608,7 @@ export class PortaIdentidadePropria implements PortaIdentidade {
   encerrarPolitica: PortaIdentidade['encerrarPolitica'] = async (h, c, t) => {
     const r = await this.gravar(
       h,
-      t.idUsuario,
-      t.correlacao,
+      t,
       'acesso.identidade.encerrar-politica-segundo-fator',
       'politica_segundo_fator',
       async (tx, est) => {
@@ -632,8 +629,7 @@ export class PortaIdentidadePropria implements PortaIdentidade {
   alterarPolitica: PortaIdentidade['alterarPolitica'] = async (h, a, t) => {
     const r = await this.gravar(
       h,
-      t.idUsuario,
-      t.correlacao,
+      t,
       'acesso.identidade.alterar-politica-segundo-fator',
       'politica_segundo_fator',
       async (tx, est) => {

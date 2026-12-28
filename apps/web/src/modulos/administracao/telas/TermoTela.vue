@@ -15,6 +15,11 @@ import { buscarVersaoTermo, buscarVersoesTermo, publicarTermo } from '../api.js'
 import SenhaConfirmacao from '../componentes/SenhaConfirmacao.vue';
 
 const { t } = useI18n();
+/** O aceite é prova: data e hora no fuso de quem consulta (a API manda o instante em UTC); só o dia fica como está. */
+const dataHoraAceite = (em: string) =>
+  em.includes('T')
+    ? new Date(em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }).replace(',', '')
+    : dataBr(em);
 const cliente = useQueryClient();
 const versoes = useQuery({ queryKey: ['adm', 'termo', 'versoes'], queryFn: () => buscarVersoesTermo() });
 const vigente = computed(() => versoes.data.value?.versoes.find((v) => v.vigente) ?? null);
@@ -205,7 +210,9 @@ async function confirmar(): Promise<void> {
         <blockquote class="texto" data-testid="termo-texto">{{ detalhe.data.value.texto }}</blockquote>
         <h3>{{ t('adm.termo.ultimos') }}</h3>
         <ul data-testid="termo-aceites-lista">
-          <li v-for="(a, i) in detalhe.data.value.itens" :key="i">{{ a.login }} — {{ dataBr(a.em) }}</li>
+          <li v-for="(a, i) in detalhe.data.value.itens" :key="i">
+            {{ a.login }} — {{ dataHoraAceite(a.em) }}
+          </li>
         </ul>
         <div v-if="paginas > 1" class="termo__acoes">
           <SanteBotao

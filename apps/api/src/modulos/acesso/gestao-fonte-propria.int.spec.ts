@@ -199,6 +199,65 @@ describe.skipIf(SEM_BANCO)('fonte própria da gestão de acessos contra o MariaD
     );
   const json = (v: unknown) => (typeof v === 'string' ? JSON.parse(v) : v) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
+  const atorNaTrilha = async (entidade: string, id: number) => {
+    const t = await ler(
+      'SELECT usuario_id, dados_depois FROM trilha_auditoria WHERE entidade = ? AND entidade_id = ? ORDER BY id DESC LIMIT 1',
+      [entidade, id],
+    );
+    return { usuario: t?.['usuario_id'], ator: json(t?.['dados_depois'])?.['dados']?.ator as unknown };
+  };
+
+  it('administrador da plataforma cancela a versão futura da política de senha, com o login na trilha', async ({
+    skip,
+  }) => {
+    // Sem a migração 02_ADM/99zz no banco de teste, o banco ainda exige o usuário: pulado, nunca aprovado.
+    const ck = await ler(
+      `SELECT CHECK_CLAUSE AS c FROM information_schema.CHECK_CONSTRAINTS
+        WHERE CONSTRAINT_SCHEMA = DATABASE() AND CONSTRAINT_NAME = 'ck_politica_senha_versao_cancelamento'`,
+      [],
+    );
+    if (!ck || String(ck['c']).includes('cancelada_por_usuario_id')) skip();
+    // A publicação pela API ainda recusa (aplicacao-pendente): a versão futura entra direto no banco.
+    const agora = new Date();
+    const id = await nucleo.escrever({ cliente: CLIENTE, correlacao: 'preparo-l0202-politica' }, (e) =>
+      e.inserir(
+        `INSERT INTO politica_senha_versao (estabelecimento_id, numero_versao, tamanho_minimo, exige_maiuscula,
+           exige_minuscula, exige_numero, exige_especial, vigente_desde, motivo, criado_em)
+         VALUES (?, 1, 10, TRUE, TRUE, TRUE, TRUE, ?, 'Versão futura sintética', ?)`,
+        [ids.est, new Date(agora.getTime() + 86_400_000), agora],
+      ),
+    );
+    try {
+      await fonte.cancelarPoliticaSenha(
+        'teste',
+        EST,
+        { versao: 1, motivo: 'Cancelada pela plataforma', por: 'plataforma:dono' },
+        agora,
+        { ...trilha(), usuario: 'plataforma:dono' },
+      );
+      expect(
+        await ler(
+          `SELECT situacao, cancelada_em IS NOT NULL AS com_data, cancelada_por_usuario_id AS por, motivo_cancelamento
+             FROM politica_senha_versao WHERE id = ?`,
+          [id],
+        ),
+      ).toEqual({
+        situacao: 'cancelada',
+        com_data: 1,
+        por: null,
+        motivo_cancelamento: 'Cancelada pela plataforma',
+      });
+      expect(await atorNaTrilha('politica_senha_versao', id)).toEqual({
+        usuario: null,
+        ator: 'plataforma:dono',
+      });
+    } finally {
+      await nucleo.escrever({ cliente: CLIENTE, correlacao: 'limpeza-l0202-politica' }, (e) =>
+        e.executar('DELETE FROM politica_senha_versao WHERE id = ?', [id]),
+      );
+    }
+  });
+
   it('concede, altera e revoga o perfil: linhas, versão, trilha com o anterior; recusas sem trilha', async () => {
     const t = trilha();
     const { id } = await fonte.concederPerfil(
@@ -632,6 +691,30 @@ describe.skipIf(SEM_BANCO)('fonte própria da gestão de acessos contra o MariaD
         .filter((x) => x.login === ALVO)
         .map((x) => x.situacao),
     ).toEqual(['retirada', 'vigente']);
+
+    // A exceção de conta dormente do administrador da plataforma: grava sem usuário e a trilha leva o login dele.
+    await fonte.registrarExcecaoDormencia(
+      'teste',
+      EST,
+      {
+        hospital: EST,
+        login: ALVO,
+        ate: '2027-12-31',
+        retirar: false,
+        motivo: 'Exceção da plataforma',
+        por: 'plataforma:dono',
+      },
+      { ...trilha(), usuario: 'plataforma:dono' },
+    );
+    const x = await ler(
+      'SELECT id, criado_por FROM excecao_conta_dormente WHERE usuario_id = ? ORDER BY id DESC LIMIT 1',
+      [ids.alvo],
+    );
+    expect(x?.['criado_por']).toBeNull();
+    expect(await atorNaTrilha('excecao_conta_dormente', Number(x?.['id']))).toEqual({
+      usuario: null,
+      ator: 'plataforma:dono',
+    });
 
     expect(await fonte.registrosConselho('teste', EST, ALVO)).toEqual([]);
     expect(

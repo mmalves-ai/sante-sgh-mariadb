@@ -407,6 +407,91 @@ describe.skipIf(SEM_BANCO)('porta própria da identidade contra o MariaDB (clien
     });
   });
 
+  /** O administrador da plataforma: sem conta no cliente. */
+  const trilhaDono = (evento: string): TrilhaIdentidade => ({
+    ...trilha(ids.b, evento),
+    usuario: 'plataforma:dono',
+    idUsuario: null,
+  });
+  const dadosDaTrilha = async (id: number) => {
+    const t = await trilhaDe('politica_segundo_fator', id);
+    const d = t?.['dados_depois'];
+    return {
+      usuario: t?.['usuario_id'],
+      ator: (typeof d === 'string' ? JSON.parse(d) : d)?.dados?.ator as unknown,
+    };
+  };
+  const politicaDoDono = () =>
+    porta.incluirPolitica(
+      EST,
+      {
+        hospital: EST,
+        alvo: 'todos',
+        valor: null,
+        onda: 1,
+        inicio: '2028-02-29',
+        prazoAdesaoDias: 10,
+        motivo: 'Política sintética da plataforma',
+        criadaPor: 'plataforma:dono',
+      },
+      trilhaDono('acesso.politicaSegundoFator.incluida'),
+    );
+
+  it('administrador da plataforma inclui a política: sem usuário do cliente e com o login dele na trilha', async () => {
+    const { id } = await politicaDoDono();
+    expect(await linha('SELECT criado_por FROM politica_segundo_fator WHERE id = ?', [Number(id)])).toEqual({
+      criado_por: null,
+    });
+    expect(await dadosDaTrilha(Number(id))).toEqual({ usuario: null, ator: 'plataforma:dono' });
+    expect((await porta.politicas(EST)).find((l) => l.id === id)).toMatchObject({
+      criadaPor: 'administrador da plataforma',
+      inicio: '2028-02-29',
+    });
+  });
+
+  it('administrador da plataforma altera e encerra a política, com o login na trilha', async ({ skip }) => {
+    // Sem a migração 02_ADM/99zz no banco de teste, o banco ainda exige o usuário: pulado, nunca aprovado.
+    const ck = await linha(
+      `SELECT CHECK_CLAUSE AS c FROM information_schema.CHECK_CONSTRAINTS
+        WHERE CONSTRAINT_SCHEMA = DATABASE() AND CONSTRAINT_NAME = 'ck_politica_segundo_fator_encerramento'`,
+      [],
+    );
+    if (!ck || String(ck['c']).includes('encerrada_por_usuario_id')) skip();
+    const { id } = await politicaDoDono();
+    const alt = await porta.alterarPolitica(
+      EST,
+      {
+        id,
+        hospital: EST,
+        por: 'plataforma:dono',
+        alvo: 'perfil',
+        valor: PERFIL,
+        prazoAdesaoDias: 5,
+        motivo: 'Prazo menor',
+      },
+      trilhaDono('acesso.politicaSegundoFator.alterada'),
+    );
+    expect(alt).toMatchObject({ anterior: id });
+    const nova = Number(alt?.id);
+    expect(await dadosDaTrilha(nova)).toEqual({ usuario: null, ator: 'plataforma:dono' });
+    expect(
+      await porta.encerrarPolitica(
+        EST,
+        { id: String(nova), hospital: EST, por: 'plataforma:dono', motivo: 'Fim da onda' },
+        trilhaDono('acesso.politicaSegundoFator.encerrada'),
+      ),
+    ).toBe(true);
+    for (const x of [Number(id), nova])
+      expect(
+        await linha(
+          `SELECT encerrada_em IS NOT NULL AS encerrada, encerrada_por_usuario_id AS por, motivo_encerramento AS motivo
+             FROM politica_segundo_fator WHERE id = ?`,
+          [x],
+        ),
+      ).toEqual({ encerrada: 1, por: null, motivo: x === nova ? 'Fim da onda' : 'Alterada: Prazo menor' });
+    expect(await dadosDaTrilha(nova)).toEqual({ usuario: null, ator: 'plataforma:dono' });
+  });
+
   it('lista e contagens do estabelecimento, com o filtro da senha antes da paginação', async () => {
     const todos = await porta.usuarios(EST, { busca: 'teste.l0203', pagina: 1, tamanho: 50 });
     expect(todos.itens.map((u) => u.login)).toEqual([A, B]);

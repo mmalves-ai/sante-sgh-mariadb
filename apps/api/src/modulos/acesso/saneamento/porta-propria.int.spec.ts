@@ -409,6 +409,61 @@ describe.skipIf(SEM_BANCO)('saneamento próprio contra o MariaDB (cliente f22_o2
     },
   );
 
+  const DONO = 'plataforma:dono';
+  const atorNaTrilha = async (entidade: string, id: number | undefined) => {
+    const t = await linha(
+      'SELECT usuario_id, dados_depois FROM trilha_auditoria WHERE entidade = ? AND entidade_id = ? ORDER BY id DESC LIMIT 1',
+      [entidade, id],
+    );
+    const d = t?.['dados_depois'];
+    return {
+      usuario: t?.['usuario_id'],
+      ator: (typeof d === 'string' ? JSON.parse(d) : d)?.dados?.ator as unknown,
+    };
+  };
+
+  it.skipIf(!PLANO_POSSIVEL)(
+    'administrador da plataforma: a trilha leva o login, a reserva vale e a aprovação da área é recusada com texto',
+    async () => {
+      const { id } = await porta.incluir(EST, { ...nova(A, false), criadoPor: DONO }, trilha(DONO));
+      expect(await atorNaTrilha(TABELA_PLANO_SANEAMENTO, Number(id))).toEqual({ usuario: null, ator: DONO });
+      expect(await porta.item(EST, id)).toMatchObject({
+        criadoPor: 'administrador da plataforma',
+        aplicadoPor: null,
+      });
+      const concluir = (por: string) =>
+        porta.concluir(EST, { id, por, resultado: 'aplicado', erro: null }, trilha(por));
+      // Sem reserva não conclui; com a reserva da plataforma, ninguém reserva, descarta nem conclui por ela.
+      expect(await concluir(DONO)).toBe(false);
+      expect(await porta.reservar(EST, { id, por: DONO }, trilha(DONO))).toBe(true);
+      expect(await porta.reservar(EST, { id, por: DONO }, trilha(DONO))).toBe(false);
+      expect(await porta.reservar(EST, { id, por: GESTOR }, trilha())).toBe(false);
+      expect(await porta.descartar(EST, { id, por: GESTOR }, trilha())).toBe(false);
+      expect(await concluir(GESTOR)).toBe(false);
+      expect(await concluir(DONO)).toBe(true);
+      expect(await porta.item(EST, id)).toMatchObject({
+        situacao: 'aplicado',
+        aplicadoPor: 'administrador da plataforma',
+      });
+      expect(await atorNaTrilha(TABELA_PLANO_SANEAMENTO, Number(id))).toEqual({ usuario: null, ator: DONO });
+
+      const x = await porta.incluir(EST, nova(C, true), trilha());
+      expect(await atorNaTrilha(TABELA_PLANO_SANEAMENTO, Number(x.id))).toEqual({
+        usuario: usu[GESTOR],
+        ator: undefined,
+      });
+      await expect(
+        porta.aprovar(
+          EST,
+          { id: x.id, area: 'Faturamento', aprovadoPor: DONO, motivo: 'Aprovação sintética' },
+          trilha(DONO),
+        ),
+      ).rejects.toMatchObject({ problema: expect.objectContaining({ codigo: 'conta-da-plataforma' }) });
+      expect(await porta.item(EST, x.id)).toMatchObject({ situacao: 'proposto' });
+      expect(await porta.descartar(EST, { id: x.id, por: DONO }, trilha(DONO))).toBe(true);
+    },
+  );
+
   it.skipIf(!PLANO_POSSIVEL || USO_DO_BANCO)(
     'serviço sobre a porta própria: uso não lido exige aprovação; aplica só depois de aprovado (conta do perfil da rede)',
     async () => {
@@ -579,5 +634,21 @@ describe.skipIf(SEM_BANCO)('saneamento próprio contra o MariaDB (cliente f22_o2
       [ids.amplo, usu[GESTOR]],
     );
     expect(Number(r?.['n'])).toBe(2);
+
+    // O administrador da plataforma, sem conta no cliente: a trilha do bloqueio e da retirada leva o login dele.
+    await executor.executar(
+      OPERACOES_SANEAMENTO.bloquear,
+      EST,
+      { login: E, motivo: 'Bloqueio pela plataforma' },
+      { ...ctx('bloqueio-dono'), login: DONO },
+    );
+    expect(await atorNaTrilha('usuario', usu[E])).toEqual({ usuario: null, ator: DONO });
+    await executor.executar(
+      OPERACOES_SANEAMENTO.retirarOpcoes,
+      EST,
+      { grupo: AMPLO, opcoes: ids.acoes.slice(2) },
+      { ...ctx('retirar-dono'), login: DONO },
+    );
+    expect(await atorNaTrilha('perfil_acesso', ids.amplo)).toEqual({ usuario: null, ator: DONO });
   });
 });

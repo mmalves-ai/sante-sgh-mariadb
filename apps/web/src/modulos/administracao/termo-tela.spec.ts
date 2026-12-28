@@ -11,6 +11,7 @@ import { mensagensWeb } from '../../i18n/pt-BR.js';
 import { definirSessaoDaTela } from '../../casca/sessao/pode.js';
 import TermoTela from './telas/TermoTela.vue';
 
+process.env['TZ'] = 'America/Sao_Paulo';
 if (!window.matchMedia) {
   window.matchMedia = (consulta: string) =>
     ({
@@ -47,7 +48,7 @@ const detalhe = (id: number, pagina: number) => {
     aceites: v.aceites,
     pagina,
     porPagina: 50,
-    itens: [{ login: `SINT.P${pagina}`, em: '2026-11-01' }],
+    itens: [{ login: `SINT.P${pagina}`, em: '2026-11-11T01:30:00.000Z' }],
   };
 };
 
@@ -156,7 +157,7 @@ describe('TermoTela (W1-01 parte 6b): versões do termo de uso', () => {
     expect($('termo-aceites')?.textContent).toContain('120');
     await clicar('termo-pagina-seguinte');
     expect(ps.some((p) => p.url === `${A}/versoes/1?pagina=2`)).toBe(true);
-    expect($('termo-aceites-lista')?.textContent).toContain('SINT.P2');
+    expect($('termo-aceites-lista')?.textContent).toContain('SINT.P2 — 10/11/2026 22:30');
     expect(w.text()).not.toMatch(/só consulta|especificada|cenário controlado/i);
     expect($('termo-publicar')?.querySelector('button') ?? $('termo-publicar')).toHaveProperty(
       'disabled',

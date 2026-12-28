@@ -41,7 +41,9 @@ import {
   type Executor,
   type Leitor,
   type NucleoProprio,
+  type Operacao,
   recusa,
+  type ResultadoOperacao,
   type TxOperacao,
 } from '@sgh/nucleo';
 import { z } from 'zod';
@@ -114,8 +116,11 @@ const VIGENTE_UP = `up.excluido_em IS NULL AND up.vigencia_inicio <= UTC_DATE()
   AND (up.vigencia_fim IS NULL OR up.vigencia_fim >= UTC_DATE())`;
 /** Conta ativa (não inativa e dentro da validade) e sem bloqueio. */
 const CONTA_ATIVA = `u.situacao IN ('ativo', 'dormente') AND (u.expira_em IS NULL OR u.expira_em > UTC_TIMESTAMP(3))`;
-/** Item sem reserva viva de aplicação (a reserva vence em RESERVA_APLICACAO_MINUTOS). */
-const SEM_RESERVA = `(situacao = 'falhou' OR reservado_por IS NULL
+/**
+ * Item sem reserva viva de aplicação (a reserva vence em RESERVA_APLICACAO_MINUTOS). Quem decide é reservado_em: a
+ * reserva do administrador da plataforma não tem usuário do cliente (reservado_por nulo).
+ */
+const SEM_RESERVA = `(situacao = 'falhou' OR reservado_em IS NULL
   OR reservado_em < UTC_TIMESTAMP(3) - INTERVAL ${Number(RESERVA_APLICACAO_MINUTOS)} MINUTE)`;
 /** Item que exige a aprovação da área só segue (reserva e aplicação) depois de aprovado. */
 const APROVADO_SE_EXIGE = `(NOT exige_aprovacao OR situacao = 'aprovado')`;
@@ -218,6 +223,9 @@ const COLUNAS_ITEM = `s.id, po.codigo AS grupo_origem, s.usuario_id, ua.login AS
   LEFT JOIN usuario ur ON ur.id = s.reservado_por
   LEFT JOIN usuario upl ON upl.id = s.aplicado_por`;
 
+/** Nome mostrado quando a gravação não tem usuário do cliente. */
+const AUTOR_PLATAFORMA = 'administrador da plataforma';
+
 export function itemDaLinha(x: Linha): ItemSaneamento {
   const aprovadoPor = textoOuNulo(x['aprovado_por_login']);
   const situacao = texto(x['situacao']);
@@ -235,7 +243,8 @@ export function itemDaLinha(x: Linha): ItemSaneamento {
       ? (situacao as SituacaoItemSaneamento)
       : 'falhou',
     motivo: texto(x['motivo']),
-    criadoPor: texto(x['criado_por_login']),
+    // Sem usuário do cliente: foi o administrador da plataforma (o login dele está na trilha).
+    criadoPor: texto(x['criado_por_login']) || AUTOR_PLATAFORMA,
     criadoEm: isoDoBanco(x['criado_em']) ?? '',
     aprovacao: aprovadoPor
       ? {
@@ -246,7 +255,8 @@ export function itemDaLinha(x: Linha): ItemSaneamento {
         }
       : null,
     aplicadoEm: isoDoBanco(x['aplicado_em']),
-    aplicadoPor: textoOuNulo(x['aplicado_por_login']),
+    aplicadoPor:
+      textoOuNulo(x['aplicado_por_login']) ?? (isoDoBanco(x['aplicado_em']) ? AUTOR_PLATAFORMA : null),
     erro: textoOuNulo(x['erro']),
   };
 }
@@ -334,6 +344,12 @@ const opAprovar = definirOperacao({
     })
     .strict(),
   async gravar(tx, e, ctx) {
+    // A aprovação da área é pessoal (o banco exige quem aprovou): a conta da plataforma não aprova pelo hospital.
+    if (ctx.usuario === null)
+      throw recusa(
+        'conta-da-plataforma',
+        'A aprovação da área é dada por uma pessoa do hospital: entre com uma conta deste estabelecimento.',
+      );
     const [atual] = await tx.consultarParaAtualizar<Linha>(
       `SELECT criado_por, usuario_id FROM saneamento_acesso_item
         WHERE id = ? AND estabelecimento_id = ? AND excluido_em IS NULL`,
@@ -418,11 +434,12 @@ const opConcluir = definirOperacao({
               SET situacao = 'aplicado', aplicado_por = reservado_por, aplicado_em = UTC_TIMESTAMP(3), erro = NULL,
                   ${MARCA_ALTERACAO}
             WHERE id = ? AND estabelecimento_id = ? AND excluido_em IS NULL
-              AND situacao IN ('proposto', 'aprovado') AND ${APROVADO_SE_EXIGE} AND reservado_por <=> ?`
+              AND situacao IN ('proposto', 'aprovado') AND ${APROVADO_SE_EXIGE}
+              AND reservado_em IS NOT NULL AND reservado_por <=> ?`
         : `UPDATE saneamento_acesso_item
               SET situacao = 'falhou', erro = ?, reservado_por = NULL, reservado_em = NULL, ${MARCA_ALTERACAO}
             WHERE id = ? AND estabelecimento_id = ? AND excluido_em IS NULL
-              AND situacao IN ('proposto', 'aprovado') AND reservado_por <=> ?`,
+              AND situacao IN ('proposto', 'aprovado') AND reservado_em IS NOT NULL AND reservado_por <=> ?`,
       e.resultado === 'aplicado'
         ? [ctx.usuario, e.id, e.estabelecimento, ctx.usuario]
         : [e.erro ?? 'erro', ctx.usuario, e.id, e.estabelecimento, ctx.usuario],
@@ -592,6 +609,22 @@ export const opRetirarAcoes = definirOperacao({
   alvo: (_e, r) => ({ tabela: 'perfil_acesso', id: r.perfil }),
 });
 
+/** A operação com o login de quem age sem conta no cliente (o administrador da plataforma) na trilha, em `ator`. */
+function comAtor<E, S extends ResultadoOperacao>(
+  op: Operacao<E, S>,
+  ctx: ContextoOperacao,
+  login: string,
+): Operacao<E, S> {
+  if (ctx.usuario !== null) return op;
+  return {
+    ...op,
+    trilha: (e, r, c) => {
+      const x = op.trilha?.(e, r, c) ?? {};
+      return { ...x, dados: { ...(x.dados as Record<string, unknown> | undefined), ator: login } };
+    },
+  };
+}
+
 // ── contexto da gravação ──────────────────────────────────────────────────────────────────────────
 
 interface Ator {
@@ -672,7 +705,12 @@ export class ExecutorSaneamentoProprio extends Gravador implements ExecutorSanea
       c.reautenticadoEm,
     );
     const corpo = { ...(entrada as Record<string, unknown>), estabelecimento: ctx.estabelecimento };
-    await this.executor().executar(op as typeof opRetirarAcoes, this.cliente, corpo, ctx);
+    await this.executor().executar(
+      comAtor(op as typeof opRetirarAcoes, ctx, c.login),
+      this.cliente,
+      corpo,
+      ctx,
+    );
   }
 }
 
@@ -953,7 +991,7 @@ export class PortaSaneamentoPropria extends Gravador implements PortaSaneamento 
     const ctx = await this.contexto({ hospital, login: t.usuario, correlacao: t.correlacao }, chave);
     try {
       const r = await this.executor().executar(
-        op as typeof opDescartar,
+        comAtor(op as typeof opDescartar, ctx, t.usuario),
         this.cliente,
         {
           ...entrada,
