@@ -1216,6 +1216,11 @@ describe.skipIf(SEM_BANCO)('porta própria da conta do paciente (MariaDB, client
     const t = trilha('pacote_contrato');
     const codigo = async (id: number) =>
       Number((await lerUma('SELECT codigo FROM item_faturavel WHERE id = ?', [id]))?.['codigo']);
+    // O pacote do teste anterior tem o mesmo código e outro nome: sai, para este começar do zero.
+    const antigos = "SELECT id FROM pacote WHERE codigo = '82080001'";
+    await escrever(`DELETE FROM pacote_item_incluso WHERE pacote_id IN (${antigos})`, []);
+    await escrever(`DELETE FROM pacote_contrato WHERE pacote_id IN (${antigos})`, []);
+    await escrever("DELETE FROM pacote WHERE codigo = '82080001'", []);
     const semPreco = await codigo(ids.itemSemPreco);
     const base = {
       convenio: ids.fonte,
@@ -1231,6 +1236,19 @@ describe.skipIf(SEM_BANCO)('porta própria da conta do paciente (MariaDB, client
     const ler = async (id: number) => (await porta.pacotes(c)).find((x) => x.id === id)!;
     const a = { id: await gravar({ id: null, inicio: '2027-01-01' }), inicio: '2027-01-01' };
     const b = { id: await gravar({ id: null, inicio: '2027-06-01' }), inicio: '2027-06-01' };
+    // Código repetido com outro nome, situação ou itens: recusado, e o pacote de todos os convênios não muda.
+    for (const troca of [
+      { nome: 'OUTRO NOME SINTETICO' },
+      { ativo: false },
+      { itens: [{ codigo: semPreco, quantidade: 5 }] },
+    ]) {
+      const e = await gravar({ id: null, inicio: '2027-09-01', ...troca }).then(
+        () => null,
+        (x: unknown) => x,
+      );
+      expect(codigoDe(e)).toBe('pacote-codigo-repetido');
+    }
+    expect(await ler(a.id)).toMatchObject({ nome: base.nome, ativo: true, itens: base.itens });
     const [telaA, telaB] = [await ler(a.id), await ler(b.id)];
     const versoes = (x: typeof telaA) => ({ versao: x.versao, versaoPacote: x.versaoPacote });
     // Uma linha por grupo de faturamento não aparece na tela: a edição não pode excluí-la.

@@ -13,6 +13,11 @@ import {
   SERVICO_AGENDA_PRECO,
 } from './agenda-preco.controller.js';
 import { ServicoAgendaPreco } from './agenda-preco.servico.js';
+import {
+  CadastroComercialController,
+  SERVICO_COMERCIAL,
+  ServicoComercial,
+} from './cadastro-comercial.controller.js';
 import { CobrancaController, SERVICO_COBRANCA, ServicoCobranca } from './cobranca.controller.js';
 import { ConveniosController } from './convenios.controller.js';
 import { FONTE_PRECOS, type FontePrecos, fontePrecosIndisponivel } from './fonte.js';
@@ -66,6 +71,7 @@ export async function moduloPrecos(
       RegrasAcordoController,
       IndicesController,
       CobrancaController,
+      CadastroComercialController,
     ],
     providers: [
       { provide: FONTE_PRECOS, useValue: fonte },
@@ -107,6 +113,11 @@ export async function moduloPrecos(
       {
         provide: SERVICO_COBRANCA,
         useValue: ctx.nucleo && ctx.configuracao.clientePadrao ? new ServicoCobranca(ctx.nucleo) : null,
+      },
+      // Contrato, plano, tabela de preço, item faturável e preço do item (só com o banco próprio; sem ele, 503).
+      {
+        provide: SERVICO_COMERCIAL,
+        useValue: ctx.nucleo && ctx.configuracao.clientePadrao ? new ServicoComercial(ctx.nucleo) : null,
       },
       // O cache da lista de convênios fica de fora até o armazém compartilhado chegar ao boot mínimo.
       { provide: SERVICO_PRECOS, useValue: new ServicoPrecos(fonte, null) },

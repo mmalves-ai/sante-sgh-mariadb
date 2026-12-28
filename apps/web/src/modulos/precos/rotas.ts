@@ -32,6 +32,19 @@ export const rotasPrecos: RouteRecordRaw[] = [
     meta: { permissao: 'convenio.contrato.ler' },
   },
   {
+    // Tabela de preço com edições e o preço de cada item (o que um hospital novo cadastra antes de faturar).
+    path: '/precos/cadastro',
+    name: 'precos.cadastro',
+    component: () => import('./telas/CadastroTabelasTela.vue'),
+    meta: { permissao: 'preco.tabela.ler' },
+  },
+  {
+    path: '/precos/itens',
+    name: 'precos.itens',
+    component: () => import('./telas/ItensFaturaveisTela.vue'),
+    meta: { permissao: 'preco.tabela.ler' },
+  },
+  {
     path: '/precos/honorarios',
     name: 'precos.honorarios',
     component: () => import('./telas/HonorariosTela.vue'),

@@ -157,6 +157,15 @@ async function precoPeloIndice(
 }
 
 /**
+ * Tabela com edições cadastradas só vale enquanto uma delas cobre a data: encerrada a última edição, a tabela deixa de
+ * dar preço. Tabela sem edição cadastrada (ou data anterior à primeira) segue pela vigência do preço do item.
+ */
+const TABELA_EM_VIGOR = `(NOT EXISTS (SELECT 1 FROM versao_tabela_preco ed
+                 WHERE ed.tabela_preco_id = pp.tabela_preco_id AND ed.vigencia_inicio <= ?)
+            OR EXISTS (SELECT 1 FROM versao_tabela_preco ed WHERE ed.tabela_preco_id = pp.tabela_preco_id
+                 AND ed.vigencia_inicio <= ? AND (ed.vigencia_fim IS NULL OR ed.vigencia_fim >= ?)))`;
+
+/**
  * O preço vigente do item na data, pela primeira tabela (na ordem dada) que o tem. No modelo CH ou PORTE o unitário
  * sai do índice do acordo (alvo: o acordo, o setor, o regime e o horário especial do lançamento; sem alvo, o
  * estabelecimento e a fonte da própria tabela).
@@ -181,8 +190,9 @@ export async function precoVigente(
           AND pv.vigencia_inicio <= ? AND pv.operacao <> 'exclusao'
           AND NOT EXISTS (SELECT 1 FROM preco_procedimento_valor z WHERE z.preco_procedimento_id = pv.preco_procedimento_id
                 AND z.vigencia_inicio = pv.vigencia_inicio AND z.operacao = 'exclusao' AND z.id > pv.id)
+          AND ${TABELA_EM_VIGOR}
         ORDER BY pv.vigencia_inicio DESC, pv.id DESC`,
-      [t, item, data],
+      [t, item, data, data, data, data],
     );
     if (!v) continue;
     const vig = v['vigencia_inicio'];

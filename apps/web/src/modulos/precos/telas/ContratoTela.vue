@@ -6,7 +6,7 @@
 // novo), suspender e reativar com o impacto, e os planos e vigências do contrato registrados no sistema novo.
 import type { AbaContratoDescrita, CampoContratoDescrito, ImpactoSituacao } from '@sgh/contratos';
 import { SanteAlerta, SanteBotao, SanteSelecao } from '@sgh/ui';
-import { useQuery } from '@tanstack/vue-query';
+import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, nextTick, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
@@ -15,6 +15,7 @@ import MensagemErro from '../../../casca/MensagemErro.vue';
 import { ErroApi } from '../../../casca/erros/problem-details.js';
 import ConfirmacaoCritica from '../componentes/ConfirmacaoCritica.vue';
 import OpcoesCredenciamentoConvenio from '../componentes/OpcoesCredenciamentoConvenio.vue';
+import AcordosContrato from '../componentes/AcordosContrato.vue';
 import IndicesContrato from '../componentes/IndicesContrato.vue';
 import RegrasAcordoContrato from '../componentes/RegrasAcordoContrato.vue';
 import {
@@ -31,6 +32,7 @@ const props = defineProps<{ cod: string }>();
 const { t } = useI18n();
 const rota = useRoute();
 const codigo = computed(() => Number(props.cod));
+const consultas = useQueryClient();
 const consulta = useQuery({
   queryKey: computed(() => ['contrato', codigo.value]),
   queryFn: () => buscarContrato(codigo.value),
@@ -175,6 +177,7 @@ async function salvarPlano(): Promise<void> {
       senha: plano.senha,
     });
     mensagem.value = t('precos.contrato.planoGravado');
+    await consultas.invalidateQueries({ queryKey: ['convenio', 'acordos', codigo.value] });
     planoAberto.value = false;
     await consulta.refetch();
   } catch (e) {
@@ -209,6 +212,7 @@ async function salvarEdicaoPlano(): Promise<void> {
       senha: edicaoPlano.senha,
     });
     mensagem.value = t('precos.contrato.planoAlterado');
+    await consultas.invalidateQueries({ queryKey: ['convenio', 'acordos', codigo.value] });
     planoEditado.value = null;
     await consulta.refetch();
   } catch (e) {
@@ -447,7 +451,7 @@ const opcoesTipoMod = computed(() =>
                 </div>
                 <div class="campo">
                   <label :for="`plano-fim-${p.id}`">{{ t('precos.contrato.fimEncerrar') }}</label>
-                  <input :id="`plano-fim-${p.id}`" v-model="edicaoPlano.fim" pattern="\d{4}-\d{2}-\d{2}" />
+                  <input :id="`plano-fim-${p.id}`" v-model="edicaoPlano.fim" type="date" />
                 </div>
                 <div class="campo">
                   <label :for="`plano-ativo-${p.id}`">
@@ -509,6 +513,7 @@ const opcoesTipoMod = computed(() =>
               />
             </div>
           </form>
+          <AcordosContrato :codigo="c.codigo" :pode-editar="c.permissoes.editarContrato" />
           <h2>{{ t('precos.contrato.historico') }}</h2>
           <ul>
             <li v-for="h in c.historicoNome" :key="h.quando + h.nome">

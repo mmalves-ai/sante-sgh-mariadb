@@ -1639,6 +1639,7 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghFaturamento {
         throw recusa('item-repetido', 'O mesmo item aparece duas vezes no pacote.', { campos: ['itens'] });
       let pacote: number;
       let contrato: number;
+      let reaproveitado = false;
       if (p.id === null) {
         // Pacote novo para a fonte pagadora: o mesmo código reaproveita o pacote já cadastrado na rede ou aqui.
         const existente = await tx.uma<Linha>(
@@ -1657,8 +1658,10 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghFaturamento {
               campos: ['codigo'],
             },
           );
-        if (existente) pacote = n(existente['id']);
-        else {
+        if (existente) {
+          pacote = n(existente['id']);
+          reaproveitado = true;
+        } else {
           const cobranca = await itemPorCodigo(p.codigo);
           if (cobranca === null)
             throw recusa(
@@ -1762,6 +1765,14 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghFaturamento {
         return contrato;
       }
       if (!mudouPacote) return contrato;
+      // Valor novo para um código já cadastrado: o pacote é o mesmo de todos os convênios. Nome, situação ou itens
+      // diferentes trocariam o pacote de quem já o usa, sem ninguém pedir: recusa e diz qual é o pacote do código.
+      if (reaproveitado)
+        throw recusa(
+          'pacote-codigo-repetido',
+          `O código ${p.codigo} já é do pacote "${texto(pa?.['descricao'])}"${pa?.['situacao'] === 'ativo' ? '' : ' (suspenso)'}, usado por outros convênios. Repita o nome e os itens dele para dar o valor deste convênio, ou use outro código.`,
+          { campos: ['codigo'] },
+        );
       await tx.alterar('pacote', pacote, n(pa['versao']), {
         descricao: p.nome,
         situacao: p.ativo ? 'ativo' : 'suspenso',

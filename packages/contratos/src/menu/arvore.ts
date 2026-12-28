@@ -199,7 +199,7 @@ import type { ContagemMenu, ItemMenu } from './tipos.js';
 // P10 (08-SGO L98 e L103): os itens "Limites de utilização" e "Regras do rol e alçadas" da operadora própria entraram
 // à mão (mesmo motivo; F7); a contagem acompanha. O item tem uma permissão só: as regras do rol aparecem com
 // operadora.regraRol.ler; quem só designa auditor abre a rota direto (permissaoOu da rota).
-export const CONTAGEM_DO_CABECALHO: ContagemMenu = {"total":532,"M":198,"P":57,"N":277};
+export const CONTAGEM_DO_CABECALHO: ContagemMenu = {"total":534,"M":198,"P":57,"N":279};
 
 export const ARVORE_MENU: readonly ItemMenu[] = [
   {"id":"inicio.minha-fila-de-trabalho-worklist-do-perfil","area":"INÍCIO","grupo":null,"caminho":["Início","Minha fila de trabalho"],"titulo":"Minha fila de trabalho","selo":"N","fase":2,"rota":"/inicio","permissao":"acesso.inicio.ler"},
@@ -665,6 +665,8 @@ export const ARVORE_MENU: readonly ItemMenu[] = [
   {"id":"cadastros.convenios-e-contratos.indices-ch-uco-filme","area":"CADASTROS","grupo":null,"caminho":["Cadastros","Convênios e contratos","Índices"],"titulo":"Índices","selo":"M","fase":1,"rota":"/cadastros/convenios?aba=indices","permissao":"convenio.contrato.ler"},
   {"id":"cadastros.convenios-e-contratos.codigos-de-prestador-e-acesso-a-portais","area":"CADASTROS","grupo":null,"caminho":["Cadastros","Convênios e contratos","Códigos de prestador e acesso a portais"],"titulo":"Códigos de prestador e acesso a portais","selo":"M","fase":1,"rota":"/cadastros/convenios/codigos-prestador","permissao":"convenio.codigoPrestador.ler"},
   {"id":"cadastros.convenios-e-contratos.classificacoes-oncologicas-de-operadora","area":"CADASTROS","grupo":null,"caminho":["Cadastros","Convênios e contratos","Classificações oncológicas de operadora"],"titulo":"Classificações oncológicas de operadora","selo":"M","fase":1,"rota":"/cadastros/convenios/classificacoes-oncologicas","permissao":"convenio.dominio.ler"},
+  {"id":"cadastros.tabelas-de-preco.tabelas-e-precos-do-hospital","area":"CADASTROS","grupo":null,"caminho":["Cadastros","Tabelas de preço","Tabelas e preços do hospital"],"titulo":"Tabelas e preços do hospital","selo":"N","fase":1,"rota":"/precos/cadastro","permissao":"preco.tabela.ler"},
+  {"id":"cadastros.tabelas-de-preco.itens-faturaveis","area":"CADASTROS","grupo":null,"caminho":["Cadastros","Tabelas de preço","Itens faturáveis"],"titulo":"Itens faturáveis","selo":"N","fase":1,"rota":"/precos/itens","permissao":"preco.tabela.ler"},
   {"id":"cadastros.tabelas-de-preco.honorarios-e-procedimentos-amb-cbhpm-tuss-proprias","area":"CADASTROS","grupo":null,"caminho":["Cadastros","Tabelas de preço","Honorários e procedimentos"],"titulo":"Honorários e procedimentos","selo":"M","fase":1,"rota":"/precos/honorarios","permissao":"preco.tabela.ler"},
   {"id":"cadastros.tabelas-de-preco.diarias-taxas-e-gases","area":"CADASTROS","grupo":null,"caminho":["Cadastros","Tabelas de preço","Diárias, taxas e gases"],"titulo":"Diárias, taxas e gases","selo":"M","fase":1,"rota":"/precos/diarias-taxas","permissao":"preco.tabela.ler"},
   {"id":"cadastros.tabelas-de-preco.materiais-e-medicamentos-brasindice-simpro-tuss","area":"CADASTROS","grupo":null,"caminho":["Cadastros","Tabelas de preço","Materiais e medicamentos"],"titulo":"Materiais e medicamentos","selo":"M","fase":1,"rota":"/precos/matmed","permissao":"preco.tabela.ler"},

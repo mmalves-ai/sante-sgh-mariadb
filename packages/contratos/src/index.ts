@@ -71,6 +71,7 @@ export * from './preco/constantes.js';
 export * from './preco/entradas.js';
 export * from './preco/respostas.js';
 export * from './preco/credenciais.js';
+export * from './preco/cadastro-comercial.js';
 export * from './permissoes/precos.js';
 // M10: acesso, organização e auditoria (telas).
 export * from './permissoes/administracao.js';

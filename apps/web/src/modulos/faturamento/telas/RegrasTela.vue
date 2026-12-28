@@ -27,9 +27,9 @@ const vazia = () => ({
   nome: '',
   exige: 'senha' as string,
   grupos: [] as string[],
-  // Sem campo na tela: voltam como vieram, para a edição não alargar nem reativar a regra.
-  tipoConta: null as string | null,
-  codigos: [] as number[],
+  tipoConta: '',
+  codigos: '',
+  // Sem campo no formulário (muda no botão da lista): volta como veio, para a edição não reativar a regra.
   ativa: true,
   bloqueia: false,
   inicio: '',
@@ -46,6 +46,11 @@ const opcoesConvenio = computed(() => [
     rotulo: `${c.codigo} — ${c.nome}`,
   })),
 ]);
+const opcoesConta = computed(() => [
+  { valor: '', rotulo: t('faturamento.regras.contas.todas') },
+  { valor: 'I', rotulo: t('faturamento.regras.contas.I') },
+  { valor: 'E', rotulo: t('faturamento.regras.contas.E') },
+]);
 const nomeConvenio = (c: number) =>
   apoio.data.value?.convenios.find((x) => x.codigo === c)?.nome ?? String(c || '—');
 const erro = ref<unknown>(null);
@@ -58,8 +63,8 @@ function editar(r: RegraLida) {
     nome: r.nome,
     exige: r.exige,
     grupos: [...r.seletor.grupos],
-    tipoConta: r.seletor.tipoConta,
-    codigos: [...r.seletor.codigos],
+    tipoConta: r.seletor.tipoConta ?? '',
+    codigos: r.seletor.codigos.join(', '),
     ativa: r.ativa,
     bloqueia: r.bloqueiaFechamento,
     inicio: r.inicio.slice(0, 10),
@@ -86,16 +91,21 @@ async function enviar(
     return false;
   }
 }
+const codigoErrado = ref(false);
 async function gravar() {
+  const partes = nova.value.codigos.split(/[\s,;]+/).filter(Boolean);
+  codigoErrado.value = partes.some((x) => !/^[1-9]\d{0,14}$/.test(x));
+  if (codigoErrado.value) return;
+  const codigos = [...new Set(partes.map(Number))];
   const ok = await enviar(
     {
       convenio: Number(nova.value.convenio),
       nome: nova.value.nome,
       exige: nova.value.exige,
       seletor: {
-        tipoConta: nova.value.tipoConta,
+        tipoConta: nova.value.tipoConta || null,
         grupos: nova.value.grupos,
-        codigos: nova.value.codigos,
+        codigos,
       },
       bloqueiaFechamento: nova.value.bloqueia,
       inicio: nova.value.inicio || apoio.data.value?.hoje,
@@ -142,6 +152,8 @@ function alternar(r: RegraLida) {
           <th scope="col">{{ t('faturamento.nome') }}</th>
           <th scope="col">{{ t('faturamento.regras.exige') }}</th>
           <th scope="col">{{ t('faturamento.grupo') }}</th>
+          <th scope="col">{{ t('faturamento.regras.tipoConta') }}</th>
+          <th scope="col">{{ t('faturamento.regras.codigos') }}</th>
           <th scope="col">{{ t('faturamento.regras.vigencia') }}</th>
           <th scope="col">{{ t('faturamento.regras.bloqueia') }}</th>
           <th scope="col">{{ t('faturamento.regras.ativa') }}</th>
@@ -150,7 +162,7 @@ function alternar(r: RegraLida) {
       </thead>
       <tbody>
         <tr v-if="q.data.value.length === 0">
-          <td colspan="8">{{ t('faturamento.nenhum') }}</td>
+          <td colspan="10">{{ t('faturamento.nenhum') }}</td>
         </tr>
         <tr v-for="r in q.data.value" :key="r.id">
           <td>{{ nomeConvenio(r.convenio) }}</td>
@@ -161,6 +173,10 @@ function alternar(r: RegraLida) {
               r.seletor.grupos.map((g) => t(`faturamento.gruposNome.${g}`)).join(', ') ||
               t('faturamento.todos')
             }}
+          </td>
+          <td>{{ t(`faturamento.regras.contas.${r.seletor.tipoConta ?? 'todas'}`) }}</td>
+          <td :data-testid="`reg-codigos-${r.id}`">
+            {{ r.seletor.codigos.join(', ') || t('faturamento.todos') }}
           </td>
           <td>{{ t('faturamento.periodo', { de: data(r.inicio), ate: data(r.fim) }) }}</td>
           <td>{{ r.bloqueiaFechamento ? t('faturamento.sim') : t('faturamento.nao') }}</td>
@@ -199,6 +215,26 @@ function alternar(r: RegraLida) {
           data-testid="reg-exige"
         />
       </span>
+      <span class="campo">
+        <SanteSelecao
+          v-model="nova.tipoConta"
+          :rotulo="t('faturamento.regras.tipoConta')"
+          :opcoes="opcoesConta"
+          data-testid="reg-conta"
+        />
+      </span>
+      <span class="campo"
+        ><label for="reg-codigos">{{ t('faturamento.regras.codigosCampo') }}</label
+        ><input
+          id="reg-codigos"
+          v-model="nova.codigos"
+          :aria-invalid="codigoErrado"
+          data-testid="reg-codigos"
+        />
+        <span v-if="codigoErrado" role="alert" data-testid="reg-codigos-erro">{{
+          t('faturamento.regras.codigosErro')
+        }}</span></span
+      >
       <fieldset>
         <legend>{{ t('faturamento.regras.gruposAlvo') }}</legend>
         <label v-for="g in GRUPOS" :key="g"

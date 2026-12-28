@@ -30,6 +30,7 @@ const vazio = () => ({
   valor: '',
   inicio: '',
   fim: '',
+  ativo: true,
   itens: [{ codigo: '', quantidade: '1' }] as { codigo: string; quantidade: string }[],
 });
 const novo = ref(vazio());
@@ -47,6 +48,19 @@ const nomeConvenio = (c: number) =>
 const erro = ref<unknown>(null);
 const mensagem = ref<string | null>(null);
 const faltaItem = ref(false);
+/** O código digitado num pacote novo já é de outro convênio: o pacote é o mesmo, muda só o valor. */
+const existente = computed(() =>
+  novo.value.id === null
+    ? (q.data.value?.pacotes.find((p) => String(p.codigo) === novo.value.codigo.trim()) ?? null)
+    : null,
+);
+const itensDoForm = (p: PacoteLido) =>
+  p.itens.map((i) => ({ codigo: String(i.codigo), quantidade: String(i.quantidade).replace('.', ',') }));
+/** Traz o nome, a situação e os itens do pacote que já tem o código, para ninguém trocá-los sem querer. */
+function trazerExistente() {
+  const p = existente.value;
+  if (p) Object.assign(novo.value, { nome: p.nome, ativo: p.ativo, itens: itensDoForm(p) });
+}
 function editar(p: PacoteLido) {
   novo.value = {
     id: p.id,
@@ -58,10 +72,8 @@ function editar(p: PacoteLido) {
     valor: String(p.valor).replace('.', ','),
     inicio: p.inicio.slice(0, 10),
     fim: p.fim ? p.fim.slice(0, 10) : '',
-    itens: p.itens.map((i) => ({
-      codigo: String(i.codigo),
-      quantidade: String(i.quantidade).replace('.', ','),
-    })),
+    ativo: p.ativo,
+    itens: itensDoForm(p),
   };
 }
 async function enviar(e: Record<string, unknown>) {
@@ -96,10 +108,12 @@ async function gravar() {
     inicio: novo.value.inicio || apoio.data.value?.hoje,
     fim: novo.value.fim || null,
     itens,
+    ativo: novo.value.ativo,
   });
   if (ok) novo.value = vazio();
 }
-function desativar(p: PacoteLido) {
+/** Suspender (ou reativar) reenvia o pacote como está, com a situação trocada. */
+function alternar(p: PacoteLido) {
   return enviar({
     id: p.id,
     versao: p.versao,
@@ -111,7 +125,7 @@ function desativar(p: PacoteLido) {
     inicio: p.inicio.slice(0, 10),
     fim: p.fim ? p.fim.slice(0, 10) : null,
     itens: p.itens,
-    ativo: false,
+    ativo: !p.ativo,
   });
 }
 </script>
@@ -136,12 +150,13 @@ function desativar(p: PacoteLido) {
             <th scope="col">{{ t('faturamento.pacotes.inicio') }}</th>
             <th scope="col">{{ t('faturamento.pacotes.fim') }}</th>
             <th scope="col">{{ t('faturamento.pacotes.itens') }}</th>
+            <th scope="col">{{ t('faturamento.pacotes.situacao') }}</th>
             <th v-if="pode('editarPacote')" scope="col">{{ t('faturamento.acoes') }}</th>
           </tr>
         </thead>
         <tbody>
           <tr v-if="q.data.value.pacotes.length === 0">
-            <td colspan="8">{{ t('faturamento.nenhum') }}</td>
+            <td colspan="9">{{ t('faturamento.nenhum') }}</td>
           </tr>
           <tr v-for="p in q.data.value.pacotes" :key="p.id">
             <td>{{ nomeConvenio(p.convenio) }}</td>
@@ -151,12 +166,15 @@ function desativar(p: PacoteLido) {
             <td>{{ data(p.inicio) }}</td>
             <td>{{ data(p.fim) }}</td>
             <td>{{ p.itens.map((i) => `${i.codigo} × ${i.quantidade}`).join(', ') }}</td>
+            <td :data-testid="`pac-situacao-${p.id}`">
+              {{ p.ativo ? t('faturamento.pacotes.ativo') : t('faturamento.pacotes.suspenso') }}
+            </td>
             <td v-if="pode('editarPacote')" class="acoes">
               <button type="button" :data-testid="`pac-editar-${p.id}`" @click="editar(p)">
                 {{ t('faturamento.editar') }}
               </button>
-              <button type="button" :data-testid="`pac-desativar-${p.id}`" @click="desativar(p)">
-                {{ t('faturamento.desativar') }}
+              <button type="button" :data-testid="`pac-desativar-${p.id}`" @click="alternar(p)">
+                {{ p.ativo ? t('faturamento.desativar') : t('faturamento.reativar') }}
               </button>
               <button
                 v-if="p.pacoteId"
@@ -187,7 +205,12 @@ function desativar(p: PacoteLido) {
         </span>
         <span class="campo"
           ><label for="pac-cod">{{ t('faturamento.codigo') }}</label
-          ><input id="pac-cod" v-model="novo.codigo" inputmode="numeric" data-testid="pac-cod"
+          ><input
+            id="pac-cod"
+            v-model="novo.codigo"
+            inputmode="numeric"
+            data-testid="pac-cod"
+            @change="trazerExistente"
         /></span>
         <span class="campo"
           ><label for="pac-nome">{{ t('faturamento.nome') }}</label
@@ -234,6 +257,13 @@ function desativar(p: PacoteLido) {
           </button>
           <p v-if="faltaItem" role="alert">{{ t('faturamento.pacotes.semItens') }}</p>
         </fieldset>
+        <label
+          ><input v-model="novo.ativo" type="checkbox" data-testid="pac-ativo" />
+          {{ t('faturamento.pacotes.ativoCampo') }}</label
+        >
+        <p v-if="existente" role="status" class="secundario" data-testid="pac-existente">
+          {{ t('faturamento.pacotes.existente', { codigo: existente.codigo, nome: existente.nome }) }}
+        </p>
         <button type="submit" :disabled="novo.convenio === ''" data-testid="pac-gravar">
           {{ novo.id ? t('faturamento.pacotes.salvar', { id: novo.id }) : t('faturamento.pacotes.novo') }}
         </button>

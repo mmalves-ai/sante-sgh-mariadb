@@ -120,6 +120,10 @@ const pacotes = (v: number) => ({
   orcamentosPadrao: [],
   orcamentoAntigo: 0,
 });
+const suspenso = (v: number) => {
+  const l = pacotes(v);
+  return { ...l, pacotes: l.pacotes.map((p) => ({ ...p, ativo: false })) };
+};
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -162,6 +166,26 @@ describe('regras de faturabilidade', () => {
   });
 });
 
+describe('códigos da regra', () => {
+  it('a lista mostra os códigos, a edição os troca, e código que não é número não é gravado', async () => {
+    const enviados = simular('/regras', regras(true));
+    const w = montar(RegrasTela);
+    await flushPromises();
+    expect(w.find(sel('reg-codigos-7')).text()).toBe('82080001');
+    await w.find(sel('reg-editar-7')).trigger('click');
+    await w.find('input#reg-codigos').setValue('123, abc');
+    await w.find('form').trigger('submit');
+    await flushPromises();
+    expect(w.find(sel('reg-codigos-erro')).exists()).toBe(true);
+    expect(enviados).toEqual([]);
+    await w.find('input#reg-codigos').setValue('123, 456');
+    await w.find('form').trigger('submit');
+    await flushPromises();
+    expect(enviados).toMatchObject([{ regra: { seletor: { tipoConta: 'I', codigos: [123, 456] } } }]);
+    w.unmount();
+  });
+});
+
 describe('pacotes', () => {
   it('leva a versão do acordo e a do pacote, e no conflito relê a lista', async () => {
     const enviados = simular('/pacotes', pacotes, true);
@@ -177,6 +201,32 @@ describe('pacotes', () => {
       [1, 11],
       [2, 12],
     ]);
+    w.unmount();
+  });
+
+  it('corrigir um pacote suspenso não o reativa, e a lista mostra a situação', async () => {
+    const enviados = simular('/pacotes', suspenso);
+    const w = montar(PacotesTela);
+    await flushPromises();
+    expect(w.find(sel('pac-situacao-5')).text()).toBe('Suspenso');
+    await w.find(sel('pac-editar-5')).trigger('click');
+    await w.find('form').trigger('submit');
+    await flushPromises();
+    expect(enviados).toMatchObject([{ id: 5, ativo: false }]);
+    w.unmount();
+  });
+
+  it('código já cadastrado traz o nome, os itens e a situação do pacote e avisa', async () => {
+    simular('/pacotes', suspenso);
+    const w = montar(PacotesTela);
+    await flushPromises();
+    expect(w.find(sel('pac-existente')).exists()).toBe(false);
+    await w.find(sel('pac-cod')).setValue('70001');
+    await w.find(sel('pac-cod')).trigger('change');
+    expect(w.find(sel('pac-existente')).text()).toContain('Pacote sintético');
+    expect((w.find(sel('pac-ativo')).element as HTMLInputElement).checked).toBe(false);
+    const valores = w.findAll('form input').map((x) => (x.element as HTMLInputElement).value);
+    expect(valores).toEqual(expect.arrayContaining(['Pacote sintético', '40302199']));
     w.unmount();
   });
 });

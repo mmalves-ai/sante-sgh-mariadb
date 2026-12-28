@@ -136,7 +136,8 @@ const TIPO_ITEM_VIGENCIA: Readonly<Record<string, VigenciaTabelaConvenio['tipo']
 };
 /** Tipo da tela → tipo de item da tabela de preço. */
 const TIPOS_TABELA: Readonly<Record<'honorarios' | 'diarias' | 'matmed', readonly string[]>> = {
-  honorarios: ['honorario'],
+  // A tabela mista do hospital também tem honorário: entra na consulta e no reajuste.
+  honorarios: ['honorario', 'misto'],
   diarias: ['diaria_taxa'],
   matmed: ['material', 'medicamento'],
 };
