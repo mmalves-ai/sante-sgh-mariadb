@@ -45,6 +45,7 @@ import {
   type VisaoBeneficiario,
 } from '../api-programa-saude.js';
 import { mensagensProgramasSaude } from '../i18n-programas-saude.js';
+import CampoData from '../componentes/CampoData.vue';
 
 const { t } = useI18n({ useScope: 'local', messages: { 'pt-BR': mensagensProgramasSaude } });
 type Aba = 'elegiveis' | 'participantes' | 'agenda' | 'resultado' | 'criterios';
@@ -116,7 +117,7 @@ const faltaPrograma = computed(() => {
   if (!prog.value.codigo.trim()) f.push('código');
   if (!prog.value.nome.trim()) f.push('nome');
   if (!prog.value.tipo) f.push('tipo');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(prog.value.inicio)) f.push('início da vigência (AAAA-MM-DD)');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(prog.value.inicio)) f.push('início da vigência');
   if (prog.value.registradoAns === 'sim' && !prog.value.numeroRegistroAns.trim())
     f.push('número do registro na ANS');
   return f;
@@ -210,7 +211,7 @@ const contato = ref({
 const faltaContato = computed(() => {
   const f: string[] = [];
   if (!contato.value.tipo) f.push('tipo');
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(contato.value.quando)) f.push('data e hora (AAAA-MM-DDTHH:MM)');
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(contato.value.quando)) f.push('data e hora');
   else if (contato.value.feito === 'agendado' && contato.value.quando.slice(0, 10) < hoje)
     f.push('agendamento a partir de hoje');
   else if (contato.value.feito === 'realizado' && contato.value.quando.slice(0, 10) > hoje)
@@ -472,13 +473,7 @@ const descreverCriterio = (k: Programa['criterios'][number]) => {
           :rotulo="t('publicoAlvo')"
           data-testid="prog-publico"
         />
-        <SanteCampoTexto
-          id="prog-inicio"
-          v-model="prog.inicio"
-          :max-bytes="10"
-          :rotulo="t('inicio')"
-          data-testid="prog-inicio"
-        />
+        <CampoData id="prog-inicio" v-model="prog.inicio" :rotulo="t('inicio')" data-testid="prog-inicio" />
       </div>
       <div class="programas__linha">
         <SanteSelecao
@@ -663,10 +658,10 @@ const descreverCriterio = (k: Programa['criterios'][number]) => {
               ]"
               data-testid="contato-feito"
             />
-            <SanteCampoTexto
+            <CampoData
+              tipo="datetime-local"
               id="contato-quando"
               v-model="contato.quando"
-              :max-bytes="16"
               :rotulo="t('quando')"
               data-testid="contato-quando"
             />
@@ -749,10 +744,9 @@ const descreverCriterio = (k: Programa['criterios'][number]) => {
         >
           <h2>{{ t('saidaDe', { nome: escolhido.nome }) }}</h2>
           <div class="programas__linha">
-            <SanteCampoTexto
+            <CampoData
               id="saida-data"
               v-model="saida.data"
-              :max-bytes="10"
               :rotulo="t('dataSaida')"
               data-testid="saida-data"
             />

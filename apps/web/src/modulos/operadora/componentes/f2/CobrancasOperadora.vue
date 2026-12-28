@@ -18,6 +18,7 @@ import {
 } from '../../api-cobranca.js';
 import ErroOperadora from '../f1/ErroOperadora.vue';
 import { brl, competenciaBr, dataBr, devidoDaBaixa, numeroDe, reais, valorDoCampo } from './comum.js';
+import CampoData from '../CampoData.vue';
 
 const props = defineProps<{ tela: TelaCobranca; operadora: number }>();
 const emit = defineEmits<{ mudou: [] }>();
@@ -168,11 +169,7 @@ async function executar(): Promise<void> {
       </div>
     </dl>
     <form class="campos" role="search" @submit.prevent="filtrar">
-      <SanteCampoTexto
-        v-model="competencia"
-        :rotulo="t('operadoraCobranca.filtro.competencia')"
-        :max-bytes="7"
-      />
+      <CampoData tipo="month" v-model="competencia" :rotulo="t('operadoraCobranca.filtro.competencia')" />
       <SanteSelecao
         v-model="situacao"
         :rotulo="t('operadoraCobranca.filtro.situacao')"

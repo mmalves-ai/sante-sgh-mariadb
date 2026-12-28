@@ -174,3 +174,8 @@ export function leituraPendente(o: string): ErroOperacao {
 export function ehLeituraPendente(e: unknown): boolean {
   return e instanceof ErroOperacao && e.problema.codigo === 'modelo-pendente';
 }
+
+/** Falta o hospital marcar, no cadastro, o modelo de documento que a leitura usa (configuração, não defeito). */
+export function ehModeloNaoMarcado(e: unknown): boolean {
+  return e instanceof ErroOperacao && e.problema.codigo === 'modelo-nao-marcado';
+}

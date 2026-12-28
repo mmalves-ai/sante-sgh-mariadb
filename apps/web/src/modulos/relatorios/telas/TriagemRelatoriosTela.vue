@@ -144,6 +144,9 @@ const opOndas = computed(() => [
           </tr>
         </thead>
         <tbody>
+          <tr v-if="triagem.data.value.itens.length === 0" data-testid="triagem-vazia">
+            <td :colspan="podeDecidir ? 8 : 7">{{ t('relatorios.nenhum') }}</td>
+          </tr>
           <tr v-for="x in triagem.data.value.itens" :key="x.id" :data-testid="`triagem-${x.id}`">
             <td>
               {{ x.nome }}

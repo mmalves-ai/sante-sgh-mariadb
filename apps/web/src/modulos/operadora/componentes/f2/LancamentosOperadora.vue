@@ -14,6 +14,7 @@ import { lerBeneficiariosOperadora } from '../../api-operadora.js';
 import ErroOperadora from '../f1/ErroOperadora.vue';
 import { competenciaDe, numeroDe } from './comum.js';
 import SeletorContrato from './SeletorContrato.vue';
+import CampoData from '../CampoData.vue';
 
 const props = defineProps<{ tela: TelaCobranca; operadora: number }>();
 const emit = defineEmits<{ mudou: [] }>();
@@ -173,10 +174,10 @@ async function lancar(): Promise<void> {
         busca
         data-testid="lancamento-beneficiario"
       />
-      <SanteCampoTexto
+      <CampoData
+        tipo="month"
         v-model="competencia"
         :rotulo="t('operadoraCobranca.lancamentos.competencia')"
-        :max-bytes="7"
         obrigatorio
       />
       <SanteData

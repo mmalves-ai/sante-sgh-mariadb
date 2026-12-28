@@ -248,6 +248,8 @@ const esquemaPainel = z.object({
     protocolosCortados: z.boolean(),
     historicoRiscos: z.array(z.object({ ano: z.number(), registros: z.number() })),
   }),
+  /** As partes que a API não conseguiu ler: a tela diz "indisponível", nunca zero. */
+  indisponiveis: z.array(z.string()).default([]),
   agora: instante,
 });
 export type PainelSeguranca = z.infer<typeof esquemaPainel>;

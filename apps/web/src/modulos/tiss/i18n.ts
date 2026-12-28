@@ -350,7 +350,7 @@ export const mensagensTiss = {
     porFaixa: 'Por faixa de valor da glosa',
     faixa: 'Faixa (R$)',
     semBase: 'sem base',
-    hoje: 'Dia do banco: {hoje}',
+    hoje: 'Dia de hoje no sistema: {hoje}',
   },
   // M42: seção "Acompanhamento da competência" do painel (onda da receita). Só agregados; toda soma com as parcelas.
   acompanhamento: {

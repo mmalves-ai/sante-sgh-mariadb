@@ -26,6 +26,8 @@ import {
   type ResultadoApuracao,
   tratarDivergencia,
 } from '../api-declaracoes-ans.js';
+import CampoData from '../componentes/CampoData.vue';
+import { competenciaBr } from '../componentes/f2/comum.js';
 
 const { t } = useI18n();
 type Aba = 'tps' | 'conferencia' | 'dmed';
@@ -353,8 +355,7 @@ watch([operadora, aba], () => {
               />
             </template>
             <template v-if="a.situacao === 'apurada' || a.situacao === 'guia_emitida'">
-              <SanteCampoTexto
-                :max-bytes="10"
+              <CampoData
                 :id="`tps-pago-em-${a.id}`"
                 :model-value="pagoEm[a.id] ?? ''"
                 :rotulo="t('operadoraDeclaracoes.tps.pagoEm')"
@@ -383,13 +384,16 @@ watch([operadora, aba], () => {
           </td>
         </tr>
       </table>
+      <p v-if="operadora !== null && !apuracoes.length" data-testid="tps-lista-vazia">
+        {{ t('operadoraDeclaracoes.nenhum') }}
+      </p>
     </div>
 
     <div v-else-if="aba === 'conferencia'" class="declaracoes__painel" data-testid="painel-conferencia">
       <p class="declaracoes__ajuda">{{ t('operadoraDeclaracoes.conferencia.ajuda') }}</p>
       <div class="declaracoes__linha">
-        <SanteCampoTexto
-          :max-bytes="7"
+        <CampoData
+          tipo="month"
           id="conf-competencia"
           v-model="competencia"
           :rotulo="t('operadoraDeclaracoes.conferencia.competencia')"
@@ -416,7 +420,7 @@ watch([operadora, aba], () => {
           <th>{{ t('operadoraDeclaracoes.conferencia.colunas.acoes') }}</th>
         </tr>
         <tr v-for="k in conferencias" :key="k.id">
-          <td>{{ k.competencia }}</td>
+          <td>{{ competenciaBr(k.competencia) }}</td>
           <td>{{ k.registros }}</td>
           <td>{{ k.divergencias }}</td>
           <td>{{ k.pendentes }}</td>
@@ -437,6 +441,9 @@ watch([operadora, aba], () => {
           </td>
         </tr>
       </table>
+      <p v-if="operadora !== null && !conferencias.length" data-testid="conf-lista-vazia">
+        {{ t('operadoraDeclaracoes.nenhum') }}
+      </p>
       <table v-if="conferenciaAberta !== null" class="declaracoes__tabela" data-testid="conf-divergencias">
         <tr>
           <th>{{ t('operadoraDeclaracoes.conferencia.colunas.beneficiario') }}</th>
@@ -624,6 +631,9 @@ watch([operadora, aba], () => {
           </td>
         </tr>
       </table>
+      <p v-if="operadora !== null && !declaracoes.length" data-testid="dmed-lista-vazia">
+        {{ t('operadoraDeclaracoes.nenhum') }}
+      </p>
     </div>
   </section>
 </template>

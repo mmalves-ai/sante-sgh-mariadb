@@ -29,6 +29,7 @@ import {
   type Provisao,
 } from '../api-provisao-tecnica.js';
 import { mensagensProvisaoTecnica } from '../i18n-provisao-tecnica.js';
+import CampoData from '../componentes/CampoData.vue';
 
 const { t } = useI18n({ useScope: 'local', messages: { 'pt-BR': mensagensProvisaoTecnica } });
 type Aba = 'plano' | 'mapa' | 'balancete' | 'provisoes';
@@ -370,10 +371,9 @@ watch(operadora, () => {
           :opcoes="naturezas"
           data-testid="plano-natureza"
         />
-        <SanteCampoTexto
+        <CampoData
           id="plano-inicio"
           v-model="inicioConta"
-          :max-bytes="10"
           :rotulo="t('plano.vigenciaInicio')"
           data-testid="plano-inicio"
         />
@@ -440,10 +440,9 @@ watch(operadora, () => {
             :opcoes="simNao"
             data-testid="mapa-duplica"
           />
-          <SanteCampoTexto
+          <CampoData
             id="mapa-inicio"
             v-model="inicioMapa"
-            :max-bytes="10"
             :rotulo="t('mapa.vigenciaInicio')"
             data-testid="mapa-inicio"
           />
@@ -471,11 +470,10 @@ watch(operadora, () => {
               <td>{{ t('periodo', { inicio: dataBr(m.vigenciaInicio), fim: dataBr(m.vigenciaFim) }) }}</td>
               <td class="provisoes__linha">
                 <template v-if="m.ativo && m.vigenciaFim === null">
-                  <SanteCampoTexto
+                  <CampoData
                     :id="`mapa-fim-${m.id}`"
                     :model-value="fimMapa[m.id] ?? ''"
                     @update:model-value="(v: string) => (fimMapa[m.id] = v)"
-                    :max-bytes="10"
                     :rotulo="t('mapa.fim')"
                     :data-testid="`mapa-fim-${m.id}`"
                   />
@@ -498,10 +496,9 @@ watch(operadora, () => {
       <p v-if="operadora === null">{{ t('escolhaOperadora') }}</p>
       <template v-else>
         <div class="provisoes__linha">
-          <SanteCampoTexto
+          <CampoData
             id="balancete-data"
             v-model="dataBalancete"
-            :max-bytes="10"
             :rotulo="t('balancete.data')"
             data-testid="balancete-data"
           />
@@ -556,10 +553,10 @@ watch(operadora, () => {
     <div v-if="aba === 'provisoes'" class="provisoes__painel" data-testid="painel-provisoes">
       <p class="provisoes__ajuda">{{ t('provisoes.ajudaMetodo') }}</p>
       <div class="provisoes__linha">
-        <SanteCampoTexto
+        <CampoData
+          tipo="month"
           id="prov-competencia"
           v-model="competencia"
-          :max-bytes="7"
           :rotulo="t('provisoes.competencia')"
           data-testid="prov-competencia"
         />

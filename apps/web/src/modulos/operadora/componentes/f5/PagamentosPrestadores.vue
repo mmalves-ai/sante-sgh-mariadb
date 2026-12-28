@@ -11,6 +11,7 @@ import MensagemErro from '../../../../casca/MensagemErro.vue';
 import { ErroApi } from '../../../../casca/erros/problem-details.js';
 import { lerPagamentos, pagarConta } from '../../api-contas.js';
 import { dataBr, numeroDe } from '../f1/comum.js';
+import { competenciaBr } from '../f2/comum.js';
 
 const props = defineProps<{ apoio: ApoioContas }>();
 const emit = defineEmits<{ gravado: [r: ResultadoConta] }>();
@@ -161,7 +162,7 @@ async function pagar(): Promise<void> {
           <td>{{ p.protocolo }}</td>
           <td>{{ p.prestadorNome }}</td>
           <td>{{ p.numeroLote }}</td>
-          <td>{{ p.competencia }}</td>
+          <td>{{ competenciaBr(p.competencia) }}</td>
           <td>{{ brl(p.liberado) }}</td>
           <td>{{ brl(p.pago) }}</td>
           <td :data-testid="`conta-pag-${p.id}-saldo`">{{ brl(p.saldo) }}</td>

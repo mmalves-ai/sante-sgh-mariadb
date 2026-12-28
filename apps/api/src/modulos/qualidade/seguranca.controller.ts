@@ -70,7 +70,7 @@ import {
   type FonteConfiguracao,
 } from '../config/public-api.js';
 import { ApoioGravacao, corpo } from '../exames/public-api.js';
-import { ehLeituraPendente } from './apoio-propria.js';
+import { ehLeituraPendente, ehModeloNaoMarcado } from './apoio-propria.js';
 import { CHAVE_QUALIDADE_NOTIFICACAO } from './notificacao.controller.js';
 import { type GravadorQualidade, PORTA_QUALIDADE, type PortaQualidade } from './porta.js';
 import { anosDosPrazos, calendario, detalheDe, resumoDe } from './servico.js';
@@ -715,7 +715,12 @@ export class SegurancaPacienteController {
       this.porta
         .protocolosGerenciados(s.porta, `${p.de}T00:00:00`, `${p.fimExclusivo}T00:00:00`)
         .catch(parte('protocolos', { versoes: [], protocolos: [] })),
-      this.porta.historicoRiscos(s.porta).catch(parte('historico', [])),
+      this.porta.historicoRiscos(s.porta).catch((e: unknown) => {
+        // Hospital novo, sem o modelo de documento marcado: falta configuração, não é defeito do painel.
+        if (!ehModeloNaoMarcado(e)) return parte<{ ano: number; registros: number }[]>('historico', [])(e);
+        indisponiveis.push('historico-sem-modelo');
+        return [];
+      }),
     ]);
     const cortados = gerenciados.protocolos.length > TETO_PROTOCOLOS_DO_PERIODO;
     return {

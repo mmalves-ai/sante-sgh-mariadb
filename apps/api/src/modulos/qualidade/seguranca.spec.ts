@@ -5,7 +5,8 @@
 // vigilância de produto com os expostos ao lote; o painel do plano de segurança com as parcelas.
 import { criarAppQualidade } from './teste.spec-util.js';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ErroOperacao } from '@sgh/nucleo';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { RegistradorTrilhaMemoria } from '../../autorizacao/trilha.js';
 import { createHash } from 'node:crypto';
 import { semeDaSugestaoResolvida } from '@sgh/dominio-qualidade';
@@ -575,6 +576,17 @@ describe('painel do plano de segurança do paciente', () => {
       'periodo-longo',
     );
     expect((await get(nsp, '/qualidade/nsp/painel?ate=2026-12-01')).json().codigo).toBe('fim-futuro');
+  });
+
+  it('hospital sem o modelo de riscos marcado: o painel responde 200 e nomeia o que falta configurar', async () => {
+    const espia = vi
+      .spyOn(porta, 'historicoRiscos')
+      .mockRejectedValue(new ErroOperacao(503, 'modelo-nao-marcado', 'Sem o formulário', 'Marque o modelo.'));
+    const r = await get(nsp, '/qualidade/nsp/painel');
+    espia.mockRestore();
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json().painel.historicoRiscos).toEqual([]);
+    expect(r.json().indisponiveis).toEqual(['historico-sem-modelo']);
   });
 });
 

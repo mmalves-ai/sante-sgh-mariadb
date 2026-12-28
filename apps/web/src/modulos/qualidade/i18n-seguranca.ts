@@ -176,6 +176,9 @@ export const mensagensSeguranca = {
     nenhumProtocolo: 'Nenhum protocolo gerenciado aberto no período.',
     historico: 'Registros de eventos no formulário descontinuado, por ano',
     nenhumHistorico: 'Nenhum registro no formulário descontinuado.',
+    parteIndisponivel: 'Esta parte do painel está indisponível no momento. Os outros números estão corretos.',
+    historicoSemModelo:
+      'Falta configurar: marque, no cadastro de modelos de documento, qual é o formulário de gerenciamento de riscos. Depois disso o histórico aparece aqui.',
     ano: 'Ano',
     registros: 'Registros',
     indicador: 'Indicador',

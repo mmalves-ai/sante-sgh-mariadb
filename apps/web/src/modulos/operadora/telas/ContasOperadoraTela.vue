@@ -19,6 +19,8 @@ import FichaConta from '../componentes/f5/FichaConta.vue';
 import { mensagensConferenciaConta } from '../i18n-conferencia-conta.js';
 import PagamentosPrestadores from '../componentes/f5/PagamentosPrestadores.vue';
 import ReceberConta from '../componentes/f5/ReceberConta.vue';
+import CampoData from '../componentes/CampoData.vue';
+import { competenciaBr } from '../componentes/f2/comum.js';
 
 const { t } = useI18n();
 const cliente = useQueryClient();
@@ -193,11 +195,11 @@ watch(ligada, (v) => {
               :busca="true"
               data-testid="contas-filtro-prestador"
             />
-            <SanteCampoTexto
+            <CampoData
+              tipo="month"
               id="contas-competencia"
               v-model="competencia"
               :rotulo="t('operadoraContas.filtro.competencia')"
-              :max-bytes="7"
             />
             <SanteSelecao
               v-model="situacao"
@@ -262,7 +264,7 @@ watch(ligada, (v) => {
                 <td>{{ k.numeroLote }}</td>
                 <td>{{ k.prestadorNome }}</td>
                 <td>{{ t(`operadoraContas.tiposGuia.${k.tipoGuia}`) }} · {{ k.guias }}</td>
-                <td>{{ k.competencia }}</td>
+                <td>{{ competenciaBr(k.competencia) }}</td>
                 <td :data-situacao="k.situacao">
                   {{ t(`operadoraContas.situacoes.${k.situacao}`) }}
                   <span v-if="k.recursosPendentes" class="secundario">

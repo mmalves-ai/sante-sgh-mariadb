@@ -43,3 +43,10 @@
 h2 {
   margin: 0;
 }
+/* Rótulo em cima do campo, como no SanteCampoTexto (caixa de marcar continua ao lado do texto). */
+.campos > label:not(:has([type='checkbox'], [type='radio'])) {
+  display: grid;
+  gap: var(--sgh-espaco-1);
+  align-content: start;
+  font-weight: 600;
+}

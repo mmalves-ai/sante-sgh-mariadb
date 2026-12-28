@@ -47,6 +47,7 @@ import {
   valorarEvento,
   type VisaoPrestador,
 } from '../api-remuneracao-rede.js';
+import CampoData from '../componentes/CampoData.vue';
 
 const { t } = useI18n({ useScope: 'local', messages: { 'pt-BR': mensagensRemuneracaoRede } });
 const podeEditar = computed(() => pode('operadora.prestador.editar'));
@@ -613,13 +614,8 @@ async function fecharCompetencia(c: CalendarioPagamento) {
             :rotulo="t('valorFilme')"
           />
         </template>
-        <SanteCampoTexto
-          :max-bytes="10"
-          id="remun-t-inicio"
-          v-model="nt.inicio"
-          :rotulo="t('inicioVigencia')"
-        />
-        <SanteCampoTexto :max-bytes="10" id="remun-t-fim" v-model="nt.fim" :rotulo="t('fimOpcional')" />
+        <CampoData id="remun-t-inicio" v-model="nt.inicio" :rotulo="t('inicioVigencia')" />
+        <CampoData id="remun-t-fim" v-model="nt.fim" :rotulo="t('fimOpcional')" />
         <p v-if="problemaTabela" class="remun__dica" data-testid="remun-t-problema">{{ problemaTabela }}</p>
         <SanteBotao
           :desabilitado="!!problemaTabela"
@@ -680,12 +676,7 @@ async function fecharCompetencia(c: CalendarioPagamento) {
             <SanteCampoTexto :max-bytes="150" id="remun-i-uco" v-model="ni.uco" :rotulo="t('qtdUco')" />
             <SanteCampoTexto :max-bytes="150" id="remun-i-filme" v-model="ni.filme" :rotulo="t('filmeM2')" />
           </template>
-          <SanteCampoTexto
-            :max-bytes="10"
-            id="remun-i-inicio"
-            v-model="ni.inicio"
-            :rotulo="t('inicioItem')"
-          />
+          <CampoData id="remun-i-inicio" v-model="ni.inicio" :rotulo="t('inicioItem')" />
           <p class="remun__dica" data-testid="remun-i-previa">
             {{ t('valorCalculado', { valor: moeda(previa) }) }}
           </p>
@@ -763,12 +754,7 @@ async function fecharCompetencia(c: CalendarioPagamento) {
           v-model="nr.horaFim"
           :rotulo="t('horaEspecialFim')"
         />
-        <SanteCampoTexto
-          :max-bytes="10"
-          id="remun-r-inicio"
-          v-model="nr.inicio"
-          :rotulo="t('inicioVigencia')"
-        />
+        <CampoData id="remun-r-inicio" v-model="nr.inicio" :rotulo="t('inicioVigencia')" />
         <SanteBotao data-testid="remun-r-salvar" @click="salvarRegra" :rotulo="t('incluirRegra')" />
       </fieldset>
       <fieldset class="remun__form" data-testid="remun-simular">
@@ -786,7 +772,7 @@ async function fecharCompetencia(c: CalendarioPagamento) {
           :rotulo="t('procedimento')"
           :opcoes="lista(achados, t('escolha'))"
         />
-        <SanteCampoTexto :max-bytes="10" id="remun-s-data" v-model="sim.data" :rotulo="t('data')" />
+        <CampoData id="remun-s-data" v-model="sim.data" :rotulo="t('data')" />
         <SanteCampoTexto :max-bytes="10" id="remun-s-hora" v-model="sim.hora" :rotulo="t('hora')" />
         <label
           ><input v-model="sim.urgencia" type="checkbox" data-testid="remun-s-urgencia" />
@@ -870,13 +856,8 @@ async function fecharCompetencia(c: CalendarioPagamento) {
         />
         <SanteCampoTexto :max-bytes="3" id="remun-k-diarias" v-model="np.diarias" :rotulo="t('diarias')" />
         <SanteCampoTexto :max-bytes="20" id="remun-k-valor" v-model="np.valor" :rotulo="t('valorGlobal')" />
-        <SanteCampoTexto
-          :max-bytes="10"
-          id="remun-k-inicio"
-          v-model="np.inicio"
-          :rotulo="t('inicioVigencia')"
-        />
-        <SanteCampoTexto :max-bytes="10" id="remun-k-fim" v-model="np.fim" :rotulo="t('fimVigencia')" />
+        <CampoData id="remun-k-inicio" v-model="np.inicio" :rotulo="t('inicioVigencia')" />
+        <CampoData id="remun-k-fim" v-model="np.fim" :rotulo="t('fimVigencia')" />
         <SanteCampoTexto :max-bytes="60" id="remun-k-busca" v-model="buscaItem" :rotulo="t('procurarItem')" />
         <SanteSelecao
           id="remun-k-item"
@@ -987,18 +968,8 @@ async function fecharCompetencia(c: CalendarioPagamento) {
         </table>
         <fieldset v-if="podePagar" class="remun__form" data-testid="remun-novo-lote">
           <legend>{{ t('loteBruto', { valor: moeda(brutoMarcado) }) }}</legend>
-          <SanteCampoTexto
-            :max-bytes="10"
-            id="remun-l-comp"
-            v-model="nl.competencia"
-            :rotulo="t('competenciaMes')"
-          />
-          <SanteCampoTexto
-            :max-bytes="10"
-            id="remun-l-venc"
-            v-model="nl.vencimento"
-            :rotulo="t('vencimento')"
-          />
+          <CampoData tipo="month" id="remun-l-comp" v-model="nl.competencia" :rotulo="t('competenciaMes')" />
+          <CampoData id="remun-l-venc" v-model="nl.vencimento" :rotulo="t('vencimento')" />
           <div v-for="(tr, k) in tributosLote" :key="k" class="remun__linha">
             <SanteSelecao
               :id="`remun-l-trib-${k}`"
@@ -1100,7 +1071,7 @@ async function fecharCompetencia(c: CalendarioPagamento) {
         <fieldset v-if="podePagar" class="remun__form" data-testid="remun-novo-adiantamento">
           <legend>{{ t('novoAdiantamento') }}</legend>
           <SanteCampoTexto :max-bytes="150" id="remun-a-desc" v-model="na.descricao" :rotulo="t('motivo')" />
-          <SanteCampoTexto :max-bytes="10" id="remun-a-data" v-model="na.data" :rotulo="t('data')" />
+          <CampoData id="remun-a-data" v-model="na.data" :rotulo="t('data')" />
           <SanteCampoTexto :max-bytes="150" id="remun-a-valor" v-model="na.valor" :rotulo="t('valorReais')" />
           <SanteCampoTexto
             :max-bytes="150"
@@ -1108,12 +1079,7 @@ async function fecharCompetencia(c: CalendarioPagamento) {
             v-model="na.parcelas"
             :rotulo="t('parcelas')"
           />
-          <SanteCampoTexto
-            :max-bytes="10"
-            id="remun-a-inicio"
-            v-model="na.inicio"
-            :rotulo="t('compensarDesde')"
-          />
+          <CampoData tipo="month" id="remun-a-inicio" v-model="na.inicio" :rotulo="t('compensarDesde')" />
           <SanteBotao
             data-testid="remun-a-salvar"
             @click="salvarAdiantamento"
@@ -1158,7 +1124,7 @@ async function fecharCompetencia(c: CalendarioPagamento) {
           v-model="nrj.percentual"
           :rotulo="t('percentual')"
         />
-        <SanteCampoTexto :max-bytes="10" id="remun-rj-base" v-model="nrj.dataBase" :rotulo="t('dataBase')" />
+        <CampoData id="remun-rj-base" v-model="nrj.dataBase" :rotulo="t('dataBase')" />
         <SanteCampoTexto :max-bytes="150" id="remun-rj-desc" v-model="nrj.descricao" :rotulo="t('termo')" />
         <SanteBotao data-testid="remun-rj-salvar" @click="salvarReajuste" :rotulo="t('aplicarReajuste')" />
       </fieldset>
@@ -1200,38 +1166,13 @@ async function fecharCompetencia(c: CalendarioPagamento) {
       </table>
       <fieldset v-if="podePagar" class="remun__form" data-testid="remun-nova-competencia">
         <legend>{{ t('novaCompetencia') }}</legend>
-        <SanteCampoTexto
-          :max-bytes="10"
-          id="remun-c-comp"
-          v-model="nc.competencia"
-          :rotulo="t('competenciaMes')"
-        />
-        <SanteCampoTexto
-          :max-bytes="10"
-          id="remun-c-ai"
-          v-model="nc.atendimentoInicio"
-          :rotulo="t('atendimentoDe')"
-        />
-        <SanteCampoTexto
-          :max-bytes="10"
-          id="remun-c-af"
-          v-model="nc.atendimentoFim"
-          :rotulo="t('atendimentoAte')"
-        />
-        <SanteCampoTexto
-          :max-bytes="10"
-          id="remun-c-ei"
-          v-model="nc.entregaInicio"
-          :rotulo="t('entregaDe')"
-        />
-        <SanteCampoTexto :max-bytes="10" id="remun-c-ef" v-model="nc.entregaFim" :rotulo="t('entregaAte')" />
-        <SanteCampoTexto :max-bytes="10" id="remun-c-corte" v-model="nc.corte" :rotulo="t('corteData')" />
-        <SanteCampoTexto
-          :max-bytes="10"
-          id="remun-c-pag"
-          v-model="nc.pagamento"
-          :rotulo="t('pagamentoData')"
-        />
+        <CampoData tipo="month" id="remun-c-comp" v-model="nc.competencia" :rotulo="t('competenciaMes')" />
+        <CampoData id="remun-c-ai" v-model="nc.atendimentoInicio" :rotulo="t('atendimentoDe')" />
+        <CampoData id="remun-c-af" v-model="nc.atendimentoFim" :rotulo="t('atendimentoAte')" />
+        <CampoData id="remun-c-ei" v-model="nc.entregaInicio" :rotulo="t('entregaDe')" />
+        <CampoData id="remun-c-ef" v-model="nc.entregaFim" :rotulo="t('entregaAte')" />
+        <CampoData id="remun-c-corte" v-model="nc.corte" :rotulo="t('corteData')" />
+        <CampoData id="remun-c-pag" v-model="nc.pagamento" :rotulo="t('pagamentoData')" />
         <SanteBotao
           data-testid="remun-c-salvar"
           @click="salvarCalendario"

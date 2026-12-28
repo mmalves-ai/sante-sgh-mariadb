@@ -26,7 +26,7 @@ export const mensagensContasOperadora = {
   filtro: {
     busca: 'Protocolo ou número do lote',
     prestador: 'Prestador',
-    competencia: 'Competência (AAAA-MM)',
+    competencia: 'Competência',
     situacao: 'Situação',
     todas: 'Todas',
     todos: 'Todos',

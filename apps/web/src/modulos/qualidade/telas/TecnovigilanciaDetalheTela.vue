@@ -113,6 +113,7 @@ async function verExpostos(): Promise<void> {
 
 <template>
   <section class="tela-agenda" aria-labelledby="vigd-titulo" data-testid="tela-vigilancia-detalhe">
+    <h1 v-if="tela.isError.value || !r" id="vigd-titulo">{{ t('qualidade.vigilancia.titulo') }}</h1>
     <ErroQualidade v-if="tela.isError.value" :erro="tela.error.value" />
     <p v-else-if="!tela.data.value || !r" role="status">{{ t('qualidade.carregando') }}</p>
     <template v-else>

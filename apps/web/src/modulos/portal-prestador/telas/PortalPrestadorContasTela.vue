@@ -19,6 +19,7 @@ import {
 } from '../api-portal-prestador.js';
 import PortalPrestadorCasca from '../componentes/PortalPrestadorCasca.vue';
 import RecursoGlosaPortal from '../componentes/RecursoGlosaPortal.vue';
+import { competenciaBr } from '../../operadora/componentes/f2/comum.js';
 
 type Lote = ContaMedicaResumo & { demonstrativo: boolean; demonstrativoPagamento: boolean };
 
@@ -198,7 +199,7 @@ async function baixar(id: number, tipo: 'analise' | 'pagamento' = 'analise'): Pr
               <tr v-for="l in lotes" :key="l.id" :data-testid="`pp-contas-linha-${l.id}`">
                 <td>{{ l.protocolo }}</td>
                 <td>{{ l.numeroLote }}</td>
-                <td>{{ l.competencia }}</td>
+                <td>{{ competenciaBr(l.competencia) }}</td>
                 <td>{{ l.guias }}</td>
                 <td>{{ dataBr(l.recebidaEm) }}</td>
                 <td>{{ SITUACOES_CONTA_MEDICA[l.situacao] }}</td>

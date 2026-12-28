@@ -22,6 +22,8 @@ const p = useQuery({
   queryFn: () => lerPainel(filtro.value),
 });
 const pct = (v: number | null) => (v === null ? t('tiss.painel.semBase') : `${v.toLocaleString('pt-BR')}%`);
+const mes = (m: string) => m.split('-').reverse().join('/');
+const dia = (d: string | null | undefined) => (d ? d.slice(0, 10).split('-').reverse().join('/') : '');
 function aplicar() {
   filtro.value = { ...(de.value ? { de: de.value } : {}), ...(ate.value ? { ate: ate.value } : {}) };
 }
@@ -47,7 +49,7 @@ function aplicar() {
     <p v-else-if="!p.data.value" role="status">{{ t('tiss.carregando') }}</p>
     <template v-else>
       <p class="secundario" data-testid="pg-regua">
-        {{ t('tiss.painel.regua', { de: p.data.value.de, ate: p.data.value.ate }) }} ·
+        {{ t('tiss.painel.regua', { de: mes(p.data.value.de), ate: mes(p.data.value.ate) }) }} ·
         {{
           p.data.value.emCache
             ? t('tiss.painel.emCache', { em: quando(p.data.value.geradoEm) })
@@ -171,7 +173,7 @@ function aplicar() {
           </tr>
         </tbody>
       </table>
-      <p class="secundario">{{ t('tiss.painel.hoje', { hoje: apoio.data.value?.hoje ?? '' }) }}</p>
+      <p class="secundario">{{ t('tiss.painel.hoje', { hoje: dia(apoio.data.value?.hoje) }) }}</p>
     </template>
     <!-- M42: acompanhamento da competência da onda 4 (campo 7), na mesma rota do painel. -->
     <AcompanhamentoCompetenciaPainel />

@@ -33,6 +33,7 @@ import {
 } from '../../api-contas.js';
 import { dataBr, numeroDe } from '../f1/comum.js';
 import ConferenciaConta from './ConferenciaConta.vue';
+import { competenciaBr } from '../f2/comum.js';
 
 const props = defineProps<{ id: number; apoio: ApoioContas }>();
 const emit = defineEmits<{ gravado: [r: ResultadoConta]; fechar: [] }>();
@@ -270,7 +271,7 @@ const decidivel = (g: GuiaConta) =>
         </div>
         <div>
           <dt>{{ t('operadoraContas.ficha.competencia') }}</dt>
-          <dd>{{ c.competencia }}</dd>
+          <dd>{{ competenciaBr(c.competencia) }}</dd>
         </div>
         <div>
           <dt>{{ t('operadoraContas.ficha.recebida') }}</dt>

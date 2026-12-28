@@ -167,3 +167,15 @@ const rotuloSituacao = (s: string) => (t(`situacoes.${s}`) === `situacoes.${s}` 
     </template>
   </section>
 </template>
+
+<style scoped>
+.linha {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sgh-espaco-2);
+  align-items: center;
+}
+.linha label {
+  font-weight: 600;
+}
+</style>

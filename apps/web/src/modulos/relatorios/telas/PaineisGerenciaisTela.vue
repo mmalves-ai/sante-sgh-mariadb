@@ -735,4 +735,10 @@ const uso = useMutation({
   gap: var(--sgh-espaco-1);
   align-items: center;
 }
+/* Rótulo em cima do campo, como nos componentes; a caixa de marcar continua ao lado do texto. */
+form label:not(:has([type='checkbox'], [type='radio'])) {
+  display: grid;
+  gap: var(--sgh-espaco-1);
+  font-weight: 600;
+}
 </style>

@@ -381,6 +381,46 @@ describe('minhas ações e o painel', () => {
     w.unmount();
   });
 
+  it('hospital novo, sem o modelo marcado: o painel abre e diz o que configurar, nunca "nenhum registro"', async () => {
+    const vazio = {
+      codigo: 'x',
+      titulo: 'X',
+      numerador: 0,
+      denominador: 0,
+      percentual: null,
+      meta: null,
+      fonte: 'F',
+    };
+    simular(() => ({
+      painel: {
+        periodo: { de: '2026-09-23', ate: '2026-10-22' },
+        notificacoes: {
+          total: 0,
+          anonimas: 0,
+          obitos: 0,
+          neverEvents: 0,
+          descartadas: 0,
+          porTipo: [],
+          porClassificacao: [],
+        },
+        analises: { comPrazo: 0, concluidas: 0, vencidas: 0, noPrazo: vazio },
+        acoes: { abertas: 0, atrasadas: 0, concluidas: 0, canceladas: 0, eficacia: vazio },
+        adesao: [],
+        protocolosGerenciados: [],
+        protocolosCortados: false,
+        historicoRiscos: [],
+      },
+      indisponiveis: ['adesao', 'historico-sem-modelo'],
+      agora: '2026-10-22T10:00:00',
+    }));
+    const w = montar(PainelSegurancaTela);
+    await flushPromises();
+    expect(w.find('[data-testid="painel-historico-sem-modelo"]').text()).toContain('Falta configurar');
+    expect(w.find('[data-testid="painel-adesao-indisponivel"]').exists()).toBe(true);
+    expect(w.text()).not.toContain('Nenhum registro no formulário');
+    w.unmount();
+  });
+
   it('o painel imprime as parcelas e compara com a meta em texto; o período vai na consulta', async () => {
     const ind = (
       codigo: string,
@@ -659,5 +699,20 @@ describe('o contexto clínico das telas (D-CONTEXTO-48.2)', () => {
     await nextTick();
     w.unmount();
     expect(contextoClinico.value).toBeNull();
+  });
+});
+
+describe('toda tela de ficha tem um título, também quando o registro não existe', () => {
+  it.each([
+    ['AnaliseTela', AnaliseTela],
+    ['TecnovigilanciaDetalheTela', TecnovigilanciaDetalheTela],
+  ])('%s: não encontrado', async (_nome, tela) => {
+    simular(() => {
+      throw new Error('não encontrado');
+    });
+    const w = montar(tela);
+    await flushPromises();
+    expect(w.findAll('h1')).toHaveLength(1);
+    w.unmount();
   });
 });

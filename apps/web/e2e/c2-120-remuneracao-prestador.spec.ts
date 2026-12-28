@@ -212,8 +212,8 @@ test.describe('remuneração e pagamento do prestador @C2-120', () => {
     await escolher(page.getByTestId('remun-aba'), { rotulo: 'Pagamento do prestador' });
     await escolher(page.getByTestId('remun-p-prestador'), { rotulo: /PRESTADOR SINTETICO/ });
     await page.getByTestId('remun-conta-PROT-1').check();
-    await page.getByLabel('Competência (mês) (AAAA-MM)').fill('2031-04');
-    await page.getByLabel('Vencimento (AAAA-MM-DD)').fill('2031-04-10');
+    await page.getByLabel('Competência (mês)').fill('2031-04');
+    await page.getByLabel('Vencimento').fill('2031-04-10');
     // IRRF pelo cadastro (alíquota vazia); ISS com alíquota de exceção, que só segue com o motivo.
     await page.getByTestId('remun-l-tributo').click();
     await escolher(page.locator('#remun-l-trib-0'), { rotulo: /IRRF/ });

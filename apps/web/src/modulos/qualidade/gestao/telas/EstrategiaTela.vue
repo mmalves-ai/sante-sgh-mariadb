@@ -1084,7 +1084,8 @@ async function concluirDeliberacao(d: NonNullable<typeof reu.data.value>['delibe
         <h3>{{ t('gestaoQualidade.estrategia.reuniao.deliberacoes') }}</h3>
         <ul data-testid="deliberacoes-lista">
           <li v-for="d in reu.data.value.deliberacoes" :key="d.id">
-            {{ d.sequencia }}. {{ d.descricao }} · {{ d.responsavel ?? '—' }} · {{ d.prazo ?? '—' }} ·
+            {{ d.sequencia }}. {{ d.descricao }} · {{ d.responsavel ?? '—' }} ·
+            {{ d.prazo ? d.prazo.split('-').reverse().join('/') : '—' }} ·
             {{ situacao(d.situacao) }}
             <SanteBotao
               v-if="podeRegistrar && d.situacao !== 'concluida' && d.situacao !== 'cancelada'"
@@ -1216,5 +1217,11 @@ async function concluirDeliberacao(d: NonNullable<typeof reu.data.value>['delibe
 .marca {
   display: flex;
   gap: var(--sgh-espaco-1);
+}
+/* Rótulo em cima do campo, como nos componentes; a caixa de marcar continua ao lado do texto. */
+form label:not(:has([type='checkbox'], [type='radio'])) {
+  display: grid;
+  gap: var(--sgh-espaco-1);
+  font-weight: 600;
 }
 </style>

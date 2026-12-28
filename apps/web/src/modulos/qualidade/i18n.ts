@@ -141,6 +141,7 @@ export const mensagensQualidade = {
     acoes: 'Ações',
   },
   detalhe: {
+    titulo: 'Notificação de incidente',
     notificador: 'Quem notificou',
     notificadorAnonimo: 'Notificação anônima',
     notificadorOculto: 'Quem notificou não é mostrado ao gestor da área.',

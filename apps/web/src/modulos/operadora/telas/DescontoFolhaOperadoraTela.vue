@@ -27,6 +27,7 @@ import {
   retornoRemessaFolha,
 } from '../api-desconto-folha.js';
 import { mensagensDescontoFolhaOperadora } from '../i18n-desconto-folha.js';
+import { competenciaBr } from '../componentes/f2/comum.js';
 
 const { t } = useI18n({ useScope: 'local', messages: { 'pt-BR': mensagensDescontoFolhaOperadora } });
 const cliente = useQueryClient();
@@ -232,7 +233,7 @@ async function lerArquivoRetorno(ev: Event) {
           <tr v-for="i in previa.itens" :key="i.sequencia">
             <td>{{ i.numero }}</td>
             <td>{{ i.matriculaFuncional }}</td>
-            <td>{{ i.competencia }}</td>
+            <td>{{ competenciaBr(i.competencia) }}</td>
             <td>{{ reais(i.valorEnviado) }}</td>
             <td>{{ reais(i.valorAtrasado) }}</td>
           </tr>
@@ -270,7 +271,7 @@ async function lerArquivoRetorno(ev: Event) {
         <tr v-for="m in remessas.data.value" :key="m.id">
           <td>{{ m.numero }}</td>
           <td>{{ m.contratanteNome }}</td>
-          <td>{{ m.competencia }}</td>
+          <td>{{ competenciaBr(m.competencia) }}</td>
           <td>{{ t(`situacoes.${m.situacao}`) }}</td>
           <td>{{ reais(m.valorEnviado) }}</td>
           <td>{{ reais(m.valorDescontado) }}</td>
@@ -302,7 +303,7 @@ async function lerArquivoRetorno(ev: Event) {
           <tr v-for="i in ficha.data.value.detalhe" :key="i.sequencia">
             <td>{{ i.cobranca }}</td>
             <td>{{ i.matriculaFuncional }}</td>
-            <td>{{ i.competencia }}</td>
+            <td>{{ competenciaBr(i.competencia) }}</td>
             <td>{{ reais(i.valorEnviado) }}</td>
             <td>{{ reais(i.valorAtrasado) }}</td>
             <td>{{ reais(i.valorDescontado) }}</td>

@@ -87,6 +87,9 @@ const series = computed(() => {
     <p>
       <RouterLink to="/relatorios/indicadores">{{ t('internacao.indicadores.voltar') }}</RouterLink>
     </p>
+    <h1 v-if="serie.isError.value || !serie.data.value" id="indicador-titulo">
+      {{ t('internacao.indicadores.indicador') }}
+    </h1>
     <MensagemErro v-if="serie.isError.value" :erro="serie.error.value" />
     <p v-else-if="serie.isPending.value">{{ t('internacao.comum.carregando') }}</p>
     <template v-else-if="serie.data.value">

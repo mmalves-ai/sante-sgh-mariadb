@@ -40,7 +40,7 @@ export const mensagensCobrancaOperadora = {
     pagasNoMes: 'Pagas no mês',
   },
   filtro: {
-    competencia: 'Competência (AAAA-MM)',
+    competencia: 'Competência',
     situacao: 'Situação',
     tipo: 'Tipo de cobrança',
     contrato: 'Número do contrato',
@@ -106,7 +106,7 @@ export const mensagensCobrancaOperadora = {
     titulo: 'Gerar as mensalidades da competência',
     texto:
       'Uma mensalidade por contrato ativo: o preço da faixa etária de cada beneficiário (a faixa nova vale no mês seguinte ao aniversário) com os reajustes do contrato, sem proporcional no mês da adesão ou da exclusão. A geração não repete a mensalidade já gerada.',
-    competencia: 'Competência (AAAA-MM)',
+    competencia: 'Competência',
     contrato: 'Contrato (vazio: todos os contratos da operadora)',
     todos: 'Todos os contratos',
     previa: 'Ver a prévia',
@@ -135,7 +135,7 @@ export const mensagensCobrancaOperadora = {
     beneficiarioOpcional: 'Beneficiário (opcional)',
     nenhumBeneficiario: 'Nenhum',
     contrato: 'Contrato',
-    competencia: 'Competência (AAAA-MM)',
+    competencia: 'Competência',
     vencimento: 'Vencimento',
     valorEvento: 'Valor do evento (R$)',
     valor: 'Valor (R$)',
@@ -163,7 +163,7 @@ export const mensagensCobrancaOperadora = {
     texto:
       'O reajuste vale no mês de aniversário do contrato, 12 meses depois do início e do último reajuste, antes da mensalidade daquela competência. No plano individual ou familiar, até o percentual autorizado pela ANS.',
     contrato: 'Contrato',
-    competencia: 'Competência do reajuste (AAAA-MM)',
+    competencia: 'Competência do reajuste',
     percentual: 'Percentual (%)',
     tetoAns: 'Percentual máximo autorizado pela ANS (%)',
     oficioAns: 'Ofício ou resolução da ANS',

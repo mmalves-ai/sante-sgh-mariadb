@@ -3,7 +3,7 @@
 // beneficiário (faixa, idade, preço da tabela e o valor reajustado) e os contratos que ficam de fora com o motivo; a
 // geração, com a confirmação, não repete a mensalidade já gerada.
 import { MENSAGENS_COBRANCA, type PreviaMensalidades, type TelaCobranca } from '@sgh/contratos';
-import { SanteBotao, SanteCampoTexto } from '@sgh/ui';
+import { SanteBotao } from '@sgh/ui';
 import { useQueryClient } from '@tanstack/vue-query';
 import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -11,6 +11,7 @@ import { gerarMensalidades, previaMensalidades } from '../../api-cobranca.js';
 import ErroOperadora from '../f1/ErroOperadora.vue';
 import { competenciaBr, competenciaDe, dataBr, reais, brl } from './comum.js';
 import SeletorContrato from './SeletorContrato.vue';
+import CampoData from '../CampoData.vue';
 
 const props = defineProps<{ tela: TelaCobranca; operadora: number }>();
 const emit = defineEmits<{ mudou: [] }>();
@@ -65,10 +66,10 @@ async function gerar(): Promise<void> {
     <h2 id="ope-mensalidades-titulo">{{ t('operadoraCobranca.mensalidades.titulo') }}</h2>
     <p>{{ t('operadoraCobranca.mensalidades.texto') }}</p>
     <form class="campos" @submit.prevent="verPrevia">
-      <SanteCampoTexto
+      <CampoData
+        tipo="month"
         v-model="competencia"
         :rotulo="t('operadoraCobranca.mensalidades.competencia')"
-        :max-bytes="7"
         obrigatorio
       />
     </form>

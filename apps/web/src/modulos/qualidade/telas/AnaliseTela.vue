@@ -40,6 +40,9 @@ const recarregar = () => void tela.refetch();
 
 <template>
   <section class="tela-agenda" aria-labelledby="analise-titulo" data-testid="tela-analise">
+    <h1 v-if="tela.isError.value || !d || !n" id="analise-titulo">
+      {{ t('qualidade.analise.listaTitulo') }}
+    </h1>
     <ErroQualidade v-if="tela.isError.value" :erro="tela.error.value" />
     <p v-else-if="!d || !n" role="status">{{ t('qualidade.carregando') }}</p>
     <template v-else>

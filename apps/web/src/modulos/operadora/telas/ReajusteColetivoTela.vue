@@ -31,6 +31,7 @@ import {
   reajustarPorSinistralidade,
   type Regra,
 } from '../api-reajuste-coletivo.js';
+import CampoData from '../componentes/CampoData.vue';
 
 type Aba = 'indices' | 'agrupamento' | 'sinistralidade';
 const { t } = useI18n();
@@ -400,15 +401,13 @@ watch(operadora, () => {
           />
         </div>
         <div class="reajuste__linha">
-          <SanteCampoTexto
-            :max-bytes="200"
+          <CampoData
             id="ind-inicio"
             v-model="ind.inicio"
             :rotulo="t('operadoraReajuste.indice.vigenciaDe')"
             data-testid="ind-inicio"
           />
-          <SanteCampoTexto
-            :max-bytes="200"
+          <CampoData
             id="ind-fim"
             v-model="ind.fim"
             :rotulo="t('operadoraReajuste.indice.vigenciaAte')"
@@ -484,8 +483,7 @@ watch(operadora, () => {
           :rotulo="t('operadoraReajuste.agrupamento.descricao')"
           data-testid="agr-descricao"
         />
-        <SanteCampoTexto
-          :max-bytes="200"
+        <CampoData
           id="agr-vigencia"
           v-model="novoAgr.vigencia"
           :rotulo="t('operadoraReajuste.agrupamento.inicio')"
@@ -581,8 +579,8 @@ watch(operadora, () => {
               />
             </div>
             <div v-if="a.situacao !== 'aberto'" class="reajuste__linha" data-testid="agr-aplicacao">
-              <SanteCampoTexto
-                :max-bytes="200"
+              <CampoData
+                tipo="month"
                 id="agr-competencia"
                 v-model="competenciaAplicar"
                 :rotulo="t('operadoraReajuste.agrupamento.competencia')"
@@ -692,8 +690,7 @@ watch(operadora, () => {
             :rotulo="t('operadoraReajuste.regra.meta')"
             data-testid="regra-meta"
           />
-          <SanteCampoTexto
-            :max-bytes="200"
+          <CampoData
             id="regra-inicio"
             v-model="novaRegra.inicio"
             :rotulo="t('operadoraReajuste.regra.vigenciaDe')"
@@ -752,8 +749,8 @@ watch(operadora, () => {
           :opcoes="opcoesRegra"
           data-testid="sin-regra"
         />
-        <SanteCampoTexto
-          :max-bytes="200"
+        <CampoData
+          tipo="month"
           id="sin-competencia"
           v-model="competenciaSin"
           :rotulo="t('operadoraReajuste.sinistralidade.competencia')"
@@ -845,5 +842,8 @@ watch(operadora, () => {
 .reajuste__tabela td {
   text-align: left;
   padding: var(--sgh-espaco-1);
+}
+.reajuste__painel > button {
+  align-self: flex-start;
 }
 </style>

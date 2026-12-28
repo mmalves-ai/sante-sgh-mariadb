@@ -36,6 +36,7 @@ import {
   type Situacao,
   type Tabela,
 } from '../api-reembolso.js';
+import CampoData from '../componentes/CampoData.vue';
 
 const { t } = useI18n();
 type Aba = 'fila' | 'novo' | 'tabelas';
@@ -482,6 +483,9 @@ async function gravarRegra() {
           </tr>
         </thead>
         <tbody>
+          <tr v-if="fila.length === 0" data-testid="reembolso-fila-vazia">
+            <td colspan="7">{{ t('operadoraReembolso.fila.nenhum') }}</td>
+          </tr>
           <tr v-for="p in fila" :key="p.id" :data-testid="`reembolso-linha-${p.id}`">
             <td>
               <button
@@ -658,10 +662,9 @@ async function gravarRegra() {
           />
         </div>
         <div v-if="podePagar && ['aprovado', 'aprovado_parcial'].includes(aberto.situacao)" class="acoes">
-          <SanteCampoTexto
+          <CampoData
             id="reembolso-pago-em"
             v-model="pagoEm"
-            :max-bytes="10"
             :rotulo="t('operadoraReembolso.pedido.pagoEmCampo')"
             data-testid="reembolso-pago-em"
           />
@@ -749,10 +752,9 @@ async function gravarRegra() {
           :rotulo="t('operadoraReembolso.novo.documento')"
           data-testid="novo-doc"
         />
-        <SanteCampoTexto
+        <CampoData
           id="novo-data"
           v-model="novo.dataAtendimento"
-          :max-bytes="10"
           :rotulo="t('operadoraReembolso.novo.data')"
           data-testid="novo-data"
         />

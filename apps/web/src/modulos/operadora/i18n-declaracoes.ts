@@ -13,6 +13,7 @@ export const mensagensDeclaracoesAns = {
     dmed: 'Declaração à Receita (DMED)',
   },
   vazio: '—',
+  nenhum: 'Nenhum registro.',
   tps: {
     ajuda:
       'A taxa é a média de beneficiários de cada plano no trimestre vezes o valor por vida vigente; vence no último dia útil até o dia 10 do último mês do trimestre.',
@@ -34,7 +35,7 @@ export const mensagensDeclaracoesAns = {
     periodo: '{t}º/{a}',
     numeroGuia: 'Número da guia',
     guiaEmitida: 'Guia emitida',
-    pagoEm: 'Pago em (AAAA-MM-DD)',
+    pagoEm: 'Pago em',
     valorPago: 'Valor pago',
     registrarPagamento: 'Registrar pagamento',
     cancelar: 'Cancelar',
@@ -51,7 +52,7 @@ export const mensagensDeclaracoesAns = {
   conferencia: {
     ajuda:
       'Importe a base de beneficiários devolvida pela ANS (texto separado por ponto e vírgula: código de controle, nome, nascimento, CPF, CNS, registro do plano e situação). O arquivo fica guardado e cada diferença com o cadastro vira uma pendência a tratar.',
-    competencia: 'Competência (AAAA-MM)',
+    competencia: 'Competência',
     arquivo: 'Arquivo da ANS',
     importar: 'Importar e conferir',
     importada: 'Base importada e conferida.',

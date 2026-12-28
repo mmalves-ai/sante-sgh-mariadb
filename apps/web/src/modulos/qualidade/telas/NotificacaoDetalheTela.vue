@@ -290,6 +290,7 @@ async function descartar(): Promise<void> {
     <p>
       <RouterLink to="/qualidade/nsp/notificacoes">{{ t('qualidade.voltar') }}</RouterLink>
     </p>
+    <h1 v-if="consulta.isError.value || !n" id="nsp-detalhe-titulo">{{ t('qualidade.detalhe.titulo') }}</h1>
     <ErroQualidade v-if="consulta.isError.value" :erro="consulta.error.value" />
     <p v-else-if="!n" role="status">{{ t('qualidade.carregando') }}</p>
     <template v-else>

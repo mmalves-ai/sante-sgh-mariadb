@@ -11,6 +11,7 @@ import { cancelarReajuste, lerReajustes, reajustarContrato } from '../../api-cob
 import ErroOperadora from '../f1/ErroOperadora.vue';
 import { competenciaBr, numeroDe } from './comum.js';
 import SeletorContrato from './SeletorContrato.vue';
+import CampoData from '../CampoData.vue';
 
 const props = defineProps<{ tela: TelaCobranca; operadora: number }>();
 const { t } = useI18n();
@@ -84,10 +85,10 @@ async function cancelar(): Promise<void> {
         testid="reajuste-contrato"
       />
       <form class="campos" data-testid="form-reajuste" @submit.prevent="registrar">
-        <SanteCampoTexto
+        <CampoData
+          tipo="month"
           v-model="competencia"
           :rotulo="t('operadoraCobranca.reajustes.competencia')"
-          :max-bytes="7"
           obrigatorio
         />
         <SanteCampoTexto

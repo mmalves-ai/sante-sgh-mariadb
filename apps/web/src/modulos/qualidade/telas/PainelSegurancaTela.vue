@@ -22,6 +22,7 @@ const painel = useQuery({
   placeholderData: keepPreviousData,
 });
 const p = computed(() => painel.data.value?.painel);
+const indisponivel = (parte: string) => painel.data.value?.indisponiveis.includes(parte) ?? false;
 function aplicar(): void {
   periodo.value = { de: campos.de, ate: campos.ate };
 }
@@ -153,7 +154,11 @@ function aplicar(): void {
 
       <section aria-labelledby="painel-adesao" class="painel__bloco">
         <h2 id="painel-adesao">{{ t('qualidade.painel.adesao') }}</h2>
+        <p v-if="indisponivel('adesao')" data-testid="painel-adesao-indisponivel">
+          {{ t('qualidade.painel.parteIndisponivel') }}
+        </p>
         <TabelaIndicadores
+          v-else
           :titulo="t('qualidade.painel.adesao')"
           :indicadores="p.adesao"
           testid="painel-adesao"
@@ -162,7 +167,10 @@ function aplicar(): void {
         <p v-if="p.protocolosCortados" role="status" data-testid="painel-protocolos-cortados">
           {{ t('qualidade.painel.protocolosCortados') }}
         </p>
-        <p v-if="p.protocolosGerenciados.length === 0" data-testid="painel-sem-protocolos">
+        <p v-if="indisponivel('protocolos')" data-testid="painel-protocolos-indisponivel">
+          {{ t('qualidade.painel.parteIndisponivel') }}
+        </p>
+        <p v-else-if="p.protocolosGerenciados.length === 0" data-testid="painel-sem-protocolos">
           {{ t('qualidade.painel.nenhumProtocolo') }}
         </p>
         <TabelaIndicadores
@@ -175,7 +183,13 @@ function aplicar(): void {
 
       <section aria-labelledby="painel-historico" class="painel__bloco">
         <h2 id="painel-historico">{{ t('qualidade.painel.historico') }}</h2>
-        <p v-if="p.historicoRiscos.length === 0">{{ t('qualidade.painel.nenhumHistorico') }}</p>
+        <p v-if="indisponivel('historico-sem-modelo')" data-testid="painel-historico-sem-modelo">
+          {{ t('qualidade.painel.historicoSemModelo') }}
+        </p>
+        <p v-else-if="indisponivel('historico')" data-testid="painel-historico-indisponivel">
+          {{ t('qualidade.painel.parteIndisponivel') }}
+        </p>
+        <p v-else-if="p.historicoRiscos.length === 0">{{ t('qualidade.painel.nenhumHistorico') }}</p>
         <table v-else class="tabela" data-testid="painel-historico">
           <caption>
             {{
