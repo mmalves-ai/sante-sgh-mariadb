@@ -9,8 +9,11 @@ import { criarApp } from '../../app.js';
 import { RegistradorTrilhaMemoria } from '../../autorizacao/trilha.js';
 import { lerConfiguracao } from '../../configuracao.js';
 import { envTeste, SENHA } from '../../sessao/teste.spec-util.js';
+import { type EscopoAgenda, ESCOPO_LIVRE } from './escopo.js';
 import { moduloAgenda, pacientesSinteticos } from './modulo.js';
+import type { ContextoAgenda } from './porta.js';
 import { GRUPOS_PRIORIDADE_SINTETICOS, PortaAgendaMemoria } from './porta-memoria.js';
+import { ServicoAgenda } from './servico.js';
 import { marcacaoVista } from './visao.js';
 
 const HOJE = '2026-10-21'; // quarta-feira
@@ -584,5 +587,59 @@ describe('agenda.agendarSemProntuario (porta em memória)', () => {
     });
     const nova2 = (await p.marcacao(ctxSp('x'), Number(r.resultado['marcacao'])))!.marcacao;
     expect(nova2).toMatchObject({ idPaciente: null, preCadastro: pre });
+  });
+});
+
+// Agenda nova por quem tem escopo restrito: a categoria escolhida é a que se confere, e a lista só traz as que a
+// gravação aceita.
+class PortaComCategorias extends PortaAgendaMemoria {
+  override async opcoes() {
+    return {
+      ...(await super.opcoes()),
+      novaAgenda: {
+        categorias: [
+          { codigo: 5, nome: 'Consultas' },
+          { codigo: 6, nome: 'Procedimentos' },
+        ],
+        profissionais: [],
+        setores: [],
+      },
+    };
+  }
+}
+const servicoCategorias = new ServicoAgenda(
+  new PortaComCategorias(
+    null,
+    async (_c, ids) => pacientesSinteticos(ids),
+    () => ({ hoje: HOJE, hora: '07:00' }),
+  ),
+);
+const ctxEscopo = (escopo: EscopoAgenda): ContextoAgenda => ({
+  rede: 'teste',
+  hospital: 'aa',
+  login: 'SINT.AGENDA',
+  correlacao: 'escopo-nova-agenda',
+  escopo,
+});
+const incluirNoEscopo = (escopo: EscopoAgenda, entrada: object) =>
+  servicoCategorias.exigirEscopoDaEntrada(ctxEscopo(escopo), 'agenda.incluirAgenda', entrada);
+const categoriasDaLista = async (escopo: EscopoAgenda) =>
+  (await servicoCategorias.opcoes(ctxEscopo(escopo))).novaAgenda?.categorias.map((x) => x.codigo);
+const foraDoEscopo = { status: 403, extras: { codigo: 'fora-do-escopo' } };
+
+describe('agenda nova com escopo restrito', () => {
+  it('restrito à categoria 5: inclui nela, recusa a 6 e a sem categoria; a lista só traz a 5', async () => {
+    const e: EscopoAgenda = { unidades: null, tipos: ['5'] };
+    await expect(incluirNoEscopo(e, { categoria: 5 })).resolves.toBeUndefined();
+    await expect(incluirNoEscopo(e, { categoria: 6 })).rejects.toMatchObject(foraDoEscopo);
+    await expect(incluirNoEscopo(e, {})).rejects.toMatchObject(foraDoEscopo);
+    expect(await categoriasDaLista(e)).toEqual([5]);
+  });
+
+  it('sem restrição de categoria: todas na lista e a inclusão passa', async () => {
+    for (const e of [ESCOPO_LIVRE, { unidades: ['2'], tipos: null }]) {
+      await expect(incluirNoEscopo(e, { categoria: 6 })).resolves.toBeUndefined();
+      expect(await categoriasDaLista(e)).toEqual([5, 6]);
+    }
   });
 });

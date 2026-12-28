@@ -202,12 +202,15 @@ describe.skipIf(SEM_BANCO)('porta própria do atendimento contra o MariaDB (clie
       entidadeId: temporario,
       dadosDepois: { evento: EVENTOS_AUDITAVEIS.atendimentoNaoIdentificado.codigo },
     } as unknown as Parameters<PortaAtendimentoPropria['gravarSgh']>[1];
+    // No limite do contrato (200): a identificação não pode perder o fim do texto.
+    const caracteristicas = `${'Mulher idosa, cicatriz no braço, ação à noite (sintético) '.padEnd(182, '.')}tatuagem de âncora`;
+    expect(caracteristicas).toHaveLength(200);
     const marcar = () =>
       porta.gravarSgh(c, trilha, (g) =>
         g.marcarNaoIdentificado({
           paciente: temporario,
           prontuario: 0,
-          caracteristicas: 'Mulher idosa, cicatriz no braço, ação à noite (sintético)',
+          caracteristicas,
           usuario: 'X',
         }),
       );
@@ -222,7 +225,7 @@ describe.skipIf(SEM_BANCO)('porta própria do atendimento contra o MariaDB (clie
       const { hoje } = await porta.relogio(c);
       const pendente = (await porta.naoIdentificados(c)).find((x) => x.paciente === temporario);
       expect(pendente).toMatchObject({
-        caracteristicas: 'Mulher idosa, cicatriz no braço, ação à noite (sintético)',
+        caracteristicas,
         identificadoEm: null,
       });
       expect(pendente?.prontuario).toBeGreaterThan(0);
@@ -231,8 +234,8 @@ describe.skipIf(SEM_BANCO)('porta própria do atendimento contra o MariaDB (clie
       expect((await porta.naoIdentificados(c)).some((x) => x.paciente === temporario)).toBe(false);
       expect(
         await contar(
-          "SELECT COUNT(*) AS n FROM suspeita_duplicidade WHERE primeiro_paciente_id = ? AND segundo_paciente_id = ? AND situacao = 'aberto' AND escore = 100 AND justificativa LIKE '%cicatriz no braço%'",
-          [Math.min(paciente, temporario), Math.max(paciente, temporario)],
+          "SELECT COUNT(*) AS n FROM suspeita_duplicidade WHERE primeiro_paciente_id = ? AND segundo_paciente_id = ? AND situacao = 'aberto' AND escore = 100 AND justificativa = ?",
+          [Math.min(paciente, temporario), Math.max(paciente, temporario), caracteristicas],
         ),
       ).toBe(1);
       await expect(identificar()).rejects.toMatchObject({ problema: { codigo: 'nao-marcado' } });

@@ -147,6 +147,10 @@ export const mensagensAgenda = {
     profissionalQueAtende: 'Profissional que atende',
     setorQueAtende: 'Setor que atende',
     quemAtende: 'Escolha a categoria e o profissional ou o setor que atende.',
+    semCategoria:
+      'Nenhuma categoria de agenda disponível para você. Toda agenda precisa de uma categoria, como consulta ou procedimento.',
+    cadastrarCategoria: 'Cadastrar categoria de agenda',
+    pedirCategoria: 'Peça a quem administra o sistema para cadastrar a categoria ou liberar uma para você.',
     nome: 'Nome (procedimento - profissional)',
     duracao: 'Duração da consulta (minutos)',
     tele: 'Permite teleatendimento',

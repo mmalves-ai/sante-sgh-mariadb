@@ -18,6 +18,7 @@ import { ApoiosAtendimento } from './atendimento.controller.js';
 import { alvoDoProcesso, AvisosAtendimento } from './avisos.js';
 import { portaAtendimentoIndisponivel } from './porta.js';
 import { PortaAtendimentoMemoria } from './porta-memoria.js';
+import { justificativaDaIdentificacao } from './porta-propria-nao-identificado.js';
 
 const env: Record<string, string> = {
   ...envTeste,
@@ -709,5 +710,18 @@ describe('falha fechada', () => {
     const c = contextoDeTeste('h', 'r');
     await expect(p.relogio(c)).rejects.toMatchObject({ status: 503 });
     expect((await p.podeGravar(c, 'atendimento.abrirAtendimento')).pode).toBe(false);
+  });
+});
+
+// Características do paciente não identificado ao identificar: vão inteiras para o par da fila de duplicidades.
+describe('justificativa da identificação', () => {
+  it('texto curto leva o rótulo; no limite, o rótulo cede e nada do texto se perde', () => {
+    expect(justificativaDaIdentificacao('Camisa azul')).toBe('Identificado na emergência: Camisa azul');
+    const cabe = 'a'.repeat(172);
+    expect(justificativaDaIdentificacao(cabe)).toBe(`Identificado na emergência: ${cabe}`);
+    for (const n of [173, 200]) {
+      const texto = `${'a'.repeat(n - 8)}tatuagem`;
+      expect(justificativaDaIdentificacao(texto)).toBe(texto);
+    }
   });
 });

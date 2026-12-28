@@ -56,6 +56,16 @@ const profissional = ref('');
 const setor = ref('');
 /** Quem atende e a categoria: só quando o servidor manda as listas. */
 const donos = computed(() => opcoes.data.value?.novaAgenda ?? null);
+/** O servidor pede a categoria e não há nenhuma para esta pessoa: sem ela não dá para gravar. */
+const semCategoria = computed(() => donos.value?.categorias.length === 0);
+const podeCadastrarCategoria = computed(
+  () => podePermissao('config.dominio.ler') && podePermissao('config.dominioAuxiliar.criar'),
+);
+function abrir(): void {
+  abrindo.value = true;
+  // A categoria pode ter acabado de ser cadastrada: lê de novo em vez de usar a lista guardada.
+  if (semCategoria.value) void opcoes.refetch();
+}
 const paraEscolher = (l: readonly { codigo: number; nome: string }[]) => [
   { valor: '', rotulo: t('agenda.escolha') },
   ...l.map((x) => ({ valor: String(x.codigo), rotulo: x.nome })),
@@ -174,8 +184,18 @@ async function incluir(): Promise<void> {
         v-if="!abrindo"
         variante="secundario"
         :rotulo="t('agenda.agendas.nova')"
-        @acionar="abrindo = true"
+        data-testid="agenda-nova-abrir"
+        @acionar="abrir"
       />
+      <div v-else-if="semCategoria" role="status" data-testid="agenda-nova-sem-categoria">
+        <p>{{ t('agenda.agendas.semCategoria') }}</p>
+        <p v-if="podeCadastrarCategoria">
+          <RouterLink to="/cadastros/dominios/agenda/categoriaAgenda">{{
+            t('agenda.agendas.cadastrarCategoria')
+          }}</RouterLink>
+        </p>
+        <p v-else>{{ t('agenda.agendas.pedirCategoria') }}</p>
+      </div>
       <form v-else class="filtros" @submit.prevent="incluir">
         <SanteCampoTexto v-model="nome" :rotulo="t('agenda.agendas.nome')" :max-bytes="40" obrigatorio />
         <template v-if="donos">
@@ -207,7 +227,7 @@ async function incluir(): Promise<void> {
         <label><input v-model="tele" type="checkbox" /> {{ t('agenda.agendas.tele') }}</label>
         <SanteBotao tipo="submit" :rotulo="t('agenda.salvar')" :desabilitado="!completa" />
       </form>
-      <p v-if="abrindo && donos" class="secundario">{{ t('agenda.agendas.quemAtende') }}</p>
+      <p v-if="abrindo && donos && !semCategoria" class="secundario">{{ t('agenda.agendas.quemAtende') }}</p>
     </section>
     <p v-if="mensagem" role="status">{{ mensagem }}</p>
     <ErroAgenda v-if="erro" :erro="erro" />

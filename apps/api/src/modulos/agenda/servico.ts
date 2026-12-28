@@ -242,14 +242,14 @@ export class ServicoAgenda {
 
   /**
    * Escopo das gravações pelo executor: a agenda, o destino ou a marcação da entrada (a geração é resolvida pela
-   * porta). A agenda nova ainda não tem unidade nem categoria: só quem não tem escopo restrito a inclui.
+   * porta). A agenda nova nasce sem unidade (vale para todas) e com a categoria escolhida: é ela que se confere.
    */
   async exigirEscopoDaEntrada(c: ContextoAgenda, op: string, entrada: unknown): Promise<void> {
     if (!restrito(c.escopo)) return;
     const e = (entrada ?? {}) as Record<string, unknown>;
     const num = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) ? v : null);
     if (op === 'agenda.incluirAgenda') {
-      if (!agendaNoEscopo(c.escopo, { unidade: null, tipo: null })) throw foraDoEscopo();
+      if (!agendaNoEscopo(c.escopo, { unidade: null, tipo: num(e['categoria']) })) throw foraDoEscopo();
       return;
     }
     const agenda = num(e['agenda']);
@@ -333,7 +333,10 @@ export class ServicoAgenda {
       ...(o.novaAgenda
         ? {
             novaAgenda: {
-              categorias: [...o.novaAgenda.categorias],
+              // Só as categorias que a gravação aceita desta sessão.
+              categorias: o.novaAgenda.categorias.filter((x) =>
+                agendaNoEscopo(c.escopo, { unidade: null, tipo: x.codigo }),
+              ),
               profissionais: [...o.novaAgenda.profissionais],
               setores: [...o.novaAgenda.setores],
             },

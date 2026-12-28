@@ -75,6 +75,18 @@ export async function marcarNaoIdentificado(
   });
 }
 
+/** Tamanho da justificativa no par (o mesmo das características no cadastro temporário). */
+const LIMITE_JUSTIFICATIVA = 200;
+
+/**
+ * As características guardadas no par, sempre inteiras: o cadastro temporário deixa de tê-las na identificação. O
+ * rótulo só entra quando cabe junto.
+ */
+export function justificativaDaIdentificacao(caracteristicas: string): string {
+  const comRotulo = `Identificado na emergência: ${caracteristicas}`;
+  return comRotulo.length <= LIMITE_JUSTIFICATIVA ? comRotulo : caracteristicas;
+}
+
 export async function identificarPaciente(
   tx: TxOperacao,
   r: { paciente: number; destino: number },
@@ -96,10 +108,7 @@ export async function identificarPaciente(
     motivo_ausencia_documento_paciente_id: null,
     justificativa_ausencia_documento: null,
   });
-  const justificativa = `Identificado na emergência: ${String(temporario.caracteristicas ?? '')}`.slice(
-    0,
-    200,
-  );
+  const justificativa = justificativaDaIdentificacao(String(temporario.caracteristicas ?? ''));
   const [par] = await tx.consultarParaAtualizar<{ id: unknown; versao: unknown; situacao: unknown }>(
     'SELECT id, versao, situacao FROM suspeita_duplicidade WHERE primeiro_paciente_id = ? AND segundo_paciente_id = ?',
     [menor, maior],
