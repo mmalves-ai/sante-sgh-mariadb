@@ -189,7 +189,7 @@ onUnmounted(() => {
             >{{ t('pep.doc.prontuario.novoRegistro') }}</RouterLink
           >
           <SanteBotao
-            v-if="pode('pep.interconsulta.criar')"
+            v-if="pode('pep.interconsulta.criar') && pode('pep.evolucao.criar')"
             variante="secundario"
             :rotulo="t('pep.doc.prontuario.pedirParecer')"
             data-testid="pedir-parecer"

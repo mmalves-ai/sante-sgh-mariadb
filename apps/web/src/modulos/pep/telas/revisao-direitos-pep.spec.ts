@@ -9,6 +9,7 @@ import type { App } from 'vue';
 import { definirSessaoDaTela } from '../../../casca/sessao/pode.js';
 import { mensagensWeb } from '../../../i18n/pt-BR.js';
 import AbaResultados from './abas/AbaResultados.vue';
+import ProntuarioPacienteTela from './ProntuarioPacienteTela.vue';
 import SumarioAltaSecoesTela from './SumarioAltaSecoesTela.vue';
 
 if (!window.matchMedia) {
@@ -66,7 +67,9 @@ function simular() {
                 ciencia: { pode: false, motivo: null },
                 externo: { pode: true, motivo: null },
               }
-            : {};
+            : url.endsWith('/cabecalho')
+              ? { atendimentoAtual: null, categoria: 'medico', contexto: {} }
+              : {};
       return new Response(JSON.stringify(corpo), { headers: { 'content-type': 'application/json' } });
     }),
   );
@@ -156,5 +159,29 @@ describe('exame de fora: nenhuma linha se perde', () => {
       ],
     });
     expect((itens.element as HTMLTextAreaElement).value).toBe('');
+  });
+});
+
+describe('pedir parecer: o botão pede as duas permissões do caminho', () => {
+  // O pedido entra na fila (interconsulta) e é gravado como registro clínico (evolução): com uma só, a rota barra.
+  const botao = async (permissoes: string[]) => {
+    const w = await montar(ProntuarioPacienteTela, { paciente: '1' }, ['pep.prontuario.ler', ...permissoes], {
+      SanteCabecalhoPaciente: true,
+      PrecaucaoNoCabecalho: true,
+      AvisoRedePaciente: true,
+      NotasAlertaPaciente: true,
+      AtalhoAnotacoesAdministrativas: true,
+      AtalhoEquipeAssistencial: true,
+      RouterLink: true,
+      RouterView: true,
+    });
+    expect(w.find('.acoes').exists()).toBe(true);
+    return w.find('[data-testid="pedir-parecer"]').exists();
+  };
+
+  it('só aparece para quem pede parecer e também registra evolução', async () => {
+    expect(await botao(['pep.interconsulta.criar'])).toBe(false);
+    expect(await botao(['pep.evolucao.criar'])).toBe(false);
+    expect(await botao(['pep.interconsulta.criar', 'pep.evolucao.criar'])).toBe(true);
   });
 });
