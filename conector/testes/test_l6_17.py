@@ -154,8 +154,9 @@ class Plano(unittest.TestCase):
 class NativosDaLimpeza(unittest.TestCase):
     def test_ordem_nativa_longe_da_ordem_da_carga(self):
         # A carga presume a ordem pela posição (1, 2, 3...), e a ordem é única: a etapa nativa ali recusaria a do hospital.
-        sql = (pathlib.Path(__file__).parents[2] / "db/migracoes/09_HOT/"
-               "99zzd_higienizacao_visitantes_nativos_tabelas.sql").read_text(encoding="utf-8")
+        # No repositório a pasta db fica ao lado do conector; no container, dentro dele (/app/db).
+        rel = "db/migracoes/09_HOT/99zzd_higienizacao_visitantes_nativos_tabelas.sql"
+        sql = next(r / rel for r in pathlib.Path(__file__).resolve().parents if (r / rel).is_file()).read_text(encoding="utf-8")
         ordem = re.search(r"SELECT GREATEST\(COALESCE\(MAX\(m\.ordem\), 0\), (\d+)\) FROM situacao_limpeza m\) \+ s\.ordem", sql)
         self.assertIsNotNone(ordem)
         self.assertGreaterEqual(int(ordem.group(1)), 1000)
