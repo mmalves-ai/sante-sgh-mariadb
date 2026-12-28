@@ -1,6 +1,6 @@
 # Protocolo de otimização de tokens na orquestração de agentes
 
-> Versão 14 · 28/12/2026 · cópia canônica: `~/.claude/protocolos/otimizacao-tokens.md` (máquina do dono).
+> Versão 15 · 28/12/2026 · cópia canônica: `~/.claude/protocolos/otimizacao-tokens.md` (máquina do dono).
 > Cada projeto guarda uma cópia idêntica em `docs/orquestracao/otimizacao-tokens.md`, apontada pelo `AGENTS.md`, para
 > que outras IAs a leiam. Peculiaridades do projeto (regras de git, linha de base) ficam no `AGENTS.md` e em
 > `docs/orquestracao/base-do-projeto.json`, nunca aqui.
@@ -29,8 +29,12 @@ O protocolo está **rodando** desde o orçamento da rodada (§2) até o registro
   passos de workflow nunca levam o cabeçalho, porque o retorno deles é dado, não mensagem ao dono:
 
   ```
-  > **Protocolo de otimização de tokens: ATIVO** · rodada <nome> · <n> agentes em curso · paralelo <p>
+  > **Protocolo de otimização de tokens: ATIVO** · rodada <nome> · <n> agentes em curso · paralelo <p> · previsão de entrega: DD/MM ~HH:MM
   ```
+
+  A **previsão de entrega** é a da rodada inteira (ondas que faltam, revisões, correções, conferência e publicação),
+  e não a da onda em curso. Ela vai desde o primeiro cabeçalho, marcada "(estimativa inicial)" até a primeira onda
+  fechar; é refeita ao fim de cada onda e em cada relatório. Se mudar, a resposta diz o motivo em uma linha.
 
   Ao fechar, depois do aprendizado (§10), a resposta final abre com
   `> **Protocolo de otimização de tokens: rodada <nome> encerrada**` e traz o relatório final (§11).
@@ -223,7 +227,7 @@ mudar".
 - Formato:
 
   ```
-  > **Protocolo de otimização de tokens: ATIVO** · rodada <nome> · <n> agentes em curso · paralelo <p>
+  > **Protocolo de otimização de tokens: ATIVO** · rodada <nome> · <n> agentes em curso · paralelo <p> · previsão de entrega: DD/MM ~HH:MM
   ## Relatório de DD/MM HH:MM · próximo: DD/MM HH:MM
 
   (no relatório final, a primeira linha é "> **Protocolo de otimização de tokens: rodada <nome> encerrada**" e a
@@ -289,7 +293,7 @@ return { resultados: r.map((s) => String(s).slice(0, 400)), agentes }
 
 ## 14. Lista de conferência rápida
 
-- [ ] Cabeçalho "ATIVO" em toda resposta do orquestrador; `AGENTS.md` e cópia conferidos (`instalarNoProjeto.mjs`).
+- [ ] Cabeçalho "ATIVO", com a previsão de entrega, em toda resposta do orquestrador; `AGENTS.md` e cópia conferidos (`instalarNoProjeto.mjs`).
 - [ ] Orçamento com estimativa, teto, capacidade medida, aprendizados aplicados e brief, antes do primeiro agente.
 - [ ] Paralelo pela medição (`capacidade.mjs`), reservado e renovado a cada ~20 min; uma onda por workflow, medida de
       novo entre ondas; negociado se houver disputa (10 min sem resposta: esperar a expiração ou ondas menores).
@@ -305,6 +309,11 @@ return { resultados: r.map((s) => String(s).slice(0, 400)), agentes }
 ## Registro de aprendizados
 
 Cada entrada traz data, rodada, o que mudou, a evidência e como desfazer. A mais recente fica no topo.
+
+- **28/12/2026 · pedido do dono (versão 15).** O cabeçalho "ATIVO" passa a trazer a previsão de entrega da rodada (§1,
+  §11 e §14). Antes ela só aparecia no relatório de 50 min, e na rodada escala-2812 (keyonduty-app) o dono ficou sem
+  ela nas primeiras respostas; o relatório também não tinha sido agendado na abertura, como o §11 já manda. Para
+  desfazer: tire o campo do cabeçalho nos três trechos.
 
 - **28/12/2026 · versão 14.** Rodadas etapa-a-2812 e etapa-b-2812 (keyonduty-app): 11 revisores só leitura em 5 ondas,
   2,75 M, ~0,25 M por agente. A etapa B estourou (1,46 M contra teto de 0,34 M): a estimativa previa uma onda e foram
