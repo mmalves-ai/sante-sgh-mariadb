@@ -742,12 +742,12 @@ export class SuprimentosController {
   async historicoCsv(
     @Param('item') item: string,
     @Req() req: RequisicaoAutorizada,
-    @Res({ passthrough: true }) res: { setHeader(k: string, v: string): void },
+    @Res({ passthrough: true }) res: { header(k: string, v: string): unknown },
   ): Promise<string> {
     const h = await this.porta.historicoCompras(ctx(sessaoDe(req)), idDaRota(item));
     req.sghAlvo = { tabelaAlvo: 'pedido_compra_item', idAlvo: `item ${h.item} (csv)` };
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="historico-compras-${h.item}.csv"`);
+    res.header('Content-Type', 'text/csv; charset=utf-8');
+    res.header('Content-Disposition', `attachment; filename="historico-compras-${h.item}.csv"`);
     const linhas = h.compras.map((c) =>
       [c.data, c.fornecedorNome, c.nota, c.quantidade, c.unitario, c.custo, c.marca].map(csv).join(';'),
     );
@@ -827,15 +827,15 @@ export class SuprimentosController {
   async consumoCsv(
     @Query() q: Record<string, string>,
     @Req() req: RequisicaoAutorizada,
-    @Res({ passthrough: true }) res: { setHeader(k: string, v: string): void },
+    @Res({ passthrough: true }) res: { header(k: string, v: string): unknown },
   ): Promise<string> {
     const c = await this.consumo(q, req);
     req.sghAlvo = {
       tabelaAlvo: 'consumo_centro_custo',
       idAlvo: `${c.competencia.mes}/${c.competencia.ano} (csv)`,
     };
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader(
+    res.header('Content-Type', 'text/csv; charset=utf-8');
+    res.header(
       'Content-Disposition',
       `attachment; filename="consumo-${c.competencia.ano}-${c.competencia.mes}.csv"`,
     );

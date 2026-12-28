@@ -46,7 +46,7 @@ export interface ArmazemPacotesParceiro {
 }
 
 interface Resposta {
-  setHeader(k: string, v: string): void;
+  header(k: string, v: string): unknown;
 }
 
 /** Quem baixa: a sessão (usuário e estabelecimento) e o que vai à trilha. */
@@ -183,9 +183,9 @@ export class PacotesVisoesController {
         },
         id,
       );
-      res.setHeader('Content-Type', x.tipoMime);
-      res.setHeader('Content-Disposition', `attachment; filename="${x.nome}"`);
-      res.setHeader('X-Conteudo-Sha256', x.hash);
+      res.header('Content-Type', x.tipoMime);
+      res.header('Content-Disposition', `attachment; filename="${x.nome}"`);
+      res.header('X-Conteudo-Sha256', x.hash);
       return x.conteudo;
     } catch (e: unknown) {
       throw problemaDoCadastro(e);

@@ -456,6 +456,20 @@ describe('compras: cotação com rateio, vencedor e aprovação por alçada', ()
       expect(i.saldo + i.emPedido + i.sugestao).toBeGreaterThan(i.pontoPedido);
     }
   });
+  it('o consumo e o histórico de compras saem em CSV pela HTTP, com o nome do arquivo', async () => {
+    const s = await entrar('SINT.SUPERVISOR.ESTOQUE');
+    for (const [url, nome] of [
+      ['/suprimentos/consumo/csv?ano=2026&mes=6', 'consumo-2026-6.csv'],
+      ['/suprimentos/historico-compras/5001/csv', 'historico-compras-5001.csv'],
+    ] as const) {
+      const r = await get(s, url);
+      expect(r.statusCode, r.body).toBe(200);
+      expect(r.headers['content-type']).toContain('text/csv');
+      expect(r.headers['content-disposition']).toContain(nome);
+      expect(r.body).toContain(';quantidade;');
+    }
+  });
+
   it('o CSV neutraliza fórmula de planilha no texto (número negativo fica como está)', () => {
     expect(csv('=HYPERLINK("x")')).toBe(`"'=HYPERLINK(""x"")"`);
     expect(csv('+1')).toBe("'+1");
