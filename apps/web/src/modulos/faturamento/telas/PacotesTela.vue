@@ -8,6 +8,7 @@ import { SanteSelecao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { ErroApi } from '../../../casca/erros/problem-details.js';
 import { editarPacote, lerPacotes, novaChave } from '../api-faturamento.js';
 import AvisoFaturamento from '../componentes/AvisoFaturamento.vue';
 import ComposicaoPacote from '../componentes/ComposicaoPacote.vue';
@@ -22,6 +23,7 @@ const q = useQuery({ queryKey: ['faturamento', 'pacotes'], queryFn: () => lerPac
 const vazio = () => ({
   id: null as number | null,
   versao: undefined as number | undefined,
+  versaoPacote: undefined as number | undefined,
   convenio: '',
   codigo: '',
   nome: '',
@@ -49,6 +51,7 @@ function editar(p: PacoteLido) {
   novo.value = {
     id: p.id,
     versao: p.versao,
+    versaoPacote: p.versaoPacote,
     convenio: String(p.convenio),
     codigo: String(p.codigo),
     nome: p.nome,
@@ -70,6 +73,9 @@ async function enviar(e: Record<string, unknown>) {
     return true;
   } catch (x) {
     erro.value = x;
+    // Conflito com outra pessoa: relê a lista, para o próximo Editar abrir a versão atual.
+    if (x instanceof ErroApi && x.status === 409)
+      await qc.invalidateQueries({ queryKey: ['faturamento', 'pacotes'] });
     return false;
   }
 }
@@ -82,6 +88,7 @@ async function gravar() {
   const ok = await enviar({
     id: novo.value.id,
     versao: novo.value.versao,
+    versaoPacote: novo.value.versaoPacote,
     convenio: Number(novo.value.convenio),
     codigo: Number(novo.value.codigo),
     nome: novo.value.nome,
@@ -96,6 +103,7 @@ function desativar(p: PacoteLido) {
   return enviar({
     id: p.id,
     versao: p.versao,
+    versaoPacote: p.versaoPacote,
     convenio: p.convenio,
     codigo: p.codigo,
     nome: p.nome,

@@ -1192,6 +1192,57 @@ describe.skipIf(SEM_BANCO)('porta própria da conta do paciente (MariaDB, client
     expect(codigoDe(sem)).toBe('item-inexistente');
   });
 
+  it('pacote com dois acordos: a tela aberta por um não desfaz o item incluído pelo outro; só o valor não conflita', async () => {
+    const t = trilha('pacote_contrato');
+    const codigo = async (id: number) =>
+      Number((await lerUma('SELECT codigo FROM item_faturavel WHERE id = ?', [id]))?.['codigo']);
+    const semPreco = await codigo(ids.itemSemPreco);
+    const base = {
+      convenio: ids.fonte,
+      codigo: 82_080_001,
+      nome: 'PACOTE SINTETICO DOIS ACORDOS',
+      valor: 500,
+      fim: null,
+      itens: [{ codigo: semPreco, quantidade: 2 }],
+      ativo: true,
+    };
+    const gravar = (e: { id: number | null; inicio: string; [k: string]: unknown }) =>
+      porta.gravarSgh(c, t, (g) => g.editarPacote({ ...base, ...e, usuario: 'x' }));
+    const ler = async (id: number) => (await porta.pacotes(c)).find((x) => x.id === id)!;
+    const a = { id: await gravar({ id: null, inicio: '2027-01-01' }), inicio: '2027-01-01' };
+    const b = { id: await gravar({ id: null, inicio: '2027-06-01' }), inicio: '2027-06-01' };
+    const [telaA, telaB] = [await ler(a.id), await ler(b.id)];
+    const versoes = (x: typeof telaA) => ({ versao: x.versao, versaoPacote: x.versaoPacote });
+    // Uma linha por grupo de faturamento não aparece na tela: a edição não pode excluí-la.
+    await escrever(
+      `INSERT INTO pacote_item_incluso (pacote_id, sequencia, grupo_faturamento_id, quantidade_limite, criado_em)
+       SELECT ?, 900, MIN(id), 1, NOW(3) FROM grupo_faturamento`,
+      [telaA.pacoteId],
+    );
+    const novos = [
+      { codigo: semPreco, quantidade: 2 },
+      { codigo: 82_080_001, quantidade: 1 },
+    ];
+    await gravar({ ...b, ...versoes(telaB), itens: novos });
+    await expect(
+      gravar({ ...a, ...versoes(telaA), valor: 510 }),
+      'a lista velha de itens dá conflito',
+    ).rejects.toMatchObject({ problema: { status: 409, codigo: 'conflito-versao' } });
+    expect(await ler(a.id)).toMatchObject({ valor: 500, itens: novos });
+    // Dois usuários mudam só o valor, cada um no seu acordo: nenhum conflito e o pacote não muda de versão.
+    const [novaA, novaB] = [await ler(a.id), await ler(b.id)];
+    await gravar({ ...a, ...versoes(novaA), valor: 520, itens: novos });
+    await gravar({ ...b, ...versoes(novaB), valor: 530, itens: novos });
+    expect(await ler(a.id)).toMatchObject({ valor: 520, versaoPacote: novaA.versaoPacote, itens: novos });
+    expect(await ler(b.id)).toMatchObject({ valor: 530, itens: novos });
+    expect(
+      await lerUma(
+        'SELECT COUNT(*) AS n FROM pacote_item_incluso WHERE pacote_id = ? AND sequencia = 900 AND excluido_em IS NULL',
+        [telaA.pacoteId],
+      ),
+    ).toMatchObject({ n: 1 });
+  });
+
   it('pacote da rede: o estabelecimento grava só o valor da fonte pagadora; nome, situação e itens são recusados', async () => {
     const t = trilha('pacote_contrato');
     const semPreco = Number(

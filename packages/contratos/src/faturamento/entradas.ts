@@ -135,6 +135,8 @@ export const esquemaEditarPacote = z
     id: z.number().int().positive().nullable().default(null),
     /** A versão lida do acordo com o convênio: alterado por outra pessoa depois da leitura, a gravação dá conflito. */
     versao: z.number().int().positive().optional(),
+    /** A versão lida do pacote em si: o nome, a situação e os itens são comuns a todos os convênios do pacote. */
+    versaoPacote: z.number().int().positive().optional(),
     convenio: z.number().int().min(0),
     codigo: codigoItem,
     nome: texto(80).pipe(z.string().min(3)),

@@ -51,6 +51,7 @@ import { type EntradaTotalHonorario, simularReajusteItem } from '@sgh/dominio-pr
 import {
   type ContextoOperacao,
   definirOperacao,
+  erroConflitoVersao,
   ErroOperacao,
   garantirSequencia,
   type Leitor,
@@ -1046,7 +1047,7 @@ export class PortaFaturamentoPropria implements PortaFaturamento {
   pacotes(c: ContextoFaturamento): Promise<PacoteLido[]> {
     return this.ler(c, async (l, est) => {
       const r = await l.consultar<Linha>(
-        `SELECT pc.id AS contrato_id, pc.versao, p.id, pc.fonte_pagadora_id, p.codigo, p.descricao,
+        `SELECT pc.id AS contrato_id, pc.versao, p.versao AS versao_pacote, p.id, pc.fonte_pagadora_id, p.codigo, p.descricao,
                 COALESCE(pc.valor, p.valor, 0) AS valor, pc.vigencia_inicio, pc.vigencia_fim, p.situacao
            FROM pacote_contrato pc JOIN pacote p ON p.id = pc.pacote_id
           WHERE (p.estabelecimento_id = ? OR p.estabelecimento_id IS NULL)
@@ -1069,6 +1070,7 @@ export class PortaFaturamentoPropria implements PortaFaturamento {
         id: n(x['contrato_id']),
         pacoteId: n(x['id']),
         versao: n(x['versao']),
+        versaoPacote: n(x['versao_pacote']),
         convenio: n(x['fonte_pagadora_id']),
         codigo: codigoNumerico(x['codigo'], n(x['id'])),
         nome: texto(x['descricao']),
@@ -1724,19 +1726,25 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghFaturamento {
         [pacote],
         { teto: 5_000 },
       );
-      const ativos = atuais.filter((x) => x['excluido_em'] === null || x['excluido_em'] === undefined);
+      // Só as linhas de item, as que a tela lê e devolve: a linha por grupo de faturamento não aparece nela e fica.
+      const ativos = atuais.filter((x) => (x['excluido_em'] ?? null) === null && nn(x['item_faturavel_id']));
+      const mesmaSituacao = (pa?.['situacao'] === 'ativo') === p.ativo;
+      const mesmosItens =
+        ativos.length === itens.length &&
+        itens.every((i) =>
+          ativos.some(
+            (x) => nn(x['item_faturavel_id']) === i.item && (n(x['quantidade_limite']) || 1) === i.quantidade,
+          ),
+        );
+      const mudouPacote = String(pa?.['descricao'] ?? '') !== p.nome || !mesmaSituacao || !mesmosItens;
+      // O nome, a situação e os itens valem para todos os convênios do pacote: a tela aberta por outro convênio não
+      // desfaz o que alguém mudou depois da leitura. Quem só muda o valor do acordo não entra em conflito.
+      if (mudouPacote && p.versaoPacote !== undefined && p.versaoPacote !== n(pa?.['versao']))
+        throw erroConflitoVersao(['versaoPacote']);
       // Pacote da rede (sem estabelecimento): nome, situação e itens são comuns a todos os estabelecimentos e a todas
       // as fontes pagadoras. Daqui só se grava o valor e a vigência da fonte pagadora; mudar o pacote em si é recusado.
       if (pa?.['estabelecimento_id'] === null || pa?.['estabelecimento_id'] === undefined) {
-        const mesmaSituacao = (pa?.['situacao'] === 'ativo') === p.ativo;
-        const mesmosItens =
-          ativos.length === itens.length &&
-          itens.every((i) =>
-            ativos.some(
-              (x) => nn(x['item_faturavel_id']) === i.item && Number(x['quantidade_limite']) === i.quantidade,
-            ),
-          );
-        if (String(pa?.['descricao'] ?? '') !== p.nome || !mesmaSituacao || !mesmosItens)
+        if (mudouPacote)
           throw recusa(
             'pacote-da-rede',
             'Este pacote é da rede: daqui só se altera o valor e a vigência da fonte pagadora. O nome, a situação e os itens inclusos são mantidos pela administração da rede.',
@@ -1744,6 +1752,7 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghFaturamento {
           );
         return contrato;
       }
+      if (!mudouPacote) return contrato;
       await tx.alterar('pacote', pacote, n(pa['versao']), {
         descricao: p.nome,
         situacao: p.ativo ? 'ativo' : 'suspenso',

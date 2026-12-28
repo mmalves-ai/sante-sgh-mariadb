@@ -7,6 +7,7 @@ import { SanteSelecao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { ErroApi } from '../../../casca/erros/problem-details.js';
 import { editarRegra, lerRegras, novaChave } from '../api-faturamento.js';
 import AvisoFaturamento from '../componentes/AvisoFaturamento.vue';
 import ErroFaturamento from '../componentes/ErroFaturamento.vue';
@@ -26,6 +27,10 @@ const vazia = () => ({
   nome: '',
   exige: 'senha' as string,
   grupos: [] as string[],
+  // Sem campo na tela: voltam como vieram, para a edição não alargar nem reativar a regra.
+  tipoConta: null as string | null,
+  codigos: [] as number[],
+  ativa: true,
   bloqueia: false,
   inicio: '',
   fim: '',
@@ -53,6 +58,9 @@ function editar(r: RegraLida) {
     nome: r.nome,
     exige: r.exige,
     grupos: [...r.seletor.grupos],
+    tipoConta: r.seletor.tipoConta,
+    codigos: [...r.seletor.codigos],
+    ativa: r.ativa,
     bloqueia: r.bloqueiaFechamento,
     inicio: r.inicio.slice(0, 10),
     fim: r.fim ? r.fim.slice(0, 10) : '',
@@ -72,6 +80,9 @@ async function enviar(
     return true;
   } catch (e) {
     erro.value = e;
+    // Conflito com outra pessoa: relê a lista, para o próximo Editar abrir a versão atual.
+    if (e instanceof ErroApi && e.status === 409)
+      await qc.invalidateQueries({ queryKey: ['faturamento', 'regras'] });
     return false;
   }
 }
@@ -81,14 +92,18 @@ async function gravar() {
       convenio: Number(nova.value.convenio),
       nome: nova.value.nome,
       exige: nova.value.exige,
-      seletor: { grupos: nova.value.grupos },
+      seletor: {
+        tipoConta: nova.value.tipoConta,
+        grupos: nova.value.grupos,
+        codigos: nova.value.codigos,
+      },
       bloqueiaFechamento: nova.value.bloqueia,
       inicio: nova.value.inicio || apoio.data.value?.hoje,
       fim: nova.value.fim || null,
     },
     nova.value.id,
     nova.value.versao,
-    true,
+    nova.value.ativa,
   );
   if (ok) nova.value = vazia();
 }
@@ -99,10 +114,7 @@ function alternar(r: RegraLida) {
       convenio: r.convenio,
       nome: r.nome,
       exige: r.exige,
-      seletor: {
-        grupos: r.seletor.grupos,
-        ...(r.seletor.codigos.length ? { codigos: r.seletor.codigos } : {}),
-      },
+      seletor: r.seletor,
       bloqueiaFechamento: r.bloqueiaFechamento,
       inicio: r.inicio.slice(0, 10),
       fim: r.fim ? r.fim.slice(0, 10) : null,
