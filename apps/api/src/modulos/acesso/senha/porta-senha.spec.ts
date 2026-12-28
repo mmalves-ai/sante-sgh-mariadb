@@ -97,7 +97,7 @@ describe('porta de senha (argon2id)', () => {
     const op = OPERACOES_SENHA.redefinicao;
     expect(op.nome).toBe(OPERACAO_REDEFINIR_SENHA);
     expect(op.critica).toBe(true);
-    expect([...op.tabelas]).toEqual(['credencial_usuario', 'historico_senha']);
+    expect([...op.tabelas]).toEqual(['credencial_usuario', 'historico_senha', 'usuario']);
     const r = await op.gravar(tx, { login: 'u', resumo, tipo: 'redefinicao' }, {} as ContextoOperacao);
     expect(r).toEqual({ idUsuario: 7 });
     expect(escritas.map((e) => `${e.acao}:${e.tabela}`)).toEqual([
@@ -118,6 +118,29 @@ describe('porta de senha (argon2id)', () => {
       responsavel_usuario_id: 3,
     });
     expect(JSON.stringify(escritas)).not.toContain('Nova#2027x');
+  });
+
+  it('a troca pela própria pessoa tira a marca de troca da conta; a redefinição pelo gestor não mexe nela', async () => {
+    const resumo = await cifrar('Nova#2027x');
+    const contas: unknown[] = [];
+    const tx = {
+      ...leitor({ usuario: 7 }),
+      contexto: { usuario: 7, estabelecimento: 2 } as ContextoOperacao,
+      consultarParaAtualizar: (sql: string) =>
+        Promise.resolve([
+          /exige_troca_senha/.test(sql) ? { id: 7, versao: 3, exige_troca_senha: 1 } : { id: 11, versao: 4 },
+        ]),
+      alterar: (tabela: string, id: number, versao: number, valores: unknown) => {
+        if (tabela === 'usuario') contas.push({ id, versao, valores });
+        return Promise.resolve(versao + 1);
+      },
+      incluir: () => Promise.resolve(99),
+    } as unknown as TxOperacao;
+    const ctx = {} as ContextoOperacao;
+    await OPERACOES_SENHA.redefinicao.gravar(tx, { login: 'u', resumo, tipo: 'redefinicao' }, ctx);
+    expect(contas).toEqual([]);
+    await OPERACOES_SENHA.troca.gravar(tx, { login: 'u', resumo, tipo: 'troca' }, ctx);
+    expect(contas).toEqual([{ id: 7, versao: 3, valores: { exige_troca_senha: false } }]);
   });
 
   it('a entrada recusa resumo fora do argon2id', () => {

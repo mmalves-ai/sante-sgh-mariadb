@@ -18,7 +18,16 @@
 //   CLIENTE (acao_sistema), com a segregação de sempre.
 // Nenhum log leva login, nome ou senha: só códigos e contagens.
 import { ESCOPOS_SEM_RESTRICAO, esquemaCodigoEstabelecimento } from '@sgh/contratos';
-import { conferirSenha, type PerfilConcedido, type PermissaoDoPerfil } from '@sgh/dominio-acesso';
+import {
+  ALGORITMO_SENHA_MIGRADA,
+  conferirSenha,
+  conferirSenhaMigrada,
+  FORMULAS_SENHA_MIGRADA,
+  formulasSenhaMigrada,
+  type FormulaSenhaMigrada,
+  type PerfilConcedido,
+  type PermissaoDoPerfil,
+} from '@sgh/dominio-acesso';
 import type { Ambiente, EstadoPool, Leitor, Linha } from '@sgh/nucleo';
 import type { DadosAutorizacao, EscoposAcesso } from '../autorizacao/servico-autorizacao.js';
 import type { FonteAcesso } from './fonte-acesso.js';
@@ -89,6 +98,8 @@ export class FonteAcessoPropria implements FonteAcesso {
     readonly rede: string,
     private readonly aviso: AvisoFonte = () => {},
     private readonly agora: () => number = () => Date.now(),
+    /** Fórmulas da senha migrada: a fixada no ambiente (FORMULA_SENHA_MIGRADA) ou todas as candidatas. */
+    private readonly formulas: readonly FormulaSenhaMigrada[] = FORMULAS_SENHA_MIGRADA,
   ) {}
 
   get estabelecimentos(): readonly { readonly codigo: string }[] {
@@ -168,7 +179,7 @@ export class FonteAcessoPropria implements FonteAcesso {
               `SELECT u.id, u.login, u.nome, u.nome_social, u.situacao, u.bloqueado_em, u.expira_em,
                       u.exige_troca_senha,
                       c.id AS credencial, c.resumo_senha, c.troca_obrigatoria, c.senha_alterada_em,
-                      c.expira_em AS credencial_expira_em
+                      c.expira_em AS credencial_expira_em, c.algoritmo, c.sal_origem, c.origem AS credencial_origem
                  FROM usuario u
                  JOIN usuario_estabelecimento ue
                    ON ue.usuario_id = u.id AND ue.estabelecimento_id = ? AND ue.excluido_em IS NULL
@@ -191,10 +202,29 @@ export class FonteAcessoPropria implements FonteAcesso {
       await conferirSenha(senha, null);
       return { desfecho: 'credencial-invalida' };
     }
-    if (!(await conferirSenha(senha, String(linha['resumo_senha']))))
-      return { desfecho: 'credencial-invalida' };
+    if (!(await this.senhaConfere(senha, linha))) return { desfecho: 'credencial-invalida' };
     if (!conta.ativo || conta.bloqueado) return { desfecho: 'conta-impedida', conta };
     return { desfecho: 'ok', conta };
+  }
+
+  /**
+   * A senha digitada contra a credencial guardada, pelo algoritmo dela. A migrada guarda o argon2id do resumo da ORIGEM:
+   * confere pela fórmula da origem, nunca direto (direto, o próprio resumo da origem entraria como senha). Algoritmo que
+   * o sistema não confere: recusa, com o custo de uma conferência (o gestor redefine).
+   */
+  private async senhaConfere(senha: string, l: Linha): Promise<boolean> {
+    const algoritmo = String(l['algoritmo'] ?? 'argon2id');
+    const resumo = String(l['resumo_senha']);
+    if (algoritmo === 'argon2id') return conferirSenha(senha, resumo);
+    if (algoritmo !== ALGORITMO_SENHA_MIGRADA) {
+      await conferirSenha(senha, null);
+      return false;
+    }
+    const sal = l['sal_origem'] === null || l['sal_origem'] === undefined ? null : String(l['sal_origem']);
+    const formula = await conferirSenhaMigrada(senha, sal, resumo, this.formulas);
+    // Só o nome da fórmula: é o que confirma a da origem, para fixá-la no ambiente.
+    if (formula) this.aviso('senha migrada conferida', { cliente: this.cliente, formula });
+    return formula !== null;
   }
 
   private contaDe(l: Linha): ContaAcesso {
@@ -202,6 +232,13 @@ export class FonteAcessoPropria implements FonteAcesso {
     const expira = data(l['expira_em']);
     const credencialExpira = data(l['credencial_expira_em']);
     const semCifra = l['credencial'] === null || l['credencial'] === undefined;
+    const migrada = semCifra
+      ? null
+      : l['algoritmo'] === ALGORITMO_SENHA_MIGRADA
+        ? ('a-regravar' as const)
+        : l['credencial_origem'] === 'migracao' && bool(l['troca_obrigatoria'])
+          ? ('regravada' as const)
+          : null;
     return {
       login: String(l['login']),
       id: num(l['id']),
@@ -215,6 +252,7 @@ export class FonteAcessoPropria implements FonteAcesso {
         (bool(l['troca_obrigatoria']) ||
           bool(l['exige_troca_senha']) ||
           (credencialExpira !== null && credencialExpira.getTime() <= agora)),
+      ...(migrada ? { senhaMigrada: migrada } : {}),
     };
   }
 
@@ -576,7 +614,14 @@ export async function criarFonteAcessoPropria(
   if (!cliente) throw new Error('CLIENTE_PADRAO ausente: a fonte própria lê o banco desse cliente.');
   const rede = lerRedePadrao(env);
   if (!rede) throw new Error('REDE_PADRAO ausente: a fonte própria atende a rede padrão do ambiente.');
-  const fonte = new FonteAcessoPropria(nucleo, cliente, rede, aviso);
+  const fonte = new FonteAcessoPropria(
+    nucleo,
+    cliente,
+    rede,
+    aviso,
+    () => Date.now(),
+    formulasSenhaMigrada(env),
+  );
   await fonte.carregar();
   return fonte;
 }

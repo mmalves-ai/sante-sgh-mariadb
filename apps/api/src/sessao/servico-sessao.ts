@@ -305,9 +305,11 @@ export interface ConfigServicoSessao {
   readonly identidade?: GanchoIdentidade;
   /**
    * Só o segundo fator do aplicativo (código e política), quando a credencial é da própria fonte de acesso: no banco do
-   * cliente a senha, a troca obrigatória e o bloqueio são conferidos por ela. Sem ele, vale o da `identidade`.
+   * cliente a senha, a troca obrigatória e o bloqueio são conferidos por ela. Sem ele, vale o da `identidade`. O
+   * `regravar` só é usado na primeira entrada com a senha migrada (converte para argon2id).
    */
-  readonly segundoFatorAplicativo?: Pick<GanchoIdentidade, 'segundoFatorNoLogin'>;
+  readonly segundoFatorAplicativo?: Pick<GanchoIdentidade, 'segundoFatorNoLogin'> &
+    Partial<Pick<GanchoIdentidade, 'regravar'>>;
   /** Troca e redefinição de senha (argon2id, pelo Executor do núcleo). Sem ela, a troca fica indisponível. */
   readonly senha?: PortaSenha;
   /**
@@ -428,7 +430,8 @@ export class ServicoSessao {
   private readonly reautenticarAtor: ConfigServicoSessao['reautenticarAtor'] | null;
   private readonly aoEncerrarComo: ConfigServicoSessao['aoEncerrarComo'] | null;
   private readonly identidade: GanchoIdentidade | null;
-  private readonly fatorAplicativo: Pick<GanchoIdentidade, 'segundoFatorNoLogin'> | null;
+  private readonly fatorAplicativo:
+    (Pick<GanchoIdentidade, 'segundoFatorNoLogin'> & Partial<Pick<GanchoIdentidade, 'regravar'>>) | null;
   private readonly portaSenha: PortaSenha | null;
   private readonly cliente: string | null;
   private readonly plataforma: FontePlataforma | null;
@@ -810,7 +813,8 @@ export class ServicoSessao {
         }
       }
       const auth = await this.fonte.autenticar(estabelecimento, login, senha);
-      return { auth, pelaForte: false };
+      const migrada = auth.desfecho === 'ok' && auth.conta.senhaMigrada !== undefined;
+      return { auth, pelaForte: false, ...(migrada ? { migrada } : {}) };
     } catch {
       throw new ErroSessao('indisponivel', INDISPONIVEL);
     }
@@ -933,8 +937,10 @@ export class ServicoSessao {
     );
     await this.armazem.apagar(chaveTent);
     // Regra 2: a senha do legado conferiu: regrava no esquema forte (falha só avisa; a próxima entrada tenta de novo).
-    if (!pelaForte && this.identidade) {
-      await this.identidade.regravar(
+    // Com o banco, só a senha migrada se regrava (as demais já nascem em argon2id).
+    const regravador = this.identidade ?? (conta.senhaMigrada === 'a-regravar' ? this.fatorAplicativo : null);
+    if (!pelaForte && regravador?.regravar) {
+      await regravador.regravar(
         {
           rede,
           hospital: estabelecimento,

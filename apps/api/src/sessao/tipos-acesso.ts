@@ -21,6 +21,11 @@ export interface ContaAcesso {
   readonly semCifra: boolean;
   /** credencial_usuario.troca_obrigatoria: a sessão abre só para trocar a senha. */
   readonly trocaObrigatoria: boolean;
+  /**
+   * Senha migrada do sistema de origem, ainda não trocada pela pessoa: 'a-regravar' (conferida pela fórmula da origem)
+   * ou 'regravada' (já em argon2id). A entrada só abre para a troca. Ausente: senha do próprio sistema.
+   */
+  readonly senhaMigrada?: 'a-regravar' | 'regravada';
   // Sem marca de "administrador da plataforma" aqui: a conta do cliente nunca vira "pode tudo" por coluna do
   // banco do cliente (decisão do dono 2026-11-20, b). O ator da plataforma é AtorPlataforma, abaixo.
 }

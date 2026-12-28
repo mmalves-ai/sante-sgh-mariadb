@@ -172,6 +172,17 @@ async function gravarSenha(tx: TxOperacao, e: EntradaSenha): Promise<{ idUsuario
   };
   if (atual) await tx.alterar('credencial_usuario', Number(atual.id), Number(atual.versao), valores);
   else await tx.incluir('credencial_usuario', { usuario_id: idUsuario, ...valores });
+  // A pessoa escolheu a senha: a marca da conta (posta na criação ou na carga) também sai; senão, toda entrada
+  // seguinte voltaria a exigir a troca.
+  if (!redefinicao) {
+    const [conta] = await tx.consultarParaAtualizar<{
+      id: number;
+      versao: number;
+      exige_troca_senha: unknown;
+    }>('SELECT id, versao, exige_troca_senha FROM usuario WHERE id = ?', [idUsuario]);
+    if (conta && Number(conta.exige_troca_senha) === 1)
+      await tx.alterar('usuario', idUsuario, Number(conta.versao), { exige_troca_senha: false });
+  }
   await tx.incluir('historico_senha', {
     usuario_id: idUsuario,
     operacao: atual ? 'alteracao' : 'inclusao',
@@ -187,7 +198,7 @@ async function gravarSenha(tx: TxOperacao, e: EntradaSenha): Promise<{ idUsuario
 const operacaoSenha = (nome: string) =>
   definirOperacao<EntradaSenha, { idUsuario: number }>({
     nome,
-    tabelas: ['credencial_usuario', 'historico_senha'],
+    tabelas: ['credencial_usuario', 'historico_senha', 'usuario'],
     entrada: entradaSenha,
     acao: 'alteracao',
     critica: true,

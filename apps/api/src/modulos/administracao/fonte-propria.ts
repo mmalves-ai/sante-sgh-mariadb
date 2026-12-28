@@ -1676,8 +1676,11 @@ export class FonteAdministracaoPropria implements FonteAdministracao {
       const onde = ['t.estabelecimento_id = ?', 't.ocorrido_em >= ?', 't.ocorrido_em < ?'];
       const p: unknown[] = [est, f.inicio, f.fimExclusivo];
       if (f.usuario) {
-        onde.push('u.login = ?');
-        p.push(f.usuario);
+        // O administrador da plataforma grava pela conta técnica: a pessoa é o ator da linha ("plataforma:login").
+        onde.push(
+          "(u.login = ? OR JSON_VALUE(t.dados_depois, '$.dados.ator') IN (?, CONCAT('plataforma:', ?)))",
+        );
+        p.push(f.usuario, f.usuario, f.usuario);
       }
       if (f.evento) {
         onde.push('(t.acao = ? OR t.entidade = ?)');

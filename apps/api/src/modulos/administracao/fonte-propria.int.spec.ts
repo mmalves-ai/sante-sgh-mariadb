@@ -317,6 +317,22 @@ describe.skipIf(SEM_BANCO)('fonte própria da administração (MariaDB, cliente 
     console.info(`[02-05] ${r.length} leituras sem erro; ${l.total} usuários do estabelecimento sintético`);
   });
 
+  it('a trilha filtrada pelo login do administrador da plataforma acha o que ele gravou pela conta técnica', async () => {
+    // Um ator por execução: a trilha é imutável, e a linha da execução anterior pode continuar lá.
+    const ator = `sint.adm${Date.now()}`;
+    await nucleo.escrever({ cliente: CLIENTE, correlacao: 'preparo-l0205-ator' }, (e) =>
+      e.inserir(
+        `INSERT INTO trilha_auditoria (estabelecimento_id, usuario_id, ocorrido_em, acao, entidade, entidade_id, dados_depois, criado_em)
+         VALUES (?, ?, '2026-01-15 10:00:00', 'alteracao', 'usuario', ?, ?, NOW(3))`,
+        [m.est, m.gestor, m.alvo, JSON.stringify({ dados: { ator: `plataforma:${ator}` } })],
+      ),
+    );
+    const filtro = { hospital: P, inicio: '2026-01-15', fimExclusivo: '2026-01-16', limite: 10 };
+    const achadas = await fonte.trilha(c, { ...filtro, usuario: ator });
+    expect(achadas.map((x) => x.atorReal)).toEqual([`plataforma:${ator}`]);
+    expect(await fonte.trilha(c, { ...filtro, usuario: `${ator}x` })).toEqual([]);
+  });
+
   it('bloquear e desbloquear: situação, versão e trilha; a si mesmo, repetido e outro estabelecimento recusados', async () => {
     const antes = await ler<{ versao: number }>('SELECT versao FROM usuario WHERE id = ?', [m.alvo]);
     expect(
