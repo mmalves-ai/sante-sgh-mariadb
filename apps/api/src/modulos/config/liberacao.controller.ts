@@ -290,7 +290,7 @@ export class LiberacaoController {
     const r = await this.conferencia(rede, hospital)(tipo, chave);
     if (!r) return p.justificativa;
     if (!r.confirmavel || !p.motivoConfirmacao) this.recusar(r);
-    return justificativaComAlerta(p.justificativa, p.motivoConfirmacao!, r.motivo);
+    return justificativaComAlerta(p.justificativa, p.motivoConfirmacao!, r.alertas ?? r.motivo);
   }
 
   /** Pré-requisitos do recurso (sobre o estado relido na transação): ligar com falta é recusado (409). */

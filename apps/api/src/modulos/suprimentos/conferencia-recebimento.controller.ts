@@ -48,8 +48,18 @@ export class ConferenciaRecebimentoController {
 
   @Get('pedido/:ano/:doc')
   @Permissao('suprimentos.nota.ler')
-  esperados(@Param('ano') ano: string, @Param('doc') doc: string, @Req() req: RequisicaoAutorizada) {
-    return this.porta.esperadosDoPedido(sessaoDe(req).porta, idDaRota(ano), idDaRota(doc));
+  esperados(
+    @Param('ano') ano: string,
+    @Param('doc') doc: string,
+    @Query('fornecedor') fornecedor: string | undefined,
+    @Req() req: RequisicaoAutorizada,
+  ) {
+    return this.porta.esperadosDoPedido(
+      sessaoDe(req).porta,
+      idDaRota(ano),
+      idDaRota(doc),
+      fornecedor ? idDaRota(fornecedor) : null,
+    );
   }
 
   @Get(':id')

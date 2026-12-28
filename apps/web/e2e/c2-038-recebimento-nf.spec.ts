@@ -71,7 +71,7 @@ async function simularConferencias(page: Page, estado: Estado) {
     const id = Number(/conferencias-recebimento\/(\d+)/.exec(caminho)?.[1] ?? 0);
     const conf = estado.confs.find((c) => c.id === id);
     if (req.method() === 'GET') {
-      if (caminho.includes('/pedido/')) return json(rota, []);
+      if (caminho.includes('/pedido/')) return json(rota, { fornecedor: 1, itens: [] });
       if (id) return conf ? json(rota, conf) : json(rota, { title: 'Conferência inexistente' }, 404);
       const situacao = url.searchParams.get('situacao');
       return json(

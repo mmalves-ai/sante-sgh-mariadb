@@ -72,6 +72,39 @@ export function conferirVencedoraDoContrato(
     : null;
 }
 
+/**
+ * O item que já tem entrega recebida continua com quem entregou entre os vencedores: para comprar o que falta de outro
+ * fornecedor, escolha os dois. Tirar quem entregou deixaria a nota lançada sem dono no pedido.
+ */
+export function conferirVencedoraComEntrega(
+  propostas: readonly Pick<PropostaCotacao, 'id' | 'fornecedor'>[],
+  escolhidas: readonly number[],
+  jaEntregaram: readonly number[],
+): RecusaSuprimentos | null {
+  const ficam = new Set(propostas.filter((p) => escolhidas.includes(p.id)).map((p) => p.fornecedor));
+  return jaEntregaram.every((f) => ficam.has(f))
+    ? null
+    : recusa(
+        'item-ja-recebido',
+        'Este item já tem nota recebida de outro fornecedor. Mantenha quem já entregou entre os vencedores ou estorne a nota antes.',
+        ['vencedoras'],
+      );
+}
+
+/** O pedido com empenho em vigor é do credor do empenho: não passa a outro fornecedor. */
+export function conferirTrocaComEmpenho(
+  credorDoEmpenho: number | null,
+  novoFornecedor: number,
+): RecusaSuprimentos | null {
+  return credorDoEmpenho === null || credorDoEmpenho === novoFornecedor
+    ? null
+    : recusa(
+        'pedido-empenhado',
+        'O pedido tem empenho em nome de outro fornecedor. Anule o empenho antes de passar o pedido ao novo vencedor.',
+        ['vencedoras'],
+      );
+}
+
 /** Os vencedores de um item (rateio legítimo); vazio não é vencedor nem perdedor. */
 export function vencedoresDoItem(
   propostas: readonly PropostaCotacao[],

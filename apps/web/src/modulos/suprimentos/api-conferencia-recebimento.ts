@@ -135,8 +135,11 @@ async function postar<T>(url: string, corpo: unknown, chave: string): Promise<T>
 export const listarConferencias = (situacao: SituacaoConferencia | null) =>
   ler<ConferenciaResumoTela[]>(situacao ? `${S}?situacao=${situacao}` : S);
 export const lerConferencia = (id: number) => ler<ConferenciaDetalheTela>(`${S}/${id}`);
-export const esperadosDoPedido = (ano: number, doc: number) =>
-  ler<EsperadoDoPedidoTela[]>(`${S}/pedido/${ano}/${doc}`);
+/** Os itens a receber do fornecedor da entrega; sem ele, a API o descobre quando o pedido é de um só. */
+export const esperadosDoPedido = (ano: number, doc: number, fornecedor: number | null) =>
+  ler<{ readonly fornecedor: number; readonly itens: readonly EsperadoDoPedidoTela[] }>(
+    `${S}/pedido/${ano}/${doc}${fornecedor ? `?fornecedor=${fornecedor}` : ''}`,
+  );
 export const registrarConferencia = (e: NovaConferencia, chave: string) =>
   postar<ResultadoConferenciaTela>(S, e, chave);
 export const validarConferencia = (id: number, justificativa: string | null, chave: string) =>

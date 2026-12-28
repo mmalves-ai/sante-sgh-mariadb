@@ -116,11 +116,17 @@ async function trazerPedido(): Promise<void> {
   erro.value = null;
   mensagem.value = null;
   try {
-    const r = await esperadosDoPedido(Number(pedidoAno.value), Number(pedidoDoc.value));
+    const { fornecedor: daEntrega, itens: r } = await esperadosDoPedido(
+      Number(pedidoAno.value),
+      Number(pedidoDoc.value),
+      Number(fornecedor.value) || null,
+    );
+    fornecedor.value = String(daEntrega);
     if (!r.length) mensagem.value = k('pedidoSemSaldo');
     pedidoTrazido.value = {
       ano: pedidoAno.value,
       doc: pedidoDoc.value,
+      fornecedor: fornecedor.value,
       saldos: new Map(r.map((e) => [e.item, e.esperada])),
       nomes: new Map(r.map((e) => [e.item, e.nome])),
     };
@@ -130,6 +136,12 @@ async function trazerPedido(): Promise<void> {
   } catch (x) {
     erro.value = x;
   }
+}
+/** Trocou o fornecedor com o pedido já trazido: os itens da entrega são outros. */
+async function trocarFornecedor(): Promise<void> {
+  const p = pedidoTrazido.value;
+  if (!p || p.fornecedor === fornecedor.value || !(Number(fornecedor.value) > 0)) return;
+  if (p.ano === pedidoAno.value && p.doc === pedidoDoc.value) await trazerPedido();
 }
 
 const paraConferir = computed<ItemParaConferir[]>(() =>
@@ -152,18 +164,20 @@ const recusa = computed(() =>
 );
 /**
  * O pedido trazido: a mesma regra do servidor (o esperado é o saldo; item fora do pedido é produto errado; o item do
- * pedido retirado da lista entra como falta). Vale só enquanto o ano e o número na tela são os do pedido trazido.
+ * pedido retirado da lista entra como falta). Vale só enquanto o ano, o número e o fornecedor na tela são os do pedido trazido.
  */
 const pedidoTrazido = ref<{
   ano: string;
   doc: string;
+  fornecedor: string;
   saldos: Map<number, number>;
   nomes: Map<number, string>;
 } | null>(null);
 const saldosPedido = computed(() =>
   pedidoTrazido.value &&
   pedidoTrazido.value.ano === pedidoAno.value &&
-  pedidoTrazido.value.doc === pedidoDoc.value
+  pedidoTrazido.value.doc === pedidoDoc.value &&
+  pedidoTrazido.value.fornecedor === fornecedor.value
     ? pedidoTrazido.value.saldos
     : null,
 );
@@ -311,7 +325,13 @@ async function cancelar(): Promise<void> {
         <SanteSelecao v-model="tipo" :rotulo="k('tipo')" :opcoes="opcoesTipo" data-testid="conf-tipo" />
         <span class="campo">
           <label for="conf-forn">{{ k('fornecedor') }}</label>
-          <input id="conf-forn" v-model="fornecedor" inputmode="numeric" data-testid="conf-fornecedor" />
+          <input
+            id="conf-forn"
+            v-model="fornecedor"
+            inputmode="numeric"
+            data-testid="conf-fornecedor"
+            @change="trocarFornecedor"
+          />
         </span>
         <SanteSelecao v-model="local" :rotulo="k('local')" :opcoes="opcoesLocais" data-testid="conf-local" />
       </div>

@@ -407,4 +407,60 @@ describe.skipIf(SEM_BANCO)('recebimento por nota fiscal: conferência física e 
       'divergencia-sem-justificativa',
     );
   });
+
+  it('cotação dividida: cada fornecedor traz e confere só os itens que venceu', async () => {
+    const op = (operacao: string, corpo: object) =>
+      estoque.executar(
+        c as unknown as ContextoSuprimentos,
+        `suprimentos.${operacao}` as never,
+        corpo as never,
+        { ...(c as unknown as ContextoSuprimentos), chaveIdempotencia: k() },
+      );
+    const p = await op('criarPedido', {
+      centroCusto: m.centroCusto,
+      fornecedores: [m.fornecedor, m.fornecedor2],
+      itens: [
+        { item: m.insumo, quantidade: 3 },
+        { item: m.insumoOpme, quantidade: 2 },
+      ],
+    });
+    const pedido = { ano: Number(p.resultado['ano']), doc: Number(p.resultado['doc']) };
+    const lido = await estoque.pedido(c as unknown as ContextoSuprimentos, pedido.ano, pedido.doc);
+    for (const [seq, item, fornecedor] of [
+      [1, m.insumo, m.fornecedor],
+      [2, m.insumoOpme, m.fornecedor2],
+    ] as const) {
+      const x = lido!.propostas.find((y) => y.item === item && y.fornecedor === fornecedor)!;
+      await op('registrarProposta', { pedido, proposta: x.id, valorUnitario: 5 });
+      await op('definirVencedorCotacao', {
+        pedido,
+        item,
+        seq,
+        vencedoras: [x.id],
+        justificativa: 'Venceu este item na cotação',
+      });
+    }
+    const esperados = (f: number | null) => conf.esperadosDoPedido(c, pedido.ano, pedido.doc, f);
+    expect(await codigoDe(esperados(null))).toBe('fornecedor-da-entrega');
+    const f1 = await esperados(m.fornecedor);
+    expect(f1.fornecedor).toBe(m.fornecedor);
+    expect(f1.itens.map((i) => [i.item, i.esperada])).toEqual([[m.insumo, 3]]);
+    expect((await esperados(m.fornecedor2)).itens.map((i) => i.item)).toEqual([m.insumoOpme]);
+    // A lista que a leitura traz, contada certa, é gravada sem divergência.
+    const r = await conf.registrar(
+      c,
+      entrada({
+        pedido,
+        itens: f1.itens.map((i) => ({
+          item: i.item,
+          esperada: i.esperada,
+          conferida: i.esperada,
+          lote: `${m.marca}C38R`,
+          validade: '2030-06-30',
+        })),
+      }),
+      k(),
+    );
+    expect(r).toMatchObject({ situacao: 'conferida', divergentes: 0 });
+  });
 });

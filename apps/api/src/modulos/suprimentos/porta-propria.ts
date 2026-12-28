@@ -52,6 +52,8 @@ import {
   type EscopoEstoque,
   exigeJustificativa,
   faixaDoValor,
+  conferirTrocaComEmpenho,
+  conferirVencedoraComEntrega,
   conferirVencedoraDoContrato,
   custoEntradaNota,
   planejarVencedor,
@@ -3260,6 +3262,22 @@ async function definirVencedorCotacao(tx: TxOperacao, est: number, e: DefinirVen
       doContrato ? n(doContrato['empresa_fornecedora_id']) : null,
     ),
   );
+  // Quem já entregou o item (nota confirmada, não estornada) não sai dos vencedores.
+  const entregaram = await tx.consultar<Linha>(
+    `SELECT DISTINCT ne.empresa_fornecedora_id AS fornecedor
+       FROM pedido_compra_item pi
+       JOIN nota_entrada_item ni ON ni.pedido_compra_item_id = pi.id AND ni.excluido_em IS NULL
+       JOIN nota_entrada ne ON ne.id = ni.nota_entrada_id AND ne.situacao = 'confirmada' AND ne.excluido_em IS NULL
+      WHERE pi.pedido_compra_id = ? AND pi.sequencia = ? AND pi.excluido_em IS NULL`,
+    [n(pedido['id']), e.seq],
+  );
+  recusar(
+    conferirVencedoraComEntrega(
+      propostas,
+      e.vencedoras,
+      entregaram.map((r) => n(r['fornecedor'])),
+    ),
+  );
   if (
     exigeJustificativa(propostas, e.item, e.seq, e.vencedoras) &&
     (e.justificativa ?? '').trim().length < 10
@@ -3306,10 +3324,16 @@ async function definirVencedorCotacao(tx: TxOperacao, est: number, e: DefinirVen
     await fornecedoresDoPedido(tx, n(pedido['id']), doPedido),
     atuais.map((r) => n(r['insumo_id'])),
   );
-  if (unico !== null && unico !== doPedido)
+  if (unico !== null && unico !== doPedido) {
+    const empenho = await tx.uma<Linha>(
+      "SELECT empresa_fornecedora_id FROM empenho WHERE id = ? AND situacao <> 'anulado' AND excluido_em IS NULL",
+      [numeroOuNulo(pedido['empenho_id'])],
+    );
+    recusar(conferirTrocaComEmpenho(empenho ? n(empenho['empresa_fornecedora_id']) : null, unico));
     await tx.alterar('pedido_compra', n(pedido['id']), n(pedido['versao']), {
       empresa_fornecedora_id: unico,
     });
+  }
   return { item: e.item, vencedoras: e.vencedoras.length, marcas: plano.marcas.length };
 }
 

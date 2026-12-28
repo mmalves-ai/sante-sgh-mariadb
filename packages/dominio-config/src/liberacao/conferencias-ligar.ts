@@ -40,6 +40,8 @@ export interface RecusaLigar {
   readonly codigo: string | null;
   /** É alerta de uso: liga com a confirmação e o motivo de quem liga. */
   readonly confirmavel?: true;
+  /** Os alertas um a um, quando há mais de um (o `motivo` traz todos). */
+  readonly alertas?: readonly string[];
 }
 
 /** O que falta para ligar (null: pode). Lê o banco do estabelecimento; quem chama já sabe qual. */
@@ -87,13 +89,24 @@ export function conferirLigarEmProducao(p: {
 /**
  * O motivo gravado no lote e na trilha (até 500 caracteres): a justificativa, o motivo de quem confirmou e o alerta.
  */
-export function justificativaComAlerta(justificativa: string, motivo: string, alerta: string): string {
-  return `${justificativa} | Ligada com alerta confirmado: ${motivo} | Alerta: ${alerta}`.slice(0, 500);
+export function justificativaComAlerta(
+  justificativa: string,
+  motivo: string,
+  alerta: string | readonly string[],
+): string {
+  const inicio = `${justificativa} | Ligada com alerta confirmado: ${motivo} | Alerta: `;
+  const alertas = typeof alerta === 'string' ? [alerta] : alerta;
+  const inteiro = inicio + alertas.join(' | ');
+  if (inteiro.length <= 500 || alertas.length === 1) return inteiro.slice(0, 500);
+  // Não cabem inteiros: cada alerta fica com a sua parte, para nenhum sumir do registro.
+  const parte = Math.floor((500 - inicio.length) / alertas.length) - 3;
+  return (inicio + alertas.map((a) => a.slice(0, Math.max(0, parte))).join(' | ')).slice(0, 500);
 }
 
 /**
  * As regras de negócio ao ligar: a farmácia e a entrada UTF-8 em todo ambiente; fora de dev/ci, o critério do setor
- * das ondas 2, 3 e 4 (uma chave de mais de um setor usa o avaliador, que decide; D-CHAVE-40).
+ * das ondas 2, 3 e 4 (uma chave de mais de um setor usa o avaliador, que decide; D-CHAVE-40). A chave com os dois
+ * alertas (farmácia e setor) devolve os dois juntos: quem liga confirma tudo o que há para conferir.
  */
 export async function conferirRegrasDeLigar(p: {
   readonly ambiente: string;
@@ -103,12 +116,13 @@ export async function conferirRegrasDeLigar(p: {
   readonly avaliadores: AvaliadoresLigar;
 }): Promise<RecusaLigar | null> {
   const { tipo, chave, avaliadores: a } = p;
+  let farmacia: RecusaLigar | null = null;
   if (chaveExigePrescricao(chave)) {
     const motivo = a.regraFarmacia
       ? await a.regraFarmacia(tipo, chave)
       : 'Não foi possível conferir agora se a prescrição eletrônica está em uso nas unidades atendidas.';
     if (motivo)
-      return {
+      farmacia = {
         problema: 'recusa-de-negocio',
         status: 409,
         titulo: 'Prescrição eletrônica ainda não em uso',
@@ -130,16 +144,23 @@ export async function conferirRegrasDeLigar(p: {
         codigo: CODIGO_ENTRADA_UTF8_SEM_CONVERSAO,
       };
   }
-  if (ehObra(p.ambiente)) return null;
+  if (ehObra(p.ambiente)) return farmacia;
   const nomes = p.nomesOperacoes();
   const onda2 = setoresOnda2DaChave(tipo, chave, nomes).length > 0;
   const onda3 = !onda2 && setoresOnda3DaChave(tipo, chave, nomes).length > 0;
   const onda4 = !onda2 && !onda3 && setoresOnda4DaChave(tipo, chave, nomes).length > 0;
-  if (!onda2 && !onda3 && !onda4) return null;
+  if (!onda2 && !onda3 && !onda4) return farmacia;
   const motivo = a.criterioSetor
     ? await a.criterioSetor(tipo, chave)
     : 'O sistema não tem o registro de que o setor está pronto para usar este recurso: confira com o responsável do setor o treinamento, os cadastros e o plano para voltar atrás.';
-  if (!motivo) return null;
+  if (!motivo) return farmacia;
+  if (farmacia)
+    return {
+      ...farmacia,
+      titulo: 'Confira antes de ligar',
+      motivo: `${farmacia.motivo} ${motivo}`,
+      alertas: [farmacia.motivo, motivo],
+    };
   return {
     problema: 'recusa-de-negocio',
     status: 409,

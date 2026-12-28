@@ -12,6 +12,7 @@ import {
   CLIENTE,
   codigoDe,
   contexto,
+  inserirMinimo,
   limparMassa,
   type MassaSuprimentos,
   montarMassa,
@@ -417,12 +418,66 @@ describe.skipIf(SEM_BANCO)('estoque na porta própria (MariaDB, cliente de teste
     expect(await codigoDe(nota(m.fornecedor, 3, 7))).toBe('pedido-de-outro-fornecedor');
     const nf = await nota(m.fornecedor2, 2, 8);
     expect((await porta.pedido(c, pedido.ano, pedido.doc))?.itensDetalhe[0]?.comprada).toBe(2);
+    // Reaberta a cotação depois da entrega: quem entregou não sai dos vencedores (com ele, o outro pode entrar).
+    const escolher = (vencedoras: number[]) =>
+      op('definirVencedorCotacao', {
+        pedido,
+        item: m.insumo,
+        seq: 1,
+        vencedoras,
+        justificativa: 'O outro entrega o que falta',
+      });
+    const donoAgora = async () =>
+      Number(
+        (
+          await ler<{ f: unknown }>('SELECT empresa_fornecedora_id AS f FROM pedido_compra WHERE id = ?', [
+            p.resultado['id'],
+          ])
+        )[0]?.f,
+      );
+    expect(await codigoDe(escolher([a!.id]))).toBe('item-ja-recebido');
+    expect(await donoAgora()).toBe(m.fornecedor2);
+    await escolher([a!.id, b!.id]);
+    expect(await donoAgora()).toBe(m.fornecedor2);
     // Devolve o saldo da massa ao de antes para os outros testes.
     await op('desconsolidarDocumento', {
       tipo: 'nota',
       documento: Number(nf.resultado['id']),
       motivo: 'Fim do teste do vencedor da cotação',
     });
+    // Sem entrega em vigor, mas com o empenho em nome do fornecedor do pedido: o pedido não passa a outro.
+    const ctx = { cliente: CLIENTE, correlacao: 't-vencedor-empenho' };
+    const empenho = await nucleo.escrever(ctx, async (x) => {
+      const id = await inserirMinimo(
+        x,
+        'empenho',
+        {
+          estabelecimento_id: m.estA,
+          numero_empenho: `V${Date.now().toString(36)}`,
+          empresa_fornecedora_id: m.fornecedor2,
+          emitido_em: hoje,
+          valor_total: 100,
+          situacao: 'emitido',
+        },
+        'vencedor',
+      );
+      await x.executar('UPDATE pedido_compra SET empenho_id = ? WHERE id = ?', [id, p.resultado['id']]);
+      return id;
+    });
+    try {
+      expect(await codigoDe(escolher([a!.id]))).toBe('pedido-empenhado');
+      expect(await donoAgora()).toBe(m.fornecedor2);
+      await nucleo.escrever(ctx, (x) =>
+        x.executar("UPDATE empenho SET situacao = 'anulado', cancelado_em = NOW(3) WHERE id = ?", [empenho]),
+      );
+      await escolher([a!.id]);
+      expect(await donoAgora()).toBe(m.fornecedor);
+    } finally {
+      await nucleo.escrever(ctx, async (x) => {
+        await x.executar('UPDATE pedido_compra SET empenho_id = NULL WHERE id = ?', [p.resultado['id']]);
+        await x.executar('DELETE FROM empenho WHERE id = ?', [empenho]);
+      });
+    }
   });
 
   it('ponto de pedido, carrinho, balanço do inventário, fechamento e reabertura, validade suspeita', async () => {

@@ -1,7 +1,11 @@
 // 05-SUP linha 27: o pedido de compra ligado ao contrato do fornecedor compra só dele. A vencedora escolhida na cotação
 // é a proposta do fornecedor do contrato; sem contrato, qualquer proposta do item vale.
 import { describe, expect, it } from 'vitest';
-import { conferirVencedoraDoContrato } from '../index.js';
+import {
+  conferirTrocaComEmpenho,
+  conferirVencedoraComEntrega,
+  conferirVencedoraDoContrato,
+} from '../index.js';
 
 const propostas = [
   { id: 1, fornecedor: 0 },
@@ -37,5 +41,19 @@ describe('vencedora do pedido ligado ao contrato', () => {
 
   it('a proposta não escolhida de outro fornecedor não pesa', () => {
     expect(conferirVencedoraDoContrato(propostas, [4], 10)).toBeNull();
+  });
+});
+
+describe('nova escolha depois da entrega ou do empenho', () => {
+  it('quem já entregou o item fica entre os vencedores; o que falta pode ir também a outro', () => {
+    expect(conferirVencedoraComEntrega(propostas, [3], [])).toBeNull();
+    expect(conferirVencedoraComEntrega(propostas, [2, 3], [10])).toBeNull();
+    expect(conferirVencedoraComEntrega(propostas, [3], [10])?.codigo).toBe('item-ja-recebido');
+  });
+
+  it('o pedido empenhado não passa a outro fornecedor', () => {
+    expect(conferirTrocaComEmpenho(null, 11)).toBeNull();
+    expect(conferirTrocaComEmpenho(11, 11)).toBeNull();
+    expect(conferirTrocaComEmpenho(10, 11)?.codigo).toBe('pedido-empenhado');
   });
 });

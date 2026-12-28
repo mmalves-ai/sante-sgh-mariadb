@@ -69,6 +69,38 @@ describe('conferências ao ligar', () => {
       }),
     ).toBeNull();
   });
+  it('produção: a chave da farmácia que também é do setor traz os dois alertas, na tela e no registro', async () => {
+    const p = {
+      ambiente: 'producao',
+      tipo: 'operacao' as const,
+      chave: 'suprimentos.dispensarHorario',
+      nomesOperacoes: () => ['suprimentos.dispensarHorario'],
+    };
+    const avaliadores = {
+      ...semAvaliador,
+      regraFarmacia: async () => 'Sem prescrição em uso.',
+      criterioSetor: async () => 'Setor sem treinamento.',
+    };
+    const r = await conferirRegrasDeLigar({ ...p, avaliadores });
+    expect(r).toMatchObject({
+      codigo: 'farmacia-sem-prescricao',
+      confirmavel: true,
+      motivo: 'Sem prescrição em uso. Setor sem treinamento.',
+    });
+    // Mesmo com textos longos, os dois alertas ficam no registro.
+    const j = justificativaComAlerta('a'.repeat(200), 'b'.repeat(100), [
+      `Farmácia ${'x'.repeat(300)}`,
+      `Setor ${'y'.repeat(300)}`,
+    ]);
+    expect(j.length).toBeLessThanOrEqual(500);
+    expect(j).toContain('Farmácia');
+    expect(j).toContain('Setor');
+    // Farmácia em ordem: sobra só o do setor; setor em ordem: só o da farmácia.
+    const so = async (x: object) =>
+      (await conferirRegrasDeLigar({ ...p, avaliadores: { ...avaliadores, ...x } }))?.motivo;
+    expect(await so({ regraFarmacia: async () => null })).toBe('Setor sem treinamento.');
+    expect(await so({ criterioSetor: async () => null })).toBe('Sem prescrição em uso.');
+  });
   it('o motivo da confirmação e o alerta vão juntos na justificativa, no tamanho do lote', () => {
     const j = justificativaComAlerta('Hospital novo', 'A equipe já foi treinada', 'Sem prescrição em uso.');
     expect(j).toBe(

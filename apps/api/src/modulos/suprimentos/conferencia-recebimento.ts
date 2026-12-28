@@ -32,7 +32,12 @@ import { z } from 'zod';
 import { ErroProblema } from '../../problema.filter.js';
 import type { ContextoPortaM18 } from '../exames/public-api.js';
 import { hojeNoEstabelecimento, insumoAtivo, localDoEstabelecimento } from './porta-propria.js';
-import { fornecedorDoPedido, fornecedoresDoPedido, itemDoFornecedor } from './pedido-fornecedor.js';
+import {
+  fornecedorDoPedido,
+  fornecedoresDoItem,
+  fornecedoresDoPedido,
+  itemDoFornecedor,
+} from './pedido-fornecedor.js';
 
 export const PORTA_CONFERENCIA_RECEBIMENTO = Symbol('PORTA_CONFERENCIA_RECEBIMENTO');
 export const OPERACOES_CONFERENCIA_RECEBIMENTO = {
@@ -157,6 +162,7 @@ export interface PortaConferenciaRecebimento {
     c: ContextoPortaM18,
     ano: number,
     doc: number,
+    fornecedor: number | null,
   ): Promise<{ fornecedor: number; itens: EsperadoDoPedido[] }>;
   registrar(
     c: ContextoPortaM18,
@@ -468,6 +474,7 @@ export class PortaConferenciaRecebimentoPropria implements PortaConferenciaReceb
     c: ContextoPortaM18,
     ano: number,
     doc: number,
+    fornecedor: number | null,
   ): Promise<{ fornecedor: number; itens: EsperadoDoPedido[] }> {
     const ctx = this.contexto(c);
     return this.nucleo.lerSomente(ctx, async (l) => {
@@ -484,9 +491,27 @@ export class PortaConferenciaRecebimentoPropria implements PortaConferenciaReceb
           GROUP BY pi.insumo_id, i.nome, i.controla_lote ORDER BY MIN(pi.sequencia)`,
         [n(p['id'])],
       );
+      // A mesma regra da gravação: a conferência é da entrega de um fornecedor, só com os itens que ele venceu.
+      const forn = await fornecedoresDoPedido(l, n(p['id']), n(p['empresa_fornecedora_id']) || null);
+      const codigos = itens.map((x) => n(x['insumo_id']));
+      const possiveis = new Set(codigos.flatMap((i) => fornecedoresDoItem(forn, i)));
+      if (fornecedor === null && possiveis.size !== 1)
+        throw recusa(
+          'fornecedor-da-entrega',
+          possiveis.size
+            ? 'Este pedido foi dividido entre fornecedores: informe o fornecedor desta entrega.'
+            : 'O pedido ainda não tem fornecedor: informe o fornecedor desta entrega.',
+          { campos: ['fornecedor'] },
+        );
+      const daEntrega = fornecedor ?? [...possiveis][0]!;
+      if (!fornecedorDoPedido(forn, codigos, daEntrega))
+        throw recusa('pedido-de-outro-fornecedor', 'O pedido é de outro fornecedor.', {
+          campos: ['pedido'],
+        });
       return {
-        fornecedor: n(p['empresa_fornecedora_id']),
+        fornecedor: daEntrega,
         itens: itens
+          .filter((x) => itemDoFornecedor(forn, n(x['insumo_id']), daEntrega))
           .map((x) => ({
             item: n(x['insumo_id']),
             nome: t(x['nome']),

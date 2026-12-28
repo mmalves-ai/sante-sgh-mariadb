@@ -34,10 +34,15 @@ export async function fornecedoresDoPedido(
   return { vencedores, doPedido };
 }
 
+/** De quem o item é comprado: os vencedores ou, sem escolha, o fornecedor do pedido. */
+export function fornecedoresDoItem(p: FornecedoresDoPedido, item: number): number[] {
+  const v = p.vencedores.get(item);
+  return v ? [...v.keys()] : p.doPedido === null ? [] : [p.doPedido];
+}
+
 /** O item é comprado deste fornecedor? */
 export function itemDoFornecedor(p: FornecedoresDoPedido, item: number, fornecedor: number): boolean {
-  const v = p.vencedores.get(item);
-  return v ? v.has(fornecedor) : p.doPedido === fornecedor;
+  return fornecedoresDoItem(p, item).includes(fornecedor);
 }
 
 /** O fornecedor entrega alguma coisa neste pedido? */

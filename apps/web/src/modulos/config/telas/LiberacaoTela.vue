@@ -38,6 +38,10 @@ const pedido = reactive({
 });
 /** O alerta a confirmar para ligar: o que o painel já mostrava ou o que o servidor devolveu agora. */
 const alerta = ref<string | null>(null);
+/** O alerta da reversão que volta a ligar (a volta de um desligamento): é confirmado antes de reverter de novo. */
+const alertaReversao = ref<string | null>(null);
+const alertaVisivel = computed(() => alertaReversao.value ?? (pedido.ligar ? alerta.value : null));
+const confirmou = () => pedido.confirmado && pedido.motivoConfirmacao.trim().length >= 10;
 const prereq = reactive({
   tipo: '',
   situacao: 'cumprido',
@@ -71,6 +75,7 @@ function abrir(f: FuncionalidadeDescrita): void {
   pedido.confirmado = false;
   pedido.motivoConfirmacao = '';
   alerta.value = f.alerta;
+  alertaReversao.value = null;
   prereq.tipo = f.prerequisitos.find((p) => p.falta)?.tipo ?? f.prerequisitos[0]?.tipo ?? '';
   prereq.situacao = 'cumprido';
   prereq.validade = '';
@@ -81,10 +86,12 @@ function abrir(f: FuncionalidadeDescrita): void {
   erro.value = null;
 }
 
+/** O alerta que o servidor pede para confirmar (null: não é alerta). */
+const alertaDoErro = (e: unknown): string | null =>
+  e instanceof ErroApi && e.problema?.['confirmavel'] === true ? (e.problema.detail ?? null) : null;
+
 function tratar(e: unknown): void {
-  if (e instanceof ErroApi && e.problema?.['confirmavel'] === true && e.problema.detail)
-    alerta.value = e.problema.detail;
-  else if (e instanceof ErroApi && e.problema?.detail && (e.status === 409 || e.status === 400))
+  if (e instanceof ErroApi && e.problema?.detail && (e.status === 409 || e.status === 400))
     recusa.value = e.problema.detail;
   else erro.value = e;
 }
@@ -93,8 +100,13 @@ async function aplicar(): Promise<void> {
   if (!alvo.value) return;
   recusa.value = null;
   erro.value = null;
+  if (alertaReversao.value !== null) {
+    // A confirmação dada era a da reversão: não vale para este pedido.
+    alertaReversao.value = null;
+    pedido.confirmado = false;
+  }
   const comAlerta = pedido.ligar && alerta.value !== null;
-  if (comAlerta && (!pedido.confirmado || pedido.motivoConfirmacao.trim().length < 10)) {
+  if (comAlerta && !confirmou()) {
     recusa.value = ma.motivoCurto;
     return;
   }
@@ -122,7 +134,9 @@ async function aplicar(): Promise<void> {
     pedido.senha = '';
     await consulta.refetch();
   } catch (e) {
-    tratar(e);
+    const a = alertaDoErro(e);
+    if (a) alerta.value = a;
+    else tratar(e);
   }
 }
 
@@ -130,19 +144,31 @@ async function reverter(): Promise<void> {
   if (!ultimoLote.value) return;
   recusa.value = null;
   erro.value = null;
+  if (alertaReversao.value !== null && !confirmou()) {
+    recusa.value = ma.motivoCurto;
+    return;
+  }
   try {
     const r = await reverterLote(
       ultimoLote.value,
       pedido.justificativa || 'reversão do lote pela tela',
       pedido.senha,
       pedido.referenciaAutorizacao.trim() || undefined,
-      pedido.confirmado ? pedido.motivoConfirmacao.trim() || undefined : undefined,
+      alertaReversao.value !== null ? pedido.motivoConfirmacao.trim() : undefined,
     );
     mensagem.value = t('liberacao.revertido', { n: r.alteradas });
     ultimoLote.value = null;
+    alertaReversao.value = null;
+    pedido.confirmado = false;
+    pedido.motivoConfirmacao = '';
     await consulta.refetch();
   } catch (e) {
-    tratar(e);
+    const a = alertaDoErro(e);
+    if (a) {
+      alertaReversao.value = a;
+      pedido.confirmado = false;
+      recusa.value = ma.confirmeReversao;
+    } else tratar(e);
   }
 }
 
@@ -309,9 +335,9 @@ async function registrar(): Promise<void> {
               data-testid="liberacao-senha"
             />
           </div>
-          <template v-if="pedido.ligar && alerta">
+          <template v-if="alertaVisivel">
             <SanteAlerta
-              :texto="`${ma.antes}: ${alerta}`"
+              :texto="`${ma.antes}: ${alertaVisivel}`"
               variante="aviso"
               anunciar
               data-testid="alerta-liberacao"
