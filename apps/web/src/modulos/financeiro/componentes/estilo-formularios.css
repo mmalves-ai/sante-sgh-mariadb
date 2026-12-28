@@ -36,6 +36,10 @@
   min-height: var(--sgh-alvo-minimo);
   font-weight: 400;
 }
+/* Caixa de marcar com a classe .campo: ao lado do texto. O estilo da agenda põe todo .campo em coluna. */
+:where(.tela-formularios) label.campo:has(> :is(input[type='checkbox'], input[type='radio'])) {
+  flex-direction: row;
+}
 :where(.tela-formularios) .campo:not(label, fieldset) {
   display: inline-flex;
   flex-direction: column;
