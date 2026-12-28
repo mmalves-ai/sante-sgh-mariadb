@@ -121,14 +121,4 @@ test.describe('domínios em massa, consultas e matriz @M14', () => {
     await expect(page.getByTestId('tabela-consulta')).toBeVisible();
     await semViolacaoAxe(page, 'consulta provisória do ponto eletrônico');
   });
-
-  test('painel da matriz de cobertura; axe', async ({ page }) => {
-    await entrar(page, 'SINT.ADMIN');
-    await page.goto('/administracao/coexistencia/matriz');
-    await expect(page.getByTestId('matriz-resumo')).toContainText('1503 tabelas com dados');
-    await expect(page.getByTestId('matriz-resumo')).toContainText('50 descartadas');
-    await escolher(page.getByTestId('matriz-atendimento'), 'descartada');
-    await expect(page.getByTestId('matriz-tabelas').locator('tbody tr')).toHaveCount(50);
-    await semViolacaoAxe(page, '/administracao/coexistencia/matriz');
-  });
 });

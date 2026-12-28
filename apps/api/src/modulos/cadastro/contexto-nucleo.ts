@@ -89,6 +89,12 @@ export function contextoDoEstabelecimento(codigo: string): {
     : { cliente: '', estabelecimento: null };
 }
 
+/**
+ * Login da sessão do administrador da plataforma: não é conta do cliente (o ':' nunca aparece no login do cliente). A
+ * gravação dele vai sem usuário do cliente; a trilha da operação leva o login com o prefixo.
+ */
+export const ehLoginDaPlataforma = (login: string): boolean => login.startsWith('plataforma:');
+
 /** Id numérico do usuário da sessão (o administrador da plataforma e contas sintéticas sem id numérico: null). */
 export function idUsuarioDaSessao(id: string | null | undefined): number | null {
   return id && /^\d{1,15}$/.test(id) && Number(id) > 0 ? Number(id) : null;

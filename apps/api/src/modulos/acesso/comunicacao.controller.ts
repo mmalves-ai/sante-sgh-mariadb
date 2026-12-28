@@ -38,6 +38,7 @@ import {
 import {
   type CaixaMensagens,
   type CentralAvisos,
+  type SituacaoComunicacao,
   CHAVES_INICIO,
   type ComponenteInicio,
   type ComunicadoDetalhe,
@@ -195,6 +196,18 @@ export class ComunicacaoController implements OnModuleDestroy {
         prazo: null,
       })),
     };
+  }
+
+  /** O que está ligado para a sessão: a barra pergunta antes de ler, em vez de receber uma recusa a cada volta. */
+  @Get('comunicacao/situacao')
+  @Permissao(PERMISSOES_ACESSO.inicioLer)
+  async situacaoComunicacao(@Req() req: RequisicaoAutorizada): Promise<SituacaoComunicacao> {
+    const s = sessaoDe(req);
+    const [avisos, mensagens] = await Promise.all([
+      this.liberacao.consultar(s, CHAVES_INICIO.avisos),
+      this.liberacao.consultar(s, CHAVES_INICIO.mensagens),
+    ]);
+    return { avisos: avisos.ligada, mensagens: mensagens.ligada };
   }
 
   // ── Central de avisos ───────────────────────────────────────────────────────────────────────────────

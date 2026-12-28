@@ -9,6 +9,7 @@ import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ErroApi } from '../../../casca/erros/problem-details.js';
+import { dataBr } from '../../acesso/identidade-tela.js';
 import MensagemErro from '../../../casca/MensagemErro.vue';
 import { buscarVersaoTermo, buscarVersoesTermo, publicarTermo } from '../api.js';
 import SenhaConfirmacao from '../componentes/SenhaConfirmacao.vue';
@@ -169,7 +170,7 @@ async function confirmar(): Promise<void> {
           <tbody>
             <tr v-for="v in versoes.data.value.versoes" :key="v.id" :data-testid="`termo-versao-${v.id}`">
               <td>{{ v.id }}</td>
-              <td>{{ v.desde }}</td>
+              <td>{{ dataBr(v.desde) }}</td>
               <td>{{ v.publicadoPor }}</td>
               <td>{{ v.vigente ? t('adm.termo.vigente') : t('adm.termo.anterior') }}</td>
               <td>{{ v.aceites }}</td>
@@ -196,7 +197,7 @@ async function confirmar(): Promise<void> {
           }}
         </h2>
         <p>
-          {{ t('adm.termo.desde', { desde: detalhe.data.value.desde }) }} ·
+          {{ t('adm.termo.desde', { desde: dataBr(detalhe.data.value.desde) }) }} ·
           <span data-testid="termo-aceites">{{
             t('adm.termo.aceites', { n: detalhe.data.value.aceites })
           }}</span>
@@ -204,7 +205,7 @@ async function confirmar(): Promise<void> {
         <blockquote class="texto" data-testid="termo-texto">{{ detalhe.data.value.texto }}</blockquote>
         <h3>{{ t('adm.termo.ultimos') }}</h3>
         <ul data-testid="termo-aceites-lista">
-          <li v-for="(a, i) in detalhe.data.value.itens" :key="i">{{ a.login }} — {{ a.em }}</li>
+          <li v-for="(a, i) in detalhe.data.value.itens" :key="i">{{ a.login }} — {{ dataBr(a.em) }}</li>
         </ul>
         <div v-if="paginas > 1" class="termo__acoes">
           <SanteBotao

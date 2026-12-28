@@ -13,9 +13,7 @@ import { useI18n } from 'vue-i18n';
 import MensagemErro from '../../../casca/MensagemErro.vue';
 import { ErroApi } from '../../../casca/erros/problem-details.js';
 import { buscarParametros, definirParametro } from '../api-m08.js';
-import ParametrosBancoPainel from '../../administracao/componentes/ParametrosBancoPainel.vue';
 import ParametroHeranca from '../componentes/ParametroHeranca.vue';
-import VigiaReconciliacaoPainel from '../componentes/VigiaReconciliacaoPainel.vue';
 
 const props = defineProps<{ chave?: string }>();
 const { t } = useI18n();
@@ -104,7 +102,7 @@ async function salvar(): Promise<void> {
                 <span>{{ p.descricao }}</span>
                 <code class="chave">{{ p.chave }}</code>
               </th>
-              <td>{{ p.explicacao.valor }}</td>
+              <td class="valor">{{ p.explicacao.valor }}</td>
               <td>
                 {{ t(`parametros.niveis.${p.explicacao.origem}`)
                 }}<span v-if="p.explicacao.alvo">({{ p.explicacao.alvo }})</span>
@@ -258,10 +256,6 @@ async function salvar(): Promise<void> {
         </tbody>
       </table>
     </template>
-    <!-- Revisão do W0-02: o relatório da vigia de reconciliação dos cadastros (ligada pelo parâmetro acima). -->
-    <VigiaReconciliacaoPainel />
-    <!-- M10: os parâmetros gravados no banco, por módulo (só consulta). -->
-    <ParametrosBancoPainel />
   </section>
 </template>
 
@@ -282,6 +276,10 @@ td {
   font-family: var(--sgh-fonte-codigo);
   color: var(--sgh-texto-secundario);
   font-size: var(--sgh-fonte-pequena);
+}
+.valor,
+.chave {
+  overflow-wrap: anywhere;
 }
 .acoes,
 .botoes {

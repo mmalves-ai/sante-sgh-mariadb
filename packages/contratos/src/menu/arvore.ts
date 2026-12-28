@@ -3,6 +3,9 @@
 // que o usuário vê, de tools/matriz/src/rotulos-de-produto.ts.
 import type { ContagemMenu, ItemMenu } from './tipos.js';
 
+// Revisão das telas (28/12): "Prestadores de serviço terceiros" abre a tela dos favorecidos do repasse, com a permissão dela.
+// Revisão das telas (28/12): os cinco itens da convivência com o sistema anterior saíram à mão (telas sem uso no banco
+// próprio); a contagem acompanha.
 // Decisão 77 (29/11): o item "Pendências da migração" do cadastro de pacientes entrou à mão (mesmo motivo); a contagem
 // acompanha.
 // C1-051 (06-SUS L53, F7): o item "Configuração do faturamento SUS" (permissão por usuário e setor e parâmetros por
@@ -196,7 +199,7 @@ import type { ContagemMenu, ItemMenu } from './tipos.js';
 // P10 (08-SGO L98 e L103): os itens "Limites de utilização" e "Regras do rol e alçadas" da operadora própria entraram
 // à mão (mesmo motivo; F7); a contagem acompanha. O item tem uma permissão só: as regras do rol aparecem com
 // operadora.regraRol.ler; quem só designa auditor abre a rota direto (permissaoOu da rota).
-export const CONTAGEM_DO_CABECALHO: ContagemMenu = {"total":537,"M":198,"P":57,"N":282};
+export const CONTAGEM_DO_CABECALHO: ContagemMenu = {"total":532,"M":198,"P":57,"N":277};
 
 export const ARVORE_MENU: readonly ItemMenu[] = [
   {"id":"inicio.minha-fila-de-trabalho-worklist-do-perfil","area":"INÍCIO","grupo":null,"caminho":["Início","Minha fila de trabalho"],"titulo":"Minha fila de trabalho","selo":"N","fase":2,"rota":"/inicio","permissao":"acesso.inicio.ler"},
@@ -647,7 +650,7 @@ export const ARVORE_MENU: readonly ItemMenu[] = [
   {"id":"cadastros.profissionais.profissionais-registros-cbo-conselho-e-especialidades","area":"CADASTROS","grupo":null,"caminho":["Cadastros","Profissionais","Profissionais, registros e especialidades"],"titulo":"Profissionais, registros e especialidades","selo":"M","fase":1,"rota":"/cadastros/profissionais","permissao":"cadastro.profissional.ler"},
   {"id":"cadastros.profissionais.medicos-solicitantes-externos","area":"CADASTROS","grupo":null,"caminho":["Cadastros","Profissionais","Médicos solicitantes externos"],"titulo":"Médicos solicitantes externos","selo":"M","fase":1,"rota":"/cadastros/solicitantes","permissao":"cadastro.solicitante.ler"},
   {"id":"cadastros.profissionais.historico-de-alteracoes-do-profissional","area":"CADASTROS","grupo":null,"caminho":["Cadastros","Profissionais","Histórico de alterações do profissional"],"titulo":"Histórico de alterações do profissional","selo":"M","fase":1,"rota":"/cadastros/profissionais/historico","permissao":"cadastro.historico.ler"},
-  {"id":"cadastros.profissionais.prestadores-de-servico-terceiros","area":"CADASTROS","grupo":null,"caminho":["Cadastros","Profissionais","Prestadores de serviço terceiros"],"titulo":"Prestadores de serviço terceiros","selo":"M","fase":1,"rota":"/cadastros/prestadores","permissao":"cadastro.prestador.ler"},
+  {"id":"cadastros.profissionais.prestadores-de-servico-terceiros","area":"CADASTROS","grupo":null,"caminho":["Cadastros","Profissionais","Prestadores de serviço terceiros"],"titulo":"Prestadores de serviço terceiros","selo":"M","fase":1,"rota":"/repasse/favorecidos","permissao":"repasse.cooperativa.ler"},
   {"id":"cadastros.especialidades-e-procedimentos-por-especialidade","area":"CADASTROS","grupo":null,"caminho":["Cadastros","Especialidades e procedimentos por especialidade"],"titulo":"Especialidades e procedimentos por especialidade","selo":"M","fase":1,"rota":"/cadastros/especialidades","permissao":"cadastro.especialidade.ler"},
   {"id":"cadastros.estrutura.rede-empresa-hospital-e-unidades-cnes","area":"CADASTROS","grupo":null,"caminho":["Cadastros","Estrutura","Rede, empresa, hospital e unidades"],"titulo":"Rede, empresa, hospital e unidades","selo":"M","fase":1,"rota":"/cadastros/estrutura","permissao":"organizacao.estrutura.ler"},
   {"id":"cadastros.estrutura.centros-de-custo-e-clinicas","area":"CADASTROS","grupo":null,"caminho":["Cadastros","Estrutura","Centros de custo e clínicas"],"titulo":"Centros de custo e clínicas","selo":"M","fase":1,"rota":"/cadastros/estrutura/centros-custo","permissao":"organizacao.centroCusto.ler"},
@@ -727,12 +730,7 @@ export const ARVORE_MENU: readonly ItemMenu[] = [
   {"id":"administracao.integracoes.fila-erp-corporativo","area":"ADMINISTRAÇÃO","grupo":null,"caminho":["Administração","Integrações","Fila do ERP corporativo"],"titulo":"Fila do ERP corporativo","selo":"N","fase":7,"rota":"/admin/integracoes/erp","permissao":"integracao.filaErp.ler"},
   {"id":"administracao.integracoes.leiautes-de-importacao-cep","area":"ADMINISTRAÇÃO","grupo":null,"caminho":["Administração","Integrações","Leiautes de importação"],"titulo":"Leiautes de importação","selo":"M","fase":1,"rota":"/administracao/integracoes/leiautes","permissao":"catalogo.leiaute.ler"},
   {"id":"administracao.integracoes.cargas-do-data-mart","area":"ADMINISTRAÇÃO","grupo":null,"caminho":["Administração","Integrações","Cargas do data mart"],"titulo":"Cargas do data mart","selo":"N","fase":3,"rota":"/relatorios/datamart/cargas","permissao":"relatorio.datamart.ler"},
-  {"id":"administracao.coexistencia-com-o-legado.estabelecimentos-da-rede-uma-conexao-por-hospital","area":"TÉCNICO","grupo":null,"caminho":["Técnico","Banco de dados","Estabelecimentos e conexões"],"titulo":"Estabelecimentos e conexões","selo":"N","fase":0,"rota":"/administracao/coexistencia/estabelecimentos","permissao":"config.estabelecimento.ler"},
-  {"id":"administracao.coexistencia-com-o-legado.verificacao-de-schema-dos-dois-bancos-versao-congelada","area":"TÉCNICO","grupo":null,"caminho":["Técnico","Banco de dados","Verificação da estrutura do banco"],"titulo":"Verificação da estrutura do banco","selo":"N","fase":0,"rota":"/administracao/coexistencia/schema","permissao":"config.schema.ler"},
-  {"id":"administracao.coexistencia-com-o-legado.testes-de-assinatura-de-dados-sante-sgh-legado","area":"TÉCNICO","grupo":null,"caminho":["Técnico","Banco de dados","Integridade de gravação"],"titulo":"Integridade de gravação","selo":"N","fase":0,"rota":"/administracao/coexistencia/assinaturas","permissao":"config.assinatura.ler"},
-  {"id":"administracao.coexistencia-com-o-legado.conferencia-de-gravacao-triggers-generators-sentinelas","area":"TÉCNICO","grupo":null,"caminho":["Técnico","Banco de dados","Conferência de gravação"],"titulo":"Conferência de gravação","selo":"N","fase":0,"rota":"/administracao/coexistencia/gravacao","permissao":"config.gravacao.ler"},
-  {"id":"administracao.coexistencia-com-o-legado.saude-das-conexoes-e-avisos-de-colisao","area":"TÉCNICO","grupo":null,"caminho":["Técnico","Banco de dados","Conexões e avisos de colisão"],"titulo":"Conexões e avisos de colisão","selo":"N","fase":0,"rota":"/administracao/coexistencia/conexoes","permissao":"config.conexao.ler"},
-  {"id":"administracao.coexistencia-com-o-legado.painel-da-matriz-de-cobertura","area":"TÉCNICO","grupo":null,"caminho":["Técnico","Banco de dados","Painel da matriz de cobertura"],"titulo":"Painel da matriz de cobertura","selo":"N","fase":1,"rota":"/administracao/coexistencia/matriz","permissao":"config.matriz.ler"},
+  {"id":"administracao.banco-de-dados.conexoes-e-avisos-de-colisao","area":"TÉCNICO","grupo":null,"caminho":["Técnico","Banco de dados","Conexões e avisos de colisão"],"titulo":"Conexões e avisos de colisão","selo":"N","fase":0,"rota":"/administracao/saude/conexoes","permissao":"config.conexao.ler"},
   {"id":"administracao.rotinas-agendadas","area":"TÉCNICO","grupo":null,"caminho":["Técnico","Rotinas agendadas"],"titulo":"Rotinas agendadas","selo":"N","fase":3,"rota":"/administracao/sistema/rotinas","permissao":"config.rotina.ler"},
   {"id":"administracao.saude-do-sistema-observabilidade","area":"TÉCNICO","grupo":null,"caminho":["Técnico","Saúde do sistema"],"titulo":"Saúde do sistema","selo":"N","fase":1,"rota":"/administracao/saude","permissao":"sistema.saude.ler"},
   {"id":"administracao.carga-e-sincronismo","area":"TÉCNICO","grupo":null,"caminho":["Técnico","Carga e sincronismo"],"titulo":"Carga e sincronismo","selo":"N","fase":4,"rota":"/plataforma/carga","permissao":"config.conexao.ler"},

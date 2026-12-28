@@ -595,6 +595,20 @@ describe.skipIf(SEM_BANCO)('fonte própria da gestão de acessos contra o MariaD
     ).toBe('aplicacao-pendente');
     expect(await fonte.historicoLimitesSessao('teste', EST)).toEqual([]);
 
+    // O administrador da plataforma pode tudo e não tem conta no cliente: passa da conferência do operador (a recusa que
+    // vem é a da regra); um login do cliente que não existe continua recusado.
+    const comLogin = (usuario: string) =>
+      codigo(
+        fonte.definirLimiteSessao(
+          'teste',
+          EST,
+          { hospital: EST, perfil: '*', limite: 3, motivo: 'Limite sintético', por: usuario },
+          { ...trilha(), usuario },
+        ),
+      );
+    expect(await comLogin('plataforma:dono')).toBe('aplicacao-pendente');
+    expect(await comLogin('SINT.NAO.EXISTE')).toBe('operador-desconhecido');
+
     const excecao = (ate: string | null, retirar: boolean, motivo: string) =>
       fonte.registrarExcecaoDormencia(
         'teste',

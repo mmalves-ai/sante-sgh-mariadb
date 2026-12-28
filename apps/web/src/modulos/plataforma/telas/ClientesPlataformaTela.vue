@@ -150,6 +150,16 @@ const podeSincronizar = computed(
 
 onMounted(carregar);
 onBeforeUnmount(parar);
+/** A situação do cliente em português claro; a que não estiver na lista sai como veio. */
+const SITUACOES: Readonly<Record<string, string>> = {
+  implantacao: 'Em implantação',
+  homologacao: 'Em homologação',
+  producao: 'Em produção',
+  ativo: 'Ativo',
+  suspenso: 'Suspenso',
+  encerrado: 'Encerrado',
+};
+const rotuloSituacao = (s: string): string => SITUACOES[s] ?? s;
 </script>
 
 <template>
@@ -185,7 +195,7 @@ onBeforeUnmount(parar);
         <tr v-for="c in clientes" :key="c.codigo" :data-testid="`onb-cliente-${c.codigo}`">
           <td>{{ c.codigo }}</td>
           <td>{{ c.nome }}</td>
-          <td>{{ c.situacao }}</td>
+          <td>{{ rotuloSituacao(c.situacao) }}</td>
           <td>{{ c.origem ? c.origem.arquivo : t('onboarding.semOrigem') }}</td>
           <td>
             <template v-if="c.ultimaExecucao">
@@ -427,6 +437,8 @@ onBeforeUnmount(parar);
 <style scoped>
 .tela-onboarding {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
   gap: var(--sgh-espaco-3, 0.75rem);
   max-width: 72rem;
 }

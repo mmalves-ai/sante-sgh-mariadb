@@ -489,7 +489,7 @@ const pagina: PaginaUsuariosIdentidade = {
 };
 
 describe('usuários: senhas e segundo fator', () => {
-  it('contingência ligada: resumo em faixa, sem retirada; o gestor revoga o segundo fator', async () => {
+  it('resumo em faixa, sem retirada da senha antiga; o gestor revoga o segundo fator', async () => {
     comPermissoes(['acesso.usuario.ler', 'acesso.senhaLegado.retirar', 'acesso.politica2fa.editar']);
     const pedidos = simular((p) => {
       if (p.url.endsWith('/identidade/resumo')) return { status: 200, corpo: resumo() };
@@ -504,7 +504,6 @@ describe('usuários: senhas e segundo fator', () => {
     await flushPromises();
     expect(w.get('[data-testid="identidade-ativos"]').text()).toBe('120');
     expect(w.get('[data-testid="identidade-senha-legado-sem-salt"]').text()).toContain('<5');
-    expect(w.get('[data-testid="identidade-contingencia"]').text()).toContain('contingência ligado');
     expect(w.get('[data-testid="identidade-senha-de-SINT.ANTIGA"]').text()).toBe('Senha antiga sem cifra');
     expect(w.find('[data-testid="identidade-retirar-SINT.FORTE"]').exists()).toBe(false);
     expect(w.find('[data-testid="identidade-revogar-SINT.ANTIGA"]').exists()).toBe(false);
@@ -523,37 +522,5 @@ describe('usuários: senhas e segundo fator', () => {
       senha: 'senha-sintetica',
     });
     expect(w.get('[data-testid="identidade-aviso"]').text()).toBe('Segundo fator de SINT.FORTE revogado.');
-  });
-
-  it('contingência encerrada: retira a senha antiga de quem tem a forte; operação desligada mostra o erro', async () => {
-    comPermissoes(['acesso.usuario.ler', 'acesso.senhaLegado.retirar']);
-    const pedidos = simular((p) => {
-      if (p.url.endsWith('/identidade/resumo'))
-        return { status: 200, corpo: resumo({ contingencia: false }) };
-      if (p.url.includes('/identidade/usuarios')) {
-        if (p.url.includes('/retirar-senha-antiga')) return problema(409, 'operacao-desligada');
-        return { status: 200, corpo: pagina };
-      }
-      return undefined;
-    });
-    const w = await montar(IdentidadeUsuarios);
-    await flushPromises();
-    expect(w.find('[data-testid="identidade-revogar-SINT.FORTE"]').exists()).toBe(false);
-    expect(w.find('[data-testid="identidade-retirar-SINT.ANTIGA"]').exists()).toBe(false);
-    await w.get('[data-testid="identidade-retirar-SINT.FORTE"]').trigger('click');
-    await flushPromises();
-    const s = document.querySelector<HTMLInputElement>('[data-testid="identidade-acao-senha"]')!;
-    s.value = 'senha-sintetica';
-    s.dispatchEvent(new Event('input'));
-    document
-      .querySelector<HTMLFormElement>('[data-testid="form-identidade-acao"]')!
-      .dispatchEvent(new Event('submit'));
-    await flushPromises();
-    const r = pedidos.find((p) => p.url.endsWith('/retirar-senha-antiga'));
-    expect(r?.metodo).toBe('POST');
-    expect(r?.corpo).toEqual({ senha: 'senha-sintetica' });
-    expect(w.find('[data-testid="identidade-aviso"]').exists()).toBe(false);
-    expect(document.querySelector('[data-testid="form-identidade-acao"]')).not.toBeNull();
-    expect(w.find('[data-testid="identidade-filtro-senha"]').exists()).toBe(true);
   });
 });

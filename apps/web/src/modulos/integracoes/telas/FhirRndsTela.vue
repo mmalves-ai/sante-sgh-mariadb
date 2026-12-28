@@ -105,6 +105,7 @@ async function testar(): Promise<void> {
           v-if="podeEnviar"
           variante="secundario"
           :rotulo="t('integracoes.fhir.teste')"
+          class="fhir-teste"
           data-testid="fhir-teste"
           @acionar="testar"
         />
@@ -123,3 +124,8 @@ async function testar(): Promise<void> {
 </template>
 
 <style src="../../agenda/componentes/estilo-agenda.css"></style>
+<style scoped>
+.fhir-teste {
+  justify-self: start;
+}
+</style>

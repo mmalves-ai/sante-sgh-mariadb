@@ -135,8 +135,8 @@ export interface TrilhaIdentidade {
   readonly rede: string;
   readonly hospital: string;
   readonly usuario: string;
-  /** Id da conta de quem age (o contexto da gravação). */
-  readonly idUsuario: number;
+  /** Id da conta de quem age (o contexto da gravação); null: o administrador da plataforma, sem conta no cliente. */
+  readonly idUsuario: number | null;
   readonly evento: string;
   readonly recurso: string;
   readonly operacao: string;

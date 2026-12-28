@@ -912,6 +912,10 @@ button {
   font-weight: 700;
   border-bottom: 3px solid var(--sgh-foco);
 }
+.perfis__senha small {
+  display: block;
+  margin-block-start: var(--sgh-espaco-1);
+}
 .perfis__senha,
 .perfis__desligadas {
   padding: var(--sgh-espaco-2);

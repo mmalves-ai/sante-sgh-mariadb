@@ -182,6 +182,7 @@ async function exportar(): Promise<void> {
     :aria-labelledby="`consulta-titulo-${props.recurso}`"
     :data-testid="`tela-consulta-${props.modulo}.${props.recurso}`"
   >
+    <h1 v-if="!d && !props.secundaria">{{ t('consultas.indice.titulo') }}</h1>
     <MensagemErro v-if="descricao.isError.value" :erro="descricao.error.value" />
     <p v-else-if="!d">{{ t('consultas.consulta.carregando') }}</p>
     <template v-else>

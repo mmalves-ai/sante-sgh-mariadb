@@ -43,6 +43,7 @@ import { NUCLEO_ACESSO } from './legado-acesso.js';
 import { PedidosAcessoController, PedidosAcessoGestaoController } from './pedido-acesso.controller.js';
 import { RecertificacaoController } from './recertificacao.controller.js';
 import { fonteGestaoPropria } from './gestao-fonte-propria.js';
+import { PinGestaoController } from './pin-gestao.controller.js';
 import { RhAcessoController } from './rh.controller.js';
 import { administradoresMaximoPelaConfiguracao } from './saneamento/parametro.js';
 import type { PortaSaneamento } from './saneamento/porta.js';
@@ -133,6 +134,7 @@ export async function moduloAcesso(
   if (gestao)
     controllers.push(
       RhAcessoController,
+      PinGestaoController,
       UsuarioModeloController,
       GestaoAcessoController,
       RecertificacaoController,

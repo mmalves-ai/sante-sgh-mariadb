@@ -114,3 +114,20 @@ describe('W0-09: política do segundo fator — alterar o prazo e o alvo da linh
     ).rejects.toMatchObject({ codigo: 'politica-inexistente' });
   });
 });
+
+describe('administrador da plataforma: sem conta no cliente', () => {
+  it('grava a política do segundo fator; a trilha guarda o login dele, sem usuário do cliente', async () => {
+    const m = montar();
+    const dono = { ...g, login: 'plataforma:dono', idUsuario: null };
+    const { id } = await m.s.incluirPolitica(dono, {
+      alvo: 'perfil',
+      valor: 'auditor',
+      onda: 1,
+      inicio: '2026-11-10',
+      prazoAdesaoDias: 7,
+      motivo: 'primeira onda',
+    });
+    expect(id).toBeTruthy();
+    expect(m.porta.trilha.at(-1)).toMatchObject({ idUsuario: null });
+  });
+});

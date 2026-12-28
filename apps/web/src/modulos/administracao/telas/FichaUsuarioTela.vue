@@ -1138,8 +1138,15 @@ const cpfMostrado = computed(() => {
   gap: var(--sgh-espaco-3);
   min-width: 0;
 }
+.trilha {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sgh-espaco-1) var(--sgh-espaco-3);
+  align-items: center;
+}
 .trilha__voltar {
   display: inline-flex;
+  min-block-size: 24px;
   align-items: center;
   gap: var(--sgh-espaco-1);
   color: var(--sgh-link);

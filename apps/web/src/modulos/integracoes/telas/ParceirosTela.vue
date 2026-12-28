@@ -3,20 +3,17 @@
 // dos parceiros: existência e contagem, nunca conteúdo) com o canal novo a oferecer na ordem da regra 16; as
 // integrações novas com o cliente, os escopos, os eventos, a finalidade e a base legal; cadastrar (o segredo sai uma
 // vez), ativar ou desativar com o motivo, trocar a credencial e a mensagem de teste (`integracao.parceiro.editar`).
-// M59-F3: a vista "Credenciais guardadas no banco" (?vista=credenciais), para quem tem integracao.segredoLegado.ler.
 import {
-  PERMISSOES_M59_CODIGOS,
   BASES_LEGAIS,
   ESCOPOS_PARCEIRO,
   EVENTOS_INTEGRACAO,
   type ParceiroLido,
   TIPOS_PARCEIRO,
 } from '@sgh/contratos';
-import { SanteAlerta, SanteBotao, SanteCampoTexto, SanteOpcoes, SanteSelecao } from '@sgh/ui';
+import { SanteAlerta, SanteBotao, SanteCampoTexto, SanteSelecao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRoute, useRouter } from 'vue-router';
 import MensagemErro from '../../../casca/MensagemErro.vue';
 import { pode } from '../../../casca/sessao/pode.js';
 import {
@@ -26,22 +23,9 @@ import {
   mensagemDeTeste,
   trocarCredencial,
 } from '../api-integracoes.js';
-import SegredosParceiros from '../componentes/SegredosParceiros.vue';
 import PacotesParceiroPainel from '../componentes/PacotesParceiroPainel.vue';
 
 const { t } = useI18n();
-const rota = useRoute();
-const roteador = useRouter();
-const podeCredenciais = pode(PERMISSOES_M59_CODIGOS.segredoLegadoLer);
-type Vista = 'parceiros' | 'credenciais';
-const vista = computed<Vista>({
-  get: () => (rota.query['vista'] === 'credenciais' && podeCredenciais ? 'credenciais' : 'parceiros'),
-  set: (v) => void roteador.replace({ query: { ...rota.query, vista: v === 'credenciais' ? v : undefined } }),
-});
-const opcoesVista = computed(() => [
-  { valor: 'parceiros' as const, rotulo: t('segredos.parceiros.abaCadastro') },
-  { valor: 'credenciais' as const, rotulo: t('segredos.parceiros.aba') },
-]);
 const cliente = useQueryClient();
 const podeEditar = pode('integracao.parceiro.editar');
 const parceiros = useQuery({ queryKey: ['integracoes', 'parceiros'], queryFn: () => lerParceiros() });
@@ -148,16 +132,7 @@ const marcar = (lista: string[], v: string, ligado: boolean) => {
   <section class="tela-agenda" aria-labelledby="parceiros-titulo" data-testid="tela-parceiros">
     <h1 id="parceiros-titulo">{{ t('integracoes.parceiros.titulo') }}</h1>
     <p>{{ t('integracoes.parceiros.texto') }}</p>
-    <SanteOpcoes
-      v-if="podeCredenciais"
-      v-model="vista"
-      :legenda="t('segredos.parceiros.vistas')"
-      :opcoes="opcoesVista"
-      nome="parceiros-vista"
-      data-testid="parceiros-vista"
-    />
-    <SegredosParceiros v-if="vista === 'credenciais'" />
-    <MensagemErro v-else-if="parceiros.isError.value" :erro="parceiros.error.value" />
+    <MensagemErro v-if="parceiros.isError.value" :erro="parceiros.error.value" />
     <p v-else-if="!parceiros.data.value" role="status">{{ t('integracoes.carregando') }}</p>
     <template v-else>
       <section class="painel" aria-labelledby="leem-titulo">
@@ -327,7 +302,7 @@ const marcar = (lista: string[], v: string, ligado: boolean) => {
       </section>
     </template>
     <!-- F3.9 (L134): pacotes de dados e entregas agendadas de cada parceiro. -->
-    <PacotesParceiroPainel v-if="vista === 'parceiros'" :pode-editar="podeEditar" />
+    <PacotesParceiroPainel :pode-editar="podeEditar" />
   </section>
 </template>
 

@@ -2,8 +2,7 @@
 // "Usuários" > "Senhas e segundo fator" (M59-F2; ficha do M59, seção 7: a tela do M10 com as colunas novas). O resumo
 // do estabelecimento em faixas (nenhum número abaixo de 5), a lista paginada no servidor com a situação da senha
 // (só a classe, nunca o valor) e do segundo fator, o filtro pela situação da senha e as ações do gestor de acessos:
-// retirar a senha antiga (só com a credencial forte e depois da contingência; a operação pode estar desligada, e o
-// servidor diz o motivo) e revogar o segundo fator (troca de celular). As duas pedem a senha de novo.
+// revogar o segundo fator (troca de celular), com a senha de novo.
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import {
   PERMISSOES_M59_F2_CODIGOS,
@@ -21,7 +20,6 @@ import { pode } from '../../../casca/sessao/pode.js';
 import {
   buscarResumoIdentidade,
   listarUsuariosIdentidade,
-  retirarSenhaAntiga,
   revogarSegundoFatorDe,
 } from '../../acesso/api-identidade.js';
 import SenhaConfirmacao from './SenhaConfirmacao.vue';
@@ -52,22 +50,18 @@ const lista = useQuery({
       pagina: pagina.value,
     }),
 });
-const podeRetirar = computed(() => pode(PERMISSOES_M59_F2_CODIGOS.senhaLegadoRetirar));
 const podeRevogar = computed(() => pode(PERMISSOES_M59_F2_CODIGOS.politica2faEditar));
-const comAcoes = computed(() => podeRetirar.value || podeRevogar.value);
+const comAcoes = podeRevogar;
 const podePolitica2fa = computed(() => pode(PERMISSOES_M59_F2_CODIGOS.politica2faLer));
 const opcoesSenha = computed(() => [
   { valor: '' as const, rotulo: t('identidade.usuarios.todas') },
   ...SITUACOES_CREDENCIAL.map((s) => ({ valor: s, rotulo: t(`identidade.situacaoSenha.${s}`) })),
 ]);
-const contingencia = computed(() => resumo.data.value?.contingencia ?? true);
-const podeRetirarDe = (u: UsuarioIdentidade): boolean =>
-  podeRetirar.value && !contingencia.value && u.senha === 'forte' && u.senhaLegadoPresente;
 const podeRevogarDe = (u: UsuarioIdentidade): boolean =>
   podeRevogar.value && (u.segundoFator === 'ativo' || u.segundoFator === 'pendente');
 
 // ── ação com a senha de novo ───────────────────────────────────────────────────────────────────
-type Acao = { tipo: 'retirar' | 'revogar'; login: string };
+type Acao = { tipo: 'revogar'; login: string };
 const acao = ref<Acao | null>(null);
 const senha = ref('');
 const erro = ref<unknown>(null);
@@ -90,9 +84,8 @@ async function confirmar(): Promise<void> {
   ocupado.value = true;
   erro.value = null;
   try {
-    if (a.tipo === 'retirar') await retirarSenhaAntiga(a.login, senha.value);
-    else await revogarSegundoFatorDe(a.login, senha.value);
-    aviso.value = t(a.tipo === 'retirar' ? 'identidade.usuarios.retirada' : 'identidade.usuarios.revogado', {
+    await revogarSegundoFatorDe(a.login, senha.value);
+    aviso.value = t('identidade.usuarios.revogado', {
       login: a.login,
     });
     acao.value = null;
@@ -145,15 +138,6 @@ async function confirmar(): Promise<void> {
             </dd>
           </dl>
         </div>
-        <SanteAlerta
-          :texto="
-            resumo.data.value.contingencia
-              ? t('identidade.usuarios.contingenciaLigada')
-              : t('identidade.usuarios.contingenciaDesligada')
-          "
-          :variante="resumo.data.value.contingencia ? 'aviso' : 'info'"
-          data-testid="identidade-contingencia"
-        />
       </section>
     </template>
 
@@ -197,7 +181,6 @@ async function confirmar(): Promise<void> {
               <th scope="col">{{ t('identidade.usuarios.nome') }}</th>
               <th scope="col">{{ t('identidade.usuarios.grupo') }}</th>
               <th scope="col">{{ t('identidade.usuarios.senha') }}</th>
-              <th scope="col">{{ t('identidade.usuarios.senhaAntiga') }}</th>
               <th scope="col">{{ t('identidade.usuarios.fator') }}</th>
               <th v-if="comAcoes" scope="col">{{ t('identidade.usuarios.acoes') }}</th>
             </tr>
@@ -214,20 +197,10 @@ async function confirmar(): Promise<void> {
               <td :data-testid="`identidade-senha-de-${u.login}`">
                 {{ t(`identidade.situacaoSenha.${u.senha}`) }}
               </td>
-              <td>
-                {{ u.senhaLegadoPresente ? t('identidade.usuarios.sim') : t('identidade.usuarios.nao') }}
-              </td>
               <td :data-testid="`identidade-fator-de-${u.login}`">
                 {{ t(`identidade.situacaoFator.${u.segundoFator}`) }}
               </td>
               <td v-if="comAcoes" class="acoes">
-                <SanteBotao
-                  v-if="podeRetirarDe(u)"
-                  :rotulo="t('identidade.usuarios.retirar')"
-                  variante="texto"
-                  :data-testid="`identidade-retirar-${u.login}`"
-                  @acionar="abrir('retirar', u.login)"
-                />
                 <SanteBotao
                   v-if="podeRevogarDe(u)"
                   :rotulo="t('identidade.usuarios.revogar')"
@@ -261,7 +234,7 @@ async function confirmar(): Promise<void> {
       v-model:visivel="dialogo"
       :titulo="
         acao
-          ? t(acao.tipo === 'retirar' ? 'identidade.usuarios.retirarDe' : 'identidade.usuarios.revogarDe', {
+          ? t('identidade.usuarios.revogarDe', {
               login: acao.login,
             })
           : ''
@@ -270,14 +243,9 @@ async function confirmar(): Promise<void> {
       <form v-if="acao" class="form" data-testid="form-identidade-acao" @submit.prevent="confirmar">
         <p>
           {{
-            t(
-              acao.tipo === 'retirar'
-                ? 'identidade.usuarios.retirarTexto'
-                : 'identidade.usuarios.revogarTexto',
-              {
-                login: acao.login,
-              },
-            )
+            t('identidade.usuarios.revogarTexto', {
+              login: acao.login,
+            })
           }}
         </p>
         <MensagemErro v-if="erro" :erro="erro" />

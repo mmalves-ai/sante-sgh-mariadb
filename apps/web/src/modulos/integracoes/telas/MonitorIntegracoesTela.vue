@@ -42,7 +42,10 @@ const situacao = (s: string) =>
 const opAcoes = computed(() =>
   TRATAMENTOS_MORTO.map((a) => ({ valor: a, rotulo: t(`integracoes.monitor.acoesMorto.${a}`) })),
 );
-const quando = (v: string | null) => (v ? v.slice(0, 16).replace('T', ' ') : '—');
+const quando = (v: string | null) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}:\d{2})/.exec(v ?? '');
+  return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}` : (v ?? '—');
+};
 </script>
 
 <template>

@@ -24,11 +24,4 @@ export const rotasConsultas: RouteRecordRaw[] = [
     props: true,
     meta: { permissao: 'config.consulta.ler' },
   },
-  // M14: painel da matriz de cobertura (Administração > Coexistência).
-  {
-    path: '/administracao/coexistencia/matriz',
-    name: 'config.matriz',
-    component: () => import('./telas/MatrizTela.vue'),
-    meta: { permissao: 'config.matriz.ler' },
-  },
 ];

@@ -200,7 +200,7 @@ export class PortaIdentidadePropria implements PortaIdentidade {
   /** Grava pelo Executor: a operação declara as tabelas; a trilha leva o evento e nunca valor sensível. */
   private async gravar<T extends ResultadoOperacao>(
     h: string,
-    usuario: number,
+    usuario: number | null,
     correlacao: string,
     nome: string,
     tabela: string,

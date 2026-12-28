@@ -162,7 +162,7 @@ export const OPERACOES_IMPLEMENTADAS = [
   ...NOMES_OPERACOES_PREFERENCIAS_PROPRIA,
 ];
 export const MOTIVO_PENDENTE =
-  'Esta operação ainda não tem implementação no banco próprio (pendência registrada da F2.2): nada foi gravado.';
+  'Esta operação não está disponível: as permissões vêm dos perfis concedidos a cada pessoa. Nada foi gravado.';
 
 const entradaLogin = z
   .object({ login: z.string().trim().min(1).max(60), motivo: z.string().max(500).optional() })

@@ -15,7 +15,7 @@ import { envTeste, SENHA } from '../../../sessao/teste.spec-util.js';
 import { ContasBancoController } from './contas-banco.controller.js';
 import { PORTA_CONTAS_BANCO } from './porta.js';
 import { PortaContasBancoMemoria } from './porta-memoria.js';
-import { contasSghDoAmbiente, titularDoGrantee } from './porta-propria.js';
+import { contasSghDoAmbiente, PortaContasBancoPropria, titularDoGrantee } from './porta-propria.js';
 import { CATALOGO_EXCLUSOES, ServicoContasBanco } from './servico.js';
 
 const AGORA = Date.parse('2026-10-28T12:00:00Z');
@@ -105,6 +105,30 @@ describe('porta própria: utilitários', () => {
   it('o titular do information_schema: conta com host e papel sem host', () => {
     expect(titularDoGrantee("'sgh_app'@'%'")).toEqual({ nome: 'sgh_app', papel: false });
     expect(titularDoGrantee("'leitura'")).toEqual({ nome: 'leitura', papel: true });
+  });
+});
+
+describe('porta própria: alcance dos privilégios', () => {
+  it('nenhuma consulta cruza as visões do catálogo; global e do banco contam em toda tabela, sem repetir', async () => {
+    const consultas: string[] = [];
+    const leitor = {
+      consultar: async (sql: string) => {
+        consultas.push(sql);
+        if (sql.includes('TABLE_PRIVILEGES')) return [{ titular: "'app'@'%'", acao: 'DELETE', objeto: 'a' }];
+        if (sql.includes('SCHEMA_PRIVILEGES')) return [{ titular: "'app'@'%'", acao: 'DELETE' }];
+        if (sql.includes('USER_PRIVILEGES')) return [{ titular: "'app'@'%'", acao: 'SELECT' }];
+        return [{ objeto: 'a' }, { objeto: 'b' }];
+      },
+    };
+    const porta = new PortaContasBancoPropria(
+      { lerSomente: async (_c, fn) => fn(leitor as never) },
+      'cliente',
+      { aplicacao: ['app'], scripts: null, leitura: null },
+    );
+    const inv = await porta.lerInventario({} as never, { nomes: ['APP'], prefixos: [] });
+    expect(inv.contas).toHaveLength(1);
+    expect(inv.contas[0]?.privilegios).toMatchObject({ S: 2, D: 2, I: 0 });
+    expect(consultas.every((s) => !/\bJOIN\b|\bUNION\b/.test(s))).toBe(true);
   });
 });
 

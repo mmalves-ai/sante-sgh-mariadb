@@ -2,12 +2,11 @@
 // "Usuários" (M10, ficha seção 7): lista paginada no servidor com busca por login ou nome, grupo e situação; a
 // criação pede o login exato, o nome completo, o grupo e, opcionalmente, o CPF, com a senha de novo. M59-F2: a vista
 // "Senhas e segundo fator" mostra a situação da senha e do segundo fator, com a retirada e a revogação.
-// M59-F3: a vista "Senhas secundárias" mostra quem ainda as tem guardadas, com a retirada.
 // Redesenho (17/11/2026): cabeçalho com contador e ação principal, vistas em abas, filtros compactos (situação em
 // segmentos), tabela com avatar, nome e login em duas linhas, grupo em etiqueta e situação em pílulas (texto +
 // cor, nunca só cor); a linha inteira abre a ficha e o login continua sendo o link acessível (Ctrl/meio-clique abrem
 // em outra aba). Busca, grupo, situação e página ficam na query da rota: ao voltar da ficha, a lista está como era.
-import { PERMISSOES_M59_CODIGOS, cpfValido } from '@sgh/contratos';
+import { cpfValido } from '@sgh/contratos';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { SanteAlerta, SanteBotao, SanteCampoTexto, SanteDialogo, SanteIcone, SanteSelecao } from '@sgh/ui';
 import { computed, nextTick, ref, watch } from 'vue';
@@ -20,7 +19,6 @@ import AtalhoAlcadas from '../componentes/AtalhoAlcadas.vue';
 import AtalhoVinculoConta from '../componentes/AtalhoVinculoConta.vue';
 import CpfUsuarios from '../componentes/CpfUsuarios.vue';
 import IdentidadeUsuarios from '../componentes/IdentidadeUsuarios.vue';
-import SenhasSecundariasUsuarios from '../componentes/SenhasSecundariasUsuarios.vue';
 import SenhaConfirmacao from '../componentes/SenhaConfirmacao.vue';
 import {
   CAMINHO_LISTA_USUARIOS,
@@ -38,16 +36,13 @@ const { t, n: numero } = useI18n();
 const roteador = useRouter();
 const rota = useRoute();
 // M59-F2: a mesma tela mostra o cadastro (M10) ou a situação das senhas e do segundo fator (?vista=identidade).
-// M59-F3: e as senhas secundárias (?vista=senhas-secundarias), para quem tem acesso.senhaSecundaria.ler.
 // W1-01 (parte 3c): e a identidade única (?vista=cpf): contas sem CPF e CPF repetido entre logins.
-type Vista = 'cadastro' | 'identidade' | 'senhas-secundarias' | 'cpf';
-const podeSenhasSecundarias = computed(() => pode(PERMISSOES_M59_CODIGOS.senhaSecundariaLer));
+type Vista = 'cadastro' | 'identidade' | 'cpf';
 const vista = computed<Vista>({
   get: () => {
     const v = rota.query['vista'];
     if (v === 'identidade') return 'identidade';
     if (v === 'cpf') return 'cpf';
-    if (v === 'senhas-secundarias' && podeSenhasSecundarias.value) return 'senhas-secundarias';
     return 'cadastro';
   },
   set: (v) => void roteador.replace({ query: { ...rota.query, vista: v === 'cadastro' ? undefined : v } }),
@@ -56,9 +51,6 @@ const opcoesVista = computed(() => [
   { valor: 'cadastro' as const, rotulo: t('identidade.usuarios.abaCadastro') },
   { valor: 'identidade' as const, rotulo: t('identidade.usuarios.aba') },
   { valor: 'cpf' as const, rotulo: t('adm.usuarios.abaCpf') },
-  ...(podeSenhasSecundarias.value
-    ? [{ valor: 'senhas-secundarias' as const, rotulo: t('segredos.senhasSecundarias.aba') }]
-    : []),
 ]);
 /** Abas com setas (padrão WAI-ARIA): a seta move o foco e escolhe; Home e End vão às pontas. */
 const abas = ref<HTMLButtonElement[]>([]);
@@ -318,7 +310,6 @@ function clicarLinha(e: MouseEvent, login: string): void {
       :aria-labelledby="`usuarios-aba-${vista}`"
     >
       <IdentidadeUsuarios v-if="vista === 'identidade'" />
-      <SenhasSecundariasUsuarios v-else-if="vista === 'senhas-secundarias'" />
       <CpfUsuarios v-else-if="vista === 'cpf'" />
       <template v-else>
         <form class="filtros" role="search" @submit.prevent="termo = busca">

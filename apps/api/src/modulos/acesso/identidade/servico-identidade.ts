@@ -124,11 +124,16 @@ export interface PortaIdentidade {
 }
 
 /** Quem age (a sessão) e de onde, para a trilha. */
-export interface AtorIdentidade {
+export interface AtorIdentidade extends AutorIdentidade {
+  readonly idUsuario: number;
+}
+
+/** Quem age sobre a conta ou a política de outro; idUsuario null: o administrador da plataforma. */
+export interface AutorIdentidade {
   readonly rede: string;
   readonly hospital: string;
   readonly login: string;
-  readonly idUsuario: number;
+  readonly idUsuario: number | null;
   readonly estacao: string | null;
   readonly correlacao: string;
 }
@@ -255,7 +260,7 @@ export class ServicoIdentidade {
   }
 
   private trilha(
-    a: AtorIdentidade,
+    a: AutorIdentidade,
     evento: string,
     operacao: string,
     resultado = 'sucesso',
@@ -341,7 +346,7 @@ export class ServicoIdentidade {
     senha: string,
     origem: OrigemCredencialForte = 'primeiro-login',
     /** Quem age, quando não é o dono da conta (o gestor na redefinição): vai à trilha como usuário. */
-    autor?: AtorIdentidade,
+    autor?: AutorIdentidade,
   ): Promise<boolean> {
     try {
       if (!(await this.prontas(a.hospital))) return false;
@@ -539,7 +544,7 @@ export class ServicoIdentidade {
   }
 
   /** Gestor de acessos: revoga o segundo fator de outro usuário (troca de aparelho; o usuário cadastra de novo). */
-  async revogarDeOutro(a: AtorIdentidade, login: string): Promise<void> {
+  async revogarDeOutro(a: AutorIdentidade, login: string): Promise<void> {
     if (login === a.login)
       throw new ErroIdentidade('remocao-recusada', 'Use as suas preferências para o seu segundo fator.');
     const conta = await this.d.porta.conta(a.hospital, login);
@@ -623,7 +628,7 @@ export class ServicoIdentidade {
     return (await this.d.porta.politicas(h)).map(politicaDe);
   }
 
-  async incluirPolitica(a: AtorIdentidade, p: NovaPolitica2fa): Promise<Politica2fa> {
+  async incluirPolitica(a: AutorIdentidade, p: NovaPolitica2fa): Promise<Politica2fa> {
     if (!(await this.prontas(a.hospital))) throw new ErroIdentidade('indisponivel', 'Indisponível.', 503);
     const existentes = daPolitica(await this.d.porta.politicas(a.hospital)).map(linhaPura);
     const problemas = conferirNovaLinha2fa(p, existentes, this.hoje());
@@ -643,7 +648,7 @@ export class ServicoIdentidade {
    * início, prazo e motivo. As que já têm linha ativa ficam como estão (contadas em `jaExistiam`).
    */
   async abrirOnda1(
-    a: AtorIdentidade,
+    a: AutorIdentidade,
     p: { inicio: string; prazoAdesaoDias: number; motivo: string },
   ): Promise<{ incluidas: number; jaExistiam: number }> {
     if (!(await this.prontas(a.hospital))) throw new ErroIdentidade('indisponivel', 'Indisponível.', 503);
@@ -665,7 +670,7 @@ export class ServicoIdentidade {
     return { incluidas: faltam.length, jaExistiam: novas.length - faltam.length };
   }
 
-  async encerrarPolitica(a: AtorIdentidade, id: string, motivo: string): Promise<void> {
+  async encerrarPolitica(a: AutorIdentidade, id: string, motivo: string): Promise<void> {
     if (!(await this.prontas(a.hospital))) throw new ErroIdentidade('indisponivel', 'Indisponível.', 503);
     const ok = await this.d.porta.encerrarPolitica(
       a.hospital,
@@ -681,7 +686,7 @@ export class ServicoIdentidade {
    * linha (o início que já passou vale como hoje: a obrigatoriedade continua de onde estava).
    */
   async alterarPolitica(
-    a: AtorIdentidade,
+    a: AutorIdentidade,
     id: string,
     p: { alvo: 'perfil' | 'grupo' | 'todos'; valor: string | null; prazoAdesaoDias: number; motivo: string },
   ): Promise<Politica2fa> {

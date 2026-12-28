@@ -17,7 +17,7 @@ import MeuPin from '../componentes/MeuPin.vue';
 import MetodoSegundoFator from '../componentes/MetodoSegundoFator.vue';
 import DispositivosSegundoFator from '../componentes/DispositivosSegundoFator.vue';
 import MinhasSessoes from '../componentes/MinhasSessoes.vue';
-import { CHAVE_SESSAO } from '../../../casca/sessao/sessao.js';
+import { CHAVE_SESSAO, usarSessao } from '../../../casca/sessao/sessao.js';
 import { desenharQr } from '../../suporte/qr.js';
 import {
   buscarMeuSegundoFator,
@@ -29,10 +29,20 @@ import {
 import { chaveDoUri, codigoLimpo, codigoValido, dataBr } from '../identidade-tela.js';
 
 const { t } = useI18n();
+const { t: aqui } = useI18n({
+  useScope: 'local',
+  messages: {
+    'pt-BR': {
+      plataforma: 'A conta da plataforma escolhe abaixo como receber o código da entrada.',
+    },
+  },
+});
 const rota = useRoute();
 const cliente = useQueryClient();
 const CHAVE = ['identidade', 'meu-segundo-fator'] as const;
 const meu = useQuery({ queryKey: CHAVE, queryFn: () => buscarMeuSegundoFator() });
+const { sessao } = usarSessao();
+const contaPlataforma = computed(() => sessao.value?.usuario.login?.startsWith('plataforma:') ?? false);
 const veioDaAdesao = computed(() => rota.query['adesao'] === '1');
 
 const inicio = ref<SegundoFatorInicio | null>(null);
@@ -160,7 +170,7 @@ async function remover(): Promise<void> {
       <SanteAlerta
         v-if="!meu.data.value.disponivel"
         variante="info"
-        :texto="t('identidade.comum.indisponivel')"
+        :texto="contaPlataforma ? aqui('plataforma') : t('identidade.comum.indisponivel')"
         data-testid="segundo-fator-indisponivel"
       />
       <template v-else>
@@ -274,7 +284,8 @@ async function remover(): Promise<void> {
     </template>
 
     <MetodoSegundoFator />
-    <DispositivosSegundoFator />
+    <!-- A chave do dispositivo é da conta do cliente; a da plataforma usa o aplicativo ou o e-mail. -->
+    <DispositivosSegundoFator v-if="!contaPlataforma" />
     <MeuPin />
 
     <MinhasSessoes />

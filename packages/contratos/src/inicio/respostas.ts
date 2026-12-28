@@ -191,6 +191,10 @@ export const esquemaEnvioMensagem = z.object({
   repetida: z.boolean(),
 });
 
+/** O que a comunicação tem ligado para a sessão (a barra só lê os avisos e as mensagens do que está ligado). */
+export const esquemaSituacaoComunicacao = z.object({ avisos: z.boolean(), mensagens: z.boolean() });
+export type SituacaoComunicacao = z.infer<typeof esquemaSituacaoComunicacao>;
+
 export const esquemaCentralAvisos = z.object({
   avisos: z.array(
     z.object({

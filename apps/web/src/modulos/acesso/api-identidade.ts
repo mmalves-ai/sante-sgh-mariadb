@@ -157,19 +157,6 @@ export const revogarSegundoFatorDe = async (
   return { ...r, dispositivos: d.revogados };
 };
 
-export const retirarSenhaAntiga = (
-  login: string,
-  senha: string,
-  buscar: typeof fetch = fetch,
-): Promise<{ retirada: true }> =>
-  enviar(
-    'POST',
-    `${BASE}/usuarios/${encodeURIComponent(login)}/retirar-senha-antiga`,
-    { senha },
-    z.object({ retirada: z.literal(true) }),
-    buscar,
-  );
-
 // ── o próprio segundo fator (/preferencias/seguranca) ───────────────────────────────────────────
 
 export const buscarMeuSegundoFator = (buscar: typeof fetch = fetch): Promise<MeuSegundoFator> =>

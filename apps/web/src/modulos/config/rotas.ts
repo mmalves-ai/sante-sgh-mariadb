@@ -1,6 +1,4 @@
 // Rotas do módulo config (M02). Até a casca e o menu do M07 (e o login do M05), abrem só em dev.
-// Permissões: config.schema.ler / config.schema.verificar, config.estabelecimento.ler e (M03)
-// config.assinatura.ler e (M04) config.gravacao.ler / config.conexao.ler (@sgh/contratos).
 import type { RouteRecordRaw } from 'vue-router';
 
 export const rotasConfig: RouteRecordRaw[] = [
@@ -19,75 +17,33 @@ export const rotasConfig: RouteRecordRaw[] = [
     meta: { permissao: 'config.rotina.ler' },
   },
   {
-    path: '/administracao/coexistencia/schema',
-    name: 'config.schema',
-    component: () => import('./telas/SchemaTela.vue'),
-    meta: {
-      permissao: 'config.schema.ler',
-      menu: 'Administração > Coexistência com o legado > Verificação de schema dos dois bancos (versão congelada)',
-    },
-  },
-  {
-    path: '/administracao/coexistencia/assinaturas',
-    name: 'config.assinaturas',
-    component: () => import('./telas/AssinaturasTela.vue'),
-    meta: {
-      permissao: 'config.assinatura.ler',
-      menu: 'Administração > Coexistência com o legado > Testes de assinatura de dados (Sante SGH × legado)',
-    },
-  },
-  // M35: "Prontidão por setor", aba da tela de testes de assinatura (o mesmo item da árvore; sem item próprio).
-  {
-    path: '/administracao/coexistencia/prontidao',
-    name: 'config.prontidao',
-    component: () => import('./telas/ProntidaoTela.vue'),
-    meta: { permissao: 'config.coexistencia.ler' },
-  },
-  // M04: conferência de gravação e saúde das conexões (só leitura).
-  {
-    path: '/administracao/coexistencia/gravacao',
-    name: 'config.gravacao',
-    component: () => import('./telas/GravacaoTela.vue'),
-    meta: {
-      permissao: 'config.gravacao.ler',
-      menu: 'Administração > Coexistência com o legado > Conferência de gravação (triggers, generators, sentinelas)',
-    },
-  },
-  {
-    path: '/administracao/coexistencia/conexoes',
+    path: '/administracao/saude/conexoes',
     name: 'config.conexoes',
     component: () => import('./telas/ConexoesTela.vue'),
     meta: {
       permissao: 'config.conexao.ler',
-      menu: 'Administração > Coexistência com o legado > Saúde das conexões e avisos de colisão',
-    },
-  },
-  {
-    path: '/administracao/coexistencia/estabelecimentos',
-    name: 'config.estabelecimentos',
-    component: () => import('./telas/EstabelecimentosTela.vue'),
-    meta: {
-      permissao: 'config.estabelecimento.ler',
-      menu: 'Administração > Coexistência com o legado > Estabelecimentos da Rede (uma conexão por hospital)',
+      menu: 'Técnico > Banco de dados > Conexões e avisos de colisão',
     },
   },
 ];
 
 // M09: atalhos para os painéis de saúde no Grafana (127.0.0.1:3330). Permissão sistema.saude.ler.
 rotasConfig.push(
+  // Marcadores antigos da área removida (o produto tem banco próprio): abrem a tela viva.
   {
-    path: '/administracao/coexistencia/saude',
-    name: 'config.saude-banco',
-    component: () => import('./telas/SaudePaineisTela.vue'),
-    props: { painel: 'banco' },
-    // O item da árvore é a tela do M04 (/administracao/coexistencia/conexoes); este atalho do M09 abre dela.
+    path: '/administracao/coexistencia/conexoes',
+    redirect: '/administracao/saude/conexoes',
+    meta: { permissao: 'config.conexao.ler' },
+  },
+  {
+    path: '/administracao/coexistencia/:antiga(saude|schema|assinaturas|prontidao|gravacao|estabelecimentos|matriz)',
+    redirect: '/administracao/saude',
     meta: { permissao: 'sistema.saude.ler' },
   },
   {
     path: '/administracao/saude',
     name: 'config.saude-sistema',
     component: () => import('./telas/SaudePaineisTela.vue'),
-    props: { painel: 'sistema' },
     meta: { permissao: 'sistema.saude.ler', menu: 'Administração > Saúde do sistema (observabilidade)' },
   },
 );

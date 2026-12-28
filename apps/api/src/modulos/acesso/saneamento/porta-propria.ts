@@ -54,6 +54,7 @@ import type {
   UsuarioDoGrupo,
 } from './porta.js';
 import { type ContextoExecucaoSaneamento, type ExecutorSaneamento, OPERACOES_SANEAMENTO } from './servico.js';
+import { ehLoginDaPlataforma } from '../../cadastro/contexto-nucleo.js';
 
 /** O mínimo do núcleo que a porta e o executor usam. */
 export type NucleoSaneamento = Pick<NucleoProprio, 'lerSomente' | 'criarExecutor'>;
@@ -417,11 +418,11 @@ const opConcluir = definirOperacao({
               SET situacao = 'aplicado', aplicado_por = reservado_por, aplicado_em = UTC_TIMESTAMP(3), erro = NULL,
                   ${MARCA_ALTERACAO}
             WHERE id = ? AND estabelecimento_id = ? AND excluido_em IS NULL
-              AND situacao IN ('proposto', 'aprovado') AND ${APROVADO_SE_EXIGE} AND reservado_por = ?`
+              AND situacao IN ('proposto', 'aprovado') AND ${APROVADO_SE_EXIGE} AND reservado_por <=> ?`
         : `UPDATE saneamento_acesso_item
               SET situacao = 'falhou', erro = ?, reservado_por = NULL, reservado_em = NULL, ${MARCA_ALTERACAO}
             WHERE id = ? AND estabelecimento_id = ? AND excluido_em IS NULL
-              AND situacao IN ('proposto', 'aprovado') AND reservado_por = ?`,
+              AND situacao IN ('proposto', 'aprovado') AND reservado_por <=> ?`,
       e.resultado === 'aplicado'
         ? [ctx.usuario, e.id, e.estabelecimento, ctx.usuario]
         : [e.erro ?? 'erro', ctx.usuario, e.id, e.estabelecimento, ctx.usuario],
@@ -630,11 +631,12 @@ class Gravador {
     }));
     if (ids.est === null)
       throw recusa('estabelecimento-desconhecido', 'O estabelecimento não existe neste cliente.');
-    if (!ids.usu) throw recusa('usuario-desconhecido', 'A conta de quem opera não existe neste cliente.');
+    if (!ids.usu && !ehLoginDaPlataforma(a.login))
+      throw recusa('usuario-desconhecido', 'A conta de quem opera não existe neste cliente.');
     return {
       cliente: this.cliente,
       estabelecimento: ids.est,
-      usuario: Number(ids.usu['id']),
+      usuario: ids.usu ? Number(ids.usu['id']) : null,
       correlacao: a.correlacao.slice(0, 64) || 'acesso-saneamento',
       chaveIdempotencia: chave,
       ...(reautenticadoEm !== undefined ? { reautenticadoEm } : {}),

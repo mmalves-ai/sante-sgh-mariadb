@@ -60,6 +60,7 @@ import type {
   TrilhaSbis,
   VerificacaoDiaTrilha,
 } from './porta.js';
+import { ehLoginDaPlataforma } from '../../cadastro/contexto-nucleo.js';
 
 /** O mínimo do núcleo que a porta usa (os testes trocam). */
 export type NucleoSbis = Pick<NucleoProprio, 'lerSomente' | 'criarExecutor'>;
@@ -105,10 +106,10 @@ const idDe = (v: string): number => {
 
 const SQL_CICLO = `
   SELECT c.id, c.tipo, c.competencia, c.versao_software, c.referencia, c.avaliador, c.situacao, c.parecer,
-         c.parecer_texto, c.certificado, ua.login AS aberto_por, c.aberto_em, uc.login AS concluido_por, c.concluido_em
+         c.parecer_texto, c.certificado, COALESCE(ua.login, 'Administrador da plataforma') AS aberto_por, c.aberto_em, uc.login AS concluido_por, c.concluido_em
     FROM ciclo_certificacao c
     JOIN estabelecimento e ON e.id = c.estabelecimento_id
-    JOIN usuario ua ON ua.id = c.aberto_por_usuario_id
+    LEFT JOIN usuario ua ON ua.id = c.aberto_por_usuario_id
     LEFT JOIN usuario uc ON uc.id = c.concluido_por_usuario_id
    WHERE e.codigo = ? AND e.excluido_em IS NULL AND c.excluido_em IS NULL`;
 
@@ -212,7 +213,7 @@ interface PedidoGravacao<S extends ResultadoOperacao> {
   readonly entidade: string;
   readonly entrada: Record<string, unknown>;
   readonly motivo?: string | null;
-  readonly fn: (tx: TxOperacao, est: number, usuario: number) => Promise<S>;
+  readonly fn: (tx: TxOperacao, est: number, usuario: number | null) => Promise<S>;
   readonly alvoId?: (s: S) => number | null;
 }
 
@@ -233,7 +234,11 @@ export class PortaSbisPropria implements PortaSbis {
   }
 
   /** O estabelecimento (pelo código da sessão) e o usuário (pelo login) da gravação; desconhecidos: recusa. */
-  private async ids(h: string, login: string, correlacao: string): Promise<{ est: number; usuario: number }> {
+  private async ids(
+    h: string,
+    login: string,
+    correlacao: string,
+  ): Promise<{ est: number; usuario: number | null }> {
     const r = await this.ler(correlacao, (l) =>
       l.uma<Linha>(
         `SELECT e.id AS est,
@@ -252,6 +257,8 @@ export class PortaSbisPropria implements PortaSbis {
           codigo: 'estabelecimento-desconhecido',
         },
       );
+    // O administrador da plataforma pode tudo e não tem conta no cliente: grava sem usuário (a trilha leva o login).
+    if (r['usuario'] == null && ehLoginDaPlataforma(login)) return { est: Number(r['est']), usuario: null };
     if (r['usuario'] === null || r['usuario'] === undefined)
       throw new ErroProblema(
         'recusa-de-negocio',
@@ -282,7 +289,13 @@ export class PortaSbisPropria implements PortaSbis {
       gravar: (tx) => p.fn(tx, est, usuario),
       alvo: (_e, s) => ({ tabela: p.entidade, id: p.alvoId?.(s) ?? null }),
       trilha: () => ({
-        dados: { evento: t.evento, recurso: t.recurso, operacao: t.operacao, estacao: t.estacao },
+        dados: {
+          evento: t.evento,
+          recurso: t.recurso,
+          operacao: t.operacao,
+          estacao: t.estacao,
+          ...(usuario === null ? { ator: t.usuario } : {}),
+        },
         motivo: p.motivo ?? null,
       }),
     });
@@ -527,7 +540,7 @@ export class PortaSbisPropria implements PortaSbis {
         if (
           !i ||
           texto(i['situacao_correcao']) !== 'corrigida' ||
-          Number(i['corrigido_por_usuario_id']) === usuario
+          (i['corrigido_por_usuario_id'] == null ? null : Number(i['corrigido_por_usuario_id'])) === usuario
         )
           return recusar();
         await tx.alterar('ciclo_certificacao_item', Number(i['id']), Number(i['versao']), {
@@ -619,7 +632,7 @@ export class PortaSbisPropria implements PortaSbis {
     const linhas = await this.ler(`sbis-restauracoes-${h}`, (l) =>
       l.consultar<Linha>(
         `SELECT v.id, v.iniciado_em, v.concluido_em, v.situacao, v.tamanho_bytes, v.destino, v.dados, v.criado_em,
-                u.login AS registrado_por
+                COALESCE(u.login, 'Administrador da plataforma') AS registrado_por
            FROM verificacao_backup v
            LEFT JOIN usuario u ON u.id = v.usuario_id
           WHERE v.processo = 'restauracao' AND v.situacao IN ('concluido', 'falhou') AND v.concluido_em >= ?

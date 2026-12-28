@@ -8,6 +8,7 @@ import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { SanteAlerta, SanteBotao, SanteCampoTexto, SanteSelecao } from '@sgh/ui';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { dataBr } from '../../acesso/identidade-tela.js';
 import MensagemErro from '../../../casca/MensagemErro.vue';
 import { pode } from '../../../casca/sessao/pode.js';
 import {
@@ -209,7 +210,13 @@ async function encerrar(): Promise<void> {
     <MensagemErro v-if="painel.isError.value" :erro="painel.error.value" />
     <div class="colunas">
       <div class="lista" data-testid="alcadas-lista">
-        <SanteBotao v-if="podeEditar" :rotulo="t('nova')" data-testid="alcada-nova" @acionar="nova" />
+        <SanteBotao
+          v-if="podeEditar"
+          :rotulo="t('nova')"
+          class="nova"
+          data-testid="alcada-nova"
+          @acionar="nova"
+        />
         <p v-if="painel.isPending.value">{{ t('carregando') }}</p>
         <p v-else-if="!painel.data.value?.alcadas.length" data-testid="alcadas-vazio">{{ t('nenhuma') }}</p>
         <article
@@ -220,7 +227,8 @@ async function encerrar(): Promise<void> {
         >
           <h2 class="cartao__titulo">{{ a.documentoDescricao }} · {{ a.descricao }}</h2>
           <p class="nota">
-            {{ situacao(a) }} · {{ a.vigenciaInicio }}{{ a.vigenciaFim ? ` a ${a.vigenciaFim}` : '' }} ·
+            {{ situacao(a) }} · {{ dataBr(a.vigenciaInicio)
+            }}{{ a.vigenciaFim ? ` a ${dataBr(a.vigenciaFim)}` : '' }} ·
             {{ t('niveis', { n: a.quantidadeNiveis }) }} · {{ t('pedidos', { n: a.pedidos }) }}
           </p>
           <ul>
@@ -431,6 +439,9 @@ async function encerrar(): Promise<void> {
 </template>
 
 <style scoped>
+.nova {
+  justify-self: start;
+}
 .alcadas {
   display: grid;
   gap: var(--sgh-espaco-3);
@@ -439,7 +450,7 @@ async function encerrar(): Promise<void> {
 .colunas {
   display: grid;
   gap: var(--sgh-espaco-4);
-  grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr));
   align-items: start;
 }
 .lista,

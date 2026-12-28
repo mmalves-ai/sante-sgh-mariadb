@@ -256,6 +256,35 @@ describe.skipIf(SEM_BANCO)('porta própria da certificação SBIS contra o Maria
     expect(await trilhas(t)).toBe(1);
   });
 
+  it('administrador da plataforma, sem conta no cliente: registra a restauração, com a trilha dele', async () => {
+    const dono = 'plataforma:dono.sintetico';
+    const t = trilha(dono, 'plataforma');
+    const { id } = await porta.registrarRestauracao(
+      EST_A,
+      {
+        por: dono,
+        pedido: {
+          tipo: 'diaria',
+          inicio: new Date(Date.now() - 9_400_000).toISOString(),
+          fim: new Date(Date.now() - 9_000_000).toISOString(),
+          resultado: 'ok',
+          integridade: 'ok',
+          ambiente: 'Ambiente sintético da plataforma',
+        },
+      },
+      t,
+    );
+    const [linha] = await ler<{ usuario_id: unknown }>(
+      'SELECT usuario_id FROM verificacao_backup WHERE id = ?',
+      [Number(id)],
+    );
+    expect(linha?.usuario_id).toBeNull();
+    expect(await trilhas(t)).toBe(1);
+    await nucleo.escrever({ cliente: CLIENTE, correlacao: 'limpeza-plataforma' }, (e) =>
+      e.executar('DELETE FROM verificacao_backup WHERE id = ?', [Number(id)]),
+    );
+  });
+
   it('recusas: usuário ou estabelecimento desconhecido não grava nada', async () => {
     const pedido = {
       tipo: 'diaria' as const,

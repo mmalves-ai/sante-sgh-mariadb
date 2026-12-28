@@ -20,6 +20,9 @@ const { t } = useI18n({
 
 <style scoped>
 .atalho {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 24px;
   justify-self: start;
 }
 </style>

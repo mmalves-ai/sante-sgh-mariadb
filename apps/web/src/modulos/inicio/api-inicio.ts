@@ -28,10 +28,12 @@ import {
   type Sessao,
   type WorklistMedico,
   type WorklistRecepcao,
+  esquemaSituacaoComunicacao,
+  type SituacaoComunicacao,
 } from '@sgh/contratos';
 import type { z } from 'zod';
 import { tokenCsrf } from '../../api.js';
-import { erroDaResposta } from '../../casca/erros/problem-details.js';
+import { ErroApi, erroDaResposta } from '../../casca/erros/problem-details.js';
 import { enviar, ler, lerJson, qs } from '../exames/api-exames.js';
 
 export { codigoDaRecusa } from '../exames/api-exames.js';
@@ -78,12 +80,39 @@ export const lerWorklistRecepcao = (recepcao: number | null): Promise<WorklistRe
   ler(`/api/recepcao/worklist${qs({ recepcao })}`, esquemaWorklistRecepcao);
 
 // ── Central de avisos ────────────────────────────────────────────────────────────────────────────────
-export const lerAvisos = (): Promise<CentralAvisos> => ler(`${A}/avisos`, esquemaCentralAvisos);
+let situacaoEmCurso: Promise<SituacaoComunicacao | null> | null = null;
+/** O que está ligado para a sessão; os pedidos do mesmo instante (o sino e a caixa) dividem uma leitura só. */
+function situacaoComunicacao(): Promise<SituacaoComunicacao | null> {
+  situacaoEmCurso ??= ler(`${A}/comunicacao/situacao`, esquemaSituacaoComunicacao)
+    .catch(() => null)
+    .finally(() => (situacaoEmCurso = null));
+  return situacaoEmCurso;
+}
+/** Recurso desligado: a mesma recusa que a API daria, sem pedir ao servidor o que ele vai negar. */
+async function exigirLigado(recurso: keyof SituacaoComunicacao): Promise<void> {
+  if ((await situacaoComunicacao())?.[recurso] !== false) return;
+  throw new ErroApi(
+    {
+      type: 'urn:sgh:problema:recurso-desligado',
+      title: 'Funcionalidade desligada',
+      status: 403,
+      codigo: 'recurso-desligado',
+    } as ConstructorParameters<typeof ErroApi>[0],
+    403,
+  );
+}
+export const lerAvisos = async (): Promise<CentralAvisos> => {
+  await exigirLigado('avisos');
+  return ler(`${A}/avisos`, esquemaCentralAvisos);
+};
 export const marcarAviso = (id: number, estado: 'lido' | 'resolvido', chave: string) =>
   enviar(`${A}/avisos/${id}/${estado === 'lido' ? 'lido' : 'resolver'}`, {}, esquemaMudancaAviso, chave);
 
 // ── Mensagens e comunicados ──────────────────────────────────────────────────────────────────────────
-export const lerCaixa = (): Promise<CaixaMensagens> => ler(`${A}/mensagens`, esquemaCaixaMensagens);
+export const lerCaixa = async (): Promise<CaixaMensagens> => {
+  await exigirLigado('mensagens');
+  return ler(`${A}/mensagens`, esquemaCaixaMensagens);
+};
 export const abrirMensagem = (id: number): Promise<MensagemRecebida> =>
   ler(`${A}/mensagens/${id}`, esquemaMensagemRecebida);
 export const lerAnteriores = () => ler(`${A}/mensagens-anteriores`, esquemaMensagensAnteriores);

@@ -13,6 +13,9 @@ const { t } = useI18n({ useScope: 'local', messages: { 'pt-BR': { rotulo: 'Alça
 
 <style scoped>
 .atalho {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 24px;
   justify-self: start;
 }
 </style>

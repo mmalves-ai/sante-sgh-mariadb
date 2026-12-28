@@ -118,13 +118,13 @@ function trocar(c: { codigo: string; nome: string; usuarioTecnico: string | null
       </tbody>
     </table>
     <form data-testid="credencial-form" @submit.prevent="emitir">
-      <label
+      <label class="campo"
         >{{ t('codigo') }} <input v-model="f.codigo" required maxlength="30" data-testid="credencial-codigo"
       /></label>
-      <label
+      <label class="campo"
         >{{ t('nome') }} <input v-model="f.nome" required maxlength="150" data-testid="credencial-nome"
       /></label>
-      <label
+      <label class="campo"
         >{{ t('usuario') }}
         <input v-model="f.usuarioTecnico" required maxlength="60" data-testid="credencial-usuario"
       /></label>
@@ -148,6 +148,11 @@ function trocar(c: { codigo: string; nome: string; usuarioTecnico: string | null
 </template>
 
 <style scoped>
+.campo {
+  display: grid;
+  gap: var(--sgh-espaco-1);
+  margin-block-end: var(--sgh-espaco-2);
+}
 .selo {
   display: inline-block;
   margin-inline-start: var(--sgh-espaco-1);

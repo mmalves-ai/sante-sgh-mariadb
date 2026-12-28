@@ -33,7 +33,13 @@ import { RESOLVEDOR_SESSAO, type ResolvedorSessao } from '../../../autorizacao/r
 import { ErroProblema, tipoPorStatus } from '../../../problema.filter.js';
 import type { ServicoSessao } from '../../../sessao/servico-sessao.js';
 import { SERVICO_SESSAO } from '../acesso.controller.js';
-import { type AtorIdentidade, ErroIdentidade, type ServicoIdentidade } from './servico-identidade.js';
+import { ehLoginDaPlataforma, idUsuarioDaSessao } from '../../cadastro/contexto-nucleo.js';
+import {
+  type AtorIdentidade,
+  type AutorIdentidade,
+  ErroIdentidade,
+  type ServicoIdentidade,
+} from './servico-identidade.js';
 
 export const SERVICO_IDENTIDADE = Symbol('SERVICO_IDENTIDADE');
 const esquemaComSenha = <T extends z.ZodType>(e: T) =>
@@ -60,10 +66,13 @@ export class IdentidadeController {
     return this.identidade;
   }
 
-  private ator(req: RequisicaoAutorizada): AtorIdentidade & { alcance: Alcance2fa } {
+  /** Quem age na gestão: a conta do cliente ou o administrador da plataforma (sem conta no cliente, id null). */
+  private autor(req: RequisicaoAutorizada): AutorIdentidade {
     const s = req.sgh?.sessao;
-    const id = Number(s?.usuario.id);
-    if (!s?.rede || !s.estabelecimentoAtivo || !s.usuario.login || !Number.isInteger(id))
+    if (!s?.rede || !s.estabelecimentoAtivo || !s.usuario.login)
+      throw new ErroProblema('nao-autenticado', 401, 'Sessão necessária');
+    const id = idUsuarioDaSessao(s.usuario.id);
+    if (id === null && !ehLoginDaPlataforma(s.usuario.login))
       throw new ErroProblema('nao-autenticado', 401, 'Sessão necessária');
     return {
       rede: s.rede,
@@ -72,10 +81,28 @@ export class IdentidadeController {
       idUsuario: id,
       estacao: estacaoDaRequisicao(req).slice(0, 80),
       correlacao: correlacaoDaRequisicao(req, 'acesso-identidade'),
+    };
+  }
+
+  /** A própria conta do cliente (o segundo fator dela). A da plataforma não tem cadastro aqui: recusa com o motivo. */
+  private ator(req: RequisicaoAutorizada): AtorIdentidade & { alcance: Alcance2fa } {
+    const a = this.autor(req);
+    const s = req.sgh?.sessao;
+    if (a.idUsuario === null)
+      throw new ErroProblema(
+        'recusa-de-negocio',
+        409,
+        'Não disponível',
+        'A conta da plataforma não cadastra o aplicativo por esta tela. Escolha abaixo o código no e-mail.',
+        { codigo: 'conta-da-plataforma' },
+      );
+    return {
+      ...a,
+      idUsuario: a.idUsuario,
       alcance: {
-        perfil: s.perfil?.perfil ?? null,
-        complementares: s.perfil?.complementares ?? [],
-        grupo: s.grupoLegado ?? null,
+        perfil: s?.perfil?.perfil ?? null,
+        complementares: s?.perfil?.complementares ?? [],
+        grupo: s?.grupoLegado ?? null,
       },
     };
   }
@@ -116,7 +143,7 @@ export class IdentidadeController {
   @Permissao(PERMISSOES_M10_CODIGOS.usuarioLer)
   @Auditar(EVENTOS_AUDITAVEIS.identidadeConsultada.codigo)
   async resumo(@Req() req: RequisicaoAutorizada): Promise<ResumoIdentidade> {
-    const a = this.ator(req);
+    const a = this.autor(req);
     return this.servico()
       .resumo(a.rede, a.hospital)
       .catch((e: unknown) => this.problema(e));
@@ -129,7 +156,7 @@ export class IdentidadeController {
     @Req() req: RequisicaoAutorizada,
     @Query() consulta: Record<string, string>,
   ): Promise<PaginaUsuariosIdentidade> {
-    const a = this.ator(req);
+    const a = this.autor(req);
     const f = this.analisar(esquemaFiltroUsuariosIdentidade, consulta ?? {});
     return this.servico()
       .usuarios(a.hospital, f)
@@ -142,7 +169,7 @@ export class IdentidadeController {
   @Permissao(PERMISSOES_M59_F2_CODIGOS.politica2faLer)
   @Auditar(EVENTOS_AUDITAVEIS.identidadeConsultada.codigo)
   async politicas(@Req() req: RequisicaoAutorizada): Promise<Politica2fa[]> {
-    const a = this.ator(req);
+    const a = this.autor(req);
     return this.servico()
       .politicas(a.hospital)
       .catch((e: unknown) => this.problema(e));
@@ -158,7 +185,7 @@ export class IdentidadeController {
     const p = this.analisar(esquemaComSenha(esquemaNovaPolitica2fa), corpo);
     await reautenticar(this.sessoes, this.resolvedor, req, p.senha);
     return this.servico()
-      .incluirPolitica(this.ator(req), p.dados)
+      .incluirPolitica(this.autor(req), p.dados)
       .catch((e: unknown) => this.problema(e));
   }
 
@@ -176,7 +203,7 @@ export class IdentidadeController {
     const p = this.analisar(esquemaComSenha(esquemaAbrirOnda1), corpo);
     await reautenticar(this.sessoes, this.resolvedor, req, p.senha);
     return this.servico()
-      .abrirOnda1(this.ator(req), p.dados)
+      .abrirOnda1(this.autor(req), p.dados)
       .catch((e: unknown) => this.problema(e));
   }
 
@@ -196,7 +223,7 @@ export class IdentidadeController {
     const p = this.analisar(esquemaComSenha(esquemaAlterarPolitica2fa), corpo);
     await reautenticar(this.sessoes, this.resolvedor, req, p.senha);
     return this.servico()
-      .alterarPolitica(this.ator(req), id, p.dados)
+      .alterarPolitica(this.autor(req), id, p.dados)
       .catch((e: unknown) => this.problema(e));
   }
 
@@ -215,7 +242,7 @@ export class IdentidadeController {
     const p = this.analisar(esquemaComSenha(esquemaEncerrarPolitica2fa), corpo);
     await reautenticar(this.sessoes, this.resolvedor, req, p.senha);
     await this.servico()
-      .encerrarPolitica(this.ator(req), id, p.dados.motivo)
+      .encerrarPolitica(this.autor(req), id, p.dados.motivo)
       .catch((e: unknown) => this.problema(e));
     return { encerrada: true };
   }
@@ -237,7 +264,7 @@ export class IdentidadeController {
     const p = this.analisar(esquemaSenhaConfirmada, corpo);
     await reautenticar(this.sessoes, this.resolvedor, req, p.senha);
     await this.servico()
-      .revogarDeOutro(this.ator(req), login)
+      .revogarDeOutro(this.autor(req), login)
       .catch((e: unknown) => this.problema(e));
     return { revogado: true };
   }
@@ -247,6 +274,15 @@ export class IdentidadeController {
   @Get('sessao/segundo-fator')
   @Permissao(PERMISSOES_ACESSO.segundoFatorGerir)
   async meu(@Req() req: RequisicaoAutorizada): Promise<MeuSegundoFator> {
+    // A conta da plataforma vive fora do cliente: a tela mostra a situação dela e o método, sem o cadastro daqui.
+    if (this.autor(req).idUsuario === null)
+      return {
+        situacao: req.sgh?.sessao.segundoFator?.cadastrado ? 'ativo' : 'ausente',
+        exigencia: 'opcional',
+        prazoAdesaoAte: null,
+        confirmadoEm: null,
+        disponivel: false,
+      };
     const a = this.ator(req);
     return this.servico()
       .meuSegundoFator(a, a.alcance)

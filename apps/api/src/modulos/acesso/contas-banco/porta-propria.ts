@@ -30,18 +30,19 @@ export function contasSghDoAmbiente(env: Env): ContasSgh {
   return { aplicacao: [conta], scripts: null, leitura: null };
 }
 
-/** Privilégios de cada conta sobre cada tabela-base do banco do cliente (tabela, banco e global). */
-const PRIVILEGIOS = `
-  SELECT p.GRANTEE AS titular, p.PRIVILEGE_TYPE AS acao, p.TABLE_NAME AS objeto FROM information_schema.TABLE_PRIVILEGES p
-   WHERE p.TABLE_SCHEMA = DATABASE()
-  UNION
-  SELECT s.GRANTEE, s.PRIVILEGE_TYPE, t.TABLE_NAME FROM information_schema.SCHEMA_PRIVILEGES s
-    JOIN information_schema.TABLES t ON t.TABLE_SCHEMA = s.TABLE_SCHEMA AND t.TABLE_TYPE = 'BASE TABLE'
-   WHERE s.TABLE_SCHEMA = DATABASE()
-  UNION
-  SELECT g.GRANTEE, g.PRIVILEGE_TYPE, t.TABLE_NAME FROM information_schema.USER_PRIVILEGES g
-    JOIN information_schema.TABLES t ON t.TABLE_SCHEMA = DATABASE() AND t.TABLE_TYPE = 'BASE TABLE'
-   WHERE g.PRIVILEGE_TYPE IN ('SELECT','INSERT','UPDATE','DELETE','REFERENCES','EXECUTE')`;
+/**
+ * Os três níveis de concessão e a lista de tabelas, cada um numa leitura; o alcance (tabela, banco inteiro ou global) é
+ * montado aqui. Cruzar as visões do information_schema numa consulta só reabre as milhares de tabelas a cada titular e
+ * passa do limite de 15 s da leitura.
+ */
+const POR_TABELA = `SELECT GRANTEE AS titular, PRIVILEGE_TYPE AS acao, TABLE_NAME AS objeto
+  FROM information_schema.TABLE_PRIVILEGES WHERE TABLE_SCHEMA = DATABASE()`;
+const POR_BANCO = `SELECT GRANTEE AS titular, PRIVILEGE_TYPE AS acao
+  FROM information_schema.SCHEMA_PRIVILEGES WHERE TABLE_SCHEMA = DATABASE()`;
+const GLOBAIS = `SELECT GRANTEE AS titular, PRIVILEGE_TYPE AS acao FROM information_schema.USER_PRIVILEGES
+  WHERE PRIVILEGE_TYPE IN ('SELECT','INSERT','UPDATE','DELETE','REFERENCES','EXECUTE')`;
+const TABELAS = `SELECT TABLE_NAME AS objeto FROM information_schema.TABLES
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE'`;
 
 const LETRA: Readonly<Record<string, keyof ContaBancoLida['privilegios']>> = {
   SELECT: 'S',
@@ -81,10 +82,23 @@ export class PortaContasBancoPropria implements PortaContasBanco {
     return this.nucleo.lerSomente({ cliente: this.cliente, correlacao: 'contas-banco' }, fn);
   }
 
-  private privilegios(l: Leitor): Promise<{ titular: string; acao: string; objeto: string }[]> {
-    return l.consultar<{ titular: string; acao: string; objeto: string }>(PRIVILEGIOS, [], {
-      teto: 2_000_000,
-    });
+  /** Um item por titular, ação e tabela alcançada, sem repetição entre os níveis. */
+  private async privilegios(l: Leitor): Promise<{ titular: string; acao: string; objeto: string }[]> {
+    const ler = <T extends Record<string, unknown>>(sql: string) =>
+      l.consultar<T>(sql, [], { teto: 2_000_000 });
+    const porTabela = await ler<{ titular: string; acao: string; objeto: string }>(POR_TABELA);
+    const amplos = [
+      ...(await ler<{ titular: string; acao: string }>(POR_BANCO)),
+      ...(await ler<{ titular: string; acao: string }>(GLOBAIS)),
+    ];
+    const tabelas = amplos.length > 0 ? await ler<{ objeto: string }>(TABELAS) : [];
+    const vistos = new Map<string, { titular: string; acao: string; objeto: string }>();
+    const juntar = (titular: string, acao: string, objeto: string) =>
+      vistos.set(`${titular}|${acao}|${objeto}`, { titular, acao, objeto });
+    for (const x of porTabela) juntar(String(x.titular), String(x.acao), String(x.objeto));
+    for (const x of amplos)
+      for (const t of tabelas) juntar(String(x.titular), String(x.acao), String(t.objeto));
+    return [...vistos.values()];
   }
 
   contasSgh(): ContasSgh {

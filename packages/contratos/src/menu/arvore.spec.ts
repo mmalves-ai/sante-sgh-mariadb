@@ -7,7 +7,7 @@ import { ARVORE_MENU, CONTAGEM_DO_CABECALHO } from './arvore.js';
 
 describe('menu gerado da árvore (regra 12)', () => {
   it('total e selos M, P e N iguais ao cabeçalho do arquivo', () => {
-    expect(CONTAGEM_DO_CABECALHO).toEqual({ total: 537, M: 198, P: 57, N: 282 });
+    expect(CONTAGEM_DO_CABECALHO).toEqual({ total: 532, M: 198, P: 57, N: 277 });
     expect(ARVORE_MENU).toHaveLength(CONTAGEM_DO_CABECALHO.total);
     expect(ARVORE_MENU.filter((i) => i.selo === 'M')).toHaveLength(CONTAGEM_DO_CABECALHO.M);
     expect(ARVORE_MENU.filter((i) => i.selo === 'P')).toHaveLength(CONTAGEM_DO_CABECALHO.P);
@@ -15,7 +15,7 @@ describe('menu gerado da árvore (regra 12)', () => {
   });
 
   it('ids estáveis e únicos; cada item tem fase F0 a F7 e caminho que termina no título', () => {
-    expect(new Set(ARVORE_MENU.map((i) => i.id)).size).toBe(537);
+    expect(new Set(ARVORE_MENU.map((i) => i.id)).size).toBe(532);
     for (const i of ARVORE_MENU) {
       expect(i.id).toMatch(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/);
       expect(i.fase).toBeGreaterThanOrEqual(0);
@@ -23,6 +23,16 @@ describe('menu gerado da árvore (regra 12)', () => {
       expect(i.caminho.at(-1)).toBe(i.titulo);
       expect(i.area).not.toBe('');
     }
+  });
+
+  it('itens que abrem a mesma tela exigem a mesma permissão (o prestador terceiro abre os favorecidos)', () => {
+    const porRota = new Map<string, Set<string | null>>();
+    for (const i of ARVORE_MENU)
+      if (i.rota) porRota.set(i.rota, (porRota.get(i.rota) ?? new Set()).add(i.permissao));
+    expect([...porRota].filter(([, p]) => p.size > 1).map(([r]) => r)).toEqual([]);
+    expect(
+      ARVORE_MENU.find((i) => i.id === 'cadastros.profissionais.prestadores-de-servico-terceiros'),
+    ).toMatchObject({ rota: '/repasse/favorecidos', permissao: 'repasse.cooperativa.ler' });
   });
 
   it('rota e permissão vêm juntas, só nas telas que já existem', () => {
@@ -147,12 +157,6 @@ describe('menu gerado da árvore (regra 12)', () => {
         '/administracao/assinatura/provedores', // M49 (etapa 1)
         '/pep/assinaturas', // M49 (etapa 2: PEP › Assinatura ICP-Brasil)
         '/administracao/backup',
-        '/administracao/coexistencia/assinaturas', // M03 (no menu desde o M08)
-        '/administracao/coexistencia/conexoes', // M04
-        '/administracao/coexistencia/estabelecimentos', // M02
-        '/administracao/coexistencia/gravacao', // M04
-        '/administracao/coexistencia/matriz', // M14
-        '/administracao/coexistencia/schema', // M02
         '/administracao/empresa', // M10
         '/administracao/implantacao', // C2-025 (01-ADM L98)
         '/administracao/integracoes/fachada', // M58 (etapa 4: fachada da API de integração da Hal-AI)
@@ -163,6 +167,7 @@ describe('menu gerado da árvore (regra 12)', () => {
         '/administracao/parametros', // M08
         '/administracao/privacidade', // M10
         '/administracao/saude', // M09
+        '/administracao/saude/conexoes', // conexões do banco
         '/agenda/consultas/agendas', // M17
         '/agenda/consultas/bloqueios',
         '/agenda/consultas/cancelamentos',
@@ -295,7 +300,6 @@ describe('menu gerado da árvore (regra 12)', () => {
         '/cadastros/prescricao/perguntas-operadora',
         '/cadastros/prescricao/protocolos',
         '/cadastros/prescricao/receitas-padrao',
-        '/cadastros/prestadores',
         '/cadastros/profissionais',
         '/cadastros/profissionais/historico',
         '/cadastros/solicitantes',
@@ -712,13 +716,8 @@ describe('menu gerado da árvore (regra 12)', () => {
   it('área Técnico: só telas de permissão técnica, concedida só ao perfil técnico (e ao acesso total)', () => {
     const tecnicas = ARVORE_MENU.filter((i) => i.area === 'TÉCNICO' && i.rota !== null);
     expect(tecnicas.map((i) => i.rota).sort()).toEqual([
-      '/administracao/coexistencia/assinaturas',
-      '/administracao/coexistencia/conexoes',
-      '/administracao/coexistencia/estabelecimentos',
-      '/administracao/coexistencia/gravacao',
-      '/administracao/coexistencia/matriz',
-      '/administracao/coexistencia/schema',
       '/administracao/saude',
+      '/administracao/saude/conexoes',
       '/administracao/sistema/rotinas',
       '/plataforma/carga',
     ]);

@@ -82,6 +82,7 @@ import {
   type VersaoPoliticaSenhaLida,
   type VinculoRhLido,
 } from './tipos-gestao-acesso.js';
+import { ehLoginDaPlataforma } from '../cadastro/contexto-nucleo.js';
 
 /** O que a fonte usa do NucleoProprio (os testes trocam). */
 export interface NucleoGestao {
@@ -561,7 +562,7 @@ class FonteGestaoPropria implements FonteGestao {
       tx: TxOperacao,
       e: E,
       est: number,
-      operador: number,
+      operador: number | null,
     ) => Promise<{ resultado: R; antes?: Readonly<Record<string, unknown>> }>,
   ): Promise<R> {
     const [est, operador] = await this.nucleo.lerSomente(
@@ -571,6 +572,8 @@ class FonteGestaoPropria implements FonteGestao {
         const u = await l.uma('SELECT id FROM usuario WHERE login = ? AND excluido_em IS NULL', [
           quem.usuario,
         ]);
+        // O administrador da plataforma pode tudo e não tem conta no cliente: grava sem usuário (a trilha leva o login).
+        if (!u && ehLoginDaPlataforma(quem.usuario)) return [e, null] as const;
         if (!u) throw recusa('operador-desconhecido', 'O usuário da sessão não existe neste banco.');
         return [e, num(u['id'])] as const;
       },
@@ -588,7 +591,11 @@ class FonteGestaoPropria implements FonteGestao {
       alvo: (_e, r) => ({ tabela: def.alvo, id: r.id }),
       trilha: (e) => ({
         motivo: def.motivo?.(e) ?? null,
-        dados: { ...(def.dados?.(e) ?? {}), ...(antes ? { antes } : {}) },
+        dados: {
+          ...(def.dados?.(e) ?? {}),
+          ...(antes ? { antes } : {}),
+          ...(operador === null ? { ator: quem.usuario } : {}),
+        },
       }),
     });
     const ctx: ContextoOperacao = {
@@ -1679,7 +1686,7 @@ class FonteGestaoPropria implements FonteGestao {
         if (ja)
           throw recusa(
             'ja-resolvida',
-            `Esta tarefa já foi resolvida por ${txt(ja['login'])} (${txt(ja['decisao']) === 'atendida' ? 'feita' : 'dispensada'}).`,
+            `Esta tarefa já foi resolvida por ${txt(ja['login']) || 'administrador da plataforma'} (${txt(ja['decisao']) === 'atendida' ? 'feita' : 'dispensada'}).`,
           );
         const problema = validar(await lerDadosRh(tx, est));
         if (problema)
@@ -1722,7 +1729,16 @@ class FonteGestaoPropria implements FonteGestao {
   // ── Recertificação (01-ADM L57): adaptador em recertificacao-propria.ts ─────────────────────────
   private readonly recert = new RecertificacaoPropria(
     (hospital, fn) => this.ler(hospital, fn),
-    (def, hospital, quem, entrada, fn) => this.gravar(def, hospital, quem, entrada, fn),
+    (def, hospital, quem, entrada, fn) =>
+      this.gravar(def, hospital, quem, entrada, (tx, e, est, operador) => {
+        // A decisão de acesso é pessoal (o banco exige quem decidiu): a conta da plataforma não decide pelo hospital.
+        if (operador === null)
+          throw recusa(
+            'conta-da-plataforma',
+            'O pedido e a revisão de acesso são decididos por uma pessoa do hospital: entre com uma conta deste estabelecimento.',
+          );
+        return fn(tx, e, est, operador);
+      }),
   );
   campanhasRecert(...[, hospital]: Parameters<FonteGestao['campanhasRecert']>) {
     return this.recert.campanhasRecert(hospital);
@@ -1742,7 +1758,16 @@ class FonteGestaoPropria implements FonteGestao {
   // ── Pedido de acesso (01-ADM L57): adaptador em pedido-acesso-propria.ts ─────────────────────────
   private readonly pedidos = new PedidoAcessoProprio(
     (hospital, fn) => this.ler(hospital, fn),
-    (def, hospital, quem, entrada, fn) => this.gravar(def, hospital, quem, entrada, fn),
+    (def, hospital, quem, entrada, fn) =>
+      this.gravar(def, hospital, quem, entrada, (tx, e, est, operador) => {
+        // A decisão de acesso é pessoal (o banco exige quem decidiu): a conta da plataforma não decide pelo hospital.
+        if (operador === null)
+          throw recusa(
+            'conta-da-plataforma',
+            'O pedido e a revisão de acesso são decididos por uma pessoa do hospital: entre com uma conta deste estabelecimento.',
+          );
+        return fn(tx, e, est, operador);
+      }),
   );
   pedidosAcesso(...[, hospital, filtro]: Parameters<FonteGestao['pedidosAcesso']>) {
     return this.pedidos.pedidosAcesso(hospital, filtro);

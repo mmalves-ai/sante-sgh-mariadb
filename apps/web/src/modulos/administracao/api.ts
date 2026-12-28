@@ -22,7 +22,6 @@ import {
   esquemaEstrutura,
   esquemaExclusoes,
   esquemaFichaUsuario,
-  esquemaIndiceParametrosBanco,
   esquemaLeitos,
   esquemaListaPedidos,
   esquemaListaQuebrasVidro,
@@ -34,14 +33,12 @@ import {
   esquemaPainelPermissoes,
   esquemaResultadoSimulacao,
   esquemaServidorEmail,
-  esquemaTabelaParametros,
   esquemaTermoDaSessao,
   esquemaTermoVigente,
   esquemaVersaoTermo,
   esquemaVersoesTermo,
   type Exclusoes,
   type FichaUsuario,
-  type IndiceParametrosBanco,
   type Leitos,
   type ListaPedidos,
   type ListaQuebrasVidro,
@@ -53,7 +50,6 @@ import {
   type PainelPermissoes,
   type ResultadoSimulacao,
   type ServidorEmail,
-  type TabelaParametrosBanco,
   type TermoDaSessao,
   type TermoVigente,
   type VersaoTermo,
@@ -310,10 +306,6 @@ export const buscarContasBanco = (): Promise<InventarioContasBancoResposta> =>
   ler(`${C}/acesso/contas-banco`, esquemaInventarioContasBancoResposta);
 export const buscarDesviosPrivilegios = (): Promise<DesviosPrivilegiosResposta> =>
   ler(`${C}/acesso/contas-banco/desvios`, esquemaDesviosPrivilegiosResposta);
-export const buscarIndiceParametros = (): Promise<IndiceParametrosBanco> =>
-  ler(`${C}/parametros-banco`, esquemaIndiceParametrosBanco);
-export const buscarParametrosBanco = (chave: string, login?: string): Promise<TabelaParametrosBanco> =>
-  ler(`${C}/parametros-banco/${encodeURIComponent(chave)}${qs({ login })}`, esquemaTabelaParametros);
 
 // ── Auditoria e privacidade ───────────────────────────────────────────────────────────────────────
 export interface FiltroTrilhaTela {

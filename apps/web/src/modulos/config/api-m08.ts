@@ -10,7 +10,6 @@ import {
   esquemaListaDominio,
   esquemaPainelLiberacao,
   esquemaPainelParametros,
-  esquemaRelatorioVigiaReconciliacao,
   esquemaResultadoGravacao,
   esquemaResultadoLiberacao,
   esquemaTextosItem,
@@ -22,7 +21,6 @@ import {
   type PainelLiberacao,
   type PainelParametros,
   type PedidoLiberacao,
-  type RelatorioVigiaReconciliacao,
   type ResultadoGravacao,
   type ResultadoLiberacao,
   type UsoItem,
@@ -211,16 +209,6 @@ export async function excluirItem(
       escrita('POST', { versao, motivo, senha }),
     ),
     esquemaResultadoGravacao,
-  );
-}
-
-/** Revisão do W0-02: o relatório da vigia de reconciliação (exclusões de cadastro feitas fora do sistema). */
-export async function buscarRelatorioVigia(
-  buscar: typeof fetch = fetch,
-): Promise<RelatorioVigiaReconciliacao> {
-  return lerJson(
-    await buscar('/api/cadastros/dominios/vigia/exclusoes-fora', { headers: JSON_ACEITO }),
-    esquemaRelatorioVigiaReconciliacao,
   );
 }
 
