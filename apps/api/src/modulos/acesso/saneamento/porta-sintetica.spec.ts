@@ -2,7 +2,12 @@
 // gestão em memória grava (troca de grupo, bloqueio, retirada das opções) aparece nas leituras seguintes.
 import { beforeEach, describe, expect, it } from 'vitest';
 import { estadoAcessoSintetico, reiniciarEstadoAcessoSintetico } from '../fonte-sintetica.js';
-import { ALVOS_SANEAMENTO_SINTETICOS as ALVOS, PortaSaneamentoSintetica } from './porta-sintetica.js';
+import {
+  ALVOS_SANEAMENTO_SINTETICOS as ALVOS,
+  ExecutorSaneamentoSintetico,
+  PortaSaneamentoSintetica,
+} from './porta-sintetica.js';
+import { OPERACOES_SANEAMENTO } from './servico.js';
 
 const AGORA = Date.parse('2026-10-29T12:00:00Z');
 
@@ -48,5 +53,35 @@ describe('PortaSaneamentoSintetica', () => {
     expect(mcf).toMatchObject({ opcoes: 0 });
     expect((await p.usuario('pc', ALVOS.emUso))?.grupo).toBe('ANESTESIA');
     expect((await p.usuario('pc', ALVOS.semUso))?.bloqueado).toBe(true);
+  });
+
+  it('o executor sintético aplica a troca, o bloqueio e a dissolução no estado que a porta lê', async () => {
+    const p = new PortaSaneamentoSintetica(estadoAcessoSintetico, () => AGORA);
+    const x = new ExecutorSaneamentoSintetico();
+    const ctx = {
+      hospital: 'pc',
+      login: 'SINT.SANEAR.GESTOR',
+      correlacao: 'c-1',
+      estacao: null,
+      chaveIdempotencia: 'chave-1',
+    };
+    for (const nome of Object.values(OPERACOES_SANEAMENTO)) expect(x.receita(nome).ligada).toBe(true);
+    expect(x.receita('acesso.outra').ligada).toBe(false);
+    await x.executar(
+      OPERACOES_SANEAMENTO.trocarGrupo,
+      'pc',
+      { login: ALVOS.emUso, grupoOrigem: 'MASTER_SEM_FINANCEIRO', grupo: 'ANESTESIA' },
+      ctx,
+    );
+    await x.executar(OPERACOES_SANEAMENTO.bloquear, 'pc', { login: ALVOS.semUso, motivo: 'Sem uso' }, ctx);
+    await x.executar(
+      OPERACOES_SANEAMENTO.retirarOpcoes,
+      'pc',
+      { grupo: 'MASTER_CONSULTA_FINANCEIRO', opcoes: [1169, 2324] },
+      ctx,
+    );
+    expect((await p.usuario('pc', ALVOS.emUso))?.grupo).toBe('ANESTESIA');
+    expect((await p.usuario('pc', ALVOS.semUso))?.bloqueado).toBe(true);
+    expect((await p.grupos('pc', ['MASTER_CONSULTA_FINANCEIRO']))[0]).toMatchObject({ opcoes: 0 });
   });
 });

@@ -151,6 +151,9 @@ export const CONTRATO_DA_TABELA: Readonly<Record<string, string>> = {
  */
 export const SUBITEM_DA_TABELA: Readonly<Record<string, SubitemDominio>> = {
   alergeno: 'alergiasPrincipios',
+  // A tela de autorização e atendimento da operadora oferece os motivos de contato; a exclusão de registro é da recepção.
+  motivo_contato_beneficiario: 'operadoraAtendimento',
+  motivo_exclusao_registro: 'agenda',
   categoria_alergeno: 'alergiasPrincipios',
   manifestacao_alergica: 'alergiasPrincipios',
   gravidade_reacao_adversa: 'alergiasPrincipios',

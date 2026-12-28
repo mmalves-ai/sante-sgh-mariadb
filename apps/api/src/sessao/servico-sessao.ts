@@ -303,6 +303,11 @@ export interface ConfigServicoSessao {
    * ele, o login é o do M05.
    */
   readonly identidade?: GanchoIdentidade;
+  /**
+   * Só o segundo fator do aplicativo (código e política), quando a credencial é da própria fonte de acesso: no banco do
+   * cliente a senha, a troca obrigatória e o bloqueio são conferidos por ela. Sem ele, vale o da `identidade`.
+   */
+  readonly segundoFatorAplicativo?: Pick<GanchoIdentidade, 'segundoFatorNoLogin'>;
   /** Troca e redefinição de senha (argon2id, pelo Executor do núcleo). Sem ela, a troca fica indisponível. */
   readonly senha?: PortaSenha;
   /**
@@ -423,6 +428,7 @@ export class ServicoSessao {
   private readonly reautenticarAtor: ConfigServicoSessao['reautenticarAtor'] | null;
   private readonly aoEncerrarComo: ConfigServicoSessao['aoEncerrarComo'] | null;
   private readonly identidade: GanchoIdentidade | null;
+  private readonly fatorAplicativo: Pick<GanchoIdentidade, 'segundoFatorNoLogin'> | null;
   private readonly portaSenha: PortaSenha | null;
   private readonly cliente: string | null;
   private readonly plataforma: FontePlataforma | null;
@@ -443,6 +449,7 @@ export class ServicoSessao {
     this.reautenticarAtor = config.reautenticarAtor ?? null;
     this.aoEncerrarComo = config.aoEncerrarComo ?? null;
     this.identidade = config.identidade ?? null;
+    this.fatorAplicativo = config.segundoFatorAplicativo ?? this.identidade;
     this.portaSenha = config.senha ?? null;
     this.cliente = config.cliente ?? null;
     this.plataforma = config.plataforma ?? null;
@@ -1140,7 +1147,7 @@ export class ServicoSessao {
       ...(plataforma ? { plataforma } : {}),
     };
     const aut = await this.autorizacaoDe(registro);
-    if (segundoFator && this.identidade) {
+    if (segundoFator && this.fatorAplicativo) {
       // O código no e-mail cumpre a exigência só onde a política deixaria entrar sem o código do aplicativo.
       const previa = segundoFator.email ? await this.previaSegundoFator(registro, aut) : null;
       if (previa?.tipo === 'entrar' && (await segundoFator.email!())) registro.segundoFator = previa.info;
@@ -1192,7 +1199,7 @@ export class ServicoSessao {
     aut: Autorizacao | null,
   ): Promise<Awaited<ReturnType<GanchoIdentidade['segundoFatorNoLogin']>>> {
     try {
-      return await this.identidade!.segundoFatorNoLogin(
+      return await this.fatorAplicativo!.segundoFatorNoLogin(
         r.estabelecimento,
         { login: r.login, id: Number(r.idUsuario) },
         {
@@ -1214,7 +1221,7 @@ export class ServicoSessao {
     codigo: string | undefined,
     origem: OrigemPedido,
   ): Promise<InfoSegundoFatorSessao | undefined> {
-    if (!this.identidade) return undefined;
+    if (!this.fatorAplicativo) return undefined;
     const alcance = {
       perfil: aut?.perfil?.perfil ?? null,
       complementares: aut?.perfil?.complementares ?? [],
@@ -1222,7 +1229,7 @@ export class ServicoSessao {
     };
     let d: Awaited<ReturnType<GanchoIdentidade['segundoFatorNoLogin']>>;
     try {
-      d = await this.identidade.segundoFatorNoLogin(
+      d = await this.fatorAplicativo.segundoFatorNoLogin(
         r.estabelecimento,
         { login: r.login, id: Number(r.idUsuario) },
         alcance,

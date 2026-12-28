@@ -7,7 +7,7 @@
 //   - a ordem de contenção entra no turno da enfermagem (checagens de perfusão e pele).
 // axe sem violação séria. Sessão real sobre a fonte sintética e as portas em MEMÓRIA (dados SINTÉTICOS).
 import { expect, type Page, test } from '@playwright/test';
-import { semViolacaoAxe, vigiarExternas } from './ajuda.js';
+import { conectadoNaRedeIsolada, semViolacaoAxe, vigiarExternas } from './ajuda.js';
 import { escolher } from './combos.js';
 
 const SENHA = 'Sintetico#2026';
@@ -16,6 +16,7 @@ const UTI2 = { atendimento: 25102, pulseira: 'P25002|A25202' };
 const P3 = 25103;
 
 async function entrar(page: Page, login: string): Promise<void> {
+  await conectadoNaRedeIsolada(page);
   await page.goto('/entrar');
   await page.getByTestId('campo-login').fill(login);
   await page.getByTestId('campo-senha').fill(SENHA);
@@ -112,7 +113,9 @@ test.describe('Estorno da checagem e aprazamento @W1-08 @crud', () => {
     await escolher(page.getByTestId(`apr-acao-${id}`), 'reaprazar');
     const hora = page.getByTestId(`apr-hora-${id}`);
     const atual = await hora.inputValue();
-    const nova = new Date(`${atual}:00`);
+    // A hora nova é sempre futura: o horário vencido com a proposta já passada (rodada à tarde ou à noite), reaprazado
+    // para o passado, sairia da janela da tela.
+    const nova = new Date(Math.max(Date.parse(`${atual}:00`), Date.now()));
     nova.setHours(nova.getHours() + 1);
     const p2 = (n: number) => String(n).padStart(2, '0');
     await hora.fill(
@@ -140,7 +143,18 @@ test.describe('Estorno da checagem e aprazamento @W1-08 @crud', () => {
     await expect(page.getByTestId(`ct-paciente-${P3}`)).toHaveAttribute('data-situacao', 'ativa');
     await page.goto('/enfermagem/turno');
     await escolher(page.getByTestId('enf-unidade'), 'UTI');
-    await expect(page.getByTestId('turno-contencoes')).toBeVisible();
+    // A primeira checagem é uma hora depois da ordem: aparece neste turno se couber nele; no fim do turno, é do próximo.
+    const turno = (await page.getByText(/^Turno .*\d{2}:\d{2} a \d{2}:\d{2}/).innerText()).match(
+      /a (\d{2}):(\d{2})/,
+    )!;
+    const minutos = (h: number, m: number) => h * 60 + m;
+    const [hh, mm] = new Date()
+      .toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' })
+      .split(':')
+      .map(Number) as [number, number];
+    const falta = (minutos(Number(turno[1]), Number(turno[2])) - minutos(hh, mm) + 1440) % 1440;
+    if (falta > 60) await expect(page.getByTestId('turno-contencoes')).toBeVisible();
+    else await expect(page.getByTestId('turno-contencoes')).toHaveCount(0);
     await semViolacaoAxe(page, '/enfermagem/turno (contenção)');
     expect(externas).toEqual([]);
   });

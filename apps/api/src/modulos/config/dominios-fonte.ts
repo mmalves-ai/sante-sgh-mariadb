@@ -728,6 +728,50 @@ export function dominiosSinteticos(): DominioDeclarado[] {
     col('texto', 'text', { tamanho: 65_535, comentario: 'Texto entregue ao paciente' }),
     ...AUDITORIA,
   ]);
+  // Operadora própria (tela de atendimento e índice dos domínios do plano) e recepção (motivo de exclusão, procedência).
+  const contato = declararDominio(
+    'motivo_contato_beneficiario',
+    'SGO',
+    'Motivos de contato do beneficiário com a central',
+    [
+      ...BASICAS,
+      col('tipo_contato', 'varchar', {
+        tamanho: 20,
+        valores: ['informacao', 'solicitacao', 'reclamacao', 'denuncia', 'elogio', 'sugestao'],
+      }),
+      ...AUDITORIA,
+    ],
+  );
+  const franquia = declararDominio(
+    'tipo_franquia',
+    'SGO',
+    'Tipos de franquia (por evento, por período, por internação)',
+    [
+      ...BASICAS,
+      col('base_calculo', 'varchar', {
+        tamanho: 30,
+        valores: ['evento', 'periodo', 'internacao', 'procedimento'],
+      }),
+      ...AUDITORIA,
+    ],
+  );
+  const exclusao = declararDominio(
+    'motivo_exclusao_registro',
+    'ADM',
+    'Motivos padronizados para excluir ou cancelar atendimento, internação, alta ou marcação',
+    [
+      ...BASICAS,
+      col('escopo', 'varchar', {
+        tamanho: 30,
+        valores: ['geral', 'atendimento', 'internacao', 'alta', 'marcacao', 'documento'],
+      }),
+      ...AUDITORIA,
+    ],
+  );
+  const procedencia = declararDominio('procedencia', 'REC', 'Procedência do paciente', [
+    ...BASICAS,
+    ...AUDITORIA,
+  ]);
   const acao = declararDominio('acao_sistema', 'ADM', 'Ações do sistema', [...BASICAS, ...AUDITORIA]);
   return [
     dimensao!,
@@ -739,6 +783,10 @@ export function dominiosSinteticos(): DominioDeclarado[] {
     limpeza!,
     carater!,
     preparo!,
+    contato!,
+    franquia!,
+    exclusao!,
+    procedencia!,
     acao!,
   ];
 }
@@ -809,6 +857,13 @@ export function fonteDominiosMemoria(): FonteDominios {
     });
   semear('carater_cirurgia', 'ELET', { descricao: 'Eletiva (sintética)', natureza: 'eletiva' });
   semear('orientacao_preparo', 'JEJUM', { descricao: 'Jejum (sintético)', texto: 'Jejum de 8 horas.' });
+  semear('motivo_contato_beneficiario', 'INFO', {
+    descricao: 'Informação (sintética)',
+    tipo_contato: 'informacao',
+  });
+  semear('tipo_franquia', 'EVENTO', { descricao: 'Por evento (sintética)', base_calculo: 'evento' });
+  semear('motivo_exclusao_registro', 'DUPL', { descricao: 'Duplicado (sintético)', escopo: 'geral' });
+  semear('procedencia', 'RESID', { descricao: 'Residência (sintética)' });
   semear('acao_sistema', 'sintetica.ler', { descricao: 'Ação sintética' });
   const deTabela = (d: DominioDeclarado) => linhas.get(d.tabela) ?? [];
   const paraLinha = (l: LinhaMemoria): Linha => ({
@@ -864,6 +919,9 @@ export function fonteDominiosMemoria(): FonteDominios {
       conferirReferencias(d, valores);
       const { codigo: _codigo, ...resto } = valores;
       void _codigo;
+      // Como o banco: o campo de sim ou não deixado em branco grava o padrão (não); vazio, a alteração seguinte recusaria.
+      for (const c of d.campos)
+        if (c.booleano && c.vazioUsaPadrao && resto[c.coluna] === undefined) resto[c.coluna] = false;
       deTabela(d).push({ id: proximo++, codigo, ativo: true, versao: 1, valores: { ...resto } });
       return { codigo };
     },

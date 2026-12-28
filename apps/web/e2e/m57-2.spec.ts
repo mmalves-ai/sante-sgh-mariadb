@@ -37,7 +37,7 @@ test.describe('@M57.2 aviso no outro estabelecimento, acesso cruzado e unificaç
     await page.getByTestId('botao-atualizar-fila-rede').click();
     await expect(page.getByTestId('mensagem-fila-rede')).toHaveText(/vinculados automaticamente/);
     await escolher(page.getByRole('combobox', { name: 'Situação' }), 'vinculado');
-    await expect(page.getByTestId('par-rede-pc:1|sx:101')).toBeVisible();
+    await expect(page.getByTestId('par-rede-hs:101|pc:1')).toBeVisible();
 
     // O médico abre o prontuário do paciente 1: o aviso com só as contagens e as datas do outro estabelecimento.
     await entrar(page, 'SINT.MEDICO');
@@ -45,15 +45,15 @@ test.describe('@M57.2 aviso no outro estabelecimento, acesso cruzado e unificaç
     const aviso = page.getByTestId('aviso-rede-paciente');
     await expect(aviso).toBeVisible();
     await expect(aviso).toContainText('Este paciente tem atendimentos em outro estabelecimento da rede');
-    await expect(page.getByTestId('aviso-rede-sx')).toContainText('3 atendimento(s), o último em 14/09/2026');
-    await expect(page.getByTestId('aviso-rede-sx')).toContainText(
+    await expect(page.getByTestId('aviso-rede-hs')).toContainText('3 atendimento(s), o último em 14/09/2026');
+    await expect(page.getByTestId('aviso-rede-hs')).toContainText(
       '1 internação(ões), a última em 02/08/2026',
     );
     // Regra 6: sem a regra da DP-42, só o aviso (nenhum botão de abrir; a API recusa com o motivo).
-    await expect(page.getByTestId('abrir-rede-sx')).toHaveCount(0);
+    await expect(page.getByTestId('abrir-rede-hs')).toHaveCount(0);
     await expect(page.getByTestId('aviso-rede-so-aviso')).toBeVisible();
     await semViolacaoAxe(page, 'aviso no cabeçalho do paciente');
-    const r = await page.request.post('/api/pep/rede/paciente/1/estabelecimentos/sx/linha-do-tempo', {
+    const r = await page.request.post('/api/pep/rede/paciente/1/estabelecimentos/hs/linha-do-tempo', {
       headers: { 'x-csrf': await csrf(page) },
       data: { motivo: 'assistencia', justificativa: 'Paciente em atendimento aqui' },
     });
@@ -64,8 +64,8 @@ test.describe('@M57.2 aviso no outro estabelecimento, acesso cruzado e unificaç
     await entrar(page, 'SINT.GESTORCAD');
     await page.goto('/cadastros/pacientes/rede');
     await escolher(page.getByRole('combobox', { name: 'Situação' }), 'vinculado');
-    await page.getByTestId('comparar-rede-pc:1|sx:101').click();
-    await page.getByTestId('desfazer-pc:1|sx:101').click();
+    await page.getByTestId('comparar-rede-hs:101|pc:1').click();
+    await page.getByTestId('desfazer-hs:101|pc:1').click();
     await page.getByTestId('justificativa-desfazer').fill('Conferência do gestor: documentos a revisar');
     await page.getByTestId('botao-desfazer').click();
     await expect(page.getByTestId('mensagem-vinculos')).toHaveText('Vínculo desfeito.');

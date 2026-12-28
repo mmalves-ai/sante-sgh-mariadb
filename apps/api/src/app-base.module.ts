@@ -58,6 +58,7 @@ import type { FontePlataforma } from './sessao/tipos-acesso.js';
 import { GanchosComoTardios } from './sessao/ganchos-como.js';
 import { ContaPlataforma } from './sessao/conta-plataforma.js';
 import { InterceptadorPlataforma } from './autorizacao/plataforma.js';
+import { IdentidadeTardia } from './sessao/identidade-tardia.js';
 import { fonteAcessoEfetiva, fontesSinteticas, montarServicoSessao } from './sessao/montar.js';
 import { ResolvedorRedeConfigurado } from './sessao/rede.js';
 import type { ServicoSessao } from './sessao/servico-sessao.js';
@@ -154,6 +155,9 @@ export class AppBaseModule {
     const comEmail = propria && nucleo !== null && cliente !== null;
     const fontesAcesso = new FontesAcessoTardias();
     const segundoFatorEmail = new SegundoFatorEmailTardio();
+    // O segundo fator do aplicativo (código e política por perfil) é do módulo acesso, montado depois. Com o banco, só o
+    // fator (a senha é da fonte própria); na sintética, também a credencial forte em memória.
+    const identidadeTardia = new IdentidadeTardia(propria && nucleo !== null && cliente !== null);
     const servico =
       opcoes.servico !== undefined
         ? opcoes.servico
@@ -162,6 +166,7 @@ export class AppBaseModule {
             ...(plataforma ? { plataforma } : {}),
             ...ganchosComo.paraSessao(),
             ...(comEmail ? segundoFatorEmail.paraSessao() : {}),
+            ...(propria ? { segundoFatorAplicativo: identidadeTardia } : { identidade: identidadeTardia }),
           });
     let ligacaoEmail: LigacaoAcessoEmail | null = null;
     if (comEmail && nucleo && cliente && servico) {
@@ -199,7 +204,7 @@ export class AppBaseModule {
       propria && nucleo && cliente ? new ContaPlataforma(nucleo, cliente, aviso) : null,
     );
     const modulos = await carregarModulos(
-      { configuracao, nucleo, env, armazem, servico, trilha, ganchosComo, fontesAcesso },
+      { configuracao, nucleo, env, armazem, servico, trilha, ganchosComo, fontesAcesso, identidadeTardia },
       opcoes.registro,
     );
     return {

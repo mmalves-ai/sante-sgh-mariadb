@@ -10,6 +10,7 @@ import type { RegistradorTrilha } from '../autorizacao/trilha.js';
 import type { Configuracao } from '../configuracao.js';
 import type { GanchosComoTardios } from '../sessao/ganchos-como.js';
 import type { FontesAcessoTardias } from '../sessao/acesso-email-tardio.js';
+import type { IdentidadeTardia } from '../sessao/identidade-tardia.js';
 import type { ArmazemSessao } from '../sessao/armazem.js';
 import type { ServicoSessao } from '../sessao/servico-sessao.js';
 
@@ -29,6 +30,8 @@ export interface ContextoModulo {
   readonly ganchosComo?: GanchosComoTardios;
   /** A configuração da entrada por e-mail, que o módulo config liga (ausente: recuperação e troca rápida fechadas). */
   readonly fontesAcesso?: FontesAcessoTardias;
+  /** O segundo fator na entrada, que o módulo acesso liga (ausente: a sessão foi montada por fora). */
+  readonly identidadeTardia?: IdentidadeTardia;
 }
 
 /** O que o arquivo de um módulo migrado exporta (`modulo.ts`). */

@@ -119,6 +119,11 @@ describe('CRUD genérico (regras 2, 3 e 4)', () => {
       'modalidadeLimpeza:hotelaria',
       'caraterCirurgia:internacao',
       'orientacaoPreparo:apoioExames',
+      // As telas do atendimento e do plano da operadora mostram os seus; o motivo de exclusão fica com a recepção.
+      'motivoContatoBeneficiario:operadoraAtendimento',
+      'tipoFranquia:operadoraDominios',
+      'motivoExclusaoRegistro:agenda',
+      'procedencia:agenda',
       'acaoSistema:hotelaria',
     ]);
     // Quem tem a permissão do item de menu (Classificações oncológicas) lê a tabela dele, sem gravar.

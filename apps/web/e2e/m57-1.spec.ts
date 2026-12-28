@@ -50,7 +50,7 @@ test.describe('@M57.1 MPI da Rede: fila, vincular, outra pessoa, desfazer e dive
     await expect(tabela.locator('tbody tr')).toHaveCount(3);
     await expect(page.getByTestId('por-faixa')).toHaveText('Alta: 1 · Média: 1 · Baixa: 1');
     // CPF primeiro e pontuação maior: o par de sexo diferente (alta) no topo.
-    await expect(tabela.locator('tbody tr').first()).toHaveAttribute('data-testid', 'par-rede-pc:4|sx:104');
+    await expect(tabela.locator('tbody tr').first()).toHaveAttribute('data-testid', 'par-rede-hs:104|pc:4');
     // Regra 5: o CPF repetido no mesmo estabelecimento não entra na fila da Rede.
     await expect(tabela).not.toContainText('EDUARDO SINTETICO QUINTO');
     // Documentos sempre mascarados na lista.
@@ -62,7 +62,7 @@ test.describe('@M57.1 MPI da Rede: fila, vincular, outra pessoa, desfazer e dive
     await expect(tabela.locator('tbody tr')).toHaveCount(1);
 
     // Comparação lado a lado e "É a mesma pessoa".
-    await page.getByTestId('comparar-rede-pc:4|sx:104').click();
+    await page.getByTestId('comparar-rede-hs:104|pc:4').click();
     const comparacao = page.getByTestId('comparacao-rede');
     await expect(comparacao).toBeVisible();
     await expect(page.getByTestId('divergencias-par')).toContainText('Sexos diferentes');
@@ -77,7 +77,7 @@ test.describe('@M57.1 MPI da Rede: fila, vincular, outra pessoa, desfazer e dive
     // "É outra pessoa": a justificativa é obrigatória.
     await escolher(page.getByRole('combobox', { name: 'Pontuação' }), '');
     await expect(tabela.locator('tbody tr')).toHaveCount(2);
-    await page.getByTestId('comparar-rede-pc:2|sx:102').click();
+    await page.getByTestId('comparar-rede-hs:102|pc:2').click();
     await expect(page.getByTestId('botao-outra-pessoa-rede')).toBeDisabled();
     await page.getByTestId('justificativa-rede').fill('Nascimentos diferentes conferidos com o paciente');
     await page.getByTestId('botao-outra-pessoa-rede').click();
@@ -87,7 +87,7 @@ test.describe('@M57.1 MPI da Rede: fila, vincular, outra pessoa, desfazer e dive
     // Os vinculados: o automático e o da decisão; desfazer devolve o par à fila.
     await escolher(page.getByRole('combobox', { name: 'Situação' }), 'vinculado');
     await expect(tabela.locator('tbody tr')).toHaveCount(2);
-    await expect(page.getByTestId('par-rede-pc:1|sx:101')).toContainText('Automático');
+    await expect(page.getByTestId('par-rede-hs:101|pc:1')).toContainText('Automático');
     // Busca por paciente: o prontuário do cadastro deste estabelecimento (só números).
     const campoBusca = page.getByRole('textbox', { name: 'Prontuário do paciente neste estabelecimento' });
     await campoBusca.fill('abc');
@@ -97,12 +97,12 @@ test.describe('@M57.1 MPI da Rede: fila, vincular, outra pessoa, desfazer e dive
     await page.getByTestId('botao-buscar-rede').click();
     await expect(page.getByTestId('busca-rede-ativa')).toContainText('50004');
     await expect(tabela.locator('tbody tr')).toHaveCount(1);
-    await expect(page.getByTestId('par-rede-pc:4|sx:104')).toBeVisible();
+    await expect(page.getByTestId('par-rede-hs:104|pc:4')).toBeVisible();
     await semViolacaoAxe(page, 'busca por paciente');
-    await page.getByTestId('comparar-rede-pc:4|sx:104').click();
+    await page.getByTestId('comparar-rede-hs:104|pc:4').click();
     const vinculos = page.getByTestId('vinculos-cadastro-rede');
     await expect(vinculos).toBeVisible();
-    await page.getByTestId('desfazer-pc:4|sx:104').click();
+    await page.getByTestId('desfazer-hs:104|pc:4').click();
     await expect(page.getByTestId('botao-desfazer')).toBeDisabled();
     await page
       .getByTestId('justificativa-desfazer')
@@ -115,11 +115,11 @@ test.describe('@M57.1 MPI da Rede: fila, vincular, outra pessoa, desfazer e dive
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('fila-rede-vazia')).toBeVisible();
     await escolher(page.getByRole('combobox', { name: 'Situação' }), 'aberto');
-    await expect(page.getByTestId('par-rede-pc:4|sx:104')).toBeVisible();
+    await expect(page.getByTestId('par-rede-hs:104|pc:4')).toBeVisible();
     // Reaberto por uma pessoa: o ciclo seguinte não o tira da fila.
     await page.getByTestId('botao-atualizar-fila-rede').click();
     await expect(page.getByTestId('mensagem-fila-rede')).toHaveText(/0 vinculados automaticamente/);
-    await expect(page.getByTestId('par-rede-pc:4|sx:104')).toContainText('Na fila');
+    await expect(page.getByTestId('par-rede-hs:104|pc:4')).toContainText('Na fila');
     await page.getByTestId('botao-limpar-busca-rede').click();
     await expect(page.getByTestId('busca-rede-ativa')).toHaveCount(0);
 
@@ -135,11 +135,11 @@ test.describe('@M57.1 MPI da Rede: fila, vincular, outra pessoa, desfazer e dive
     await page.goto('/cadastros/pacientes/rede');
     const tabela = page.getByTestId('tabela-fila-rede');
     await escolher(page.getByRole('combobox', { name: 'Situação' }), 'vinculado');
-    await expect(page.getByTestId('par-rede-pc:1|sx:101')).toBeVisible();
-    await page.getByTestId('comparar-rede-pc:1|sx:101').click();
-    await expect(page.getByTestId('vinculo-pc:1|sx:101')).toBeVisible();
-    await expect(page.getByTestId('desfazer-pc:1|sx:101')).toHaveCount(0);
-    const r = await page.request.post('/api/rede/mpi/vinculos/pc%3A1%7Csx%3A101/desfazer', {
+    await expect(page.getByTestId('par-rede-hs:101|pc:1')).toBeVisible();
+    await page.getByTestId('comparar-rede-hs:101|pc:1').click();
+    await expect(page.getByTestId('vinculo-hs:101|pc:1')).toBeVisible();
+    await expect(page.getByTestId('desfazer-hs:101|pc:1')).toHaveCount(0);
+    const r = await page.request.post('/api/rede/mpi/vinculos/hs%3A101%7Cpc%3A1/desfazer', {
       headers: { 'x-csrf': (await page.context().cookies()).find((c) => c.name === 'sgh_csrf')?.value ?? '' },
       data: { justificativa: 'Tentativa sem a permissão de desfazer', reabrir: false },
     });

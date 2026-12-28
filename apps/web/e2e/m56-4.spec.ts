@@ -164,7 +164,7 @@ test.describe('operadora própria, etapa 4: rede credenciada e prestadora @M56.4
       await semViolacaoAxe(page, 'descredenciar prestador');
       await page.getByTestId('rede-desc-confirmar').click();
       await page.getByTestId('confirmacao').getByRole('button', { name: 'Confirmar' }).click();
-      await expect(desc.getByTestId('rede-desc-recusa')).toContainText('substituto equivalente');
+      await expect(desc.getByTestId('rede-desc-substituto-recusa')).toContainText('substituto equivalente');
       await escolher(desc.getByTestId('rede-desc-substituto'), { rotulo: /Hospital sintético Gama/ });
       await page.getByTestId('rede-desc-confirmar').click();
       await page.getByTestId('confirmacao').getByRole('button', { name: 'Confirmar' }).click();

@@ -179,7 +179,7 @@ test.describe('operadora própria, etapa 5: autorização de guias e auditoria m
       await expect(page.getByTestId('aut-sem-guias')).toBeVisible({ timeout: 30_000 });
       await expect(page.getByTestId('aut-totais')).toHaveCount(0);
       await expect(page.getByTestId('grupo-dominios-operadoraAtendimento')).toContainText(
-        'Motivos de ligação',
+        'Motivos de contato do beneficiário',
       );
       await expect(page.getByTestId('operadora-outras-tabelas')).toBeVisible();
 

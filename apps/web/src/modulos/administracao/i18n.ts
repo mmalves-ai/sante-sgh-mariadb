@@ -818,6 +818,8 @@ export const mensagensAdministracao = {
     desvios: {
       titulo: 'Desvios do privilégio mínimo por módulo',
       versao: 'Versão do plano: {v}',
+      semPlano:
+        'O plano de privilégios por módulo deste hospital ainda não foi gerado: não há com o que comparar as contas do banco. A geração é feita pela TI.',
       planoNaoAplicado:
         'Os papéis por módulo ainda não foram criados no banco: a falta abaixo é o plano inteiro, a aplicar pela TI com autorização.',
       modulos: 'Módulos e papéis',

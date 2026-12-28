@@ -18,6 +18,7 @@ import { useQuery } from '@tanstack/vue-query';
 import { SanteAlerta, SanteBotao, SanteCampoTexto, SanteSelecao } from '@sgh/ui';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { ErroApi } from '../../../casca/erros/problem-details.js';
 import MensagemErro from '../../../casca/MensagemErro.vue';
 import { buscarImutabilidade } from '../../acesso/api-segredos.js';
 import { buscarContasBanco, buscarDesviosPrivilegios } from '../api.js';
@@ -31,6 +32,8 @@ const desvios = useQuery({
   queryFn: () => buscarDesviosPrivilegios(),
   enabled: computed(() => aba.value === 'desvios'),
 });
+// O plano por módulo ainda não gerado (404) não é "endereço que não existe": a tela diz o que falta e quem faz.
+const semPlano = computed(() => desvios.error.value instanceof ErroApi && desvios.error.value.status === 404);
 const imutabilidade = useQuery({
   queryKey: ['adm', 'contas-banco', 'imutabilidade'],
   queryFn: () => buscarImutabilidade(),
@@ -405,7 +408,13 @@ function usoDaConta(c: LinhaContaBanco): string {
     <!-- ── Desvios ── -->
     <div v-else role="tabpanel" data-testid="painel-desvios">
       <h2>{{ t(`${P}.desvios.titulo`) }}</h2>
-      <MensagemErro v-if="desvios.isError.value" :erro="desvios.error.value" />
+      <SanteAlerta
+        v-if="semPlano"
+        :texto="t(`${P}.desvios.semPlano`)"
+        variante="alerta"
+        data-testid="desvios-sem-plano"
+      />
+      <MensagemErro v-else-if="desvios.isError.value" :erro="desvios.error.value" />
       <p v-else-if="desvios.isPending.value">{{ t('adm.comum.carregando') }}</p>
       <template v-else-if="desvios.data.value">
         <p class="discreto">

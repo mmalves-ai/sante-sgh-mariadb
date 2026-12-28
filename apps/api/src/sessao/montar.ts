@@ -142,6 +142,7 @@ export function montarServicoSessao(
     | 'reautenticarAtor'
     | 'aoEncerrarComo'
     | 'identidade'
+    | 'segundoFatorAplicativo'
     | 'senha'
     | 'plataforma'
     | 'segundoFatorEmail'

@@ -45,6 +45,9 @@ test.describe('Impressão justificada do documento do prontuário @F39-2 @C1-079
     // Validação na hora: abaixo de 10 caracteres o botão não libera.
     await campo.fill('curta');
     await expect(imprimir).toBeDisabled();
+    // A abertura rola a área do prontuário e para onde calhar: com uma aba pela metade sob o cabeçalho fixo, o axe mede o
+    // corte da rolagem como alvo pequeno. No topo, todos os alvos da tela são medidos inteiros.
+    await page.locator('main').evaluate((m) => m.scrollTo({ top: 0 }));
     await semViolacaoAxe(page, 'documento aberto com a justificativa');
 
     const sair = async (n: number) => {

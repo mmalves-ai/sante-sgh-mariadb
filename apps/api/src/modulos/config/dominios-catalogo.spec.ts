@@ -439,3 +439,24 @@ describe('cadastros de estrutura (bloco, unidade de internação, centro de cust
     );
   });
 });
+
+describe('fonte em memória', () => {
+  it('sim ou não em branco na inclusão grava o padrão, e o item pode ser alterado com o que a tela lê', async () => {
+    const fonte = fonteDominiosMemoria();
+    const d = (await fonte.catalogo()).find((x) => x.tabela === 'modalidade_limpeza')!;
+    const ctx = {} as Parameters<typeof fonte.incluir>[0];
+    const novos = valoresParaBanco(
+      d,
+      { codigo: 'T-1', descricao: 'Limpeza', tipo: 'terminal', tempoPrevistoMinutos: 45 },
+      'incluir',
+    );
+    await fonte.incluir(ctx, d, novos);
+    const lido = (await fonte.item('pc', d, 'T-1'))!;
+    expect(lido.valores['exigeInspecao']).toBe('nao');
+    const { codigo: _codigo, ...tela } = lido.valores;
+    void _codigo;
+    const valores = valoresParaBanco(d, { ...tela, tempoPrevistoMinutos: 75 }, 'alterar');
+    await fonte.alterar(ctx, d, 'T-1', 1, valores);
+    expect((await fonte.item('pc', d, 'T-1'))!.valores['tempoPrevistoMinutos']).toBe(75);
+  });
+});

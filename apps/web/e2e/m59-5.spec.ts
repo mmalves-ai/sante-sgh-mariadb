@@ -8,6 +8,7 @@
 // em memória (porta-memoria.ts): nada na cópia. Contas sintéticas SINT.AUDITOR, SINT.SBIS.CONFORMIDADE e
 // SINT.SBIS.CONFORMIDADE2 (gestão da qualidade), SINT.SBIS.BACKUP (operador de backup) e SINT.ADMIN (termo).
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { chamar } from './acesso-ajuda.js';
 import { semViolacaoAxe, vigiarExternas } from './ajuda.js';
 import { escolher } from './combos.js';
 
@@ -187,32 +188,36 @@ test.describe('Certificação SBIS @M59.5 @fase7', () => {
     expect(externas).toEqual([]);
   });
 
-  test('termo das concessões: previsão gravada; encerrar recusado sem a medida confirmada; axe', async ({
+  test('termo das concessões: sem tela (não há convivência); previsão gravada; encerrar recusado sem a medida', async ({
     page,
   }) => {
     const externas = vigiarExternas(page);
     await entrar(page, 'SINT.ADMIN');
+    // A tela saiu com o fim da convivência com outro sistema: o endereço antigo não abre nada.
     await page.goto('/administracao/coexistencia/concessoes');
-    await expect(page.getByTestId('concessoes-tabela')).toBeVisible();
-    await expect(page.getByTestId('concessao-trilha-alteravel')).toBeVisible();
-    await semViolacaoAxe(page, '/administracao/coexistencia/concessoes (M59.5)');
-
-    await page.getByTestId('concessao-prever-senha-formato-antigo').click();
-    await expect(page.getByTestId('form-concessao')).toBeVisible();
-    await page.getByTestId('form-concessao').getByLabel('Data prevista').fill('31/12/2027');
-    await page.getByTestId('concessao-confirmar').click();
-    await expect(page.getByTestId('concessoes-aviso')).toContainText('Termo atualizado');
-    await expect(page.getByTestId('concessao-senha-formato-antigo')).toContainText('31/12/2027');
-
-    // Encerrar exige a medida confirmada pelas telas das fatias F1 a F4: sem ela, a recusa (falha fechada).
-    await page.getByTestId('concessao-encerrar-trilha-alteravel').click();
-    await page.getByTestId('concessao-texto').fill('Trilha própria encadeada em uso (E2E M59.5)');
-    await page.getByTestId('concessao-senha').fill(SENHA);
-    await semViolacaoAxe(page, 'concessões: encerrar (M59.5)');
-    await page.getByTestId('concessao-confirmar').click();
-    await expect(page.getByTestId('concessoes-recusa')).toBeVisible();
-    await expect(page.getByTestId('concessao-trilha-alteravel')).toContainText('Vigente');
-    await semTextoDoOutroSistema(page);
+    await expect(page.getByRole('heading', { level: 1, name: 'Página não encontrada' })).toBeVisible();
+    // O termo segue na API, para a auditoria.
+    const base = '/api/administracao/coexistencia/concessoes';
+    const concessao = async (codigo: string) => {
+      const p = await chamar(page, 'GET', base);
+      expect(p.status).toBe(200);
+      return (
+        p.corpo['concessoes'] as { codigo: string; situacao: string; fimPrevisto: string | null }[]
+      ).find((c) => c.codigo === codigo);
+    };
+    const prever = await chamar(page, 'POST', `${base}/senha-formato-antigo/previsao`, {
+      fimPrevisto: '2027-12-31',
+    });
+    expect(prever.status).toBe(200);
+    expect(await concessao('senha-formato-antigo')).toMatchObject({ fimPrevisto: '2027-12-31' });
+    // Encerrar exige a medida confirmada: sem ela, a recusa com o motivo (falha fechada), e a concessão segue vigente.
+    const encerrar = await chamar(page, 'POST', `${base}/senha-formato-antigo/encerrar`, {
+      evidencia: 'Credencial própria em uso (E2E M59.5)',
+      senha: SENHA,
+    });
+    expect(encerrar.status).toBe(409);
+    expect(encerrar.corpo['codigo']).toBe('indicador-indisponivel');
+    expect(await concessao('senha-formato-antigo')).toMatchObject({ situacao: 'vigente' });
     expect(externas).toEqual([]);
   });
 });

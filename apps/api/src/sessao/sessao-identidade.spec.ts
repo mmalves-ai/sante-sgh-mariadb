@@ -2,6 +2,7 @@
 // regravada; o segundo fator confere na entrada (código, adesão, recusa) e a tentativa só é apagada depois dele.
 // Fonte sintética (M05) e um gancho de identidade de teste: nada de banco, senha sintética.
 import { describe, expect, it } from 'vitest';
+import { IdentidadeTardia } from './identidade-tardia.js';
 import { ErroSessao, type GanchoIdentidade } from './servico-sessao.js';
 import { REDE, SENHA, entrada, montar } from './teste.spec-util.js';
 
@@ -162,5 +163,40 @@ describe('segundo fator na entrada (regra 3)', () => {
       { h: 'aa', login: 'SINT.USUARIO', alcance: 'object', codigo: '123456' },
       { h: 'aa', login: 'SINT.USUARIO', alcance: 'object', codigo: '654321' },
     ]);
+  });
+});
+
+describe('segundo fator do aplicativo ligado depois da sessão (IdentidadeTardia)', () => {
+  it('com o banco, só o fator: a senha continua da fonte de acesso e a entrada pede o código', async () => {
+    const tardia = new IdentidadeTardia(true);
+    const { servico } = montar({ config: { segundoFatorAplicativo: tardia } });
+    // Antes de o módulo acesso ligar, a entrada falha fechada.
+    await expect(servico.entrar(entrada('SINT.USUARIO'), REDE)).rejects.toMatchObject({
+      tipo: 'indisponivel',
+    });
+    const { identidade, chamadas } = gancho({
+      autenticar: async () => ({ tipo: 'forte-invalida' }),
+      segundoFatorNoLogin: async (_e, _c, _a, codigo) =>
+        codigo === '123456'
+          ? {
+              tipo: 'entrar',
+              info: { cadastrado: true, disponivel: true, exigencia: 'opcional', prazoAdesaoAte: null },
+            }
+          : { tipo: 'codigo-necessario' },
+    });
+    tardia.ligar(identidade);
+    await expect(servico.entrar(entrada('SINT.USUARIO'), REDE)).rejects.toMatchObject({
+      tipo: 'segundo-fator-necessario',
+      codigo: 'segundo-fator-codigo',
+    });
+    const r = await servico.entrar({ ...entrada('SINT.USUARIO'), codigoSegundoFator: '123456' }, REDE);
+    expect(r.sessao.segundoFator?.cadastrado).toBe(true);
+    expect(chamadas).toEqual([]);
+  });
+
+  it('na sintética sem o módulo acesso, a entrada segue sem segundo fator', async () => {
+    const { servico } = montar({ config: { identidade: new IdentidadeTardia(false) } });
+    const r = await servico.entrar(entrada('SINT.USUARIO'), REDE);
+    expect(r.sessao.segundoFator?.cadastrado).toBe(false);
   });
 });

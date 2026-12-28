@@ -8,6 +8,7 @@ import { CONTAS_SINTETICAS, estadoAcessoSintetico } from '../fonte-sintetica.js'
 import type { EstadoAcessoSintetico } from '../estado-sintetico.js';
 import { PortaSaneamentoMemoria } from './porta-memoria.js';
 import type { GrupoComOpcoes, UsuarioDoGrupo } from './porta.js';
+import { type ContextoExecucaoSaneamento, type ExecutorSaneamento, OPERACOES_SANEAMENTO } from './servico.js';
 
 /** As opções do MASTER_SEM_FINANCEIRO sintético: as dos grupos sintéticos ANESTESIA, COORD_ENFERMAGEM e ENFERMAGEM e mais uma. */
 const OPCOES_MSF = [6813, 6814, 6829, 2227, 2293, 5056, 5059, 2582, 1169];
@@ -134,5 +135,29 @@ export class PortaSaneamentoSintetica extends PortaSaneamentoMemoria {
   override async gruposComOpcoes(): Promise<GrupoComOpcoes[]> {
     this.sincronizar();
     return super.gruposComOpcoes();
+  }
+}
+
+/** A operação do saneamento na receita equivalente do estado sintético. */
+const RECEITAS: Readonly<Record<string, string>> = {
+  [OPERACOES_SANEAMENTO.trocarGrupo]: 'acesso.trocarGrupoUsuario',
+  [OPERACOES_SANEAMENTO.bloquear]: 'acesso.bloquearUsuario',
+  [OPERACOES_SANEAMENTO.retirarOpcoes]: 'acesso.revogarOpcoesGrupo',
+};
+
+/** A aplicação do saneamento em dev/ci: grava no MESMO estado sintético que a porta e as permissões efetivas leem. */
+export class ExecutorSaneamentoSintetico implements ExecutorSaneamento {
+  constructor(private readonly estado: () => EstadoAcessoSintetico = estadoAcessoSintetico) {}
+
+  receita(nome: string): { readonly ligada: boolean; readonly motivo: string | null } {
+    return RECEITAS[nome]
+      ? { ligada: true, motivo: null }
+      : { ligada: false, motivo: 'Operação desconhecida.' };
+  }
+
+  async executar(nome: string, _h: string, entrada: unknown, ctx: ContextoExecucaoSaneamento): Promise<void> {
+    const e = this.estado();
+    semear(e);
+    e.aplicar(RECEITAS[nome] ?? nome, entrada as Record<string, unknown>, ctx.login);
   }
 }

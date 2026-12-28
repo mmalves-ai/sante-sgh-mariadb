@@ -51,7 +51,7 @@ test.describe('Conferência da instalação @M60.2 @fase7', () => {
     await expect(linhas).toHaveCount(ITENS.length);
     for (const [i, codigo] of ITENS.entries())
       await expect(linhas.nth(i)).toHaveAttribute('data-testid', `item-${codigo}`);
-    // A porta sintética é uma instalação correta no Firebird 3: Srp, canal cifrado, conta própria com o papel.
+    // A porta sintética é uma instalação correta no MariaDB 12.3: ed25519, canal cifrado, conta própria com o papel.
     for (const codigo of [
       'motor',
       'autenticacao',
@@ -61,10 +61,10 @@ test.describe('Conferência da instalação @M60.2 @fase7', () => {
       'scripts',
     ])
       await expect(page.getByTestId(`item-${codigo}`)).toContainText('Em ordem');
-    await expect(page.getByTestId('conexao-versaoMotor')).toContainText('3.0.14');
-    await expect(page.getByTestId('conexao-autenticacao')).toContainText('Srp256');
+    await expect(page.getByTestId('conexao-versaoMotor')).toContainText('12.3.1-MariaDB');
+    await expect(page.getByTestId('conexao-autenticacao')).toContainText('ed25519');
     await expect(page.getByTestId('conexao-canalCifrado')).toContainText('Sim');
-    await expect(page.getByTestId('conexao-papel')).toContainText('SGH_APLICACAO');
+    await expect(page.getByTestId('conexao-papel')).toContainText('sgh_aplicacao');
     await expect(page.getByTestId('conferencia-versao')).toBeVisible();
     await expect(page.getByTestId('scripts-em-dia')).toBeVisible();
     await expect(page.getByTestId('scripts-pendentes')).toHaveCount(0);

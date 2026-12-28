@@ -243,6 +243,24 @@ describe('Contas do banco de dados e privilégios (M59-F1)', () => {
     expect(w.get('[data-testid="desvios-totais"]').text()).toContain('Privilégios faltando: 620');
   });
 
+  it('desvios sem o plano gerado: a tela diz o que falta, e não "não encontrado"', async () => {
+    const f = vi.fn(async (url: string) =>
+      String(url).endsWith('/desvios')
+        ? new Response(
+            JSON.stringify({ type: 'urn:sgh:problema:nao-encontrado', title: 'Plano ausente', status: 404 }),
+            { status: 404, headers: { 'content-type': 'application/problem+json' } },
+          )
+        : responder(inventario, desvios)(url),
+    );
+    vi.stubGlobal('fetch', f);
+    const w = montar();
+    await flushPromises();
+    await w.get('[data-testid="contas-aba-desvios"]').trigger('click');
+    await flushPromises();
+    expect(w.get('[data-testid="desvios-sem-plano"]').text()).toContain('ainda não foi gerado');
+    expect(w.find('[data-testid="mensagem-erro"]').exists()).toBe(false);
+  });
+
   it('erro da API: a mensagem de erro, sem tabela', async () => {
     vi.stubGlobal(
       'fetch',

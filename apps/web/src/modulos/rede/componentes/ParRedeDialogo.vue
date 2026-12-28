@@ -18,6 +18,9 @@ import VinculosCadastroRede from './VinculosCadastroRede.vue';
 const props = defineProps<{ chave: string | null }>();
 const visivel = defineModel<boolean>('visivel', { required: true });
 const emit = defineEmits<{ decidido: [mensagem: string] }>();
+// Desfeito aqui, o par volta à fila e deixa de ser "vinculado": o quadro dos vínculos continua aberto, com a confirmação e
+// quem desfez, até a pessoa fechar ou abrir outro par (antes, sumia e a mensagem ficava atrás do diálogo).
+const desfeitoAqui = ref(false);
 const { t } = useI18n();
 
 const consulta = useQuery({
@@ -94,6 +97,11 @@ const podeDecidir = computed(
     par.value.local.disponivel &&
     par.value.remoto.disponivel,
 );
+function desfeito(): void {
+  desfeitoAqui.value = true;
+  emit('decidido', t('rede.desfazer.feito'));
+}
+watch([() => props.chave, visivel], () => (desfeitoAqui.value = false));
 </script>
 
 <template>
@@ -199,11 +207,11 @@ const podeDecidir = computed(
         </div>
       </form>
       <VinculosCadastroRede
-        v-if="par.situacao === 'vinculado'"
+        v-if="par.situacao === 'vinculado' || desfeitoAqui"
         :estabelecimento="par.local.estabelecimento"
         :id="par.local.id"
         :nomes="nomes"
-        @alterado="emit('decidido', t('rede.desfazer.feito'))"
+        @alterado="desfeito"
       />
     </div>
   </SanteDialogo>

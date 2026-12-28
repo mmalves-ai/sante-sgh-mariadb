@@ -48,7 +48,7 @@ import { RhAcessoController } from './rh.controller.js';
 import { administradoresMaximoPelaConfiguracao } from './saneamento/parametro.js';
 import type { PortaSaneamento } from './saneamento/porta.js';
 import { ExecutorSaneamentoProprio, PortaSaneamentoPropria } from './saneamento/porta-propria.js';
-import { PortaSaneamentoSintetica } from './saneamento/porta-sintetica.js';
+import { ExecutorSaneamentoSintetico, PortaSaneamentoSintetica } from './saneamento/porta-sintetica.js';
 import { SaneamentoController, SERVICO_SANEAMENTO } from './saneamento/saneamento.controller.js';
 import { type ExecutorSaneamento, ServicoSaneamento } from './saneamento/servico.js';
 import { UsuarioModeloController } from './usuario-modelo.controller.js';
@@ -76,9 +76,15 @@ export async function saneamentoDoModulo(
       executor: opcoes.executorSaneamento ?? new ExecutorSaneamentoProprio(ctx.nucleo, cliente),
     };
   }
-  // Dev/ci sem núcleo: o plano em memória sobre o estado sintético; a aplicação fica indisponível (503 com o motivo).
+  // Dev/ci sem núcleo: o plano em memória e a aplicação sobre o mesmo estado sintético do acesso.
   if (!ctx.nucleo && fontesSinteticas(ctx.env))
-    return { porta: new PortaSaneamentoSintetica(), executor: opcoes.executorSaneamento ?? null };
+    return {
+      porta: new PortaSaneamentoSintetica(),
+      executor:
+        opcoes.executorSaneamento !== undefined
+          ? opcoes.executorSaneamento
+          : new ExecutorSaneamentoSintetico(),
+    };
   return { porta: null, executor: null };
 }
 
@@ -143,7 +149,11 @@ export async function moduloAcesso(
       ConsultaAcessoController,
     );
   const identidade = identidadeDoModulo(ctx);
-  if (identidade) controllers.push(IdentidadeController);
+  if (identidade) {
+    controllers.push(IdentidadeController);
+    // A entrada pede o código (ou recusa pela política) com este mesmo serviço.
+    ctx.identidadeTardia?.ligar(identidade);
+  }
   const nucleo = ctx.nucleo;
   return {
     module: class ModuloAcesso {},

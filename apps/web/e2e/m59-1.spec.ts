@@ -71,12 +71,15 @@ test.describe('Contas do banco de dados e privilégios @M59.1 @fase7', () => {
     await semViolacaoAxe(page, 'contas-banco filtrado');
     await page.getByTestId('contas-limpar').click();
 
-    // Desvios do privilégio mínimo por módulo: o plano ainda não aplicado neste ambiente.
+    // Desvios do privilégio mínimo por módulo: sem o plano gerado neste ambiente, a tela diz o que falta e quem faz, sem
+    // tabela nem total (a comparação com o plano é provada em ContasBancoTela.spec).
     await page.getByTestId('contas-aba-desvios').click();
     await expect(page.getByTestId('painel-desvios')).toBeVisible();
-    await expect(page.getByTestId('desvios-totais')).toBeVisible();
-    await expect(page.getByTestId('desvios-nao-aplicado')).toBeVisible();
-    await expect(page.getByTestId('tabela-modulos')).toBeVisible();
+    await expect(page.getByTestId('desvios-sem-plano')).toContainText('ainda não foi gerado');
+    await expect(page.getByTestId('desvios-totais')).toHaveCount(0);
+    await expect(page.getByTestId('tabela-modulos')).toHaveCount(0);
+    await expect(page.getByTestId('mensagem-erro')).toHaveCount(0);
+    expect((await page.request.get('/api/administracao/acesso/contas-banco/desvios')).status()).toBe(404);
     await expect(page.locator('body')).not.toContainText(/SPDATA|legado|sistema atual/i);
     await semViolacaoAxe(page, 'contas-banco desvios');
 

@@ -92,29 +92,38 @@ test.describe('operadora própria, etapa F0: chaves desligadas, catálogos da AN
     await page.getByTestId('operadora-class-buscar').click();
     await expect(classif.locator('tbody tr')).toHaveCount(1);
     await expect(classif).toContainText('classificação sintética 07');
-    // Os domínios dos envios embutidos (CRUD genérico do grupo operadora).
-    await expect(page.getByTestId('grupo-dominios-operadoraAns')).toContainText('Tipos de prestador IPERGS');
+    // Os cadastros e consultas dos envios embutidos (grupo operadora): os procedimentos por grupo, só leitura.
+    const embutido = page.getByTestId('grupo-dominios-operadoraAns');
+    await expect(embutido).toContainText('Procedimentos por grupo');
+    await expect(embutido).toContainText('Somente leitura');
 
     // Domínios da operadora: o item abre o índice dos domínios do grupo.
     await page.goto(`/consultas/item/${ITEM}.dominios-da-operadora-e-do-plano-proprio`);
-    await expect(page.getByTestId('dominio-operadora.tipoMensalidade')).toBeVisible();
-    await expect(page.getByTestId('dominio-operadora.tipoCobranca')).toBeVisible();
+    await expect(page.getByTestId('dominio-ocupacional.tipoFranquia')).toBeVisible();
     await semViolacaoAxe(page, 'domínios da operadora');
-    // Travado (regra 6): os tipos de cobrança ao beneficiário só em consulta.
-    await page.goto('/cadastros/dominios/operadora/tipoCobrancaBeneficiario');
+    // A gestora da operadora consulta os tipos de franquia; quem cadastra é o administrador.
+    await page.goto('/cadastros/dominios/ocupacional/tipoFranquia');
     await expect(page.getByTestId('tabela-dominio')).toBeVisible();
     await expect(page.getByTestId('botao-incluir')).toHaveCount(0);
-    // Editável: incluir um tipo de mensalidade (banco de domínios em memória).
-    await page.goto('/cadastros/dominios/operadora/tipoMensalidade');
-    await expect(page.getByRole('heading', { level: 1, name: 'Tipos de mensalidade' })).toBeVisible();
+
+    // Travado (regra 6): o catálogo do próprio sistema só em consulta, também para o administrador.
+    await entrar(page, 'SINT.ADMIN');
+    await page.goto('/cadastros/dominios/administracao/acaoSistema');
+    await expect(page.getByTestId('tabela-dominio')).toBeVisible();
+    await expect(page.getByTestId('botao-incluir')).toHaveCount(0);
+    // Editável: incluir um tipo de franquia (banco de domínios em memória).
+    await page.goto('/cadastros/dominios/ocupacional/tipoFranquia');
+    await expect(page.getByRole('heading', { level: 1, name: /^Tipos de franquia/ })).toBeVisible();
+    await expect(page.getByTestId('tabela-dominio')).toBeVisible();
     const antes = await page.getByTestId('tabela-dominio').locator('tbody tr').count();
     await page.getByTestId('botao-incluir').click();
     const form = page.getByTestId('form-dominio');
-    await form.getByLabel('Código').fill('77');
-    await form.getByLabel('Descrição').fill('Mensalidade sintética E2E');
-    await semViolacaoAxe(page, 'inclusão de tipo de mensalidade');
+    await form.getByLabel('Código').fill('E2E-77');
+    await form.getByLabel('Descrição').fill('Franquia sintética E2E');
+    await escolher(form.getByTestId('campo-baseCalculo'), { indice: 1 });
+    await semViolacaoAxe(page, 'inclusão de tipo de franquia');
     await form.getByTestId('botao-salvar').click();
-    await expect(page.getByTestId('mensagem-dominio')).toContainText('Incluído com o código');
+    await expect(page.getByTestId('mensagem-dominio')).toContainText('Incluído com o código E2E-77');
     await expect(page.getByTestId('tabela-dominio').locator('tbody tr')).toHaveCount(antes + 1);
 
     // D-ANS-HOSPITAL-56: quem consulta os catálogos oficiais no hospital (sem perfil da operadora) abre os catálogos da

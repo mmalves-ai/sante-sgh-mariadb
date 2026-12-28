@@ -43,6 +43,8 @@ function seFaltar(chave: string, valor: string): Record<string, string> {
 // email do alerta da quebra de vidro.
 const ambienteServidor: Record<string, string> = {
   PRODUTO_NOME: PRODUTO_NOME_E2E,
+  // Como na instalação (sante.env): o processo em UTC; sem isto o servidor herda o fuso da máquina que roda o teste.
+  TZ: 'UTC',
   // O E2E é autossuficiente (esteira sem .env): sem AMBIENTE a API não sobe, e sem REDE_PADRAO o loopback não
   // pertence a rede nenhuma (a sessão sintética fica sem estabelecimento). Valores sintéticos só quando a chave
   // falta no processo E no arquivo de ambiente (seFaltar); a configurada no .env vale.

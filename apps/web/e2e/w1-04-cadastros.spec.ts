@@ -7,6 +7,7 @@
 // o banco de domínios em MEMÓRIA (nada vai à cópia); nenhum dado real.
 import { expect, test, type Page } from '@playwright/test';
 import { semViolacaoAxe, vigiarExternas } from './ajuda.js';
+import { chamar } from './acesso-ajuda.js';
 import { escolher } from './combos.js';
 
 const SENHA = 'Sintetico#2026';
@@ -167,44 +168,47 @@ test.describe('Recepção: cadastros, painéis, domínios e aparelhos @W1-04', (
     await expect(page.getByTestId('tabela-dominio').locator('tbody tr')).toHaveCount(antes);
   });
 
-  test('motivo de exclusão (incluir, alterar, recusa da exclusão com contagem e inativar) e procedência (alterar)', async ({
+  test('motivo de exclusão (incluir, alterar, exclusão física recusada e inativar) e procedência (alterar)', async ({
     page,
   }) => {
     await entrar(page, 'SINT.ADMIN');
-    await page.goto('/cadastros/dominios/recepcao/motivoExclusao');
+    await page.goto('/cadastros/dominios/administracao/motivoExclusaoRegistro');
     await expect(page.getByTestId('tabela-dominio')).toBeVisible();
     await page.getByTestId('botao-incluir').click();
     const form = page.getByTestId('form-dominio');
-    await form.getByLabel('Código').fill('901');
+    await form.getByLabel('Código').fill('E2E-901');
     await form.getByLabel('Descrição').fill('MOTIVO SINTETICO E2E');
+    await escolher(form.getByTestId('campo-escopo'), { rotulo: 'Atendimento' });
     await form.getByTestId('botao-salvar').click();
-    await expect(page.getByTestId('mensagem-dominio')).toContainText('Incluído com o código');
-    await page.getByTestId('alterar-901').click();
+    await expect(page.getByTestId('mensagem-dominio')).toContainText('Incluído com o código E2E-901');
+    await page.getByTestId('alterar-E2E-901').click();
     await form.getByLabel('Descrição').fill('MOTIVO SINTETICO E2E ALTERADO');
     await form.getByTestId('botao-salvar').click();
-    await expect(page.getByTestId('item-901')).toContainText('ALTERADO');
-    // Motivo já usado (no banco em memória, as referências por código respondem uso): a exclusão é recusada com a
-    // contagem de cada dependente e a oferta de inativar no lugar.
-    await page.getByTestId('excluir-901').click();
-    await gravacao(page, 'Motivo incluído por engano (teste E2E)', true);
-    const recusa = page.getByTestId('dominio-dependentes');
-    await expect(recusa).toBeVisible();
-    await expect(recusa).toContainText('atendimentos excluídos com este motivo');
-    await expect(page.getByTestId('item-901')).toHaveCount(1);
-    await recusa.getByTestId('inativar-em-vez').click();
+    await expect(page.getByTestId('item-E2E-901')).toContainText('ALTERADO');
+    // O motivo não se apaga (o registro excluído guarda o motivo): a tela não oferece, a API recusa e diz o que fazer.
+    await expect(page.locator('[data-testid^="excluir-"]')).toHaveCount(0);
+    const r = await chamar(
+      page,
+      'POST',
+      '/api/cadastros/dominios/administracao/motivoExclusaoRegistro/itens/E2E-901/excluir',
+      { versao: '2', motivo: 'Motivo incluído por engano (teste E2E)', senha: SENHA },
+    );
+    expect(r.status).toBe(409);
+    expect(r.corpo['codigo']).toBe('exclusao-nao-permitida');
+    expect(String(r.corpo['detail'])).toContain('inative o item');
+    await expect(page.getByTestId('item-E2E-901')).toHaveCount(1);
+    await page.getByTestId('inativar-E2E-901').click();
     await gravacao(page, 'Inativado no lugar da exclusão (teste E2E)', false);
     await expect(page.getByTestId('mensagem-dominio')).toContainText('Inativado');
-    await expect(page.getByTestId('item-901')).toHaveCount(0);
+    await expect(page.getByTestId('item-E2E-901')).toHaveCount(0);
 
     await page.goto('/cadastros/dominios/recepcao/procedencia');
     await expect(page.getByTestId('tabela-dominio')).toBeVisible();
-    const primeira = page.getByTestId('tabela-dominio').locator('tbody tr').first();
-    const cod = ((await primeira.getAttribute('data-testid')) ?? '').replace(/^item-/, '');
-    await page.getByTestId(`alterar-${cod}`).click();
+    await page.getByTestId('alterar-RESID').click();
     await form.getByLabel('Descrição').fill('PROCEDENCIA SINTETICA E2E');
     await form.getByTestId('botao-salvar').click();
     await expect(page.getByTestId('mensagem-dominio')).toContainText('Alterado');
-    await expect(page.getByTestId(`item-${cod}`)).toContainText('PROCEDENCIA SINTETICA E2E');
+    await expect(page.getByTestId('item-RESID')).toContainText('PROCEDENCIA SINTETICA E2E');
   });
 
   test('aparelho de painel: alterar o nome não reemite o token; axe', async ({ page }) => {
