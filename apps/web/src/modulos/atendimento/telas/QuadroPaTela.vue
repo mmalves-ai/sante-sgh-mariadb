@@ -326,7 +326,6 @@ const textoChip = (a: NonNullable<CartaoPa['alertaEscore']>) =>
   background: var(--sgh-fundo-elevado);
 }
 .coluna-pa h2 {
-  font-size: 1rem;
   margin: 0 0 var(--sgh-espaco-2);
 }
 .cartoes-pa {

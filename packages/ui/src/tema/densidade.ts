@@ -29,7 +29,8 @@ export function classeDensidade(d: Densidade): string {
 export function variaveisDensidade(d: Densidade): Record<string, string> {
   const m = MEDIDAS[d];
   const e = m.espaco;
-  const padVert = Math.max(2, Math.round((m.alvoMinimo - m.fonteBase * 1.4) / 2));
+  // Altura do campo = alvo mínimo: desconta a linha de texto e a borda de 1px de cada lado.
+  const padVert = Math.max(2, Math.round((m.alvoMinimo - 2 - m.fonteBase * 1.4) * 5) / 10);
   return {
     '--sgh-fonte-base': `${m.fonteBase}px`,
     '--sgh-fonte-pequena': `${m.fontePequena}px`,

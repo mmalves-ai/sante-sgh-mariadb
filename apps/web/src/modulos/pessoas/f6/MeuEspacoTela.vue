@@ -229,7 +229,6 @@ const saldo = (min: number) => {
   border-radius: 0.5rem;
 }
 .cartao h2 {
-  font-size: 1.1rem;
   margin: 0;
 }
 .lista {

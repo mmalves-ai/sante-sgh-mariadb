@@ -99,10 +99,14 @@ const aoFiltrar = (e: { value: string }) => {
 
 <style scoped>
 .sgh-selecao {
+  /* Rótulo em cima do campo, como no SanteCampoTexto e no SanteData. */
   display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--sgh-espaco-2);
+  flex-direction: column;
+  gap: var(--sgh-espaco-1);
+  max-width: 100%;
+}
+.sgh-selecao__rotulo {
+  font-weight: 600;
 }
 .sgh-selecao__campo {
   min-height: var(--sgh-alvo-minimo);

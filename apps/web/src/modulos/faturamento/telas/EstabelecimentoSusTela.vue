@@ -906,7 +906,6 @@ td {
   flex-basis: 100%;
 }
 .conferencia h2 {
-  font-size: 1.1rem;
   margin-top: var(--sgh-espaco-3);
 }
 .problemas {

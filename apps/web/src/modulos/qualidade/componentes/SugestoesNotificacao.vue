@@ -78,7 +78,6 @@ async function dispensar(origem: string): Promise<void> {
   padding: var(--sgh-espaco-2) var(--sgh-espaco-3);
 }
 .sugestoes h2 {
-  font-size: 1rem;
   margin: 0;
 }
 .sugestoes ul {

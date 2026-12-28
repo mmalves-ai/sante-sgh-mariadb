@@ -1034,9 +1034,6 @@ async function calcular(): Promise<void> {
   flex-wrap: wrap;
   gap: var(--sgh-espaco-1);
 }
-.historico h2 {
-  font-size: 1rem;
-}
 .form {
   display: flex;
   flex-direction: column;

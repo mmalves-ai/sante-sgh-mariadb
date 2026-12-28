@@ -230,7 +230,6 @@ const quando = (iso: string) => `${data(iso.slice(0, 10))} ${iso.slice(11, 16)}`
 }
 .cartao-aprov h2 {
   margin: 0;
-  font-size: 1.05rem;
 }
 .valor {
   font-size: 1.4rem;

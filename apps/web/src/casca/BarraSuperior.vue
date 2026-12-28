@@ -319,4 +319,27 @@ function bloquear(): void {
     display: none;
   }
 }
+/* Celular: só os ícones, para a barra caber em duas linhas; o nome segue lido pelo leitor de tela. */
+@media (max-width: 40rem) {
+  .barra {
+    gap: var(--sgh-espaco-2);
+    padding: var(--sgh-espaco-2);
+  }
+  .barra__botao > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .barra__estabelecimento > .sgh-selecao ~ strong,
+  .barra__estabelecimento > :deep(svg) {
+    display: none;
+  }
+  .barra__estabelecimento :deep(.p-select) {
+    min-width: 8rem;
+    max-width: 9.5rem;
+  }
+}
 </style>

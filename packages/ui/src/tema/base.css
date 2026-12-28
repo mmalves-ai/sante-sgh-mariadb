@@ -16,6 +16,22 @@ h1,
 h2,
 h3 {
   font-family: var(--sgh-fonte-titulo);
+  line-height: 1.25;
+}
+/* Escala única de títulos: a tela não redefine o tamanho de h1 e h2. */
+h1 {
+  font-size: 1.75rem;
+}
+h2 {
+  font-size: 1.25rem;
+}
+h3 {
+  font-size: 1.1rem;
+}
+@media (max-width: 600px) {
+  h1 {
+    font-size: 1.4rem;
+  }
 }
 a {
   color: var(--sgh-link);
@@ -54,6 +70,62 @@ kbd,
 :where(button:not([class^='p-'], [class*=' p-'])):disabled {
   opacity: 0.6;
   cursor: default;
+}
+/* Campo cru (<input>, <select>, <textarea> sem componente): com a cara do SanteCampoTexto, pelas variáveis do
+   tema. Mesma regra do botão cru: :where() deixa o estilo da tela prevalecer e o OpenVue fica de fora. */
+:where(
+  input:not(
+    [type='checkbox'],
+    [type='radio'],
+    [type='range'],
+    [type='color'],
+    [type='file'],
+    [class^='p-'],
+    [class*=' p-']
+  ),
+  select:not([class^='p-'], [class*=' p-']),
+  textarea:not([class^='p-'], [class*=' p-'])
+) {
+  box-sizing: border-box;
+  min-height: var(--sgh-alvo-minimo);
+  max-width: 100%;
+  padding: var(--sgh-espaco-1) var(--p-form-field-padding-x, 0.5rem);
+  font: inherit;
+  color: var(--p-inputtext-color, var(--sgh-texto));
+  background: var(--p-inputtext-background, var(--sgh-fundo));
+  border: 1px solid var(--p-inputtext-border-color, var(--sgh-borda-forte));
+  border-radius: var(--p-inputtext-border-radius, 6px);
+}
+:where(input[type='file']) {
+  max-width: 100%;
+  font: inherit;
+}
+:where(input[type='checkbox'], input[type='radio']):not([class^='p-'], [class*=' p-']) {
+  accent-color: var(--sgh-primaria);
+}
+/* Tabela crua: cabeçalho à esquerda, linhas separadas e respiro nas células, iguais em toda tela. */
+:where(table:not([class^='p-'], [class*=' p-'])) {
+  width: 100%;
+  border-collapse: collapse;
+}
+:where(table:not([class^='p-'], [class*=' p-']) > caption) {
+  text-align: start;
+}
+:where(table:not([class^='p-'], [class*=' p-']) > * > tr > :is(th, td)) {
+  padding: var(--sgh-espaco-1) var(--sgh-espaco-2);
+  text-align: start;
+  border-bottom: 1px solid var(--sgh-borda);
+}
+/* Tela estreita: a tabela rola dentro dela mesma, nunca empurra a página. */
+:where(section, article, form, fieldset) {
+  min-width: 0;
+}
+@media screen and (max-width: 1024px) {
+  :where(table:not([class^='p-'], [class*=' p-'])) {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
 }
 /* Foco sempre visível, na cor primária. */
 :focus-visible {

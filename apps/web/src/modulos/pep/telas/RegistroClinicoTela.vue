@@ -679,7 +679,6 @@ const opcoesAtendimento = computed(() =>
   padding: var(--sgh-espaco-2) 0;
 }
 .bloco h2 {
-  font-size: 1rem;
   margin: 0 0 var(--sgh-espaco-1);
 }
 .pendencias {

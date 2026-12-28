@@ -74,9 +74,6 @@ async function consultar(): Promise<void> {
   gap: var(--sgh-espaco-3);
   max-width: 32rem;
 }
-.acompanhar__resultado h2 {
-  font-size: 1rem;
-}
 .acompanhar__quando {
   display: block;
   color: var(--sgh-texto-secundario);

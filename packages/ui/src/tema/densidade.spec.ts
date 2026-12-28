@@ -25,7 +25,7 @@ describe('densidades e tipografia (regra 4)', () => {
       expect(css).toContain(`:root.${classeDensidade(d)} {`);
       const v = variaveisDensidade(d);
       expect(v['--sgh-alvo-minimo']).toBe(`${MEDIDAS[d].alvoMinimo}px`);
-      expect(v['--p-form-field-padding-y']).toMatch(/^\d+px$/);
+      expect(v['--p-form-field-padding-y']).toMatch(/^\d+(\.\d)?px$/);
     }
     expect(css).toMatch(/fonte-ampliada/);
   });
