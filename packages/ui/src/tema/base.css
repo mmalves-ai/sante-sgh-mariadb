@@ -107,6 +107,10 @@ kbd,
 :where(input[type='checkbox'], input[type='radio']):not([class^='p-'], [class*=' p-']) {
   accent-color: var(--sgh-primaria);
 }
+/* Palavra maior que o espaço (código, chave, nome sem espaço) quebra na linha, em vez de alargar a página. */
+:where(body) {
+  overflow-wrap: break-word;
+}
 /* Tabela crua: cabeçalho à esquerda, linhas separadas e respiro nas células, iguais em toda tela. */
 :where(table:not([class^='p-'], [class*=' p-'])) {
   width: 100%;
