@@ -95,6 +95,9 @@ describe.skipIf(SEM_BANCO)('ADR 0009 na API (cliente de teste sintético)', () =
     );
     await e.executar("DELETE FROM plano_fonte_pagadora WHERE codigo LIKE 'a9a%'");
     // Convênios criados pelo POST /convenios (a9anv*) e o parâmetro do particular padrão da massa.
+    await e.executar(
+      "DELETE FROM fonte_pagadora_estabelecimento WHERE fonte_pagadora_id IN (SELECT id FROM fonte_pagadora WHERE codigo LIKE 'a9anv%')",
+    );
     await e.executar("DELETE FROM fonte_pagadora WHERE codigo LIKE 'a9anv%'");
     await e.executar(
       "DELETE FROM parametro_valor WHERE motivo = 'a9a teste' AND parametro_definicao_id IN (SELECT id FROM parametro_definicao WHERE chave = 'faturamento.fontePagadoraParticularCodigo')",
@@ -453,6 +456,19 @@ describe.skipIf(SEM_BANCO)('ADR 0009 na API (cliente de teste sintético)', () =
       const r = await novo('a9anv2', false);
       const id = Number(r['id'] ?? (r['resultado'] as Record<string, unknown> | undefined)?.['id']);
       expect(await credenciadosEm(id)).toEqual([]);
+    });
+
+    it('o convênio novo já nasce ligado ao estabelecimento da sessão (senão some da lista de convênios)', async () => {
+      const ligacao = await escrever((e) =>
+        e.consultar(
+          `SELECT fe.estabelecimento_id AS est, fe.situacao, CAST(fe.data_inicio_contrato AS CHAR) AS inicio
+             FROM fonte_pagadora_estabelecimento fe JOIN fonte_pagadora f ON f.id = fe.fonte_pagadora_id
+            WHERE f.codigo = 'a9anv2'`,
+        ),
+      );
+      expect(ligacao.map((x) => ({ ...x, est: Number(x['est']) }))).toEqual([
+        { est: ids.est, situacao: 'ativa', inicio: '2026-01-01' },
+      ]);
     });
 
     // A conferência auxiliar isolada. Os fluxos reais (agenda.encaixar e atendimento.abrirAtendimento, com o bloqueio

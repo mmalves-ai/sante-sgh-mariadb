@@ -354,6 +354,7 @@ const dataBr = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 .barra,
 .linha {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--sgh-espaco-2);
   align-items: center;
 }
@@ -385,5 +386,11 @@ const dataBr = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 }
 .problemas {
   color: var(--sgh-alerta);
+}
+/* No celular, a lista e a ficha uma embaixo da outra. */
+@media (max-width: 48rem) {
+  .grade {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>

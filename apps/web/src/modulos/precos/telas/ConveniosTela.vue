@@ -89,7 +89,10 @@ const tabelas = (x: {
         {{ t('precos.convenios.total', { n: consulta.data.value.total }) }}
         <span v-if="consulta.data.value.destino === 'memoria'">{{ t('precos.comum.memoria') }}</span>
       </p>
-      <div class="rolagem">
+      <p v-if="consulta.data.value.itens.length === 0" data-testid="convenios-vazio">
+        {{ t('precos.convenios.vazio') }}
+      </p>
+      <div v-else class="rolagem">
         <table data-testid="tabela-convenios">
           <caption>
             {{

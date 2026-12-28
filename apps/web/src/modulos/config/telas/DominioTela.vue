@@ -513,7 +513,10 @@ watch(
     :aria-labelledby="`dominio-titulo-${props.recurso}`"
     :data-testid="`tela-dominio-${props.modulo}.${props.recurso}`"
   >
-    <MensagemErro v-if="descricao.isError.value" :erro="descricao.error.value" />
+    <template v-if="descricao.isError.value">
+      <h1 v-if="!props.secundaria">{{ t('dominios.titulo') }}</h1>
+      <MensagemErro :erro="descricao.error.value" />
+    </template>
     <p v-else-if="!d">{{ t('dominios.carregando') }}</p>
     <template v-else>
       <component :is="props.secundaria ? 'h2' : 'h1'" :id="`dominio-titulo-${props.recurso}`">{{

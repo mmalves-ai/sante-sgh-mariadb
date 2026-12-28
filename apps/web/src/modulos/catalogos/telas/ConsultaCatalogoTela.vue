@@ -77,6 +77,21 @@ const doCatalogo = computed(
 const totalPaginas = computed(() =>
   Math.max(1, Math.ceil((consulta.data.value?.total ?? 0) / (consulta.data.value?.porPagina ?? 50))),
 );
+// O banco guarda verdadeiro ou falso e códigos de lista: na tela, a palavra.
+const SIM_NAO = new Set(['ativo', 'areaSaude']);
+const PALAVRAS: Record<string, string> = {
+  ambos: 'Ambos',
+  masculino: 'Masculino',
+  feminino: 'Feminino',
+  nao_se_aplica: 'Não se aplica',
+};
+function exibir(campo: string, v: unknown): string {
+  if (v === null || v === undefined) return '';
+  if (SIM_NAO.has(campo) && /^(0|1|true|false)$/.test(String(v)))
+    return /^(1|true)$/.test(String(v)) ? t('catalogos.consulta.sim') : t('catalogos.consulta.nao');
+  if (campo === 'sexo') return PALAVRAS[String(v)] ?? String(v);
+  return String(v);
+}
 function buscar(): void {
   termo.value = busca.value.trim();
   competencia.value = /^\d{6}$/.test(competenciaDigitada.value.trim())
@@ -161,7 +176,9 @@ function buscar(): void {
           </thead>
           <tbody>
             <tr v-for="(item, i) in consulta.data.value.itens" :key="i">
-              <td v-for="c in consulta.data.value.colunas" :key="c.campo">{{ item[c.campo] ?? '' }}</td>
+              <td v-for="c in consulta.data.value.colunas" :key="c.campo">
+                {{ exibir(c.campo, item[c.campo]) }}
+              </td>
             </tr>
           </tbody>
         </table>
@@ -194,6 +211,10 @@ function buscar(): void {
 </template>
 
 <style scoped>
+.campo {
+  min-width: 0;
+  max-width: 100%;
+}
 nav li {
   margin: var(--sgh-espaco-1) 0;
 }

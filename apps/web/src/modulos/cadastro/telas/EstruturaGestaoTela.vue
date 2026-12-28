@@ -579,6 +579,7 @@ const nomeUnidade = (id: number | null) =>
 <style scoped>
 .abas {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--sgh-espaco-2);
   margin-bottom: var(--sgh-espaco-3);
 }

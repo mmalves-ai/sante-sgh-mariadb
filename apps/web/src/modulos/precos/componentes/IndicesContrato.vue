@@ -10,6 +10,7 @@ import { SanteBotao, SanteSelecao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { dataBr } from '../../cadastro/formato.js';
 import MensagemErro from '../../../casca/MensagemErro.vue';
 import { lerOpcoesIndices, registrarIndice } from '../api-indices.js';
 import { mensagensIndices } from '../i18n-indices.js';
@@ -218,7 +219,7 @@ async function registrar(): Promise<void> {
         data-testid="indices-linha-do-tempo"
       >
         <li v-for="v in linhaDoTempo" :key="v.inicio" :data-testid="`indices-vigencia-${v.inicio}`">
-          <span>{{ v.inicio }}</span>
+          <span>{{ dataBr(v.inicio) }}</span>
           <span>{{ fmt(v.valor) }}</span>
           <span v-if="v.valorHorarioEspecial !== null">
             {{ t('indicesContrato.horarioEspecial', { valor: fmt(v.valorHorarioEspecial) }) }}

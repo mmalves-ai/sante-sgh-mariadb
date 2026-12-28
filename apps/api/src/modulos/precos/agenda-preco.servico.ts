@@ -246,7 +246,7 @@ export const esquemaConvenioNovo = z
 
 export const opIncluirConvenio = definirOperacao({
   nome: 'convenio.incluir-convenio',
-  tabelas: ['fonte_pagadora', 'profissional_fonte_pagadora'],
+  tabelas: ['fonte_pagadora', 'fonte_pagadora_estabelecimento', 'profissional_fonte_pagadora'],
   entrada: esquemaConvenioNovo,
   acao: 'inclusao',
   async gravar(tx, e, ctx) {
@@ -271,6 +271,14 @@ export const opIncluirConvenio = definirOperacao({
     const id = await incluirConvenio(tx, e, ctx.usuario);
     if (id === null)
       throw recusa('codigo-em-uso', 'Já existe uma fonte pagadora com este código.', { campos: ['codigo'] });
+    // A relação com o hospital da sessão: sem ela o convênio novo não aparecia na lista nem abria o contrato.
+    if (ctx.estabelecimento)
+      await tx.incluir('fonte_pagadora_estabelecimento', {
+        fonte_pagadora_id: id,
+        estabelecimento_id: ctx.estabelecimento,
+        situacao: 'ativa',
+        data_inicio_contrato: e.dataInicioRelacao,
+      });
     const credenciados = deveCredenciarTodosAoCriar(
       {
         fontePagadoraId: id,

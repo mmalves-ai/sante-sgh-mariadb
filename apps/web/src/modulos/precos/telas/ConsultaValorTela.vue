@@ -7,6 +7,7 @@ import { SanteBotao, SanteSelecao } from '@sgh/ui';
 import { useQuery } from '@tanstack/vue-query';
 import { computed, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { dataBr } from '../../cadastro/formato.js';
 import MensagemErro from '../../../casca/MensagemErro.vue';
 import { consultarValor, listarConvenios } from '../api-precos.js';
 
@@ -89,13 +90,7 @@ const dinheiro = (v: number | null) =>
       </div>
       <div class="campo">
         <label for="valor-data">{{ t('precos.comum.data') }}</label>
-        <input
-          id="valor-data"
-          v-model="q.data"
-          pattern="\d{4}-\d{2}-\d{2}"
-          :placeholder="t('precos.comum.dataAjuda')"
-          data-testid="valor-data"
-        />
+        <input id="valor-data" v-model="q.data" type="date" data-testid="valor-data" />
       </div>
       <SanteBotao :rotulo="t('precos.consulta.consultar')" tipo="submit" data-testid="valor-consultar" />
     </form>
@@ -104,7 +99,7 @@ const dinheiro = (v: number | null) =>
     </p>
     <MensagemErro v-if="erro" :erro="erro" />
     <section v-if="resultado" aria-labelledby="valor-resultado" data-testid="resultado-valor">
-      <h2 id="valor-resultado">{{ t('precos.consulta.resultado', { data: resultado.dataBase }) }}</h2>
+      <h2 id="valor-resultado">{{ t('precos.consulta.resultado', { data: dataBr(resultado.dataBase) }) }}</h2>
       <p class="total" data-testid="valor-total">{{ dinheiro(resultado.total) }}</p>
       <p v-if="resultado.modelo">
         {{ t('precos.consulta.modelo', { modelo: t(`precos.honorarios.modelos.${resultado.modelo}`) }) }}

@@ -570,4 +570,10 @@ const estadoTexto = (x: ItemProvisorio) =>
 .problemas {
   color: var(--sgh-alerta);
 }
+/* No celular, a lista e a ficha uma embaixo da outra. */
+@media (max-width: 48rem) {
+  .grade {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 </style>

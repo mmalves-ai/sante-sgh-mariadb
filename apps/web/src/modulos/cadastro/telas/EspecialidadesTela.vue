@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Especialidades, CBOs e procedimentos por especialidade (M11; F3.1, 02-CAD linha 17): o CRUD genérico do M08 para as
-// especialidades e para a ligação CBO × especialidade e, abaixo, os procedimentos permitidos (com vigência) e as
+// especialidades e, abaixo, os procedimentos permitidos (com vigência) e as
 // ocupações da especialidade ESCOLHIDA PELO NOME: a busca devolve o id da especialidade, que vai às consultas e às
 // gravações (nunca o código digitado, que não é o id). Uma lista só: a tabela antiga paginada saiu.
 import { SanteBotao } from '@sgh/ui';
@@ -29,7 +29,6 @@ function escolher(e: { id: number; codigo: string; descricao: string }): void {
 <template>
   <div data-testid="tela-especialidades">
     <DominioTela modulo="cadastro" recurso="especialidade" />
-    <DominioTela modulo="cadastro" recurso="cboEspecialidade" secundaria />
     <section class="tela" aria-labelledby="procedimentos-titulo">
       <h2 id="procedimentos-titulo">{{ t('cadastro.especialidades.procedimentos') }}</h2>
       <div v-if="escolhida" class="barra">

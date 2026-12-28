@@ -97,7 +97,7 @@ test.describe('Convênios, contratos e tabelas de preço @M12', () => {
     await page.getByTestId('valor-data').fill('2026-06-01');
     await page.getByTestId('valor-consultar').click();
     await expect(page.getByTestId('valor-total')).toHaveText('130,00');
-    await expect(page.getByTestId('resultado-valor')).toContainText('vigência 2026-01-15');
+    await expect(page.getByTestId('resultado-valor')).toContainText('vigência 15/01/2026');
     await semViolacaoAxe(page, '/precos/consulta');
     // Modelo CH: o total é a soma dos componentes (regra da sante-api); o modelo fica só na explicação.
     await escolher(page.getByTestId('valor-convenio'), '53');
@@ -212,7 +212,7 @@ test.describe('Convênios, contratos e tabelas de preço @M12', () => {
     await semViolacaoAxe(page, 'plano: encerrar');
     await form.getByRole('button', { name: 'Salvar' }).click();
     await expect(page.getByTestId('mensagem-contrato')).toContainText('Plano alterado');
-    await expect(page.getByTestId('lista-planos')).toContainText('2026-01-01 a 2026-06-30');
+    await expect(page.getByTestId('lista-planos')).toContainText('01/01/2026 a 30/06/2026');
     await expect(page.getByTestId('lista-planos')).toContainText('inativo');
   });
 
@@ -236,7 +236,7 @@ test.describe('Convênios, contratos e tabelas de preço @M12', () => {
     await semViolacaoAxe(page, '/faturamento/portes-terceiros');
     await page.goto('/precos/diarias-taxas');
     await page.getByTestId('vigencias-100').click();
-    await expect(page.getByTestId('painel-vigencias-valor')).toContainText('2025-01-01');
+    await expect(page.getByTestId('painel-vigencias-valor')).toContainText('01/01/2025');
     await expect(page.getByTestId('painel-vigencias-valor')).toContainText('vigente');
     await semViolacaoAxe(page, 'diárias: vigências');
   });
@@ -268,14 +268,16 @@ test.describe('Convênios, contratos e tabelas de preço @M12', () => {
       await expect(page.getByTestId(tabela)).toBeVisible();
       await semViolacaoAxe(page, rota);
     }
+    // As tabelas auxiliares sem permissão própria ficam com o administrador.
+    await entrar(page, 'SINT.ADMIN');
     await page.goto('/cadastros/convenios/classificacoes-oncologicas');
     await expect(page.getByTestId('grupo-oncologia')).toBeVisible();
-    await expect(page.getByTestId('dominio-convenio.classificacaoOncologica')).toBeVisible();
+    await expect(page.getByTestId('dominio-pep.intencaoTratamentoOncologico')).toBeVisible();
     await semViolacaoAxe(page, '/cadastros/convenios/classificacoes-oncologicas');
-    await page.getByTestId('dominio-convenio.faseOncologica').click();
+    await page.getByTestId('dominio-pep.intencaoTratamentoOncologico').click();
     await expect(
-      page.getByRole('heading', { level: 1, name: 'Fases oncológicas de operadora' }),
+      page.getByRole('heading', { level: 1, name: /Intenção do tratamento oncológico/ }),
     ).toBeVisible();
-    await semViolacaoAxe(page, '/cadastros/dominios/convenio/faseOncologica');
+    await semViolacaoAxe(page, '/cadastros/dominios/pep/intencaoTratamentoOncologico');
   });
 });

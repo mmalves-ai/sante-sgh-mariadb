@@ -114,7 +114,10 @@ const gravarDados = () =>
 
 <template>
   <div class="tela" data-testid="tela-solicitante">
-    <MensagemErro v-if="consulta.isError.value" :erro="consulta.error.value" />
+    <template v-if="consulta.isError.value">
+      <h1>{{ t('ligacoes.solicitante.titulo') }}</h1>
+      <MensagemErro :erro="consulta.error.value" />
+    </template>
     <template v-if="f">
       <h1>{{ t('ligacoes.solicitante.titulo') }}: {{ f.nome }}</h1>
       <p>

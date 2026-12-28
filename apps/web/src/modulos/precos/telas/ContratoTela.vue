@@ -10,6 +10,7 @@ import { useQuery } from '@tanstack/vue-query';
 import { computed, nextTick, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
+import { carimboBr, dataBr } from '../../cadastro/formato.js';
 import MensagemErro from '../../../casca/MensagemErro.vue';
 import { ErroApi } from '../../../casca/erros/problem-details.js';
 import ConfirmacaoCritica from '../componentes/ConfirmacaoCritica.vue';
@@ -254,7 +255,10 @@ const opcoesTipoMod = computed(() =>
     <p>
       <router-link to="/cadastros/convenios">{{ t('precos.contrato.voltar') }}</router-link>
     </p>
-    <MensagemErro v-if="consulta.isError.value" :erro="consulta.error.value" />
+    <template v-if="consulta.isError.value">
+      <h1 id="contrato-titulo">{{ t('precos.contrato.tituloVazio') }}</h1>
+      <MensagemErro :erro="consulta.error.value" />
+    </template>
     <p v-else-if="consulta.isPending.value">{{ t('precos.comum.carregando') }}</p>
     <template v-else-if="c">
       <h1 id="contrato-titulo">{{ t('precos.contrato.titulo', { codigo: c.codigo, nome: c.nome }) }}</h1>
@@ -422,7 +426,7 @@ const opcoesTipoMod = computed(() =>
           <p v-if="c.planos.length === 0">{{ t('precos.contrato.semPlanos') }}</p>
           <ul v-else data-testid="lista-planos">
             <li v-for="p in c.planos" :key="p.id" :data-testid="`plano-${p.id}`">
-              {{ p.nome }} — {{ p.inicio }}{{ p.fim ? ` a ${p.fim}` : '' }}
+              {{ p.nome }} — {{ dataBr(p.inicio) }}{{ p.fim ? ` a ${dataBr(p.fim)}` : '' }}
               {{ p.ativo ? '' : `(${t('precos.contrato.planoInativo')})` }}
               <SanteBotao
                 v-if="c.permissoes.editarContrato && planoEditado !== p.id"
@@ -485,11 +489,11 @@ const opcoesTipoMod = computed(() =>
             </div>
             <div class="campo">
               <label for="plano-inicio">{{ t('precos.contrato.inicio') }}</label>
-              <input id="plano-inicio" v-model="plano.inicio" pattern="\d{4}-\d{2}-\d{2}" required />
+              <input id="plano-inicio" v-model="plano.inicio" type="date" required />
             </div>
             <div class="campo">
               <label for="plano-fim">{{ t('precos.contrato.fim') }}</label>
-              <input id="plano-fim" v-model="plano.fim" pattern="\d{4}-\d{2}-\d{2}" />
+              <input id="plano-fim" v-model="plano.fim" type="date" />
             </div>
             <ConfirmacaoCritica
               v-model:justificativa="plano.justificativa"
@@ -507,7 +511,9 @@ const opcoesTipoMod = computed(() =>
           </form>
           <h2>{{ t('precos.contrato.historico') }}</h2>
           <ul>
-            <li v-for="h in c.historicoNome" :key="h.quando + h.nome">{{ h.quando }} — {{ h.nome }}</li>
+            <li v-for="h in c.historicoNome" :key="h.quando + h.nome">
+              {{ carimboBr(h.quando) }} — {{ h.nome }}
+            </li>
           </ul>
         </template>
 
@@ -529,7 +535,7 @@ const opcoesTipoMod = computed(() =>
               <tr v-for="v in c.vigencias" :key="v.tipo + v.inicio">
                 <th scope="row">{{ t(`precos.contrato.tipoTabela.${v.tipo}`) }}: {{ v.tabela }}</th>
                 <td>
-                  {{ t('precos.contrato.inicioFim', { inicio: v.inicio, fim: v.fim }) }}
+                  {{ t('precos.contrato.inicioFim', { inicio: dataBr(v.inicio), fim: dataBr(v.fim) }) }}
                   <strong v-if="v.vigente">{{ t('precos.contrato.vigente') }}</strong>
                 </td>
               </tr>
@@ -546,7 +552,7 @@ const opcoesTipoMod = computed(() =>
               <tr v-for="i in c.indices" :key="i.tipo + i.chave + i.data">
                 <th scope="row">{{ i.rotulo }}</th>
                 <td>
-                  {{ i.data }} — {{ i.valor.toLocaleString('pt-BR', { maximumFractionDigits: 5 }) }}
+                  {{ dataBr(i.data) }} — {{ i.valor.toLocaleString('pt-BR', { maximumFractionDigits: 5 }) }}
                   <strong v-if="i.vigente">{{ t('precos.contrato.vigente') }}</strong>
                   <em v-if="i.dataInvalida">{{ t('precos.contrato.dataInvalida') }}</em>
                 </td>

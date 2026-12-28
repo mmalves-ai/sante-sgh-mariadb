@@ -27,6 +27,7 @@ import { SanteBotao, SanteSelecao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { dataBr } from '../../cadastro/formato.js';
 import MensagemErro from '../../../casca/MensagemErro.vue';
 import {
   encerrarRegraAcordo,
@@ -392,7 +393,7 @@ function marcar(lista: string[], v: string, ligado: boolean) {
     <table v-else-if="consulta.data.value" data-testid="regras-lista">
       <caption>
         {{
-          t('regrasAcordo.naData', { data: consulta.data.value.data })
+          t('regrasAcordo.naData', { data: dataBr(consulta.data.value.data) })
         }}
       </caption>
       <thead>
@@ -406,7 +407,7 @@ function marcar(lista: string[], v: string, ligado: boolean) {
         <tr v-for="l in lista" :key="l.id" :data-testid="`regra-${l.id}`">
           <th scope="row">{{ l.texto }}</th>
           <td>
-            {{ l.inicio }} — {{ l.fim ?? t('regrasAcordo.semFim') }}
+            {{ dataBr(l.inicio) }} — {{ l.fim ? dataBr(l.fim) : t('regrasAcordo.semFim') }}
             <strong v-if="l.vigente">{{ t('regrasAcordo.vigente') }}</strong>
             <span v-else>{{ t('regrasAcordo.encerrada') }}</span>
           </td>

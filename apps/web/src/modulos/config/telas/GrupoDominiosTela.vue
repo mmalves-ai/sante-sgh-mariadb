@@ -198,6 +198,7 @@ const consultasDoMestre = computed(() =>
 <style scoped>
 .campo {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--sgh-espaco-1);
   max-width: 32rem;
   margin: var(--sgh-espaco-2) 0;

@@ -206,7 +206,6 @@ test.describe('Pacientes e profissionais @M11', () => {
       ['/cadastros/pessoas', 'tela-pessoas'],
       ['/cadastros/solicitantes', 'tela-solicitantes'],
       ['/cadastros/profissionais/conselhos', 'tela-conselhos'],
-      ['/cadastros/prestadores', 'tela-dominio-cadastro.prestador'],
       ['/cadastros/especialidades', 'tela-especialidades'],
       ['/cadastros/profissionais/4/historico', 'tela-historico-profissional'],
     ];
@@ -216,9 +215,9 @@ test.describe('Pacientes e profissionais @M11', () => {
       await page.waitForLoadState('networkidle');
       await semViolacaoAxe(page, rota);
     }
-    // Sem inclusão por aqui (o motivo aparece) e com as siglas em consulta.
+    // O prestador terceiro é cadastrado com os favorecidos do repasse; os conselhos são só consulta.
     await page.goto('/cadastros/prestadores');
-    await expect(page.getByTestId('dominio-sem-inclusao')).toBeVisible();
+    await expect(page).toHaveURL(/\/repasse\/favorecidos/);
     await page.goto('/cadastros/profissionais/conselhos');
     await expect(page.getByTestId('tabela-siglas')).toBeVisible();
     // Solicitantes: repetido por conselho + UF + número aparece marcado.

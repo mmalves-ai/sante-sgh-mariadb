@@ -9,6 +9,7 @@ import { SanteAlerta, SanteBotao, SanteSelecao } from '@sgh/ui';
 import { useQuery } from '@tanstack/vue-query';
 import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { carimboBr, dataBr } from '../../cadastro/formato.js';
 import MensagemErro from '../../../casca/MensagemErro.vue';
 import { ErroApi } from '../../../casca/erros/problem-details.js';
 import ConfirmacaoCritica from '../componentes/ConfirmacaoCritica.vue';
@@ -179,13 +180,7 @@ async function desfazer(): Promise<void> {
       </div>
       <div class="campo">
         <label for="honorarios-data">{{ t('precos.comum.data') }}</label>
-        <input
-          id="honorarios-data"
-          v-model="data"
-          pattern="\d{4}-\d{2}-\d{2}"
-          :placeholder="t('precos.comum.dataAjuda')"
-          data-testid="honorarios-data"
-        />
+        <input id="honorarios-data" v-model="data" type="date" data-testid="honorarios-data" />
       </div>
       <SanteBotao :rotulo="t('precos.comum.buscar')" tipo="submit" variante="secundario" />
     </form>
@@ -213,7 +208,7 @@ async function desfazer(): Promise<void> {
             t('precos.comum.data')
           }}
           {{
-            itens.data.value.dataBase
+            dataBr(itens.data.value.dataBase)
           }}
         </caption>
         <thead>
@@ -249,7 +244,7 @@ async function desfazer(): Promise<void> {
             <td>{{ i.ch !== 0 ? dinheiro(i.ch) : '' }}</td>
             <td>{{ i.porte ?? '' }}</td>
             <td>
-              {{ i.vigencia ?? '' }}
+              {{ dataBr(i.vigencia) }}
               <em v-if="i.futura">{{ t('precos.honorarios.futura', { data: i.futura }) }}</em>
             </td>
             <td>
@@ -317,7 +312,7 @@ async function desfazer(): Promise<void> {
         <tbody>
           <tr v-for="v in vigencias.vigencias" :key="v.data">
             <th scope="row">
-              {{ v.data }} <strong v-if="v.vigente">{{ t('precos.contrato.vigente') }}</strong>
+              {{ dataBr(v.data) }} <strong v-if="v.vigente">{{ t('precos.contrato.vigente') }}</strong>
             </th>
             <td>{{ dinheiro(v.total) }}</td>
             <td>
@@ -325,7 +320,7 @@ async function desfazer(): Promise<void> {
                 v.autoria
                   ? t('precos.honorarios.autoriaDe', {
                       autor: v.autoria.autor,
-                      quando: v.autoria.quando,
+                      quando: carimboBr(v.autoria.quando),
                       origem: v.autoria.origem,
                     })
                   : t('precos.honorarios.semAutoria')
@@ -406,7 +401,14 @@ async function desfazer(): Promise<void> {
       <p v-if="(lotes.data.value ?? []).length === 0">{{ t('precos.honorarios.semLotes') }}</p>
       <ul v-else data-testid="lista-lotes">
         <li v-for="l in lotes.data.value" :key="l.lote">
-          {{ t('precos.honorarios.lote', { lote: l.lote, itens: l.itens, data: l.data, autor: l.autor }) }}
+          {{
+            t('precos.honorarios.lote', {
+              lote: l.lote,
+              itens: l.itens,
+              data: dataBr(l.data),
+              autor: l.autor,
+            })
+          }}
           <strong v-if="l.desfeito">{{ t('precos.honorarios.desfeito') }}</strong>
           <strong v-else-if="l.desfeitos > 0" :data-testid="`desfeito-em-parte-${l.lote}`">
             {{ t('precos.honorarios.desfeitoEmParte', { n: l.desfeitos, total: l.itens }) }}

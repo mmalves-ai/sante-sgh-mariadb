@@ -94,6 +94,8 @@ export const mensagensCatalogos = {
   },
   consulta: {
     escolher: 'Tabela do catálogo',
+    sim: 'Sim',
+    nao: 'Não',
     opcaoSecao: '{secao} · {tabela}',
     competencia: 'Competência (AAAAMM, opcional)',
     carga: 'Responsável pela carga: {responsavel} · no banco: {edicao}',

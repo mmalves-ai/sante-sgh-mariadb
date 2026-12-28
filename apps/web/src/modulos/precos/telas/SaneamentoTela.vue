@@ -3,6 +3,7 @@
 // TBINDICE e TBPERTHM, por origem. O sistema novo não corrige sozinho (a correção entra no saneamento da onda 4).
 import { useQuery } from '@tanstack/vue-query';
 import { useI18n } from 'vue-i18n';
+import { dataBr } from '../../cadastro/formato.js';
 import MensagemErro from '../../../casca/MensagemErro.vue';
 import { buscarSaneamento } from '../api-precos.js';
 
@@ -21,7 +22,10 @@ const consulta = useQuery({ queryKey: ['saneamento'], queryFn: () => buscarSanea
           {{ t(`precos.saneamento.origens.${o}`) }}: {{ n }}
         </li>
       </ul>
-      <table data-testid="tabela-saneamento">
+      <p v-if="consulta.data.value.achados.length === 0" data-testid="saneamento-vazio">
+        {{ t('precos.saneamento.vazio') }}
+      </p>
+      <table v-else data-testid="tabela-saneamento">
         <caption>
           {{
             t('precos.saneamento.titulo')
@@ -38,7 +42,7 @@ const consulta = useQuery({ queryKey: ['saneamento'], queryFn: () => buscarSanea
           <tr v-for="a in consulta.data.value.achados" :key="a.origem + a.chave + a.data">
             <td>{{ t(`precos.saneamento.origens.${a.origem}`) }}</td>
             <th scope="row">{{ a.chave }}</th>
-            <td>{{ a.data ?? '' }} ({{ t(`precos.saneamento.motivos.${a.motivo}`) }})</td>
+            <td>{{ dataBr(a.data) }} ({{ t(`precos.saneamento.motivos.${a.motivo}`) }})</td>
           </tr>
         </tbody>
       </table>

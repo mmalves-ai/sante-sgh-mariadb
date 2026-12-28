@@ -1,17 +1,21 @@
 // Unidade da declaração derivada dos metadados (dominios-catalogo.ts): puro, sem banco.
-import { DOMINIOS_DECLARADOS } from '@sgh/contratos';
+import { CATALOGO_DECLARADO, DOMINIOS_DECLARADOS } from '@sgh/contratos';
 import { describe, expect, it } from 'vitest';
 import {
-  camelo,
-  type ColunaMeta,
-  declararDominio,
   ErroValorCampo,
   MODULO_DA_AREA,
+  camelo,
+  campoDaColuna,
+  declararDominio,
+  permissoesQueValem,
+  recursoDaTabela,
   subitemDaArea,
   subitemDoDominio,
   tabelasDeDominio,
-  valoresParaBanco,
+  type ColunaMeta,
+  type DominioDeclarado,
   valorParaTela,
+  valoresParaBanco,
 } from './dominios-catalogo.js';
 
 const col = (coluna: string, tipo: string, o: Partial<ColunaMeta> = {}): ColunaMeta => ({
@@ -236,5 +240,51 @@ describe('subitem do domínio: o declarado no contrato vence o derivado da área
     expect(achados).toEqual(AFETADOS);
     expect(Object.keys(achados)).toHaveLength(13);
     expect(Object.values(achados).flat()).toHaveLength(22);
+  });
+});
+
+describe('permissão, recurso e data do domínio', () => {
+  it('a tabela sem permissão no catálogo aceita a das tabelas auxiliares; a que tem a própria, só a própria', () => {
+    const codigos = new Set(CATALOGO_DECLARADO.map((p) => p.codigo));
+    for (const acao of ['ler', 'criar', 'editar', 'inativar', 'exportar'] as const) {
+      expect(permissoesQueValem({ modulo: 'pep', recurso: 'motivoReclassificacao' }, acao)).toEqual([
+        `pep.motivoReclassificacao.${acao}`,
+        `config.dominioAuxiliar.${acao}`,
+      ]);
+      expect(codigos.has(`config.dominioAuxiliar.${acao}`)).toBe(true);
+    }
+    expect(permissoesQueValem({ modulo: 'pep', recurso: 'localAssistencia' }, 'editar')).toEqual([
+      'pep.localAssistencia.editar',
+    ]);
+  });
+
+  it('a especialidade usa o nome do contrato (menu, tela e permissão), também como referência', () => {
+    expect(recursoDaTabela('especialidade_medica')).toBe('especialidade');
+    expect(permissoesQueValem({ modulo: 'cadastro', recurso: 'especialidade' }, 'ler')).toEqual([
+      'cadastro.especialidade.ler',
+    ]);
+  });
+
+  it('data que não existe no calendário é recusada; 29/02 de ano bissexto e 31/12 passam', () => {
+    const data = campoDaColuna(
+      {
+        coluna: 'inicio',
+        tipo: 'date',
+        tipoColuna: 'date',
+        nulo: false,
+        temPadrao: false,
+        tamanho: null,
+        escala: null,
+        comentario: '',
+        gerada: false,
+        referencia: null,
+      },
+      camelo,
+    )!;
+    const d = { campos: [data] } as unknown as DominioDeclarado;
+    expect(valoresParaBanco(d, { inicio: '2028-02-29' }, 'alterar')).toEqual({ inicio: '2028-02-29' });
+    expect(valoresParaBanco(d, { inicio: '2026-12-31' }, 'alterar')).toEqual({ inicio: '2026-12-31' });
+    for (const inicio of ['2026-02-29', '2026-02-30', '2026-04-31'])
+      expect(() => valoresParaBanco(d, { inicio }, 'alterar')).toThrow();
   });
 });

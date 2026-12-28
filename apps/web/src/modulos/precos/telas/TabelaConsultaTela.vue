@@ -7,6 +7,7 @@ import { SanteBotao, SanteSelecao } from '@sgh/ui';
 import { useQuery } from '@tanstack/vue-query';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { dataBr } from '../../cadastro/formato.js';
 import MensagemErro from '../../../casca/MensagemErro.vue';
 import { pode } from '../../../casca/sessao/pode.js';
 import {
@@ -86,6 +87,7 @@ const dinheiro = (v: number | null) =>
     <nav
       v-if="tipo === 'matmed' && pode('catalogo.carga.criar')"
       :aria-label="t('precos.matmed.cargaEdicao')"
+      class="cargas"
       data-testid="matmed-carga"
     >
       <!-- Brasíndice e Simpro entram pelo mesmo motor de carga dos catálogos (M13), já com o catálogo escolhido. -->
@@ -94,7 +96,6 @@ const dinheiro = (v: number | null) =>
         data-testid="matmed-carga-brasindice"
         >{{ t('precos.matmed.enviarBrasindice') }}</RouterLink
       >
-      ·
       <RouterLink
         :to="{ name: 'catalogos.painel', query: { catalogo: 'simpro' } }"
         data-testid="matmed-carga-simpro"
@@ -125,12 +126,7 @@ const dinheiro = (v: number | null) =>
       </div>
       <div class="campo">
         <label for="consulta-data">{{ t('precos.comum.data') }}</label>
-        <input
-          id="consulta-data"
-          v-model="data"
-          pattern="\d{4}-\d{2}-\d{2}"
-          :placeholder="t('precos.comum.dataAjuda')"
-        />
+        <input id="consulta-data" v-model="data" type="date" />
       </div>
       <SanteBotao :rotulo="t('precos.comum.buscar')" tipo="submit" variante="secundario" />
     </form>
@@ -143,7 +139,7 @@ const dinheiro = (v: number | null) =>
           }}
           —
           {{
-            diarias.data.value.dataBase
+            dataBr(diarias.data.value.dataBase)
           }}
         </caption>
         <thead>
@@ -162,8 +158,8 @@ const dinheiro = (v: number | null) =>
             <td>{{ d.operacao }}</td>
             <td>{{ d.codigo ?? '' }}</td>
             <th scope="row">{{ d.nome }}</th>
-            <td>{{ d.tipo ?? '' }} / {{ d.subtipo ?? '' }}</td>
-            <td>{{ d.vigencia ?? '' }}</td>
+            <td>{{ [d.tipo, d.subtipo].filter(Boolean).join(' / ') }}</td>
+            <td>{{ dataBr(d.vigencia) }}</td>
             <td>{{ dinheiro(d.valor) }}</td>
             <td>
               <SanteBotao
@@ -183,7 +179,7 @@ const dinheiro = (v: number | null) =>
           }}
           —
           {{
-            matmed.data.value.dataBase
+            dataBr(matmed.data.value.dataBase)
           }}
         </caption>
         <thead>
@@ -204,7 +200,7 @@ const dinheiro = (v: number | null) =>
             <th scope="row">{{ m.nome }}</th>
             <td>{{ m.classificacao ?? '' }}</td>
             <td>{{ m.referencia ?? '' }}</td>
-            <td>{{ m.vigencia ?? '' }}</td>
+            <td>{{ dataBr(m.vigencia) }}</td>
             <td>{{ dinheiro(m.valor) }}</td>
             <td>{{ dinheiro(m.pmc) }} / {{ dinheiro(m.pf) }}</td>
             <td>
@@ -235,7 +231,7 @@ const dinheiro = (v: number | null) =>
       <p v-if="vigencias.data.value.vigencias.length === 0">{{ t('precos.comum.semVigencias') }}</p>
       <ol v-else>
         <li v-for="v in vigencias.data.value.vigencias" :key="v.data">
-          {{ v.data }} — {{ dinheiro(v.valor) }}
+          {{ dataBr(v.data) }} — {{ dinheiro(v.valor) }}
           <template v-if="tipo === 'matmed'"> ({{ dinheiro(v.pmc) }} / {{ dinheiro(v.pf) }})</template>
           <strong v-if="v.vigente">{{ t('precos.comum.vigenteAgora') }}</strong>
           <em v-if="v.futura">{{ t('precos.comum.futuraAgora') }}</em>
@@ -263,6 +259,11 @@ const dinheiro = (v: number | null) =>
 </template>
 
 <style scoped>
+.cargas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sgh-espaco-1) var(--sgh-espaco-3);
+}
 .filtros {
   display: flex;
   flex-wrap: wrap;

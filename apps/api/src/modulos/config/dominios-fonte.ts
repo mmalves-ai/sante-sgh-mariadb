@@ -570,7 +570,18 @@ export function dominiosSinteticos(): DominioDeclarado[] {
     'Local de assistência que agrupa setores para o prontuário (UTI, enfermaria, pronto atendimento, ambulatório)',
     [...BASICAS, col('tipo_atendimento', 'varchar', { tamanho: 30, temPadrao: true }), ...AUDITORIA],
   );
-  return [dimensao!, grau!, local!];
+  // Menu próprio em Cadastros: Especialidades (permissão cadastro.especialidade) e Classificações oncológicas.
+  const especialidade = declararDominio('especialidade_medica', 'CAD', 'Especialidades', [
+    ...BASICAS,
+    ...AUDITORIA,
+  ]);
+  const intencao = declararDominio(
+    'intencao_tratamento_oncologico',
+    'PEP',
+    'Intenção do tratamento oncológico (curativa, paliativa, adjuvante)',
+    [...BASICAS, ...AUDITORIA],
+  );
+  return [dimensao!, grau!, local!, especialidade!, intencao!];
 }
 
 interface LinhaMemoria {
@@ -597,6 +608,20 @@ export function fonteDominiosMemoria(): FonteDominios {
     ativo: true,
     versao: 1,
     valores: { descricao: 'Enfermaria (sintética)', tipo_atendimento: 'internacao' },
+  });
+  linhas.get('especialidade_medica')!.push({
+    id: proximo++,
+    codigo: 'CARDIO',
+    ativo: true,
+    versao: 1,
+    valores: { descricao: 'Cardiologia (sintética)' },
+  });
+  linhas.get('intencao_tratamento_oncologico')!.push({
+    id: proximo++,
+    codigo: 'CUR',
+    ativo: true,
+    versao: 1,
+    valores: { descricao: 'Curativa (sintética)' },
   });
   const deTabela = (d: DominioDeclarado) => linhas.get(d.tabela) ?? [];
   const paraLinha = (l: LinhaMemoria): Linha => ({

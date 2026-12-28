@@ -270,6 +270,9 @@ input {
   border: 1px solid var(--sgh-borda-forte);
   background: var(--sgh-fundo);
   color: var(--sgh-texto);
-  min-width: 18rem;
+  min-width: min(18rem, 100%);
+}
+input[type='checkbox'] {
+  min-width: 0;
 }
 </style>

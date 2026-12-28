@@ -100,7 +100,10 @@ const totalPaginas = computed(() =>
 
 <template>
   <section class="tela" aria-labelledby="carga-titulo">
-    <MensagemErro v-if="detalhe.isError.value" :erro="detalhe.error.value" />
+    <template v-if="detalhe.isError.value">
+      <h1>{{ t('catalogos.painel.titulo') }}</h1>
+      <MensagemErro :erro="detalhe.error.value" />
+    </template>
     <template v-if="d">
       <h1 id="carga-titulo">
         {{ t('catalogos.carga.titulo', { id: d.carga.id, catalogo: tituloCatalogo }) }}

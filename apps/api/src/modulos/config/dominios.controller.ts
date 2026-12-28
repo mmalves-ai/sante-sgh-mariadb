@@ -8,7 +8,8 @@
 //   POST …/itens/:codigo/excluir   recusado: sem exclusão física (regra 4 do M08); inative
 //   POST …/exportar   CSV (permissão `exportar`, trilha)
 // A rota exige `config.dominio.ler` (guarda); cada handler confere a permissão do DOMÍNIO (`<modulo>.<recurso>.<acao>`)
-// com as regras CASL, e a negação vai à trilha. As gravações passam pelo Executor da fonte (trilha, idempotência e
+// (ou `config.dominioAuxiliar.<acao>`, quando o catálogo não declara a do domínio) com as regras CASL, e a negação
+// vai à trilha. As gravações passam pelo Executor da fonte (trilha, idempotência e
 // trava otimista pela versao na mesma transação).
 // Melhoria: a declaração vem dos metadados do banco próprio (dominios-catalogo.ts), sem declaração à mão, sem
 // opções de menu do sistema de origem e sem a vigia de reconciliação de exclusões feitas por fora (ADR 0003).
@@ -42,7 +43,12 @@ import { REGISTRADOR_TRILHA } from '../../autorizacao/simbolos.js';
 import type { RegistradorTrilha } from '../../autorizacao/trilha.js';
 import { ErroProblema } from '../../problema.filter.js';
 import { destinoNoContrato } from './configuracao-fonte.js';
-import { type DominioDeclarado, ErroValorCampo, valoresParaBanco } from './dominios-catalogo.js';
+import {
+  type DominioDeclarado,
+  ErroValorCampo,
+  permissoesQueValem,
+  valoresParaBanco,
+} from './dominios-catalogo.js';
 import { type ContextoDominio, FONTE_DOMINIOS, type FonteDominios } from './dominios-fonte.js';
 
 interface RespostaCsv {
@@ -122,7 +128,7 @@ export class DominiosController {
 
   private permitidas(req: RequisicaoAutorizada, d: DominioDeclarado): AcaoDominio[] {
     const { a } = this.sessao(req);
-    return d.acoes.filter((acao) => pode(a.ability, permissaoDoDominio(d, acao)));
+    return d.acoes.filter((acao) => permissoesQueValem(d, acao).some((p) => pode(a.ability, p)));
   }
 
   /** A permissão do domínio; a negação vai à trilha antes do 403. */
@@ -199,7 +205,7 @@ export class DominiosController {
     });
     return {
       dominios: lista
-        .filter((d) => pode(a.ability, permissaoDoDominio(d, 'ler')))
+        .filter((d) => permissoesQueValem(d, 'ler').some((p) => pode(a.ability, p)))
         .map((d) => ({
           modulo: d.modulo,
           recurso: d.recurso,

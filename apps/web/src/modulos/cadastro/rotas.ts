@@ -209,14 +209,9 @@ export const rotasCadastro: RouteRecordRaw[] = [
     meta: { permissao: 'cadastro.solicitante.ler' },
   },
   {
+    // O prestador terceiro tem cadastro completo (dados, contas, situação) na tela dos favorecidos do repasse.
     path: '/cadastros/prestadores',
-    name: 'cadastro.prestadores',
-    component: () => import('../config/telas/DominioTela.vue'),
-    props: { modulo: 'cadastro', recurso: 'prestador' },
-    meta: {
-      permissao: 'cadastro.prestador.ler',
-      menu: 'Cadastros > Profissionais > Prestadores de serviço terceiros',
-    },
+    redirect: '/repasse/favorecidos',
   },
   {
     path: '/cadastros/especialidades',

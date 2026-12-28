@@ -113,7 +113,7 @@ const registro = (x: ProfissionalResumo['registros'][number]) =>
           to="/cadastros/solicitantes"
           >{{ t('cadastro.profissionais.solicitantes') }}</RouterLink
         >
-        <RouterLink v-if="pode('cadastro.prestador.ler')" class="link-discreto" to="/cadastros/prestadores">{{
+        <RouterLink v-if="pode('repasse.cooperativa.ler')" class="link-discreto" to="/repasse/favorecidos">{{
           t('cadastro.profissionais.prestadores')
         }}</RouterLink>
         <SanteBotao
@@ -241,18 +241,10 @@ const registro = (x: ProfissionalResumo['registros'][number]) =>
 }
 .cabecalho {
   display: grid;
-  grid-template-columns: 1fr auto;
-  grid-template-areas:
-    'titulo acoes'
-    'texto acoes';
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'titulo' 'texto' 'acoes';
   gap: var(--sgh-espaco-1) var(--sgh-espaco-3);
   align-items: center;
-}
-@media (max-width: 40rem) {
-  .cabecalho {
-    grid-template-columns: 1fr;
-    grid-template-areas: 'titulo' 'texto' 'acoes';
-  }
 }
 .cabecalho__titulo {
   grid-area: titulo;
@@ -275,7 +267,6 @@ const registro = (x: ProfissionalResumo['registros'][number]) =>
   align-items: center;
   gap: var(--sgh-espaco-3);
   flex-wrap: wrap;
-  justify-content: flex-end;
 }
 .contador {
   padding: 2px var(--sgh-espaco-2);
@@ -287,6 +278,9 @@ const registro = (x: ProfissionalResumo['registros'][number]) =>
   white-space: nowrap;
 }
 .link-discreto {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--sgh-alvo-minimo);
   color: var(--sgh-link);
   font-size: var(--sgh-fonte-pequena);
 }
@@ -307,7 +301,7 @@ const registro = (x: ProfissionalResumo['registros'][number]) =>
   transform: translateY(-50%);
   color: var(--sgh-texto-secundario);
 }
-.busca input {
+.busca input[type='search'] {
   width: 100%;
   min-height: var(--sgh-alvo-minimo);
   padding-left: calc(var(--sgh-espaco-2) * 2 + 1em);
@@ -427,7 +421,6 @@ td {
 }
 input[type='search'] {
   font: inherit;
-  padding: var(--sgh-espaco-1);
   border: 1px solid var(--sgh-borda-forte);
   background: var(--sgh-fundo);
   color: var(--sgh-texto);

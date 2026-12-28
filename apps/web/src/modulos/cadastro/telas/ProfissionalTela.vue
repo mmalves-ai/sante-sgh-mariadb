@@ -246,7 +246,10 @@ const textoRegistro = (r: Registro) => [r.cbo, r.cboDescricao].filter(Boolean).j
         <SanteIcone nome="seta" tamanho="1em" class="trilha__seta" />{{ t('cadastro.voltar') }}
       </RouterLink>
     </nav>
-    <MensagemErro v-if="consulta.isError.value" :erro="consulta.error.value" />
+    <template v-if="consulta.isError.value">
+      <h1>{{ t('cadastro.profissionais.titulo') }}</h1>
+      <MensagemErro :erro="consulta.error.value" />
+    </template>
     <p v-else-if="!p" role="status">{{ t('cadastro.carregando') }}</p>
     <template v-else>
       <!-- Cartão de perfil -->

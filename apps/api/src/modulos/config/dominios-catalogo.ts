@@ -4,7 +4,7 @@
 // Melhoria: nada de declaração à mão por tabela nem de opções de menu do sistema de origem; o rótulo é o comentário
 // da tabela e da coluna, a obrigatoriedade é o NOT NULL sem padrão, o tamanho é o da coluna e a referência é a FK.
 // Melhoria: booleano é booleano (Sim/Não na tela, verdadeiro/falso no banco), sem letra S/N.
-import { dominioPublico } from '@sgh/contratos';
+import { CATALOGO_DECLARADO, dominioPublico, permissaoDoDominio } from '@sgh/contratos';
 import type { AcaoDominio, CampoDescrito, NaturezaDominio, SubitemDominio, ValorCampo } from '@sgh/contratos';
 import { TABELAS_DOMINIO } from './dominios-tabelas.js';
 
@@ -89,6 +89,8 @@ export function subitemDoDominio(
     const declarado = dominioPublico(m, r)?.subitem;
     if (declarado !== undefined) return declarado;
   }
+  const proprio = tabela === undefined ? undefined : SUBITEM_DA_TABELA[tabela];
+  if (proprio !== undefined) return proprio;
   return dominioPublico(modulo, recurso)?.subitem ?? subitemDaArea(area);
 }
 
@@ -127,6 +129,68 @@ export const CONTRATO_DA_TABELA: Readonly<Record<string, string>> = {
   origem_bem: 'patrimonio.origemBem',
   tipo_responsavel_bem: 'patrimonio.tipoResponsavelBem',
 };
+
+/**
+ * Tabela que tem item de menu próprio em Cadastros e nenhum contrato com o mesmo nome: o grupo da tela, por decisão
+ * explícita. Sem isto o item de menu abria vazio e a tabela ficava perdida no grupo da área.
+ */
+export const SUBITEM_DA_TABELA: Readonly<Record<string, SubitemDominio>> = {
+  alergeno: 'alergiasPrincipios',
+  categoria_alergeno: 'alergiasPrincipios',
+  manifestacao_alergica: 'alergiasPrincipios',
+  gravidade_reacao_adversa: 'alergiasPrincipios',
+  hemocomponente: 'prescricaoHemocomponentes',
+  metodo_analitico: 'apoioExames',
+  recipiente_coleta: 'apoioExames',
+  dispositivo_coleta: 'apoioExames',
+  sitio_anatomico_coleta: 'apoioExames',
+  orientacao_preparo: 'apoioExames',
+  resultado_padrao_ensaio: 'resultadosSadt',
+  texto_padrao_resultado: 'resultadosSadt',
+  unidade_resultado: 'resultadosSadt',
+  bancada_analitica: 'setoresSadt',
+  especialidade_diagnostica: 'setoresSadt',
+  categoria_fornecimento: 'fornecedoresCategorias',
+  faixa_avaliacao_fornecedor: 'fornecedoresCategorias',
+  intencao_tratamento_oncologico: 'oncologia',
+  tipo_protocolo_oncologico: 'oncologia',
+  tipo_evento_oncologico: 'oncologia',
+  motivo_registro_fluxo_oncologico: 'oncologia',
+  perfil_unidade: 'estruturaUnidades',
+  agrupamento_setor: 'estruturaUnidades',
+  classificacao_centro_custo: 'estruturaCentrosCusto',
+  clinica_assistencial: 'estruturaCentrosCusto',
+  caracteristica_leito: 'estruturaLeitos',
+  categoria_acomodacao: 'estruturaLeitos',
+  motivo_bloqueio_leito: 'estruturaLeitos',
+  tipo_local_fisico: 'estruturaLocais',
+  grupo_prioridade_legal: 'estruturaLocais',
+  dimensao_priorizacao_gut: 'qualidadeGut',
+  grau_priorizacao_gut: 'qualidadeGut',
+};
+
+/** Tabela cujo recurso no contrato (permissão, menu e tela) tem nome mais curto que o da tabela. */
+const RECURSO_DA_TABELA: Readonly<Record<string, string>> = { especialidade_medica: 'especialidade' };
+
+/** O recurso do domínio: o nome do contrato, quando há; senão o da tabela em camelCase. */
+export function recursoDaTabela(tabela: string): string {
+  return RECURSO_DA_TABELA[tabela] ?? camelo(tabela);
+}
+
+const CODIGOS_DO_CATALOGO: ReadonlySet<string> = new Set(CATALOGO_DECLARADO.map((p) => p.codigo));
+
+/**
+ * As permissões que valem para a ação: só a do próprio domínio, quando o catálogo a declara; senão também a das auxiliares
+ * (`config.dominioAuxiliar.<acao>`). Antes a tabela sem permissão no catálogo era recusada a todos, até ao
+ * administrador da plataforma.
+ */
+export function permissoesQueValem(
+  d: Pick<DominioDeclarado, 'modulo' | 'recurso'>,
+  acao: AcaoDominio,
+): readonly string[] {
+  const propria = permissaoDoDominio(d, acao);
+  return CODIGOS_DO_CATALOGO.has(propria) ? [propria] : [propria, `config.dominioAuxiliar.${acao}`];
+}
 
 /** O subitem derivado só da área (o padrão quando o contrato não declara o domínio). */
 export function subitemDaArea(area: string): SubitemDominio {
@@ -276,7 +340,7 @@ export function declararDominio(
   area: string,
   comentario: string,
   colunas: readonly ColunaMeta[],
-  recursoDe: (tabela: string) => string = camelo,
+  recursoDe: (tabela: string) => string = recursoDaTabela,
 ): DominioDeclarado | null {
   const nomes = new Set(colunas.map((c) => c.coluna));
   const modulo = MODULO_DA_AREA[area];
@@ -286,10 +350,10 @@ export function declararDominio(
   const sistema = DO_SISTEMA[tabela];
   return {
     modulo,
-    recurso: camelo(tabela),
+    recurso: recursoDaTabela(tabela),
     tabela,
     rotulo: rotuloDaTabela(tabela, comentario),
-    subitem: subitemDoDominio(modulo, camelo(tabela), area, tabela),
+    subitem: subitemDoDominio(modulo, recursoDaTabela(tabela), area, tabela),
     natureza: sistema ? 'sistema' : 'editavel',
     ...(sistema ? { motivoSomenteLeitura: sistema } : {}),
     acoes: sistema ? ['ler', 'exportar'] : ['ler', 'criar', 'editar', 'inativar', 'exportar'],
@@ -308,6 +372,12 @@ export class ErroValorCampo extends Error {
 }
 
 const DATA = /^\d{4}-\d{2}-\d{2}$/;
+/** A data existe no calendário (o Date aceitaria 30/02 como 02/03). */
+const dataExiste = (v: string): boolean => {
+  if (!DATA.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+};
 const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** Valor do banco → valor da tela. */
@@ -373,7 +443,7 @@ export function valoresParaBanco(
       const casas = (String(v).split(/[.,]/)[1] ?? '').length;
       ok = Number.isFinite(n) && casas <= (c.casas ?? 0) && (c.minimo === undefined || n >= c.minimo);
       valor = n;
-    } else if (c.tipo === 'data') ok = typeof v === 'string' && DATA.test(v) && !Number.isNaN(Date.parse(v));
+    } else if (c.tipo === 'data') ok = typeof v === 'string' && dataExiste(v);
     else if (c.tipo === 'hora') ok = typeof v === 'string' && HORA.test(v);
     else {
       valor = String(v);

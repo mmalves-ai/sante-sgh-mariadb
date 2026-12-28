@@ -6,6 +6,7 @@ import { DOMINIOS_DECLARADOS, dominioPublico } from '@sgh/contratos';
 import {
   CONTRATO_DA_TABELA,
   MODULO_DA_AREA,
+  SUBITEM_DA_TABELA,
   camelo,
   declararDominio,
   subitemDaArea,
@@ -91,9 +92,18 @@ describe('domínio com o vocabulário declarado em outro módulo: o subitem é o
     expect(subitemDoDominio('cirurgia', 'modoVentilatorio', 'CC', 'modo_ventilatorio')).toBe('clinicos');
   });
 
+  it('a tabela com item de menu próprio vai ao grupo do menu: existe, não repete o mapa do contrato e muda de grupo', () => {
+    for (const [tabela, subitem] of Object.entries(SUBITEM_DA_TABELA)) {
+      const t = tabelas.find((x) => x.tabela === tabela);
+      expect(t, tabela).toBeDefined();
+      expect(CONTRATO_DA_TABELA[tabela], tabela).toBeUndefined();
+      expect(declararDominio(tabela, t!.area, '', basicas)?.subitem, tabela).toBe(subitem);
+    }
+  });
+
   it('nenhum outro domínio muda de grupo: fora do mapa, o subitem é o de antes (contrato do módulo da área ou área)', () => {
     const mudou = tabelas
-      .filter((t) => CONTRATO_DA_TABELA[t.tabela] === undefined)
+      .filter((t) => CONTRATO_DA_TABELA[t.tabela] === undefined && SUBITEM_DA_TABELA[t.tabela] === undefined)
       .filter(
         (t) =>
           subitemDoDominio(t.modulo, t.recurso, t.area, t.tabela) !==

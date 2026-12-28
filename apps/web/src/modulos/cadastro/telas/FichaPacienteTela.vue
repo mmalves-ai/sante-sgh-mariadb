@@ -460,7 +460,10 @@ const sim = (b: boolean) => (b ? t('cadastro.sim') : t('cadastro.nao'));
 
 <template>
   <section class="tela" aria-labelledby="ficha-titulo" data-testid="tela-ficha-paciente">
-    <MensagemErro v-if="ficha.isError.value" :erro="ficha.error.value" />
+    <template v-if="ficha.isError.value">
+      <h1>{{ t('cadastro.ficha.titulo') }}</h1>
+      <MensagemErro :erro="ficha.error.value" />
+    </template>
     <p v-else-if="!novo && !f">{{ t('cadastro.carregando') }}</p>
     <template v-else>
       <header class="cabecalho">

@@ -43,6 +43,24 @@ export const PERMISSOES_CONFIG_M08 = [
     concessaoPorPerfil: 'todos-os-perfis-de-pessoa',
     categoria: 'administrativa',
   },
+  // A tabela auxiliar do modelo que o contrato não declara (a maioria) não tem permissão própria no catálogo: vale esta.
+  ...(
+    [
+      ['ler', 'Ver as'],
+      ['criar', 'Incluir item nas'],
+      ['editar', 'Alterar item das'],
+      ['inativar', 'Inativar ou reativar item das'],
+      ['exportar', 'Exportar as'],
+    ] as const
+  ).map(([acao, verbo]): DeclaracaoPermissao => ({
+    codigo: `config.dominioAuxiliar.${acao}`,
+    descricao: `${verbo} tabelas auxiliares sem permissão própria (tipos, motivos e classificações)`,
+
+    concessaoPorPerfil: 'por-perfil',
+    perfis: ADMIN,
+    categoria: 'administrativa',
+    criticidade: acao === 'exportar' ? 'sensivel' : 'normal',
+  })),
   {
     codigo: 'config.parametro.ler',
     descricao: 'Ver os parâmetros configuráveis e os gravados no banco de dados, com a origem do valor',

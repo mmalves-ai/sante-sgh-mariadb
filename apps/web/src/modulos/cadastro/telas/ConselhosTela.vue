@@ -1,10 +1,9 @@
 <script setup lang="ts">
-// Conselhos profissionais e siglas (M11): o CRUD genérico do M08 para os conselhos (incluir e alterar pelo
-// executor; os conselhos do sistema ficam protegidos) e, em consulta, as siglas válidas de cada conselho.
+// Conselhos profissionais e siglas (M11): só consulta. Os conselhos vêm da terminologia oficial da ANS (padrão TISS),
+// carregada com o produto; ninguém inclui nem altera por aqui.
 import { useQuery } from '@tanstack/vue-query';
 import { useI18n } from 'vue-i18n';
 import MensagemErro from '../../../casca/MensagemErro.vue';
-import DominioTela from '../../config/telas/DominioTela.vue';
 import { lerSiglas } from '../api-cadastro.js';
 
 const { t } = useI18n();
@@ -13,9 +12,9 @@ const siglas = useQuery({ queryKey: ['cadastro', 'siglas'], queryFn: () => lerSi
 
 <template>
   <div data-testid="tela-conselhos">
-    <DominioTela modulo="cadastro" recurso="conselho" />
-    <section class="tela" aria-labelledby="siglas-titulo">
-      <h2 id="siglas-titulo">{{ t('cadastro.conselhos.siglas') }}</h2>
+    <section class="tela" aria-labelledby="conselhos-titulo">
+      <h1 id="conselhos-titulo">{{ t('cadastro.conselhos.titulo') }}</h1>
+      <h2>{{ t('cadastro.conselhos.siglas') }}</h2>
       <MensagemErro v-if="siglas.isError.value" :erro="siglas.error.value" />
       <p v-else-if="!siglas.data.value">{{ t('cadastro.carregando') }}</p>
       <table v-else data-testid="tabela-siglas">

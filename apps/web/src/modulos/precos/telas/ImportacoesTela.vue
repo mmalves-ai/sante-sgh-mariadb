@@ -310,6 +310,13 @@ const fmt = (v: Record<string, number> | null) =>
 <style scoped>
 .form,
 .campo {
+  grid-template-columns: minmax(0, 1fr);
+}
+.campo label {
+  overflow-wrap: anywhere;
+}
+.form,
+.campo {
   display: grid;
   gap: var(--sgh-espaco-1);
   max-width: 40rem;
