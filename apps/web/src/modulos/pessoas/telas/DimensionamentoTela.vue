@@ -141,6 +141,9 @@ function registrar(): void {
 }
 const pct = (x: number) => `${String(Math.round(x * 10_000) / 100).replace('.', ',')}%`;
 const br = (x: number) => String(x).replace('.', ',');
+/** O setor lido do banco é o próprio setor escolhido: não se repete na coluna. */
+const ondeFoi = (d: DimensionamentoLido) =>
+  [d.unidadeNome ?? d.unidade, d.setor === d.unidadeNome ? '' : d.setor].filter(Boolean).join(' · ');
 const quando = (d: DimensionamentoLido) =>
   `${d.data.split('-').reverse().join('/')} · ${TURNOS_ESCALA[d.turno].rotulo}`;
 </script>
@@ -175,6 +178,7 @@ const quando = (d: DimensionamentoLido) =>
             data-testid="dim-unidade"
           />
           <SanteCampoTexto
+            v-if="a.setorLivre !== false"
             v-model="setor"
             :rotulo="t('pessoas.dimensionamento.setor')"
             :max-bytes="60"
@@ -321,7 +325,7 @@ const quando = (d: DimensionamentoLido) =>
           <tbody>
             <tr v-for="d in historico.data.value.itens" :key="d.id ?? 0">
               <th scope="row">{{ quando(d) }}</th>
-              <td>{{ [d.unidadeNome ?? d.unidade, d.setor].filter(Boolean).join(' · ') }}</td>
+              <td>{{ ondeFoi(d) }}</td>
               <td>{{ FONTES_DIMENSIONAMENTO[d.fonte] }}</td>
               <td>{{ br(d.calculo.totalHoras) }}</td>
               <td>

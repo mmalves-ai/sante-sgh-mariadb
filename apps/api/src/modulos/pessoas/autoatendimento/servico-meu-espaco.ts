@@ -25,7 +25,7 @@ import type { SessaoCadastro } from '../../cadastro/comum.js';
 import type { CacheConfig, FonteConfiguracao } from '../../config/public-api.js';
 import { ApoioGravacao } from '../../exames/public-api.js';
 import type { PortaEscala } from '../escala/porta-escala.js';
-import type { PortaPessoas } from '../porta.js';
+import { type PortaPessoas, setoresDaEscala } from '../porta.js';
 import type { GravadorPonto, PortaPonto } from '../ponto/porta-ponto.js';
 import type { PortaSesmt } from '../sesmt/porta-sesmt.js';
 import type { ServicoTreinamento } from '../treinamento/servico-treinamento.js';
@@ -146,7 +146,10 @@ export class ServicoMeuEspaco {
     };
     // Desligada a chave, a tela mostra só o aviso: nada pessoal é lido (POL-3).
     if (!v || !liberado.ligada) return vazio;
-    const unidades = new Map((await this.pessoas.unidades(s.porta)).map((u) => [u.codigo, u.nome]));
+    // O vínculo aponta a unidade; a escala aponta o setor: são cadastros diferentes, com números que podem coincidir.
+    const [unidades, setores] = (
+      await Promise.all([this.pessoas.unidades(s.porta), setoresDaEscala(this.pessoas, s.porta)])
+    ).map((l) => new Map(l.map((u) => [u.codigo, u.nome]))) as [Map<number, string>, Map<number, string>];
     const ate = `${somarDias(hoje, 31)}T00:00`;
     // A leitura que falha não vira "nenhum" na tela: o bloco sai marcado como indisponível (a pessoa vê "não foi
     // possível carregar agora", nunca "sem plantões" ou "sem ASO" quando não se sabe).
@@ -179,7 +182,7 @@ export class ServicoMeuEspaco {
         const e = await ou('plantoes', this.escala.escala(s.porta, p.escala), null);
         escalas.set(
           p.escala,
-          e && e.estado === 'publicada' ? (unidades.get(e.unidade) ?? null) : '__rascunho',
+          e && e.estado === 'publicada' ? (setores.get(e.unidade) ?? null) : '__rascunho',
         );
       }
     const plantoes = indisponiveis.has('plantoes') ? [] : plantoes0;

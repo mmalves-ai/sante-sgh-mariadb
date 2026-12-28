@@ -639,7 +639,7 @@ describe('dimensionamento de enfermagem (regra 9)', () => {
   });
 
   it('prévia informada com as parcelas; da classificação do turno, com o NAS e os não classificados; registro', async () => {
-    const { servico } = montar();
+    const { servico, pessoas } = montar();
     const s = sessao();
     const p = await servico.calcular(s, {
       ...base,
@@ -681,7 +681,14 @@ describe('dimensionamento de enfermagem (regra 9)', () => {
     expect(l.itens[0]!.calculo.parcelas[0]).toBe('Cuidados mínimos: 5 paciente(s) × 4 h = 20 h');
     expect(l.itens[0]!.calculo.horasPorCategoria.intermediarios).toBe(24);
     const apoio = await servico.apoioDimensionamento(s);
-    expect(apoio).toMatchObject({ minimoEnfermeiros: 6, acoes: { calcular: true, aplicarNaEscala: true } });
+    expect(apoio).toMatchObject({
+      minimoEnfermeiros: 6,
+      setorLivre: true,
+      acoes: { calcular: true, aplicarNaEscala: true },
+    });
+    // Com os setores do banco, o setor escrito à mão não é guardado: a tela não o pede.
+    Object.assign(pessoas, { setoresDaEscala: () => pessoas.unidades() });
+    expect((await servico.apoioDimensionamento(s)).setorLivre).toBe(false);
     expect(apoio.unidadesInternacao).toEqual([
       { codigo: 'UIS', rotulo: 'Internação sintética', internados: 12 },
     ]);

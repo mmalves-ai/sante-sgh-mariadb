@@ -1,6 +1,7 @@
 // Dados comuns das telas da farmácia: o estado da gravação (cada funcionalidade e ação), as unidades e os avisos de
-// mudança em tempo real (prescrição nova, suspensão, dispensação em outro terminal): a tela relê ao receber e ao
-// reconectar (o canal não reenvia o que saiu durante a queda); sem canal, relê a cada 30 s.
+// mudança em tempo real (as gravações da própria farmácia em outro terminal): a tela relê ao receber e ao reconectar (o
+// canal não reenvia o que saiu durante a queda). A prescrição gravada ou suspensa no prontuário não passa por esse canal:
+// por isso a releitura a cada 30 s segue sempre, com ou sem canal.
 import { useQuery } from '@tanstack/vue-query';
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { lerGravacao } from './api-farmacia.js';
@@ -20,38 +21,31 @@ export function usarFarmacia(leitor = lerGravacao) {
   return { gravacao, pode, motivo, motivoFuncionalidade };
 }
 
-export const RELEITURA_SEM_CANAL_MS = 30_000;
+/** Releitura de segurança da fila: vale também com o canal aberto (ver o cabeçalho). */
+export const RELEITURA_FILA_MS = 30_000;
 
 export function usarAvisosFarmacia(canal: string, aoMudar: () => void) {
   const conectado = ref(false);
   let fonte: EventSource | null = null;
-  let reserva: ReturnType<typeof setInterval> | null = null;
-  const ligarReserva = () => {
-    reserva ??= setInterval(aoMudar, RELEITURA_SEM_CANAL_MS);
-  };
+  let releitura: ReturnType<typeof setInterval> | null = null;
   onMounted(() => {
-    if (typeof EventSource === 'undefined') {
-      ligarReserva();
-      return;
-    }
+    releitura = setInterval(aoMudar, RELEITURA_FILA_MS);
+    if (typeof EventSource === 'undefined') return;
     fonte = new EventSource(canal);
     let jaAbriu = false;
     fonte.addEventListener('open', () => {
       conectado.value = true;
       if (jaAbriu) aoMudar();
       jaAbriu = true;
-      if (reserva) clearInterval(reserva);
-      reserva = null;
     });
     fonte.addEventListener('mudanca', () => aoMudar());
     fonte.addEventListener('error', () => {
       conectado.value = false;
-      ligarReserva();
     });
   });
   onBeforeUnmount(() => {
     fonte?.close();
-    if (reserva) clearInterval(reserva);
+    if (releitura) clearInterval(releitura);
   });
   return { conectado };
 }

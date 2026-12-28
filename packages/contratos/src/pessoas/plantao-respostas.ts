@@ -196,6 +196,8 @@ export interface ApoioDimensionamento {
     readonly internados: number;
   }[];
   readonly minimoEnfermeiros: number;
+  /** Falso: o cálculo é do setor escolhido na lista (sem o setor escrito à mão, que o banco não guarda). */
+  readonly setorLivre?: boolean;
   readonly gravacao: { readonly ligada: boolean; readonly motivo: string | null };
   readonly acoes: {
     readonly calcular: boolean;

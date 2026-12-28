@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { RegistradorTrilhaMemoria } from '../../../autorizacao/trilha.js';
 import { ErroProblema } from '../../../problema.filter.js';
 import { csv, type SessaoCadastro } from '../../cadastro/comum.js';
+import { type ChaveLiberacao, fonteConfiguracaoMemoria } from '../../config/public-api.js';
 import { ServicoMeuEspaco } from '../autoatendimento/servico-meu-espaco.js';
 import { PortaEscalaMemoria } from '../escala/porta-escala-memoria.js';
 import { PortaRealizadoMemoria } from '../escala/porta-realizado-memoria.js';
@@ -77,6 +78,84 @@ describe('serviços da F6 (M52.6)', () => {
     expect(m.liberado.ligada).toBe(false);
     expect(m.colaborador).toBeNull();
     expect(m.folha.disponivel).toBe(false);
+  });
+
+  it('Meu espaço: o plantão traz o nome do setor da escala, não o da unidade de mesmo número', async () => {
+    const trilha = new RegistradorTrilhaMemoria();
+    const pessoas = new PortaPessoasMemoria();
+    pessoas.hojeFixo = '2026-10-26';
+    const [unidade] = await pessoas.unidades();
+    // Como no banco: setor e unidade são cadastros diferentes, aqui com o mesmo número.
+    Object.assign(pessoas, {
+      setoresDaEscala: async () => [{ codigo: unidade!.codigo, nome: 'SETOR SINTÉTICO DA ESCALA' }],
+      vinculo: async () => ({
+        id: 1,
+        pessoa: 1,
+        nome: 'COLABORADOR SINTÉTICO',
+        matricula: '1',
+        tipo: 'clt',
+        cargo: 'Enfermeiro',
+        funcao: null,
+        unidade: unidade!.codigo,
+        admissao: '2026-01-05',
+        desligamento: null,
+      }),
+    });
+    const ponto = Object.assign(new PortaPontoMemoria(pessoas), { vinculosDoLogin: async () => [1] });
+    const plantao = {
+      id: 1,
+      escala: 5,
+      inicio: '2026-10-28T07:00',
+      fim: '2026-10-28T19:00',
+      tipo: 'presencial',
+      chegadaMin: null,
+    };
+    const escala = Object.assign(new PortaEscalaMemoria(pessoas), {
+      plantoesDaPessoa: async () => [plantao],
+      escala: async () => ({ id: 5, estado: 'publicada', unidade: unidade!.codigo }),
+    });
+    const ligada: ChaveLiberacao = {
+      id: 'x',
+      tipo: 'recurso',
+      chave: 'pessoas.autoatendimento',
+      escopo: 'hospital',
+      valor: '*',
+      ligada: true,
+      ligadaAntes: null,
+      lote: null,
+      justificativa: 'teste sintético',
+      alteradoPor: 'SINT.ADMIN',
+      alteradoEm: '2026-10-25T10:00:00',
+    };
+    const config = fonteConfiguracaoMemoria(trilha, {
+      chavesIniciais: () => [ligada],
+      prerequisitosIniciais: () => [
+        {
+          recurso: 'pessoas.autoatendimento',
+          tipo: 'aprovacao',
+          situacao: 'cumprido',
+          validade: null,
+          evidencia: 'conferência sintética',
+          alteradoPor: 'SINT.ADMIN',
+          alteradoEm: '2026-10-25T10:00:00',
+        },
+      ],
+    });
+    const meu = new ServicoMeuEspaco(
+      pessoas,
+      ponto,
+      escala,
+      new PortaSesmtMemoria(pessoas),
+      new ServicoTreinamento(new PortaTreinamentoMemoria(pessoas), pessoas, trilha, null, null),
+      trilha,
+      config,
+      null,
+    );
+    const m = await meu.meuEspaco(sessao('SINT.COLAB.PONTO'), null);
+    expect(m.liberado.ligada).toBe(true);
+    expect(m.plantoes.map((p) => p.unidadeNome)).toEqual(['SETOR SINTÉTICO DA ESCALA']);
+    // A lotação do vínculo continua a ser a unidade.
+    expect(m.colaborador?.unidadeNome).toBe(unidade!.nome);
   });
 
   it('o lançamento no repasse sem o evento do plantão definido é recusado sem gravar (sem chave, ADR 0002)', async () => {

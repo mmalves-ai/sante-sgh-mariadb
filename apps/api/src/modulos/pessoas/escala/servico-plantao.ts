@@ -878,6 +878,7 @@ export class ServicoPlantao {
         internados: u.internados,
       })),
       minimoEnfermeiros: minimo,
+      setorLivre: !this.pessoas.setoresDaEscala,
       gravacao: liberacao,
       acoes: {
         calcular,
