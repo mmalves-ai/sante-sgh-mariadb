@@ -115,6 +115,11 @@ describe('CRUD genérico (regras 2, 3 e 4)', () => {
       'localAssistencia:prescricaoLocais',
       'especialidade:especialidades',
       'intencaoTratamentoOncologico:oncologia',
+      'criticidadeArea:hotelaria',
+      'modalidadeLimpeza:hotelaria',
+      'caraterCirurgia:internacao',
+      'orientacaoPreparo:apoioExames',
+      'acaoSistema:hotelaria',
     ]);
     // Quem tem a permissão do item de menu (Classificações oncológicas) lê a tabela dele, sem gravar.
     const faturamento = await entrar('SINT.FATURAMENTO');
@@ -192,6 +197,8 @@ describe('CRUD genérico (regras 2, 3 e 4)', () => {
 
   it('regra 4: inativar com versão e motivo (sem exclusão física); reativar com motivo', async () => {
     const c = new DominiosController(fonteDominiosMemoria(), trilha);
+    // A tela só oferece o Reativar com esta marca.
+    expect((await c.descricao(M, DIM, requisicao())).reativaNaSituacao).toBe(true);
     const lido = await c.item(M, DIM, 'U', requisicao());
     expect(await c.uso(M, DIM, 'U', requisicao())).toMatchObject({ emUso: false });
     expect(await status(c.inativar(M, DIM, 'U', { versao: lido.versao }, requisicao()))).toBe(400);
