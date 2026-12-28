@@ -368,3 +368,25 @@ Decidido em 2026-11-20.
   - `fase0` e `main` do GitHub estão no mesmo commit, `d3f8b5d`;
   - 17 branches locais `dev/crud-W*` e `marco/M21` têm commits fora da `fase0` e só existem na VM;
   - o backup ou o descarte delas é decisão do dono.
+
+<!-- protocolo-otimizacao-tokens:inicio -->
+
+## Orquestração de agentes: protocolo de otimização de tokens (obrigatório)
+
+Toda tarefa que distribui trabalho entre subagentes ou workflows, feita por qualquer IA, segue
+[docs/orquestracao/otimizacao-tokens.md](docs/orquestracao/otimizacao-tokens.md). Os pontos principais:
+
+- a qualidade nunca é trocada por economia: modelo e esforço são os da sessão, e a revisão e a conferência final
+  sempre acontecem;
+- antes do primeiro agente, há um orçamento em `docs/orquestracao/rodadas/`;
+- o paralelo sai da capacidade medida da máquina, dividida com as outras sessões;
+- o prefixo é idêntico entre os agentes, e o retorno de cada um tem até 6 linhas;
+- a conferência é feita por script, e o trabalho pesado corre sob lock;
+- o consumo é medido, e a cada rodada o aprendizado vai para o protocolo;
+- enquanto o protocolo roda, as respostas do orquestrador abrem com o cabeçalho "ATIVO";
+- há um relatório a cada 50 min se a rodada passar disso; senão, um relatório final.
+
+Os números do protocolo são gerais: a economia é medida contra a linha de base deste projeto,
+em `docs/orquestracao/base-do-projeto.json`. Regras de orquestração próprias deste projeto ficam fora destes
+marcadores, porque o bloco é regravado pelo instalador.
+<!-- protocolo-otimizacao-tokens:fim -->
