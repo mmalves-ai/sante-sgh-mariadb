@@ -103,6 +103,7 @@ const aoFiltrar = (e: { value: string }) => {
   display: inline-flex;
   flex-direction: column;
   gap: var(--sgh-espaco-1);
+  min-width: 0;
   max-width: 100%;
 }
 .sgh-selecao__rotulo {
@@ -110,7 +111,8 @@ const aoFiltrar = (e: { value: string }) => {
 }
 .sgh-selecao__campo {
   min-height: var(--sgh-alvo-minimo);
-  min-width: 10rem;
+  min-width: min(10rem, 100%);
+  max-width: 100%;
 }
 /* O valor escolhido na cor do texto; só o "Escolha…" (placeholder) fica no cinza do tema. */
 .sgh-selecao__campo :deep(.p-select-label:not(.p-placeholder)) {

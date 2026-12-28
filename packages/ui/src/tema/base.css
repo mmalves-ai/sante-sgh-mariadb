@@ -36,6 +36,10 @@ h3 {
 a {
   color: var(--sgh-link);
 }
+/* Alvo de toque de 24px também no link de texto pequeno (WCAG 2.5.8); no meio da frase não muda a linha. */
+:where(a:not([class^='p-'], [class*=' p-'])) {
+  padding-block: max(2px, calc((25px - 1.4em) / 2));
+}
 code,
 kbd,
 .sgh-codigo {
