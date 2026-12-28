@@ -2456,6 +2456,7 @@ opcao_menu	1600	faturamento.lote.enviar
 opcao_menu	1600	faturamento.lote.gerar
 opcao_menu	1600	faturamento.lote.ler
 opcao_menu	1601	faturamento.convenioUtilitarios.exclusaoContaslancamentos
+opcao_menu	1601	faturamento.item.excluir
 opcao_menu	1602	faturamento.convenioUtilitarios.exportacaoContasTxt
 opcao_menu	1603	faturamento.convenioUtilitarios.importacaoContasTxt
 opcao_menu	1604	faturamento.convenioUtilitarios.importacaoDbf103

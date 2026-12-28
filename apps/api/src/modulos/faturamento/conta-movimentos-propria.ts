@@ -37,7 +37,7 @@ import {
 } from '@sgh/nucleo';
 import { z } from 'zod';
 import { esquemaLancarItem } from '@sgh/contratos';
-import { lancarItem, totalDosItens } from './operacoes.js';
+import { estornarItem, lancarItem, totalDosItens } from './operacoes.js';
 import { lancarLinhasDoKit } from './kit-lancamento.js';
 import { conferirLancamentoNoPeriodo } from './conta-periodos-propria.js';
 import { type PrecoVigente, precoVigente, tabelasDePreco } from './preco-conta.js';
@@ -1073,6 +1073,7 @@ export const OPERACOES_MOVIMENTOS = {
   'kit.lancar': opLancarKit,
   'kit.cadastrar': opCadastrarKit,
   transferir: opTransferir,
+  'item.excluir': estornarItem,
 } as const;
 export type NomeOperacaoMovimentos = keyof typeof OPERACOES_MOVIMENTOS;
 

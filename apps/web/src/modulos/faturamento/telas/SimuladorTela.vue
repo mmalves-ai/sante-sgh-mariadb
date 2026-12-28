@@ -10,6 +10,7 @@ import { useI18n } from 'vue-i18n';
 import { lerOpcoesSimulador, simular } from '../api-faturamento.js';
 import ErroFaturamento from '../componentes/ErroFaturamento.vue';
 import { data, num, reais, usarFaturamento } from '../usar-faturamento.js';
+import { normalizarValor } from '../valor-digitado.js';
 
 const { t } = useI18n();
 const { apoio } = usarFaturamento();
@@ -47,7 +48,7 @@ async function rodar() {
   r.value = null;
   try {
     const pct = Object.fromEntries(
-      ALVOS.map((a) => [CAMPO_ALVO[a], reajuste.value[a].trim().replace(',', '.')]),
+      ALVOS.map((a) => [CAMPO_ALVO[a], normalizarValor(reajuste.value[a])]),
     ) as Record<(typeof CAMPO_ALVO)[(typeof ALVOS)[number]], string>;
     r.value = await simular({
       ...f.value,

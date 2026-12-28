@@ -23,6 +23,7 @@ import {
 } from '../api-acordos.js';
 import { listarRenegociacoes, novaChave } from '../api-financeiro.js';
 import { data, quando, reais, usarFinanceiro } from '../usar-financeiro.js';
+import { lerValor } from '../../faturamento/valor-digitado.js';
 import '../componentes/estilo-formularios.css';
 import '../../agenda/componentes/estilo-agenda.css';
 import '../componentes/estilo-financeiro.css';
@@ -32,7 +33,7 @@ const qc = useQueryClient();
 const { tem } = usarFinanceiro();
 const podeGravar = computed(() => tem('financeiro.tituloReceber.criar'));
 const hoje = new Date().toISOString().slice(0, 10);
-const numero = (v: string) => Number(String(v).replace(',', '.')) || 0;
+const numero = (v: string) => lerValor(v) || 0;
 
 // ── Novo acordo ──
 const MAXIMO_TITULOS = 100;

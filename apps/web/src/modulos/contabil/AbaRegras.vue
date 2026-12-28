@@ -34,6 +34,7 @@ import {
   somaSituacoes,
   ultimaVersao,
 } from './comum-contabil.js';
+import { lerValor } from '../faturamento/valor-digitado.js';
 
 const props = defineProps<{ apoio: ApoioContabil; plano: PlanoContabil; hoje: string }>();
 const { t } = useI18n();
@@ -156,7 +157,7 @@ function trocarBase(p: Partida, base: 'valorFato' | 'campo' | 'percentual') {
 }
 const percentualTexto = (p: Partida) => (p.valor.base === 'percentual' ? String(p.valor.percentual) : '');
 function trocarPercentual(p: Partida, s: string) {
-  const n = Number(s.replace(',', '.'));
+  const n = lerValor(s);
   if (p.valor.base === 'percentual') p.valor = { base: 'percentual', percentual: Number.isFinite(n) ? n : 0 };
 }
 // Condições: o valor digitado vira número quando é inteiro, e lista quando o operador é "um destes".

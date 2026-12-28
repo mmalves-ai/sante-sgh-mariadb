@@ -21,6 +21,7 @@ import {
 } from '../api-remuneracao-variavel.js';
 import { reais, usarRepasse } from '../usar-repasse.js';
 import BuscaPrestador from './BuscaPrestador.vue';
+import { lerValor } from '../../faturamento/valor-digitado.js';
 
 const { t } = useI18n();
 const qc = useQueryClient();
@@ -46,7 +47,7 @@ const apuracoes = computed(() =>
     rotulo: `${a.numero} · ${a.competencia.slice(0, 7)} · ${a.situacao}`,
   })),
 );
-const n = (v: string) => (v.trim() === '' ? NaN : Number(v.replace(/\./g, '').replace(',', '.')));
+const n = (v: string) => (v.trim() === '' ? NaN : lerValor(v));
 
 const fixo = reactive({ descricao: '', valor: '', dia: '', evento: '', inicio: '', fim: '' });
 const minimo = reactive({ valor: '', evento: '', inicio: '', fim: '' });

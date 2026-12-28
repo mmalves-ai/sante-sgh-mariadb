@@ -21,12 +21,13 @@ import {
   TIPOS_INDICADOR_SUS,
   TIPOS_META_SUS,
 } from '@sgh/contratos';
+import { normalizarValor } from '../valor-digitado.js';
 
 /** O valor digitado ("1.234,56", "1234.56" ou "R$ 10") em centavos; nulo se vazio ou inválido. */
 export function centavosDe(s: string): number | null {
   const x = s.trim().replace(/^R\$\s*/, '');
   if (!x) return null;
-  const normal = x.includes(',') ? x.replace(/\./g, '').replace(',', '.') : x;
+  const normal = normalizarValor(x);
   if (!/^\d+(\.\d{1,2})?$/.test(normal)) return null;
   return Math.round(Number(normal) * 100);
 }
@@ -42,7 +43,7 @@ export const reaisDeCentavos = (c: number | null | undefined): string =>
 export function numeroDe(s: string): number | null {
   const x = s.trim();
   if (!x) return null;
-  const normal = x.includes(',') ? x.replace(/\./g, '').replace(',', '.') : x;
+  const normal = normalizarValor(x);
   if (!/^\d+(\.\d+)?$/.test(normal)) return null;
   return Number(normal);
 }

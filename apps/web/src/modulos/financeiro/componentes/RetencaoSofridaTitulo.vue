@@ -17,6 +17,7 @@ import {
   registrarRetencaoSofrida,
 } from '../api-retencao-sofrida.js';
 import { periodoLegivel } from '../regras-tela.js';
+import { lerValor } from '../../faturamento/valor-digitado.js';
 
 const props = defineProps<{ titulo: number; data: string; pode: boolean }>();
 const emit = defineEmits<{ saldo: [number] }>();
@@ -71,7 +72,7 @@ const dados = useQuery({
 });
 const brl = (v: number) => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const dec = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: 4, useGrouping: false });
-const num = (v: string) => Number(String(v).replace(/\./g, '').replace(',', '.'));
+const num = (v: string) => lerValor(v);
 /** Uma linha da retenção a registrar: tudo editável, em texto com vírgula. */
 interface Linha {
   tributoId: number;

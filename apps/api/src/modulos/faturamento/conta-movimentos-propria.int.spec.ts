@@ -11,6 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { type ContextoOperacao, type Escritor, ErroOperacao, NucleoProprio } from '@sgh/nucleo';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { limparTrilhaDaMassa } from '../../teste/limpar-trilha.spec-util.js';
+import { versaoTexto } from './esquemas.js';
 import { ServicoMovimentosConta } from './conta-movimentos.controller.js';
 import { buscarItensCobrancaPropria, movimentosContaPropria } from './conta-movimentos-propria.js';
 
@@ -92,6 +93,7 @@ describe.skipIf(SEM_BANCO)('movimentos da conta: equipe, kit e transferência (M
         [id],
       );
       await e.executar('DELETE FROM conta_hospitalar_item WHERE conta_hospitalar_id = ?', [id]);
+      await e.executar('DELETE FROM conta_hospitalar_etapa WHERE conta_hospitalar_id = ?', [id]);
       await e.executar('DELETE FROM conta_hospitalar WHERE id = ?', [id]);
     }
     await e.executar(
@@ -782,6 +784,74 @@ describe.skipIf(SEM_BANCO)('movimentos da conta: equipe, kit e transferência (M
     const [ce] = await linhas('SELECT valor_itens FROM conta_hospitalar WHERE id = ?', [ids['contaEstB']]);
     expect(Number(ce!['valor_itens'])).toBe(100);
   });
+  it('item excluído da conta: sai do total e do repasse, fica no histórico com o motivo; recusas', async () => {
+    const novo = (seq: number) =>
+      escrever((e) =>
+        e.inserir(
+          `INSERT INTO conta_hospitalar_item (conta_hospitalar_id, sequencia, item_faturavel_id, grupo_faturamento_id,
+             realizado_em, quantidade, valor_unitario, valor_honorario, valor_custo_operacional, valor_total, situacao, criado_em)
+           VALUES (?, ?, ?, ?, '2026-01-21 10:00:00', 1, 33.33, 0, 33.33, 33.33, 'lancado', ?)`,
+          [ids['contaA'], seq, ids['comp1'], ids['grupo'], new Date()],
+        ),
+      );
+    const total = async () =>
+      Number(
+        (await linhas('SELECT valor_total FROM conta_hospitalar WHERE id = ?', [ids['contaA']]))[0]![
+          'valor_total'
+        ],
+      );
+    const excluir = (item: number, x: Record<string, unknown> = {}) =>
+      s.gravar('item.excluir', op(), {
+        conta: ids['contaA'],
+        item,
+        versao: versaoTexto(1),
+        motivo: 'Lançado na conta errada: não foi feito',
+        ...x,
+      });
+    const [a, b] = [await novo(71), await novo(72)];
+    await escrever((e) =>
+      e.inserir(
+        `INSERT INTO producao_repasse (estabelecimento_id, conta_hospitalar_item_id, conta_hospitalar_id,
+           funcao_equipe_cobranca_id, profissional_id, quantidade, valor_base, integrado_em, criado_em)
+         VALUES (?, ?, ?, ?, ?, 1, 33.33, NOW(3), ?)`,
+        [ids['est'], a, ids['contaA'], ids['fCir'], ids['cirurgiao'], new Date()],
+      ),
+    );
+    // Sem motivo, com a versão velha ou pela conta errada, nada muda.
+    expect(await codigoDo(excluir(a, { motivo: ' x ' }))).toContain('entrada-invalida');
+    expect(await codigoDo(excluir(a, { versao: versaoTexto(9) }))).toContain('conflito');
+    expect(await codigoDo(excluir(a, { conta: ids['contaB'] }))).toBe('item-de-outra-conta');
+    expect(await codigoDo(excluir(a, { conta: ids['contaFechada'] }))).toBe('conta-fechada');
+    await excluir(a);
+    const semA = await total();
+    const [lido] = await linhas('SELECT situacao, excluido_em FROM conta_hospitalar_item WHERE id = ?', [a]);
+    expect(lido).toMatchObject({ situacao: 'estornado', excluido_em: null });
+    const [m] = await linhas(
+      "SELECT CAST(dados AS CHAR) AS dados, usuario_id FROM conta_hospitalar_item_memoria WHERE conta_hospitalar_item_id = ? AND operacao = 'exclusao'",
+      [a],
+    );
+    expect(String(m!['dados'])).toContain('não foi feito');
+    expect(Number(m!['usuario_id'])).toBe(ids['usuario']);
+    const [rep] = await linhas('SELECT situacao FROM producao_repasse WHERE conta_hospitalar_item_id = ?', [
+      a,
+    ]);
+    expect(rep!['situacao']).toBe('estornado');
+    // O segundo sai do total no centavo; o já excluído não se exclui de novo.
+    const [versaoB] = await linhas('SELECT versao FROM conta_hospitalar_item WHERE id = ?', [b]);
+    await excluir(b, { versao: versaoTexto(Number(versaoB!['versao'])) });
+    expect(Math.round((semA - (await total())) * 100)).toBe(3333);
+    expect(await codigoDo(excluir(a, { versao: versaoTexto(2) }))).toBe('item-nao-excluivel');
+    // O item que já foi para a guia só sai pela guia; o do pacote, pelo pacote.
+    const doPacote = await novo(73);
+    await escrever((e) =>
+      e.executar('UPDATE conta_hospitalar_item SET pertence_pacote = 1 WHERE id = ?', [doPacote]),
+    );
+    expect(await codigoDo(excluir(doPacote))).toBe('item-de-pacote');
+    await escrever((e) =>
+      e.executar("UPDATE conta_hospitalar_item SET situacao = 'estornado' WHERE id = ?", [doPacote]),
+    );
+  });
+
   it('kit disparado pelo item: o lançamento do item gatilho lança o kit junto, vezes a quantidade', async () => {
     expect(
       await codigoDo(

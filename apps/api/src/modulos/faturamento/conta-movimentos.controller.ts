@@ -5,6 +5,7 @@
 //   GET  /api/faturamento/profissionais-equipe?termo=     faturamento.item.lancar (busca por nome ou inscrição)
 //   POST /api/faturamento/itens/:item/equipe             faturamento.item.lancar (a equipe inteira do item)
 //   POST /api/faturamento/contas/:id/itens-com-equipe    faturamento.item.lancar (item manual e a equipe, juntos)
+//   POST /api/faturamento/contas/:id/itens/:item/exclusao  faturamento.item.excluir (com motivo)
 //   POST /api/faturamento/contas/:id/kits                faturamento.item.lancar (lança um kit de cobrança)
 //   POST /api/faturamento/kits                           faturamento.regra.editar (cadastro do kit com os componentes)
 //   GET  /api/faturamento/itens-cobranca?termo=          faturamento.regra.editar (itens para o cadastro do kit)
@@ -119,6 +120,25 @@ export class MovimentosContaController {
       this.s().gravar('lancar.equipe', contextoOperacao(req, 'conta-movimentos'), {
         ...objeto(corpo),
         conta: inteiro(id, 'id'),
+      }),
+    );
+  }
+
+  @Post('faturamento/contas/:id/itens/:item/exclusao')
+  @HttpCode(200)
+  @Permissao('faturamento.item.excluir')
+  @AuditadoNoHandler(EXECUTOR)
+  excluirItem(
+    @Param('id') id: string,
+    @Param('item') item: string,
+    @Body() corpo: unknown,
+    @Req() req: RequisicaoAutorizada,
+  ) {
+    return this.rodar(() =>
+      this.s().gravar('item.excluir', contextoOperacao(req, 'conta-movimentos'), {
+        ...objeto(corpo),
+        conta: inteiro(id, 'id'),
+        item: inteiro(item, 'item'),
       }),
     );
   }

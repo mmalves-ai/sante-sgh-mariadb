@@ -24,6 +24,7 @@ import {
   reais,
   usarFinanceiro,
 } from '../usar-financeiro.js';
+import { lerValor } from '../../faturamento/valor-digitado.js';
 import '../componentes/estilo-formularios.css';
 import '../../agenda/componentes/estilo-agenda.css';
 import '../componentes/estilo-financeiro.css';
@@ -135,7 +136,7 @@ const credorFornecedor = computed(() => {
   const n = Number(novo.credor);
   return novo.tipo === 'F' && Number.isSafeInteger(n) && n > 0 ? n : null;
 });
-const valorNum = computed(() => Number(String(novo.valorDocumento).replace(',', '.')) || 0);
+const valorNum = computed(() => lerValor(novo.valorDocumento) || 0);
 const previa = computed(() =>
   valorNum.value > 0 && novo.primeiroVencimento
     ? dividirParcelas(valorNum.value, Number(novo.quantas) || 1, novo.primeiroVencimento)
@@ -165,7 +166,7 @@ async function lancar() {
         parcelas: previa.value,
         classificacao: lerClassificacao(novo.classificacao),
         retencoes: novo.retencao
-          ? [{ codigo: Number(novo.retencao), valor: Number(String(novo.valorRetencao).replace(',', '.')) }]
+          ? [{ codigo: Number(novo.retencao), valor: lerValor(novo.valorRetencao) }]
           : [],
         centroCusto: novo.centroCusto ? Number(novo.centroCusto) : null,
         ...(contrato.value && credorFornecedor.value !== null ? { contrato: contrato.value } : {}),

@@ -12,6 +12,7 @@ import MensagemFaturamento from '../../faturamento/componentes/MensagemFaturamen
 import { lerAlcadas, novaChave, salvarAlcada } from '../api-financeiro.js';
 import { data, reais, usarFinanceiro } from '../usar-financeiro.js';
 import { nomeDaAprovacao } from '../regras-tela.js';
+import { lerValor } from '../../faturamento/valor-digitado.js';
 import '../componentes/estilo-formularios.css';
 import '../../agenda/componentes/estilo-agenda.css';
 import '../componentes/estilo-financeiro.css';
@@ -85,8 +86,8 @@ async function salvar() {
         id: form.id,
         centroCusto: form.centroCusto ? Number(form.centroCusto) : null,
         tipoCredor: form.tipoCredor || null,
-        valorDe: Number(String(form.valorDe).replace(',', '.')),
-        valorAte: form.valorAte ? Number(String(form.valorAte).replace(',', '.')) : null,
+        valorDe: lerValor(form.valorDe),
+        valorAte: form.valorAte ? lerValor(form.valorAte) : null,
         aprovacoes: Number(form.aprovacoes),
         permissao: form.permissao,
         vigenciaInicio: form.vigenciaInicio,

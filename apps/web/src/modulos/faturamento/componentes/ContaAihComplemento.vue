@@ -21,6 +21,7 @@ import {
   type ComplementoAihTela,
 } from '../api-conta-aih-complemento.js';
 import { mensagensContaAihComplemento } from '../i18n-conta-aih-complemento.js';
+import { lerValor } from '../valor-digitado.js';
 
 const props = defineProps<{ aih: number; cidPrincipal: string; podeRegistrar: boolean }>();
 const { t } = useI18n({ useScope: 'local', messages: { 'pt-BR': mensagensContaAihComplemento } });
@@ -110,7 +111,7 @@ const opcoesClassificacao = [
 ];
 
 const percentualNumero = (v: string) => {
-  const n = Number(v.trim().replace(',', '.'));
+  const n = lerValor(v);
   return v.trim() === '' || Number.isNaN(n) ? 0 : n;
 };
 const vazioParaNulo = (v: string) => (v.trim() === '' ? null : v.trim());

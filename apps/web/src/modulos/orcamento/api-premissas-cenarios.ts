@@ -10,6 +10,7 @@ import type {
 } from '@sgh/dominio-financeiro';
 import { z } from 'zod';
 import { enviar, ler, novaChave } from '../exames/api-exames.js';
+import { normalizarValor } from '../faturamento/valor-digitado.js';
 
 const O = '/api/financeiro/orcamento';
 const confiar = <X>() => z.custom<X>((v) => v !== null && typeof v === 'object');
@@ -88,14 +89,14 @@ export const escolherCenarioVersao = (id: number, versao: number, cenario: numbe
 
 /** "4,50" → 450 (centésimos de ponto percentual); vazio → null; inválido → NaN (a validação aponta). */
 export function centesimosDoTexto(t: string): number | null {
-  const s = t.trim().replace(/\./g, '').replace(',', '.').replace('%', '');
+  const s = normalizarValor(t.replace('%', ''));
   if (s === '') return null;
   if (!/^-?\d+(\.\d{1,2})?$/.test(s)) return Number.NaN;
   return Math.round(Number(s) * 100);
 }
 /** "1.825,5" → 1825.5; vazio → null; inválido → NaN. */
 export function numeroDoTexto(t: string): number | null {
-  const s = t.trim().replace(/\./g, '').replace(',', '.');
+  const s = normalizarValor(t);
   if (s === '') return null;
   if (!/^-?\d+(\.\d{1,4})?$/.test(s)) return Number.NaN;
   return Number(s);

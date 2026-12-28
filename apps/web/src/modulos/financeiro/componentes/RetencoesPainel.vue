@@ -18,6 +18,7 @@ import {
 import { buscarMunicipiosRetencao, type MunicipioEncontrado } from '../api-retencao-sofrida.js';
 import BuscaFornecedor from './BuscaFornecedor.vue';
 import { periodoLegivel } from '../regras-tela.js';
+import { lerValor } from '../../faturamento/valor-digitado.js';
 
 const props = defineProps<{ competencia: string; podeEditar: boolean; podeRecolher: boolean }>();
 const { t } = useI18n({
@@ -124,7 +125,7 @@ function escolherMunicipio(m: MunicipioEncontrado) {
   municipio.value = m;
   termoMunicipio.value = `${m.nome} (${m.uf})`;
 }
-const num = (v: string) => Number(String(v).replace(',', '.'));
+const num = (v: string) => lerValor(v);
 const opcional = (v: string) => (String(v).trim() === '' ? null : num(v));
 /** Validação na hora: o botão só liga com o mínimo que o servidor exige (o servidor confere o resto). */
 const novaPronta = computed(

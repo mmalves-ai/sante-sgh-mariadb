@@ -36,6 +36,7 @@ import {
 } from '../api-variavel-faixa.js';
 import { reais, usarRepasse } from '../usar-repasse.js';
 import BuscaPrestador from './BuscaPrestador.vue';
+import { lerValor } from '../../faturamento/valor-digitado.js';
 
 const { t } = useI18n();
 const qc = useQueryClient();
@@ -76,7 +77,7 @@ const beneficiarios = computed(() => [
   { valor: 'profissional', rotulo: k('regra.paraProfissional') },
   { valor: 'equipe', rotulo: k('regra.paraEquipe') },
 ]);
-const n = (v: string) => (v.trim() === '' ? NaN : Number(v.replace(/\./g, '').replace(',', '.')));
+const n = (v: string) => (v.trim() === '' ? NaN : lerValor(v));
 const nOuNulo = (v: string) => (v.trim() === '' ? null : n(v));
 const pct = (v: number) => `${String(v).replace('.', ',')}%`;
 const nomeEquipe = (id: number | null) => painel.data.value?.equipes.find((e) => e.id === id)?.nome ?? '—';

@@ -52,6 +52,7 @@ import RegraPlanoNaAbertura from '../componentes/RegraPlanoNaAbertura.vue';
 import { pode as permiteTela } from '../../../casca/sessao/pode.js';
 import { usarAtendimento } from '../usar-atendimento.js';
 import { lerServicosAbertura } from '../api-regras-plano.js';
+import { avisosDaEntrada } from '../avisos-entrada.js';
 
 type Tipo = (typeof CODIGOS_TIPO_ATENDIMENTO)[number];
 const { t } = useI18n();
@@ -418,6 +419,7 @@ const erro = ref<unknown>(null);
 const ocupado = ref(false);
 // 02-CAD linha 24: os avisos da regra do plano que o servidor devolveu na abertura. Com aviso, a tela para e mostra
 // o texto antes de seguir para os impressos (a recepção lê o que o plano pede); sem aviso, segue direto.
+const avisosAbertura = ref<string[]>([]);
 const avisoPlano = ref<{ alerta: string | null; orientacao: string | null; reg: number } | null>(null);
 const textoOuNulo = (v: unknown) => (typeof v === 'string' && v.trim() !== '' ? v : null);
 
@@ -481,7 +483,9 @@ async function abrir(): Promise<void> {
     await cliente.invalidateQueries({ queryKey: ['atendimento'] });
     const alerta = textoOuNulo(r.resultado['alertaPlanoMotivo']);
     const orientacao = textoOuNulo(r.resultado['orientacaoPlano']);
-    if (alerta || orientacao) {
+    // O atendimento abre mesmo sem a conta ou sem o responsável do paciente: o aviso fica na tela até alguém ler.
+    avisosAbertura.value = avisosDaEntrada(r.resultado);
+    if (alerta || orientacao || avisosAbertura.value.length) {
       avisoPlano.value = { alerta, orientacao, reg: Number(r.resultado['reg']) };
       return;
     }
@@ -864,6 +868,14 @@ async function abrir(): Promise<void> {
       />
     </section>
 
+    <SanteAlerta
+      v-for="a in avisosAbertura"
+      :key="a"
+      variante="aviso"
+      :texto="a"
+      data-testid="abrir-atd-aviso"
+      anunciar
+    />
     <p v-if="avisoPlano" class="acoes">
       <RouterLink
         :to="`/recepcao/atendimento/${avisoPlano.reg}/impressos?novo=sim`"

@@ -15,6 +15,7 @@ import RetencaoSofridaTitulo from '../componentes/RetencaoSofridaTitulo.vue';
 import { baixaManual, lerTituloReceber, novaChave } from '../api-financeiro.js';
 import { data, opcoesContas, reais, usarFinanceiro } from '../usar-financeiro.js';
 import { periodoLegivel } from '../regras-tela.js';
+import { lerValor } from '../../faturamento/valor-digitado.js';
 import '../componentes/estilo-formularios.css';
 import '../../agenda/componentes/estilo-agenda.css';
 import '../componentes/estilo-financeiro.css';
@@ -62,7 +63,7 @@ async function baixar() {
         versao: titulo.data.value?.versao ?? null,
         conta: Number(form.conta),
         dataRecebimento: form.dataRecebimento,
-        valorRecebido: Number(String(form.valorRecebido).replace(',', '.')),
+        valorRecebido: lerValor(form.valorRecebido),
         formaPagamento: Number(form.formaPagamento),
         motivo: form.motivo,
       },

@@ -40,6 +40,7 @@ import AvisoAdt from '../componentes/AvisoAdt.vue';
 import ErroAdt from '../componentes/ErroAdt.vue';
 import { leitoTexto } from '../regras-tela.js';
 import { usarAdt } from '../usar-adt.js';
+import { avisosDaEntrada } from '../../atendimento/avisos-entrada.js';
 
 const { t } = useI18n();
 const rota = useRoute();
@@ -301,7 +302,7 @@ const erro = ref<unknown>(null);
 // A admissão recusada por cadastro incompleto (regra de campo, 02-CAD linha 2) mostra os campos e o atalho da ficha.
 const recusaDeCadastro = computed(() => camposDaRecusaDeCadastro(erro.value) !== null);
 const ocupado = ref(false);
-const feito = ref<{ reg: number; mensagem: string } | null>(null);
+const feito = ref<{ reg: number; mensagem: string; avisos: string[] } | null>(null);
 async function gravar(): Promise<void> {
   const p = paciente.value;
   const l = leitoEscolhido.value;
@@ -345,6 +346,7 @@ async function gravar(): Promise<void> {
     feito.value = {
       reg: Number(r.resultado['reg']),
       mensagem: t('adt.admissao.internado', { reg: r.resultado['reg'] }),
+      avisos: avisosDaEntrada(r.resultado),
     };
     await cliente.invalidateQueries({ queryKey: ['adt'] });
   } catch (x) {
@@ -382,6 +384,14 @@ const textoLeito = (k: string) => {
     <AvisoAdt :motivo="aviso" />
     <template v-if="feito">
       <p role="status" data-testid="admissao-feita">{{ feito.mensagem }}</p>
+      <SanteAlerta
+        v-for="a in feito.avisos"
+        :key="a"
+        variante="aviso"
+        :texto="a"
+        data-testid="admissao-aviso"
+        anunciar
+      />
       <p class="acoes">
         <SanteBotao
           :rotulo="t('adt.admissao.pulseira')"

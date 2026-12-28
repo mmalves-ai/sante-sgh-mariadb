@@ -25,6 +25,7 @@ import {
   type SaldoSus,
 } from '../api-programacao-sus.js';
 import { rotuloCodigo } from '../usar-faturamento.js';
+import { lerValor } from '../valor-digitado.js';
 
 const { t } = useI18n();
 const cliente = useQueryClient();
@@ -169,7 +170,7 @@ const incluirLimite = () => {
         vigenciaInicio: inicioDe(lim.inicio),
         vigenciaFim: lim.fim ? fimDe(lim.fim) : null,
         quantidade: lim.quantidade ? Number(lim.quantidade) : null,
-        valor: lim.valor ? Number(lim.valor.replace(',', '.')) : null,
+        valor: lim.valor ? lerValor(lim.valor) : null,
         percentualAlerta: lim.tipo === 'teto' ? Number(lim.alerta) : null,
         bloqueia: lim.tipo === 'teto' && lim.bloqueia,
       }),
@@ -235,7 +236,7 @@ const remanejar = () => {
         destinoSetor: rem.tipo === 'setor' ? rem.setor : null,
         destinoMunicipio: rem.tipo === 'municipio' ? rem.municipio : null,
         quantidade: rem.quantidade ? Number(rem.quantidade) : null,
-        valor: rem.valor ? Number(rem.valor.replace(',', '.')) : null,
+        valor: rem.valor ? lerValor(rem.valor) : null,
         motivo: rem.motivo.trim(),
       }).then(() => {
         remanejando.value = null;

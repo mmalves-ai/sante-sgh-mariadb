@@ -38,6 +38,7 @@ import {
   pagarPixSimulado,
 } from '../api-pix.js';
 import { data, opcoesContas, quando, reais, usarFinanceiro } from '../usar-financeiro.js';
+import { lerValor } from '../../faturamento/valor-digitado.js';
 import '../../agenda/componentes/estilo-agenda.css';
 import '../componentes/estilo-financeiro.css';
 import '../componentes/estilo-formularios.css';
@@ -56,8 +57,7 @@ const hojeIso = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
-const numeroDe = (v: string) =>
-  v.trim() ? Number(v.trim().replace(/\./g, '').replace(',', '.')) : Number.NaN;
+const numeroDe = (v: string) => (v.trim() ? lerValor(v) : Number.NaN);
 
 type Aba = 'cobrar' | 'cobrancas' | 'chaves';
 const ABAS: readonly Aba[] = ['cobrar', 'cobrancas', 'chaves'];

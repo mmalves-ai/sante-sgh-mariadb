@@ -34,6 +34,7 @@ import {
 } from './api-projeto-resultado.js';
 import ErroOrcamento from './ErroOrcamento.vue';
 import { periodoLegivel } from '../financeiro/regras-tela.js';
+import { lerValor } from '../faturamento/valor-digitado.js';
 
 const { t } = useI18n();
 const cliente = useQueryClient();
@@ -44,7 +45,7 @@ const nulo = (v: Id) => (v === '' ? null : v);
 const hoje = () => new Date().toISOString().slice(0, 10);
 const moeda = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const numero = (v: string | number) => {
-  const x = typeof v === 'number' ? v : Number(String(v).replace(',', '.'));
+  const x = typeof v === 'number' ? v : lerValor(v);
   return Number.isFinite(x) ? x : NaN;
 };
 

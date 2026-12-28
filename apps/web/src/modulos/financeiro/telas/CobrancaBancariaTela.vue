@@ -35,6 +35,7 @@ import {
 } from '../api-cobranca-bancaria.js';
 import { barrasItf, linhaDigitavelFormatada } from '../codigo-barras-itf.js';
 import { data, opcoesContas, reais, usarFinanceiro } from '../usar-financeiro.js';
+import { lerValor } from '../../faturamento/valor-digitado.js';
 import '../../agenda/componentes/estilo-agenda.css';
 import '../componentes/estilo-financeiro.css';
 import '../componentes/estilo-formularios.css';
@@ -346,7 +347,7 @@ const dadosCarteira = computed(() => ({
   nossoNumeroInicial: inteiro(form.nossoNumeroInicial),
   nossoNumeroFinal: inteiro(form.nossoNumeroFinal),
   diasCompensacao: inteiro(form.diasCompensacao),
-  valorTarifa: form.valorTarifa.trim() ? Number(form.valorTarifa.replace(',', '.')) : null,
+  valorTarifa: form.valorTarifa.trim() ? lerValor(form.valorTarifa) : null,
   localPagamento: form.localPagamento.trim() || null,
 }));
 /** A regra do servidor a cada tecla: a recusa aparece antes de gravar. */

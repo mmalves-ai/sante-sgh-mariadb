@@ -35,6 +35,7 @@ import {
   salvarRegraControle,
 } from './api-controle-orcamentario.js';
 import ErroOrcamento from './ErroOrcamento.vue';
+import { lerValor } from '../faturamento/valor-digitado.js';
 
 const { t } = useI18n();
 const cliente = useQueryClient();
@@ -46,7 +47,7 @@ const nulo = (v: Id) => (v === '' ? null : v);
 const hoje = () => new Date().toISOString().slice(0, 10);
 const moeda = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const numero = (v: string) => {
-  const x = Number(String(v).replace(',', '.'));
+  const x = lerValor(v);
   return v.trim() === '' || !Number.isFinite(x) ? null : x;
 };
 

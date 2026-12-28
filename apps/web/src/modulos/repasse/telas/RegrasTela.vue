@@ -20,6 +20,7 @@ import RegraPlantaoRepasse from '../componentes/RegraPlantaoRepasse.vue';
 import { decidirRegra, lerRegras, lerVersoes, novaChave, proporRegra, simular } from '../api-repasse.js';
 import { opcoes, reais, usarRepasse } from '../usar-repasse.js';
 import { periodoLegivel } from '../../financeiro/regras-tela.js';
+import { lerValor } from '../../faturamento/valor-digitado.js';
 import '../../agenda/componentes/estilo-agenda.css';
 import '../../financeiro/componentes/estilo-formularios.css';
 import '../estilo-repasse.css';
@@ -109,7 +110,7 @@ function nova(substitui: number | null = null) {
   Object.assign(form, vazia(), { substitui });
   editando.value = true;
 }
-const n = (v: string) => (v.trim() === '' ? null : Number(v.replace(',', '.')));
+const n = (v: string) => (v.trim() === '' ? null : lerValor(v));
 
 const erro = ref<unknown>(null);
 const mensagem = ref<string | null>(null);

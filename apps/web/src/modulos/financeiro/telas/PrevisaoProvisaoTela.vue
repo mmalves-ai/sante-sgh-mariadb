@@ -36,6 +36,7 @@ import {
 } from '../api-compensacao.js';
 import { novaChave } from '../api-financeiro.js';
 import { data, reais, somarMeses, usarFinanceiro } from '../usar-financeiro.js';
+import { lerValor } from '../../faturamento/valor-digitado.js';
 import '../../agenda/componentes/estilo-agenda.css';
 import '../componentes/estilo-financeiro.css';
 import '../componentes/estilo-formularios.css';
@@ -232,7 +233,7 @@ const opcoesAjuste = computed(() =>
   })),
 );
 const fimAntesInicio = computed(() => !!nova.dataFim && !!nova.dataInicio && nova.dataFim < nova.dataInicio);
-const valorNova = computed(() => Number(nova.valor.replace(',', '.')));
+const valorNova = computed(() => lerValor(nova.valor));
 const novaValida = computed(
   () =>
     nova.descricao.trim().length >= 3 &&
@@ -304,7 +305,7 @@ watch(
     if (lista?.[0] && !tituloProv.value) tituloProv.value = String(lista[0].id);
   },
 );
-const valorReversao = computed(() => Number(reversao.valor.replace(',', '.')));
+const valorReversao = computed(() => lerValor(reversao.valor));
 const reversaoAcimaSaldo = computed(
   () => !!provAberta.value && valorReversao.value > provAberta.value.provisao.saldo,
 );
@@ -352,7 +353,7 @@ const opcoesContaPassivo = computed(() => opcoesDe(apoios.data.value?.contas, '�
 const opcoesProfissional = computed(() => opcoesDe(apoios.data.value?.profissionais, '—'));
 const opcoesFornecedorProv = computed(() => opcoesDe(apoios.data.value?.fornecedores, '—'));
 const faltaProfissional = computed(() => novaProv.tipo === 'honorario_medico' && !novaProv.profissional);
-const valorProv = computed(() => Number(novaProv.valor.replace(',', '.')));
+const valorProv = computed(() => lerValor(novaProv.valor));
 const provValida = computed(
   () =>
     /^\d{4}-\d{2}$/.test(novaProv.competencia) &&

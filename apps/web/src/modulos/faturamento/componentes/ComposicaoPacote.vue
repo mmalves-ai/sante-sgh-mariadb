@@ -24,6 +24,7 @@ import { novaChave } from '../api-faturamento.js';
 import ErroFaturamento from './ErroFaturamento.vue';
 import MensagemFaturamento from './MensagemFaturamento.vue';
 import { data as dataBr } from '../usar-faturamento.js';
+import { lerValor } from '../valor-digitado.js';
 
 const props = defineProps<{ pacote: number }>();
 const emit = defineEmits<{ fechar: [] }>();
@@ -161,7 +162,7 @@ const composicaoValida = computed(
     !errosDiaria.value.some(Boolean) &&
     ed.diarias.every((d) => d.categoriaAcomodacaoId > 0),
 );
-const numOuNulo = (v: string) => (v.trim() === '' ? null : Number(v.replace(',', '.')));
+const numOuNulo = (v: string) => (v.trim() === '' ? null : lerValor(v));
 
 // Escolhas pelo nome: o vazio (0) é "qualquer"; o item vem dos já usados e da busca por código ou descrição.
 const rotuloDe = (o: OpcaoCadastro) => `${o.codigo} - ${o.descricao}`;

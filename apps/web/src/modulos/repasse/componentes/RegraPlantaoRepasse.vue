@@ -19,6 +19,7 @@ import {
 } from '../api-regra-plantao.js';
 import { reais, usarRepasse } from '../usar-repasse.js';
 import BuscaPrestador from './BuscaPrestador.vue';
+import { lerValor } from '../../faturamento/valor-digitado.js';
 
 const { t } = useI18n();
 const qc = useQueryClient();
@@ -74,7 +75,7 @@ const f = reactive({
 watch(hoje, (h) => {
   if (!f.inicio) f.inicio = h;
 });
-const n = (v: string) => (v.trim() === '' ? null : Number(v.replace(/\./g, '').replace(',', '.')));
+const n = (v: string) => (v.trim() === '' ? null : lerValor(v));
 const id = (v: string) => (Number(v) > 0 ? Number(v) : null);
 
 const corpo = computed<RegraPlantaoEntrada>(() => ({

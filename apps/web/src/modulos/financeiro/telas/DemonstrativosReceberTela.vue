@@ -14,6 +14,7 @@ import BaixaPorDemonstrativo from '../componentes/BaixaPorDemonstrativo.vue';
 import GlosaDoTitulo from '../componentes/GlosaDoTitulo.vue';
 import { lerTituloReceber, listarTitulosReceber, novaChave, registrarGlosa } from '../api-financeiro.js';
 import { data, reais, usarFinanceiro } from '../usar-financeiro.js';
+import { lerValor } from '../../faturamento/valor-digitado.js';
 import '../componentes/estilo-formularios.css';
 import '../../agenda/componentes/estilo-agenda.css';
 import '../componentes/estilo-financeiro.css';
@@ -73,7 +74,7 @@ async function registrar() {
       {
         item: form.item ? Number(form.item) : null,
         situacao: form.situacao,
-        valor: Number(String(form.valor).replace(',', '.')),
+        valor: lerValor(form.valor),
         motivo: form.motivo,
       },
       novaChave('glosa-titulo'),

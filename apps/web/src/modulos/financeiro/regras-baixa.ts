@@ -1,6 +1,8 @@
 // F3.8, 07-FIN linha 63: a prévia da baixa do título a pagar na tela (sem rede nem estado). O pagador informa quanto
 // saiu da conta e, quando houver, o desconto, os juros, a multa e o acréscimo; a prévia mostra na hora quanto do saldo
 // é liquidado e quanto fica em aberto. Em branco, a baixa quita o saldo. O servidor confere de novo (regra no domínio).
+import { lerValor } from '../faturamento/valor-digitado.js';
+
 export interface CamposBaixa {
   valorPago: string | number;
   desconto: string | number;
@@ -35,7 +37,7 @@ const c = (n: number): number => Math.round((n + Number.EPSILON) * 100) / 100;
 const lido = (v: string | number): number | null => {
   const s = String(v ?? '').trim();
   if (!s) return null;
-  const n = Number(s.replace(',', '.'));
+  const n = lerValor(s);
   return Number.isFinite(n) ? c(n) : Number.NaN;
 };
 

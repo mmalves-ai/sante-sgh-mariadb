@@ -55,6 +55,7 @@ import {
   TABELAS_CONTA_ENTRADA,
 } from './conta-entrada.js';
 
+import { z } from 'zod';
 import { conferirLancamentoNoPeriodo, tipoLancamentoDoItem } from './conta-periodos-propria.js';
 import { conferirCoberturaNoLancamento } from './restricao-cobertura-propria.js';
 import { versaoNumero } from './esquemas.js';
@@ -914,6 +915,129 @@ export const lancarItem = definirOperacao<LancarItemEntrada, ResultadoOperacao>(
     { tipo: 'faturamento.item.lancado', carga: { conta: Number(r['conta']), item: Number(r['id']) } },
   ],
   alvo: (_e, r) => ({ tabela: 'conta_hospitalar_item', id: Number(r['id']) }),
+});
+
+/** Onde o item nasceu ou já foi usado: ali ele se desfaz, não na conta. */
+const USOS_DO_ITEM: readonly { readonly tabelas: readonly string[]; readonly mensagem: string }[] = [
+  {
+    tabelas: [
+      'exame_item',
+      'item_exame_insumo',
+      'movimento_estoque',
+      'diaria_lancada',
+      'consumo_cirurgia_item',
+      'consumo_gas_medicinal',
+      'ato_cirurgico_procedimento',
+      'atendimento_procedimento',
+      'chamado_ambulancia',
+      'ligacao_tarifada',
+    ],
+    mensagem:
+      'Este item veio do atendimento (exame, estoque, cirurgia ou diária): cancele ou devolva no setor de origem e ele sai da conta.',
+  },
+  {
+    tabelas: [
+      'guia_tiss_procedimento',
+      'guia_tiss_despesa',
+      'guia_tiss_opme',
+      'conta_aih_procedimento',
+      'conta_aih_opm',
+      'auditoria_conta_item',
+      'recebimento_item_conta',
+      'glosa_item',
+      'glosa_titulo_receber',
+      'ajuste_conta_item',
+      'apuracao_repasse_item',
+    ],
+    mensagem:
+      'Este item já entrou em guia, auditoria, recebimento, glosa, ajuste ou repasse médico e não pode mais ser excluído da conta.',
+  },
+];
+
+const colunaDoItem = (tabela: string) =>
+  tabela === 'ligacao_tarifada' ? 'lancamento_conta_hospitalar_item_id' : 'conta_hospitalar_item_id';
+
+export const esquemaEstornarItem = z
+  .object({
+    conta: z.number().int().positive(),
+    item: z.number().int().positive(),
+    versao: z.string().min(1).max(40),
+    motivo: z.string().trim().min(5, 'Diga o motivo (ao menos 5 letras).').max(250),
+  })
+  .strict();
+
+/**
+ * Exclui da conta aberta o item lançado por engano: a linha fica como "estornado", com o motivo na memória do cálculo,
+ * e sai do total, da cobrança e da produção do repasse. Para alterar um item, exclui-se e lança-se de novo.
+ */
+export const estornarItem = definirOperacao<z.infer<typeof esquemaEstornarItem>, ResultadoOperacao>({
+  nome: 'faturamento.estornar-item',
+  tabelas: ['conta_hospitalar_etapa', ...TABELAS_CONTA_ENTRADA],
+  entrada: esquemaEstornarItem as never,
+  travar: (e) => travaConta(e.conta),
+  conferir: (_tx, _e, ctx, relido) => conferirDoEstabelecimento(relido, ctx),
+  async gravar(tx, e, ctx) {
+    const est = estabelecimentoDe(ctx);
+    const conta = await contaDa(tx, e.conta, est);
+    if (conta.situacao !== 'aberta')
+      throw recusa('conta-fechada', 'A conta não está aberta: reabra a conta para excluir um item.');
+    await conferirCompetencia(tx, conta, est);
+    const [x] = await tx.consultarParaAtualizar<Linha>(
+      `SELECT id, versao, situacao, realizado_em, tipo_lancamento_id, valor_total, pertence_pacote, guia_tiss_id
+         FROM conta_hospitalar_item WHERE id = ? AND conta_hospitalar_id = ? AND excluido_em IS NULL`,
+      [e.item, conta.id],
+      { teto: 1 },
+    );
+    if (!x) throw recusa('item-de-outra-conta', 'O item não é desta conta.', { campos: ['item'] });
+    if (n(x['versao']) !== versaoDaTela(e.versao)) throw erroConflitoVersao([`item ${e.item}`]);
+    if (!['lancado', 'conferido'].includes(texto(x['situacao'])))
+      throw recusa('item-nao-excluivel', 'Só o item lançado ou conferido se exclui da conta.');
+    if (n(x['pertence_pacote']))
+      throw recusa('item-de-pacote', 'O item faz parte de um pacote da conta: retire o pacote antes.');
+    for (const u of USOS_DO_ITEM)
+      for (const t of u.tabelas)
+        if (await tx.uma(`SELECT 1 FROM ${t} WHERE ${colunaDoItem(t)} = ? LIMIT 1`, [e.item]))
+          throw recusa('item-em-uso', u.mensagem);
+    await conferirLancamentoNoPeriodo(
+      tx,
+      conta.id,
+      x['realizado_em'] as Date,
+      x['tipo_lancamento_id'] == null ? null : n(x['tipo_lancamento_id']),
+    );
+    await tx.alterar('conta_hospitalar_item', e.item, n(x['versao']), { situacao: 'estornado' });
+    await tx.incluir('conta_hospitalar_item_memoria', {
+      conta_hospitalar_item_id: e.item,
+      tabela_preco_id: null,
+      valor_unitario_calculado: null,
+      valor_total_calculado: n(x['valor_total']),
+      preco_manual: 0,
+      operacao: 'exclusao',
+      dados: JSON.stringify({ origem: 'exclusao_manual', motivo: e.motivo }),
+      ocorrido_em: new Date(),
+      usuario_id: ctx.usuario,
+    });
+    const total = await totalDosItens(tx, conta.id);
+    await tx.alterar('conta_hospitalar', conta.id, conta.versao, total);
+    await registrarEtapa(
+      tx,
+      conta,
+      conta.situacao,
+      { etapa: 'exclusao-item', situacao: 'registrada', item: e.item },
+      e.motivo,
+      total.valor_total,
+    );
+    await sincronizarProducaoDaConta(
+      tx,
+      { conta: conta.id, itens: [e.item], evento: 'mudanca-item' },
+      { estabelecimento: est, usuario: ctx.usuario },
+    );
+    return { id: e.item, conta: conta.id, valor: n(x['valor_total']), total: total.valor_total };
+  },
+  eventos: (_e, r) => [
+    { tipo: 'faturamento.item.estornado', carga: { conta: Number(r['conta']), item: Number(r['id']) } },
+  ],
+  alvo: (e) => ({ tabela: 'conta_hospitalar_item', id: e.item }),
+  trilha: (e) => ({ motivo: e.motivo }),
 });
 
 const comoOperacao = <E>(o: Operacao<E, ResultadoOperacao>) =>

@@ -30,6 +30,7 @@ import {
   type NotaServico,
   substituirNotaServico,
 } from '../api-nota-servico.js';
+import { lerValor } from '../../faturamento/valor-digitado.js';
 
 defineProps<{ pode: boolean }>();
 const { t } = useI18n({
@@ -140,7 +141,7 @@ const notas = useQuery({
   queryFn: () => listarNotasServico(),
 });
 const brl = (v: number) => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const num = (v: unknown) => Number(String(v ?? '').replace(',', '.'));
+const num = (v: unknown) => lerValor(v as string | number | null | undefined);
 const dia = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('pt-BR') : '');
 const hoje = () => new Date().toISOString().slice(0, 10);
 

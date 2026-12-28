@@ -18,6 +18,7 @@ import {
 } from '../api-apac-complementos.js';
 import { mensagensApacComplementos } from '../i18n-apac-complementos.js';
 import { data as dataBr } from '../usar-faturamento.js';
+import { lerValor } from '../valor-digitado.js';
 
 const props = defineProps<{ laudo: number; podeRegistrar: boolean }>();
 const emit = defineEmits<{ alterada: [] }>();
@@ -135,7 +136,7 @@ const sessao = reactive({
 
 const txt = (v: unknown) => (v === null || v === undefined ? '' : String(v));
 const nulo = (v: string) => (v.trim() === '' ? null : v.trim());
-const numero = (v: string) => (v.trim() === '' ? null : Number(v.replace(',', '.')));
+const numero = (v: string) => (v.trim() === '' ? null : lerValor(v));
 
 function preencher(c: ComplementosApac) {
   Object.assign(f, vazio());

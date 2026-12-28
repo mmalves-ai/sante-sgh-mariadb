@@ -445,6 +445,8 @@ class ValoresNoDestino(unittest.TestCase):
             "funcao_equipe_cobranca": "SELECT codigo, descricao, tipo_funcao FROM funcao_equipe_cobranca"
                                       " ORDER BY CAST(codigo AS UNSIGNED)",
             "tipo_pendencia_conta": "SELECT codigo, descricao, categoria, controle FROM tipo_pendencia_conta"
+                                    # os de fábrica têm código por nome; a carga traz o número da origem
+                                    " WHERE codigo REGEXP '^[0-9]+$'"
                                     " ORDER BY CAST(codigo AS UNSIGNED)",
             "local_cobranca": "SELECT codigo, descricao, tipo_local, ativo, centro_custo_id IS NOT NULL"
                               " FROM local_cobranca ORDER BY CAST(codigo AS UNSIGNED)",

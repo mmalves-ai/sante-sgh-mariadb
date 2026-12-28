@@ -90,6 +90,19 @@ export const conferirItens = (id: number, itens: { id: number; versao: string }[
   gravar(`${F}/contas/${id}/conferencia`, { itens }, chave);
 export const lancarItem = (id: number, e: unknown, chave: string) =>
   gravar(`${F}/contas/${id}/itens`, e, chave);
+/** Exclui o item lançado por engano: fica no histórico como estornado e sai do total. */
+export const excluirItem = (
+  conta: number,
+  item: { id: number; versao: unknown },
+  motivo: string,
+  chave: string,
+) =>
+  enviar(
+    `${F}/contas/${conta}/itens/${item.id}/exclusao`,
+    { versao: item.versao, motivo },
+    z.object({ id: z.number(), total: z.number() }),
+    chave,
+  );
 export const registrarPendencia = (
   id: number,
   e: { tipo: number; descricao: string; bloqueante: boolean },

@@ -10,7 +10,14 @@ import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
-import { conferirItens, explicarItem, lancarItem, listarItens, novaChave } from '../api-faturamento.js';
+import {
+  conferirItens,
+  excluirItem,
+  explicarItem,
+  lancarItem,
+  listarItens,
+  novaChave,
+} from '../api-faturamento.js';
 import { lancarItemComEquipe, type ParticipantePedido } from '../api-movimentos.js';
 import AvisoFaturamento from '../componentes/AvisoFaturamento.vue';
 import EquipeLancamento from '../componentes/EquipeLancamento.vue';
@@ -73,7 +80,9 @@ function alternar(i: number) {
   marcados.value = s;
 }
 function marcarTodos() {
-  marcados.value = new Set((itens.data.value?.itens ?? []).filter((i) => !i.conferidoPor).map((i) => i.id));
+  marcados.value = new Set(
+    (itens.data.value?.itens ?? []).filter((i) => !i.conferidoPor && !i.foraDoTotal).map((i) => i.id),
+  );
 }
 /** A situação da cobertura que o lançamento devolve (aviso da fonte ou liberação por exceção). */
 function avisoCobertura(r: { ids?: Record<string, unknown> }): string {
@@ -105,6 +114,19 @@ const conferir = () =>
       novaChave('conferir'),
     ),
   );
+// Exclusão do item lançado por engano, com o motivo; alterar é excluir e lançar de novo.
+const excluindo = ref<{ id: number; versao: unknown; nome: string; valor: number } | null>(null);
+const motivoExclusao = ref('');
+const excluir = () => {
+  const item = excluindo.value;
+  if (!item) return;
+  return agir(async () => {
+    await excluirItem(id.value, item, motivoExclusao.value, novaChave('excluir-item'));
+    excluindo.value = null;
+    motivoExclusao.value = '';
+    return { mensagem: t('faturamento.itens.excluido') };
+  });
+};
 const pedidoLancamento = () => ({
   tipo: novo.value.tipo,
   codigo: Number(novo.value.codigo),
@@ -219,7 +241,7 @@ const lancar = () =>
           <tr v-for="i in itens.data.value.itens" :key="i.id" :data-testid="`lan-item-${i.id}`">
             <td>
               <input
-                v-if="!i.conferidoPor"
+                v-if="!i.conferidoPor && !i.foraDoTotal"
                 type="checkbox"
                 :checked="marcados.has(i.id)"
                 :aria-label="`${t('faturamento.conferido')} ${i.id}`"
@@ -233,7 +255,13 @@ const lancar = () =>
             <td>{{ i.nome }}</td>
             <td>{{ num(i.quantidade) }}</td>
             <td>{{ num(i.unitario) }}</td>
-            <td>{{ reais(i.valor) }}</td>
+            <td>
+              <s v-if="i.foraDoTotal">{{ reais(i.valor) }}</s
+              ><template v-else>{{ reais(i.valor) }}</template>
+              <span v-if="i.foraDoTotal" class="secundario" :data-testid="`lan-fora-${i.id}`">
+                {{ i.foraDoTotal }}</span
+              >
+            </td>
             <td>
               {{ i.origemRotulo
               }}<span v-if="i.documentoOrigem" class="secundario"> · {{ i.documentoOrigem }}</span>
@@ -242,6 +270,14 @@ const lancar = () =>
             <td>
               <button type="button" :data-testid="`lan-explicar-${i.id}`" @click="explicado = i.id">
                 {{ t('faturamento.itens.explicar') }}
+              </button>
+              <button
+                v-if="pode('excluirItem') && !i.foraDoTotal"
+                type="button"
+                :data-testid="`lan-excluir-${i.id}`"
+                @click="excluindo = i"
+              >
+                {{ t('faturamento.itens.excluir') }}
               </button>
             </td>
           </tr>
@@ -260,6 +296,31 @@ const lancar = () =>
         </button>
       </div>
     </template>
+
+    <section v-if="excluindo" aria-labelledby="lan-exc-titulo" data-testid="lan-exclusao">
+      <h2 id="lan-exc-titulo">
+        {{ t('faturamento.itens.excluirTitulo', { nome: excluindo.nome, valor: reais(excluindo.valor) }) }}
+      </h2>
+      <p>{{ t('faturamento.itens.excluirTexto') }}</p>
+      <form class="filtros" @submit.prevent="excluir">
+        <span class="campo"
+          ><label for="lan-exc-motivo">{{ t('faturamento.itens.excluirMotivo') }}</label
+          ><input
+            id="lan-exc-motivo"
+            v-model="motivoExclusao"
+            minlength="5"
+            maxlength="250"
+            required
+            data-testid="lan-exc-motivo"
+        /></span>
+        <button type="submit" data-testid="lan-exc-confirmar">
+          {{ t('faturamento.itens.excluirConfirmar') }}
+        </button>
+        <button type="button" data-testid="lan-exc-desistir" @click="excluindo = null">
+          {{ t('faturamento.itens.excluirDesistir') }}
+        </button>
+      </form>
+    </section>
 
     <section v-if="explicado !== null" aria-labelledby="lan-exp-titulo" data-testid="lan-explicacao">
       <h2 id="lan-exp-titulo">{{ t('faturamento.itens.explicacao', { id: explicado }) }}</h2>

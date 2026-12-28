@@ -15,6 +15,7 @@ import MinhaCompetenciaTrabalho from '../../tiss/componentes/MinhaCompetenciaTra
 import BuscaPrestador from '../componentes/BuscaPrestador.vue';
 import { lancar, lerLancamentos, novaChave } from '../api-repasse.js';
 import { data, opcoes, reais, usarRepasse } from '../usar-repasse.js';
+import { lerValor } from '../../faturamento/valor-digitado.js';
 import '../../agenda/componentes/estilo-agenda.css';
 import '../../financeiro/componentes/estilo-formularios.css';
 import '../estilo-repasse.css';
@@ -89,7 +90,7 @@ async function gravar() {
   }
   try {
     const hoje = apoio.data.value?.hoje ?? '';
-    const valor = Math.abs(Number(form.valor.replace(',', '.')));
+    const valor = Math.abs(lerValor(form.valor));
     const r = await lancar(
       {
         origem: form.origem,

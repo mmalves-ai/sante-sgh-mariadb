@@ -1106,6 +1106,7 @@ export class PortaFaturamentoMemoria implements PortaFaturamento {
       noPacote: pacoteItemDaMarca(i.pacote) === 'incluso',
       pacoteRotulo: legendaPacoteItem(pacoteItemDaMarca(i.pacote)).rotulo,
       conferidoPor: i.conferidoPor,
+      foraDoTotal: '',
       usuario: i.usuario,
       sigtap: i.sigtap,
     };

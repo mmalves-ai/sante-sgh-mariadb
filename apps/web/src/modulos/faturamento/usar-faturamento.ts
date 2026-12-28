@@ -3,6 +3,8 @@
 import { useQuery } from '@tanstack/vue-query';
 import { lerApoio, lerGravacao } from './api-faturamento.js';
 
+export { lerValor as numero } from './valor-digitado.js';
+
 /** `particular`: as telas do caixa e do orçamento (o perfil do caixa não lê contas). */
 export function usarFaturamento(particular = false) {
   const gravacao = useQuery({
@@ -37,16 +39,6 @@ const REAIS = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL
 const NUM = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 4 });
 export const reais = (v: number) => REAIS.format(v);
 export const num = (v: number) => NUM.format(v);
-/**
- * O número digitado. Com vírgula, o ponto é milhar (1.234,56). Sem vírgula, o ponto só é milhar em grupos de três
- * (1.500); senão é o decimal (12.50), para o valor digitado com ponto não virar cem vezes maior.
- */
-export function numero(t: string | number): number {
-  if (typeof t === 'number') return t;
-  const s = t.trim();
-  if (s.includes(',')) return Number(s.replace(/\./g, '').replace(',', '.'));
-  return Number(/^-?[1-9]\d{0,2}(\.\d{3})+$/.test(s) ? s.replace(/\./g, '') : s);
-}
 const ROTULOS: Readonly<Record<string, string>> = {
   em_conferencia: 'Em conferência',
   em_analise: 'Em análise',

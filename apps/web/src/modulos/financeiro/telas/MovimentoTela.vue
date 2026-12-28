@@ -21,6 +21,7 @@ import {
   somarDias,
   usarFinanceiro,
 } from '../usar-financeiro.js';
+import { lerValor } from '../../faturamento/valor-digitado.js';
 import '../componentes/estilo-formularios.css';
 import '../../agenda/componentes/estilo-agenda.css';
 import '../componentes/estilo-financeiro.css';
@@ -99,7 +100,7 @@ async function lancar() {
         data: novo.data,
         contaCredito: novo.contaCredito ? Number(novo.contaCredito) : null,
         contaDebito: novo.contaDebito ? Number(novo.contaDebito) : null,
-        valor: Number(String(novo.valor).replace(',', '.')),
+        valor: lerValor(novo.valor),
         historico: novo.historico,
         classificacao: lerClassificacao(novo.classificacao),
       },

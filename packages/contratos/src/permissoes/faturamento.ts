@@ -58,6 +58,13 @@ export const PERMISSOES_FATURAMENTO_M30: readonly DeclaracaoPermissao[] = [
   p('faturamento.item.lancar', 'Lançar item manual na conta (procedimento, taxa, mat/med)', {
     criticidade: 'sensivel',
   }),
+  p(
+    'faturamento.item.excluir',
+    'Excluir da conta aberta o item lançado por engano (com motivo; fica no histórico)',
+    {
+      criticidade: 'sensivel',
+    },
+  ),
   p('faturamento.item.conferir', 'Conferir itens da conta (item a item ou em bloco)'),
   p('faturamento.preco.manual', 'Preço manual fora da faixa da tabela (com aprovação)', {
     criticidade: 'critica',

@@ -17,6 +17,7 @@ import {
   TIPOS_ITEM_LAUDO_ESPECIAL,
   type TipoItemLaudoEspecial,
 } from '../api-laudo-internacao-sus.js';
+import { lerValor } from '../valor-digitado.js';
 
 const props = defineProps<{ aih: AihLida; podeRegistrar: boolean }>();
 const { t } = useI18n();
@@ -114,7 +115,7 @@ function problemaItem(x: {
   procedimento: string;
   quantidade: string;
 }): string | null {
-  const q = Number(x.quantidade.replace(',', '.'));
+  const q = lerValor(x.quantidade);
   if (!/^\d{10}$/.test(x.procedimento.trim())) return p('procedimentoInvalido');
   if (x.tipo === 'opm' && !x.procedimento.trim().startsWith('07')) return p('opmGrupo07');
   if (!(q > 0)) return p('quantidadeInvalida');
@@ -137,7 +138,7 @@ async function emitirEspecial(): Promise<void> {
         itens: especial.itens.map((x) => ({
           tipo: x.tipo,
           procedimento: x.procedimento.trim(),
-          quantidade: Number(x.quantidade.replace(',', '.')),
+          quantidade: lerValor(x.quantidade),
         })),
       }),
     p('especialEmitido'),

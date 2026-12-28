@@ -29,6 +29,7 @@ import {
   type ResumoApuracaoSus,
 } from '../api-repasse-sus.js';
 import { mensagensRepasseSus } from '../i18n-repasse-sus.js';
+import { lerValor } from '../valor-digitado.js';
 import '../estilo-faturamento.css';
 
 const { t } = useI18n({ useScope: 'local', messages: { 'pt-BR': mensagensRepasseSus } });
@@ -50,7 +51,7 @@ const fimDe = (m: string) => {
 const vigencia = (i: string, f: string | null) => `${i.slice(0, 7)} → ${f ? f.slice(0, 7) : '…'}`;
 const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const reais = (v: number) => moeda.format(v);
-const numOuNull = (v: string) => (v.trim() === '' ? null : Number(v.replace(',', '.')));
+const numOuNull = (v: string) => (v.trim() === '' ? null : lerValor(v));
 const txtOuNull = (v: string) => (v.trim() === '' ? null : v.trim());
 
 const opModalidades = computed(() =>

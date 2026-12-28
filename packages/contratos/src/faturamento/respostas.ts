@@ -129,6 +129,8 @@ export const esquemaItemConta = z.object({
   noPacote: z.boolean(),
   pacoteRotulo: texto,
   conferidoPor: texto,
+  /** Por que o item não soma no total da conta (excluído, transferido, sem cobrança); vazio quando soma. */
+  foraDoTotal: texto.default(''),
   usuario: texto,
   sigtap: nulo(n),
 });

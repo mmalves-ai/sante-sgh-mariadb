@@ -27,7 +27,7 @@ const FUNCIONALIDADES = {
     chave: 'faturamento.lancamentoManual',
     nome: 'o lançamento manual na conta',
     operacoes: { 'faturamento.lancarItem': 'faturamento.item.lancar' },
-    extras: {},
+    extras: { excluirItem: 'faturamento.item.excluir' },
   },
   lancamentoTardio: {
     chave: 'faturamento.lancamentoTardio',

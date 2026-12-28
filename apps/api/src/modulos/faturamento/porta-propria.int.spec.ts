@@ -4,6 +4,7 @@
 // bloqueia, item sem preço, preço manual fora da faixa). Uma bateria comum de recusas roda sobre as duas fábricas
 // (memória e banco) num describe.each. No fim, a massa de negócio é apagada; ficam o estabelecimento e o usuário de
 // teste, que a trilha (só inclusão) referencia. SGH_NUCLEO_SEM_BANCO=1 pula este arquivo.
+import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { type ContextoOperacao, type Escritor, ErroOperacao, NucleoProprio } from '@sgh/nucleo';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -1018,6 +1019,35 @@ describe.skipIf(SEM_BANCO)('porta própria da conta do paciente (MariaDB, client
     );
     expect(linhas.map((x) => Number(x['bloqueia_fechamento']))).toEqual([1, 0, 1]);
     expect(linhas.every((x) => x['responsavel_usuario_id'] === null)).toBe(true);
+    // Os tipos de fábrica (migração, que pode rodar de novo) e o tipo 0 do contrato, que é a pendência do próprio sistema.
+    const semente = readFileSync(
+      new URL(
+        '../../../../../db/migracoes/12_FAT/99zzc_tipos_pendencia_conta_nativos_tabelas.sql',
+        import.meta.url,
+      ),
+      'utf8',
+    );
+    await escrever(semente, []);
+    await escrever(semente, []);
+    const nativos = await lerVarias(
+      'SELECT categoria, COUNT(*) AS q FROM tipo_pendencia_conta GROUP BY categoria',
+      [],
+    );
+    expect(nativos).toHaveLength(7);
+    const doSistema = await porta.gravarSgh(c, t, (g) =>
+      g.registrarPendencia({
+        conta: ids.contaC,
+        tipo: 0,
+        descricao: 'Item sem preço na tabela',
+        bloqueante: false,
+        usuario: 'x',
+      }),
+    );
+    const [ps] = await lerVarias(
+      'SELECT tp.categoria FROM pendencia_conta p JOIN tipo_pendencia_conta tp ON tp.id = p.tipo_pendencia_conta_id WHERE p.id = ?',
+      [doSistema],
+    );
+    expect(ps!['categoria']).toBe('outra');
     await escrever("UPDATE conta_hospitalar SET situacao = 'enviada' WHERE id = ?", [ids.contaC]);
     const recusada = await erroDe(
       porta.gravarSgh(c, t, (g) =>

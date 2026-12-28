@@ -344,6 +344,13 @@ const SELECAO_ITEM = `
     LEFT JOIN usuario uc ON uc.id = ci.criado_por
     LEFT JOIN usuario ua ON ua.id = ci.alterado_por`;
 
+/** As situações do item que o total da conta não soma (as mesmas de totalDosItens). */
+const FORA_DO_TOTAL: Readonly<Record<string, string>> = {
+  estornado: 'Excluído da conta',
+  transferido: 'Transferido para outra conta',
+  sem_cobranca: 'Sem cobrança',
+};
+
 function itemDaConta(x: Linha, fuso: string): ItemConta {
   const tipo = tipoDaTela(texto(x['tipo_item']));
   const quando = x['realizado_em'] instanceof Date ? civil(x['realizado_em'], fuso) : null;
@@ -373,6 +380,7 @@ function itemDaConta(x: Linha, fuso: string): ItemConta {
     noPacote,
     pacoteRotulo: noPacote ? 'Incluído no pacote' : 'Fora de pacote',
     conferidoPor: texto(x['situacao']) === 'conferido' ? texto(x['alterado_por_login']) : '',
+    foraDoTotal: FORA_DO_TOTAL[texto(x['situacao'])] ?? '',
     usuario: texto(x['lancado_por']),
     sigtap: null,
   };
@@ -776,7 +784,7 @@ export class PortaFaturamentoPropria implements PortaFaturamento {
         total: n(total?.['n']),
         pagina: o.pagina,
         porPagina: o.porPagina,
-        somaPagina: r2(itens.reduce((s, i) => s + i.valor, 0)),
+        somaPagina: r2(itens.reduce((s, i) => s + (i.foraDoTotal ? 0 : i.valor), 0)),
         regua,
       };
     });
@@ -1505,10 +1513,15 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghFaturamento {
       if (naConta)
         throw recusa(naConta.codigo, naConta.mensagem, naConta.campos ? { campos: naConta.campos } : {});
       // Tipo de pendência: cadastro da rede inteira.
-      const tipo = await tx.uma<Linha>(
-        'SELECT id, controle FROM tipo_pendencia_conta WHERE id = ? AND ativo = 1',
-        [p.tipo],
-      );
+      // O tipo 0 é a pendência do próprio sistema: fica na categoria "outra".
+      const tipo = p.tipo
+        ? await tx.uma<Linha>('SELECT id, controle FROM tipo_pendencia_conta WHERE id = ? AND ativo = 1', [
+            p.tipo,
+          ])
+        : await tx.uma<Linha>(
+            "SELECT id, controle FROM tipo_pendencia_conta WHERE categoria = 'outra' AND ativo = 1 ORDER BY codigo = 'outra' DESC, id LIMIT 1",
+            [],
+          );
       if (!tipo)
         throw recusa('tipo-pendencia-inexistente', 'O tipo de pendência não existe ou está inativo.', {
           campos: ['tipo'],
@@ -1516,7 +1529,7 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghFaturamento {
       return tx.incluir('pendencia_conta', {
         estabelecimento_id: est,
         conta_hospitalar_id: conta.id,
-        tipo_pendencia_conta_id: p.tipo,
+        tipo_pendencia_conta_id: n(tipo['id']),
         descricao: p.descricao,
         bloqueia_fechamento: pendenciaBloqueiaFechamento(texto(tipo['controle']), p.bloqueante) ? 1 : 0,
         inicio_em: agora(),
