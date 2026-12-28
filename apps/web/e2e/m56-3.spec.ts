@@ -195,7 +195,7 @@ test.describe('operadora própria, etapa 3: cobrança e mensalidades @M56.3', ()
       const rj = page.getByTestId('operadora-reajustes');
       await escolher(rj.getByTestId('reajuste-contrato-escolha'), { rotulo: new RegExp(numero) });
       const fr = page.getByTestId('form-reajuste');
-      await fr.getByLabel('Competência do reajuste (AAAA-MM)').fill(reajuste);
+      await fr.getByLabel('Competência do reajuste', { exact: true }).fill(reajuste);
       await fr.getByLabel('Percentual (%)').fill('7,5');
       await fr.getByLabel('Percentual máximo autorizado pela ANS (%)').fill('6,91');
       await fr.getByLabel('Ofício ou resolução da ANS').fill('Ofício sintético 1');
@@ -214,7 +214,7 @@ test.describe('operadora própria, etapa 3: cobrança e mensalidades @M56.3', ()
       const ms = page.getByTestId('operadora-mensalidades');
       await escolher(ms.getByTestId('mensalidades-contrato-escolha'), { rotulo: new RegExp(numero) });
       for (const c of [c3, c1, c2]) {
-        await ms.getByLabel('Competência (AAAA-MM)').fill(c);
+        await ms.getByLabel('Competência', { exact: true }).fill(c);
         await page.getByTestId('mensalidades-previa').click();
         await expect(page.getByTestId('previa-resumo')).toContainText('1 mensalidade(s), total R$ 320,73');
         if (c === c3) {
@@ -226,7 +226,7 @@ test.describe('operadora própria, etapa 3: cobrança e mensalidades @M56.3', ()
         await expect(page.getByTestId('mensagem-mensalidades')).toContainText('1 mensalidade(s)');
       }
       // A segunda geração não repete.
-      await ms.getByLabel('Competência (AAAA-MM)').fill(c3);
+      await ms.getByLabel('Competência', { exact: true }).fill(c3);
       await page.getByTestId('mensalidades-previa').click();
       await expect(page.getByTestId('previa-resumo')).toContainText(
         '0 mensalidade(s), total R$ 0,00; 1 já gerada(s)',
@@ -316,7 +316,7 @@ test.describe('operadora própria, etapa 3: cobrança e mensalidades @M56.3', ()
         rotulo: /Dependente Sintético da Cobrança/,
       });
       const fl = page.getByTestId('form-lancamento');
-      await fl.getByLabel('Competência (AAAA-MM)').fill(c3);
+      await fl.getByLabel('Competência', { exact: true }).fill(c3);
       await fl.getByLabel('Vencimento').fill(`10/${c3.slice(5, 7)}/${c3.slice(0, 4)}`);
       await fl.getByLabel('Vencimento').press('Tab');
       await fl.getByLabel('Valor do evento (R$)').fill('250');

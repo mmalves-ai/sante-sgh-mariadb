@@ -96,7 +96,7 @@ test.describe('Pagamento no balcão e franquia na cobrança @C2-116 @fase7', () 
     await lc.getByLabel('Franquia de um evento').check();
     const fl = page.getByTestId('form-lancamento');
     await expect(page.getByTestId('lancamento-data-evento')).toBeVisible();
-    await fl.getByLabel('Competência (AAAA-MM)').fill('2026-12');
+    await fl.getByLabel('Competência', { exact: true }).fill('2026-12');
     await fl.getByLabel('Vencimento').fill('10/12/2026');
     await fl.getByLabel('Vencimento').press('Tab');
     await fl.getByLabel('Valor do evento (R$)').fill('80');

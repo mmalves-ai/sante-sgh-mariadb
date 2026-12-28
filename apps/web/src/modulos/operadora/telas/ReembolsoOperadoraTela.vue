@@ -758,12 +758,7 @@ async function gravarRegra() {
           :rotulo="t('operadoraReembolso.novo.data')"
           data-testid="novo-data"
         />
-        <SanteCampoTexto
-          id="novo-alta"
-          v-model="novo.dataAlta"
-          :max-bytes="10"
-          :rotulo="t('operadoraReembolso.novo.alta')"
-        />
+        <CampoData id="novo-alta" v-model="novo.dataAlta" :rotulo="t('operadoraReembolso.novo.alta')" />
         <SanteCampoTexto
           id="novo-nf"
           v-model="novo.numeroDocumentoFiscal"
@@ -901,12 +896,7 @@ async function gravarRegra() {
           :opcoes="bMun.opcoes.value"
           data-testid="tab-mun"
         />
-        <SanteCampoTexto
-          id="tab-inicio"
-          v-model="tab.inicio"
-          :max-bytes="10"
-          :rotulo="t('operadoraReembolso.tabelas.inicio')"
-        />
+        <CampoData id="tab-inicio" v-model="tab.inicio" :rotulo="t('operadoraReembolso.tabelas.inicio')" />
         <SanteCampoTexto
           id="tab-proc-busca"
           v-model="bProc.termo.value"

@@ -31,4 +31,19 @@ describe('CampoData', () => {
       );
     expect(culpados).toEqual([]);
   });
+
+  it('nenhuma tela da operadora recebe a data num campo de texto comum', () => {
+    const pasta = import.meta.dirname;
+    // Pendente: a tela comercial ainda tem datas em campo de texto; ao convertê-la, tire-a daqui.
+    const pendentes = ['telas/ComercialOperadoraTela.vue'];
+    const culpados = readdirSync(pasta, { recursive: true, encoding: 'utf8' })
+      .filter((f) => f.endsWith('.vue') && !pendentes.includes(f))
+      .flatMap((f) =>
+        [...readFileSync(`${pasta}/${f}`, 'utf8').matchAll(/<SanteCampoTexto\b[^>]*?v-model="([^"]+)"/g)]
+          .map((m) => m[1] ?? '')
+          .filter((v) => /(^|\.)(data([A-Z]\w*)?|inicio|fim|nascimento|\w+Em)$/.test(v))
+          .map((v) => `${f}: ${v}`),
+      );
+    expect(culpados).toEqual([]);
+  });
 });
