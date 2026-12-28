@@ -2,7 +2,7 @@
 // /sadt/laboratorio/interfaces. A equipe do laboratório vê a lista com o que está pendente (interface sem códigos,
 // resultado com erro), cadastra a interface com o equipamento no mesmo formulário (a regra confere na hora: de mão única
 // não envia lista de trabalho, e o botão só libera com tudo certo), inclui o código do exame e do analito no equipamento
-// e reprocessa a mensagem que ficou em erro. As rotas /api/sadt/interfaces-equipamento exigem o banco próprio e o E2E
+// e a biomédica, que digita resultado, reprocessa a mensagem que ficou em erro. As rotas /api/sadt/interfaces-equipamento exigem o banco próprio e o E2E
 // roda com a fonte sintética (sem núcleo): as respostas são simuladas pelo Playwright com massa SINTÉTICA. O efeito no
 // banco (interface e equipamento gravados juntos, pedido na fila só com a amostra e os códigos, resultado convertido e
 // marcado como vindo da interface, mensagem sem duplicar e reprocessada) está em
@@ -232,8 +232,16 @@ test.describe('Interfaces de equipamento do laboratório @F3.5-07 @fase3', () =>
       corpo: { analito: 701, codigo: 'GLU', fator: 10, casas: null },
     });
 
-    // A mensagem em erro mostra a pendência por código e é reprocessada depois do de-para.
+    // A mensagem em erro mostra a pendência por código; quem só cadastra não reprocessa o resultado.
     await expect(page.getByTestId('mensagem-71')).toContainText('codigo-sem-de-para:GLU');
+    await expect(page.getByTestId('mensagem-reprocessar-71')).toHaveCount(0);
+
+    // Quem digita resultado reprocessa a mensagem depois do de-para e não altera o cadastro da interface.
+    await entrar(page, 'SINT.BIOMEDICO');
+    await page.goto('/sadt/laboratorio/interfaces');
+    await expect(page.getByTestId('tela-interfaces')).toBeVisible();
+    await expect(page.getByTestId('interface-nova')).toHaveCount(0);
+    await page.getByTestId('interface-abrir-1').click();
     await page.getByTestId('mensagem-reprocessar-71').click();
     await expect(page.getByTestId('mensagem-reprocessar-71')).toHaveCount(0);
     await expect(page.getByTestId('interface-erros-1')).toHaveCount(0);

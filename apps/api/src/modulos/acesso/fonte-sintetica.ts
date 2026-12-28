@@ -3624,6 +3624,26 @@ export const CONTAS_SINTETICAS: Readonly<Record<string, ContaSintetica>> = {
       ),
     },
   },
+  /**
+   * O responsável técnico do laboratório: cuida do catálogo do diagnóstico (postos de coleta, autoliberação) e lê as
+   * amostras e os resultados, sem digitar nem liberar (isso é da biomédica). No fim do mapa: o ID sintético é a posição.
+   */
+  'SINT.RESPTEC.LAB': {
+    senha: SENHA_SINTETICA,
+    criptografada: true,
+    ativo: true,
+    bloqueado: false,
+    senhaAlteradaEm: new Date(),
+    concessoes: {
+      grupo: 'LABORATORIO_RESPTEC',
+      opcoesGrupo: [
+        ...new Set([
+          ...opcoesDaArea('sadt'),
+          ...opcoesDasPermissoes('sadt.amostra.ler', 'sadt.resultado.ler'),
+        ]),
+      ],
+    },
+  },
 };
 
 /** M59.2: as contas sintéticas que a identidade em memória (credencial forte e segundo fator) conhece. */

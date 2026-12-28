@@ -134,3 +134,17 @@ describe('laboratório de apoio: permissões do pessoal do laboratório (C1-092)
     expect(p).not.toContain('sadt.apoio.conferir');
   });
 });
+
+describe('perfis sintéticos do laboratório', () => {
+  it('o responsável técnico cadastra e lê, sem digitar nem liberar; a biomédica faz o contrário', () => {
+    const responsavel = permissoesDa('SINT.RESPTEC.LAB');
+    expect(responsavel).toEqual(
+      expect.arrayContaining(['sadt.catalogo.editar', 'sadt.amostra.ler', 'sadt.resultado.ler']),
+    );
+    expect(responsavel).not.toContain('sadt.resultado.liberar');
+    expect(responsavel).not.toContain('sadt.resultado.digitar');
+    const biomedica = permissoesDa('SINT.BIOMEDICO');
+    expect(biomedica).toEqual(expect.arrayContaining(['sadt.resultado.liberar', 'sadt.resultado.digitar']));
+    expect(biomedica).not.toContain('sadt.catalogo.editar');
+  });
+});

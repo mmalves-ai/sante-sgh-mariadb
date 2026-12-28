@@ -39,6 +39,7 @@ async function simularLaudos(page: Page) {
   const modelos = [
     {
       id: 7,
+      versao: 1,
       codigo: 'ECO-N',
       nome: 'Ecocardiograma normal (sintético)',
       tipo: 'normal',

@@ -30,7 +30,7 @@ const BOTOES: readonly (readonly [string, RegExp, string])[] = [
   ['sadt/telas/RecoletasTela.vue', /"pedir"|"cancelar\(/, 'sadt.amostra.rejeitar'],
   ['sadt/telas/RecoletasTela.vue', /"aliquotar"/, 'sadt.amostra.receber'],
   ['sadt/telas/RecoletasTela.vue', /"reimprimir"|"coletar\(/, 'sadt.amostra.coletar'],
-  ['sadt/telas/LaudoModelosTela.vue', /"novo"|modelo-salvar|"editar\(/, 'sadt.laudo.criar'],
+  ['sadt/telas/LaudoModelosTela.vue', /"novo"|modelo-salvar/, 'sadt.laudo.criar'],
   ['sadt/telas/OrcamentosTela.vue', /"gravar"/, 'sadt.orcamento.criar'],
   ['sadt/telas/OrcamentosTela.vue', /"converter\(|"verAtendimentos\(o\.id\)"/, 'sadt.orcamento.converter'],
   [
@@ -64,7 +64,7 @@ const BOTOES: readonly (readonly [string, RegExp, string])[] = [
   ],
   [
     'sadt/componentes/ProcedimentosExame.vue',
-    /"preencher\(p\)"|"novaVersao\(|"novo"|salvar-procedimento|"gravar\(/,
+    /"novaVersao\(|"novo"|salvar-procedimento|"gravar\(/,
     'sadt.catalogo.editar',
   ],
   [

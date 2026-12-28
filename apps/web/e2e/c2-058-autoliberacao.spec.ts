@@ -1,7 +1,7 @@
 // E2E @C2-058 (F8, 05-SADT linha 11): autoliberação do resultado pelo caminho da tela /sadt/autoliberacao. O
 // responsável técnico cadastra a regra do exame (faixa do analito e variação máxima contra o anterior), o limite de
 // delta check e a substância interferente; a fila de conferência mostra, por paciente, o resultado retido com o motivo
-// (Delta check, Interferente) e "Conferir e liberar" o tira da fila. As rotas /api/sadt/autoliberacao exigem o banco
+// (Delta check, Interferente) e "Conferir e liberar", da biomédica, o tira da fila. As rotas /api/sadt/autoliberacao exigem o banco
 // próprio e o E2E roda com a fonte sintética (sem núcleo): as respostas são simuladas pelo Playwright com massa
 // SINTÉTICA. A avaliação na digitação (dentro da faixa sai autoliberado; acima do limite de delta vai para a
 // conferência) e o que fica no banco estão em apps/api/src/modulos/sadt/aplicacao/autoliberacao.int.spec.ts.
@@ -104,7 +104,7 @@ test.describe('Autoliberação de resultados @C2-058 @fase7', () => {
       return json(rota, { codigo: 'nao-simulado' }, 500);
     });
 
-    await entrar(page, 'SINT.BIOMEDICO'); // a bancada técnica do laboratório (sadt.resultado.ler)
+    await entrar(page, 'SINT.RESPTEC.LAB'); // edita o catálogo e lê os resultados
     await page.goto('/sadt/autoliberacao');
     await expect(page.getByTestId('autoliberacao')).toBeVisible();
     await semViolacaoAxe(page, '/sadt/autoliberacao');
@@ -173,7 +173,17 @@ test.describe('Autoliberação de resultados @C2-058 @fase7', () => {
       corpo: { exame: 501, substancia: 'HEMOLISE', efeito: 'variavel', bloqueia: true },
     });
 
-    // Conferência: "Conferir e liberar" tira o retido da fila.
+    // Quem cadastra não libera: o botão da fila é de quem tem o direito de liberar o resultado.
+    await page.getByTestId('autolib-aba-fila').click();
+    await expect(page.getByTestId('autolib-retido')).toHaveCount(2);
+    await expect(page.getByTestId('autolib-liberar')).toHaveCount(0);
+
+    // Conferência pela biomédica, que não altera o cadastro: "Conferir e liberar" tira o retido da fila.
+    await entrar(page, 'SINT.BIOMEDICO');
+    await page.goto('/sadt/autoliberacao');
+    await page.getByTestId('autolib-aba-regras').click();
+    await expect(page.getByTestId('regra-item')).toHaveCount(1);
+    await expect(page.getByTestId('regra-incluir')).toHaveCount(0);
     await page.getByTestId('autolib-aba-fila').click();
     await page.getByTestId('autolib-liberar').first().click();
     await expect(page.getByTestId('autolib-mensagem')).toBeVisible();

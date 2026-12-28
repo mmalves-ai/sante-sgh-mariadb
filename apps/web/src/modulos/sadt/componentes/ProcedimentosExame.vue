@@ -58,8 +58,11 @@ const erro = ref('');
 const aviso = ref('');
 const doc = reactive<Linha>({});
 const aberto = computed(() => doc['codigoDocumento'] !== undefined);
+/** Quem só lê o catálogo abre o documento e lê o conteúdo inteiro, com os campos travados. */
 const editavel = computed(
-  () => !doc['id'] || doc['situacao'] === 'rascunho' || doc['situacao'] === 'em_revisao',
+  () =>
+    podePermissao('sadt.catalogo.editar') &&
+    (!doc['id'] || doc['situacao'] === 'rascunho' || doc['situacao'] === 'em_revisao'),
 );
 const dia = (v: unknown) => (v ? String(v).slice(0, 10) : '');
 const hoje = () => {
@@ -152,7 +155,7 @@ async function gravar(situacao?: string) {
         {{ p['codigoDocumento'] }} · {{ p['titulo'] }} · {{ T.versao }} {{ p['versaoDocumento'] }} ·
         <strong>{{ SITUACAO[String(p['situacao'])] }}</strong>
         <span v-if="p['aprovadoEm']"> · {{ T.aprovadoPor }} {{ dia(p['aprovadoEm']) }}</span>
-        <SanteBotao v-if="podePermissao('sadt.catalogo.editar')" :rotulo="T.editar" @acionar="preencher(p)" />
+        <SanteBotao :rotulo="T.editar" data-testid="abrir-procedimento" @acionar="preencher(p)" />
         <template v-if="p['situacao'] === 'aprovado'">
           <SanteBotao
             v-if="podePermissao('sadt.catalogo.editar')"

@@ -4,7 +4,7 @@
 // formulário ao lado. O alcance do modelo é o exame, o setor ou todos; os campos variáveis ({{campo}}) aparecem na
 // hora, enquanto o texto é escrito. O modelo se desativa, nunca se apaga.
 import { camposDoModelo } from '@sgh/dominio-sadt';
-import { SanteBotao, SanteSelecao } from '@sgh/ui';
+import { SanteAlerta, SanteBotao, SanteSelecao } from '@sgh/ui';
 import { computed, reactive, ref } from 'vue';
 import { RouterLink } from 'vue-router';
 import {
@@ -15,7 +15,7 @@ import {
   salvarModeloDeLaudo,
 } from '../api-laudo-redacao.js';
 import { pode as podePermissao } from '../../../casca/sessao/pode.js';
-import { novaChave } from '../api-sadt.js';
+import { codigoDaRecusa, novaChave } from '../api-sadt.js';
 import ErroSadt from '../componentes/ErroSadt.vue';
 import SoConsulta from '../componentes/SoConsulta.vue';
 
@@ -36,6 +36,7 @@ const M = {
   ativo: 'Ativo',
   inativo: 'Inativo',
   editar: 'Editar',
+  abrir: 'Abrir',
   todosExames: 'Todos os exames',
   todosSetores: 'Todos os setores',
   codigo: 'Código',
@@ -54,6 +55,8 @@ const M = {
   modeloAtivo: 'Ativo (aparece na redação do laudo)',
   salvar: 'Salvar modelo',
   salvo: 'Modelo gravado.',
+  conflito:
+    'Outra pessoa alterou este modelo depois que você o abriu, e a sua gravação não foi feita. A lista já foi atualizada e o que você digitou continua na ficha: copie o que quiser manter, clique em Editar no modelo e grave de novo.',
   faltaCodigo: 'Informe o código.',
   faltaNome: 'Informe o nome (ao menos 2 letras).',
   faltaTexto: 'Escreva o texto do modelo.',
@@ -70,6 +73,9 @@ const dados = ref<ModelosDeLaudo | null>(null);
 const erro = ref<unknown>(null);
 const mensagem = ref<string | null>(null);
 const gravando = ref(false);
+const conflito = ref(false);
+// Quem só lê os laudos abre o modelo e lê o texto inteiro, com a ficha travada.
+const podeGravar = computed(() => podePermissao('sadt.laudo.criar'));
 const f = reactive({
   id: null as number | null,
   versao: null as number | null,
@@ -130,6 +136,7 @@ function novo(): void {
     texto: '',
     ativo: true,
   });
+  conflito.value = false;
   mensagem.value = null;
 }
 function editar(m: ModeloDeLaudo): void {
@@ -146,11 +153,13 @@ function editar(m: ModeloDeLaudo): void {
     texto: m.texto,
     ativo: m.ativo,
   });
+  conflito.value = false;
   mensagem.value = null;
 }
 async function salvar(): Promise<void> {
-  if (falta.value) return;
+  if (falta.value || !podeGravar.value) return;
   erro.value = null;
+  conflito.value = false;
   mensagem.value = null;
   gravando.value = true;
   try {
@@ -175,7 +184,11 @@ async function salvar(): Promise<void> {
     await carregar();
     f.versao = dados.value?.itens.find((m) => m.id === r.id)?.versao ?? null;
   } catch (x) {
-    erro.value = x;
+    if (codigoDaRecusa(x) === 'conflito-versao') {
+      // Sem reler a lista, o Editar devolveria a versão velha e o conflito se repetiria a cada tentativa.
+      conflito.value = true;
+      await carregar();
+    } else erro.value = x;
   } finally {
     gravando.value = false;
   }
@@ -198,6 +211,9 @@ void carregar();
       />
     </div>
     <ErroSadt v-if="erro" :erro="erro" />
+    <div v-if="conflito" role="alert" data-testid="modelo-conflito">
+      <SanteAlerta variante="alerta" :texto="M.conflito" />
+    </div>
     <p v-if="mensagem" role="status" data-testid="modelo-mensagem">{{ mensagem }}</p>
     <div v-if="dados" class="colunas">
       <div class="lista">
@@ -211,7 +227,7 @@ void carregar();
               <th scope="col">{{ M.colDono }}</th>
               <th scope="col">{{ M.colSituacao }}</th>
               <th scope="col">
-                <span class="so-leitor">{{ M.editar }}</span>
+                <span class="so-leitor">{{ podeGravar ? M.editar : M.abrir }}</span>
               </th>
             </tr>
           </thead>
@@ -224,8 +240,7 @@ void carregar();
               <td>{{ m.ativo ? M.ativo : M.inativo }}</td>
               <td>
                 <SanteBotao
-                  v-if="podePermissao('sadt.laudo.criar')"
-                  :rotulo="M.editar"
+                  :rotulo="podeGravar ? M.editar : M.abrir"
                   :data-testid="`modelo-editar-${m.id}`"
                   @acionar="editar(m)"
                 />
@@ -234,19 +249,47 @@ void carregar();
           </tbody>
         </table>
       </div>
-      <form class="ficha" data-testid="modelo-ficha" @submit.prevent="salvar">
+      <form
+        v-if="podeGravar || f.id !== null"
+        class="ficha"
+        data-testid="modelo-ficha"
+        @submit.prevent="salvar"
+      >
         <div class="linha">
           <label
-            >{{ M.codigo }} <input v-model="f.codigo" maxlength="30" data-testid="modelo-codigo"
+            >{{ M.codigo }}
+            <input v-model="f.codigo" :readonly="!podeGravar" maxlength="30" data-testid="modelo-codigo"
           /></label>
-          <label>{{ M.nome }} <input v-model="f.nome" maxlength="150" data-testid="modelo-nome" /></label>
+          <label
+            >{{ M.nome }}
+            <input v-model="f.nome" :readonly="!podeGravar" maxlength="150" data-testid="modelo-nome"
+          /></label>
         </div>
         <div class="linha">
-          <SanteSelecao v-model="f.tipo" :rotulo="M.tipo" :opcoes="opTipos" data-testid="modelo-tipo" />
-          <SanteSelecao v-model="f.exame" :rotulo="M.exame" :opcoes="opExames" data-testid="modelo-exame" />
-          <SanteSelecao v-model="f.setor" :rotulo="M.setor" :opcoes="opSetores" data-testid="modelo-setor" />
+          <SanteSelecao
+            v-model="f.tipo"
+            :rotulo="M.tipo"
+            :opcoes="opTipos"
+            :desabilitado="!podeGravar"
+            data-testid="modelo-tipo"
+          />
+          <SanteSelecao
+            v-model="f.exame"
+            :rotulo="M.exame"
+            :opcoes="opExames"
+            :desabilitado="!podeGravar"
+            data-testid="modelo-exame"
+          />
+          <SanteSelecao
+            v-model="f.setor"
+            :rotulo="M.setor"
+            :opcoes="opSetores"
+            :desabilitado="!podeGravar"
+            data-testid="modelo-setor"
+          />
           <label
-            >{{ M.atalho }} <input v-model="f.atalho" maxlength="30" data-testid="modelo-atalho"
+            >{{ M.atalho }}
+            <input v-model="f.atalho" :readonly="!podeGravar" maxlength="30" data-testid="modelo-atalho"
           /></label>
         </div>
         <label>
@@ -258,18 +301,19 @@ void carregar();
           />
           {{ M.pessoal }}
         </label>
-        <small v-if="f.id !== null">{{ M.donoFixo }}</small>
-        <small v-else-if="!dados.temProfissional">{{ M.semProfissional }}</small>
+        <small v-if="podeGravar && f.id !== null">{{ M.donoFixo }}</small>
+        <small v-else-if="podeGravar && !dados.temProfissional">{{ M.semProfissional }}</small>
         <label
           >{{ M.textoModelo }}
-          <textarea v-model="f.texto" rows="12" data-testid="modelo-texto" />
+          <textarea v-model="f.texto" :readonly="!podeGravar" rows="12" data-testid="modelo-texto" />
         </label>
-        <small>{{ M.dica }}</small>
+        <small v-if="podeGravar">{{ M.dica }}</small>
         <p role="note" data-testid="modelo-campos">
           {{ campos.length ? M.campos.replace('{c}', campos.join(', ')) : M.semCampos }}
         </p>
         <label
-          ><input v-model="f.ativo" type="checkbox" data-testid="modelo-ativo" /> {{ M.modeloAtivo }}</label
+          ><input v-model="f.ativo" :disabled="!podeGravar" type="checkbox" data-testid="modelo-ativo" />
+          {{ M.modeloAtivo }}</label
         >
         <div class="linha">
           <SanteBotao
@@ -279,7 +323,7 @@ void carregar();
             :desabilitado="gravando || falta !== null"
             data-testid="modelo-salvar"
           />
-          <span v-if="falta" role="note" data-testid="modelo-falta">{{ falta }}</span>
+          <span v-if="podeGravar && falta" role="note" data-testid="modelo-falta">{{ falta }}</span>
         </div>
       </form>
     </div>
