@@ -14,7 +14,7 @@ import type {
   MovimentoDoBloco,
   MovimentoNoBloco,
 } from './tipos.js';
-import type { MomentoChecklist } from '@sgh/contratos';
+import type { ListaChecklist, MomentoChecklist } from '@sgh/contratos';
 import type { ContextoPortaM18, PortaGravacaoM18 } from '../exames/public-api.js';
 
 export const PORTA_BLOCO_SEGURO = Symbol('PORTA_BLOCO_SEGURO');
@@ -66,6 +66,11 @@ export interface GravadorBlocoSeguro {
 
 export interface PortaBlocoSeguro extends PortaGravacaoM18<GravadorBlocoSeguro> {
   dominios(c: ContextoPortaM18): Promise<DominiosRastreio>;
+  /** O modelo do checklist que vale no hospital e os das cirurgias pedidas (pelo número gravado no checklist). */
+  listasChecklist(
+    c: ContextoPortaM18,
+    pedidas: readonly number[],
+  ): Promise<{ readonly vigente: ListaChecklist; readonly porId: ReadonlyMap<number, ListaChecklist> }>;
   checklist(c: ContextoPortaM18, agendamento: number): Promise<ChecklistDaCirurgia | null>;
   checklists(c: ContextoPortaM18, agendamentos: readonly number[]): Promise<Map<number, ChecklistDaCirurgia>>;
   movimentos(c: ContextoPortaM18, agendamento: number): Promise<MovimentoDoBloco[]>;
@@ -87,6 +92,7 @@ export const METODOS_PORTA_BLOCO_SEGURO: ReadonlySet<string> = new Set([
   'executar',
   'gravarSgh',
   'dominios',
+  'listasChecklist',
   'checklist',
   'checklists',
   'movimentos',

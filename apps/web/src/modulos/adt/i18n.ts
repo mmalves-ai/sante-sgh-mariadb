@@ -84,7 +84,13 @@ export const mensagensAdt = {
   senhaConfirma: 'Sua senha (confirmação)',
   minutos: '{n} min',
   horasMinutos: '{h} h {m} min',
-  resumo: { titulo: 'Internação {reg}', atalhos: 'Outras telas desta internação' },
+  resumo: {
+    titulo: 'Internação {reg}',
+    atalhos: 'Outras telas desta internação',
+    plano: 'O plano cobre: {tipo}',
+    origem: 'Veio de: {origem}',
+    nivel: 'Nível de cuidado na admissão: {nivel}',
+  },
   acoes: {
     guias: 'Guias',
     registros: 'Diagnósticos e acidente',

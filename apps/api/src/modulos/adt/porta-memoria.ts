@@ -1196,6 +1196,8 @@ export class PortaAdtMemoria implements PortaAdt {
       cid: CIDS.find((x) => x.id === i.cid)?.codigo ?? null,
       medicoSolicitante: MEDICOS.find((m) => m.vinculo === i.solicitante)?.nome ?? '',
       acomodacaoPlano: i.plano,
+      origem: i.origem,
+      nivelCuidado: i.nivelCuidado,
       matricula: i.matricula,
       validadeCarteira: i.validadeCarteira,
       carater: i.carater,

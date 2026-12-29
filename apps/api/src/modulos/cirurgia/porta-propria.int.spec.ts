@@ -349,7 +349,10 @@ afterAll(async () => {
   await nucleo.encerrar();
 });
 
-const amanha = () => new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+/** O dia no hospital (à noite o dia UTC já é o seguinte). */
+const diaNoHospital = (mais = 0) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(Date.now() + mais);
+const amanha = () => diaNoHospital(86_400_000);
 const entradaAgendar = (hora: string, extra: Record<string, unknown> = {}) => ({
   sala: m.sala,
   data: amanha(),
@@ -518,7 +521,7 @@ describe.skipIf(SEM_BANCO)('porta própria do centro cirúrgico (f22_o3)', () =>
     expect(a!['situacao']).toBe('cancelado');
     expect(a!['cancelado_em']).not.toBeNull();
     expect(a!['motivo_suspensao_cirurgia_id']).not.toBeNull();
-    const hoje = new Date().toISOString().slice(0, 10);
+    const hoje = diaNoHospital();
     expect((await porta.cancelados(ctx(m.est), hoje, amanha())).itens.map((x) => x.id)).toContain(id);
   });
 
@@ -645,7 +648,7 @@ describe.skipIf(SEM_BANCO)('porta própria do centro cirúrgico (f22_o3)', () =>
         portal: { acesso, paciente: `PACIENTE INFORMADO ${P}`, nascimento: '1980-02-03' },
       }),
     );
-    const doPortal = await porta.estadosDoPortal(ctx(m.est), acesso, new Date().toISOString().slice(0, 10));
+    const doPortal = await porta.estadosDoPortal(ctx(m.est), acesso, diaNoHospital());
     expect(doPortal.map((x) => x.id)).toContain(id);
     expect(doPortal.find((x) => x.id === id)).toMatchObject({
       estado: 'solicitado',

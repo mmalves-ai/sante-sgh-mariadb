@@ -34,9 +34,8 @@ import {
   esquemaExcecaoIncisao,
   esquemaMoverPacienteBloco,
   EVENTOS_AUDITAVEIS,
-  LISTA_CHECKLIST_VIGENTE,
   type LinhaQuadroBloco,
-  listaChecklist,
+  type ListaChecklist,
   LOCAIS_BLOCO,
   MOMENTOS_CHECKLIST,
   type MovimentoBlocoResposta,
@@ -222,9 +221,13 @@ export class BlocoSeguroController {
       this.cirurgia.nomesProcedimentos(s.porta, [...new Set(itens.map((a) => a.procedimento))]),
       apoio.gravacao(s, extras),
     ]);
+    const listas = await this.porta.listasChecklist(
+      s.porta,
+      [...checklists.values()].map((k) => k.lista),
+    );
     const linhas: LinhaQuadroBloco[] = itens.map((a) => {
       const k = checklists.get(a.id) ?? null;
-      const lista = (k && listaChecklist(k.lista)) || LISTA_CHECKLIST_VIGENTE;
+      const lista = (k && listas.porId.get(k.lista)) || listas.vigente;
       const m = movs.get(a.id) ?? [];
       const r = estadoDoRastreio(m);
       const sit = situacoes.get(a.id);
@@ -321,8 +324,13 @@ export class BlocoSeguroController {
 
   // ── Checklist ──────────────────────────────────────────────────────────────────────────────────────────────────
 
-  private checklistResposta(k: ChecklistDaCirurgia | null): ChecklistResposta {
-    const lista = (k && listaChecklist(k.lista)) || LISTA_CHECKLIST_VIGENTE;
+  /** Os itens do checklist aberto (a versão em que nasceu) ou, sem ele, os do modelo que vale hoje. */
+  private async listaDe(s: SessaoCadastro, k: ChecklistDaCirurgia | null): Promise<ListaChecklist> {
+    const l = await this.porta.listasChecklist(s.porta, k ? [k.lista] : []);
+    return (k && l.porId.get(k.lista)) || l.vigente;
+  }
+
+  private checklistResposta(k: ChecklistDaCirurgia | null, lista: ListaChecklist): ChecklistResposta {
     const conf = k?.confirmacoes ?? [];
     const v = vigentes(conf);
     const alertas = new Set(alertasDoChecklist(lista, conf).map((i) => i.codigo));
@@ -398,7 +406,7 @@ export class BlocoSeguroController {
     ]);
     return {
       contexto,
-      checklist: this.checklistResposta(k),
+      checklist: this.checklistResposta(k, await this.listaDe(s, k)),
       carater: estados.get(c.agendamento)?.carater ?? null,
       trava,
       agora,
@@ -446,7 +454,7 @@ export class BlocoSeguroController {
           if (ja.checklist !== k?.id) throw recusaBloco('chave-reutilizada');
           return { id: ja.id };
         }
-        const lista = (k && listaChecklist(k.lista)) || LISTA_CHECKLIST_VIGENTE;
+        const lista = await this.listaDe(s, k);
         const pode = podeConfirmar(k, e.momento);
         if (!pode.ok) throw recusaBloco(pode.codigo);
         const doMomento = new Map(itensDoMomento(lista, e.momento).map((i) => [i.codigo, i]));
@@ -518,7 +526,7 @@ export class BlocoSeguroController {
         const k = await g.checklist(id);
         if (!k) throw recusaBloco('checklist-itens-pendentes');
         if (k.versao !== e.versaoVista) throw recusaBloco('checklist-mudou');
-        const lista = listaChecklist(k.lista) ?? LISTA_CHECKLIST_VIGENTE;
+        const lista = await this.listaDe(s, k);
         const ok = conferirConclusao(lista, k, e.momento, k.confirmacoes, e.em);
         if (!ok.ok) throw recusaBloco(ok.codigo);
         await g.concluirMomento({
@@ -583,7 +591,7 @@ export class BlocoSeguroController {
             dataHora: instanteT(c.inicio),
             reg: c.reg,
             paciente: c.paciente,
-            lista: LISTA_CHECKLIST_VIGENTE.versao,
+            lista: (await this.listaDe(s, null)).versao,
             usuario: s.login,
           });
           versao = aberto.versao;

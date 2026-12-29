@@ -24,6 +24,7 @@ import {
   TABELAS_CONTA_ENTRADA,
 } from '../faturamento/conta-entrada.js';
 import {
+  type AcomodacaoPlano,
   type CorrigirPreInternacaoEntrada,
   type ChaveLeito,
   type DarAltaEntrada,
@@ -39,6 +40,8 @@ import {
   esquemaTrocarEspecialidade,
   esquemaTrocarMedico,
   type ExcluirInternacaoEntrada,
+  type NivelCuidado,
+  type OrigemInternacao,
   type PreInternarEntrada,
   dataHoraParaInstante,
 } from '@sgh/contratos';
@@ -347,6 +350,33 @@ async function procedimentoDe(
   });
 }
 
+/** O que a admissão pergunta, no vocabulário das colunas da internação (e a volta, na ficha). */
+const FORMA_ENTRADA: Readonly<Record<OrigemInternacao, string>> = {
+  pa: 'pronto_atendimento',
+  ambulatorio: 'ambulatorio',
+  transferenciaExterna: 'transferencia_externa',
+  eletiva: 'eletiva',
+  cirurgia: 'cirurgia',
+};
+const NIVEL_CUIDADO: Readonly<Record<NivelCuidado, string>> = {
+  minimo: 'minimo',
+  intermediario: 'intermediario',
+  altaDependencia: 'alta_dependencia',
+  semiIntensivo: 'semi_intensivo',
+  intensivo: 'intensivo',
+};
+const ACOMODACAO_PLANO: Readonly<Record<AcomodacaoPlano, string>> = {
+  APARTAMENTO: 'apartamento',
+  ENFERMARIA: 'enfermaria',
+};
+const codigoDe = (mapa: Readonly<Record<string, string>>, v: unknown): string | null =>
+  Object.entries(mapa).find(([, b]) => b === v)?.[0] ?? null;
+export const dadosDaAdmissao = (i: Linha | null | undefined) => ({
+  origem: codigoDe(FORMA_ENTRADA, i?.['forma_entrada']),
+  nivelCuidado: codigoDe(NIVEL_CUIDADO, i?.['nivel_cuidado_admissao']),
+  acomodacaoPlano: codigoDe(ACOMODACAO_PLANO, i?.['acomodacao_plano']) ?? '',
+});
+
 /** A internação nova; a unicidade da internação aberta por paciente (pedido de DDL do lote 03-01) vira mensagem. */
 async function incluirInternacao(tx: TxOperacao, linha: Record<string, unknown>): Promise<number> {
   try {
@@ -490,6 +520,9 @@ const internar = definirOperacao<InternarBancoEntrada, ResultadoOperacao>({
       unidade_internacao_id: n(leito['unidade_internacao_id']),
       leito_hospitalar_id: n(leito['id']),
       acomodacao_id: n(leito['acomodacao_id']),
+      forma_entrada: FORMA_ENTRADA[e.origem],
+      nivel_cuidado_admissao: e.nivelCuidado ? NIVEL_CUIDADO[e.nivelCuidado] : null,
+      acomodacao_plano: ACOMODACAO_PLANO[e.acomodacaoPlano],
       especialidade_medica_id: e.especialidade,
       medico_assistente_profissional_id: e.medicoAssistente,
       medico_solicitante_profissional_id: e.medicoSolicitante,
@@ -498,6 +531,7 @@ const internar = definirOperacao<InternarBancoEntrada, ResultadoOperacao>({
       validade_carteira: e.validadeCarteira ?? null,
       numero_guia: e.guia ?? null,
       senha_autorizacao: e.senhaConvenio ?? null,
+      autorizacao_validade: e.validadeSenha ?? null,
       diarias_autorizadas: e.diariasAutorizadas || null,
       pedido_leito_id: e.solicitacaoNir ?? null,
       cid_principal_termo_terminologia_id: e.cidPrincipal,

@@ -28,6 +28,8 @@ export const esquemaGravarSala = z
     /** Unidade assistencial do tipo centro cirúrgico. */
     unidade: id,
     centroCusto: id.nullable().default(null),
+    /** Setor da sala: sem ele a recuperação anestésica não se registra. Omitido, fica como está. */
+    setor: id.nullable().optional(),
     preparoMinutos: z.number().int().min(0).max(600).default(0),
     situacao: z.enum(['ativa', 'interditada', 'inativa']).default('ativa'),
   })
@@ -43,6 +45,7 @@ export interface SalaDoCadastro {
   readonly unidade: number | null;
   readonly unidadeNome: string | null;
   readonly centroCusto: number | null;
+  readonly setor: number | null;
   readonly preparoMinutos: number;
   readonly situacao: 'ativa' | 'interditada' | 'inativa';
 }
@@ -50,6 +53,7 @@ export interface CadastroDeSalas {
   readonly salas: readonly SalaDoCadastro[];
   readonly unidades: readonly { readonly id: number; readonly nome: string }[];
   readonly centrosCusto: readonly { readonly id: number; readonly nome: string }[];
+  readonly setores: readonly { readonly id: number; readonly nome: string }[];
 }
 
 const gravarSala = definirOperacao<GravarSalaEntrada, ResultadoOperacao>({
@@ -79,6 +83,14 @@ const gravarSala = definirOperacao<GravarSalaEntrada, ResultadoOperacao>({
         campos: ['centroCusto'],
       });
     if (
+      e.setor &&
+      !(await tx.uma(
+        'SELECT id FROM setor_funcional WHERE id = ? AND estabelecimento_id = ? AND ativo = TRUE',
+        [e.setor, est],
+      ))
+    )
+      throw recusa('setor-inexistente', 'O setor não existe ou está inativo.', { campos: ['setor'] });
+    if (
       await tx.uma('SELECT id FROM sala_cirurgica WHERE estabelecimento_id = ? AND codigo = ? AND id <> ?', [
         est,
         e.codigo,
@@ -103,6 +115,7 @@ const gravarSala = definirOperacao<GravarSalaEntrada, ResultadoOperacao>({
       descricao: e.nome,
       descricao_resumida: e.nomeCurto || null,
       centro_custo_id: e.centroCusto,
+      ...(e.setor === undefined ? {} : { setor_funcional_id: e.setor }),
       tempo_preparo_minutos: e.preparoMinutos,
       situacao: e.situacao,
     };
@@ -150,7 +163,7 @@ export class PortaSalaCirurgicaPropria {
       async (l) => {
         const salas = await l.consultar(
           `SELECT s.id, s.versao, s.codigo, s.descricao, s.descricao_resumida, u.unidade_assistencial_id, ua.nome,
-                  s.centro_custo_id, s.tempo_preparo_minutos, s.situacao
+                  s.centro_custo_id, s.setor_funcional_id, s.tempo_preparo_minutos, s.situacao
              FROM sala_cirurgica s
              LEFT JOIN unidade_cirurgica u ON u.id = s.unidade_cirurgica_id
              LEFT JOIN unidade_assistencial ua ON ua.id = u.unidade_assistencial_id
@@ -169,11 +182,15 @@ export class PortaSalaCirurgicaPropria {
             unidade: nn(s['unidade_assistencial_id']),
             unidadeNome: s['nome'] === null ? null : String(s['nome']),
             centroCusto: nn(s['centro_custo_id']),
+            setor: nn(s['setor_funcional_id']),
             preparoMinutos: n(s['tempo_preparo_minutos']),
             situacao: s['situacao'] as SalaDoCadastro['situacao'],
           })),
           unidades: await lista(
             "SELECT id, nome FROM unidade_assistencial WHERE estabelecimento_id = ? AND tipo_unidade = 'centro_cirurgico' AND ativo = TRUE AND excluido_em IS NULL ORDER BY nome",
+          ),
+          setores: await lista(
+            'SELECT id, nome FROM setor_funcional WHERE estabelecimento_id = ? AND ativo = TRUE ORDER BY nome',
           ),
           centrosCusto: await lista(
             'SELECT id, nome FROM centro_custo WHERE estabelecimento_id = ? AND ativo = TRUE AND excluido_em IS NULL ORDER BY nome',

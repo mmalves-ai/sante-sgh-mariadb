@@ -84,6 +84,8 @@ export const esquemaExameSadt = z.object({
   solicitante: txt,
   pedidoEm: nul(txt),
   previsaoColeta: nul(txt),
+  /** Quando o exame de imagem, gráfico ou endoscópico foi feito (só depois disso ele chega ao laudo). */
+  realizadoEm: nul(txt).optional(),
   material: nul(txt),
   recipiente: nul(z.object({ codigo: n, nome: txt })),
   especialidade: nul(z.object({ codigo: n, nome: txt })),

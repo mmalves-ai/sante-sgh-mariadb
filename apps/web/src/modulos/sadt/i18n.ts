@@ -88,6 +88,9 @@ export const mensagensSadt = {
     semConta: 'Este atendimento ainda não tem a requisição de exames aberta.',
     selecionados: '{n} selecionado(s)',
     recebido: 'Pedido recebido no setor.',
+    realizar: 'Registrar a realização',
+    realizarDe: 'Registrar a realização: {exame}',
+    realizadoEm: 'Realizado em {quando}',
   },
   atendimentos: {
     titulo: 'Atendimento SADT',

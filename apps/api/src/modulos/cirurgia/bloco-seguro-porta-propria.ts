@@ -8,7 +8,7 @@
 // (gravarSgh), com a trilha, a idempotência do pedido e a mudança de estado do agendamento na mesma transação. O painel
 // da família lê codigo_painel_familia.
 import { type Executor, type Leitor, recusa, type TxOperacao } from '@sgh/nucleo';
-import type { TipoMovimentoBloco } from '@sgh/contratos';
+import { LISTA_CHECKLIST_VIGENTE, type TipoMovimentoBloco } from '@sgh/contratos';
 import { MOMENTO_CHECKLIST, RESPOSTA_CHECKLIST, SITUACAO_CHECKLIST } from './vocabulario-banco.js';
 import {
   type ContextoPortaM18,
@@ -42,6 +42,13 @@ import {
   type PortaBlocoSeguro,
 } from './bloco-seguro-porta.js';
 import { gravadorCirurgia, TABELAS_AGENDA } from './operacoes.js';
+import {
+  gravarVersaoDoModelo,
+  itensDaLista,
+  lerModelosChecklist,
+  MODELO_DE_FABRICA,
+  TABELAS_MODELO_CHECKLIST,
+} from './modelo-checklist-propria.js';
 import { contextoDe, type NucleoCirurgia } from './porta-propria.js';
 import type { ContextoGravacaoCirurgia } from './porta.js';
 import type { ChecklistDaCirurgia, CodigoDoPainel, DominiosRastreio, MovimentoDoBloco } from './tipos.js';
@@ -52,6 +59,7 @@ export const TABELAS_BLOCO_SEGURO = [
   'confirmacao_checklist_cirurgia',
   'movimento_paciente_bloco',
   'codigo_painel_familia',
+  ...TABELAS_MODELO_CHECKLIST,
   ...TABELAS_AGENDA,
 ] as const;
 
@@ -159,16 +167,21 @@ function gravadorBlocoSeguro(
           )
         )[0] ?? null;
       if (!ag) throw recusa('registro-inexistente', 'O agendamento não existe neste estabelecimento.');
+      // Hospital sem modelo gravado: o de fábrica nasce aqui, na mesma transação do primeiro checklist.
+      const lista =
+        a.lista === MODELO_DE_FABRICA
+          ? (await gravarVersaoDoModelo(tx, est, 0, itensDaLista(LISTA_CHECKLIST_VIGENTE))).modelo
+          : a.lista;
       const modelo = await tx.uma(
         `SELECT id FROM modelo_checklist_cirurgia WHERE id = ? AND estabelecimento_id = ? AND ativo = TRUE
             AND tipo = 'cirurgia_segura'`,
-        [a.lista, est],
+        [lista, est],
       );
       if (!modelo)
         throw recusa('cadastro-inexistente', 'O modelo do checklist não está ativo neste estabelecimento.');
       const id = await tx.incluir('checklist_cirurgia_segura', {
         agendamento_cirurgico_id: a.agendamento,
-        modelo_checklist_cirurgia_id: a.lista,
+        modelo_checklist_cirurgia_id: lista,
         situacao: 'em_andamento',
       });
       anotar('checklist_cirurgia_segura', id);
@@ -490,6 +503,10 @@ export class PortaBlocoSeguroPropria implements PortaBlocoSeguro {
         ativo: verdadeiro(x['ativo']),
       })),
     }));
+  }
+
+  listasChecklist(c: ContextoPortaM18, pedidas: readonly number[]) {
+    return this.ler(c, (l, est) => lerModelosChecklist(l, est, pedidas));
   }
 
   private async checklistsDe(

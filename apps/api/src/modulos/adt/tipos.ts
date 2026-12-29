@@ -25,7 +25,10 @@ export interface DetalheInternacao {
   readonly procedimento: number;
   readonly cid: string | null;
   readonly medicoSolicitante: string;
+  /** A que o plano cobre (vazia na internação sem a informação); a do leito está no resumo. */
   readonly acomodacaoPlano: string;
+  readonly origem: string | null;
+  readonly nivelCuidado: string | null;
   readonly matricula: string;
   readonly validadeCarteira: string | null;
   readonly carater: string;
@@ -42,7 +45,7 @@ export interface DetalheInternacao {
     horaSaida: string | null;
   }[];
   readonly guias: {
-    conta: number;
+    conta: number | null;
     guia: string;
     inicio: string;
     fim: string | null;

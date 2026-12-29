@@ -28,6 +28,7 @@ import {
   type ValorConferencia,
   type ValorCriticoLido,
 } from '@sgh/contratos';
+import { conferirRealizacao, mensagemDaRealizacao, RecusaPedido } from '@sgh/dominio-sadt';
 import { type ContextoOperacao, ErroOperacao, recusa } from '@sgh/nucleo';
 import type { LiberacaoGravacao } from '../exames/public-api.js';
 import type { PortaDocumentosMemoria } from '../pep/documentos-porta-memoria.js';
@@ -245,6 +246,7 @@ interface ExameM {
   versoes: { versao: number; em: string; motivo: string | null; viramAntes: number; conteudo: string }[];
   impressao: number | null;
   pepPedido: boolean;
+  realizadoEm?: string;
 }
 interface AmostraM {
   id: number;
@@ -644,6 +646,7 @@ export class PortaSadtMemoria implements PortaSadt {
       solicitante: e.solicitante,
       pedidoEm: e.pedidoEm,
       previsaoColeta: e.catalogo.ato === 15 ? e.pedidoEm : null,
+      realizadoEm: e.realizadoEm ?? null,
       material: e.catalogo.material,
       recipiente: e.catalogo.recipiente,
       especialidade: e.catalogo.ato === 15 ? { codigo: 1, nome: 'BIOQUÍMICA E HEMATOLOGIA' } : null,
@@ -805,6 +808,34 @@ export class PortaSadtMemoria implements PortaSadt {
       recebidos: n,
       mensagem: n === 1 ? 'Pedido recebido no setor.' : `${n} pedidos recebidos no setor.`,
     };
+  }
+
+  /** O registro da realização sem o banco do cliente, com as mesmas recusas do gravador. */
+  realizarNoSetor(
+    c: ContextoSadt,
+    exames: readonly { id: number; versao: string | null }[],
+  ): { id: number; realizados: number; mensagem: string } {
+    const s = this.e(c);
+    const lidos = exames.map((x) => ({ e: this.exameM(s, x.id), versao: x.versao }));
+    for (const { e, versao } of lidos) {
+      this.conferirVersao(e, versao);
+      try {
+        conferirRealizacao({
+          situacao: e.pendSadt === 'S' ? 'cancelado' : e.liberado ? 'liberado' : 'solicitado',
+          tipoSetor: setorDoAto(e.catalogo.ato) ?? 'laboratorio',
+          realizadoEm: e.realizadoEm ?? null,
+        });
+      } catch (x) {
+        if (x instanceof RecusaPedido) throw recusa(x.codigo, x.message);
+        throw x;
+      }
+    }
+    for (const { e } of lidos) {
+      e.realizadoEm = agoraLocal();
+      e.pendSadt = 'F';
+      this.tocar(e);
+    }
+    return { id: lidos[0]!.e.id, realizados: lidos.length, mensagem: mensagemDaRealizacao(lidos.length) };
   }
 
   private conferirVersao(e: ExameM, versao: string | null): void {

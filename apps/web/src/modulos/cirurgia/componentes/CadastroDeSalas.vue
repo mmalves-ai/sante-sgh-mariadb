@@ -18,6 +18,7 @@ const VAZIA = {
   nomeCurto: '',
   unidade: '',
   centroCusto: '',
+  setor: '',
   preparo: '0',
   situacao: 'ativa',
 };
@@ -35,6 +36,10 @@ const opcoes = computed(() => ({
   centros: [
     vazio.value,
     ...(cadastro.data.value?.centrosCusto ?? []).map((u) => ({ valor: String(u.id), rotulo: u.nome })),
+  ],
+  setores: [
+    vazio.value,
+    ...(cadastro.data.value?.setores ?? []).map((u) => ({ valor: String(u.id), rotulo: u.nome })),
   ],
   situacoes: (['ativa', 'interditada', 'inativa'] as const).map((s) => ({
     valor: s as string,
@@ -57,6 +62,7 @@ function abrir(s: SalaCadastro): void {
     nomeCurto: s.nomeCurto ?? '',
     unidade: s.unidade === null ? '' : String(s.unidade),
     centroCusto: s.centroCusto === null ? '' : String(s.centroCusto),
+    setor: s.setor === null ? '' : String(s.setor),
     preparo: String(s.preparoMinutos),
     situacao: s.situacao,
   };
@@ -79,6 +85,7 @@ async function gravar(): Promise<void> {
         nomeCurto: f.value.nomeCurto.trim() || null,
         unidade: Number(f.value.unidade),
         centroCusto: f.value.centroCusto ? Number(f.value.centroCusto) : null,
+        setor: f.value.setor ? Number(f.value.setor) : null,
         preparoMinutos: Number(f.value.preparo),
         situacao: f.value.situacao as SalaCadastro['situacao'],
       },
@@ -148,6 +155,12 @@ async function gravar(): Promise<void> {
             v-model="f.centroCusto"
             :rotulo="t('cirurgia.salas.centroCusto')"
             :opcoes="opcoes.centros"
+          />
+          <SanteSelecao
+            v-model="f.setor"
+            :rotulo="t('cirurgia.salas.cad.setor')"
+            :opcoes="opcoes.setores"
+            data-testid="cad-sala-setor"
           />
           <div class="campo">
             <label for="cad-sala-preparo">{{ t('cirurgia.salas.cad.preparo') }}</label>

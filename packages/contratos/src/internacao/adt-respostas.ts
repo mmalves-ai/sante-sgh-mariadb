@@ -73,7 +73,8 @@ export const esquemaTrechoInternacao = z.object({
 });
 
 export const esquemaGuiaInternacao = z.object({
-  conta: z.number(),
+  /** A conta ligada à guia; nula quando a guia ainda não tem conta (nunca o número do atendimento). */
+  conta: z.number().nullable(),
   guia: z.string(),
   inicio: z.string(),
   fim: z.string().nullable(),

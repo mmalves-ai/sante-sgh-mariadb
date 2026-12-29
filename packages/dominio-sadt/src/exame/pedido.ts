@@ -323,3 +323,33 @@ export function conferirCancelamento(
   if (m.exigeComplemento && (complemento ?? '').trim().length < 5)
     throw new RecusaPedido('complemento-obrigatorio', 'Este motivo pede a explicação do cancelamento.');
 }
+
+// ── Realização do exame com laudo ────────────────────────────────────────────────────────────────────────────
+
+/** Setores em que a realização vem do próprio fluxo (coleta e resultado), não deste registro. */
+const SETORES_SEM_REALIZACAO: readonly string[] = ['laboratorio', 'agencia_transfusional'];
+
+/** O registro da realização vale uma vez, no exame ainda vivo, nos setores que laudam. */
+export function conferirRealizacao(x: {
+  readonly situacao: string;
+  readonly tipoSetor: string;
+  readonly realizadoEm: string | null;
+}): void {
+  if (x.situacao === 'cancelado' || x.situacao === 'recusado')
+    throw new RecusaPedido(
+      'exame-cancelado',
+      'O exame foi cancelado ou recusado: não há realização a registrar.',
+    );
+  if (SETORES_SEM_REALIZACAO.includes(x.tipoSetor))
+    throw new RecusaPedido(
+      'realizacao-no-laboratorio',
+      'O exame de laboratório segue pela coleta e pelo resultado: não há realização a registrar.',
+    );
+  if (x.realizadoEm !== null || x.situacao === 'liberado' || x.situacao === 'entregue')
+    throw new RecusaPedido('exame-ja-realizado', 'A realização deste exame já foi registrada.');
+}
+
+export const mensagemDaRealizacao = (n: number): string =>
+  n === 1
+    ? 'Realização registrada: o exame já está na fila do laudo.'
+    : `${n} realizações registradas: os exames já estão na fila do laudo.`;

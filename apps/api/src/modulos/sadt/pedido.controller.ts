@@ -5,6 +5,7 @@
 //   GET  /api/sadt/pedidos/atendimentos?busca    busca do atendimento por número, prontuário ou nome
 //   GET  /api/sadt/pedidos/atendimentos/:id      cabeçalho do paciente e as requisições com os itens
 //   POST /api/sadt/pedidos/atendimentos/:id/conta  lança na conta os exames pendentes de cobrança do atendimento
+//   POST /api/sadt/exames-pedidos/realizar       registra a realização do exame com laudo (imagem, gráfico, endoscopia)
 //   POST /api/sadt/itens/:id/cancelar            cancela o item com o motivo do cadastro
 //   GET  /api/sadt/itens/:id/eventos             a trilha clínica do item pedido
 //   GET  /api/sadt/pedidos/motivos               motivos ativos de cancelamento e de recoleta
@@ -36,6 +37,7 @@ import {
   esquemaColetarRecoleta,
   esquemaPedidoExames,
   esquemaPedirRecoleta,
+  esquemaRealizarNoSetor,
   esquemaReceberNoSetor,
   esquemaVersaoKit,
   type ServicoPedidoSadt,
@@ -159,6 +161,39 @@ export class PedidoSadtController {
       avisos: pendentes.length
         ? [`${pendentes.length} exame(s) recebido(s) ficaram pendentes de cobrança na conta.`]
         : [],
+    };
+  }
+
+  /** O exame feito no setor (com ou sem consumo padrão): só depois disso ele entra na fila do laudo. */
+  @Post('exames-pedidos/realizar')
+  @HttpCode(200)
+  @Permissao('sadt.lancamento.lancar')
+  @AuditadoNoHandler('sadt.pedido.realizado pelo executor (trilha na mesma transação)')
+  async realizarNoSetor(@Body() b: unknown, @Req() req: RequisicaoAutorizada) {
+    const entrada = corpo(esquemaRealizarNoSetor, b);
+    if (!this.servico && this.porta instanceof PortaSadtMemoria) {
+      const m = this.porta.realizarNoSetor(sessaoDe(req).porta, entrada.exames);
+      return {
+        mensagem: m.mensagem,
+        repetida: false,
+        ids: { exame: m.id, realizados: m.realizados },
+        avisos: [],
+      };
+    }
+    const r = await this.s.realizarNoSetor(sessaoDe(req).porta, entrada);
+    const pendentes = r.cobranca.itens.filter((i) => i.pendencia !== null).length;
+    return {
+      mensagem: r.mensagem,
+      repetida: false,
+      ids: { exame: r.id, realizados: r.realizados },
+      avisos: [
+        ...(pendentes ? [`${pendentes} exame(s) ficaram pendentes de cobrança na conta.`] : []),
+        ...(r.semBaixa
+          ? [
+              `${r.semBaixa} exame(s) têm consumo de materiais a baixar: registre em "Consumo padrão do exame".`,
+            ]
+          : []),
+      ],
     };
   }
 

@@ -21,6 +21,7 @@ async function limpar(e: Escritor): Promise<void> {
     'profissional_higienizacao',
     'sala_cirurgica',
     'unidade_cirurgica',
+    'setor_funcional',
     'unidade_assistencial',
   ])
     await e.executar(`DELETE FROM ${t} WHERE estabelecimento_id IN (${EST})`, [P, P2]);
@@ -73,7 +74,16 @@ describe.skipIf(SEM_BANCO)('cadastro de salas cirúrgicas e de quem faz a limpez
 
   it('inclui a primeira sala, lê igual, altera com a versão, inativa e recusa o que não vale', async () => {
     const porta = new PortaSalaCirurgicaPropria(nucleo);
-    const base = { codigo: 'S1', nome: 'Sala 1', nomeCurto: 'S1', unidade: cc, preparoMinutos: 20 };
+    const setor = Number(
+      await nucleo.escrever({ cliente: CLIENTE, correlacao: P }, (e) =>
+        e.inserir(
+          `INSERT INTO setor_funcional (estabelecimento_id, codigo, nome, tipo, criado_em)
+           SELECT ?, ?, 'Setor do bloco', tipo, UTC_TIMESTAMP(3) FROM setor_funcional LIMIT 1`,
+          [est[0], P],
+        ),
+      ),
+    );
+    const base = { codigo: 'S1', nome: 'Sala 1', nomeCurto: 'S1', unidade: cc, setor, preparoMinutos: 20 };
     const { sala } = await porta.gravar(ctx(), base, op());
     await porta.gravar(ctx(), { ...base, codigo: 'S2', nome: 'Sala 2' }, op());
     const lido = await porta.cadastro(ctx());
@@ -93,6 +103,8 @@ describe.skipIf(SEM_BANCO)('cadastro de salas cirúrgicas e de quem faz a limpez
       versao: 2,
     });
     expect(await recusado(porta.gravar(ctx(), base, op()))).toBe('codigo-repetido');
+    expect(await recusado(porta.gravar(ctx(1), { ...base, codigo: 'S5' }, op(1)))).not.toBe('ok');
+    expect(lido.setores.map((x) => x.id)).toEqual([setor]);
     expect(await recusado(porta.gravar(ctx(), { ...base, codigo: 'S3', unidade: enfermaria }, op()))).toBe(
       'unidade-inexistente',
     );

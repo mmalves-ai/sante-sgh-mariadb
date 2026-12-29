@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   conferirCancelamento,
+  conferirRealizacao,
   decisaoDoPedido,
   dentroDaJanela,
   itensDaVersaoDoKit,
   itensDoPedido,
+  type RecusaPedido,
   type RegraRestricao,
   restricoesAcionadas,
   type SolicitacaoAvaliada,
@@ -191,5 +193,25 @@ describe('cancelamento do item', () => {
     expect(() =>
       conferirCancelamento('solicitado', { ...m, exigeComplemento: true }, 'pedido em duplicidade'),
     ).not.toThrow();
+  });
+});
+
+describe('realização do exame com laudo', () => {
+  const base = { situacao: 'solicitado', tipoSetor: 'imagem', realizadoEm: null };
+  const recusa = (x: Partial<typeof base> | { realizadoEm: string }) => {
+    try {
+      conferirRealizacao({ ...base, ...x });
+      return null;
+    } catch (e) {
+      return (e as RecusaPedido).codigo;
+    }
+  };
+  it('vale uma vez, no exame vivo, fora do laboratório', () => {
+    expect(recusa({})).toBeNull();
+    expect(recusa({ tipoSetor: 'endoscopia', situacao: 'em_analise' })).toBeNull();
+    expect(recusa({ tipoSetor: 'laboratorio' })).toBe('realizacao-no-laboratorio');
+    expect(recusa({ situacao: 'cancelado' })).toBe('exame-cancelado');
+    expect(recusa({ situacao: 'liberado' })).toBe('exame-ja-realizado');
+    expect(recusa({ realizadoEm: '2026-12-01T10:00:00' })).toBe('exame-ja-realizado');
   });
 });

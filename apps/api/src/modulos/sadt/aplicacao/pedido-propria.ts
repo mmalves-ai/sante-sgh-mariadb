@@ -9,12 +9,14 @@ import {
   conferirCancelamento,
   conferirColetaDaRecoleta,
   conferirFechamentoRecoleta,
+  conferirRealizacao,
   conferirRecoleta,
   decisaoDoPedido,
   decisaoDosLimites,
   type ExcecaoCadastrada,
   excecaoQueLibera,
   materialDoItem,
+  mensagemDaRealizacao,
   type TipoAtendimento,
   tipoAtendimentoDoPedido,
   type LimiteAcionado,
@@ -96,6 +98,9 @@ export const esquemaReceberNoSetor = z.object({
   setor: id.nullable().default(null),
 });
 export type ReceberNoSetorEntrada = z.infer<typeof esquemaReceberNoSetor>;
+
+/** Os exames feitos no setor (imagem, métodos gráficos, endoscopia…), pelo id e pela versão que a tela leu. */
+export const esquemaRealizarNoSetor = z.object({ exames: esquemaReceberNoSetor.shape.exames });
 
 export const esquemaCancelarItem = z.object({
   motivo: id,
@@ -1066,6 +1071,88 @@ export class ServicoPedidoSadt {
         cobranca,
         mensagem:
           ids.length === 1 ? 'Pedido recebido no setor.' : `${ids.length} pedidos recebidos no setor.`,
+      };
+    });
+  }
+
+  /**
+   * Registra a realização do exame com laudo: grava quando e quem (é o que o leva à fila do laudo), sem depender de
+   * consumo padrão. O exame ainda não recebido fica recebido junto e entra na conta, como no recebimento. A situação não
+   * muda: ela segue o resultado e o laudo.
+   */
+  realizarNoSetor(
+    c: ContextoSadt,
+    entrada: unknown,
+  ): Promise<{
+    id: number;
+    realizados: number;
+    semBaixa: number;
+    cobranca: CobrancaDoPedido;
+    mensagem: string;
+  }> {
+    const p = esquemaRealizarNoSetor.parse(entrada);
+    const ids = [...new Set(p.exames.map((x) => x.id))];
+    return this.gravar(c, 'sadt.pedido.realizado', 'exame_item', async (tx, est) => {
+      const linhas = await tx.consultarParaAtualizar(
+        `SELECT ei.id, ei.versao, ei.situacao, ei.realizado_em, ei.criado_em, ei.alterado_em, sd.id AS setor, sd.tipo,
+                (SELECT COUNT(*) FROM item_exame_evento ev WHERE ev.exame_item_id = ei.id AND ev.evento = 'recebido') AS recebido,
+                (SELECT COUNT(*) FROM consumo_padrao_exame cp WHERE cp.estabelecimento_id = r.estabelecimento_id
+                    AND cp.exame_id = ei.exame_id AND cp.ativo AND cp.baixa_estoque_automatica
+                    AND (cp.setor_diagnostico_id IS NULL OR cp.setor_diagnostico_id = sd.id)
+                    AND NOT EXISTS (SELECT 1 FROM item_exame_insumo x WHERE x.exame_item_id = ei.id
+                                       AND x.excluido_em IS NULL)) AS consumo
+           FROM exame_item ei JOIN requisicao_exame r ON r.id = ei.requisicao_exame_id
+           JOIN setor_diagnostico sd ON sd.id = COALESCE(ei.setor_diagnostico_id, r.setor_diagnostico_id)
+          WHERE ei.id IN (${ids.map(() => '?').join(', ')}) AND r.estabelecimento_id = ? AND ei.excluido_em IS NULL
+            AND r.excluido_em IS NULL`,
+        [...ids, est],
+        { teto: 40 },
+      );
+      const porId = new Map(linhas.map((l) => [n(l['id']), l]));
+      for (const x of p.exames) {
+        const l = porId.get(x.id);
+        if (!l) throw recusa('exame-inexistente', 'O exame não existe neste estabelecimento.');
+        if (x.versao !== null && x.versao !== instanteDoBanco(l['alterado_em'] ?? l['criado_em']))
+          throw recusa(
+            'versao-divergente',
+            'O exame mudou depois da leitura: atualize a lista e registre de novo.',
+          );
+        daRegra(() =>
+          conferirRealizacao({
+            situacao: texto(l['situacao']),
+            tipoSetor: texto(l['tipo']),
+            realizadoEm: l['realizado_em'] === null ? null : texto(l['realizado_em']),
+          }),
+        );
+      }
+      const agora = new Date();
+      const usuario = tx.contexto.usuario;
+      for (const item of ids) {
+        const l = porId.get(item)!;
+        await tx.alterar('exame_item', item, n(l['versao']), {
+          realizado_em: agora,
+          realizado_por_usuario_id: usuario,
+        });
+        if (n(l['recebido']) > 0) continue;
+        await tx.incluir('item_exame_evento', {
+          exame_item_id: item,
+          operacao: 'inclusao',
+          evento: 'recebido',
+          ocorrido_em: agora,
+          usuario_id: usuario,
+          situacao_anterior: texto(l['situacao']),
+          situacao_nova: texto(l['situacao']),
+          setor_diagnostico_id: n(l['setor']),
+          dados: JSON.stringify({ naRealizacao: true }),
+        });
+      }
+      const cobranca = await lancarExamesNaConta(tx, est, { itens: ids }, (await relogio(tx, est)).hoje);
+      return {
+        id: ids[0]!,
+        realizados: ids.length,
+        semBaixa: linhas.filter((l) => n(l['consumo']) > 0).length,
+        cobranca,
+        mensagem: mensagemDaRealizacao(ids.length),
       };
     });
   }

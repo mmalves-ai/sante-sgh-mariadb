@@ -60,6 +60,7 @@ import {
   apoio,
   carimboVersao,
   clinicaDaClassificacao,
+  dadosDaAdmissao,
   ETAPA_DA_SITUACAO,
   informadoOuUnico,
   leitoDaChave,
@@ -435,7 +436,8 @@ export class PortaAdtPropria implements PortaAdt {
                 i.motivo_saida_hospitalar_id, ms.descricao AS motivo_nome, ca.urgencia, i.atendimento_id,
                 COALESCE(i.procedimento_solicitado_procedimento_sigtap_id, i.procedimento_solicitado_item_faturavel_id) AS proc,
                 t.codigo_termo AS cid, COALESCE(ps.nome_exibicao, pfs.nome) AS solicitante,
-                i.medico_assistente_profissional_id, i.diarias_previstas
+                i.medico_assistente_profissional_id, i.diarias_previstas, i.forma_entrada, i.nivel_cuidado_admissao,
+                i.acomodacao_plano
            FROM internacao i
            JOIN carater_admissao ca ON ca.id = i.carater_admissao_id
            LEFT JOIN motivo_saida_hospitalar ms ON ms.id = i.motivo_saida_hospitalar_id
@@ -513,7 +515,7 @@ export class PortaAdtPropria implements PortaAdt {
         procedimento: n(extra?.['proc']),
         cid: extra?.['cid'] === null || extra?.['cid'] === undefined ? null : texto(extra['cid']),
         medicoSolicitante: texto(extra?.['solicitante']),
-        acomodacaoPlano: resumo.tipoAcomodacao,
+        ...dadosDaAdmissao(extra),
         matricula: texto(extra?.['numero_carteira']),
         validadeCarteira: extra?.['validade_carteira']
           ? (extra['validade_carteira'] as Date).toISOString().slice(0, 10)
@@ -540,7 +542,7 @@ export class PortaAdtPropria implements PortaAdt {
         guias:
           historicoGuias.length > 0
             ? historicoGuias.map((g) => ({
-                conta: n(g['conta_hospitalar_id'] ?? extra?.['atendimento_id']),
+                conta: nn(g['conta_hospitalar_id']),
                 guia: texto(g['numero_guia']),
                 inicio: String(g['inicio']),
                 fim: String(g['fim']),
@@ -550,7 +552,7 @@ export class PortaAdtPropria implements PortaAdt {
             : extra?.['numero_guia']
               ? [
                   {
-                    conta: n(extra['atendimento_id']),
+                    conta: null,
                     guia: texto(extra['numero_guia']),
                     inicio: resumo.entrada,
                     fim: null,
@@ -1398,8 +1400,13 @@ export class PortaAdtPropria implements PortaAdt {
              JOIN pessoa_fisica pf ON pf.id = pr.pessoa_fisica_id
              JOIN usuario_vinculo_profissional v ON v.profissional_id = pr.id AND v.estabelecimento_id = ? AND v.excluido_em IS NULL
              LEFT JOIN inscricao_conselho ic ON ic.id = (SELECT i2.id FROM inscricao_conselho i2 WHERE i2.profissional_id = pr.id AND i2.excluido_em IS NULL ORDER BY i2.principal DESC, i2.sequencia LIMIT 1)
+             LEFT JOIN conselho_classe cp ON cp.id = ic.conselho_classe_id
+             LEFT JOIN ocupacao_cbo cbo ON cbo.id = ic.ocupacao_cbo_id
              LEFT JOIN especialidade_medica em ON em.id = (SELECT pe.especialidade_medica_id FROM profissional_especialidade pe WHERE pe.profissional_id = pr.id AND pe.excluido_em IS NULL ORDER BY pe.id LIMIT 1)
-            WHERE pr.situacao = 'ativo' AND pr.excluido_em IS NULL AND (UPPER(pf.nome) LIKE ? OR ic.numero_inscricao = ?)
+            WHERE pr.situacao = 'ativo' AND pr.excluido_em IS NULL
+              -- A mesma regra do ato médico (ehMedico): CBO de médico ou inscrição ativa no CRM.
+              AND (REPLACE(cbo.codigo_cbo, '-', '') LIKE '225%' OR (UPPER(TRIM(cp.sigla)) = 'CRM' AND ic.situacao IN ('ativa', 'provisoria')))
+              AND (UPPER(pf.nome) LIKE ? OR ic.numero_inscricao = ?)
             GROUP BY pr.id ORDER BY nome LIMIT 30`,
           [est, `%${termo.trim().toUpperCase()}%`, termo.trim()],
         )

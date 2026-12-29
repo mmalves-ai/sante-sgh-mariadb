@@ -269,7 +269,7 @@ const idadeAnos = (nasc: string | null, hoje: string): number | null => {
 
 const SQL_EXAME = `
   SELECT ei.id, ei.sequencia, ei.situacao, ei.urgente, ei.versao, ei.criado_em, ei.alterado_em, ei.emitido_em,
-         ei.previsto_em, r.id AS requisicao, r.numero AS requisicao_numero, r.atendimento_id, r.paciente_id,
+         ei.previsto_em, ei.realizado_em, r.id AS requisicao, r.numero AS requisicao_numero, r.atendimento_id, r.paciente_id,
          r.solicitado_em, r.tipo_solicitacao, r.prioridade, r.unidade_assistencial_id, sd.tipo AS tipo_setor,
          e.id AS exame_id, e.codigo AS exame_codigo, e.sigla, e.nome AS exame_nome, mi.sigla_padrao,
          pf.nome AS paciente_nome, pf.data_nascimento, sx.sigla AS sexo, p.numero_prontuario,
@@ -364,6 +364,7 @@ function exameDe(r: Linha, hoje: string): ExameSadt {
     solicitante: texto(r['solicitante']),
     pedidoEm: instante(r['solicitado_em']).slice(0, 16) || null,
     previsaoColeta: r['previsto_em'] === null ? null : instante(r['previsto_em']).slice(0, 16),
+    realizadoEm: dataIso(r['realizado_em']) === null ? null : instante(r['realizado_em']),
     material: r['material'] === null ? null : texto(r['material']),
     recipiente:
       r['recipiente_id'] === null ? null : { codigo: n(r['recipiente_id']), nome: texto(r['recipiente']) },

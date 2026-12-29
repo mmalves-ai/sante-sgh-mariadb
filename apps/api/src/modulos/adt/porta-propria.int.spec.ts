@@ -89,8 +89,25 @@ describe.skipIf(SEM_BANCO_ADT)(`porta própria da internação (MariaDB, cliente
   afterAll(() => encerrarMassaAdt(m));
 
   it('internar: atendimento, internação, ocupação aberta, leito ocupado, trilha e saída; recusas', async () => {
-    const r = await internar(M().pacientes[0]!, '01');
+    const r = await internar(M().pacientes[0]!, '01', {
+      acomodacaoPlano: 'APARTAMENTO',
+      origem: 'transferenciaExterna',
+      nivelCuidado: 'altaDependencia',
+      validadeSenha: '2027-01-31',
+    });
     const id = Number(r['internacao']);
+    // O que a admissão pergunta volta na ficha: a acomodação do plano é a informada, não a do leito.
+    expect(await porta.detalhe(contextoAdt(M(), M().est), id, [])).toMatchObject({
+      acomodacaoPlano: 'APARTAMENTO',
+      origem: 'transferenciaExterna',
+      nivelCuidado: 'altaDependencia',
+    });
+    expect(
+      await conta(
+        "SELECT COUNT(*) AS n FROM internacao WHERE id = ? AND autorizacao_validade = '2027-01-31'",
+        [id],
+      ),
+    ).toBe(1);
     const i = await lerAdt(
       M(),
       'SELECT situacao, versao, leito_hospitalar_id, modalidade_internacao_id, carater_admissao_id, procedimento_solicitado_procedimento_sigtap_id AS proc FROM internacao WHERE id = ?',
@@ -735,7 +752,16 @@ describe.skipIf(SEM_BANCO_ADT)(`porta própria da internação (MariaDB, cliente
     await expect(internar(p, livre!, { isolamento: true })).rejects.toSatisfy(
       (e) => codigoDe(e) === 'precaucao-obrigatoria',
     );
-    const id = Number((await internar(p, livre!, { isolamento: true, precaucao: 'contato' }))['internacao']);
+    const id = Number(
+      (
+        await internar(p, livre!, {
+          isolamento: true,
+          precaucao: 'contato',
+          guia: 'GUIA-SEM-CONTA',
+          diariasAutorizadas: 2,
+        })
+      )['internacao'],
+    );
     expect(
       await conta(
         "SELECT COUNT(*) AS n FROM isolamento_paciente WHERE paciente_id = ? AND situacao = 'ativo'",
@@ -767,5 +793,39 @@ describe.skipIf(SEM_BANCO_ADT)(`porta própria da internação (MariaDB, cliente
         [at],
       ),
     );
+    // A guia mostra a conta ligada a ela ou nenhuma; o número do atendimento era oferecido como conta e recusado.
+    const guia = await lerAdt<{ c: number | null }>(
+      M(),
+      'SELECT conta_hospitalar_id AS c FROM guia_internacao WHERE internacao_id = ? LIMIT 1',
+      [id],
+    );
+    expect(d!.guias.map((g) => g.guia)).toEqual(['GUIA-SEM-CONTA']);
+    expect(d!.guias[0]!.conta).toBe(guia?.c ?? null);
+    expect(d!.guias[0]!.conta).not.toBe(at);
+  });
+
+  it('a busca de médicos da internação só traz médicos', async () => {
+    // O estabelecimento que tem médico e também profissional de outro conselho: a busca trazia os dois.
+    const est = await lerAdt<{ id: number }>(
+      M(),
+      `SELECT v.estabelecimento_id AS id
+         FROM usuario_vinculo_profissional v
+         JOIN profissional pr ON pr.id = v.profissional_id AND pr.situacao = 'ativo' AND pr.excluido_em IS NULL
+         JOIN inscricao_conselho ic ON ic.profissional_id = pr.id AND ic.excluido_em IS NULL AND ic.situacao = 'ativa'
+         JOIN conselho_classe cc ON cc.id = ic.conselho_classe_id
+        WHERE v.excluido_em IS NULL
+        GROUP BY v.estabelecimento_id HAVING SUM(cc.sigla = 'CRM') > 0 AND SUM(cc.sigla <> 'CRM') > 0 LIMIT 1`,
+      [],
+    );
+    expect(est, 'o cliente de teste tem médico e outro profissional de saúde').toBeTruthy();
+    const vistos = (await porta.medicos(contextoAdt(M(), est!.id), '')).map((m) => m.vinculo);
+    expect(vistos.length).toBeGreaterThan(0);
+    const naoMedicos = await conta(
+      `SELECT COUNT(*) AS n FROM profissional pr WHERE pr.id IN (${vistos.map(() => '?').join(', ')})
+          AND NOT EXISTS (SELECT 1 FROM inscricao_conselho ic JOIN conselho_classe cc ON cc.id = ic.conselho_classe_id
+                           WHERE ic.profissional_id = pr.id AND cc.sigla = 'CRM' AND ic.excluido_em IS NULL)`,
+      vistos,
+    );
+    expect(naoMedicos).toBe(0);
   });
 });

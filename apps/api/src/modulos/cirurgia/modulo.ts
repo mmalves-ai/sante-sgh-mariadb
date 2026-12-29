@@ -41,6 +41,8 @@ import { CartaoPreferenciaController } from './cartao-preferencia.controller.js'
 import { PORTA_CARTAO_PREFERENCIA, PortaCartaoPreferenciaPropria } from './cartao-preferencia-propria.js';
 import { PORTA_TEXTO_PADRAO_CIRURGIA, PortaTextoPadraoCirurgiaPropria } from './texto-padrao-propria.js';
 import { GastoSalaController } from './gasto-sala.controller.js';
+import { ModeloChecklistController } from './modelo-checklist.controller.js';
+import { PORTA_MODELO_CHECKLIST, PortaModeloChecklistPropria } from './modelo-checklist-propria.js';
 import { SalaCirurgicaController } from './sala-cirurgica.controller.js';
 import { PORTA_SALA_CIRURGICA, PortaSalaCirurgicaPropria } from './sala-cirurgica-propria.js';
 import { GradeSalaController } from './grade-sala.controller.js';
@@ -154,6 +156,7 @@ export async function moduloCirurgia(
       GastoSalaController,
       GradeSalaController,
       SalaCirurgicaController,
+      ModeloChecklistController,
       KitAgendamentoController,
       CmeController,
       CmeCadastroController,
@@ -202,6 +205,11 @@ export async function moduloCirurgia(
           ctx.nucleo && ctx.configuracao.clientePadrao
             ? new PortaGastoSalaPropria(ctx.nucleo, ctx.configuracao.clientePadrao)
             : null,
+      },
+      {
+        provide: PORTA_MODELO_CHECKLIST,
+        useValue:
+          ctx.nucleo && ctx.configuracao.clientePadrao ? new PortaModeloChecklistPropria(ctx.nucleo) : null,
       },
       {
         provide: PORTA_SALA_CIRURGICA,

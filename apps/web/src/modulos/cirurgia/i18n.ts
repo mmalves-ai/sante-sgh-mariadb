@@ -262,6 +262,39 @@ export const mensagensCirurgia = {
     lancarGasto: 'Lançar o gasto',
     gastoSalaDo: 'Lançar o gasto de sala da cirurgia de {data} na sala {sala}',
   },
+  modeloChecklist: {
+    titulo: 'Modelo do checklist',
+    abrir: 'Ver e alterar o modelo do checklist',
+    fechar: 'Fechar o modelo',
+    fabrica: 'Vale a lista de fábrica (Organização Mundial da Saúde e Ministério da Saúde).',
+    versao: 'Vale a versão {n} do hospital.',
+    texto:
+      'Gravar cria uma versão nova para as próximas cirurgias; o checklist já aberto continua com a versão dele.',
+    momentos: {
+      inducao: 'Antes da indução anestésica',
+      incisao: 'Antes da incisão (pausa cirúrgica)',
+      saida: 'Antes de sair da sala',
+    },
+    item: 'Item {n}',
+    tipo: 'Tipo de resposta',
+    tipos: {
+      confirmacao: 'Precisa estar confirmado',
+      confirmacaoOuNa: 'Confirmado ou não se aplica',
+      pergunta: 'Pergunta de sim ou não',
+    },
+    atencaoSe: 'Pedir explicação e alertar',
+    atencao: { nenhuma: 'Nunca', sim: 'Quando a resposta for sim', nao: 'Quando a resposta for não' },
+    subir: 'Subir',
+    subirDe: 'Subir: {item}',
+    tirar: 'Tirar',
+    tirarDe: 'Tirar: {item}',
+    incluir: 'Incluir item',
+    gravar: 'Gravar versão nova',
+    desfazer: 'Desfazer alterações',
+    gravado: 'Modelo gravado: versão {n}.',
+    vigente: 'Versão {n}: em uso desde {inicio}, {itens} itens',
+    encerrada: 'Versão {n}: de {inicio} a {fim}, {itens} itens',
+  },
   salas: {
     cad: {
       escolha: 'Escolha',
@@ -271,6 +304,7 @@ export const mensagensCirurgia = {
       nome: 'Nome da sala',
       nomeCurto: 'Nome curto',
       unidade: 'Centro cirúrgico',
+      setor: 'Setor (exigido na recuperação anestésica)',
       preparo: 'Preparo entre cirurgias (minutos)',
       situacao: 'Situação',
       situacoes: { ativa: 'Ativa', interditada: 'Interditada', inativa: 'Inativa' },
@@ -298,6 +332,8 @@ export const mensagensCirurgia = {
     retirarPergunta: 'Retirar {login} dos usuários permitidos da {sala}?',
   },
   recusas: {
+    'modelo-checklist-mudou':
+      'O modelo do checklist foi alterado por outra pessoa. Recarregue a tela e confira antes de gravar.',
     'autorizacao-pendente':
       'Cirurgia eletiva de convênio sem a senha da operadora: veja a etapa no painel "Autorização da operadora" e peça ou acompanhe a guia antes de confirmar.',
     'autorizacao-parcial':

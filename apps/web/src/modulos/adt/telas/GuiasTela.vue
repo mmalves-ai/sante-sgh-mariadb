@@ -170,7 +170,7 @@ async function gravar(): Promise<void> {
             :key="`${g.conta}-${g.guia}`"
             :data-testid="`guia-${g.guia}`"
           >
-            <td>{{ g.conta }}</td>
+            <td>{{ g.conta ?? '—' }}</td>
             <td>{{ g.guia }}</td>
             <td>{{ dataBr(g.inicio) }}</td>
             <td>{{ dataBr(g.fim) }}</td>

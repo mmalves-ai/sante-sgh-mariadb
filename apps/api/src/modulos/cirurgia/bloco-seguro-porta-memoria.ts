@@ -4,6 +4,7 @@
 // registro, a sequência do rastreio relida, o código único no dia). Nada vai à cópia. Os domínios do bloco são os
 // lidos na cópia pc (pré-operatório, sala de espera, sala cirúrgica, recuperação, outros; os cinco tipos de
 // movimentação). Nenhum nome aqui é de pessoa real.
+import { LISTA_CHECKLIST_VIGENTE, LISTAS_CHECKLIST } from '@sgh/contratos';
 import type {
   AberturaChecklist,
   ChecklistDaCirurgia,
@@ -269,6 +270,10 @@ export class PortaBlocoSeguroMemoria implements PortaBlocoSeguro {
   async checklist(c: ContextoPortaM18, agendamento: number) {
     const k = this.e(c).checklists.find((x) => x.agendamento === agendamento);
     return k ? (structuredClone(k) as ChecklistDaCirurgia) : null;
+  }
+
+  async listasChecklist() {
+    return { vigente: LISTA_CHECKLIST_VIGENTE, porId: new Map(LISTAS_CHECKLIST.map((l) => [l.versao, l])) };
   }
 
   async checklists(c: ContextoPortaM18, agendamentos: readonly number[]) {

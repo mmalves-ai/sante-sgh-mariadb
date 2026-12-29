@@ -1,14 +1,15 @@
 <script setup lang="ts">
 // Lançamento e solicitação de exames (ficha do M26, seção 7): `/sadt/exames`. Os pedidos do prontuário a receber e os
 // exames do dia por setor, com as contagens por situação; receber os selecionados no setor do pedido (o exame pelo id e
-// pela versão lida). O lançamento direto no setor foi aposentado: o exame lançado no setor é um pedido em `/sadt/pedido`, que grava
+// pela versão lida); o exame com laudo (imagem, gráfico, endoscopia) ganha "Registrar a realização", que o leva à fila
+// do laudo. O lançamento direto no setor foi aposentado: o exame lançado no setor é um pedido em `/sadt/pedido`, que grava
 // pelo serviço do pedido com a restrição clínica do exame (05-SADT linha 5), os limites e a cobrança na conta.
 import { SanteBotao, SanteSelecao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
 import { RouterLink } from 'vue-router';
 import { useI18n } from 'vue-i18n';
-import { listarExamesSadt, novaChave, receberPedidos } from '../api-sadt.js';
+import { listarExamesSadt, novaChave, realizarExames, receberPedidos } from '../api-sadt.js';
 import AvisoSadt from '../componentes/AvisoSadt.vue';
 import ErroSadt from '../componentes/ErroSadt.vue';
 import PacienteSadt from '../componentes/PacienteSadt.vue';
@@ -49,6 +50,15 @@ const selecionados = ref<number[]>([]);
 const podeReceber = computed(() => pode(setor.value, 'sadt.receberSolicitacao'));
 /** O lançamento no setor é o pedido de exames (`/sadt/pedido`): o atalho aparece para quem abre o pedido. */
 const podeLancar = podePermissao('sadt.requisicao.criar');
+/** A realização é do exame com laudo; o de laboratório segue pela coleta e pelo resultado. */
+const podeRealizar = podePermissao('sadt.lancamento.lancar');
+type Exame = Awaited<ReturnType<typeof listarExamesSadt>>['itens'][number];
+const aRealizar = (e: Exame) =>
+  podeRealizar &&
+  e.setor !== 'laboratorio' &&
+  !e.realizadoEm &&
+  ['solicitado', 'coletado', 'recebido', 'emAnalise', 'digitado'].includes(e.estado);
+const avisos = ref<readonly string[]>([]);
 const ocupado = ref(false);
 const erro = ref<unknown>(null);
 const mensagem = ref<string | null>(null);
@@ -59,18 +69,27 @@ function alternar(id: number) {
     : [...selecionados.value, id];
 }
 
-async function receber(): Promise<void> {
-  erro.value = null;
-  mensagem.value = null;
-  ocupado.value = true;
-  try {
+const receber = () =>
+  gravar(() => {
     const itens = (lista.data.value?.itens ?? []).filter((x) => selecionados.value.includes(x.id));
-    const r = await receberPedidos(
+    return receberPedidos(
       // Contrato novo: o exame pelo id e pela versão lida; o setor executante é o do pedido.
       { exames: itens.map((x) => ({ id: x.id, versao: x.versao })) },
       novaChave('receber'),
     );
+  });
+const realizar = (e: Exame) =>
+  gravar(() => realizarExames({ exames: [{ id: e.id, versao: e.versao }] }, novaChave('realizar')));
+
+async function gravar(acao: () => ReturnType<typeof receberPedidos>): Promise<void> {
+  erro.value = null;
+  mensagem.value = null;
+  avisos.value = [];
+  ocupado.value = true;
+  try {
+    const r = await acao();
     mensagem.value = r.mensagem;
+    avisos.value = r.avisos;
     selecionados.value = [];
     await cliente.invalidateQueries({ queryKey: ['sadt'] });
   } catch (x) {
@@ -165,6 +184,18 @@ async function receber(): Promise<void> {
             </td>
             <td :data-testid="`sadt-estado-${e.id}`">
               {{ e.estadoRotulo }}<strong v-if="e.critico"> · {{ t('sadt.critico') }}</strong>
+              <span v-if="e.realizadoEm" class="secundario">
+                · {{ t('sadt.exames.realizadoEm', { quando: quando(e.realizadoEm) }) }}</span
+              >
+              <SanteBotao
+                v-if="aRealizar(e)"
+                variante="secundario"
+                :rotulo="t('sadt.exames.realizar')"
+                :aria-label="t('sadt.exames.realizarDe', { exame: e.exame.nome })"
+                :desabilitado="ocupado"
+                :data-testid="`sadt-realizar-${e.id}`"
+                @acionar="realizar(e)"
+              />
             </td>
             <td>{{ e.solicitante || '—' }}</td>
           </tr>
@@ -191,6 +222,7 @@ async function receber(): Promise<void> {
       }}</RouterLink>
     </section>
     <p v-if="mensagem" role="status" data-testid="sadt-mensagem">{{ mensagem }}</p>
+    <p v-for="a in avisos" :key="a" role="status">{{ a }}</p>
     <ErroSadt v-if="erro" :erro="erro" />
   </section>
 </template>

@@ -16,12 +16,14 @@ const esquemaCadastro = z.object({
       unidade: z.number().nullable(),
       unidadeNome: z.string().nullable(),
       centroCusto: z.number().nullable(),
+      setor: z.number().nullable(),
       preparoMinutos: z.number(),
       situacao: z.enum(['ativa', 'interditada', 'inativa']),
     }),
   ),
   unidades: z.array(opcao),
   centrosCusto: z.array(opcao),
+  setores: z.array(opcao),
 });
 export type CadastroSalas = z.infer<typeof esquemaCadastro>;
 export type SalaCadastro = CadastroSalas['salas'][number];
@@ -34,6 +36,7 @@ export interface EntradaSala {
   readonly nomeCurto: string | null;
   readonly unidade: number;
   readonly centroCusto: number | null;
+  readonly setor: number | null;
   readonly preparoMinutos: number;
   readonly situacao: SalaCadastro['situacao'];
 }

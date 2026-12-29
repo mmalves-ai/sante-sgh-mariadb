@@ -19,8 +19,10 @@ import { useRouter } from 'vue-router';
 import { usarContextoClinico } from '../../../casca/notificar/contexto-clinico.js';
 import { novaChaveAnestesia } from '../api-anestesia.js';
 import { gravarBloco, lerChecklist, lerCirurgiasChecklist } from '../api-bloco-seguro.js';
+import { pode as podeNaSessao } from '../../../casca/sessao/pode.js';
 import CabecalhoAnestesia from '../componentes/CabecalhoAnestesia.vue';
 import ErroBloco from '../componentes/ErroBloco.vue';
+import ModeloDoChecklist from '../componentes/ModeloDoChecklist.vue';
 import './estilo-anestesia.css';
 
 const props = defineProps<{ agenda: string }>();
@@ -162,6 +164,8 @@ const resumo = (c: { inducao: boolean; incisao: boolean; saida: boolean } | null
         saida: c.saida ? t('blocoSeguro.quadro.sim') : t('blocoSeguro.quadro.nao'),
       })
     : t('blocoSeguro.escolha.semChecklist');
+const podeModelo = podeNaSessao('cirurgia.sala.editar');
+const verModelo = ref(false);
 function abrir(a: number): void {
   void router.push({ name: 'bloco.checklist', params: { agenda: String(a) } });
 }
@@ -220,6 +224,16 @@ function abrir(a: number): void {
           </tbody>
         </table>
         <p v-if="lista.data.value.truncado" class="secundario">{{ t('blocoSeguro.escolha.truncado') }}</p>
+      </div>
+      <div v-if="podeModelo">
+        <SanteBotao
+          variante="secundario"
+          :rotulo="t(verModelo ? 'cirurgia.modeloChecklist.fechar' : 'cirurgia.modeloChecklist.abrir')"
+          :aria-expanded="verModelo"
+          data-testid="chk-modelo"
+          @acionar="verModelo = !verModelo"
+        />
+        <ModeloDoChecklist v-if="verModelo" />
       </div>
     </template>
     <template v-else>
