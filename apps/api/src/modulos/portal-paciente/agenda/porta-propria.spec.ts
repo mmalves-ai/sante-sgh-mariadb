@@ -72,7 +72,7 @@ describe('PortaAgendaOnlinePropria (unidade)', () => {
         valorParticular: 150,
         teleconsulta: true,
         alteradoPor: 'U1',
-        alteradoEm: '2026-11-23T10:00:00.000',
+        alteradoEm: '2026-11-23T10:00:00.000Z',
         versao: 3,
       },
     ]);
@@ -132,13 +132,28 @@ describe('PortaAgendaOnlinePropria (unidade)', () => {
       documentos: [{ tipo: 'carteirinha', chave: 'k', sha256: 'h', mime: 'image/png' }],
       reservadoPor: null,
       camposGravados: [],
-      enviadoEm: '2026-11-23T10:00:00.000',
+      enviadoEm: '2026-11-23T10:00:00.000Z',
     });
     expect(await porta.preCheckinDaMarcacao(c, 'consulta', 8)).toBeNull();
     expect(await porta.filaPreCheckin(c, { situacao: 'enviado', de: 'a', ate: 'b', pacientes: [] })).toEqual({
       itens: [],
       haMais: false,
     });
+  });
+
+  it('tesouraria: o período é o do hospital, no instante em UTC que o banco guarda', async () => {
+    let params: readonly unknown[] = [];
+    const porta = new PortaAgendaOnlinePropria(
+      nucleoFalso((sql, p) => {
+        if (estab(sql)) return [{ id: 1, fuso_horario: null }];
+        params = p;
+        return [];
+      }),
+      'teste',
+    );
+    await porta.tesouraria(c, '2026-12-21', '2026-12-28');
+    // O pagamento confirmado das 21 h às 24 h do dia 28 (dia 29 em UTC) entra no período.
+    expect(params).toEqual([1, new Date('2026-12-21T03:00:00Z'), new Date('2026-12-29T03:00:00Z')]);
   });
 
   it('pagamento: cartão no vocabulário do portal; tesouraria com quem cobrou e os atos', async () => {
@@ -199,7 +214,7 @@ describe('PortaAgendaOnlinePropria (unidade)', () => {
         referencia: null,
         motivo: 'm',
         usuario: 'T',
-        em: '2026-11-23T10:00:00.000',
+        em: '2026-11-23T10:00:00.000Z',
       },
     ]);
   });

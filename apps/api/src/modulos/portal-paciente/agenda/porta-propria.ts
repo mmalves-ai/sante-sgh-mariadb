@@ -24,6 +24,7 @@ import {
   type TxOperacao,
 } from '@sgh/nucleo';
 import { z } from 'zod';
+import { comecoDoDia, diaSeguinte } from '../../administracao/fuso-hospital.js';
 import { localDe } from '../../agenda/porta-propria.js';
 import { indisponivel, type NucleoPortal } from '../porta-propria.js';
 import { ErroPortal, type RegistroTrilhaPortal } from '../tipos.js';
@@ -106,9 +107,9 @@ function dataIso(v: unknown): string {
   return String(v ?? '').slice(0, 10);
 }
 const instante = (v: unknown): Date => (v instanceof Date ? v : new Date(String(v)));
-/** O carimbo como a porta de memória o devolve (ISO sem o fuso, milissegundos). */
+/** O instante com o fuso escrito (UTC): a tela o mostra na hora do hospital. */
 const carimbo = (v: unknown): string | null =>
-  v === null || v === undefined ? null : instante(v).toISOString().slice(0, 23);
+  v === null || v === undefined ? null : instante(v).toISOString();
 function json<T>(v: unknown, padrao: T): T {
   if (v === null || v === undefined || v === '') return padrao;
   if (typeof v === 'object') return v as T;
@@ -464,11 +465,13 @@ export class PortaAgendaOnlinePropria implements PortaAgendaOnline {
   }
 
   async tesouraria(c: ContextoAgendaOnline, de: string, ate: string): Promise<PagamentoTesourariaPortal[]> {
+    // Os dias são os do hospital; o banco guarda o instante em UTC (o pagamento das 21 h em diante é do mesmo dia).
+    const { fuso } = await this.estab(c);
     return this.tesourariaDe(
       c,
-      `AND p.situacao IN ('confirmado', 'duplicado') AND p.confirmado_em >= ? AND p.confirmado_em < ? + INTERVAL 1 DAY
+      `AND p.situacao IN ('confirmado', 'duplicado') AND p.confirmado_em >= ? AND p.confirmado_em < ?
        ORDER BY p.id LIMIT ${TETO_TESOURARIA}`,
-      [de, ate],
+      [comecoDoDia(de, fuso), comecoDoDia(diaSeguinte(ate), fuso)],
     );
   }
 

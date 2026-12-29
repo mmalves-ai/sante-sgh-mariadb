@@ -26,6 +26,10 @@ function instanteDaHoraLocal(dataHora: string, fuso: string): Date {
 export const comecoDoDia = (dia: string, fuso: string): Date =>
   instanteDaHoraLocal(`${dia.slice(0, 10)}T00:00:00`, fuso);
 
+/** O dia seguinte ("AAAA-MM-DD"): o limite, fora do período, de um "até" inclusivo. */
+export const diaSeguinte = (dia: string): string =>
+  new Date(Date.parse(`${dia.slice(0, 10)}T00:00:00Z`) + DIA_MS).toISOString().slice(0, 10);
+
 /** Quantos minutos o fuso do hospital está à frente de UTC no instante (São Paulo: -180). */
 export const deslocamentoMinutos = (d: Date, fuso: string): number =>
   Math.round((Date.parse(`${naHoraDoHospital(d, fuso)}Z`) - d.getTime()) / 60_000);
@@ -43,9 +47,8 @@ export function comFusoEscrito(dataHora: string, fuso: string): string {
  * do hospital. Em São Paulo, o evento das 21h em diante está na cadeia do dia seguinte.
  */
 export function diasUtcDoPeriodo(inicio: string, fim: string, fuso: string): { inicio: string; fim: string } {
-  const seguinte = new Date(Date.parse(`${fim}T00:00:00Z`) + DIA_MS).toISOString().slice(0, 10);
   return {
     inicio: comecoDoDia(inicio, fuso).toISOString().slice(0, 10),
-    fim: new Date(comecoDoDia(seguinte, fuso).getTime() - 1).toISOString().slice(0, 10),
+    fim: new Date(comecoDoDia(diaSeguinte(fim), fuso).getTime() - 1).toISOString().slice(0, 10),
   };
 }
