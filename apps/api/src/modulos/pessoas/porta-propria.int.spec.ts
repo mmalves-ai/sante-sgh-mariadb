@@ -303,7 +303,7 @@ describe.skipIf(SEM_BANCO)('porta própria da gestão de pessoas (MariaDB, clien
     const ctx = {
       cliente: CLIENTE,
       estabelecimento: m.est,
-      usuario: m.usuario,
+      usuario: m.rh,
       correlacao: 't-setores-escala',
     };
     const nome = `SETOR ESCALA ${SUFIXO}`;
