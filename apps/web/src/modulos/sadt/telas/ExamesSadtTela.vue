@@ -1,10 +1,10 @@
 <script setup lang="ts">
 // Lançamento e solicitação de exames (ficha do M26, seção 7): `/sadt/exames`. Os pedidos do prontuário a receber e os
-// exames do dia por setor, com as contagens por situação; receber os selecionados no setor do pedido (o exame pelo id e
+// exames do dia por setor (e os dos setores sem tela própria, em "Outros setores"), com as contagens por situação; receber os selecionados no setor do pedido (o exame pelo id e
 // pela versão lida); o exame com laudo (imagem, gráfico, endoscopia) ganha "Registrar a realização", que o leva à fila
-// do laudo. O lançamento direto no setor foi aposentado: o exame lançado no setor é um pedido em `/sadt/pedido`, que grava
+// do laudo depois de confirmados o paciente e o exame. O lançamento direto no setor foi aposentado: o exame lançado no setor é um pedido em `/sadt/pedido`, que grava
 // pelo serviço do pedido com a restrição clínica do exame (05-SADT linha 5), os limites e a cobrança na conta.
-import { SanteBotao, SanteSelecao } from '@sgh/ui';
+import { SanteBotao, SanteDialogo, SanteSelecao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
 import { RouterLink } from 'vue-router';
@@ -23,7 +23,8 @@ const data = ref(hojeLocal());
 const situacao = ref('todos');
 const termo = ref('');
 const buscado = ref('');
-const { pode, motivoSetor } = usarSadt(setor);
+// "Outros setores" é só da lista: o apoio e o estado da gravação são por setor do diagnóstico.
+const { pode, motivoSetor } = usarSadt(computed(() => (setor.value === 'outros' ? '' : setor.value)));
 const lista = useQuery({
   queryKey: computed(() => ['sadt', 'exames', setor.value, data.value, situacao.value, buscado.value]),
   queryFn: () =>
@@ -35,7 +36,7 @@ const lista = useQuery({
     }),
 });
 const setores = computed(() =>
-  (['laboratorio', 'imagem', 'metodosGraficos', 'endoscopia'] as const).map((s) => ({
+  (['laboratorio', 'imagem', 'metodosGraficos', 'endoscopia', 'outros'] as const).map((s) => ({
     valor: s,
     rotulo: t(`sadt.setores.${s}`),
   })),
@@ -50,12 +51,12 @@ const selecionados = ref<number[]>([]);
 const podeReceber = computed(() => pode(setor.value, 'sadt.receberSolicitacao'));
 /** O lançamento no setor é o pedido de exames (`/sadt/pedido`): o atalho aparece para quem abre o pedido. */
 const podeLancar = podePermissao('sadt.requisicao.criar');
-/** A realização é do exame com laudo; o de laboratório segue pela coleta e pelo resultado. */
+/** A API diz, pelo tipo do setor, se o exame aceita a realização (o laboratório segue pela coleta e pelo resultado). */
 const podeRealizar = podePermissao('sadt.lancamento.lancar');
 type Exame = Awaited<ReturnType<typeof listarExamesSadt>>['itens'][number];
 const aRealizar = (e: Exame) =>
   podeRealizar &&
-  e.setor !== 'laboratorio' &&
+  e.admiteRealizacao === true &&
   !e.realizadoEm &&
   ['solicitado', 'coletado', 'recebido', 'emAnalise', 'digitado'].includes(e.estado);
 const avisos = ref<readonly string[]>([]);
@@ -78,6 +79,18 @@ const receber = () =>
       novaChave('receber'),
     );
   });
+const aConfirmar = ref<Exame | null>(null);
+const confirmando = computed({
+  get: () => aConfirmar.value !== null,
+  set: (v) => {
+    if (!v) aConfirmar.value = null;
+  },
+});
+function confirmarRealizacao(): void {
+  const e = aConfirmar.value;
+  aConfirmar.value = null;
+  if (e) void realizar(e);
+}
 const realizar = (e: Exame) =>
   gravar(() => realizarExames({ exames: [{ id: e.id, versao: e.versao }] }, novaChave('realizar')));
 
@@ -129,6 +142,7 @@ async function gravar(acao: () => ReturnType<typeof receberPedidos>): Promise<vo
       </span>
       <SanteBotao variante="secundario" :rotulo="t('sadt.buscar')" @acionar="buscado = termo" />
     </div>
+    <p v-if="setor === 'outros'" class="secundario">{{ t('sadt.exames.outrosTexto') }}</p>
     <ErroSadt v-if="lista.isError.value" :erro="lista.error.value" />
     <p v-else-if="!lista.data.value" role="status">{{ t('sadt.carregando') }}</p>
     <template v-else>
@@ -166,7 +180,7 @@ async function gravar(acao: () => ReturnType<typeof receberPedidos>): Promise<vo
           <tr v-for="e in lista.data.value.itens" :key="e.id" :data-testid="`sadt-exame-${e.id}`">
             <td>
               <input
-                v-if="e.estado === 'solicitado' || e.estado === 'coletado'"
+                v-if="podeReceber && (e.estado === 'solicitado' || e.estado === 'coletado')"
                 type="checkbox"
                 :checked="selecionados.includes(e.id)"
                 :aria-label="t('sadt.exames.selecionar', { exame: e.exame.nome })"
@@ -178,6 +192,7 @@ async function gravar(acao: () => ReturnType<typeof receberPedidos>): Promise<vo
             <td>
               {{ e.exame.nome }}
               <strong v-if="e.urgente"> · {{ t('sadt.urgente') }}</strong>
+              <span v-if="e.setor === 'outros' && e.setorNome" class="secundario"> · {{ e.setorNome }}</span>
               <span class="secundario">
                 · {{ t(`sadt.origens.${e.origem}`) }} · {{ quando(e.pedidoEm) }}</span
               >
@@ -194,7 +209,7 @@ async function gravar(acao: () => ReturnType<typeof receberPedidos>): Promise<vo
                 :aria-label="t('sadt.exames.realizarDe', { exame: e.exame.nome })"
                 :desabilitado="ocupado"
                 :data-testid="`sadt-realizar-${e.id}`"
-                @acionar="realizar(e)"
+                @acionar="aConfirmar = e"
               />
             </td>
             <td>{{ e.solicitante || '—' }}</td>
@@ -224,6 +239,29 @@ async function gravar(acao: () => ReturnType<typeof receberPedidos>): Promise<vo
     <p v-if="mensagem" role="status" data-testid="sadt-mensagem">{{ mensagem }}</p>
     <p v-for="a in avisos" :key="a" role="status">{{ a }}</p>
     <ErroSadt v-if="erro" :erro="erro" />
+
+    <SanteDialogo v-model:visivel="confirmando" :titulo="t('sadt.exames.confirmarRealizacao')">
+      <div v-if="aConfirmar" data-testid="sadt-confirmar-realizacao">
+        <p><PacienteSadt :paciente="aConfirmar.paciente" /></p>
+        <p>
+          <strong>{{ aConfirmar.exame.nome }}</strong>
+        </p>
+        <p>{{ t('sadt.exames.confirmarTexto') }}</p>
+      </div>
+      <template #rodape>
+        <SanteBotao
+          variante="secundario"
+          :rotulo="t('sadt.exames.voltar')"
+          data-testid="sadt-realizacao-voltar"
+          @acionar="aConfirmar = null"
+        />
+        <SanteBotao
+          :rotulo="t('sadt.exames.confirmar')"
+          data-testid="sadt-realizacao-confirmar"
+          @acionar="confirmarRealizacao"
+        />
+      </template>
+    </SanteDialogo>
   </section>
 </template>
 

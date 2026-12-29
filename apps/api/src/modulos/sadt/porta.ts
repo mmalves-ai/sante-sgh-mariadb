@@ -19,6 +19,7 @@ import type {
   LaudoPortal,
   OrcamentoLido,
   RequisicaoLida,
+  SetorDaListaSadt,
   SetorSadt,
   ValorCriticoLido,
   ElementoDigitacao,
@@ -34,7 +35,7 @@ export type SituacaoFiltroSadt =
   'aReceber' | 'recebidos' | 'aDigitar' | 'aLiberar' | 'liberados' | 'aEmitir' | 'todos';
 
 export interface FiltroExamesSetor {
-  readonly setor?: SetorSadt | undefined;
+  readonly setor?: SetorDaListaSadt | undefined;
   readonly inicio: string;
   readonly fim: string;
   readonly situacao?: SituacaoFiltroSadt;

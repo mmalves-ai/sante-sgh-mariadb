@@ -29,6 +29,9 @@ export const TIPOS_DO_SETOR: Readonly<Record<SetorSadt, readonly string[]>> = {
   endoscopia: ['endoscopia'],
 };
 
+/** Tipos de setor sem tela própria no diagnóstico (a opção "Outros setores" da lista de exames). */
+export const TIPOS_OUTROS_SETORES: readonly string[] = ['outro', 'medicina_nuclear'];
+
 /** Modalidade DICOM (sigla) → ato de imagem das telas. */
 const ATO_DA_MODALIDADE: Readonly<Record<string, number>> = {
   CR: 16,

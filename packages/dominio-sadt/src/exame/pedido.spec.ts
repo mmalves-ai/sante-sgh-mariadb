@@ -9,6 +9,7 @@ import {
   type RecusaPedido,
   type RegraRestricao,
   restricoesAcionadas,
+  setorAdmiteRealizacao,
   type SolicitacaoAvaliada,
 } from './pedido.js';
 
@@ -210,6 +211,15 @@ describe('realização do exame com laudo', () => {
     expect(recusa({})).toBeNull();
     expect(recusa({ tipoSetor: 'endoscopia', situacao: 'em_analise' })).toBeNull();
     expect(recusa({ tipoSetor: 'laboratorio' })).toBe('realizacao-no-laboratorio');
+    for (const t of ['hemodinamica', 'anatomia_patologica']) {
+      expect(recusa({ tipoSetor: t })).toBe('realizacao-no-registro-proprio');
+      expect(setorAdmiteRealizacao(t)).toBe(false);
+    }
+    for (const t of ['outro', 'medicina_nuclear']) {
+      expect(recusa({ tipoSetor: t })).toBeNull();
+      expect(setorAdmiteRealizacao(t)).toBe(true);
+    }
+    expect(setorAdmiteRealizacao('laboratorio')).toBe(false);
     expect(recusa({ situacao: 'cancelado' })).toBe('exame-cancelado');
     expect(recusa({ situacao: 'liberado' })).toBe('exame-ja-realizado');
     expect(recusa({ realizadoEm: '2026-12-01T10:00:00' })).toBe('exame-ja-realizado');

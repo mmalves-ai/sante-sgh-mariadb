@@ -28,19 +28,26 @@ const erro = ref<unknown>(null);
 const mensagem = ref<string | null>(null);
 const ocupado = ref(false);
 const vazio = computed(() => ({ valor: '', rotulo: t('cirurgia.salas.cad.escolha') }));
+/** Os ativos e, na sala aberta, o que ela já tem mesmo inativo (para alterar o resto sem trocar). */
+const escolhas = (
+  lista: readonly { id: number; nome: string; ativo: boolean }[] | undefined,
+  atual: number | null | undefined,
+) => [
+  vazio.value,
+  ...(lista ?? [])
+    .filter((x) => x.ativo || x.id === atual)
+    .map((x) => ({
+      valor: String(x.id),
+      rotulo: x.ativo ? x.nome : t('cirurgia.salas.cad.inativo', { nome: x.nome }),
+    })),
+];
 const opcoes = computed(() => ({
   unidades: [
     vazio.value,
     ...(cadastro.data.value?.unidades ?? []).map((u) => ({ valor: String(u.id), rotulo: u.nome })),
   ],
-  centros: [
-    vazio.value,
-    ...(cadastro.data.value?.centrosCusto ?? []).map((u) => ({ valor: String(u.id), rotulo: u.nome })),
-  ],
-  setores: [
-    vazio.value,
-    ...(cadastro.data.value?.setores ?? []).map((u) => ({ valor: String(u.id), rotulo: u.nome })),
-  ],
+  centros: escolhas(cadastro.data.value?.centrosCusto, editando.value?.centroCusto),
+  setores: escolhas(cadastro.data.value?.setores, editando.value?.setor),
   situacoes: (['ativa', 'interditada', 'inativa'] as const).map((s) => ({
     valor: s as string,
     rotulo: t(`cirurgia.salas.cad.situacoes.${s}`),

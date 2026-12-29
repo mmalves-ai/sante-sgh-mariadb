@@ -298,6 +298,7 @@ export const mensagensCirurgia = {
   salas: {
     cad: {
       escolha: 'Escolha',
+      inativo: '{nome} (inativo)',
       semUnidade:
         'Nenhuma unidade do tipo centro cirúrgico: cadastre a unidade assistencial antes de incluir a sala.',
       codigo: 'Código',

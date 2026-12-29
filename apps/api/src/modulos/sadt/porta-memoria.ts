@@ -28,7 +28,12 @@ import {
   type ValorConferencia,
   type ValorCriticoLido,
 } from '@sgh/contratos';
-import { conferirRealizacao, mensagemDaRealizacao, RecusaPedido } from '@sgh/dominio-sadt';
+import {
+  conferirRealizacao,
+  mensagemDaRealizacao,
+  RecusaPedido,
+  setorAdmiteRealizacao,
+} from '@sgh/dominio-sadt';
 import { type ContextoOperacao, ErroOperacao, recusa } from '@sgh/nucleo';
 import type { LiberacaoGravacao } from '../exames/public-api.js';
 import type { PortaDocumentosMemoria } from '../pep/documentos-porta-memoria.js';
@@ -647,6 +652,7 @@ export class PortaSadtMemoria implements PortaSadt {
       pedidoEm: e.pedidoEm,
       previsaoColeta: e.catalogo.ato === 15 ? e.pedidoEm : null,
       realizadoEm: e.realizadoEm ?? null,
+      admiteRealizacao: setorAdmiteRealizacao(setorDoAto(e.catalogo.ato) ?? 'laboratorio'),
       material: e.catalogo.material,
       recipiente: e.catalogo.recipiente,
       especialidade: e.catalogo.ato === 15 ? { codigo: 1, nome: 'BIOQUÍMICA E HEMATOLOGIA' } : null,
@@ -1335,7 +1341,9 @@ export class PortaSadtMemoria implements PortaSadt {
   }
 
   private lista(s: Estado, f: FiltroExamesSetor): ExameM[] {
-    const atos = f.setor ? (SETORES_SADT.find((x) => x.codigo === f.setor)?.atos as readonly number[]) : null;
+    const atos: readonly number[] | null = f.setor
+      ? (SETORES_SADT.find((x) => x.codigo === f.setor)?.atos ?? [])
+      : null;
     const termo = (f.termo ?? '').trim().toUpperCase();
     return [...s.exames.values()].filter((e) => {
       if (e.chave.data < f.inicio || e.chave.data > f.fim) return false;

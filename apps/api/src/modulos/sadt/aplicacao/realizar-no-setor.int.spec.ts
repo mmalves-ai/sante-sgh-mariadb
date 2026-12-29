@@ -42,6 +42,42 @@ describe.skipIf(SEM_BANCO)('realização do exame de imagem no setor (MariaDB, c
     await nucleo?.encerrar();
   });
 
+  it('setor sem tipo definido: o exame aparece em "Outros setores" e aceita a realização; a hemodinâmica não', async () => {
+    const c = contexto(m!);
+    const porta = new PortaSadtPropria(nucleo);
+    const { hoje } = await porta.relogio(c);
+    const tipo = (t: string) =>
+      nucleo.escrever(CORR, (e) =>
+        e.executar('UPDATE setor_diagnostico SET tipo = ? WHERE id = ?', [t, m!.setorImagem]),
+      );
+    const achar = async (setor: 'laboratorio' | 'imagem' | 'outros') =>
+      (await porta.examesDoSetor(c, { setor, inicio: hoje, fim: hoje })).itens.find(
+        (x) => x.id === m!.itemImagem,
+      );
+    expect(await achar('imagem')).toMatchObject({ setor: 'imagem', admiteRealizacao: true });
+    expect(await achar('outros')).toBeUndefined();
+    try {
+      for (const t of ['outro', 'medicina_nuclear']) {
+        await tipo(t);
+        expect(await achar('outros')).toMatchObject({
+          setor: 'outros',
+          setorNome: 'SETOR I SINTETICO',
+          admiteRealizacao: true,
+        });
+        expect(await achar('laboratorio')).toBeUndefined();
+      }
+      await tipo('hemodinamica');
+      expect(await achar('outros')).toBeUndefined();
+      expect(
+        await servico
+          .realizarNoSetor(c, { exames: [{ id: m!.itemImagem, versao: null }] })
+          .then(() => 'gravou', codigoDe),
+      ).toBe('realizacao-no-registro-proprio');
+    } finally {
+      await tipo('imagem');
+    }
+  }, 60_000);
+
   it('leva o exame à fila do laudo, uma vez só', async () => {
     const c = contexto(m!);
     const lerExame = () => new PortaSadtPropria(nucleo).exame(c, m!.itemImagem);

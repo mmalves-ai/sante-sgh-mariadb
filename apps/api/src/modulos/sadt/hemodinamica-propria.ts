@@ -472,10 +472,13 @@ export class PortaHemodinamicaPropria extends PortaEstabelecimentoPropria {
         'SELECT id, versao, realizado_em, executante_profissional_id FROM exame_item WHERE id = ?',
         [num(atual['exame_item_id'])],
       );
-      if (i && i['realizado_em'] === null)
+      // O exame pode já constar como realizado (baixa do consumo): a hora do fim do procedimento e o primeiro operador
+      // são os deste registro; quem marcou antes continua gravado.
+      const jaRealizado = i?.['realizado_em'] != null;
+      if (i)
         await tx.alterar(ITEM, num(i['id']), num(i['versao']), {
-          realizado_em: new Date(r.fimEm ?? Date.now()),
-          realizado_por_usuario_id: usuario,
+          ...(jaRealizado && !r.fimEm ? {} : { realizado_em: new Date(r.fimEm ?? Date.now()) }),
+          ...(jaRealizado ? {} : { realizado_por_usuario_id: usuario }),
           executante_profissional_id: numOuNull(i['executante_profissional_id']) ?? r.primeiroOperador,
         });
       return { tabela: REGISTRO, id: registro, versao, alertas: alertasHemodinamica({ ...r, achados }) };

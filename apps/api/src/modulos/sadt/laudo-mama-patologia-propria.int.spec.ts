@@ -412,6 +412,10 @@ describe.skipIf(SEM_BANCO)('PortaLaudoMamaPatologiaPropria contra o MariaDB (con
       versao: 2,
       achados: [{ ...a2, id: i2 }],
     });
+    // Realizado antes no setor, sem executante: a liberação completa quem laudou e mantém a hora do exame.
+    await nucleo.escrever({ cliente: CLIENTE, correlacao: P }, (e) =>
+      e.executar("UPDATE exame_item SET realizado_em = '2026-01-05 10:00:00' WHERE id = ?", [m.itemMama]),
+    );
     const lib = await porta.liberarMama(ctx(), l.laudo!.id, { versao: 3 });
     expect(lib.alertas.length).toBeGreaterThan(0);
     const g = await laudoMama();
@@ -421,7 +425,7 @@ describe.skipIf(SEM_BANCO)('PortaLaudoMamaPatologiaPropria contra o MariaDB (con
       'SELECT realizado_em, executante_profissional_id AS ex FROM exame_item WHERE id = ?',
       [m.itemMama],
     );
-    expect(it!['realizado_em']).not.toBeNull();
+    expect(new Date(String(it!['realizado_em'])).toISOString()).toBe('2026-01-05T10:00:00.000Z');
     expect(it!['ex']).toBe(m.medico);
     await expect(porta.salvarMama(ctx(), m.itemMama, { ...mama(), versao: 4 })).rejects.toMatchObject({
       problema: { status: 422 },
@@ -501,6 +505,12 @@ describe.skipIf(SEM_BANCO)('PortaLaudoMamaPatologiaPropria contra o MariaDB (con
       amostras: ab.amostras.map(({ sequencia: _s, ...a }) => a),
     });
     const lib = await porta.liberarAnatomopatologico(ctx(), r.id, { versao: 4 });
+    const [feito] = await ler(
+      'SELECT realizado_em, executante_profissional_id AS ex FROM exame_item WHERE id = ?',
+      [m.itemAp1],
+    );
+    expect(feito!['realizado_em']).not.toBeNull();
+    expect(feito!['ex']).not.toBeNull();
     expect(lib.alertas.length).toBeGreaterThan(0);
     const [g] = await ler(
       'SELECT situacao, liberado_por_usuario_id AS por, grau_histologico_id AS grau FROM laudo_anatomopatologico WHERE id = ?',

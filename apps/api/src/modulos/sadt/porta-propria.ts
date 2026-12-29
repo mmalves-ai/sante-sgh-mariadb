@@ -40,6 +40,7 @@ import {
   rotuloEstadoAmostra,
   rotuloEstadoExame,
   SETORES_SADT,
+  type SetorDaListaSadt,
   type SetorSadt,
   type ValorConferencia,
   type ValorCriticoLido,
@@ -67,6 +68,7 @@ import {
   numeroDoLaudo,
   type RegraCriticoCandidata,
   SEQUENCIA_NUMERO_LAUDO,
+  setorAdmiteRealizacao,
 } from '@sgh/dominio-sadt';
 import { registroDaVia } from '@sgh/dominio-pep';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -99,6 +101,7 @@ import {
   setorDoTipo,
   siglasDoAto,
   TIPOS_DO_SETOR,
+  TIPOS_OUTROS_SETORES,
 } from './vocabulario-banco.js';
 import { conferirPostoDaColeta } from './aplicacao/posto-coleta-propria.js';
 
@@ -267,10 +270,10 @@ const idadeAnos = (nasc: string | null, hoje: string): number | null => {
   return ha - a - (hm < m || (hm === m && hd < d) ? 1 : 0);
 };
 
-const SQL_EXAME = `
+const SQL_EXAME_TODO_SETOR = `
   SELECT ei.id, ei.sequencia, ei.situacao, ei.urgente, ei.versao, ei.criado_em, ei.alterado_em, ei.emitido_em,
          ei.previsto_em, ei.realizado_em, r.id AS requisicao, r.numero AS requisicao_numero, r.atendimento_id, r.paciente_id,
-         r.solicitado_em, r.tipo_solicitacao, r.prioridade, r.unidade_assistencial_id, sd.tipo AS tipo_setor,
+         r.solicitado_em, r.tipo_solicitacao, r.prioridade, r.unidade_assistencial_id, sd.tipo AS tipo_setor, sd.nome AS setor_nome,
          e.id AS exame_id, e.codigo AS exame_codigo, e.sigla, e.nome AS exame_nome, mi.sigla_padrao,
          pf.nome AS paciente_nome, pf.data_nascimento, sx.sigla AS sexo, p.numero_prontuario,
          a.numero AS atendimento_numero,
@@ -303,7 +306,8 @@ const SQL_EXAME = `
            JOIN amostra_biologica x ON x.id = abe.amostra_biologica_id
           WHERE abe.exame_item_id = ei.id AND abe.excluido_em IS NULL AND x.excluido_em IS NULL
           ORDER BY x.situacao IN ('rejeitada', 'cancelada', 'descartada'), abe.amostra_biologica_id DESC LIMIT 1)
-   WHERE r.estabelecimento_id = ? AND r.excluido_em IS NULL AND ei.excluido_em IS NULL
+   WHERE r.estabelecimento_id = ? AND r.excluido_em IS NULL AND ei.excluido_em IS NULL`;
+const SQL_EXAME = `${SQL_EXAME_TODO_SETOR}
      AND sd.tipo IN ('laboratorio', 'imagem', 'metodos_graficos', 'endoscopia')`;
 
 function exameDe(r: Linha, hoje: string): ExameSadt {
@@ -348,7 +352,8 @@ function exameDe(r: Linha, hoje: string): ExameSadt {
       unidade: nn(r['unidade_assistencial_id']),
       leito: null,
     },
-    setor: setorDoTipo(texto(r['tipo_setor'])) ?? 'laboratorio',
+    setor: setorDoTipo(texto(r['tipo_setor'])) ?? 'outros',
+    setorNome: texto(r['setor_nome']),
     ato,
     atoRotulo: rotuloDoAto(ato),
     exame: { id: n(r['exame_id']), codigo: texto(r['exame_codigo']), nome: texto(r['exame_nome']) },
@@ -365,6 +370,7 @@ function exameDe(r: Linha, hoje: string): ExameSadt {
     pedidoEm: instante(r['solicitado_em']).slice(0, 16) || null,
     previsaoColeta: r['previsto_em'] === null ? null : instante(r['previsto_em']).slice(0, 16),
     realizadoEm: dataIso(r['realizado_em']) === null ? null : instante(r['realizado_em']),
+    admiteRealizacao: setorAdmiteRealizacao(texto(r['tipo_setor'])),
     material: r['material'] === null ? null : texto(r['material']),
     recipiente:
       r['recipiente_id'] === null ? null : { codigo: n(r['recipiente_id']), nome: texto(r['recipiente']) },
@@ -431,7 +437,7 @@ function primeiraPor(ls: readonly Linha[], campo: string): Map<number, Linha> {
   for (const r of ls) if (!m.has(n(r[campo]))) m.set(n(r[campo]), r);
   return m;
 }
-const rotuloDoSetor = (s: SetorSadt) => SETORES_SADT.find((x) => x.codigo === s)?.rotulo ?? '';
+const rotuloDoSetor = (s: SetorDaListaSadt) => SETORES_SADT.find((x) => x.codigo === s)?.rotulo ?? '';
 /** As situações do laudo que valem como laudo oficial (assinado; emitido ou retificado depois da assinatura). */
 const LAUDO_ASSINADO = ['assinado', 'emitido', 'retificado'];
 /** O texto do laudo: o laudo assinado; sem ele, o texto do resultado; e a conclusão. */
@@ -931,9 +937,9 @@ export class PortaSadtPropria implements PortaSadt {
       const [inicio] = await this.diaCivil(l, est, f.inicio);
       const [, fim] = await this.diaCivil(l, est, f.fim);
       const p: unknown[] = [est, inicio, fim];
-      let sql = `${SQL_EXAME} AND r.solicitado_em >= ? AND r.solicitado_em < ?`;
+      let sql = `${f.setor === 'outros' ? SQL_EXAME_TODO_SETOR : SQL_EXAME} AND r.solicitado_em >= ? AND r.solicitado_em < ?`;
       if (f.setor) {
-        const tipos = TIPOS_DO_SETOR[f.setor];
+        const tipos = f.setor === 'outros' ? TIPOS_OUTROS_SETORES : TIPOS_DO_SETOR[f.setor];
         sql += ` AND sd.tipo IN (${lista(tipos.length)})`;
         p.push(...tipos);
       }

@@ -325,6 +325,26 @@ describe.skipIf(SEM_BANCO)('PortaHemodinamicaPropria contra o MariaDB (contrato 
     });
   });
 
+  it('concluir o exame já marcado como realizado: vale a hora do fim e entra o primeiro operador que faltava', async () => {
+    const reg = Number((await registroDe(m.itemA))!['id']);
+    await nucleo.escrever({ cliente: CLIENTE, correlacao: `realizado-${P}` }, async (e) => {
+      await e.executar(
+        `UPDATE exame_item SET realizado_em = '2030-03-10 18:00:00', realizado_por_usuario_id = NULL,
+                executante_profissional_id = NULL WHERE id = ?`,
+        [m.itemA],
+      );
+      await e.executar("UPDATE registro_hemodinamica SET situacao = 'em_andamento' WHERE id = ?", [reg]);
+    });
+    await porta.concluir(ctx(), reg, { versao: Number((await registroDe(m.itemA))!['versao']) });
+    const [item] = await ler(
+      `SELECT realizado_em, realizado_por_usuario_id AS por, executante_profissional_id AS exec
+         FROM exame_item WHERE id = ?`,
+      [m.itemA],
+    );
+    expect(new Date(String(item!['realizado_em'])).toISOString()).toBe('2030-03-10T14:10:00.000Z');
+    expect(item).toMatchObject({ por: null, exec: m.op1 });
+  });
+
   it('cancelar: o procedimento interrompido fica cancelado com o motivo; nada é apagado', async () => {
     const r = await porta.iniciar(ctx(), m.itemB, { ...base(), viaAcesso: 'femoral_direita' });
     await porta.cancelar(ctx(), Number(r.id), { versao: 1, motivo: 'Instabilidade hemodinâmica na sala' });

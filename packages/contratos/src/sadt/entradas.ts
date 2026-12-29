@@ -6,7 +6,12 @@
 import { z } from 'zod';
 import { textoCp1252 } from '../texto-cp1252.js';
 import { cpfValido, somenteDigitos } from '../validacao/cpf.js';
-import { CODIGOS_ESTADO_AMOSTRA, CODIGOS_MOTIVO_REJEICAO, CODIGOS_SETOR_SADT } from './vocabulario.js';
+import {
+  CODIGOS_ESTADO_AMOSTRA,
+  CODIGOS_MOTIVO_REJEICAO,
+  CODIGOS_SETOR_LISTA_SADT,
+  CODIGOS_SETOR_SADT,
+} from './vocabulario.js';
 import { idBanco, idBancoOuZero } from '../validacao/id-banco.js';
 
 const id = idBanco;
@@ -383,7 +388,7 @@ export type CadastrarSolicitanteEntrada = z.infer<typeof esquemaCadastrarSolicit
 
 export const esquemaFiltroExamesSadt = z
   .object({
-    setor: z.enum(CODIGOS_SETOR_SADT).optional(),
+    setor: z.enum(CODIGOS_SETOR_LISTA_SADT).optional(),
     data: dataIso.optional(),
     unidade: smallint.optional(),
     situacao: z

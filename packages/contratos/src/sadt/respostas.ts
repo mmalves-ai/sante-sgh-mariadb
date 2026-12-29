@@ -5,6 +5,7 @@ import { z } from 'zod';
 import {
   CODIGOS_ESTADO_AMOSTRA,
   CODIGOS_ESTADO_EXAME,
+  CODIGOS_SETOR_LISTA_SADT,
   CODIGOS_SETOR_SADT,
   PERFIS_PORTAL,
   SITUACOES_AUTOCADASTRO,
@@ -73,7 +74,9 @@ export const esquemaExameSadt = z.object({
     unidade: nul(n),
     leito: nul(txt),
   }),
-  setor: z.enum(CODIGOS_SETOR_SADT),
+  setor: z.enum(CODIGOS_SETOR_LISTA_SADT),
+  /** O nome do setor no cadastro do hospital. */
+  setorNome: txt.optional(),
   ato: n,
   atoRotulo: txt,
   exame: z.object({ id: nul(n), codigo: txt, nome: txt }),
@@ -86,6 +89,8 @@ export const esquemaExameSadt = z.object({
   previsaoColeta: nul(txt),
   /** Quando o exame de imagem, gráfico ou endoscópico foi feito (só depois disso ele chega ao laudo). */
   realizadoEm: nul(txt).optional(),
+  /** O setor aceita o registro da realização por aqui (não é laboratório nem tem registro próprio). */
+  admiteRealizacao: z.boolean().optional(),
   material: nul(txt),
   recipiente: nul(z.object({ codigo: n, nome: txt })),
   especialidade: nul(z.object({ codigo: n, nome: txt })),

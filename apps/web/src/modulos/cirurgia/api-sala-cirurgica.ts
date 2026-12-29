@@ -5,6 +5,7 @@ import { enviar, ler } from '../exames/api-exames.js';
 
 const P = '/api/cirurgia/cadastro-salas';
 const opcao = z.object({ id: z.number(), nome: z.string() });
+const opcaoDeSala = opcao.extend({ ativo: z.boolean().default(true) });
 const esquemaCadastro = z.object({
   salas: z.array(
     z.object({
@@ -22,8 +23,8 @@ const esquemaCadastro = z.object({
     }),
   ),
   unidades: z.array(opcao),
-  centrosCusto: z.array(opcao),
-  setores: z.array(opcao),
+  centrosCusto: z.array(opcaoDeSala),
+  setores: z.array(opcaoDeSala),
 });
 export type CadastroSalas = z.infer<typeof esquemaCadastro>;
 export type SalaCadastro = CadastroSalas['salas'][number];

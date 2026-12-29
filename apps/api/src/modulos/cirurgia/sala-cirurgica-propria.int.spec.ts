@@ -103,6 +103,23 @@ describe.skipIf(SEM_BANCO)('cadastro de salas cirúrgicas e de quem faz a limpez
       versao: 2,
     });
     expect(await recusado(porta.gravar(ctx(), base, op()))).toBe('codigo-repetido');
+
+    // O setor inativado depois: a sala que já o tinha continua alterável; outra sala não o recebe.
+    await nucleo.escrever({ cliente: CLIENTE, correlacao: P }, (e) =>
+      e.executar('UPDATE setor_funcional SET ativo = FALSE, data_inativacao = CURRENT_DATE WHERE id = ?', [
+        setor,
+      ]),
+    );
+    const s2 = lido.salas.find((s) => s.codigo === 'S2')!;
+    await porta.gravar(
+      ctx(),
+      { ...base, codigo: 'S2', nome: 'Sala 2', id: s2.id, versao: 1, situacao: 'interditada' },
+      op(),
+    );
+    const depois = await porta.cadastro(ctx());
+    expect(depois.salas.find((s) => s.id === s2.id)).toMatchObject({ setor, situacao: 'interditada' });
+    expect(depois.setores).toEqual([{ id: setor, nome: 'Setor do bloco', ativo: false }]);
+    expect(await recusado(porta.gravar(ctx(), { ...base, codigo: 'S6' }, op()))).toBe('setor-inexistente');
     expect(await recusado(porta.gravar(ctx(1), { ...base, codigo: 'S5' }, op(1)))).not.toBe('ok');
     expect(lido.setores.map((x) => x.id)).toEqual([setor]);
     expect(await recusado(porta.gravar(ctx(), { ...base, codigo: 'S3', unidade: enfermaria }, op()))).toBe(

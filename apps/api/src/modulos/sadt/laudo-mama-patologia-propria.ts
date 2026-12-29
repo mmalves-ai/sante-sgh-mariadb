@@ -1066,10 +1066,12 @@ export class PortaLaudoMamaPatologiaPropria extends PortaEstabelecimentoPropria 
       'SELECT id, versao, realizado_em, executante_profissional_id FROM exame_item WHERE id = ?',
       [item],
     );
-    if (i && i['realizado_em'] === null)
+    if (!i) return;
+    const semExecutante = i['executante_profissional_id'] === null && executante !== null;
+    // Já marcado como realizado no setor: a hora do exame fica, e só se completa o executante que faltava.
+    if (i['realizado_em'] === null || semExecutante)
       await tx.alterar(ITEM, num(i['id']), num(i['versao']), {
-        realizado_em: agora,
-        realizado_por_usuario_id: usuario,
+        ...(i['realizado_em'] === null ? { realizado_em: agora, realizado_por_usuario_id: usuario } : {}),
         executante_profissional_id: numOuNull(i['executante_profissional_id']) ?? executante,
       });
   }

@@ -20,6 +20,12 @@ export const SETORES_SADT = [
 ] as const;
 export type SetorSadt = (typeof SETORES_SADT)[number]['codigo'];
 export const CODIGOS_SETOR_SADT = SETORES_SADT.map((s) => s.codigo) as [SetorSadt, ...SetorSadt[]];
+/** Na lista de exames, também os setores sem tela própria: os ainda sem tipo definido e a medicina nuclear. */
+export type SetorDaListaSadt = SetorSadt | 'outros';
+export const CODIGOS_SETOR_LISTA_SADT: [SetorDaListaSadt, ...SetorDaListaSadt[]] = [
+  ...CODIGOS_SETOR_SADT,
+  'outros',
+];
 
 /** Atos do exame lançado (Anexo A §A.1) com o rótulo de produto e o setor. */
 export const ATOS_SADT: Readonly<Record<number, { readonly rotulo: string; readonly setor: SetorSadt }>> =

@@ -53,6 +53,7 @@ export const mensagensSadt = {
     imagem: 'Imagem',
     metodosGraficos: 'Métodos gráficos',
     endoscopia: 'Endoscopia',
+    outros: 'Outros setores',
   },
   situacoes: {
     todos: 'Todos',
@@ -91,6 +92,13 @@ export const mensagensSadt = {
     realizar: 'Registrar a realização',
     realizarDe: 'Registrar a realização: {exame}',
     realizadoEm: 'Realizado em {quando}',
+    confirmarRealizacao: 'O exame foi feito?',
+    confirmarTexto:
+      'Confirme o paciente e o exame. O registro leva o exame à fila do laudo e o lança na conta, e não pode ser desfeito por aqui.',
+    confirmar: 'Sim, foi feito',
+    voltar: 'Voltar',
+    outrosTexto:
+      'Aqui ficam a medicina nuclear e os setores ainda sem tipo definido. Para o exame aparecer na lista certa, defina o tipo em Setores de diagnóstico.',
   },
   atendimentos: {
     titulo: 'Atendimento SADT',

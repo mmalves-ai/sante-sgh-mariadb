@@ -328,6 +328,12 @@ export function conferirCancelamento(
 
 /** Setores em que a realização vem do próprio fluxo (coleta e resultado), não deste registro. */
 const SETORES_SEM_REALIZACAO: readonly string[] = ['laboratorio', 'agencia_transfusional'];
+/** Setores com registro próprio, que grava a hora do fim e quem executou: a realização vem dele. */
+const SETORES_COM_REGISTRO_PROPRIO: readonly string[] = ['hemodinamica', 'anatomia_patologica'];
+
+/** O setor (pelo tipo do cadastro) aceita o registro da realização? */
+export const setorAdmiteRealizacao = (tipoSetor: string): boolean =>
+  !SETORES_SEM_REALIZACAO.includes(tipoSetor) && !SETORES_COM_REGISTRO_PROPRIO.includes(tipoSetor);
 
 /** O registro da realização vale uma vez, no exame ainda vivo, nos setores que laudam. */
 export function conferirRealizacao(x: {
@@ -344,6 +350,11 @@ export function conferirRealizacao(x: {
     throw new RecusaPedido(
       'realizacao-no-laboratorio',
       'O exame de laboratório segue pela coleta e pelo resultado: não há realização a registrar.',
+    );
+  if (SETORES_COM_REGISTRO_PROPRIO.includes(x.tipoSetor))
+    throw new RecusaPedido(
+      'realizacao-no-registro-proprio',
+      'Hemodinâmica e anatomia patológica têm registro próprio: a realização é gravada ao concluir o registro do exame.',
     );
   if (x.realizadoEm !== null || x.situacao === 'liberado' || x.situacao === 'entregue')
     throw new RecusaPedido('exame-ja-realizado', 'A realização deste exame já foi registrada.');
