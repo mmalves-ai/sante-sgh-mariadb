@@ -595,5 +595,7 @@ const opcParticipantes = computed(() => [
   text-decoration: underline;
   cursor: pointer;
   text-align: left;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 </style>

@@ -726,6 +726,7 @@ async function descartarSolicitacao(s: AgendamentoCirurgico): Promise<void> {
 }
 .linha-do-tempo {
   position: relative;
+  overflow: hidden;
   height: 1.25rem;
   border: 1px solid var(--sgh-borda);
   border-radius: 4px;

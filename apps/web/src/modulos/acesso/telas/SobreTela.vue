@@ -52,6 +52,8 @@ const versao = useQuery({ queryKey: ['versao'], queryFn: () => buscarVersao() })
 }
 .sobre dd {
   margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-family: var(--sgh-fonte-codigo);
 }
 </style>
