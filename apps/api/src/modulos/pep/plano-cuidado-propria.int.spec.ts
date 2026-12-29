@@ -359,4 +359,50 @@ describe.skipIf(SEM_BANCO)('plano de cuidado e estratificação de risco (banco 
     });
     expect((await planos.doPaciente(ctx(SEM_PROF), ids.paciente)).podeEscrever).toBe(false);
   });
+
+  it('registra a não criação e o cancelamento no dia do estabelecimento, e não no dia em UTC', async () => {
+    const fusoDoTeste = (fuso: string) =>
+      nucleo.escrever({ cliente: CLIENTE, correlacao: 'preparo-c3019' }, (e) =>
+        e.executar('UPDATE estabelecimento SET fuso_horario = ? WHERE id = ?', [fuso, ids.est]),
+      );
+    const [original] = await ler<{ fuso_horario: string }>(
+      'SELECT fuso_horario FROM estabelecimento WHERE id = ?',
+      [ids.est],
+    );
+    // 03h30 UTC de 28/12: 00h30 de 28/12 em Brasília e 23h30 de 27/12 em Manaus.
+    const noite = new PlanoCuidadoPropria(nucleo, CLIENTE, () => new Date('2026-12-28T03:30:00Z'));
+    try {
+      for (const [fuso, iso, texto] of [
+        ['America/Manaus', '2026-12-27', '27/12/2026'],
+        ['America/Sao_Paulo', '2026-12-28', '28/12/2026'],
+      ] as const) {
+        await fusoDoTeste(fuso);
+        const n = await noite.gravarPlano(ctx(), {
+          acao: 'nao_criar',
+          paciente: ids.paciente,
+          justificativa: 'Paciente em cuidado paliativo exclusivo',
+        });
+        const [lido] = await ler<{ inicio: string }>(
+          "SELECT DATE_FORMAT(inicio, '%Y-%m-%d') AS inicio FROM plano_cuidado WHERE id = ?",
+          [n.resultado.plano],
+        );
+        expect(lido!.inicio).toBe(iso);
+
+        const id = (
+          await gravar({
+            acao: 'criar',
+            paciente: ids.paciente,
+            inicio: '2026-11-26',
+            observacao: 'Observação anterior',
+          })
+        ).resultado.plano;
+        await noite.gravarPlano(ctx(), { acao: 'cancelar', plano: id, versao: 1, motivo: 'Transferência' });
+        expect((await plano(id))['observacao']).toBe(
+          `Observação anterior\nCancelado em ${texto}: Transferência`,
+        );
+      }
+    } finally {
+      await fusoDoTeste(original!.fuso_horario);
+    }
+  });
 });

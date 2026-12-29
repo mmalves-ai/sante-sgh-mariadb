@@ -30,6 +30,7 @@ import {
   type TxOperacao,
 } from '@sgh/nucleo';
 import { z } from 'zod';
+import { dataHora, fusoValido } from './registro-propria-comum.js';
 
 const num = (v: unknown): number => Number(v);
 const numOuNull = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
@@ -408,6 +409,12 @@ export class PlanoCuidadoPropria {
     return p;
   }
 
+  /** O dia de hoje (AAAA-MM-DD) no fuso do estabelecimento: depois das 21h em Brasília, o dia em UTC já é o seguinte. */
+  private async hoje(tx: TxOperacao, estabelecimento: number, agora: Date): Promise<string> {
+    const e = await tx.uma('SELECT fuso_horario FROM estabelecimento WHERE id = ?', [estabelecimento]);
+    return dataHora(agora, fusoValido(e?.['fuso_horario']))!.slice(0, 10);
+  }
+
   private async gravar(tx: TxOperacao, e: EntradaPlano, ctx: ContextoOperacao): Promise<ResultadoPlano> {
     const agora = this.agora();
     const prof = await profDe(tx);
@@ -448,7 +455,7 @@ export class PlanoCuidadoPropria {
         situacao: 'nao_criado',
         justificativa_nao_criacao: e.justificativa.trim(),
         responsavel_profissional_id: prof,
-        inicio: agora.toISOString().slice(0, 10),
+        inicio: await this.hoje(tx, estabelecimento, agora),
         origem: 'sistema',
       });
       return { plano, situacao: 'nao_criado' };
@@ -536,7 +543,8 @@ export class PlanoCuidadoPropria {
       Object.assign(campos, { situacao: 'fechado', fechado_em: agora, fechamento_usuario_id: ctx.usuario });
     else {
       const anterior = txt(p['observacao']);
-      const nota = `Cancelado em ${agora.toISOString().slice(0, 10)}: ${e.motivo!.trim()}`;
+      const [ano, mes, diaMes] = (await this.hoje(tx, estabelecimento, agora)).split('-');
+      const nota = `Cancelado em ${diaMes}/${mes}/${ano}: ${e.motivo!.trim()}`;
       Object.assign(campos, { situacao: 'cancelado', observacao: anterior ? `${anterior}\n${nota}` : nota });
     }
     await tx.alterar('plano_cuidado', e.plano, e.versao, campos as never);
