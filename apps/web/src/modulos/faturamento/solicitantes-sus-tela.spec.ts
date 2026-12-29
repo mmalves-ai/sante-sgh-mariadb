@@ -43,4 +43,18 @@ describe('médicos solicitantes SUS', () => {
     expect(w.get('[data-testid="solicitantes-onde-cadastrar"]').text()).toContain('peça a inclusão');
     w.unmount();
   });
+  it('avisa que a AIH aceita o solicitante externo, com o atalho só para quem abre esse cadastro', () => {
+    entrarCom(['faturamento.susSolicitante.ler', 'cadastro.solicitante.ler']);
+    const com = montar();
+    expect(com.get('[data-testid="solicitantes-externos"]').text()).toContain('AIH também aceita');
+    expect(com.get('[data-testid="solicitantes-abrir-externos"]').attributes('href')).toBe(
+      '/cadastros/solicitantes',
+    );
+    com.unmount();
+    entrarCom(['faturamento.susSolicitante.ler']);
+    const sem = montar();
+    expect(sem.find('[data-testid="solicitantes-abrir-externos"]').exists()).toBe(false);
+    expect(sem.get('[data-testid="solicitantes-externos"]').text()).toContain('peça a conferência');
+    sem.unmount();
+  });
 });

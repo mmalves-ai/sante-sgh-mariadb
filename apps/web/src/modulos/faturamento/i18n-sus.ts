@@ -424,17 +424,22 @@ export const mensagensSus = {
   solicitantes: {
     titulo: 'Médicos solicitantes SUS',
     explicacao:
-      'Os médicos que solicitam procedimentos SUS (laudos de APAC e AIH): CPF, nome, CNS e CRM. São os médicos do cadastro de profissionais: consulte aqui se o médico já está cadastrado, pelo CRM ou pelo nome.',
+      'Os médicos que solicitam procedimentos SUS (laudos de APAC e AIH): CPF, nome, CNS e CRM. A busca abaixo procura só no cadastro de profissionais, pelo CRM ou pelo nome.',
     cadastroOnde:
-      'Para incluir um médico ou corrigir CPF, nome, CNS ou CRM, use o cadastro de profissionais.',
+      'Para incluir um médico do hospital ou corrigir CPF, nome, CNS ou CRM, use o cadastro de profissionais.',
     cadastroAbrir: 'Abrir o cadastro de profissionais',
     cadastroSemAcesso:
       'O seu perfil não abre o cadastro de profissionais: peça a inclusão ou a correção a quem cuida desse cadastro.',
-    cadastroGeral: 'Consultar o cadastro geral de solicitantes',
+    externos:
+      'Médico de fora do hospital: o laudo de AIH também aceita o médico solicitante externo com o CPF preenchido na ficha dele; o laudo de APAC aceita só o cadastro de profissionais. Antes de pedir a inclusão, confira se ele já está entre os solicitantes externos, para não cadastrar o mesmo médico duas vezes.',
+    externosAbrir: 'Abrir os médicos solicitantes externos',
+    externosSemAcesso:
+      'O seu perfil não abre os solicitantes externos: peça a conferência a quem cuida desse cadastro.',
+    cadastroGeral: 'Consultar os médicos do cadastro de profissionais',
     termo: 'Número do conselho ou nome',
     buscar: 'Buscar',
     termoCurto: 'Digite ao menos 2 caracteres.',
-    nenhum: 'Nenhum solicitante encontrado.',
+    nenhum: 'Nenhum médico encontrado no cadastro de profissionais.',
     conselho: 'Conselho',
     nome: 'Nome',
     uf: 'UF',

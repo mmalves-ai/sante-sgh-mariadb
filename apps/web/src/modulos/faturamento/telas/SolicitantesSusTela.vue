@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // Médicos solicitantes SUS (M51, etapa 2; ficha, seção 7) — `Faturamento > Faturamento SUS > Médicos solicitantes SUS`:
-// a consulta aos médicos solicitantes (número do conselho ou nome, busca no servidor). No banco próprio o solicitante SUS
-// é o médico do cadastro de profissionais (CPF, CNS e CRM), lido pela APAC, pela AIH e por esta busca: não há cadastro à
-// parte. A inclusão e a correção ficam no cadastro de profissionais, com o atalho para quem o abre.
+// a consulta aos médicos solicitantes (número do conselho ou nome, busca no servidor). O solicitante SUS é o
+// médico do cadastro de profissionais (CPF, CNS e CRM), o único que a APAC e esta busca leem. A AIH aceita também o
+// solicitante externo com CPF: a tela avisa, para ninguém recadastrar no corpo clínico quem já está entre os externos.
+// Os atalhos dos dois cadastros aparecem só para quem os abre.
 import type { MedicoSolicitanteAchado } from '@sgh/contratos';
 import { SanteBotao, SanteCampoTexto } from '@sgh/ui';
 import { ref } from 'vue';
@@ -18,6 +19,7 @@ const erro = ref<unknown>(null);
 const aviso = ref<string | null>(null);
 const buscando = ref(false);
 const podeAbrirCadastro = pode('cadastro.profissional.ler');
+const podeAbrirExternos = pode('cadastro.solicitante.ler');
 const podeConsultar = pode('faturamento.susSolicitante.ler');
 
 async function buscar(): Promise<void> {
@@ -51,6 +53,16 @@ async function buscar(): Promise<void> {
         >{{ t('faturamentoSus.solicitantes.cadastroAbrir') }}</RouterLink
       >
       <template v-else>{{ t('faturamentoSus.solicitantes.cadastroSemAcesso') }}</template>
+    </p>
+    <p data-testid="solicitantes-externos">
+      {{ t('faturamentoSus.solicitantes.externos') }}
+      <RouterLink
+        v-if="podeAbrirExternos"
+        to="/cadastros/solicitantes"
+        data-testid="solicitantes-abrir-externos"
+        >{{ t('faturamentoSus.solicitantes.externosAbrir') }}</RouterLink
+      >
+      <template v-else>{{ t('faturamentoSus.solicitantes.externosSemAcesso') }}</template>
     </p>
 
     <section
