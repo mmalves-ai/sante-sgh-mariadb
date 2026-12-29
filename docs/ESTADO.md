@@ -36,6 +36,19 @@ Produção depende ainda da LGPD F5.1 e dos itens da decisão 227.
 - conferir os containers;
 - religar `tools/obra/vigia-disco.sh 130`.
 
+## Revisão geral das telas (28/12/2026)
+
+- Todas as telas abertas por robô em 1440, 768 e 390 px, com o banco de ensaio e em memória; gravação e leitura provadas
+  por família nos fluxos clínico, de atendimento, exames, cirurgia, estoque, conta, financeiro e gestão.
+- Decisões 228 a 235 em `docs/obra/decisoes-tomadas.md`.
+- **Fica aberto:**
+  - `CURRENT_DATE` em UTC em cerca de 370 consultas (decisão 231);
+  - recusa por falta de vínculo entre profissional e paciente desligada (decisão 235, do dono);
+  - faixa salarial recusada em hospital sem tabela salarial;
+  - 10 cadastros antigos da folha sem tela;
+  - plano de privilégios sem ligação com a tela Contas do banco;
+  - 8 tabelas no banco fora do catálogo do modelo (`tools/db/validar_migracoes.py`).
+
 ## Fase atual
 
 | Fase | Marco | Status | Observação |
