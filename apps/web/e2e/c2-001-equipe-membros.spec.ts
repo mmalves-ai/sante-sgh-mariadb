@@ -152,7 +152,8 @@ test.describe('Equipe cirúrgica como lista de membros @C2-001', () => {
     await expect(painel).toContainText('CC-SINT-1');
     await expect(page.getByTestId('equipe-membro-1')).toContainText('160');
     await expect(page.getByTestId('equipe-membro-1')).toContainText('100%');
-    await expect(page.getByTestId('equipe-membro-2')).toContainText('16:40');
+    // A API devolve o instante (16:40Z); a tela mostra a hora do hospital.
+    await expect(page.getByTestId('equipe-membro-2')).toContainText('13:40');
     await expect(page.getByTestId('equipe-membro-2')).toContainText('80%');
     await semViolacaoAxe(page, 'equipe realizada');
 
