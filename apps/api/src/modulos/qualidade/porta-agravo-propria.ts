@@ -486,7 +486,7 @@ export class PortaAgravoPropria implements PortaAgravo {
            SELECT a.id, a.paciente_id, ${cidDe('t')}, a.entrada_em FROM atendimento a JOIN termo_terminologia t
                ON t.id IN (a.cid_principal_termo_terminologia_id, a.cid_secundario_termo_terminologia_id)
             WHERE a.estabelecimento_id = ? AND a.excluido_em IS NULL AND a.entrada_em >= ? AND ${casa}
-         ) x GROUP BY atendimento_id, paciente_id, cid ORDER BY em, atendimento_id`,
+         ) x GROUP BY atendimento_id, paciente_id, cid ORDER BY em, atendimento_id LIMIT ${TETO_FILA + 1}`,
         [est, paraBanco(desde), est, paraBanco(desde)],
         { teto: TETO_FILA + 1 },
       );
@@ -506,7 +506,7 @@ export class PortaAgravoPropria implements PortaAgravo {
       const linhas = await l.consultar(
         `SELECT atendimento_id, paciente_id, MIN(obito_em) AS obito_em FROM declaracao_obito
           WHERE estabelecimento_id = ? AND excluido_em IS NULL AND situacao <> 'cancelada' AND obito_em >= ?
-          GROUP BY atendimento_id, paciente_id ORDER BY obito_em`,
+          GROUP BY atendimento_id, paciente_id ORDER BY obito_em LIMIT ${TETO_FILA}`,
         [est, paraBanco(desde)],
         { teto: TETO_FILA },
       );
@@ -536,7 +536,7 @@ export class PortaAgravoPropria implements PortaAgravo {
            JOIN exame ex ON ex.id = ei.exame_id
           WHERE rq.estabelecimento_id = ? AND r.excluido_em IS NULL AND r.situacao = 'liberado' AND r.liberado_em >= ?
             AND (${padroes.map(() => "UPPER(ex.nome) LIKE CONCAT('%', ?, '%')").join(' OR ')})
-          ORDER BY ei.id`,
+          ORDER BY ei.id LIMIT ${TETO_FILA + 1}`,
         [est, paraBanco(desde), ...padroes.map(maiusculo)],
         { teto: TETO_FILA + 1 },
       );

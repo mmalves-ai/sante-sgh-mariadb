@@ -1175,18 +1175,28 @@ export class PortaSameTramitePropria extends PortaEstabelecimentoPropria {
           ORDER BY ${f.atrasados ? 'e.prazo_devolucao, e.id' : 'e.emprestado_em DESC, e.id DESC'} LIMIT 300`,
         params(f.atrasados ? [agora] : []),
       );
-      const guarda = await l.consultar(
-        `SELECT mv.*, v.numero_matricula, sf.nome AS destino, op.descricao AS motivo
+      // As operações de empréstimo antes: sem nenhuma, não percorre os movimentos do arquivo inteiro.
+      const operacoes = (
+        await l.consultar(
+          "SELECT id FROM operacao_movimento_prontuario WHERE tipo = 'emprestimo' LIMIT 500",
+          [],
+        )
+      ).map((x) => num(x['id']));
+      const guarda = !operacoes.length
+        ? []
+        : await l.consultar(
+            `SELECT mv.*, v.numero_matricula, sf.nome AS destino, op.descricao AS motivo
            FROM movimento_prontuario mv JOIN volume_prontuario v ON v.id = mv.volume_prontuario_id
-           JOIN operacao_movimento_prontuario op ON op.id = mv.operacao_movimento_prontuario_id AND op.tipo = 'emprestimo'
+           JOIN operacao_movimento_prontuario op ON op.id = mv.operacao_movimento_prontuario_id
            LEFT JOIN setor_funcional sf ON sf.id = mv.destino_setor_funcional_id
-          WHERE mv.estabelecimento_id = ? AND mv.excluido_em IS NULL
+          WHERE mv.operacao_movimento_prontuario_id IN (${operacoes.map(() => '?').join(', ')})
+            AND mv.estabelecimento_id = ? AND mv.excluido_em IS NULL
             ${f.paciente === null ? 'AND mv.devolvido_em IS NULL' : 'AND v.paciente_id = ?'}
             ${f.atrasados ? 'AND mv.devolvido_em IS NULL AND mv.previsao_retorno < ?' : ''}
             AND NOT EXISTS (SELECT 1 FROM emprestimo_prontuario e WHERE e.movimento_prontuario_id = mv.id)
           ORDER BY ${f.atrasados ? 'mv.previsao_retorno, mv.id' : 'mv.movimentado_em DESC, mv.id DESC'} LIMIT 300`,
-        params(f.atrasados ? [agora] : []),
-      );
+            [...operacoes, ...params(f.atrasados ? [agora] : [])],
+          );
       const daGuarda: EmprestimoLido[] = guarda.map((x) => {
         const devolvido = x['devolvido_em'] ? new Date(x['devolvido_em'] as Date) : null;
         const prazo = x['previsao_retorno'] ? new Date(x['previsao_retorno'] as Date) : null;

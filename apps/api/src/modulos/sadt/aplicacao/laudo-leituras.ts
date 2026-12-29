@@ -32,12 +32,20 @@ export interface ExameNaFila {
 /**
  * A lista de trabalho de quem lauda: exames realizados sem laudo assinado, os mais antigos primeiro (até 2.000). O exame já
  * liberado ou entregue sem laudo aqui teve o resultado emitido antes (veio da migração): não é trabalho a fazer.
+ * Os candidatos vêm antes, pelos índices: percorrer todos os exames do hospital esgotava o tempo.
  */
 export async function filaDeLaudos(l: Leitor, est: number, setor: number | null): Promise<ExameNaFila[]> {
   const ls = await l.consultar(
     `SELECT ei.id, ex.nome AS exame, sd.id AS setor, sd.nome AS setor_nome, pf.nome AS paciente, pa.numero_prontuario,
             COALESCE(ei.realizado_em, ei.coletado_em, q.solicitado_em) AS realizado_em, ld.situacao AS laudo
-       FROM exame_item ei
+       FROM (SELECT id FROM exame_item WHERE situacao IN ('coletado', 'em_analise', 'resultado_digitado', 'revisado')
+             UNION
+             SELECT id FROM exame_item
+              WHERE situacao IN ('solicitado', 'autorizado', 'agendado') AND realizado_em IS NOT NULL
+             UNION
+             SELECT exame_item_id FROM laudo_diagnostico
+              WHERE estabelecimento_id = ? AND situacao IN ('rascunho', 'aguardando_revisao') AND excluido_em IS NULL) cd
+       JOIN exame_item ei ON ei.id = cd.id
        JOIN requisicao_exame q ON q.id = ei.requisicao_exame_id
        JOIN exame ex ON ex.id = ei.exame_id
        JOIN setor_diagnostico sd ON sd.id = COALESCE(ei.setor_diagnostico_id, q.setor_diagnostico_id)
@@ -49,7 +57,7 @@ export async function filaDeLaudos(l: Leitor, est: number, setor: number | null)
         AND ((ld.id IS NULL AND ei.situacao NOT IN ('liberado', 'entregue')) OR ld.situacao IN ('rascunho', 'aguardando_revisao'))
         ${setor === null ? '' : 'AND sd.id = ?'}
       ORDER BY COALESCE(ei.realizado_em, ei.coletado_em, q.solicitado_em), ei.id LIMIT 2000`,
-    setor === null ? [est] : [est, setor],
+    setor === null ? [est, est] : [est, est, setor],
   );
   return ls.map((r) => ({
     item: n(r['id']),

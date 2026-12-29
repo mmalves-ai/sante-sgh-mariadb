@@ -205,20 +205,34 @@ export class FonteConsultasPropria implements FonteConsultas {
       );
       if (fixo && !cols.some((r) => String(r['nome']) === fixo.coluna)) return null;
       // Chaves estrangeiras para tabelas-pai com estabelecimento_id (o caminho do estabelecimento sem a coluna).
-      const fks = await l.consultar(
-        `SELECT k.COLUMN_NAME AS coluna, k.REFERENCED_TABLE_NAME AS pai, c.IS_NULLABLE AS nulo, pc.IS_NULLABLE AS pai_nulo
+      // O pai é lido um a um: junto, o banco percorria a estrutura das 3,7 mil tabelas (4 a 5 s na primeira abertura).
+      const refs = await l.consultar(
+        `SELECT k.COLUMN_NAME AS coluna, k.REFERENCED_TABLE_NAME AS pai
            FROM information_schema.KEY_COLUMN_USAGE k
-           JOIN information_schema.COLUMNS c
-             ON c.TABLE_SCHEMA = k.TABLE_SCHEMA AND c.TABLE_NAME = k.TABLE_NAME AND c.COLUMN_NAME = k.COLUMN_NAME
-           JOIN information_schema.COLUMNS pc
-             ON pc.TABLE_SCHEMA = k.TABLE_SCHEMA AND pc.TABLE_NAME = k.REFERENCED_TABLE_NAME
-            AND pc.COLUMN_NAME = 'estabelecimento_id'
           WHERE k.TABLE_SCHEMA = DATABASE() AND k.TABLE_NAME = ? AND k.REFERENCED_COLUMN_NAME = 'id'
             AND k.REFERENCED_TABLE_NAME <> 'estabelecimento'
           ORDER BY k.COLUMN_NAME`,
         [tabela],
         { teto: 200 },
       );
+      const nulos = new Map(cols.map((r) => [String(r['nome']), r['nulo']]));
+      const paisNulos = new Map<string, unknown>();
+      for (const pai of new Set(refs.map((r) => String(r['pai'])))) {
+        const e = await l.uma(
+          `SELECT IS_NULLABLE AS nulo FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = 'estabelecimento_id'`,
+          [pai],
+        );
+        if (e) paisNulos.set(pai, e['nulo']);
+      }
+      const fks = refs
+        .filter((r) => paisNulos.has(String(r['pai'])))
+        .map((r) => ({
+          coluna: r['coluna'],
+          pai: r['pai'],
+          nulo: nulos.get(String(r['coluna'])),
+          pai_nulo: paisNulos.get(String(r['pai'])),
+        }));
       const pais: PaiDoBanco[] = fks.map((r) => ({
         coluna: String(r['coluna']),
         tabela: String(r['pai']),
