@@ -102,7 +102,7 @@ const validacao = computed(() => {
   const def = relatorio.value ? relatorioDoCatalogo(relatorio.value.codigo) : undefined;
   if (!def) return null;
   const r = esquemaParametrosRelatorio(def).safeParse(parametros.value);
-  return r.success ? null : r.error.issues.map((i) => i.message).join(' ');
+  return r.success ? null : [...new Set(r.error.issues.map((i) => i.message))].join(' ');
 });
 const recusa = computed(() => {
   const c = codigoDaRecusa(erro.value);

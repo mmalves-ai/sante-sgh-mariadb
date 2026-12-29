@@ -130,7 +130,7 @@ export class ServicoExecucao {
     const v = esquemaParametrosRelatorio(r).safeParse(resolvidos);
     if (!v.success)
       throw entradaInvalida(
-        v.error.issues.map((i) => i.message).join(' '),
+        [...new Set(v.error.issues.map((i) => i.message))].join(' '),
         v.error.issues.map((i) => String(i.path[0] ?? '')),
       );
     return v.data as Record<string, string | number>;
@@ -274,7 +274,7 @@ export class ServicoExecucao {
     const p = esquemaPedidoExportacaoRelatorio.safeParse(corpo);
     if (!p.success)
       throw entradaInvalida(
-        p.error.issues.map((i) => i.message).join(' '),
+        [...new Set(p.error.issues.map((i) => i.message))].join(' '),
         p.error.issues.map((i) => String(i.path[0] ?? '')),
       );
     await this.exigirAcesso(s, r, true);

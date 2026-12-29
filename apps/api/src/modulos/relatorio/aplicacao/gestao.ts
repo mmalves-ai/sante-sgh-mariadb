@@ -47,7 +47,7 @@ function invalido(issues: readonly { message: string; path: readonly PropertyKey
     'entrada-invalida',
     400,
     'Dados inválidos',
-    issues.map((i) => i.message).join(' '),
+    [...new Set(issues.map((i) => i.message))].join(' '),
     { campos: issues.map((i) => String(i.path[0] ?? '')) },
   );
 }

@@ -5,6 +5,7 @@
 // nos perfis BR Core fixados e a RNDS (CPF primeiro, CNS opcional, envio de vacina construído e desligado; fora de
 // produção só a homologação ou o simulador), os canais HL7 v2 do motor de integração e a comunicação com o paciente,
 // só pela Hal-AI (sem canal próprio; envio desligado até a base legal).
+import { horaDoHospital } from '../../../fuso-da-leitura.js';
 import {
   BASES_LEGAIS,
   type CredencialEmitida,
@@ -43,7 +44,8 @@ import type { ConfiguracaoM34 } from '../../relatorio/public-api.js';
 import type { EnvioIntegracao, ParceiroIntegracao, PortaIntegracao } from '../porta.js';
 import { novaCredencial, resumoDoSegredo } from './credencial.js';
 
-const iso = (d: Date | null) => (d ? d.toISOString().slice(0, 19) : null);
+/** O instante na hora do hospital: a tela mostra o texto como veio (em UTC, a fila aparecia três horas à frente). */
+const iso = (d: Date | null) => horaDoHospital(d);
 const sujeito = (s: SessaoCadastro) => ({
   rede: s.rede,
   hospital: s.hospital,
@@ -56,7 +58,7 @@ function invalido(issues: readonly { message: string; path: readonly PropertyKey
     'entrada-invalida',
     400,
     'Dados inválidos',
-    issues.map((i) => i.message).join(' '),
+    [...new Set(issues.map((i) => i.message))].join(' '),
     {
       campos: issues.map((i) => String(i.path[0] ?? '')),
     },

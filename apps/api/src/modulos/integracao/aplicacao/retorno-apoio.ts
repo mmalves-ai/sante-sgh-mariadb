@@ -7,6 +7,7 @@
 // encaminhado), nunca "o primeiro do estabelecimento"; sem laboratório identificado a aprovação fica segurada.
 // Melhoria: o resultado e o fechamento da mensagem numa só transação (a falha não deixa o exame com resultado e a
 // mensagem presa na fila).
+import { horaDoHospital } from '../../../fuso-da-leitura.js';
 import {
   EVENTOS_AUDITAVEIS,
   esquemaConferirRetorno,
@@ -87,7 +88,7 @@ export class ServicoRetornoApoio {
         ...(divergente ? ['laboratório da mensagem diferente do laboratório do pedido'] : []),
       ],
       situacao: r.situacao,
-      recebidoEm: r.recebidoEm.toISOString().slice(0, 19),
+      recebidoEm: horaDoHospital(r.recebidoEm) ?? '',
     };
     return { retorno, laboratorio: lab && !divergente ? lab.codigo : null };
   }
@@ -114,7 +115,7 @@ export class ServicoRetornoApoio {
         'entrada-invalida',
         400,
         'Conferência inválida',
-        c.error.issues.map((i) => i.message).join(' '),
+        [...new Set(c.error.issues.map((i) => i.message))].join(' '),
         {
           campos: c.error.issues.map((i) => String(i.path[0] ?? '')),
         },

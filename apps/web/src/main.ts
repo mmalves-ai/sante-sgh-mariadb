@@ -1,3 +1,4 @@
+import { ligarMensagensPadrao } from '@sgh/contratos';
 import { criarI18n, instalarUi, resolverMarca } from '@sgh/ui';
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import { createPinia } from 'pinia';
@@ -12,6 +13,8 @@ import { buscarSessao } from './api.js';
 import { mensagensWeb } from './i18n/pt-BR.js';
 import { diretivaPode } from './casca/sessao/pode.js';
 import { criarRoteador } from './roteador.js';
+
+ligarMensagensPadrao();
 
 // Nome do produto e marca vêm da configuração da rede (GET /api/marca; DP-49). Sem resposta ou com um
 // pacote não registrado, a casca abre com o nome técnico e a marca NEUTRA (selo "marca não configurada"),

@@ -23,6 +23,7 @@
 // e salário); a alteração do dependente fecha a versão em vigor na véspera e abre a nova ligada a ela, com o tipo da
 // tabela 07 do eSocial vigente na data. Pendências de modelo: as unidades onde o registro atende; e o índice
 // do CPF por HMAC (até lá a busca por CPF compara o HMAC dos colaboradores do estabelecimento).
+import { horaDoHospital } from '../../fuso-da-leitura.js';
 import { SEM_CONTA_PLATAFORMA } from '../cadastro/contexto-nucleo.js';
 import {
   alterarAuditado,
@@ -280,7 +281,7 @@ export class PortaPessoasPropria implements PortaPessoas {
       desligadoPor: desligado ? textoOuNulo(r['alterado_login']) : null,
       versao: n(r['versao']),
       criadoPor: texto(r['criado_login']),
-      criadoEm: (instante(r['criado_em']) ?? new Date(0)).toISOString().slice(0, 19),
+      criadoEm: horaDoHospital(r['criado_em']) ?? '',
     };
   }
 

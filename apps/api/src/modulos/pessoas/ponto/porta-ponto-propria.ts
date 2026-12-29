@@ -340,7 +340,7 @@ export class PortaPontoPropria implements PortaPonto {
           nsr: n(r['nsr']),
           tipoRegistro: fonte === 'aplicativo' || fonte === 'web' ? 7 : 3,
           instante: local,
-          criadoEm: (instante(r['criado_em']) ?? new Date(0)).toISOString().slice(0, 16),
+          criadoEm: localNoFuso(instante(r['criado_em']) ?? new Date(0), fuso),
         };
       })
       .filter((m) => m.instante >= de && m.instante < ate);

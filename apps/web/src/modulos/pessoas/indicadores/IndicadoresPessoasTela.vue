@@ -60,7 +60,7 @@ function calcular(): void {
   });
   if (!r.success) {
     erroFiltro.value = t('pessoas.indicadores.filtro.invalido', {
-      m: r.error.issues.map((i) => i.message).join(' '),
+      m: [...new Set(r.error.issues.map((i) => i.message))].join(' '),
     });
     return;
   }

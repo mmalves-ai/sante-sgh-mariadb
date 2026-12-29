@@ -86,7 +86,7 @@ export class ServicoEntrada {
         'entrada-invalida',
         400,
         'Mensagem inválida',
-        m.error.issues.map((i) => i.message).join(' '),
+        [...new Set(m.error.issues.map((i) => i.message))].join(' '),
       );
     if (m.data.parceiro !== registro.codigo)
       throw new ErroProblema(

@@ -178,7 +178,7 @@ describe('exportação das demonstrações', () => {
     expect(h).toContain('Clientes &lt;convênio&gt;');
     expect(h).toContain('1.000,00');
     expect(h).toContain('-700,00');
-    expect(h).toContain('2026-01-02 03:04');
+    expect(h).toContain('2026-01-02 00:04');
     expect(h).not.toMatch(/<script|<link|https?:\/\//);
     const x = abaDa(xlsxDaDemonstracao(t));
     expect(x.indexOf('>Total<')).toBeLessThan(x.indexOf('Equilibrado.'));

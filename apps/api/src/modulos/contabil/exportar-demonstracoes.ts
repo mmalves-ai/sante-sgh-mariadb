@@ -4,6 +4,7 @@
 // recurso externo), ou em planilha XLSX (a do M34). Valores em reais com duas casas; no balancete, o saldo vem com o
 // sinal devedor (negativo = credor), como na tela, e a legenda diz isso. Toda conta agregada vai com as parcelas (regra
 // 5): a conferência sai no rodapé do PDF e nas últimas linhas da planilha.
+import { horaDoHospital } from '../../fuso-da-leitura.js';
 import type { Balancete, Balanco, ColunaRelatorio, Diario, Dre, TipoDemonstracao } from '@sgh/contratos';
 import { TIPOS_DEMONSTRACAO } from '@sgh/contratos';
 import type { LinhaRelatorio } from './tipos.js';
@@ -283,7 +284,7 @@ p{margin:0 0 6px;color:#333}table{border-collapse:collapse;width:100%}th,td{bord
 th{background:#eee;text-align:left}.n{text-align:right;white-space:nowrap}.g td{font-weight:bold;background:#f5f5f5}
 .t td{font-weight:bold;border-top:2px solid #333}ul{margin:8px 0 0;padding-left:16px}</style></head><body>
 <h1>${esc(t.titulo)}</h1><p>${esc(t.subtitulo)}</p>${t.legenda ? `<p>${esc(t.legenda)}</p>` : ''}
-<p>Emitido por ${esc(meta.emitidoPor)} em ${esc(meta.emitidoEm.toISOString().slice(0, 16).replace('T', ' '))}</p>
+<p>Emitido por ${esc(meta.emitidoPor)} em ${esc((horaDoHospital(meta.emitidoEm) ?? '').slice(0, 16).replace('T', ' '))}</p>
 <table><thead><tr>${t.colunas.map((c) => `<th>${esc(c.rotulo)}</th>`).join('')}</tr></thead><tbody>${corpo}${total}</tbody></table>
 <ul>${t.conferencia.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>
 </body></html>`;

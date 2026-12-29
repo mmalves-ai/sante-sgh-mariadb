@@ -4,6 +4,7 @@
 // e segura o fechamento; a etiqueta sai só com identificadores (nenhum dado do paciente). Nada se apaga: o item
 // retirado fica cancelado, a remessa cancelada guarda o motivo e o de-para se desativa. A regra mora em
 // @sgh/dominio-sadt (apoio/remessa.ts); cada gravação é uma operação do Executor com a trilha na mesma transação.
+import { horaDoHospital, noFusoDoEstabelecimento } from '../../../fuso-da-leitura.js';
 import {
   type CanalApoio,
   conferirAmostraParaRemessa,
@@ -109,8 +110,7 @@ export interface RemessaLida {
 const n = (v: unknown) => Number(v);
 const nn = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 const t = (v: unknown) => (v === null || v === undefined ? null : String(v));
-const iso = (v: unknown) =>
-  v instanceof Date ? v.toISOString().slice(0, 19) : v ? String(v).slice(0, 19) : null;
+const iso = (v: unknown) => horaDoHospital(v);
 
 function daRegra<T>(fn: () => T): T {
   try {
@@ -200,7 +200,9 @@ export class ServicoApoioRemessa {
 
   private ler<T>(c: ContextoSadt, fn: (l: Leitor, est: number) => Promise<T>): Promise<T> {
     const est = this.est(c);
-    return this.nucleo.lerSomente(this.ctxNucleo(c), (l) => fn(l, est));
+    return this.nucleo.lerSomente(this.ctxNucleo(c), (l) =>
+      noFusoDoEstabelecimento(l, est, () => fn(l, est)),
+    );
   }
 
   private async laboratorio(l: Leitor, est: number, lab: number) {

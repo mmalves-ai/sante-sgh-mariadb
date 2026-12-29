@@ -3,7 +3,7 @@
 import 'reflect-metadata';
 import type { DynamicModule } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { loggerNest } from '@sgh/contratos';
+import { ligarMensagensPadrao, loggerNest } from '@sgh/contratos';
 import type { NucleoProprio } from '@sgh/nucleo';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { AppBaseModule, type OpcoesAppBase } from './app-base.module.js';
@@ -38,6 +38,7 @@ export async function criarApp(
 
 /** A app Nest sobre o Fastify com o módulo raiz dado (prefixo /api, confiança no proxy, métricas e Problem Details). */
 export async function criarAppComModulo(modulo: DynamicModule): Promise<NestFastifyApplication> {
+  ligarMensagensPadrao();
   const app = await NestFactory.create<NestFastifyApplication>(
     modulo,
     new FastifyAdapter({ trustProxy: confiarNoProxy }),

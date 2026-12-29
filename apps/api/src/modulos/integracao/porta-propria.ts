@@ -20,6 +20,7 @@
 // entrega só copia o conteúdo do outbox do próprio estabelecimento.
 // Melhoria: o parceiro é do cliente inteiro (cadastro único) e o ponto de entrada/saída é por estabelecimento, criado
 // na primeira mensagem com o padrão de troca do tipo do parceiro (sem padrão cadastrado, recusa clara).
+import { horaDoHospital } from '../../fuso-da-leitura.js';
 import { randomUUID } from 'node:crypto';
 import { aplicarTratamento } from '@sgh/dominio-integracao';
 import { idadeEmDias, interpretarValorApoio } from './aplicacao/interpretacao-apoio.js';
@@ -106,7 +107,7 @@ export function data(v: unknown): Date | null {
   const t = String(v);
   return new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(t) ? t : `${t.replace(' ', 'T')}Z`);
 }
-const iso = (v: unknown): string | null => data(v)?.toISOString().slice(0, 19) ?? null;
+const iso = (v: unknown): string | null => horaDoHospital(data(v));
 function lista(v: unknown): string[] {
   if (Array.isArray(v)) return v.map(String);
   if (typeof v !== 'string' || v === '') return [];
