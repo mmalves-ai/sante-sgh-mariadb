@@ -178,12 +178,14 @@ test.describe('portal do paciente, etapa 2: agendar, pré-check-in, pagamento e 
     await pac.getByTestId('portal-menu-pagamentos').click();
     const pesquisa = pac.locator('[data-testid^="pac-pesquisa-form-"]').first();
     await expect(pesquisa).toBeVisible();
+    // A consulta marcada para hoje (de madrugada ainda há horário no dia) também abre a sua: confere-se a respondida.
+    const respondida = (await pesquisa.getAttribute('data-testid'))!;
     await escolher(pesquisa.locator('[data-testid^="pac-nota-"]'), '9');
     await pesquisa.locator('textarea').fill('Atendimento pontual (sintético).');
     await semViolacaoAxe(pac, '/paciente/pagamentos (pesquisa)');
     await pesquisa.locator('[data-testid^="pac-pesquisa-enviar-"]').click();
     await expect(pac.getByTestId('pac-pag-aviso')).toContainText('Obrigado');
-    await expect(pac.locator('[data-testid^="pac-pesquisa-form-"]')).toHaveCount(0);
+    await expect(pac.getByTestId(respondida)).toHaveCount(0);
 
     // As agendas oferecidas no portal (tela interna da agenda).
     await entrar(page, 'SINT.AGENDA');

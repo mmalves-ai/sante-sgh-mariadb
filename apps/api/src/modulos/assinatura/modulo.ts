@@ -215,9 +215,15 @@ export async function modulo(
         inject: [CONFIG_DOCUMENTOS_ICP, { token: FONTE_CONFIGURACAO, optional: true }],
       },
     ],
-    // Global só para a fila do portal do médico externo: exporta só os três símbolos que ela usa. O login por
-    // certificado e os demais provedores não vazam para o resto da API (a sessão do AcessoController volta a ser a de
-    // antes de 6b18fddb).
-    exports: [CONFIG_ASSINATURA_ICP, SERVICO_ASSINATURA_ICP, SERVICO_DOCUMENTOS_ICP],
+    // Global: a fila do portal do médico externo usa os três primeiros símbolos; a tela de entrada (módulo acesso) usa a
+    // entrada com certificado, sem a qual o botão nunca aparecia. Exportar não libera a entrada: ela segue fechada até
+    // o hospital ligar `acesso.loginCertificado`, com os pré-requisitos cumpridos, e haver o agente local. Os demais
+    // provedores não vazam para o resto da API.
+    exports: [
+      CONFIG_ASSINATURA_ICP,
+      SERVICO_ASSINATURA_ICP,
+      SERVICO_DOCUMENTOS_ICP,
+      SERVICO_LOGIN_CERTIFICADO,
+    ],
   };
 }
