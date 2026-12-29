@@ -3,6 +3,7 @@
 // configuração de origem, que não são dado de pessoa); as gravações seguem as mesmas recusas da porta do banco (a visita aberta
 // uma vez por visitante, a chave do ato, a saída uma vez só, a regra pela versão, o bloqueio revogado uma vez, o
 // acompanhante vigente com a troca, o terminal pela versão, o evento da catraca uma vez só). Nada conecta a banco.
+import type { PontoAcessoLido } from '@sgh/contratos';
 import { type ContextoOperacao, ErroOperacao, recusa } from '@sgh/nucleo';
 import type {
   AcompanhanteRegistrado,
@@ -194,6 +195,7 @@ export class PortaPortariaMemoria implements PortaPortaria {
   readonly regrasMem: (RegraVisitaRegistrada & { hospital: string })[] = [];
   readonly bloqueiosMem: (BloqueioVisitaRegistrado & { hospital: string; revogadoEm: string | null })[] = [];
   readonly acompanhantesMem: (AcompanhanteRegistrado & { hospital: string })[] = [];
+  readonly pontosMem: (PontoAcessoLido & { hospital: string })[] = [];
   readonly terminaisMem: (TerminalRegistrado & { hospital: string })[] = [];
   readonly eventosMem: (EventoCatracaRegistrado & {
     hospital: string;
@@ -246,6 +248,15 @@ export class PortaPortariaMemoria implements PortaPortaria {
       revogado: false,
       revogadoEm: null,
       criadoPor: 'SINT.ADMIN',
+      hospital,
+    });
+    this.pontosMem.push({
+      id: ++this.seq,
+      nome: 'PORTARIA SINTETICA A',
+      tipo: 'portaria',
+      localizacao: null,
+      ativo: true,
+      versao: 1,
       hospital,
     });
     this.terminaisMem.push({
@@ -556,6 +567,22 @@ export class PortaPortariaMemoria implements PortaPortaria {
         Object.assign(a, { fim: x.fim.slice(0, 16) < a.inicio ? a.inicio : x.fim.slice(0, 16) });
         return { id: a.id, internacao: a.internacao };
       },
+      gravarPontoAcesso: async (p) => {
+        const doHospital = this.pontosMem.filter((x) => x.hospital === hospital);
+        if (doHospital.some((x) => x.id !== p.id && x.nome.toUpperCase() === p.nome.toUpperCase()))
+          throw recusa('portaria-duplicada', 'Já existe uma portaria com este nome.', { campos: ['nome'] });
+        const valores = { nome: p.nome, tipo: p.tipo, localizacao: p.localizacao, ativo: p.ativo };
+        if (p.id === null) {
+          const id = ++this.seq;
+          this.pontosMem.push({ ...valores, id, versao: 1, hospital });
+          return { id, versao: 1 };
+        }
+        const ja = doHospital.find((x) => x.id === p.id);
+        if (!ja || ja.versao !== p.versao)
+          throw recusa('portaria-mudou', 'A portaria mudou depois que você abriu: abra de novo.');
+        Object.assign(ja, valores, { versao: ja.versao + 1 });
+        return { id: ja.id, versao: ja.versao };
+      },
       configurarTerminal: async (t) => {
         if (t.id === null) {
           const id = ++this.seq;
@@ -728,6 +755,19 @@ export class PortaPortariaMemoria implements PortaPortaria {
   }
   async perfisESetores() {
     return { perfis: [...PERFIS_SINTETICOS], setores: [...SETORES_SINTETICOS] };
+  }
+  async pontosAcesso(c: ContextoPortaria) {
+    this.semear(est(c));
+    return this.pontosMem
+      .filter((p) => p.hospital === est(c))
+      .map(({ id, nome, tipo, localizacao, ativo, versao }) => ({
+        id,
+        nome,
+        tipo,
+        localizacao,
+        ativo,
+        versao,
+      }));
   }
   async regras(c: ContextoPortaria) {
     this.semear(est(c));

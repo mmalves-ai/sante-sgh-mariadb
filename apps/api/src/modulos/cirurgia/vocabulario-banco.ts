@@ -7,6 +7,7 @@ import type {
   MarcoFicha,
   MomentoChecklist,
   ParteFicha,
+  RecursoSala,
   RespostaChecklist,
   SituacaoFicha,
 } from '@sgh/contratos';
@@ -94,3 +95,19 @@ export const SITUACAO_FICHA = tradutor('ficha_anestesica', 'situacao', {
   encerrada: 'encerrada',
   assinada: 'assinada',
 } as const satisfies Record<string, SituacaoFicha>);
+
+/** Recurso da sala no contrato → código do banco (agendamento_cirurgico_recurso); a vaga de CTI é coluna própria. */
+export const RECURSO_DO_BANCO: Readonly<Record<Exclude<RecursoSala, 'cti'>, string>> = {
+  microscopio: 'microscopio',
+  imagem: 'intensificador_imagem',
+  furadeira: 'furadeira',
+  camara: 'camara',
+  video: 'video',
+  torre: 'torre',
+  ortopedia: 'material_ortopedia',
+  eletrocauterio: 'eletrocauterio',
+  uco: 'vaga_unidade_coronariana',
+  arco: 'arco_cirurgico',
+  congelacao: 'congelacao',
+  raioX: 'raio_x',
+};

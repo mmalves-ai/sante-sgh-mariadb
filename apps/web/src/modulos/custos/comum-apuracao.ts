@@ -35,7 +35,8 @@ export function quantidadeCent(c: number): string {
 /** "1.000,50", "1000,5", "1000.5" ou "1000" (reais) → centavos; vazio ou inválido → null. */
 export function lerReais(texto: string): number | null {
   const b = texto.trim().replace(/^R\$\s*/, '');
-  const t = b.includes(',') ? b.replace(/\./g, '').replace(',', '.') : b;
+  const t =
+    b.includes(',') || /^[1-9]\d{0,2}(\.\d{3})+$/.test(b) ? b.replace(/\./g, '').replace(',', '.') : b;
   if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
   const [i, d = ''] = t.split('.');
   const c = Number(i) * 100 + Number(d.padEnd(2, '0'));

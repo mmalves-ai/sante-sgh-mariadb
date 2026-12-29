@@ -819,6 +819,36 @@ describe.skipIf(SEM_BANCO)('porta própria da portaria (MariaDB, cliente f22_o2)
     expect(await porta.acompanhantes(ctx, `${P}-UI`)).toEqual([]);
   });
 
+  it('portaria (ponto de acesso): incluir, ler, alterar pela versão, nome repetido recusado e outro estabelecimento sem ver', async () => {
+    const gravar = (id: number | null, versao: number | null, extra: Record<string, unknown> = {}) =>
+      porta.gravarSgh(ctx, trilha('ponto_acesso'), (g) =>
+        g.gravarPontoAcesso({
+          id,
+          versao,
+          nome: 'RECEPÇÃO L0212 AÇÃO',
+          tipo: 'recepcao',
+          localizacao: 'Bloco B, térreo',
+          ativo: true,
+          ...extra,
+        }),
+      );
+    const r = await gravar(null, null);
+    const lida = async () => (await porta.pontosAcesso(ctx)).find((x) => x.id === r.id);
+    expect(await lida()).toEqual({
+      id: r.id,
+      nome: 'RECEPÇÃO L0212 AÇÃO',
+      tipo: 'recepcao',
+      localizacao: 'Bloco B, térreo',
+      ativo: true,
+      versao: 1,
+    });
+    expect(await recusada(gravar(null, null))).toBe('portaria-duplicada');
+    await gravar(r.id, 1, { ativo: false, localizacao: null });
+    expect(await lida()).toMatchObject({ ativo: false, localizacao: null, versao: 2 });
+    expect(await recusada(gravar(r.id, 1))).toBe('portaria-mudou');
+    expect((await porta.pontosAcesso(outro)).some((x) => x.id === r.id)).toBe(false);
+  });
+
   it('terminal pela versão, no ponto de acesso do estabelecimento; a catraca grava o evento uma vez por chave', async () => {
     const t = (id: number | null, versao: number | null, nome = 'CATRACA L0212') =>
       porta.gravarSgh(ctx, trilha('terminal_acesso'), (g) =>

@@ -221,6 +221,13 @@ export interface AvaliacaoSrpaResposta {
   readonly total: number;
   readonly dor: number;
   readonly nvpo: number;
+  /** Os sinais da avaliação (null: não informado). */
+  readonly pas: number | null;
+  readonly pad: number | null;
+  readonly fc: number | null;
+  readonly spo2: number | null;
+  readonly temperatura: number | null;
+  readonly observacao: string | null;
   readonly registradoPor: number | null;
   readonly usuario: string;
 }

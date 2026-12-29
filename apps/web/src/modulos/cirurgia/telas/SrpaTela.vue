@@ -5,6 +5,7 @@
 // da avaliação (os cinco itens de Aldrete-Kroulik com o texto do nível, dor, náusea e vômito, sinais opcionais) e a alta
 // com o destino e os impedimentos ao vivo pela regra versionada (a mesma do servidor).
 import {
+  type AvaliacaoSrpaResposta,
   DESTINOS_ALTA_SRPA,
   ITENS_ALDRETE,
   NIVEIS_NVPO,
@@ -53,6 +54,20 @@ const agoraLocal = () => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 const hora = (x: string | null | undefined) => (x ? x.replace('T', ' ').slice(11, 16) : '—');
+
+/** Os sinais informados na avaliação, para a lista (vazio quando nenhum foi informado). */
+const sinaisDe = (a: AvaliacaoSrpaResposta): string => {
+  const p = [
+    a.pas !== null || a.pad !== null ? `${t('anestesia.srpa.pressao')} ${a.pas ?? '—'}/${a.pad ?? '—'}` : '',
+    a.fc !== null ? `${t('anestesia.srpa.frequencia')} ${a.fc}` : '',
+    a.spo2 !== null ? `${t('anestesia.srpa.saturacao')} ${a.spo2}%` : '',
+    a.temperatura !== null
+      ? `${t('anestesia.srpa.temperatura')} ${a.temperatura.toLocaleString('pt-BR')}`
+      : '',
+    a.observacao ?? '',
+  ].filter(Boolean);
+  return p.length ? ` · ${p.join(' · ')}` : '';
+};
 
 const form = reactive({
   momento: 'admissao' as MomentoSrpa,
@@ -279,7 +294,7 @@ const regra = REGRA_ALTA_SRPA_V1;
             <li v-for="a in srpa.avaliacoes" :key="a.id">
               {{ hora(a.em) }} · {{ t(`anestesia.srpa.momentos.${a.momento}`) }} ·
               {{ t('anestesia.srpa.total', { total: a.total }) }} · {{ t('anestesia.srpa.dor') }}
-              {{ a.dor }} · {{ NIVEIS_NVPO[a.nvpo]?.rotulo }} · {{ a.usuario }}
+              {{ a.dor }} · {{ NIVEIS_NVPO[a.nvpo]?.rotulo }}{{ sinaisDe(a) }} · {{ a.usuario }}
             </li>
           </ul>
         </section>

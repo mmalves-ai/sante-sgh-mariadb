@@ -216,9 +216,11 @@ const MOTIVOS_ALTA = [
   { codigo: 41, nome: 'OBITO COM DECLARACAO FORNECIDA PELO MEDICO ASSISTENTE' },
   { codigo: 16, nome: 'EVASAO' },
 ];
+/** O código da limpeza terminal nesta massa (no banco, vale o tipo da modalidade). */
+const TIPO_TERMINAL = 4;
 const TIPOS_LIMPEZA = [
   { codigo: 3, nome: 'LIMPEZA CONCORRENTE' },
-  { codigo: 4, nome: 'LIMPEZA TERMINAL' },
+  { codigo: TIPO_TERMINAL, nome: 'LIMPEZA TERMINAL' },
   { codigo: 6, nome: 'LIMPEZA IMEDIATA' },
 ];
 const PROFISSIONAIS_LIMPEZA = [
@@ -631,7 +633,8 @@ export class PortaAdtMemoria implements PortaAdt {
           id: ++s.seq,
           solicitacao: id,
           etapa: 'solicitado',
-          tipoLimpeza: 4,
+          tipoLimpeza: TIPO_TERMINAL,
+          terminal: true,
           profissional: null,
           precaucao: (precaucao?.precaucao ?? (i.isolamento ? 'contato' : null)) as never,
           prazo: null,
@@ -890,6 +893,7 @@ export class PortaAdtMemoria implements PortaAdt {
           solicitacao: id,
           etapa: 'solicitado',
           tipoLimpeza: x.tipoLimpeza,
+          terminal: x.tipoLimpeza === TIPO_TERMINAL,
           profissional: null,
           precaucao: (x.precaucao ?? null) as never,
           prazo: null,
@@ -1090,6 +1094,7 @@ export class PortaAdtMemoria implements PortaAdt {
           solicitacao: x.solicitacao,
           etapa: x.etapa,
           tipoLimpeza: x.tipoLimpeza ?? null,
+          terminal: x.tipoLimpeza === TIPO_TERMINAL,
           profissional: x.profissional ?? null,
           precaucao: (x.precaucao ?? null) as never,
           prazo,

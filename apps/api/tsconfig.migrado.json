@@ -836,6 +836,8 @@
     "src/modulos/adt/simbolos.ts",
     "src/modulos/adt/tipos.ts",
     "src/modulos/adt/apoio-idempotente.ts",
+    "src/modulos/adt/historico-limpeza.ts",
+    "src/modulos/adt/historico-limpeza.spec.ts",
     "src/modulos/adt/limpeza-da-alta.ts",
     "src/modulos/adt/limpeza-da-alta.spec.ts",
     "src/modulos/adt/limpeza-sem-modalidade.spec.ts",

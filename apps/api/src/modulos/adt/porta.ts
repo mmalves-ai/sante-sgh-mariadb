@@ -145,6 +145,8 @@ export interface EtapaDaLimpeza {
   readonly id: number;
   readonly etapa: EtapaLimpeza;
   readonly tipoLimpeza: number | null;
+  /** A modalidade do cadastro é a limpeza terminal (modalidade_limpeza.tipo)? */
+  readonly terminal: boolean;
   readonly profissional: number | null;
   readonly precaucao: Precaucao | null;
   readonly prazo: string | null;

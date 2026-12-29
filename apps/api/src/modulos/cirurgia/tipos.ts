@@ -84,6 +84,12 @@ export interface AvaliacaoRecuperacao {
   readonly total: number;
   readonly dor: number;
   readonly nvpo: number;
+  readonly pas: number | null;
+  readonly pad: number | null;
+  readonly fc: number | null;
+  readonly spo2: number | null;
+  readonly temperatura: number | null;
+  readonly observacao: string | null;
   readonly destino: DestinoAltaSrpa | null;
   readonly regraVersao: number | null;
   readonly profissional: number | null;

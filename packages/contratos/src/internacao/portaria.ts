@@ -232,6 +232,31 @@ export const esquemaAcompanhante = z
   .strict();
 export type AcompanhanteEntrada = z.infer<typeof esquemaAcompanhante>;
 
+/** Os tipos de portaria (ponto_acesso.tipo). */
+export const TIPOS_PORTARIA = ['portaria', 'recepcao', 'entrada_servico', 'estacionamento', 'outro'] as const;
+export type TipoPortaria = (typeof TIPOS_PORTARIA)[number];
+
+/** O cadastro da portaria (ponto de acesso): sem uma ativa, o hospital não registra visita. */
+export const esquemaPontoAcesso = z
+  .object({
+    nome: livre(150).pipe(z.string().min(2, 'Informe o nome da portaria.')),
+    tipo: z.enum(TIPOS_PORTARIA),
+    localizacao: livre(150).nullable().default(null),
+    ativo: z.boolean(),
+    versao: z.number().int().min(1).nullable().default(null),
+  })
+  .strict();
+export type PontoAcessoEntrada = z.infer<typeof esquemaPontoAcesso>;
+
+export interface PontoAcessoLido {
+  readonly id: number;
+  readonly nome: string;
+  readonly tipo: TipoPortaria;
+  readonly localizacao: string | null;
+  readonly ativo: boolean;
+  readonly versao: number;
+}
+
 export const esquemaTerminal = z
   .object({
     nome: livre(40).pipe(z.string().min(2, 'Informe o nome do terminal.')),
@@ -532,6 +557,8 @@ export interface PainelRegrasPortaria {
   readonly unidades: readonly UnidadePortaria[];
   readonly regras: readonly RegraVisitaLida[];
   readonly bloqueios: readonly BloqueioVisitaLido[];
+  /** As portarias do estabelecimento (ativas e inativas). */
+  readonly portarias: readonly PontoAcessoLido[];
   readonly vencidos: number;
   readonly gravacao: GravacaoPortaria;
 }

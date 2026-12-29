@@ -255,6 +255,7 @@ describe('comuns dos custos (M54.4)', () => {
     expect(quantidade(1234, 0)).toBe('1.234');
     expect(lerQuantidade('37,5')).toBe(37.5);
     expect(lerQuantidade('1.234,56')).toBe(1234.56);
+    expect(lerQuantidade('1.500')).toBe(1500);
     expect(lerQuantidade('12.5')).toBe(12.5);
     expect(lerQuantidade('125')).toBe(125);
     expect(lerQuantidade('1,234')).toBeNull();

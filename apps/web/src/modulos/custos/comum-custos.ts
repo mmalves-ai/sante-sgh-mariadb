@@ -57,8 +57,12 @@ export function quantidade(v: number, casas: 0 | 2): string {
 /** "12,5" ou "12.5" → 12.5; vazio ou inválido → null (até duas casas). */
 export function lerQuantidade(texto: string): number | null {
   const bruto = texto.trim();
-  // Com vírgula, o ponto é separador de milhar (1.234,5); sem vírgula, o ponto é o decimal (12.5).
-  const t = bruto.includes(',') ? bruto.replace(/\./g, '').replace(',', '.') : bruto;
+  // Com vírgula, o ponto é separador de milhar (1.234,5); sem vírgula, o ponto é o decimal (12.5), salvo
+  // nos grupos de três algarismos (1.500), que são milhar.
+  const t =
+    bruto.includes(',') || /^[1-9]\d{0,2}(\.\d{3})+$/.test(bruto)
+      ? bruto.replace(/\./g, '').replace(',', '.')
+      : bruto;
   if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
   return Number(t);
 }

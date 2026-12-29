@@ -4,7 +4,7 @@
 // leito escondido) e a revogação, o sigilo de presença, o bloqueio clínico da enfermagem, o acompanhante com direito
 // legal e a troca, o relatório de contatos, os terminais e a catraca, a biometria desligada e o expurgo.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { CrachaVisita, PacientePortaria, PainelPortaria } from '@sgh/contratos';
+import type { CrachaVisita, PacientePortaria, PainelPortaria, PainelRegrasPortaria } from '@sgh/contratos';
 import { acompanhantesComRefeicao } from './public-api.js';
 import { type AppPortaria, cadastrar, criarAppPortaria, visita } from './portaria.spec-util.js';
 
@@ -473,5 +473,24 @@ describe('portaria (M50, etapa 5)', () => {
     expect(r.json()).toMatchObject({ mensagem: expect.stringMatching(/anonimizado/) });
     expect((await a.get(p, '/portaria/visitantes?tipo=outro&documento=SINTEXP001')).json()).toEqual([]);
     expect((await a.post(p, '/portaria/visitantes/expurgo')).statusCode).toBe(403);
+  });
+
+  it('o cadastro da portaria pela tela das regras: incluir, listar, alterar pela versão; o porteiro não cadastra', async () => {
+    const corpo = { nome: 'Portaria Sintética Nova', tipo: 'recepcao', localizacao: 'Térreo', ativo: true };
+    const porteiro = await a.entrar('SINT.PORTARIA');
+    expect((await a.post(porteiro, '/portaria/portarias', corpo)).statusCode).toBe(403);
+    const s = await a.entrar('SINT.PORTARIA.SUP');
+    const r = await a.post(s, '/portaria/portarias', corpo);
+    expect(r.statusCode, r.body).toBe(201);
+    const id = (r.json() as { id: number }).id;
+    const lida = async () =>
+      ((await a.get(s, '/portaria/regras')).json() as PainelRegrasPortaria).portarias.find(
+        (x) => x.id === id,
+      );
+    expect(await lida()).toEqual({ ...corpo, id, versao: 1 });
+    const muda = { ...corpo, ativo: false, versao: 1 };
+    expect((await a.post(s, `/portaria/portarias/${id}`, muda)).statusCode).toBe(200);
+    expect(await lida()).toMatchObject({ ativo: false, versao: 2 });
+    expect((await a.post(s, `/portaria/portarias/${id}`, muda)).statusCode).toBe(409);
   });
 });

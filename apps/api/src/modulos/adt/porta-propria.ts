@@ -30,7 +30,6 @@ import {
   diariasFaturaveis,
   EVENTOS_AUDITAVEIS,
   type EstadoLeitoNovo,
-  type EtapaLimpeza,
   type HistoricoOcupacao,
   type InternacaoResumo,
   type LeiturasPainel,
@@ -74,6 +73,7 @@ import {
   texto,
 } from './operacoes.js';
 import { chaveDaGravacaoDireta, type ComIdempotencia } from './apoio-idempotente.js';
+import { etapasRegistradas, type RegistroEtapa } from './historico-limpeza.js';
 import { PortaDocumentosInternacao } from './documentos-internacao.js';
 import type {
   AltaMedicaDecidida,
@@ -936,9 +936,8 @@ export class PortaAdtPropria implements PortaAdt {
     });
   }
 
-  /** As etapas da limpeza pelos instantes da solicitação, da execução e da inspeção. */
   /**
-   * As etapas de cada limpeza. A precaução é a do período do leito aberto por ela; sem período (leito ocupado), a do
+   * As etapas de cada limpeza (historico-limpeza.ts). A precaução é a do período do leito aberto por ela; sem período (leito ocupado), a do
    * último paciente que esteve no leito até o pedido, enquanto nenhuma outra limpeza foi concluída depois da saída dele.
    */
   private async etapasDe(l: Leitor, ids: readonly number[]): Promise<Map<number, EtapaDaLimpeza[]>> {
@@ -946,7 +945,8 @@ export class PortaAdtPropria implements PortaAdt {
     if (ids.length === 0) return m;
     const linhas = await l.consultar(
       `SELECT s.id, s.solicitada_em, s.fim_aguardando_em, s.inicio_higienizacao_em, s.fim_higienizacao_em, s.concluida_em,
-              s.cancelada_em, s.modalidade_limpeza_id, s.profissional_higienizacao_id, s.motivo_geracao, m.tempo_previsto_minutos,
+              s.cancelada_em, s.historico_etapas, s.modalidade_limpeza_id, s.profissional_higienizacao_id, s.motivo_geracao,
+              m.tempo_previsto_minutos, m.tipo AS tipo_modalidade,
               u.login, i.inspecionado_em, i.resultado, i.checklist,
               COALESCE((SELECT JSON_VALUE(p.dados, '$.precaucao') FROM periodo_situacao_leito p
                          WHERE p.solicitacao_limpeza_id = s.id ORDER BY p.id LIMIT 1),
@@ -976,45 +976,33 @@ export class PortaAdtPropria implements PortaAdt {
     for (const r of linhas) {
       const base = {
         tipoLimpeza: nn(r['modalidade_limpeza_id']),
+        terminal: r['tipo_modalidade'] === 'terminal',
         profissional: nn(r['profissional_higienizacao_id']),
         precaucao: r['precaucao'] ? (texto(r['precaucao']) as EtapaDaLimpeza['precaucao']) : null,
-        checklist: [] as string[],
-        foto: null,
-        registradoPor: texto(r['login']),
-        aparelho: null,
         origem: r['motivo_geracao'] === 'alta' ? ('alta' as const) : ('manual' as const),
       };
       const solicitada = r['solicitada_em'] as Date;
-      const prazo = prazoDaLimpeza(solicitada, r['tempo_previsto_minutos']);
-      const marcos: [EtapaLimpeza, unknown][] = [
-        ['solicitado', solicitada],
-        ['atribuido', r['fim_aguardando_em']],
-        ['emExecucao', r['inicio_higienizacao_em']],
-        ['concluido', r['fim_higienizacao_em']],
-        [r['resultado'] === 'reprovada' ? 'reprovado' : 'inspecionado', r['inspecionado_em']],
-        ['liberado', r['concluida_em']],
-        ['cancelado', r['cancelada_em']],
-      ];
-      let checklist: string[] = [];
-      try {
-        const c = typeof r['checklist'] === 'string' ? JSON.parse(r['checklist']) : r['checklist'];
-        if (Array.isArray(c)) checklist = c.map(String);
-      } catch {
-        checklist = [];
-      }
-      m.set(
-        n(r['id']),
-        marcos
-          .filter(([, em]) => em instanceof Date)
-          .map(([etapa, em], k) => ({
-            ...base,
-            id: n(r['id']) * 10 + k,
-            etapa,
-            prazo: etapa === 'solicitado' ? prazo : null,
-            checklist: etapa === 'inspecionado' || etapa === 'reprovado' ? checklist : [],
-            registradoEm: (em as Date).toISOString(),
-          })),
-      );
+      const solicitante = texto(r['login']);
+      m.set(n(r['id']), [
+        {
+          ...base,
+          id: n(r['id']) * 100,
+          etapa: 'solicitado',
+          prazo: prazoDaLimpeza(solicitada, r['tempo_previsto_minutos']),
+          checklist: [],
+          foto: null,
+          aparelho: null,
+          registradoPor: solicitante,
+          registradoEm: solicitada.toISOString(),
+        },
+        ...etapasRegistradas(r).map(({ em, por, ...e }, k) => ({
+          ...base,
+          ...e,
+          id: n(r['id']) * 100 + k + 1,
+          registradoPor: por ?? solicitante,
+          registradoEm: em,
+        })),
+      ]);
     }
     return m;
   }
@@ -1988,7 +1976,9 @@ function gravador(tx: TxOperacao, est: number): GravadorSghAdt {
     },
     async gravarEtapaLimpeza(r) {
       const [s] = await tx.consultarParaAtualizar(
-        'SELECT id, versao, inicio_higienizacao_em, fim_higienizacao_em, concluida_em, cancelada_em FROM solicitacao_limpeza WHERE id = ? AND estabelecimento_id = ? AND excluido_em IS NULL',
+        `SELECT id, versao, solicitada_em, fim_aguardando_em, inicio_higienizacao_em, fim_higienizacao_em, concluida_em, cancelada_em,
+                historico_etapas
+           FROM solicitacao_limpeza WHERE id = ? AND estabelecimento_id = ? AND excluido_em IS NULL`,
         [r.solicitacao, est],
       );
       if (!s)
@@ -2006,8 +1996,11 @@ function gravador(tx: TxOperacao, est: number): GravadorSghAdt {
       if (r.profissional) muda['profissional_higienizacao_id'] = r.profissional;
       if (r.tipoLimpeza) muda['modalidade_limpeza_id'] = r.tipoLimpeza;
       if (r.etapa === 'atribuido') muda['fim_aguardando_em'] = agora;
-      if (r.etapa === 'emExecucao' && s['inicio_higienizacao_em'] === null)
-        muda['inicio_higienizacao_em'] = agora;
+      if (r.etapa === 'emExecucao') {
+        if (s['inicio_higienizacao_em'] === null) muda['inicio_higienizacao_em'] = agora;
+        // Refeita depois da reprovação: o fim é o da nova conclusão.
+        if (s['fim_higienizacao_em'] !== null) muda['fim_higienizacao_em'] = null;
+      }
       if (r.etapa === 'concluido') {
         if (s['inicio_higienizacao_em'] === null) muda['inicio_higienizacao_em'] = agora;
         muda['fim_higienizacao_em'] = agora;
@@ -2018,6 +2011,23 @@ function gravador(tx: TxOperacao, est: number): GravadorSghAdt {
         muda['motivo_cancelamento'] = r.observacao ?? 'Cancelada na higienização';
       }
       if (r.observacao && r.etapa !== 'cancelado') muda['observacao'] = r.observacao;
+      const inspecao =
+        s['historico_etapas'] === null
+          ? await tx.uma(
+              'SELECT inspecionado_em, resultado, checklist FROM inspecao_limpeza WHERE solicitacao_limpeza_id = ? AND excluido_em IS NULL ORDER BY id DESC LIMIT 1',
+              [r.solicitacao],
+            )
+          : null;
+      const registrada: RegistroEtapa = {
+        etapa: r.etapa,
+        em: agora.toISOString(),
+        por: r.usuario,
+        prazo: r.prazoMinutos ? prazoDaLimpeza(s['solicitada_em'], r.prazoMinutos) : null,
+        checklist: [...(r.checklist ?? [])],
+        foto: r.foto ?? null,
+        aparelho: r.aparelho ?? null,
+      };
+      muda['historico_etapas'] = JSON.stringify([...etapasRegistradas({ ...s, ...inspecao }), registrada]);
       // A liberação é o mesmo caminho da ação "Liberar leito": locais, período de higienização e situação do leito.
       if (r.etapa === 'liberado') {
         await liberarSolicitacao(tx, r.solicitacao, s, usuario(), muda);

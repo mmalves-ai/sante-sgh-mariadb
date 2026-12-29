@@ -24,6 +24,7 @@ import {
 import type { DestinoAltaSrpa, MarcoFicha, MomentoSrpa } from '@sgh/contratos';
 import { estadoDaSituacao } from '@sgh/dominio-cirurgia';
 import { z } from 'zod';
+import { ErroProblema } from '../../problema.filter.js';
 import {
   type ContextoPortaM18,
   type LiberacaoGravacao,
@@ -78,6 +79,7 @@ export async function gravarDiretoNoBloco<G, T>(
   const est = c.estabelecimento;
   if (est === null) throw recusa('sem-estabelecimento', 'Escolha o estabelecimento da sessão.');
   let saida: { valor: T } | null = null;
+  let regra: ErroProblema | null = null;
   const escrita: EscritaDoBloco = { ultima: null };
   const linha = () => (typeof o.trilha === 'function' ? (saida ? o.trilha(saida.valor) : null) : o.trilha);
   const op = definirOperacao({
@@ -89,7 +91,15 @@ export async function gravarDiretoNoBloco<G, T>(
         'SELECT fuso_horario FROM estabelecimento WHERE id = ?',
         [est],
       );
-      saida = { valor: await fn(o.gravador(tx, est, f?.fuso_horario || FUSO_PADRAO, escrita)) };
+      regra = null;
+      try {
+        saida = { valor: await fn(o.gravador(tx, est, f?.fuso_horario || FUSO_PADRAO, escrita)) };
+      } catch (e) {
+        // A recusa da regra (com o código da tela) desfaz a transação como recusa, nunca como erro interno.
+        if (!(e instanceof ErroProblema)) throw e;
+        regra = e;
+        throw new ErroOperacao(e.getStatus(), e.extras.codigo ?? e.tipo, e.titulo, e.detalhe ?? e.titulo);
+      }
       return { valor: saida.valor === undefined ? null : saida.valor } as unknown as ResultadoOperacao;
     },
     alvo: () => ({
@@ -99,18 +109,22 @@ export async function gravarDiretoNoBloco<G, T>(
     trilha: () => ({ dados: linha()?.dadosDepois ?? null, motivo: linha()?.motivo ?? null }),
   });
   const chave = `${o.nome}:${c.chaveIdempotencia || randomUUID()}`.slice(0, 80);
-  const r = await executor.executar(
-    op,
-    c.cliente,
-    { chave },
-    {
-      cliente: c.cliente,
-      estabelecimento: est,
-      usuario: c.usuario,
-      correlacao: c.correlacao || 'cirurgia',
-      chaveIdempotencia: chave,
-    },
-  );
+  const r = await executor
+    .executar(
+      op,
+      c.cliente,
+      { chave },
+      {
+        cliente: c.cliente,
+        estabelecimento: est,
+        usuario: c.usuario,
+        correlacao: c.correlacao || 'cirurgia',
+        chaveIdempotencia: chave,
+      },
+    )
+    .catch((e: unknown) => {
+      throw regra ?? e;
+    });
   if (r.repetida) return ((r.resultado as Record<string, unknown>)['valor'] ?? undefined) as T;
   if (!saida) throw new Error('Gravação direta sem resultado.');
   return (saida as { valor: T }).valor;
@@ -233,6 +247,14 @@ export const TABELAS_ANESTESIA = [
   'balanco_lancamento',
 ] as const;
 
+/** As vias da ficha que o cadastro guarda com outro código; as demais têm o mesmo código. */
+const VIA_BANCO: Readonly<Record<string, string>> = { ev: 'iv', intratecal: 'it', oral: 'vo' };
+const VIA_CONTRATO = new Map(Object.entries(VIA_BANCO).map(([contrato, banco]) => [banco, contrato]));
+const viaDoContrato = (codigo: unknown): string | null => {
+  const c = textoOuNulo(codigo);
+  return c === null ? null : (VIA_CONTRATO.get(c) ?? c);
+};
+
 /** O gravador da anestesia sobre a transação do Executor. */
 function gravadorAnestesia(
   tx: TxOperacao,
@@ -325,7 +347,10 @@ function gravadorAnestesia(
           descricao: x.descricao,
           dose: x.dose,
           unidade_medida_id: await unidade(x.unidade),
-          via_de_uso_id: await idDoCadastro(tx, 'via_de_uso', x.via, 'A via', ['codigo', 'sigla']),
+          via_de_uso_id: await idDoCadastro(tx, 'via_de_uso', VIA_BANCO[x.via] ?? x.via, 'A via', [
+            'codigo',
+            'sigla',
+          ]),
           infusao_continua: x.continua,
           observacao: x.observacao,
         };
@@ -765,6 +790,11 @@ function gravadorAnestesia(
         dor: x.dor,
         nausea_vomito: x.nvpo,
         temperatura: x.temperatura,
+        pressao_sistolica: x.pas,
+        pressao_diastolica: x.pad,
+        frequencia_cardiaca: x.fc,
+        saturacao_oxigenio: x.spo2,
+        regra_alta_versao: x.regraVersao,
         profissional_id: x.profissional,
         observacao: x.observacao,
       });
@@ -827,9 +857,15 @@ async function series(l: Leitor, fuso: string, registros: Linha[]): Promise<Aval
         total: n(v['escore_aldrete']),
         dor: n(v['dor']),
         nvpo: n(v['nausea_vomito']),
+        pas: nn(v['pressao_sistolica']),
+        pad: nn(v['pressao_diastolica']),
+        fc: nn(v['frequencia_cardiaca']),
+        spo2: nn(v['saturacao_oxigenio']),
+        temperatura: nn(v['temperatura']),
+        observacao: textoOuNulo(v['observacao']),
         destino:
           v['momento'] === 'alta' ? ((textoOuNulo(r['destino']) as DestinoAltaSrpa | null) ?? null) : null,
-        regraVersao: null,
+        regraVersao: nn(v['regra_alta_versao']),
         profissional: nn(v['profissional_id']),
         usuario: texto(v['login']),
       })),
@@ -875,7 +911,12 @@ async function fichaDe(
     marcos[MARCO_FICHA.doBanco(codigo)] = civil(m['momento'], fuso) ?? '';
   }
   const lancs = await l.consultar(
-    `SELECT x.*, u.login FROM lancamento_ficha_anestesica x LEFT JOIN usuario u ON u.id = x.criado_por
+    `SELECT x.*, u.login, s.codigo AS sinal_codigo, COALESCE(un.sigla, un.codigo) AS unidade_sigla,
+            v.codigo AS via_codigo
+       FROM lancamento_ficha_anestesica x LEFT JOIN usuario u ON u.id = x.criado_por
+       LEFT JOIN tipo_sinal_monitorado s ON s.id = x.tipo_sinal_monitorado_id
+       LEFT JOIN unidade_medida un ON un.id = x.unidade_medida_id
+       LEFT JOIN via_de_uso v ON v.id = x.via_de_uso_id
       WHERE x.ficha_anestesica_id = ? AND x.excluido_em IS NULL ORDER BY x.momento_inicio, x.sequencia LIMIT 2001`,
     [id],
   );
@@ -885,12 +926,12 @@ async function fichaDe(
     momento: civil(x['momento_inicio'], fuso) ?? '',
     fim: civil(x['momento_fim'], fuso),
     dados: {
-      tipo: nn(x['tipo_sinal_monitorado_id']),
+      tipo: textoOuNulo(x['sinal_codigo']),
       valor: nn(x['valor_numerico']),
       item: nn(x['insumo_id']),
       dose: nn(x['dose']),
-      unidade: nn(x['unidade_medida_id']),
-      via: nn(x['via_de_uso_id']),
+      unidade: textoOuNulo(x['unidade_sigla']),
+      via: viaDoContrato(x['via_codigo']),
       continua: verdadeiro(x['infusao_continua']) ? 1 : 0,
       vazao: nn(x['vazao']),
       gas: x['gas'] ? (GAS_CONTRATO[texto(x['gas'])] ?? texto(x['gas'])) : null,
@@ -900,7 +941,9 @@ async function fichaDe(
       evento: textoOuNulo(x['evento']),
       modo: nn(x['modo_ventilatorio_id']),
       posicao: nn(x['posicao_cirurgica_id']),
+      profissional: nn(x['profissional_id']),
       funcao: nn(x['funcao_equipe_cirurgica_id']),
+      exame: x['parte'] === 'exame' ? textoOuNulo(x['descricao']) : null,
       descricao: textoOuNulo(x['descricao']),
       resultado: textoOuNulo(x['resultado']),
       quantidade: nn(x['quantidade']),

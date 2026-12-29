@@ -12,7 +12,6 @@ import {
   situacaoLegadoDaEtapa,
   CHECKLIST_PADRAO,
   ITEM_PROTOCOLO_CCIH,
-  TIPO_TERMINAL,
 } from './limpeza.js';
 
 const min = (m: number) => m * 60_000;
@@ -39,7 +38,7 @@ describe('estados da higienização', () => {
     const base = {
       atual: 'emExecucao' as const,
       pedida: 'concluido' as const,
-      tipoLimpeza: 3,
+      terminal: false,
       precaucao: null,
       checklist: [...CHECKLIST_PADRAO],
       profissional: 7,
@@ -47,12 +46,12 @@ describe('estados da higienização', () => {
     expect(conferirEtapa(base)).toBeNull();
     expect(conferirEtapa({ ...base, checklist: ['piso'] })).toMatch(/checklist/);
     expect(conferirEtapa({ ...base, precaucao: 'contato' })).toMatch(/terminal/);
-    expect(conferirEtapa({ ...base, precaucao: 'contato', tipoLimpeza: TIPO_TERMINAL })).toMatch(/CCIH/);
+    expect(conferirEtapa({ ...base, precaucao: 'contato', terminal: true })).toMatch(/CCIH/);
     expect(
       conferirEtapa({
         ...base,
         precaucao: 'contato',
-        tipoLimpeza: TIPO_TERMINAL,
+        terminal: true,
         checklist: [...CHECKLIST_PADRAO, ITEM_PROTOCOLO_CCIH],
       }),
     ).toBeNull();
@@ -84,9 +83,9 @@ describe('estados da higienização', () => {
 
   it('o prazo por tipo e criticidade; a fila põe as atrasadas primeiro', () => {
     const p = { terminalMinutos: 120, concorrenteMinutos: 60, fatorCritica: 75 };
-    expect(prazoMinutos(TIPO_TERMINAL, 3, p)).toBe(120);
-    expect(prazoMinutos(TIPO_TERMINAL, 1, p)).toBe(90);
-    expect(prazoMinutos(3, null, p)).toBe(60);
+    expect(prazoMinutos(true, 3, p)).toBe(120);
+    expect(prazoMinutos(true, 1, p)).toBe(90);
+    expect(prazoMinutos(false, null, p)).toBe(60);
     expect(atrasada(min(10), 'emExecucao', min(20))).toBe(true);
     expect(atrasada(min(10), 'liberado', min(20))).toBe(false);
     expect(atrasada(null, 'emExecucao', min(20))).toBe(false);

@@ -29,7 +29,14 @@ import type {
   VisitanteRegistrado,
   VisitaRegistrada,
 } from './tipos.js';
-import type { MotivoBloqueioVisita, PapelVisita, ResultadoCatraca, SentidoCatraca } from '@sgh/contratos';
+import type {
+  MotivoBloqueioVisita,
+  PapelVisita,
+  PontoAcessoEntrada,
+  PontoAcessoLido,
+  ResultadoCatraca,
+  SentidoCatraca,
+} from '@sgh/contratos';
 import type { ContextoPortaM18, PortaGravacaoM18 } from '../exames/public-api.js';
 
 export const PORTA_PORTARIA = Symbol('PORTA_PORTARIA');
@@ -74,6 +81,10 @@ export interface GravadorPortaria {
     readonly fim: string;
     readonly usuario: string;
   }): Promise<{ id: number; internacao: number }>;
+  /** Inclui (id nulo) ou altera, pela versão lida, a portaria do estabelecimento. */
+  gravarPontoAcesso(
+    p: PontoAcessoEntrada & { readonly id: number | null },
+  ): Promise<{ id: number; versao: number }>;
   configurarTerminal(t: NovoTerminal): Promise<{ id: number; versao: number }>;
   registrarEventoCatraca(
     ev: {
@@ -143,6 +154,7 @@ export interface PortaPortaria extends PortaGravacaoM18<GravadorPortaria> {
     },
   ): Promise<VisitaRegistrada[]>;
   acompanhantes(c: ContextoPortaria, unidade?: string | null): Promise<AcompanhanteRegistrado[]>;
+  pontosAcesso(c: ContextoPortaria): Promise<PontoAcessoLido[]>;
   terminais(c: ContextoPortaria): Promise<TerminalRegistrado[]>;
   eventos(c: ContextoPortaria, teto?: number): Promise<EventoCatracaRegistrado[]>;
   /** As regras de acesso do colaborador nos terminais do estabelecimento. */
@@ -172,6 +184,7 @@ export const METODOS_PORTA_PORTARIA: ReadonlySet<string> = new Set([
   'visita',
   'visitasDoPeriodo',
   'acompanhantes',
+  'pontosAcesso',
   'terminais',
   'eventos',
   'regrasAcesso',

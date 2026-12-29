@@ -53,6 +53,7 @@ import { exigenciasDaCirurgia } from './documentos-cirurgia-propria.js';
 import { conferirGradeNaTx } from './grade-sala-propria.js';
 import type { GravadorSghCirurgia } from './porta.js';
 import { conferirAlteracaoPedido } from './regras.js';
+import { RECURSO_DO_BANCO } from './vocabulario-banco.js';
 
 type Linha = Record<string, unknown>;
 
@@ -76,6 +77,7 @@ export const TABELAS_AGENDA = [
   'agendamento_cirurgico',
   'agendamento_cirurgico_procedimento',
   'agendamento_cirurgico_equipe',
+  'agendamento_cirurgico_recurso',
   'reagendamento_cirurgico',
 ] as const;
 export const TABELAS_GRAVACAO_DIRETA = [
@@ -180,6 +182,35 @@ async function idPorCodigo(
       `${rotulo} "${codigo}" não está no cadastro do bloco: a carga dos códigos fixos (funções da equipe, tipos de pendência, motivos) precisa ter sido aplicada a este cliente.`,
     );
   return Number(l.id);
+}
+/**
+ * O atendimento do paciente pelo número que a tela recebe, que é o do atendimento ou o da internação. Vale só o que é
+ * do próprio paciente: o mesmo número pode existir em outro paciente. Zero = ainda sem atendimento.
+ */
+async function atendimentoDoPaciente(
+  tx: TxOperacao,
+  numero: number,
+  paciente: number | null,
+): Promise<number | null> {
+  if (numero <= 0) return null;
+  const a = await tx.uma<{ id: unknown }>(
+    `SELECT x.id FROM (
+        SELECT id, 0 AS ordem FROM atendimento
+         WHERE id = ? AND paciente_id = ? AND estabelecimento_id = ? AND excluido_em IS NULL
+        UNION ALL
+        SELECT i.atendimento_id, 1 FROM internacao i JOIN atendimento t ON t.id = i.atendimento_id
+         WHERE i.id = ? AND i.paciente_id = ? AND t.paciente_id = i.paciente_id AND i.estabelecimento_id = ?
+           AND i.excluido_em IS NULL AND t.excluido_em IS NULL) x
+      ORDER BY x.ordem LIMIT 1`,
+    [numero, paciente, est(tx), numero, paciente, est(tx)],
+  );
+  if (!a)
+    throw recusa(
+      'atendimento-fora-do-paciente',
+      'Este paciente não tem atendimento nem internação com este número: confira o número ou deixe em branco.',
+      { campos: ['reg'] },
+    );
+  return n(a.id);
 }
 async function exigirSala(tx: TxOperacao, sala: number): Promise<void> {
   const s = await tx.uma(
@@ -305,6 +336,24 @@ async function historico(
     justificativa: x.justificativa ?? null,
   });
 }
+/** Os recursos da sala pedidos (a vaga de CTI é coluna do agendamento); o que saiu numa nova marcação fica inativo. */
+async function gravarRecursos(tx: TxOperacao, id: number, recursos: readonly string[]): Promise<void> {
+  const pedidos = Object.entries(RECURSO_DO_BANCO).flatMap(([campo, codigo]) =>
+    recursos.includes(campo) ? [codigo] : [],
+  );
+  const gravados = await tx.consultar<Linha>(
+    'SELECT id, versao, recurso, ativo FROM agendamento_cirurgico_recurso WHERE agendamento_cirurgico_id = ?',
+    [id],
+  );
+  for (const g of gravados) {
+    const ativo = pedidos.includes(texto(g['recurso']));
+    if (ativo !== (n(g['ativo']) === 1))
+      await tx.alterar('agendamento_cirurgico_recurso', n(g['id']), n(g['versao']), { ativo });
+  }
+  for (const recurso of pedidos)
+    if (!gravados.some((g) => g['recurso'] === recurso))
+      await tx.incluir('agendamento_cirurgico_recurso', { agendamento_cirurgico_id: id, recurso });
+}
 async function incluirProcedimentos(
   tx: TxOperacao,
   id: number,
@@ -369,7 +418,7 @@ export function gravadorCirurgia(
         estabelecimento_id: est(tx),
         numero: numero.formatado,
         paciente_id: r.idPaciente,
-        atendimento_id: r.reg > 0 ? r.reg : null,
+        atendimento_id: await atendimentoDoPaciente(tx, r.reg, r.idPaciente),
         sala_cirurgica_id: r.sala,
         cirurgiao_profissional_id: r.cirurgiao,
         carater_cirurgia_id: r.carater,
@@ -625,7 +674,7 @@ const agendar = definirOperacao<AgendarCirurgiaEntrada, ResultadoOperacao>({
       duracao_prevista_minutos: e.duracaoMin,
       tempo_limpeza_minutos: e.intervaloMin ?? 0,
       paciente_id: e.paciente,
-      atendimento_id: e.reg > 0 ? e.reg : null,
+      atendimento_id: await atendimentoDoPaciente(tx, e.reg, e.paciente),
       regime_paciente: e.atendimento === 'E' ? 'externo' : 'internado',
       especialidade_medica_id: e.especialidade > 0 ? e.especialidade : null,
       fonte_pagadora_id: e.convenio,
@@ -655,6 +704,7 @@ const agendar = definirOperacao<AgendarCirurgiaEntrada, ResultadoOperacao>({
       });
     }
     await incluirProcedimentos(tx, id, e.procedimento, e.procedimentosAdicionais);
+    await gravarRecursos(tx, id, e.recursos);
     const membros = Object.entries({
       ...e.equipe,
       ...(e.pediatra ? { pediatra: { id: e.pediatra, cod: 0 } } : {}),
@@ -855,17 +905,16 @@ const registrar = definirOperacao<RegistrarCirurgiaEntrada, ResultadoOperacao>({
       throw recusa('tempos-invalidos', 'O término tem de vir depois do início.', { campos: ['fim'] });
     if (t.problemas.length > 0)
       throw recusa('tempos-invalidos', t.problemas[0]?.texto ?? 'Tempos inválidos.');
+    let atendimentoId = e.reg;
     if (e.agendamento !== null) {
       const a =
         (
           await tx.consultarParaAtualizar(
-            'SELECT id, atendimento_id FROM agendamento_cirurgico WHERE id = ? AND estabelecimento_id = ? AND excluido_em IS NULL',
+            'SELECT id, atendimento_id, paciente_id FROM agendamento_cirurgico WHERE id = ? AND estabelecimento_id = ? AND excluido_em IS NULL',
             [e.agendamento, est(tx)],
           )
         )[0] ?? null;
       if (!a) throw recusa('agendamento-inexistente', 'O agendamento informado não existe.');
-      if (a['atendimento_id'] !== null && n(a['atendimento_id']) !== e.reg)
-        throw recusa('agendamento-de-outra-internacao', 'O agendamento é de outra internação.');
       const ja = await tx.uma(
         "SELECT id FROM ato_cirurgico WHERE agendamento_cirurgico_id = ? AND excluido_em IS NULL AND situacao <> 'cancelado'",
         [e.agendamento],
@@ -881,10 +930,15 @@ const registrar = definirOperacao<RegistrarCirurgiaEntrada, ResultadoOperacao>({
         docs.dataCirurgia,
       );
       if (!documentos.ok) throw recusa(documentos.codigo, documentos.mensagem);
+      // O ato é do paciente agendado: o número vale pelo atendimento ou pela internação dele.
+      if (a['paciente_id'] !== null)
+        atendimentoId = (await atendimentoDoPaciente(tx, e.reg, n(a['paciente_id']))) ?? e.reg;
+      if (a['atendimento_id'] !== null && n(a['atendimento_id']) !== atendimentoId)
+        throw recusa('agendamento-de-outra-internacao', 'O agendamento é de outra internação.');
     }
     const atendimento = await tx.uma(
       'SELECT id, paciente_id FROM atendimento WHERE id = ? AND estabelecimento_id = ? AND excluido_em IS NULL',
-      [e.reg, est(tx)],
+      [atendimentoId, est(tx)],
     );
     if (!atendimento)
       throw recusa('atendimento-inexistente', 'O atendimento não existe neste estabelecimento.');
@@ -925,7 +979,7 @@ const registrar = definirOperacao<RegistrarCirurgiaEntrada, ResultadoOperacao>({
       estabelecimento_id: est(tx),
       numero: numero.formatado,
       agendamento_cirurgico_id: e.agendamento,
-      atendimento_id: e.reg,
+      atendimento_id: atendimentoId,
       paciente_id: n(atendimento['paciente_id']),
       sala_cirurgica_id: e.sala,
       carater_cirurgia_id: e.carater,

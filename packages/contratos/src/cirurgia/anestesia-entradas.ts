@@ -367,10 +367,10 @@ export const esquemaRegistrarSrpa = z
     dor: z.number().int().min(0).max(10),
     nvpo: z.number().int().min(0).max(2),
     /** Sinais da avaliação (opcionais; a mesma faixa da ficha). */
-    pas: z.number().min(20).max(300).nullable().default(null),
-    pad: z.number().min(10).max(200).nullable().default(null),
-    fc: z.number().min(10).max(300).nullable().default(null),
-    spo2: z.number().min(30).max(100).nullable().default(null),
+    pas: z.number().int().min(20).max(300).nullable().default(null),
+    pad: z.number().int().min(10).max(200).nullable().default(null),
+    fc: z.number().int().min(20).max(250).nullable().default(null),
+    spo2: z.number().int().min(30).max(100).nullable().default(null),
     temperatura: z.number().min(25).max(43).nullable().default(null),
     observacao: opcional(400),
     /** Só na alta. */
@@ -381,5 +381,9 @@ export const esquemaRegistrarSrpa = z
   .refine((s) => (s.momento === 'alta') === (s.destino !== null), {
     message: 'O destino vai só na alta, e a alta exige o destino.',
     path: ['destino'],
+  })
+  .refine((s) => s.pas === null || s.pad === null || s.pas > s.pad, {
+    message: 'A pressão máxima precisa ser maior que a mínima.',
+    path: ['pas'],
   });
 export type RegistrarSrpaEntrada = z.infer<typeof esquemaRegistrarSrpa>;

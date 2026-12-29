@@ -141,7 +141,8 @@ export const inativarFicha = (id: number, versao: number, motivo: string) =>
 /** "12,5", "1.234,5678" ou "12.5" → número com até quatro casas; vazio ou inválido → null. */
 export function lerDecimal4(texto: string): number | null {
   const b = texto.trim();
-  const t = b.includes(',') ? b.replace(/\./g, '').replace(',', '.') : b;
+  const t =
+    b.includes(',') || /^[1-9]\d{0,2}(\.\d{3})+$/.test(b) ? b.replace(/\./g, '').replace(',', '.') : b;
   if (!/^\d+(\.\d{1,4})?$/.test(t)) return null;
   return Number(t);
 }

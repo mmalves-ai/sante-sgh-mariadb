@@ -881,8 +881,9 @@ export class PortaFaturamentoPropria implements PortaFaturamento {
       const r = await l.consultar<Linha>(
         `SELECT ci.id, i.codigo, i.descricao FROM conta_hospitalar_item ci
            JOIN conta_hospitalar ch ON ch.id = ci.conta_hospitalar_id JOIN item_faturavel i ON i.id = ci.item_faturavel_id
-          WHERE ci.conta_hospitalar_id = ? AND ch.estabelecimento_id = ? AND ci.excluido_em IS NULL ORDER BY ci.id`,
-        [conta, est],
+          WHERE ci.conta_hospitalar_id = ? AND ch.estabelecimento_id = ? AND ci.excluido_em IS NULL
+            AND ci.situacao NOT IN (${lista(FORA_DO_TOTAL_SITUACOES.length)}) ORDER BY ci.id`,
+        [conta, est, ...FORA_DO_TOTAL_SITUACOES],
         { teto: 5_000 },
       );
       return r.map((x) => ({

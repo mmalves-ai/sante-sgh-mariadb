@@ -38,9 +38,6 @@ export function limpezaAberta(etapa: EtapaLimpeza): boolean {
   return ETAPAS_ABERTAS.includes(etapa);
 }
 
-/** Tipo de limpeza terminal do cadastro (o da alta). */
-export const TIPO_TERMINAL = 4;
-
 /** O item do checklist que registra o protocolo da CCIH (exigido na precaução, antes da liberação). */
 export const ITEM_PROTOCOLO_CCIH = 'protocoloCcih';
 
@@ -50,7 +47,8 @@ export const CHECKLIST_PADRAO = ['superficies', 'piso', 'banheiro', 'enxoval', '
 export interface PedidoEtapa {
   readonly atual: EtapaLimpeza;
   readonly pedida: EtapaLimpeza;
-  readonly tipoLimpeza: number | null;
+  /** A modalidade da limpeza é a terminal, pelo tipo do cadastro (nunca pelo número dele, que muda em cada hospital). */
+  readonly terminal: boolean;
   readonly precaucao: Precaucao | null;
   readonly checklist: readonly string[];
   readonly profissional: number | null;
@@ -67,7 +65,7 @@ export function conferirEtapa(p: PedidoEtapa): string | null {
   if (p.pedida === 'concluido') {
     const faltam = CHECKLIST_PADRAO.filter((i) => !p.checklist.includes(i));
     if (faltam.length > 0) return `Complete o checklist: ${faltam.join(', ')}.`;
-    if (p.precaucao && p.tipoLimpeza !== TIPO_TERMINAL)
+    if (p.precaucao && !p.terminal)
       return 'Leito em precaução: a limpeza é a terminal, com o protocolo da CCIH.';
     if (p.precaucao && !p.checklist.includes(ITEM_PROTOCOLO_CCIH))
       return 'Leito em precaução: marque o protocolo da CCIH no checklist.';
@@ -112,12 +110,8 @@ export interface ParametrosPrazo {
 export const CRITICIDADE_CRITICA = 1;
 
 /** O prazo (SLA) da solicitação em minutos: pelo tipo (terminal ou concorrente) e o fator da área crítica. */
-export function prazoMinutos(
-  tipoLimpeza: number | null,
-  criticidade: number | null,
-  p: ParametrosPrazo,
-): number {
-  const base = tipoLimpeza === TIPO_TERMINAL ? p.terminalMinutos : p.concorrenteMinutos;
+export function prazoMinutos(terminal: boolean, criticidade: number | null, p: ParametrosPrazo): number {
+  const base = terminal ? p.terminalMinutos : p.concorrenteMinutos;
   const fator = criticidade === CRITICIDADE_CRITICA ? p.fatorCritica : 100;
   return Math.max(1, Math.round((base * fator) / 100));
 }

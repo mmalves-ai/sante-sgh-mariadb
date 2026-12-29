@@ -29,6 +29,7 @@
 //   POST /api/portaria/acompanhantes                       internacao.registrarAcompanhante (com a troca)
 //   POST /api/portaria/acompanhantes/:id/fim               o fim do acompanhamento
 //   GET  /api/portaria/terminais                           terminais, tipos e os eventos recentes da catraca
+//   POST /api/portaria/portarias (e /:id)                  o cadastro da portaria (ponto de acesso)
 //   POST /api/portaria/terminais (e /:id)                  internacao.configurarTerminal
 //   POST /api/portaria/catraca/eventos                     internacao.registrarEventoCatraca (integrador local)
 //   POST /api/portaria/catraca/simular                     o simulador da catraca (fora de produção)
@@ -54,6 +55,7 @@ import {
   esquemaEventoCatraca,
   esquemaMotivo,
   esquemaRegistrarVisita,
+  esquemaPontoAcesso,
   esquemaRegraAcessoTerminal,
   esquemaRegraVisita,
   esquemaTerminal,
@@ -722,16 +724,18 @@ export class PortariaController {
   async regras(@Req() req: RequisicaoAutorizada): Promise<PainelRegrasPortaria> {
     const s = sessaoDe(req);
     req.sghAlvo = { tabelaAlvo: 'regra_visita_unidade' };
-    const [agora, unidades, regras, bloqueios, internados, gravacao] = await Promise.all([
+    const [agora, unidades, regras, bloqueios, internados, gravacao, portarias] = await Promise.all([
       this.agora(s),
       this.porta.unidades(s.porta),
       this.porta.regras(s.porta),
       this.porta.bloqueios(s.porta, null),
       this.mapaInternados(s),
       this.apoio.gravacao(s, EXTRAS),
+      this.porta.pontosAcesso(s.porta),
     ]);
     return {
       unidades,
+      portarias,
       regras: this.servico.regrasParaTela(regras),
       bloqueios: bloqueios
         .filter((b) => internados.has(b.internacao))
@@ -781,6 +785,35 @@ export class PortariaController {
       (g) => g.definirRegra({ ...e, usuario: s.login }),
     );
     return { ok: true, id: r.id, mensagem: 'Regra de visita gravada.' };
+  }
+
+  private async gravarPortaria(s: SessaoCadastro, id: number | null, b: unknown): Promise<ResultadoPortaria> {
+    const e = corpo(esquemaPontoAcesso, b);
+    if (id !== null && e.versao === null) throw invalida('Falta a versão lida da portaria.', ['versao']);
+    const r = await this.apoio.sgh(
+      s,
+      E.terminalConfigurado.codigo,
+      P.regrar,
+      (x: { id: number }) => ({ tabela: 'ponto_acesso', id: String(x.id), chave: e.nome }),
+      (g) => g.gravarPontoAcesso({ ...e, id }),
+    );
+    return { ok: true, id: r.id, mensagem: 'Portaria gravada.' };
+  }
+
+  @Post('portarias')
+  @HttpCode(201)
+  @Permissao(P.regrar)
+  @AuditadoNoHandler('internacao.gravarPontoAcesso: ponto_acesso com a trilha na mesma transação')
+  incluirPortaria(@Body() b: unknown, @Req() req: RequisicaoAutorizada) {
+    return this.gravarPortaria(sessaoDe(req), null, b);
+  }
+
+  @Post('portarias/:id')
+  @HttpCode(200)
+  @Permissao(P.regrar)
+  @AuditadoNoHandler('internacao.gravarPontoAcesso: ponto_acesso com a trilha na mesma transação')
+  alterarPortaria(@Param('id') id: string, @Body() b: unknown, @Req() req: RequisicaoAutorizada) {
+    return this.gravarPortaria(sessaoDe(req), idDaRota(id), b);
   }
 
   private async bloquear(s: SessaoCadastro, b: unknown, clinico: boolean): Promise<ResultadoPortaria> {

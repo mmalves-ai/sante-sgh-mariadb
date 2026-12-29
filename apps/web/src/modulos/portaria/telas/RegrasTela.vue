@@ -5,8 +5,8 @@
 // família, ordem judicial com o número do processo, sigilo de presença) para todos, para uma pessoa ou com um limite
 // menor, e a revogação com o motivo; o expurgo dos cadastros com o prazo de retenção vencido. O relatório de contatos
 // (`hotelaria.visita.contatos`) tem tela própria (/portaria/contatos); o bloqueio clínico é da enfermagem (outra tela).
-import type { RegraVisitaLida, VisitanteLido } from '@sgh/contratos';
-import { rotaDoSubitem } from '@sgh/contratos';
+import type { PontoAcessoLido, RegraVisitaLida, TipoPortaria, VisitanteLido } from '@sgh/contratos';
+import { rotaDoSubitem, TIPOS_PORTARIA } from '@sgh/contratos';
 import { SanteAlerta, SanteBotao, SanteDialogo, SanteOpcoes, SanteSelecao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref, watch } from 'vue';
@@ -16,6 +16,7 @@ import {
   buscarVisitantes,
   definirRegraVisita,
   expurgarVisitantes,
+  gravarPortaria,
   type InternadoDaUnidade,
   lerInternadosRegras,
   lerRegrasPortaria,
@@ -98,6 +99,34 @@ function gravarRegra(): Promise<boolean> {
       versao: regraAtual.value?.versao ?? null,
     }),
   );
+}
+
+// ── Portarias ──
+const portariaVazia = () => ({
+  id: null as number | null,
+  versao: null as number | null,
+  nome: '',
+  tipo: 'portaria' as TipoPortaria,
+  localizacao: '',
+  ativo: true,
+});
+const portaria = ref(portariaVazia());
+const editandoPortaria = ref('');
+const opcoesTipoPortaria = computed(() =>
+  TIPOS_PORTARIA.map((v) => ({ valor: v, rotulo: t(`portaria.portarias.tipos.${v}`) })),
+);
+function editarPortaria(x: PontoAcessoLido): void {
+  portaria.value = { ...x, localizacao: x.localizacao ?? '' };
+  editandoPortaria.value = x.nome;
+}
+function novaPortaria(): void {
+  portaria.value = portariaVazia();
+  editandoPortaria.value = '';
+}
+async function salvarPortaria(): Promise<void> {
+  const { id, versao, nome, tipo, localizacao, ativo } = portaria.value;
+  const corpo = { nome: nome.trim(), tipo, localizacao: localizacao.trim() || null, ativo, versao };
+  if (await executar(() => gravarPortaria(id, corpo))) novaPortaria();
 }
 
 // ── Bloqueio ──
@@ -317,6 +346,86 @@ async function revogar(): Promise<void> {
             :desabilitado="!pode('regrar')"
             data-testid="rg-gravar"
           />
+        </form>
+      </section>
+
+      <section class="cartao" aria-labelledby="rg-portarias">
+        <h2 id="rg-portarias">{{ t('portaria.portarias.titulo') }}</h2>
+        <p class="secundario">{{ t('portaria.portarias.ajuda') }}</p>
+        <p v-if="p.portarias.length === 0" data-testid="rg-sem-portaria">
+          {{ t('portaria.portarias.nenhuma') }}
+        </p>
+        <div v-else class="rolagem">
+          <table class="grade" data-testid="rg-lista-portarias">
+            <thead>
+              <tr>
+                <th scope="col">{{ t('portaria.portarias.nome') }}</th>
+                <th scope="col">{{ t('portaria.portarias.tipo') }}</th>
+                <th scope="col">{{ t('portaria.portarias.localizacao') }}</th>
+                <th scope="col">{{ t('portaria.portarias.ativa') }}</th>
+                <th scope="col">{{ t('portaria.acoes') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="x in p.portarias" :key="x.id" :data-testid="`rg-portaria-${x.id}`">
+                <td>{{ x.nome }}</td>
+                <td>{{ t(`portaria.portarias.tipos.${x.tipo}`) }}</td>
+                <td>{{ x.localizacao ?? '—' }}</td>
+                <td>{{ x.ativo ? t('portaria.sim') : t('portaria.nao') }}</td>
+                <td>
+                  <SanteBotao
+                    variante="texto"
+                    :rotulo="t('portaria.regras.editar')"
+                    @acionar="editarPortaria(x)"
+                  />
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <form class="registro" data-testid="rg-form-portaria" @submit.prevent="salvarPortaria">
+          <p v-if="editandoPortaria" class="secundario">
+            {{ t('portaria.portarias.editando', { nome: editandoPortaria }) }}
+          </p>
+          <div class="campos">
+            <span class="campo">
+              <label for="rg-portaria-nome">{{ t('portaria.portarias.nome') }}</label>
+              <input
+                id="rg-portaria-nome"
+                v-model="portaria.nome"
+                maxlength="150"
+                data-testid="rg-portaria-nome"
+              />
+            </span>
+            <SanteSelecao
+              v-model="portaria.tipo"
+              :rotulo="t('portaria.portarias.tipo')"
+              :opcoes="opcoesTipoPortaria"
+              data-testid="rg-portaria-tipo"
+            />
+            <span class="campo">
+              <label for="rg-portaria-local">{{ t('portaria.portarias.localizacao') }}</label>
+              <input id="rg-portaria-local" v-model="portaria.localizacao" maxlength="150" />
+            </span>
+            <label class="barra">
+              <input v-model="portaria.ativo" type="checkbox" data-testid="rg-portaria-ativa" />
+              {{ t('portaria.portarias.ativa') }}
+            </label>
+          </div>
+          <div class="barra">
+            <SanteBotao
+              tipo="submit"
+              :rotulo="t('portaria.portarias.gravar')"
+              :desabilitado="!pode('regrar') || portaria.nome.trim().length < 2"
+              data-testid="rg-portaria-gravar"
+            />
+            <SanteBotao
+              v-if="portaria.id !== null"
+              variante="secundario"
+              :rotulo="t('portaria.portarias.nova')"
+              @acionar="novaPortaria"
+            />
+          </div>
         </form>
       </section>
 

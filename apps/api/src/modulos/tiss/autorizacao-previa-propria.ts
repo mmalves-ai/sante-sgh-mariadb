@@ -1004,7 +1004,9 @@ export class PortaAutorizacaoPreviaPropria extends PortaEstabelecimentoPropria {
                     (SELECT COALESCE(SUM(cia.quantidade_coberta), 0) FROM conta_hospitalar_item_autorizacao cia
                       WHERE cia.conta_hospitalar_item_id = ci.id AND cia.excluido_em IS NULL) AS coberta
                FROM conta_hospitalar_item ci
-              WHERE ci.conta_hospitalar_id = ? AND ci.excluido_em IS NULL ORDER BY ci.realizado_em, ci.sequencia, ci.id`,
+              WHERE ci.conta_hospitalar_id = ? AND ci.excluido_em IS NULL
+                AND ci.situacao NOT IN ('sem_cobranca','transferido','estornado')
+              ORDER BY ci.realizado_em, ci.sequencia, ci.id`,
             [s['conta_hospitalar_id']],
           )
         ).map((x) => ({

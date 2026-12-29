@@ -236,6 +236,7 @@ export class HigienizacaoController {
     const ultima = <K extends 'tipoLimpeza' | 'profissional' | 'precaucao' | 'prazo'>(k: K) =>
       [...etapas].reverse().find((x) => x[k] !== null)?.[k] ?? null;
     const tipoLimpeza = ultima('tipoLimpeza') as number | null;
+    const terminal = etapas.some((x) => x.terminal);
     // Quem só executa age em seu nome: assume para si e não registra etapa da limpeza atribuída a outra pessoa.
     const meu = permissao === 'hotelaria.limpeza.executar' ? await this.profissionalDoExecutor(s) : null;
     const atribuido = ultima('profissional') as number | null;
@@ -250,7 +251,7 @@ export class HigienizacaoController {
     const problema = conferirEtapa({
       atual,
       pedida: e.etapa,
-      tipoLimpeza,
+      terminal,
       precaucao,
       checklist,
       profissional,
@@ -269,7 +270,7 @@ export class HigienizacaoController {
       );
     const prazo =
       e.etapa === 'atribuido' && ultima('prazo') === null
-        ? prazoMinutos(tipoLimpeza, sol.criticidade, await this.parametrosPrazo(s))
+        ? prazoMinutos(terminal, sol.criticidade, await this.parametrosPrazo(s))
         : null;
     const evento =
       e.etapa === 'liberado'

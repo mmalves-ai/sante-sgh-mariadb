@@ -25,9 +25,11 @@
 import {
   RETENCAO_PADRAO_DIAS,
   type MotivoBloqueioVisita,
+  type PontoAcessoLido,
   type ResultadoCatraca,
   type SentidoCatraca,
   type SentidoTerminal,
+  type TipoPortaria,
 } from '@sgh/contratos';
 import { regraDaUnidade, REGRA_PADRAO, type RegraVisita, validadeDoCracha } from '@sgh/dominio-internacao';
 import {
@@ -650,6 +652,26 @@ export class PortaPortariaPropria implements PortaPortaria {
         fim: local(r['fim_em'], fuso),
         substitui: nn(r['substitui']),
         criadoPor: texto(r['login']),
+      })),
+    );
+  }
+
+  pontosAcesso(c: ContextoPortaria): Promise<PontoAcessoLido[]> {
+    return this.ler(c, async (l, est) =>
+      (
+        await l.consultar(
+          `SELECT id, nome, tipo, localizacao, ativo, versao FROM ponto_acesso
+            WHERE estabelecimento_id = ? AND excluido_em IS NULL ORDER BY ativo DESC, nome, id`,
+          [est],
+          { teto: 500 },
+        )
+      ).map((r) => ({
+        id: n(r['id']),
+        nome: texto(r['nome']),
+        tipo: texto(r['tipo']) as TipoPortaria,
+        localizacao: textoN(r['localizacao']),
+        ativo: verdadeiro(r['ativo']),
+        versao: n(r['versao']),
       })),
     );
   }
@@ -1302,7 +1324,7 @@ function gravadorSobre(
       if (!ponto)
         throw recusa(
           'sem-ponto-acesso',
-          'Cadastre a portaria (ponto de acesso) do estabelecimento antes de registrar a visita.',
+          'O hospital não tem portaria ativa: cadastre em "Regras e bloqueio de visita", quadro Portarias, e registre a visita de novo.',
         );
       let cracha: number;
       try {
@@ -1524,6 +1546,37 @@ function gravadorSobre(
       });
       extras.motivo = x.motivo.slice(0, 500);
       return { id: n(a['id']), internacao: n(a['internacao_id']) };
+    },
+
+    async gravarPontoAcesso(p) {
+      const duplicada = () =>
+        recusa('portaria-duplicada', 'Já existe uma portaria com este nome.', { campos: ['nome'] });
+      const igual = await tx.uma(
+        'SELECT id FROM ponto_acesso WHERE estabelecimento_id = ? AND nome = ? AND id <> ? AND excluido_em IS NULL',
+        [est, p.nome, p.id ?? 0],
+      );
+      if (igual) throw duplicada();
+      const valores = { nome: p.nome, tipo: p.tipo, localizacao: p.localizacao || null, ativo: p.ativo };
+      if (p.id === null) {
+        try {
+          const id = await tx.incluir('ponto_acesso', {
+            ...valores,
+            estabelecimento_id: est,
+            codigo: codigoDe(p.nome),
+          });
+          return { id, versao: 1 };
+        } catch (x) {
+          if (restricaoViolada(x)?.tipo === 'unica') throw duplicada();
+          throw x;
+        }
+      }
+      const [ja] = await tx.consultarParaAtualizar<Linha>(
+        'SELECT id, versao FROM ponto_acesso WHERE id = ? AND estabelecimento_id = ? AND excluido_em IS NULL',
+        [p.id, est],
+      );
+      if (!ja || n(ja['versao']) !== p.versao)
+        throw recusa('portaria-mudou', 'A portaria mudou depois que você abriu: abra de novo.');
+      return { id: p.id, versao: await tx.alterar('ponto_acesso', p.id, p.versao, valores) };
     },
 
     async configurarTerminal(t) {

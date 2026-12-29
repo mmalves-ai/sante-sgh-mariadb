@@ -363,8 +363,31 @@ describe.skipIf(SEM_BANCO_ADT)(`porta própria da internação (MariaDB, cliente
           }),
       );
     await etapa('emExecucao');
+    // A pausa fica gravada (retomar é aceito) e a reprovada volta à execução, sem ficar presa em "reprovado".
+    const atual = async () => (await porta.etapas(c, sol)).at(-1);
+    await etapa('pausado');
+    expect(await atual()).toMatchObject({ etapa: 'pausado', registradoPor: M().login });
+    await etapa('emExecucao');
+    expect((await atual())?.etapa).toBe('emExecucao');
+    await etapa('concluido');
+    expect(await atual()).toMatchObject({ etapa: 'concluido', checklist: ['piso'], terminal: true });
+    await etapa('reprovado');
+    expect((await atual())?.etapa).toBe('reprovado');
+    await etapa('emExecucao');
+    expect((await atual())?.etapa).toBe('emExecucao');
     await etapa('concluido');
     const insp = await etapa('inspecionado');
+    expect((await porta.etapas(c, sol)).map((x) => x.etapa)).toEqual([
+      'solicitado',
+      'emExecucao',
+      'pausado',
+      'emExecucao',
+      'concluido',
+      'reprovado',
+      'emExecucao',
+      'concluido',
+      'inspecionado',
+    ]);
     expect(
       await conta("SELECT COUNT(*) AS n FROM inspecao_limpeza WHERE id = ? AND resultado = 'aprovada'", [
         insp,
@@ -400,6 +423,10 @@ describe.skipIf(SEM_BANCO_ADT)(`porta própria da internação (MariaDB, cliente
       (e) => codigoDe(e) === 'registro-inexistente',
     );
     await executar('hotelaria.liberarLeito', { solicitacao: sol });
+    expect((await porta.etapas(contextoAdt(M()), sol)).map((x) => x.etapa)).toEqual([
+      'solicitado',
+      'liberado',
+    ]);
     expect(await baseDoLeito('03')).toBe('livre');
     expect(await trilhas('solicitacao_limpeza', sol)).toBe(2);
     expect(await saidas('hotelaria.leito_liberado')).toBeGreaterThanOrEqual(1);

@@ -49,7 +49,12 @@ import type { PortaCirurgia } from './porta.js';
 
 const ROTULO_RECURSO = new Map<string, string>(RECURSOS_SALA.map((r) => [r.campo, r.rotulo]));
 const hhmmDe = (inicio: string) => inicio.slice(11, 16);
-const rotuloOperacao = (op: string) => (op === 'A' ? 'Inclusão' : op === 'R' ? 'Remarcação' : op);
+const ROTULOS_OPERACAO: Readonly<Record<string, string>> = {
+  A: 'Inclusão',
+  R: 'Remarcação',
+  E: 'Cancelamento ou suspensão',
+};
+const rotuloOperacao = (op: string) => ROTULOS_OPERACAO[op] ?? op;
 const PEDIATRA = { funcao: 'pediatra', cod: '__SEM_COD__', id: 'ID_TBCBOPRO_PEDIATRA' };
 
 export function salaResposta(s: SalaDoBloco): SalaCirurgica {

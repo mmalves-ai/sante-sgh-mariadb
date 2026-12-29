@@ -12,6 +12,7 @@
 // da requisição (o reenvio não grava de novo).
 // Os pedidos do portal do médico externo vêm da conta do portal no agendamento (conta_portal_profissional_externo_id,
 // com o nome e o nascimento informados) e as versões do pedido corrigido, de agendamento_cirurgico_versao.
+import { RECURSOS_SALA } from '@sgh/contratos';
 import { randomUUID } from 'node:crypto';
 import {
   type ContextoOperacao,
@@ -22,7 +23,7 @@ import {
   recusa,
   type ResultadoOperacao,
 } from '@sgh/nucleo';
-import { estadoDaSituacao, FUNCOES_AGENDA } from '@sgh/dominio-cirurgia';
+import { estadoDaSituacao, FUNCOES_AGENDA, TECNICAS } from '@sgh/dominio-cirurgia';
 import { z } from 'zod';
 import {
   type ContextoPortaM18,
@@ -63,6 +64,7 @@ import type {
   UsuarioDaSala,
   VersaoDoPedido,
 } from './tipos.js';
+import { RECURSO_DO_BANCO } from './vocabulario-banco.js';
 
 /** O mínimo do núcleo que a porta usa. */
 export type NucleoCirurgia = Pick<NucleoProprio, 'lerSomente' | 'criarExecutor'>;
@@ -79,6 +81,14 @@ const FUNCOES_LIDAS: readonly { funcao: string; cod: string; id: string }[] = [
   { funcao: 'pediatra', cod: '__SEM_COD__', id: 'ID_TBCBOPRO_PEDIATRA' },
 ];
 
+/** Os recursos pedidos, na ordem do contrato. */
+function recursosDe(x: Linha): string[] {
+  const gravados = texto(x['recursos']).split(',');
+  return RECURSOS_SALA.map((r) => r.campo).filter((c) =>
+    c === 'cti' ? verdadeiro(x['reserva_uti']) : gravados.includes(RECURSO_DO_BANCO[c]),
+  );
+}
+
 const SQL_AGENDAMENTO = `
   SELECT a.id, a.sala_cirurgica_id, a.inicio_previsto_em, a.duracao_prevista_minutos, a.tempo_limpeza_minutos,
          pf.nome AS paciente, p.numero_prontuario, a.paciente_id, a.atendimento_id, a.regime_paciente,
@@ -88,6 +98,8 @@ const SQL_AGENDAMENTO = `
          a.conta_portal_profissional_externo_id, a.paciente_informado, a.nascimento_informado,
          (SELECT ap.procedimento_cirurgico_id FROM agendamento_cirurgico_procedimento ap
            WHERE ap.agendamento_cirurgico_id = a.id AND ap.principal = TRUE AND ap.excluido_em IS NULL LIMIT 1) AS procedimento,
+         (SELECT GROUP_CONCAT(ar.recurso) FROM agendamento_cirurgico_recurso ar
+           WHERE ar.agendamento_cirurgico_id = a.id AND ar.ativo = TRUE) AS recursos,
          (SELECT COUNT(*) FROM pendencia_agendamento_cirurgico pa
            WHERE pa.agendamento_cirurgico_id = a.id AND pa.excluido_em IS NULL
              AND pa.situacao IN ('aberta', 'em_andamento')) AS pendencias_abertas
@@ -298,7 +310,7 @@ export class PortaCirurgiaPropria implements PortaCirurgia {
       especialidade: n(x['especialidade_medica_id']),
       anestesia: n(x['tipo_anestesia_id']),
       pares: eq.get(n(x['id'])) ?? {},
-      recursos: verdadeiro(x['reserva_uti']) ? ['cti'] : [],
+      recursos: recursosDe(x),
       observacao: texto(x['observacao']),
       usuario: texto(x['usuario']),
     }));
@@ -459,7 +471,8 @@ export class PortaCirurgiaPropria implements PortaCirurgia {
     const procs = new Map<number, AtoRealizado['procedimentos']>();
     if (ids.length > 0) {
       const ps = await l.consultar(
-        `SELECT ap.ato_cirurgico_id, ap.procedimento_cirurgico_id, pc.especialidade_medica_id
+        `SELECT ap.ato_cirurgico_id, ap.procedimento_cirurgico_id, ap.tecnica,
+                COALESCE(ap.especialidade_medica_id, pc.especialidade_medica_id) AS especialidade_medica_id
            FROM ato_cirurgico_procedimento ap JOIN procedimento_cirurgico pc ON pc.id = ap.procedimento_cirurgico_id
           WHERE ap.ato_cirurgico_id IN (${lista(ids.length)}) AND ap.excluido_em IS NULL ORDER BY ap.sequencia`,
         ids,
@@ -471,7 +484,7 @@ export class PortaCirurgiaPropria implements PortaCirurgia {
           {
             procedimento: n(p['procedimento_cirurgico_id']),
             especialidade: n(p['especialidade_medica_id']),
-            tecnica: 0,
+            tecnica: TECNICAS.find((x) => x.rotulo === p['tecnica'])?.codigo ?? 0,
             pares: {},
           },
         ]);
@@ -837,8 +850,9 @@ export class PortaCirurgiaPropria implements PortaCirurgia {
       (
         await l.consultar(
           `SELECT t.id, t.entrada_sala_em, t.inicio_cirurgia_em, t.saida_sala_em, t.observacao,
+                  COALESCE((SELECT ca.classe FROM classificacao_asa ca WHERE ca.id = t.classificacao_asa_id),
                   (SELECT ca.classe FROM ficha_anestesica f JOIN classificacao_asa ca ON ca.id = f.classificacao_asa_id
-                    WHERE f.ato_cirurgico_id = t.id AND f.excluido_em IS NULL ORDER BY f.id DESC LIMIT 1) AS asa
+                    WHERE f.ato_cirurgico_id = t.id AND f.excluido_em IS NULL ORDER BY f.id DESC LIMIT 1)) AS asa
              FROM ato_cirurgico t WHERE t.estabelecimento_id = ? AND t.id IN (${lista(realizadas.length)}) AND t.excluido_em IS NULL`,
           [est, ...realizadas],
         )

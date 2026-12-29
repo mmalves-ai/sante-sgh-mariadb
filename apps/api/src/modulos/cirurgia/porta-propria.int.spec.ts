@@ -16,6 +16,7 @@ import { PortaAnestesiaPropria } from './anestesia-porta-propria.js';
 import { PortaBlocoSeguroPropria } from './bloco-seguro-porta-propria.js';
 import { PortaGradeSalaPropria } from './grade-sala-propria.js';
 import { PortaCirurgiaPropria } from './porta-propria.js';
+import { recusaAnestesia } from './anestesia.controller.js';
 
 const CLIENTE = process.env['SGH_CLIENTE_TESTE']?.trim() || 'f22_o3';
 const SEM_BANCO = process.env['SGH_NUCLEO_SEM_BANCO'] === '1';
@@ -104,6 +105,10 @@ async function limpar(e: Escritor, ests: readonly number[]) {
   );
   await e.executar(
     `DELETE FROM agendamento_cirurgico_equipe WHERE agendamento_cirurgico_id IN (${ags})`,
+    ests,
+  );
+  await e.executar(
+    `DELETE FROM agendamento_cirurgico_recurso WHERE agendamento_cirurgico_id IN (${ags})`,
     ests,
   );
   await e.executar(
@@ -977,6 +982,97 @@ describe.skipIf(SEM_BANCO)('porta própria do centro cirúrgico (f22_o3)', () =>
     ).toHaveLength(1);
   });
 
+  it('os recursos da sala pedidos no agendamento voltam todos na leitura', async () => {
+    const recursos = ['cti', 'imagem', 'video', 'uco', 'raioX'];
+    const entrada = entradaAgendar('03:45', { recursos, duracaoMin: 30 });
+    const r = await porta.executar(ctx(m.est), 'cirurgia.agendarCirurgia', entrada, op(m.est));
+    const lido = (await porta.agendamentos(ctx(m.est), amanha(), amanha(), [m.sala])).itens.find(
+      (x) => x.id === Number(r.resultado['agendamento']),
+    );
+    expect(lido?.recursos).toEqual(recursos);
+  });
+
+  it('agendar com o número da internação grava o atendimento dela; número que não é do paciente é recusado', async () => {
+    const internacao = await nucleo.escrever(
+      { cliente: CLIENTE, correlacao: 'preparo-internacao-03-01' },
+      async (e) => {
+        const agora = new Date();
+        const codigo = `${P}-IN`;
+        const sel = (tabela: string) =>
+          `SELECT id FROM ${tabela} WHERE estabelecimento_id = ? AND codigo = ?`;
+        const carater = await garantir(
+          e,
+          'SELECT id FROM carater_admissao WHERE codigo = ?',
+          [codigo],
+          "INSERT INTO carater_admissao (codigo, descricao, criado_em) VALUES (?, 'CARATER SINTETICO', ?)",
+          [codigo, agora],
+        );
+        const modalidade = await garantir(
+          e,
+          'SELECT id FROM modalidade_internacao WHERE codigo = ?',
+          [codigo],
+          "INSERT INTO modalidade_internacao (codigo, descricao, criado_em) VALUES (?, 'MODALIDADE SINTETICA', ?)",
+          [codigo, agora],
+        );
+        const [ua] = await e.consultar<{ id: number }>(sel('unidade_assistencial'), [m.est, 'CC1']);
+        const categoria = await garantir(
+          e,
+          'SELECT id FROM categoria_acomodacao WHERE codigo = ?',
+          [codigo],
+          "INSERT INTO categoria_acomodacao (codigo, descricao, tipo, criado_em) VALUES (?, 'CATEGORIA SINTETICA', 'enfermaria', ?)",
+          [codigo, agora],
+        );
+        const unidade = await garantir(
+          e,
+          sel('unidade_internacao'),
+          [m.est, codigo],
+          "INSERT INTO unidade_internacao (estabelecimento_id, unidade_assistencial_id, codigo, descricao, tipo, criado_em) VALUES (?, ?, ?, 'UNIDADE SINTETICA', 'enfermaria', ?)",
+          [m.est, Number(ua?.id), codigo, agora],
+        );
+        const acomodacao = await garantir(
+          e,
+          sel('acomodacao'),
+          [m.est, codigo],
+          "INSERT INTO acomodacao (estabelecimento_id, unidade_internacao_id, codigo, nome, categoria_acomodacao_id, criado_em) VALUES (?, ?, ?, 'ACOMODACAO SINTETICA', ?, ?)",
+          [m.est, unidade, codigo, categoria, agora],
+        );
+        return garantir(
+          e,
+          'SELECT id FROM internacao WHERE estabelecimento_id = ? AND numero = ?',
+          [m.est, codigo],
+          `INSERT INTO internacao (estabelecimento_id, numero, atendimento_id, paciente_id, data_hora_entrada, carater_admissao_id,
+             modalidade_internacao_id, unidade_internacao_id, acomodacao_id, especialidade_medica_id,
+             medico_assistente_profissional_id, fonte_pagadora_id, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            m.est,
+            codigo,
+            m.atendimento,
+            m.paciente,
+            agora,
+            carater,
+            modalidade,
+            unidade,
+            acomodacao,
+            m.especialidade,
+            m.cirurgiao,
+            m.convenio,
+            agora,
+          ],
+        );
+      },
+    );
+    expect(internacao).not.toBe(m.atendimento);
+    const agendar = (reg: number) =>
+      porta.executar(ctx(m.est), 'cirurgia.agendarCirurgia', entradaAgendar('05:00', { reg }), op(m.est));
+    await expect(agendar(930_000_001)).rejects.toMatchObject({
+      problema: { codigo: 'atendimento-fora-do-paciente' },
+    });
+    const id = Number((await agendar(internacao)).resultado['agendamento']);
+    expect(await ler('SELECT atendimento_id FROM agendamento_cirurgico WHERE id = ?', [id])).toEqual([
+      { atendimento_id: m.atendimento },
+    ]);
+  });
+
   it('registrar o ato: ato realizado, procedimentos com especialidade, equipe, dispositivos, ASA e pressão; agendamento uma vez só', async () => {
     const ag = await porta.executar(
       ctx(m.est),
@@ -1051,6 +1147,13 @@ describe.skipIf(SEM_BANCO)('porta própria do centro cirúrgico (f22_o3)', () =>
         [id],
       ),
     ).toEqual([{ especialidade_medica_id: m.especialidade, principal: 1, tecnica: 'Videolaparoscopia' }]);
+    // A lista de realizadas devolve o que foi gravado no ato (a classe ASA, a técnica e a especialidade dele).
+    expect((await porta.registrosExt(ctx(m.est), [id])).get(id)).toMatchObject({ asa: 2 });
+    const lidas = await porta.realizadas(ctx(m.est), { de: null, ate: null, id } as never);
+    expect(lidas.itens.find((x) => x.id === id)?.procedimentos[0]).toMatchObject({
+      tecnica: 1,
+      especialidade: m.especialidade,
+    });
     expect(
       await ler(
         `SELECT f.codigo AS funcao, TIMESTAMPDIFF(MINUTE, t.entrada_sala_em, p.entrada_em) AS entrada,
@@ -1324,6 +1427,8 @@ describe.skipIf(SEM_BANCO)('portas próprias da anestesia e do bloco seguro (f22
     expect(f).toMatchObject({ situacao: 'assinada', assinadaPor: m.anestesista, hash: 'a'.repeat(64) });
     expect(f?.marcos.inicioAnestesia).toBe(`${amanha()} 18:02`);
     expect(f?.lancamentos).toHaveLength(1);
+    // O sinal volta pelo código do contrato (o gráfico e a conferência de lacunas dependem dele), não pelo id.
+    expect(f?.lancamentos[0]?.dados).toMatchObject({ tipo: 'fc', valor: 80 });
     expect(f?.lacunas).toHaveLength(1);
     expect(f?.adendos.map((x) => x.texto)).toEqual(['ADENDO SINTETICO']);
 
@@ -1335,10 +1440,10 @@ describe.skipIf(SEM_BANCO)('portas próprias da anestesia e do bloco seguro (f22
       aldrete: { atividade: 2, respiracao: 2, circulacao: 2, consciencia: 2, saturacao: 2 },
       dor: 2,
       nvpo: 0,
-      pas: null,
-      pad: null,
-      fc: null,
-      spo2: null,
+      pas: 120,
+      pad: 70,
+      fc: 82,
+      spo2: 97,
       temperatura: 36.5,
       observacao: null,
       destino: momento === 'alta' ? ('unidade' as const) : null,
@@ -1349,7 +1454,18 @@ describe.skipIf(SEM_BANCO)('portas próprias da anestesia e do bloco seguro (f22
       usuario: m.login,
       chave: null,
     });
+    // A recusa da regra feita dentro da gravação chega à tela com o código e o status dela.
+    await expect(
+      an.gravarSgh(ctx(m.est), null, () => Promise.reject(recusaAnestesia('srpa-sem-admissao'))),
+    ).rejects.toMatchObject({ extras: { codigo: 'srpa-sem-admissao' }, status: 422 });
     const s1 = await an.gravarSgh(ctx(m.est), null, (g) => g.registrarSrpa(srpa('admissao', 0)));
+    expect((await an.srpa(ctx(m.est), agendamento))[0]).toMatchObject({
+      pas: 120,
+      pad: 70,
+      fc: 82,
+      spo2: 97,
+      temperatura: 36.5,
+    });
     await expect(an.gravarSgh(ctx(m.est), null, (g) => g.registrarSrpa(srpa('alta', 0)))).rejects.toThrow(
       /srpa-mudou/,
     );

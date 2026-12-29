@@ -196,7 +196,7 @@ export const mensagensCirurgia = {
       'O registro do ato com o procedimento, a equipe por função e os tempos, e as cirurgias realizadas com o agendamento de que vieram.',
     ato: 'Registrar o ato',
     doAgendamento: 'Do agendamento de {data} às {hora} ({paciente}).',
-    reg: 'Internação (atendimento)',
+    reg: 'Número do atendimento',
     tempos: 'Tempos',
     inicio: 'Início da cirurgia',
     fim: 'Fim da cirurgia',
@@ -359,6 +359,8 @@ export const mensagensCirurgia = {
     'sem-prontuario': 'O paciente não tem prontuário: complete o cadastro antes de pedir a sala.',
     'paciente-inativo': 'O cadastro do paciente está inativo ou foi unificado em outro.',
     'atendimento-inexistente': 'O atendimento informado não existe.',
+    'atendimento-fora-do-paciente':
+      'Este paciente não tem atendimento nem internação com este número: confira o número ou deixe em branco.',
     'atendimento-de-outro-paciente': 'O atendimento informado é de outro paciente.',
     'cirurgia-com-adicional':
       'A cirurgia tem procedimento adicional ligado ao horário: cancele e agende de novo no horário novo.',

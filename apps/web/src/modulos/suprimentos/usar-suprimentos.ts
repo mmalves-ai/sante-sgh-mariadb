@@ -54,8 +54,12 @@ const REAIS = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL
 const QTD = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 3 });
 export const reais = (v: number) => REAIS.format(v);
 export const qtd = (v: number) => QTD.format(v);
-/** Número digitado com vírgula decimal ("1,5") ou ponto ("1.5"). */
-export const numero = (t: string | number): number => Number(String(t).trim().replace(',', '.'));
+/** Número digitado com vírgula decimal ("1,5"), ponto ("1.5") ou milhar ("1.234,56"). Já numérico, volta igual. */
+export const numero = (t: string | number): number => {
+  if (typeof t === 'number') return t;
+  const b = t.trim();
+  return Number(b.includes(',') ? b.replace(/\./g, '').replace(',', '.') : b);
+};
 /** Documento ano/mês/número. */
 export const chaveDoc = (c: { ano: number; mes: number; doc: number }) =>
   `${c.doc} (${String(c.mes).padStart(2, '0')}/${c.ano})`;

@@ -97,6 +97,7 @@ const SQL_ITENS_DO_LOTE = `
     FROM lote_tiss_conta ltc
     JOIN conta_hospitalar ch ON ch.id = ltc.conta_hospitalar_id AND ch.excluido_em IS NULL
     JOIN conta_hospitalar_item ci ON ci.conta_hospitalar_id = ch.id AND ci.excluido_em IS NULL
+     AND ci.situacao NOT IN ('sem_cobranca','transferido','estornado')
     LEFT JOIN item_faturavel f ON f.id = ci.item_faturavel_id
    WHERE ltc.lote_tiss_id = ? AND ltc.excluido_em IS NULL
    ORDER BY ch.id, ci.sequencia`;

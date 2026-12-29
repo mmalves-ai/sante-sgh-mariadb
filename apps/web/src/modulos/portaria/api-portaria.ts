@@ -92,6 +92,8 @@ export const lerInternadosRegras = (unidade: string) =>
   ler<InternadoDaUnidade[]>(`${B}/regras/internados${consulta({ unidade })}`);
 export const definirRegraVisita = (corpo: unknown) =>
   enviar<ResultadoPortaria>(`${B}/regras`, corpo, 'regra');
+export const gravarPortaria = (id: number | null, corpo: unknown) =>
+  enviar<ResultadoPortaria>(id === null ? `${B}/portarias` : `${B}/portarias/${id}`, corpo, 'portaria');
 export const bloquearVisita = (corpo: unknown) =>
   enviar<ResultadoPortaria>(`${B}/bloqueios`, corpo, 'bloqueio');
 export const revogarBloqueio = (id: number, motivo: string) =>
