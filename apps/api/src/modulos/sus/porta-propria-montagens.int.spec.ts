@@ -212,6 +212,20 @@ describe.skipIf(SEM_BANCO)('montagens do faturamento SUS na porta própria (clie
            VALUES (?, 1, ?, ?, 2, 10, 20, ?, ?, ?)`,
           [c, ids.item, new Date('2026-03-10T11:00:00Z'), prof, lote, agora],
         );
+        // O item excluído da conta e o levado para outra conta: nenhum dos dois vai ao SUS.
+        for (const [seq, situacao] of [
+          [2, 'estornado'],
+          [3, 'transferido'],
+        ] as const)
+          await garantir(
+            e,
+            'SELECT id FROM conta_hospitalar_item WHERE conta_hospitalar_id = ? AND sequencia = ?',
+            [c, seq],
+            `INSERT INTO conta_hospitalar_item (conta_hospitalar_id, sequencia, item_faturavel_id, realizado_em, quantidade,
+               valor_unitario, valor_total, executante_profissional_id, numero_lote, situacao, criado_em)
+             VALUES (?, ?, ?, ?, 7, 10, 70, ?, ?, ?, ?)`,
+            [c, seq, ids.item, new Date('2026-03-10T11:00:00Z'), prof, lote, situacao, agora],
+          );
         return c;
       };
       ids.atPriv = await atendimento(`${P}-AT1`, ids.privada, '2026-03-10T10:00:00Z');
@@ -434,6 +448,7 @@ describe.skipIf(SEM_BANCO)('montagens do faturamento SUS na porta própria (clie
       data: '2026-03-12',
       pacienteId: expect.any(Number),
     });
+    expect(at?.itens).toHaveLength(1);
     expect(at?.itens[0]).toMatchObject({ sigtap: ids.sig, quantidade: 2 });
     expect(at?.itens[0]?.executante).toMatchObject({ cns: '700000000240002', cpf: CPF_MED });
     // A internação não entra no BPA; sem fonte SUS configurada, nada; o outro estabelecimento não vê a produção.

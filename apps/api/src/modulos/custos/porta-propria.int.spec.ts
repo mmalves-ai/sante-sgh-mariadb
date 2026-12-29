@@ -67,6 +67,7 @@ describe.skipIf(SEM_BANCO)('porta própria dos custos contra o MariaDB (cliente 
 
   async function limpar(): Promise<void> {
     await nucleo.escrever({ cliente: CLIENTE, correlacao: 'f22-0203-limpa' }, async (e) => {
+      await e.executar("DELETE FROM exame WHERE codigo = 'F2203-EX'", []);
       for (const est of [estA, estB].filter(Boolean)) {
         // O custo por conta das apurações de teste e as contas sintéticas das duas fontes pagadoras.
         await e.executar(
@@ -917,18 +918,30 @@ describe.skipIf(SEM_BANCO)('porta própria dos custos contra o MariaDB (cliente 
         [agora],
       );
       let seq = 0;
-      const item = (conta: number, reais: number, excluido = false) =>
+      // O item faturável é o de um exame do cadastro: os itens também contam na produção de exames do centro.
+      await garantir(
+        e,
+        'SELECT id FROM exame WHERE codigo = ?',
+        ['F2203-EX'],
+        "INSERT INTO exame (codigo, sigla, nome, tipo_servico, item_faturavel_id, criado_em) VALUES ('F2203-EX', 'F2203', 'EXAME SINTETICO F2203', 'laboratorio', ?, ?)",
+        [faturavel, agora],
+      );
+      const item = (conta: number, reais: number, excluido = false, situacao = 'lancado') =>
         e.inserir(
           `INSERT INTO conta_hospitalar_item (conta_hospitalar_id, sequencia, item_faturavel_id, realizado_em, quantidade,
              valor_unitario, valor_total, centro_custo_id, situacao, excluido_em, criado_em)
-           VALUES (?, ?, ?, '2026-05-10 09:00:00', 1, ?, ?, ?, 'lancado', ?, ?)`,
-          [conta, ++seq, faturavel, reais, reais, centroUti, excluido ? agora : null, agora],
+           VALUES (?, ?, ?, '2026-05-10 09:00:00', 1, ?, ?, ?, ?, ?, ?)`,
+          [conta, ++seq, faturavel, reais, reais, centroUti, situacao, excluido ? agora : null, agora],
         );
       const a1 = await item(contas[0]!, 60);
       await item(contas[0]!, 40);
       await item(contas[1]!, 50);
       const b1 = await item(contas[2]!, 80);
       await item(contas[2]!, 9.99, true);
+      // O item excluído pela tela da conta, o levado para outra conta e o sem cobrança: fora do total da conta e da receita.
+      await item(contas[0]!, 500, false, 'estornado');
+      await item(contas[1]!, 300, false, 'transferido');
+      await item(contas[1]!, 200, false, 'sem_cobranca');
       const glosa = async (n: number, fonte: number, conta: number, alvo: number, reais: number) => {
         const g = await e.inserir(
           `INSERT INTO glosa (estabelecimento_id, numero, fonte_pagadora_id, procedencia, data_glosa, valor_glosado,
@@ -993,6 +1006,13 @@ describe.skipIf(SEM_BANCO)('porta própria dos custos contra o MariaDB (cliente 
       [contas[2], fontes.b, centroUti, 8_000, 2_000, 0],
     ]);
     expect(fontesMaio.itensConta.some((x) => x.conta === extra.aberta)).toBe(false);
+    // Os exames do mês: 4 das contas fechadas, 1 da aberta e 1 realizado sem cobrança; o excluído e o transferido não.
+    const maio = await porta.fontes(ctxA, {
+      inicio: '2026-05-01',
+      fim: '2026-05-31',
+      seguinte: '2026-06-01',
+    });
+    expect(maio.exames.map((x) => x.quantidade)).toEqual([6]);
 
     // A apuração pelo serviço contra o MariaDB (a UTI vira o centro produtivo; a apuração de maio é substituída).
     const uti = await porta.centro(ctxA, centroUti);

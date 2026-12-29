@@ -12,7 +12,7 @@ import MensagemFaturamento from '../../faturamento/componentes/MensagemFaturamen
 import { lerAlcadas, novaChave, salvarAlcada } from '../api-financeiro.js';
 import { data, reais, usarFinanceiro } from '../usar-financeiro.js';
 import { nomeDaAprovacao } from '../regras-tela.js';
-import { lerValor } from '../../faturamento/valor-digitado.js';
+import { lerValor, textoDoValor } from '../../faturamento/valor-digitado.js';
 import '../componentes/estilo-formularios.css';
 import '../../agenda/componentes/estilo-agenda.css';
 import '../componentes/estilo-financeiro.css';
@@ -61,8 +61,8 @@ function editar(f?: (typeof faixas.data.value & object)[number]) {
           id: f.id,
           centroCusto: f.centroCusto === null ? '' : String(f.centroCusto),
           tipoCredor: f.tipoCredor ?? '',
-          valorDe: String(f.valorDe),
-          valorAte: f.valorAte === null ? '' : String(f.valorAte),
+          valorDe: textoDoValor(f.valorDe),
+          valorAte: textoDoValor(f.valorAte),
           aprovacoes: String(f.aprovacoes),
           permissao: f.permissao,
           vigenciaInicio: f.vigenciaInicio,

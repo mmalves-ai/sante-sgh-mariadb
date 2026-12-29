@@ -34,7 +34,7 @@ import {
 } from './api-projeto-resultado.js';
 import ErroOrcamento from './ErroOrcamento.vue';
 import { periodoLegivel } from '../financeiro/regras-tela.js';
-import { lerValor } from '../faturamento/valor-digitado.js';
+import { lerValor, textoDoValor } from '../faturamento/valor-digitado.js';
 
 const { t } = useI18n();
 const cliente = useQueryClient();
@@ -170,7 +170,7 @@ function editarProjeto() {
     codigo: p.codigo,
     descricao: p.descricao,
     tipo: p.tipo,
-    verba: String(p.verba),
+    verba: textoDoValor(p.verba),
     inicioPrevisto: p.inicioPrevisto ?? '',
     fimPrevisto: p.fimPrevisto ?? '',
     centroResultado: p.centroResultado ?? '',
@@ -183,19 +183,19 @@ function editarProjeto() {
     centroCusto: e.centroCusto ?? '',
     inicioPrevisto: e.inicioPrevisto ?? '',
     fimPrevisto: e.fimPrevisto ?? '',
-    valorPrevisto: String(e.valorPrevisto),
-    percentualConcluido: String(e.percentualConcluido),
+    valorPrevisto: textoDoValor(e.valorPrevisto),
+    percentualConcluido: textoDoValor(e.percentualConcluido),
     situacao: e.situacao,
   }));
   centros.value = p.centros.map((c) => ({
     centroCusto: c.centroCusto,
-    percentual: c.percentual === null ? '' : String(c.percentual),
+    percentual: textoDoValor(c.percentual),
   }));
   produtos.value = p.produtos.map((x) => ({
     insumo: x.insumo ?? '',
     servico: x.servico ?? '',
-    quantidade: String(x.quantidade),
-    valorPrevisto: x.valorPrevisto === null ? '' : String(x.valorPrevisto),
+    quantidade: textoDoValor(x.quantidade),
+    valorPrevisto: textoDoValor(x.valorPrevisto),
   }));
 }
 

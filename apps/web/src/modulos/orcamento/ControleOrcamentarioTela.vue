@@ -35,7 +35,7 @@ import {
   salvarRegraControle,
 } from './api-controle-orcamentario.js';
 import ErroOrcamento from './ErroOrcamento.vue';
-import { lerValor } from '../faturamento/valor-digitado.js';
+import { lerValor, textoDoValor } from '../faturamento/valor-digitado.js';
 
 const { t } = useI18n();
 const cliente = useQueryClient();
@@ -293,7 +293,7 @@ function editarRegra(x: RegraLida) {
     centroCusto: x.centroCusto ?? '',
     contaOrcamentaria: x.contaOrcamentaria ?? '',
     naturezaFinanceira: x.naturezaFinanceira ?? '',
-    tolerancia: String(x.tolerancia),
+    tolerancia: textoDoValor(x.tolerancia),
     periodo: x.periodo,
     prioridade: String(x.prioridade),
     vigenciaInicio: x.vigenciaInicio,

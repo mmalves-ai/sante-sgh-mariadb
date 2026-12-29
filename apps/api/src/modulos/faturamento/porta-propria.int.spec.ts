@@ -1048,6 +1048,67 @@ describe.skipIf(SEM_BANCO)('porta própria da conta do paciente (MariaDB, client
       [doSistema],
     );
     expect(ps!['categoria']).toBe('outra');
+    // Cliente que recebeu a carga antes: só o tipo numerado do hospital na categoria. A semente do tipo do sistema cria o
+    // código próprio, e roda de novo sem repetir (tudo desfeito no fim).
+    const doTipoSistema = readFileSync(
+      new URL(
+        '../../../../../db/migracoes/12_FAT/99zzf_tipo_pendencia_do_sistema_tabelas.sql',
+        import.meta.url,
+      ),
+      'utf8',
+    );
+    const desfazer = new Error('desfazer');
+    let criados: Record<string, unknown>[] = [];
+    await nucleo
+      .escrever({ cliente: CLIENTE, correlacao: 'preparo-teste-02-08' }, async (e) => {
+        await e.executar(
+          "UPDATE tipo_pendencia_conta SET codigo = '990201', controle = 'impede_fechamento' WHERE codigo = 'outra'",
+          [],
+        );
+        await e.executar(semente, []);
+        await e.executar(doTipoSistema, []);
+        await e.executar(doTipoSistema, []);
+        criados = await e.consultar<Record<string, unknown>>(
+          "SELECT categoria, controle, ativo FROM tipo_pendencia_conta WHERE codigo = 'outra'",
+          [],
+        );
+        throw desfazer;
+      })
+      .catch((x: unknown) => {
+        if (x !== desfazer) throw x;
+      });
+    expect(criados.map((x) => [x['categoria'], x['controle'], Number(x['ativo'])])).toEqual([
+      ['outra', 'alerta', 1],
+    ]);
+    // Com o tipo do sistema fora da lista de escolha, a pendência do sistema não passa para um tipo do hospital.
+    await escrever(
+      "INSERT INTO tipo_pendencia_conta (codigo, descricao, categoria, controle, criado_em) VALUES ('990202', 'TIPO SINTETICO DO HOSPITAL', 'outra', 'impede_fechamento', NOW(3))",
+      [],
+    );
+    try {
+      await escrever("UPDATE tipo_pendencia_conta SET ativo = 0 WHERE codigo = 'outra'", []);
+      const outraDoSistema = await porta.gravarSgh(c, t, (g) =>
+        g.registrarPendencia({
+          conta: ids.contaC,
+          tipo: 0,
+          descricao: 'Item sem preço na tabela',
+          bloqueante: false,
+          usuario: 'x',
+        }),
+      );
+      const [po] = await lerVarias(
+        'SELECT tp.codigo, p.bloqueia_fechamento FROM pendencia_conta p JOIN tipo_pendencia_conta tp ON tp.id = p.tipo_pendencia_conta_id WHERE p.id = ?',
+        [outraDoSistema],
+      );
+      expect([po!['codigo'], Number(po!['bloqueia_fechamento'])]).toEqual(['outra', 0]);
+    } finally {
+      await escrever("UPDATE tipo_pendencia_conta SET ativo = 1 WHERE codigo = 'outra'", []);
+      await escrever(
+        "DELETE p FROM pendencia_conta p JOIN tipo_pendencia_conta tp ON tp.id = p.tipo_pendencia_conta_id WHERE tp.codigo = '990202'",
+        [],
+      );
+      await escrever("DELETE FROM tipo_pendencia_conta WHERE codigo = '990202'", []);
+    }
     await escrever("UPDATE conta_hospitalar SET situacao = 'enviada' WHERE id = ?", [ids.contaC]);
     const recusada = await erroDe(
       porta.gravarSgh(c, t, (g) =>
@@ -1127,13 +1188,39 @@ describe.skipIf(SEM_BANCO)('porta própria da conta do paciente (MariaDB, client
     const reg = antes.itens[0]!;
     expect(reg).toMatchObject({ conta: ids.conta, convenio: ids.fonte, decisao: null, decididoPor: null });
     expect((await fila([])).total).toBe(0);
-    const painel = await porta.painelLancamentos(c, {
-      ano: Number(hoje.slice(0, 4)),
-      mes: Number(hoje.slice(5, 7)),
-      desde: '1900-01-01',
-      convenios: null,
-    });
+    const lerPainel = () =>
+      porta.painelLancamentos(c, {
+        ano: Number(hoje.slice(0, 4)),
+        mes: Number(hoje.slice(5, 7)),
+        desde: '1900-01-01',
+        convenios: null,
+      });
+    const painel = await lerPainel();
     expect(painel).toMatchObject({ totalTardios: 1, pendentesDecisao: 1 });
+    // O item excluído, transferido ou sem cobrança sai do painel, como sai do total da conta.
+    const manual = (x: typeof painel) => {
+      const o = x.porOrigem.find((y) => y.veio === 'manual');
+      return [o?.itens ?? 0, o?.valor ?? 0] as const;
+    };
+    const [itensAntes, valorAntes] = manual(painel);
+    await escrever(
+      `INSERT INTO conta_hospitalar_item (conta_hospitalar_id, sequencia, item_faturavel_id, realizado_em, quantidade,
+         valor_unitario, valor_total, situacao, criado_em)
+       SELECT ch.id, 900, (SELECT MIN(id) FROM item_faturavel), NOW(3), 1, 50, 50, 'lancado', NOW(3)
+         FROM conta_hospitalar ch WHERE ch.id = ?`,
+      [ids.conta],
+    );
+    expect(manual(await lerPainel())).toEqual([itensAntes + 1, valorAntes + 50]);
+    for (const situacao of ['estornado', 'transferido', 'sem_cobranca']) {
+      await escrever(
+        'UPDATE conta_hospitalar_item SET situacao = ? WHERE conta_hospitalar_id = ? AND sequencia = 900',
+        [situacao, ids.conta],
+      );
+      expect(manual(await lerPainel())).toEqual([itensAntes, valorAntes]);
+    }
+    await escrever('DELETE FROM conta_hospitalar_item WHERE conta_hospitalar_id = ? AND sequencia = 900', [
+      ids.conta,
+    ]);
     const t = trilha('decisao_lancamento_tardio', 'alteracao');
     const decidir = () =>
       porta.gravarSgh(c, t, (g) =>

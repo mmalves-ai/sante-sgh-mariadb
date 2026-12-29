@@ -478,7 +478,8 @@ export class PortaCustosPropria implements PortaCustos {
            JOIN conta_hospitalar ch ON ch.id = chi.conta_hospitalar_id
            LEFT JOIN centro_custo cc ON cc.id = chi.centro_custo_id
           WHERE ch.estabelecimento_id = ? AND ch.situacao <> 'cancelada' AND ch.excluido_em IS NULL
-            AND chi.excluido_em IS NULL AND chi.realizado_em >= ? AND chi.realizado_em < ?
+            AND chi.excluido_em IS NULL AND chi.situacao NOT IN ('estornado','transferido')
+            AND chi.realizado_em >= ? AND chi.realizado_em < ?
             AND EXISTS (SELECT 1 FROM exame e WHERE e.item_faturavel_id = chi.item_faturavel_id)
           GROUP BY cc.id, cc.codigo`,
         [est, inicio, seguinte],
@@ -799,7 +800,7 @@ export class PortaCustosPropria implements PortaCustos {
           { teto: TETO_GRUPOS },
         )
       ).map((x) => ({ centro: numOuNull(x['centro']), centavos: centavos(x['v']), linhas: num(x['n']) }));
-      // O que cada conta fechada no mês faturou por centro do item, com a glosa e o recurso acatado do item.
+      // O que cada conta fechada no mês faturou por centro do item (os mesmos itens que o total da conta soma), com a glosa e o recurso acatado do item.
       const filtroConta = `ch.estabelecimento_id = ? AND ch.excluido_em IS NULL
               AND ch.situacao IN ('fechada', 'faturada', 'enviada', 'paga')
               AND ch.fechada_em >= ? AND ch.fechada_em < DATE_ADD(?, INTERVAL 1 DAY)`;
@@ -812,6 +813,7 @@ export class PortaCustosPropria implements PortaCustos {
                 SUM((SELECT COALESCE(SUM(ri.valor_acatado), 0) FROM recurso_glosa_item ri WHERE ri.conta_hospitalar_item_id = chi.id)) AS recurso
            FROM conta_hospitalar ch
            JOIN conta_hospitalar_item chi ON chi.conta_hospitalar_id = ch.id AND chi.excluido_em IS NULL
+            AND chi.situacao NOT IN ('estornado','transferido','sem_cobranca')
            LEFT JOIN tipo_conta tc ON tc.id = ch.tipo_conta_id
            LEFT JOIN centro_custo cc ON cc.id = chi.centro_custo_id
           WHERE ${filtroConta}

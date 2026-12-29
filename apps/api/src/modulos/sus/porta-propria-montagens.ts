@@ -143,6 +143,9 @@ async function remessaDoNumero(
   return x ? num(x['id']) : null;
 }
 
+/** O item excluído da conta ou levado para outra conta não é produção dela: fica fora do que se apresenta ao SUS. */
+const ITEM_DA_CONTA = "ci.excluido_em IS NULL AND ci.situacao NOT IN ('estornado','transferido')";
+
 export class MontagensSusPropria {
   constructor(
     private readonly l: Leitor,
@@ -166,7 +169,7 @@ export class MontagensSusPropria {
              JOIN item_faturavel i ON i.id = ci.item_faturavel_id
              LEFT JOIN profissional pe ON pe.id = ci.executante_profissional_id
              LEFT JOIN pessoa_fisica pfe ON pfe.id = pe.pessoa_fisica_id
-            WHERE ci.conta_hospitalar_id IN (${marcadores(parte.length)}) AND ci.excluido_em IS NULL
+            WHERE ci.conta_hospitalar_id IN (${marcadores(parte.length)}) AND ${ITEM_DA_CONTA}
             ORDER BY ci.conta_hospitalar_id, ci.sequencia, ci.id`,
           parte,
           { teto: TETO_PRODUCAO },
@@ -816,7 +819,7 @@ export class MontagensSusPropria {
          FROM internacao i
          JOIN conta_hospitalar c ON c.atendimento_id = i.atendimento_id AND c.excluido_em IS NULL
            AND c.situacao <> 'cancelada' AND c.fonte_pagadora_id = i.fonte_pagadora_id
-         JOIN conta_hospitalar_item ci ON ci.conta_hospitalar_id = c.id AND ci.excluido_em IS NULL
+         JOIN conta_hospitalar_item ci ON ci.conta_hospitalar_id = c.id AND ${ITEM_DA_CONTA}
          JOIN item_faturavel f ON f.id = ci.item_faturavel_id
         WHERE i.id = ? AND i.estabelecimento_id = ? AND ci.numero_lote IS NOT NULL AND ci.numero_lote <> ''
         GROUP BY ci.item_faturavel_id, f.descricao, ci.numero_lote

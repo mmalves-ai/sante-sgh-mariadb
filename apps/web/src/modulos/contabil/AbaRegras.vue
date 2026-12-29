@@ -34,7 +34,7 @@ import {
   somaSituacoes,
   ultimaVersao,
 } from './comum-contabil.js';
-import { lerValor } from '../faturamento/valor-digitado.js';
+import { lerValor, textoDoValor } from '../faturamento/valor-digitado.js';
 
 const props = defineProps<{ apoio: ApoioContabil; plano: PlanoContabil; hoje: string }>();
 const { t } = useI18n();
@@ -155,7 +155,8 @@ function trocarBase(p: Partida, base: 'valorFato' | 'campo' | 'percentual') {
         ? { base, campo: 'tipoLancamento' }
         : { base, percentual: 100 };
 }
-const percentualTexto = (p: Partida) => (p.valor.base === 'percentual' ? String(p.valor.percentual) : '');
+const percentualTexto = (p: Partida) =>
+  p.valor.base === 'percentual' ? textoDoValor(p.valor.percentual) : '';
 function trocarPercentual(p: Partida, s: string) {
   const n = lerValor(s);
   if (p.valor.base === 'percentual') p.valor = { base: 'percentual', percentual: Number.isFinite(n) ? n : 0 };

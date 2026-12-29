@@ -350,6 +350,7 @@ const FORA_DO_TOTAL: Readonly<Record<string, string>> = {
   transferido: 'Transferido para outra conta',
   sem_cobranca: 'Sem cobrança',
 };
+const FORA_DO_TOTAL_SITUACOES = Object.keys(FORA_DO_TOTAL);
 
 function itemDaConta(x: Linha, fuso: string): ItemConta {
   const tipo = tipoDaTela(texto(x['tipo_item']));
@@ -901,7 +902,7 @@ export class PortaFaturamentoPropria implements PortaFaturamento {
     return this.ler(c, async (l, est) => {
       if (o.convenios !== null && o.convenios.length === 0)
         return { porOrigem: [], tardios: [], totalTardios: 0, pendentesDecisao: 0 };
-      const p: unknown[] = [est, `${o.ano}-${String(o.mes).padStart(2, '0')}-01`];
+      const p: unknown[] = [est, `${o.ano}-${String(o.mes).padStart(2, '0')}-01`, ...FORA_DO_TOTAL_SITUACOES];
       let conv = '';
       if (o.convenios !== null) {
         conv = ` AND ch.fonte_pagadora_id IN (${lista(o.convenios.length)})`;
@@ -913,7 +914,7 @@ export class PortaFaturamentoPropria implements PortaFaturamento {
            FROM conta_hospitalar_item ci JOIN conta_hospitalar ch ON ch.id = ci.conta_hospitalar_id
            LEFT JOIN origem_lancamento ol ON ol.id = ci.origem_lancamento_id
           WHERE ch.estabelecimento_id = ? AND ch.competencia = ? AND ch.excluido_em IS NULL
-            AND ci.excluido_em IS NULL${conv}
+            AND ci.excluido_em IS NULL AND ci.situacao NOT IN (${lista(FORA_DO_TOTAL_SITUACOES.length)})${conv}
           GROUP BY veio, rotulo ORDER BY veio`,
         p,
         { teto: 500 },
@@ -1513,15 +1514,13 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghFaturamento {
       if (naConta)
         throw recusa(naConta.codigo, naConta.mensagem, naConta.campos ? { campos: naConta.campos } : {});
       // Tipo de pendência: cadastro da rede inteira.
-      // O tipo 0 é a pendência do próprio sistema: fica na categoria "outra".
+      // O tipo 0 é a pendência do próprio sistema: sempre o tipo de fábrica de código "outra", que a migração garante,
+      // mesmo fora da lista de escolha. O tipo do hospital na mesma categoria nunca serve: tem rótulo e controle próprios.
       const tipo = p.tipo
         ? await tx.uma<Linha>('SELECT id, controle FROM tipo_pendencia_conta WHERE id = ? AND ativo = 1', [
             p.tipo,
           ])
-        : await tx.uma<Linha>(
-            "SELECT id, controle FROM tipo_pendencia_conta WHERE categoria = 'outra' AND ativo = 1 ORDER BY codigo = 'outra' DESC, id LIMIT 1",
-            [],
-          );
+        : await tx.uma<Linha>("SELECT id, controle FROM tipo_pendencia_conta WHERE codigo = 'outra'", []);
       if (!tipo)
         throw recusa('tipo-pendencia-inexistente', 'O tipo de pendência não existe ou está inativo.', {
           campos: ['tipo'],

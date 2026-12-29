@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { previaBaixa } from '../financeiro/regras-baixa.js';
 import { centesimosDoTexto, numeroDoTexto } from '../orcamento/api-premissas-cenarios.js';
 import { centavosDe, numeroDe } from './componentes/contratualizacao-tela.js';
-import { lerValor } from './valor-digitado.js';
+import { lerValor, textoDoValor } from './valor-digitado.js';
 
 const MODULOS = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -25,6 +25,12 @@ describe('valor digitado em português', () => {
   ])('%s vale %s', (t, v) => expect(lerValor(t)).toBe(v));
   it('o que não é número não vira zero', () => {
     for (const t of ['abc', '1,2,3', '10,5x']) expect(lerValor(t)).toBeNaN();
+  });
+
+  it('o número gravado volta igual do campo que a tela preencheu', () => {
+    for (const v of [1.125, 33.125, 1125, 0.5, 10.5, 1234.5678, -2.125, 0])
+      expect(lerValor(textoDoValor(v))).toBe(v);
+    expect([textoDoValor(33.125), textoDoValor(null)]).toEqual(['33,125', '']);
   });
 
   it('a baixa do título, a meta contratada e a premissa do orçamento leem igual', () => {
