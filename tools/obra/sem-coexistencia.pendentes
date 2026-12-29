@@ -137,7 +137,7 @@ apps/web/src/modulos/config/telas/DominioTela.spec.ts 2
 apps/web/src/modulos/config/telas/GravacaoTela.vue 1
 apps/web/src/modulos/config/telas/ProntidaoTela.spec.ts 3
 apps/web/src/modulos/config/telas/ProntidaoTela.vue 5
-apps/web/src/modulos/config/telas/SaudePaineisTela.spec.ts 2
+apps/web/src/modulos/config/telas/SaudePaineisTela.spec.ts 1
 apps/web/src/modulos/config/telas/SchemaTela.vue 2
 apps/web/src/modulos/consultas/api-matriz.ts 1
 apps/web/src/modulos/consultas/rotas.ts 2

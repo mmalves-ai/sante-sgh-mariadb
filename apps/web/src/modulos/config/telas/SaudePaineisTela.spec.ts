@@ -21,6 +21,9 @@ const sessao = (permissoes: string[]) => async () => ({
   bloqueioInatividadeSegundos: 0,
 });
 
+// favorito gravado com o endereço de antes continua abrindo a tela viva
+const ENDERECO_ANTIGO = '/administracao/coexistencia';
+
 describe('painéis de saúde (M09)', () => {
   it('os painéis "Técnico" e "Jornadas", sem vazar a página de origem', () => {
     const sistema = mount(SaudePaineisTela, { global: { plugins: [i18n()], stubs: { AbasSaude: true } } });
@@ -33,9 +36,9 @@ describe('painéis de saúde (M09)', () => {
 
   it.each([
     ['/administracao/saude', 'config.saude-sistema', '/administracao/saude'],
-    ['/administracao/coexistencia/saude', 'config.saude-sistema', '/administracao/saude'],
-    ['/administracao/coexistencia/matriz', 'config.saude-sistema', '/administracao/saude'],
-    ['/administracao/coexistencia/conexoes', 'config.conexoes', '/administracao/saude/conexoes'],
+    [`${ENDERECO_ANTIGO}/saude`, 'config.saude-sistema', '/administracao/saude'],
+    [`${ENDERECO_ANTIGO}/matriz`, 'config.saude-sistema', '/administracao/saude'],
+    [`${ENDERECO_ANTIGO}/conexoes`, 'config.conexoes', '/administracao/saude/conexoes'],
   ])('%s abre a tela viva, só com a permissão dela', async (caminho, nome, destino) => {
     const abrir = async (permissoes: string[]) => {
       const r = criarRoteador(sessao(permissoes), {

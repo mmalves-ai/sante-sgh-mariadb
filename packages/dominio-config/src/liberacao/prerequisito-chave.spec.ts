@@ -213,7 +213,12 @@ describe('pré-requisitos do M49', () => {
       agora,
     );
     expect(so.permitido).toBe(false);
-    if (!so.permitido) expect(so.mensagem).toMatch(/DP-22/);
+    // a pessoa lê o que falta em palavras; o código da decisão fica no registro interno (campo decisao)
+    if (!so.permitido) {
+      expect(so.mensagem).toMatch(/Política de assinatura por tipo de documento aprovada/);
+      expect(so.mensagem).not.toMatch(/\bDP-\d+/);
+    }
+    expect(icp.decisao).toMatch(/DP-22/);
     expect(
       decidirChave(
         true,

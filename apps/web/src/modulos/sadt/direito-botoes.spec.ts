@@ -97,7 +97,7 @@ const BOTOES: readonly (readonly [string, RegExp, string])[] = [
 ];
 
 const botoesDe = (tela: string): string[] => {
-  const s = readFileSync(resolve(process.cwd(), 'src/modulos', tela), 'utf8');
+  const s = readFileSync(resolve(import.meta.dirname, '..', tela), 'utf8');
   return s.slice(s.indexOf('\n<template>')).match(/<SanteBotao\b(?:"[^"]*"|[^>"])*>/g) ?? [];
 };
 

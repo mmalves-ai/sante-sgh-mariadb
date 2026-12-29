@@ -29,7 +29,7 @@ export function inicioMesAnterior(agora: Date): Date {
 
 /**
  * Leitura da regra 1 da farmácia sobre o modelo próprio, no estabelecimento dado (a unidade é o código do setor
- * funcional, o mesmo valor da chave de liberação por setor):
+ * funcional, o mesmo valor da chave de liberação do setor):
  *   - unidades atendidas por local: as dispensações não canceladas do mês e do anterior (local_estoque_id ×
  *     setor_funcional_id), mais os setores roteados ao mesmo local por local_estoque_setor (vigente), contados com ao
  *     menos uma dispensação: setor ligado a um local que dispensa também precisa da prescrição em uso (falha fechada);

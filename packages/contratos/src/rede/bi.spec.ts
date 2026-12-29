@@ -45,7 +45,11 @@ describe('recursos do BI da Rede (POL-3)', () => {
   it('o BI e o pseudônimo comum saem desligados, com os pré-requisitos (o comum só com a DP-42)', () => {
     expect(recursoDesligado(CHAVE_LIBERACAO_BI_REDE)?.prerequisitos.length).toBe(2);
     const comum = recursoDesligado(CHAVE_PSEUDONIMO_COMUM_REDE)!;
-    expect(comum.prerequisitos.map((p) => p.descricao).join(' ')).toMatch(/DP-42/);
+    expect(comum.decisao).toMatch(/DP-42/);
+    // a pessoa lê o pré-requisito em palavras, sem o código da decisão
+    const lido = comum.prerequisitos.map((p) => p.descricao).join(' ');
+    expect(lido).toMatch(/Regra de compartilhamento entre os estabelecimentos registrada/);
+    expect(lido).not.toMatch(/\bDP-\d+/);
   });
 });
 

@@ -1,5 +1,5 @@
 // Todo relatório do catálogo tem a sua linha no banco (99zx_catalogo_relatorios_chaves.sql): sem ela, gerar, exportar e
-// agendar recusam com "relatorio-nao-cadastrado". E o texto que a tela mostra não leva nome de coluna de sistema antigo.
+// agendar recusam com "relatorio-nao-cadastrado". E o texto que a tela mostra não leva nome de coluna do sistema de origem.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { RELATORIOS_CATALOGO } from '@sgh/contratos';
