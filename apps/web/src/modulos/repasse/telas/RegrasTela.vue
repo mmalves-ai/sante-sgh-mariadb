@@ -14,6 +14,7 @@ import { RouterLink } from 'vue-router';
 import ErroFaturamento from '../../faturamento/componentes/ErroFaturamento.vue';
 import MensagemFaturamento from '../../faturamento/componentes/MensagemFaturamento.vue';
 import BuscaPrestador from '../componentes/BuscaPrestador.vue';
+import EventosRepasse from '../componentes/EventosRepasse.vue';
 import FixoMinimoRepasse from '../componentes/FixoMinimoRepasse.vue';
 import VariavelFaixaRepasse from '../componentes/VariavelFaixaRepasse.vue';
 import RegraPlantaoRepasse from '../componentes/RegraPlantaoRepasse.vue';
@@ -500,6 +501,8 @@ const regraTexto = (p: VersaoRegraResposta['proposta']) =>
         </details>
       </div>
     </section>
+
+    <EventosRepasse />
 
     <h2>{{ t('repasse.regras.aguardando') }}</h2>
     <ErroFaturamento v-if="versoes.error.value" :erro="versoes.error.value" />

@@ -26,6 +26,8 @@ import { RemuneracaoVariavelController } from './remuneracao-variavel.controller
 import { PortaRemuneracaoVariavelMemoria } from './remuneracao-variavel-memoria.js';
 import { PortaVariavelFaixaMemoria } from './variavel-faixa-memoria.js';
 import { VariavelFaixaController } from './variavel-faixa.controller.js';
+import { EventoRepasseController } from './evento-repasse.controller.js';
+import { PORTA_EVENTO_REPASSE, PortaEventoRepassePropria } from './evento-repasse-propria.js';
 import { RateioCustoController } from './rateio-custo.controller.js';
 import { PORTA_RATEIO_CUSTO_REPASSE, PortaRateioCustoRepassePropria } from './rateio-custo-propria.js';
 import { PORTA_VARIAVEL_FAIXA, PortaVariavelFaixaPropria } from './variavel-faixa-propria.js';
@@ -85,6 +87,7 @@ export async function moduloRepasse(
       RemuneracaoVariavelController,
       VariavelFaixaController,
       RateioCustoController,
+      EventoRepasseController,
     ],
     providers: [
       // Favorecidos e prestadores terceiros (06-FAT linha 46): com o banco do cliente, a porta própria.
@@ -103,6 +106,11 @@ export async function moduloRepasse(
             {
               provide: PORTA_RATEIO_CUSTO_REPASSE,
               useValue: new PortaRateioCustoRepassePropria(ctx.nucleo, ctx.configuracao.clientePadrao),
+            },
+            // Eventos de repasse: o cadastro que toda regra e todo lançamento pedem.
+            {
+              provide: PORTA_EVENTO_REPASSE,
+              useValue: new PortaEventoRepassePropria(ctx.nucleo, ctx.configuracao.clientePadrao),
             },
             // Remuneração variável por faixa e rateio da equipe (06-FAT linha 48).
             {
