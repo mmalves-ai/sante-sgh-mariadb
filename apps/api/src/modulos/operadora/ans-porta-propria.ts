@@ -1022,7 +1022,7 @@ async function gravarComplementoSib(
     if (!m)
       throw recusa(
         'dominio-nao-cadastrado',
-        'O cadastro de motivos de movimentação não tem o código informado.',
+        'O cadastro de motivos de movimentação não tem este motivo com o código da ANS. Inclua-o em Cadastros auxiliares.',
         {
           campos: ['motivoCancelamento'],
         },

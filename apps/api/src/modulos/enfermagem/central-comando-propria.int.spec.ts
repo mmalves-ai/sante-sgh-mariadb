@@ -148,7 +148,7 @@ describe.skipIf(SEM_BANCO)(
       await limparMinha();
       enf = new PortaEnfermagemPropria(nucleo);
       await nucleo.escrever({ cliente: CLIENTE, correlacao: `${MARCA}-preparo` }, async (e) => {
-        const p = await e.uma('SELECT id FROM parametro_vital WHERE codigo = ?', ['fc']);
+        const p = await e.uma('SELECT id FROM parametro_vital WHERE codigo = ?', ['frequencia_cardiaca']);
         fc = p
           ? Number(p['id'])
           : await e.inserir('INSERT INTO parametro_vital (codigo, descricao, criado_em) VALUES (?, ?, ?)', [

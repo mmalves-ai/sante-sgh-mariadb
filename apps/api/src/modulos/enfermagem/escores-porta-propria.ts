@@ -61,6 +61,7 @@ import {
   conferirAtendimento,
   gravacaoDireta,
 } from './gravacao-direta.js';
+import { lerParametroVital } from './parametro-vital.js';
 import type { NucleoEnfermagem } from './porta-propria.js';
 import { etapasNaInclusaoTx, fecharEtapasNaSaida } from './protocolo-criterios-propria.js';
 import type {
@@ -1608,9 +1609,7 @@ function gravadorEscores(tx: TxOperacao, est: number, anotacao: AnotacaoGravacao
       let afericao: number | null = null;
       const sinais: number[] = [];
       for (const s of r.sinais) {
-        const pv = await tx.uma<{ id: number }>('SELECT id FROM parametro_vital WHERE codigo = ? AND ativo', [
-          s.tipo,
-        ]);
+        const pv = await lerParametroVital<{ id: number }>(tx, s.tipo);
         if (!pv) throw recusa('cadastro-incompleto', `O cadastro dos parâmetros vitais não tem "${s.tipo}".`);
         afericao ??= await tx.incluir('afericao', {
           estabelecimento_id: est,

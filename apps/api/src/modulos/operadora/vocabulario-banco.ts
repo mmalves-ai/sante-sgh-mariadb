@@ -75,6 +75,30 @@ export const MODALIDADE = new Vocabulario<string>({
   odontologiaGrupo: 'odontologia_grupo',
   cooperativaOdontologica: 'cooperativa_odontologica',
 });
+/**
+ * O vínculo com o titular (contrato, 2 a 8) ↔ o código nativo do grau de parentesco. O cadastro é o mesmo da recepção
+ * (db/migracoes/16_SGO, graus de parentesco nativos) e recebe também os graus que o hospital já usava, numerados por ele:
+ * por isso a gravação procura o nome, e nunca o número.
+ */
+const GRAU_DO_VINCULO: Readonly<Record<number, string>> = {
+  2: 'responsavel_legal',
+  3: 'conjuge',
+  4: 'irmao',
+  5: 'filho',
+  6: 'pai',
+  7: 'mae',
+  8: 'outro',
+};
+export const GRAUS_DO_VINCULO: readonly string[] = Object.values(GRAU_DO_VINCULO);
+export const grauDoVinculo = (vinculo: number): string => GRAU_DO_VINCULO[vinculo] ?? '';
+/** O grau numerado que veio na carga segue lido pelo número; o que não está na lista da tela aparece como "Outros". */
+export function vinculoDoGrau(codigo: string): number {
+  const nativo = Object.entries(GRAU_DO_VINCULO).find(([, c]) => c === codigo);
+  if (nativo) return Number(nativo[0]);
+  const n = Number(codigo);
+  return Number.isInteger(n) && n >= 1 && n <= 8 ? n : 8;
+}
+
 export const TIPO_CONTRATACAO = new Vocabulario<number>({
   1: 'individual_familiar',
   2: 'coletivo_empresarial',

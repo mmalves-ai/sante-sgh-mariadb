@@ -311,8 +311,8 @@ async function montar(nucleo: NucleoProprio): Promise<Massa> {
     const horarios: [number, number] = [await horario(-30), await horario(90)];
     // Sinais, escalas, balanço e agência (cadastros da rede).
     for (const [codigo, unidade] of [
-      ['spo2', '%'],
-      ['fr', 'irpm'],
+      ['saturacao_oxigenio', '%'],
+      ['frequencia_respiratoria', 'irpm'],
       ['diurese', 'mL'],
       ['temperatura', '°C'],
       ['peso', 'kg'],

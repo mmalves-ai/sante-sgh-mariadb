@@ -53,6 +53,7 @@ import {
 import { internadosEmCache } from './cache-internados.js';
 import { type AnotacaoGravacao, conferirAtendimento, gravacaoDireta } from './gravacao-direta.js';
 import { LETRA_DA_CATEGORIA, letraDaSituacao, OPERACOES_ENFERMAGEM } from './operacoes.js';
+import { lerParametroVital, sinalDoParametro } from './parametro-vital.js';
 import {
   type ContextoEnfermagem,
   type GravadorSghEnfermagem,
@@ -1005,7 +1006,7 @@ function sinalDe(r: Linha, fuso: string): SinalVitalRegistrado {
     paciente: num(r['paciente_id']),
     atendimento: numOuNulo(r['atendimento_id']),
     horario: null,
-    tipo: texto(r['codigo']),
+    tipo: sinalDoParametro(texto(r['codigo'])),
     valor: num(r['valor_numerico']),
     unidade: texto(r['unidade']),
     metodo: null,
@@ -1066,10 +1067,7 @@ function gravadorEnfermagem(tx: TxOperacao, est: number, anotacao: AnotacaoGrava
   return {
     async gravarSinal(r) {
       await conferirAtendimento(tx, est, r.atendimento, r.paciente);
-      const pv = await tx.uma<{ id: number; alerta_minimo: unknown; alerta_maximo: unknown }>(
-        'SELECT id, alerta_minimo, alerta_maximo FROM parametro_vital WHERE codigo = ? AND ativo',
-        [r.tipo],
-      );
+      const pv = await lerParametroVital<{ id: number }>(tx, r.tipo);
       if (!pv)
         throw recusa(
           'cadastro-incompleto',

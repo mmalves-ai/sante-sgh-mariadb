@@ -73,9 +73,13 @@ export const inicioLike = (t: string): string => `${t.replace(/[\\%_]/g, (m) => 
 
 /** Cadastro básico do cliente que falta (domínio sem a linha pedida): 409 com o motivo. */
 export const dominioAusente = (dominio: string, campo: string): ErroOperacao =>
-  recusa('dominio-nao-cadastrado', `O cadastro de ${dominio} do cliente não tem o código informado.`, {
-    campos: [campo],
-  });
+  recusa(
+    'dominio-nao-cadastrado',
+    `O cadastro de ${dominio} não tem o item informado. Inclua-o em Cadastros auxiliares.`,
+    {
+      campos: [campo],
+    },
+  );
 
 /** Restrição do banco → recusa de negócio pelo nome da restrição (nunca o valor). */
 export type MapaRestricoes = Readonly<

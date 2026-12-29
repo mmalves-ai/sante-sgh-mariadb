@@ -12,7 +12,7 @@
 //     transação; trava otimista pela versão em cada linha alterada).
 // Domínios do cliente usados pela gravação (carga do "criar cliente"; pedido do lote): grupo_prazo_carencia por tipo,
 // faixa_etaria_modelo 'dez_faixas', segmentacao_assistencial, tipo_acomodacao_plano (código 1 a 3),
-// classificacao_plano por tipo de contratação, grau_parentesco_dependente (código 2 a 8), sexo, motivos de exclusão
+// classificacao_plano por tipo de contratação, grau_parentesco_dependente (o código nativo do vínculo), sexo, motivos de exclusão
 // (motivo_movimento_cadastral) e de nova via (motivo_solicitacao_cartao). Sem a linha, a recusa diz qual cadastro falta.
 // Melhoria: o beneficiário é uma pessoa do cadastro único (pessoa_fisica, CPF único), não uma cópia do nome e documento.
 // Melhoria: cada inclusão, alteração, baixa e reativação deixa o movimento cadastral (o que vai ao SIB) com a data de
@@ -95,6 +95,7 @@ import {
   ABRANGENCIA,
   CARENCIAS,
   FORMA_REAJUSTE,
+  grauDoVinculo,
   MODALIDADE,
   SEGMENTACOES,
   SITUACAO_CONTRATO,
@@ -102,6 +103,7 @@ import {
   TIPO_CONTRATACAO,
   TIPO_COPARTICIPACAO,
   TIPO_VIGENCIA,
+  vinculoDoGrau,
 } from './vocabulario-banco.js';
 
 /** Tabelas que as gravações da F1 escrevem (a transação recusa as outras). */
@@ -294,7 +296,7 @@ const beneficiarioDaLinha = (x: Linha): Beneficiario => {
     contratoNumero: textoObrigatorio(x['contrato_numero']),
     produtoNome: textoObrigatorio(x['produto_nome']),
     titular: inteiro(x['titular_beneficiario_plano_id']),
-    vinculo: textoObrigatorio(x['tipo']) === 'titular' ? 1 : (inteiro(texto(x['vinculo'])) ?? 8),
+    vinculo: textoObrigatorio(x['tipo']) === 'titular' ? 1 : vinculoDoGrau(texto(x['vinculo']) ?? ''),
     nome: textoObrigatorio(x['nome']),
     nomeSocial: texto(x['nome_social']),
     cpf: texto(x['cpf']),
@@ -1540,7 +1542,7 @@ export class GravadorOperadoraBanco implements GravadorOperadora {
     if (d.titular === null) return null;
     return this.exigirId(
       'SELECT id FROM grau_parentesco_dependente WHERE codigo = ? AND ativo = TRUE',
-      [String(d.vinculo)],
+      [grauDoVinculo(d.vinculo)],
       'graus de parentesco',
       'vinculo',
     );

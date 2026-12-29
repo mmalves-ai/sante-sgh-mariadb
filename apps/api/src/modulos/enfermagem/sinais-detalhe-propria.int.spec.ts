@@ -156,9 +156,12 @@ describe.skipIf(SEM_BANCO)(
             'INSERT INTO parametro_vital (codigo, descricao, alerta_minimo, alerta_maximo, criado_em) VALUES (?, ?, ?, ?, ?)',
             [codigo, descricao, min, max, agora],
           );
-        const fc = await pv('fc', 'Frequência cardíaca', 50, 120);
-        await pv('fr', 'Frequência respiratória', 10, 25);
-        await e.executar('UPDATE parametro_vital SET ativo = TRUE WHERE codigo IN (?, ?)', ['fc', 'fr']);
+        const fc = await pv('frequencia_cardiaca', 'Frequência cardíaca', 50, 120);
+        await pv('frequencia_respiratoria', 'Frequência respiratória', 10, 25);
+        await e.executar('UPDATE parametro_vital SET ativo = TRUE WHERE codigo IN (?, ?)', [
+          'frequencia_cardiaca',
+          'frequencia_respiratoria',
+        ]);
         const s = await e.uma<{ setor_funcional_id: number }>(
           'SELECT setor_funcional_id FROM atendimento WHERE id = ?',
           [m!.atendimento],
@@ -222,7 +225,7 @@ describe.skipIf(SEM_BANCO)(
       }>(
         `SELECT l.id, l.normal_superior, l.limite_superior, l.idade_minima_dias FROM limite_parametro_vital l
          JOIN parametro_vital p ON p.id = l.parametro_vital_id
-        WHERE p.codigo = 'fc' AND l.estabelecimento_id = ? AND l.ativo`,
+        WHERE p.codigo = 'frequencia_cardiaca' AND l.estabelecimento_id = ? AND l.ativo`,
         [m!.est],
       );
       expect(Number(l!.normal_superior)).toBe(90);

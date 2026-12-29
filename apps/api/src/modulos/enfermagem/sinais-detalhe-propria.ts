@@ -34,6 +34,7 @@ import {
   textoOuNulo,
 } from './banco-apoio.js';
 import { type AnotacaoGravacao, conferirAtendimento } from './gravacao-direta.js';
+import { codigoDoParametro, lerParametroVital, sinalDoParametro } from './parametro-vital.js';
 
 export const TABELAS_AFERICAO_DETALHE = ['afericao', 'afericao_valor'] as const;
 export const TABELAS_LIMITES = ['limite_parametro_vital', 'parametro_vital_setor'] as const;
@@ -71,6 +72,15 @@ export interface CatalogosAfericao {
   readonly setores: readonly { id: number; nome: string }[];
 }
 
+/** Sem o parâmetro que o hospital criou com o código da tela quando o de fábrica do mesmo sinal também está ativo. */
+function semRepetidos(linhas: readonly Linha[]): readonly Linha[] {
+  const codigos = new Set(linhas.map((r) => texto(r['codigo'])));
+  return linhas.filter((r) => {
+    const c = texto(r['codigo']);
+    return codigoDoParametro(c) === c || !codigos.has(codigoDoParametro(c));
+  });
+}
+
 export async function catalogosAfericao(l: Leitor, est: number): Promise<CatalogosAfericao> {
   const [pv, ins, loc, pos, mot, set] = await Promise.all([
     l.consultar(
@@ -93,8 +103,8 @@ export async function catalogosAfericao(l: Leitor, est: number): Promise<Catalog
     ),
   ]);
   return {
-    parametros: pv.map((r) => ({
-      codigo: texto(r['codigo']),
+    parametros: semRepetidos(pv).map((r) => ({
+      codigo: sinalDoParametro(texto(r['codigo'])),
       descricao: texto(r['descricao']),
       unidade: textoOuNulo(r['unidade']),
       alertaMinimo: decimal(r['alerta_minimo']),
@@ -107,7 +117,7 @@ export async function catalogosAfericao(l: Leitor, est: number): Promise<Catalog
     instrumentos: ins.map((r) => ({
       id: num(r['id']),
       descricao: texto(r['descricao']),
-      parametro: textoOuNulo(r['parametro']),
+      parametro: r['parametro'] === null ? null : sinalDoParametro(texto(r['parametro'])),
       padrao: booleano(r['padrao']),
     })),
     locais: loc.map((r) => ({ id: num(r['id']), descricao: texto(r['descricao']) })),
@@ -172,7 +182,7 @@ export async function limitesDoEstabelecimento(l: Leitor, est: number): Promise<
   );
   return rs.map((r) => ({
     ...limiteDe(r),
-    parametro: texto(r['parametro']),
+    parametro: sinalDoParametro(texto(r['parametro'])),
     parametroDescricao: texto(r['parametro_descricao']),
     setorNome: textoOuNulo(r['setor_nome']),
     instrumentoDescricao: textoOuNulo(r['instrumento_descricao']),
@@ -189,9 +199,7 @@ export interface PedidoLimite extends LimiteEntrada {
 }
 
 async function parametroPorCodigo(l: Leitor, codigo: string): Promise<number> {
-  const p = await l.uma<{ id: number }>('SELECT id FROM parametro_vital WHERE codigo = ? AND ativo', [
-    codigo,
-  ]);
+  const p = await lerParametroVital<{ id: number }>(l, codigo);
   if (!p) throw recusa('parametro-inexistente', `O parâmetro vital "${codigo}" não está no cadastro.`);
   return Number(p.id);
 }
@@ -272,9 +280,7 @@ export async function aplicarPadraoNews2Tx(
   const jaTinha: string[] = [];
   const semParametro: string[] = [];
   for (const [codigo, p] of Object.entries(LIMITES_PADRAO_NEWS2)) {
-    const pv = await tx.uma<{ id: number }>('SELECT id FROM parametro_vital WHERE codigo = ? AND ativo', [
-      codigo,
-    ]);
+    const pv = await lerParametroVital<{ id: number }>(tx, codigo);
     if (!pv) {
       semParametro.push(codigo);
       continue;
@@ -340,7 +346,7 @@ export async function regrasDosSetores(l: Leitor, est: number): Promise<RegraSet
     id: num(r['id']),
     setor: num(r['setor_funcional_id']),
     setorNome: texto(r['setor_nome']),
-    parametro: texto(r['codigo']),
+    parametro: sinalDoParametro(texto(r['codigo'])),
     parametroDescricao: texto(r['descricao']),
     obrigatorio: booleano(r['obrigatorio']),
     periodicidadeMinutos: numOuNulo(r['periodicidade_minutos']),
@@ -484,11 +490,11 @@ export async function registrarAfericaoTx(
     limite: number | null;
   }[] = [];
   for (const v of e.valores) {
-    const pv = await tx.uma<Linha>(
-      `SELECT id, descricao, valor_minimo, valor_maximo, alerta_minimo, alerta_maximo, exige_local_afericao,
-              exige_posicao_paciente
-         FROM parametro_vital WHERE codigo = ? AND ativo`,
-      [v.tipo],
+    const pv = await lerParametroVital<Linha>(
+      tx,
+      v.tipo,
+      `id, descricao, valor_minimo, valor_maximo, alerta_minimo, alerta_maximo, exige_local_afericao,
+       exige_posicao_paciente`,
     );
     if (!pv) throw recusa('cadastro-incompleto', `O cadastro dos parâmetros vitais não tem "${v.tipo}".`);
     const parametro = num(pv['id']);
@@ -680,7 +686,7 @@ export async function afericoesDoPaciente(
     id: num(r['id']),
     afericao: num(r['afericao_id']),
     aferidoEm: civilDe(r['aferido_em'], fuso),
-    tipo: texto(r['codigo']),
+    tipo: sinalDoParametro(texto(r['codigo'])),
     descricao: texto(r['descricao']),
     unidade: textoOuNulo(r['unidade']),
     valor: decimal(r['valor_numerico']),
