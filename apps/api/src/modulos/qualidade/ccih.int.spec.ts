@@ -386,9 +386,9 @@ describe.skipIf(SEM_BANCO_QUA)('porta própria da CCIH contra o MariaDB', () => 
             ids.paciente,
             ids.atendimento,
             ids.prof,
-            `${dia(-10)} 08:00:00`,
-            `${dia(-10)} 08:00:00`,
-            `${dia(10)} 08:00:00`,
+            `${dia(-10)} 11:00:00`,
+            `${dia(-10)} 11:00:00`,
+            `${dia(10)} 11:00:00`,
             agora,
           ],
         );
@@ -401,19 +401,20 @@ describe.skipIf(SEM_BANCO_QUA)('porta própria da CCIH contra o MariaDB', () => 
               seq,
               tipoItem,
               ip,
-              `${dia(-10)} 08:00:00`,
+              `${dia(-10)} 11:00:00`,
               suspenso ? 'suspenso' : 'ativo',
               suspenso,
               ids.prof,
               agora,
             ],
           );
-        return { emCurso: await item(1, null), suspenso: await item(2, `${dia(-5)} 08:00:00`) };
+        return { emCurso: await item(1, null), suspenso: await item(2, `${dia(-5)} 11:00:00`) };
       },
     );
     const desde = dia(-2);
     const lidos = (await porta.antimicrobianos(c, [ids.reg], desde)).itens.map((x) => x.itemPrescricao);
     expect(lidos).toEqual([itens.emCurso]);
+    // O banco guarda UTC; a CCIH lê na hora do hospital (três horas a menos em São Paulo).
     expect((await porta.vigencias(c, desde, hoje())).itens.map((x) => x.itemPrescricao)).toEqual([
       itens.emCurso,
     ]);
@@ -1118,6 +1119,7 @@ describe.skipIf(SEM_BANCO_QUA)('porta própria da CCIH contra o MariaDB', () => 
       tipo: 'contato',
       multirresistente: true,
       bloqueios: [B],
+      inicioEm: `${hoje()}T10:00:00`,
       fimEm: null,
     });
     expect(await porta.precaucoesDa(outro, ids.reg)).toEqual([]);
@@ -1135,7 +1137,18 @@ describe.skipIf(SEM_BANCO_QUA)('porta própria da CCIH contra o MariaDB', () => 
       }),
     );
     expect(fim).toEqual({ versao: 2, liberados: 1 });
-    expect(await porta.precaucao(c, p.id)).toMatchObject({ motivoFim: 'reavaliacao', bloqueios: [B] });
+    expect(await porta.precaucao(c, p.id)).toMatchObject({
+      motivoFim: 'reavaliacao',
+      fimEm: `${hoje()}T11:00:00`,
+      bloqueios: [B],
+    });
+    const gravado = await m.nucleo.lerSomente({ cliente: CLIENTE_QUA, correlacao: 'f24-ccih' }, (l) =>
+      l.uma<{ h: string }>(
+        "SELECT DATE_FORMAT(data_hora_inicio, '%H:%i') AS h FROM isolamento_paciente WHERE id = ?",
+        [p.id],
+      ),
+    );
+    expect(gravado?.h).toBe('13:00');
     expect((await porta.precaucoesAbertas(c)).map((x) => x.id)).not.toContain(p.id);
   });
 

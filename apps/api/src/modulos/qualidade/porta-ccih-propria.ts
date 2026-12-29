@@ -26,6 +26,7 @@
 // bloqueios por isolamento abertos no quarto dela.
 import type { ChaveLeito, UnidadeNotificacao } from '@sgh/contratos';
 import { type Executor, recusa, type TxOperacao } from '@sgh/nucleo';
+import { horaDoHospital, instanteDaHoraDoHospital, noFusoDoEstabelecimento } from '../../fuso-da-leitura.js';
 import { type AnotacaoGravacao, gravacaoDireta } from '../enfermagem/gravacao-direta.js';
 import type { GravacaoFeita, TrilhaDaGravacao } from '../exames/public-api.js';
 import {
@@ -96,6 +97,8 @@ const TETO_PERIODO = 5000;
 const DIA = 86_400_000;
 
 const comSegundos = (t: string) => paraBanco(t.length === 16 ? `${t}:00` : t);
+/** O dia do hospital de um instante gravado em UTC (internação, prescrição, exame, cirurgia). */
+const diaDoHospital = (v: unknown) => horaDoHospital(v)?.slice(0, 10) ?? '';
 const diaSeguinte = (d: string) =>
   new Date(Date.parse(`${d.slice(0, 10)}T00:00:00Z`) + DIA).toISOString().slice(0, 10);
 const competenciaDe = (ano: unknown, mes: unknown) => `${n(ano)}-${String(n(mes)).padStart(2, '0')}`;
@@ -159,7 +162,7 @@ function internadoDe(r: Linha): InternadoCcih {
     bloco: texto(r['bloco']),
     acomodacao: texto(r['acomodacao']),
     leito: texto(r['leito']),
-    entrada: dataIso(r['data_hora_entrada']) ?? '',
+    entrada: diaDoHospital(r['data_hora_entrada']),
     aberta: r['data_hora_alta'] === null || r['data_hora_alta'] === undefined,
   };
 }
@@ -198,15 +201,15 @@ function prescritoDe(r: Linha): AntimicrobianoPrescrito {
     itemPrescricao: n(r['item_prescricao']),
     item: n(r['item']),
     nome: texto(r['nome']),
-    prescritoEm: instante(r['prescrito_em']),
-    inicioVigencia: instante(r['inicio_em']),
-    fimVigencia: instanteN(r['fim']),
-    suspensoEm: instanteN(r['suspenso']),
+    prescritoEm: horaDoHospital(r['prescrito_em']) ?? '',
+    inicioVigencia: horaDoHospital(r['inicio_em']) ?? '',
+    fimVigencia: horaDoHospital(r['fim']),
+    suspensoEm: horaDoHospital(r['suspenso']),
   };
 }
 
 const SQL_CULTURA = `
-  SELECT ei.id, i.id AS reg, ex.nome AS exame, DATE(COALESCE(ei.coletado_em, re.solicitado_em)) AS data, ei.liberado_em
+  SELECT ei.id, i.id AS reg, ex.nome AS exame, COALESCE(ei.coletado_em, re.solicitado_em) AS data, ei.liberado_em
     FROM exame_item ei
     JOIN requisicao_exame re ON re.id = ei.requisicao_exame_id
     JOIN exame ex ON ex.id = ei.exame_id
@@ -219,12 +222,12 @@ const culturaDe = (r: Linha): CulturaDoPaciente => ({
   id: n(r['id']),
   reg: n(r['reg']),
   exame: texto(r['exame']),
-  data: dataIso(r['data']) ?? '',
+  data: diaDoHospital(r['data']),
   liberado: r['liberado_em'] !== null && r['liberado_em'] !== undefined,
 });
 
 const SQL_CIRURGIA = `
-  SELECT a.id, i.id AS reg, DATE(COALESCE(a.inicio_cirurgia_em, a.entrada_sala_em, a.criado_em)) AS data
+  SELECT a.id, i.id AS reg, COALESCE(a.inicio_cirurgia_em, a.entrada_sala_em, a.criado_em) AS data
     FROM ato_cirurgico a
     JOIN internacao i ON i.atendimento_id = a.atendimento_id AND i.estabelecimento_id = a.estabelecimento_id
                      AND i.excluido_em IS NULL AND i.situacao <> 'cancelada'
@@ -724,11 +727,14 @@ export class PortaCcihPropria implements PortaCcih {
         );
       return { situacao: n(s['id']), motivo: n(m['id']) };
     };
+    /** A precaução e o período do leito guardam o instante em UTC, como a internação, que grava nas mesmas tabelas. */
+    const instanteDoEstabelecimento = (local: string) =>
+      noFusoDoEstabelecimento(tx, est, () => Promise.resolve(instanteDaHoraDoHospital(local)));
     /** Bloqueia os vizinhos livres pela precaução (período aberto do leito ligado a ela); o leito já em período fica. */
     const bloquearVizinhos = async (
       iso: number,
       leitos: readonly ChaveLeito[],
-      agora: string,
+      agora: Date,
       usuario: number,
     ) => {
       if (!leitos.length) return 0;
@@ -762,7 +768,7 @@ export class PortaCcihPropria implements PortaCcih {
      * bloqueio aberto pela auditoria do isolamento (marca no retrato) também não: ele só sai quando a CCIH resolve o
      * aviso crítico ou a auditoria é cancelada; encerrar ou alterar a precaução não resolve o aviso (C1-065).
      */
-    const liberarVizinhos = async (leitos: readonly ChaveLeito[], agora: string) => {
+    const liberarVizinhos = async (leitos: readonly ChaveLeito[], agora: Date) => {
       let feitos = 0;
       for (const v of leitos) {
         const lh = await leitoPelaChave(v);
@@ -1501,7 +1507,7 @@ export class PortaCcihPropria implements PortaCcih {
         const lh = (await leitoPelaChave(p.leito)) ?? nn(int['leito_hospitalar_id']);
         if (lh === null) throw recusa('leito-inexistente', 'A internação não tem leito para a precaução.');
         const tipo = await tipoPrecaucao(p.tipo);
-        const agora = comSegundos(p.agora);
+        const agora = await instanteDoEstabelecimento(p.agora);
         const antes = await tipoAtualDoLeito(lh);
         const id = await tx.incluir('isolamento_paciente', {
           estabelecimento_id: est,
@@ -1535,7 +1541,7 @@ export class PortaCcihPropria implements PortaCcih {
             texto(y['situacao']) === 'ativo' &&
             (y['data_hora_fim'] === null || y['data_hora_fim'] === undefined),
         );
-        const agora = comSegundos(r.agora);
+        const agora = await instanteDoEstabelecimento(r.agora);
         anotacao.motivo = r.observacao ?? r.motivo;
         const versao = await tx.alterar('isolamento_paciente', r.id, n(x['versao']), {
           data_hora_fim: agora,
@@ -1564,7 +1570,7 @@ export class PortaCcihPropria implements PortaCcih {
           motivo_outro: c.motivoOutro,
           multirresistente: c.multirresistente,
         });
-        const agora = paraBanco(await relogioDoEstabelecimento(tx, est));
+        const agora = new Date();
         const bloqueados = await bloquearVizinhos(c.id, c.bloquear, agora, usuario);
         const liberados = await liberarVizinhos(c.liberar, agora);
         return { versao, bloqueados, liberados };
@@ -1611,7 +1617,7 @@ export class PortaCcihPropria implements PortaCcih {
         [est, ...u],
         { teto: u.length },
       );
-      return r.map((x) => ({ reg: n(x['id']), alta: instanteN(x['data_hora_alta']) }));
+      return r.map((x) => ({ reg: n(x['id']), alta: horaDoHospital(x['data_hora_alta']) }));
     });
   }
 
@@ -1646,11 +1652,7 @@ export class PortaCcihPropria implements PortaCcih {
       const filtro = desde === null ? '' : ` AND ${VIGENTE_DESDE_SQL}`;
       const r = await l.consultar(
         `${SQL_ANTIMICROBIANO} AND i.id IN (${marcas(u.length)})${filtro} ORDER BY pi.inicio_em, pi.id LIMIT ${TETO + 1}`,
-        [
-          est,
-          ...u,
-          ...(desde === null ? [] : [comSegundos(desde.length === 10 ? `${desde}T00:00:00` : desde)]),
-        ],
+        [est, ...u, ...(desde === null ? [] : [instanteDaHoraDoHospital(desde)])],
         { teto: TETO + 1 },
       );
       return { itens: r.slice(0, TETO).map(prescritoDe), cortada: r.length > TETO };
@@ -1669,7 +1671,7 @@ export class PortaCcihPropria implements PortaCcih {
       const r = await l.consultar(
         `${SQL_ANTIMICROBIANO} AND pi.inicio_em < ? AND ${VIGENTE_DESDE_SQL}
           ORDER BY pi.inicio_em, pi.id LIMIT ${TETO_PERIODO + 1}`,
-        [est, diaSeguinte(ate), de.slice(0, 10)],
+        [est, instanteDaHoraDoHospital(diaSeguinte(ate)), instanteDaHoraDoHospital(de.slice(0, 10))],
         { teto: TETO_PERIODO + 1 },
       );
       return { itens: r.slice(0, TETO_PERIODO).map(prescritoDe), cortada: r.length > TETO_PERIODO };
@@ -1741,9 +1743,9 @@ export class PortaCcihPropria implements PortaCcih {
       const u = [...new Set(regs)];
       if (!u.length) return [];
       const r = await l.consultar(
-        `${SQL_CULTURA} AND i.id IN (${marcas(u.length)}) AND DATE(COALESCE(ei.coletado_em, re.solicitado_em)) >= ?
+        `${SQL_CULTURA} AND i.id IN (${marcas(u.length)}) AND COALESCE(ei.coletado_em, re.solicitado_em) >= ?
           ORDER BY data, ei.id`,
-        [est, ...u, desde.slice(0, 10)],
+        [est, ...u, instanteDaHoraDoHospital(desde.slice(0, 10))],
         { teto: TETO_PERIODO },
       );
       return r.map(culturaDe);
@@ -1762,19 +1764,19 @@ export class PortaCcihPropria implements PortaCcih {
       const u = [...new Set(regs)];
       if (!u.length) return [];
       const r = await l.consultar(
-        `${SQL_CIRURGIA} AND i.id IN (${marcas(u.length)}) AND DATE(COALESCE(a.inicio_cirurgia_em, a.entrada_sala_em, a.criado_em)) >= ?
+        `${SQL_CIRURGIA} AND i.id IN (${marcas(u.length)}) AND COALESCE(a.inicio_cirurgia_em, a.entrada_sala_em, a.criado_em) >= ?
           ORDER BY data, a.id`,
-        [est, ...u, desde.slice(0, 10)],
+        [est, ...u, instanteDaHoraDoHospital(desde.slice(0, 10))],
         { teto: TETO },
       );
-      return r.map((x) => ({ id: n(x['id']), reg: n(x['reg']), data: dataIso(x['data']) ?? '' }));
+      return r.map((x) => ({ id: n(x['id']), reg: n(x['reg']), data: diaDoHospital(x['data']) }));
     });
   }
 
   cirurgia(c: ContextoCcih, id: number) {
     return this.ler(c, async (l, est) => {
       const r = await l.uma<Linha>(`${SQL_CIRURGIA} AND a.id = ?`, [est, id]);
-      return r ? { id: n(r['id']), reg: n(r['reg']), data: dataIso(r['data']) ?? '' } : null;
+      return r ? { id: n(r['id']), reg: n(r['reg']), data: diaDoHospital(r['data']) } : null;
     });
   }
 
@@ -1791,13 +1793,13 @@ export class PortaCcihPropria implements PortaCcih {
             AND a.excluido_em IS NULL AND v.excluido_em IS NULL AND v.nao_aferido = FALSE AND v.valor_numerico IS NOT NULL
             AND NOT EXISTS (SELECT 1 FROM afericao_valor rv WHERE rv.retifica_afericao_valor_id = v.id AND rv.excluido_em IS NULL)
           ORDER BY a.aferido_em, v.id`,
-        [est, ...u, comSegundos(desde.length === 10 ? `${desde}T00:00:00` : desde)],
+        [est, ...u, instanteDaHoraDoHospital(desde)],
         { teto: TETO_PERIODO },
       );
       return r.map((x) => ({
         paciente: n(x['paciente_id']),
         valor: n(x['valor_numerico']),
-        em: instante(x['aferido_em']),
+        em: horaDoHospital(x['aferido_em']) ?? '',
       }));
     });
   }
@@ -2359,9 +2361,9 @@ export class PortaCcihPropria implements PortaCcih {
           multirresistente: verdadeiro(x['multirresistente']),
           bloqueios,
           observacao: textoN(x['observacao']),
-          inicioEm: instante(x['data_hora_inicio']),
+          inicioEm: horaDoHospital(x['data_hora_inicio']) ?? '',
           inicioPor: texto(x['inicio_por']),
-          fimEm: instanteN(x['data_hora_fim']),
+          fimEm: horaDoHospital(x['data_hora_fim']),
           motivoFim: x['motivo_encerramento'] === null ? null : camelo(x['motivo_encerramento']),
           versao: n(x['versao']),
         };

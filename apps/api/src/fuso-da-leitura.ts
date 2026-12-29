@@ -41,3 +41,16 @@ export function horaDoHospital(v: unknown): string | null {
     v instanceof Date ? v : new Date(`${String(v).replace(' ', 'T').slice(0, 19).replace(/Z$/, '')}Z`);
   return Number.isNaN(d.getTime()) ? String(v) : naHoraDoHospital(d, fusoDaLeitura.getStore() ?? FUSO_PADRAO);
 }
+
+/** O instante (UTC) da hora do hospital ("AAAA-MM-DD[THH:MM[:SS]]"); sem leitura aberta, no fuso padrão. */
+export function instanteDaHoraDoHospital(local: string): Date {
+  const t = local.replace(' ', 'T');
+  const alvo = Date.parse(
+    `${t.length === 10 ? `${t}T00:00:00` : t.length === 16 ? `${t}:00` : t.slice(0, 19)}Z`,
+  );
+  const fuso = fusoDaLeitura.getStore() ?? FUSO_PADRAO;
+  const local_ = (x: number) => Date.parse(`${naHoraDoHospital(new Date(x), fuso)}Z`);
+  let r = alvo - (local_(alvo) - alvo);
+  r += alvo - local_(r);
+  return new Date(r);
+}
