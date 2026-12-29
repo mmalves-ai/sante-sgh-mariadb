@@ -366,3 +366,30 @@ describe('teleinterconsulta', () => {
     expect(c.teleconsulta).toMatchObject({ situacao: 'cancelada' });
   });
 });
+
+describe('procedimento sugerido na abertura', () => {
+  it('é o item do hospital para a consulta; sem item, nada se sugere', async () => {
+    const com = (procedimentosPadrao: unknown) =>
+      new ServicoTelemedicina(
+        tele,
+        {
+          ...atendimento,
+          apoio: async () => ({
+            especialidades: [],
+            unidades: [],
+            centrosCusto: [],
+            profissionais: [],
+            procedimentosPadrao,
+          }),
+        } as unknown as PortaAtendimento,
+        cadastro,
+        apoio,
+        new ProvedorSimulado(),
+        null,
+        portal,
+        () => AGORA,
+      ).apoioDaAbertura(sessao('SINT.MEDICO', 1));
+    expect((await com([{ tipo: 'consulta', codigo: 4321 }])).procedimentoPadrao).toBe(4321);
+    expect((await com([])).procedimentoPadrao).toBe(0);
+  });
+});

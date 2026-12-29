@@ -104,6 +104,8 @@ export interface GravadorSghSuprimentos {
     inventario: number;
     item: number;
     quantidade: number;
+    /** Obrigatório no item que controla lote com quantidade: a soma é a quantidade contada. */
+    lotes?: readonly { lote: string; validade: string | null; quantidade: number }[] | undefined;
     usuario: string;
   }): Promise<{ ordem: number }>;
   decidirInventario(d: {

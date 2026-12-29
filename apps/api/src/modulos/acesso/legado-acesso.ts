@@ -89,14 +89,16 @@ const BASE_GRUPO = 1_000_000_000;
  * disso para falhar fechados). Para a tela, a ação sem módulo entra no módulo cujo código é o prefixo dela ou, quando
  * ele não está em modulo_sistema, num grupo próprio do prefixo (id estável: o da primeira ação).
  */
-function agruparPorPrefixo(
+export function agruparPorPrefixo<
+  T extends { readonly id: number; readonly codigo: string; readonly modulo: number | null },
+>(
   modulos: readonly (ModuloLido & { readonly codigo: string })[],
-  acoes: readonly AcaoLida[],
-): { modulos: ModuloLido[]; acoes: AcaoLida[] } {
+  acoes: readonly T[],
+): { modulos: ModuloLido[]; acoes: (Omit<T, 'modulo'> & { readonly modulo: number })[] } {
   const porCodigo = new Map(modulos.map((m) => [m.codigo, m.id]));
   const grupos = new Map<string, ModuloLido>();
   const comModulo = acoes.map((a) => {
-    if (a.modulo !== null) return a;
+    if (a.modulo !== null) return { ...a, modulo: a.modulo };
     const prefixo = moduloDaAcao(a.codigo);
     const id = porCodigo.get(prefixo) ?? grupos.get(prefixo)?.id ?? BASE_GRUPO + a.id;
     if (id >= BASE_GRUPO && !grupos.has(prefixo))

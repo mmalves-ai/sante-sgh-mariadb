@@ -14,6 +14,7 @@ import { limparTrilhaDaMassa } from '../../teste/limpar-trilha.spec-util.js';
 import type { ContextoPortaM18, TrilhaDaGravacao } from '../exames/public-api.js';
 import { PortaDevolucaoFornecedorPropria } from './devolucao-fornecedor.js';
 import {
+  contagemPorLote,
   CLIENTE,
   contexto,
   inserirMinimo,
@@ -240,7 +241,7 @@ describe.skipIf(SEM_BANCO)('lote migrado sem validade na devolução e no balan�
     );
     expect(await saldoDoLote(notaCom, m.localA)).toBe(0);
     expect(await saldoDoLote(notaSem, m.localA)).toBe(1);
-    const lotes = await ler<{ lote: unknown; q: unknown }>(
+    const baixados = await ler<{ lote: unknown; q: unknown }>(
       `SELECT ml.lote_insumo_id AS lote, ml.quantidade AS q
          FROM devolucao_fornecedor_item dfi
          JOIN movimento_estoque me ON me.devolucao_fornecedor_item_id = dfi.id AND me.natureza = 'saida'
@@ -248,7 +249,7 @@ describe.skipIf(SEM_BANCO)('lote migrado sem validade na devolução e no balan�
         WHERE dfi.devolucao_fornecedor_id = ? ORDER BY ml.id`,
       [r.id],
     );
-    expect(lotes.map((x) => [Number(x.lote), Number(x.q)])).toEqual([
+    expect(baixados.map((x) => [Number(x.lote), Number(x.q)])).toEqual([
       [notaCom, 2],
       [notaSem, 2],
     ]);
@@ -263,6 +264,7 @@ describe.skipIf(SEM_BANCO)('lote migrado sem validade na devolução e no balan�
     );
     const base = Number(s?.q ?? 0);
     expect(base).toBe(4);
+    const lotes = await contagemPorLote(ler, m.localA2, m.insumo, base - 2);
     const inv = await porta.gravarSgh(c, trilha('suprimentos.inventario.aberto', 'inventario_estoque'), (g) =>
       g.abrirInventario({
         local: m.localA2,
@@ -275,7 +277,8 @@ describe.skipIf(SEM_BANCO)('lote migrado sem validade na devolução e no balan�
     await porta.gravarSgh(
       como(m.usuario2),
       trilha('suprimentos.inventario.contado', 'inventario_estoque_item'),
-      (g) => g.registrarContagem({ inventario: inv, item: m.insumo, quantidade: base - 2, usuario: 'x' }),
+      (g) =>
+        g.registrarContagem({ inventario: inv, item: m.insumo, quantidade: base - 2, lotes, usuario: 'x' }),
     );
     await porta.gravarSgh(c, trilha('suprimentos.inventario.decidido', 'inventario_estoque'), (g) =>
       g.decidirInventario({
@@ -289,7 +292,7 @@ describe.skipIf(SEM_BANCO)('lote migrado sem validade na devolução e no balan�
     await op('registrarBalanco', { inventario: inv });
     expect(await saldoDoLote(invCom, m.localA2)).toBe(0);
     expect(await saldoDoLote(invSem, m.localA2)).toBe(2);
-    const lotes = await ler<{ lote: unknown; q: unknown }>(
+    const baixados = await ler<{ lote: unknown; q: unknown }>(
       `SELECT ml.lote_insumo_id AS lote, ml.quantidade AS q
          FROM inventario_estoque ie
          JOIN movimento_estoque me ON me.documento_estoque_id = ie.documento_estoque_id
@@ -297,7 +300,7 @@ describe.skipIf(SEM_BANCO)('lote migrado sem validade na devolução e no balan�
         WHERE ie.id = ? ORDER BY ml.id`,
       [inv],
     );
-    expect(lotes.map((x) => [Number(x.lote), Number(x.q)])).toEqual([
+    expect(baixados.map((x) => [Number(x.lote), Number(x.q)])).toEqual([
       [invCom, 1],
       [invSem, 1],
     ]);

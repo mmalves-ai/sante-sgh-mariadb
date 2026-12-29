@@ -106,6 +106,7 @@ const alvo = ref<PlantaoAgoraLinha | null>(null);
 const acao = ref<Acao>('acionar');
 const motivo = ref('');
 const atendimento = ref('');
+const erroAtendimento = ref<string | null>(null);
 const chegou = ref<string | null>(null);
 const erro = ref<unknown>(null);
 const ocupado = ref(false);
@@ -115,6 +116,7 @@ function abrir(l: PlantaoAgoraLinha, qual: Acao): void {
   acao.value = qual;
   motivo.value = '';
   atendimento.value = '';
+  erroAtendimento.value = null;
   chegou.value = null;
   erro.value = null;
   chaveDialogo.value++;
@@ -131,6 +133,12 @@ async function confirmar(): Promise<void> {
   const l = alvo.value;
   if (!l) return;
   erro.value = null;
+  // O número que não se lê não some calado: sem o aviso, o acionamento ia sem o atendimento.
+  erroAtendimento.value =
+    acao.value === 'acionar' && atendimento.value.trim() !== '' && !inteiroDe(atendimento.value)
+      ? t('pessoas.agora.atendimentoInvalido')
+      : null;
+  if (erroAtendimento.value) return;
   ocupado.value = true;
   try {
     const a = l.acionamento;
@@ -346,6 +354,9 @@ async function confirmar(): Promise<void> {
             :max-bytes="10"
             data-testid="acionar-atendimento"
           />
+          <p v-if="erroAtendimento" role="alert" data-testid="acionar-atendimento-erro">
+            {{ erroAtendimento }}
+          </p>
         </template>
         <SanteHora
           v-else-if="acao === 'chegada'"

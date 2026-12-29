@@ -5,7 +5,7 @@
 // aprova ou cancela; o ajuste aprovado vira o balanço (P2: desligado até a receita ser provada, POL-3). O estoque
 // inicial e os lotes de abertura ficam em consulta.
 import type { InventarioLido } from '@sgh/contratos';
-import { SanteBotao, SanteSelecao } from '@sgh/ui';
+import { SanteBotao, SanteData, SanteSelecao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -38,6 +38,19 @@ const tipo = ref<'geral' | 'ciclico'>('geral');
 const curva = ref('');
 const aberto = ref<InventarioLido | null>(null);
 const contagens = ref<Record<number, string>>({});
+/** Item que controla lote: uma linha por lote com saldo no local, mais as que quem conta acrescentar. */
+interface LinhaLote {
+  lote: string;
+  validade: string | null;
+  quantidade: string;
+  /** Do cadastro: o número e a validade não se editam. */
+  fixo: boolean;
+}
+const lotes = ref<Record<number, LinhaLote[]>>({});
+const loteVazio = (): LinhaLote => ({ lote: '', validade: null, quantidade: '', fixo: false });
+const contados = (item: number) => (lotes.value[item] ?? []).filter((l) => l.quantidade.trim() !== '');
+const total = (item: number) =>
+  Math.round(contados(item).reduce((s, l) => s + numero(l.quantidade), 0) * 10_000) / 10_000;
 const justificativa = ref('');
 const erro = ref<unknown>(null);
 const mensagem = ref<string | null>(null);
@@ -71,6 +84,14 @@ async function abrir(id: number): Promise<void> {
   try {
     aberto.value = await lerInventario(id);
     contagens.value = {};
+    lotes.value = Object.fromEntries(
+      aberto.value.itens
+        .filter((i) => i.controlaLote)
+        .map((i) => [
+          i.item,
+          i.lotes?.length ? i.lotes.map((l) => ({ ...l, quantidade: '', fixo: true })) : [loteVazio()],
+        ]),
+    );
   } catch (x) {
     erro.value = x;
   }
@@ -91,7 +112,19 @@ const contar = (item: number) =>
     () =>
       registrarContagem(
         aberto.value!.id,
-        { item, quantidade: numero(contagens.value[item] ?? '') },
+        lotes.value[item]
+          ? {
+              item,
+              quantidade: total(item),
+              lotes: contados(item)
+                .filter((l) => l.lote.trim() !== '' || numero(l.quantidade) > 0)
+                .map((l) => ({
+                  lote: l.lote.trim(),
+                  validade: l.validade || null,
+                  quantidade: numero(l.quantidade),
+                })),
+            }
+          : { item, quantidade: numero(contagens.value[item] ?? '') },
         novaChave('contagem'),
       ),
     () => abrir(aberto.value!.id),
@@ -209,19 +242,62 @@ const SIT: Record<string, string> = {
                   aberto.situacao === 'recontagem'
                 "
               >
-                <label :for="`inv-c-${i.item}`" class="sgh-visualmente-oculto">{{
-                  t('suprimentos.inventarios.contado')
-                }}</label>
-                <input
-                  :id="`inv-c-${i.item}`"
-                  v-model="contagens[i.item]"
-                  inputmode="decimal"
-                  size="6"
-                  :data-testid="`inv-contagem-${i.item}`"
-                />
+                <template v-if="lotes[i.item]">
+                  <div
+                    v-for="(l, k) in lotes[i.item]"
+                    :key="k"
+                    class="filtros"
+                    :data-testid="`inv-lote-${i.item}-${k}`"
+                  >
+                    <span v-if="l.fixo">
+                      {{ t('suprimentos.inventarios.lote') }} {{ l.lote
+                      }}<template v-if="l.validade"> · {{ data(l.validade) }}</template>
+                    </span>
+                    <template v-else>
+                      <span class="campo">
+                        <label :for="`inv-l-${i.item}-${k}`">{{ t('suprimentos.inventarios.lote') }}</label>
+                        <input :id="`inv-l-${i.item}-${k}`" v-model="l.lote" maxlength="50" size="10" />
+                      </span>
+                      <SanteData
+                        v-model="l.validade"
+                        :rotulo="t('suprimentos.inventarios.validade')"
+                        editavel
+                      />
+                    </template>
+                    <span class="campo">
+                      <label :for="`inv-q-${i.item}-${k}`">{{ t('suprimentos.inventarios.contado') }}</label>
+                      <input
+                        :id="`inv-q-${i.item}-${k}`"
+                        v-model="l.quantidade"
+                        inputmode="decimal"
+                        size="6"
+                      />
+                    </span>
+                  </div>
+                  <SanteBotao
+                    variante="texto"
+                    :rotulo="t('suprimentos.inventarios.outroLote')"
+                    :data-testid="`inv-outro-lote-${i.item}`"
+                    @acionar="lotes[i.item]?.push(loteVazio())"
+                  />
+                  <span>{{ t('suprimentos.inventarios.totalContado', { n: qtd(total(i.item)) }) }}</span>
+                </template>
+                <template v-else>
+                  <label :for="`inv-c-${i.item}`" class="sgh-visualmente-oculto">{{
+                    t('suprimentos.inventarios.contado')
+                  }}</label>
+                  <input
+                    :id="`inv-c-${i.item}`"
+                    v-model="contagens[i.item]"
+                    inputmode="decimal"
+                    size="6"
+                    :data-testid="`inv-contagem-${i.item}`"
+                  />
+                </template>
                 <SanteBotao
                   variante="texto"
                   :rotulo="t('suprimentos.gravar')"
+                  :desabilitado="lotes[i.item] !== undefined && contados(i.item).length === 0"
                   :data-testid="`inv-gravar-${i.item}`"
                   @acionar="contar(i.item)"
                 />

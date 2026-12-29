@@ -83,7 +83,8 @@ watch(
     especialidade.value = ab && ab.especialidade > 0 ? String(ab.especialidade) : '';
     unidade.value = ab && ab.unidade > 0 ? String(ab.unidade) : '';
     centroCusto.value = ab && ab.centroCusto > 0 ? String(ab.centroCusto) : '';
-    procedimento.value = String(ab && ab.procedimento > 0 ? ab.procedimento : a.procedimentoPadrao);
+    const proposto = ab && ab.procedimento > 0 ? ab.procedimento : a.procedimentoPadrao;
+    procedimento.value = proposto > 0 ? String(proposto) : '';
   },
   { immediate: true },
 );

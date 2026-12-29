@@ -1140,7 +1140,14 @@ export class SuprimentosController {
       EVENTOS_AUDITAVEIS.suprimentosContagemRegistrada.codigo,
       'suprimentos.inventario',
       { tabela: 'inventario_estoque_item', id: `${inventario}/${e.item}` },
-      (g) => g.registrarContagem({ inventario, item: e.item, quantidade: e.quantidade, usuario: s.login }),
+      (g) =>
+        g.registrarContagem({
+          inventario,
+          item: e.item,
+          quantidade: e.quantidade,
+          lotes: e.lotes,
+          usuario: s.login,
+        }),
     );
     return {
       mensagem: `Contagem ${r.ordem} registrada.`,

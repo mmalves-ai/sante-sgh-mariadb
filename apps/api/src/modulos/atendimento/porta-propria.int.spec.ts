@@ -13,6 +13,7 @@ import {
   contextoGravacao,
   contextoPorta,
   cpfSintetico,
+  garantir,
   limparMassa,
   MARCA,
   type Massa,
@@ -1146,6 +1147,221 @@ describe.skipIf(SEM_BANCO)('porta própria do atendimento contra o MariaDB (clie
       ).toBe(0);
     } finally {
       await limpar().catch(() => undefined);
+    }
+  });
+
+  it('a marcação traz os dados da abertura e a conta fechada aparece fechada', async () => {
+    const mm = m!;
+    const c = contextoPorta(mm);
+    const cor = { cliente: CLIENTE_F22, correlacao: 'f22-0102-marcacao' };
+    const agora = new Date();
+    const cods = ['F22MARC'] as const;
+    const apagar = () =>
+      nucleo.escrever(cor, async (w) => {
+        const ags = "SELECT id FROM agenda_servico WHERE nome = 'AGENDA F22MARC'";
+        await w.executar("DELETE FROM marcacao_horario WHERE numero = 'F22MARC-1'");
+        await w.executar(`DELETE FROM horario_agenda WHERE agenda_servico_id IN (${ags})`);
+        await w.executar("DELETE FROM agenda_servico WHERE nome = 'AGENDA F22MARC'");
+        for (const t of ['categoria_agenda', 'tipo_marcacao', 'situacao_marcacao', 'canal_marcacao'])
+          await w.executar(`DELETE FROM ${t} WHERE codigo = ?`, cods);
+      });
+    await apagar();
+    try {
+      const inicio = new Date(Math.floor(agora.getTime() / 60_000) * 60_000);
+      const dia = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(inicio);
+      const marcacao = await nucleo.escrever(cor, async (w) => {
+        const cat = await w.inserir(
+          "INSERT INTO categoria_agenda (codigo, descricao, natureza, criado_em) VALUES (?, 'CONSULTA', 'consulta', ?)",
+          [...cods, agora],
+        );
+        const tipo = await w.inserir(
+          "INSERT INTO tipo_marcacao (codigo, descricao, natureza, criado_em) VALUES (?, 'CONSULTA', 'primeira_vez', ?)",
+          [...cods, agora],
+        );
+        const sit = await w.inserir(
+          "INSERT INTO situacao_marcacao (codigo, descricao, significado, criado_em) VALUES (?, 'AGUARDANDO', 'aguardando', ?)",
+          [...cods, agora],
+        );
+        const canal = await w.inserir(
+          "INSERT INTO canal_marcacao (codigo, descricao, criado_em) VALUES (?, 'BALCAO', ?)",
+          [...cods, agora],
+        );
+        const ag = await w.inserir(
+          `INSERT INTO agenda_servico (estabelecimento_id, nome, categoria_agenda_id, duracao_horario_minutos, profissional_id, unidade_assistencial_id, criado_em)
+           VALUES (?, 'AGENDA F22MARC', ?, 30, ?, ?, ?)`,
+          [mm.estabelecimento, cat, mm.profissional, mm.unidade, agora],
+        );
+        const ha = await w.inserir(
+          'INSERT INTO horario_agenda (estabelecimento_id, agenda_servico_id, data_referencia, inicio_em, fim_em, criado_em) VALUES (?, ?, ?, ?, ?, ?)',
+          [mm.estabelecimento, ag, dia, inicio, new Date(inicio.getTime() + 1_800_000), agora],
+        );
+        return w.inserir(
+          `INSERT INTO marcacao_horario (estabelecimento_id, numero, horario_agenda_id, tipo_marcacao_id, situacao_marcacao_id,
+             canal_marcacao_id, fonte_pagadora_id, especialidade_medica_id, duracao_minutos, marcado_em, responsavel_usuario_id, paciente_id, criado_em)
+           VALUES (?, 'F22MARC-1', ?, ?, ?, ?, ?, ?, 30, ?, ?, ?, ?)`,
+          [
+            mm.estabelecimento,
+            ha,
+            tipo,
+            sit,
+            canal,
+            mm.fonte,
+            mm.especialidade,
+            agora,
+            mm.usuario,
+            paciente,
+            agora,
+          ],
+        );
+      });
+      const lida = await porta.marcacao(c, marcacao);
+      expect(lida).toMatchObject({
+        id: marcacao,
+        data: dia,
+        hoje: true,
+        registro: 0,
+        paciente: { id: paciente, nascimento: '1975-02-03' },
+        convenio: mm.fonte,
+        especialidade: mm.especialidade,
+        unidade: mm.unidade,
+        procedimento: 0,
+        retorno: false,
+      });
+      expect(lida!.crm).toBeGreaterThan(0);
+      expect(await porta.marcacao(c, 999_999_999)).toBeNull();
+    } finally {
+      await apagar();
+    }
+    const aberto = Number(
+      (await porta.executar(c, 'atendimento.abrirAtendimento', abertura(mm), contextoGravacao(mm))).resultado[
+        'reg'
+      ],
+    );
+    const situacao = async () => (await porta.detalhe(c, aberto))!.conta.situacao;
+    // A conta da entrada só nasce quando o cliente tem um tipo de conta que serve: sem ela, o teste cria a sua.
+    if ((await situacao()) === 'semConta')
+      await nucleo.escrever(cor, async (w) => {
+        const tipo = await garantir(
+          w,
+          'SELECT id FROM tipo_conta ORDER BY id LIMIT 1',
+          [],
+          "INSERT INTO tipo_conta (codigo, descricao, natureza, criado_em) VALUES ('F22CT', 'CONTA', 'ambulatorial', ?)",
+          [agora],
+        );
+        const conta = await w.inserir(
+          `INSERT INTO conta_hospitalar (estabelecimento_id, numero, fonte_pagadora_id, tipo_conta_id, natureza, atendimento_id, paciente_id, competencia, inicio_em, criado_em)
+           VALUES (?, 'F22CT-1', ?, ?, 'ambulatorial', ?, ?, '2026-01-01', ?, ?)`,
+          [mm.estabelecimento, mm.fonte, tipo, aberto, paciente, agora, agora],
+        );
+        await w.inserir(
+          'INSERT INTO atendimento_conta (atendimento_id, conta_hospitalar_id, criado_em) VALUES (?, ?, ?)',
+          [aberto, conta, agora],
+        );
+      });
+    expect(await situacao()).toBe('aberta');
+    const mudar = (para: string) =>
+      nucleo.escrever(cor, (w) =>
+        w.executar(
+          `UPDATE conta_hospitalar c JOIN atendimento_conta ac ON ac.conta_hospitalar_id = c.id
+              SET c.situacao = ?, c.fechada_em = ?, c.fechada_por_usuario_id = ? WHERE ac.atendimento_id = ?`,
+          [para, agora, mm.usuario, aberto],
+        ),
+      );
+    await mudar('fechada');
+    expect(await situacao()).toBe('fechada');
+    await mudar('faturada');
+    expect(await situacao()).toBe('apresentada');
+  });
+
+  it('escore do PA: grava, lê, estorna e relança; recusa o relançamento fora de ordem', async () => {
+    const mm = m!;
+    const c = contextoPorta(mm);
+    const a = await porta.executar(c, 'atendimento.abrirAtendimento', abertura(mm), contextoGravacao(mm));
+    const at = Number(a.resultado['reg']);
+    const cabecalho = String(a.resultado['cabecalho']);
+    const trilha = {
+      evento: EVENTOS_AUDITAVEIS.atendimentoNaoIdentificado.codigo,
+      entidade: 'atendimento',
+      entidadeId: at,
+      dadosDepois: { evento: EVENTOS_AUDITAVEIS.atendimentoNaoIdentificado.codigo },
+    } as unknown as Parameters<PortaAtendimentoPropria['gravarSgh']>[1];
+    const novo = (substitui: number | null, fc: number) =>
+      porta.gravarSgh(c, trilha, (g) =>
+        g.registrarEscorePa({
+          cabecalho,
+          reg: at,
+          origem: substitui === null ? 'classificacao' : 'relancamento',
+          sinais: {
+            fr: 24,
+            spo2: 91,
+            o2: 0,
+            pas: 98,
+            fc,
+            consciencia: 'A',
+            temperatura: 38.6,
+            leucocitos: null,
+            bastoes10: null,
+          },
+          news2: 9,
+          news2Completo: true,
+          qsofa: 2,
+          qsofaCompleto: true,
+          sirs: 3,
+          sirsCompleto: false,
+          nivel: 'alto',
+          sugereSepse: true,
+          limiarNews2: 5,
+          limiarQsofa: 2,
+          substitui,
+          motivo: substitui === null ? null : 'Frequência digitada errada',
+          usuario: 'x',
+        } as Parameters<typeof g.registrarEscorePa>[0]),
+      );
+    const estornar = (id: number) =>
+      porta.gravarSgh(c, trilha, (g) =>
+        g.estornarEscorePa({ cabecalho, id, motivo: 'Frequência digitada errada', usuario: 'x' }),
+      );
+    const codigoDe = (p: Promise<unknown>) =>
+      p.then(
+        () => 'gravou',
+        (e: unknown) => String((e as { problema?: { codigo?: string } }).problema?.codigo),
+      );
+    try {
+      const primeiro = await novo(null, 210);
+      expect(await porta.escoresPa(c, [cabecalho])).toMatchObject([
+        {
+          id: primeiro,
+          cabecalho,
+          reg: at,
+          sinais: { fr: 24, fc: 210, temperatura: 38.6, leucocitos: null, bastoes10: null },
+          news2: 9,
+          qsofa: 2,
+          sirsCompleto: false,
+          sugereSepse: true,
+          usuario: mm.login,
+          estorno: null,
+        },
+      ]);
+      expect(await codigoDe(novo(primeiro, 110))).toBe('escore-nao-estornado');
+      await estornar(primeiro);
+      expect(await codigoDe(estornar(primeiro))).toBe('escore-ja-estornado');
+      const certo = await novo(primeiro, 110);
+      expect(await codigoDe(novo(primeiro, 100))).toBe('escore-ja-relancado');
+      expect(await porta.escoresPa(c, [cabecalho])).toMatchObject([
+        { id: certo, substitui: primeiro, sinais: { fc: 110 }, estorno: null },
+        { id: primeiro, estorno: { motivo: 'Frequência digitada errada', usuario: mm.login } },
+      ]);
+      expect(await porta.escoresPa({ ...c, estabelecimento: mm.outroEstabelecimento }, [cabecalho])).toEqual(
+        [],
+      );
+    } finally {
+      await nucleo.escrever({ cliente: CLIENTE_F22, correlacao: 'f22-0102-escore' }, async (w) => {
+        await w.executar(
+          'UPDATE escore_pronto_atendimento SET substitui_escore_id = NULL, motivo_relancamento = NULL, momento = ? WHERE atendimento_id = ? AND substitui_escore_id IS NOT NULL',
+          ['classificacao', at],
+        );
+        await w.executar('DELETE FROM escore_pronto_atendimento WHERE atendimento_id = ?', [at]);
+      });
     }
   });
 });

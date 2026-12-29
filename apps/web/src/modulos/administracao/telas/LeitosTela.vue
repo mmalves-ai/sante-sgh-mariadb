@@ -278,6 +278,7 @@ async function incluirLeito(): Promise<void> {
       <ul class="arvore" data-testid="arvore-leitos">
         <li v-for="b in leitos.data.value.blocos" :key="b.bloco" :data-testid="`bloco-${b.bloco}`">
           <strong>{{ b.bloco }} — {{ b.nome }}</strong>
+          <template v-if="b.ativo === false"> · {{ t('adm.leitos.blocoInativo') }}</template>
           <span>
             ({{
               t('adm.leitos.leitosDaAcomodacao', {
@@ -288,7 +289,7 @@ async function incluirLeito(): Promise<void> {
             }})</span
           >
           <SanteBotao
-            v-if="podeEditar && ligada('incluirAcomodacao')"
+            v-if="podeEditar && b.ativo !== false && ligada('incluirAcomodacao')"
             :rotulo="t('adm.leitos.novaAcomodacao')"
             variante="texto"
             :data-testid="`nova-acomodacao-${b.bloco}`"

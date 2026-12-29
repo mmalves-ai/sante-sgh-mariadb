@@ -105,6 +105,7 @@ export const mensagensPlantao = {
     dialogoCancelar: 'Cancelar o acionamento',
     motivo: 'Motivo do acionamento',
     atendimento: 'Número do atendimento (opcional)',
+    atendimentoInvalido: 'O número do atendimento tem só algarismos: confira ou deixe em branco.',
     chegouEm: 'Hora da chegada',
     motivoCancelamento: 'Motivo do cancelamento',
     confirmar: 'Confirmar',

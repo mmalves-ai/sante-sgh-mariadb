@@ -20,6 +20,7 @@ import {
 } from '../config/public-api.js';
 import type { TrilhaDaGravacao } from '../exames/public-api.js';
 import {
+  contagemPorLote,
   CLIENTE,
   codigoDe,
   contexto,
@@ -70,10 +71,16 @@ describe.skipIf(SEM_BANCO)('porta própria do estoque (MariaDB, cliente f22_o3)'
         usuario: 'x',
       }),
     );
-  const contar = (c: ContextoSuprimentos, inventario: number, item: number, quantidade: number) =>
-    porta.gravarSgh(c, trilha('suprimentos.inventario.contado', 'inventario_estoque_item'), (g) =>
-      g.registrarContagem({ inventario, item, quantidade, usuario: 'x' }),
+  const contar = async (c: ContextoSuprimentos, inventario: number, item: number, quantidade: number) => {
+    const [inv] = await ler('SELECT local_estoque_id AS l FROM inventario_estoque WHERE id = ?', [
+      inventario,
+    ]);
+    const lotes =
+      quantidade > 0 ? await contagemPorLote(ler, Number(inv!['l']), item, quantidade) : undefined;
+    return porta.gravarSgh(c, trilha('suprimentos.inventario.contado', 'inventario_estoque_item'), (g) =>
+      g.registrarContagem({ inventario, item, quantidade, ...(lotes ? { lotes } : {}), usuario: 'x' }),
     );
+  };
   const decidir = (
     c: ContextoSuprimentos,
     inventario: number,
@@ -241,6 +248,8 @@ describe.skipIf(SEM_BANCO)('porta própria do estoque (MariaDB, cliente f22_o3)'
         diferenca: -2,
         divergenciaPct: 20,
         situacao: 'divergente-confirmado',
+        controlaLote: true,
+        lotes: [{ lote: expect.stringMatching(/L1$/), validade: '2027-03-31' }],
       },
     ]);
     // Item resolvido não recebe contagem; quem contou não aprova; o supervisor aprova e fecha as rodadas.

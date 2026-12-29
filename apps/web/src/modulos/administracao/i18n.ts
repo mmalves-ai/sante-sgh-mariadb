@@ -602,6 +602,7 @@ export const mensagensAdministracao = {
     unidade: 'Unidade de internação',
     semCentroCusto: 'Sem centro de custo',
     acomodacaoInativa: 'inativa',
+    blocoInativo: 'inativo',
     inativarAcomodacao: 'Inativar acomodação',
     reativarAcomodacao: 'Reativar acomodação',
     confirmarInativarAcomodacao: 'Inativar a acomodação {codigo}? Ela sai das listas de internação.',

@@ -69,6 +69,7 @@ import {
   OPERACOES_PREFERENCIAS_PROPRIA,
 } from './operacoes-preferencias-propria.js';
 import { CODIGOS_PAPEL, PERFIL_GESTOR_ACESSOS } from '../acesso/gestao-tipos.js';
+import { agruparPorPrefixo } from '../acesso/legado-acesso.js';
 import { LIGACOES_DA_CONTA } from '../cadastro/vinculo-login-proprio.js';
 import type { FonteAdministracao } from './fonte.js';
 import { comecoDoDia, FUSO_PADRAO, naHoraDoHospital } from './fuso-hospital.js';
@@ -1118,11 +1119,15 @@ export class FonteAdministracaoPropria implements FonteAdministracao {
     );
   }
 
+  /**
+   * As ações que se concedem, por módulo. A ação carregada do catálogo do produto não traz o módulo ligado: ela se
+   * agrupa pelo prefixo do código, como no mapa de permissões.
+   */
   arvore: FonteAdministracao['arvore'] = (c) =>
     this.ler(c, async (l) => {
       const acoes = await l.consultar(
-        `SELECT id, codigo, descricao, ativo, modulo_sistema_id, ordem FROM acao_sistema
-          WHERE permissionavel AND modulo_sistema_id IS NOT NULL ORDER BY modulo_sistema_id, ordem, id`,
+        `SELECT id, codigo, descricao, ativo, modulo_sistema_id FROM acao_sistema
+          WHERE permissionavel ORDER BY modulo_sistema_id, ordem, codigo, id`,
         [],
         { teto: 100_000 },
       );
@@ -1133,30 +1138,64 @@ export class FonteAdministracaoPropria implements FonteAdministracao {
           teto: TETO,
         },
       );
+      const g = agruparPorPrefixo(
+        modulos.map((x) => ({
+          id: num(x['id']),
+          codigo: txt(x['codigo']),
+          nome: txt(x['descricao']),
+          sistema: txt(x['codigo']),
+        })),
+        acoes.map((x) => ({
+          id: num(x['id']),
+          codigo: txt(x['codigo']),
+          titulo: txt(x['descricao']),
+          ativo: bool(x['ativo']),
+          modulo: numOuNull(x['modulo_sistema_id']),
+        })),
+      );
       const porModulo = new Map<number, number>();
       return {
-        opcoes: acoes.map((x): AcaoMenu => {
-          const m = num(x['modulo_sistema_id']);
-          const indice = (porModulo.get(m) ?? 0) + 1;
-          porModulo.set(m, indice);
+        opcoes: g.acoes.map((x): AcaoMenu => {
+          const indice = (porModulo.get(x.modulo) ?? 0) + 1;
+          porModulo.set(x.modulo, indice);
           return {
-            id: num(x['id']),
-            modulo: m,
+            id: x.id,
+            modulo: x.modulo,
             indice,
             nivel: 1,
-            ativo: bool(x['ativo']),
+            ativo: x.ativo,
             avulsa: false,
-            nome: txt(x['codigo']),
-            titulo: txt(x['descricao']),
+            nome: x.codigo,
+            titulo: x.titulo,
           };
         }),
-        modulos: modulos.map((x) => ({
-          id: num(x['id']),
-          sistema: txt(x['codigo']),
-          executavel: null,
-          nome: txt(x['descricao']),
-        })),
+        modulos: g.modulos.map((m) => ({ ...m, executavel: null })),
       };
+    });
+
+  acoesDoGrupo = (c: Ctx, grupo: string): Promise<string[]> =>
+    this.ler(c, async (l, est) => {
+      const p = await l.uma(
+        `SELECT id, (administrador OR acesso_amplo) AS tudo FROM perfil_acesso WHERE codigo = ? AND excluido_em IS NULL
+            AND (estabelecimento_id IS NULL OR estabelecimento_id = ?) ORDER BY estabelecimento_id IS NULL, id LIMIT 1`,
+        [grupo, est],
+      );
+      if (!p) return [];
+      // O perfil de administração concede tudo, sem ação marcada.
+      if (bool(p['tudo']))
+        return (
+          await l.consultar('SELECT codigo FROM acao_sistema WHERE permissionavel AND ativo', [], {
+            teto: 100_000,
+          })
+        ).map((x) => txt(x['codigo']));
+      return (
+        await l.consultar(
+          `SELECT DISTINCT a.codigo FROM perfil_acao pa JOIN acao_sistema a ON a.id = pa.acao_sistema_id
+            WHERE pa.perfil_acesso_id = ? AND pa.permitido AND pa.excluido_em IS NULL AND a.ativo`,
+          [num(p['id'])],
+          { teto: 100_000 },
+        )
+      ).map((x) => txt(x['codigo']));
     });
 
   opcoesDoGrupo: FonteAdministracao['opcoesDoGrupo'] = (c, grupo) =>
@@ -1429,7 +1468,7 @@ export class FonteAdministracaoPropria implements FonteAdministracao {
   leitos: FonteAdministracao['leitos'] = (c) =>
     this.ler(c, async (l, est) => {
       const blocos = await l.consultar(
-        'SELECT codigo, nome, quantidade_andares FROM bloco_internacao WHERE estabelecimento_id = ? AND excluido_em IS NULL ORDER BY codigo',
+        'SELECT codigo, nome, quantidade_andares, ativo FROM bloco_internacao WHERE estabelecimento_id = ? AND excluido_em IS NULL ORDER BY codigo',
         [est],
         { teto: TETO },
       );
@@ -1478,6 +1517,7 @@ export class FonteAdministracaoPropria implements FonteAdministracao {
           bloco: txt(b['codigo']),
           nome: txt(b['nome']),
           andares: numOuNull(b['quantidade_andares']),
+          ativo: bool(b['ativo']),
         })),
         acomodacoes: acs.map((a) => ({
           bloco: txt(a['bloco']),

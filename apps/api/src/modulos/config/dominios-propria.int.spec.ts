@@ -534,3 +534,63 @@ describe.skipIf(SEM_BANCO)('item prescritível e regra de horário pela tela (ho
     }
   });
 });
+
+describe.skipIf(SEM_BANCO)('local e leito de observação do pronto atendimento pela tela', () => {
+  const limparObservacao = () =>
+    nucleo!.escrever({ cliente: CLIENTE, correlacao: 'limpeza-f22-obs' }, async (e) => {
+      await e.executar("DELETE FROM leito_observacao WHERE codigo LIKE 'F22OBS%'", []);
+      await e.executar("DELETE FROM local_observacao WHERE codigo LIKE 'F22OBS%'", []);
+      await e.executar("DELETE FROM tipo_leito_observacao WHERE codigo LIKE 'F22OBS%'", []);
+    });
+  beforeAll(limparObservacao);
+  afterAll(limparObservacao);
+
+  it('inclui, lê, altera e lista; recusa o leito repetido, o local com leitos e o leito em local inativo', async () => {
+    const tipo = await nucleo!.escrever({ cliente: CLIENTE, correlacao: 'preparo-f22-obs' }, (e) =>
+      e.inserir("INSERT INTO tipo_leito_observacao (codigo, descricao, criado_em) VALUES ('F22OBST', ?, ?)", [
+        'Poltrona sintética',
+        new Date(),
+      ]),
+    );
+    const fonte = new FonteDominiosPropria(nucleo!, CLIENTE);
+    const cat = await fonte.catalogo();
+    const local = cat.find((x) => x.tabela === 'local_observacao')!;
+    const leito = cat.find((x) => x.tabela === 'leito_observacao')!;
+    const incluir = (d: typeof local, v: Record<string, unknown>) =>
+      fonte.incluir(ctx(), d, valoresParaBanco(d, v as never, 'incluir'));
+    await incluir(local, { codigo: 'F22OBSA', nome: 'Observação sintética' });
+    await incluir(local, { codigo: 'F22OBSB', nome: 'Medicação rápida' });
+    await fonte.alterar(ctx(), local, 'F22OBSA', 1, valoresParaBanco(local, { nome: 'Observação adulto' }, 'alterar'));
+    const a = (await fonte.item(H, local, 'F22OBSA'))!;
+    expect(a).toMatchObject({ ativo: true, versao: 2, valores: { nome: 'Observação adulto' } });
+    expect((await fonte.listar(OUTRO, local, false)).itens.map((x) => x.codigo)).not.toContain('F22OBSA');
+    const b = (await fonte.item(H, local, 'F22OBSB'))!;
+    const opcoes = await fonte.opcoes(
+      H,
+      leito,
+      leito.campos.find((c) => c.campo === 'localObservacaoId')!,
+    );
+    const idDe = (nome: string) => Number(opcoes.opcoes.find((o) => o.rotulo === nome)!.valor);
+    const valores = {
+      codigo: 'F22OBS01',
+      localObservacaoId: idDe('Observação adulto'),
+      tipoLeitoObservacaoId: tipo,
+      descricao: 'Poltrona da janela',
+      ordemExibicao: 1,
+    };
+    await incluir(leito, valores);
+    expect(await fonte.item(H, leito, 'F22OBS01')).toMatchObject({ ativo: true, valores });
+    await expect(
+      incluir(leito, { ...valores, localObservacaoId: idDe('Medicação rápida') }),
+    ).rejects.toMatchObject({ problema: { codigo: 'leito-repetido' } });
+    await expect(
+      fonte.mudarSituacao(ctx(), local, 'F22OBSA', a.versao, false, 'Teste de inativação'),
+    ).rejects.toMatchObject({ problema: { codigo: 'local-com-leitos' } });
+    await fonte.mudarSituacao(ctx(), leito, 'F22OBS01', 1, false, 'Teste de inativação');
+    await fonte.mudarSituacao(ctx(), local, 'F22OBSA', a.versao, false, 'Teste de inativação');
+    await expect(
+      fonte.mudarSituacao(ctx(), leito, 'F22OBS01', 2, true, 'Teste de reativação'),
+    ).rejects.toMatchObject({ problema: { codigo: 'local-inativo' } });
+    expect(b.ativo).toBe(true);
+  });
+});

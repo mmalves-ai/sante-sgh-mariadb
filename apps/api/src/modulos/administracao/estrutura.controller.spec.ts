@@ -54,4 +54,25 @@ describe('estrutura: cache por rede e estabelecimento', () => {
     expect(a2.hospital?.nome).toBe('Hospital da rede-a');
     expect(lidas).toEqual(['rede-a/pc', 'rede-b/pc']);
   });
+
+  it('árvore de leitos: o bloco inativo sai marcado', async () => {
+    const fonte = {
+      destino: 'banco',
+      receita: () => ({ ligada: true, motivo: null }),
+      leitos: async () => ({
+        blocos: [
+          { bloco: 'A', nome: 'Bloco A', andares: 1, ativo: true },
+          { bloco: 'B', nome: 'Bloco B', andares: 1, ativo: false },
+        ],
+        acomodacoes: [],
+        leitos: [],
+        opcoes: { tipos: [], centrosCusto: [], unidades: [] },
+      }),
+    } as unknown as FonteAdministracao;
+    const r = await new EstruturaController(fonte, null, {} as ResolvedorSessao).leitos(req('rede-c'));
+    expect(r.blocos.map((b) => [b.bloco, b.ativo])).toEqual([
+      ['A', true],
+      ['B', false],
+    ]);
+  });
 });

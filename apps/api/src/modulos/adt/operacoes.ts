@@ -137,7 +137,9 @@ export async function informadoOuUnico(
   const ids = await tx.consultar(`${sqlTodos} ORDER BY id LIMIT 2`, p);
   if (ids.length === 1) return n(ids[0]?.['id']);
   if (ids.length === 0) throw recusa('configuracao-incompleta', `Falta cadastrar ${nome} no cliente.`);
-  throw recusa(`${campo}-obrigatorio`, `Há mais de um cadastro de ${nome}: escolha um.`, { campos: [campo] });
+  throw recusa(`${campo}-obrigatorio`, `Há mais de uma opção para ${nome}: escolha uma.`, {
+    campos: [campo],
+  });
 }
 
 /** Situação do cadastro de situações do leito pela situação base (a da ordem de exibição configurada). */

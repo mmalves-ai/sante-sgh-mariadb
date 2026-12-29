@@ -35,7 +35,7 @@ const conta = (login: string, grupo: string, extra = {}) => ({
   ...extra,
 });
 
-function montar(maximo: number) {
+function montar(maximo: number, extra: Partial<FonteAdministracao> = {}) {
   const porta = new PortaSaneamentoMemoria()
     .comGrupo('MASTER', [1, 2])
     .comGrupo('FATURAMENTO', [1])
@@ -49,7 +49,7 @@ function montar(maximo: number) {
     administradoresMaximo: async () => maximo,
   });
   const executar = vi.fn(async () => ({}));
-  const fonte = { destino: 'memoria', executar } as unknown as FonteAdministracao;
+  const fonte = { destino: 'memoria', executar, ...extra } as unknown as FonteAdministracao;
   const resolvedor = { idSessao: () => null } as unknown as ResolvedorSessao;
   const ctl = new UsuariosController(fonte, null, resolvedor, null, saneamento);
   return { ctl, executar };
@@ -99,5 +99,26 @@ describe('limite de administradores na tela de Usuários', () => {
       401,
     );
     expect(await status(folga.ctl.bloqueio('SINT.MB', { bloquear: false, senha: 'x' }, req))).toBe(401);
+  });
+});
+
+describe('perfil com gestão de acessos que o autor não tem', () => {
+  it('trocar o perfil e criar a conta recusam sem gravar; sem ação de gestão a mais, a troca segue', async () => {
+    const { ctl, executar } = montar(9, {
+      acoesDoGrupo: async (_c, g) =>
+        g === 'MASTER' ? ['acesso.usuario.editar', 'acesso.perfil.editar'] : ['pep.evolucao.assinar'],
+    });
+    expect(await codigo(ctl.grupo('SINT.F', { entrada: { grupo: 'MASTER' }, senha: 'x' }, req))).toBe(
+      'acao-que-nao-tem',
+    );
+    expect(
+      await codigo(ctl.criar({ entrada: { login: 'SINT.NOVO', grupo: 'MASTER' }, senha: 'x' }, req)),
+    ).toBe('acao-que-nao-tem');
+    expect(executar).not.toHaveBeenCalled();
+    const outra = await ctl.grupo('SINT.F', { entrada: { grupo: 'MEDICO' }, senha: 'x' }, req).then(
+      () => null,
+      (e: unknown) => (e as ErroProblema).extras?.codigo ?? 'outro',
+    );
+    expect(outra).not.toBe('acao-que-nao-tem');
   });
 });

@@ -75,6 +75,8 @@ export const esquemaLeitos = z.object({
       bloco: z.string(),
       nome: z.string(),
       andares: z.number().int().nullable(),
+      /** Falso: bloco inativado no cadastro (ausente: ativo). */
+      ativo: z.boolean().optional(),
       ativos: z.number().int(),
       ocupados: z.number().int(),
       acomodacoes: z.array(esquemaAcomodacaoTela),

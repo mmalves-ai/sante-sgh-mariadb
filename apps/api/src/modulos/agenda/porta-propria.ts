@@ -1306,6 +1306,8 @@ export class PortaAgendaPropria implements PortaAgenda {
     return this.ler(c, async (l, e) => {
       const linhas = await l.consultar(
         `SELECT a.id, a.profissional_id, a.local_atendimento_id, a.unidade_assistencial_id,
+           (SELECT COALESCE(pr.nome_exibicao, pf.nome) FROM profissional pr JOIN pessoa_fisica pf ON pf.id = pr.pessoa_fisica_id
+             WHERE pr.id = a.profissional_id) AS profissional_nome,
            (SELECT em.id FROM agenda_especialidade x JOIN especialidade_medica em ON em.id = x.especialidade_medica_id
              WHERE x.agenda_servico_id = a.id AND x.excluido_em IS NULL ORDER BY x.principal DESC, x.id LIMIT 1) AS especialidade
          FROM agenda_servico a WHERE a.estabelecimento_id = ? AND a.excluido_em IS NULL`,
@@ -1317,6 +1319,7 @@ export class PortaAgendaPropria implements PortaAgenda {
           {
             agenda: num(x['id']),
             profissional: numOuNull(x['profissional_id']),
+            profissionalNome: x['profissional_nome'] ? String(x['profissional_nome']) : null,
             especialidade: codigoNum(x['especialidade']),
             local: numOuNull(x['local_atendimento_id']),
             unidade: numOuNull(x['unidade_assistencial_id']),

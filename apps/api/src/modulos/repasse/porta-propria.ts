@@ -19,6 +19,7 @@
 // valor fixo, valor antes do adicional, adicional e pendência), inclusive o item sem profissional (pendente, valor
 // zero), o resumo (itens, pendentes e pendências por motivo) e quem conferiu; a produção entrega o valor recebido, o
 // recurso deferido e a conciliação do item. O adiantamento ao profissional é o saldo a compensar.
+import { mensagemMesmaPessoa } from '../../sessao/mesma-pessoa.js';
 import { esquemaLancarEventoRepasse, type ItemProducao, type RegraRepasse } from '@sgh/contratos';
 import {
   debitosNaApuracao,
@@ -323,7 +324,7 @@ async function travar(
 ) {
   const sql =
     tabela === 'apuracao_repasse'
-      ? 'SELECT id, versao, situacao FROM apuracao_repasse WHERE id = ? AND estabelecimento_id = ? AND excluido_em IS NULL'
+      ? 'SELECT id, versao, situacao, iniciada_por_usuario_id FROM apuracao_repasse WHERE id = ? AND estabelecimento_id = ? AND excluido_em IS NULL'
       : `SELECT v.id, v.versao, v.situacao, v.regra_repasse_id, v.proposto_por_usuario_id, v.dados
            FROM regra_repasse_versao v JOIN regra_repasse r ON r.id = v.regra_repasse_id
           WHERE v.id = ? AND r.estabelecimento_id = ?`;
@@ -400,7 +401,10 @@ function gravadorSobre(tx: TxOperacao, est: number, usuario: number): GravadorRe
       if (!['rascunho', 'simulada'].includes(texto(v['situacao'])))
         throw recusa('versao-decidida', 'A versão da regra já foi decidida.');
       if (n(v['proposto_por_usuario_id']) === usuario)
-        throw recusa('segregacao', 'Quem propôs a regra não pode decidir a mesma versão.');
+        throw recusa(
+          'segregacao',
+          mensagemMesmaPessoa('Quem propôs a regra não pode decidir a mesma versão.'),
+        );
       await tx.alterar('regra_repasse_versao', d.versao, n(v['versao']), {
         situacao: d.para,
         decidido_por_usuario_id: usuario,
@@ -568,6 +572,8 @@ function gravadorSobre(tx: TxOperacao, est: number, usuario: number): GravadorRe
       if (!para) throw recusa('transicao-recusada', 'Estado da apuração desconhecido.');
       if (de && texto(a['situacao']) !== de && !(d.de === 'aberta' && texto(a['situacao']) === 'em_apuracao'))
         throw recusa('conflito-estado', 'A apuração mudou de estado: atualize a tela.');
+      if (para === 'aprovada' && n(a['iniciada_por_usuario_id']) === usuario)
+        throw recusa('mesma-pessoa', mensagemMesmaPessoa('Quem apurou não aprova.'));
       await tx.alterar('apuracao_repasse', d.apuracao, n(a['versao']), {
         situacao: para,
         ...(para === 'aprovada' ? { aprovada_em: new Date(), aprovada_por_usuario_id: usuario } : {}),

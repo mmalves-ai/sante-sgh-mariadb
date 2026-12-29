@@ -128,6 +128,14 @@ export const CADASTROS_ESTRUTURA: Readonly<Record<string, CadastroEstrutura>> = 
         mensagem: 'A idade máxima é menor que a idade mínima.',
       },
     ],
+    conferencias: [
+      {
+        sql: `SELECT 1 AS ok FROM unidade_internacao u JOIN bloco_internacao b ON b.id = u.bloco_internacao_id
+               WHERE u.id = ? AND u.ativo AND NOT b.ativo`,
+        codigo: 'bloco-inativo',
+        mensagem: 'O bloco desta unidade está inativo: reative o bloco antes ou escolha outro para ela.',
+      },
+    ],
     impedimentos: [
       {
         sql: `SELECT 1 AS ok FROM leito_hospitalar WHERE unidade_internacao_id = ? AND ativo AND excluido_em IS NULL LIMIT 1`,

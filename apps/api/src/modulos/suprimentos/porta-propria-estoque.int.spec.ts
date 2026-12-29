@@ -9,6 +9,7 @@ import { NucleoProprio } from '@sgh/nucleo';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { TrilhaDaGravacao } from '../exames/public-api.js';
 import {
+  contagemPorLote,
   CLIENTE,
   codigoDe,
   contexto,
@@ -517,6 +518,7 @@ describe.skipIf(SEM_BANCO)('estoque na porta própria (MariaDB, cliente de teste
     // Inventário aprovado de um local com a contagem informada (o item da massa controla lote).
     const como = (u: number) => ({ ...c, usuario: u }) as ContextoSuprimentos;
     const inventariar = async (local: number, quantidade: number) => {
+      const lotes = await contagemPorLote(ler, local, m.insumo, quantidade);
       const id = await porta.gravarSgh(
         c,
         trilha('suprimentos.inventario.aberto', 'inventario_estoque'),
@@ -532,7 +534,7 @@ describe.skipIf(SEM_BANCO)('estoque na porta própria (MariaDB, cliente de teste
       await porta.gravarSgh(
         como(m.usuario2),
         trilha('suprimentos.inventario.contado', 'inventario_estoque_item'),
-        (g) => g.registrarContagem({ inventario: id, item: m.insumo, quantidade, usuario: 'x' }),
+        (g) => g.registrarContagem({ inventario: id, item: m.insumo, quantidade, lotes, usuario: 'x' }),
       );
       await porta.gravarSgh(c, trilha('suprimentos.inventario.decidido', 'inventario_estoque'), (g) =>
         g.decidirInventario({
@@ -545,10 +547,28 @@ describe.skipIf(SEM_BANCO)('estoque na porta própria (MariaDB, cliente de teste
       );
       return id;
     };
-    // Sobra de item com lote: a contagem não guarda o lote, então o acerto recusa e nada muda no saldo.
+    // Sobra de item com lote: entra no lote contado; a contagem de volta tira do mesmo lote.
     const baseA = await saldo(m.localA);
+    const lotesAntes = await contagemPorLote(ler, m.localA, m.insumo, baseA);
     const invSobra = await inventariar(m.localA, baseA + 2);
-    expect(await codigoDe(op('registrarBalanco', { inventario: invSobra }))).toBe('sobra-sem-lote');
+    await op('registrarBalanco', { inventario: invSobra });
+    expect(await saldo(m.localA)).toBe(baseA + 2);
+    expect(await contagemPorLote(ler, m.localA, m.insumo, baseA + 2)).toEqual(
+      lotesAntes.map((l, k) => (k === 0 ? { ...l, quantidade: l.quantidade + 2 } : l)),
+    );
+    await op('registrarBalanco', { inventario: await inventariar(m.localA, baseA) });
+    expect(await saldo(m.localA)).toBe(baseA);
+    expect(await contagemPorLote(ler, m.localA, m.insumo, baseA)).toEqual(lotesAntes);
+    // A contagem antiga, sem os lotes, não diz onde a sobra entra: recusa e nada muda no saldo.
+    const invAntigo = await inventariar(m.localA, baseA + 2);
+    await nucleo.escrever({ cliente: CLIENTE, correlacao: 't-contagem-antiga' }, (x) =>
+      x.executar(
+        `DELETE il FROM inventario_estoque_lote il JOIN inventario_estoque_item it ON it.id = il.inventario_estoque_item_id
+          WHERE it.inventario_estoque_id = ?`,
+        [invAntigo],
+      ),
+    );
+    expect(await codigoDe(op('registrarBalanco', { inventario: invAntigo }))).toBe('sobra-sem-lote');
     expect(await saldo(m.localA)).toBe(baseA);
     // Falta no local A2 (saldo do item: 4 + as transferências): balanço de saída pelos lotes que vencem primeiro.
     const base = await saldo(m.localA2);
@@ -582,10 +602,27 @@ describe.skipIf(SEM_BANCO)('estoque na porta própria (MariaDB, cliente de teste
       localConsumo: 1,
       itens: [{ item: m.insumo, quantidade: 1 }],
     });
+    const lotesAndou = await contagemPorLote(ler, m.localA2, m.insumo, base2 - 1);
+    expect(
+      await codigoDe(
+        porta.gravarSgh(
+          como(m.usuario2),
+          trilha('suprimentos.inventario.contado', 'inventario_estoque_item'),
+          (g) => g.registrarContagem({ inventario: andou, item: m.insumo, quantidade: 1, usuario: 'x' }),
+        ),
+      ),
+    ).toBe('contagem-sem-lote');
     await porta.gravarSgh(
       como(m.usuario2),
       trilha('suprimentos.inventario.contado', 'inventario_estoque_item'),
-      (g) => g.registrarContagem({ inventario: andou, item: m.insumo, quantidade: base2 - 1, usuario: 'x' }),
+      (g) =>
+        g.registrarContagem({
+          inventario: andou,
+          item: m.insumo,
+          quantidade: base2 - 1,
+          lotes: lotesAndou,
+          usuario: 'x',
+        }),
     );
     expect((await porta.inventario(c, andou, false))?.itens[0]).toMatchObject({
       saldo: base2 - 1,

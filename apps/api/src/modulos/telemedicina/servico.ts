@@ -651,7 +651,10 @@ export class ServicoTelemedicina implements GanchoTeleconsultaPortal {
       especialidades: a.especialidades,
       unidades: a.unidades,
       centrosCusto: a.centrosCusto,
-      procedimentoPadrao: PROCEDIMENTO_PADRAO_TELECONSULTA,
+      // O item do hospital para a consulta (a porta própria troca o código TUSS por ele); sem item, a tela não sugere.
+      procedimentoPadrao: a.procedimentosPadrao
+        ? (a.procedimentosPadrao.find((p) => p.tipo === 'consulta')?.codigo ?? 0)
+        : PROCEDIMENTO_PADRAO_TELECONSULTA,
       medicos: a.profissionais
         .filter((p) => p.ativo && p.crm > 0 && p.cbo.startsWith('225'))
         .map((p) => ({ vinculo: p.id, nome: p.nome, crm: p.crm }))

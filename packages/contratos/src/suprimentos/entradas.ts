@@ -400,7 +400,23 @@ export const esquemaAbrirInventario = z
 export type AbrirInventarioEntrada = z.infer<typeof esquemaAbrirInventario>;
 
 export const esquemaRegistrarContagem = z
-  .object({ item: id, quantidade: z.number().min(0).max(999_999_999) })
+  .object({
+    item: id,
+    quantidade: z.number().min(0).max(999_999_999),
+    /** Item que controla lote: o que foi contado de cada lote (sem validade só no lote antigo que não a tem). */
+    lotes: z
+      .array(
+        z
+          .object({
+            lote: livre(50).pipe(z.string().min(1, 'Informe o número do lote.')),
+            validade: dataIso.nullable(),
+            quantidade: z.number().min(0).max(999_999_999),
+          })
+          .strict(),
+      )
+      .max(200)
+      .optional(),
+  })
   .strict();
 export type RegistrarContagemEntrada = z.infer<typeof esquemaRegistrarContagem>;
 

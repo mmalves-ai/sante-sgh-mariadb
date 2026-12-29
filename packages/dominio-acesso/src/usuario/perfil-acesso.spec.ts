@@ -3,6 +3,7 @@ import {
   ACAO_GERIR_PERFIS,
   acoesForaDoAlcance,
   codigoReservado,
+  gestaoForaDoAlcance,
   planoPerfilAcesso,
   recusaDeAlcance,
 } from './perfil-acesso.js';
@@ -63,5 +64,13 @@ describe('perfil de acesso', () => {
   it('código reservado sem diferença de maiúscula', () => {
     expect(codigoReservado(' Gestor-Acessos ')).toBe(true);
     expect(codigoReservado('ENFERMAGEM NOITE')).toBe(false);
+  });
+
+  it('pôr alguém num perfil não entrega gestão de acessos que o autor não tem; o clínico não conta', () => {
+    const autor = new Set(['acesso.usuario.editar']);
+    const doPerfil = ['acesso.usuario.editar', 'acesso.perfil.editar', 'pep.evolucao.assinar'];
+    expect(gestaoForaDoAlcance(doPerfil, autor, false)).toEqual(['acesso.perfil.editar']);
+    expect(gestaoForaDoAlcance(['pep.evolucao.assinar', 'acesso.perfil.ler'], autor, false)).toEqual([]);
+    expect(gestaoForaDoAlcance(doPerfil, autor, true)).toEqual([]);
   });
 });

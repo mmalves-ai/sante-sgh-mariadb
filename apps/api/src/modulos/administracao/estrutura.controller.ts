@@ -105,10 +105,12 @@ export class EstruturaController {
     );
     const daAcomodacao = new Map(l.acomodacoes.map((x) => [`${x.bloco}|${naUnidade(x)}`, x]));
     const doLeito = new Map(l.leitos.map((x) => [x.id, x]));
+    const inativos = new Set(l.blocos.filter((b) => b.ativo === false).map((b) => b.bloco));
     return semSegredos({
       blocos: a.blocos.map((b) => ({
         bloco: b.bloco,
         nome: b.nome,
+        ativo: !inativos.has(b.bloco),
         andares: b.andares,
         ativos: b.ativos,
         ocupados: b.ocupados,

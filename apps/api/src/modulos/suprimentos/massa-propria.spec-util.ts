@@ -561,6 +561,10 @@ export async function limparMassa(nucleo: NucleoProprio, _m: MassaSuprimentos | 
     await e.executar(`DELETE FROM local_estoque_usuario WHERE local_estoque_id IN (${locais})`, [like]);
     await e.executar('DELETE FROM empresa_fornecedora WHERE razao_social LIKE ?', [like]);
     const invs = `SELECT id FROM inventario_estoque WHERE local_estoque_id IN (${locais})`;
+    await e.executar(
+      `DELETE FROM inventario_estoque_lote WHERE inventario_estoque_item_id IN (SELECT id FROM inventario_estoque_item WHERE inventario_estoque_id IN (${invs}))`,
+      [like],
+    );
     await e.executar(`DELETE FROM inventario_estoque_item WHERE inventario_estoque_id IN (${invs})`, [like]);
     await e.executar(`DELETE FROM inventario_estoque_contagem WHERE inventario_estoque_id IN (${invs})`, [
       like,
@@ -610,4 +614,34 @@ export async function codigoDe(p: Promise<unknown>): Promise<string> {
     const x = e as { problema?: { codigo?: unknown } };
     return x.problema?.codigo !== undefined ? String(x.problema.codigo) : String(e);
   }
+}
+
+/** A contagem de `quantidade` do item aberta nos lotes do local: a diferença fica no primeiro que a comporta. */
+export async function contagemPorLote(
+  ler: (sql: string, p: unknown[]) => Promise<Record<string, unknown>[]>,
+  local: number,
+  item: number,
+  quantidade: number,
+): Promise<{ lote: string; validade: string | null; quantidade: number }[]> {
+  const lotes = (
+    await ler(
+      `SELECT li.numero_lote AS lote, DATE_FORMAT(li.validade, '%Y-%m-%d') AS validade, sl.quantidade
+         FROM saldo_lote sl JOIN lote_insumo li ON li.id = sl.lote_insumo_id
+        WHERE sl.local_estoque_id = ? AND li.insumo_id = ? AND sl.quantidade > 0 AND sl.excluido_em IS NULL
+        ORDER BY li.validade IS NULL, li.validade, li.id`,
+      [local, item],
+    )
+  ).map((l) => ({
+    lote: String(l['lote']),
+    validade: l['validade'] === null ? null : String(l['validade']),
+    quantidade: Number(l['quantidade']),
+  }));
+  if (!lotes.length) lotes.push({ lote: 'ACHADO-1', validade: '2028-01-31', quantidade: 0 });
+  let falta = quantidade - lotes.reduce((s, l) => s + l.quantidade, 0);
+  for (const l of lotes) {
+    const muda = Math.max(falta, -l.quantidade);
+    l.quantidade += muda;
+    falta -= muda;
+  }
+  return lotes;
 }

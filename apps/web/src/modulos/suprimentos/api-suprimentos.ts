@@ -58,6 +58,7 @@ import {
   type SugestaoCompra,
   type TipoDocumentoEstoque,
   type TransferenciaEnviada,
+  type RegistrarContagemEntrada,
 } from '@sgh/contratos';
 import { z } from 'zod';
 import { ErroApi } from '../../casca/erros/problem-details.js';
@@ -280,7 +281,7 @@ export const listarInventarios = () => ler(`${S}/inventarios`, z.array(esquemaIn
 export const lerInventario = (id: number): Promise<InventarioLido> =>
   ler(`${S}/inventarios/${id}`, esquemaInventarioLido);
 export const abrirInventario = (e: unknown, chave: string) => gravar(`${S}/inventarios`, e, chave);
-export const registrarContagem = (id: number, e: { item: number; quantidade: number }, chave: string) =>
+export const registrarContagem = (id: number, e: RegistrarContagemEntrada, chave: string) =>
   gravar(`${S}/inventarios/${id}/contagens`, e, chave);
 export const decidirInventario = (
   id: number,

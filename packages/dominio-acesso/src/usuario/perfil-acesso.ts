@@ -64,6 +64,24 @@ export function acoesForaDoAlcance(
   return plataforma ? [] : [...new Set(pedidas)].filter((a) => !doAutor.has(a)).sort();
 }
 
+/** O que dá poder sobre os acessos dos outros. O resto (o clínico, o faturamento) quem gere acessos entrega sem ter. */
+const GESTAO_DE_ACESSOS = /^acesso\.(usuario|perfil|opcao|escopo|grupo|politica2fa|segundofator)\.(?!ler$)/;
+
+/**
+ * Pôr alguém num perfil não pode dar a essa pessoa mais poder sobre os acessos do que tem quem a põe: devolve as ações
+ * de gestão de acessos do perfil que o autor não tem.
+ */
+export const gestaoForaDoAlcance = (
+  doPerfil: readonly string[],
+  doAutor: ReadonlySet<string>,
+  plataforma: boolean,
+): string[] =>
+  acoesForaDoAlcance(
+    doPerfil.filter((a) => GESTAO_DE_ACESSOS.test(a)),
+    doAutor,
+    plataforma,
+  );
+
 export interface PerfilApurado {
   /** Vale para todos os estabelecimentos do cliente. */
   readonly deTodos: boolean;

@@ -23,6 +23,7 @@
 // Dependência de modelo (pedido do lote 03-02, saida/03-02.json): as colunas do índice e do ciclo no
 // documento_digitalizado (lote, ordem, descrição, resolução, cor, motivo da recusa, assinatura e a situação "assinado").
 // O módulo só entra no registro depois do DDL aplicado; o int spec aplica o pedido no cliente de teste e o desfaz.
+import { mensagemMesmaPessoa } from '../../sessao/mesma-pessoa.js';
 import { randomUUID } from 'node:crypto';
 import {
   CORES_DIGITALIZACAO,
@@ -396,7 +397,7 @@ function gravadorSobre(
       if (n(d['digitalizador_usuario_id']) === usuario)
         throw recusa(
           'conferente-capturou',
-          'Quem capturou o documento não confere a fidelidade: outra pessoa confere.',
+          mensagemMesmaPessoa('Quem capturou o documento não confere a fidelidade: outra pessoa confere.'),
         );
       const fiel = x.situacao === 'conferido';
       await tx.alterar('documento_digitalizado', x.id, x.versao, {

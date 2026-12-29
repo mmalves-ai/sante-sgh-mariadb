@@ -21,9 +21,9 @@
 // Herança do atendimento anterior: porta-propria-heranca.ts (regra_heranca_campo por escopo).
 // Correção da ficha (segurado, alteração, correção e estorno do extra): porta-propria-correcao.ts.
 // Indicadores do período (contagens e marcas de tempo): porta-propria-indicadores.ts.
-// Pendente (pedido ao orquestrador): impressos, paciente
-// não identificado, escore do PA, sinais e marcação respondem 501 (ou vazio no quadro) até a regra e o
-// modelo chegarem.
+// Escore do pronto atendimento: porta-propria-escore.ts (escore_pronto_atendimento).
+// Pendente: os sinais vitais da enfermagem ainda não entram no quadro do pronto atendimento (sinaisPa vazio).
+import { estornarEscorePa, gravarEscorePa, lerEscoresPa, TABELA_ESCORE_PA } from './porta-propria-escore.js';
 import { PROCEDIMENTOS_PADRAO } from './tipos.js';
 import { randomUUID } from 'node:crypto';
 import {
@@ -39,7 +39,9 @@ import {
   esquemaEncerrarAtendimento,
   esquemaLancarItem,
   esquemaLancarProcedimentoExtra,
+  permiteLancar,
   rotuloConta,
+  type SituacaoConta,
   TIPOS_ATENDIMENTO,
   type TipoAtendimento,
 } from '@sgh/contratos';
@@ -259,6 +261,23 @@ const SELECT_ATENDIMENTO = `
     LEFT JOIN senha_emitida se ON se.id = ats.senha_emitida_id
    WHERE a.excluido_em IS NULL AND a.estabelecimento_id = ?`;
 
+/**
+ * A situação da conta que a recepção vê: a que ainda recebe lançamento (aberta, em conferência ou em auditoria) vale
+ * como aberta; a que já saiu do hospital (faturada, enviada ou paga), como apresentada; a cancelada não conta.
+ */
+async function situacaoContaDoAtendimento(l: Leitor, atendimento: number): Promise<SituacaoConta> {
+  const contas = await l.consultar(
+    `SELECT DISTINCT c.situacao FROM atendimento_conta ac
+       JOIN conta_hospitalar c ON c.id = ac.conta_hospitalar_id AND c.situacao <> 'cancelada' AND c.excluido_em IS NULL
+      WHERE ac.atendimento_id = ? AND ac.excluido_em IS NULL`,
+    [atendimento],
+  );
+  const s = new Set(contas.map((x) => String(x['situacao'])));
+  if (s.size === 0) return 'semConta';
+  if (['aberta', 'em_conferencia', 'em_auditoria'].some((x) => s.has(x))) return 'aberta';
+  return s.has('fechada') ? 'fechada' : 'apresentada';
+}
+
 function resumoDaLinha(l: Linha, fuso: string): AtendimentoResumo {
   const entrada = instante(l['entrada_em']) ?? new Date(0);
   const local = localNoFuso(entrada, fuso);
@@ -399,8 +418,8 @@ function gravadorSobre(tx: TxOperacao, estabelecimento: number): GravadorSghAten
     registrarImpresso: (r) => gravarImpressoEmitido(tx, estabelecimento, r),
     marcarNaoIdentificado: (r) => marcarNaoIdentificado(tx, r),
     identificarPaciente: (r) => identificarPaciente(tx, r),
-    registrarEscorePa: () => Promise.reject(pendenteGravacao('Escore do pronto atendimento')),
-    estornarEscorePa: () => Promise.reject(pendenteGravacao('Estorno do escore do pronto atendimento')),
+    registrarEscorePa: async (r) => gravarEscorePa(tx, (await atendimentoPorNumero(r.cabecalho)).id, r),
+    estornarEscorePa: async (r) => estornarEscorePa(tx, (await atendimentoPorNumero(r.cabecalho)).id, r),
   };
 }
 
@@ -410,6 +429,7 @@ const TABELAS_GRAVACAO_DIRETA = [
   'atendimento_situacao_historico',
   'ocupacao_leito_observacao',
   'atendimento_impresso_emitido',
+  TABELA_ESCORE_PA,
   ...TABELAS_NAO_IDENTIFICADO,
 ];
 
@@ -599,9 +619,59 @@ export class PortaAtendimentoPropria implements PortaAtendimento {
     });
   }
 
-  /** Pendente: a marcação da agenda é do módulo da agenda (a abertura pela marcação segue sem preenchimento). */
-  async marcacao(): Promise<MarcacaoParaAbertura | null> {
-    return null;
+  /** O que o agendamento preenche na abertura: a marcação do estabelecimento, com o que a agenda dela completa. */
+  marcacao(c: ContextoAtendimento, id: number): Promise<MarcacaoParaAbertura | null> {
+    return this.ler(c, async (l) => {
+      const est = await this.estabelecimento(c, l);
+      const fuso = await this.fuso(l, est);
+      const x = await l.uma(
+        `SELECT mh.id, mh.atendimento_id, mh.retorno, mh.fonte_pagadora_id, ha.inicio_em,
+                DATE_FORMAT(ha.data_referencia, '%Y-%m-%d') AS dia,
+                COALESCE(mh.especialidade_medica_id,
+                  (SELECT e.especialidade_medica_id FROM agenda_especialidade e
+                    WHERE e.agenda_servico_id = ag.id AND e.excluido_em IS NULL ORDER BY e.principal DESC, e.id LIMIT 1)) AS especialidade,
+                ag.unidade_assistencial_id, sf.centro_custo_id,
+                (SELECT ic.numero_inscricao FROM inscricao_conselho ic
+                  WHERE ic.profissional_id = COALESCE(mh.executante_profissional_id, ag.profissional_id)
+                    AND ic.excluido_em IS NULL ORDER BY ic.principal DESC, ic.sequencia LIMIT 1) AS crm,
+                COALESCE((SELECT mi.item_faturavel_id FROM item_agendavel mi
+                           WHERE mi.id = mh.item_agendavel_id AND mi.excluido_em IS NULL), 0) AS procedimento,
+                p.id AS paciente_id, p.numero_prontuario, pf.nome, DATE_FORMAT(pf.data_nascimento, '%Y-%m-%d') AS nascimento
+           FROM marcacao_horario mh
+           JOIN horario_agenda ha ON ha.id = mh.horario_agenda_id
+           JOIN agenda_servico ag ON ag.id = ha.agenda_servico_id
+           LEFT JOIN setor_funcional sf ON sf.id = ag.setor_funcional_id
+           LEFT JOIN paciente p ON p.id = mh.paciente_id
+           LEFT JOIN pessoa_fisica pf ON pf.id = p.pessoa_fisica_id
+          WHERE mh.id = ? AND mh.estabelecimento_id = ? AND mh.excluido_em IS NULL`,
+        [id, est],
+      );
+      if (!x) return null;
+      const crm = texto(x['crm']);
+      const inicio = instante(x['inicio_em']);
+      return {
+        id: Number(x['id']),
+        data: String(x['dia']),
+        hora: inicio ? localNoFuso(inicio, fuso).slice(11, 16) : '',
+        hoje: String(x['dia']) === localNoFuso(new Date(), fuso).slice(0, 10),
+        registro: inteiro(x['atendimento_id']) ?? 0,
+        paciente: x['paciente_id']
+          ? {
+              id: Number(x['paciente_id']),
+              nome: texto(x['nome']) ?? '',
+              prontuario: Number(x['numero_prontuario']),
+              nascimento: texto(x['nascimento']),
+            }
+          : null,
+        convenio: inteiro(x['fonte_pagadora_id']) ?? 0,
+        crm: crm && /^\d{1,9}$/.test(crm) ? Number(crm) : 0,
+        especialidade: inteiro(x['especialidade']) ?? 0,
+        unidade: inteiro(x['unidade_assistencial_id']) ?? 0,
+        centroCusto: inteiro(x['centro_custo_id']) ?? 0,
+        procedimento: inteiro(x['procedimento']) ?? 0,
+        retorno: booleano(x['retorno']),
+      };
+    });
   }
 
   detalhe(c: ContextoAtendimento, reg: number): Promise<AtendimentoDetalhe | null> {
@@ -628,11 +698,7 @@ export class PortaAtendimentoPropria implements PortaAtendimento {
         { teto: 500 },
       );
       const principal = procs.find((p) => booleano(p['principal']));
-      const conta = await l.uma(
-        'SELECT id FROM atendimento_conta WHERE atendimento_id = ? AND excluido_em IS NULL LIMIT 1',
-        [reg],
-      );
-      const situacaoConta = conta ? 'aberta' : 'semConta';
+      const situacaoConta = await situacaoContaDoAtendimento(l, reg);
       const termo = async (id: unknown) => {
         if (!id) return null;
         const t = await l.uma('SELECT id, codigo_termo, descricao FROM termo_terminologia WHERE id = ?', [
@@ -700,7 +766,7 @@ export class PortaAtendimentoPropria implements PortaAtendimento {
         conta: {
           situacao: situacaoConta,
           rotulo: rotuloConta(situacaoConta),
-          permiteLancar: situacaoConta === 'aberta',
+          permiteLancar: permiteLancar(situacaoConta),
         } as AtendimentoDetalhe['conta'],
         versao: `v${inteiro(x['versao']) ?? 0}`,
         observacao: obs
@@ -1121,7 +1187,7 @@ export class PortaAtendimentoPropria implements PortaAtendimento {
       return {
         pode: motivo === null,
         motivo,
-        situacaoConta: conta ? 'aberta' : 'semConta',
+        situacaoConta: await situacaoContaDoAtendimento(l, reg),
         itensConta: 0,
         procedimentosExtras: extras,
         senha: inteiro(sen?.['s']),
@@ -1198,9 +1264,12 @@ export class PortaAtendimentoPropria implements PortaAtendimento {
     });
   }
 
-  /** Pendente: o escore do PA não tem tabela no modelo (o quadro segue sem o chip de escore registrado). */
-  async escoresPa(): Promise<EscorePaRegistrado[]> {
-    return [];
+  escoresPa(c: ContextoAtendimento, cabecalhos: readonly string[]): Promise<EscorePaRegistrado[]> {
+    return this.ler(c, async (l) => {
+      const est = await this.estabelecimento(c, l);
+      const fuso = await this.fuso(l, est);
+      return lerEscoresPa(l, est, cabecalhos, (d) => localNoFuso(d, fuso));
+    });
   }
 
   /** Pendente: os sinais vitais vêm da aferição da enfermagem (o quadro segue sem os sinais recentes). */

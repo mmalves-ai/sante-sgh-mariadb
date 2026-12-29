@@ -216,6 +216,7 @@ export const TABELAS_GRAVACAO_SUPRIMENTOS = [
   'inventario_estoque',
   'inventario_estoque_contagem',
   'inventario_estoque_item',
+  'inventario_estoque_lote',
   'documento_estoque',
   'documento_estoque_item',
   'pedido_compra',
@@ -718,6 +719,19 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghSuprimentos {
       const inv = await inventarioTravado(cg.inventario);
       const linhas = await linhasDoInventario(cg.inventario, cg.item);
       if (!linhas.length) throw recusa('item-fora-do-inventario', 'O item não está neste inventário.');
+      const insumo = await tx.uma<Linha>('SELECT nome, controla_lote FROM insumo WHERE id = ?', [cg.item]);
+      const porLote = verdadeiro(insumo?.['controla_lote']);
+      const mandados = cg.lotes ?? [];
+      if (porLote && cg.quantidade > 0 && !mandados.length)
+        throw recusa(
+          'contagem-sem-lote',
+          `O item ${String(insumo?.['nome'])} controla lote: informe a quantidade contada de cada lote.`,
+          { campos: ['lotes'] },
+        );
+      if (mandados.length && qtd(mandados.reduce((s, l) => s + l.quantidade, 0)) !== qtd(cg.quantidade))
+        throw recusa('lotes-diferem', 'A soma dos lotes difere da quantidade contada.', {
+          campos: ['lotes'],
+        });
       // A linha a contar: a pendente numa rodada aberta.
       const atual = linhas.find(
         (r) =>
@@ -757,6 +771,8 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghSuprimentos {
         contado_em: agora,
         situacao,
       });
+      if (porLote)
+        await gravarLotesContados(tx, est, n(inv['local_estoque_id']), cg.item, n(atual['id']), mandados);
       if (situacao === 'recontar') {
         // A recontagem vai à rodada seguinte (aberta na primeira divergência dela).
         const proxima = await tx.uma<Linha>(
@@ -3364,6 +3380,158 @@ async function registrarMovimentoDireto(
   return e.para === 'paciente' && e.atendimento ? { ...r, atendimento: e.atendimento } : r;
 }
 
+interface LoteContado {
+  /** O lote do cadastro; nulo no lote achado na contagem. */
+  readonly id: number | null;
+  readonly lote: string;
+  readonly validade: string;
+  /** Contado menos o saldo do lote na hora da contagem. */
+  readonly diferenca: number;
+}
+
+interface AcertoDoItem {
+  readonly item: number;
+  readonly insumo: Linha;
+  readonly natureza: 'entrada' | 'saida';
+  readonly quantidade: number;
+  readonly lotes: readonly LoteUsado[];
+}
+
+/**
+ * Guarda o que foi contado de cada lote, com o saldo do lote agora. O lote com saldo que ninguém contou entra com zero:
+ * ele não estava na prateleira.
+ */
+async function gravarLotesContados(
+  tx: TxOperacao,
+  est: number,
+  local: number,
+  insumo: number,
+  itemInventario: number,
+  mandados: readonly { lote: string; validade: string | null; quantidade: number }[],
+): Promise<void> {
+  const linhas = new Map<
+    string,
+    { id: number | null; lote: string; validade: string | null; saldo: number; contada: number }
+  >();
+  for (const r of await lotesTravados(tx, est, local, insumo))
+    linhas.set(`id:${n(r['lote_insumo_id'])}`, {
+      id: n(r['lote_insumo_id']),
+      lote: String(r['numero_lote']),
+      validade: r['validade'] ? dataIso(r['validade']) : null,
+      saldo: n(r['quantidade']),
+      contada: 0,
+    });
+  for (const m of mandados) {
+    const lote = m.lote.trim();
+    const cadastrado = await tx.uma<Linha>(
+      `SELECT id FROM lote_insumo WHERE estabelecimento_id = ? AND insumo_id = ? AND numero_lote = ? AND validade <=> ?
+          AND excluido_em IS NULL`,
+      [est, insumo, lote, m.validade],
+    );
+    if (!cadastrado && !m.validade)
+      throw recusa('lote-sem-validade', `Informe a validade do lote ${lote}.`, { campos: ['lotes'] });
+    const id = cadastrado ? n(cadastrado['id']) : null;
+    const chave = id === null ? `${lote.toUpperCase()}|${m.validade}` : `id:${id}`;
+    const ja = linhas.get(chave) ?? { id, lote, validade: m.validade, saldo: 0, contada: 0 };
+    linhas.set(chave, { ...ja, contada: qtd(ja.contada + m.quantidade) });
+  }
+  let sequencia = 0;
+  for (const l of linhas.values())
+    await tx.incluir('inventario_estoque_lote', {
+      inventario_estoque_item_id: itemInventario,
+      sequencia: (sequencia += 1),
+      lote_insumo_id: l.id,
+      lote_informado: l.id === null ? l.lote : null,
+      validade_informada: l.id === null ? l.validade : null,
+      saldo_sistema: l.saldo,
+      quantidade_contada: l.contada,
+    });
+}
+
+/** Os lotes da última contagem de cada item do inventário. */
+async function lotesContados(tx: TxOperacao, inventario: number): Promise<Map<number, LoteContado[]>> {
+  const linhas = await tx.consultar<Linha>(
+    `SELECT it.id, it.insumo_id, il.lote_insumo_id, il.lote_informado, il.validade_informada,
+            il.quantidade_contada - COALESCE(il.saldo_sistema, 0) AS diferenca
+       FROM inventario_estoque_lote il
+       JOIN inventario_estoque_item it ON it.id = il.inventario_estoque_item_id AND it.excluido_em IS NULL
+       JOIN inventario_estoque_contagem ct ON ct.id = it.inventario_estoque_contagem_id
+      WHERE it.inventario_estoque_id = ? AND il.excluido_em IS NULL
+      ORDER BY it.insumo_id, ct.sequencia, it.id, il.sequencia`,
+    [inventario],
+  );
+  const ultima = new Map(linhas.map((r) => [n(r['insumo_id']), n(r['id'])]));
+  const m = new Map<number, LoteContado[]>();
+  for (const r of linhas) {
+    const item = n(r['insumo_id']);
+    if (ultima.get(item) !== n(r['id'])) continue;
+    m.set(item, [
+      ...(m.get(item) ?? []),
+      {
+        id: numeroOuNulo(r['lote_insumo_id']),
+        lote: texto(r['lote_informado']),
+        validade: r['validade_informada'] ? dataIso(r['validade_informada']) : '',
+        diferenca: qtd(n(r['diferenca'])),
+      },
+    ]);
+  }
+  return m;
+}
+
+/** O acerto do item: por lote, quando a contagem foi por lote; senão, a diferença inteira. */
+async function acertosDoItem(
+  tx: TxOperacao,
+  est: number,
+  item: number,
+  insumo: Linha,
+  diferenca: number,
+  lotes: readonly LoteContado[],
+): Promise<AcertoDoItem[]> {
+  const sobras = lotes.filter((l) => l.diferenca > 0);
+  const faltas = lotes.filter((l) => l.diferenca < 0);
+  const soma = (ls: readonly LoteContado[]) => qtd(ls.reduce((s, l) => s + Math.abs(l.diferenca), 0));
+  const usar = async (ls: readonly LoteContado[], total: number): Promise<LoteUsado[]> => {
+    const r: LoteUsado[] = [];
+    let falta = total;
+    for (const l of ls) {
+      const quantidade = qtd(Math.min(falta, Math.abs(l.diferenca)));
+      if (quantidade <= 0) break;
+      falta = qtd(falta - quantidade);
+      r.push({ id: l.id ?? (await loteDoItem(tx, est, item, { ...l, quantidade }, true)), quantidade });
+    }
+    return r;
+  };
+  const acerto = async (natureza: 'entrada' | 'saida', quantidade: number, ls: readonly LoteContado[]) =>
+    quantidade > 0 ? [{ item, insumo, natureza, quantidade, lotes: await usar(ls, quantidade) }] : [];
+  // Os lotes explicam a diferença toda: cada um acerta o seu (a troca entre lotes também).
+  if (lotes.length && Math.abs(soma(sobras) - soma(faltas) - diferenca) < 0.001)
+    return [
+      ...(await acerto('entrada', soma(sobras), sobras)),
+      ...(await acerto('saida', soma(faltas), faltas)),
+    ];
+  // Parte do saldo do item não tem lote (carga antiga): só a diferença do item se acerta.
+  if (diferenca < 0) return acerto('saida', -diferenca, []);
+  if (diferenca > 0 && lotes.length && soma(sobras) < qtd(diferenca))
+    throw recusa(
+      'sobra-sem-lote',
+      `Os lotes contados do item ${String(insumo['nome'])} não explicam a sobra: conte de novo este item, por lote, num inventário novo.`,
+      { campos: ['inventario'] },
+    );
+  return acerto('entrada', diferenca, sobras);
+}
+
+/** Os lotes ainda têm no local o que a contagem achou faltando (o estoque andou entre a contagem e o balanço). */
+async function lotesTemSaldo(tx: TxOperacao, local: number, lotes: readonly LoteUsado[]): Promise<boolean> {
+  for (const l of lotes) {
+    const [s] = await tx.consultarParaAtualizar<Linha>(
+      'SELECT quantidade FROM saldo_lote WHERE local_estoque_id = ? AND lote_insumo_id = ? AND excluido_em IS NULL',
+      [local, l.id],
+    );
+    if (n(s?.['quantidade']) < l.quantidade) return false;
+  }
+  return true;
+}
+
 /**
  * O balanço do inventário aprovado: o acerto de entrada (sobra) e o de saída (falta), pelo custo médio, com o motivo
  * "inventario" do catálogo; o inventário fica ligado ao primeiro documento e não gera balanço duas vezes.
@@ -3404,19 +3572,26 @@ async function registrarBalanco(
       'motivo-nao-configurado',
       'O motivo de ajuste "inventario" não está no catálogo do estoque deste cliente.',
     );
-  // A sobra de item com controle de lote só entra no lote contado; o item do inventário ainda não guarda o lote.
-  for (const l of aj.linhas.filter((x) => x.diferenca > 0)) {
-    const insumo = await insumoAtivo(tx, l.item);
-    if (verdadeiro(insumo['controla_lote']))
+  // O item com controle de lote acerta cada lote contado: a sobra entra no lote dela e a falta sai do lote que falta.
+  const acertos: AcertoDoItem[] = [];
+  const contados = await lotesContados(tx, e.inventario);
+  const comDiferenca = new Map(aj.linhas.map((x) => [x.item, x.diferenca]));
+  for (const item of porInsumo(linhas).keys()) {
+    const diferenca = comDiferenca.get(item) ?? 0;
+    const lotes = contados.get(item) ?? [];
+    if (diferenca === 0 && !lotes.length) continue;
+    const insumo = await insumoAtivo(tx, item);
+    if (diferenca > 0 && !lotes.length && verdadeiro(insumo['controla_lote']))
       throw recusa(
         'sobra-sem-lote',
-        `A sobra do item ${String(insumo['nome'])} controla lote: o acerto precisa do lote contado, que a contagem do inventário ainda não registra.`,
+        `A sobra do item ${String(insumo['nome'])} controla lote, e a contagem foi feita sem o lote: conte de novo este item, por lote, num inventário novo.`,
         { campos: ['inventario'] },
       );
+    acertos.push(...(await acertosDoItem(tx, est, item, insumo, diferenca, lotes)));
   }
   const docs: { id: number; numero: number; em: Date }[] = [];
   for (const sinal of ['entrada', 'saida'] as const) {
-    const doSinal = aj.linhas.filter((l) => (sinal === 'entrada' ? l.diferenca > 0 : l.diferenca < 0));
+    const doSinal = acertos.filter((l) => l.natureza === sinal);
     if (!doSinal.length) continue;
     const tipoMov = await tipoMovimentoId(
       tx,
@@ -3432,12 +3607,13 @@ async function registrarBalanco(
     docs.push(doc);
     let total = 0;
     for (const [k, l] of doSinal.entries()) {
-      const insumo = await insumoAtivo(tx, l.item);
-      const q = Math.abs(l.diferenca);
+      const { insumo, quantidade: q } = l;
       // O acerto do inventário baixa o que falta na contagem, reservado ou não (o saldo físico manda).
       if (sinal === 'saida') await exigirSaldo(tx, est, local, insumo, q, 'fisico');
       const lotes =
-        sinal === 'saida' ? await lotesDaSaida(tx, est, local, insumo, q, [], hoje, 'fisico') : [];
+        sinal === 'saida' && !(l.lotes.length && (await lotesTemSaldo(tx, local, l.lotes)))
+          ? await lotesDaSaida(tx, est, local, insumo, q, [], hoje, 'fisico')
+          : l.lotes;
       const item = await itemDoDocumento(tx, doc.id, k + 1, insumo, q);
       const mov = await movimentar(tx, est, {
         local,
@@ -4265,7 +4441,7 @@ export class PortaSuprimentosPropria implements PortaSuprimentos {
       );
       if (!inv) return null;
       const linhas = await l.consultar<Linha>(
-        `SELECT it.insumo_id, i.nome, it.saldo_sistema, it.quantidade_contada, it.contagem_usuario_id, it.situacao
+        `SELECT it.insumo_id, i.nome, i.controla_lote, it.saldo_sistema, it.quantidade_contada, it.contagem_usuario_id, it.situacao
            FROM inventario_estoque_item it
            JOIN insumo i ON i.id = it.insumo_id
            JOIN inventario_estoque_contagem ct ON ct.id = it.inventario_estoque_contagem_id
@@ -4273,7 +4449,19 @@ export class PortaSuprimentosPropria implements PortaSuprimentos {
           ORDER BY it.insumo_id, ct.sequencia, it.id`,
         [id],
       );
+      const doLocal = await l.consultar<Linha>(
+        `SELECT DISTINCT li.insumo_id, li.numero_lote, li.validade
+           FROM saldo_lote sl
+           JOIN lote_insumo li ON li.id = sl.lote_insumo_id AND li.excluido_em IS NULL
+           JOIN inventario_estoque_item it ON it.insumo_id = li.insumo_id AND it.inventario_estoque_id = ? AND it.excluido_em IS NULL
+          WHERE sl.estabelecimento_id = ? AND sl.local_estoque_id = ? AND sl.excluido_em IS NULL AND sl.quantidade > 0
+          ORDER BY li.validade IS NULL, li.validade, li.numero_lote`,
+        [id, est, n(inv['local_estoque_id'])],
+        { teto: 20_000 },
+      );
+      const lotesDe = porInsumo(doLocal);
       const itens = [...porInsumo(linhas)].map(([item, ls]) => {
+        const porLote = verdadeiro(ls[0]?.['controla_lote']);
         const ic = itemContado(item, ls);
         const ultima = ic.contagens[ic.contagens.length - 1];
         const contado = ultima ? ultima.quantidade : null;
@@ -4296,6 +4484,15 @@ export class PortaSuprimentosPropria implements PortaSuprimentos {
               ] ?? 'pendente',
             ),
           ),
+          controlaLote: porLote,
+          ...(porLote
+            ? {
+                lotes: (lotesDe.get(item) ?? []).map((r) => ({
+                  lote: String(r['numero_lote']),
+                  validade: r['validade'] ? dataIso(r['validade']) : null,
+                })),
+              }
+            : {}),
         };
       });
       const doc =

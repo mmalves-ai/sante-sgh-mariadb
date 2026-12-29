@@ -78,6 +78,8 @@ export interface FonteAdministracao {
   setor(c: Ctx, p: PedidoSetor, acao: 'conceder' | 'retirar', t: TrilhaGestao): Promise<void>;
   arvore(c: Ctx): Promise<{ opcoes: AcaoMenu[]; modulos: ModuloSistema[] }>;
   opcoesDoGrupo(c: Ctx, grupo: string): Promise<number[]>;
+  /** Os códigos das ações que o perfil concede (sem a leitura, quem troca o perfil não é conferido por ação). */
+  acoesDoGrupo?(c: Ctx, grupo: string): Promise<string[]>;
   opcoesDoPapel(c: Ctx, papel: number): Promise<number[]>;
   papeis(c: Ctx): Promise<{ papel: number; nome: string; usuariosAtivos: number; opcoes: number }[]>;
   politica(c: Ctx): Promise<PoliticaLogin>;

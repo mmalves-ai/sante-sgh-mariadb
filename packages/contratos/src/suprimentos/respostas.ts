@@ -390,6 +390,10 @@ export const esquemaInventarioLido = z.object({
       diferenca: n.nullable(),
       divergenciaPct: n.nullable(),
       situacao: z.enum(['pendente', 'ok', 'recontar', 'divergente-confirmado']),
+      /** O item controla lote: a contagem é por lote. */
+      controlaLote: z.boolean().optional(),
+      /** Os lotes com saldo no local, sem a quantidade (a contagem é cega). */
+      lotes: z.array(z.object({ lote: texto, validade: texto.nullable() })).optional(),
     }),
   ),
   balanco: esquemaChaveDocumentoLida.nullable(),

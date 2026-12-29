@@ -300,6 +300,8 @@ export interface EventoListaEspera {
 export interface VinculoAgenda {
   readonly agenda: number;
   readonly profissional: number | null;
+  /** O nome do profissional ligado, mesmo inativo (a lista de escolha só traz os ativos). */
+  readonly profissionalNome?: string | null;
   readonly especialidade: number | null;
   readonly local: number | null;
   readonly unidade: number | null;

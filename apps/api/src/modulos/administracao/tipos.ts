@@ -283,7 +283,7 @@ export interface LeitoLido {
 }
 
 export interface LeitosLidos {
-  readonly blocos: readonly { bloco: string; nome: string; andares: number | null }[];
+  readonly blocos: readonly { bloco: string; nome: string; andares: number | null; ativo?: boolean }[];
   readonly acomodacoes: readonly AcomodacaoLida[];
   readonly leitos: readonly LeitoLido[];
   readonly opcoes: {

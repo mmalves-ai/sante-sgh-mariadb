@@ -717,4 +717,16 @@ describe.skipIf(SEM_BANCO)('fonte própria da administração (MariaDB, cliente 
       ),
     ).toBe('emergencia-inexistente');
   });
+
+  it('árvore de permissões: a ação sem módulo entra pelo prefixo; o perfil de administração concede todas', async () => {
+    const [n] = [
+      await ler<{ n: number }>('SELECT COUNT(*) AS n FROM acao_sistema WHERE permissionavel AND ativo', []),
+    ];
+    const r = await fonte.arvore(c);
+    expect(r.opcoes.filter((o) => o.ativo)).toHaveLength(Number(n.n));
+    const ids = new Set(r.modulos.map((x) => x.id));
+    expect(r.opcoes.every((o) => ids.has(o.modulo))).toBe(true);
+    expect(await fonte.acoesDoGrupo(c, `${P}-ADM`)).toHaveLength(Number(n.n));
+    expect(await fonte.acoesDoGrupo(c, 'NAO-EXISTE')).toEqual([]);
+  });
 });

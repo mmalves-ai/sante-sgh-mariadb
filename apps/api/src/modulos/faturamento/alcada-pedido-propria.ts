@@ -4,6 +4,7 @@
 // aprovação uma vez só. Documentos: reabertura da competência com contas apresentadas (fechamento da competência),
 // aceite da glosa (item glosado) e cancelamento da conta (conta do paciente). As regras (quem pede não aprova, faixa
 // por valor e cargo) são do domínio, por conferirAlcadaFaturamentoNoBanco.
+import { mensagemMesmaPessoa } from '../../sessao/mesma-pessoa.js';
 import {
   alcadaFaturamentoExigida,
   DOCUMENTOS_ALCADA_FATURAMENTO,
@@ -120,7 +121,10 @@ export const opDecidirAlcadaFaturamento = definirOperacao({
     if (p['situacao'] !== 'pendente') throw recusa('pedido-decidido', 'Este pedido já foi decidido.');
     const solicitante = n(p['solicitado_por_usuario_id']);
     if (ctx.usuario === null || ctx.usuario === undefined || ctx.usuario === solicitante)
-      throw recusa('quem-pede-nao-aprova', 'Quem pede não aprova: peça a outro usuário com a alçada.');
+      throw recusa(
+        'quem-pede-nao-aprova',
+        mensagemMesmaPessoa('Quem pede não aprova: peça a outro usuário com a alçada.'),
+      );
     if (!e.aprovar && (!e.motivo || e.motivo.length < 3))
       throw recusa('motivo-obrigatorio', 'Informe o motivo da recusa.', { campos: ['motivo'] });
     let nivel: number | null = null;

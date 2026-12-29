@@ -119,7 +119,11 @@ export function ligacaoDaAgenda(
       ? (lugares.locais.find((l) => l.codigo === r.local) ?? { codigo: r.local, nome: `Local ${r.local}` })
       : null;
   if (r?.situacao === 'revisada') {
-    const p = profissionais.find((x) => x.id === r.profissional) ?? null;
+    const p =
+      profissionais.find((x) => x.id === r.profissional) ??
+      (r.profissional !== null && r.profissionalNome
+        ? { id: r.profissional, nome: r.profissionalNome }
+        : null);
     const e = especialidades.find((x) => x.codigo === r.especialidade) ?? null;
     return { profissional: p, especialidade: e, local, unidade, situacao: 'revisada' };
   }
@@ -153,7 +157,8 @@ export function resumoAgenda(a: AgendaVista, ligacao: LigacaoAgenda): AgendaResu
     nome: a.nome,
     crm: a.crm,
     procedimento,
-    profissional,
+    // Com a ligação feita, vale o profissional ligado; o nome da agenda só responde quando ele não está na ligação.
+    profissional: (ligacao.situacao === 'revisada' ? ligacao.profissional?.nome : undefined) ?? profissional,
     duracao: a.duracaoMinutos ? duracaoEmHoras(a.duracaoMinutos) : '',
     ativa: a.ativa,
     vigente: a.ativa && a.gradeInicio !== null,
