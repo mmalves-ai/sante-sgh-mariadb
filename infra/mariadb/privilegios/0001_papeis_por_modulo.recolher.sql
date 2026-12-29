@@ -1,4 +1,4 @@
--- 0001_papeis_por_modulo.recolher (alcance fc0f4b6820b5). Gerado por pnpm privilegios:gerar; não edite à mão.
+-- 0001_papeis_por_modulo.recolher (alcance 31d02f8ff1bd). Gerado por pnpm privilegios:gerar; não edite à mão.
 -- Rodar no banco de cada cliente (USE <banco do cliente>), pela TI, com autorização do dono para o passo.
 -- Sem efeito sozinho: o papel só reduz privilégio quando a conta da API o usa (conta por módulo com
 -- SET DEFAULT ROLE, ou SET ROLE por operação no núcleo). Esse passo está pedido e ainda não existe.
@@ -3422,7 +3422,7 @@ REVOKE SELECT, INSERT, UPDATE ON sorologia_exposicao FROM sgh_mod_pessoas;
 REVOKE SELECT ON subgrupo_natureza_financeira FROM sgh_mod_pessoas;
 REVOKE SELECT ON tabela_esocial FROM sgh_mod_pessoas;
 REVOKE SELECT ON tabela_legal_vigencia FROM sgh_mod_pessoas;
-REVOKE SELECT ON tabela_salarial FROM sgh_mod_pessoas;
+REVOKE SELECT, INSERT, UPDATE ON tabela_salarial FROM sgh_mod_pessoas;
 REVOKE SELECT ON terminologia FROM sgh_mod_pessoas;
 REVOKE SELECT ON termo_terminologia FROM sgh_mod_pessoas;
 REVOKE SELECT ON tipo_documento_qualidade FROM sgh_mod_pessoas;

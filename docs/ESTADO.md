@@ -44,7 +44,6 @@ Produção depende ainda da LGPD F5.1 e dos itens da decisão 227.
 - **Fica aberto:**
   - `CURRENT_DATE` em UTC em cerca de 370 consultas (decisão 231);
   - recusa por falta de vínculo entre profissional e paciente desligada (decisão 235, do dono);
-  - faixa salarial recusada em hospital sem tabela salarial;
   - 10 cadastros antigos da folha sem tela;
   - plano de privilégios sem ligação com a tela Contas do banco;
   - 8 tabelas no banco fora do catálogo do modelo (`tools/db/validar_migracoes.py`).
