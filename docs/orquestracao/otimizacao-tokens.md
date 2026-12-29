@@ -1,6 +1,6 @@
 # Protocolo de otimização de tokens na orquestração de agentes
 
-> Versão 18 · 28/12/2026 · cópia canônica: `~/.claude/protocolos/otimizacao-tokens.md` (máquina do dono).
+> Versão 20 · 29/12/2026 · cópia canônica: `~/.claude/protocolos/otimizacao-tokens.md` (máquina do dono).
 > Cada projeto guarda uma cópia idêntica em `docs/orquestracao/otimizacao-tokens.md`, apontada pelo `AGENTS.md`, para
 > que outras IAs a leiam. Peculiaridades do projeto (regras de git, linha de base) ficam no `AGENTS.md` e em
 > `docs/orquestracao/base-do-projeto.json`, nunca aqui.
@@ -160,7 +160,12 @@ Depois de cada onda, o próprio orquestrador roda a conferência por scripts, se
 - validação do modelo de dados num banco descartável;
 - aplicação das migrações novas no banco de desenvolvimento;
 - recontagem dos indicadores de completude;
-- a esteira completa local, igual à da CI, sob o lock pesado, antes de qualquer push.
+- a esteira completa local, igual à da CI, sob o lock pesado, antes de qualquer push. Antes da primeira volta, rode
+  em separado os passos que ela só alcança no fim (segurança, fronteiras) e todos os verificadores próprios do
+  projeto: a esteira para no primeiro passo vermelho e esconde os seguintes.
+
+Falha de ponta a ponta é repetida **isolada** por script antes de virar tarefa de agente: na bateria grande, a maioria é
+interferência entre testes. Teste novo só conta depois de conferido que a suíte o executa.
 
 O erro que um agente deixou é corrigido direto na consolidação. Não se lança outro agente para isso. A conferência é
 a parte que **não** se economiza: é ela que garante a regra-mãe.
@@ -316,6 +321,20 @@ return { resultados: r.map((s) => String(s).slice(0, 400)), agentes }
 
 Cada entrada traz data, rodada, o que mudou, a evidência e como desfazer. A mais recente fica no topo.
 
+- **29/12/2026 · versão 20.** Rodada revisao-telas (sante-sgh): cerca de 150 M em agentes contra 99,5 M estimados, em
+  três ondas; duas passaram do teto (3% e 7%).
+  - **Causa do estouro:** construtor de testes de tela a 4 a 5,5 M na onda 2, por reler falhas da bateria inteira. Na
+    onda 3, com as falhas isoladas por script, caiu para cerca de 2 M.
+  - **Aprendido:** 21 falhas da bateria final, repetidas isoladas, deram só 2 defeitos reais. A esteira escondeu a falha de
+    segurança atrás da primeira; rodar os passos finais à parte poupou uma volta de 35 min. 35 arquivos de teste novos não
+    estavam na lista que a suíte executa.
+  - **Funcionou:** varrer as leituras da API atrás de "hora no futuro" achou erro de fuso sem agente nenhum.
+  - Para desfazer: remova esta entrada e os dois acréscimos do §6.
+- **29/12/2026 · versão 19.** Rodada prestador-2912 (keyonduty-app): 2 revisores só leitura, 0,41 M contra 1,0 M
+  estimados; dentro do orçamento.
+  - **Funcionou:** trava pesada ocupada por outros projetos, suíte completa na CI em ramo temporário (§7), enquanto a
+    tela era conferida no navegador.
+  - Para desfazer: remova esta entrada.
 - **28/12/2026 · versão 18.** Rodada sugestoes-mezzomo-2312 (Equitas): 41 agentes, 64,1 M, teto revisto 42 → 67 M (com um
   acréscimo do dono). Média de 1,56 M por agente, 54% acima da base do projeto.
   - **Causa do estouro:** fatias de ponta a ponta com IA, banco e tela (2,46 M por agente no último item) e três ondas de
