@@ -341,7 +341,7 @@ export class ServicoCatalogos {
             vigente: !def.exigeContrato || contrato,
             motivo:
               def.exigeContrato && !contrato
-                ? 'Sem contrato de dados registrado (DP-36): a carga não é publicada.'
+                ? 'Sem contrato de dados registrado: a carga não é publicada.'
                 : null,
           },
         };

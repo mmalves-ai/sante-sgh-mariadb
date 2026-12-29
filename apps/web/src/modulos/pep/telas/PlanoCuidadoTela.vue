@@ -10,6 +10,7 @@ import { computed, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import MensagemErro from '../componentes/ErroProntuario.vue';
 import { pode } from '../../../casca/sessao/pode.js';
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import {
   gravarPlanoCuidado,
   lerPlanosCuidado,
@@ -38,7 +39,6 @@ const SUPERIORES: Record<string, readonly string[]> = {
   monitoramento: ['objetivo', 'problema'],
 };
 const SEM = 'sem';
-const hoje = () => new Date().toISOString().slice(0, 10);
 const podeGravar = computed(() => pode('pep.evolucao.criar') && Boolean(d.value?.podeEscrever));
 const opcoesRisco = computed(() => [
   { valor: SEM, rotulo: t('pep.planoCuidado.semRisco') },
@@ -46,7 +46,14 @@ const opcoesRisco = computed(() => [
 ]);
 const opcoesTipo = computed(() => TIPOS.map((v) => ({ valor: v, rotulo: t(`pep.planoCuidado.tipos.${v}`) })));
 
-const novo = reactive({ inicio: hoje(), fim: '', risco: SEM, metas: '', naoCriar: false, justificativa: '' });
+const novo = reactive({
+  inicio: hojeNoEstabelecimento(),
+  fim: '',
+  risco: SEM,
+  metas: '',
+  naoCriar: false,
+  justificativa: '',
+});
 const fimAntes = computed(() => Boolean(novo.fim) && novo.fim < novo.inicio);
 const novoPronto = computed(() =>
   novo.naoCriar ? novo.justificativa.trim().length >= 10 : Boolean(novo.inicio) && !fimAntes.value,

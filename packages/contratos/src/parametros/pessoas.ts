@@ -40,7 +40,7 @@ export const PARAMETROS_PESSOAS: readonly DefinicaoParametro[] = [
     chave: 'pessoas.ponto.biometria',
     modulo: 'pessoas',
     descricao:
-      'Biometria no ponto e no login (só com a base legal registrada pelo encarregado de dados; DP-45). Desligada: o ponto vem do relógio de mercado e o login é por senha',
+      'Biometria no ponto e no login (só com a base legal registrada pelo encarregado de dados). Desligada: o ponto vem do relógio de mercado e o login é por senha',
     tipo: 'booleano',
     padrao: 'nao',
     niveis: ['estabelecimento', 'rede'],

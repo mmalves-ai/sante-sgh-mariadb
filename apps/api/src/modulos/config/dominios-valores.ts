@@ -28,6 +28,7 @@ const EXPRESSOES: Readonly<Record<string, string>> = {
   bowie_dick: 'Bowie-Dick',
   cades: 'CAdES',
   credito_a_vista: 'Crédito à vista',
+  criticidade_area: 'Criticidade da área',
   crianca_colo: 'Criança de colo',
   email: 'E-mail',
   hl7_fhir: 'HL7 FHIR',
@@ -52,7 +53,7 @@ const EXPRESSOES: Readonly<Record<string, string>> = {
 
 const SIGLAS = new Set(
   (
-    'a1 a3 a4 aih ansi apac astm bpa caps ciha cnes cnpj cpf dicom fhir figo hsm iso opme raas rh rn sadt sms sus ' +
+    'a1 a3 a4 aih ansi apac astm bpa caps cep cfop ciha cnes cnpj cns cofins cpf dicom fhir figo hsm ibge inss iso iss n95 opme pis raas rh rn sadt sms sus ' +
     'ted tiss tnm tuss uf uti'
   ).split(' '),
 );
@@ -73,6 +74,12 @@ const ACENTUADAS = new Map(
     'pediátrica pediátrico periódico período polícia política poupança previdenciária princípio prognóstico ' +
     'própria próprio prótese psiquiátrica pública público químico rápido respiratória saída saúde segurança ' +
     'semicrítica semilíquida serviço síndrome sócio súmula superfície técnica técnico temporária terapêutica ' +
+    'alérgeno anatômico anônimo após bibliográfica contém espécie históricos horária reforço único várias automática balanço biométrica cálculo catálogo compõe concessionária ' +
+    'confiança crachá crônico diálise doença econômica empregatício endereço extensões força gênero ' +
+    'geográfica hídrico histórico intérprete lança licença mantém máscara máxima máximas mídia mínima mínimo ' +
+    'mnemônico módulo móvel múltiplos município oftalmológico parâmetro parâmetros pendências pré prévia ' +
+    'primária proteína química raça retém rótulo sábado símbolo sinônimo sintético sítio sódio sólido ' +
+    'semissólido terça vínculo ' +
     'título trânsito úlcera única útil vácuo vírus'
   )
     .split(' ')

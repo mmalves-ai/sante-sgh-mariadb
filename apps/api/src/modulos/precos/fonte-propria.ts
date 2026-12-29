@@ -1504,7 +1504,7 @@ const OP_CONTRATO = definirOperacao<AlterarContratoConvenioEntrada, { convenio: 
         409,
         'decisao-pendente',
         'Campo aguardando decisão',
-        'A senha de autorização aguarda a decisão do significado dos valores (DP-33): nada foi gravado.',
+        'A senha de autorização aguarda a decisão do significado dos valores: nada foi gravado.',
       );
     const semColuna = campos.filter((k) => !COLUNA_FONTE[k] && !CONTATO_AREA[k] && k !== CAMPO_INSCRICAO);
     if (semColuna.length)

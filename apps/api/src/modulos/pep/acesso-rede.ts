@@ -55,7 +55,7 @@ function desligadoEm(nome: string): ErroProblema {
     'recurso-desligado',
     403,
     'Funcionalidade desligada',
-    `O acesso ao prontuário entre os estabelecimentos ainda não foi liberado em ${nome}: a regra de compartilhamento do prontuário (DP-42) precisa estar registrada nos dois estabelecimentos.`,
+    `O acesso ao prontuário entre os estabelecimentos ainda não foi liberado em ${nome}: a regra de compartilhamento do prontuário precisa estar registrada nos dois estabelecimentos.`,
     { codigo: 'recurso-desligado' },
   );
 }

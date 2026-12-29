@@ -125,7 +125,7 @@ export function conferirGravacaoNoLegado(c: {
   if (!c.decisaoRegistrada || !c.conferidoNoOutroSistema)
     return recusa(
       'valor-nunca-visto',
-      `A situação ${SITUACAO_DA_DECISAO[c.decisao]} nunca foi gravada pelo outro sistema: a gravação espera a decisão da farmácia clínica (DP-25) e a conferência no outro sistema.`,
+      `A situação ${SITUACAO_DA_DECISAO[c.decisao]} nunca foi gravada pelo outro sistema: a gravação espera a decisão da farmácia clínica e a conferência no outro sistema.`,
       ['decisao'],
     );
   return null;

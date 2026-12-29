@@ -59,7 +59,7 @@ export function conferirEdicao(c: ContextoEdicao): DecisaoEdicao {
   if (!(c.versoesTiss ?? []).includes(c.nova))
     return recusa(
       'versao-inexistente',
-      `A versão TISS ${c.nova} não existe no banco do estabelecimento: versão nova não é incluída (DP-37); a terminologia é carregada nas versões que já existem.`,
+      `A versão TISS ${c.nova} não existe no banco do estabelecimento: versão nova não é incluída; a terminologia é carregada nas versões que já existem.`,
     );
   return { ok: true };
 }

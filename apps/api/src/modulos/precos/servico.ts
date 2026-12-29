@@ -54,6 +54,12 @@ import { problemaDoPreco } from './base.js';
 import { type CacheConfig, TTL_CONVENIOS_S } from '../config/public-api.js';
 import type { ContextoGravacaoPreco, CtxPrecos, FontePrecos } from './fonte.js';
 
+/** Rótulo dos campos da troca de informações com a operadora (TISS), no contrato do convênio. */
+const ROTULOS_TISS: Readonly<Record<string, string>> = {
+  codigoPrestador: 'Código do prestador na operadora',
+  codigoContratado: 'Código do contratado na guia TISS',
+};
+
 /** A data nos textos que a tela mostra: dd/mm/aaaa; sem vigência na data, "nenhuma". */
 const dataBr = (d: string | null) => (d ? d.slice(0, 10).split('-').reverse().join('/') : 'nenhuma');
 
@@ -250,12 +256,7 @@ export class ServicoPrecos {
         configurado: tiss.configurado,
         campos: Object.entries(tiss.valores).map(([col, v]) => ({
           campo: campoDeConsulta(col),
-          rotulo:
-            col === 'COD_CON_TISS'
-              ? 'Código do prestador na operadora'
-              : col === 'VERSAO_TISS'
-                ? 'Versão TISS'
-                : col,
+          rotulo: ROTULOS_TISS[col] ?? col,
           codigoLegado: col,
           tema: 15,
           valor: v,

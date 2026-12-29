@@ -214,7 +214,7 @@ test.describe('W0-06 (parte 3c): desistência do ajuste pelo solicitante e desat
     await expect(page.getByTestId('regimes-resultado')).toContainText('Regime incluído.');
     const bloco = page.getByTestId('bloco-regra-banco');
     await escolher(bloco.getByTestId('regra-regime'), { rotulo: new RegExp(nomeRegime) });
-    await bloco.getByLabel('Primeiro ciclo a partir de (AAAA-MM)').fill(comp);
+    await bloco.getByLabel('Primeiro ciclo a partir de').fill(comp);
     await bloco.getByLabel('Duração do ciclo (meses)').fill('6');
     await page.getByTestId('regra-gravar').click();
     await expect(page.getByTestId('regra-aviso')).toBeVisible();

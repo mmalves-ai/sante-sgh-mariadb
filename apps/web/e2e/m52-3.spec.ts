@@ -108,7 +108,7 @@ async function novaEscala(page: Page, competencia: string, setor: string): Promi
   await expect(fe).toBeVisible({ timeout: 30_000 });
   await escolher(fe.getByTestId('nova-unidade'), { rotulo: 'Unidade sintética' });
   await fe.getByLabel('Setor (opcional)').fill(setor);
-  await fe.getByLabel('Competência (AAAA-MM)').fill(competencia);
+  await fe.getByLabel('Competência', { exact: true }).fill(competencia);
   await page.getByTestId('criar-escala').click();
   await expect(page.getByTestId('tela-grade-escala')).toBeVisible({ timeout: 30_000 });
 }

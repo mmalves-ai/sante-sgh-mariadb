@@ -126,7 +126,7 @@ test.describe('C3-027 portais da operadora @C3-027', () => {
     await entrar(page, 'SINT.OPERADORA');
     await page.goto('/operadora/portais');
     await expect(page.getByTestId('tela-portais-operadora')).toBeVisible();
-    await expect(page.getByTestId('portais-canal')).toContainText('DP-44 a');
+    await expect(page.getByTestId('portais-canal')).toContainText('aprovar a base legal');
 
     // ativar só com os termos aceitos
     await expect(page.getByTestId('portais-ativar-1')).toBeDisabled();

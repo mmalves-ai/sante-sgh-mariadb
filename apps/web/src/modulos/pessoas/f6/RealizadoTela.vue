@@ -23,6 +23,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import CampoMes from '../componentes/CampoMes.vue';
 import DialogoMotivo from '../componentes/DialogoMotivo.vue';
 import ErroPessoas from '../componentes/ErroPessoas.vue';
 import { dataBr } from '../comum.js';
@@ -290,10 +291,9 @@ async function gravarEncerramento(): Promise<void> {
       <SanteAlerta v-if="aviso" :texto="aviso" variante="info" anunciar data-testid="realizado-aviso" />
       <ErroPessoas v-if="erro" :erro="erro" />
       <form class="campos" @submit.prevent="competenciaAplicada = competencia.trim()">
-        <SanteCampoTexto
+        <CampoMes
           v-model="competencia"
           :rotulo="t('f6.realizado.competencia')"
-          :max-bytes="7"
           data-testid="realizado-competencia"
         />
         <SanteSelecao

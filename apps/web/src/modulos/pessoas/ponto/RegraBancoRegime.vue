@@ -8,9 +8,11 @@ import { SanteBotao, SanteCampoTexto, SanteOpcoes, SanteSelecao } from '@sgh/ui'
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import CampoMes from '../componentes/CampoMes.vue';
 import DialogoMotivo from '../componentes/DialogoMotivo.vue';
 import ErroPessoas from '../componentes/ErroPessoas.vue';
 import { lerRegimes } from '../api-escala.js';
+import { rotuloCompetencia } from '../escala-comum.js';
 import { gravarRegraBanco, lerRegrasBanco, situacaoRegraBanco } from './api-ponto.js';
 
 const props = defineProps<{ podeEditar: boolean }>();
@@ -115,7 +117,7 @@ async function gravar(): Promise<void> {
           <td>{{ DESTINOS_BANCO[r.destino as DestinoBanco] }}</td>
           <td>{{ INICIOS_BANCO[r.inicio as InicioBanco] }}</td>
           <td>
-            {{ r.cicloMeses }} · {{ r.desde }}
+            {{ r.cicloMeses }} · {{ rotuloCompetencia(r.desde) }}
             <span v-if="r.ativo === false" class="secundario" :data-testid="`regra-inativa-${r.regime}`">
               · {{ t('pessoas.crud.regraInativa', { motivo: r.motivoSituacao ?? '' }) }}
             </span>
@@ -166,7 +168,7 @@ async function gravar(): Promise<void> {
         :opcoes="opcoesInicio"
         data-testid="regra-inicio"
       />
-      <SanteCampoTexto v-model="desde" :rotulo="t('ponto.regra.desde')" :max-bytes="7" />
+      <CampoMes v-model="desde" :rotulo="t('ponto.regra.desde')" />
       <SanteCampoTexto v-model="ciclo" :rotulo="t('ponto.regra.ciclo')" :max-bytes="2" />
       <SanteOpcoes v-model="faltaDebita" :legenda="t('ponto.regra.faltaDebita')" :opcoes="opcoesFalta" />
       <ErroPessoas v-if="erro" :erro="erro" />

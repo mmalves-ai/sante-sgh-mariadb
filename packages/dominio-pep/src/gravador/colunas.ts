@@ -207,12 +207,7 @@ function gravarResposta(
     'Este tipo de pergunta ainda não é gravado aqui.',
     vinc,
   );
-  exigir(
-    !perguntaAmbigua(item),
-    'pergunta-ambigua',
-    'Pergunta com lista de escolhas a confirmar (DP-28).',
-    vinc,
-  );
+  exigir(!perguntaAmbigua(item), 'pergunta-ambigua', 'Pergunta com lista de escolhas a confirmar.', vinc);
   const comId = (id: number | null | undefined): number => {
     exigir(
       id !== null && id !== undefined && id > 0,

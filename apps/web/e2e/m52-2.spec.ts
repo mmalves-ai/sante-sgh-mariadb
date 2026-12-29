@@ -144,7 +144,7 @@ test.describe('gestão de pessoas, fatia F2: regimes, montagem e publicação da
     await expect(fe).toBeVisible({ timeout: 30_000 });
     await escolher(fe.getByTestId('nova-unidade'), { rotulo: 'Unidade sintética' });
     await fe.getByLabel('Setor (opcional)').fill(setor);
-    await expect(fe.getByLabel('Competência (AAAA-MM)')).toHaveValue(comp);
+    await expect(fe.getByLabel('Competência', { exact: true })).toHaveValue(comp);
     await fe.getByLabel('Mínimo na manhã').fill('1');
     await semViolacaoAxe(page, '/pessoas/escala (nova escala)');
     await page.getByTestId('criar-escala').click();

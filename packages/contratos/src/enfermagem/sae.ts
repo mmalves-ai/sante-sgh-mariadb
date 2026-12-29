@@ -86,7 +86,7 @@ const t = (codigo: string, descricao: string): TermoSae => ({ codigo, descricao 
 export const TERMINOLOGIA_SAE_SINTETICA: TerminologiaSae = {
   sistema: 'SINT',
   versao: 'SINT-2026.1',
-  licenca: 'Terminologia sintética de teste (DP-19: a terminologia do hospital ainda não foi escolhida)',
+  licenca: 'Terminologia sintética de teste (a terminologia do hospital ainda não foi escolhida)',
   sintetica: true,
   diagnosticos: [
     {

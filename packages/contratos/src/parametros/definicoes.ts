@@ -1879,7 +1879,7 @@ export const PARAMETROS_NOVOS: readonly DefinicaoParametro[] = [
     chave: 'suprimentos.farmaciaAvaliacaoNoLegado',
     modulo: 'suprimentos',
     descricao:
-      'A avaliação do farmacêutico vai também à situação da prescrição no outro sistema (2, 3 e 4): só com a decisão da DP-25 e a conferência no outro sistema',
+      'A avaliação do farmacêutico vai também à situação da prescrição no outro sistema (2, 3 e 4): só com a decisão da farmácia clínica e a conferência no outro sistema',
     tipo: 'booleano',
     padrao: 'nao',
     niveis: ['estabelecimento', 'rede'],

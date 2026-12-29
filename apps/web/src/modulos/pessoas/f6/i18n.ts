@@ -206,7 +206,7 @@ export const mensagensF6 = {
     subtitulo:
       'O horário real de cada plantão da escala publicada, aprovado por outra pessoa da coordenação, e o relatório dos plantões realizados ao repasse.',
     abas: { plantoes: 'Plantões', repasse: 'Relatório ao repasse', tarifas: 'Tarifas por hora' },
-    competencia: 'Competência (AAAA-MM)',
+    competencia: 'Competência',
     unidade: 'Unidade',
     todas: 'Todas',
     situacao: 'Mostrar',

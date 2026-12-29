@@ -121,15 +121,13 @@ export async function conferirLote(
   esquemas: readonly ArquivoEsquema[],
 ): Promise<LoteConferido> {
   const erros: string[] = [];
-  if (m.versao !== VERSAO_TISS)
-    erros.push(`versão ${String(m.versao)} recusada: só ${VERSAO_TISS} (DP-47.7)`);
+  if (m.versao !== VERSAO_TISS) erros.push(`versão ${String(m.versao)} recusada: só ${VERSAO_TISS}`);
   // ISO-8859-1 de verdade, byte a byte: o TextDecoder('latin1') do WHATWG é o windows-1252 e trocaria os
   // bytes 0x80–0x9F (€, aspas curvas…) por caracteres que a mensagem TISS não pode ter.
   const texto = iso88591(m.bytes);
   const padrao = /<ans:Padrao>([^<]*)<\/ans:Padrao>/.exec(texto)?.[1] ?? null;
   // O XSD 04.03.00 ainda aceita 4.00.00 a 4.02.00 em dm_versao: a regra do novo é só 4.03.00.
-  if (padrao !== PADRAO_TISS)
-    erros.push(`Padrao ${padrao ?? '(ausente)'} recusado: só ${PADRAO_TISS} (DP-47.7)`);
+  if (padrao !== PADRAO_TISS) erros.push(`Padrao ${padrao ?? '(ausente)'} recusado: só ${PADRAO_TISS}`);
   const v = await validarNoXsd(m.bytes, esquemas);
   erros.push(...v.erros);
   if (!v.valido && v.erros.length === 0) erros.push('XSD recusou a mensagem');

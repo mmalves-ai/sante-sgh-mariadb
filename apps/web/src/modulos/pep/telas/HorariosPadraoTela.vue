@@ -9,6 +9,7 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import MensagemErro from '../../../casca/MensagemErro.vue';
 import { pode } from '../../../casca/sessao/pode.js';
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { gravarGradeClasse, lerHorariosPadrao } from '../api-prescricao.js';
 import GrupoDominiosTela from '../../config/telas/GrupoDominiosTela.vue';
 
@@ -23,7 +24,7 @@ const g = ref({
   classe: '',
   numDoses: '2',
   horas: '',
-  vigenteDesde: new Date().toISOString().slice(0, 10),
+  vigenteDesde: hojeNoEstabelecimento(),
   ativa: true,
 });
 const erro = ref<unknown>(null);

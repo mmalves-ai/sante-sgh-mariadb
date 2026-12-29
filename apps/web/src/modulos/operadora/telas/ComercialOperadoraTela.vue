@@ -51,6 +51,7 @@ import {
   type PainelComercial,
   type PropostaLida,
 } from '../api-comercial.js';
+import CampoData from '../componentes/CampoData.vue';
 
 const { t, te } = useI18n();
 const k = (s: string) => t(`operadoraComercial.${s}`);
@@ -698,10 +699,9 @@ const tipoItem = (i: Linha) => {
       >
         <h2>{{ k('proposta.nova') }}</h2>
         <div class="comercial__linha">
-          <SanteCampoTexto
+          <CampoData
             id="prop-data"
             v-model="prop.propostaEm"
-            :max-bytes="10"
             :rotulo="k('proposta.data')"
             data-testid="prop-data"
           />
@@ -771,10 +771,9 @@ const tipoItem = (i: Linha) => {
             :rotulo="k('campos.nome')"
             :data-testid="`pp-nome-${i + 1}`"
           />
-          <SanteCampoTexto
+          <CampoData
             :id="`pp-nasc-${i}`"
             v-model="p.nascimento"
-            :max-bytes="10"
             :rotulo="k('proposta.nascimento')"
             :data-testid="`pp-nascimento-${i + 1}`"
           />
@@ -1096,10 +1095,9 @@ const tipoItem = (i: Linha) => {
             :opcoes="optVendedor"
             data-testid="eq-membro"
           />
-          <SanteCampoTexto
+          <CampoData
             id="eq-inicio"
             v-model="eq.inicio"
-            :max-bytes="10"
             :rotulo="k('forca.membrosDesde')"
             data-testid="eq-inicio"
           />
@@ -1199,20 +1197,13 @@ const tipoItem = (i: Linha) => {
             :opcoes="optIncidencia"
             data-testid="reg-incidencia"
           />
-          <SanteCampoTexto
+          <CampoData
             id="reg-inicio"
             v-model="reg.inicio"
-            :max-bytes="10"
             :rotulo="k('regra.vigenciaDesde')"
             data-testid="reg-inicio"
           />
-          <SanteCampoTexto
-            id="reg-fim"
-            v-model="reg.fim"
-            :max-bytes="10"
-            :rotulo="k('regra.vigenciaAte')"
-            data-testid="reg-fim"
-          />
+          <CampoData id="reg-fim" v-model="reg.fim" :rotulo="k('regra.vigenciaAte')" data-testid="reg-fim" />
         </div>
         <div class="comercial__linha">
           <SanteSelecao
@@ -1334,20 +1325,13 @@ const tipoItem = (i: Linha) => {
             :opcoes="medidas"
             data-testid="meta-medida"
           />
-          <SanteCampoTexto
+          <CampoData
             id="meta-inicio"
             v-model="meta.inicio"
-            :max-bytes="10"
             :rotulo="k('campos.inicio')"
             data-testid="meta-inicio"
           />
-          <SanteCampoTexto
-            id="meta-fim"
-            v-model="meta.fim"
-            :max-bytes="10"
-            :rotulo="k('campos.fim')"
-            data-testid="meta-fim"
-          />
+          <CampoData id="meta-fim" v-model="meta.fim" :rotulo="k('campos.fim')" data-testid="meta-fim" />
           <SanteCampoTexto
             id="meta-valor"
             v-model="meta.valor"
@@ -1480,17 +1464,15 @@ const tipoItem = (i: Linha) => {
             :rotulo="k('campos.descricao')"
             data-testid="camp-descricao"
           />
-          <SanteCampoTexto
+          <CampoData
             id="camp-inicio"
             v-model="camp.inicio"
-            :max-bytes="10"
             :rotulo="k('campanha.vendaDesde')"
             data-testid="camp-inicio"
           />
-          <SanteCampoTexto
+          <CampoData
             id="camp-fim"
             v-model="camp.fim"
-            :max-bytes="10"
             :rotulo="k('campanha.vendaAte')"
             data-testid="camp-fim"
           />
@@ -1627,20 +1609,13 @@ const tipoItem = (i: Linha) => {
             :opcoes="optRegra"
             data-testid="lote-regra"
           />
-          <SanteCampoTexto
+          <CampoData
             id="lote-inicio"
             v-model="lote.inicio"
-            :max-bytes="10"
             :rotulo="k('lote.pagasDesde')"
             data-testid="lote-inicio"
           />
-          <SanteCampoTexto
-            id="lote-fim"
-            v-model="lote.fim"
-            :max-bytes="10"
-            :rotulo="k('lote.pagasAte')"
-            data-testid="lote-fim"
-          />
+          <CampoData id="lote-fim" v-model="lote.fim" :rotulo="k('lote.pagasAte')" data-testid="lote-fim" />
         </div>
         <div class="comercial__linha">
           <SanteSelecao

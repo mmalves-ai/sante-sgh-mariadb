@@ -149,6 +149,16 @@ describe('convênios e contrato (M12)', () => {
     ).toBe(403);
   });
 
+  it('aba TISS do contrato: todo campo com rótulo em português, nunca o nome interno', async () => {
+    const s = await entrar('SINT.FATURAMENTO');
+    const r = await get(s, '/api/cadastros/convenios/305');
+    expect(r.statusCode).toBe(200);
+    expect(r.json().tiss.campos.map((c: { rotulo: string }) => c.rotulo)).toEqual([
+      'Código do prestador na operadora',
+      'Código do contratado na guia TISS',
+    ]);
+  });
+
   it('alterar contrato: só campos editáveis da aba; colisão devolve os campos', async () => {
     const s = await entrar('SINT.FATURAMENTO');
     const colide = await post(

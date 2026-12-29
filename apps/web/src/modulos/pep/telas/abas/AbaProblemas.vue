@@ -6,6 +6,7 @@ import { SanteBotao, SanteSelecao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { hojeNoEstabelecimento } from '../../../internacao/formato.js';
 import MensagemErro from '../../componentes/ErroProntuario.vue';
 import { incluirProblema, lerProblemas, mudarProblema } from '../../api-documentos.js';
 import AvisoConsulta from '../../componentes/documentos/AvisoConsulta.vue';
@@ -49,7 +50,7 @@ async function mudar(p: ProblemaPep, situacao: 'ativo' | 'resolvido' | 'descarta
     await mudarProblema(props.paciente, p.id, {
       situacao,
       versao: p.id,
-      ...(situacao !== 'ativo' ? { fim: new Date().toISOString().slice(0, 10) } : {}),
+      ...(situacao !== 'ativo' ? { fim: hojeNoEstabelecimento() } : {}),
     });
     await cliente.invalidateQueries({ queryKey: ['pep', 'doc'] });
   } catch (e) {

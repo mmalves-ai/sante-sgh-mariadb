@@ -72,10 +72,7 @@ export function decidirPublicacao(c: ContextoPublicacao): DecisaoPublicacao {
       'Este catálogo ainda é carregado fora deste sistema: a publicação fica recusada até a passagem do catálogo para o importador (Funcionalidades por estabelecimento).',
     );
   if (c.exigeContrato && !c.contratoVigente)
-    return nao(
-      'sem-contrato',
-      'Sem contrato de dados vigente para este conteúdo (DP-36): a carga não é publicada.',
-    );
+    return nao('sem-contrato', 'Sem contrato de dados vigente para este conteúdo: a carga não é publicada.');
   if (!['comparada', 'aprovada', 'publicando', 'falhou'].includes(c.situacao))
     return nao('situacao-invalida', 'Só a carga comparada (ou aprovada e ainda não publicada) é publicada.');
   if (c.erros > 0)

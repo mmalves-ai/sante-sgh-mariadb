@@ -52,7 +52,7 @@ const DATA = /^\d{4}-\d{2}-\d{2}$/;
 const DIAS_SMR = 400;
 
 export const MOTIVO_SAPS3 =
-  'SAPS 3 e a exportação ao parceiro externo de indicadores de UTI aguardam a decisão da coordenação da UTI (DP-20): até lá, APACHE II e SOFA são calculados aqui e o parceiro externo continua recebendo pelo caminho atual.';
+  'SAPS 3 e a exportação ao parceiro externo de indicadores de UTI aguardam a decisão da coordenação da UTI: até lá, APACHE II e SOFA são calculados aqui e o parceiro externo continua recebendo pelo caminho atual.';
 
 /** Os vínculos de médico (CBO 225) com o conselho ativo validam (regra 5: só o médico valida). */
 export const ehMedico = (cbo: string | null | undefined) => (cbo ?? '').replace(/\D/g, '').startsWith('225');

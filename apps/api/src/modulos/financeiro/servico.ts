@@ -904,7 +904,7 @@ export class ServicoFinanceiro {
         }),
     );
     return resultadoFin(
-      `${leiaute} gerada (${arquivo.registros} registro(s)): situação "gerado, não enviado" até a DP-38.`,
+      `${leiaute} gerada (${arquivo.registros} registro(s)): situação "gerado, não enviado" até as respostas do setor fiscal.`,
       false,
       {
         declaracao: r.id,

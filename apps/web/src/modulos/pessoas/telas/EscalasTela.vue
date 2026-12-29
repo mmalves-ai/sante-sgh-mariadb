@@ -18,6 +18,7 @@ import { useI18n } from 'vue-i18n';
 import { RouterLink, useRouter } from 'vue-router';
 import { criarEscala, lerApoioEscala, lerEscalas } from '../api-escala.js';
 import { inteiroDe, proximaCompetencia, rotuloCompetencia } from '../escala-comum.js';
+import CampoMes from '../componentes/CampoMes.vue';
 import ErroPessoas from '../componentes/ErroPessoas.vue';
 
 const { t } = useI18n();
@@ -166,10 +167,9 @@ function criar(): void {
         }}</RouterLink>
       </p>
       <form class="campos" :aria-label="t('pessoas.buscar')" @submit.prevent="filtrar">
-        <SanteCampoTexto
+        <CampoMes
           v-model="competencia"
           :rotulo="t('pessoas.escala.filtro.competencia')"
-          :max-bytes="7"
           data-testid="filtro-competencia"
         />
         <SanteSelecao
@@ -256,10 +256,9 @@ function criar(): void {
             :max-bytes="60"
             data-testid="nova-setor"
           />
-          <SanteCampoTexto
+          <CampoMes
             v-model="nova.competencia"
             :rotulo="t('pessoas.escala.nova.competencia')"
-            :max-bytes="7"
             obrigatorio
             data-testid="nova-competencia"
           />

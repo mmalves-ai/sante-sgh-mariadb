@@ -21,6 +21,7 @@ import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import MensagemErro from '../../../casca/MensagemErro.vue';
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { listarCondicoes } from '../api-catalogo-prescricao.js';
 import { buscarProdutos, lerDominiosPrescricao } from '../api-prescricao.js';
 import {
@@ -81,7 +82,6 @@ interface Form {
   texto: string;
   itens: ItemForm[];
 }
-const hoje = () => new Date().toISOString().slice(0, 10);
 const itemVazio = (sequencia: number): ItemForm => ({
   sequencia,
   tipoItem: 'medicamento',
@@ -106,7 +106,7 @@ const vazio = (): Form => ({
   idadeMax: null,
   pesoMin: null,
   pesoMax: null,
-  vigenciaInicio: props.secao === 'receitas' ? hoje() : '',
+  vigenciaInicio: props.secao === 'receitas' ? hojeNoEstabelecimento() : '',
   vigenciaFim: '',
   todosEstabelecimentos: false,
   ativo: true,
@@ -333,7 +333,7 @@ const corpoReceita = computed(() => ({
   especialidade: form.abrangencia === 'especialidade' ? form.especialidade : null,
   formato: form.formato,
   texto: form.formato === 'livre' ? nulo(form.texto) : null,
-  vigenciaInicio: form.vigenciaInicio || hoje(),
+  vigenciaInicio: form.vigenciaInicio || hojeNoEstabelecimento(),
   vigenciaFim: nulo(form.vigenciaFim),
   itens:
     form.formato === 'estruturada'

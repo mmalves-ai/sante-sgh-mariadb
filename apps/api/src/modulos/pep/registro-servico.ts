@@ -114,7 +114,7 @@ const MOTIVOS_SITUACAO: Readonly<Record<Exclude<SituacaoModelo, 'liberado'>, str
   descontinuado:
     'Modelo aposentado: os registros antigos continuam no prontuário, mas não se registra mais nele.',
   ambiguo:
-    'Este modelo tem pergunta com a lista de escolhas a confirmar pela comissão de prontuário (DP-28): fica só em consulta.',
+    'Este modelo tem pergunta com a lista de escolhas a confirmar pela comissão de prontuário: fica só em consulta.',
 };
 
 const iso = (s: string | null) => s;
@@ -355,7 +355,7 @@ export class ServicoRegistro {
     const avisos: string[] = [];
     if (bloqueios.ambiguas > 0)
       avisos.push(
-        `${bloqueios.ambiguas} pergunta(s) com a lista de escolhas a confirmar (DP-28): aparecem só para leitura e não são gravadas.`,
+        `${bloqueios.ambiguas} pergunta(s) com a lista de escolhas a confirmar: aparecem só para leitura e não são gravadas.`,
       );
     if (planos(campos).some((x) => x.regraPendente))
       avisos.push(

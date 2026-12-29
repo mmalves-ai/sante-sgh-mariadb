@@ -15,7 +15,7 @@ export const mensagensPonto = {
   soConsulta: 'Seu perfil só consulta esta tela.',
   motivo: 'Motivo',
   motivoAjuda: 'Pelo menos 10 caracteres. Fica registrado com o seu usuário.',
-  competencia: 'Competência (AAAA-MM)',
+  competencia: 'Competência',
   minutos: '{h}',
   leituraAuditada: 'Dado pessoal do colaborador: cada abertura do espelho fica registrada com o seu usuário.',
   importacao: {
@@ -177,7 +177,7 @@ export const mensagensPonto = {
     regime: 'Regime',
     destino: 'Destino das horas',
     inicio: 'Início de cada ciclo',
-    desde: 'Primeiro ciclo a partir de (AAAA-MM)',
+    desde: 'Primeiro ciclo a partir de',
     ciclo: 'Duração do ciclo (meses)',
     faltaDebita: 'A falta não abonada também debita o banco',
     gravar: 'Gravar a regra',

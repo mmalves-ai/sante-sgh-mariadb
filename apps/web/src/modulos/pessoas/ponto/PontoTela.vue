@@ -20,6 +20,7 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
 import GrupoDominiosTela from '../../config/telas/GrupoDominiosTela.vue';
+import CampoMes from '../componentes/CampoMes.vue';
 import ErroPessoas from '../componentes/ErroPessoas.vue';
 import { dataBr } from '../comum.js';
 import {
@@ -373,12 +374,7 @@ function filtrar(): void {
       <section class="bloco" aria-labelledby="ponto-painel" data-testid="ponto-painel">
         <h2 id="ponto-painel">{{ t('ponto.painel.titulo') }}</h2>
         <form class="campos" :aria-label="t('ponto.painel.titulo')" @submit.prevent="filtrar">
-          <SanteCampoTexto
-            v-model="competencia"
-            :rotulo="t('ponto.competencia')"
-            :max-bytes="7"
-            data-testid="ponto-competencia"
-          />
+          <CampoMes v-model="competencia" :rotulo="t('ponto.competencia')" data-testid="ponto-competencia" />
           <SanteSelecao
             v-model="situacao"
             :rotulo="t('ponto.painel.situacao')"

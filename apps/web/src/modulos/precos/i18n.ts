@@ -19,7 +19,7 @@ export const mensagensPrecos = {
     salvar: 'Salvar',
     fechar: 'Fechar',
     aConfirmar: 'a confirmar',
-    aConfirmarTitulo: 'Significado ainda não confirmado com o faturamento (DP-33)',
+    aConfirmarTitulo: 'Significado ainda não confirmado com o faturamento',
     codigoLegado: 'código interno: {codigo}',
     memoria: '(dados sintéticos de desenvolvimento, em memória)',
     gravacaoDesligada: 'Gravação desligada: {motivo}',

@@ -14,7 +14,7 @@ import {
 import type { AcaoDominio, CampoDescrito, NaturezaDominio, SubitemDominio, ValorCampo } from '@sgh/contratos';
 import { CADASTROS_ESTRUTURA, type CadastroEstrutura } from './dominios-estrutura.js';
 import { TABELAS_DOMINIO } from './dominios-tabelas.js';
-import { valoresAceitos } from './dominios-valores.js';
+import { rotuloDoValor, valoresAceitos } from './dominios-valores.js';
 
 /** Coluna como o information_schema a descreve (só o que a declaração usa). */
 export interface ColunaMeta {
@@ -282,14 +282,14 @@ export function camelo(nome: string): string {
 }
 
 function humanizar(nome: string): string {
-  const t = nome.replace(/_id$/, '').replace(/_/g, ' ');
-  return t.charAt(0).toUpperCase() + t.slice(1);
+  return rotuloDoValor(nome.replace(/_id$/, ''));
 }
 
 function rotuloDaColuna(c: ColunaMeta): string {
   if (ROTULOS[c.coluna]) return ROTULOS[c.coluna]!;
   const doComentario = c.comentario.trim();
-  if (doComentario && doComentario.length <= 60 && !/[.;:(]/.test(doComentario)) return doComentario;
+  // Comentário que começa em minúscula é a lista dos valores gravados ("entrada, saida ou ambos"), não o rótulo.
+  if (doComentario && doComentario.length <= 60 && !/^[a-z]|[.;:(]/.test(doComentario)) return doComentario;
   return humanizar(c.coluna);
 }
 

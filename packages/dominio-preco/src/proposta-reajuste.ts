@@ -173,7 +173,7 @@ export function proporReajuste(
   else if (ctx.data > ctx.hoje && !ctx.vigenciaFuturaPermitida)
     veto(
       'data-futura',
-      `Vigência futura (${ctx.data}) só com decisão do faturamento registrada (DP-33); o padrão é a data de hoje (${ctx.hoje}).`,
+      `Vigência futura (${ctx.data}) só com decisão do faturamento registrada; o padrão é a data de hoje (${ctx.hoje}).`,
     );
   if (itens.length === 0) veto('sem-itens', 'Nenhum item na proposta.');
   if (itens.length > TETO_ITENS_PROPOSTA)
@@ -290,7 +290,7 @@ export function proporReajuste(
   if (ctx.tabela === TABELA_PERCENTUAL_A_CONFIRMAR)
     alerta(
       'percentual-a-confirmar',
-      `O significado do percentual por procedimento da tabela ${ctx.tabela} está "a confirmar" com o faturamento (DP-33).`,
+      `O significado do percentual por procedimento da tabela ${ctx.tabela} está "a confirmar" com o faturamento.`,
     );
   if (pedido.modo === 'percentual') {
     const comComp = linhas.filter((l) => l.atuais && totalComponentes(l.atuais) !== l.atuais.ch);

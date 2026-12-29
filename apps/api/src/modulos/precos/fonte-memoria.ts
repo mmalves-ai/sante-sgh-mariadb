@@ -334,7 +334,7 @@ export class FontePrecosMemoria implements FontePrecos {
   tiss(_c: CtxPrecos, cod: number) {
     return Promise.resolve({
       configurado: cod !== 50,
-      valores: { COD_CON_TISS: `SINT${cod}`, VERSAO_TISS: '4.01.00', GNGINR: 5 },
+      valores: { codigoPrestador: `SINT${cod}`, codigoContratado: `CONTR${cod}` },
       parametros: [{ codigo: 1, nome: 'PARÂMETRO TISS SINTÉTICO', padrao: 'S' }],
     });
   }

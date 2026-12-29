@@ -130,7 +130,7 @@ test.describe('Escores, classificação de pacientes e índices de UTI @M45 @M45
     await expect(med.getByTestId('tela-indices-uti')).toBeVisible();
     await med.getByTestId('ui-abrir-25001').click();
     await expect(med.getByTestId('ui-paciente')).toContainText('UTI-01');
-    await expect(med.getByTestId('ui-saps3')).toContainText('DP-20');
+    await expect(med.getByTestId('ui-saps3')).toContainText('decisão da coordenação da UTI');
     const v: Record<string, string> = {
       TEMP: '39,2',
       PAS: '95',

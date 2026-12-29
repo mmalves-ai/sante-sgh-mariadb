@@ -52,7 +52,9 @@ describe('chaves de liberação da operadora (regra 1)', () => {
       'certificado',
       'aprovacao',
     ]);
-    expect(recursoDesligado('operadora.mensagens')?.prerequisitos[0]?.descricao).toMatch(/DP-44/);
+    expect(recursoDesligado('operadora.mensagens')?.prerequisitos[0]?.descricao).toMatch(
+      /encarregado de dados/,
+    );
     expect(recursoDesligado('operadora.interface')?.decisao).toMatch(/M56-F8/);
   });
 

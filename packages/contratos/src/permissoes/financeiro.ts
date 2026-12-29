@@ -193,7 +193,7 @@ const PERMISSOES_DO_MODULO: readonly DeclaracaoPermissao[] = [
   p('financeiro.nfse.ler', 'Consultar as NFS-e de saída'),
   p(
     'financeiro.nfse.emitir',
-    'Emitir NFS-e (fora de produção, o simulador; emissão real depois da DP-38)',
+    'Emitir NFS-e (fora de produção, o simulador; emissão real depois das respostas do setor fiscal)',
 
     { criticidade: 'sensivel' },
   ),
@@ -236,13 +236,13 @@ const PERMISSOES_DO_MODULO: readonly DeclaracaoPermissao[] = [
     },
   ),
   p('financeiro.dmed.ler', 'Consultar as DMED geradas'),
-  p('financeiro.dmed.gerar', 'Gerar a DMED (arquivo, não enviado até a DP-38)', {
+  p('financeiro.dmed.gerar', 'Gerar a DMED (arquivo, não enviado até as respostas do setor fiscal)', {
     criticidade: 'sensivel',
   }),
   p('financeiro.reinf.ler', 'Consultar as EFD-REINF geradas (R-2000 e R-4000)'),
   p(
     'financeiro.reinf.gerar',
-    'Gerar a EFD-REINF (arquivo, não enviado até a DP-38)',
+    'Gerar a EFD-REINF (arquivo, não enviado até as respostas do setor fiscal)',
 
     { criticidade: 'sensivel' },
   ),

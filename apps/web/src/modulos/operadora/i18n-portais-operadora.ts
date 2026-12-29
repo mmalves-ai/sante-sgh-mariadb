@@ -7,7 +7,7 @@ export const mensagensPortaisOperadora = {
     'A operadora convida a conta de cada portal, acompanha as solicitações que chegam por eles e processa os lotes de exclusão enviados pela contratante.',
   somenteLeitura: 'Somente leitura: gravar exige a permissão de editar beneficiários.',
   canalDesligado:
-    'Mensagens aos titulares (e-mail e SMS) pela plataforma estão desligadas ({decisao}): o aviso fica registrado como não enviado.',
+    'Mensagens aos titulares (e-mail e SMS) pela plataforma estão desligadas até o encarregado de dados aprovar a base legal: o aviso fica registrado como não enviado.',
   abas: { contas: 'Contas dos portais', solicitacoes: 'Solicitações', lotes: 'Lotes de exclusão' },
   portal: 'Portal',
   portais: { beneficiario: 'Beneficiário', contratante: 'Empresa contratante', corretor: 'Corretor' },

@@ -52,13 +52,13 @@ export function necessidadeFachada(
     return {
       situacao: 'necessaria',
       motivo:
-        'O banco do estabelecimento está em UTF-8 e a API de integração original segue como está (DP-8): a fachada atende os Squads.',
+        'O banco do estabelecimento está em UTF-8 e a API de integração original segue como está: a fachada atende os Squads.',
     };
   if (ensaioUtf8Concluido)
     return {
       situacao: 'necessaria',
       motivo:
-        'A conversão para UTF-8 foi ensaiada na cópia; antes da janela, a fachada precisa atender as operações que os Squads usam (DP-8).',
+        'A conversão para UTF-8 foi ensaiada na cópia; antes da janela, a fachada precisa atender as operações que os Squads usam.',
     };
   return {
     situacao: 'nao-necessaria',

@@ -205,7 +205,7 @@ async function processar(l: LoteExclusao): Promise<void> {
     <p>{{ t('ajuda') }}</p>
     <SanteAlerta
       v-if="canal.data.value && !canal.data.value.ligado"
-      :texto="t('canalDesligado', { decisao: canal.data.value.decisao })"
+      :texto="t('canalDesligado')"
       variante="info"
       data-testid="portais-canal"
     />

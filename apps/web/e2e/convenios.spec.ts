@@ -69,8 +69,11 @@ test.describe('Convênios, contratos e tabelas de preço @M12', () => {
       // O contrato do modelo próprio não tem código de significado incerto: os campos aparecem sem a marca.
       if (aba === 'tiss')
         await expect(
-          page.getByTestId('painel-tiss').getByRole('row').filter({ hasText: 'Versão TISS' }),
-        ).toContainText('4.01.00');
+          page
+            .getByTestId('painel-tiss')
+            .getByRole('row')
+            .filter({ hasText: 'Código do prestador na operadora' }),
+        ).toContainText('SINT');
       await expect(page.getByTestId('a-confirmar')).toHaveCount(0);
       if (aba === 'cadastro' || aba === 'tiss') await semViolacaoAxe(page, `contrato: ${aba}`);
     }

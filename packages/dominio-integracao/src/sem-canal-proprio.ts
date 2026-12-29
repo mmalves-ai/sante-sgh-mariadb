@@ -76,7 +76,7 @@ export function podeEnviarAoPaciente(c: {
   if (!c.ligado)
     return {
       pode: false,
-      motivo: 'O envio ao paciente está desligado até a base legal da comunicação (DP-44 a).',
+      motivo: 'O envio ao paciente está desligado até a base legal da comunicação.',
     };
   if (!c.endereco) return { pode: false, motivo: 'Endereço da API da Hal-AI não configurado.' };
   let host: string;

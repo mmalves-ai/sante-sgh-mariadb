@@ -36,7 +36,7 @@ export const CANAIS_OIE: readonly DefinicaoCanalOie[] = [
     canal: 'oie-classificacao-adt',
     versao: '1.0.0',
     descricao:
-      'Admissão no pronto atendimento para a classificação de risco externa (só se a DP-16 confirmar e o gatilho em uso for desligado para ela).',
+      'Admissão no pronto atendimento para a classificação de risco externa (só se a TI e a diretoria clínica confirmarem e o gatilho em uso for desligado para ela).',
     mensagem: 'ADT^A04',
     direcao: 'saida',
     destino: 'Classificação de risco externa',

@@ -475,7 +475,7 @@ describe('índices de UTI', () => {
     expect(d.configuracao.variaveis).toHaveLength(109);
     expect(d.configuracao.impressao).toBe((await comImpressao(CONFIGURACAO_INDICES_SINTETICA)).impressao);
     expect(d.gravacao).toMatchObject({ ligada: true, registrar: true, validar: true });
-    expect(d.saps3.motivo).toMatch(/DP-20/);
+    expect(d.saps3.motivo).toMatch(/decisão da coordenação da UTI/);
     const sepse = categoriasDoTipo(d.configuracao, 'nao-cirurgico').find((c) => c.nome === 'Sepse')!;
     const r = await a.post(med, '/pep/uti/indices', {
       ...UM,

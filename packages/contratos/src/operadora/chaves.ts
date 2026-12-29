@@ -49,8 +49,7 @@ export const CHAVES_FATIA_OPERADORA = [
     prerequisitos: [
       {
         tipo: 'aprovacao',
-        descricao:
-          'Base legal das mensagens ao beneficiário aprovada pelo encarregado de dados (DP-44, parte a)',
+        descricao: 'Base legal das mensagens ao beneficiário aprovada pelo encarregado de dados',
         responsavel: 'encarregado de dados (DPO)',
       },
     ],

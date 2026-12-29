@@ -12,7 +12,7 @@ export const PARAMETROS_REPASSE: readonly DefinicaoParametro[] = [
     chave: 'repasse.douradoMetaPct',
     modulo: 'repasse',
     descricao:
-      'Meta de acerto do teste dourado do repasse (itens recalculados iguais ao gravado), em %; a aprovar até a DP-33',
+      'Meta de acerto do teste dourado do repasse (itens recalculados iguais ao gravado), em %; a aprovar com o faturamento',
     tipo: 'inteiro',
     padrao: '97',
     niveis: ['estabelecimento', 'rede'],

@@ -57,7 +57,7 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
       {
         tipo: 'aprovacao',
         descricao:
-          'O serviço de terapias em série existe no estabelecimento (DP-32: quimioterapia, terapias) e as cadeiras e salas estão cadastradas com a complexidade, a duração e a faixa etária conferidas pela coordenação do serviço.',
+          'O serviço de terapias em série existe no estabelecimento (quimioterapia, terapias) e as cadeiras e salas estão cadastradas com a complexidade, a duração e a faixa etária conferidas pela coordenação do serviço.',
         responsavel: 'diretoria clínica e coordenação do serviço de terapias',
       },
     ],
@@ -109,7 +109,7 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
       {
         tipo: 'aprovacao',
         descricao:
-          'Conferência modelo a modelo pelos chave-usuários médico e enfermeiro: o registro gravado abre, aparece e imprime corretamente em todas as telas do prontuário (DP-3).',
+          'Conferência modelo a modelo pelos chave-usuários médico e enfermeiro: o registro gravado abre, aparece e imprime corretamente em todas as telas do prontuário.',
         responsavel: 'responsável técnico',
       },
     ],
@@ -146,7 +146,7 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
       {
         tipo: 'aprovacao',
         descricao:
-          'Hora de fechamento do censo definida pela coordenação de leitos e conferência do censo calculado com o mapa de leitos (DP-3).',
+          'Hora de fechamento do censo definida pela coordenação de leitos e conferência do censo calculado com o mapa de leitos.',
         responsavel: 'coordenação de leitos',
       },
     ],
@@ -161,7 +161,7 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
     prerequisitos: [
       {
         tipo: 'contrato',
-        descricao: 'Servidor da cópia diária de produção configurado (DP-15: no deploy).',
+        descricao: 'Servidor da cópia diária de produção configurado (na instalação).',
         responsavel: 'dono do projeto',
       },
       {
@@ -185,7 +185,7 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
       {
         tipo: 'aprovacao',
         descricao:
-          'Conferência na cópia pelos chave-usuários do call center e da recepção ambulatorial: marcar, encaixar, desfazer, cancelar e remarcar por estas telas e conferir a mesma agenda aberta no balcão da recepção, e o inverso (DP-3).',
+          'Conferência na cópia pelos chave-usuários do call center e da recepção ambulatorial: marcar, encaixar, desfazer, cancelar e remarcar por estas telas e conferir a mesma agenda aberta no balcão da recepção, e o inverso.',
         responsavel: 'responsável técnico',
       },
     ],
@@ -276,7 +276,7 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
       {
         tipo: 'aprovacao',
         descricao:
-          'Turno simulado na cópia com guichês nos dois sistemas: a senha emitida aqui aparece na fila do outro e vice-versa, nenhuma numeração repetida no dia, a ordem de prioridade e as obrigatoriedades conferidas com o supervisor da recepção (DP-3).',
+          'Turno simulado na cópia com guichês nos dois sistemas: a senha emitida aqui aparece na fila do outro e vice-versa, nenhuma numeração repetida no dia, a ordem de prioridade e as obrigatoriedades conferidas com o supervisor da recepção.',
         responsavel: 'responsável técnico',
       },
     ],
@@ -295,13 +295,13 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
       {
         tipo: 'aprovacao',
         descricao:
-          'Conferência na cópia pelo chave-usuário da central de exames: marcar, cancelar e remarcar por estas telas e abrir a mesma marcação no balcão do outro sistema (completa, com o prontuário), e o inverso (DP-3).',
+          'Conferência na cópia pelo chave-usuário da central de exames: marcar, cancelar e remarcar por estas telas e abrir a mesma marcação no balcão do outro sistema (completa, com o prontuário), e o inverso.',
         responsavel: 'responsável técnico',
       },
       {
         tipo: 'aprovacao',
         descricao:
-          'Correção do serviço de integração que hoje grava o exame sem a marcação e cancela com a situação de confirmado (DP-8), pedida à equipe responsável pela integração.',
+          'Correção do serviço de integração que hoje grava o exame sem a marcação e cancela com a situação de confirmado, pedida à equipe responsável pela integração.',
         responsavel: 'dono do projeto',
       },
     ],
@@ -318,7 +318,7 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
       {
         tipo: 'aprovacao',
         descricao:
-          'Conferência na cópia pela secretaria do bloco e pela coordenação do centro cirúrgico: agendar, mover e cancelar por estas telas e conferir o mapa e o histórico no outro sistema; tentar sobrepor pelo outro sistema e ver o alerta aqui (DP-3).',
+          'Conferência na cópia pela secretaria do bloco e pela coordenação do centro cirúrgico: agendar, mover e cancelar por estas telas e conferir o mapa e o histórico no outro sistema; tentar sobrepor pelo outro sistema e ver o alerta aqui.',
         responsavel: 'responsável técnico',
       },
     ],
@@ -334,7 +334,7 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
       {
         tipo: 'aprovacao',
         descricao:
-          'Conferência na cópia pela coordenação do centro cirúrgico: registrar o ato por esta tela e abrir a mesma cirurgia no outro sistema (procedimentos, equipe e tempos), e a conta do paciente sem lançamento novo (DP-3).',
+          'Conferência na cópia pela coordenação do centro cirúrgico: registrar o ato por esta tela e abrir a mesma cirurgia no outro sistema (procedimentos, equipe e tempos), e a conta do paciente sem lançamento novo.',
         responsavel: 'responsável técnico',
       },
     ],
@@ -353,7 +353,7 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
       {
         tipo: 'aprovacao',
         descricao:
-          'Conferência pelos chave-usuários médicos, farmacêutico clínico e nutricionista: a prescrição feita no novo abre no outro sistema com os mesmos itens, doses, vias, frequências e horários, a farmácia a vê para dispensar e a suspensão aparece nos dois (DP-3).',
+          'Conferência pelos chave-usuários médicos, farmacêutico clínico e nutricionista: a prescrição feita no novo abre no outro sistema com os mesmos itens, doses, vias, frequências e horários, a farmácia a vê para dispensar e a suspensão aparece nos dois.',
         responsavel: 'responsável técnico',
       },
     ],
@@ -390,7 +390,7 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
       {
         tipo: 'aprovacao',
         descricao:
-          'Conferência na cópia da ficha aberta aqui: o atendimento e a conta aparecem como se tivessem sido gravados pelo outro sistema, e o lançamento de procedimento extra com o faturamento olhando a conta (DP-33).',
+          'Conferência na cópia da ficha aberta aqui: o atendimento e a conta aparecem como se tivessem sido gravados pelo outro sistema, e o lançamento de procedimento extra com o faturamento olhando a conta.',
         responsavel: 'responsável técnico',
       },
     ],
@@ -475,7 +475,7 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
       {
         tipo: 'aprovacao',
         descricao:
-          'Inventário de onde se laudam hoje os exames de imagem (sistema externo, arquivo ou texto livre: DP-16): os setores que laudam no outro sistema usam o editor daqui; os laudos externos ficam onde estão.',
+          'Inventário de onde se laudam hoje os exames de imagem (sistema externo, arquivo ou texto livre): os setores que laudam no outro sistema usam o editor daqui; os laudos externos ficam onde estão.',
         responsavel: 'TI do hospital e diretoria clínica',
       },
     ],
@@ -688,7 +688,7 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
       {
         tipo: 'aprovacao',
         descricao:
-          'Escopo do acesso do médico externo aprovado pelo encarregado de dados (DP-43; proposta: só os pedidos em que ele é o solicitante).',
+          'Escopo do acesso do médico externo aprovado pelo encarregado de dados (proposta: só os pedidos em que ele é o solicitante).',
         responsavel: 'encarregado de dados (DPO)',
       },
     ],
@@ -799,7 +799,7 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
     prerequisitos: [
       {
         tipo: 'aprovacao',
-        descricao: 'Decisão da DP-21: o hospital tem agência transfusional própria.',
+        descricao: 'Decisão registrada: o hospital tem agência transfusional própria.',
         responsavel: 'diretoria clínica',
       },
     ],
@@ -817,7 +817,7 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
       {
         tipo: 'aprovacao',
         descricao:
-          'Escopo do portal do médico externo aprovado pelo encarregado de dados (DP-43: só a produção, o repasse e as cirurgias em que ele é o cirurgião, com o paciente mascarado) e o fluxo do pedido de cirurgia aceito pela coordenação do bloco cirúrgico.',
+          'Escopo do portal do médico externo aprovado pelo encarregado de dados (só a produção, o repasse e as cirurgias em que ele é o cirurgião, com o paciente mascarado) e o fluxo do pedido de cirurgia aceito pela coordenação do bloco cirúrgico.',
         responsavel: 'encarregado de dados (DPO) e coordenação do bloco cirúrgico',
       },
     ],
@@ -903,7 +903,7 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
       {
         tipo: 'aprovacao',
         descricao:
-          'A etiqueta de dose da farmácia (M29) e a política de checagem por código de barras decididas (DP-26), com a compra dos leitores.',
+          'A etiqueta de dose da farmácia (M29) e a política de checagem por código de barras decididas, com a compra dos leitores.',
         responsavel: 'enfermagem e farmácia',
       },
     ],
@@ -986,7 +986,7 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
       {
         tipo: 'aprovacao',
         descricao:
-          'Conferência na cópia de admitir, transferir e dar alta aqui: a internação, a conta e o leito aparecem como se tivessem sido gravados pelo outro sistema, com o faturamento olhando a conta e a guia (DP-33).',
+          'Conferência na cópia de admitir, transferir e dar alta aqui: a internação, a conta e o leito aparecem como se tivessem sido gravados pelo outro sistema, com o faturamento olhando a conta e a guia.',
         responsavel: 'responsável técnico',
       },
     ],
@@ -1457,15 +1457,14 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
     prerequisitos: [
       {
         tipo: 'contrato',
-        descricao:
-          'Provedor de certificado em nuvem contratado e cadastrado, com o segredo no cofre (DP-22).',
+        descricao: 'Provedor de certificado em nuvem contratado e cadastrado, com o segredo no cofre.',
         responsavel: 'diretoria administrativa e TI',
       },
       {
         tipo: 'aprovacao',
         // Um pré-requisito por tipo (SGH_CFG_PREREQUISITO casa pelo tipo): a aprovação junta as três condições.
         descricao:
-          'Política de assinatura por tipo de documento aprovada pela diretoria clínica e pelo jurídico (DP-22), autorização do dono para a integração em produção, documento assinado aberto no outro sistema sem diferença e teste de invasão do verificador público sem achado crítico ou alto.',
+          'Política de assinatura por tipo de documento aprovada pela diretoria clínica e pelo jurídico, autorização do dono para a integração em produção, documento assinado aberto no outro sistema sem diferença e teste de invasão do verificador público sem achado crítico ou alto.',
         responsavel: 'diretoria clínica, jurídico e responsável técnico',
       },
     ],
@@ -1560,8 +1559,7 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
     prerequisitos: [
       {
         tipo: 'aprovacao',
-        descricao:
-          'Analisadores e parceiros do primeiro canal real definidos com o laboratório e a TI (DP-17).',
+        descricao: 'Analisadores e parceiros do primeiro canal real definidos com o laboratório e a TI.',
         responsavel: 'laboratório e TI',
       },
     ],
@@ -1612,7 +1610,7 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
       {
         tipo: 'aprovacao',
         descricao:
-          'Integração confirmada pela TI e pela diretoria clínica (DP-16) e o gatilho em uso desligado para ela.',
+          'Integração confirmada pela TI e pela diretoria clínica e o gatilho em uso desligado para ela.',
         responsavel: 'TI e diretoria clínica',
       },
     ],
@@ -1627,7 +1625,7 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
     prerequisitos: [
       {
         tipo: 'aprovacao',
-        descricao: 'Base legal da comunicação com o paciente definida pelo encarregado de dados (DP-44 a).',
+        descricao: 'Base legal da comunicação com o paciente definida pelo encarregado de dados.',
         responsavel: 'encarregado de dados (DPO)',
       },
     ],
@@ -1645,7 +1643,7 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
       ? [
           {
             tipo: 'contrato',
-            descricao: `Contrato de dados de conteúdo de preços (${c.titulo}) vigente (DP-36)`,
+            descricao: `Contrato de dados de conteúdo de preços (${c.titulo}) vigente`,
             responsavel: 'diretoria administrativa',
           },
         ]
@@ -1734,8 +1732,7 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
     prerequisitos: [
       {
         tipo: 'aprovacao',
-        descricao:
-          'Conferência pelo supervisor do faturamento das regras e dos pacotes cadastrados (DP-33.6).',
+        descricao: 'Conferência pelo supervisor do faturamento das regras e dos pacotes cadastrados.',
         responsavel: 'faturamento',
       },
     ],
@@ -1823,7 +1820,7 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
       {
         tipo: 'aprovacao',
         descricao:
-          'Conferência pelos chave-usuários do repasse (cap-15 §15.3.1): o lançamento e o RPA do novo abertos nas telas de repasse do outro sistema e o título do RPA visto no contas a pagar; a meta do teste dourado aprovada (DP-33).',
+          'Conferência pelos chave-usuários do repasse (cap-15 §15.3.1): o lançamento e o RPA do novo abertos nas telas de repasse do outro sistema e o título do RPA visto no contas a pagar; a meta do teste dourado aprovada.',
         responsavel: 'repasse',
       },
     ],
@@ -1880,7 +1877,7 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
     chave: 'financeiro.fiscal',
     titulo: 'Fiscal e exportação contábil',
     descricao:
-      'NFS-e de saída, DMED, EFD-REINF (gerados, não enviados até a DP-38) e o lote contábil ao sistema do contador.',
+      'NFS-e de saída, DMED, EFD-REINF (gerados, não enviados até as respostas do setor fiscal) e o lote contábil ao sistema do contador.',
     decisao: 'POL-3 e ficha do M32 (seção 12)',
     marco: 'M32',
     prerequisitos: [
@@ -1893,7 +1890,7 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
       {
         tipo: 'aprovacao',
         descricao:
-          'Emissão real de NFS-e e envio de DMED e EFD-REINF só depois das respostas do fiscal (DP-38), com o certificado no cofre e a autorização do dono registrada em ESTADO.md › Autorizações; fora de produção, o simulador.',
+          'Emissão real de NFS-e e envio de DMED e EFD-REINF só depois das respostas do fiscal, com o certificado no cofre e a autorização do dono registrada em ESTADO.md › Autorizações; fora de produção, o simulador.',
         responsavel: 'fiscal e contabilidade',
       },
     ],
@@ -2171,13 +2168,13 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
     chave: 'suprimentos.avaliacao',
     titulo: 'Avaliação farmacêutica da prescrição',
     descricao:
-      'Fila priorizada (alto risco e antimicrobiano), regras automáticas, decisão e intervenção ao prescritor, só no novo até a DP-25.',
+      'Fila priorizada (alto risco e antimicrobiano), regras automáticas, decisão e intervenção ao prescritor, só neste sistema até a decisão da farmácia clínica.',
     decisao: 'POL-3, DP-25 e ficha do M29 (seção 12)',
     marco: 'M29',
     prerequisitos: [
       {
         tipo: 'aprovacao',
-        descricao: 'Escopo da validação farmacêutica decidido pela farmácia clínica (DP-25).',
+        descricao: 'Escopo da validação farmacêutica decidido pela farmácia clínica.',
         responsavel: 'farmácia clínica',
       },
     ],
@@ -2260,7 +2257,7 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
       {
         tipo: 'aprovacao',
         descricao:
-          'Protocolo de produção publicado pela diretoria clínica (Manchester com a licença registrada ou ACCR próprio, DP-18) e o de-para cor → prioridade clínica aprovado pela enfermagem.',
+          'Protocolo de produção publicado pela diretoria clínica (Manchester com a licença registrada ou ACCR próprio) e o de-para cor → prioridade clínica aprovado pela enfermagem.',
         responsavel: 'diretoria clínica e enfermagem',
       },
       {
@@ -2344,7 +2341,7 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
       {
         tipo: 'aprovacao',
         descricao:
-          'Comissão de prontuário nomeada para revisar e aprovar os formulários novos (DP-27), com a apresentação das famílias de modelos decidida.',
+          'Comissão de prontuário nomeada para revisar e aprovar os formulários novos, com a apresentação das famílias de modelos decidida.',
         responsavel: 'comissão de prontuário e responsável técnico',
       },
     ],
@@ -2405,14 +2402,14 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
     chave: 'portaria.biometria',
     titulo: 'Identificação biométrica e facial na portaria',
     descricao:
-      'Identificação do visitante por biometria ou reconhecimento facial na portaria e na catraca. Sem ela, o crachá ou a etiqueta com o documento e a foto (DP-45).',
+      'Identificação do visitante por biometria ou reconhecimento facial na portaria e na catraca. Sem ela, o crachá ou a etiqueta com o documento e a foto.',
     decisao: 'POL-3 e DP-45 (biometria só com a decisão do encarregado de dados com a TI)',
     marco: 'M50',
     prerequisitos: [
       {
         tipo: 'aprovacao',
         descricao:
-          'Decisão da DP-45: base legal do dado biométrico (LGPD, art. 11), relatório de impacto e o prazo de retenção aprovados pelo encarregado de dados com a TI.',
+          'Decisão sobre a biometria: base legal do dado biométrico (LGPD, art. 11), relatório de impacto e o prazo de retenção aprovados pelo encarregado de dados com a TI.',
         responsavel: 'encarregado de dados (DPO) e TI',
       },
     ],
@@ -2449,7 +2446,7 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
       {
         tipo: 'aprovacao',
         descricao:
-          'Faixas dos escores e cuidados preventivos aprovados pela gerência de enfermagem, os índices de UTI conferidos pela coordenação da UTI (DP-20) e um plantão de UTI simulado na cópia com o NEWS2, o APACHE II e a classificação.',
+          'Faixas dos escores e cuidados preventivos aprovados pela gerência de enfermagem, os índices de UTI conferidos pela coordenação da UTI e um plantão de UTI simulado na cópia com o NEWS2, o APACHE II e a classificação.',
         responsavel: 'gerência de enfermagem e coordenação da UTI',
       },
     ],
@@ -2468,7 +2465,7 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
       {
         tipo: 'aprovacao',
         descricao:
-          'Demanda confirmada pela diretoria clínica (DP-32) e o exame de um paciente conferido pelo oftalmologista chave-usuário na cópia (acuidade, pressão e exames complementares).',
+          'Demanda confirmada pela diretoria clínica e o exame de um paciente conferido pelo oftalmologista chave-usuário na cópia (acuidade, pressão e exames complementares).',
         responsavel: 'diretoria clínica e oftalmologista chave-usuário',
       },
     ],
@@ -2484,7 +2481,7 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
       {
         tipo: 'aprovacao',
         descricao:
-          'Serviço de quimioterapia confirmado pela diretoria clínica (DP-32), protocolos institucionais revisados pelo oncologista responsável e a farmácia clínica com a dupla checagem conferida em um ciclo na cópia.',
+          'Serviço de quimioterapia confirmado pela diretoria clínica, protocolos institucionais revisados pelo oncologista responsável e a farmácia clínica com a dupla checagem conferida em um ciclo na cópia.',
         responsavel: 'diretoria clínica, oncologista responsável e farmácia clínica',
       },
     ],
@@ -2500,7 +2497,7 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
       {
         tipo: 'aprovacao',
         descricao:
-          'Serviço de obstetrícia confirmado pela diretoria clínica (DP-32) e um trabalho de parto simulado conferido pelo obstetra e pela enfermagem obstétrica na cópia.',
+          'Serviço de obstetrícia confirmado pela diretoria clínica e um trabalho de parto simulado conferido pelo obstetra e pela enfermagem obstétrica na cópia.',
         responsavel: 'diretoria clínica e obstetra chave-usuário',
       },
     ],
@@ -2516,7 +2513,7 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
       {
         tipo: 'aprovacao',
         descricao:
-          'Lactário confirmado pela nutrição (DP-32), a validade das fórmulas do serviço definida e a produção de um dia conferida com as etiquetas impressas e lidas.',
+          'Lactário confirmado pela nutrição, a validade das fórmulas do serviço definida e a produção de um dia conferida com as etiquetas impressas e lidas.',
         responsavel: 'nutricionista chave-usuária do lactário',
       },
     ],
@@ -2572,7 +2569,7 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
       {
         tipo: 'contrato',
         descricao:
-          'API da central de regulação do estado confirmada (DP-29), com o credenciamento do hospital e o ambiente de homologação da central.',
+          'API da central de regulação do estado confirmada, com o credenciamento do hospital e o ambiente de homologação da central.',
         responsavel: 'NIR, diretoria clínica e TI',
       },
     ],
@@ -2636,7 +2633,7 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
       {
         tipo: 'aprovacao',
         descricao:
-          'DP-42 (compartilhamento entre os estabelecimentos) registrada pelo encarregado de dados e pelo jurídico, permitindo o pseudônimo comum.',
+          'Regra de compartilhamento entre os estabelecimentos registrada pelo encarregado de dados e pelo jurídico, permitindo o pseudônimo comum.',
         responsavel: 'encarregado de dados e jurídico',
       },
     ],
@@ -2655,7 +2652,7 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
       {
         tipo: 'aprovacao',
         descricao:
-          'Regra de compartilhamento do prontuário entre os estabelecimentos da rede decidida e registrada (DP-42: prontuário compartilhado ou acesso cruzado sob regra).',
+          'Regra de compartilhamento do prontuário entre os estabelecimentos da rede decidida e registrada (prontuário compartilhado ou acesso cruzado sob regra).',
         responsavel: 'DPO e jurídico',
       },
       {
@@ -2679,7 +2676,7 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
       {
         tipo: 'aprovacao',
         descricao:
-          'Formulários do bloco (avaliação pré-anestésica, ficha anestésica em resumo e recuperação) publicados e conferidos no prontuário pelo anestesista chave-usuário (DP-3).',
+          'Formulários do bloco (avaliação pré-anestésica, ficha anestésica em resumo e recuperação) publicados e conferidos no prontuário pelo anestesista chave-usuário.',
         responsavel: 'anestesista chave-usuário',
       },
       {
@@ -2703,7 +2700,7 @@ export const RECURSOS_DESLIGADOS: readonly RecursoDesligado[] = [
       {
         tipo: 'aprovacao',
         descricao:
-          'Lista de itens (versão 1, da OMS e do protocolo do Ministério da Saúde) aprovada pelo núcleo de segurança do paciente e o formulário do checklist conferido no prontuário (DP-31 e DP-27).',
+          'Lista de itens (versão 1, da OMS e do protocolo do Ministério da Saúde) aprovada pelo núcleo de segurança do paciente e o formulário do checklist conferido no prontuário.',
         responsavel: 'núcleo de segurança do paciente',
       },
       {
