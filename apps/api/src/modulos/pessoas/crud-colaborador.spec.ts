@@ -338,12 +338,26 @@ describe('alteração do dependente com versão (W0-06)', () => {
         servico.alterarDependente(sessao(h), {
           vinculo: v,
           dependente: r.id,
-          desde: '2026-10-01',
+          desde: '2026-09-30',
           dependenteSalarioFamilia: true,
           motivo: MOT,
         }),
       ),
     ).toMatchObject({ status: 409, codigo: 'desde-antes-da-versao' });
+    // No mesmo dia do início a versão em vigor é corrigida, sem abrir outra, e o histórico guarda o valor anterior.
+    const mesmoDia = await servico.alterarDependente(sessao(h), {
+      vinculo: v,
+      dependente: r.id,
+      desde: '2026-10-01',
+      nome: 'FILHO SINTETICO CORRIGIDO',
+      motivo: MOT,
+    });
+    expect(mesmoDia.id).toBe(r.id);
+    const corrigida = await servico.ficha(sessao(h), v);
+    expect(corrigida.dependentes).toEqual([
+      expect.objectContaining({ id: r.id, desde: '2026-10-01', nome: 'FILHO SINTETICO CORRIGIDO' }),
+    ]);
+    expect(corrigida.correcoes).toHaveLength(2);
   });
 
   it('recusa: nada a alterar, data futura, antes do nascimento; o CPF trocado vale mesmo com o mesmo final', async () => {

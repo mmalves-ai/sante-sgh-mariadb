@@ -6,6 +6,7 @@
 // inteiro quando a função falha. A sequência do número começa em 500.001 na memória (a da autorização em memória é outra
 // e começa em 1: os números não se cruzam na sessão sintética). Nada vai ao banco. A trilha da memória é registrada pela
 // API (como na rede).
+import { instanteNoFuso } from '../exames/relogio.js';
 import {
   FUNCOES_PORTAL_PRESTADOR,
   ORIGENS_ATENDIMENTO_OPERADORA,
@@ -49,10 +50,8 @@ export const DOMINIOS_ATENDIMENTO_SINTETICOS: DominiosAtendimento = {
   tiposAtendimento: opcoes(TIPOS_ATENDIMENTO_PORTAL),
 };
 
-const p2 = (n: number) => String(n).padStart(2, '0');
 function agoraLocal(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
+  return instanteNoFuso();
 }
 
 const recusa = (codigo: string, detail: string, campo?: string) =>

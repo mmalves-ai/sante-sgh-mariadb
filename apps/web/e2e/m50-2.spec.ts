@@ -16,6 +16,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import { semViolacaoAxe, vigiarExternas } from './ajuda.js';
+import { liberarConvitePortal } from './portal-ajuda.js';
 import { escolher } from './combos.js';
 
 const SENHA = 'Sintetico#2026';
@@ -66,6 +67,7 @@ test.describe('portal do paciente, etapa 2: agendar, pré-check-in, pagamento e 
     const externas = vigiarExternas(page);
     await entrar(page, 'SINT.RECEPCAO');
     await page.goto('/cadastros/pacientes/1003');
+    await liberarConvitePortal(page, browser, SENHA);
     await page.getByTestId('conta-portal-convidar').click();
     const codigo = (await page.getByTestId('conta-portal-codigo').innerText()).trim();
 

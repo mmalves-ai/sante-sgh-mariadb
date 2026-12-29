@@ -2,6 +2,7 @@
 // estabelecimento, numa cópia por transação (o erro no meio desfaz tudo). Nada vai ao banco. As regras de banco
 // que importam ao teste também valem aqui: código de curso único, a versão na condição, a inscrição uma vez por turma,
 // a versão do POP única por código, a troca de situação só da vigente, a ciência uma vez por versão e vínculo.
+import { instanteNoFuso } from '../../exames/relogio.js';
 import { ErroOperacao } from '@sgh/nucleo';
 import type {
   CienciaPop,
@@ -63,9 +64,7 @@ const copiar = (s: Estado): Estado => ({
   retratos: [...s.retratos],
 });
 
-const p2 = (x: number) => String(x).padStart(2, '0');
-const local = (d: Date) =>
-  `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`;
+const local = (d: Date) => instanteNoFuso(d).slice(0, 16);
 const conclui = (p: ParticipanteTreinamento) =>
   p.presenca === 'presente' &&
   p.conclusao !== null &&

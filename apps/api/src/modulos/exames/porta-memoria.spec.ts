@@ -2,13 +2,19 @@
 // estabelecimento e a conversão de data e hora civil em instante. Dados SINTÉTICOS.
 import type { ContextoNucleo, ContextoOperacao } from '@sgh/nucleo';
 import { ErroOperacao } from '@sgh/nucleo';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PortaContabilMemoria } from '../contabil/porta-memoria.js';
+import { hojeLocal } from '../operadora/aplicacao/beneficiarios.js';
+import { PortaCargosMemoria } from '../pessoas/cargos/porta-cargos-memoria.js';
+import { PortaFolhaMemoria } from '../pessoas/folha/porta-folha-memoria.js';
 import { PortaExameMemoria } from './porta-memoria.js';
 import {
   civil,
   horaCivil,
+  hojeNoFuso,
   horaDeMinutos,
   instanteCivil,
+  instanteNoFuso,
   minutosDaHora,
   relogioDoEstabelecimento,
   relogioNoFuso,
@@ -108,5 +114,30 @@ describe('porta da agenda de exames em memória', () => {
     });
     expect(canc.total).toBe(1);
     expect((await p.podeGravar(ctx, 'agenda.agendarExameSemProntuario')).pode).toBe(true);
+  });
+});
+
+describe('o dia do hospital às 22h50 com o processo em UTC', () => {
+  // Das 21 h às 24 h de Brasília o dia em UTC já é o seguinte: o dia que a tela propõe e que a regra confere (rescisão,
+  // dependente, faixa salarial, plantão, estorno, carteirinha) é o do hospital.
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2027-01-01T01:50:15Z'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('auxiliares comuns: o dia e o instante no fuso', () => {
+    expect(hojeNoFuso()).toBe('2026-12-31');
+    expect(instanteNoFuso()).toBe('2026-12-31T22:50:15');
+    expect(instanteNoFuso(new Date(), 'America/Manaus')).toBe('2026-12-31T21:50:15');
+  });
+
+  it('pessoas, contabilidade e operadora usam o dia do hospital', async () => {
+    expect((await new PortaFolhaMemoria().relogio()).hoje).toBe('2026-12-31');
+    expect(await new PortaCargosMemoria().hoje()).toBe('2026-12-31');
+    expect(await new PortaContabilMemoria().hoje()).toBe('2026-12-31');
+    expect(hojeLocal()).toBe('2026-12-31');
   });
 });

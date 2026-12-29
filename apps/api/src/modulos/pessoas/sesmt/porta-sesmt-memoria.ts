@@ -2,6 +2,7 @@
 // eSocial (públicos), com poucas linhas; os registros vivem por estabelecimento, numa cópia por transação (o erro no meio
 // desfaz tudo). Nada vai à cópia do banco. As regras de banco que importam ao teste também valem aqui: só inclusão no
 // ocupacional e nas vacinas, versão no acidente, o marco da sorologia uma vez, a assinatura só da entrega pendente.
+import { instanteNoFuso } from '../../exames/relogio.js';
 import { conferirLeituraRepetida } from '@sgh/dominio-pessoas';
 import { ErroOperacao, type LinhaTrilha, recusa } from '@sgh/nucleo';
 import type { GravacaoFeita } from '../../exames/public-api.js';
@@ -67,9 +68,7 @@ const copiar = (s: Estado): Estado => ({
   correcoes: [...s.correcoes],
 });
 
-const p2 = (x: number) => String(x).padStart(2, '0');
-const local = (d: Date) =>
-  `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`;
+const local = (d: Date) => instanteNoFuso(d).slice(0, 16);
 
 /** Domínios do eSocial (rótulos públicos; poucas linhas de cada) para a sessão sintética. */
 export const DOMINIOS_SESMT_SINTETICOS: DominiosSesmt = {

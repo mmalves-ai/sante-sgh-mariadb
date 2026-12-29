@@ -13,6 +13,7 @@
 import { createHmac } from 'node:crypto';
 import { expect, type Page, test } from '@playwright/test';
 import { semViolacaoAxe, vigiarExternas } from './ajuda.js';
+import { liberarConvitePortal } from './portal-ajuda.js';
 import { escolher } from './combos.js';
 
 const SENHA = 'Sintetico#2026';
@@ -51,6 +52,7 @@ test.describe('telemedicina, etapa 4: sala de espera, teleconsulta com o simulad
     const externas = vigiarExternas(page);
     await entrar(page, 'SINT.RECEPCAO');
     await page.goto('/cadastros/pacientes/1003');
+    await liberarConvitePortal(page, browser, SENHA);
     await page.getByTestId('conta-portal-convidar').click();
     const codigo = (await page.getByTestId('conta-portal-codigo').innerText()).trim();
 

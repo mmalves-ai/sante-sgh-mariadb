@@ -2,6 +2,7 @@
 // estabelecimento, numa cópia por transação (o erro no meio desfaz tudo). Nada vai ao banco. Os vínculos e os
 // dependentes vêm da gestão de pessoas em memória. As regras de banco que importam ao teste também valem aqui: vigência
 // única por início, número único do processamento, situação e versão na troca, linha única por vínculo e papel.
+import { hojeNoFuso, instanteNoFuso } from '../../exames/relogio.js';
 import {
   APURACAO_DO_TIPO,
   esquemaParametrosObrigacoes,
@@ -105,9 +106,7 @@ const recusaFechado = () =>
     'O período desta folha está fechado: reabra o fechamento (com motivo) antes de calcular, recalcular ou descartar.',
   );
 
-const p2 = (x: number) => String(x).padStart(2, '0');
-const local = (d: Date) =>
-  `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
+const local = (d: Date) => instanteNoFuso(d);
 
 const PAPEIS_DO_RESUMO = [
   'baseInss',
@@ -468,7 +467,7 @@ export class PortaCalculoFolhaMemoria implements PortaCalculoFolha {
         return o ? obrigacaoSemConteudo(o) : null;
       },
       incluirObrigacao: async (x) => {
-        exigirObrigacaoComGerador(catalogoObrigacoesNa(new Date().toISOString().slice(0, 10)), x.tipo);
+        exigirObrigacaoComGerador(catalogoObrigacoesNa(hojeNoFuso()), x.tipo);
         if (
           s.obrigacoes.some(
             (o) =>
@@ -873,7 +872,7 @@ export class PortaCalculoFolhaMemoria implements PortaCalculoFolha {
   }
   /** O mesmo catálogo oficial versionado da porta própria (não depende do banco). */
   async catalogosObrigacoes(_c?: ContextoCalculoFolha, data?: string): Promise<CatalogoObrigacoesOficiais> {
-    return catalogoObrigacoesNa(data ?? new Date().toISOString().slice(0, 10));
+    return catalogoObrigacoesNa(data ?? hojeNoFuso());
   }
 }
 

@@ -237,7 +237,8 @@ test.describe('folha de pagamento, etapa F7: FGTS Digital e obrigações legais 
     ).toBeVisible({ timeout: 30_000 });
     await page.getByTestId('folha-parametro-novo').click();
     await expect(page.getByTestId('folha-parametro-form')).toBeVisible();
-    await data(page, 'folha-parametro-inicio', admissao);
+    // Um início próprio: outra etapa da folha no mesmo servidor já registra parâmetros no dia da admissão.
+    await data(page, 'folha-parametro-inicio', new Date(admissao.getFullYear(), admissao.getMonth(), 2));
     await escolher(page.getByTestId('folha-parametro-rubrica-campo-salario'), { rotulo: '1 · Salário base' });
     await escolher(page.getByTestId('folha-parametro-rubrica-campo-horaExtra100'), {
       rotulo: '3 · Horas extras 50%',

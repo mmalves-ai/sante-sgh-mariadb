@@ -4,6 +4,7 @@
 // inclusão). A Rede em memória são os outros estabelecimentos que já têm estado aqui; a mesma pessoa é achada pelo HMAC
 // do CPF do vínculo na porta de pessoas em memória. A transação é tudo ou nada (o estado só troca no fim). Nada vai à
 // cópia; nenhum dado real.
+import { instanteNoFuso } from '../../exames/relogio.js';
 import {
   type DependenciaContada,
   type OpcaoDominioEscala,
@@ -144,7 +145,7 @@ const desatualizado = () =>
     'desatualizado',
     'A escala mudou depois que você abriu (outra pessoa gravou). Abra de novo para ver a versão atual.',
   );
-const agora = () => new Date().toISOString().slice(0, 16);
+const agora = () => instanteNoFuso().slice(0, 16);
 const toca = (a: { inicio: string; fim: string }, j: JanelaPlantoes) =>
   a.inicio >= j.inicioDesde && a.inicio < j.ate && a.fim > j.de;
 

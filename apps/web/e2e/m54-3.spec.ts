@@ -92,6 +92,24 @@ async function data(page: Page, testid: string, valor: string): Promise<void> {
   await campo.press('Tab');
 }
 
+/** O teste começa com a contabilidade desligada: outra etapa no mesmo servidor pode tê-la ligado. */
+async function garantirDesligada(page: Page): Promise<void> {
+  await entrar(page, 'SINT.ADMIN');
+  await page.goto('/administracao/liberacao');
+  const cartao = page.getByTestId('recurso-contabil');
+  await expect(cartao).toBeVisible({ timeout: 30_000 });
+  if (!(await cartao.innerText()).includes('Ligada')) return;
+  await page.getByTestId('abrir-contabil').click();
+  const form = page.getByTestId('form-liberacao');
+  await form.getByTestId('opcao-desligar').check();
+  await form.getByLabel('Justificativa').fill('Começo do E2E M54.3 com a contabilidade desligada');
+  await form.getByTestId('liberacao-senha').fill(SENHA);
+  await form.getByTestId('liberacao-aplicar').click();
+  await expect(page.getByTestId('mensagem-liberacao')).toContainText('chave(s) alterada(s)', {
+    timeout: 30_000,
+  });
+}
+
 async function abrirDemonstracoes(page: Page): Promise<void> {
   await (await itemDoMenu(page, 'Balancete, DRE e balanço')).click();
   await expect(page).toHaveURL(/\/contabil\/demonstracoes$/);
@@ -107,6 +125,7 @@ test.describe('controladoria, fatia F3: balancete, razão, diário, DRE, balanç
     const externas = vigiarExternas(page);
 
     // Desligada: as demonstrações e o SPED mostram o motivo (POL-3).
+    await garantirDesligada(page);
     await entrar(page, 'SINT.CONTADOR');
     await abrirDemonstracoes(page);
     await expect(page.getByTestId('contabil-desligada')).toBeVisible({ timeout: 30_000 });

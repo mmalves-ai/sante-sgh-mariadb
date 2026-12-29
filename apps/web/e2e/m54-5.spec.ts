@@ -43,14 +43,21 @@ async function prepararEstrutura(page: Page): Promise<void> {
     [101, { classe: 'produtivo' }],
     [102, { classe: 'produtivo' }],
     [103, { classe: 'produtivo' }],
-    [106, { classe: 'administrativo', ordemRateio: 1, criterio: 'requisicoes' }],
-    [104, { classe: 'auxiliar', ordemRateio: 2, criterio: 'kgRoupa' }],
+    // Os auxiliares primeiro: se outra etapa já deu a ordem 1 à lavanderia, ela é liberada antes da administração.
     [105, { classe: 'auxiliar', ordemRateio: 3, criterio: 'pacienteDia' }],
+    [104, { classe: 'auxiliar', ordemRateio: 2, criterio: 'kgRoupa' }],
+    [106, { classe: 'administrativo', ordemRateio: 1, criterio: 'requisicoes' }],
   ];
+  // Como a tela: cada centro vai com a versão lida (nula no que ainda não foi classificado).
+  const lidos = (await (await page.request.get('/api/custos/centros')).json()) as {
+    centros: { id: number; classificacao: { versao: number } | null }[];
+  };
+  const versaoDe = (id: number) => lidos.centros.find((c) => c.id === id)?.classificacao?.versao ?? null;
   for (const [id, corpo] of cls)
-    expect(await postar(page, `/api/custos/centros/${id}`, { ...corpo, versao: null }), `centro ${id}`).toBe(
-      200,
-    );
+    expect(
+      await postar(page, `/api/custos/centros/${id}`, { ...corpo, versao: versaoDe(id) }),
+      `centro ${id}`,
+    ).toBe(200);
   expect(await postar(page, '/api/custos/estatisticas/coleta', { competencia: COMP })).toBe(201);
   for (const [centro, quantidade] of [
     [101, 300],

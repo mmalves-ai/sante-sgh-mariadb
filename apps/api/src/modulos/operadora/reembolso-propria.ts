@@ -10,6 +10,7 @@
 //     (lancamento_conta_beneficiario, tipo reembolso), na mesma transação.
 // A regra vem do domínio (reembolso.ts); o banco só guarda. Cada gravação é uma operação do Executor (trilha na mesma
 // transação). O escopo é o estabelecimento da sessão (fora, 404).
+import { hojeNoFuso } from '../exames/relogio.js';
 import {
   analisarReembolso,
   type CanalReembolso,
@@ -119,7 +120,7 @@ const naoEncontrado = (o = 'O registro') =>
     `${o} não existe neste estabelecimento.`,
   );
 const situacaoRecusada = (detalhe: string) => recusa('situacao-invalida', detalhe, { campos: ['situacao'] });
-const hojeIso = () => new Date().toISOString().slice(0, 10);
+const hojeIso = () => hojeNoFuso();
 
 // ── entradas e tipos lidos ────────────────────────────────────────────────────────────────────
 

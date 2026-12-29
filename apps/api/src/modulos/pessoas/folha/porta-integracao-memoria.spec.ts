@@ -1,12 +1,13 @@
 // M53.9 (memória do E2E): a integração lê o retorno que a interface com a folha externa (F0) gravou em memória, somado
 // por rubrica, centro e vencimento como `retornoParaTitulosPesSgh` faz na cópia, e marca o lote como lançado.
 import { describe, expect, it } from 'vitest';
+import type { ContextoFolha } from './porta-folha.js';
 import { PortaFolhaMemoria } from './porta-folha-memoria.js';
 import { PortaIntegracaoFolhaMemoria } from './porta-integracao-memoria.js';
 
-const c = { cliente: 'pc', estabelecimento: 1, usuario: null, correlacao: 'teste-folha' };
+const SESSAO = { cliente: 'pc', estabelecimento: 1, usuario: null, correlacao: 'teste-folha' };
 
-async function comRetorno(): Promise<{ folha: PortaFolhaMemoria; id: number }> {
+async function comRetorno(c: ContextoFolha = SESSAO): Promise<{ folha: PortaFolhaMemoria; id: number }> {
   const folha = new PortaFolhaMemoria();
   const id = await folha.gravarSgh(c, {} as never, async (g) => {
     const n = await g.proximoIdLote();
@@ -44,6 +45,16 @@ async function comRetorno(): Promise<{ folha: PortaFolhaMemoria; id: number }> {
 }
 
 describe('integração da folha em memória sobre o retorno da F0', () => {
+  it('sessão sem o id do estabelecimento: a integração acha o retorno que a folha gravou', async () => {
+    const semId = { ...SESSAO, estabelecimento: null } as unknown as ContextoFolha;
+    const { folha, id } = await comRetorno(semId);
+    expect(await new PortaIntegracaoFolhaMemoria(folha).retorno(semId as never, id)).toMatchObject({
+      id,
+      empresa: 1,
+      sentido: 'recebido',
+    });
+  });
+
   it('soma o líquido (vencimento mais cedo), os encargos e os proventos por centro; desconto fica fora', async () => {
     const { folha, id } = await comRetorno();
     const r = folha.retornoParaTitulos('1', id)!;
@@ -68,9 +79,9 @@ describe('integração da folha em memória sobre o retorno da F0', () => {
   it('a integração lê o retorno da folha em memória; sem a folha, só o semeado', async () => {
     const { folha, id } = await comRetorno();
     const comFolha = new PortaIntegracaoFolhaMemoria(folha);
-    expect((await comFolha.retorno(c, id))?.liquido).toBe(460_000);
-    expect(await new PortaIntegracaoFolhaMemoria().retorno(c, id)).toBeNull();
+    expect((await comFolha.retorno(SESSAO, id))?.liquido).toBe(460_000);
+    expect(await new PortaIntegracaoFolhaMemoria().retorno(SESSAO, id)).toBeNull();
     folha.marcarLancado('1', id);
-    expect((await comFolha.retorno(c, id))?.situacao).toBe('lancado');
+    expect((await comFolha.retorno(SESSAO, id))?.situacao).toBe('lancado');
   });
 });

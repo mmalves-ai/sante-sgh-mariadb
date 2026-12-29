@@ -7,6 +7,7 @@
 //   POST operadora/franquia-regras/:op                              operadora.beneficiario.editar   inclui a regra
 //   POST operadora/franquia-regras/regra/:id/encerrar               operadora.beneficiario.editar   fim da vigência
 // Cada gravação vai pela porta própria (Executor do núcleo), com a trilha_auditoria na mesma transação.
+import { hojeNoFuso } from '../exames/relogio.js';
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
 import { PERIODOS_ACUMULO, type PeriodoAcumulo } from '@sgh/dominio-operadora';
 import { z } from 'zod';
@@ -89,10 +90,7 @@ export class RegrasFranquiaController {
     @Query('data') dataEvento: unknown,
     @Req() req: RequisicaoAutorizada,
   ) {
-    const dia =
-      typeof dataEvento === 'string' && dataRe.test(dataEvento)
-        ? dataEvento
-        : new Date().toISOString().slice(0, 10);
+    const dia = typeof dataEvento === 'string' && dataRe.test(dataEvento) ? dataEvento : hojeNoFuso();
     return this.ok(
       this.porta.acumulado(sessaoDe(req).porta, idDaRota(idRegra), idDaConsulta(beneficiario) ?? 0, dia),
     );

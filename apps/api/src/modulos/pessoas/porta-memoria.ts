@@ -4,6 +4,7 @@
 // inclusão) e do bloqueio do M10 (ninguém a si mesmo; o já bloqueado recusa). O bloqueio vale no login sintético (o
 // estado do acesso que a sessão sintética lê). A transação em memória é tudo ou nada (o estado só troca no fim).
 // Nada vai ao banco; nenhum dado real.
+import { hojeNoFuso, instanteNoFuso } from '../exames/relogio.js';
 import { PARENTESCOS_DEPENDENTE } from '@sgh/contratos';
 import { type ContextoOperacao, ErroOperacao } from '@sgh/nucleo';
 import { CONTAS_SINTETICAS, estadoAcessoSintetico, idUsuarioSintetico } from '../acesso/fonte-sintetica.js';
@@ -209,12 +210,8 @@ const recusa = (codigo: string, detalhe: string, campos?: readonly string[]) =>
   new ErroOperacao(409, codigo, 'Operação recusada', detalhe, campos ? { campos } : {});
 const desatualizado = () =>
   recusa('desatualizado', 'O cadastro mudou depois que você abriu (outra pessoa gravou). Abra de novo.');
-const hojeLocal = () => {
-  const d = new Date();
-  const p = (x: number) => String(x).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-};
-const agora = () => new Date().toISOString().slice(0, 19);
+const hojeLocal = () => hojeNoFuso();
+const agora = () => instanteNoFuso();
 
 export class PortaPessoasMemoria implements PortaPessoas {
   readonly destino = 'memoria' as const;
@@ -488,6 +485,19 @@ export class PortaPessoasMemoria implements PortaPessoas {
       versionarDependente: async (d) => {
         const x = s.dependentes.get(d.anterior);
         if (!x || x.vinculo !== d.vinculo || x.ate !== null) throw desatualizado();
+        if (x.desde === d.desde) {
+          s.dependentes.set(x.id, {
+            ...x,
+            nome: d.nome,
+            nascimento: d.nascimento,
+            parentesco: d.parentesco,
+            cpfHmac: d.cpfHmac,
+            cpfCifrado: d.cpfCifrado,
+            dependenteIr: d.dependenteIr,
+            dependenteSalarioFamilia: d.dependenteSalarioFamilia,
+          });
+          return x.id;
+        }
         const vespera = new Date(`${d.desde}T12:00:00Z`);
         vespera.setUTCDate(vespera.getUTCDate() - 1);
         s.dependentes.set(x.id, {

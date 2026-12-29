@@ -70,6 +70,8 @@ export class ServicoRubricas {
     configuracao: FonteConfiguracao | null,
     cache: CacheConfig | null,
     private readonly agora: () => number = Date.now,
+    /** Os cadastros (`modulo.recurso`) que o CRUD genérico tem no banco do cliente; null sem a fonte. */
+    private readonly cadastrosDoBanco: (() => Promise<ReadonlySet<string>>) | null = null,
   ) {
     this.apoio = new ApoioGravacao<never>(
       { chave: CHAVE_RUBRICAS_FOLHA, nome: 'a folha de pagamento', operacoes: {} },
@@ -129,7 +131,11 @@ export class ServicoRubricas {
   }
 
   async apoioTela(s: SessaoCadastro): Promise<ApoioRubricas> {
-    const [dominios, liberacao] = await Promise.all([this.dominios(s), this.apoio.liberacao(s)]);
+    const [dominios, liberacao, noBanco] = await Promise.all([
+      this.dominios(s),
+      this.apoio.liberacao(s),
+      this.cadastrosDoBanco?.() ?? null,
+    ]);
     const podeEditar = s.pode(PERMISSOES_RUBRICAS.editar);
     // A tabela legal grava sem a chave da folha (D-CHAVE-532): o estado dela é à parte, só pelas permissões (o CRUD
     // genérico exige a do cadastro e a do grupo, `pessoas.rubrica.editar`).
@@ -148,8 +154,9 @@ export class ServicoRubricas {
         gravacaoLigada: tabelaEditar,
         motivoDesligada: tabelaEditar ? null : 'Seu perfil não permite alterar as tabelas legais.',
       },
-      // Só os cadastros que o perfil consulta (o CRUD genérico confere de novo cada um).
-      cadastros: CADASTROS_RUBRICAS.filter((c) => s.pode(`${c}.ler`)),
+      // Só os cadastros que existem no banco e que o perfil consulta (o CRUD genérico confere de novo cada um): o que
+      // o modelo não tem abria a tela com "Domínio não encontrado".
+      cadastros: CADASTROS_RUBRICAS.filter((c) => (noBanco?.has(c) ?? true) && s.pode(`${c}.ler`)),
     };
   }
 }

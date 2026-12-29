@@ -3,6 +3,7 @@
 // (documentos com os dígitos calculados, nenhum de pessoa ou empresa real), as mesmas recusas do banco (documento e
 // hospital da Rede únicos, versão vista, substituto credenciado), a mesma paginação por chave e o relógio do processo.
 // A trilha da memória é registrada pela API (como nas outras portas em memória).
+import { hojeNoFuso, instanteNoFuso } from '../exames/relogio.js';
 import {
   CLASSIFICACOES_REDE,
   CONTRATACOES_PRESTADOR,
@@ -150,16 +151,8 @@ export function prestadoresSinteticos(): Prestador[] {
 const recusa = (codigo: string, detalhe: string, campos: string[] = []) =>
   new ErroProblema('recusa-de-negocio', 409, 'Operação recusada', detalhe, { codigo, campos });
 
-const hojeLocal = () => {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-};
-const agoraLocal = () => {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${hojeLocal()}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
-};
+const hojeLocal = () => hojeNoFuso();
+const agoraLocal = () => instanteNoFuso();
 
 /**
  * A leitura pela situação vigente (como a do banco): o descredenciado com a data efetiva no futuro segue credenciado,

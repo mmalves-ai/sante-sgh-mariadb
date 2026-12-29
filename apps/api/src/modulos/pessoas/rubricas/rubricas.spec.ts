@@ -156,6 +156,21 @@ describe('apoio e gravação (POL-3)', () => {
     expect([soEventos.lerRubricas, soEventos.tabelaLegal.ler]).toEqual([true, false]);
     expect(soEventos.cadastros).toEqual(['pessoas.rubrica']);
   });
+  it('cadastro que o banco do cliente não tem não é oferecido (abria com "Domínio não encontrado")', async () => {
+    const servico = (noBanco: string[]) =>
+      new ServicoRubricas(
+        new PortaRubricasMemoria(),
+        new RegistradorTrilhaMemoria(),
+        null,
+        null,
+        Date.now,
+        async () => new Set(noBanco),
+      );
+    expect((await servico(['pessoas.rubrica', 'pessoas.outro']).apoioTela(sessao())).cadastros).toEqual([
+      'pessoas.rubrica',
+    ]);
+    expect((await servico([]).apoioTela(sessao())).cadastros).toEqual([]);
+  });
   it('os domínios ficam em cache curto por estabelecimento', async () => {
     const porta = new PortaRubricasMemoria();
     let lidas = 0;

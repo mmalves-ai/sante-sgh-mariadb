@@ -2,6 +2,7 @@
 // de cada fonte (vínculo, dia de ponto apurado, competência da folha, turma realizada, acidente, censo diário,
 // dimensionamento) por estabelecimento e monta a base do recorte como a porta do banco: período, setor e, no
 // dimensionamento, o último registro do setor até o fim do período. Nada vai a banco.
+import { hojeNoFuso } from '../../exames/relogio.js';
 import type { CategoriaScp, FonteIndicadorPessoas } from '@sgh/contratos';
 import type { SetorIndicador } from '@sgh/dominio-pessoas';
 import type {
@@ -70,7 +71,7 @@ export class PortaIndicadoresPessoasMemoria implements PortaIndicadoresPessoas {
   }
 
   async hoje(): Promise<string> {
-    return this.hojeFixo ?? new Date().toISOString().slice(0, 10);
+    return this.hojeFixo ?? hojeNoFuso();
   }
 
   async setores(c: ContextoIndicadores): Promise<{ codigo: number; rotulo: string }[]> {

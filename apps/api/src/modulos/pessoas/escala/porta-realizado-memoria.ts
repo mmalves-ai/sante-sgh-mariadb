@@ -2,6 +2,7 @@
 // memória (só as publicadas) e o colaborador da gestão de pessoas em memória; o realizado e as tarifas vivem por
 // estabelecimento, numa cópia por transação. O lançamento no repasse é simulado com as mesmas recusas da receita
 // (aprovado, com valor, ainda não lançado, do prestador, na competência, a soma igual ao valor). Nada vai à cópia.
+import { instanteNoFuso } from '../../exames/relogio.js';
 import {
   type RegistroPlantaoParaRealizado,
   type RegistroRealizado,
@@ -41,8 +42,7 @@ const copiar = (s: Estado): Estado => ({
 });
 
 const p2 = (x: number) => String(x).padStart(2, '0');
-const local = (d: Date) =>
-  `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`;
+const local = (d: Date) => instanteNoFuso(d).slice(0, 16);
 const centavos = (v: number) => Math.round(v * 100);
 /** As competências (AAAA-MM) que a janela [de, ate) toca. */
 function competencias(de: string, ate: string): string[] {

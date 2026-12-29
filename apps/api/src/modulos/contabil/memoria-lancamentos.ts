@@ -2,6 +2,7 @@
 // recusas do banco (período encerrado, chave repetida devolve o mesmo lançamento, segundo estorno, partida já
 // conciliada, conciliação desfeita) e as conferências do domínio chamadas como a gravação real as chama. Dados
 // SINTÉTICOS; nada vai à cópia.
+import { instanteNoFuso } from '../exames/relogio.js';
 import type { SituacaoFato, TipoLancamento } from '@sgh/contratos';
 import type {
   ConciliacaoRegistrada,
@@ -27,7 +28,7 @@ type LancamentoMem = LancamentoRegistrado & { partidas: PartidaRegistrada[] };
 
 const recusa = (codigo: string, detalhe: string) =>
   new ErroProblema('recusa-de-negocio', 409, 'Não foi possível gravar', detalhe, { codigo });
-const agora = () => new Date().toISOString().slice(0, 19);
+const agora = () => instanteNoFuso();
 const mesAno = (c: string) => `${c.slice(5, 7)}/${c.slice(0, 4)}`;
 const anterior = (c: string) => {
   const a = Number(c.slice(0, 4));

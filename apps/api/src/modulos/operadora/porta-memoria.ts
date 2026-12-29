@@ -4,6 +4,7 @@
 // memória, com as mesmas recusas do banco (chaves únicas e a versão) e a transação desfeita por inteiro quando a função
 // falha; os domínios (motivos de baixa e de segunda via) são sintéticos; a trilha vai ao registrador da API. Nada vai
 // a banco.
+import { instanteNoFuso } from '../exames/relogio.js';
 import { ErroOperacao } from '@sgh/nucleo';
 import type { RegistradorTrilha } from '../../autorizacao/trilha.js';
 import type { RegistroTrilhaTela } from '../cadastro/tipos.js';
@@ -103,7 +104,7 @@ function sem<T extends object, K extends keyof T>(o: T, ...chaves: K[]): Omit<T,
   return Object.fromEntries(Object.entries(o).filter(([k]) => !chaves.includes(k as K))) as Omit<T, K>;
 }
 
-const agora = () => new Date().toISOString().slice(0, 19);
+const agora = () => instanteNoFuso();
 const recusa = (codigo: string, detail: string, campo?: string) =>
   new ErroOperacao(409, codigo, 'Operação recusada', detail, campo ? { campos: [campo] } : {});
 const desatualizado = () =>

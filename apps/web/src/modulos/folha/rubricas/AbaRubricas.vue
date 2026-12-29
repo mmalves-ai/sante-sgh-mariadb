@@ -243,6 +243,7 @@ const detalhe = computed(() => (aberta.value === null ? null : (porId.value.get(
         </dl>
         <div class="acoes">
           <SanteBotao
+            v-if="props.apoio.cadastros.includes('pessoas.rubrica')"
             :rotulo="
               props.apoio.gravacaoLigada
                 ? t('rubricasFolha.rubricas.alterar')

@@ -29,6 +29,7 @@
 // armazém de arquivos, ligado pela tabela arquivo. Sem armazém configurado, gravar e ler o conteúdo recusam com 503
 // (armazem-indisponivel): nunca um arquivo gerado sem guarda. Ainda fora do modelo: a observação do encerramento (só na
 // trilha) e o NIRE do estabelecimento.
+import { hojeNoFuso } from '../exames/relogio.js';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   type ApuracaoLucroRealEcf,
@@ -1569,7 +1570,7 @@ function gravadorSobre(
         estabelecimento_id: est,
         pessoa_fisica_id: pessoa,
         codigo_qualificacao: s.qualificacao,
-        vigencia_inicio: new Date().toISOString().slice(0, 10),
+        vigencia_inicio: hojeNoFuso(),
         ...valores,
       });
       return { id, novo: true };

@@ -3,6 +3,7 @@
 // as pendências migradas são sintéticos (formato dos reais, nenhum dado de pessoa). As regras de banco que
 // importam ao teste também valem aqui: vigência única por início, ficha única por vínculo com versão, identificador do
 // eSocial único e versão na troca de situação.
+import { instanteNoFuso } from '../../exames/relogio.js';
 import { CATALOGO_EVENTOS_ESOCIAL, NUMERO_GRUPO_ESOCIAL } from '@sgh/contratos';
 import { ErroOperacao } from '@sgh/nucleo';
 import type { GravacaoFeita, TrilhaDaGravacao } from '../../exames/public-api.js';
@@ -60,9 +61,7 @@ const copiar = (s: Estado): Estado => ({
 /** O estado é por cliente e estabelecimento da sessão. */
 const chave = (c: ContextoEsocial) => `${c.cliente}|${c.estabelecimento}`;
 
-const p2 = (x: number) => String(x).padStart(2, '0');
-const local = (d: Date) =>
-  `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
+const local = (d: Date) => instanteNoFuso(d);
 
 /** Empresa sintética com CNPJ de exemplo (dígitos válidos; não é de empresa real conhecida). */
 export const CNPJ_SINTETICO_ESOCIAL = '11222333000181';

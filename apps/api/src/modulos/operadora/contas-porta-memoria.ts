@@ -5,6 +5,7 @@
 // lotes, as guias, os itens e o histórico ficam em memória com as mesmas recusas das (lote e arquivo repetidos,
 // versão vista e situação de partida, item de outro lote, um recurso por guia) e a transação desfeita por inteiro quando
 // a função falha. Nada vai ao banco. A trilha da memória é registrada pela API (como na rede).
+import { instanteNoFuso } from '../exames/relogio.js';
 import { CRITICAS_CONTA, type MotivoGlosaLido } from '@sgh/contratos';
 import { problemasDoParecerDoRecurso, rateioDoAcatado, situacaoDoRecurso } from '@sgh/dominio-operadora';
 import { ErroOperacao } from '@sgh/nucleo';
@@ -44,10 +45,8 @@ export const MOTIVOS_GLOSA_SINTETICOS: readonly MotivoGlosaLido[] = [
     reapresenta: true,
   }));
 
-const p2 = (n: number) => String(n).padStart(2, '0');
 function agoraLocal(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
+  return instanteNoFuso();
 }
 
 const recusa = (codigo: string, detail: string) => new ErroOperacao(409, codigo, 'Operação recusada', detail);

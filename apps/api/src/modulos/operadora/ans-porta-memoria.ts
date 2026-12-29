@@ -5,6 +5,7 @@
 // envios, os itens, o histórico e o complemento do SIB ficam em memória com as mesmas recusas das (enviado sem
 // retorno, substituído que mudou, sequencial e aviso repetidos, versão vista e situação de partida, CCO em uso) e a
 // transação desfeita por inteiro quando a função falha. Nada vai ao banco. A trilha da memória é registrada pela API.
+import { instanteNoFuso } from '../exames/relogio.js';
 import { ErroOperacao } from '@sgh/nucleo';
 import {
   type DadosAtivos,
@@ -54,10 +55,8 @@ export const VALORES_TPS_MEMORIA = [
   { vigencia: '2015-09-01', valorAnual: 5.39, valorTrimestral: 1.3475 },
 ] as const;
 
-const p2 = (n: number) => String(n).padStart(2, '0');
 function agoraLocal(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
+  return instanteNoFuso();
 }
 const recusa = (codigo: string, detail: string) => new ErroOperacao(409, codigo, 'Operação recusada', detail);
 const DESATUALIZADO = () =>

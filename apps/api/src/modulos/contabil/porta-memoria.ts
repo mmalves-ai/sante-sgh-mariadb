@@ -3,6 +3,7 @@
 // de-para da exportação e fatos SINTÉTICOS de duas fontes (nenhum dado de pessoa), as mesmas recusas do banco (código
 // repetido, versão vista, versão de regra concorrente) e o relógio do processo. Nada vai à cópia. A trilha da memória é
 // registrada pela API (como nas outras portas em memória).
+import { hojeNoFuso, instanteNoFuso } from '../exames/relogio.js';
 import { ORIGENS_LANCAMENTO, type SignatarioSped } from '@sgh/contratos';
 import { conferirSignatarioCadastro } from '@sgh/dominio-contabil';
 import type {
@@ -25,11 +26,8 @@ import type { ContextoContabil, GravadorContabil, PedidoDeGravacao, PortaContabi
 const recusa = (codigo: string, detalhe: string) =>
   new ErroProblema('recusa-de-negocio', 409, 'Não foi possível gravar', detalhe, { codigo });
 
-const agora = () => new Date().toISOString().slice(0, 19);
-const hojeLocal = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
+const agora = () => instanteNoFuso();
+const hojeLocal = () => hojeNoFuso();
 
 const conta = (
   codigo: string,

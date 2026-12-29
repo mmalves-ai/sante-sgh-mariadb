@@ -4,6 +4,7 @@
 // linha nova com a anterior), uma correção por versão, a exclusão física recontada (com vínculo: 409) e o retrato
 // guardado. Os vínculos em experiência saem da porta de pessoas (CLT, ativos); o cargo do vínculo e os cursos do PDI se
 // ligam por `ligarCargo` e `ligarCurso`. Na sessão sintética, `treinamento` liga a porta dos treinamentos em memória.
+import { instanteNoFuso } from '../../exames/relogio.js';
 import type { PortaPessoas } from '../porta.js';
 import type { PortaTreinamento } from '../treinamento/porta-treinamento.js';
 import type {
@@ -74,9 +75,7 @@ const novo = (): Estado => ({
 });
 const copiar = (s: Estado): Estado => structuredClone(s);
 
-const p2 = (x: number) => String(x).padStart(2, '0');
-const local = (d: Date) =>
-  `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`;
+const local = (d: Date) => instanteNoFuso(d).slice(0, 16);
 
 function contar(s: Estado, alvo: AlvoDependenciaAvaliacao, id: number): DependenciaContada[] {
   const r: DependenciaContada[] = [];

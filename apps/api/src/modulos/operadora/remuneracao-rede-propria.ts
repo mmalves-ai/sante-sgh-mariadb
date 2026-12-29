@@ -11,6 +11,7 @@
 //   parcela_pagar, retencao_titulo).
 // As regras são do domínio (remuneracao-rede.ts); o banco só guarda. Cada gravação é uma operação do Executor (trilha
 // na mesma transação). Escopo: a operadora ligada ao estabelecimento da sessão; fora dele, 404 sem dizer se existe.
+import { hojeNoFuso } from '../exames/relogio.js';
 import {
   type AdiantamentoCadastro,
   calcularPagamento,
@@ -114,7 +115,7 @@ function exigir(problemas: readonly ProblemaRemuneracao[]): void {
   if (p) throw recusa(p.codigo, p.detalhe, { campos: [...new Set(problemas.map((x) => x.campo))] });
 }
 const esquemaEntrada = z.record(z.string(), z.unknown());
-const hojeIso = () => new Date().toISOString().slice(0, 10);
+const hojeIso = () => hojeNoFuso();
 const opcoesDe = (rs: Record<string, unknown>[]): Opcao[] =>
   rs.map((r) => ({ id: Number(r['id']), rotulo: textoObrigatorio(r['rotulo']) }));
 const num0 = (v: unknown) => numero(v) ?? 0;

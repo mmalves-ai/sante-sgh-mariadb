@@ -2,6 +2,7 @@
 // e os lançamentos do exercício saem dos lançamentos sintéticos da etapa 2 (`LancamentosMemoria`), como as leituras
 // as somas do banco; o arquivo do SPED tem as mesmas recusas (número seguinte, substituição do gerado, recibo e
 // cancelamento só do gerado). A empresa é SINTÉTICA; nada vai à cópia.
+import { instanteNoFuso } from '../exames/relogio.js';
 import type {
   ArquivoSpedRegistrado,
   DiarioPorta,
@@ -21,7 +22,7 @@ type ArquivoMem = ArquivoSpedRegistrado & { conteudoCifrado: string };
 
 const recusa = (codigo: string, detalhe: string) =>
   new ErroProblema('recusa-de-negocio', 409, 'Não foi possível gravar', detalhe, { codigo });
-const agora = () => new Date().toISOString().slice(0, 19);
+const agora = () => instanteNoFuso();
 const semConteudo = (a: ArquivoMem): ArquivoSpedRegistrado => {
   const r: Partial<ArquivoMem> = { ...a };
   delete r.conteudoCifrado;

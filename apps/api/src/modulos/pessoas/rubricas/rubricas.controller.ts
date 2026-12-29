@@ -24,7 +24,9 @@ import {
   CACHE_CONFIG,
   type CacheConfig,
   FONTE_CONFIGURACAO,
+  FONTE_DOMINIOS,
   type FonteConfiguracao,
+  type FonteDominios,
 } from '../../config/public-api.js';
 import { corpo } from '../../exames/public-api.js';
 import { PORTA_RUBRICAS, type PortaRubricas } from './porta-rubricas.js';
@@ -48,8 +50,16 @@ export class RubricasController {
     @Inject(REGISTRADOR_TRILHA) trilha: RegistradorTrilha,
     @Optional() @Inject(FONTE_CONFIGURACAO) configuracao: FonteConfiguracao | null = null,
     @Optional() @Inject(CACHE_CONFIG) cache: CacheConfig | null = null,
+    @Optional() @Inject(FONTE_DOMINIOS) dominios: FonteDominios | null = null,
   ) {
-    this.servico = new ServicoRubricas(porta, trilha, configuracao, cache);
+    this.servico = new ServicoRubricas(
+      porta,
+      trilha,
+      configuracao,
+      cache,
+      Date.now,
+      dominios && (async () => new Set((await dominios.catalogo()).map((d) => `${d.modulo}.${d.recurso}`))),
+    );
   }
 
   @Get('rubricas/apoio')

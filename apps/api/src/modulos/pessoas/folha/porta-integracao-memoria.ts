@@ -2,6 +2,7 @@
 // por vigência, o retorno conferido semeado pelos testes ou lido da folha em memória, o lançamento dos títulos pela ação
 // `incluir-folha` de `financeiro.criarTituloPagar` (com as mesmas recusas: soma, folha repetida e a chave de
 // idempotência) e o custo de pessoal somado dos fatos. Nada de dado pessoal.
+import { instanteNoFuso } from '../../exames/relogio.js';
 import {
   type ApuracaoFolha,
   type CustoPessoalCentro,
@@ -27,6 +28,11 @@ import {
   type TituloFolhaLancado,
 } from './apoio-folha.js';
 import { type RetornoParaTitulos } from './tipos-folha.js';
+
+/** Login de quem grava, como a porta própria devolve (a sessão o põe no contexto; sem ele, o id do usuário). */
+const loginDe = (ctx: ContextoOperacao): string =>
+  (ctx as ContextoOperacao & { login?: string }).login ??
+  (ctx.usuario === null ? 'sistema' : String(ctx.usuario));
 
 /** A chave do estado em memória: o estabelecimento da sessão (a mesma que a folha em memória usa). */
 export const chaveMemoria = (c: ContextoIntegracaoFolha): string => String(c.estabelecimento ?? 0);
@@ -75,9 +81,7 @@ const novo = (): Estado => ({
   idem: new Map(),
 });
 
-const p2 = (x: number) => String(x).padStart(2, '0');
-const local = (d: Date) =>
-  `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
+const local = (d: Date) => instanteNoFuso(d);
 
 /** Credores sintéticos do de-para (o banco pagador, a previdência, o FGTS, a receita e o sindicato). */
 export const CREDORES_SINTETICOS: readonly { codigo: number; nome: string }[] = [
@@ -205,7 +209,7 @@ export class PortaIntegracaoFolhaMemoria implements PortaIntegracaoFolha {
       liquido: e.liquido,
       encargos: e.encargos,
       total,
-      lancadoPor: ctx.usuario === null ? 'sistema' : String(ctx.usuario),
+      lancadoPor: loginDe(ctx),
       lancadoEm: this.agora(),
     });
     for (const [i, t] of e.titulos.entries())

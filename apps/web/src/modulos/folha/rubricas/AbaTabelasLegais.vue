@@ -9,12 +9,15 @@ import { useQuery } from '@tanstack/vue-query';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import MensagemErro from '../../../casca/MensagemErro.vue';
-import { lerTabelasLegais } from './api-rubricas.js';
+import { lerApoioRubricas, lerTabelasLegais } from './api-rubricas.js';
 import { dataBr, percentual, reais } from './comum-rubricas.js';
 
 const props = defineProps<{ competencia: string }>();
 const emit = defineEmits<{ abrirCadastro: [] }>();
 const { t } = useI18n();
+// O mesmo apoio que a tela já leu: sem o cadastro da tabela legal no banco, o botão não aparece.
+const apoio = useQuery({ queryKey: ['folha', 'rubricas', 'apoio'], queryFn: lerApoioRubricas });
+const temCadastro = computed(() => !!apoio.data.value?.cadastros.includes('pessoas.tabelaLegalFolha'));
 const consulta = useQuery({
   queryKey: computed(() => ['folha', 'tabelas-legais', props.competencia]),
   queryFn: () => lerTabelasLegais(props.competencia),
@@ -182,7 +185,7 @@ const textoConferencia = (c: ConferenciaTabelaLegal) =>
       <ul data-testid="tabelas-vigencias">
         <li v-for="x in dados.vigencias" :key="x">{{ dataBr(x) }}</li>
       </ul>
-      <div class="acoes">
+      <div v-if="temCadastro" class="acoes">
         <SanteBotao
           variante="secundario"
           :rotulo="t('rubricasFolha.tabelas.abrirCadastro')"

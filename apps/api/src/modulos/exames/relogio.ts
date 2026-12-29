@@ -34,6 +34,17 @@ export function relogioDoEstabelecimento(
   return relogioNoFuso(fuso, agora);
 }
 
+/** O dia de hoje ("AAAA-MM-DD") no fuso do estabelecimento: das 21 h às 24 h o dia em UTC já é o seguinte. */
+export function hojeNoFuso(agora: Date = new Date(), fuso: string = FUSO_PADRAO): string {
+  return relogioNoFuso(fuso, agora).hoje;
+}
+
+/** O instante na hora do estabelecimento, "AAAA-MM-DDTHH:MM:SS" (o processo roda em UTC). */
+export function instanteNoFuso(agora: Date = new Date(), fuso: string = FUSO_PADRAO): string {
+  const r = relogioNoFuso(fuso, agora);
+  return `${r.hoje}T${r.hora}:${String(agora.getUTCSeconds()).padStart(2, '0')}`;
+}
+
 function formatador(fuso: string): Intl.DateTimeFormat {
   return new Intl.DateTimeFormat('en-CA', {
     timeZone: fuso,

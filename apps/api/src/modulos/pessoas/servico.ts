@@ -1127,10 +1127,11 @@ export class ServicoPessoas {
       throw recusaRegra('desde-antes-do-nascimento', 'A alteração não pode valer antes do nascimento.', [
         'desde',
       ]);
-    if (d.desde && diasEntre(d.desde, e.desde) <= 0)
+    // No mesmo dia do início a versão em vigor é corrigida (o valor anterior fica no histórico); antes dele, recusa.
+    if (d.desde && diasEntre(d.desde, e.desde) < 0)
       throw recusaRegra(
         'desde-antes-da-versao',
-        `A versão atual vale desde ${d.desde}: a alteração precisa valer depois dessa data.`,
+        `A versão atual vale desde ${d.desde}: a alteração não pode valer antes dessa data.`,
         ['desde'],
       );
     const r = await this.apoio.sgh(

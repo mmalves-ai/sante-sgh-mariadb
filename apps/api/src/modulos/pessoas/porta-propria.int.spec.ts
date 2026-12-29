@@ -640,7 +640,20 @@ describe.skipIf(SEM_BANCO)('porta própria da gestão de pessoas (MariaDB, clien
         } as Parameters<GravadorPessoas['versionarDependente']>[0]),
       );
     // A alteração não vale antes da versão em vigor; vínculo de outro estabelecimento não acha.
-    expect(await codigo(versao('2025-01-01'))).toBe('desde-antes-da-versao');
+    expect(await codigo(versao('2024-12-31'))).toBe('desde-antes-da-versao');
+    // No mesmo dia do início corrige a própria versão, sem abrir outra (o dependente incluído hoje se corrige hoje).
+    expect(Number(await versao('2025-01-01', { dependenteSalarioFamilia: true, parentesco: '03' }))).toBe(
+      anterior,
+    );
+    expect(
+      await nucleo.lerSomente({ cliente: CLIENTE, correlacao: 'conf-dep-dia' }, (l) =>
+        l.uma(
+          `SELECT dependente_salario_familia AS sf, data_fim_dependencia AS fim, dependente_anterior_id AS ant
+             FROM dependente WHERE id = ?`,
+          [anterior],
+        ),
+      ),
+    ).toMatchObject({ sf: 1, fim: null, ant: null });
     expect(await codigo(versao('2026-03-01', { vinculo: m.vinculo2 }))).toBe('desatualizado');
     const nova = Number(await versao('2026-03-01'));
     const linhas = await nucleo.lerSomente({ cliente: CLIENTE, correlacao: 'conf-dep-v' }, (l) =>
@@ -664,7 +677,7 @@ describe.skipIf(SEM_BANCO)('porta própria da gestão de pessoas (MariaDB, clien
         Number(x['versao']),
       ]),
     ).toEqual([
-      [anterior, null, '2025-01-01', '2026-02-28', 1, '03', 2],
+      [anterior, null, '2025-01-01', '2026-02-28', 1, '03', 3],
       [nova, anterior, '2026-03-01', null, 1, '99', 1],
     ]);
     expect(Number(linhas[0]!['alterado_por'])).toBe(m.rh);

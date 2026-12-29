@@ -5,6 +5,7 @@
 // aqui: nome único, versão otimista, a versão encerra a anterior na véspera, a exclusão recontada (com vínculo: 409) e o
 // retrato guardado. O CBO e os conselhos são sintéticos (códigos públicos da CBO). `ligarColaborador` simula o vínculo
 // de trabalho de um colaborador no cargo.
+import { instanteNoFuso } from '../../exames/relogio.js';
 import { ErroOperacao, recusa } from '@sgh/nucleo';
 import type { TrilhaDaGravacao } from '../../exames/public-api.js';
 import type {
@@ -98,9 +99,7 @@ const localDe = (s: Estado, estabelecimento: number | null): Local => {
 const todos = <K extends keyof Local>(s: Estado, k: K): Local[K][number][] =>
   [...s.locais.values()].flatMap((l) => l[k] as Local[K][number][]);
 
-const p2 = (x: number) => String(x).padStart(2, '0');
-const local = (d: Date) =>
-  `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`;
+const local = (d: Date) => instanteNoFuso(d).slice(0, 16);
 const vespera = (dia: string): string => {
   const d = new Date(`${dia}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() - 1);

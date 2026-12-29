@@ -345,6 +345,15 @@ describe('tela das rubricas (M53.2)', () => {
     expect(w.find('[data-testid="dominio-abrir"]').text()).toBe('1|Salário sintético');
     w.unmount();
   });
+  it('cadastro das rubricas fora do banco: o detalhe não oferece o que abriria com erro', async () => {
+    simular(rotaPadrao({ extra: { cadastros: ['pessoas.tabelaLegalFolha'] } }));
+    const w = montar();
+    await flushPromises();
+    await w.find('[data-testid="rubrica-detalhe-1"]').trigger('click');
+    expect(w.find('[data-testid="rubrica-detalhe"]').exists()).toBe(true);
+    expect(w.find('[data-testid="rubrica-alterar"]').exists()).toBe(false);
+    w.unmount();
+  });
   it('gravação desligada: o detalhe leva a "Ver no cadastro"', async () => {
     simular(rotaPadrao({ ligada: false }));
     const w = montar();

@@ -9,6 +9,7 @@
 //   POST operadora/limites-utilizacao-avaliacao                       operadora.autorizacao.ler       sem gravar
 //   POST operadora/limites-utilizacao-consumo                         operadora.autorizacao.registrar grava o consumo
 // Cada gravação vai pela porta própria (Executor do núcleo), com a trilha_auditoria na mesma transação.
+import { hojeNoFuso } from '../exames/relogio.js';
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
 import { ABRANGENCIAS_LIMITE, ACOES_EXCEDENTE, UNIDADES_PERIODO_LIMITE } from '@sgh/dominio-operadora';
 import { z } from 'zod';
@@ -165,7 +166,7 @@ export class LimitesUtilizacaoController {
     @Query('data') dataSaldo: unknown,
     @Req() req: RequisicaoAutorizada,
   ) {
-    const d = typeof dataSaldo === 'string' && dataSaldo ? dataSaldo : new Date().toISOString().slice(0, 10);
+    const d = typeof dataSaldo === 'string' && dataSaldo ? dataSaldo : hojeNoFuso();
     return this.ok(() => this.porta.saldo(sessaoDe(req).porta, idDaRota(benef), d));
   }
 

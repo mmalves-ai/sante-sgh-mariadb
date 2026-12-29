@@ -7,6 +7,7 @@
 // duplo), expira sozinha e nunca vale nas telas internas: dá a permissão `operadora.portal.acessar` só às funções que o
 // credenciamento liberou, sempre sobre o prestador da conta (nada vem da tela sobre quem é o prestador). Tudo exige a
 // chave `operadora.portalPrestador`; pedir e cancelar autorização exigem também a `operadora.autorizacao`.
+import { instanteNoFuso } from '../exames/relogio.js';
 import { createHash, randomBytes } from 'node:crypto';
 import {
   type AbrirProtocoloPortalEntrada,
@@ -141,10 +142,7 @@ const prestadorDescredenciado = (): ErroProblema =>
     { codigo: 'prestador-descredenciado' },
   );
 
-const iso = (d: Date) => {
-  const p2 = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
-};
+const iso = (d: Date) => instanteNoFuso(d);
 
 export class ServicoPortalPrestador {
   private readonly sessoes = new Map<string, SessaoPortalPrestadorInterna>();

@@ -4,6 +4,7 @@
 // banco, nunca do pedido: o contrato herda a do produto e o beneficiário, a do contrato (regra 3: a operadora é empresa
 // distinta, e um registro de uma operadora não aponta para outra). Dado pessoal (CPF, nascimento, mãe) só na ficha, que
 // é leitura auditada; a lista mostra o CPF mascarado. A ligação com o paciente do hospital é só o ID (regra 8).
+import { hojeNoFuso } from '../../exames/relogio.js';
 import {
   type BeneficiarioEntrada,
   type BeneficiarioFicha,
@@ -71,10 +72,9 @@ const T = {
 const naoEncontrado = (o: string) =>
   new ErroProblema('nao-encontrado', 404, `${o} não encontrado`, `${o} não existe nesta operadora.`);
 
-/** Data de hoje (AAAA-MM-DD) no fuso do servidor. */
+/** Data de hoje (AAAA-MM-DD) no fuso do estabelecimento (o servidor roda em UTC). */
 export function hojeLocal(agora = new Date()): string {
-  const p = (x: number) => String(x).padStart(2, '0');
-  return `${agora.getFullYear()}-${p(agora.getMonth() + 1)}-${p(agora.getDate())}`;
+  return hojeNoFuso(agora);
 }
 
 export const operadoraDto = (o: DadosOperadora): OperadoraEmpresa => ({

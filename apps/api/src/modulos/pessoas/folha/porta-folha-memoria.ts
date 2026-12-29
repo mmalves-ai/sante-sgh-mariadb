@@ -3,6 +3,7 @@
 // o conselho vêm da gestão de pessoas em memória; os domínios são sintéticos (rótulos de produto). As regras de banco que
 // importam ao teste também valem aqui: a situação esperada na troca, a versão na alteração do afastamento, o resumo uma
 // vez por colaborador e rubrica.
+import { instanteNoFuso } from '../../exames/relogio.js';
 import { EVENTOS_FOLHA, type TipoEncargoFolha } from '@sgh/contratos';
 import { ErroOperacao, type LinhaTrilha } from '@sgh/nucleo';
 import {
@@ -51,9 +52,7 @@ const copiar = (s: Estado): Estado => ({
   afastamentos: s.afastamentos.map((x) => ({ ...x })),
 });
 
-const p2 = (x: number) => String(x).padStart(2, '0');
-const local = (d: Date) =>
-  `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
+const local = (d: Date) => instanteNoFuso(d);
 const semVinculos = (l: LoteFolhaCompleto): LoteDaFolha => ({
   id: l.id,
   empresa: l.empresa,
@@ -85,8 +84,10 @@ export class PortaFolhaMemoria implements PortaFolha {
   constructor(private readonly pessoas: PortaPessoas | null = null) {}
 
   private e(c: ContextoFolha): Estado {
-    let s = this.estados.get(String(c.estabelecimento));
-    if (!s) this.estados.set(String(c.estabelecimento), (s = novo()));
+    // Sem o id do estabelecimento (sessão em memória), a mesma chave que a integração usa para achar o retorno.
+    const chave = String(c.estabelecimento ?? 0);
+    let s = this.estados.get(chave);
+    if (!s) this.estados.set(chave, (s = novo()));
     return s;
   }
 
@@ -206,7 +207,7 @@ export class PortaFolhaMemoria implements PortaFolha {
     };
     void agora;
     const r = await fn(g);
-    this.estados.set(String(c.estabelecimento), s);
+    this.estados.set(String(c.estabelecimento ?? 0), s);
     return r;
   }
 

@@ -1029,10 +1029,10 @@ export class PortaPessoasPropria implements PortaPessoas {
         );
         if (!x) throw desatualizado();
         const inicio = dataIso(x.data_inicio_dependencia);
-        if (inicio !== null && inicio >= d.desde)
+        if (inicio !== null && inicio > d.desde)
           throw recusa(
             'desde-antes-da-versao',
-            `A versão atual vale desde ${inicio}: a alteração precisa valer depois.`,
+            `A versão atual vale desde ${inicio}: a alteração não pode valer antes.`,
             {
               campos: ['desde'],
             },
@@ -1044,6 +1044,34 @@ export class PortaPessoasPropria implements PortaPessoas {
           throw recusa('cpf-ilegivel', 'O CPF do dependente não decifra com a chave deste ambiente.');
         if (cpf && d.cpfHmac && this.cifra.hmac(cpf) !== d.cpfHmac)
           throw recusa('cpf-ilegivel', 'O CPF do dependente não confere com a chave de busca.');
+        const cpfRepetido = (y: unknown): never => {
+          if (restricaoUnicaViolada(y) === 'uq_dependente_colaborador_cpf_vigente')
+            throw recusa('cpf-repetido', 'Este CPF já é de outro dependente deste colaborador.', {
+              campos: ['cpf'],
+            });
+          throw y;
+        };
+        const outros = d.parentesco === PARENTESCO_OUTROS ? PARENTESCOS_DEPENDENTE[PARENTESCO_OUTROS] : null;
+        if (inicio === d.desde) {
+          // No mesmo dia não há período anterior a guardar: a versão em vigor é corrigida, com a trilha e o histórico.
+          await alterarAuditado(
+            e,
+            'dependente',
+            Number(x.id),
+            Number(x.versao),
+            {
+              nome: d.nome,
+              cpf,
+              data_nascimento: d.nascimento,
+              tipo_dependente_codigo_esocial_id: tipo,
+              descricao_dependencia: outros,
+              dependente_irrf: d.dependenteIr,
+              dependente_salario_familia: d.dependenteSalarioFamilia,
+            },
+            carimboDe(c),
+          ).catch(cpfRepetido);
+          return Number(x.id);
+        }
         await alterarAuditado(
           e,
           'dependente',
@@ -1071,7 +1099,7 @@ export class PortaPessoasPropria implements PortaPessoas {
               cpf,
               d.nascimento,
               tipo,
-              d.parentesco === PARENTESCO_OUTROS ? PARENTESCOS_DEPENDENTE[PARENTESCO_OUTROS] : null,
+              outros,
               d.dependenteIr,
               d.dependenteSalarioFamilia,
               d.desde,
@@ -1079,13 +1107,7 @@ export class PortaPessoasPropria implements PortaPessoas {
               c.usuario,
             ],
           )
-          .catch((y: unknown) => {
-            if (restricaoUnicaViolada(y) === 'uq_dependente_colaborador_cpf_vigente')
-              throw recusa('cpf-repetido', 'Este CPF já é de outro dependente deste colaborador.', {
-                campos: ['cpf'],
-              });
-            throw y;
-          });
+          .catch(cpfRepetido);
       },
       registrarCorrecao: async ({ vinculo, ...x }) => {
         if (!(await releitura(vinculo))) throw desatualizado();

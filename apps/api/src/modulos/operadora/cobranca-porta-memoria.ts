@@ -3,6 +3,7 @@
 // cobranças, os itens e os reajustes ficam aqui, com as mesmas recusas do banco (a mensalidade única por contrato e
 // competência, o reajuste vigente único, a versão vista e a situação) e a transação desfeita por inteiro quando a
 // função falha. Nada vai ao banco.
+import { instanteNoFuso } from '../exames/relogio.js';
 import { ErroOperacao } from '@sgh/nucleo';
 import {
   type DadosBaseMensalidade,
@@ -81,7 +82,7 @@ interface Estado {
   seq: Record<string, number>;
 }
 
-const agora = () => new Date().toISOString().slice(0, 19);
+const agora = () => instanteNoFuso();
 const recusa = (codigo: string, detail: string) => new ErroOperacao(409, codigo, 'Operação recusada', detail);
 const desatualizada = () =>
   recusa(

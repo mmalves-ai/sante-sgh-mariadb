@@ -17,6 +17,7 @@
 //     EFD-Reinf, DCTFWeb e FGTS Digital vigentes; SEFIP, CAGED e RAIS encerradas, sem gerador). Não depende de carga no
 //     banco: nunca fica pendente.
 // Sem o armazenamento de arquivos configurado, gravar e baixar o arquivo recusam com 503 (falha fechada).
+import { hojeNoFuso } from '../../exames/relogio.js';
 import type { SituacaoFerias, SituacaoObrigacao, TipoObrigacao, TotaisObrigacao } from '@sgh/contratos';
 import { APURACAO_DA_OBRIGACAO } from '@sgh/contratos';
 import {
@@ -573,7 +574,7 @@ export function gravadorFolhaObrigacoes(
       daSessao(x.empresa);
       // O gravador também recusa a obrigação encerrada (SEFIP, CAGED, RAIS) ou sem gerador no catálogo do dia: a trava
       // não depende de o chamador ser o serviço (409 obrigacao-encerrada; as gravadas ficam para histórico).
-      exigirObrigacaoComGerador(catalogoObrigacoesNa(new Date().toISOString().slice(0, 10)), x.tipo);
+      exigirObrigacaoComGerador(catalogoObrigacoesNa(hojeNoFuso()), x.tipo);
       if (!/^[0-9a-f]{64}$/.test(x.resumo))
         throw recusa('resumo-invalido', 'O resumo do arquivo tem de ser o SHA-256 em hexadecimal.');
       const competencia = periodoNoBanco(x.tipo, x.periodo);

@@ -10,6 +10,7 @@
 //   (os lançamentos de eliminação), transacao_intercompanhia (fica eliminada na rodada) e saldo_consolidado_mensal
 //   (o saldo por conta gerencial, por estabelecimento de origem e o total consolidado com as eliminações).
 // As somas vêm das partidas gravadas (partida_contabil) dos lançamentos dos membros até a competência.
+import { hojeNoFuso } from '../exames/relogio.js';
 import {
   apurarConsolidacao,
   conferirApuracaoConsolidacao,
@@ -514,7 +515,7 @@ const salvarGrupo = definirOperacao<z.infer<typeof esquemaGrupo>, ResultadoOpera
       grupo = g.id;
     }
     const atuais = await membrosDe(tx, grupo);
-    const hoje = new Date().toISOString().slice(0, 10);
+    const hoje = hojeNoFuso();
     const novos = new Map(e.membros.map((m) => [m.estabelecimento, m]));
     let saiu = 0;
     for (const a of atuais) {

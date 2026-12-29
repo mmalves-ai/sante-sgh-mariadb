@@ -98,8 +98,14 @@ test.describe('Classificação de risco no PA @M44 @M44.1 @fase5', () => {
     const externas = vigiarExternas(page);
     await entrar(page, 'SINT.ENFERMEIRO.PA');
     // A enfermeira lê os protocolos, mas não publica (o editor é da diretoria clínica).
+    // O servidor pode já ter versões publicadas por outra etapa: a lista mostra exatamente as que existem.
+    const lidas = (await (await page.request.get('/api/pa/protocolos')).json()) as
+      { id: number; versao: number }[] | { itens: { id: number; versao: number }[] };
+    const publicadas = Array.isArray(lidas) ? lidas : lidas.itens;
+    const proxima = Math.max(0, ...publicadas.map((v) => v.versao)) + 1;
     await page.goto('/administracao/pa/protocolos');
-    await expect(page.getByTestId('protocolos-nenhum')).toBeVisible();
+    if (publicadas.length === 0) await expect(page.getByTestId('protocolos-nenhum')).toBeVisible();
+    else await expect(page.locator('[data-testid^="versao-"]')).toHaveCount(publicadas.length);
     await expect(page.getByTestId('protocolo-editor')).toHaveCount(0);
 
     // O editor estruturado da diretoria clínica: a regra por campo, operador e valor; o simulador propõe a cor pela
@@ -125,7 +131,7 @@ test.describe('Classificação de risco no PA @M44 @M44.1 @fase5', () => {
     // A fila: quem chegou e não foi classificado.
     await page.goto('/pa/classificacao');
     await expect(page.getByTestId('tela-fila-classificacao')).toBeVisible();
-    await expect(page.getByTestId('fila-protocolo')).toContainText('versão 1');
+    await expect(page.getByTestId('fila-protocolo')).toContainText(`versão ${proxima}`);
     const item = page
       .getByTestId('fila-aguardando')
       .locator('[data-testid^="fila-"]')

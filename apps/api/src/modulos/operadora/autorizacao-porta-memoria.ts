@@ -5,6 +5,7 @@
 // em memória com as mesmas recusas das (versão vista e situação de partida, protocolo e senha únicos, um auditor
 // ativo por operadora) e a transação desfeita por inteiro quando a função falha. Nada vai ao banco. A trilha da memória é
 // registrada pela API (como na rede).
+import { instanteNoFuso } from '../exames/relogio.js';
 import {
   ORIGENS_ATENDIMENTO_OPERADORA,
   SITUACOES_GUIA_OPERADORA,
@@ -75,10 +76,8 @@ const CIDS_SINTETICOS: Readonly<Record<string, string>> = {
   I10: 'Hipertensão (sintético)',
 };
 
-const p2 = (n: number) => String(n).padStart(2, '0');
 function agoraLocal(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
+  return instanteNoFuso();
 }
 
 const recusa = (codigo: string, detail: string, campo?: string) =>

@@ -3,6 +3,7 @@
 // por transação (o erro no meio desfaz tudo). Nada vai ao banco. As regras de banco que importam ao teste também
 // valem aqui: só inclusão no arquivo, nas marcações, na trilha do período e no banco; a mesma marcação do mesmo relógio
 // uma vez; o mesmo arquivo uma vez; a decisão só do ajuste pendente, com a versão, por outra pessoa.
+import { instanteNoFuso } from '../../exames/relogio.js';
 import { CLASSES_HORA, DESTINOS_BANCO, EVENTOS_FOLHA, INICIOS_BANCO } from '@sgh/contratos';
 import { ErroOperacao } from '@sgh/nucleo';
 import { idUsuarioSintetico } from '../../acesso/fonte-sintetica.js';
@@ -68,9 +69,7 @@ const copiar = (s: Estado): Estado => ({
   outbox: [...s.outbox],
 });
 
-const p2 = (x: number) => String(x).padStart(2, '0');
-const local = (d: Date) =>
-  `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`;
+const local = (d: Date) => instanteNoFuso(d).slice(0, 16);
 const opcoes = (o: Readonly<Record<number, string>>) =>
   Object.entries(o).map(([k, v]) => ({ codigo: Number(k), nome: v }));
 

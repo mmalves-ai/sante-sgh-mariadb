@@ -15,6 +15,7 @@ import { envTeste, SENHA } from '../../sessao/teste.spec-util.js';
 import { cnpjSintetico } from './rede-porta-memoria.js';
 import { moduloOperadora } from './modulo.js';
 import { cursorPrestador, lerCursorPrestador } from './rede.controller.js';
+import { hojeNoFuso } from '../exames/relogio.js';
 
 const env: Record<string, string> = { ...envTeste, AMBIENTE: 'dev', API_MODULOS: 'config,operadora' };
 const trilha = new RegistradorTrilhaMemoria();
@@ -71,11 +72,7 @@ const CPF = '52998224725';
 const CNPJ = cnpjSintetico('900000990001');
 const CNPJ_HOSP = cnpjSintetico('900000980001');
 
-const hoje = () => {
-  const d = new Date();
-  const p = (x: number) => String(x).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-};
+const hoje = () => hojeNoFuso();
 const somaDias = (iso: string, d: number) => {
   const x = new Date(`${iso}T00:00:00Z`);
   x.setUTCDate(x.getUTCDate() + d);

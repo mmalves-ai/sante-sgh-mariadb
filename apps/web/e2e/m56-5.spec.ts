@@ -188,6 +188,7 @@ test.describe('operadora própria, etapa 5: autorização de guias e auditoria m
       await page.goto('/operadora/autorizacoes');
       await expect(page.getByTestId('aut-totais')).toBeVisible({ timeout: 30_000 });
       await semViolacaoAxe(page, '/operadora/autorizacoes');
+      let protocoloAnterior = '';
       const registrar = async (
         tipo: string,
         extra: (f: ReturnType<Page['getByTestId']>) => Promise<void>,
@@ -204,8 +205,11 @@ test.describe('operadora própria, etapa 5: autorização de guias e auditoria m
         await extra(f);
         await f.getByTestId('aut-gravar').click();
         await expect(page.getByTestId('aut-mensagem')).toContainText('Pedido registrado com o protocolo');
+        // A mensagem e a ficha do pedido anterior ficam na tela até o novo chegar: o protocolo tem de ser outro.
+        await expect(page.getByTestId('aut-ficha-protocolo')).not.toHaveText(protocoloAnterior || 'nenhum');
         await expect(page.getByTestId('aut-ficha-protocolo')).toHaveText(/^\d{20}$/);
-        return (await page.getByTestId('aut-ficha-protocolo').textContent())?.trim() ?? '';
+        protocoloAnterior = (await page.getByTestId('aut-ficha-protocolo').textContent())?.trim() ?? '';
+        return protocoloAnterior;
       };
       const sadt = await registrar('SP/SADT', async (f) => {
         await f.getByLabel('Buscar procedimento (código ou nome)').fill('hemograma');
