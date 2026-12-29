@@ -216,7 +216,7 @@ async function simularCentral(page: Page, e: Estado): Promise<void> {
       e.metas.push({
         id,
         atendimento: Number(corpo.atendimento),
-        data: new Date().toISOString().slice(0, 10),
+        data: new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date()),
         categoria: String(corpo.categoria),
         descricao: String(corpo.descricao),
         prazoEm: String(corpo.prazoEm),

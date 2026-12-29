@@ -545,6 +545,28 @@ describe.skipIf(SEM_BANCO)('auditoria item a item, protocolo entre setores e gui
     expect(tela.protocolos.find((x) => x.situacao === 'recebido')!.itens[0]!.rotulo).toBe(`Conta ${P}-C1`);
   });
 
+  it('protocolo: a numeração que falta nasce depois do maior número já gravado', async () => {
+    await escrever(async (e) => {
+      await e.executar(
+        "DELETE FROM sequencia_negocio WHERE estabelecimento_id = ? AND tipo = 'protocolo_tramite'",
+        [ids['est']],
+      );
+      const agora = new Date();
+      await e.inserir(
+        `INSERT INTO protocolo_tramite (estabelecimento_id, numero, tipo_conteudo, remetente_setor_tramite_id,
+           destinatario_setor_tramite_id, emissor_usuario_id, emitido_em, situacao, criado_em)
+         VALUES (?, 41, 'documento', ?, ?, ?, ?, 'aberto', ?)`,
+        [ids['est'], ids['setorFat'], ids['setorAud'], ids['usuario'], agora, agora],
+      );
+    });
+    const p = await s.gravar('protocolo.emitir', op(), {
+      remetenteId: ids['setorFat'],
+      destinatarioId: ids['setorAud'],
+      itens: [{ tipo: 'documento', descricao: 'Relatório médico em papel' }],
+    });
+    expect(p).toMatchObject({ numero: 42 });
+  });
+
   it('guia: pendência leva a pendente e volta à situação anterior; responsável, anexo e autorização com histórico', async () => {
     const g = ids['guia']!;
     const p1 = await s.gravar('guia.pendencia.abrir', op(), {

@@ -125,7 +125,7 @@ test.describe('financeiro: tipo de documento por perfil no título a receber @C1
       },
       data: {
         contas: [{ conta: 9393, versao: null }],
-        vencimento: new Date().toISOString().slice(0, 10),
+        vencimento: new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date()),
         documento: 1,
         referente: '',
         tipoDocumento: 9601,

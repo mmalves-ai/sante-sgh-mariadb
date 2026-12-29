@@ -35,7 +35,7 @@ interface Teto {
 
 /** Leitura e gravações das regras do convênio 305; devolve os corpos recebidos. */
 async function servirRegras(page: Page): Promise<Record<string, unknown>[]> {
-  const hoje = new Date().toISOString().slice(0, 10);
+  const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
   const tetos: Teto[] = [];
   const corpos: Record<string, unknown>[] = [];
   const leitura = () => ({

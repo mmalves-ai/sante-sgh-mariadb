@@ -39,7 +39,7 @@ const br = (d: Date) =>
   `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
 
 async function simular(page: Page, pedidos: Record<string, unknown>[]): Promise<void> {
-  const hoje = new Date().toISOString().slice(0, 10);
+  const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
   await page.route('**/api/pessoas/apoio', (r) =>
     json(r, {
       hoje,

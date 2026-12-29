@@ -30,7 +30,7 @@ const json = (rota: Route, corpo: unknown, status = 200) =>
   rota.fulfill({ status, contentType: 'application/json', body: JSON.stringify(corpo) });
 
 const lista = (l: string[]) => l.map((id) => ({ id, rotulo: id }));
-const HOJE = new Date().toISOString().slice(0, 10);
+const HOJE = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 const EXAME = {
   item: 501,
   numero: 'REQ-SINT-501',

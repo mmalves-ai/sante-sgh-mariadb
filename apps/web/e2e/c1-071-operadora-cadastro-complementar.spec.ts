@@ -120,7 +120,7 @@ interface EstadoOp {
   departamentos: Dep[];
   parametros: Map<string, { valor: string; desde: string }>;
 }
-const hoje = () => new Date().toISOString().slice(0, 10);
+const hoje = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 const json = (rota: Route, corpo: unknown, status = 200) =>
   rota.fulfill({ status, contentType: 'application/json', body: JSON.stringify(corpo) });
 const recusa = (rota: Route, problemas: readonly ProblemaCadastro[]) =>

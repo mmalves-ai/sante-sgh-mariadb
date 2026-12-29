@@ -13,7 +13,7 @@ import { semViolacaoAxe, vigiarExternas } from './ajuda.js';
 import { escolher } from './combos.js';
 
 const SENHA = 'Sintetico#2026';
-const HOJE = new Date().toISOString().slice(0, 10);
+const HOJE = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 
 async function entrar(page: Page, login: string): Promise<void> {
   await page.context().clearCookies();

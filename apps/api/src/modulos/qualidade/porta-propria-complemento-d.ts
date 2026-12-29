@@ -232,7 +232,7 @@ export class LeiturasGestaoComplementoD {
           acao: va.acao ?? 'correcao',
           motivo: texto(va.motivo),
           alteradoPor: texto(x['login']),
-          alteradoEm: instante(x['ocorrido_em']),
+          alteradoEm: horaDoHospital(x['ocorrido_em']) ?? '',
           dados: va.dados ?? {},
         };
       });
@@ -284,9 +284,7 @@ export class LeiturasGestaoComplementoD {
       if (ps.length === 0) return { versoes, protocolos: [] };
       // A ordem do contrato é a da hora da inclusão (empate pelo id); as páginas vêm pela chave.
       ps.sort(
-        (a, b) =>
-          (horaDoHospital(a['criado_em']) ?? '').localeCompare(instante(b['criado_em'])) ||
-          n(a['id']) - n(b['id']),
+        (a, b) => instante(a['criado_em']).localeCompare(instante(b['criado_em'])) || n(a['id']) - n(b['id']),
       );
       const criterios: Linha[] = [];
       const registros: Linha[] = [];

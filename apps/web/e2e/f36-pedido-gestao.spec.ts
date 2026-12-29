@@ -32,8 +32,11 @@ const json = (rota: Route, corpo: unknown, status = 200) =>
 const resultado = (mensagem: string) => ({ mensagem, repetida: false, ids: { id: 1 }, avisos: [] });
 
 function massa() {
-  const hoje = new Date().toISOString().slice(0, 10);
-  const mais = (d: number) => new Date(Date.now() + d * 86_400_000).toISOString().slice(0, 10);
+  const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  const mais = (d: number) =>
+    new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(
+      new Date(Date.now() + d * 86_400_000),
+    );
   return {
     hoje,
     mais,

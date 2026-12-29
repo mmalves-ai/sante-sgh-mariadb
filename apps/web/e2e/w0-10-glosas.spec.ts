@@ -413,7 +413,7 @@ test.describe('portal do prestador: recurso de glosa por item @W0-10', () => {
       await postar(page, `/api/operadora/contas/${conta}/pagamento`, {
         versao: ficha1.versao,
         valor: 20,
-        data: new Date().toISOString().slice(0, 10),
+        data: new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date()),
         documento: `TED-E2E-${sufixo}`,
       });
       await pp.reload();

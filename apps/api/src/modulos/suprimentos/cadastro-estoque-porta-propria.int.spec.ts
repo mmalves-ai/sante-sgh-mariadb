@@ -9,6 +9,7 @@
 // falta exata; recusas sem gravar e a trilha na mesma transação. SGH_NUCLEO_SEM_BANCO=1 pula este arquivo.
 import { NucleoProprio } from '@sgh/nucleo';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { naHoraDoHospital } from '../administracao/fuso-hospital.js';
 import type { ContextoPortaM18 } from '../exames/public-api.js';
 import { PortaCadastroEstoquePropria } from './cadastro-estoque-porta-propria.js';
 import { PortaSuprimentosPropria } from './porta-propria.js';
@@ -654,6 +655,19 @@ describe.skipIf(SEM_BANCO)('cadastro do estoque na porta própria (MariaDB, clie
     ]);
     expect(l.falta).toBe(2);
     expect(s!.totalFalta).toBe(1);
+    // As horas da folha são as do fuso do estabelecimento, também quando não é o de São Paulo.
+    const fuso = async (v: string) =>
+      nucleo.escrever({ cliente: CLIENTE, correlacao: 't-f361-fuso' }, (e) =>
+        e.executar('UPDATE estabelecimento SET fuso_horario = ? WHERE id = ?', [v, c.estabelecimento]),
+      );
+    const antes = await um('SELECT fuso_horario FROM estabelecimento WHERE id = ?', [c.estabelecimento]);
+    await fuso('America/Manaus');
+    // O estabelecimento da massa é o mesmo dos outros testes: o fuso volta ao que era.
+    const manaus = await porta.separacao(c, reqId).finally(() => fuso(String(antes!['fuso_horario'])));
+    const pedida = await um('SELECT solicitado_em FROM requisicao_material WHERE id = ?', [reqId]);
+    expect(manaus!.solicitadoEm).toBe(
+      naHoraDoHospital(pedida!['solicitado_em'], 'America/Manaus').slice(0, 16),
+    );
     // Requisição cancelada: não há o que separar.
     expect(await codigoDe(porta.separacao(c, reqCancelada))).toBe('separacao-requisicao-nao-atendivel');
     // Outro estabelecimento não lê a requisição.

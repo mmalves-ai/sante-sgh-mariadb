@@ -34,7 +34,7 @@ const CREDOR = 7001;
 const EMPENHO = {
   id: 9101,
   numero: 'EMP-E2E-C3025',
-  emitidoEm: new Date().toISOString().slice(0, 10),
+  emitidoEm: new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date()),
   fornecedor: 'Fornecedor Sintético C3-025',
   fonteRecurso: '1500',
   valorTotal: 1000,

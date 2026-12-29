@@ -14,7 +14,7 @@ import { escolher } from './combos.js';
 const SENHA = 'Sintetico#2026';
 const FONTE = 5372;
 const TABELA_MATMED = 9;
-const hoje = new Date().toISOString().slice(0, 10);
+const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 
 const json = (rota: Route, corpo: unknown, status = 200) =>
   rota.fulfill({ status, contentType: 'application/json', body: JSON.stringify(corpo) });

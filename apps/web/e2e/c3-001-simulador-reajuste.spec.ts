@@ -33,7 +33,7 @@ test.describe('Simulador: explicar o valor e medir o reajuste @C3-001 @fase3', (
     await expect(tela).not.toContainText(/SPDATA|legado|sistema atual/i);
 
     // Sonda: sem banco próprio (503) ou sem o item na tabela do convênio sintético, pula com o motivo.
-    const hoje = new Date().toISOString().slice(0, 10);
+    const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
     const sonda = await page.request.get(
       `/api/faturamento/simulador?convenio=${CONVENIO}&tipo=3&codigo=${CODIGO}&quantidade=2&data=${hoje}`,
     );

@@ -9,7 +9,7 @@
 // - senha_prontuario_paciente (06_PEP/99_prontuario_restrito): só o resumo scrypt com sal (LGPD art. 46); a errada
 //   conta e bloqueia, e a contagem fica gravada mesmo com a recusa;
 // - acesso_prontuario_restrito + leitura_prontuario: cada abertura numerada contra o limite; acima dele, 403.
-import { horaDoHospital } from '../../fuso-da-leitura.js';
+import { horaDoHospital, noFusoDoEstabelecimento } from '../../fuso-da-leitura.js';
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import {
   aposConferencia,
@@ -895,8 +895,10 @@ export class PortaProntuarioRestritoPropria {
     this.executor = nucleo.criarExecutor();
   }
 
-  private ler<T>(fn: (l: Leitor) => Promise<T>): Promise<T> {
-    return this.nucleo.lerSomente({ cliente: this.cliente, correlacao: 'prontuario-restrito' }, fn);
+  private ler<T>(c: ContextoRestrito, fn: (l: Leitor) => Promise<T>): Promise<T> {
+    return this.nucleo.lerSomente({ cliente: this.cliente, correlacao: 'prontuario-restrito' }, (l) =>
+      noFusoDoEstabelecimento(l, c.hospital, () => fn(l)),
+    );
   }
 
   private async quem(
@@ -919,7 +921,7 @@ export class PortaProntuarioRestritoPropria {
 
   /** Visão por paciente: restrição, configuração, senha (só se existe), a minha situação, pedidos e autorizações. */
   painel(c: ContextoRestrito, paciente: number): Promise<PainelRestrito> {
-    return this.ler(async (l) => {
+    return this.ler(c, async (l) => {
       const q = await this.quem(l, c);
       const est = q.estabelecimento;
       const pc = await l.uma<Linha>(
@@ -950,6 +952,7 @@ export class PortaProntuarioRestritoPropria {
           { teto: 500 },
         )
       ).map((x): AutorizacaoVisao => {
+        // A vigência se confere no relógio do banco (UTC); a tela recebe a hora do hospital.
         const inicio = instante(x['vigencia_inicio']);
         const fim = instante(x['vigencia_fim']);
         const revogadaEm = instante(x['revogada_em']);
@@ -960,9 +963,9 @@ export class PortaProntuarioRestritoPropria {
           concedidaPor: String(x['concedida_por']),
           senhaConferida: Boolean(num(x['senha_conferida'])),
           tipo: String(x['tipo_autorizacao']),
-          inicio,
-          fim,
-          revogadaEm,
+          inicio: horaDoHospital(x['vigencia_inicio']),
+          fim: horaDoHospital(x['vigencia_fim']),
+          revogadaEm: horaDoHospital(x['revogada_em']),
           motivoRevogacao: txt(x['motivo_revogacao']),
           acessos: num(x['acessos']),
           limite: numN(x['limite_acessos']),
@@ -1061,7 +1064,7 @@ export class PortaProntuarioRestritoPropria {
     configuracao: ConfiguracaoProntuarioRestrito & { daUnidade: boolean; versao: number };
     papeis: { id: number; rotulo: string }[];
   }> {
-    return this.ler(async (l) => {
+    return this.ler(c, async (l) => {
       const q = await this.quem(l, c);
       const agora = await agoraDoBanco(l);
       const cfg = await configuracaoDe(l, q.estabelecimento);
@@ -1088,7 +1091,7 @@ export class PortaProntuarioRestritoPropria {
     exigencia: string,
     configuracao = false,
   ) {
-    const q = await this.ler((l) => this.quem(l, c));
+    const q = await this.ler(c, (l) => this.quem(l, c));
     // Só a configuração aceita o administrador da plataforma: restrição, pedido, decisão e abertura são de um usuário
     // responsável do hospital. A sessão dele chega com a conta técnica do cliente, que tem id.
     if (ehLoginDaPlataforma(c.login) ? !configuracao : q.usuario === null)

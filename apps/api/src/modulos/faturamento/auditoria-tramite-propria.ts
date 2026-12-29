@@ -46,7 +46,6 @@ import {
   type ContextoOperacao,
   definirOperacao,
   type Executor,
-  garantirSequencia,
   type Leitor,
   recusa,
   type TxOperacao,
@@ -774,14 +773,9 @@ export const opEmitirProtocolo = definirOperacao({
         });
     }
     const agora = new Date();
-    // A numeração do protocolo é do estabelecimento e nasce no primeiro protocolo (como a nota de crédito e débito):
-    // nenhum cliente novo fica sem emitir por falta de configuração.
-    await garantirSequencia(
-      tx,
-      { tipo: 'protocolo_tramite', estabelecimento: est, prefixo: null },
-      { usuario: usuario, agora },
-    );
-    const numero = await tx.proximoNumero('protocolo_tramite');
+    // A numeração do protocolo é do estabelecimento e é a mesma do arquivo de prontuários: a que falta nasce depois do
+    // maior número já gravado, e nenhum cliente novo fica sem emitir por falta de configuração.
+    const numero = await tx.proximoNumero('protocolo_tramite', { origem: { tabela: 'protocolo_tramite' } });
     const protocolo = await tx.incluir('protocolo_tramite', {
       estabelecimento_id: est,
       numero: numero.valor,

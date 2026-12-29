@@ -184,7 +184,7 @@ test.describe('operadora: resposta do prestador com anexo e designação do audi
     const sufixo = String(Date.now() % 100_000).padStart(5, '0');
     const login = `responsavel.${sufixo}@laboratorio.invalid`;
     const senhaPortal = `Portal${sufixo}abcXYZ`;
-    const hoje = new Date().toISOString().slice(0, 10);
+    const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 
     await entrar(page, 'SINT.ADMIN');
     await prerequisito(page, 'operadora', 'credenciamento');

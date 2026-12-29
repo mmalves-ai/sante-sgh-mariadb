@@ -4,7 +4,7 @@
 import type { Page } from '@playwright/test';
 
 const E = '**/api/especialidades/oncologia';
-const HOJE = new Date().toISOString().slice(0, 10);
+const HOJE = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 const TUMOR = {
   id: 9001,
   versao: 1,

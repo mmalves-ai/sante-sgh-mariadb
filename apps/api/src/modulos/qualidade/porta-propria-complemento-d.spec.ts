@@ -117,7 +117,8 @@ describe('complemento D da porta própria da gestão (unidade)', () => {
         acao: 'correcao',
         motivo: 'Erro de digitação',
         alteradoPor: 'ANA',
-        alteradoEm: '2026-10-05T09:00:00',
+        // Gravado às 9 h em UTC: 6 h no relógio do hospital.
+        alteradoEm: '2026-10-05T06:00:00',
         dados: { titulo: 'A' },
       },
     ]);
@@ -279,6 +280,25 @@ describe('complemento D da porta própria da gestão (unidade)', () => {
     expect(r.protocolos.map((x) => x.id)).toEqual([12, 9]);
     expect(r.protocolos[1]?.criterios).toEqual(['febre', 'lactato']);
     expect(r.protocolos[1]?.origem).toBe('enfermeiro');
+  });
+
+  it('inclusões com poucos minutos entre si saem na ordem da inclusão, com o empate pelo id', async () => {
+    const inc = (id: number, minuto: number) => ({
+      id,
+      atendimento_id: 70,
+      paciente_id: 5,
+      protocolo_gerenciado_id: 1,
+      forma_inclusao: 'manual',
+      horario_zero_em: new Date(2026, 9, 2, 10, 0, 0),
+      criado_em: new Date(2026, 9, 2, 10, minuto, 0),
+      tipo: 'sepse',
+      incluido_por: 'ENF',
+    });
+    const { leituras } = falso({
+      'FROM inclusao_protocolo_paciente': [inc(1, 0), inc(2, 10), inc(3, 20), inc(4, 20), inc(5, 15)],
+    });
+    const r = await leituras.protocolosGerenciados(C, '2026-10-01T00:00:00', '2026-11-01T00:00:00');
+    expect(r.protocolos.map((x) => x.id)).toEqual([1, 2, 5, 3, 4]);
   });
 
   it('o embrulho do gravador guarda na trilha a linha de antes da correção e do cancelamento da manifestação', async () => {

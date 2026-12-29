@@ -16,6 +16,7 @@
 import { type Escritor, NucleoProprio } from '@sgh/nucleo';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { limparTrilhaDaMassa } from '../../teste/limpar-trilha.spec-util.js';
+import { naHoraDoHospital } from '../administracao/fuso-hospital.js';
 import { PortaProntuarioPropria } from './prontuario-porta-propria.js';
 import { PortaProntuarioRestritoPropria } from './prontuario-restrito-propria.js';
 
@@ -145,7 +146,7 @@ describe.skipIf(SEM_BANCO)('PortaProntuarioRestritoPropria contra o MariaDB (con
       const base = await e.uma('SELECT COALESCE(MAX(id), 0) AS m FROM senha_prontuario_paciente');
       const est = await e.inserir(
         `INSERT INTO estabelecimento (codigo, nome_fantasia, razao_social, fuso_horario, criado_em)
-         VALUES (?, ?, ?, 'America/Sao_Paulo', ?)`,
+         VALUES (?, ?, ?, 'America/Manaus', ?)`,
         [P, `Hospital sintético ${P}`, `Hospital sintético ${P} (fictício)`, agora],
       );
       const motivo = await e.inserir(
@@ -345,6 +346,14 @@ describe.skipIf(SEM_BANCO)('PortaProntuarioRestritoPropria contra o MariaDB (con
     expect(painel.minha.permitido).toBe(false);
     expect(painel.autorizacoes[0]).toMatchObject({ acessos: 2, limite: 2, vigente: true });
     const a = painel.autorizacoes[0]!;
+    // As horas do pedido e da autorização são as do relógio do hospital (aqui, Manaus): o fim do acesso é o mesmo.
+    const [vig] = await ler<{ vigencia_inicio: Date; vigencia_fim: Date }>(
+      'SELECT vigencia_inicio, vigencia_fim FROM autorizacao_acesso_prontuario_restrito WHERE id = ?',
+      [a.id],
+    );
+    expect(a.inicio).toBe(naHoraDoHospital(vig!.vigencia_inicio, 'America/Manaus'));
+    expect(a.fim).toBe(naHoraDoHospital(vig!.vigencia_fim, 'America/Manaus'));
+    expect(painel.pedidos.find((x) => x.situacao === 'aprovado')?.acessoFim).toBe(a.fim);
     // Sem alçada (nem quem concedeu, nem o autorizado, nem a diretoria, nem o médico responsável): 403.
     expect(
       await status(
@@ -360,6 +369,15 @@ describe.skipIf(SEM_BANCO)('PortaProntuarioRestritoPropria contra o MariaDB (con
       [a.id],
     );
     expect(rev).toEqual({ revogada_por_usuario_id: m.b.id, motivo_revogacao: 'curto', situacao: 'revogado' });
+    const [fechada] = await ler<{ revogada_em: Date }>(
+      'SELECT revogada_em FROM autorizacao_acesso_prontuario_restrito WHERE id = ?',
+      [a.id],
+    );
+    const depois = await porta.painel({ hospital: P, login: m.a.login }, m.paciente);
+    expect(depois.autorizacoes[0]).toMatchObject({
+      revogadaEm: naHoraDoHospital(fechada!.revogada_em, 'America/Manaus'),
+      vigente: false,
+    });
     expect(await status(porta.abrir(ctx(m.a.login), { paciente: m.paciente }))).toBe('403:sem-autorizacao');
     expect(await status(lerProntuario(m.a))).toBe('403:sem-autorizacao');
   });
