@@ -89,7 +89,10 @@ function semRepetidos(linhas: readonly Linha[]): readonly Linha[] {
     return [
       juntarDoMesmoSinal(
         r,
-        par.flatMap((x) => porCodigo.get(x) ?? []),
+        par.flatMap((x): Linha[] => {
+          const p = porCodigo.get(x);
+          return p ? [p] : [];
+        }),
       ),
     ];
   });
