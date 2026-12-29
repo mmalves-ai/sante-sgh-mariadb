@@ -32,6 +32,7 @@ import {
 import BuscaItem from '../componentes/BuscaItem.vue';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import { mensagensUnitarizacao as M } from '../i18n-unitarizacao.js';
+import { numero as numeroDigitado } from '../numero-digitado.js';
 import '../../agenda/componentes/estilo-agenda.css';
 import './estilo-estoque.css';
 
@@ -41,7 +42,7 @@ const qtd = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: 3 
 const dataBr = (d: string | null) => (d ? d.slice(0, 10).split('-').reverse().join('/') : '');
 const quandoBr = (d: string | null) => (d ? `${dataBr(d)} ${d.slice(11, 16)}` : '');
 const numero = (s: string) => {
-  const v = Number(String(s).replace(',', '.'));
+  const v = numeroDigitado(s);
   return s.trim() !== '' && Number.isFinite(v) ? v : NaN;
 };
 

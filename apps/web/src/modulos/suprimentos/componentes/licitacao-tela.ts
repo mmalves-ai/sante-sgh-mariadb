@@ -23,6 +23,7 @@ import {
   VEICULOS_PUBLICACAO,
 } from '@sgh/contratos';
 import { prazoMinimoAviso, somarDiasUteis } from '@sgh/dominio-suprimentos';
+import { normalizarNumero } from '../numero-digitado.js';
 
 type Vocab = readonly { readonly codigo: string; readonly rotulo: string }[];
 const rotuloDe = (v: Vocab) => (codigo: string | null | undefined) =>
@@ -102,7 +103,7 @@ export function nomeFornecedor(propostas: readonly PropostaLicitacao[], codigo: 
 export function lerNumero(s: string): number | null {
   const x = s.trim().replace(/^R\$\s*/, '');
   if (!x) return null;
-  const normal = x.includes(',') ? x.replace(/\./g, '').replace(',', '.') : x;
+  const normal = normalizarNumero(x);
   if (!/^\d+(\.\d+)?$/.test(normal)) return null;
   const n = Number(normal);
   return Number.isFinite(n) ? n : null;

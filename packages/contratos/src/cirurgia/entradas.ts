@@ -225,6 +225,8 @@ export const esquemaRegistrarCirurgia = z
   .object({
     /** O agendamento de que o ato nasceu; null = registro sem agendamento (urgência). */
     agendamento: id.nullable(),
+    /** O paciente escolhido na tela: obrigatório sem agendamento (o servidor confere que o atendimento é dele). */
+    paciente: id.nullable().optional(),
     reg: id,
     data: esquemaDataIso,
     sala: esquemaSala,

@@ -10,7 +10,7 @@ import { useI18n } from 'vue-i18n';
 import { definirPontoPedido, gerarPedidoDaSugestao, lerSugestao, novaChave } from '../api-suprimentos.js';
 import AvisoSuprimentos from '../componentes/AvisoSuprimentos.vue';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
-import { numero, qtd, quando, reais, usarSuprimentos } from '../usar-suprimentos.js';
+import { numero, paraCampo, qtd, quando, reais, usarSuprimentos } from '../usar-suprimentos.js';
 import '../../agenda/componentes/estilo-agenda.css';
 import './estilo-estoque.css';
 
@@ -162,7 +162,7 @@ async function gerar(): Promise<void> {
                 <input
                   :id="`sug-s-${i.item}`"
                   v-model="segurancas[i.item]"
-                  :placeholder="String(i.estoqueSeguranca)"
+                  :placeholder="paraCampo(i.estoqueSeguranca)"
                   inputmode="decimal"
                   size="6"
                 />

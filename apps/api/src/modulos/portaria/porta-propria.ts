@@ -1562,7 +1562,7 @@ function gravadorSobre(
           const id = await tx.incluir('ponto_acesso', {
             ...valores,
             estabelecimento_id: est,
-            codigo: codigoDe(p.nome),
+            codigo: await codigoLivre(tx, 'ponto_acesso', 'estabelecimento_id', est, codigoDe(p.nome)),
           });
           return { id, versao: 1 };
         } catch (x) {
@@ -1596,7 +1596,7 @@ function gravadorSobre(
           ? n(pa.id)
           : await tx.incluir('ponto_acesso', {
               estabelecimento_id: est,
-              codigo: codigoDe(local),
+              codigo: await codigoLivre(tx, 'ponto_acesso', 'estabelecimento_id', est, codigoDe(local)),
               nome: local,
               tipo: 'portaria',
             });
@@ -1609,24 +1609,41 @@ function gravadorSobre(
         ativo: t.ativo,
       };
       const mudou = () => recusa('terminal-mudou', 'O terminal mudou depois que você abriu: abra de novo.');
+      const duplicado = () =>
+        recusa('terminal-duplicado', 'Já existe um terminal com este nome nesta portaria.', {
+          campos: ['nome'],
+        });
+      const codigoNoPonto = (base: string) =>
+        codigoLivre(tx, 'terminal_acesso', 'ponto_acesso_id', ponto, base);
+      const igual = await tx.uma(
+        'SELECT id FROM terminal_acesso WHERE ponto_acesso_id = ? AND nome = ? AND id <> ? AND excluido_em IS NULL',
+        [ponto, valores.nome, t.id ?? 0],
+      );
       try {
         if (t.id === null) {
-          const id = await tx.incluir('terminal_acesso', { ...valores, codigo: codigoDe(t.nome) });
+          if (igual) throw duplicado();
+          const id = await tx.incluir('terminal_acesso', {
+            ...valores,
+            codigo: await codigoNoPonto(codigoDe(t.nome)),
+          });
           return { id, versao: 1 };
         }
         const [ja] = await tx.consultarParaAtualizar<Linha>(
-          `SELECT t.id, t.versao FROM terminal_acesso t JOIN ponto_acesso p ON p.id = t.ponto_acesso_id
+          `SELECT t.id, t.versao, t.codigo, t.ponto_acesso_id FROM terminal_acesso t JOIN ponto_acesso p ON p.id = t.ponto_acesso_id
             WHERE t.id = ? AND p.estabelecimento_id = ? AND t.excluido_em IS NULL`,
           [t.id, est],
         );
         if (!ja || t.versao === null || n(ja['versao']) !== t.versao) throw mudou();
-        const versao = await tx.alterar('terminal_acesso', t.id, t.versao, valores);
+        if (igual) throw duplicado();
+        // Na troca de portaria, o código guardado pode já ser de outro terminal de lá.
+        const mudouPonto = n(ja['ponto_acesso_id']) !== ponto;
+        const versao = await tx.alterar('terminal_acesso', t.id, t.versao, {
+          ...valores,
+          ...(mudouPonto ? { codigo: await codigoNoPonto(texto(ja['codigo'])) } : {}),
+        });
         return { id: t.id, versao };
       } catch (x) {
-        if (restricaoViolada(x)?.tipo === 'unica')
-          throw recusa('terminal-duplicado', 'Já existe um terminal com este nome nesta portaria.', {
-            campos: ['nome'],
-          });
+        if (restricaoViolada(x)?.tipo === 'unica') throw duplicado();
         throw x;
       }
     },
@@ -1879,6 +1896,27 @@ function codigoDe(nome: string): string {
     .replace(/^-|-$/g, '')
     .slice(0, 30);
   return c || 'TERMINAL';
+}
+
+/**
+ * O código livre no escopo (estabelecimento ou portaria): o do nome ou, se outro registro já o usa (inclusive o que foi
+ * renomeado ou excluído), o mesmo com "-2", "-3"... O nome repetido é conferido à parte: código igual não é nome igual.
+ */
+async function codigoLivre(
+  tx: TxOperacao,
+  tabela: 'ponto_acesso' | 'terminal_acesso',
+  escopo: 'estabelecimento_id' | 'ponto_acesso_id',
+  dono: number,
+  base: string,
+): Promise<string> {
+  const linhas = await tx.consultar<Linha>(`SELECT codigo FROM ${tabela} WHERE ${escopo} = ?`, [dono]);
+  const usados = new Set(linhas.map((x) => texto(x['codigo']).toUpperCase()));
+  let codigo = base;
+  for (let k = 2; usados.has(codigo.toUpperCase()); k++) {
+    const sufixo = `-${k}`;
+    codigo = `${base.slice(0, 30 - sufixo.length)}${sufixo}`;
+  }
+  return codigo;
 }
 
 /** Fora de dev/ci sem o núcleo: toda chamada responde 503 (nada lido nem gravado). */

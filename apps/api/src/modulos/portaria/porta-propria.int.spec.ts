@@ -849,6 +849,59 @@ describe.skipIf(SEM_BANCO)('porta própria da portaria (MariaDB, cliente f22_o2)
     expect((await porta.pontosAcesso(outro)).some((x) => x.id === r.id)).toBe(false);
   });
 
+  it('portaria com o nome livre é aceita mesmo quando o código do nome já é de outra (renomeada ou de começo igual)', async () => {
+    const gravar = (nome: string, id: number | null = null, versao: number | null = null) =>
+      porta.gravarSgh(ctx, trilha('ponto_acesso'), (g) =>
+        g.gravarPontoAcesso({ id, versao, nome, tipo: 'portaria', localizacao: null, ativo: true }),
+      );
+    const a = await gravar('ACESSO L0212 A');
+    await gravar('ACESSO L0212 B', a.id, a.versao);
+    const nova = await gravar('ACESSO L0212 A');
+    expect(nova.id).not.toBe(a.id);
+    const base = 'PORTARIA PRINCIPAL DO BLOCO L0212 ADMINISTRATIVO';
+    for (const lado of ['NORTE', 'SUL', 'LESTE']) await gravar(`${base} ${lado}`);
+    const nomes = (await porta.pontosAcesso(ctx)).map((x) => x.nome);
+    expect(nomes).toEqual(
+      expect.arrayContaining([
+        'ACESSO L0212 A',
+        'ACESSO L0212 B',
+        `${base} NORTE`,
+        `${base} SUL`,
+        `${base} LESTE`,
+      ]),
+    );
+    expect(await recusada(gravar(`${base} SUL`))).toBe('portaria-duplicada');
+  });
+
+  it('terminal: nome livre depois de renomear é aceito, e a troca de portaria não esbarra no código do outro', async () => {
+    const t = (nome: string, local: string, id: number | null = null, versao: number | null = null) =>
+      porta.gravarSgh(ctx, trilha('terminal_acesso'), (g) =>
+        g.configurarTerminal({
+          id,
+          versao,
+          nome,
+          tipoTerminal: ids.modelo,
+          fabricante: 0,
+          local,
+          sentido: 'ambos',
+          ativo: true,
+          usuario: 'x',
+        }),
+      );
+    const a = await t('TOTEM L0212', 'ACESSO L0212 T1');
+    const r = await t('TOTEM L0212 B', 'ACESSO L0212 T1', a.id, a.versao);
+    const novo = await t('TOTEM L0212', 'ACESSO L0212 T1');
+    expect(novo.id).not.toBe(a.id);
+    expect(await recusada(t('TOTEM L0212', 'ACESSO L0212 T1', a.id, r.versao))).toBe('terminal-duplicado');
+    await t('TOTEM L0212', 'ACESSO L0212 T2');
+    const movido = await t('TOTEM L0212 B', 'ACESSO L0212 T2', a.id, r.versao);
+    expect((await porta.terminais(ctx)).find((x) => x.id === a.id)).toMatchObject({
+      nome: 'TOTEM L0212 B',
+      local: 'ACESSO L0212 T2',
+      versao: movido.versao,
+    });
+  });
+
   it('terminal pela versão, no ponto de acesso do estabelecimento; a catraca grava o evento uma vez por chave', async () => {
     const t = (id: number | null, versao: number | null, nome = 'CATRACA L0212') =>
       porta.gravarSgh(ctx, trilha('terminal_acesso'), (g) =>

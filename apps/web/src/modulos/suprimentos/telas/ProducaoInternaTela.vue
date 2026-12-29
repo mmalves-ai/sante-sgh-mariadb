@@ -30,6 +30,7 @@ import {
 import BuscaItem from '../componentes/BuscaItem.vue';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import { mensagensProducaoInterna as M } from '../i18n-producao-interna.js';
+import { numero as numeroDigitado, paraCampo } from '../numero-digitado.js';
 import '../../agenda/componentes/estilo-agenda.css';
 import './estilo-estoque.css';
 
@@ -42,7 +43,7 @@ const realUnit = (v: number) =>
 const dataBr = (d: string | null) => (d ? d.slice(0, 10).split('-').reverse().join('/') : '');
 const quandoBr = (d: string | null) => (d ? `${dataBr(d)} ${d.slice(11, 16)}` : '');
 const numero = (s: string) => {
-  const v = Number(String(s).replace(',', '.'));
+  const v = numeroDigitado(s);
   return String(s).trim() !== '' && Number.isFinite(v) ? v : NaN;
 };
 const diaLocal = (d: Date) =>
@@ -109,7 +110,7 @@ const fCustos = reactive<Record<number, string>>({});
 let chaveFechamento = novaChaveContrato('prod-fecha');
 function escolherOrdem(o: OrdemAFecharTela): void {
   ordem.value = o;
-  fProduzida.value = String(o.quantidadePrevista);
+  fProduzida.value = paraCampo(o.quantidadePrevista);
   fPerda.value = '0';
   fValidade.value = o.validadeSugerida ?? '';
   fNumeroLote.value = '';

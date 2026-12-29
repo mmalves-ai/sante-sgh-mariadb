@@ -17,6 +17,7 @@ import {
 import { qtd, reais } from '../usar-suprimentos.js';
 import ErroSuprimentos from './ErroSuprimentos.vue';
 import { pode } from '../../../casca/sessao/pode.js';
+import { numero } from '../numero-digitado.js';
 
 const podeConduzir = computed(() => pode('suprimentos.licitacao.conduzir'));
 
@@ -49,7 +50,7 @@ const percentual = ref('100');
 const fontesDoItem = ref<FonteMontada[]>([]);
 const itens = ref<ItemMontado[]>([]);
 
-const num = (v: string): number | null => (v.trim() === '' ? null : Number(v.replace(',', '.')));
+const num = (v: string): number | null => (v.trim() === '' ? null : numero(v));
 const opcoesLocais = computed(() => apoio.value.locais.map((l) => ({ valor: String(l.id), rotulo: l.nome })));
 const opcoesInsumos = computed(() =>
   apoio.value.insumos.map((i) => ({ valor: String(i.id), rotulo: i.nome })),

@@ -361,6 +361,7 @@ export const mensagensCirurgia = {
     'atendimento-inexistente': 'O atendimento informado não existe.',
     'atendimento-fora-do-paciente':
       'Este paciente não tem atendimento nem internação com este número: confira o número ou deixe em branco.',
+    'paciente-nao-informado': 'Escolha o paciente da cirurgia.',
     'atendimento-de-outro-paciente': 'O atendimento informado é de outro paciente.',
     'cirurgia-com-adicional':
       'A cirurgia tem procedimento adicional ligado ao horário: cancele e agende de novo no horário novo.',

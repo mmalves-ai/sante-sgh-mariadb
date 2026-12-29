@@ -27,7 +27,7 @@ import AvisoSuprimentos from '../componentes/AvisoSuprimentos.vue';
 import BuscaItem from '../componentes/BuscaItem.vue';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import KitPadraoNoPedido from '../componentes/KitPadraoNoPedido.vue';
-import { chaveDoc, data, numero, qtd, usarSuprimentos } from '../usar-suprimentos.js';
+import { chaveDoc, data, numero, paraCampo, qtd, usarSuprimentos } from '../usar-suprimentos.js';
 import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import '../../agenda/componentes/estilo-agenda.css';
 import './estilo-estoque.css';
@@ -73,7 +73,7 @@ function somarKit(s: KitPadraoSugerido, kits: number): void {
     s,
     kits,
   );
-  if (r) rItens.value = r.map((l) => ({ ...l, quantidade: String(l.quantidade).replace('.', ',') }));
+  if (r) rItens.value = r.map((l) => ({ ...l, quantidade: paraCampo(l.quantidade) }));
 }
 async function enviarRequisicao(): Promise<void> {
   erro.value = null;
@@ -111,7 +111,7 @@ const lotes = ref<Record<number, { lote: string; validade: string; quantidade: n
 async function abrir(r: RequisicaoPendente): Promise<void> {
   atendendo.value = r;
   qtdAtendida.value = Object.fromEntries(
-    r.itens.map((i) => [i.seq, String(Math.min(i.quantidade, i.saldoLocal))]),
+    r.itens.map((i) => [i.seq, paraCampo(Math.min(i.quantidade, i.saldoLocal))]),
   );
   lotes.value = {};
   await sugerir();

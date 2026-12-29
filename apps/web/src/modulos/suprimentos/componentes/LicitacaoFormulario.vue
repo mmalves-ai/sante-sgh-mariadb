@@ -25,6 +25,7 @@ import {
 import BuscaUsuarioLicitacao from './BuscaUsuarioLicitacao.vue';
 import ErroSuprimentos from './ErroSuprimentos.vue';
 import { ehDireta, lerNumero, opcoesDe } from './licitacao-tela.js';
+import { paraCampo } from '../numero-digitado.js';
 
 const props = defineProps<{ licitacao?: DetalheLicitacaoTela | null; pode: boolean }>();
 const emit = defineEmits<{ gravado: [id: number, mensagem: string]; cancelar: [] }>();
@@ -52,7 +53,7 @@ const f = reactive({
   objeto: p?.objeto ?? '',
   justificativa: p?.justificativa ?? '',
   fundamento: p?.fundamento ?? '',
-  pesoTecnica: p?.pesoTecnica === null || p?.pesoTecnica === undefined ? '' : String(p.pesoTecnica),
+  pesoTecnica: paraCampo(p?.pesoTecnica),
   sigiloso: p?.sigiloso ?? false,
   agente: p?.agente ?? '',
   itens: (d?.itensDetalhe.length

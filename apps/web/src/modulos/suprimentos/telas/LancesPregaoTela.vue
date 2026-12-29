@@ -20,6 +20,7 @@ import {
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import { mensagensLancePregao as M } from '../i18n-lance-pregao.js';
 import { reais } from '../usar-suprimentos.js';
+import { numero } from '../numero-digitado.js';
 import '../../agenda/componentes/estilo-agenda.css';
 import './estilo-estoque.css';
 
@@ -73,7 +74,7 @@ const opcoesLicitantes = (i: ItemDisputaTela) => [
     .filter((p) => p.apta)
     .map((p) => ({ valor: String(p.fornecedor), rotulo: p.fornecedorNome })),
 ];
-const numeroDe = (s: string): number => Number(s.replace(/\./g, '').replace(',', '.'));
+const numeroDe = (s: string): number => numero(s);
 
 /** A regra do domínio na hora: a mesma que a API confere antes de gravar. */
 function aviso(i: ItemDisputaTela): string | null {

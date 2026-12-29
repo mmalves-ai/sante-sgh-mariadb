@@ -332,6 +332,7 @@ describe('registro do ato, ligação e salas', () => {
     const s = await entrar('SINT.BLOCO');
     const ato = {
       agendamento: null,
+      paciente: 1003,
       reg: 77002,
       data: HOJE,
       sala: 1,

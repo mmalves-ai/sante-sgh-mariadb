@@ -8,7 +8,7 @@ import { SanteBotao } from '@sgh/ui';
 import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { sugerirKitsPadrao } from '../api-kit-padrao.js';
-import { numero, qtd } from '../usar-suprimentos.js';
+import { numero, paraCampo, qtd } from '../usar-suprimentos.js';
 import ErroSuprimentos from './ErroSuprimentos.vue';
 
 const emit = defineEmits<{ somar: [kit: KitPadraoSugerido, kits: number] }>();
@@ -41,7 +41,7 @@ async function buscar(): Promise<void> {
   mensagem.value = null;
   try {
     const r = await sugerirKitsPadrao(termo.value);
-    kits.value = Object.fromEntries(r.map((s) => [chave(s), String(s.quantidadeKits)]));
+    kits.value = Object.fromEntries(r.map((s) => [chave(s), paraCampo(s.quantidadeKits)]));
     sugeridos.value = r;
   } catch (x) {
     erro.value = x;

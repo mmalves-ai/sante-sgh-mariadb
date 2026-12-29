@@ -22,6 +22,7 @@ import {
 import { novaChaveContrato } from '../api-contrato.js';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import { mensagensDevolucaoFornecedor as M } from '../i18n-devolucao-fornecedor.js';
+import { numero, paraCampo } from '../numero-digitado.js';
 import '../../agenda/componentes/estilo-agenda.css';
 import './estilo-estoque.css';
 
@@ -85,13 +86,13 @@ function trocar(): void {
   quantidades.value = {};
 }
 const numeroDe = (s: string | undefined) => {
-  const v = Number(String(s ?? '').replace(',', '.'));
+  const v = numero(s ?? '');
   return Number.isFinite(v) && v > 0 ? v : 0;
 };
 const acima = (i: ItemNotaDevolucaoTela) => numeroDe(quantidades.value[i.notaItem]) > i.disponivel;
 function devolverTudo(): void {
   for (const i of nota.data.value?.itens ?? [])
-    if (i.disponivel > 0) quantidades.value[i.notaItem] = String(i.disponivel);
+    if (i.disponivel > 0) quantidades.value[i.notaItem] = paraCampo(i.disponivel);
 }
 
 const itensEscolhidos = computed(() =>

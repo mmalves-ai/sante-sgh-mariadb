@@ -18,6 +18,7 @@ import {
 import { qtd, reais } from '../usar-suprimentos.js';
 import ErroSuprimentos from './ErroSuprimentos.vue';
 import { pode } from '../../../casca/sessao/pode.js';
+import { numero as numeroDigitado, paraCampo } from '../numero-digitado.js';
 
 const podeConduzir = computed(() => pode('suprimentos.licitacao.conduzir'));
 const podeHomologar = computed(() => pode('suprimentos.licitacao.homologar'));
@@ -64,7 +65,7 @@ const opcoesItens = computed(() =>
       })),
     ),
 );
-const num = (v: string): number | null => (v.trim() === '' ? null : Number(v.replace(',', '.')));
+const num = (v: string): number | null => (v.trim() === '' ? null : numeroDigitado(v));
 
 async function solicitar(): Promise<void> {
   erro.value = null;
@@ -107,7 +108,7 @@ const documentacao = ref(false);
 const motivo = ref('');
 function abrir(a: AdesaoTela): void {
   decidindo.value = a.id;
-  aderida.value = String(a.quantidadeSolicitada);
+  aderida.value = paraCampo(a.quantidadeSolicitada);
   oficio.value = '';
   aceiteGerenciador.value = aceiteFornecedor.value = documentacao.value = false;
   motivo.value = '';

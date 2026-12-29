@@ -7,7 +7,7 @@ import { sugerirLotes } from '@sgh/dominio-suprimentos';
 import { SanteBotao } from '@sgh/ui';
 import { useI18n } from 'vue-i18n';
 import { lotesDoLocal } from '../api-suprimentos.js';
-import { data, numero } from '../usar-suprimentos.js';
+import { data, numero, paraCampo } from '../usar-suprimentos.js';
 import type { LeituraCodigo as Leitura } from '../api-etiqueta.js';
 import BuscaItem from './BuscaItem.vue';
 import LeituraCodigo from './LeituraCodigo.vue';
@@ -45,9 +45,9 @@ async function lido(r: Leitura): Promise<void> {
     if (l.etiquetas?.includes(r.identificador)) return;
     l.etiquetas = [...(l.etiquetas ?? []), r.identificador];
   }
-  l.quantidade = String((numero(l.quantidade) || 0) + r.quantidade);
+  l.quantidade = paraCampo((numero(l.quantidade) || 0) + r.quantidade);
   const d = l.disponiveis.find((x) => x.lote === r.lote && (!r.validade || x.validade === r.validade));
-  if (d) l.lotes = { ...l.lotes, [d.id]: String((numero(l.lotes[d.id] ?? '') || 0) + r.quantidade) };
+  if (d) l.lotes = { ...l.lotes, [d.id]: paraCampo((numero(l.lotes[d.id] ?? '') || 0) + r.quantidade) };
 }
 function retirar(item: number): void {
   linhas.value = linhas.value.filter((l) => l.item !== item);
@@ -62,7 +62,7 @@ function sugerir(l: LinhaItem): void {
   l.lotes = Object.fromEntries(
     l.disponiveis.map((d) => [
       d.id,
-      String(s.find((x) => x.lote === d.lote && x.validade === d.validade)?.quantidade ?? ''),
+      paraCampo(s.find((x) => x.lote === d.lote && x.validade === d.validade)?.quantidade),
     ]),
   );
 }

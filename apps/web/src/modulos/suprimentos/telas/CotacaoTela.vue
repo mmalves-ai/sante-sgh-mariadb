@@ -18,7 +18,7 @@ import {
 } from '../api-suprimentos.js';
 import AvisoSuprimentos from '../componentes/AvisoSuprimentos.vue';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
-import { numero, qtd, quando, reais, usarSuprimentos } from '../usar-suprimentos.js';
+import { numero, paraCampo, qtd, quando, reais, usarSuprimentos } from '../usar-suprimentos.js';
 import '../../agenda/componentes/estilo-agenda.css';
 import './estilo-estoque.css';
 
@@ -57,7 +57,7 @@ async function gravarProposta(p: PropostaLida): Promise<void> {
     const r = await registrarProposta(
       chave.value,
       p.id,
-      { valorUnitario: numero(precos.value[p.id] ?? String(p.valorUnitario)), ...(marca ? { marca } : {}) },
+      { valorUnitario: numero(precos.value[p.id] ?? p.valorUnitario), ...(marca ? { marca } : {}) },
       novaChave('proposta'),
     );
     mensagem.value = r.mensagem;
@@ -197,7 +197,7 @@ async function escolher(item: number, seq: number): Promise<void> {
                 <input
                   :id="`cot-preco-${p.id}`"
                   v-model="precos[p.id]"
-                  :placeholder="String(p.valorUnitario)"
+                  :placeholder="paraCampo(p.valorUnitario)"
                   inputmode="decimal"
                   :data-testid="`cot-preco-${i.item}-${p.fornecedor}`"
                 />

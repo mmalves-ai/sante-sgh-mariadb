@@ -21,7 +21,16 @@ import FiltroDocumentos from '../componentes/FiltroDocumentos.vue';
 import { usarListaDocumentos } from '../componentes/usar-lista-documentos.js';
 import LinhasItens from '../componentes/LinhasItens.vue';
 import { itensDaEntrada, type LinhaItem } from '../componentes/linhas.js';
-import { chaveDoc, data, numero, qtd, quando, reais, usarSuprimentos } from '../usar-suprimentos.js';
+import {
+  chaveDoc,
+  data,
+  numero,
+  paraCampo,
+  qtd,
+  quando,
+  reais,
+  usarSuprimentos,
+} from '../usar-suprimentos.js';
 import '../../agenda/componentes/estilo-agenda.css';
 import './estilo-estoque.css';
 
@@ -97,7 +106,7 @@ async function receber(e: TransferenciaEnviada): Promise<void> {
       {
         recebidos: e.itens.map((i) => ({
           item: i.item,
-          quantidade: numero(recebidos.value[`${e.id}-${i.item}`] ?? String(i.quantidade)),
+          quantidade: numero(recebidos.value[`${e.id}-${i.item}`] ?? i.quantidade),
         })),
         ...(m ? { motivoDivergencia: m } : {}),
       },
@@ -206,7 +215,7 @@ async function cancelar(e: TransferenciaEnviada): Promise<void> {
                 <input
                   :id="`tra-r-${e.id}-${i.item}`"
                   v-model="recebidos[`${e.id}-${i.item}`]"
-                  :placeholder="String(i.quantidade)"
+                  :placeholder="paraCampo(i.quantidade)"
                   inputmode="decimal"
                   size="6"
                   :data-testid="`tra-recebida-${e.id}-${i.item}`"

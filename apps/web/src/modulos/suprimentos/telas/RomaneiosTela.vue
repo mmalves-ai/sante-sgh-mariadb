@@ -42,6 +42,7 @@ import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import { mensagensRomaneio as M, rotulosSituacaoRomaneio as S } from '../i18n-romaneio.js';
 import { reais } from '../usar-suprimentos.js';
 import { pode } from '../../../casca/sessao/pode.js';
+import { numero, paraCampo } from '../numero-digitado.js';
 import '../../agenda/componentes/estilo-agenda.css';
 import './estilo-estoque.css';
 
@@ -68,8 +69,7 @@ const gravando = ref(false);
 const erro = ref<unknown>(null);
 const mensagem = ref<string | null>(null);
 
-const numeroOuNulo = (s: string): number | null =>
-  s.trim() === '' ? null : Number(s.replace(/\./g, '').replace(',', '.'));
+const numeroOuNulo = (s: string): number | null => (s.trim() === '' ? null : numero(s));
 const idOuNulo = (s: string): number | null => (s ? Number(s) : null);
 const dataHora = (v: string | null): string => (v ? new Date(v).toLocaleString('pt-BR') : '');
 
@@ -268,7 +268,7 @@ async function abrir(id: number): Promise<void> {
     transporte.veiculo = d.veiculoId ? String(d.veiculoId) : '';
     transporte.motorista = d.motoristaId ? String(d.motoristaId) : '';
     transporte.transportadora = d.transportadoraId ? String(d.transportadoraId) : '';
-    transporte.frete = d.valorFrete === null ? '' : String(d.valorFrete).replace('.', ',');
+    transporte.frete = paraCampo(d.valorFrete);
     kmSaida.value = '';
     kmChegada.value = '';
     motivoCancelamento.value = '';
@@ -456,7 +456,7 @@ function editarVeiculo(v: VeiculoTela): void {
     proprio: v.proprio,
     transportadora: v.transportadora ? String(v.transportadora) : '',
     refrigerado: v.refrigerado,
-    capacidade: v.capacidadeCargaKg === null ? '' : String(v.capacidadeCargaKg),
+    capacidade: paraCampo(v.capacidadeCargaKg),
     ativo: v.ativo,
     motivoInativacao: v.motivoInativacao ?? '',
   });

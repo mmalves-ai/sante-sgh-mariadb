@@ -29,7 +29,7 @@ import LeituraCodigo from '../componentes/LeituraCodigo.vue';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import FiltroDocumentos from '../componentes/FiltroDocumentos.vue';
 import { usarListaDocumentos } from '../componentes/usar-lista-documentos.js';
-import { chaveDoc, data, numero, reais, usarSuprimentos } from '../usar-suprimentos.js';
+import { chaveDoc, data, numero, paraCampo, reais, usarSuprimentos } from '../usar-suprimentos.js';
 import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import '../../agenda/componentes/estilo-agenda.css';
 import './estilo-estoque.css';
@@ -91,10 +91,14 @@ function ligar(l: LinhaNota, v: string): void {
   const x = v === '' ? null : notaXml.value?.itens[Number(v)];
   l.impostos = x ? [...x.impostos] : [];
   if (!x) return;
-  l.quantidade = String(x.quantidade);
-  l.unitario = String(x.valorUnitario);
+  l.quantidade = paraCampo(x.quantidade);
+  l.unitario = paraCampo(x.valorUnitario);
   if (l.rastreavel && x.lotes.length)
-    l.lotes = x.lotes.map((y) => ({ lote: y.lote, validade: y.validade, quantidade: String(y.quantidade) }));
+    l.lotes = x.lotes.map((y) => ({
+      lote: y.lote,
+      validade: y.validade,
+      quantidade: paraCampo(y.quantidade),
+    }));
 }
 /** Um imposto do item: tributo, base × alíquota = valor e o CST. */
 const textoImposto = (i: ImpostoXmlTela): string =>
@@ -158,7 +162,7 @@ function lido(r: Leitura): void {
   incluir(r.item);
   const l = linhas.value.find((x) => x.item === r.item.codigo);
   if (!l) return;
-  l.quantidade = String((numero(l.quantidade || '0') || 0) + r.quantidade);
+  l.quantidade = paraCampo((numero(l.quantidade || '0') || 0) + r.quantidade);
   if (!r.lote || !l.rastreavel) return;
   const mesmo = l.lotes.find((x) => x.lote === r.lote);
   const vazio = l.lotes.find((x) => !x.lote);
@@ -166,8 +170,8 @@ function lido(r: Leitura): void {
   if (alvo) {
     alvo.lote = r.lote;
     alvo.validade = r.validade ?? alvo.validade;
-    alvo.quantidade = String((numero(alvo.quantidade || '0') || 0) + r.quantidade);
-  } else l.lotes.push({ lote: r.lote, validade: r.validade ?? '', quantidade: String(r.quantidade) });
+    alvo.quantidade = paraCampo((numero(alvo.quantidade || '0') || 0) + r.quantidade);
+  } else l.lotes.push({ lote: r.lote, validade: r.validade ?? '', quantidade: paraCampo(r.quantidade) });
 }
 async function carregarXml(ev: Event): Promise<void> {
   const arquivo = (ev.target as HTMLInputElement).files?.[0];
@@ -179,7 +183,7 @@ async function carregarXml(ev: Event): Promise<void> {
     numeroNota.value = String(n.numero);
     serie.value = n.serie;
     emissao.value = n.emissao.slice(0, 10);
-    const texto = (v: number) => (v > 0 ? String(v) : '');
+    const texto = (v: number) => (v > 0 ? paraCampo(v) : '');
     frete.value = texto(n.frete);
     seguro.value = texto(n.seguro);
     outros.value = texto(n.outros);

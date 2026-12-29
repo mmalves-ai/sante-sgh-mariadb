@@ -5,12 +5,14 @@
 // o procedimento, a equipe, os tempos (o término depois do início; a anestesia envolvendo), o porte, o potencial de
 // contaminação e o que não tem lugar no outro sistema (entrada e saída de sala, incisão, ASA).
 import { SanteAlerta, SanteBotao, SanteCampoTexto, SanteSelecao } from '@sgh/ui';
+import type { ResultadoBuscaPaciente } from '@sgh/contratos';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import { conferirMembrosEquipe, conferirTempos, porteSugerido } from '@sgh/dominio-cirurgia';
 import { dataBr, horaDoContrato } from '../../agenda/formato.js';
+import { buscarPacientes } from '../../cadastro/api-cadastro.js';
 import { PERCENTUAL_PADRAO_FUNCAO } from '@sgh/dominio-cirurgia';
 import {
   buscarProcedimentos,
@@ -75,6 +77,15 @@ const podeRegistrar = pode('cirurgia.registrarCirurgia');
 const agendamento = ref<number | null>(
   typeof rota.query['agendamento'] === 'string' ? Number(rota.query['agendamento']) : null,
 );
+// Sem agendamento (urgência), a pessoa escolhe o paciente: o servidor confere que o atendimento é dele.
+const termoPaciente = ref('');
+const pedidoPaciente = ref('');
+const pacientes = useQuery({
+  queryKey: computed(() => ['cirurgia', 'pacientes', pedidoPaciente.value]),
+  queryFn: (): Promise<ResultadoBuscaPaciente> => buscarPacientes(pedidoPaciente.value),
+  enabled: computed(() => pedidoPaciente.value.length >= 2),
+});
+const paciente = ref<{ id: number; nome: string } | null>(null);
 const fReg = ref('');
 const fData = ref('');
 const fSala = ref('');
@@ -300,9 +311,13 @@ const problemaEquipe = computed(() => {
     ? null
     : `${t(`cirurgia.funcoes.${lista[r.problema.indice]?.funcao ?? 'cirurgiao'}`)}: ${r.problema.texto}`;
 });
+const pedePaciente = computed(
+  () => agendamento.value === null || (!!origem.data.value && origem.data.value.idPaciente === null),
+);
 const chave = ref(novaChave('registrar'));
 const pronto = computed(
   () =>
+    (!pedePaciente.value || paciente.value !== null) &&
     /^\d+$/.test(fReg.value) &&
     !!fData.value &&
     !!fSala.value &&
@@ -334,6 +349,7 @@ async function registrar(): Promise<void> {
     const r = await registrarCirurgia(
       {
         agendamento: agendamento.value,
+        paciente: pedePaciente.value ? (paciente.value?.id ?? null) : null,
         reg: Number(fReg.value),
         data: fData.value,
         sala: Number(fSala.value),
@@ -413,6 +429,35 @@ async function registrar(): Promise<void> {
           })
         }}
       </p>
+      <template v-if="pedePaciente">
+        <form class="filtros" role="search" @submit.prevent="pedidoPaciente = termoPaciente.trim()">
+          <div class="campo">
+            <label for="reg-paciente">{{ t('cirurgia.mapa.termoPaciente') }}</label>
+            <input
+              id="reg-paciente"
+              v-model="termoPaciente"
+              type="search"
+              autocomplete="off"
+              data-testid="registro-paciente"
+            />
+          </div>
+          <SanteBotao tipo="submit" variante="secundario" :rotulo="t('cirurgia.mapa.buscarPaciente')" />
+        </form>
+        <ul v-if="pacientes.data.value && !paciente">
+          <li v-for="p in pacientes.data.value.itens" :key="p.id">
+            <SanteBotao
+              variante="texto"
+              :rotulo="t('cirurgia.mapa.escolherPaciente', { nome: p.nomeSocial ?? p.nome })"
+              :data-testid="`registro-paciente-${p.id}`"
+              @acionar="paciente = { id: p.id, nome: p.nomeSocial ?? p.nome }"
+            />
+          </li>
+        </ul>
+        <p v-if="paciente" class="acoes" data-testid="registro-paciente-escolhido">
+          {{ t('cirurgia.mapa.pacienteEscolhido', { nome: paciente.nome }) }}
+          <SanteBotao variante="texto" :rotulo="t('cirurgia.trocar')" @acionar="paciente = null" />
+        </p>
+      </template>
       <div class="filtros">
         <div class="campo">
           <label for="reg-reg">{{ t('cirurgia.registro.reg') }}</label>

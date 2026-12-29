@@ -173,6 +173,10 @@ test.describe('Agenda de exames e centro cirúrgico @M18 @fase2', () => {
     await expect(page.getByTestId('tela-registro-cirurgia')).toBeVisible();
     await semViolacaoAxe(page, '/cirurgia/registro');
     const form = page.getByTestId('form-registro');
+    // Sem agendamento, o paciente é escolhido na busca.
+    await page.getByTestId('registro-paciente').fill('cinthya');
+    await page.getByTestId('registro-paciente').press('Enter');
+    await page.getByTestId('registro-paciente-1003').click();
     await page.getByTestId('registro-reg').fill('77002');
     await page.getByTestId('registro-data').fill(hojeSp());
     await escolher(form.getByLabel('Sala', { exact: true }), '1');

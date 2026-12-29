@@ -8,7 +8,8 @@
 // duas marcações concorrentes, o andamento confirmado → em sala → realizado com o estado e a versão vistos, a chave de
 // idempotência da requisição na gravação direta e a trilha pela tabela real.
 import { randomUUID } from 'node:crypto';
-import { MOTIVOS_CANCELAMENTO_CIRURGIA } from '@sgh/contratos';
+import { readFileSync } from 'node:fs';
+import { MOTIVOS_CANCELAMENTO_CIRURGIA, VIAS_FICHA } from '@sgh/contratos';
 import { type ContextoOperacao, type Escritor, NucleoProprio } from '@sgh/nucleo';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ContextoPortaM18 } from '../exames/public-api.js';
@@ -1175,6 +1176,7 @@ describe.skipIf(SEM_BANCO)('porta própria do centro cirúrgico (f22_o3)', () =>
         {
           ...entrada,
           agendamento: null,
+          paciente: m.paciente,
           participacao: { cirurgiao: { entrada: '15:00', saida: null, percentual: null } },
         },
         op(m.est),
@@ -1195,7 +1197,7 @@ describe.skipIf(SEM_BANCO)('porta própria do centro cirúrgico (f22_o3)', () =>
       porta.executar(
         ctx(m.est),
         'cirurgia.registrarCirurgia',
-        { ...entrada, agendamento: null, fim: '16:05' },
+        { ...entrada, agendamento: null, paciente: m.paciente, fim: '16:05' },
         op(m.est),
       ),
     ).rejects.toThrow(/tempos-invalidos/);
@@ -1204,6 +1206,7 @@ describe.skipIf(SEM_BANCO)('porta própria do centro cirúrgico (f22_o3)', () =>
     const comMembros = {
       ...entrada,
       agendamento: null,
+      paciente: m.paciente,
       participacao: undefined,
       membros: [
         {
@@ -1243,7 +1246,21 @@ describe.skipIf(SEM_BANCO)('porta própria do centro cirúrgico (f22_o3)', () =>
       ),
     ).rejects.toThrow(/participacao-invalida/);
     expect(await atos()).toBe(antes);
+    // Sem agendamento, só o número não identifica: sem o paciente ou com o de outro, nada é gravado.
+    for (const [paciente, codigo] of [
+      [null, 'paciente-nao-informado'],
+      [930_000_001, 'atendimento-fora-do-paciente'],
+    ] as const)
+      await expect(
+        porta.executar(ctx(m.est), 'cirurgia.registrarCirurgia', { ...comMembros, paciente }, op(m.est)),
+      ).rejects.toMatchObject({ problema: { codigo } });
+    expect(await atos()).toBe(antes);
     const r2 = await porta.executar(ctx(m.est), 'cirurgia.registrarCirurgia', comMembros, op(m.est));
+    expect(
+      await ler('SELECT paciente_id, atendimento_id FROM ato_cirurgico WHERE id = ?', [
+        Number(r2.resultado['cirurgia']),
+      ]),
+    ).toEqual([{ paciente_id: m.paciente, atendimento_id: m.atendimento }]);
     expect(
       await ler(
         `SELECT p.profissional_id AS prof, f.codigo AS funcao, p.principal,
@@ -1479,6 +1496,91 @@ describe.skipIf(SEM_BANCO)('portas próprias da anestesia e do bloco seguro (f22
       ficha: 'assinada',
       srpa: 'alta',
     });
+  });
+
+  it('ficha anestésica: o medicamento é gravado e volta igual em cada uma das vias que a tela oferece', async () => {
+    const an = new PortaAnestesiaPropria(nucleo);
+    // As vias que o cadastro de fábrica não trazia vêm da migração (idempotente: aplicada de novo aqui).
+    const migracao = readFileSync(
+      new URL(
+        '../../../../../db/migracoes/06_PEP/99zzg_vias_ficha_anestesica_nativas_tabelas.sql',
+        import.meta.url,
+      ),
+      'utf8',
+    );
+    const semente = JSON.parse(
+      readFileSync(new URL('../../../../../db/sementes/06_especialidades.json', import.meta.url), 'utf8'),
+    ) as { via_de_uso: { codigo: string; descricao: string }[] };
+    const item = await nucleo.escrever({ cliente: CLIENTE, correlacao: 'massa-vias-03-01' }, async (e) => {
+      const agora = new Date();
+      await e.executar(
+        migracao
+          .replace(/^--.*$/gm, '')
+          .trim()
+          .replace(/;$/, ''),
+        [],
+      );
+      for (const v of semente.via_de_uso)
+        await e.executar('INSERT IGNORE INTO via_de_uso (codigo, descricao, criado_em) VALUES (?, ?, ?)', [
+          v.codigo,
+          v.descricao,
+          agora,
+        ]);
+      const unidade = await garantir(
+        e,
+        "SELECT id FROM unidade_medida WHERE sigla = 'mg' OR codigo = 'mg' ORDER BY id LIMIT 1",
+        [],
+        "INSERT INTO unidade_medida (codigo, descricao, sigla, criado_em) VALUES (?, 'MILIGRAMA SINTETICO', 'mg', ?)",
+        [`${P}-MG`, agora],
+      );
+      const grupo = await garantir(
+        e,
+        'SELECT id FROM grupo_insumo WHERE codigo = ?',
+        [`${P}-GI`],
+        "INSERT INTO grupo_insumo (codigo, descricao, natureza, criado_em) VALUES (?, 'GRUPO SINTETICO C0301', 'medicamento', ?)",
+        [`${P}-GI`, agora],
+      );
+      return garantir(
+        e,
+        'SELECT id FROM insumo WHERE codigo = ?',
+        [`${P}-MED`],
+        "INSERT INTO insumo (codigo, nome, tipo, grupo_insumo_id, estoque_unidade_medida_id, criado_em) VALUES (?, 'ANESTESICO SINTETICO', 'medicamento', ?, ?, ?)",
+        [`${P}-MED`, grupo, unidade, agora],
+      );
+    });
+    const agendamento = await agendar('21:00');
+    const aberta = await an.gravarSgh(ctx(m.est), null, async (g) => {
+      await g.abrirFicha({
+        ...cirurgia(agendamento),
+        abertura: m.anestesista,
+        abertaEm: `${amanha()}T21:00`,
+        usuario: m.login,
+        chave: null,
+      });
+      return g.ficha(agendamento);
+    });
+    await an.gravarSgh(ctx(m.est), null, (g) =>
+      g.lancar({
+        ficha: aberta!.id,
+        lancamentos: VIAS_FICHA.map((v) => ({
+          parte: 'medicamento' as const,
+          momento: `${amanha()}T21:05`,
+          item,
+          descricao: 'ANESTESICO SINTETICO',
+          dose: 1.5,
+          unidade: 'mg',
+          via: v.codigo,
+          continua: false,
+          fim: null,
+          observacao: null,
+        })),
+        profissional: m.anestesista,
+        usuario: m.login,
+        chave: `t0301-v-${randomUUID()}`,
+      }),
+    );
+    const f = await an.ficha(ctx(m.est), agendamento);
+    expect(f?.lancamentos.map((x) => x.dados['via']).sort()).toEqual(VIAS_FICHA.map((v) => v.codigo).sort());
   });
 
   it('checklist e rastreio: abre, confirma, conclui o momento, move o paciente com o código do painel', async () => {

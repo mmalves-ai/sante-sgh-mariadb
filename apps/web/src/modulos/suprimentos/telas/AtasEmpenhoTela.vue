@@ -29,7 +29,7 @@ import AdesaoAtaPainel from '../componentes/AdesaoAtaPainel.vue';
 import SolicitacaoFontePainel from '../componentes/SolicitacaoFontePainel.vue';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import ReferenciaEmpenhoPainel from '../componentes/ReferenciaEmpenhoPainel.vue';
-import { data, numero, qtd, reais } from '../usar-suprimentos.js';
+import { data, numero, paraCampo, qtd, reais } from '../usar-suprimentos.js';
 import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { pode } from '../../../casca/sessao/pode.js';
 import '../../agenda/componentes/estilo-agenda.css';
@@ -82,7 +82,7 @@ function escolherProcesso(v: string): void {
   processoEscolhido.value = v;
   const p = processo.value;
   objeto.value = p?.objeto ?? '';
-  qtdsAta.value = Object.fromEntries((p?.itens ?? []).map((i, k) => [k, String(i.quantidade)]));
+  qtdsAta.value = Object.fromEntries((p?.itens ?? []).map((i, k) => [k, paraCampo(i.quantidade)]));
 }
 const itensAta = computed(() =>
   (processo.value?.itens ?? []).map((i, k) => ({

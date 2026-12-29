@@ -30,6 +30,7 @@ import BuscaItem from '../componentes/BuscaItem.vue';
 import ErroSuprimentos from '../componentes/ErroSuprimentos.vue';
 import { mensagensEntradaDoacao as M } from '../i18n-entrada-doacao.js';
 import { usarSuprimentos } from '../usar-suprimentos.js';
+import { numero as numeroDigitado } from '../numero-digitado.js';
 import '../../agenda/componentes/estilo-agenda.css';
 import './estilo-estoque.css';
 
@@ -57,7 +58,7 @@ const realUnit = (v: number) =>
   v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 4 });
 const dataBr = (d: string | null) => (d ? d.slice(0, 10).split('-').reverse().join('/') : '');
 const numero = (s: string) => {
-  const v = Number(String(s).replace(',', '.'));
+  const v = numeroDigitado(s);
   return String(s).trim() !== '' && Number.isFinite(v) ? v : NaN;
 };
 const diaLocal = (d: Date) =>

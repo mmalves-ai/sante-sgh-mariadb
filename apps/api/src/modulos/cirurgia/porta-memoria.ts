@@ -629,7 +629,8 @@ export class PortaCirurgiaMemoria implements PortaCirurgia {
             throw recusa('agendamento-de-outra-internacao', 'O agendamento é de outra internação.');
           if ([...s.ligacoes.values()].some((l) => l.agendamento === a.id))
             throw recusa('agendamento-ja-registrado', 'O agendamento já tem a cirurgia registrada.');
-        }
+        } else if (!e['paciente'])
+          throw recusa('paciente-nao-informado', 'Escolha o paciente da cirurgia.', { campos: ['paciente'] });
         const id = ++s.seq;
         const proc = e['procedimentos'] as {
           procedimento: number;

@@ -15,12 +15,13 @@ import {
   TIPOS_VINCULO_CONTRATO,
   type TipoEventoContrato,
 } from '@sgh/contratos';
+import { normalizarNumero } from '../numero-digitado.js';
 
-/** O valor digitado com vírgula decimal e ponto de milhar ("1.234,56") ou só ponto decimal ("1234.56"); nulo se vazio. */
+/** O valor digitado com vírgula decimal e ponto de milhar ("1.234,56", "1.500") ou só ponto decimal ("1234.56"); nulo se vazio. */
 export function lerDinheiro(s: string): number | null {
   const x = s.trim().replace(/^R\$\s*/, '');
   if (!x) return null;
-  const normal = x.includes(',') ? x.replace(/\./g, '').replace(',', '.') : x;
+  const normal = normalizarNumero(x);
   if (!/^-?\d+(\.\d+)?$/.test(normal)) return null;
   const n = Number(normal);
   return Number.isFinite(n) ? n : null;

@@ -72,6 +72,10 @@ test.describe('Equipe cirúrgica como lista de membros @C2-001', () => {
     await page.goto('/cirurgia/registro');
     await expect(page.getByTestId('tela-registro-cirurgia')).toBeVisible();
     const form = page.getByTestId('form-registro');
+    // Sem agendamento, o paciente é escolhido na busca.
+    await page.getByTestId('registro-paciente').fill('cinthya');
+    await page.getByTestId('registro-paciente').press('Enter');
+    await page.getByTestId('registro-paciente-1003').click();
     await page.getByTestId('registro-reg').fill('77003');
     await page.getByTestId('registro-data').fill(hojeSp());
     await escolher(form.getByLabel('Sala', { exact: true }), '1');

@@ -905,7 +905,7 @@ const registrar = definirOperacao<RegistrarCirurgiaEntrada, ResultadoOperacao>({
       throw recusa('tempos-invalidos', 'O término tem de vir depois do início.', { campos: ['fim'] });
     if (t.problemas.length > 0)
       throw recusa('tempos-invalidos', t.problemas[0]?.texto ?? 'Tempos inválidos.');
-    let atendimentoId = e.reg;
+    let doAgendamento: { atendimento: number | null; paciente: number | null } | null = null;
     if (e.agendamento !== null) {
       const a =
         (
@@ -930,12 +930,19 @@ const registrar = definirOperacao<RegistrarCirurgiaEntrada, ResultadoOperacao>({
         docs.dataCirurgia,
       );
       if (!documentos.ok) throw recusa(documentos.codigo, documentos.mensagem);
-      // O ato é do paciente agendado: o número vale pelo atendimento ou pela internação dele.
-      if (a['paciente_id'] !== null)
-        atendimentoId = (await atendimentoDoPaciente(tx, e.reg, n(a['paciente_id']))) ?? e.reg;
-      if (a['atendimento_id'] !== null && n(a['atendimento_id']) !== atendimentoId)
-        throw recusa('agendamento-de-outra-internacao', 'O agendamento é de outra internação.');
+      doAgendamento = {
+        atendimento: a['atendimento_id'] === null ? null : n(a['atendimento_id']),
+        paciente: a['paciente_id'] === null ? null : n(a['paciente_id']),
+      };
     }
+    // O ato é do paciente agendado ou, sem agendamento, do que a tela escolheu: o número vale pelo atendimento ou pela
+    // internação dele. Só o número não basta: o mesmo número pode ser de outro paciente.
+    const paciente = doAgendamento?.paciente ?? e.paciente ?? null;
+    if (paciente === null)
+      throw recusa('paciente-nao-informado', 'Escolha o paciente da cirurgia.', { campos: ['paciente'] });
+    const atendimentoId = await atendimentoDoPaciente(tx, e.reg, paciente);
+    if (doAgendamento?.atendimento != null && doAgendamento.atendimento !== atendimentoId)
+      throw recusa('agendamento-de-outra-internacao', 'O agendamento é de outra internação.');
     const atendimento = await tx.uma(
       'SELECT id, paciente_id FROM atendimento WHERE id = ? AND estabelecimento_id = ? AND excluido_em IS NULL',
       [atendimentoId, est(tx)],
