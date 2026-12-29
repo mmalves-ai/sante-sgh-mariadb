@@ -2,6 +2,7 @@
 // F3.8, 07-FIN linha 109: as regras de retenção na fonte com vigência (o lançamento do título recebe a sugestão da regra
 // vigente, não um valor digitado) e o recolhimento do retido da competência: um clique por tributo gera o título a
 // pagar da guia, com o código de receita e o vencimento no mês seguinte, e liga as retenções a ele.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { SanteSelecao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, reactive, ref } from 'vue';
@@ -81,7 +82,7 @@ const ok = ref('');
 const credor = ref<number | null>(null);
 const natureza = ref<number | null>(null);
 const receitas = ref<Record<string, string>>({});
-const hoje = () => new Date().toISOString().slice(0, 10);
+const hoje = () => hojeNoEstabelecimento();
 const apoio = useQuery({ queryKey: ['financeiro', 'apoio-retencao'], queryFn: () => lerApoioRetencao() });
 const MOMENTOS = ['emissao', 'pagamento', 'recebimento'] as const;
 const PARTICIPANTES = [

@@ -318,7 +318,9 @@ export function operacoesDocumentosPropria2(
         let excecoes = 0;
         const requisicoes: number[] = [];
         for (const [setor, itens] of grupos) {
-          const numero = await tx.proximoNumero(SEQUENCIA_REQUISICAO_EXAME);
+          const numero = await tx.proximoNumero(SEQUENCIA_REQUISICAO_EXAME, {
+            origem: { tabela: 'requisicao_exame' },
+          });
           const indicacoes = [
             ...new Set(itens.map((i) => i.indicacao?.trim()).filter((i): i is string => !!i)),
           ];

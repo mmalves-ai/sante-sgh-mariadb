@@ -3,6 +3,7 @@
 // `pessoas.rubrica.ler` / `pessoas.rubrica.editar`; regras 3 e 7): a competência e a empresa com busca (ADR 0027); as
 // rubricas em vigor com as incidências, os códigos do eSocial e a conferência; a tabela legal da vigência com as faixas
 // e a conferência; e os cadastros genéricos da folha embutidos (onde se grava, com a versão lida e a trilha).
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { SanteAlerta, SanteBotao, SanteSelecao } from '@sgh/ui';
 import type { RubricaFolha } from '@sgh/contratos';
 import { useQuery } from '@tanstack/vue-query';
@@ -36,7 +37,7 @@ const aba = ref<Aba>('rubricas');
 watch(abas, (l) => {
   if (l.length > 0 && !l.includes(aba.value)) aba.value = l[0]!;
 });
-const hoje = props.hoje ?? new Date().toISOString().slice(0, 10);
+const hoje = props.hoje ?? hojeNoEstabelecimento();
 const competencias = competenciasAte(hoje, 36);
 const competencia = ref<string>(competencias[0]!);
 const opcoesCompetencia = competencias.map((c) => ({ valor: c, rotulo: rotuloCompetencia(c) }));

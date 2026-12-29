@@ -4,6 +4,7 @@
 // dos encontros, os encontros com a presença de todos numa lista (um clique marca todos presentes) e os participantes
 // com a frequência, a espera e a inscrição pela busca do paciente, que mostra na hora as turmas de que ele já participa.
 // A validação é a do domínio (@sgh/dominio-agenda), na hora; o servidor confere de novo sob trava.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import type { ResultadoBuscaPaciente } from '@sgh/contratos';
 import { validarEscala, validarTurma } from '@sgh/dominio-agenda';
 import { SanteBotao, SanteCampoTexto, SanteChave, SanteData, SanteSelecao } from '@sgh/ui';
@@ -120,7 +121,7 @@ function abrirCadastro(x: TurmaLida | null) {
   f.tipo = texto(x?.tipo);
   f.itemAgendavel = texto(x?.itemAgendavel);
   f.setorFuncional = texto(x?.setorFuncional);
-  f.dataInicio = x?.dataInicio ?? new Date().toISOString().slice(0, 10);
+  f.dataInicio = x?.dataInicio ?? hojeNoEstabelecimento();
   f.dataFim = x?.dataFim ?? null;
   f.vagas = String(x?.vagas ?? 10);
   f.vagasEncaixe = String(x?.vagasEncaixe ?? 0);

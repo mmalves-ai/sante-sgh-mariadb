@@ -4,6 +4,7 @@
 // regra, com os níveis em linhas (perfil ou conta, faixa de valor, teto acumulado e prazo). A validação roda na hora
 // com a mesma regra do domínio que o servidor aplica (alcadas-tela.ts), e o botão só libera com a regra coerente.
 // Encerrar fecha a vigência (a regra fica no histórico); a regra futura é desativada.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { SanteAlerta, SanteBotao, SanteCampoTexto, SanteSelecao } from '@sgh/ui';
 import { computed, ref } from 'vue';
@@ -89,7 +90,7 @@ const { t } = useI18n({
   },
 });
 
-const hoje = () => new Date().toISOString().slice(0, 10);
+const hoje = () => hojeNoEstabelecimento();
 const moeda = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const podeEditar = computed(() => pode('acesso.escopo.editar'));
 const cliente = useQueryClient();

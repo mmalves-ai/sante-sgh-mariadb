@@ -310,7 +310,7 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorManipulacao {
           { campos: ['loteInsumo'] },
         );
       const u = usuario();
-      const numero = await tx.proximoNumero('ordem_manipulacao');
+      const numero = await tx.proximoNumero('ordem_manipulacao', { origem: { tabela: 'ordem_manipulacao' } });
       const id = await tx.incluir('ordem_manipulacao', {
         estabelecimento_id: est,
         numero: numero.valor,

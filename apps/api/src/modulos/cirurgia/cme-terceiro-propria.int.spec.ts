@@ -315,7 +315,7 @@ describe.skipIf(SEM_BANCO)('PortaCmeTerceiroPropria contra o MariaDB (contrato d
     });
     expect(c.situacao).toBe('liberado');
     const pe = await um(
-      'SELECT situacao, DATEDIFF(validade, DATE(esterilizado_em)) AS dias FROM pacote_esteril WHERE id = ?',
+      'SELECT situacao, DATEDIFF(validade, DATE(DATE_SUB(esterilizado_em, INTERVAL 3 HOUR))) AS dias FROM pacote_esteril WHERE id = ?',
       [pacote],
     );
     expect([pe['situacao'], Number(pe['dias'])]).toEqual(['esteril', 30]);

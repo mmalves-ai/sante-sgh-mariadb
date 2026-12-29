@@ -658,7 +658,7 @@ export function gravadorDispensacao(
         );
       preparadas.push({ h: x.h, insumo, partes });
     }
-    const numero = await tx.proximoNumero('dispensacao');
+    const numero = await tx.proximoNumero('dispensacao', { origem: { tabela: 'dispensacao' } });
     const previstos = preparadas
       .map((x) => new Date(String(x.h['previsto_em'])))
       .sort((a, b) => a.getTime() - b.getTime());
@@ -683,7 +683,9 @@ export function gravadorDispensacao(
       situacao: 'dispensada',
     });
     const tipoSaida = await tipoMovimento('consumo_paciente', 'saida');
-    const numeroDoc = await tx.proximoNumero('documento_estoque');
+    const numeroDoc = await tx.proximoNumero('documento_estoque', {
+      origem: { tabela: 'documento_estoque' },
+    });
     const documento = await tx.incluir('documento_estoque', {
       estabelecimento_id: est,
       numero: numeroDoc.valor,
@@ -940,7 +942,9 @@ export function gravadorDispensacao(
       setor_funcional_id: idOuNulo(d['setor_funcional_id']),
       centro_custo_id: idOuNulo(d['centro_custo_id']),
     };
-    const numeroDoc = await tx.proximoNumero('documento_estoque');
+    const numeroDoc = await tx.proximoNumero('documento_estoque', {
+      origem: { tabela: 'documento_estoque' },
+    });
     const documento = await tx.incluir('documento_estoque', {
       estabelecimento_id: est,
       numero: numeroDoc.valor,
@@ -959,7 +963,9 @@ export function gravadorDispensacao(
     });
     const devolucao = await tx.incluir('devolucao_dispensacao', {
       estabelecimento_id: est,
-      numero: (await tx.proximoNumero('devolucao_dispensacao')).formatado,
+      numero: (
+        await tx.proximoNumero('devolucao_dispensacao', { origem: { tabela: 'devolucao_dispensacao' } })
+      ).formatado,
       dispensacao_id: n(d['dispensacao_id']),
       prescricao_id: idOuNulo(d['prescricao_id']),
       unidade_internacao_id: idOuNulo(d['unidade_internacao_id']),
@@ -1155,7 +1161,9 @@ export function gravadorDispensacao(
         agora: Date.now(),
       }),
     );
-    const numeroDoc = await tx.proximoNumero('documento_estoque');
+    const numeroDoc = await tx.proximoNumero('documento_estoque', {
+      origem: { tabela: 'documento_estoque' },
+    });
     const documento = await tx.incluir('documento_estoque', {
       estabelecimento_id: est,
       numero: numeroDoc.valor,
@@ -1430,7 +1438,7 @@ export function gravadorDispensacao(
       retida_por_usuario_id: usuario,
       situacao: 'retida',
     });
-    const numero = await tx.proximoNumero('dispensacao');
+    const numero = await tx.proximoNumero('dispensacao', { origem: { tabela: 'dispensacao' } });
     const dispensacao = await tx.incluir('dispensacao', {
       estabelecimento_id: est,
       numero: numero.valor,

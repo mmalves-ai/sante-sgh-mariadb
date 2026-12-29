@@ -7,6 +7,7 @@
 // andamento, registrar a resposta por item, cobrir os itens da conta e cancelar com o motivo. Nada se apaga.
 // Quimioterapia e radioterapia levam os dados oncológicos (DadosOncologicosCampos), conferidos na hora pelo domínio e
 // montados no anexo clínico da guia eletrônica (C2-081).
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import {
   conferirDadosOncologicos,
   conferirDiagnosticosAutorizacao,
@@ -122,7 +123,7 @@ const inteiro = (s: string) => {
   const n = Number(s.trim());
   return s.trim() && Number.isSafeInteger(n) && n > 0 ? n : null;
 };
-const hoje = () => new Date().toISOString().slice(0, 10);
+const hoje = () => hojeNoEstabelecimento();
 
 const itensDoForm = () =>
   form.itens.map((i) => ({

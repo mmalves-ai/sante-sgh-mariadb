@@ -29,7 +29,7 @@ import DialogoCorrecao, { type DadosCorrecao } from '../componentes/DialogoCorre
 import ErroEnfermagem from '../componentes/ErroEnfermagem.vue';
 import SeletorUnidade from '../componentes/SeletorUnidade.vue';
 import { usarEnfermagem } from '../usar-enfermagem.js';
-import { instanteTela } from '../../internacao/formato.js';
+import { naHoraDoHospital, instanteTela } from '../../internacao/formato.js';
 
 const { t } = useI18n();
 const uid = `pi-${useId()}`;
@@ -45,7 +45,7 @@ const tela = useQuery({
 const dados = computed(() => tela.data.value ?? null);
 const mensagem = ref<string | null>(null);
 const hora = (x: string | null | undefined) => instanteTela(x);
-const horaCurta = (x: string | null | undefined) => (x ? x.slice(11, 16) : '—');
+const horaCurta = (x: string | null | undefined) => (x ? naHoraDoHospital(x).slice(11, 16) : '—');
 const nomeTipo = (tipo: string) => t(`protocolos.tipos.${tipo}`);
 const agoraLocal = () => {
   const d = new Date(Date.now() - new Date().getTimezoneOffset() * 60_000);

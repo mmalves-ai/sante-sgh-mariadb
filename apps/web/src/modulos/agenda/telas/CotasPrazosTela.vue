@@ -3,6 +3,7 @@
 // na janela contra o limite, esgotada em destaque) e os prazos de aviso, cada um com a edição no próprio lugar. A
 // validação é a do domínio, na hora (sem recorte, sem limite, percentual fora de 0 a 100, antecedência incoerente,
 // vigência invertida); o servidor confere de novo e aplica a cota, o prazo e a restrição da agenda na marcação.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { validarCota, validarPrazo } from '@sgh/dominio-agenda';
 import { SanteBotao, SanteCampoTexto, SanteChave, SanteData, SanteSelecao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
@@ -73,7 +74,7 @@ function abrirCota(c: CotaLida | null) {
   cotaVersao.value = c?.versao ?? null;
   for (const r of RECORTES) cf[r] = texto(c?.[r] ?? null);
   cf.periodicidade = c?.periodicidade ?? 'mes';
-  cf.vigenciaInicio = c?.vigenciaInicio ?? new Date().toISOString().slice(0, 10);
+  cf.vigenciaInicio = c?.vigenciaInicio ?? hojeNoEstabelecimento();
   cf.vigenciaFim = c?.vigenciaFim ?? null;
   cf.quantidadeMaxima = texto(c?.quantidadeMaxima ?? null);
   cf.percentualMaximo = texto(c?.percentualMaximo ?? null);

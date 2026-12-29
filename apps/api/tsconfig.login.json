@@ -63,6 +63,8 @@
     "src/logger.spec.ts",
     "src/modulos/acesso/aplicacao/entrar.spec.ts",
     "src/problema-nucleo.spec.ts",
+    "src/fuso-da-leitura.spec.ts",
+    "src/modulos/pep/formulario-novo-ilegivel.spec.ts",
     "src/problema-recusas.spec.ts",
     "src/versao.spec.ts",
     "vitest.config.ts",

@@ -920,7 +920,8 @@ export class ServicoPedidoSadt {
       throw recusa(a.decisao.codigo ?? 'restricao', a.decisao.motivo ?? 'Pedido recusado.');
     const usuario = tx.contexto.usuario;
     const agora = new Date();
-    const numero = (await tx.proximoNumero('requisicao_exame')).formatado;
+    const numero = (await tx.proximoNumero('requisicao_exame', { origem: { tabela: 'requisicao_exame' } }))
+      .formatado;
     const requisicao = await tx.incluir('requisicao_exame', {
       estabelecimento_id: est,
       numero,
@@ -1589,7 +1590,7 @@ export class ServicoPedidoSadt {
           WHERE abe.amostra_biologica_id = ? AND abe.excluido_em IS NULL AND ei.situacao IN ('solicitado','coletado','em_analise')`,
         [amostra],
       );
-      const numero = (await tx.proximoNumero('nova_coleta')).formatado;
+      const numero = (await tx.proximoNumero('nova_coleta', { origem: { tabela: 'nova_coleta' } })).formatado;
       const idNova = await tx.incluir('nova_coleta', {
         estabelecimento_id: est,
         numero,

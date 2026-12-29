@@ -4,6 +4,7 @@
 // dele com o saldo real das parcelas, marcar, ver a prévia do acordo (a mesma regra e o mesmo saldo do servidor, na
 // hora) e gravar; embaixo, os acordos com o histórico (o que entrou e as parcelas novas) e o desfazer com motivo,
 // enquanto não houve recebimento.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { planejarRenegociacao } from '@sgh/contratos/regras-financeiro';
 import { SanteSelecao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
@@ -32,7 +33,7 @@ const { t } = useI18n();
 const qc = useQueryClient();
 const { tem } = usarFinanceiro();
 const podeGravar = computed(() => tem('financeiro.tituloReceber.criar'));
-const hoje = new Date().toISOString().slice(0, 10);
+const hoje = hojeNoEstabelecimento();
 const numero = (v: string) => lerValor(v) || 0;
 
 // ── Novo acordo ──

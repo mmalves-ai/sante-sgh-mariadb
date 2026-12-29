@@ -3,6 +3,7 @@
 // nada apagado), a emissão de óculos ou lente de contato pelo médico com a conferência na hora pelas mesmas regras do
 // servidor (@sgh/dominio-pep), o ponto de partida na última prescrição, a transposição do cilindro, o equivalente
 // esférico, a impressão e o cancelamento com motivo.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import {
   BASES_PRISMA,
   conferirPrescricaoLente,
@@ -34,7 +35,7 @@ const lista = useQuery({
   queryKey: computed(() => ['especialidades', 'oftalmologia', 'lentes', props.reg]),
   queryFn: () => lerLentes(props.reg),
 });
-const hoje = computed(() => lista.data.value?.hoje ?? new Date().toISOString().slice(0, 10));
+const hoje = computed(() => lista.data.value?.hoje ?? hojeNoEstabelecimento());
 
 type Lado = 'od' | 'oe';
 const LADOS: readonly Lado[] = ['od', 'oe'];

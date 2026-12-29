@@ -4,6 +4,7 @@
 // art. 13) e o certificado em nuvem dele. O médico escolhe o lote, confirma num painel e vai ao provedor do certificado
 // (PSC), que devolve à tela de retorno. Desligada (parâmetro ou provedor), mostra o motivo; sem o certificado em nuvem,
 // orienta vincular no hospital. O documento assinado não se edita: nada aqui altera o conteúdo.
+import { instanteTela } from '../../internacao/formato.js';
 import {
   type DocumentoAssinaturaPortalMedico,
   type InicioAssinaturaPortalMedico,
@@ -30,8 +31,7 @@ const fila = useQuery({
   queryFn: assinaturasPortalMedico,
   enabled: pronto,
 });
-const quando = (d: string | null) =>
-  d ? `${d.slice(0, 10).split('-').reverse().join('/')} ${d.slice(11, 16)}`.trim() : '—';
+const quando = (d: string | null) => (d ? instanteTela(d).trim() : '—');
 const dia = (d: string) => d.slice(0, 10).split('-').reverse().join('/');
 
 const escolhidos = ref<number[]>([]);

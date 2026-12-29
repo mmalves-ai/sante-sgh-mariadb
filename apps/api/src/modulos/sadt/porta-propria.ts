@@ -76,6 +76,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { type LiberacaoGravacao, portaIndisponivel, type TrilhaDaGravacao } from '../exames/public-api.js';
 import { FUSO_PADRAO, instanteCivil, relogioNoFuso } from '../exames/relogio.js';
+import { comecoDoDia, deslocamentoMinutos } from '../administracao/fuso-hospital.js';
 import { OPERACAO_CADASTRAR_SOLICITANTE } from '../cadastro/porta-propria.js';
 import { OPERACOES_SADT_DIRETAS, OPERACOES_SADT_PENDENTES } from './operacoes.js';
 import {
@@ -2142,7 +2143,7 @@ export class PortaSadtPropria implements PortaSadt {
     o: { inicio: string; fim: string; setor?: SetorSadt | undefined; agora: Date },
   ) {
     return this.ler(c, async (l, est) => {
-      const { agora } = await this.hoje(l, est);
+      const fuso = fusoDaLeitura.getStore() ?? FUSO_PADRAO;
       const tipos = o.setor ? TIPOS_DO_SETOR[o.setor] : TIPOS_SADT;
       const base = `
         SELECT sd.tipo, CASE WHEN ei.urgente = TRUE OR r.prioridade <> 'rotina' THEN 'urgente' ELSE 'rotina' END AS prioridade,
@@ -2156,8 +2157,14 @@ export class PortaSadtPropria implements PortaSadt {
           JOIN setor_diagnostico sd ON sd.id = COALESCE(ei.setor_diagnostico_id, r.setor_diagnostico_id)
          WHERE r.estabelecimento_id = ? AND r.excluido_em IS NULL AND ei.excluido_em IS NULL
            AND ei.situacao NOT IN ('cancelado', 'recusado')
-           AND r.solicitado_em >= ? AND r.solicitado_em < DATE_ADD(?, INTERVAL 1 DAY) AND sd.tipo IN (${lista(tipos.length)})`;
-      const p = [est, o.inicio, o.fim, ...tipos];
+           AND r.solicitado_em >= ? AND r.solicitado_em < ? AND sd.tipo IN (${lista(tipos.length)})`;
+      // O período e o dia do gráfico são os do hospital; a coluna guarda o instante (UTC).
+      const p = [
+        est,
+        comecoDoDia(o.inicio, fuso),
+        comecoDoDia(new Date(Date.parse(`${o.fim}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10), fuso),
+        ...tipos,
+      ];
       const pl = 'x.lib AND x.l IS NOT NULL AND x.l >= x.s';
       const pc = 'x.c IS NOT NULL AND x.c >= x.s';
       const cl = `${pc} AND x.lib AND x.l IS NOT NULL AND x.l > x.c`;
@@ -2171,15 +2178,15 @@ export class PortaSadtPropria implements PortaSadt {
         { teto: 100 },
       );
       const dias = await l.consultar(
-        `SELECT DATE(x.s) AS dia, COUNT(*) AS exames FROM (${base}) x GROUP BY DATE(x.s) ORDER BY dia`,
-        p,
+        `SELECT DATE(DATE_ADD(x.s, INTERVAL ? MINUTE)) AS dia, COUNT(*) AS exames FROM (${base}) x GROUP BY dia ORDER BY dia`,
+        [deslocamentoMinutos(o.agora, fuso), ...p],
         { teto: 400 },
       );
       const tot = await l.uma(
         `SELECT COALESCE(SUM(NOT x.lib AND x.s < DATE_SUB(?, INTERVAL 24 HOUR)), 0) AS pendentes,
                 COALESCE(SUM(x.lib), 0) AS liberados, COALESCE(SUM(x.lib AND x.vis), 0) AS visualizados
            FROM (${base}) x`,
-        [agora.replace('T', ' '), ...p],
+        [o.agora, ...p],
       );
       return {
         linhas: linhas.map((r) => {
@@ -2812,7 +2819,9 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghSadt {
 
     /** O número do laudo (F3.5): a numeração do estabelecimento (semeada na migração e no "criar novo cliente"). */
     async reservarNumeroLaudo() {
-      return numeroDoLaudo(await tx.proximoNumero(SEQUENCIA_NUMERO_LAUDO));
+      return numeroDoLaudo(
+        await tx.proximoNumero(SEQUENCIA_NUMERO_LAUDO, { origem: { tabela: 'emissao_laudo' } }),
+      );
     },
 
     async registrarLaudoEmitido(r) {

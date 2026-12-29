@@ -5,6 +5,7 @@
 // exige ou quando não aprova). Em tela estreita o canal gravado é 'celular', e só o aprovador liberado para o celular
 // naquela etapa vê os botões; no computador, o canal é 'web'. O histórico do pedido (cada decisão, com a etapa, a
 // resposta, o canal e quando) abre no próprio cartão. Nada se apaga.
+import { instanteTela } from '../../internacao/formato.js';
 import { JUSTIFICATIVA_MINIMA_APROVACAO } from '@sgh/dominio-financeiro';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
@@ -20,7 +21,7 @@ import {
   type PendenciaAprovacao,
 } from '../api-fluxo-aprovacao.js';
 import { novaChave } from '../api-financeiro.js';
-import { data, reais } from '../usar-financeiro.js';
+import { reais } from '../usar-financeiro.js';
 import '../../agenda/componentes/estilo-agenda.css';
 import '../componentes/estilo-financeiro.css';
 
@@ -89,7 +90,7 @@ async function alternarHistorico(pedido: number) {
     erro.value = e;
   }
 }
-const quando = (iso: string) => `${data(iso.slice(0, 10))} ${iso.slice(11, 16)}`;
+const quando = (iso: string) => instanteTela(iso);
 </script>
 
 <template>

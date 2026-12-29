@@ -1857,7 +1857,7 @@ const OPERACAO_ABRIR = definirOperacao({
       senhaAutorizacao: texto(e['senhaConvenio']) ?? null,
       validadeSenha: texto(e['validadeSenha']) ?? null,
     });
-    const numero = await tx.proximoNumero('atendimento');
+    const numero = await tx.proximoNumero('atendimento', { origem: { tabela: 'atendimento' } });
     const agora = new Date();
     const id = await tx.incluir('atendimento', {
       estabelecimento_id: est,

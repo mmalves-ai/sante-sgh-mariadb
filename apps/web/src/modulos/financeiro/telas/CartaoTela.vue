@@ -7,6 +7,7 @@
 // Taxas: por administradora, bandeira, modalidade e faixa de parcelas, com vigência. A taxa digitada é conferida a
 // cada tecla pela regra do domínio, a tela diz qual taxa de hoje ela substitui (a antiga fica no histórico) e mostra
 // quanto uma venda de exemplo renderia com ela, antes de gravar.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import {
   conferirTaxaAdministradora,
   gerarParcelasRecebivel,
@@ -42,7 +43,7 @@ import '../componentes/estilo-financeiro.css';
 const { t } = useI18n();
 const qc = useQueryClient();
 const { apoio, tem } = usarFinanceiro();
-const hoje = new Date().toISOString().slice(0, 10);
+const hoje = hojeNoEstabelecimento();
 type Aba = 'receber' | 'taxas';
 const ABAS = computed<Aba[]>(() => (tem('financeiro.cadastro.ler') ? ['receber', 'taxas'] : ['receber']));
 const aba = ref<Aba>('receber');

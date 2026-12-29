@@ -3,6 +3,7 @@
 // receitas com a situação da assinatura e os envios; a receita pronta (emitida, assinada em ICP-Brasil) vai à
 // plataforma com um clique; o motivo do bloqueio aparece na hora, sem ida ao servidor. O retorno validável (código e
 // endereço de validação) aparece no envio; o cancelamento pede o motivo e a versão lida. Nada é apagado.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { SanteSelecao } from '@sgh/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref, watch } from 'vue';
@@ -60,7 +61,7 @@ const receitas = useQuery({
   enabled: computed(() => idPaciente.value > 0),
 });
 
-const hoje = new Date().toISOString().slice(0, 10);
+const hoje = hojeNoEstabelecimento();
 /** O motivo do bloqueio do envio, conferido na tela (o servidor confere de novo pela regra do domínio). */
 function bloqueio(r: ReceitaPrescricao): string | null {
   if (r.situacao !== 'emitida') return t('bloqueio.naoEmitida');

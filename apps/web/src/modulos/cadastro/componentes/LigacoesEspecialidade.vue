@@ -2,6 +2,7 @@
 // Procedimentos permitidos (com vigência) e ocupações (CBO, uma principal) da especialidade (F3.1, 02-CAD linha 17).
 // Tudo na mesma tela: busca por código ou nome, inclusão com a vigência e encerramento em um clique; a recusa da API
 // (vigência cruzada ou invertida) aparece na hora, junto do campo.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { SanteBotao, SanteSelecao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
@@ -32,7 +33,7 @@ const opcoes = useQuery({
 });
 const proc = ref<number | null>(null);
 const cbo = ref<number | null>(null);
-const inicio = ref(new Date().toISOString().slice(0, 10));
+const inicio = ref(hojeNoEstabelecimento());
 const fimNovo = ref('');
 const erro = ref<unknown>(null);
 

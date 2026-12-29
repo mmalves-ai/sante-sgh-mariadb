@@ -4,6 +4,7 @@
 // abas: o plano (árvore, detalhe, inclusão e alteração da conta), as regras de contabilização (versões, editor da nova
 // versão, simulação com os fatos do período e publicação com a senha) e os problemas do plano. Com a contabilidade
 // desligada, a tela mostra o motivo (POL-3) e nada grava; o servidor confere de novo cada leitura e gravação.
+import { hojeNoEstabelecimento } from '../internacao/formato.js';
 import { SanteAlerta, SanteBotao, SanteSelecao } from '@sgh/ui';
 import { useQuery } from '@tanstack/vue-query';
 import { computed, ref, watch } from 'vue';
@@ -19,7 +20,7 @@ const props = defineProps<{ hoje?: string }>();
 const { t } = useI18n();
 const apoio = useQuery({ queryKey: ['contabil', 'apoio'], queryFn: lerApoioContabil });
 const a = computed(() => apoio.data.value ?? null);
-const hoje = props.hoje ?? new Date().toISOString().slice(0, 10);
+const hoje = props.hoje ?? hojeNoEstabelecimento();
 
 const empresa = ref<number>(1);
 watch(a, (x) => {

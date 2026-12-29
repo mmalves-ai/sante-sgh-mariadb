@@ -1224,7 +1224,7 @@ export class PortaCcihPropria implements PortaCcih {
         }
         if (s.tipoSurto === null && (s.agente === null || !s.agente.trim()))
           throw recusa('surto-sem-agente', 'Informe o tipo do surto ou o agente suspeito.');
-        const numero = await tx.proximoNumero('surto_infeccao');
+        const numero = await tx.proximoNumero('surto_infeccao', { origem: { tabela: 'surto_infeccao' } });
         const id = await tx.incluir('surto_infeccao', {
           estabelecimento_id: est,
           numero: numero.formatado,
@@ -1317,7 +1317,7 @@ export class PortaCcihPropria implements PortaCcih {
         const u = await unidadeDoSetor(i.setor);
         const disp = await dispositivoAtivo(i.dispositivo);
         const agora = paraBanco(await relogioDoEstabelecimento(tx, est));
-        const numero = await tx.proximoNumero('caso_infeccao');
+        const numero = await tx.proximoNumero('caso_infeccao', { origem: { tabela: 'caso_infeccao' } });
         const id = await tx.incluir('caso_infeccao', {
           estabelecimento_id: est,
           numero: numero.formatado,

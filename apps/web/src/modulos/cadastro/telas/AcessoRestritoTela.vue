@@ -4,6 +4,7 @@
 // vivas e encerradas, com os liberados de cada uma). Quem tem cadastro.acessoRestrito.editar marca, encerra com motivo,
 // libera profissional ou equipe com justificativa e revoga; a validação é na hora e nada é apagado. O prontuário do
 // paciente marcado, em todos os módulos clínicos, só abre para os liberados e para quem o atende agora.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { SanteSelecao } from '@sgh/ui';
 import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -35,7 +36,7 @@ const { t } = useI18n();
 const router = useRouter();
 const podeEditar = computed(() => pode('cadastro.acessoRestrito.editar'));
 const quando = (v: string | null) => (v ? v.slice(0, 16).replace('T', ' ') : '');
-const hoje = () => new Date().toISOString().slice(0, 10);
+const hoje = () => hojeNoEstabelecimento();
 
 const erro = ref<unknown>(null);
 const mensagem = ref('');

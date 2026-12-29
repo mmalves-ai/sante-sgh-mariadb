@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Lotação do profissional por estabelecimento e unidade (F3.1, 02-CAD linha 18): ocupação (CBO), carga semanal por
 // tipo com o total na hora, vínculo de trabalho do cadastro nacional e vigência. Encerrar grava o fim; nada se apaga.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { SanteBotao, SanteSelecao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref, watch } from 'vue';
@@ -31,7 +32,7 @@ const novo = ref({
   ocupacaoPadrao: false,
   atendeSus: false,
   geraRepasse: false,
-  vigenciaInicio: new Date().toISOString().slice(0, 10),
+  vigenciaInicio: hojeNoEstabelecimento(),
   vigenciaFim: '',
 });
 const total = computed(

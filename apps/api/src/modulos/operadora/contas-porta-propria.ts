@@ -652,7 +652,11 @@ export class PortaContasOperadoraPropria
     const incluirRecurso = async (x: Linha, objeto: 'guia' | 'item', valor: number, justificativa: string) =>
       tx.incluir('recurso_glosa_recebido', {
         estabelecimento_id: est,
-        numero_protocolo: (await tx.proximoNumero('recurso_glosa')).valor,
+        numero_protocolo: (
+          await tx.proximoNumero('recurso_glosa', {
+            origem: { tabela: 'recurso_glosa_recebido', coluna: 'numero_protocolo' },
+          })
+        ).valor,
         prestador_rede_id: num(x['prestador_rede_id']),
         lote_conta_recebida_id: num(x['id']),
         // As duas colunas do lote têm o mesmo tamanho (VARCHAR(20)) das do recurso: cópia sem corte.
@@ -713,7 +717,12 @@ export class PortaContasOperadoraPropria
       return tx.alterar('lote_conta_recebida', a.id, a.versao, { situacao: a.situacao });
     };
     return {
-      proximoProtocolo: async () => (await tx.proximoNumero('protocolo_conta')).valor,
+      proximoProtocolo: async () =>
+        (
+          await tx.proximoNumero('protocolo_conta', {
+            origem: { tabela: 'lote_conta_recebida', coluna: 'numero_protocolo' },
+          })
+        ).valor,
       receber: (r) => receberLote(tx, est, r),
       async registrarArquivoEnviado(a) {
         const id = await tx.incluir('arquivo_enviado_prestador', {

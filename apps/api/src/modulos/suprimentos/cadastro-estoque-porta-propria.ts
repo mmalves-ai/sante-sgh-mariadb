@@ -5,6 +5,7 @@
 // inativado (apresentação com o registro sanitário e estabilidade, que a nota e o lote podem citar); o que volta
 // reaproveita a linha. O escopo retirado do local fica marcado como excluído e sem nenhuma ação; a concessão por
 // classificação ou centro de custo retirada fecha a vigência (o histórico fica).
+import { horaDoHospital } from '../../fuso-da-leitura.js';
 import {
   conferirAlvoConcessaoClassificacao,
   conferirConcessaoVigente,
@@ -1480,7 +1481,7 @@ export class PortaCadastroEstoquePropria implements PortaCadastroEstoque {
       }
       const geradaEm =
         rq['agora'] instanceof Date
-          ? (rq['agora'] as Date).toISOString().slice(0, 19)
+          ? (horaDoHospital(rq['agora']) ?? '')
           : t(rq['agora']).replace(' ', 'T').slice(0, 19);
       const linhas = montarSeparacao(
         itens.map((x) => ({
@@ -1510,7 +1511,7 @@ export class PortaCadastroEstoquePropria implements PortaCadastroEstoque {
           (rq['atendimento_id'] ? `Atendimento ${n(rq['atendimento_id'])}` : ''),
         solicitadoEm:
           rq['solicitado_em'] instanceof Date
-            ? (rq['solicitado_em'] as Date).toISOString().slice(0, 16)
+            ? (horaDoHospital(rq['solicitado_em']) ?? '').slice(0, 16)
             : t(rq['solicitado_em']).slice(0, 16),
         urgente: b(rq['urgente']),
         geradaEm,

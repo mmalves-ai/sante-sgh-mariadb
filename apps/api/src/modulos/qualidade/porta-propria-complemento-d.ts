@@ -15,6 +15,7 @@
 //   período (`fim` exclusivo, pela hora da inclusão), com os critérios e os eventos (meta, checklist, encerramento).
 //   O contrato não tem marca de corte e a memória não tem teto: as leituras vão em páginas pela chave (id), sem teto
 //   que vire erro nem corte mudo; o mesmo vale para as versões da trilha.
+import { horaDoHospital } from '../../fuso-da-leitura.js';
 import type { TxOperacao } from '@sgh/nucleo';
 import type { AnotacaoGravacao } from '../enfermagem/gravacao-direta.js';
 import type { L, Linha, NucleoQualidade } from './apoio-propria.js';
@@ -283,7 +284,9 @@ export class LeiturasGestaoComplementoD {
       if (ps.length === 0) return { versoes, protocolos: [] };
       // A ordem do contrato é a da hora da inclusão (empate pelo id); as páginas vêm pela chave.
       ps.sort(
-        (a, b) => instante(a['criado_em']).localeCompare(instante(b['criado_em'])) || n(a['id']) - n(b['id']),
+        (a, b) =>
+          (horaDoHospital(a['criado_em']) ?? '').localeCompare(instante(b['criado_em'])) ||
+          n(a['id']) - n(b['id']),
       );
       const criterios: Linha[] = [];
       const registros: Linha[] = [];
@@ -327,7 +330,7 @@ export class LeiturasGestaoComplementoD {
             .filter((k) => n(k['inclusao_protocolo_paciente_id']) === id)
             .map((k) => texto(k['identificador'])),
           chegadaEm: instante(x['horario_zero_em']),
-          incluidoEm: instante(x['criado_em']),
+          incluidoEm: horaDoHospital(x['criado_em']) ?? '',
           incluidoPor: texto(x['incluido_por']),
           eventos: registros
             .filter((r) => n(r['inclusao_protocolo_paciente_id']) === id)
@@ -340,7 +343,7 @@ export class LeiturasGestaoComplementoD {
               prazoEm: instanteN(r['prazo_em']),
               motivo: textoN(r['motivo']),
               por: texto(r['login']),
-              em: instante(r['criado_em']),
+              em: horaDoHospital(r['criado_em']) ?? '',
             })),
         };
       });

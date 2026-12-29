@@ -490,7 +490,7 @@ const internar = definirOperacao<InternarBancoEntrada, ResultadoOperacao>({
     const modalidade = await modalidadeDaClinica(tx, e.clinica, e.modalidade);
     const proc = await procedimentoDe(tx, e.procedimento, e.procedimentoOrigem);
     const agora = new Date();
-    const numAt = await tx.proximoNumero('atendimento');
+    const numAt = await tx.proximoNumero('atendimento', { origem: { tabela: 'atendimento' } });
     const atendimento = await tx.incluir('atendimento', {
       estabelecimento_id: est,
       numero: numAt.formatado,
@@ -510,7 +510,7 @@ const internar = definirOperacao<InternarBancoEntrada, ResultadoOperacao>({
       situacao: 'em_atendimento',
       entrada_em: agora,
     });
-    const numero = await tx.proximoNumero('internacao');
+    const numero = await tx.proximoNumero('internacao', { origem: { tabela: 'internacao' } });
     const id = await incluirInternacao(tx, {
       estabelecimento_id: est,
       numero: numero.formatado,
@@ -837,7 +837,7 @@ async function pedirLimpezaDaAlta(
     'o tipo de limpeza terminal',
   );
   const situacao = await situacaoLimpeza(tx, 'solicitada');
-  const numero = await tx.proximoNumero('solicitacao_limpeza');
+  const numero = await tx.proximoNumero('solicitacao_limpeza', { origem: { tabela: 'solicitacao_limpeza' } });
   const id = await tx.incluir('solicitacao_limpeza', {
     estabelecimento_id: est,
     numero: numero.valor,
@@ -1316,7 +1316,9 @@ const preInternar = definirOperacao<PreInternarEntrada, ResultadoOperacao>({
       categoria = n(a['categoria_acomodacao_id']);
     }
     const p = await previsaoDe(tx, est, e.dataPrevista, e.horaPrevista);
-    const numero = await tx.proximoNumero('agendamento_internacao');
+    const numero = await tx.proximoNumero('agendamento_internacao', {
+      origem: { tabela: 'agendamento_internacao' },
+    });
     const id = await tx.incluir('agendamento_internacao', {
       estabelecimento_id: est,
       numero: numero.formatado,
@@ -1600,7 +1602,9 @@ const solicitarLimpeza = definirOperacao<
         campos: ['tipoLimpeza'],
       });
     const situacao = await situacaoLimpeza(tx, 'solicitada');
-    const numero = await tx.proximoNumero('solicitacao_limpeza');
+    const numero = await tx.proximoNumero('solicitacao_limpeza', {
+      origem: { tabela: 'solicitacao_limpeza' },
+    });
     const id = await tx.incluir('solicitacao_limpeza', {
       estabelecimento_id: est,
       numero: numero.valor,

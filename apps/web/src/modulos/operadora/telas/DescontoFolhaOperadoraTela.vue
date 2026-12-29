@@ -5,6 +5,7 @@
 // remessas abre a ficha com os itens, o arquivo para a contratante, a marcação de enviada, a leitura do retorno
 // (matrícula;valor descontado, colado ou de arquivo, e a data do crédito do repasse), a conferência e o cancelamento.
 // A baixa da cobrança pelo descontado é do domínio e da gravação (a mais antiga primeiro; o saldo vai para a seguinte).
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { SanteSelecao } from '@sgh/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, reactive, ref, watch } from 'vue';
@@ -67,7 +68,7 @@ const opContratantes = computed(() =>
 );
 const opTipos = computed(() => TIPOS.map((v) => ({ valor: v, rotulo: t(`tipos.${v}`) })));
 
-const f = reactive({ competencia: new Date().toISOString().slice(0, 7), tipo: 'mensal', observacao: '' });
+const f = reactive({ competencia: hojeNoEstabelecimento().slice(0, 7), tipo: 'mensal', observacao: '' });
 const entrada = computed(() =>
   operadora.value !== null && contratante.value !== null && /^\d{4}-\d{2}$/.test(f.competencia)
     ? { operadora: operadora.value, contratante: contratante.value, competencia: f.competencia }
@@ -87,7 +88,7 @@ const ficha = useQuery({
   queryFn: () => lerRemessaFolha(aberta.value as number),
   enabled: computed(() => aberta.value !== null),
 });
-const r = reactive({ texto: '', creditoEm: new Date().toISOString().slice(0, 10), motivo: '' });
+const r = reactive({ texto: '', creditoEm: hojeNoEstabelecimento(), motivo: '' });
 watch(aberta, () => Object.assign(r, { texto: '', motivo: '' }));
 
 const erro = ref<unknown>(null);

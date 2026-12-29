@@ -865,7 +865,9 @@ export const opTransferir = definirOperacao({
         .join(' · ')
         .slice(0, 1000) || null;
     const agora = new Date();
-    const numero = await tx.proximoNumero('transferencia_conta');
+    const numero = await tx.proximoNumero('transferencia_conta', {
+      origem: { tabela: 'transferencia_conta' },
+    });
     const transf = await tx.incluir('transferencia_conta', {
       estabelecimento_id: est,
       numero: numero.valor,

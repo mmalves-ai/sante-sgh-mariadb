@@ -5,6 +5,7 @@
 // sequência do rateio), as estatísticas do mês (coleta das fontes agregadas, matriz com a origem e o total com as
 // parcelas, lançamento manual) e os cadastros do custeio (CRUD genérico embutido). As ações aparecem só com a permissão e
 // a liberação; o servidor confere de novo.
+import { hojeNoEstabelecimento } from '../internacao/formato.js';
 import { SanteAlerta, SanteBotao } from '@sgh/ui';
 import { useQuery } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
@@ -23,7 +24,7 @@ const a = computed(() => apoio.data.value ?? null);
 type Aba = 'estrutura' | 'estatisticas' | 'cadastros';
 const ABAS: readonly Aba[] = ['estrutura', 'estatisticas', 'cadastros'];
 const aba = ref<Aba>('estrutura');
-const hoje = props.hoje ?? new Date().toISOString().slice(0, 10);
+const hoje = props.hoje ?? hojeNoEstabelecimento();
 const aviso = computed(() => {
   const x = a.value;
   if (!x) return null;

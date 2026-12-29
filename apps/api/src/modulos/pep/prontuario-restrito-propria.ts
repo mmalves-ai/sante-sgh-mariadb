@@ -9,6 +9,7 @@
 // - senha_prontuario_paciente (06_PEP/99_prontuario_restrito): só o resumo scrypt com sal (LGPD art. 46); a errada
 //   conta e bloqueia, e a contagem fica gravada mesmo com a recusa;
 // - acesso_prontuario_restrito + leitura_prontuario: cada abertura numerada contra o limite; acima dele, 403.
+import { horaDoHospital } from '../../fuso-da-leitura.js';
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import {
   aposConferencia,
@@ -801,10 +802,10 @@ function pedidoVisao(
       situacao === 'pendente' && solicitadoEm && pedidoExpirado(solicitadoEm, agora, c)
         ? 'expirado'
         : situacao,
-    solicitadoEm,
-    decididoEm: instante(x['decidido_em']),
+    solicitadoEm: horaDoHospital(x['solicitado_em']),
+    decididoEm: horaDoHospital(x['decidido_em']),
     motivoDecisao: txt(x['motivo_decisao']),
-    acessoFim: instante(x['acesso_fim_em']),
+    acessoFim: horaDoHospital(x['acesso_fim_em']),
   };
 }
 
@@ -1021,7 +1022,7 @@ export class PortaProntuarioRestritoPropria {
               modo: String(r['modo']),
               categoria: String(r['categoria_motivo']),
               motivo: String(r['motivo']),
-              desde: instante(r['vigencia_inicio']),
+              desde: horaDoHospital(r['vigencia_inicio']),
               permiteEmergencial: Boolean(num(r['permite_acesso_emergencial'])),
             }
           : null,

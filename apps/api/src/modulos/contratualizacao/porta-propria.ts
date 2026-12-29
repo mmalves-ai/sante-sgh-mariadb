@@ -17,6 +17,7 @@
 // (complexidade) e o formato "valor inteiro"; a apuração, a origem do realizado. A produção das contas SUS de convênio
 // soma os itens das contas hospitalares das fontes pagadoras do parâmetro, pela equivalência vigente do item faturável
 // com a SIGTAP (equivalencia_sigtap_item) na data em que o item foi realizado.
+import { horaDoHospital, noFusoDoEstabelecimento } from '../../fuso-da-leitura.js';
 import { randomUUID } from 'node:crypto';
 import {
   type ApuracaoSus,
@@ -103,9 +104,6 @@ const bool = (v: unknown) => v === true || v === 1 || v === '1';
 /** DATE do banco → "AAAA-MM-DD". */
 const dataIso = (v: unknown): string | null =>
   v instanceof Date ? v.toISOString().slice(0, 10) : v ? String(v).slice(0, 10) : null;
-/** DATETIME do banco → "AAAA-MM-DDTHH:MM:SS". */
-const instanteIso = (v: unknown): string | null =>
-  v instanceof Date ? v.toISOString().slice(0, 19) : v ? String(v).replace(' ', 'T').slice(0, 19) : null;
 /** Reais (DECIMAL) → centavos; centavos → reais com 2 casas. */
 const centavos = (v: unknown) => Math.round(num(v) * 100);
 const reais = (c: number) => (c / 100).toFixed(2);
@@ -251,11 +249,11 @@ function contratoDe(x: Linha, incentivos: IncentivoSus[], cad: CadastroEstabelec
     situacao: encerrado ? 'encerrado' : 'ativo',
     motivoEncerramento: encerrado ? txtOuNull(x['motivo_encerramento']) : null,
     encerradoPor: encerrado ? txtOuNull(x['encerrado_login']) : null,
-    encerradoEm: encerrado ? instanteIso(x['encerrado_em']) : null,
+    encerradoEm: encerrado ? horaDoHospital(x['encerrado_em']) : null,
     criadoPor: txt(x['criado_login']),
-    criadoEm: instanteIso(x['criado_em']) ?? '',
+    criadoEm: horaDoHospital(x['criado_em']) ?? '',
     alteradoPor: txtOuNull(x['alterado_login']),
-    alteradoEm: instanteIso(x['alterado_em']),
+    alteradoEm: horaDoHospital(x['alterado_em']),
     versao: num(x['versao']),
   };
 }
@@ -290,7 +288,7 @@ function metaDe(x: Linha): MetaSus {
     valorMeta: num(x['valor_meta']),
     ativa: bool(x['ativa']),
     por: txt(x['por_login']),
-    em: instanteIso(x['alterado_em'] ?? x['criado_em']) ?? '',
+    em: horaDoHospital(x['alterado_em'] ?? x['criado_em']) ?? '',
     versao: num(x['versao']),
   };
 }
@@ -311,7 +309,7 @@ function apuracaoDe(x: Linha): ApuracaoSus {
       (txt(x['tipo']) === 'qualitativa' ? 'informado' : 'faturamento-sus'),
     observacao: txtOuNull(x['observacao']),
     por: txt(x['por_login']),
-    em: instanteIso(x['alterado_em'] ?? x['apurada_em']) ?? '',
+    em: horaDoHospital(x['alterado_em'] ?? x['apurada_em']) ?? '',
     versao: num(x['versao']),
   };
 }
@@ -762,7 +760,9 @@ export class PortaContratualizacaoPropria implements PortaContratualizacao {
 
   private async ler<T>(c: ContextoPortaM18, fn: (l: Leitor, est: number) => Promise<T>): Promise<T> {
     const est = await this.estabelecimento(c);
-    return this.nucleo.lerSomente(this.contexto(c, est), (l) => fn(l, est));
+    return this.nucleo.lerSomente(this.contexto(c, est), (l) =>
+      noFusoDoEstabelecimento(l, est, () => fn(l, est)),
+    );
   }
 
   private async fuso(l: Leitor, est: number): Promise<string | null> {

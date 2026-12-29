@@ -5,6 +5,7 @@
 // competência, ao curso (e a conclusão dele numa turma) e à avaliação de origem. Incluir; alterar a aberta com motivo
 // (o valor anterior fica no histórico do PDI); concluir (com a data) ou cancelar com motivo. Nada do PDI se exclui:
 // a ação lançada por engano se cancela, com o motivo à vista.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import {
   type AlterarPdiEntrada,
   esquemaAlterarPdi,
@@ -56,7 +57,7 @@ const competencias = useQuery({
   queryFn: lerCompetencias,
   enabled: pode,
 });
-const hoje = computed(() => ap.value?.hoje ?? new Date().toISOString().slice(0, 10));
+const hoje = computed(() => ap.value?.hoje ?? hojeNoEstabelecimento());
 const avaliacoes = computed(() => dados.data.value?.avaliacoes ?? []);
 const pdi = computed(() => dados.data.value?.pdi ?? []);
 const nomeCiclo = (id: number): string => ciclos.data.value?.find((c) => c.id === id)?.nome ?? `#${id}`;

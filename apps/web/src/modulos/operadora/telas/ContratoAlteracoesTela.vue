@@ -5,6 +5,7 @@
 // (problemasDoAditivo, efeitoDoAditivo: mostra antes de gravar o que encerra na véspera e o que abre no efeito); assinado
 // na hora ou depois. O cancelamento mostra a data de efeito pela regra (RN 412 no individual, aviso de 60 dias e 12 meses
 // no coletivo), o crédito ao contratante e avisa quando o motivo não tem a baixa cadastral ligada. Nada se apaga.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import {
   creditoDoCancelamento,
   efeitoDoAditivo,
@@ -37,7 +38,7 @@ const { t } = useI18n({ useScope: 'local', messages: { 'pt-BR': mensagensContrat
 
 const podeEditar = computed(() => pode('operadora.beneficiario.editar'));
 const fila = useQueryClient();
-const hoje = new Date().toISOString().slice(0, 10);
+const hoje = hojeNoEstabelecimento();
 const dataBr = (d: string | null) => (d ? d.split('-').reverse().join('/') : '—');
 
 const ROTULO_TIPO: Record<string, string> = {

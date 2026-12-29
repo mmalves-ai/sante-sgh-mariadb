@@ -3,6 +3,7 @@
 // sem assinatura válida (bloqueio SUAVE quando o parâmetro recepcao.termos.exigir está ligado: quem atende confirma
 // e segue; nada é impedido), colhe a assinatura em tela (traço + quem assina), lista os assinados com o hash e
 // revoga com motivo (fato novo; a assinatura não se edita). No modo "chegada", o botão final registra a chegada.
+import { naHoraDoHospital } from '../../internacao/formato.js';
 import { chegadaPodeSeguir, type TermosDoPaciente } from '@sgh/contratos';
 import {
   type PedidoGravacao,
@@ -127,7 +128,7 @@ async function aposRevogar(): Promise<void> {
 function falhou(e: unknown): void {
   erro.value = e;
 }
-const dataHora = (s: string) => s.replace('T', ' ').slice(0, 16);
+const dataHora = (s: string) => naHoraDoHospital(s).replace('T', ' ').slice(0, 16);
 </script>
 
 <template>

@@ -5,6 +5,7 @@
 // automática quando a regra pede. Validação do domínio na hora (os mesmos problemas que o servidor recusa); a regra
 // nunca é apagada: sai de uso e pode voltar, com a trilha. Ler com operadora.conta.ler; gravar com
 // operadora.conta.analisar.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import {
   type EntradaRegraCritica,
   problemasDaRegraCritica,
@@ -39,7 +40,7 @@ const apoio = ref<ApoioRegras>({ procedimentos: [], motivos: [], prestadores: []
 const regras = ref<RegraCritica[] | null>(null);
 const gravando = ref(false);
 
-const hojeIso = () => new Date().toISOString().slice(0, 10);
+const hojeIso = () => hojeNoEstabelecimento();
 const nova = reactive({
   codigo: '',
   descricao: '',

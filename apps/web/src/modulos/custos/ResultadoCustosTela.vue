@@ -8,6 +8,7 @@
 // contas" do grupo preenche o filtro). O custo por paciente é o agrupamento pelo prontuário (a soma das contas dele na
 // competência; D-PACIENTE-545): o paciente só pelo número do prontuário, nunca o nome, só nesta tela (com a permissão
 // e a trilha da leitura no servidor), nunca no relatório nem na exportação.
+import { hojeNoEstabelecimento } from '../internacao/formato.js';
 import {
   type AgrupamentoResultado,
   type GrupoResultado,
@@ -32,7 +33,7 @@ import ErroCustos from './ErroCustos.vue';
 
 const props = defineProps<{ hoje?: string }>();
 const { t } = useI18n();
-const hoje = props.hoje ?? new Date().toISOString().slice(0, 10);
+const hoje = props.hoje ?? hojeNoEstabelecimento();
 const MAX_GRUPOS = 100;
 
 const apoio = useQuery({ queryKey: ['custos', 'apuracao', 'apoio'], queryFn: lerApoioApuracao });

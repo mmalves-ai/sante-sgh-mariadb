@@ -730,7 +730,7 @@ function gravadorNir(tx: TxOperacao, est: number): GravadorNir {
   return {
     async solicitar(s) {
       const agora = new Date();
-      const numero = await tx.proximoNumero('pedido_leito');
+      const numero = await tx.proximoNumero('pedido_leito', { origem: { tabela: 'pedido_leito' } });
       return tx.incluir('pedido_leito', {
         estabelecimento_id: est,
         numero: numero.formatado,

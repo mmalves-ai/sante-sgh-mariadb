@@ -3,6 +3,7 @@
 // quadro só (as faixas ativas por dia, com a reserva e o feriado), incluir a mesma faixa em vários dias de uma vez
 // (segunda a sexta num clique), editar com a versão e inativar com confirmação (a linha fica no histórico). A regra do
 // domínio (`validarFaixaGrade`) roda na hora, antes de gravar; o servidor confere de novo sob a trava da sala.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { type FaixaGradeSala, validarFaixaGrade } from '@sgh/dominio-cirurgia';
 import { SanteAlerta, SanteBotao, SanteSelecao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
@@ -55,7 +56,7 @@ const reservaDe = (f: FaixaGrade) =>
 const dataBr = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
 
 // ── formulário ──
-const hoje = () => new Date().toISOString().slice(0, 10);
+const hoje = () => hojeNoEstabelecimento();
 const f = reactive({
   faixa: null as FaixaGrade | null,
   dias: [] as number[],

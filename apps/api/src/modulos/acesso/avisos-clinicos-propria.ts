@@ -8,6 +8,7 @@
 //   - ciência: no destinatário, lido_em (se ainda não lido), ciente_em, lido_usuario_id e situação 'ciente', com a
 //     versão lida; a repetida não grava; o de outra pessoa e o cancelado são recusados sem gravar; nada é apagado.
 // A trilha da ciência vai pelo executor (mesma transação).
+import { horaDoHospital } from '../../fuso-da-leitura.js';
 import {
   avisoClinicoNaCaixa,
   decidirCienciaAvisoClinico,
@@ -55,7 +56,6 @@ export interface CaixaAvisosClinicos {
 
 const data = (v: unknown): Date | null =>
   v === null || v === undefined ? null : new Date(v as string | Date);
-const iso = (v: unknown): string => (data(v)?.toISOString() ?? '').slice(0, 19);
 
 const destinatarioDe = (r: Record<string, unknown>): DestinatarioAvisoClinico => ({
   usuario: numOuNull(r['usuario_id']),
@@ -105,7 +105,7 @@ export class PortaAvisosClinicosPropria extends PortaEstabelecimentoPropria {
               resultado: numOuNull(r['resultado_exame_id']),
             }),
             estado: estadoDoAvisoClinico(destinatarioDe(r)),
-            geradoEm: iso(r['gerado_em']),
+            geradoEm: horaDoHospital(r['gerado_em']) ?? '',
           })),
       );
       return { avisos, novos: avisos.filter((a) => a.estado === 'novo').length };

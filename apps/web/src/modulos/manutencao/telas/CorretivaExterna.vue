@@ -4,6 +4,7 @@
 // justificada), a saída do equipamento ao fornecedor com termo, nota e CFOP de remessa para conserto (a OS passa a
 // aguardar o fornecedor) e o retorno (a OS volta ao atendimento; sem conserto, a observação é obrigatória). A tela
 // confere na hora o que a regra do domínio confere; o servidor decide (alçada, segregação, situação).
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { JUSTIFICATIVA_MINIMA_ORCAMENTO } from '@sgh/dominio-manutencao';
 import { SanteBotao, SanteCampoTexto, SanteData, SanteSelecao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
@@ -168,7 +169,7 @@ function gravarRemessa() {
   problemas.value = [
     ...(fornecedor.value === null ? [k('fornecedorObrigatorio')] : []),
     ...(!termo.value.trim() ? [t('manutencao.recusas.corretiva.termo-obrigatorio')] : []),
-    ...(previsao.value && previsao.value < new Date().toISOString().slice(0, 10)
+    ...(previsao.value && previsao.value < hojeNoEstabelecimento()
       ? [t('manutencao.recusas.corretiva.previsao-invertida')]
       : []),
     // Sem orçamento aprovado, só a saída sem custo, com motivo e justificativa (a mesma regra do domínio).

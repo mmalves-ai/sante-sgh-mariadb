@@ -3,6 +3,7 @@
 // emite a nota (fornecedor: crédito recebida; hospital: débito emitida) e o motivo da natureza certa; grava pela emissão
 // da nota de crédito ou débito já aplicada à parcela (financeiro.nota_credito_debito_emitir, que abate o saldo). O
 // servidor confere de novo (efeito, saldo, portador).
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { SanteSelecao } from '@sgh/ui';
 import { useQuery } from '@tanstack/vue-query';
 import { computed, ref, watch } from 'vue';
@@ -60,7 +61,7 @@ const opcoesMotivo = computed(() => [
 watch(origem, () => {
   if (!opcoesMotivo.value.some((o) => o.valor === motivo.value)) motivo.value = '';
 });
-const hoje = () => new Date().toISOString().slice(0, 10);
+const hoje = () => hojeNoEstabelecimento();
 const form = ref({ dataEmissao: hoje(), numeroDocumento: '', valor: 0, observacao: '' });
 const saldo = computed(() => {
   const p = props.parcelas.find((x) => String(x.id) === parcela.value);

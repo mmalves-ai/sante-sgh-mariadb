@@ -250,7 +250,7 @@ async function registrarDoacao(
     );
   const tipoMov = await tipoMovimentoId(tx, 'entrada_doacao');
   const custos = custoDaDoacao(paraConferir);
-  const numero = await tx.proximoNumero('nota_entrada');
+  const numero = await tx.proximoNumero('nota_entrada', { origem: { tabela: 'nota_entrada' } });
   const agora = new Date();
   const nota = await tx.incluir('nota_entrada', {
     estabelecimento_id: est,

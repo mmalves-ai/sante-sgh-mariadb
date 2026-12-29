@@ -973,8 +973,18 @@ export class PortaAutorizacaoOperadoraPropria
       return prof;
     };
     return {
-      proximoProtocolo: async () => (await tx.proximoNumero('protocolo_autorizacao')).valor,
-      proximaSenha: async () => (await tx.proximoNumero('senha_autorizacao')).valor,
+      proximoProtocolo: async () =>
+        (
+          await tx.proximoNumero('protocolo_autorizacao', {
+            origem: { tabela: 'pedido_autorizacao_plano', coluna: 'protocolo' },
+          })
+        ).valor,
+      proximaSenha: async () =>
+        (
+          await tx.proximoNumero('senha_autorizacao', {
+            origem: { tabela: 'pedido_autorizacao_plano', coluna: 'senha' },
+          })
+        ).valor,
       registrar: (r) => registrarPedido(tx, est, r, historico),
       async pedirComplemento(a) {
         const p = await pedido(a.id);
@@ -1042,7 +1052,7 @@ export class PortaAutorizacaoOperadoraPropria
         if (!auditor)
           throw recusa('pedido-sem-auditor', 'Designe o auditor do pedido antes de abrir a junta.');
         const uf = await tx.uma('SELECT id FROM unidade_federativa WHERE sigla = ?', [a.desempatador.uf]);
-        const numero = await tx.proximoNumero('junta');
+        const numero = await tx.proximoNumero('junta', { origem: { tabela: 'junta_divergencia_tecnica' } });
         await tx.incluir('junta_divergencia_tecnica', {
           estabelecimento_id: est,
           numero: numero.formatado,
@@ -1344,7 +1354,9 @@ async function registrarPedido(
   const ufSolicitante = await tx.uma('SELECT id FROM unidade_federativa WHERE sigla = ?', [
     r.profissional.uf,
   ]);
-  const numero = await tx.proximoNumero('guia_autorizacao');
+  const numero = await tx.proximoNumero('guia_autorizacao', {
+    origem: { tabela: 'pedido_autorizacao_plano', coluna: 'numero_guia' },
+  });
   const id = await tx.incluir('pedido_autorizacao_plano', {
     estabelecimento_id: est,
     operadora_saude_id: r.operadora,

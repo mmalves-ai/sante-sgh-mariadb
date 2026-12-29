@@ -6,6 +6,7 @@
 // novo (a agenda não muda); com a funcionalidade desligada no estabelecimento, nada aparece para o paciente.
 // A lista (centenas de agendas) tem busca pelo procedimento ou pelo profissional; os convênios e os serviços da agenda
 // só são lidos ao abrir a agenda, numa seleção múltipla com busca (ADR 0027).
+import { instanteTela } from '../../internacao/formato.js';
 import type { ConfigAgendaOnlineDetalhe, ConfigAgendaOnlineItem } from '@sgh/contratos';
 import { SanteAlerta, SanteBotao, SanteCampoTexto, SanteMarcadores, SanteSelecao } from '@sgh/ui';
 import { useQuery } from '@tanstack/vue-query';
@@ -125,8 +126,7 @@ async function gravar(): Promise<void> {
   }
 }
 const dinheiro = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-const quando = (s: string | null) =>
-  s ? `${s.slice(0, 10).split('-').reverse().join('/')} ${s.slice(11, 16)}` : '';
+const quando = (s: string | null) => (s ? instanteTela(s) : '');
 </script>
 
 <template>

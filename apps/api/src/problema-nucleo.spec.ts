@@ -2,7 +2,13 @@
 // para o contrato da tela, sem valor de coluna nem mensagem crua do banco. Dados sintéticos.
 import type { ArgumentsHost } from '@nestjs/common';
 import { esquemaProblema, urnProblema } from '@sgh/contratos';
-import { ErroClienteDesconhecido, erroConflitoVersao, erroRegistroEmEdicao, recusa } from '@sgh/nucleo';
+import {
+  ErroOperacao,
+  ErroClienteDesconhecido,
+  erroConflitoVersao,
+  erroRegistroEmEdicao,
+  recusa,
+} from '@sgh/nucleo';
 import { describe, expect, it } from 'vitest';
 import { ProblemaFilter } from './problema.filter.js';
 
@@ -37,6 +43,23 @@ describe('Problem Details: erros do núcleo próprio', () => {
     const { status, corpo } = capturar(recusa('login-em-uso', 'Já existe um usuário com este login.'));
     expect(status).toBe(409);
     expect(corpo).toMatchObject({ type: urnProblema('recusa-de-negocio'), codigo: 'login-em-uso' });
+  });
+
+  it('recurso ainda não ligado sai com o próprio status e a orientação; o erro interno continua genérico', () => {
+    const { status, corpo } = capturar(
+      new ErroOperacao(
+        501,
+        'modelo-pendente',
+        'Recurso ainda não disponível',
+        'Arquivo: ainda não disponível.',
+      ),
+    );
+    expect(status).toBe(501);
+    expect(corpo).toMatchObject({ codigo: 'modelo-pendente', detail: 'Arquivo: ainda não disponível.' });
+    expect(esquemaProblema.safeParse(corpo).success).toBe(true);
+    const interno = capturar(new ErroOperacao(500, 'falha', 'Falha', 'detalhe interno'));
+    expect(interno.status).toBe(500);
+    expect(interno.corpo['detail']).toBeUndefined();
   });
 
   it('registro em edição tem tipo próprio', () => {

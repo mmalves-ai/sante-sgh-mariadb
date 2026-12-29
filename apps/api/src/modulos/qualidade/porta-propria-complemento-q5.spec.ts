@@ -25,6 +25,9 @@ function leiturasFalsas(respostas: Record<string, unknown[]>) {
       return Promise.resolve(achar(sql));
     },
     uma: (sql: string, p: readonly unknown[] = []) => {
+      // O fuso da leitura (fuso-da-leitura.ts) não é consulta da regra em prova: não entra na lista.
+      if (sql === 'SELECT fuso_horario FROM estabelecimento WHERE id = ?')
+        return Promise.resolve({ fuso_horario: 'America/Sao_Paulo' });
       chamadas.push({ sql, p });
       return Promise.resolve(achar(sql)[0] ?? null);
     },
@@ -115,7 +118,7 @@ describe('complemento Q5 da porta própria da gestão (unidade)', () => {
       resumoUniverso: 'a'.repeat(64),
       sorteadoPor: 'REVISOR',
       sorteadoEm: '2026-11-01T09:00:00',
-      canceladoEm: '2026-11-02T10:00:00',
+      canceladoEm: '2026-11-02T07:00:00',
       canceladoPor: 'GESTOR',
       motivoCancelamento: 'Universo errado',
       revisados: 0,

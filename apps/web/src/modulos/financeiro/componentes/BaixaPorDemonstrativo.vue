@@ -3,6 +3,7 @@
 // demonstrativo, a prévia mostra o que cada título recebe e o que fica glosado; um botão baixa tudo de uma vez, com o
 // recebido e a glosa por item da conta (em vez de item a item). A baixa feita na conta, na data ou com o demonstrativo
 // errado é desfeita aqui mesmo, com o motivo (os recebimentos ficam estornados; nada é apagado).
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { SanteSelecao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, reactive, ref } from 'vue';
@@ -43,7 +44,7 @@ const previa = useQuery({
   enabled: computed(() => !!escolhido.value),
 });
 const contas = computed(() => opcoesContas(apoio.data.value?.contas, t('financeiro.escolha')));
-const form = reactive({ conta: '', data: new Date().toISOString().slice(0, 10) });
+const form = reactive({ conta: '', data: hojeNoEstabelecimento() });
 const erro = ref<unknown>(null);
 const mensagem = ref<string | null>(null);
 const gravando = ref(false);

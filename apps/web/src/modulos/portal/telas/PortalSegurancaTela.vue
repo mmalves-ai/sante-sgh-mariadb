@@ -5,6 +5,7 @@
 // à área de privacidade como pedido do titular (eliminação). W0-10: a troca do e-mail (o link vai ao e-mail novo e a
 // conta só muda quando ele é aberto; o pedido pendente aparece com a opção de desistir) e a troca do aplicativo
 // autenticador (senha e código atuais, o QR novo e o primeiro código do aplicativo novo).
+import { instanteTela } from '../../internacao/formato.js';
 import type { TrocaEmailPedida } from '@sgh/contratos';
 import { SanteAlerta, SanteBotao } from '@sgh/ui';
 import { useQuery } from '@tanstack/vue-query';
@@ -37,8 +38,7 @@ const codigo = ref('');
 const trocada = ref(false);
 const pedido = ref<string | null>(null);
 const erro = ref<unknown>(null);
-const quando = (s: string | null) =>
-  s ? `${s.slice(0, 10).split('-').reverse().join('/')} ${s.slice(11, 16)}` : '—';
+const quando = (s: string | null) => (s ? instanteTela(s) : '—');
 
 async function trocar(): Promise<void> {
   erro.value = null;

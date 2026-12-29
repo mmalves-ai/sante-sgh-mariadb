@@ -6,6 +6,7 @@
 // LEITURA do que ainda não tem mapeamento falha fechada (503 `modelo-pendente`), nunca vazio ou zero como se fosse dado.
 // Melhoria: os feriados dos prazos casam a UF e o município do endereço do estabelecimento (nada de feriado estadual ou
 // municipal de outro lugar) e não contam o ponto facultativo (o prazo regulatório corre nele: só o feriado o suspende).
+import { noFusoDoEstabelecimento } from '../../fuso-da-leitura.js';
 import { ErroOperacao, type Leitor, type NucleoProprio, recusa, type TxOperacao } from '@sgh/nucleo';
 import { lerFeriadosDoPeriodo } from '../agenda/dias-sem-expediente-leitor.js';
 import type { ContextoPortaM18, LiberacaoGravacao } from '../exames/public-api.js';
@@ -80,7 +81,7 @@ export function lerNoEstabelecimento<T>(
     return Promise.reject(e);
   }
   return nucleo.lerSomente({ cliente: c.cliente, correlacao: c.correlacao || 'qualidade' }, (l) =>
-    fn(l, est),
+    noFusoDoEstabelecimento(l, est, () => fn(l, est)),
   );
 }
 

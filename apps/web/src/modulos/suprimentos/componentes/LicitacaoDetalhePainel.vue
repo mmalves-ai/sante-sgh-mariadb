@@ -4,6 +4,7 @@
 // (pesquisa insuficiente, inexequível, empate, prazo de recurso), e as abas de trabalho: itens e pesquisa de preços,
 // sessão e julgamento, etapas e atos, autoridade, histórico e o termo de referência (só antes da pesquisa). Conduzir
 // e homologar pelas permissões e com a funcionalidade ligada; o servidor confere tudo de novo.
+import { instanteTela } from '../../internacao/formato.js';
 import type { EventoLicitacao } from '@sgh/contratos';
 import { SanteAlerta, SanteBotao } from '@sgh/ui';
 import { useQuery } from '@tanstack/vue-query';
@@ -52,7 +53,7 @@ const abas = computed<Aba[]>(() => [
   ...(d.value?.etapa === 'planejamento' ? (['termo'] as Aba[]) : []),
 ]);
 const mensagem = ref('');
-const diaHora = (x: string) => `${data(x)} ${x.slice(11, 16)}`;
+const diaHora = (x: string) => instanteTela(x);
 const tid = (s: string) => `lic-det-${s}`;
 
 async function gravado(m: string): Promise<void> {

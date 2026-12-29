@@ -3,6 +3,7 @@
 // oncologia. Visão por paciente: o acompanhamento de cada tumor com a linha do tempo (cada mudança é um evento, nada
 // é apagado) e as reações (toxicidades com grau CTCAE) ligadas ao ciclo. As regras do domínio conferem na hora
 // (recidiva pede data e tumor que voltou, grau 3 ou mais pede a conduta); a API confere de novo e grava.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import {
   CATEGORIAS_REACAO,
   CLASSIFICACOES_PACIENTE_ONCO,
@@ -43,7 +44,7 @@ const registro = useQuery({
   queryKey: computed(() => ['especialidades', 'oncologia', 'registro', props.reg]),
   queryFn: () => lerRegistroOncologico(props.reg),
 });
-const hoje = computed(() => registro.data.value?.hoje ?? new Date().toISOString().slice(0, 10));
+const hoje = computed(() => registro.data.value?.hoje ?? hojeNoEstabelecimento());
 const tumores = computed(() => registro.data.value?.tumores ?? []);
 const rotuloTumor = (id: number | null) => {
   const x = tumores.value.find((y) => y.id === id);

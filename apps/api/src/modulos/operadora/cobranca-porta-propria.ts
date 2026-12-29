@@ -1011,7 +1011,7 @@ async function incluirFatura(
     if (!a) throw inexistente('O acordo');
     acordo = num(a['id']);
   }
-  const numero = await tx.proximoNumero('fatura_plano');
+  const numero = await tx.proximoNumero('fatura_plano', { origem: { tabela: 'fatura_plano' } });
   const valor = Math.round(e.valor * 100) / 100;
   const id = await tx.incluir('fatura_plano', {
     estabelecimento_id: est,

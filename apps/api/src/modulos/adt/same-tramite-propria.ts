@@ -191,17 +191,8 @@ const iso = (v: unknown): string | null =>
       ? v.toISOString()
       : new Date(String(v)).toISOString();
 
-async function numeroSeguinte(tx: TxOperacao, tabela: string, tipo: string, est: number): Promise<number> {
-  try {
-    return (await tx.proximoNumero(tipo)).valor;
-  } catch {
-    // Cliente sem a numeração configurada: o próximo do estabelecimento, com a leitura travada.
-    const r = await tx.consultarParaAtualizar<Record<string, unknown>>(
-      `SELECT COALESCE(MAX(CAST(numero AS UNSIGNED)), 0) + 1 AS n FROM ${tabela} WHERE estabelecimento_id = ?`,
-      [est],
-    );
-    return num(r[0]?.['n'] ?? 1);
-  }
+async function numeroSeguinte(tx: TxOperacao, tabela: string, tipo: string): Promise<number> {
+  return (await tx.proximoNumero(tipo, { origem: { tabela } })).valor;
 }
 
 export interface ProtocoloLido {
@@ -468,7 +459,7 @@ export class PortaSameTramitePropria extends PortaEstabelecimentoPropria {
         }
         if (problemas.length) throw recusaRegra('Protocolo recusado', problemas);
         const agora = new Date();
-        const numero = await numeroSeguinte(tx, 'protocolo_tramite', 'protocolo_tramite', est.id);
+        const numero = await numeroSeguinte(tx, 'protocolo_tramite', 'protocolo_tramite');
         const protocolo = await tx.incluir('protocolo_tramite', {
           estabelecimento_id: est.id,
           numero,
@@ -734,7 +725,7 @@ export class PortaSameTramitePropria extends PortaEstabelecimentoPropria {
             });
         }
         if (problemas.length) throw recusaRegra('Solicitação recusada', problemas);
-        const numero = await numeroSeguinte(tx, 'solicitacao_prontuario', 'solicitacao_prontuario', est.id);
+        const numero = await numeroSeguinte(tx, 'solicitacao_prontuario', 'solicitacao_prontuario');
         const s = await tx.incluir('solicitacao_prontuario', {
           estabelecimento_id: est.id,
           numero,
@@ -939,7 +930,7 @@ export class PortaSameTramitePropria extends PortaEstabelecimentoPropria {
           previsao_retorno: prazo,
           observacao: e.observacao,
         });
-        const numero = await numeroSeguinte(tx, 'emprestimo_prontuario', 'emprestimo_prontuario', est.id);
+        const numero = await numeroSeguinte(tx, 'emprestimo_prontuario', 'emprestimo_prontuario');
         const emp = await tx.incluir('emprestimo_prontuario', {
           estabelecimento_id: est.id,
           numero: String(numero),
@@ -1129,7 +1120,7 @@ export class PortaSameTramitePropria extends PortaEstabelecimentoPropria {
           problemas.push({ campo: 'movimento', mensagem: 'A saída já tem o empréstimo: cobre por ele.' });
         if (problemas.length) throw recusaRegra('Cobrança recusada', problemas);
         const saiu = new Date(m['movimentado_em'] as Date);
-        const numero = await numeroSeguinte(tx, 'emprestimo_prontuario', 'emprestimo_prontuario', est.id);
+        const numero = await numeroSeguinte(tx, 'emprestimo_prontuario', 'emprestimo_prontuario');
         const emp = await tx.incluir('emprestimo_prontuario', {
           estabelecimento_id: est.id,
           numero: String(numero),

@@ -4,6 +4,7 @@
 // apaga o anterior) e os planos de radioterapia com o progresso das frações e da dose; a sessão é um clique (a dose da
 // fração já vem preenchida). As regras do domínio (@sgh/dominio-pep) conferem na hora, antes de enviar; o servidor
 // confere de novo. CID, topografia e morfologia pela busca nos catálogos oficiais (CID-10 e CID-O-3).
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import {
   BASES_DIAGNOSTICO,
   categoriaTnm,
@@ -49,7 +50,7 @@ const cadastros = useQuery({
   queryKey: ['especialidades', 'oncologia', 'cadastros-registro'],
   queryFn: lerCadastrosOncologia,
 });
-const hoje = computed(() => dados.data.value?.hoje ?? new Date().toISOString().slice(0, 10));
+const hoje = computed(() => dados.data.value?.hoje ?? hojeNoEstabelecimento());
 const mensagem = ref<string | null>(null);
 const erro = ref<unknown>(null);
 const ocupado = ref(false);

@@ -45,6 +45,9 @@ function leiturasFalsas(linhas: unknown[]) {
       return Promise.resolve(linhas);
     },
     uma: (sql: string, p: readonly unknown[] = []) => {
+      // O fuso da leitura (fuso-da-leitura.ts) não é consulta da regra em prova: não entra na lista.
+      if (sql === 'SELECT fuso_horario FROM estabelecimento WHERE id = ?')
+        return Promise.resolve({ fuso_horario: 'America/Sao_Paulo' });
       chamadas.push({ sql, p });
       return Promise.resolve(linhas[0] ?? null);
     },
@@ -117,7 +120,7 @@ describe('complemento Q4 da porta própria da gestão (unidade)', () => {
       convidados: null,
       deliberacoes: null,
       registradaPor: 'SECRETARIA',
-      registradaEm: '2026-10-05T16:00:00',
+      registradaEm: '2026-10-05T13:00:00',
       versao: 2,
       ataAssinadaEm: null,
       ataAssinadaPor: null,

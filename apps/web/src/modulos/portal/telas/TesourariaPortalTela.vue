@@ -5,6 +5,7 @@
 // divergência com motivo; "Estornar" devolve pelo gateway com motivo e a senha de novo (operação crítica). Cada ação
 // passa por um painel de confirmação. Os atos são fatos novos: nada se altera nem se apaga. O item do menu fica com o
 // W4-01; a tela é /tesouraria/portal.
+import { instanteTela } from '../../internacao/formato.js';
 import type { AcaoTesourariaPortal, PagamentoTesourariaPortal } from '@sgh/contratos';
 import { SanteAlerta, SanteBotao, SanteCampoTexto, SanteSelecao } from '@sgh/ui';
 import { useQuery } from '@tanstack/vue-query';
@@ -36,8 +37,7 @@ const opcoesFiltro = computed(() =>
   })),
 );
 const moeda = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-const quando = (d: string | null) =>
-  d ? `${d.slice(0, 10).split('-').reverse().join('/')} ${d.slice(11, 16)}` : '—';
+const quando = (d: string | null) => (d ? instanteTela(d) : '—');
 const total = computed(() => itens.value.reduce((s, i) => s + i.valor, 0));
 const podeEstornar = computed(() => pode('portal.pagamento.estornar'));
 /** A recusa da tesouraria (situação, valor ou segregação de funções) com o texto da tela; o resto vai ao ErroPortal. */

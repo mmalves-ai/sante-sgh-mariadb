@@ -8,6 +8,7 @@ import { SanteAlerta, SanteBotao, SanteCampoTexto, SanteSelecao } from '@sgh/ui'
 import { useQuery } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { instanteTela } from '../../internacao/formato.js';
 import ErroPortal from '../componentes/ErroPortal.vue';
 import PortalCasca from '../componentes/PortalCasca.vue';
 import {
@@ -53,6 +54,7 @@ const erro = ref<unknown>(null);
 const aviso = ref<string | null>(null);
 const dinheiro = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const dia = (d: string) => d.slice(0, 10).split('-').reverse().join('/');
+const diaDoInstante = (em: string) => instanteTela(em).slice(0, 10);
 const hora = (h: string) => h.slice(0, 5);
 const horaDe = (iso: string) =>
   new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
@@ -249,7 +251,7 @@ function trocou(s: SessaoContaPortal): void {
           </thead>
           <tbody>
             <tr v-for="p in pagamentos.data.value.itens" :key="p.id">
-              <td>{{ p.confirmadoEm ? dia(p.confirmadoEm) : dia(p.expiraEm) }}</td>
+              <td>{{ diaDoInstante(p.confirmadoEm ?? p.expiraEm) }}</td>
               <td>{{ dinheiro(p.valor) }}</td>
               <td>{{ t(`portal.pagamentos.formas.${p.forma}`) }}</td>
               <td>{{ t(`portal.pagamentos.situacoes.${p.situacao}`) }}</td>

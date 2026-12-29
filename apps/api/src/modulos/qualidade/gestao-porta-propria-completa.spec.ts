@@ -33,6 +33,9 @@ function falso(linhas: readonly Record<string, unknown>[] = [LINHA]) {
       return Promise.resolve([...linhas]);
     },
     uma: (sql: string, p: readonly unknown[] = []) => {
+      // O fuso da leitura (fuso-da-leitura.ts) não é consulta da regra em prova: não entra na lista.
+      if (sql === 'SELECT fuso_horario FROM estabelecimento WHERE id = ?')
+        return Promise.resolve({ fuso_horario: 'America/Sao_Paulo' });
       chamadas.push({ sql, p });
       return Promise.resolve(linhas[0] ?? null);
     },

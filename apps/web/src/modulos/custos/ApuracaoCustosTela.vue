@@ -6,6 +6,7 @@
 // parcelas, o custo por centro e as pendências; aprovar pela versão lida; o relatório em PDF/A; a exportação da aprovada
 // (só gerada, baixada aqui); o histórico da competência. As ações aparecem só com a permissão e a liberação; o
 // servidor confere de novo.
+import { hojeNoEstabelecimento } from '../internacao/formato.js';
 import {
   type ApuracaoCustos,
   type ArquivoExportacaoCustos,
@@ -34,7 +35,7 @@ import TabelaCentrosApuracao from './TabelaCentrosApuracao.vue';
 const props = defineProps<{ hoje?: string }>();
 const { t } = useI18n();
 const cliente = useQueryClient();
-const hoje = props.hoje ?? new Date().toISOString().slice(0, 10);
+const hoje = props.hoje ?? hojeNoEstabelecimento();
 
 const apoio = useQuery({ queryKey: ['custos', 'apuracao', 'apoio'], queryFn: lerApoioApuracao });
 const a = computed(() => apoio.data.value ?? null);

@@ -10,6 +10,7 @@
 // estabelecimento da sessão e os registros excluídos; a modalidade DICOM é catálogo da rede inteira.
 // Melhoria: a modalidade do item vem do cadastro do exame (exame.modalidade_imagem_id); a entrega é a da própria
 // mensagem da fila (sem cópia da situação); o status vigente não regride (concluído não volta a em andamento).
+import { horaDoHospital, noFusoDoEstabelecimento } from '../../fuso-da-leitura.js';
 import { EVENTO_OUTBOX_MWL } from '@sgh/contratos';
 import {
   type ContextoNucleo,
@@ -54,9 +55,6 @@ const n = (v: unknown) => Number(v ?? 0);
 const nn = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 const texto = (v: unknown) => (v === null || v === undefined ? '' : String(v));
 const lista = (k: number) => Array.from({ length: k }, () => '?').join(', ');
-/** DATETIME do banco → "AAAA-MM-DDTHH:MM:SS" (o driver devolve a hora civil gravada). */
-const instante = (v: unknown): string =>
-  v instanceof Date ? v.toISOString().slice(0, 19) : v ? String(v).replace(' ', 'T').slice(0, 19) : '';
 const json = (v: unknown): Record<string, unknown> => {
   if (v && typeof v === 'object') return v as Record<string, unknown>;
   try {
@@ -94,10 +92,10 @@ function itemDe(r: Linha): ItemMwlBanco {
     accession: texto(r['numero_acesso']),
     envios: n(r['quantidade_envios']),
     idOutbox: r['integracao_mensagem_id'] === null ? null : texto(r['integracao_mensagem_id']),
-    ultimoEnvioEm: instante(r['enviado_em'] ?? r['criado_em']),
+    ultimoEnvioEm: horaDoHospital(r['enviado_em'] ?? r['criado_em']) ?? '',
     ultimoEnvioPor: texto(r['por']),
     origem: texto(r['forma_envio']) === 'automatico' ? 'automatico' : 'manual',
-    criadoEm: instante(r['criado_em']),
+    criadoEm: horaDoHospital(r['criado_em']) ?? '',
     entrega:
       r['situacao_mensagem'] === null || r['situacao_mensagem'] === undefined
         ? null
@@ -123,7 +121,7 @@ function statusDe(r: Linha): StatusEstudoBanco {
     visualizador: c['visualizador'] === null || c['visualizador'] === undefined ? null : n(c['visualizador']),
     chaveMensagem: texto(r['referencia_externa']),
     origem: texto(c['origem']) === 'simulador' ? 'simulador' : 'pacs',
-    recebidoEm: instante(r['criado_em']),
+    recebidoEm: horaDoHospital(r['criado_em']) ?? '',
   };
 }
 
@@ -145,7 +143,7 @@ export class PortaPacsPropria implements PortaPacs {
     const est = c.estabelecimento;
     if (est === null)
       return Promise.reject(recusa('sem-estabelecimento', 'Escolha o estabelecimento da sessão.'));
-    return this.nucleo.lerSomente(contextoDe(c), (l) => fn(l, est));
+    return this.nucleo.lerSomente(contextoDe(c), (l) => noFusoDoEstabelecimento(l, est, () => fn(l, est)));
   }
 
   // ── Gravação ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -515,7 +513,7 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorPacs {
           visualizador: r.visualizador,
           chaveMensagem: r.chaveMensagem,
           origem: r.origem,
-          recebidoEm: instante(recebido),
+          recebidoEm: horaDoHospital(recebido) ?? '',
         },
         repetida: false,
       };

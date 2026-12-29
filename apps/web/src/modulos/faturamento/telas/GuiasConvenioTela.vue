@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { SanteSelecao } from '@sgh/ui';
 // Guias do convênio no hospital (F3.7, 06-FAT linha 24): `/faturamento/guias-convenio`.
 // A fila mostra as guias abertas (pendentes primeiro, com a contagem de pendências, o responsável e a marca da
@@ -42,7 +43,7 @@ const fila = useQuery({
 });
 const dia = (v: string | null) => (v ? new Date(v).toLocaleDateString('pt-BR', { timeZone: 'UTC' }) : '—');
 /** O prazo já passou ou a senha já venceu: a linha pede atenção. */
-const vencido = (v: string | null) => !!v && v.slice(0, 10) < new Date().toISOString().slice(0, 10);
+const vencido = (v: string | null) => !!v && v.slice(0, 10) < hojeNoEstabelecimento();
 const escolhida = ref<number | null>(null);
 const guia = useQuery({
   queryKey: ['faturamento', 'guia-convenio', escolhida],
@@ -76,7 +77,7 @@ const SITUACOES = [
   'negada',
 ] as const;
 const RESPOSTAS = ['em_analise', 'autorizada', 'autorizada_parcial', 'negada'] as const;
-const hoje = () => new Date().toISOString().slice(0, 10);
+const hoje = () => hojeNoEstabelecimento();
 
 // ── Resposta da operadora ──
 const resposta = reactive({

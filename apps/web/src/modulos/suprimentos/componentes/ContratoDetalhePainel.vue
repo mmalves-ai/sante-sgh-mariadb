@@ -4,6 +4,7 @@
 // encerramento, rescisão; cada um pela permissão de agir da sua rota), a avaliação do fornecedor com a prévia do
 // resultado (regra 8), os pedidos e títulos ligados com os candidatos do fornecedor para ligar (regra 7: fora da
 // vigência só com a exceção aprovada) e a alteração do cadastro pela versão. O servidor confere tudo de novo.
+import { instanteTela } from '../../internacao/formato.js';
 import {
   CRITERIOS_AVALIACAO_FORNECEDOR,
   type CandidatoVinculo,
@@ -63,7 +64,7 @@ const mensagem = ref('');
 const erro = ref<unknown>(null);
 const enviando = ref(false);
 const pct = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
-const diaHora = (x: string) => `${data(x)} ${x.slice(11, 16)}`;
+const diaHora = (x: string) => instanteTela(x);
 
 async function executar(fn: () => Promise<{ mensagem: string }>): Promise<boolean> {
   erro.value = null;

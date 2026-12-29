@@ -5,6 +5,7 @@
 // cliques: vê o vigente e grava a vigência nova no mesmo lugar). O formulário valida na hora pela mesma regra do
 // domínio que a API usa (validarRegistroIndice), inclusive a data de início repetida, e só grava quando está válido.
 // Nada se altera nem se apaga: cada mudança é uma vigência nova.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { TIPOS_REGISTRO_INDICE, type TipoRegistroIndice, validarRegistroIndice } from '@sgh/dominio-preco';
 import { SanteBotao, SanteSelecao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
@@ -24,7 +25,7 @@ const { t } = useI18n({
   messages: { 'pt-BR': { indicesContrato: mensagensIndices } },
 });
 const cliente = useQueryClient();
-const hoje = new Date().toISOString().slice(0, 10);
+const hoje = hojeNoEstabelecimento();
 const chaveConsulta = computed(() => ['convenio', 'indices', props.codigo]);
 
 const consulta = useQuery({

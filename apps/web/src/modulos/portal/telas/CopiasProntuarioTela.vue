@@ -5,6 +5,7 @@
 // hash) e registrar a entrega. A legitimidade e a entrega pedem a senha de novo (reautenticação); toda ação passa por
 // um painel de confirmação. Os atos são fatos novos: o pedido protocolado não se altera. Tela /portais/paciente/copias
 // (o item do menu é pedido ao W4-01).
+import { instanteTela } from '../../internacao/formato.js';
 import type { AtoCopiaItem, CopiaNaFilaItem } from '@sgh/contratos';
 import { SanteAlerta, SanteBotao, SanteCampoTexto, SanteSelecao } from '@sgh/ui';
 import { useQuery } from '@tanstack/vue-query';
@@ -34,7 +35,7 @@ const consulta = useQuery({
   queryFn: () => filaCopias(pendentes.value, pacienteFiltro.value),
 });
 const dia = (s: string | null) => (s ? s.slice(0, 10).split('-').reverse().join('/') : '');
-const quando = (s: string) => `${dia(s)} ${s.slice(11, 16)}`;
+const quando = (s: string) => instanteTela(s);
 
 const historico = ref<{ protocolo: string; atos: AtoCopiaItem[] } | null>(null);
 async function verAtos(c: CopiaNaFilaItem): Promise<void> {

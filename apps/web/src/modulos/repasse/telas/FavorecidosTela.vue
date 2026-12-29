@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { aliquotaIssValida } from '@sgh/dominio-repasse';
 import { SanteSelecao } from '@sgh/ui';
 // Favorecidos do repasse e prestadores terceiros (F3.7, 06-FAT linha 46): `/repasse/favorecidos`. Visão por médico: a
@@ -42,7 +43,7 @@ const { t } = useI18n();
 const qc = useQueryClient();
 const { apoio, tem } = usarRepasse();
 const podeEditar = computed(() => tem('repasse.cooperativa.editar'));
-const hoje = computed(() => apoio.data.value?.hoje ?? new Date().toISOString().slice(0, 10));
+const hoje = computed(() => apoio.data.value?.hoje ?? hojeNoEstabelecimento());
 const erro = ref<unknown>(null);
 const mensagem = ref<string | null>(null);
 

@@ -37,7 +37,7 @@ import { agruparMapa, classeSituacao } from '../regras-tela.js';
 import { usarAdt } from '../usar-adt.js';
 import { usarAvisos } from '../vigia.js';
 import DialogoAlteracaoNir from '../componentes/DialogoAlteracaoNir.vue';
-import { instanteTela } from '../../internacao/formato.js';
+import { naHoraDoHospital, instanteTela } from '../../internacao/formato.js';
 
 const { t } = useI18n();
 const cliente = useQueryClient();
@@ -346,7 +346,7 @@ function soltar(ev: DragEvent, destino: LeitoMapa): void {
               >
               <span v-if="x.mapa.reserva" class="secundario" :data-testid="`reserva-${x.mapa.chave}`">{{
                 t(x.mapa.reserva.confirmada ? 'adt.mapa.reservaConfirmada' : 'adt.mapa.reservaAte', {
-                  ate: x.mapa.reserva.validaAte.slice(11, 16),
+                  ate: naHoraDoHospital(x.mapa.reserva.validaAte).slice(11, 16),
                   solicitacao: x.mapa.reserva.solicitacao,
                 })
               }}</span>

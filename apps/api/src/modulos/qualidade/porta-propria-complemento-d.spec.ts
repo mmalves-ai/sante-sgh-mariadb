@@ -39,6 +39,9 @@ function falso(respostas: Record<string, unknown[]>) {
       return Promise.resolve(achar(sql));
     },
     uma: (sql: string, p: readonly unknown[] = []) => {
+      // O fuso da leitura (fuso-da-leitura.ts) não é consulta da regra em prova: não entra na lista.
+      if (sql === 'SELECT fuso_horario FROM estabelecimento WHERE id = ?')
+        return Promise.resolve({ fuso_horario: 'America/Sao_Paulo' });
       chamadas.push({ sql, p });
       return Promise.resolve(achar(sql)[0] ?? null);
     },
@@ -188,7 +191,7 @@ describe('complemento D da porta própria da gestão (unidade)', () => {
         sugeridoPor: null,
         criterios: ['febre'],
         chegadaEm: '2026-10-02T10:00:00',
-        incluidoEm: '2026-10-02T10:05:00',
+        incluidoEm: '2026-10-02T07:05:00',
         incluidoPor: 'ENF',
         eventos: [
           {
@@ -200,7 +203,7 @@ describe('complemento D da porta própria da gestão (unidade)', () => {
             prazoEm: null,
             motivo: null,
             por: 'ENF',
-            em: '2026-10-02T10:31:00',
+            em: '2026-10-02T07:31:00',
           },
         ],
       },
@@ -234,6 +237,7 @@ describe('complemento D da porta própria da gestão (unidade)', () => {
     const chamadas: { sql: string; p: readonly unknown[]; teto: number | undefined }[] = [];
     const paginas = [pagina1, pagina2];
     const leitor = {
+      uma: () => Promise.resolve({ fuso_horario: 'America/Sao_Paulo' }),
       consultar: (sql: string, p: readonly unknown[], o?: { teto?: number }) => {
         chamadas.push({ sql, p, teto: o?.teto });
         return Promise.resolve(paginas.shift() ?? []);

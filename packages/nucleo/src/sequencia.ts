@@ -32,19 +32,60 @@ function conferirTipo(tipo: string): string {
   return tipo;
 }
 
-/** O próximo número do tipo no estabelecimento (null: sequência do cliente inteiro). */
+/** Onde o número é gravado: a numeração que ainda não existe nasce depois do maior número que já está lá. */
+export interface OrigemNumeracao {
+  readonly tabela: string;
+  /** Padrão: `numero`. Aceita coluna de texto com prefixo ("RX-41"): vale o número do fim. */
+  readonly coluna?: string;
+}
+
+/** Cria a numeração que falta, começando depois do maior número já gravado (1 quando não há nenhum). */
+async function criarDepoisDoMaior(
+  e: Escritor,
+  tipo: string,
+  estabelecimento: number | null,
+  origem: OrigemNumeracao,
+  carimbo: Carimbo,
+): Promise<void> {
+  conferirNome(origem.tabela);
+  const coluna = origem.coluna ?? 'numero';
+  conferirNome(coluna);
+  const [r] = await e.consultar<{ maior: number | string | null }>(
+    `SELECT MAX(CAST(REGEXP_SUBSTR(${coluna}, '[0-9]+$') AS UNSIGNED)) AS maior FROM ${origem.tabela} WHERE ${coluna} REGEXP '^[^0-9]*[0-9]{1,15}$'${estabelecimento === null ? '' : ' AND estabelecimento_id = ?'}`,
+    estabelecimento === null ? [] : [estabelecimento],
+  );
+  // Duas gravações ao mesmo tempo: a chave única segura a segunda, que segue com a linha da primeira.
+  await e.executar(
+    'INSERT INTO sequencia_negocio (estabelecimento_id, tipo, proximo_valor, incremento, ativo, criado_em, criado_por, versao) VALUES (?, ?, ?, 1, TRUE, ?, ?, 1) ON DUPLICATE KEY UPDATE id = id',
+    [estabelecimento, tipo, Number(r?.maior ?? 0) + 1, carimbo.agora, carimbo.usuario],
+  );
+}
+
+/**
+ * O próximo número do tipo no estabelecimento (null: sequência do cliente inteiro). Com a origem, a numeração que falta
+ * é criada; sem ela, a gravação recusa.
+ */
 export async function proximoNumero(
   e: Escritor,
   tipo: string,
   estabelecimento: number | null,
   carimbo: Carimbo,
+  origem?: OrigemNumeracao,
 ): Promise<NumeroNegocio> {
   conferirTipo(tipo);
-  const [s] = await e.consultarParaAtualizar<LinhaSequencia & Record<string, unknown>>(
-    'SELECT id, prefixo, proximo_valor, incremento, valor_maximo, ativo FROM sequencia_negocio WHERE tipo = ? AND estabelecimento_id <=> ?',
-    [tipo, estabelecimento],
-    { teto: 1 },
-  );
+  const travar = async () =>
+    (
+      await e.consultarParaAtualizar<LinhaSequencia & Record<string, unknown>>(
+        'SELECT id, prefixo, proximo_valor, incremento, valor_maximo, ativo FROM sequencia_negocio WHERE tipo = ? AND estabelecimento_id <=> ?',
+        [tipo, estabelecimento],
+        { teto: 1 },
+      )
+    )[0];
+  let s = await travar();
+  if (!s && origem) {
+    await criarDepoisDoMaior(e, tipo, estabelecimento, origem, carimbo);
+    s = await travar();
+  }
   if (!s)
     throw erroSequencia(
       'sequencia-nao-configurada',

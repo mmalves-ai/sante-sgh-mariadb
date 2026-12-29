@@ -2,6 +2,7 @@
 // Equipe realizada do ato cirúrgico (F3.4, 04-CC linha 95): a equipe membro a membro (troca no meio do ato e tempos
 // por procedimento) e, para quem lança na conta, levar a equipe de cada procedimento ao item escolhido da mesma
 // internação, numa gravação só. O repasse lê o participante do item da conta.
+import { naHoraDoHospital } from '../../internacao/formato.js';
 import { SanteAlerta, SanteBotao, SanteSelecao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref, watch } from 'vue';
@@ -21,7 +22,7 @@ const chave = computed(() => ['cirurgia', 'equipe-realizada', props.ato]);
 const equipe = useQuery({ queryKey: chave, queryFn: () => lerEquipeRealizada(props.ato) });
 
 // O instante vem como a hora de parede do hospital em ISO: mostra HH:MM sem converter fuso.
-const hora = (v: string | null) => (v ? v.slice(11, 16) : '—');
+const hora = (v: string | null) => (v ? naHoraDoHospital(v).slice(11, 16) : '—');
 const escolhas = ref<Record<number, string>>({});
 watch(
   () => equipe.data.value?.procedimentos,

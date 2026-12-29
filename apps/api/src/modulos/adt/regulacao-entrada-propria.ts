@@ -416,7 +416,7 @@ export class PortaRegulacaoEntradaPropria extends PortaEstabelecimentoPropria {
             },
           ]);
         const situacaoLeito = await situacaoPedidoLeitoDo(tx, 'solicitado');
-        const numero = await tx.proximoNumero('pedido_leito');
+        const numero = await tx.proximoNumero('pedido_leito', { origem: { tabela: 'pedido_leito' } });
         pedidoLeito = await tx.incluir('pedido_leito', {
           estabelecimento_id: est.id,
           numero: numero.formatado,

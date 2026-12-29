@@ -16,6 +16,7 @@
 //   - acompanhamento: a mudança de situação do participante (início e fim do tratamento, saída com motivo) e a visita,
 //     cada uma com o seu participante_pesquisa_evento.
 // Nada é apagado. Recusa da regra: 422, sem escrita. Outro estabelecimento: 404. Versão velha: 409.
+import { horaDoHospital } from '../../fuso-da-leitura.js';
 import {
   conferirCriterio,
   conferirEstudo,
@@ -296,11 +297,11 @@ export class PesquisaClinicaPropria extends PortaEstabelecimentoPropria {
             paciente: num(t['paciente_id']),
             nome: txtOuNull(t['paciente']),
             modo: String(t['modo_geracao']),
-            processadoEm: instante(t['processado_em']),
+            processadoEm: horaDoHospital(t['processado_em']),
             atendidos: (j?.atendidos ?? []) as { criterio: number; valor: string }[],
             aConferir: (j?.aConferir ?? []) as number[],
             situacao: String(t['situacao']),
-            avaliadoEm: instante(t['avaliado_em']),
+            avaliadoEm: horaDoHospital(t['avaliado_em']),
             observacao: txtOuNull(t['observacao']),
             versao: num(t['versao']),
           };
@@ -313,10 +314,10 @@ export class PesquisaClinicaPropria extends PortaEstabelecimentoPropria {
           braco: txtOuNull(x['braco']),
           situacao: String(x['situacao']) as SituacaoParticipante,
           consentimentoEm: instante(x['consentimento_em']),
-          incluidoEm: instante(x['incluido_em']),
+          incluidoEm: horaDoHospital(x['incluido_em']),
           inicioTratamento: dia(x['inicio_tratamento']),
           fimTratamento: dia(x['fim_tratamento']),
-          saidaEm: instante(x['saida_em']),
+          saidaEm: horaDoHospital(x['saida_em']),
           motivoSaida: txtOuNull(x['motivo_saida']),
           ultimaVisita: instante(x['ultima_visita']),
           versao: num(x['versao']),
@@ -365,7 +366,11 @@ export class PesquisaClinicaPropria extends PortaEstabelecimentoPropria {
           ORDER BY id DESC LIMIT 50`,
         [paciente, est.id],
       )) as Linha[];
-      return r.map((x) => ({ id: num(x['id']), nome: txtOuNull(x['titulo']), em: instante(x['criado_em']) }));
+      return r.map((x) => ({
+        id: num(x['id']),
+        nome: txtOuNull(x['titulo']),
+        em: horaDoHospital(x['criado_em']),
+      }));
     });
   }
 

@@ -2,6 +2,7 @@
 // Portal do médico externo, W0-10: a própria conta. Troca da senha (senha e código atuais; as outras sessões abertas
 // terminam) e do e-mail (o link vai ao e-mail NOVO; a troca só vale depois de confirmada nele), cada uma com o painel
 // de confirmação antes de enviar. O servidor confere a sessão, o CSRF do portal e as credenciais em cada pedido.
+import { instanteTela } from '../../internacao/formato.js';
 import type { TrocaEmailMedicoPedida } from '@sgh/contratos';
 import { SanteAlerta, SanteBotao } from '@sgh/ui';
 import { useQuery } from '@tanstack/vue-query';
@@ -27,7 +28,7 @@ const pendente = computed(() => pendenteQ.data.value?.pendente ?? null);
 const erro = ref<unknown>(null);
 /** A ação à espera do "Confirmar" no painel (nada é enviado antes). */
 const confirmando = ref<'senha' | 'email' | 'cancelar' | null>(null);
-const quando = (s: string) => `${s.slice(0, 10).split('-').reverse().join('/')} ${s.slice(11, 16)}`;
+const quando = (s: string) => instanteTela(s);
 
 const atual = ref('');
 const nova = ref('');

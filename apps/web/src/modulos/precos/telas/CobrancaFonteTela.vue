@@ -5,6 +5,7 @@
 // mat/med com a operadora e a TUSS. Validação na hora (antes de gravar); nada se apaga: gravar encerra o anterior na
 // véspera, e "Encerrar" só põe fim de hoje em diante (o servidor confere de novo). Formulários só com a permissão de
 // editar; as listas, com a de ler.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { SanteBotao, SanteSelecao } from '@sgh/ui';
 import { useQuery } from '@tanstack/vue-query';
 import { computed, reactive, ref, watch } from 'vue';
@@ -29,7 +30,7 @@ import {
 import { listarConvenios } from '../api-precos.js';
 
 const { t } = useI18n();
-const hoje = new Date().toISOString().slice(0, 10);
+const hoje = hojeNoEstabelecimento();
 const DATA = /^\d{4}-\d{2}-\d{2}$/;
 const num = (s: string): number | null => (s.trim() === '' || Number.isNaN(Number(s)) ? null : Number(s));
 const podeContrato = computed(() => pode('convenio.contrato.editar'));

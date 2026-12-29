@@ -5,6 +5,7 @@
 // escritório contábil. Ligada: a prévia do exercício (impedimentos, avisos e a contagem dos registros), a geração com os
 // signatários (o arquivo leva o CPF deles e é guardado cifrado), a lista dos arquivos com o hash, o arquivo para o
 // programa oficial (leitura registrada), o recibo da transmissão e o cancelamento.
+import { hojeNoEstabelecimento } from '../internacao/formato.js';
 import { type ApoioSped, LEIAUTE_ECD, TIPOS_ARQUIVO_SPED, type TipoArquivoSped } from '@sgh/contratos';
 import { SanteAlerta, SanteBotao, SanteSelecao } from '@sgh/ui';
 import { useQuery } from '@tanstack/vue-query';
@@ -28,7 +29,7 @@ const apoio = useQuery({
   queryFn: () => lerApoioSped(empresa.value),
 });
 const a = computed<ApoioSped | null>(() => apoio.data.value ?? null);
-const hoje = computed(() => props.hoje ?? a.value?.hoje ?? new Date().toISOString().slice(0, 10));
+const hoje = computed(() => props.hoje ?? a.value?.hoje ?? hojeNoEstabelecimento());
 watch(a, (x) => {
   if (x && x.empresas.length > 0 && !x.empresas.includes(empresa.value)) empresa.value = x.empresas[0]!;
 });
@@ -43,7 +44,7 @@ const opcoesTipo = (Object.keys(TIPOS_ARQUIVO_SPED) as TipoArquivoSped[]).map((x
   valor: x,
   rotulo: TIPOS_ARQUIVO_SPED[x],
 }));
-const exercicio = ref<number>(Number((props.hoje ?? new Date().toISOString()).slice(0, 4)) - 1);
+const exercicio = ref<number>(Number((props.hoje ?? hojeNoEstabelecimento()).slice(0, 4)) - 1);
 const exercicios = computed(() => exerciciosAte(hoje.value).map((x) => ({ valor: x, rotulo: String(x) })));
 const pedido = ref<{ empresa: number; tipo: TipoArquivoSped; exercicio: number } | null>(null);
 function verPrevia() {

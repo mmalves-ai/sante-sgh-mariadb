@@ -29,6 +29,7 @@
 // movimento que desfaz.
 // O consumo de OPME grava o modelo do material (C3-021); a devolução volta pelos lotes da saída.
 // O pedido de compra nasce ligado ao contrato do fornecedor (05-SUP linha 27), pelas regras do vínculo do contrato.
+import { horaDoHospital, noFusoDoEstabelecimento } from '../../fuso-da-leitura.js';
 import {
   ajusteDoInventario,
   avaliarItem,
@@ -138,6 +139,7 @@ import {
 } from '@sgh/contratos';
 import { type LiberacaoGravacao, portaIndisponivel, type TrilhaDaGravacao } from '../exames/public-api.js';
 import { FUSO_PADRAO, relogioNoFuso } from '../exames/relogio.js';
+import { comecoDoDia } from '../administracao/fuso-hospital.js';
 import { lancadorContaEstoque, TABELAS_CONTA_ESTOQUE } from './conta-estoque.js';
 import {
   importarRespostasCotacao,
@@ -680,7 +682,9 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghSuprimentos {
           throw recusa('inventario-sem-itens', 'Não há item com saldo neste local para inventariar.');
       }
       const agora = new Date();
-      const numero = await tx.proximoNumero('inventario_estoque');
+      const numero = await tx.proximoNumero('inventario_estoque', {
+        origem: { tabela: 'inventario_estoque' },
+      });
       const id = await tx.incluir('inventario_estoque', {
         estabelecimento_id: est,
         numero: numero.formatado,
@@ -872,7 +876,9 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorSghSuprimentos {
 type Chave = { ano: number; mes: number; doc: number };
 const texto = (v: unknown): string => (v === null || v === undefined ? '' : String(v));
 const numeroOuNulo = (v: unknown): number | null => (v === null || v === undefined ? null : n(v));
-const hora = (v: unknown): string => instante(v).slice(11, 16);
+/** O instante gravado (UTC) na hora do hospital. */
+const local = (v: unknown): string => horaDoHospital(v) ?? '';
+const hora = (v: unknown): string => local(v).slice(11, 16);
 const reais2 = (x: number): number => Math.round(x * 100) / 100;
 const qtd = (x: number): number => Math.round(x * 10_000) / 10_000;
 const parecido = (t: string): string => `%${t.trim().replace(/[\\%_]/g, (x) => `\\${x}`)}%`;
@@ -1052,22 +1058,28 @@ export const TIPO_MOVIMENTO = {
 type DocumentoLido = DocumentoEstoque & { readonly observacao: string };
 
 /** O cabeçalho dos documentos por tipo da tela (período ou chave de negócio), do estabelecimento. */
+const diaSeguinte = (d: string): string =>
+  new Date(Date.parse(`${d}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+
 async function consultarDocumentos(
   l: Leitor,
   est: number,
   tipo: TipoDocumentoEstoque,
   o: { local?: number; inicio?: string; fim?: string; chave?: Chave; limite: number; desloca: number },
 ): Promise<DocumentoLido[]> {
+  const fuso = await fusoDoEstabelecimento(l, est);
   const filtro = (data: string, local: string, numero: string): { sql: string; p: unknown[] } => {
     const sql: string[] = [];
     const p: unknown[] = [];
+    // O período é em dias do hospital: a coluna DATE compara com o dia; o instante (UTC), com o começo do dia de lá.
+    const limite = (d: string): unknown => (data === 'd.data_entrada' ? d : comecoDoDia(d, fuso));
     if (o.inicio) {
       sql.push(`AND ${data} >= ?`);
-      p.push(o.inicio);
+      p.push(limite(o.inicio));
     }
     if (o.fim) {
-      sql.push(`AND ${data} < DATE_ADD(?, INTERVAL 1 DAY)`);
-      p.push(o.fim);
+      sql.push(`AND ${data} < ?`);
+      p.push(limite(diaSeguinte(o.fim)));
     }
     if (o.local) {
       sql.push(`AND ${local} = ?`);
@@ -1142,7 +1154,7 @@ async function consultarDocumentos(
       tipo,
       id: n(r['id']),
       chave: chaveLida(r['numero'], r['solicitado_em']),
-      data: dataIso(r['solicitado_em']),
+      data: local(r['solicitado_em']).slice(0, 10),
       hora: hora(r['solicitado_em']),
       local: n(r['atendente_local_estoque_id']),
       localNome: String(r['local_nome']),
@@ -1179,7 +1191,7 @@ async function consultarDocumentos(
     tipo,
     id: n(r['id']),
     chave: chaveLida(r['numero'], r['movimentado_em']),
-    data: dataIso(r['movimentado_em']),
+    data: local(r['movimentado_em']).slice(0, 10),
     hora: hora(r['movimentado_em']),
     local: n(r['origem_local_estoque_id']),
     localNome: String(r['local_nome']),
@@ -1287,7 +1299,7 @@ async function consultarPedidos(
         ? {
             decisao: x['situacao'] === 'reprovado' ? 'reprovado' : 'aprovado',
             aprovador: texto(x['aprovador']),
-            em: instante(x['aprovado_em']),
+            em: local(x['aprovado_em']),
             nivel: faixaDoValor(valor.total).nivel,
           }
         : null,
@@ -1393,7 +1405,7 @@ async function lerKits(
         ? {
             lacre: texto(c['lacre_novo']),
             conferente: texto(c['login']),
-            em: instante(c['ocorrido_em']),
+            em: local(c['ocorrido_em']),
             pendencias: texto(c['pendencias']),
             completa: c['resultado'] === 'conforme',
           }
@@ -1463,7 +1475,7 @@ async function lerEnvios(
               ? 'divergente'
               : 'recebida',
       enviadaPor: texto(d['login']),
-      enviadaEm: instante(d['criado_em']),
+      enviadaEm: local(d['criado_em']),
       itens: doEnvio.map((r) => ({
         item: n(r['insumo_id']),
         nome: String(r['nome']),
@@ -1998,7 +2010,7 @@ async function novoDocumento(
     situacao?: 'aberto' | 'concluido';
   },
 ): Promise<{ id: number; numero: number; em: Date }> {
-  const numero = await tx.proximoNumero('documento_estoque');
+  const numero = await tx.proximoNumero('documento_estoque', { origem: { tabela: 'documento_estoque' } });
   const em = new Date();
   const concluido = (d.situacao ?? 'concluido') === 'concluido';
   const id = await tx.incluir('documento_estoque', {
@@ -2105,6 +2117,14 @@ async function pedidoTravado(tx: TxOperacao, est: number, ano: number, doc: numb
 
 /** O escopo do usuário da operação no estabelecimento. */
 const escopoDaOperacao = (tx: TxOperacao, est: number) => escopoDoUsuario(tx, est, usuarioDe(tx));
+
+async function fusoDoEstabelecimento(l: Pick<Leitor, 'uma'>, est: number): Promise<string> {
+  const r = await l.uma<{ fuso_horario: string | null }>(
+    'SELECT fuso_horario FROM estabelecimento WHERE id = ?',
+    [est],
+  );
+  return r?.fuso_horario || FUSO_PADRAO;
+}
 
 /** Hoje no fuso do estabelecimento. */
 export async function hojeNoEstabelecimento(l: Leitor, est: number): Promise<string> {
@@ -2533,7 +2553,7 @@ async function requisitarMaterial(
   for (const it of e.itens) insumos.push(await insumoAtivo(tx, it.item));
   // F3.6 (05-SUP linha 13): a linha que veio do kit padrão guarda o kit (ativo, do estabelecimento, com o item).
   await conferirKitsDoPedido(tx, est, e.itens);
-  const numero = await tx.proximoNumero('requisicao_material');
+  const numero = await tx.proximoNumero('requisicao_material', { origem: { tabela: 'requisicao_material' } });
   const em = new Date();
   const id = await tx.incluir('requisicao_material', {
     estabelecimento_id: est,
@@ -3006,7 +3026,7 @@ async function registrarEntradaNF(
         })),
       })
     : null;
-  const numero = await tx.proximoNumero('nota_entrada');
+  const numero = await tx.proximoNumero('nota_entrada', { origem: { tabela: 'nota_entrada' } });
   const agora = new Date();
   const nota = await tx.incluir('nota_entrada', {
     estabelecimento_id: est,
@@ -4143,7 +4163,9 @@ export class PortaSuprimentosPropria implements PortaSuprimentos {
     const est = c.estabelecimento;
     if (est === null)
       return Promise.reject(recusa('sem-estabelecimento', 'Escolha o estabelecimento da sessão.'));
-    return this.nucleo.lerSomente(contextoNucleo(c, 'suprimentos'), (l) => fn(l, est));
+    return this.nucleo.lerSomente(contextoNucleo(c, 'suprimentos'), (l) =>
+      noFusoDoEstabelecimento(l, est, () => fn(l, est)),
+    );
   }
 
   // ── Gravação ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -4478,7 +4500,7 @@ export class PortaSuprimentosPropria implements PortaSuprimentos {
         local: n(r['local_estoque_id']),
         tipo: String(r['tipo']),
         situacao: String(r['situacao']),
-        abertoEm: instante(r['aberto_em']),
+        abertoEm: local(r['aberto_em']),
       })),
     );
   }
@@ -4572,7 +4594,7 @@ export class PortaSuprimentosPropria implements PortaSuprimentos {
         tipo: inv['tipo'] === 'ciclico' ? ('ciclico' as const) : ('geral' as const),
         situacao: String(inv['situacao']) as 'aberto' | 'contagem' | 'recontagem' | 'aprovado' | 'cancelado',
         abertoPor: String(inv['login'] ?? ''),
-        abertoEm: instante(inv['aberto_em']),
+        abertoEm: local(inv['aberto_em']),
         limitePct: n(inv['limite_divergencia_pct']),
         itens,
         balanco: doc
@@ -4832,7 +4854,7 @@ export class PortaSuprimentosPropria implements PortaSuprimentos {
       const itens: RequisicaoPendente[] = usadas.map((r) => ({
         chave: chaveLida(r['numero'], r['solicitado_em']),
         id: n(r['id']),
-        data: dataIso(r['solicitado_em']),
+        data: local(r['solicitado_em']).slice(0, 10),
         hora: hora(r['solicitado_em']),
         local: n(r['atendente_local_estoque_id']),
         localNome: String(r['local_nome']),
@@ -4851,7 +4873,7 @@ export class PortaSuprimentosPropria implements PortaSuprimentos {
           rastreavel: verdadeiro(x['controla_lote']),
         })),
         autorizacao: r['autorizado_em']
-          ? { por: texto(r['autorizou']), em: instante(r['autorizado_em']) }
+          ? { por: texto(r['autorizou']), em: local(r['autorizado_em']) }
           : null,
       }));
       return { itens, cortada: cab.length > LIMITE_LISTA };
@@ -4918,7 +4940,7 @@ export class PortaSuprimentosPropria implements PortaSuprimentos {
           chave: r['nota_numero']
             ? chaveLida(r['nota_numero'], r['nota_em'])
             : chaveLida(r['doc_numero'], r['doc_em'] ?? r['ocorrido_em']),
-          data: dataIso(r['ocorrido_em']),
+          data: local(r['ocorrido_em']).slice(0, 10),
           quantidade: n(r['quantidade']),
           local: n(r['local_estoque_id']),
           destino: numeroOuNulo(r['contrapartida_local_estoque_id']),
@@ -4975,7 +4997,7 @@ export class PortaSuprimentosPropria implements PortaSuprimentos {
             lote: String(r['numero_lote']),
             validade: dataIso(r['validade']),
             quantidade: qtd(n(r['quantidade']) - n(r['devolvido'])),
-            data: dataIso(r['ocorrido_em']),
+            data: local(r['ocorrido_em']).slice(0, 10),
             chave: chaveLida(r['doc_numero'], r['doc_em'] ?? r['ocorrido_em']),
           }))
           .filter((x) => x.quantidade > 0),
@@ -5164,7 +5186,7 @@ export class PortaSuprimentosPropria implements PortaSuprimentos {
           item: n(r['insumo_id']),
           seq: n(r['sequencia']),
           autor: texto(r['login']),
-          em: instante(r['alterado_em']),
+          em: local(r['alterado_em']),
           justificativa: texto(r['motivo_escolha']),
           rateio: n(r['vencedoras']) > 1,
         })),
@@ -5240,7 +5262,7 @@ export class PortaSuprimentosPropria implements PortaSuprimentos {
             ...comp(r),
             motivo: '',
             autor: texto(r['fechou']),
-            em: instante(r['fechado_em']),
+            em: local(r['fechado_em']),
           });
         if (r['reaberto_em'])
           ocorrencias.push({
@@ -5248,7 +5270,7 @@ export class PortaSuprimentosPropria implements PortaSuprimentos {
             ...comp(r),
             motivo: texto(r['motivo_reabertura']),
             autor: texto(r['reabriu']),
-            em: instante(r['reaberto_em']),
+            em: local(r['reaberto_em']),
           });
       }
       ocorrencias.sort((a, b) =>
@@ -5271,8 +5293,8 @@ export class PortaSuprimentosPropria implements PortaSuprimentos {
         )
       ).map((r) => ({
         id: n(r['id']),
-        inicio: instante(r['ocorrido_em']),
-        fim: instante(r['concluido_em']),
+        inicio: local(r['ocorrido_em']),
+        fim: local(r['concluido_em']),
         usuario: texto(r['login']),
         tela: null,
         terminado: r['situacao'] !== 'em_andamento',
@@ -5313,7 +5335,7 @@ export class PortaSuprimentosPropria implements PortaSuprimentos {
         parametros,
         numeracao: seqs.map((r) => ({
           tipo: String(r['tipo']),
-          competencia: dataIso(r['alterado_em']).slice(0, 7),
+          competencia: local(r['alterado_em']).slice(0, 10).slice(0, 7),
           ultimo: n(r['proximo_valor']) - 1,
         })),
         sequencias: [],
@@ -5519,7 +5541,7 @@ export class PortaSuprimentosPropria implements PortaSuprimentos {
         )
       ).map((r) => ({
         doc: n(r['numero']),
-        data: dataIso(r['movimentado_em']),
+        data: local(r['movimentado_em']).slice(0, 10),
         local: n(r['origem_local_estoque_id']),
         itens: n(r['itens']),
       })),

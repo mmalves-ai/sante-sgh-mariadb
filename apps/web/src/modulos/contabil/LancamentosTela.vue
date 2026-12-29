@@ -5,6 +5,7 @@
 // (marcar partidas que se compensam; desfazer com justificativa), Períodos (situação com as parcelas e os
 // impedimentos; encerrar e reabrir com a senha) e Fatos dos módulos (a da etapa 1, com "Contabilizar"; só com
 // `contabil.fato.ler`). O servidor confere de novo cada permissão.
+import { hojeNoEstabelecimento } from '../internacao/formato.js';
 import { SanteAlerta, SanteBotao, SanteSelecao } from '@sgh/ui';
 import { useQuery } from '@tanstack/vue-query';
 import { computed, ref, watch } from 'vue';
@@ -28,7 +29,7 @@ const apoio = useQuery({
   queryFn: () => lerApoioLancamentos(empresa.value),
 });
 const a = computed(() => apoio.data.value ?? null);
-const hoje = computed(() => props.hoje ?? a.value?.hoje ?? new Date().toISOString().slice(0, 10));
+const hoje = computed(() => props.hoje ?? a.value?.hoje ?? hojeNoEstabelecimento());
 watch(a, (x) => {
   if (x && x.empresas.length > 0 && !x.empresas.includes(empresa.value)) empresa.value = x.empresas[0]!;
 });

@@ -4,6 +4,7 @@
 // guia (itens da regra escolhida) e os valores padrão de campo. Validação na hora, pelas mesmas regras do servidor (o
 // valor padrão é conferido no domínio TISS antes de enviar); nada se apaga: o item é desativado e o valor padrão
 // encerrado, e os dois continuam visíveis no histórico. Formulários só com convenio.contrato.editar.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { CAMPOS_PADRAO_TISS, validarValorPadraoCampo } from '@sgh/dominio-faturamento';
 import { SanteSelecao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
@@ -29,7 +30,7 @@ import { data as dataBr } from '../usar-faturamento.js';
 
 const { t } = useI18n();
 const qc = useQueryClient();
-const hoje = new Date().toISOString().slice(0, 10);
+const hoje = hojeNoEstabelecimento();
 const podeEditar = computed(() => pode('convenio.contrato.editar'));
 const num = (s: string): number | null => (s.trim() === '' || Number.isNaN(Number(s)) ? null : Number(s));
 const chave = (r: string) => `apresentacao-tiss.${r}.${crypto.randomUUID()}`;

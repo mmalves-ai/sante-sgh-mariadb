@@ -14,6 +14,7 @@
 //   - devolver: cada item com utilizado, devolvido e conferência da devolução; o recebimento fica devolvido com quem
 //     devolveu, quando e quem retirou.
 // Nada é apagado. Recusa da regra: 422, sem escrita. Outro estabelecimento: 404. Versão velha: 409.
+import { horaDoHospital } from '../../fuso-da-leitura.js';
 import {
   codigoEtiqueta,
   conferirDevolucao,
@@ -124,8 +125,6 @@ const esquemaDevolver = z
 const recusa = (titulo: string, p: readonly ProblemaCme[]) => {
   if (p.length) throw recusaRegra(titulo, p);
 };
-const instante = (v: unknown): string | null =>
-  v instanceof Date ? v.toISOString().slice(0, 16) : v ? String(v).replace(' ', 'T').slice(0, 16) : null;
 const tipoDono = (v: unknown): TipoProprietario =>
   (TIPOS_PROPRIETARIO as readonly string[]).includes(String(v))
     ? (String(v) as TipoProprietario)
@@ -255,9 +254,9 @@ export class PortaCmeTerceiroPropria extends PortaCmePropria {
           temPaciente: r['paciente_id'] !== null,
           cme: String(r['cme']),
           entregador: txtOuNull(r['entregador_nome']),
-          recebidoEm: instante(r['recebido_em']),
-          conferidoEm: instante(r['conferido_em']),
-          devolvidoEm: instante(r['devolvido_em']),
+          recebidoEm: horaDoHospital(r['recebido_em']),
+          conferidoEm: horaDoHospital(r['conferido_em']),
+          devolvidoEm: horaDoHospital(r['devolvido_em']),
           recebedorDevolucao: txtOuNull(r['devolucao_recebedor_nome']),
           itens: itens
             .filter((i) => num(i['rec']) === num(r['id']))

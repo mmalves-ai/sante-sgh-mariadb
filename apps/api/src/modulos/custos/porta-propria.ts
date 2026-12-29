@@ -18,6 +18,7 @@
 // estatistica_centro_mes. Apuração: apuracao_custo (versão, situação e substituição), apuracao_custo_centro (linha por
 // centro) e custo_conta_paciente (custo por conta), com as fontes do custeio lidas do estoque, do financeiro, da folha e
 // das contas fechadas da competência.
+import { horaDoHospital, noFusoDoEstabelecimento } from '../../fuso-da-leitura.js';
 import { randomUUID } from 'node:crypto';
 import { definicaoEstatistica, ESTATISTICAS_CUSTO, TIPOS_DADO_ESTATISTICA } from '@sgh/contratos';
 import {
@@ -74,8 +75,6 @@ const txtOuNull = (v: unknown) => (v === null || v === undefined || v === '' ? n
 const bool = (v: unknown) => v === true || v === 1 || v === '1';
 const dataIso = (v: unknown): string | null =>
   v instanceof Date ? v.toISOString().slice(0, 10) : v ? String(v).slice(0, 10) : null;
-const instanteIso = (v: unknown): string | null =>
-  v instanceof Date ? v.toISOString().slice(0, 19) : v ? String(v).replace(' ', 'T').slice(0, 19) : null;
 const marcas = (k: number) => Array.from({ length: k }, () => '?').join(', ');
 
 /** Código da estatística do catálogo (camelCase da tela) ↔ tipo_dado_estatistico.codigo (snake_case no banco). */
@@ -130,7 +129,7 @@ function centroDe(x: Linha, hoje: string): CentroCustoCadastrado {
             observacao: null,
             versao: num(x['versao']),
             alteradoPor: txt(x['por_login']),
-            alteradoEm: instanteIso(x['alterado_em'] ?? x['criado_em']) ?? '',
+            alteradoEm: horaDoHospital(x['alterado_em'] ?? x['criado_em']) ?? '',
           },
   };
 }
@@ -163,7 +162,7 @@ function estatisticaDe(x: Linha): EstatisticaRegistrada {
     idColeta: numOuNull(x['coleta_estatistica_custo_id']),
     observacao: txtOuNull(x['observacao']),
     registradoPor: txt(x['por_login']),
-    registradoEm: instanteIso(x['alterado_em'] ?? x['criado_em']) ?? '',
+    registradoEm: horaDoHospital(x['alterado_em'] ?? x['criado_em']) ?? '',
   };
 }
 
@@ -218,9 +217,9 @@ function apuracaoDe(x: Linha): ApuracaoCustosRegistrada {
     justificativa: txtOuNull(x['justificativa']),
     duracaoMs: num(x['duracao_ms']),
     apuradaPor: txt(x['apurada_por']),
-    apuradaEm: instanteIso(x['apurado_em'] ?? x['criado_em']) ?? '',
+    apuradaEm: horaDoHospital(x['apurado_em'] ?? x['criado_em']) ?? '',
     aprovadaPor: x['aprovado_em'] ? txt(x['aprovada_por']) : null,
-    aprovadaEm: instanteIso(x['aprovado_em']),
+    aprovadaEm: horaDoHospital(x['aprovado_em']),
   };
 }
 
@@ -337,7 +336,9 @@ export class PortaCustosPropria implements PortaCustos {
 
   private async ler<T>(c: ContextoCustos, fn: (l: Leitor, est: number) => Promise<T>): Promise<T> {
     const est = await this.estabelecimento(c);
-    return this.nucleo.lerSomente(this.contexto(c, est), (l) => fn(l, est));
+    return this.nucleo.lerSomente(this.contexto(c, est), (l) =>
+      noFusoDoEstabelecimento(l, est, () => fn(l, est)),
+    );
   }
 
   /** Uma gravação pelo Executor: a operação declara as tabelas; trilha e idempotência na mesma transação. */
@@ -574,7 +575,7 @@ export class PortaCustosPropria implements PortaCustos {
             linhas: num(x['linhas']),
             duracaoMs: num(x['duracao_ms']),
             coletadaPor: txt(x['login']),
-            coletadaEm: instanteIso(x['coletada_em']) ?? '',
+            coletadaEm: horaDoHospital(x['coletada_em']) ?? '',
           }
         : null;
     });

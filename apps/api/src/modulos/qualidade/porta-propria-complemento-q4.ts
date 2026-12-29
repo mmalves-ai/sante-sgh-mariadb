@@ -13,6 +13,7 @@
 //   situação 'cancelada' e o motivo_cancelamento; a realização em realizada_em com a situação 'realizada'.
 // Ligação (integrador): a porta própria completa delega `reuniao` e `reunioes` às leituras e põe `retificarAta` no
 // gravador (texto exato no relatório da família).
+import { horaDoHospital } from '../../fuso-da-leitura.js';
 import type { TxOperacao } from '@sgh/nucleo';
 import type { AnotacaoGravacao } from '../enfermagem/gravacao-direta.js';
 import {
@@ -68,7 +69,7 @@ export function reuniaoDaLinha(r: Linha): ReuniaoComissaoRegistrada {
     convidados: textoN(r['convidados']),
     deliberacoes: textoN(r['deliberacoes']),
     registradaPor: texto(r['registrada_por']),
-    registradaEm: instante(r['criado_em']),
+    registradaEm: horaDoHospital(r['criado_em']) ?? '',
     versao: n(r['versao']),
     ataAssinadaEm: instanteN(r['ata_assinada_em']),
     ataAssinadaPor: textoN(r['assinada_por']),

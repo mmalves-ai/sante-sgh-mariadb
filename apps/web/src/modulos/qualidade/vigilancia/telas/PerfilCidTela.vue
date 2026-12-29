@@ -3,6 +3,7 @@
 // período, por capítulo, grupo e subgrupo da fonte oficial, e a consulta de onde um código fica na hierarquia. Só
 // contagens. O período e o código são conferidos na hora (as mesmas regras de @sgh/dominio-qualidade que a API usa);
 // a lista abre já com o mês corrente, e cada capítulo se expande na própria linha (sem trocar de tela).
+import { hojeNoEstabelecimento } from '../../../internacao/formato.js';
 import '../../ccih/componentes/estilo-ccih.css';
 import { normalizarCid, periodoDoPerfilCid } from '@sgh/dominio-qualidade';
 import { SanteAlerta, SanteBotao, SanteCampoTexto, SanteData, SanteSelecao } from '@sgh/ui';
@@ -19,7 +20,7 @@ import {
 } from '../api-perfil-cid.js';
 
 const { t } = useI18n();
-const hoje = new Date().toISOString().slice(0, 10);
+const hoje = hojeNoEstabelecimento();
 const filtro = reactive({
   desde: `${hoje.slice(0, 7)}-01` as string | null,
   ate: hoje as string | null,

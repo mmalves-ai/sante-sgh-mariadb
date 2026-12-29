@@ -3,6 +3,7 @@
 // entra com o código do protocolo e a data de nascimento; o médico solicitante, com o conselho, a UF, o número, a senha e
 // o código do aplicativo autenticador. Aparecem só os laudos liberados de setores publicados; abrir um laudo grava a
 // visualização (data e IP). Nenhum resultado não liberado, evolução ou prescrição aparece aqui.
+import { naHoraDoHospital } from '../../internacao/formato.js';
 import type { LaudoPortalAberto, SessaoPortal } from '@sgh/contratos';
 import { SanteBotao, SanteSelecao } from '@sgh/ui';
 import { useQuery } from '@tanstack/vue-query';
@@ -166,7 +167,9 @@ async function sair(): Promise<void> {
     <template v-else>
       <p data-testid="portal-sessao">
         {{ t('sadt.portal.ola', { nome: sessao.nome }) }} ·
-        {{ t('sadt.portal.expira', { hora: quando(sessao.expiraEm.slice(0, 19)).slice(-5) }) }}
+        {{
+          t('sadt.portal.expira', { hora: quando(naHoraDoHospital(sessao.expiraEm).slice(0, 19)).slice(-5) })
+        }}
       </p>
       <SanteBotao
         variante="secundario"

@@ -1682,7 +1682,10 @@ export const OPERACAO_CADASTRAR_PACIENTE = definirOperacao({
             naturalidade_municipio_ibge_id: naturalidade,
           })
           .catch(recusaDeUnicidade);
-    const numero = await tx.proximoNumero('prontuario', { porCliente: true });
+    const numero = await tx.proximoNumero('prontuario', {
+      porCliente: true,
+      origem: { tabela: 'paciente', coluna: 'numero_prontuario' },
+    });
     const paciente = await tx.incluir('paciente', {
       pessoa_fisica_id: pessoa,
       numero_prontuario: numero.valor,

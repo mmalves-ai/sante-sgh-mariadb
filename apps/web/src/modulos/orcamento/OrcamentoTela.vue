@@ -5,6 +5,7 @@
 // com segregação, o descarte com motivo e o orçado × realizado; os cenários (C1-125); e os parâmetros do orçamento, só
 // para consulta. As ações
 // aparecem só com a permissão e a liberação; o servidor confere de novo.
+import { hojeNoEstabelecimento } from '../internacao/formato.js';
 import { SanteAlerta, SanteBotao } from '@sgh/ui';
 import { useQuery } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
@@ -20,7 +21,7 @@ const props = defineProps<{ hoje?: string }>();
 const { t } = useI18n();
 const apoio = useQuery({ queryKey: ['orcamento', 'apoio'], queryFn: lerApoioOrcamento });
 const a = computed(() => apoio.data.value ?? null);
-const hoje = props.hoje ?? new Date().toISOString().slice(0, 10);
+const hoje = props.hoje ?? hojeNoEstabelecimento();
 
 type Aba = 'versoes' | 'cenarios' | 'estatisticas' | 'parametros';
 const ABAS: readonly Aba[] = ['versoes', 'cenarios', 'estatisticas', 'parametros'];

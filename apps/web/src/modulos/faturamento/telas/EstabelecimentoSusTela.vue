@@ -5,6 +5,7 @@
 // própria linha (nada apagado). A conciliação com o cadastro nacional mostra antes o que muda (entram, encerram-se na
 // véspera, ficam, pedem decisão) e aplica num clique. A validação aparece enquanto se digita; a regra final é a do
 // domínio na API. A crítica do BPA, da APAC e da AIH passa a usar as habilitações vigentes na competência.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { SanteSelecao } from '@sgh/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, reactive, ref } from 'vue';
@@ -56,7 +57,7 @@ type Aba = 'habilitacoes' | 'servicos' | 'regrasPrestador' | 'regrasServico' | '
 const ABAS: Aba[] = ['habilitacoes', 'servicos', 'regrasPrestador', 'regrasServico', 'conferencia'];
 const aba = ref<Aba>('habilitacoes');
 
-const mesAtual = () => new Date().toISOString().slice(0, 7);
+const mesAtual = () => hojeNoEstabelecimento().slice(0, 7);
 const inicioDe = (m: string) => `${m}-01`;
 const fimDe = (m: string) => {
   const [a, mm] = m.split('-').map(Number) as [number, number];

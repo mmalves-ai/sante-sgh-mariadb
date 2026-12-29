@@ -3,6 +3,7 @@
 // cadastro SUS do estabelecimento: escolhe a competência, gera o arquivo XML das lotações vigentes (quem tem pendência
 // fica fora e é listado), e baixa o arquivo guardado de cada exportação. O leiaute segue com o aviso para confirmar o
 // esquema oficial com o gestor (central de integrações, integração 'cnes').
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { SanteBotao } from '@sgh/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { reactive, ref } from 'vue';
@@ -42,7 +43,7 @@ const lista = useQuery({
   queryKey: ['sus', 'estabelecimento', 'cnes', 'exportacoes'],
   queryFn: lerExportacoesCnes,
 });
-const f = reactive({ competencia: new Date().toISOString().slice(0, 7) });
+const f = reactive({ competencia: hojeNoEstabelecimento().slice(0, 7) });
 const resultado = ref<ExportadoCnes | null>(null);
 const exportar = useMutation({
   mutationFn: () => exportarProfissionaisCnes(f.competencia.replace('-', '')),

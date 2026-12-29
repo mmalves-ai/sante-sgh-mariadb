@@ -18,6 +18,7 @@
 //   - rastreio: do código da etiqueta ao ciclo (lote, indicadores, liberação), à cirurgia e ao paciente; e, pela
 //     cirurgia, os pacotes entregues e usados nela (visão por paciente).
 // Recusa da regra: 422, sem escrita. Outro estabelecimento: 404.
+import { horaDoHospital } from '../../fuso-da-leitura.js';
 import {
   caixaReprocessavel,
   codigoEtiqueta,
@@ -301,8 +302,8 @@ const cicloLido = (r: Linha): CicloLido => ({
   equipamento: String(r['equipamento']),
   metodo: String(r['metodo']),
   situacao: String(r['situacao']),
-  inicio: instante(r['inicio_em']),
-  fim: instante(r['fim_em']),
+  inicio: horaDoHospital(r['inicio_em']),
+  fim: horaDoHospital(r['fim_em']),
   fisico: bool(r['indicador_fisico']),
   quimico: bool(r['indicador_quimico']),
   biologico: bool(r['indicador_biologico']),
@@ -393,7 +394,7 @@ export class PortaCmePropria extends PortaEstabelecimentoPropria {
           id: num(r['id']),
           numero: String(r['numero']),
           paciente: String(r['paciente']),
-          inicio: instante(r['inicio_previsto_em']),
+          inicio: horaDoHospital(r['inicio_previsto_em']),
         })),
         caixas: caixas.map((r) => ({
           id: num(r['id']),
@@ -504,7 +505,7 @@ export class PortaCmePropria extends PortaEstabelecimentoPropria {
       codigo: base.etiqueta,
       produto: base.produto,
       lote: base.lote,
-      esterilizadoEm: instante(p['esterilizado_em']),
+      esterilizadoEm: horaDoHospital(p['esterilizado_em']),
       validade: base.validade,
       metodo: txtOuNull(p['metodo_nome']),
       preparadoPor: txtOuNull(p['preparado_por']),
@@ -524,12 +525,12 @@ export class PortaCmePropria extends PortaEstabelecimentoPropria {
         atendimento: numOuNull(m['atendimento_id']),
         paciente: numOuNull(m['paciente_id']),
         pacienteNome: txtOuNull(m['paciente_nome']),
-        entregueEm: instante(m['ocorrido_em']),
+        entregueEm: horaDoHospital(m['ocorrido_em']),
         usado: base.situacao === 'usado' && String(m['situacao']) === 'conferido',
       })),
       usos: usos.map((u) => ({
         id: num(u['id']),
-        usadoEm: instante(u['usado_em']),
+        usadoEm: horaDoHospital(u['usado_em']),
         paciente: num(u['paciente_id']),
         atendimento: num(u['atendimento_id']),
         atoCirurgico: numOuNull(u['ato_cirurgico_id']),

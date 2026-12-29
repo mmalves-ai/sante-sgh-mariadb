@@ -13,6 +13,7 @@
 // auditoria com o referencial e os auditores em texto, comissões com os membros em texto, pesquisa de satisfação,
 // envios regulatórios, revisão de prontuários, versões anteriores e o cancelamento das não conformidades) segue falhando fechado: a leitura responde 503 `modelo-pendente` e a gravação recusa 409
 // `modelo-pendente` dentro da transação (nada é gravado pela metade). Pedidos em docs/obra/fatias/f24/saida/p-qualidade-gestao.json.
+import { horaDoHospital } from '../../fuso-da-leitura.js';
 import { createHash } from 'node:crypto';
 import { nomeControleNormalizado } from '@sgh/dominio-qualidade';
 import { type Executor, recusa, type TxOperacao } from '@sgh/nucleo';
@@ -191,9 +192,9 @@ function risco(r: Linha): RiscoRegistrado {
     reavaliarEm: dataIso(r['reavaliar_em']) ?? '',
     justificativa: textoN(r['justificativa']),
     registradoPor: texto(r['registrado_por']),
-    registradoEm: instante(r['criado_em']),
+    registradoEm: horaDoHospital(r['criado_em']) ?? '',
     atualizadoPor: textoN(r['atualizado_por']),
-    atualizadoEm: instanteN(r['alterado_em']),
+    atualizadoEm: horaDoHospital(r['alterado_em']),
   };
 }
 
@@ -296,7 +297,7 @@ function manifestacao(r: Linha): ManifestacaoRegistrada {
     respondidaEm: instanteN(r['respondida_em']),
     pesquisa: r['pesquisa'] === null || r['pesquisa'] === undefined ? null : n(r['pesquisa']),
     registradaPor: texto(r['registrada_por']),
-    registradaEm: instante(r['criado_em']),
+    registradaEm: horaDoHospital(r['criado_em']) ?? '',
     canceladaEm: cancelada ? instanteN(r['cancelada_em']) : null,
     motivoCancelamento: cancelada ? textoN(r['motivo_cancelamento']) : null,
   };

@@ -3,6 +3,7 @@
 // `contabil.demonstracao.ler`): as abas Balancete, Diário, DRE, Balanço e Apuração do resultado, todas lidas dos
 // lançamentos gravados, com as parcelas e a conferência impressas e a exportação em PDF/A ou XLSX. O razão de uma
 // conta é o da tela dos lançamentos (o link do balancete leva até ela). O servidor confere de novo cada permissão.
+import { hojeNoEstabelecimento } from '../internacao/formato.js';
 import type { ApoioDemonstracoes } from '@sgh/contratos';
 import { SanteAlerta, SanteBotao, SanteSelecao } from '@sgh/ui';
 import { useQuery } from '@tanstack/vue-query';
@@ -28,7 +29,7 @@ const apoio = useQuery({
   queryFn: () => lerApoioDemonstracoes(empresa.value),
 });
 const a = computed<ApoioDemonstracoes | null>(() => apoio.data.value ?? null);
-const hoje = computed(() => props.hoje ?? a.value?.hoje ?? new Date().toISOString().slice(0, 10));
+const hoje = computed(() => props.hoje ?? a.value?.hoje ?? hojeNoEstabelecimento());
 watch(a, (x) => {
   if (x && x.empresas.length > 0 && !x.empresas.includes(empresa.value)) empresa.value = x.empresas[0]!;
 });

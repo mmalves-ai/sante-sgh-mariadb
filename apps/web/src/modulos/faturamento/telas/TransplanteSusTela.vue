@@ -6,6 +6,7 @@
 // Doadores: notificação com número automático, protocolo de morte encefálica, abordagem familiar, desfecho e o
 // protocolo devolvido pela central. A validação aparece enquanto se digita, com as mesmas regras do domínio que a
 // API aplica; nada é apagado.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import {
   conferirInscricao,
   conferirNotificacaoDoador,
@@ -148,7 +149,7 @@ const novaInscricao = () => {
     orgao: null,
     versao: 0,
     atual: null,
-    dataInscricao: new Date().toISOString().slice(0, 10),
+    dataInscricao: hojeNoEstabelecimento(),
     prioridade: 'normal',
     situacao: 'ativa',
     apto: true,

@@ -64,6 +64,24 @@ describe('sequencia_negocio', () => {
     ).rejects.toThrow(/inválido/);
   });
 
+  it('com a origem, a numeração que falta nasce depois do maior número já gravado', async () => {
+    let criada = false;
+    const banco = new BancoDuble()
+      .quando(/FROM sequencia_negocio/, () => (criada ? linha({ prefixo: null, proximo_valor: 58 }) : []))
+      .quando(/FROM receita_medica/, [{ maior: '57' }])
+      .quando(/^INSERT INTO sequencia_negocio/, () => {
+        criada = true;
+        return { affectedRows: 1, insertId: 9 };
+      });
+    const n = await escreverTransacao(banco.fonte(), CONFIG_TESTE, CTX, (e) =>
+      proximoNumero(e, 'receita_medica', 4, carimbo, { tabela: 'receita_medica' }),
+    );
+    expect(n).toEqual({ valor: 58, formatado: '58' });
+    const [novo] = banco.que(/^INSERT INTO sequencia_negocio/);
+    expect(novo?.sql).toMatch(/ON DUPLICATE KEY UPDATE id = id$/);
+    expect(novo?.parametros).toEqual([4, 'receita_medica', 58, carimbo.agora, 3]);
+  });
+
   it('garantirSequencia cria só quando não existe', async () => {
     const nova = new BancoDuble();
     const id = await escreverTransacao(nova.fonte(), CONFIG_TESTE, CTX, (e) =>

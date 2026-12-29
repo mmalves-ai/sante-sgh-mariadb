@@ -1,13 +1,14 @@
 <script setup lang="ts">
 // 02-CAD linha 12: indicador da origem dos pacientes no período (por canal e por tipo de indicação), na tela da central
 // de marcação. Abre recolhido e só consulta ao abrir; o período vem do início do mês até hoje e muda na hora.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import MensagemErro from '../../../casca/MensagemErro.vue';
 import { type IndicadorOrigem, lerIndicadorOrigem } from '../api-vinculos.js';
 
 const { t } = useI18n();
-const hoje = new Date().toISOString().slice(0, 10);
+const hoje = hojeNoEstabelecimento();
 const de = ref(`${hoje.slice(0, 8)}01`);
 const ate = ref(hoje);
 const dados = ref<IndicadorOrigem | null>(null);

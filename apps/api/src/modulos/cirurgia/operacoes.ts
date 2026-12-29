@@ -413,7 +413,9 @@ export function gravadorCirurgia(
       await exigirSala(tx, r.sala);
       const fuso = await fusoDe(tx);
       const inicio = instante(`${r.data} ${horaDe(r.hora)}`, fuso);
-      const numero = await tx.proximoNumero('agendamento_cirurgico');
+      const numero = await tx.proximoNumero('agendamento_cirurgico', {
+        origem: { tabela: 'agendamento_cirurgico' },
+      });
       const id = await tx.incluir('agendamento_cirurgico', {
         estabelecimento_id: est(tx),
         numero: numero.formatado,
@@ -695,7 +697,9 @@ const agendar = definirOperacao<AgendarCirurgiaEntrada, ResultadoOperacao>({
       await tx.alterar('agendamento_cirurgico', e.solicitacao, n(antes['versao']), valores);
       id = e.solicitacao;
     } else {
-      const numero = await tx.proximoNumero('agendamento_cirurgico');
+      const numero = await tx.proximoNumero('agendamento_cirurgico', {
+        origem: { tabela: 'agendamento_cirurgico' },
+      });
       id = await tx.incluir('agendamento_cirurgico', {
         ...valores,
         estabelecimento_id: est(tx),
@@ -981,7 +985,7 @@ const registrar = definirOperacao<RegistrarCirurgiaEntrada, ResultadoOperacao>({
       asa = n(c.id);
     }
     const pressao = e.pressao ? e.pressao.split(/[x/]/).map(Number) : null;
-    const numero = await tx.proximoNumero('ato_cirurgico');
+    const numero = await tx.proximoNumero('ato_cirurgico', { origem: { tabela: 'ato_cirurgico' } });
     const id = await tx.incluir('ato_cirurgico', {
       estabelecimento_id: est(tx),
       numero: numero.formatado,

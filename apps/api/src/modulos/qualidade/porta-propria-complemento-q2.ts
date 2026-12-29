@@ -27,6 +27,7 @@
 //   de documento do formulário de gerenciamento de riscos (ver porta-propria-complemento-c.ts).
 // - checklistsRevisao e checklistRevisao seguem 503: modelo_checklist_qualidade não tem a comissão dona nem a
 //   inativação (quem, quando, motivo); pedem migração (ver relatório da família).
+import { horaDoHospital } from '../../fuso-da-leitura.js';
 import type { L, Linha, NucleoQualidade } from './apoio-propria.js';
 import {
   camelo,
@@ -217,7 +218,7 @@ export function analise(r: Linha): AnaliseIndicadorRegistrada {
     registradaPor: texto(r['registrada_por']).toUpperCase(),
     registradaEm: instante(r['analisado_em']),
     atualizadaPor: textoN(r['atualizada_por'])?.toUpperCase() ?? null,
-    atualizadaEm: instanteN(r['alterado_em']),
+    atualizadaEm: horaDoHospital(r['alterado_em']),
   };
 }
 
@@ -375,7 +376,7 @@ export class LeiturasGestaoComplementoQ2 {
       periodicidade: texto(r['periodicidade_reuniao']),
       membros: JSON.stringify(membros.get(n(r['id'])) ?? []),
       ativa: texto(r['situacao']) === 'ativa',
-      registradaEm: instante(r['criado_em']),
+      registradaEm: horaDoHospital(r['criado_em']) ?? '',
       ultimaOrdinaria: instanteN(r['ultima_ordinaria']),
       ultimaReuniao: instanteN(r['ultima_reuniao']),
     }));

@@ -418,7 +418,7 @@ describe.skipIf(SEM_BANCO_QUA)(
       expect(ss[1]).toMatchObject({
         competencia: '2026-09',
         revisados: 0,
-        canceladoEm: '2026-10-20T10:00:00',
+        canceladoEm: '2026-10-20T07:00:00',
         canceladoPor: m.login,
         motivoCancelamento: 'Cancelamento sintético',
       });

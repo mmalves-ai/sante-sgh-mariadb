@@ -4,6 +4,7 @@
 // formulário: estado físico (ASA) com o modificador de emergência, via aérea, jejum pela tabela ASA 2017 com o cálculo
 // ao vivo, risco cardíaco de Lee (a creatinina acima de 2 sugere o critério), plano anestésico e conclusão. A mesma
 // conferência do servidor roda na tela antes de gravar; a retificação é uma versão nova (a anterior fica no histórico).
+import { naHoraDoHospital } from '../../internacao/formato.js';
 import {
   CLASSES_ASA,
   CLASSES_MALLAMPATI,
@@ -201,7 +202,7 @@ async function registrar(): Promise<void> {
     ocupado.value = false;
   }
 }
-const hora = (x: string) => x.replace('T', ' ').slice(0, 16);
+const hora = (x: string) => naHoraDoHospital(x).replace('T', ' ').slice(0, 16);
 </script>
 
 <template>

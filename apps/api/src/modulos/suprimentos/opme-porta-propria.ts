@@ -12,6 +12,7 @@
 // As etapas de pedido de compra, consignação, esterilização (CME) e nota fiscal (C3-021) ficam em
 // etapa_solicitacao_opme, cada uma ligada ao documento real (pedido_compra, remessa_consignada com saldo do material,
 // recebimento_material_terceiro disponível da cirurgia, nota_entrada), escolhido pelas regras do domínio.
+import { horaDoHospital, noFusoDoEstabelecimento } from '../../fuso-da-leitura.js';
 import {
   CLASSE_OPME,
   type EtapaOpmeLida,
@@ -83,6 +84,8 @@ const txt = (v: unknown): string | null => (v === null || v === undefined || v =
 const verdadeiro = (v: unknown) => v === true || v === 1 || v === '1' || v === 1n;
 const instante = (v: unknown): string =>
   v instanceof Date ? v.toISOString().slice(0, 19) : v ? String(v).replace(' ', 'T').slice(0, 19) : '';
+/** O instante gravado (UTC) na hora do hospital, até o minuto. */
+const hl = (v: unknown): string => (horaDoHospital(v) ?? '').slice(0, 16);
 const hm = (v: unknown): string => instante(v).slice(0, 16);
 const dia = (v: unknown): string | null => (v ? instante(v).slice(0, 10) : null);
 const qtd = (x: number): number => Math.round(x * 10_000) / 10_000;
@@ -210,7 +213,7 @@ function consumoDe(r: Linha): ConsumoOpmeLeitura {
     solicitacao: nulo(r['solicitacao_opme_id']),
     agendamento: n(r['agendamento_cirurgico_id']),
     sala: n(r['sala_cirurgica_id'] ?? r['ag_sala']),
-    dataHora: hm(r['inicio_previsto_em'] ?? r['registrado_em']),
+    dataHora: hl(r['inicio_previsto_em'] ?? r['registrado_em']),
     atendimento: n(r['atendimento_id']),
     item: n(r['insumo_id']),
     itemNome: txt(r['insumo_nome']),
@@ -230,7 +233,7 @@ function consumoDe(r: Linha): ConsumoOpmeLeitura {
       ? { por: String(r['login']), motivo: String(r['motivo_sem_autorizacao'] ?? '') }
       : null,
     usuario: String(r['login']),
-    em: hm(r['registrado_em']),
+    em: hl(r['registrado_em']),
     paciente: nulo(r['paciente_id']),
     cirurgiao: nulo(r['cirurgiao_profissional_id']),
     fornecedor: nulo(r['empresa_fornecedora_id']),
@@ -322,7 +325,7 @@ function solicitacaoDe(
   etapas.push({
     ...vazia,
     etapa: 'solicitacao',
-    em: hm(r['solicitado_em']),
+    em: hl(r['solicitado_em']),
     quantidade: n(r['quantidade_solicitada']),
     usuario: String(r['criado_por']),
   });
@@ -330,7 +333,7 @@ function solicitacaoDe(
     etapas.push({
       ...vazia,
       etapa: 'cotacao',
-      em: hm(r['item_alterado_em']),
+      em: hl(r['item_alterado_em']),
       fornecedor: nulo(r['empresa_fornecedora_id']),
       usuario: String(r['alterado_login'] ?? r['criado_por']),
     });
@@ -348,7 +351,7 @@ function solicitacaoDe(
     etapas.push({
       ...vazia,
       etapa: negada ? 'negativa' : 'autorizacao',
-      em: hm(a['respondido_em']),
+      em: hl(a['respondido_em']),
       quantidade: negada ? null : nulo(r['quantidade_autorizada']),
       senha: negada ? null : txt(a['senha_autorizacao']),
       guia: negada ? null : g.guia,
@@ -384,7 +387,7 @@ function solicitacaoDe(
     etapas.push({
       ...vazia,
       etapa: qual,
-      em: hm(e['registrado_em']),
+      em: hl(e['registrado_em']),
       fornecedor: nulo(e['empresa_fornecedora_id']),
       pedido: qual === 'pedido' ? { ano: n(e['pedido_ano']), doc: n(e['pedido_numero']) } : null,
       nf: qual === 'nf' ? chaveDoc(e['nf_numero'], e['nf_em']) : null,
@@ -399,7 +402,7 @@ function solicitacaoDe(
     etapas.push({
       ...vazia,
       etapa: 'cancelamento',
-      em: hm(r['cancelado_em']),
+      em: hl(r['cancelado_em']),
       observacao: txt(r['observacao']),
       usuario: String(r['alterado_login'] ?? r['criado_por']),
     });
@@ -407,7 +410,7 @@ function solicitacaoDe(
     id,
     agendamento: n(r['agendamento_cirurgico_id']),
     sala: n(r['sala_cirurgica_id']),
-    dataHora: hm(r['cirurgia_prevista_em'] ?? r['inicio_previsto_em']),
+    dataHora: r['cirurgia_prevista_em'] ? hm(r['cirurgia_prevista_em']) : hl(r['inicio_previsto_em']),
     atendimento: n(r['atendimento_id']),
     item: n(r['insumo_id']),
     itemNome: txt(r['insumo_nome']) ?? txt(r['descricao']),
@@ -420,7 +423,7 @@ function solicitacaoDe(
       String(r['situacao']),
       consumida,
       devolvida,
-      minhas.map((e) => ({ etapa: ETAPA_LIDA[String(e['etapa'])]!, em: hm(e['registrado_em']) })),
+      minhas.map((e) => ({ etapa: ETAPA_LIDA[String(e['etapa'])]!, em: hl(e['registrado_em']) })),
       meus.reduce((m, c) => (c.em > m ? c.em : m), ''),
     ),
     autorizada: n(r['quantidade_autorizada']),
@@ -432,7 +435,7 @@ function solicitacaoDe(
     validadeSenha: validade,
     versao: n(r['versao']),
     criadoPor: String(r['criado_por']),
-    criadoEm: hm(r['solicitado_em']),
+    criadoEm: hl(r['solicitado_em']),
     etapas: etapas.map((e, k) => ({ ...e, seq: k + 1 })),
   };
 }
@@ -500,7 +503,7 @@ async function vinculoDaEtapa(
         fornecedor: n(r['empresa_fornecedora_id']),
         situacao: String(r['situacao']) as 'aberta',
         saldo: n(r['saldo']),
-        recebidaEm: hm(r['recebida_em']),
+        recebidaEm: hl(r['recebida_em']),
       })),
       fornecedor,
       n(s['quantidade_autorizada'] ?? s['quantidade_solicitada']) || n(s['quantidade_solicitada']),
@@ -522,7 +525,7 @@ async function vinculoDaEtapa(
       id: n(r['id']),
       fornecedor: nulo(r['empresa_fornecedora_id']),
       situacao: String(r['situacao']) as 'disponivel',
-      recebidoEm: hm(r['recebido_em']),
+      recebidoEm: hl(r['recebido_em']),
     })),
     fornecedor,
   );
@@ -654,7 +657,7 @@ function gravadorSobre(tx: TxOperacao, est: number): GravadorOpme {
         s.item,
       ]);
       if (!ins) throw recusa('item-inexistente', 'O item não está no cadastro.', { campos: ['item'] });
-      const numero = await tx.proximoNumero('solicitacao_opme');
+      const numero = await tx.proximoNumero('solicitacao_opme', { origem: { tabela: 'solicitacao_opme' } });
       const id = await tx.incluir('solicitacao_opme', {
         estabelecimento_id: est,
         numero: numero.valor,
@@ -796,7 +799,9 @@ export class PortaOpmePropria implements PortaOpme {
     const est = c.estabelecimento;
     if (est === null)
       return Promise.reject(recusa('sem-estabelecimento', 'Escolha o estabelecimento da sessão.'));
-    return this.nucleo.lerSomente(contextoNucleo(c, 'opme'), (l) => fn(l, est));
+    return this.nucleo.lerSomente(contextoNucleo(c, 'opme'), (l) =>
+      noFusoDoEstabelecimento(l, est, () => fn(l, est)),
+    );
   }
 
   /** O consumo e a devolução em sala vão pela operação do estoque (o consumo_opme na mesma transação). */
@@ -1172,7 +1177,7 @@ export class PortaOpmePropria implements PortaOpme {
         cortada = cortada || ls.length > TETO;
         saidasEstoque = ls.slice(0, TETO).map((x) => ({
           saida: { id: n(x['documento_estoque_id']), ...chaveDoc(x['numero'], x['criado_em']) },
-          data: dia(x['ocorrido_em']),
+          data: hl(x['ocorrido_em']).slice(0, 10) || null,
           item: n(x['insumo_id']),
           atendimento: n(x['atendimento_id']),
           paciente: nulo(x['paciente_id']),

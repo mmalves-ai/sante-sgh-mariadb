@@ -13,6 +13,7 @@
 // como notificado, cancelada como descartado.
 // Melhoria: o exame do caso é o item pedido (exame_item, pela chave do gatilho); a coluna exame_id guarda o exame do
 // catálogo (a FK do modelo), e o reenvio do mesmo gatilho é barrado pela chave única (estabelecimento, chave do gatilho).
+import { horaDoHospital } from '../../fuso-da-leitura.js';
 import { type Executor, ErroOperacao, recusa, type TxOperacao } from '@sgh/nucleo';
 import { gravacaoDireta } from '../enfermagem/gravacao-direta.js';
 import type { GravacaoFeita, TrilhaDaGravacao } from '../exames/public-api.js';
@@ -120,7 +121,7 @@ function casoDe(r: Linha): CasoAgravoRegistrado {
     motivoDescarte: textoN(r['motivo_descarte']),
     justificativa: textoN(r['justificativa_descarte']),
     abertoPor: texto(r['aberto_por']),
-    abertoEm: instante(r['criado_em']),
+    abertoEm: horaDoHospital(r['criado_em']) ?? '',
     encerradoPor: textoN(r['encerrado_por']),
     encerradoEm: instanteN(r['encerrado_em']),
     versao: n(r['versao']),

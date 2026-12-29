@@ -264,7 +264,10 @@ describe.skipIf(SEM_DB)('faturamento do consignado com a taxa por faixa (cliente
         { tipo: 'reposicao_consignada', estabelecimento: est },
         { usuario: null, agora },
       );
-      const [h] = await e.consultar<{ d: string }>("SELECT DATE_FORMAT(CURRENT_DATE(), '%Y-%m-%d') AS d", []);
+      const [h] = await e.consultar<{ d: string }>(
+        "SELECT DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 3 HOUR), '%Y-%m-%d') AS d",
+        [],
+      );
       hoje = String(h?.d);
     });
     porta = new PortaConsignadoPropria(nucleo);

@@ -4,6 +4,7 @@
 // pedidos e o total reembolsado no ano); o pedido novo com os comprovantes, CPF/CNPJ e datas conferidos na hora; a análise
 // com glosa por item (motivo padronizado) e a prévia do que será pago; o pagamento (crédito na conta do beneficiário) e o
 // cancelamento com motivo; a tabela de referência por município e a regra do plano. O servidor confere tudo de novo.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { SanteAlerta, SanteBotao, SanteCampoTexto, SanteSelecao } from '@sgh/ui';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -46,7 +47,7 @@ const podeAnalisar = computed(() => pode('operadora.reembolso.analisar'));
 const podePagar = computed(() => pode('operadora.reembolso.pagar'));
 const erro = ref<string | null>(null);
 const aviso = ref<string | null>(null);
-const hoje = new Date().toISOString().slice(0, 10);
+const hoje = hojeNoEstabelecimento();
 const DATA = /^\d{4}-\d{2}-\d{2}$/;
 const moeda = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const dataBr = (v: string | null) => (v ? v.slice(0, 10).split('-').reverse().join('/') : '—');

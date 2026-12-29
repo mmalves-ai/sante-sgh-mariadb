@@ -1,5 +1,6 @@
 // Dados comuns das telas do estoque e das compras: o estado da gravação (cada funcionalidade e ação) e o apoio
 // (locais, centros de custo, competência, mês fechado e o escopo do usuário do estoque).
+import { naHoraDoHospital } from '../internacao/formato.js';
 import { useQuery } from '@tanstack/vue-query';
 import { computed } from 'vue';
 import { lerApoio, lerGravacao } from './api-suprimentos.js';
@@ -48,7 +49,7 @@ export function data(iso: string | null | undefined): string {
 /** "AAAA-MM-DDTHH:MM…" → "DD/MM/AAAA HH:MM". */
 export function quando(iso: string | null | undefined): string {
   if (!iso) return '—';
-  const [d, h] = iso.split('T');
+  const [d, h] = naHoraDoHospital(iso).split('T');
   return `${data(d)}${h ? ` ${h.slice(0, 5)}` : ''}`;
 }
 

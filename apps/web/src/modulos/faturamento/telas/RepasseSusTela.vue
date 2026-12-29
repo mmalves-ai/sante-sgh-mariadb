@@ -4,6 +4,7 @@
 // percentual, vigência por competência), as regras do rateio do SADT da AIH e a apuração (escolhe a apuração em
 // apuração, apura a produção aprovada da competência na versão lida e mostra totais, pendências e as linhas). A
 // conferência da regra e do rateio é a mesma do domínio (@sgh/dominio-repasse), na hora; a final é a da API.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import {
   BASES_REPASSE_SUS,
   conferirRateioSadt,
@@ -42,7 +43,7 @@ type Aba = 'regras' | 'rateios' | 'apuracao';
 const ABAS: Aba[] = ['regras', 'rateios', 'apuracao'];
 const aba = ref<Aba>('regras');
 
-const mesAtual = () => new Date().toISOString().slice(0, 7);
+const mesAtual = () => hojeNoEstabelecimento().slice(0, 7);
 const inicioDe = (m: string) => `${m}-01`;
 const fimDe = (m: string) => {
   const [a, mm] = m.split('-').map(Number) as [number, number];

@@ -78,10 +78,16 @@ function statusDoFastify(erro: unknown): number | null {
 
 /**
  * Problem Details do núcleo (type próprio, `codigo`) → o contrato da tela (URN do tipo conhecido). O `codigo` do
- * núcleo segue no corpo; o erro interno sai genérico, sem detalhe.
+ * núcleo segue no corpo; o erro interno sai genérico, sem detalhe. O recurso ainda não ligado (modelo-pendente) sai com o
+ * próprio status e a orientação, que não é erro.
  */
 export function problemaDoNucleo(p: ProblemDetails): Problema {
-  if (p.status >= 500 && p.codigo !== 'banco-indisponivel' && p.codigo !== 'tempo-esgotado')
+  if (
+    p.status >= 500 &&
+    p.codigo !== 'banco-indisponivel' &&
+    p.codigo !== 'tempo-esgotado' &&
+    p.codigo !== 'modelo-pendente'
+  )
     return {
       type: urnProblema('erro-interno'),
       title: tituloPadrao('erro-interno'),
@@ -113,6 +119,7 @@ const TIPO_POR_CODIGO_NUCLEO: Partial<Record<string, TipoProblema>> = {
   'contexto-invalido': 'entrada-invalida',
   'banco-indisponivel': 'indisponivel',
   'tempo-esgotado': 'indisponivel',
+  'modelo-pendente': 'recurso-desligado',
 };
 
 /** Recusa de negócio do núcleo (409 com código próprio, 422 de referência ou regra) é recusa-de-negocio. */

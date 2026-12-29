@@ -11,6 +11,7 @@
 // Os formulários devidos vêm dos componentes vigiados: os dos denominadores da competência (do estabelecimento) ou, sem
 // denominador, os componentes ativos do cadastro. O formulário devido sem envio aparece com a última situação nula e
 // atrasa a competência depois do prazo; o envio grava o componente a que o formulário pertence.
+import { horaDoHospital } from '../../fuso-da-leitura.js';
 import {
   avaliarAndamentoIras,
   avaliarEnvioIras,
@@ -151,7 +152,7 @@ const envioDe = (r: Linha): EnvioIras => ({
   protocolo: textoN(r['protocolo']),
   motivoRetificacao: textoN(r['motivo_retificacao']),
   mensagemRetorno: textoN(r['mensagem_retorno']),
-  registradoEm: instanteN(r['criado_em']),
+  registradoEm: horaDoHospital(r['criado_em']),
   registradoPor: textoN(r['registrado_por']),
   versao: n(r['versao']),
 });

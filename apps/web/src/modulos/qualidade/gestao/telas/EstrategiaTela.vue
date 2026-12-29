@@ -4,6 +4,7 @@
 // - Iniciativas: ações com progresso, horas apontadas (total com as parcelas por pessoa) e mudança de situação;
 // - Reuniões de análise crítica (ONA): participantes e presença, pauta com as análises do período, ata e deliberações.
 // Validação na hora pelas mesmas regras do domínio que a API usa; o servidor decide.
+import { hojeNoEstabelecimento } from '../../../internacao/formato.js';
 import {
   MENSAGEM_ESTRATEGIA,
   type RecusaEstrategia,
@@ -45,7 +46,7 @@ import NavGestao from '../componentes/NavGestao.vue';
 
 const { t } = useI18n();
 const cliente = useQueryClient();
-const hoje = () => new Date().toISOString().slice(0, 10);
+const hoje = () => hojeNoEstabelecimento();
 const podeRegistrar = computed(() => pode(P.gestaoRegistrar));
 const aba = ref<'mapa' | 'iniciativas' | 'reunioes'>('mapa');
 const mensagem = ref('');

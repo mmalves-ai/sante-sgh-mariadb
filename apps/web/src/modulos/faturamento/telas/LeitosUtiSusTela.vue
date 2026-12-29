@@ -6,6 +6,7 @@
 // validação aparece enquanto se digita; a regra final é a do domínio na API. As diárias de UTI da AIH só passam com
 // leito habilitado do tipo, e a diária guardada por competência aponta a habilitação vigente. O resumo por tipo vem da
 // mesma leitura da AIH.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { SanteSelecao } from '@sgh/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, reactive, ref } from 'vue';
@@ -31,7 +32,7 @@ const opcoes = useQuery({ queryKey: ['sus', 'leitos-uti', 'opcoes'], queryFn: le
 const podeCriar = computed(() => pode('faturamento.susLeitoUti.criar'));
 const podeEditar = computed(() => pode('faturamento.susLeitoUti.editar'));
 
-const mesAtual = () => new Date().toISOString().slice(0, 7);
+const mesAtual = () => hojeNoEstabelecimento().slice(0, 7);
 /** AAAA-MM → primeiro dia; AAAA-MM → último dia da competência. */
 const inicioDe = (m: string) => `${m}-01`;
 const fimDe = (m: string) => {

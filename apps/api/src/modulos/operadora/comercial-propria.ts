@@ -721,7 +721,7 @@ export class PortaComercialPropria {
         for (const x of e.proponentes)
           if (!sexos.has(x.sexo))
             throw recusa('sexo-invalido', 'Informe o sexo do proponente.', { campos: ['proponentes'] });
-        const num = await tx.proximoNumero('proposta_adesao');
+        const num = await tx.proximoNumero('proposta_adesao', { origem: { tabela: 'proposta_adesao' } });
         const id = await tx.incluir('proposta_adesao', {
           estabelecimento_id: est,
           numero: num.formatado,
@@ -1163,7 +1163,7 @@ export class PortaComercialPropria {
           [...itens, ...estornos.map((x) => ({ valor: x.valor, pendente: false }))],
           { irrf: e.aliquotaIrrf, iss: e.aliquotaIss },
         );
-        const num = await tx.proximoNumero('comissao_venda');
+        const num = await tx.proximoNumero('comissao_venda', { origem: { tabela: 'comissao_venda' } });
         const id = await tx.incluir('comissao_venda', {
           estabelecimento_id: est,
           operadora_saude_id: op,

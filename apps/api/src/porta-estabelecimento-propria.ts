@@ -1,6 +1,7 @@
 // Base das portas próprias pequenas (F3.4: gases medicinais e texto padrão da cirurgia), sobre o banco do cliente pelo
 // @sgh/nucleo: a leitura no estabelecimento da sessão e a gravação pelo executor (trilha da operação na mesma
 // transação), com o usuário da sessão. SQL parametrizado; nada aqui conhece regra de negócio.
+import { comFuso } from './fuso-da-leitura.js';
 import { randomUUID } from 'node:crypto';
 import {
   type ContextoOperacao,
@@ -107,7 +108,8 @@ export class PortaEstabelecimentoPropria {
           [c.hospital],
         );
         if (!e) throw naoEncontrado('Estabelecimento');
-        return fn(l, { id: num(e['id']), fuso: String(e['fuso_horario'] || 'America/Sao_Paulo') });
+        const est = { id: num(e['id']), fuso: String(e['fuso_horario'] || 'America/Sao_Paulo') };
+        return comFuso(est.fuso, () => fn(l, est));
       },
     );
   }
@@ -166,7 +168,7 @@ export class PortaEstabelecimentoPropria {
       tabelas: tabelas.filter((t) => this.tabelas.includes(t)),
       entrada: z.object({}).strict(),
       gravar: async (tx: TxOperacao) => {
-        const r = await fn(tx, est);
+        const r = await comFuso(est.fuso, () => fn(tx, est));
         feito = r;
         return { tabela: r.tabela, id: r.id };
       },

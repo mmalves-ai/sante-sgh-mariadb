@@ -3,6 +3,7 @@
 // profissional; dados fiscais do repasse e contas só para o cargo do repasse (cadastro.profissionalFinanceiro.*). Cada
 // bloco inclui numa linha e encerra ou inativa (nada se apaga). A validação na hora só evita o vaivém: o servidor
 // confere de novo pela regra do domínio.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { SanteSelecao } from '@sgh/ui';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -38,7 +39,7 @@ const fin = ref<Financeiro | null>(null);
 const opcoes = ref<OpcoesComplemento | null>(null);
 const erro = ref<unknown>(null);
 const mensagem = ref('');
-const hoje = new Date().toISOString().slice(0, 10);
+const hoje = hojeNoEstabelecimento();
 // O regime acompanha o recebedor (a mesma regra do domínio): autônomo é pessoa física; Simples, MEI e lucro são de empresa.
 const REGIMES_PF = ['autonomo', 'isento', 'outro'];
 const REGIMES_PJ = ['simples_nacional', 'mei', 'lucro_presumido', 'lucro_real', 'isento', 'outro'];

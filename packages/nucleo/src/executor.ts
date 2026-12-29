@@ -39,7 +39,7 @@ import {
   hashEntrada,
   lerIdempotencia,
 } from './idempotencia.js';
-import { type NumeroNegocio, proximoNumero } from './sequencia.js';
+import { type NumeroNegocio, type OrigemNumeracao, proximoNumero } from './sequencia.js';
 import { retencaoAtual } from './retencao.js';
 import type { Escritor, Leitor, Linha } from './transacao.js';
 import { type AcaoTrilha, type CargaEvento, chaveDoEvento, gravarOutbox, gravarTrilha } from './trilha.js';
@@ -105,8 +105,14 @@ export interface TxOperacao extends Escritor {
   /** Devolve a nova versão; versão diferente: 409 conflito-versao. */
   alterar(tabela: string, id: number, versaoEsperada: number, valores: Valores): Promise<number>;
   excluir(tabela: string, id: number, versaoEsperada: number): Promise<void>;
-  /** Número de negócio do estabelecimento do contexto (porCliente: a sequência do cliente inteiro). */
-  proximoNumero(tipo: string, opcoes?: { readonly porCliente?: boolean }): Promise<NumeroNegocio>;
+  /**
+   * Número de negócio do estabelecimento do contexto (porCliente: a sequência do cliente inteiro). Com `origem`, a
+   * numeração que ainda não existe é criada depois do maior número já gravado na tabela; sem ela, a gravação recusa.
+   */
+  proximoNumero(
+    tipo: string,
+    opcoes?: { readonly porCliente?: boolean; readonly origem?: OrigemNumeracao },
+  ): Promise<NumeroNegocio>;
 }
 
 export interface Operacao<E, S extends ResultadoOperacao> {
@@ -257,7 +263,7 @@ export function txDaOperacao(
       escritas.push({ acao: 'exclusao', tabela: t, id, colunas: [] });
     },
     proximoNumero(tipo, opcoes = {}) {
-      return proximoNumero(e, tipo, opcoes.porCliente ? null : ctx.estabelecimento, carimbo());
+      return proximoNumero(e, tipo, opcoes.porCliente ? null : ctx.estabelecimento, carimbo(), opcoes.origem);
     },
   };
 }

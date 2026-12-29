@@ -2,6 +2,7 @@
 // detalhe (os casos de teste RECALCULADOS no servidor, o hash atual e a integridade do publicado) e confere cada passo
 // do ciclo pelo domínio puro antes de gravar (definição sem problema, casos verdes, quatro olhos, hash visto). Os erros
 // do domínio viram 409 com o código e os problemas da definição para a tela.
+import { ZodError } from 'zod';
 import {
   type DefinicaoFormularioNovo,
   esquemaCasoFormularioNovo,
@@ -87,6 +88,22 @@ function doLido(v: FormularioNovoLido) {
   return { definicao, casos };
 }
 
+/** O mesmo, para mostrar na tela: o modelo guardado em outro formato é recusado com a orientação, não como falha. */
+function lidoOuRecusa(v: FormularioNovoLido) {
+  try {
+    return doLido(v);
+  } catch (e) {
+    if (!(e instanceof ZodError)) throw e;
+    throw new ErroProblema(
+      'recusa-de-negocio',
+      409,
+      'Formulário em outro formato',
+      `O formulário "${v.titulo}" foi gravado em um formato que esta tela não abre. Crie uma nova versão dele.`,
+      { codigo: 'definicao-ilegivel' },
+    );
+  }
+}
+
 /** A versão no ciclo do domínio; os autores são todos os que a salvaram (eventos `salvo` da história). */
 export function noCiclo(
   v: FormularioNovoLido,
@@ -148,7 +165,7 @@ export class ServicoFormularioNovo {
       this.porta.hoje(c),
       this.porta.eventos(c, id),
     ]);
-    const { definicao, casos } = doLido(v);
+    const { definicao, casos } = lidoOuRecusa(v);
     return {
       ...this.resumo(v, hoje),
       versaoLinha: v.versaoLinha,

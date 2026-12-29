@@ -5,6 +5,7 @@
 // com o motivo de "sem regra" ou "sem conta". A conferência do reprocessamento do período (regra 2) compara duas
 // aplicações das regras; gravar as situações pede a senha (`contabil.regra.publicar`). M54.2: "Contabilizar os fatos"
 // (`contabil.lancamento.criar`) grava os lançamentos dos fatos aguardando, lote a lote, sem esperar o ciclo automático.
+import { hojeNoEstabelecimento } from '../internacao/formato.js';
 import {
   type FatoListado,
   type OrigemLancamento,
@@ -36,7 +37,7 @@ import {
 const props = defineProps<{ hoje?: string; podeContabilizar?: boolean }>();
 const { t } = useI18n();
 const cliente = useQueryClient();
-const hoje = props.hoje ?? new Date().toISOString().slice(0, 10);
+const hoje = props.hoje ?? hojeNoEstabelecimento();
 const apoio = useQuery({ queryKey: ['contabil', 'apoio-fatos'], queryFn: lerApoioFatos });
 const a = computed(() => apoio.data.value ?? null);
 const ligada = computed(() => a.value?.ligada === true && a.value.podeVerFatos);

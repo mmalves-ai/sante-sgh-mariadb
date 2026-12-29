@@ -4,6 +4,7 @@
 // horário, prestador, plano, quantidade no período, tipo de atendimento), os pares de compatibilidade, as justificativas
 // de liberação e a visão por atendimento (`?atendimento=`), onde se libera ou revoga a exceção do paciente.
 // A validação é a do domínio, na hora; o servidor confere de novo. Revogar nunca apaga: o histórico fica.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import {
   PERIODOS_CRITERIO,
   TIPOS_ATENDIMENTO_COBERTURA,
@@ -45,7 +46,7 @@ const { permissoes } = usarSessao();
 const podeEditar = computed(() => permissoes.value.has('faturamento.regra.editar'));
 const podeLiberar = computed(() => permissoes.value.has('faturamento.auditoria.ajustar'));
 const qc = useQueryClient();
-const hoje = () => new Date().toISOString().slice(0, 10);
+const hoje = () => hojeNoEstabelecimento();
 
 const fonte = ref<number | null>(null);
 const aba = ref<Aba>(rota.query['atendimento'] ? 'atendimento' : 'restricoes');

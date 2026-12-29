@@ -24,6 +24,7 @@
 // C1-014: o faturamento grava o valor do material (custo da nota de compra × quantidade) e as parcelas da taxa de
 //   comercialização pela faixa vigente no dia (faixa, origem, percentual, taxa bruta, teto, taxa), na mesma transação.
 // Melhoria: o número de negócio da remessa e da reposição vem da sequência do estabelecimento (sequencia_negocio).
+import { horaDoHospital, noFusoDoEstabelecimento } from '../../fuso-da-leitura.js';
 import {
   CLASSE_OPME,
   type ConsumoConsignado,
@@ -94,12 +95,8 @@ function dataIso(v: unknown): string | null {
   if (v instanceof Date) return v.toISOString().slice(0, 10);
   return String(v).slice(0, 10);
 }
-function minuto(v: unknown): string {
-  if (v instanceof Date) return v.toISOString().slice(0, 16);
-  return String(v ?? '')
-    .replace(' ', 'T')
-    .slice(0, 16);
-}
+/** O instante gravado (UTC) na hora do hospital, até o minuto. */
+const minuto = (v: unknown): string => (horaDoHospital(v) ?? '').slice(0, 16);
 
 const SEM_EXECUTOR = 'O consignado não grava pelo executor do estoque: cada pedido é uma operação própria.';
 
@@ -538,7 +535,9 @@ function gravadorSobre(tx: TxOperacao, est: number, agora: Date): GravadorConsig
         );
     } else {
       const local = await localConsignado();
-      const numero = await tx.proximoNumero('remessa_consignada');
+      const numero = await tx.proximoNumero('remessa_consignada', {
+        origem: { tabela: 'remessa_consignada' },
+      });
       remessa = await tx.incluir('remessa_consignada', {
         estabelecimento_id: est,
         numero: numero.valor,
@@ -611,7 +610,7 @@ function gravadorSobre(tx: TxOperacao, est: number, agora: Date): GravadorConsig
         },
       );
     faixasDoFornecedor ??= lerFaixasTaxaConsignacao(tx, est, fornecedor);
-    hoje ??= tx.uma('SELECT CURRENT_DATE() AS d', []).then((r) => dataIso(r?.['d']) ?? '');
+    hoje ??= noFusoDoEstabelecimento(tx, est, async () => horaDoHospital(new Date())!.slice(0, 10));
     const t = taxaDoFaturamentoConsignado(
       await faixasDoFornecedor,
       fornecedor,
@@ -658,7 +657,9 @@ function gravadorSobre(tx: TxOperacao, est: number, agora: Date): GravadorConsig
       const ids: number[] = [];
       for (const x of m.linhas) {
         if (x.tipo === 'remessa') throw new Error('A remessa não se mistura com reposições.');
-        const numero = await tx.proximoNumero('reposicao_consignada');
+        const numero = await tx.proximoNumero('reposicao_consignada', {
+          origem: { tabela: 'reposicao_consignada' },
+        });
         const nota = x.tipo === 'faturamento' ? await notaDaEntrada(x) : null;
         const taxa =
           x.tipo === 'faturamento' && nota !== null
@@ -736,7 +737,9 @@ export class PortaConsignadoPropria implements PortaConsignado {
 
   private ler<T>(c: ContextoPortaM18, fn: (l: Leitor, est: number) => Promise<T>): Promise<T> {
     const est = this.est(c);
-    return this.nucleo.lerSomente(this.contexto(c, est), (l) => fn(l, est));
+    return this.nucleo.lerSomente(this.contexto(c, est), (l) =>
+      noFusoDoEstabelecimento(l, est, () => fn(l, est)),
+    );
   }
 
   async podeGravar() {

@@ -12,6 +12,7 @@ import { SanteAlerta, SanteBotao, SanteCampoTexto, SanteSelecao } from '@sgh/ui'
 import { useInfiniteQuery } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { instanteTela } from '../../internacao/formato.js';
 import ErroPortal from '../componentes/ErroPortal.vue';
 import {
   conferirPreCheckin,
@@ -188,7 +189,7 @@ async function recusar(): Promise<void> {
               >
             </td>
             <td>
-              {{ dia(i.enviadoEm) }} ·
+              {{ instanteTela(i.enviadoEm).slice(0, 10) }} ·
               {{ t('portal.interno.precheckin.campos', { n: i.campos }, i.campos) }} ·
               {{ t('portal.interno.precheckin.documentos', { n: i.documentos }, i.documentos) }}
             </td>

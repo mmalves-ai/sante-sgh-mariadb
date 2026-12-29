@@ -393,7 +393,9 @@ export class PortaTransfusaoPropria implements PortaTransfusao {
               throw recusa('requisicao-em-aberto', 'Já há uma requisição em aberto para este item.');
             const hemo = await idPorSigla(tx, r.hemocomponente);
             const tipo = await tipoTransfusao(tx, r.urgencia);
-            const numero = await tx.proximoNumero('requisicao_transfusao');
+            const numero = await tx.proximoNumero('requisicao_transfusao', {
+              origem: { tabela: 'requisicao_transfusao' },
+            });
             const id = await tx.incluir('requisicao_transfusao', {
               estabelecimento_id: est,
               numero: numero.formatado,
@@ -629,7 +631,9 @@ export class PortaTransfusaoPropria implements PortaTransfusao {
               [codigoDoBanco(r.tipo)],
             );
             if (!tipo) throw recusa('tipo-reacao-nao-cadastrado', 'O tipo de reação não está cadastrado.');
-            const numero = await tx.proximoNumero('reacao_transfusional');
+            const numero = await tx.proximoNumero('reacao_transfusional', {
+              origem: { tabela: 'reacao_transfusional' },
+            });
             const id = await tx.incluir('reacao_transfusional', {
               estabelecimento_id: est,
               numero: numero.formatado,

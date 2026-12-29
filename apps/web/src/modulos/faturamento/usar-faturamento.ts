@@ -1,5 +1,6 @@
 // Dados comuns das telas da conta do paciente: o estado da gravação (cada funcionalidade e ação), o dia do banco e os
 // formatos (data, moeda, competência).
+import { hojeNoEstabelecimento } from '../internacao/formato.js';
 import { useQuery } from '@tanstack/vue-query';
 import { lerApoio, lerGravacao } from './api-faturamento.js';
 
@@ -61,4 +62,4 @@ export function rotuloCodigo(c: string | null | undefined): string {
 }
 export const competenciaTexto = (ano: number, mes: number) => `${String(mes).padStart(2, '0')}/${ano}`;
 export const competenciaAtual = (hoje: string | undefined) =>
-  hoje ? hoje.slice(0, 7) : new Date().toISOString().slice(0, 7);
+  hoje ? hoje.slice(0, 7) : hojeNoEstabelecimento().slice(0, 7);

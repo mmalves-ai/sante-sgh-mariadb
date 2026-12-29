@@ -5,6 +5,7 @@
 // problemas na hora; e o projeto aberto com o resultado (orçado × realizado, receita − despesa, por etapa e por centro),
 // a apropriação de um documento do financeiro (busca pelo número, valor livre e prévia do valor apropriado) e o
 // estorno com o motivo. Mesmas regras do domínio que a API aplica; nada se apaga.
+import { hojeNoEstabelecimento } from '../internacao/formato.js';
 import {
   conferirApropriacao,
   conferirProjeto,
@@ -42,7 +43,7 @@ const podeGravar = computed(() => pode('financeiro.orcamento.editar'));
 const D = 'orcamentoEmpresarial.projetos';
 type Id = number | '';
 const nulo = (v: Id) => (v === '' ? null : v);
-const hoje = () => new Date().toISOString().slice(0, 10);
+const hoje = () => hojeNoEstabelecimento();
 const moeda = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const numero = (v: string | number) => {
   const x = typeof v === 'number' ? v : lerValor(v);

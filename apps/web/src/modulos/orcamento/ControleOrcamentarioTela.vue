@@ -5,6 +5,7 @@
 // exceção ali mesmo); as reservas com a nota (parcial ou final) e a liberação com o motivo; as exceções, decididas por
 // outra pessoa; e as regras (comece em alerta: o bloqueio é decisão do hospital). Mesmas regras do domínio que a API
 // aplica; nada se apaga.
+import { hojeNoEstabelecimento } from '../internacao/formato.js';
 import {
   ACOES_CONTROLE,
   conferirSaldo,
@@ -44,7 +45,7 @@ const podeGravar = computed(() => pode('financeiro.orcamento.editar'));
 const podeAprovar = computed(() => pode('financeiro.orcamento.aprovar'));
 type Id = number | '';
 const nulo = (v: Id) => (v === '' ? null : v);
-const hoje = () => new Date().toISOString().slice(0, 10);
+const hoje = () => hojeNoEstabelecimento();
 const moeda = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const numero = (v: string) => {
   const x = lerValor(v);

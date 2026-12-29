@@ -12,6 +12,7 @@
 //   - permissões: grava as permissões do colaborador da CME por setor (permissao_setor_cme, uma linha por usuário e
 //     setor; ninguém grava as próprias); a entrega e o recolhimento conferem essas permissões do usuário da sessão.
 // Recusa da regra: 422, sem escrita. Outro estabelecimento: 404.
+import { horaDoHospital } from '../../fuso-da-leitura.js';
 import {
   alocarPacotesNaSolicitacao,
   conferirCancelamentoDaSolicitacao,
@@ -244,7 +245,7 @@ export class PortaCmeMovimentoPropria extends PortaEstabelecimentoPropria {
           situacao: String(s['situacao']),
           urgente: bool(s['urgente']),
           setor: txtOuNull(s['setor']),
-          solicitadoEm: instante(s['solicitado_em']),
+          solicitadoEm: horaDoHospital(s['solicitado_em']),
           necessarioAte: instante(s['necessario_ate']),
           versao: num(s['versao']),
           itens: itens
@@ -265,7 +266,7 @@ export class PortaCmeMovimentoPropria extends PortaEstabelecimentoPropria {
           tipo: String(m['tipo']),
           situacao: String(m['situacao']),
           setor: txtOuNull(m['setor']),
-          ocorridoEm: instante(m['ocorrido_em']),
+          ocorridoEm: horaDoHospital(m['ocorrido_em']),
           itens: num(m['itens']),
           versao: num(m['versao']),
         })),

@@ -63,6 +63,10 @@ async function limpar(e: Escritor): Promise<void> {
     await e.executar('SET FOREIGN_KEY_CHECKS = 1');
   }
   await limparTrilhaDaMassa(e, { codigos: [P] });
+  await e.executar(
+    'DELETE FROM sequencia_negocio WHERE estabelecimento_id IN (SELECT id FROM estabelecimento WHERE codigo = ?)',
+    [P],
+  );
   await e.executar('DELETE FROM estabelecimento WHERE codigo = ?', [P]);
 }
 

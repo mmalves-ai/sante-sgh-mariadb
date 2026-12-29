@@ -7,6 +7,7 @@
 // responsáveis vigentes do paciente (pendentes e ativos) e encerra o acesso de um deles (perda da guarda, por exemplo).
 // W0-10: a troca do e-mail no balcão (o link vai ao e-mail novo; a troca pendente aparece e pode ser cancelada) e a
 // redefinição do segundo fator (convite novo impresso), com motivo, justificativa e a senha de novo.
+import { instanteTela } from '../../internacao/formato.js';
 import {
   type ConviteEmitido,
   ESCOPOS_VINCULO,
@@ -95,8 +96,7 @@ watch(tipo, (x) => (prova.value = PROVAS_ACEITAS[x][0] as ProvaVinculo));
 
 const opcoes = (lista: readonly string[], base: string) =>
   lista.map((v) => ({ valor: v, rotulo: t(`${base}.${v}`) }));
-const quando = (s: string | null) =>
-  s ? `${s.slice(0, 10).split('-').reverse().join('/')} ${s.slice(11, 16)}` : '—';
+const quando = (s: string | null) => (s ? instanteTela(s) : '—');
 
 async function tentar(fn: () => Promise<void>): Promise<void> {
   erro.value = null;

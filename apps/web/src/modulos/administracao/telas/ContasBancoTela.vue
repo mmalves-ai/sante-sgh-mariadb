@@ -5,6 +5,7 @@
 // revogação é script da TI, com autorização do dono por passo; nenhum botão aqui altera conta. As contas fora do
 // catálogo vêm somadas, sem nome (podem ser login de pessoa). M59-F3: a aba Registros clínicos mostra a
 // imutabilidade imposta no banco (quem ainda pode apagar registro clínico, o plano e as operações do Sante).
+import { naHoraDoHospital } from '../../internacao/formato.js';
 import {
   CLASSES_CONTA_BANCO,
   type ClasseContaBanco,
@@ -88,7 +89,7 @@ const situacoesComConta = computed(() => {
   return SITUACOES_CONTA_BANCO.filter((s) => (por[s] ?? 0) > 0).map((s) => ({ s, n: por[s] ?? 0 }));
 });
 
-const fmtEm = (iso: string) => iso.slice(0, 16).replace('T', ' ');
+const fmtEm = (iso: string) => naHoraDoHospital(iso).slice(0, 16).replace('T', ' ');
 const fmtDia = (iso: string) => iso.split('-').reverse().join('/');
 const fmtNum = (n: number | '<5') => (n === '<5' ? n : n.toLocaleString('pt-BR'));
 function descricaoConta(c: LinhaContaBanco): string {

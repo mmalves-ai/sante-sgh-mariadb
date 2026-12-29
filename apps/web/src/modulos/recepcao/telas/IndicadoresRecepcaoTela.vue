@@ -2,6 +2,7 @@
 // Indicadores da recepção (M19; ficha, seção 7): senhas por hora de emissão, por dia, por serviço, por prioridade e
 // por situação no período (até 366 dias), e as esperas (emissão → chamada, chamada → fim; prioritárias × normais;
 // por hora e por guichê; a primeira chamada feita em outro terminal entra pelo vigia do painel). Só agregados.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { SanteBotao, SanteSelecao } from '@sgh/ui';
 import { useQuery } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
@@ -11,7 +12,7 @@ import { lerApoio, lerIndicadores } from '../api-recepcao.js';
 import { dataDe, diaRelativo, minutosOu } from '../formato.js';
 
 const { t, te } = useI18n();
-const hoje = new Date().toISOString().slice(0, 10);
+const hoje = hojeNoEstabelecimento();
 const de = ref(diaRelativo(hoje, -6));
 const ate = ref(hoje);
 const recepcao = ref('');

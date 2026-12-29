@@ -6,6 +6,7 @@
 // é aplicada pela rotina diária às contas de internação abertas. A simulação sobre um atendimento real mostra que regra
 // vale, por que as outras não e o período da conta, antes de mudar a configuração. Nada se apaga: inativar é desmarcar
 // "ativa"; a exceção retirada fica inativa no histórico.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import {
   ACOES_REGRA_CONTA,
   type AcaoRegraConta,
@@ -121,7 +122,7 @@ const vazio = () => ({
   fonteDestinoId: 0,
   periodicidade: '' as PeriodicidadeConta | '',
   prioridade: 100,
-  vigenciaInicio: new Date().toISOString().slice(0, 10),
+  vigenciaInicio: hojeNoEstabelecimento(),
   ativo: true,
   excecoes: [] as Excecao[],
 });

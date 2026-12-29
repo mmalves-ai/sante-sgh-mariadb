@@ -1,8 +1,9 @@
 // Formatação das telas do prontuário (M15): data e hora AAAA-MM-DDTHH:MM em DD/MM/AAAA HH:MM, idade a partir do
 // nascimento (o relógio do navegador só para a idade exibida) e as classes de recuo do texto formatado.
+import { naHoraDoHospital } from '../internacao/formato.js';
 export function dataHoraBr(iso: string | null | undefined): string {
   if (!iso) return '';
-  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(iso);
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(naHoraDoHospital(iso));
   if (!m) return iso;
   return `${m[3]}/${m[2]}/${m[1]}${m[4] ? ` ${m[4]}:${m[5]}` : ''}`;
 }

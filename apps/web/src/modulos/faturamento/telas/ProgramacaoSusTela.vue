@@ -6,6 +6,7 @@
 // clique; o teto e a cota incluídos no mesmo formulário; o remanejamento da cota pedido na própria linha e decidido por
 // outra pessoa. A crítica da competência consulta o mesmo saldo. A validação aparece enquanto se digita; a regra final
 // é a do domínio na API.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { SanteSelecao } from '@sgh/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, reactive, ref } from 'vue';
@@ -29,7 +30,7 @@ import { lerValor } from '../valor-digitado.js';
 
 const { t } = useI18n();
 const cliente = useQueryClient();
-const mesAtual = () => new Date().toISOString().slice(0, 7);
+const mesAtual = () => hojeNoEstabelecimento().slice(0, 7);
 const mes = ref(mesAtual());
 const competencia = computed(() => mes.value.replace('-', ''));
 const painel = useQuery({

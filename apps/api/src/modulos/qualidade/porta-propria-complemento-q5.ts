@@ -28,6 +28,7 @@
 // o aval não versiona (como na memória): fica na trilha da operação.
 // Ligação (integrador): a porta completa delega as leituras de METODOS_COMPLEMENTO_Q5 a LeiturasGestaoComplementoQ5,
 // espalha gravacoesComplementoQ5(tx, est, anotacao) no gravador e soma TABELAS_COMPLEMENTO_Q5 às tabelas.
+import { horaDoHospital } from '../../fuso-da-leitura.js';
 import { recusa, type TxOperacao } from '@sgh/nucleo';
 import type { AnotacaoGravacao } from '../enfermagem/gravacao-direta.js';
 import {
@@ -128,7 +129,7 @@ export function auditoriaDaLinha(r: Linha, itens: string): AuditoriaRegistrada {
     naoAplicaveis: n(r['itens_nao_aplicaveis']),
     conclusao: texto(r['fechamento']),
     registradaPor: texto(r['registrada_por']),
-    registradaEm: instante(r['criado_em']),
+    registradaEm: horaDoHospital(r['criado_em']) ?? '',
     versao: n(r['versao']),
     canceladaEm: instanteN(r['cancelada_em']),
     motivoCancelamento: textoN(r['motivo_cancelamento']),
@@ -200,7 +201,7 @@ export function sorteioDaLinha(r: Linha): SorteioRevisaoRegistrado {
     resumoUniverso: texto(r['hash_universo']),
     sorteadoPor: texto(r['sorteado_por']),
     sorteadoEm: instante(r['sorteado_em']),
-    canceladoEm: cancelado ? instanteN(r['alterado_em']) : null,
+    canceladoEm: cancelado ? horaDoHospital(r['alterado_em']) : null,
     canceladoPor: cancelado ? textoN(r['alterado_por_login']) : null,
     motivoCancelamento: cancelado ? textoN(r['justificativa']) : null,
     revisados: n(r['revisados']),

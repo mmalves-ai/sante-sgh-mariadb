@@ -5,6 +5,7 @@
 // os avisos à rede (publicar e retirar; o aviso retirado fica inativo, nunca apagado); e as regras de documento por
 // tipo de prestador e natureza (incluir e inativar). P10: a fila dos documentos exigidos enviados pelo portal
 // (DocumentosPortal: abrir, aceitar ou recusar com motivo). O servidor confere tudo de novo.
+import { hojeNoEstabelecimento } from '../../../internacao/formato.js';
 import { proximaSituacaoPedidoWeb, TIPOS_AVISO_PORTAL } from '@sgh/dominio-operadora';
 import { SanteBotao, SanteCampoTexto, SanteSelecao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
@@ -157,7 +158,7 @@ async function decidir(p: PedidoWebPrestador, acao: AcaoDecisao) {
 
 // ── Avisos ───────────────────────────────────────────────────────────────────────────────────
 const avisos = useQuery({ queryKey: ['operadora', 'portal-prestador', 'avisos'], queryFn: lerAvisosPortal });
-const hoje = () => new Date().toISOString().slice(0, 10);
+const hoje = () => hojeNoEstabelecimento();
 const av = reactive({
   tipo: 'comunicado' as TipoAviso | null,
   titulo: '',

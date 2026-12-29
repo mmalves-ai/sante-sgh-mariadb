@@ -969,7 +969,7 @@ export function operacoesDocumentosPropria(
               'tipo-receita-sem-cadastro',
               `O cliente não tem tipo de receita ativo para "${x.tipo}".`,
             );
-          const numero = await tx.proximoNumero(SEQUENCIA_RECEITA);
+          const numero = await tx.proximoNumero(SEQUENCIA_RECEITA, { origem: { tabela: 'receita_medica' } });
           const validade = numOuNull(t['validade_dias']);
           const validadeAte = validade === null ? null : validadeLocal(clinico, s.fuso, validade);
           origem = await tx.incluir('receita_medica', {

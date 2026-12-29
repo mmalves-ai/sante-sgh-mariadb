@@ -251,6 +251,13 @@ describe.skipIf(SEM_BANCO)('porta própria da receita do enfermeiro (MariaDB, cl
   });
 
   it('reemite ligada à anterior (modelo de retenção, duas vias); recusa a anterior de outro atendimento', async () => {
+    // Sem a numeração configurada, a emissão não é recusada: a numeração nasce depois do maior número já gravado (RE1).
+    await nucleo.escrever(ctxLeitura, async (e) => {
+      await e.executar(
+        "DELETE FROM sequencia_negocio WHERE estabelecimento_id = ? AND tipo = 'receita_medica'",
+        [m!.est],
+      );
+    });
     // Dois pedidos de reemissão ao mesmo tempo, com chaves diferentes: um grava, o outro é recusado.
     const ambos = await Promise.allSettled([
       prescrever(`rn-${marca}`, receita, 'retencao'),
@@ -267,6 +274,9 @@ describe.skipIf(SEM_BANCO)('porta própria da receita do enfermeiro (MariaDB, cl
     expect(lidas[1]).toMatchObject({ reemitidaEm: n.id });
     expect(
       await contar('SELECT COUNT(*) AS n FROM receita_medica WHERE origem_receita_medica_id = ?', [receita]),
+    ).toBe(1);
+    expect(
+      await contar("SELECT COUNT(*) AS n FROM receita_medica WHERE id = ? AND numero = '2'", [n.id]),
     ).toBe(1);
     expect(await recusada(prescrever(null, 987_654_321))).toBe('receita-inexistente');
     expect(await recusada(inativar(987_654_321, 'cancelamento'))).toBe('receita-inexistente');

@@ -212,7 +212,7 @@ async function marcarNoHorario(tx: TxOperacao, ctx: ContextoOperacao, e: Marcar)
     `o canal de marcação "${e.canal}"`,
   );
   const situacao = await situacaoMarcacao(tx, 'aguardando');
-  const numero = await tx.proximoNumero('marcacao_horario');
+  const numero = await tx.proximoNumero('marcacao_horario', { origem: { tabela: 'marcacao_horario' } });
   const id = await tx.incluir('marcacao_horario', {
     estabelecimento_id: est,
     numero: numero.formatado,

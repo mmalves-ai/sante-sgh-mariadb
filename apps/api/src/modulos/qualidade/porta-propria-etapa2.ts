@@ -10,6 +10,7 @@
 // gestão (PA-AAAA-NNNNNN); o prazo do plano acompanha a ação de prazo mais longo, e a prorrogação da ação é contada.
 // Melhoria: a queixa técnica aberta por outra tela (a ordem de serviço do equipamento, o conector) aparece na lista:
 // a área vem do tipo do item quando não foi informada, e o tipo do registro vem da natureza.
+import { horaDoHospital } from '../../fuso-da-leitura.js';
 import { ErroOperacao, recusa, type TxOperacao } from '@sgh/nucleo';
 import {
   camelo,
@@ -102,8 +103,8 @@ export async function lerAnalise(l: L, est: number, notificacao: number): Promis
     situacao: concluida ? 'concluida' : 'rascunho',
     versao: n(a['versao']),
     registradaPor: texto(a['registrada_por']),
-    registradaEm: instante(a['criado_em']),
-    atualizadaEm: instanteN(a['alterado_em']),
+    registradaEm: horaDoHospital(a['criado_em']) ?? '',
+    atualizadaEm: horaDoHospital(a['alterado_em']),
     concluidaEm: concluida ? instanteN(a['concluida_em']) : null,
     // A análise concluída não muda mais: quem a alterou por último é quem a concluiu; a criada já concluída (sem
     // alteração) foi concluída por quem a registrou.
@@ -147,7 +148,7 @@ export function acaoPlano(r: Linha): AcaoPlanoRegistrada {
     eficaciaPor: textoN(r['eficacia_por']),
     versao: n(r['versao']),
     criadaPor: texto(r['criada_por']),
-    criadaEm: instante(r['criado_em']),
+    criadaEm: horaDoHospital(r['criado_em']) ?? '',
   };
 }
 
@@ -228,8 +229,8 @@ function queixaDe(r: Linha): QueixaTecnicaRegistrada {
     notivisaNumero: textoN(r['protocolo_vigilancia']),
     versao: n(r['versao']),
     registradaPor: texto(r['registrada_por']),
-    registradaEm: instante(r['criado_em']),
-    atualizadaEm: instanteN(r['alterado_em']),
+    registradaEm: horaDoHospital(r['criado_em']) ?? '',
+    atualizadaEm: horaDoHospital(r['alterado_em']),
     encerradaEm: instanteN(r['encerrada_em']),
   };
 }

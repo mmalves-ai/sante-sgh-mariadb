@@ -5,6 +5,7 @@
 // desliga o botão. Um fluxo gravado não se reescreve (a trilha fica íntegra): para mudar, encerra-se e cria-se outro.
 // Na mesma tela, os agrupadores (valores de um critério que restringem o aprovador) e as respostas padrão (o que o
 // aprovador escolhe, com o efeito e se exige justificativa). Combos com SanteSelecao.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import {
   conferirFluxo,
   CRITERIOS_AGRUPADOR,
@@ -45,7 +46,7 @@ const config = useQuery({
   queryKey: ['financeiro', 'fluxo-aprovacao', 'configuracao'],
   queryFn: lerConfiguracaoAprovacao,
 });
-const HOJE = new Date().toISOString().slice(0, 10);
+const HOJE = hojeNoEstabelecimento();
 
 // ── Opções dos combos ─────────────────────────────────────────────────────────────────────────────────────────
 const opcoesTipo = computed(() => DOCUMENTOS_APROVAVEIS.map((d) => ({ valor: d, rotulo: tx(`tipos.${d}`) })));

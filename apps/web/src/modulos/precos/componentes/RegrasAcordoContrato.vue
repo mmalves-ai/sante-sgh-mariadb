@@ -4,6 +4,7 @@
 // a vigência e "vigente na data". Um tipo de cada vez, com a lista e o formulário juntos (menos cliques); o formulário
 // valida na hora pelas mesmas regras do domínio que a API usa e só grava quando está válido. Nada se apaga: incluir
 // encerra a regra igual anterior na véspera; encerrar só mexe no fim da vigência, nunca antes de hoje.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import {
   ABRANGENCIAS_TETO,
   ACOES_TETO,
@@ -45,7 +46,7 @@ const { t } = useI18n({
   messages: { 'pt-BR': { regrasAcordo: mensagensRegrasAcordo } },
 });
 const cliente = useQueryClient();
-const hoje = new Date().toISOString().slice(0, 10);
+const hoje = hojeNoEstabelecimento();
 
 const consulta = useQuery({
   queryKey: computed(() => ['convenio', 'regras-acordo', props.codigo]),

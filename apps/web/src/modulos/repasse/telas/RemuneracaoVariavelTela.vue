@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { SanteSelecao } from '@sgh/ui';
 // Remuneração variável do profissional (F8, 07-FIN linha 157): `/repasse/remuneracao-variavel`. Visão por médico: a
 // busca escolhe o médico e a tela mostra, de uma vez, o mínimo garantido, o percentual do resultado do centro de custo
@@ -35,7 +36,7 @@ const qc = useQueryClient();
 const { apoio, tem } = usarRepasse();
 const podeEditar = computed(() => tem('repasse.regra.propor'));
 const podeLancar = computed(() => tem('repasse.lancamento.criar'));
-const hoje = computed(() => apoio.data.value?.hoje ?? new Date().toISOString().slice(0, 10));
+const hoje = computed(() => apoio.data.value?.hoje ?? hojeNoEstabelecimento());
 const erro = ref<unknown>(null);
 const mensagem = ref<string | null>(null);
 

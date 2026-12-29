@@ -22,6 +22,7 @@
 // o histórico (historico_senha) e o ato 'troca_senha' na mesma transação. A porta recebe só o resumo: a conferência de
 // reuso (atual e histórico da janela, como em acesso/senha/porta-senha.ts) ainda NÃO é feita aqui nem no serviço
 // (pedido no saida/p-operadora-portal-precos.json).
+import { horaDoHospital, noFusoDoEstabelecimento } from '../../fuso-da-leitura.js';
 import {
   type ContextoNucleo,
   definirOperacao,
@@ -153,8 +154,6 @@ const ENTRADA_NOTIFICAR = z
 
 const n = (v: unknown) => Number(v ?? 0);
 const lista = (k: number) => Array.from({ length: k }, () => '?').join(', ');
-const instante = (v: unknown): string | null =>
-  v instanceof Date ? v.toISOString().slice(0, 19) : v ? String(v).replace(' ', 'T').slice(0, 19) : null;
 const semPorcento = (t: string) => t.replace(/[\\%_]/g, (x) => `\\${x}`);
 
 const SQL_NOME = `COALESCE(NULLIF(p.nome_exibicao, ''), pf.nome)`;
@@ -168,7 +167,9 @@ export class PortaPortalMedicoPropria implements PortaPortalMedico {
   }
 
   private ler<T>(c: ContextoNucleo, fn: (l: Leitor) => Promise<T>): Promise<T> {
-    return this.nucleo.lerSomente({ cliente: c.cliente, correlacao: c.correlacao || 'portal-medico' }, fn);
+    return this.nucleo.lerSomente({ cliente: c.cliente, correlacao: c.correlacao || 'portal-medico' }, (l) =>
+      c.estabelecimento === null ? fn(l) : noFusoDoEstabelecimento(l, c.estabelecimento, () => fn(l)),
+    );
   }
 
   // ── Gravações ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -617,7 +618,7 @@ export class PortaPortalMedicoPropria implements PortaPortalMedico {
               acesso: n(r['id']),
               profissional: ligada ? n(r['profissional_id']) : null,
               vinculadoPor: r['login'] ? String(r['login']) : null,
-              vinculadoEm: instante(r['autorizada_em']),
+              vinculadoEm: horaDoHospital(r['autorizada_em']),
             },
           ];
         }),
@@ -781,7 +782,7 @@ export class PortaPortalMedicoPropria implements PortaPortalMedico {
             ? null
             : (String(x['decisao_pedidos']) as DecisaoPedidosConta),
         usuario: x['login'] === null || x['login'] === undefined ? '' : String(x['login']),
-        em: instante(x['realizado_em']) ?? '',
+        em: horaDoHospital(x['realizado_em']) ?? '',
       })),
     );
   }
@@ -834,7 +835,7 @@ export class PortaPortalMedicoPropria implements PortaPortalMedico {
         aviso: n(x['aviso_valor_critico_id']),
         envio: ENVIO_CRITICO_DO_BANCO[String(x['envio'])] ?? 'simulador',
         motivo: x['observacao'] === null || x['observacao'] === undefined ? null : String(x['observacao']),
-        em: instante(x['ocorrido_em']) ?? '',
+        em: horaDoHospital(x['ocorrido_em']) ?? '',
       })),
     );
   }

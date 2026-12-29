@@ -2,6 +2,7 @@
 // MESMAS recusas do banco (e-mail e convite únicos por estabelecimento, versão e situação conferidas, quem pediu o
 // vínculo não decide). Pacientes SINTÉTICOS (os do prontuário em memória e um menor de idade), nenhum dado de pessoa.
 // Os documentos vêm do prontuário em memória (M23/M49), quando ligado; a trilha das leituras, da trilha em memória.
+import { FUSO_PADRAO, naHoraDoHospital } from '../administracao/fuso-hospital.js';
 import { recusa } from '@sgh/nucleo';
 import {
   type ConsentimentoPortal,
@@ -722,9 +723,10 @@ export class PortaPortalMemoria implements PortaPortalPaciente {
     return { itens: todos.slice(de, de + 100), haMais: todos.length > de + 100 };
   }
   async leituras(c: ContextoPortal, p: number, eventos: readonly string[], de: string, ate: string) {
+    // O dia do hospital, como no banco: das 21 h às 24 h o dia em UTC já é o seguinte.
+    const dia = (em: string) => naHoraDoHospital(em, FUSO_PADRAO).slice(0, 10);
     const itens = this.e(c).leituras.filter(
-      (l) =>
-        l.paciente === p && eventos.includes(l.evento) && l.em.slice(0, 10) >= de && l.em.slice(0, 10) <= ate,
+      (l) => l.paciente === p && eventos.includes(l.evento) && dia(l.em) >= de && dia(l.em) <= ate,
     );
     return { itens, haMais: false };
   }

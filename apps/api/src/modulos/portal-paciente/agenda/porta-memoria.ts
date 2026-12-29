@@ -1,6 +1,7 @@
 // Porta da etapa 2 do portal EM MEMÓRIA (M50): a sessão sintética de dev/ci (E2E) e os testes da API. As mesmas recusas
 // do banco (versão desatualizada, o conferido que não muda, a marcação já paga, a confirmação repetida que não paga duas
 // vezes, a segunda resposta da pesquisa) e o mesmo caixa do portal (um pagamento por confirmação). Nada vai à cópia.
+import { FUSO_PADRAO, naHoraDoHospital } from '../../administracao/fuso-hospital.js';
 import { ErroPortal, type RegistroTrilhaPortal } from '../tipos.js';
 import {
   type ConciliacaoPortal,
@@ -48,7 +49,10 @@ function tesourariaDe(s: Estado, id: number): PagamentoTesourariaPortal | null {
 
 const versaoVelha = () =>
   new ErroPortal('versao-desatualizada', 'O registro foi alterado por outra pessoa; recarregue.');
-const carimbo = (d: Date) => d.toISOString().slice(0, 23);
+/** O instante com o fuso escrito (UTC): a tela o mostra na hora do hospital. */
+const carimbo = (d: Date) => d.toISOString();
+/** O dia do hospital em que o instante caiu (das 21 h às 24 h o dia em UTC já é o seguinte). */
+const diaDe = (em: string | null) => (em ? naHoraDoHospital(em, FUSO_PADRAO).slice(0, 10) : '');
 
 export class PortaAgendaOnlineMemoria implements PortaAgendaOnline {
   readonly destino = 'memoria' as const;
@@ -410,8 +414,8 @@ export class PortaAgendaOnlineMemoria implements PortaAgendaOnline {
       .filter(
         (k) =>
           (k.situacao === 'confirmado' || k.situacao === 'duplicado') &&
-          (k.confirmadoEm ?? '').slice(0, 10) >= de &&
-          (k.confirmadoEm ?? '').slice(0, 10) <= ate,
+          diaDe(k.confirmadoEm) >= de &&
+          diaDe(k.confirmadoEm) <= ate,
       )
       .sort((a, b) => a.id - b.id)
       .slice(0, 500)

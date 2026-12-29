@@ -7,6 +7,7 @@
 //   do servidor). Nada se apaga: a faixa que sai de uso fica inativa.
 // - Expediente da tabela de preço: os períodos de cada dia; fora deles vale a faixa "fora do expediente".
 // O acréscimo entra sozinho ao lançar o item na conta; a tela da conta mostra a prévia e reaplica.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { validarFaixaHorario } from '@sgh/dominio-faturamento';
 import { SanteSelecao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
@@ -119,7 +120,7 @@ const opcoesTabela = computed(() => [
 const nomeFonte = (id: number | null) =>
   id === null ? t('todas') : (q.data.value?.fontes.find((f) => f.id === id)?.nome ?? String(id));
 
-const hoje = new Date().toISOString().slice(0, 10);
+const hoje = hojeNoEstabelecimento();
 const vazio = () => ({
   id: null as number | null,
   versao: null as number | null,

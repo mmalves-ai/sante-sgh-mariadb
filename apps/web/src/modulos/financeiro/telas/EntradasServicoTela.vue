@@ -6,6 +6,7 @@
 // digita; as retenções (IR, INSS, PIS, COFINS, CSLL pela regra vigente e o ISS da nota) vêm da prévia do servidor, que
 // usa o mesmo cálculo da gravação, e alimentam a EFD-REINF (R-2010 e R-4020). Concluir baixa o pedido e leva a nota à
 // escrituração; cancelar exige justificativa (conferirCancelamentoEntrada) e devolve o saldo. Nada se apaga.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import {
   conferirCancelamentoEntrada,
   conferirEntradaServico,
@@ -41,7 +42,7 @@ const { t } = useI18n();
 const qc = useQueryClient();
 const { tem } = usarFinanceiro();
 const podeGravar = computed(() => tem(PERM_LANCAR));
-const hoje = new Date().toISOString().slice(0, 10);
+const hoje = hojeNoEstabelecimento();
 
 const apoio = useQuery({
   queryKey: ['financeiro', 'entrada-servico', 'apoio'],

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // "Revisão de acessos por quebra de vidro" (M10, ficha seção 7; cap-08 §8.5): toda abertura é revisada como
 // justificada ou não; ninguém revisa o próprio acesso. A justificativa só o Auditor vê.
+import { naHoraDoHospital } from '../../internacao/formato.js';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { SanteAlerta, SanteBotao } from '@sgh/ui';
 import { computed, ref } from 'vue';
@@ -29,7 +30,7 @@ async function revisar(id: string, c: 'justificado' | 'nao-justificado'): Promis
     else erro.value = e;
   }
 }
-const fmt = (s: string | null) => (s ? s.slice(0, 16).replace('T', ' ') : '—');
+const fmt = (s: string | null) => (s ? naHoraDoHospital(s).slice(0, 16).replace('T', ' ') : '—');
 </script>
 
 <template>

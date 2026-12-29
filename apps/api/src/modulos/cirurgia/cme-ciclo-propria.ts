@@ -14,6 +14,7 @@
 //   - recolher: o pacote distribuído volta e fica rejeitado; a rejeição conta o recolhido e se conclui sozinha quando
 //     não sobra pacote fora.
 // Nada é apagado. Recusa da regra: 422, sem escrita. Outro estabelecimento: 404.
+import { horaDoHospital } from '../../fuso-da-leitura.js';
 import {
   CATEGORIAS_INDICADOR,
   type CategoriaIndicador,
@@ -201,7 +202,7 @@ export class PortaCmeCicloPropria extends PortaCmePropria {
           numero: String(r['numero']),
           lote: String(r['numero_lote']),
           situacao: String(r['situacao']),
-          inicio: instante(r['inicio_em']),
+          inicio: horaDoHospital(r['inicio_em']),
         })),
         tipos: tipos.map((r) => this.tipoLido(r)),
         motivos: motivos.map((r) => ({
@@ -264,7 +265,7 @@ export class PortaCmeCicloPropria extends PortaCmePropria {
       exigeRecolhimento: bool(r['exige_recolhimento']),
       recolhidos: num(r['pacotes_recolhidos']),
       pendentes: String(r['situacao']) === 'em_recolhimento' ? num(r['pendentes']) : 0,
-      rejeitadoEm: instante(r['rejeitado_em']),
+      rejeitadoEm: horaDoHospital(r['rejeitado_em']),
     }));
   }
 
@@ -313,8 +314,8 @@ export class PortaCmeCicloPropria extends PortaCmePropria {
       equipamento: String(r['equipamento']),
       metodo: String(r['metodo']),
       situacao: String(r['situacao']),
-      inicio: instante(r['inicio_em']),
-      fim: instante(r['fim_em']),
+      inicio: horaDoHospital(r['inicio_em']),
+      fim: horaDoHospital(r['fim_em']),
       versao: num(r['versao']),
       implante: ps.some((p) => p['material_terceiro_reprocessamento_id'] !== null),
       indicadores: indicadoresDosTestes(
@@ -361,7 +362,7 @@ export class PortaCmeCicloPropria extends PortaCmePropria {
             resultado: e.resultado,
             lote: e.lote,
             validade: e.validade,
-            diaDoCiclo: dia(inicio?.['inicio_em']) ?? hojeNo(est.fuso),
+            diaDoCiclo: horaDoHospital(inicio?.['inicio_em'])?.slice(0, 10) ?? hojeNo(est.fuso),
             incubacaoInicio: e.incubacaoInicio,
             leitura: e.leitura,
             controlePositivoOk: e.controlePositivoOk,

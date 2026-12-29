@@ -23,6 +23,9 @@ function nucleoFalso(linhas: (sql: string, p: readonly unknown[]) => Linha[]) {
       return Promise.resolve(fuso(sql) ?? linhas(sql, p));
     },
     uma: (sql: string, p: readonly unknown[] = []) => {
+      // O fuso da leitura (fuso-da-leitura.ts) não é consulta da regra em prova: não entra na lista.
+      if (sql === 'SELECT fuso_horario FROM estabelecimento WHERE id = ?')
+        return Promise.resolve({ fuso_horario: 'America/Sao_Paulo' });
       sqls.push({ sql, p });
       return Promise.resolve((fuso(sql) ?? linhas(sql, p))[0] ?? null);
     },

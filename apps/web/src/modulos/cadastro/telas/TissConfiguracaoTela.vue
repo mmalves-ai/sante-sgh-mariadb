@@ -4,6 +4,7 @@
 // véspera) e as faixas de números de guia com o consumo (usados, restantes e o aviso de faixa no fim). As regras
 // incoerentes (reapresentação sem faturamento eletrônico, lote acima de 100, contratado incompleto) aparecem na hora;
 // a API confere de novo pela regra do domínio. Encerrar a faixa pede motivo e nunca apaga.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { SanteBotao, SanteChave, SanteSelecao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref, watch } from 'vue';
@@ -61,7 +62,7 @@ const ELETRONICOS = [
 const PADRAO: Corpo = {
   id: null,
   versaoPadrao: null,
-  vigenciaInicio: new Date().toISOString().slice(0, 10),
+  vigenciaInicio: hojeNoEstabelecimento(),
   vigenciaFim: null,
   identificacaoPrestador: 'codigo_operadora',
   numeracaoGuia: 'prestador',
@@ -83,7 +84,7 @@ function novaVigencia(): void {
     ...(atual ?? PADRAO),
     id: null,
     versao: null,
-    vigenciaInicio: new Date().toISOString().slice(0, 10),
+    vigenciaInicio: hojeNoEstabelecimento(),
     vigenciaFim: null,
   };
 }
@@ -278,7 +279,7 @@ const TIPOS_GUIA = [
           faixa = {
             tipoGuia: 'sp_sadt',
             formaGeracao: 'faixa_operadora',
-            vigenciaInicio: new Date().toISOString().slice(0, 10),
+            vigenciaInicio: hojeNoEstabelecimento(),
           }
         "
       />

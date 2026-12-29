@@ -6,6 +6,7 @@
 // libera com 100%). Abaixo, o rateio da apuração (total por setor, o gravado, o que a regra vigente daria e os médicos
 // pendentes) e os tipos de desconto. Encerrar só antecipa o fim; nada é apagado. Ações só com a permissão de propor
 // regra (custos, regras, tipos) e de criar lançamento (gravar o rateio).
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { SanteSelecao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, reactive, ref, watch } from 'vue';
@@ -33,7 +34,7 @@ const qc = useQueryClient();
 const { apoio, tem } = usarRepasse();
 const podeEditar = computed(() => tem('repasse.regra.propor'));
 const podeRatear = computed(() => tem('repasse.lancamento.criar'));
-const hoje = computed(() => apoio.data.value?.hoje ?? new Date().toISOString().slice(0, 10));
+const hoje = computed(() => apoio.data.value?.hoje ?? hojeNoEstabelecimento());
 const erro = ref<unknown>(null);
 const mensagem = ref<string | null>(null);
 

@@ -4,6 +4,7 @@
 // função, alçada de aprovação de orçamento (só o aprovador) e vigência, e os serviços com o tempo padrão. A conferência
 // da oficina e de cada pessoa é a mesma regra do domínio que o servidor usa, mostrada na hora. Embaixo, os equipamentos
 // que estão fora para conserto, os atrasados primeiro.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { conferirMembro, conferirOficina } from '@sgh/dominio-manutencao';
 import { SanteBotao, SanteCampoTexto, SanteData, SanteSelecao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
@@ -30,7 +31,7 @@ const cliente = useQueryClient();
 
 const apoio = useQuery({ queryKey: ['manutencao', 'apoio'], queryFn: lerApoioManutencao });
 const podeEditar = computed(() => !!apoio.data.value?.pode.editar && !!apoio.data.value?.gravacao.ligada);
-const hoje = computed(() => apoio.data.value?.hoje ?? new Date().toISOString().slice(0, 10));
+const hoje = computed(() => apoio.data.value?.hoje ?? hojeNoEstabelecimento());
 
 const termo = ref('');
 const buscado = ref('');

@@ -30,13 +30,29 @@ export function formatarData(iso: string | null | undefined): string {
   return `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 }
 
+const horaLocal = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: FUSO,
+  dateStyle: 'short',
+  timeStyle: 'medium',
+});
+
 /**
- * O instante já na hora do estabelecimento, como a API devolve ("2026-12-28T09:03:00" ou "2026-12-28 09:03"), escrito
- * "28/12/2026 09:03"; só com a data, "28/12/2026". Sem converter fuso. O texto que não é data volta como veio.
+ * O texto do instante na hora do estabelecimento ("AAAA-MM-DDTHH:MM:SS"), pronto para recortar: o que vem com o fuso
+ * escrito ("...Z" ou "-03:00") é convertido; o que já vem na hora do hospital, ou só com o dia, volta igual.
+ */
+export function naHoraDoHospital(iso: string): string {
+  if (!/T\d{2}:\d{2}.*(?:Z|[+-]\d{2}:?\d{2})$/.test(iso)) return iso;
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : horaLocal.format(d).replace(' ', 'T');
+}
+
+/**
+ * O instante na hora do estabelecimento, como a API devolve ("2026-12-28T09:03:00" ou "2026-12-28 09:03"), escrito
+ * "28/12/2026 09:03"; só com a data, "28/12/2026". O que vem com o fuso escrito é convertido. O texto que não é data volta como veio.
  */
 export function instanteTela(iso: string | null | undefined, vazio = '—'): string {
   if (!iso) return vazio;
-  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}:\d{2}))?/.exec(iso);
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}:\d{2}))?/.exec(naHoraDoHospital(iso));
   return m ? `${m[3]}/${m[2]}/${m[1]}${m[4] ? ` ${m[4]}` : ''}` : iso;
 }
 

@@ -957,7 +957,12 @@ export class PortaAtendimentoOperadoraPropria
       return { id: a.id, versao, resposta, evento };
     };
     return {
-      proximoProtocolo: async () => (await tx.proximoNumero('protocolo_atendimento')).valor,
+      proximoProtocolo: async () =>
+        (
+          await tx.proximoNumero('protocolo_atendimento', {
+            origem: { tabela: 'protocolo_beneficiario', coluna: 'numero_protocolo' },
+          })
+        ).valor,
       registrar,
       async analisar(a) {
         const p = await protocolo(a.id);

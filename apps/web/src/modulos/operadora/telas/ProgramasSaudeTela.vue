@@ -5,6 +5,7 @@
 // próximo contato; a visão por beneficiário (participações, contatos e avaliações); a agenda de visitas com os
 // atrasados primeiro e a baixa no lugar; a avaliação de risco pelo questionário; o custo do crônico antes e depois da
 // entrada e a adesão que dá direito à bonificação; os critérios de elegibilidade. A falta aparece enquanto se digita.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { SanteAlerta, SanteBotao, SanteCampoTexto, SanteSelecao } from '@sgh/ui';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -54,7 +55,7 @@ const podeConfigurar = computed(() => pode('operadora.promocao.configurar'));
 const podeRegistrar = computed(() => pode('operadora.promocao.registrar'));
 const erro = ref<string | null>(null);
 const aviso = ref<string | null>(null);
-const hoje = new Date().toISOString().slice(0, 10);
+const hoje = hojeNoEstabelecimento();
 const opcoes = (m: Record<string, string>) => Object.entries(m).map(([valor, rotulo]) => ({ valor, rotulo }));
 const dataBr = (v: string | null) => (v ? v.slice(0, 10).split('-').reverse().join('/') : '—');
 const instanteBr = (v: string | null) => (v ? `${dataBr(v)} ${v.slice(11, 16)}` : '—');

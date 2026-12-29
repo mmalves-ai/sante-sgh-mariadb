@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // "Simulador de permissões" (M10, ficha seção 7): o que o usuário X pode fazer e por quê, calculado na hora pelas
 // mesmas regras do servidor (grupo, papéis, flags, perfis, segregação). Só consulta.
+import { naHoraDoHospital } from '../../internacao/formato.js';
 import { SanteBotao } from '@sgh/ui';
 import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -57,7 +58,11 @@ async function executar(): Promise<void> {
     <template v-if="resultado">
       <p role="status">
         {{ t('adm.simulador.perfis', { lista: resultado.perfis.join(', ') || '—' }) }} ·
-        {{ t('adm.simulador.calculada', { em: resultado.calculadaEm.slice(0, 19).replace('T', ' ') }) }}
+        {{
+          t('adm.simulador.calculada', {
+            em: naHoraDoHospital(resultado.calculadaEm).slice(0, 19).replace('T', ' '),
+          })
+        }}
       </p>
       <p v-if="resultado.avaliadas.length === 0">{{ t('adm.comum.nenhum') }}</p>
       <ul class="resultado" data-testid="sim-resultado">

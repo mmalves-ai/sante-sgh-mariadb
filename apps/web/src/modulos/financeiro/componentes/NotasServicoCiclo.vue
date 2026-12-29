@@ -4,6 +4,7 @@
 // linha e o histórico de cada nota. A conferência é a do domínio, feita enquanto se preenche: o botão só libera com o
 // lote válido, e o cancelamento e a substituição mostram na hora o motivo que falta, a justificativa curta ou o prazo
 // do município vencido. Os motivos vêm do catálogo do cliente; os prazos, da regra do município do estabelecimento.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import {
   conferirCancelamentoNfse,
   conferirLoteNfse,
@@ -143,7 +144,7 @@ const notas = useQuery({
 const brl = (v: number) => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const num = (v: unknown) => lerValor(v as string | number | null | undefined);
 const dia = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('pt-BR') : '');
-const hoje = () => new Date().toISOString().slice(0, 10);
+const hoje = () => hojeNoEstabelecimento();
 
 /** Sem o banco do cliente (fonte sintética) o ciclo não existe: o painel some em vez de mostrar erro. */
 const indisponivel = computed(() => (apoio.error.value as { status?: number } | null)?.status === 503);

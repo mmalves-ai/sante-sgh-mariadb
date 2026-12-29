@@ -3,6 +3,7 @@
 // servidor lista os avisos de valor crítico dos pacientes com vínculo assistencial do médico (o prazo e o escalonamento
 // ao plantonista são os do hospital). A ciência pede a conduta e passa por um painel de confirmação; é registro novo no
 // prontuário (não se apaga) e para o escalonamento. Já com ciência, o servidor devolve 409 com o texto mostrado aqui.
+import { instanteTela } from '../../internacao/formato.js';
 import type { AvisoCriticoPortalMedico } from '@sgh/contratos';
 import { SanteBotao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
@@ -20,8 +21,7 @@ const lista = useQuery({
   queryFn: criticosPortalMedico,
   enabled: pronto,
 });
-const quando = (d: string | null) =>
-  d ? `${d.slice(0, 10).split('-').reverse().join('/')} ${d.slice(11, 16)}`.trim() : '—';
+const quando = (d: string | null) => (d ? instanteTela(d).trim() : '—');
 
 const emCiencia = ref<AvisoCriticoPortalMedico | null>(null);
 const conduta = ref('');

@@ -7,6 +7,7 @@
 // estabelecimento (escolhido antes da busca); quem mantém a conta e a chave (financeiro.contaCredor.manter) não é quem
 // gera a remessa (segregação de funções): sem a permissão o botão de gravar fica preso e o motivo aparece escrito, e o
 // cadastro de credores vê só a aba dos dados bancários. Fora de produção, o retorno pode vir do simulador: nada sai do estabelecimento.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import {
   conferirContaCredor,
   tipoProvavelChavePix,
@@ -171,7 +172,7 @@ const parcelas = useQuery({
   enabled: computed(() => aba.value === 'pix'),
 });
 const marcados = reactive(new Set<number>());
-const pix = reactive({ conta: '', dataPagamento: new Date().toISOString().slice(0, 10) });
+const pix = reactive({ conta: '', dataPagamento: hojeNoEstabelecimento() });
 const contas = computed(() => opcoesContas(apoio.data.value?.contas, t('financeiro.escolha')));
 const totalMarcado = computed(() =>
   (parcelas.data.value ?? []).filter((p) => marcados.has(p.id)).reduce((s, p) => s + p.valor, 0),

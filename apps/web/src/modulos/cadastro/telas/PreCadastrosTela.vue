@@ -4,6 +4,7 @@
 // na chegada, converte com um clique: o sistema reaproveita o paciente do mesmo CPF; sem ele, mostra os dados para a
 // ficha nova e liga ao paciente achado na busca, que mostra nome e nascimento e confere a divergência antes de ligar
 // (dados divergentes só com motivo). Quem já é paciente é avisado na gravação. Cancelar guarda o motivo; nada é apagado.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import { SanteSelecao } from '@sgh/ui';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -26,7 +27,7 @@ import {
 } from '../api-vinculos.js';
 
 const { t } = useI18n();
-const hoje = new Date().toISOString().slice(0, 10);
+const hoje = hojeNoEstabelecimento();
 const f = ref({ nome: '', nascimento: '', celular: '', cpf: '', fontePagadora: 0, numeroCarteira: '' });
 const opcoes = ref<Opcoes | null>(null);
 const lista = ref<PreCadastro[]>([]);

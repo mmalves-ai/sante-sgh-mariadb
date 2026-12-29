@@ -5,6 +5,7 @@
 // doenças com a decisão na própria linha, as CPTs com o fim calculado, os pedidos de portabilidade com o prazo de
 // resposta de 10 dias e os pedidos de cartão. A falta aparece enquanto se digita, pelas regras do domínio; o servidor
 // confere de novo. Nada é apagado: CPT e portabilidade se encerram ou se recusam com motivo.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import {
   PARTICIPANTES_SEM_CPT,
   permanenciaMinimaMeses,
@@ -93,7 +94,7 @@ const aba = ref<Aba>('carencias');
 const podeEditar = computed(() => pode('operadora.beneficiario.editar'));
 const erro = ref<string | null>(null);
 const aviso = ref<string | null>(null);
-const hoje = new Date().toISOString().slice(0, 10);
+const hoje = hojeNoEstabelecimento();
 const opcoes = (m: Record<string, string>) => Object.entries(m).map(([valor, rotulo]) => ({ valor, rotulo }));
 const SIM_NAO = computed(() => [
   { valor: 'sim', rotulo: t('saudeBeneficiario.sim') },

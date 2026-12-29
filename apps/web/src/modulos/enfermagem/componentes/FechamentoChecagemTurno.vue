@@ -10,7 +10,7 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { pode } from '../../../casca/sessao/pode.js';
 import { fecharTurno, lerFechamentos, reabrirFechamento } from '../api-fechamento-checagem.js';
-import { instanteTela } from '../../internacao/formato.js';
+import { naHoraDoHospital, instanteTela } from '../../internacao/formato.js';
 
 interface PacienteDoTurno {
   atendimento: number;
@@ -102,7 +102,7 @@ const curta = (s: string) => s.trim().length < 10;
 const pedeJustificativa = computed(() => pendentesDoEscopo.value > 0 || recebidos.value.length > 0);
 const bloqueiaFechar = computed(() => pendentesDoEscopo.value > 0 && curta(justificativa.value));
 const quando = (iso: string) => instanteTela(iso);
-const hora = (iso: string) => iso.slice(11, 16);
+const hora = (iso: string) => naHoraDoHospital(iso).slice(11, 16);
 
 async function agir(fn: () => Promise<{ mensagem: string }>): Promise<void> {
   ocupado.value = true;

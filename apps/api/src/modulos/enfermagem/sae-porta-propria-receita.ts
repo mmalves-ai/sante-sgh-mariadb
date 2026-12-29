@@ -215,7 +215,9 @@ export function gravadorReceitaSae(
                   'assinatura-retroativa',
                   'O horário da assinatura é anterior à gravação: assine a receita de novo.',
                 );
-              const numero = await tx.proximoNumero(SEQUENCIA_RECEITA_ENFERMEIRO);
+              const numero = await tx.proximoNumero(SEQUENCIA_RECEITA_ENFERMEIRO, {
+                origem: { tabela: 'receita_medica' },
+              });
               const id = await tx.incluir('receita_medica', {
                 estabelecimento_id: est,
                 numero: numero.formatado,

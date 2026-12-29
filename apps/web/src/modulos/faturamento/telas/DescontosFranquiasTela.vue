@@ -9,6 +9,7 @@
 // A aplicação usa o vínculo da carteira do cadastro; a franquia vai ao paciente e sai do total do convênio, e o desconto
 // sai do total (e da guia TISS pelo fator de redução). Nada se apaga: a faixa retirada e o abatimento substituído
 // ficam no histórico.
+import { hojeNoEstabelecimento } from '../../internacao/formato.js';
 import {
   BASES_VOLUME,
   validarFaixasDesconto,
@@ -196,7 +197,7 @@ const novaFaixa = (sequencia: number, inicio = 0): FaixaTela => ({
   valor: null,
   grupoId: 0,
 });
-const hoje = () => new Date().toISOString().slice(0, 10);
+const hoje = () => hojeNoEstabelecimento();
 const descontoVazio = () => ({
   id: undefined as number | undefined,
   versao: undefined as number | undefined,

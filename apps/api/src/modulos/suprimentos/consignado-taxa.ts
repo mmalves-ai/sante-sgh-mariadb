@@ -5,6 +5,7 @@
 // véspera do início dela, e o histórico fica na tela. A tabela que ainda não entrou em cobrança e começa no mesmo dia da
 // nova ou depois é substituída (fica inativa, com versão e autoria da alteração): a gravada errada se corrige no mesmo
 // dia e a agenda futura se troca.
+import { horaDoHospital, noFusoDoEstabelecimento } from '../../fuso-da-leitura.js';
 import {
   calcularTaxaConsignacao,
   type CalculoTaxaConsignacao,
@@ -95,8 +96,9 @@ export function lerFaixasTaxaConsignacao(
   return l.consultar<Linha>(SQL_FAIXAS, [est, fornecedor ?? 0]).then((rs) => rs.map(faixaDe));
 }
 
-async function hojeDo(l: Pick<Leitor, 'uma'>): Promise<string> {
-  return dataIso((await l.uma<Linha>('SELECT CURRENT_DATE() AS d', []))?.['d']);
+/** O dia do hospital (o do banco é o de UTC: das 21h em diante já é o de amanhã). */
+async function hojeDo(l: Pick<Leitor, 'uma'>, est: number): Promise<string> {
+  return noFusoDoEstabelecimento(l, est, async () => horaDoHospital(new Date())!.slice(0, 10));
 }
 
 function recusarTodas(rs: readonly RecusaSuprimentos[]): void {
@@ -136,7 +138,7 @@ export class PortaTaxaConsignacaoPropria implements PortaTaxaConsignacao {
   tabelas(c: ContextoPortaM18, fornecedor: number | null): Promise<TabelasTaxaConsignacao> {
     const ctx = this.contexto(c);
     return this.nucleo.lerSomente(ctx, async (l) => {
-      const hoje = await hojeDo(l);
+      const hoje = await hojeDo(l, ctx.estabelecimento);
       const todas = await this.faixas(l, ctx.estabelecimento, fornecedor);
       const vigentes = tabelaTaxaVigente(todas, fornecedor, hoje);
       const origem =
@@ -148,7 +150,7 @@ export class PortaTaxaConsignacaoPropria implements PortaTaxaConsignacao {
   calcular(c: ContextoPortaM18, fornecedor: number | null, valor: number, data: string | null) {
     const ctx = this.contexto(c);
     return this.nucleo.lerSomente(ctx, async (l) => {
-      const dia = data ?? (await hojeDo(l));
+      const dia = data ?? (await hojeDo(l, ctx.estabelecimento));
       const todas = await this.faixas(l, ctx.estabelecimento, fornecedor);
       return { ...calcularTaxaConsignacao(todas, fornecedor, valor, dia), data: dia };
     });
@@ -198,7 +200,7 @@ export class PortaTaxaConsignacaoPropria implements PortaTaxaConsignacao {
             [est, e.fornecedor],
           )
         ).map((r) => ({ ...faixaDe(r), versao: n(r['versao']), usada: n(r['usada']) > 0 }));
-        const plano = planejarTabelaTaxaConsignacao(e, doEscopo, await hojeDo(tx));
+        const plano = planejarTabelaTaxaConsignacao(e, doEscopo, await hojeDo(tx, est));
         recusarTodas(plano.recusas);
         // A substituída (começa no mesmo dia da nova ou depois e não entrou em cobrança) fica inativa, nunca apagada.
         for (const id of plano.desativar) {

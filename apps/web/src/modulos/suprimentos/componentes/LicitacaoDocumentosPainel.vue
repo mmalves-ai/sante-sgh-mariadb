@@ -4,6 +4,7 @@
 // gera um documento novo; o link abre o PDF recebido. Quem lê o processo pode emitir (consulta com a chave desligada).
 // Com a chave ligada, cada emissão fica ligada ao processo (o evento `documento`): a lista dos emitidos, com o número
 // da emissão, o SHA-256 e o código de validação, sai do detalhe e continua aí depois de recarregar a tela.
+import { instanteTela } from '../../internacao/formato.js';
 import type { EventoLicitacao } from '@sgh/contratos';
 import { SanteBotao } from '@sgh/ui';
 import { computed, onBeforeUnmount, ref } from 'vue';
@@ -17,7 +18,7 @@ const emit = defineEmits<{ emitido: [] }>();
 const emitidos = computed(() =>
   (props.eventos ?? []).filter((e) => e.tipo === 'documento').sort((a, b) => b.id - a.id),
 );
-const quando = (x: string) => `${x.slice(0, 10).split('-').reverse().join('/')} ${x.slice(11, 16)}`;
+const quando = (x: string) => instanteTela(x);
 const { t } = useI18n();
 const k = (s: string, p?: Record<string, unknown>) => t(`licitacao.documentos.${s}`, p ?? {});
 const COM_ATA = ['julgado', 'recurso', 'homologado', 'fracassado', 'deserto'];

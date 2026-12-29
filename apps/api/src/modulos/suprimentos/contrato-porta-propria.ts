@@ -15,6 +15,7 @@
 // Pendente (pedidos em saida/03-13.json): o "fornecedor crítico" e a observação do contrato, a exceção aprovada usada
 //   e o pedido de origem de um título ligado ainda não têm coluna no modelo; até lá ficam no histórico do contrato
 //   (ocorrencia_contrato, `dados` do registro do cadastro e do vínculo), lidos de lá.
+import { horaDoHospital, noFusoDoEstabelecimento } from '../../fuso-da-leitura.js';
 import {
   type CandidatoVinculo,
   type ContratoDetalhe,
@@ -109,18 +110,12 @@ function dataIso(v: unknown): string | null {
   }
   return String(v).slice(0, 10);
 }
-function instante(v: unknown): string {
-  if (v instanceof Date) return v.toISOString().slice(0, 19);
-  return String(v ?? '')
-    .replace(' ', 'T')
-    .slice(0, 19);
-}
 function json(v: unknown): Record<string, unknown> {
   if (v === null || v === undefined) return {};
   if (typeof v === 'string') return JSON.parse(v) as Record<string, unknown>;
   return v as Record<string, unknown>;
 }
-const hojeLocal = (): string => dataIso(new Date())!;
+const hojeLocal = (): string => horaDoHospital(new Date())!.slice(0, 10);
 
 // ── Vocabulário do modelo ↔ vocabulário da tela ─────────────────────────────────────────────────────────────────
 
@@ -230,7 +225,7 @@ function contratoDe(r: Linha, garantia: Linha | undefined, cadastro: Record<stri
     situacao: SITUACAO_DO_BANCO[String(r['situacao'])] ?? 'ativo',
     versao: num(r['versao']),
     usuario: String(r['criador'] ?? ''),
-    criadoEm: instante(r['criado_em']),
+    criadoEm: horaDoHospital(r['criado_em']) ?? '',
   };
 }
 
@@ -273,7 +268,7 @@ async function lerHistorico(l: Leitor, ids: readonly number[]): Promise<Historic
           excecao,
           pedidoDeOrigem: numOuNull(d['pedidoDeOrigem']),
           usuario,
-          em: instante(x['criado_em']),
+          em: horaDoHospital(x['criado_em']) ?? '',
         });
       continue;
     }
@@ -293,7 +288,7 @@ async function lerHistorico(l: Leitor, ids: readonly number[]): Promise<Historic
       documento: numOuNull(d['documento']),
       usado: false,
       usuario,
-      criadoEm: instante(x['criado_em']),
+      criadoEm: horaDoHospital(x['criado_em']) ?? '',
     });
   }
   for (const e of h.eventos) if (usadas.has(e.id)) (e as { usado: boolean }).usado = true;
@@ -345,7 +340,7 @@ async function lerVinculos(
       ativo: String(x['situacao']) !== 'cancelado',
       excecao: v?.excecao ?? null,
       usuario: v?.usuario ?? String(x['login'] ?? ''),
-      criadoEm: v?.em ?? instante(x['criado_em']),
+      criadoEm: v?.em ?? horaDoHospital(x['criado_em']) ?? '',
     });
     m.set(num(x['contrato_fornecedor_id']), lista);
   };
@@ -985,7 +980,9 @@ export class PortaContratoPropria implements PortaContrato {
 
   private ler<T>(c: ContextoPortaM18, fn: (l: Leitor, est: number) => Promise<T>): Promise<T> {
     const est = this.est(c);
-    return this.nucleo.lerSomente(this.contexto(c, est), (l) => fn(l, est));
+    return this.nucleo.lerSomente(this.contexto(c, est), (l) =>
+      noFusoDoEstabelecimento(l, est, () => fn(l, est)),
+    );
   }
 
   async podeGravar() {
