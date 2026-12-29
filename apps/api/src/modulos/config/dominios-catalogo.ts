@@ -298,10 +298,13 @@ function rotuloDaTabela(
   comentario: string,
   modulo: string,
 ): { singular: string; plural: string } {
+  // A tabela cujo vocabulário é de outro módulo usa o nome do contrato dono ("OID ICP-Brasil", não "Oid icp").
+  const [m, r] = (CONTRATO_DA_TABELA[tabela] ?? `${modulo}.${recursoDaTabela(tabela)}`).split('.');
+  const doContrato = dominioPublico(m!, r!)?.rotulo;
   // O nome do contrato, quando a tabela tem um ("Local de assistência"); senão, o da tabela com os acentos.
-  const singular = dominioPublico(modulo, recursoDaTabela(tabela))?.rotulo.singular ?? humanizar(tabela);
+  const singular = doContrato?.singular ?? humanizar(tabela);
   const c = comentario.trim();
-  const plural = c && c.length <= 80 ? c.replace(/[.]$/, '') : singular;
+  const plural = c && c.length <= 80 ? c.replace(/[.]$/, '') : (doContrato?.plural ?? singular);
   return { singular, plural };
 }
 

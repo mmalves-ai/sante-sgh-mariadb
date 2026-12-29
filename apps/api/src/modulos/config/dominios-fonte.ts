@@ -886,6 +886,48 @@ export function dominiosSinteticos(): DominioDeclarado[] {
     ...AUDITORIA,
   ]);
   const acao = declararDominio('acao_sistema', 'ADM', 'Ações do sistema', [...BASICAS, ...AUDITORIA]);
+  // Cadastros da assinatura digital: os identificadores da ICP-Brasil e os tipos de certificado.
+  const oid = declararDominio(
+    'oid_icp',
+    'ADM',
+    'Identificadores de política e de atributos do certificado da infraestrutura nacional, usados na validação',
+    [
+      ...BASICAS,
+      col('oid', 'varchar', { tamanho: 64 }),
+      col('tipo_oid', 'varchar', {
+        tamanho: 30,
+        valores: [
+          'politica',
+          'cpf',
+          'cnpj',
+          'nome',
+          'data_nascimento',
+          'titulo_eleitor',
+          'registro_conselho',
+          'uf_conselho',
+          'especialidade',
+          'cnes',
+          'responsavel',
+          'outro',
+        ],
+      }),
+      ...AUDITORIA,
+    ],
+  );
+  const certificado = declararDominio(
+    'tipo_certificado',
+    'ADM',
+    'Tipos de certificado aceitos (A1, A3, em nuvem, assinatura eletrônica avançada)',
+    [
+      ...BASICAS,
+      col('modalidade', 'varchar', { tamanho: 30, valores: ['a1', 'a3', 'nuvem', 'avancada', 'simples'] }),
+      col('repositorio', 'varchar', {
+        tamanho: 30,
+        valores: ['arquivo', 'cartao', 'token', 'hsm', 'nuvem', 'nenhum'],
+      }),
+      ...AUDITORIA,
+    ],
+  );
   return [
     dimensao!,
     grau!,
@@ -902,6 +944,8 @@ export function dominiosSinteticos(): DominioDeclarado[] {
     exclusao!,
     procedencia!,
     acao!,
+    oid!,
+    certificado!,
   ];
 }
 
@@ -979,6 +1023,16 @@ export function fonteDominiosMemoria(): FonteDominios {
   semear('motivo_exclusao_registro', 'DUPL', { descricao: 'Duplicado (sintético)', escopo: 'geral' });
   semear('procedencia', 'RESID', { descricao: 'Residência (sintética)' });
   semear('acao_sistema', 'sintetica.ler', { descricao: 'Ação sintética' });
+  semear('oid_icp', 'CPF', {
+    descricao: 'CPF do titular (sintético)',
+    oid: '2.16.76.1.3.1',
+    tipo_oid: 'cpf',
+  });
+  semear('tipo_certificado', 'A3', {
+    descricao: 'Certificado A3 (sintético)',
+    modalidade: 'a3',
+    repositorio: 'token',
+  });
   const deTabela = (d: DominioDeclarado) => linhas.get(d.tabela) ?? [];
   const paraLinha = (l: LinhaMemoria): Linha => ({
     id: l.id,

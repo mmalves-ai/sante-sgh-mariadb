@@ -13,6 +13,7 @@ import {
   subitemDoDominio,
   type ColunaMeta,
 } from './dominios-catalogo.js';
+import { dominiosSinteticos } from './dominios-fonte.js';
 import { TABELAS_DOMINIO } from './dominios-tabelas.js';
 
 /** Fora do mapa, de propósito (decisão registrada): o contrato fala de outro vocabulário com o mesmo nome. */
@@ -89,6 +90,13 @@ describe('domínio com o vocabulário declarado em outro módulo: o subitem é o
     expect(subitemDoDominio('ocupacional', 'tipoFranquia', 'SGO', 'tipo_franquia')).toBe('operadoraDominios');
     expect(subitemDoDominio('financeiro', 'origemBem', 'FIN', 'origem_bem')).toBe('patrimonioBens');
     expect(subitemDoDominio('administracao', 'oidIcp', 'ADM', 'oid_icp')).toBe('assinaturaCadastros');
+    // O nome na tela é o do contrato dono, não o da tabela ("Oid icp").
+    const rotulo = (tabela: string) => dominiosSinteticos().find((d) => d.tabela === tabela)?.rotulo;
+    expect(rotulo('oid_icp')).toEqual({ singular: 'OID ICP-Brasil', plural: 'OIDs ICP-Brasil' });
+    expect(rotulo('tipo_certificado')).toEqual({
+      singular: 'Tipo de certificado',
+      plural: 'Tipos de certificado aceitos (A1, A3, em nuvem, assinatura eletrônica avançada)',
+    });
     expect(subitemDoDominio('cirurgia', 'modoVentilatorio', 'CC', 'modo_ventilatorio')).toBe('clinicos');
   });
 

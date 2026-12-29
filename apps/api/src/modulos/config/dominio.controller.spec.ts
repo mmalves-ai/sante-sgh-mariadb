@@ -125,6 +125,8 @@ describe('CRUD genérico (regras 2, 3 e 4)', () => {
       'motivoExclusaoRegistro:agenda',
       'procedencia:agenda',
       'acaoSistema:hotelaria',
+      'oidIcp:assinaturaCadastros',
+      'tipoCertificado:assinaturaCadastros',
     ]);
     // Quem tem a permissão do item de menu (Classificações oncológicas) lê a tabela dele, sem gravar.
     const faturamento = await entrar('SINT.FATURAMENTO');
