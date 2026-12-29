@@ -36,6 +36,7 @@ import {
   textoObrigatorio,
   trechoLike,
 } from './apoio-banco.js';
+import { HOJE_SQL } from './dia-do-hospital-sql.js';
 
 export const PORTA_REGRAS_COPARTICIPACAO = Symbol('PORTA_REGRAS_COPARTICIPACAO_OPERADORA');
 export const TABELAS_REGRAS_COPARTICIPACAO = ['regra_coparticipacao'] as const;
@@ -99,7 +100,7 @@ const SELECT_REGRA = `SELECT r.id, r.versao, r.codigo, r.descricao, r.plano_come
        r.tipo_guia_plano_id, t.descricao AS tipo_guia_descricao,
        r.regime_atendimento_rede_id, rg.descricao AS regime_descricao,
        r.vigencia_inicio, r.vigencia_fim,
-       (r.ativo = TRUE AND r.vigencia_inicio <= CURRENT_DATE AND (r.vigencia_fim IS NULL OR r.vigencia_fim >= CURRENT_DATE)) AS vigente
+       (r.ativo = TRUE AND r.vigencia_inicio <= ${HOJE_SQL} AND (r.vigencia_fim IS NULL OR r.vigencia_fim >= ${HOJE_SQL})) AS vigente
   FROM regra_coparticipacao r
   LEFT JOIN item_faturavel i ON i.id = r.item_faturavel_id
   LEFT JOIN grupo_procedimento_operadora g ON g.id = r.grupo_procedimento_operadora_id

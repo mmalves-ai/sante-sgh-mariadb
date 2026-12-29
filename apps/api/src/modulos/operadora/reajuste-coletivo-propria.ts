@@ -52,6 +52,7 @@ import {
   texto,
   textoObrigatorio,
 } from './apoio-banco.js';
+import { HOJE_SQL } from './dia-do-hospital-sql.js';
 
 export const PORTA_REAJUSTE_COLETIVO = Symbol('PORTA_REAJUSTE_COLETIVO_OPERADORA');
 
@@ -178,7 +179,7 @@ export class PortaReajusteColetivoPropria {
       entrada: esquemaEntrada,
       acao: 'operacao',
       gravar: async (tx) => {
-        const h = await tx.uma<{ hoje: unknown }>('SELECT CURRENT_DATE AS hoje');
+        const h = await tx.uma<{ hoje: unknown }>(`SELECT ${HOJE_SQL} AS hoje`);
         return fn(tx, est, dataIso(h?.['hoje']) ?? new Date().toISOString().slice(0, 10));
       },
       alvo: (_e, r) => ({ tabela, id: r.id }),

@@ -76,6 +76,7 @@ import {
   type TotaisEnvios,
 } from './dados-portas.js';
 import type { PortaOperadora } from './porta.js';
+import { HOJE_SQL, diaNoHospital } from './dia-do-hospital-sql.js';
 
 export const TABELAS_ANS = [
   'envio_ans',
@@ -107,7 +108,7 @@ const SELECT_ENDERECO_BENEFICIARIO = `
          mu.codigo_ibge
     FROM beneficiario_plano b
     JOIN endereco_pessoa e ON e.pessoa_fisica_id = b.pessoa_fisica_id AND e.excluido_em IS NULL
-                          AND (e.vigencia_fim IS NULL OR e.vigencia_fim >= CURRENT_DATE)
+                          AND (e.vigencia_fim IS NULL OR e.vigencia_fim >= ${HOJE_SQL})
     LEFT JOIN bairro ba ON ba.id = e.bairro_id
     LEFT JOIN municipio_ibge mu ON mu.id = e.municipio_ibge_id
    WHERE b.id = ?
@@ -470,7 +471,7 @@ export class PortaAnsOperadoraPropria
       const r = await l.uma(
         `SELECT COUNT(*) AS n FROM cobranca_ressarcimento_sus
           WHERE estabelecimento_id = ? AND situacao IN ('notificada','em_impugnacao')
-            AND prazo_impugnacao >= CURRENT_DATE AND excluido_em IS NULL`,
+            AND prazo_impugnacao >= ${HOJE_SQL} AND excluido_em IS NULL`,
         [c.estabelecimento ?? 0],
       );
       return {
@@ -762,10 +763,10 @@ export class PortaAnsOperadoraPropria
   }> {
     return this.ler(c, async (l) => {
       const contas = await l.consultar(
-        `SELECT DATE(recebido_em) AS recebida, valor_apresentado, valor_glosado, situacao
+        `SELECT ${diaNoHospital('recebido_em')} AS recebida, valor_apresentado, valor_glosado, situacao
            FROM lote_conta_recebida
           WHERE estabelecimento_id = ? AND operadora_saude_id = ? AND excluido_em IS NULL
-            AND situacao <> 'cancelada' AND recebido_em >= ? AND recebido_em < DATE_ADD(?, INTERVAL 1 DAY)
+            AND situacao <> 'cancelada' AND ${diaNoHospital('recebido_em')} BETWEEN ? AND ?
           ORDER BY recebido_em, id`,
         [c.estabelecimento ?? 0, operadora, inicio, fim],
       );

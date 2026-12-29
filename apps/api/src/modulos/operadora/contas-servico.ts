@@ -74,6 +74,7 @@ import {
   type EntradaRecebimentoConta,
 } from './dados-portas.js';
 import { ErroProblema } from '../../problema.filter.js';
+import { instanteNoFuso } from '../exames/relogio.js';
 import type { ContextoContas, PortaContasOperadora } from './contas-porta.js';
 
 /** Recusa das regras: 409 com o primeiro código, os campos e os textos. */
@@ -764,7 +765,8 @@ export class ServicoContasOperadora {
     const m = mensagemDemonstrativoAnalise({
       sequencialTransacao: String(conta.id).slice(-12),
       data: relogio.hoje,
-      hora: relogio.agora.slice(11, 19),
+      // A hora do hospital, como a data ao lado (o relógio do banco é UTC).
+      hora: instanteNoFuso().slice(11, 19),
       registroAns: conta.registroAns,
       nomeOperadora: conta.operadoraNome,
       cnpjOperadora: conta.operadoraCnpj,
@@ -837,7 +839,8 @@ export class ServicoContasOperadora {
     const m = mensagemDemonstrativoPagamento({
       sequencialTransacao: String(conta.id).slice(-12),
       data: relogio.hoje,
-      hora: relogio.agora.slice(11, 19),
+      // A hora do hospital, como a data ao lado (o relógio do banco é UTC).
+      hora: instanteNoFuso().slice(11, 19),
       registroAns: conta.registroAns,
       nomeOperadora: conta.operadoraNome,
       cnpjOperadora: conta.operadoraCnpj,

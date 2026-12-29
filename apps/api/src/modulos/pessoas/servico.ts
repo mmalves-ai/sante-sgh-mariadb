@@ -1127,11 +1127,12 @@ export class ServicoPessoas {
       throw recusaRegra('desde-antes-do-nascimento', 'A alteração não pode valer antes do nascimento.', [
         'desde',
       ]);
-    // No mesmo dia do início a versão em vigor é corrigida (o valor anterior fica no histórico); antes dele, recusa.
-    if (d.desde && diasEntre(d.desde, e.desde) < 0)
+    // Só a versão que começou hoje é corrigida nela mesma (o valor anterior fica no histórico): sobrescrever uma versão
+    // de data passada mudaria o dependente nas competências já calculadas, sem versão anterior com a vigência.
+    if (d.desde && (diasEntre(d.desde, e.desde) < 0 || (d.desde === e.desde && e.desde !== hoje)))
       throw recusaRegra(
         'desde-antes-da-versao',
-        `A versão atual vale desde ${d.desde}: a alteração não pode valer antes dessa data.`,
+        `A versão atual vale desde ${d.desde.split('-').reverse().join('/')}: informe uma data depois dessa.`,
         ['desde'],
       );
     const r = await this.apoio.sgh(
@@ -1143,6 +1144,7 @@ export class ServicoPessoas {
         const id = await g.versionarDependente({
           vinculo: v.id,
           anterior: d.id,
+          versaoLida: d.versao,
           desde: e.desde,
           motivo: e.motivo,
           ...novo,
@@ -1162,7 +1164,10 @@ export class ServicoPessoas {
     const sugestao = sugerirTipoDependente(novo.parentesco, novo.nascimento, e.desde);
     return {
       id: r.id,
-      mensagem: 'Dependente alterado; a versão anterior ficou guardada até a véspera.',
+      mensagem:
+        r.id === d.id
+          ? 'Dependente corrigido; o valor anterior ficou guardado no histórico.'
+          : 'Dependente alterado; a versão anterior ficou guardada até a véspera.',
       ...(sugestao ? { avisoTipoDependente: sugestao } : {}),
     };
   }

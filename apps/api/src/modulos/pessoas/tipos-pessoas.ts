@@ -193,6 +193,8 @@ export interface DependenteColaborador extends DadosDependente {
   readonly id: number;
   /** De quando vale esta versão (null: desde a inclusão). */
   readonly desde: string | null;
+  /** O contador de gravações do registro (trava otimista). */
+  readonly versao: number;
 }
 
 export interface NovoDependente extends DadosDependente {
@@ -212,6 +214,8 @@ export interface VersaoDependente extends DadosDependente {
   readonly vinculo: number;
   /** A versão em vigor que a alteração substitui. */
   readonly anterior: number;
+  /** O contador de gravações lido junto com o dependente: se mudou, outra pessoa gravou no meio. */
+  readonly versaoLida: number;
   /** A data a partir da qual a versão nova vale (a anterior acaba na véspera). */
   readonly desde: string;
   readonly motivo: string;

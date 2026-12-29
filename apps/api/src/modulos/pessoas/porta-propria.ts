@@ -1027,7 +1027,8 @@ export class PortaPessoasPropria implements PortaPessoas {
               AND dp.data_fim_dependencia IS NULL`,
           [d.anterior, d.vinculo, est],
         );
-        if (!x) throw desatualizado();
+        // O serviço montou o registro inteiro a partir da versão lida: outra gravação no meio não pode ser desfeita.
+        if (!x || Number(x.versao) !== d.versaoLida) throw desatualizado();
         const inicio = dataIso(x.data_inicio_dependencia);
         if (inicio !== null && inicio > d.desde)
           throw recusa(
@@ -1435,7 +1436,7 @@ export class PortaPessoasPropria implements PortaPessoas {
       (
         await l.consultar(
           `SELECT dp.id, dp.nome, dp.data_nascimento, dp.descricao_dependencia, dp.cpf, dp.dependente_irrf,
-                  dp.dependente_salario_familia, dp.data_inicio_dependencia, ce.codigo_esocial AS parentesco
+                  dp.dependente_salario_familia, dp.data_inicio_dependencia, dp.versao, ce.codigo_esocial AS parentesco
              FROM dependente dp JOIN vinculo_trabalho vt ON vt.colaborador_id = dp.colaborador_id
              LEFT JOIN codigo_esocial ce ON ce.id = dp.tipo_dependente_codigo_esocial_id
             WHERE vt.id = ? AND vt.estabelecimento_id = ? AND dp.excluido_em IS NULL AND dp.data_fim_dependencia IS NULL
@@ -1456,6 +1457,7 @@ export class PortaPessoasPropria implements PortaPessoas {
           dependenteIr: verdadeiro(r['dependente_irrf']),
           dependenteSalarioFamilia: verdadeiro(r['dependente_salario_familia']),
           desde: dataIso(r['data_inicio_dependencia']),
+          versao: n(r['versao']),
         };
       }),
     );

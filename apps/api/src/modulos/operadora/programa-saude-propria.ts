@@ -63,6 +63,7 @@ import {
   texto,
   textoObrigatorio,
 } from './apoio-banco.js';
+import { HOJE_SQL } from './dia-do-hospital-sql.js';
 
 export const PORTA_PROGRAMA_SAUDE = Symbol('PORTA_PROGRAMA_SAUDE_OPERADORA');
 
@@ -202,7 +203,7 @@ export class PortaProgramaSaudePropria {
       async (l) => {
         const est = await estabelecimentoDaSessao(c, l);
         if (est === null) throw semEstabelecimento();
-        const h = await l.uma<{ hoje: unknown }>('SELECT CURRENT_DATE AS hoje');
+        const h = await l.uma<{ hoje: unknown }>(`SELECT ${HOJE_SQL} AS hoje`);
         return fn(l, est, dataIso(h?.['hoje']) ?? new Date().toISOString().slice(0, 10));
       },
     );
@@ -223,7 +224,7 @@ export class PortaProgramaSaudePropria {
       acao: 'operacao',
       gravar: async (tx) => {
         const h = await tx.uma<{ hoje: unknown; agora: unknown }>(
-          'SELECT CURRENT_DATE AS hoje, CURRENT_TIMESTAMP(3) AS agora',
+          `SELECT ${HOJE_SQL} AS hoje, CURRENT_TIMESTAMP(3) AS agora`,
         );
         const hoje = dataIso(h?.['hoje']) ?? new Date().toISOString().slice(0, 10);
         const agora = (instanteIso(h?.['agora']) ?? new Date().toISOString()).slice(0, 19);

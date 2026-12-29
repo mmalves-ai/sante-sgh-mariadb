@@ -57,6 +57,15 @@ export const CADASTROS_RUBRICAS: readonly string[] = [
   ),
 ].map((d) => `${d.modulo}.${d.recurso}`);
 
+/**
+ * Os cadastros da folha que o modelo guarda numa tabela só (as incidências de todos os tributos; as faixas de todas as
+ * tabelas legais), com a permissão que os abre: a da rubrica e a da tabela legal, de quem são parte.
+ */
+export const CADASTROS_PARTE_DA_FOLHA: Readonly<Record<string, string>> = {
+  'pessoas.incidenciaRubrica': PERMISSOES_RUBRICAS.ler,
+  'pessoas.faixaTabelaLegal': PERMISSOES_RUBRICAS.tabelaLegalLer,
+};
+
 export class ServicoRubricas {
   readonly apoio: ApoioGravacao<never>;
   private readonly cacheDominios = new Map<
@@ -156,7 +165,9 @@ export class ServicoRubricas {
       },
       // Só os cadastros que existem no banco e que o perfil consulta (o CRUD genérico confere de novo cada um): o que
       // o modelo não tem abria a tela com "Domínio não encontrado".
-      cadastros: CADASTROS_RUBRICAS.filter((c) => (noBanco?.has(c) ?? true) && s.pode(`${c}.ler`)),
+      cadastros: [...CADASTROS_RUBRICAS, ...Object.keys(CADASTROS_PARTE_DA_FOLHA)].filter(
+        (c) => (noBanco?.has(c) ?? true) && s.pode(CADASTROS_PARTE_DA_FOLHA[c] ?? `${c}.ler`),
+      ),
     };
   }
 }

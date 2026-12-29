@@ -16,12 +16,17 @@ const props = defineProps<{
 }>();
 const escolhido = defineModel<string | null>({ required: true });
 const { t } = useI18n();
+/** Os cadastros que são parte de outro (sem declaração própria no contrato). */
+const NOMES: Readonly<Record<string, string>> = {
+  'pessoas.incidenciaRubrica': 'Incidências das rubricas (INSS, IRRF, FGTS, sindical)',
+  'pessoas.faixaTabelaLegal': 'Faixas das tabelas legais',
+};
 
 const opcoes = computed(() =>
   props.apoio.cadastros.map((c) => {
     const [modulo, recurso] = c.split('.');
     const d = DOMINIOS_DECLARADOS.find((x) => x.modulo === modulo && x.recurso === recurso);
-    return { valor: c as string | null, rotulo: d?.rotulo.plural ?? c };
+    return { valor: c as string | null, rotulo: d?.rotulo.plural ?? NOMES[c] ?? c };
   }),
 );
 watch(

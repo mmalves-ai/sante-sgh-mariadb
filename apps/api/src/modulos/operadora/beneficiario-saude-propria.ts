@@ -51,6 +51,7 @@ import {
   texto,
   textoObrigatorio,
 } from './apoio-banco.js';
+import { HOJE_SQL } from './dia-do-hospital-sql.js';
 
 export const PORTA_BENEFICIARIO_SAUDE = Symbol('PORTA_BENEFICIARIO_SAUDE_OPERADORA');
 
@@ -239,7 +240,7 @@ export class PortaBeneficiarioSaudePropria {
       async (l) => {
         const est = await estabelecimentoDaSessao(c, l);
         if (est === null) throw semEstabelecimento();
-        const h = await l.uma<{ hoje: unknown }>('SELECT CURRENT_DATE AS hoje');
+        const h = await l.uma<{ hoje: unknown }>(`SELECT ${HOJE_SQL} AS hoje`);
         return fn(l, est, dataIso(h?.['hoje']) ?? new Date().toISOString().slice(0, 10));
       },
     );
@@ -260,7 +261,7 @@ export class PortaBeneficiarioSaudePropria {
       acao: 'operacao',
       gravar: async (tx) => {
         const h = await tx.uma<{ hoje: unknown; agora: unknown }>(
-          'SELECT CURRENT_DATE AS hoje, CURRENT_TIMESTAMP(3) AS agora',
+          `SELECT ${HOJE_SQL} AS hoje, CURRENT_TIMESTAMP(3) AS agora`,
         );
         const hoje = dataIso(h?.['hoje']) ?? new Date().toISOString().slice(0, 10);
         const agora = (instanteIso(h?.['agora']) ?? new Date().toISOString()).slice(0, 19).replace('T', ' ');
@@ -373,7 +374,7 @@ export class PortaBeneficiarioSaudePropria {
     return this.ler(c, async (l, est, hoje) => {
       const b = await PortaBeneficiarioSaudePropria.beneficiario(l, est, beneficiario);
       const car = await l.consultar(
-        `SELECT id, categoria, dias_carencia, dias_aproveitados, cumprida_em, cumprida_em <= CURRENT_DATE AS cumprida,
+        `SELECT id, categoria, dias_carencia, dias_aproveitados, cumprida_em, cumprida_em <= ${HOJE_SQL} AS cumprida,
                 portabilidade_carencia_id FROM carencia_aplicada
           WHERE beneficiario_plano_id = ? AND excluido_em IS NULL ORDER BY sequencia`,
         [beneficiario],
@@ -398,7 +399,7 @@ export class PortaBeneficiarioSaudePropria {
       );
       const cpts = await l.consultar(
         `SELECT id, versao, codigo_cid, inicio, fim_previsto, prazo_meses, situacao, encerrada_em,
-                (situacao = 'vigente' AND inicio <= CURRENT_DATE AND fim_previsto >= CURRENT_DATE) AS vigente_hoje
+                (situacao = 'vigente' AND inicio <= ${HOJE_SQL} AND fim_previsto >= ${HOJE_SQL}) AS vigente_hoje
            FROM cobertura_parcial_temporaria WHERE beneficiario_plano_id = ? AND excluido_em IS NULL ORDER BY inicio, id`,
         [beneficiario],
         { teto: 200 },

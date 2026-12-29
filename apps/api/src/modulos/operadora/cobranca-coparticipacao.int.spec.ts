@@ -18,9 +18,10 @@ import {
   prepararMassa,
   SEM_BANCO,
 } from './infra/massa-operadora.spec-util.js';
+import { hojeNoFuso } from '../exames/relogio.js';
 
 const COD = `${P}-CP`;
-const hoje = new Date().toISOString().slice(0, 10);
+const hoje = hojeNoFuso();
 const ano = hoje.slice(0, 4);
 const competencia = `${ano}-${hoje.slice(5, 7)}`;
 const vencimento = `${competencia}-28`;

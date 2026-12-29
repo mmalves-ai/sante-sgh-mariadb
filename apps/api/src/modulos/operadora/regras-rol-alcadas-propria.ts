@@ -39,6 +39,7 @@ import {
   textoObrigatorio,
   trechoLike,
 } from './apoio-banco.js';
+import { HOJE_SQL } from './dia-do-hospital-sql.js';
 
 export const PORTA_REGRAS_ROL_ALCADAS = Symbol('PORTA_REGRAS_ROL_ALCADAS_OPERADORA');
 export const TABELAS_REGRAS_ROL_ALCADAS = [
@@ -269,7 +270,7 @@ export class PortaRegrasRolAlcadasPropria {
           `SELECT DISTINCT u.id, CONCAT(u.login, ' — ', u.nome) AS rotulo, u.login FROM usuario u
              JOIN usuario_estabelecimento ue ON ue.usuario_id = u.id
             WHERE u.excluido_em IS NULL AND ue.estabelecimento_id = ? AND ue.excluido_em IS NULL
-              AND (ue.vigencia_fim IS NULL OR ue.vigencia_fim >= CURDATE())
+              AND (ue.vigencia_fim IS NULL OR ue.vigencia_fim >= ${HOJE_SQL})
               AND (u.login LIKE ? OR u.nome LIKE ?) ORDER BY u.login LIMIT 30`,
           [est, inicioLike(t), trechoLike(t)],
         )
@@ -412,7 +413,7 @@ export class PortaRegrasRolAlcadasPropria {
         !(await tx.uma(
           `SELECT 1 AS ok FROM usuario u JOIN usuario_estabelecimento ue ON ue.usuario_id = u.id
             WHERE u.id = ? AND u.excluido_em IS NULL AND ue.estabelecimento_id = ? AND ue.excluido_em IS NULL
-              AND (ue.vigencia_fim IS NULL OR ue.vigencia_fim >= CURDATE()) LIMIT 1`,
+              AND (ue.vigencia_fim IS NULL OR ue.vigencia_fim >= ${HOJE_SQL}) LIMIT 1`,
           [e.usuario, est],
         ))
       )
@@ -485,7 +486,7 @@ export class PortaRegrasRolAlcadasPropria {
         );
         if (!al)
           throw recusa('referencia-inexistente', 'A alçada escolhida não existe.', { campos: ['alcada'] });
-        const relogio = await tx.uma('SELECT CURRENT_DATE AS hoje', []);
+        const relogio = await tx.uma(`SELECT ${HOJE_SQL} AS hoje`, []);
         const categoria = textoObrigatorio(a['categoria']);
         if (categoria !== 'medico' && categoria !== 'enfermeiro')
           throw recusa('alcada-de-outra-categoria', DETALHE['alcada-de-outra-categoria']!, {

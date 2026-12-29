@@ -23,6 +23,7 @@ import {
   trilhaTela,
 } from './infra/massa-operadora.spec-util.js';
 import { PortaReembolsoPropria } from './reembolso-propria.js';
+import { hojeNoFuso } from '../exames/relogio.js';
 
 describe.skipIf(SEM_BANCO)('reembolso ao beneficiário (MariaDB, cliente f22_o2)', () => {
   let nucleo: NucleoProprio;
@@ -37,7 +38,7 @@ describe.skipIf(SEM_BANCO)('reembolso ao beneficiário (MariaDB, cliente f22_o2)
   const ler = (sql: string, p: unknown[] = []) =>
     nucleo.lerSomente({ cliente: CLIENTE, correlacao: 't-c2047' }, (l) => l.consultar(sql, p));
   const T = (tabela: string, ev: string) => trilhaTela(m, tabela, ev);
-  const hoje = new Date().toISOString().slice(0, 10);
+  const hoje = hojeNoFuso();
   const pdf = (marca: string) => ({
     nome: `recibo-${marca}.pdf`,
     tipoMime: 'application/pdf',

@@ -35,6 +35,7 @@ import {
   texto,
   textoObrigatorio,
 } from './apoio-banco.js';
+import { HOJE_SQL, diaNoHospital } from './dia-do-hospital-sql.js';
 
 export const PORTA_REGRAS_FRANQUIA = Symbol('PORTA_REGRAS_FRANQUIA_OPERADORA');
 export const TABELAS_REGRAS_FRANQUIA = ['regra_franquia_plano'] as const;
@@ -146,7 +147,7 @@ const SELECT_REGRA = `SELECT r.id, r.versao, r.codigo, r.descricao, r.tipo_franq
        r.regime_atendimento_rede_id, rg.descricao AS regime_descricao,
        r.percentual, r.valor, r.fator, r.teto_por_guia, r.periodo_acumulo, r.dias_internacao,
        r.cobra_guia_ambulatorial_na_internacao, r.tipo_lancamento_fatura_id, r.vigencia_inicio, r.vigencia_fim,
-       (r.ativo = TRUE AND r.vigencia_inicio <= CURRENT_DATE AND (r.vigencia_fim IS NULL OR r.vigencia_fim >= CURRENT_DATE)) AS vigente
+       (r.ativo = TRUE AND r.vigencia_inicio <= ${HOJE_SQL} AND (r.vigencia_fim IS NULL OR r.vigencia_fim >= ${HOJE_SQL})) AS vigente
   FROM regra_franquia_plano r
   JOIN tipo_franquia tf ON tf.id = r.tipo_franquia_id
   LEFT JOIN grupo_procedimento_operadora g ON g.id = r.grupo_procedimento_operadora_id
@@ -476,7 +477,7 @@ export async function acumuladoDaFranquia(
         AND i.natureza = 'debito'
         AND (i.tipo_lancamento_fatura_id = ?
              OR (? IS NULL AND i.tipo_lancamento_fatura_id IN (SELECT t.id FROM tipo_lancamento_fatura t WHERE t.codigo = 'franquia')))
-        AND ${porDia ? 'DATE(i.criado_em)' : 'COALESCE(i.competencia_referencia, f.competencia)'} BETWEEN ? AND ?`,
+        AND ${porDia ? diaNoHospital('i.criado_em') : 'COALESCE(i.competencia_referencia, f.competencia)'} BETWEEN ? AND ?`,
     [
       beneficiario,
       est,

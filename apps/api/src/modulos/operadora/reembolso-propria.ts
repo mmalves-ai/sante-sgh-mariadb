@@ -59,6 +59,7 @@ import {
   textoObrigatorio,
   trechoLike,
 } from './apoio-banco.js';
+import { HOJE_SQL } from './dia-do-hospital-sql.js';
 
 export const PORTA_REEMBOLSO = Symbol('PORTA_REEMBOLSO_OPERADORA');
 
@@ -392,7 +393,7 @@ export class PortaReembolsoPropria {
       );
       const motivos = await l.consultar(
         `SELECT id, codigo_tuss, descricao FROM motivo_glosa
-          WHERE (vigencia_fim IS NULL OR vigencia_fim >= CURRENT_DATE) ORDER BY codigo_tuss LIMIT 500`,
+          WHERE (vigencia_fim IS NULL OR vigencia_fim >= ${HOJE_SQL}) ORDER BY codigo_tuss LIMIT 500`,
       );
       return {
         operadoras: operadoras.map((x) => ({ id: Number(x['id']), nome: textoObrigatorio(x['nome']) })),
@@ -939,7 +940,7 @@ export class PortaReembolsoPropria {
           { usuario: tx.contexto.usuario ?? null, agora },
         );
         const numeroPedido = (await tx.proximoNumero('pedido_reembolso')).formatado;
-        const prazo = prazoDoReembolso(agora.toISOString(), regra.prazoPagamentoDias);
+        const prazo = prazoDoReembolso(hojeNoFuso(agora), regra.prazoPagamentoDias);
         const apresentado = itens.reduce((a, i) => a + Math.round(i.valorApresentado * 100), 0) / 100;
         const id = await tx.incluir('pedido_reembolso', {
           estabelecimento_id: est,

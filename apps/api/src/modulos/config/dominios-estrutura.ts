@@ -2,12 +2,14 @@
 // de custo, setor de diagnóstico, local e leito de observação, item prescritível e regra de horário da prescrição. Usam o mesmo mecanismo das tabelas auxiliares (lista, inclusão, alteração,
 // inativação, trilha e trava de versão), mas não têm a forma genérica (código e descrição): aqui ficam as colunas que
 // vão à tela, os rótulos, os valores aceitos e as regras de cada um. Puro: sem banco nem I/O (a fonte executa).
-import type { SubitemDominio } from '@sgh/contratos';
+import type { AcaoDominio, SubitemDominio } from '@sgh/contratos';
 
 export interface CampoEstrutura {
   readonly rotulo: string;
   readonly valores?: readonly { readonly valor: string; readonly rotulo: string }[];
   readonly naLista?: boolean;
+  /** Exigido pela regra do cadastro, mesmo quando a coluna aceita vazio. */
+  readonly obrigatorio?: boolean;
   readonly minimo?: number;
   readonly maximo?: number;
 }
@@ -49,9 +51,61 @@ export interface CadastroEstrutura {
   readonly registraDesativacao?: boolean;
   /** Marcas (sim ou não) que o tipo do registro define: a coluna da marca e os tipos em que ela é sim. */
   readonly marcas?: Readonly<Record<string, readonly string[]>>;
+  /** A tabela não tem a coluna da situação: inativar é a exclusão lógica (excluido_em), e reativar a desfaz. */
+  readonly situacaoPorExclusao?: boolean;
+  /** O estabelecimento do registro é o do pai (a tabela não o guarda): coluna do pai e tabela dele. */
+  readonly escopo?: { readonly coluna: string; readonly tabela: string };
+  /** A permissão que vale para a ação, quando não é a do próprio cadastro. */
+  readonly permissoes?: Readonly<Partial<Record<AcaoDominio, string>>>;
 }
 
 const op = (valor: string, rotulo: string) => ({ valor, rotulo });
+
+const VIGENCIA: FaixaEstrutura = {
+  inicio: 'vigencia_inicio',
+  fim: 'vigencia_fim',
+  codigo: 'vigencia-invertida',
+  mensagem: 'O fim da vigência é anterior ao início.',
+};
+const TRIBUTOS = [
+  op('inss', 'INSS'),
+  op('irrf', 'Imposto de renda (IRRF)'),
+  op('fgts', 'FGTS'),
+  op('pis_pasep', 'PIS/PASEP'),
+  op('contribuicao_sindical', 'Contribuição sindical'),
+  op('regime_proprio', 'Previdência de regime próprio'),
+];
+const TABELAS_LEGAIS = [
+  op('irrf', 'Imposto de renda (IRRF)'),
+  op('irrf_plr', 'Imposto de renda da participação nos lucros'),
+  op('inss', 'INSS'),
+  op('inss_contribuinte_individual', 'INSS do contribuinte individual'),
+  op('salario_familia', 'Salário-família'),
+  op('salario_minimo', 'Salário mínimo'),
+  op('teto_inss', 'Teto do INSS'),
+  op('dias_afastamento_empresa', 'Dias de afastamento por conta do hospital'),
+  op('deducao_dependente', 'Dedução por dependente'),
+];
+/** Quem altera as rubricas mantém as incidências delas. */
+const DA_RUBRICA = {
+  criar: 'pessoas.rubrica.editar',
+  editar: 'pessoas.rubrica.editar',
+  inativar: 'pessoas.rubrica.inativar',
+} as const;
+
+const nomeado = (coluna: string, valores: readonly { valor: string; rotulo: string }[]) =>
+  `CASE ${coluna} ${valores.map((v) => `WHEN '${v.valor}' THEN '${v.rotulo}'`).join(' ')} ELSE ${coluna} END`;
+
+/**
+ * O nome da opção nas tabelas em que uma coluna só não a identifica (a vigência da tabela legal não tem nome; a
+ * descrição do código de incidência se repete entre os tributos). Expressão fixa, sem dado de fora.
+ */
+export const ROTULO_DA_OPCAO: Readonly<Record<string, string>> = {
+  rubrica: `CONCAT(codigo, ' - ', descricao, ' (desde ', DATE_FORMAT(vigencia_inicio, '%d/%m/%Y'), ')')`,
+  natureza_rubrica: `CONCAT(codigo_esocial, ' - ', descricao)`,
+  codigo_incidencia_rubrica: `CONCAT(${nomeado('tributo', TRIBUTOS)}, ': ', codigo_incidencia, ' - ', descricao)`,
+  tabela_legal_vigencia: `CONCAT(${nomeado('tipo_tabela', TABELAS_LEGAIS)}, ' (desde ', DATE_FORMAT(vigencia_inicio, '%d/%m/%Y'), ')')`,
+};
 
 export const CADASTROS_ESTRUTURA: Readonly<Record<string, CadastroEstrutura>> = {
   bloco_internacao: {
@@ -361,6 +415,179 @@ export const CADASTROS_ESTRUTURA: Readonly<Record<string, CadastroEstrutura>> = 
         sql: `SELECT 1 AS ok FROM ocupacao_leito_observacao WHERE leito_vigente_id = ? AND excluido_em IS NULL LIMIT 1`,
         codigo: 'leito-ocupado',
         mensagem: 'O leito está com paciente em observação: dê a saída antes de inativar.',
+      },
+    ],
+  },
+  rubrica: {
+    modulo: 'pessoas',
+    recurso: 'rubrica',
+    rotulo: { singular: 'Rubrica da folha', plural: 'Rubricas da folha' },
+    subitem: 'rhFolhaPagamentoRubricasFerias',
+    // O código se repete a cada vigência da rubrica: o número do registro é que a identifica.
+    semCodigo: true,
+    colunaNome: 'descricao',
+    // Incluir é de quem altera as rubricas: não há permissão só de inclusão.
+    permissoes: { criar: 'pessoas.rubrica.editar' },
+    campos: {
+      codigo: { rotulo: 'Código' },
+      descricao: { rotulo: 'Nome', naLista: true },
+      tipo_rubrica_id: { rotulo: 'Tipo (provento, desconto, base ou informativa)', naLista: true },
+      natureza_rubrica_id: { rotulo: 'Natureza no eSocial', obrigatorio: true },
+      tipo_referencia_rubrica_id: { rotulo: 'Unidade da referência', naLista: true },
+      vigencia_inicio: { rotulo: 'Início da vigência', naLista: true },
+      vigencia_fim: { rotulo: 'Fim da vigência', naLista: true },
+      percentual_incidencia: { rotulo: 'Percentual (%)' },
+      prioridade_calculo: { rotulo: 'Ordem no cálculo' },
+      formula: { rotulo: 'Fórmula do valor' },
+      formula_referencia: { rotulo: 'Fórmula da referência' },
+      formula_valor_integral: { rotulo: 'Fórmula do valor cheio (antes da proporção)' },
+      identificador_tabela_esocial: { rotulo: 'Identificador da tabela de rubricas no eSocial' },
+      adicional: {
+        rotulo: 'Adicional legal que representa',
+        valores: [
+          op('anuenio', 'Anuênio'),
+          op('insalubridade', 'Insalubridade'),
+          op('periculosidade', 'Periculosidade'),
+          op('noturno', 'Noturno'),
+          op('hora_extra', 'Hora extra'),
+          op('licenca_maternidade', 'Licença-maternidade'),
+          op('gratificacao', 'Gratificação'),
+          op('outro', 'Outro'),
+        ],
+      },
+      papel_resumo_folha: {
+        rotulo: 'Total do resumo da folha em que soma',
+        valores: [
+          op('proventos', 'Proventos'),
+          op('descontos', 'Descontos'),
+          op('liquido', 'Líquido'),
+          op('inss', 'INSS'),
+          op('inss_patronal', 'INSS patronal'),
+          op('fgts', 'FGTS'),
+          op('irrf', 'Imposto de renda'),
+          op('pis', 'PIS'),
+          op('sindical', 'Contribuição sindical'),
+          op('pensao', 'Pensão alimentícia'),
+          op('consignado', 'Consignado'),
+        ],
+      },
+      usa_em_folha: { rotulo: 'Usa na folha mensal' },
+      usa_em_ferias: { rotulo: 'Usa nas férias' },
+      usa_em_rescisao: { rotulo: 'Usa na rescisão' },
+      usa_em_decimo_terceiro: { rotulo: 'Usa no 13º salário' },
+      compoe_media_ferias: { rotulo: 'Entra na média das férias' },
+      compoe_media_decimo_terceiro: { rotulo: 'Entra na média do 13º salário' },
+      compoe_media_rescisao: { rotulo: 'Entra na média da rescisão' },
+      dedutivel_irrf: { rotulo: 'Deduz do imposto de renda' },
+      incide_dsr: { rotulo: 'Entra no descanso semanal remunerado' },
+      incide_salario_familia: { rotulo: 'Entra na base do salário-família' },
+      incide_vale_transporte: { rotulo: 'Entra na base do vale-transporte' },
+      incide_pensao: { rotulo: 'Entra na base da pensão alimentícia' },
+      incide_rais: { rotulo: 'Entra na RAIS (relação anual de informações sociais)' },
+      incide_informe_rendimentos: { rotulo: 'Entra no informe de rendimentos' },
+    },
+    faixas: [VIGENCIA],
+  },
+  incidencia_rubrica: {
+    modulo: 'pessoas',
+    recurso: 'incidenciaRubrica',
+    rotulo: {
+      singular: 'Incidência da rubrica',
+      plural: 'Incidências das rubricas (INSS, IRRF, FGTS, sindical)',
+    },
+    subitem: 'rhFolhaPagamentoRubricasFerias',
+    semCodigo: true,
+    colunaNome: 'tributo',
+    situacaoPorExclusao: true,
+    escopo: { coluna: 'rubrica_id', tabela: 'rubrica' },
+    permissoes: { ...DA_RUBRICA, ler: 'pessoas.rubrica.ler', exportar: 'pessoas.rubrica.exportar' },
+    campos: {
+      rubrica_id: { rotulo: 'Rubrica', naLista: true },
+      tributo: { rotulo: 'Tributo', naLista: true, obrigatorio: true, valores: TRIBUTOS },
+      codigo_incidencia_rubrica_id: {
+        rotulo: 'Código de incidência no eSocial',
+        naLista: true,
+        obrigatorio: true,
+      },
+      vigencia_inicio: { rotulo: 'Início da vigência', naLista: true },
+      vigencia_fim: { rotulo: 'Fim da vigência', naLista: true },
+    },
+    faixas: [VIGENCIA],
+    conferencias: [
+      {
+        sql: `SELECT 1 AS ok FROM incidencia_rubrica i JOIN codigo_incidencia_rubrica c ON c.id = i.codigo_incidencia_rubrica_id
+               WHERE i.id = ? AND NOT (c.tributo <=> i.tributo)`,
+        codigo: 'codigo-de-outro-tributo',
+        mensagem: 'O código de incidência escolhido é de outro tributo: escolha um código do mesmo tributo.',
+      },
+    ],
+  },
+  tabela_legal_vigencia: {
+    modulo: 'pessoas',
+    recurso: 'tabelaLegalFolha',
+    rotulo: {
+      singular: 'Tabela legal (IRRF, INSS e salário-família)',
+      plural: 'Tabelas legais (IRRF, INSS e salário-família)',
+    },
+    subitem: 'rhFolhaPagamentoRubricasFerias',
+    semCodigo: true,
+    colunaNome: 'tipo_tabela',
+    // As faixas de cada tabela ficam no cadastro próprio (faixa_tabela_legal).
+    campos: {
+      tipo_tabela: { rotulo: 'Tabela', naLista: true, valores: TABELAS_LEGAIS },
+      vigencia_inicio: { rotulo: 'Início da vigência', naLista: true },
+      vigencia_fim: { rotulo: 'Fim da vigência', naLista: true },
+      valor_referencia: { rotulo: 'Valor único (salário mínimo, teto, cota ou redução)', naLista: true },
+      teto: { rotulo: 'Teto' },
+      deducao_dependente: { rotulo: 'Dedução por dependente' },
+      desconto_simplificado: { rotulo: 'Desconto simplificado' },
+      isencao_ate: { rotulo: 'Isenção até' },
+      reducao_de: { rotulo: 'Redução do imposto: de' },
+      reducao_ate: { rotulo: 'Redução do imposto: até' },
+      sem_reducao_acima_de: { rotulo: 'Sem redução acima de' },
+      quantidade_dias: { rotulo: 'Dias de afastamento por conta do hospital' },
+      fundamento_legal: { rotulo: 'Lei ou portaria' },
+    },
+    faixas: [
+      VIGENCIA,
+      {
+        inicio: 'reducao_de',
+        fim: 'reducao_ate',
+        codigo: 'reducao-invertida',
+        mensagem: 'O fim da faixa de redução do imposto é menor que o início.',
+      },
+    ],
+  },
+  faixa_tabela_legal: {
+    modulo: 'pessoas',
+    recurso: 'faixaTabelaLegal',
+    rotulo: { singular: 'Faixa da tabela legal', plural: 'Faixas das tabelas legais' },
+    subitem: 'rhFolhaPagamentoRubricasFerias',
+    semCodigo: true,
+    colunaNome: 'sequencia',
+    situacaoPorExclusao: true,
+    permissoes: {
+      ler: 'pessoas.tabelaLegalFolha.ler',
+      criar: 'pessoas.tabelaLegalFolha.criar',
+      editar: 'pessoas.tabelaLegalFolha.editar',
+      inativar: 'pessoas.tabelaLegalFolha.inativar',
+      exportar: 'pessoas.tabelaLegalFolha.exportar',
+    },
+    campos: {
+      tabela_legal_vigencia_id: { rotulo: 'Tabela legal', naLista: true },
+      sequencia: { rotulo: 'Ordem da faixa', naLista: true, minimo: 1 },
+      limite_inferior: { rotulo: 'De', naLista: true },
+      limite_superior: { rotulo: 'Até (vazio: sem limite)', naLista: true },
+      aliquota: { rotulo: 'Alíquota (%)', naLista: true },
+      parcela_deduzir: { rotulo: 'Parcela a deduzir', naLista: true },
+      valor_fixo: { rotulo: 'Valor fixo (cota do salário-família)' },
+    },
+    faixas: [
+      {
+        inicio: 'limite_inferior',
+        fim: 'limite_superior',
+        codigo: 'faixa-invertida',
+        mensagem: 'O fim da faixa é menor que o início.',
       },
     ],
   },

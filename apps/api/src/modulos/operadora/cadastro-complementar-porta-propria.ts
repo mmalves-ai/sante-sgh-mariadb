@@ -65,6 +65,7 @@ import {
   textoObrigatorio,
   traduzirRestricao,
 } from './apoio-banco.js';
+import { HOJE_SQL } from './dia-do-hospital-sql.js';
 
 export const PORTA_CADASTRO_COMPLEMENTAR = Symbol('PORTA_CADASTRO_COMPLEMENTAR_OPERADORA');
 
@@ -330,7 +331,7 @@ export class PortaCadastroComplementarPropria {
       acao: 'operacao',
       gravar: async (tx) => {
         try {
-          const h = await tx.uma<{ hoje: unknown }>('SELECT CURRENT_DATE AS hoje');
+          const h = await tx.uma<{ hoje: unknown }>(`SELECT ${HOJE_SQL} AS hoje`);
           return await fn(tx, est, dataIso(h?.['hoje']) ?? new Date().toISOString().slice(0, 10));
         } catch (e) {
           throw traduzirRestricao(e, RESTRICOES);
@@ -597,7 +598,7 @@ export class PortaCadastroComplementarPropria {
       const rs = await l.consultar(
         `SELECT r.id, r.sequencia, r.tipo_responsavel, r.natureza_pessoa, r.pessoa_fisica_id, r.pessoa_juridica_id,
                 COALESCE(pf.nome, pj.razao_social) AS nome, r.numero_registro, r.inicio_exercicio, r.fim_exercicio,
-                (r.fim_exercicio IS NULL OR r.fim_exercicio >= CURRENT_DATE) AS vigente
+                (r.fim_exercicio IS NULL OR r.fim_exercicio >= ${HOJE_SQL}) AS vigente
            FROM responsavel_operadora r
            LEFT JOIN pessoa_fisica pf ON pf.id = r.pessoa_fisica_id
            LEFT JOIN pessoa_juridica pj ON pj.id = r.pessoa_juridica_id
@@ -746,7 +747,7 @@ export class PortaCadastroComplementarPropria {
       await PortaCadastroComplementarPropria.operadoraDoEst(l, est, op);
       const rs = await l.consultar(
         `SELECT chave, valor, vigencia_inicio FROM parametro_operadora WHERE operadora_saude_id = ? AND excluido_em IS NULL
-            AND vigencia_inicio <= CURRENT_DATE AND (vigencia_fim IS NULL OR vigencia_fim >= CURRENT_DATE) ORDER BY vigencia_inicio, id`,
+            AND vigencia_inicio <= ${HOJE_SQL} AND (vigencia_fim IS NULL OR vigencia_fim >= ${HOJE_SQL}) ORDER BY vigencia_inicio, id`,
         [op],
         { teto: 500 },
       );
@@ -1292,7 +1293,7 @@ export class PortaCadastroComplementarPropria {
     return this.ler(c, async (l, est) => {
       await PortaCadastroComplementarPropria.beneficiarioDoEst(l, est, beneficiario);
       const rs = await l.consultar(
-        `SELECT categoria, dias_carencia, dias_aproveitados, cumprida_em, cumprida_em <= CURRENT_DATE AS cumprida
+        `SELECT categoria, dias_carencia, dias_aproveitados, cumprida_em, cumprida_em <= ${HOJE_SQL} AS cumprida
            FROM carencia_aplicada WHERE beneficiario_plano_id = ? AND excluido_em IS NULL ORDER BY sequencia`,
         [beneficiario],
         { teto: 200 },

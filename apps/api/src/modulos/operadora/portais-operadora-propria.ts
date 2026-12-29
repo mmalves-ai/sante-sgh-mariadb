@@ -67,6 +67,7 @@ import {
   textoObrigatorio,
 } from './apoio-banco.js';
 import { PortaCadastroComplementarPropria } from './cadastro-complementar-porta-propria.js';
+import { HOJE_SQL } from './dia-do-hospital-sql.js';
 
 export const PORTA_PORTAIS_OPERADORA = Symbol('PORTA_PORTAIS_OPERADORA');
 
@@ -230,7 +231,7 @@ const loteDe = (x: Record<string, unknown>): LoteContratanteLido => ({
 
 /** Hoje (data local do servidor do banco) em AAAA-MM-DD. */
 const hojeDe = async (l: Pick<Leitor, 'uma'>): Promise<string> =>
-  dataIso((await l.uma('SELECT CURDATE() AS hoje'))?.['hoje']) ?? new Date().toISOString().slice(0, 10);
+  dataIso((await l.uma(`SELECT ${HOJE_SQL} AS hoje`))?.['hoje']) ?? new Date().toISOString().slice(0, 10);
 
 export class PortaPortaisOperadoraPropria {
   readonly destino = 'banco' as const;

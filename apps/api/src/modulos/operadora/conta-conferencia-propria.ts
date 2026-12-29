@@ -46,6 +46,7 @@ import {
   texto,
   textoObrigatorio,
 } from './apoio-banco.js';
+import { HOJE_SQL } from './dia-do-hospital-sql.js';
 
 export const PORTA_CONFERENCIA_CONTA = Symbol('PORTA_CONFERENCIA_CONTA_OPERADORA');
 
@@ -419,7 +420,7 @@ export class PortaConferenciaContaPropria {
         ),
         l.consultar(
           `SELECT id, codigo_tuss AS codigo, descricao FROM motivo_glosa
-            WHERE vigencia_fim IS NULL OR vigencia_fim >= CURRENT_DATE ORDER BY codigo_tuss`,
+            WHERE vigencia_fim IS NULL OR vigencia_fim >= ${HOJE_SQL} ORDER BY codigo_tuss`,
         ),
         l.consultar(
           `SELECT id, nome FROM prestador_rede
@@ -626,7 +627,7 @@ export class PortaConferenciaContaPropria {
         const auditor = await tx.uma(
           `SELECT id, categoria FROM auditor_plano
           WHERE usuario_id = ? AND operadora_saude_id = ? AND excluido_em IS NULL
-            AND vigencia_inicio <= CURRENT_DATE AND (vigencia_fim IS NULL OR vigencia_fim >= CURRENT_DATE)
+            AND vigencia_inicio <= ${HOJE_SQL} AND (vigencia_fim IS NULL OR vigencia_fim >= ${HOJE_SQL})
           ORDER BY id LIMIT 1`,
           [tx.contexto.usuario, conta.operadora],
         );

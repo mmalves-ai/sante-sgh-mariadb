@@ -59,6 +59,8 @@ import {
   LIMITE_CONTRATOS_GERACAO,
 } from './dados-portas.js';
 import { acumuladoDaFranquia, franquiaVigenteDoContrato } from './regras-franquia-propria.js';
+import { hojeNoFuso } from '../exames/relogio.js';
+import { HOJE_SQL } from './dia-do-hospital-sql.js';
 
 export const TABELAS_COBRANCA = [
   'fatura_plano',
@@ -303,8 +305,8 @@ async function coparticipacaoDoContrato(
             r.tipo_coparticipacao, r.percentual, r.valor, r.teto_por_evento, r.teto_mensal, r.teto_anual
        FROM regra_coparticipacao r
       WHERE r.operadora_saude_id = ? AND r.ativo = TRUE
-        AND r.vigencia_inicio <= COALESCE(?, CURRENT_DATE)
-        AND (r.vigencia_fim IS NULL OR r.vigencia_fim >= COALESCE(?, CURRENT_DATE))
+        AND r.vigencia_inicio <= COALESCE(?, ${HOJE_SQL})
+        AND (r.vigencia_fim IS NULL OR r.vigencia_fim >= COALESCE(?, ${HOJE_SQL}))
         AND (r.contrato_plano_id = ?
              OR (r.contrato_plano_id IS NULL AND r.plano_comercializado_id IN (
                    SELECT pc.id FROM plano_comercializado pc WHERE pc.produto_plano_id = ? AND pc.estabelecimento_id = ?)))
@@ -975,7 +977,7 @@ async function incluirFatura(
   const forma = await tx.uma(
     `SELECT forma_cobranca_plano_id FROM contrato_forma_cobranca
       WHERE contrato_plano_id = ? AND ativo = TRUE
-        AND vigencia_inicio <= CURRENT_DATE AND (vigencia_fim IS NULL OR vigencia_fim >= CURRENT_DATE)
+        AND vigencia_inicio <= ${HOJE_SQL} AND (vigencia_fim IS NULL OR vigencia_fim >= ${HOJE_SQL})
         AND (beneficiario_plano_id IS NULL OR beneficiario_plano_id <=> ?)
       ORDER BY beneficiario_plano_id IS NULL, id LIMIT 1`,
     [e.contrato, e.beneficiario],
@@ -1021,7 +1023,8 @@ async function incluirFatura(
     tipo_fatura: tipo,
     competencia: primeiroDia(e.competencia),
     parcela: e.parcela,
-    data_emissao: new Date(),
+    // O dia do hospital: em UTC, a fatura emitida à noite e vencendo hoje nasceria vencida e o banco a recusaria.
+    data_emissao: hojeNoFuso(),
     data_vencimento: e.vencimento,
     data_vencimento_original: e.vencimento,
     forma_cobranca_plano_id: num(forma['forma_cobranca_plano_id']),

@@ -31,6 +31,7 @@ import type { ContextoPorta } from '../cadastro/porta.js';
 import type { RegistroTrilhaTela } from '../cadastro/tipos.js';
 import type { ContextoGravacaoOperadora } from './contexto-gravacao.js';
 import type { DadosOperadora } from './dados-portas.js';
+import { HOJE_SQL } from './dia-do-hospital-sql.js';
 
 /** O mínimo do núcleo que as portas próprias usam (o dublê dos testes implementa o mesmo). */
 export type NucleoOperadora = Pick<NucleoProprio, 'lerSomente' | 'criarExecutor'>;
@@ -119,8 +120,8 @@ export async function operadorasDoEstabelecimento(
       WHERE o.excluido_em IS NULL
         AND EXISTS (SELECT 1 FROM operadora_saude_estabelecimento oe
                      WHERE oe.operadora_saude_id = o.id AND oe.estabelecimento_id = ? AND oe.excluido_em IS NULL
-                       AND oe.vigencia_inicio <= CURRENT_DATE
-                       AND (oe.vigencia_fim IS NULL OR oe.vigencia_fim >= CURRENT_DATE))
+                       AND oe.vigencia_inicio <= ${HOJE_SQL}
+                       AND (oe.vigencia_fim IS NULL OR oe.vigencia_fim >= ${HOJE_SQL}))
       ORDER BY o.nome, o.id`,
     [estabelecimento ?? 0],
   );
@@ -146,7 +147,7 @@ export async function exigirOperadora(
   const r = await l.uma(
     `SELECT 1 AS ok FROM operadora_saude_estabelecimento
       WHERE operadora_saude_id = ? AND estabelecimento_id = ? AND excluido_em IS NULL
-        AND vigencia_inicio <= CURRENT_DATE AND (vigencia_fim IS NULL OR vigencia_fim >= CURRENT_DATE)`,
+        AND vigencia_inicio <= ${HOJE_SQL} AND (vigencia_fim IS NULL OR vigencia_fim >= ${HOJE_SQL})`,
     [operadora, estabelecimento ?? 0],
   );
   if (!r) throw inexistente('A operadora');
@@ -178,7 +179,7 @@ export abstract class BasePortaOperadoraPropria<G> {
 
   async relogio(c: ContextoPorta): Promise<{ hoje: string; agora: string }> {
     const r = await this.ler(c, (l) =>
-      l.uma<{ hoje: unknown; agora: unknown }>('SELECT CURRENT_DATE AS hoje, NOW() AS agora'),
+      l.uma<{ hoje: unknown; agora: unknown }>(`SELECT ${HOJE_SQL} AS hoje, NOW() AS agora`),
     );
     return { hoje: data(r?.hoje) ?? '', agora: instante(r?.agora) ?? '' };
   }

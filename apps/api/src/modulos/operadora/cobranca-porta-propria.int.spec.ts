@@ -15,8 +15,10 @@ import {
   SEM_BANCO,
   trilhaTela,
 } from './infra/massa-operadora.spec-util.js';
+import { hojeNoFuso } from '../exames/relogio.js';
+import { HOJE_SQL } from './dia-do-hospital-sql.js';
 
-const VENCE = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
+const VENCE = hojeNoFuso(new Date(Date.now() + 10 * 86_400_000));
 
 describe.skipIf(SEM_BANCO)('porta própria da cobrança da operadora (MariaDB, cliente f22_o2)', () => {
   let nucleo: NucleoProprio;
@@ -64,7 +66,7 @@ describe.skipIf(SEM_BANCO)('porta própria da cobrança da operadora (MariaDB, c
   const vencer = (id: number, dias: number) =>
     nucleo.escrever({ cliente: CLIENTE, correlacao: 'vencer-teste' }, (e) =>
       e.executar(
-        'UPDATE fatura_plano SET data_emissao = CURRENT_DATE - INTERVAL ? DAY, data_vencimento = CURRENT_DATE - INTERVAL ? DAY, data_vencimento_original = CURRENT_DATE - INTERVAL ? DAY WHERE id = ?',
+        `UPDATE fatura_plano SET data_emissao = ${HOJE_SQL} - INTERVAL ? DAY, data_vencimento = ${HOJE_SQL} - INTERVAL ? DAY, data_vencimento_original = ${HOJE_SQL} - INTERVAL ? DAY WHERE id = ?`,
         [dias + 5, dias, dias, id],
       ),
     );
@@ -323,7 +325,7 @@ describe.skipIf(SEM_BANCO)('porta própria da cobrança da operadora (MariaDB, c
     await vencer(a.id, 70);
     await vencer(b.id, 40);
     const hoje = (await porta.relogio(contexto(m))).hoje;
-    const em = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+    const em = hojeNoFuso(new Date(Date.now() - 86_400_000));
     const n = await porta.gravar(
       contexto(m),
       trilhaTela(m, 'fatura_plano', 'operadora.cobranca.notificada'),
@@ -392,7 +394,7 @@ describe.skipIf(SEM_BANCO)('porta própria da cobrança da operadora (MariaDB, c
     await vencer(a.id, 40);
     await vencer(c.id, 5);
     const hoje = (await porta.relogio(contexto(m))).hoje;
-    const em = new Date(Date.now() - 10 * 86_400_000).toISOString().slice(0, 10);
+    const em = hojeNoFuso(new Date(Date.now() - 10 * 86_400_000));
     const notificar = (data: string) =>
       porta.gravar(
         contexto(m),
@@ -409,7 +411,7 @@ describe.skipIf(SEM_BANCO)('porta própria da cobrança da operadora (MariaDB, c
           })),
         }),
       );
-    const futura = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
+    const futura = hojeNoFuso(new Date(Date.now() + 2 * 86_400_000));
     expect(await notificar(futura).catch((x: unknown) => codigoDe(x))).toBe('notificacao-data-futura');
     const n = await notificar(em);
     expect(n.cobrancas).toBe(1);

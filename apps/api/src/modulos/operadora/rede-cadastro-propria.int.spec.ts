@@ -24,9 +24,10 @@ import {
 import { PortaRedeCadastroPropria } from './rede-cadastro-propria.js';
 import type { CamposPrestador, GravacaoRede, GravadorRede } from './rede-porta.js';
 import { PortaRedeOperadoraPropria } from './rede-porta-propria.js';
+import { hojeNoFuso } from '../exames/relogio.js';
 
 const COD = 'C2118';
-const daqui = (dias: number) => new Date(Date.now() + dias * 86_400_000).toISOString().slice(0, 10);
+const daqui = (dias: number) => hojeNoFuso(new Date(Date.now() + dias * 86_400_000));
 const campos = (nome: string, extra: Partial<CamposPrestador> = {}): CamposPrestador => ({
   nome,
   nomeFantasia: null,

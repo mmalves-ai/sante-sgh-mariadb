@@ -25,6 +25,7 @@ import {
   servicoNoBanco,
   sessao,
 } from './infra/copia.spec-util.js';
+import { hojeNoFuso } from '../exames/relogio.js';
 
 let nucleo: NucleoProprio | null = null;
 let massa: MassaBase | null = null;
@@ -141,7 +142,7 @@ afterAll(async () => {
   await nucleo.encerrar();
 });
 
-const hojeIso = () => new Date().toISOString().slice(0, 10);
+const hojeIso = () => hojeNoFuso();
 const declaracaoBase = () => ({
   questionario,
   preenchidaEm: hojeIso(),

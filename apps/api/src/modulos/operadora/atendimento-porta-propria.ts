@@ -76,6 +76,7 @@ import { LIMITE_PAGINA_PROTOCOLOS } from './dados-portas.js';
 import type { ContextoGravacaoOperadora } from './contexto-gravacao.js';
 import type { PortaOperadora } from './porta.js';
 import type { PortaRedeOperadora, Prestador } from './rede-porta.js';
+import { HOJE_SQL, diaNoHospital } from './dia-do-hospital-sql.js';
 
 export const TABELAS_ATENDIMENTO = [
   'protocolo_beneficiario',
@@ -296,6 +297,9 @@ function contaDaLinha(x: Linha): DadosAcessoPortalPrestador {
   };
 }
 
+/** O instante UTC que o serviço manda, com ou sem o fuso escrito (não depende do fuso do processo). */
+const emUtc = (v: string): Date => new Date(/Z$|[+-]\d{2}:\d{2}$/.test(v) ? v : `${v}Z`);
+
 export class PortaAtendimentoOperadoraPropria
   extends BasePortaOperadoraPropria<GravadorAtendimento>
   implements PortaAtendimentoOperadora
@@ -423,7 +427,7 @@ export class PortaAtendimentoOperadoraPropria
                 SUM(situacao = 'respondido' AND escrita_pedida_em IS NOT NULL AND escrita_enviada_em IS NULL) AS escrita,
                 (SELECT COUNT(*) FROM protocolo_beneficiario_resposta r JOIN protocolo_beneficiario x
                     ON x.id = r.protocolo_beneficiario_id
-                  WHERE x.estabelecimento_id = ? AND DATE(r.criado_em) = CURRENT_DATE) AS hoje
+                  WHERE x.estabelecimento_id = ? AND ${diaNoHospital('r.criado_em')} = ${HOJE_SQL}) AS hoje
            FROM protocolo_beneficiario WHERE estabelecimento_id = ? AND excluido_em IS NULL`,
         [c.estabelecimento ?? 0, c.estabelecimento ?? 0],
       );
@@ -1212,7 +1216,7 @@ export class PortaAtendimentoOperadoraPropria
       async tentativaPortal(t) {
         // O banco decide o contador numa soma atômica (pedidos simultâneos não se perdem). No MariaDB o SET avalia da
         // esquerda para a direita: o bloqueio olha o contador antigo antes de ele ser zerado.
-        const agora = new Date(t.agora);
+        const agora = emUtc(t.agora);
         const daOperadora = `AND EXISTS (SELECT 1 FROM operadora_saude_estabelecimento oe
                  WHERE oe.operadora_saude_id = conta_portal_prestador.operadora_saude_id
                    AND oe.estabelecimento_id = ? AND oe.excluido_em IS NULL)`;
@@ -1230,7 +1234,7 @@ export class PortaAtendimentoOperadoraPropria
                       tentativas_falhas = IF(tentativas_falhas + 1 >= ?, 0, LEAST(99, tentativas_falhas + 1)),
                       versao = versao + 1
                 WHERE id = ? AND situacao = 'ativa' AND excluido_em IS NULL ${daOperadora}`,
-              [t.limite, new Date(t.bloqueioAte), t.limite, t.id, est],
+              [t.limite, emUtc(t.bloqueioAte), t.limite, t.id, est],
             );
         return { id: t.id, alteradas };
       },

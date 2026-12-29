@@ -20,9 +20,10 @@ import {
   trilhaTela,
 } from './infra/massa-operadora.spec-util.js';
 import { PortaRegrasFranquiaPropria, type RegraFranquiaCadastro } from './regras-franquia-propria.js';
+import { hojeNoFuso } from '../exames/relogio.js';
 
 const COD = `${P}-FL`;
-const hoje = new Date().toISOString().slice(0, 10);
+const hoje = hojeNoFuso();
 const competencia = hoje.slice(0, 7);
 const vencimento = `${competencia}-28`;
 

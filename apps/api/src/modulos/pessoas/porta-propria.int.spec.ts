@@ -13,7 +13,7 @@ import { resolve } from 'node:path';
 import { type ContextoNucleo, type Escritor, NucleoProprio } from '@sgh/nucleo';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CifraCpf } from './cifra-cpf.js';
-import type { GravadorPessoas } from './porta.js';
+import { type GravadorPessoas, setoresDaEscala } from './porta.js';
 import { PortaPessoasPropria } from './porta-propria.js';
 
 const CLIENTE = process.env['SGH_CLIENTE_TESTE']?.trim() || 'f22_o3';
@@ -297,6 +297,27 @@ describe.skipIf(SEM_BANCO)('porta própria da gestão de pessoas (MariaDB, clien
       }
     });
     await nucleo?.encerrar();
+  });
+
+  it('os setores da escala são os setores funcionais do estabelecimento (o que a escala grava), não as unidades', async () => {
+    const ctx = {
+      cliente: CLIENTE,
+      estabelecimento: m.est,
+      usuario: m.usuario,
+      correlacao: 't-setores-escala',
+    };
+    const nome = `SETOR ESCALA ${SUFIXO}`;
+    const id = await nucleo.escrever(ctx, (e) =>
+      e.inserir(
+        "INSERT INTO setor_funcional (estabelecimento_id, codigo, nome, tipo, ativo, criado_em) VALUES (?, ?, ?, 'assistencial', TRUE, ?)",
+        [m.est, `E${SUFIXO}`, nome, new Date()],
+      ),
+    );
+    try {
+      expect(await setoresDaEscala(porta, ctx as never)).toContainEqual({ codigo: Number(id), nome });
+    } finally {
+      await nucleo.escrever(ctx, (e) => e.executar('DELETE FROM setor_funcional WHERE id = ?', [id]));
+    }
   });
 
   it('lê o vínculo do estabelecimento da sessão, pelo CPF (HMAC) e na lista; outro estabelecimento não', async () => {
@@ -621,11 +642,21 @@ describe.skipIf(SEM_BANCO)('porta própria da gestão de pessoas (MariaDB, clien
     await nucleo.escrever({ cliente: CLIENTE, correlacao: `massa-dep-v-${SUFIXO}` }, (e) =>
       e.executar("UPDATE dependente SET data_inicio_dependencia = '2025-01-01' WHERE id = ?", [anterior]),
     );
-    const versao = (desde: string, extra: Record<string, unknown> = {}) =>
-      porta.gravarSgh(ctx(m, m.rh), trilhaDe(m, m.rh, 'dependente'), (g) =>
+    const versaoNoBanco = async () =>
+      Number(
+        (
+          await nucleo.lerSomente({ cliente: CLIENTE, correlacao: 'conf-dep-v' }, (l) =>
+            l.uma<{ versao: number }>('SELECT versao FROM dependente WHERE id = ?', [anterior]),
+          )
+        )?.versao,
+      );
+    const versao = async (desde: string, extra: Record<string, unknown> = {}) => {
+      const versaoLida = await versaoNoBanco();
+      return porta.gravarSgh(ctx(m, m.rh), trilhaDe(m, m.rh, 'dependente'), (g) =>
         g.versionarDependente({
           vinculo: m.vinculo,
           anterior,
+          versaoLida,
           desde,
           motivo: 'Correção do tipo de dependente pela certidão',
           nome: `DEPENDENTE SINTETICO ALTERADO ${SUFIXO}`,
@@ -639,6 +670,7 @@ describe.skipIf(SEM_BANCO)('porta própria da gestão de pessoas (MariaDB, clien
           ...extra,
         } as Parameters<GravadorPessoas['versionarDependente']>[0]),
       );
+    };
     // A alteração não vale antes da versão em vigor; vínculo de outro estabelecimento não acha.
     expect(await codigo(versao('2024-12-31'))).toBe('desde-antes-da-versao');
     // No mesmo dia do início corrige a própria versão, sem abrir outra (o dependente incluído hoje se corrige hoje).
@@ -654,6 +686,10 @@ describe.skipIf(SEM_BANCO)('porta própria da gestão de pessoas (MariaDB, clien
         ),
       ),
     ).toMatchObject({ sf: 1, fim: null, ant: null });
+    // Quem leu antes da gravação de outra pessoa não a desfaz, nem no mesmo dia nem com versão nova.
+    const antiga = (await versaoNoBanco()) - 1;
+    expect(await codigo(versao('2025-01-01', { versaoLida: antiga }))).toBe('desatualizado');
+    expect(await codigo(versao('2026-03-01', { versaoLida: antiga }))).toBe('desatualizado');
     expect(await codigo(versao('2026-03-01', { vinculo: m.vinculo2 }))).toBe('desatualizado');
     const nova = Number(await versao('2026-03-01'));
     const linhas = await nucleo.lerSomente({ cliente: CLIENTE, correlacao: 'conf-dep-v' }, (l) =>

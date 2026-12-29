@@ -217,10 +217,10 @@ export function permissaoDoItemDeMenu(subitem: SubitemDominio): string | null {
  * administrador da plataforma.
  */
 export function permissoesQueValem(
-  d: Pick<DominioDeclarado, 'modulo' | 'recurso' | 'subitem'>,
+  d: Pick<DominioDeclarado, 'modulo' | 'recurso' | 'subitem' | 'estrutura'>,
   acao: AcaoDominio,
 ): readonly string[] {
-  const propria = permissaoDoDominio(d, acao);
+  const propria = d.estrutura?.permissoes?.[acao] ?? permissaoDoDominio(d, acao);
   if (CODIGOS_DO_CATALOGO.has(propria)) return [propria];
   const doMenu = acao === 'ler' ? permissaoDoItemDeMenu(d.subitem) : null;
   return [propria, `config.dominioAuxiliar.${acao}`, ...(doMenu ? [doMenu] : [])];
@@ -420,7 +420,8 @@ function declararEstrutura(
   recursoDe: (tabela: string) => string,
 ): DominioDeclarado | null {
   const porNome = new Map(colunas.map((x) => [x.coluna, x]));
-  if (![...(c.semCodigo ? [] : ['codigo']), 'ativo', 'versao'].every((x) => porNome.has(x))) return null;
+  const situacao = c.situacaoPorExclusao ? 'excluido_em' : 'ativo';
+  if (![...(c.semCodigo ? [] : ['codigo']), situacao, 'versao'].every((x) => porNome.has(x))) return null;
   const est = porNome.get('estabelecimento_id');
   const campos = Object.entries(c.campos).flatMap(([coluna, x]): CampoDominio[] => {
     const meta = porNome.get(coluna);
@@ -431,6 +432,7 @@ function declararEstrutura(
         ...base,
         rotulo: x.rotulo,
         naLista: coluna === 'codigo' || x.naLista === true,
+        ...(x.obrigatorio ? { obrigatorio: true } : {}),
         ...(x.valores ? { tipo: 'letra' as const, valores: [...x.valores] } : {}),
         ...(x.minimo !== undefined ? { minimo: x.minimo } : {}),
         ...(x.maximo !== undefined ? { maximo: x.maximo } : {}),
@@ -448,7 +450,7 @@ function declararEstrutura(
     campos,
     porEstabelecimento: est !== undefined,
     estabelecimentoObrigatorio: est !== undefined && !est.nulo,
-    exclusaoLogica: porNome.has('excluido_em'),
+    exclusaoLogica: !c.situacaoPorExclusao && porNome.has('excluido_em'),
     colunaNome: camelo(c.colunaNome ?? (porNome.has('nome') ? 'nome' : 'descricao')),
     estrutura: c,
   };

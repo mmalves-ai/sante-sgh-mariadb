@@ -49,6 +49,7 @@ import {
   texto,
   textoObrigatorio,
 } from './apoio-banco.js';
+import { HOJE_SQL } from './dia-do-hospital-sql.js';
 
 export const PORTA_TROCA_TISS = Symbol('PORTA_TROCA_TISS_OPERADORA');
 
@@ -274,7 +275,7 @@ export class PortaTrocaTissPropria {
             [est, prestador, sequencial],
           )
         : null;
-      const hoje = await l.uma('SELECT CURRENT_DATE() AS hoje');
+      const hoje = await l.uma(`SELECT ${HOJE_SQL} AS hoje`);
       const tipos = await l.consultar(
         "SELECT id, codigo FROM tipo_guia_plano WHERE codigo IN ('sp_sadt', 'internacao') AND ativo = TRUE",
       );
@@ -388,7 +389,7 @@ export class PortaTrocaTissPropria {
     return this.ler(c, async (l) => {
       const linhas = await l.consultar(
         `SELECT id, codigo_tuss, descricao FROM motivo_glosa
-          WHERE vigencia_inicio <= CURRENT_DATE() AND (vigencia_fim IS NULL OR vigencia_fim >= CURRENT_DATE())
+          WHERE vigencia_inicio <= ${HOJE_SQL} AND (vigencia_fim IS NULL OR vigencia_fim >= ${HOJE_SQL})
           ORDER BY codigo_tuss LIMIT 500`,
       );
       return linhas.map((x) => ({
@@ -507,7 +508,7 @@ export class PortaTrocaTissPropria {
       trilha,
       async (tx, est) => {
         if (!t.prestador) throw naoEncontrado('O prestador');
-        const hoje = dataIso((await tx.uma('SELECT CURRENT_DATE() AS hoje'))?.['hoje'])!;
+        const hoje = dataIso((await tx.uma(`SELECT ${HOJE_SQL} AS hoje`))?.['hoje'])!;
         const prefixo = protocoloDaTroca(hoje, 1).slice(0, 6);
         const n = await tx.uma(
           'SELECT COUNT(*) AS n FROM cancelamento_guia_recebido WHERE operadora_saude_id = ? AND protocolo LIKE ?',

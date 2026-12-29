@@ -22,9 +22,10 @@ import {
   SEM_BANCO,
   trilhaTela,
 } from './infra/massa-operadora.spec-util.js';
+import { hojeNoFuso } from '../exames/relogio.js';
 
 const COD = `${P}-P08A`;
-const hoje = new Date().toISOString().slice(0, 10);
+const hoje = hojeNoFuso();
 const competencia = hoje.slice(0, 7);
 const vencimento = `${competencia}-28`;
 

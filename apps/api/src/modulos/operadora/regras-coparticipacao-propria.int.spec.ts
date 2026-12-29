@@ -20,9 +20,10 @@ import {
   trilhaTela,
 } from './infra/massa-operadora.spec-util.js';
 import { PortaRegrasCoparticipacaoPropria } from './regras-coparticipacao-propria.js';
+import { hojeNoFuso } from '../exames/relogio.js';
 
 const COD = `${P}-RC`;
-const hoje = new Date().toISOString().slice(0, 10);
+const hoje = hojeNoFuso();
 const competencia = hoje.slice(0, 7);
 
 describe.skipIf(SEM_BANCO)('regras de coparticipação por escopo (MariaDB, cliente f22_o2)', () => {
@@ -228,7 +229,7 @@ describe.skipIf(SEM_BANCO)('regras de coparticipação por escopo (MariaDB, clie
     expect(
       await recusada(porta.encerrar(contexto(m), r!.id, { versao: r!.versao, fim: '2019-12-31' }, trilha())),
     ).toBe('fim-antes-do-inicio');
-    const ontem = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+    const ontem = hojeNoFuso(new Date(Date.now() - 86_400_000));
     const g = await porta.encerrar(contexto(m), r!.id, { versao: r!.versao, fim: ontem }, trilha());
     expect(g.versao).toBe(r!.versao + 1);
     const [linha] = await ler('SELECT vigencia_fim, ativo FROM regra_coparticipacao WHERE id = ?', [r!.id]);

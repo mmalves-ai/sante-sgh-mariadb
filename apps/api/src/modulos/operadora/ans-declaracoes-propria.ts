@@ -56,6 +56,7 @@ import {
   texto,
   textoObrigatorio,
 } from './apoio-banco.js';
+import { HOJE_SQL } from './dia-do-hospital-sql.js';
 
 export const PORTA_DECLARACOES_ANS = Symbol('PORTA_DECLARACOES_ANS_OPERADORA');
 
@@ -220,7 +221,7 @@ export class PortaDeclaracoesAnsPropria {
       entrada: esquemaEntrada,
       acao: 'operacao',
       gravar: async (tx, e) => {
-        const h = await tx.uma<{ hoje: unknown }>('SELECT CURRENT_DATE AS hoje');
+        const h = await tx.uma<{ hoje: unknown }>(`SELECT ${HOJE_SQL} AS hoje`);
         const arq = typeof e['arquivo'] === 'number' ? e['arquivo'] : null;
         return fn(tx, est, dataIso(h?.['hoje']) ?? new Date().toISOString().slice(0, 10), arq);
       },
@@ -649,7 +650,7 @@ export class PortaDeclaracoesAnsPropria {
   async gerarDmed(c: ContextoPorta, op: number, x: EntradaDmed, trilha: Trilha) {
     const dados = await this.ler(c, async (l, est) => {
       await PortaDeclaracoesAnsPropria.operadoraDoEst(l, est, op);
-      const h = await l.uma<{ hoje: unknown }>('SELECT CURRENT_DATE AS hoje');
+      const h = await l.uma<{ hoje: unknown }>(`SELECT ${HOJE_SQL} AS hoje`);
       const opr = await l.uma(
         `SELECT o.registro_ans, pj.cnpj, pj.razao_social FROM operadora_saude o
            LEFT JOIN pessoa_juridica pj ON pj.id = o.pessoa_juridica_id WHERE o.id = ?`,

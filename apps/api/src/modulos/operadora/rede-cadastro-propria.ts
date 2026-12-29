@@ -55,6 +55,7 @@ import {
   texto,
   textoObrigatorio,
 } from './apoio-banco.js';
+import { HOJE_SQL } from './dia-do-hospital-sql.js';
 
 export const PORTA_REDE_CADASTRO = Symbol('PORTA_REDE_CADASTRO_OPERADORA');
 
@@ -164,7 +165,7 @@ interface PrestadorBase {
 async function lerPrestador(l: Leitor, est: number, id: number): Promise<PrestadorBase | null> {
   const p = await l.uma(
     `SELECT id, nome, pessoa, classificacao,
-            (situacao = 'credenciado' OR (situacao = 'descredenciado' AND descredenciado_em > CURRENT_DATE)) AS credenciado
+            (situacao = 'credenciado' OR (situacao = 'descredenciado' AND descredenciado_em > ${HOJE_SQL})) AS credenciado
        FROM prestador_rede WHERE id = ? AND estabelecimento_id = ? AND excluido_em IS NULL`,
     [id, est],
   );
@@ -332,7 +333,7 @@ export class PortaRedeCadastroPropria {
       async (l) => {
         const est = await estabelecimentoDaSessao(c, l);
         if (est === null) throw semEstabelecimento();
-        const h = await l.uma<{ hoje: unknown }>('SELECT CURRENT_DATE AS hoje');
+        const h = await l.uma<{ hoje: unknown }>(`SELECT ${HOJE_SQL} AS hoje`);
         return fn(l, est, dataIso(h?.['hoje']) ?? new Date().toISOString().slice(0, 10));
       },
     );
@@ -352,7 +353,7 @@ export class PortaRedeCadastroPropria {
       entrada: esquemaEntrada,
       acao: 'operacao',
       gravar: async (tx) => {
-        const h = await tx.uma<{ hoje: unknown }>('SELECT CURRENT_DATE AS hoje');
+        const h = await tx.uma<{ hoje: unknown }>(`SELECT ${HOJE_SQL} AS hoje`);
         return fn(tx, est, dataIso(h?.['hoje']) ?? new Date().toISOString().slice(0, 10));
       },
       alvo: (_e, r) => ({ tabela, id: r.id }),

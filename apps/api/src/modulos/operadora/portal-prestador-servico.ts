@@ -7,7 +7,6 @@
 // duplo), expira sozinha e nunca vale nas telas internas: dá a permissão `operadora.portal.acessar` só às funções que o
 // credenciamento liberou, sempre sobre o prestador da conta (nada vem da tela sobre quem é o prestador). Tudo exige a
 // chave `operadora.portalPrestador`; pedir e cancelar autorização exigem também a `operadora.autorizacao`.
-import { instanteNoFuso } from '../exames/relogio.js';
 import { createHash, randomBytes } from 'node:crypto';
 import {
   type AbrirProtocoloPortalEntrada,
@@ -142,7 +141,8 @@ const prestadorDescredenciado = (): ErroProblema =>
     { codigo: 'prestador-descredenciado' },
   );
 
-const iso = (d: Date) => instanteNoFuso(d);
+/** O instante em UTC, como a porta guarda e devolve o bloqueio (o dia do hospital é o de `porta.relogio`). */
+const iso = (d: Date) => d.toISOString().slice(0, 19);
 
 export class ServicoPortalPrestador {
   private readonly sessoes = new Map<string, SessaoPortalPrestadorInterna>();
@@ -334,8 +334,11 @@ export class ServicoPortalPrestador {
         'O cadastro do segundo fator não está configurado neste ambiente.',
       );
     const resumo = sha256(e.codigo);
-    const a = await this.porta.acessoParaEntrada(this.c(hospital), { ativacaoResumo: resumo });
-    const agora = iso(this.agora());
+    // A validade foi gravada pelo relógio da porta: a comparação usa o mesmo.
+    const [a, { agora }] = await Promise.all([
+      this.porta.acessoParaEntrada(this.c(hospital), { ativacaoResumo: resumo }),
+      this.porta.relogio(this.c(hospital)),
+    ]);
     if (
       !a ||
       a.login !== e.login ||

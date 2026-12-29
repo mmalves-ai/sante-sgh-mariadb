@@ -125,6 +125,8 @@ describe('CRUD genérico (regras 2, 3 e 4)', () => {
       'motivoExclusaoRegistro:agenda',
       'procedencia:agenda',
       'acaoSistema:hotelaria',
+      'tipoRubrica:hotelaria',
+      'tipoReferenciaRubrica:hotelaria',
       'oidIcp:assinaturaCadastros',
       'tipoCertificado:assinaturaCadastros',
     ]);

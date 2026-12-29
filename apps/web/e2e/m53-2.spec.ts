@@ -97,9 +97,11 @@ test.describe('folha de pagamento, fatia F1: rubricas, incidências e tabelas le
       await expect(dialogo).toHaveCount(0);
     }
     await semViolacaoAxe(page, '/pessoas/folha/rubricas (cadastro das rubricas)');
-    // Os cadastros da folha que já eram do M14 (as 12 migrar-crud da ficha) também estão na aba.
-    await escolher(page.getByTestId('rubricas-cadastro'), { rotulo: 'Condições do funcionário' });
-    await expect(page.getByTestId('tela-dominio-pessoas.condicaoFuncionario')).toBeVisible({
+    // As incidências de cada rubrica também estão na aba.
+    await escolher(page.getByTestId('rubricas-cadastro'), {
+      rotulo: 'Incidências das rubricas (INSS, IRRF, FGTS, sindical)',
+    });
+    await expect(page.getByTestId('tela-dominio-pessoas.incidenciaRubrica')).toBeVisible({
       timeout: 30_000,
     });
     await expect(page.getByTestId('tabela-dominio')).toBeVisible({ timeout: 30_000 });

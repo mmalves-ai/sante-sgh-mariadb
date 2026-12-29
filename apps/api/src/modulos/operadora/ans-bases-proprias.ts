@@ -7,6 +7,7 @@
 // filtrando pelo estabelecimento da sessão. O complemento do beneficiário (CCO, município do endereço do cadastro,
 // cobertura parcial temporária) é o do próprio banco (o mesmo da leitura `complementoSib` da porta própria).
 // Sem a porta de contas ou de cobrança (montagem parcial), a base correspondente sai vazia, como na memória.
+import { hojeNoFuso } from '../exames/relogio.js';
 import type { ContextoAns } from './ans-porta.js';
 import type { PortaCobrancaOperadora } from './cobranca-porta.js';
 import type { PortaContasOperadora } from './contas-porta.js';
@@ -287,7 +288,8 @@ export class BasesAnsProprias {
     for (const k of await this.contasDa(c, operadora)) {
       if (k.situacao !== 'analisada' && k.situacao !== 'paga') continue;
       const ficha = await contas.conta(c, k.id);
-      const dia = (ficha?.analisadaEm ?? '').slice(0, 10);
+      // A porta das contas devolve o instante em UTC; o período do monitoramento é em dias do hospital.
+      const dia = ficha?.analisadaEm ? hojeNoFuso(new Date(`${ficha.analisadaEm}Z`)) : '';
       if (!dia || dia < inicio || dia > fim) continue;
       const itens = await contas.itens(c, k.id);
       for (const g of await contas.guias(c, k.id)) {

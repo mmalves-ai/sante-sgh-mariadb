@@ -105,6 +105,7 @@ import {
   TIPO_VIGENCIA,
   vinculoDoGrau,
 } from './vocabulario-banco.js';
+import { HOJE_SQL } from './dia-do-hospital-sql.js';
 
 /** Tabelas que as gravações da F1 escrevem (a transação recusa as outras). */
 export const TABELAS_OPERADORA = [
@@ -220,7 +221,7 @@ const operadoraDaLinha = (x: Linha): Operadora => ({
 /** A operadora principal do estabelecimento (vigente; a principal primeiro): dona dos produtos dele. */
 const SQL_OPERADORA_PRINCIPAL = `(SELECT oe.operadora_saude_id FROM operadora_saude_estabelecimento oe
    WHERE oe.estabelecimento_id = ? AND oe.excluido_em IS NULL
-   ORDER BY (oe.vigencia_fim IS NULL OR oe.vigencia_fim >= CURRENT_DATE) DESC, oe.principal DESC, oe.vigencia_inicio DESC,
+   ORDER BY (oe.vigencia_fim IS NULL OR oe.vigencia_fim >= ${HOJE_SQL}) DESC, oe.principal DESC, oe.vigencia_inicio DESC,
             oe.id DESC LIMIT 1)`;
 
 const SELECT_PRODUTO = `
@@ -938,7 +939,7 @@ export class GravadorOperadoraBanco implements GravadorOperadora {
 
   private async hoje(): Promise<string> {
     if (this.hojeLido) return this.hojeLido;
-    const r = await this.tx.uma<{ hoje: unknown }>('SELECT CURRENT_DATE AS hoje');
+    const r = await this.tx.uma<{ hoje: unknown }>(`SELECT ${HOJE_SQL} AS hoje`);
     this.hojeLido = dataIso(r?.['hoje']) ?? new Date().toISOString().slice(0, 10);
     return this.hojeLido;
   }
@@ -1183,7 +1184,7 @@ export class GravadorOperadoraBanco implements GravadorOperadora {
       alvo = await this.exigirId(
         `SELECT id FROM segmentacao_assistencial
           WHERE inclui_ambulatorial = ? AND inclui_hospitalar = ? AND inclui_obstetricia = ? AND inclui_odontologia = ?
-            AND plano_referencia = ? AND vigencia_inicio <= CURRENT_DATE AND (vigencia_fim IS NULL OR vigencia_fim >= CURRENT_DATE)
+            AND plano_referencia = ? AND vigencia_inicio <= ${HOJE_SQL} AND (vigencia_fim IS NULL OR vigencia_fim >= ${HOJE_SQL})
           ORDER BY id LIMIT 1`,
         [s.amb, s.hosp, s.obst, s.odonto, s.referencia],
         'segmentações assistenciais',

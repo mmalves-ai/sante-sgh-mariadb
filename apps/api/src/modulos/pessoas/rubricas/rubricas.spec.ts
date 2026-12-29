@@ -14,6 +14,7 @@ import {
 import { corpo } from '../../exames/public-api.js';
 import { PortaRubricasPropria, portaRubricasIndisponivel } from './porta-rubricas-propria.js';
 import { PortaRubricasMemoria } from './porta-rubricas-memoria.js';
+import { fonteDominiosMemoria } from '../../config/public-api.js';
 import {
   esquemaFiltroRubricas,
   esquemaFiltroTabelasLegais,
@@ -119,7 +120,11 @@ describe('apoio e gravação (POL-3)', () => {
     expect(a.naturezas.length).toBeGreaterThan(0);
     expect(a.gravacaoLigada).toBe(false);
     expect(a.motivoDesligada).toMatch(/configuração/);
-    expect(a.cadastros).toEqual(CADASTROS_RUBRICAS);
+    expect(a.cadastros).toEqual([
+      ...CADASTROS_RUBRICAS,
+      'pessoas.incidenciaRubrica',
+      'pessoas.faixaTabelaLegal',
+    ]);
     expect(CADASTROS_RUBRICAS).toContain('pessoas.rubrica');
     expect(CADASTROS_RUBRICAS).toContain('pessoas.tabelaLegalFolha');
     // As 12 migrar-crud da folha (ficha, seção 5): 8 do M53 e 4 que já eram cadastro do M14; as rubricas primeiro.
@@ -151,10 +156,10 @@ describe('apoio e gravação (POL-3)', () => {
     const so370 = await montar(true).apoioTela(sessao((c) => c.startsWith('pessoas.tabelaLegalFolha.')));
     expect(so370.lerRubricas).toBe(false);
     expect(so370.tabelaLegal.ler).toBe(true);
-    expect(so370.cadastros).toEqual(['pessoas.tabelaLegalFolha']);
+    expect(so370.cadastros).toEqual(['pessoas.tabelaLegalFolha', 'pessoas.faixaTabelaLegal']);
     const soEventos = await montar(true).apoioTela(sessao((c) => c === 'pessoas.rubrica.ler'));
     expect([soEventos.lerRubricas, soEventos.tabelaLegal.ler]).toEqual([true, false]);
-    expect(soEventos.cadastros).toEqual(['pessoas.rubrica']);
+    expect(soEventos.cadastros).toEqual(['pessoas.rubrica', 'pessoas.incidenciaRubrica']);
   });
   it('cadastro que o banco do cliente não tem não é oferecido (abria com "Domínio não encontrado")', async () => {
     const servico = (noBanco: string[]) =>
@@ -170,6 +175,23 @@ describe('apoio e gravação (POL-3)', () => {
       'pessoas.rubrica',
     ]);
     expect((await servico([]).apoioTela(sessao())).cadastros).toEqual([]);
+  });
+  it('com o catálogo do próprio sistema, a rubrica, as incidências, a tabela legal e as faixas têm cadastro', async () => {
+    const catalogo = await fonteDominiosMemoria().catalogo();
+    const servico = new ServicoRubricas(
+      new PortaRubricasMemoria(),
+      new RegistradorTrilhaMemoria(),
+      null,
+      null,
+      Date.now,
+      async () => new Set(catalogo.map((d) => `${d.modulo}.${d.recurso}`)),
+    );
+    expect((await servico.apoioTela(sessao())).cadastros).toEqual([
+      'pessoas.rubrica',
+      'pessoas.tabelaLegalFolha',
+      'pessoas.incidenciaRubrica',
+      'pessoas.faixaTabelaLegal',
+    ]);
   });
   it('os domínios ficam em cache curto por estabelecimento', async () => {
     const porta = new PortaRubricasMemoria();

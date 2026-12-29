@@ -79,7 +79,7 @@ describe('rubricas pela HTTP', () => {
       const a = (await app.inject({ method: 'GET', url: ROTAS[0], headers: { cookie } })).json();
       expect(a.lerRubricas).toBe(false);
       expect(a.tabelaLegal.ler).toBe(true);
-      expect(a.cadastros).toEqual(['pessoas.tabelaLegalFolha']);
+      expect(a.cadastros).toEqual(['pessoas.tabelaLegalFolha', 'pessoas.faixaTabelaLegal']);
     });
   });
 });

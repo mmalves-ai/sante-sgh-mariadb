@@ -61,6 +61,7 @@ import {
 } from './dados-portas.js';
 import type { PortaOperadora } from './porta.js';
 import type { PortaRedeOperadora, Prestador } from './rede-porta.js';
+import { HOJE_SQL } from './dia-do-hospital-sql.js';
 
 export const TABELAS_CONTAS = [
   'lote_conta_recebida',
@@ -206,7 +207,7 @@ export class PortaContasOperadoraPropria
   }
 
   private async hojeDo(l: Leitor): Promise<string> {
-    return data((await l.uma<{ hoje: unknown }>('SELECT CURRENT_DATE AS hoje'))?.hoje) ?? '';
+    return data((await l.uma<{ hoje: unknown }>(`SELECT ${HOJE_SQL} AS hoje`))?.hoje) ?? '';
   }
 
   // ---- apoio ----
@@ -278,7 +279,7 @@ export class PortaContasOperadoraPropria
       l.consultar(
         `SELECT m.id, m.descricao, m.permite_reapresentacao, m.grupo_motivo_glosa_id, g.descricao AS grupo
            FROM motivo_glosa m LEFT JOIN grupo_motivo_glosa g ON g.id = m.grupo_motivo_glosa_id
-          WHERE m.vigencia_inicio <= CURRENT_DATE AND (m.vigencia_fim IS NULL OR m.vigencia_fim >= CURRENT_DATE)
+          WHERE m.vigencia_inicio <= ${HOJE_SQL} AND (m.vigencia_fim IS NULL OR m.vigencia_fim >= ${HOJE_SQL})
           ORDER BY m.codigo_tuss`,
       ),
     );
@@ -316,7 +317,7 @@ export class PortaContasOperadoraPropria
       cond.push('l.situacao = ?');
       p.push(f.situacao);
     }
-    if (f.vencidas) cond.push("l.situacao IN ('recebida','analisada') AND l.prazo_pagamento < CURRENT_DATE");
+    if (f.vencidas) cond.push(`l.situacao IN ('recebida','analisada') AND l.prazo_pagamento < ${HOJE_SQL}`);
     if (f.recursos)
       cond.push(
         `EXISTS (SELECT 1 FROM recurso_glosa_recebido r WHERE r.lote_conta_recebida_id = l.id AND ${RECURSO_PENDENTE})`,
@@ -377,7 +378,7 @@ export class PortaContasOperadoraPropria
     return this.ler(c, async (l) => {
       const t = await l.uma(
         `SELECT SUM(situacao = 'recebida') AS em_analise, SUM(situacao = 'analisada') AS a_pagar,
-                SUM(situacao IN ('recebida','analisada') AND prazo_pagamento < CURRENT_DATE) AS vencidas,
+                SUM(situacao IN ('recebida','analisada') AND prazo_pagamento < ${HOJE_SQL}) AS vencidas,
                 COALESCE(SUM(CASE WHEN situacao = 'recebida' THEN valor_apresentado END), 0) AS valor_em_analise,
                 COALESCE(SUM(CASE WHEN situacao = 'analisada' THEN valor_liberado END), 0) AS valor_a_pagar
            FROM lote_conta_recebida WHERE estabelecimento_id = ? AND excluido_em IS NULL`,

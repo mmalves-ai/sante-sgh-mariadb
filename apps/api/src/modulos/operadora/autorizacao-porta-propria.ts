@@ -81,6 +81,8 @@ import {
 } from './dados-portas.js';
 import type { PortaOperadora } from './porta.js';
 import type { PortaRedeOperadora, Prestador } from './rede-porta.js';
+import { hojeNoFuso } from '../exames/relogio.js';
+import { HOJE_SQL, diaNoHospital } from './dia-do-hospital-sql.js';
 
 export const TABELAS_AUTORIZACAO = [
   'pedido_autorizacao_plano',
@@ -206,13 +208,12 @@ function resumoDe(p: Linha, agora: Date): DadosAutorizacaoResumo {
 /** Procedimentos da TUSS: os termos da terminologia da tabela 22 da TISS. */
 const SELECT_TUSS = `
   SELECT t.codigo_termo, t.descricao, t.ativo, t.vigencia_inicio, t.vigencia_fim,
-         (t.ativo = TRUE AND (t.vigencia_inicio IS NULL OR t.vigencia_inicio <= CURRENT_DATE)
-           AND (t.vigencia_fim IS NULL OR t.vigencia_fim >= CURRENT_DATE)) AS vigente
+         (t.ativo = TRUE AND (t.vigencia_inicio IS NULL OR t.vigencia_inicio <= ${HOJE_SQL})
+           AND (t.vigencia_fim IS NULL OR t.vigencia_fim >= ${HOJE_SQL})) AS vigente
     FROM termo_terminologia t
     JOIN terminologia g ON g.id = t.terminologia_id
    WHERE g.numero_tabela_tiss = '22'`;
-const VIGENTE_TUSS =
-  't.ativo = TRUE AND (t.vigencia_inicio IS NULL OR t.vigencia_inicio <= CURRENT_DATE) AND (t.vigencia_fim IS NULL OR t.vigencia_fim >= CURRENT_DATE)';
+const VIGENTE_TUSS = `t.ativo = TRUE AND (t.vigencia_inicio IS NULL OR t.vigencia_inicio <= ${HOJE_SQL}) AND (t.vigencia_fim IS NULL OR t.vigencia_fim >= ${HOJE_SQL})`;
 
 const procedimentoTuss = (t: Linha): DadosProcedimentoTuss => ({
   codigo: txt(t['codigo_termo']),
@@ -426,8 +427,8 @@ export class PortaAutorizacaoOperadoraPropria
                LEFT JOIN diretriz_utilizacao_ans dr ON dr.id = r.diretriz_utilizacao_ans_id
                LEFT JOIN diretriz_utilizacao_ans dp ON dp.id = rp.diretriz_utilizacao_ans_id
               WHERE r.operadora_saude_id = ? AND f.codigo IN (${marcas})
-                AND r.ativo = TRUE AND r.vigencia_inicio <= CURRENT_DATE
-                AND (r.vigencia_fim IS NULL OR r.vigencia_fim >= CURRENT_DATE)
+                AND r.ativo = TRUE AND r.vigencia_inicio <= ${HOJE_SQL}
+                AND (r.vigencia_fim IS NULL OR r.vigencia_fim >= ${HOJE_SQL})
               ORDER BY r.vigencia_inicio DESC, r.id DESC`,
             [operadora, ...codigos],
           )
@@ -565,7 +566,7 @@ export class PortaAutorizacaoOperadoraPropria
         `SELECT SUM(situacao = 'em_analise') AS em_analise, SUM(situacao = 'pendente') AS pendentes,
                 SUM(situacao = 'em_junta') AS em_junta,
                 SUM(situacao IN ('em_analise','pendente','em_junta') AND prazo_em < NOW()) AS vencidas,
-                SUM(situacao IN ('autorizada','parcial','negada') AND DATE(decidida_em) = CURRENT_DATE) AS hoje
+                SUM(situacao IN ('autorizada','parcial','negada') AND ${diaNoHospital('decidida_em')} = ${HOJE_SQL}) AS hoje
            FROM pedido_autorizacao_plano WHERE estabelecimento_id = ? AND excluido_em IS NULL`,
         [c.estabelecimento ?? 0],
       );
@@ -1276,7 +1277,7 @@ export class PortaAutorizacaoOperadoraPropria
         }
         await tx.alterar('auditor_plano', a.id, a.versao, {
           situacao: 'inativo',
-          vigencia_fim: data(new Date()) ?? undefined,
+          vigencia_fim: hojeNoFuso(),
         });
         return { id: a.id, redistribuidos: para !== null ? pedidos.length : 0 };
       },

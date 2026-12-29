@@ -51,6 +51,7 @@ import {
   texto,
   textoObrigatorio,
 } from './apoio-banco.js';
+import { HOJE_SQL } from './dia-do-hospital-sql.js';
 
 export const PORTA_LIMITES_UTILIZACAO = Symbol('PORTA_LIMITES_UTILIZACAO_OPERADORA');
 export const TABELAS_LIMITES_UTILIZACAO = [
@@ -169,7 +170,7 @@ const SELECT_LIMITE = `SELECT l.id, l.versao, l.abrangencia, l.item_faturavel_id
        l.periodo_quantidade, l.periodo_unidade, l.considera_prestador, l.considera_mes_atendimento,
        l.reinicia_aniversario_contrato, l.acao_excedente, l.vigencia_inicio, l.vigencia_fim,
        COALESCE(i.descricao, g.descricao, e.descricao, c.descricao) AS alvo_descricao,
-       (l.ativo = TRUE AND l.vigencia_inicio <= CURRENT_DATE AND (l.vigencia_fim IS NULL OR l.vigencia_fim >= CURRENT_DATE)) AS vigente
+       (l.ativo = TRUE AND l.vigencia_inicio <= ${HOJE_SQL} AND (l.vigencia_fim IS NULL OR l.vigencia_fim >= ${HOJE_SQL})) AS vigente
   FROM limite_utilizacao_periodo l
   LEFT JOIN nivel_acumulo_limite n ON n.id = l.nivel_acumulo_limite_id
   LEFT JOIN item_faturavel i ON i.id = l.item_faturavel_id

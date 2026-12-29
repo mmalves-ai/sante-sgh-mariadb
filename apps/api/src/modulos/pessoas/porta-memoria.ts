@@ -457,6 +457,7 @@ export class PortaPessoasMemoria implements PortaPessoas {
           dependenteIr: d.dependenteIr,
           dependenteSalarioFamilia: d.dependenteSalarioFamilia,
           desde: hoje < d.nascimento ? d.nascimento : hoje,
+          versao: 1,
           ate: null,
           motivoFim: null,
         });
@@ -484,10 +485,12 @@ export class PortaPessoasMemoria implements PortaPessoas {
       },
       versionarDependente: async (d) => {
         const x = s.dependentes.get(d.anterior);
-        if (!x || x.vinculo !== d.vinculo || x.ate !== null) throw desatualizado();
+        if (!x || x.vinculo !== d.vinculo || x.ate !== null || x.versao !== d.versaoLida)
+          throw desatualizado();
         if (x.desde === d.desde) {
           s.dependentes.set(x.id, {
             ...x,
+            versao: x.versao + 1,
             nome: d.nome,
             nascimento: d.nascimento,
             parentesco: d.parentesco,
@@ -517,6 +520,7 @@ export class PortaPessoasMemoria implements PortaPessoas {
           dependenteIr: d.dependenteIr,
           dependenteSalarioFamilia: d.dependenteSalarioFamilia,
           desde: d.desde,
+          versao: 1,
           ate: null,
           motivoFim: null,
           anterior: d.anterior,
@@ -669,6 +673,7 @@ export class PortaPessoasMemoria implements PortaPessoas {
         dependenteIr: d.dependenteIr,
         dependenteSalarioFamilia: d.dependenteSalarioFamilia,
         desde: d.desde ?? null,
+        versao: d.versao,
       }));
   }
   async correcoes(c: ContextoPessoas, v: number): Promise<CorrecaoRegistrada[]> {

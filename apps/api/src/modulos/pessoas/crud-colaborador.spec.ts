@@ -344,14 +344,31 @@ describe('alteração do dependente com versão (W0-06)', () => {
         }),
       ),
     ).toMatchObject({ status: 409, codigo: 'desde-antes-da-versao' });
-    // No mesmo dia do início a versão em vigor é corrigida, sem abrir outra, e o histórico guarda o valor anterior.
-    const mesmoDia = await servico.alterarDependente(sessao(h), {
+    // A versão de data passada não se sobrescreve: a competência já calculada leria o valor novo.
+    const naData = {
       vinculo: v,
       dependente: r.id,
       desde: '2026-10-01',
       nome: 'FILHO SINTETICO CORRIGIDO',
       motivo: MOT,
+    };
+    expect(await recusa(servico.alterarDependente(sessao(h), naData))).toMatchObject({
+      status: 409,
+      codigo: 'desde-antes-da-versao',
     });
+    // No dia em que começou, a versão em vigor é corrigida, sem abrir outra, e o histórico guarda o valor anterior.
+    porta.hojeFixo = '2026-10-01';
+    // Duas pessoas ao mesmo tempo: a que leu antes da outra gravar é recusada, e a troca da outra fica.
+    const ler = porta.dependentes.bind(porta);
+    const lidosAntes = await ler(sessao(h).porta, v);
+    const mesmoDia = await servico.alterarDependente(sessao(h), naData);
+    porta.dependentes = async () => lidosAntes;
+    expect(
+      await recusa(
+        servico.alterarDependente(sessao(h), { ...naData, nome: undefined, dependenteSalarioFamilia: true }),
+      ),
+    ).toMatchObject({ codigo: 'desatualizado' });
+    porta.dependentes = ler;
     expect(mesmoDia.id).toBe(r.id);
     const corrigida = await servico.ficha(sessao(h), v);
     expect(corrigida.dependentes).toEqual([

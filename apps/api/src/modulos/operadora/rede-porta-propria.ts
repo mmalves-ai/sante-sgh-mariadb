@@ -78,6 +78,7 @@ import {
   REMUNERACAO,
   type Vocabulario,
 } from './vocabulario-banco.js';
+import { HOJE_SQL } from './dia-do-hospital-sql.js';
 
 /** Tabelas que as gravações da rede escrevem (a transação recusa as outras). */
 export const TABELAS_REDE = [
@@ -128,9 +129,9 @@ const desatualizado = () =>
   );
 
 /** A situação vigente no SQL (a saída agendada conta como credenciada até a data efetiva, no relógio do banco). */
-const SQL_AGENDADA = `(p.situacao = 'descredenciado' AND p.descredenciado_em > CURRENT_DATE)`;
+const SQL_AGENDADA = `(p.situacao = 'descredenciado' AND p.descredenciado_em > ${HOJE_SQL})`;
 const SQL_VIGENTE_CREDENCIADO = `(p.situacao IN ('credenciado','suspenso') OR ${SQL_AGENDADA})`;
-const SQL_VIGENTE_DESCREDENCIADO = `(p.situacao = 'descredenciado' AND (p.descredenciado_em IS NULL OR p.descredenciado_em <= CURRENT_DATE))`;
+const SQL_VIGENTE_DESCREDENCIADO = `(p.situacao = 'descredenciado' AND (p.descredenciado_em IS NULL OR p.descredenciado_em <= ${HOJE_SQL}))`;
 
 /**
  * O prestador completo: com o regime e o contrato escrito (o credenciamento grava os dois; a carga do conector também
@@ -302,7 +303,7 @@ export class PortaRedeOperadoraPropria implements PortaRedeOperadora {
     return this.nucleo.lerSomente(
       { cliente: this.cliente, correlacao: c.correlacao || 'operadora-rede' },
       async (l) => {
-        const r = await l.uma<{ hoje: unknown }>('SELECT CURRENT_DATE AS hoje');
+        const r = await l.uma<{ hoje: unknown }>(`SELECT ${HOJE_SQL} AS hoje`);
         return dataIso(r?.['hoje']) ?? new Date().toISOString().slice(0, 10);
       },
     );
@@ -561,7 +562,7 @@ class GravadorRedeBanco implements GravadorRede {
   ) {}
 
   private async hoje(): Promise<string> {
-    const r = await this.tx.uma<{ hoje: unknown }>('SELECT CURRENT_DATE AS hoje');
+    const r = await this.tx.uma<{ hoje: unknown }>(`SELECT ${HOJE_SQL} AS hoje`);
     return dataIso(r?.['hoje']) ?? new Date().toISOString().slice(0, 10);
   }
 
@@ -675,8 +676,8 @@ class GravadorRedeBanco implements GravadorRede {
   private async operadora(): Promise<number> {
     const r = await this.tx.uma(
       `SELECT operadora_saude_id FROM operadora_saude_estabelecimento
-        WHERE estabelecimento_id = ? AND excluido_em IS NULL AND vigencia_inicio <= CURRENT_DATE
-          AND (vigencia_fim IS NULL OR vigencia_fim >= CURRENT_DATE)
+        WHERE estabelecimento_id = ? AND excluido_em IS NULL AND vigencia_inicio <= ${HOJE_SQL}
+          AND (vigencia_fim IS NULL OR vigencia_fim >= ${HOJE_SQL})
         ORDER BY principal DESC, vigencia_inicio DESC, id DESC LIMIT 1`,
       [this.est],
     );
@@ -759,7 +760,7 @@ class GravadorRedeBanco implements GravadorRede {
   /** Trava o prestador do estabelecimento e confere a versão vista (e a situação, quando pedida). */
   private async travar(id: number, versao: number): Promise<Linha> {
     const [p] = await this.tx.consultarParaAtualizar(
-      `SELECT id, versao, situacao, descredenciado_em, (situacao = 'descredenciado' AND descredenciado_em > CURRENT_DATE) AS agendada,
+      `SELECT id, versao, situacao, descredenciado_em, (situacao = 'descredenciado' AND descredenciado_em > ${HOJE_SQL}) AS agendada,
               pessoa, cpf, cnpj
          FROM prestador_rede WHERE id = ? AND estabelecimento_id = ? AND excluido_em IS NULL`,
       [id, this.est],
@@ -865,8 +866,8 @@ class GravadorRedeBanco implements GravadorRede {
                 EXISTS (SELECT 1 FROM suspensao_prestador_rede s
                          WHERE s.prestador_rede_id = p.id AND s.excluido_em IS NULL
                            AND s.local_atendimento_rede_id IS NULL AND s.situacao IN ('programada','ativa')
-                           AND s.suspenso_desde <= CURRENT_DATE
-                           AND (s.reativado_em IS NULL OR s.reativado_em > CURRENT_DATE)) AS suspenso
+                           AND s.suspenso_desde <= ${HOJE_SQL}
+                           AND (s.reativado_em IS NULL OR s.reativado_em > ${HOJE_SQL})) AS suspenso
            FROM prestador_rede p WHERE p.id = ? AND p.estabelecimento_id = ? AND p.excluido_em IS NULL`,
         [x.substituto, this.est],
       );

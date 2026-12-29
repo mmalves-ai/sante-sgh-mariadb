@@ -21,6 +21,7 @@ import {
 } from './infra/massa-operadora.spec-util.js';
 import { PortaOperadoraPropria } from './porta-propria.js';
 import { PortaRedeOperadoraPropria } from './rede-porta-propria.js';
+import { hojeNoFuso } from '../exames/relogio.js';
 
 describe.skipIf(SEM_BANCO)('bases das obrigações da ANS no banco próprio (MariaDB, cliente f22_o2)', () => {
   let nucleo: NucleoProprio;
@@ -39,7 +40,7 @@ describe.skipIf(SEM_BANCO)('bases das obrigações da ANS no banco próprio (Mar
       );
       await e.executar("DELETE FROM item_assistencial_ans WHERE codigo LIKE 'L0209-SIP%'");
     });
-  const vence = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+  const vence = hojeNoFuso(new Date(Date.now() + 30 * 86_400_000));
 
   beforeAll(async () => {
     nucleo = new NucleoProprio();

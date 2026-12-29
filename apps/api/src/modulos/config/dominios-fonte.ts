@@ -25,7 +25,7 @@ import {
 } from '@sgh/nucleo';
 import { z } from 'zod';
 import { ErroProblema } from '../../problema.filter.js';
-import { faixaInvertida, marcasDoTipo } from './dominios-estrutura.js';
+import { ROTULO_DA_OPCAO, faixaInvertida, marcasDoTipo } from './dominios-estrutura.js';
 import {
   type CampoDominio,
   type ColunaMeta,
@@ -95,11 +95,13 @@ const termosDaBusca = (busca: string | undefined): string[] =>
     .filter(Boolean)
     .slice(0, 10);
 
+const paraLike = (t: string): string => `%${t.replace(/[\\%_]/g, '\\$&')}%`;
+
 /** Condição SQL da busca: cada palavra em ao menos uma das colunas (a colação do banco ignora acento e caixa). */
 function condicaoDaBusca(colunas: readonly string[], termos: readonly string[]) {
   return {
     sql: termos.map(() => `(${colunas.map((c) => `${conferirNome(c)} LIKE ?`).join(' OR ')})`).join(' AND '),
-    params: termos.flatMap((t) => colunas.map(() => `%${t.replace(/[\\%_]/g, '\\$&')}%`)),
+    params: termos.flatMap((t) => colunas.map(() => paraLike(t))),
   };
 }
 
@@ -275,6 +277,10 @@ async function conferirGravado(tx: Pick<Leitor, 'uma'>, d: DominioDeclarado, id:
 /** A coluna que identifica o registro na rota: o código, ou o número dele quando o código não o identifica. */
 const colunaCodigo = (d: DominioDeclarado): string => (d.estrutura?.semCodigo ? 'id' : 'codigo');
 
+/** A situação (ativo ou não) como o banco a guarda: a coluna, ou a exclusão lógica no cadastro que não a tem. */
+const colunaSituacao = (d: DominioDeclarado): string =>
+  d.estrutura?.situacaoPorExclusao ? '(excluido_em IS NULL)' : 'ativo';
+
 /** O que a fonte usa do NucleoProprio (os testes trocam). */
 export interface NucleoDominios {
   lerSomente<T>(
@@ -400,13 +406,21 @@ export class FonteDominiosPropria implements FonteDominios {
       params.push(est);
     }
     if (d.exclusaoLogica) partes.push('excluido_em IS NULL');
+    const pai = d.estrutura?.escopo;
+    if (pai) {
+      partes.push(
+        `${conferirNome(pai.coluna)} IN (SELECT id FROM ${conferirNome(pai.tabela)} WHERE estabelecimento_id = ?)`,
+      );
+      params.push(est);
+    }
     return { sql: partes.length ? partes.join(' AND ') : 'TRUE', params };
   }
 
   private colunas(d: DominioDeclarado): string {
     conferirNome(d.tabela);
     const campos = d.campos.map((c) => conferirNome(c.coluna));
-    return [...new Set(['id', colunaCodigo(d), 'ativo', 'versao', ...campos])].join(', ');
+    const situacao = d.estrutura?.situacaoPorExclusao ? `${colunaSituacao(d)} AS ativo` : 'ativo';
+    return [...new Set(['id', colunaCodigo(d), situacao, 'versao', ...campos])].join(', ');
   }
 
   async listar(hospital: string, d: DominioDeclarado, inativos: boolean, busca?: string) {
@@ -420,7 +434,7 @@ export class FonteDominiosPropria implements FonteDominios {
           : colunaCodigo(d);
       const ler = (extra: { readonly sql: string; readonly params: readonly unknown[] } | null) =>
         l.consultar(
-          `SELECT ${this.colunas(d)} FROM ${d.tabela} WHERE ${f.sql}${inativos ? '' : ' AND ativo'}${extra ? ` AND ${extra.sql}` : ''}
+          `SELECT ${this.colunas(d)} FROM ${d.tabela} WHERE ${f.sql}${inativos ? '' : ` AND ${colunaSituacao(d)}`}${extra ? ` AND ${extra.sql}` : ''}
             ORDER BY ${ordem} LIMIT ${TETO_LISTA + 1}`,
           [...f.params, ...(extra?.params ?? [])],
           { teto: TETO_LISTA + 1 },
@@ -520,13 +534,16 @@ export class FonteDominiosPropria implements FonteDominios {
           )
         ).map((x) => x.c),
       );
-      const rotulo = ['descricao', 'nome', 'codigo'].find((c) => cols.has(c));
+      const composto = ROTULO_DA_OPCAO[alvo];
+      const rotulo = composto ?? ['descricao', 'nome', 'codigo'].find((c) => cols.has(c));
       if (!rotulo) return { opcoes: [], truncada: false };
       const { valores } = pedido;
       const termos = termosDaBusca(pedido.busca);
       const busca =
         termos.length > 0
-          ? condicaoDaBusca([...new Set([rotulo, ...(cols.has('codigo') ? ['codigo'] : [])])], termos)
+          ? composto
+            ? { sql: termos.map(() => `${composto} LIKE ?`).join(' AND '), params: termos.map(paraLike) }
+            : condicaoDaBusca([...new Set([rotulo, ...(cols.has('codigo') ? ['codigo'] : [])])], termos)
           : null;
       const onde = [
         // O valor já gravado aparece com o nome mesmo inativo; a escolha nova, só entre os ativos.
@@ -597,7 +614,7 @@ export class FonteDominiosPropria implements FonteDominios {
           const id = await tx.incluir(d.tabela, {
             ...e.valores,
             ...(d.estrutura ? marcasDoTipo(d.estrutura, e.valores, null) : {}),
-            ativo: true,
+            ...(d.estrutura?.situacaoPorExclusao ? {} : { ativo: true }),
             ...(d.porEstabelecimento && d.estabelecimentoObrigatorio ? { estabelecimento_id: est } : {}),
           });
           await conferirGravado(tx, d, id);
@@ -621,7 +638,9 @@ export class FonteDominiosPropria implements FonteDominios {
           verbo === 'alterar'
             ? { ...e.valores, ...(await marcasNaAlteracao(tx, d, e.valores, id)) }
             : {
-                ativo: !inativa,
+                ...(d.estrutura?.situacaoPorExclusao
+                  ? { excluido_em: inativa ? new Date() : null, excluido_por: inativa ? cx.usuario : null }
+                  : { ativo: !inativa }),
                 ...(d.estrutura?.registraDesativacao
                   ? {
                       desativado_em: inativa ? new Date() : null,
@@ -886,6 +905,46 @@ export function dominiosSinteticos(): DominioDeclarado[] {
     ...AUDITORIA,
   ]);
   const acao = declararDominio('acao_sistema', 'ADM', 'Ações do sistema', [...BASICAS, ...AUDITORIA]);
+  // Cadastros da folha: a rubrica, a incidência dela, a tabela legal e as faixas (com o que cada um referencia).
+  const vigencia = [col('vigencia_inicio', 'date'), col('vigencia_fim', 'date', { nulo: true })];
+  const tipoRubrica = declararDominio('tipo_rubrica', 'RH', 'Tipos de rubrica', [...BASICAS, ...AUDITORIA]);
+  const referencia = declararDominio('tipo_referencia_rubrica', 'RH', 'Unidades da referência da rubrica', [
+    ...BASICAS,
+    ...AUDITORIA,
+  ]);
+  const rubrica = declararDominio('rubrica', '', '', [
+    ...BASICAS,
+    col('tipo_rubrica_id', 'bigint', { referencia: 'tipo_rubrica' }),
+    col('tipo_referencia_rubrica_id', 'bigint', { referencia: 'tipo_referencia_rubrica' }),
+    ...vigencia,
+    ...AUDITORIA,
+  ]);
+  const incidencia = declararDominio('incidencia_rubrica', '', '', [
+    col('id', 'bigint'),
+    col('rubrica_id', 'bigint', { referencia: 'rubrica' }),
+    col('tributo', 'varchar', { tamanho: 30 }),
+    ...vigencia,
+    col('excluido_em', 'datetime', { nulo: true }),
+    ...AUDITORIA,
+  ]);
+  const legal = declararDominio('tabela_legal_vigencia', '', '', [
+    col('id', 'bigint'),
+    col('tipo_tabela', 'varchar', { tamanho: 30 }),
+    ...vigencia,
+    col('valor_referencia', 'decimal', { nulo: true, escala: 2 }),
+    col('ativo', 'tinyint', { tipoColuna: 'tinyint(1)', temPadrao: true }),
+    ...AUDITORIA,
+  ]);
+  const faixa = declararDominio('faixa_tabela_legal', '', '', [
+    col('id', 'bigint'),
+    col('tabela_legal_vigencia_id', 'bigint', { referencia: 'tabela_legal_vigencia' }),
+    col('sequencia', 'smallint'),
+    col('limite_inferior', 'decimal', { escala: 2 }),
+    col('limite_superior', 'decimal', { nulo: true, escala: 2 }),
+    col('aliquota', 'decimal', { escala: 4 }),
+    col('excluido_em', 'datetime', { nulo: true }),
+    ...AUDITORIA,
+  ]);
   // Cadastros da assinatura digital: os identificadores da ICP-Brasil e os tipos de certificado.
   const oid = declararDominio(
     'oid_icp',
@@ -944,6 +1003,12 @@ export function dominiosSinteticos(): DominioDeclarado[] {
     exclusao!,
     procedencia!,
     acao!,
+    tipoRubrica!,
+    referencia!,
+    rubrica!,
+    incidencia!,
+    legal!,
+    faixa!,
     oid!,
     certificado!,
   ];
@@ -1022,7 +1087,6 @@ export function fonteDominiosMemoria(): FonteDominios {
   semear('tipo_franquia', 'EVENTO', { descricao: 'Por evento (sintética)', base_calculo: 'evento' });
   semear('motivo_exclusao_registro', 'DUPL', { descricao: 'Duplicado (sintético)', escopo: 'geral' });
   semear('procedencia', 'RESID', { descricao: 'Residência (sintética)' });
-  semear('acao_sistema', 'sintetica.ler', { descricao: 'Ação sintética' });
   semear('oid_icp', 'CPF', {
     descricao: 'CPF do titular (sintético)',
     oid: '2.16.76.1.3.1',
@@ -1033,6 +1097,36 @@ export function fonteDominiosMemoria(): FonteDominios {
     modalidade: 'a3',
     repositorio: 'token',
   });
+  const provento = semear('tipo_rubrica', 'PROV', { descricao: 'Provento (sintético)' });
+  const emValor = semear('tipo_referencia_rubrica', 'VALOR', { descricao: 'Valor (sintético)' });
+  // Os mesmos números de registro das rubricas da porta em memória da folha: a tela abre o cadastro pelo número.
+  for (const [id, descricao] of [
+    [1, 'Salário base'],
+    [2, 'Adicional noturno'],
+    [3, 'Horas extras 50%'],
+  ] as const)
+    linhas.get('rubrica')!.push({
+      id,
+      codigo: String(id),
+      ativo: true,
+      versao: 1,
+      valores: {
+        descricao,
+        tipo_rubrica_id: provento,
+        tipo_referencia_rubrica_id: emValor,
+        vigencia_inicio: '2020-01-01',
+      },
+    });
+  semear('incidencia_rubrica', '1', { rubrica_id: 1, tributo: 'inss', vigencia_inicio: '2020-01-01' });
+  const irrf = semear('tabela_legal_vigencia', '1', { tipo_tabela: 'irrf', vigencia_inicio: '2026-01-01' });
+  semear('faixa_tabela_legal', '1', {
+    tabela_legal_vigencia_id: irrf,
+    sequencia: 1,
+    limite_inferior: 0,
+    limite_superior: 2500,
+    aliquota: 0,
+  });
+  semear('acao_sistema', 'sintetica.ler', { descricao: 'Ação sintética' });
   const deTabela = (d: DominioDeclarado) => linhas.get(d.tabela) ?? [];
   const paraLinha = (l: LinhaMemoria): Linha => ({
     id: l.id,
@@ -1041,7 +1135,8 @@ export function fonteDominiosMemoria(): FonteDominios {
     versao: l.versao,
     ...l.valores,
   });
-  const achar = (d: DominioDeclarado, codigo: string) => deTabela(d).find((l) => l.codigo === codigo);
+  const achar = (d: DominioDeclarado, codigo: string) =>
+    deTabela(d).find((l) => (d.estrutura?.semCodigo ? String(l.id) : l.codigo) === codigo);
   const conferirReferencias = (d: DominioDeclarado, valores: Record<string, unknown>) => {
     for (const c of d.campos) {
       const v = valores[c.coluna];
@@ -1090,15 +1185,17 @@ export function fonteDominiosMemoria(): FonteDominios {
     },
     async incluir(_c, d, valores) {
       const codigo = String(valores['codigo'] ?? '');
-      if (achar(d, codigo)) throw recusa('codigo-duplicado', 'Já existe um item com este código.');
+      if (!d.estrutura?.semCodigo && achar(d, codigo))
+        throw recusa('codigo-duplicado', 'Já existe um item com este código.');
       conferirReferencias(d, valores);
       const { codigo: _codigo, ...resto } = valores;
       void _codigo;
       // Como o banco: o campo de sim ou não deixado em branco grava o padrão (não); vazio, a alteração seguinte recusaria.
       for (const c of d.campos)
         if (c.booleano && c.vazioUsaPadrao && resto[c.coluna] === undefined) resto[c.coluna] = false;
-      deTabela(d).push({ id: proximo++, codigo, ativo: true, versao: 1, valores: { ...resto } });
-      return { codigo };
+      const id = proximo++;
+      deTabela(d).push({ id, codigo, ativo: true, versao: 1, valores: { ...resto } });
+      return { codigo: d.estrutura?.semCodigo ? String(id) : codigo };
     },
     async alterar(_c, d, codigo, versao, valores) {
       const l = achar(d, codigo);

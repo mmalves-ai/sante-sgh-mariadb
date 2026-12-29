@@ -22,6 +22,7 @@ import {
   servicoNoBanco,
   sessao,
 } from './infra/copia.spec-util.js';
+import { HOJE_SQL } from './dia-do-hospital-sql.js';
 
 let nucleo: NucleoProprio | null = null;
 let massa: MassaBase | null = null;
@@ -517,7 +518,7 @@ describe.skipIf(!PODE)('cadastro complementar da operadora no banco (F78.08-1)',
   it('08-SGO L94: cancelamento com notificação no prazo, desistência, efeito imediato do titular e efetivação dos vencidos', async () => {
     const c = contexto(massa!);
     const ctr = cart!.contrato;
-    const [h] = await q<{ h: unknown }>("SELECT DATE_FORMAT(CURRENT_DATE, '%Y-%m-%d') AS h");
+    const [h] = await q<{ h: unknown }>(`SELECT DATE_FORMAT(${HOJE_SQL}, '%Y-%m-%d') AS h`);
     const hoje = String(h!['h']);
     const base = {
       dataEfeito: null,
@@ -677,7 +678,7 @@ describe.skipIf(!PODE)('cadastro complementar da operadora no banco (F78.08-1)',
     const { servico } = servicoNoBanco(nucleo!);
     const k = await montarCarteira(servico, sessao(massa!), { registro: '478082', base: '7809' });
     const ctr = k.contrato;
-    const [h] = await q<{ h: unknown }>("SELECT DATE_FORMAT(CURRENT_DATE, '%Y-%m-%d') AS h");
+    const [h] = await q<{ h: unknown }>(`SELECT DATE_FORMAT(${HOJE_SQL}, '%Y-%m-%d') AS h`);
     const hoje = String(h!['h']);
     const ids = await nucleo!.escrever({ cliente: CLIENTE, correlacao: 'preparo-f7808' }, async (e) => {
       const [b] = (await e.consultar(
