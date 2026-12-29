@@ -16,13 +16,16 @@ import { guicheDaTela, prioridadeDaTela } from './codigos-senha.js';
 
 /** Aviso de mudança nas senhas do estabelecimento (um vigia de mudanças, ou nenhum: a releitura periódica vale). */
 export interface AvisoMudancaSenhas {
-  assinar(hospital: string, canal: 'senhas', ouvinte: () => void): () => void;
+  /** O cancelamento, ou null quando não há o que vigiar no estabelecimento (vale a releitura periódica). */
+  assinar(hospital: string, canal: 'senhas', ouvinte: () => void): (() => void) | null;
 }
 
 /** Chamadas guardadas por estabelecimento (as mais recentes; o painel mostra as últimas). */
 export const TETO_CHAMADAS = 30;
 /** Sem vigia (testes) ou com o vigia parado: o retrato é refeito na leitura do painel a cada tanto. */
 export const RELEITURA_SEM_VIGIA_MS = 2_000;
+/** Com vigia, a leitura do painel ainda confere de tempos em tempos: um aviso perdido não some até a próxima chamada. */
+export const RELEITURA_COM_VIGIA_MS = 25_000;
 /**
  * Sem vigia por mais que isto (TV desligada; ligada, a tela relê a cada 10 s), o retrato é velho: a leitura seguinte
  * vale como a primeira, sem anunciar como nova a chamada de horas atrás.
@@ -102,11 +105,15 @@ export class CentralChamadas {
     const x = this.e(hospital);
     x.ouvintes.add(ouvinte);
     if (this.vigia && !x.cancelarVigia) {
-      // O vigia só avisa do que muda daqui em diante: a leitura (que confere a idade do retrato) cobre o intervalo.
-      void this.atualizar(hospital);
+      // O vigia só avisa do que muda daqui em diante: a leitura cobre o intervalo e por isso vem DEPOIS de ligar (a que já
+      // estava em curso pode ser anterior à chamada; nesse caso, relê). A idade do retrato é conferida antes, sem vigia.
+      this.descartarRetratoVelho(x);
+      const emCurso = x.lendo;
       x.cancelarVigia = this.vigia.assinar(hospital, 'senhas', () => {
         void this.atualizar(hospital);
       });
+      void this.atualizar(hospital);
+      if (emCurso) void emCurso.then(() => this.atualizar(hospital));
     }
     return () => {
       x.ouvintes.delete(ouvinte);
@@ -135,17 +142,28 @@ export class CentralChamadas {
     return new Map(g.map((y) => [`${y.recepcao}:${y.guiche}`, y.local]));
   }
 
+  /** Com o vigia ligado o retrato está em dia, por mais antiga que seja a última mudança. */
+  private descartarRetratoVelho(x: EstadoHospital): void {
+    if (!x.cancelarVigia && this.agora() - x.emDiaAte > VALIDADE_RETRATO_MS) x.retrato = null;
+  }
+
   /** Refaz o retrato das senhas do dia e acrescenta as chamadas novas (de qualquer sistema). */
   atualizar(hospital: string): Promise<void> {
     const x = this.e(hospital);
     if (x.lendo) return x.lendo;
-    // Com o vigia ligado o retrato está em dia, por mais antiga que seja a última mudança.
-    if (!x.cancelarVigia && this.agora() - x.emDiaAte > VALIDADE_RETRATO_MS) x.retrato = null;
+    this.descartarRetratoVelho(x);
     x.lendo = (async () => {
       try {
+        const inicio = this.agora();
         const { senhas } = await this.porta.senhasDoDia({ rede: this.rede, hospital }, {});
         x.ultimaLeitura = this.agora();
         x.emDiaAte = x.ultimaLeitura;
+        const doDia = new Set(senhas.map((s) => s.id));
+        // A senha fora do dia (a virada da meia-noite) sai do painel; a que acabou de ser chamada pode não estar ainda
+        // nesta leitura e fica.
+        x.chamadas = x.chamadas.filter(
+          (c) => doDia.has(c.senha) || Date.parse(c.em) >= inicio - RELEITURA_SEM_VIGIA_MS,
+        );
         const anterior = x.retrato;
         x.retrato = new Map(senhas.map((s) => [s.id, estadoDe(s)]));
         if (!anterior) return;
@@ -208,8 +226,8 @@ export class CentralChamadas {
   ): Promise<{ chamadas: ChamadaInterna[]; atualizadoEm: string }> {
     const x = this.e(hospital);
     const semVigia = !this.vigia || !x.cancelarVigia;
-    if (!x.retrato || (semVigia && this.agora() - x.ultimaLeitura > RELEITURA_SEM_VIGIA_MS))
-      await this.atualizar(hospital);
+    const validade = semVigia ? RELEITURA_SEM_VIGIA_MS : RELEITURA_COM_VIGIA_MS;
+    if (!x.retrato || this.agora() - x.ultimaLeitura > validade) await this.atualizar(hospital);
     const chamadas = x.chamadas.filter(
       (c) =>
         (filtro.recepcao === null || c.recepcao === filtro.recepcao) &&

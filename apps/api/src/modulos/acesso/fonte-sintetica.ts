@@ -3539,6 +3539,8 @@ export const CONTAS_SINTETICAS: Readonly<Record<string, ContaSintetica>> = {
       opcoesGrupo: opcoesDasPermissoes('pep.painel.ler', 'pep.admin.editar'),
       conselho: true,
     },
+    // O perfil que a conta com conselho recebe pelo grupo assistencial (pep.equipe.gerenciar).
+    perfisConcedidos: ['assistencial-com-conselho'],
   },
   /**
    * C1-019 (02-REC L30/L35; no fim da lista): a supervisão das fichas da recepção, que vê os atendimentos do dia e

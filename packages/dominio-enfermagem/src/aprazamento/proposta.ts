@@ -86,6 +86,12 @@ export function proporAprazamento(e: EntradaProposta): Proposta[] {
   const ordenados = [...e.horarios].sort((a, b) => a.ordem - b.ordem || a.previsto.localeCompare(b.previsto));
   return ordenados.map((h) => {
     const previsto = minutos(h.previsto);
+    const mantido: Proposta = {
+      horario: h.id,
+      previsto: h.previsto,
+      proposto: h.previsto,
+      motivo: 'mantido',
+    };
     if (h.ordem === 0 && e.primeiraAgora)
       return {
         horario: h.id,
@@ -94,11 +100,12 @@ export function proporAprazamento(e: EntradaProposta): Proposta[] {
         motivo: 'agora',
       };
     if (h.ancora) {
-      const dia = Math.floor(previsto / 1440) * 1440;
+      const ancorado = Math.floor(previsto / 1440) * 1440 + minutosDoDia(h.ancora);
+      if (ancorado < agora) return mantido;
       return {
         horario: h.id,
         previsto: h.previsto,
-        proposto: deMinutos(dia + minutosDoDia(h.ancora)),
+        proposto: deMinutos(ancorado),
         motivo: 'ancora',
       };
     }
@@ -108,13 +115,25 @@ export function proporAprazamento(e: EntradaProposta): Proposta[] {
         return { horario: h.id, previsto: h.previsto, proposto: deMinutos(p), motivo: 'proximoPadrao' };
     }
     const g = maisPertoDaGrade(grade, previsto);
-    if (g === null || g === previsto)
-      return { horario: h.id, previsto: h.previsto, proposto: h.previsto, motivo: 'mantido' };
+    // O horário-padrão que já passou nunca é proposto: a dose fica na hora prescrita (não se adianta para trás nem se
+    // atrasa até o próximo horário da grade sem a decisão do enfermeiro).
+    if (g === null || g === previsto || g < agora) return mantido;
     return { horario: h.id, previsto: h.previsto, proposto: deMinutos(g), motivo: 'grade' };
   });
 }
 
 export type AcaoAprazamento = 'aprazar' | 'reaprazar' | 'suprimir';
+
+/** Quanto a hora confirmada pode ficar para trás do relógio: o tempo de conferir e confirmar a lista na tela. */
+export const TOLERANCIA_APRAZAMENTO_MIN = 15;
+
+/** A hora nova já passou? (minutos da mesma época; a hora prescrita mantida vale mesmo atrasada). */
+export function aprazamentoNoPassado(confirmado: number, previsto: number, agora: number): boolean {
+  return confirmado !== previsto && confirmado < agora - TOLERANCIA_APRAZAMENTO_MIN;
+}
+
+export const MENSAGEM_APRAZAMENTO_PASSADO =
+  'A hora confirmada já passou: escolha um horário de agora em diante.';
 
 /** Reaprazar e suprimir exigem motivo (regra 2); aprazar fora da proposta também (o ajuste fica explicado). */
 export function conferirAcaoAprazamento(a: {
@@ -122,6 +141,9 @@ export function conferirAcaoAprazamento(a: {
   readonly proposto: string;
   readonly confirmado: string | null;
   readonly motivo: string | null;
+  /** A hora prescrita e o relógio do estabelecimento: a hora nova não pode ficar no passado. */
+  readonly previsto: string;
+  readonly agora: string;
 }): string | null {
   const motivo = (a.motivo ?? '').trim();
   if ((a.acao === 'reaprazar' || a.acao === 'suprimir') && motivo.length < 5)
@@ -131,6 +153,8 @@ export function conferirAcaoAprazamento(a: {
   if (a.acao === 'suprimir')
     return a.confirmado === null ? null : 'Horário suprimido não tem hora confirmada.';
   if (a.confirmado === null) return 'Informe a hora confirmada.';
+  if (aprazamentoNoPassado(minutos(a.confirmado), minutos(a.previsto), minutos(a.agora)))
+    return MENSAGEM_APRAZAMENTO_PASSADO;
   if (a.acao === 'aprazar' && a.confirmado !== a.proposto.slice(0, 16) && motivo.length < 5)
     return 'A hora confirmada difere da proposta: informe o motivo do ajuste.';
   return null;

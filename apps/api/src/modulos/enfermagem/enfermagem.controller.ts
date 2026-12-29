@@ -890,17 +890,20 @@ export class EnfermagemController implements OnApplicationBootstrap, OnApplicati
           codigo: 'categoria-nao-apraza',
         },
       );
+    const lidos = await Promise.all(e.itens.map((x) => this.porta.horario(s.porta, x.horario)));
+    const agora = (await this.porta.relogio(s.porta)).slice(0, 16);
     for (const [k, x] of e.itens.entries()) {
       const problema = conferirAcaoAprazamento({
         acao: x.acao,
         proposto: x.proposto,
-        confirmado: x.confirmado,
+        confirmado: x.confirmado?.slice(0, 16) ?? null,
         motivo: x.motivo,
+        previsto: (lidos[k]?.previsto ?? x.proposto).slice(0, 16),
+        agora,
       });
       if (problema)
         throw new ErroProblema('entrada-invalida', 422, 'Aprazamento', problema, { campos: [`itens.${k}`] });
     }
-    const lidos = await Promise.all(e.itens.map((x) => this.porta.horario(s.porta, x.horario)));
     const internados = new Map<number, number>();
     for (const h of lidos) {
       if (!h) throw new ErroProblema('nao-encontrado', 404, 'Horário não encontrado');

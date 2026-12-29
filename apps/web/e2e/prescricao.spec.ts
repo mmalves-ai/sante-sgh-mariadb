@@ -431,10 +431,14 @@ test.describe('Prescrição eletrônica @M24 @fase2', () => {
     await semViolacaoAxe(page, 'locais de assistência');
     await page.getByTestId('botao-incluir').click();
     const form = page.getByTestId('form-dominio');
-    await form.getByLabel('Local de assistência').fill('Posto sintético E2E');
-    await escolher(form.getByLabel('Tipo de atendimento'), 'I');
+    // O nome da tabela sai como no cadastro, com os acentos.
+    await expect(page.getByText('Incluir Local de assistência')).toBeVisible();
+    await form.getByLabel('Código').fill('POSTO-E2E');
+    await form.getByLabel('Descrição').fill('Posto sintético E2E');
+    await escolher(form.getByTestId('campo-tipoAtendimento'), { rotulo: 'Internação' });
     await form.getByTestId('botao-salvar').click();
-    await expect(page.getByTestId('mensagem-dominio')).toContainText('Incluído com o código');
+    await expect(page.getByTestId('mensagem-dominio')).toContainText('Incluído com o código POSTO-E2E');
+    await expect(page.getByTestId('item-POSTO-E2E')).toContainText('Posto sintético E2E');
 
     // P-CAD-1: a farmácia edita os kits pelo cadastro, na mesma tela da lista (mestre e itens).
     await page.context().clearCookies();

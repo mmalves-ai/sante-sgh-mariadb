@@ -8,7 +8,7 @@
 // portas e a integração da OS no leito ficam visíveis à manutenção, à qualidade e aos relatórios.
 import { type DynamicModule, type FactoryProvider, Module } from '@nestjs/common';
 import { fontesSinteticas } from '../../sessao/montar.js';
-import { alvoDoProcesso, AVISOS_ATENDIMENTO, AvisosAtendimento } from '../atendimento/public-api.js';
+import { alvoDoProcesso, AvisosAtendimento } from '../atendimento/public-api.js';
 import { PortaCadastroMemoria } from '../cadastro/porta-memoria.js';
 import { IMPRESSAO_IDENTIFICACAO } from '../administracao/impressao-identificacao-emissao.js';
 import { ImpressaoIdentificacaoPropria } from '../administracao/impressao-identificacao-propria.js';
@@ -342,7 +342,6 @@ export async function modulo(ctx: ContextoModulo, opcoes: OpcoesModuloAdt = {}):
       // processo (o outro sistema, a outra instância) chega ao vivo, sem esperar a releitura de segurança da tela.
       // Sem o módulo da internação (API_MODULOS sem ele), só as gravações deste processo avisam.
       provedorAvisosAdt(ctx),
-      { provide: AVISOS_ATENDIMENTO, useValue: new AvisosAtendimento(null) },
       {
         provide: ARMAZEM_FOTOS,
         useValue:

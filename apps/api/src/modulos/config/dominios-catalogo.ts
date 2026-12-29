@@ -293,8 +293,13 @@ function rotuloDaColuna(c: ColunaMeta): string {
   return humanizar(c.coluna);
 }
 
-function rotuloDaTabela(tabela: string, comentario: string): { singular: string; plural: string } {
-  const singular = humanizar(tabela);
+function rotuloDaTabela(
+  tabela: string,
+  comentario: string,
+  modulo: string,
+): { singular: string; plural: string } {
+  // O nome do contrato, quando a tabela tem um ("Local de assistência"); senão, o da tabela com os acentos.
+  const singular = dominioPublico(modulo, recursoDaTabela(tabela))?.rotulo.singular ?? humanizar(tabela);
   const c = comentario.trim();
   const plural = c && c.length <= 80 ? c.replace(/[.]$/, '') : singular;
   return { singular, plural };
@@ -392,7 +397,7 @@ export function declararDominio(
     modulo,
     recurso: recursoDaTabela(tabela),
     tabela,
-    rotulo: rotuloDaTabela(tabela, comentario),
+    rotulo: rotuloDaTabela(tabela, comentario, modulo),
     subitem: subitemDoDominio(modulo, recursoDaTabela(tabela), area, tabela),
     natureza: sistema ? 'sistema' : 'editavel',
     ...(sistema ? { motivoSomenteLeitura: sistema } : {}),

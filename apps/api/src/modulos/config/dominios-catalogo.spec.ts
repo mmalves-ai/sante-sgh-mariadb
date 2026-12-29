@@ -374,6 +374,24 @@ describe('cadastros de estrutura (bloco, unidade de internação, centro de cust
     expect(valoresParaBanco(d, { tipo: 'terminal' }, 'alterar')).toEqual({ tipo: 'terminal' });
   });
 
+  it('rótulo da tabela pelo contrato e da coluna com acento; o tipo de atendimento é lista de escolha', async () => {
+    const cat = await fonteDominiosMemoria().catalogo();
+    const local = cat.find((x) => x.tabela === 'local_assistencia')!;
+    expect(local.rotulo.singular).toBe('Local de assistência');
+    const tipo = local.campos.find((c) => c.campo === 'tipoAtendimento')!;
+    expect(tipo).toMatchObject({ tipo: 'letra', rotulo: 'Tipo atendimento' });
+    expect(tipo.valores).toContainEqual({ valor: 'internacao', rotulo: 'Internação' });
+    const limpeza = cat.find((x) => x.tabela === 'modalidade_limpeza')!;
+    expect(limpeza.campos.find((c) => c.campo === 'exigeInspecao')!.rotulo).toBe('Exige inspeção');
+    const observacao = cat.find((x) => x.tabela === 'local_observacao')!;
+    expect(observacao).toMatchObject({
+      modulo: 'atendimento',
+      recurso: 'localObservacao',
+      subitem: 'estruturaLeitos',
+      colunaNome: 'nome',
+    });
+  });
+
   it('rótulo do valor: acento, sigla, expressão pronta e código sem letra', () => {
     expect(
       ['nao_critica', 'uti_adulto', 'pre_faturamento', 'balcao', 'email', 'variavel', 'AB', '01'].map(

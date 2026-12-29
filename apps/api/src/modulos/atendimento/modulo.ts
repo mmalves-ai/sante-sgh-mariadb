@@ -1,13 +1,15 @@
 // Módulo do atendimento externo na API migrada (F2.2): recepção ambulatorial, consultório e pronto atendimento. A porta
 // é a própria sobre o banco do cliente quando o núcleo existe; sem núcleo, a memória sintética só em dev/ci; fora
 // disso, a indisponível (503, falha fechada). Os testes passam a porta pelas opções.
-import { type DynamicModule, Module } from '@nestjs/common';
+import { type DynamicModule, type FactoryProvider, Module } from '@nestjs/common';
 import { fontesSinteticas } from '../../sessao/montar.js';
 import { IMPRESSAO_IDENTIFICACAO } from '../administracao/impressao-identificacao-emissao.js';
 import { ImpressaoIdentificacaoPropria } from '../administracao/impressao-identificacao-propria.js';
 import { ligarMapaEstabelecimentos } from '../cadastro/contexto-nucleo.js';
 import { cadastroMemoriaAtual, PortaCadastroMemoria } from '../cadastro/porta-memoria.js';
+import { intervaloDoAmbiente, MOTOR_VIGIA, type MotorVigia } from '../internacao/public-api.js';
 import { recepcaoMemoriaAtual } from '../recepcao/porta-memoria.js';
+import { VigiaSenhasPorSelo } from '../recepcao/vigia-senhas.js';
 import type { ContextoModulo } from '../registro.js';
 import { AtendimentoController } from './atendimento.controller.js';
 import { AVISOS_ATENDIMENTO, AvisosAtendimento } from './avisos.js';
@@ -53,6 +55,35 @@ export async function portaDoAtendimento(ctx: ContextoModulo): Promise<PortaAten
     );
   }
   return portaAtendimentoIndisponivel();
+}
+
+/**
+ * Os avisos da fila do consultório, do quadro do PA e da fila da recepção: o canal "senhas" do vigia global da
+ * internação (MOTOR_VIGIA). A senha emitida ou chamada em outro módulo, outro terminal ou outra instância chega ao vivo;
+ * sem o vigia, só na releitura de segurança da tela (um minuto com o canal aberto). Sem banco (fontes sintéticas), o
+ * selo das senhas da recepção em memória; sem o módulo da internação, só as gravações deste processo avisam.
+ */
+export function provedorAvisosAtendimento(ctx: ContextoModulo): FactoryProvider<AvisosAtendimento> {
+  const semBanco = !ctx.nucleo && fontesSinteticas(ctx.env);
+  return {
+    provide: AVISOS_ATENDIMENTO,
+    useFactory: (motor: MotorVigia | null) => {
+      if (!semBanco) return new AvisosAtendimento(motor ?? null);
+      const selo = new VigiaSenhasPorSelo(
+        (h) => recepcaoMemoriaAtual()?.seloSenhas({ rede: ctx.configuracao.rede ?? '', hospital: h }) ?? '',
+        intervaloDoAmbiente(ctx.env),
+      );
+      return new AvisosAtendimento(
+        {
+          assinar: (alvo, _canal, ouvinte) =>
+            selo.assinar(alvo.cliente, 'senhas', () => ouvinte({} as never)),
+        },
+        'senhas',
+        (hospital) => ({ cliente: hospital, estabelecimento: 0 }),
+      );
+    },
+    inject: [{ token: MOTOR_VIGIA, optional: true }],
+  };
 }
 
 @Module({})
@@ -110,8 +141,7 @@ export async function modulo(
             ? new RegraPlanoPropria(ctx.nucleo, ctx.configuracao.clientePadrao)
             : null,
       },
-      // Os avisos ao vivo do atendimento (sem o vigia do sistema de origem: os eventos vêm das gravações).
-      { provide: AVISOS_ATENDIMENTO, useValue: new AvisosAtendimento(null) },
+      provedorAvisosAtendimento(ctx),
     ],
     exports: [PORTA_ATENDIMENTO, AVISOS_ATENDIMENTO],
   };

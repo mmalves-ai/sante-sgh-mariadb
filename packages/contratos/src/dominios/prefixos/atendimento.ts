@@ -47,12 +47,11 @@ export const DOMINIOS_ATENDIMENTO: readonly DominioPublico[] = [
         rotulo: { singular: 'Local de observação', plural: 'Locais de observação' },
         subitem: 'estruturaLeitos',
         natureza: 'editavel',
-        // W1-05: o local novo nasce com a acomodação do mapa de leitos pelo gatilho do banco; a exclusão física só do
-        // local sem leito (o leito é a chave do mapa: inativa-se, nunca se altera).
-        acoes: ['ler', 'criar', 'editar', 'excluir', 'exportar'],
+        // O local que sai de uso é inativado (a exclusão física não existe; a permissão antiga fica no catálogo).
+        acoes: ['ler', 'criar', 'editar', 'inativar', 'excluir', 'exportar'],
         categoria: 'dominio',
       },
-      todas(LEITOS, ['ler', 'criar', 'editar', 'excluir', 'exportar']),
+      todas(LEITOS, ['ler', 'criar', 'editar', 'inativar', 'excluir', 'exportar']),
     ),
   ),
   M20(
@@ -63,11 +62,10 @@ export const DOMINIOS_ATENDIMENTO: readonly DominioPublico[] = [
         rotulo: { singular: 'Leito de observação', plural: 'Leitos de observação' },
         subitem: 'estruturaLeitos',
         natureza: 'editavel',
-        // O local e o código do leito são a chave do mapa de leitos (o gatilho recusa mudar) e o tipo segue o local:
-        // inclusão e inativação.
-        acoes: ['ler', 'criar', 'inativar', 'exportar'],
+        // O código identifica o leito e não muda; o local, o tipo, a descrição e a ordem podem ser corrigidos.
+        acoes: ['ler', 'criar', 'editar', 'inativar', 'exportar'],
       },
-      todas(LEITOS, ['ler', 'criar', 'inativar', 'exportar']),
+      todas(LEITOS, ['ler', 'criar', 'editar', 'inativar', 'exportar']),
     ),
   ),
 ];

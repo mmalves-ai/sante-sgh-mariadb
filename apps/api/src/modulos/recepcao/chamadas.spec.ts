@@ -194,6 +194,43 @@ describe('central de chamadas', () => {
       expect(await ler()).toEqual([201]);
     });
 
+    it('a chamada feita enquanto o canal liga não se perde', async () => {
+      let senhas: unknown[] = [];
+      const porta = {
+        senhasDoDia: async () => ({ senhas }),
+        guichesEmUso: async () => [],
+      } as unknown as ConstructorParameters<typeof CentralChamadas>[0];
+      // O vigia toma o ponto de partida ao ligar: a senha chamada até ali já faz parte dele e não gera aviso.
+      const vigia = {
+        assinar: () => {
+          senhas = [senha(501, 'chamada')];
+          return () => undefined;
+        },
+      };
+      const central = new CentralChamadas(porta, 'r', vigia, () => 1_000_000);
+      const ler = async () =>
+        (await central.chamadas('aa', { recepcao: null, locais: [] })).chamadas.map((c) => c.senha);
+      expect(await ler()).toEqual([]);
+      central.assinar('aa', () => undefined);
+      await respiro();
+      expect(await ler()).toEqual([501]);
+    });
+
+    it('na virada do dia, a chamada da véspera sai do painel', async () => {
+      const { m, central, ler } = montar(true);
+      central.assinar('aa', () => undefined);
+      expect(await ler()).toEqual([]);
+      m.senhas = [senha(401, 'chamada')];
+      m.avisar();
+      await respiro();
+      expect(await ler()).toEqual([401]);
+      m.agora += 24 * 3_600_000;
+      m.senhas = [senha(402, 'chamada')];
+      m.avisar();
+      await respiro();
+      expect(await ler()).toEqual([402]);
+    });
+
     it('com o vigia ligado, a primeira chamada depois de horas paradas é anunciada', async () => {
       const { m, central, ler } = montar(true);
       central.assinar('aa', () => undefined);
@@ -227,7 +264,7 @@ describe('central de chamadas', () => {
       let vezes = 0;
       const cancelar = aviso.assinar('aa', 'senhas', () => vezes++);
       (ouvinte as (() => void) | null)?.();
-      cancelar();
+      cancelar?.();
       expect(assinados).toEqual(['senhas', 'fim:senhas']);
       expect(alvos).toEqual([{ cliente: 'cliente_teste', estabelecimento: 7 }]);
       expect(vezes).toBe(1);
@@ -245,8 +282,8 @@ describe('central de chamadas', () => {
         throw new Error('vigia: o canal exige o estabelecimento.');
       },
     });
-    const cancelar = aviso.assinar('aa', 'senhas', () => undefined);
-    expect(() => cancelar()).not.toThrow();
+    // Sem o que cancelar, a central sabe que não há vigia e relê de tempos em tempos.
+    expect(aviso.assinar('aa', 'senhas', () => undefined)).toBeNull();
     expect(assinados).toEqual([]);
   });
 });

@@ -6,7 +6,7 @@
 // marcação voltando (D-EXC-AGE-20); a conta fechada encaminhando a correção ao faturamento; as fichas a imprimir na
 // tela própria das regras de impressão, pelo atalho dos atendimentos do dia (02-REC linha 35); e, no CRUD genérico,
 // incluir e excluir o local de observação. Nenhuma tela com a faixa "só consulta".
-import { expect, type Locator, type Page, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { semViolacaoAxe, vigiarExternas } from './ajuda.js';
 import { escolher } from './combos.js';
 
@@ -65,26 +65,6 @@ async function excluirFicha(page: Page, reg: number, marcacaoVolta: boolean): Pr
   await page.getByTestId('excluir-senha').fill(SENHA);
   await page.getByTestId('botao-confirmar-exclusao').click();
   await expect(page).toHaveURL(/\/recepcao\/atendimento\?excluido=sim/);
-}
-
-/** Preenche o que faltar no formulário do CRUD genérico: números com 1 e combos vazios com a primeira opção. */
-async function completarFormulario(form: Locator): Promise<void> {
-  for (const campo of await form.locator('input[type="number"]').all())
-    if (!(await campo.inputValue())) await campo.fill('1');
-  for (const combo of await form.getByRole('combobox').all()) {
-    const texto = (await combo.innerText()).trim();
-    if (!texto || /selecione|escolha/i.test(texto)) await escolher(combo, { indice: 0 });
-  }
-}
-
-/** Exclui o item da linha (motivo e senha no diálogo de gravação) e espera a mensagem. */
-async function excluirLinha(page: Page, linha: Locator, motivo: string): Promise<void> {
-  await linha.getByRole('button', { name: 'Excluir' }).click();
-  const dialogo = page.getByTestId('form-gravacao');
-  await expect(dialogo).toBeVisible();
-  await dialogo.getByTestId('dialogo-motivo').fill(motivo);
-  await dialogo.getByTestId('dialogo-senha').fill(SENHA);
-  await dialogo.getByTestId('dialogo-confirmar').click();
 }
 
 test.describe('Atendimento: corrigir a ficha, estornar o extra, excluir; fichas a imprimir e locais @W1-05', () => {
@@ -314,7 +294,9 @@ test.describe('Atendimento: corrigir a ficha, estornar o extra, excluir; fichas 
     expect(externas).toEqual([]);
   });
 
-  test('locais de observação: incluir e excluir o local sem leito; axe', async ({ page }) => {
+  test('locais de observação: incluir, alterar e inativar (o que sai de uso não se apaga); axe', async ({
+    page,
+  }) => {
     const externas = vigiarExternas(page);
     // Os locais de observação são do PA (opções dos leitos de observação no grupo do médico do PA).
     await entrar(page, 'SINT.MEDICO.PA');
@@ -323,21 +305,26 @@ test.describe('Atendimento: corrigir a ficha, estornar o extra, excluir; fichas 
     await semFaixaDeConsulta(page);
     await page.getByTestId('botao-incluir').click();
     const form = page.getByTestId('form-dominio');
-    await form.getByLabel('Sigla', { exact: true }).fill('E2E');
+    await form.getByLabel('Código', { exact: true }).fill('E2E');
     await form.getByLabel('Nome', { exact: true }).fill('OBSERVACAO E2E');
-    await form.getByLabel('Cor no mapa').fill('AZUL');
-    await completarFormulario(form);
     await semViolacaoAxe(page, 'inclusão do local de observação');
     await form.getByTestId('botao-salvar').click();
-    await expect(page.getByTestId('mensagem-dominio')).toContainText('Incluído');
-    const tabela = page.getByTestId('tabela-dominio');
-    await excluirLinha(
-      page,
-      tabela.locator('tbody tr', { hasText: 'OBSERVACAO E2E' }),
-      'Incluído por engano (teste E2E)',
-    );
-    await expect(page.getByTestId('mensagem-dominio')).toContainText('excluído');
-    await expect(tabela.locator('tbody tr', { hasText: 'OBSERVACAO E2E' })).toHaveCount(0);
+    await expect(page.getByTestId('mensagem-dominio')).toContainText('Incluído com o código E2E');
+    const linha = page.getByTestId('item-E2E');
+    await expect(linha).toContainText('OBSERVACAO E2E');
+    await page.getByTestId('alterar-E2E').click();
+    await form.getByLabel('Nome', { exact: true }).fill('OBSERVACAO ADULTO E2E');
+    await form.getByTestId('botao-salvar').click();
+    await expect(page.getByTestId('mensagem-dominio')).toContainText('Alterado');
+    await expect(linha).toContainText('OBSERVACAO ADULTO E2E');
+    // Nada se apaga: a exclusão não é oferecida e o local sai da lista ao ser inativado, com o motivo.
+    await expect(linha.getByRole('button', { name: 'Excluir' })).toHaveCount(0);
+    await page.getByTestId('inativar-E2E').click();
+    const dialogo = page.getByTestId('form-gravacao');
+    await dialogo.getByTestId('dialogo-motivo').fill('Incluído por engano (teste E2E)');
+    await dialogo.getByTestId('dialogo-confirmar').click();
+    await expect(page.getByTestId('mensagem-dominio')).toContainText('Inativado');
+    await expect(linha).toHaveCount(0);
     expect(externas).toEqual([]);
   });
 });

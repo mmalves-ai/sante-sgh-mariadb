@@ -1,5 +1,5 @@
 // Cadastros de estrutura que o hospital novo monta antes do primeiro atendimento: bloco, unidade de internação, centro
-// de custo, setor de diagnóstico, item prescritível e regra de horário da prescrição. Usam o mesmo mecanismo das tabelas auxiliares (lista, inclusão, alteração,
+// de custo, setor de diagnóstico, local e leito de observação, item prescritível e regra de horário da prescrição. Usam o mesmo mecanismo das tabelas auxiliares (lista, inclusão, alteração,
 // inativação, trilha e trava de versão), mas não têm a forma genérica (código e descrição): aqui ficam as colunas que
 // vão à tela, os rótulos, os valores aceitos e as regras de cada um. Puro: sem banco nem I/O (a fonte executa).
 import type { SubitemDominio } from '@sgh/contratos';
@@ -307,6 +307,64 @@ export const CADASTROS_ESTRUTURA: Readonly<Record<string, CadastroEstrutura>> = 
                       OR g.setor_funcional_id IS NOT NULL OR g.unidade_assistencial_id IS NOT NULL)`,
         codigo: 'padrao-com-local',
         mensagem: 'A regra do hospital inteiro não pode ter unidade, bloco nem setor.',
+      },
+    ],
+  },
+  local_observacao: {
+    modulo: 'atendimento',
+    recurso: 'localObservacao',
+    rotulo: { singular: 'Local de observação', plural: 'Locais de observação' },
+    subitem: 'estruturaLeitos',
+    campos: {
+      codigo: { rotulo: 'Código' },
+      nome: { rotulo: 'Nome', naLista: true },
+      setor_funcional_id: { rotulo: 'Setor', naLista: true },
+      centro_custo_id: { rotulo: 'Centro de custo' },
+    },
+    impedimentos: [
+      {
+        sql: `SELECT 1 AS ok FROM leito_observacao WHERE local_observacao_id = ? AND ativo AND excluido_em IS NULL LIMIT 1`,
+        codigo: 'local-com-leitos',
+        mensagem: 'O local tem leitos de observação ativos: inative-os antes.',
+      },
+    ],
+  },
+  leito_observacao: {
+    modulo: 'atendimento',
+    recurso: 'leitoObservacao',
+    rotulo: { singular: 'Leito de observação', plural: 'Leitos de observação' },
+    subitem: 'estruturaLeitos',
+    colunaNome: 'codigo',
+    // O leito aparece na observação do pronto atendimento com o local e o tipo: os dois são obrigatórios.
+    campos: {
+      codigo: { rotulo: 'Código do leito' },
+      local_observacao_id: { rotulo: 'Local de observação', naLista: true },
+      tipo_leito_observacao_id: { rotulo: 'Tipo (leito, maca, poltrona)', naLista: true },
+      descricao: { rotulo: 'Descrição', naLista: true },
+      ordem_exibicao: { rotulo: 'Ordem na tela' },
+    },
+    conferencias: [
+      {
+        sql: `SELECT 1 AS ok FROM leito_observacao l JOIN local_observacao o ON o.id = l.local_observacao_id
+               WHERE l.id = ? AND l.ativo AND NOT o.ativo`,
+        codigo: 'local-inativo',
+        mensagem: 'O local deste leito está inativo: reative o local antes ou escolha outro.',
+      },
+      {
+        // A tela identifica o leito pelo código: repetido em outro local, a alteração não saberia qual é.
+        sql: `SELECT 1 AS ok FROM leito_observacao l JOIN leito_observacao o
+                 ON o.estabelecimento_id = l.estabelecimento_id AND o.codigo = l.codigo AND o.id <> l.id
+                AND o.excluido_em IS NULL
+               WHERE l.id = ? LIMIT 1`,
+        codigo: 'leito-repetido',
+        mensagem: 'Já existe um leito de observação com este código em outro local: use um código diferente.',
+      },
+    ],
+    impedimentos: [
+      {
+        sql: `SELECT 1 AS ok FROM ocupacao_leito_observacao WHERE leito_vigente_id = ? AND excluido_em IS NULL LIMIT 1`,
+        codigo: 'leito-ocupado',
+        mensagem: 'O leito está com paciente em observação: dê a saída antes de inativar.',
       },
     ],
   },

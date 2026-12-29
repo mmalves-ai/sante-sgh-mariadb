@@ -6,6 +6,7 @@
 import { type Browser, expect, type Locator, type Page, test } from '@playwright/test';
 import { ORIGEM, semViolacaoAxe, vigiarExternas } from './ajuda.js';
 import { escolher } from './combos.js';
+import { simularRegistroOncologico } from './oncologia-ajuda.js';
 
 const SENHA = 'Sintetico#2026';
 
@@ -137,6 +138,8 @@ test.describe('CRUD da nutrição, do serviço social, da oncologia e do lactár
       await page.getByTestId('acompanhamento-gravar').click();
       await expect(page.getByTestId('terapia-mensagem')).toContainText('% da meta calórica');
     }
+    // A lista chega depois da mensagem: conta só com o dia gravado já na tela.
+    await expect(meus.first()).toBeVisible();
     const ativos = await dias.locator('li[data-situacao="ativo"]').count();
     await meus.first().getByTestId('acompanhamento-retificar').click();
     await corrigir(page, 'Volume da bomba conferido no fim do plantão', {
@@ -282,6 +285,7 @@ test.describe('CRUD da nutrição, do serviço social, da oncologia e do lactár
     await expect(versao).toHaveAttribute('data-ofertavel', 'sim');
 
     // O ciclo 1, ligado à prescrição do dia previsto.
+    await simularRegistroOncologico(page, 950102);
     await page.goto('/pep/especialidades/oncologia/950102');
     await page.getByTestId('onco-aba-novo').click();
     const c = page.getByTestId('form-ciclo');

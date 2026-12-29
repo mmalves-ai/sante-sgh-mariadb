@@ -8,6 +8,7 @@
 import { type Browser, expect, type Page, test } from '@playwright/test';
 import { ORIGEM, semViolacaoAxe, vigiarExternas } from './ajuda.js';
 import { escolher } from './combos.js';
+import { simularRegistroOncologico } from './oncologia-ajuda.js';
 
 const SENHA = 'Sintetico#2026';
 
@@ -85,6 +86,7 @@ test.describe('Especialidades sob demanda e lactário @M45 @M45.6 @fase5', () =>
     await expect(page.getByTestId('protocolo-E2E-PC-v1')).toContainText('vigente');
 
     // O ciclo 1 do paciente da oncologia, com a dose calculada no servidor e as parcelas impressas.
+    await simularRegistroOncologico(page, 950102);
     await page.goto('/pep/especialidades/oncologia/950102');
     // W0-05 (revisão): o ciclo novo fica na aba "Novo ciclo"; registrado, a tela volta à lista dos ciclos.
     await page.getByTestId('onco-aba-novo').click();
@@ -101,6 +103,10 @@ test.describe('Especialidades sob demanda e lactário @M45 @M45.6 @fase5', () =>
     await c.getByLabel('Peso do dia (kg)').fill('70');
     await c.getByLabel('Altura (cm)').fill('170');
     await c.getByLabel(/Creatinina do dia/).fill('1');
+    // O ciclo 1 abre o tratamento: sem o diagnóstico e a intenção não se registra.
+    await expect(c.getByTestId('ciclo-gravar')).toBeDisabled();
+    await escolher(c.getByTestId('ciclo-diagnostico'), { indice: 1 });
+    await escolher(c.getByTestId('ciclo-intencao'), { indice: 1 });
     await c.getByTestId('ciclo-gravar').click();
     await expect(page.getByTestId('ciclo-mensagem')).toContainText('superfície 1.82 m²');
     const ciclo = page.locator('[data-testid^="ciclo-"][data-situacao="prescrito"]').first();

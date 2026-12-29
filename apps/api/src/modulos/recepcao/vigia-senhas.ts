@@ -19,7 +19,7 @@ export function vigiaSenhasDoMotor(motor: Pick<MotorVigia, 'assinar'>): AvisoMud
   return {
     assinar: (hospital, canal, ouvinte) => {
       const ctx = contextoDoEstabelecimento(hospital);
-      if (ctx.estabelecimento == null) return () => undefined;
+      if (ctx.estabelecimento == null) return null;
       return motor.assinar(ctx as Parameters<MotorVigia['assinar']>[0], canal, () => ouvinte());
     },
   };

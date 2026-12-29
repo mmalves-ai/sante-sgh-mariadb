@@ -7188,6 +7188,7 @@ opcao_menu	4548	portaria.utilitarios.acessar
 opcao_menu	4550	portaria.sobre.acessar
 opcao_menu	4551	recepcao.tabelas.sair
 opcao_menu	4552	atendimento.leitoObservacao.criar
+opcao_menu	4552	atendimento.leitoObservacao.editar
 opcao_menu	4552	atendimento.leitoObservacao.exportar
 opcao_menu	4552	atendimento.leitoObservacao.inativar
 opcao_menu	4552	atendimento.leitoObservacao.ler
@@ -7195,11 +7196,13 @@ opcao_menu	4552	atendimento.localObservacao.criar
 opcao_menu	4552	atendimento.localObservacao.editar
 opcao_menu	4552	atendimento.localObservacao.excluir
 opcao_menu	4552	atendimento.localObservacao.exportar
+opcao_menu	4552	atendimento.localObservacao.inativar
 opcao_menu	4552	atendimento.localObservacao.ler
 opcao_menu	4552	pa.observacao.ler
 opcao_menu	4552	recepcao.leitos.acessar
 opcao_menu	4553	recepcao.leitos.tiposDeLeito
 opcao_menu	4554	atendimento.leitoObservacao.criar
+opcao_menu	4554	atendimento.leitoObservacao.editar
 opcao_menu	4554	atendimento.leitoObservacao.exportar
 opcao_menu	4554	atendimento.leitoObservacao.inativar
 opcao_menu	4554	atendimento.leitoObservacao.ler
@@ -7207,6 +7210,7 @@ opcao_menu	4554	atendimento.localObservacao.criar
 opcao_menu	4554	atendimento.localObservacao.editar
 opcao_menu	4554	atendimento.localObservacao.excluir
 opcao_menu	4554	atendimento.localObservacao.exportar
+opcao_menu	4554	atendimento.localObservacao.inativar
 opcao_menu	4554	atendimento.localObservacao.ler
 opcao_menu	4554	recepcao.leitos.manutencao
 opcao_menu	4555	internacao.leitos.ler

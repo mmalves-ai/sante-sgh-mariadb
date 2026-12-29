@@ -747,8 +747,30 @@ export function dominiosSinteticos(): DominioDeclarado[] {
     'local_assistencia',
     'PEP',
     'Local de assistência que agrupa setores para o prontuário (UTI, enfermaria, pronto atendimento, ambulatório)',
-    [...BASICAS, col('tipo_atendimento', 'varchar', { tamanho: 30, temPadrao: true }), ...AUDITORIA],
+    [
+      ...BASICAS,
+      col('tipo_atendimento', 'varchar', {
+        tamanho: 30,
+        temPadrao: true,
+        valores: [
+          'todos',
+          'internacao',
+          'ambulatorial',
+          'urgencia',
+          'externo',
+          'terapia_intensiva',
+          'domiciliar',
+        ],
+      }),
+      ...AUDITORIA,
+    ],
   );
+  // Cadastro de estrutura do pronto atendimento: o local que recebe o paciente em observação.
+  const observacao = declararDominio('local_observacao', '', 'Local de observação', [
+    ...BASICAS.filter((c) => c.coluna !== 'descricao'),
+    col('nome', 'varchar', { tamanho: 150 }),
+    ...AUDITORIA,
+  ]);
   // Menu próprio em Cadastros: Especialidades (permissão cadastro.especialidade) e Classificações oncológicas.
   const especialidade = declararDominio('especialidade_medica', 'CAD', 'Especialidades', [
     ...BASICAS,
@@ -864,6 +886,7 @@ export function dominiosSinteticos(): DominioDeclarado[] {
     dimensao!,
     grau!,
     local!,
+    observacao!,
     especialidade!,
     intencao!,
     criticidade!,
