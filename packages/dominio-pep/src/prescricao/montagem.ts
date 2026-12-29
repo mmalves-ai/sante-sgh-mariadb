@@ -33,8 +33,6 @@ export interface ContextoMontagem {
   readonly horariosDieta: (dieta: number) => readonly string[];
   /** Kit de materiais do medicamento que casa com o produto, a via, a unidade e a dose (vazio sem kit). */
   readonly kit: (produto: number, via: string, unidade: string, dose: number) => readonly KitMontado[];
-  /** Retrato do CID da justificativa do não padronizado. */
-  readonly retratoCid: (cid: string) => number | null;
   /** mL/h por unidade de velocidade de infusão (ausente: mL/h). */
   readonly mlPorHora?: (unidadeInfusao: number) => number | null;
 }
@@ -60,7 +58,7 @@ export type DetalheMontado =
       agora: boolean;
       naoAjustar: boolean;
       tempoInfusaoMinutos: number | null;
-      naoPadronizado: { justificativa: string; htcid: number } | null;
+      naoPadronizado: { justificativa: string; htcid: number | null } | null;
       justificativaAlergia: string | null;
       seNecessario: number[];
       intervaloMinimoMinutos: number | null;
@@ -185,6 +183,29 @@ export class ErroMontagem extends Error {
   }
 }
 
+const CID_DA_JUSTIFICATIVA = /^[A-Z]\d{2}\.?\d?$/;
+/** Tamanho da coluna da justificativa do item não padronizado (com o CID na frente). */
+const TETO_JUSTIFICATIVA_NP = 500;
+
+/** A justificativa do não padronizado gravada com o CID que a sustenta ("CID R52: ..."). */
+export function justificativaComCid(cid: string, justificativa: string): string {
+  const c = cid.trim().toUpperCase();
+  if (!CID_DA_JUSTIFICATIVA.test(c))
+    throw new ErroMontagem(
+      'Informe o CID que justifica o medicamento não padronizado, com uma letra e dois ou três números (exemplo: R52).',
+    );
+  const texto = `CID ${c}: ${justificativa.trim()}`;
+  if (texto.length > TETO_JUSTIFICATIVA_NP)
+    throw new ErroMontagem('A justificativa do medicamento não padronizado passa de 490 caracteres.');
+  return texto;
+}
+
+/** A justificativa gravada, de volta em CID e texto (null quando não tem o CID na frente). */
+export function lerJustificativaComCid(texto: string): { cid: string; justificativa: string } | null {
+  const m = /^CID ([A-Z]\d{2}\.?\d?): ([\s\S]+)$/.exec(texto);
+  return m ? { cid: m[1]!, justificativa: m[2]! } : null;
+}
+
 export function montarItem(i: ItemPrescricao, c: ContextoMontagem, p: PadroesMontagem): ItemMontado {
   const d = i.detalhe;
   const idFreq = 'frequencia' in d ? d.frequencia : null;
@@ -227,9 +248,7 @@ export function montarItem(i: ItemPrescricao, c: ContextoMontagem, p: PadroesMon
             relativos: d.relativos,
           });
       const np = d.item.naoPadronizado;
-      const htcid = np ? c.retratoCid(np.cid) : null;
-      if (np && htcid === null)
-        throw new ErroMontagem(`CID da justificativa sem retrato no item ${i.chave}.`);
+      const justificativaNp = np ? justificativaComCid(np.cid, np.justificativa) : null;
       return {
         ...comum,
         numDose: dosesNoPeriodo(f, d.relativos.length),
@@ -243,7 +262,7 @@ export function montarItem(i: ItemPrescricao, c: ContextoMontagem, p: PadroesMon
           agora: d.iniciarAgora,
           naoAjustar: d.naoAjustar,
           tempoInfusaoMinutos: d.tempoInfusaoMinutos ?? null,
-          naoPadronizado: np && htcid !== null ? { justificativa: np.justificativa, htcid } : null,
+          naoPadronizado: justificativaNp === null ? null : { justificativa: justificativaNp, htcid: null },
           justificativaAlergia:
             i.decisoes
               .filter((x) => x.alerta.startsWith('alergia:') && x.decisao === 'mantido')

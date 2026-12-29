@@ -412,7 +412,8 @@ function declararEstrutura(
   recursoDe: (tabela: string) => string,
 ): DominioDeclarado | null {
   const porNome = new Map(colunas.map((x) => [x.coluna, x]));
-  if (!['codigo', 'ativo', 'versao', 'estabelecimento_id'].every((x) => porNome.has(x))) return null;
+  if (![...(c.semCodigo ? [] : ['codigo']), 'ativo', 'versao'].every((x) => porNome.has(x))) return null;
+  const est = porNome.get('estabelecimento_id');
   const campos = Object.entries(c.campos).flatMap(([coluna, x]): CampoDominio[] => {
     const meta = porNome.get(coluna);
     const base = meta ? campoDaColuna(meta, recursoDe) : null;
@@ -437,10 +438,10 @@ function declararEstrutura(
     natureza: 'editavel',
     acoes: ['ler', 'criar', 'editar', 'inativar', 'exportar'],
     campos,
-    porEstabelecimento: true,
-    estabelecimentoObrigatorio: true,
+    porEstabelecimento: est !== undefined,
+    estabelecimentoObrigatorio: est !== undefined && !est.nulo,
     exclusaoLogica: porNome.has('excluido_em'),
-    colunaNome: porNome.has('nome') ? 'nome' : 'descricao',
+    colunaNome: camelo(c.colunaNome ?? (porNome.has('nome') ? 'nome' : 'descricao')),
     estrutura: c,
   };
 }

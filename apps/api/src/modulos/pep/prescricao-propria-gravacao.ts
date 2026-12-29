@@ -18,6 +18,7 @@ import {
   type ContextoOperacao,
   definirOperacao,
   ErroOperacao,
+  garantirSequencia,
   type Executor,
   type Leitor,
   type TxOperacao,
@@ -767,6 +768,12 @@ export class GravacaoPrescricaoPropria {
         }
         await conferirKitsAplicados(tx, e.kits);
         const agora = new Date();
+        // Hospital novo ainda sem a numeração da prescrição: nasce na primeira gravação, começando em 1.
+        await garantirSequencia(
+          tx,
+          { tipo: 'prescricao', estabelecimento: est.id },
+          { usuario: prof.usuario, agora },
+        );
         const numero = await tx.proximoNumero('prescricao');
         const prescricao = await tx.incluir('prescricao', {
           estabelecimento_id: est.id,
@@ -982,6 +989,20 @@ export class GravacaoPrescricaoPropria {
             e.sgh,
           );
           correcao = r.item;
+          // O item que corrige é um adendo: o registro o distingue dos itens da própria prescrição.
+          await evento_(
+            tx,
+            p.id,
+            r.item,
+            'inclusao',
+            'inclusao_item',
+            null,
+            'ativo',
+            e.justificativa,
+            prof,
+            agora,
+            { corrige: e.item },
+          );
           if (e.sgh)
             await gravarDecisoes(
               tx,

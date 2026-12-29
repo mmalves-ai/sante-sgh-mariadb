@@ -35,6 +35,7 @@ import {
   atendimentoEmCurso,
   type DadosClinicosLidos,
   type DetalheLido,
+  type SeNecessarioLido,
   type HorarioPadraoLido,
   type ItemPrescricaoLido,
   type PrescricaoCabecalhoLida,
@@ -60,6 +61,20 @@ const PLANO_DA_CATEGORIA: Readonly<Record<string, number>> = {
   hemocomponente: PLANO_DO_TIPO.hemoterapia,
   procedimento: PLANO_DO_TIPO.procedimento,
 };
+
+/**
+ * O plano do item lido: na dieta, a classe da modalidade diz se é jejum ou enteral, e a oral sem quantidade é a livre;
+ * o procedimento com faixas de glicemia é a glicemia com escala.
+ */
+function planoDoItem(categoria: string, x: Record<string, unknown>, comFaixas: boolean): number | undefined {
+  if (categoria === 'dieta') {
+    if (x['dieta_classe'] === 'jejum') return PLANO_DO_TIPO.jejum;
+    if (x['via_dieta_id'] !== null && x['via_dieta_id'] !== undefined) return PLANO_DO_TIPO['dieta-enteral'];
+    return x['dieta_volume'] === null ? PLANO_DO_TIPO['dieta-livre'] : PLANO_DO_TIPO['dieta-oral'];
+  }
+  if (comFaixas) return PLANO_DO_TIPO.glicemia;
+  return PLANO_DA_CATEGORIA[categoria];
+}
 
 /** Situação do horário (categoria de situacao_checagem) → código que a tela da prescrição lê (P, p, S). */
 const CHECAGEM_DA_CATEGORIA: Readonly<Record<string, string>> = {
@@ -290,11 +305,20 @@ export class PortaPrescricaoPropria implements PortaPrescricao {
         `SELECT i.id, i.prescricao_id, i.tipo_item_prescricao_id, t.categoria, t.descricao AS tipo_nome,
                 i.frequencia_administracao_id, f.descricao AS frequencia_nome, f.doses_por_dia,
                 COALESCE(v.sigla, v.descricao) AS via, i.observacao_enfermagem, o.codigo_cbo, i.criado_em,
-                p.liberada_em, i.situacao, i.suspenso_em, i.alterado_em,
+                p.liberada_em,
+                EXISTS(SELECT 1 FROM prescricao_evento pe WHERE pe.prescricao_item_id = i.id
+                          AND pe.evento = 'inclusao_item') AS adendo,
+                i.situacao, i.suspenso_em, i.alterado_em,
                 m.id AS med_id, COALESCE(m.item_prescritivel_id, i.item_prescritivel_id) AS produto,
                 ip.descricao AS produto_nome, ip.principio_ativo_id, m.dose, up.sigla AS unidade,
                 m.iniciar_agora, m.nao_ajustar_horario, m.justificativa_nao_padronizado,
-                m.justificativa_alergia, pd.id AS dieta_id, md.descricao AS dieta_nome
+                m.justificativa_alergia, m.tempo_infusao_minutos, i.se_necessario, i.prioridade,
+                i.nao_ajustar_horario AS item_nao_ajustar,
+                IF(t.categoria IN ('procedimento', 'cuidado'), i.item_prescritivel_id, NULL) AS procedimento_id,
+                pd.id AS dieta_id, pd.modalidade_dieta_id, pd.via_dieta_id, pd.volume AS dieta_volume,
+                pd.tipo_infusao_id AS dieta_tipo_infusao, pd.velocidade_infusao AS dieta_velocidade,
+                pd.unidade_infusao_id AS dieta_unidade_infusao, du.sigla AS dieta_unidade,
+                md.descricao AS dieta_nome, md.classe AS dieta_classe
            FROM prescricao_item i
            JOIN prescricao p ON p.id = i.prescricao_id
            JOIN tipo_item_prescricao t ON t.id = i.tipo_item_prescricao_id
@@ -306,6 +330,7 @@ export class PortaPrescricaoPropria implements PortaPrescricao {
            LEFT JOIN unidade_prescricao up ON up.id = m.unidade_prescricao_id
            LEFT JOIN prescricao_item_dieta pd ON pd.prescricao_item_id = i.id AND pd.excluido_em IS NULL
            LEFT JOIN modalidade_dieta md ON md.id = pd.modalidade_dieta_id
+           LEFT JOIN unidade_prescricao du ON du.id = pd.unidade_prescricao_id
           WHERE i.prescricao_id = ? AND ${VISIVEL('p')} AND i.excluido_em IS NULL
           ORDER BY i.sequencia, i.id`,
         [prescricao, est.id],
@@ -354,6 +379,119 @@ export class PortaPrescricaoPropria implements PortaPrescricao {
         const nome = textoOuNull(x['dieta_nome']) ?? textoOuNull(x['tipo_nome']) ?? 'Dieta';
         return `${nome}: ${[...porRefeicao].map(([ref, as]) => `${ref}: ${as.join('; ')}`).join(' | ')}`;
       };
+      const daTabela = async (tabela: string, sql: string, marca: string) => {
+        const ids = linhas
+          .filter((x) => x[marca] !== null && Number(x[marca]) !== 0)
+          .map((x) => num(x['id']));
+        const r = new Map<number, Record<string, unknown>[]>();
+        if (ids.length === 0) return r;
+        for (const x of await l.consultar(
+          sql.replace('?ITENS', ids.map(() => '?').join(', ')).replace('?TABELA', tabela),
+          ids,
+        ))
+          r.set(num(x['item']), [...(r.get(num(x['item'])) ?? []), x]);
+        return r;
+      };
+      const condicoes = await daTabela(
+        'prescricao_item_se_necessario',
+        `SELECT s.prescricao_item_id AS item, s.condicao_se_necessario_id AS condicao, c.descricao,
+                s.intervalo_minimo_minutos, s.dose_maxima_periodo, s.periodo_horas
+           FROM ?TABELA s JOIN condicao_se_necessario c ON c.id = s.condicao_se_necessario_id
+          WHERE s.excluido_em IS NULL AND s.prescricao_item_id IN (?ITENS) ORDER BY s.prescricao_item_id, s.id`,
+        'se_necessario',
+      );
+      const caracteristicas = await daTabela(
+        'prescricao_item_dieta_caracteristica',
+        `SELECT pd.prescricao_item_id AS item, k.caracteristica_dieta_id, cd.descricao, k.resposta
+           FROM ?TABELA k JOIN prescricao_item_dieta pd ON pd.id = k.prescricao_item_dieta_id
+           JOIN caracteristica_dieta cd ON cd.id = k.caracteristica_dieta_id
+          WHERE k.excluido_em IS NULL AND pd.prescricao_item_id IN (?ITENS) ORDER BY pd.prescricao_item_id, k.id`,
+        'dieta_id',
+      );
+      const faixas = await daTabela(
+        'prescricao_item_glicemia',
+        `SELECT g.prescricao_item_id AS item, g.glicemia_minima, g.glicemia_maxima, g.item_prescritivel_id, g.dose,
+                u.sigla AS unidade, COALESCE(v.sigla, v.descricao) AS via
+           FROM ?TABELA g LEFT JOIN unidade_prescricao u ON u.id = g.unidade_prescricao_id
+           LEFT JOIN via_de_uso v ON v.id = g.via_de_uso_id
+          WHERE g.excluido_em IS NULL AND g.prescricao_item_id IN (?ITENS) ORDER BY g.prescricao_item_id, g.sequencia`,
+        'procedimento_id',
+      );
+      const seNecessarioDe = (id: number): SeNecessarioLido | null => {
+        const cs = condicoes.get(id);
+        const c = cs?.[0];
+        if (!cs || !c) return null;
+        const minutos = numOuNull(c['intervalo_minimo_minutos']);
+        const dose = numOuNull(c['dose_maxima_periodo']);
+        const periodo = numOuNull(c['periodo_horas']);
+        return {
+          condicoes: cs.map((k) => String(k['descricao'])),
+          intervaloMinimoHoras: minutos === null ? null : minutos / 60,
+          doseMaxima: dose === null || periodo === null ? null : { dose, periodoHoras: periodo },
+        };
+      };
+      const detalheDe = (x: Record<string, unknown>): DetalheLido => {
+        const id = num(x['id']);
+        const motivosSeNecessario = (condicoes.get(id) ?? []).map((k) => num(k['condicao']));
+        if (x['med_id'] !== null && x['med_id'] !== undefined)
+          return {
+            tipo: 'medicamento',
+            id: num(x['med_id']),
+            produto: numOuNull(x['produto']),
+            produtoNome: textoOuNull(x['produto_nome']),
+            dose: numOuNull(x['dose']),
+            unidade: textoOuNull(x['unidade']),
+            agora: verdadeiro(x['iniciar_agora']),
+            naoAjustar: verdadeiro(x['nao_ajustar_horario']),
+            tempoInfusaoMinutos: numOuNull(x['tempo_infusao_minutos']),
+            motivosSeNecessario,
+            seNecessario: seNecessarioDe(id),
+            justificativaNaoPadronizado: textoOuNull(x['justificativa_nao_padronizado']),
+            justificativaAlergia: textoOuNull(x['justificativa_alergia']),
+            principios: x['principio_ativo_id'] === null ? [] : [num(x['principio_ativo_id'])],
+          };
+        if (x['dieta_id'] !== null && x['dieta_id'] !== undefined) {
+          const resumo = resumoDaDieta(x);
+          return {
+            tipo: 'dieta',
+            id: num(x['dieta_id']),
+            dieta: num(x['modalidade_dieta_id']),
+            dietaNome: textoOuNull(x['dieta_nome']),
+            quantidade: numOuNull(x['dieta_volume']),
+            viaDieta: numOuNull(x['via_dieta_id']),
+            unidade: textoOuNull(x['dieta_unidade']),
+            tipoInfusao: numOuNull(x['dieta_tipo_infusao']),
+            velocidade: numOuNull(x['dieta_velocidade']),
+            unidadeInfusao: numOuNull(x['dieta_unidade_infusao']),
+            caracteristicas: (caracteristicas.get(id) ?? []).map((k) => ({
+              caracteristica: num(k['caracteristica_dieta_id']),
+              nome: String(k['descricao']),
+              resposta: textoOuNull(k['resposta']) || null,
+            })),
+            ...(resumo === undefined ? {} : { resumo }),
+          };
+        }
+        if (x['procedimento_id'] !== null && x['procedimento_id'] !== undefined)
+          return {
+            tipo: 'procedimento',
+            id: num(x['procedimento_id']),
+            procedimento: num(x['procedimento_id']),
+            procedimentoNome: textoOuNull(x['produto_nome']),
+            faixas: (faixas.get(id) ?? []).map((k) => ({
+              de: num(k['glicemia_minima']),
+              ate: num(k['glicemia_maxima']),
+              produto: numOuNull(k['item_prescritivel_id']),
+              dose: numOuNull(k['dose']),
+              unidade: textoOuNull(k['unidade']),
+              via: textoOuNull(k['via']),
+            })),
+            agora: x['prioridade'] === 'agora',
+            naoAjustar: verdadeiro(x['item_nao_ajustar']),
+            motivosSeNecessario,
+            seNecessario: seNecessarioDe(id),
+          };
+        return { tipo: 'outro', id: null };
+      };
       const porItem = new Map<number, HorarioPadraoLido[]>();
       for (const h of horarios) {
         const item = num(h['prescricao_item_id']);
@@ -374,30 +512,13 @@ export class PortaPrescricaoPropria implements PortaPrescricao {
         const categoria = String(x['categoria']);
         const criado = instanteDe(x['criado_em']);
         const liberada = instanteDe(x['liberada_em']);
-        const detalhe: DetalheLido =
-          x['med_id'] === null || x['med_id'] === undefined
-            ? ((r) =>
-                r === undefined ? { tipo: 'outro', id: null } : { tipo: 'outro', id: null, resumo: r })(
-                resumoDaDieta(x),
-              )
-            : {
-                tipo: 'medicamento',
-                id: num(x['med_id']),
-                produto: numOuNull(x['produto']),
-                produtoNome: textoOuNull(x['produto_nome']),
-                dose: numOuNull(x['dose']),
-                unidade: textoOuNull(x['unidade']),
-                agora: verdadeiro(x['iniciar_agora']),
-                naoAjustar: verdadeiro(x['nao_ajustar_horario']),
-                motivosSeNecessario: [],
-                justificativaNaoPadronizado: textoOuNull(x['justificativa_nao_padronizado']),
-                justificativaAlergia: textoOuNull(x['justificativa_alergia']),
-                principios: x['principio_ativo_id'] === null ? [] : [num(x['principio_ativo_id'])],
-              };
+        const detalhe = detalheDe(x);
         return {
           id,
           prescricao: num(x['prescricao_id']),
-          plano: PLANO_DA_CATEGORIA[categoria] ?? BASE_PLANO_PROPRIO + num(x['tipo_item_prescricao_id']),
+          plano:
+            planoDoItem(categoria, x, faixas.has(id)) ??
+            BASE_PLANO_PROPRIO + num(x['tipo_item_prescricao_id']),
           planoNome: textoOuNull(x['tipo_nome']),
           numDoses: numOuNull(x['doses_por_dia']),
           frequencia: numOuNull(x['frequencia_administracao_id']),
@@ -405,9 +526,12 @@ export class PortaPrescricaoPropria implements PortaPrescricao {
           via: textoOuNull(x['via']),
           observacaoEnfermagem: textoOuNull(x['observacao_enfermagem']),
           cboLancamento: cboDe(x['codigo_cbo']),
-          // Incluído depois (adendo): criado depois da liberação da prescrição.
+          // Incluído depois (adendo): criado depois da liberação da prescrição. Os itens da própria prescrição são
+          // gravados milésimos depois da hora da liberação: até um minuto, só o adendo registrado conta.
           incluidoEm:
-            criado !== null && liberada !== null && criado > liberada
+            criado !== null &&
+            liberada !== null &&
+            (Number(x['adendo'] ?? 0) === 1 || Number(criado) - Number(liberada) > 60_000)
               ? dataHora(x['criado_em'], est.fuso)
               : null,
           corrigidoEm: x['situacao'] === 'suspenso_correcao' ? dataHora(x['suspenso_em'], est.fuso) : null,

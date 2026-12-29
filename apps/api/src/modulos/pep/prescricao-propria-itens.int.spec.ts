@@ -10,6 +10,8 @@
 import { type ContextoOperacao, type Escritor, NucleoProprio } from '@sgh/nucleo';
 import { PLANO_DO_TIPO } from '@sgh/contratos';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { CatalogoPrescricaoPropria } from './prescricao-propria-catalogo.js';
+import { detalheParaCopia } from './prescricao-servico.js';
 import { PortaNutricaoPropria } from '../nutricao/porta-propria.js';
 import { BASE_PLANO_PROPRIO, GravacaoPrescricaoPropria } from './prescricao-propria-gravacao.js';
 import { PortaPrescricaoPropria } from './prescricao-porta-propria.js';
@@ -17,7 +19,7 @@ import { dataHora } from './registro-porta-propria.js';
 import type { GravacaoPrescricao, ItemGravacao } from './tipos-pep.js';
 import { limparTrilhaDaMassa } from '../../teste/limpar-trilha.spec-util.js';
 
-const CLIENTE = 'f22_o5';
+const CLIENTE = process.env['SGH_CLIENTE_TESTE'] ?? 'f22_o5';
 const SEM_BANCO = process.env['SGH_NUCLEO_SEM_BANCO'] === '1';
 const P = 'l105it';
 const FUSO = 'America/Sao_Paulo';
@@ -883,7 +885,8 @@ describe.skipIf(SEM_BANCO)('tipos de item da prescrição no banco próprio (int
     const itensLidos = await new PortaPrescricaoPropria(nucleo, CLIENTE).itens(c, r.prescricao);
     expect(itensLidos).toHaveLength(1);
     expect(itensLidos[0]!.detalhe).toMatchObject({
-      tipo: 'outro',
+      tipo: 'dieta',
+      dieta: m.cat['dieta'],
       resumo: 'Dieta sintética: Desjejum sintético: Alimento sintético a1 200; ou Alimento sintético a2 150',
     });
     // ...e o mapa de dieta da nutrição (a copa) recebe a mesma composição, com a refeição do dia de cada alimento.
@@ -909,6 +912,101 @@ describe.skipIf(SEM_BANCO)('tipos de item da prescrição no banco próprio (int
       [m.cat['refeicaoDoDia'], 2, 'Alimento sintético a2', 150, 1],
     ]);
     expect(Number(daLivre[0]!.composicao?.[0]?.percentualDiario)).toBe(25);
+  });
+  it('hospital sem a numeração prescreve, e a leitura devolve tudo para a tela, a cópia e a renovação', async () => {
+    // A numeração zerada recomeçaria no 1 já usado pelos outros casos: guarda o próximo número e o devolve.
+    const semNumeracao = (sql: string, p: unknown[]) =>
+      nucleo.escrever({ cliente: CLIENTE, correlacao: `preparo-${P}` }, (e) => e.executar(sql, p));
+    const [seq] = await ler(
+      "SELECT proximo_valor AS n FROM sequencia_negocio WHERE estabelecimento_id = ? AND tipo = 'prescricao'",
+      [m.est],
+    );
+    await semNumeracao("DELETE FROM sequencia_negocio WHERE estabelecimento_id = ? AND tipo = 'prescricao'", [
+      m.est,
+    ]);
+    await semNumeracao('UPDATE prescricao SET numero = numero + 100000 WHERE estabelecimento_id = ?', [
+      m.est,
+    ]);
+    const catalogo = new CatalogoPrescricaoPropria(nucleo, CLIENTE);
+    const dominios = await catalogo.dominios(c);
+    expect(dominios['motivos']).toContainEqual({ id: String(m.cat['febre']), nome: 'Febre sintética' });
+    const npDoCatalogo = base('mnp', PLANO_DO_TIPO.medicamento, {
+      ...(medicamento().detalhe as object),
+      seNecessario: [],
+      intervaloMinimoMinutos: null,
+      doseMaxima: null,
+      naoPadronizado: { justificativa: 'CID R52: Uso prévio domiciliar', htcid: null },
+    });
+    const cuidado = base('cui', PLANO_DO_TIPO.procedimento, {
+      tipo: 'procedimento',
+      procedimento: m.cat['itemCuidado'],
+      agora: false,
+      naoAjustar: true,
+      seNecessario: [],
+      faixas: [],
+    });
+    const oral = {
+      ...semDieta('oral', 'livre'),
+      plano: PLANO_DO_TIPO['dieta-oral'],
+      detalhe: {
+        ...semDieta('oral', 'livre').detalhe,
+        classe: 'oral',
+        quantidade: 1,
+        caracteristicas: [{ caracteristica: m.cat['caract']!, resposta: 'até 2 g' }],
+      },
+    } as ItemGravacao;
+    const r = await porta.prescrever(
+      c,
+      'pep.prescrever',
+      {
+        ...gravacao([
+          { ...medicamento(), via: 'EV105' },
+          { ...npDoCatalogo, via: 'EV105' },
+          cuidado,
+          oral,
+          semDieta('livre', 'livre'),
+        ]),
+        vigencia: { inicio: local(144 * HORA), fim: local(168 * HORA) },
+      },
+      ctx(),
+    );
+    const [nova] = await ler(
+      "SELECT proximo_valor AS n FROM sequencia_negocio WHERE estabelecimento_id = ? AND tipo = 'prescricao'",
+      [m.est],
+    );
+    expect(Number(nova?.['n'])).toBe(2);
+    await semNumeracao(
+      "UPDATE sequencia_negocio SET proximo_valor = ? WHERE estabelecimento_id = ? AND tipo = 'prescricao'",
+      [Number(seq?.['n'] ?? 1) + 1, m.est],
+    );
+    const lidos = await new PortaPrescricaoPropria(nucleo, CLIENTE).itens(c, r.prescricao);
+    // Nenhum item da própria prescrição aparece como incluído depois.
+    expect(lidos.map((x) => x.incluidoEm)).toEqual(lidos.map(() => null));
+    const copia = lidos.map((x) => detalheParaCopia(x));
+    expect(copia[0]).toMatchObject({
+      tipo: 'medicamento',
+      item: { produto: m.produto },
+      seNecessario: {
+        motivos: [m.cat['febre']],
+        intervaloMinimoHoras: 6,
+        doseMaxima: { dose: 2000, periodoHoras: 24 },
+      },
+    });
+    expect(copia[1]).toMatchObject({
+      item: { produto: m.produto, naoPadronizado: { cid: 'R52', justificativa: 'Uso prévio domiciliar' } },
+    });
+    expect(copia[2]).toMatchObject({
+      tipo: 'procedimento',
+      procedimento: m.cat['itemCuidado'],
+      naoAjustar: true,
+    });
+    expect(copia[3]).toMatchObject({
+      tipo: 'dieta-oral',
+      dieta: m.cat['dieta'],
+      quantidade: 1,
+      caracteristicas: [{ caracteristica: m.cat['caract'], resposta: 'até 2 g' }],
+    });
+    expect(copia[4]).toMatchObject({ tipo: 'dieta-livre', dieta: m.cat['dieta'] });
   });
   it('cuidado "se necessário", escala por glicemia, hemocomponente, não padronizado e kit, cada um no seu detalhe', async () => {
     const medNp = (htcid: number) =>

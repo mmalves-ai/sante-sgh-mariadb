@@ -304,8 +304,8 @@ export class CatalogoPrescricaoPropria {
   // ── Domínios da tela ─────────────────────────────────────────────────────────────────────────────
   /**
    * Listas da tela de prescrever, com as mesmas chaves da porta de memória. Via e unidade vão pela sigla (a mesma
-   * que a leitura dos itens devolve); os demais pelo id. Sem cadastro próprio no modelo (motivos do "se necessário",
-   * unidades de resposta), lista vazia.
+   * que a leitura dos itens devolve); os demais pelo id. Os motivos do "se necessário" são
+   * as condições do cadastro (condicao_se_necessario). Sem cadastro próprio no modelo (unidades de resposta), lista vazia.
    */
   dominios(c: ContextoPrescricao): Promise<Record<string, OpcaoDominio[]>> {
     return this.ler(c, 'dominios', async (l, est) => {
@@ -324,7 +324,9 @@ export class CatalogoPrescricaoPropria {
           `SELECT sigla AS id, descricao AS nome FROM unidade_prescricao WHERE ativo AND permite_prescricao
             ORDER BY sigla, id`,
         ),
-        motivos: [],
+        motivos: await ops(
+          `SELECT id, descricao AS nome FROM condicao_se_necessario WHERE ativo ORDER BY descricao, id`,
+        ),
         dietas: await ops(
           `SELECT id, descricao AS nome, classe AS grupo FROM modalidade_dieta WHERE ativo
             ORDER BY ordem IS NULL, ordem, descricao, id`,
@@ -387,8 +389,9 @@ export class CatalogoPrescricaoPropria {
           `SELECT id, descricao AS nome, IF(ventilacao_controlada, 'controlada', 'assistida') AS grupo
              FROM modo_ventilatorio WHERE ativo ORDER BY descricao, id`,
         ),
+        // "ato:código", como a tela separa: a gravação acha o hemocomponente pelo código
         hemocomponentes: await ops(
-          `SELECT id, descricao AS nome FROM hemocomponente WHERE ativo ORDER BY descricao, id`,
+          `SELECT CONCAT('0:', codigo) AS id, descricao AS nome FROM hemocomponente WHERE ativo ORDER BY descricao, id`,
         ),
         unidadesResposta: [],
       };

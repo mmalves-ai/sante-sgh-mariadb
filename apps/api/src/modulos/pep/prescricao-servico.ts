@@ -38,6 +38,7 @@ import {
   impede,
   itemAvaliado,
   kitQueCasa,
+  lerJustificativaComCid,
   montarItem,
   periodos,
   type ProdutoAlerta,
@@ -66,6 +67,7 @@ import type {
   InclusaoItem,
   ItemDoIndice,
   ItemPrescricaoLido,
+  SeNecessarioLido,
   PrescritorLido,
   ProdutoLido,
   RetratosAtuais,
@@ -473,7 +475,6 @@ export class ServicoPrescricao {
       horariosDieta: (d: number) => dietas.get(d) ?? [],
       kit: (produto: number, via: string, unidade: string, dose: number) =>
         kitQueCasa(kits.get(produto) ?? [], { produto, via, unidade, dose, tipoAtendimento: a.tipo }),
-      retratoCid: () => null,
       // Conversão da unidade de velocidade de infusão em mL/h (gotas/min, microgotas/min) pela sigla do cadastro.
       mlPorHora: (u: number) => {
         const x = (dominios['unidadesInfusao'] ?? []).find((o) => String(o.id) === String(u));
@@ -1234,8 +1235,9 @@ function descricaoDoItem(i: ItemPrescricaoLido): {
       };
     case 'dieta':
       return {
-        descricao: d.dietaNome ?? `Dieta ${d.dieta}`,
-        dose: d.quantidade === null ? null : String(d.quantidade),
+        descricao: d.resumo ?? descricaoDaDieta(d.dietaNome ?? `Dieta ${d.dieta}`, d.caracteristicas ?? []),
+        dose:
+          d.quantidade === null ? null : `${d.quantidade.toLocaleString('pt-BR')} ${d.unidade ?? ''}`.trim(),
         produto: null,
         principios: [],
       };
@@ -1280,6 +1282,48 @@ function idadeEmAnos(nascimento: string, hoje: string): number | null {
   return ha - a - (hm < m || (hm === m && hd < d) ? 1 : 0);
 }
 
+/** A dieta com as características pedidas: "Dieta branda (Hipossódica: até 2 g; Sem lactose)". */
+function descricaoDaDieta(
+  nome: string,
+  caracteristicas: readonly { readonly nome: string; readonly resposta: string | null }[],
+): string {
+  if (caracteristicas.length === 0) return nome;
+  return `${nome} (${caracteristicas.map((c) => (c.resposta ? `${c.nome}: ${c.resposta}` : c.nome)).join('; ')})`;
+}
+
+/** A frequência como quem administra a lê: a do cadastro e, no "se necessário", a condição e os limites. */
+function frequenciaLida(i: ItemPrescricaoLido): string | null {
+  const d = i.detalhe;
+  const sn = d.tipo === 'medicamento' || d.tipo === 'procedimento' ? (d.seNecessario ?? null) : null;
+  if (!sn) return i.frequenciaNome;
+  const limites = [
+    sn.intervaloMinimoHoras === null
+      ? null
+      : `intervalo mínimo de ${sn.intervaloMinimoHoras.toLocaleString('pt-BR')} h`,
+    sn.doseMaxima === null || d.tipo !== 'medicamento'
+      ? null
+      : `no máximo ${sn.doseMaxima.dose.toLocaleString('pt-BR')} ${d.unidade ?? ''} em ${sn.doseMaxima.periodoHoras} h`,
+  ].filter((x) => x !== null);
+  const texto = `Se necessário: ${sn.condicoes.join(', ')}${limites.length ? ` (${limites.join('; ')})` : ''}`;
+  return i.frequenciaNome ? `${i.frequenciaNome}. ${texto}` : texto;
+}
+
+/** O "se necessário" lido de volta no formato da tela (cópia e renovação), com o intervalo e a dose gravados. */
+function seNecessarioParaCopia(
+  motivos: readonly number[],
+  sn: SeNecessarioLido | null | undefined,
+  comDose: boolean,
+) {
+  if (motivos.length === 0) return {};
+  return {
+    seNecessario: {
+      motivos: [...motivos],
+      intervaloMinimoHoras: sn?.intervaloMinimoHoras ?? 6,
+      ...(comDose && sn?.doseMaxima ? { doseMaxima: sn.doseMaxima } : {}),
+    },
+  };
+}
+
 function itemLido(i: ItemPrescricaoLido, vencida: boolean, todos: readonly ItemPrescricaoLido[]): ItemLido {
   const principais = i.horarios.filter((h) => !h.acessoria);
   const d = descricaoDoItem(i);
@@ -1294,7 +1338,7 @@ function itemLido(i: ItemPrescricaoLido, vencida: boolean, todos: readonly ItemP
     descricao: d.descricao,
     dose: d.dose,
     via: i.via,
-    frequencia: i.frequenciaNome,
+    frequencia: frequenciaLida(i),
     observacaoEnfermagem: i.observacaoEnfermagem,
     situacao: situacaoDoItem(principais, i.corrigidoEm !== null, vencida, i.suspenso === true),
     incluidoDepois: i.incluidoEm !== null,
@@ -1324,6 +1368,23 @@ export function recusaPrescricao(
   return new ErroProblema('recusa-de-negocio', status, titulo, detalhe, { ...extras, codigo });
 }
 
+function naoPadronizadoParaCopia(justificativa: string | null) {
+  const np = justificativa ? lerJustificativaComCid(justificativa) : null;
+  return np ? { naoPadronizado: np } : {};
+}
+
+function comumDaDieta(i: ItemPrescricaoLido, d: Extract<ItemPrescricaoLido['detalhe'], { tipo: 'dieta' }>) {
+  return {
+    dieta: d.dieta,
+    frequencia: i.frequencia,
+    ...(i.via ? { via: i.via } : {}),
+    caracteristicas: (d.caracteristicas ?? []).map((c) => ({
+      caracteristica: c.caracteristica,
+      ...(c.resposta ? { resposta: c.resposta } : {}),
+    })),
+  };
+}
+
 /** O detalhe do item como a tela de cópia pede de volta (os tipos que a leitura reconstrói sem perda). */
 export function detalheParaCopia(i: ItemPrescricaoLido): DetalheItem | null {
   const d = i.detalhe;
@@ -1332,26 +1393,24 @@ export function detalheParaCopia(i: ItemPrescricaoLido): DetalheItem | null {
   if (d.tipo === 'medicamento' && d.produto && d.dose && d.unidade && i.via)
     bruto = {
       tipo: 'medicamento',
-      item: { produto: d.produto },
+      item: { produto: d.produto, ...naoPadronizadoParaCopia(d.justificativaNaoPadronizado) },
       dose: d.dose,
       unidade: d.unidade,
       via: i.via,
       frequencia: i.frequencia,
       iniciarAgora: d.agora,
       naoAjustar: d.naoAjustar,
-      ...(d.motivosSeNecessario.length
-        ? { seNecessario: { motivos: [...d.motivosSeNecessario], intervaloMinimoHoras: 6 } }
-        : {}),
+      ...(d.tempoInfusaoMinutos ? { tempoInfusaoMinutos: d.tempoInfusaoMinutos } : {}),
+      ...seNecessarioParaCopia(d.motivosSeNecessario, d.seNecessario, true),
     };
-  else if (d.tipo === 'procedimento' && tipo === 'procedimento')
+  else if (d.tipo === 'procedimento' && (tipo === 'procedimento' || tipo === null))
     bruto = {
       tipo: 'procedimento',
       procedimento: d.procedimento,
       frequencia: i.frequencia,
       iniciarAgora: d.agora,
-      ...(d.motivosSeNecessario.length
-        ? { seNecessario: { motivos: [...d.motivosSeNecessario], intervaloMinimoHoras: 6 } }
-        : {}),
+      naoAjustar: d.naoAjustar ?? false,
+      ...seNecessarioParaCopia(d.motivosSeNecessario, d.seNecessario, false),
     };
   else if (d.tipo === 'procedimento' && tipo === 'glicemia')
     bruto = {
@@ -1364,7 +1423,7 @@ export function detalheParaCopia(i: ItemPrescricaoLido): DetalheItem | null {
         produto: f.produto,
         dose: f.dose,
         unidade: f.unidade,
-        via: i.via ?? 'SC',
+        via: f.via ?? i.via ?? 'SC',
       })),
     };
   else if (d.tipo === 'solucao' && d.etapas?.length && i.via)
@@ -1389,10 +1448,21 @@ export function detalheParaCopia(i: ItemPrescricaoLido): DetalheItem | null {
         unidadeInfusao: e.unidadeInfusao,
       })),
     };
-  else if (d.tipo === 'dieta' && (tipo === 'jejum' || tipo === 'dieta-livre'))
-    bruto = { tipo, dieta: d.dieta, frequencia: i.frequencia };
-  else if (d.tipo === 'dieta' && tipo === 'dieta-oral')
-    bruto = { tipo, dieta: d.dieta, frequencia: i.frequencia, quantidade: d.quantidade ?? 1 };
+  else if (d.tipo === 'dieta' && !d.resumo && (tipo === 'jejum' || tipo === 'dieta-livre'))
+    bruto = { tipo, ...comumDaDieta(i, d) };
+  else if (d.tipo === 'dieta' && !d.resumo && tipo === 'dieta-oral')
+    bruto = { tipo, ...comumDaDieta(i, d), quantidade: d.quantidade ?? 1 };
+  else if (d.tipo === 'dieta' && !d.resumo && tipo === 'dieta-enteral')
+    bruto = {
+      tipo,
+      ...comumDaDieta(i, d),
+      viaDieta: d.viaDieta,
+      quantidade: d.quantidade,
+      unidade: d.unidade,
+      tipoInfusao: d.tipoInfusao,
+      ...(d.velocidade ? { velocidade: d.velocidade } : {}),
+      ...(d.unidadeInfusao ? { unidadeInfusao: d.unidadeInfusao } : {}),
+    };
   if (bruto === null) return null;
   const r = esquemaDetalheItem.safeParse(bruto);
   return r.success ? r.data : null;

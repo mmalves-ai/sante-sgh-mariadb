@@ -1,5 +1,5 @@
 // Cadastros de estrutura que o hospital novo monta antes do primeiro atendimento: bloco, unidade de internação, centro
-// de custo e setor de diagnóstico. Usam o mesmo mecanismo das tabelas auxiliares (lista, inclusão, alteração,
+// de custo, setor de diagnóstico, item prescritível e regra de horário da prescrição. Usam o mesmo mecanismo das tabelas auxiliares (lista, inclusão, alteração,
 // inativação, trilha e trava de versão), mas não têm a forma genérica (código e descrição): aqui ficam as colunas que
 // vão à tela, os rótulos, os valores aceitos e as regras de cada um. Puro: sem banco nem I/O (a fonte executa).
 import type { SubitemDominio } from '@sgh/contratos';
@@ -34,6 +34,12 @@ export interface CadastroEstrutura {
   readonly subitem: SubitemDominio;
   /** Só as colunas daqui vão à tela, nesta ordem (as outras ficam com o padrão do banco ou com a tela dona). */
   readonly campos: Readonly<Record<string, CampoEstrutura>>;
+  /** Tabela sem código próprio: o número do registro o identifica na tela e na rota. */
+  readonly semCodigo?: boolean;
+  /** A coluna que nomeia o registro, quando não é nome nem descrição. */
+  readonly colunaNome?: string;
+  /** O que não pode ficar gravado: a consulta recebe o id já gravado e devolve linha quando a regra foi quebrada. */
+  readonly conferencias?: readonly ImpedimentoInativacao[];
   readonly faixas?: readonly FaixaEstrutura[];
   readonly impedimentos?: readonly ImpedimentoInativacao[];
   /** A tabela guarda quando e por quem o registro foi desativado. */
@@ -206,6 +212,95 @@ export const CADASTROS_ESTRUTURA: Readonly<Record<string, CadastroEstrutura>> = 
       usa_laboratorio_apoio: { rotulo: 'Usa laboratório de apoio' },
     },
     registraDesativacao: true,
+  },
+  item_prescritivel: {
+    modulo: 'pep',
+    recurso: 'itemPrescritivel',
+    rotulo: { singular: 'Item prescritível', plural: 'Itens prescritíveis (medicamentos e cuidados)' },
+    subitem: 'clinicos',
+    // Vias, frequências aceitas, sinônimos e regras por setor ficam na tela dos complementos do item.
+    campos: {
+      codigo: { rotulo: 'Código' },
+      descricao: { rotulo: 'Nome', naLista: true },
+      tipo_item_prescricao_id: { rotulo: 'Tipo', naLista: true },
+      cuidado_enfermagem_id: { rotulo: 'Cuidado de enfermagem (quando o tipo é cuidado)' },
+      insumo_id: { rotulo: 'Produto do estoque' },
+      principio_ativo_id: { rotulo: 'Princípio ativo' },
+      exame_id: { rotulo: 'Exame' },
+      unidade_prescricao_id: { rotulo: 'Unidade em que é prescrito', naLista: true },
+      via_de_uso_id: { rotulo: 'Via padrão', naLista: true },
+      frequencia_administracao_id: { rotulo: 'Frequência padrão' },
+      dose_padrao: { rotulo: 'Dose padrão' },
+      padronizado: { rotulo: 'Padronizado no hospital' },
+      alta_vigilancia: { rotulo: 'Alta vigilância (medicamento potencialmente perigoso)' },
+      dupla_checagem: { rotulo: 'Exige segunda conferência ao administrar' },
+      controlado: { rotulo: 'Sujeito a controle especial' },
+      antimicrobiano: { rotulo: 'Antimicrobiano (exige ficha)' },
+      prescrito_por_enfermagem: { rotulo: 'O enfermeiro pode prescrever' },
+      descricao_impressao: { rotulo: 'Nome impresso, quando diferente' },
+      observacao: { rotulo: 'Observação' },
+    },
+    conferencias: [
+      {
+        sql: `SELECT 1 AS ok FROM item_prescritivel i JOIN tipo_item_prescricao t ON t.id = i.tipo_item_prescricao_id
+               WHERE i.id = ? AND t.categoria = 'cuidado' AND i.cuidado_enfermagem_id IS NULL`,
+        codigo: 'cuidado-sem-cadastro',
+        mensagem: 'Escolha o cuidado de enfermagem: sem ele, o item do tipo cuidado não pode ser prescrito.',
+      },
+    ],
+  },
+  grade_horario_unidade: {
+    modulo: 'pep',
+    recurso: 'regraHorario',
+    rotulo: { singular: 'Regra de horário da prescrição', plural: 'Regras de horário da prescrição' },
+    subitem: 'clinicos',
+    semCodigo: true,
+    colunaNome: 'tipo_atendimento',
+    // Os horários de cada número de doses ficam na tela de horários padrão; aqui, a quem a regra vale e o dia.
+    campos: {
+      tipo_atendimento: {
+        rotulo: 'Tipo de atendimento',
+        naLista: true,
+        valores: [
+          op('internacao', 'Internação'),
+          op('urgencia', 'Urgência'),
+          op('ambulatorio', 'Ambulatório'),
+          op('hospital_dia', 'Hospital-dia'),
+          op('domiciliar', 'Domiciliar'),
+        ],
+      },
+      unidade_internacao_id: { rotulo: 'Unidade de internação (vazio: todas)', naLista: true },
+      bloco_internacao_id: { rotulo: 'Bloco (vazio: todos)', naLista: true },
+      setor_funcional_id: { rotulo: 'Setor (vazio: todos)' },
+      hora_inicio_dia: { rotulo: 'Início do dia da prescrição', naLista: true },
+      considera_vigencia: { rotulo: 'O dia da prescrição começa sempre nesse horário' },
+      permite_liberar_fora_vigencia: { rotulo: 'Permite liberar fora da vigência' },
+      padrao: { rotulo: 'É a regra do hospital inteiro para o tipo de atendimento', naLista: true },
+      inicio_turno_manha: { rotulo: 'Início do turno da manhã' },
+      inicio_turno_tarde: { rotulo: 'Início do turno da tarde' },
+      inicio_turno_noite: { rotulo: 'Início do turno da noite' },
+      tolerancia_atraso_minutos: { rotulo: 'Tolerância de atraso na checagem (minutos)', maximo: 1440 },
+    },
+    conferencias: [
+      {
+        sql: `SELECT 1 AS ok FROM grade_horario_unidade g JOIN grade_horario_unidade o
+                 ON o.estabelecimento_id = g.estabelecimento_id AND o.tipo_atendimento = g.tipo_atendimento
+                AND o.unidade_internacao_id <=> g.unidade_internacao_id
+                AND o.bloco_internacao_id <=> g.bloco_internacao_id
+                AND o.setor_funcional_id <=> g.setor_funcional_id
+                AND o.unidade_assistencial_id <=> g.unidade_assistencial_id AND o.id <> g.id AND o.ativo
+               WHERE g.id = ? AND g.ativo LIMIT 1`,
+        codigo: 'regra-repetida',
+        mensagem: 'Já existe uma regra de horário ativa para o mesmo tipo de atendimento e o mesmo local.',
+      },
+      {
+        sql: `SELECT 1 AS ok FROM grade_horario_unidade g WHERE g.id = ? AND g.padrao
+                 AND (g.unidade_internacao_id IS NOT NULL OR g.bloco_internacao_id IS NOT NULL
+                      OR g.setor_funcional_id IS NOT NULL OR g.unidade_assistencial_id IS NOT NULL)`,
+        codigo: 'padrao-com-local',
+        mensagem: 'A regra do hospital inteiro não pode ter unidade, bloco nem setor.',
+      },
+    ],
   },
 };
 

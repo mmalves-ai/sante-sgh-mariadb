@@ -469,7 +469,7 @@ export const esquemaDetalheGravacao = z.discriminatedUnion('tipo', [
       naoAjustar: z.boolean(),
       tempoInfusaoMinutos: z.number().int().positive().max(1_440).nullable(),
       naoPadronizado: z
-        .object({ justificativa: textoCp1252(255).pipe(z.string().min(10)), htcid: ID })
+        .object({ justificativa: textoCp1252(500).pipe(z.string().min(10)), htcid: ID.nullable() })
         .strict()
         .nullable(),
       justificativaAlergia: textoCp1252(255).nullable(),
@@ -1628,6 +1628,13 @@ export interface ItemPrescricaoLido {
   readonly horarios: readonly HorarioPadraoLido[];
 }
 
+/** O "se necessário" do item lido: as condições pelo nome, o intervalo mínimo e a dose máxima no período. */
+export interface SeNecessarioLido {
+  readonly condicoes: readonly string[];
+  readonly intervaloMinimoHoras: number | null;
+  readonly doseMaxima: { readonly dose: number; readonly periodoHoras: number } | null;
+}
+
 export type DetalheLido =
   | {
       readonly tipo: 'medicamento';
@@ -1639,6 +1646,8 @@ export type DetalheLido =
       readonly agora: boolean;
       readonly naoAjustar: boolean;
       readonly motivosSeNecessario: readonly number[];
+      readonly seNecessario?: SeNecessarioLido | null;
+      readonly tempoInfusaoMinutos?: number | null;
       readonly justificativaNaoPadronizado: string | null;
       readonly justificativaAlergia: string | null;
       readonly principios: readonly number[];
@@ -1650,6 +1659,18 @@ export type DetalheLido =
       readonly dietaNome: string | null;
       readonly quantidade: number | null;
       readonly viaDieta: number | null;
+      /** Unidade, infusão, via e características da dieta gravada (a leitura do protocolo não as traz). */
+      readonly unidade?: string | null;
+      readonly tipoInfusao?: number | null;
+      readonly velocidade?: number | null;
+      readonly unidadeInfusao?: number | null;
+      readonly caracteristicas?: readonly {
+        readonly caracteristica: number;
+        readonly nome: string;
+        readonly resposta: string | null;
+      }[];
+      /** Resumo da composição por refeição (03-PEP L112): cada refeição com os alimentos e os substitutos. */
+      readonly resumo?: string;
     }
   | {
       readonly tipo: 'procedimento';
@@ -1662,9 +1683,12 @@ export type DetalheLido =
         produto: number | null;
         dose: number | null;
         unidade: string | null;
+        via?: string | null;
       }[];
       readonly agora: boolean;
+      readonly naoAjustar?: boolean;
       readonly motivosSeNecessario: readonly number[];
+      readonly seNecessario?: SeNecessarioLido | null;
     }
   | {
       readonly tipo: 'solucao';
@@ -1702,15 +1726,7 @@ export type DetalheLido =
       readonly dose: number | null;
       readonly unidade: string | null;
     }
-  | {
-      readonly tipo: 'outro';
-      readonly id: null;
-      /**
-       * Resumo do que foi prescrito, quando a leitura o monta (dieta com composição por refeição, 03-PEP L112: cada
-       * refeição com os alimentos, a quantidade, a medida caseira e o substituto).
-       */
-      readonly resumo?: string;
-    };
+  | { readonly tipo: 'outro'; readonly id: null; readonly resumo?: string };
 
 export interface ProdutoLido {
   readonly produto: number;

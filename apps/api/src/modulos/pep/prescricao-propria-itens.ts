@@ -64,10 +64,11 @@ export function categoriaDoDetalhe(d: Detalhe): string {
 
 /**
  * O item prescritível que identifica o item: o produto do medicamento padronizado, o procedimento ou cuidado, ou o
- * componente principal da solução. O não padronizado fica no pedido (item_nao_padronizado), sem item prescritível.
+ * componente principal da solução. O não padronizado que veio de um pedido fica no pedido (item_nao_padronizado), sem
+ * item prescritível; o escolhido no catálogo guarda o próprio item, com a justificativa.
  */
 export function produtoDoItem(d: Detalhe): number | null {
-  if (d.tipo === 'medicamento') return d.naoPadronizado ? null : d.produto;
+  if (d.tipo === 'medicamento') return d.naoPadronizado?.htcid ? null : d.produto;
   if (d.tipo === 'procedimento') return d.procedimento;
   if (d.tipo === 'solucao') return d.componentes.find((c) => c.principal)?.produto ?? null;
   return null;
@@ -192,10 +193,11 @@ async function condicoesSeNecessario(
 export async function gravarDetalhe(tx: TxOperacao, d: Detalhe, c: ContextoDetalhe): Promise<void> {
   switch (d.tipo) {
     case 'medicamento': {
-      if (d.naoPadronizado) await conferirNaoPadronizado(tx, c.estabelecimento, d.naoPadronizado.htcid);
+      if (d.naoPadronizado?.htcid)
+        await conferirNaoPadronizado(tx, c.estabelecimento, d.naoPadronizado.htcid);
       await tx.incluir('prescricao_item_medicamento', {
         prescricao_item_id: c.item,
-        item_prescritivel_id: d.naoPadronizado ? null : d.produto,
+        item_prescritivel_id: d.naoPadronizado?.htcid ? null : d.produto,
         item_nao_padronizado_id: d.naoPadronizado?.htcid ?? null,
         justificativa_nao_padronizado: d.naoPadronizado?.justificativa ?? null,
         dose: d.dose,

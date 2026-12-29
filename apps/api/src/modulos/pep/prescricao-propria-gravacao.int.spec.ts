@@ -19,7 +19,8 @@ import { dataHora } from './registro-porta-propria.js';
 import type { GravacaoPrescricao, ItemGravacao } from './tipos-pep.js';
 import { limparTrilhaDaMassa } from '../../teste/limpar-trilha.spec-util.js';
 
-const CLIENTE = 'f22_o5';
+const CLIENTE_DO_AMBIENTE = process.env['SGH_CLIENTE_TESTE']?.trim();
+const CLIENTE = CLIENTE_DO_AMBIENTE || 'f22_o5';
 const SEM_BANCO = process.env['SGH_NUCLEO_SEM_BANCO'] === '1';
 const RAIZ = resolve(__dirname, '../../../../..');
 const P = 'l95pg';
@@ -332,7 +333,11 @@ describe.skipIf(SEM_BANCO)('gravação da prescrição no banco próprio (integr
   let prescricao = 0;
 
   beforeAll(async () => {
-    for (const arq of ['95_prescricao_gravacao_tabelas.sql', '95_prescricao_gravacao_chaves.sql'])
+    // O cliente indicado pelo ambiente já nasce com todas as migrações: só o cliente padrão as recebe aqui.
+    const migracoes = CLIENTE_DO_AMBIENTE
+      ? []
+      : ['95_prescricao_gravacao_tabelas.sql', '95_prescricao_gravacao_chaves.sql'];
+    for (const arq of migracoes)
       execFileSync(resolve(RAIZ, 'tools/db/sql.sh'), [`cliente_${CLIENTE}`], {
         input: readFileSync(resolve(RAIZ, 'db/migracoes/06_PEP', arq), 'utf8'),
         encoding: 'utf8',

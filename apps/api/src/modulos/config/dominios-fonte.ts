@@ -231,6 +231,15 @@ async function conferirInativacao(tx: Pick<Leitor, 'uma'>, d: DominioDeclarado, 
     if (await tx.uma(i.sql, [id])) throw recusa(i.codigo, i.mensagem);
 }
 
+/** O que a regra do cadastro não deixa ficar gravado (conferido na mesma transação: a recusa desfaz a gravação). */
+async function conferirGravado(tx: Pick<Leitor, 'uma'>, d: DominioDeclarado, id: number): Promise<void> {
+  for (const c of d.estrutura?.conferencias ?? [])
+    if (await tx.uma(c.sql, [id])) throw recusa(c.codigo, c.mensagem);
+}
+
+/** A coluna que identifica o registro na tela: o código, ou o número dele quando a tabela não tem código. */
+const colunaCodigo = (d: DominioDeclarado): string => (d.estrutura?.semCodigo ? 'id' : 'codigo');
+
 /** O que a fonte usa do NucleoProprio (os testes trocam). */
 export interface NucleoDominios {
   lerSomente<T>(
@@ -362,7 +371,8 @@ export class FonteDominiosPropria implements FonteDominios {
   private colunas(d: DominioDeclarado): string {
     conferirNome(d.tabela);
     const extras = d.campos.map((c) => conferirNome(c.coluna)).filter((c) => c !== 'codigo');
-    return ['id', 'codigo', 'ativo', 'versao', ...extras].join(', ');
+    const codigo = d.estrutura?.semCodigo ? 'id AS codigo' : 'codigo';
+    return ['id', codigo, 'ativo', 'versao', ...extras].join(', ');
   }
 
   async listar(hospital: string, d: DominioDeclarado, inativos: boolean) {
@@ -371,7 +381,7 @@ export class FonteDominiosPropria implements FonteDominios {
       const f = this.filtro(d, est);
       const linhas = await l.consultar(
         `SELECT ${this.colunas(d)} FROM ${d.tabela} WHERE ${f.sql}${inativos ? '' : ' AND ativo'}
-          ORDER BY codigo LIMIT ${TETO_LISTA + 1}`,
+          ORDER BY ${colunaCodigo(d)} LIMIT ${TETO_LISTA + 1}`,
         f.params,
         { teto: TETO_LISTA + 1 },
       );
@@ -384,7 +394,7 @@ export class FonteDominiosPropria implements FonteDominios {
 
   private async linha(l: Leitor, d: DominioDeclarado, est: number, codigo: string): Promise<Linha | null> {
     const f = this.filtro(d, est);
-    return l.uma(`SELECT ${this.colunas(d)} FROM ${d.tabela} WHERE codigo = ? AND ${f.sql}`, [
+    return l.uma(`SELECT ${this.colunas(d)} FROM ${d.tabela} WHERE ${colunaCodigo(d)} = ? AND ${f.sql}`, [
       codigo,
       ...f.params,
     ]);
@@ -514,12 +524,16 @@ export class FonteDominiosPropria implements FonteDominios {
             ativo: true,
             ...(d.porEstabelecimento && d.estabelecimentoObrigatorio ? { estabelecimento_id: est } : {}),
           });
-          const r = await tx.uma<{ codigo: string }>(`SELECT codigo FROM ${d.tabela} WHERE id = ?`, [id]);
+          await conferirGravado(tx, d, id);
+          const r = await tx.uma<{ codigo: string }>(
+            `SELECT ${colunaCodigo(d)} AS codigo FROM ${d.tabela} WHERE id = ?`,
+            [id],
+          );
           return { id, codigo: String(r?.codigo ?? '') };
         }
         const f = filtro(est);
         const atual = await tx.uma<{ id: number }>(
-          `SELECT id FROM ${d.tabela} WHERE codigo = ? AND ${f.sql}`,
+          `SELECT id FROM ${d.tabela} WHERE ${colunaCodigo(d)} = ? AND ${f.sql}`,
           [e.codigo, ...f.params],
         );
         if (!atual) throw erroRegistroInexistente();
@@ -540,6 +554,7 @@ export class FonteDominiosPropria implements FonteDominios {
                   : {}),
               };
         await tx.alterar(d.tabela, id, e.versao!, valores);
+        if (!inativa) await conferirGravado(tx, d, id);
         return { id, codigo: e.codigo! };
       },
       alvo: (_e, r) => ({ tabela: d.tabela, id: r.id }),

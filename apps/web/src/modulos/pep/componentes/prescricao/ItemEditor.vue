@@ -509,14 +509,18 @@ function incluir(): void {
 const ehDietaTipo = computed(() =>
   ['jejum', 'dieta-livre', 'dieta-oral', 'dieta-enteral'].includes(tipo.value),
 );
-const planoDaDieta: Record<string, string> = {
-  jejum: '1',
-  'dieta-livre': '2',
-  'dieta-oral': '3',
-  'dieta-enteral': '4',
+// O grupo da dieta vem pela classe do cadastro (jejum, oral, enteral); a dieta livre é uma oral sem quantidade.
+const gruposDaDieta: Record<string, readonly string[]> = {
+  jejum: ['1', 'jejum'],
+  'dieta-livre': ['2', 'oral'],
+  'dieta-oral': ['3', 'oral', 'lactea'],
+  'dieta-enteral': ['4', 'enteral'],
 };
-const opcoesDieta = computed(() => op('dietas', (g) => !g || g === planoDaDieta[tipo.value]));
-const opcoesModo = computed(() => op('modos', (g) => !g || g === (tipo.value === 'vmi' ? '12' : '11')));
+const opcoesDieta = computed(() => op('dietas', (g) => !g || (gruposDaDieta[tipo.value] ?? []).includes(g)));
+// Só o grupo numerado separa invasiva (12) de não invasiva (11); controlada ou assistida serve às duas.
+const opcoesModo = computed(() =>
+  op('modos', (g) => !g || !['11', '12'].includes(g) || g === (tipo.value === 'vmi' ? '12' : '11')),
+);
 </script>
 
 <template>

@@ -28,7 +28,6 @@ const ctx: ContextoMontagem = {
   ]),
   horariosDieta: (d) => (d === 1 ? ['0700', '11:45', '1800'] : []),
   kit: (produto) => (produto === 502 ? [{ produto: 601, quantidade: 1, unidade: 'UN' }] : []),
-  retratoCid: (cid) => (cid === 'A09' ? 77 : null),
 };
 const PAD = {
   unidadeVolume: 'ML',
@@ -68,14 +67,14 @@ describe('montarItem (M24)', () => {
     expect(m.detalhe).toMatchObject({
       tipo: 'medicamento',
       kit: [{ produto: 601 }],
-      naoPadronizado: { htcid: 77 },
+      naoPadronizado: { htcid: null, justificativa: 'CID A09: Sem similar SINTETICO' },
       justificativaAlergia: 'Reação leve antiga',
     });
     expect(() =>
       montarItem(
         item({
           tipo: 'medicamento',
-          item: { produto: 1, naoPadronizado: { justificativa: 'Sem similar SINTETICO', cid: 'Z99' } },
+          item: { produto: 1, naoPadronizado: { justificativa: 'Sem similar SINTETICO', cid: 'dor' } },
           dose: 1,
           unidade: 'G',
           via: 'EV',

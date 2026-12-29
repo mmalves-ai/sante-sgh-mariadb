@@ -358,3 +358,70 @@ describe.skipIf(SEM_BANCO)('CRUD genérico no banco: contrato de efeito', () => 
     }
   });
 });
+
+describe.skipIf(SEM_BANCO)('item prescritível e regra de horário pela tela (hospital novo)', () => {
+  const limparPrescricao = () =>
+    nucleo!.escrever({ cliente: CLIENTE, correlacao: 'limpeza-f22-0103' }, async (e) => {
+      await e.executar("DELETE FROM item_prescritivel WHERE codigo LIKE 'F22O103%'", []);
+      await e.executar("DELETE FROM tipo_item_prescricao WHERE codigo LIKE 'F22O103%'", []);
+      await e.executar(
+        'DELETE FROM grade_horario_unidade WHERE estabelecimento_id IN (SELECT id FROM estabelecimento WHERE codigo IN (?, ?))',
+        [H, OUTRO],
+      );
+    });
+  beforeAll(limparPrescricao);
+  afterAll(limparPrescricao);
+
+  it('regra de horário: sem código, inclui, lê, altera, inativa e recusa a repetida e a do hospital com setor', async () => {
+    const fonte = new FonteDominiosPropria(nucleo!, CLIENTE);
+    const d = (await fonte.catalogo()).find((x) => x.tabela === 'grade_horario_unidade')!;
+    expect(d).toMatchObject({ modulo: 'pep', recurso: 'regraHorario', colunaNome: 'tipoAtendimento' });
+    const valores = { tipoAtendimento: 'internacao', horaInicioDia: '07:30', padrao: 'sim' };
+    const { codigo } = await fonte.incluir(ctx(), d, valoresParaBanco(d, valores, 'incluir'));
+    expect(await fonte.item(H, d, codigo)).toMatchObject({ codigo, ativo: true, valores });
+    expect((await fonte.listar(H, d, false)).itens.map((x) => x.codigo)).toEqual([codigo]);
+    expect((await fonte.listar(OUTRO, d, false)).itens).toEqual([]);
+    await fonte.alterar(ctx(), d, codigo, 1, valoresParaBanco(d, { horaInicioDia: '06:00' }, 'alterar'));
+    expect(await fonte.item(H, d, codigo)).toMatchObject({ valores: { horaInicioDia: '06:00' } });
+    await expect(fonte.incluir(ctx(), d, valoresParaBanco(d, valores, 'incluir'))).rejects.toMatchObject({
+      problema: { codigo: 'regra-repetida' },
+    });
+    await fonte.mudarSituacao(ctx(), d, codigo, 2, false, 'Teste de inativação');
+    expect((await fonte.listar(H, d, false)).itens).toEqual([]);
+  });
+
+  it('item prescritível: inclui e lê pela tela; o cuidado sem o cuidado de enfermagem é recusado', async () => {
+    const tipo = (codigo: string, categoria: string) =>
+      nucleo!.escrever({ cliente: CLIENTE, correlacao: 'preparo-f22-0103' }, (e) =>
+        e.inserir(
+          "INSERT INTO tipo_item_prescricao (codigo, descricao, categoria, criado_em) VALUES (?, 'Tipo sintético', ?, ?)",
+          [codigo, categoria, new Date()],
+        ),
+      );
+    const med = await tipo('F22O103TM', 'medicamento');
+    const cui = await tipo('F22O103TC', 'cuidado');
+    const fonte = new FonteDominiosPropria(nucleo!, CLIENTE);
+    const d = (await fonte.catalogo()).find((x) => x.tabela === 'item_prescritivel')!;
+    const valores = {
+      codigo: 'F22O103M',
+      descricao: 'Dipirona sódica 500 mg/mL – sintética',
+      tipoItemPrescricaoId: med,
+      dosePadrao: 1.25,
+      altaVigilancia: 'sim',
+    };
+    await fonte.incluir(ctx(), d, valoresParaBanco(d, valores, 'incluir'));
+    expect(await fonte.item(H, d, 'F22O103M')).toMatchObject({ valores: { ...valores, padronizado: 'sim' } });
+    await expect(
+      fonte.incluir(
+        ctx(),
+        d,
+        valoresParaBanco(
+          d,
+          { codigo: 'F22O103C', descricao: 'Curativo', tipoItemPrescricaoId: cui },
+          'incluir',
+        ),
+      ),
+    ).rejects.toMatchObject({ problema: { codigo: 'cuidado-sem-cadastro' } });
+    expect(await fonte.item(H, d, 'F22O103C')).toBeNull();
+  });
+});
