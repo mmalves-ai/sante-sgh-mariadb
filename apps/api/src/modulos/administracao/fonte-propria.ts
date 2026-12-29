@@ -68,6 +68,7 @@ import {
   NOMES_OPERACOES_PREFERENCIAS_PROPRIA,
   OPERACOES_PREFERENCIAS_PROPRIA,
 } from './operacoes-preferencias-propria.js';
+import { lerAcoesDoPerfil } from '../acesso/alcance-perfil.js';
 import { CODIGOS_PAPEL, PERFIL_GESTOR_ACESSOS } from '../acesso/gestao-tipos.js';
 import { agruparPorPrefixo } from '../acesso/legado-acesso.js';
 import { LIGACOES_DA_CONTA } from '../cadastro/vinculo-login-proprio.js';
@@ -1174,29 +1175,7 @@ export class FonteAdministracaoPropria implements FonteAdministracao {
     });
 
   acoesDoGrupo = (c: Ctx, grupo: string): Promise<string[]> =>
-    this.ler(c, async (l, est) => {
-      const p = await l.uma(
-        `SELECT id, (administrador OR acesso_amplo) AS tudo FROM perfil_acesso WHERE codigo = ? AND excluido_em IS NULL
-            AND (estabelecimento_id IS NULL OR estabelecimento_id = ?) ORDER BY estabelecimento_id IS NULL, id LIMIT 1`,
-        [grupo, est],
-      );
-      if (!p) return [];
-      // O perfil de administração concede tudo, sem ação marcada.
-      if (bool(p['tudo']))
-        return (
-          await l.consultar('SELECT codigo FROM acao_sistema WHERE permissionavel AND ativo', [], {
-            teto: 100_000,
-          })
-        ).map((x) => txt(x['codigo']));
-      return (
-        await l.consultar(
-          `SELECT DISTINCT a.codigo FROM perfil_acao pa JOIN acao_sistema a ON a.id = pa.acao_sistema_id
-            WHERE pa.perfil_acesso_id = ? AND pa.permitido AND pa.excluido_em IS NULL AND a.ativo`,
-          [num(p['id'])],
-          { teto: 100_000 },
-        )
-      ).map((x) => txt(x['codigo']));
-    });
+    this.ler(c, (l, est) => lerAcoesDoPerfil(l, est, grupo));
 
   opcoesDoGrupo: FonteAdministracao['opcoesDoGrupo'] = (c, grupo) =>
     this.ler(c, async (l, est) =>

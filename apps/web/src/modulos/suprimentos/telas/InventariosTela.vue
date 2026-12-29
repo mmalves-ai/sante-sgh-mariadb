@@ -51,6 +51,9 @@ const loteVazio = (): LinhaLote => ({ lote: '', validade: null, quantidade: '', 
 const contados = (item: number) => (lotes.value[item] ?? []).filter((l) => l.quantidade.trim() !== '');
 const total = (item: number) =>
   Math.round(contados(item).reduce((s, l) => s + numero(l.quantidade), 0) * 10_000) / 10_000;
+/** Lote sem quantidade: não vira zero sozinho (o balanço zeraria o saldo dele sem ninguém ter dito). */
+const faltaLote = (item: number) =>
+  (lotes.value[item] ?? []).some((l) => (l.fixo || l.lote.trim() !== '') && l.quantidade.trim() === '');
 const justificativa = ref('');
 const erro = ref<unknown>(null);
 const mensagem = ref<string | null>(null);
@@ -232,6 +235,18 @@ const SIT: Record<string, string> = {
             <td v-if="aberto.itens.some((x) => x.saldo !== null)">
               {{ i.diferenca === null ? '—' : qtd(i.diferenca)
               }}<template v-if="i.divergenciaPct !== null"> ({{ i.divergenciaPct }}%)</template>
+              <ul v-if="i.contagemPorLote?.length" :data-testid="`inv-por-lote-${i.item}`">
+                <li v-for="l in i.contagemPorLote" :key="`${l.lote}-${l.validade}`">
+                  {{ t('suprimentos.inventarios.lote') }} {{ l.lote
+                  }}<template v-if="l.validade"> · {{ data(l.validade) }}</template> ·
+                  {{
+                    t('suprimentos.inventarios.contadoNoLote', {
+                      n: qtd(l.contado),
+                      d: qtd(l.diferenca),
+                    })
+                  }}
+                </li>
+              </ul>
             </td>
             <td>{{ SIT[i.situacao] ?? i.situacao }}</td>
             <td>
@@ -281,6 +296,9 @@ const SIT: Record<string, string> = {
                     @acionar="lotes[i.item]?.push(loteVazio())"
                   />
                   <span>{{ t('suprimentos.inventarios.totalContado', { n: qtd(total(i.item)) }) }}</span>
+                  <p v-if="faltaLote(i.item)" class="secundario" :data-testid="`inv-falta-lote-${i.item}`">
+                    {{ t('suprimentos.inventarios.faltaLote') }}
+                  </p>
                 </template>
                 <template v-else>
                   <label :for="`inv-c-${i.item}`" class="sgh-visualmente-oculto">{{
@@ -297,7 +315,9 @@ const SIT: Record<string, string> = {
                 <SanteBotao
                   variante="texto"
                   :rotulo="t('suprimentos.gravar')"
-                  :desabilitado="lotes[i.item] !== undefined && contados(i.item).length === 0"
+                  :desabilitado="
+                    lotes[i.item] !== undefined && (contados(i.item).length === 0 || faltaLote(i.item))
+                  "
                   :data-testid="`inv-gravar-${i.item}`"
                   @acionar="contar(i.item)"
                 />

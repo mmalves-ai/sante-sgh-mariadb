@@ -630,6 +630,62 @@ describe.skipIf(SEM_BANCO)('estoque na porta própria (MariaDB, cliente de teste
       diferenca: 0,
       situacao: 'ok',
     });
+    // Troca entre lotes: o total confere, mas um lote sobra e o outro falta. O lote esquecido é recusado; a troca pede
+    // recontagem, e o supervisor vê o que foi achado em cada lote.
+    const saldoA = await saldo(m.localA);
+    const certos = await contagemPorLote(ler, m.localA, m.insumo, saldoA);
+    const achado = { lote: `${m.marca}TR`, validade: '2031-02-28', quantidade: 1 };
+    const trocados = [
+      ...certos.map((l, k) => (k === 0 ? { ...l, quantidade: l.quantidade - 1 } : l)),
+      achado,
+    ];
+    const troca = await porta.gravarSgh(
+      c,
+      trilha('suprimentos.inventario.aberto', 'inventario_estoque'),
+      (g) =>
+        g.abrirInventario({
+          local: m.localA,
+          tipo: 'ciclico',
+          limitePct: 0,
+          itens: [{ item: m.insumo, saldo: 0 }],
+          usuario: 'x',
+        }),
+    );
+    const contarTroca = (u: number, lotes: typeof trocados) =>
+      porta.gravarSgh(como(u), trilha('suprimentos.inventario.contado', 'inventario_estoque_item'), (g) =>
+        g.registrarContagem({
+          inventario: troca,
+          item: m.insumo,
+          quantidade: lotes.reduce((s, l) => s + l.quantidade, 0),
+          lotes,
+          usuario: 'x',
+        }),
+      );
+    expect(await codigoDe(contarTroca(m.usuario2, [{ ...achado, quantidade: saldoA }]))).toBe(
+      'lote-sem-contagem',
+    );
+    await contarTroca(m.usuario2, trocados);
+    const lido = (await porta.inventario(c, troca, false))?.itens[0];
+    expect(lido).toMatchObject({ saldo: saldoA, contado: saldoA, diferenca: 0, situacao: 'recontar' });
+    expect(lido?.divergenciaPct).toBeGreaterThan(0);
+    expect(lido?.contagemPorLote).toContainEqual({
+      lote: achado.lote,
+      validade: achado.validade,
+      contado: 1,
+      diferenca: 1,
+    });
+    expect((await porta.inventario(c, troca, true))?.itens[0]).not.toHaveProperty('contagemPorLote');
+    await contarTroca(m.usuario3, trocados);
+    expect((await porta.inventario(c, troca, false))?.itens[0]?.situacao).toBe('divergente-confirmado');
+    await porta.gravarSgh(c, trilha('suprimentos.inventario.decidido', 'inventario_estoque'), (g) =>
+      g.decidirInventario({
+        inventario: troca,
+        decisao: 'cancelado',
+        justificativa: 'Fim do teste',
+        usuario: 'x',
+        podeAprovar: true,
+      }),
+    );
     // Fechamento: só o próximo da fila (o seguinte ao fechado da massa); reabertura com motivo.
     const f = await porta.fechamentos(c, { ano: Number(hoje.slice(0, 4)), mes: Number(hoje.slice(5, 7)) });
     expect(await codigoDe(op('fecharMes', { ano: f.proximo.ano + 1, mes: f.proximo.mes }))).toBe(

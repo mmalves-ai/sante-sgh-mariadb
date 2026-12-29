@@ -28,6 +28,30 @@ describe('inventário (regra 14)', () => {
     expect(avaliarItem(item(100, [90, 'A'], [90, 'B']), 2).situacao).toBe('divergente-confirmado');
     expect(avaliarItem(item(100, [90, 'A'], [91, 'B']), 2).situacao).toBe('recontar');
   });
+  it('troca entre lotes: o total confere, mas a divergência é a do lote; a recontagem confirma lote a lote', () => {
+    const de = (...c: [number, string, number, number][]) => ({
+      item: 1,
+      saldoSistema: 13,
+      contagens: c.map(([quantidade, contador, a, b]) => ({
+        quantidade,
+        contador,
+        lotes: [
+          { chave: 'A', diferenca: a },
+          { chave: 'B', diferenca: b },
+        ],
+      })),
+    });
+    expect(avaliarItem(de([13, 'A', 3, -3]), 5)).toMatchObject({
+      situacao: 'recontar',
+      diferenca: 0,
+      divergenciaPct: 23.08,
+    });
+    expect(avaliarItem(de([13, 'A', 3, -3], [13, 'B', 3, -3]), 5).situacao).toBe('divergente-confirmado');
+    expect(avaliarItem(de([13, 'A', 3, -3], [13, 'B', 2, -2]), 5).situacao).toBe('recontar');
+    expect(avaliarItem(de([13, 'A', 3, -3], [13, 'B', 0, 0]), 5).situacao).toBe('ok');
+    // Parte do saldo sem lote: os lotes não explicam a diferença, vale a do item.
+    expect(avaliarItem(de([13, 'A', 9, 0]), 5).situacao).toBe('ok');
+  });
   it('recontagem por outra pessoa; o contador não vê o saldo', () => {
     expect(conferirRecontagem(item(100, [90, 'A']), 'A')?.codigo).toBe('mesmo-contador');
     expect(conferirRecontagem(item(100, [90, 'A']), 'B')).toBeNull();

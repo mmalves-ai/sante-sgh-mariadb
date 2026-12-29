@@ -50,9 +50,13 @@ const inventario = {
       item: 10,
       nome: 'Dipirona',
       controlaLote: true,
-      lotes: [{ lote: 'DIP-A1', validade: '2030-12-31' }],
+      lotes: [
+        { lote: 'DIP-A1', validade: '2030-12-31' },
+        { lote: 'DIP-A2', validade: '2031-01-31' },
+      ],
+      contagemPorLote: [{ lote: 'DIP-A1', validade: '2030-12-31', contado: 13, diferenca: 3 }],
     },
-    { ...item, item: 11, nome: 'Gaze', controlaLote: false },
+    { ...item, item: 11, nome: 'Gaze', controlaLote: false, saldo: 4 },
   ],
 };
 
@@ -93,10 +97,16 @@ describe('contagem do inventário', () => {
     await w.get('[data-testid="inv-7"]').trigger('click');
     await flushPromises();
     expect(w.get('[data-testid="inv-lote-10-0"]').text()).toContain('DIP-A1');
+    expect(w.get('[data-testid="inv-por-lote-10"]').text()).toContain('contado 13, diferença 3');
     await w.get('#inv-q-10-0').setValue('3');
+    // Lote em branco não vale zero: avisa e não grava até alguém digitar.
+    expect(w.find('[data-testid="inv-falta-lote-10"]').exists()).toBe(true);
+    expect(w.get('[data-testid="inv-gravar-10"]').attributes('disabled')).toBeDefined();
+    await w.get('#inv-q-10-1').setValue('0');
+    expect(w.find('[data-testid="inv-falta-lote-10"]').exists()).toBe(false);
     await w.get('[data-testid="inv-outro-lote-10"]').trigger('click');
-    await w.get('#inv-l-10-1').setValue('DIP-B2');
-    await w.get('#inv-q-10-1').setValue('1,5');
+    await w.get('#inv-l-10-2').setValue('DIP-B2');
+    await w.get('#inv-q-10-2').setValue('1,5');
     await w.get('[data-testid="inv-gravar-10"]').trigger('click');
     await flushPromises();
     await w.get('[data-testid="inv-contagem-11"]').setValue('4');
@@ -108,6 +118,7 @@ describe('contagem do inventário', () => {
         quantidade: 4.5,
         lotes: [
           { lote: 'DIP-A1', validade: '2030-12-31', quantidade: 3 },
+          { lote: 'DIP-A2', validade: '2031-01-31', quantidade: 0 },
           { lote: 'DIP-B2', validade: null, quantidade: 1.5 },
         ],
       },

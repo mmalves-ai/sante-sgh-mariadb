@@ -102,6 +102,8 @@ export interface FonteGestao {
   /** Só a memória (dev/ci): os grupos incluídos pela gestão neste processo (revisão W1-01, achado 6). */
   gruposCriadosNaMemoria?(): readonly string[];
   papeis(rede: string, hospital: string): Promise<PapelGestao[]>;
+  /** As ações que o perfil concede (só o banco): quem o dá não entrega gestão de acessos que não tem. */
+  acoesDoPerfil?(rede: string, hospital: string, perfil: string): Promise<string[]>;
   concederPerfil(
     rede: string,
     hospital: string,

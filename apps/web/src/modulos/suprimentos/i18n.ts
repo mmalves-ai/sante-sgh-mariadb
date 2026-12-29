@@ -406,6 +406,8 @@ export const mensagensSuprimentos = {
     validade: 'Validade',
     outroLote: 'Outro lote',
     totalContado: 'Total contado: {n}',
+    contadoNoLote: 'contado {n}, diferença {d}',
+    faltaLote: 'Informe a quantidade de cada lote. Digite 0 no lote que não foi encontrado.',
     diferenca: 'Diferença',
     situacao: 'Situação',
     contar: 'Contagem',

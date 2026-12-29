@@ -394,6 +394,10 @@ export const esquemaInventarioLido = z.object({
       controlaLote: z.boolean().optional(),
       /** Os lotes com saldo no local, sem a quantidade (a contagem é cega). */
       lotes: z.array(z.object({ lote: texto, validade: texto.nullable() })).optional(),
+      /** Para o supervisor: o que a última contagem achou em cada lote. */
+      contagemPorLote: z
+        .array(z.object({ lote: texto, validade: texto.nullable(), contado: n, diferenca: n }))
+        .optional(),
     }),
   ),
   balanco: esquemaChaveDocumentoLida.nullable(),

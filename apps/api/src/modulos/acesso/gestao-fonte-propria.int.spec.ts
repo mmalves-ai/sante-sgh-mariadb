@@ -542,6 +542,9 @@ describe.skipIf(SEM_BANCO)('fonte própria da gestão de acessos contra o MariaD
     expect(await codigo(fonte.publicarPoliticaSenha('teste', EST, {} as never, new Date(), trilha()))).toBe(
       'entrada-invalida',
     );
+    // As ações do perfil saem do cadastro (a regra do alcance de quem concede usa esta leitura).
+    expect(Array.isArray(await fonte.acoesDoPerfil!('teste', EST, 'gestor-acessos'))).toBe(true);
+    expect(await fonte.acoesDoPerfil!('teste', EST, 'NAO-EXISTE')).toEqual([]);
     // Pedido de acesso e recertificação ligados no banco próprio (01-ADM L57): a leitura responde.
     expect(Array.isArray(await fonte.pedidosAcesso('teste', EST))).toBe(true);
     expect(Array.isArray(await fonte.campanhasRecert('teste', EST))).toBe(true);

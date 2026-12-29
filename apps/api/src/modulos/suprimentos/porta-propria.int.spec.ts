@@ -250,6 +250,9 @@ describe.skipIf(SEM_BANCO)('porta própria do estoque (MariaDB, cliente f22_o3)'
         situacao: 'divergente-confirmado',
         controlaLote: true,
         lotes: [{ lote: expect.stringMatching(/L1$/), validade: '2027-03-31' }],
+        contagemPorLote: [
+          { lote: expect.stringMatching(/L1$/), validade: '2027-03-31', contado: 8, diferenca: -2 },
+        ],
       },
     ]);
     // Item resolvido não recebe contagem; quem contou não aprova; o supervisor aprova e fecha as rodadas.

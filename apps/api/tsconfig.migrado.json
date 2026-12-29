@@ -1114,6 +1114,8 @@
     "src/modulos/acesso/gestao-fonte.ts",
     "src/modulos/acesso/gestao-fonte-propria.ts",
     "src/modulos/acesso/gestao-fonte-propria.int.spec.ts",
+    "src/modulos/acesso/alcance-perfil.ts",
+    "src/modulos/acesso/alcance-perfil.spec.ts",
     "src/modulos/acesso/gestao.controller.ts",
     "src/modulos/acesso/gestao.spec.ts",
     "src/modulos/acesso/emergencia.spec.ts",

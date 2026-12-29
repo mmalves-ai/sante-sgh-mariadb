@@ -12,8 +12,6 @@
 //        volta só nesta resposta, sem cache; troca obrigatória no próximo acesso; as sessões do usuário caem)
 // Toda gravação pede a senha (reautenticação; SBIS-07, regra 8) e a Idempotency-Key; ninguém altera, bloqueia ou
 // muda o escopo de si mesmo; o Auditor só consulta (regra 7). O bloqueio derruba as sessões do usuário.
-import { gestaoForaDoAlcance } from '@sgh/dominio-acesso';
-import { autorDaPlataforma } from './operacoes-perfil-acesso-propria.js';
 import {
   Body,
   Controller,
@@ -55,6 +53,7 @@ import { SERVICO_SANEAMENTO } from '../acesso/saneamento/saneamento.controller.j
 import { ErroSaneamento, type ServicoSaneamento } from '../acesso/saneamento/servico.js';
 import { ErroSessao, type ServicoSessao } from '../../sessao/servico-sessao.js';
 import { SERVICO_SESSAO } from '../acesso/acesso.controller.js';
+import { exigirPerfilNoAlcance } from '../acesso/alcance-perfil.js';
 import { FONTE_GESTAO } from '../acesso/gestao-fonte.js';
 import { exigirGestorRestante, type LeitorGestores } from '../acesso/ultimo-gestor.js';
 import {
@@ -126,17 +125,10 @@ export class UsuariosController {
 
   /** Quem põe alguém num perfil não entrega poder sobre os acessos que não tem (criar a conta e trocar o perfil). */
   private async conferirAlcanceDoPerfil(req: RequisicaoAutorizada, grupo: string): Promise<void> {
-    if (!this.fonte.acoesDoGrupo || autorDaPlataforma()) return;
-    const doPerfil = await this.fonte
-      .acoesDoGrupo(ctxDe(req, 'acesso-usuarios'), grupo)
-      .catch((e: unknown) => problema(e));
-    if (gestaoForaDoAlcance(doPerfil, sessaoDe(req).permissoes, false).length === 0) return;
-    throw new ErroProblema(
-      'recusa-de-negocio',
-      409,
-      'Operação recusada',
-      'Este perfil gere os acessos de outras pessoas e tem ações que você não tem: peça a quem as tem para fazer a troca.',
-      { codigo: 'acao-que-nao-tem' },
+    const ler = this.fonte.acoesDoGrupo?.bind(this.fonte);
+    await exigirPerfilNoAlcance(
+      req,
+      ler ? () => ler(ctxDe(req, 'acesso-usuarios'), grupo).catch((e: unknown) => problema(e)) : null,
     );
   }
 

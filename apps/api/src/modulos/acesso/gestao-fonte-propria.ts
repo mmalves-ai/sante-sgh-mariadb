@@ -37,6 +37,7 @@ import {
 import { esquemaLogin } from '@sgh/contratos';
 import { chaveCargoRh, REF_CRIAR_ACESSO } from '@sgh/dominio-acesso';
 import { type ZodType, z } from 'zod';
+import { lerAcoesDoPerfil } from './alcance-perfil.js';
 import type { EstadoReceita, FonteGestao } from './gestao-fonte.js';
 import {
   CODIGOS_PAPEL,
@@ -727,6 +728,10 @@ class FonteGestaoPropria implements FonteGestao {
         versao: num(x['versao']),
       })),
     );
+  }
+
+  acoesDoPerfil(_rede: string, hospital: string, perfil: string): Promise<string[]> {
+    return this.ler(hospital, (l, est) => lerAcoesDoPerfil(l, est, perfil));
   }
 
   concederPerfil(_rede: string, hospital: string, c: ConcessaoPerfilNova, t: TrilhaGestao) {

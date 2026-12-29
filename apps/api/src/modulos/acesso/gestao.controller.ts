@@ -85,6 +85,7 @@ import { RESOLVEDOR_SESSAO, type ResolvedorSessao } from '../../autorizacao/reso
 import { ErroProblema, type ExtrasProblema, tipoPorStatus } from '../../problema.filter.js';
 import type { ServicoSessao } from '../../sessao/servico-sessao.js';
 import { SERVICO_SESSAO } from './acesso.controller.js';
+import { exigirPerfilNoAlcance } from './alcance-perfil.js';
 import { FONTE_GESTAO, type FonteGestao } from './gestao-fonte.js';
 import type { ContextoGestao, DestinoGestao, TrilhaGestao } from './gestao-tipos.js';
 import {
@@ -281,6 +282,15 @@ export class GestaoAcessoController {
         login: e.login,
         grupoNovo: e.grupo,
       });
+  }
+
+  /** Conceder o perfil ou trocar o da conta não entrega gestão de acessos que o autor não tem. */
+  private async perfilNoAlcance(req: RequisicaoAutorizada, perfil: string): Promise<void> {
+    const { rede, hospital } = this.sessao(req);
+    const ler = this.fonte.acoesDoPerfil?.bind(this.fonte);
+    await exigirPerfilNoAlcance(req, ler ? () => ler(rede, hospital, perfil) : null).catch((e: unknown) =>
+      this.problema(e),
+    );
   }
 
   private async reautenticado(req: RequisicaoAutorizada, senha: string): Promise<number> {
@@ -486,6 +496,7 @@ export class GestaoAcessoController {
           codigo: 'a-si-mesmo',
         },
       );
+    await this.perfilNoAlcance(req, p.perfil);
     await this.reautenticado(req, p.senha);
     const u = await this.fonte.usuario(rede, hospital, p.login);
     if (!u) throw new ErroProblema('nao-encontrado', 404, 'Usuário não encontrado');
@@ -1110,6 +1121,9 @@ export class GestaoAcessoController {
       throw new ErroProblema('operacao-bloqueada', 409, 'Operação desligada', receita.motivo ?? undefined, {
         codigo: 'operacao-desligada',
       });
+    const grupoNovo = (p.entrada as { grupo?: unknown } | null)?.grupo;
+    if (op === 'acesso.trocarGrupoUsuario' && typeof grupoNovo === 'string')
+      await this.perfilNoAlcance(req, grupoNovo);
     await this.ultimoGestor(op, rede, hospital, p.entrada);
     const reautenticadoEm = await this.reautenticado(req, p.senha);
     const ctx: ContextoGestao = {

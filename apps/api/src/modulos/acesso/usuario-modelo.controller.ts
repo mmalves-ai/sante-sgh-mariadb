@@ -41,6 +41,7 @@ import { RESOLVEDOR_SESSAO, type ResolvedorSessao } from '../../autorizacao/reso
 import { ErroProblema } from '../../problema.filter.js';
 import type { ServicoSessao } from '../../sessao/servico-sessao.js';
 import { SERVICO_SESSAO } from './acesso.controller.js';
+import { perfilForaDoAlcance } from './alcance-perfil.js';
 import { FONTE_GESTAO, type FonteGestao } from './gestao-fonte.js';
 import { PERFIS_DA_TELA } from './gestao.controller.js';
 import { exigirGestorRestante } from './ultimo-gestor.js';
@@ -141,9 +142,16 @@ export class UsuarioModeloController {
     const ativos = new Set(grupos.filter((g) => g.ativo).map((g) => g.nome));
     const plano = planoDoModelo(modelo.conta, alvo.conta, modo, ativos);
     // Perfil que a tela não oferece (fora do catálogo) não se concede por modelo.
-    const conceder = plano.perfisConceder.filter((p) => PERFIS_DA_TELA.includes(p.perfil));
-    const final: PlanoModelo =
-      conceder.length === plano.perfisConceder.length ? plano : { ...plano, perfisConceder: conceder };
+    const daTela = plano.perfisConceder.filter((p) => PERFIS_DA_TELA.includes(p.perfil));
+    // O perfil com gestão de acessos que o operador não tem também fica de fora, com o motivo na prévia.
+    const ler = this.fonte.acoesDoPerfil?.bind(this.fonte);
+    const conceder: PlanoModelo['perfisConceder'][number][] = [];
+    const ignorados = [...plano.ignorados];
+    for (const p of daTela)
+      if (await perfilForaDoAlcance(req, ler ? () => ler(rede, hospital, p.perfil) : null))
+        ignorados.push({ tipo: 'perfil', item: p.perfil, motivo: 'privilegio-nominal' });
+      else conceder.push(p);
+    const final: PlanoModelo = { ...plano, perfisConceder: conceder, ignorados };
     const conferencia = createHash('sha256')
       .update(textoCanonicoDoPlano(modelo.conta.login, alvo.conta.login, modo, final))
       .digest('hex');
