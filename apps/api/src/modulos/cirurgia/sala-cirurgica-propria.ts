@@ -186,22 +186,12 @@ export class PortaSalaCirurgicaPropria {
         );
         const lista = async (sql: string) =>
           (await l.consultar(sql, [est])).map((x) => ({ id: n(x['id']), nome: String(x['nome']) }));
-        const emUso = async (tabela: 'setor_funcional' | 'centro_custo') => {
-          const sql =
-            tabela === 'setor_funcional'
-              ? `SELECT x.id, x.nome, x.ativo FROM setor_funcional x WHERE x.estabelecimento_id = ? AND (x.ativo = TRUE
-                   OR x.id IN (SELECT s.setor_funcional_id FROM sala_cirurgica s WHERE s.estabelecimento_id = ? AND s.excluido_em IS NULL))
-                 ORDER BY x.nome`
-              : `SELECT x.id, x.nome, x.ativo AND x.excluido_em IS NULL AS ativo FROM centro_custo x
-                  WHERE x.estabelecimento_id = ? AND ((x.ativo = TRUE AND x.excluido_em IS NULL)
-                   OR x.id IN (SELECT s.centro_custo_id FROM sala_cirurgica s WHERE s.estabelecimento_id = ? AND s.excluido_em IS NULL))
-                 ORDER BY x.nome`;
-          return (await l.consultar(sql, [est, est])).map((x) => ({
+        const emUso = async (sql: string) =>
+          (await l.consultar(sql, [est, est])).map((x) => ({
             id: n(x['id']),
             nome: String(x['nome']),
             ativo: Boolean(n(x['ativo'])),
           }));
-        };
         return {
           salas: salas.map((s) => ({
             id: n(s['id']),
@@ -219,8 +209,17 @@ export class PortaSalaCirurgicaPropria {
           unidades: await lista(
             "SELECT id, nome FROM unidade_assistencial WHERE estabelecimento_id = ? AND tipo_unidade = 'centro_cirurgico' AND ativo = TRUE AND excluido_em IS NULL ORDER BY nome",
           ),
-          setores: await emUso('setor_funcional'),
-          centrosCusto: await emUso('centro_custo'),
+          setores: await emUso(
+            `SELECT x.id, x.nome, x.ativo FROM setor_funcional x WHERE x.estabelecimento_id = ? AND (x.ativo = TRUE
+                OR x.id IN (SELECT s.setor_funcional_id FROM sala_cirurgica s WHERE s.estabelecimento_id = ? AND s.excluido_em IS NULL))
+              ORDER BY x.nome`,
+          ),
+          centrosCusto: await emUso(
+            `SELECT x.id, x.nome, x.ativo AND x.excluido_em IS NULL AS ativo FROM centro_custo x
+              WHERE x.estabelecimento_id = ? AND ((x.ativo = TRUE AND x.excluido_em IS NULL)
+                OR x.id IN (SELECT s.centro_custo_id FROM sala_cirurgica s WHERE s.estabelecimento_id = ? AND s.excluido_em IS NULL))
+              ORDER BY x.nome`,
+          ),
         };
       },
     );
