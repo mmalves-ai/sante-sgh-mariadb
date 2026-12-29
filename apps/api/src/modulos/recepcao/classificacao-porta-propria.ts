@@ -29,6 +29,7 @@ import {
   restricaoViolada,
   type ResultadoOperacao,
 } from '@sgh/nucleo';
+import { codigoDoParametro } from '../enfermagem/parametro-vital.js';
 import { fecharEtapasNaSaida } from '../enfermagem/protocolo-criterios-propria.js';
 import {
   bool,
@@ -274,7 +275,7 @@ export class PortaClassificacaoPropria implements PortaClassificacao {
       for (const x of ls) {
         const at = num(x['atendimento_id']);
         if ((x['aferido_em'] as Date) < (desde.get(at) ?? new Date(0))) continue;
-        const k = campo.get(txt(x['codigo']));
+        const k = campo.get(codigoDoParametro(txt(x['codigo'])));
         if (!k || x['valor_numerico'] === null) continue;
         const atual = r.get(String(at)) ?? semSinais();
         r.set(String(at), { ...atual, [k]: Number(x['valor_numerico']) });
@@ -490,7 +491,7 @@ async function classificacoesOnde(
     const codigo = (r: Linha) => codigos.get(`${txt(r['fluxograma'])}:${num(r['sequencia'])}`) ?? '';
     const s = semSinais() as Record<keyof SinaisVitais, number | null>;
     for (const v of sinais.filter((y) => num(y['classificacao_risco_id']) === id)) {
-      const k = campo.get(txt(v['codigo']));
+      const k = campo.get(codigoDoParametro(txt(v['codigo'])));
       if (k && v['valor_numerico'] !== null) s[k] = Number(v['valor_numerico']);
     }
     const motivoTipo = txtOuNull(x['motivo_tipo']);

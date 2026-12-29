@@ -199,11 +199,12 @@ export class PortaDespachoNotificacaoPropria implements PortaDespachoNotificacao
     return this.ler(null, (l) => estabelecimentosAtivos(l, this.cliente));
   }
 
+  /** Os canais que o sistema entrega; o meio de contato (telefone, presencial) é feito por uma pessoa. */
   canais(): Promise<CanalDespacho[]> {
     return this.ler(null, async (l) =>
       (
         await l.consultar(
-          'SELECT codigo, tipo_canal, externo FROM canal_notificacao WHERE ativo ORDER BY ordem, codigo',
+          "SELECT codigo, tipo_canal, externo FROM canal_notificacao WHERE ativo AND tipo_canal <> 'contato' ORDER BY ordem, codigo",
           [],
           {
             teto: 100,
@@ -299,7 +300,8 @@ export class PortaDespachoNotificacaoPropria implements PortaDespachoNotificacao
       'SELECT id, tipo_canal, externo, ativo FROM canal_notificacao WHERE codigo = ?',
       [e.canal],
     );
-    if (!canal || !bool(canal['ativo'])) return { canal: 0, envios: 0, avisos: 0, aguardando: 0, retidos: 0 };
+    if (!canal || !bool(canal['ativo']) || txt(canal['tipo_canal']) === 'contato')
+      return { canal: 0, envios: 0, avisos: 0, aguardando: 0, retidos: 0 };
     const canalId = n(canal['id']);
     const flag = FLAG_CANAL[txt(canal['tipo_canal'])] ?? 'notifica_tela';
     const coluna =

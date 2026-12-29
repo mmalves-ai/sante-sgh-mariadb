@@ -25,6 +25,7 @@ import {
   inativarLimiteTx,
   incluirLimiteTx,
   limitesDoEstabelecimento,
+  regrasDosSetores,
   type PedidoAfericao,
   type PedidoLimite,
   registrarAfericaoTx,
@@ -42,6 +43,8 @@ describe.skipIf(SEM_BANCO)(
     let m: MassaEnfermagem | null = null;
     let enf: PortaEnfermagemPropria;
     let setor = 0;
+    /** O parâmetro cadastrado com o código da tela (como a recusa antiga pedia) e se foi este teste que o criou. */
+    const antigo = { id: 0, meu: false };
     const cat = { instrumento: 0, local: 0, posicao: 0, motivo: 0 };
     let hora = '';
 
@@ -136,6 +139,7 @@ describe.skipIf(SEM_BANCO)(
         );
         for (const t of ['instrumento_afericao', 'local_afericao', 'posicao_afericao', 'motivo_nao_afericao'])
           await e.executar(`DELETE FROM ${t} WHERE codigo LIKE ?`, [`${MARCA}%`]);
+        if (antigo.meu) await e.executar('DELETE FROM parametro_vital WHERE id = ?', [antigo.id]);
         for (const sql of sqlLimparTrilha(ests)) await e.executar(sql);
       });
     }
@@ -402,6 +406,85 @@ describe.skipIf(SEM_BANCO)(
       expect(Number(g!.versao)).toBe(Number(l!.versao) + 1);
       const r = await aferir([valor({ valor: 90, local: cat.local, posicao: cat.posicao })]);
       expect(r.valores[0]).toMatchObject({ nivel: 'normal', limite: limiteNews2Fc });
+    });
+
+    it('o limite, a regra do setor e o instrumento do parâmetro cadastrado com o código da tela continuam valendo', async () => {
+      const ids = await nucleo.escrever({ cliente: CLIENTE, correlacao: `${MARCA}-antigo` }, async (e) => {
+        const agora = new Date();
+        const ja = await e.uma<{ id: number }>("SELECT id FROM parametro_vital WHERE codigo = 'fc'");
+        antigo.meu = !ja;
+        antigo.id = ja
+          ? Number(ja.id)
+          : await e.inserir(
+              "INSERT INTO parametro_vital (codigo, descricao, ativo, criado_em) VALUES ('fc', 'FC DO HOSPITAL SINTETICA', FALSE, ?)",
+              [agora],
+            );
+        await e.executar('DELETE r FROM parametro_vital_setor r WHERE r.setor_funcional_id = ?', [setor]);
+        return {
+          limite: await e.inserir(
+            `INSERT INTO limite_parametro_vital (parametro_vital_id, estabelecimento_id, setor_funcional_id, sexo, limite_superior, criado_em)
+             VALUES (?, ?, ?, 'ambos', 85, ?)`,
+            [antigo.id, m!.est, setor, agora],
+          ),
+          regra: await e.inserir(
+            `INSERT INTO parametro_vital_setor (setor_funcional_id, parametro_vital_id, exibe_local_afericao, exige_local_afericao, criado_em)
+             VALUES (?, ?, TRUE, TRUE, ?)`,
+            [setor, antigo.id, agora],
+          ),
+          instrumento: await e.inserir(
+            'INSERT INTO instrumento_afericao (codigo, descricao, parametro_vital_id, criado_em) VALUES (?, ?, ?, ?)',
+            [`${MARCA}_ANT`, 'MONITOR SINTETICO', antigo.id, agora],
+          ),
+        };
+      });
+      await expect(aferir([valor({ valor: 88 })])).rejects.toMatchObject({
+        problema: { codigo: 'local-obrigatorio' },
+      });
+      const v = valor({ valor: 88, local: cat.local, instrumento: ids.instrumento });
+      await expect(aferir([v])).rejects.toMatchObject({ problema: { codigo: 'sinal-confirmar' } });
+      const r = await aferir([{ ...v, confirmadoForaDaFaixa: true }]);
+      expect(r.valores[0]).toMatchObject({ nivel: 'critico', limite: ids.limite });
+
+      // Editar a regra altera a que já existe, sem criar outra para o mesmo sinal.
+      const g = await enf.gravarNaTransacao(
+        op(),
+        'enfermagem.gravar-regra-setor-sinal',
+        TABELAS_LIMITES,
+        trilha('parametro_vital_setor'),
+        (tx, est, an) =>
+          gravarRegraSetorTx(tx, est, an, {
+            setor,
+            parametro: 'fc',
+            obrigatorio: false,
+            periodicidadeMinutos: null,
+            exibeLocal: true,
+            exigeLocal: false,
+            exibePosicao: false,
+            exigePosicao: false,
+            ativo: true,
+            versao: 1,
+          }),
+      );
+      expect(g.id).toBe(ids.regra);
+      const regras = await nucleo.lerSomente({ cliente: CLIENTE, correlacao: `${MARCA}-r` }, (l) =>
+        regrasDosSetores(l, m!.est),
+      );
+      expect(regras.filter((x) => x.setor === setor)).toEqual([
+        expect.objectContaining({ id: ids.regra, parametro: 'fc', exigeLocal: false }),
+      ]);
+    });
+
+    it('a glicemia aferida fica no mesmo parâmetro da classificação de risco e volta com o nome da tela', async () => {
+      const r = await aferir([valor({ tipo: 'glicemia', valor: 100 })]);
+      const [v] = await ler<{ codigo: string }>(
+        'SELECT p.codigo FROM afericao_valor v JOIN parametro_vital p ON p.id = v.parametro_vital_id WHERE v.id = ?',
+        [r.valores[0]!.id],
+      );
+      expect(v!.codigo).toBe('glicemia_capilar');
+      const lidos = await nucleo.lerSomente({ cliente: CLIENTE, correlacao: `${MARCA}-g` }, (l) =>
+        afericoesDoPaciente(l, m!.est, m!.paciente),
+      );
+      expect(lidos.find((x) => x.id === r.valores[0]!.id)).toMatchObject({ tipo: 'glicemia', valor: 100 });
     });
   },
 );

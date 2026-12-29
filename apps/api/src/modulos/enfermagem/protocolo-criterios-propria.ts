@@ -57,6 +57,7 @@ import {
   textoOuNulo,
 } from './banco-apoio.js';
 import type { AnotacaoGravacao } from './gravacao-direta.js';
+import { codigosDoMesmoSinal } from './parametro-vital.js';
 
 export const TABELAS_CONFIG_PROTOCOLO = [
   'protocolo_gerenciado',
@@ -501,14 +502,16 @@ async function fatosDe(
     ),
   ]);
   const por = (k: number, f: FatoClinico) => m.set(k, [...(m.get(k) ?? []), f]);
+  // O critério guarda o código escolhido no cadastro: o fato vale pelos códigos do mesmo sinal (glicemia e a capilar).
   for (const r of sv)
-    por(num(r['atendimento_id']), {
-      categoria: 'sinal_vital',
-      chave: texto(r['codigo']),
-      valor: decimal(r['valor_numerico']),
-      texto: textoOuNulo(r['valor_texto']),
-      em: civil16(r['aferido_em'], fuso) ?? '',
-    });
+    for (const chave of codigosDoMesmoSinal(texto(r['codigo'])))
+      por(num(r['atendimento_id']), {
+        categoria: 'sinal_vital',
+        chave,
+        valor: decimal(r['valor_numerico']),
+        texto: textoOuNulo(r['valor_texto']),
+        em: civil16(r['aferido_em'], fuso) ?? '',
+      });
   for (const r of esc)
     por(num(r['atendimento_id']), {
       categoria: 'escala',

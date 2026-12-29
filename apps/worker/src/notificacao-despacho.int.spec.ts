@@ -214,4 +214,25 @@ describe.skipIf(SEM_BANCO)('despachante da notificação por regra sobre o banco
     expect(r.repetidos).toBe(0);
     expect((await envios())[1]).toMatchObject({ situacao: 'falhou', tentativas: 5 });
   });
+
+  it('o aviso na tela sai pelo painel, e nunca como entrega por telefone, presencial ou portal', async () => {
+    const contatos = ['telefone', 'presencial', 'portal_medico_externo'];
+    await escrever(nucleo, (e) =>
+      e.executar('UPDATE regra_alerta SET notifica_tela = TRUE, notifica_email = FALSE WHERE id = ?', [
+        ids.regra,
+      ]),
+    );
+    await avisar(1);
+    await cicloDespacho(porta, est, { producao: false, agora: AGORA, entregadores: {} });
+    const porCanal = (
+      await linhas(
+        `SELECT c.codigo FROM envio_notificacao en JOIN canal_notificacao c ON c.id = en.canal_notificacao_id
+          WHERE en.estabelecimento_id = ? AND c.codigo IN ('painel', 'telefone', 'presencial', 'portal_medico_externo')`,
+        [ids.est],
+      )
+    ).map((x) => x['codigo']);
+    expect(porCanal).toEqual(['painel']);
+    expect(await porta.consolidar(est, 'telefone', false, AGORA)).toMatchObject({ envios: 0 });
+    expect((await porta.canais()).filter((c) => contatos.includes(c.codigo))).toEqual([]);
+  });
 });

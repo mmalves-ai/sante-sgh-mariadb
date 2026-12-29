@@ -428,7 +428,7 @@ export class NotificacaoRegraPropria {
         { teto: TETO },
       );
       const can = await l.consultar(
-        'SELECT codigo, descricao, tipo_canal, externo FROM canal_notificacao WHERE ativo ORDER BY ordem, codigo',
+        "SELECT codigo, descricao, tipo_canal, externo FROM canal_notificacao WHERE ativo AND tipo_canal <> 'contato' ORDER BY ordem, codigo",
         [],
         { teto: TETO },
       );
@@ -874,6 +874,12 @@ export class NotificacaoRegraPropria {
     );
     if (!canal || !bool(canal['ativo']))
       throw recusa('canal-inexistente', 'Canal de notificação inexistente ou inativo.');
+    // Telefone, presencial e afins: quem avisa é uma pessoa, e o registro nasce no ato dela, nunca no despacho.
+    if (String(canal['tipo_canal']) === 'contato')
+      throw recusa(
+        'canal-de-contato',
+        'Este meio de contato é feito por uma pessoa: o sistema não envia avisos por ele.',
+      );
     const canalId = num(canal['id']);
     const flag = FLAG_CANAL[String(canal['tipo_canal'])] ?? 'notifica_tela';
     const agora = this.agora();

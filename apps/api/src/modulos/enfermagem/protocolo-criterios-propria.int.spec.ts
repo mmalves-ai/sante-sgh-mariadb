@@ -497,5 +497,45 @@ describe.skipIf(SEM_BANCO)(
       expect(r).toHaveLength(2);
       expect(r.map((x) => Number(x.ativo)).sort()).toEqual([0, 1]);
     });
+
+    it('o critério de glicemia enxerga a glicemia pelos dois códigos do cadastro', async () => {
+      const instante = new Date();
+      for (const [campo, aferido] of [
+        ['glicemia', 'glicemia_capilar'],
+        ['glicemia_capilar', 'glicemia'],
+      ] as const) {
+        const p = await nucleo.escrever({ cliente: CLIENTE, correlacao: `${MARCA}-glicemia` }, async (e) => {
+          const a = await e.inserir(
+            'INSERT INTO afericao (estabelecimento_id, paciente_id, atendimento_id, aferido_em, criado_em) VALUES (?, ?, ?, ?, ?)',
+            [
+              m!.est,
+              m!.paciente,
+              m!.atendimento,
+              new Date(Date.now() - (campo === 'glicemia' ? 9 : 4) * 60_000),
+              instante,
+            ],
+          );
+          await e.executar(
+            `INSERT INTO afericao_valor (afericao_id, sequencia, parametro_vital_id, valor_numerico, criado_em)
+             VALUES (?, 1, (SELECT id FROM parametro_vital WHERE codigo = ?), ?, ?)`,
+            [a, aferido, campo === 'glicemia' ? 45 : 35, instante],
+          );
+          return e.inserir(
+            `INSERT INTO protocolo_gerenciado (estabelecimento_id, codigo, nome, tipo, publico, situacao, criado_em)
+             VALUES (?, ?, 'HIPOGLICEMIA SINTETICA', 'trauma', 'adulto', 'ativo', ?)`,
+            [m!.est, `${MARCA}-${randomUUID().slice(0, 8)}`, instante],
+          );
+        });
+        // 45 só pela capilar, 35 só pelo outro código: cada critério depende do par.
+        const [min, max] = campo === 'glicemia' ? [44, 46] : [34, 36];
+        await config('enfermagem.incluir-criterio-protocolo', (tx, est, an) =>
+          incluirCriterioTx(tx, est, an, p, criterio({ campo, valorMinimo: min, valorMaximo: max })),
+        );
+        const r = await lerNoBanco<Awaited<ReturnType<typeof elegiveisDoEstabelecimento>>>((l, est) =>
+          elegiveisDoEstabelecimento(l, est, localNoFuso(new Date(), fuso).slice(0, 16)),
+        );
+        expect([campo, r.alertas.filter((x) => x.protocolo === p).length]).toEqual([campo, 1]);
+      }
+    });
   },
 );

@@ -53,6 +53,7 @@ import {
 import { type Leitor, recusa, type TxOperacao } from '@sgh/nucleo';
 import { booleano, type Linha, marcadores, num, numOuNulo, texto, textoOuNulo } from './banco-apoio.js';
 import type { AnotacaoGravacao } from './gravacao-direta.js';
+import { paresDoMesmoSinal } from './parametro-vital.js';
 
 export const TABELAS_REGRA_RISCO = [
   'tema_clinico',
@@ -601,7 +602,8 @@ async function fatosDosPacientes(
   const ats = ps.map((p) => p.atendimento);
   const pacs = [...new Set(ps.map((p) => p.paciente))];
   const desde = new Date(agora.getTime() - janelaHoras * 3_600_000);
-  const [ex, it, dx, sv] = await Promise.all([
+  const [pares, ex, it, dx, sv] = await Promise.all([
+    paresDoMesmoSinal(l),
     l.consultar(
       `SELECT r.paciente_id, ei.exame_id, MAX(ra.valor_numerico) AS valor, MAX(ra.critico OR r.critico) AS critico,
               r.liberado_em
@@ -661,11 +663,11 @@ async function fatosDosPacientes(
       cids: dx.filter((r) => num(r['atendimento_id']) === p.atendimento).map((r) => texto(r['codigo_termo'])),
       sinais: sv
         .filter((r) => num(r['atendimento_id']) === p.atendimento)
-        .map((r) => ({
-          parametro: num(r['parametro_vital_id']),
-          valor: decimal(r['valor_numerico']),
-          em: iso(r['aferido_em'])!,
-        })),
+        .flatMap((r) => {
+          const id = num(r['parametro_vital_id']);
+          const fato = { valor: decimal(r['valor_numerico']), em: iso(r['aferido_em'])! };
+          return (pares.get(id) ?? [id]).map((parametro) => ({ parametro, ...fato }));
+        }),
     });
   }
   return m;

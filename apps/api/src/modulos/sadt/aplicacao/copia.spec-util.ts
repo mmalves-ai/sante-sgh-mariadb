@@ -190,7 +190,7 @@ export async function montarMassaSadt(nucleo: NucleoProprio, prefixo: string): P
         e,
         'SELECT id FROM canal_notificacao WHERE codigo = ?',
         [canal],
-        "INSERT INTO canal_notificacao (codigo, descricao, ativo, tipo_canal, criado_em, versao) VALUES (?, 'Telefone (teste)', TRUE, 'central', ?, 1)",
+        "INSERT INTO canal_notificacao (codigo, descricao, ativo, tipo_canal, criado_em, versao) VALUES (?, 'Telefone (teste)', TRUE, 'contato', ?, 1)",
         [canal, agora],
       );
       await garantir(

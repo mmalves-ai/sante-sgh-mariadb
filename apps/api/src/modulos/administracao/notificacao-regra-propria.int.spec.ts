@@ -260,6 +260,20 @@ describe.skipIf(SEM_BANCO)('notificação por regra no banco próprio', () => {
     await porta.gravarRegraAlerta(ctx(), { ...regraBase, id: regra, versao: v2, ativo: true });
   });
 
+  it('o meio de contato feito por uma pessoa não entra nos canais nem gera envio', async () => {
+    const contatos = ['telefone', 'presencial', 'portal_medico_externo'];
+    const tipos = await todos(
+      'SELECT DISTINCT tipo_canal FROM canal_notificacao WHERE codigo IN (?, ?, ?)',
+      contatos,
+    );
+    expect(tipos).toEqual([{ tipo_canal: 'contato' }]);
+    const canais = (await porta.painel(ctx())).canais.map((c) => c.codigo);
+    expect(canais).toContain('painel');
+    expect(canais.filter((c) => contatos.includes(c))).toEqual([]);
+    for (const canal of contatos)
+      expect(await codigo(porta.consolidarAgora(ctx(), { canal }))).toBe('canal-de-contato');
+  });
+
   let envioA = 0;
   it('consolida por janela e limite, sem reenviar, e mede a resposta', async () => {
     const a1 = await aviso(ids.a, regra, 0);
@@ -394,7 +408,8 @@ describe.skipIf(SEM_BANCO)('notificação por regra no banco próprio', () => {
     );
 
     // Histórico com a medição por canal (com as parcelas) e os envios da própria conta.
-    agora = new Date();
+    // No relógio do teste: a medição olha os 30 dias anteriores, e o dia de hoje já passou dessa janela.
+    agora = min(24 * 60);
     const h = await porta.historico(ctx());
     const central = h.medicao.find((m) => m.canal === `${P}C`);
     expect(central).toMatchObject({

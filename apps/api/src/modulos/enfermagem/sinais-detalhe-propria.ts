@@ -34,7 +34,14 @@ import {
   textoOuNulo,
 } from './banco-apoio.js';
 import { type AnotacaoGravacao, conferirAtendimento } from './gravacao-direta.js';
-import { codigoDoParametro, lerParametroVital, sinalDoParametro } from './parametro-vital.js';
+import {
+  codigoDoParametro,
+  codigosDoMesmoSinal,
+  idsDoSinal,
+  juntarDoMesmoSinal,
+  lerParametroVital,
+  sinalDoParametro,
+} from './parametro-vital.js';
 
 export const TABELAS_AFERICAO_DETALHE = ['afericao', 'afericao_valor'] as const;
 export const TABELAS_LIMITES = ['limite_parametro_vital', 'parametro_vital_setor'] as const;
@@ -72,12 +79,19 @@ export interface CatalogosAfericao {
   readonly setores: readonly { id: number; nome: string }[];
 }
 
-/** Sem o parâmetro que o hospital criou com o código da tela quando o de fábrica do mesmo sinal também está ativo. */
+/** Uma linha por sinal: com o de fábrica e o do hospital ativos, fica o de fábrica com a faixa e as exigências do outro. */
 function semRepetidos(linhas: readonly Linha[]): readonly Linha[] {
-  const codigos = new Set(linhas.map((r) => texto(r['codigo'])));
-  return linhas.filter((r) => {
+  const porCodigo = new Map(linhas.map((r) => [texto(r['codigo']), r]));
+  return linhas.flatMap((r) => {
     const c = texto(r['codigo']);
-    return codigoDoParametro(c) === c || !codigos.has(codigoDoParametro(c));
+    if (codigoDoParametro(c) !== c) return porCodigo.has(codigoDoParametro(c)) ? [] : [r];
+    const par = codigosDoMesmoSinal(c).filter((x) => x !== c);
+    return [
+      juntarDoMesmoSinal(
+        r,
+        par.flatMap((x) => porCodigo.get(x) ?? []),
+      ),
+    ];
   });
 }
 
@@ -227,7 +241,10 @@ export async function incluirLimiteTx(
       [e.instrumento],
     );
     if (!i) throw recusa('instrumento-inexistente', 'O instrumento não está no cadastro.');
-    if (i.parametro_vital_id !== null && Number(i.parametro_vital_id) !== parametro)
+    if (
+      i.parametro_vital_id !== null &&
+      !(await idsDoSinal(tx, e.parametro)).includes(Number(i.parametro_vital_id))
+    )
       throw recusa('instrumento-de-outro-parametro', 'O instrumento mede outro parâmetro.');
   }
   // O limite do setor é sempre do estabelecimento do setor.
@@ -285,11 +302,12 @@ export async function aplicarPadraoNews2Tx(
       semParametro.push(codigo);
       continue;
     }
+    const ids = await idsDoSinal(tx, codigo);
     const existe = await tx.uma(
       `SELECT id FROM limite_parametro_vital
-        WHERE parametro_vital_id = ? AND estabelecimento_id = ? AND setor_funcional_id IS NULL
+        WHERE parametro_vital_id IN (${ids.map(() => '?').join(', ')}) AND estabelecimento_id = ? AND setor_funcional_id IS NULL
           AND instrumento_afericao_id IS NULL AND sexo = 'ambos' AND ativo`,
-      [Number(pv.id), est],
+      [...ids, est],
     );
     if (existe) {
       jaTinha.push(codigo);
@@ -332,7 +350,7 @@ export interface RegraSetor {
 
 export async function regrasDosSetores(l: Leitor, est: number): Promise<RegraSetor[]> {
   const rs = await l.consultar(
-    `SELECT r.id, r.setor_funcional_id, s.nome AS setor_nome, p.codigo, p.descricao, r.obrigatorio,
+    `SELECT r.id, r.setor_funcional_id, s.nome AS setor_nome, p.codigo, p.descricao, p.ativo AS parametro_ativo, r.obrigatorio,
             r.periodicidade_minutos, r.exibe_local_afericao, r.exige_local_afericao, r.exibe_posicao_afericao,
             r.exige_posicao_afericao, r.ativo, r.versao
        FROM parametro_vital_setor r
@@ -342,21 +360,30 @@ export async function regrasDosSetores(l: Leitor, est: number): Promise<RegraSet
       ORDER BY s.nome, r.ordem, p.ordem, p.descricao`,
     [est],
   );
-  return rs.map((r) => ({
-    id: num(r['id']),
-    setor: num(r['setor_funcional_id']),
-    setorNome: texto(r['setor_nome']),
-    parametro: sinalDoParametro(texto(r['codigo'])),
-    parametroDescricao: texto(r['descricao']),
-    obrigatorio: booleano(r['obrigatorio']),
-    periodicidadeMinutos: numOuNulo(r['periodicidade_minutos']),
-    exibeLocal: booleano(r['exibe_local_afericao']),
-    exigeLocal: booleano(r['exige_local_afericao']),
-    exibePosicao: booleano(r['exibe_posicao_afericao']),
-    exigePosicao: booleano(r['exige_posicao_afericao']),
-    ativo: booleano(r['ativo']),
-    versao: num(r['versao']),
-  }));
+  // Com regra nos dois parâmetros do mesmo sinal, vale (e aparece) a do parâmetro que recebe a gravação.
+  const principal = new Map<string, number>();
+  const chave = (r: Linha) => `${num(r['setor_funcional_id'])}:${codigoDoParametro(texto(r['codigo']))}`;
+  const peso = (r: Linha) =>
+    (booleano(r['parametro_ativo']) ? 2 : 0) +
+    (codigoDoParametro(texto(r['codigo'])) === r['codigo'] ? 1 : 0);
+  for (const r of [...rs].sort((a, b) => peso(a) - peso(b))) principal.set(chave(r), num(r['id']));
+  return rs
+    .filter((r) => principal.get(chave(r)) === num(r['id']))
+    .map((r) => ({
+      id: num(r['id']),
+      setor: num(r['setor_funcional_id']),
+      setorNome: texto(r['setor_nome']),
+      parametro: sinalDoParametro(texto(r['codigo'])),
+      parametroDescricao: texto(r['descricao']),
+      obrigatorio: booleano(r['obrigatorio']),
+      periodicidadeMinutos: numOuNulo(r['periodicidade_minutos']),
+      exibeLocal: booleano(r['exibe_local_afericao']),
+      exigeLocal: booleano(r['exige_local_afericao']),
+      exibePosicao: booleano(r['exibe_posicao_afericao']),
+      exigePosicao: booleano(r['exige_posicao_afericao']),
+      ativo: booleano(r['ativo']),
+      versao: num(r['versao']),
+    }));
 }
 
 export interface PedidoRegraSetor {
@@ -391,9 +418,12 @@ export async function gravarRegraSetorTx(
     exige_posicao_afericao: e.exigePosicao,
     ativo: e.ativo,
   };
+  const ids = await idsDoSinal(tx, e.parametro);
+  const marcas = ids.map(() => '?').join(', ');
   const [r] = await tx.consultarParaAtualizar<Linha>(
-    'SELECT id, versao FROM parametro_vital_setor WHERE setor_funcional_id = ? AND parametro_vital_id = ?',
-    [e.setor, parametro],
+    `SELECT id, versao FROM parametro_vital_setor WHERE setor_funcional_id = ? AND parametro_vital_id IN (${marcas})
+      ORDER BY FIELD(parametro_vital_id, ${marcas})`,
+    [e.setor, ...ids, ...ids],
   );
   an.dados = {
     setor: e.setor,
@@ -490,26 +520,34 @@ export async function registrarAfericaoTx(
     limite: number | null;
   }[] = [];
   for (const v of e.valores) {
-    const pv = await lerParametroVital<Linha>(
-      tx,
-      v.tipo,
-      `id, descricao, valor_minimo, valor_maximo, alerta_minimo, alerta_maximo, exige_local_afericao,
-       exige_posicao_paciente`,
+    const colunas = `id, descricao, valor_minimo, valor_maximo, alerta_minimo, alerta_maximo, exige_local_afericao,
+       exige_posicao_paciente`;
+    const principal = await lerParametroVital<Linha>(tx, v.tipo, colunas);
+    if (!principal)
+      throw recusa('cadastro-incompleto', `O cadastro dos parâmetros vitais não tem "${v.tipo}".`);
+    const parametro = num(principal['id']);
+    const ids = await idsDoSinal(tx, v.tipo);
+    const marcas = ids.map(() => '?').join(', ');
+    const pv = juntarDoMesmoSinal(
+      principal,
+      await tx.consultar<Linha>(
+        `SELECT ${colunas} FROM parametro_vital WHERE id IN (${marcas}) AND id <> ? AND ativo`,
+        [...ids, parametro],
+      ),
     );
-    if (!pv) throw recusa('cadastro-incompleto', `O cadastro dos parâmetros vitais não tem "${v.tipo}".`);
-    const parametro = num(pv['id']);
     const rotulo = `${texto(pv['descricao'])}: `;
     const regraSetor = setor
       ? await tx.uma<Linha>(
-          `SELECT exige_local_afericao, exige_posicao_afericao FROM parametro_vital_setor
-            WHERE setor_funcional_id = ? AND parametro_vital_id = ? AND ativo`,
-          [setor, parametro],
+          `SELECT ativo, exige_local_afericao, exige_posicao_afericao FROM parametro_vital_setor
+            WHERE setor_funcional_id = ? AND parametro_vital_id IN (${marcas})
+            ORDER BY FIELD(parametro_vital_id, ${marcas}) LIMIT 1`,
+          [setor, ...ids, ...ids],
         )
       : null;
-    const regra = regraSetor
+    const regra = booleano(regraSetor?.['ativo'])
       ? {
-          exigeLocal: booleano(regraSetor['exige_local_afericao']),
-          exigePosicao: booleano(regraSetor['exige_posicao_afericao']),
+          exigeLocal: booleano(regraSetor!['exige_local_afericao']),
+          exigePosicao: booleano(regraSetor!['exige_posicao_afericao']),
         }
       : {
           exigeLocal: booleano(pv['exige_local_afericao']),
@@ -546,7 +584,7 @@ export async function registrarAfericaoTx(
         [v.instrumento],
       );
       if (!i) throw recusa('instrumento-inexistente', `${rotulo}o instrumento não está no cadastro.`);
-      if (i.parametro_vital_id !== null && Number(i.parametro_vital_id) !== parametro)
+      if (i.parametro_vital_id !== null && !ids.includes(Number(i.parametro_vital_id)))
         throw recusa('instrumento-de-outro-parametro', `${rotulo}o instrumento mede outro parâmetro.`);
     }
     if (
@@ -582,8 +620,9 @@ export async function registrarAfericaoTx(
       const limites = (
         await tx.consultar(
           `SELECT ${COLUNAS_LIMITE} FROM limite_parametro_vital l
-            WHERE l.parametro_vital_id = ? AND l.ativo AND (l.estabelecimento_id IS NULL OR l.estabelecimento_id = ?)`,
-          [parametro, est],
+            WHERE l.parametro_vital_id IN (${marcas}) AND l.ativo
+              AND (l.estabelecimento_id IS NULL OR l.estabelecimento_id = ?)`,
+          [...ids, est],
         )
       ).map(limiteDe);
       const n = nivelDaAfericao(

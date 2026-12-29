@@ -1,7 +1,15 @@
 import { SINAIS_VITAIS } from '@sgh/contratos';
 import { describe, expect, it, vi } from 'vitest';
 import { grauDoVinculo, vinculoDoGrau } from '../operadora/vocabulario-banco.js';
-import { codigoDoParametro, lerParametroVital, sinalDoParametro } from './parametro-vital.js';
+import { PARAMETRO_DO_SINAL } from '../recepcao/classificacao-operacoes.js';
+import {
+  codigoDoParametro,
+  codigosDoMesmoSinal,
+  idsDoSinal,
+  juntarDoMesmoSinal,
+  lerParametroVital,
+  sinalDoParametro,
+} from './parametro-vital.js';
 
 describe('sinal da tela e parâmetro do cadastro', () => {
   it('cada sinal vai ao parâmetro de fábrica e volta com o nome da tela', () => {
@@ -28,6 +36,43 @@ describe('sinal da tela e parâmetro do cadastro', () => {
       'fc',
       'frequencia_cardiaca',
     ]);
+  });
+});
+
+describe('o mesmo sinal num lugar só', () => {
+  it('a enfermagem e a classificação de risco gravam cada sinal comum no mesmo parâmetro', () => {
+    const { saturacao, glasgow, ...comuns } = PARAMETRO_DO_SINAL;
+    expect(glasgow).toBe('escala_glasgow'); // a enfermagem não afere Glasgow: é escala
+    for (const [sinal, codigo] of Object.entries({ ...comuns, spo2: saturacao }))
+      expect([sinal, codigoDoParametro(sinal)]).toEqual([sinal, codigo]);
+  });
+
+  it('o código da tela e o de fábrica são o mesmo sinal, por qualquer um dos dois', () => {
+    expect(codigosDoMesmoSinal('glicemia')).toEqual(['glicemia_capilar', 'glicemia']);
+    expect(codigosDoMesmoSinal('glicemia_capilar')).toEqual(['glicemia_capilar', 'glicemia']);
+    expect(codigosDoMesmoSinal('peso')).toEqual(['peso']);
+    expect(codigosDoMesmoSinal('pvc')).toEqual(['pvc']);
+  });
+
+  it('os ids do sinal vêm dos dois códigos, o que grava primeiro', async () => {
+    const consultar = vi.fn(async () => [{ id: 3 }, { id: 40 }]);
+    expect(await idsDoSinal({ consultar } as never, 'fc')).toEqual([3, 40]);
+    expect(consultar).toHaveBeenCalledWith(expect.stringContaining('ativo DESC'), [
+      'frequencia_cardiaca',
+      'fc',
+      'frequencia_cardiaca',
+    ]);
+  });
+
+  it('a faixa de alerta e as exigências do parâmetro do hospital continuam valendo', () => {
+    const deFabrica = { id: 3, alerta_minimo: null, alerta_maximo: '130', exige_local_afericao: 0 };
+    const doHospital = { id: 40, alerta_minimo: '50', alerta_maximo: '110', exige_local_afericao: 1 };
+    expect(juntarDoMesmoSinal(deFabrica, [doHospital])).toEqual({
+      id: 3,
+      alerta_minimo: '50',
+      alerta_maximo: '130',
+      exige_local_afericao: 1,
+    });
   });
 });
 

@@ -315,6 +315,52 @@ describe.skipIf(SEM_BANCO)(
       expect(String(b2!['resolucao'])).toContain('deixaram de ocorrer');
     });
 
+    it('a regra sobre a glicemia enxerga a glicemia capilar, que é o mesmo sinal', async () => {
+      const id = async (codigo: string) =>
+        Number((await ler('SELECT id FROM parametro_vital WHERE codigo = ?', [codigo]))[0]!['id']);
+      const [glicemia, capilar] = [await id('glicemia'), await id('glicemia_capilar')];
+      const { id: r } = await gravar<{ id: number }>(
+        'enfermagem.incluir-regra-risco',
+        TABELAS_REGRA_RISCO,
+        'regra_risco_clinico',
+        (tx, est, an) =>
+          incluirRegraTx(
+            tx,
+            est,
+            an,
+            regra({
+              codigo: `${MARCA}-G`,
+              nome: 'Hipoglicemia',
+              criterios: [
+                {
+                  tipo: 'sinal_vital',
+                  exame: null,
+                  item: null,
+                  cid: null,
+                  parametroVital: glicemia,
+                  valorMinimo: null,
+                  valorMaximo: 54,
+                  permanenciaMinimaHoras: null,
+                  negado: false,
+                },
+              ],
+            }),
+          ),
+      );
+      await nucleo.escrever({ cliente: CLIENTE, correlacao: `${MARCA}-glicemia` }, async (e) => {
+        const a = await e.inserir(
+          'INSERT INTO afericao (estabelecimento_id, paciente_id, atendimento_id, aferido_em, criado_em) VALUES (?, ?, ?, ?, ?)',
+          [m!.est, m!.paciente, m!.atendimento, new Date(agora.getTime() - 3_600_000), new Date()],
+        );
+        await e.executar(
+          'INSERT INTO afericao_valor (afericao_id, sequencia, parametro_vital_id, valor_numerico, criado_em) VALUES (?, 1, ?, 45, ?)',
+          [a, capilar, new Date()],
+        );
+      });
+      await apurar(agora);
+      expect(await ocorrencias(r)).toHaveLength(1);
+    });
+
     it('a ocorrência é reconhecida e resolvida com a conduta; conduta curta é recusada', async () => {
       // A apuração das 7 horas também encerrou a A (sem a aferição na janela): reabre-se pela nova apuração agora.
       expect((await ocorrencias(regraA))[0]!['situacao']).toBe('resolvida');

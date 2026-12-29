@@ -317,6 +317,7 @@ async function montar(nucleo: NucleoProprio): Promise<Massa> {
       ['temperatura', '°C'],
       ['peso', 'kg'],
       ['glicemia', 'mg/dL'],
+      ['glicemia_capilar', 'mg/dL'],
     ])
       await g('parametro_vital', 'codigo', codigo, { descricao: `${codigo} sintético`, unidade });
     const news = await g('escala_clinica', 'codigo', 'news2', { descricao: 'NEWS2' });
@@ -715,7 +716,7 @@ describe.skipIf(SEM_BANCO)('portas próprias da enfermagem do lote 02-04 (MariaD
           motivo: null,
           observacao: null,
         },
-        glicemia: null,
+        glicemia: 182,
       };
       const o = op(c);
       const r = await enf.executar(c, 'enfermagem.checarAdministracao', entrada, o);
@@ -738,6 +739,22 @@ describe.skipIf(SEM_BANCO)('portas próprias da enfermagem do lote 02-04 (MariaD
           [m!.horarios[0]],
         ),
       ).toMatchObject({ u: m!.usuario2 });
+      // A glicemia da insulina fica no mesmo parâmetro da classificação de risco e da enfermagem.
+      expect(
+        await uma(
+          `SELECT p.codigo, v.valor_numerico AS valor FROM afericao a JOIN afericao_valor v ON v.afericao_id = a.id
+             JOIN parametro_vital p ON p.id = v.parametro_vital_id WHERE a.paciente_id = ? ORDER BY v.id DESC LIMIT 1`,
+          [m!.paciente],
+        ),
+      ).toMatchObject({ codigo: 'glicemia_capilar' });
+      // Sai daqui: os testes de sinais adiante contam as aferições do paciente.
+      await nucleo.escrever({ cliente: CLIENTE, correlacao: 'glicemia-insulina' }, async (e) => {
+        await e.executar(
+          'DELETE v FROM afericao_valor v JOIN afericao a ON a.id = v.afericao_id WHERE a.paciente_id = ?',
+          [m!.paciente],
+        );
+        await e.executar('DELETE FROM afericao WHERE paciente_id = ?', [m!.paciente]);
+      });
       expect(await trilhaDe(o.correlacao)).toBe(1);
       expect(
         Number(

@@ -29,6 +29,7 @@ import {
 } from './checagem.js';
 import { exigirProfissional, fusoDe, instanteDe, profissionalDoLogin } from './banco-apoio.js';
 import { gravarLoteLido } from './lote-lido-propria.js';
+import { lerParametroVital } from './parametro-vital.js';
 import { iniciarAtoTransfusional, TABELAS_INICIO_ATO } from './transfusao-porta-propria.js';
 import { liberarDosesPorEvento, TABELA_INTEGRACAO_DOSE } from '../farmacia/integracao-prescricao.js';
 
@@ -309,10 +310,7 @@ export const checarAdministracao = definirOperacao<ChecagemAdministracao, SaidaC
       }
     }
     if (e.glicemia !== null) {
-      const pv = await tx.uma<{ id: number }>(
-        "SELECT id FROM parametro_vital WHERE codigo = 'glicemia' AND ativo",
-        [],
-      );
+      const pv = await lerParametroVital<{ id: number }>(tx, 'glicemia');
       if (!pv)
         throw recusa(
           'cadastro-incompleto',
