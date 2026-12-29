@@ -1,6 +1,6 @@
 # Protocolo de otimização de tokens na orquestração de agentes
 
-> Versão 14 · 28/12/2026 · cópia canônica: `~/.claude/protocolos/otimizacao-tokens.md` (máquina do dono).
+> Versão 18 · 28/12/2026 · cópia canônica: `~/.claude/protocolos/otimizacao-tokens.md` (máquina do dono).
 > Cada projeto guarda uma cópia idêntica em `docs/orquestracao/otimizacao-tokens.md`, apontada pelo `AGENTS.md`, para
 > que outras IAs a leiam. Peculiaridades do projeto (regras de git, linha de base) ficam no `AGENTS.md` e em
 > `docs/orquestracao/base-do-projeto.json`, nunca aqui.
@@ -29,8 +29,12 @@ O protocolo está **rodando** desde o orçamento da rodada (§2) até o registro
   passos de workflow nunca levam o cabeçalho, porque o retorno deles é dado, não mensagem ao dono:
 
   ```
-  > **Protocolo de otimização de tokens: ATIVO** · rodada <nome> · <n> agentes em curso · paralelo <p>
+  > **Protocolo de otimização de tokens: ATIVO** · rodada <nome> · <n> agentes em curso · paralelo <p> · previsão de entrega: DD/MM ~HH:MM
   ```
+
+  A **previsão de entrega** é a da rodada inteira (ondas que faltam, revisões, correções, conferência e publicação),
+  e não a da onda em curso. Ela vai desde o primeiro cabeçalho, marcada "(estimativa inicial)" até a primeira onda
+  fechar; é refeita ao fim de cada onda e em cada relatório. Se mudar, a resposta diz o motivo em uma linha.
 
   Ao fechar, depois do aprendizado (§10), a resposta final abre com
   `> **Protocolo de otimização de tokens: rodada <nome> encerrada**` e traz o relatório final (§11).
@@ -103,6 +107,10 @@ dividido com as outras sessões do Claude que estejam usando a mesma máquina.
   é atômica entre sessões e recusa o que passa da capacidade. Ela vale 30 min (`--ttl-min` para mais) e é **renovada a
   cada ~20 min enquanto houver agente em curso**, junto do agendamento do relatório. Ao fechar a rodada,
   `capacidade.mjs liberar --sessao <rodada>`.
+- **Reservar vem antes, em chamada separada:** só lance a onda depois de ler a resposta da reserva. Reserva e
+  lançamento na mesma chamada deixam a onda começar mesmo com a reserva recusada.
+- **Navegador é perfil pesado:** agente que fotografa ou opera telas usa ~1,5 CPU. Dê ao robô de telas um limite global
+  (dois ao mesmo tempo) e prioridade baixa (`nice`).
 - **Desconto das reservas alheias:** nos primeiros 10 min depois de reservada, a reserva alheia é descontada inteira,
   porque os agentes dela ainda não aparecem na medição. Depois, só metade, porque parte já está na memória e na carga
   medidas e o resto é folga para picos. Se a capacidade acabar só por causa delas, o paralelo é 0 e o motivo é
@@ -162,6 +170,8 @@ a parte que **não** se economiza: é ela que garante a regra-mãe.
 - Tudo o que é pesado (esteira, cargas, baterias grandes de teste, contagens grandes) passa por um **lock de
   arquivo**: `flock ~/.claude/coordenacao/pesado.lock <comando>`. O lock é da máquina, não do projeto: as sessões se
   revezam por ele e combinam por mensagem quem usa.
+- **Trava ocupada por muito tempo:** não a fure nem espere parado. Se o projeto tem CI, mande o código para um ramo
+  temporário, rode ali a esteira sem publicar e teste localmente o pacote que ela gerou.
 - Uma carga longa de dados é o único trabalho pesado enquanto roda; a análise paralela a ela fica no perfil leve.
 - Antes de culpar o código por teste intermitente, olhe o ambiente: contêiner reiniciando em laço, rede mudando,
   memória em swap. Um pré-teste que recusa a rodada e nomeia o culpado vale mais que um tempo-limite estourado.
@@ -223,7 +233,7 @@ mudar".
 - Formato:
 
   ```
-  > **Protocolo de otimização de tokens: ATIVO** · rodada <nome> · <n> agentes em curso · paralelo <p>
+  > **Protocolo de otimização de tokens: ATIVO** · rodada <nome> · <n> agentes em curso · paralelo <p> · previsão de entrega: DD/MM ~HH:MM
   ## Relatório de DD/MM HH:MM · próximo: DD/MM HH:MM
 
   (no relatório final, a primeira linha é "> **Protocolo de otimização de tokens: rodada <nome> encerrada**" e a
@@ -289,7 +299,7 @@ return { resultados: r.map((s) => String(s).slice(0, 400)), agentes }
 
 ## 14. Lista de conferência rápida
 
-- [ ] Cabeçalho "ATIVO" em toda resposta do orquestrador; `AGENTS.md` e cópia conferidos (`instalarNoProjeto.mjs`).
+- [ ] Cabeçalho "ATIVO", com a previsão de entrega, em toda resposta do orquestrador; `AGENTS.md` e cópia conferidos (`instalarNoProjeto.mjs`).
 - [ ] Orçamento com estimativa, teto, capacidade medida, aprendizados aplicados e brief, antes do primeiro agente.
 - [ ] Paralelo pela medição (`capacidade.mjs`), reservado e renovado a cada ~20 min; uma onda por workflow, medida de
       novo entre ondas; negociado se houver disputa (10 min sem resposta: esperar a expiração ou ondas menores).
@@ -305,6 +315,38 @@ return { resultados: r.map((s) => String(s).slice(0, 400)), agentes }
 ## Registro de aprendizados
 
 Cada entrada traz data, rodada, o que mudou, a evidência e como desfazer. A mais recente fica no topo.
+
+- **28/12/2026 · versão 18.** Rodada sugestoes-mezzomo-2312 (Equitas): 41 agentes, 64,1 M, teto revisto 42 → 67 M (com um
+  acréscimo do dono). Média de 1,56 M por agente, 54% acima da base do projeto.
+  - **Causa do estouro:** fatias de ponta a ponta com IA, banco e tela (2,46 M por agente no último item) e três ondas de
+    revisão, das quais só a primeira estava na estimativa. **Aprendido:** estime 2,5 M para fatia de servidor com banco, IA e
+    isolamento, ou de tela com navegador; e conte pelo menos duas ondas de revisão (confirma a versão 14).
+  - **Funcionou:** contrato gravado antes, com servidor e telas em paralelo, sem conflito; revisão começando quando o
+    servidor fechou, sem esperar as telas (0,51 M e quatro defeitos médios que os testes verdes não mostravam); correção
+    pequena feita pelo orquestrador; bateria em três filas independentes na trava pesada.
+  - **Aprendido:** teste novo de trava ou de corrida tem de falhar sem a trava. Aqui, um pedido recusado logo na leitura
+    provou a espera; o caminho feliz esperaria de qualquer jeito, por outra chave do banco.
+  - Para desfazer: remova esta entrada.
+- **28/12/2026 · versão 17.** Rodada links-2812 (keyonduty-app): 2 revisores só leitura, 0,63 M contra 1,2 M estimados.
+  Dentro do orçamento, nada a mudar no corpo. **Confirmado:** com a trava pesada ocupada, a bateria e o pacote saíram pela
+  CI num ramo temporário e o navegador testou esse mesmo pacote. **Aprendido:** antes de repetir uma mudança em dezenas de
+  telas, procure o ponto único por onde todas passam (aqui, o histórico do roteador): a obra coube no orquestrador, sem
+  onda de implementação. Para desfazer: remova esta entrada.
+- **28/12/2026 · rodada escala-2812 (keyonduty-app), versão 16.** 26 agentes, 35,2 M (estimativa 19, teto revisto 34).
+  - **Causa do estouro:** agente que refaz um módulo de tela inteiro e olha fotos custou 2,18 M, e não 1,0; a estimativa
+    por papel não tinha esse caso. Revisão executando custou 1,11 M e a segunda onda 0,89 M.
+  - **Entrou (§4 e §7):** reserva em chamada separada do lançamento; navegador conta como perfil pesado, com limite
+    global (a carga foi a 34 em 16 núcleos); saída pela CI quando a trava pesada não vem.
+  - **Funcionou:** base e servidor antes das telas, com contrato escrito (nenhum conflito em 8 telas paralelas); banco de
+    teste em memória e bateria em 12 partes, 3 por vez (de ~5 min para ~2 min); robô com conta de 10.000 chamados pronto
+    antes das telas; segunda revisão por agentes novos, que achou defeito criado pela primeira (imóvel errado quando a
+    mesma rua existe em duas cidades).
+  - **Para desfazer:** remova os três tópicos novos e esta entrada.
+
+- **28/12/2026 · pedido do dono (versão 15).** O cabeçalho "ATIVO" passa a trazer a previsão de entrega da rodada (§1,
+  §11 e §14). Antes ela só aparecia no relatório de 50 min, e na rodada escala-2812 (keyonduty-app) o dono ficou sem
+  ela nas primeiras respostas; o relatório também não tinha sido agendado na abertura, como o §11 já manda. Para
+  desfazer: tire o campo do cabeçalho nos três trechos.
 
 - **28/12/2026 · versão 14.** Rodadas etapa-a-2812 e etapa-b-2812 (keyonduty-app): 11 revisores só leitura em 5 ondas,
   2,75 M, ~0,25 M por agente. A etapa B estourou (1,46 M contra teto de 0,34 M): a estimativa previa uma onda e foram
