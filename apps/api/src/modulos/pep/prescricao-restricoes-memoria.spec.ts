@@ -41,7 +41,7 @@ describe('CadastroRestricoesPrescricaoMemoria', () => {
     await expect(p.gravarRestricao(C, { ...r, mensagem: '' })).rejects.toMatchObject({
       problema: { status: 422 },
     });
-    await expect(p.gravarRestricao(C, { ...r, principio: 999, mensagem: 'x' })).rejects.toMatchObject({
+    await expect(p.gravarRestricao(C, { ...r, principio: 999, mensagem: 'Não usar' })).rejects.toMatchObject({
       problema: { status: 404 },
     });
     await p.gravarRestricao(C, { ...r, mensagem: 'Não usar em recém-nascido' });

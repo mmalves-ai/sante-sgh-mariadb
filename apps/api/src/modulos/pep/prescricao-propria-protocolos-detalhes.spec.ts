@@ -115,8 +115,8 @@ describe('S9-P: detalhes do item de protocolo', () => {
     expect(
       tabelas['protocolo_prescricao_item_glicemia']!.map((g) => [g['sequencia'], g['glicemia_minima']]),
     ).toEqual([
-      [2, 181],
       [1, 0],
+      [2, 181],
       [3, 251],
     ]);
     expect(
@@ -201,6 +201,6 @@ describe('S9-P: detalhes do item de protocolo', () => {
         ...base,
         componentesSolucao: [comp(1, 1, 30, true), { ...comp(2, 1, 30), item: null, itemNaoPadronizado: 4 }],
       }),
-    ).rejects.toMatchObject({ status: 422 });
+    ).rejects.toMatchObject({ problema: { status: 422 } });
   });
 });
