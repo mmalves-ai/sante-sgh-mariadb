@@ -194,6 +194,8 @@ async function gravar(): Promise<void> {
   </section>
 </template>
 
+<style src="../../agenda/componentes/estilo-agenda.css"></style>
+
 <style scoped>
 .texto-item {
   flex: 1 1 20rem;
@@ -203,4 +205,3 @@ fieldset {
   min-width: 0;
 }
 </style>
-<style src="../../agenda/componentes/estilo-agenda.css"></style>
