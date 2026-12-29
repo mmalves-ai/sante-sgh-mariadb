@@ -537,6 +537,6 @@ const metas = ref<Record<number, string>>({});
   width: 100%;
 }
 .inativo {
-  opacity: 0.6;
+  opacity: 0.8;
 }
 </style>

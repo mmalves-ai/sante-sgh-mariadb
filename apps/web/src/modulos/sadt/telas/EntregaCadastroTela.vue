@@ -440,7 +440,7 @@ label {
   display: block;
 }
 .inativa {
-  opacity: 0.6;
+  opacity: 0.8;
 }
 </style>
 

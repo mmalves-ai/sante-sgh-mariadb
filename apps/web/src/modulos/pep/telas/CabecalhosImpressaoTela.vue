@@ -311,6 +311,6 @@ label.marca input[type='checkbox'] {
   border-bottom: 1px solid var(--sgh-borda);
 }
 .inativa {
-  opacity: 0.6;
+  opacity: 0.8;
 }
 </style>

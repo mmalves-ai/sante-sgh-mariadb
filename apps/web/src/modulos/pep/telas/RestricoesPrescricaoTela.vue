@@ -661,6 +661,6 @@ const desligar = (tipo: 'ajustes-renais' | 'posologia' | 'configuracoes', linha:
   color: var(--sgh-alerta);
 }
 .inativo {
-  opacity: 0.6;
+  opacity: 0.8;
 }
 </style>

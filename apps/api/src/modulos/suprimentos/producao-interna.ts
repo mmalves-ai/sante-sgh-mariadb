@@ -437,7 +437,7 @@ export class PortaProducaoInternaPropria implements PortaProducaoInterna {
             `SELECT ki.kit_material_id, ki.insumo_id, i.nome, ki.quantidade
                FROM kit_material_item ki JOIN insumo i ON i.id = ki.insumo_id
               WHERE ki.kit_material_id IN (${kits.map(() => '?').join(', ')}) AND ki.excluido_em IS NULL
-              ORDER BY ki.sequencia`,
+              ORDER BY ki.sequencia LIMIT 100000`,
             kits.map((k) => k['id']),
           )
         : [];
@@ -465,7 +465,7 @@ export class PortaProducaoInternaPropria implements PortaProducaoInterna {
             `SELECT lc.lote_produzido_id, c.descricao, lc.valor_total
                FROM lote_produzido_custo lc JOIN custo_indireto_producao c ON c.id = lc.custo_indireto_producao_id
               WHERE lc.lote_produzido_id IN (${lotes.map(() => '?').join(', ')}) AND lc.excluido_em IS NULL
-              ORDER BY lc.sequencia`,
+              ORDER BY lc.sequencia LIMIT 100000`,
             lotes.map((x) => x['id']),
           )
         : [];

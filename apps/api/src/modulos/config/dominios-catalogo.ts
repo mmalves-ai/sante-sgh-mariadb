@@ -377,6 +377,17 @@ export function tabelasDeDominio(): ReadonlyMap<string, string> {
   return m;
 }
 
+/** Se o banco do cliente tem uma tabela para o domínio `modulo.recurso` do contrato (a tela não oferece o que não abre). */
+export function temTabelaDeDominio(dominio: string): boolean {
+  for (const [tabela, area] of tabelasDeDominio())
+    if (
+      CONTRATO_DA_TABELA[tabela] === dominio ||
+      `${MODULO_DA_AREA[area] ?? ''}.${recursoDaTabela(tabela)}` === dominio
+    )
+      return true;
+  return false;
+}
+
 /**
  * A declaração do domínio a partir dos metadados; null quando a tabela não tem a forma de domínio (codigo, descricao,
  * ativo e versao) ou a área não tem módulo.

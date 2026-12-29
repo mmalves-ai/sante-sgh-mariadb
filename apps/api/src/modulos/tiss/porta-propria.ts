@@ -1450,10 +1450,10 @@ export class PortaTissPropria implements PortaTiss {
       if (f.operacoes.length) {
         const proximo = f.mes === 12 ? diaDaCompetencia(f.ano + 1, 1) : diaDaCompetencia(f.ano, f.mes + 1);
         const contagem = await l.consultar<Linha>(
-          `SELECT JSON_VALUE(dados_depois, '$.operacao') AS operacao, COUNT(*) AS q FROM trilha_auditoria
+          `SELECT operacao, COUNT(*) AS q FROM trilha_auditoria
             WHERE estabelecimento_id = ? AND ocorrido_em >= ? AND ocorrido_em < ?
-              AND JSON_VALUE(dados_depois, '$.operacao') IN (${lista(f.operacoes.length)})
-            GROUP BY JSON_VALUE(dados_depois, '$.operacao')`,
+              AND operacao IN (${lista(f.operacoes.length)})
+            GROUP BY operacao`,
           [est, competencia, proximo, ...f.operacoes.map(nomeNaTrilha)],
         );
         const q = new Map(contagem.map((r) => [texto(r['operacao']), n(r['q'])]));

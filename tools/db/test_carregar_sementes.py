@@ -37,6 +37,13 @@ class Checks(unittest.TestCase):
                   ("outra", "ck_outra", "`significado` in ('x')")]
         self.assertEqual(cs.fora_do_check(checks, SEMENTES), [])
 
+    def test_toda_migracao_do_cliente_e_aplicada(self):
+        # O "criar novo cliente" aplica só */*_tabelas.sql e */*_chaves.sql: outro nome seria pulado sem aviso.
+        raiz = Path(__file__).resolve().parents[2] / "db/migracoes"
+        fora = [str(a.relative_to(raiz)) for a in raiz.rglob("*.sql")
+                if not a.name.endswith(("_tabelas.sql", "_chaves.sql")) or a.parent.parent != raiz]
+        self.assertEqual(fora, [])
+
     def test_sementes_reais_cabem_nos_checks_das_migracoes(self):
         # Os CHECKs de lista declarados nas migrações (a última definição de cada nome vale) aceitam as sementes.
         import re

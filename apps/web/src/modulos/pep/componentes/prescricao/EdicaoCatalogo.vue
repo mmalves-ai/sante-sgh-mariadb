@@ -856,7 +856,7 @@ async function trocarSituacao(): Promise<void> {
   margin: 0;
 }
 .inativa {
-  opacity: 0.6;
+  opacity: 0.8;
 }
 .etiqueta {
   display: inline-flex;

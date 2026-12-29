@@ -656,7 +656,7 @@ section {
   vertical-align: top;
 }
 .inativa {
-  opacity: 0.6;
+  opacity: 0.8;
 }
 .secundario {
   color: var(--sgh-texto-secundario);

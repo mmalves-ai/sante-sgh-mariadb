@@ -696,7 +696,7 @@ td {
   padding: 0.25rem 0.5rem;
 }
 .inativa {
-  opacity: 0.6;
+  opacity: 0.8;
 }
 .avisos {
   margin: 0;

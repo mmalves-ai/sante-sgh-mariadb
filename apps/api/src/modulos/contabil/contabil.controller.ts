@@ -62,6 +62,7 @@ import {
   chaveDeRecursoNaSessao,
   FONTE_CONFIGURACAO,
   type FonteConfiguracao,
+  temTabelaDeDominio,
 } from '../config/public-api.js';
 import { corpo } from '../exames/public-api.js';
 import { type GravadorContabil, PORTA_CONTABIL, type PortaContabil } from './porta.js';
@@ -193,7 +194,9 @@ export class ContabilController {
       podePublicar: s.pode(R.publicar.permissao),
       podeVerFatos: s.pode(R.fatos.permissao),
       // Os cadastros genéricos valem com a chave desligada: são do sistema todo (receita genérica do M08).
-      cadastros: CADASTROS_CONTABIL.filter((c) => s.pode(`${c}.ler`)),
+      cadastros: CADASTROS_CONTABIL.filter(
+        (c) => s.pode(`${c}.ler`) && (this.porta.destino === 'memoria' || temTabelaDeDominio(c)),
+      ),
     });
   }
 

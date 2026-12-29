@@ -406,7 +406,7 @@ watch(local, () => {
   font-weight: 600;
 }
 .inativo td {
-  opacity: 0.6;
+  opacity: 0.8;
 }
 /* Alvo de toque mínimo (WCAG 2.5.8). */
 input[type='checkbox'] {

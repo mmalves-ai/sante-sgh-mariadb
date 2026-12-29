@@ -21,9 +21,9 @@ const api: Record<string, ProxyOptions> = {
     xfwd: true,
     configure: (proxy) => {
       proxy.on('proxyReq', (pedido, _req, res) => {
-        res.on('close', () => {
-          if (!res.writableFinished) pedido.destroy();
-        });
+        // No HTTP/2 a resposta fechada pelo navegador também se diz terminada: não dá para distinguir por ela. Derrubar
+        // o pedido que já acabou não tem efeito (a conexão com a API não é reaproveitada).
+        res.on('close', () => pedido.destroy());
       });
     },
   },

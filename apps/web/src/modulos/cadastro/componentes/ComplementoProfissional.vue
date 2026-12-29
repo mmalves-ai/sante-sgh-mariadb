@@ -647,7 +647,7 @@ th {
   text-align: left;
 }
 .inativo {
-  opacity: 0.6;
+  opacity: 0.8;
 }
 .linha {
   display: flex;

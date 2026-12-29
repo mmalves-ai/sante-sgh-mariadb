@@ -859,7 +859,7 @@ const opcoesUnidadeAlerta = computed(() => [
   padding-left: var(--sgh-espaco-2);
 }
 .inativo {
-  opacity: 0.6;
+  opacity: 0.8;
 }
 .discreto {
   opacity: 0.8;

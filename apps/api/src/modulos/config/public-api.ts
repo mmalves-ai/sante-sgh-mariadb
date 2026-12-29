@@ -66,3 +66,4 @@ export {
   type FonteProntidao,
 } from './prontidao.js';
 export { chaveDeRecursoNaSessao } from './chave-recurso.js';
+export { temTabelaDeDominio } from './dominios-catalogo.js';

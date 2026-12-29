@@ -207,7 +207,7 @@ const dataHora = (s: string) => s.replace('T', ' ').slice(0, 16);
 <style scoped>
 .feito td {
   text-decoration: line-through;
-  opacity: 0.6;
+  opacity: 0.8;
 }
 @media print {
   .nao-imprime {

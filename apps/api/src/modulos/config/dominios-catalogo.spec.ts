@@ -16,6 +16,7 @@ import {
   type DominioDeclarado,
   valorParaTela,
   valoresParaBanco,
+  temTabelaDeDominio,
 } from './dominios-catalogo.js';
 import { fonteDominiosMemoria } from './dominios-fonte.js';
 import { listaDaRegra, rotuloDoValor } from './dominios-valores.js';
@@ -476,5 +477,13 @@ describe('fonte em memória', () => {
     const valores = valoresParaBanco(d, { ...tela, tempoPrevistoMinutos: 75 }, 'alterar');
     await fonte.alterar(ctx, d, 'T-1', 1, valores);
     expect((await fonte.item('pc', d, 'T-1'))!.valores['tempoPrevistoMinutos']).toBe(75);
+  });
+});
+
+describe('temTabelaDeDominio', () => {
+  it('só o domínio que tem tabela no banco do cliente; a origem do lançamento contábil não tem', () => {
+    expect(temTabelaDeDominio('catalogo.regionalSaude')).toBe(true);
+    expect(temTabelaDeDominio('contabil.origemLancamento')).toBe(false);
+    expect(temTabelaDeDominio('contabil.nire')).toBe(false);
   });
 });
