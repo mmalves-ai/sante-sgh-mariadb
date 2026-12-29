@@ -58,7 +58,13 @@ import type {
 export type NucleoCargos = Pick<NucleoProprio, 'lerSomente' | 'criarExecutor'>;
 
 /** Tabelas que a operação de cargos grava. */
-const TABELAS_GRAVACAO = ['cargo', 'sequencia_negocio', 'faixa_salarial', 'quadro_vaga'] as const;
+const TABELAS_GRAVACAO = [
+  'cargo',
+  'sequencia_negocio',
+  'faixa_salarial',
+  'quadro_vaga',
+  'tabela_salarial',
+] as const;
 const TETO_LISTA = 2000;
 const TETO_BUSCA_CBO = 30;
 
@@ -641,6 +647,7 @@ function gravadorSobre(tx: TxOperacao, extras: Extras): GravadorCargos {
    * A tabela salarial do estabelecimento em vigor hoje e na data da faixa, travada para a sequência. Rascunho e tabela
    * futura não recebem faixa por aqui: a faixa só conta (ativo) na tabela vigente já começada (`faixaDe`), e a faixa
    * gravada tem de voltar ativa, senão a versão, a situação e a conferência de duplicidade do serviço não a enxergam.
+   * O hospital que ainda não tem nenhuma tabela ganha a dele na primeira faixa: nenhuma tela cadastra a tabela.
    */
   const tabelaSalarialEm = async (desde: string) => {
     const hoje = await hojeNoEstabelecimento(tx, estabelecimento());
@@ -652,6 +659,20 @@ function gravadorSobre(tx: TxOperacao, extras: Extras): GravadorCargos {
         ORDER BY vigencia_inicio DESC, id DESC LIMIT 1`,
       [estabelecimento(), desde, hoje, desde, hoje],
     );
+    if (
+      !t &&
+      !(await tx.uma('SELECT id FROM tabela_salarial WHERE estabelecimento_id = ? LIMIT 1', [
+        estabelecimento(),
+      ]))
+    )
+      return tx.incluir('tabela_salarial', {
+        estabelecimento_id: estabelecimento(),
+        codigo: 'PADRAO',
+        descricao: 'Tabela salarial do hospital',
+        vigencia_inicio: desde < hoje ? desde : hoje,
+        situacao: 'vigente',
+        ativo: true,
+      });
     if (!t)
       throw recusa(
         'tabela-salarial-ausente',

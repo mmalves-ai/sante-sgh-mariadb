@@ -185,8 +185,8 @@ describe.skipIf(SEM_BANCO)('porta própria de cargos e salários (MariaDB, clien
           'INSERT INTO conselho_classe (codigo_tiss, sigla, descricao, criado_em) VALUES (?, ?, ?, ?)',
           [tiss, sigla, `CONSELHO SINTETICO ${sigla}`, agora],
         );
-      ids.conselho = await conselho(CONSELHO, 'Z3');
-      ids.conselho2 = await conselho(CONSELHO2, 'Z4');
+      ids.conselho = await conselho(CONSELHO, 'J3');
+      ids.conselho2 = await conselho(CONSELHO2, 'J4');
       await e.executar('UPDATE conselho_classe SET ativo = TRUE WHERE id IN (?, ?)', [
         ids.conselho,
         ids.conselho2,
@@ -725,6 +725,45 @@ describe.skipIf(SEM_BANCO)('porta própria de cargos e salários (MariaDB, clien
       ).toBe('centro-custo-inexistente');
       expect((await propria.faixas(ctxBanco, cargo)).length).toBe(0);
       expect(await propria.vagas(ctxBanco, cargo)).toEqual([]);
+    });
+
+    it('hospital sem nenhuma tabela salarial: a primeira faixa cria a dele, e a segunda usa a mesma', async () => {
+      let est3 = 0;
+      await escrever(async (e) => {
+        est3 = await garantir(
+          e,
+          'SELECT id FROM estabelecimento WHERE codigo = ?',
+          [`${P}C`],
+          'INSERT INTO estabelecimento (codigo, nome_fantasia, razao_social, criado_em) VALUES (?, ?, ?, ?)',
+          [`${P}C`, 'ESTAB SEM TABELA SINTETICO', 'ESTAB SEM TABELA SINTETICO', new Date()],
+        );
+      });
+      const ctx3 = { ...ctxBanco, estabelecimento: est3 };
+      const cargo = await novoCargo('CARGO SEM TABELA');
+      const tabelas = `tabela_salarial_id IN (SELECT id FROM tabela_salarial WHERE estabelecimento_id = ${est3})`;
+      try {
+        const incluir = (nivel: string, desde: string) =>
+          propria.gravarSgh(ctx3, trilha(ctx3, 'faixa_salarial'), (g) =>
+            g.incluirFaixa({ cargo, faixa: 'P', nivel, valor: 210_050, desde, por: 'x' }),
+          );
+        const primeira = await incluir('1', '2026-02-01');
+        await incluir('2', '2026-03-01');
+        expect(await propria.faixa(ctx3, primeira)).toMatchObject({
+          valor: 210_050,
+          desde: '2026-02-01',
+          ativo: true,
+        });
+        expect((await propria.faixas(ctx3, cargo)).length).toBe(2);
+        const t = await nucleo.lerSomente(ctx3, (l) =>
+          l.uma('SELECT COUNT(*) AS n FROM tabela_salarial WHERE estabelecimento_id = ?', [est3]),
+        );
+        expect(Number(t?.['n'])).toBe(1);
+      } finally {
+        await escrever(async (e) => {
+          await e.executar(`DELETE FROM faixa_salarial WHERE ${tabelas}`, []);
+          await e.executar('DELETE FROM tabela_salarial WHERE estabelecimento_id = ?', [est3]);
+        });
+      }
     });
 
     it('faixa salarial: inclui na tabela vigente, versiona (a anterior acaba na véspera), inativa e exclui só sem versão ligada', async () => {
