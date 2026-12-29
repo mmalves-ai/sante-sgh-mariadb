@@ -25,7 +25,7 @@ import {
 } from '@sgh/ui';
 import { tipoDoProblema } from '@sgh/contratos';
 import { useQuery } from '@tanstack/vue-query';
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, onUnmounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import MensagemErro from '../../../casca/MensagemErro.vue';
 import { ErroApi } from '../../../casca/erros/problem-details.js';
@@ -112,18 +112,82 @@ const colunas = computed(() => (d.value?.campos ?? []).filter((c) => c.naLista))
 const totalPaginas = computed(() => Math.max(1, Math.ceil((lista.data.value?.total ?? 0) / 25)));
 
 // Opções dos campos de referência (do servidor).
-const opcoes = ref<Record<string, { valor: number | string; rotulo: string }[]>>({});
-watch(d, async (x) => {
-  if (!x) return;
-  for (const c of x.campos.filter((y) => y.referencia)) {
+type OpcaoReferencia = { valor: number | string; rotulo: string };
+const opcoes = ref<Record<string, OpcaoReferencia[]>>({});
+/** Campos com mais opções do que o servidor devolve de uma vez: a caixa de busca procura no servidor. */
+const buscaNoServidor = ref<Record<string, boolean>>({});
+/** O nome de cada valor já lido (inclusive o gravado além do teto ou inativo, que não vem nas opções). */
+const nomes = ref<Record<string, Record<string, string>>>({});
+/** A referência guardada em número volta como número: é assim que o valor do item vem para o formulário. */
+const paraOpcoes = (c: CampoDescrito, lidas: readonly OpcaoReferencia[]): OpcaoReferencia[] =>
+  lidas.map((o) => ({ valor: c.tipo === 'texto' ? String(o.valor) : Number(o.valor), rotulo: o.rotulo }));
+function guardarNomes(c: CampoDescrito, lidas: readonly OpcaoReferencia[]): void {
+  nomes.value[c.campo] = {
+    ...nomes.value[c.campo],
+    ...Object.fromEntries(lidas.map((o) => [String(o.valor), o.rotulo])),
+  };
+}
+const pedidoDaBusca: Record<string, number> = {};
+const buscou: Record<string, boolean> = {};
+/** O formulário abre com as primeiras opções, não com o resultado da busca do item anterior. */
+function desfazerBuscas(): void {
+  for (const c of d.value?.campos ?? []) if (buscou[c.campo]) void carregarOpcoes(c);
+}
+async function carregarOpcoes(c: CampoDescrito, busca = ''): Promise<void> {
+  const n = (pedidoDaBusca[c.campo] = (pedidoDaBusca[c.campo] ?? 0) + 1);
+  try {
+    const r = await buscarOpcoes(props.modulo, props.recurso, c.campo, busca ? { busca } : {});
+    // A resposta de uma busca antiga não cobre a da mais nova.
+    if (n !== pedidoDaBusca[c.campo]) return;
+    opcoes.value[c.campo] = paraOpcoes(
+      c,
+      r.opcoes.filter((o) => o.ativo),
+    );
+    guardarNomes(c, r.opcoes);
+    buscou[c.campo] = busca !== '';
+    if (!busca) buscaNoServidor.value[c.campo] = r.truncada;
+  } catch {
+    if (n === pedidoDaBusca[c.campo]) opcoes.value[c.campo] = [];
+  }
+}
+const esperas: Record<string, ReturnType<typeof setTimeout>> = {};
+function procurarOpcoes(c: CampoDescrito, termo: string): void {
+  clearTimeout(esperas[c.campo]);
+  esperas[c.campo] = setTimeout(() => void carregarOpcoes(c, termo.trim()), 300);
+}
+onUnmounted(() => Object.values(esperas).forEach(clearTimeout));
+
+/** Busca o nome dos valores gravados que ainda não têm nome na tela (só nos campos em que as opções não cabem). */
+async function garantirNomes(itens: readonly ItemDominio[], campos: readonly CampoDescrito[]): Promise<void> {
+  for (const c of campos.filter((x) => x.referencia && x.tipo === 'referencia' && opcoes.value[x.campo])) {
+    const faltam = [...new Set(itens.map((i) => i.valores[c.campo]))].filter(
+      (v): v is string | number =>
+        v !== null && v !== undefined && v !== '' && nomeDaReferencia(c, v) === undefined,
+    );
+    if (faltam.length === 0) continue;
     try {
-      opcoes.value[c.campo] = (await buscarOpcoes(props.modulo, props.recurso, c.campo)).opcoes.filter(
-        (o) => o.ativo,
-      );
+      const r = await buscarOpcoes(props.modulo, props.recurso, c.campo, { valores: faltam.slice(0, 100) });
+      guardarNomes(c, r.opcoes);
     } catch {
-      opcoes.value[c.campo] = [];
+      // Sem o nome, a lista mostra o número do registro.
     }
   }
+}
+function nomeDaReferencia(c: CampoDescrito, v: ValorCampo): string | undefined {
+  return nomes.value[c.campo]?.[String(v)];
+}
+const opcoesProntas = ref(false);
+watch(
+  d,
+  async (x) => {
+    if (!x) return;
+    for (const c of x.campos.filter((y) => y.referencia)) await carregarOpcoes(c);
+    opcoesProntas.value = true;
+  },
+  { immediate: true },
+);
+watch([() => lista.data.value?.itens, opcoesProntas], ([itens, prontas]) => {
+  if (itens && prontas) void garantirNomes(itens, colunas.value);
 });
 
 function ordenar(campo: string): void {
@@ -138,8 +202,7 @@ function ordenar(campo: string): void {
 function exibir(c: CampoDescrito, v: ValorCampo | undefined): string {
   if (v === null || v === undefined || v === '') return '';
   if (c.valores) return c.valores.find((x) => x.valor === String(v))?.rotulo ?? String(v);
-  if (c.referencia)
-    return opcoes.value[c.campo]?.find((x) => String(x.valor) === String(v))?.rotulo ?? String(v);
+  if (c.referencia) return nomeDaReferencia(c, v) ?? String(v);
   return String(v);
 }
 
@@ -181,12 +244,23 @@ const opcoesDoForm = computed(() => {
       r[c.campo] = [
         ...(c.obrigatorio ? [] : [{ valor: null, rotulo: t('dominios.nenhumaOpcao') }]),
         ...(c.valores ?? opcoes.value[c.campo] ?? []).map((o) => ({ valor: o.valor, rotulo: o.rotulo })),
+        ...escolhidaForaDaLista(c),
       ];
   }
   return r;
 });
 
+/** A opção escolhida continua na lista do campo quando a busca (ou o teto) a deixa de fora. */
+function escolhidaForaDaLista(c: CampoDescrito): { valor: ValorCampo; rotulo: string }[] {
+  const v = valores.value[c.campo];
+  if (!c.referencia || v === null || v === undefined || v === '') return [];
+  if (opcoes.value[c.campo]?.some((o) => o.valor === v)) return [];
+  const nome = nomeDaReferencia(c, v);
+  return nome === undefined ? [] : [{ valor: v, rotulo: nome }];
+}
+
 function abrirIncluir(): void {
+  desfazerBuscas();
   editando.value = null;
   valores.value = {};
   textos.value = {};
@@ -214,6 +288,8 @@ function abrirIncluir(): void {
 async function abrirAlterar(codigo: string): Promise<void> {
   limparAvisos();
   const i = await buscarItem(props.modulo, props.recurso, codigo);
+  desfazerBuscas();
+  void garantirNomes([i], d.value?.campos ?? []);
   editando.value = i;
   valores.value = { ...i.valores };
   textos.value = {};
@@ -802,6 +878,7 @@ watch(
                 :rotulo="rotuloDoCampo(c)"
                 :opcoes="opcoesDoForm[c.campo] ?? []"
                 :data-testid="`campo-${c.campo}`"
+                :buscar="buscaNoServidor[c.campo] ? (termo: string) => procurarOpcoes(c, termo) : undefined"
                 @update:model-value="(v) => (valores[c.campo] = v)"
               />
             </div>

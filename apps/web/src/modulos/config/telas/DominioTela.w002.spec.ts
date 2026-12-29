@@ -261,6 +261,56 @@ describe('DominioTela (W0-02): excluir e reativar com motivo', () => {
   });
 });
 
+describe('DominioTela: referência de cadastro maior que o teto', () => {
+  it('mostra o nome do valor gravado além do teto e procura no servidor', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const urls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const u = String(url);
+        urls.push(u);
+        if (u.includes('valores=900'))
+          return json({
+            opcoes: [{ valor: '900', rotulo: 'Além do teto', ativo: false }],
+            truncada: false,
+          });
+        if (u.includes('/opcoes/'))
+          return json({
+            opcoes: opcoes.map((o) => ({ ...o, valor: String(o.valor) })),
+            truncada: !u.includes('busca='),
+          });
+        const item = { codigo: '1', ativo: true, valores: { nome: 'A', criticidade: 900 }, versao: '1' };
+        if (/\/itens\/1$/.test(u)) return json(item);
+        if (u.includes('/itens'))
+          return json({ itens: [item], total: 1, truncada: false, pagina: 1, porPagina: 25 });
+        return json(descricao);
+      }),
+    );
+    const w = montar();
+    for (let i = 0; i < 5; i++) await flushPromises();
+    expect(q('[data-testid="tabela-dominio"]')?.textContent).toContain('Além do teto');
+    q<HTMLButtonElement>('[data-testid="alterar-1"]')!.click();
+    for (let i = 0; i < 3; i++) await flushPromises();
+    // O valor gravado aparece escolhido no campo.
+    const campo = w
+      .findAllComponents({ name: 'SanteSelecao' })
+      .find((x) => x.attributes('data-testid') === 'campo-criticidade')!;
+    const p = campo.props() as {
+      modelValue: number;
+      opcoes: { valor: number; rotulo: string }[];
+      buscar: (t: string) => void;
+    };
+    expect(p.opcoes.find((o) => o.valor === p.modelValue)?.rotulo).toBe('Além do teto');
+    p.buscar('dipi');
+    vi.advanceTimersByTime(400);
+    await flushPromises();
+    expect(urls.some((u) => u.includes('/opcoes/criticidade?busca=dipi'))).toBe(true);
+    vi.useRealTimers();
+    w.unmount();
+  });
+});
+
 describe('DominioTela (revisão do W0-02)', () => {
   it('Inativar pede o motivo e manda a versão vista na lista', async () => {
     const pedidos = servidor();

@@ -345,7 +345,8 @@ export const esquemaGlicemia = z.object({
     .array(
       z.object({
         de: z.number().int().min(0).max(1_000),
-        ate: z.number().int().min(0).max(1_000),
+        /** Nulo: faixa sem limite superior ("acima de"). */
+        ate: z.number().int().min(0).max(1_000).nullable(),
         produto: ID,
         dose: QUANTIDADE,
         unidade: UNIDADE,
@@ -380,7 +381,7 @@ export const esquemaVentilacao = z.object({
 export const esquemaHemoterapia = z.object({
   tipo: z.literal('hemoterapia'),
   /** Hemocomponente prescritível (procedimento do cadastro). */
-  hemocomponente: z.object({ ato: z.number().int().min(0), codigo: z.string().trim().min(1).max(20) }),
+  hemocomponente: z.object({ ato: z.number().int().min(0), codigo: z.string().trim().min(1).max(30) }),
   dose: QUANTIDADE,
   unidade: UNIDADE,
   frequencia: ID.nullable(),

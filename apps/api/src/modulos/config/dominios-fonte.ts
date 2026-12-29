@@ -10,7 +10,7 @@
 // Melhoria: a referência gravada é conferida na transação contra o estabelecimento da sessão (a FK sozinha aceitaria
 // a linha de outro estabelecimento do mesmo cliente).
 import { randomUUID } from 'node:crypto';
-import type { ItemDominio } from '@sgh/contratos';
+import { type ItemDominio, normalizarDescricao } from '@sgh/contratos';
 import {
   conferirNome,
   type ContextoOperacao,
@@ -73,6 +73,34 @@ export interface ReferenciaUso {
 export interface OpcaoCampo {
   readonly valor: string;
   readonly rotulo: string;
+  readonly ativo: boolean;
+}
+
+/** `busca`: palavras do rótulo ou do código; `valores`: as opções já gravadas, pelo id (inclusive inativas). */
+export interface PedidoOpcoes {
+  readonly busca?: string | undefined;
+  readonly valores?: readonly number[] | undefined;
+}
+
+export interface OpcoesLidas {
+  readonly opcoes: OpcaoCampo[];
+  /** Há mais opções do que as devolvidas: a tela procura as outras com `busca`. */
+  readonly truncada: boolean;
+}
+
+/** As palavras da busca, como a lista as compara (sem acento, sem caixa). */
+const termosDaBusca = (busca: string | undefined): string[] =>
+  normalizarDescricao(busca ?? '')
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 10);
+
+/** Condição SQL da busca: cada palavra em ao menos uma das colunas (a colação do banco ignora acento e caixa). */
+function condicaoDaBusca(colunas: readonly string[], termos: readonly string[]) {
+  return {
+    sql: termos.map(() => `(${colunas.map((c) => `${conferirNome(c)} LIKE ?`).join(' OR ')})`).join(' AND '),
+    params: termos.flatMap((t) => colunas.map(() => `%${t.replace(/[\\%_]/g, '\\$&')}%`)),
+  };
 }
 
 export interface FonteDominios {
@@ -82,10 +110,17 @@ export interface FonteDominios {
     hospital: string,
     d: DominioDeclarado,
     inativos: boolean,
+    /** Procurada no banco quando a tabela passa do teto (senão, quem chama filtra o que veio). */
+    busca?: string,
   ): Promise<{ readonly itens: ItemDominio[]; readonly truncada: boolean }>;
   item(hospital: string, d: DominioDeclarado, codigo: string): Promise<ItemDominio | null>;
   uso(hospital: string, d: DominioDeclarado, codigo: string): Promise<ReferenciaUso[]>;
-  opcoes(hospital: string, d: DominioDeclarado, campo: CampoDominio): Promise<OpcaoCampo[]>;
+  opcoes(
+    hospital: string,
+    d: DominioDeclarado,
+    campo: CampoDominio,
+    pedido?: PedidoOpcoes,
+  ): Promise<OpcoesLidas>;
   incluir(
     c: ContextoDominio,
     d: DominioDeclarado,
@@ -375,16 +410,32 @@ export class FonteDominiosPropria implements FonteDominios {
     return ['id', codigo, 'ativo', 'versao', ...extras].join(', ');
   }
 
-  async listar(hospital: string, d: DominioDeclarado, inativos: boolean) {
+  async listar(hospital: string, d: DominioDeclarado, inativos: boolean, busca?: string) {
     return this.ler(async (l) => {
       const est = await this.estabelecimento(l, hospital);
       const f = this.filtro(d, est);
-      const linhas = await l.consultar(
-        `SELECT ${this.colunas(d)} FROM ${d.tabela} WHERE ${f.sql}${inativos ? '' : ' AND ativo'}
-          ORDER BY ${colunaCodigo(d)} LIMIT ${TETO_LISTA + 1}`,
-        f.params,
-        { teto: TETO_LISTA + 1 },
-      );
+      const ler = (extra: { readonly sql: string; readonly params: readonly unknown[] } | null) =>
+        l.consultar(
+          `SELECT ${this.colunas(d)} FROM ${d.tabela} WHERE ${f.sql}${inativos ? '' : ' AND ativo'}${extra ? ` AND ${extra.sql}` : ''}
+            ORDER BY ${colunaCodigo(d)} LIMIT ${TETO_LISTA + 1}`,
+          [...f.params, ...(extra?.params ?? [])],
+          { teto: TETO_LISTA + 1 },
+        );
+      let linhas = await ler(null);
+      const termos = termosDaBusca(busca);
+      // Cadastro maior que o teto: o item procurado pode estar além dele, então a busca vai ao banco.
+      if (linhas.length > TETO_LISTA && termos.length > 0)
+        linhas = await ler(
+          condicaoDaBusca(
+            [
+              ...new Set([
+                colunaCodigo(d),
+                ...d.campos.filter((c) => c.tipo === 'texto').map((c) => c.coluna),
+              ]),
+            ],
+            termos,
+          ),
+        );
       return {
         itens: linhas.slice(0, TETO_LISTA).map((r) => itemDaLinha(d, r)),
         truncada: linhas.length > TETO_LISTA,
@@ -446,9 +497,14 @@ export class FonteDominiosPropria implements FonteDominios {
     });
   }
 
-  async opcoes(hospital: string, d: DominioDeclarado, campo: CampoDominio): Promise<OpcaoCampo[]> {
+  async opcoes(
+    hospital: string,
+    d: DominioDeclarado,
+    campo: CampoDominio,
+    pedido: PedidoOpcoes = {},
+  ): Promise<OpcoesLidas> {
     const alvo = campo.tabelaReferencia;
-    if (!alvo || !d.campos.includes(campo)) return [];
+    if (!alvo || !d.campos.includes(campo)) return { opcoes: [], truncada: false };
     return this.ler(async (l) => {
       const est = await this.estabelecimento(l, hospital);
       const cols = new Set(
@@ -461,19 +517,35 @@ export class FonteDominiosPropria implements FonteDominios {
         ).map((x) => x.c),
       );
       const rotulo = ['descricao', 'nome', 'codigo'].find((c) => cols.has(c));
-      if (!rotulo) return [];
+      if (!rotulo) return { opcoes: [], truncada: false };
+      const { valores } = pedido;
+      const termos = termosDaBusca(pedido.busca);
+      const busca =
+        termos.length > 0
+          ? condicaoDaBusca([...new Set([rotulo, ...(cols.has('codigo') ? ['codigo'] : [])])], termos)
+          : null;
       const onde = [
-        ...(cols.has('ativo') ? ['ativo'] : []),
+        // O valor já gravado aparece com o nome mesmo inativo; a escolha nova, só entre os ativos.
+        ...(valores ? [valores.length ? `id IN (${valores.map(() => '?').join(', ')})` : 'FALSE'] : []),
+        ...(cols.has('ativo') && !valores ? ['ativo'] : []),
         ...(cols.has('excluido_em') ? ['excluido_em IS NULL'] : []),
         ...(cols.has('estabelecimento_id') ? ['(estabelecimento_id = ? OR estabelecimento_id IS NULL)'] : []),
+        ...(busca ? [busca.sql] : []),
       ];
       const linhas = await l.consultar(
-        `SELECT id, ${rotulo} AS rotulo FROM ${conferirNome(alvo)}${onde.length ? ` WHERE ${onde.join(' AND ')}` : ''}
-          ORDER BY ${rotulo} LIMIT ${TETO_LISTA}`,
-        cols.has('estabelecimento_id') ? [est] : [],
-        { teto: TETO_LISTA },
+        `SELECT id, ${rotulo} AS rotulo, ${cols.has('ativo') ? 'ativo' : 'TRUE'} AS ativo FROM ${conferirNome(alvo)}${onde.length ? ` WHERE ${onde.join(' AND ')}` : ''}
+          ORDER BY ${rotulo}, id LIMIT ${TETO_LISTA + 1}`,
+        [...(valores ?? []), ...(cols.has('estabelecimento_id') ? [est] : []), ...(busca?.params ?? [])],
+        { teto: TETO_LISTA + 1 },
       );
-      return linhas.map((x) => ({ valor: String(x['id']), rotulo: String(x['rotulo'] ?? '') }));
+      return {
+        opcoes: linhas.slice(0, TETO_LISTA).map((x) => ({
+          valor: String(x['id']),
+          rotulo: String(x['rotulo'] ?? ''),
+          ativo: x['ativo'] === true || Number(x['ativo']) === 1,
+        })),
+        truncada: linhas.length > TETO_LISTA,
+      };
     });
   }
 
@@ -922,11 +994,18 @@ export function fonteDominiosMemoria(): FonteDominios {
           r.push({ regra: 'RESTRICT', usos: deTabela(outro).some((x) => x.valores[c.coluna] === l.id) });
       return r;
     },
-    async opcoes(_h, d, campo) {
-      if (!campo.tabelaReferencia || !d.campos.includes(campo)) return [];
-      return (linhas.get(campo.tabelaReferencia) ?? [])
-        .filter((l) => l.ativo)
-        .map((l) => ({ valor: String(l.id), rotulo: String(l.valores['descricao'] ?? l.codigo) }));
+    async opcoes(_h, d, campo, pedido = {}) {
+      if (!campo.tabelaReferencia || !d.campos.includes(campo)) return { opcoes: [], truncada: false };
+      const termos = termosDaBusca(pedido.busca);
+      const achadas = (linhas.get(campo.tabelaReferencia) ?? [])
+        .filter((l) => (pedido.valores ? pedido.valores.includes(l.id) : l.ativo))
+        .map((l) => ({
+          valor: String(l.id),
+          rotulo: String(l.valores['descricao'] ?? l.codigo),
+          ativo: l.ativo,
+        }))
+        .filter((o) => termos.every((t) => normalizarDescricao(o.rotulo).includes(t)));
+      return { opcoes: achadas.slice(0, TETO_LISTA), truncada: achadas.length > TETO_LISTA };
     },
     async incluir(_c, d, valores) {
       const codigo = String(valores['codigo'] ?? '');

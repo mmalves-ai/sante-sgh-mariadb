@@ -426,7 +426,8 @@ function montar(): unknown {
           frequencia: id(f.frequencia),
           faixas: f.faixas.map((x) => ({
             de: Number(x.de),
-            ate: Number(x.ate),
+            // Em branco: faixa sem limite superior.
+            ate: String(x.ate).trim() === '' ? null : Number(x.ate),
             produto: x.produto?.produto,
             dose: n(x.dose),
             unidade: x.unidade,

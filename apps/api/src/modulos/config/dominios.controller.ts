@@ -36,6 +36,7 @@ import {
 import { pode } from '@sgh/dominio-acesso';
 import { avisoDeUso, decidirInativacao, gerarCsv, montarLista } from '@sgh/dominio-config';
 import { ErroOperacao } from '@sgh/nucleo';
+import { z } from 'zod';
 import { AuditadoNoHandler, Permissao } from '../../autorizacao/decoradores.js';
 import { correlacaoDaRequisicao, estacaoDaRequisicao } from '../../autorizacao/estacao.js';
 import type { RequisicaoAutorizada } from '../../autorizacao/guarda.js';
@@ -54,6 +55,16 @@ import { type ContextoDominio, FONTE_DOMINIOS, type FonteDominios } from './domi
 interface RespostaCsv {
   header(nome: string, valor: string): RespostaCsv;
 }
+
+/** Opções de um campo: `busca` (palavras) ou `valores` (ids já gravados, separados por vírgula). */
+const esquemaPedidoOpcoes = z.object({
+  busca: z.string().max(100).optional(),
+  valores: z
+    .string()
+    .regex(/^\d{1,15}(,\d{1,15}){0,99}$/)
+    .transform((v) => v.split(',').map(Number))
+    .optional(),
+});
 
 const IDEMPOTENCIA = /^[A-Za-z0-9._:-]{8,80}$/;
 
@@ -247,7 +258,7 @@ export class DominiosController {
     const consulta = esquemaConsultaLista.safeParse(q ?? {});
     if (!consulta.success) throw new ErroProblema('entrada-invalida', 400, 'Consulta inválida');
     const { hospital } = this.sessao(req);
-    const lida = await this.fonte.listar(hospital, d, consulta.data.inativos === 'sim');
+    const lida = await this.fonte.listar(hospital, d, consulta.data.inativos === 'sim', consulta.data.busca);
     const camposOrdenaveis = d.campos.map((c) => c.campo);
     return montarLista(lida.itens, consulta.data, {
       camposOrdenaveis,
@@ -317,12 +328,15 @@ export class DominiosController {
     @Param('recurso') r: string,
     @Param('campo') nome: string,
     @Req() req: RequisicaoAutorizada,
+    @Query() q: Record<string, string> = {},
   ) {
     const d = await this.declaracao(m, r);
     await this.exigir(req, d, 'ler');
     const campo = d.campos.find((c) => c.campo === nome && c.tipo === 'referencia');
     if (!campo) throw new ErroProblema('nao-encontrado', 404, 'Campo não encontrado');
-    return { opcoes: await this.fonte.opcoes(this.sessao(req).hospital, d, campo) };
+    const pedido = esquemaPedidoOpcoes.safeParse(q ?? {});
+    if (!pedido.success) throw new ErroProblema('entrada-invalida', 400, 'Consulta inválida');
+    return this.fonte.opcoes(this.sessao(req).hospital, d, campo, pedido.data);
   }
 
   private resultado(d: DominioDeclarado, verbo: string, codigo: string): ResultadoGravacao {

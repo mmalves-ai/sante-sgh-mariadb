@@ -313,6 +313,10 @@ class SequenciaPeloMaximo(unittest.TestCase):
                                                              "exemplo": 42})
                 self.assertEqual(cm.pend, ["sequencia_maximo_invalido"])
                 self.assertIsNone(sincronizar.proximo_pelo_maximo(cm, "documento_estoque.numero; DROP"))
+                # com limite, a faixa derivada por prefixo (acima dele) não puxa a sequência
+                self.assertEqual(sincronizar.proximo_pelo_maximo(cm, "documento_estoque.numero<1655"), 8)
+                self.assertEqual(sincronizar.proximo_pelo_maximo(cm, "documento_estoque.numero<1656"), 1656)
+                self.assertIsNone(sincronizar.proximo_pelo_maximo(cm, "documento_estoque.numero<0 OR 1"))
             finally:
                 cx.close()
         finally:

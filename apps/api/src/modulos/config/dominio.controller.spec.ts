@@ -228,6 +228,11 @@ describe('CRUD genérico (regras 2, 3 e 4)', () => {
     const op = (await c.opcoes(M, GRAU, `${DIM}Id`, requisicao())) as unknown;
     const lista = (Array.isArray(op) ? op : (op as { opcoes: unknown[] }).opcoes) as { rotulo: string }[];
     expect(lista.map((x) => x.rotulo)).toEqual(expect.arrayContaining(['Gravidade (sintética)']));
+    // A tela só aceita a opção com a marca de ativa.
+    expect(lista[0]).toMatchObject({ ativo: true });
+    const filtradas = await c.opcoes(M, GRAU, `${DIM}Id`, requisicao(), { busca: 'gravidade' });
+    expect(filtradas.opcoes.map((x) => x.rotulo)).toEqual(['Gravidade (sintética)']);
+    expect(await status(c.opcoes(M, GRAU, `${DIM}Id`, requisicao(), { valores: 'x' }))).toBe(400);
     const antes = trilha.eventos.length;
     const res = resposta();
     const csv = await c.exportar(M, DIM, { formato: 'csv' }, requisicao(), res as never);

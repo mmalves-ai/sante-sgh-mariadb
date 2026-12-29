@@ -32,8 +32,10 @@ export type DetalheGravavel =
   | {
       readonly tipo: 'procedimento';
       readonly seNecessario: readonly number[];
-      /** Escala por faixa de glicemia (mg/dL): de/até com a dose do produto. */
-      readonly faixas: readonly { readonly de: number; readonly ate: number; readonly dose: number }[];
+      /** Intervalo mínimo entre as execuções do "se necessário", em minutos. */
+      readonly intervaloMinimoMinutos?: number | null;
+      /** Escala por faixa de glicemia (mg/dL): de/até com a dose do produto; até nulo = sem limite superior. */
+      readonly faixas: readonly { readonly de: number; readonly ate: number | null; readonly dose: number }[];
     }
   | {
       readonly tipo: 'hemoterapia';
@@ -351,10 +353,11 @@ export function conferirItemGravavel(
       const p = d as Extract<DetalheGravavel, { tipo: 'procedimento' }>;
       if (repetido(p.seNecessario)) return 'se-necessario-repetido';
       if (p.seNecessario.length > 0 && (c.horarios ?? 0) > 0) return 'se-necessario-com-horario';
-      if (p.faixas.some((f) => !(f.de <= f.ate) || !(f.dose >= 0))) return 'glicemia-faixa-invalida';
+      const ate = (f: { readonly ate: number | null }) => f.ate ?? Number.POSITIVE_INFINITY;
+      if (p.faixas.some((f) => !(f.de <= ate(f)) || !(f.dose >= 0))) return 'glicemia-faixa-invalida';
       const ordem = [...p.faixas].sort((a, b) => a.de - b.de);
       for (let i = 1; i < ordem.length; i++)
-        if (!(ordem[i]!.de > ordem[i - 1]!.ate)) return 'glicemia-faixa-sobreposta';
+        if (!(ordem[i]!.de > ate(ordem[i - 1]!))) return 'glicemia-faixa-sobreposta';
       return null;
     }
     case 'hemoterapia': {

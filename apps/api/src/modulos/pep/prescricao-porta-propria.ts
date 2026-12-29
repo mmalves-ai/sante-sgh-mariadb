@@ -479,7 +479,7 @@ export class PortaPrescricaoPropria implements PortaPrescricao {
             procedimentoNome: textoOuNull(x['produto_nome']),
             faixas: (faixas.get(id) ?? []).map((k) => ({
               de: num(k['glicemia_minima']),
-              ate: num(k['glicemia_maxima']),
+              ate: numOuNull(k['glicemia_maxima']),
               produto: numOuNull(k['item_prescritivel_id']),
               dose: numOuNull(k['dose']),
               unidade: textoOuNull(k['unidade']),

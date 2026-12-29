@@ -361,6 +361,17 @@ describe('conferência do item antes de gravar (03-PEP L105)', () => {
       { de: 201, ate: 999, dose: 4 },
     ];
     expect(conferirItemGravavel({ ...proc, faixas })).toBeNull();
+    // Faixa sem limite superior: vale como a última; outra depois dela se sobrepõe.
+    expect(conferirItemGravavel({ ...proc, faixas: [{ de: 301, ate: null, dose: 8 }] })).toBeNull();
+    expect(
+      conferirItemGravavel({
+        ...proc,
+        faixas: [
+          { de: 301, ate: null, dose: 8 },
+          { de: 401, ate: 500, dose: 10 },
+        ],
+      }),
+    ).toBe('glicemia-faixa-sobreposta');
     expect(conferirItemGravavel({ ...proc, faixas: [{ de: 200, ate: 150, dose: 2 }] })).toBe(
       'glicemia-faixa-invalida',
     );

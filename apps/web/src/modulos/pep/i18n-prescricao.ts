@@ -215,7 +215,7 @@ export const mensagensPrescricao = {
     faixas: 'Escala por faixa de glicemia',
     faixa: 'Faixa {n}',
     de: 'De (mg/dL)',
-    ate: 'Até (mg/dL)',
+    ate: 'Até (mg/dL; vazio: sem limite)',
     acrescentarFaixa: 'Acrescentar faixa',
     ventilacao: 'Tipo de suporte',
     viaAerea: 'Via aérea',

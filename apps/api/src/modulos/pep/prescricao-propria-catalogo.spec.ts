@@ -736,7 +736,7 @@ describe('S9-P: aplicar o protocolo leva solução, velocidade, glicemia e "se n
       procedimento: 700,
       faixas: [
         { de: 0, ate: 180, produto: null, dose: 0, unidade: 'UI' },
-        { de: 181, ate: 1000, produto: 800, dose: 2, unidade: 'UI' },
+        { de: 181, ate: null, produto: 800, dose: 2, unidade: 'UI' },
       ],
       motivosSeNecessario: [],
     });

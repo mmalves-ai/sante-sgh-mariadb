@@ -71,7 +71,15 @@ export type DetalheMontado =
       agora: boolean;
       naoAjustar: boolean;
       seNecessario: number[];
-      faixas: { de: number; ate: number; produto: number; dose: number; unidade: string; via: string }[];
+      intervaloMinimoMinutos: number | null;
+      faixas: {
+        de: number;
+        ate: number | null;
+        produto: number;
+        dose: number;
+        unidade: string;
+        via: string;
+      }[];
     }
   | {
       tipo: 'dieta';
@@ -294,6 +302,10 @@ export function montarItem(i: ItemPrescricao, c: ContextoMontagem, p: PadroesMon
           agora: d.iniciarAgora,
           naoAjustar: d.naoAjustar,
           seNecessario: d.tipo === 'procedimento' ? (d.seNecessario?.motivos ?? []) : [],
+          intervaloMinimoMinutos:
+            d.tipo === 'procedimento' && d.seNecessario
+              ? Math.round(d.seNecessario.intervaloMinimoHoras * 60)
+              : null,
           faixas: glicemia
             ? d.faixas.map((x) => ({
                 de: x.de,

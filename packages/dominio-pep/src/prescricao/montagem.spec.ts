@@ -165,19 +165,19 @@ describe('montarItem (M24)', () => {
       plano: 13,
       via: null,
       integracaoEstoque: false,
-      detalhe: { tipo: 'procedimento', seNecessario: [3] },
+      detalhe: { tipo: 'procedimento', seNecessario: [3], intervaloMinimoMinutos: 240 },
     });
     const g = montarItem(
       item({
         tipo: 'glicemia',
         procedimento: 3,
         frequencia: 5,
-        faixas: [{ de: 181, ate: 250, produto: 505, dose: 2, unidade: 'UI', via: 'SC' }],
+        faixas: [{ de: 181, ate: null, produto: 505, dose: 2, unidade: 'UI', via: 'SC' }],
       }),
       ctx,
       PAD,
     );
-    expect(g).toMatchObject({ plano: 14, detalhe: { faixas: [{ produto: 505 }] } });
+    expect(g).toMatchObject({ plano: 14, detalhe: { faixas: [{ produto: 505, ate: null }] } });
     const oral = montarItem(
       item({ tipo: 'dieta-oral', dieta: 1, frequencia: null, quantidade: 200 }),
       ctx,

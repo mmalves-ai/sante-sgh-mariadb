@@ -540,21 +540,23 @@ def blocos(cm, t, por_bloco):
 
 
 MAXIMO = "#max:"
-_ALVO_MAXIMO = re.compile(r"([a-z][a-z0-9_]*)\.([a-z][a-z0-9_]*)")
+_ALVO_MAXIMO = re.compile(r"([a-z][a-z0-9_]*)\.([a-z][a-z0-9_]*)(?:<([1-9][0-9]{0,17}))?")
 
 
 def proximo_pelo_maximo(cm, alvo):
-    """`<tabela>.<coluna>` (numérica) do destino: MAX(coluna) + 1 (tabela vazia: 1). None se o alvo não é uma
-    coluna inteira existente."""
+    """`<tabela>.<coluna>[<limite>]` (numérica) do destino: MAX(coluna) + 1 (tabela vazia: 1); com `<limite`, só os
+    números abaixo dele contam (a faixa derivada por prefixo fica fora). None se o alvo não é uma coluna inteira
+    existente."""
     m = _ALVO_MAXIMO.fullmatch(alvo or "")
     if not m:
         return None
-    t, c = m.groups()
+    t, c, limite = m.groups()
     ok = cm._todas("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=%s"
                    " AND COLUMN_NAME=%s AND DATA_TYPE IN ('tinyint','smallint','mediumint','int','bigint')", (t, c))
     if not ok[0][0]:
         return None
-    return int(cm._todas("SELECT COALESCE(MAX(`%s`), 0) FROM `%s`" % (c, t))[0][0]) + 1
+    return int(cm._todas("SELECT COALESCE(MAX(`%s`), 0) FROM `%s`%s" % (
+        c, t, " WHERE `%s` < %d" % (c, int(limite)) if limite else ""))[0][0]) + 1
 
 
 def sequencias(cm):

@@ -304,7 +304,7 @@ async function montar(nucleo: NucleoProprio): Promise<Massa> {
       cat['hemo'] = await ins(
         `INSERT INTO hemocomponente (codigo, descricao, sigla, validade_dias, faturavel, criado_em)
          VALUES (?, 'Concentrado sintético', 'XS', 35, FALSE, ?)`,
-        [`${P}ch`],
+        [`${P}_plasma_fresco_congel`],
       );
       cat['np'] = await ins(
         `INSERT INTO item_nao_padronizado (estabelecimento_id, nome, tipo_item_prescricao_id, unidade_prescricao_id,
@@ -914,7 +914,8 @@ describe.skipIf(SEM_BANCO)('tipos de item da prescrição no banco próprio (int
     expect(Number(daLivre[0]!.composicao?.[0]?.percentualDiario)).toBe(25);
   });
   it('hospital sem a numeração prescreve, e a leitura devolve tudo para a tela, a cópia e a renovação', async () => {
-    // A numeração zerada recomeçaria no 1 já usado pelos outros casos: guarda o próximo número e o devolve.
+    // Como no hospital que veio da carga: há prescrições numeradas (uma delas plano, na faixa 9000000...) e nenhuma
+    // sequência. A numeração nasce depois do maior número, fora a faixa dos planos.
     const semNumeracao = (sql: string, p: unknown[]) =>
       nucleo.escrever({ cliente: CLIENTE, correlacao: `preparo-${P}` }, (e) => e.executar(sql, p));
     const [seq] = await ler(
@@ -924,9 +925,15 @@ describe.skipIf(SEM_BANCO)('tipos de item da prescrição no banco próprio (int
     await semNumeracao("DELETE FROM sequencia_negocio WHERE estabelecimento_id = ? AND tipo = 'prescricao'", [
       m.est,
     ]);
-    await semNumeracao('UPDATE prescricao SET numero = numero + 100000 WHERE estabelecimento_id = ?', [
-      m.est,
-    ]);
+    await semNumeracao(
+      'UPDATE prescricao SET numero = 9000000123 WHERE estabelecimento_id = ? ORDER BY numero LIMIT 1',
+      [m.est],
+    );
+    const [maior] = await ler(
+      'SELECT MAX(numero) AS n FROM prescricao WHERE estabelecimento_id = ? AND numero < 9000000000',
+      [m.est],
+    );
+    expect(Number(maior?.['n'])).toBeGreaterThan(0);
     const catalogo = new CatalogoPrescricaoPropria(nucleo, CLIENTE);
     const dominios = await catalogo.dominios(c);
     expect(dominios['motivos']).toContainEqual({ id: String(m.cat['febre']), nome: 'Febre sintética' });
@@ -942,8 +949,21 @@ describe.skipIf(SEM_BANCO)('tipos de item da prescrição no banco próprio (int
       procedimento: m.cat['itemCuidado'],
       agora: false,
       naoAjustar: true,
-      seNecessario: [],
+      seNecessario: [m.cat['febre']],
+      intervaloMinimoMinutos: 120,
       faixas: [],
+    });
+    // Escala com a última faixa sem limite superior, como vem da carga.
+    const escala = base('gli', PLANO_DO_TIPO.glicemia, {
+      tipo: 'procedimento',
+      procedimento: m.cat['itemProc'],
+      agora: false,
+      naoAjustar: false,
+      seNecessario: [],
+      faixas: [
+        { de: 0, ate: 300, produto: m.produto, dose: 2, unidade: 'mg105', via: 'EV105' },
+        { de: 301, ate: null, produto: m.produto, dose: 8, unidade: 'mg105', via: 'EV105' },
+      ],
     });
     const oral = {
       ...semDieta('oral', 'livre'),
@@ -965,6 +985,7 @@ describe.skipIf(SEM_BANCO)('tipos de item da prescrição no banco próprio (int
           cuidado,
           oral,
           semDieta('livre', 'livre'),
+          escala,
         ]),
         vigencia: { inicio: local(144 * HORA), fim: local(168 * HORA) },
       },
@@ -974,7 +995,7 @@ describe.skipIf(SEM_BANCO)('tipos de item da prescrição no banco próprio (int
       "SELECT proximo_valor AS n FROM sequencia_negocio WHERE estabelecimento_id = ? AND tipo = 'prescricao'",
       [m.est],
     );
-    expect(Number(nova?.['n'])).toBe(2);
+    expect(Number(nova?.['n'])).toBe(Number(maior?.['n']) + 2);
     await semNumeracao(
       "UPDATE sequencia_negocio SET proximo_valor = ? WHERE estabelecimento_id = ? AND tipo = 'prescricao'",
       [Number(seq?.['n'] ?? 1) + 1, m.est],
@@ -999,6 +1020,14 @@ describe.skipIf(SEM_BANCO)('tipos de item da prescrição no banco próprio (int
       tipo: 'procedimento',
       procedimento: m.cat['itemCuidado'],
       naoAjustar: true,
+      seNecessario: { motivos: [m.cat['febre']], intervaloMinimoHoras: 2 },
+    });
+    expect(copia[5]).toMatchObject({
+      tipo: 'glicemia',
+      faixas: [
+        { de: 0, ate: 300, dose: 2 },
+        { de: 301, ate: null, dose: 8 },
+      ],
     });
     expect(copia[3]).toMatchObject({
       tipo: 'dieta-oral',
@@ -1021,7 +1050,7 @@ describe.skipIf(SEM_BANCO)('tipos de item da prescrição no banco próprio (int
       base('hem', PLANO_DO_TIPO.hemoterapia, {
         tipo: 'hemoterapia',
         ato: 0,
-        codigo: `${P}ch`,
+        codigo: `${P}_plasma_fresco_congel`,
         dose: 1,
         unidade: 'ml105',
         tipoInfusao: m.cat['tipoInfusao'],

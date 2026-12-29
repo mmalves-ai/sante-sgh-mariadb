@@ -5,6 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import { ErroOperacao, NucleoProprio } from '@sgh/nucleo';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { inserirMinimo } from '../suprimentos/massa-propria.spec-util.js';
 import { problemaDaGravacao } from './dominios.controller.js';
 import { type DominioDeclarado, valoresParaBanco } from './dominios-catalogo.js';
 import {
@@ -12,6 +13,7 @@ import {
   type FonteDominios,
   FonteDominiosPropria,
   fonteDominiosMemoria,
+  TETO_LISTA,
 } from './dominios-fonte.js';
 import { limparTrilhaDaMassa } from '../../teste/limpar-trilha.spec-util.js';
 
@@ -111,7 +113,7 @@ describe.each(fabricas)('CRUD genérico (%s)', (_nome, criar) => {
     grau = cat.find((d) => d.tabela === 'grau_priorizacao_gut')!;
     dimensao = cat.find((d) => d.tabela === 'dimensao_priorizacao_gut')!;
     expect(grau).toBeDefined();
-    const opcoes = await fonte.opcoes(
+    const { opcoes } = await fonte.opcoes(
       H,
       grau,
       grau.campos.find((c) => c.tipo === 'referencia')!,
@@ -202,6 +204,53 @@ describe.each(fabricas)('CRUD genérico (%s)', (_nome, criar) => {
 });
 
 describe.skipIf(SEM_BANCO)('CRUD genérico no banco: contrato de efeito', () => {
+  it('cadastro maior que o teto: a busca acha o item e a opção além dele, sem acento e com curinga literal', async () => {
+    const fonte = new FonteDominiosPropria(nucleo!, CLIENTE);
+    const cat = await fonte.catalogo();
+    const dimensao = cat.find((d) => d.tabela === 'dimensao_priorizacao_gut')!;
+    const grau = cat.find((d) => d.tabela === 'grau_priorizacao_gut')!;
+    const campo = grau.campos.find((c) => c.tipo === 'referencia')!;
+    const total = TETO_LISTA + 5;
+    await nucleo!.escrever({ cliente: CLIENTE, correlacao: 'preparo-f22-0103' }, async (e) => {
+      for (let i = 0; i < total; i++)
+        await e.inserir(
+          'INSERT INTO dimensao_priorizacao_gut (codigo, descricao, criado_em) VALUES (?, ?, ?)',
+          [`F22O103T${String(i).padStart(4, '0')}`, `Zz teto sintético ${i}`, new Date()],
+        );
+      await e.inserir(
+        "INSERT INTO dimensao_priorizacao_gut (codigo, descricao, criado_em) VALUES ('ZZF22O103Z', 'Zzz solução 0,9% sintética', ?)",
+        [new Date()],
+      );
+    });
+    try {
+      const semBusca = await fonte.listar(H, dimensao, false);
+      expect(semBusca.truncada).toBe(true);
+      expect(semBusca.itens.some((x) => x.codigo === 'ZZF22O103Z')).toBe(false);
+      const achado = await fonte.listar(H, dimensao, false, 'solucao 0,9%');
+      expect(achado.itens.map((x) => x.codigo)).toEqual(['ZZF22O103Z']);
+      expect(achado.truncada).toBe(false);
+      expect((await fonte.listar(H, dimensao, false, '%_%')).itens).toEqual([]);
+
+      const primeiras = await fonte.opcoes(H, grau, campo);
+      expect(primeiras.truncada).toBe(true);
+      expect(primeiras.opcoes).toHaveLength(TETO_LISTA);
+      const { opcoes, truncada } = await fonte.opcoes(H, grau, campo, { busca: 'SOLUCAO sintetica' });
+      expect(truncada).toBe(false);
+      expect(opcoes).toMatchObject([{ rotulo: 'Zzz solução 0,9% sintética', ativo: true }]);
+      // O valor já gravado vem com o nome, mesmo além do teto.
+      expect((await fonte.opcoes(H, grau, campo, { valores: [Number(opcoes[0]!.valor)] })).opcoes).toEqual(
+        opcoes,
+      );
+    } finally {
+      await nucleo!.escrever({ cliente: CLIENTE, correlacao: 'limpeza-f22-0103' }, (e) =>
+        e.executar(
+          "DELETE FROM dimensao_priorizacao_gut WHERE codigo LIKE 'F22O103T%' OR codigo = 'ZZF22O103Z'",
+          [],
+        ),
+      );
+    }
+  });
+
   it('a inclusão deixa a linha com auditoria, a trilha e a idempotência; a restrição do banco vira recusa', async () => {
     const fonte = new FonteDominiosPropria(nucleo!, CLIENTE);
     const grau = (await fonte.catalogo()).find((d) => d.tabela === 'grau_priorizacao_gut')!;
@@ -212,7 +261,7 @@ describe.skipIf(SEM_BANCO)('CRUD genérico no banco: contrato de efeito', () => 
           grau,
           grau.campos.find((c) => c.tipo === 'referencia')!,
         )
-      )[0]!.valor,
+      ).opcoes[0]!.valor,
     );
     const c = ctx();
     await fonte.incluir(
@@ -423,5 +472,65 @@ describe.skipIf(SEM_BANCO)('item prescritível e regra de horário pela tela (ho
       ),
     ).rejects.toMatchObject({ problema: { codigo: 'cuidado-sem-cadastro' } });
     expect(await fonte.item(H, d, 'F22O103C')).toBeNull();
+  });
+
+  it('unidade de internação: não reativa enquanto o bloco dela está inativo', async () => {
+    const cor = { cliente: CLIENTE, correlacao: 'preparo-f22-0103' };
+    const apagar = () =>
+      nucleo!.escrever(cor, async (e) => {
+        await e.executar("DELETE FROM unidade_internacao WHERE codigo = 'F22O103U'");
+        await e.executar("DELETE FROM bloco_internacao WHERE codigo = 'F22O103B'");
+        await e.executar("DELETE FROM unidade_assistencial WHERE codigo = 'F22O103UA'");
+      });
+    await apagar();
+    try {
+      const bloco = await nucleo!.escrever(cor, async (e) => {
+        const est = Number((await e.uma('SELECT id FROM estabelecimento WHERE codigo = ?', [H]))!['id']);
+        const ua = await inserirMinimo(
+          e,
+          'unidade_assistencial',
+          {
+            estabelecimento_id: est,
+            codigo: 'F22O103UA',
+            nome: 'Unidade sintética',
+            tipo_unidade: 'internacao',
+          },
+          'F22O103',
+        );
+        const b = await inserirMinimo(
+          e,
+          'bloco_internacao',
+          { estabelecimento_id: est, codigo: 'F22O103B', nome: 'Bloco sintético', ativo: false },
+          'F22O103',
+        );
+        await inserirMinimo(
+          e,
+          'unidade_internacao',
+          {
+            estabelecimento_id: est,
+            unidade_assistencial_id: ua,
+            bloco_internacao_id: b,
+            codigo: 'F22O103U',
+            descricao: 'Ala sintética',
+            tipo: 'enfermaria',
+            ativo: false,
+          },
+          'F22O103',
+        );
+        return b;
+      });
+      const fonte = new FonteDominiosPropria(nucleo!, CLIENTE);
+      const d = (await fonte.catalogo()).find((x) => x.tabela === 'unidade_internacao')!;
+      const reativar = () => fonte.mudarSituacao(ctx(), d, 'F22O103U', 1, true, 'Teste de reativação');
+      await expect(reativar()).rejects.toMatchObject({ problema: { codigo: 'bloco-inativo' } });
+      expect(await fonte.item(H, d, 'F22O103U')).toMatchObject({ ativo: false });
+      await nucleo!.escrever(cor, (e) =>
+        e.executar('UPDATE bloco_internacao SET ativo = TRUE WHERE id = ?', [bloco]),
+      );
+      await reativar();
+      expect(await fonte.item(H, d, 'F22O103U')).toMatchObject({ ativo: true });
+    } finally {
+      await apagar();
+    }
   });
 });

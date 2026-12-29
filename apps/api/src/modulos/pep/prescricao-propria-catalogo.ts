@@ -1017,7 +1017,7 @@ export class CatalogoPrescricaoPropria {
                     procedimentoNome: textoOuNull(x['produto_nome']),
                     faixas: glis.get(idItem)!.map((g) => ({
                       de: num(g['glicemia_minima']),
-                      ate: numOuNull(g['glicemia_maxima']) ?? 1_000,
+                      ate: numOuNull(g['glicemia_maxima']),
                       produto: numOuNull(g['item_prescritivel_id']),
                       dose: numOuNull(g['dose']),
                       unidade: textoOuNull(g['unidade']),

@@ -491,12 +491,15 @@ export const esquemaDetalheGravacao = z.discriminatedUnion('tipo', [
       agora: z.boolean(),
       naoAjustar: z.boolean(),
       seNecessario: z.array(ID).max(5),
+      /** "Se necessário": intervalo mínimo entre as execuções (min); nulo sem condição. */
+      intervaloMinimoMinutos: z.number().int().positive().max(2_880).nullable().default(null),
       faixas: z
         .array(
           z
             .object({
               de: z.number().int().min(0).max(9_999),
-              ate: z.number().int().min(0).max(9_999),
+              /** Nulo: faixa sem limite superior. */
+              ate: z.number().int().min(0).max(9_999).nullable(),
               produto: ID,
               dose: QTDE,
               unidade: UNIDADE,
@@ -608,7 +611,7 @@ export const esquemaDetalheGravacao = z.discriminatedUnion('tipo', [
     .object({
       tipo: z.literal('hemoterapia'),
       ato: z.number().int().min(0),
-      codigo: z.string().trim().min(1).max(20),
+      codigo: z.string().trim().min(1).max(30),
       dose: QTDE,
       unidade: UNIDADE,
       tipoInfusao: ID,
@@ -1679,7 +1682,8 @@ export type DetalheLido =
       readonly procedimentoNome: string | null;
       readonly faixas: readonly {
         de: number;
-        ate: number;
+        /** Nulo: faixa sem limite superior. */
+        ate: number | null;
         produto: number | null;
         dose: number | null;
         unidade: string | null;

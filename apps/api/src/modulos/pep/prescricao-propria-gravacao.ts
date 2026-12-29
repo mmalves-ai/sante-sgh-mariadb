@@ -151,6 +151,11 @@ const FONTES_RECONCILIACAO = ['paciente', 'familiar', 'receita', 'prontuario', '
 const CONDUTAS_RECONCILIACAO = ['manter', 'suspender', 'substituir', 'ajustar'] as const;
 
 const num = (v: unknown): number => Number(v);
+/**
+ * Os números a partir daqui são dos planos trazidos pela carga (prefixo 9000000 seguido da chave), fora da sequência:
+ * contar a partir deles daria à prescrição um número de dez dígitos.
+ */
+const INICIO_NUMERO_DE_PLANO = 90_000_000;
 const numOuNull = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
 const textoOuNull = (v: unknown): string | null => (v === null || v === undefined ? null : String(v));
 const verdadeiro = (v: unknown): boolean =>
@@ -768,10 +773,15 @@ export class GravacaoPrescricaoPropria {
         }
         await conferirKitsAplicados(tx, e.kits);
         const agora = new Date();
-        // Hospital novo ainda sem a numeração da prescrição: nasce na primeira gravação, começando em 1.
+        // Hospital ainda sem a numeração da prescrição: nasce na primeira gravação, depois do maior número já gravado
+        // (o hospital que veio da carga traz os números dele; o novo começa em 1).
+        const maior = await tx.uma(
+          'SELECT MAX(numero) AS n FROM prescricao WHERE estabelecimento_id = ? AND numero < ?',
+          [est.id, INICIO_NUMERO_DE_PLANO],
+        );
         await garantirSequencia(
           tx,
-          { tipo: 'prescricao', estabelecimento: est.id },
+          { tipo: 'prescricao', estabelecimento: est.id, inicio: (numOuNull(maior?.['n']) ?? 0) + 1 },
           { usuario: prof.usuario, agora },
         );
         const numero = await tx.proximoNumero('prescricao');

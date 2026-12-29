@@ -265,7 +265,7 @@ export async function gravarDetalhe(tx: TxOperacao, d: Detalhe, c: ContextoDetal
           origem: 'sistema',
         });
       await condicoesSeNecessario(tx, c.item, d.seNecessario, {
-        intervalo: null,
+        intervalo: d.seNecessario.length > 0 ? d.intervaloMinimoMinutos : null,
         dose: null,
         periodo: null,
         unidade: null,

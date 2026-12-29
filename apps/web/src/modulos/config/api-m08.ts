@@ -118,11 +118,23 @@ const esquemaOpcoes = z.object({
   opcoes: z.array(
     z.object({ valor: z.union([z.number(), z.string()]), rotulo: z.string(), ativo: z.boolean() }),
   ),
+  /** Há mais opções do que as devolvidas: a tela procura as outras com `busca`. */
+  truncada: z.boolean().default(false),
 });
 
-export async function buscarOpcoes(m: string, r: string, campo: string, buscar: typeof fetch = fetch) {
+export async function buscarOpcoes(
+  m: string,
+  r: string,
+  campo: string,
+  pedido: { readonly busca?: string; readonly valores?: readonly (string | number)[] } = {},
+  buscar: typeof fetch = fetch,
+) {
+  const q = new URLSearchParams();
+  if (pedido.busca) q.set('busca', pedido.busca);
+  if (pedido.valores) q.set('valores', pedido.valores.join(','));
+  const consulta = q.size > 0 ? `?${q.toString()}` : '';
   return lerJson(
-    await buscar(`${base(m, r)}/opcoes/${encodeURIComponent(campo)}`, { headers: JSON_ACEITO }),
+    await buscar(`${base(m, r)}/opcoes/${encodeURIComponent(campo)}${consulta}`, { headers: JSON_ACEITO }),
     esquemaOpcoes,
   );
 }
