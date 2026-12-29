@@ -545,7 +545,7 @@ describe.skipIf(SEM_BANCO)('local e leito de observação do pronto atendimento 
   beforeAll(limparObservacao);
   afterAll(limparObservacao);
 
-  it('inclui, lê, altera e lista; recusa o leito repetido, o local com leitos e o leito em local inativo', async () => {
+  it('inclui, lê, altera e lista; separa os leitos de mesmo código por local; recusa o local com leitos e o leito em local inativo', async () => {
     const tipo = await nucleo!.escrever({ cliente: CLIENTE, correlacao: 'preparo-f22-obs' }, (e) =>
       e.inserir(
         "INSERT INTO tipo_leito_observacao (codigo, categoria, descricao, criado_em) VALUES ('F22OBST', 'poltrona', ?, ?)",
@@ -584,18 +584,44 @@ describe.skipIf(SEM_BANCO)('local e leito de observação do pronto atendimento 
       descricao: 'Poltrona da janela',
       ordemExibicao: 1,
     };
-    await incluir(leito, valores);
-    expect(await fonte.item(H, leito, 'F22OBS01')).toMatchObject({ ativo: true, valores });
-    await expect(
-      incluir(leito, { ...valores, localObservacaoId: idDe('Medicação rápida') }),
-    ).rejects.toMatchObject({ problema: { codigo: 'leito-repetido' } });
+    const adulto = (await incluir(leito, valores)).codigo;
+    expect(await fonte.item(H, leito, adulto)).toMatchObject({ ativo: true, valores });
+    // O mesmo código no mesmo local é recusado; em outro local é outro leito (como a carga traz).
+    await expect(incluir(leito, valores)).rejects.toMatchObject({ problema: { status: 409 } });
+    const outros = {
+      ...valores,
+      localObservacaoId: idDe('Medicação rápida'),
+      descricao: 'Poltrona da porta',
+    };
+    const rapida = (await incluir(leito, outros)).codigo;
+    expect(rapida).not.toBe(adulto);
+    const daLista = (await fonte.listar(H, leito, true)).itens.filter(
+      (x) => x.valores['codigo'] === 'F22OBS01',
+    );
+    expect(daLista.map((x) => x.codigo)).toEqual([adulto, rapida]);
+    // Alterar, inativar e reativar mexem só no leito escolhido.
+    await fonte.alterar(
+      ctx(),
+      leito,
+      rapida,
+      1,
+      valoresParaBanco(leito, { descricao: 'Poltrona do corredor' }, 'alterar'),
+    );
+    await fonte.mudarSituacao(ctx(), leito, rapida, 2, false, 'Teste de inativação');
+    expect(await fonte.item(H, leito, adulto)).toMatchObject({ ativo: true, versao: '1', valores });
+    expect(await fonte.item(H, leito, rapida)).toMatchObject({
+      ativo: false,
+      valores: { ...outros, descricao: 'Poltrona do corredor' },
+    });
+    await fonte.mudarSituacao(ctx(), leito, rapida, 3, true, 'Teste de reativação');
+    expect(await fonte.item(H, leito, rapida)).toMatchObject({ ativo: true, versao: '4' });
     await expect(
       fonte.mudarSituacao(ctx(), local, 'F22OBSA', Number(a.versao), false, 'Teste de inativação'),
     ).rejects.toMatchObject({ problema: { codigo: 'local-com-leitos' } });
-    await fonte.mudarSituacao(ctx(), leito, 'F22OBS01', 1, false, 'Teste de inativação');
+    await fonte.mudarSituacao(ctx(), leito, adulto, 1, false, 'Teste de inativação');
     await fonte.mudarSituacao(ctx(), local, 'F22OBSA', Number(a.versao), false, 'Teste de inativação');
     await expect(
-      fonte.mudarSituacao(ctx(), leito, 'F22OBS01', 2, true, 'Teste de reativação'),
+      fonte.mudarSituacao(ctx(), leito, adulto, 2, true, 'Teste de reativação'),
     ).rejects.toMatchObject({ problema: { codigo: 'local-inativo' } });
     expect(b.ativo).toBe(true);
   });

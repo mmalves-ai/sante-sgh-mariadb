@@ -144,6 +144,36 @@ describe('DominioTela: escrita recusada pela liberação (M38)', () => {
   });
 });
 
+describe('DominioTela: código que se repete entre locais', () => {
+  it('a lista e a confirmação mostram o código da pessoa; a ação vai pelo identificador do registro', async () => {
+    const itens = ['71', '72'].map((codigo) => ({
+      ...lista.itens[0]!,
+      codigo,
+      valores: { codigo: '01', descricao: `Leito sintético ${codigo}` },
+    }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async (url: string) =>
+          new Response(JSON.stringify(String(url).includes('/itens') ? { ...lista, itens } : descricao()), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+      ),
+    );
+    const w = montar();
+    await flushPromises();
+    await flushPromises();
+    expect(w.get('[data-testid="item-72"] td').text()).toBe('01');
+    await w.get('[data-testid="inativar-72"]').trigger('click');
+    await flushPromises();
+    expect(document.body.textContent).toContain('01');
+    expect(document.body.textContent).not.toContain('72');
+    w.unmount();
+    document.body.innerHTML = '';
+  });
+});
+
 describe('DominioTela: texto corrido', () => {
   it('coluna de texto longo abre em caixa de várias linhas, com as quebras de linha; a curta segue numa linha', async () => {
     const d = descricao();

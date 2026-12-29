@@ -34,7 +34,10 @@ export interface CadastroEstrutura {
   readonly subitem: SubitemDominio;
   /** Só as colunas daqui vão à tela, nesta ordem (as outras ficam com o padrão do banco ou com a tela dona). */
   readonly campos: Readonly<Record<string, CampoEstrutura>>;
-  /** Tabela sem código próprio: o número do registro o identifica na tela e na rota. */
+  /**
+   * O código não identifica o registro (a tabela não tem código, ou ele só é único dentro do local): o número do
+   * registro o identifica na rota. O código, quando existe, continua como campo da tela.
+   */
   readonly semCodigo?: boolean;
   /** A coluna que nomeia o registro, quando não é nome nem descrição. */
   readonly colunaNome?: string;
@@ -334,6 +337,8 @@ export const CADASTROS_ESTRUTURA: Readonly<Record<string, CadastroEstrutura>> = 
     recurso: 'leitoObservacao',
     rotulo: { singular: 'Leito de observação', plural: 'Leitos de observação' },
     subitem: 'estruturaLeitos',
+    // O código é único só dentro do local: a carga traz o mesmo código em locais diferentes.
+    semCodigo: true,
     colunaNome: 'codigo',
     // O leito aparece na observação do pronto atendimento com o local e o tipo: os dois são obrigatórios.
     campos: {
@@ -349,15 +354,6 @@ export const CADASTROS_ESTRUTURA: Readonly<Record<string, CadastroEstrutura>> = 
                WHERE l.id = ? AND l.ativo AND NOT o.ativo`,
         codigo: 'local-inativo',
         mensagem: 'O local deste leito está inativo: reative o local antes ou escolha outro.',
-      },
-      {
-        // A tela identifica o leito pelo código: repetido em outro local, a alteração não saberia qual é.
-        sql: `SELECT 1 AS ok FROM leito_observacao l JOIN leito_observacao o
-                 ON o.estabelecimento_id = l.estabelecimento_id AND o.codigo = l.codigo AND o.id <> l.id
-                AND o.excluido_em IS NULL
-               WHERE l.id = ? LIMIT 1`,
-        codigo: 'leito-repetido',
-        mensagem: 'Já existe um leito de observação com este código em outro local: use um código diferente.',
       },
     ],
     impedimentos: [

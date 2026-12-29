@@ -27,6 +27,8 @@ interface Linha {
   marcado: boolean;
   acao: 'aprazar' | 'reaprazar' | 'suprimir';
   confirmado: string;
+  /** A proposta da última leitura: hora confirmada igual a ela é hora que o enfermeiro não mexeu. */
+  proposto: string;
   motivo: string;
 }
 const linhas = ref<Record<number, Linha>>({});
@@ -34,13 +36,14 @@ watch(
   () => lista.data.value?.itens,
   (itens) => {
     const novo: Record<number, Linha> = {};
-    for (const i of itens ?? [])
-      novo[i.horario] = linhas.value[i.horario] ?? {
-        marcado: false,
-        acao: 'aprazar',
-        confirmado: i.proposto.slice(0, 16),
-        motivo: '',
-      };
+    for (const i of itens ?? []) {
+      const proposto = i.proposto.slice(0, 16);
+      const l = linhas.value[i.horario];
+      // A proposta muda com o relógio: a hora que o enfermeiro não mexeu acompanha a proposta nova; a ajustada fica.
+      novo[i.horario] = l
+        ? { ...l, proposto, confirmado: l.confirmado === l.proposto ? proposto : l.confirmado }
+        : { marcado: false, acao: 'aprazar', confirmado: proposto, proposto, motivo: '' };
+    }
     linhas.value = novo;
   },
   { immediate: true },

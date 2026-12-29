@@ -259,6 +259,11 @@ function escolhidaForaDaLista(c: CampoDescrito): { valor: ValorCampo; rotulo: st
   return nome === undefined ? [] : [{ valor: v, rotulo: nome }];
 }
 
+/** O código que a pessoa conhece; sem ele, o identificador do registro (o código pode se repetir entre locais). */
+function codigoNaTela(i: Pick<ItemDominio, 'codigo' | 'valores'>): string {
+  return String(i.valores[d.value?.campoCodigo ?? 'codigo'] ?? i.codigo);
+}
+
 function abrirIncluir(): void {
   desfazerBuscas();
   editando.value = null;
@@ -365,7 +370,9 @@ async function salvar(): Promise<void> {
           Object.fromEntries(Object.entries(v).filter(([, x]) => x !== null)),
         );
     mensagem.value =
-      (editando.value ? t('dominios.alterado') : t('dominios.incluido', { codigo: r.codigo })) +
+      (editando.value
+        ? t('dominios.alterado')
+        : t('dominios.incluido', { codigo: String(v['codigo'] ?? r.codigo) })) +
       (r.destino === 'memoria' ? ` ${t('dominios.memoria')}` : '');
     dialogo.value = false;
     await lista.refetch();
@@ -402,8 +409,8 @@ function inativar(i: ItemDominio): void {
   colisaoLista.value = null;
   alvoGravacao.value = i;
   pedido.value = {
-    titulo: t('dominios.tituloInativar', { codigo: i.codigo }),
-    texto: t('dominios.confirmarInativar', { codigo: i.codigo }),
+    titulo: t('dominios.tituloInativar', { codigo: codigoNaTela(i) }),
+    texto: t('dominios.confirmarInativar', { codigo: codigoNaTela(i) }),
     motivo: t('dominios.motivoInativar'),
     senha: false,
     confirmar: t('dominios.inativar'),
@@ -450,8 +457,8 @@ function reativar(i: ItemDominio): void {
   colisaoLista.value = null;
   alvoGravacao.value = i;
   pedido.value = {
-    titulo: t('dominios.tituloReativar', { codigo: i.codigo }),
-    texto: t('dominios.confirmarReativar', { codigo: i.codigo }),
+    titulo: t('dominios.tituloReativar', { codigo: codigoNaTela(i) }),
+    texto: t('dominios.confirmarReativar', { codigo: codigoNaTela(i) }),
     motivo: t('dominios.motivoReativar'),
     senha: false,
     confirmar: t('dominios.reativar'),
@@ -479,17 +486,17 @@ function excluir(i: ItemDominio): void {
   colisaoLista.value = null;
   alvoGravacao.value = i;
   pedido.value = {
-    titulo: t('dominios.tituloExcluir', { codigo: i.codigo }),
+    titulo: t('dominios.tituloExcluir', { codigo: codigoNaTela(i) }),
     texto: d.value?.exclusaoProtegida
-      ? t('dominios.confirmarExcluir', { codigo: i.codigo })
-      : t('dominios.confirmarExcluirSemHistorico', { codigo: i.codigo }),
+      ? t('dominios.confirmarExcluir', { codigo: codigoNaTela(i) })
+      : t('dominios.confirmarExcluirSemHistorico', { codigo: codigoNaTela(i) }),
     motivo: t('dominios.motivoExcluir'),
     senha: true,
     confirmar: t('dominios.excluir'),
     gravar: async ({ motivo, senha }) => {
       // A versão que a pessoa viu na lista (mudou por fora: o aviso de colisão, nada apagado).
       await excluirItem(props.modulo, props.recurso, i.codigo, i.versao, motivo, senha);
-      mensagem.value = t('dominios.excluido', { codigo: i.codigo });
+      mensagem.value = t('dominios.excluido', { codigo: codigoNaTela(i) });
       await lista.refetch();
     },
   };
@@ -540,7 +547,7 @@ const avisoTextos = computed(() => {
 async function verTextos(i: ItemDominio): Promise<void> {
   try {
     textosAbertos.value = {
-      codigo: i.codigo,
+      codigo: codigoNaTela(i),
       ativo: i.ativo,
       textos: (await buscarTextos(props.modulo, props.recurso, i.codigo)).textos,
     };
@@ -696,7 +703,7 @@ watch(
         <tbody>
           <tr v-for="i in lista.data.value?.itens ?? []" :key="i.codigo" :data-testid="`item-${i.codigo}`">
             <td v-for="c in colunas" :key="c.campo">
-              {{ c.campo === d.campoCodigo ? i.codigo : exibir(c, i.valores[c.campo]) }}
+              {{ c.campo === d.campoCodigo ? codigoNaTela(i) : exibir(c, i.valores[c.campo]) }}
             </td>
             <td v-if="d.legenda">{{ i.legenda ?? '' }}</td>
             <td v-if="d.campoSituacao">{{ i.ativo ? t('dominios.ativo') : t('dominios.inativo') }}</td>
@@ -838,7 +845,10 @@ watch(
         v-model:visivel="dialogo"
         :titulo="
           editando
-            ? t('dominios.tituloAlterar', { nome: d.rotulo.singular.toLowerCase(), codigo: editando.codigo })
+            ? t('dominios.tituloAlterar', {
+                nome: d.rotulo.singular.toLowerCase(),
+                codigo: codigoNaTela(editando),
+              })
             : t('dominios.tituloIncluir', { nome: d.rotulo.singular.toLowerCase() })
         "
       >

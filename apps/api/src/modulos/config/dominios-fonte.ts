@@ -148,7 +148,7 @@ export function itemDaLinha(d: DominioDeclarado, r: Linha): ItemDominio {
   const valores: Record<string, ItemDominio['valores'][string]> = {};
   for (const c of d.campos) valores[c.campo] = valorParaTela(c, r[c.coluna]);
   return {
-    codigo: String(r['codigo']),
+    codigo: String(r[colunaCodigo(d)]),
     ativo: r['ativo'] === true || Number(r['ativo']) === 1,
     valores,
     versao: String(r['versao']),
@@ -272,7 +272,7 @@ async function conferirGravado(tx: Pick<Leitor, 'uma'>, d: DominioDeclarado, id:
     if (await tx.uma(c.sql, [id])) throw recusa(c.codigo, c.mensagem);
 }
 
-/** A coluna que identifica o registro na tela: o código, ou o número dele quando a tabela não tem código. */
+/** A coluna que identifica o registro na rota: o código, ou o número dele quando o código não o identifica. */
 const colunaCodigo = (d: DominioDeclarado): string => (d.estrutura?.semCodigo ? 'id' : 'codigo');
 
 /** O que a fonte usa do NucleoProprio (os testes trocam). */
@@ -405,19 +405,23 @@ export class FonteDominiosPropria implements FonteDominios {
 
   private colunas(d: DominioDeclarado): string {
     conferirNome(d.tabela);
-    const extras = d.campos.map((c) => conferirNome(c.coluna)).filter((c) => c !== 'codigo');
-    const codigo = d.estrutura?.semCodigo ? 'id AS codigo' : 'codigo';
-    return ['id', codigo, 'ativo', 'versao', ...extras].join(', ');
+    const campos = d.campos.map((c) => conferirNome(c.coluna));
+    return [...new Set(['id', colunaCodigo(d), 'ativo', 'versao', ...campos])].join(', ');
   }
 
   async listar(hospital: string, d: DominioDeclarado, inativos: boolean, busca?: string) {
     return this.ler(async (l) => {
       const est = await this.estabelecimento(l, hospital);
       const f = this.filtro(d, est);
+      // Com o código repetido entre locais, a lista segue o código e desempata pelo número do registro.
+      const ordem =
+        d.estrutura?.semCodigo && d.campos.some((c) => c.coluna === 'codigo')
+          ? 'codigo, id'
+          : colunaCodigo(d);
       const ler = (extra: { readonly sql: string; readonly params: readonly unknown[] } | null) =>
         l.consultar(
           `SELECT ${this.colunas(d)} FROM ${d.tabela} WHERE ${f.sql}${inativos ? '' : ' AND ativo'}${extra ? ` AND ${extra.sql}` : ''}
-            ORDER BY ${colunaCodigo(d)} LIMIT ${TETO_LISTA + 1}`,
+            ORDER BY ${ordem} LIMIT ${TETO_LISTA + 1}`,
           [...f.params, ...(extra?.params ?? [])],
           { teto: TETO_LISTA + 1 },
         );

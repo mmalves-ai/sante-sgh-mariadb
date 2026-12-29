@@ -519,7 +519,8 @@ export class DominiosController {
     res.header('Content-Disposition', `attachment; filename="${d.recurso}.csv"`);
     return `\uFEFF${gerarCsv(
       d.campos.filter((c) => c.campo !== 'codigo'),
-      lida.itens,
+      // A primeira coluna é o código que a pessoa conhece, não o número do registro.
+      lida.itens.map((i) => ({ ...i, codigo: String(i.valores['codigo'] ?? i.codigo) })),
     )}`;
   }
 }
