@@ -383,7 +383,7 @@ export class ServicoPatrimonio {
     if (x.documento === 'nota' && !nota) throw naoEncontrado('Nota fiscal de entrada');
     const item = x.documento === 'nota' ? await this.porta.itemNota(c, x.itemNota) : null;
     const contexto = {
-      origens: new Map(d.origens.map((o) => [o.id, { depreciar: o.depreciar }])),
+      origens: new Map(d.origens.map((o) => [o.id, { depreciar: o.depreciar, doacao: o.doacao }])),
       tiposResponsavel: new Set(d.tiposResponsavel.map((t) => t.id)),
       coeficientes: new Set(d.coeficientes.map((k) => k.id)),
       centrosAtivos: new Set(d.centros.filter((k) => k.ativo).map((k) => k.id)),

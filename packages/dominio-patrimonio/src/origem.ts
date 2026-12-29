@@ -3,13 +3,7 @@
 // unidade, nunca mais bens que a quantidade da nota), o valor de cada unidade (o total do item repartido, a sobra do
 // arredondamento na primeira, para a soma bater com a nota) e os padrões da depreciação (vida útil do grupo, início no
 // mês seguinte ao da aquisição).
-import {
-  type CadastrarBem,
-  GRUPOS_BEM,
-  type GrupoBem,
-  type GrupoSemente,
-  ORIGEM_BEM_DOACAO,
-} from '@sgh/contratos';
+import { type CadastrarBem, GRUPOS_BEM, type GrupoBem, type GrupoSemente } from '@sgh/contratos';
 
 export interface ProblemaCadastro {
   readonly codigo: string;
@@ -29,7 +23,8 @@ export interface ItemNotaLido {
 
 export interface ContextoCadastro {
   /** Origens do bem cadastradas: id → deprecia. */
-  readonly origens: ReadonlyMap<number, { readonly depreciar: boolean }>;
+  /** `doacao`: o tipo de aquisição do cadastro de origens; é ele, e não um código fixo, que libera o termo. */
+  readonly origens: ReadonlyMap<number, { readonly depreciar: boolean; readonly doacao: boolean }>;
   readonly tiposResponsavel: ReadonlySet<number>;
   readonly coeficientes: ReadonlySet<number>;
   /** Centros de custo ativos (ids). */
@@ -113,7 +108,7 @@ export function problemasDoCadastro(x: CadastrarBem, c: ContextoCadastro): Probl
   if (!grupo) add('grupo', 'grupo', 'Grupo do bem desconhecido.');
   else if (!grupo.ativo) add('grupo-inativo', 'grupo', 'O grupo do bem está inativo: escolha outro.');
   if (x.documento === 'termo') {
-    if (x.origem !== ORIGEM_BEM_DOACAO)
+    if (c.origens.get(x.origem)?.doacao !== true)
       add(
         'sem-nota',
         'documento',

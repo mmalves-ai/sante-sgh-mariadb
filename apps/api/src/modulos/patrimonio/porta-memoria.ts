@@ -33,11 +33,11 @@ import type { ContextoPatrimonio, PortaPatrimonio } from './porta.js';
 
 const DOMINIOS: DominiosPatrimonio = {
   origens: [
-    { id: 1, nome: 'Próprio', depreciar: true },
-    { id: 2, nome: 'Doação', depreciar: true },
-    { id: 3, nome: 'Terceiros', depreciar: false },
-    { id: 4, nome: 'Programa estadual', depreciar: true },
-    { id: 5, nome: 'Convênio', depreciar: true },
+    { id: 1, nome: 'Próprio', depreciar: true, doacao: false },
+    { id: 2, nome: 'Doação', depreciar: true, doacao: true },
+    { id: 3, nome: 'Terceiros', depreciar: false, doacao: false },
+    { id: 4, nome: 'Programa estadual', depreciar: true, doacao: false },
+    { id: 5, nome: 'Convênio', depreciar: true, doacao: false },
   ],
   tiposResponsavel: [
     { id: 1, nome: 'Funcionário' },

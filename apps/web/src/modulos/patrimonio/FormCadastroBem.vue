@@ -10,7 +10,6 @@ import {
   type GrupoBem,
   type GrupoSemente,
   type ItemNotaParaBem,
-  ORIGEM_BEM_DOACAO,
 } from '@sgh/contratos';
 import { SanteBotao, SanteCampoTexto, SanteData, SanteOpcoes, SantePassos, SanteSelecao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
@@ -83,8 +82,8 @@ watch(
       itemEscolhido.value = null;
       r.value.nota = null;
       r.value.itemNota = null;
-      if (r.value.origem === null && props.apoio.origens.some((o) => o.id === ORIGEM_BEM_DOACAO))
-        r.value.origem = ORIGEM_BEM_DOACAO;
+      const doacoes = props.apoio.origens.filter((o) => o.doacao);
+      if (r.value.origem === null && doacoes.length === 1) r.value.origem = doacoes[0]!.id;
     }
   },
 );

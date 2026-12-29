@@ -1,8 +1,7 @@
 // Impacto de uma tabela em mais de um convênio (ficha do M12, regra 5; cap-11 §11.3, riscos): a tabela de
 // honorários é apontada pelo convênio para a conta de internação (THM) e para a externa (THM_E). Reajustar
-// uma tabela usada por mais de um convênio ativo muda o preço de todos eles; a tabela 10 é a conhecida
-// (SUS e Particular). O aviso exige confirmação explícita.
-import { TABELA_COMPARTILHADA } from '@sgh/contratos';
+// uma tabela usada por mais de um convênio ativo muda o preço de todos eles.
+// O aviso exige confirmação explícita.
 
 export interface ConvenioDaTabela {
   readonly codigo: number;
@@ -45,7 +44,7 @@ export function conveniosDaTabela(
   return r.sort((a, b) => a.codigo - b.codigo);
 }
 
-/** A tabela é compartilhada: é a tabela 10 ou mais de um convênio ativo a usa. */
-export function tabelaCompartilhada(tabela: number, usos: readonly UsoDaTabela[]): boolean {
-  return tabela === TABELA_COMPARTILHADA || usos.filter((u) => u.ativo).length > 1;
+/** A tabela é compartilhada: mais de um convênio ativo a usa. */
+export function tabelaCompartilhada(usos: readonly UsoDaTabela[]): boolean {
+  return usos.filter((u) => u.ativo).length > 1;
 }

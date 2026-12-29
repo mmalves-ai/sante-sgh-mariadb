@@ -16,9 +16,9 @@ import {
 
 const ctx = (extra: Partial<ContextoCadastro> = {}): ContextoCadastro => ({
   origens: new Map([
-    [1, { depreciar: true }],
-    [2, { depreciar: true }],
-    [3, { depreciar: false }],
+    [1, { depreciar: true, doacao: false }],
+    [2, { depreciar: true, doacao: true }],
+    [3, { depreciar: false, doacao: false }],
   ]),
   tiposResponsavel: new Set([1, 2]),
   coeficientes: new Set([1, 2, 3]),

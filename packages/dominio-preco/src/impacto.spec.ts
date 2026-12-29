@@ -35,9 +35,9 @@ describe('impacto em mais de um convênio (regra 5)', () => {
     expect(conveniosDaTabela(8, conv, 'matmed').map((x) => x.codigo)).toEqual([10]);
   });
   it('tabela 10 ou com mais de um convênio ativo é compartilhada', () => {
-    expect(tabelaCompartilhada(10, conveniosDaTabela(10, conv))).toBe(true);
+    expect(tabelaCompartilhada(conveniosDaTabela(10, conv))).toBe(true);
     // 305: um ativo e um inativo → não compartilhada
-    expect(tabelaCompartilhada(305, conveniosDaTabela(305, conv))).toBe(false);
-    expect(tabelaCompartilhada(306, conveniosDaTabela(306, conv))).toBe(false);
+    expect(tabelaCompartilhada(conveniosDaTabela(305, conv))).toBe(false);
+    expect(tabelaCompartilhada(conveniosDaTabela(306, conv))).toBe(false);
   });
 });

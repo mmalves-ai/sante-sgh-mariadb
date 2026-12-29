@@ -53,9 +53,6 @@ export const ROTULOS_SITUACAO_BEM: Readonly<Record<SituacaoBem, string>> = {
 export const DOCUMENTOS_ORIGEM_BEM = ['nota', 'termo'] as const;
 export type DocumentoOrigemBem = (typeof DOCUMENTOS_ORIGEM_BEM)[number];
 
-/** Origem "Doação" no cadastro de origens do bem. */
-export const ORIGEM_BEM_DOACAO = 2;
-
 export const TIPOS_MOVIMENTO_BEM = ['transferencia', 'emprestimo', 'comodato', 'devolucao', 'baixa'] as const;
 export type TipoMovimentoBem = (typeof TIPOS_MOVIMENTO_BEM)[number];
 export const ROTULOS_MOVIMENTO_BEM: Readonly<Record<TipoMovimentoBem, string>> = {
@@ -660,7 +657,13 @@ export interface ApoioPatrimonio {
     readonly vidaUtilMeses: number;
     readonly ativo: boolean;
   }[];
-  readonly origens: readonly { readonly id: number; readonly nome: string; readonly depreciar: boolean }[];
+  readonly origens: readonly {
+    readonly id: number;
+    readonly nome: string;
+    readonly depreciar: boolean;
+    /** A origem do bem doado (entra pelo termo, sem nota). */
+    readonly doacao: boolean;
+  }[];
   readonly tiposResponsavel: readonly { readonly id: number; readonly nome: string }[];
   /** Motivos de baixa ativos do cadastro: a baixa exige um deles. */
   readonly motivosBaixa: readonly { readonly id: number; readonly descricao: string }[];

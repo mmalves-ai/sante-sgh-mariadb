@@ -177,8 +177,8 @@ function apoio(
       ativo: true,
     })),
     origens: [
-      { id: 1, nome: 'Compra', depreciar: true },
-      { id: 2, nome: 'Doação', depreciar: true },
+      { id: 1, nome: 'Compra', depreciar: true, doacao: false },
+      { id: 2, nome: 'Doação', depreciar: true, doacao: true },
     ],
     tiposResponsavel: [{ id: 3, nome: 'Chefe do setor' }],
     motivosBaixa: [{ id: 7, descricao: 'Sem conserto' }],

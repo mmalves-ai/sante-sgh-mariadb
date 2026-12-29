@@ -20,7 +20,8 @@ export interface CentroDoBem {
 }
 
 export interface DominiosPatrimonio {
-  readonly origens: { id: number; nome: string; depreciar: boolean }[];
+  /** `doacao`: a origem do bem que entra pelo termo, sem nota (o tipo de aquisição do cadastro). */
+  readonly origens: { id: number; nome: string; depreciar: boolean; doacao: boolean }[];
   readonly tiposResponsavel: { id: number; nome: string }[];
   readonly coeficientes: { id: number; descricao: string; percentual: number }[];
   /** Os motivos de baixa do cadastro (ativos): a baixa grava o motivo pelo id, nunca em texto livre. */

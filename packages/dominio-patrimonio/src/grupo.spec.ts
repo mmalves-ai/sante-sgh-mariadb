@@ -17,7 +17,7 @@ import {
 const P = { aplicarCoeficiente: true, considerarResidual: true };
 
 const ctx = (grupos: GruposDoCadastro): ContextoCadastro => ({
-  origens: new Map([[1, { depreciar: true }]]),
+  origens: new Map([[1, { depreciar: true, doacao: false }]]),
   tiposResponsavel: new Set([1]),
   coeficientes: new Set([1]),
   centrosAtivos: new Set([10]),

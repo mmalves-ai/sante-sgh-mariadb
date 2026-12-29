@@ -93,8 +93,6 @@ export const RETENCAO_PADRAO_DIAS = 365;
  */
 export const IDENTIFICACAO_BIOMETRICA: readonly number[] = [1, 4];
 export const IDENTIFICACAO_CRACHA = 2;
-/** O tipo de visitado "Paciente" do domínio (4 na cópia `pc`): a visita ao paciente segue as regras da unidade. */
-export const TIPO_VISITADO_PACIENTE = 4;
 /** A situação de acesso "Registrar" do domínio (3 na cópia `pc`): a visita registrada na portaria. */
 export const SITUACAO_ACESSO_REGISTRAR = 3;
 
@@ -342,7 +340,8 @@ export interface CodigoNome {
 
 export interface DominiosPortaria {
   readonly tiposVisitante: readonly (CodigoNome & { readonly ativo: boolean })[];
-  readonly tiposVisitado: readonly CodigoNome[];
+  /** `paciente`: o tipo da visita ao paciente internado (o alvo do cadastro), que tem o próprio caminho na tela. */
+  readonly tiposVisitado: readonly (CodigoNome & { readonly paciente: boolean })[];
   /** Formas de identificação: a biométrica só disponível com a DP-45. */
   readonly identificacoes: readonly (CodigoNome & {
     readonly biometrica: boolean;

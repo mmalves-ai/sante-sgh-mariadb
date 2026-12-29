@@ -1857,7 +1857,7 @@ export class PortaPatrimonioPropria implements PortaPatrimonio {
       const t = { teto: TETO_DOMINIO };
       // Origem, tipo de responsável e coeficiente são cadastros do cliente (rede inteira).
       const origens = await l.consultar(
-        'SELECT id, descricao, deprecia FROM origem_bem WHERE ativo = TRUE ORDER BY descricao',
+        'SELECT id, descricao, deprecia, tipo_aquisicao FROM origem_bem WHERE ativo = TRUE ORDER BY descricao',
         [],
         t,
       );
@@ -1891,6 +1891,7 @@ export class PortaPatrimonioPropria implements PortaPatrimonio {
           id: inteiro(x['id']),
           nome: texto(x['descricao']) ?? '',
           depreciar: booleano(x['deprecia']),
+          doacao: x['tipo_aquisicao'] === 'doacao',
         })),
         tiposResponsavel: tipos.map((x) => ({ id: inteiro(x['id']), nome: texto(x['descricao']) ?? '' })),
         coeficientes: coef.map((x) => ({

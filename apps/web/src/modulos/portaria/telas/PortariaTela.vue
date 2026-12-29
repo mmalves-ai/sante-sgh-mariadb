@@ -6,7 +6,7 @@
 // validade, para imprimir na impressora comum ou na térmica (ZPL). A exceção (fora do horário, acima do limite, idade)
 // é do supervisor, com o motivo. As visitas em curso, com a saída e a reimpressão do crachá.
 import type { CrachaVisita, PacientePortaria, TipoDocumentoVisitante, VisitanteLido } from '@sgh/contratos';
-import { TIPO_VISITADO_PACIENTE, TIPOS_DOCUMENTO_VISITANTE } from '@sgh/contratos';
+import { TIPOS_DOCUMENTO_VISITANTE } from '@sgh/contratos';
 import { SanteAlerta, SanteBotao, SanteDialogo, SanteOpcoes, SanteSelecao } from '@sgh/ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref, watch } from 'vue';
@@ -50,7 +50,7 @@ const local = ref('');
 const opcoesVisitado = computed(() => [
   { valor: null, rotulo: '—' },
   ...(p.value?.dominios.tiposVisitado ?? [])
-    .filter((x) => x.codigo !== TIPO_VISITADO_PACIENTE)
+    .filter((x) => !x.paciente)
     .map((x) => ({ valor: x.codigo, rotulo: x.nome })),
 ]);
 async function buscarPaciente(): Promise<void> {

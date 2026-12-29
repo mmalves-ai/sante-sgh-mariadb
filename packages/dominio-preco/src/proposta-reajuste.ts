@@ -271,7 +271,7 @@ export function proporReajuste(
   const alerta = (codigo: CodigoAlerta, mensagem: string, confirmacao: Confirmacao | null = null) =>
     alertas.push({ codigo, mensagem, confirmacao });
   const ativos = ctx.convenios.filter((c) => c.ativo);
-  if (tabelaCompartilhada(ctx.tabela, ctx.convenios))
+  if (tabelaCompartilhada(ctx.convenios))
     alerta(
       'tabela-compartilhada',
       `A tabela ${ctx.tabela} é usada por ${ctx.convenios.length} convênio(s), ${ativos.length} ativo(s) (${ativos

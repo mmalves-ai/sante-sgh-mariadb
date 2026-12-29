@@ -375,9 +375,7 @@ export class ServicoPrecos {
         situacao: t.situacao,
         modelo: tipo === 'honorarios' ? modeloDaTabela(perfil ?? { itens: 0, comCh: 0, comPorte: 0 }) : null,
         compartilhada:
-          tipo === 'honorarios'
-            ? tabelaCompartilhada(t.codigo, usos)
-            : usos.filter((u) => u.ativo).length > 1,
+          tipo === 'honorarios' ? tabelaCompartilhada(usos) : usos.filter((u) => u.ativo).length > 1,
         comPercentual: tipo === 'honorarios' && TABELAS_COM_PERCENTUAL.includes(t.codigo),
         convenios: usos.map((u) => ({ ...u, usos: [...u.usos] })),
       };
