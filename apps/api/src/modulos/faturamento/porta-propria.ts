@@ -1124,9 +1124,8 @@ export class PortaFaturamentoPropria implements PortaFaturamento {
            LEFT JOIN paciente p ON p.id = o.paciente_id
            LEFT JOIN pessoa_fisica pf ON pf.id = p.pessoa_fisica_id
            LEFT JOIN usuario u ON u.id = o.criado_por
-          WHERE o.estabelecimento_id = ? AND o.excluido_em IS NULL ORDER BY o.id DESC`,
+          WHERE o.estabelecimento_id = ? AND o.excluido_em IS NULL ORDER BY o.id DESC LIMIT 20000`,
         [est],
-        { teto: 2_000 },
       );
       const ids = r.map((x) => n(x['id']));
       const itens = ids.length
@@ -1139,7 +1138,7 @@ export class PortaFaturamentoPropria implements PortaFaturamento {
               WHERE oi.orcamento_particular_id IN (${lista(ids.length)}) AND oi.excluido_em IS NULL
               ORDER BY oi.sequencia`,
             ids,
-            { teto: 50_000 },
+            { teto: 200_000 },
           )
         : [];
       return r.map((x) => {

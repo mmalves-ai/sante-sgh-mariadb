@@ -209,7 +209,8 @@ describe('PortaDocumentosPropria (dublê do núcleo)', () => {
     const d = duble({ docs: [linhaDoc()] });
     expect((await d.porta.pendencias(C, 'medico')).map((x) => x.id)).toEqual([10]);
     const sql = d.sqls.find((s) => /FROM documento_prontuario dp/.test(s.sql))!;
-    expect(sql.params).toEqual([7, 'medico', ...CATEGORIAS_ASSINAVEIS]);
+    // O login aparece nos dois caminhos da candidatura (vínculo e evento) e na autoria final.
+    expect(sql.params).toEqual([7, 'medico', 'medico', 'medico', ...CATEGORIAS_ASSINAVEIS]);
     expect(sql.sql).toMatch(/NOT EXISTS/);
     // O autor vem do evento de criação, sem filtro de vigência do vínculo de hoje.
     expect(sql.sql).toMatch(/ec\.acao = 'criacao'/);

@@ -139,7 +139,7 @@ export class PortaRegistroPropria implements PortaRegistro {
                 (SELECT GROUP_CONCAT(me.especialidade_medica_id ORDER BY me.especialidade_medica_id)
                    FROM modelo_especialidade me
                   WHERE me.modelo_documento_clinico_id = m.id AND me.excluido_em IS NULL) AS especialidades,
-                (SELECT COUNT(*) FROM registro_assistencial r
+                (SELECT COUNT(*) FROM registro_assistencial r FORCE INDEX (ix_registro_assistencial_modelo_uso)
                   WHERE r.modelo_documento_clinico_id = m.id AND r.estabelecimento_id = ?
                     AND r.excluido_em IS NULL AND r.data_hora_lancamento >= NOW() - INTERVAL ? DAY) AS uso
            FROM modelo_documento_clinico m

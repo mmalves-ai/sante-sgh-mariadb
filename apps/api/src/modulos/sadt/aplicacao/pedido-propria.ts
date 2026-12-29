@@ -1353,7 +1353,7 @@ export class ServicoPedidoSadt {
                FROM exame_item ei JOIN exame e ON e.id = ei.exame_id
                JOIN requisicao_exame r ON r.id = ei.requisicao_exame_id
               WHERE ei.excluido_em IS NULL AND ei.requisicao_exame_id IN (${lista(reqs.length)})
-              ORDER BY ei.requisicao_exame_id, ei.sequencia`,
+              ORDER BY ei.requisicao_exame_id, ei.sequencia LIMIT 50000`,
             reqs.map((r) => n(r['id'])),
           )
         : [];

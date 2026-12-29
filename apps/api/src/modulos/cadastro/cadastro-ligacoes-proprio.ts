@@ -1081,7 +1081,9 @@ export class CadastroLigacoesProprio {
   ) {
     return this.ler(c, async (l) => {
       const ufs = alvo.uf ? [alvo.uf.toUpperCase()] : [];
-      const rs = await l.consultar(`${SQL_SOLICITANTES}${ufs.length ? ' AND uf.sigla = ?' : ''}`, ufs);
+      const rs = await l.consultar(`${SQL_SOLICITANTES}${ufs.length ? ' AND uf.sigla = ?' : ''}`, ufs, {
+        teto: 100_000,
+      });
       const lista = rs.map(comparavel);
       const por = new Map(lista.map((s) => [s.id, s]));
       return parecidos(lista, { ...alvo, cbo: null }).map((p) => {

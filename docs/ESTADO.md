@@ -48,6 +48,9 @@ Produção depende ainda da LGPD F5.1 e dos itens da decisão 227.
   - 10 cadastros antigos da folha sem tela;
   - plano de privilégios sem ligação com a tela Contas do banco;
   - 8 tabelas no banco fora do catálogo do modelo (`tools/db/validar_migracoes.py`).
+- **Segunda leva (29/12), só visível com o volume real de um hospital:** cerca de 40 leituras que recusavam por excesso de
+  linhas ou de tempo, canais de aviso que ficavam abertos depois de fechada a tela, permissões repetidas na memória da API
+  e três telas largas. Duas migrações de índice (`00_NUCLEO/25` e `06_PEP/99zzh`). Decisões 238 e 239.
 
 ## Fase atual
 

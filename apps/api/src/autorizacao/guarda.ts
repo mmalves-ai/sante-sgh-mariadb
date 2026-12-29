@@ -6,7 +6,7 @@
 import { type CanActivate, type ExecutionContext, Inject, Injectable, Optional } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { EVENTOS_AUDITAVEIS, type Sessao } from '@sgh/contratos';
-import { type AbilitySgh, criarAbility, pode, regrasDeAcesso } from '@sgh/dominio-acesso';
+import { type AbilitySgh, abilityDaSessao, pode } from '@sgh/dominio-acesso';
 import { executarComoPlataforma } from '@sgh/nucleo';
 import { executarComo } from './como.js';
 import { atoDePessoaDoHospital } from './plataforma.js';
@@ -37,6 +37,17 @@ export interface AuditoriaComoBloqueio {
     caminho: string,
     http: number,
   ): Promise<void>;
+}
+
+const semAtos = new WeakMap<readonly string[], readonly string[]>();
+/** As permissões sem os atos de pessoa do hospital, filtradas uma vez por lista (a do administrador é grande). */
+function semAtosDePessoa(permissoes: readonly string[]): readonly string[] {
+  let r = semAtos.get(permissoes);
+  if (!r) {
+    r = permissoes.filter((x) => !atoDePessoaDoHospital(x));
+    semAtos.set(permissoes, r);
+  }
+  return r;
 }
 
 export interface AutorizacaoDaRequisicao {
@@ -170,11 +181,8 @@ export class GuardaPermissao implements CanActivate {
       if (!(await this.resolvedor.csrfConfere(req))) return 'csrf';
     // Escrita do administrador da plataforma: tudo, menos os atos de um profissional ou da própria pessoa.
     const escrita = !METODOS_SEGUROS.has((req.method ?? 'GET').toUpperCase());
-    const permissoes =
-      r.plataforma && escrita
-        ? r.sessao.permissoes.filter((x) => !atoDePessoaDoHospital(x))
-        : r.sessao.permissoes;
-    const ability = criarAbility(regrasDeAcesso(permissoes, r.sessao.escopos));
+    const permissoes = r.plataforma && escrita ? semAtosDePessoa(r.sessao.permissoes) : r.sessao.permissoes;
+    const ability = abilityDaSessao(permissoes, r.sessao.escopos);
     // A declarada ou, se a rota tiver (@PermissaoOu), uma das alternativas: vale a primeira que a sessão tiver.
     const valeu = pode(ability, permissao) ? permissao : alternativas.find((x) => pode(ability, x));
     if (!valeu) return 'sem-permissao';

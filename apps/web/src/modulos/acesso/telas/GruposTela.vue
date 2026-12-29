@@ -243,77 +243,85 @@ async function confirmar(): Promise<void> {
 
     <MensagemErro v-if="consulta.isError.value" :erro="consulta.error.value" />
     <p v-else-if="consulta.isPending.value">{{ t('acesso.grupos.carregando') }}</p>
-    <table v-else data-testid="tabela-grupos">
-      <caption>
-        {{
-          t('acesso.grupos.legenda', { n: grupos.length })
-        }}
-      </caption>
-      <thead>
-        <tr>
-          <th scope="col">{{ t('acesso.grupos.grupo') }}</th>
-          <th scope="col">{{ t('acesso.grupos.descricao') }}</th>
-          <th scope="col">{{ t('acesso.grupos.situacao') }}</th>
-          <th scope="col">{{ t('acesso.grupos.usuarios') }}</th>
-          <th scope="col">{{ t('acesso.grupos.opcoes') }}</th>
-          <th scope="col">{{ t('acesso.grupos.permissoes') }}</th>
-          <th scope="col">{{ t('acesso.grupos.destino') }}</th>
-          <th scope="col">{{ t('acesso.grupos.perfil') }}</th>
-          <th v-if="algumaAcao" scope="col">{{ t('acesso.grupos.acoesColuna') }}</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="g in grupos" :key="g.grupo">
-          <th scope="row">{{ g.grupo }}</th>
-          <td :data-testid="`grupo-descricao-${g.grupo}`">
-            {{ g.descricao ?? t('acesso.grupos.semDescricao') }}
-          </td>
-          <td>{{ g.ativo ? t('acesso.grupos.ativo') : t('acesso.grupos.inativo') }}</td>
-          <td>{{ g.usuariosAtivos }}</td>
-          <td>{{ g.opcoesLegado }}</td>
-          <td>{{ g.permissoesNovo }}</td>
-          <td>{{ destino(g.destino) }}</td>
-          <td>{{ g.perfil ?? g.motivo ?? '—' }}</td>
-          <td v-if="algumaAcao" class="grupos__acoes">
-            <SanteBotao
-              v-if="algumaAcao"
-              :rotulo="t('acesso.grupos.acoes.descrever.botao')"
-              variante="texto"
-              :data-testid="`grupo-descrever-${g.grupo}`"
-              @acionar="abrir('descrever', g.grupo)"
-            />
-            <SanteBotao
-              v-if="ligada('acesso.renomearGrupo')"
-              :rotulo="t('acesso.grupos.acoes.renomear.botao')"
-              variante="texto"
-              :data-testid="`grupo-renomear-${g.grupo}`"
-              @acionar="abrir('renomear', g.grupo)"
-            />
-            <SanteBotao
-              v-if="g.ativo && ligada('acesso.desativarGrupo')"
-              :rotulo="t('acesso.grupos.acoes.desativar.botao')"
-              variante="texto"
-              :data-testid="`grupo-desativar-${g.grupo}`"
-              @acionar="abrir('desativar', g.grupo)"
-            />
-            <SanteBotao
-              v-else-if="!g.ativo && ligada('acesso.reativarGrupo')"
-              :rotulo="t('acesso.grupos.acoes.reativar.botao')"
-              variante="texto"
-              :data-testid="`grupo-reativar-${g.grupo}`"
-              @acionar="abrir('reativar', g.grupo)"
-            />
-            <SanteBotao
-              v-if="ligada('acesso.excluirGrupo')"
-              :rotulo="t('acesso.grupos.acoes.excluir.botao')"
-              variante="texto"
-              :data-testid="`grupo-excluir-${g.grupo}`"
-              @acionar="abrir('excluir', g.grupo)"
-            />
-          </td>
-        </tr>
-      </tbody>
-    </table>
+    <div
+      v-else
+      class="rolagem"
+      tabindex="0"
+      role="region"
+      :aria-label="t('acesso.grupos.legenda', { n: grupos.length })"
+    >
+      <table data-testid="tabela-grupos">
+        <caption>
+          {{
+            t('acesso.grupos.legenda', { n: grupos.length })
+          }}
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">{{ t('acesso.grupos.grupo') }}</th>
+            <th scope="col">{{ t('acesso.grupos.descricao') }}</th>
+            <th scope="col">{{ t('acesso.grupos.situacao') }}</th>
+            <th scope="col">{{ t('acesso.grupos.usuarios') }}</th>
+            <th scope="col">{{ t('acesso.grupos.opcoes') }}</th>
+            <th scope="col">{{ t('acesso.grupos.permissoes') }}</th>
+            <th scope="col">{{ t('acesso.grupos.destino') }}</th>
+            <th scope="col">{{ t('acesso.grupos.perfil') }}</th>
+            <th v-if="algumaAcao" scope="col">{{ t('acesso.grupos.acoesColuna') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="g in grupos" :key="g.grupo">
+            <th scope="row">{{ g.grupo }}</th>
+            <td :data-testid="`grupo-descricao-${g.grupo}`">
+              {{ g.descricao ?? t('acesso.grupos.semDescricao') }}
+            </td>
+            <td>{{ g.ativo ? t('acesso.grupos.ativo') : t('acesso.grupos.inativo') }}</td>
+            <td>{{ g.usuariosAtivos }}</td>
+            <td>{{ g.opcoesLegado }}</td>
+            <td>{{ g.permissoesNovo }}</td>
+            <td>{{ destino(g.destino) }}</td>
+            <td>{{ g.perfil ?? g.motivo ?? '—' }}</td>
+            <td v-if="algumaAcao" class="grupos__acoes">
+              <SanteBotao
+                v-if="algumaAcao"
+                :rotulo="t('acesso.grupos.acoes.descrever.botao')"
+                variante="texto"
+                :data-testid="`grupo-descrever-${g.grupo}`"
+                @acionar="abrir('descrever', g.grupo)"
+              />
+              <SanteBotao
+                v-if="ligada('acesso.renomearGrupo')"
+                :rotulo="t('acesso.grupos.acoes.renomear.botao')"
+                variante="texto"
+                :data-testid="`grupo-renomear-${g.grupo}`"
+                @acionar="abrir('renomear', g.grupo)"
+              />
+              <SanteBotao
+                v-if="g.ativo && ligada('acesso.desativarGrupo')"
+                :rotulo="t('acesso.grupos.acoes.desativar.botao')"
+                variante="texto"
+                :data-testid="`grupo-desativar-${g.grupo}`"
+                @acionar="abrir('desativar', g.grupo)"
+              />
+              <SanteBotao
+                v-else-if="!g.ativo && ligada('acesso.reativarGrupo')"
+                :rotulo="t('acesso.grupos.acoes.reativar.botao')"
+                variante="texto"
+                :data-testid="`grupo-reativar-${g.grupo}`"
+                @acionar="abrir('reativar', g.grupo)"
+              />
+              <SanteBotao
+                v-if="ligada('acesso.excluirGrupo')"
+                :rotulo="t('acesso.grupos.acoes.excluir.botao')"
+                variante="texto"
+                :data-testid="`grupo-excluir-${g.grupo}`"
+                @acionar="abrir('excluir', g.grupo)"
+              />
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
     <!-- M10: proposta do perfil por grupo. -->
     <PropostasGrupos />
 

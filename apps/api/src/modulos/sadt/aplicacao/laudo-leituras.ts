@@ -29,7 +29,10 @@ export interface ExameNaFila {
   readonly laudo: string | null;
 }
 
-/** A lista de trabalho de quem lauda: exames realizados sem laudo assinado, o mais antigo primeiro. */
+/**
+ * A lista de trabalho de quem lauda: exames realizados sem laudo assinado, os mais antigos primeiro (até 2.000). O exame já
+ * liberado ou entregue sem laudo aqui teve o resultado emitido antes (veio da migração): não é trabalho a fazer.
+ */
 export async function filaDeLaudos(l: Leitor, est: number, setor: number | null): Promise<ExameNaFila[]> {
   const ls = await l.consultar(
     `SELECT ei.id, ex.nome AS exame, sd.id AS setor, sd.nome AS setor_nome, pf.nome AS paciente, pa.numero_prontuario,
@@ -43,11 +46,10 @@ export async function filaDeLaudos(l: Leitor, est: number, setor: number | null)
        LEFT JOIN laudo_diagnostico ld ON ld.exame_item_id = ei.id AND ld.excluido_em IS NULL
       WHERE q.estabelecimento_id = ? AND ei.excluido_em IS NULL AND q.excluido_em IS NULL
         AND sd.tipo NOT IN ${SEM_LAUDO_SQL} AND ei.situacao NOT IN ('cancelado', 'recusado') AND ${REALIZADO_SQL}
-        AND (ld.id IS NULL OR ld.situacao IN ('rascunho', 'aguardando_revisao'))
+        AND ((ld.id IS NULL AND ei.situacao NOT IN ('liberado', 'entregue')) OR ld.situacao IN ('rascunho', 'aguardando_revisao'))
         ${setor === null ? '' : 'AND sd.id = ?'}
-      ORDER BY COALESCE(ei.realizado_em, ei.coletado_em, q.solicitado_em), ei.id`,
+      ORDER BY COALESCE(ei.realizado_em, ei.coletado_em, q.solicitado_em), ei.id LIMIT 2000`,
     setor === null ? [est] : [est, setor],
-    { teto: 300 },
   );
   return ls.map((r) => ({
     item: n(r['id']),

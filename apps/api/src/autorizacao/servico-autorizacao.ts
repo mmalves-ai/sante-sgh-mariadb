@@ -121,14 +121,22 @@ function concederDados(d: DadosAutorizacao, agora: number): ResultadoConcessao {
   });
 }
 
+const permissoesDoAcessoTotal = new WeakMap<object, readonly string[]>();
+
 /**
  * ADR 0022: acesso total da plataforma (o administrador da plataforma pode tudo). TODAS as permissões do catálogo,
  * sem segregação, sem restrição de escopo nem de vínculo. Não lê nada da fonte.
  */
 export function autorizacaoAcessoTotal(agora: number): Autorizacao {
-  const r = concederAcessoTotal(indiceDoCatalogo());
+  const indice = indiceDoCatalogo();
+  // O catálogo não muda no processo: uma lista só, a mesma em toda requisição (nunca alterada por quem lê).
+  let permissoes = permissoesDoAcessoTotal.get(indice);
+  if (!permissoes) {
+    permissoes = Object.freeze([...concederAcessoTotal(indice).permissoes].sort());
+    permissoesDoAcessoTotal.set(indice, permissoes);
+  }
   return {
-    permissoes: [...r.permissoes].sort(),
+    permissoes,
     escopos: { ...ESCOPOS_SEM_RESTRICAO },
     perfil: { tipo: 'caso-a-caso', perfil: null, categoria: null, assistencial: false, complementares: [] },
     restricaoVinculo: false,

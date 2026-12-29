@@ -503,7 +503,8 @@ export class PortaAgendaPropria implements PortaAgenda {
       const linhas = await l.consultar(
         `SELECT f.agenda_servico_id, fp.id AS codigo FROM agenda_fonte_pagadora f
          JOIN fonte_pagadora fp ON fp.id = f.fonte_pagadora_id JOIN agenda_servico a ON a.id = f.agenda_servico_id
-         WHERE a.estabelecimento_id = ? AND f.excluido_em IS NULL AND f.agenda_servico_id IN (${marcadores(ids.length)})`,
+         WHERE a.estabelecimento_id = ? AND f.excluido_em IS NULL AND f.agenda_servico_id IN (${marcadores(ids.length)})
+         LIMIT 100000`,
         [e.id, ...ids],
       );
       for (const x of linhas) {
@@ -559,7 +560,7 @@ export class PortaAgendaPropria implements PortaAgenda {
         ),
         l.consultar(
           `SELECT p.id, f.nome FROM profissional p JOIN pessoa_fisica f ON f.id = p.pessoa_fisica_id
-            WHERE p.situacao = 'ativo' AND p.excluido_em IS NULL ORDER BY f.nome`,
+            WHERE p.situacao = 'ativo' AND p.excluido_em IS NULL ORDER BY f.nome LIMIT 20000`,
         ),
         l.consultar(
           'SELECT id, nome FROM setor_funcional WHERE estabelecimento_id = ? AND ativo AND excluido_em IS NULL ORDER BY nome',

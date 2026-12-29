@@ -235,7 +235,7 @@ export class LocaisAtendimentoPropria {
           for (const x of linhas) m.set(num(x[campo]), [...(m.get(num(x[campo])) ?? []), f(x)]);
           return m;
         };
-        const sub = (sql: string) => l.consultar(sql, est);
+        const sub = (sql: string) => l.consultar(sql, est, { teto: 50_000 });
         const horarios = doLocal(
           await sub(`SELECT h.local_atendimento_id, h.dia_semana, h.dia_nao_util, h.hora_inicio, h.hora_fim
                        FROM local_atendimento_horario h JOIN local_atendimento la ON la.id = h.local_atendimento_id

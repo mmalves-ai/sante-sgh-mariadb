@@ -2,7 +2,7 @@ import vue from '@vitejs/plugin-vue';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { defineConfig } from 'vite';
+import { defineConfig, type ProxyOptions } from 'vite';
 
 // Loopback por padrão (convencoes.md §10): web 5300; /api vai para a API em 3300. WEB_PORTA e API_PORTA trocam as
 // portas (E2E de um worktree enquanto o dev do dono segue no ar nas portas padrão).
@@ -13,7 +13,21 @@ const portaWeb = Number(process.env['WEB_PORTA'] ?? 5300);
 const portaApi = Number(process.env['API_PORTA'] ?? 3300);
 // xfwd: o proxy põe o endereço de quem pediu no X-Forwarded-For (a API confia só no salto do loopback; M49.3): o
 // limite de taxa e a origem mascarada do verificador público e o endereço da estação na trilha são os do visitante.
-const api = { '/api': { target: `http://127.0.0.1:${portaApi}`, changeOrigin: false, xfwd: true } };
+// Tela fechada: a conexão com a API cai junto. Sem isto, os canais de eventos (SSE) ficavam abertos na API para sempre.
+const api: Record<string, ProxyOptions> = {
+  '/api': {
+    target: `http://127.0.0.1:${portaApi}`,
+    changeOrigin: false,
+    xfwd: true,
+    configure: (proxy) => {
+      proxy.on('proxyReq', (pedido, _req, res) => {
+        res.on('close', () => {
+          if (!res.writableFinished) pedido.destroy();
+        });
+      });
+    },
+  },
+};
 const hostWeb = process.env['WEB_ESCUTA'] ?? '127.0.0.1';
 const certificado = process.env['WEB_HTTPS_CERT'];
 const chave = process.env['WEB_HTTPS_CHAVE'];

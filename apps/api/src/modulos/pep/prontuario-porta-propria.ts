@@ -685,7 +685,8 @@ export class PortaProntuarioPropria implements PortaProntuario {
     return this.ler(c, 'acessos', async (l, est) => {
       const por = Math.max(1, Math.trunc(porPagina));
       const ini = (Math.max(1, Math.trunc(pagina)) - 1) * por;
-      const evento = "JSON_VALUE(t.dados_depois, '$.evento')";
+      // Coluna gerada e indexada (00_NUCLEO/25): sem ela, a trilha inteira era lida a cada consulta.
+      const evento = 't.evento';
       const eventos = f.soAlertas ? [EVENTO_ALERTA_LEITURA] : [...EVENTOS_LEITURA_PRONTUARIO];
       const per = this.periodo('t.ocorrido_em', f, est.fuso);
       let sql = `SELECT t.id, t.ocorrido_em, t.entidade, t.entidade_id, u.login, ${evento} AS evento,

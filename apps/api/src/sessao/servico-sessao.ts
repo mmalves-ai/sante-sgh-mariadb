@@ -2331,7 +2331,8 @@ export class ServicoSessao {
       // M06: as permissões do legado (grupo, papéis, flags) mais os recursos novos por perfil, com a
       // segregação aplicada (ServicoAutorizacao, cache de 3 min). Sem o serviço (testes do M05), só os
       // recursos de toda pessoa.
-      permissoes: aut ? [...aut.permissoes] : PERMISSOES_TODOS_OS_PERFIS,
+      // A mesma lista da autorização em cache, sem cópia: a ability da sessão é guardada por ela (abilityDaSessao).
+      permissoes: aut ? (aut.permissoes as string[]) : PERMISSOES_TODOS_OS_PERFIS,
       ...(aut
         ? {
             escopos: aut.escopos,

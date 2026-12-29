@@ -997,7 +997,7 @@ export class FontePrecosPropria implements FontePrecos {
         await l.consultar(
           'SELECT id, numero_edicao FROM edicao_referencia_matmed ORDER BY vigencia_inicio DESC, id DESC',
           [],
-          { teto: 500 },
+          { teto: 20_000 },
         )
       ).map((r) => ({ id: n(r['id']), versao: Number(String(r['numero_edicao']).replace(/\D/g, '') || 0) })),
     );

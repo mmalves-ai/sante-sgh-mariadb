@@ -7,7 +7,7 @@
 // Sem o vigia (testes) ou sem o canal (proxy, navegador), a tela relê sozinha (reserva). A batida do canal reconfere a
 // sessão e a permissão: sessão encerrada ou permissão retirada fecha o canal (D-VIG-20).
 import type { CanalVigia } from '@sgh/contratos';
-import { criarAbility, pode, regrasDeAcesso } from '@sgh/dominio-acesso';
+import { abilityDaSessao, pode } from '@sgh/dominio-acesso';
 import type { RequisicaoAutorizada } from '../../autorizacao/guarda.js';
 import type { ResolvedorSessao } from '../../autorizacao/resolvedor-sessao.js';
 import { contextoDoEstabelecimento } from '../cadastro/contexto-nucleo.js';
@@ -178,5 +178,5 @@ async function sessaoVale(
     return true;
   }
   if (!r || r.sessao.bloqueada) return false;
-  return pode(criarAbility(regrasDeAcesso(r.sessao.permissoes, r.sessao.escopos)), permissao);
+  return pode(abilityDaSessao(r.sessao.permissoes, r.sessao.escopos), permissao);
 }

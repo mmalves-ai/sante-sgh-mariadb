@@ -766,13 +766,20 @@ export class PortaAdtPropria implements PortaAdt {
         [est],
       );
       const limpezas = await l.consultar(
+        // Só a solicitação aberta mais nova de cada leito: a aberta antiga foi superada, e a migração traz milhares delas.
         `SELECT s.id, sl.etapa, ${posicao}, m.tempo_previsto_minutos, s.solicitada_em
-           FROM solicitacao_limpeza s
+           FROM (SELECT s1.id, x1.leito_hospitalar_id,
+                        ROW_NUMBER() OVER (PARTITION BY x1.leito_hospitalar_id
+                                               ORDER BY s1.solicitada_em DESC, s1.id DESC) AS ordem
+                   FROM solicitacao_limpeza s1
+                   JOIN solicitacao_limpeza_local x1 ON x1.solicitacao_limpeza_id = s1.id AND x1.excluido_em IS NULL
+                  WHERE s1.estabelecimento_id = ? AND s1.excluido_em IS NULL AND s1.concluida_em IS NULL
+                    AND s1.cancelada_em IS NULL AND x1.leito_hospitalar_id IS NOT NULL) u
+           JOIN solicitacao_limpeza s ON s.id = u.id
            JOIN situacao_limpeza sl ON sl.id = s.situacao_limpeza_id
            LEFT JOIN modalidade_limpeza m ON m.id = s.modalidade_limpeza_id
-           JOIN solicitacao_limpeza_local x ON x.solicitacao_limpeza_id = s.id AND x.excluido_em IS NULL
-           JOIN leito_hospitalar lh ON lh.id = x.leito_hospitalar_id ${juntar}
-          WHERE s.estabelecimento_id = ? AND s.excluido_em IS NULL AND s.concluida_em IS NULL AND s.cancelada_em IS NULL`,
+           JOIN leito_hospitalar lh ON lh.id = u.leito_hospitalar_id ${juntar}
+          WHERE u.ordem = 1`,
         [est],
       );
       const atributos = await l.consultar(

@@ -736,18 +736,16 @@ export async function contaCorrentePaciente(l: Consulta, est: number, pacienteId
   const contas = await l.consultar<Linha>(
     `SELECT ch.id, ch.numero, ch.situacao, ch.valor_total FROM conta_hospitalar ch
       WHERE ch.paciente_id = ? AND ch.estabelecimento_id = ? AND ch.excluido_em IS NULL
-        AND ch.situacao NOT IN (${SQL_CONTA_SEM_MUDANCA}) ORDER BY ch.id DESC`,
+        AND ch.situacao NOT IN (${SQL_CONTA_SEM_MUDANCA}) ORDER BY ch.id DESC LIMIT 500`,
     [pacienteId, est],
-    { teto: 50 },
   );
-  // Os atendimentos do paciente aqui, para a tela escolher (a urgência sai do caráter, nunca de uma marca solta).
+  // Os atendimentos do paciente aqui, para a tela escolher, os 200 mais recentes (a urgência sai do caráter, nunca de uma marca solta).
   const atendimentos = await l.consultar<Linha>(
     `SELECT at.id, at.numero, at.entrada_em, at.situacao, COALESCE(c.urgencia, FALSE) AS urgencia
        FROM atendimento at LEFT JOIN carater_atendimento_tiss c ON c.id = at.carater_atendimento_tiss_id
       WHERE at.paciente_id = ? AND at.estabelecimento_id = ? AND at.excluido_em IS NULL
-      ORDER BY at.entrada_em DESC, at.id DESC`,
+      ORDER BY at.entrada_em DESC, at.id DESC LIMIT 200`,
     [pacienteId, est],
-    { teto: 20 },
   );
   const lanc: LancamentoCorrente[] = [];
   for (const a of ads)

@@ -175,7 +175,7 @@ export class PortaDocumentosInternacao {
     const linhas = await l.consultar(
       `SELECT id, modelo_documento_internacao_id, momento, fonte_pagadora_id, especialidade_medica_id,
               modalidade_internacao_id, obrigatorio, selecionado_por_padrao, copias, ordem, ativo, versao
-         FROM regra_documento_internacao WHERE estabelecimento_id = ? ORDER BY ordem, id`,
+         FROM regra_documento_internacao WHERE estabelecimento_id = ? ORDER BY ordem, id LIMIT 50000`,
       [est],
     );
     return linhas.map((r) => ({

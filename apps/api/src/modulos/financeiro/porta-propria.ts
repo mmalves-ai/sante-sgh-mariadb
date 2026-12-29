@@ -1235,19 +1235,20 @@ export class PortaFinanceiroPropria implements PortaFinanceiro {
         [est, ini, fim],
       );
       const pagos = await l.consultar(
-        `SELECT b.data_pagamento AS data, g.codigo AS grupo, b.valor_pago AS valor
+        `SELECT b.data_pagamento AS data, g.codigo AS grupo, SUM(b.valor_pago) AS valor
            FROM baixa_titulo b JOIN parcela_pagar p ON p.id = b.parcela_pagar_id
            JOIN titulo_pagar t ON t.id = p.titulo_pagar_id
            JOIN natureza_financeira n ON n.id = t.natureza_financeira_id
            JOIN subgrupo_natureza_financeira s ON s.id = n.subgrupo_natureza_financeira_id
            JOIN grupo_natureza_financeira g ON g.id = s.grupo_natureza_financeira_id
           WHERE b.estabelecimento_id = ? AND b.excluido_em IS NULL AND b.situacao = 'efetivada'
-            AND b.data_pagamento BETWEEN ? AND ?`,
+            AND b.data_pagamento BETWEEN ? AND ? GROUP BY b.data_pagamento, g.codigo LIMIT 100000`,
         [est, ini, fim],
       );
       const recebidos = await l.consultar(
-        `SELECT data_recebimento AS data, valor_recebido AS valor FROM recebimento
-          WHERE estabelecimento_id = ? AND excluido_em IS NULL AND situacao = 'efetivado' AND data_recebimento BETWEEN ? AND ?`,
+        `SELECT data_recebimento AS data, SUM(valor_recebido) AS valor FROM recebimento
+          WHERE estabelecimento_id = ? AND excluido_em IS NULL AND situacao = 'efetivado' AND data_recebimento BETWEEN ? AND ?
+          GROUP BY data_recebimento LIMIT 20000`,
         [est, ini, fim],
       );
       return {

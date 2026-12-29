@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BancoDuble, CONFIG_TESTE, erroDoBanco } from './duble-banco.spec-util.js';
 import { ErroLeitura, ErroTempoEsgotado, ErroTetoLinhas } from './erros.js';
-import { conferirSqlLeitura, escreverTransacao, lerSomente } from './transacao.js';
+import { conferirSqlLeitura, escreverTransacao, lerSomente, limiteDeclarado } from './transacao.js';
 
 const CTX = { cliente: 'teste_duble', estabelecimento: null, usuario: null, correlacao: 'c-1' };
 
@@ -54,6 +54,20 @@ describe('caminho de leitura', () => {
     await expect(
       lerSomente(banco.fonte(), CONFIG_TESTE, CTX, (l) => l.consultar('UPDATE a SET b = 1')),
     ).rejects.toThrow(ErroLeitura);
+  });
+
+  it('o LIMIT escrito no fim da consulta vale como teto quando passa do padrão', async () => {
+    expect(limiteDeclarado('SELECT id FROM a ORDER BY id LIMIT 5000')).toBe(5000);
+    expect(limiteDeclarado('SELECT id FROM a LIMIT 50 OFFSET 100;')).toBe(50);
+    expect(limiteDeclarado('SELECT id FROM a LIMIT ?')).toBe(0);
+    expect(limiteDeclarado('SELECT (SELECT b FROM c LIMIT 9000) FROM a')).toBe(0); // só o da consulta, não o de dentro
+    const muitas = Array.from({ length: CONFIG_TESTE.tetoLinhas + 1 }, (_, i) => ({ id: i }));
+    const ler = (sql: string) =>
+      lerSomente(new BancoDuble().quando(/FROM a/, muitas).fonte(), CONFIG_TESTE, CTX, (l) =>
+        l.consultar(sql),
+      );
+    await expect(ler('SELECT id FROM a')).rejects.toThrow(ErroTetoLinhas);
+    await expect(ler(`SELECT id FROM a LIMIT ${muitas.length}`)).resolves.toHaveLength(muitas.length);
   });
 
   it('recusa contexto de outro cliente e contexto inválido', async () => {

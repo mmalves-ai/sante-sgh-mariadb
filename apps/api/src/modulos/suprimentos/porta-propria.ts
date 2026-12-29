@@ -1369,15 +1369,19 @@ async function lerKits(
               WHERE kl.kit_rastreavel_item_id = ki.id AND kl.excluido_em IS NULL AND kl.quantidade > 0) AS validade
        FROM kit_rastreavel_item ki JOIN insumo i ON i.id = ki.insumo_id
       WHERE ki.kit_rastreavel_id IN (${lista(ids.length)}) AND ki.excluido_em IS NULL
-      ORDER BY ki.sequencia`,
+      ORDER BY ki.sequencia LIMIT 100000`,
     ids,
   );
   const conf = await l.consultar<Linha>(
     `SELECT c.kit_rastreavel_id, c.lacre_novo, u.login, c.ocorrido_em, c.pendencias, c.resultado
        FROM conferencia_kit_rastreavel c LEFT JOIN usuario u ON u.id = c.usuario_id
-      WHERE c.kit_rastreavel_id IN (${lista(ids.length)})
-      ORDER BY c.ocorrido_em DESC, c.id DESC`,
+      WHERE c.id IN (SELECT u.id FROM (
+              SELECT c1.id, ROW_NUMBER() OVER (PARTITION BY c1.kit_rastreavel_id
+                                                   ORDER BY c1.ocorrido_em DESC, c1.id DESC) AS ordem
+                FROM conferencia_kit_rastreavel c1 WHERE c1.kit_rastreavel_id IN (${lista(ids.length)})) u
+              WHERE u.ordem = 1)`,
     ids,
+    { teto: 20_000 },
   );
   return kits.map((k) => {
     const kid = n(k['id']);
@@ -5078,7 +5082,7 @@ export class PortaSuprimentosPropria implements PortaSuprimentos {
           WHERE m.estabelecimento_id = ? AND m.excluido_em IS NULL AND m.competencia IN (${lista(comps.length)})
             AND d.tipo IN ('saida_setor', 'saida_paciente', 'devolucao_interna')
             ${o.local ? 'AND m.local_estoque_id = ?' : ''}
-          GROUP BY m.insumo_id, m.competencia`,
+          GROUP BY m.insumo_id, m.competencia LIMIT 200000`,
         [est, ...comps, ...(o.local ? [o.local] : [])],
       );
       for (const x of linhas) {
@@ -5103,7 +5107,7 @@ export class PortaSuprimentosPropria implements PortaSuprimentos {
            JOIN pedido_compra p ON p.id = pi.pedido_compra_id
           WHERE p.estabelecimento_id = ? AND p.ano >= ? AND p.excluido_em IS NULL AND pi.excluido_em IS NULL
             AND pi.insumo_id IS NOT NULL AND pi.cancelado_em IS NULL AND p.situacao IN (${lista(SITUACOES_PEDIDO_ABERTAS.length)})
-          GROUP BY pi.insumo_id`,
+          GROUP BY pi.insumo_id LIMIT 100000`,
         [est, desdeAno, ...SITUACOES_PEDIDO_ABERTAS],
       ))
         if (n(x['q']) > 0) r.set(n(x['insumo_id']), qtd(n(x['q'])));
@@ -5505,7 +5509,7 @@ export class PortaSuprimentosPropria implements PortaSuprimentos {
            JOIN kit_material_item ki ON ki.kit_material_id = k.id AND ki.excluido_em IS NULL
            JOIN insumo i ON i.id = ki.insumo_id
           WHERE k.estabelecimento_id = ? AND k.ativo = TRUE AND k.excluido_em IS NULL
-          ORDER BY k.nome, k.id, ki.sequencia`,
+          ORDER BY k.nome, k.id, ki.sequencia LIMIT 100000`,
         [est],
       );
       const r = new Map<

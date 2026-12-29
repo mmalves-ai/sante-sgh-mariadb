@@ -40,7 +40,7 @@ import {
   type SerieCenso,
 } from '@sgh/contratos';
 import { createHash } from 'node:crypto';
-import { criarAbility, pode, regrasDeAcesso } from '@sgh/dominio-acesso';
+import { abilityDaSessao, pode } from '@sgh/dominio-acesso';
 import { z } from 'zod';
 import { Auditar, Permissao } from '../../autorizacao/decoradores.js';
 import { RESOLVEDOR_SESSAO, type ResolvedorSessao } from '../../autorizacao/resolvedor-sessao.js';
@@ -161,7 +161,7 @@ export class LeitosController implements OnModuleDestroy {
       return true;
     }
     if (!r || r.sessao.bloqueada) return false;
-    return pode(criarAbility(regrasDeAcesso(r.sessao.permissoes, r.sessao.escopos)), C.leitosLer);
+    return pode(abilityDaSessao(r.sessao.permissoes, r.sessao.escopos), C.leitosLer);
   }
 
   private async registrar(

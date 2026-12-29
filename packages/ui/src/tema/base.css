@@ -124,6 +124,12 @@ kbd,
   text-align: start;
   border-bottom: 1px solid var(--sgh-borda);
 }
+/* Tabela larga em qualquer largura: a caixa rola; relative prende nela o texto só para leitor de tela. */
+:where(.rolagem) {
+  position: relative;
+  max-width: 100%;
+  overflow-x: auto;
+}
 /* Tela estreita: a tabela rola dentro dela mesma, nunca empurra a página. */
 :where(section, article, form, fieldset) {
   min-width: 0;

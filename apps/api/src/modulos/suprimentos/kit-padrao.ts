@@ -292,7 +292,7 @@ export async function lerKitsPadraoCadastro(l: Leitor, est: number): Promise<Kit
        JOIN insumo i ON i.id = ki.insumo_id
        JOIN unidade_medida u ON u.id = ki.unidade_medida_id
       WHERE k.estabelecimento_id = ? AND ki.excluido_em IS NULL
-      ORDER BY ki.kit_material_id, ki.sequencia`,
+      ORDER BY ki.kit_material_id, ki.sequencia LIMIT 100000`,
     [est],
   );
   const procs = await l.consultar<Linha>(
@@ -303,7 +303,7 @@ export async function lerKitsPadraoCadastro(l: Leitor, est: number): Promise<Kit
        LEFT JOIN procedimento_cirurgico pc ON pc.id = kp.procedimento_cirurgico_id
        LEFT JOIN item_faturavel f ON f.id = kp.item_faturavel_id
       WHERE k.estabelecimento_id = ? AND kp.excluido_em IS NULL
-      ORDER BY kp.kit_material_id, kp.id`,
+      ORDER BY kp.kit_material_id, kp.id LIMIT 100000`,
     [est],
   );
   return kits.map((k) => ({

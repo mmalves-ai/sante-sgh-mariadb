@@ -196,124 +196,136 @@ const devolver = (id: number) =>
 
     <ErroFaturamento v-if="lista.error.value" :erro="lista.error.value" />
     <p v-else-if="lista.isLoading.value">{{ t('financeiro.carregando') }}</p>
-    <table v-else-if="lista.data.value?.length" class="tabela" data-testid="ad-lista">
-      <thead>
-        <tr>
-          <th scope="col">{{ t('financeiro.documento') }}</th>
-          <th scope="col">{{ t('financeiro.credor') }}</th>
-          <th scope="col">{{ t('financeiro.tipo') }}</th>
-          <th scope="col">{{ t('financeiro.emissao') }}</th>
-          <th scope="col">{{ t('financeiro.adiantamentos.referente') }}</th>
-          <th scope="col">{{ t('financeiro.valor') }}</th>
-          <th scope="col">{{ t('financeiro.adiantamentos.compensado') }}</th>
-          <th scope="col">{{ t('financeiro.adiantamentos.saldo') }}</th>
-          <th scope="col">{{ t('financeiro.adiantamentos.situacao') }}</th>
-          <th scope="col">{{ t('financeiro.adiantamentos.aprovacoes') }}</th>
-          <th scope="col">{{ t('financeiro.adiantamentos.acoes') }}</th>
-        </tr>
-      </thead>
-      <tbody>
-        <template v-for="a in lista.data.value" :key="a.id">
+    <div
+      v-else-if="lista.data.value?.length"
+      class="rolagem"
+      tabindex="0"
+      role="region"
+      :aria-label="t('financeiro.adiantamentos.titulo')"
+    >
+      <table class="tabela" data-testid="ad-lista">
+        <thead>
           <tr>
-            <td>{{ a.numero }}</td>
-            <td :data-testid="`ad-credor-${a.id}`">
-              {{ a.credorNome || t('financeiro.adiantamentos.credorSemNome') }}
-              <span class="secundario">({{ a.credor }})</span>
-            </td>
-            <td>{{ t(`financeiro.adiantamentos.${a.tipoCredor}`) }}</td>
-            <td>{{ data(a.emissao) }}</td>
-            <td>{{ a.referente }}</td>
-            <td>{{ reais(a.valor) }}</td>
-            <td>{{ reais(a.compensado) }}</td>
-            <td>{{ reais(a.saldo) }}</td>
-            <td>{{ rotuloSituacao(a.situacao) }}</td>
-            <td>{{ a.aprovacoes }}/{{ a.exigidas }}</td>
-            <td>
-              <button
-                v-if="a.situacao === 'aberto' && pode('aprovarAdiantamento')"
-                type="button"
-                :disabled="gravando"
-                :data-testid="`ad-aprovar-${a.id}`"
-                @click="aprovar(a.id)"
-              >
-                {{ t('financeiro.adiantamentos.aprovar') }}
-              </button>
-              <button
-                v-if="a.situacao === 'aprovado' && pode('pagarAdiantamento')"
-                type="button"
-                :disabled="gravando"
-                :data-testid="`ad-pagar-${a.id}`"
-                @click="pagar(a.id)"
-              >
-                {{ t('financeiro.adiantamentos.pagar') }}
-              </button>
-              <button
-                v-if="a.saldo > 0 && pode('compensarAdiantamento')"
-                type="button"
-                :aria-expanded="aberto === a.id"
-                :data-testid="`ad-usar-${a.id}`"
-                @click="abrir(a.id)"
-              >
-                {{ t('financeiro.adiantamentos.compensar') }}
-              </button>
-            </td>
+            <th scope="col">{{ t('financeiro.documento') }}</th>
+            <th scope="col">{{ t('financeiro.credor') }}</th>
+            <th scope="col">{{ t('financeiro.tipo') }}</th>
+            <th scope="col">{{ t('financeiro.emissao') }}</th>
+            <th scope="col">{{ t('financeiro.adiantamentos.referente') }}</th>
+            <th scope="col">{{ t('financeiro.valor') }}</th>
+            <th scope="col">{{ t('financeiro.adiantamentos.compensado') }}</th>
+            <th scope="col">{{ t('financeiro.adiantamentos.saldo') }}</th>
+            <th scope="col">{{ t('financeiro.adiantamentos.situacao') }}</th>
+            <th scope="col">{{ t('financeiro.adiantamentos.aprovacoes') }}</th>
+            <th scope="col">{{ t('financeiro.adiantamentos.acoes') }}</th>
           </tr>
-          <tr v-if="aberto === a.id">
-            <td colspan="11" :data-testid="`ad-painel-${a.id}`">
-              <p>{{ t('financeiro.adiantamentos.titulosDoCredor') }}</p>
-              <ul v-if="abertos.length" data-testid="ad-titulos">
-                <li v-for="x in abertos" :key="x.id">
-                  {{ x.documento }}/{{ x.parcela }} · {{ data(x.vencimento) }} · {{ reais(x.valor - x.pago) }}
+        </thead>
+        <tbody>
+          <template v-for="a in lista.data.value" :key="a.id">
+            <tr>
+              <td>{{ a.numero }}</td>
+              <td :data-testid="`ad-credor-${a.id}`">
+                {{ a.credorNome || t('financeiro.adiantamentos.credorSemNome') }}
+                <span class="secundario">({{ a.credor }})</span>
+              </td>
+              <td>{{ t(`financeiro.adiantamentos.${a.tipoCredor}`) }}</td>
+              <td>{{ data(a.emissao) }}</td>
+              <td>{{ a.referente }}</td>
+              <td>{{ reais(a.valor) }}</td>
+              <td>{{ reais(a.compensado) }}</td>
+              <td>{{ reais(a.saldo) }}</td>
+              <td>{{ rotuloSituacao(a.situacao) }}</td>
+              <td>{{ a.aprovacoes }}/{{ a.exigidas }}</td>
+              <td>
+                <button
+                  v-if="a.situacao === 'aberto' && pode('aprovarAdiantamento')"
+                  type="button"
+                  :disabled="gravando"
+                  :data-testid="`ad-aprovar-${a.id}`"
+                  @click="aprovar(a.id)"
+                >
+                  {{ t('financeiro.adiantamentos.aprovar') }}
+                </button>
+                <button
+                  v-if="a.situacao === 'aprovado' && pode('pagarAdiantamento')"
+                  type="button"
+                  :disabled="gravando"
+                  :data-testid="`ad-pagar-${a.id}`"
+                  @click="pagar(a.id)"
+                >
+                  {{ t('financeiro.adiantamentos.pagar') }}
+                </button>
+                <button
+                  v-if="a.saldo > 0 && pode('compensarAdiantamento')"
+                  type="button"
+                  :aria-expanded="aberto === a.id"
+                  :data-testid="`ad-usar-${a.id}`"
+                  @click="abrir(a.id)"
+                >
+                  {{ t('financeiro.adiantamentos.compensar') }}
+                </button>
+              </td>
+            </tr>
+            <tr v-if="aberto === a.id">
+              <td colspan="11" :data-testid="`ad-painel-${a.id}`">
+                <p>{{ t('financeiro.adiantamentos.titulosDoCredor') }}</p>
+                <ul v-if="abertos.length" data-testid="ad-titulos">
+                  <li v-for="x in abertos" :key="x.id">
+                    {{ x.documento }}/{{ x.parcela }} · {{ data(x.vencimento) }} ·
+                    {{ reais(x.valor - x.pago) }}
+                    <button
+                      type="button"
+                      :disabled="gravando"
+                      :data-testid="`ad-compensar-${x.id}`"
+                      @click="compensar(a.id, x.id, x.valor - x.pago)"
+                    >
+                      {{ t('financeiro.adiantamentos.compensar') }} {{ reais(sugerido(x.valor - x.pago)) }}
+                    </button>
+                  </li>
+                </ul>
+                <p v-else-if="!titulos.isLoading.value">{{ t('financeiro.adiantamentos.semTitulos') }}</p>
+                <fieldset class="filtros">
+                  <legend>{{ t('financeiro.adiantamentos.devolver') }}</legend>
+                  <SanteSelecao
+                    v-model="uso.conta"
+                    :rotulo="t('financeiro.conta')"
+                    :opcoes="contas"
+                    data-testid="ad-dev-conta"
+                  />
+                  <label class="campo">
+                    {{ t('financeiro.valor') }}
+                    <input
+                      v-model="uso.valor"
+                      type="number"
+                      min="0.01"
+                      :max="a.saldo"
+                      step="0.01"
+                      data-testid="ad-dev-valor"
+                    />
+                  </label>
+                  <label class="campo">
+                    {{ t('financeiro.adiantamentos.motivo') }}
+                    <input v-model="uso.motivo" maxlength="250" data-testid="ad-dev-motivo" />
+                  </label>
                   <button
                     type="button"
-                    :disabled="gravando"
-                    :data-testid="`ad-compensar-${x.id}`"
-                    @click="compensar(a.id, x.id, x.valor - x.pago)"
+                    :disabled="
+                      gravando ||
+                      !uso.motivo.trim() ||
+                      !(Number(uso.valor) > 0) ||
+                      Number(uso.valor) > a.saldo
+                    "
+                    data-testid="ad-devolver"
+                    @click="devolver(a.id)"
                   >
-                    {{ t('financeiro.adiantamentos.compensar') }} {{ reais(sugerido(x.valor - x.pago)) }}
+                    {{ t('financeiro.adiantamentos.devolver') }}
                   </button>
-                </li>
-              </ul>
-              <p v-else-if="!titulos.isLoading.value">{{ t('financeiro.adiantamentos.semTitulos') }}</p>
-              <fieldset class="filtros">
-                <legend>{{ t('financeiro.adiantamentos.devolver') }}</legend>
-                <SanteSelecao
-                  v-model="uso.conta"
-                  :rotulo="t('financeiro.conta')"
-                  :opcoes="contas"
-                  data-testid="ad-dev-conta"
-                />
-                <label class="campo">
-                  {{ t('financeiro.valor') }}
-                  <input
-                    v-model="uso.valor"
-                    type="number"
-                    min="0.01"
-                    :max="a.saldo"
-                    step="0.01"
-                    data-testid="ad-dev-valor"
-                  />
-                </label>
-                <label class="campo">
-                  {{ t('financeiro.adiantamentos.motivo') }}
-                  <input v-model="uso.motivo" maxlength="250" data-testid="ad-dev-motivo" />
-                </label>
-                <button
-                  type="button"
-                  :disabled="
-                    gravando || !uso.motivo.trim() || !(Number(uso.valor) > 0) || Number(uso.valor) > a.saldo
-                  "
-                  data-testid="ad-devolver"
-                  @click="devolver(a.id)"
-                >
-                  {{ t('financeiro.adiantamentos.devolver') }}
-                </button>
-              </fieldset>
-            </td>
-          </tr>
-        </template>
-      </tbody>
-    </table>
+                </fieldset>
+              </td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
     <p v-else>{{ t('financeiro.nenhum') }}</p>
   </section>
 </template>

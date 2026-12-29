@@ -956,7 +956,10 @@ export class PortaCatalogoSadtPropria {
     return this.ler(c, async (l) => {
       const r: Record<string, { id: number; nome: string }[]> = {};
       for (const [k, sql] of Object.entries(fontes))
-        r[k] = (await l.consultar(sql, [])).map((x) => ({ id: Number(x['id']), nome: String(x['nome']) }));
+        r[k] = (await l.consultar(sql, [], { teto: 20_000 })).map((x) => ({
+          id: Number(x['id']),
+          nome: String(x['nome']),
+        }));
       return r;
     });
   }

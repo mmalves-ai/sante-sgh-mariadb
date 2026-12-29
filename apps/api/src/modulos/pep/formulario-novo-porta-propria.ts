@@ -288,6 +288,7 @@ async function camposMigrados(l: Leitor, ids: readonly number[]): Promise<Map<nu
       WHERE c.modelo_documento_versao_id IN (${marcas}) AND c.excluido_em IS NULL
       ORDER BY c.modelo_documento_versao_id, c.sequencia, c.id`,
     [...ids],
+    { teto: 100_000 },
   );
   const opcoes = await l.consultar(
     `SELECT o.modelo_campo_id AS campo, o.codigo, o.rotulo, o.pontuacao
@@ -296,6 +297,7 @@ async function camposMigrados(l: Leitor, ids: readonly number[]): Promise<Map<nu
         AND o.excluido_em IS NULL AND o.ativo
       ORDER BY o.modelo_campo_id, o.sequencia, o.id`,
     [...ids],
+    { teto: 100_000 },
   );
   const porCampo = new Map<number, CampoMigrado['opcoes'][number][]>();
   for (const o of opcoes) {

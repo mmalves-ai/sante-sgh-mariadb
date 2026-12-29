@@ -221,6 +221,7 @@ export class DocumentosPropriaExames {
       const ls = await l.consultar(
         `${DocumentosPropriaExames.SQL_EXAME} AND ex.id IN (${marcadores(validos.length)}) ORDER BY ex.nome, ex.id`,
         validos,
+        { teto: Math.max(1_000, validos.length) },
       );
       return ls.map((x) => DocumentosPropriaExames.exameLido(x));
     });
@@ -234,7 +235,7 @@ export class DocumentosPropriaExames {
            FROM kit_exame k
            LEFT JOIN kit_exame_item i ON i.kit_exame_id = k.id AND i.excluido_em IS NULL
           WHERE k.ativo = TRUE AND k.disponivel_prontuario = TRUE AND k.excluido_em IS NULL
-          ORDER BY k.nome, k.id, i.sequencia`,
+          ORDER BY k.nome, k.id, i.sequencia LIMIT 50000`,
       );
       const kits = new Map<number, { id: number; nome: string; exames: number[] }>();
       for (const x of ls) {

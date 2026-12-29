@@ -68,6 +68,25 @@ export function criarAbility(regras: readonly RegraSgh[]): AbilitySgh {
   return createMongoAbility([...regras]);
 }
 
+const abilitiesDaLista = new WeakMap<readonly string[], { escopos: string; ability: AbilitySgh }>();
+
+/**
+ * A ability da sessão, montada uma vez por lista de permissões (a autorização em cache devolve sempre a mesma lista) e
+ * refeita se os escopos mudarem. O administrador da plataforma tem mais de 8 mil permissões: montar as regras a cada
+ * requisição e a cada batida dos canais de eventos ocupava a API inteira e guardava ~5 MB por canal aberto.
+ */
+export function abilityDaSessao(
+  permissoes: readonly string[],
+  escopos: EscoposSessao | null | undefined,
+): AbilitySgh {
+  const chave = JSON.stringify(escopos ?? null);
+  const pronta = abilitiesDaLista.get(permissoes);
+  if (pronta?.escopos === chave) return pronta.ability;
+  const ability = criarAbility(regrasDeAcesso(permissoes, escopos));
+  abilitiesDaLista.set(permissoes, { escopos: chave, ability });
+  return ability;
+}
+
 /** Atributos do registro para as condições (valores comparados como texto, como vêm do legado). */
 export type RegistroComEscopo = Readonly<Record<string, string | number | null | undefined>>;
 

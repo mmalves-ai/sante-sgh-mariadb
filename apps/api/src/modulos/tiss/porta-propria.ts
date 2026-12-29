@@ -830,7 +830,7 @@ export class PortaTissPropria implements PortaTiss {
          LEFT JOIN usuario ur ON ur.id = fc.reaberto_por_usuario_id
         WHERE ch.estabelecimento_id = ? AND ch.excluido_em IS NULL AND ch.situacao <> 'cancelada'${where}
         GROUP BY ch.fonte_pagadora_id, fp.nome, ch.competencia
-        ORDER BY ch.competencia DESC, fp.nome`,
+        ORDER BY ch.competencia DESC, fp.nome LIMIT 50000`,
       [est, ...p],
     );
     return linhas.map((r) => {
@@ -1247,7 +1247,8 @@ export class PortaTissPropria implements PortaTiss {
         (
           await l.consultar<Linha>(
             `SELECT ch.id, u.login FROM conta_hospitalar ch LEFT JOIN usuario u ON u.id = ch.fechada_por_usuario_id
-              WHERE ch.estabelecimento_id = ? AND ch.competencia >= ? AND ch.competencia <= ? AND ch.excluido_em IS NULL`,
+              WHERE ch.estabelecimento_id = ? AND ch.competencia >= ? AND ch.competencia <= ? AND ch.excluido_em IS NULL
+              LIMIT 200000`,
             [est, `${f.de.slice(0, 7)}-01`, `${f.ate.slice(0, 7)}-01`],
           )
         ).map((r) => [n(r['id']), texto(r['login'])]),

@@ -19,10 +19,19 @@ import { comRastro } from './telemetria.js';
 export type Linha = Record<string, unknown>;
 
 export interface OpcoesConsulta {
-  /** Padrão: SGH_CONSULTA_TETO_LINHAS. Passar do teto é erro (pagine no servidor). */
+  /**
+   * Padrão: SGH_CONSULTA_TETO_LINHAS, ou o LIMIT escrito no fim da própria consulta, se for maior. Passar do teto é
+   * erro (pagine no servidor).
+   */
   readonly teto?: number;
   /** Padrão: SGH_CONSULTA_TEMPO_MS. */
   readonly tempoMaximoMs?: number;
+}
+
+/** O LIMIT escrito no fim da consulta (`LIMIT 2000`, `LIMIT 50 OFFSET 100`); 0 se não há ou se vem por parâmetro. */
+export function limiteDeclarado(sql: string): number {
+  const m = /\bLIMIT\s+(\d+)(?:\s+OFFSET\s+(?:\d+|\?))?\s*;?\s*$/i.exec(sql);
+  return m ? Number(m[1]) : 0;
 }
 
 export interface Leitor {
@@ -132,7 +141,7 @@ function leitorSobre(conexao: ConexaoBanco, config: ConfiguracaoNucleo, cliente:
     opcoes: OpcoesConsulta = {},
   ): Promise<T[]> => {
     conferirSqlLeitura(sql);
-    const teto = opcoes.teto ?? config.tetoLinhas;
+    const teto = opcoes.teto ?? Math.max(config.tetoLinhas, limiteDeclarado(sql));
     const tempo = opcoes.tempoMaximoMs ?? config.tempoConsultaMs;
     try {
       const r = await comRastro(
@@ -198,7 +207,7 @@ function escritorSobre(conexao: ConexaoBanco, config: ConfiguracaoNucleo, client
       opcoes: OpcoesConsulta = {},
     ) {
       conferirSqlLeitura(sql);
-      const teto = opcoes.teto ?? config.tetoLinhas;
+      const teto = opcoes.teto ?? Math.max(config.tetoLinhas, limiteDeclarado(sql));
       const r = linhasDe(
         await comRastro(
           { cliente, sql, parametros: parametros.length },

@@ -1,6 +1,7 @@
 import { ESCOPOS_SEM_RESTRICAO } from '@sgh/contratos';
 import { describe, expect, it } from 'vitest';
 import {
+  abilityDaSessao,
   criarAbility,
   escoposDaPermissao,
   filtroDeEscopo,
@@ -40,5 +41,20 @@ describe('CASL: as mesmas regras no servidor e na tela (regra 5)', () => {
       },
     );
     expect(filtroDeEscopo('pep.evolucao.ler', undefined)).toEqual({ unidade: null });
+  });
+});
+
+describe('abilityDaSessao', () => {
+  const lista = ['pep.evolucao.ler', 'faturamento.conta.ler'];
+  it('a mesma lista com os mesmos escopos devolve a mesma ability; outro escopo ou outra lista refaz', () => {
+    const livre = abilityDaSessao(lista, null);
+    expect(abilityDaSessao(lista, null)).toBe(livre);
+    const escopos = { convenios: ['7'] } as never;
+    const restrita = abilityDaSessao(lista, escopos);
+    expect(restrita).not.toBe(livre);
+    expect(pode(restrita, 'faturamento.conta.ler', { convenio: 8 })).toBe(false);
+    expect(pode(abilityDaSessao(lista, null), 'faturamento.conta.ler', { convenio: 8 })).toBe(true);
+    // permissão retirada: a autorização nova traz outra lista, e a permissão some
+    expect(pode(abilityDaSessao(['pep.evolucao.ler'], null), 'faturamento.conta.ler')).toBe(false);
   });
 });

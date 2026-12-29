@@ -463,13 +463,24 @@ export class PortaDocumentosPropria implements PortaDocumentos {
     if (!login) return Promise.resolve([]);
     return this.ler(c, 'pendencias', async (l, est) => {
       const ls = await l.consultar(
-        `${SQL_DOCUMENTOS} AND ${SQL_LOGIN_DO_AUTOR} = ? AND s.categoria IN (${marcadores(CATEGORIAS_ASSINAVEIS.length)})
+        // Os candidatos saem dos índices (documentos do profissional do login ou criados por ele): sem isto, a autoria era
+        // calculada para cada documento do hospital e a leitura esgotava o tempo com o acervo migrado.
+        `${SQL_DOCUMENTOS}
+            AND dp.id IN (SELECT c.id FROM (
+                  SELECT d1.id FROM usuario u1 JOIN usuario_vinculo_profissional v1 ON v1.usuario_id = u1.id
+                    JOIN documento_prontuario d1 ON d1.profissional_id = v1.profissional_id
+                   WHERE u1.login = ?
+                  UNION
+                  SELECT e1.documento_prontuario_id FROM usuario u2 JOIN documento_prontuario_evento e1
+                      ON e1.usuario_id = u2.id AND e1.acao = 'criacao'
+                   WHERE u2.login = ?) c)
+            AND ${SQL_LOGIN_DO_AUTOR} = ? AND s.categoria IN (${marcadores(CATEGORIAS_ASSINAVEIS.length)})
             AND (da.id IS NULL OR da.concluido_em IS NULL)
             AND NOT EXISTS (SELECT 1 FROM documento_prontuario_evento ev
                              WHERE ev.documento_prontuario_id = dp.id AND ev.acao = 'assinatura'
                                AND (ev.profissional_id IS NULL OR ev.profissional_id = dp.profissional_id))
           ORDER BY dp.lancado_em, dp.id LIMIT ${TETO_DOCUMENTOS}`,
-        [est.id, login, ...CATEGORIAS_ASSINAVEIS],
+        [est.id, login, login, login, ...CATEGORIAS_ASSINAVEIS],
       );
       return ls.map((x) => documentoLido(x, est.fuso));
     });
