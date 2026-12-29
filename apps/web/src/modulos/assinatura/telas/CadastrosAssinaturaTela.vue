@@ -1,10 +1,9 @@
 <script setup lang="ts">
 // OIDs, tipos de certificado e formas de assinatura (M49, etapa 3; item `Administração > Assinatura digital > OIDs,
-// tipos de certificado e formas de assinatura`; `documento.cadastro.ler` / `.editar`): o CRUD genérico do M08 dos sete
-// cadastros (OIDs ICP-Brasil e tipos de OID, tipos de certificado; formas de assinatura SafeWeb e Vidaas, situações da
-// autorização e tipos de atendimento dos provedores em nuvem) e, em consulta, as formas de assinatura ICP-Brasil (AD-RB e
-// AD-RT). As gravações vão pela receita genérica (uma assinatura por declaração); as ações aparecem só com a permissão
-// de cada cadastro e o servidor confere de novo.
+// tipos de certificado e formas de assinatura`; `documento.cadastro.ler` / `.editar`): o CRUD genérico dos cadastros que o
+// banco tem (OIDs ICP-Brasil e tipos de certificado) e, em consulta, a política de assinatura ICP-Brasil. As formas e as
+// situações dos provedores em nuvem são códigos das APIs deles e moram no conector de cada provedor, não em cadastro. As
+// ações aparecem só com a permissão de cada cadastro e o servidor confere de novo.
 import { useI18n } from 'vue-i18n';
 import GrupoDominiosTela from '../../config/telas/GrupoDominiosTela.vue';
 

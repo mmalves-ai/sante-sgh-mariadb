@@ -34,6 +34,7 @@ function fonte(resposta: (sql: string, p: readonly unknown[]) => Linha[]) {
   const leituras = new LeiturasPortalProprias({
     ler: (_c, fn) => fn(l),
     estabelecimento: () => Promise.resolve(EST),
+    fuso: () => Promise.resolve('America/Sao_Paulo'),
   });
   return { leituras, chamadas };
 }
@@ -125,6 +126,16 @@ describe('leituras próprias do portal: linhas → contrato', () => {
 });
 
 describe('leituras próprias do portal: consultas', () => {
+  it('relatório de acessos: os dias são os do hospital, no instante em UTC que a trilha guarda', async () => {
+    const { leituras, chamadas } = fonte(() => []);
+    await leituras.leituras(C, 1, ['portal.documento.visto'], '2026-12-28', '2026-12-28');
+    // A leitura das 21 h às 24 h do dia 28 (dia 29 em UTC) entra; a das 21 h às 24 h do dia 27, não.
+    expect(chamadas[0]!.p.slice(1, 3)).toEqual([
+      new Date('2026-12-28T03:00:00Z'),
+      new Date('2026-12-29T03:00:00Z'),
+    ]);
+  });
+
   it('toda consulta filtra o estabelecimento da sessão', async () => {
     const { leituras, chamadas } = fonte(() => []);
     await leituras.conta(C, 1);

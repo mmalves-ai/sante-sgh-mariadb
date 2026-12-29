@@ -12,6 +12,7 @@
 // Melhoria: a página da fila de vínculos e a dos documentos são cortadas no banco (LIMIT do teto + 1), não na memória.
 // Melhoria: o situação "expirada" da troca do e-mail (o modelo próprio a tem) chega ao domínio como cancelada.
 import type { Leitor, Linha } from '@sgh/nucleo';
+import { comecoDoDia, diaSeguinte } from '../administracao/fuso-hospital.js';
 import type { ContextoPortal, DominiosConsentimento } from './porta.js';
 import {
   DOMINIOS_CONSENTIMENTO_PROPRIO,
@@ -40,10 +41,12 @@ import {
   type VinculoPortal,
 } from './tipos.js';
 
-/** O que as leituras usam da porta própria: o leitor do cliente e o id do estabelecimento da sessão. */
+/** O que as leituras usam da porta própria: o leitor do cliente, o id e o fuso do estabelecimento da sessão. */
 export interface FonteLeituraPortal {
   ler<T>(c: ContextoPortal, fn: (l: Leitor) => Promise<T>): Promise<T>;
   estabelecimento(c: ContextoPortal): Promise<number>;
+  /** O fuso do cadastro do estabelecimento da sessão (os dias pedidos pela tela são os do hospital). */
+  fuso(c: ContextoPortal): Promise<string>;
 }
 
 /** Documentos do portal por página (o mesmo corte da porta de memória). */
@@ -632,6 +635,8 @@ export class LeiturasPortalProprias {
       "COALESCE(JSON_VALUE(t.dados_depois, '$.evento'), JSON_VALUE(t.dados_depois, '$.dados.evento'))";
     const pac =
       "COALESCE(JSON_VALUE(t.dados_depois, '$.paciente'), JSON_VALUE(t.dados_depois, '$.dados.paciente'))";
+    // Os dias são os do hospital; a trilha guarda o instante em UTC (a leitura das 21 h em diante é do mesmo dia).
+    const fuso = await this.fonte.fuso(c);
     const r = await this.comEst(c, (l, est) =>
       l.consultar(
         `SELECT t.ocorrido_em, ${evento} AS evento,
@@ -640,11 +645,11 @@ export class LeiturasPortalProprias {
                 COALESCE(JSON_VALUE(t.dados_depois, '$.dados.idAlvo'), JSON_VALUE(t.dados_depois, '$.idAlvo'),
                          CAST(t.entidade_id AS CHAR)) AS id_alvo
            FROM trilha_auditoria t LEFT JOIN usuario u ON u.id = t.usuario_id
-          WHERE t.estabelecimento_id = ? AND t.ocorrido_em >= ? AND t.ocorrido_em < ? + INTERVAL 1 DAY
+          WHERE t.estabelecimento_id = ? AND t.ocorrido_em >= ? AND t.ocorrido_em < ?
             AND ${evento} IN (${marcas(eventos.length)}) AND ${pac} = ?
           ORDER BY t.ocorrido_em, t.id
           LIMIT ${TETO_LEITURAS + 1}`,
-        [est, de.slice(0, 10), ate.slice(0, 10), ...eventos, String(paciente)],
+        [est, comecoDoDia(de, fuso), comecoDoDia(diaSeguinte(ate), fuso), ...eventos, String(paciente)],
         { teto: TETO_LEITURAS + 1 },
       ),
     );

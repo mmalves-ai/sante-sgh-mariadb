@@ -22,6 +22,7 @@ import type { ContextoPorta, PortaCadastro } from '../../cadastro/porta.js';
 import { PortaDocumentosMemoria } from '../../pep/documentos-porta-memoria.js';
 import { type ContextoModulo, REGISTRO_MODULOS } from '../../registro.js';
 import { PortaSadtMemoria } from '../../sadt/porta-memoria.js';
+import { relogioNoFuso } from '../../exames/relogio.js';
 import { moduloPortalPaciente } from '../modulo.js';
 import { GatewaySimulado } from './gateway.js';
 import { SERVICO_AGENDA_PORTAL } from './portal-agenda.controller.js';
@@ -925,10 +926,7 @@ describe('W0-10: tesouraria das cobranças do portal', () => {
     usuario: null,
     correlacao: 'teste',
   };
-  const hoje = () => {
-    const d = new Date();
-    return d.toISOString().slice(0, 10);
-  };
+  const hoje = () => relogioNoFuso().hoje;
   async function pago(marcacao: number, valor = 150): Promise<string> {
     const transacao = `SIM-W010-${marcacao}`;
     const { id } = await agendaOnline.gravar(

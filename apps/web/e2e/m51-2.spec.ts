@@ -2,8 +2,8 @@
 // recusado pela API (não há mais chave de liberação, ADR 0002); o administrador registra o cabeçalho do BPA; o faturista abre a competência BPA, roda a crítica (o validador de compatibilidade e
 // a ficha sem equivalente SIGTAP), registra o equivalente, roda de novo (0 bloqueante), gera o BPA (BPA-C e BPA-I), baixa
 // o arquivo conferindo o hash e o cabeçalho do BPA-Mag, vê as linhas sem dado pessoal, com o filtro por tipo; o aviso do
-// leiaute não conferido aparece. Os médicos solicitantes SUS: o CRUD genérico do FAMEDSOL (o CPF com dígito errado é
-// recusado; o válido entra) e a consulta ao cadastro geral. axe sem violação séria em cada
+// leiaute não conferido aparece. Os médicos solicitantes SUS: a consulta ao cadastro geral e a inclusão no
+// cadastro de profissionais (o CPF com dígito errado é recusado; o válido entra). axe sem violação séria em cada
 // estado; nenhuma requisição externa. Sessão real sobre a fonte sintética e a porta em MEMÓRIA (massa sintética).
 import { createHash } from 'node:crypto';
 import { expect, type Page, test } from '@playwright/test';
@@ -169,7 +169,7 @@ test.describe('@M51.2 Faturamento SUS: BPA, validador de compatibilidade e solic
     expect(externas).toEqual([]);
   });
 
-  test('médicos solicitantes SUS: CRUD do cadastro (CPF conferido pelo dígito) e o cadastro geral', async ({
+  test('médicos solicitantes SUS: o cadastro geral e a inclusão no cadastro de profissionais (CPF conferido pelo dígito)', async ({
     page,
   }) => {
     const externas = vigiarExternas(page);
@@ -188,23 +188,34 @@ test.describe('@M51.2 Faturamento SUS: BPA, validador de compatibilidade e solic
     );
     await expect(geral.getByTestId('tabela-solicitantes-geral').locator('tbody tr')).toHaveCount(2);
 
-    // O CRUD genérico do FAMEDSOL: o CPF com dígito errado é recusado; o sintético válido entra.
-    await page.getByTestId('dominio-faturamento.susSolicitante').click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Médicos solicitantes SUS' })).toBeVisible();
+    // O solicitante SUS é o médico do cadastro de profissionais: o faturista, que não o abre, lê a quem pedir.
+    await expect(page.getByTestId('solicitantes-onde-cadastrar')).toContainText('cadastro de profissionais');
+    await expect(page.getByTestId('solicitantes-abrir-cadastro')).toHaveCount(0);
+
+    // Quem cuida do cadastro inclui o médico: o CPF com dígito errado é recusado; o sintético válido entra.
+    await entrar(page, 'SINT.ADMIN');
+    await page.goto('/cadastros/profissionais');
     const cpf = cpfSintetico();
     const errado = `${cpf.slice(0, 10)}${(Number(cpf[10]) + 1) % 10}`;
     const nome = `MEDICO SOLICITANTE SINTETICO E2E ${cpf.slice(3, 9)}`;
-    await page.getByTestId('botao-incluir').click();
-    const form = page.getByTestId('form-dominio');
-    await form.getByLabel('CPF').fill(errado);
-    await form.getByLabel('Nome').fill(nome);
-    await form.getByTestId('botao-salvar').click();
-    await expect(form.getByRole('alert')).toBeVisible();
-    await form.getByLabel('CPF').fill(cpf);
-    await form.getByTestId('botao-salvar').click();
-    await expect(page.getByTestId('mensagem-dominio')).toContainText('Incluído com o código');
-    await expect(page.getByTestId('tabela-dominio')).toContainText(nome);
+    await page.getByTestId('novo-profissional-abrir').click();
+    await page.getByTestId('np-nome').fill(nome);
+    await page.getByTestId('np-cpf').fill(errado);
+    await page.getByTestId('np-numero').fill(cpf.slice(3, 9));
+    await escolher(page.getByTestId('np-uf'), 'RJ');
+    await escolher(page.getByTestId('np-cbo'), { rotulo: /225125/ });
+    await page.getByTestId('np-gravar').click();
+    await expect(page.getByTestId('np-recusa')).toContainText('CPF');
+    await page.getByTestId('np-cpf').fill(cpf);
+    await page.getByTestId('np-gravar').click();
+    await expect(page).toHaveURL(/\/cadastros\/profissionais\/\d+$/);
+    await expect(page.getByTestId('perfil-profissional')).toContainText(nome);
     await semViolacaoAxe(page, 'Médico solicitante incluído');
+    // A lista do cadastro o traz pelo nome.
+    await page.goto('/cadastros/profissionais');
+    await page.getByTestId('termo-profissional').fill(nome);
+    await page.getByTestId('botao-buscar-profissional').click();
+    await expect(page.getByTestId('tabela-profissionais')).toContainText(nome);
     expect(externas).toEqual([]);
   });
 });

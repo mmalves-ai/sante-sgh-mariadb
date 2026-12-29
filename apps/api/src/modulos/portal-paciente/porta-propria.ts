@@ -38,6 +38,7 @@ import {
   type PortaPortalPaciente,
   type TrilhaDaGravacao,
 } from './porta.js';
+import { FUSO_PADRAO } from '../administracao/fuso-hospital.js';
 import { lerFeriadosDoPeriodo } from '../agenda/dias-sem-expediente-leitor.js';
 import { erroDeDominio, gravadorGravacaoPropria, TABELAS_GRAVACAO_PORTAL } from './porta-propria-gravacao.js';
 import { LeiturasPortalProprias } from './porta-propria-leitura.js';
@@ -123,11 +124,12 @@ const entradaGravacao = z.object({ correlacao: z.string().min(1).max(64) }).stri
 export class PortaPortalPropria implements PortaPortalPaciente {
   readonly destino = 'banco' as const;
   private readonly executor: Executor;
-  private readonly estabelecimentos = new Map<string, number>();
+  private readonly estabelecimentos = new Map<string, { id: number; fuso: string }>();
   /** As leituras de conta, vínculo, consentimento, documento e cópia (porta-propria-leitura.ts). */
   private readonly leiturasProprias = new LeiturasPortalProprias({
     ler: (c, fn) => this.ler(c, fn),
     estabelecimento: (c) => this.estabelecimento(c),
+    fuso: async (c) => (await this.dadosDoEstabelecimento(c)).fuso,
   });
 
   constructor(
@@ -145,13 +147,18 @@ export class PortaPortalPropria implements PortaPortalPaciente {
 
   /** O id do estabelecimento pelo código da sessão (guardado por código; estabelecimento inexistente: 404). */
   async estabelecimento(c: ContextoPortal): Promise<number> {
+    return (await this.dadosDoEstabelecimento(c)).id;
+  }
+
+  private async dadosDoEstabelecimento(c: ContextoPortal): Promise<{ id: number; fuso: string }> {
     const chave = `${c.rede}:${c.hospital}`;
     const guardado = this.estabelecimentos.get(chave);
     if (guardado) return guardado;
     const l = await this.ler(c, (x) =>
-      x.uma<{ id: number }>('SELECT id FROM estabelecimento WHERE codigo = ? AND excluido_em IS NULL', [
-        c.hospital,
-      ]),
+      x.uma<{ id: number; fuso_horario: string | null }>(
+        'SELECT id, fuso_horario FROM estabelecimento WHERE codigo = ? AND excluido_em IS NULL',
+        [c.hospital],
+      ),
     );
     if (!l)
       throw new ErroOperacao(
@@ -160,8 +167,9 @@ export class PortaPortalPropria implements PortaPortalPaciente {
         'Estabelecimento inexistente',
         'O estabelecimento da sessão não existe neste cliente.',
       );
-    this.estabelecimentos.set(chave, num(l.id));
-    return num(l.id);
+    const e = { id: num(l.id), fuso: l.fuso_horario || FUSO_PADRAO };
+    this.estabelecimentos.set(chave, e);
+    return e;
   }
 
   async contexto(c: ContextoPortal): Promise<ContextoPortalNucleo> {

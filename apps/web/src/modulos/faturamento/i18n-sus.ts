@@ -424,7 +424,12 @@ export const mensagensSus = {
   solicitantes: {
     titulo: 'Médicos solicitantes SUS',
     explicacao:
-      'Os médicos que solicitam procedimentos SUS (laudos de APAC e AIH): CPF, nome, CNS e CRM. O cadastro geral de solicitantes ajuda a conferir o número do conselho antes de incluir.',
+      'Os médicos que solicitam procedimentos SUS (laudos de APAC e AIH): CPF, nome, CNS e CRM. São os médicos do cadastro de profissionais: consulte aqui se o médico já está cadastrado, pelo CRM ou pelo nome.',
+    cadastroOnde:
+      'Para incluir um médico ou corrigir CPF, nome, CNS ou CRM, use o cadastro de profissionais.',
+    cadastroAbrir: 'Abrir o cadastro de profissionais',
+    cadastroSemAcesso:
+      'O seu perfil não abre o cadastro de profissionais: peça a inclusão ou a correção a quem cuida desse cadastro.',
     cadastroGeral: 'Consultar o cadastro geral de solicitantes',
     termo: 'Número do conselho ou nome',
     buscar: 'Buscar',

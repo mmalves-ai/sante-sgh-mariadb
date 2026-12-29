@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { type ContextoOperacao, definirOperacao, type Escritor, NucleoProprio } from '@sgh/nucleo';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
+import { relogioNoFuso } from '../exames/relogio.js';
 import type { ContextoPortal, GravadorPortal } from './porta.js';
 import {
   type EscritaPortal,
@@ -85,6 +86,7 @@ describe.skipIf(SEM_BANCO)(`leituras próprias do portal do paciente (MariaDB, c
   const leituras = new LeiturasPortalProprias({
     ler: (c, fn) => nucleo.lerSomente({ cliente: c.rede, correlacao: 'teste-portal-leituras' }, fn),
     estabelecimento: (c) => Promise.resolve(ests.get(c.hospital) ?? 0),
+    fuso: () => Promise.resolve('America/Sao_Paulo'),
   });
   const massa = {
     conta: 0,
@@ -459,8 +461,8 @@ describe.skipIf(SEM_BANCO)(`leituras próprias do portal do paciente (MariaDB, c
       itens: [],
       haMais: false,
     });
-    const hoje = new Date().toISOString().slice(0, 10);
-    const de = massa.inicio.toISOString().slice(0, 10);
+    const hoje = relogioNoFuso().hoje;
+    const de = relogioNoFuso(undefined, massa.inicio).hoje;
     const r = await leituras.leituras(C, pac[0]!, ['portal.documento.visto'], de, hoje);
     expect(r.haMais).toBe(false);
     expect(r.itens.map((l) => [l.evento, l.usuario, l.idAlvo])).toEqual([

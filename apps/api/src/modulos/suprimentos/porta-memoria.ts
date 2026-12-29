@@ -87,6 +87,7 @@ import {
 } from '@sgh/dominio-suprimentos';
 import { type ContextoOperacao, ErroOperacao, recusa } from '@sgh/nucleo';
 import type { LiberacaoGravacao } from '../exames/public-api.js';
+import { relogioNoFuso } from '../exames/relogio.js';
 import { chaveMemoria, type FonteEstadoOperacao, loginDaOperacao, operacaoSuprimentos } from './operacoes.js';
 import {
   contagemAgregada,
@@ -316,15 +317,10 @@ const ESCOPOS: Readonly<
   'SINT.ENFERMEIRO': { locais: { 15: ['R'] }, centros: [101, 102], flags: [] },
 };
 
-const hojeIso = (): string => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
+// O dia e a hora do hospital, como a porta do banco (o servidor roda em UTC: das 21 h às 24 h já é o dia seguinte).
+const hojeIso = (): string => relogioNoFuso().hoje;
 const agora = (): string => new Date().toISOString();
-const horaAgora = (): string => {
-  const d = new Date();
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-};
+const horaAgora = (): string => relogioNoFuso().hora;
 const somarDias = (iso: string, dias: number): string => {
   const d = new Date(`${iso}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + dias);

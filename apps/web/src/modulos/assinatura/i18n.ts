@@ -230,9 +230,9 @@ export const mensagensAssinatura = {
     formasProvedor: 'Formas de assinatura do provedor',
     semCorrespondencia: 'Sem forma ICP correspondente',
     subtitulo:
-      'Os OIDs ICP-Brasil que o sistema lê no certificado (CPF, registro em conselho), os tipos de certificado e, dos provedores em nuvem, as formas de assinatura, as situações da autorização e os tipos de atendimento.',
+      'Os OIDs ICP-Brasil (os códigos que dizem que dado o certificado traz, como o CPF e o registro em conselho), os tipos de certificado aceitos e, só para consulta, as políticas de assinatura.',
     ajuda:
-      'Consulta por padrão. Inclua um OID quando sair uma versão nova da lista de OIDs da ICP-Brasil; nos demais, só o nome e o vínculo com a forma ICP-Brasil se alteram (os códigos são os dos provedores).',
+      'Inclua um OID quando sair uma versão nova da lista de OIDs da ICP-Brasil. Os códigos dos provedores em nuvem já vêm prontos no sistema: a escolha do provedor fica em Provedores de certificado em nuvem.',
     links: 'Veja também',
     politica: 'Política de assinatura por tipo de documento',
     provedores: 'Provedores de certificado em nuvem',

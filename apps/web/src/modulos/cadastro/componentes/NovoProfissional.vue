@@ -64,6 +64,17 @@ const siglas = computed(() => [
     .map((s) => ({ valor: s.valor, rotulo: s.rotulo })),
 ]);
 
+/** O nome, na tela, de cada campo que o servidor recusou ("cpf", "registro.uf"): sem isto ficava só "Confira os campos". */
+function camposRecusados(problema: unknown): string {
+  const campos = (problema as { campos?: unknown }).campos;
+  if (!Array.isArray(campos)) return '';
+  const nomes = campos
+    .map((c) => String(c).split('.').pop() ?? '')
+    .filter((c) => c in f.value)
+    .map((c) => t(`cadastro.profissionais.edicao.${c}`));
+  return nomes.length ? `${[...new Set(nomes)].join(', ')}.` : '';
+}
+
 async function gravar(): Promise<void> {
   if (gravando.value) return;
   recusa.value = null;
@@ -100,7 +111,9 @@ async function gravar(): Promise<void> {
   } catch (e) {
     const tipo = e instanceof ErroApi && e.problema ? tipoDoProblema(e.problema) : null;
     if ((tipo === 'recusa-de-negocio' || tipo === 'entrada-invalida') && e instanceof ErroApi && e.problema)
-      recusa.value = e.problema.detail ?? e.problema.title ?? '';
+      recusa.value = [e.problema.detail ?? e.problema.title ?? '', camposRecusados(e.problema)]
+        .filter(Boolean)
+        .join(' ');
     else erro.value = e;
   } finally {
     gravando.value = false;

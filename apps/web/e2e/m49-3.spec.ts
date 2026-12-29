@@ -194,26 +194,24 @@ test.describe('assinatura ICP-Brasil, etapa 3: verificador público, cadastros e
       await expect(linha.locator('[data-coluna="nao-encontrado"]')).toHaveText(/[1-9]/);
       await semViolacaoAxe(admin, '/portais/verificador');
 
-      // Os cadastros da assinatura digital: os OIDs e as formas dos provedores no CRUD genérico embutido.
+      // Os cadastros da assinatura digital que o banco tem (OIDs e tipos de certificado) no CRUD genérico embutido, com a
+      // política de assinatura em consulta. Os códigos dos provedores em nuvem moram no conector, não em cadastro.
       await admin.goto('/administracao/assinatura/oids');
       await expect(admin.getByTestId('tela-cadastros-assinatura')).toBeVisible();
       await expect(admin.getByTestId('grupo-dominios-assinaturaCadastros')).toBeVisible();
       const lista = await abrirCombo(admin.getByTestId('grupo-escolha'));
       for (const rotulo of [
         'OIDs ICP-Brasil',
-        'Tipos de OID',
-        'Tipos de certificado',
-        'Formas de assinatura (SafeWeb)',
-        'Formas de assinatura (Vidaas)',
-        'Situações da autorização (SafeWeb)',
-        'Tipos de atendimento (SafeWeb)',
+        'Tipos de certificado aceitos (A1, A3, em nuvem, assinatura eletrônica avançada)',
+        'Política de assinatura ICP-Brasil',
       ])
-        await expect(lista).toContainText(rotulo);
-      await lista.locator('[role="option"]:has([data-valor="documento.formaAssinaturaSafeweb"])').click();
+        await expect(lista.getByRole('option', { name: rotulo, exact: true })).toHaveCount(1);
+      await lista.locator('[role="option"]:has([data-valor="administracao.tipoCertificado"])').click();
       await expect(admin.getByTestId('grupo-escolha')).toHaveAttribute(
         'data-valor',
-        'documento.formaAssinaturaSafeweb',
+        'administracao.tipoCertificado',
       );
+      await expect(admin.getByTestId('tabela-dominio')).toContainText('Certificado A3 (sintético)');
       await semViolacaoAxe(admin, '/administracao/assinatura/oids');
       await contexto.close();
 

@@ -9,6 +9,7 @@ import { criarApp } from '../../app.js';
 import { RegistradorTrilhaMemoria } from '../../autorizacao/trilha.js';
 import { lerConfiguracao } from '../../configuracao.js';
 import { envTeste, SENHA } from '../../sessao/teste.spec-util.js';
+import { relogioNoFuso } from '../exames/relogio.js';
 import { lerXmlNota } from './nfe-xml.js';
 import { csv } from './suprimentos.controller.js';
 import { PortaSuprimentosMemoria } from './porta-memoria.js';
@@ -81,10 +82,7 @@ const get = (s: Sessao, url: string) =>
 const post = (s: Sessao, url: string, payload: unknown = {}) =>
   app.inject({ method: 'POST', url: `/api${url}`, headers: h(s), payload: payload as object });
 
-const hoje = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
+const hoje = () => relogioNoFuso().hoje;
 const daqui = (dias: number) => {
   const d = new Date(`${hoje()}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + dias);

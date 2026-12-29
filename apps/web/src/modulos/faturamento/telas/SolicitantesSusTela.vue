@@ -1,15 +1,14 @@
 <script setup lang="ts">
 // Médicos solicitantes SUS (M51, etapa 2; ficha, seção 7) — `Faturamento > Faturamento SUS > Médicos solicitantes SUS`:
-// o cadastro dos solicitantes SUS pelo CRUD genérico (lista com busca, inclusão e alteração; CPF e CNS conferidos pelo
-// dígito; exportação com justificativa, porque é dado pessoal do profissional) e a consulta ao cadastro geral de
-// médicos solicitantes (número do conselho ou nome, busca no servidor) para conferir o conselho antes de incluir.
+// a consulta aos médicos solicitantes (número do conselho ou nome, busca no servidor). No banco próprio o solicitante SUS
+// é o médico do cadastro de profissionais (CPF, CNS e CRM), lido pela APAC, pela AIH e por esta busca: não há cadastro à
+// parte. A inclusão e a correção ficam no cadastro de profissionais, com o atalho para quem o abre.
 import type { MedicoSolicitanteAchado } from '@sgh/contratos';
 import { SanteBotao, SanteCampoTexto } from '@sgh/ui';
 import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import MensagemErro from '../../../casca/MensagemErro.vue';
 import { pode } from '../../../casca/sessao/pode.js';
-import DominiosIndiceTela from '../../config/telas/DominiosIndiceTela.vue';
 import { buscarSolicitantesCadastroGeral } from '../api-sus.js';
 
 const { t } = useI18n();
@@ -18,6 +17,7 @@ const achados = ref<MedicoSolicitanteAchado[] | null>(null);
 const erro = ref<unknown>(null);
 const aviso = ref<string | null>(null);
 const buscando = ref(false);
+const podeAbrirCadastro = pode('cadastro.profissional.ler');
 const podeConsultar = pode('faturamento.susSolicitante.ler');
 
 async function buscar(): Promise<void> {
@@ -42,7 +42,16 @@ async function buscar(): Promise<void> {
   <section class="tela" aria-labelledby="solicitantes-titulo" data-testid="tela-solicitantes-sus">
     <h1 id="solicitantes-titulo">{{ t('faturamentoSus.solicitantes.titulo') }}</h1>
     <p>{{ t('faturamentoSus.solicitantes.explicacao') }}</p>
-    <DominiosIndiceTela subitem="susSolicitantes" :embutido="true" />
+    <p data-testid="solicitantes-onde-cadastrar">
+      {{ t('faturamentoSus.solicitantes.cadastroOnde') }}
+      <RouterLink
+        v-if="podeAbrirCadastro"
+        to="/cadastros/profissionais"
+        data-testid="solicitantes-abrir-cadastro"
+        >{{ t('faturamentoSus.solicitantes.cadastroAbrir') }}</RouterLink
+      >
+      <template v-else>{{ t('faturamentoSus.solicitantes.cadastroSemAcesso') }}</template>
+    </p>
 
     <section
       v-if="podeConsultar"

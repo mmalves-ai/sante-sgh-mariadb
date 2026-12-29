@@ -3,6 +3,7 @@
 // sem sugestão recusado) e resolução imutável (uma por tarefa; a regra do domínio por callback sobre os dados do
 // momento). Vínculos, mudanças e afastamentos são sintéticos (nenhum dado real); os testes os semeiam.
 import { ErroOperacao } from '@sgh/nucleo';
+import { relogioNoFuso } from '../exames/relogio.js';
 import {
   type AfastamentoRhLido,
   type DadosRhLidos,
@@ -35,7 +36,7 @@ export class RhMemoria {
    */
   constructor(semear = (process.env['RH_SINTETICO_SEMEAR'] ?? '') === 'sim') {
     if (!semear) return;
-    const hoje = new Date().toISOString().slice(0, 10);
+    const hoje = relogioNoFuso().hoje;
     const base = { funcao: null, setor: 'UTI', desligamento: null };
     this.vinculos.push(
       {
