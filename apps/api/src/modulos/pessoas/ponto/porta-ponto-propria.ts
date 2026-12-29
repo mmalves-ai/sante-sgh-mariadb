@@ -328,9 +328,12 @@ export class PortaPontoPropria implements PortaPonto {
     return linhas
       .map((r) => {
         const utc = instante(r['marcado_em']) ?? new Date(0);
-        const local = new Date(utc.getTime() + minutosDoDeslocamento(texto(r['fuso_horario'])) * 60_000)
-          .toISOString()
-          .slice(0, 16);
+        // A hora local da marcação e a da gravação, no deslocamento que a própria marcação guarda.
+        const noFuso = (d: Date) =>
+          new Date(d.getTime() + minutosDoDeslocamento(texto(r['fuso_horario'])) * 60_000)
+            .toISOString()
+            .slice(0, 16);
+        const local = noFuso(utc);
         const fonte = texto(r['fonte']);
         return {
           id: n(r['id']),
@@ -340,7 +343,7 @@ export class PortaPontoPropria implements PortaPonto {
           nsr: n(r['nsr']),
           tipoRegistro: fonte === 'aplicativo' || fonte === 'web' ? 7 : 3,
           instante: local,
-          criadoEm: localNoFuso(instante(r['criado_em']) ?? new Date(0), fuso),
+          criadoEm: noFuso(instante(r['criado_em']) ?? new Date(0)),
         };
       })
       .filter((m) => m.instante >= de && m.instante < ate);

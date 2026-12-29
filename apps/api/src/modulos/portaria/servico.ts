@@ -49,7 +49,7 @@ const paraAvaliar = (b: BloqueioVisitaRegistrado) => ({
 export function dominiosParaTela(d: DominiosDaPortaria, biometriaLigada: boolean): DominiosPortaria {
   return {
     tiposVisitante: d.tiposVisitante,
-    tiposVisitado: d.tiposVisitado.map((t) => ({ codigo: t.codigo, nome: t.nome })),
+    tiposVisitado: d.tiposVisitado.map((t) => ({ codigo: t.codigo, nome: t.nome, paciente: t.paciente })),
     identificacoes: d.identificacoes.map((i) => ({
       codigo: i.codigo,
       nome: i.nome,

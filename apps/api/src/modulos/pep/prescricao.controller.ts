@@ -1633,6 +1633,7 @@ function entradaInvalida(issues: readonly { path: readonly PropertyKey[]; messag
     issues
       .slice(0, 3)
       .map((i) => i.message)
+      .filter((m, k, todas) => todas.indexOf(m) === k)
       .join(' '),
     { codigo: 'entrada-invalida', campos },
   );
