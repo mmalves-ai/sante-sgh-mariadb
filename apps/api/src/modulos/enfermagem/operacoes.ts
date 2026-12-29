@@ -6,7 +6,7 @@
 // ocupação informada tem de ser dele e de enfermagem (CBO 2235 ou 3222); situação pela categoria do cadastro
 // (situacao_checagem), sem letras gravadas; a hora real do ato vira o instante do evento; o estorno de dose que já
 // baixou estoque é recusado com a contagem, salvo com a devolução registrada como pendente.
-import { aprazamentoNoPassado, MENSAGEM_APRAZAMENTO_PASSADO } from '@sgh/dominio-enfermagem';
+import { aprazamentoNoPassado, MENSAGEM_HORA_VENCIDA } from '@sgh/dominio-enfermagem';
 import {
   definirOperacao,
   type Escritor,
@@ -385,7 +385,7 @@ export const aprazarHorario = definirOperacao<AprazamentoHorario, SaidaAprazamen
     const novo = e.confirmado ? instanteDe(e.confirmado, fuso) : null;
     const minutoDe = (d: Date) => Math.floor(d.getTime() / 60_000);
     if (novo && aprazamentoNoPassado(minutoDe(novo), minutoDe(anterior ?? novo), minutoDe(agora)))
-      throw recusa('horario-no-passado', MENSAGEM_APRAZAMENTO_PASSADO);
+      throw recusa('horario-no-passado', MENSAGEM_HORA_VENCIDA);
     await tx.alterar('horario_administracao', h.id, h.versao, {
       situacao_aprazamento_id: Number(sa.id),
       aprazado_por_profissional_id: profissional,

@@ -132,8 +132,7 @@ export function aprazamentoNoPassado(confirmado: number, previsto: number, agora
   return confirmado !== previsto && confirmado < agora - TOLERANCIA_APRAZAMENTO_MIN;
 }
 
-export const MENSAGEM_APRAZAMENTO_PASSADO =
-  'A hora confirmada já passou: escolha um horário de agora em diante.';
+export const MENSAGEM_HORA_VENCIDA = 'A hora confirmada já passou: escolha um horário de agora em diante.';
 
 /** Reaprazar e suprimir exigem motivo (regra 2); aprazar fora da proposta também (o ajuste fica explicado). */
 export function conferirAcaoAprazamento(a: {
@@ -154,7 +153,7 @@ export function conferirAcaoAprazamento(a: {
     return a.confirmado === null ? null : 'Horário suprimido não tem hora confirmada.';
   if (a.confirmado === null) return 'Informe a hora confirmada.';
   if (aprazamentoNoPassado(minutos(a.confirmado), minutos(a.previsto), minutos(a.agora)))
-    return MENSAGEM_APRAZAMENTO_PASSADO;
+    return MENSAGEM_HORA_VENCIDA;
   if (a.acao === 'aprazar' && a.confirmado !== a.proposto.slice(0, 16) && motivo.length < 5)
     return 'A hora confirmada difere da proposta: informe o motivo do ajuste.';
   return null;
